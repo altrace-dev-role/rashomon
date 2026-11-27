@@ -73,6 +73,7 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 
 	var pass, fail, failLine, empty bool
 	var passParser, failParser, failLineParser, emptyParser string
+	var summaries summaryCounts // pytest's summary counts (item 7 R1)
 	for len(text) > 0 {
 		line := text
 		if i := bytes.IndexByte(text, '\n'); i >= 0 {
@@ -84,6 +85,7 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 		if row == nil {
 			parser, result = matchDelegatedLine(line, counted)
 		}
+		summaries.read(line, parser, result)
 		switch result {
 		case "empty":
 			empty = true
@@ -109,13 +111,15 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 	}
 
 	if fail {
-		return store.GateOutput{Kind: "summary_fail", Parser: fallback(failParser, program)}
+		parser := fallback(failParser, program)
+		return store.GateOutput{Kind: "summary_fail", Parser: parser, Counts: summaries.of(parser, "fail")}
 	}
 	if failLine {
 		return store.GateOutput{Kind: "fail_line", Parser: fallback(failLineParser, program)}
 	}
 	if pass {
-		return store.GateOutput{Kind: "summary_pass", Parser: fallback(passParser, program)}
+		parser := fallback(passParser, program)
+		return store.GateOutput{Kind: "summary_pass", Parser: parser, Counts: summaries.of(parser, "pass")}
 	}
 	if empty {
 		return store.GateOutput{Kind: "empty_run", Parser: fallback(emptyParser, program)}

@@ -458,6 +458,12 @@ func mapGates(r *claimRule, gates []GateState) mapping {
 			// left it (item 10, rule 8).
 			st = Unknown
 		}
+		if st == Green && g.Narrowed != nil {
+			// The green last run did not run what the failing one before it
+			// ran (item 7, narrow): the gate stays green and the line states both runs;
+			// a claim that the tests pass is unknown there, never green (R4).
+			st = Unknown
+		}
 		states = append(states, st)
 		if id := SlotID(g.Gate); id.Valid() {
 			ids = append(ids, id)

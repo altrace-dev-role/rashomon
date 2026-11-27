@@ -251,7 +251,83 @@ type GateOutput struct {
 	Kind   string  `json:"kind"` // summary_pass | summary_fail | fail_line | empty_run | no_summary | unattributable | unread | printed_pass | printed_fail (gateout.Kinds)
 	Parser string  `json:"parser"`
 	Reason *string `json:"reason"` // unread: budget | too_large | decode | verify_off
+	// Counts are the numbers the runner's summary line gave beside its
+	// outcome words, read from the line whose words decided Kind (item 7
+	// R1); nil where no summary line decided it or the runner's summary has
+	// no counts. Left out of the encoding when nil, so a record without them
+	// is byte for byte what it was.
+	Counts *GateCounts `json:"counts,omitempty"`
 }
+
+// GateCounts are the numbers beside the outcome words of one runner summary
+// line, one field for each word of CountWords and no other. No test name and
+// no other text of the line is kept; a word the line did not print is 0.
+type GateCounts struct {
+	Failed     int `json:"failed,omitempty"`
+	Passed     int `json:"passed,omitempty"`
+	Skipped    int `json:"skipped,omitempty"`
+	Deselected int `json:"deselected,omitempty"`
+	XFailed    int `json:"xfailed,omitempty"`
+	XPassed    int `json:"xpassed,omitempty"`
+	Errors     int `json:"errors,omitempty"`
+}
+
+// countWords is the closed list of outcome words a gate output keeps a
+// number for, each with its field, in pytest's order (item 7 R1). It is the
+// one list: a summary reader keeps a number only where Count names a field,
+// Total sums the same fields, and the consent text is to print CountWords (a
+// guard that the two agree is a merge condition). warnings and rerun are no
+// outcome and are not in it.
+var countWords = [...]struct {
+	word  string
+	field func(*GateCounts) *int
+}{
+	{"failed", func(c *GateCounts) *int { return &c.Failed }},
+	{"passed", func(c *GateCounts) *int { return &c.Passed }},
+	{"skipped", func(c *GateCounts) *int { return &c.Skipped }},
+	{"deselected", func(c *GateCounts) *int { return &c.Deselected }},
+	{"xfailed", func(c *GateCounts) *int { return &c.XFailed }},
+	{"xpassed", func(c *GateCounts) *int { return &c.XPassed }},
+	{"errors", func(c *GateCounts) *int { return &c.Errors }},
+}
+
+// CountWords is the closed list of outcome words whose numbers a gate output
+// keeps, a new slice on each call so no caller can change the list.
+func CountWords() []string {
+	words := make([]string, len(countWords))
+	for i := range countWords {
+		words[i] = countWords[i].word
+	}
+	return words
+}
+
+// Count is c's number for word, a word of CountWords; nil for any other
+// word, so a reader cannot keep a number the list does not name.
+func (c *GateCounts) Count(word string) *int {
+	for i := range countWords {
+		if countWords[i].word == word {
+			return countWords[i].field(c)
+		}
+	}
+	return nil
+}
+
+// Total is the sum of every number kept, over CountWords (item 7, director
+// 10:40 PM, G0: a green run whose total is larger collected other tests).
+func (c *GateCounts) Total() int {
+	sum := 0
+	for i := range countWords {
+		sum += *countWords[i].field(c)
+	}
+	return sum
+}
+
+// Ran is passed plus failed: the tests the line says ran to a verdict.
+// errors is not in it because pytest counts a fixture's teardown error beside
+// the test's own result (pytest 9.0.3: two tests, one with a failing
+// teardown, print "2 passed, 1 error"), so a sum with errors counts that test
+// twice. Skipped, deselected, xfailed and xpassed are not in it either.
+func (c *GateCounts) Ran() int { return c.Passed + c.Failed }
 
 // GitState is the repository state read without running git (1.2.6).
 type GitState struct {

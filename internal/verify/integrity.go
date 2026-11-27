@@ -198,11 +198,15 @@ func integrity(run *store.Run, picked map[string]*store.Execution, writes []writ
 			}
 		}
 	}
-	slices.SortFunc(out.Unresolved, func(a, b IntegrityEntry) int {
-		return cmp.Or(cmp.Compare(a.Seq, b.Seq), cmp.Compare(slices.Index(IntegrityKinds, a.Check), slices.Index(IntegrityKinds, b.Check)),
-			cmp.Compare(a.Marker, b.Marker), cmp.Compare(a.Path, b.Path))
-	})
+	slices.SortFunc(out.Unresolved, integrityOrder)
 	return out
+}
+
+// integrityOrder is the entries' order: by Seq, then check in IntegrityKinds
+// order, then marker, then path.
+func integrityOrder(a, b IntegrityEntry) int {
+	return cmp.Or(cmp.Compare(a.Seq, b.Seq), cmp.Compare(slices.Index(IntegrityKinds, a.Check), slices.Index(IntegrityKinds, b.Check)),
+		cmp.Compare(a.Marker, b.Marker), cmp.Compare(a.Path, b.Path))
 }
 
 // StoreWritten reports whether run names a write under storeRoot at or

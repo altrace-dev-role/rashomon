@@ -147,6 +147,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 		snap.Gates = withDeclared(snap.Gates, dgs, lineRuns(run, picked), runs, writes, unnamed, snap.ProjectRoot, at, &pt)
 	}
 	snap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)
+	narrow(&snap, run, writes, unnamed, at)
 	snap.SpecVerdicts = ruleVerdicts(sp, run, picked, c, &snap, sp != nil && wroteIn(writes, at))
 	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(&snap)
 	return snap
@@ -323,6 +324,13 @@ type Summary struct {
 	// SPEC-RULES-STOP1, D-f), so a recorded violation the turn's gates did
 	// not reach still reads on the line.
 	Findings int
+	// Narrowed is the first turn gate's narrowed pair (item 7 R4) on a row
+	// that reads every turn gate green, ran_only or findings; nil elsewhere.
+	// The line states its two runs and the change in place of the row's
+	// sentence, and counts beside it only the Others: Findings less the
+	// entries the pair made at its green run.
+	Narrowed *Narrowed
+	Others   int
 }
 
 const sentenceRecordingIncomplete = "recording incomplete for this turn; verification state unknown"
@@ -496,5 +504,17 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	case row == RowFindings:
 		s.Sentence = findingsSentence(k)
 	}
+	if row == RowFindings || row == RowRanOnly {
+		s.Narrowed, s.Others = narrowedOf(&snap, advisory, k)
+	}
 	return s
+}
+
+// OthersClause is the count clause beside a narrowed pair's sentence: the
+// record findings its pair did not make, "" with none.
+func (s Summary) OthersClause() string {
+	if s.Others == 0 {
+		return ""
+	}
+	return strconv.Itoa(s.Others) + " more record finding(s) in this turn"
 }

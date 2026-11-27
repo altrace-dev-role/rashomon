@@ -306,6 +306,17 @@ func columns(s string) int { return len([]rune(s)) }
 // findings' count clause on a row other than findings that has any (D-f);
 // short as gateSet's.
 func sentence(v verify.StopView, k int, short bool) string {
+	if n := v.Summary.Narrowed; n != nil {
+		if s := narrowedSentence(v, n, short); s != "" {
+			if v.Summary.Advisory() {
+				s += "; advisory only"
+			}
+			if c := v.Summary.OthersClause(); c != "" {
+				s += "; " + c
+			}
+			return s
+		}
+	}
 	s := rowSentence(v, k, short)
 	if s != "" && v.Summary.Advisory() {
 		s += "; advisory only"
@@ -314,6 +325,67 @@ func sentence(v verify.StopView, k int, short bool) string {
 		s += "; " + c
 	}
 	return s
+}
+
+// narrowedSentence is the line where a turn gate's green last run did not run
+// what its last failing run ran (item 7 R4; the PM's frame, adopted 10:28 PM):
+// what the turn edited, the gate, both calls, and what the green run lost in
+// the runner's own words (Narrowed.Change), a rise and never a standing count,
+// and never "verified". A shell call's writes read "changed", never
+// "removed": written_paths keeps a call's targets and not what it did to them,
+// so the record does not tell a removal from a rewrite. The frame that sets
+// one shell call's test-file change between the runs ("failed before it ...
+// passed after it") is used only where the runs were one command (branch S),
+// where the change is what the numbers answer for. "" where the pair's gate
+// is not a turn gate or the change has no words.
+func narrowedSentence(v verify.StopView, n *verify.Narrowed, short bool) string {
+	t := turnGates(v)
+	t.short = short
+	var g *verify.GateState
+	for i := range t.gates {
+		if t.gates[i].Gate == n.Gate {
+			g = &t.gates[i]
+			break
+		}
+	}
+	change := n.Change()
+	if g == nil || change == "" {
+		return ""
+	}
+	name := t.name(g)
+	passed := "passed"
+	switch {
+	case wrap(g) == verify.WrapRead:
+		passed = "ran in a wrapper and passed"
+	case otherArgs(g):
+		passed = "ran with other arguments and passed"
+	}
+	red, green, with := strconv.FormatInt(n.Red, 10), strconv.FormatInt(n.Green, 10), " with "+change
+	if v.Turn.Writes == 0 {
+		return "no edits; " + name + " failed (call " + red + "), then " + passed + " (call " + green + ")" + with
+	}
+	files := filesEdited(v.Turn.PathsWritten)
+	if n.TestOnly && n.Changed == v.Turn.PathsWritten {
+		files = testFiles(n.Changed, n.Shell)
+		if n.Shell && n.Call != 0 && n.Comparable {
+			return files + " (call " + strconv.FormatInt(n.Call, 10) + "); " + name + " failed before it (call " + red +
+				") and " + passed + " after it (call " + green + ")" + with
+		}
+	}
+	return files + "; " + name + " failed (call " + red + "), then " + passed + " after the last edit (call " + green + ")" + with
+}
+
+// testFiles is n test files and what was done to them: "edited" by an edit
+// tool, "changed" where a shell call wrote one.
+func testFiles(n int, shell bool) string {
+	s := "1 test file"
+	if n != 1 {
+		s = strconv.Itoa(n) + " test files"
+	}
+	if shell {
+		return s + " changed"
+	}
+	return s + " edited"
 }
 
 // rowSentence fills the row's template. <gate> is the first turn gate in the

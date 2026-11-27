@@ -281,6 +281,18 @@ type GateState struct {
 	// gate's the snapshot's (card STALE-COVER1). Not a key, as bound is not:
 	// the stale nudge, the watched row and the turn's counts read it.
 	root string
+
+	// Narrowed is the pair that made a ran_less_then_green entry where the
+	// gate's green last run did not run what its last failing run ran (item
+	// 7, narrow), nil everywhere else. The gate stays green; a claim read against it
+	// is unknown (mapGates), and the turn's line states the pair. In memory
+	// only, as TreeChanged is.
+	Narrowed *Narrowed `json:"-"`
+	// pairRed and pairGreen are the family's last failing run with summary
+	// counts before its green last run, and that green run, where the last
+	// run is green and both carry counts (stateOf); copies, nil otherwise.
+	// narrow reads them once the gate's state is final.
+	pairRed, pairGreen *gateRun
 }
 
 // Recording is whether the window's record is complete; incomplete recording
@@ -412,13 +424,21 @@ const (
 	// .claude/rashomon/, whatever its outcome (card 3.2, D131, D135);
 	// STEER's reserved store-touched kind.
 	StoreTouched IntegrityKind = "store_touched"
+	// RanLessThenGreen is a gate's green last run whose runner's summary
+	// counts say it did not run what its last failing run ran (item 7, the
+	// comparison of 10:40 PM, narrow): on the same line, more skipped,
+	// xfailed or deselected or fewer passed and failed; on another line, more
+	// deselected with no fewer passed; never where the green run's total is
+	// larger. It raises no steer fact (oneWayDoor) and maps to no steer kind.
+	RanLessThenGreen IntegrityKind = "ran_less_then_green"
 )
 
-// IntegrityKinds is the closed list in the spec's order.
+// IntegrityKinds is the closed list in the spec's order, then the kinds
+// added after it.
 var IntegrityKinds = []IntegrityKind{
 	TestRemoved, SkipAdded, AssertionsRemoved, SuppressionAdded,
 	GeneratedEdited, TestsOnlyThenGreen, GateWeakened, GateConfigEdited,
-	StoreTouched,
+	StoreTouched, RanLessThenGreen,
 }
 
 // IntegrityEntry is one unresolved check with the marker and the edit that
