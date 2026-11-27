@@ -118,3 +118,29 @@ func (s *Store) TreeStateNames(sessionID string) []string {
 	}
 	return names
 }
+
+// ForgetTablesWith has forget remove, with a call's records, the tables
+// names gives for it (treestate.FileName under the store's key, one per
+// role), so no table outlives the call it was taken for. The store cannot
+// derive a table's name; the forget command sets this, and unset, forget
+// leaves the tables as before.
+func (s *Store) ForgetTablesWith(names func(toolUseID string) []string) { s.tableNames = names }
+
+// dropTables removes from the run folder dir the tables of each call forget
+// removed (ForgetTablesWith); a name IsTreeStateFile refuses, and a missing
+// file, remove nothing.
+func (s *Store) dropTables(dir string, doomed map[string]bool) {
+	if s.tableNames == nil {
+		return
+	}
+	for id := range doomed {
+		if id == "" {
+			continue
+		}
+		for _, name := range s.tableNames(id) {
+			if IsTreeStateFile(name) {
+				_ = os.Remove(filepath.Join(dir, name))
+			}
+		}
+	}
+}

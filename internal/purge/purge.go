@@ -117,32 +117,18 @@ func ownName(name string) bool {
 // CheckRoot refuses a root that is a filesystem root, is home, or encloses
 // home. Both paths are absolute and clean. Its caller checks each spelling
 // of the two it has (as given and with symlinks resolved), so a root that
-// reaches home through a link is refused as home.
+// reaches home through a link is refused as home. The rule is
+// baseline.WideRoot, which the check by file state's walk refuses by too.
 func CheckRoot(root, home string) error {
-	if filepath.Dir(root) == root {
-		return fmt.Errorf("%s is a filesystem root; refusing to purge it", root)
-	}
-	if home == "" {
-		return nil
-	}
-	if root == home {
-		return fmt.Errorf("%s is your home directory; refusing to purge it", root)
-	}
-	if Encloses(root, home) {
-		return fmt.Errorf("%s encloses your home directory %s; refusing to purge it", root, home)
+	if why := baseline.WideRoot(root, home); why != "" {
+		return fmt.Errorf("%s %s; refusing to purge it", root, why)
 	}
 	return nil
 }
 
-// Encloses reports whether dir is a proper ancestor of path. Both are
-// absolute and clean.
-func Encloses(dir, path string) bool {
-	rel, err := filepath.Rel(dir, path)
-	if err != nil || rel == "." {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
+// Encloses reports whether dir is a proper ancestor of path
+// (baseline.Encloses). Both are absolute and clean.
+func Encloses(dir, path string) bool { return baseline.Encloses(dir, path) }
 
 // WorkTreeTop returns the top of the git work tree dir is inside, or "" when
 // it is in none. A .git entry of either kind marks a top: a directory for a

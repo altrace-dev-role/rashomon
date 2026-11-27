@@ -87,6 +87,10 @@ type Store struct {
 	installID string
 	key       []byte
 
+	// tableNames names a call's tables for forget (ForgetTablesWith); nil
+	// names none.
+	tableNames func(toolUseID string) []string
+
 	// Group commit (REC-34); see DeferDurability and Flush. barrier is
 	// barrierSync; a test stands another platform's in for it.
 	barrier func(*os.File) (durable bool, err error)

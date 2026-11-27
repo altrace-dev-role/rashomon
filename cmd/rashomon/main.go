@@ -1353,6 +1353,7 @@ func forgetHost(raw string, stdout io.Writer) error {
 	}
 	// As in cmdForget: what was forgotten is printed, and baselines cleared,
 	// before a run that could not be rewritten fails the command.
+	forgetTables(st)
 	gaps, forgetErr := st.ForgetHost(raw, time.Now())
 	if forgetErr != nil && !errors.Is(forgetErr, store.ErrForgetIncomplete) {
 		// Failed before any run was forgotten, and perhaps before the

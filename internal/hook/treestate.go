@@ -1,6 +1,8 @@
 package hook
 
 import (
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
@@ -31,14 +33,38 @@ func TreeFilter() treestate.Filter {
 }
 
 // TreeWalk is one walk of the project cwd lies in (baseline.Key, the root
-// the Stop walks), and that root; false where the walk is no table.
+// the Stop walks), and that root; false where the walk is no table, and
+// where the root is too wide to be a project (walkable).
 func TreeWalk(key []byte, cwd string, now func() time.Time, budget time.Duration) (treestate.Walked, string, bool) {
 	root := baseline.Key(cwd)
-	if root == "" {
+	if root == "" || !walkable(root) {
 		return treestate.Walked{}, "", false
 	}
 	w, ok := treestate.Walk(root, key, TreeFilter(), now().Add(budget), now)
 	return w, root, ok
+}
+
+// walkable reports whether root may be walked: not a file system root, not
+// the user's home folder and not a folder above it, the rule purge refuses
+// a root by (baseline.WideRoot), with the home's links resolved as the
+// root's are and its spelling as given read too. baseline.Key falls back
+// to the folder the call ran in when no .git stands above it, so a session
+// started in the home folder would otherwise walk Desktop, Documents and
+// Library and keep their sizes and times as project files. With no home to
+// compare (os.UserHomeDir failing, or not absolute) no root is walkable:
+// the reading is the record's alone, as before the check by file state.
+func walkable(root string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return false
+	}
+	home = filepath.Clean(home)
+	for _, spelled := range []string{home, baseline.Resolve(home)} {
+		if baseline.WideRoot(root, spelled) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // takeRunTable is the post's half of the check by file state: for a gate
