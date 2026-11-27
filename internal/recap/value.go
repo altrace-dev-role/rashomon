@@ -522,8 +522,9 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 
 // unverified is the unverified row's sentence: a gate not run after the last
 // edit beside the greens, or none run; with no write, a run that checked
-// nothing or only part of the project; and, under the advisory cap, greens
-// alone, which are not established gates (D38).
+// nothing or only part of the project; with writes, a run after the last
+// edit that checked nothing, where no gate is green; and, under the advisory
+// cap, greens alone, which are not established gates (D38).
 func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 	g := t.first(verify.Stale)
 	if g == nil {
@@ -563,6 +564,17 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 		}
 	}
 	greens, _ := t.passed(k)
+	if v.Turn.Writes > 0 && g != nil && g.Reason == verify.EmptyRun && g.LastRun != nil && greens == "" {
+		// The gate ran after the last edit and its runner said it ran no
+		// test (c01's python3 -m pytest, make test over an empty file):
+		// "not run after the last edit" would deny a run the record holds,
+		// and the run checked nothing, so it is no pass either. A run
+		// before the last edit, and an empty run beside greens, keep the
+		// lines below.
+		if where, before := when(v, g); !before {
+			return files + "; " + t.name(g) + " ran" + where + " and ran no checks (call " + seqOf(g) + ")"
+		}
+	}
 	switch {
 	case g == nil && greens != "":
 		return files + "; " + greens + " after the last edit" + t.fromOutput()

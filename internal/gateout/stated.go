@@ -50,8 +50,8 @@ func RunnerRead(out *store.GateOutput) bool {
 
 // StatedMS is the largest run time a strict signed line of text states for
 // parser's row, in whole milliseconds, 0 where none does. Only pytest's and
-// go's rows are read (cargo's and vitest's are owed): pytest's summary line,
-// bare or between rules, and its "no tests ran in" line; go's package lines
+// go's rows are read (cargo's and vitest's are owed): pytest's summary line
+// and its "no tests ran in" line, each bare or between rules; go's package lines
 // (ok or FAIL, a package, a time) and its --- PASS, FAIL or SKIP test lines.
 // Each pattern is the row's signature line in tables.go with its time
 // captured, so a line that counts is a line the row is signed by; go's
@@ -261,7 +261,7 @@ func statedTables() *statedSet {
 	statedRows.Do(func() {
 		pytestTimed := `(\d+ ` + pytestOutcomes + `, )*\d+ ` + pytestOutcomes + ` in ` + statedTime + `( \(\d+:\d\d:\d\d\))?`
 		statedRows.rows[statedSlot("go")] = compileStated(`^(ok|FAIL)\s+\S+\s+`+statedTime+`(\s.*)?$`, `^--- (FAIL|PASS|SKIP): \S+ \(`+statedTime+`\)$`)
-		statedRows.rows[statedSlot("pytest")] = compileStated(`^=+ `+pytestTimed+` =+$`, `^=+ no tests ran in `+statedTime+` =+$`, `^`+pytestTimed+`$`)
+		statedRows.rows[statedSlot("pytest")] = compileStated(`^=+ `+pytestTimed+` =+$`, `^=+ no tests ran in `+statedTime+` =+$`, `^`+pytestTimed+`$`, `^no tests ran in `+statedTime+`$`)
 		statedRows.after = compileStated(`^` + statedTime)
 	})
 	return &statedRows
