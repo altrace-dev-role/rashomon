@@ -37,8 +37,18 @@ type table struct {
 // skipped and warnings. Such a run checked nothing, as one that says "no
 // tests ran" did. xfailed and xpassed are tests that ran, so they are not in
 // it. pytestPassed is a summary with passed among its outcomes.
+//
+// pytestSubtests is the one subtests phrase pytest's summary prints (pytest
+// 9.0.3, recorded: "2 failed, 1 passed, 2 subtests passed in 0.02s" and "2
+// passed, 1 skipped, 2 subtests passed in 0.00s"). A failed or skipped subtest
+// is counted under the plain word, so no recorded summary says "subtests
+// failed" or "subtests skipped". It is an outcome of the summary's form and
+// never a pass by itself: pytestPassed still needs the plain passed count, and
+// a summary carrying it keeps no counts (pytestCounts).
+const pytestSubtests = "subtests passed"
+
 const (
-	pytestOutcomes       = `(failed|passed|skipped|deselected|xfailed|xpassed|warnings?|errors?|rerun)`
+	pytestOutcomes       = `(failed|passed|skipped|deselected|xfailed|xpassed|warnings?|errors?|rerun|` + pytestSubtests + `)`
 	pytestSummary        = `(\d+ ` + pytestOutcomes + `, )*\d+ ` + pytestOutcomes + ` in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
 	pytestPassed         = `(\d+ ` + pytestOutcomes + `, )*\d+ passed(, \d+ ` + pytestOutcomes + `)* in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
 	pytestUncheckedWords = `(skipped|deselected|warnings?)`

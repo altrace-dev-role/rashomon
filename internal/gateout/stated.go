@@ -185,9 +185,8 @@ func (s *Stated) failing(parser string, line []byte) {
 // it states one. pytest's loose forms decide the read's kind (tables.go), so
 // a line pytest's row counts states the time right after its last " in ":
 // digits, an optional fraction, then s, whether a strict form matches the line
-// or not ("1 failed, 3 subtests passed in 41.23s" matches none). Where a
-// strict form matches, that is the time it captures. go's counted line states
-// the time its strict line does (lineMS).
+// or not. Where a strict form matches, that is the time it captures. go's
+// counted line states the time its strict line does (lineMS).
 func countedMS(slot int, line []byte) (int64, bool) {
 	set := statedTables()
 	if statedWords[slot] != "pytest" {

@@ -20,10 +20,10 @@ var countsRE struct {
 // pytest's summary in one of its two strict forms, the signature's (tables'
 // sig): bare, or between runs of '='. The form is numbers and closed words
 // only, so no test name and no other text can reach the counts. A line in no
-// strict form, a count past int, or a carriage return left inside the line
-// gives nil. A number is kept only under a word of store.CountWords (item 7
-// R1): pytest's "error", its singular, is read as "errors"; warnings and
-// rerun name no field and are not kept.
+// strict form, a count past int, a summary with subtests passed, or a carriage
+// return left inside the line gives nil. A number is kept only under a word
+// of store.CountWords (item 7 R1): pytest's "error", its singular, is read as
+// "errors"; warnings and rerun name no field and are not kept.
 //
 // Cost: one anchored match over the line, then one pass for its words; run
 // only on a line the pytest row already matched as a pass or a fail.
@@ -43,6 +43,12 @@ func pytestCounts(line []byte) *store.GateCounts {
 			return nil
 		}
 		word := string(m[2])
+		if word == pytestSubtests {
+			// A summary with subtests keeps no counts: no build kept a
+			// number from one before the phrase joined pytestOutcomes, and
+			// a new kept value needs its consent words first.
+			return nil
+		}
 		if word == "error" {
 			word = "errors"
 		}
