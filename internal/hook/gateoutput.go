@@ -167,6 +167,43 @@ func printedOutput(in *hookio.Payload, toolName string, toolInput json.RawMessag
 	return store.GateOutput{Kind: gateout.KindPrintedFail, Parser: gateout.ParserExitStatus}, true
 }
 
+// notRunOutput reports a success event's line whose runners the shell never
+// found (shape.NotRun), read from the response's stdout and stderr, each
+// decoded into a buffer local to this call, capped at gateout.MaxScanBytes
+// and cleared before it returns; past the cap, past the deadline, or on an
+// output that does not decode, it reports false and the call keeps its
+// runner.
+func notRunOutput(in *hookio.Payload, toolName string, toolInput json.RawMessage, deadline time.Time, now func() time.Time) bool {
+	if now().After(deadline) {
+		return false
+	}
+	var src [2]jsonscan.Span
+	if jsonscan.Field(in.Raw, in.Spans[hookio.ToolResponse], streamKeys, src[:]) != nil {
+		return false
+	}
+	n := 0
+	for _, s := range src {
+		if s.Kind == jsonscan.String {
+			n += int(s.Len)
+		}
+	}
+	buf := make([]byte, 0, min(n, gateout.MaxScanBytes))
+	defer clear(buf[:cap(buf)]) // the output, as readOutput clears its own
+	var streams [2][]byte
+	for i, s := range src {
+		if s.Kind != jsonscan.String {
+			continue
+		}
+		text, truncated, err := jsonscan.Head(in.Raw, s, cap(buf)-len(buf), buf[len(buf):])
+		if err != nil || truncated {
+			return false
+		}
+		streams[i] = text
+		buf = buf[:len(buf)+len(text)]
+	}
+	return shape.NotRun(toolName, toolInput, streams[0], streams[1])
+}
+
 func unread(reason string) store.GateOutput {
 	return store.GateOutput{Kind: "unread", Reason: &reason}
 }

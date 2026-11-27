@@ -1,0 +1,151 @@
+// This file is the one unwrap step the runner reader (runnerRow) and the
+// edit reader (WrittenPaths) both take: a launcher that runs another program
+// named on its own line, and passes that program's exit status and its file
+// writes through, is read as the program it launches.
+
+package shape
+
+import (
+	"path"
+	"strings"
+)
+
+// launcher is a program that runs the program its line names next: the
+// subcommand word that makes it do so ("" for none), the flags that may
+// stand between that word and the program, and the flags among them that
+// take the next word as their value. module names the flag after which the
+// next word is a module the launcher runs (`python3 -m ruff`, `uv run -m
+// pytest`), read as that module's program; must says the launcher runs a
+// program only through it.
+//
+// A flag is listed when the launcher's own help shows it changes neither the
+// directory nor the files the program reads, and neither hides the program's
+// exit status nor stops the program from running in a way that ends 0. A uv
+// flag may stop the run before the program starts (--locked on a stale lock,
+// --offline with a package not in the cache); uv then exits non-zero, which
+// reads as a failure, as a plain `uv run pytest` whose environment does not
+// resolve already does: a false red, never a false green. Excluded, so that
+// the line reads as it did before: uv's --directory, --project, --package,
+// --env-file, --script and --with-requirements, and poetry's --directory and
+// --project, each of which changes where the program runs or what it reads.
+// A token not listed stops the unwrap: an under-claim.
+type launcher struct {
+	sub    string
+	flags  []string // plain flags; an entry ending in = admits an attached value
+	values []string // flags that take the next word as their value
+	module string
+	must   bool
+}
+
+// launchers are, by program, the launchers unwrapAt passes over (uv 0.9's
+// `uv run --help`, poetry's and hatch's run, python3 --help, npm's npx).
+var launchers = map[string]launcher{
+	"uv": {sub: "run", module: "-m",
+		flags: []string{"--all-extras", "--no-dev", "--no-default-groups", "--all-groups", "--only-dev",
+			"--no-editable", "--exact", "--no-env-file", "--isolated", "--active", "--no-sync", "--locked",
+			"--frozen", "--no-project", "--all-packages", "--no-index", "--no-sources", "--reinstall",
+			"--compile-bytecode", "--no-build-isolation", "--no-build", "--no-binary", "--no-cache", "-n",
+			"--refresh", "--managed-python", "--no-managed-python", "--no-python-downloads", "--offline",
+			"--native-tls", "--no-progress", "-q", "--quiet", "-v", "--verbose", "--dev",
+			"--extra=", "--group=", "--only-group=", "--no-group=", "--with=", "--with-editable=",
+			"--python=", "--index=", "--default-index=", "--index-url=", "--extra-index-url=",
+			"--resolution=", "--prerelease="},
+		values: []string{"--extra", "--group", "--only-group", "--no-group", "--with", "-w", "--with-editable",
+			"--python", "-p", "--index", "--default-index", "--index-url", "-i", "--extra-index-url",
+			"--resolution", "--prerelease"}},
+	"poetry":  {sub: "run", flags: []string{"-q", "--quiet", "-v", "--verbose", "-n", "--no-interaction", "--no-ansi"}},
+	"hatch":   {sub: "run"},
+	"python":  {module: "-m", must: true, flags: pythonLeadingFlags},
+	"python3": {module: "-m", must: true, flags: pythonLeadingFlags},
+	"npx":     {flags: []string{"--yes", "-y", "--no"}},
+}
+
+// maxUnwrap bounds the launchers one command is unwrapped through: `uv run
+// python3 -m pytest` takes two.
+const maxUnwrap = 3
+
+// unwrapAt is the program a launcher at toks[i], named prog, runs, in the
+// command that ends before toks[end]: its token and its name, the module's
+// name after a module flag. ok is false where prog is no launcher, or a word
+// between it and the program is not one the launcher's entry passes over, or
+// the program is not one literal word (a hatch env:script among them, which
+// names a script of hatch's and not a program). Each launcher's words are
+// plain words of the command (literalWord), as leadingFlag reads its own.
+func unwrapAt(toks []token, i int, prog string, end int) (at int, name string, ok bool) {
+	l, known := launchers[prog]
+	if !known {
+		return i, prog, false
+	}
+	k := i + 1
+	if l.sub != "" {
+		if k >= end || !literalWord(toks, k) || toks[k].text != l.sub {
+			return i, prog, false
+		}
+		k++
+	}
+	for ; k < end; k++ {
+		if !literalWord(toks, k) {
+			return i, prog, false
+		}
+		w := toks[k].text
+		switch {
+		case l.module != "" && w == l.module:
+			if k+1 >= end || !literalWord(toks, k+1) || strings.HasPrefix(toks[k+1].text, "-") {
+				return i, prog, false
+			}
+			return k + 1, toks[k+1].text, true
+		case launcherFlag(w, l.flags):
+			continue
+		case onExact(w, l.values):
+			// The flag's value, whatever it says, but one literal word: an
+			// expansion may be no word or two, and move the program.
+			if k+1 >= end || !literalWord(toks, k+1) {
+				return i, prog, false
+			}
+			k++
+			continue
+		case strings.HasPrefix(w, "-"):
+			return i, prog, false
+		}
+		if l.must || strings.Contains(w, ":") {
+			return i, prog, false
+		}
+		return k, path.Base(w), true
+	}
+	return i, prog, false
+}
+
+// unwrapped is unwrapAt taken as far as it goes, at most maxUnwrap times:
+// the token and the name of the program the launchers at toks[i] run, or i
+// and prog themselves where there is none.
+func unwrapped(toks []token, i int, prog string, end int) (int, string) {
+	for n := 0; n < maxUnwrap; n++ {
+		at, name, ok := unwrapAt(toks, i, prog, end)
+		if !ok {
+			break
+		}
+		i, prog = at, name
+	}
+	return i, prog
+}
+
+// launcherFlag reports w as one of flags: equal to an entry, or, for an
+// entry ending in =, starting with it.
+func launcherFlag(w string, flags []string) bool {
+	for _, f := range flags {
+		if w == f || strings.HasSuffix(f, "=") && strings.HasPrefix(w, f) {
+			return true
+		}
+	}
+	return false
+}
+
+// onExact reports w equal to an entry of list.
+func onExact(w string, list []string) bool {
+	for _, f := range list {
+		if w == f {
+			return true
+		}
+	}
+	return false
+}

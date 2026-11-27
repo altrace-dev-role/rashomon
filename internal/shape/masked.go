@@ -78,7 +78,17 @@ const (
 // here-document) as may_write only when its shell words write or its text
 // holds a python write form (pythonBodyWrites, pyWriteForm), where before
 // every here-document body read as stages of unknown programs and no -c
-// body was read at all --
+// body was read at all;
+// version 16 unwraps a launcher before its program (unwrapAt: uv run,
+// poetry run, hatch run, python -m, npx, with the flags each passes over),
+// so `uv run --with pytest pytest tests` is pytest's row where before no row
+// matched, and `uv run ruff format a.py` and `python3 -m black a.py` name
+// a.py as their written path; keeps a line's runner groups by their work
+// (workKey) and not their exact words, so `(uv run pytest X || python3 -m
+// pytest X) | tail` is one runner tail hides where before the fallback was a
+// second runner never reached and the line read null; and a success event
+// whose shell found none of the line's runners (NotRun) is kept as a call
+// that names no runner --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -90,7 +100,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 15
+const RulesVersion = 16
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {
@@ -311,7 +321,7 @@ func maskedRun(cmd string, fold []token) (p *lineParser, body list, hidden []int
 		// every group (twice, or four times where the line turns errexit
 		// on), so the cost is runners times line size -- a line of
 		// thousands of distinctly-named runners, each its own group because
-		// runnerWords keys a group by its exact words, made that the
+		// workKey keys a group by its arguments' words, made that the
 		// square of the payload: 16,000 `make tN;` groups took 4.5s and
 		// 4,000 `make tN|tail;` ones allocated 4.4 GB. A line this shaped is
 		// already past what a build or test script looks like.
@@ -435,10 +445,11 @@ const (
 // runnerGroup is one recognised runner of the line: its words, wherever
 // they appear, and its kind.
 type runnerGroup struct {
-	key       string // the words runnerDigest digests
-	kind      string // the status_masked word of a hidden status: MaskedTest or MaskedBuild
-	list      string // the runner_kind of the list the runner is on
-	starts    []int  // the first token of each command that runs it
+	key       string   // the words runnerDigest digests
+	kind      string   // the status_masked word of a hidden status: MaskedTest or MaskedBuild
+	list      string   // the runner_kind of the list the runner is on
+	starts    []int    // the first token of each command that runs it
+	launches  []string // the program word the shell launches, per command that runs it (NotRun)
 	last      int
 	displaced bool    // a cd, pushd or popd past the leading fold ran before it
 	name      *string // the runner's row in its list (runnerNames), never the line's words

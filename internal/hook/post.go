@@ -355,12 +355,25 @@ func (p *Post) capture(payload *hookio.Payload) error {
 			}
 		}
 		rec.GateOutput = &out
+		hiddenOK := pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked)
+		// A line that hid its runner's status and whose shell found none of
+		// its runners (`python -m pytest | tail` with no python, which ends
+		// 0 and prints only that): no runner ran, so the call is kept as one
+		// that names none -- status_masked none, no runner, no gate_output --
+		// and neither passes nor fails a gate (shape.NotRun). Asked only where
+		// the output gave no summary.
+		if hiddenOK && out.Kind == "no_summary" && notRunOutput(payload, pl.ToolName, pl.ToolInput, deadline, p.now) {
+			none := shape.MaskedNone
+			rec.StatusMasked, rec.RunnerDigest, rec.RunnerKind, rec.RunnerName, rec.MaskedBy = &none, nil, nil, nil, nil
+			rec.GateOutput = nil
+			hiddenOK = false
+		}
 		// A line that hid its runner's status and then printed it (`make
 		// check; echo "EXIT: $?"`): the printed status is the run's outcome,
 		// over anything a summary in the output said (STATUS-PROBE). Only on
 		// a success event in the foreground: a failure's exit is the line's
 		// own, and a backgrounded call's output is the launch's.
-		if pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked) {
+		if hiddenOK {
 			if printed, ok := printedOutput(payload, pl.ToolName, pl.ToolInput, start.Add(gateOutputBudget), p.now); ok {
 				rec.GateOutput = &printed
 			}

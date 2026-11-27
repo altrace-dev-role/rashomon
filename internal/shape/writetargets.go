@@ -185,7 +185,10 @@ func (w *targetWalk) stage(s, e int) {
 	}
 	name := ""
 	if at >= 0 {
-		name = path.Base(toks[at].text)
+		// A launcher's program is the stage's (unwrapAt), so `uv run ruff
+		// format a.py` and `python3 -m black a.py` name a.py as `ruff format
+		// a.py` does; the launcher's own words are passed over with it.
+		at, name = unwrapped(toks, at, path.Base(toks[at].text), e)
 	}
 	runs := ws.writer || ws.edit || e > w.prog && (at < 0 || programWrites(name))
 	if !runs && !ws.redirect && !ws.substitution {
