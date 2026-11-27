@@ -60,7 +60,8 @@ func Reasons() []string {
 // unknown programs do not scan text. The scan is O(len(text)) with no
 // per-line allocation; inputs over MaxScanBytes are unread. A
 // delegate's or a wrapper's output is scanned twice: once for the rows whose
-// signature it holds, then by those rows.
+// signature it holds, then by those rows. A row whose only line there says it
+// ran no test (ranNone) reads as empty or failed there, never as passed.
 func Classify(kind, program string, text []byte) store.GateOutput {
 	return classify(kind, program, text, nil)
 }
@@ -88,10 +89,13 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 	if row == nil && !wrapper {
 		return store.GateOutput{Kind: "unattributable"}
 	}
-	var counted uint32 // the rows a delegated line may match, by index
+	// The rows a delegated line may match, by index; ranNone's rows match
+	// only as empty or fail (signedRows).
+	var counted, ranNone uint32
 	if wrapper || row.delegate {
-		row, counted = nil, signedRows(text, wrapper)
-		if wrapper && counted == 0 {
+		row = nil
+		counted, ranNone = signedRows(text, wrapper)
+		if wrapper && counted|ranNone == 0 {
 			return store.GateOutput{Kind: "no_summary", Parser: program}
 		}
 	}
@@ -108,7 +112,7 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 		}
 		parser, result := matchLine(line, row)
 		if row == nil {
-			parser, result = matchDelegatedLine(line, counted)
+			parser, result = matchDelegatedLine(line, counted, ranNone)
 		}
 		summaries.read(line, parser, result)
 		switch result {
@@ -157,7 +161,7 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 		// and how it ended is not in what the wrapper kept.
 		rows := tables()
 		for i := range rows {
-			if counted&(1<<i) != 0 {
+			if (counted|ranNone)&(1<<i) != 0 {
 				return store.GateOutput{Kind: "no_summary", Parser: rows[i].program}
 			}
 		}
@@ -169,10 +173,12 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 // delegate's or, with wrapper, a wrapper's output: each runner row with a
 // signature line in text; for a delegate, also every row with no signature,
 // its own markers among them, as before signatures (WRAPPER-RUN1, D3). One
-// pass, which ends once every signed row is found.
-func signedRows(text []byte, wrapper bool) uint32 {
+// pass, which ends once every signed row is found. ranNone is the rows with
+// no signature line in text and a ranNone line (tables.go): their empty and
+// fail lines count, and never their pass lines.
+func signedRows(text []byte, wrapper bool) (counted, ranNone uint32) {
 	rows := tables()
-	var counted, open uint32
+	var open uint32
 	for i := range rows {
 		switch {
 		case len(rows[i].sig) > 0:
@@ -189,12 +195,17 @@ func signedRows(text []byte, wrapper bool) uint32 {
 			text = nil
 		}
 		for i := range rows {
-			if open&(1<<i) != 0 && matches(rows[i].sig, line) {
+			if open&(1<<i) == 0 {
+				continue
+			}
+			if matches(rows[i].sig, line) {
 				counted, open = counted|1<<i, open&^(1<<i)
+			} else if matches(rows[i].ranNone, line) {
+				ranNone |= 1 << i
 			}
 		}
 	}
-	return counted
+	return counted, ranNone &^ counted
 }
 
 func fallback(parser, program string) string {
@@ -223,18 +234,22 @@ func matchLine(line []byte, row *table) (string, string) {
 	return "", ""
 }
 
-// matchDelegatedLine is the first row of counted (signedRows) that matches
-// line, and its result.
-func matchDelegatedLine(line []byte, counted uint32) (string, string) {
+// matchDelegatedLine is the first row of counted or ranNone (signedRows) that
+// matches line, and its result; a ranNone row's pass is no match.
+func matchDelegatedLine(line []byte, counted, ranNone uint32) (string, string) {
 	rows := tables()
 	for i := range rows {
-		if counted&(1<<i) == 0 {
+		if (counted|ranNone)&(1<<i) == 0 {
 			continue
 		}
 		candidate := &rows[i]
 		// A delegate row has only fail patterns: the delegate's own failure
 		// markers, which apply to a run of any delegate (make runs npm).
-		if parser, result := matchLine(line, candidate); result != "" {
+		parser, result := matchLine(line, candidate)
+		if result == "pass" && ranNone&(1<<i) != 0 {
+			continue
+		}
+		if result != "" {
 			return parser, result
 		}
 	}

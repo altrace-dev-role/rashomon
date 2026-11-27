@@ -119,7 +119,7 @@ func TestGO10_TablesPinned(t *testing.T) {
 		t.Fatalf("table digest %s at RulesVersion %d, want %s: a table change takes a new RulesVersion and pin", got, shape.RulesVersion, pin)
 	}
 	for _, row := range tables() {
-		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig} {
+		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.ranNone} {
 			for _, pattern := range group {
 				if _, reason, _ := spec.CheckRegex(pattern.String()); reason != "" {
 					t.Errorf("%s pattern %q rejected: %s", row.program, pattern, reason)
@@ -236,7 +236,7 @@ func tableDigest() string {
 	h := sha256.New()
 	for _, row := range tables() {
 		fmt.Fprintf(h, "%s\x00%t\x00", row.program, row.delegate)
-		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig} {
+		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.ranNone} {
 			for _, pattern := range group {
 				fmt.Fprintf(h, "%s\x00", pattern.String())
 			}

@@ -14,7 +14,13 @@ type table struct {
 	// the row's other lines count only where one of them is there too: the
 	// runner ran in it (WRAPPER-RUN1). A row with none counts in a delegate's
 	// output as it did before signatures, and never in a wrapper's.
-	sig      []*regexp.Regexp
+	sig []*regexp.Regexp
+	// ranNone is lines only this runner prints when it ran no test, each
+	// anchored at both ends. In a delegate's or a wrapper's output with no
+	// sig line, one of them counts the row's empty and fail lines and never
+	// its pass lines: the pass forms are looser than the signatures, and a
+	// line saying no test ran does not sign a pass.
+	ranNone  []*regexp.Regexp
 	delegate bool
 }
 
@@ -47,7 +53,8 @@ func tables() []table {
 			{program: "vitest", pass: compile(`^\s*Tests\s+.*\d+ passed`), fail: compile(`^\s*Tests\s+.*\d+ failed`),
 				sig: compile(`^\s*Test Files\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`, `^\s*Tests\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`)},
 			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`),
-				sig: compile(`^=+ test session starts =+$`, `^=+ `+pytestSummary+` =+$`, `^=+ no tests ran in \d+(\.\d+)?s =+$`, `^`+pytestSummary+`$`, `^no tests ran in \d+(\.\d+)?s$`)},
+				sig:     compile(`^=+ test session starts =+$`, `^=+ `+pytestSummary+` =+$`, `^=+ no tests ran in \d+(\.\d+)?s =+$`, `^`+pytestSummary+`$`),
+				ranNone: compile(`^no tests ran in \d+(\.\d+)?s$`)},
 			{program: "cargo", pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
 				sig: compile(`^test result: (ok|FAILED)\. \d+ passed; \d+ failed; `)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},

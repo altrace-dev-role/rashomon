@@ -53,8 +53,9 @@ func RunnerRead(out *store.GateOutput) bool {
 // go's rows are read (cargo's and vitest's are owed): pytest's summary line
 // and its "no tests ran in" line, each bare or between rules; go's package lines
 // (ok or FAIL, a package, a time) and its --- PASS, FAIL or SKIP test lines.
-// Each pattern is the row's signature line in tables.go with its time
-// captured, so a line that counts is a line the row is signed by; go's
+// Each pattern is the row's signature line in tables.go, or pytest's bare
+// "no tests ran in" line (its ranNone line), with its time captured, so a
+// line that counts is a line that signs the row; go's
 // "(cached)" states no time. Lines are split as Classify splits them. The
 // number is read from its digits, the fraction cut or padded to three places,
 // never through a float, and a number past int64 saturates. O(len(text)); no
