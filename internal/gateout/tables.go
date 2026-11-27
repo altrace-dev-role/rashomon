@@ -21,11 +21,11 @@ type table struct {
 	// outcomes, bare or between rules, each anchored at both ends: its pass
 	// lines match a line by its start ("5 passed in 0.1s and more"), and such
 	// output may hold any program's lines. go's is its package line with ok:
-	// the package, then a time or "(cached)", and an optional tail, the ok
-	// side of its first signature; its pass line matches any line that starts
-	// "ok " ("ok all checks done"). Each is a signature too, so a line that
-	// passes there signs the row. Fail lines stay as loose there: a loose fail
-	// errs toward not verified.
+	// the package, then a time with three decimals or "(cached)", and an
+	// optional tail, the ok side of its first signature; its pass line
+	// matches any line that starts "ok " ("ok all checks done"). Each is a
+	// signature too, so a line that passes there signs the row. Fail lines
+	// stay as loose there: a loose fail errs toward not verified.
 	delegatedPass []*regexp.Regexp
 	delegate      bool
 }
@@ -46,9 +46,12 @@ const (
 )
 
 // goPackageRest is go's package line after its ok or FAIL: the package, then
-// a time or "(cached)", and an optional tail (a coverage line). go's first
-// signature is either side of it; its delegated pass is the ok side.
-const goPackageRest = `\s+\S+\s+(\(cached\)|\d+(\.\d+)?s)(\s.*)?$`
+// the time as go prints it, digits, a dot and three digits before s (go 1.27.4
+// cmd/go/internal/test/test.go: "%.3fs"), or "(cached)", and an optional tail
+// (a coverage line). A line that states its time another way ("ok lint 3s", a
+// script's own echo) is not go's. go's first signature is either side of it;
+// its delegated pass is the ok side.
+const goPackageRest = `\s+\S+\s+(\(cached\)|\d+\.\d{3}s)(\s.*)?$`
 
 // tables returns the runner tables, compiled on the first call and never at
 // init (RES-2): the post hook links this package and runs on every tool call,
