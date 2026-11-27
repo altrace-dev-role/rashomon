@@ -237,8 +237,44 @@ func recordGreenOf(snap *Snapshot) (bool, *int64) {
 // with its state and never blocks; nor does one not the Stop's turn's
 // (offTurn, card F2), which only TurnSummary's read meets. Green with no
 // LastGreen is a gate gateStates never builds, and it fails closed, as
-// TurnSummary reads it.
+// TurnSummary reads it. A green gate with an unnamed write after its green
+// run that the check by file state did not clear (UnnamedAfterGreen) backs no
+// point, as a claim read against it reads unknown and never green.
 func recordGreen(gates []GateState, unresolved int) (bool, *int64) {
+	green, at := allGreen(gates, unresolved)
+	if !green || unnamedHolds(gates) {
+		return false, nil
+	}
+	return true, at
+}
+
+// unnamedHolds is whether a gate the point reads (required, and the Stop's
+// turn's) is green with an unnamed write after its green run that nothing
+// cleared (UnnamedAfterGreen).
+func unnamedHolds(gates []GateState) bool {
+	return slices.ContainsFunc(gates, func(g GateState) bool {
+		return g.Required && !g.offTurn && g.UnnamedAfterGreen()
+	})
+}
+
+// turnRowHeld is what the turn's row adds back to the record-green point it
+// reads (TurnSummary): true where every gate the point reads is green and
+// only an unnamed write after a green run (unnamedHolds) holds the point
+// back, so the row keeps the reading it had before that hold. allGreen is
+// recordGreen or turnRowHeld, never both. Only TurnSummary reads it, and it
+// is never stored. Open (G11): left to the point alone, a turn whose named
+// edit is outside such a gate's project, after an unnamed write of an
+// earlier turn, would say "0 record finding(s) in this turn"; the words
+// that turn's row owes are ruled as their own item.
+func turnRowHeld(gates []GateState, unresolved int) bool {
+	green, _ := allGreen(gates, unresolved)
+	return green && unnamedHolds(gates)
+}
+
+// allGreen is recordGreen's reading before unnamedHolds: no record finding,
+// at least one gate the point reads, each Green with a LastGreen, and the
+// latest LastGreen among them, else nil.
+func allGreen(gates []GateState, unresolved int) (bool, *int64) {
 	if unresolved > 0 {
 		return false, nil
 	}
@@ -484,6 +520,9 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	if slices.ContainsFunc(snap.Gates, func(g GateState) bool { return g.offTurn }) {
 		green, _ = recordGreen(snap.Gates, k)
 	}
+	// The row keeps the reading it had before an unnamed write after a green
+	// run held the point back (turnRowHeld, G11 open).
+	green = green || turnRowHeld(snap.Gates, k)
 	var row Row
 	switch {
 	case !ok && !defect && turn.Writes == 0:

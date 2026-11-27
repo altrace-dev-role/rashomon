@@ -285,7 +285,9 @@ func gateKey(pat, key string) string {
 // compared with each word of it ("go" in "go test", "pytest" in "python3 -m
 // pytest"). A slot two gates share cannot tell them
 // apart (go test and go build both start with go), so the finding reads open:
-// the report may understate and never overstates.
+// the report may understate and never overstates. A green run with an
+// unnamed write after it that nothing cleared settles nothing either
+// (UnnamedAfterGreen): the record-green point does not stand on it.
 func resolution(v verify.StopView, f FindingRef, key string) (FindingState, int64) {
 	if f.Gate == "" {
 		return FindingUnchecked, 0
@@ -307,6 +309,9 @@ func resolution(v verify.StopView, f FindingRef, key string) (FindingState, int6
 		}
 	}
 	if n != 1 || match.LastGreen == nil || match.LastGreen.Seq <= f.Seq || match.State != verify.Green {
+		return FindingOpen, 0
+	}
+	if match.UnnamedAfterGreen() {
 		return FindingOpen, 0
 	}
 	return FindingResolved, match.LastGreen.Seq

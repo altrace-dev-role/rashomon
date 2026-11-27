@@ -351,6 +351,17 @@ type GateState struct {
 	pairRed, pairGreen *gateRun
 }
 
+// UnnamedAfterGreen is whether the gate is green with a call after its green
+// last run that may have written files the record cannot name (UnknownTarget),
+// where the check by file state did not read every listed file as that run
+// left them (stateClears, item 10, rule 8). The gate stays green (D30); a
+// claim read against it is unknown (mapGates), the record-green point does
+// not stand on it (recordGreen), and a finding it would settle reads open
+// (the recap's resolution). The one reading all three take.
+func (g *GateState) UnnamedAfterGreen() bool {
+	return g.State == Green && g.UnknownTarget > 0 && !g.stateClears
+}
+
 // Recording is whether the window's record is complete; incomplete recording
 // silences the comparator and gives TurnSummary its unknown row (2.2.5,
 // Silence; 2.2.11).

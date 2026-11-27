@@ -450,7 +450,7 @@ func mapGates(r *claimRule, gates []GateState) mapping {
 			continue
 		}
 		st := g.State
-		if st == Green && g.UnknownTarget > 0 && !g.stateClears {
+		if g.UnnamedAfterGreen() {
 			// A call after the green run may have written files the record
 			// cannot name. The gate stays green (D30) and the turn row says
 			// so; a claim read against it is unknown, never green -- unless
