@@ -407,7 +407,13 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		g.LastGreen = runRef(f.green)
 	}
 	if f.state != nil {
-		g.stateClears = f.state.Same() && !unnamedInCall(unnamed, f.green, at)
+		// A walk that skipped a folder clears nothing: partial evidence may
+		// refuse a pass and never grant one. Where it alone kept a clear
+		// back, skipHeld says so, for the turn line's clause.
+		clears := f.state.Same() && !unnamedInCall(unnamed, f.green, at)
+		g.stateClears = clears && f.state.Skipped == 0
+		g.skipHeld = clears && f.state.Skipped > 0
+		g.TreeSkipped, g.TreeSkippedRun, g.TreeSkippedNow = f.state.Skipped, f.state.SkippedRun, f.state.SkippedNow
 		if g.Reason == TreeChangedReason {
 			g.TreeChanged, g.TreeGone = f.state.Changed, f.state.Gone
 		}

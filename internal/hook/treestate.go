@@ -3,6 +3,7 @@ package hook
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
@@ -115,12 +116,15 @@ func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrappe
 	}
 	h := treestate.Header{Family: treestate.FamilyKey(key, family, pl.CWD), Root: treestate.RootKey(key, root)}
 	name := treestate.FileName(key, treestate.RoleRun, pl.ToolUseID)
-	if p.st.WriteTreeState(p.sessionID, name, w.Table.Encode(h)) != nil {
+	if p.st.WriteTreeState(p.sessionID, name, w.Encode(h)) != nil {
 		return
 	}
-	d := w.Table.Digest()
+	d := w.Digest()
 	rec.TreeState = &d
-	rec.CallState = callState(p.st, p.sessionID, pre, h, w.Table)
+	if n := len(w.Skipped); n > 0 {
+		rec.TreeSkipped = &n
+	}
+	rec.CallState = callState(p.st, p.sessionID, pre, h, w)
 	for _, n := range p.st.TreeStateNames(p.sessionID) {
 		if n == name || n == pre {
 			continue
@@ -138,21 +142,27 @@ func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrappe
 const wrapperFamily = "wrapper:"
 
 // callState is rule 9's word for one call: CallStateSame where the digest
-// kept before it ran is the digest of the table taken when it ended, so
-// nothing the call did moved a listed file, CallStateMoved where they
-// differ; nil where no before-call digest of this root is readable, and the
-// shape alone reads the call's parts.
-func callState(st *store.Store, sessionID, pre string, h treestate.Header, after treestate.Table) *string {
+// kept before it ran is the digest of the walk taken when it ended and
+// neither walk skipped a folder, so nothing the call did moved a listed
+// file, CallStateMoved where the digests differ (a folder skipped at one
+// walk and read at the other among the ways); nil where no before-call
+// digest of this root is readable, and where the digests are equal but a
+// folder was skipped: what the call did inside it is not seen, so the shape
+// alone reads the call's parts, as with no digest.
+func callState(st *store.Store, sessionID, pre string, h treestate.Header, after treestate.Walked) *string {
 	b, err := st.ReadTreeState(sessionID, pre, treestate.MaxEncoded)
 	if err != nil {
 		return nil
 	}
-	root, before, ok := treestate.DecodePre(b)
+	root, before, skipped, ok := treestate.DecodePre(b)
 	if !ok || root != h.Root {
 		return nil
 	}
 	word := store.CallStateMoved
 	if before == after.Digest() {
+		if skipped > 0 || len(after.Skipped) > 0 {
+			return nil
+		}
 		word = store.CallStateSame
 	}
 	return &word
@@ -171,7 +181,7 @@ func takePreTable(st *store.Store, sessionID, toolUseID, cwd string, now func() 
 	if !ok {
 		return
 	}
-	_ = st.WriteTreeState(sessionID, treestate.FileName(key, treestate.RolePre, toolUseID), treestate.EncodePre(treestate.RootKey(key, root), w.Table))
+	_ = st.WriteTreeState(sessionID, treestate.FileName(key, treestate.RolePre, toolUseID), treestate.EncodePre(treestate.RootKey(key, root), w))
 }
 
 // RemovePreTables removes the session's before-call digests at the turn's
@@ -180,7 +190,7 @@ func takePreTable(st *store.Store, sessionID, toolUseID, cwd string, now func() 
 func RemovePreTables(st *store.Store, sessionID string) {
 	for _, n := range st.TreeStateNames(sessionID) {
 		if b, err := st.ReadTreeState(sessionID, n, treestate.MaxEncoded); err == nil {
-			if _, _, ok := treestate.DecodePre(b); ok {
+			if _, _, _, ok := treestate.DecodePre(b); ok {
 				st.RemoveTreeState(sessionID, n)
 			}
 		}
@@ -196,8 +206,12 @@ const stopWalkBudget = 2 * time.Second
 // gate run in run whose record holds a table's digest, by the run's tool
 // use id (verify.Point.State). A table gone, of another root, or whose rows
 // are not its record's digest has no entry, and a walk that is no table
-// gives nil: each reads as the record alone. It walks only where a table
-// of the session's is on disk.
+// gives nil: each reads as the record alone. Where the run's walk and this
+// one skipped other folders, only a file read at both decides: a row one
+// walk holds and the other does not may lie in a folder the other did not
+// read. An entry with a skipped folder and nothing changed decides as no
+// entry, and its count reaches the words (verify gates.go). It walks only
+// where a table of the session's is on disk.
 func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, now func() time.Time) map[string]verify.StateVerdict {
 	if run == nil || sessionID == "" {
 		return nil
@@ -235,12 +249,19 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 		if err != nil {
 			continue
 		}
-		h, t, ok := treestate.Decode(b)
-		if !ok || h.Root != rk || t.Digest() != e.digest {
+		h, then, ok := treestate.Decode(b)
+		if !ok || h.Root != rk || then.Digest() != e.digest {
 			continue
 		}
-		changed, gone := treestate.Changed(t, w)
-		out[e.id] = verify.StateVerdict{Changed: changed, Gone: gone}
+		other := !slices.Equal(then.Skipped, w.Skipped)
+		changed, gone := treestate.Changed(then.Table, w, other)
+		out[e.id] = verify.StateVerdict{
+			Changed:    changed,
+			Gone:       gone,
+			Skipped:    treestate.Unread(then.Skipped, w.Skipped),
+			SkippedRun: len(then.Skipped),
+			SkippedNow: len(w.Skipped),
+		}
 	}
 	return out
 }

@@ -78,6 +78,10 @@ type AutosteerGate struct {
 	State        string `json:"state"`
 	LastRunSeq   *int64 `json:"last_run_seq"`
 	LastGreenSeq *int64 `json:"last_green_seq"`
+	// FileCheck is, where the gate's check by file state could not read a
+	// folder, how many and that a change inside one is not seen
+	// (recap.FileCheck); absent otherwise.
+	FileCheck string `json:"file_check,omitempty"`
 }
 
 // AutosteerNote is one note delivered to the agent: its steer line's id, the

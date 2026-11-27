@@ -65,6 +65,13 @@ func writeStory(b *bytes.Buffer, sess Session) {
 			fmt.Fprintf(b, "    autosteer: %s\n", a.Clause)
 		}
 		fmt.Fprintf(b, "    gates: %s\n", storyGates(a.Gates))
+		var said []string
+		for _, g := range a.Gates {
+			if g.FileCheck != "" && !slices.Contains(said, g.FileCheck) {
+				said = append(said, g.FileCheck)
+				fmt.Fprintf(b, "    file check: %s\n", g.FileCheck)
+			}
+		}
 	}
 	if sf := sess.SilentFailures; sf.Fires {
 		fmt.Fprintf(b, "    account: the final message uses none of the %d failure words, and %d call%s failed\n",

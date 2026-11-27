@@ -498,6 +498,12 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		greens, _ := t.passedFramed(k)
 		s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; " +
 			writtenAfter(v.Turn.UnnamedWriteCall, t.greenAt())
+		if n := v.Summary.Unread; n > 0 {
+			// The check by file state read every file it could read as the
+			// green runs left them; a folder it could not read alone kept it
+			// from clearing the write.
+			s += " (" + folderCount(n) + " could not be read, so the file check could not rule it out)"
+		}
 		if wrote {
 			// With no named edit the count would read "0 files edited"
 			// beside a call that may have edited some.
@@ -890,6 +896,41 @@ func fileCount(n int) string {
 		return "1 file"
 	}
 	return strconv.Itoa(n) + " files"
+}
+
+// folderCount is n folders with its noun in number.
+func folderCount(n int) string {
+	if n == 1 {
+		return "1 folder"
+	}
+	return strconv.Itoa(n) + " folders"
+}
+
+// FileCheck is the body of the report's file check line for a gate whose
+// check by file state could not read a folder (GateState.TreeSkipped), ""
+// for one that read every folder: how many, at which walk (the green run's,
+// when its call ended, and the report's own, when it read the project), and
+// that a change inside one is not seen.
+func FileCheck(g verify.GateState) string {
+	n := g.TreeSkipped
+	if n == 0 {
+		return ""
+	}
+	var at []string
+	if g.TreeSkippedRun > 0 && g.LastGreen != nil {
+		at = append(at, "at the end of call "+strconv.FormatInt(g.LastGreen.Seq, 10))
+	}
+	if g.TreeSkippedNow > 0 {
+		at = append(at, "when this report read the project")
+	}
+	s := folderCount(n) + " could not be read"
+	if len(at) > 0 {
+		s += " (" + strings.Join(at, "; ") + ")"
+	}
+	if n == 1 {
+		return s + "; changes inside it are not seen"
+	}
+	return s + "; changes inside them are not seen"
 }
 
 // filesEdited is the count slot with its noun in number (D88).

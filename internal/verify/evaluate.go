@@ -331,6 +331,11 @@ type Summary struct {
 	// entries the pair made at its green run.
 	Narrowed *Narrowed
 	Others   int
+	// Unread is, on the unnamed-write row only, the folders the check by file
+	// state could not read where that alone kept the row from clearing:
+	// every turn gate's check read its files unchanged, and one or more
+	// skipped a folder (the most any one skipped). 0 elsewhere.
+	Unread int
 }
 
 const sentenceRecordingIncomplete = "recording incomplete for this turn; verification state unknown"
@@ -440,11 +445,18 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	// those runs moved none of them and the unnamed-write row does not fire
 	// (rule 8). Only what has no name is cleared (ruling 3a).
 	cleared := true
+	// held: every turn gate cleared, or would have but for a folder the
+	// check could not read (skipHeld); unread is the most such folders.
+	held, unread := true, 0
 	for _, g := range snap.Gates {
 		if !TurnGate(g, advisory) {
 			continue
 		}
 		cleared = cleared && g.stateClears
+		held = held && (g.stateClears || g.skipHeld)
+		if g.skipHeld {
+			unread = max(unread, g.TreeSkipped)
+		}
 		if Rank(g.State) < 0 {
 			defect = true
 			continue
@@ -498,6 +510,9 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = RowFindings
 	}
 	s := Summary{Row: row, Findings: k}
+	if row == RowUnnamedWrite && held {
+		s.Unread = unread
+	}
 	switch {
 	case advisory:
 		s.Sentence = sentenceAdvisoryOnly

@@ -143,15 +143,22 @@ type ExecutionV5 struct {
 	// content. The table is a file in the run directory the record names
 	// by the call's tool use id alone; the Stop reads it only where its
 	// digest is this one. Present only on a foreground gate run whose walk
-	// ended whole.
+	// ended in its time and under its caps; a folder it could not read is
+	// skipped whole, counted in TreeSkipped and bound into this digest.
 	TreeState *string `json:"tree_state,omitempty"`
 	// CallState is rule 9's word for a gate run's own call (item 10):
 	// CallStateSame where the project's listed files were, when the call
-	// ended, as its PreToolUse found them, so no part of the call moved
-	// one, CallStateMoved where they were not; nil where either table is
-	// missing, and the line's shape alone orders its parts. Present only
-	// beside TreeState.
+	// ended, as its PreToolUse found them and neither walk skipped a
+	// folder, so no part of the call moved one, CallStateMoved where they
+	// were not; nil where either table is missing, or where the two are
+	// equal but a folder was skipped, and the line's shape alone orders its
+	// parts. Present only beside TreeState.
 	CallState *string `json:"call_state,omitempty"`
+	// TreeSkipped is the count of folders the post's walk could not read
+	// and skipped, each whole and once (at most treestate.MaxSkipped; past
+	// it the walk gives no table). A count only, no path. Present only
+	// beside TreeState, and only over 0.
+	TreeSkipped *int `json:"tree_skipped,omitempty"`
 
 	// The *_withheld keys, as DeclarationV5's (P-07 proposal, owner K):
 	// ExecutedCommandWithheld takes command_withheld's values (no_consent |

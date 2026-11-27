@@ -141,7 +141,7 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	a.NotGreen = notGreenOf(r.Checkpoint, v.Done != nil)
 	a.ClaimsOmitted = r.Checkpoint.ClaimsOmitted
 	for _, g := range v.Snap.Gates {
-		ag := report.AutosteerGate{Name: recap.GateName(v, g), Kind: g.Kind, State: string(g.State)}
+		ag := report.AutosteerGate{Name: recap.GateName(v, g), Kind: g.Kind, State: string(g.State), FileCheck: recap.FileCheck(g)}
 		if g.LastRun != nil {
 			ag.LastRunSeq = &g.LastRun.Seq
 		}

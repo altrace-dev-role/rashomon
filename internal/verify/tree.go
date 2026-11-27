@@ -85,9 +85,17 @@ func TreeTargets(run *store.Run) []TreeTarget {
 // Changed, the files new since or with another size or time,
 // project-relative in path order; Gone, the count of the table's files that
 // are gone, which have no name. Both empty is the same state.
+//
+// Skipped counts the folders the check could not read, at the run's walk or
+// at the claim point's, each once; SkippedRun and SkippedNow are each walk's
+// own count. Where the two walks skipped other folders, Changed names only
+// the files read at both and Gone is 0: a file one walk listed and the other
+// did not decides nothing. Same does not read Skipped, so a count refuses
+// nothing by itself; a count over 0 clears nothing (stateClears).
 type StateVerdict struct {
-	Changed []string
-	Gone    int
+	Changed                         []string
+	Gone                            int
+	Skipped, SkippedRun, SkippedNow int
 }
 
 // Same reports a reading with no file changed and none gone.

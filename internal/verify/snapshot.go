@@ -294,6 +294,15 @@ type GateState struct {
 	WritersOmitted    int          `json:"writers_omitted"`
 	UnknownTarget     int          `json:"unknown_target_writes"`
 	PartialRunsSince  int          `json:"partial_runs_since"`
+	// TreeSkipped counts the folders the check by file state could not read
+	// for the green last run, at its run's walk or at the point's, each once
+	// (StateVerdict.Skipped); TreeSkippedRun and TreeSkippedNow are each
+	// walk's count. In memory only, as TreeChanged is: the turn line and the
+	// report's line read them from a live reading, and the archive's
+	// GateState has no key for them (2.2.4).
+	TreeSkipped    int `json:"-"`
+	TreeSkippedRun int `json:"-"`
+	TreeSkippedNow int `json:"-"`
 	// TreeChanged names the project's listed files the check by file state
 	// reads as new or changed since the green last run ended, in path order,
 	// and TreeGone counts those gone, where that reading made the gate
@@ -309,6 +318,11 @@ type GateState struct {
 	// turn's unnamed-write row do not read those writes (rule 8). A named
 	// write keeps its reading (ruling 3a).
 	stateClears bool
+	// skipHeld: the check by file state read every listed file it could read
+	// as the green last run's call left them, and no unnamed write landed in
+	// that call, but a folder it could not read (TreeSkipped) kept the clear
+	// back.
+	skipHeld bool
 	// bound is the last run's tree against the point's where the last run
 	// is green (bind), which the evidence_bound row reads; unknown with no
 	// tree. Not a key: the archive's GateState has none for it (P5A).
