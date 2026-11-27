@@ -27,6 +27,11 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 			return t.name(g) + " unknown: only call " + seqOf(g) + "'s exit status was read", true
 		}
 		return t.name(g) + " unknown: call " + seqOf(g) + "'s output names no run", true
+	case verify.WrapLonger:
+		// The gate's runner's row read a summary in the call's output whose
+		// lines state a run longer than the call took: an earlier run's log,
+		// printed, and no run of the call (gateout.ReasonLongerThanCall).
+		return t.name(g) + " unknown: the summary call " + seqOf(g) + " printed states a run longer than the call took", true
 	case verify.WrapRead:
 		return t.name(g) + " ran in a wrapper (call " + seqOf(g) + "); its result is not in the record", true
 	case verify.WrapBackground:

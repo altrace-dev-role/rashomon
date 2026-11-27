@@ -241,10 +241,21 @@ func (g *declaredGate) matches(r *lineRun) bool {
 // readBy: a wrapper's run (lineRun.wrapper) at the gate's location whose
 // output the gate's runner's row read (WRAPPER-RUN1): the runner signed it,
 // so it ran there, though no word of the line names it. A gate with no
-// runner row binds none, and neither does another location (D6).
+// runner row binds none, and neither does another location (D6). An output
+// refused as longer than the call is no runner's read (gateout.RunnerRead).
 func (g *declaredGate) readBy(r *lineRun) bool {
 	return r.wrapper && g.program != "" && g.location != "" && r.Location == g.location &&
-		r.Output != nil && r.Output.Parser == g.program
+		gateout.RunnerRead(r.Output) && r.Output.Parser == g.program
+}
+
+// refusedBy: a wrapper's run readBy would bind but that its output's own
+// lines state a run longer than the call took (gateout.Longer): the gate's
+// runner's row read the summary, and the call ran no run of it. Never bound;
+// its gate reads as for a wrapper's call that named no run, and only this
+// gate's line says why (state).
+func (g *declaredGate) refusedBy(r *lineRun) bool {
+	return r.wrapper && g.program != "" && g.location != "" && r.Location == g.location &&
+		gateout.Longer(r.Output) && r.Output.Parser == g.program
 }
 
 // wrapped is r as the run of the gate its output was read by (readBy): its
@@ -284,7 +295,10 @@ func nameOf(name *string) string {
 // its output does not say, so "not run" would be a guess (WRAPPER-RUN1, D5).
 // A call launched in the background is marked background instead: its post
 // saw no output, so the line names the call and says nothing of an output
-// (BG-OUTCOME phase 2a).
+// (BG-OUTCOME phase 2a). A call this gate's runner's row read and whose lines
+// state a run longer than the call took (refusedBy) is marked WrapLonger, so
+// the line says the summary's run is not the call's; any other gate reads it
+// as unread.
 func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) GateState {
 	var s GateState
 	if len(fr) > 0 {
@@ -303,8 +317,11 @@ func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unna
 	if unread != nil && (s.State == Absent || s.State == Stale) && s.LastWrite != nil && unread.Seq > s.LastWrite.Seq {
 		s.State, s.Reason, s.LastRun = Unknown, OutcomeUnknown, runRef(&unread.gateRun)
 		s.LastRun.Wrapped = WrapUnread
-		if unread.background {
+		switch {
+		case unread.background:
 			s.LastRun.Wrapped = WrapBackground
+		case g.refusedBy(unread):
+			s.LastRun.Wrapped = WrapLonger
 		}
 	}
 	return s

@@ -379,7 +379,17 @@ func (p *Post) capture(payload *hookio.Payload) error {
 			}
 		}
 	} else if shape.WrapperRun(pl.ToolName, s.Launch, s.RunnerDigest, s.StatusMasked, s.VerbClass) {
-		if out := gateOutput(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now); gateout.Runner(out.Parser) {
+		// A wrapper's output whose runner's lines state a run longer than
+		// the call took is a log an earlier run left (`cat`, `tail`), and no
+		// run of this call: it is kept unread, longer_than_call, under the
+		// runner's word, so no gate binds it, and the stated times go no
+		// further than this branch. A failing line that states no time or
+		// one that fits is the call's own failure, and the read stands
+		// (longerThanCall). pytest's and go's lines only.
+		if out, facts := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(out.Parser) {
+			if longerThanCall(facts, pl.DurationMS) {
+				out = gateout.LongerThanCall(out.Parser)
+			}
 			rec.GateOutput = &out
 		}
 	}
@@ -516,6 +526,33 @@ func positive(d *int64) *int64 {
 		return nil
 	}
 	return d
+}
+
+// longerThanCall reports a read that is no run of the call, by what its lines
+// state (gateout.Stated) against the call's duration. A time past the call by
+// more than gateout.StatedMarginMS is over; exactly the margin is the call's
+// own run. A failing line is dropped only where its time is over, so a read
+// with a failing line that states no time, or one whose time fits, is a
+// failing run as it reads, and nothing is refused. Where no failing line
+// stands -- none was read, or every one stated a time over -- any stated time
+// over refuses the read, the dropped failing lines' among them. A call with
+// no duration (positive) compares nothing and reads as it did before.
+func longerThanCall(facts gateout.Stated, duration *int64) bool {
+	took := positive(duration)
+	if took == nil {
+		return false
+	}
+	if facts.Failing {
+		return !facts.FailUntimed && pastCall(facts.FailLeast, *took)
+	}
+	return pastCall(facts.Most, *took)
+}
+
+// pastCall reports stated, a time a line states, past took, the call's
+// duration, by more than gateout.StatedMarginMS. stated is never negative,
+// so the subtraction cannot wrap where a duration near int64's top would.
+func pastCall(stated, took int64) bool {
+	return stated-gateout.StatedMarginMS > took
 }
 
 // Close writes the coverage record for this invocation. There is no terminal

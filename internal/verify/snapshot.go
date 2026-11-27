@@ -123,14 +123,22 @@ const (
 	// WrapBackground is WrapUnread for a call launched in the background
 	// (BG-OUTCOME phase 2a): its output was never the post's to read.
 	WrapBackground
+	// WrapLonger is WrapUnread for a call whose output the gate's runner's
+	// row read and whose lines state a run longer than the call took
+	// (gateout.ReasonLongerThanCall): the summary is an earlier run's, so the
+	// gate's line names the call and why. Held in memory only: it is written
+	// "unread", as WrapUnread is, and the refusal is the run's gate_output
+	// reason, so no stored or printed record gains a word.
+	WrapLonger
 )
 
-// String is the wrapped word: "read", "unread", "background", or "" for none.
+// String is the wrapped word: "read", "unread" (WrapUnread and WrapLonger),
+// "background", or "" for none.
 func (w WrapWord) String() string {
 	switch w {
 	case WrapRead:
 		return "read"
-	case WrapUnread:
+	case WrapUnread, WrapLonger:
 		return "unread"
 	case WrapBackground:
 		return "background"

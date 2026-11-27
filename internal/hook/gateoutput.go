@@ -22,11 +22,12 @@ const gateOutputBudget = 50 * time.Millisecond
 // order they are read: stderr only when stdout gives no summary.
 var streamKeys = jsonscan.NewKeySet("stdout", "stderr")
 
-// The reasons a gate run's output is unread (store.GateOutput.Reason).
+// The reasons a gate run's output is unread (store.GateOutput.Reason), the
+// words of gateout.Reasons.
 const (
-	unreadBudget   = "budget"
-	unreadTooLarge = "too_large"
-	unreadDecode   = "decode"
+	unreadBudget   = gateout.ReasonBudget
+	unreadTooLarge = gateout.ReasonTooLarge
+	unreadDecode   = gateout.ReasonDecode
 )
 
 // gateKind is the kind gateout.Classify takes for a gate run's shape, whose
@@ -73,17 +74,27 @@ func programOf(s *shape.Shape) string {
 // past the cap the output is unread, too_large. A capture already past
 // deadline reads nothing, and an output that does not decode is unread too.
 func gateOutput(in *hookio.Payload, failure bool, kind, program string, deadline time.Time, now func() time.Time) store.GateOutput {
+	out, _ := gateOutputStated(in, failure, kind, program, deadline, now, false)
+	return out
+}
+
+// gateOutputStated is gateOutput's read and, where stated is set, what the
+// classified text's lines state of their run's time (gateout.Stated,
+// readOutputStated); the zero Stated where stated is not set or nothing was
+// read. The facts are returned and never kept: the post hook compares them
+// with the call's duration and drops them.
+func gateOutputStated(in *hookio.Payload, failure bool, kind, program string, deadline time.Time, now func() time.Time, stated bool) (store.GateOutput, gateout.Stated) {
 	if out := gateout.Classify(kind, program, nil); kind != shape.RunnerTest || out.Kind == "unattributable" {
-		return out
+		return out, gateout.Stated{}
 	}
 	if now().After(deadline) {
-		return unread(unreadBudget)
+		return unread(unreadBudget), gateout.Stated{}
 	}
 	var src [2]jsonscan.Span
 	if failure {
 		src[0] = in.Spans[hookio.Error]
 	} else if jsonscan.Field(in.Raw, in.Spans[hookio.ToolResponse], streamKeys, src[:]) != nil {
-		return unread(unreadDecode)
+		return unread(unreadDecode), gateout.Stated{}
 	}
 	n := 0
 	for _, s := range src {
@@ -91,7 +102,7 @@ func gateOutput(in *hookio.Payload, failure bool, kind, program string, deadline
 			n += int(s.Len)
 		}
 	}
-	return readOutput(in.Raw, src, failure, program, make([]byte, 0, min(n, gateout.MaxScanBytes)))
+	return readOutputStated(in.Raw, src, failure, program, make([]byte, 0, min(n, gateout.MaxScanBytes)), stated)
 }
 
 // readOutput decodes each string span of src into buf, the second only where
@@ -107,8 +118,19 @@ func gateOutput(in *hookio.Payload, failure bool, kind, program string, deadline
 // byte of which decodes to three, outgrows them -- an output that does not
 // decode as text.
 func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, program string, buf []byte) store.GateOutput {
+	out, _ := readOutputStated(raw, src, failure, program, buf, false)
+	return out
+}
+
+// readOutputStated is readOutput's read and, where stated is set, what the
+// lines of the text that gave its words state of their run's time
+// (gateout.ClassifyStated), read before buf is cleared, so the facts are of
+// the same bytes the words are and no byte outlives the call. The zero Stated
+// for an unread output or where stated is not set.
+func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, program string, buf []byte, stated bool) (store.GateOutput, gateout.Stated) {
 	defer clear(buf[:cap(buf)])
 	out := gateout.Classify(shape.RunnerTest, program, nil)
+	var facts gateout.Stated
 	for i, s := range src {
 		if i > 0 && out.Kind != "no_summary" {
 			break
@@ -119,19 +141,26 @@ func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, program string, 
 		text, truncated, err := jsonscan.Head(raw, s, cap(buf)-len(buf), buf[len(buf):])
 		switch {
 		case err != nil, truncated && cap(buf) < gateout.MaxScanBytes:
-			return unread(unreadDecode)
+			return unread(unreadDecode), gateout.Stated{}
 		case truncated:
-			return unread(unreadTooLarge)
+			return unread(unreadTooLarge), gateout.Stated{}
 		}
 		buf = buf[:len(buf)+len(text)]
 		if failure {
 			_, text, _ = bytes.Cut(text, []byte{'\n'})
 		}
-		if next := gateout.Classify(shape.RunnerTest, program, text); i == 0 || next.Kind != "no_summary" {
-			out = next
+		var next store.GateOutput
+		var nextFacts gateout.Stated
+		if stated {
+			next, nextFacts = gateout.ClassifyStated(shape.RunnerTest, program, text)
+		} else {
+			next = gateout.Classify(shape.RunnerTest, program, text)
+		}
+		if i == 0 || next.Kind != "no_summary" {
+			out, facts = next, nextFacts
 		}
 	}
-	return out
+	return out, facts
 }
 
 // printedOutput is the gate_output of a masked runner whose line printed its

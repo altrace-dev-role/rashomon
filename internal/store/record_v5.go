@@ -250,7 +250,7 @@ type EditMarks struct {
 type GateOutput struct {
 	Kind   string  `json:"kind"` // summary_pass | summary_fail | fail_line | empty_run | no_summary | unattributable | unread | printed_pass | printed_fail (gateout.Kinds)
 	Parser string  `json:"parser"`
-	Reason *string `json:"reason"` // unread: budget | too_large | decode | verify_off
+	Reason *string `json:"reason"` // unread: budget | too_large | decode | verify_off | longer_than_call (gateout.Reasons, which leaves out verify_off)
 	// Counts are the numbers the runner's summary line gave beside its
 	// outcome words, read from the line whose words decided Kind (item 7
 	// R1); nil where no summary line decided it or the runner's summary has

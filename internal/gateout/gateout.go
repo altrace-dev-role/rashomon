@@ -38,6 +38,23 @@ func Kinds() []string {
 		KindPrintedPass, KindPrintedFail}
 }
 
+// The reasons a gate run's output is unread (store.GateOutput.Reason): the
+// capture started past its budget, the output is over MaxScanBytes, or it
+// does not decode as text. ReasonLongerThanCall (stated.go) is the fourth.
+const (
+	ReasonBudget   = "budget"
+	ReasonTooLarge = "too_large"
+	ReasonDecode   = "decode"
+)
+
+// Reasons is the closed vocabulary of gate_output.reason, every word a writer
+// gives it, as Kinds is of kind: a test that maps each reason to the consent
+// text's words reads this list. verify_off is a word of the schema with no
+// producer (store.GateOutput), so it is not here.
+func Reasons() []string {
+	return []string{ReasonBudget, ReasonTooLarge, ReasonDecode, ReasonLongerThanCall}
+}
+
 // Classify reports the table-driven result of test runner output. Build,
 // lint, typecheck and scan runners, which have no table of their own, and
 // unknown programs do not scan text. The scan is O(len(text)) with no
@@ -45,6 +62,13 @@ func Kinds() []string {
 // delegate's or a wrapper's output is scanned twice: once for the rows whose
 // signature it holds, then by those rows.
 func Classify(kind, program string, text []byte) store.GateOutput {
+	return classify(kind, program, text, nil)
+}
+
+// classify is Classify, and where facts is not nil it also records there what
+// each line the read counts as failing states of its run's time (Stated): the
+// failing lines are the ones this loop reads, so they are Classify's own.
+func classify(kind, program string, text []byte, facts *Stated) store.GateOutput {
 	switch kind {
 	case "test", "build", "lint", "typecheck", "scan":
 	default:
@@ -54,7 +78,7 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 		return store.GateOutput{Kind: "no_summary", Parser: program}
 	}
 	if len(text) > MaxScanBytes {
-		reason := "too_large"
+		reason := ReasonTooLarge
 		return store.GateOutput{Kind: "unread", Reason: &reason}
 	}
 
@@ -97,11 +121,13 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 			if failParser == "" {
 				failParser = parser
 			}
+			facts.failing(parser, line)
 		case "fail_line":
 			failLine = true
 			if failLineParser == "" {
 				failLineParser = parser
 			}
+			facts.failing(parser, line)
 		case "pass":
 			pass = true
 			if passParser == "" {

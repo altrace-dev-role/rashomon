@@ -103,7 +103,7 @@ func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrappe
 	switch {
 	case rec.RunnerDigest != nil:
 		family = *rec.RunnerDigest
-	case wrapper && rec.GateOutput != nil && gateout.Runner(rec.GateOutput.Parser):
+	case wrapper && gateout.RunnerRead(rec.GateOutput):
 		family = wrapperFamily + rec.GateOutput.Parser
 	}
 	if family == "" || rec.Backgrounded || rec.Outcome != store.ExecOK {

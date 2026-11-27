@@ -462,9 +462,11 @@ func afterRunOf(d *store.Declaration, x *store.Execution) (ar *shape.AfterRun, a
 // wrapperRead reports a wrapper's line (shape.WrapperRun, over the fields
 // as it ran, as lineRuns binds its run) whose output a runner's row read:
 // its run is a gate's run, and its after_run, the stages past its first
-// launch, came after that run (item 11a2).
+// launch, came after that run (item 11a2). An output refused as longer than
+// the call is no runner's read (gateout.RunnerRead), so its after_run is no
+// run's.
 func wrapperRead(d *store.Declaration, x *store.Execution) bool {
-	if x.GateOutput == nil || !gateout.Runner(x.GateOutput.Parser) {
+	if !gateout.RunnerRead(x.GateOutput) {
 		return false
 	}
 	masked, runner, _, _ := asRan(d, x)
