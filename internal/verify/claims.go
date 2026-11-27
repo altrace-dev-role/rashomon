@@ -449,7 +449,14 @@ func mapGates(r *claimRule, gates []GateState) mapping {
 		if !g.Required || g.offTurn || r.class != ClaimDone && g.Kind != r.kind || r.class == ClaimDone && owesNothing(&g) {
 			continue
 		}
-		states = append(states, g.State)
+		st := g.State
+		if st == Green && g.UnknownTarget > 0 {
+			// A call after the green run may have written files the record
+			// cannot name. The gate stays green (D30) and the turn row says
+			// so; a claim read against it is unknown, never green.
+			st = Unknown
+		}
+		states = append(states, st)
 		if id := SlotID(g.Gate); id.Valid() {
 			ids = append(ids, id)
 		}
