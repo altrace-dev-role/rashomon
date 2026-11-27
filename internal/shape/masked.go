@@ -110,7 +110,13 @@ const (
 // version 12's two changes rode 12: pdm run, pipx run, uvx and a versioned
 // python (`python3.12 -m pytest`; launcherOf) are unwrapped as uv run is, so
 // `pdm run pytest` is pytest's row where before no row matched, and a tox or
-// nox target behind a launcher (`uv run tox -e py312`) is a launch --
+// nox target behind a launcher (`uv run tox -e py312`) is a launch; and the
+// -c ordering card rides it too: a shell's -c line that the shell takes as
+// written (shellLine) is read as a line of its own, one level down, for what
+// it may write (written_paths, written_paths_complete, may_write) and for
+// what runs past its run (after_run, shellLineAfterRun), so `bash -c "pytest
+// && sed -i s/a/b/ src/a.py"` names src/a.py and places it after the run,
+// where before the -c line was not looked into at all --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -280,7 +286,10 @@ const maxRunnerGroups = 64
 // return differently (`set -e; make test; echo done`), `case`, a function,
 // `eval`, `trap`, `exec`, or a shell's `-c`, whose line is not looked into --
 // it says nothing: null, never a kind and never "none". So does a line that
-// cannot be read to its end (tokenizeList, parseLine).
+// cannot be read to its end (tokenizeList, parseLine). Of such a line only
+// the after_run is said, and only where its first launch is a shell's -c
+// (shellLineAfterRun): the -c line is read for what runs past its run, never
+// for a status.
 //
 // The leading cd steps the program search steps over, fold, its own reading
 // of them, are passed over here too, read or not, where this reading's steps
@@ -291,7 +300,9 @@ const maxRunnerGroups = 64
 func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKind, name, by *string, after *AfterRun) {
 	p, body, hidden, reach, ok := maskedRun(cmd, fold)
 	if !ok {
-		return nil, nil, nil, nil, nil, nil
+		// Its status is not read, but where its first launch is a shell's -c,
+		// what runs past that launch is (card -C ORDER).
+		return nil, nil, nil, nil, nil, shellLineAfterRun(cmd, 0)
 	}
 	none := MaskedNone
 	switch {
@@ -487,4 +498,5 @@ type lineParser struct {
 	groups   map[string]int
 	assigned map[string]bool // names an assignment on the line set
 	errexit  bool            // a set on the line turns errexit on
+	depth    int             // the -c depth the line is read at (shellLine), 0 for a call's own
 }

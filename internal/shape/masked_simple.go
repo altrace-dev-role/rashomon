@@ -6,8 +6,10 @@ import (
 	"strings"
 )
 
-// shells are the programs whose -c runs a line of its own, which is not
-// looked into.
+// shells are the programs whose -c runs a line of its own, which the masked
+// parser does not look into (runsShellLine): no status is read from it. What
+// it may write and what runs past its run are read, one level down
+// (shellLine, card -C ORDER).
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "mksh": true}
 
 func (p *lineParser) parseSimple() (command, bool) {

@@ -16,7 +16,8 @@ import (
 
 // maxLaunchDepth bounds how deep a shell's -c line is read for a launch: `sh
 // -c 'bash -c "./t.sh"'` is two; a line nested deeper launches nothing that
-// is read, since no run is guessed.
+// is read, since no run is guessed. The same bound holds for what a -c line
+// writes and runs past its run (shellLine).
 const maxLaunchDepth = 2
 
 // reportWords are a script's first arguments, and a shell's long options,
@@ -48,18 +49,19 @@ func launchesIn(line string, depth int) bool {
 }
 
 // launchStage is the index the stage of toks's first command that launches
-// (launch, at the line's own depth) starts at, read as launchesIn reads the
-// line; false where no command read before the reading stops launches.
-func launchStage(toks []token) (stage int, ok bool) {
+// (launch, read as a line of its own) starts at, and that command, read as
+// launchesIn reads the line; false where no command read before the reading
+// stops launches.
+func launchStage(toks []token) (stage int, c Command, ok bool) {
 	stage = -1
-	eachCommand(toks, true, func(c Command, s int) bool {
-		if launch(c, 0) {
-			stage = s
+	eachCommand(toks, true, func(d Command, s int) bool {
+		if launch(d, 0) {
+			stage, c = s, d
 			return true
 		}
 		return false
 	})
-	return stage, stage >= 0
+	return stage, c, stage >= 0
 }
 
 // launch reports a command that may start a gate's run: a script named by
@@ -140,24 +142,41 @@ func targetLaunch(prog string, args []string) bool {
 // script, no -c: a here-document or a pipe), or a -c line that launches
 // (launchesIn) or names a runner (namesRunner). A shell asked to read
 // without running (-n, -o noexec) or for its help or version launches
-// nothing. Options are read as the shells read them: single-dash letters in
-// one word, -o taking the next word, -- ending them.
+// nothing. Its options are shellOperand's reading.
 func shellLaunch(args []string, depth int) bool {
-	cline := false
+	i, cline, runs := shellOperand(args)
+	switch {
+	case !runs:
+		return false
+	case i >= len(args):
+		return !cline
+	case cline:
+		return depth < maxLaunchDepth && (launchesIn(args[i], depth+1) || namesRunner(args[i]))
+	}
+	return i+1 >= len(args) || !reportWords[args[i+1]]
+}
+
+// shellOperand reads a shell's arguments as the shells read their options:
+// single-dash letters in one word, -o taking the next word, -- ending them.
+// at is the index of the first operand, len(args) where none stands; cline
+// reports a -c among the options before it; runs is false where the shell is
+// asked to read without running (-n, -o noexec) or for its help or version
+// (a long report word). The one reading of a shell's options, for the launch
+// rule (shellLaunch) and for the line a -c runs (shellLine).
+func shellOperand(args []string) (at int, cline, runs bool) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
 		case a == "--":
-			i++
+			return i + 1, cline, true
 		case strings.HasPrefix(a, "--"):
 			if reportWords[a] {
-				return false
+				return len(args), cline, false
 			}
-			continue
 		case len(a) > 1 && (a[0] == '-' || a[0] == '+'):
 			letters := a[1:]
 			if a[0] == '-' && strings.ContainsRune(letters, 'n') {
-				return false
+				return len(args), cline, false
 			}
 			if strings.ContainsRune(letters, 'c') {
 				cline = true
@@ -165,20 +184,44 @@ func shellLaunch(args []string, depth int) bool {
 			if strings.ContainsRune(letters, 'o') && i+1 < len(args) {
 				i++
 				if a[0] == '-' && args[i] == "noexec" {
-					return false
+					return len(args), cline, false
 				}
 			}
-			continue
+		default:
+			return i, cline, true
 		}
-		if i >= len(args) {
-			break
-		}
-		if cline {
-			return depth < maxLaunchDepth && (launchesIn(args[i], depth+1) || namesRunner(args[i]))
-		}
-		return i+1 >= len(args) || !reportWords[args[i+1]]
 	}
-	return !cline
+	return len(args), cline, true
+}
+
+// shellLine is the line a shell command c runs by -c (card -C ORDER of
+// 11-27): the first operand where a -c stands among the
+// shell's options (shellOperand), as the launch rule reads it. depth is that
+// of the line c stands in, 0 for a call's own. It is read only where the
+// shell runs, depth is under maxLaunchDepth, and the shell takes the word as
+// written (Command.word: no expansion, no escape), so its text is the line
+// the shell runs. False anywhere else, and that line is not looked into, as
+// no -c line was before the card. A shell behind a prefix or a launcher
+// (`sudo sh -c`, `uv run bash -c`) is no shell here, as it is no launch.
+func shellLine(c Command, depth int) (string, bool) {
+	if depth >= maxLaunchDepth || len(c.Words) == 0 || !shells[path.Base(c.Words[0])] {
+		return "", false
+	}
+	first, cline, runs := shellOperand(c.Words[1:])
+	if !cline || !runs || first >= len(c.Words)-1 {
+		return "", false
+	}
+	return c.word(first + 1)
+}
+
+// shellLineAt is shellLine for the command whose program is toks[prog], read
+// to the end of its stage; a program that is no shell costs no Command.
+func shellLineAt(toks []token, prog, depth int) (string, bool) {
+	if word := toks[prog]; word.meta || !shells[path.Base(word.text)] {
+		return "", false
+	}
+	e, _ := stageEnd(toks, prog)
+	return shellLine(commandOf(toks, prog, e), depth)
 }
 
 // namesRunner reports a line one of whose commands is a runner on the runner

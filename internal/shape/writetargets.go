@@ -51,6 +51,12 @@ import (
 // This is one of the four places a substring of a tool input leaves this
 // package (see the package comment): each target is a word of the line, or
 // one joined to a leading cd's directory.
+//
+// A shell's -c line that the shell takes as written (shellLine) is read as a
+// line of its own, one level down, and names its targets after its stage's
+// own, joined to where this line stands (targetWalk.shellLineTargets, card
+// -C ORDER); one not read leaves the list incomplete, as every -c line did
+// before the card.
 func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string, complete bool) {
 	if verbForTool(toolName) != VerbExecute {
 		return nil, true
@@ -59,6 +65,12 @@ func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string,
 	if !ok {
 		return nil, true
 	}
+	return lineTargets(cmd, 0)
+}
+
+// lineTargets is WrittenPaths over the line cmd read at depth: 0 for a
+// call's line, one more for each shell's -c it stands in (shellLine).
+func lineTargets(cmd string, depth int) (targets []string, complete bool) {
 	if controlByte(cmd) {
 		return nil, false
 	}
@@ -78,7 +90,7 @@ func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string,
 	if !ok {
 		return nil, false
 	}
-	w := targetWalk{toks: toks, prog: i, complete: true}
+	w := targetWalk{toks: toks, prog: i, complete: true, depth: depth}
 	for s := 0; s < len(toks); {
 		e, next := stageEnd(toks, s)
 		w.stage(s, e)
@@ -89,7 +101,7 @@ func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string,
 		switch {
 		case short || expands:
 			w.complete = false
-		case w.targets == nil && (docs || mayWrite(toks, i)):
+		case w.targets == nil && (docs || mayWriteAt(toks, i, depth)):
 			w.complete = false
 		}
 	}
@@ -167,6 +179,9 @@ type targetWalk struct {
 	// target.
 	folded, based bool
 	base          string
+	// depth: the -c depth the line is read at (shellLine), 0 for a call's
+	// own.
+	depth int
 }
 
 // stage reads the stage toks[s:e]; an empty one runs nothing.
@@ -184,7 +199,11 @@ func (w *targetWalk) stage(s, e int) {
 		}
 	}
 	name := ""
+	line, read := "", false
 	if at >= 0 {
+		// A shell's -c line, read before any unwrapping, as the launch rule
+		// reads a shell (shellLine): a shell behind a launcher is not read.
+		line, read = shellLineAt(toks, at, w.depth)
 		// A launcher's program is the stage's (unwrapAt), so `uv run ruff
 		// format a.py` and `python3 -m black a.py` name a.py as `ruff format
 		// a.py` does; the launcher's own words are passed over with it.
@@ -221,12 +240,42 @@ func (w *targetWalk) stage(s, e int) {
 			o.word(j)
 		}
 	}
-	if runs && !o.named {
+	// A shell whose -c line is read names what it runs by that line, unless
+	// a word of its own stage may write as well.
+	if runs && !o.named && (!read || ws.writer || ws.edit) {
 		w.complete = false
+	}
+	if read {
+		w.shellLineTargets(line)
 	}
 	if e > w.prog && (name == "cd" || name == "pushd" || name == "popd") {
 		w.moved = true
 	}
+}
+
+// shellLineTargets reads line, the line a shell's -c in the stage just
+// walked runs (shellLine), as a line of its own one level down
+// (lineTargets), and puts the targets it names after the stage's own, so a
+// redirection of the shell's comes first. The -c line runs where this line
+// stands, so a relative target is joined to dir, and dropped, leaving the
+// list incomplete, where that is not known. The list stays complete only
+// where the -c line's is.
+func (w *targetWalk) shellLineTargets(line string) {
+	targets, complete := lineTargets(line, w.depth+1)
+	for _, target := range targets {
+		if !path.IsAbs(target) {
+			dir, ok := w.dir()
+			if !ok {
+				complete = false
+				continue
+			}
+			if dir != "" {
+				target = path.Join(dir, target)
+			}
+		}
+		w.targets = append(w.targets, target)
+	}
+	w.complete = w.complete && complete
 }
 
 // programWrites reports a program whose stage may write by the program alone:

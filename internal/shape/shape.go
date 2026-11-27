@@ -170,8 +170,10 @@ type Shape struct {
 	// item 10): a count and two bits, no word of the line. Set only where
 	// RunnerDigest is and a stage runs after that runner's pipeline, or where
 	// the line names no runner and a stage runs after the pipeline of its
-	// first command that launches (a wrapper's, item 11a2); absent on every
-	// other record, which reads as it did before.
+	// first command that launches (a wrapper's, item 11a2), that command's
+	// -c line's own stages past its run among them where it is a shell's -c
+	// (card -C ORDER); absent on every other record, which reads as it did
+	// before.
 	AfterRun *AfterRun `json:"after_run,omitempty"`
 }
 
