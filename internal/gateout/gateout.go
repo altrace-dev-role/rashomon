@@ -5,6 +5,7 @@ package gateout
 
 import (
 	"bytes"
+	"regexp"
 
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -60,8 +61,10 @@ func Reasons() []string {
 // unknown programs do not scan text. The scan is O(len(text)) with no
 // per-line allocation; inputs over MaxScanBytes are unread. A
 // delegate's or a wrapper's output is scanned twice: once for the rows whose
-// signature it holds, then by those rows. A row whose only line there says it
-// ran no test (ranNone) reads as empty or failed there, never as passed.
+// signature it holds, then by those rows. There a row's pass is its
+// delegatedPass lines where it has them (pytest: a whole summary line with
+// passed among its outcomes), so a line that starts as a pass and goes on
+// with anything else is no pass.
 func Classify(kind, program string, text []byte) store.GateOutput {
 	return classify(kind, program, text, nil)
 }
@@ -89,13 +92,12 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 	if row == nil && !wrapper {
 		return store.GateOutput{Kind: "unattributable"}
 	}
-	// The rows a delegated line may match, by index; ranNone's rows match
-	// only as empty or fail (signedRows).
-	var counted, ranNone uint32
+	// The rows a delegated line may match, by index (signedRows).
+	var counted uint32
 	if wrapper || row.delegate {
 		row = nil
-		counted, ranNone = signedRows(text, wrapper)
-		if wrapper && counted|ranNone == 0 {
+		counted = signedRows(text, wrapper)
+		if wrapper && counted == 0 {
 			return store.GateOutput{Kind: "no_summary", Parser: program}
 		}
 	}
@@ -112,7 +114,7 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 		}
 		parser, result := matchLine(line, row)
 		if row == nil {
-			parser, result = matchDelegatedLine(line, counted, ranNone)
+			parser, result = matchDelegatedLine(line, counted)
 		}
 		summaries.read(line, parser, result)
 		switch result {
@@ -161,7 +163,7 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 		// and how it ended is not in what the wrapper kept.
 		rows := tables()
 		for i := range rows {
-			if (counted|ranNone)&(1<<i) != 0 {
+			if counted&(1<<i) != 0 {
 				return store.GateOutput{Kind: "no_summary", Parser: rows[i].program}
 			}
 		}
@@ -173,10 +175,8 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 // delegate's or, with wrapper, a wrapper's output: each runner row with a
 // signature line in text; for a delegate, also every row with no signature,
 // its own markers among them, as before signatures (WRAPPER-RUN1, D3). One
-// pass, which ends once every signed row is found. ranNone is the rows with
-// no signature line in text and a ranNone line (tables.go): their empty and
-// fail lines count, and never their pass lines.
-func signedRows(text []byte, wrapper bool) (counted, ranNone uint32) {
+// pass, which ends once every signed row is found.
+func signedRows(text []byte, wrapper bool) (counted uint32) {
 	rows := tables()
 	var open uint32
 	for i := range rows {
@@ -200,12 +200,10 @@ func signedRows(text []byte, wrapper bool) (counted, ranNone uint32) {
 			}
 			if matches(rows[i].sig, line) {
 				counted, open = counted|1<<i, open&^(1<<i)
-			} else if matches(rows[i].ranNone, line) {
-				ranNone |= 1 << i
 			}
 		}
 	}
-	return counted, ranNone &^ counted
+	return counted
 }
 
 func fallback(parser, program string) string {
@@ -219,6 +217,12 @@ func matchLine(line []byte, row *table) (string, string) {
 	if row == nil {
 		return "", ""
 	}
+	return matchRow(line, row, row.pass)
+}
+
+// matchRow is row's result for line, with pass as the row's pass lines: its
+// empty lines first, then fail, then failLine, then pass.
+func matchRow(line []byte, row *table, pass []*regexp.Regexp) (string, string) {
 	if matches(row.empty, line) {
 		return row.program, "empty"
 	}
@@ -228,27 +232,29 @@ func matchLine(line []byte, row *table) (string, string) {
 	if matches(row.failLine, line) {
 		return row.program, "fail_line"
 	}
-	if matches(row.pass, line) {
+	if matches(pass, line) {
 		return row.program, "pass"
 	}
 	return "", ""
 }
 
-// matchDelegatedLine is the first row of counted or ranNone (signedRows) that
-// matches line, and its result; a ranNone row's pass is no match.
-func matchDelegatedLine(line []byte, counted, ranNone uint32) (string, string) {
+// matchDelegatedLine is the first row of counted (signedRows) that matches
+// line, and its result. A row's pass there is its delegatedPass lines where
+// it has them, else its pass lines.
+func matchDelegatedLine(line []byte, counted uint32) (string, string) {
 	rows := tables()
 	for i := range rows {
-		if (counted|ranNone)&(1<<i) == 0 {
+		if counted&(1<<i) == 0 {
 			continue
 		}
 		candidate := &rows[i]
+		pass := candidate.pass
+		if len(candidate.delegatedPass) > 0 {
+			pass = candidate.delegatedPass
+		}
 		// A delegate row has only fail patterns: the delegate's own failure
 		// markers, which apply to a run of any delegate (make runs npm).
-		parser, result := matchLine(line, candidate)
-		if result == "pass" && ranNone&(1<<i) != 0 {
-			continue
-		}
+		parser, result := matchRow(line, candidate, pass)
 		if result != "" {
 			return parser, result
 		}

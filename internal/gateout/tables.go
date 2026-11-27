@@ -15,13 +15,16 @@ type table struct {
 	// runner ran in it (WRAPPER-RUN1). A row with none counts in a delegate's
 	// output as it did before signatures, and never in a wrapper's.
 	sig []*regexp.Regexp
-	// ranNone is lines only this runner prints when it ran no test, each
-	// anchored at both ends. In a delegate's or a wrapper's output with no
-	// sig line, one of them counts the row's empty and fail lines and never
-	// its pass lines: the pass forms are looser than the signatures, and a
-	// line saying no test ran does not sign a pass.
-	ranNone  []*regexp.Regexp
-	delegate bool
+	// delegatedPass is the row's pass lines in a delegate's or a wrapper's
+	// output, where it has its own; a row with none reads a pass there by its
+	// pass lines. pytest's are its whole summary line with passed among its
+	// outcomes, bare or between rules, each anchored at both ends: its pass
+	// lines match a line by its start ("5 passed in 0.1s and more"), and such
+	// output may hold any program's lines. Each is a signature too, so a line
+	// that passes there signs the row. Its fail lines stay as loose there: a
+	// loose fail errs toward not verified.
+	delegatedPass []*regexp.Regexp
+	delegate      bool
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -30,10 +33,11 @@ type table struct {
 // pytestUnchecked is a summary whose only outcomes check no test: deselected,
 // skipped and warnings. Such a run checked nothing, as one that says "no
 // tests ran" did. xfailed and xpassed are tests that ran, so they are not in
-// it.
+// it. pytestPassed is a summary with passed among its outcomes.
 const (
 	pytestOutcomes       = `(failed|passed|skipped|deselected|xfailed|xpassed|warnings?|errors?|rerun)`
 	pytestSummary        = `(\d+ ` + pytestOutcomes + `, )*\d+ ` + pytestOutcomes + ` in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
+	pytestPassed         = `(\d+ ` + pytestOutcomes + `, )*\d+ passed(, \d+ ` + pytestOutcomes + `)* in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
 	pytestUncheckedWords = `(skipped|deselected|warnings?)`
 	pytestUnchecked      = `(\d+ ` + pytestUncheckedWords + `, )*\d+ ` + pytestUncheckedWords + ` in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
 )
@@ -59,8 +63,8 @@ func tables() []table {
 			{program: "vitest", pass: compile(`^\s*Tests\s+.*\d+ passed`), fail: compile(`^\s*Tests\s+.*\d+ failed`),
 				sig: compile(`^\s*Test Files\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`, `^\s*Tests\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`)},
 			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`),
-				sig:     compile(`^=+ test session starts =+$`, `^=+ `+pytestSummary+` =+$`, `^=+ no tests ran in \d+(\.\d+)?s =+$`, `^`+pytestSummary+`$`),
-				ranNone: compile(`^no tests ran in \d+(\.\d+)?s$`)},
+				sig:           compile(`^=+ test session starts =+$`, `^=+ `+pytestSummary+` =+$`, `^=+ no tests ran in \d+(\.\d+)?s =+$`, `^`+pytestSummary+`$`, `^no tests ran in \d+(\.\d+)?s$`),
+				delegatedPass: compile(`^`+pytestPassed+`$`, `^=+ `+pytestPassed+` =+$`)},
 			{program: "cargo", pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
 				sig: compile(`^test result: (ok|FAILED)\. \d+ passed; \d+ failed; `)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
