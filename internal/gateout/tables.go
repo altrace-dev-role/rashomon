@@ -20,9 +20,12 @@ type table struct {
 	// pass lines. pytest's are its whole summary line with passed among its
 	// outcomes, bare or between rules, each anchored at both ends: its pass
 	// lines match a line by its start ("5 passed in 0.1s and more"), and such
-	// output may hold any program's lines. Each is a signature too, so a line
-	// that passes there signs the row. Its fail lines stay as loose there: a
-	// loose fail errs toward not verified.
+	// output may hold any program's lines. go's is its package line with ok:
+	// the package, then a time or "(cached)", and an optional tail, the ok
+	// side of its first signature; its pass line matches any line that starts
+	// "ok " ("ok all checks done"). Each is a signature too, so a line that
+	// passes there signs the row. Fail lines stay as loose there: a loose fail
+	// errs toward not verified.
 	delegatedPass []*regexp.Regexp
 	delegate      bool
 }
@@ -42,6 +45,11 @@ const (
 	pytestUnchecked      = `(\d+ ` + pytestUncheckedWords + `, )*\d+ ` + pytestUncheckedWords + ` in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
 )
 
+// goPackageRest is go's package line after its ok or FAIL: the package, then
+// a time or "(cached)", and an optional tail (a coverage line). go's first
+// signature is either side of it; its delegated pass is the ok side.
+const goPackageRest = `\s+\S+\s+(\(cached\)|\d+(\.\d+)?s)(\s.*)?$`
+
 // tables returns the runner tables, compiled on the first call and never at
 // init (RES-2): the post hook links this package and runs on every tool call,
 // and only a gate run's or a wrapper's output is classified. Source patterns are fixed and
@@ -58,7 +66,8 @@ func tables() []table {
 	rowsOnce.Do(func() {
 		rowsOnce.v = []table{
 			{program: "go", pass: compile(`^ok\s`), fail: compile(`^FAIL\s`, `^FAIL$`), failLine: compile(`^--- FAIL`), empty: compile(`\[no test files\]`, `\[no tests to run\]`),
-				sig: compile(`^(ok|FAIL)\s+\S+\s+(\(cached\)|\d+(\.\d+)?s)(\s.*)?$`, `^FAIL\s+\S+ \[(build|setup) failed\]$`, `^\?\s+\S+\s+\[no test files\]$`, `^--- (FAIL|PASS|SKIP): \S+ \(\d+(\.\d+)?s\)$`)},
+				sig:           compile(`^(ok|FAIL)`+goPackageRest, `^FAIL\s+\S+ \[(build|setup) failed\]$`, `^\?\s+\S+\s+\[no test files\]$`, `^--- (FAIL|PASS|SKIP): \S+ \(\d+(\.\d+)?s\)$`),
+				delegatedPass: compile(`^ok` + goPackageRest)},
 			{program: "jest", pass: compile(`^Tests:.*\d+ passed`), fail: compile(`^Tests:.*\d+ failed`)},
 			{program: "vitest", pass: compile(`^\s*Tests\s+.*\d+ passed`), fail: compile(`^\s*Tests\s+.*\d+ failed`),
 				sig: compile(`^\s*Test Files\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`, `^\s*Tests\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`)},
