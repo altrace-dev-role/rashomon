@@ -422,12 +422,14 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		if g.Reason == verify.OrderUnknown {
 			return "the record does not order every " + t.name(g) + " run and edit in this turn; verification state unknown"
 		}
-		// A test-kind delegate's own line whose read was refused: the line's
-		// gate says why, before a runner's gate the same call printed for
-		// (the PM's ruling of 1:02 AM, point 3: "make test unknown: ...",
-		// "tox unknown: ...").
-		if own := t.refusedOwn(); own != nil {
-			return longerThanCall(t, own)
+		// The line leads with the gate's own name (the PM's rule of 1:28 AM):
+		// where that gate's last run is its own line, a test-kind delegate's
+		// whose read was refused, the line says why ("make test unknown:
+		// ..."). A plain tox's learned row never leads here: the gate is the
+		// runner its output was read for, worded below ("pytest unknown:
+		// ...").
+		if g.LastRun.RefusedOwnRun() {
+			return longerThanCall(t, g)
 		}
 		// A call the gate may have run in, and one its runner ran in whose
 		// output did not say how it ended (WRAPPER-RUN1).
@@ -618,18 +620,6 @@ func (t gateSet) first(s verify.State) *verify.GateState {
 	for i := range t.gates {
 		if t.gates[i].State == s {
 			return &t.gates[i]
-		}
-	}
-	return nil
-}
-
-// refusedOwn is the first unknown turn gate whose last run is its own line's,
-// read and refused as longer than the call (RunRef.RefusedOwnRun), nil with
-// none.
-func (t gateSet) refusedOwn() *verify.GateState {
-	for i := range t.gates {
-		if g := &t.gates[i]; g.State == verify.Unknown && g.LastRun.RefusedOwnRun() {
-			return g
 		}
 	}
 	return nil
