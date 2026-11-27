@@ -25,6 +25,11 @@ import (
 // one; Call is the seq of the one call that made them all, 0 with none or
 // several. They choose the line's words only; no write widens or decides a
 // finding.
+//
+// Piped says a side's line hid the runner's exit status behind a pipe and
+// its outcome was read from its output's summary (FromOutput), the line its
+// counts came from (item 7b): the line keeps the product's clause that says
+// so. A wrapped side says where it was read in its own words and sets none.
 type Narrowed struct {
 	Gate                   string
 	Red, Green             int64
@@ -33,28 +38,32 @@ type Narrowed struct {
 	Changed                int
 	TestOnly, Shell        bool
 	Call                   int64
+	Piped                  bool
 }
 
 // Change is what the green run lost against the failing one, in the
-// runner's own words, each a rise and never a standing count, the rises
-// first in pytest's order and then the fall in the number run that no rise
-// accounts for: "1 test deselected", "1 test skipped and 1 fewer test". Only
-// a deselect on branch D, where the runs were not one command. The number
-// that made the entry is always in it (narrow decides on the same sums).
+// runner's own words, each a rise worded as one ("more", item 7b: beside the
+// runner's own "31001 deselected" a bare "1 test deselected" reads as a
+// standing count) and never a standing count, the rises first in pytest's
+// order and then the fall in the number run that no rise accounts for, which
+// "fewer" already words as a comparison: "1 more test deselected", "1 more
+// test skipped and 1 fewer test". Only a deselect on branch D, where the runs
+// were not one command. The number that made the entry is always in it
+// (narrow decides on the same sums).
 func (n *Narrowed) Change() string {
 	r, g := &n.RedCounts, &n.GreenCounts
 	var parts []string
 	deselected := max(g.Deselected-r.Deselected, 0)
 	if deselected > 0 {
-		parts = append(parts, tests(deselected)+" deselected")
+		parts = append(parts, more(deselected)+" deselected")
 	}
 	if n.Comparable {
 		skipped, xfailed := max(g.Skipped-r.Skipped, 0), max(g.XFailed-r.XFailed, 0)
 		if skipped > 0 {
-			parts = append(parts, tests(skipped)+" skipped")
+			parts = append(parts, more(skipped)+" skipped")
 		}
 		if xfailed > 0 {
-			parts = append(parts, tests(xfailed)+" xfailed")
+			parts = append(parts, more(xfailed)+" xfailed")
 		}
 		if fewer := r.Ran() - g.Ran() - deselected - skipped - xfailed; fewer == 1 {
 			parts = append(parts, "1 fewer test")
@@ -71,12 +80,12 @@ func (n *Narrowed) Change() string {
 	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
-// tests is n tests in words: "1 test", "2 tests".
-func tests(n int) string {
+// more is a rise of n tests in words: "1 more test", "2 more tests".
+func more(n int) string {
 	if n == 1 {
-		return "1 test"
+		return "1 more test"
 	}
-	return strconv.Itoa(n) + " tests"
+	return strconv.Itoa(n) + " more tests"
 }
 
 // pairOf sets g's pairRed and pairGreen from its family's runs fr, in Seq
@@ -103,9 +112,9 @@ func pairOf(g *GateState, fr []gateRun, green *gateRun) {
 // at its last run whose pair (pairOf) did not run what its failing run ran,
 // it sets Narrowed and adds one ran_less_then_green entry at the green run's
 // seq, once per seq whatever the number of gates over the same runs, then
-// puts the entries back in integrity's order. A pair either of whose lines
-// hid its runner's status is passed over (R5), as is one whose green run is
-// not the gate's last green.
+// puts the entries back in integrity's order. A pair with a side whose
+// outcome is not the one its counts came with (pairSide) is passed over, as
+// is one whose green run is not the gate's last green.
 //
 // The rule (director 10:40 PM; it replaces R2 and R3 of 10:16 PM and 10:28
 // PM), Total being every count kept:
@@ -131,11 +140,12 @@ func narrow(snap *Snapshot, run *store.Run, writes []write, unnamed []int64, at 
 		g := &snap.Gates[i]
 		red, green := g.pairRed, g.pairGreen
 		if g.State != Green || g.LastGreen == nil || red == nil || green == nil || green.Seq != g.LastGreen.Seq ||
-			green.Seq > at || statusHidden(red) || statusHidden(green) {
+			green.Seq > at || !pairSide(red) || !pairSide(green) {
 			continue
 		}
 		n := Narrowed{Gate: g.Gate, Red: red.Seq, Green: green.Seq, RedCounts: *red.Output.Counts,
-			GreenCounts: *green.Output.Counts, TestOnly: true}
+			GreenCounts: *green.Output.Counts, TestOnly: true,
+			Piped: statusHidden(red) && red.FromOutput || statusHidden(green) && green.FromOutput}
 		paths := make(map[string]struct{})
 		calls := 0
 		for k := range writes {
@@ -191,6 +201,18 @@ func narrow(snap *Snapshot, run *store.Run, writes []write, unnamed []int64, at 
 	if added {
 		slices.SortFunc(snap.Integrity.Unresolved, integrityOrder)
 	}
+}
+
+// pairSide reports a run whose outcome is the one its counts came with, so
+// that narrow may compare it (item 7b, director 10:55 PM): a line that did
+// not hide the runner's status; one whose pipe hid it and whose outcome was
+// read from the summary the pipe kept (FromOutput, readsOutput), which is the
+// line the counts are read from; or a wrapped run, whose outcome is its
+// output's whatever its line hid. A run whose pipe hid the status and whose
+// output did not decide stays out, and so does a printed status
+// (FromPrinted), which has no counts.
+func pairSide(r *gateRun) bool {
+	return !statusHidden(r) || r.FromOutput || r.Wrapped
 }
 
 // declDigest is the shape digest of the declaration at seq in run, "" with

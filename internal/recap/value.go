@@ -336,8 +336,22 @@ func sentence(v verify.StopView, k int, short bool) string {
 // so the record does not tell a removal from a rewrite. The frame that sets
 // one shell call's test-file change between the runs ("failed before it ...
 // passed after it") is used only where the runs were one command (branch S),
-// where the change is what the numbers answer for. "" where the pair's gate
-// is not a turn gate or the change has no words.
+// where the change is what the numbers answer for. Where a side's pipe hid
+// the exit status and its outcome was read from its output (Narrowed.Piped),
+// the line closes with the product's clause (readFromOutput), after the
+// change: the pass and the counts are read from the same summary line. ""
+// where the pair's gate is not a turn gate or the change has no words.
+//
+// The green run is named by the pair's branch, not by the gate's own form
+// (item 7b, director 10:59 PM): "the same command passed" where the runs
+// were one command (Narrowed.Comparable: the digest is of the whole command
+// line, and the directory is equal), "passed on another command line" where
+// they were not. Every run of a family is at one location (a learned
+// family's key holds it; a declared gate binds only at its own), so a pair
+// not comparable is two command lines. The gate's phrases, "ran with other
+// arguments" and "ran in a wrapper", speak of its form: beside "failed (call
+// 1), then" a reader takes them as a change between the two runs, which on
+// one command did not happen. Every other sentence keeps them.
 func narrowedSentence(v verify.StopView, n *verify.Narrowed, short bool) string {
 	t := turnGates(v)
 	t.short = short
@@ -353,14 +367,14 @@ func narrowedSentence(v verify.StopView, n *verify.Narrowed, short bool) string 
 		return ""
 	}
 	name := t.name(g)
-	passed := "passed"
-	switch {
-	case wrap(g) == verify.WrapRead:
-		passed = "ran in a wrapper and passed"
-	case otherArgs(g):
-		passed = "ran with other arguments and passed"
+	passed := "passed on another command line"
+	if n.Comparable {
+		passed = "the same command passed"
 	}
 	red, green, with := strconv.FormatInt(n.Red, 10), strconv.FormatInt(n.Green, 10), " with "+change
+	if n.Piped {
+		with += readFromOutput
+	}
 	if v.Turn.Writes == 0 {
 		return "no edits; " + name + " failed (call " + red + "), then " + passed + " (call " + green + ")" + with
 	}
