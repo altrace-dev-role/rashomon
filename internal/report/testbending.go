@@ -402,7 +402,9 @@ func buildTestRuns(run *store.Run, executed map[string][]store.Execution, denied
 			}
 			continue
 		}
-		if d.Shape.VerbClass != shape.VerbTest {
+		// A kept read (run.ReadKept, MaskingAsRan) is counted as the same
+		// line with no echo is: a test call, by its exit status.
+		if d.Shape.VerbClass != shape.VerbTest && !run.ReadKept[d.ToolUseID] {
 			countWrapped(out, d, executed, denied)
 			continue
 		}

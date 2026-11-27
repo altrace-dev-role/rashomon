@@ -490,6 +490,13 @@ func maskedOutcome(d store.Declaration, outcome string) string {
 // say -- and the outcome is the line that ran's. A record before v4, or one
 // that saw no input, leaves the declaration's as it is. Applied once to a run
 // as it is read, before anything reads masking (Assemble, digest's build).
+//
+// Before it replaces them, it marks in run.ReadKept a call whose line was read
+// as status_masked test and whose record of the same line (executed_digest
+// equal to the declaration's digest) says none. The same line always gets the
+// same shape, so only the post hook's kept read gives that pair: the runner's
+// read of an outcome kept under a printed status, the call written as the line
+// with no echo is. buildTestRuns counts it as that line's test run.
 func MaskingAsRan(run *store.Run) {
 	if run == nil {
 		return
@@ -500,6 +507,13 @@ func MaskingAsRan(run *store.Run) {
 		rec := outcomeRecord(executed[d.ToolUseID])
 		if rec == nil || rec.SchemaVersion < 4 || rec.ExecutedDigest == "" {
 			continue
+		}
+		if m, r := d.Shape.StatusMasked, rec.StatusMasked; m != nil && *m == shape.MaskedTest &&
+			r != nil && *r == shape.MaskedNone && rec.ExecutedDigest == d.Shape.Digest {
+			if run.ReadKept == nil {
+				run.ReadKept = map[string]bool{}
+			}
+			run.ReadKept[d.ToolUseID] = true
 		}
 		// The kind travels with the digest it names (D9); a nil kind beside a
 		// digest is a record before schema 6.
