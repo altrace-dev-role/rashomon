@@ -196,6 +196,33 @@ func printedOutput(in *hookio.Payload, toolName string, toolInput json.RawMessag
 	return store.GateOutput{Kind: gateout.KindPrintedFail, Parser: gateout.ParserExitStatus}, true
 }
 
+// launchPrintedFail reports a line that names no runner and printed a failing
+// exit status for the script or target it launched (shape.LaunchPrintedStatus):
+// the post hook then keeps a wrapper's pass read as unread,
+// pass_and_printed_fail (gateout.PassAndPrintedFail). It reads the response's
+// stdout only, where echo writes, as printedOutput reads it: decoded into a
+// buffer local to this call, capped at gateout.MaxScanBytes and cleared
+// before it returns; past the cap, past the deadline, or on an output that
+// does not decode, it reports false and the read stands. Only the bit leaves:
+// no word of the command and no digit of the status survive.
+func launchPrintedFail(in *hookio.Payload, toolName string, toolInput json.RawMessage, deadline time.Time, now func() time.Time) bool {
+	if now().After(deadline) {
+		return false
+	}
+	var src [2]jsonscan.Span
+	if jsonscan.Field(in.Raw, in.Spans[hookio.ToolResponse], streamKeys, src[:]) != nil || src[0].Kind != jsonscan.String {
+		return false
+	}
+	buf := make([]byte, 0, min(int(src[0].Len), gateout.MaxScanBytes))
+	defer clear(buf[:cap(buf)]) // the printed text, as readOutput clears its own
+	text, truncated, err := jsonscan.Head(in.Raw, src[0], cap(buf), buf)
+	if err != nil || truncated {
+		return false
+	}
+	code, ok := shape.LaunchPrintedStatus(toolName, toolInput, text)
+	return ok && code != 0
+}
+
 // notRunOutput reports a success event's line whose runners the shell never
 // found (shape.NotRun), read from the response's stdout and stderr, each
 // decoded into a buffer local to this call, capped at gateout.MaxScanBytes

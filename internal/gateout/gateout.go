@@ -41,7 +41,8 @@ func Kinds() []string {
 
 // The reasons a gate run's output is unread (store.GateOutput.Reason): the
 // capture started past its budget, the output is over MaxScanBytes, or it
-// does not decode as text. ReasonLongerThanCall (stated.go) is the fourth.
+// does not decode as text. ReasonLongerThanCall and ReasonPassAndPrintedFail
+// (stated.go) are the fourth and the fifth.
 const (
 	ReasonBudget   = "budget"
 	ReasonTooLarge = "too_large"
@@ -53,7 +54,7 @@ const (
 // text's words reads this list. verify_off is a word of the schema with no
 // producer (store.GateOutput), so it is not here.
 func Reasons() []string {
-	return []string{ReasonBudget, ReasonTooLarge, ReasonDecode, ReasonLongerThanCall}
+	return []string{ReasonBudget, ReasonTooLarge, ReasonDecode, ReasonLongerThanCall, ReasonPassAndPrintedFail}
 }
 
 // Classify reports the table-driven result of test runner output. Build,

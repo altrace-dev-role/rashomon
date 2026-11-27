@@ -159,15 +159,20 @@ const (
 	// "unread", as WrapUnread is, and the refusal is the run's gate_output
 	// reason, so no stored or printed record gains a word.
 	WrapLonger
+	// WrapPrintedFail is WrapUnread for a call whose output the gate's
+	// runner's row read as a pass and whose line printed its launch's exit
+	// status, not 0 (gateout.ReasonPassAndPrintedFail): the gate's line names
+	// the call and says both. Held in memory only, as WrapLonger is.
+	WrapPrintedFail
 )
 
-// String is the wrapped word: "read", "unread" (WrapUnread and WrapLonger),
-// "background", or "" for none.
+// String is the wrapped word: "read", "unread" (WrapUnread, WrapLonger and
+// WrapPrintedFail), "background", or "" for none.
 func (w WrapWord) String() string {
 	switch w {
 	case WrapRead:
 		return "read"
-	case WrapUnread, WrapLonger:
+	case WrapUnread, WrapLonger, WrapPrintedFail:
 		return "unread"
 	case WrapBackground:
 		return "background"

@@ -39,13 +39,42 @@ func Longer(out *store.GateOutput) bool {
 	return out != nil && out.Kind == "unread" && out.Reason != nil && *out.Reason == ReasonLongerThanCall
 }
 
+// ReasonPassAndPrintedFail is gate_output.reason, kind unread, for a
+// wrapper's output a runner's row read as a pass (summary_pass) on a line
+// that names no runner, launches a script or a target, and printed the
+// launch's exit status, not 0 (shape.LaunchPrintedStatus): `bash
+// run-tests.sh; echo "EXIT: $?"` whose script ran a passing pytest and then
+// exited 1. The summary says the runner passed and the printed status says
+// the launch failed, and the record cannot tell what failed. Written only
+// on a call that ended ok in the foreground, never on a printed 0, and never
+// where the line names a runner, whose printed status is the run's own
+// (shape.PrintedStatus). The parser stays the runner's word, so a reader can
+// say which row read the summary; no count, no digit of the status and no
+// word of the output are kept.
+const ReasonPassAndPrintedFail = "pass_and_printed_fail"
+
+// PassAndPrintedFail is the gate_output of a wrapper's call whose output
+// parser's row read as a pass and whose launch printed a failing exit
+// status: unread, ReasonPassAndPrintedFail, under the runner's word, with no
+// Counts.
+func PassAndPrintedFail(parser string) store.GateOutput {
+	reason := ReasonPassAndPrintedFail
+	return store.GateOutput{Kind: "unread", Parser: parser, Reason: &reason}
+}
+
+// PrintedFail reports out is PassAndPrintedFail's.
+func PrintedFail(out *store.GateOutput) bool {
+	return out != nil && out.Kind == "unread" && out.Reason != nil && *out.Reason == ReasonPassAndPrintedFail
+}
+
 // RunnerRead reports out is a runner's read of a wrapper's output: its parser
-// is a runner row's word (Runner) and it is not refused as longer than the
-// call (Longer). A refused output is no runner's read anywhere: no gate binds
+// is a runner row's word (Runner) and it is refused neither as longer than
+// the call (Longer) nor as a pass under a failing printed status
+// (PrintedFail). A refused output is no runner's read anywhere: no gate binds
 // the call (verify's readBy), its after_run is no run's (wrapperRead), and it
 // takes no run table (the post hook's takeRunTable).
 func RunnerRead(out *store.GateOutput) bool {
-	return out != nil && Runner(out.Parser) && !Longer(out)
+	return out != nil && Runner(out.Parser) && !Longer(out) && !PrintedFail(out)
 }
 
 // StatedMS is the largest run time a strict signed line of text states for

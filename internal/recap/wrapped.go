@@ -15,8 +15,9 @@ import (
 // unknownWrapped is the unknown row's sentence for a gate whose last run a
 // wrapper's call bound by its runner's read (WrapRead), or one the gate may
 // have run in that bound nothing of it (WrapUnread, or WrapBackground where
-// that call was launched in the background); ok is false for any
-// other last run, whose sentence is the row's own.
+// that call was launched in the background, WrapLonger or WrapPrintedFail
+// where the gate's runner's row read a summary the call's line refuses);
+// ok is false for any other last run, whose sentence is the row's own.
 func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 	switch wrap(g) {
 	case verify.WrapUnread:
@@ -34,6 +35,13 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 		// lines state a run longer than the call took: an earlier run's log,
 		// printed, and no run of the call (gateout.ReasonLongerThanCall).
 		return longerThanCall(t, g), true
+	case verify.WrapPrintedFail:
+		// The gate's runner's row read a pass in the call's output, and the
+		// line printed the exit status of the script or target it launched,
+		// not 0 (gateout.ReasonPassAndPrintedFail): both are said, in no
+		// order, one form for a script and a target (the PM's ruling of
+		// 2:10 AM).
+		return t.name(g) + " unknown: its summary says passed and call " + seqOf(g) + " printed a failing exit status", true
 	case verify.WrapRead:
 		if g.LastRun.PassedInFailedCall() {
 			// The summary said passed and the call did not end ok: the result

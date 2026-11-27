@@ -265,6 +265,17 @@ func (g *declaredGate) refusedBy(r *lineRun) bool {
 		gateout.Longer(r.Output) && r.Output.Parser == g.program
 }
 
+// printedFailBy: a wrapper's run readBy would bind but whose line printed
+// its launch's exit status, not 0, over the pass the gate's runner's row read
+// (gateout.PrintedFail): the summary says passed and the launch failed, so
+// the record does not know how the gate's run ended. Never bound, as
+// refusedBy's run is not; its gate reads as for a wrapper's call that named
+// no run, and only this gate's line says why (state).
+func (g *declaredGate) printedFailBy(r *lineRun) bool {
+	return r.wrapper && g.program != "" && g.location != "" && r.Location == g.location &&
+		gateout.PrintedFail(r.Output) && r.Output.Parser == g.program
+}
+
 // unreadCandidate: a wrapper's call a gate it did not bind may read as the
 // call it may have run in (state's unread). A tox or nox line whose output no
 // runner's row read is not one: its output was read and held no test
@@ -343,8 +354,9 @@ func nameOf(name *string) string {
 // saw no output, so the line names the call and says nothing of an output
 // (BG-OUTCOME phase 2a). A call this gate's runner's row read and whose lines
 // state a run longer than the call took (refusedBy) is marked WrapLonger, so
-// the line says the summary's run is not the call's; any other gate reads it
-// as unread.
+// the line says the summary's run is not the call's; one whose pass that row
+// read under a failing printed status (printedFailBy) is marked
+// WrapPrintedFail, so the line says both; any other gate reads it as unread.
 func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) GateState {
 	var s GateState
 	if len(fr) > 0 {
@@ -368,6 +380,8 @@ func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unna
 			s.LastRun.Wrapped = WrapBackground
 		case g.refusedBy(unread):
 			s.LastRun.Wrapped = WrapLonger
+		case g.printedFailBy(unread):
+			s.LastRun.Wrapped = WrapPrintedFail
 		}
 	}
 	return s

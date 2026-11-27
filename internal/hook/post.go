@@ -412,9 +412,23 @@ func (p *Post) capture(payload *hookio.Payload) error {
 		// further than this branch. A failing line that states no time or
 		// one that fits is the call's own failure, and the read stands
 		// (longerThanCall). pytest's and go's lines only.
+		//
+		// A pass read on a line that printed its launch's exit status, not 0
+		// (`bash run-tests.sh; echo "EXIT: $?"` whose script ran a passing
+		// pytest and exited 1): the summary says passed and the launch failed,
+		// so it is kept unread, pass_and_printed_fail, under the runner's word,
+		// and no gate binds it. Only on a success event in the foreground, as
+		// a hidden runner's printed status is read: a failure's exit is the
+		// line's own, and a backgrounded call's output is the launch's. A
+		// printed 0, a failing read and a line that names a runner are left
+		// as they are.
 		if out, facts := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(out.Parser) {
-			if longerThanCall(facts, pl.DurationMS) {
+			switch {
+			case longerThanCall(facts, pl.DurationMS):
 				out = gateout.LongerThanCall(out.Parser)
+			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
+				launchPrintedFail(payload, pl.ToolName, pl.ToolInput, deadline, p.now):
+				out = gateout.PassAndPrintedFail(out.Parser)
 			}
 			rec.GateOutput = &out
 		}
