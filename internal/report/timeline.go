@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/gateout"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -493,10 +494,13 @@ func maskedOutcome(d store.Declaration, outcome string) string {
 //
 // Before it replaces them, it marks in run.ReadKept a call whose line was read
 // as status_masked test and whose record of the same line (executed_digest
-// equal to the declaration's digest) says none. The same line always gets the
-// same shape, so only the post hook's kept read gives that pair: the runner's
-// read of an outcome kept under a printed status, the call written as the line
-// with no echo is. buildTestRuns counts it as that line's test run.
+// equal to the declaration's digest) says none and keeps a runner's read
+// (gateout.RunnerRead): the post hook's kept read, the runner's read of an
+// outcome kept under a printed status, the call written as the line with no
+// echo is. buildTestRuns counts it as that line's test run. The post hook
+// writes none on one more test line, one whose shell found none of its runners
+// (`python -m pytest | tail` with no python), and clears its read there: no
+// runner ran, so it is never marked and counts as before.
 func MaskingAsRan(run *store.Run) {
 	if run == nil {
 		return
@@ -509,7 +513,7 @@ func MaskingAsRan(run *store.Run) {
 			continue
 		}
 		if m, r := d.Shape.StatusMasked, rec.StatusMasked; m != nil && *m == shape.MaskedTest &&
-			r != nil && *r == shape.MaskedNone && rec.ExecutedDigest == d.Shape.Digest {
+			r != nil && *r == shape.MaskedNone && rec.ExecutedDigest == d.Shape.Digest && gateout.RunnerRead(rec.GateOutput) {
 			if run.ReadKept == nil {
 				run.ReadKept = map[string]bool{}
 			}
