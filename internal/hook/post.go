@@ -392,8 +392,11 @@ func (p *Post) capture(payload *hookio.Payload) error {
 		rec.ContentSHA256 = writtenSHA(&pl)
 	}
 	// The check by file state's table of a gate run's end (item 10), on its
-	// own budget after the output's.
-	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil)
+	// own budget after the output's; and of a wrapper's whose output a
+	// runner's row read (item 11a), so a stash or a change after it reads
+	// as a direct run's does.
+	wrapper := shape.WrapperRun(pl.ToolName, s.Launch, s.RunnerDigest, s.StatusMasked, s.VerbClass)
+	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil, wrapper)
 	// The record-scope gate, then the caps, as on the declaration path
 	// (store.GateExecution; REC-52).
 	store.GateExecution(&rec, scope)

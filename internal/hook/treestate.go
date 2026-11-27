@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/gateout"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/treestate"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
@@ -74,26 +75,44 @@ func walkable(root string) bool {
 // family's older tables removed, since only a family's last run can be its
 // green last run. Where the call's PreToolUse kept a digest of the files
 // before it ran, the two are compared (rule 9), and the before-call file is
-// removed at every post of a call that names a runner. Any failure keeps no
-// table and no digest.
+// removed at the post. Any failure keeps no table and no digest.
 //
 // named is whether the line as it ran names a runner, as its PreToolUse
-// read it: only such a call has a before-call table to remove.
-func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named bool) {
-	if !named || pl.ToolUseID == "" || pl.CWD == "" {
+// read it; wrapper is whether it is a wrapper's (shape.WrapperRun). A
+// wrapper's PreToolUse keeps no before-call table: the word the two give is
+// read only beside a line's after-run (verify's afterRunOf), which a wrapper
+// line has not, so its call_state is nil and the removal finds no file.
+//
+// A wrapper's call names no runner, so its table is kept where a runner's row
+// read its output (item 11a: rec.GateOutput, which the post keeps for a
+// wrapper only then), and its family is that row's parser in the cwd:
+// wrapperFamily and the parser, which no runner digest, a hex string, can
+// equal. A direct run and a wrapper's never remove each other's tables, and
+// two gates' wrappers in one directory keep one each; one shared word would
+// let the second gate's wrapper remove the first gate's table, whose green
+// run would then read as its record alone.
+func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrapper bool) {
+	if !(named || wrapper) || pl.ToolUseID == "" || pl.CWD == "" {
 		return
 	}
 	key := p.st.Key()
 	pre := treestate.FileName(key, treestate.RolePre, pl.ToolUseID)
 	defer p.st.RemoveTreeState(p.sessionID, pre)
-	if rec.RunnerDigest == nil || rec.Backgrounded || rec.Outcome != store.ExecOK {
+	var family string
+	switch {
+	case rec.RunnerDigest != nil:
+		family = *rec.RunnerDigest
+	case wrapper && rec.GateOutput != nil && gateout.Runner(rec.GateOutput.Parser):
+		family = wrapperFamily + rec.GateOutput.Parser
+	}
+	if family == "" || rec.Backgrounded || rec.Outcome != store.ExecOK {
 		return
 	}
 	w, root, ok := TreeWalk(key, pl.CWD, p.now, treeWalkBudget)
 	if !ok {
 		return
 	}
-	h := treestate.Header{Family: treestate.FamilyKey(key, *rec.RunnerDigest, pl.CWD), Root: treestate.RootKey(key, root)}
+	h := treestate.Header{Family: treestate.FamilyKey(key, family, pl.CWD), Root: treestate.RootKey(key, root)}
 	name := treestate.FileName(key, treestate.RoleRun, pl.ToolUseID)
 	if p.st.WriteTreeState(p.sessionID, name, w.Table.Encode(h)) != nil {
 		return
@@ -112,6 +131,10 @@ func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named bool) {
 		}
 	}
 }
+
+// wrapperFamily leads the family of a wrapper's run table, before the parser
+// of the runner's row that read its output (takeRunTable).
+const wrapperFamily = "wrapper:"
 
 // callState is rule 9's word for one call: CallStateSame where the digest
 // kept before it ran is the digest of the table taken when it ended, so

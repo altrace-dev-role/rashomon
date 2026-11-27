@@ -525,9 +525,15 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 	}
 	if g != nil && g.Reason == verify.TreeChangedReason {
 		// The gate ran after every edit the record names, and files it
-		// lists moved after that by the check by file state (item 10).
+		// lists moved after that by the check by file state (item 10). A
+		// run read from a wrapper's output says so in the words its green
+		// line has (WRAPPER-RUN1), which name no pipe (item 11a).
 		where, _ := when(v, g)
-		s := t.name(g) + " passed" + where + " (call " + seqOf(g) + ")" + fromOutput(g.LastRun) + "; " + changedAfter(g)
+		ran := " passed" + where + " (call " + seqOf(g) + ")" + fromOutput(g.LastRun)
+		if wrap(g) == verify.WrapRead {
+			ran = " ran in a wrapper (call " + seqOf(g) + ") and passed"
+		}
+		s := t.name(g) + ran + "; " + changedAfter(g)
 		if v.Turn.Writes > 0 {
 			s = files + "; " + s
 		}
