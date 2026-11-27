@@ -216,7 +216,7 @@ func masked(r *gateRun) bool {
 // output a runner's row read and refused as longer than the call took
 // (gateout.Longer): the line is itself the test run, and what it printed is
 // an earlier run's log. buildLonger's test-kind twin; the hook keeps the
-// refusal over a printed pass on such a line (hook keepsRefusal).
+// refusal over a printed pass on such a line (hook keepsRead).
 func testLonger(r *gateRun) bool {
 	return r.Kind == kindTest && !r.Wrapped && gateout.Longer(r.Output)
 }
