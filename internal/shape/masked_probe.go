@@ -67,8 +67,9 @@ func PrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code
 }
 
 // LaunchPrintedStatus is the exit status a line that names no runner printed
-// for the script or target it launched (launch): `bash run-tests.sh; echo
-// "EXIT: $?"`, `tox -e py312; echo "EXIT: $?"`. It reads as PrintedStatus
+// for the script, target or Python file it launched (launch, pythonFile):
+// `bash run-tests.sh; echo "EXIT: $?"`, `tox -e py312; echo "EXIT: $?"`,
+// `python3 run_tests.py; echo "EXIT: $?"`. It reads as PrintedStatus
 // reads a hidden runner's, with every command of the line that launches
 // standing as the one runner (launchGroup): each run of it a command of the
 // line's top-level list, alone or last after &&, its status printed by an
@@ -87,14 +88,18 @@ func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte)
 		return 0, false
 	}
 	cmd, isShell := commandField(toolInput)
-	if !isShell || controlByte(cmd) || !launchWord(cmd) {
+	if !isShell || controlByte(cmd) {
+		return 0, false
+	}
+	py := keptPython(cmd)
+	if !py && !launchWord(cmd) {
 		return 0, false
 	}
 	toks, err := tokenizeList(cmd)
 	if err != nil {
 		return 0, false
 	}
-	p := &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}}
+	p := &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}, py: py}
 	body, ok := p.parseLine()
 	if !ok || len(p.runners) != 0 {
 		return 0, false
@@ -112,7 +117,8 @@ func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte)
 
 // launchGroup adds one runner group to a parsed line that names no runner
 // and marks as its runs the simple commands that launch (launch, at the
-// line's own depth, read as launchStage reads the line): the group
+// line's own depth, and with p.py a Python file, read as launchStage reads
+// the line): the group
 // printedLines walks for a launch's printed status. ok is false where no
 // command launches, or where a stage that launches holds no simple command
 // of the parse (one the parser read as something else). A launch nested in
@@ -123,7 +129,7 @@ func (p *lineParser) launchGroup() (int, bool) {
 	group := runnerGroup{last: -1}
 	found := true
 	eachCommand(p.toks, true, func(c Command, s int) bool {
-		if !launch(c, 0) {
+		if !launch(c, 0) && !(p.py && pythonFile(c)) {
 			return false
 		}
 		e, _ := stageEnd(p.toks, s)

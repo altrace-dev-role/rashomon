@@ -283,15 +283,39 @@ func (g *declaredGate) printedFailBy(r *lineRun) bool {
 // plain tox whose envs ran no runner), and the gate reads as it did before
 // such a line was read (item 11b). A refused read (gateout.Longer) is a
 // runner's row's and stays a candidate, so its gate says why.
+//
+// A call whose record names python reads as a tox or nox line (card PY-FILE
+// of 11-27): a Python file launches only on such a line (shape.PythonProgram,
+// keptPython), and one whose output no runner's row signed is no run the
+// record can name (`python3 main.py`), so its gate reads as before the card.
+//
+// An output nobody read (notRead) stays a candidate: the call may have run
+// the gate, and "not run" would be a guess. Only a runner's line keeps such
+// a read (a plain tox or nox); a wrapper's line keeps only a read a runner's
+// row signed, so there an output not read and one read and unsigned leave
+// the same record, and both read as no candidate.
 func unreadCandidate(c *lineRun) bool {
 	if !c.wrapper {
 		return false
 	}
-	switch filepath.Base(c.Program) {
-	case "tox", "nox":
-		return c.Output != nil && gateout.Runner(c.Output.Parser)
+	if p := filepath.Base(c.Program); p == "tox" || p == "nox" || shape.PythonProgram(p) {
+		return c.Output != nil && (gateout.Runner(c.Output.Parser) || notRead(c.Output))
 	}
 	return true
+}
+
+// notRead: an output the post hook did not read, over its time, over the
+// size it scans, or not decoded as text (gateout's budget, too_large and
+// decode reasons), which names no runner.
+func notRead(out *store.GateOutput) bool {
+	if out.Kind != outUnread || out.Reason == nil {
+		return false
+	}
+	switch *out.Reason {
+	case gateout.ReasonBudget, gateout.ReasonTooLarge, gateout.ReasonDecode:
+		return true
+	}
+	return false
 }
 
 // wrapperWord is the tox or nox call r was read in (RunRef.Wrapper): the

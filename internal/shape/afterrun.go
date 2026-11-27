@@ -46,7 +46,7 @@ func (p *lineParser) afterRun(g int) *AfterRun {
 // row may be any launch's output, so each stage past the first may have
 // run after the run the row read.
 func (p *lineParser) wrapperAfterRun() *AfterRun {
-	s, _, ok := launchStage(p.toks)
+	s, _, ok := launchStage(p.toks, p.py)
 	if !ok {
 		return nil
 	}
@@ -83,7 +83,10 @@ func shellLineAfterRun(cmd string, depth int) *AfterRun {
 	if err != nil {
 		return nil
 	}
-	s, c, ok := launchStage(toks)
+	// A Python file launches on a call's own line only (keptPython), as
+	// launches reads it, so its first launch here is the line's.
+	py := depth == 0 && keptPython(cmd)
+	s, c, ok := launchStage(toks, py)
 	if !ok || !shells[path.Base(c.Words[0])] {
 		return nil
 	}
@@ -98,7 +101,7 @@ func shellLineAfterRun(cmd string, depth int) *AfterRun {
 	if inner != nil {
 		_, from = stageEnd(toks, s)
 	}
-	if from < len(toks) && !quietTail(toks[from:]) {
+	if from < len(toks) && !quietTail(toks[from:], py) {
 		return nil
 	}
 	p := &lineParser{toks: toks, depth: depth}
@@ -132,15 +135,16 @@ func lineAfterRun(line string, depth int) *AfterRun {
 
 // quietTail reports a line's stages from a launch on, toks, that the parser
 // reads (parseLine) with no runner on them, namesRunner's reading, and that
-// launch nothing, read to their end (eachCommand).
-func quietTail(toks []token) bool {
+// launch nothing, read to their end (eachCommand); with py, a Python file
+// launches, as on the line launchStage read with py.
+func quietTail(toks []token, py bool) bool {
 	p := &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}}
 	if _, ok := p.parseLine(); !ok || len(p.runners) > 0 {
 		return false
 	}
 	quiet := true
 	read := eachCommand(toks, true, func(c Command, _ int) bool {
-		if launch(c, 0) {
+		if launch(c, 0) || py && pythonFile(c) {
 			quiet = false
 			return true
 		}

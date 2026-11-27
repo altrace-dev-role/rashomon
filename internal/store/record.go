@@ -321,7 +321,9 @@ type Declaration struct {
 
 	// Launch is one bit (v10, card LAUNCH-ANY1): one of the line's commands
 	// may start a gate's run no runner list names -- a script, or a shell
-	// running a script or a line -- past its first program too
+	// running a script or a line, and from rules 20 a tox or nox target and,
+	// on a line whose Program is python, a Python file -- past its first
+	// program too
 	// (shape.Shape.Launch): `mkdir -p out && ./run-tests.sh` sets it, and
 	// `goslot.sh status` and `bash -n x.sh` do not. Program names the line's
 	// first program only, so before this a reader took the line's launch

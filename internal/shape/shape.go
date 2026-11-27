@@ -278,20 +278,18 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	// A line whose program cannot be named, or which the lexer could not
 	// read to its end, may write: nobody saw what it runs.
 	s.MayWrite = true
-	if i, ok := programToken(pshaped, uncertain); ok && !ctl {
-		if i, ok = pastDirectoryChange(pshaped, i, uncertain); ok {
-			prog := path.Base(pshaped[i].text)
-			s.Program = &prog
-			s.MayWrite = perr != nil || mayWrite(pshaped, i)
-			if perr == nil {
-				if w, ok := pythonBodyWrites(cmd, pshaped, i); ok {
-					s.MayWrite = w
-				}
+	if i, ok := keptProgram(pshaped, uncertain, ctl); ok {
+		prog := path.Base(pshaped[i].text)
+		s.Program = &prog
+		s.MayWrite = perr != nil || mayWrite(pshaped, i)
+		if perr == nil {
+			if w, ok := pythonBodyWrites(cmd, pshaped, i); ok {
+				s.MayWrite = w
 			}
-			s.VerbClass = verbForProgram(prog)
-			if runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {
-				s.VerbClass = VerbTest
-			}
+		}
+		s.VerbClass = verbForProgram(prog)
+		if runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {
+			s.VerbClass = VerbTest
 		}
 	}
 	if err == nil {

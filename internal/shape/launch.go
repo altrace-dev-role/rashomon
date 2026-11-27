@@ -28,20 +28,25 @@ var reportWords = map[string]bool{
 
 // launches reports a shell line one of whose commands, in line order as
 // Commands reads them, is a launch (launch): a script, or a shell running a
-// script or a line. Where the reading stops (an expanded program word, a
-// reading it cannot vouch for) the commands after the stop are unknown, and
-// no launch is guessed in them. Cost: a byte scan of the line (launchWord),
-// and for a line that passes it one more tokenize, as Commands does.
+// script or a line, or on a line whose record names python (keptPython) a
+// Python file (pythonFile). Where the reading stops (an expanded program
+// word, a reading it cannot vouch for) the commands after the stop are
+// unknown, and no launch is guessed in them. Cost: a byte scan of the line
+// (launchWord), and for a line that passes it one more tokenize, as Commands
+// does; a line holding python costs keptPython's tokenize too.
 func launches(line string) bool {
-	return launchWord(line) && launchesIn(line, 0)
+	py := keptPython(line)
+	return (py || launchWord(line)) && launchesIn(line, 0, py)
 }
 
 // launchesIn is launches without the byte scan, at a -c line's depth. It
-// reads past a stage of assignments alone, as Commands does not.
-func launchesIn(line string, depth int) bool {
+// reads past a stage of assignments alone, as Commands does not. py is
+// keptPython's answer for a call's own line, where a Python file launches
+// too; a -c line's is false.
+func launchesIn(line string, depth int, py bool) bool {
 	cmds, _ := commands(line, true)
 	for _, c := range cmds {
-		if launch(c, depth) {
+		if launch(c, depth) || py && pythonFile(c) {
 			return true
 		}
 	}
@@ -49,19 +54,95 @@ func launchesIn(line string, depth int) bool {
 }
 
 // launchStage is the index the stage of toks's first command that launches
-// (launch, read as a line of its own) starts at, and that command, read as
-// launchesIn reads the line; false where no command read before the reading
-// stops launches.
-func launchStage(toks []token) (stage int, c Command, ok bool) {
+// (launch, read as a line of its own, and with py a Python file, as
+// launchesIn reads a call's own line) starts at, and that command; false
+// where no command read before the reading stops launches.
+func launchStage(toks []token, py bool) (stage int, c Command, ok bool) {
 	stage = -1
 	eachCommand(toks, true, func(d Command, s int) bool {
-		if launch(d, 0) {
+		if launch(d, 0) || py && pythonFile(d) {
 			stage, c = s, d
 			return true
 		}
 		return false
 	})
 	return stage, c, stage >= 0
+}
+
+// pythonFile reports a command whose program is a python interpreter
+// (pythonName: python, python3, python3.12) run on a file (card PY-FILE of
+// 11-27): its first operand, read past python's options, with no report word
+// after it, as a script's first argument is read (reportWords). -c and -m
+// name no file: a line the call carries, or a module (`python3 -m pytest` is
+// pytest's row, `python3 -m nox -s tests` a target launch, unwrappedIn), and
+// their reads stay their own. Nor do -, standard input, and -h, -?, -V and
+// the --help and --version words, which ask python to report. -W and -X take
+// a value, the rest of their word or the next one, as
+// --check-hash-based-pycs takes the next; -- ends the options.
+//
+// It is a launch only on a line whose record names python (keptPython):
+// verify reads which launch a call made only from its kept program, and a
+// Python file whose output no runner's row signed is no candidate there
+// (unreadCandidate), so a Python file elsewhere on a line (`cat > t.py <<EOF
+// ... python3 t.py`, `uv run python t.py`, one inside a -c line) is no
+// launch, as before the card.
+func pythonFile(c Command) bool {
+	if len(c.Words) == 0 || !pythonName.MatchString(path.Base(c.Words[0])) {
+		return false
+	}
+	args := c.Words[1:]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			return i+1 < len(args) && args[i+1] != "" && args[i+1] != "-" && (i+2 >= len(args) || !reportWords[args[i+2]])
+		case a == "" || a == "-":
+			return false
+		case strings.HasPrefix(a, "--"):
+			if reportWords[a] || strings.HasPrefix(a, "--help") {
+				return false
+			}
+			if a == "--check-hash-based-pycs" {
+				i++
+			}
+		case a[0] == '-':
+			for k := 1; k < len(a); k++ {
+				switch a[k] {
+				case 'c', 'm', 'h', '?', 'V':
+					return false
+				case 'W', 'X':
+					if k == len(a)-1 {
+						i++
+					}
+					k = len(a)
+				}
+			}
+		default:
+			return i+1 >= len(args) || !reportWords[args[i+1]]
+		}
+	}
+	return false
+}
+
+// keptPython reports a line whose record names a python interpreter as its
+// program: keptProgram, deriveCut's own search over the same tokens, names
+// one that pythonName matches. The one line on which a Python file launches
+// (pythonFile). A line that holds no "python" costs no tokenize.
+func keptPython(cmd string) bool {
+	if !strings.Contains(cmd, "python") {
+		return false
+	}
+	toks, err := tokenizeProgram(cmd)
+	i, ok := keptProgram(toks, err == errUncertain || err == errTokenBound, controlByte(cmd))
+	return ok && pythonName.MatchString(path.Base(toks[i].text))
+}
+
+// PythonProgram reports a kept program that names a python interpreter
+// (pythonName), the program a line on which a Python file launched keeps
+// (keptPython): verify's unreadCandidate reads such a call as a tox or nox
+// target's.
+func PythonProgram(program string) bool {
+	return pythonName.MatchString(program)
 }
 
 // launch reports a command that may start a gate's run: a script named by
@@ -72,7 +153,9 @@ func launchStage(toks []token) (stage int, c Command, ok bool) {
 // the runner reader takes). Any other program is no launch, a shell behind
 // timeout, env or sudo included, as wrapperProgram reads them, and a script
 // or a shell behind a launcher (`uv run ./t.sh`): no run is guessed from a
-// program no rule names.
+// program no rule names. A Python file is a launch too, but only where the
+// whole line is in view (pythonFile, keptPython), so the walkers of a call's
+// own line add it (launchesIn's py), and launch alone never does.
 func launch(c Command, depth int) bool {
 	if len(c.Words) == 0 {
 		return false
@@ -151,7 +234,7 @@ func shellLaunch(args []string, depth int) bool {
 	case i >= len(args):
 		return !cline
 	case cline:
-		return depth < maxLaunchDepth && (launchesIn(args[i], depth+1) || namesRunner(args[i]))
+		return depth < maxLaunchDepth && (launchesIn(args[i], depth+1, false) || namesRunner(args[i]))
 	}
 	return i+1 >= len(args) || !reportWords[args[i+1]]
 }

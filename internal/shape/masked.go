@@ -116,7 +116,13 @@ const (
 // it may write (written_paths, written_paths_complete, may_write) and for
 // what runs past its run (after_run, shellLineAfterRun), so `bash -c "pytest
 // && sed -i s/a/b/ src/a.py"` names src/a.py and places it after the run,
-// where before the -c line was not looked into at all --
+// where before the -c line was not looked into at all; and the Python-file
+// card rides it too: on a line whose record names python (keptPython) a
+// command that runs python on a file (pythonFile) is a launch, so `python3
+// run_tests.py` has its launch bit, its output is read for a runner's
+// signature as a script's is, its printed status is read as a script's is,
+// and what it does past that file is its after_run, where before none of it
+// was --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -330,7 +336,9 @@ func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKin
 		return &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach)
 	}
 	// No runner group: what the line does past its first launch, for a
-	// wrapper's run (item 11a2); nil where nothing launches.
+	// wrapper's run (item 11a2); nil where nothing launches. A call's own
+	// line, so a Python file launches on it as launches reads it.
+	p.py = keptPython(cmd)
 	return &none, nil, nil, nil, nil, p.wrapperAfterRun()
 }
 
@@ -499,4 +507,5 @@ type lineParser struct {
 	assigned map[string]bool // names an assignment on the line set
 	errexit  bool            // a set on the line turns errexit on
 	depth    int             // the -c depth the line is read at (shellLine), 0 for a call's own
+	py       bool            // a call's own line whose record names python: a Python file on it launches (keptPython)
 }
