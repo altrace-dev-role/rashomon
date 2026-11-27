@@ -386,9 +386,11 @@ func (p *Post) capture(payload *hookio.Payload) error {
 		// check; echo "EXIT: $?"`): the printed status is the run's outcome,
 		// over anything a summary in the output said (STATUS-PROBE). Only on
 		// a success event in the foreground: a failure's exit is the line's
-		// own, and a backgrounded call's output is the launch's.
+		// own, and a backgrounded call's output is the launch's. A printed
+		// pass never replaces a test-kind line's read refused as longer than
+		// the call (keepsRefusal); a printed failure does.
 		if hiddenOK {
-			if printed, ok := printedOutput(payload, pl.ToolName, pl.ToolInput, start.Add(gateOutputBudget), p.now); ok {
+			if printed, ok := printedOutput(payload, pl.ToolName, pl.ToolInput, start.Add(gateOutputBudget), p.now); ok && !keepsRefusal(kind, rec.GateOutput, printed) {
 				rec.GateOutput = &printed
 			}
 		}
@@ -560,6 +562,19 @@ func longerThanCall(facts gateout.Stated, duration *int64) bool {
 		return !facts.FailUntimed && pastCall(facts.FailLeast, *took)
 	}
 	return pastCall(facts.Most, *took)
+}
+
+// keepsRefusal reports a printed status that leaves the read standing: a pass
+// printed by a test-kind line (`make test; echo "EXIT: $?"`, `tox; echo "EXIT:
+// $?"`) whose output a runner's row read and refused as longer than the call
+// took (gateout.Longer), a delegate's test target that printed an earlier
+// run's log. The line is itself the test run and its output is no run's, so
+// its 0 is the delegate's and vouches for no test: a status may take a pass
+// away from a read, never give one. A printed failure is the run's own and
+// replaces the refusal, and a build kind's printed status is the build's own
+// and replaces any read.
+func keepsRefusal(kind string, read *store.GateOutput, printed store.GateOutput) bool {
+	return kind == shape.RunnerTest && gateout.Longer(read) && printed.Kind == gateout.KindPrintedPass
 }
 
 // pastCall reports stated, a time a line states, past took, the call's

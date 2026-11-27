@@ -204,9 +204,21 @@ const OutcomeFromOutput = steer.OutcomeFromOutputSummary
 // unless the stage that hid it kept the runner's summary and the output said
 // how the run ended (readsOutput), or the line printed the runner's status
 // (readsPrinted), which is then the outcome. A wrapped run's outcome is its
-// output's whatever its line hid (wrapped).
+// output's whatever its line hid (wrapped). A test-kind line whose read was
+// refused as longer than the call (testLonger) is not masked either: its
+// output is no run's, so its outcome is not known (outcomeNotKnown) whatever
+// hid or printed its status, as where the status was shown.
 func masked(r *gateRun) bool {
-	return statusHidden(r) && !r.FromOutput && !r.FromPrinted && !r.Wrapped
+	return statusHidden(r) && !r.FromOutput && !r.FromPrinted && !r.Wrapped && !testLonger(r)
+}
+
+// testLonger reports a test-kind delegate's line (`make test`, `tox`) whose
+// output a runner's row read and refused as longer than the call took
+// (gateout.Longer): the line is itself the test run, and what it printed is
+// an earlier run's log. buildLonger's test-kind twin; the hook keeps the
+// refusal over a printed pass on such a line (hook keepsRefusal).
+func testLonger(r *gateRun) bool {
+	return r.Kind == kindTest && !r.Wrapped && gateout.Longer(r.Output)
 }
 
 // readsPrinted reports a masked run whose outcome is the exit status its line
