@@ -404,8 +404,14 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		return files + "; no test or build is known for this project yet"
 	case verify.RowUnnamedWrite:
 		greens, _ := t.passed(k)
-		return files + "; " + greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; call " +
+		s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; call " +
 			strconv.FormatInt(v.Turn.UnnamedWriteSeq, 10) + " may have written files after that"
+		if wrote {
+			// With no named edit the count would read "0 files edited"
+			// beside a call that may have edited some.
+			s = files + "; " + s
+		}
+		return s
 	case verify.RowVerified:
 		// The row is read only where the green runs follow the last edit, so
 		// "verified" says it; a run with other arguments takes the columns

@@ -464,6 +464,10 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = rowFor(worst)
 	case defect:
 		row = RowUnknown
+	case turn.Writes == 0 && turn.UnnamedWriteSeq > earliestGreen:
+		// No named edit, but a call after the green runs may have written
+		// files the record cannot name: "no edits" would be the false line.
+		row = RowUnnamedWrite
 	case turn.Writes == 0:
 		row = RowRanOnly
 	case advisory:

@@ -72,7 +72,13 @@ const (
 // (inPlaceEditors), so `ruff check --fix a.py` has may_write true and names
 // a.py as its written path: ruff's first operand, its subcommand check or
 // format, names no file, a later operand of either name does, and --diff
-// beside either flag writes nothing back and reads as no write --
+// beside either flag writes nothing back and reads as no write;
+// version 15 reads a python line that runs a body the line carries (a
+// here-document, a here-string, -c, or a pipe from echo, printf or a
+// here-document) as may_write only when its shell words write or its text
+// holds a python write form (pythonBodyWrites, pyWriteForm), where before
+// every here-document body read as stages of unknown programs and no -c
+// body was read at all --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -84,7 +90,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 14
+const RulesVersion = 15
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

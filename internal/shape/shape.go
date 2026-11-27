@@ -273,6 +273,11 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 			prog := path.Base(pshaped[i].text)
 			s.Program = &prog
 			s.MayWrite = perr != nil || mayWrite(pshaped, i)
+			if perr == nil {
+				if w, ok := pythonBodyWrites(cmd, pshaped, i); ok {
+					s.MayWrite = w
+				}
+			}
 			s.VerbClass = verbForProgram(prog)
 			if runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {
 				s.VerbClass = VerbTest
