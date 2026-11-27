@@ -348,9 +348,23 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	failure, deadline := pl.HookEventName == FailureEvent, start.Add(gateOutputBudget)
 	if shape.GateRun(s.RunnerDigest, s.StatusMasked, s.VerbClass) {
 		kind, program := gateKind(&s), programOf(&s)
-		out := gateOutput(payload, failure, kind, program, deadline, p.now)
-		if kind == shape.RunnerBuild && gateout.Delegated(program) {
-			if w := gateOutput(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now); gateout.Runner(w.Parser) {
+		// A delegate's output (make, npm) holds whatever its steps print, a
+		// log an earlier run left among them: where a runner's row read it
+		// and its lines state a run longer than the call took, it is kept
+		// unread, longer_than_call, as a wrapper's is (longerThanCall), on
+		// the first read of a test-kind line and on a build-kind line's
+		// re-read alike. A run whose line names its runner is never
+		// compared: its output is its own run's.
+		delegate := gateout.Delegated(program)
+		out, facts := gateOutputStated(payload, failure, kind, program, deadline, p.now, delegate)
+		if delegate && gateout.Runner(out.Parser) && longerThanCall(facts, pl.DurationMS) {
+			out = gateout.LongerThanCall(out.Parser)
+		}
+		if kind == shape.RunnerBuild && delegate {
+			if w, wf := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(w.Parser) {
+				if longerThanCall(wf, pl.DurationMS) {
+					w = gateout.LongerThanCall(w.Parser)
+				}
 				out = w
 			}
 		}

@@ -287,9 +287,21 @@ func failedByExit(r *gateRun) bool {
 
 // outcomeNotKnown: a run no row above matched that did not end ok, or whose
 // output was not read, or a wrapped run whose output did not say how it
-// ended. Either way nobody saw it pass.
+// ended. Either way nobody saw it pass. A build-kind delegate's line whose
+// re-read was refused as longer than the call (buildLonger) keeps its exit
+// status: the refused summary is a test log's, and says nothing of the build.
 func outcomeNotKnown(r *gateRun) bool {
-	return r.Outcome != store.ExecOK || r.Output != nil && r.Output.Kind == outUnread || r.Wrapped && !r.FromOutput
+	return r.Outcome != store.ExecOK || r.Output != nil && r.Output.Kind == outUnread && !buildLonger(r) || r.Wrapped && !r.FromOutput
+}
+
+// buildLonger reports a build-kind run whose output a runner's row read and
+// refused as longer than the call took (gateout.Longer): a delegate's build
+// target (`make check`) that printed an earlier run's test log. Its own
+// outcome is its exit status, as where no runner's row read the output; the
+// runner's gate reads the refusal (refusedBy). A test-kind line (`make test`)
+// is itself the test run, and a refused read leaves its outcome not known.
+func buildLonger(r *gateRun) bool {
+	return r.Kind == kindBuild && !r.Wrapped && gateout.Longer(r.Output)
 }
 
 // orderNotKnown: the run's execution was spilled, so when its outcome
