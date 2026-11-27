@@ -476,7 +476,7 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 			return t.name(g) + " moved to the background" + where + "; its result is not in the record"
 		}
 	case verify.RowRanOnly:
-		greens, _ := t.passed(k)
+		greens, _ := t.passedFramed(k)
 		return "no edits; " + greens + " (call " + t.greenSeq() + ")" + t.fromOutput()
 	case verify.RowUnverified:
 		return t.unverified(v, k, files)
@@ -489,9 +489,9 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		}
 		return files + "; no test or build is known for this project yet"
 	case verify.RowUnnamedWrite:
-		greens, _ := t.passed(k)
-		s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; call " +
-			strconv.FormatInt(v.Turn.UnnamedWriteCall, 10) + " may have written files after that"
+		greens, _ := t.passedFramed(k)
+		s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; " +
+			writtenAfter(v.Turn.UnnamedWriteCall, t.greenAt())
 		if wrote {
 			// With no named edit the count would read "0 files edited"
 			// beside a call that may have edited some.
@@ -526,12 +526,14 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 	if g != nil && g.Reason == verify.TreeChangedReason {
 		// The gate ran after every edit the record names, and files it
 		// lists moved after that by the check by file state (item 10). A
-		// run read from a wrapper's output says so in the words its green
-		// line has (WRAPPER-RUN1), which name no pipe (item 11a).
+		// run read from a wrapper's output says "ran in a wrapper" in the
+		// run by name's frame, where and then the one index, and names no
+		// pipe (item 11a): with no "verified" on the line, "after the last
+		// edit" is the word that the run checked the edit.
 		where, _ := when(v, g)
 		ran := " passed" + where + " (call " + seqOf(g) + ")" + fromOutput(g.LastRun)
 		if wrap(g) == verify.WrapRead {
-			ran = " ran in a wrapper (call " + seqOf(g) + ") and passed"
+			ran = " ran in a wrapper and passed" + where + " (call " + seqOf(g) + ")"
 		}
 		s := t.name(g) + ran + "; " + changedAfter(g)
 		if v.Turn.Writes > 0 {
@@ -708,6 +710,19 @@ func droppingStage(r *verify.RunRef) string {
 // second or third kind, whose words place its run in place of "after the
 // last edit"; "" with no green gate.
 func (t gateSet) passed(k int) (s string, other bool) {
+	return t.greens(k, true)
+}
+
+// passedFramed is passed for a frame that puts the green run's call after
+// the phrase (the ran-only and unnamed-write rows): a wrapped run reads "ran
+// in a wrapper and passed", and the frame's index is the line's one.
+func (t gateSet) passedFramed(k int) (s string, other bool) {
+	return t.greens(k, false)
+}
+
+// greens is passed's sentence; indexed puts each wrapped run's call in its
+// own phrase.
+func (t gateSet) greens(k int, indexed bool) (s string, other bool) {
 	var own, others, wrapped []string
 	for i := range t.gates {
 		g := &t.gates[i]
@@ -716,7 +731,11 @@ func (t gateSet) passed(k int) (s string, other bool) {
 		}
 		switch n := t.name(g); {
 		case wrap(g) == verify.WrapRead:
-			if w := n + " ran in a wrapper (call " + seqOf(g) + ") and passed"; !contains(wrapped, w) {
+			at := ""
+			if indexed {
+				at = " (call " + seqOf(g) + ")"
+			}
+			if w := n + " ran in a wrapper" + at + " and passed"; !contains(wrapped, w) {
 				wrapped = append(wrapped, w)
 			}
 		case otherArgs(g):
@@ -762,15 +781,31 @@ func contains(names []string, n string) bool {
 	return false
 }
 
-// greenSeq is the latest last run among the green turn gates.
-func (t gateSet) greenSeq() string {
+// writtenAfter is the unnamed-write row's last clause. Where the call that
+// may have written is the green run's own call, "after that" points back to
+// nothing, so it reads "the same call ... after the run"; a later call is
+// named, as before.
+func writtenAfter(call, green int64) string {
+	if call == green {
+		return "the same call may have written files after the run"
+	}
+	return "call " + strconv.FormatInt(call, 10) + " may have written files after that"
+}
+
+// greenAt is the latest last run among the green turn gates.
+func (t gateSet) greenAt() int64 {
 	var at int64
 	for _, g := range t.gates {
 		if g.State == verify.Green && g.LastRun != nil {
 			at = max(at, g.LastRun.Seq)
 		}
 	}
-	return strconv.FormatInt(at, 10)
+	return at
+}
+
+// greenSeq is greenAt in words.
+func (t gateSet) greenSeq() string {
+	return strconv.FormatInt(t.greenAt(), 10)
 }
 
 func seqOf(g *verify.GateState) string {
