@@ -440,11 +440,14 @@ func appendWrites(writes []write, unnamed []int64, d *store.Declaration, x *stor
 // stages past the runner landed, and whether the call's files read as
 // moved. Nil for a call read the same, one with no execution seq after its
 // declaration's, one whose execution names no runner (its shell found none
-// of the line's runners, NotRun, so no run stands to be after), and every
-// call that is not a shell's. A call_state word this build does not know
-// reads as moved.
+// of the line's runners, NotRun, so no run stands to be after) unless it is
+// a wrapper's run a runner's row read (wrapperRead), and every call that is
+// not a shell's. A call_state word this build does not know reads as moved.
 func afterRunOf(d *store.Declaration, x *store.Execution) (ar *shape.AfterRun, at int64, moved bool) {
-	if d.ToolName != "Bash" || d.Shape.AfterRun == nil || x == nil || x.RunnerDigest == nil || x.Seq == nil || *x.Seq <= d.Seq {
+	if d.ToolName != "Bash" || d.Shape.AfterRun == nil || x == nil || x.Seq == nil || *x.Seq <= d.Seq {
+		return nil, 0, false
+	}
+	if x.RunnerDigest == nil && !wrapperRead(d, x) {
 		return nil, 0, false
 	}
 	if x.CallState == nil {
@@ -454,6 +457,19 @@ func afterRunOf(d *store.Declaration, x *store.Execution) (ar *shape.AfterRun, a
 		return nil, 0, false
 	}
 	return d.Shape.AfterRun, *x.Seq, true
+}
+
+// wrapperRead reports a wrapper's line (shape.WrapperRun, over the fields
+// as it ran, as lineRuns binds its run) whose output a runner's row read:
+// its run is a gate's run, and its after_run, the stages past its first
+// launch, came after that run (item 11a2).
+func wrapperRead(d *store.Declaration, x *store.Execution) bool {
+	if x.GateOutput == nil || !gateout.Runner(x.GateOutput.Parser) {
+		return false
+	}
+	masked, runner, _, _ := asRan(d, x)
+	return shape.WrapperRun(d.ToolName, shape.RecordedLaunch(d.Shape.Program, d.Launch, d.SchemaVersion >= store.LaunchSchemaVersion),
+		runner, masked, d.Shape.VerbClass)
 }
 
 // writeTargets is the paths d names as written, as the call named them: a

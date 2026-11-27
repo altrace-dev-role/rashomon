@@ -168,8 +168,10 @@ type Shape struct {
 
 	// AfterRun is what the line does past RunnerDigest's runner (rule 9,
 	// item 10): a count and two bits, no word of the line. Set only where
-	// RunnerDigest is and a stage runs after that runner's pipeline; absent
-	// on every other record, which reads as it did before.
+	// RunnerDigest is and a stage runs after that runner's pipeline, or where
+	// the line names no runner and a stage runs after the pipeline of its
+	// first command that launches (a wrapper's, item 11a2); absent on every
+	// other record, which reads as it did before.
 	AfterRun *AfterRun `json:"after_run,omitempty"`
 }
 

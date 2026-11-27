@@ -96,7 +96,12 @@ const (
 // after_run on the shape): how many of written_paths' last entries those
 // stages name, whether one may write and names not all of it, and whether
 // one runs a program whose writes no word names, with git's add, commit,
-// push, diff, status, log and show (gitKeeps) read as leaving the tree --
+// push, diff, status, log and show (gitKeeps) read as leaving the tree;
+// version 19 reads the same past a line's first launch (wrapperAfterRun,
+// launchStage) where the line names no runner, so `bash run-tests.sh &&
+// sed -i s/a/b/ src/a.py` has after_run where before it had none, and a
+// wrapper's run a runner's row read is ordered against what came after it
+// as a named runner's is (item 11a2) --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -108,7 +113,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 18
+const RulesVersion = 19
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {
@@ -304,7 +309,9 @@ func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKin
 		}
 		return &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach)
 	}
-	return &none, nil, nil, nil, nil, nil
+	// No runner group: what the line does past its first launch, for a
+	// wrapper's run (item 11a2); nil where nothing launches.
+	return &none, nil, nil, nil, nil, p.wrapperAfterRun()
 }
 
 // maskedRun parses cmd and runs it in the abstract once per runner group, as

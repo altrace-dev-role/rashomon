@@ -79,9 +79,10 @@ func walkable(root string) bool {
 //
 // named is whether the line as it ran names a runner, as its PreToolUse
 // read it; wrapper is whether it is a wrapper's (shape.WrapperRun). A
-// wrapper's PreToolUse keeps no before-call table: the word the two give is
-// read only beside a line's after-run (verify's afterRunOf), which a wrapper
-// line has not, so its call_state is nil and the removal finds no file.
+// wrapper's PreToolUse keeps a before-call table only where its line has an
+// after_run (item 11a2), the one place the word the two give is read
+// (verify's afterRunOf); elsewhere its call_state is nil and the removal
+// finds no file.
 //
 // A wrapper's call names no runner, so its table is kept where a runner's row
 // read its output (item 11a: rec.GateOutput, which the post keeps for a

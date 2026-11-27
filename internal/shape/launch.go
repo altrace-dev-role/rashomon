@@ -47,6 +47,21 @@ func launchesIn(line string, depth int) bool {
 	return false
 }
 
+// launchStage is the index the stage of toks's first command that launches
+// (launch, at the line's own depth) starts at, read as launchesIn reads the
+// line; false where no command read before the reading stops launches.
+func launchStage(toks []token) (stage int, ok bool) {
+	stage = -1
+	eachCommand(toks, true, func(c Command, s int) bool {
+		if launch(c, 0) {
+			stage = s
+			return true
+		}
+		return false
+	})
+	return stage, stage >= 0
+}
+
 // launch reports a command that may start a gate's run: a script named by
 // its extension (wrapperProgram's rule) whose first argument is no report
 // word, or a shell (shellLaunch). Any other program is no launch, a shell

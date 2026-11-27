@@ -47,6 +47,18 @@ func commands(line string, pastAssignments bool) ([]Command, bool) {
 		return nil, false
 	}
 	var out []Command
+	ok := eachCommand(toks, pastAssignments, func(c Command, _ int) bool {
+		out = append(out, c)
+		return false
+	})
+	return out, ok
+}
+
+// eachCommand is commands' reading of toks: f is called with each simple
+// command in line order and the index its stage starts at, and the reading
+// ends where f returns true. ok is false where the reading stops before
+// that, at a stage commands stops at.
+func eachCommand(toks []token, pastAssignments bool, f func(c Command, stage int) (done bool)) (ok bool) {
 	for s := 0; s < len(toks); {
 		e, next := stageEnd(toks, s)
 		b := s
@@ -60,13 +72,15 @@ func commands(line string, pastAssignments bool) ([]Command, bool) {
 				continue
 			}
 			if !ok || expands(toks[b+p]) {
-				return out, false
+				return false
 			}
-			out = append(out, commandOf(toks, b+p, e))
+			if f(commandOf(toks, b+p, e), s) {
+				return true
+			}
 		}
 		s = next
 	}
-	return out, true
+	return true
 }
 
 // assignmentsOnly reports a stage of shell assignments and nothing else: an

@@ -32,9 +32,29 @@ type AfterRun struct {
 // afterRun reads p's line past runner group g's last start; nil where no
 // stage runs after that runner's pipeline.
 func (p *lineParser) afterRun(g int) *AfterRun {
+	return p.afterRunFrom(p.runners[g].last)
+}
+
+// wrapperAfterRun reads a line that names no runner past the pipeline of its
+// first command that launches (launchStage), a wrapper whose output a
+// runner's row may read (item 11a2); nil where no command launches or no
+// stage runs after that pipeline. The first launch and not the last: the
+// row may be any launch's output, so each stage past the first may have
+// run after the run the row read.
+func (p *lineParser) wrapperAfterRun() *AfterRun {
+	s, ok := launchStage(p.toks)
+	if !ok {
+		return nil
+	}
+	return p.afterRunFrom(s)
+}
+
+// afterRunFrom reads p's line past the pipeline of the stage that holds
+// token start; nil where no stage runs after it.
+func (p *lineParser) afterRunFrom(start int) *AfterRun {
 	toks := p.toks
 	end := len(toks)
-	for s := p.runners[g].last; s < len(toks); {
+	for s := start; s < len(toks); {
 		e, next := stageEnd(toks, s)
 		if e == next || e >= len(toks) || toks[e].text != "|" {
 			end = next
