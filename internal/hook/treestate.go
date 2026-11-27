@@ -1,0 +1,196 @@
+package hook
+
+import (
+	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/treestate"
+	"github.com/altrace-dev-role/rashomon/internal/verify"
+)
+
+// treeWalkBudget is the most a PreToolUse or a post spends walking the
+// project's files for the check by file state (item 10), inside each hook's
+// 5 s timeout; past it the call keeps no table, which is the record's
+// reading alone.
+const treeWalkBudget = time.Second
+
+// TreeFilter is the check by file state's filter (treestate.Filter): every
+// file whose class makes a written file stale a gate, by the relation a
+// named write is judged by (verify.Relevant of verify.ClassOf), so the
+// record and the state count one set of files; the folders that class reads
+// as generated pruned, since no file under one is listed; and the folders a
+// language reader marks as no part of the project (lang.Unwalked), a
+// virtual environment among them.
+func TreeFilter() treestate.Filter {
+	return treestate.Filter{
+		Listed:  func(rel string) bool { return verify.Relevant(verify.ClassOf(rel)) },
+		Pruned:  func(rel string) bool { return verify.ClassOf(rel+"/") == verify.ClassGenerated },
+		Markers: wiredRegistry().UnwalkedMarkers(),
+	}
+}
+
+// TreeWalk is one walk of the project cwd lies in (baseline.Key, the root
+// the Stop walks), and that root; false where the walk is no table.
+func TreeWalk(key []byte, cwd string, now func() time.Time, budget time.Duration) (treestate.Walked, string, bool) {
+	root := baseline.Key(cwd)
+	if root == "" {
+		return treestate.Walked{}, "", false
+	}
+	w, ok := treestate.Walk(root, key, TreeFilter(), now().Add(budget), now)
+	return w, root, ok
+}
+
+// takeRunTable is the post's half of the check by file state: for a gate
+// run that ended in the foreground, a walk of the project's listed files as
+// the call left them, kept as a table under the call's name, and the
+// table's digest on rec, which the Stop's comparison is bound to; then the
+// family's older tables removed, since only a family's last run can be its
+// green last run. Where the call's PreToolUse kept a digest of the files
+// before it ran, the two are compared (rule 9), and the before-call file is
+// removed at every post of a call that names a runner. Any failure keeps no
+// table and no digest.
+//
+// named is whether the line as it ran names a runner, as its PreToolUse
+// read it: only such a call has a before-call table to remove.
+func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named bool) {
+	if !named || pl.ToolUseID == "" || pl.CWD == "" {
+		return
+	}
+	key := p.st.Key()
+	pre := treestate.FileName(key, treestate.RolePre, pl.ToolUseID)
+	defer p.st.RemoveTreeState(p.sessionID, pre)
+	if rec.RunnerDigest == nil || rec.Backgrounded || rec.Outcome != store.ExecOK {
+		return
+	}
+	w, root, ok := TreeWalk(key, pl.CWD, p.now, treeWalkBudget)
+	if !ok {
+		return
+	}
+	h := treestate.Header{Family: treestate.FamilyKey(key, *rec.RunnerDigest, pl.CWD), Root: treestate.RootKey(key, root)}
+	name := treestate.FileName(key, treestate.RoleRun, pl.ToolUseID)
+	if p.st.WriteTreeState(p.sessionID, name, w.Table.Encode(h)) != nil {
+		return
+	}
+	d := w.Table.Digest()
+	rec.TreeState = &d
+	rec.CallState = callState(p.st, p.sessionID, pre, h, w.Table)
+	for _, n := range p.st.TreeStateNames(p.sessionID) {
+		if n == name || n == pre {
+			continue
+		}
+		if b, err := p.st.ReadTreeState(p.sessionID, n, treestate.MaxEncoded); err == nil {
+			if oh, _, ok := treestate.Decode(b); ok && oh.Family == h.Family {
+				p.st.RemoveTreeState(p.sessionID, n)
+			}
+		}
+	}
+}
+
+// callState is rule 9's word for one call: CallStateSame where the digest
+// kept before it ran is the digest of the table taken when it ended, so
+// nothing the call did moved a listed file, CallStateMoved where they
+// differ; nil where no before-call digest of this root is readable, and the
+// shape alone reads the call's parts.
+func callState(st *store.Store, sessionID, pre string, h treestate.Header, after treestate.Table) *string {
+	b, err := st.ReadTreeState(sessionID, pre, treestate.MaxEncoded)
+	if err != nil {
+		return nil
+	}
+	root, before, ok := treestate.DecodePre(b)
+	if !ok || root != h.Root {
+		return nil
+	}
+	word := store.CallStateMoved
+	if before == after.Digest() {
+		word = store.CallStateSame
+	}
+	return &word
+}
+
+// takePreTable is PreToolUse's half of rule 9: before a call whose line
+// names a runner runs, a walk of the project's listed files, of which only
+// the rows' digest is kept, under the call's before-call name, for its post
+// to compare. The Stop removes one whose post never came (RemovePreTables).
+func takePreTable(st *store.Store, sessionID, toolUseID, cwd string, now func() time.Time) {
+	if toolUseID == "" || cwd == "" {
+		return
+	}
+	key := st.Key()
+	w, root, ok := TreeWalk(key, cwd, now, treeWalkBudget)
+	if !ok {
+		return
+	}
+	_ = st.WriteTreeState(sessionID, treestate.FileName(key, treestate.RolePre, toolUseID), treestate.EncodePre(treestate.RootKey(key, root), w.Table))
+}
+
+// RemovePreTables removes the session's before-call digests at the turn's
+// end: each is its call's post's to remove, so one left is a call refused
+// or interrupted before its post came.
+func RemovePreTables(st *store.Store, sessionID string) {
+	for _, n := range st.TreeStateNames(sessionID) {
+		if b, err := st.ReadTreeState(sessionID, n, treestate.MaxEncoded); err == nil {
+			if _, _, ok := treestate.DecodePre(b); ok {
+				st.RemoveTreeState(sessionID, n)
+			}
+		}
+	}
+}
+
+// stopWalkBudget is the most the Stop spends on its walk, inside its 10 s
+// timeout; past it every gate reads as its record alone.
+const stopWalkBudget = 2 * time.Second
+
+// TreeStates is the claim point's side of the check by file state (item
+// 10): one walk of the project cwd lies in, compared with the table of each
+// gate run in run whose record holds a table's digest, by the run's tool
+// use id (verify.Point.State). A table gone, of another root, or whose rows
+// are not its record's digest has no entry, and a walk that is no table
+// gives nil: each reads as the record alone. It walks only where a table
+// of the session's is on disk.
+func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, now func() time.Time) map[string]verify.StateVerdict {
+	if run == nil || sessionID == "" {
+		return nil
+	}
+	names := map[string]bool{}
+	for _, n := range st.TreeStateNames(sessionID) {
+		names[n] = true
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	key := st.Key()
+	type want struct{ id, name, digest string }
+	var ws []want
+	for i := range run.Executions {
+		x := &run.Executions[i]
+		if x.TreeState == nil || x.ToolUseID == "" {
+			continue
+		}
+		if n := treestate.FileName(key, treestate.RoleRun, x.ToolUseID); names[n] {
+			ws = append(ws, want{x.ToolUseID, n, *x.TreeState})
+		}
+	}
+	if len(ws) == 0 {
+		return nil
+	}
+	w, root, ok := TreeWalk(key, cwd, now, stopWalkBudget)
+	if !ok {
+		return nil
+	}
+	rk := treestate.RootKey(key, root)
+	out := make(map[string]verify.StateVerdict, len(ws))
+	for _, e := range ws {
+		b, err := st.ReadTreeState(sessionID, e.name, treestate.MaxEncoded)
+		if err != nil {
+			continue
+		}
+		h, t, ok := treestate.Decode(b)
+		if !ok || h.Root != rk || t.Digest() != e.digest {
+			continue
+		}
+		changed, gone := treestate.Changed(t, w)
+		out[e.id] = verify.StateVerdict{Changed: changed, Gone: gone}
+	}
+	return out
+}

@@ -91,7 +91,12 @@ const (
 // that names no runner;
 // version 17 reads an in-place editor's value-taking options (editorValues)
 // as taking the next word, so `ruff format --line-length 60 a.py` names a.py
-// alone where before 60 was read as a second written file --
+// alone where before 60 was read as a second written file;
+// version 18 reads what a line does past its runner's pipeline (AfterRun,
+// after_run on the shape): how many of written_paths' last entries those
+// stages name, whether one may write and names not all of it, and whether
+// one runs a program whose writes no word names, with git's add, commit,
+// push, diff, status, log and show (gitKeeps) read as leaving the tree --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -103,7 +108,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 17
+const RulesVersion = 18
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {
@@ -269,10 +274,10 @@ const maxRunnerGroups = 64
 // which is its words, and where it ran is the cwd digest's to say. A cd,
 // pushd or popd past them, past MaxLeadingCd steps, or in a line the two
 // readings fold apart, displaces the runners after it (displace).
-func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKind, name, by *string) {
+func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKind, name, by *string, after *AfterRun) {
 	p, body, hidden, reach, ok := maskedRun(cmd, fold)
 	if !ok {
-		return nil, nil, nil, nil, nil
+		return nil, nil, nil, nil, nil, nil
 	}
 	none := MaskedNone
 	switch {
@@ -285,21 +290,21 @@ func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKin
 		}
 		if len(hidden) > 1 {
 			// No one later run follows up two runners.
-			return &k, nil, nil, nil, nil
+			return &k, nil, nil, nil, nil, nil
 		}
 		d, rk := p.runnerOf(hidden[0], key)
 		if d == nil {
-			return &k, nil, nil, nil, nil
+			return &k, nil, nil, nil, nil, nil
 		}
-		return &k, d, rk, p.runners[hidden[0]].name, p.maskedBy(body, hidden[0])
+		return &k, d, rk, p.runners[hidden[0]].name, p.maskedBy(body, hidden[0]), p.afterRun(hidden[0])
 	case reach >= 0:
 		d, rk := p.runnerOf(reach, key)
 		if d == nil {
-			return &none, nil, nil, nil, nil
+			return &none, nil, nil, nil, nil, nil
 		}
-		return &none, d, rk, p.runners[reach].name, nil
+		return &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach)
 	}
-	return &none, nil, nil, nil, nil
+	return &none, nil, nil, nil, nil, nil
 }
 
 // maskedRun parses cmd and runs it in the abstract once per runner group, as

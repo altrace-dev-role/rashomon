@@ -287,14 +287,44 @@ func countTurn(run *store.Run, c classified, promptID string, at int64, roots []
 	if len(window) == 0 {
 		return t
 	}
-	n := countIn(c, window, roots)
+	owner := withCalls(run, window, at)
+	n := countIn(c, window, roots, owner)
 	n.FirstSeq = t.FirstSeq
 	return n
 }
 
-// countIn counts c's records whose declaration's seq is in window, as
-// countTurn counts a turn; FirstSeq is the caller's.
-func countIn(c classified, window map[int64]bool, roots []string) TurnCounts {
+// withCalls adds to window the seq of each execution at or before the point
+// whose declaration's seq is in it, and returns each added seq's call: its
+// declaration's seq. Rule 9 places a call's parts past its runner at its
+// execution's seq (appendWrites), and they are the call's parts, so in its
+// turn: membership stays by declaration, order moves, and a line names the
+// call by its declaration (TurnCounts.UnnamedWriteCall). Seqs are one
+// counter over every record kind, so no declaration holds an execution's.
+func withCalls(run *store.Run, window map[int64]bool, point int64) map[int64]int64 {
+	calls := map[string]int64{}
+	for i := range run.Declarations {
+		if d := &run.Declarations[i]; window[d.Seq] && d.ToolUseID != "" {
+			calls[d.ToolUseID] = d.Seq
+		}
+	}
+	owner := map[int64]int64{}
+	for i := range run.Executions {
+		x := &run.Executions[i]
+		if x.Seq == nil || *x.Seq > point {
+			continue
+		}
+		if s, ok := calls[x.ToolUseID]; ok {
+			window[*x.Seq] = true
+			owner[*x.Seq] = s
+		}
+	}
+	return owner
+}
+
+// countIn counts c's records whose seq is in window, as countTurn counts a
+// turn; FirstSeq is the caller's. owner is the call of each seq withCalls
+// added, which UnnamedWriteCall reads.
+func countIn(c classified, window map[int64]bool, roots []string, owner map[int64]int64) TurnCounts {
 	var t TurnCounts
 	paths := map[string]bool{}
 	for _, w := range c.writes {
@@ -314,6 +344,10 @@ func countIn(c classified, window map[int64]bool, roots []string) TurnCounts {
 		if window[s] {
 			t.UnnamedWriteSeq = max(t.UnnamedWriteSeq, s)
 		}
+	}
+	t.UnnamedWriteCall = t.UnnamedWriteSeq
+	if s, ok := owner[t.UnnamedWriteSeq]; ok {
+		t.UnnamedWriteCall = s
 	}
 	for _, s := range c.rewritten {
 		if window[s] {
@@ -344,22 +378,25 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 	if turn.Writes > 0 {
 		return TurnCounts{}, false
 	}
-	var last int64
+	var last, home int64
 	for i := range c.writes {
 		if w := &c.writes[i]; w.Path != nil && Relevant(w.Class) && w.Seq <= at && w.Seq > last && coveredByAny(roots, w) {
-			last = w.Seq
+			last, home = w.Seq, w.Seq
+			if w.decl != nil {
+				home = w.decl.Seq // a part past a runner is ordered by its execution (rule 9)
+			}
 		}
 	}
 	prompt := ""
 	for i := range run.Declarations {
-		if d := &run.Declarations[i]; d.Seq == last && d.PromptID != nil {
+		if d := &run.Declarations[i]; d.Seq == home && d.PromptID != nil {
 			prompt = *d.PromptID
 		}
 	}
 	if last == 0 || prompt == "" {
 		return TurnCounts{}, false
 	}
-	from := last
+	from := home
 	for i := range run.Declarations {
 		if d := &run.Declarations[i]; d.PromptID != nil && *d.PromptID == prompt && d.Seq < from {
 			from = d.Seq
@@ -371,7 +408,9 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 			window[s] = true
 		}
 	}
-	t := countIn(c, window, roots)
+	owner := withCalls(run, window, at)
+	// Parts past a runner count here too (rule 9).
+	t := countIn(c, window, roots, owner)
 	t.FirstSeq = from
 	return t, true
 }

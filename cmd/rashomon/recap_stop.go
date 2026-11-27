@@ -92,6 +92,14 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 	// The files the session's tree names, as they are now: the claim
 	// point's side of the binding (card P5A, D140).
 	pt.Tree = hook.TreeShas(verify.TreeTargets(run))
+	// The check by file state (item 10), on the turn's own Stop alone: the
+	// catch-up runs at a later prompt, when the files may have moved since
+	// the turn ended. The before-call tables a refused or interrupted call
+	// left are removed there too.
+	if writes {
+		pt.State = hook.TreeStates(st, p.SessionID, run, p.CWD, time.Now)
+		hook.RemovePreTables(st, p.SessionID)
+	}
 
 	var path string
 	var idx *verify.ProjectIndex

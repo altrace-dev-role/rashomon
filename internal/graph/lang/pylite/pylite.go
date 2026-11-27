@@ -169,6 +169,14 @@ func (Resolver) SessionKeptFrom() int { return SessionKeptScope }
 // SessionKeptAttrs is sessionKeptAttrs (lang.KeptFrom).
 func (Resolver) SessionKeptAttrs() []string { return sessionKeptAttrs }
 
+// unwalkedMarkers is the file a virtual environment holds at its top
+// (PEP 405), read only.
+var unwalkedMarkers = []string{"pyvenv.cfg"}
+
+// UnwalkedMarkers is unwalkedMarkers (lang.Unwalked): an environment inside
+// a project is no part of it, and may hold more files than a walk lists.
+func (Resolver) UnwalkedMarkers() []string { return unwalkedMarkers }
+
 // Claims is every .py file.
 func (Resolver) Claims(_, rel string) bool { return strings.HasSuffix(rel, ".py") }
 

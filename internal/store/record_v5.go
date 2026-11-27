@@ -136,6 +136,22 @@ type ExecutionV5 struct {
 	// content, so it is gated with the content fields below record_scope
 	// v5, with no withheld key: a write with no path binds nothing anyway.
 	ContentSHA256 *string `json:"content_sha256"`
+	// TreeState is the check by file state's digest (internal/treestate,
+	// item 10) of the table the post took of the project's listed files
+	// when a gate run's call ended: the hex SHA-256 of its rows, each a
+	// keyed digest of a path with a size and a time, so no path and no
+	// content. The table is a file in the run directory the record names
+	// by the call's tool use id alone; the Stop reads it only where its
+	// digest is this one. Present only on a foreground gate run whose walk
+	// ended whole.
+	TreeState *string `json:"tree_state,omitempty"`
+	// CallState is rule 9's word for a gate run's own call (item 10):
+	// CallStateSame where the project's listed files were, when the call
+	// ended, as its PreToolUse found them, so no part of the call moved
+	// one, CallStateMoved where they were not; nil where either table is
+	// missing, and the line's shape alone orders its parts. Present only
+	// beside TreeState.
+	CallState *string `json:"call_state,omitempty"`
 
 	// The *_withheld keys, as DeclarationV5's (P-07 proposal, owner K):
 	// ExecutedCommandWithheld takes command_withheld's values (no_consent |
@@ -163,6 +179,12 @@ type ExecutionV5 struct {
 	FailureType     *string `json:"failure_type"`
 	MCPServerSource *string `json:"mcp_server_source"`
 }
+
+// The words of ExecutionV5.CallState.
+const (
+	CallStateSame  = "same"
+	CallStateMoved = "moved"
+)
 
 // TerminalV5 are the keys a v5 terminal carries beyond v4: only the writer
 // (1.2.3: "Terminal gains only schema_version and writer").

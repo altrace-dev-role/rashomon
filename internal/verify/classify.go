@@ -204,8 +204,8 @@ func classifyWith(run *store.Run, picked map[string]*store.Execution) (runs []ga
 	for i := range run.Declarations {
 		d := &run.Declarations[i]
 		n := len(writes)
-		writes, unnamed = appendWrites(writes, unnamed, d)
 		e := picked[d.ToolUseID]
+		writes, unnamed = appendWrites(writes, unnamed, d, e)
 		if e != nil && hashed(d) {
 			writes[n].SHA = e.ContentSHA256
 		}
@@ -379,11 +379,31 @@ func inferKinds(run *store.Run, picked map[string]*store.Execution, runs []gateR
 // appendWrites adds d's writes, and its seq to unnamed where it may have
 // written a path the record cannot name. The paths it names are
 // writeTargets'.
-func appendWrites(writes []write, unnamed []int64, d *store.Declaration) ([]write, []int64) {
+//
+// x is d's picked execution, nil where the caller does not order a call's
+// parts. Where d's line runs stages past its runner (after_run) and the
+// check by file state did not read the call's files the same before and
+// after it (rule 9, item 10), the paths those stages name are written at x's
+// seq, after the run, and a stage that may write and names not all of it is
+// an unnamed write there; where it read them as moved, so is a stage whose
+// program's writes no word names. A call read the same keeps every part at
+// d's seq: no listed file moved, so none moved after the run.
+func appendWrites(writes []write, unnamed []int64, d *store.Declaration, x *store.Execution) ([]write, []int64) {
 	file, shell := writeTargets(d)
+	ar, at, moved := afterRunOf(d, x)
+	from := len(shell)
+	if ar != nil {
+		from -= min(ar.Paths, len(shell))
+	}
+	i := 0
 	named := func(p string) {
 		rel := relativise(p, d.Project, d.CWD)
-		writes = append(writes, write{Seq: d.Seq, decl: d, Path: &rel, Class: ClassOf(rel), Tool: d.ToolName})
+		seq := d.Seq
+		if ar != nil && i >= from {
+			seq = at
+		}
+		i++
+		writes = append(writes, write{Seq: seq, decl: d, Path: &rel, Class: ClassOf(rel), Tool: d.ToolName})
 	}
 	blind := func() {
 		writes = append(writes, write{Seq: d.Seq, decl: d, Tool: d.ToolName})
@@ -408,7 +428,32 @@ func appendWrites(writes []write, unnamed []int64, d *store.Declaration) ([]writ
 	case d.Shape.MayWrite:
 		blind()
 	}
+	if ar != nil && (ar.Paths > len(shell) || ar.Unnamed || ar.Unread && moved) {
+		// A list withheld or shorter than the count cannot place the
+		// stages' paths, so they are unnamed after the run too.
+		unnamed = append(unnamed, at)
+	}
 	return writes, unnamed
+}
+
+// afterRunOf is d's after_run where rule 9 orders it: x's seq, where the
+// stages past the runner landed, and whether the call's files read as
+// moved. Nil for a call read the same, one with no execution seq after its
+// declaration's, one whose execution names no runner (its shell found none
+// of the line's runners, NotRun, so no run stands to be after), and every
+// call that is not a shell's. A call_state word this build does not know
+// reads as moved.
+func afterRunOf(d *store.Declaration, x *store.Execution) (ar *shape.AfterRun, at int64, moved bool) {
+	if d.ToolName != "Bash" || d.Shape.AfterRun == nil || x == nil || x.RunnerDigest == nil || x.Seq == nil || *x.Seq <= d.Seq {
+		return nil, 0, false
+	}
+	if x.CallState == nil {
+		return d.Shape.AfterRun, *x.Seq, false
+	}
+	if *x.CallState == store.CallStateSame {
+		return nil, 0, false
+	}
+	return d.Shape.AfterRun, *x.Seq, true
 }
 
 // writeTargets is the paths d names as written, as the call named them: a

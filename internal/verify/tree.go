@@ -54,7 +54,7 @@ func TreeTargets(run *store.Run) []TreeTarget {
 		if !hashed(d) {
 			continue
 		}
-		if w, _ = appendWrites(w[:0], nil, d); !Relevant(w[0].Class) {
+		if w, _ = appendWrites(w[:0], nil, d, nil); !Relevant(w[0].Class) {
 			continue
 		}
 		if cur, seen := last[*w[0].Path]; !seen || d.Seq > cur.seq {
@@ -78,6 +78,37 @@ func TreeTargets(run *store.Run) []TreeTarget {
 	}
 	slices.SortFunc(out, func(a, b TreeTarget) int { return strings.Compare(a.Path, b.Path) })
 	return out
+}
+
+// StateVerdict is how the project's listed files stand at the claim point
+// against the table a gate run's post took when the run ended (item 10):
+// Changed, the files new since or with another size or time,
+// project-relative in path order; Gone, the count of the table's files that
+// are gone, which have no name. Both empty is the same state.
+type StateVerdict struct {
+	Changed []string
+	Gone    int
+}
+
+// Same reports a reading with no file changed and none gone.
+func (s StateVerdict) Same() bool { return len(s.Changed) == 0 && s.Gone == 0 }
+
+// stateAt is the point's verdict for the run with tool use id id, false
+// for a point that read none or has none for it; pt may be nil.
+func (pt *Point) stateAt(id string) (StateVerdict, bool) {
+	if pt == nil || pt.State == nil || id == "" {
+		return StateVerdict{}, false
+	}
+	v, ok := pt.State[id]
+	return v, ok
+}
+
+// treeAt is the point's Tree, nil for a nil point.
+func (pt *Point) treeAt() map[string]*string {
+	if pt == nil {
+		return nil
+	}
+	return pt.Tree
 }
 
 // treeBind is how a green run's tree stands against the claim point's.

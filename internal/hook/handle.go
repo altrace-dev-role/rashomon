@@ -261,6 +261,11 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 		return err
 	}
 	h.opened, h.declaredSeq = true, seq
+	// Rule 9's before-call table (item 10), for a line that names a runner:
+	// its post compares it with the table it takes when the run ended.
+	if decl.Shape.RunnerDigest != nil {
+		takePreTable(h.st, h.sessionID, p.ToolUseID, p.CWD, h.now)
+	}
 
 	fault.Inject(fault.PointHookAfterDeclaration)
 	h.writeOverlay(&p, declared, scope == store.RecordScopeV5)

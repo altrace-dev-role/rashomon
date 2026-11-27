@@ -405,7 +405,7 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 	case verify.RowUnnamedWrite:
 		greens, _ := t.passed(k)
 		s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; call " +
-			strconv.FormatInt(v.Turn.UnnamedWriteSeq, 10) + " may have written files after that"
+			strconv.FormatInt(v.Turn.UnnamedWriteCall, 10) + " may have written files after that"
 		if wrote {
 			// With no named edit the count would read "0 files edited"
 			// beside a call that may have edited some.
@@ -436,6 +436,16 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 	g := t.first(verify.Stale)
 	if g == nil {
 		g = t.first(verify.Absent)
+	}
+	if g != nil && g.Reason == verify.TreeChangedReason {
+		// The gate ran after every edit the record names, and files it
+		// lists moved after that by the check by file state (item 10).
+		where, _ := when(v, g)
+		s := t.name(g) + " passed" + where + " (call " + seqOf(g) + ")" + fromOutput(g.LastRun) + "; " + changedAfter(g)
+		if v.Turn.Writes > 0 {
+			s = files + "; " + s
+		}
+		return s
 	}
 	if v.Turn.Writes == 0 && g != nil {
 		if g.LastRun == nil {
@@ -676,6 +686,41 @@ func seqOf(g *verify.GateState) string {
 		return "0"
 	}
 	return strconv.FormatInt(g.LastRun.Seq, 10)
+}
+
+// changedAfterNames is the most files changedAfter names.
+const changedAfterNames = 3
+
+// changedAfter is the check by file state's clause (item 10): how many of
+// the project's listed files changed or went after the gate's green run,
+// naming up to changedAfterNames of the changed, in path order; a file gone
+// has no name.
+func changedAfter(g *verify.GateState) string {
+	n, gone := len(g.TreeChanged), g.TreeGone
+	var s string
+	switch {
+	case n > 0 && gone > 0:
+		s = fileCount(n) + " changed and " + strconv.Itoa(gone) + " removed after that"
+	case n > 0:
+		s = fileCount(n) + " changed after that"
+	default:
+		s = fileCount(gone) + " removed after that"
+	}
+	if n > 0 {
+		s += ": " + strings.Join(g.TreeChanged[:min(n, changedAfterNames)], ", ")
+		if n > changedAfterNames {
+			s += " and " + strconv.Itoa(n-changedAfterNames) + " more"
+		}
+	}
+	return s
+}
+
+// fileCount is n with "file" in number.
+func fileCount(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return strconv.Itoa(n) + " files"
 }
 
 // filesEdited is the count slot with its noun in number (D88).

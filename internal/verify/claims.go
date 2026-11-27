@@ -120,7 +120,7 @@ func WroteRelevant(run *store.Run, at int64) bool {
 		if d.Seq > at {
 			continue
 		}
-		buf, _ = appendWrites(buf[:0], nil, d)
+		buf, _ = appendWrites(buf[:0], nil, d, nil)
 		for _, w := range buf {
 			if w.Path != nil && Relevant(w.Class) {
 				return true
@@ -450,10 +450,12 @@ func mapGates(r *claimRule, gates []GateState) mapping {
 			continue
 		}
 		st := g.State
-		if st == Green && g.UnknownTarget > 0 {
+		if st == Green && g.UnknownTarget > 0 && !g.stateClears {
 			// A call after the green run may have written files the record
 			// cannot name. The gate stays green (D30) and the turn row says
-			// so; a claim read against it is unknown, never green.
+			// so; a claim read against it is unknown, never green -- unless
+			// the check by file state read every listed file as the run
+			// left it (item 10, rule 8).
 			st = Unknown
 		}
 		states = append(states, st)

@@ -391,6 +391,9 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	if scope == store.RecordScopeV5 {
 		rec.ContentSHA256 = writtenSHA(&pl)
 	}
+	// The check by file state's table of a gate run's end (item 10), on its
+	// own budget after the output's.
+	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil)
 	// The record-scope gate, then the caps, as on the declaration path
 	// (store.GateExecution; REC-52).
 	store.GateExecution(&rec, scope)

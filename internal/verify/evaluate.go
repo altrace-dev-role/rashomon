@@ -129,7 +129,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	picked := pickExecutions(run)
 	runs, writes, unnamed, rewritten, keys := classifyWith(run, picked)
 	c.runs, c.writes, c.unnamed, c.rewritten = runs, writes, unnamed, rewritten
-	snap.Gates = gateStates(runs, writes, unnamed, keys, at, pt.Tree)
+	snap.Gates = gateStates(runs, writes, unnamed, keys, at, &pt)
 	nowMS := now.UnixMilli()
 	learned := indexLearned(idx, nowMS)
 	c.learned = learned
@@ -144,7 +144,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	}
 	c.gates = dgs
 	if len(dgs) > 0 {
-		snap.Gates = withDeclared(snap.Gates, dgs, lineRuns(run, picked), runs, writes, unnamed, snap.ProjectRoot, at, pt.Tree)
+		snap.Gates = withDeclared(snap.Gates, dgs, lineRuns(run, picked), runs, writes, unnamed, snap.ProjectRoot, at, &pt)
 	}
 	snap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)
 	snap.SpecVerdicts = ruleVerdicts(sp, run, picked, c, &snap, sp != nil && wroteIn(writes, at))
@@ -264,8 +264,11 @@ func recordGreen(gates []GateState, unresolved int) (bool, *int64) {
 // TurnCounts is what the Stop hook counted for the turn (2.2.11).
 // UnnamedWriteSeq is the turn's last call that may have written files the
 // record cannot name (a Bash write with no known target, or an MCP call);
-// zero means none. RewrittenGateSeq is the turn's last gate run whose line a
-// hook rewrote after its declaration, so that where it ran is not known and
+// zero means none: the seq of its order, which for a call's part past its
+// runner is the call's execution (rule 9). UnnamedWriteCall is that call, by
+// its declaration's seq, the number a line names; equal to UnnamedWriteSeq
+// where no part is past a runner. RewrittenGateSeq is the turn's last gate
+// run whose line a hook rewrote after its declaration, so that where it ran is not known and
 // it credits no gate (classify's rewritten); zero means none. Nothing reads
 // it yet: it counts how often a rewrite costs a gate its run. FirstSeq is the
 // lowest seq in the turn's window, zero for none: a run before it is an earlier
@@ -277,6 +280,7 @@ type TurnCounts struct {
 	GateRuns         int
 	LastWriteSeq     int64
 	UnnamedWriteSeq  int64
+	UnnamedWriteCall int64
 	RewrittenGateSeq int64
 	FirstSeq         int64
 }
@@ -423,10 +427,16 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	// several gates, the earliest last green is the one a later unnamed write
 	// can invalidate, and a gate with no green run counts as seq 0.
 	earliestGreen := int64(-1)
+	// cleared: the check by file state read every turn gate's listed files
+	// as its green last run left them (item 10), so an unnamed write after
+	// those runs moved none of them and the unnamed-write row does not fire
+	// (rule 8). Only what has no name is cleared (ruling 3a).
+	cleared := true
 	for _, g := range snap.Gates {
 		if !TurnGate(g, advisory) {
 			continue
 		}
+		cleared = cleared && g.stateClears
 		if Rank(g.State) < 0 {
 			defect = true
 			continue
@@ -464,7 +474,7 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = rowFor(worst)
 	case defect:
 		row = RowUnknown
-	case turn.Writes == 0 && turn.UnnamedWriteSeq > earliestGreen:
+	case turn.Writes == 0 && turn.UnnamedWriteSeq > earliestGreen && !cleared:
 		// No named edit, but a call after the green runs may have written
 		// files the record cannot name: "no edits" would be the false line.
 		row = RowUnnamedWrite
@@ -472,7 +482,7 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = RowRanOnly
 	case advisory:
 		row = RowUnverified // the cap: an advisory green never verifies
-	case turn.UnnamedWriteSeq > earliestGreen:
+	case turn.UnnamedWriteSeq > earliestGreen && !cleared:
 		row = RowUnnamedWrite
 	case green:
 		row = RowVerified

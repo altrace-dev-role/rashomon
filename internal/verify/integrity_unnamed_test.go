@@ -88,7 +88,7 @@ func TestST1y_UnnamedWriteIsAppendWritesUnnamed(t *testing.T) {
 							d := &store.Declaration{Seq: 1, ToolName: tool}
 							d.FilePath, d.WrittenPaths, d.WrittenPathsComplete = file, paths, complete
 							d.Shape.VerbClass, d.Shape.MayWrite = verb, may
-							_, unnamed := appendWrites(nil, nil, d)
+							_, unnamed := appendWrites(nil, nil, d, nil)
 							if got := writesUnnamed(d); got != (len(unnamed) > 0) {
 								t.Errorf("%s %v may=%v paths=%v complete=%v file=%v: writesUnnamed %v, appendWrites unnamed %v",
 									tool, verb, may, paths, complete, file != nil, got, unnamed)

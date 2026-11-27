@@ -35,6 +35,12 @@ import (
 //     stay; the task file it carries is outside the checkpoint's spec_digest;
 //   - the tree is the files' content now (hook.TreeShas, as the Stop reads
 //     it), so a file changed since the Stop reads stale;
+//   - the file state is the project's listed files now against the session's
+//     own run tables (hook.TreeStates, as the Stop reads them), so a file
+//     changed since the Stop reads stale, and a table gone since (the
+//     family's next run replaced it) reads no state, never equal; as with
+//     the tree, a Stop whose walk failed (its deadline, a race) read no
+//     state where the replay's walk may read one;
 //   - the inferred test gate (GATE-INFER1) is read from the project's files
 //     now, and only where the checkpoint names it, so a CI file changed
 //     since names the command it holds now, and with no index read its line
@@ -48,7 +54,8 @@ import (
 //   - a gate the checkpoint's cut omitted (GatesOmitted, greens first) has no
 //     recorded Required and keeps the fail-closed prior, required.
 //
-// A replay writes nothing: no checkpoint and no index.
+// A replay writes nothing: no checkpoint, no index, no tree-state table, and
+// no before-call file is written or removed (the live Stop removes those).
 
 // errNoRecords is a replay of a session the store holds no record of.
 var errNoRecords = errors.New("the session has no records here")
@@ -107,6 +114,14 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 		root = cp.ProjectRoot
 	}
 	in.Root = root
+	// The check by file state (item 10) walks the project's listed files now
+	// and reads them against the table the post kept for this session's own
+	// green run, bound to that run's recorded digest and the walk's root, as
+	// the Stop reads it: a change since reads stale, and no table for that
+	// run, or one under another root, reads no state, as before.
+	if root != "" {
+		pt.State = hook.TreeStates(st, sessionID, run, root, time.Now)
+	}
 	in.UnitOf = stopUnitOf(root)
 	if root != "" {
 		if key := baseline.Key(root); cp == nil && key != "" {

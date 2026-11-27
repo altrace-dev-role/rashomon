@@ -285,10 +285,10 @@ func nameOf(name *string) string {
 // A call launched in the background is marked background instead: its post
 // saw no output, so the line names the call and says nothing of an output
 // (BG-OUTCOME phase 2a).
-func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unnamed []int64, root string, at int64, tree map[string]*string) GateState {
+func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) GateState {
 	var s GateState
 	if len(fr) > 0 {
-		s = stateOf(familyKey{runner: g.id}, g.kind, fr, writes, unnamed, root, at, tree)
+		s = stateOf(familyKey{runner: g.id}, g.kind, fr, writes, unnamed, root, at, pt)
 	} else {
 		s = absentState(writes, unnamed, root, at)
 	}
@@ -343,7 +343,7 @@ func absentState(writes []write, unnamed []int64, root string, at int64) GateSta
 // no input; it is sorted by Gate then Family. root is the project every
 // declared gate is placed in (declaredGates' root). Cost: O(G x R) over the
 // candidates, and a sort of each gate's runs.
-func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs []gateRun, writes []write, unnamed []int64, root string, at int64, tree map[string]*string) []GateState {
+func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs []gateRun, writes []write, unnamed []int64, root string, at int64, pt *Point) []GateState {
 	matched := map[int64]bool{}
 	for i := range dgs {
 		var fr []gateRun
@@ -367,7 +367,7 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 			matched[c.Seq] = true
 		}
 		slices.SortFunc(fr, func(a, b gateRun) int { return cmp.Compare(a.Seq, b.Seq) })
-		gates = append(gates, dgs[i].state(fr, unread, writes, unnamed, root, at, tree))
+		gates = append(gates, dgs[i].state(fr, unread, writes, unnamed, root, at, pt))
 	}
 	open := map[string]bool{}
 	for _, r := range runs {

@@ -518,7 +518,7 @@ func unnamedBetween(decls []store.Declaration, lo, hi int64) int {
 		if decls[i].Seq <= lo || decls[i].Seq >= hi {
 			continue
 		}
-		ws, _ = appendWrites(ws[:0], nil, &decls[i])
+		ws, _ = appendWrites(ws[:0], nil, &decls[i], nil)
 		for _, w := range ws {
 			if w.Path == nil {
 				n++

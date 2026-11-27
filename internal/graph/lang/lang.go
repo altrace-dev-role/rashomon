@@ -72,6 +72,33 @@ type KeptFrom interface {
 	SessionKeptAttrs() []string
 }
 
+// Unwalked is a Resolver that names the files marking a folder inside a
+// project that holds none of the project's own files, as pyvenv.cfg marks a
+// Python virtual environment: a walk of the project's files (treestate)
+// does not enter a folder holding one. A resolver that names none marks
+// nothing.
+type Unwalked interface {
+	UnwalkedMarkers() []string
+}
+
+// UnwalkedMarkers is every marker the registered resolvers name
+// (Unwalked), each once, in the order they were registered.
+func (g *Registry) UnwalkedMarkers() []string {
+	var out []string
+	for _, e := range g.es {
+		u, ok := e.r.(Unwalked)
+		if !ok {
+			continue
+		}
+		for _, m := range u.UnwalkedMarkers() {
+			if !slices.Contains(out, m) {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
 // Registry is an ordered set of resolvers; the first that claims a file
 // resolves it. It is built by the caller that wires languages (the index
 // command, index.Wire for a hook), never at init. Its entries are values,

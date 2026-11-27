@@ -165,6 +165,12 @@ type Shape struct {
 	// not a pipe (`|| true`, `; echo $?`, `&`), and wherever RunnerName is
 	// null. json:"-" for the reason RunnerName is (D229).
 	MaskedBy *string `json:"-"`
+
+	// AfterRun is what the line does past RunnerDigest's runner (rule 9,
+	// item 10): a count and two bits, no word of the line. Set only where
+	// RunnerDigest is and a stage runs after that runner's pipeline; absent
+	// on every other record, which reads as it did before.
+	AfterRun *AfterRun `json:"after_run,omitempty"`
 }
 
 // Derive builds the shape of a call to toolName with the given raw tool_input.
@@ -307,7 +313,7 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	if !ctl {
 		d.GitC, d.Later = pastLeadingRun(pshaped, len(dirs), perr)
 	}
-	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy = statusMasked(cmd, key, pshaped[:leadingFold(pshaped, uncertain)])
+	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = statusMasked(cmd, key, pshaped[:leadingFold(pshaped, uncertain)])
 	s.Launch = launches(cmd)
 	s.Probe = probes(cmd)
 	cut := err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd

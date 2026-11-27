@@ -78,7 +78,7 @@ var runFiles = []string{store.FileRecords, store.FileSpill, store.FileCoverage, 
 	fold.FileName, fold.MidFileName,
 	store.FileBriefingArmed, store.FileOverlayBytes, store.FileOverlayFull, store.FileNoticeOtherKinds}
 
-var runTempPrefixes = []string{fold.TempPrefix}
+var runTempPrefixes = []string{fold.TempPrefix, store.TreeStateTempPrefix}
 
 // tempPrefixes are the names of an anchor's, consent.json's, record_scope's,
 // steer_disclosure's, session_content's, harnesses.json's,
@@ -373,7 +373,7 @@ func ownTreeFile(name string, isRuns bool, level int) bool {
 	if level != 1 {
 		return false
 	}
-	if slices.Contains(runFiles, name) || store.IsFiredFile(name) || store.IsBlastReadFile(name) {
+	if slices.Contains(runFiles, name) || store.IsFiredFile(name) || store.IsBlastReadFile(name) || store.IsTreeStateFile(name) {
 		return true
 	}
 	if store.IsKindNoticeFile(name) || store.IsUnindexedNoticeFile(name) || store.IsUnreadNoticeFile(name) ||

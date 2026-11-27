@@ -62,9 +62,11 @@ const (
 // AgentType is nil for v0: classify's write carries no agent type, though the
 // declaration has one.
 //
-// tree is the claim point's (Point.Tree), nil at a point that read none: a
+// pt is the claim point, nil for one that read no file: with its Tree, a
 // green last run whose tree moved since, by the session's unnamed write or by
-// no write of its own, is Stale (bind, tree.go).
+// no write of its own, is Stale (bind, tree.go); with its State, a green last
+// run whose listed files moved since is Stale too, and one whose files all
+// stand as it left them reads no unnamed write after it (item 10).
 //
 // keys is classify's: a family's root, the project whose files it covers, is
 // its last run's at the point (card STALE-COVER1); a write outside it counts
@@ -73,7 +75,7 @@ const (
 // Cost: one pass to bucket the runs, a sort per family, and one pass over the
 // writes and the unnamed per family, then with a tree one more over the
 // writes before the green run: O(R log R + F(W + U)).
-func gateStates(runs []gateRun, writes []write, unnamed []int64, keys projectKeys, at int64, tree map[string]*string) []GateState {
+func gateStates(runs []gateRun, writes []write, unnamed []int64, keys projectKeys, at int64, pt *Point) []GateState {
 	byFamily := make(map[familyKey][]gateRun)
 	for _, r := range runs {
 		if k, ok := r.family(); ok {
@@ -88,7 +90,7 @@ func gateStates(runs []gateRun, writes []write, unnamed []int64, keys projectKey
 		if len(fr) == 0 {
 			continue
 		}
-		out = append(out, stateOf(k, kind, fr, writes, unnamed, keys.key(fr[len(fr)-1].ProjectID), at, tree))
+		out = append(out, stateOf(k, kind, fr, writes, unnamed, keys.key(fr[len(fr)-1].ProjectID), at, pt))
 	}
 	slices.SortFunc(out, func(a, b GateState) int {
 		return cmp.Or(cmp.Compare(a.Gate, b.Gate), cmp.Compare(a.Family, b.Family))
@@ -126,6 +128,9 @@ type fam struct {
 	ref     *gateRun // green, else last
 	counted []write  // relevant named writes after ref and at or before at
 	bound   treeBind // the last run's tree against the point's, where it is green
+	// state is the check by file state's reading of the green last run's
+	// listed files at the point, nil where it has none (item 10).
+	state *StateVerdict
 }
 
 // gateRow is one line of the table: when it matches, the state and its reason.
@@ -149,6 +154,7 @@ var gateTable = []gateRow{
 	{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},
 	{lastOrderNotKnown, Unknown, func(*fam) Reason { return OrderUnknown }},
 	{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},
+	{stateMoved, Stale, func(*fam) Reason { return TreeChangedReason }},
 	{treeMovedOwn, Stale, func(*fam) Reason { return WritesAfterGreen }},
 	{treeMovedForeign, Stale, func(*fam) Reason { return StaleForeign }},
 	{func(*fam) bool { return true }, Green, func(*fam) Reason { return OK }},
@@ -161,6 +167,7 @@ func lastFailed(f *fam) bool          { return failed(f.last) }
 func lastOutcomeNotKnown(f *fam) bool { return outcomeNotKnown(f.last) }
 func lastOrderNotKnown(f *fam) bool   { return orderNotKnown(f.last) }
 func writtenSince(f *fam) bool        { return len(f.counted) > 0 }
+func stateMoved(f *fam) bool          { return f.state != nil && !f.state.Same() }
 func treeMovedOwn(f *fam) bool        { return f.bound == boundOwn }
 func treeMovedForeign(f *fam) bool    { return f.bound == boundForeign }
 
@@ -329,7 +336,7 @@ func redReason(f *fam) Reason {
 // stateOf is one family's GateState; fr is its runs at the point, in Seq
 // order, at least one, kind is the family's, and root the project whose
 // files it covers, "" for every file (covers).
-func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []int64, root string, at int64, tree map[string]*string) GateState {
+func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []int64, root string, at int64, pt *Point) GateState {
 	f := fam{last: &fr[len(fr)-1]}
 	for i := len(fr) - 1; i >= 0; i-- {
 		if green(&fr[i]) {
@@ -344,7 +351,10 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		}
 	}
 	if f.green == f.last {
-		f.bound = bind(writes, unnamed, root, f.green.Seq, at, tree)
+		f.bound = bind(writes, unnamed, root, f.green.Seq, at, pt.treeAt())
+		if v, ok := pt.stateAt(f.green.ToolUseID); ok {
+			f.state = &v
+		}
 	}
 	g := GateState{
 		Gate:             learnedGateID(kind, k),
@@ -369,6 +379,12 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 	if f.green != nil {
 		g.LastGreen = runRef(f.green)
 	}
+	if f.state != nil {
+		g.stateClears = f.state.Same() && !unnamedInCall(unnamed, f.green, at)
+		if g.Reason == TreeChangedReason {
+			g.TreeChanged, g.TreeGone = f.state.Changed, f.state.Gone
+		}
+	}
 	g.LastWrite = lastWrite(f.counted)
 	g.WritersSinceGreen, g.WritersOmitted = writers(f.counted)
 	for _, s := range unnamed {
@@ -377,6 +393,24 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		}
 	}
 	return g
+}
+
+// unnamedInCall: an unnamed write whose call landed while the green run r was
+// in flight, after r's declaration and at or before its execution -- a call
+// run beside it, or r's own part after the runner (rule 9). The post took r's
+// table after the whole call, so that table may already hold the write's
+// effect and an equal reading at the point cannot vouch for it. A run with no
+// execution seq reads as in flight.
+func unnamedInCall(unnamed []int64, r *gateRun, at int64) bool {
+	if r == nil || r.ExecSeq == nil {
+		return true
+	}
+	for _, s := range unnamed {
+		if s > r.Seq && s <= *r.ExecSeq && s <= at {
+			return true
+		}
+	}
+	return false
 }
 
 func prefix12(s string) string { return s[:min(len(s), 12)] }

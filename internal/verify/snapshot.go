@@ -33,6 +33,14 @@ type Point struct {
 	// at a point that read none, and over MaxTreeFiles (P5A, D140). Not
 	// encoded: the checkpoint keeps the states it decided, not the shas.
 	Tree map[string]*string `json:"-"`
+	// State is the check by file state at the point (item 10), by the tool
+	// use id of a gate run whose post took a table of the project's listed
+	// files when the run ended: how those files stand now against it. No
+	// entry for a run with no table, a table of another root or one its
+	// record's digest does not match, and nil where the point's walk failed:
+	// each reads as the record alone. The Stop hook reads it
+	// (hook.TreeStates), as it reads Tree; not encoded.
+	State map[string]StateVerdict `json:"-"`
 	// StoreRoot is rashomon's store root, which the caller knows (D173):
 	// integrity's store_touched also names a write the session made under
 	// it, and the raise of one names the store. "" names no store. Not
@@ -244,7 +252,21 @@ type GateState struct {
 	WritersOmitted    int          `json:"writers_omitted"`
 	UnknownTarget     int          `json:"unknown_target_writes"`
 	PartialRunsSince  int          `json:"partial_runs_since"`
+	// TreeChanged names the project's listed files the check by file state
+	// reads as new or changed since the green last run ended, in path order,
+	// and TreeGone counts those gone, where that reading made the gate
+	// stale (TreeChangedReason). In memory only: the recap's line names them
+	// and the checkpoint keeps the reason alone.
+	TreeChanged []string `json:"-"`
+	TreeGone    int      `json:"-"`
 
+	// stateClears: the check by file state read every listed file as the
+	// green last run's call left them (item 10), and no unnamed write landed
+	// while that call was in flight (unnamedInCall), so no unnamed write
+	// after the run moved one: the claim read against the gate and the
+	// turn's unnamed-write row do not read those writes (rule 8). A named
+	// write keeps its reading (ruling 3a).
+	stateClears bool
 	// bound is the last run's tree against the point's where the last run
 	// is green (bind), which the evidence_bound row reads; unknown with no
 	// tree. Not a key: the archive's GateState has none for it (P5A).
