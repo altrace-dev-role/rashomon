@@ -106,7 +106,11 @@ const (
 // -s tests`; targetLaunch) as a launch, so such a line's launch bit is true
 // where before it was false, its output is read for a runner's signature as
 // a wrapper's is, and what it does past the target is its after_run (item
-// 11b) --
+// 11b); and, since 20 was never released, the launcher change rides it as
+// version 12's two changes rode 12: pdm run, pipx run, uvx and a versioned
+// python (`python3.12 -m pytest`; launcherOf) are unwrapped as uv run is, so
+// `pdm run pytest` is pytest's row where before no row matched, and a tox or
+// nox target behind a launcher (`uv run tox -e py312`) is a launch --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines

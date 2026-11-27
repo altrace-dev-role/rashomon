@@ -65,14 +65,20 @@ func launchStage(toks []token) (stage int, ok bool) {
 // launch reports a command that may start a gate's run: a script named by
 // its extension (wrapperProgram's rule) whose first argument is no report
 // word, a shell (shellLaunch), or tox or nox run for a named target
-// (targetLaunch). Any other program is no launch, a shell behind timeout, env
-// or sudo included, as wrapperProgram reads them: no run is guessed from a
+// (targetLaunch), as the command's own program or as the one a launcher runs
+// (`uv run tox -e py312`, `python3 -m nox -s tests`; unwrappedIn, the step
+// the runner reader takes). Any other program is no launch, a shell behind
+// timeout, env or sudo included, as wrapperProgram reads them, and a script
+// or a shell behind a launcher (`uv run ./t.sh`): no run is guessed from a
 // program no rule names.
 func launch(c Command, depth int) bool {
 	if len(c.Words) == 0 {
 		return false
 	}
 	prog, args := path.Base(c.Words[0]), c.Words[1:]
+	if at, name := unwrappedIn(c.word, 0, prog, len(c.Words)); targetLaunchers[name] != nil {
+		prog, args = name, c.Words[at+1:]
+	}
 	switch {
 	case shells[prog]:
 		return shellLaunch(args, depth)
@@ -82,6 +88,13 @@ func launch(c Command, depth int) bool {
 		return targetLaunch(prog, args)
 	}
 	return false
+}
+
+// word is c's k-th word and whether the shell takes it as written: no
+// expansion (Expands) and no escape in it, literalWord's reading as far as a
+// Command keeps it.
+func (c Command) word(k int) (string, bool) {
+	return c.Words[k], !c.Expands[k] && !strings.Contains(c.Words[k], `\`)
 }
 
 // targetLaunchers are the words, by program, that name the one target a tox

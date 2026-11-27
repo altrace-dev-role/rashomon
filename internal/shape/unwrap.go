@@ -38,7 +38,19 @@ type launcher struct {
 }
 
 // launchers are, by program, the launchers unwrapAt passes over (uv 0.9's
-// `uv run --help`, poetry's and hatch's run, python3 --help, npm's npx).
+// `uv run --help`, uvx 0.9.30's `uvx --help`, poetry's, hatch's, pdm's and
+// pipx's run, python3 --help, npm's npx); a versioned python's name takes
+// python's entry (launcherOf).
+//
+// uvx runs a tool in an environment of its own, not the project's, so `uvx
+// pytest` may fail to import the project: a false red, never a false green.
+// Its entry lists the flags of uv's that uvx's help also shows, with the
+// same exclusions; --from, which names the package a program comes from, is
+// not listed. pdm and pipx list no flag, since neither is installed where
+// this table was written and no help of theirs was read: a flag stops the
+// unwrap. pdm run, as hatch run, runs the project's own script where one has
+// the program's name ([tool.pdm.scripts]); a script named for a runner is
+// read as that runner, as hatch's is.
 var launchers = map[string]launcher{
 	"uv": {sub: "run", module: "-m",
 		flags: []string{"--all-extras", "--no-dev", "--no-default-groups", "--all-groups", "--only-dev",
@@ -53,11 +65,35 @@ var launchers = map[string]launcher{
 		values: []string{"--extra", "--group", "--only-group", "--no-group", "--with", "-w", "--with-editable",
 			"--python", "-p", "--index", "--default-index", "--index-url", "-i", "--extra-index-url",
 			"--resolution", "--prerelease"}},
+	"uvx": {
+		flags: []string{"--isolated", "--no-env-file", "--no-index", "--no-sources", "--reinstall",
+			"--compile-bytecode", "--no-build-isolation", "--no-build", "--no-binary", "--no-cache", "-n",
+			"--refresh", "--managed-python", "--no-managed-python", "--no-python-downloads", "--offline",
+			"--native-tls", "--no-progress", "-q", "--quiet", "-v", "--verbose",
+			"--with=", "--with-editable=", "--python=", "--index=", "--default-index=", "--index-url=",
+			"--extra-index-url=", "--resolution=", "--prerelease="},
+		values: []string{"--with", "-w", "--with-editable", "--python", "-p", "--index", "--default-index",
+			"--index-url", "-i", "--extra-index-url", "--resolution", "--prerelease"}},
 	"poetry":  {sub: "run", flags: []string{"-q", "--quiet", "-v", "--verbose", "-n", "--no-interaction", "--no-ansi"}},
 	"hatch":   {sub: "run"},
+	"pdm":     {sub: "run"},
+	"pipx":    {sub: "run"},
 	"python":  {module: "-m", must: true, flags: pythonLeadingFlags},
 	"python3": {module: "-m", must: true, flags: pythonLeadingFlags},
 	"npx":     {flags: []string{"--yes", "-y", "--no"}},
+}
+
+// launcherOf is prog's entry in launchers, or python's for a versioned
+// interpreter's name that pythonName reads as python (python3.12, python2):
+// the same interpreter, with the same flags and the same -m.
+func launcherOf(prog string) (launcher, bool) {
+	if l, ok := launchers[prog]; ok {
+		return l, true
+	}
+	if pythonName.MatchString(prog) {
+		return launchers["python"], true
+	}
+	return launcher{}, false
 }
 
 // maxUnwrap bounds the launchers one command is unwrapped through: `uv run
@@ -72,34 +108,58 @@ const maxUnwrap = 3
 // names a script of hatch's and not a program). Each launcher's words are
 // plain words of the command (literalWord), as leadingFlag reads its own.
 func unwrapAt(toks []token, i int, prog string, end int) (at int, name string, ok bool) {
-	l, known := launchers[prog]
+	return unwrapIn(tokenWords(toks), i, prog, end)
+}
+
+// tokenWords reads toks as unwrapIn reads a command's words: each token's
+// text, plain where literalWord says so.
+func tokenWords(toks []token) func(k int) (string, bool) {
+	return func(k int) (string, bool) { return toks[k].text, literalWord(toks, k) }
+}
+
+// unwrapIn is unwrapAt over a reading of a command's words, word(k) giving
+// the k-th word's text and whether it is a plain word of the command, so the
+// launch rule, which reads a Command's words and not its tokens (launch),
+// takes the same step.
+func unwrapIn(word func(k int) (string, bool), i int, prog string, end int) (at int, name string, ok bool) {
+	l, known := launcherOf(prog)
 	if !known {
 		return i, prog, false
 	}
 	k := i + 1
 	if l.sub != "" {
-		if k >= end || !literalWord(toks, k) || toks[k].text != l.sub {
+		if k >= end {
+			return i, prog, false
+		}
+		if w, plain := word(k); !plain || w != l.sub {
 			return i, prog, false
 		}
 		k++
 	}
 	for ; k < end; k++ {
-		if !literalWord(toks, k) {
+		w, plain := word(k)
+		if !plain {
 			return i, prog, false
 		}
-		w := toks[k].text
 		switch {
 		case l.module != "" && w == l.module:
-			if k+1 >= end || !literalWord(toks, k+1) || strings.HasPrefix(toks[k+1].text, "-") {
+			if k+1 >= end {
 				return i, prog, false
 			}
-			return k + 1, toks[k+1].text, true
+			next, plain := word(k + 1)
+			if !plain || strings.HasPrefix(next, "-") {
+				return i, prog, false
+			}
+			return k + 1, next, true
 		case launcherFlag(w, l.flags):
 			continue
 		case onExact(w, l.values):
 			// The flag's value, whatever it says, but one literal word: an
 			// expansion may be no word or two, and move the program.
-			if k+1 >= end || !literalWord(toks, k+1) {
+			if k+1 >= end {
+				return i, prog, false
+			}
+			if _, plain := word(k + 1); !plain {
 				return i, prog, false
 			}
 			k++
@@ -119,8 +179,13 @@ func unwrapAt(toks []token, i int, prog string, end int) (at int, name string, o
 // the token and the name of the program the launchers at toks[i] run, or i
 // and prog themselves where there is none.
 func unwrapped(toks []token, i int, prog string, end int) (int, string) {
+	return unwrappedIn(tokenWords(toks), i, prog, end)
+}
+
+// unwrappedIn is unwrapped over a reading of a command's words (unwrapIn).
+func unwrappedIn(word func(k int) (string, bool), i int, prog string, end int) (int, string) {
 	for n := 0; n < maxUnwrap; n++ {
-		at, name, ok := unwrapAt(toks, i, prog, end)
+		at, name, ok := unwrapIn(word, i, prog, end)
 		if !ok {
 			break
 		}
