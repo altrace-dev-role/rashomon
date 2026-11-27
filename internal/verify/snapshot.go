@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"github.com/altrace-dev-role/rashomon/internal/gateout"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -109,6 +110,34 @@ type RunRef struct {
 	// the line printed (STATUS-PROBE), so the gate is unknown, not unrun. One
 	// byte in padding, as the words above. Absent everywhere else.
 	Wrapped WrapWord `json:"wrapped,omitempty"`
+	// Wrapper names the tox or nox call a WrapRead run was read in: its
+	// runner_name on a plain form, its line's program on a target form (`tox
+	// -e py3.12`), which records none; 0 for any other wrapper. The line then
+	// says "ran in tox", never "a wrapper" (item 11b words, the PM's point 1).
+	// Held in memory only, as WrapLonger is: no stored or printed record gains
+	// a word, and a target form's runner_name stays absent. One byte in the
+	// padding the words above leave.
+	Wrapper RunnerWord `json:"-"`
+}
+
+// PassedInFailedCall reports a run read from a wrapper's output (WrapRead)
+// whose runner's summary said passed, in a call that did not end ok (a tox
+// whose lint env failed): the result is in the record, and it is not the
+// call's, so the gate reads not known (outcomeNotKnown) and its line says
+// both (item 11b words, the PM's point 4).
+func (r *RunRef) PassedInFailedCall() bool {
+	return r != nil && r.Wrapped == WrapRead && r.GateOutput != nil &&
+		r.GateOutput.Kind == outSummaryPass && r.Outcome != store.ExecOK
+}
+
+// RefusedOwnRun reports a run its own line named, in a call that ended ok,
+// whose read was refused as longer than the call took (gateout.Longer): a
+// test-kind delegate's line (make test, a plain tox) that printed an earlier
+// run's log, whose outcome is not known (testLonger). Its gate's line says
+// why (the PM's ruling of 1:02 AM, point 3). A failed call is red by its
+// exit status and never reads here.
+func (r *RunRef) RefusedOwnRun() bool {
+	return r != nil && r.Wrapped == WrapNone && r.Outcome == store.ExecOK && gateout.Longer(r.GateOutput)
 }
 
 // WrapWord is how a declared gate's last run was bound by a call whose line

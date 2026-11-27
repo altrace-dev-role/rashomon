@@ -474,7 +474,7 @@ func runRef(r *gateRun) *RunRef {
 		ref.OutcomeFrom = SourceOutput
 	}
 	if r.Wrapped {
-		ref.Wrapped = WrapRead
+		ref.Wrapped, ref.Wrapper = WrapRead, wrapperWord(r)
 	}
 	return ref
 }

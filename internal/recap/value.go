@@ -422,6 +422,13 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		if g.Reason == verify.OrderUnknown {
 			return "the record does not order every " + t.name(g) + " run and edit in this turn; verification state unknown"
 		}
+		// A test-kind delegate's own line whose read was refused: the line's
+		// gate says why, before a runner's gate the same call printed for
+		// (the PM's ruling of 1:02 AM, point 3: "make test unknown: ...",
+		// "tox unknown: ...").
+		if own := t.refusedOwn(); own != nil {
+			return longerThanCall(t, own)
+		}
 		// A call the gate may have run in, and one its runner ran in whose
 		// output did not say how it ended (WRAPPER-RUN1).
 		if s, ok := unknownWrapped(t, g); ok {
@@ -437,7 +444,7 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		if wrap(g) == verify.WrapRead {
 			// Its runner's summary said failed, whatever the wrapper exited.
 			_, since := when(v, g)
-			s := t.name(g) + " failed in a wrapper (call " + seqOf(g) + ")"
+			s := t.name(g) + " failed in " + ranIn(g) + " (call " + seqOf(g) + ")"
 			if since {
 				s += " and has not run since"
 			}
@@ -446,10 +453,7 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 			}
 			return s
 		}
-		verb := "failed"
-		if g.LastRun != nil && g.LastRun.ExitCode != nil {
-			verb = "exited " + strconv.Itoa(*g.LastRun.ExitCode)
-		}
+		verb := exitWords(g.LastRun)
 		if g.LastRun != nil && g.LastRun.OutcomeFrom == verify.SourceOutput {
 			verb = "failed"
 		}
@@ -533,7 +537,7 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 		where, _ := when(v, g)
 		ran := " passed" + where + " (call " + seqOf(g) + ")" + fromOutput(g.LastRun)
 		if wrap(g) == verify.WrapRead {
-			ran = " ran in a wrapper and passed" + where + " (call " + seqOf(g) + ")"
+			ran = " ran in " + ranIn(g) + " and passed" + where + " (call " + seqOf(g) + ")"
 		}
 		s := t.name(g) + ran + "; " + changedAfter(g)
 		if v.Turn.Writes > 0 {
@@ -614,6 +618,18 @@ func (t gateSet) first(s verify.State) *verify.GateState {
 	for i := range t.gates {
 		if t.gates[i].State == s {
 			return &t.gates[i]
+		}
+	}
+	return nil
+}
+
+// refusedOwn is the first unknown turn gate whose last run is its own line's,
+// read and refused as longer than the call (RunRef.RefusedOwnRun), nil with
+// none.
+func (t gateSet) refusedOwn() *verify.GateState {
+	for i := range t.gates {
+		if g := &t.gates[i]; g.State == verify.Unknown && g.LastRun.RefusedOwnRun() {
+			return g
 		}
 	}
 	return nil
@@ -706,7 +722,9 @@ func droppingStage(r *verify.RunRef) string {
 // arguments and passed", each named and never folded into the count, so no
 // line says the gate passed of a run that was not its own (GATE-BIND1, D-c);
 // then each read from a wrapper's output (RunRef.Wrapped) with "ran in a
-// wrapper (call N) and passed" (WRAPPER-RUN1). other reports a gate of the
+// wrapper (call N) and passed", "ran in tox" for a tox or nox call (ranIn;
+// WRAPPER-RUN1), where a green whose pass is that call's is said once
+// (inGreenCall). other reports a gate of the
 // second or third kind, whose words place its run in place of "after the
 // last edit"; "" with no green gate.
 func (t gateSet) passed(k int) (s string, other bool) {
@@ -715,7 +733,8 @@ func (t gateSet) passed(k int) (s string, other bool) {
 
 // passedFramed is passed for a frame that puts the green run's call after
 // the phrase (the ran-only and unnamed-write rows): a wrapped run reads "ran
-// in a wrapper and passed", and the frame's index is the line's one.
+// in a wrapper and passed" ("ran in tox and passed"), and the frame's index
+// is the line's one.
 func (t gateSet) passedFramed(k int) (s string, other bool) {
 	return t.greens(k, false)
 }
@@ -735,9 +754,11 @@ func (t gateSet) greens(k int, indexed bool) (s string, other bool) {
 			if indexed {
 				at = " (call " + seqOf(g) + ")"
 			}
-			if w := n + " ran in a wrapper" + at + " and passed"; !contains(wrapped, w) {
+			if w := n + " ran in " + ranIn(g) + at + " and passed"; !contains(wrapped, w) {
 				wrapped = append(wrapped, w)
 			}
+		case t.inGreenCall(g, n):
+			// Its pass is the wrapped green's call's, named in that phrase.
 		case otherArgs(g):
 			if !contains(others, n) {
 				others = append(others, n)
@@ -757,6 +778,25 @@ func (t gateSet) greens(k int, indexed bool) (s string, other bool) {
 	}
 	parts = append(parts, wrapped...)
 	return strings.Join(parts, ", "), len(others) > 0 || len(wrapped) > 0
+}
+
+// inGreenCall reports a green gate named n whose last run is the call a
+// wrapped green was read in, and whose name is that call's (a plain tox's
+// learned gate beside pytest read in it): "tox passed, pytest ran in tox and
+// passed" would say the call twice, so the wrapped phrase says it once (item
+// 11b words, the PM's point 2).
+func (t gateSet) inGreenCall(g *verify.GateState, n string) bool {
+	if g.LastRun == nil || wrap(g) != verify.WrapNone {
+		return false
+	}
+	for i := range t.gates {
+		w := &t.gates[i]
+		if w.State == verify.Green && wrap(w) == verify.WrapRead && w.LastRun.Seq == g.LastRun.Seq &&
+			w.LastRun.Wrapper != 0 && w.LastRun.Wrapper.String() == n {
+			return true
+		}
+	}
+	return false
 }
 
 // otherArgs reports g's last run as bound with other arguments.

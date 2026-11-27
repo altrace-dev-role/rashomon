@@ -283,6 +283,27 @@ func unreadCandidate(c *lineRun) bool {
 	return true
 }
 
+// wrapperWord is the tox or nox call r was read in (RunRef.Wrapper): the
+// runner_name a plain form records, else the line's program, which is all a
+// target form (`tox -e py3.12`) has; 0 for any other wrapper.
+func wrapperWord(r *gateRun) RunnerWord {
+	switch p := filepath.Base(cmp.Or(shape.RunnerNameOf(r.RunnerID), r.Program)); p {
+	case "tox", "nox":
+		return RunnerWord(shape.RunnerNameID(p))
+	}
+	return 0
+}
+
+// exitStands: a wrapper's call readBy binds that failed by its exit status
+// while its runner's summary did not say failed (a plain tox whose lint env
+// failed and whose pytest passed). The runner's read cannot say why the call
+// failed, so the call is not absorbed: a learned row of its runs keeps the
+// call's red beside the gate that read it, which reads not known (the PM's
+// row: plain tox failing still leads with tox's red gate, as on the release).
+func exitStands(c *lineRun) bool {
+	return failedByExit(&c.gateRun) && c.Output.Kind != outSummaryFail
+}
+
 // wrapped is r as the run of the gate its output was read by (readBy): its
 // outcome is the output's where the summary said passed, failed or ran
 // nothing (FromOutput), and not known otherwise (gates.go).
@@ -379,7 +400,8 @@ func absentState(writes []write, unnamed []int64, root string, at int64) GateSta
 // withDeclared is gates, the learned rows at the point, with each declared
 // gate's row joined (G2) and every learned row whose runs at the point some
 // declared gate matched, all of them, dropped (absorption): a family with one
-// unmatched run keeps its row. cands is lineRuns', runs classify's; a run
+// unmatched run keeps its row, and a call a gate read whose exit status
+// stands (exitStands) is not matched. cands is lineRuns', runs classify's; a run
 // counts at the point when it landed at or before at, as in gateStates, and
 // a gate's runs are read in Seq order, so the result depends on the order of
 // no input; it is sorted by Gate then Family. root is the project every
@@ -400,6 +422,9 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 				fr = append(fr, c.gateRun)
 			case dgs[i].readBy(c):
 				fr = append(fr, wrapped(c.gateRun))
+				if exitStands(c) {
+					continue
+				}
 			default:
 				if unreadCandidate(c) && (unread == nil || c.Seq > unread.Seq) {
 					unread = c
