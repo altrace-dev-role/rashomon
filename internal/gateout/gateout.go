@@ -66,8 +66,9 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 }
 
 // classify is Classify, and where facts is not nil it also records there what
-// each line the read counts as failing states of its run's time (Stated): the
-// failing lines are the ones this loop reads, so they are Classify's own.
+// each line the read counts as pass or failing states of its run's time
+// (Stated): the counted lines are the ones this loop reads, so they are
+// Classify's own.
 func classify(kind, program string, text []byte, facts *Stated) store.GateOutput {
 	switch kind {
 	case "test", "build", "lint", "typecheck", "scan":
@@ -133,6 +134,7 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 			if passParser == "" {
 				passParser = parser
 			}
+			facts.passing(parser, line)
 		}
 	}
 

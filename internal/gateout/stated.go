@@ -81,14 +81,15 @@ func StatedMS(parser string, text []byte) int64 {
 
 // Stated is what a read's lines state of their run's time, in whole
 // milliseconds, for the post hook to set beside the call's duration: the
-// hook compares and drops it, and gateout takes no duration. A failing line is
-// any line Classify's read counts as fail or fail_line, whichever signed row
-// matched it; its time is the one StatedMS reads on it, so only a line of the
-// read's parser's row can state one. Another row's failing line, and a line
-// no stated line of the parser's row matches, states none.
+// hook compares and drops it, and gateout takes no duration. A counted line
+// is any line Classify's read counts as pass, fail or fail_line, whichever
+// signed row matched it; a failing line is a counted line read as fail or
+// fail_line. A counted line's time is the one countedMS reads on it, so only a
+// line of the read's parser's row can state one. Another row's failing line,
+// and a counted line that states no time, states none.
 type Stated struct {
-	// Most is StatedMS of the read's parser: the largest time a stated line
-	// of the row that gave the read's words states, 0 for none.
+	// Most is the largest time a line of the read's parser's row states: a
+	// strict line's (StatedMS) or a counted line's (countedMS), 0 for none.
 	Most int64
 	// Failing is set where the read counted any line as failing.
 	Failing bool
@@ -100,28 +101,32 @@ type Stated struct {
 	// FailLeast is the smallest time a failing line of the parser's row
 	// states, among those that state one; 0 where none does.
 	FailLeast int64
-	// rows are the failing lines of each row whose stated lines are read
+	// rows are the counted lines of each row whose stated lines are read
 	// (statedWords, by slot), folded by the parser once the read is done.
 	rows [len(statedWords)]rowFails
 }
 
-// rowFails is what one row's failing lines state: whether there was one,
-// whether one stated no time, and the smallest time one stated.
+// rowFails is what one row's counted lines state: the largest time one
+// stated, and of its failing lines whether there was one, whether one stated
+// no time, and the smallest time one stated.
 type rowFails struct {
 	any, untimed, timed bool
-	least               int64
+	least, most         int64
 }
 
 // ClassifyStated is Classify's read of text and what its lines state of
 // their run's time (Stated), from the same text. Two passes where Classify
-// takes one: the read's own, which also reads each failing line's time by
-// its row's stated lines, then StatedMS's for the read's parser.
+// takes one: the read's own, which also reads each counted line's time
+// (countedMS), then StatedMS's for the read's parser.
 func ClassifyStated(kind, program string, text []byte) (store.GateOutput, Stated) {
 	var facts Stated
 	out := classify(kind, program, text, &facts)
 	facts.Most = StatedMS(out.Parser, text)
 	for slot := range facts.rows {
 		row := &facts.rows[slot]
+		if statedWords[slot] == out.Parser {
+			facts.Most = max(facts.Most, row.most)
+		}
 		if !row.any {
 			continue
 		}
@@ -135,6 +140,20 @@ func ClassifyStated(kind, program string, text []byte) (store.GateOutput, Stated
 		}
 	}
 	return out, facts
+}
+
+// passing records one line the read counts as pass, matched by parser's row:
+// the time it states, where it states one, may be the read's Most. A nil s
+// records nothing, so Classify's own read pays one check per counted line.
+func (s *Stated) passing(parser string, line []byte) {
+	if s == nil {
+		return
+	}
+	if slot := statedSlot(parser); slot >= 0 {
+		if ms, ok := countedMS(slot, line); ok {
+			s.rows[slot].most = max(s.rows[slot].most, ms)
+		}
+	}
 }
 
 // failing records one failing line, matched by parser's row. A nil s records
@@ -151,13 +170,34 @@ func (s *Stated) failing(parser string, line []byte) {
 	}
 	row := &s.rows[slot]
 	row.any = true
-	ms, ok := lineMS(statedTables().rows[slot], line)
-	switch {
-	case !ok:
+	ms, ok := countedMS(slot, line)
+	if !ok {
 		row.untimed = true
-	case !row.timed || ms < row.least:
+		return
+	}
+	row.most = max(row.most, ms)
+	if !row.timed || ms < row.least {
 		row.least, row.timed = ms, true
 	}
+}
+
+// countedMS is the time a counted line of the row at slot states, and whether
+// it states one. pytest's loose forms decide the read's kind (tables.go), so
+// a line pytest's row counts states the time right after its last " in ":
+// digits, an optional fraction, then s, whether a strict form matches the line
+// or not ("1 failed, 3 subtests passed in 41.23s" matches none). Where a
+// strict form matches, that is the time it captures. go's counted line states
+// the time its strict line does (lineMS).
+func countedMS(slot int, line []byte) (int64, bool) {
+	set := statedTables()
+	if statedWords[slot] != "pytest" {
+		return lineMS(set.rows[slot], line)
+	}
+	at := bytes.LastIndex(line, []byte(" in "))
+	if at < 0 {
+		return 0, false
+	}
+	return lineMS(set.after, line[at+len(" in "):])
 }
 
 // statedWords are the rows whose stated lines are read, each at its slot in
@@ -204,10 +244,13 @@ type statedLine struct {
 	sec, frac int
 }
 
-// statedSet is each read row's stated lines, by slot (statedWords).
+// statedSet is each read row's stated lines, by slot (statedWords), and the
+// time at the start of what follows a counted pytest line's last " in "
+// (countedMS).
 type statedSet struct {
 	sync.Once
-	rows [len(statedWords)][]statedLine
+	rows  [len(statedWords)][]statedLine
+	after []statedLine
 }
 
 // statedRows holds what statedTables returns, compiled on the first call and
@@ -219,6 +262,7 @@ func statedTables() *statedSet {
 		pytestTimed := `(\d+ ` + pytestOutcomes + `, )*\d+ ` + pytestOutcomes + ` in ` + statedTime + `( \(\d+:\d\d:\d\d\))?`
 		statedRows.rows[statedSlot("go")] = compileStated(`^(ok|FAIL)\s+\S+\s+`+statedTime+`(\s.*)?$`, `^--- (FAIL|PASS|SKIP): \S+ \(`+statedTime+`\)$`)
 		statedRows.rows[statedSlot("pytest")] = compileStated(`^=+ `+pytestTimed+` =+$`, `^=+ no tests ran in `+statedTime+` =+$`, `^`+pytestTimed+`$`)
+		statedRows.after = compileStated(`^` + statedTime)
 	})
 	return &statedRows
 }
