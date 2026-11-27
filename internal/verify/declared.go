@@ -205,7 +205,7 @@ func lineRuns(run *store.Run, picked map[string]*store.Execution) []lineRun {
 		if e.ExecutedDigest != "" && e.ExecutedDigest != d.Shape.Digest {
 			g.Location = ""
 		}
-		wrapper := shape.WrapperRun(d.ToolName, shape.RecordedLaunch(d.Shape.Program, d.Launch, d.SchemaVersion >= store.LaunchSchemaVersion),
+		wrapper := shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(d, e.GateOutput),
 			runner, masked, d.Shape.VerbClass) ||
 			isGateRun(d, masked, runner) && gateout.Delegated(g.Program)
 		out = append(out, lineRun{gateRun: g, digest: cmp.Or(e.ExecutedDigest, d.Shape.Digest), wrapper: wrapper, background: e.Backgrounded})
@@ -284,10 +284,10 @@ func (g *declaredGate) printedFailBy(r *lineRun) bool {
 // such a line was read (item 11b). A refused read (gateout.Longer) is a
 // runner's row's and stays a candidate, so its gate says why.
 //
-// A call whose record names python reads as a tox or nox line (card PY-FILE
-// of 11-27): a Python file launches only on such a line (shape.PythonProgram,
-// keptPython), and one whose output no runner's row signed is no run the
-// record can name (`python3 main.py`), so its gate reads as before the card.
+// A call whose record names python and keeps no launch is a wrapper's only
+// where a runner's word signed its output (gateout.WrapperLaunch), so it
+// reaches here signed, and one no runner's row signed (`python3 main.py`) is
+// no wrapper's, as before card PY-FILE of 11-27.
 //
 // An output nobody read (notRead) stays a candidate: the call may have run
 // the gate, and "not run" would be a guess. Only a runner's line keeps such
@@ -298,7 +298,7 @@ func unreadCandidate(c *lineRun) bool {
 	if !c.wrapper {
 		return false
 	}
-	if p := filepath.Base(c.Program); p == "tox" || p == "nox" || shape.PythonProgram(p) {
+	if p := filepath.Base(c.Program); p == "tox" || p == "nox" {
 		return c.Output != nil && (gateout.Runner(c.Output.Parser) || notRead(c.Output))
 	}
 	return true

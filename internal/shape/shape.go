@@ -92,6 +92,12 @@ type Shape struct {
 	// MayWrite's padding, so a shape is no larger.
 	Launch bool `json:"-"`
 
+	// PyLaunch reports a line whose record names python on which a command
+	// launches or a Python file runs (pyLaunches; card PY-FILE of 11-27), read
+	// by the hooks beside Launch (HookLaunch). Never kept, under no key of its
+	// own, so the launch bit stays Launch's. In the same padding.
+	PyLaunch bool `json:"-"`
+
 	// Probe reports a shell line of nothing but probes, each asking whether
 	// programs are installed and running none (probes; issue #52): which or
 	// type with a name, or command -v or -V with one, so `which pytest` and
@@ -317,6 +323,7 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	}
 	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = statusMasked(cmd, key, pshaped[:leadingFold(pshaped, uncertain)])
 	s.Launch = launches(cmd)
+	s.PyLaunch = pyLaunches(cmd)
 	s.Probe = probes(cmd)
 	cut := err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd
 	return s, cut, d

@@ -28,15 +28,22 @@ var reportWords = map[string]bool{
 
 // launches reports a shell line one of whose commands, in line order as
 // Commands reads them, is a launch (launch): a script, or a shell running a
-// script or a line, or on a line whose record names python (keptPython) a
-// Python file (pythonFile). Where the reading stops (an expanded program
-// word, a reading it cannot vouch for) the commands after the stop are
-// unknown, and no launch is guessed in them. Cost: a byte scan of the line
-// (launchWord), and for a line that passes it one more tokenize, as Commands
-// does; a line holding python costs keptPython's tokenize too.
+// script or a line. Where the reading stops (an expanded program word, a
+// reading it cannot vouch for) the commands after the stop are unknown, and
+// no launch is guessed in them. Cost: a byte scan of the line (launchWord),
+// and for a line that passes it one more tokenize, as Commands does.
 func launches(line string) bool {
-	py := keptPython(line)
-	return (py || launchWord(line)) && launchesIn(line, 0, py)
+	return launchWord(line) && launchesIn(line, 0, false)
+}
+
+// pyLaunches reports a line whose record names python (keptPython) one of
+// whose commands is a launch or a Python file (pythonFile): the hooks'
+// reading beside launches (Shape.HookLaunch), never kept. Where it holds,
+// launches' reading is inside it, since py only adds Python files. Cost:
+// keptPython's tokenize on a line holding "python", and one more tokenize
+// on a line whose record names python.
+func pyLaunches(line string) bool {
+	return keptPython(line) && launchesIn(line, 0, true)
 }
 
 // launchesIn is launches without the byte scan, at a -c line's depth. It
@@ -80,12 +87,12 @@ func launchStage(toks []token, py bool) (stage int, c Command, ok bool) {
 // a value, the rest of their word or the next one, as
 // --check-hash-based-pycs takes the next; -- ends the options.
 //
-// It is a launch only on a line whose record names python (keptPython):
-// verify reads which launch a call made only from its kept program, and a
-// Python file whose output no runner's row signed is no candidate there
-// (unreadCandidate), so a Python file elsewhere on a line (`cat > t.py <<EOF
-// ... python3 t.py`, `uv run python t.py`, one inside a -c line) is no
-// launch, as before the card.
+// It is a launch only on a line whose record names python (keptPython), and
+// only to the hooks (pyLaunches): the launch bit never keeps it, and verify
+// reads such a call as a wrapper's only from its kept program and an output
+// a runner's row signed (gateout.WrapperLaunch), so a Python file elsewhere
+// on a line (`cat > t.py <<EOF ... python3 t.py`, `uv run python t.py`, one
+// inside a -c line) is no launch, as before the card.
 func pythonFile(c Command) bool {
 	if len(c.Words) == 0 || !pythonName.MatchString(path.Base(c.Words[0])) {
 		return false
@@ -139,8 +146,8 @@ func keptPython(cmd string) bool {
 
 // PythonProgram reports a kept program that names a python interpreter
 // (pythonName), the program a line on which a Python file launched keeps
-// (keptPython): verify's unreadCandidate reads such a call as a tox or nox
-// target's.
+// (keptPython): gateout.WrapperLaunch reads such a call as a wrapper's where
+// a runner's row signed its output.
 func PythonProgram(program string) bool {
 	return pythonName.MatchString(program)
 }
@@ -378,4 +385,12 @@ func RecordedLaunch(program *string, launch, recorded bool) bool {
 		return launch
 	}
 	return wrapperProgram(program)
+}
+
+// HookLaunch is how the hooks read a line's launch as it was declared or as
+// it ran: Launch, or on a line whose record names python a Python file
+// (PyLaunch). The record keeps Launch alone; its readers take the python
+// half from the kept program and output (gateout.WrapperLaunch).
+func (s Shape) HookLaunch() bool {
+	return s.Launch || s.PyLaunch
 }

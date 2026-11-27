@@ -404,7 +404,7 @@ func (p *Post) capture(payload *hookio.Payload) error {
 				}
 			}
 		}
-	} else if shape.WrapperRun(pl.ToolName, s.Launch, s.RunnerDigest, s.StatusMasked, s.VerbClass) {
+	} else if shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass) {
 		// A wrapper's output whose runner's lines state a run longer than
 		// the call took is a log an earlier run left (`cat`, `tail`), and no
 		// run of this call: it is kept unread, longer_than_call, under the
@@ -445,7 +445,7 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	// own budget after the output's; and of a wrapper's whose output a
 	// runner's row read (item 11a), so a stash or a change after it reads
 	// as a direct run's does.
-	wrapper := shape.WrapperRun(pl.ToolName, s.Launch, s.RunnerDigest, s.StatusMasked, s.VerbClass)
+	wrapper := shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass)
 	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil, wrapper)
 	// The record-scope gate, then the caps, as on the declaration path
 	// (store.GateExecution; REC-52).

@@ -267,7 +267,7 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	// ended. Only beside an after_run is the word the two give read
 	// (verify's afterRunOf), so a wrapper's line with none walks nothing.
 	if decl.Shape.RunnerDigest != nil || decl.Shape.AfterRun != nil &&
-		shape.WrapperRun(p.ToolName, decl.Shape.Launch, decl.Shape.RunnerDigest, decl.Shape.StatusMasked, decl.Shape.VerbClass) {
+		shape.WrapperRun(p.ToolName, decl.Shape.HookLaunch(), decl.Shape.RunnerDigest, decl.Shape.StatusMasked, decl.Shape.VerbClass) {
 		takePreTable(h.st, h.sessionID, p.ToolUseID, p.CWD, h.now)
 	}
 

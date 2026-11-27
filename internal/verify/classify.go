@@ -470,7 +470,7 @@ func wrapperRead(d *store.Declaration, x *store.Execution) bool {
 		return false
 	}
 	masked, runner, _, _ := asRan(d, x)
-	return shape.WrapperRun(d.ToolName, shape.RecordedLaunch(d.Shape.Program, d.Launch, d.SchemaVersion >= store.LaunchSchemaVersion),
+	return shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(d, x.GateOutput),
 		runner, masked, d.Shape.VerbClass)
 }
 

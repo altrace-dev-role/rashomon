@@ -3,9 +3,11 @@ package gateout
 import (
 	"bytes"
 	"math"
+	"path/filepath"
 	"regexp"
 	"sync"
 
+	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -75,6 +77,24 @@ func PrintedFail(out *store.GateOutput) bool {
 // takes no run table (the post hook's takeRunTable).
 func RunnerRead(out *store.GateOutput) bool {
 	return out != nil && Runner(out.Parser) && !Longer(out) && !PrintedFail(out)
+}
+
+// WrapperLaunch is the launch a record's reader gives shape.WrapperRun for
+// decl's call, whose execution kept out: the record's own reading
+// (shape.RecordedLaunch), or, where decl keeps a python interpreter as its
+// program, an output under a runner's word (Runner). The hooks read a Python
+// file on such a line as a launch (shape.Shape.HookLaunch), which no record
+// keeps, and the post keeps a wrapper's output only under a runner's word, so
+// that output is the record's trace of the hooks' reading. Runner and not
+// RunnerRead: a refused read keeps the line a wrapper's, so its gate says
+// why. Read inside WrapperRun's launch, never beside it, so a line naming a
+// runner (python3 -m pytest) stays a gate's run.
+func WrapperLaunch(decl *store.Declaration, out *store.GateOutput) bool {
+	if shape.RecordedLaunch(decl.Shape.Program, decl.Launch, decl.SchemaVersion >= store.LaunchSchemaVersion) {
+		return true
+	}
+	prog := decl.Shape.Program
+	return prog != nil && shape.PythonProgram(filepath.Base(*prog)) && out != nil && Runner(out.Parser)
 }
 
 // StatedMS is the largest run time a strict signed line of text states for
