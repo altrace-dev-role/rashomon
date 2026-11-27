@@ -88,7 +88,10 @@ const (
 // pytest X) | tail` is one runner tail hides where before the fallback was a
 // second runner never reached and the line read null; and a success event
 // whose shell found none of the line's runners (NotRun) is kept as a call
-// that names no runner --
+// that names no runner;
+// version 17 reads an in-place editor's value-taking options (editorValues)
+// as taking the next word, so `ruff format --line-length 60 a.py` names a.py
+// alone where before 60 was read as a second written file --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -100,7 +103,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 16
+const RulesVersion = 17
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

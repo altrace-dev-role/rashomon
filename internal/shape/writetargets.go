@@ -380,6 +380,28 @@ func ruleOf(name string, edit bool) int {
 	return ruleNone
 }
 
+// editorValues are, per in-place editor, the options that take the next word
+// as their value, which then names no file: `ruff format --line-length 60
+// a.py` writes a.py alone. ruff's are its 0.3 `format --help` and `check
+// --help`; black's, isort's, prettier's and eslint's their documented
+// command lines. An option that writes the file its value names is not
+// listed, so the value stays a written path: ruff's and eslint's -o and
+// --output-file. An `--option=value` word is one word and takes none. An
+// option not listed that takes a value still reads its value as a file: the
+// over-claim.
+var editorValues = map[string][]string{
+	"ruff": {"--line-length", "--config", "--target-version", "--exclude", "--extend-exclude", "--extension",
+		"--stdin-filename", "--cache-dir", "--range", "--output-format", "--select", "--ignore", "--extend-select",
+		"--per-file-ignores", "--extend-per-file-ignores", "--fixable", "--unfixable", "--extend-fixable"},
+	"black": {"-l", "--line-length", "-t", "--target-version", "--config", "--include", "--exclude",
+		"--extend-exclude", "--force-exclude", "--stdin-filename", "-W", "--workers", "--python-cell-magics",
+		"--required-version"},
+	"isort":    {"-l", "--line-length", "--line-width", "--profile", "--settings-path", "--sp", "--skip", "-s"},
+	"prettier": {"--config", "--print-width", "--tab-width", "--parser", "--ignore-path", "--plugin", "--stdin-filepath"},
+	"eslint": {"-c", "--config", "--ext", "--rule", "--parser", "--parser-options", "--plugin", "--rulesdir",
+		"-f", "--format", "--ignore-path", "--ignore-pattern", "--max-warnings"},
+}
+
 // operands reads one stage's argument words by its program's rule.
 type operands struct {
 	w     *targetWalk
@@ -452,7 +474,7 @@ func (o *operands) word(j int) {
 func (o *operands) option(j int, text string) {
 	switch o.rule {
 	case ruleEvery:
-		o.value = o.name == "truncate" && text == "-s"
+		o.value = o.name == "truncate" && text == "-s" || onExact(text, editorValues[o.name])
 	case ruleSed:
 		_, o.value = sedOption(text)
 		if text == "-i" || text == "-I" {
