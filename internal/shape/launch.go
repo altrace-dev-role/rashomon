@@ -64,9 +64,10 @@ func launchStage(toks []token) (stage int, ok bool) {
 
 // launch reports a command that may start a gate's run: a script named by
 // its extension (wrapperProgram's rule) whose first argument is no report
-// word, or a shell (shellLaunch). Any other program is no launch, a shell
-// behind timeout, env or sudo included, as wrapperProgram reads them: no run
-// is guessed from a program no rule names.
+// word, a shell (shellLaunch), or tox or nox run for a named target
+// (targetLaunch). Any other program is no launch, a shell behind timeout, env
+// or sudo included, as wrapperProgram reads them: no run is guessed from a
+// program no rule names.
 func launch(c Command, depth int) bool {
 	if len(c.Words) == 0 {
 		return false
@@ -77,8 +78,48 @@ func launch(c Command, depth int) bool {
 		return shellLaunch(args, depth)
 	case strings.HasSuffix(prog, ".sh") || strings.HasSuffix(prog, ".bash"):
 		return len(args) == 0 || !reportWords[args[0]]
+	case targetLaunchers[prog] != nil:
+		return targetLaunch(prog, args)
 	}
 	return false
+}
+
+// targetLaunchers are the words, by program, that name the one target a tox
+// or nox line runs: tox's env (-e, --env), label (-m) and factor (-f), nox's
+// session (-s, --session, -e), keyword (-k) and tag (-t), as notARun spells
+// them. notARun refuses such a line as a run, since the target may be a test
+// env or docs or lint; read as a launch, its output counts for a gate only
+// where a test runner signed it (WRAPPER-RUN1, item 11b). A plain tox or nox
+// is a runner's line and no launch.
+var targetLaunchers = map[string][]string{
+	"tox": {"-e*", "--env*", "-m", "-f"},
+	"nox": {"-s*", "--session*", "-e*", "-k*", "--keywords*", "-t*", "--tags*"},
+}
+
+// targetLaunch reports a tox or nox line, given its arguments, that names a
+// target (targetLaunchers) and no word that lists, configures, installs only,
+// executes a command of its own, or asks for help or version: the rest of
+// prog's notARun entry (tox's exec and e among them), and notARunAny. A target
+// word with no value in it (`-e`, `--env`) takes the next word as its value,
+// which is not read, so `tox -e c` names env c and not tox's config alias.
+// Words after -- are the target's own arguments and are not read.
+func targetLaunch(prog string, args []string) bool {
+	named := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			return named
+		case onList(a, targetLaunchers[prog]):
+			named = true
+			if !strings.Contains(a, "=") && (len(a) == 2 || strings.HasPrefix(a, "--")) {
+				i++
+			}
+		case onList(a, notARun[prog]) || onList(a, notARunAny):
+			return false
+		}
+	}
+	return named
 }
 
 // shellLaunch reports a shell, given its arguments, that runs something: a
@@ -148,28 +189,40 @@ func namesRunner(line string) bool {
 }
 
 // launchWord is launches' first step, a byte scan: a line holding no
-// script's extension and no shell's name as a word launches nothing, and
-// costs no tokenize. A word here is the name with no letter, digit, _, - or
-// . on either side, so bash and /bin/sh are words and shasum, push and
-// sh.rc are not.
+// script's extension and no shell's, tox's or nox's name as a word launches
+// nothing, and costs no tokenize. A word here is the name with no letter,
+// digit, _, - or . on either side, so bash and /bin/sh are words and shasum,
+// push and sh.rc are not.
 func launchWord(line string) bool {
 	if strings.Contains(line, ".sh") || strings.Contains(line, ".bash") {
 		return true
 	}
 	for name := range shells {
-		for from := 0; ; {
-			i := strings.Index(line[from:], name)
-			if i < 0 {
-				break
-			}
-			i += from
-			if j := i + len(name); (i == 0 || !wordByte(line[i-1])) && (j == len(line) || !wordByte(line[j])) {
-				return true
-			}
-			from = i + 1
+		if holdsWord(line, name) {
+			return true
+		}
+	}
+	for name := range targetLaunchers {
+		if holdsWord(line, name) {
+			return true
 		}
 	}
 	return false
+}
+
+// holdsWord reports name in line as a word (launchWord's reading).
+func holdsWord(line, name string) bool {
+	for from := 0; ; {
+		i := strings.Index(line[from:], name)
+		if i < 0 {
+			return false
+		}
+		i += from
+		if j := i + len(name); (i == 0 || !wordByte(line[i-1])) && (j == len(line) || !wordByte(line[j])) {
+			return true
+		}
+		from = i + 1
+	}
 }
 
 // wordByte is a byte a program name may hold beside a shell's name.

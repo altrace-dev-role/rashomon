@@ -101,7 +101,12 @@ const (
 // launchStage) where the line names no runner, so `bash run-tests.sh &&
 // sed -i s/a/b/ src/a.py` has after_run where before it had none, and a
 // wrapper's run a runner's row read is ordered against what came after it
-// as a named runner's is (item 11a2) --
+// as a named runner's is (item 11a2);
+// version 20 reads tox or nox run for a named target (`tox -e py312`, `nox
+// -s tests`; targetLaunch) as a launch, so such a line's launch bit is true
+// where before it was false, its output is read for a runner's signature as
+// a wrapper's is, and what it does past the target is its after_run (item
+// 11b) --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -113,7 +118,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 19
+const RulesVersion = 20
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

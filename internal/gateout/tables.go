@@ -54,6 +54,11 @@ func tables() []table {
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},
 			{program: "pnpm", delegate: true, fail: compile(`^ERR_PNPM`)},
+			// tox and nox run each env or session's commands, a test
+			// runner's among them: delegates with no marker of their own,
+			// so only a runner's lines decide (item 11b).
+			{program: "tox", delegate: true},
+			{program: "nox", delegate: true},
 		}
 	})
 	return rowsOnce.v
@@ -119,7 +124,8 @@ func ProgramFor(program, runner string) string {
 }
 
 // Delegated reports whether program is a delegate row: a runner that runs
-// other runners (make, npm, yarn, pnpm), whose output holds any step's lines.
+// other runners (make, npm, yarn, pnpm, tox, nox), whose output holds any
+// step's lines.
 // A pass line in it is one step's, not the run's, so a reader that takes an
 // outcome from the output takes only a failure from a delegated run.
 func Delegated(program string) bool {

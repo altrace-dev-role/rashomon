@@ -265,6 +265,24 @@ func (g *declaredGate) refusedBy(r *lineRun) bool {
 		gateout.Longer(r.Output) && r.Output.Parser == g.program
 }
 
+// unreadCandidate: a wrapper's call a gate it did not bind may read as the
+// call it may have run in (state's unread). A tox or nox line whose output no
+// runner's row read is not one: its output was read and held no test
+// runner's lines, so it ran no run the record can name (`tox -e docs`, a
+// plain tox whose envs ran no runner), and the gate reads as it did before
+// such a line was read (item 11b). A refused read (gateout.Longer) is a
+// runner's row's and stays a candidate, so its gate says why.
+func unreadCandidate(c *lineRun) bool {
+	if !c.wrapper {
+		return false
+	}
+	switch filepath.Base(c.Program) {
+	case "tox", "nox":
+		return c.Output != nil && gateout.Runner(c.Output.Parser)
+	}
+	return true
+}
+
 // wrapped is r as the run of the gate its output was read by (readBy): its
 // outcome is the output's where the summary said passed, failed or ran
 // nothing (FromOutput), and not known otherwise (gates.go).
@@ -383,7 +401,7 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 			case dgs[i].readBy(c):
 				fr = append(fr, wrapped(c.gateRun))
 			default:
-				if c.wrapper && (unread == nil || c.Seq > unread.Seq) {
+				if unreadCandidate(c) && (unread == nil || c.Seq > unread.Seq) {
 					unread = c
 				}
 				continue
