@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -37,10 +38,13 @@ const Lang = "py"
 // version reads a call that directly follows the open paren of another
 // call, writes the line each def's body ends on, and reads a lambda's
 // commas as its own, so a sig, a def's bounds and a call's argc count a
-// lambda once; an index the third version wrote split it.
+// lambda once; an index the third version wrote split it. The fifth
+// version reads a from-import of a module as an import of that module, so
+// a call through it is a call edge and no references edge names a symbol
+// for it; an index the fourth version wrote lacks those edges.
 const (
 	provExtractor = "pylite"
-	provVersion   = "4"
+	provVersion   = "5"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:
@@ -71,10 +75,64 @@ type Unit struct {
 
 // Resolver is the language's lang.Resolver. Modules maps a top-level
 // module name to the unit path that holds it, so an import can be followed
-// across units.
+// across units. IsModule reports whether a dotted name is a module file of
+// a known unit (a .py file or a package's __init__.py): Extract sets it from
+// the files it is given when it is nil, and a hook sets it from the files
+// under its root (ModuleUnder). Nil reads no name as a module.
 type Resolver struct {
-	Units   []Unit
-	Modules map[string]string
+	Units    []Unit
+	Modules  map[string]string
+	IsModule func(mod string) bool
+}
+
+// isModule is IsModule, false when it is nil or mod's top-level module is
+// in no known unit.
+func (r Resolver) isModule(mod string) bool {
+	if r.IsModule == nil {
+		return false
+	}
+	if _, known := r.Modules[strings.SplitN(mod, ".", 2)[0]]; !known {
+		return false
+	}
+	return r.IsModule(mod)
+}
+
+// moduleSet is the dotted module of each .py file in files under a unit.
+func (r Resolver) moduleSet(files []string) func(string) bool {
+	set := map[string]bool{}
+	for _, rel := range files {
+		if u, ok := r.unit(rel); ok && strings.HasSuffix(rel, ".py") {
+			set[module(u, rel)] = true
+		}
+	}
+	return func(mod string) bool { return set[mod] }
+}
+
+// ModuleUnder is the IsModule of a hook under root, for the units of r:
+// mod is a module when its file, or its package's __init__.py, is a regular
+// file under the unit's module root. It reads no file, only its mode.
+func ModuleUnder(root string, r Resolver) func(string) bool {
+	return func(mod string) bool {
+		up, known := r.Modules[strings.SplitN(mod, ".", 2)[0]]
+		if !known {
+			return false
+		}
+		for _, u := range r.Units {
+			if u.Path != up {
+				continue
+			}
+			rel := strings.ReplaceAll(mod, ".", "/")
+			if u.ModRoot != "" {
+				rel = u.ModRoot + "/" + rel
+			}
+			for _, cand := range []string{rel + ".py", rel + "/__init__.py"} {
+				if fi, err := os.Lstat(filepath.Join(root, filepath.FromSlash(cand))); err == nil && fi.Mode().IsRegular() {
+					return true
+				}
+			}
+		}
+		return false
+	}
 }
 
 // Lang is "py".
@@ -160,6 +218,9 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 		return nil, err
 	}
 	defer rt.Close() //nolint:errcheck // the root holds only a directory handle
+	if r.IsModule == nil {
+		r.IsModule = r.moduleSet(files)
+	}
 	var out []graph.Record
 	var refused graph.Refusals
 	var causes []error
@@ -370,7 +431,7 @@ func (r Resolver) parse(rel string, content []byte, rev graph.Rev, defConf, call
 				Attrs: map[string]string{"symkind": "const", "line": strconv.Itoa(c.line)}}},
 			graph.Record{Edge: &graph.Edge{Src: file, Pred: graph.Declares, Dst: id, Tier: graph.Algorithmic, Conf: defConf, Rev: rev, Prov: algo}})
 	}
-	for _, m := range f.importedModules() {
+	for _, m := range r.imported(f) {
 		if up, known := r.Modules[strings.SplitN(m, ".", 2)[0]]; known {
 			recs = append(recs, graph.Record{Edge: &graph.Edge{Src: file, Pred: graph.Imports, Dst: graph.SymID(Lang, up, "mod", m),
 				Tier: graph.Algorithmic, Conf: defConf, Rev: rev, Prov: algo}})
@@ -399,13 +460,39 @@ func (r Resolver) callee(name string, local map[string]graph.ID, imports map[str
 		return r.symIn(im.module, im.attr)
 	}
 	head, attr, dotted := strings.Cut(name, ".")
-	if !dotted {
+	if !dotted || strings.Contains(attr, ".") {
 		return "", false
 	}
-	if im, ok := imports[head]; ok && im.attr == "" && !strings.Contains(attr, ".") {
+	im, ok := imports[head]
+	switch {
+	case !ok:
+		return "", false
+	case im.attr == "":
 		return r.symIn(im.module, attr)
+	case r.isModule(im.module + "." + im.attr):
+		// from app import handlers; handlers.charge(): the name is a module.
+		return r.symIn(im.module+"."+im.attr, attr)
 	}
 	return "", false
+}
+
+// imported is the distinct modules f imports, sorted: each import's module,
+// and each from-import name that is itself a module of a known unit, as
+// app.handlers in from app import handlers.
+func (r Resolver) imported(f fileScan) []string {
+	mods := f.importedModules()
+	seen := map[string]bool{}
+	for _, m := range mods {
+		seen[m] = true
+	}
+	for _, im := range f.imports {
+		if sub := im.module + "." + im.attr; im.attr != "" && !seen[sub] && r.isModule(sub) {
+			seen[sub] = true
+			mods = append(mods, sub)
+		}
+	}
+	sort.Strings(mods)
+	return mods
 }
 
 // symIn is the symbol attr of module mod, when mod's unit is known: a class
@@ -476,7 +563,8 @@ func balanced(src string) error {
 func (r Resolver) extras(f fileScan, file graph.ID, rev graph.Rev, conf float64, algo graph.Prov) []graph.Record {
 	var recs []graph.Record
 	for _, im := range f.imports {
-		if im.attr == "" {
+		if im.attr == "" || r.isModule(im.module+"."+im.attr) {
+			// A name that is a module is an import (imported), no symbol.
 			continue
 		}
 		up, known := r.Modules[strings.SplitN(im.module, ".", 2)[0]]

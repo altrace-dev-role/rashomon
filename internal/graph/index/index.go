@@ -299,7 +299,9 @@ func Wire() *lang.Registry {
 		case err != nil:
 			return nil, refusal(ConfigFile, fmt.Errorf("%s: %w", ConfigFile, err))
 		}
-		return python(c), nil
+		res := python(c)
+		res.IsModule = pylite.ModuleUnder(root, res)
+		return res, nil
 	})
 	return &reg
 }
