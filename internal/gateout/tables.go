@@ -27,9 +27,15 @@ type table struct {
 // pytestOutcomes are the words pytest's summary counts, in its terminal
 // reporter's order; pytestSummary is the summary's body, a count of each
 // outcome, then the time, and past a minute the time again as h:mm:ss.
+// pytestUnchecked is a summary whose only outcomes check no test: deselected,
+// skipped and warnings. Such a run checked nothing, as one that says "no
+// tests ran" did. xfailed and xpassed are tests that ran, so they are not in
+// it.
 const (
-	pytestOutcomes = `(failed|passed|skipped|deselected|xfailed|xpassed|warnings?|errors?|rerun)`
-	pytestSummary  = `(\d+ ` + pytestOutcomes + `, )*\d+ ` + pytestOutcomes + ` in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
+	pytestOutcomes       = `(failed|passed|skipped|deselected|xfailed|xpassed|warnings?|errors?|rerun)`
+	pytestSummary        = `(\d+ ` + pytestOutcomes + `, )*\d+ ` + pytestOutcomes + ` in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
+	pytestUncheckedWords = `(skipped|deselected|warnings?)`
+	pytestUnchecked      = `(\d+ ` + pytestUncheckedWords + `, )*\d+ ` + pytestUncheckedWords + ` in \d+(\.\d+)?s( \(\d+:\d\d:\d\d\))?`
 )
 
 // tables returns the runner tables, compiled on the first call and never at
@@ -52,7 +58,7 @@ func tables() []table {
 			{program: "jest", pass: compile(`^Tests:.*\d+ passed`), fail: compile(`^Tests:.*\d+ failed`)},
 			{program: "vitest", pass: compile(`^\s*Tests\s+.*\d+ passed`), fail: compile(`^\s*Tests\s+.*\d+ failed`),
 				sig: compile(`^\s*Test Files\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`, `^\s*Tests\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`)},
-			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`),
+			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`),
 				sig:     compile(`^=+ test session starts =+$`, `^=+ `+pytestSummary+` =+$`, `^=+ no tests ran in \d+(\.\d+)?s =+$`, `^`+pytestSummary+`$`),
 				ranNone: compile(`^no tests ran in \d+(\.\d+)?s$`)},
 			{program: "cargo", pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
