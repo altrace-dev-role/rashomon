@@ -594,8 +594,9 @@ func runSegmentFiles() []FileRule {
 
 // indexFiles is the inventory's rows for the project index the Stop hook's
 // recap reads and writes (verify.IndexPath, card 2.4), and its replacement,
-// then the checkpoint file's (checkpointFiles). Like recordScopeFiles, they
-// sit apart from defaultFiles for Law 10.
+// then the checkpoint file's (checkpointFiles) and the passed file's
+// (passedFiles). Like recordScopeFiles, they sit apart from defaultFiles for
+// Law 10.
 func indexFiles() []FileRule {
 	const base = verify.DirName + "/" + verify.ProjectsDir
 	return append([]FileRule{
@@ -619,7 +620,7 @@ func indexFiles() []FileRule {
 			RemovedBy:  "the write that made it (renamed over the index); purge",
 			Owner:      "verify",
 		},
-	}, checkpointFiles()...)
+	}, append(checkpointFiles(), passedFiles()...)...)
 }
 
 // recordScopeFiles is the inventory's rows for the record_scope marker and

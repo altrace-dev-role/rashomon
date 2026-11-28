@@ -79,13 +79,18 @@ type StopInput struct {
 // line labels. Its words never reach the record: the row's id is closed.
 // From, the file it was read from, and Declared, whether the project names
 // the command there rather than by convention, are the next prompt's note's
-// (W5); EvaluateStop reads neither.
+// (W5); EvaluateStop reads neither. Pending is a command read from the
+// names of the project's files alone with no pass recorded for the project
+// yet (PassedPath, card PYGATE1): the Stop judges no gate for it, so its
+// rows, claims and line are as with no inferred gate, and reports only
+// whether a run bound to it passed (StopView.FirstPass).
 type InferredGate struct {
 	Argv     []string
 	Dir      string
 	Learned  bool
 	From     string
 	Declared bool
+	Pending  bool
 }
 
 // StopView is EvaluateStop's result. Summary is TurnSummary over Snap and
@@ -146,6 +151,11 @@ type StopView struct {
 	// UnitRowsCut is how many unit rows past MaxTurnUnitRows the ledger left
 	// out at this Stop (W-M3.1); 0 for none.
 	UnitRowsCut int
+	// FirstPass is whether, with the inferred gate Pending, a run bound to
+	// it as its row would bind one passed at or before the point (card
+	// PYGATE1): the Stop's caller then writes the project's passed file, so
+	// the next Stop requires it. False with no pending gate.
+	FirstPass bool
 }
 
 // UntrustedGate is a gate a spec declares while the spec reads untrusted:
@@ -183,6 +193,7 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w)}
 	}
 	inferredProgram(v.Programs, c.inferred)
+	v.FirstPass = c.pendingPassed
 	if v.Index == nil {
 		v.Index = &ProjectIndex{ProjectKey: in.ProjectKey}
 	}

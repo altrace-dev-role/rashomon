@@ -125,6 +125,7 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 	projectDir, managedDir := specDirs()
 	sp := hook.DiscoverSpec(p.CWD, projectDir, managedDir, hook.TrustRoot(run, st.Root(), seq))
 	in.Inferred = inferredGate(key, sp, idx)
+	clearPassed(in.Inferred, st.Root(), key)
 	in.Conflicts = conflictsSeen(run, seq)
 	in.UnitOf = stopUnitOf(key)
 	v := verify.EvaluateStop(run, idx, sp, pt, now, in)
@@ -147,6 +148,12 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 		}
 		if path != "" {
 			_, _ = verify.WriteIndex(path, v.Index)
+		}
+		if g := in.Inferred; g != nil && g.Pending && v.FirstPass && key != "" {
+			// The first pass of a command read from the names of the
+			// project's files (card PYGATE1): the next Stop requires it. A
+			// write that fails leaves it pending.
+			_ = verify.WritePassed(verify.PassedPath(st.Root(), key), &verify.Passed{FirstMS: now.UnixMilli()})
 		}
 	}
 	stands := noticeStands(st, p.SessionID, &v.Snap)

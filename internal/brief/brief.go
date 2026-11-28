@@ -27,6 +27,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/gateinfer"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/seed"
 	"github.com/altrace-dev-role/rashomon/internal/settings"
@@ -501,8 +502,9 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 		}
 	}
 	if runners == 0 {
-		if in, ok := gateinfer.Infer(root); ok {
-			return newFact(KindTests, inferredText(in), filepath.Join(root, filepath.FromSlash(in.From)))
+		if in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {
+			notYet := in.FromNames && (storeRoot == "" || !verify.HasPassed(verify.PassedPath(storeRoot, root)))
+			return newFact(KindTests, inferredText(in, notYet), filepath.Join(root, filepath.FromSlash(in.From)))
 		}
 		return newFact(KindTests, "no spec gate; no test runner in the index yet", source)
 	}
@@ -512,15 +514,26 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 
 // inferredText is the tests line of an inferred command: the command
 // quoted, then the file it came from, its base name where the path leaves
-// the command too little room, or no file where even that does.
-func inferredText(in gateinfer.Inferred) string {
+// the command too little room, or no file where even that does. A command
+// read from the names of the project's files (card PYGATE1) says when the
+// Stop requires it, inside its parentheses: with notYet, no pass recorded,
+// each form ends "; required after a pass", and once a pass is recorded,
+// "; required".
+func inferredText(in gateinfer.Inferred, notYet bool) string {
 	const least = 16
-	tail := " (inferred from " + in.From + ")"
+	end := ")"
+	switch {
+	case notYet:
+		end = "; required after a pass)"
+	case in.FromNames:
+		end = "; required)"
+	}
+	tail := " (inferred from " + in.From + end
 	if room(KindTests)-len(tail)-2 < least {
-		tail = " (inferred from " + path.Base(in.From) + ")"
+		tail = " (inferred from " + path.Base(in.From) + end
 	}
 	if room(KindTests)-len(tail)-2 < least {
-		tail = " (inferred)"
+		tail = " (inferred" + end
 	}
 	return strconv.Quote(cut(strings.Join(in.Argv, " "), room(KindTests)-len(tail)-2)) + tail
 }

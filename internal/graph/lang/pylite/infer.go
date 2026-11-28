@@ -271,8 +271,8 @@ func rank(u lang.Unit) int {
 // pytestSkips is the directories a default pytest run does not enter (its
 // norecursedirs, as its fnmatch patterns) that the index's walk enters: the
 // walk already skips dot directories, node_modules, __pycache__ and
-// environments. It is the list read for a unit that yields, and
-// leftPytestSkip names it.
+// environments. It is the one list read for a unit that yields and, through
+// TestNames, for the test gate's walk, and leftPytestSkip names it.
 var pytestSkips = []string{"build", "dist", "venv", "*.egg"}
 
 // leftPytestSkip is why a unit that yields is left out when pytestSkips

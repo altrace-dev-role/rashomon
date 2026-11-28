@@ -246,7 +246,7 @@ func isTopDir(name string) bool {
 // -- and the paths it did not, which are left, along with every directory
 // above one. name is top's own name, which says its shape:
 // runs/<session>/<file>, baseline/<file>, verify/projects/<file>,
-// verify/checkpoints/<file>, graph/<file>,
+// verify/checkpoints/<file>, verify/passed/<file>, graph/<file>,
 // graph/unitbrief/<session>/<file> or clear/<digest>/<file>. A symlink
 // is never followed and never taken as rashomon's: a link, a device or a
 // directory where only a regular file rashomon writes can be, is foreign, and
@@ -299,10 +299,11 @@ func ownedTree(top, name string) (own, foreign []string, err error) {
 
 // ownTreeDir reports whether a directory of this name, at this level below
 // top (one of topDirs, by name), is one rashomon writes: runs/<session>,
-// verify/projects, verify/checkpoints, bodies/<project> and learn/<project>
-// (any name not starting with a dot), graph/unitbrief with the sessions'
-// directories in it (graph.UnitBriefDir, W-M2.3 hook half, D8), and
-// clear/<digest>, a folder named as MeetClear names one (store.IsClearDirName).
+// verify/projects, verify/checkpoints, verify/passed, bodies/<project> and
+// learn/<project> (any name not starting with a dot), graph/unitbrief with
+// the sessions' directories in it (graph.UnitBriefDir, W-M2.3 hook half,
+// D8), and clear/<digest>, a folder named as MeetClear names one
+// (store.IsClearDirName).
 func ownTreeDir(top, name string, level int) bool {
 	switch top {
 	case store.DirClear:
@@ -310,7 +311,7 @@ func ownTreeDir(top, name string, level int) bool {
 	case store.DirRuns:
 		return level == 0
 	case verify.DirName:
-		return level == 0 && (name == verify.ProjectsDir || name == verify.CheckpointsDir)
+		return level == 0 && (name == verify.ProjectsDir || name == verify.CheckpointsDir || name == verify.PassedDir)
 	case store.DirBodies, learn.DirLearn:
 		return level == 0 && !strings.HasPrefix(name, ".")
 	case graph.StoreDir:
@@ -321,15 +322,16 @@ func ownTreeDir(top, name string, level int) bool {
 
 // treeFile reports whether a regular file of this name, at this level below
 // top (one of topDirs, by name), is one rashomon writes: verify's index files
-// in verify/projects and its checkpoint files, named as they are, in
-// verify/checkpoints, a project's transcript copies and the temporary files
-// their writes leave in bodies/<project>, the learner's key and state
-// (learn.Owns, card P6), the graph's session logs and evidence files at the
-// top of graph (neither writer leaves a temporary file), the unit briefs and
-// their writer's temp files in a session's directory under graph/unitbrief
-// (level 2, the only files ownTreeDir lets the walk reach there), the
-// /clear rendezvous's arms, links and link temporaries in a clear/<digest>
-// folder (store.IsClearName), and ownTreeFile's for runs and baseline.
+// in verify/projects and its checkpoint and passed files, named as they are,
+// in verify/checkpoints and verify/passed, a project's transcript copies and
+// the temporary files their writes leave in bodies/<project>, the learner's
+// key and state (learn.Owns, card P6), the graph's session logs and evidence
+// files at the top of graph (neither writer leaves a temporary file), the
+// unit briefs and their writer's temp files in a session's directory under
+// graph/unitbrief (level 2, the only files ownTreeDir lets the walk reach
+// there), the /clear rendezvous's arms, links and link temporaries in a
+// clear/<digest> folder (store.IsClearName), and ownTreeFile's for runs and
+// baseline.
 func treeFile(top, name string, level int) bool {
 	if top == store.DirClear {
 		return level == 1 && store.IsClearName(name)

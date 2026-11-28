@@ -82,6 +82,10 @@ type classified struct {
 	// here so the Stop derives no gate line twice (INFER-BUDGET1).
 	gates            []declaredGate
 	inferredDeclared bool
+	// pendingPassed is whether a run bound to the pending inferred gate
+	// (InferredGate.Pending), read as its row would read it, passed at the
+	// point (pendingPassed): StopView.FirstPass. False with none.
+	pendingPassed bool
 }
 
 // evaluate is Evaluate, which also fills c, and joins the gates sp declares
@@ -89,6 +93,8 @@ type classified struct {
 // (inferredGate; nil for none, as every caller but the Stop's passes), to
 // the learned rows after the index has set theirs required or not: a
 // declared row's Required is its spec's (G2), and the inferred row's true.
+// A pending inf (InferredGate.Pending, card PYGATE1) joins no row: c's
+// pendingPassed says only whether a run it binds passed.
 //
 // root is the project the caller read sp and inf from, the Stop's and the
 // post's cwd key (card PROJECT-RESOLVE1): the snapshot's ProjectRoot, and
@@ -137,20 +143,41 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 		snap.Gates[i].Required = !learned || idx.Required(snap.Gates[i].Family, nowMS)
 	}
 	dgs := declaredGates(sp, key, snap.ProjectRoot)
+	var pending []declaredGate
 	if g, name, ok := inferredGate(inf, key, snap.ProjectRoot); ok {
-		dgs = append(dgs, g)
-		c.inferred = name
-		c.inferredDeclared = inf.Declared
+		if inf.Pending {
+			pending = append(pending, g)
+		} else {
+			dgs = append(dgs, g)
+			c.inferred = name
+			c.inferredDeclared = inf.Declared
+		}
 	}
 	c.gates = dgs
-	if len(dgs) > 0 {
-		snap.Gates = withDeclared(snap.Gates, dgs, lineRuns(run, picked), runs, writes, unnamed, snap.ProjectRoot, at, &pt)
+	if len(dgs) > 0 || len(pending) > 0 {
+		cands := lineRuns(run, picked)
+		if len(dgs) > 0 {
+			snap.Gates = withDeclared(snap.Gates, dgs, cands, runs, writes, unnamed, snap.ProjectRoot, at, &pt)
+		}
+		if len(pending) > 0 {
+			c.pendingPassed = pendingPassed(pending, cands, writes, unnamed, snap.ProjectRoot, at, &pt)
+		}
 	}
 	snap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)
 	narrow(&snap, run, writes, unnamed, at)
 	snap.SpecVerdicts = ruleVerdicts(sp, run, picked, c, &snap, sp != nil && wroteIn(writes, at))
 	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(&snap)
 	return snap
+}
+
+// pendingPassed reports whether a run the pending inferred gate binds
+// passed at or before at (card PYGATE1): the gate's row as withDeclared
+// builds it alone, with no learned row beside it to absorb, read for its
+// LastGreen. It binds as the gate will once required (matches, readBy, the
+// same green), so the pass it sees is one that gate would count.
+func pendingPassed(pending []declaredGate, cands []lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) bool {
+	s := withDeclared(nil, pending, cands, nil, writes, unnamed, root, at, pt)
+	return len(s) == 1 && s[0].LastGreen != nil
 }
 
 // indexLearned reports whether idx requires any family at nowMS (D38). An

@@ -3,21 +3,26 @@
 // and the project index has learned no test runner. It reads the project's
 // CI first, the project's own declaration of what must pass, then a
 // Makefile's test target and package.json's test script, then the
-// manifests, and names the file it read. What it names is an inference,
-// never authoritative: a declared spec gate always wins, and the first
-// green run of the command makes it a learned runner.
+// manifests, then, last, the names of the files under the root by a
+// language's rule (byNames), and names the file it read. What it names is
+// an inference, never authoritative: a declared spec gate always wins, and
+// the command's first run, whether it passes or not, makes it a test runner
+// the project index has learned (verify.ProjectIndex.Observe).
 //
 // Cost: one Lstat per candidate file, one ReadDir of .github/workflows and
 // one of the root, and a read of at most MaxRead bytes of each file whose
 // content decides, line by line through one MaxLine buffer, never the whole
 // file at once; a JSON manifest, which jsonscan reads whole, is read only up
-// to MaxJSON. It never walks below the root, so a subproject's command is
-// unknown, never guessed.
+// to MaxJSON. Only where none of those names a command, and a caller passes
+// a language's rule whose manifest is at the root, does it walk below the
+// root: names alone, no file's content, at most MaxWalk entries in all
+// (byNames, card PYGATE1). A subproject's command is unknown, never guessed.
 package gateinfer
 
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path"
@@ -26,6 +31,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 )
 
@@ -55,6 +61,10 @@ type Inferred struct {
 	// config. A command read from a manifest's presence alone is a
 	// convention, which goes to the user and never to the model.
 	Declared bool
+	// FromNames is whether the command was read from the names of the files
+	// under the root by a language's rule (byNames, card PYGATE1): a
+	// convention, so Declared is false, and From is the first such file.
+	FromNames bool
 }
 
 // commands is the closed table of test commands, by their leading words:
@@ -118,8 +128,11 @@ var manifestsOnce struct {
 
 // Infer is the test command of the project at root, and whether one was
 // found: the CI's, then the Makefile's test target, then package.json's
-// test script, then the first manifest that declares one.
-func Infer(root string) (Inferred, bool) {
+// test script, then the first manifest that declares one, then a .sln or
+// .csproj's, and last the command of the first rule of by whose walk finds
+// a file by its name (byNames). Every command found before by is as it was
+// before by existed; with no by it walks nothing.
+func Infer(root string, by ...lang.TestNames) (Inferred, bool) {
 	if in, ok := fromCI(root); ok {
 		return in, true
 	}
@@ -155,6 +168,11 @@ func Infer(root string) (Inferred, bool) {
 	}
 	if f, ok := dotnet(root); ok {
 		return Inferred{Argv: []string{"dotnet", "test"}, From: f}, true
+	}
+	for _, t := range by {
+		if in, ok := byNames(root, t); ok {
+			return in, true
+		}
 	}
 	return Inferred{}, false
 }
@@ -463,6 +481,104 @@ func dotnet(root string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// MaxWalk caps byNames' walk: the directory entries it lists, in all, over
+// every directory it enters. A tree it cannot finish under the cap names no
+// command: unknown, never a guess. The number is an estimate, not a
+// measure; the Stop's time budget owes it a bench.
+const MaxWalk = 2048
+
+// byNames is rule t's command for the project at root, read from the names
+// of the files below it (card PYGATE1): only where one of t.Manifests is a
+// regular file at the root, at the first regular file whose name one of
+// t.Files matches, in breadth-first order and, within a directory, in name
+// order. It reads names alone, one directory at a time, and follows no
+// link. It does not enter a directory skipDir names or whose name one of
+// t.Skips matches, nor one below the root that holds a regular file named
+// in t.Markers. A directory it cannot read is passed over; past MaxWalk
+// entries in all it names none. Cost: one Lstat per manifest, then one
+// open and one listing per directory entered, MaxWalk entries at most.
+func byNames(root string, t lang.TestNames) (Inferred, bool) {
+	if len(t.Argv) == 0 || !slices.ContainsFunc(t.Manifests, func(m string) bool { return regular(root, m) }) {
+		return Inferred{}, false
+	}
+	left := MaxWalk
+	for queue := []string{""}; len(queue) > 0; queue = queue[1:] {
+		dir := queue[0]
+		es, over, ok := readDir(root, dir, left)
+		if over {
+			return Inferred{}, false
+		}
+		if !ok {
+			continue
+		}
+		left -= len(es)
+		if dir != "" && slices.ContainsFunc(es, func(e os.DirEntry) bool {
+			return e.Type().IsRegular() && slices.Contains(t.Markers, e.Name())
+		}) {
+			continue
+		}
+		for _, e := range es {
+			switch n := e.Name(); {
+			case e.Type().IsRegular() && matchAny(t.Files, n):
+				return Inferred{Argv: t.Argv, From: path.Join(dir, n), FromNames: true}, true
+			case e.IsDir() && !skipDir(n) && !matchAny(t.Skips, n):
+				queue = append(queue, path.Join(dir, n))
+			}
+		}
+	}
+	return Inferred{}, false
+}
+
+// skipDir reports whether byNames passes over a directory named name
+// whatever the rule: a dot directory, node_modules or __pycache__, as the
+// index walk's skipDir does (W-DEBT.6), copied so that this package imports
+// no index.
+func skipDir(name string) bool {
+	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "__pycache__"
+}
+
+// matchAny reports whether name matches one of patterns (path.Match); a
+// malformed pattern matches nothing.
+func matchAny(patterns []string, name string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool {
+		ok, _ := path.Match(p, name)
+		return ok
+	})
+}
+
+// readDir is the entries of the directory root/dir in name order, listed
+// at most n+1 at a time until it ends: over is more than n entries, which
+// are not returned, and ok false a directory that could not be opened or
+// listed.
+func readDir(root, dir string, n int) (es []os.DirEntry, over, ok bool) {
+	f, err := os.Open(filepath.Join(root, filepath.FromSlash(dir)))
+	if err != nil {
+		return nil, false, false
+	}
+	defer f.Close()
+	for len(es) <= n {
+		more, err := f.ReadDir(n + 1 - len(es))
+		es = append(es, more...)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, false, false
+		}
+	}
+	if len(es) > n {
+		return nil, true, true
+	}
+	slices.SortFunc(es, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return es, false, true
+}
+
+// regular reports a regular file at root/rel, by one Lstat.
+func regular(root, rel string) bool {
+	fi, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
+	return err == nil && fi.Mode().IsRegular()
 }
 
 // exists reports a regular file or directory at root/rel, by one Lstat.
