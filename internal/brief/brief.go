@@ -457,11 +457,13 @@ func module(path string) string {
 }
 
 // testsFact is the spec's declared test gate, quoted with its trust; with
-// none, the test-kind families the project index has seen (B2: the index
-// counts runs, not greens), how many sessions the most-seen one ran in, and
-// how many are required; with none of those, the command gateinfer reads
-// from the project's own files, quoted, with the file it came from (card
-// GATE-INFER1).
+// none, the command gateinfer reads from the project's own files, quoted,
+// with the file it came from (card GATE-INFER1), whatever the index holds,
+// since the Stop builds that command as its inferred gate on the same
+// condition (the Stop's inferredGate, card REQLINE1); with none of those,
+// the test-kind families the project index has seen (B2: the index counts
+// runs, not greens), how many sessions the most-seen one ran in, and how
+// many are required.
 func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compiled) Fact {
 	if sp != nil {
 		var tests []spec.Declared
@@ -484,6 +486,10 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 			return newFact(KindTests, strconv.Quote(argv)+tail, source)
 		}
 	}
+	if in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {
+		notYet := in.FromNames && (storeRoot == "" || !verify.HasPassed(verify.PassedPath(storeRoot, root)))
+		return newFact(KindTests, inferredText(in, notYet), filepath.Join(root, filepath.FromSlash(in.From)))
+	}
 	source := "no store"
 	if storeRoot != "" {
 		source = verify.IndexPath(storeRoot, root)
@@ -502,10 +508,6 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 		}
 	}
 	if runners == 0 {
-		if in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {
-			notYet := in.FromNames && (storeRoot == "" || !verify.HasPassed(verify.PassedPath(storeRoot, root)))
-			return newFact(KindTests, inferredText(in, notYet), filepath.Join(root, filepath.FromSlash(in.From)))
-		}
 		return newFact(KindTests, "no spec gate; no test runner in the index yet", source)
 	}
 	return newFact(KindTests, fmt.Sprintf("no spec gate; %s in the index, up to %s (%d required)",
@@ -519,18 +521,15 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 // command room to show whole. Where none does, dropping the file buys
 // nothing, so the line names the file by its base name and cuts the
 // command, or names no file where the base name would leave the command
-// fewer than floor columns. A command read from the names of the
-// project's files (card PYGATE1) says when the Stop requires it, inside
-// its parentheses: with notYet, no pass recorded, each form ends
-// "; required after a pass", and once a pass is recorded, "; required".
+// fewer than floor columns. Every form says when the Stop requires the
+// command, inside its parentheses (card REQLINE1): "; required", but for
+// a command read from the names of the project's files (card PYGATE1)
+// with notYet, no pass recorded, "; required after a pass".
 func inferredText(in gateinfer.Inferred, notYet bool) string {
 	const floor = 16
-	end := ")"
-	switch {
-	case notYet:
+	end := "; required)"
+	if notYet {
 		end = "; required after a pass)"
-	case in.FromNames:
-		end = "; required)"
 	}
 	argv := strings.Join(in.Argv, " ")
 	n := utf8.RuneCountInString(argv)
