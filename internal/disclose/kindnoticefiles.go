@@ -17,7 +17,7 @@ func kindNoticeFiles(runSegment string) []FileRule {
 			Mode:    "0600",
 			Purpose: "one per kind of file, up to 16, that the session edited and no reader here claims; says the session " +
 				"has printed its one line that edits to that kind carry no unit, caller or conflict facts",
-			Holds:      "nothing; its name is the start of the sha256 of the kind's extension or file name, which keeps the name safe, not secret",
+			Holds:      "nothing; its name ends in the first 16 hex digits of the sha256 of the kind's extension or file name, which keeps the name safe, not secret",
 			NeverHolds: "anything",
 			RemovedBy:  "size-cap eviction, with its run; purge",
 			Owner:      "store",
@@ -50,7 +50,7 @@ func kindNoticeFiles(runSegment string) []FileRule {
 			Mode:    "0600",
 			Purpose: "one per configuration file a reader here could not read in the session, for a file the session edited; says " +
 				"the session has printed its one line naming the file and why it was not read",
-			Holds:      "nothing; its name is the start of the sha256 of the file's path under the root",
+			Holds:      "nothing; its name ends in the first 16 hex digits of the sha256 of the file's path under the root, which keeps the name safe, not secret",
 			NeverHolds: "anything",
 			RemovedBy:  "size-cap eviction, with its run; purge",
 			Owner:      "store",
