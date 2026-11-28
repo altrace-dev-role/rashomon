@@ -262,11 +262,13 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	}
 	h.opened, h.declaredSeq = true, seq
 	// Rule 9's before-call table (item 10), for a line that names a runner,
-	// and for a wrapper's line with a stage past its first launch (item
-	// 11a2): its post compares it with the table it takes when the run
-	// ended. Only beside an after_run is the word the two give read
-	// (verify's afterRunOf), so a wrapper's line with none walks nothing.
-	if decl.Shape.RunnerDigest != nil || decl.Shape.AfterRun != nil &&
+	// and for every line the shape reads as a wrapper's launch: its post
+	// compares it with the table it takes when the run ended. The word the
+	// two give is read beside an after_run (item 11a2, verify's afterRunOf)
+	// and, for a green run whose tree moved before it, by the check by file
+	// state's vouch (verify's vouchOf), which a wrapper's call with no word
+	// never earns: so a wrapper's line with no after_run walks too.
+	if decl.Shape.RunnerDigest != nil ||
 		shape.WrapperRun(p.ToolName, decl.Shape.HookLaunch(), decl.Shape.RunnerDigest, decl.Shape.StatusMasked, decl.Shape.VerbClass) {
 		takePreTable(h.st, h.sessionID, p.ToolUseID, p.CWD, h.now)
 	}

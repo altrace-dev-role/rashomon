@@ -80,10 +80,11 @@ func walkable(root string) bool {
 //
 // named is whether the line as it ran names a runner, as its PreToolUse
 // read it; wrapper is whether it is a wrapper's (shape.WrapperRun). A
-// wrapper's PreToolUse keeps a before-call table only where its line has an
-// after_run (item 11a2), the one place the word the two give is read
-// (verify's afterRunOf); elsewhere its call_state is nil and the removal
-// finds no file.
+// wrapper's PreToolUse keeps a before-call table for every line the shape
+// reads as a launch, so its call_state is read beside an after_run (item
+// 11a2, verify's afterRunOf) and by the check by file state's vouch
+// (verify's vouchOf); a wrapper whose output no runner's row read keeps no
+// table, and its before-call file is removed here with nothing compared.
 //
 // A wrapper's call names no runner, so its table is kept where a runner's row
 // read its output (item 11a: rec.GateOutput, which the post keeps for a
@@ -168,10 +169,11 @@ func callState(st *store.Store, sessionID, pre string, h treestate.Header, after
 	return &word
 }
 
-// takePreTable is PreToolUse's half of rule 9: before a call whose line
-// names a runner runs, a walk of the project's listed files, of which only
-// the rows' digest is kept, under the call's before-call name, for its post
-// to compare. The Stop removes one whose post never came (RemovePreTables).
+// takePreTable is PreToolUse's half of rule 9: before a call runs whose line
+// names a runner, or launches as a wrapper's does (shape.WrapperRun), a walk
+// of the project's listed files, of which only the rows' digest is kept,
+// under the call's before-call name, for its post to compare. The Stop
+// removes one whose post never came (RemovePreTables).
 func takePreTable(st *store.Store, sessionID, toolUseID, cwd string, now func() time.Time) {
 	if toolUseID == "" || cwd == "" {
 		return
