@@ -128,12 +128,14 @@ type projected struct {
 
 // project is R2 and R3 over the snapshot's lists. The gates' seqs share one
 // array and the claims' slots and the verdicts' seqs one each, so copying is
-// a handful of allocations, not one per pointer.
+// a handful of allocations, not one per pointer; the gates' roots take one
+// more, and only where a gate's root is not the snapshot's.
 func project(snap Snapshot) projected {
 	p := projected{gates: make([]CheckpointGate, len(snap.Gates)), background: []BackgroundRef{},
 		claims: make([]ClaimVerdict, len(snap.Claims)), spec: make([]CheckpointRuleVerdict, len(snap.SpecVerdicts)),
 		unresolved: append(make([]IntegrityEntry, 0, len(snap.Integrity.Unresolved)), snap.Integrity.Unresolved...)}
 	seqs := make([]int64, 3*len(snap.Gates))
+	var roots []string // gates' roots that are not the snapshot's, made at the first one
 	for i := range snap.Gates {
 		g, s := &snap.Gates[i], seqs[3*i:3*i+3]
 		p.gates[i] = CheckpointGate{Gate: g.Gate, Kind: g.Kind, Source: g.Source, Required: g.Required, State: g.State,
@@ -142,6 +144,13 @@ func project(snap Snapshot) projected {
 		if g.LastWrite != nil {
 			s[2] = g.LastWrite.Seq
 			p.gates[i].LastWriteSeq = &s[2]
+		}
+		if g.root != snap.ProjectRoot {
+			if roots == nil {
+				roots = make([]string, len(snap.Gates))
+			}
+			roots[i] = g.root
+			p.gates[i].ProjectRoot = &roots[i]
 		}
 		if g.State == Backgrounded {
 			p.background = append(p.background, BackgroundRef{Family: g.Family, Seq: s[0]})

@@ -676,6 +676,25 @@ type CheckpointGate struct {
 	LastWriteSeq     *int64 `json:"last_write_seq"`
 	WritesSinceGreen int    `json:"writes_since_green"`
 	UnknownTarget    int    `json:"unknown_target_writes"`
+	// ProjectRoot is the gate's project root where it is not the
+	// checkpoint's own (Checkpoint.ProjectRoot), absent where it is; "" is
+	// a gate that covers every write (covers). A learned gate's root is its
+	// last run's call's Project (gateStates), and a declared or inferred
+	// gate's is the checkpoint's. Record scope v4 withholds every Project
+	// (store.GateDeclaration), so a v4 record gives every gate and the
+	// checkpoint "", and its checkpoint holds the key on no gate.
+	ProjectRoot *string `json:"project_root,omitempty"`
+}
+
+// RootIn is g's project root in a checkpoint whose own root is root: the
+// ProjectRoot it holds, else root. A checkpoint written before the key holds
+// it on no gate, so RootIn reads each of its gates at root, a gate in
+// another project included.
+func (g *CheckpointGate) RootIn(root string) string {
+	if g.ProjectRoot != nil {
+		return *g.ProjectRoot
+	}
+	return root
 }
 
 // BackgroundRef is one background task of a mapped family still running at
