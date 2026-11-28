@@ -34,17 +34,27 @@ type MaskSpan struct {
 // 10.2.2).
 type DeclarationV5 struct {
 	Writer string `json:"writer"`
-	// Command is the command as typed, masked, up to 64 KiB whole or a head
-	// and tail (1.2.3 command capture); CommandWithheld says why it is null:
-	// no_consent | switched_off | masker_error | oversize | forgotten.
+	// Command is null on every declaration: no build to date fills it, so
+	// CommandBytes, CommandCut, Masked and CommandWithheld stay null too. The
+	// release keeps a keyed digest of the input (shape.digest, an HMAC-SHA256)
+	// and never its text. A build that fills it lands its consent words
+	// first; it would hold the command as typed, masked, up to 64 KiB whole
+	// or a head and tail (1.2.3 command capture), and CommandWithheld would
+	// say why it is null: no_consent | switched_off | masker_error | oversize
+	// | forgotten.
 	Command         *string    `json:"command"`
 	CommandBytes    *int       `json:"command_bytes"`
 	CommandCut      *Cut       `json:"command_cut"`
 	Masked          []MaskSpan `json:"masked"`
 	CommandWithheld *string    `json:"command_withheld"`
 	CWD             *string    `json:"cwd"`
-	// Project is baseline.Key of the start directory, the project key every
-	// layer shares (Contracts and names).
+	// Project is the project key every layer shares (Contracts and names),
+	// set by project in internal/hook: baseline.Key of the call's cwd, except
+	// where the call names a directory of its own (a leading cd or git -C)
+	// or a file tool names an absolute path. Then it is the repository found
+	// there: the first .git at or above that directory, or the cwd's key
+	// where the walk meets the cwd first; and null where the directory is on
+	// disk, outside the cwd and under no .git.
 	Project  *string `json:"project"`
 	FilePath *string `json:"file_path"`
 	// WrittenPaths are the lexical write targets of a Bash call that may
@@ -105,8 +115,12 @@ type DeclarationV5 struct {
 // ExecutionV5 are the keys a v5 execution carries beyond v4 (archive 10.2.2).
 type ExecutionV5 struct {
 	Writer string `json:"writer"`
-	// ExecutedCommand is the command as it ran, when it differs from the
-	// declaration's (ExecutedCommandReason: differs | declaration_not_in_tail).
+	// ExecutedCommand is null on every execution: no build to date fills it, so
+	// ExecutedCommandReason, ExecutedCommandBytes, ExecutedCommandCut,
+	// ExecutedMasked and ExecutedCommandWithheld stay null too. A build that
+	// fills it lands its consent words first; it would hold the command as it
+	// ran, when it differs from the declaration's (ExecutedCommandReason:
+	// differs | declaration_not_in_tail).
 	ExecutedCommand       *string         `json:"executed_command"`
 	ExecutedCommandReason *string         `json:"executed_command_reason"`
 	ExecutedCommandBytes  *int            `json:"executed_command_bytes"`

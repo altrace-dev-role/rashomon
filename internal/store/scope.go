@@ -91,7 +91,8 @@ func RemoveRecordScopeMarker(root string) error {
 // with its cut and marker spans, cwd, project, file_path, written_paths and
 // target -- and sets the field's *_withheld key to no_consent; at v5 it
 // changes nothing. A field already null keeps its key as it was, so
-// no_consent never stands for a value that was not there.
+// no_consent never stands for a value that was not there. No build to date
+// fills the command, so that branch finds it null and leaves its keys null.
 //
 // The hook runs it before CapDeclaration: a value the user did not agree to
 // record reads no_consent, not oversize, and the caps, finding it gone, do
