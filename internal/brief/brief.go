@@ -513,14 +513,18 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 }
 
 // inferredText is the tests line of an inferred command: the command
-// quoted, then the file it came from, its base name where the path leaves
-// the command too little room, or no file where even that does. A command
-// read from the names of the project's files (card PYGATE1) says when the
-// Stop requires it, inside its parentheses: with notYet, no pass recorded,
-// each form ends "; required after a pass", and once a pass is recorded,
-// "; required".
+// quoted, then the file it came from. The file gives way only where that
+// makes the command whole (card CUTCMD1): the line names the file by its
+// path, else its base name, else no file, the first that leaves the
+// command room to show whole. Where none does, dropping the file buys
+// nothing, so the line names the file by its base name and cuts the
+// command, or names no file where the base name would leave the command
+// fewer than floor columns. A command read from the names of the
+// project's files (card PYGATE1) says when the Stop requires it, inside
+// its parentheses: with notYet, no pass recorded, each form ends
+// "; required after a pass", and once a pass is recorded, "; required".
 func inferredText(in gateinfer.Inferred, notYet bool) string {
-	const least = 16
+	const floor = 16
 	end := ")"
 	switch {
 	case notYet:
@@ -528,14 +532,26 @@ func inferredText(in gateinfer.Inferred, notYet bool) string {
 	case in.FromNames:
 		end = "; required)"
 	}
-	tail := " (inferred from " + in.From + end
-	if room(KindTests)-len(tail)-2 < least {
-		tail = " (inferred from " + path.Base(in.From) + end
+	argv := strings.Join(in.Argv, " ")
+	n := utf8.RuneCountInString(argv)
+	left := func(tail string) int { return room(KindTests) - len(tail) - 2 }
+	full := " (inferred from " + in.From + end
+	base := " (inferred from " + path.Base(in.From) + end
+	none := " (inferred" + end
+	var tail string
+	switch {
+	case left(full) >= n:
+		tail = full
+	case left(base) >= n:
+		tail = base
+	case left(none) >= n:
+		tail = none
+	case left(base) >= floor:
+		tail = base
+	default:
+		tail = none
 	}
-	if room(KindTests)-len(tail)-2 < least {
-		tail = " (inferred" + end
-	}
-	return strconv.Quote(cut(strings.Join(in.Argv, " "), room(KindTests)-len(tail)-2)) + tail
+	return strconv.Quote(cut(argv, left(tail))) + tail
 }
 
 // count is n and noun, plural unless n is one.
