@@ -386,19 +386,25 @@ func (p *Post) capture(payload *hookio.Payload) error {
 		// check; echo "EXIT: $?"`): the printed status is the run's exit
 		// status (STATUS-PROBE). Only on a success event in the foreground: a
 		// failure's exit is the line's own, and a backgrounded call's output
-		// is the launch's. A printed pass never replaces a test-kind line's
-		// read that states an outcome or was refused as longer than the call
-		// (keepsRead); a printed failure replaces any read. Where the kept
-		// read states an outcome, the call ended 0 and the line printed 0,
-		// so the line's status is the runner's, and the call is kept as the
-		// same line with no echo is: status_masked none, no masked_by, the
-		// runner kept, its read deciding as that line's does.
+		// is the launch's. A printed pass never replaces a read that states an
+		// outcome or was refused as longer than the call, on a test-kind line
+		// or where a runner's row took it from a build-kind delegate's re-read
+		// (keepsRead); a printed failure replaces any read. Where the read is
+		// kept, the call ended 0 and the line printed 0, so the printed status
+		// is the one the same line with no echo ends with, and the call is
+		// kept as that line is: status_masked none, no masked_by, the runner
+		// kept, its read deciding as that line's does. Under a refusal only a
+		// test-kind line keeps its status masked: it is the test run, and its
+		// outcome is not known either way (verify's testLonger). A build-kind
+		// delegate's outcome is its exit status, which the refused test log
+		// says nothing of (verify's buildLonger).
 		if hiddenOK {
 			if printed, ok := printedOutput(payload, pl.ToolName, pl.ToolInput, start.Add(gateOutputBudget), p.now); ok {
+				kept := keepsRead(kind, delegate, rec.GateOutput, printed)
 				switch {
-				case !keepsRead(kind, rec.GateOutput, printed):
+				case kept == keptNone:
 					rec.GateOutput = &printed
-				case !gateout.Longer(rec.GateOutput):
+				case kept == keptBuild || !gateout.Longer(rec.GateOutput):
 					none := shape.MaskedNone
 					rec.StatusMasked, rec.MaskedBy = &none, nil
 				}
@@ -588,27 +594,54 @@ func longerThanCall(facts gateout.Stated, duration *int64) bool {
 	return pastCall(facts.Most, *took)
 }
 
-// keepsRead reports a printed status that leaves a test-kind line's read
-// standing (`make test; echo "EXIT: $?"`, `tox; echo "EXIT: $?"`). A printed
-// status stands in for the exit status the line hid, and for nothing its
-// output said: a printed 0 replaces a read that states no outcome
-// (no_summary, unattributable, unread for budget, too_large or decode), and
-// keeps one that states an outcome (summary_pass, summary_fail, fail_line,
-// empty_run), as the same line with no echo whose call ended 0 keeps it. It
-// keeps a read refused as longer than the call took (gateout.Longer), a
-// delegate's test target that printed an earlier run's log: its output is no
-// run's, so its 0 is the delegate's and vouches for no test. A printed
-// failure is the run's own and replaces any read, and a build kind's printed
-// status is the build's own and replaces any read.
-func keepsRead(kind string, read *store.GateOutput, printed store.GateOutput) bool {
-	if kind != shape.RunnerTest || printed.Kind != gateout.KindPrintedPass || read == nil {
-		return false
+// readKept is keepsRead's answer: the printed status replaces the read, or
+// the read stands as a test-kind line's, or as a build-kind delegate's
+// re-read by a runner's row.
+type readKept int
+
+const (
+	keptNone readKept = iota
+	keptTest
+	keptBuild
+)
+
+// keepsRead reports whether a printed status leaves a gate run's read
+// standing, and as whose (`make test; echo "EXIT: $?"`, `tox; echo "EXIT:
+// $?"`, `make check; echo "EXIT: $?"`). A printed status stands in for the
+// exit status the line hid, and for nothing its output said: a printed 0
+// replaces a read that states no outcome (no_summary, unattributable, unread
+// for budget, too_large or decode), and keeps one that states an outcome
+// (summary_pass, summary_fail, fail_line, empty_run), as the same line with
+// no echo whose call ended 0 keeps it. It keeps a read refused as longer than
+// the call took (gateout.Longer), a delegate's target that printed an
+// earlier run's log: its output is no run's, so its 0 is the delegate's and
+// vouches for no test. That holds on a test-kind line (keptTest), and on a
+// build-kind line that names a delegate where a runner's row read the output
+// (keptBuild): such a read is capture's re-read with the runner table, since
+// gateout.Runner is false for a delegate's own word. A build-kind line that
+// names no delegate is never re-read, and a printed status replaces its build
+// kind's read. A printed failure is the run's own and replaces any read.
+func keepsRead(kind string, delegate bool, read *store.GateOutput, printed store.GateOutput) readKept {
+	if printed.Kind != gateout.KindPrintedPass || read == nil {
+		return keptNone
+	}
+	var kept readKept
+	switch {
+	case kind == shape.RunnerTest:
+		kept = keptTest
+	case kind == shape.RunnerBuild && delegate && gateout.Runner(read.Parser):
+		kept = keptBuild
+	default:
+		return keptNone
 	}
 	switch read.Kind {
 	case "summary_pass", "summary_fail", "fail_line", "empty_run":
-		return true
+		return kept
 	}
-	return gateout.Longer(read)
+	if gateout.Longer(read) {
+		return kept
+	}
+	return keptNone
 }
 
 // pastCall reports stated, a time a line states, past took, the call's

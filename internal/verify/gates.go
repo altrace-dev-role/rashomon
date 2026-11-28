@@ -216,8 +216,10 @@ func masked(r *gateRun) bool {
 // testLonger reports a test-kind delegate's line (`make test`, `tox`) whose
 // output a runner's row read and refused as longer than the call took
 // (gateout.Longer): the line is itself the test run, and what it printed is
-// an earlier run's log. buildLonger's test-kind twin; the hook keeps the
-// refusal over a printed pass on such a line (hook keepsRead).
+// an earlier run's log. buildLonger's test-kind twin. The hook keeps the
+// refusal over a printed pass on such a line with its status masked, and on
+// a build-kind delegate's line (`make check`) with status none, so there
+// buildLonger reads the build's exit (hook keepsRead).
 func testLonger(r *gateRun) bool {
 	return r.Kind == kindTest && !r.Wrapped && gateout.Longer(r.Output)
 }
