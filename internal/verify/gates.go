@@ -431,6 +431,7 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 	for _, s := range unnamed {
 		if s > f.ref.Seq && s <= at {
 			g.UnknownTarget++
+			g.unknownLast = max(g.unknownLast, s)
 		}
 	}
 	return g

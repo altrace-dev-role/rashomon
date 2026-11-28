@@ -350,6 +350,12 @@ type GateState struct {
 	// gate's the snapshot's (card STALE-COVER1). Not a key, as bound is not:
 	// the stale nudge, the watched row and the turn's counts read it.
 	root string
+	// unknownLast is the latest seq UnknownTarget counted, by the seq of its
+	// order (an execution's for a call's part past its runner, rule 9); 0
+	// for none. The turn's row names its call where only that write, which
+	// no call of the turn made, holds the point (earlierSeq, G11). Not a
+	// key, as root is not.
+	unknownLast int64
 
 	// Narrowed is the pair that made a ran_less_then_green entry where the
 	// gate's green last run did not run what its last failing run ran (item

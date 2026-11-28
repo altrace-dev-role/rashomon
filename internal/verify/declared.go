@@ -430,6 +430,7 @@ func absentState(writes []write, unnamed []int64, root string, at int64) GateSta
 	for _, s := range unnamed {
 		if s <= at {
 			g.UnknownTarget++
+			g.unknownLast = max(g.unknownLast, s)
 		}
 	}
 	return g

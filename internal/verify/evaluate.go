@@ -252,20 +252,39 @@ func recordGreen(gates []GateState, unresolved int) (bool, *int64) {
 // turn's) is green with an unnamed write after its green run that nothing
 // cleared (UnnamedAfterGreen).
 func unnamedHolds(gates []GateState) bool {
-	return slices.ContainsFunc(gates, func(g GateState) bool {
-		return g.Required && !g.offTurn && g.UnnamedAfterGreen()
-	})
+	return slices.ContainsFunc(gates, pointHeld)
 }
 
-// turnRowHeld is what the turn's row adds back to the record-green point it
-// reads (TurnSummary): true where every gate the point reads is green and
-// only an unnamed write after a green run (unnamedHolds) holds the point
-// back, so the row keeps the reading it had before that hold. allGreen is
-// recordGreen or turnRowHeld, never both. Only TurnSummary reads it, and it
-// is never stored. Open (G11): left to the point alone, a turn whose named
-// edit is outside such a gate's project, after an unnamed write of an
-// earlier turn, would say "0 record finding(s) in this turn"; the words
-// that turn's row owes are ruled as their own item.
+// pointHeld is whether g is a gate the point reads (required, and the Stop's
+// turn's) that is green with an unnamed write after its green run that
+// nothing cleared (UnnamedAfterGreen): the one predicate unnamedHolds and
+// earlierSeq read.
+func pointHeld(g GateState) bool {
+	return g.Required && !g.offTurn && g.UnnamedAfterGreen()
+}
+
+// earlierSeq is the latest unnamed write a gate that holds the point counted
+// (pointHeld, GateState.unknownLast), by the seq of its order; 0 for none.
+// EvaluateStop maps it to its call (earlierCall) for the turn's row.
+func earlierSeq(gates []GateState) int64 {
+	var seq int64
+	for _, g := range gates {
+		if pointHeld(g) {
+			seq = max(seq, g.unknownLast)
+		}
+	}
+	return seq
+}
+
+// turnRowHeld is whether every gate the point reads is green and only an
+// unnamed write after a green run (unnamedHolds) holds the point back.
+// allGreen is recordGreen or turnRowHeld, never both. Only TurnSummary reads
+// it, and it is never stored: where the turn wrote and no call of the turn
+// made that write (an earlier turn's, G11), the turn's row is the
+// unnamed-write row and names the write's call (Summary.EarlierWrite),
+// where the point alone would leave "0 record finding(s) in this turn" and
+// the reading before the hold "verified"; a turn that edited nothing
+// keeps "no edits" (G11c).
 func turnRowHeld(gates []GateState, unresolved int) bool {
 	green, _ := allGreen(gates, unresolved)
 	return green && unnamedHolds(gates)
@@ -320,6 +339,12 @@ type TurnCounts struct {
 	UnnamedWriteCall int64
 	RewrittenGateSeq int64
 	FirstSeq         int64
+	// earlierCall is the call, by its declaration's seq, of the latest unnamed
+	// write a gate that holds the point counted (earlierSeq, mapped by the
+	// function of the same name in stop.go), 0 for none: EvaluateStop sets it
+	// on the turn's counts and the done window's, and TurnSummary names it
+	// where no call of the window made that write (turnRowHeld). Not a key.
+	earlierCall int64
 }
 
 // Row is the end-of-turn value line's state row (2.2.11, first match wins).
@@ -378,6 +403,12 @@ type Summary struct {
 	// UnnamedWriteCall: that call may have written files after its run. 0
 	// elsewhere.
 	HeldCall int64
+	// earlier and earlierCall are, on the unnamed-write row that only a write
+	// no call of the turn made fired (turnRowHeld, G11), true and that
+	// write's call (TurnCounts.earlierCall), which the row's last clause
+	// names; false and 0 elsewhere. Read through EarlierWrite; not keys.
+	earlier     bool
+	earlierCall int64
 }
 
 const sentenceRecordingIncomplete = "recording incomplete for this turn; verification state unknown"
@@ -471,7 +502,9 @@ func (s Summary) FindingsClause() string {
 // The unnamed-write row is read too where a turn gate's bind is held
 // (GateState.heldBind) though no unnamed write fired it: the green run's own
 // call may have written files after the run, so that call is the one the row
-// names (Summary.HeldCall).
+// names (Summary.HeldCall). It is read as well where the turn wrote and only
+// an unnamed write no call of the turn made holds the point (turnRowHeld,
+// G11): that write's call is the one the row names (Summary.EarlierWrite).
 func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	if turn.Writes == 0 && turn.GateRuns == 0 {
 		return Summary{Row: RowNone}
@@ -537,11 +570,9 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	if slices.ContainsFunc(snap.Gates, func(g GateState) bool { return g.offTurn }) {
 		green, _ = recordGreen(snap.Gates, k)
 	}
-	// The row keeps the reading it had before an unnamed write after a green
-	// run held the point back (turnRowHeld, G11 open).
-	green = green || turnRowHeld(snap.Gates, k)
 	unnamed := turn.UnnamedWriteSeq > earliestGreen && !cleared
 	var row Row
+	earlier := false
 	switch {
 	case !ok && !defect && turn.Writes == 0:
 		return Summary{Row: RowNone}
@@ -561,12 +592,19 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = RowUnverified // the cap: an advisory green never verifies
 	case unnamed || heldAt > 0:
 		row = RowUnnamedWrite
+	case turnRowHeld(snap.Gates, k):
+		// Only an unnamed write no call of the turn made holds the point (G11):
+		// the row names that write's call.
+		row, earlier = RowUnnamedWrite, true
 	case green:
 		row = RowVerified
 	default:
 		row = RowFindings
 	}
 	s := Summary{Row: row, Findings: k}
+	if earlier {
+		s.earlier, s.earlierCall = true, turn.earlierCall
+	}
 	if row == RowUnnamedWrite && held && unnamed {
 		s.Unread = unread
 	}
@@ -583,6 +621,14 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		s.Narrowed, s.Others = narrowedOf(&snap, advisory, k)
 	}
 	return s
+}
+
+// EarlierWrite is, on the unnamed-write row that only a write no call of the
+// turn made fired (turnRowHeld, G11), that write's call by its
+// declaration's seq, 0 where none was set, and true; 0 and false on every
+// other row.
+func (s Summary) EarlierWrite() (call int64, ok bool) {
+	return s.earlierCall, s.earlier
 }
 
 // OthersClause is the count clause beside a narrowed pair's sentence: the

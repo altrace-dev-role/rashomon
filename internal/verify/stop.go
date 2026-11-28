@@ -175,9 +175,11 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	}
 	roots := gateRoots(&snap)
 	turn := countTurn(run, counted, in.PromptID, pt.Seq, roots)
+	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx,
 		Violations: turnViolations(snap.SpecVerdicts, turn.FirstSeq)}
 	if w, ok := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots)); ok {
+		w.earlierCall = turn.earlierCall
 		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w)}
 	}
 	inferredProgram(v.Programs, c.inferred)
@@ -319,6 +321,28 @@ func withCalls(run *store.Run, window map[int64]bool, point int64) map[int64]int
 		}
 	}
 	return owner
+}
+
+// earlierCall is the call, by its declaration's seq, of the latest unnamed
+// write a gate that holds the point counted (earlierSeq), 0 for none: the
+// write the turn's row names where no call of the turn made it (G11). The
+// seq is its order's, so an execution's maps to its call by withCalls over
+// every declaration, the map UnnamedWriteCall reads, and a seq it does not
+// add is a declaration's own, or a call whose declaration has no id, as
+// countIn names it.
+func earlierCall(run *store.Run, gates []GateState, point int64) int64 {
+	seq := earlierSeq(gates)
+	if seq == 0 {
+		return 0
+	}
+	all := map[int64]bool{}
+	for i := range run.Declarations {
+		all[run.Declarations[i].Seq] = true
+	}
+	if call, ok := withCalls(run, all, point)[seq]; ok {
+		return call
+	}
+	return seq
 }
 
 // countIn counts c's records whose seq is in window, as countTurn counts a

@@ -495,6 +495,15 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		}
 		return files + "; no test or build is known for this project yet"
 	case verify.RowUnnamedWrite:
+		if call, ok := v.Summary.EarlierWrite(); ok {
+			// Only a write no call of the turn made holds a gate (verify's
+			// turnRowHeld, G11): that write's call is the one named.
+			s := t.earlierWrite(k, call)
+			if wrote {
+				s = files + "; " + s
+			}
+			return s
+		}
 		greens, _ := t.passedFramed(k)
 		call := v.Turn.UnnamedWriteCall
 		if v.Summary.HeldCall > 0 {
@@ -833,6 +842,42 @@ func contains(names []string, n string) bool {
 		}
 	}
 	return false
+}
+
+// earlierWrite is the unnamed-write row's sentence where only a write no
+// call of the turn made holds the point (verify's turnRowHeld, G11): the
+// turn gates that write does not hold, then those it holds
+// (UnnamedAfterGreen), each set with the call of its latest green run, and
+// last the write's call, which is after every held gate's green run. The
+// line holds two green calls, so a reader can take "that" for either: the
+// last clause names the held set's call, "after call H", never "after that"
+// (G11, the PM's words). A write in that call itself keeps the same-call
+// words, and call 0, a write the view does not map, reads "an earlier call".
+func (t gateSet) earlierWrite(k int, call int64) string {
+	held, rest := t, t
+	held.gates, rest.gates = nil, nil
+	for i := range t.gates {
+		if t.gates[i].UnnamedAfterGreen() {
+			held.gates = append(held.gates, t.gates[i])
+		} else {
+			rest.gates = append(rest.gates, t.gates[i])
+		}
+	}
+	var parts []string
+	for _, set := range []gateSet{rest, held} {
+		if greens, _ := set.passedFramed(k); greens != "" {
+			parts = append(parts, greens+" (call "+set.greenSeq()+")"+set.fromOutput())
+		}
+	}
+	after := " may have written files after call " + held.greenSeq()
+	last := "an earlier call" + after
+	if call > 0 {
+		last = "call " + strconv.FormatInt(call, 10) + after
+		if call == held.greenAt() {
+			last = writtenAfter(call, call)
+		}
+	}
+	return strings.Join(append(parts, last), "; ")
 }
 
 // writtenAfter is the unnamed-write row's last clause. Where the call that
