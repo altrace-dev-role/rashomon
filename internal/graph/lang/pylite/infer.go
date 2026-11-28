@@ -43,8 +43,8 @@ func (r Resolver) Infer(files []string) lang.Inferred { return r.InferAmong(file
 // directory. The packages of the projects no fallback marks come first;
 // every other unit yields (lang.Unit.Yields), is left out, named, when its
 // directory is one a default pytest run does not enter (pytestSkipped), and,
-// in path order, is left out, naming the owner, when another unit already
-// owns its module. Each .py file in no project is left out under the
+// in path order, is left out, naming the owner, when another unit of its
+// project already owns its module. Each .py file in no project is left out under the
 // shallowest directory above it that holds no project, of Python or of
 // another language the index reads (others, the directory of each of that
 // language's manifests: lang.InferrerAmong), or by itself when each one
@@ -232,25 +232,28 @@ func inferProject(p, from string, files []string, fallback bool) []lang.Unit {
 	return us
 }
 
-// guard is units less each that yields whose module another unit already
-// owns, and those left out, each naming the owner. The units that do not
-// yield come first, so one that yields never displaces one, then those
-// that do, in path order; of two that do not, both stay, as before.
+// guard is units less each that yields whose module another unit of its
+// project, the directory of the manifest that marks it, already owns, and
+// those left out, each naming the owner; a unit of another project owning
+// the same module takes nothing from it. The units that do not yield come
+// first, so one that yields never displaces one, then those that do, in
+// path order; of two that do not, both stay, as before.
 func guard(units []lang.Unit) ([]lang.Unit, []lang.Left) {
 	slices.SortFunc(units, func(a, b lang.Unit) int {
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), strings.Compare(a.Path, b.Path))
 	})
-	owner := map[string]string{} // a module: the unit that owns it
+	owner := map[[2]string]string{} // a project's directory and a module: the unit that owns it
 	var kept []lang.Unit
 	var left []lang.Left
 	for _, u := range units {
 		m := u.Modules[0]
-		if o, ok := owner[m]; ok && u.Yields {
+		k := [2]string{path.Dir(u.From), m}
+		if o, ok := owner[k]; ok && u.Yields {
 			left = append(left, lang.Left{Path: u.Path, Why: lang.LeftNameTaken + " (" + m + ", owned by " + o + ")"})
 			continue
 		}
-		if _, ok := owner[m]; !ok {
-			owner[m] = u.Path
+		if _, ok := owner[k]; !ok {
+			owner[k] = u.Path
 		}
 		kept = append(kept, u)
 	}

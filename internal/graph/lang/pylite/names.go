@@ -24,21 +24,22 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 	return local, byKey
 }
 
-// calleeOf is the symbol call c resolves to. A self.name or cls.name call
-// in a method is the method name of the caller's own class, and no symbol
-// when that class defines none: a base may, and is not followed, and the
-// module's def of the name is never taken for it. Any other call resolves
-// as callee does, so a bare name in a method reaches a module def and never
-// a method (a class body is no enclosing scope of its methods). A caller
-// key with a dot is a method's, since a module def's name holds none.
-func (r Resolver) calleeOf(c call, local, byKey map[string]graph.ID, imports map[string]importRef) (graph.ID, bool) {
+// calleeOf is the symbol call c, in a file of unit from, resolves to. A
+// self.name or cls.name call in a method is the method name of the
+// caller's own class, and no symbol when that class defines none: a base
+// may, and is not followed, and the module's def of the name is never
+// taken for it. Any other call resolves as callee does, so a bare name in
+// a method reaches a module def and never a method (a class body is no
+// enclosing scope of its methods). A caller key with a dot is a method's,
+// since a module def's name holds none.
+func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef) (graph.ID, bool) {
 	if dot := strings.LastIndex(c.caller, "."); dot >= 0 {
 		if name, ok := selfName(c.name); ok {
 			id, found := byKey[c.caller[:dot]+"."+name]
 			return id, found
 		}
 	}
-	return r.callee(c.name, local, imports)
+	return r.callee(from, c.name, local, imports)
 }
 
 // selfName is the name a self. or cls. call names when it is one attribute
