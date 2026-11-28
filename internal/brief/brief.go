@@ -461,9 +461,8 @@ func module(path string) string {
 // with the file it came from (card GATE-INFER1), whatever the index holds,
 // since the Stop builds that command as its inferred gate on the same
 // condition (the Stop's inferredGate, card REQLINE1); with none of those,
-// the test-kind families the project index has seen (B2: the index counts
-// runs, not greens), how many sessions the most-seen one ran in, and how
-// many are required.
+// how many of the test-kind families the project index has seen are
+// required, of how many (B2: the index counts runs, not greens).
 func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compiled) Fact {
 	if sp != nil {
 		var tests []spec.Declared
@@ -494,14 +493,14 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 	if storeRoot != "" {
 		source = verify.IndexPath(storeRoot, root)
 	}
-	runners, most, required := 0, 0, 0
+	runners, required := 0, 0
 	if idx != nil {
 		now := time.Now().UnixMilli()
 		for _, e := range idx.Entries {
 			if e.Kind != "test" {
 				continue
 			}
-			runners, most = runners+1, max(most, e.Sessions)
+			runners++
 			if idx.Required(e.Family, now) {
 				required++
 			}
@@ -510,8 +509,10 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 	if runners == 0 {
 		return newFact(KindTests, "no spec gate; no test runner in the index yet", source)
 	}
-	return newFact(KindTests, fmt.Sprintf("no spec gate; %s in the index, up to %s (%d required)",
-		count(runners, "test runner"), count(most, "session"), required), source)
+	// The line fits room(KindTests) while K and N have nine digits or fewer,
+	// so Render never cuts it, and K comes first (card COUNTLINE1).
+	return newFact(KindTests, fmt.Sprintf("no spec gate; %d required of %s in the index",
+		required, count(runners, "test runner")), source)
 }
 
 // inferredText is the tests line of an inferred command: the command
