@@ -346,7 +346,7 @@ func refuseUnrunnable(loc settings.Locations) error {
 		return err
 	} else if p != nil && p.Live() {
 		return fmt.Errorf("the %s plugin is enabled and already provides these hook entries (%s); "+
-			"installing here would record every tool call twice -- run `/plugin disable %s` first, "+
+			"installing here would record every tool call twice -- run `claude plugin disable %s` first, "+
 			"or skip watch and keep using the plugin", p.Key, strings.Join(p.Declared, ", "), p.Key)
 	}
 	return nil
