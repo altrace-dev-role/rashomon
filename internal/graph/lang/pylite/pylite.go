@@ -31,6 +31,10 @@ import (
 // Lang is the language namespace pylite writes under.
 const Lang = "py"
 
+// Name is the language's name in a line printed to the person (lang.Named);
+// Lang stays the key of every record, file name and marker.
+const Name = "Python"
+
 // provExtractor and provVersion are the provenance of every record pylite
 // writes and the one source of the string Producer states: an index header
 // names the producer of its py records as the two joined by a slash. The
@@ -224,6 +228,9 @@ func ModuleUnder(root string, r Resolver) func(owner, mod string) bool {
 
 // Lang is "py".
 func (Resolver) Lang() string { return Lang }
+
+// Name is "Python".
+func (Resolver) Name() string { return Name }
 
 // Producer is the string this version of the reader writes into an index
 // header as the producer of its py records (lang.Versioned): an index whose

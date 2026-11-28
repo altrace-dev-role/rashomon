@@ -99,6 +99,15 @@ func (g *Registry) UnwalkedMarkers() []string {
 	return out
 }
 
+// Named is a Resolver that states its language's name as the person reads
+// it in a printed line, "Python" where its Lang is "py". Lang stays the
+// language's key in every record, file name and marker; Name is only ever
+// printed. A resolver that states none, or states "", is printed by its
+// Lang (Registry.Name).
+type Named interface {
+	Name() string
+}
+
 // Registry is an ordered set of resolvers; the first that claims a file
 // resolves it. It is built by the caller that wires languages (the index
 // command, index.Wire for a hook), never at init. Its entries are values,
@@ -242,6 +251,33 @@ func (g *Registry) Langs() []string {
 		if l := e.r.Lang(); !slices.Contains(out, l) {
 			out = append(out, l)
 		}
+	}
+	return out
+}
+
+// Name is the printed name of the language l: the name the first resolver
+// registered for l states (Named), else l itself. It allocates nothing.
+func (g *Registry) Name(l string) string {
+	for _, e := range g.es {
+		if e.r.Lang() != l {
+			continue
+		}
+		if n, ok := e.r.(Named); ok {
+			if s := n.Name(); s != "" {
+				return s
+			}
+		}
+		return l
+	}
+	return l
+}
+
+// Names is Langs, each language by its printed name (Name), in the same
+// order.
+func (g *Registry) Names() []string {
+	out := g.Langs()
+	for i, l := range out {
+		out[i] = g.Name(l)
 	}
 	return out
 }
