@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"cmp"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,20 +30,56 @@ import (
 // it TreeTargets names none, the Stop reads no file, and the tree is unknown.
 const MaxTreeFiles = 64
 
-// TreeTarget is one file the claim point's tree reads: Path, project-relative
-// (relativise), the key both trees use; File, the path the Stop hook opens:
-// as the last write named it, joined to that declaration's cwd when relative.
+// TreeKey is the key both trees use for one file (card SHARED-KEY1): Path,
+// project-relative (relativise), and Project, the project the write is read
+// in (projectOf), so two projects' files of one relative name are two keys,
+// where one path string made them one and the later write's sha stood for
+// both. Project is "" for an absolute Path, which names one file from any
+// project, so one file named so from two projects stays one key; and "" where
+// the record says no project (the key or the cwd withheld, no cwd, or none
+// proved): such writes share one value and collide as before the card, a
+// named limit. Not encoded: no tree is stored (Point.Tree).
+type TreeKey struct {
+	Project string
+	Path    string
+}
+
+// compare orders keys by project, then path.
+func (k TreeKey) compare(o TreeKey) int {
+	return cmp.Or(strings.Compare(k.Project, o.Project), strings.Compare(k.Path, o.Path))
+}
+
+// key is the write's TreeKey: its path, and the project it is read in, ""
+// where the path is absolute or the record says none (TreeKey). The one
+// builder of a key: the Stop's side (TreeTargets) and the run's (bind) read
+// the same writes from appendWrites, so both sides key a file alike. w must
+// name its path.
+func (w *write) key() TreeKey {
+	k := TreeKey{Path: *w.Path}
+	if filepath.IsAbs(k.Path) {
+		return k
+	}
+	if p := w.project(); p != nil {
+		k.Project = *p
+	}
+	return k
+}
+
+// TreeTarget is one file the claim point's tree reads: Key, the key both
+// trees use (TreeKey); File, the path the Stop hook opens: as the last write
+// named it, joined to that declaration's cwd when relative.
 type TreeTarget struct {
-	Path string
+	Key  TreeKey
 	File string
 }
 
-// TreeTargets is every relevant path run's hashed writes name (classify's
-// writes, D135), once, in path order; empty with none, and nil over
-// MaxTreeFiles. A relative path whose declaration has no cwd has no file to
-// open and no target, so a run's tree that holds it reads unknown. A Bash
-// write's paths are not read: its post records no sha, so a tree that holds
-// one is unknown whatever the file says.
+// TreeTargets is every relevant key run's hashed writes name (classify's
+// writes, D135), once, in key order; empty with none, and nil over
+// MaxTreeFiles, which counts keys, so one relative name written in two
+// projects counts twice. A relative path whose declaration has no cwd has no
+// file to open and no target, so a run's tree that holds it reads unknown. A
+// Bash write's paths are not read: its post records no sha, so a tree that
+// holds one is unknown whatever the file says.
 func TreeTargets(run *store.Run) []TreeTarget {
 	if run == nil {
 		return []TreeTarget{}
@@ -52,7 +89,7 @@ func TreeTargets(run *store.Run) []TreeTarget {
 		file string
 		ok   bool
 	}
-	last := map[string]named{}
+	last := map[TreeKey]named{}
 	var w []write
 	for i := range run.Declarations {
 		d := &run.Declarations[i]
@@ -62,26 +99,27 @@ func TreeTargets(run *store.Run) []TreeTarget {
 		if w, _ = appendWrites(w[:0], nil, d, nil); !Relevant(w[0].Class) {
 			continue
 		}
-		if cur, seen := last[*w[0].Path]; !seen || d.Seq > cur.seq {
+		key := w[0].key()
+		if cur, seen := last[key]; !seen || d.Seq > cur.seq {
 			file, ok := *d.FilePath, true
 			if !filepath.IsAbs(file) {
 				if ok = d.CWD != nil; ok {
 					file = filepath.Join(*d.CWD, file)
 				}
 			}
-			last[*w[0].Path] = named{d.Seq, file, ok}
+			last[key] = named{d.Seq, file, ok}
 		}
 	}
 	if len(last) > MaxTreeFiles {
 		return nil
 	}
 	out := make([]TreeTarget, 0, len(last))
-	for p, n := range last {
+	for k, n := range last {
 		if n.ok {
-			out = append(out, TreeTarget{Path: p, File: n.file})
+			out = append(out, TreeTarget{Key: k, File: n.file})
 		}
 	}
-	slices.SortFunc(out, func(a, b TreeTarget) int { return strings.Compare(a.Path, b.Path) })
+	slices.SortFunc(out, func(a, b TreeTarget) int { return a.Key.compare(b.Key) })
 	return out
 }
 
@@ -124,7 +162,7 @@ func (pt *Point) stateAt(id string) (StateVerdict, bool) {
 }
 
 // treeAt is the point's Tree, nil for a nil point.
-func (pt *Point) treeAt() map[string]*string {
+func (pt *Point) treeAt() map[TreeKey]*string {
 	if pt == nil {
 		return nil
 	}
@@ -153,11 +191,12 @@ const (
 // reads Same with no folder skipped at either walk, and the run has an
 // execution seq; call, the run's call moved no listed file
 // (StateVerdict.CallSame); inCall, an unnamed write landed while that call
-// was in flight (unnamedInCall); listed, the paths the point's walk lists
-// with a sub-second time (Point.Listed). The zero vouch speaks for no path.
+// was in flight (unnamedInCall); listed, the keys whose files the point's
+// walk lists with a sub-second time (Point.Listed). The zero vouch speaks for
+// no path.
 type vouch struct {
 	same, call, inCall bool
-	listed             map[string]bool
+	listed             map[TreeKey]bool
 }
 
 // vouchOf is r's vouch at pt from v, the point's verdict for r (stateAt),
@@ -192,29 +231,31 @@ func vouchOf(pt *Point, v *StateVerdict, r *gateRun, unnamed []int64, at int64) 
 // landed in it, the path reads as it did; with such a write, unknown, and
 // the unnamed-write caution holds as before; where the call moved listed
 // files or kept no digest, held. A move decides over held, and held over
-// unknown.
-func bind(writes []write, unnamed []int64, root string, ref, at int64, tree map[string]*string, vc vouch) treeBind {
+// unknown. Both trees are by key (TreeKey): a write in one project of a
+// relative name another project also wrote is its own entry, compared with
+// the point's sha for its own file.
+func bind(writes []write, unnamed []int64, root string, ref, at int64, tree map[TreeKey]*string, vc vouch) treeBind {
 	if tree == nil {
 		return boundUnknown
 	}
-	run := map[string]*string{}
+	run := map[TreeKey]*string{}
 	for _, w := range writes {
 		if w.Seq >= ref {
 			break
 		}
 		if w.Path != nil && Relevant(w.Class) && covers(root, &w) {
-			run[*w.Path] = w.SHA
+			run[w.key()] = w.SHA
 		}
 	}
 	moved, held, known := false, false, true
-	for p, sha := range run {
-		now, ok := tree[p]
+	for k, sha := range run {
+		now, ok := tree[k]
 		switch {
 		case sha == nil || !ok:
 			known = false
 		case now != nil && *now == *sha:
 			// reads as it did
-		case now == nil || !vc.same || !vc.listed[p]:
+		case now == nil || !vc.same || !vc.listed[k]:
 			moved = true
 		case !vc.call:
 			held = true

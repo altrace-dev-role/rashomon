@@ -20,7 +20,7 @@ func hashedEdit(seq int64, path, sha string) call {
 
 // treeAt is the one gate and the ledger at a stop point past every record of
 // r, with tree as the point's.
-func treeAt(t *testing.T, r *store.Run, tree map[string]*string) (Snapshot, GateState, []Obligation) {
+func treeAt(t *testing.T, r *store.Run, tree map[TreeKey]*string) (Snapshot, GateState, []Obligation) {
 	t.Helper()
 	snap, obs := stopLedger(r, Point{Kind: PointStop, Seq: 100, SessionID: "s1", Tree: tree})
 	return snap, one(t, snap.Gates), obs
@@ -46,21 +46,21 @@ func TestPG6a_EditAfterTheRunChangesTheDigest(t *testing.T) {
 		name   string
 		calls  []call
 		gate   int // the index of the green run among calls
-		tree   map[string]*string
+		tree   map[TreeKey]*string
 		state  State
 		reason Reason
 		bound  ObligationState
 	}{
 		{"the tree as the run left it", []call{hashedEdit(1, "pkg/a.go", shaA), gateCall(2, "go-test", store.ExecOK)},
-			1, map[string]*string{"pkg/a.go": &shaA}, Green, OK, ObligationMet},
+			1, map[TreeKey]*string{{Path: "pkg/a.go"}: &shaA}, Green, OK, ObligationMet},
 		{"the last write before the run", []call{hashedEdit(1, "pkg/a.go", shaA), hashedEdit(2, "pkg/a.go", shaB), gateCall(3, "go-test", store.ExecOK)},
-			2, map[string]*string{"pkg/a.go": &shaB}, Green, OK, ObligationMet},
+			2, map[TreeKey]*string{{Path: "pkg/a.go"}: &shaB}, Green, OK, ObligationMet},
 		{"a docs file moved", []call{hashedEdit(1, "pkg/a.go", shaA), hashedEdit(2, "docs/a.md", shaA), gateCall(3, "go-test", store.ExecOK)},
-			2, map[string]*string{"pkg/a.go": &shaA, "docs/a.md": &shaB}, Green, OK, ObligationMet},
+			2, map[TreeKey]*string{{Path: "pkg/a.go"}: &shaA, {Path: "docs/a.md"}: &shaB}, Green, OK, ObligationMet},
 		{"an Edit after the run", []call{hashedEdit(1, "pkg/a.go", shaA), gateCall(2, "go-test", store.ExecOK), hashedEdit(3, "pkg/a.go", shaB)},
-			1, map[string]*string{"pkg/a.go": &shaB}, Stale, WritesAfterGreen, ObligationUnmet},
+			1, map[TreeKey]*string{{Path: "pkg/a.go"}: &shaB}, Stale, WritesAfterGreen, ObligationUnmet},
 		{"a moved tree beside an unnamed write", []call{hashedEdit(1, "pkg/a.go", shaA), gateCall(2, "go-test", store.ExecOK), unnamedWrite(3)},
-			1, map[string]*string{"pkg/a.go": &shaB}, Stale, WritesAfterGreen, ObligationUnmet},
+			1, map[TreeKey]*string{{Path: "pkg/a.go"}: &shaB}, Stale, WritesAfterGreen, ObligationUnmet},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := runOf(t, tc.calls...)
@@ -90,8 +90,8 @@ func TestPG6b_OverCapIsUnknown(t *testing.T) {
 		return calls
 	}
 	got := TreeTargets(runOf(t, edits(MaxTreeFiles)...))
-	if len(got) != MaxTreeFiles || !slices.IsSortedFunc(got, func(a, b TreeTarget) int { return strings.Compare(a.Path, b.Path) }) {
-		t.Fatalf("64 paths: %d targets, sorted %t; want 64 in path order", len(got), slices.IsSortedFunc(got, func(a, b TreeTarget) int { return strings.Compare(a.Path, b.Path) }))
+	if len(got) != MaxTreeFiles || !slices.IsSortedFunc(got, func(a, b TreeTarget) int { return strings.Compare(a.Key.Path, b.Key.Path) }) {
+		t.Fatalf("64 paths: %d targets, sorted %t; want 64 in path order", len(got), slices.IsSortedFunc(got, func(a, b TreeTarget) int { return strings.Compare(a.Key.Path, b.Key.Path) }))
 	}
 	if got := TreeTargets(runOf(t, edits(MaxTreeFiles+1)...)); got != nil {
 		t.Fatalf("65 paths: %d targets, want nil", len(got))
@@ -100,7 +100,7 @@ func TestPG6b_OverCapIsUnknown(t *testing.T) {
 	r := runOf(t, edit(1, "pkg/a.go"), edit(2, "pkg/b.go"), hashedEdit(3, "pkg/b.go", shaA), edit(4, "pkg/c.go"), edit(5, "docs/a.md"), bashWrite(6, "pkg/d.go"))
 	old, cwd := filepath.FromSlash("/old"), filepath.FromSlash("/repo")
 	r.Declarations[1].CWD, r.Declarations[2].CWD, r.Declarations[4].CWD = &old, &cwd, &cwd
-	want := []TreeTarget{{Path: "pkg/b.go", File: filepath.Join(cwd, "pkg/b.go")}}
+	want := []TreeTarget{{Key: TreeKey{Path: "pkg/b.go"}, File: filepath.Join(cwd, "pkg/b.go")}}
 	if got := TreeTargets(r); !slices.Equal(got, want) {
 		t.Errorf("TreeTargets %+v, want %+v: a relative path joins the cwd of the last write to name it, and one with none, a docs file and a Bash write are no target", got, want)
 	}
@@ -115,14 +115,14 @@ func TestPG6b_OverCapIsUnknown(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		calls []call
-		tree  map[string]*string
+		tree  map[TreeKey]*string
 		bound ObligationState
 	}{
 		{"no tree at the point", []call{hashedEdit(1, "pkg/a.go", shaA), gateCall(2, "go-test", store.ExecOK)}, nil, ObligationUnknown},
 		{"no write and no tree", []call{gateCall(1, "go-test", store.ExecOK)}, nil, ObligationUnknown},
-		{"no write and an empty tree", []call{gateCall(1, "go-test", store.ExecOK)}, map[string]*string{}, ObligationMet},
-		{"a write with no sha", []call{edit(1, "pkg/a.go"), gateCall(2, "go-test", store.ExecOK)}, map[string]*string{"pkg/a.go": &shaA}, ObligationUnknown},
-		{"a path the point did not read", []call{hashedEdit(1, "pkg/a.go", shaA), gateCall(2, "go-test", store.ExecOK)}, map[string]*string{}, ObligationUnknown},
+		{"no write and an empty tree", []call{gateCall(1, "go-test", store.ExecOK)}, map[TreeKey]*string{}, ObligationMet},
+		{"a write with no sha", []call{edit(1, "pkg/a.go"), gateCall(2, "go-test", store.ExecOK)}, map[TreeKey]*string{{Path: "pkg/a.go"}: &shaA}, ObligationUnknown},
+		{"a path the point did not read", []call{hashedEdit(1, "pkg/a.go", shaA), gateCall(2, "go-test", store.ExecOK)}, map[TreeKey]*string{}, ObligationUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := runOf(t, tc.calls...)
@@ -145,23 +145,26 @@ func TestPG6b_OverCapIsUnknown(t *testing.T) {
 // beside one the point could not read; the moved path is the last of eight.
 func TestCONC1_ForeignEditIsUnknownNotUnmet(t *testing.T) {
 	var calls []call
-	tree := map[string]*string{}
+	tree := map[TreeKey]*string{}
 	for i, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
 		path := "pkg/" + name + ".go"
 		calls = append(calls, hashedEdit(int64(i+1), path, shaA))
-		tree[path] = &shaA
+		tree[TreeKey{Path: path}] = &shaA
 	}
 	calls = append(calls, gateCall(9, "go-test", store.ExecOK))
 	for _, tc := range []struct {
 		name string
-		edit func(tree map[string]*string)
+		edit func(tree map[TreeKey]*string)
 	}{
-		{"one of eight moved", func(tree map[string]*string) { tree["pkg/h.go"] = &shaC }},
-		{"a file gone", func(tree map[string]*string) { tree["pkg/h.go"] = nil }},
-		{"a move beside a file unread", func(tree map[string]*string) { tree["pkg/h.go"] = &shaC; delete(tree, "pkg/a.go") }},
+		{"one of eight moved", func(tree map[TreeKey]*string) { tree[TreeKey{Path: "pkg/h.go"}] = &shaC }},
+		{"a file gone", func(tree map[TreeKey]*string) { tree[TreeKey{Path: "pkg/h.go"}] = nil }},
+		{"a move beside a file unread", func(tree map[TreeKey]*string) {
+			tree[TreeKey{Path: "pkg/h.go"}] = &shaC
+			delete(tree, TreeKey{Path: "pkg/a.go"})
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			at := map[string]*string{}
+			at := map[TreeKey]*string{}
 			for p, s := range tree {
 				at[p] = s
 			}

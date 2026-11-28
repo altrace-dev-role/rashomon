@@ -154,7 +154,7 @@ func owedWrite(g *GateState, x *write, w Window) bool {
 // the gate's vouch (GateState.vouch), so a path the check by file state
 // speaks for moves none, and a held bind reads green, as the gate's own row
 // reads it. Reason stays g's, and no row reads it.
-func unitView(g *GateState, mine []write, unnamed []int64, at int64, tree map[string]*string) (GateState, bool) {
+func unitView(g *GateState, mine []write, unnamed []int64, at int64, tree map[TreeKey]*string) (GateState, bool) {
 	v := *g
 	ref := g.LastRun
 	if g.LastGreen != nil {

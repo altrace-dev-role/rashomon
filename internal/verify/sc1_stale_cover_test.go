@@ -371,7 +371,7 @@ func TestSC1j_AMovedFileTheGateDoesNotCoverLeavesItsTreeBound(t *testing.T) {
 			if c.project != "" {
 				rel = "pkg/b.go"
 			}
-			_, g, _ := treeAt(t, r, map[string]*string{"pkg/a.go": &shaA, rel: &shaC})
+			_, g, _ := treeAt(t, r, map[TreeKey]*string{{Project: "/repo", Path: "pkg/a.go"}: &shaA, {Project: c.project, Path: rel}: &shaC})
 			if g.State != c.state {
 				t.Errorf("%s %s, want %s", g.State, g.Reason, c.state)
 			}

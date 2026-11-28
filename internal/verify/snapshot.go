@@ -28,12 +28,13 @@ type Point struct {
 	AgentID   *string `json:"agent_id"`
 	TaskRef   *string `json:"task_ref"`
 	// Tree is the content at the point of each file the session's tree
-	// names, by project-relative path (TreeTargets): the sha256, or nil for
-	// a file gone, not regular or over 1 MiB; no entry for one unread. The
-	// Stop hook reads it (hook.TreeShas), the one I/O the binding does; nil
-	// at a point that read none, and over MaxTreeFiles (P5A, D140). Not
-	// encoded: the checkpoint keeps the states it decided, not the shas.
-	Tree map[string]*string `json:"-"`
+	// names, by key, the write's project and its project-relative path
+	// (TreeKey, TreeTargets): the sha256, or nil for a file gone, not
+	// regular or over 1 MiB; no entry for one unread. The Stop hook reads it
+	// (hook.TreeShas), the one I/O the binding does; nil at a point that read
+	// none, and over MaxTreeFiles (P5A, D140). Not encoded: the checkpoint
+	// keeps the states it decided, not the shas.
+	Tree map[TreeKey]*string `json:"-"`
 	// State is the check by file state at the point (item 10), by the tool
 	// use id of a gate run whose post took a table of the project's listed
 	// files when the run ended: how those files stand now against it. No
@@ -42,15 +43,15 @@ type Point struct {
 	// each reads as the record alone. The Stop hook reads it
 	// (hook.TreeStates), as it reads Tree; not encoded.
 	State map[string]StateVerdict `json:"-"`
-	// Listed is the paths of the session's tree (TreeTargets, by Path) that
-	// the point's walk for State lists, whose modification time has a
+	// Listed is the keys of the session's tree (TreeTargets, by Key) whose
+	// files the point's walk for State lists, whose modification time has a
 	// sub-second part; nil where that walk read none or was not taken. A
 	// time with no sub-second part is left out: a coarse clock may keep it
 	// across a rewrite in the same tick. Only a verdict that reads Same with
 	// no folder skipped is read beside it (vouchOf), where the run's table
 	// and the walk list one set of files with one time each. The Stop hook
 	// reads it with State (hook.TreeStates); not encoded.
-	Listed map[string]bool `json:"-"`
+	Listed map[TreeKey]bool `json:"-"`
 	// StoreRoot is rashomon's store root, which the caller knows (D173):
 	// integrity's store_touched also names a write the session made under
 	// it, and the raise of one names the store. "" names no store. Not

@@ -453,7 +453,7 @@ func TestPLW1x_AWriteAfterTheCoverUndoesIt(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		after []call
-		tree  map[string]*string
+		tree  map[TreeKey]*string
 		want  ObligationState
 	}{
 		{"nothing after", nil, nil, ObligationMet},
@@ -463,8 +463,8 @@ func TestPLW1x_AWriteAfterTheCoverUndoesIt(t *testing.T) {
 		{"pkg's testdata", []call{edit(3, "pkg/testdata/golden.txt")}, nil, ObligationOpen},
 		{"a package below pkg", []call{edit(3, "pkg/sub/s.go")}, nil, ObligationOpen},
 		{"an unnamed write", []call{unnamedWrite(3)}, nil, ObligationUnknown},
-		{"pkg/a.go as the edit left it", nil, map[string]*string{"pkg/a.go": &sum}, ObligationMet},
-		{"pkg/a.go moved since, no write recorded", nil, map[string]*string{"pkg/a.go": &other}, ObligationUnknown},
+		{"pkg/a.go as the edit left it", nil, map[TreeKey]*string{{Project: "/repo", Path: "pkg/a.go"}: &sum}, ObligationMet},
+		{"pkg/a.go moved since, no write recorded", nil, map[TreeKey]*string{{Project: "/repo", Path: "pkg/a.go"}: &other}, ObligationUnknown},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := runOf(t, append([]call{edited, gateCall(2, "go-test", store.ExecOK)}, c.after...)...)

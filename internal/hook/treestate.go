@@ -217,9 +217,9 @@ const stopWalkBudget = 2 * time.Second
 //
 // Each entry carries the call_state of the record whose digest its table
 // matched (StateVerdict.CallSame), and the second value is the session's tree
-// paths the same walk lists with a sub-second time (listedOf,
+// keys whose files the same walk lists with a sub-second time (listedOf,
 // verify.Point.Listed), nil where the first is.
-func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, now func() time.Time) (map[string]verify.StateVerdict, map[string]bool) {
+func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, now func() time.Time) (map[string]verify.StateVerdict, map[verify.TreeKey]bool) {
 	if run == nil || sessionID == "" {
 		return nil, nil
 	}
@@ -278,7 +278,7 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 	return out, listedOf(verify.TreeTargets(run), root, w)
 }
 
-// listedOf is the Path of each of targets, the session's tree
+// listedOf is the Key of each of targets, the session's tree
 // (verify.TreeTargets), whose file w, the walk of root, lists with a
 // modification time that has a sub-second part; nil for none. A target's
 // file is placed under root by its folder with links resolved, as root's are
@@ -286,7 +286,7 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 // that is itself a link is not, as the walk lists none. A time with no
 // sub-second part is left out, as a coarse clock may keep it across a
 // rewrite in the same tick.
-func listedOf(targets []verify.TreeTarget, root string, w treestate.Walked) map[string]bool {
+func listedOf(targets []verify.TreeTarget, root string, w treestate.Walked) map[verify.TreeKey]bool {
 	if len(targets) == 0 || len(w.Rels) == 0 {
 		return nil
 	}
@@ -295,7 +295,7 @@ func listedOf(targets []verify.TreeTarget, root string, w treestate.Walked) map[
 		index[rel] = i
 	}
 	dirs := map[string]string{}
-	var out map[string]bool
+	var out map[verify.TreeKey]bool
 	for _, tg := range targets {
 		dir := filepath.Dir(tg.File)
 		resolved, seen := dirs[dir]
@@ -312,9 +312,9 @@ func listedOf(targets []verify.TreeTarget, root string, w treestate.Walked) map[
 			continue
 		}
 		if out == nil {
-			out = make(map[string]bool, len(targets))
+			out = make(map[verify.TreeKey]bool, len(targets))
 		}
-		out[tg.Path] = true
+		out[tg.Key] = true
 	}
 	return out
 }
