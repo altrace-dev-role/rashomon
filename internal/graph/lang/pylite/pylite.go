@@ -48,10 +48,13 @@ const Lang = "py"
 // the importing file's own project first, and to none where two units of
 // that project, or two elsewhere and none in it, own the name (owner); an
 // index the fifth version wrote may hold edges into another project's unit
-// of that name.
+// of that name. The seventh version ends a def's header at the first colon
+// outside every bracket on the logical line its parameters close on, so a
+// return annotation may span lines; an index the sixth version wrote
+// refused such a file.
 const (
 	provExtractor = "pylite"
-	provVersion   = "6"
+	provVersion   = "7"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:

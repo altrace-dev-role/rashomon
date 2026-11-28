@@ -13,7 +13,8 @@ import (
 // whose bodies hold it, innermost last, and empty for a module def: a def in
 // a class body is a method of that class. end is the 1-based last line of
 // its body (scan): the last line a body line or a call in it reaches, or the
-// line its parameters close on when no line follows in its body.
+// line of the colon that ends its header (readDef) when no line follows in
+// its body.
 type def struct {
 	name  string
 	class string
@@ -125,7 +126,9 @@ func pats() *patternSet {
 // def in it is a method of the innermost class open at its line, and a class
 // in a def's body is part of that body. A def's end is the last line its
 // body takes, the lines of a call in it and of a def nested in it included;
-// a blank or comment line is no body line, so it moves no end.
+// a blank or comment line is no body line, so it moves no end. A def's
+// header is read to the colon that ends it, on whatever line that is
+// (readDef): no line of it is a body line or a statement of its own.
 func scan(src string) (fileScan, error) {
 	f := fileScan{imports: map[string]importRef{}}
 	lines := strings.Split(src, "\n")
@@ -234,7 +237,8 @@ func importLine(lines []string, i int) (string, int) {
 	return strings.TrimSpace(b.String()), j - 1
 }
 
-// code is a physical line of an import without its comment, trimmed.
+// code is a physical line of an import or of a def's header without its
+// comment, trimmed.
 func code(line string) string {
 	c, _, _ := strings.Cut(line, "#")
 	return strings.TrimSpace(c)
@@ -277,19 +281,20 @@ func readFrom(imports map[string]importRef, module, names string) {
 
 // readDef reads a def starting at lines[i] with its parameter list opening
 // at column open, possibly over several lines, and returns the def and the
-// index of the line the list closes on. A list that does not close, or a
-// missing colon after the close, is a parse refusal at the def's line.
+// index of the line its header ends on (header). A list that does not
+// close, or a header with no colon after the close, is a parse refusal at
+// the def's line.
 func readDef(lines []string, i int, name string, open int) (def, int, error) {
 	text, end, closeAt, ok := group(lines, i, open)
 	if !ok {
 		return def{}, 0, parseError{line: i + 1, why: "a def's parameters do not close"}
 	}
-	rest := lines[end][closeAt+1:]
-	if !strings.Contains(rest, ":") {
+	colon, ok := header(lines, end, closeAt)
+	if !ok {
 		return def{}, 0, parseError{line: i + 1, why: "a def with no colon after its parameters"}
 	}
 	params := splitTop(text)
-	d := def{name: name, line: i + 1, end: end + 1, max: "0"}
+	d := def{name: name, line: i + 1, end: colon + 1, max: "0"}
 	var shown []string
 	total := 0
 	for _, p := range params {
@@ -313,7 +318,39 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 		d.max = strconv.Itoa(total)
 	}
 	d.sig = "(" + strings.Join(shown, ", ") + ")"
-	return d, end, nil
+	return d, colon, nil
+}
+
+// header is the index of the line a def's header ends on: the line of the
+// first colon outside every bracket after its parameters close at
+// lines[end][closeAt], on the logical line they close on. That line goes on
+// past its physical line while a bracket is open, or when its code ends in
+// a backslash (code), as importLine joins an import, so a return annotation
+// may span lines; every bracket kind counts alike, as in group. The lines
+// are read after blank (blank.go), so no colon or bracket of a string or a
+// comment is seen here. It is false when the logical line ends with no such
+// colon, the file's last line included.
+func header(lines []string, end, closeAt int) (int, bool) {
+	depth := 0
+	for j, from := end, closeAt+1; j < len(lines); j, from = j+1, 0 {
+		line := lines[j]
+		for k := from; k < len(line); k++ {
+			switch line[k] {
+			case '(', '[', '{':
+				depth++
+			case ')', ']', '}':
+				depth--
+			case ':':
+				if depth == 0 {
+					return j, true
+				}
+			}
+		}
+		if depth <= 0 && !strings.HasSuffix(code(line), `\`) {
+			return 0, false
+		}
+	}
+	return 0, false
 }
 
 // paramName is one parameter's name as a def writes it: the text before the
