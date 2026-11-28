@@ -84,7 +84,7 @@ type classified struct {
 	inferredDeclared bool
 	// pendingPassed is whether a run bound to the pending inferred gate
 	// (InferredGate.Pending), read as its row would read it, passed at the
-	// point (pendingPassed): StopView.FirstPass. False with none.
+	// point (pendingRow): StopView.FirstPass. False with none.
 	pendingPassed bool
 }
 
@@ -93,8 +93,10 @@ type classified struct {
 // (inferredGate; nil for none, as every caller but the Stop's passes), to
 // the learned rows after the index has set theirs required or not: a
 // declared row's Required is its spec's (G2), and the inferred row's true.
-// A pending inf (InferredGate.Pending, card PYGATE1) joins no row: c's
-// pendingPassed says only whether a run it binds passed.
+// A pending inf (InferredGate.Pending, card PYGATE1) joins the rows, as the
+// inferred row, only where its row built alone does (pendingJoins, card
+// HANDOVER1); c's pendingPassed says whether a run it binds passed, which
+// alone writes the passed file.
 //
 // root is the project the caller read sp and inf from, the Stop's and the
 // post's cwd key (card PROJECT-RESOLVE1): the snapshot's ProjectRoot, and
@@ -144,25 +146,34 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	}
 	dgs := declaredGates(sp, key, snap.ProjectRoot)
 	var pending []declaredGate
+	pendingName := ""
 	if g, name, ok := inferredGate(inf, key, snap.ProjectRoot); ok {
 		if inf.Pending {
-			pending = append(pending, g)
+			pending, pendingName = append(pending, g), name
 		} else {
 			dgs = append(dgs, g)
 			c.inferred = name
 			c.inferredDeclared = inf.Declared
 		}
 	}
-	c.gates = dgs
 	if len(dgs) > 0 || len(pending) > 0 {
 		cands := lineRuns(run, picked)
+		if len(pending) > 0 {
+			row, ok := pendingRow(pending, cands, writes, unnamed, snap.ProjectRoot, at, &pt)
+			c.pendingPassed = ok && row.LastGreen != nil
+			if ok && pendingJoins(row) {
+				// The row the next Stop builds, once the passed file
+				// clears the gate, over the same record (card HANDOVER1).
+				dgs = append(dgs, pending...)
+				c.inferred = pendingName
+				c.inferredDeclared = inf.Declared
+			}
+		}
 		if len(dgs) > 0 {
 			snap.Gates = withDeclared(snap.Gates, dgs, cands, runs, writes, unnamed, snap.ProjectRoot, at, &pt)
 		}
-		if len(pending) > 0 {
-			c.pendingPassed = pendingPassed(pending, cands, writes, unnamed, snap.ProjectRoot, at, &pt)
-		}
 	}
+	c.gates = dgs
 	snap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)
 	narrow(&snap, run, writes, unnamed, at)
 	snap.SpecVerdicts = ruleVerdicts(sp, run, picked, c, &snap, sp != nil && wroteIn(writes, at))
@@ -170,14 +181,43 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	return snap
 }
 
-// pendingPassed reports whether a run the pending inferred gate binds
-// passed at or before at (card PYGATE1): the gate's row as withDeclared
-// builds it alone, with no learned row beside it to absorb, read for its
-// LastGreen. It binds as the gate will once required (matches, readBy, the
-// same green), so the pass it sees is one that gate would count.
-func pendingPassed(pending []declaredGate, cands []lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) bool {
+// pendingRow is the pending inferred gate's row at or before at as
+// withDeclared builds it alone, with no learned row beside it to absorb
+// (card PYGATE1), and whether one was built. It binds as the gate will once
+// required (matches, readBy, the same green), so a pass it holds is one that
+// gate would count. It is also the row the gate gets where it joins
+// (pendingJoins): withDeclared builds each declared gate's row from that
+// gate, the candidates and the writes alone, and the learned rows meet it
+// only in absorption, which drops learned rows and never edits a declared
+// one.
+func pendingRow(pending []declaredGate, cands []lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) (GateState, bool) {
 	s := withDeclared(nil, pending, cands, nil, writes, unnamed, root, at, pt)
-	return len(s) == 1 && s[0].LastGreen != nil
+	if len(s) != 1 {
+		return GateState{}, false
+	}
+	return s[0], true
+}
+
+// pendingJoins reports whether the pending inferred gate's row s, built
+// alone (pendingRow), joins the point's rows (card HANDOVER1). It joins with
+// a pass at or before the point, so the Stop that writes the passed file
+// reads the gate it writes that file for (LastGreen, FirstPass); and with a
+// run the gate bound (ran) whose row states that run, pass or fail: red,
+// masked, backgrounded or unknown. A row absent or stale with no pass stays
+// out, since its line would say the command was not run after the last
+// edit, a requirement before any pass, where the brief said "required after
+// a pass" (the PM's rule): an empty run, or a masked run with an edit after
+// it, gives such a row. A wrapper call the gate did not bind (unread) is no
+// run of it, so a row unknown from that call alone stays out too.
+func pendingJoins(s GateState) bool {
+	if s.LastGreen != nil {
+		return true
+	}
+	switch s.State {
+	case Red, MaskedInconclusive, Backgrounded, Unknown:
+		return s.ran
+	}
+	return false
 }
 
 // indexLearned reports whether idx requires any family at nowMS (D38). An
