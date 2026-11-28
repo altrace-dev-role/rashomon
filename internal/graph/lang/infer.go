@@ -14,6 +14,16 @@ type Inferrer interface {
 	Infer(files []string) Inferred
 }
 
+// InferrerAmong is the optional half of an Inferrer whose rule names source
+// that lies in no project of its language: InferAmong is its Infer, given
+// also others, the directory of each file another registered Inferrer's
+// Manifests names, so that a directory it names as holding such source
+// holds no project of another language the index reads either. The
+// inference of package index asks it in place of Infer.
+type InferrerAmong interface {
+	InferAmong(files, others []string) Inferred
+}
+
 // Inferred is what one language's rule found under a root: its units, and
 // each path it left out with why.
 type Inferred struct {
@@ -23,12 +33,15 @@ type Inferred struct {
 
 // Unit is one inferred unit: its path, the directory its modules start at,
 // and the top-level module names it owns, as a configuration declares a
-// unit; and the manifest and the words of the rule it came from, for the
-// line that names it.
+// unit; the manifest and the words of the rule it came from, for the line
+// that names it; and whether it yields: a unit the rule ranks below those
+// it always keeps, which, when the file has no room for every unit, gives
+// way first, the last in the file's order first, and is left out, named.
 type Unit struct {
 	Path, ModRoot string
 	Modules       []string
 	From, Rule    string
+	Yields        bool
 }
 
 // Left is a path a rule left out, and why, for a person to read and then
@@ -67,6 +80,12 @@ const (
 	// LeftEnvironment is a directory a language's tool installed packages
 	// into: its files are other projects' modules, not this one's source.
 	LeftEnvironment = "an environment a tool installed packages into"
+	// LeftNameTaken is a unit that yields whose top-level module another
+	// unit already owns: the index holds one owner for each module name.
+	LeftNameTaken = "a module name another unit already owns"
+	// LeftNoProject is source in no project: no manifest at or above it
+	// marks one.
+	LeftNoProject = "source in no project"
 )
 
 // Inferrers is the registered resolvers that are Inferrers, in the order

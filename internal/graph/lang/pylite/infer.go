@@ -2,6 +2,8 @@ package pylite
 
 import (
 	"cmp"
+	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -9,27 +11,68 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 )
 
-// Manifests is the files that mark a Python project.
-func (Resolver) Manifests() []string { return []string{"pyproject.toml", "setup.cfg", "setup.py"} }
+// Manifests is the files that mark a Python project, those Fallbacks names
+// last.
+func (Resolver) Manifests() []string {
+	return []string{"pyproject.toml", "setup.cfg", "setup.py", "requirements.txt", "Pipfile"}
+}
 
-// Infer is Python's units under a root with no configuration, by the layout
-// alone (no manifest is parsed): a directory holding a manifest is a
-// project; a project inside another is left out, named. A project's modules
-// start at its src directory when that holds a package (a directory with an
-// __init__.py), else at the project's own directory; each package there is
-// a unit owning the module of its name. A top-level module file and a
-// directory of .py files with no __init__.py there are left out, named, for
-// a person to add by hand, and so, when the modules start at src, is each
-// .py file and each directory of them outside it. Each reason is one of
-// package lang's kinds, then what this rule checked.
-func (r Resolver) Infer(files []string) lang.Inferred {
-	ms := r.Manifests()
-	from := map[string]string{} // a project's directory: its first manifest
+// Fallbacks is the manifests that mark a project only where no other does:
+// one marks a project at its directory only when no other of Manifests is
+// at, above or below that directory and no fallback manifest above it marks
+// one, decided from the root down. So a requirements.txt beside a package,
+// or at the root of a repository of pyproject.toml projects, marks none.
+func (Resolver) Fallbacks() []string { return []string{"requirements.txt", "Pipfile"} }
+
+// Infer is InferAmong with no project of another language: a .py file in
+// no project is then named under the shallowest directory above it that
+// holds no Python project.
+func (r Resolver) Infer(files []string) lang.Inferred { return r.InferAmong(files, nil) }
+
+// InferAmong is Python's units under a root with no configuration, by the
+// layout alone (no manifest is parsed): a directory holding a manifest is a
+// project, one Fallbacks names only as it says; a project inside another is
+// left out, named; and a file belongs to the nearest project at or above
+// it. A project's modules start at its src directory when that holds a
+// package (a directory with an __init__.py), else at the project's own
+// directory, and each name there that a module is imported by is a unit
+// owning that module: a package, a directory of .py files with no
+// __init__.py directly in it, and a .py file but the setup.py manifest and
+// an __init__.py, which no import names. When the modules start at src, so
+// is each such name outside it, its modules starting at the project's
+// directory. The packages of the projects no fallback marks come first;
+// every other unit yields (lang.Unit.Yields), is left out, named, when its
+// directory is one a default pytest run does not enter (pytestSkipped), and,
+// in path order, is left out, naming the owner, when another unit already
+// owns its module. Each .py file in no project is left out under the
+// shallowest directory above it that holds no project, of Python or of
+// another language the index reads (others, the directory of each of that
+// language's manifests: lang.InferrerAmong), or by itself when each one
+// above it holds one. Each reason is one of package lang's kinds, then what
+// this rule checked, but leftPytestSkip, which is pytest's rule in its own
+// words.
+func (r Resolver) InferAmong(files, others []string) lang.Inferred {
+	strong, weak := map[string]string{}, map[string]string{} // a directory: its first manifest of the kind
 	for _, f := range files {
-		d := path.Dir(f)
-		if slices.Contains(ms, path.Base(f)) && (from[d] == "" || f < from[d]) {
-			from[d] = f
+		name := path.Base(f)
+		if !slices.Contains(r.Manifests(), name) {
+			continue
 		}
+		at := strong
+		if slices.Contains(r.Fallbacks(), name) {
+			at = weak
+		}
+		if d := path.Dir(f); at[d] == "" || f < at[d] {
+			at[d] = f
+		}
+	}
+	from := maps.Clone(strong) // a project's directory: the manifest that marks it
+	near := holders(strong)    // each directory at or above one holding a manifest no fallback
+	for _, d := range slices.SortedFunc(maps.Keys(weak), shallowFirst) {
+		if _, ok := projectAt(path.Dir(d), from); near[d] || ok && d != "." {
+			continue
+		}
+		from[d] = weak[d]
 	}
 	owned := map[string][]string{} // a project's directory: the files it owns
 	for _, f := range files {
@@ -38,13 +81,20 @@ func (r Resolver) Infer(files []string) lang.Inferred {
 		}
 	}
 	var got lang.Inferred
+	var units []lang.Unit
 	for p, m := range from {
 		if _, ok := projectAt(path.Dir(p), from); ok && p != "." {
 			got.Left = append(got.Left, lang.Left{Path: p, Why: lang.LeftNested})
 			continue
 		}
-		inferProject(p, m, owned[p], &got)
+		units = append(units, inferProject(p, m, owned[p], strong[p] == "")...)
 	}
+	units, skipped := pytestOut(units)
+	units, taken := guard(units)
+	got.Units = units
+	got.Left = append(got.Left, skipped...)
+	got.Left = append(got.Left, taken...)
+	got.Left = append(got.Left, r.noProject(files, from, weak, others)...)
 	slices.SortFunc(got.Units, func(a, b lang.Unit) int { return strings.Compare(a.Path, b.Path) })
 	slices.SortFunc(got.Left, func(a, b lang.Left) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Why, b.Why))
@@ -67,20 +117,53 @@ func projectAt(dir string, from map[string]string) (string, bool) {
 	}
 }
 
-// What this rule checked, in Python's terms, for the reasons whose kind
-// alone would not say it.
+// holders is each directory dirs holds as a key and each directory above
+// one, "." among them.
+func holders(dirs map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for k := range dirs {
+		for d := k; !out[d]; d = path.Dir(d) {
+			out[d] = true
+			if d == "." || d == "/" {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// shallowFirst orders directories by depth, then by name, so each is
+// decided after every directory above it.
+func shallowFirst(a, b string) int {
+	return cmp.Or(cmp.Compare(depth(a), depth(b)), strings.Compare(a, b))
+}
+
+// depth is how many names below the root dir lies, "." being 0.
+func depth(dir string) int {
+	if dir == "." {
+		return 0
+	}
+	return strings.Count(dir, "/") + 1
+}
+
+// The words of an inferred unit's rule: its shape, then its place.
 const (
-	notPackageChecked  = " (.py files under it and no __init__.py directly in it)"
-	outsideDirChecked  = " (.py files in it, and the project's modules start at src)"
-	outsideFileChecked = " (a .py file, and the project's modules start at src)"
+	shapePackage = "a package (a directory holding __init__.py)"
+	shapeDir     = "a directory of .py files with no __init__.py directly in it"
+	shapeFile    = "a .py file"
+	placeAt      = "at the project's directory"
+	placeSrc     = "in the project's src directory"
+	placeOutside = "outside the project's src directory"
 )
 
-// inferProject adds to got the units of the project at p, whose first
-// manifest is from, out of files, the files it owns: each package directly
-// under its modules' root is a unit; a module file and a directory of .py
-// files that is no package there are left out, and so, when the modules
-// start at src, is each .py file and each directory of them outside it.
-func inferProject(p, from string, files []string, got *lang.Inferred) {
+// inferProject is the units of the project at p, whose manifest is from,
+// out of files, the files it owns: each name directly under its modules'
+// root that a module is imported by, a package, a directory of .py files
+// that is no package, and a .py file but the setup.py manifest and an
+// __init__.py; and, when the modules start at src, each such name outside
+// src, its modules starting at p. A package under the modules' root yields
+// only when a fallback manifest marks the project; every other unit yields.
+func inferProject(p, from string, files []string, fallback bool) []lang.Unit {
 	rels := make([]string, 0, len(files))
 	src := false
 	for _, f := range files {
@@ -92,46 +175,221 @@ func inferProject(p, from string, files []string, got *lang.Inferred) {
 		parts := strings.Split(rel, "/")
 		src = src || len(parts) == 3 && parts[0] == "src" && parts[2] == "__init__.py"
 	}
-	modRoot, rule := p, "a package (a directory holding __init__.py) at the project's directory"
+	modRoot, place := p, placeAt
 	if src {
-		modRoot, rule = path.Join(p, "src"), "a package (a directory holding __init__.py) in the project's src directory"
+		modRoot, place = path.Join(p, "src"), placeSrc
 	}
-	pkgs, pyDirs := map[string]bool{}, map[string]bool{}
-	outside := map[string]bool{} // the first name of each .py path outside src: true for a directory
+	pkgs, pyDirs, mods := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	outside, outPkg := map[string]bool{}, map[string]bool{} // each first name of a .py path outside src: true for a directory; true for one holding __init__.py
 	for _, rel := range rels {
 		py := strings.HasSuffix(rel, ".py")
 		if src {
 			var ok bool
 			if rel, ok = strings.CutPrefix(rel, "src/"); !ok {
-				if first, _, dir := strings.Cut(rel, "/"); py && rel != "setup.py" {
+				if first, rest, dir := strings.Cut(rel, "/"); py && rel != "setup.py" && rel != "__init__.py" {
 					outside[first] = dir
+					outPkg[first] = outPkg[first] || rest == "__init__.py"
 				}
 				continue
 			}
 		}
 		parts := strings.Split(rel, "/")
 		switch {
-		case len(parts) == 1 && py && (src || rel != "setup.py"):
-			got.Left = append(got.Left, lang.Left{Path: path.Join(modRoot, rel), Why: lang.LeftLooseModule})
+		case len(parts) == 1 && py && (src || rel != "setup.py") && rel != "__init__.py":
+			mods[rel] = true
 		case len(parts) == 2 && parts[1] == "__init__.py":
 			pkgs[parts[0]] = true
 		case len(parts) >= 2 && py:
 			pyDirs[parts[0]] = true
 		}
 	}
+	var us []lang.Unit
+	add := func(root, name, module, shape, place string, yields bool) {
+		us = append(us, lang.Unit{Path: path.Join(root, name), ModRoot: root, Modules: []string{module},
+			From: from, Rule: shape + " " + place, Yields: yields})
+	}
 	for d := range pkgs {
-		got.Units = append(got.Units, lang.Unit{Path: path.Join(modRoot, d), ModRoot: modRoot, Modules: []string{d}, From: from, Rule: rule})
+		add(modRoot, d, d, shapePackage, place, fallback)
 	}
 	for d := range pyDirs {
 		if !pkgs[d] {
-			got.Left = append(got.Left, lang.Left{Path: path.Join(modRoot, d), Why: lang.LeftNotPackage + notPackageChecked})
+			add(modRoot, d, d, shapeDir, place, true)
 		}
+	}
+	for f := range mods {
+		add(modRoot, f, strings.TrimSuffix(f, ".py"), shapeFile, place, true)
 	}
 	for name, dir := range outside {
-		why := outsideFileChecked
-		if dir {
-			why = outsideDirChecked
+		switch {
+		case !dir:
+			add(p, name, strings.TrimSuffix(name, ".py"), shapeFile, placeOutside, true)
+		case outPkg[name]:
+			add(p, name, name, shapePackage, placeOutside, true)
+		default:
+			add(p, name, name, shapeDir, placeOutside, true)
 		}
-		got.Left = append(got.Left, lang.Left{Path: path.Join(p, name), Why: lang.LeftOutsideRoot + why})
 	}
+	return us
+}
+
+// guard is units less each that yields whose module another unit already
+// owns, and those left out, each naming the owner. The units that do not
+// yield come first, so one that yields never displaces one, then those
+// that do, in path order; of two that do not, both stay, as before.
+func guard(units []lang.Unit) ([]lang.Unit, []lang.Left) {
+	slices.SortFunc(units, func(a, b lang.Unit) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), strings.Compare(a.Path, b.Path))
+	})
+	owner := map[string]string{} // a module: the unit that owns it
+	var kept []lang.Unit
+	var left []lang.Left
+	for _, u := range units {
+		m := u.Modules[0]
+		if o, ok := owner[m]; ok && u.Yields {
+			left = append(left, lang.Left{Path: u.Path, Why: lang.LeftNameTaken + " (" + m + ", owned by " + o + ")"})
+			continue
+		}
+		if _, ok := owner[m]; !ok {
+			owner[m] = u.Path
+		}
+		kept = append(kept, u)
+	}
+	return kept, left
+}
+
+// rank is 1 for a unit that yields, 0 for one that does not.
+func rank(u lang.Unit) int {
+	if u.Yields {
+		return 1
+	}
+	return 0
+}
+
+// pytestSkips is the directories a default pytest run does not enter (its
+// norecursedirs, as its fnmatch patterns) that the index's walk enters: the
+// walk already skips dot directories, node_modules, __pycache__ and
+// environments. It is the list read for a unit that yields, and
+// leftPytestSkip names it.
+var pytestSkips = []string{"build", "dist", "venv", "*.egg"}
+
+// leftPytestSkip is why a unit that yields is left out when pytestSkips
+// names its directory.
+const leftPytestSkip = "a directory pytest skips by default (build, dist, venv or a name ending .egg)"
+
+// pytestSkipped reports whether pytestSkips names a directory named name.
+func pytestSkipped(name string) bool {
+	return slices.ContainsFunc(pytestSkips, func(p string) bool {
+		ok, _ := path.Match(p, name) // each pattern is well formed
+		return ok
+	})
+}
+
+// pytestOut is units less each that yields whose directory pytestSkips
+// names, and those left out, named. A file unit's name ends .py, which no
+// pattern matches, so only a directory is left out; a unit that does not
+// yield stays, as before.
+func pytestOut(units []lang.Unit) ([]lang.Unit, []lang.Left) {
+	var kept []lang.Unit
+	var left []lang.Left
+	for _, u := range units {
+		if u.Yields && pytestSkipped(path.Base(u.Path)) {
+			left = append(left, lang.Left{Path: u.Path, Why: leftPytestSkip})
+			continue
+		}
+		kept = append(kept, u)
+	}
+	return kept, left
+}
+
+// What this rule checked for source in no project, after its opener: that
+// no manifest is at or above the path, or, where a fallback one is, why
+// each such marks none, the names from Manifests and Fallbacks in their
+// order. fallbackGlue is the one constant for that case's words.
+const (
+	dirOpener    = ".py files under it"
+	fileOpener   = "a .py file"
+	noneDirGlue  = ", and no %s in it or any directory above it"
+	noneFileGlue = ", and no %s in its directory or any directory above it"
+	fallbackGlue = "; each %s at or above it marks no project, because a %s sits under that manifest's directory"
+)
+
+// noProject is each .py file in no project, left out under the shallowest
+// directory above it that holds no project at or below it, a Python one or
+// one of another language at others, or by itself when each one above it
+// holds one, each path once; so "." is named only where no language's
+// project is anywhere. A manifest at or above such a path that marked a
+// project would put the path in it, so no other than a fallback is there,
+// and a fallback one there marks none only for one below it that is no
+// fallback: the words say which holds.
+func (r Resolver) noProject(files []string, from, weak map[string]string, others []string) []lang.Left {
+	marked := maps.Clone(from) // each directory holding a project of a language the index reads
+	for _, d := range others {
+		if _, ok := marked[d]; !ok {
+			marked[d] = ""
+		}
+	}
+	held := holders(marked)
+	seen := map[string]bool{}
+	var out []lang.Left
+	for _, f := range files {
+		if _, ok := projectAt(path.Dir(f), from); ok || !strings.HasSuffix(f, ".py") {
+			continue
+		}
+		at, top := f, path.Dir(f) // the path named, and the directory its words look from
+		for _, d := range chain(path.Dir(f)) {
+			if !held[d] {
+				at, top = d, d
+				break
+			}
+		}
+		if seen[at] {
+			continue
+		}
+		seen[at] = true
+		fb := slices.ContainsFunc(chain(top), func(d string) bool { return weak[d] != "" })
+		out = append(out, lang.Left{Path: at, Why: lang.LeftNoProject + " (" + r.noProjectChecked(at != f, fb) + ")"})
+	}
+	return out
+}
+
+// noProjectChecked is what noProject checked for a directory or a file,
+// with a fallback manifest at or above it or none.
+func (r Resolver) noProjectChecked(dir, fallback bool) string {
+	opener, none := fileOpener, noneFileGlue
+	if dir {
+		opener, none = dirOpener, noneDirGlue
+	}
+	if !fallback {
+		return opener + fmt.Sprintf(none, orList(r.Manifests()))
+	}
+	var others []string
+	for _, m := range r.Manifests() {
+		if !slices.Contains(r.Fallbacks(), m) {
+			others = append(others, m)
+		}
+	}
+	return opener + fmt.Sprintf(fallbackGlue, orList(r.Fallbacks()), orList(others))
+}
+
+// chain is dir and each directory above it, from "." down.
+func chain(dir string) []string {
+	var out []string
+	for {
+		out = append(out, dir)
+		if dir == "." || dir == "/" {
+			break
+		}
+		dir = path.Dir(dir)
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// orList is names as a person reads a list of them: commas, then "or"
+// before the last.
+func orList(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
