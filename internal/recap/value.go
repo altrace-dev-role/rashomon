@@ -496,8 +496,14 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		return files + "; no test or build is known for this project yet"
 	case verify.RowUnnamedWrite:
 		greens, _ := t.passedFramed(k)
+		call := v.Turn.UnnamedWriteCall
+		if v.Summary.HeldCall > 0 {
+			// Only a green run whose own call may have written after it
+			// fired the row (verify's held bind): that call is the one named.
+			call = v.Summary.HeldCall
+		}
 		s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; " +
-			writtenAfter(v.Turn.UnnamedWriteCall, t.greenAt())
+			writtenAfter(call, t.greenAt())
 		if n := v.Summary.Unread; n > 0 {
 			// The check by file state read every file it could read as the
 			// green runs left them; a folder it could not read alone kept it

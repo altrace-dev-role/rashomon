@@ -42,6 +42,15 @@ type Point struct {
 	// each reads as the record alone. The Stop hook reads it
 	// (hook.TreeStates), as it reads Tree; not encoded.
 	State map[string]StateVerdict `json:"-"`
+	// Listed is the paths of the session's tree (TreeTargets, by Path) that
+	// the point's walk for State lists, whose modification time has a
+	// sub-second part; nil where that walk read none or was not taken. A
+	// time with no sub-second part is left out: a coarse clock may keep it
+	// across a rewrite in the same tick. Only a verdict that reads Same with
+	// no folder skipped is read beside it (vouchOf), where the run's table
+	// and the walk list one set of files with one time each. The Stop hook
+	// reads it with State (hook.TreeStates); not encoded.
+	Listed map[string]bool `json:"-"`
 	// StoreRoot is rashomon's store root, which the caller knows (D173):
 	// integrity's store_touched also names a write the session made under
 	// it, and the raise of one names the store. "" names no store. Not
@@ -327,6 +336,10 @@ type GateState struct {
 	// is green (bind), which the evidence_bound row reads; unknown with no
 	// tree. Not a key: the archive's GateState has none for it (P5A).
 	bound treeBind
+	// vouch is what the check by file state gave bind for the green last run
+	// (vouchOf), kept for the turn's unit rows, which bind that run over each
+	// unit's paths (unitView), so both read one answer. Not a key.
+	vouch vouch
 	// offTurn marks a gate no call of the Stop's turn ran in the project of
 	// (markTurn, card F2): the row, the done verdict and the turn's
 	// record-green point pass over it, and its state stays. Not a key: set
@@ -354,12 +367,24 @@ type GateState struct {
 // UnnamedAfterGreen is whether the gate is green with a call after its green
 // last run that may have written files the record cannot name (UnknownTarget),
 // where the check by file state did not read every listed file as that run
-// left them (stateClears, item 10, rule 8). The gate stays green (D30); a
-// claim read against it is unknown (mapGates), the record-green point does
-// not stand on it (recordGreen), and a finding it would settle reads open
-// (the recap's resolution). The one reading all three take.
+// left them (stateClears, item 10, rule 8); or green with its bind held
+// (heldBind), where the run's own call may have written files after the run.
+// The gate stays green (D30); a claim read against it is unknown (mapGates),
+// the record-green point does not stand on it (recordGreen), and a finding it
+// would settle reads open (the recap's resolution). The one reading all
+// three take.
 func (g *GateState) UnnamedAfterGreen() bool {
-	return g.State == Green && g.UnknownTarget > 0 && !g.stateClears
+	return g.State == Green && g.UnknownTarget > 0 && !g.stateClears || g.heldBind()
+}
+
+// heldBind is whether the gate is green with its bind held (boundHeld): a
+// path of its green run's tree moved, the check by file state would speak
+// for it, and the run's call moved listed files or kept no digest before it
+// ran, so its body may have run a writer after its runner, which no word of
+// its line shows. UnnamedAfterGreen reads it, and the turn's row reads it to
+// name that run's call (TurnSummary).
+func (g *GateState) heldBind() bool {
+	return g.State == Green && g.bound == boundHeld
 }
 
 // Recording is whether the window's record is complete; incomplete recording

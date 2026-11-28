@@ -120,7 +120,7 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 	// the Stop reads it: a change since reads stale, and no table for that
 	// run, or one under another root, reads no state, as before.
 	if root != "" {
-		pt.State = hook.TreeStates(st, sessionID, run, root, time.Now)
+		pt.State, pt.Listed = hook.TreeStates(st, sessionID, run, root, time.Now)
 	}
 	in.UnitOf = stopUnitOf(root)
 	if root != "" {

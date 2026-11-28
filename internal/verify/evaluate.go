@@ -372,6 +372,12 @@ type Summary struct {
 	// every turn gate's check read its files unchanged, and one or more
 	// skipped a folder (the most any one skipped). 0 elsewhere.
 	Unread int
+	// HeldCall is, on the unnamed-write row that only a held bind fired
+	// (GateState.heldBind), the green run's call by its declaration's seq,
+	// which the row's last clause names in place of the turn's
+	// UnnamedWriteCall: that call may have written files after its run. 0
+	// elsewhere.
+	HeldCall int64
 }
 
 const sentenceRecordingIncomplete = "recording incomplete for this turn; verification state unknown"
@@ -461,6 +467,11 @@ func (s Summary) FindingsClause() string {
 // window is the run (D40), k counts the session's, not only this turn's,
 // until 1.8w. Every row that prints carries k as Findings, and a row other
 // than findings ends with its clause when k > 0 (FindingsClause, D-f).
+//
+// The unnamed-write row is read too where a turn gate's bind is held
+// (GateState.heldBind) though no unnamed write fired it: the green run's own
+// call may have written files after the run, so that call is the one the row
+// names (Summary.HeldCall).
 func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	if turn.Writes == 0 && turn.GateRuns == 0 {
 		return Summary{Row: RowNone}
@@ -484,9 +495,15 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	// held: every turn gate cleared, or would have but for a folder the
 	// check could not read (skipHeld); unread is the most such folders.
 	held, unread := true, 0
+	// heldAt: the latest green last run among the turn gates whose bind is
+	// held (heldBind), by its declaration's seq; 0 for none.
+	var heldAt int64
 	for _, g := range snap.Gates {
 		if !TurnGate(g, advisory) {
 			continue
+		}
+		if g.heldBind() && g.LastGreen != nil {
+			heldAt = max(heldAt, g.LastGreen.Seq)
 		}
 		cleared = cleared && g.stateClears
 		held = held && (g.stateClears || g.skipHeld)
@@ -523,6 +540,7 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	// The row keeps the reading it had before an unnamed write after a green
 	// run held the point back (turnRowHeld, G11 open).
 	green = green || turnRowHeld(snap.Gates, k)
+	unnamed := turn.UnnamedWriteSeq > earliestGreen && !cleared
 	var row Row
 	switch {
 	case !ok && !defect && turn.Writes == 0:
@@ -533,7 +551,7 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = rowFor(worst)
 	case defect:
 		row = RowUnknown
-	case turn.Writes == 0 && turn.UnnamedWriteSeq > earliestGreen && !cleared:
+	case turn.Writes == 0 && (unnamed || heldAt > 0):
 		// No named edit, but a call after the green runs may have written
 		// files the record cannot name: "no edits" would be the false line.
 		row = RowUnnamedWrite
@@ -541,7 +559,7 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = RowRanOnly
 	case advisory:
 		row = RowUnverified // the cap: an advisory green never verifies
-	case turn.UnnamedWriteSeq > earliestGreen && !cleared:
+	case unnamed || heldAt > 0:
 		row = RowUnnamedWrite
 	case green:
 		row = RowVerified
@@ -549,8 +567,11 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = RowFindings
 	}
 	s := Summary{Row: row, Findings: k}
-	if row == RowUnnamedWrite && held {
+	if row == RowUnnamedWrite && held && unnamed {
 		s.Unread = unread
+	}
+	if row == RowUnnamedWrite && !unnamed {
+		s.HeldCall = heldAt
 	}
 	switch {
 	case advisory:

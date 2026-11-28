@@ -212,19 +212,27 @@ const stopWalkBudget = 2 * time.Second
 // read. An entry with a skipped folder and nothing changed decides as no
 // entry, and its count reaches the words (verify gates.go). It walks only
 // where a table of the session's is on disk.
-func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, now func() time.Time) map[string]verify.StateVerdict {
+//
+// Each entry carries the call_state of the record whose digest its table
+// matched (StateVerdict.CallSame), and the second value is the session's tree
+// paths the same walk lists with a sub-second time (listedOf,
+// verify.Point.Listed), nil where the first is.
+func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, now func() time.Time) (map[string]verify.StateVerdict, map[string]bool) {
 	if run == nil || sessionID == "" {
-		return nil
+		return nil, nil
 	}
 	names := map[string]bool{}
 	for _, n := range st.TreeStateNames(sessionID) {
 		names[n] = true
 	}
 	if len(names) == 0 {
-		return nil
+		return nil, nil
 	}
 	key := st.Key()
-	type want struct{ id, name, digest string }
+	type want struct {
+		id, name, digest string
+		same             bool
+	}
 	var ws []want
 	for i := range run.Executions {
 		x := &run.Executions[i]
@@ -232,15 +240,16 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 			continue
 		}
 		if n := treestate.FileName(key, treestate.RoleRun, x.ToolUseID); names[n] {
-			ws = append(ws, want{x.ToolUseID, n, *x.TreeState})
+			same := x.CallState != nil && *x.CallState == store.CallStateSame
+			ws = append(ws, want{x.ToolUseID, n, *x.TreeState, same})
 		}
 	}
 	if len(ws) == 0 {
-		return nil
+		return nil, nil
 	}
 	w, root, ok := TreeWalk(key, cwd, now, stopWalkBudget)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	rk := treestate.RootKey(key, root)
 	out := make(map[string]verify.StateVerdict, len(ws))
@@ -261,7 +270,49 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 			Skipped:    treestate.Unread(then.Skipped, w.Skipped),
 			SkippedRun: len(then.Skipped),
 			SkippedNow: len(w.Skipped),
+			CallSame:   e.same,
 		}
+	}
+	return out, listedOf(verify.TreeTargets(run), root, w)
+}
+
+// listedOf is the Path of each of targets, the session's tree
+// (verify.TreeTargets), whose file w, the walk of root, lists with a
+// modification time that has a sub-second part; nil for none. A target's
+// file is placed under root by its folder with links resolved, as root's are
+// (baseline.Resolve), so a file named under a linked folder is found; a file
+// that is itself a link is not, as the walk lists none. A time with no
+// sub-second part is left out, as a coarse clock may keep it across a
+// rewrite in the same tick.
+func listedOf(targets []verify.TreeTarget, root string, w treestate.Walked) map[string]bool {
+	if len(targets) == 0 || len(w.Rels) == 0 {
+		return nil
+	}
+	index := make(map[string]int, len(w.Rels))
+	for i, rel := range w.Rels {
+		index[rel] = i
+	}
+	dirs := map[string]string{}
+	var out map[string]bool
+	for _, tg := range targets {
+		dir := filepath.Dir(tg.File)
+		resolved, seen := dirs[dir]
+		if !seen {
+			resolved = baseline.Resolve(dir)
+			dirs[dir] = resolved
+		}
+		rel, err := filepath.Rel(root, filepath.Join(resolved, filepath.Base(tg.File)))
+		if err != nil || !filepath.IsLocal(rel) {
+			continue
+		}
+		i, ok := index[filepath.ToSlash(rel)]
+		if !ok || w.Table[i].Mod%int64(time.Second) == 0 {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]bool, len(targets))
+		}
+		out[tg.Path] = true
 	}
 	return out
 }

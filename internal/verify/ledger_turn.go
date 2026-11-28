@@ -150,8 +150,10 @@ func owedWrite(g *GateState, x *write, w Window) bool {
 // the unit was written since. Where g is decided by its writes and its tree
 // (written since, moved, green), the unit is stale where it was written since
 // the green, else its tree is bound over its own paths (bind), so a named
-// write to another unit after the green moves none of its. Reason stays g's,
-// and no row reads it.
+// write to another unit after the green moves none of its. The bind takes
+// the gate's vouch (GateState.vouch), so a path the check by file state
+// speaks for moves none, and a held bind reads green, as the gate's own row
+// reads it. Reason stays g's, and no row reads it.
 func unitView(g *GateState, mine []write, unnamed []int64, at int64, tree map[string]*string) (GateState, bool) {
 	v := *g
 	ref := g.LastRun
@@ -173,7 +175,7 @@ func unitView(g *GateState, mine []write, unnamed []int64, at int64, tree map[st
 	case g.State == Green, g.State == Stale && (g.Reason == WritesAfterGreen || g.Reason == StaleForeign):
 		bound := boundUnknown
 		if g.LastGreen != nil && g.LastRun != nil && g.LastGreen.Seq == g.LastRun.Seq {
-			bound = bind(mine, unnamed, g.root, g.LastGreen.Seq, at, tree)
+			bound = bind(mine, unnamed, g.root, g.LastGreen.Seq, at, tree, g.vouch)
 		}
 		v.State = Green
 		if len(counted) > 0 || bound == boundOwn || bound == boundForeign {

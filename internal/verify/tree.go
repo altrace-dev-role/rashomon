@@ -16,9 +16,14 @@ import (
 // Stop hook reads (TreeTargets, then Point.Tree), since verify reads no file.
 // The evidence is bound where the two agree on every path of the run's tree,
 // compared path by path: nothing stores a digest of the pairs, so one would
-// add a hash and say less. Content only: HEAD is no part of it, so the
-// session's own commit after a green run is not an edit (D140 F2, a PF-PG6
-// deviation). The paths are the relevant ones writtenSince counts (F3).
+// add a hash and say less. A path where they differ is bound too where the
+// check by file state speaks for it (vouch): the run's own table reads the
+// same at the point, its call moved no listed file, and the point's walk
+// lists the path with a sub-second time, so the files now are the files as
+// the run's own call left them, and the path changed before the run, not
+// after it. Content only: HEAD is no part of it, so the session's own commit
+// after a green run is not an edit (D140 F2, a PF-PG6 deviation). The paths
+// are the relevant ones writtenSince counts (F3).
 
 // MaxTreeFiles is the most relevant paths a session's tree binds (D140): over
 // it TreeTargets names none, the Stop reads no file, and the tree is unknown.
@@ -92,10 +97,17 @@ func TreeTargets(run *store.Run) []TreeTarget {
 // the files read at both and Gone is 0: a file one walk listed and the other
 // did not decides nothing. Same does not read Skipped, so a count refuses
 // nothing by itself; a count over 0 clears nothing (stateClears).
+//
+// CallSame is the call_state of the record that holds the table's digest, the
+// run's post's execution: true where it is same (rule 9), the digest the
+// call's PreToolUse kept being the table's, so the call moved no listed file;
+// false where the record has no call_state, or another word. The vouch reads
+// it (vouchOf), and nothing else does.
 type StateVerdict struct {
 	Changed                         []string
 	Gone                            int
 	Skipped, SkippedRun, SkippedNow int
+	CallSame                        bool
 }
 
 // Same reports a reading with no file changed and none gone.
@@ -127,7 +139,41 @@ const (
 	boundMet                     // every path of the run's tree reads as it did
 	boundOwn                     // a path moved, and the session wrote unnamed since the run
 	boundForeign                 // a path moved, and nothing in the session's record wrote since
+	// boundHeld: no path moved but one the check by file state would speak
+	// for (vouch) where the run's call moved listed files or kept no digest
+	// before it ran: its body may have written them after its runner read
+	// them, which no word of its line shows. Every reader reads it as
+	// unknown, but the platform judge, which reads it as a move; and the gate
+	// carries the unnamed-write caution (GateState.heldBind).
+	boundHeld
 )
+
+// vouch is what the check by file state gives bind for one green run's
+// paths that moved against its tree: same, the point's verdict for the run
+// reads Same with no folder skipped at either walk, and the run has an
+// execution seq; call, the run's call moved no listed file
+// (StateVerdict.CallSame); inCall, an unnamed write landed while that call
+// was in flight (unnamedInCall); listed, the paths the point's walk lists
+// with a sub-second time (Point.Listed). The zero vouch speaks for no path.
+type vouch struct {
+	same, call, inCall bool
+	listed             map[string]bool
+}
+
+// vouchOf is r's vouch at pt from v, the point's verdict for r (stateAt),
+// with unnamed and at as bind takes them; the zero vouch where pt, v or r is
+// nil. One reading of the table: v is the verdict the caller already holds.
+func vouchOf(pt *Point, v *StateVerdict, r *gateRun, unnamed []int64, at int64) vouch {
+	if pt == nil || v == nil || r == nil {
+		return vouch{}
+	}
+	return vouch{
+		same:   v.Same() && v.SkippedRun == 0 && v.SkippedNow == 0 && r.ExecSeq != nil,
+		call:   v.CallSame,
+		inCall: unnamedInCall(unnamed, r, at),
+		listed: pt.Listed,
+	}
+}
 
 // bind is the green run declared at ref against tree, the claim point's
 // (Point.Tree), with writes in seq order and the unnamed writes' seqs. A
@@ -138,7 +184,16 @@ const (
 // move beside an unnamed write in (ref, at] is the session's own, else
 // foreign; writes the session named are writtenSince's, above this. The
 // run's tree is the files it covers, root's (covers, STALE-COVER1).
-func bind(writes []write, unnamed []int64, root string, ref, at int64, tree map[string]*string) treeBind {
+//
+// vc speaks for a path whose sha differs, never for one the point reads nil:
+// where vc is same and lists the path, the run's table holds the file as the
+// run's call left it and the point reads that table, so the change came
+// before the run. Where the call moved no listed file and no unnamed write
+// landed in it, the path reads as it did; with such a write, unknown, and
+// the unnamed-write caution holds as before; where the call moved listed
+// files or kept no digest, held. A move decides over held, and held over
+// unknown.
+func bind(writes []write, unnamed []int64, root string, ref, at int64, tree map[string]*string, vc vouch) treeBind {
 	if tree == nil {
 		return boundUnknown
 	}
@@ -151,14 +206,20 @@ func bind(writes []write, unnamed []int64, root string, ref, at int64, tree map[
 			run[*w.Path] = w.SHA
 		}
 	}
-	moved, known := false, true
+	moved, held, known := false, false, true
 	for p, sha := range run {
 		now, ok := tree[p]
 		switch {
 		case sha == nil || !ok:
 			known = false
-		case now == nil || *now != *sha:
+		case now != nil && *now == *sha:
+			// reads as it did
+		case now == nil || !vc.same || !vc.listed[p]:
 			moved = true
+		case !vc.call:
+			held = true
+		case vc.inCall:
+			known = false
 		}
 	}
 	switch {
@@ -166,6 +227,8 @@ func bind(writes []write, unnamed []int64, root string, ref, at int64, tree map[
 		return boundOwn
 	case moved:
 		return boundForeign
+	case held:
+		return boundHeld
 	case !known:
 		return boundUnknown
 	}

@@ -64,9 +64,10 @@ const (
 //
 // pt is the claim point, nil for one that read no file: with its Tree, a
 // green last run whose tree moved since, by the session's unnamed write or by
-// no write of its own, is Stale (bind, tree.go); with its State, a green last
-// run whose listed files moved since is Stale too, and one whose files all
-// stand as it left them reads no unnamed write after it (item 10).
+// no write of its own, is Stale (bind, tree.go), but where the check by file
+// state speaks for the move (vouch, from State and Listed); with its State,
+// a green last run whose listed files moved since is Stale too, and one whose
+// files all stand as it left them reads no unnamed write after it (item 10).
 //
 // keys is classify's: a family's root, the project whose files it covers, is
 // its last run's at the point (card STALE-COVER1); a write outside it counts
@@ -374,11 +375,15 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 			f.counted = append(f.counted, w)
 		}
 	}
+	var vc vouch
 	if f.green == f.last {
-		f.bound = bind(writes, unnamed, root, f.green.Seq, at, pt.treeAt())
+		// The verdict first: the vouch is built from the one the state rows
+		// read (stateMoved, stateClears), never from a second reading.
 		if v, ok := pt.stateAt(f.green.ToolUseID); ok {
 			f.state = &v
 		}
+		vc = vouchOf(pt, f.state, f.green, unnamed, at)
+		f.bound = bind(writes, unnamed, root, f.green.Seq, at, pt.treeAt(), vc)
 	}
 	g := GateState{
 		Gate:             learnedGateID(kind, k),
@@ -392,6 +397,7 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		LastRun:          runRef(f.last),
 		WritesSinceGreen: len(f.counted),
 		bound:            f.bound,
+		vouch:            vc,
 		root:             root,
 	}
 	if f.green == f.last {

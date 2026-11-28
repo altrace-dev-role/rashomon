@@ -222,11 +222,13 @@ func exitUnmasked(g *GateState) []obRow {
 var exitUnmaskedHidden = []obRow{{Stale, ObligationUnmet, citeRun}}
 
 // evidenceBound is the evidence_bound row's table for g (PF-PG6, INV-14):
-// met, citing the green run, where its tree reads as it did at the point;
-// unmet where the session wrote since that run, named or unnamed beside a
-// moved tree (writes_after_green); otherwise unknown, with no evidence: no
-// tree at the point, a sha either side lacks, a foreign edit (stale_foreign,
-// INV-2), or no green last run to bind.
+// met, citing the green run, where its tree reads as it did at the point, or
+// as the run's own call left it where the check by file state speaks for a
+// path that moved before the run (vouch, tree.go); unmet where the session
+// wrote since that run, named or unnamed beside a moved tree
+// (writes_after_green); otherwise unknown, with no evidence: no tree at the
+// point, a sha either side lacks, a foreign edit (stale_foreign, INV-2), a
+// held bind (boundHeld), or no green last run to bind.
 func evidenceBound(g *GateState) []obRow {
 	switch {
 	case g.State == Green && g.bound == boundMet:

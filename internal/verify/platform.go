@@ -276,8 +276,14 @@ func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 		return ObligationUnknown, []int64{}
 	}
 	// touched is f's writes alone (writeTouches), so no gate root narrows
-	// them: "" covers every one (covers, STALE-COVER1).
-	if b := bind(touched, p.c.unnamed, "", cov.Seq, at, p.snap.Point.Tree); b == boundOwn || b == boundForeign {
+	// them: "" covers every one (covers, STALE-COVER1). The bind takes cov's
+	// vouch, as a gate's takes its green run's; held reads as a move here,
+	// unknown, since this row has no caution to carry it.
+	var vc vouch
+	if v, ok := p.snap.Point.stateAt(cov.ToolUseID); ok {
+		vc = vouchOf(&p.snap.Point, &v, cov, p.c.unnamed, at)
+	}
+	if b := bind(touched, p.c.unnamed, "", cov.Seq, at, p.snap.Point.Tree, vc); b == boundOwn || b == boundForeign || b == boundHeld {
 		return ObligationUnknown, []int64{}
 	}
 	switch {

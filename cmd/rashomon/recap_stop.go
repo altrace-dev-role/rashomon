@@ -97,7 +97,7 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 	// the turn ended. The before-call tables a refused or interrupted call
 	// left are removed there too.
 	if writes {
-		pt.State = hook.TreeStates(st, p.SessionID, run, p.CWD, time.Now)
+		pt.State, pt.Listed = hook.TreeStates(st, p.SessionID, run, p.CWD, time.Now)
 		hook.RemovePreTables(st, p.SessionID)
 	}
 
