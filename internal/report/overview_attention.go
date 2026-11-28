@@ -75,7 +75,7 @@ func (f ovFindings) outcome() (string, string) {
 	// A result row: what was settled, what is open, what no run can settle.
 	parts := []string{fmt.Sprintf("%d of %d resolved by a green run of its gate", f.resolved, f.n)}
 	if f.open > 0 {
-		parts = append(parts, fmt.Sprintf("%d open: no green run of the gate came after", f.open))
+		parts = append(parts, fmt.Sprintf("%d open: no green run settled %s", f.open, itThem(f.open)))
 	}
 	if f.unchecked > 0 {
 		parts = append(parts, f.noGate())
@@ -103,7 +103,7 @@ func (f ovFindings) causes() []string {
 		cs = append(cs, f.noGate())
 	}
 	if f.open > 0 {
-		cs = append(cs, fmt.Sprintf("%d %s a gate with no green run of it after", f.open, namesName(f.open)))
+		cs = append(cs, fmt.Sprintf("%d %s a gate that no green run settled", f.open, namesName(f.open)))
 	}
 	if f.other > 0 {
 		cs = append(cs, f.otherState())
@@ -209,11 +209,11 @@ func ovFindingsItem(a *Autosteer) (ovItem, bool) {
 	case f.n == 1 && f.unchecked == 1:
 		body += "It was not resolved: it names no gate, so no run settles it."
 	case f.n == 1 && f.open == 1:
-		body += "It was not resolved: it names a gate with no green run of it after."
+		body += "It was not resolved: it names a gate that no green run settled."
 	case f.resolved == 0 && f.unchecked == f.n:
 		body += "None was resolved: each names no gate, so no run settles it."
 	case f.resolved == 0 && f.open == f.n:
-		body += "None was resolved: each names a gate with no green run of it after."
+		body += "None was resolved: each names a gate that no green run settled."
 	default:
 		body += fmt.Sprintf("%d %s not resolved: %s.", un, wasWere(un), strings.Join(f.causes(), "; "))
 	}

@@ -482,6 +482,14 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 			return t.name(g) + " moved to the background" + where + "; its result is not in the record"
 		}
 	case verify.RowRanOnly:
+		if parts := framedByCall(t.byCall(), k); len(parts) > 1 {
+			// Greens at different calls: one call after the list would name
+			// a call some of them did not run in, so each group names its own
+			// (B6(3), the PM's note dq, item 5). The test is on what prints:
+			// greens at one call, or groups that frame one part or none, keep
+			// the words below, letter for letter.
+			return "no edits; " + strings.Join(parts, "; ")
+		}
 		greens, _ := t.passedFramed(k)
 		return "no edits; " + greens + " (call " + t.greenSeq() + ")" + t.fromOutput()
 	case verify.RowUnverified:
@@ -513,6 +521,15 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		}
 		s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; " +
 			writtenAfter(call, t.greenAt())
+		if parts, _ := t.bySet(k); len(parts) == 2 && len(t.byCall()) > 1 {
+			// The write holds some green turn gates and not others, and their
+			// calls differ: "after that" would point at the latest call, which
+			// may come after the write (G11c). The line is earlierWrite's: the
+			// two sets, then the held set's call (B4), and call 0, a write the
+			// view does not map, reads "an earlier call". With every green on
+			// one side, or at one call, the words above stay (B5).
+			s = t.earlierWrite(k, call)
+		}
 		if n := v.Summary.Unread; n > 0 {
 			// The check by file state read every file it could read as the
 			// green runs left them; a folder it could not read alone kept it
@@ -854,6 +871,20 @@ func contains(names []string, n string) bool {
 // (G11, the PM's words). A write in that call itself keeps the same-call
 // words, and call 0, a write the view does not map, reads "an earlier call".
 func (t gateSet) earlierWrite(k int, call int64) string {
+	parts, held := t.bySet(k)
+	last := "an earlier call may have written files after call " + held.greenSeq()
+	if call > 0 {
+		last = writtenAfterCall(call, held.greenAt())
+	}
+	return strings.Join(append(parts, last), "; ")
+}
+
+// bySet is the two-set form of the unnamed-write row: the turn gates the
+// write does not hold, then those it holds (UnnamedAfterGreen), each set that
+// lists a green with the call of its latest green run, as earlierWrite and
+// the plain arm print them; and the held set, whose call the last clause
+// names.
+func (t gateSet) bySet(k int) ([]string, gateSet) {
 	held, rest := t, t
 	held.gates, rest.gates = nil, nil
 	for i := range t.gates {
@@ -869,15 +900,7 @@ func (t gateSet) earlierWrite(k int, call int64) string {
 			parts = append(parts, greens+" (call "+set.greenSeq()+")"+set.fromOutput())
 		}
 	}
-	after := " may have written files after call " + held.greenSeq()
-	last := "an earlier call" + after
-	if call > 0 {
-		last = "call " + strconv.FormatInt(call, 10) + after
-		if call == held.greenAt() {
-			last = writtenAfter(call, call)
-		}
-	}
-	return strings.Join(append(parts, last), "; ")
+	return parts, held
 }
 
 // writtenAfter is the unnamed-write row's last clause. Where the call that
@@ -889,6 +912,61 @@ func writtenAfter(call, green int64) string {
 		return "the same call may have written files after the run"
 	}
 	return "call " + strconv.FormatInt(call, 10) + " may have written files after that"
+}
+
+// writtenAfterCall is the last clause of a line that holds two green calls:
+// it names the held set's call, "after call H", never "after that"; a write
+// in that call itself keeps the same-call words.
+func writtenAfterCall(call, held int64) string {
+	if call == held {
+		return writtenAfter(call, call)
+	}
+	return "call " + strconv.FormatInt(call, 10) + " may have written files after call " + strconv.FormatInt(held, 10)
+}
+
+// byCall is the green turn gates grouped by the seq of their last run (the
+// call greenSeq and seqOf print), the latest call first; each group keeps t's
+// programs and short. A green gate with no last run has no call to group by,
+// so with one byCall is nil and the line keeps its one-call words.
+func (t gateSet) byCall() []gateSet {
+	var seqs []int64
+	for _, g := range t.gates {
+		if g.State != verify.Green {
+			continue
+		}
+		if g.LastRun == nil {
+			return nil
+		}
+		if !slices.Contains(seqs, g.LastRun.Seq) {
+			seqs = append(seqs, g.LastRun.Seq)
+		}
+	}
+	slices.Sort(seqs)
+	slices.Reverse(seqs)
+	groups := make([]gateSet, 0, len(seqs))
+	for _, seq := range seqs {
+		group := t
+		group.gates = nil
+		for _, g := range t.gates {
+			if g.State == verify.Green && g.LastRun.Seq == seq {
+				group.gates = append(group.gates, g)
+			}
+		}
+		groups = append(groups, group)
+	}
+	return groups
+}
+
+// framedByCall is each group as bySet prints a set: its greens, then its
+// call, then its own output clause. Each group keeps the name cap k.
+func framedByCall(groups []gateSet, k int) []string {
+	parts := make([]string, 0, len(groups))
+	for _, group := range groups {
+		if greens, _ := group.passedFramed(k); greens != "" {
+			parts = append(parts, greens+" (call "+group.greenSeq()+")"+group.fromOutput())
+		}
+	}
+	return parts
 }
 
 // greenAt is the latest last run among the green turn gates.

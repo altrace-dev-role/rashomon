@@ -348,7 +348,11 @@ func writeFindings(b *bytes.Buffer, fs []AutosteerFinding) {
 }
 
 // findingText is one finding: its title and seq, the gate it names, and
-// whether a green run of that gate came after it.
+// whether a green run of that gate came after it. An open finding whose gate
+// was green after it says why that run did not settle it, by its cause
+// (recap's CauseHeld and CauseStale; report does not import recap), naming
+// the run's call, never "that" (the PM's note dq, item 1); any other open
+// finding keeps the words for no green run after it.
 func findingText(f AutosteerFinding) string {
 	s := f.Title + " at #" + strconv.FormatInt(f.Seq, 10)
 	if f.Gate != "" {
@@ -358,6 +362,15 @@ func findingText(f AutosteerFinding) string {
 	case "resolved":
 		return s + ", resolved by #" + strconv.FormatInt(f.ResolvedBy, 10) + " green"
 	case "open":
+		if f.GreenSeq > 0 {
+			green := strconv.FormatInt(f.GreenSeq, 10)
+			switch f.Cause {
+			case "held":
+				return s + ", not resolved: green at #" + green + ", but a call may have written files after #" + green
+			case "stale":
+				return s + ", not resolved: green at #" + green + ", but files changed after #" + green
+			}
+		}
 		return s + ", not resolved: no green run of it after"
 	}
 	return s + ", no gate named, so no run settles it"

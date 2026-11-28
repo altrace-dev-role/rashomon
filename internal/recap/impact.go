@@ -36,21 +36,39 @@ type FindingState string
 const (
 	// FindingResolved: the gate the line names has a green run after Seq.
 	FindingResolved FindingState = "resolved"
-	// FindingOpen: the line names a gate and none of its runs after Seq is
-	// green.
+	// FindingOpen: the line names a gate and no green run of it after Seq
+	// settles it: none of its runs after Seq is green, or one was and the
+	// gate is stale now or held by a write after it (FindingCause).
 	FindingOpen FindingState = "open"
 	// FindingUnchecked: the line names no gate, so no run can settle it.
 	FindingUnchecked FindingState = "unchecked"
 )
 
+// FindingCause is why an open finding whose gate had a green run after it is
+// not resolved; "" for every other finding.
+type FindingCause string
+
+const (
+	// CauseHeld: the gate is green after Seq, but a call after that green run
+	// may have written files nothing cleared (UnnamedAfterGreen).
+	CauseHeld FindingCause = "held"
+	// CauseStale: the gate was green after Seq and is stale now: a file
+	// changed after that green run.
+	CauseStale FindingCause = "stale"
+)
+
 // FindingRef is one finding a steer line raised. Seq is the line's last
 // evidence seq (its after_seq with none); ResolvedBy is the seq of the green
-// run that resolved it, 0 unless the state is resolved. Event is the hook
-// event that carried the line (MistakesOf reads it).
+// run that resolved it, 0 unless the state is resolved. Cause is why an open
+// finding's later green run did not settle it, and GreenSeq that run's seq;
+// "" and 0 unless the finding is open with a cause. Event is the hook event
+// that carried the line (MistakesOf reads it).
 type FindingRef struct {
 	ID, Pattern, Gate, Event string
 	Seq, ResolvedBy          int64
 	State                    FindingState
+	Cause                    FindingCause
+	GreenSeq                 int64
 }
 
 // CheckRef is one expected evidence row of the task at the Stop: its kind,
@@ -235,7 +253,7 @@ func findingOf(v verify.StopView, b []byte, out []jsonscan.Span, id, pat string)
 	if ev := seqs(b, out[lkEvidence]); len(ev) > 0 {
 		f.Seq = slices.Max(ev)
 	}
-	f.State, f.ResolvedBy = resolution(v, f, gateKey(pat, text(b, out[lkKey])))
+	f.State, f.ResolvedBy, f.Cause, f.GreenSeq = resolution(v, f, gateKey(pat, text(b, out[lkKey])))
 	return f
 }
 
@@ -288,9 +306,15 @@ func gateKey(pat, key string) string {
 // the report may understate and never overstates. A green run with an
 // unnamed write after it that nothing cleared settles nothing either
 // (UnnamedAfterGreen): the record-green point does not stand on it.
-func resolution(v verify.StopView, f FindingRef, key string) (FindingState, int64) {
+//
+// It also returns why an open finding's gate, green after it, did not settle
+// it, with that green run's seq: CauseHeld for the guard, CauseStale for a
+// gate stale now; "" and 0 where no single gate matched, none of its runs
+// after the finding is green, or the gate is in any other state. The tests
+// run in the order they always ran, so a finding's state is the one it had.
+func resolution(v verify.StopView, f FindingRef, key string) (FindingState, int64, FindingCause, int64) {
 	if f.Gate == "" {
-		return FindingUnchecked, 0
+		return FindingUnchecked, 0, "", 0
 	}
 	var match *verify.GateState
 	n := 0
@@ -308,13 +332,19 @@ func resolution(v verify.StopView, f FindingRef, key string) (FindingState, int6
 			}
 		}
 	}
-	if n != 1 || match.LastGreen == nil || match.LastGreen.Seq <= f.Seq || match.State != verify.Green {
-		return FindingOpen, 0
+	if n != 1 || match.LastGreen == nil || match.LastGreen.Seq <= f.Seq {
+		return FindingOpen, 0, "", 0
+	}
+	if match.State != verify.Green {
+		if match.State == verify.Stale {
+			return FindingOpen, 0, CauseStale, match.LastGreen.Seq
+		}
+		return FindingOpen, 0, "", 0
 	}
 	if match.UnnamedAfterGreen() {
-		return FindingOpen, 0
+		return FindingOpen, 0, CauseHeld, match.LastGreen.Seq
 	}
-	return FindingResolved, match.LastGreen.Seq
+	return FindingResolved, match.LastGreen.Seq, "", 0
 }
 
 // number is a number value's integer, 0 for any other kind.

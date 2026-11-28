@@ -42,10 +42,10 @@ func TestRPT1e_FindingsMixAndOpenGate(t *testing.T) {
 	a.Findings[2].State, a.Findings[2].Gate = "open", "go test"
 	out := ovRender(t, rep)
 	ovHas(t, "mixed", out,
-		"\nOutcome verified           !  1 of 4 resolved by a green run of its gate; 2 open: no green run of\n"+
-			"                              the gate came after; 1 names no gate, so no run settles it.\n",
+		"\nOutcome verified           !  1 of 4 resolved by a green run of its gate; 2 open: no green run\n"+
+			"                              settled them; 1 names no gate, so no run settles it.\n",
 		"\n    AutoSteer recorded 4 findings. 3 were not resolved: 1 names no gate, so no run settles it; 2\n"+
-			"    name a gate with no green run of it after.\n",
+			"    name a gate that no green run settled.\n",
 		"\n    Evidence         Calls #112, #260, #334\n",
 		"\nRecorded the whole session, and AutoSteer sent the agent 5 notes: 4 record checks and 1 preflight. 3\n"+
 			"of the 4 findings were not resolved.\n",

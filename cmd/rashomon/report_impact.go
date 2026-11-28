@@ -156,7 +156,7 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	}
 	for _, f := range im.Findings {
 		a.Findings = append(a.Findings, report.AutosteerFinding{ID: f.ID, Pattern: f.Pattern, Title: recap.TitleOf(f.Pattern),
-			Gate: f.Gate, Seq: f.Seq, State: string(f.State), ResolvedBy: f.ResolvedBy})
+			Gate: f.Gate, Seq: f.Seq, State: string(f.State), ResolvedBy: f.ResolvedBy, Cause: string(f.Cause), GreenSeq: f.GreenSeq})
 	}
 	a.Mistakes = mistakesOf(recap.MistakesOf(v, lines, im, recap.ImpactShown(st.Root(), sessionID)))
 	for _, c := range im.Checks {

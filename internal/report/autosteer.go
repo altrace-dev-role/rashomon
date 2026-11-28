@@ -97,8 +97,12 @@ type AutosteerNote struct {
 }
 
 // AutosteerFinding is one finding. State is resolved, open (the line names a
-// gate and no green run of it came after) or unchecked (it names no gate, so
-// no run settles it); ResolvedBy is the green run's seq, 0 unless resolved.
+// gate and no green run of it settled it: none came after, or one did and
+// the gate is stale now or held by a write after it) or unchecked (it names
+// no gate, so no run settles it); ResolvedBy is the green run's seq, 0 unless
+// resolved. Cause ("held" or "stale") and GreenSeq are why an open finding's
+// later green run did not settle it and that run's seq, "" and 0 otherwise;
+// they print on the text line only, never in the JSON form.
 type AutosteerFinding struct {
 	ID         string `json:"id"`
 	Pattern    string `json:"pattern"`
@@ -107,6 +111,8 @@ type AutosteerFinding struct {
 	Seq        int64  `json:"seq"`
 	State      string `json:"state"`
 	ResolvedBy int64  `json:"resolved_by"`
+	Cause      string `json:"-"`
+	GreenSeq   int64  `json:"-"`
 }
 
 // AutosteerCheck is one expected evidence row at the Stop: its kind and state
