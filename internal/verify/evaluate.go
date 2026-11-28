@@ -385,6 +385,8 @@ func allGreen(gates []GateState, unresolved int) (bool, *int64) {
 }
 
 // TurnCounts is what the Stop hook counted for the turn (2.2.11).
+// PathsWritten is the distinct files its counted writes name, each read in
+// its call's project (fileKey).
 // UnnamedWriteSeq is the turn's last call that may have written files the
 // record cannot name (a Bash write with no known target, or an MCP call);
 // zero means none: the seq of its order, which for a call's part past its

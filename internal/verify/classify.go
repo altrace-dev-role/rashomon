@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -122,6 +123,24 @@ func (w *write) project() *string {
 		return nil
 	}
 	return projectOf(w.decl)
+}
+
+// fileKey is the file w names, for a count of distinct files, read as covers
+// reads a path: a path relativise left relative is in its call's project, so
+// the key is that project and the path joined, and "a.go" written in two
+// projects is two files. An absolute path, a "/" or a drive letter first in
+// either system's form, is itself; where the record does not say the project,
+// or proves the call in none, the key is the path as the record holds it, as
+// every path was keyed before. The lead's count (countIn) and a red-then-green
+// pair's (narrow) both key by it, so the two counts the line compares agree
+// for the same writes. w.Path is not nil.
+func (w *write) fileKey() string {
+	p := slashed(*w.Path)
+	proj := w.project()
+	if proj == nil || *proj == "" || strings.HasPrefix(p, "/") || len(p) >= 2 && p[1] == ':' && isLetter(p[0]) {
+		return p
+	}
+	return path.Join(slashed(*proj), p)
 }
 
 // classify turns a run's calls into the two things the gate state reads: the

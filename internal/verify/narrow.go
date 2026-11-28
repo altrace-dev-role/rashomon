@@ -19,12 +19,12 @@ import (
 // family) only a rise in deselected counts, and only where the green run
 // passed no fewer tests than the failing run passed.
 //
-// Changed is the distinct paths named writes between the runs touched, in the
-// gate's project; TestOnly says each was a test-class path and no call
-// between wrote paths the record cannot name; Shell says a shell call made
-// one; Call is the seq of the one call that made them all, 0 with none or
-// several. They choose the line's words only; no write widens or decides a
-// finding.
+// Changed is the distinct files (fileKey) named writes between the runs
+// touched, in the gate's project, keyed as the turn's PathsWritten is;
+// TestOnly says each was a test-class path and no call between wrote paths
+// the record cannot name; Shell says a shell call made one; Call is the seq
+// of the one call that made them all, 0 with none or several. They choose
+// the line's words only; no write widens or decides a finding.
 //
 // Piped says a side's line hid the runner's exit status behind a pipe and
 // its outcome was read from its output's summary (FromOutput), the line its
@@ -158,7 +158,7 @@ func narrow(snap *Snapshot, run *store.Run, writes []write, unnamed []int64, at 
 			} else if !covers(g.root, w) {
 				continue
 			} else {
-				paths[*w.Path] = struct{}{}
+				paths[w.fileKey()] = struct{}{}
 				n.TestOnly = n.TestOnly && w.Class == ClassTest
 			}
 			n.Shell = n.Shell || w.Tool == "Bash"

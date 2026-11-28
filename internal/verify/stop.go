@@ -358,14 +358,15 @@ func earlierCall(run *store.Run, gates []GateState, point int64) int64 {
 
 // countIn counts c's records whose seq is in window, as countTurn counts a
 // turn; FirstSeq is the caller's. owner is the call of each seq withCalls
-// added, which UnnamedWriteCall reads.
+// added, which UnnamedWriteCall reads. PathsWritten keys each write by its
+// file (fileKey), so one path in two projects is two files.
 func countIn(c classified, window map[int64]bool, roots []string, owner map[int64]int64) TurnCounts {
 	var t TurnCounts
 	paths := map[string]bool{}
 	for _, w := range c.writes {
 		if w.Path != nil && Relevant(w.Class) && window[w.Seq] && coveredByAny(roots, &w) {
 			t.Writes++
-			paths[*w.Path] = true
+			paths[w.fileKey()] = true
 			t.LastWriteSeq = max(t.LastWriteSeq, w.Seq)
 		}
 	}
