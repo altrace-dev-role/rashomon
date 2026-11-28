@@ -39,7 +39,7 @@ func kindNoticeFiles(runSegment string) []FileRule {
 			Mode:    "0600",
 			Purpose: "one per language whose files the session edited where the index here holds no records of it written by this version of its reader; says the " +
 				"session has printed its one line that edits to those files carry no unit, caller or conflict facts until the index runs",
-			Holds:      "nothing; its name is the start of the sha256 of the language's name",
+			Holds:      "nothing; its name ends in the first 16 hex digits of the sha256 of the language's code, the short word its records are keyed by, not the name the line prints",
 			NeverHolds: "anything",
 			RemovedBy:  "size-cap eviction, with its run; purge",
 			Owner:      "store",
@@ -61,7 +61,7 @@ func kindNoticeFiles(runSegment string) []FileRule {
 			Mode:    "0600",
 			Purpose: "one per language whose files the session edited where that language's reader builds no overlay; says the " +
 				"session has printed its one line that edits to those files build no new facts and theirs are the last index's",
-			Holds:      "nothing; its name is the start of the sha256 of the language's name",
+			Holds:      "nothing; its name ends in the first 16 hex digits of the sha256 of the language's code, the short word its records are keyed by, not the name the line prints",
 			NeverHolds: "anything",
 			RemovedBy:  "size-cap eviction, with its run; purge",
 			Owner:      "store",
