@@ -58,7 +58,7 @@ func turnObligations(snap Snapshot, c *classified, run *store.Run, promptID, roo
 			l.fromTable(g, source, GateAfterWrite, gateAfterWriteTable)
 			l.turnRow(g, w, "")
 		}
-		if r, ok := reds[g.Family]; ok && r.red.Seq >= w.From {
+		if r, ok := watchFor(g, reds); ok && r.red.Seq >= w.From {
 			state, ev, n := watchedRow(r, c.writes, g.root)
 			l.add(g, source, WatchedRedThenGreen, state, ev[:n]...)
 			l.turnRow(g, w, "")

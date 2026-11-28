@@ -376,6 +376,12 @@ type GateState struct {
 	// which is no run of it. The pending inferred row joins on it
 	// (pendingJoins, card HANDOVER1). Not a key, as root is not.
 	ran bool
+	// watched is a declared or inferred row's own watch (watchOf): its last
+	// red over the runs the gate bound at the point, and the first green
+	// after it; the zero watch for none, and for a learned row, whose watch
+	// is its family's (watches). The watched row reads it (watchFor, card
+	// HANDOVER1). Not a key, as root is not.
+	watched watch
 }
 
 // UnnamedAfterGreen is whether the gate is green with a call after its green

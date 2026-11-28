@@ -475,6 +475,7 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 		slices.SortFunc(fr, func(a, b gateRun) int { return cmp.Compare(a.Seq, b.Seq) })
 		row := dgs[i].state(fr, unread, writes, unnamed, root, at, pt)
 		row.ran = len(fr) > 0
+		row.watched = watchOf(fr, at)
 		gates = append(gates, row)
 	}
 	open := map[string]bool{}

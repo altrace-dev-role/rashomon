@@ -286,7 +286,7 @@ func obligations(snap Snapshot, runs []gateRun, writes []write) []Obligation {
 		if owed {
 			l.fromTable(g, source, GateAfterWrite, gateAfterWriteTable)
 		}
-		if w, ok := reds[g.Family]; ok {
+		if w, ok := watchFor(g, reds); ok {
 			state, ev, n := watchedRow(w, writes, g.root)
 			l.add(g, source, WatchedRedThenGreen, state, ev[:n]...)
 		}
@@ -396,33 +396,73 @@ func ObligationID(scope string, kind ObligationKind, family string) string {
 	return string(id[:])
 }
 
-// watch is one family's red at the point: its last red run, and the first
-// green run after it, nil where none has landed.
+// watch is one family's red at the point, or one declared gate's (watchOf):
+// its last red run, and the first green run after it, nil where none has
+// landed.
 type watch struct {
 	red, green *gateRun
 }
 
+// watchStep is w after the run r, the runs read in declaration order: a run
+// counts once its outcome has landed at or before at, as gateStates reads
+// them, so one whose landing is not known, or is later, leaves w as it was.
+// A red is a run the state table would read Red (Q3): not backgrounded, not
+// masked, not an empty run (D47), failed; it resets the green. The first
+// green after a red closes w. watches and a declared gate's own watch
+// (watchOf) take this one step, so a family and a gate fed the same runs
+// give one watch (card HANDOVER1).
+func watchStep(w watch, r *gateRun, at int64) watch {
+	if s, known := landed(*r); !known || s > at {
+		return w
+	}
+	switch {
+	case !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r):
+		return watch{red: r}
+	case w.red != nil && w.green == nil && green(r):
+		w.green = r
+	}
+	return w
+}
+
+// watchOf is a declared or inferred gate's own watch over fr, the runs it
+// bound at the point in Seq order, as withDeclared binds them: a wrapper's
+// run as wrapped(), so its red and its green are its runner's summary's, as
+// the gate's row reads them, and a direct run and a wrapper's are one watch
+// (card HANDOVER1). The zero watch is none. Cost: O(len(fr)).
+func watchOf(fr []gateRun, at int64) watch {
+	var w watch
+	for i := range fr {
+		w = watchStep(w, &fr[i], at)
+	}
+	return w
+}
+
+// watchFor is g's watch and whether it has a red: a declared or inferred
+// row's own (GateState.watched), whose Family names no family, else its
+// family's in reds (watches).
+func watchFor(g *GateState, reds map[string]watch) (watch, bool) {
+	if g.Family == familyDeclared {
+		return g.watched, g.watched.red != nil
+	}
+	w, ok := reds[g.Family]
+	return w, ok
+}
+
 // watches is every family with a red run at the point, by its Family name
-// (stateOf's runner@location). A run counts once its outcome has landed at or
-// before at, in declaration order, as gateStates reads them. A red is a run
-// the state table would read Red (Q3): not backgrounded, not masked, not an
-// empty run (D47), failed; a later red resets the green.
+// (stateOf's runner@location), each read by watchStep over the family's runs
+// in declaration order.
 func watches(runs []gateRun, at int64) map[string]watch {
 	var byKey map[familyKey]watch
 	for i := range runs {
 		r := &runs[i]
 		k, ok := r.family()
-		if s, known := landed(*r); !ok || !known || s > at {
+		if !ok {
 			continue
 		}
-		switch w := byKey[k]; {
-		case !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r):
+		if w := watchStep(byKey[k], r, at); w.red != nil {
 			if byKey == nil {
 				byKey = make(map[familyKey]watch)
 			}
-			byKey[k] = watch{red: r}
-		case w.red != nil && w.green == nil && green(r):
-			w.green = r
 			byKey[k] = w
 		}
 	}
