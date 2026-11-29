@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
@@ -345,5 +346,18 @@ func TestSEED1b_NothingRecurs(t *testing.T) {
 	}
 	if empty := Card(New().Summary(), 14); empty != "rashomon audit: no Claude Code sessions in the last 14 days on this machine.\n" {
 		t.Errorf("empty card %q", empty)
+	}
+}
+
+// TestSEED1a_ALineTooLongToReadIsCounted: the card's Unread holds the lines
+// the transcript reader stepped over for their length.
+func TestSEED1a_ALineTooLongToReadIsCounted(t *testing.T) {
+	long := `{"type":"user","message":{"content":"` + strings.Repeat("x", report.TranscriptMaxLine) + `"}}`
+	tl := New()
+	if err := tl.Read(strings.NewReader(long+"\n"+sessionA(t).text()), "p1", false); err != nil {
+		t.Fatal(err)
+	}
+	if s := tl.Summary(); s.Unread != 1 || s.Sessions != 1 {
+		t.Errorf("unread %d sessions %d, want 1 and 1", s.Unread, s.Sessions)
 	}
 }

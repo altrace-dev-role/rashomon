@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
@@ -225,5 +226,20 @@ func TestToolError_Openings(t *testing.T) {
 		if got := ToolError(text); got != want {
 			t.Errorf("ToolError(%q) = %v, want %v", text, got, want)
 		}
+	}
+}
+
+// TestRead_CountsTheLinesItCannotRead: a record longer than
+// report.TranscriptMaxLine is stepped over and counted, and the records after
+// it are still read.
+func TestRead_CountsTheLinesItCannotRead(t *testing.T) {
+	long := `{"type":"user","message":{"content":"` + strings.Repeat("x", report.TranscriptMaxLine) + `"}}`
+	var got []trace.Step
+	skipped, err := Read(strings.NewReader(long+"\n"+`{"type":"user","message":{"content":"after"}}`+"\n"), func(s trace.Step) { got = append(got, s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if skipped != 1 || len(got) != 2 || got[1].Text != "after" {
+		t.Errorf("skipped %d, steps %d, last %q; want 1, 2, after", skipped, len(got), got[len(got)-1].Text)
 	}
 }
