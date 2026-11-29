@@ -170,7 +170,7 @@ func TestAI3b_ScreenSaysWhenGraphIndexWritesTheConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const absent = "When nothing is at .rashomon/graph.json in the repository, rashomon graph index writes there, as a new file, the configuration it inferred from the repository's manifest files; it writes nothing when a file, a directory or a link is already at that name, when .rashomon is a link, when it infers no unit, or when that configuration would be over 64 KiB."
+	const absent = "When nothing is at .rashomon/graph.json in the repository, rashomon graph index writes there, as a new file, the configuration it inferred from the repository's manifest files; it writes nothing when a file, a directory or a link is already at that name, when .rashomon is a link, or when it infers no unit; when that configuration would be over 64 KiB, it leaves units out, each named, until it fits, and writes nothing when it would still be over."
 	said := 0
 	for _, p := range inv.Paragraphs {
 		if !strings.Contains(p.Text, absent) {

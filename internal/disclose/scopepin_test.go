@@ -29,6 +29,16 @@ var scopeTextPins = map[int]string{
 	// line and count, and the module of the file; adds the repository
 	// graph read after an edit; and says symbols for Go symbols.
 	9: "e9d177c98ccf5f549049d480d71529cd3a4c8252e42bcefe2991a4a3c646aac8",
+	// 10 says the graph index reads the Go and Python files at or under
+	// the declared units and leaves units out, each named, over 64 KiB
+	// (PYUNITS1), and that in a project whose root holds a Python manifest
+	// the test command is also read from the names of the files under that
+	// root (PYGATE1).
+	10: "3bee38c16b021286d3b95a2cafa4478c4375111875f50b93a1490dfedb727547",
+	// 11 names how many directories hold files of the project's language,
+	// and the paragraph for the graph index names the reads of
+	// .rashomon/graph.json at a Python file's edit and at a plan check.
+	11: "a0134f055d9ef42b8bc0aa0a380192ae504ea48ede0c77971cd67695bd3329f2",
 }
 
 // scopeTextDigest is the sha256 of every screen paragraph and unit

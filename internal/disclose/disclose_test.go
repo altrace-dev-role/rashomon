@@ -53,7 +53,7 @@ func TestInventoryCarriesTheSpecsKeys(t *testing.T) {
 }
 
 func TestTRU8b_ScopeVersionIsPinned(t *testing.T) {
-	if ScopeVersion != 9 {
+	if ScopeVersion != 11 {
 		t.Errorf("ScopeVersion = %d; a bump re-asks consent and must be deliberate", ScopeVersion)
 	}
 	inv, err := Default()
@@ -499,7 +499,13 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// of an arm, clear/<digest>/end-<id> or start-<id>, the /clear
 		// rendezvous (clearFiles in the inventory, purge's clear tree); its
 		// link is createExclusive's, already counted.
-		{"store", 40},
+		// Moved 2026-11-26 (rule 9, a022871a) to 41: treestate.go's
+		// WriteTreeState CreateTemp (treestate.go:53),
+		// runs/<session>/tree-state-*, the table of the project's files a
+		// foreground test or build line leaves (tree-state-* in the
+		// inventory; purge's run files and run temp prefixes, purge.go:81
+		// and :364).
+		{"store", 41},
 		// Pinned 2026-08: internal/recap/state.go's writeState, one
 		// os.WriteFile.
 		{"recap", 1},
@@ -519,7 +525,12 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// the project's last two checkpoints, which left the index so alpha.1's
 		// strict reader still reads it (indexFiles in the inventory, verify's
 		// tree in purge's plan).
-		{"verify", 2},
+		// Moved 2026-11-28 (PYGATE1, 492e1176) to 3: passed.go's
+		// WritePassed, one store.ReplaceFile, verify/passed/<project>, the
+		// time the Stop writes at the first pass of the inferred command
+		// (the passed file in the inventory, verify's tree in purge's plan,
+		// purge.go:314).
+		{"verify", 3},
 		// Pinned 2026-10-29 (P6): internal/learn/ledger.go's AppendLabel
 		// open (labels.ndjson), Save's two store.ReplaceFile calls
 		// (lessons.json and active.json in one loop, state.sum) and
