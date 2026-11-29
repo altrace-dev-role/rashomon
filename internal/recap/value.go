@@ -310,7 +310,8 @@ func columns(s string) int { return len([]rune(s)) }
 // pending gate's view (StopView.PendingView, card HANDOVER1) gives the
 // sentence: the line that gate prints once required, in the same state,
 // then "; required after a pass" (the PM's rule of 3:22:54 PM 11-28). The
-// done flag prints the same line (pendingLine, DoneFlag).
+// done flag prints the same line (pendingLine, DoneFlag), and over a done
+// window the window's (DoneWindow.PendingView).
 func sentence(v verify.StopView, k int, short bool) string {
 	tail := ""
 	if pendingLine(v) {

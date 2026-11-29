@@ -176,8 +176,10 @@ type StopView struct {
 	// is the no-gate row, the view with that gate required over the same
 	// record and point (pendingView), whose row is a gate's: recap prints
 	// its line, marked required after a pass (the PM's rule of 3:22:54 PM
-	// 11-28). Nil otherwise. Only its Snap, Summary, Turn, Programs and
-	// Index are set. Index is the pointer EvaluateStop was given, which
+	// 11-28). Nil otherwise: on a turn that wrote nothing the view is read
+	// over the done window instead, as Done.PendingView (DoneWindow). Only
+	// its Snap, Summary, Turn, Programs and Index are set, and Done in the
+	// window's. Index is the pointer EvaluateStop was given, which
 	// EvaluateStop observes in place after building this view: read after
 	// EvaluateStop returns it is the Stop's observed index, and nil where
 	// EvaluateStop was given none. Recap reads Index on the no-gate row
@@ -231,9 +233,28 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	inferredProgram(v.Programs, c.inferred)
 	v.FirstPass = c.pendingPassed
 	v.PendingCheck = c.pendingCheck
-	if c.pendingAsIf && snap.Recording == Complete && in.Inferred != nil && v.Summary.Row == RowNoGate {
-		if p := pendingView(run, idx, sp, pt, now, in); p.Summary.Row != RowNone && p.Summary.Row != RowNoGate {
-			v.PendingView = &p
+	if c.pendingAsIf && snap.Recording == Complete && in.Inferred != nil {
+		// One evaluate at most: the turn's row is the no-gate row only on a
+		// turn that wrote (TurnSummary), and a done window is read only on a
+		// turn that wrote nothing (doneWindow), so the cases never meet.
+		switch {
+		case v.Summary.Row == RowNoGate:
+			if p := pendingView(run, idx, sp, pt, now, in); p.Summary.Row != RowNone && p.Summary.Row != RowNoGate {
+				v.PendingView = &p
+			}
+		case v.Done != nil && v.Done.Summary.Row == RowNoGate:
+			// The same view read over the window the flag reads, its first
+			// seq and its last edit, so its line names a run inside that
+			// window; earlierCall is the view's gates', as the window's is
+			// the Stop's.
+			p := pendingView(run, idx, sp, pt, now, in)
+			pw := v.Done.Turn
+			pw.earlierCall = p.Turn.earlierCall
+			if s := TurnSummary(p.Snap, pw); s.Row != RowNone && s.Row != RowNoGate {
+				p.Turn, p.Summary = pw, s
+				p.Done = &DoneWindow{Turn: pw, Summary: s, TurnFirstSeq: turn.FirstSeq}
+				v.Done.PendingView = &p
+			}
 		}
 	}
 	if v.Index == nil {
@@ -519,6 +540,16 @@ type DoneWindow struct {
 	Turn         TurnCounts
 	Summary      Summary
 	TurnFirstSeq int64
+	// PendingView is StopView.PendingView read over the window: where the
+	// window's row is the no-gate row and the pending inferred gate's row
+	// did not join and states a run (pendingAsIf: a wrapper call it did not
+	// bind, an empty run, or a masked run with an edit after it), the view
+	// with that gate required, its Turn this window's counts and its
+	// Summary their row, a gate's (the PM's word of 5:10:13 PM 11-28).
+	// recap's doneRead swaps it in beside Summary, so the row the flag
+	// reads and the view built for that row are one pair. Its Done names
+	// the Stop's own turn, as a view doneRead swapped does. Nil otherwise.
+	PendingView *StopView
 }
 
 // doneWindow is the window the done flag reads (BG-OUTCOME phase 2a, the

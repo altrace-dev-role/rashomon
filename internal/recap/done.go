@@ -49,11 +49,11 @@ func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, boo
 // pendingLine reports whether v's sentence is its pending gate's line
 // (StopView.PendingView, card HANDOVER1): the no-gate row with no spec gate
 // that does not count (notCounted). sentence swaps that line in and DoneFlag
-// prints it, by this one predicate. DoneFlag reads it after doneRead, and a
-// view with a pending view has no done window: verify reads the window only
-// for a turn that wrote nothing (doneWindow), and builds the pending view
-// only on the no-gate row, which needs a write (TurnSummary), so the row
-// read here is the turn's own, the one the pending view was built beside.
+// prints it, by this one predicate. DoneFlag reads it after doneRead, so the
+// row read here is the turn's own or its done window's, each beside the
+// pending view built for it: verify builds the turn's only on the turn's
+// no-gate row, which needs a write (TurnSummary), and the window's only on
+// the window's, which is read for a turn that wrote nothing (doneWindow).
 func pendingLine(v verify.StopView) bool {
 	return v.PendingView != nil && v.Summary.Row == verify.RowNoGate && len(v.Untrusted) == 0
 }
@@ -90,8 +90,11 @@ func doneRead(v verify.StopView) (verify.StopView, []verify.Expected, bool) {
 		// A done claim answers to the evidence since the last edit in the
 		// gates' projects, whichever turn holds it, on every branch of
 		// DoneFlag (BG-OUTCOME phase 2a): a turn that only read a background
-		// job's log is judged with the edit and the run it rests on.
-		v.Summary, v.Turn = v.Done.Summary, v.Done.Turn
+		// job's log is judged with the edit and the run it rests on. The
+		// pending view moves with the row: the window's is the one built
+		// over the window (DoneWindow.PendingView, the PM's word of 5:10:13
+		// PM 11-28).
+		v.Summary, v.Turn, v.PendingView = v.Done.Summary, v.Done.Turn, v.Done.PendingView
 	}
 	unmet := unmetExpected(v)
 	if (v.Summary.Row == verify.RowVerified || !unbacked(v.Scan.Claims)) && len(unmet) == 0 {
