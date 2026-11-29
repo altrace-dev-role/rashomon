@@ -504,8 +504,9 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 		}
 	}
 	if in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {
-		notYet := in.FromNames && (storeRoot == "" || !verify.HasPassed(verify.PassedPath(storeRoot, root)))
-		return newFact(KindTests, inferredText(in, notYet), filepath.Join(root, filepath.FromSlash(in.From)))
+		more, own := beside(root, storeRoot, idx, in)
+		notYet := in.FromNames && !own && (storeRoot == "" || !verify.HasPassed(verify.PassedPath(storeRoot, root)))
+		return newFact(KindTests, inferredText(in, notYet, more), filepath.Join(root, filepath.FromSlash(in.From)))
 	}
 	source := "no store"
 	if storeRoot != "" {
@@ -543,12 +544,19 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 // fewer than floor columns. Every form says when the Stop requires the
 // command, inside its parentheses (card REQLINE1): "; required", but for
 // a command read from the names of the project's files (card PYGATE1)
-// with notYet, no pass recorded, "; required after a pass".
-func inferredText(in gateinfer.Inferred, notYet bool) string {
+// with notYet, no pass recorded and no required family the command's own
+// (card REQLINE2, 4(a)), "; required after a pass". more, the required
+// test families that are not the command's own, follows the parentheses as
+// " +N more" on every form, before the room is measured, so the count is
+// never cut (REQLINE2).
+func inferredText(in gateinfer.Inferred, notYet bool, more int) string {
 	const floor = 16
 	end := "; required)"
 	if notYet {
 		end = "; required after a pass)"
+	}
+	if more > 0 {
+		end += fmt.Sprintf(" +%d more", more)
 	}
 	argv := strings.Join(in.Argv, " ")
 	n := utf8.RuneCountInString(argv)

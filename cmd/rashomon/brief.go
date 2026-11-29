@@ -51,7 +51,7 @@ func cmdBrief(args []string, stdout io.Writer) error {
 	if !ok {
 		return fmt.Errorf("%s is not a directory this process can read", dir)
 	}
-	// The index is read from the store's place; nothing is opened or made.
+	// Files under the store's place are only read; the store is not opened and nothing is made.
 	storeRoot, err := store.DefaultRoot()
 	if err != nil {
 		storeRoot = ""
