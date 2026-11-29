@@ -598,7 +598,7 @@ The tripwires stay:
 | 1 | trace and the Claude Code adapter | #381, open | none |
 | 2 | episode: detectors, keys, fingerprints | #382, open | none |
 | 3 | `learn replay` (benchmark, labelling export and scoring) | next | A new read-only command, like `audit`; no consent change |
-| 4 | **The release-level consent PR**: session-log wiring, `trace/record`, every learning file of section 10, source readers, the hooks covariate, purge rows, the secret check, the consent text | Needs the version number from Karthik | Stores content; asks for consent once |
+| 4 | **The release-level consent PR**: session-log wiring, `trace/record`, every learning file of section 10, source readers, the hooks covariate, purge rows, the secret check, the consent text | `disclose.ScopeVersion` takes the next free number when it is ready to merge (12 today) | Stores content; asks for consent once |
 | 5 | Miner with marks; `learn mine` | after 3 and 4 | Offline |
 | 6 | `learned-fact/2`, label row v3, `KindRule` registry with the five session kinds of section 4.4 | after 2 | Pure; pin test red first |
 | 7 | Trigger delivery, per-pair arms, held-back charging, compaction re-delivery | after 5 and 6 | Notes change |
@@ -616,9 +616,12 @@ inside it (11), and the more advanced pieces after.
 
 ## 17. Open points
 
-1. **The consent version for PR 4** (Karthik).
-2. **Which forge and tracker exporters come first**, for PR 11. The binary reads files only; the
+Settled: **the consent version for PR 4** is the next free number when it is ready to merge, 12
+today (main is at 9, 10 is in use and 11 is held by a branch). A yes on file covers every version
+at or below it (`best >= disclose.ScopeVersion`), so no two consent texts may share a number.
+
+1. **Which forge and tracker exporters come first**, for PR 11. The binary reads files only; the
    exporters are separate programs, and their home is open (a plugin skill, a CI job, or a separate
    tool).
-3. **PreToolUse additionalContext.** If a version floor and the channel evidence check cover it, it
+2. **PreToolUse additionalContext.** If a version floor and the channel evidence check cover it, it
    is the best preventive moment. Not assumed.
