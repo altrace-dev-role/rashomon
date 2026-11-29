@@ -50,6 +50,10 @@ m("SEED-1 a queued prompt's text blocks are dropped", T,
   "\t\t\temit(blocks[i].Text)\n", "\t\t\t_ = emit\n", "TestRead_QueuedPromptWithAnImage")
 m("SEED-1 a queued prompt's markup is not marked", T,
   "\t\ts.Markup = strings.HasPrefix(strings.TrimSpace(text), \"<\")\n", "\t\ts.Markup = false\n", "TestRead_QueuedPromptWithAnImage")
+m("SEED-1 any record that passes the filter opens an entry", T,
+  "\t\tswitch l.Type {\n\t\tcase \"assistant\":\n", "\t\tif l.Type != \"attachment\" && l.Type != \"user\" && l.Type != \"assistant\" {\n\t\t\tfn(entry(base))\n\t\t}\n\t\tswitch l.Type {\n\t\tcase \"assistant\":\n", "TestRead_EveryTextBlockAndNoBareEntry")
+m("SEED-1 an unmarked task notice is not the client's", T,
+  "\tcase a.CommandMode == \"task-notification\":\n", "\tcase false:\n", "TestRead_QueuedTaskNotification")
 m("SEED-1 the client's queued lines are read", T,
   "a.Type == \"queued_command\" && !a.IsMeta {", "a.Type == \"queued_command\" {", "TestRead_QueuedPrompt")
 m("SEED-1 markup outranks the person's mark", T,

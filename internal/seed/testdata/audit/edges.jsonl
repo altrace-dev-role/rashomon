@@ -189,3 +189,10 @@
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"e5-7","name":"Read","input":{"file_path":"/work/eps/e.go"}}]},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"e5-7","is_error":false,"content":"pkg"}]},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
 {"type":"user","message":{"role":"user","content":"no, the other session says wait"},"origin":{"kind":"peer"},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"e5-8","name":"Read","input":{"file_path":"/work/eps/f.go"}}]},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"e5-8","is_error":false,"content":"pkg"}]},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
+{"type":"user","message":{"role":"user","content":"no, the parent agent says stop"},"origin":{"kind":"coordinator"},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"e5-9","name":"Read","input":{"file_path":"/work/eps/g.go"}}]},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"e5-9","is_error":false,"content":"pkg"}]},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
+{"type":"user","message":{"role":"user","content":"no, continuing on my own"},"origin":{"kind":"auto-continuation"},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}
+{"type":"attachment","attachment":{"type":"queued_command","commandMode":"task-notification","prompt":"no, the task stopped"},"sessionId":"edges-5","isSidechain":false,"timestamp":"2026-11-10T10:05:00.000Z"}

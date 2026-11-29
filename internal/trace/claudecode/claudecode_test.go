@@ -134,6 +134,19 @@ func TestRead_QueuedPrompt(t *testing.T) {
 	}
 }
 
+// TestRead_QueuedTaskNotification: a task's notice queued in the person's
+// slot is the client's line whether or not the version marks its origin; the
+// command mode says so at every version.
+func TestRead_QueuedTaskNotification(t *testing.T) {
+	got := steps(t, `{"type":"attachment","attachment":{"type":"queued_command","commandMode":"task-notification","prompt":"<task-notification>done</task-notification>"}}
+{"type":"attachment","attachment":{"type":"queued_command","commandMode":"task-notification","prompt":"task done","origin":{"kind":"task-notification"}}}
+{"type":"attachment","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"typed"}}
+`)
+	if len(got) != 3 || got[0].Origin != trace.OriginMachine || got[1].Origin != trace.OriginMachine || got[2].Origin != trace.OriginUnknown {
+		t.Errorf("steps %+v", got)
+	}
+}
+
 // TestRead_QueuedPromptWithAnImage: a queued prompt with a pasted image holds
 // a list of blocks; each text block is a queued Said and the image is passed
 // over.
@@ -156,7 +169,7 @@ func TestRead_QueuedPromptWithAnImage(t *testing.T) {
 // holds the words "type":"user" in its body yields no step at all.
 func TestRead_EveryTextBlockAndNoBareEntry(t *testing.T) {
 	got := steps(t, `{"type":"user","message":{"content":[{"type":"text","text":"first"},{"type":"image"},{"type":"text","text":"second"}]}}
-{"type":"summary","note":"{\"type\":\"user\"}"}
+{"type":"progress","data":{"message":{"type":"user"}}}
 `)
 	if g := kinds(got); !equalKinds(g, []trace.Kind{trace.Entry, trace.Said, trace.Said}) || got[1].Text != "first" || got[2].Text != "second" {
 		t.Errorf("steps %+v", got)
