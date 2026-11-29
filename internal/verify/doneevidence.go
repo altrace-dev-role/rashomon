@@ -10,7 +10,11 @@ import (
 
 // DoneEvidence is a digest of the evidence the done flag (recap.DoneFlag)
 // decides on at this Stop: the row and the last write seq of the window the
-// verdict judged (after the swap to Done, as DoneFlag reads it), each turn
+// verdict judged (after the swap to Done, as DoneFlag reads it), where that
+// window holds a call a gate covers that may have written files the record
+// cannot name (PossibleWrites, card STOP-PROJECT1 C2), the latest such call
+// (LastPossibleCall), so a new one says the note again as a new named edit
+// does, while a window with none keeps its digest, each turn
 // gate (TurnGate under Advisory: a required gate on the turn, or, where no
 // gate is required, a learned one) with its last run's seq and its state,
 // each strict claim with its verdict, and, under a strict claim of done, each
@@ -32,6 +36,9 @@ func DoneEvidence(v StopView) string {
 	}
 	parts := []string{lenField("v1"), lenField("r") + lenField(string(v.Summary.Row)),
 		lenField("w") + lenField(strconv.FormatInt(v.Turn.LastWriteSeq, 10))}
+	if v.Turn.PossibleWrites > 0 {
+		parts = append(parts, lenField("p")+lenField(strconv.FormatInt(v.Turn.LastPossibleCall, 10)))
+	}
 	advisory := Advisory(v.Snap.Gates)
 	for i := range v.Snap.Gates {
 		g := &v.Snap.Gates[i]

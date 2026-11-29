@@ -188,9 +188,10 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx,
 		Violations: turnViolations(snap.SpecVerdicts, turn.FirstSeq)}
-	if w, ok := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots)); ok {
+	w, ok, owed := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots))
+	if ok {
 		w.earlierCall = turn.earlierCall
-		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w)}
+		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w), TurnFirstSeq: turn.FirstSeq}
 	}
 	inferredProgram(v.Programs, c.inferred)
 	v.FirstPass = c.pendingPassed
@@ -200,10 +201,12 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	if in.ProjectKey != "" {
 		v.Index.Observe(c.runs, pt.SessionID, now.UnixMilli())
 	}
-	// Done is read where the session wrote a relevant file and the main agent
-	// acted in this turn; expected's rows read the session's write alone.
+	// Done is read where the window the flag reads holds a write a gate of
+	// its projects covers, named or not (doneWindow's owed, card
+	// STOP-PROJECT1 C2), and the main agent acted in this turn; expected's
+	// rows read the session's relevant write alone.
 	wrote := WroteRelevant(run, pt.Seq)
-	v.Scan = Claims(in.Head, in.Tail, in.Key, snap.Gates, wrote && turnActed(run, in.PromptID, pt.Seq), SourceFinalMessage,
+	v.Scan = Claims(in.Head, in.Tail, in.Key, snap.Gates, owed && turnActed(run, in.PromptID, pt.Seq), SourceFinalMessage,
 		in.Delivered)
 	v.Expected = expected(snap, evidenceIn{sp: sp, atStop: true, unread: in.MessageUnread, disclosed: v.Scan.Disclosed, wrote: wrote})
 	groups := conflictGroups(in.Conflicts)
@@ -301,9 +304,19 @@ func countTurn(run *store.Run, c classified, promptID string, at int64, roots []
 		return t
 	}
 	owner := withCalls(run, window, at)
-	n := countIn(c, window, roots, owner)
+	n := countIn(run, c, window, roots, owner)
 	n.FirstSeq = t.FirstSeq
 	return n
+}
+
+// callOf is the call of the seq s, by its declaration's seq: owner's where
+// withCalls added s, a call's part past its runner (rule 9); else s, a
+// declaration's own.
+func callOf(s int64, owner map[int64]int64) int64 {
+	if call, ok := owner[s]; ok {
+		return call
+	}
+	return s
 }
 
 // withCalls adds to window the seq of each execution at or before the point
@@ -358,9 +371,13 @@ func earlierCall(run *store.Run, gates []GateState, point int64) int64 {
 
 // countIn counts c's records whose seq is in window, as countTurn counts a
 // turn; FirstSeq is the caller's. owner is the call of each seq withCalls
-// added, which UnnamedWriteCall reads. PathsWritten keys each write by its
-// file (fileKey), so one path in two projects is two files.
-func countIn(c classified, window map[int64]bool, roots []string, owner map[int64]int64) TurnCounts {
+// added, which UnnamedWriteCall, PossibleWrites and LastPossibleCall read.
+// PathsWritten keys each write by its file (fileKey), so one path in two
+// projects is two files. PossibleWrites places each call by its declaration
+// in run, one
+// more pass over the declarations only where roots are known and the window
+// holds one; a call the pass does not find stays counted (fail closed).
+func countIn(run *store.Run, c classified, window map[int64]bool, roots []string, owner map[int64]int64) TurnCounts {
 	var t TurnCounts
 	paths := map[string]bool{}
 	for _, w := range c.writes {
@@ -376,15 +393,25 @@ func countIn(c classified, window map[int64]bool, roots []string, owner map[int6
 			t.GateRuns++
 		}
 	}
+	calls := map[int64]bool{}
 	for _, s := range c.unnamed {
 		if window[s] {
 			t.UnnamedWriteSeq = max(t.UnnamedWriteSeq, s)
+			calls[callOf(s, owner)] = true
 		}
 	}
-	t.UnnamedWriteCall = t.UnnamedWriteSeq
-	if s, ok := owner[t.UnnamedWriteSeq]; ok {
-		t.UnnamedWriteCall = s
+	if roots != nil && len(calls) > 0 {
+		for i := range run.Declarations {
+			if d := &run.Declarations[i]; calls[d.Seq] && !coversCallAny(roots, d) {
+				delete(calls, d.Seq)
+			}
+		}
 	}
+	t.PossibleWrites = len(calls)
+	for call := range calls {
+		t.LastPossibleCall = max(t.LastPossibleCall, call)
+	}
+	t.UnnamedWriteCall = callOf(t.UnnamedWriteSeq, owner)
 	for _, s := range c.rewritten {
 		if window[s] {
 			t.RewrittenGateSeq = max(t.RewrittenGateSeq, s)
@@ -394,25 +421,35 @@ func countIn(c classified, window map[int64]bool, roots []string, owner map[int6
 }
 
 // DoneWindow is the turns a done claim answers to where they are more than
-// its own (doneWindow): their counts, and the row they read.
+// its own (doneWindow): their counts, and the row they read. TurnFirstSeq is
+// the Stop's own turn's FirstSeq, the turn "in this turn" names where a line
+// reads the window's counts in the turn's place (recap's doneRead): the
+// window's FirstSeq is an earlier turn's.
 type DoneWindow struct {
-	Turn    TurnCounts
-	Summary Summary
+	Turn         TurnCounts
+	Summary      Summary
+	TurnFirstSeq int64
 }
 
 // doneWindow is the window the done flag reads (BG-OUTCOME phase 2a, the
 // manager's ruling of 11-03): the turns from the one holding the session's
-// last relevant write a gate of roots covers, through at. A done claim is
-// judged by the evidence since the last edit in the gates' projects, as the
-// gates' states are, never by its turn alone; an edit no gate covers opens
-// nothing (coveredByAny, as the turn counts it), and the Stop's roots are
-// its turn's gates' (onTurnRoots). ok is false where the turn
-// holds a covered write itself, or the session has none: the turn is the
-// window, and the line is the turn's. Cost: three passes over the
-// declarations and one over the writes, only for a turn that wrote nothing.
-func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots []string) (TurnCounts, bool) {
-	if turn.Writes > 0 {
-		return TurnCounts{}, false
+// last relevant write a gate of roots covers, or its last call a gate of
+// roots covers that may have written files the record cannot name
+// (lastPossible, card STOP-PROJECT1 C2), through at. A done claim is judged
+// by the evidence since the last edit in the gates' projects, as the gates'
+// states are, never by its turn alone; an edit no gate covers opens nothing
+// (coveredByAny, coversCallAny, as the turn counts it), and the Stop's roots
+// are its turn's gates' (onTurnRoots). ok is false where the turn holds a
+// covered write itself, or the session has none: the turn is the window,
+// and the line is the turn's. owed is whether the window the flag reads
+// holds a covered write, the claim scan's read (EvaluateStop): true where
+// the turn holds one and where ok; and, fail closed, where the session's
+// last covered write is in a call with no prompt id, which places it in no
+// turn. Cost: four passes over the declarations, one over the writes and
+// one over the executions, only for a turn that wrote nothing.
+func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots []string) (t TurnCounts, ok, owed bool) {
+	if turn.Writes > 0 || turn.PossibleWrites > 0 {
+		return TurnCounts{}, false, true
 	}
 	var last, home int64
 	for i := range c.writes {
@@ -423,6 +460,9 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 			}
 		}
 	}
+	if s, call := lastPossible(run, c, at, roots); s > last {
+		last, home = s, call
+	}
 	prompt := ""
 	for i := range run.Declarations {
 		if d := &run.Declarations[i]; d.Seq == home && d.PromptID != nil {
@@ -430,7 +470,7 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 		}
 	}
 	if last == 0 || prompt == "" {
-		return TurnCounts{}, false
+		return TurnCounts{}, false, last != 0
 	}
 	from := home
 	for i := range run.Declarations {
@@ -446,9 +486,35 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 	}
 	owner := withCalls(run, window, at)
 	// Parts past a runner count here too (rule 9).
-	t := countIn(c, window, roots, owner)
+	t = countIn(run, c, window, roots, owner)
 	t.FirstSeq = from
-	return t, true
+	return t, true, true
+}
+
+// lastPossible is the session's latest write at or before at that names no
+// path (c.unnamed) in a call a gate of roots covers (coversCallAny): its
+// order's seq, and its call by its declaration's seq, as doneWindow anchors
+// a named write; 0 and 0 for none. A part past a runner is ordered by its
+// execution and belongs to its call (withCalls over every declaration).
+func lastPossible(run *store.Run, c classified, at int64, roots []string) (seq, call int64) {
+	all := map[int64]bool{}
+	for i := range run.Declarations {
+		all[run.Declarations[i].Seq] = true
+	}
+	owner := withCalls(run, all, at)
+	latest := map[int64]int64{}
+	for _, s := range c.unnamed {
+		if s <= at {
+			k := callOf(s, owner)
+			latest[k] = max(latest[k], s)
+		}
+	}
+	for i := range run.Declarations {
+		if d := &run.Declarations[i]; latest[d.Seq] > seq && coversCallAny(roots, d) {
+			seq, call = latest[d.Seq], d.Seq
+		}
+	}
+	return seq, call
 }
 
 // latestPrompt is the prompt id whose first declaration at or before at has

@@ -392,7 +392,12 @@ func allGreen(gates []GateState, unresolved int) (bool, *int64) {
 // zero means none: the seq of its order, which for a call's part past its
 // runner is the call's execution (rule 9). UnnamedWriteCall is that call, by
 // its declaration's seq, the number a line names; equal to UnnamedWriteSeq
-// where no part is past a runner. RewrittenGateSeq is the turn's last gate
+// where no part is past a runner. PossibleWrites is the distinct calls of
+// those whose project a gate of the count's roots covers (coversCallAny),
+// an after-run part counted as its call: the writes the record cannot name
+// that a done claim answers to (card STOP-PROJECT1 C2). LastPossibleCall
+// is the latest of those calls, by its declaration's seq; zero means none.
+// UnnamedWriteSeq stays every such call's, covered or not. RewrittenGateSeq is the turn's last gate
 // run whose line a hook rewrote after its declaration, so that where it ran is not known and
 // it credits no gate (classify's rewritten); zero means none. Nothing reads
 // it yet: it counts how often a rewrite costs a gate its run. FirstSeq is the
@@ -406,6 +411,8 @@ type TurnCounts struct {
 	LastWriteSeq     int64
 	UnnamedWriteSeq  int64
 	UnnamedWriteCall int64
+	PossibleWrites   int
+	LastPossibleCall int64
 	RewrittenGateSeq int64
 	FirstSeq         int64
 	// earlierCall is the call, by its declaration's seq, of the latest unnamed

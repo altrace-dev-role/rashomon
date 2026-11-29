@@ -77,6 +77,46 @@ func coveredByAny(roots []string, w *write) bool {
 	return false
 }
 
+// coversCall reports whether a gate whose project key is root covers a write
+// of d that names no path (c.unnamed, card STOP-PROJECT1 C2), placed by d's
+// project (projectOf) as covers places a relative path: covered where that
+// project is root, inside root, or holds root, since a call that names no
+// path may have written anywhere in its project. Fail closed as covers does:
+// a gate with no root, no call, or a call whose project the record does not
+// say, is covered; a call the hook proved in no project (noProject) is not.
+func coversCall(root string, d *store.Declaration) bool {
+	if root == "" || d == nil {
+		return true
+	}
+	project := projectOf(d)
+	if project == nil {
+		return true
+	}
+	proj, root := slashed(*project), slashed(root)
+	if proj == "" {
+		return false
+	}
+	if _, in := under(proj, root); in || proj == root {
+		return true
+	}
+	_, in := under(root, proj)
+	return in
+}
+
+// coversCallAny reports whether a gate of roots covers a write of d that
+// names no path; nil roots cover every call, as coveredByAny reads them.
+func coversCallAny(roots []string, d *store.Declaration) bool {
+	if roots == nil {
+		return true
+	}
+	for _, r := range roots {
+		if coversCall(r, d) {
+			return true
+		}
+	}
+	return false
+}
+
 // gateRoots is the roots the turn's writes are counted under: each gate's
 // and the snapshot's own, each once; nil, every write counted, when any of
 // them is not known or the recording is incomplete (D80: an incomplete turn

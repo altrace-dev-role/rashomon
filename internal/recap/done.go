@@ -78,6 +78,18 @@ func doneRead(v verify.StopView) (verify.StopView, []verify.Expected, bool) {
 	return v, unmet, false
 }
 
+// thisTurn is the first seq of the Stop's own turn, the turn "in this turn"
+// names (card STOP-PROJECT1 C2): where the done flag reads the window's
+// counts in the turn's place (doneRead), the window's FirstSeq is an
+// earlier turn's, so the Stop's is read from Done; a view with no Done, or
+// one built without the turn's first seq, keeps its own.
+func thisTurn(v verify.StopView) int64 {
+	if v.Done != nil && v.Done.TurnFirstSeq > 0 {
+		return v.Done.TurnFirstSeq
+	}
+	return v.Turn.FirstSeq
+}
+
 // unbacked reports whether a claim of claims is unbacked by ClaimUnbacked, the
 // one predicate the report's strict-claims line also reads: strict, with a
 // gate state other than green as its verdict.

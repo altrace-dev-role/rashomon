@@ -639,7 +639,7 @@ func when(v verify.StopView, g *verify.GateState) (where string, since bool) {
 		return " after the last edit", false
 	case v.Turn.Writes > 0:
 		return " before the last edit", true
-	case seq >= v.Turn.FirstSeq:
+	case seq >= thisTurn(v):
 		return " in this turn", false
 	}
 	return " in an earlier turn", true
