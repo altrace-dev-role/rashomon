@@ -86,6 +86,17 @@ type classified struct {
 	// (InferredGate.Pending), read as its row would read it, passed at the
 	// point (pendingRow): StopView.FirstPass. False with none.
 	pendingPassed bool
+	// pendingCheck is the pending inferred gate's runner name where its row,
+	// built alone (pendingRow), did not join and names no run: the gate
+	// bound none at the point and no call it did not bind follows the last
+	// write (card HANDOVER1, row 7): StopView.PendingCheck. "" otherwise.
+	pendingCheck string
+	// pendingAsIf is whether the pending inferred gate's row, built alone,
+	// did not join and is not row 7: a wrapper call it did not bind, an
+	// empty run, or a masked run with an edit after it. The Stop then
+	// builds the line the gate would print once required (StopView.
+	// PendingView, the PM's rule of 3:22:54 PM 11-28). False otherwise.
+	pendingAsIf bool
 }
 
 // evaluate is Evaluate, which also fills c, and joins the gates sp declares
@@ -96,7 +107,8 @@ type classified struct {
 // A pending inf (InferredGate.Pending, card PYGATE1) joins the rows, as the
 // inferred row, only where its row built alone does (pendingJoins, card
 // HANDOVER1); c's pendingPassed says whether a run it binds passed, which
-// alone writes the passed file.
+// alone writes the passed file, and c's pendingCheck names it where it never
+// ran (row 7).
 //
 // root is the project the caller read sp and inf from, the Stop's and the
 // post's cwd key (card PROJECT-RESOLVE1): the snapshot's ProjectRoot, and
@@ -164,9 +176,23 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 			if ok && pendingJoins(row) {
 				// The row the next Stop builds, once the passed file
 				// clears the gate, over the same record (card HANDOVER1).
-				dgs = append(dgs, pending...)
-				c.inferred = pendingName
-				c.inferredDeclared = inf.Declared
+				// A replay of a Stop that judged no inferred gate
+				// (InferredGate.Replayed) joins none: that Stop's row
+				// would have joined, so it had no such gate.
+				if !inf.Replayed {
+					dgs = append(dgs, pending...)
+					c.inferred = pendingName
+					c.inferredDeclared = inf.Declared
+				}
+			} else if ok && !row.ran && row.LastRun == nil {
+				// Never run at the point: the no-gate row names the
+				// command, required after a pass (card HANDOVER1, row 7).
+				c.pendingCheck = pendingName
+			} else if ok {
+				// A row that would state a requirement before any pass:
+				// the Stop prints it as the required gate's line, marked
+				// required after a pass (pendingView, card HANDOVER1).
+				c.pendingAsIf = true
 			}
 		}
 		if len(dgs) > 0 {

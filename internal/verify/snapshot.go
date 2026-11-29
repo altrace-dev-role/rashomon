@@ -369,11 +369,13 @@ type GateState struct {
 	// run is green and both carry counts (stateOf); copies, nil otherwise.
 	// narrow reads them once the gate's state is final.
 	pairRed, pairGreen *gateRun
-	// ran is whether a declared or inferred gate bound a run that landed at
-	// or before the point (withDeclared's runs for it, fr, hold one); false
-	// for a learned row, and where the gate bound none, though its row may
-	// then name as its last run a wrapper call it did not bind (unread),
-	// which is no run of it. The pending inferred row joins on it
+	// ran is whether a declared or inferred gate bound a run at the point
+	// (withDeclared's runs for it, fr, hold one): a run whose outcome landed
+	// at or before the point, or one whose landing is not known and whose
+	// Seq is at or before it, since withDeclared reads landed's seq alone.
+	// False for a learned row, and where the gate bound none, though its
+	// row may then name as its last run a wrapper call it did not bind
+	// (unread), which is no run of it. The pending inferred row joins on it
 	// (pendingJoins, card HANDOVER1). Not a key, as root is not.
 	ran bool
 	// watched is a declared or inferred row's own watch (watchOf): its last

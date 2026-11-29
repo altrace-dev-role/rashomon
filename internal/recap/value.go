@@ -305,9 +305,20 @@ func columns(s string) int { return len([]rune(s)) }
 // only" when the row was read from advisory gates, and then the record
 // findings' count clause on a row other than findings that has any (D-f);
 // short as gateSet's.
+//
+// On the no-gate row with no spec gate that does not count (notCounted), a
+// pending gate's view (StopView.PendingView, card HANDOVER1) gives the
+// sentence: the line that gate prints once required, in the same state,
+// then "; required after a pass" (the PM's rule of 3:22:54 PM 11-28). A
+// done window is read with its own row (doneRead), so it keeps its line.
 func sentence(v verify.StopView, k int, short bool) string {
+	tail := ""
+	if p := v.PendingView; p != nil && v.Summary.Row == verify.RowNoGate && len(v.Untrusted) == 0 {
+		v, tail = *p, "; required after a pass"
+	}
 	if n := v.Summary.Narrowed; n != nil {
 		if s := narrowedSentence(v, n, short); s != "" {
+			s += tail
 			if v.Summary.Advisory() {
 				s += "; advisory only"
 			}
@@ -318,6 +329,9 @@ func sentence(v verify.StopView, k int, short bool) string {
 		}
 	}
 	s := rowSentence(v, k, short)
+	if s != "" {
+		s += tail
+	}
 	if s != "" && v.Summary.Advisory() {
 		s += "; advisory only"
 	}
@@ -497,6 +511,12 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 	case verify.RowNoGate:
 		if s := notCounted(v, k, short); s != "" {
 			return files + "; " + s
+		}
+		if v.PendingCheck != "" {
+			// The project's command, read from its files' names, never ran:
+			// it is known, so neither line below is true, and it is not
+			// required before its first pass (card HANDOVER1, row 7).
+			return files + "; " + v.PendingCheck + " not run; required after a pass"
 		}
 		if v.Index != nil && len(v.Index.Entries) > 0 {
 			return files + "; no known test or build applies to these files"

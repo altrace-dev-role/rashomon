@@ -130,7 +130,12 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 		projectDir, managedDir := specDirs()
 		r.Spec = hook.DiscoverSpec(root, projectDir, managedDir, hook.TrustRoot(run, st.Root(), pt.Seq))
 		in.Inferred = replayInferred(root, r.Spec, idx, in.Required)
-		clearPassed(in.Inferred, st.Root(), baseline.Key(root))
+		if in.Required == nil {
+			// A checkpoint fixes what its Stop judged (replayInferred): a
+			// passed file a later Stop wrote must not make a gate that Stop
+			// left pending required here.
+			clearPassed(in.Inferred, st.Root(), baseline.Key(root))
+		}
 	}
 	r.View = verify.EvaluateStop(run, idx, r.Spec, pt, now, in)
 	r.Turn = verify.TurnWindow(run, in.PromptID, pt.Seq)

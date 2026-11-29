@@ -33,19 +33,30 @@ func inferredGate(root string, sp *spec.Compiled, idx *verify.ProjectIndex) *ver
 	return g
 }
 
-// replayInferred is inferredGate for a replayed Stop (laststop.go). With
-// required, the replayed checkpoint's gates, it is built only where that
-// Stop judged the inferred gate, from the project's files as they are now,
-// and is then not pending, since that Stop judged it; with none, there
-// being no checkpoint, by the Stop's rule.
+// replayInferred is inferredGate for a replayed Stop (laststop.go), from
+// the project's files as they are now. With required, the replayed
+// checkpoint's gates: where that Stop judged the inferred gate it is not
+// pending, since that Stop judged it; where it judged none it is kept only
+// while pending, and Replayed. A pending gate whose row did not join leaves
+// no gate in the checkpoint, and its line (row 7, or the line marked
+// required after a pass) is that Stop's, so the replay derives it again
+// (card HANDOVER1); a Replayed row never joins. The limit: a checkpoint
+// that judged none because none was read then replays a pending gate read
+// now, which gives at most those lines. With none, there being no
+// checkpoint, by the Stop's rule.
 func replayInferred(root string, sp *spec.Compiled, idx *verify.ProjectIndex, required map[string]bool) *verify.InferredGate {
-	if _, ok := required[verify.InferredGateID]; required != nil && !ok {
+	g := inferredGate(root, sp, idx)
+	if g == nil || required == nil {
+		return g
+	}
+	if _, ok := required[verify.InferredGateID]; ok {
+		g.Pending = false
+		return g
+	}
+	if !g.Pending {
 		return nil
 	}
-	g := inferredGate(root, sp, idx)
-	if g != nil && required != nil {
-		g.Pending = false
-	}
+	g.Replayed = true
 	return g
 }
 

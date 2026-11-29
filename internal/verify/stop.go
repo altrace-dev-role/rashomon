@@ -81,9 +81,17 @@ type StopInput struct {
 // the command there rather than by convention, are the next prompt's note's
 // (W5); EvaluateStop reads neither. Pending is a command read from the
 // names of the project's files alone with no pass recorded for the project
-// yet (PassedPath, card PYGATE1): the Stop judges no gate for it, so its
-// rows, claims and line are as with no inferred gate, and reports only
-// whether a run bound to it passed (StopView.FirstPass).
+// yet (PassedPath, card PYGATE1). The Stop judges it as the inferred gate
+// only where its row holds a pass or states a run it bound (pendingJoins,
+// card HANDOVER1); elsewhere its rows and claims are as with no inferred
+// gate, and the line names it where it never ran (StopView.PendingCheck)
+// or, where its row states a run, prints that row's line as if required,
+// marked required after a pass (StopView.PendingView). StopView.FirstPass
+// reports whether a run bound to it passed. Replayed marks a pending gate
+// in the replay of a Stop whose checkpoint judged no inferred gate
+// (replayInferred, cmd/rashomon): its row never joins, so the replay judges
+// the gates that Stop judged, and it gives only the lines above. It is
+// never kept.
 type InferredGate struct {
 	Argv     []string
 	Dir      string
@@ -91,6 +99,7 @@ type InferredGate struct {
 	From     string
 	Declared bool
 	Pending  bool
+	Replayed bool
 }
 
 // StopView is EvaluateStop's result. Summary is TurnSummary over Snap and
@@ -156,6 +165,24 @@ type StopView struct {
 	// PYGATE1): the Stop's caller then writes the project's passed file, so
 	// the next Stop requires it. False with no pending gate.
 	FirstPass bool
+	// PendingCheck is the pending inferred gate's command name where its row
+	// did not join and names no run at the point (card HANDOVER1, row 7):
+	// the no-gate row's line says it was not run and is required after a
+	// pass. "" otherwise, and with no pending gate.
+	PendingCheck string
+	// PendingView is, where the pending inferred gate's row did not join
+	// and states a run (a wrapper call it did not bind, an empty run, or a
+	// masked run with an edit after it; card HANDOVER1) and the turn's row
+	// is the no-gate row, the view with that gate required over the same
+	// record and point (pendingView), whose row is a gate's: recap prints
+	// its line, marked required after a pass (the PM's rule of 3:22:54 PM
+	// 11-28). Nil otherwise. Only its Snap, Summary, Turn, Programs and
+	// Index are set. Index is the pointer EvaluateStop was given, which
+	// EvaluateStop observes in place after building this view: read after
+	// EvaluateStop returns it is the Stop's observed index, and nil where
+	// EvaluateStop was given none. Recap reads Index on the no-gate row
+	// alone, which this view's row never is.
+	PendingView *StopView
 }
 
 // UntrustedGate is a gate a spec declares while the spec reads untrusted:
@@ -195,6 +222,12 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	}
 	inferredProgram(v.Programs, c.inferred)
 	v.FirstPass = c.pendingPassed
+	v.PendingCheck = c.pendingCheck
+	if c.pendingAsIf && snap.Recording == Complete && in.Inferred != nil && v.Summary.Row == RowNoGate {
+		if p := pendingView(run, idx, sp, pt, now, in); p.Summary.Row != RowNone && p.Summary.Row != RowNoGate {
+			v.PendingView = &p
+		}
+	}
 	if v.Index == nil {
 		v.Index = &ProjectIndex{ProjectKey: in.ProjectKey}
 	}
@@ -221,6 +254,27 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	if snap.Recording == Complete {
 		v.Snap.Claims = v.Scan.Claims
 	}
+	return v
+}
+
+// pendingView is the view EvaluateStop builds over the same record and
+// point with the pending inferred gate required: in.Inferred is copied with
+// Pending cleared, and nothing else moves (StopView.PendingView, card
+// HANDOVER1). It builds the snapshot, the turn and the programs alone: it
+// observes no index, reads no platform log and scans no claim, so the
+// Stop's own view keeps each of those, once. EvaluateStop calls it only
+// with a complete recording and a pending gate; one more evaluate runs.
+func pendingView(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point, now time.Time, in StopInput) StopView {
+	inf := *in.Inferred
+	inf.Pending = false
+	var c classified
+	snap := evaluate(run, idx, sp, in.Key, &inf, in.Root, pt, now, &c)
+	pinRequired(&snap, in.Required)
+	markTurn(snap.Gates, turnProjects(run, in.PromptID, pt.Seq))
+	turn := countTurn(run, c, in.PromptID, pt.Seq, gateRoots(&snap))
+	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
+	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx}
+	inferredProgram(v.Programs, c.inferred)
 	return v
 }
 
