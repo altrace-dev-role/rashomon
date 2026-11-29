@@ -666,7 +666,7 @@ func recordScopeFiles() []FileRule {
 			Base:       "",
 			Pattern:    store.FileSteerDisclosure,
 			Mode:       "0600",
-			Purpose:    "the highest steering disclosure consent.json holds, kept beside it so a hook call reads one number instead of parsing consent.json; no marker means no consent to steering, so notes reach the agent as flags",
+			Purpose:    "the highest steering disclosure consent.json holds, kept beside it so a hook call reads one number instead of parsing consent.json; no marker means no consent to steering, so a note is shown to you as a flag and not sent to the agent",
 			Holds:      "a non-negative integer, the highest steer disclosure version consented to",
 			NeverHolds: "anything else",
 			RemovedBy:  "every consent write, which writes it again after; purge",
