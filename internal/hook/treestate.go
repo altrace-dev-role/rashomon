@@ -78,6 +78,13 @@ func walkable(root string) bool {
 // before it ran, the two are compared (rule 9), and the before-call file is
 // removed at the post. Any failure keeps no table and no digest.
 //
+// Below record scope v5 (v5 false) it walks nothing, keeps no table and sets
+// none of the three keys on rec (TREEGATE1): the table is a fingerprint of
+// the project's files, gated as content_sha256 is. A before-call file an
+// earlier scope's PreToolUse left is still removed, and so are the family's
+// older tables, on the predicate a post at v5 removes them by: an earlier
+// scope's table goes at its family's next run, as the inventory says.
+//
 // named is whether the line as it ran names a runner, as its PreToolUse
 // read it; wrapper is whether it is a wrapper's (shape.WrapperRun). A
 // wrapper's PreToolUse keeps a before-call table for every line the shape
@@ -94,7 +101,7 @@ func walkable(root string) bool {
 // two gates' wrappers in one directory keep one each; one shared word would
 // let the second gate's wrapper remove the first gate's table, whose green
 // run would then read as its record alone.
-func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrapper bool) {
+func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrapper, v5 bool) {
 	if !(named || wrapper) || pl.ToolUseID == "" || pl.CWD == "" {
 		return
 	}
@@ -111,11 +118,16 @@ func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrappe
 	if family == "" || rec.Backgrounded || rec.Outcome != store.ExecOK {
 		return
 	}
+	fk := treestate.FamilyKey(key, family, pl.CWD)
+	if !v5 {
+		p.removeFamilyTables(fk, "", pre)
+		return
+	}
 	w, root, ok := TreeWalk(key, pl.CWD, p.now, treeWalkBudget)
 	if !ok {
 		return
 	}
-	h := treestate.Header{Family: treestate.FamilyKey(key, family, pl.CWD), Root: treestate.RootKey(key, root)}
+	h := treestate.Header{Family: fk, Root: treestate.RootKey(key, root)}
 	name := treestate.FileName(key, treestate.RoleRun, pl.ToolUseID)
 	if p.st.WriteTreeState(p.sessionID, name, w.Encode(h)) != nil {
 		return
@@ -126,12 +138,18 @@ func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrappe
 		rec.TreeSkipped = &n
 	}
 	rec.CallState = callState(p.st, p.sessionID, pre, h, w)
+	p.removeFamilyTables(h.Family, name, pre)
+}
+
+// removeFamilyTables removes the session's tables of family but keep and pre
+// (takeRunTable): only a family's last run can be its green last run.
+func (p *Post) removeFamilyTables(family treestate.Key, keep, pre string) {
 	for _, n := range p.st.TreeStateNames(p.sessionID) {
-		if n == name || n == pre {
+		if n == keep || n == pre {
 			continue
 		}
 		if b, err := p.st.ReadTreeState(p.sessionID, n, treestate.MaxEncoded); err == nil {
-			if oh, _, ok := treestate.Decode(b); ok && oh.Family == h.Family {
+			if oh, _, ok := treestate.Decode(b); ok && oh.Family == family {
 				p.st.RemoveTreeState(p.sessionID, n)
 			}
 		}

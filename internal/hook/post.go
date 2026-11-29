@@ -450,9 +450,10 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	// The check by file state's table of a gate run's end (item 10), on its
 	// own budget after the output's; and of a wrapper's whose output a
 	// runner's row read (item 11a), so a stash or a change after it reads
-	// as a direct run's does.
+	// as a direct run's does. At record scope v5 only, as content_sha256 is
+	// (TREEGATE1).
 	wrapper := shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass)
-	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil, wrapper)
+	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil, wrapper, p.scopeV5)
 	// The record-scope gate, then the caps, as on the declaration path
 	// (store.GateExecution; REC-52).
 	store.GateExecution(&rec, scope)

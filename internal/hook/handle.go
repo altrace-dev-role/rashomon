@@ -267,9 +267,10 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	// two give is read beside an after_run (item 11a2, verify's afterRunOf)
 	// and, for a green run whose tree moved before it, by the check by file
 	// state's vouch (verify's vouchOf), which a wrapper's call with no word
-	// never earns: so a wrapper's line with no after_run walks too.
-	if decl.Shape.RunnerDigest != nil ||
-		shape.WrapperRun(p.ToolName, decl.Shape.HookLaunch(), decl.Shape.RunnerDigest, decl.Shape.StatusMasked, decl.Shape.VerbClass) {
+	// never earns: so a wrapper's line with no after_run walks too. At record
+	// scope v5 only, as the post's table is (TREEGATE1).
+	if scope == store.RecordScopeV5 && (decl.Shape.RunnerDigest != nil ||
+		shape.WrapperRun(p.ToolName, decl.Shape.HookLaunch(), decl.Shape.RunnerDigest, decl.Shape.StatusMasked, decl.Shape.VerbClass)) {
 		takePreTable(h.st, h.sessionID, p.ToolUseID, p.CWD, h.now)
 	}
 
