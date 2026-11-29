@@ -8,7 +8,7 @@
 //
 // The kinds are a fixed list because each needs its own rule for what counts
 // as an opportunity to make the mistake again (docs/autosteer/LEARNING.md,
-// section 6). The patterns within a kind are data.
+// section 4.4). The patterns within a kind are data.
 package episode
 
 import (
