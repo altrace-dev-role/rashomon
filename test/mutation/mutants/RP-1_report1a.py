@@ -5,8 +5,8 @@
 # prints only when the counts changed; the summary switch is read; and
 # `--session last` is the working directory's project's.
 m("RP-1 a finding is resolved without a later green", "internal/recap/impact.go",
-  "if n != 1 || match.LastGreen == nil || match.LastGreen.Seq <= f.Seq || match.State != verify.Green {",
-  "if n != 1 || match.LastGreen == nil || match.State != verify.Green {",
+  "if n != 1 || match.LastGreen == nil || match.LastGreen.Seq <= f.Seq {",
+  "if n != 1 || match.LastGreen == nil {",
   "TestRP1_ResolvedOnlyByALaterGreen")
 m("RP-1 a resolved finding loses the seq of its green", "internal/recap/impact.go",
   "return FindingResolved, match.LastGreen.Seq",

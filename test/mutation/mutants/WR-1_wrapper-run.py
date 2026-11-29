@@ -21,7 +21,7 @@ REP = "internal/report/testbending.go"
 m("WR-1 a wrapper's output counts the rows with no signature", G,
   "\t\tcase !wrapper:\n", "\t\tdefault:\n", "TestWR1_AnOutputNoRunnerSignedIsNoRun")
 m("WR-1 every runner row reads as signed", G,
-  "if open&(1<<i) != 0 && matches(rows[i].sig, line) {", "if open&(1<<i) != 0 && (matches(rows[i].sig, line) || true) {",
+  "\t\t\tif matches(rows[i].sig, line) {\n", "\t\t\tif matches(rows[i].sig, line) || true {\n",
   "TestWR1_AnOutputNoRunnerSignedIsNoRun|TestWR1_ADelegateCountsARunnerOnlyWhereItSigned")
 m("WR-1 a delegate counts a runner it never signed (D3)", G,
   "\t\tcase len(rows[i].sig) > 0:\n", "\t\tcase wrapper && len(rows[i].sig) > 0:\n",
@@ -38,11 +38,11 @@ m("WR-1 a wrapper call's output is never read", P,
   "} else if shape.WrapperRun(", "} else if false && shape.WrapperRun(",
   "TestWR1_AWrapperCallKeepsOnlyARunnersRead")
 m("WR-1 a wrapper's unsigned read is kept", P,
-  "p.now); gateout.Runner(out.Parser) {", "p.now); out.Parser != \"\" {",
+  "p.now, true); gateout.Runner(out.Parser) {", "p.now, true); out.Parser != \"\" {",
   "TestWR1_AWrapperCallKeepsOnlyARunnersRead")
 m("WR-1 a launcher's build target is never read", P,
-  "if kind == shape.RunnerBuild && gateout.Delegated(program) {",
-  "if false && kind == shape.RunnerBuild && gateout.Delegated(program) {",
+  "if kind == shape.RunnerBuild && delegate {",
+  "if false && kind == shape.RunnerBuild && delegate {",
   "TestWR1_AWrapperCallKeepsOnlyARunnersRead")
 m("WR-1 an empty stderr overwrites stdout's signed read", O,
   "i == 0 || next.Kind != \"no_summary\" {", "true {",
@@ -66,7 +66,7 @@ m("WR-1 a wrapped run is red by the wrapper's exit", V,
   "\tif r.Wrapped {\n\t\treturn r.Output.Kind == outSummaryFail", "\tif false {\n\t\treturn r.Output.Kind == outSummaryFail",
   "TestWR1_AWrappedRunIsDecidedByItsOutput")
 m("WR-1 a masked line hides a wrapped run", V,
-  "\treturn statusHidden(r) && !r.FromOutput && !r.FromPrinted && !r.Wrapped\n", "\treturn statusHidden(r) && !r.FromOutput && !r.FromPrinted\n",
+  "\treturn statusHidden(r) && !r.FromOutput && !r.FromPrinted && !r.Wrapped && !testLonger(r)\n", "\treturn statusHidden(r) && !r.FromOutput && !r.FromPrinted && !testLonger(r)\n",
   "TestWR1_AWrappedRunIsDecidedByItsOutput")
 m("WR-1 a wrapped run whose output did not say is green", V,
   " || r.Wrapped && !r.FromOutput", "",
@@ -75,10 +75,10 @@ m("WR-1 a wrapped red reads failed by exit", V,
   "if f.last.Wrapped || !failedByExit(f.last) {", "if !failedByExit(f.last) {",
   "TestWR1_AWrappedRunIsDecidedByItsOutput")
 m("WR-1 a wrapper binds at any location (D6)", D,
-  " && r.Location == g.location &&\n", " &&\n",
+  "func (g *declaredGate) readBy(r *lineRun) bool {\n\treturn r.wrapper && g.program != \"\" && g.location != \"\" && r.Location == g.location &&\n", "func (g *declaredGate) readBy(r *lineRun) bool {\n\treturn r.wrapper && g.program != \"\" && g.location != \"\" &&\n",
   "TestWR1_AWrapperBindsOnlyByItsRunnerAtTheGatesLocation")
 m("WR-1 any runner's read binds the gate", D,
-  "r.Output.Parser == g.program", "r.Output.Parser != \"\"",
+  "\t\tgateout.RunnerRead(r.Output) && r.Output.Parser == g.program\n", "\t\tgateout.RunnerRead(r.Output) && r.Output.Parser != \"\"\n",
   "TestWR1_AWrapperBindsOnlyByItsRunnerAtTheGatesLocation")
 m("WR-1 a wrapped run reads as other arguments", D,
   "!r.Wrapped && r.Runner != nil", "r.Runner != nil",
@@ -107,10 +107,10 @@ m("WR-1 a printed status reads as an output that names no run", RW,
   "\t\tif printedStatus(g.LastRun) {\n", "\t\tif false {\n",
   "TestWR1_APrintedStatusOutranksTheWrapperRead")
 m("WR-1 a wrapped red reads as the wrapper's exit", R,
-  "if wrap(g) == verify.WrapRead {", "if false {",
+  "\t\tif wrap(g) == verify.WrapRead {\n\t\t\t// Its runner's summary said failed, whatever the wrapper exited.\n", "\t\tif false {\n\t\t\t// Its runner's summary said failed, whatever the wrapper exited.\n",
   "TestWR1_AWrappedRunIsFoundByItsOutput")
 m("WR-1 a wrapped green carries the pipe's clause", R,
-  " || wrap(g) != verify.WrapNone", "",
+  "\t\tif g.State != verify.Green || wrap(g) != verify.WrapNone {\n\t\t\t// A wrapped green says where it was read in its own words.\n", "\t\tif g.State != verify.Green {\n\t\t\t// A wrapped green says where it was read in its own words.\n",
   "TestWR1_AWrappedRunIsFoundByItsOutput")
 m("WR-1 a wrapped run is not counted as one", REP,
   "\tout.Wrapped++\n", "",

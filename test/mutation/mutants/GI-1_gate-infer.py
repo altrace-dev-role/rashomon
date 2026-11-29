@@ -73,14 +73,14 @@ m("GI-1 the label pushes the line past 80 columns", V,
 
 # brief and cmd: the wiring.
 m("GI-1 the brief never infers", B,
-  "\t\tif in, ok := gateinfer.Infer(root); ok {\n", "\t\tif in, ok := gateinfer.Infer(root); false && ok {\n", "TestGI1b_")
+  "\tif in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {\n", "\tif in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); false && ok {\n", "TestGI1b_")
 m("GI-1 a spec test gate does not win", C,
   "if root == \"\" || sp != nil && slices.ContainsFunc(sp.Gates", "if root == \"\" || false && sp != nil && slices.ContainsFunc(sp.Gates",
   "TestGI1c_")
 m("GI-1 the index's test family is not seen", C,
   "\t\tg.Learned = slices.ContainsFunc(idx.Entries", "\t\t_ = slices.ContainsFunc(idx.Entries", "TestGI1c_|TestGI1a2_")
 m("GI-1 the replay builds what the checkpoint never had", C,
-  "required != nil && !ok {", "false && required != nil && !ok {", "TestGI1c_")
+  "\tif !g.Pending {\n\t\treturn nil, false\n", "\tif false {\n\t\treturn nil, false\n", "TestGI1c_")
 m("GI-1 the Stop is not wired", R,
   "\tin.Inferred = inferredGate(key, sp, idx)\n", "", "TestGI1a_")
 m("GI-1 the replay is not wired", L,

@@ -41,7 +41,7 @@ m("ST-2.4 and <k> more at four", VL, 'const maxGateNames = 3\n', 'const maxGateN
 m("ST-2.4 a prefix word names the gate", VL,
   'if p := t.programs[g.Gate]; p != "" && !slices.Contains(prefixWords, p) {\n', 'if p := t.programs[g.Gate]; p != "" {\n', "TestVER65_ValueLineRowsRender")
 m("ST-2.4 the no-write variant dropped", VL,
-  '\tcase seq >= v.Turn.FirstSeq:\n\t\treturn " in this turn", false\n', '', "TestVER65_ValueLineRowsRender")
+  "\tcase seq >= thisTurn(v):\n\t\treturn \" in this turn\", false\n", '', "TestVER65_ValueLineRowsRender")
 m("ST-2.4 the clause counts suppressed lines", VL,
   'if text(b, out[nkState]) != string(steer.LineStateDelivered) || text(b, out[nkPrompt]) != promptID {\n',
   'if text(b, out[nkPrompt]) != promptID {\n', "TestFUN15_")
@@ -63,7 +63,7 @@ m("ST-2.4 a nil prompt id dereferenced", VS,
   'if d.PromptID != nil && *d.PromptID != "" && *d.PromptID == promptID', 'if *d.PromptID != "" && *d.PromptID == promptID',
   "TestVER67b_")
 m("ST-2.4 Observe skipped", VS, '\t\tv.Index.Observe(c.runs, pt.SessionID, now.UnixMilli())\n', '', "TestVER68_")
-m("ST-2.4 the checkpoint's claims dropped", VS, '\t\tv.Snap.Claims = v.Scan.Claims\n', '', "TestPG8b_")
+m("ST-2.4 the checkpoint's claims dropped", VS, "\t\tv.Snap.Claims = recorded\n", '', "TestPG8b_")
 
 # The store seam and the point (R3, R9).
 m("ST-2.4 the checkpoint appended with seq nil", AR, '\t\trec.SetSeq(&seq)\n', '', "TestREC_AppendRecordSetsTheSeq")

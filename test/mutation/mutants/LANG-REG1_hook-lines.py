@@ -30,8 +30,8 @@ unindexedmark = "\tmarker = store.UnindexedNoticeName(g.unindexed)\n"
 unindexedbyfile = "\tmarker = store.UnindexedNoticeName(g.rel)\n"
 stops = "\t\t\tc.gate.ok, c.gate.unindexed = false, l\n\t\t}\n\t\treturn graph.OverlayGroup{}, \"\", \"\", false\n\t}\n"
 goeson = "\t\t\tc.gate.ok, c.gate.unindexed = false, l\n\t\t}\n\t}\n"
-unreadwords = "\treturn unreadLine(g.unread.File, reasonWords(g.unread.Reason), kindWhat(g.rel, g.unreadLang)), marker\n"
-unreaderror = "\treturn unreadLine(g.unread.File, g.unread.Error(), kindWhat(g.rel, g.unreadLang)), marker\n"
+unreadwords = "\treturn unreadLine(g.unread.File, reasonWords(g.unread.Reason), kindWhat(g.rel, g.reg.Name(g.unreadLang))), marker\n"
+unreaderror = "\treturn unreadLine(g.unread.File, g.unread.Error(), kindWhat(g.rel, g.reg.Name(g.unreadLang))), marker\n"
 lastrev = "\t\t\tc.gate.lastIndex, c.gate.lastRev = r.Lang(), hdr.Rev.Commit\n"
 lastmark = "\tmarker = store.LastIndexNoticeName(g.lastIndex)\n"
 
@@ -77,7 +77,7 @@ m("LANG-REG1 a kind line that does not marshal keeps its marker", kindline,
 # TestLANGREG1_TheKindLineNamesTheRegistrysReaders. Break: name "go, py" as
 # a literal (the test's registry holds a third reader).
 m("LANG-REG1 the kind line names go, py as a literal", kindline,
-  "\t\tstrings.Join(reg.Langs(), \", \") + \").\"\n",
+  "\t\tstrings.Join(reg.Names(), \", \") + \").\"\n",
   "\t\tstrings.Join([]string{\"go\", \"py\"}, \", \") + \").\"\n",
   "^TestLANGREG1_TheKindLineNamesTheRegistrysReaders$")
 

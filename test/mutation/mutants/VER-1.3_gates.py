@@ -131,7 +131,7 @@ m("VER-1.3c a row above Stale has no term in green()", G,
   '\t{func(f *fam) bool { return f.last.Output != nil && f.last.Output.Kind == outNoSummary }, Absent, func(*fam) Reason { return EmptyRun }},\n'
   '\t{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},\n', "TestVER13f_")
 m("VER-1.3c a failed empty run is the watched red", OB,
-  '\t\tcase !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r):\n', '\t\tcase !r.Backgrounded && !masked(r) && failed(r):\n', "TestVER13d_")
+  "\tcase !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r):\n", "\tcase !r.Backgrounded && !masked(r) && failed(r):\n", "TestVER13d_")
 m("VER-1.3c an Absent gate with no write owes exit_unmasked", OB,
   '\t\tif g.LastRun != nil && owed {\n', '\t\tif g.LastRun != nil {\n', "TestVER13d_")
 m("VER-1.3c an empty run's status is not read", OB, '\t{Absent, ObligationMet, citeRun},\n', '', "TestVER13d_")

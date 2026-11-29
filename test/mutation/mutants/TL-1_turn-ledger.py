@@ -20,8 +20,8 @@ m("TL-1 a write before the turn's From is read as the turn's", "internal/verify/
   "\t\tin := true\n",
   "TestLedger_TurnWindowOwesOnlyItsWrites")
 m("TL-1 a red in an earlier turn owes the turn a watched row", "internal/verify/ledger_turn.go",
-  "\t\tif r, ok := reds[g.Family]; ok && r.red.Seq >= w.From {\n",
-  "\t\tif r, ok := reds[g.Family]; ok {\n",
+  "\t\tif r, ok := watchFor(g, reds); ok && r.red.Seq >= w.From {\n",
+  "\t\tif r, ok := watchFor(g, reds); ok {\n",
   "TestLedger_RedInAnEarlierTurnOwesNoWatchedRow")
 m("TL-1 every unit row reads the first unit's writes", "internal/verify/ledger_turn.go",
   "unitView(g, byUnit[u], c.unnamed",

@@ -28,22 +28,22 @@ m("LA-1 a shell's script asked to report launches", L,
   "\t\treturn i+1 >= len(args) || !reportWords[args[i+1]]\n", "\t\treturn true\n",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 a shell asked for its version launches", L,
-  "\t\t\tif reportWords[a] {\n\t\t\t\treturn false\n", "\t\t\tif false {\n\t\t\t\treturn false\n",
+  "\t\t\tif reportWords[a] {\n\t\t\t\treturn len(args), cline, false\n", "\t\t\tif false {\n\t\t\t\treturn len(args), cline, false\n",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 every -c line launches", L,
-  "\t\t\treturn depth < maxLaunchDepth && (launchesIn(args[i], depth+1) || namesRunner(args[i]))\n", "\t\t\treturn true\n",
+  "\t\treturn depth < maxLaunchDepth && (launchesIn(args[i], depth+1, false) || namesRunner(args[i]))\n", "\t\treturn true\n",
   "TestLA1_ALaunchIsReadInEveryCommand|TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 a -c line is not looked into", L,
-  "\t\t\treturn depth < maxLaunchDepth && (launchesIn(args[i], depth+1) || namesRunner(args[i]))\n", "\t\t\treturn false\n",
+  "\t\treturn depth < maxLaunchDepth && (launchesIn(args[i], depth+1, false) || namesRunner(args[i]))\n", "\t\treturn false\n",
   "TestLA1_ALaunchIsReadInEveryCommand|TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 a -c line's runner is no launch", L,
-  "(launchesIn(args[i], depth+1) || namesRunner(args[i]))", "launchesIn(args[i], depth+1)",
+  "(launchesIn(args[i], depth+1, false) || namesRunner(args[i]))", "launchesIn(args[i], depth+1, false)",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 a nested -c line is not looked into", L,
   "depth < maxLaunchDepth && (launchesIn", "depth < 1 && (launchesIn",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 a shell reading its input launches nothing", L,
-  "\treturn !cline\n}\n", "\treturn false\n}\n",
+  "\tcase i >= len(args):\n\t\treturn !cline\n", "\tcase i >= len(args):\n\t\treturn false\n",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 a stage of assignments stops the reading", L,
   "\tcmds, _ := commands(line, true)\n", "\tcmds, _ := commands(line, false)\n",
@@ -52,7 +52,7 @@ m("LA-1 Commands reads past assignments for every caller", "internal/shape/comma
   "\treturn commands(line, false)\n", "\treturn commands(line, true)\n",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 the byte scan drops a shell's name", L,
-  "(j == len(line) || !wordByte(line[j])) {\n\t\t\t\treturn true\n", "(j == len(line) || !wordByte(line[j])) {\n\t\t\t\treturn false\n",
+  "\tfor name := range shells {\n\t\tif holdsWord(line, name) {\n\t\t\treturn true\n", "\tfor name := range shells {\n\t\tif holdsWord(line, name) {\n\t\t\treturn false\n",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 an older record reads its bit", L,
   "\tif recorded {\n\t\treturn launch\n", "\tif true {\n\t\treturn launch\n",
@@ -64,13 +64,13 @@ m("LA-1 the hook records no launch", H,
   "\tdecl.Launch = decl.Shape.Launch\n", "",
   "TestLA1_TheDeclarationRecordsALaunch|TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 the post hook reads a line's first program only", P,
-  "shape.WrapperRun(pl.ToolName, s.Launch,", "shape.WrapperRun(pl.ToolName, shape.RecordedLaunch(s.Program, false, false),",
+  "} else if shape.WrapperRun(pl.ToolName, s.HookLaunch(),", "} else if shape.WrapperRun(pl.ToolName, shape.RecordedLaunch(s.Program, false, false),",
   "TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 verify reads every record by its program", V,
-  "d.SchemaVersion >= store.LaunchSchemaVersion),\n\t\t\trunner, masked", "false),\n\t\t\trunner, masked",
+  "gateout.WrapperLaunch(d, e.GateOutput)", "gateout.WrapperLaunch(&store.Declaration{Shape: d.Shape, Launch: d.Launch}, e.GateOutput)",
   "TestLA1_ALineNamesTheLaunchNotALaterCheck|TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 the report counts a run by its program", R,
-  "d.SchemaVersion >= store.LaunchSchemaVersion),\n\t\t\td.Shape.RunnerDigest", "false),\n\t\t\td.Shape.RunnerDigest",
+  "gateout.WrapperLaunch(&d, rec.GateOutput)", "gateout.WrapperLaunch(&store.Declaration{Shape: d.Shape, Launch: d.Launch}, rec.GateOutput)",
   "TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 the bit is written false", S,
   "`json:\"launch,omitempty\"`", "`json:\"launch\"`",

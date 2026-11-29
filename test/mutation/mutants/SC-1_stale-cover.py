@@ -20,7 +20,7 @@ m("SC-1 an absolute path is covered anywhere", C,
 m("SC-1 a path that climbs out is placed in its call's project", C,
   "\tif proj == \"\" || p == \"..\" || strings.HasPrefix(p, \"../\") {\n", "\tif proj == \"\" {\n", "TestSC1c_")
 m("SC-1 a write in the gate's own project is not covered", C,
-  "\tif _, in := under(proj, root); in || proj == root {\n", "\tif _, in := under(proj, root); in {\n", "TestSC1g_")
+  "\tif _, in := under(proj, root); in || proj == root {\n\t\treturn true\n\t}\n\trel, in := under(root, proj)\n", "\tif _, in := under(proj, root); in {\n\t\treturn true\n\t}\n\trel, in := under(root, proj)\n", "TestSC1g_")
 m("SC-1 a parent session's write into the worktree is not covered", C,
   "\treturn in && (p == rel || strings.HasPrefix(p, rel+\"/\"))\n",
   "\treturn false && in && (p == rel || strings.HasPrefix(p, rel+\"/\"))\n", "TestSC1d_")

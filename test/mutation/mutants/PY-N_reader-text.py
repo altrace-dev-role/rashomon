@@ -22,22 +22,11 @@ m("PY-N a signature keeps defaults and annotations", scan,
   "shown = append(shown, paramName(p))", "shown = append(shown, p)",
   "TestPYN_ASignatureNamesItsParametersOnly")
 m("PY-N the reader stays pylite/2", pylite,
-  '\tprovVersion   = "4"\n', '\tprovVersion   = "2"\n',
+  "\tprovVersion   = \"7\"\n", '\tprovVersion   = "2"\n',
   "TestPYN_AnIndexOfTheSecondPyliteSaysTheUnindexedLine")
 m("PY-N the SQL loop is put back, a table read from a string", pylite,
-  "\trecs = append(recs, r.extras(f, file, rev, defConf, algo)...)\n",
-  "\trecs = append(recs, r.extras(f, file, rev, defConf, algo)...)\n"
-  '\tfor i, ln := range strings.Split(string(content), "\\n") {\n'
-  '\t\tif _, rest, ok := strings.Cut(ln, " FROM "); ok {\n'
-  '\t\t\tname, _, _ := strings.Cut(rest, " ")\n'
-  "\t\t\ttbl := graph.TableID(name)\n"
-  "\t\t\trecs = append(recs,\n"
-  '\t\t\t\tgraph.Record{Node: &graph.Node{ID: tbl, Kind: "table", Tier: graph.Algorithmic, Conf: 0.9, Rev: rev, Prov: algo,\n'
-  '\t\t\t\t\tAttrs: map[string]string{"name": name}}},\n'
-  "\t\t\t\tgraph.Record{Edge: &graph.Edge{Src: file, Pred: graph.Reads, Dst: tbl, Tier: graph.Algorithmic, Conf: 0.9, Rev: rev, Prov: algo,\n"
-  '\t\t\t\t\tAttrs: map[string]string{"line": strconv.Itoa(i + 1), "cols": rest}}})\n'
-  "\t\t}\n"
-  "\t}\n",
+  "\trecs = append(recs, r.extras(u, f, file, rev, defConf, algo)...)\n",
+  "\trecs = append(recs, r.extras(u, f, file, rev, defConf, algo)...)\n\tfor i, ln := range strings.Split(string(content), \"\\n\") {\n\t\tif _, rest, ok := strings.Cut(ln, \" FROM \"); ok {\n\t\t\tname, _, _ := strings.Cut(rest, \" \")\n\t\t\ttbl := graph.TableID(name)\n\t\t\trecs = append(recs,\n\t\t\t\tgraph.Record{Node: &graph.Node{ID: tbl, Kind: \"table\", Tier: graph.Algorithmic, Conf: 0.9, Rev: rev, Prov: algo,\n\t\t\t\t\tAttrs: map[string]string{\"name\": name}}},\n\t\t\t\tgraph.Record{Edge: &graph.Edge{Src: file, Pred: graph.Reads, Dst: tbl, Tier: graph.Algorithmic, Conf: 0.9, Rev: rev, Prov: algo,\n\t\t\t\t\tAttrs: map[string]string{\"line\": strconv.Itoa(i + 1), \"cols\": rest}}})\n\t\t}\n\t}\n",
   "TestPYN_TheIndexAndTheOverlayKeepNoSourceText")
 m("PY-N graph index carries the older index", persist,
   "\treturn rootio.ReplaceFile(r, filepath.FromSlash(GraphFile), 0o600, MaxGraphFileBytes, func(w io.Writer) error { return Save(w, s, h) })\n",

@@ -15,9 +15,9 @@ m("ST-2.4r a tie with the last write reads as before it", VL,
   '\tcase v.Turn.Writes > 0 && seq >= v.Turn.LastWriteSeq:\n',
   '\tcase v.Turn.Writes > 0 && seq > v.Turn.LastWriteSeq:\n', "TestVER65_ValueLineRowsRender")
 m("ST-2.4r the earlier-turn branch removed", VL,
-  '\tcase seq >= v.Turn.FirstSeq:\n', '\tcase seq >= 0:\n', "TestDONE_RedFromAnEarlierTurnSaysSo")
+  "\tcase seq >= thisTurn(v):\n", '\tcase seq >= 0:\n', "TestDONE_RedFromAnEarlierTurnSaysSo")
 m("ST-2.4r the turn's first call reads as an earlier turn's", VL,
-  '\tcase seq >= v.Turn.FirstSeq:\n', '\tcase seq > v.Turn.FirstSeq:\n', "TestVER65_ValueLineRowsRender")
+  "\tcase seq >= thisTurn(v):\n", "\tcase seq > thisTurn(v):\n", "TestVER65_ValueLineRowsRender")
 m("ST-2.4r red's has-not-run-since dropped", VL,
   '\t\tif since {\n\t\t\ts += " and has not run since"\n',
   '\t\tif false && since {\n\t\t\ts += " and has not run since"\n', "TestDONE_RedBeforeTheLastEditSaysSo|TestDONE_RedFromAnEarlierTurnSaysSo")

@@ -25,5 +25,5 @@ m("PY-R the first colon closes every open lambda", scan,
   "\t\t\t\topen = 0\n",
   "TestPYR_ALambdasCommasAreItsOwn")
 m("PY-R the reader stays pylite/3", pylite,
-  '\tprovVersion   = "4"\n', '\tprovVersion   = "3"\n',
+  "\tprovVersion   = \"7\"\n", '\tprovVersion   = "3"\n',
   "TestPYR_TheReaderIsPyliteFour")

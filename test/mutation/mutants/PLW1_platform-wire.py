@@ -65,7 +65,7 @@ m("PLW1 an unnamed write after the cover is passed over", V,
   '\tcase slices.ContainsFunc(p.c.unnamed, func(s int64) bool { return s > cov.Seq && s <= at }):\n',
   '\tcase false:\n', "TestPLW1x_")
 m("PLW1 a file moved since the cover with no write is passed over", V,
-  '; b == boundOwn || b == boundForeign {\n', '; b == boundOwn {\n', "TestPLW1x_")
+  "; b == boundOwn || b == boundForeign || b == boundHeld {\n", "; b == boundOwn || b == boundHeld {\n", "TestPLW1x_")
 
 # Which runs count, cover, or might have (M1, M4).
 m("PLW1 a run before the write counts", V,

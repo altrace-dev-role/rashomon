@@ -27,7 +27,7 @@ m("VER-2.2p pytest fail pattern removed", "internal/gateout/tables.go",
   "fail: compile(`^(\\d+ \\w+, )*[1-9]\\d* (failed|errors?)(, [^=]*)? in \\d`, `^=+ .*[1-9]\\d* (failed|errors?).* in \\d[\\d.]*s.* =+$`, `Fatal Python error`, `^Killed`)",
   "fail: nil", "TestGO4_")
 m("VER-2.2p pytest empty pattern removed", "internal/gateout/tables.go",
-  "empty: compile(`no tests ran`)", "empty: nil", "TestGO4_")
+  "empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`)", "empty: compile(`^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`)", "TestGO4_")
 m("VER-2.2p Jest pass pattern removed", "internal/gateout/tables.go",
   "pass: compile(`^Tests:.*\\d+ passed`)", "pass: nil", "TestGO5_|TestGO7_")
 m("VER-2.2p Jest fail pattern removed", "internal/gateout/tables.go",
@@ -62,18 +62,18 @@ m("VER-2.2p size cap removed", "internal/gateout/gateout.go",
 m("VER-2.2p size cap off by one", "internal/gateout/gateout.go",
   "if len(text) > MaxScanBytes {", "if len(text) >= MaxScanBytes {", "TestGO9_")
 m("VER-2.2p fail loses to pass", "internal/gateout/gateout.go",
-  "if fail {\n\t\treturn store.GateOutput{Kind: \"summary_fail\"",
-  "if fail && !pass {\n\t\treturn store.GateOutput{Kind: \"summary_fail\"", "TestGO12_")
+  "if fail {\n\t\tparser := fallback(failParser, program)\n",
+  "if fail && !pass {\n\t\tparser := fallback(failParser, program)\n", "TestGO12_")
 m("VER-2.2p pass loses to empty", "internal/gateout/gateout.go",
-  "if pass {\n\t\treturn store.GateOutput{Kind: \"summary_pass\"",
-  "if pass && !empty {\n\t\treturn store.GateOutput{Kind: \"summary_pass\"", "TestGO13_")
+  "if pass {\n\t\tparser := fallback(passParser, program)\n",
+  "if pass && !empty {\n\t\tparser := fallback(passParser, program)\n", "TestGO13_")
 m("VER-2.2p fail line loses to pass", "internal/gateout/gateout.go",
   "if failLine {\n\t\treturn store.GateOutput{Kind: \"fail_line\"",
   "if failLine && !pass {\n\t\treturn store.GateOutput{Kind: \"fail_line\"", "TestGO21_")
 m("VER-2.2p empty is not recognized before pass", "internal/gateout/gateout.go",
   "if matches(row.empty, line) {", "if false && matches(row.empty, line) {", "TestGO14_")
 m("VER-2.2p delegate does not scan other rows", "internal/gateout/gateout.go",
-  "\t\trow, counted = nil, signedRows(text, wrapper)\n", "\t\tcounted = signedRows(text, wrapper)\n", "TestGO7_")
+  "\t\trow = nil\n\t\tcounted = signedRows(text, wrapper)\n", "\t\tcounted = signedRows(text, wrapper)\n", "TestGO7_")
 m("VER-2.2p build output is scanned", "internal/gateout/gateout.go",
   "if kind != \"test\" {\n\t\treturn store.GateOutput{Kind: \"no_summary\", Parser: program}\n\t}",
   "if false {\n\t\treturn store.GateOutput{Kind: \"no_summary\", Parser: program}\n\t}", "TestGO16_")
