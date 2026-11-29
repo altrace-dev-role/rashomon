@@ -32,7 +32,9 @@ func (r Resolver) Infer(files []string) lang.Inferred { return r.InferAmong(file
 // InferAmong is Python's units under a root with no configuration, by the
 // layout alone (no manifest is parsed): a directory holding a manifest is a
 // project, one Fallbacks names only as it says; a project inside another is
-// left out, named; and a file belongs to the nearest project at or above
+// one of its own, as a nested Go module is, but one in a directory a
+// default pytest run does not enter is left out, named at that directory
+// (skippedAt); and a file belongs to the nearest project at or above
 // it. A project's modules start at its src directory when that holds a
 // package (a directory with an __init__.py), else at the project's own
 // directory, and each name there that a module is imported by is a unit
@@ -83,8 +85,8 @@ func (r Resolver) InferAmong(files, others []string) lang.Inferred {
 	var got lang.Inferred
 	var units []lang.Unit
 	for p, m := range from {
-		if _, ok := projectAt(path.Dir(p), from); ok && p != "." {
-			got.Left = append(got.Left, lang.Left{Path: p, Why: lang.LeftNested})
+		if at, ok := skippedAt(p); ok {
+			got.Left = append(got.Left, lang.Left{Path: at, Why: leftPytestSkip})
 			continue
 		}
 		units = append(units, inferProject(p, m, owned[p], strong[p] == "")...)
@@ -99,6 +101,9 @@ func (r Resolver) InferAmong(files, others []string) lang.Inferred {
 	slices.SortFunc(got.Left, func(a, b lang.Left) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Why, b.Why))
 	})
+	// A directory pytest skips that two projects lie in, or that pytestOut
+	// also names, is named once.
+	got.Left = slices.Compact(got.Left)
 	return got
 }
 
@@ -271,12 +276,14 @@ func rank(u lang.Unit) int {
 // pytestSkips is the directories a default pytest run does not enter (its
 // norecursedirs, as its fnmatch patterns) that the index's walk enters: the
 // walk already skips dot directories, node_modules, __pycache__ and
-// environments. It is the one list read for a unit that yields and, through
-// TestNames, for the test gate's walk, and leftPytestSkip names it.
+// environments. It is the one list read for a unit that yields, for a
+// project's directory (skippedAt) and, through TestNames, for the test gate's
+// walk, and leftPytestSkip names it.
 var pytestSkips = []string{"build", "dist", "venv", "*.egg"}
 
 // leftPytestSkip is why a unit that yields is left out when pytestSkips
-// names its directory.
+// names its directory, and why a project is when it names a directory at or
+// above the project's (skippedAt).
 const leftPytestSkip = "a directory pytest skips by default (build, dist, venv or a name ending .egg)"
 
 // pytestSkipped reports whether pytestSkips names a directory named name.
@@ -285,6 +292,20 @@ func pytestSkipped(name string) bool {
 		ok, _ := path.Match(p, name) // each pattern is well formed
 		return ok
 	})
+}
+
+// skippedAt is the shallowest directory at or above dir, a project's slash
+// path, whose name pytestSkips names, false for none: a default pytest run
+// enters no project there, as the go tool leaves a module under testdata out
+// of ./..., so a source package unpacked in dist is no second copy of the
+// project's own. The root is never one.
+func skippedAt(dir string) (string, bool) {
+	for _, d := range chain(dir) {
+		if d != "." && pytestSkipped(path.Base(d)) {
+			return d, true
+		}
+	}
+	return "", false
 }
 
 // pytestOut is units less each that yields whose directory pytestSkips
