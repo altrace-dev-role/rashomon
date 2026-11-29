@@ -27,11 +27,28 @@ func TestCommandSig(t *testing.T) {
 		"export X=1; make check | tail -20":  {"make", "check"},
 		"sudo -E env PATH=/x mvn -q verify":  {"mvn", "verify"},
 		`bash -c "echo hi"`:                  {"bash", ""},
+		"tool one two three":                 {"tool", "one two"},
+		"sudo -u deploy make install":        {"make", "install"},
+		"timeout 30 ssh host make":           {"ssh", "host make"},
+		"timeout -s KILL 2m tool run":        {"tool", "run"},
+		"for f in *.py; do pytest $f; done":  {"pytest", ""},
+		"if make check; then echo ok; fi":    {"make", "check"},
 		"":                                   {"", ""},
 	} {
 		p, v := commandSig(cmd)
 		if p != want[0] || v != want[1] {
 			t.Errorf("commandSig(%q) = %q, %q; want %q, %q", cmd, p, v, want[0], want[1])
+		}
+	}
+}
+
+func TestIsNumber(t *testing.T) {
+	for w, want := range map[string]bool{
+		"30": true, "1.5": true, "10s": true, "2m": true,
+		"ssh": false, "s": false, ".": false, "host": false, "10sm": false, "": false,
+	} {
+		if got := isNumber(w); got != want {
+			t.Errorf("isNumber(%q) = %v, want %v", w, got, want)
 		}
 	}
 }
@@ -94,6 +111,9 @@ func TestFingerprint_BaselineAndTies(t *testing.T) {
 	}
 	if fp, tmpl := Fingerprint(sig, &trace.ResultStep{Failed: true, Error: trace.ErrorStaleWrite, Output: "anything"}, b); fp == "" || tmpl != "tool error stale-write" {
 		t.Errorf("tool error %q %q", fp, tmpl)
+	}
+	if _, tmpl := Fingerprint(sig, &trace.ResultStep{Failed: true, Output: "FAIL\nbad thing\n42"}, nil); tmpl != "bad thing" {
+		t.Errorf("a two-word line is a candidate: template %q", tmpl)
 	}
 	if fp, _ := Fingerprint(sig, &trace.ResultStep{Failed: true, Output: "FAIL\n42\n"}, nil); fp != "" {
 		t.Errorf("fingerprint of no candidate %q", fp)

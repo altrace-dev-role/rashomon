@@ -24,8 +24,9 @@ const (
 	// ActFailure: an act failed and the agent ran the same kind of act
 	// again later in the session.
 	ActFailure Kind = "act_failure"
-	// CheckRegression: a command the session ran as a check passed, files
-	// were edited, and the same command then failed.
+	// CheckRegression: a command passed, files were edited, and the same
+	// command line then failed. The check is the command itself; an edit
+	// made by a command (a formatter, a generator) is not seen as an edit.
 	CheckRegression Kind = "check_regression"
 	// Correction: the person stopped the agent, refused a call, or a rule of
 	// theirs refused one; or, with a pushback lexicon, they turned it back
@@ -82,7 +83,8 @@ type Episode struct {
 	// From and To are indexes into the steps Detect read: the first step
 	// with the negative signal and the last step of the span.
 	From, To int
-	// Evidence are the indexes of the steps that show the negative signal.
+	// Evidence are the indexes of the steps that show the negative signal:
+	// for a run of failures, every failure in it.
 	Evidence []int
 	// Template is the masked line the fingerprint was taken of. It is made
 	// of the output's own words and is never part of the key.
@@ -111,7 +113,8 @@ type Options struct {
 	// working directory the steps record.
 	Root string
 	// Baseline holds the templates of passing outputs, which a fingerprint
-	// never picks (see Fingerprint). Nil is the first-run rule.
+	// never picks (see Fingerprint). Nil is the first-run rule; one to add
+	// to is made with make or Baseline{}.
 	Baseline Baseline
 	// Pushback, when set, says whether a line the person typed turns the
 	// agent back. It is read only for lines the source marks as typed by
@@ -119,7 +122,10 @@ type Options struct {
 	Pushback func(text string) bool
 }
 
-// Detect finds the episodes in one session's steps, in step order.
+// Detect finds the episodes in one session's steps, in step order. The steps
+// must carry content (an adapter's content reader): without commands, paths
+// and outputs every command is one kind of act and every scope is empty. A
+// line the adapter stepped over is not in steps; its caller reports the count.
 func Detect(steps []trace.Step, o Options) []Episode {
 	s := view(steps, o.Root)
 	var out []Episode

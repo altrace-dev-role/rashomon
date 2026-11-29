@@ -18,6 +18,46 @@ func wrapper(w string) bool {
 	return false
 }
 
+// valueFlag is whether a wrapper's flag takes the next word as its value
+// (sudo -u deploy, timeout -s KILL), so that word is not the program.
+func valueFlag(wrapper, flag string) bool {
+	switch wrapper {
+	case "sudo":
+		switch flag {
+		case "-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U", "-R":
+			return true
+		}
+	case "env":
+		return flag == "-u" || flag == "-C" || flag == "-S"
+	case "timeout":
+		return flag == "-s" || flag == "-k"
+	case "nice":
+		return flag == "-n"
+	case "stdbuf":
+		return flag == "-i" || flag == "-o" || flag == "-e"
+	case "xargs":
+		switch flag {
+		case "-n", "-P", "-I", "-L", "-d", "-s", "-E":
+			return true
+		}
+	}
+	return false
+}
+
+// keyword is the shell's own grammar at the start of a segment: strip passes
+// over the word and reads the command after it (then make, ! test -f x,
+// while pgrep x); skip drops the segment, which names no command (for f in
+// *.py, done, fi).
+func keyword(w string) (strip, skip bool) {
+	switch w {
+	case "do", "then", "else", "elif", "if", "while", "until", "!", "{", "(":
+		return true, false
+	case "for", "select", "case", "done", "fi", "esac", "}", ")":
+		return false, true
+	}
+	return false, false
+}
+
 // setup is whether a word opens a shell segment that prepares the next one
 // rather than doing the work.
 func setup(w string) bool {
@@ -40,7 +80,7 @@ func setup(w string) bool {
 //	"npm run build"                      -> "npm", "run build"
 func commandSig(cmd string) (program, verb string) {
 	for _, seg := range segments(cmd) {
-		words := unwrap(fields(seg))
+		words := unwrap(grammar(fields(seg)))
 		if len(words) == 0 || setup(words[0]) {
 			continue
 		}
@@ -127,6 +167,23 @@ func fields(seg string) []string {
 	return out
 }
 
+// grammar passes over the shell keywords in front of a segment's command;
+// a segment that is all grammar yields no words.
+func grammar(words []string) []string {
+	for len(words) > 0 {
+		strip, skip := keyword(words[0])
+		switch {
+		case skip:
+			return nil
+		case strip:
+			words = words[1:]
+		default:
+			return words
+		}
+	}
+	return words
+}
+
 // unwrap passes over the variable assignments and wrappers in front of a
 // segment's program, in any order (sudo env X=1 tool).
 func unwrap(words []string) []string {
@@ -135,7 +192,7 @@ func unwrap(words []string) []string {
 		case isAssignment(words[0]):
 			words = words[1:]
 		case wrapper(path.Base(words[0])):
-			words = skipWrapperArgs(words[1:])
+			words = skipWrapperArgs(path.Base(words[0]), words[1:])
 		default:
 			return words
 		}
@@ -148,17 +205,31 @@ func isAssignment(w string) bool {
 	return i > 0 && !strings.ContainsAny(w[:i], "/-.")
 }
 
-// skipWrapperArgs passes over a wrapper's own flags and, for one that takes a
-// number first (timeout 30, nice -n 5), that number.
-func skipWrapperArgs(words []string) []string {
-	for len(words) > 0 && (strings.HasPrefix(words[0], "-") || isNumber(words[0])) {
-		words = words[1:]
+// skipWrapperArgs passes over a wrapper's own flags, the value of a flag that
+// takes one, and, for one that takes a number first (timeout 30, nice -n 5),
+// that number.
+func skipWrapperArgs(wrapper string, words []string) []string {
+	for len(words) > 0 {
+		switch w := words[0]; {
+		case valueFlag(wrapper, w) && len(words) > 1:
+			words = words[2:]
+		case strings.HasPrefix(w, "-") || isNumber(w):
+			words = words[1:]
+		default:
+			return words
+		}
 	}
 	return words
 }
 
+// isNumber is a number, or a duration with one unit letter (30, 1.5, 10s,
+// 2m).
 func isNumber(w string) bool {
-	return w != "" && strings.Trim(w, "0123456789.smhd") == ""
+	if w == "" || w[0] < '0' || w[0] > '9' {
+		return false
+	}
+	n := strings.TrimRight(w, "smhd")
+	return len(w)-len(n) <= 1 && strings.Trim(n, "0123456789.") == ""
 }
 
 // wordShaped is a word that names something: letters first, then letters,
@@ -187,6 +258,9 @@ func pathWords(cmd string) []string {
 				} else {
 					continue
 				}
+			}
+			if strings.ContainsFunc(w, unicode.IsSpace) {
+				continue // quoted text, such as a message, not a path
 			}
 			if strings.Contains(w, "/") || hasExt(w) {
 				out = append(out, w)

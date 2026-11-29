@@ -19,7 +19,7 @@ const FingerprintVersion = 1
 // prints (a banner, a progress line, a summary heading).
 type Baseline map[ActSig]map[string]struct{}
 
-// AddPassing adds a passing output's templates under sig.
+// AddPassing adds a passing output's templates under sig. b must not be nil.
 func (b Baseline) AddPassing(sig ActSig, output string) {
 	m := b[sig]
 	if m == nil {

@@ -1,6 +1,8 @@
 package episode
 
 import (
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -12,65 +14,84 @@ func key(kind Kind, sig ActSig, scope Scope) Key {
 }
 
 // failures finds ActFailure and CheckRegression episodes. A failed act is one
-// episode per run of failures of its kind of act: the next failure of the
-// same kind before a pass belongs to the same episode. It is a
-// CheckRegression when the same kind of command passed earlier in the
-// session and a file was edited since; otherwise an ActFailure, and only when
-// the session runs that kind of act again after it (a one-off failure the
-// agent moved on from is not a mistake it repeats).
+// episode per run of failures of its kind of act in its scope: each failure
+// of the same kind before the main session's next pass of it belongs to the
+// same episode and is part of its evidence. It is a CheckRegression when the
+// same command, as written, passed earlier in the session and a file was
+// edited since; otherwise an ActFailure, and only when the session runs that
+// kind of act again after it (a one-off failure the agent moved on from is
+// not a mistake it repeats).
 func failures(s *session, b Baseline) []Episode {
 	var out []Episode
-	open := map[ActSig]bool{}
+	open := map[actID]int{} // a run's episode index in out, -1 for a one-off
 	for i := range s.acts {
 		a := &s.acts[i]
-		if a.passed() {
-			open[a.sig] = false
-		}
-		if !a.failed() || a.side || open[a.sig] {
+		if a.side {
 			continue
 		}
-		open[a.sig] = true
+		id := a.id()
+		if a.passed() {
+			delete(open, id)
+			continue
+		}
+		if !a.failed() {
+			continue
+		}
+		if e, ok := open[id]; ok {
+			if e >= 0 {
+				out[e].Evidence = append(out[e].Evidence, a.end)
+				if out[e].Resolution == nil {
+					out[e].To = a.end
+				}
+			}
+			continue
+		}
 		kind := ActFailure
 		if s.regressed(i) {
 			kind = CheckRegression
-		} else if s.next(i, a.sig, func(*act) bool { return true }) < 0 {
+		} else if s.next(i, id, func(*act) bool { return true }) < 0 {
+			open[id] = -1
 			continue
 		}
 		e := s.episode(kind, i, b)
-		if k := s.next(i, a.sig, (*act).passed); k >= 0 {
+		if k := s.next(i, id, (*act).passed); k >= 0 {
 			e.Resolution = s.resolution(i, k)
 			e.To = s.acts[k].end
 		}
+		open[id] = len(out)
 		out = append(out, e)
 	}
 	return out
 }
 
 // regressed is whether act i, a failed command, passed earlier in the
-// session with a file edited between that pass and this failure.
+// session as the same command line with a file edited between that pass and
+// this failure. The check is the command itself: a transcript names no
+// test, build or lint class, and none is needed.
 func (s *session) regressed(i int) bool {
 	a := &s.acts[i]
 	if a.sig.Class != trace.ActExec {
 		return false
 	}
+	cmd := strings.TrimSpace(a.call.Command)
 	edited := false
 	for j := i - 1; j >= 0; j-- {
 		p := &s.acts[j]
 		if p.edits() && p.passed() {
 			edited = true
 		}
-		if p.sig == a.sig && p.passed() {
+		if !p.side && p.passed() && strings.TrimSpace(p.call.Command) == cmd {
 			return edited
 		}
 	}
 	return false
 }
 
-// next is the index of the first act after i of kind sig that ok accepts, -1
-// when none.
-func (s *session) next(i int, sig ActSig, ok func(*act) bool) int {
+// next is the index of the first main-session act after i of kind id that ok
+// accepts, -1 when none.
+func (s *session) next(i int, id actID, ok func(*act) bool) int {
 	for k := i + 1; k < len(s.acts); k++ {
-		if s.acts[k].sig == sig && !s.acts[k].side && ok(&s.acts[k]) {
+		if s.acts[k].id() == id && !s.acts[k].side && ok(&s.acts[k]) {
 			return k
 		}
 	}
@@ -80,7 +101,7 @@ func (s *session) next(i int, sig ActSig, ok func(*act) bool) int {
 func (s *session) episode(kind Kind, i int, b Baseline) Episode {
 	a := &s.acts[i]
 	fp, tmpl := Fingerprint(a.sig, a.result, b)
-	k := key(kind, a.sig, scopeOf(a.paths))
+	k := key(kind, a.sig, a.scope)
 	k.FP, k.FPV = fp, FingerprintVersion
 	return Episode{Key: k, Session: a.session, At: a.at, From: a.step, To: a.end, Evidence: []int{a.end}, Template: tmpl}
 }
@@ -140,8 +161,12 @@ func wordDelta(a, b []string) (added, removed []string) {
 // corrections finds Correction episodes: the person refusing a call, a rule
 // of theirs refusing one, the person stopping the agent after an act, and,
 // with a lexicon, a line the person typed that turns the agent back. A line
-// counts only when the agent acted since the person's previous line, and a
-// subagent's lines are never the person's.
+// counts only when the agent acted since the person's previous line. Only
+// the person's lines and stops are theirs: a peer's line, the client's own
+// and an unmarked one neither count nor spend that credit, and a subagent's
+// lines are never the person's. So a prompt typed while the agent worked and
+// then delivered again as a line of its own, with no act between, is read
+// once.
 func corrections(s *session, pushback func(string) bool) []Episode {
 	var out []Episode
 	for i := range s.acts {
@@ -156,9 +181,9 @@ func corrections(s *session, pushback func(string) bool) []Episode {
 			out = append(out, s.correction(a, "block", a.end))
 		}
 	}
-	last := -1 // the act the previous line in the person's slot came after
+	last := -1 // the act the person's previous line came after
 	for _, l := range s.said {
-		if l.side {
+		if l.side || l.sig == trace.SignalNone && l.orig != trace.OriginPerson {
 			continue
 		}
 		acted := l.after > last
@@ -170,7 +195,7 @@ func corrections(s *session, pushback func(string) bool) []Episode {
 		switch {
 		case l.sig == trace.SignalInterrupt:
 			out = append(out, s.correction(a, "interrupt", l.step))
-		case l.sig == trace.SignalNone && l.orig == trace.OriginPerson && pushback != nil && pushback(strings.TrimSpace(l.text)):
+		case l.sig == trace.SignalNone && pushback != nil && pushback(strings.TrimSpace(l.text)):
 			out = append(out, s.correction(a, "pushback", l.step))
 		}
 	}
@@ -178,14 +203,15 @@ func corrections(s *session, pushback func(string) bool) []Episode {
 }
 
 func (s *session) correction(a *act, detail string, at int) Episode {
-	k := key(Correction, a.sig, scopeOf(a.paths))
+	k := key(Correction, a.sig, a.scope)
 	k.Detail = detail
 	return Episode{Key: k, Session: a.session, At: s.steps[at].At, From: a.step, To: at, Evidence: []int{at}}
 }
 
 // reverts finds SelfRevert episodes: an edit whose replacement undoes an
 // earlier edit's in the same file (it puts back the old text in place of the
-// new).
+// new). An edit that undoes several earlier ones is one episode, at the
+// latest of them.
 func reverts(s *session) []Episode {
 	var out []Episode
 	type done struct {
@@ -198,12 +224,15 @@ func reverts(s *session) []Episode {
 		if a.side || !a.passed() || a.sig.Class != trace.ActEdit {
 			continue
 		}
+	undo:
 		for _, c := range a.call.Changes {
-			for _, p := range prior {
-				if p.c.Path == c.Path && p.c.Old != "" && p.c.Old == c.New && p.c.New == c.Old {
-					k := key(SelfRevert, a.sig, scopeOf(a.paths))
+			for j := len(prior) - 1; j >= 0; j-- {
+				p := prior[j]
+				if samePath(p.c.Path, c.Path) && p.c.Old != "" && p.c.Old == c.New && p.c.New == c.Old {
+					k := key(SelfRevert, a.sig, a.scope)
 					out = append(out, Episode{Key: k, Session: a.session, At: a.at,
 						From: s.acts[p.act].step, To: a.end, Evidence: []int{a.step}})
+					break undo
 				}
 			}
 		}
@@ -226,10 +255,7 @@ func loops(s *session, b Baseline) []Episode {
 		}
 		fp, _ := Fingerprint(a.sig, a.result, b)
 		j := i + 1
-		for j < len(s.acts) && s.acts[j].failed() && same(&s.acts[j], a) {
-			if f, _ := Fingerprint(s.acts[j].sig, s.acts[j].result, b); f != fp {
-				break
-			}
+		for j < len(s.acts) && sameFailure(a, &s.acts[j], fp, b) {
 			j++
 		}
 		if j-i >= 3 {
@@ -246,10 +272,22 @@ func loops(s *session, b Baseline) []Episode {
 	return out
 }
 
-// same is whether two calls are the identical call: the same tool with the
-// same input.
-func same(a, b *act) bool {
-	return a.call.Tool == b.call.Tool && string(a.call.Input) == string(b.call.Input)
+// sameFailure is whether c, a main-session act, is the identical call to a
+// (the same tool with the same input) failing the identical way: the same
+// fingerprint, or, for an output too short to have one, the same output.
+func sameFailure(a, c *act, fp string, b Baseline) bool {
+	if c.side || !c.failed() || c.call.Tool != a.call.Tool || string(c.call.Input) != string(a.call.Input) {
+		return false
+	}
+	if f, _ := Fingerprint(c.sig, c.result, b); f != fp {
+		return false
+	}
+	return fp != "" || strings.TrimSpace(c.result.Output) == strings.TrimSpace(a.result.Output)
+}
+
+// samePath is whether two paths an agent wrote name the same file.
+func samePath(a, b string) bool {
+	return path.Clean(filepath.ToSlash(a)) == path.Clean(filepath.ToSlash(b))
 }
 
 func sortEpisodes(es []Episode) {

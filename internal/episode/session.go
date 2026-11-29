@@ -17,6 +17,7 @@ type act struct {
 	result  *trace.ResultStep
 	sig     ActSig
 	paths   []string // repository-relative
+	scope   Scope
 	at      time.Time
 	session string
 	side    bool
@@ -29,6 +30,15 @@ func (a *act) failed() bool {
 }
 
 func (a *act) passed() bool { return a.result != nil && !a.result.Failed }
+
+// actID is what makes two acts the same kind of act within a session: the
+// act's signature and its scope, the two parts of a key that an act has.
+type actID struct {
+	sig   ActSig
+	scope Scope
+}
+
+func (a *act) id() actID { return actID{a.sig, a.scope} }
 
 func (a *act) edits() bool {
 	return a.sig.Class == trace.ActEdit || a.sig.Class == trace.ActWrite
@@ -78,6 +88,7 @@ func view(steps []trace.Step, root string) *session {
 	}
 	for i := range s.acts {
 		s.acts[i].paths = s.relPaths(&s.acts[i])
+		s.acts[i].scope = scopeOf(s.acts[i].paths)
 	}
 	return s
 }

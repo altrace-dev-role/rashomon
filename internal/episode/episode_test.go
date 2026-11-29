@@ -256,3 +256,180 @@ func TestCorrection_QueuedPushback(t *testing.T) {
 		t.Errorf("corrections %+v", es)
 	}
 }
+
+// TestCheckRegression_TheSameCommandLine: a regression is the same command
+// line passing, an edit, and failing; a command of the same kind with another
+// target is not, and a pass then a failure with no edit between is a failure
+// of the act, not a regression.
+func TestCheckRegression_TheSameCommandLine(t *testing.T) {
+	s := newSession("/w")
+	s.exec("pytest tests/test_a.py", "1 passed in 0.1s", true)
+	s.edit("/w/tests/test_new.py", "", "def test_x(): pass")
+	s.exec("pytest tests/test_new.py", "E   assert the new thing holds", false)
+	if es := Detect(s.steps, Options{}); len(es) != 0 {
+		t.Errorf("another target read as a regression: %+v", es)
+	}
+
+	s = newSession("/w")
+	s.exec("tool check", "all checks passed", true)
+	s.exec("tool check", "check failed: the record has no owner", false)
+	s.exec("tool check", "all checks passed", true)
+	es := Detect(s.steps, Options{})
+	if len(only(t, es, CheckRegression)) != 0 || len(only(t, es, ActFailure)) != 1 {
+		t.Errorf("no edit between: %+v", es)
+	}
+
+	s = newSession("/w")
+	s.exec("go test ./a", "ok", true)
+	s.edit("/w/a/a.go", "x", "y")
+	s.exec("go test ./a", "--- FAIL: TestA the value came back wrong", false)
+	if r := only(t, Detect(s.steps, Options{}), CheckRegression); len(r) != 1 {
+		t.Errorf("same command line: %+v", r)
+	}
+}
+
+// TestActFailure_ARunIsOneEpisodeWithEveryFailure: the failures of one kind of
+// act before the main session passes it are one episode whose evidence is
+// every failure; with nothing to resolve it, the span ends at the last one. A
+// subagent's pass does not end the run, and an act in another scope is another
+// kind of act.
+func TestActFailure_ARunIsOneEpisodeWithEveryFailure(t *testing.T) {
+	s := newSession("/w")
+	first := s.exec("tool build", "build broke: the input set is empty", false)
+	s.exec("tool build", "build ran on the whole set", true)
+	s.steps[len(s.steps)-2].Sidechain = true
+	s.steps[len(s.steps)-1].Sidechain = true
+	second := s.exec("tool build", "build broke: the input set is empty", false)
+	last := s.exec("tool build", "build broke: the input set is empty", false)
+	es := only(t, Detect(s.steps, Options{}), ActFailure)
+	if len(es) != 1 || !reflect.DeepEqual(es[0].Evidence, []int{first, second, last}) || es[0].To != last || es[0].Resolution != nil {
+		t.Errorf("run %+v", es)
+	}
+
+	s = newSession("/w")
+	id := s.call(trace.CallStep{Tool: "read", Class: trace.ActRead, Paths: []string{"/w/a/x.go"}})
+	s.result(id, trace.ResultStep{Failed: true, Output: "file does not exist at that path"})
+	s.read("/w/docs/y.md")
+	if es := Detect(s.steps, Options{}); len(es) != 0 {
+		t.Errorf("a read in another scope read as a rerun: %+v", es)
+	}
+}
+
+// TestActFailure_ResolutionWords: the words the passing command added and
+// dropped are the resolution's.
+func TestActFailure_ResolutionWords(t *testing.T) {
+	s := newSession("/w")
+	s.exec("tool run --fast", "run failed: the cache is locked by another run", false)
+	s.exec("tool run --safe", "run finished", true)
+	es := only(t, Detect(s.steps, Options{}), ActFailure)
+	if len(es) != 1 || es[0].Resolution == nil ||
+		!reflect.DeepEqual(es[0].Resolution.Added, []string{"--safe"}) || !reflect.DeepEqual(es[0].Resolution.Removed, []string{"--fast"}) {
+		t.Errorf("resolution %+v", es)
+	}
+}
+
+// TestCorrection_OnlyThePersonSpendsTheCredit: a machine's, a peer's or an
+// unmarked line between an act and the person's stop or words does not use up
+// the act, and a subagent's line is neither counted nor spends it.
+func TestCorrection_OnlyThePersonSpendsTheCredit(t *testing.T) {
+	s := newSession("/w")
+	s.edit("/w/a.go", "x", "y")
+	s.said("<task-notification>done</task-notification>", trace.OriginMachine, trace.SignalNone)
+	s.add(trace.Step{Kind: trace.Text, Text: "The task finished."})
+	stop := s.said("[Request interrupted by user]", trace.OriginUnknown, trace.SignalInterrupt)
+	s.edit("/w/b.go", "x", "y")
+	s.said("wait for me", trace.OriginPeer, trace.SignalNone)
+	s.said("an unmarked line", trace.OriginUnknown, trace.SignalNone)
+	words := s.said("no, keep b as it was", trace.OriginPerson, trace.SignalNone)
+	s.edit("/w/c.go", "x", "y")
+	side := s.said("no, from the subagent", trace.OriginPerson, trace.SignalNone)
+	s.steps[side].Sidechain = true
+	after := s.said("no, not c either", trace.OriginPerson, trace.SignalNone)
+	es := only(t, Detect(s.steps, Options{Pushback: func(text string) bool { return text[:2] == "no" }}), Correction)
+	var at []int
+	for _, e := range es {
+		at = append(at, e.To)
+	}
+	if want := []int{stop, words, after}; !reflect.DeepEqual(at, want) {
+		t.Errorf("corrections at %v, want %v", at, want)
+	}
+}
+
+// TestCorrection_AQueuedPromptDeliveredAgainIsReadOnce: the same words typed
+// while the agent worked and then delivered as a line of their own, with no
+// act between, are one pushback; the same words after another act are a new
+// one.
+func TestCorrection_AQueuedPromptDeliveredAgainIsReadOnce(t *testing.T) {
+	s := newSession("/w")
+	s.edit("/w/a.go", "x", "y")
+	q := s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
+	s.steps[q].Queued = true
+	s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
+	s.edit("/w/b.go", "x", "y")
+	again := s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
+	es := only(t, Detect(s.steps, Options{Pushback: func(text string) bool { return text[:2] == "no" }}), Correction)
+	if len(es) != 2 || es[0].To != q || es[1].To != again {
+		t.Errorf("corrections %+v", es)
+	}
+}
+
+// TestCorrection_AQuotedMessageIsNoScope: quoted text in a command, such as a
+// commit message holding a slash, is not a path in the key.
+func TestCorrection_AQuotedMessageIsNoScope(t *testing.T) {
+	s := newSession("/w")
+	id := s.call(trace.CallStep{Tool: "shell", Class: trace.ActExec, Command: `git commit -m "update auth/login flow"`})
+	s.result(id, trace.ResultStep{Failed: true, Denied: trace.DeniedByRule})
+	es := only(t, Detect(s.steps, Options{}), Correction)
+	if len(es) != 1 || es[0].Key.Scope != (Scope{}) {
+		t.Errorf("corrections %+v", es)
+	}
+}
+
+// TestSelfRevert_OneEpisodePerRevertingEdit: an edit that undoes two earlier
+// edits is one episode, at the later one; a path written two ways is one
+// file.
+func TestSelfRevert_OneEpisodePerRevertingEdit(t *testing.T) {
+	s := newSession("/w")
+	s.edit("/w/a.go", "A", "B")
+	f2 := s.edit("/w/x/../a.go", "B", "A")
+	s.edit("/w/a.go", "A", "B")
+	f4 := s.edit("/w/a.go", "B", "A")
+	es := only(t, Detect(s.steps, Options{}), SelfRevert)
+	if len(es) != 3 {
+		t.Fatalf("reverts %+v", es)
+	}
+	if es[0].To != f2 || es[2].To != f4 || es[2].From != f4-3 {
+		t.Errorf("reverts %+v: want the first at %d and the last at %d, from the edit at %d", es, f2, f4, f4-3)
+	}
+}
+
+// TestRetryLoop_ShortOutputsAndSubagents: failures too short to fingerprint
+// are the same failure only when their outputs are the same, and a subagent's
+// act ends a run.
+func TestRetryLoop_ShortOutputsAndSubagents(t *testing.T) {
+	s := newSession("/w")
+	s.exec("tool go", "FAIL", false)
+	s.exec("tool go", "Killed", false)
+	s.exec("tool go", "Aborted", false)
+	if es := only(t, Detect(s.steps, Options{}), RetryLoop); len(es) != 0 {
+		t.Errorf("different short outputs read as a loop: %+v", es)
+	}
+
+	s = newSession("/w")
+	for range 3 {
+		s.exec("tool go", "FAIL", false)
+	}
+	if es := only(t, Detect(s.steps, Options{}), RetryLoop); len(es) != 1 {
+		t.Errorf("the same short output three times: %+v", es)
+	}
+
+	s = newSession("/w")
+	s.exec("tool go", "FAIL", false)
+	s.exec("tool go", "FAIL", false)
+	s.steps[len(s.steps)-2].Sidechain = true
+	s.steps[len(s.steps)-1].Sidechain = true
+	s.exec("tool go", "FAIL", false)
+	if es := only(t, Detect(s.steps, Options{}), RetryLoop); len(es) != 0 {
+		t.Errorf("a subagent's act lengthened a run: %+v", es)
+	}
+}
