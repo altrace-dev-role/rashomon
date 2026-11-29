@@ -143,8 +143,15 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 		if in.Required == nil {
 			// A checkpoint fixes what its Stop judged (replayInferred): a
 			// passed file a later Stop wrote must not make a gate that Stop
-			// left pending required here.
+			// left pending required here. With none, the gate is cleared by
+			// the live Stop's two rules, in its order: a recorded pass, then
+			// a test family of the command's own that the index requires
+			// (clearBeside, card ROW7-A). Both are read now, as the files and
+			// the index are, so where the index still requires the command
+			// the replay shows a required row, as the live Stop did, and not
+			// a pending line.
 			clearPassed(in.Inferred, st.Root(), baseline.Key(root))
+			clearBeside(in.Inferred, in.Key, in.Root, idx, now.UnixMilli())
 		}
 		if key := baseline.Key(root); named && in.Required[verify.InferredGateID] && key != "" && !verify.HasPassed(verify.PassedPath(st.Root(), key)) {
 			r.Unpassed = inf.Argv
