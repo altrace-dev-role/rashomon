@@ -37,13 +37,14 @@ type line struct {
 	IsCompactSummary bool `json:"isCompactSummary"`
 	// Attachment is an attachment record's body. A prompt the person types
 	// while the agent is working is one, of type queued_command, and for
-	// most such prompts it is the only record that holds their words.
+	// most such prompts it is the only record that holds their words. Its
+	// prompt is a string, or a list of blocks when an image was pasted.
 	Attachment struct {
-		Type      string `json:"type"`
-		Prompt    string `json:"prompt"`
-		IsMeta    bool   `json:"isMeta"`
-		HumanTurn bool   `json:"humanTurn"`
-		Origin    origin `json:"origin"`
+		Type      string          `json:"type"`
+		Prompt    json.RawMessage `json:"prompt"`
+		IsMeta    bool            `json:"isMeta"`
+		HumanTurn bool            `json:"humanTurn"`
+		Origin    origin          `json:"origin"`
 	} `json:"attachment"`
 	Message struct {
 		Content json.RawMessage `json:"content"`
@@ -109,7 +110,7 @@ func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err erro
 			user(&l, base, fn, content)
 		case "attachment":
 			if a := &l.Attachment; a.Type == "queued_command" && !a.IsMeta {
-				fn(queued(&l, base))
+				queued(&l, base, fn)
 			}
 		}
 	}
@@ -218,18 +219,38 @@ func said(l *line, base trace.Step, text string) trace.Step {
 
 // queued is a prompt the person typed while the agent was working, read from
 // its attachment record: the person's when the record marks it as typed.
-func queued(l *line, base trace.Step) trace.Step {
+func queued(l *line, base trace.Step, fn func(trace.Step)) {
 	a := &l.Attachment
-	s := base
-	s.Kind, s.Text, s.Queued = trace.Said, a.Prompt, true
-	s.Markup = strings.HasPrefix(strings.TrimSpace(a.Prompt), "<")
+	base.Kind, base.Queued = trace.Said, true
 	switch {
 	case a.Origin.Kind != "":
-		s.Origin = originKind(a.Origin.Kind)
+		base.Origin = originKind(a.Origin.Kind)
 	case a.HumanTurn:
-		s.Origin = trace.OriginPerson
+		base.Origin = trace.OriginPerson
 	}
-	return s
+	emit := func(text string) {
+		s := base
+		s.Text = text
+		s.Markup = strings.HasPrefix(strings.TrimSpace(text), "<")
+		fn(s)
+	}
+	p := bytes.TrimSpace(a.Prompt)
+	if len(p) > 0 && p[0] == '"' {
+		var text string
+		if json.Unmarshal(p, &text) == nil {
+			emit(text)
+		}
+		return
+	}
+	var blocks []block
+	if json.Unmarshal(p, &blocks) != nil {
+		return
+	}
+	for i := range blocks {
+		if blocks[i].Type == "text" {
+			emit(blocks[i].Text)
+		}
+	}
 }
 
 // originKind maps Claude Code's origin kinds: "human" is the person;
