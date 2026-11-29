@@ -6,6 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
@@ -36,7 +37,7 @@ func TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile(t *testing.T) {
 			if c.untrust {
 				sp = specAt(root, spec.Untrusted, "go", "test", "./...")
 			}
-			b := Build(root, "", Pointer{}, sp)
+			b := Build(root, "", Pointer{}, sp, index.Wire())
 			f := fact(t, b, KindTests)
 			if f.Text != c.want {
 				t.Errorf("tests %q, want %q", f.Text, c.want)

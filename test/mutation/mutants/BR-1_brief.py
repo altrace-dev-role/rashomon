@@ -7,9 +7,9 @@ C = "cmd/rashomon/brief.go"
 W = "internal/brief/walk.go"
 
 m("BR-1 the walk reads past its entry cap", W, "ReadDir(min(walkChunk, left-n))", "ReadDir(walkChunk)", "TestBR1c_")
-m("BR-1 Go packages are counted without go.mod (a guess from file extensions)", B,
-  '\tcase !slices.Contains(b.Manifests, "go.mod"):\n\t\treturn newFact(KindPackages, "not read (no go.mod)", b.Root)\n', "",
-  "TestBR1b_")
+m("BR-1 packages are counted without a manifest (a guess from file extensions)", W,
+  "len(ts) == maxTallies || !slices.ContainsFunc(ms, func(m string) bool { return slices.Contains(found, m) })",
+  "len(ts) == maxTallies", "TestBR1b_")
 m("BR-1 the tests line drops its source with no index", B, '\tsource := "no store"\n', '\tsource := ""\n', "TestBR1d_")
 m("BR-1 startup hands the brief to the model as context", C,
   'json.Marshal(map[string]string{"systemMessage": msg})',
@@ -69,4 +69,4 @@ m("BR-1 an unsafe binary path is mangled, not withheld", B,
 m("BR-1 a path that is not UTF-8 is shown", B,
   "\tif !utf8.ValidString(exe) || strings.IndexFunc(", "\tif strings.IndexFunc(", "TestBR1m_")
 m("BR-1 a walk of exactly the entry cap reads capped", W,
-  "\t\t\treturn subs, hasGo, n, len(ents) > 0\n", "\t\t\t_ = ents\n\t\t\treturn subs, hasGo, n, true\n", "TestBR1p_")
+  "\t\t\tshort = len(ents) > 0\n", "\t\t\t_ = ents\n\t\t\tshort = true\n", "TestBR1p_")

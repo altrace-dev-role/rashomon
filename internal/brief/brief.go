@@ -28,6 +28,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/gateinfer"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/seed"
 	"github.com/altrace-dev-role/rashomon/internal/settings"
@@ -92,11 +93,13 @@ type Fact struct {
 // Brief is a project's facts, one per kind, and the root they were read at,
 // with what the facts were read from as fields, for a reader that cannot take
 // a fact's text as it stands (PREFLIGHT1 renders its own): the instruction
-// files and manifests found, as paths relative to the root (a file outside
-// it, the user's CLAUDE.md, as its own path), go.mod's module ("" for none),
-// and the packages walk's count of directories with Go files, whether it was
-// capped, and those directories relative to the root, sorted; the walk's cap
-// bounds them.
+// files and the closed list's manifests found, as paths relative to the root
+// (a file outside it, the user's CLAUDE.md, as its own path), go.mod's module
+// ("" for none), and the packages walk's count of directories with Go files,
+// whether it was capped, and those directories relative to the root, sorted;
+// the walk's cap bounds them. The count is the language go.mod turns on, 0
+// and not capped where it is not counted; another language's count is in the
+// packages line alone.
 type Brief struct {
 	Root         string
 	Facts        []Fact
@@ -129,18 +132,19 @@ type Pointer struct {
 // manifests, its test command (the spec's declared test gate, else what the
 // project index under storeRoot has seen; "" reads no index), the spec sp
 // (nil for none), whether the trust bindings under storeRoot are unsigned,
-// the spec's task, and its Go package directories. It reads names, sizes and
+// the spec's task, and, for each language of reg (the caller's, not nil)
+// whose manifest is at the root, its directories. It reads names, sizes and
 // go.mod's module line; it never reads an instruction file's content. The
 // verify line names the report command report points at.
-func Build(root, storeRoot string, report Pointer, sp *spec.Compiled) Brief {
+func Build(root, storeRoot string, report Pointer, sp *spec.Compiled, reg *lang.Registry) Brief {
 	b := Brief{Root: root}
 	if storeRoot != "" {
 		// Read once, for the tests line and for the previous session's pointer.
 		b.Index, _ = verify.ReadIndex(verify.IndexPath(storeRoot, root))
 	}
 	instructions := b.instructionsFact()
-	build := b.buildFact()
-	packages := b.packagesFact()
+	build, found := b.buildFact(reg)
+	packages := b.packagesFact(reg, found)
 	b.Facts = []Fact{instructions, build, testsFact(root, storeRoot, b.Index, sp), specFact(root, sp)}
 	if f, ok := trustFact(storeRoot, sp); ok {
 		b.Facts = append(b.Facts, f)
@@ -388,10 +392,21 @@ func (b *Brief) instructionsFact() Fact {
 }
 
 // buildFact names each manifest of the closed list present at the root, and
-// go.mod's module.
-func (b *Brief) buildFact() Fact {
-	var names, paths []string
-	for _, m := range manifests {
+// go.mod's module, then each manifest a language of reg names that the
+// closed list lacks, in reg's order, so the line names every manifest that
+// turns a count on (packagesFact). It returns the names of all it found;
+// b.Manifests holds the closed list's alone.
+func (b *Brief) buildFact(reg *lang.Registry) (Fact, []string) {
+	all := slices.Clip(manifests)
+	for _, i := range reg.Inferrers() {
+		for _, m := range i.Manifests() {
+			if !slices.Contains(all, m) {
+				all = append(all, m)
+			}
+		}
+	}
+	var names, paths, found []string
+	for k, m := range all {
 		p := filepath.Join(b.Root, m)
 		fi, err := os.Lstat(p)
 		if err != nil || fi.IsDir() {
@@ -410,13 +425,16 @@ func (b *Brief) buildFact() Fact {
 				name += " (module " + b.Module + ")"
 			}
 		}
-		b.Manifests = append(b.Manifests, m)
+		if k < len(manifests) {
+			b.Manifests = append(b.Manifests, m)
+		}
+		found = append(found, m)
 		names, paths = append(names, name), append(paths, p)
 	}
 	if len(names) == 0 {
-		return newFact(KindBuild, "no manifest at the root (go.mod, package.json, ...)", b.Root)
+		return newFact(KindBuild, "no manifest at the root (go.mod, package.json, ...)", b.Root), nil
 	}
-	return newFact(KindBuild, strings.Join(names, ", "), strings.Join(paths, ", "))
+	return newFact(KindBuild, strings.Join(names, ", "), strings.Join(paths, ", ")), found
 }
 
 // module is go.mod's module path from its first modHead bytes, "" when no
@@ -639,25 +657,31 @@ func taskFact(root string, sp *spec.Compiled) Fact {
 	return newFact(KindTask, lead+strconv.Quote(goal)+tail, path)
 }
 
-// packagesFact counts the directories holding Go files when go.mod is at the
-// root (buildFact's Manifests); it reads nothing for any other language.
-func (b *Brief) packagesFact() Fact {
-	switch {
-	case !slices.Contains(b.Manifests, "go.mod") && len(b.Manifests) > 0:
-		return newFact(KindPackages, "not read for this language (go.mod only)", b.Root)
-	case !slices.Contains(b.Manifests, "go.mod"):
-		return newFact(KindPackages, "not read (no go.mod)", b.Root)
+// packagesFact counts, in one walk, the directories holding the files of
+// each language of reg whose manifest is in found (buildFact's, by the one
+// test 1.0 gave go.mod), in reg's order; with none of them at the root it
+// walks nothing and names the languages it looked for. GoDirs, Dirs and
+// WalkCapped are the count of the language go.mod turns on, the one the
+// first prompt's note reads.
+func (b *Brief) packagesFact(reg *lang.Registry, found []string) Fact {
+	ts, names := tallies(reg, found)
+	if len(ts) == 0 {
+		what := "manifest"
+		if len(names) > 0 {
+			what = either(names) + " manifest"
+		}
+		return newFact(KindPackages, "not read (no "+what+" at the root)", b.Root)
 	}
-	dirs, _, capped := walkGo(b.Root, time.Now)
-	for _, d := range dirs {
-		b.Dirs = append(b.Dirs, rel(b.Root, d))
+	_, capped := walk(b.Root, ts, reg.UnwalkedMarkers(), time.Now)
+	goTally := slices.IndexFunc(ts, func(t tally) bool { return slices.Contains(t.manifests, "go.mod") })
+	if goTally >= 0 {
+		for _, d := range ts[goTally].dirs {
+			b.Dirs = append(b.Dirs, rel(b.Root, d))
+		}
+		slices.Sort(b.Dirs)
+		b.GoDirs, b.WalkCapped = len(ts[goTally].dirs), capped
 	}
-	slices.Sort(b.Dirs)
-	b.GoDirs, b.WalkCapped = len(dirs), capped
-	n := strconv.Itoa(len(dirs)) + " Go directories"
-	if len(dirs) == 1 {
-		n = "1 Go directory"
-	}
+	n := counted(reg, ts)
 	if capped {
 		return newFact(KindPackages, "at least "+n+" (walk capped)", b.Root)
 	}

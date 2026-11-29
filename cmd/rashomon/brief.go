@@ -11,6 +11,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/brief"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/hookio"
 	"github.com/altrace-dev-role/rashomon/internal/install"
@@ -171,9 +172,11 @@ func briefRoot(dir string) (string, bool) {
 // clear or no source), before any store write TrustRoot would see; a clear
 // that continued a run would break it. The type makes the reading a named
 // one (SPEC-TRUST2); the durable trust drop and its counter are not built.
+// The languages the packages line counts are the ones the hooks wire
+// (index.Wire).
 func buildBrief(cwd, root, storeRoot string, report brief.Pointer) brief.Brief {
 	projectDir, managedDir := specDirs()
-	return brief.Build(root, storeRoot, report, hook.DiscoverSpec(cwd, projectDir, managedDir, hook.NoRun(storeRoot)))
+	return brief.Build(root, storeRoot, report, hook.DiscoverSpec(cwd, projectDir, managedDir, hook.NoRun(storeRoot)), index.Wire())
 }
 
 // briefFromPlugin is recapFromPlugin's rule for probe start's entry (D175):

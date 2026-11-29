@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 )
 
 // TestBR1n_APipeNamedGoModDoesNotHangTheBrief: a go.mod that is a named pipe
@@ -42,11 +44,11 @@ func TestBR1n_APipeNamedGoModDoesNotHangTheBrief(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan Brief, 1)
-	go func() { done <- Build(root, "", Pointer{}, nil) }()
+	go func() { done <- Build(root, "", Pointer{}, nil, index.Wire()) }()
 	select {
 	case b := <-done:
 		if len(b.Manifests) != 0 || b.Module != "" || !strings.HasPrefix(fact(t, b, KindBuild).Text, "no manifest") ||
-			fact(t, b, KindPackages).Text != "not read (no go.mod)" {
+			fact(t, b, KindPackages).Text != "not read (no Go or Python manifest at the root)" {
 			t.Errorf("a pipe named go.mod: manifests %q, module %q, build %q, packages %q; want none read",
 				b.Manifests, b.Module, fact(t, b, KindBuild).Text, fact(t, b, KindPackages).Text)
 		}
