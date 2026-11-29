@@ -31,27 +31,25 @@ func (a *act) failed() bool {
 
 func (a *act) passed() bool { return a.result != nil && !a.result.Failed }
 
-// actID is what makes two acts the same kind of act within a session. For a
-// command it is the kind of command alone, so a rerun that narrows or widens
-// the target (the whole suite, then one file) is a rerun; for any other act
-// it is the kind and the scope, so a read of one file is not a rerun of a
-// read elsewhere. A check is narrower still: its command line (line).
-type actID struct {
-	sig   ActSig
-	scope Scope
-	line  string
-}
-
-func (a *act) id() actID {
-	if a.sig.Class == trace.ActExec {
-		return actID{sig: a.sig}
+// rerun is whether c is the same kind of act as a within a session: the same
+// kind, in the same scope. A command's scopes need only nest, so a rerun that
+// narrows or widens the target (the whole suite, then one file) is a rerun
+// and one that switches it (./a, then ./b) is not.
+func rerun(a, c *act) bool {
+	if a.sig != c.sig {
+		return false
 	}
-	return actID{sig: a.sig, scope: a.scope}
+	if a.sig.Class != trace.ActExec {
+		return a.scope == c.scope
+	}
+	x, y := a.scope.Dir, c.scope.Dir
+	return x == "" || y == "" || x == y || strings.HasPrefix(x, y+"/") || strings.HasPrefix(y, x+"/")
 }
 
-// check is the identity of a command as a check: its command line.
-func (a *act) check() actID {
-	return actID{sig: a.sig, line: strings.TrimSpace(a.call.Command)}
+// sameCheck is whether c is the check a is: the same command line. Only a
+// command is a check (regressed).
+func sameCheck(a, c *act) bool {
+	return strings.TrimSpace(a.call.Command) == strings.TrimSpace(c.call.Command)
 }
 
 func (a *act) edits() bool {

@@ -344,6 +344,26 @@ func TestActFailure_ANarrowedRerunIsARerun(t *testing.T) {
 	}
 }
 
+// TestActFailure_ASwitchedTargetIsNoRerun: a command run on another target
+// (./a, then ./b) is not a rerun, so its pass resolves nothing; a non-command
+// act with no scope is not resolved by a check.
+func TestActFailure_ASwitchedTargetIsNoRerun(t *testing.T) {
+	s := newSession("/w")
+	s.exec("go test ./a", "--- FAIL: TestA the value came back wrong", false)
+	s.exec("go test ./b", "ok", true)
+	if es := Detect(s.steps, Options{}); len(es) != 0 {
+		t.Errorf("a switched target read as a rerun: %+v", es)
+	}
+
+	s = newSession("/w")
+	id := s.call(trace.CallStep{Tool: "read", Class: trace.ActRead, Paths: []string{"/elsewhere/x.go"}})
+	s.result(id, trace.ResultStep{Failed: true, Output: "file does not exist at that path"})
+	s.read("/w/a.go")
+	if es := Detect(s.steps, Options{}); len(es) != 0 {
+		t.Errorf("a read with no scope resolved by a read in scope: %+v", es)
+	}
+}
+
 // TestActFailure_ResolutionWords: the words the passing command added and
 // dropped are the resolution's.
 func TestActFailure_ResolutionWords(t *testing.T) {
@@ -357,10 +377,11 @@ func TestActFailure_ResolutionWords(t *testing.T) {
 	}
 }
 
-// TestCorrection_OnlyThePersonSpendsTheCredit: a machine's or a peer's line
-// between an act and the person's stop or words does not use up the act, and
-// a subagent's line is neither counted nor spends it. An unmarked line, which
-// may be the person's on a version that writes no marks, spends it.
+// TestCorrection_OnlyThePersonSpendsTheCredit: a machine's, a peer's or, in a
+// session with marks, an unmarked line between an act and the person's stop
+// or words does not use up the act, and a subagent's line is neither counted
+// nor spends it. In a session with no marks an unmarked line may be the
+// person's, so it spends the act.
 func TestCorrection_OnlyThePersonSpendsTheCredit(t *testing.T) {
 	s := newSession("/w")
 	s.edit("/w/a.go", "x", "y")
@@ -369,15 +390,12 @@ func TestCorrection_OnlyThePersonSpendsTheCredit(t *testing.T) {
 	stop := s.said("[Request interrupted by user]", trace.OriginUnknown, trace.SignalInterrupt)
 	s.edit("/w/b.go", "x", "y")
 	s.said("wait for me", trace.OriginPeer, trace.SignalNone)
+	s.said("an unmarked line", trace.OriginUnknown, trace.SignalNone)
 	words := s.said("no, keep b as it was", trace.OriginPerson, trace.SignalNone)
 	s.edit("/w/c.go", "x", "y")
 	side := s.said("no, from the subagent", trace.OriginPerson, trace.SignalNone)
 	s.steps[side].Sidechain = true
 	after := s.said("no, not c either", trace.OriginPerson, trace.SignalNone)
-	s.edit("/w/d.go", "x", "y")
-	s.said("no, typed on a version with no marks", trace.OriginUnknown, trace.SignalNone)
-	s.add(trace.Step{Kind: trace.Text, Text: "Keeping d."})
-	s.said("[Request interrupted by user]", trace.OriginUnknown, trace.SignalInterrupt)
 	es := only(t, Detect(s.steps, Options{Pushback: func(text string) bool { return text[:2] == "no" }}), Correction)
 	var at []int
 	for _, e := range es {
@@ -385,6 +403,15 @@ func TestCorrection_OnlyThePersonSpendsTheCredit(t *testing.T) {
 	}
 	if want := []int{stop, words, after}; !reflect.DeepEqual(at, want) {
 		t.Errorf("corrections at %v, want %v", at, want)
+	}
+
+	s = newSession("/w")
+	s.edit("/w/d.go", "x", "y")
+	s.said("no, typed on a version with no marks", trace.OriginUnknown, trace.SignalNone)
+	s.add(trace.Step{Kind: trace.Text, Text: "Keeping d."})
+	s.said("[Request interrupted by user]", trace.OriginUnknown, trace.SignalInterrupt)
+	if es := only(t, Detect(s.steps, Options{Pushback: func(text string) bool { return text[:2] == "no" }}), Correction); len(es) != 0 {
+		t.Errorf("an unmarked line in a session with no marks spent nothing: %+v", es)
 	}
 }
 
@@ -401,8 +428,14 @@ func TestCorrection_AQueuedPromptDeliveredAgainIsReadOnce(t *testing.T) {
 	s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
 	s.edit("/w/b.go", "x", "y")
 	again := s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
+	q2 := s.said("no, rename it", trace.OriginPerson, trace.SignalNone)
+	s.steps[q2].Queued = true
+	s.edit("/w/e.go", "x", "y")
+	s.said("something else", trace.OriginPerson, trace.SignalNone) // ends the wait: no delivery came
+	s.edit("/w/f.go", "x", "y")
+	later := s.said("no, rename it", trace.OriginPerson, trace.SignalNone)
 	es := only(t, Detect(s.steps, Options{Pushback: func(text string) bool { return text[:2] == "no" }}), Correction)
-	if len(es) != 2 || es[0].To != q || es[1].To != again {
+	if len(es) != 3 || es[0].To != q || es[1].To != again || es[2].To != later {
 		t.Errorf("corrections %+v", es)
 	}
 }

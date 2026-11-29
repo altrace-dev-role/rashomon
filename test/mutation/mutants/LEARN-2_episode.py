@@ -9,11 +9,6 @@ S = "internal/episode/session.go"
 T = "internal/trace/claudecode/claudecode.go"
 
 # The detectors.
-m("LEARN-2 a regression reads as a plain failure", D,
-  "\t\tif s.regressed(i) {\n", "\t\tif false {\n", "TestTypeScript_")
-m("LEARN-2 a one-off failure is an episode", D,
-  "\t\tif kind == ActFailure && s.next(i, id, func(*act) bool { return true }) < 0 {\n",
-  "\t\tif kind == ActFailure && s.next(i, id, func(*act) bool { return true }) < -1 {\n", "TestDetect_NoEpisodeForAOneOff")
 m("LEARN-2 a subagent's act is the session's", D,
   "\t\ta := &s.acts[i]\n\t\tif a.side {\n\t\t\tcontinue\n\t\t}\n\t\tif a.passed() {\n",
   "\t\ta := &s.acts[i]\n\t\tif a.passed() {\n", "TestDetect_NoEpisodeForAOneOff|TestActFailure_ARun")
@@ -21,12 +16,6 @@ m("LEARN-2 a run's later failures are not evidence", D,
   "\t\t\t\tout[e].Evidence = append(out[e].Evidence, a.end)\n", "", "TestActFailure_ARun")
 m("LEARN-2 an unresolved run ends at its first failure", D,
   "\t\t\t\tif out[e].Resolution == nil {\n", "\t\t\t\tif out[e].Resolution == nil && false {\n", "TestActFailure_ARun")
-m("LEARN-2 another scope is the same kind of act", S,
-  "\treturn actID{sig: a.sig, scope: a.scope}\n", "\treturn actID{sig: a.sig}\n", "TestActFailure_ARun")
-m("LEARN-2 a narrowed rerun is another act", S,
-  "\tif a.sig.Class == trace.ActExec {\n\t\treturn actID{sig: a.sig}\n", "\tif false {\n\t\treturn actID{sig: a.sig}\n", "TestActFailure_ANarrowedRerun")
-m("LEARN-2 two checks of one kind share a run", D,
-  "\t\t\tkind, id = CheckRegression, a.check()\n", "\t\t\tkind = CheckRegression\n", "TestCheckRegression_TwoChecks")
 m("LEARN-2 a regression needs no edit", D,
   "\t\t\treturn edited\n", "\t\t\treturn edited || true\n", "TestCheckRegression_")
 m("LEARN-2 a command of the same kind is the same check", D,
@@ -36,20 +25,9 @@ m("LEARN-2 the resolution's words are not read", D,
   "\t\tr.Added, r.Removed = wordDelta(fields(failed), fields(passed))\n", "", "TestActFailure_ResolutionWords")
 m("LEARN-2 an interrupt with no act since counts", D,
   "\t\tif l.after < 0 || !acted {\n", "\t\tif l.after < 0 || !acted && false {\n", "TestTerraform_")
-m("LEARN-2 any line spends the person's credit", D,
-  "\t\tif l.side || l.sig == trace.SignalNone && (l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {\n",
-  "\t\tif l.side {\n", "TestCorrection_OnlyThePerson")
-m("LEARN-2 a subagent's line is the person's", D,
-  "\t\tif l.side || l.sig == trace.SignalNone && (l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {\n",
-  "\t\tif l.sig == trace.SignalNone && (l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {\n", "TestCorrection_OnlyThePerson")
-m("LEARN-2 an unmarked line spends no credit", D,
-  "(l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {\n\t\t\tcontinue",
-  "(l.orig != trace.OriginPerson) {\n\t\t\tcontinue", "TestCorrection_OnlyThePerson")
 m("LEARN-2 an unmarked line counts as pushback", D,
   "l.sig == trace.SignalNone && l.orig == trace.OriginPerson && pushback != nil",
   "l.sig == trace.SignalNone && pushback != nil", "TestCorrection_OnlyThePerson")
-m("LEARN-2 a delivered queued prompt is read twice", D,
-  "\t\t\t} else if pending[t] > 0 {\n", "\t\t\t} else if pending[t] > 0 && false {\n", "TestCorrection_AQueuedPrompt")
 m("LEARN-2 an edit in another file reads as a revert", D,
   "\t\t\t\tif samePath(p.c.Path, c.Path) && p.c.Old != \"\"", "\t\t\t\tif !samePath(p.c.Path, c.Path) && p.c.Old != \"\"", "TestTerraform_")
 m("LEARN-2 a path written two ways is two files", D,
@@ -63,6 +41,36 @@ m("LEARN-2 a subagent's act lengthens a run", D,
   "\tif c.side || !c.failed() || c.call.Tool != a.call.Tool", "\tif !c.failed() || c.call.Tool != a.call.Tool", "TestRetryLoop_ShortOutputs")
 m("LEARN-2 one identical retry is a loop", D,
   "\t\tif j-i >= 3 {\n", "\t\tif j-i >= 2 {\n", "TestRetryLoop_")
+
+# The run identities and the person's credit (review rounds on #382).
+m("LEARN-2 a regression reads as a plain failure", D,
+  "\t\tcheck := s.regressed(i)\n", "\t\tcheck := false && s.regressed(i)\n", "TestTypeScript_|TestCheckRegression_")
+m("LEARN-2 a one-off failure is an episode", D,
+  "\t\t} else if s.next(i, func(c *act) bool { return in(r, c) }) < 0 {\n",
+  "\t\t} else if s.next(i, func(c *act) bool { return in(r, c) }) < -1 {\n", "TestDetect_NoEpisodeForAOneOff")
+m("LEARN-2 two checks of one kind share a run", D,
+  "\t\tif r.check {\n\t\t\treturn sameCheck(r.first, c)\n", "\t\tif false {\n\t\t\treturn sameCheck(r.first, c)\n", "TestCheckRegression_TwoChecks")
+m("LEARN-2 another scope is the same kind of act", S,
+  "\t\treturn a.scope == c.scope\n", "\t\treturn true\n", "TestActFailure_ARun|TestActFailure_ASwitched")
+m("LEARN-2 a narrowed rerun is another act", S,
+  "\treturn x == \"\" || y == \"\" || x == y || strings.HasPrefix(x, y+\"/\") || strings.HasPrefix(y, x+\"/\")\n",
+  "\treturn x == y\n", "TestActFailure_ANarrowedRerun")
+m("LEARN-2 a switched target is a rerun", S,
+  "\treturn x == \"\" || y == \"\" || x == y || strings.HasPrefix(x, y+\"/\") || strings.HasPrefix(y, x+\"/\")\n",
+  "\treturn true || x == y\n", "TestActFailure_ASwitched")
+m("LEARN-2 any line spends the person's credit", D,
+  "\t\tif l.side || l.sig == trace.SignalNone && !speaks(l.orig, marked) {\n", "\t\tif l.side || marked && false {\n", "TestCorrection_OnlyThePerson")
+m("LEARN-2 a subagent's line is the person's", D,
+  "\t\tif l.side || l.sig == trace.SignalNone && !speaks(l.orig, marked) {\n",
+  "\t\tif l.sig == trace.SignalNone && !speaks(l.orig, marked) {\n", "TestCorrection_OnlyThePerson")
+m("LEARN-2 an unmarked line never spends credit", D,
+  "\treturn o == trace.OriginPerson || o == trace.OriginUnknown && !marked\n", "\treturn o == trace.OriginPerson\n", "TestCorrection_OnlyThePerson")
+m("LEARN-2 an unmarked line spends credit in a marked session", D,
+  "\treturn o == trace.OriginPerson || o == trace.OriginUnknown && !marked\n", "\treturn o == trace.OriginPerson || o == trace.OriginUnknown\n", "TestCorrection_OnlyThePerson")
+m("LEARN-2 a delivered queued prompt is read twice", D,
+  "\t\t\tcase pending[t] > 0:\n", "\t\t\tcase pending[t] > 9:\n", "TestCorrection_AQueuedPrompt")
+m("LEARN-2 a queued prompt waits forever", D,
+  "\t\t\tdefault:\n\t\t\t\tclear(pending)\n", "\t\t\tdefault:\n", "TestCorrection_AQueuedPrompt")
 
 # The fingerprint.
 m("LEARN-2 a line a passing run prints is picked", F,

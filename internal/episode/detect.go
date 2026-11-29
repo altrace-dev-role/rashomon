@@ -18,31 +18,38 @@ func key(kind Kind, sig ActSig, scope Scope) Key {
 // pass of it belongs to the same episode and is part of its evidence. A
 // failure is a CheckRegression when the same command line passed earlier in
 // the session and a file was edited since, and its run is that line's;
-// otherwise it is an ActFailure, its run is its kind of act's (actID), and
+// otherwise it is an ActFailure, its run is its kind of act's (rerun), and
 // it is an episode only when the session runs that kind of act again (a
 // one-off failure the agent moved on from is not a mistake it repeats).
 func failures(s *session, b Baseline) []Episode {
+	type run struct {
+		first *act
+		check bool
+		e     int // the episode's index in out, -1 for a one-off
+	}
+	in := func(r run, c *act) bool {
+		if r.check {
+			return sameCheck(r.first, c)
+		}
+		return rerun(r.first, c)
+	}
 	var out []Episode
-	open := map[actID]int{} // a run's episode index in out, -1 for a one-off
+	var open []run
 	for i := range s.acts {
 		a := &s.acts[i]
 		if a.side {
 			continue
 		}
 		if a.passed() {
-			delete(open, a.id())
-			delete(open, a.check())
+			open = slices.DeleteFunc(open, func(r run) bool { return in(r, a) })
 			continue
 		}
 		if !a.failed() {
 			continue
 		}
-		kind, id := ActFailure, a.id()
-		if s.regressed(i) {
-			kind, id = CheckRegression, a.check()
-		}
-		if e, ok := open[id]; ok {
-			if e >= 0 {
+		check := s.regressed(i)
+		if j := slices.IndexFunc(open, func(r run) bool { return r.check == check && in(r, a) }); j >= 0 {
+			if e := open[j].e; e >= 0 {
 				out[e].Evidence = append(out[e].Evidence, a.end)
 				if out[e].Resolution == nil {
 					out[e].To = a.end
@@ -50,16 +57,21 @@ func failures(s *session, b Baseline) []Episode {
 			}
 			continue
 		}
-		if kind == ActFailure && s.next(i, id, func(*act) bool { return true }) < 0 {
-			open[id] = -1
+		r := run{first: a, check: check, e: -1}
+		kind := ActFailure
+		if check {
+			kind = CheckRegression
+		} else if s.next(i, func(c *act) bool { return in(r, c) }) < 0 {
+			open = append(open, r)
 			continue
 		}
 		e := s.episode(kind, i, b)
-		if k := s.next(i, id, (*act).passed); k >= 0 {
+		if k := s.next(i, func(c *act) bool { return in(r, c) && c.passed() }); k >= 0 {
 			e.Resolution = s.resolution(i, k)
 			e.To = s.acts[k].end
 		}
-		open[id] = len(out)
+		r.e = len(out)
+		open = append(open, r)
 		out = append(out, e)
 	}
 	return out
@@ -88,12 +100,12 @@ func (s *session) regressed(i int) bool {
 	return false
 }
 
-// next is the index of the first main-session act after i of identity id (a
-// kind of act, or a check's line) that ok accepts, -1 when none.
-func (s *session) next(i int, id actID, ok func(*act) bool) int {
+// next is the index of the first main-session act after i that ok accepts,
+// -1 when none.
+func (s *session) next(i int, ok func(*act) bool) int {
 	for k := i + 1; k < len(s.acts); k++ {
 		c := &s.acts[k]
-		if (c.id() == id || c.check() == id) && !c.side && ok(c) {
+		if !c.side && ok(c) {
 			return k
 		}
 	}
@@ -164,12 +176,13 @@ func wordDelta(a, b []string) (added, removed []string) {
 // of theirs refusing one, the person stopping the agent after an act, and,
 // with a lexicon, a line the person typed that turns the agent back. A line
 // counts only when the agent acted since the person's previous line. A peer's
-// line and the client's own neither count nor spend that credit. An unmarked
-// line spends it but never counts as pushback: on a version that writes no
-// marks it may be the person's, so a stop after it needs an act after it. A
-// subagent's lines are never the person's. A queued prompt and the first
-// later line of the same words are one prompt, typed and then delivered, and
-// read once.
+// line and the client's own neither count nor spend that credit. In a session
+// that marks no line as the person's or a peer's (a version before the
+// mark), an unmarked line may be the person's, so it spends the credit,
+// though it never counts as pushback; in a session with marks it spends
+// nothing. A subagent's lines are never the person's. A queued prompt pairs
+// with the next line of the same words the person types, its delivery, and
+// the two are read once; a line of other words ends the wait.
 func corrections(s *session, pushback func(string) bool) []Episode {
 	var out []Episode
 	for i := range s.acts {
@@ -184,18 +197,24 @@ func corrections(s *session, pushback func(string) bool) []Episode {
 			out = append(out, s.correction(a, "block", a.end))
 		}
 	}
+	marked := slices.ContainsFunc(s.said, func(l said) bool {
+		return l.orig == trace.OriginPerson || l.orig == trace.OriginPeer
+	})
 	last := -1                  // the act the person's previous line came after
 	pending := map[string]int{} // queued prompts not yet seen delivered, by text
 	for _, l := range s.said {
-		if l.side || l.sig == trace.SignalNone && (l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {
+		if l.side || l.sig == trace.SignalNone && !speaks(l.orig, marked) {
 			continue
 		}
 		if t := strings.TrimSpace(l.text); l.sig == trace.SignalNone && l.orig == trace.OriginPerson {
-			if l.queued {
+			switch {
+			case l.queued:
 				pending[t]++
-			} else if pending[t] > 0 {
+			case pending[t] > 0:
 				pending[t]--
 				continue
+			default:
+				clear(pending)
 			}
 		}
 		acted := l.after > last
@@ -212,6 +231,12 @@ func corrections(s *session, pushback func(string) bool) []Episode {
 		}
 	}
 	return out
+}
+
+// speaks is whether a line of origin o may be the person's: theirs, or
+// unmarked in a session that marks none.
+func speaks(o trace.Origin, marked bool) bool {
+	return o == trace.OriginPerson || o == trace.OriginUnknown && !marked
 }
 
 func (s *session) correction(a *act, detail string, at int) Episode {
