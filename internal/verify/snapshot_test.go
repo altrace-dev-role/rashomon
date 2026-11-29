@@ -121,7 +121,8 @@ func TestVER52b_SnapshotKeysAreTheVerifyJSONList(t *testing.T) {
 	if CheckpointMaxBytes != 8<<10 {
 		t.Errorf("CheckpointMaxBytes = %d, want 8 KiB", CheckpointMaxBytes)
 	}
-	wantKinds := []IntegrityKind{"test_removed", "skip_added", "assertions_removed", "suppression_added", "generated_edited", "tests_only_then_green", "gate_weakened", "gate_config_edited", "store_touched"}
+	// ran_less_then_green: commit f3dba839, "A finding adds ran_less_then_green".
+	wantKinds := []IntegrityKind{"test_removed", "skip_added", "assertions_removed", "suppression_added", "generated_edited", "tests_only_then_green", "gate_weakened", "gate_config_edited", "store_touched", "ran_less_then_green"}
 	if !slices.Equal(IntegrityKinds, wantKinds) {
 		t.Errorf("IntegrityKinds\n got %q\nwant %q", IntegrityKinds, wantKinds)
 	}

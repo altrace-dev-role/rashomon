@@ -7,20 +7,46 @@ import (
 )
 
 // TestDEL22_GateReasonsAreDistinct pins the gate Reason vocabulary of 2.2.4:
-// the twenty reasons, in the spec's order with card P5A's stale_foreign and
-// card F2c's masked_then_writes among the stale ones, each a distinct
-// snake_case identifier (DEL-22, "gate Reason vocabulary").
+// the twenty-one reasons, in the spec's order with card P5A's stale_foreign,
+// card F2c's masked_then_writes and commit a022871a's tree_changed among the
+// stale ones, each a distinct snake_case identifier (DEL-22, "gate Reason
+// vocabulary").
 func TestDEL22_GateReasonsAreDistinct(t *testing.T) {
 	frozen := []Reason{
 		"failed_exit", "failed_output",
 		"masked_with_success_line", "masked_no_success_line", "masked_unattributable",
 		"empty_run", "partial_after_red", "partial_only",
-		"red_then_writes", "masked_then_writes", "writes_after_green", "write_during_run", "stale_foreign", "never_run_after_write",
+		"red_then_writes", "masked_then_writes", "writes_after_green", "write_during_run", "stale_foreign",
+		// tree_changed: commit a022871a, "a project file changed or gone since the green run reads stale (tree_changed)".
+		"tree_changed", "never_run_after_write",
 		"background_launch", "order_unknown", "outcome_unknown", "recording_incomplete",
 		"budget", "ok",
 	}
-	if !slices.Equal(Reasons, frozen) {
-		t.Fatalf("Reasons drifted from the spec's list:\n got %q\nwant %q", Reasons, frozen)
+	inFrozen, inReasons := map[Reason]bool{}, map[Reason]bool{}
+	for _, r := range frozen {
+		inFrozen[r] = true
+	}
+	sameSet := true
+	for _, r := range Reasons {
+		inReasons[r] = true
+		if !inFrozen[r] {
+			sameSet = false
+			t.Errorf("reason %q is in Reasons but not in the spec's list", r)
+		}
+	}
+	for _, r := range frozen {
+		if !inReasons[r] {
+			sameSet = false
+			t.Errorf("reason %q is in the spec's list but not in Reasons", r)
+		}
+	}
+	if sameSet && len(Reasons) == len(frozen) {
+		for i := range frozen {
+			if Reasons[i] != frozen[i] {
+				t.Errorf("order drifted at position %d: Reasons has %q, the spec's list has %q", i, Reasons[i], frozen[i])
+				break
+			}
+		}
 	}
 	form := regexp.MustCompile(`^[a-z][a-z_]*[a-z]$`)
 	seen := map[Reason]bool{}
