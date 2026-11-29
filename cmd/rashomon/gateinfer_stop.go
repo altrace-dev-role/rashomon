@@ -43,21 +43,24 @@ func inferredGate(root string, sp *spec.Compiled, idx *verify.ProjectIndex) *ver
 // (card HANDOVER1); a Replayed row never joins. The limit: a checkpoint
 // that judged none because none was read then replays a pending gate read
 // now, which gives at most those lines. With none, there being no
-// checkpoint, by the Stop's rule.
-func replayInferred(root string, sp *spec.Compiled, idx *verify.ProjectIndex, required map[string]bool) *verify.InferredGate {
-	g := inferredGate(root, sp, idx)
+// checkpoint, by the Stop's rule. named reports a gate read from the names
+// of the project's files (Pending as inferredGate set it, before the
+// checkpoint's word clears it), which the ledger's line reads (F-614-3 (b)).
+func replayInferred(root string, sp *spec.Compiled, idx *verify.ProjectIndex, required map[string]bool) (g *verify.InferredGate, named bool) {
+	g = inferredGate(root, sp, idx)
 	if g == nil || required == nil {
-		return g
+		return g, g != nil && g.Pending
 	}
+	named = g.Pending
 	if _, ok := required[verify.InferredGateID]; ok {
 		g.Pending = false
-		return g
+		return g, named
 	}
 	if !g.Pending {
-		return nil
+		return nil, false
 	}
 	g.Replayed = true
-	return g
+	return g, named
 }
 
 // clearPassed makes g, a pending gate, required where the passed file of
@@ -87,15 +90,16 @@ func clearBeside(g *verify.InferredGate, key []byte, root string, idx *verify.Pr
 }
 
 // joinedPass reports whether snap's inferred gate row holds a pass at or
-// before the point (LastGreen): for a gate clearBeside made required, the
-// pass that writes the passed file, as StopView.FirstPass is for a pending
-// one (card ROW7-A). The row is the one evaluate's pendingRow builds, since
-// a declared gate's row is built from the gate, the candidates and the
-// writes alone. False with no such row.
+// before the point in the gate's own words (GateState.OwnPass): for a gate
+// clearBeside made required, the pass that writes the passed file, as
+// StopView.FirstPass is for a pending one (card ROW7-A). A pass with other
+// arguments writes none (F-614-3 (b)). The row is the one evaluate's
+// pendingRow builds, since a declared gate's row is built from the gate,
+// the candidates and the writes alone. False with no such row.
 func joinedPass(snap *verify.Snapshot) bool {
 	for i := range snap.Gates {
 		if snap.Gates[i].Gate == verify.InferredGateID {
-			return snap.Gates[i].LastGreen != nil
+			return snap.Gates[i].OwnPass()
 		}
 	}
 	return false

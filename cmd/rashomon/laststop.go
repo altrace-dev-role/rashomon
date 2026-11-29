@@ -72,6 +72,15 @@ type stopReplay struct {
 	// verify.TurnWindow at the point for the prompt id the replay passed (the
 	// checkpoint's, "" with none), so the verb can name a turn row's family.
 	Turn verify.Window
+
+	// Unpassed is the inferred gate's argv where the checkpoint lists it
+	// required, it was read from the names of the project's files
+	// (replayInferred's named), and the project's passed file names no pass
+	// now: no pass of the exact command is recorded (F-614-3 (b), the PM's
+	// ledger line). The checkpoint does not say why its Stop listed it, a
+	// bound run or the index (card ROW7-A), so the line states only what the
+	// record holds. nil otherwise.
+	Unpassed []string
 }
 
 // replayLastStop replays sessionID's last Stop from st, reading the platform
@@ -129,12 +138,16 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 		}
 		projectDir, managedDir := specDirs()
 		r.Spec = hook.DiscoverSpec(root, projectDir, managedDir, hook.TrustRoot(run, st.Root(), pt.Seq))
-		in.Inferred = replayInferred(root, r.Spec, idx, in.Required)
+		inf, named := replayInferred(root, r.Spec, idx, in.Required)
+		in.Inferred = inf
 		if in.Required == nil {
 			// A checkpoint fixes what its Stop judged (replayInferred): a
 			// passed file a later Stop wrote must not make a gate that Stop
 			// left pending required here.
 			clearPassed(in.Inferred, st.Root(), baseline.Key(root))
+		}
+		if key := baseline.Key(root); named && in.Required[verify.InferredGateID] && key != "" && !verify.HasPassed(verify.PassedPath(st.Root(), key)) {
+			r.Unpassed = inf.Argv
 		}
 	}
 	r.View = verify.EvaluateStop(run, idx, r.Spec, pt, now, in)

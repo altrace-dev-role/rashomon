@@ -19,7 +19,9 @@ import (
 // what the replay read in place of what the record does not hold: the point
 // and where Required came from, any gates the checkpoint's cut omitted, any
 // unit rows past verify.MaxTurnUnitRows the Stop left out (W-M3.1), the
-// spec (and the Stop's, where it differs), the task file outside spec_digest,
+// spec (and the Stop's, where it differs), the inferred gate the checkpoint
+// lists required with no pass of its exact command recorded now
+// (stopReplay.Unpassed, F-614-3 (b)), the task file outside spec_digest,
 // the tree read now and the final message the record does not keep. Then one
 // row to a line: id, scope, kind, source, state, the evidence seqs joined by
 // commas ("-" for none) and the family the id digests (a declared gate's id
@@ -71,6 +73,18 @@ func ledgerText(r stopReplay) string {
 		fmt.Fprintf(&b, "spec: %s; the Stop judged against %s; the rows read the spec now\n", now, specText(cp.SpecDigest, cp.SpecTrust))
 	} else {
 		fmt.Fprintf(&b, "spec: %s\n", now)
+	}
+	if r.Unpassed != nil {
+		// Only what the record holds: whether a run bound to the gate is
+		// recorded at the point. Why the Stop listed it, a bound run or the
+		// index (card ROW7-A), the checkpoint does not keep.
+		ran := "no call is recorded against it"
+		for i := range v.Snap.Gates {
+			if g := &v.Snap.Gates[i]; g.Gate == verify.InferredGateID && g.LastRun != nil {
+				ran = "a call is recorded against it"
+			}
+		}
+		fmt.Fprintf(&b, "tests: %s (%s) has no pass of that exact command recorded now; it is listed as required, and %s\n", strconv.Quote(strings.Join(r.Unpassed, " ")), verify.InferredGateID, ran)
 	}
 	b.WriteString("task: outside spec_digest, so a change since the Stop is not named\n")
 	b.WriteString("tree: read now, not at the Stop\n")

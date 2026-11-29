@@ -84,7 +84,9 @@ type classified struct {
 	inferredDeclared bool
 	// pendingPassed is whether a run bound to the pending inferred gate
 	// (InferredGate.Pending), read as its row would read it, passed at the
-	// point (pendingRow): StopView.FirstPass. False with none.
+	// point in the gate's own words (pendingRow, ownGreen; F-614-3 (b)):
+	// StopView.FirstPass. False with none, and where every pass ran with
+	// other arguments.
 	pendingPassed bool
 	// pendingCheck is the pending inferred gate's runner name where its row,
 	// built alone (pendingRow), did not join and names no run: the gate
@@ -106,9 +108,9 @@ type classified struct {
 // declared row's Required is its spec's (G2), and the inferred row's true.
 // A pending inf (InferredGate.Pending, card PYGATE1) joins the rows, as the
 // inferred row, only where its row built alone does (pendingJoins, card
-// HANDOVER1); c's pendingPassed says whether a run it binds passed, which
-// alone writes the passed file, and c's pendingCheck names it where it never
-// ran (row 7).
+// HANDOVER1); c's pendingPassed says whether a run it binds passed in its own
+// words (ownGreen, F-614-3 (b)), which alone writes the passed file, and c's
+// pendingCheck names it where it never ran (row 7).
 //
 // root is the project the caller read sp and inf from, the Stop's and the
 // post's cwd key (card PROJECT-RESOLVE1): the snapshot's ProjectRoot, and
@@ -161,6 +163,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	pendingName := ""
 	if g, name, ok := inferredGate(inf, key, snap.ProjectRoot); ok {
 		if inf.Pending {
+			g.pending = true
 			pending, pendingName = append(pending, g), name
 		} else {
 			dgs = append(dgs, g)
@@ -172,7 +175,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 		cands := lineRuns(run, picked)
 		if len(pending) > 0 {
 			row, ok := pendingRow(pending, cands, writes, unnamed, snap.ProjectRoot, at, &pt)
-			c.pendingPassed = ok && row.LastGreen != nil
+			c.pendingPassed = ok && row.OwnPass()
 			if ok && pendingJoins(row) {
 				// The row the next Stop builds, once the passed file
 				// clears the gate, over the same record (card HANDOVER1).

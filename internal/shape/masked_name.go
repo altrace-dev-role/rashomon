@@ -148,6 +148,30 @@ var sameWork = [][2]string{
 	{"mvnw test", "mvn test"}, {"gradlew test", "gradle test"},
 }
 
+// SameWorkRows is every other row sameWork puts on name's work, in the list's
+// order: for "python3 -m pytest", pytest, python -m pytest, uv run pytest and
+// poetry run pytest; for "pytest" the four left of it; none for a row no pair
+// names (go test). The inferred gate reads them, with its own arguments, as
+// its own words (declared.go's sameWords, F-614-3 (b)).
+func SameWorkRows(name string) []string {
+	to := name
+	for _, w := range sameWork {
+		if w[0] == name {
+			to = w[1]
+		}
+	}
+	var out []string
+	if to != name {
+		out = append(out, to)
+	}
+	for _, w := range sameWork {
+		if w[1] == to && w[0] != name {
+			out = append(out, w[0])
+		}
+	}
+	return out
+}
+
 // MaskedByID is the place of a masked_by word among MaskedByWords, counted
 // from 1: 0 for a word that is none. MaskedByOf reads it back.
 func MaskedByID(word string) uint8 {

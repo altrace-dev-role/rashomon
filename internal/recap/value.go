@@ -300,6 +300,23 @@ func fitted(v verify.StopView, lead string) string {
 
 func columns(s string) int { return len([]rune(s)) }
 
+// uncounted reports a row whose one turn gate is the pending inferred gate
+// with a pass at the point and none of its own command (GateState.
+// PassNotCounted, F-614-3 (b)), green or stale: the Stop writes no passed
+// file, so a line that says it passed, or that it was not run after the
+// last edit, ends "; required after a pass", as the next brief reads it.
+// A red, masked, backgrounded or unknown row states a run, as it does with
+// no pass at all, and keeps its words. With a second turn gate the sentence
+// may name that gate last, so the row keeps its words.
+func uncounted(v verify.StopView) bool {
+	t := turnGates(v)
+	if len(t.gates) != 1 {
+		return false
+	}
+	g := &t.gates[0]
+	return g.PassNotCounted() && (g.State == verify.Green || g.State == verify.Stale)
+}
+
 // sentence is the row's sentence (tech 2.2.11's table, first match won in
 // TurnSummary), naming at most k programs in a gate list, with "; advisory
 // only" when the row was read from advisory gates, and then the record
@@ -316,6 +333,8 @@ func sentence(v verify.StopView, k int, short bool) string {
 	tail := ""
 	if pendingLine(v) {
 		v, tail = *v.PendingView, "; required after a pass"
+	} else if uncounted(v) {
+		tail = "; required after a pass"
 	}
 	if n := v.Summary.Narrowed; n != nil {
 		if s := narrowedSentence(v, n, short); s != "" {
@@ -700,8 +719,10 @@ func (t gateSet) first(s verify.State) *verify.GateState {
 // else g's program word, else its kind: with no program word, or with a
 // prefix word in its place. With short, a gate whose last run had other
 // arguments skips the id. The inferred gate's name is labelled while its
-// trust says the index has not seen a test run, unless short (GATE-INFER1,
-// W3', W4).
+// trust says the index has not seen a test run (GATE-INFER1, W3', W4); with
+// short, only where it is green with a pass that counts (not PassNotCounted),
+// a pass line (F-614-4 (b), the PM's bounded word): a not-run, failed or
+// required-after-a-pass line keeps the shipped drop.
 func (t gateSet) name(g *verify.GateState) string {
 	if id, ok := strings.CutPrefix(g.Gate, specPrefix); ok && len(id) <= maxIDName && !(t.short && otherArgs(g)) {
 		if p := slot.Program(id); p.Validate() == nil {
@@ -712,7 +733,7 @@ func (t gateSet) name(g *verify.GateState) string {
 	if p := t.programs[g.Gate]; p != "" && !slices.Contains(prefixWords, p) {
 		n = p
 	}
-	if g.Source == verify.SourceInferred && g.Trust == verify.SourceInferred && !t.short {
+	if g.Source == verify.SourceInferred && g.Trust == verify.SourceInferred && (!t.short || g.State == verify.Green && !g.PassNotCounted()) {
 		n += inferredLabel
 	}
 	return n

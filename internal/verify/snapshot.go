@@ -384,6 +384,31 @@ type GateState struct {
 	// is its family's (watches). The watched row reads it (watchFor, card
 	// HANDOVER1). Not a key, as root is not.
 	watched watch
+	// pending marks the inferred gate's row while InferredGate.Pending (card
+	// PYGATE1), and ownGreen whether a green run it bound at the point is its
+	// own (declaredGate.ownGreen, F-614-3 (b)), on the inferred gate's row
+	// pending or not; both false on every other row. In memory only, never
+	// kept: no encoder writes an unexported field, and PassNotCounted and
+	// OwnPass read them. Not a key, as root is not.
+	pending, ownGreen bool
+}
+
+// PassNotCounted reports the pending inferred gate's row with a pass at the
+// point and none of its own command (ownGreen): every pass bound to it ran
+// with other arguments, so the Stop writes no passed file and the gate stays
+// required after a pass (F-614-3 (b), the PM's Stop line). False on every
+// other row, and on a row read back from a record, which keeps neither field.
+func (g *GateState) PassNotCounted() bool {
+	return g.pending && g.LastGreen != nil && !g.ownGreen
+}
+
+// OwnPass reports the inferred gate's row with a pass at the point in its
+// own words (ownGreen): the pass that writes its passed file, whether the
+// gate is pending (pendingPassed) or the index made it required (the Stop's
+// joinedPass, card ROW7-A). A pass with other arguments is none (F-614-3
+// (b)). False on every other row, and on a row read back from a record.
+func (g *GateState) OwnPass() bool {
+	return g.LastGreen != nil && g.ownGreen
 }
 
 // UnnamedAfterGreen is whether the gate is green with a call after its green

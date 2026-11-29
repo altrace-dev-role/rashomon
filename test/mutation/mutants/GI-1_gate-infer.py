@@ -69,7 +69,7 @@ m("GI-1 the inferred gate is not labelled", V,
 m("GI-1 no run names no inferred gate", V,
   "\tcase g != nil && g.Source == verify.SourceInferred:\n", "\tcase false:\n", "TestGI1r_|TestGI1a_")
 m("GI-1 the label pushes the line past 80 columns", V,
-  "&& g.Trust == verify.SourceInferred && !t.short {", "&& g.Trust == verify.SourceInferred {", "TestGI1r_")
+  "&& g.Trust == verify.SourceInferred && (!t.short || g.State == verify.Green && !g.PassNotCounted()) {", "&& g.Trust == verify.SourceInferred {", "TestGI1r_")
 
 # brief and cmd: the wiring.
 m("GI-1 the brief never infers", B,
@@ -84,7 +84,7 @@ m("GI-1 the replay builds what the checkpoint never had", C,
 m("GI-1 the Stop is not wired", R,
   "\tin.Inferred = inferredGate(key, sp, idx)\n", "", "TestGI1a_")
 m("GI-1 the replay is not wired", L,
-  "\t\tin.Inferred = replayInferred(root, r.Spec, idx, in.Required)\n", "", "TestGI1l_")
+  "\t\tin.Inferred = inf\n", "", "TestGI1l_")
 
 # W5: the next prompt's note, what the Stop owes, recap.json and the wiring.
 m("GI-1 a convention alone is owed", N,

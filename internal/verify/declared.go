@@ -42,9 +42,12 @@ const (
 // runner its first argv matched by prefix names (gateout.ProgramFor), the
 // parser whose read of a wrapper's output binds the run to the gate (readBy);
 // "" where no runner row names one, as for make test, which binds none.
+// pending marks the inferred gate while InferredGate.Pending (card PYGATE1);
+// the inferred gate's row, pending or not, says whether a pass at the point
+// was its own (ownGreen).
 type declaredGate struct {
 	id, kind, source, trust string
-	required                bool
+	required, pending       bool
 	runners, words, lines   map[string]bool
 	location, program       string
 }
@@ -109,7 +112,8 @@ func runnerProgram(s shape.Shape) string {
 // its Dir, required (W2'), with trust builtin once the index has learned a
 // test family and SourceInferred before (W3'). name is its runner's row from
 // the same derivation, which names the row (W4): the line is derived once
-// per Stop (INFER-BUDGET1). No inf, or no key, is none.
+// per Stop (INFER-BUDGET1), and each same-work spelling of it once more
+// (sameWords). No inf, or no key, is none.
 func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, name string, ok bool) {
 	if inf == nil || len(inf.Argv) == 0 || len(key) == 0 {
 		return declaredGate{}, "", false
@@ -126,11 +130,43 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 	if k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok {
 		g.runners[k] = true
 		g.words[*s.RunnerDigest] = true
+		sameWords(&g, inf.Argv, nameOf(s.RunnerName), k, key)
 		g.program = runnerProgram(s)
 	} else {
 		g.lines[s.Digest] = true
 	}
 	return g, nameOf(s.RunnerName), true
+}
+
+// sameWords adds to g.words the runner digest of each row that runs name's
+// work (shape.SameWorkRows) followed by argv's own arguments, the words after
+// name's: python3 -m pytest -q gives pytest -q, python -m pytest -q, uv run
+// pytest -q and poetry run pytest -q (F-614-3 (b), the PM's option (2) of
+// 6:45:46 PM 11-28). It adds nothing where argv does not start with name's
+// words (python3 -u -m pytest), and it adds a spelling only where its runner
+// key is k, the gate's. A newer run of such a spelling already binds by its
+// runner (matches); the set says that run is the gate's own words, and it
+// binds a run recorded before call schema 8, which names no runner, as the
+// exact words did. Other arguments (-q added, a path, python3.12) stay
+// other. In memory only. Cost: one lineShape per spelling, at most four;
+// for a row no pair names (go test) the list is read first and nothing is
+// allocated, so the Stop still derives such a line once (INFER-BUDGET1).
+func sameWords(g *declaredGate, argv []string, name, k string, key []byte) {
+	rows := shape.SameWorkRows(name)
+	if len(rows) == 0 {
+		return
+	}
+	own := strings.Fields(name)
+	if len(own) == 0 || len(argv) < len(own) || !slices.Equal(argv[:len(own)], own) {
+		return
+	}
+	args := argv[len(own):]
+	for _, row := range rows {
+		s := lineShape(append(strings.Fields(row), args...), key)
+		if k2, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok && k2 == k {
+			g.words[*s.RunnerDigest] = true
+		}
+	}
 }
 
 // DeclaresRequired reports whether sp declares a required gate from a trusted
@@ -391,7 +427,7 @@ func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unna
 	s.Gate, s.Kind, s.Family, s.Source, s.Trust, s.Required = g.id, g.kind, familyDeclared, g.source, g.trust, g.required
 	if s.LastRun != nil {
 		for i := range fr {
-			if r := &fr[i]; r.Seq == s.LastRun.Seq && !r.Wrapped && r.Runner != nil && len(g.words) > 0 && !g.words[*r.Runner] {
+			if r := &fr[i]; r.Seq == s.LastRun.Seq && g.otherWords(r) {
 				s.LastRun.OtherArgs = true
 			}
 		}
@@ -409,6 +445,24 @@ func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unna
 		}
 	}
 	return s
+}
+
+// otherWords reports r bound at its runner with words none of the gate's argv
+// has (GATE-BIND1, D-c): the run state marks OtherArgs, and one that is no
+// pass of the gate's own (ownGreen), by the one predicate. A wrapped run is
+// the gate's by its reader and never marked.
+func (g *declaredGate) otherWords(r *gateRun) bool {
+	return !r.Wrapped && r.Runner != nil && len(g.words) > 0 && !g.words[*r.Runner]
+}
+
+// ownGreen reports a green run among fr, the runs the gate bound at the
+// point, that otherWords does not mark: the gate's own words or a same-work
+// spelling of them (sameWords), a run bound by its whole line, or a pass its
+// runner's row read from a wrapper's output (the PM's word of 4:38:36 PM
+// 11-28). Only such a pass writes the inferred gate's passed file, pending
+// or made required by the index (F-614-3 (b), card ROW7-A).
+func (g *declaredGate) ownGreen(fr []gateRun) bool {
+	return slices.ContainsFunc(fr, func(r gateRun) bool { return green(&r) && !g.otherWords(&r) })
 }
 
 // absentState is a declared gate's row with no run at the point (G8):
@@ -476,6 +530,9 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 		row := dgs[i].state(fr, unread, writes, unnamed, root, at, pt)
 		row.ran = len(fr) > 0
 		row.watched = watchOf(fr, at)
+		if dgs[i].id == InferredGateID {
+			row.pending, row.ownGreen = dgs[i].pending, dgs[i].ownGreen(fr)
+		}
 		gates = append(gates, row)
 	}
 	open := map[string]bool{}
