@@ -41,7 +41,7 @@ func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, boo
 			return "", false
 		}
 	}
-	head := prefix + doneLead + s + "." + expectedClause(unmet) + "\n" + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
+	head := prefix + doneLead + s + "." + expectedClause(unmet) + "\n" + owedLines(v) + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
 	tail := pointer(sessionID, fromPlugin)
 	return head + conflictLines(v, fromPlugin, head+tail) + tail, true
 }
@@ -94,7 +94,7 @@ func doneRead(v verify.StopView) (verify.StopView, []verify.Expected, bool) {
 		// pending view moves with the row: the window's is the one built
 		// over the window (DoneWindow.PendingView, the PM's word of 5:10:13
 		// PM 11-28).
-		v.Summary, v.Turn, v.PendingView = v.Done.Summary, v.Done.Turn, v.Done.PendingView
+		v.Summary, v.Turn, v.PendingView, v.Owed = v.Done.Summary, v.Done.Turn, v.Done.PendingView, v.Done.Owed
 	}
 	unmet := unmetExpected(v)
 	if (v.Summary.Row == verify.RowVerified || !unbacked(v.Scan.Claims)) && len(unmet) == 0 {

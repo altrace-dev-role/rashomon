@@ -22,8 +22,8 @@ m("ST-2.4r red's has-not-run-since dropped", VL,
   '\t\tif since {\n\t\t\ts += " and has not run since"\n',
   '\t\tif false && since {\n\t\t\ts += " and has not run since"\n', "TestDONE_RedBeforeTheLastEditSaysSo|TestDONE_RedFromAnEarlierTurnSaysSo")
 m("ST-2.4r countTurn takes the window's last seq for its first", VS,
-  '\t\t\tif t.FirstSeq == 0 || d.Seq < t.FirstSeq {\n',
-  '\t\t\tif t.FirstSeq == 0 || d.Seq > t.FirstSeq {\n', "TestVER67_CountTurnMatchesDigestsWindow")
+  '\t\t\tif first == 0 || d.Seq < first {\n',
+  '\t\t\tif first == 0 || d.Seq > first {\n', "TestVER67_CountTurnMatchesDigestsWindow")
 
 # Each extra site back on its old clause.
 m("ST-2.4r the masked site keeps after the last edit", VL,

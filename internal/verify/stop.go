@@ -192,6 +192,13 @@ type StopView struct {
 	// PM's word of 5:29 PM 11-28). Recap's unmetExpected and DoneEvidence
 	// read it beside the scan; no gate reading does.
 	DoneExpected bool
+	// Owed is each gate of the turn a claim reads other than green, with
+	// the files and calls in its project over the turn (owedGates, card
+	// STOP-PROJECT1 R1), in snapshot order: recap names the project each
+	// is owed in where one is not the session's own. Nil on an incomplete
+	// recording, and where no gate of the turn is owed; pendingView sets
+	// none, as recap reads the Stop's own view for it.
+	Owed []OwedGate
 }
 
 // UntrustedGate is a gate a spec declares while the spec reads untrusted:
@@ -225,10 +232,13 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx,
 		Violations: turnViolations(snap.SpecVerdicts, turn.FirstSeq)}
+	turnWindow, _ := promptWindow(run, in.PromptID, pt.Seq)
+	v.Owed = owedGates(run, counted, &snap, turnWindow, pt.Seq)
 	w, ok, owed := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots, projects))
 	if ok {
 		w.earlierCall = turn.earlierCall
-		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w), TurnFirstSeq: turn.FirstSeq}
+		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w), TurnFirstSeq: turn.FirstSeq,
+			Owed: owedGates(run, counted, &snap, spanWindow(run, w.FirstSeq, pt.Seq), pt.Seq)}
 	}
 	inferredProgram(v.Programs, c.inferred)
 	v.FirstPass = c.pendingPassed
@@ -398,26 +408,49 @@ func inferredProgram(programs map[string]string, name string) {
 // STALE-COVER1). Cost: one pass over the declarations, then one over each
 // classified slice, O(D + R + W x G + U).
 func countTurn(run *store.Run, c classified, promptID string, at int64, roots []string) TurnCounts {
+	window, first := promptWindow(run, promptID, at)
+	if len(window) == 0 {
+		return TurnCounts{}
+	}
+	owner := withCalls(run, window, at)
+	n := countIn(run, c, window, roots, owner)
+	n.FirstSeq = first
+	return n
+}
+
+// promptWindow is countTurn's window: the seq set of promptID's
+// declarations at or before at, and the least of them, 0 for none.
+// promptID "" selects the turn current at at (latestPrompt). The owed gates
+// read the same window (owedGates), so a block names the files the turn's
+// counts count. One pass over the declarations.
+func promptWindow(run *store.Run, promptID string, at int64) (map[int64]bool, int64) {
 	if promptID == "" {
 		promptID = latestPrompt(run.Declarations, at)
 	}
 	window := map[int64]bool{}
-	var t TurnCounts
+	var first int64
 	for _, d := range run.Declarations {
 		if d.PromptID != nil && *d.PromptID != "" && *d.PromptID == promptID && d.Seq <= at {
 			window[d.Seq] = true
-			if t.FirstSeq == 0 || d.Seq < t.FirstSeq {
-				t.FirstSeq = d.Seq
+			if first == 0 || d.Seq < first {
+				first = d.Seq
 			}
 		}
 	}
-	if len(window) == 0 {
-		return t
+	return window, first
+}
+
+// spanWindow is the seq set of every declaration from from through at:
+// doneWindow's window, which the owed gates over it read too (owedGates).
+// One pass over the declarations.
+func spanWindow(run *store.Run, from, at int64) map[int64]bool {
+	window := map[int64]bool{}
+	for i := range run.Declarations {
+		if s := run.Declarations[i].Seq; s >= from && s <= at {
+			window[s] = true
+		}
 	}
-	owner := withCalls(run, window, at)
-	n := countIn(run, c, window, roots, owner)
-	n.FirstSeq = t.FirstSeq
-	return n
+	return window
 }
 
 // callOf is the call of the seq s, by its declaration's seq: owner's where
@@ -535,7 +568,8 @@ func countIn(run *store.Run, c classified, window map[int64]bool, roots []string
 // its own (doneWindow): their counts, and the row they read. TurnFirstSeq is
 // the Stop's own turn's FirstSeq, the turn "in this turn" names where a line
 // reads the window's counts in the turn's place (recap's doneRead): the
-// window's FirstSeq is an earlier turn's.
+// window's FirstSeq is an earlier turn's. Owed is StopView.Owed over the
+// window, which doneRead reads in the turn's place with the counts.
 type DoneWindow struct {
 	Turn         TurnCounts
 	Summary      Summary
@@ -550,6 +584,7 @@ type DoneWindow struct {
 	// reads and the view built for that row are one pair. Its Done names
 	// the Stop's own turn, as a view doneRead swapped does. Nil otherwise.
 	PendingView *StopView
+	Owed        []OwedGate
 }
 
 // doneWindow is the window the done flag reads (BG-OUTCOME phase 2a, the
@@ -600,12 +635,7 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 			from = d.Seq
 		}
 	}
-	window := map[int64]bool{}
-	for i := range run.Declarations {
-		if s := run.Declarations[i].Seq; s >= from && s <= at {
-			window[s] = true
-		}
-	}
+	window := spanWindow(run, from, at)
 	owner := withCalls(run, window, at)
 	// Parts past a runner count here too (rule 9).
 	t = countIn(run, c, window, roots, owner)

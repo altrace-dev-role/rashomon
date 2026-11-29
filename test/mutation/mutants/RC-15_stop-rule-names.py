@@ -23,9 +23,9 @@ m("RC-15 the Stop view names no rule", VS,
 
 # The lines.
 m("RC-15 the value line names no rule", "internal/recap/value.go",
-  "\tb.WriteString(ruleLines(v))\n", "", "TestRC15d_|TestRC15_")
+  "\tb.WriteString(valueOwed(v) + ruleLines(v))\n", "\tb.WriteString(valueOwed(v))\n", "TestRC15d_|TestRC15_")
 m("RC-15 the done flag names no rule", "internal/recap/done.go",
-  "expectedClause(unmet) + \"\\n\" + ruleLines(v)", "expectedClause(unmet) + \"\\n\"", "TestRC15e_")
+  "expectedClause(unmet) + \"\\n\" + owedLines(v) + ruleLines(v)", "expectedClause(unmet) + \"\\n\" + owedLines(v)", "TestRC15e_")
 m("RC-15 no cap", RR,
   "const maxRuleLines = 2", "const maxRuleLines = 64", "TestRC15d_")
 m("RC-15 a refused id prints", RR,
