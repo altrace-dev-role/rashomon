@@ -38,9 +38,9 @@ What is never evidence:
 | 25% holdout; looks counted in treated outcomes; a futility rule | 50% holdout while on probation, 10% once proven; looks counted by the smaller arm. "Inert" parks a lesson and never retires it. An offline pooled fit | Power is about 4 in 10 at the last look; futility as written almost never fires (points 3, 4 and goal 4) |
 | Newcombe and Mantel–Haenszel intervals | A cluster bootstrap over developers, stratified by repository. Below 8 developers, the interval is reported as unavailable, not narrow | Sessions of one developer are not independent (point 4) |
 | Drain templates | A digest of the fixed words of one line under a versioned masking rule, computed at mining time | Drain depends on order and widens over time (point 6). Built in PR 2 |
-| `learn propose --model` inside the binary | The binary writes request files; a plugin skill calls the model and writes response files | No network code in the binary (point 8, hard line) |
-| Content under `learn/` not on the consent screen | Every kept item is named, purged and secret-checked (section 10) | Point 9, hard line |
-| PR 4 described as "no behaviour change" | PR 4 is the one release-level consent change, with a version Karthik assigns | Point 10, hard line |
+| `learn propose --model` inside the binary | The binary writes request files; a plugin skill calls the model and writes response files | No network code in the binary: a promise to users (point 8) |
+| Content under `learn/` not on the consent screen | Every kept item is named, purged and secret-checked (section 10) | Naming and purging are a promise to users; the secret check is the team's practice, kept (point 9) |
+| PR 4 described as "no behaviour change" | PR 4 is the one release-level consent change, with a version Karthik assigns | One consent question per release is the team's preference, and the design fits it (point 10) |
 | Mining at SessionEnd from the first line | Mining resumes from a mark, under a time budget | Transcripts reach 270 MB (point 11) |
 | Sessions only | Team history (git, reviews, tickets, wiki), arriving as files, plus one brief that gathers everything known | Point 1 and goal 1: part of the loop |
 | Lessons only | Every note we ship is measured the same way, with guardrails | Goal 2 and question E |
@@ -78,7 +78,7 @@ older than the `origin` mark, in one place.
 
 ### 3.2 Team-history sources (new)
 
-These are part of the loop. A separate program, outside the binary (hard line), writes each source
+These are part of the loop. A separate program, outside the binary (the binary makes no network connection), writes each source
 as files the binary reads:
 
 ```
@@ -204,7 +204,7 @@ Parked, Retired …          // section 8
 The default is a statement-of-fact template filled from the key and the resolution, inside the render
 rules (no imperatives, no "you").
 
-A model can reword it outside the binary (hard line, point 8):
+A model can reword it outside the binary, which makes no network connection (point 8):
 1. `rashomon learn propose` writes `requests/<lesson>.json` (the episodes and template text, already
    secret-checked).
 2. A plugin skill (`/autosteer:propose`) has the person's own agent write `responses/<lesson>.json`.
@@ -363,10 +363,12 @@ holds no lesson id and no arm, and people mark each one: real mistake or not, us
 The benchmark runs on our own transcripts first, then on design partners' with their consent. It
 replaces the dropped PR 3.
 
-## 10. What is kept, and where (hard line, point 9)
+## 10. What is kept, and where (point 9)
 
-Every kept item is named on the consent screen, removed by `rashomon purge`, and passed through the
-same secret check as a note (`secretshape`) before it is stored or shown.
+Every kept item is named on the consent screen and removed by `rashomon purge`: that is a promise
+the project has made to the people who install it. Each item also passes the same secret check as a
+note (`secretshape`) before it is stored or shown. That is the team's practice, and the design keeps
+it; nothing here needs it to move.
 
 | Item | Where | Holds | Cap |
 |---|---|---|---|
@@ -385,7 +387,8 @@ Drain state is gone: the fingerprint is stateless (PR 2).
 
 ## 11. Measuring every note, and the guardrails (goal 2 and question E)
 
-The analysis is mine; the harness and the screens stay with the team.
+The design and the analysis are mine. The team has offered to build the harness and the screens
+with me; section 11 says what they need to show.
 
 - **Every note pattern** gets the lessons' method. Each eligible note is held back at the same step
   on a keyed share, logged with delivery `holdout`, and charged like a delivered note.
