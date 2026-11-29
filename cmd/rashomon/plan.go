@@ -9,6 +9,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
@@ -33,9 +34,11 @@ type planNames struct {
 // planNamesOf resolves the plan's named paths and symbols against the index
 // found from cwd (graphBrief's lookup). false when there is no index or it
 // cannot be read. A named path the index holds is a file with its unit; one
-// it lacks (a file on disk the index has not seen) is still a file, with
-// the unit its claiming resolver gives, so a planned new file has a unit. A
-// named symbol adds its unit. The diff has a Rev, Touched and Files alone.
+// it lacks (a file on disk the index has not read) is still a file, with
+// the unit its claiming resolver gives: the Go resolver's, read from the
+// path alone, else the unit configuredUnit reads. A named path not on disk
+// is in Planned, never here. A named symbol adds its unit. The diff has a
+// Rev, Touched and Files alone.
 func planNamesOf(plan []byte, cwd string) (planNames, bool) {
 	if cwd == "" || len(plan) == 0 {
 		return planNames{}, false
@@ -54,6 +57,7 @@ func planNamesOf(plan []byte, cwd string) (planNames, bool) {
 
 	var reg lang.Registry
 	reg.Register(gopg.Resolver{})
+	wired := index.Wire()
 	var files, units []graph.ID
 	for _, rel := range in.Paths {
 		fid := graph.FileID(rel)
@@ -66,6 +70,8 @@ func planNamesOf(plan []byte, cwd string) (planNames, bool) {
 			if u, ok := r.Unit(root, rel); ok {
 				units = append(units, u)
 			}
+		} else if u, ok := configuredUnit(wired, root, rel, h.Producers); ok {
+			units = append(units, u)
 		}
 	}
 	units = append(units, symUnits...)
@@ -73,6 +79,26 @@ func planNamesOf(plan []byte, cwd string) (planNames, bool) {
 	return planNames{Store: s, Repo: h.Repo, Root: root, Diff: engine.Diff{Rev: rev,
 		Touched: slices.Compact(slices.Sorted(slices.Values(units))),
 		Files:   slices.Compact(slices.Sorted(slices.Values(files)))}, Planned: planned}, true
+}
+
+// configuredUnit is the unit of rel, a file on disk the index has not read
+// and the Go resolver does not claim, from the resolver a hook reads rel
+// through (index.Wire), configured for root. It is none where no resolver
+// claims rel; where producers, the index header's, name no producer of
+// rel's language or another version of it (lang.Registry.Unindexed, the
+// check a hook makes before it reads a file); and where the configuration
+// under root is refused. So the plan names no unit a hook would not read. A
+// .go path never comes here: Wire's Go step reads go.mod and refuses one
+// that is not a regular file, where the Go resolver answers from the path.
+func configuredUnit(reg *lang.Registry, root, rel string, producers map[string]string) (graph.ID, bool) {
+	if _, un := reg.Unindexed(root, rel, producers); un {
+		return "", false
+	}
+	r, ok, err := reg.Claim(root, rel)
+	if !ok || err != nil {
+		return "", false
+	}
+	return r.Unit(root, rel)
 }
 
 // planSymbols answers intent's symbol lookup from the index's sym nodes at
