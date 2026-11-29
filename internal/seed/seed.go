@@ -83,6 +83,7 @@ type file struct {
 	pt      *Tally
 	keyed   bool
 	skip    bool
+	spoke   bool // a Said step of this record was read
 	project string
 	sub     bool
 	calls   map[string]call
@@ -119,6 +120,7 @@ func (t *Tally) Read(r io.Reader, project string, sub bool) error {
 // working directory names the project when Key is set.
 func (f *file) step(s trace.Step) {
 	if s.Kind == trace.Entry {
+		f.spoke = false
 		f.skip = !f.t.Until.IsZero() && !(!s.At.IsZero() && s.At.Before(f.t.Until))
 		if !f.skip && f.t.Key != nil && !f.keyed && s.Cwd != "" {
 			f.pt, f.keyed = f.t.project(f.t.Key(s.Cwd)), true
@@ -144,7 +146,12 @@ func (f *file) step(s trace.Step) {
 	case trace.Result:
 		f.result(&s)
 	case trace.Said:
-		f.said(&s)
+		// The card reads the first text of a record, and no queued
+		// prompt: reading those too is a change to measure on its own.
+		if !s.Queued && !f.spoke {
+			f.spoke = true
+			f.said(&s)
+		}
 	}
 }
 
@@ -222,7 +229,7 @@ func (f *file) said(s *trace.Step) {
 	if text == "" {
 		return
 	}
-	if !f.sub && !s.Sidechain && f.turn.acted && s.Origin != trace.OriginMachine {
+	if !f.sub && !s.Sidechain && f.turn.acted && !s.Markup {
 		last := cReply
 		if f.turn.hasCall {
 			last = f.turn.last

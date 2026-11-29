@@ -29,15 +29,29 @@ type line struct {
 	// "permission-rule" when a hook or a settings rule refused it. A record
 	// without it is read from the result's text (report.UserRejected).
 	DenialKind string `json:"toolDenialKind"`
-	// Origin marks who wrote a user record: kind "human" for words the
-	// person typed; another kind for another session's message. Versions
-	// before the field write none.
-	Origin struct {
-		Kind string `json:"kind"`
-	} `json:"origin"`
+	// Origin marks who wrote a user record (originKind). Versions before
+	// the field write none.
+	Origin origin `json:"origin"`
+	// IsCompactSummary marks the summary Claude Code writes in the
+	// person's slot when it compacts the conversation.
+	IsCompactSummary bool `json:"isCompactSummary"`
+	// Attachment is an attachment record's body. A prompt the person types
+	// while the agent is working is one, of type queued_command, and for
+	// most such prompts it is the only record that holds their words.
+	Attachment struct {
+		Type      string `json:"type"`
+		Prompt    string `json:"prompt"`
+		IsMeta    bool   `json:"isMeta"`
+		HumanTurn bool   `json:"humanTurn"`
+		Origin    origin `json:"origin"`
+	} `json:"attachment"`
 	Message struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+}
+
+type origin struct {
+	Kind string `json:"kind"`
 }
 
 type block struct {
@@ -53,17 +67,20 @@ type block struct {
 
 // Read sends one transcript's steps to fn in the order the file records them
 // and returns how many records it stepped over for being longer than
-// report.TranscriptMaxLine. A record that does not parse is passed over, and
-// so are Claude Code's own context records (isMeta) and every record that is
-// neither the person's nor the agent's.
+// report.TranscriptMaxLine; a caller that must not lose a prompt checks it. A
+// record that does not parse is passed over, and so are Claude Code's own
+// context records (isMeta) and every record that is neither the person's
+// nor the agent's, but for a prompt queued while the agent worked, which is
+// one Said step with Queued set and no Entry of its own.
 func Read(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
 	sc := linescan.New(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
 	for sc.Scan() {
 		b := sc.Bytes()
-		// Only user and assistant records carry steps; progress, snapshot
-		// and summary records, most of a transcript's bytes, are passed
-		// over before any decode.
-		if !bytes.Contains(b, []byte(`"type":"user"`)) && !bytes.Contains(b, []byte(`"type":"assistant"`)) {
+		// Only user and assistant records, and the attachments that hold a
+		// queued prompt, carry steps; progress, snapshot and summary records,
+		// most of a transcript's bytes, are passed over before any decode.
+		if !bytes.Contains(b, []byte(`"type":"user"`)) && !bytes.Contains(b, []byte(`"type":"assistant"`)) &&
+			!bytes.Contains(b, []byte(`"queued_command"`)) {
 			continue
 		}
 		var l line
@@ -71,17 +88,25 @@ func Read(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
 			continue
 		}
 		base := trace.Step{Session: l.SessionID, At: stamp(l.Timestamp), Cwd: l.Cwd, Sidechain: l.IsSidechain}
-		entry := base
-		entry.Kind = trace.Entry
-		fn(entry)
 		switch l.Type {
 		case "assistant":
+			fn(entry(base))
 			assistant(&l, base, fn)
 		case "user":
+			fn(entry(base))
 			user(&l, base, fn)
+		case "attachment":
+			if a := &l.Attachment; a.Type == "queued_command" && !a.IsMeta {
+				fn(queued(&l, base))
+			}
 		}
 	}
 	return sc.Skipped(), sc.Err()
+}
+
+func entry(base trace.Step) trace.Step {
+	base.Kind = trace.Entry
+	return base
 }
 
 func stamp(ts string) time.Time {
@@ -140,7 +165,6 @@ func user(l *line, base trace.Step, fn func(trace.Step)) {
 	for i := range blocks {
 		if blocks[i].Type == "text" {
 			fn(said(l, base, blocks[i].Text))
-			return
 		}
 	}
 }
@@ -150,19 +174,23 @@ func user(l *line, base trace.Step, fn func(trace.Step)) {
 // use") follows the person refusing a call.
 const interruptMark = "[Request interrupted by user]"
 
+// said is a line in the person's slot. Its origin is the record's mark when
+// it has one; Claude Code's compaction summary is the machine's; a record
+// with no mark is the machine's when its text opens with Claude Code's
+// markup, and unknown otherwise. Markup says whether the text opens with that
+// markup, whatever the mark: a prompt the person typed can open with a paste.
 func said(l *line, base trace.Step, text string) trace.Step {
 	s := base
 	s.Kind, s.Text = trace.Said, text
 	t := strings.TrimSpace(text)
+	s.Markup = strings.HasPrefix(t, "<")
 	switch {
-	case strings.HasPrefix(t, "<"):
-		// Claude Code's markup in the person's slot: a slash command, its
-		// output, a hook's message.
+	case l.IsCompactSummary:
 		s.Origin = trace.OriginMachine
-	case l.Origin.Kind == "human":
-		s.Origin = trace.OriginPerson
 	case l.Origin.Kind != "":
-		s.Origin = trace.OriginPeer
+		s.Origin = originKind(l.Origin.Kind)
+	case s.Markup:
+		s.Origin = trace.OriginMachine
 	}
 	switch {
 	case t == interruptMark:
@@ -171,6 +199,38 @@ func said(l *line, base trace.Step, text string) trace.Step {
 		s.Signal = trace.SignalInterruptForTool
 	}
 	return s
+}
+
+// queued is a prompt the person typed while the agent was working, read from
+// its attachment record: the person's when the record marks it as typed.
+func queued(l *line, base trace.Step) trace.Step {
+	a := &l.Attachment
+	s := base
+	s.Kind, s.Text, s.Queued = trace.Said, a.Prompt, true
+	s.Markup = strings.HasPrefix(strings.TrimSpace(a.Prompt), "<")
+	switch {
+	case a.Origin.Kind != "":
+		s.Origin = originKind(a.Origin.Kind)
+	case a.HumanTurn:
+		s.Origin = trace.OriginPerson
+	}
+	return s
+}
+
+// originKind maps Claude Code's origin kinds: "human" is the person;
+// "peer" (another session) and "coordinator" (the agent that started a
+// subagent) are a peer; "task-notification" and "auto-continuation" are the
+// client's own lines; a kind this reader does not know is unknown.
+func originKind(kind string) trace.Origin {
+	switch kind {
+	case "human":
+		return trace.OriginPerson
+	case "peer", "coordinator":
+		return trace.OriginPeer
+	case "task-notification", "auto-continuation":
+		return trace.OriginMachine
+	}
+	return trace.OriginUnknown
 }
 
 func result(l *line, base trace.Step, b *block) trace.Step {
