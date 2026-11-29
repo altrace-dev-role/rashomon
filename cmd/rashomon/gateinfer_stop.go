@@ -69,3 +69,34 @@ func clearPassed(g *verify.InferredGate, storeRoot, key string) {
 		g.Pending = false
 	}
 }
+
+// clearBeside makes g, a pending gate, required where idx requires at nowMS
+// a test family that is the command's own (verify.RequiredBeside, the read
+// the brief's "required" comes from, card ROW7-A): the Stop then judges it
+// as any required inferred gate, so row 7, the line marked required after a
+// pass and the brief read one bit. Its first pass still writes the passed
+// file (joinedPass). No gate, no argv or no key leaves it pending, and so
+// does a nil idx, which requires nothing.
+func clearBeside(g *verify.InferredGate, key []byte, root string, idx *verify.ProjectIndex, nowMS int64) {
+	if g == nil || !g.Pending {
+		return
+	}
+	if b, ok := verify.RequiredBeside(g, key, root, idx, nowMS); ok && b.Own {
+		g.Pending = false
+	}
+}
+
+// joinedPass reports whether snap's inferred gate row holds a pass at or
+// before the point (LastGreen): for a gate clearBeside made required, the
+// pass that writes the passed file, as StopView.FirstPass is for a pending
+// one (card ROW7-A). The row is the one evaluate's pendingRow builds, since
+// a declared gate's row is built from the gate, the candidates and the
+// writes alone. False with no such row.
+func joinedPass(snap *verify.Snapshot) bool {
+	for i := range snap.Gates {
+		if snap.Gates[i].Gate == verify.InferredGateID {
+			return snap.Gates[i].LastGreen != nil
+		}
+	}
+	return false
+}

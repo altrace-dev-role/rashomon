@@ -126,6 +126,11 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 	sp := hook.DiscoverSpec(p.CWD, projectDir, managedDir, hook.TrustRoot(run, st.Root(), seq))
 	in.Inferred = inferredGate(key, sp, idx)
 	clearPassed(in.Inferred, st.Root(), key)
+	// Read before clearBeside: a gate read from the names of the project's
+	// files with no pass recorded. Its first pass writes the passed file
+	// whether it stays pending or the index makes it required (card ROW7-A).
+	firstOpen := in.Inferred != nil && in.Inferred.Pending
+	clearBeside(in.Inferred, in.Key, in.Root, idx, now.UnixMilli())
 	in.Conflicts = conflictsSeen(run, seq)
 	in.UnitOf = stopUnitOf(key)
 	v := verify.EvaluateStop(run, idx, sp, pt, now, in)
@@ -149,10 +154,11 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 		if path != "" {
 			_, _ = verify.WriteIndex(path, v.Index)
 		}
-		if g := in.Inferred; g != nil && g.Pending && v.FirstPass && key != "" {
+		if g := in.Inferred; g != nil && firstOpen && ((g.Pending && v.FirstPass) || (!g.Pending && joinedPass(&v.Snap))) && key != "" {
 			// The first pass of a command read from the names of the
-			// project's files (card PYGATE1): the next Stop requires it. A
-			// write that fails leaves it pending.
+			// project's files (card PYGATE1), pending or made required by
+			// the index (clearBeside, card ROW7-A): the next Stop requires
+			// it. A write that fails records no pass.
 			_ = verify.WritePassed(verify.PassedPath(st.Root(), key), &verify.Passed{FirstMS: now.UnixMilli()})
 		}
 	}
