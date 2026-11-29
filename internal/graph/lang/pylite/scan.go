@@ -105,6 +105,8 @@ type patternSet struct {
 	def, class, cnst, call, from, imp *regexp.Regexp
 	// The binding forms readBinds and readInner read (binds.go).
 	target, bare, ctor, word, forIn, asName, lambda, rebind *regexp.Regexp
+	// A base readBases keeps, and the method call after super() (readCalls).
+	dotted, superDot *regexp.Regexp
 }
 
 var patterns patternSet
@@ -126,6 +128,8 @@ func pats() *patternSet {
 		patterns.asName = regexp.MustCompile(`\bas\s+(\([^)]*\)|\[[^\]]*\]|[A-Za-z_][A-Za-z0-9_.]*)`)
 		patterns.lambda = regexp.MustCompile(`\blambda\b([^:]*):`)
 		patterns.rebind = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])(self\.)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::=|(?:\*\*|//|>>|<<|[-+*/%@&|^])=)`)
+		patterns.dotted = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$`)
+		patterns.superDot = regexp.MustCompile(`^\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
 	})
 	return &patterns
 }
@@ -149,7 +153,7 @@ func pats() *patternSet {
 // nested def's line for its name and parameters, readNested), and so is a
 // statement of a class body outside its defs, whose lines past its first
 // are then passed over (stmtEnd). Each class at module level or in a class
-// body is kept by its path (classDef).
+// body is kept by its path, with its bases (classDef, readBases).
 func scan(src string) (fileScan, error) {
 	f := fileScan{imports: map[string]importRef{}}
 	lines := strings.Split(src, "\n")
@@ -200,13 +204,17 @@ func scan(src string) (fileScan, error) {
 			continue
 		}
 		if m := pats().class.FindStringSubmatch(line); m != nil {
-			classes = append(classes, scope{path: qualify(outer, m[2]), indent: len(m[1])})
-			f.classes = append(f.classes, classDef{path: qualify(outer, m[2]), line: i + 1})
+			cd := classDef{path: qualify(outer, m[2]), line: i + 1}
 			if strings.HasSuffix(m[0], "(") {
-				if _, end, _, ok := group(lines, i, len(m[0])-1); ok {
-					i = end
+				bases, end, ok := readBases(lines, i, len(m[0])-1)
+				if !ok {
+					// A list that does not close is a base no class is.
+					bases = []string{""}
 				}
+				cd.bases, i = bases, end
 			}
+			classes = append(classes, scope{path: cd.path, indent: len(m[1])})
+			f.classes = append(f.classes, cd)
 			continue
 		}
 		if importStart(trim) {
@@ -409,7 +417,8 @@ func paramName(p string) string {
 // index read. A call's pattern takes one byte before the name, and the open
 // paren of the call before may be that byte, as in print(add(2, 3)); one
 // pass over the line has consumed it, so each search runs on its own from
-// that paren.
+// that paren. A super() with nothing in its parens and .name( right after
+// its close is also a call of super().name, with that call's arguments.
 func readCalls(f *fileScan, lines []string, i, from int, caller string) int {
 	line := lines[i]
 	end := i
@@ -424,24 +433,39 @@ func readCalls(f *fileScan, lines []string, i, from int, caller string) int {
 		if reserved(name) {
 			continue
 		}
-		text, e, _, ok := group(lines, i, open)
+		text, e, closeAt, ok := group(lines, i, open)
 		if !ok {
 			continue
 		}
 		if e > end {
 			end = e
 		}
-		c := call{caller: caller, name: name, line: i + 1}
-		for _, a := range splitTop(text) {
-			a = strings.TrimSpace(a)
-			if a == "" {
-				continue
-			}
-			c.argc++
+		f.calls = append(f.calls, call{caller: caller, name: name, argc: argc(text), line: i + 1})
+		if name != "super" || strings.TrimSpace(text) != "" {
+			continue
 		}
-		f.calls = append(f.calls, c)
+		// super().name( is one more call, of name past the caller's class:
+		// the call pattern takes no name right after a dot.
+		rest := lines[e][closeAt+1:]
+		if m := pats().superDot.FindStringSubmatchIndex(rest); m != nil {
+			if args, e2, _, ok := group(lines, e, closeAt+m[1]); ok {
+				f.calls = append(f.calls, call{caller: caller, name: "super()." + rest[m[2]:m[3]], argc: argc(args), line: e + 1})
+				end = max(end, e2)
+			}
+		}
 	}
 	return end
+}
+
+// argc is the count of arguments in text, a call's text inside its parens.
+func argc(text string) int {
+	n := 0
+	for _, a := range splitTop(text) {
+		if strings.TrimSpace(a) != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // group is the text inside the bracket at lines[i][open], across lines,

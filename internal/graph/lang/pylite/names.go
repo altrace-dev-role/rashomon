@@ -26,45 +26,47 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 
 // calleeOf is the symbols call c, in a file of unit from, resolves to, none
 // when it does not resolve, and whether they are uncertain: a call that may
-// reach any of several methods. A self.name or cls.name call in a method is
-// the method name of the caller's own class, and no symbol when that class
-// defines none: a base may, and is not followed, and the module's def of
-// the name is never taken for it. Any other call resolves as callee does,
-// so a bare name in a method reaches a module def and never a method (a
-// class body is no enclosing scope of its methods). A caller key with a dot
-// is a method's, since a module def's name holds none.
+// reach any of several methods, or whose method is defined past the class
+// the call names, in its method order (reach.go), where a subclass may
+// define it again. A self.name or cls.name call in a method is the method
+// name of the caller's own class when that class defines it; else it is
+// the method of the first class past it in its order that defines it,
+// uncertain, and the module's def of the name is never taken for it. A
+// super().name call in a method is that method too. Any other call resolves
+// as callee does, so a bare name in a method reaches a module def and never
+// a method (a class body is no enclosing scope of its methods). A caller
+// key with a dot is a method's, since a module def's name holds none.
 //
-// Past its name a call is followed through x (reach.go) in two forms. In a
-// method, self.a.m is method m of each class attribute a may be an instance
-// of (attrClasses) that defines m, uncertain when there are several such
-// classes, and no symbol otherwise. In any def, x.m with x no self or cls
-// is method m of the class local x is an instance of (localClass) when that
-// class defines m; otherwise it resolves as callee does, so a name the file
-// imports is read as today.
+// Past its name a call is followed through x in two more forms. In a
+// method, self.a.m is method m by the order of each class attribute a may
+// be an instance of (attrClasses), and no symbol otherwise. In any def, x.m
+// with x no self or cls is method m by the order of each class local x may
+// be an instance of (localClasses); when none defines m it resolves as
+// callee does, so a name the file imports is read as today. Either is
+// uncertain when there are several such classes, when m is defined past
+// one of them (each), or when a is bound past the caller's class in its
+// order.
 func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef, x *reach) ([]graph.ID, bool) {
 	if dot := strings.LastIndex(c.caller, "."); dot >= 0 {
+		cls := c.caller[:dot]
 		if name, ok := selfName(c.name); ok {
-			if id, found := byKey[c.caller[:dot]+"."+name]; found {
+			if id, found := byKey[cls+"."+name]; found {
 				return []graph.ID{id}, false
 			}
-			return nil, false
+			return x.past(cls, name)
+		}
+		if m, ok := strings.CutPrefix(c.name, "super()."); ok {
+			return x.past(cls, m)
 		}
 		if attr, m, ok := selfAttr(c.name); ok {
-			keys := x.attrClasses(c.caller[:dot], attr)
-			var ids []graph.ID
-			for _, k := range keys {
-				if id, ok := x.t.method(k, m); ok {
-					ids = append(ids, id)
-				}
-			}
-			return ids, len(keys) > 1
+			keys, past := x.t.attrClasses(x.classOf(cls), attr)
+			ids, unsure := x.each(keys, m)
+			return ids, unsure || past
 		}
 	}
 	if head, m, ok := strings.Cut(c.name, "."); ok && head != "self" && head != "cls" && !strings.Contains(m, ".") {
-		if k, ok := x.localClass(c.caller, head); ok {
-			if id, ok := x.t.method(k, m); ok {
-				return []graph.ID{id}, false
-			}
+		if ids, unsure := x.each(x.localClasses(c.caller, head), m); len(ids) > 0 {
+			return ids, unsure
 		}
 	}
 	if id, ok := r.callee(from, c.name, local, imports); ok {

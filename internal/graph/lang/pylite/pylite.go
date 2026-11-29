@@ -9,11 +9,13 @@
 // resolves a callee to a symbol only when the name is defined in the same
 // module or imported from a module in a known unit, or is a method of a
 // class a file it read declares, called on a local every binding of which
-// constructs that class, or on a self attribute every binding of which,
-// None aside, constructs a class it read: an edge to each such class's
-// method, at a lower value when there are several. Anything else is left
-// out rather than guessed. It is the Overlay half of lang.Resolver and, in
-// this slice, also the Extract half.
+// constructs a class it read, or on a self attribute every binding of
+// which, None aside, does: an edge to each such class's method, at a lower
+// value when there are several. A method a class does not define is looked
+// up through its bases in Python's method order, as far as each base is a
+// class it read, at the lower value. Anything else is left out rather than
+// guessed. It is the Overlay half of lang.Resolver and, in this slice, also
+// the Extract half.
 package pylite
 
 import (
@@ -66,10 +68,19 @@ const Name = "Python"
 // to method m of each such class, when a file the index read declares the
 // class and its body defines m; more than one such class gives an edge to
 // each at a lower value. An index the seventh version wrote lacks those
-// edges.
+// edges. The ninth version reads each class's bases and orders its methods
+// as Python does (C3), as far as each base is a class a file the index
+// read declares: self.m() and cls.m() where the class does not define m,
+// and super().m(), reach the method m of the first class past it in that
+// order that defines m, and the reads of the eighth version follow the
+// order too, so a binding or a method in a base counts. A local x whose
+// bindings are constructors of more than one class reaches method m of
+// each, as self.a does. An edge to one of several classes, or whose method
+// or binding lies past the class itself, is at the lower value. An index
+// the eighth version wrote lacks those edges.
 const (
 	provExtractor = "pylite"
-	provVersion   = "8"
+	provVersion   = "9"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:
@@ -317,8 +328,8 @@ func (r Resolver) unit(rel string) (Unit, bool) {
 const maxSourceBytes = 1 << 20
 
 // Extract reads each file under root and parses it at rev with the
-// committed confidences: definitions and imports 1.0, calls 0.9, and a call
-// that may reach any of several methods 0.5. The reads
+// committed confidences: definitions and imports 1.0, calls 0.9, and an
+// uncertain call (calleeOf) 0.5. The reads
 // go through one root opened at root: a link inside the repository is
 // followed, and a source that is a link leaving it, is not a regular file,
 // or is over maxSourceBytes is refused, not read. A file it cannot read,
@@ -438,9 +449,9 @@ func (e refusedError) Unwrap() []error { return e.causes }
 
 // Overlay parses one file's post-edit content at the overlay revision with
 // the reduced confidences: definitions and imports 0.9, calls 0.7 (no
-// cross-file resolution happened), and a call that may reach any of several
-// methods 0.4. Its table holds the classes of the file
-// alone, so a call is followed to no class another file declares.
+// cross-file resolution happened), and an uncertain call (calleeOf) 0.4.
+// Its table holds the classes of the file alone, so a call is followed to
+// no class another file declares.
 func (r Resolver) Overlay(rel string, content []byte, base graph.Rev, seq int64) ([]graph.Record, error) {
 	s, ok, err := r.read(rel, content)
 	if err != nil || !ok {
@@ -550,11 +561,11 @@ func (r Resolver) read(rel string, content []byte) (scanned, bool, error) {
 
 // write is the second half: the records of file s, a call past its name
 // followed through table t (newReach). A call edge is at callConf, and at
-// reachConf when the call may reach any of several methods (calleeOf). Unit
-// membership (the contains edge) is index-time structure an edit cannot
-// change, so only a committed write writes it; an overlay that re-wrote it
-// would turn a certain edge uncertain.
-func (r Resolver) write(s scanned, t table, rev graph.Rev, defConf, callConf, reachConf float64, committed bool) []graph.Record {
+// reachConf when the call is uncertain (calleeOf). Unit membership (the
+// contains edge) is index-time structure an edit cannot change, so only a
+// committed write writes it; an overlay that re-wrote it would turn a
+// certain edge uncertain.
+func (r Resolver) write(s scanned, t *table, rev graph.Rev, defConf, callConf, reachConf float64, committed bool) []graph.Record {
 	u, mod, f := s.u, s.mod, s.f
 	file := graph.FileID(s.rel)
 	algo := graph.Prov{Extractor: provExtractor, Version: provVersion}

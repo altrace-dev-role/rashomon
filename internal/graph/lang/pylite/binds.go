@@ -39,11 +39,52 @@ type bind struct {
 }
 
 // classDef is one class scan reads at module level or in a class body: its
-// dotted path in the module and its 1-based line. A class in a def's body
-// is part of that body, as scan reads it, and no classDef.
+// dotted path in the module, its 1-based line, and its bases in the order
+// written (readBases). A class in a def's body is part of that body, as
+// scan reads it, and no classDef.
 type classDef struct {
-	path string
-	line int
+	path  string
+	line  int
+	bases []string
+}
+
+// readBases is the bases of the class whose base list opens at
+// lines[i][open], with the index of the line the list closes on: each
+// dotted name the list holds, a subscript cut off (Generic[T] is Generic),
+// and "" for any other base, which no class of the table is. A keyword, as
+// metaclass=M, and a ** part are no base and are left out. A comment on a
+// line the list spans is cut before the list is split. It is false when the
+// list does not close.
+func readBases(lines []string, i, open int) ([]string, int, bool) {
+	_, end, _, ok := group(lines, i, open)
+	if !ok {
+		return nil, i, false
+	}
+	cut := make([]string, end-i+1)
+	for j := range cut {
+		cut[j], _, _ = strings.Cut(lines[i+j], "#")
+	}
+	text, _, _, closed := group(cut, 0, open)
+	if !closed {
+		// blank leaves a # only where a comment opens, so the cut list
+		// closes; were it not to, its bases would be hidden.
+		return []string{""}, end, true
+	}
+	var out []string
+	for _, p := range splitTop(text) {
+		p = strings.TrimSpace(p)
+		if p == "" || strings.HasPrefix(p, "**") || len(assignEqs(p)) > 0 {
+			continue
+		}
+		if k := strings.IndexByte(p, '['); k >= 0 {
+			p = strings.TrimSpace(p[:k])
+		}
+		if !pats().dotted.MatchString(p) {
+			p = ""
+		}
+		out = append(out, p)
+	}
+	return out, end, true
 }
 
 // compoundWords are the words that open a compound statement whose header
