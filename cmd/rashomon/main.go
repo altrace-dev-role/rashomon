@@ -489,12 +489,6 @@ func checkPaused(args []string, stdin io.Reader, phase string, stderr io.Writer)
 	return true
 }
 
-// installMetaFile is the store file carrying the install id. Its presence is
-// what a plain detach tests, rather than opening the store, because opening
-// one creates it: the command that removes an installation must not be the
-// command that leaves a fresh store behind on a machine that had none.
-const installMetaFile = "install.json"
-
 // storedInstallID reads this machine's install id from a store that is already
 // there, and otherwise says what to run instead of creating one.
 func storedInstallID() (string, error) {

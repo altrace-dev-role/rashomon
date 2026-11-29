@@ -338,6 +338,42 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	if pl.ToolName == "Bash" && pl.HookEventName != FailureEvent {
 		rec.Backgrounded = backgroundedCall(payload)
 	}
+	p.readGateOutput(&rec, payload, &pl, &s, start)
+	// The content of the file a named write names, as the call left it: the
+	// tree a later gate run is bound to (card P5A, D140). A digest of content,
+	// so it is read only where record_scope v5 keeps it.
+	scope := recordScope(p.st)
+	p.scopeV5 = scope == store.RecordScopeV5
+	if scope == store.RecordScopeV5 {
+		rec.ContentSHA256 = writtenSHA(&pl)
+	}
+	// The check by file state's table of a gate run's end (item 10), on its
+	// own budget after the output's; and of a wrapper's whose output a
+	// runner's row read (item 11a), so a stash or a change after it reads
+	// as a direct run's does. At record scope v5 only, as content_sha256 is
+	// (TREEGATE1).
+	wrapper := shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass)
+	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil, wrapper, p.scopeV5)
+	// The record-scope gate, then the caps, as on the declaration path
+	// (store.GateExecution; REC-52).
+	store.GateExecution(&rec, scope)
+	if p.capExec(&rec) {
+		p.withheld = true
+	}
+	p.toolName, p.toolInput = pl.ToolName, pl.ToolInput
+	p.exitCode, p.backgrounded = rec.ExitCode, rec.Backgrounded
+	p.landedHidden = hiddenRun(&rec)
+	seq, err := p.st.LandExecution(rec)
+	p.landedSeq, p.landedRunner, p.landedStore = seq, rec.RunnerDigest != nil, storeNamed(pl.ToolInput, p.st.Root())
+	p.writeOverlay()
+	p.landedRed = redRead(&rec)
+	return landed(err, &p.withheld)
+}
+
+// readGateOutput is capture's read of the call's output into rec, where s,
+// the line as it ran, is a gate run or a wrapper's (below); the read's
+// budget (gateOutputBudget) runs from start, when the record began.
+func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl *PostPayload, s *shape.Shape, start time.Time) {
 	// A gate run's output, read, classified and dropped: three closed words
 	// survive (card GATEOUT-WIRE1). A line that names no runner and may run
 	// one -- a script, a shell, or a launcher's build target (`make check`,
@@ -347,7 +383,7 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	// is never read, and its gate_output stays null.
 	failure, deadline := pl.HookEventName == FailureEvent, start.Add(gateOutputBudget)
 	if shape.GateRun(s.RunnerDigest, s.StatusMasked, s.VerbClass) {
-		kind, program := gateKind(&s), programOf(&s)
+		kind, program := gateKind(s), programOf(s)
 		// A delegate's output (make, npm) holds whatever its steps print, a
 		// log an earlier run left among them: where a runner's row read it
 		// and its lines state a run longer than the call took, it is kept
@@ -439,35 +475,6 @@ func (p *Post) capture(payload *hookio.Payload) error {
 			rec.GateOutput = &out
 		}
 	}
-	// The content of the file a named write names, as the call left it: the
-	// tree a later gate run is bound to (card P5A, D140). A digest of content,
-	// so it is read only where record_scope v5 keeps it.
-	scope := recordScope(p.st)
-	p.scopeV5 = scope == store.RecordScopeV5
-	if scope == store.RecordScopeV5 {
-		rec.ContentSHA256 = writtenSHA(&pl)
-	}
-	// The check by file state's table of a gate run's end (item 10), on its
-	// own budget after the output's; and of a wrapper's whose output a
-	// runner's row read (item 11a), so a stash or a change after it reads
-	// as a direct run's does. At record scope v5 only, as content_sha256 is
-	// (TREEGATE1).
-	wrapper := shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass)
-	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil, wrapper, p.scopeV5)
-	// The record-scope gate, then the caps, as on the declaration path
-	// (store.GateExecution; REC-52).
-	store.GateExecution(&rec, scope)
-	if p.capExec(&rec) {
-		p.withheld = true
-	}
-	p.toolName, p.toolInput = pl.ToolName, pl.ToolInput
-	p.exitCode, p.backgrounded = rec.ExitCode, rec.Backgrounded
-	p.landedHidden = hiddenRun(&rec)
-	seq, err := p.st.LandExecution(rec)
-	p.landedSeq, p.landedRunner, p.landedStore = seq, rec.RunnerDigest != nil, storeNamed(pl.ToolInput, p.st.Root())
-	p.writeOverlay()
-	p.landedRed = redRead(&rec)
-	return landed(err, &p.withheld)
 }
 
 // redRead reports a call whose output read red, the call the steer step

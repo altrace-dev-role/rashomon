@@ -475,25 +475,6 @@ func mayWriteAt(toks []token, i, depth int) bool {
 	return false
 }
 
-// lineMayWrite is mayWrite over line, a shell's -c line (shellLine), read
-// at depth as Derive reads a call's line for its program. A line that read
-// cannot name, or that the lexer could not read to its end, adds nothing:
-// it is not looked into, the reading every -c line had before the card.
-func lineMayWrite(line string, depth int) bool {
-	if controlByte(line) {
-		return false
-	}
-	toks, err := tokenizeProgram(line)
-	if err != nil {
-		return false
-	}
-	i, ok := programToken(toks, false)
-	if ok {
-		i, ok = pastDirectoryChange(toks, i, false)
-	}
-	return ok && mayWriteAt(toks, i, depth)
-}
-
 // readsOrPrints reports a later stage's program that writes no file of
 // itself: one of the read class, or one that only prints (printOnly).
 func readsOrPrints(prog string) bool {

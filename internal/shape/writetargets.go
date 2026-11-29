@@ -108,6 +108,25 @@ func lineTargets(cmd string, depth int) (targets []string, complete bool) {
 	return w.targets, w.complete
 }
 
+// lineMayWrite is mayWrite over line, a shell's -c line (shellLine), read
+// at depth as Derive reads a call's line for its program. A line that read
+// cannot name, or that the lexer could not read to its end, adds nothing:
+// it is not looked into, the reading every -c line had before the card.
+func lineMayWrite(line string, depth int) bool {
+	if controlByte(line) {
+		return false
+	}
+	toks, err := tokenizeProgram(line)
+	if err != nil {
+		return false
+	}
+	i, ok := programToken(toks, false)
+	if ok {
+		i, ok = pastDirectoryChange(toks, i, false)
+	}
+	return ok && mayWriteAt(toks, i, depth)
+}
+
 // toFirstBody is the line as the program search reads it (tokenizeProgram),
 // up to the first here-document's body: the tokens before the first one past
 // an unquoted newline after the operator. The program search reads a body
