@@ -42,9 +42,9 @@ type line struct {
 	Attachment struct {
 		Type      string          `json:"type"`
 		Prompt    json.RawMessage `json:"prompt"`
-		IsMeta    bool   `json:"isMeta"`
-		HumanTurn bool   `json:"humanTurn"`
-		Origin    origin `json:"origin"`
+		IsMeta    bool            `json:"isMeta"`
+		HumanTurn bool            `json:"humanTurn"`
+		Origin    origin          `json:"origin"`
 	} `json:"attachment"`
 	Message struct {
 		Content json.RawMessage `json:"content"`
