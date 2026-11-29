@@ -3,6 +3,7 @@ package episode
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,9 +33,10 @@ func (a *act) failed() bool {
 func (a *act) passed() bool { return a.result != nil && !a.result.Failed }
 
 // rerun is whether c is the same kind of act as a within a session: the same
-// kind, in the same scope. A command's scopes need only nest, so a rerun that
-// narrows or widens the target (the whole suite, then one file) is a rerun
-// and one that switches it (./a, then ./b) is not.
+// kind, in the same scope. A command's targets need only nest: every path of
+// one lies inside a path of the other, or one names none. So a rerun that
+// narrows or widens the target (the whole suite, then one file) is a rerun,
+// and one that switches it (./a, then ./b; test_a.py, then test_b.py) is not.
 func rerun(a, c *act) bool {
 	if a.sig != c.sig {
 		return false
@@ -42,8 +44,18 @@ func rerun(a, c *act) bool {
 	if a.sig.Class != trace.ActExec {
 		return a.scope == c.scope
 	}
-	x, y := a.scope.Dir, c.scope.Dir
-	return x == "" || y == "" || x == y || strings.HasPrefix(x, y+"/") || strings.HasPrefix(y, x+"/")
+	return within(a.paths, c.paths) || within(c.paths, a.paths)
+}
+
+// within is whether every path of x lies inside a path of y; true when x
+// names none.
+func within(x, y []string) bool {
+	for _, p := range x {
+		if !slices.ContainsFunc(y, func(q string) bool { return p == q || strings.HasPrefix(p, q+"/") }) {
+			return false
+		}
+	}
+	return true
 }
 
 // sameCheck is whether c is the check a is: the same command line. Only a

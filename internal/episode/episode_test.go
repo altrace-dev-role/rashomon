@@ -330,6 +330,17 @@ func TestCheckRegression_TwoChecksOfOneKind(t *testing.T) {
 	if len(es) != 2 || es[0].From != a-1 || es[0].Resolution != nil || es[1].From != b-1 || es[1].Resolution == nil || es[1].To != pass {
 		t.Errorf("regressions %+v", es)
 	}
+
+	s = newSession("/w")
+	s.exec("tool check --fast", "all checks passed", true)
+	s.exec("tool check --full", "all checks passed", true)
+	s.edit("/w/app/core.py", "x", "y")
+	s.exec("tool check --fast", "check failed: the record has no owner", false)
+	s.exec("tool check --full", "check failed: the record has no owner", false)
+	s.exec("tool check --full", "all checks passed", true)
+	if es := only(t, Detect(s.steps, Options{}), CheckRegression); len(es) != 2 || es[0].Resolution != nil || es[1].Resolution == nil {
+		t.Errorf("two lines that rerun each other are still two checks: %+v", es)
+	}
 }
 
 // TestActFailure_ANarrowedRerunIsARerun: a failed command run again on one
@@ -345,17 +356,23 @@ func TestActFailure_ANarrowedRerunIsARerun(t *testing.T) {
 }
 
 // TestActFailure_ASwitchedTargetIsNoRerun: a command run on another target
-// (./a, then ./b) is not a rerun, so its pass resolves nothing; a non-command
-// act with no scope is not resolved by a check.
+// (./a, then ./b; one file, then another in the same directory) is not a
+// rerun, so its pass resolves nothing; a read outside the repository is not
+// resolved by a read inside it.
 func TestActFailure_ASwitchedTargetIsNoRerun(t *testing.T) {
-	s := newSession("/w")
-	s.exec("go test ./a", "--- FAIL: TestA the value came back wrong", false)
-	s.exec("go test ./b", "ok", true)
-	if es := Detect(s.steps, Options{}); len(es) != 0 {
-		t.Errorf("a switched target read as a rerun: %+v", es)
+	for _, pair := range [][2]string{
+		{"go test ./a", "go test ./b"},
+		{"pytest tests/test_a.py", "pytest tests/test_b.py"},
+	} {
+		s := newSession("/w")
+		s.exec(pair[0], "E   assert the value came back wrong", false)
+		s.exec(pair[1], "1 passed", true)
+		if es := Detect(s.steps, Options{}); len(es) != 0 {
+			t.Errorf("%q then %q read as a rerun: %+v", pair[0], pair[1], es)
+		}
 	}
 
-	s = newSession("/w")
+	s := newSession("/w")
 	id := s.call(trace.CallStep{Tool: "read", Class: trace.ActRead, Paths: []string{"/elsewhere/x.go"}})
 	s.result(id, trace.ResultStep{Failed: true, Output: "file does not exist at that path"})
 	s.read("/w/a.go")
@@ -407,6 +424,9 @@ func TestCorrection_OnlyThePersonSpendsTheCredit(t *testing.T) {
 
 	s = newSession("/w")
 	s.edit("/w/d.go", "x", "y")
+	q := s.said("queued, the person's by its turn flag alone", trace.OriginPerson, trace.SignalNone)
+	s.steps[q].Queued = true
+	s.edit("/w/e.go", "x", "y")
 	s.said("no, typed on a version with no marks", trace.OriginUnknown, trace.SignalNone)
 	s.add(trace.Step{Kind: trace.Text, Text: "Keeping d."})
 	s.said("[Request interrupted by user]", trace.OriginUnknown, trace.SignalInterrupt)

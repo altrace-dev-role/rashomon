@@ -53,11 +53,15 @@ m("LEARN-2 two checks of one kind share a run", D,
 m("LEARN-2 another scope is the same kind of act", S,
   "\t\treturn a.scope == c.scope\n", "\t\treturn true\n", "TestActFailure_ARun|TestActFailure_ASwitched")
 m("LEARN-2 a narrowed rerun is another act", S,
-  "\treturn x == \"\" || y == \"\" || x == y || strings.HasPrefix(x, y+\"/\") || strings.HasPrefix(y, x+\"/\")\n",
-  "\treturn x == y\n", "TestActFailure_ANarrowedRerun")
+  "\treturn within(a.paths, c.paths) || within(c.paths, a.paths)\n", "\treturn within(a.paths, c.paths) && within(c.paths, a.paths)\n", "TestActFailure_ANarrowedRerun")
 m("LEARN-2 a switched target is a rerun", S,
-  "\treturn x == \"\" || y == \"\" || x == y || strings.HasPrefix(x, y+\"/\") || strings.HasPrefix(y, x+\"/\")\n",
-  "\treturn true || x == y\n", "TestActFailure_ASwitched")
+  "\t\tif !slices.ContainsFunc(y, func(q string) bool { return p == q || strings.HasPrefix(p, q+\"/\") }) {\n",
+  "\t\tif !slices.ContainsFunc(y, func(q string) bool { return p == q || strings.HasPrefix(p, q+\"/\") }) && false {\n", "TestActFailure_ASwitched")
+m("LEARN-2 a file is inside its sibling", S,
+  "return p == q || strings.HasPrefix(p, q+\"/\")", "return p == q || strings.HasPrefix(p, path.Dir(q)+\"/\")", "TestActFailure_ASwitched")
+m("LEARN-2 a queued prompt marks the session", D,
+  "\t\treturn l.orig == trace.OriginPeer || l.orig == trace.OriginPerson && !l.queued\n",
+  "\t\treturn l.orig == trace.OriginPeer || l.orig == trace.OriginPerson\n", "TestCorrection_OnlyThePerson")
 m("LEARN-2 any line spends the person's credit", D,
   "\t\tif l.side || l.sig == trace.SignalNone && !speaks(l.orig, marked) {\n", "\t\tif l.side || marked && false {\n", "TestCorrection_OnlyThePerson")
 m("LEARN-2 a subagent's line is the person's", D,

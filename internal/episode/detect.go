@@ -178,6 +178,7 @@ func wordDelta(a, b []string) (added, removed []string) {
 // counts only when the agent acted since the person's previous line. A peer's
 // line and the client's own neither count nor spend that credit. In a session
 // that marks no line as the person's or a peer's (a version before the
+// mark; a queued prompt read as the person's from its turn flag alone is no
 // mark), an unmarked line may be the person's, so it spends the credit,
 // though it never counts as pushback; in a session with marks it spends
 // nothing. A subagent's lines are never the person's. A queued prompt pairs
@@ -198,7 +199,7 @@ func corrections(s *session, pushback func(string) bool) []Episode {
 		}
 	}
 	marked := slices.ContainsFunc(s.said, func(l said) bool {
-		return l.orig == trace.OriginPerson || l.orig == trace.OriginPeer
+		return l.orig == trace.OriginPeer || l.orig == trace.OriginPerson && !l.queued
 	})
 	last := -1                  // the act the person's previous line came after
 	pending := map[string]int{} // queued prompts not yet seen delivered, by text
