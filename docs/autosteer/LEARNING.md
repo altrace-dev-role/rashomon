@@ -85,7 +85,7 @@ The adapter states each reading once, and two readers use it:
 | A prompt typed while the agent works (`attachment` of type `queued_command`; its prompt a string, or blocks when an image was pasted) | `Said`, `Queued` (one per text block), its origin from the mark or `humanTurn` | Read like any typed line; delivered again as a line of its own with no act between, it is read once | Not read, as before |
 | A line marked `human` that opens with a paste or a command tag | `OriginPerson`, `Markup` | The person's | Read by its opening, as before: markup is not counted |
 | `peer`, `coordinator` | `OriginPeer` | Never the person's | Counted as before (it never read the mark) |
-| `task-notification`, `auto-continuation`, `isCompactSummary` | `OriginMachine` | Never the person's | Counted as before unless the text opens with markup |
+| `task-notification`, `auto-continuation`, `isCompactSummary`, a queued record with `commandMode` `task-notification` (2.1.280 marks no origin on it) | `OriginMachine` | Never the person's | Counted as before unless the text opens with markup |
 | No origin mark (versions before it, or a hook's summary) | `OriginUnknown` | Never the person's; no rule may read unknown as the person | Counted as before |
 | A refusal with no denial kind, the text says the person | `DeniedByPerson` | A `correction` (reject) | Counted as before |
 | A refusal with no denial kind, the text says a rule, a hook or auto mode | `DeniedOther` | Not a correction: it mixes a person's rule with an outage of auto mode. The census can split it into its sources; until then it is not evidence | Counted nowhere, as before |
