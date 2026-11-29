@@ -48,6 +48,17 @@ type Unit struct {
 // add by hand if it is a unit.
 type Left struct{ Path, Why string }
 
+// BuildManifests is the build manifest of each language, Python's among
+// them, whose presence at a root marks a project there: the closed list
+// package brief looks for at the root, less Makefile, which names no
+// language, with Package.swift and pubspec.yaml, which the test gate reads
+// (package gateinfer). A root holding none of them, nor a manifest of a
+// rule's own, is bare: a rule that takes one (TestNames.Bare, pylite's
+// inference) makes the root a project of its language by its files alone.
+var BuildManifests = []string{"go.mod", "package.json", "pyproject.toml", "setup.py", "Cargo.toml", "pom.xml",
+	"build.gradle", "build.gradle.kts", "CMakeLists.txt", "Gemfile", "mix.exs", "composer.json",
+	"Package.swift", "pubspec.yaml"}
+
 // Leaver is the optional half of a language that names a directory its
 // tools made, not the project's source, so the walks of `rashomon graph
 // index` (Build's and Infer's) leave it out and name it: LeftOut is asked

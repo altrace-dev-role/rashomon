@@ -491,16 +491,19 @@ const MaxWalk = 2048
 
 // byNames is rule t's command for the project at root, read from the names
 // of the files below it (card PYGATE1): only where one of t.Manifests is a
-// regular file at the root, at the first regular file whose name one of
+// regular file at the root, or, where t.Bare, none of lang.BuildManifests
+// is (a bare root, row 4), at the first regular file whose name one of
 // t.Files matches, in breadth-first order and, within a directory, in name
 // order. It reads names alone, one directory at a time, and follows no
 // link. It does not enter a directory skipDir names or whose name one of
 // t.Skips matches, nor one below the root that holds a regular file named
 // in t.Markers. A directory it cannot read is passed over; past MaxWalk
-// entries in all it names none. Cost: one Lstat per manifest, then one
+// entries in all it names none. Cost: one Lstat per manifest (for a Bare
+// rule with none at the root, one per lang.BuildManifests too), then one
 // open and one listing per directory entered, MaxWalk entries at most.
 func byNames(root string, t lang.TestNames) (Inferred, bool) {
-	if len(t.Argv) == 0 || !slices.ContainsFunc(t.Manifests, func(m string) bool { return regular(root, m) }) {
+	present := func(m string) bool { return regular(root, m) }
+	if len(t.Argv) == 0 || !slices.ContainsFunc(t.Manifests, present) && (!t.Bare || slices.ContainsFunc(lang.BuildManifests, present)) {
 		return Inferred{}, false
 	}
 	left := MaxWalk

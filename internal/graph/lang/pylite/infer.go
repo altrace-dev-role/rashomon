@@ -31,7 +31,8 @@ func (r Resolver) Infer(files []string) lang.Inferred { return r.InferAmong(file
 
 // InferAmong is Python's units under a root with no configuration, by the
 // layout alone (no manifest is parsed): a directory holding a manifest is a
-// project, one Fallbacks names only as it says; a project inside another is
+// project, one Fallbacks names only as it says, and a bare root (bare) is
+// one that no manifest marks; a project inside another is
 // one of its own, as a nested Go module is, but one in a directory a
 // default pytest run does not enter is left out, named at that directory
 // (skippedAt); and a file belongs to the nearest project at or above
@@ -76,6 +77,9 @@ func (r Resolver) InferAmong(files, others []string) lang.Inferred {
 		}
 		from[d] = weak[d]
 	}
+	if r.bare(files, others) {
+		from["."] = fromBare
+	}
 	owned := map[string][]string{} // a project's directory: the files it owns
 	for _, f := range files {
 		if p, ok := projectAt(path.Dir(f), from); ok {
@@ -105,6 +109,27 @@ func (r Resolver) InferAmong(files, others []string) lang.Inferred {
 	// also names, is named once.
 	got.Left = slices.Compact(got.Left)
 	return got
+}
+
+// fromBare is the From of the project at a bare root: no manifest marks
+// it, so the line naming each of its units says what did. It holds no
+// slash, so its path.Dir is the root, the directory guard keys the project
+// by.
+const fromBare = "the repository root, which holds no manifest"
+
+// bare reports whether the root holds no file of lang.BuildManifests or of
+// Manifests and no manifest of another language the index reads (others):
+// such a root is one Python project, owning each file no project below it
+// owns (row 4). InferAmong asks it after the fallback pass, so a fallback
+// manifest below the root still marks its project, and one at the root
+// that marks none still keeps the root from being one.
+func (r Resolver) bare(files, others []string) bool {
+	if slices.Contains(others, ".") {
+		return false
+	}
+	return !slices.ContainsFunc(files, func(f string) bool {
+		return !strings.Contains(f, "/") && (slices.Contains(lang.BuildManifests, f) || slices.Contains(r.Manifests(), f))
+	})
 }
 
 // projectAt is the project whose directory is dir or the nearest one above
@@ -238,7 +263,8 @@ func inferProject(p, from string, files []string, fallback bool) []lang.Unit {
 }
 
 // guard is units less each that yields whose module another unit of its
-// project, the directory of the manifest that marks it, already owns, and
+// project, the directory of the manifest that marks it (the root for
+// fromBare), already owns, and
 // those left out, each naming the owner; a unit of another project owning
 // the same module takes nothing from it. The units that do not yield come
 // first, so one that yields never displaces one, then those that do, in

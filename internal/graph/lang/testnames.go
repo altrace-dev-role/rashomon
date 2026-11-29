@@ -5,13 +5,19 @@ import "slices"
 // TestNames is how a language's default test run finds its tests by the
 // names of a project's files, as data, so that the test command's inference
 // (package gateinfer, card PYGATE1) walks a project by it and names no
-// language: where one of Manifests is a regular file at the root, the first
-// file whose name one of Files matches marks a project whose tests that run
-// finds, in a directory the run enters, and the command is Argv.
+// language: where one of Manifests is a regular file at the root, or, for a
+// rule that is Bare, where no file of Manifests or BuildManifests is, the
+// first file whose name one of Files matches marks a project whose tests
+// that run finds, in a directory the run enters, and the command is Argv.
 type TestNames struct {
-	// Manifests is the files, one of which must be a regular file at the
-	// project's root, that mark a project of the language there.
+	// Manifests is the files, one of which, but for a Bare rule, must be a
+	// regular file at the project's root, that mark a project of the
+	// language there.
 	Manifests []string
+	// Bare is whether a root holding, as a regular file, none of Manifests
+	// and none of BuildManifests is a project of the language by its files
+	// alone (row 4).
+	Bare bool
 	// Files is path.Match patterns of a file's name, each a name the default
 	// run collects tests from or reads first in a directory it enters.
 	Files []string
