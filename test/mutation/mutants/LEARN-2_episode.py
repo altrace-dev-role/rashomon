@@ -104,6 +104,10 @@ m("LEARN-2 a subshell's parenthesis is the program", C,
   "\t\twords[0] = strings.TrimLeft(words[0], \"(\")\n", "\t\twords[0] = strings.TrimLeft(words[0], \"\")\n", "TestCommandSig")
 m("LEARN-2 a loop header is the program", C,
   "\t\twords := unwrap(grammar(fields(seg)))\n", "\t\twords := unwrap(fields(seg))\n", "TestCommandSig")
+m("LEARN-2 a part of a file is another path", C,
+  "\t\t\tif i := strings.Index(w, \"::\"); i > 0 {\n", "\t\t\tif i := strings.Index(w, \"::\"); i > 0 && false {\n", "TestActFailure_ARerunNarrowed")
+m("LEARN-2 a pattern below a directory is another path", C,
+  "\t\t\tw = strings.TrimSuffix(w, \"/...\")\n", "", "TestActFailure_ARerunNarrowed")
 m("LEARN-2 a quoted message is a path", C,
   "\t\t\tif strings.ContainsFunc(w, unicode.IsSpace) {\n", "\t\t\tif false {\n", "TestCorrection_AQuotedMessage")
 m("LEARN-2 a setup segment is the program", C,

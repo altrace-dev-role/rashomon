@@ -267,7 +267,10 @@ func wordShaped(w string) bool {
 }
 
 // pathWords are the words of a command that look like paths: they hold a
-// separator or end in a file extension.
+// separator or end in a file extension. A word that names a part of a file
+// (file::name) is the file, and a pattern for everything below a directory
+// (dir/...) is the directory, so a run narrowed to one test or one package
+// lies inside the run it narrows.
 func pathWords(cmd string) []string {
 	var out []string
 	for _, seg := range segments(cmd) {
@@ -282,6 +285,10 @@ func pathWords(cmd string) []string {
 			if strings.ContainsFunc(w, unicode.IsSpace) {
 				continue // quoted text, such as a message, not a path
 			}
+			if i := strings.Index(w, "::"); i > 0 {
+				w = w[:i]
+			}
+			w = strings.TrimSuffix(w, "/...")
 			if strings.Contains(w, "/") || hasExt(w) {
 				out = append(out, w)
 			}

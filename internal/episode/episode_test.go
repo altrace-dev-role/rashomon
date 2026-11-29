@@ -381,6 +381,30 @@ func TestActFailure_ASwitchedTargetIsNoRerun(t *testing.T) {
 	}
 }
 
+// TestActFailure_ARerunNarrowedToOneTestOrPackage: a run narrowed to one test
+// of a file, or to one package below a pattern, lies inside the run it
+// narrows, and the scope keeps the file's own extension.
+func TestActFailure_ARerunNarrowedToOneTestOrPackage(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"pytest tests/test_a.py", "pytest tests/test_a.py::test_one"},
+		{"go test ./internal/...", "go test ./internal/episode"},
+	} {
+		s := newSession("/w")
+		s.exec(pair[0], "E   assert the value came back wrong", false)
+		pass := s.exec(pair[1], "1 passed", true)
+		es := only(t, Detect(s.steps, Options{}), ActFailure)
+		if len(es) != 1 || es[0].To != pass {
+			t.Errorf("%q then %q: %+v", pair[0], pair[1], es)
+		}
+	}
+	s := newSession("/w")
+	s.exec("pytest tests/test_a.py::test_one", "E   assert the value came back wrong", false)
+	s.exec("pytest tests/test_a.py::test_one", "E   assert the value came back wrong", false)
+	if es := only(t, Detect(s.steps, Options{}), ActFailure); len(es) != 1 || es[0].Key.Scope != (Scope{Dir: "tests", Ext: ".py"}) {
+		t.Errorf("scope %+v", es)
+	}
+}
+
 // TestActFailure_ResolutionWords: the words the passing command added and
 // dropped are the resolution's.
 func TestActFailure_ResolutionWords(t *testing.T) {
