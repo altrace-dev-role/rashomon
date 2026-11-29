@@ -213,7 +213,8 @@ two word-shaped arguments. The parser passes over shell grammar (`for … in`, `
 flags and their values in short and long form (`sudo -u deploy`, `sudo --user deploy`), a subshell's
 parentheses (`(cd web && npm test)`), and numbers or durations (`timeout 30`). Two acts are the
 same kind of act in a session when their kind agrees and their scopes agree; for a command the
-targets need only nest: every path of one lies inside a path of the other, or one names none. So a failed read of one file and a read elsewhere are not a rerun, a failed
+targets need only nest: every path of one lies inside a path of the other, or one names none. A
+word naming a part of a file (`file::name`) is the file, and `dir/...` is the directory. So a failed read of one file and a read elsewhere are not a rerun, a failed
 command run again on one file (`pytest`, then `pytest tests/test_x.py`) is, and a switch of target
 (`go test ./a`, then `go test ./b`; `tests/test_a.py`, then `tests/test_b.py`) is not, so its pass
 resolves nothing. A check is narrower: its
