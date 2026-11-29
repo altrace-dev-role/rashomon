@@ -134,6 +134,23 @@ func TestRead_QueuedPrompt(t *testing.T) {
 	}
 }
 
+// TestRead_QueuedPromptWithAnImage: a queued prompt with a pasted image holds
+// a list of blocks; each text block is a queued Said and the image is passed
+// over.
+func TestRead_QueuedPromptWithAnImage(t *testing.T) {
+	got := steps(t, `{"type":"attachment","attachment":{"type":"queued_command","humanTurn":true,"prompt":[{"type":"text","text":"this screen is wrong"},{"type":"image","source":{"type":"base64","data":"AA=="}},{"type":"text","text":"<pasted_content>log</pasted_content>"}]}}
+`)
+	if len(got) != 2 {
+		t.Fatalf("steps %+v", got)
+	}
+	if s := got[0]; s.Kind != trace.Said || !s.Queued || s.Origin != trace.OriginPerson || s.Text != "this screen is wrong" || s.Markup {
+		t.Errorf("first block: %+v", s)
+	}
+	if s := got[1]; !s.Queued || !s.Markup || s.Origin != trace.OriginPerson {
+		t.Errorf("second block: %+v", s)
+	}
+}
+
 // TestRead_EveryTextBlockAndNoBareEntry: each text block of a record in the
 // person's slot is its own Said, in order; a record of another type that
 // holds the words "type":"user" in its body yields no step at all.

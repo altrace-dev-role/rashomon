@@ -46,6 +46,10 @@ m("SEED-1 the card reads every text of a record", S,
 m("SEED-1 a queued prompt is not read", T,
   "\t\t\tif a := &l.Attachment; a.Type == \"queued_command\" && !a.IsMeta {\n",
   "\t\t\tif a := &l.Attachment; false && a.Type == \"queued_command\" && !a.IsMeta {\n", "TestRead_QueuedPrompt")
+m("SEED-1 a queued prompt's text blocks are dropped", T,
+  "\t\t\temit(blocks[i].Text)\n", "\t\t\t_ = emit\n", "TestRead_QueuedPromptWithAnImage")
+m("SEED-1 a queued prompt's markup is not marked", T,
+  "\t\ts.Markup = strings.HasPrefix(strings.TrimSpace(text), \"<\")\n", "\t\ts.Markup = false\n", "TestRead_QueuedPromptWithAnImage")
 m("SEED-1 the client's queued lines are read", T,
   "a.Type == \"queued_command\" && !a.IsMeta {", "a.Type == \"queued_command\" {", "TestRead_QueuedPrompt")
 m("SEED-1 markup outranks the person's mark", T,
