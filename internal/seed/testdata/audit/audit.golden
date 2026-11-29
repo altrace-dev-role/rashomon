@@ -1,10 +1,10 @@
 === pass plain
 --- summary
-{Sessions:7 Projects:4 Calls:140 Interrupted:2 Rejected:72 Blocked:3 PushedBack:4 FailedAgain:18 Stale:0 Unread:0 Rows:[]}
+{Sessions:8 Projects:4 Calls:152 Interrupted:2 Rejected:72 Blocked:3 PushedBack:6 FailedAgain:18 Stale:0 Unread:0 Rows:[]}
  10   4  you said no to a version-control command
   4   3  an edit whose text was not in the file, then tried again
+  4   3  you pushed back after a file read
   4   2  you said no to another tool call
-  2   2  you pushed back after a file read
   2   2  you pushed back after a test run
   2   2  your rules blocked a write to a secrets file
   6   1  you said no to a shell command
@@ -39,20 +39,20 @@
   1   1  your rules blocked a shell write
 --- card
 rashomon audit: the last 14 days of Claude Code on this machine
-  7 sessions in 4 projects, 140 tool calls
+  8 sessions in 4 projects, 152 tool calls
 
-  You stopped or overruled your agent 78 times:
+  You stopped or overruled your agent 80 times:
        2  stopped it mid-turn
       72  said no to a tool call
-       4  pushed back in a reply
+       6  pushed back in a reply
   Your own rules blocked it 3 times.
   It hit a tool error and tried the same tool again 18 times.
 
   What keeps coming back (times, sessions):
       10     4  you said no to a version-control command
        4     3  an edit whose text was not in the file, then tried again
+       4     3  you pushed back after a file read
        4     2  you said no to another tool call
-       2     2  you pushed back after a file read
        2     2  you pushed back after a test run
        2     2  your rules blocked a write to a secrets file
 
@@ -60,20 +60,20 @@ rashomon audit: the last 14 days of Claude Code on this machine
   github.com/altrace-dev-role/rashomon
 --- kept card (kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
-  7 sessions in 4 projects, 140 tool calls
+  8 sessions in 4 projects, 152 tool calls
 
-  You stopped or overruled your agent 78 times:
+  You stopped or overruled your agent 80 times:
        2  stopped it mid-turn
       72  said no to a tool call
-       4  pushed back in a reply
+       6  pushed back in a reply
   Your own rules blocked it 3 times.
   It hit a tool error and tried the same tool again 18 times.
 
   What keeps coming back (times, sessions):
       10     4  you said no to a version-control command
        4     3  an edit whose text was not in the file, then tried again
+       4     3  you pushed back after a file read
        4     2  you said no to another tool call
-       2     2  you pushed back after a file read
        2     2  you pushed back after a test run
        2     2  your rules blocked a write to a secrets file
 
@@ -81,20 +81,20 @@ rashomon audit: the 14 days before AutoSteer, on this machine
   github.com/altrace-dev-role/rashomon
 --- kept card (not kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
-  7 sessions in 4 projects, 140 tool calls
+  8 sessions in 4 projects, 152 tool calls
 
-  You stopped or overruled your agent 78 times:
+  You stopped or overruled your agent 80 times:
        2  stopped it mid-turn
       72  said no to a tool call
-       4  pushed back in a reply
+       6  pushed back in a reply
   Your own rules blocked it 3 times.
   It hit a tool error and tried the same tool again 18 times.
 
   What keeps coming back (times, sessions):
       10     4  you said no to a version-control command
        4     3  an edit whose text was not in the file, then tried again
+       4     3  you pushed back after a file read
        4     2  you said no to another tool call
-       2     2  you pushed back after a file read
        2     2  you pushed back after a test run
        2     2  your rules blocked a write to a secrets file
 
@@ -109,13 +109,13 @@ rashomon audit: the 14 days before AutoSteer, on this machine
  "until": "2026-11-10T10:30:00Z",
  "days": 14,
  "all": {
-  "sessions": 7,
-  "calls": 140,
+  "sessions": 8,
+  "calls": 152,
   "kinds": {
    "blocked": 3,
    "failed-again": 18,
    "interrupted": 2,
-   "pushed-back": 4,
+   "pushed-back": 6,
    "rejected": 72
   },
   "rows": [
@@ -132,15 +132,15 @@ rashomon audit: the 14 days before AutoSteer, on this machine
     "sessions": 3
    },
    {
+    "kind": "pushed-back",
+    "class": "read",
+    "times": 4,
+    "sessions": 3
+   },
+   {
     "kind": "rejected",
     "class": "other",
     "times": 4,
-    "sessions": 2
-   },
-   {
-    "kind": "pushed-back",
-    "class": "read",
-    "times": 2,
     "sessions": 2
    },
    {
@@ -340,9 +340,10 @@ rashomon audit: the 14 days before AutoSteer, on this machine
 }
 === pass until and key
 --- summary
-{Sessions:5 Projects:2 Calls:123 Interrupted:1 Rejected:66 Blocked:1 PushedBack:1 FailedAgain:16 Stale:0 Unread:0 Rows:[]}
+{Sessions:6 Projects:2 Calls:135 Interrupted:1 Rejected:66 Blocked:1 PushedBack:3 FailedAgain:16 Stale:0 Unread:0 Rows:[]}
   4   2  you said no to a version-control command
   4   2  you said no to another tool call
+  3   2  you pushed back after a file read
   6   1  you said no to a shell command
   4   1  you said no to a build run
   4   1  you said no to a file read
@@ -371,57 +372,59 @@ rashomon audit: the 14 days before AutoSteer, on this machine
   2   1  you said no to an MCP tool call
   2   1  you said no to an edit to a secrets file
   2   1  you said no to its plan
-  1   1  you pushed back after a file read
   1   1  you stopped it after an edit
   1   1  your rules blocked a shell write
 --- card
 rashomon audit: the last 14 days of Claude Code on this machine
-  5 sessions in 2 projects, 123 tool calls
+  6 sessions in 2 projects, 135 tool calls
 
-  You stopped or overruled your agent 68 times:
+  You stopped or overruled your agent 70 times:
        1  stopped it mid-turn
       66  said no to a tool call
-       1  pushed back in a reply
+       3  pushed back in a reply
   Your own rules blocked it 1 time.
   It hit a tool error and tried the same tool again 16 times.
 
   What keeps coming back (times, sessions):
        4     2  you said no to a version-control command
        4     2  you said no to another tool call
+       3     2  you pushed back after a file read
 
   Counted here: nothing was sent or stored, and it cost 0 tokens.
   github.com/altrace-dev-role/rashomon
 --- kept card (kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
-  5 sessions in 2 projects, 123 tool calls
+  6 sessions in 2 projects, 135 tool calls
 
-  You stopped or overruled your agent 68 times:
+  You stopped or overruled your agent 70 times:
        1  stopped it mid-turn
       66  said no to a tool call
-       1  pushed back in a reply
+       3  pushed back in a reply
   Your own rules blocked it 1 time.
   It hit a tool error and tried the same tool again 16 times.
 
   What keeps coming back (times, sessions):
        4     2  you said no to a version-control command
        4     2  you said no to another tool call
+       3     2  you pushed back after a file read
 
   Kept as your before count; nothing was sent, and it cost 0 tokens.
   github.com/altrace-dev-role/rashomon
 --- kept card (not kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
-  5 sessions in 2 projects, 123 tool calls
+  6 sessions in 2 projects, 135 tool calls
 
-  You stopped or overruled your agent 68 times:
+  You stopped or overruled your agent 70 times:
        1  stopped it mid-turn
       66  said no to a tool call
-       1  pushed back in a reply
+       3  pushed back in a reply
   Your own rules blocked it 1 time.
   It hit a tool error and tried the same tool again 16 times.
 
   What keeps coming back (times, sessions):
        4     2  you said no to a version-control command
        4     2  you said no to another tool call
+       3     2  you pushed back after a file read
 
   Your kept count covers more sessions, so it stays as it was.
   Counted here: nothing was sent or stored, and it cost 0 tokens.
@@ -434,13 +437,13 @@ rashomon audit: the 14 days before AutoSteer, on this machine
  "until": "2026-11-10T10:30:00Z",
  "days": 14,
  "all": {
-  "sessions": 5,
-  "calls": 123,
+  "sessions": 6,
+  "calls": 135,
   "kinds": {
    "blocked": 1,
    "failed-again": 16,
    "interrupted": 1,
-   "pushed-back": 1,
+   "pushed-back": 3,
    "rejected": 66
   },
   "rows": [
@@ -454,6 +457,12 @@ rashomon audit: the 14 days before AutoSteer, on this machine
     "kind": "rejected",
     "class": "other",
     "times": 4,
+    "sessions": 2
+   },
+   {
+    "kind": "pushed-back",
+    "class": "read",
+    "times": 3,
     "sessions": 2
    },
    {
@@ -625,12 +634,6 @@ rashomon audit: the 14 days before AutoSteer, on this machine
     "sessions": 1
    },
    {
-    "kind": "pushed-back",
-    "class": "read",
-    "times": 1,
-    "sessions": 1
-   },
-   {
     "kind": "interrupted",
     "class": "edit",
     "times": 1,
@@ -661,12 +664,12 @@ rashomon audit: the 14 days before AutoSteer, on this machine
    ]
   },
   "key:/work/alpha": {
-   "sessions": 4,
-   "calls": 112,
+   "sessions": 5,
+   "calls": 124,
    "kinds": {
     "failed-again": 16,
     "interrupted": 1,
-    "pushed-back": 1,
+    "pushed-back": 3,
     "rejected": 66
    },
    "rows": [
@@ -680,6 +683,12 @@ rashomon audit: the 14 days before AutoSteer, on this machine
      "kind": "rejected",
      "class": "other",
      "times": 4,
+     "sessions": 2
+    },
+    {
+     "kind": "pushed-back",
+     "class": "read",
+     "times": 3,
      "sessions": 2
     },
     {
@@ -721,12 +730,6 @@ rashomon audit: the 14 days before AutoSteer, on this machine
     {
      "kind": "rejected",
      "class": "edit",
-     "times": 4,
-     "sessions": 1
-    },
-    {
-     "kind": "rejected",
-     "class": "edit-test",
      "times": 4,
      "sessions": 1
     }

@@ -20,9 +20,10 @@ import (
 type Kind uint8
 
 const (
-	// Entry: the source began a record. Its stamp, session, working
-	// directory and sidechain flag hold for the steps that follow it until
-	// the next Entry, and are repeated on each of those steps.
+	// Entry: the source began a record of the person's or the agent's. Its
+	// stamp, session, working directory and sidechain flag hold for the
+	// steps that follow it until the next Entry, and are repeated on each of
+	// those steps. A queued prompt (Said with Queued) has no Entry.
 	Entry Kind = iota + 1
 	// Message: the agent began a message.
 	Message
@@ -58,6 +59,12 @@ type Step struct {
 	Origin Origin
 	// Signal is the marker a Said step stands for, SignalNone for words.
 	Signal Signal
+	// Markup is true when a Said step's text opens with the agent client's
+	// markup (a command, its output, a pasted block), whoever wrote it.
+	Markup bool
+	// Queued is true for a prompt the person typed while the agent was
+	// working, which the client held until the agent could take it.
+	Queued bool
 
 	Call   *CallStep   // set on a Call step
 	Result *ResultStep // set on a Result step

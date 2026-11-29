@@ -33,7 +33,29 @@ m("SEED-1 no problem counts as a pushback", C,
 
 # The transcript adapter (internal/trace/claudecode): the words audit reads.
 m("SEED-1 markup in the person's slot counts as their words", T,
-  "\tcase strings.HasPrefix(t, \"<\"):\n", "\tcase false:\n", "TestSaid_OriginAndSignal|TestSEED_AuditGolden")
+  "\ts.Markup = strings.HasPrefix(t, \"<\")\n", "\ts.Markup = false\n", "TestSaid_OriginAndSignal|TestSEED_AuditGolden")
+m("SEED-1 the card reads markup the person's mark", S,
+  "f.turn.acted && !s.Markup {", "f.turn.acted && s.Origin != trace.OriginMachine {", "TestSEED_AuditGolden")
+m("SEED-1 the card reads a queued prompt", S,
+  "\t\tif !s.Queued && !f.spoke {\n", "\t\tif !f.spoke {\n", "TestSEED_AuditGolden")
+m("SEED-1 the card reads every text of a record", S,
+  "\t\tif !s.Queued && !f.spoke {\n", "\t\tif !s.Queued {\n", "TestSEED_AuditGolden")
+m("SEED-1 a queued prompt is not read", T,
+  "\t\t\tif a := &l.Attachment; a.Type == \"queued_command\" && !a.IsMeta {\n",
+  "\t\t\tif a := &l.Attachment; false && a.Type == \"queued_command\" && !a.IsMeta {\n", "TestRead_QueuedPrompt")
+m("SEED-1 the client's queued lines are read", T,
+  "a.Type == \"queued_command\" && !a.IsMeta {", "a.Type == \"queued_command\" {", "TestRead_QueuedPrompt")
+m("SEED-1 markup outranks the person's mark", T,
+  "\tcase l.Origin.Kind != \"\":\n\t\ts.Origin = originKind(l.Origin.Kind)\n\tcase s.Markup:\n",
+  "\tcase s.Markup:\n\t\ts.Origin = trace.OriginMachine\n\tcase l.Origin.Kind != \"\":\n", "TestSaid_OriginAndSignal")
+m("SEED-1 a client's own origin kind is a peer", T,
+  "\tcase \"task-notification\", \"auto-continuation\":\n\t\treturn trace.OriginMachine\n",
+  "\tcase \"task-notification\", \"auto-continuation\":\n\t\treturn trace.OriginPeer\n", "TestSaid_OriginAndSignal")
+m("SEED-1 the compaction summary is the person's", T,
+  "\tcase l.IsCompactSummary:\n", "\tcase false:\n", "TestSaid_OriginAndSignal")
+m("SEED-1 a second text block is not read", T,
+  "\t\t\tfn(said(l, base, blocks[i].Text))\n\t\t}\n\t}\n}", "\t\t\tfn(said(l, base, blocks[i].Text))\n\t\t\treturn\n\t\t}\n\t}\n}",
+  "TestRead_EveryTextBlock")
 m("SEED-1 the interrupt marker is not a signal", T,
   "\tcase t == interruptMark:\n", "\tcase false:\n", "TestSEED1a_|TestSaid_OriginAndSignal")
 m("SEED-1 Claude Code's own context lines count", T,

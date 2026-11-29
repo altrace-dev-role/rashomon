@@ -239,3 +239,20 @@ func TestRetryLoop_NeedsTwoRepeats(t *testing.T) {
 		t.Errorf("episodes %+v", es)
 	}
 }
+
+// TestCorrection_QueuedPushback: a prompt typed while the agent worked is the
+// person's words when the source marks it so, and turns the agent back like
+// any typed line; one with no mark does not.
+func TestCorrection_QueuedPushback(t *testing.T) {
+	s := newSession("/w")
+	s.edit("/w/a.go", "x", "y")
+	i := s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
+	s.steps[i].Queued = true
+	s.edit("/w/b.go", "x", "y")
+	j := s.said("no, from somewhere", trace.OriginUnknown, trace.SignalNone)
+	s.steps[j].Queued = true
+	es := only(t, Detect(s.steps, Options{Pushback: func(text string) bool { return text[:2] == "no" }}), Correction)
+	if len(es) != 1 || es[0].Key.Detail != "pushback" || es[0].To != i {
+		t.Errorf("corrections %+v", es)
+	}
+}

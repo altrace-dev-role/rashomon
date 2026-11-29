@@ -59,7 +59,9 @@ func equalKinds(a, b []trace.Kind) bool {
 }
 
 // TestRead_PassesOver: Claude Code's own context lines, other record types,
-// torn records and odd contents yield no step but their Entry, or none.
+// torn records and odd contents yield no step but their Entry, or none: the
+// meta line, the assistant's string content and the user's odd content each
+// leave an Entry; the progress record and the torn one leave nothing.
 func TestRead_PassesOver(t *testing.T) {
 	got := steps(t, `{"type":"user","isMeta":true,"message":{"content":"caveat"}}
 {"type":"progress","data":"x"}
@@ -73,27 +75,73 @@ func TestRead_PassesOver(t *testing.T) {
 	}
 }
 
-// TestSaid_OriginAndSignal: markup is the machine's whatever the record
-// says; the origin mark says the person or a peer; with no mark the origin
-// is unknown; the interrupt markers are signals.
+// TestSaid_OriginAndSignal: the record's origin mark decides whoever wrote
+// the text's opening, so a typed prompt that opens with a paste is still the
+// person's, and Markup says the opening; the client's own kinds are the
+// machine's; a kind this reader does not know is unknown; Claude Code's
+// compaction summary is the machine's; with no mark, markup is the machine's
+// and plain text unknown; the interrupt markers are signals.
 func TestSaid_OriginAndSignal(t *testing.T) {
 	for _, c := range []struct {
 		record string
 		origin trace.Origin
+		markup bool
 		signal trace.Signal
 	}{
-		{`{"type":"user","origin":{"kind":"human"},"message":{"content":"fix it"}}`, trace.OriginPerson, trace.SignalNone},
-		{`{"type":"user","origin":{"kind":"peer"},"message":{"content":"from another session"}}`, trace.OriginPeer, trace.SignalNone},
-		{`{"type":"user","message":{"content":"no mark"}}`, trace.OriginUnknown, trace.SignalNone},
-		{`{"type":"user","origin":{"kind":"human"},"message":{"content":" <command-name>/clear</command-name>"}}`, trace.OriginMachine, trace.SignalNone},
-		{`{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`, trace.OriginUnknown, trace.SignalInterrupt},
-		{`{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`, trace.OriginUnknown, trace.SignalInterruptForTool},
+		{`{"type":"user","origin":{"kind":"human"},"message":{"content":"fix it"}}`, trace.OriginPerson, false, trace.SignalNone},
+		{`{"type":"user","origin":{"kind":"human"},"message":{"content":"<pasted_content>log</pasted_content> why?"}}`, trace.OriginPerson, true, trace.SignalNone},
+		{`{"type":"user","origin":{"kind":"peer"},"message":{"content":"from another session"}}`, trace.OriginPeer, false, trace.SignalNone},
+		{`{"type":"user","origin":{"kind":"coordinator"},"message":{"content":"subagent task"}}`, trace.OriginPeer, false, trace.SignalNone},
+		{`{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"task done"}}`, trace.OriginMachine, false, trace.SignalNone},
+		{`{"type":"user","origin":{"kind":"auto-continuation"},"message":{"content":"continue"}}`, trace.OriginMachine, false, trace.SignalNone},
+		{`{"type":"user","origin":{"kind":"something-new"},"message":{"content":"?"}}`, trace.OriginUnknown, false, trace.SignalNone},
+		{`{"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued"}}`, trace.OriginMachine, false, trace.SignalNone},
+		{`{"type":"user","message":{"content":"no mark"}}`, trace.OriginUnknown, false, trace.SignalNone},
+		{`{"type":"user","message":{"content":" <command-name>/clear</command-name>"}}`, trace.OriginMachine, true, trace.SignalNone},
+		{`{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`, trace.OriginUnknown, false, trace.SignalInterrupt},
+		{`{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`, trace.OriginUnknown, false, trace.SignalInterruptForTool},
 	} {
 		got := steps(t, c.record+"\n")
 		s := got[len(got)-1]
-		if s.Kind != trace.Said || s.Origin != c.origin || s.Signal != c.signal {
-			t.Errorf("%s: kind %v origin %v signal %v, want said %v %v", c.record, s.Kind, s.Origin, s.Signal, c.origin, c.signal)
+		if s.Kind != trace.Said || s.Origin != c.origin || s.Markup != c.markup || s.Signal != c.signal {
+			t.Errorf("%s: kind %v origin %v markup %v signal %v, want said %v %v %v", c.record, s.Kind, s.Origin, s.Markup, s.Signal, c.origin, c.markup, c.signal)
 		}
+	}
+}
+
+// TestRead_QueuedPrompt: a prompt typed while the agent worked is read from
+// its attachment as one queued Said, with no Entry, the person's when marked
+// human or typed; the client's own queued lines (isMeta) and other
+// attachments are passed over.
+func TestRead_QueuedPrompt(t *testing.T) {
+	got := steps(t, `{"type":"attachment","sessionId":"s1","timestamp":"2026-11-10T10:00:00Z","attachment":{"type":"queued_command","prompt":"no, keep the old name","humanTurn":true,"origin":{"kind":"human"}}}
+{"type":"attachment","attachment":{"type":"queued_command","prompt":"typed, no kind","humanTurn":true}}
+{"type":"attachment","attachment":{"type":"queued_command","prompt":"client line","isMeta":true}}
+{"type":"attachment","attachment":{"type":"file","content":"x"}}
+`)
+	if len(got) != 2 {
+		t.Fatalf("steps %+v", got)
+	}
+	for i, want := range []string{"no, keep the old name", "typed, no kind"} {
+		s := got[i]
+		if s.Kind != trace.Said || !s.Queued || s.Origin != trace.OriginPerson || s.Text != want {
+			t.Errorf("step %d: %+v", i, s)
+		}
+	}
+	if got[0].Session != "s1" || got[0].At.IsZero() {
+		t.Errorf("queued step lost its session or stamp: %+v", got[0])
+	}
+}
+
+// TestRead_EveryTextBlockAndNoBareEntry: each text block of a record in the
+// person's slot is its own Said, in order; a record of another type that
+// holds the words "type":"user" in its body yields no step at all.
+func TestRead_EveryTextBlockAndNoBareEntry(t *testing.T) {
+	got := steps(t, `{"type":"user","message":{"content":[{"type":"text","text":"first"},{"type":"image"},{"type":"text","text":"second"}]}}
+{"type":"summary","note":"{\"type\":\"user\"}"}
+`)
+	if g := kinds(got); !equalKinds(g, []trace.Kind{trace.Entry, trace.Said, trace.Said}) || got[1].Text != "first" || got[2].Text != "second" {
+		t.Errorf("steps %+v", got)
 	}
 }
 
