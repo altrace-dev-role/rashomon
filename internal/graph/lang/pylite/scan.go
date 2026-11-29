@@ -14,15 +14,17 @@ import (
 // a class body is a method of that class. end is the 1-based last line of
 // its body (scan): the last line a body line or a call in it reaches, or the
 // line of the colon that ends its header (readDef) when no line follows in
-// its body.
+// its body. params is each parameter's name with its stars stripped, self
+// and cls included, the names a call in the body cannot take for a local's.
 type def struct {
-	name  string
-	class string
-	sig   string
-	min   int
-	max   string
-	line  int
-	end   int
+	name   string
+	class  string
+	sig    string
+	min    int
+	max    string
+	line   int
+	end    int
+	params []string
 }
 
 // key is the def's name inside its class path, as Store.get or get: the
@@ -70,12 +72,16 @@ type call struct {
 	line   int
 }
 
-// fileScan is what scan reads from one file.
+// fileScan is what scan reads from one file. classes and binds are read
+// for the reach of a call on a local or an attribute (reach.go) and write
+// no record of their own.
 type fileScan struct {
 	defs    []def
 	consts  []constDef
 	imports map[string]importRef
 	calls   []call
+	classes []classDef
+	binds   []bind
 }
 
 // importedModules is the distinct modules imported, sorted.
@@ -97,6 +103,8 @@ func (f fileScan) importedModules() []string {
 type patternSet struct {
 	once                              sync.Once
 	def, class, cnst, call, from, imp *regexp.Regexp
+	// The binding forms readBinds and readInner read (binds.go).
+	target, bare, ctor, word, forIn, asName, lambda, rebind *regexp.Regexp
 }
 
 var patterns patternSet
@@ -110,6 +118,14 @@ func pats() *patternSet {
 		patterns.call = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_.]*)\s*\(`)
 		patterns.from = regexp.MustCompile(`^from\s+(\.+(?:[A-Za-z_][A-Za-z0-9_.]*)?|[A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+)$`)
 		patterns.imp = regexp.MustCompile(`^import\s+([A-Za-z_][A-Za-z0-9_.]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?\s*$`)
+		patterns.target = regexp.MustCompile(`^\s*(self\.)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::.*)?$`)
+		patterns.bare = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+		patterns.ctor = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\(`)
+		patterns.word = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])(self\.)?([A-Za-z_][A-Za-z0-9_]*)`)
+		patterns.forIn = regexp.MustCompile(`\bfor\s+(.+?)\s+in\b`)
+		patterns.asName = regexp.MustCompile(`\bas\s+(\([^)]*\)|\[[^\]]*\]|[A-Za-z_][A-Za-z0-9_.]*)`)
+		patterns.lambda = regexp.MustCompile(`\blambda\b([^:]*):`)
+		patterns.rebind = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])(self\.)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::=|(?:\*\*|//|>>|<<|[-+*/%@&|^])=)`)
 	})
 	return &patterns
 }
@@ -128,7 +144,12 @@ func pats() *patternSet {
 // body takes, the lines of a call in it and of a def nested in it included;
 // a blank or comment line is no body line, so it moves no end. A def's
 // header is read to the colon that ends it, on whatever line that is
-// (readDef): no line of it is a body line or a statement of its own.
+// (readDef): no line of it is a body line or a statement of its own. A body
+// line is read for the bindings it makes before its calls (readBinds; a
+// nested def's line for its name and parameters, readNested), and so is a
+// statement of a class body outside its defs, whose lines past its first
+// are then passed over (stmtEnd). Each class at module level or in a class
+// body is kept by its path (classDef).
 func scan(src string) (fileScan, error) {
 	f := fileScan{imports: map[string]importRef{}}
 	lines := strings.Split(src, "\n")
@@ -144,10 +165,18 @@ func scan(src string) (fileScan, error) {
 		indent := len(line) - len(strings.TrimLeft(line, " \t"))
 		if cur != "" && indent > curIndent {
 			from := 0
-			if m := pats().def.FindStringIndex(line); m != nil {
+			if m := pats().def.FindStringSubmatchIndex(line); m != nil {
 				from = m[1] - 1
+				readNested(&f, lines, i, from, cur, line[m[4]:m[5]])
+			} else {
+				readBinds(&f, lines, i, cur, false)
 			}
+			start := i
 			i = readCalls(&f, lines, i, from, cur)
+			for k := start + 1; k <= i; k++ {
+				c, _, _ := strings.Cut(lines[k], "#")
+				readInner(&f, c, k, cur, false)
+			}
 			f.defs[len(f.defs)-1].end = i + 1
 			continue
 		}
@@ -172,6 +201,7 @@ func scan(src string) (fileScan, error) {
 		}
 		if m := pats().class.FindStringSubmatch(line); m != nil {
 			classes = append(classes, scope{path: qualify(outer, m[2]), indent: len(m[1])})
+			f.classes = append(f.classes, classDef{path: qualify(outer, m[2]), line: i + 1})
 			if strings.HasSuffix(m[0], "(") {
 				if _, end, _, ok := group(lines, i, len(m[0])-1); ok {
 					i = end
@@ -191,6 +221,13 @@ func scan(src string) (fileScan, error) {
 				f.imports[name] = importRef{module: m[1]}
 			}
 			i = end
+			continue
+		}
+		if len(classes) > 0 {
+			// A line of a class body outside its defs: an indented line,
+			// which no module constant is.
+			readBinds(&f, lines, i, outer, true)
+			i = stmtEnd(lines, i)
 			continue
 		}
 		if m := pats().cnst.FindStringSubmatch(line); m != nil {
@@ -303,8 +340,12 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 		case p == "" || p == "/" || p == "*":
 		case strings.HasPrefix(p, "*"):
 			d.max = "*"
+			if n := paramName(strings.TrimLeft(p, "*")); n != "" {
+				d.params = append(d.params, n)
+			}
 		default:
 			shown = append(shown, paramName(p))
+			d.params = append(d.params, paramName(p))
 			if p == "self" || p == "cls" {
 				continue
 			}

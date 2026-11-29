@@ -32,14 +32,48 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 // a method reaches a module def and never a method (a class body is no
 // enclosing scope of its methods). A caller key with a dot is a method's,
 // since a module def's name holds none.
-func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef) (graph.ID, bool) {
+//
+// Past its name a call is followed through x (reach.go) in two forms. In a
+// method, self.a.m is method m of the class attribute a is an instance of
+// (attrClass), and no symbol otherwise. In any def, x.m with x no self or
+// cls is method m of the class local x is an instance of (localClass) when
+// that class defines m; otherwise it resolves as callee does, so a name the
+// file imports is read as today.
+func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef, x *reach) (graph.ID, bool) {
 	if dot := strings.LastIndex(c.caller, "."); dot >= 0 {
 		if name, ok := selfName(c.name); ok {
 			id, found := byKey[c.caller[:dot]+"."+name]
 			return id, found
 		}
+		if attr, m, ok := selfAttr(c.name); ok {
+			if k, ok := x.attrClass(c.caller[:dot], attr); ok {
+				return x.t.method(k, m)
+			}
+			return "", false
+		}
+	}
+	if head, m, ok := strings.Cut(c.name, "."); ok && head != "self" && head != "cls" && !strings.Contains(m, ".") {
+		if k, ok := x.localClass(c.caller, head); ok {
+			if id, ok := x.t.method(k, m); ok {
+				return id, true
+			}
+		}
 	}
 	return r.callee(from, c.name, local, imports)
+}
+
+// selfAttr is the attribute and the method a self.a.m call names: exactly
+// two names after self.
+func selfAttr(name string) (attr, m string, ok bool) {
+	rest, ok := strings.CutPrefix(name, "self.")
+	if !ok {
+		return "", "", false
+	}
+	attr, m, ok = strings.Cut(rest, ".")
+	if !ok || attr == "" || m == "" || strings.Contains(m, ".") {
+		return "", "", false
+	}
+	return attr, m, true
 }
 
 // selfName is the name a self. or cls. call names when it is one attribute
