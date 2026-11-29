@@ -8,10 +8,12 @@
 // (blank.go), so what a string or a comment holds reaches no record. It
 // resolves a callee to a symbol only when the name is defined in the same
 // module or imported from a module in a known unit, or is a method of a
-// class a file it read declares, called on a local or a self attribute
-// every binding of which constructs that class; anything else is left out
-// rather than guessed. It is the Overlay half of lang.Resolver and, in this
-// slice, also the Extract half.
+// class a file it read declares, called on a local every binding of which
+// constructs that class, or on a self attribute every binding of which,
+// None aside, constructs a class it read: an edge to each such class's
+// method, at a lower value when there are several. Anything else is left
+// out rather than guessed. It is the Overlay half of lang.Resolver and, in
+// this slice, also the Extract half.
 package pylite
 
 import (
@@ -58,12 +60,13 @@ const Name = "Python"
 // outside every bracket on the logical line its parameters close on, so a
 // return annotation may span lines; an index the sixth version wrote
 // refused such a file. The eighth version follows x.m(), where every
-// binding of the local x in the def is a constructor of one class, and
-// self.a.m(), where every binding of the attribute a is a constructor of
-// one class or None and __init__ or the class body holds such a
-// constructor, to that class's method m when a file the index read
-// declares the class and its body defines m; an index the seventh version
-// wrote lacks those edges.
+// binding of the local x in the def is a constructor of one class, to that
+// class's method m, and self.a.m(), where every binding of the attribute a
+// in the class body and in each method is a constructor of a class or None,
+// to method m of each such class, when a file the index read declares the
+// class and its body defines m; more than one such class gives an edge to
+// each at a lower value. An index the seventh version wrote lacks those
+// edges.
 const (
 	provExtractor = "pylite"
 	provVersion   = "8"
@@ -314,7 +317,8 @@ func (r Resolver) unit(rel string) (Unit, bool) {
 const maxSourceBytes = 1 << 20
 
 // Extract reads each file under root and parses it at rev with the
-// committed confidences: definitions and imports 1.0, calls 0.9. The reads
+// committed confidences: definitions and imports 1.0, calls 0.9, and a call
+// that may reach any of several methods 0.5. The reads
 // go through one root opened at root: a link inside the repository is
 // followed, and a source that is a link leaving it, is not a regular file,
 // or is over maxSourceBytes is refused, not read. A file it cannot read,
@@ -364,7 +368,7 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 	t := newTable(r, kept)
 	var out []graph.Record
 	for _, s := range kept {
-		out = append(out, r.write(s, t, rev, 1.0, 0.9, true)...)
+		out = append(out, r.write(s, t, rev, 1.0, 0.9, 0.5, true)...)
 	}
 	if len(refused) > 0 {
 		return out, refusedError{refused: refused, causes: causes}
@@ -434,14 +438,15 @@ func (e refusedError) Unwrap() []error { return e.causes }
 
 // Overlay parses one file's post-edit content at the overlay revision with
 // the reduced confidences: definitions and imports 0.9, calls 0.7 (no
-// cross-file resolution happened). Its table holds the classes of the file
+// cross-file resolution happened), and a call that may reach any of several
+// methods 0.4. Its table holds the classes of the file
 // alone, so a call is followed to no class another file declares.
 func (r Resolver) Overlay(rel string, content []byte, base graph.Rev, seq int64) ([]graph.Record, error) {
 	s, ok, err := r.read(rel, content)
 	if err != nil || !ok {
 		return nil, err
 	}
-	return r.write(s, newTable(r, []scanned{s}), graph.RevOverlay(base.Commit, seq), 0.9, 0.7, false), nil
+	return r.write(s, newTable(r, []scanned{s}), graph.RevOverlay(base.Commit, seq), 0.9, 0.7, 0.4, false), nil
 }
 
 // OverlayCarried is exactly the predicates Overlay emits: declarations,
@@ -544,11 +549,12 @@ func (r Resolver) read(rel string, content []byte) (scanned, bool, error) {
 }
 
 // write is the second half: the records of file s, a call past its name
-// followed through table t (newReach). Unit membership (the contains edge)
-// is index-time structure an edit cannot change, so only a committed write
-// writes it; an overlay that re-wrote it would turn a certain edge
-// uncertain.
-func (r Resolver) write(s scanned, t table, rev graph.Rev, defConf, callConf float64, committed bool) []graph.Record {
+// followed through table t (newReach). A call edge is at callConf, and at
+// reachConf when the call may reach any of several methods (calleeOf). Unit
+// membership (the contains edge) is index-time structure an edit cannot
+// change, so only a committed write writes it; an overlay that re-wrote it
+// would turn a certain edge uncertain.
+func (r Resolver) write(s scanned, t table, rev graph.Rev, defConf, callConf, reachConf float64, committed bool) []graph.Record {
 	u, mod, f := s.u, s.mod, s.f
 	file := graph.FileID(s.rel)
 	algo := graph.Prov{Extractor: provExtractor, Version: provVersion}
@@ -589,13 +595,16 @@ func (r Resolver) write(s scanned, t table, rev graph.Rev, defConf, callConf flo
 	}
 	recs = append(recs, r.extras(u, f, file, rev, defConf, algo)...)
 	for _, c := range f.calls {
-		callee, ok := r.calleeOf(u, c, local, byKey, f.imports, x)
-		if !ok {
-			continue
+		callees, unsure := r.calleeOf(u, c, local, byKey, f.imports, x)
+		conf := callConf
+		if unsure {
+			conf = reachConf
 		}
-		attrs := map[string]string{"argc": strconv.Itoa(c.argc), "line": strconv.Itoa(c.line)}
-		recs = append(recs, graph.Record{Edge: &graph.Edge{Src: byKey[c.caller], Pred: graph.Calls, Dst: callee,
-			Tier: graph.Algorithmic, Conf: callConf, Rev: rev, Prov: algo, Attrs: attrs}})
+		for _, callee := range callees {
+			attrs := map[string]string{"argc": strconv.Itoa(c.argc), "line": strconv.Itoa(c.line)}
+			recs = append(recs, graph.Record{Edge: &graph.Edge{Src: byKey[c.caller], Pred: graph.Calls, Dst: callee,
+				Tier: graph.Algorithmic, Conf: conf, Rev: rev, Prov: algo, Attrs: attrs}})
+		}
 	}
 	return recs
 }

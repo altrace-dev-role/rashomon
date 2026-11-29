@@ -24,42 +24,53 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 	return local, byKey
 }
 
-// calleeOf is the symbol call c, in a file of unit from, resolves to. A
-// self.name or cls.name call in a method is the method name of the
-// caller's own class, and no symbol when that class defines none: a base
-// may, and is not followed, and the module's def of the name is never
-// taken for it. Any other call resolves as callee does, so a bare name in
-// a method reaches a module def and never a method (a class body is no
-// enclosing scope of its methods). A caller key with a dot is a method's,
-// since a module def's name holds none.
+// calleeOf is the symbols call c, in a file of unit from, resolves to, none
+// when it does not resolve, and whether they are uncertain: a call that may
+// reach any of several methods. A self.name or cls.name call in a method is
+// the method name of the caller's own class, and no symbol when that class
+// defines none: a base may, and is not followed, and the module's def of
+// the name is never taken for it. Any other call resolves as callee does,
+// so a bare name in a method reaches a module def and never a method (a
+// class body is no enclosing scope of its methods). A caller key with a dot
+// is a method's, since a module def's name holds none.
 //
 // Past its name a call is followed through x (reach.go) in two forms. In a
-// method, self.a.m is method m of the class attribute a is an instance of
-// (attrClass), and no symbol otherwise. In any def, x.m with x no self or
-// cls is method m of the class local x is an instance of (localClass) when
-// that class defines m; otherwise it resolves as callee does, so a name the
-// file imports is read as today.
-func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef, x *reach) (graph.ID, bool) {
+// method, self.a.m is method m of each class attribute a may be an instance
+// of (attrClasses) that defines m, uncertain when there are several such
+// classes, and no symbol otherwise. In any def, x.m with x no self or cls
+// is method m of the class local x is an instance of (localClass) when that
+// class defines m; otherwise it resolves as callee does, so a name the file
+// imports is read as today.
+func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef, x *reach) ([]graph.ID, bool) {
 	if dot := strings.LastIndex(c.caller, "."); dot >= 0 {
 		if name, ok := selfName(c.name); ok {
-			id, found := byKey[c.caller[:dot]+"."+name]
-			return id, found
+			if id, found := byKey[c.caller[:dot]+"."+name]; found {
+				return []graph.ID{id}, false
+			}
+			return nil, false
 		}
 		if attr, m, ok := selfAttr(c.name); ok {
-			if k, ok := x.attrClass(c.caller[:dot], attr); ok {
-				return x.t.method(k, m)
+			keys := x.attrClasses(c.caller[:dot], attr)
+			var ids []graph.ID
+			for _, k := range keys {
+				if id, ok := x.t.method(k, m); ok {
+					ids = append(ids, id)
+				}
 			}
-			return "", false
+			return ids, len(keys) > 1
 		}
 	}
 	if head, m, ok := strings.Cut(c.name, "."); ok && head != "self" && head != "cls" && !strings.Contains(m, ".") {
 		if k, ok := x.localClass(c.caller, head); ok {
 			if id, ok := x.t.method(k, m); ok {
-				return id, true
+				return []graph.ID{id}, false
 			}
 		}
 	}
-	return r.callee(from, c.name, local, imports)
+	if id, ok := r.callee(from, c.name, local, imports); ok {
+		return []graph.ID{id}, false
+	}
+	return nil, false
 }
 
 // selfAttr is the attribute and the method a self.a.m call names: exactly

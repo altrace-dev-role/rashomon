@@ -1,6 +1,7 @@
 package pylite
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -196,28 +197,28 @@ func (x *reach) localClass(caller, name string) (string, bool) {
 	return key, true
 }
 
-// attrClass is the key of the class attribute name of class cls is an
-// instance of: when every binding of it is a constructor of one class the
-// table holds or None, and one such constructor is in cls's __init__ or its
-// class body.
-func (x *reach) attrClass(cls, name string) (string, bool) {
-	key, seeded := "", false
+// attrClasses are the keys of the classes attribute name of class cls may
+// be an instance of, each once, in the order of their first binding: when
+// every binding of it, in cls's class body and in each of its methods, is
+// a constructor of a class the table holds or None. Any other binding, or a
+// constructor of a name the table does not hold, gives none.
+func (x *reach) attrClasses(cls, name string) []string {
+	var keys []string
 	for _, b := range x.attrs[cls][name] {
 		switch b.val {
 		case valNone:
 			continue
 		case valCtor:
 		default:
-			return "", false
+			return nil
 		}
 		k, ok := x.t.class(x.from, b.ref)
-		if !ok || (key != "" && k != key) {
-			return "", false
+		if !ok {
+			return nil
 		}
-		key = k
-		if b.inClass || b.scope == cls+".__init__" {
-			seeded = true
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
 		}
 	}
-	return key, seeded
+	return keys
 }
