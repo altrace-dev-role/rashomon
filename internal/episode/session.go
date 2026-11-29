@@ -31,14 +31,28 @@ func (a *act) failed() bool {
 
 func (a *act) passed() bool { return a.result != nil && !a.result.Failed }
 
-// actID is what makes two acts the same kind of act within a session: the
-// act's signature and its scope, the two parts of a key that an act has.
+// actID is what makes two acts the same kind of act within a session. For a
+// command it is the kind of command alone, so a rerun that narrows or widens
+// the target (the whole suite, then one file) is a rerun; for any other act
+// it is the kind and the scope, so a read of one file is not a rerun of a
+// read elsewhere. A check is narrower still: its command line (line).
 type actID struct {
 	sig   ActSig
 	scope Scope
+	line  string
 }
 
-func (a *act) id() actID { return actID{a.sig, a.scope} }
+func (a *act) id() actID {
+	if a.sig.Class == trace.ActExec {
+		return actID{sig: a.sig}
+	}
+	return actID{sig: a.sig, scope: a.scope}
+}
+
+// check is the identity of a command as a check: its command line.
+func (a *act) check() actID {
+	return actID{sig: a.sig, line: strings.TrimSpace(a.call.Command)}
+}
 
 func (a *act) edits() bool {
 	return a.sig.Class == trace.ActEdit || a.sig.Class == trace.ActWrite
@@ -46,14 +60,15 @@ func (a *act) edits() bool {
 
 // said is a line in the person's slot after at least one act.
 type said struct {
-	step  int
-	after int // index into acts of the last act before it, -1 when none
-	text  string
-	orig  trace.Origin
-	sig   trace.Signal
-	side  bool
-	at    time.Time
-	sess  string
+	step   int
+	after  int // index into acts of the last act before it, -1 when none
+	text   string
+	orig   trace.Origin
+	sig    trace.Signal
+	side   bool
+	queued bool
+	at     time.Time
+	sess   string
 }
 
 // session is the steps of one session joined into acts.
@@ -83,7 +98,7 @@ func view(steps []trace.Step, root string) *session {
 			}
 		case trace.Said:
 			s.said = append(s.said, said{step: i, after: len(s.acts) - 1, text: st.Text, orig: st.Origin,
-				sig: st.Signal, side: st.Sidechain, at: st.At, sess: st.Session})
+				sig: st.Signal, side: st.Sidechain, queued: st.Queued, at: st.At, sess: st.Session})
 		}
 	}
 	for i := range s.acts {

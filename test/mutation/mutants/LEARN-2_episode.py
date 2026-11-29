@@ -12,17 +12,21 @@ T = "internal/trace/claudecode/claudecode.go"
 m("LEARN-2 a regression reads as a plain failure", D,
   "\t\tif s.regressed(i) {\n", "\t\tif false {\n", "TestTypeScript_")
 m("LEARN-2 a one-off failure is an episode", D,
-  "\t\t} else if s.next(i, id, func(*act) bool { return true }) < 0 {\n",
-  "\t\t} else if s.next(i, id, func(*act) bool { return true }) < -1 {\n", "TestDetect_NoEpisodeForAOneOff")
+  "\t\tif kind == ActFailure && s.next(i, id, func(*act) bool { return true }) < 0 {\n",
+  "\t\tif kind == ActFailure && s.next(i, id, func(*act) bool { return true }) < -1 {\n", "TestDetect_NoEpisodeForAOneOff")
 m("LEARN-2 a subagent's act is the session's", D,
-  "\t\ta := &s.acts[i]\n\t\tif a.side {\n\t\t\tcontinue\n\t\t}\n\t\tid := a.id()\n",
-  "\t\ta := &s.acts[i]\n\t\tid := a.id()\n", "TestDetect_NoEpisodeForAOneOff|TestActFailure_ARun")
+  "\t\ta := &s.acts[i]\n\t\tif a.side {\n\t\t\tcontinue\n\t\t}\n\t\tif a.passed() {\n",
+  "\t\ta := &s.acts[i]\n\t\tif a.passed() {\n", "TestDetect_NoEpisodeForAOneOff|TestActFailure_ARun")
 m("LEARN-2 a run's later failures are not evidence", D,
   "\t\t\t\tout[e].Evidence = append(out[e].Evidence, a.end)\n", "", "TestActFailure_ARun")
 m("LEARN-2 an unresolved run ends at its first failure", D,
   "\t\t\t\tif out[e].Resolution == nil {\n", "\t\t\t\tif out[e].Resolution == nil && false {\n", "TestActFailure_ARun")
 m("LEARN-2 another scope is the same kind of act", S,
-  "func (a *act) id() actID { return actID{a.sig, a.scope} }", "func (a *act) id() actID { return actID{sig: a.sig} }", "TestActFailure_ARun")
+  "\treturn actID{sig: a.sig, scope: a.scope}\n", "\treturn actID{sig: a.sig}\n", "TestActFailure_ARun")
+m("LEARN-2 a narrowed rerun is another act", S,
+  "\tif a.sig.Class == trace.ActExec {\n\t\treturn actID{sig: a.sig}\n", "\tif false {\n\t\treturn actID{sig: a.sig}\n", "TestActFailure_ANarrowedRerun")
+m("LEARN-2 two checks of one kind share a run", D,
+  "\t\t\tkind, id = CheckRegression, a.check()\n", "\t\t\tkind = CheckRegression\n", "TestCheckRegression_TwoChecks")
 m("LEARN-2 a regression needs no edit", D,
   "\t\t\treturn edited\n", "\t\t\treturn edited || true\n", "TestCheckRegression_")
 m("LEARN-2 a command of the same kind is the same check", D,
@@ -33,11 +37,19 @@ m("LEARN-2 the resolution's words are not read", D,
 m("LEARN-2 an interrupt with no act since counts", D,
   "\t\tif l.after < 0 || !acted {\n", "\t\tif l.after < 0 || !acted && false {\n", "TestTerraform_")
 m("LEARN-2 any line spends the person's credit", D,
-  "\t\tif l.side || l.sig == trace.SignalNone && l.orig != trace.OriginPerson {\n",
+  "\t\tif l.side || l.sig == trace.SignalNone && (l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {\n",
   "\t\tif l.side {\n", "TestCorrection_OnlyThePerson")
 m("LEARN-2 a subagent's line is the person's", D,
-  "\t\tif l.side || l.sig == trace.SignalNone && l.orig != trace.OriginPerson {\n",
-  "\t\tif l.sig == trace.SignalNone && l.orig != trace.OriginPerson {\n", "TestCorrection_OnlyThePerson")
+  "\t\tif l.side || l.sig == trace.SignalNone && (l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {\n",
+  "\t\tif l.sig == trace.SignalNone && (l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {\n", "TestCorrection_OnlyThePerson")
+m("LEARN-2 an unmarked line spends no credit", D,
+  "(l.orig == trace.OriginMachine || l.orig == trace.OriginPeer) {\n\t\t\tcontinue",
+  "(l.orig != trace.OriginPerson) {\n\t\t\tcontinue", "TestCorrection_OnlyThePerson")
+m("LEARN-2 an unmarked line counts as pushback", D,
+  "l.sig == trace.SignalNone && l.orig == trace.OriginPerson && pushback != nil",
+  "l.sig == trace.SignalNone && pushback != nil", "TestCorrection_OnlyThePerson")
+m("LEARN-2 a delivered queued prompt is read twice", D,
+  "\t\t\t} else if pending[t] > 0 {\n", "\t\t\t} else if pending[t] > 0 && false {\n", "TestCorrection_AQueuedPrompt")
 m("LEARN-2 an edit in another file reads as a revert", D,
   "\t\t\t\tif samePath(p.c.Path, c.Path) && p.c.Old != \"\"", "\t\t\t\tif !samePath(p.c.Path, c.Path) && p.c.Old != \"\"", "TestTerraform_")
 m("LEARN-2 a path written two ways is two files", D,
@@ -74,6 +86,10 @@ m("LEARN-2 a wrapper's flag value is the program", C,
   "\t\tcase valueFlag(wrapper, w) && len(words) > 1:\n", "\t\tcase false:\n", "TestCommandSig")
 m("LEARN-2 a word of duration letters is a number", C,
   "\tif w == \"\" || w[0] < '0' || w[0] > '9' {\n", "\tif w == \"\" {\n", "TestIsNumber")
+m("LEARN-2 a long flag's value is the program", C,
+  "\t\t\t\"--user\", \"--group\",", "\t\t\t\"--usr\", \"--group\",", "TestCommandSig")
+m("LEARN-2 a subshell's parenthesis is the program", C,
+  "\t\twords[0] = strings.TrimLeft(words[0], \"(\")\n", "\t\twords[0] = strings.TrimLeft(words[0], \"\")\n", "TestCommandSig")
 m("LEARN-2 a loop header is the program", C,
   "\t\twords := unwrap(grammar(fields(seg)))\n", "\t\twords := unwrap(fields(seg))\n", "TestCommandSig")
 m("LEARN-2 a quoted message is a path", C,

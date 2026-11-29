@@ -24,20 +24,28 @@ func valueFlag(wrapper, flag string) bool {
 	switch wrapper {
 	case "sudo":
 		switch flag {
-		case "-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U", "-R":
+		case "-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U", "-R",
+			"--user", "--group", "--close-from", "--chdir", "--host", "--prompt", "--role", "--type", "--other-user", "--chroot":
 			return true
 		}
 	case "env":
-		return flag == "-u" || flag == "-C" || flag == "-S"
+		switch flag {
+		case "-u", "-C", "-S", "--unset", "--chdir", "--split-string":
+			return true
+		}
 	case "timeout":
-		return flag == "-s" || flag == "-k"
+		return flag == "-s" || flag == "-k" || flag == "--signal" || flag == "--kill-after"
 	case "nice":
-		return flag == "-n"
+		return flag == "-n" || flag == "--adjustment"
 	case "stdbuf":
-		return flag == "-i" || flag == "-o" || flag == "-e"
+		switch flag {
+		case "-i", "-o", "-e", "--input", "--output", "--error":
+			return true
+		}
 	case "xargs":
 		switch flag {
-		case "-n", "-P", "-I", "-L", "-d", "-s", "-E":
+		case "-n", "-P", "-I", "-L", "-d", "-s", "-E",
+			"--max-args", "--max-procs", "--max-lines", "--delimiter", "--max-chars", "--eof", "--arg-file":
 			return true
 		}
 	}
@@ -50,9 +58,9 @@ func valueFlag(wrapper, flag string) bool {
 // *.py, done, fi).
 func keyword(w string) (strip, skip bool) {
 	switch w {
-	case "do", "then", "else", "elif", "if", "while", "until", "!", "{", "(":
+	case "do", "then", "else", "elif", "if", "while", "until", "!", "{":
 		return true, false
-	case "for", "select", "case", "done", "fi", "esac", "}", ")":
+	case "for", "select", "case", "done", "fi", "esac", "}":
 		return false, true
 	}
 	return false, false
@@ -167,9 +175,21 @@ func fields(seg string) []string {
 	return out
 }
 
-// grammar passes over the shell keywords in front of a segment's command;
-// a segment that is all grammar yields no words.
+// grammar passes over the shell keywords in front of a segment's command,
+// and the parentheses of a subshell written against its words ((cd web,
+// test)); a segment that is all grammar yields no words.
 func grammar(words []string) []string {
+	if n := len(words); n > 0 {
+		words = append([]string(nil), words...)
+		words[0] = strings.TrimLeft(words[0], "(")
+		words[n-1] = strings.TrimRight(words[n-1], ")")
+		if words[0] == "" {
+			words = words[1:]
+		}
+		if n := len(words); n > 0 && words[n-1] == "" {
+			words = words[:n-1]
+		}
+	}
 	for len(words) > 0 {
 		strip, skip := keyword(words[0])
 		switch {

@@ -315,6 +315,35 @@ func TestActFailure_ARunIsOneEpisodeWithEveryFailure(t *testing.T) {
 	}
 }
 
+// TestCheckRegression_TwoChecksOfOneKind: two command lines of one kind are
+// two checks with runs of their own: each regresses, and the pass of one
+// resolves only its own.
+func TestCheckRegression_TwoChecksOfOneKind(t *testing.T) {
+	s := newSession("/w")
+	s.exec("pytest tests/test_a.py", "1 passed", true)
+	s.exec("pytest tests/test_b.py", "1 passed", true)
+	s.edit("/w/app/core.py", "x", "y")
+	a := s.exec("pytest tests/test_a.py", "E   assert the first value holds", false)
+	b := s.exec("pytest tests/test_b.py", "E   assert the second value holds", false)
+	pass := s.exec("pytest tests/test_b.py", "1 passed", true)
+	es := only(t, Detect(s.steps, Options{}), CheckRegression)
+	if len(es) != 2 || es[0].From != a-1 || es[0].Resolution != nil || es[1].From != b-1 || es[1].Resolution == nil || es[1].To != pass {
+		t.Errorf("regressions %+v", es)
+	}
+}
+
+// TestActFailure_ANarrowedRerunIsARerun: a failed command run again on one
+// file is the same kind of act, and its pass resolves the failure.
+func TestActFailure_ANarrowedRerunIsARerun(t *testing.T) {
+	s := newSession("/w")
+	s.exec("pytest", "E   ModuleNotFoundError: No module named 'app'", false)
+	pass := s.exec("pytest tests/test_x.py", "1 passed", true)
+	es := only(t, Detect(s.steps, Options{}), ActFailure)
+	if len(es) != 1 || es[0].To != pass || es[0].Resolution == nil || !reflect.DeepEqual(es[0].Resolution.Added, []string{"tests/test_x.py"}) {
+		t.Errorf("failures %+v", es)
+	}
+}
+
 // TestActFailure_ResolutionWords: the words the passing command added and
 // dropped are the resolution's.
 func TestActFailure_ResolutionWords(t *testing.T) {
@@ -328,9 +357,10 @@ func TestActFailure_ResolutionWords(t *testing.T) {
 	}
 }
 
-// TestCorrection_OnlyThePersonSpendsTheCredit: a machine's, a peer's or an
-// unmarked line between an act and the person's stop or words does not use up
-// the act, and a subagent's line is neither counted nor spends it.
+// TestCorrection_OnlyThePersonSpendsTheCredit: a machine's or a peer's line
+// between an act and the person's stop or words does not use up the act, and
+// a subagent's line is neither counted nor spends it. An unmarked line, which
+// may be the person's on a version that writes no marks, spends it.
 func TestCorrection_OnlyThePersonSpendsTheCredit(t *testing.T) {
 	s := newSession("/w")
 	s.edit("/w/a.go", "x", "y")
@@ -339,12 +369,15 @@ func TestCorrection_OnlyThePersonSpendsTheCredit(t *testing.T) {
 	stop := s.said("[Request interrupted by user]", trace.OriginUnknown, trace.SignalInterrupt)
 	s.edit("/w/b.go", "x", "y")
 	s.said("wait for me", trace.OriginPeer, trace.SignalNone)
-	s.said("an unmarked line", trace.OriginUnknown, trace.SignalNone)
 	words := s.said("no, keep b as it was", trace.OriginPerson, trace.SignalNone)
 	s.edit("/w/c.go", "x", "y")
 	side := s.said("no, from the subagent", trace.OriginPerson, trace.SignalNone)
 	s.steps[side].Sidechain = true
 	after := s.said("no, not c either", trace.OriginPerson, trace.SignalNone)
+	s.edit("/w/d.go", "x", "y")
+	s.said("no, typed on a version with no marks", trace.OriginUnknown, trace.SignalNone)
+	s.add(trace.Step{Kind: trace.Text, Text: "Keeping d."})
+	s.said("[Request interrupted by user]", trace.OriginUnknown, trace.SignalInterrupt)
 	es := only(t, Detect(s.steps, Options{Pushback: func(text string) bool { return text[:2] == "no" }}), Correction)
 	var at []int
 	for _, e := range es {
@@ -355,15 +388,16 @@ func TestCorrection_OnlyThePersonSpendsTheCredit(t *testing.T) {
 	}
 }
 
-// TestCorrection_AQueuedPromptDeliveredAgainIsReadOnce: the same words typed
-// while the agent worked and then delivered as a line of their own, with no
-// act between, are one pushback; the same words after another act are a new
-// one.
+// TestCorrection_AQueuedPromptDeliveredAgainIsReadOnce: a queued prompt and
+// the first later line of the same words are one prompt, typed and then
+// delivered, whatever the agent did between; the same words once more are a
+// new pushback.
 func TestCorrection_AQueuedPromptDeliveredAgainIsReadOnce(t *testing.T) {
 	s := newSession("/w")
 	s.edit("/w/a.go", "x", "y")
 	q := s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
 	s.steps[q].Queued = true
+	s.edit("/w/c.go", "x", "y")
 	s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
 	s.edit("/w/b.go", "x", "y")
 	again := s.said("no, keep the old name", trace.OriginPerson, trace.SignalNone)
