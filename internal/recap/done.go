@@ -69,18 +69,25 @@ func pendingLine(v verify.StopView) bool {
 // required gate reads not green, one that owes the claim nothing included
 // (verify.RequiredNotGreen): that gate may have flagged an earlier Stop of
 // the prompt, whose flag the mark clears (ClaimStop), the PM's words of
-// 5:48 PM and 6:04 PM 11-28.
+// 5:48 PM and 6:04 PM 11-28. The guard holds whatever other strict claims
+// the scan holds, so it is read before them: "Tests pass." beside "Done.",
+// with no gate of the turn to answer it, fires no flag and would otherwise
+// back the mark (the PM's word of 7:18 PM 11-28). Where DoneExpected is not
+// set, any strict claim left in the scan reads as backed.
 func DoneBacked(v verify.StopView) bool {
 	v, _, quiet := doneRead(v)
 	if !quiet {
 		return false
+	}
+	if v.DoneExpected {
+		return !verify.RequiredNotGreen(v.Snap.Gates)
 	}
 	for _, c := range v.Scan.Claims {
 		if c.Strict {
 			return true
 		}
 	}
-	return v.DoneExpected && !verify.RequiredNotGreen(v.Snap.Gates)
+	return false
 }
 
 // doneRead is the view the done flag judges, the expected kinds unmet, and
