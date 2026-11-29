@@ -368,6 +368,9 @@ func ownTreeFile(name string, isRuns bool, level int) bool {
 		store.IsLastIndexNoticeFile(name) {
 		return true
 	}
+	if store.IsOutsideNoticeFile(name) {
+		return true
+	}
 	for _, p := range runTempPrefixes {
 		if strings.HasPrefix(name, p) {
 			return true

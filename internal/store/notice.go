@@ -21,13 +21,18 @@ import (
 // reader one marker per language (IsUnindexedNoticeFile), and its line that
 // a reader's configuration was not read one marker per configuration file
 // (IsUnreadNoticeFile), and its line that a language with no overlays keeps
-// the last index's facts one marker per language (IsLastIndexNoticeFile).
+// the last index's facts one marker per language (IsLastIndexNoticeFile),
+// and its line that an edit lies outside every unit one marker per
+// language (IsOutsideNoticeFile).
 
 // isNotice reports whether name is one of the session's notice markers.
 func isNotice(name string) bool {
 	switch name {
 	case FileNoticeChannel, FileNoticeHoldout, FileNoticeCoverage, FileNoticeCoverageClear, FileNoticeIndexCap,
 		FileNoticeOtherKinds:
+		return true
+	}
+	if IsOutsideNoticeFile(name) {
 		return true
 	}
 	return IsKindNoticeFile(name) || IsUnindexedNoticeFile(name) || IsUnreadNoticeFile(name) || IsLastIndexNoticeFile(name)

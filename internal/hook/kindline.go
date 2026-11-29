@@ -1,7 +1,10 @@
 package hook
 
 import (
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/fault"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
@@ -114,17 +117,47 @@ func lastIndexLine(what, rev string) string {
 		rev + ")."
 }
 
+// The outside line: an edit the overlay writer kept no group for, its
+// configured reader placing the file in no unit of the index
+// (keptGate.outside), is said to the person once per session and
+// language, naming the file by its path under the root (shownPath). The
+// language is the registry's, never the file's, named by its printed name.
+
+// outsideLine is the line for rel, the edited file's slash path under the
+// root, and name, the printed name of the language whose reader placed it
+// in no unit.
+func outsideLine(rel, name string) string {
+	return "rashomon: " + shownPath(rel) + " is outside every " + name +
+		" project rashomon indexed; its callers and conflicts were not checked."
+}
+
+// shownPath is s as it is, or s as a Go quoted string when s is not valid
+// UTF-8 or holds a rune unicode.IsPrint refuses, a control rune such as a
+// newline or a format rune such as the right-to-left override: a path then
+// cannot write a line of its own or turn the rest of its line around on a
+// terminal. Both tests are needed, for ranging over s reads a bad byte as
+// U+FFFD, which is printable. A copy of cmd/rashomon's shown, so that this
+// package imports no command.
+func shownPath(s string) string {
+	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return s
+	}
+	return strconv.Quote(s)
+}
+
 // takeKindLine is the line this post owes about the edited file's kind and
 // the marker it took for it, or "" and "" when none is owed: the overlay
 // writer's gate stopped neither at its last check alone (keptGate.unclaimed)
 // nor at the index's header for the file's language (keptGate.unindexed)
 // nor at a refused configuration (keptGate.unread), nor reached a reader
-// admitted without overlays (keptGate.lastIndex), or the session has had
+// admitted without overlays (keptGate.lastIndex), nor a reader that
+// placed the file in no unit (keptGate.outside), or the session has had
 // the line. The gate is the writer's own result (Post.writeOverlay), so the
 // line and the overlay cannot part. The states never meet: an unclaimed
 // file has no reader to be unindexed or configured, the writer stops an
 // unindexed one before its reader's configuration step, and a reader
-// reaches the overlay check only once that step has passed. Under arm off
+// reaches the overlay check only once that step has passed, and the unit
+// check only once its overlay read the file to no record. Under arm off
 // none is owed and no marker is taken, so the next edit with the arm unset
 // says the line: the off arm withholds every hook print (card MEASURE1),
 // and both exits of the steer step take their line here (Post.Steer), so
@@ -141,6 +174,8 @@ func (p *Post) takeKindLine(arm steer.Arm) (line, marker string) {
 		return p.takeUnreadLine(g)
 	case g.lastIndex != "":
 		return p.takeLastIndexLine(g)
+	case g.outside != "":
+		return p.takeOutsideLine(g)
 	}
 	if !g.unclaimed || g.reg == nil {
 		return "", ""
@@ -192,6 +227,17 @@ func (p *Post) takeLastIndexLine(g keptGate) (line, marker string) {
 		return "", ""
 	}
 	return lastIndexLine(kindWhat(g.rel, g.reg.Name(g.lastIndex)), g.lastRev), marker
+}
+
+// takeOutsideLine is takeKindLine for a gate whose reader placed the file
+// in no unit: the language's line and its marker, or "" and "" when the
+// session has had it or the marker could not be made.
+func (p *Post) takeOutsideLine(g keptGate) (line, marker string) {
+	marker = store.OutsideNoticeName(g.outside)
+	if !p.st.TakeNotice(p.sessionID, marker) {
+		return "", ""
+	}
+	return outsideLine(g.rel, g.reg.Name(g.outside)), marker
 }
 
 // kindWhat is the words for the files like rel: its kind where the kind
