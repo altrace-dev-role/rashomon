@@ -3,8 +3,10 @@
 // and the project index has learned no test runner. It reads the project's
 // CI first, the project's own declaration of what must pass, then a
 // Makefile's test target and package.json's test script, then the
-// manifests, then, last, the names of the files under the root by a
-// language's rule (byNames), and names the file it read. What it names is
+// manifests, then the names of the files under the root by a language's
+// rule (byNames), then, last, Python's other test tools (parity row 1(c)):
+// a CI line naming tox, nox or unittest, then tox.ini, then noxfile.py.
+// It names the file it read. What it names is
 // an inference, never authoritative: a declared spec gate always wins, and
 // the command's first run, whether it passes or not, makes it a test runner
 // the project index has learned (verify.ProjectIndex.Observe).
@@ -68,8 +70,9 @@ type Inferred struct {
 }
 
 // commands is the closed table of test commands, by their leading words:
-// the only commands a CI line may name, and the rows every manifest's
-// command starts with (TestGI1_EveryCommandIsInTheClosedTable).
+// the commands a CI line may name, with late's rows after them, and the
+// rows every manifest's command starts with
+// (TestGI1_EveryCommandIsInTheClosedTable).
 var commands = [][]string{
 	{"go", "test"},
 	{"pytest"}, {"python", "-m", "pytest"}, {"python3", "-m", "pytest"},
@@ -83,6 +86,18 @@ var commands = [][]string{
 	{"cargo", "test"},
 	{"swift", "test"},
 	{"flutter", "test"}, {"dart", "test"},
+}
+
+// late is the closed table's rows for Python's other test tools (parity
+// row 1(c)). Each is a row of shape's runner list, so a gate read from one
+// binds a run by its runner as pytest's does. A CI line is read for them
+// in the same pass as for commands, and Infer names one only where nothing
+// before it, byNames included, names a command: a project with a gate
+// before these rows keeps it, and a pytest gate keeps the Python platform
+// rows (verify's pytestGate). A line holding a $ in any word, a matrix's
+// ${{ }}, names none of them: a gate in such words would bind no run.
+var late = [][]string{
+	{"tox"}, {"nox"}, {"python", "-m", "unittest"}, {"python3", "-m", "unittest"},
 }
 
 // manifest is one fallback row: the file whose presence (and, where
@@ -105,6 +120,7 @@ func manifests() []manifest {
 			{file: "pytest.ini", argv: []string{"pytest"}, declared: true},
 			{file: "conftest.py", argv: []string{"pytest"}, declared: true},
 			{file: "pyproject.toml", argv: []string{"pytest"}, declared: true, decide: contains("[tool.pytest")},
+			{file: "tox.ini", argv: []string{"pytest"}, declared: true, decide: contains("[pytest]")},
 			{file: "setup.cfg", argv: []string{"pytest"}, declared: true, decide: contains("[tool:pytest]")},
 			{file: "Cargo.toml", argv: []string{"cargo", "test"}},
 			{file: "pom.xml", argv: []string{"mvn", "test"}, decide: wrapper("mvnw", []string{"./mvnw", "test"})},
@@ -129,11 +145,14 @@ var manifestsOnce struct {
 // Infer is the test command of the project at root, and whether one was
 // found: the CI's, then the Makefile's test target, then package.json's
 // test script, then the first manifest that declares one, then a .sln or
-// .csproj's, and last the command of the first rule of by whose walk finds
-// a file by its name (byNames). Every command found before by is as it was
-// before by existed; with no by it walks nothing.
+// .csproj's, then the command of the first rule of by whose walk finds a
+// file by its name (byNames), and last the first row of late a CI line
+// runs, then pyTools'. Every command found before by is as it was before
+// by existed, and every one found before late as it was before late; with
+// no by it walks nothing.
 func Infer(root string, by ...lang.TestNames) (Inferred, bool) {
-	if in, ok := fromCI(root); ok {
+	in, ok, held := fromCI(root)
+	if ok {
 		return in, true
 	}
 	if found, _ := scan(root, "Makefile", makeTest()); found {
@@ -174,12 +193,18 @@ func Infer(root string, by ...lang.TestNames) (Inferred, bool) {
 			return in, true
 		}
 	}
-	return Inferred{}, false
+	if held != nil {
+		return *held, true
+	}
+	return pyTools(root)
 }
 
 // fromCI is the first test command a GitHub workflow (in name order) or
-// .gitlab-ci.yml runs, with how many more the same file runs.
-func fromCI(root string) (Inferred, bool) {
+// .gitlab-ci.yml runs, with how many more the same file runs. Where no
+// file runs one, held is the first file that runs a row of late, its first
+// such command and how many more it runs, read in the same pass: no file
+// is read twice. Infer names held only last (late).
+func fromCI(root string) (Inferred, bool, *Inferred) {
 	var files []string
 	if es, err := os.ReadDir(filepath.Join(root, ".github", "workflows")); err == nil {
 		for _, e := range es {
@@ -189,22 +214,29 @@ func fromCI(root string) (Inferred, bool) {
 		}
 	}
 	files = append(files, ".gitlab-ci.yml")
+	var held *Inferred
 	for _, f := range files {
 		var r runLines
-		if _, ok := scan(root, f, r.line); ok && len(r.out) > 0 {
-			return Inferred{Argv: r.out[0].argv, Dir: r.out[0].dir, From: f, More: len(r.out) - 1, Declared: true}, true
+		_, read := scan(root, f, r.line)
+		switch {
+		case !read:
+		case len(r.out) > 0:
+			return Inferred{Argv: r.out[0].argv, Dir: r.out[0].dir, From: f, More: len(r.out) - 1, Declared: true}, true, nil
+		case held == nil && len(r.late) > 0:
+			held = &Inferred{Argv: r.late[0].argv, Dir: r.late[0].dir, From: f, More: len(r.late) - 1, Declared: true}
 		}
 	}
-	return Inferred{}, false
+	return Inferred{}, false, held
 }
 
 // runLines reads the test commands a CI file runs, one line at a time, in
 // file order: the value of a `run:` key, each line of a `run: |` block, and
-// each item of a `script:` list, each read by command's closed grammar.
-// block and list are the key's indent while inside its block or list, and
-// one more than it (0) outside.
+// each item of a `script:` list, each read by command's closed grammar:
+// into out where a row of commands leads, else into late where a row of
+// late does. block and list are the key's indent while inside its block or
+// list, and one more than it (0) outside.
 type runLines struct {
-	out         []found
+	out, late   []found
 	block, list int
 }
 
@@ -239,8 +271,14 @@ func (r *runLines) line(line string) bool {
 		r.list = indent + 1
 		return true
 	}
-	if f, ok := command(unquote(cmd)); ok {
+	segs, ok := segments(unquote(cmd))
+	if !ok {
+		return true
+	}
+	if f, ok := firstRow(segs, commands); ok {
 		r.out = append(r.out, f)
+	} else if f, ok := firstRow(segs, late); ok && !holdsDollar(segs) {
+		r.late = append(r.late, f)
 	}
 	return true
 }
@@ -265,6 +303,14 @@ func command(line string) (found, bool) {
 	if !ok {
 		return found{}, false
 	}
+	return firstRow(segs, commands)
+}
+
+// firstRow is the first of segs, a line's simple commands, whose leading
+// words are a row of rows, with the directory the `cd DIR` before it set;
+// none past a `cd` out of the checkout or not known, or a command whose
+// first word holds a $.
+func firstRow(segs, rows [][]string) (found, bool) {
 	var dir string
 	for _, argv := range segs {
 		switch {
@@ -275,7 +321,7 @@ func command(line string) (found, bool) {
 			}
 		case strings.Contains(argv[0], "$"):
 			return found{}, false
-		case slices.ContainsFunc(commands, func(c []string) bool { return hasPrefix(argv, c) }):
+		case slices.ContainsFunc(rows, func(c []string) bool { return hasPrefix(argv, c) }):
 			return found{argv: argv, dir: dir}, true
 		}
 	}
@@ -368,6 +414,14 @@ func unquote(s string) string {
 // hasPrefix reports whether argv starts with row's words.
 func hasPrefix(argv, row []string) bool {
 	return len(argv) >= len(row) && slices.Equal(argv[:len(row)], row)
+}
+
+// holdsDollar reports whether a word of segs holds a $: a variable, or a
+// CI's own ${{ }}, whose value the file does not give.
+func holdsDollar(segs [][]string) bool {
+	return slices.ContainsFunc(segs, func(argv []string) bool {
+		return slices.ContainsFunc(argv, func(word string) bool { return strings.Contains(word, "$") })
+	})
 }
 
 // makeTest is a line reader that stops at a Makefile line declaring a test
@@ -467,6 +521,22 @@ func flutter(root, file string) ([]string, string, bool) {
 		return []string{"flutter", "test"}, "", true
 	}
 	return nil, "", true
+}
+
+// pyTools is the test command a root's tox.ini or noxfile.py names, which
+// Infer reads last (late, parity row 1(c)): tox for a tox.ini a line of
+// which holds [tox] or [testenv, else nox for a regular noxfile.py. Each
+// is its tool's own config, so the project names the command (Declared).
+// A tox.ini whose envs run lint alone still names tox. Cost: a read of
+// tox.ini to its first such line, and one Lstat of noxfile.py.
+func pyTools(root string) (Inferred, bool) {
+	if hasLine(root, "tox.ini", "[tox]", "[testenv") {
+		return Inferred{Argv: []string{"tox"}, From: "tox.ini", Declared: true}, true
+	}
+	if regular(root, "noxfile.py") {
+		return Inferred{Argv: []string{"nox"}, From: "noxfile.py", Declared: true}, true
+	}
+	return Inferred{}, false
 }
 
 // dotnet is the first .sln or .csproj at the root, in name order.
