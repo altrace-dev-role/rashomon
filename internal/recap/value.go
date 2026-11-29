@@ -309,12 +309,12 @@ func columns(s string) int { return len([]rune(s)) }
 // On the no-gate row with no spec gate that does not count (notCounted), a
 // pending gate's view (StopView.PendingView, card HANDOVER1) gives the
 // sentence: the line that gate prints once required, in the same state,
-// then "; required after a pass" (the PM's rule of 3:22:54 PM 11-28). A
-// done window is read with its own row (doneRead), so it keeps its line.
+// then "; required after a pass" (the PM's rule of 3:22:54 PM 11-28). The
+// done flag prints the same line (pendingLine, DoneFlag).
 func sentence(v verify.StopView, k int, short bool) string {
 	tail := ""
-	if p := v.PendingView; p != nil && v.Summary.Row == verify.RowNoGate && len(v.Untrusted) == 0 {
-		v, tail = *p, "; required after a pass"
+	if pendingLine(v) {
+		v, tail = *v.PendingView, "; required after a pass"
 	}
 	if n := v.Summary.Narrowed; n != nil {
 		if s := narrowedSentence(v, n, short); s != "" {

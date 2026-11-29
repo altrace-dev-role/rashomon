@@ -13,7 +13,8 @@ import (
 const doneLead = "done was claimed; the record shows "
 
 // noRunSentence is the done flag's value sentence where the row names no gate
-// run: RowNone and no_gate.
+// run: RowNone, and no_gate where the line is not the pending gate's
+// (pendingLine).
 const noRunSentence = "no test or build run is recorded for this turn"
 
 // DoneFlag renders the done flag (PF-PG9; card 2.4 R7): a strict claim in the
@@ -29,10 +30,13 @@ func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, boo
 		return "", false
 	}
 	s := noRunSentence
-	if v.Summary.Row != verify.RowNone && v.Summary.Row != verify.RowNoGate {
+	if (v.Summary.Row != verify.RowNone && v.Summary.Row != verify.RowNoGate) || pendingLine(v) {
 		// A row whose sentence is silent says nothing here either: "no
 		// test or build run" is the no-gate rows' sentence, false on a turn
-		// that ran one no gate bound (INFER-FALSE1, B303).
+		// that ran one no gate bound (INFER-FALSE1, B303), and false on the
+		// no-gate row whose line is the pending gate's, which the flag then
+		// prints as the value line does (card HANDOVER1, the PM's word of
+		// 4:42:03 PM 11-28).
 		if s = fitted(v, prefix+doneLead); s == "" {
 			return "", false
 		}
@@ -40,6 +44,18 @@ func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, boo
 	head := prefix + doneLead + s + "." + expectedClause(unmet) + "\n" + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
 	tail := pointer(sessionID, fromPlugin)
 	return head + conflictLines(v, fromPlugin, head+tail) + tail, true
+}
+
+// pendingLine reports whether v's sentence is its pending gate's line
+// (StopView.PendingView, card HANDOVER1): the no-gate row with no spec gate
+// that does not count (notCounted). sentence swaps that line in and DoneFlag
+// prints it, by this one predicate. DoneFlag reads it after doneRead, and a
+// view with a pending view has no done window: verify reads the window only
+// for a turn that wrote nothing (doneWindow), and builds the pending view
+// only on the no-gate row, which needs a write (TurnSummary), so the row
+// read here is the turn's own, the one the pending view was built beside.
+func pendingLine(v verify.StopView) bool {
+	return v.PendingView != nil && v.Summary.Row == verify.RowNoGate && len(v.Untrusted) == 0
 }
 
 // DoneBacked reports whether the final message makes a strict claim and the
