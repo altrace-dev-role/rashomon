@@ -110,7 +110,11 @@ func briefText(args []string, payload *hookio.Payload, st *store.Store) string {
 	case source == "" || source == "startup" || source == "clear":
 		plugin := briefFromPlugin(args)
 		b := buildBrief(cwd, root, st.Root(), brief.Pointer{Plugin: plugin, SessionID: sessionID})
-		return brief.Render(withLastSession(b, st, root, sessionID, plugin))
+		msg := brief.Render(withLastSession(b, st, root, sessionID, plugin))
+		if l := firstRunLine(st.Root(), cwd); l != "" {
+			msg = strings.TrimPrefix(msg+"\n"+l, "\n")
+		}
+		return msg
 	case source == "resume":
 		return brief.Resumed(root)
 	}

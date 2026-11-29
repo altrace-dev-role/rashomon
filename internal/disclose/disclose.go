@@ -121,8 +121,19 @@ import (
 // and, when none is there, lists up to 256 of its entries and checks each
 // directory among them for a .git directory, to print how many other git
 // repositories sit beside the repository, naming none (SIBLINGS1).
+// 14 changes the words: the graph index paragraph no longer says that no
+// hook writes the graph. With the plugin, while the consent on file covers
+// this version, a hook at session start and at each reply's end finds the
+// git root at or above the working directory, other than the home
+// directory or the file system root; with no index at it or up to four above, it writes
+// .rashomon/graph.json there as graph index does and builds the graph,
+// unless the store records that a hook wrote that file and it is gone;
+// with an index at it, it builds the graph again when HEAD moves. The
+// store keeps a file per such root, and the paragraph for a session that
+// starts or is cleared says the block shows once that the file was
+// written (FIRSTRUN1).
 // Pinned by TRU-8.
-const ScopeVersion = 13
+const ScopeVersion = 14
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")

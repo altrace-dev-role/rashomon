@@ -142,6 +142,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "backtest":
 		return guarded(stderr, func() error { return cmdBacktest(rest, stdout) })
 	case "brief", "graph":
+		if args[0] == "graph" && len(rest) == 2 && rest[0] == "sync" && rest[1] == "-hook" {
+			return cmdGraphSync(stdin)
+		}
 		return guarded(stderr, func() error { return cmdBriefOrGraph(args[0], rest, stdout) })
 
 	// An explicit request for the version or the usage is a successful

@@ -1,0 +1,187 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/consent"
+	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-dev-role/rashomon/internal/hookio"
+	"github.com/altrace-dev-role/rashomon/internal/safe"
+	"github.com/altrace-dev-role/rashomon/internal/store"
+)
+
+// firstRunDir is the store's folder for the roots a hook wrote
+// .rashomon/graph.json at (FIRSTRUN1): one file per root, named by the
+// SHA-256 digest of the root's path, holding firstRunNew until the block at
+// session start has shown its line, then firstRunShown. It is under the
+// store's graph directory, which purge removes.
+const firstRunDir = "graph/firstrun"
+
+const (
+	firstRunNew   = "new\n"
+	firstRunShown = "shown\n"
+	// firstRunStale is how old a root's lock is before a run takes it
+	// over: the hook's 90 s timeout has ended its holder by then.
+	firstRunStale = 2 * time.Minute
+	// firstRunText is the block's line, the pm's words of 2026-11-29.
+	firstRunText = "graph: rashomon wrote .rashomon/graph.json for this repository from the files it found; review it, then commit it."
+)
+
+// cmdGraphSync is the plugin's async hook at session start and at the end
+// of each reply, `rashomon graph sync -hook` (FIRSTRUN1). No one waits for
+// it, so it prints nothing and exits 0 on any failure.
+func cmdGraphSync(stdin io.Reader) int {
+	_ = safe.Guard(func() error { return graphSync(stdin) })
+	return exitOK
+}
+
+// graphSync builds the repository graph of the git root at or above the
+// payload's cwd, while the consent on file covers this build and the store
+// is not paused, one run per root at a time (syncRoot).
+func graphSync(stdin io.Reader) error {
+	p, err := hookio.Intake(stdin)
+	if err != nil {
+		return err
+	}
+	var cwd string
+	if err := p.Strs(hookio.Into(hookio.CWD, &cwd)); err != nil || !filepath.IsAbs(cwd) {
+		return err
+	}
+	st, err := store.DefaultRoot()
+	if err != nil {
+		return err
+	}
+	if paused, _, err := store.Paused(st); err != nil || paused {
+		return err
+	}
+	if ok, err := consent.ScopeCovered(st); err != nil || !ok {
+		return err
+	}
+	root, ok := gitRootOf(cwd)
+	if !ok {
+		return nil
+	}
+	rec := firstRunRecord(st, root)
+	unlock, ok := firstRunLock(rec)
+	if !ok {
+		return nil
+	}
+	defer unlock()
+	return syncRoot(root, rec)
+}
+
+// syncRoot is graphSync's step under root's lock. With an index at root it
+// builds the graph again when HEAD's commit is not the one the graph was
+// built at. With one above root, up to graph.MaxIndexDepth, it does
+// nothing: that index spans root. With none, it runs `rashomon graph index
+// root`, which writes the inferred .rashomon/graph.json where nothing is,
+// and records a write; but where rec says a hook wrote that file and it is
+// gone, the person removed it, and it does neither.
+func syncRoot(root, rec string) error {
+	switch graph.FindIndex(root) {
+	case root:
+		_, h, err := graph.LoadFile(root)
+		if err != nil {
+			return err
+		}
+		commit, err := headCommit(root)
+		if err != nil || commit == h.Rev.Commit {
+			return err
+		}
+		return graphIndex([]string{root}, io.Discard)
+	case "":
+	default:
+		return nil
+	}
+	cfg := filepath.Join(root, filepath.FromSlash(index.ConfigFile))
+	if _, err := os.Lstat(cfg); err == nil {
+		return graphIndex([]string{root}, io.Discard)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if _, err := os.Lstat(rec); err == nil {
+		return nil
+	}
+	err := graphIndex([]string{root}, io.Discard)
+	if _, lerr := os.Lstat(cfg); lerr == nil {
+		err = errors.Join(err, os.WriteFile(rec, []byte(firstRunNew), 0o600))
+	}
+	return err
+}
+
+// gitRootOf is the nearest directory at or above dir that holds .git, of
+// any kind (a worktree's and a submodule's is a file); false when none
+// does, and when that directory is the home directory or the file system's
+// root, which a hook never indexes.
+func gitRootOf(dir string) (string, bool) {
+	home, _ := os.UserHomeDir()
+	for dir = filepath.Clean(dir); ; {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return dir, dir != home && filepath.Dir(dir) != dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", false
+		}
+		dir = parent
+	}
+}
+
+// firstRunRecord is the path of root's record under the store root st.
+func firstRunRecord(st, root string) string {
+	sum := sha256.Sum256([]byte(root))
+	return filepath.Join(st, filepath.FromSlash(firstRunDir), hex.EncodeToString(sum[:]))
+}
+
+// firstRunLock takes root's lock, rec with ".lock" added, made with
+// O_EXCL; a lock older than firstRunStale is an ended run's and is taken
+// over once. False when another run holds it or the folder cannot be made.
+func firstRunLock(rec string) (unlock func(), ok bool) {
+	if err := os.MkdirAll(filepath.Dir(rec), 0o700); err != nil {
+		return nil, false
+	}
+	lock := rec + ".lock"
+	for range 2 {
+		f, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			_ = f.Close()
+			return func() { _ = os.Remove(lock) }, true
+		}
+		fi, serr := os.Lstat(lock)
+		if !errors.Is(err, fs.ErrExist) || serr != nil || time.Since(fi.ModTime()) < firstRunStale {
+			return nil, false
+		}
+		_ = os.Remove(lock)
+	}
+	return nil, false
+}
+
+// firstRunLine is the block's line at the first session start after a hook
+// wrote the .rashomon/graph.json of cwd's git root, shown once: the record
+// is marked shown before the line is returned. "" when the record is not
+// new, when the file is gone again, or when the mark cannot be written.
+func firstRunLine(st, cwd string) string {
+	root, ok := gitRootOf(cwd)
+	if !ok {
+		return ""
+	}
+	rec := firstRunRecord(st, root)
+	if b, err := os.ReadFile(rec); err != nil || string(b) != firstRunNew {
+		return ""
+	}
+	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(index.ConfigFile))); err != nil {
+		return ""
+	}
+	if os.WriteFile(rec, []byte(firstRunShown), 0o600) != nil {
+		return ""
+	}
+	return firstRunText
+}
