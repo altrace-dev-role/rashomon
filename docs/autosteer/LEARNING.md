@@ -96,7 +96,8 @@ The adapter states each reading once, and two readers use it:
 **Whose lines spend the credit.** A stop or a pushback counts only when the agent acted since the
 previous line that may be the person's. A peer's line and the client's own (a task notification)
 neither count nor spend the act. Whether a session writes marks is read from the session: in one
-that marks no line as the person's or a peer's (a version before the mark), an unmarked line may be
+that marks no line as the person's or a peer's (a version before the mark; a queued prompt read as
+the person's from `humanTurn` alone is no mark), an unmarked line may be
 the person's, so it spends the act, though it never counts as pushback; in a session with marks an
 unmarked line (a hook's summary) spends nothing.
 
@@ -212,9 +213,10 @@ two word-shaped arguments. The parser passes over shell grammar (`for … in`, `
 flags and their values in short and long form (`sudo -u deploy`, `sudo --user deploy`), a subshell's
 parentheses (`(cd web && npm test)`), and numbers or durations (`timeout 30`). Two acts are the
 same kind of act in a session when their kind agrees and their scopes agree; for a command the
-scopes need only nest. So a failed read of one file and a read elsewhere are not a rerun, a failed
+targets need only nest: every path of one lies inside a path of the other, or one names none. So a failed read of one file and a read elsewhere are not a rerun, a failed
 command run again on one file (`pytest`, then `pytest tests/test_x.py`) is, and a switch of target
-(`go test ./a`, then `go test ./b`) is not, so its pass resolves nothing. A check is narrower: its
+(`go test ./a`, then `go test ./b`; `tests/test_a.py`, then `tests/test_b.py`) is not, so its pass
+resolves nothing. A check is narrower: its
 command line, so two lines of one kind are two checks with runs of their own. Scope comes from paths, and from the path-shaped words of
 a command, never from quoted text holding a space (a commit message).
 
