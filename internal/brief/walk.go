@@ -1,6 +1,8 @@
 package brief
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,14 +38,33 @@ type queued struct {
 }
 
 // walker is one walk's fixed state: the root, the tallies, the markers the
-// marker-rule tallies read, those tallies' bits, and the walk's bound on its
-// own time.
+// marker-rule tallies read, those tallies' bits, the walk's bound on its own
+// time, and how it opens a directory, nil being os.Open (only a test sets
+// it: no folder on a working disk can be made to fail part way through its
+// listing).
 type walker struct {
 	root    string
 	ts      []tally
 	markers []string
 	marked  uint64
 	over    func() bool
+	open    func(string) (dirFile, error)
+}
+
+// dirFile is what a read uses of an open directory, as *os.File has it.
+type dirFile interface {
+	ReadDir(n int) ([]os.DirEntry, error)
+	Close() error
+}
+
+// osOpen is os.Open as a walker's opener: a failed open is a nil dirFile,
+// not a nil *os.File inside one.
+func osOpen(name string) (dirFile, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
 }
 
 // walk counts, in one breadth-first walk of the directories at most maxDepth
@@ -64,46 +85,63 @@ type walker struct {
 // reads WalkBudget past its first reading, checked before each read; the
 // directory it stops in is not counted for an Unwalked tally, whose marker
 // may lie past where the read stopped, so a capped count is a count of at
-// least. ts holds at most maxTallies.
-func walk(root string, ts []tally, markers []string, clock func() time.Time) (entries int, capped bool) {
+// least. A directory whose read failed (read's bad) is counted in
+// unreadable, and the walk goes on past it, so a count beside a nonzero
+// unreadable is a count of at least as well. ts holds at most maxTallies.
+func walk(root string, ts []tally, markers []string, clock func() time.Time) (entries int, capped bool, unreadable int) {
 	start := clock()
 	w := walker{root: root, ts: ts, markers: markers, over: func() bool { return clock().Sub(start) >= WalkBudget }}
-	for i, t := range ts {
+	return w.walk()
+}
+
+// walk runs the walk that the function walk describes, by w, whose root,
+// ts, markers, over and open are set; it sets marked.
+func (w *walker) walk() (entries int, capped bool, unreadable int) {
+	for i, t := range w.ts {
 		if t.marked {
 			w.marked |= 1 << i
 		}
 	}
-	level := []queued{{path: root, mask: uint64(1)<<len(ts) - 1}}
+	level := []queued{{path: w.root, mask: uint64(1)<<len(w.ts) - 1}}
 	for depth := 0; depth <= maxDepth && len(level) > 0; depth++ {
 		var next []queued
 		for _, q := range level {
-			subs, found, n, short := w.read(q, depth == 0, MaxWalkEntries-entries)
+			subs, found, n, short, bad := w.read(q, depth == 0, MaxWalkEntries-entries)
 			entries += n
-			for i := range ts {
+			if bad {
+				unreadable++
+			}
+			for i := range w.ts {
 				if found&(1<<i) != 0 {
-					ts[i].dirs = append(ts[i].dirs, q.path)
+					w.ts[i].dirs = append(w.ts[i].dirs, q.path)
 				}
 			}
 			if short {
-				return entries, true
+				return entries, true, unreadable
 			}
 			next = append(next, subs...)
 		}
 		level = next
 	}
-	return entries, false
+	return entries, false, unreadable
 }
 
 // read reads q's directory in chunks, at most left entries in all, asking
 // over before each chunk: its subdirectories to walk, each with the tallies
 // that enter it; the tallies that count it; how many entries it read; and
-// whether it stopped short of its end. The root (top) is never a directory
-// the marker rule skips, as in the Stop's walk. A directory that cannot be
-// opened or read is read as far as it can be.
-func (w *walker) read(q queued, top bool, left int) (subs []queued, found uint64, n int, short bool) {
-	f, err := os.Open(q.path)
+// whether it stopped short of its end; and bad, whether a read of it failed:
+// the open, or a ReadDir, the peek at the cap's included, that ended in an
+// error other than io.EOF. The root (top) is never a directory the marker
+// rule skips, as in the Stop's walk. A directory that cannot be opened or
+// read is read as far as it can be.
+func (w *walker) read(q queued, top bool, left int) (subs []queued, found uint64, n int, short, bad bool) {
+	open := w.open
+	if open == nil {
+		open = osOpen
+	}
+	f, err := open(q.path)
 	if err != nil {
-		return nil, 0, 0, false
+		return nil, 0, 0, false, true
 	}
 	defer f.Close() //nolint:errcheck // read-only
 	marked := q.mask & w.marked
@@ -112,8 +150,9 @@ func (w *walker) read(q queued, top bool, left int) (subs []queued, found uint64
 		if n >= left {
 			// The cap is reached, not necessarily passed: the directory
 			// is short only if one more entry is there to read.
-			ents, _ := f.ReadDir(1)
+			ents, perr := f.ReadDir(1)
 			short = len(ents) > 0
+			bad = !short && perr != nil && !errors.Is(perr, io.EOF)
 			break
 		}
 		if w.over() {
@@ -139,12 +178,14 @@ func (w *walker) read(q queued, top bool, left int) (subs []queued, found uint64
 			}
 		}
 		if err != nil {
+			bad = !errors.Is(err, io.EOF)
 			break
 		}
 	}
-	if env {
+	if env || bad {
 		// A directory a marker names is no part of the project for the
-		// marker-rule tallies: they neither count it nor enter it.
+		// marker-rule tallies: they neither count it nor enter it. Nor is
+		// one whose read failed, as its marker may lie past the failure.
 		kept := subs[:0]
 		for _, s := range subs {
 			if s.mask &^= marked; s.mask != 0 {
@@ -153,10 +194,10 @@ func (w *walker) read(q queued, top bool, left int) (subs []queued, found uint64
 		}
 		subs = kept
 	}
-	if env || short {
+	if env || short || bad {
 		found &^= marked
 	}
-	return subs, found, n, short
+	return subs, found, n, short, bad
 }
 
 // enters is q's subdirectory name as the walk queues it, with the tallies of
@@ -258,4 +299,16 @@ func either(names []string) string {
 		return strings.Join(names, "")
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
+// unreadText is the packages line of a walk that could not read unreadable
+// directories, n being counted's text: a count of at least, then where the
+// walk ended, at its end ("walk") or at its bound ("capped"), and how many
+// directories it could not read.
+func unreadText(n string, capped bool, unreadable int) string {
+	cause := "walk"
+	if capped {
+		cause = "capped"
+	}
+	return "at least " + n + " (" + cause + "; " + strconv.Itoa(unreadable) + " unreadable)"
 }

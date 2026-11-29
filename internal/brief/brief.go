@@ -670,7 +670,8 @@ func taskFact(root string, sp *spec.Compiled) Fact {
 // test 1.0 gave go.mod), in reg's order; with none of them at the root it
 // walks nothing and names the languages it looked for. GoDirs, Dirs and
 // WalkCapped are the count of the language go.mod turns on, the one the
-// first prompt's note reads.
+// first prompt's note reads. A directory the walk could not read makes each
+// count one of at least, and the line says how many (card ROW14).
 func (b *Brief) packagesFact(reg *lang.Registry, found []string) Fact {
 	ts, names := tallies(reg, found)
 	if len(ts) == 0 {
@@ -680,7 +681,7 @@ func (b *Brief) packagesFact(reg *lang.Registry, found []string) Fact {
 		}
 		return newFact(KindPackages, "not read (no "+what+" at the root)", b.Root)
 	}
-	_, capped := walk(b.Root, ts, reg.UnwalkedMarkers(), time.Now)
+	_, capped, unreadable := walk(b.Root, ts, reg.UnwalkedMarkers(), time.Now)
 	goTally := slices.IndexFunc(ts, func(t tally) bool { return slices.Contains(t.manifests, "go.mod") })
 	if goTally >= 0 {
 		for _, d := range ts[goTally].dirs {
@@ -690,6 +691,14 @@ func (b *Brief) packagesFact(reg *lang.Registry, found []string) Fact {
 		b.GoDirs, b.WalkCapped = len(ts[goTally].dirs), capped
 	}
 	n := counted(reg, ts)
+	if unreadable > 0 {
+		// The line fits room(KindPackages), 68, so Render never cuts it,
+		// while two languages are wired: under the MaxWalkEntries cap the
+		// three counts have ten digits at most, as in "at least 333 Go and
+		// 333 Python directories (capped; 1001 unreadable)". A third
+		// language reopens the bound (card ROW14).
+		return newFact(KindPackages, unreadText(n, capped, unreadable), b.Root)
+	}
 	if capped {
 		return newFact(KindPackages, "at least "+n+" (walk capped)", b.Root)
 	}

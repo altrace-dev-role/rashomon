@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -445,6 +446,143 @@ func TestBR1p_ExactlyTheCapReadsComplete(t *testing.T) {
 	}
 }
 
+// TestBR1q_AnUnreadableFolderIsSaid: a Python project with a folder the
+// run user cannot open (qa-expert's case-v of set 3) says so in its packages
+// line, "at least 1 Python directory (walk; 1 unreadable)"; with the folder
+// readable the line is today's, byte for byte. Break: read a folder that
+// cannot be opened as an empty one, and the line counts 1 directory exactly.
+func TestBR1q_AnUnreadableFolderIsSaid(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a file mode does not stop this process here")
+	}
+	root := project(t, map[string]string{"pyproject.toml": "[project]\nname = \"p\"\n", "open/ok.py": "", "locked/hidden.py": ""})
+	if got, want := fact(t, Build(root, "", Pointer{}, nil, index.Wire()), KindPackages).Text, "2 Python directories (walk)"; got != want {
+		t.Fatalf("every folder readable: packages %q, want %q", got, want)
+	}
+	locked := filepath.Join(root, "locked")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	if got, want := fact(t, Build(root, "", Pointer{}, nil, index.Wire()), KindPackages).Text, "at least 1 Python directory (walk; 1 unreadable)"; got != want {
+		t.Errorf("locked/ at mode 000: packages %q, want %q", got, want)
+	}
+}
+
+// failing is a directory read that passes its first ok reads through and
+// fails each later one with err, as a disk that goes bad part way through a
+// listing does; no folder on a working disk can be made to.
+type failing struct {
+	dirFile
+	ok  int
+	err error
+}
+
+func (f *failing) ReadDir(n int) ([]os.DirEntry, error) {
+	if f.ok == 0 {
+		return nil, f.err
+	}
+	f.ok--
+	return f.dirFile.ReadDir(n)
+}
+
+// TestBR1r_AFailedReadIsNotCountedForAMarkerTally: in a Go and Python
+// project, a folder whose open is refused is counted for neither and the
+// walk goes on to its siblings; a folder whose listing fails after its first
+// read is counted for Go, whose .go file was read, and neither counted nor
+// entered for Python, whose marker may lie past the failure, while Go walks
+// its subfolder; each is one unreadable directory. A peek at the cap that
+// fails is a bad read, not a short one. Break: read a failed ReadDir as the
+// end of the listing, and the folder and its subfolder count for Python.
+func TestBR1r_AFailedReadIsNotCountedForAMarkerTally(t *testing.T) {
+	root := project(t, map[string]string{
+		"go.mod": "module m\n", "pyproject.toml": "[project]\nname = \"p\"\n",
+		"refused/r.go": "package r\n", "next/n.py": "",
+		"part/p.go": "package p\n", "part/p.py": "", "part/sub/s.go": "package s\n", "part/sub/s.py": "",
+	})
+	eio := func(path string) error { return fmt.Errorf("readdirent %s: input/output error", path) }
+	open := func(path string) (dirFile, error) {
+		switch path {
+		case filepath.Join(root, "refused"):
+			return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrPermission}
+		case filepath.Join(root, "part"):
+			f, err := osOpen(path)
+			if err != nil {
+				return nil, err
+			}
+			return &failing{dirFile: f, ok: 1, err: eio(path)}, nil
+		}
+		return osOpen(path)
+	}
+	reg := index.Wire()
+	ts, _ := tallies(reg, []string{"go.mod", "pyproject.toml"})
+	if len(ts) != 2 {
+		t.Fatalf("go.mod and pyproject.toml turn on %d tallies, want 2", len(ts))
+	}
+	w := walker{root: root, ts: ts, markers: reg.UnwalkedMarkers(), over: func() bool { return false }, open: open}
+	_, capped, unreadable := w.walk()
+	got := map[string][]string{}
+	for _, tl := range ts {
+		name := reg.Name(tl.r.Lang())
+		for _, d := range tl.dirs {
+			got[name] = append(got[name], rel(root, d))
+		}
+		slices.Sort(got[name])
+	}
+	if want := []string{"part", "part/sub"}; !slices.Equal(got["Go"], want) {
+		t.Errorf("Go counted %q, want %q", got["Go"], want)
+	}
+	if want := []string{"next"}; !slices.Equal(got["Python"], want) {
+		t.Errorf("Python counted %q, want %q", got["Python"], want)
+	}
+	if capped || unreadable != 2 {
+		t.Errorf("capped %v, unreadable %d; want a whole walk with 2 unreadable", capped, unreadable)
+	}
+	peek := walker{root: root, ts: ts, over: func() bool { return false }, open: func(path string) (dirFile, error) {
+		f, err := osOpen(path)
+		if err != nil {
+			return nil, err
+		}
+		return &failing{dirFile: f, err: eio(path)}, nil
+	}}
+	if _, _, _, short, bad := peek.read(queued{path: filepath.Join(root, "next"), mask: 1}, true, 0); short || !bad {
+		t.Errorf("a failed peek at the cap: short %v, bad %v; want a bad read, not a short one", short, bad)
+	}
+}
+
+// TestBR1s_TheUnreadableLineFitsItsRoom: the widest packages line two
+// languages can print with an unreadable folder under the entry cap, 333 Go
+// and 333 Python directories with 1001 unreadable and the walk capped, is
+// room(KindPackages) exactly, and Render prints it whole; the form of a walk
+// that was not capped says walk and is two columns shorter; with nothing
+// unreadable the line is today's. Break: say "walk" for a capped walk too,
+// and a capped walk reads as one that reached its end.
+func TestBR1s_TheUnreadableLineFitsItsRoom(t *testing.T) {
+	reg := index.Wire()
+	ts, _ := tallies(reg, []string{"go.mod", "pyproject.toml"})
+	if len(ts) != 2 {
+		t.Fatalf("go.mod and pyproject.toml turn on %d tallies, want 2", len(ts))
+	}
+	for i := range ts {
+		ts[i].dirs = make([]string, 333)
+	}
+	n := counted(reg, ts)
+	capped := unreadText(n, true, 1001)
+	if want := "at least 333 Go and 333 Python directories (capped; 1001 unreadable)"; capped != want || len(capped) != room(KindPackages) {
+		t.Errorf("capped: %q, %d columns; want %q, room(KindPackages) %d", capped, len(capped), want, room(KindPackages))
+	}
+	if lines := strings.Split(Render(Brief{Root: "/r", Facts: []Fact{newFact(KindPackages, capped, "/r")}}), "\n"); len(lines) != 2 || lines[1] != "  "+KindPackages+": "+capped {
+		t.Errorf("Render printed %q, want the line whole", lines)
+	}
+	if got, want := unreadText(n, false, 1001), "at least 333 Go and 333 Python directories (walk; 1001 unreadable)"; got != want || len(got) != room(KindPackages)-2 {
+		t.Errorf("not capped: %q, %d columns; want %q, %d", got, len(got), want, room(KindPackages)-2)
+	}
+	root := project(t, map[string]string{"pyproject.toml": "[project]\nname = \"p\"\n", "a/x.py": ""})
+	if got, want := fact(t, Build(root, "", Pointer{}, nil, index.Wire()), KindPackages).Text, "1 Python directory (walk)"; got != want {
+		t.Errorf("nothing unreadable: packages %q, want %q", got, want)
+	}
+}
+
 // goWalk is walk over the Go tally alone, as packagesFact runs it at a root
 // with go.mod and no other manifest of the registry: the directories it
 // counts, the entries it read and whether it stopped capped.
@@ -455,7 +593,7 @@ func goWalk(t *testing.T, root string, clock func() time.Time) (dirs []string, e
 	if len(ts) != 1 {
 		t.Fatalf("go.mod turns on %d tallies, want 1", len(ts))
 	}
-	entries, capped = walk(root, ts, reg.UnwalkedMarkers(), clock)
+	entries, capped, _ = walk(root, ts, reg.UnwalkedMarkers(), clock)
 	return ts[0].dirs, entries, capped
 }
 
@@ -466,6 +604,6 @@ func goRead(t *testing.T, dir string, left int) (short bool) {
 	t.Helper()
 	ts, _ := tallies(index.Wire(), []string{"go.mod"})
 	w := walker{root: dir, ts: ts, over: func() bool { return false }}
-	_, _, _, short = w.read(queued{path: dir, mask: 1}, true, left)
+	_, _, _, short, _ = w.read(queued{path: dir, mask: 1}, true, left)
 	return short
 }
