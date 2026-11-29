@@ -81,10 +81,15 @@ func owedFamilies(v verify.StopView) []owedFamily {
 // OwedPackages is the project-relative directories of the changed packages
 // the Stop's platform read owes a go test, the ones platformLines names to
 // the person: what the turn end leaves the next prompt's note to give the
-// model (PW1b-ON-230 step 3, ARCH-INLINE1 item 3; Owed.Packages).
+// model (PW1b-ON-230 step 3, ARCH-INLINE1 item 3; Owed.Packages). Go
+// packages alone: the note's words name go test, so a Python unit's line
+// stays the person's (parity row 6).
 func OwedPackages(v verify.StopView) []string {
 	var out []string
 	for _, o := range owedFamilies(v) {
+		if o.f.Lang != "" {
+			continue
+		}
 		out = append(out, o.f.Dir)
 	}
 	return out
@@ -93,8 +98,11 @@ func OwedPackages(v verify.StopView) []string {
 // platformLine is one package's line: "platform: go test ./<dir>/... <what>",
 // with the module's directory where the package's go.mod is not the
 // project's. Past lineColumns the command goes on a line of its own, and
-// past that it prints whole (D86).
+// past that it prints whole (D86). A Python unit's is pyPlatformLine's.
 func platformLine(f verify.PlatformFamily, what string) string {
+	if f.Lang == verify.PlatformPython {
+		return pyPlatformLine(f, what)
+	}
 	rel := f.Dir
 	in := ""
 	if f.ModuleDir != "." {
@@ -110,4 +118,24 @@ func platformLine(f verify.PlatformFamily, what string) string {
 		return one + "\n"
 	}
 	return continuation() + "platform: " + what + ":\n" + continuation() + "  " + cmd + in + "\n"
+}
+
+// pyPlatformLine is one Python unit's line: "platform: pytest <what>", with
+// the project's directory where it is not the root, where the run that
+// covers the unit is placed (verify's pyCoverOf), and the unit's directory
+// where it is not the project's. Past lineColumns the command goes on a
+// line of its own, as platformLine's does.
+func pyPlatformLine(f verify.PlatformFamily, what string) string {
+	cmd := "pytest"
+	if f.ModuleDir != "." {
+		cmd += " in " + f.ModuleDir
+	}
+	if f.Dir != f.ModuleDir {
+		cmd += " (" + f.Dir + ")"
+	}
+	one := continuation() + "platform: " + cmd + " " + what
+	if columns(one) <= lineColumns {
+		return one + "\n"
+	}
+	return continuation() + "platform: " + what + ":\n" + continuation() + "  " + cmd + "\n"
 }

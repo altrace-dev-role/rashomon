@@ -121,6 +121,7 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 		// The Stop alone reads the platform graph, for the line it prints:
 		// StopFailure prints none, and the catch-up runs at the next prompt.
 		in.Platform = stopPlatformRead
+		in.PyPlatform = pyPlatformRead
 	}
 	projectDir, managedDir := specDirs()
 	sp := hook.DiscoverSpec(p.CWD, projectDir, managedDir, hook.TrustRoot(run, st.Root(), seq))

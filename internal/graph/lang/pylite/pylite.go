@@ -118,6 +118,10 @@ func project(u Unit) string {
 	return strings.TrimSuffix(root, "/src")
 }
 
+// ProjectDir is project(u) for a caller outside the package: the Stop's
+// Python platform rows place a test run at it (parity row 6).
+func ProjectDir(u Unit) string { return project(u) }
+
 // owner is the path of the unit an import of mod, from a file of unit
 // from, resolves to, by mod's top-level name. With Owners nil it is the
 // unit Modules names. Otherwise it is from itself when from owns the name,

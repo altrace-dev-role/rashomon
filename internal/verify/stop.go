@@ -53,6 +53,12 @@ type StopInput struct {
 	// calls it once, after classifying, only where the session wrote a Go
 	// file; nil reads no log and owes no platform row.
 	Platform func(root string, written []string) PlatformRead
+	// PyPlatform is Platform's Python half (platform_py.go, parity row 6):
+	// the Python unit of each of written, the session's relevant .py writes,
+	// project-relative, from the graph index's configuration at or above
+	// root, one family each. The Stop hook and the ledger's replay set it
+	// where they set Platform; nil owes no Python platform row.
+	PyPlatform func(root string, written []string) []PlatformFamily
 	// Conflicts is each conflict the session was shown, with the seqs that
 	// named it and the edit that resolved it (ConflictSeen, W-M2.4): the
 	// Stop's caller fills it, as it fills StopView.Unbound, and EvaluateStop
@@ -301,6 +307,9 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	if written := platformPaths(in.Platform, c.writes, pt.Seq); len(written) > 0 {
 		v.Platform = in.Platform(snap.ProjectRoot, written)
 		v.Obligations = append(v.Obligations, platformObligations(snap, &c, run, in.Key, v.Platform)...)
+	}
+	if written := pyPlatformPaths(in.PyPlatform, c.writes, pt.Seq); len(written) > 0 {
+		pyPlatform(&v, snap, &c, run, in.Key, in.PyPlatform(snap.ProjectRoot, written))
 	}
 	turnRows, cut := turnObligations(snap, &c, run, in.PromptID, in.Root, in.UnitOf)
 	v.Obligations, v.UnitRowsCut = append(v.Obligations, turnRows...), cut

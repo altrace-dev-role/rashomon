@@ -102,6 +102,9 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 	now := time.Now()
 	in := verify.StopInput{Key: st.Key(), MessageUnread: true}
 	in.Platform = platform
+	if platform != nil {
+		in.PyPlatform = pyPlatformRead
+	}
 	if cp != nil {
 		pt.Seq, pt.PromptID, now = cp.PointSeq, cp.PromptID, time.UnixMilli(cp.RecordedAtUnixMS)
 		if cp.PromptID != nil {

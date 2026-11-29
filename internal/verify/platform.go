@@ -87,12 +87,15 @@ const (
 // and slash-separated, "." for the project root; Hash is the hex SHA-256 of
 // its live facts, set only where Facts is FactsKnown. Tests says a _test.go
 // file is in Dir now: a package with none is never met, since a run that
-// names it tests nothing of it (N2).
+// names it tests nothing of it (N2). Lang is "" for a Go package and
+// PlatformPython for a Python unit (platform_py.go), whose fields read
+// otherwise there.
 type PlatformFamily struct {
 	Package, Dir, ModuleDir string
 	Facts                   FactsState
 	Hash                    string
 	Tests                   bool
+	Lang                    string
 }
 
 // Family is the string a row's id digests: the package and its hash, or the
@@ -150,6 +153,9 @@ func inProject(p string) bool {
 // one under f's directory (its files, its testdata, the packages below it),
 // or its module's go.mod or go.sum (M2).
 func writeTouches(w write, f PlatformFamily) bool {
+	if f.Lang == PlatformPython {
+		return pyWriteTouches(w, f)
+	}
 	if w.Path == nil || !Relevant(w.Class) || !inProject(*w.Path) {
 		return false
 	}
@@ -249,6 +255,9 @@ func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 	var cov *gateRun
 	alone, maybe := false, false
 	goTest := goTestKey()
+	if f.Lang == PlatformPython {
+		goTest = pytestKey()
+	}
 	for i := range p.c.runs {
 		r := &p.c.runs[i]
 		if s, _ := landed(*r); r.Seq <= last || s > at {
