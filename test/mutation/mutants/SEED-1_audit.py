@@ -31,6 +31,9 @@ m("SEED-1 a no answering its question counts", S,
 m("SEED-1 no problem counts as a pushback", C,
   "\t\tcase \"problem\", \"worries\", \"rush\", \"thanks\", \"need\":\n", "\t\tcase \"\":\n", "TestSEED1a_")
 
+m("SEED-1 a line too long to read goes uncounted", S,
+  "\tt.unread += skipped\n", "\tt.unread += 0 * skipped\n", "TestSEED1a_ALineTooLongToReadIsCounted")
+
 # The transcript adapter (internal/trace/claudecode): the words audit reads.
 m("SEED-1 markup in the person's slot counts as their words", T,
   "\ts.Markup = strings.HasPrefix(t, \"<\")\n", "\ts.Markup = false\n", "TestSaid_OriginAndSignal|TestSEED_AuditGolden")
