@@ -75,5 +75,20 @@ func graphConfig(root string, stdout io.Writer) (index.Config, error) {
 		return index.Config{}, err
 	}
 	fmt.Fprintf(stdout, "wrote %s: %d unit(s); review it, then commit it\n", index.ConfigFile, len(inf.Units))
+	siblingLine(root, stdout)
 	return index.ReadConfig(root)
+}
+
+// siblingLine prints, on the run that wrote an inferred configuration, how
+// many other git repositories sit beside root and the command that indexes
+// them together with it (SIBLINGS1); nothing when none does. It names no
+// repository: the agent may run the verb, and a name would reach the model.
+func siblingLine(root string, stdout io.Writer) {
+	parent, n := index.Siblings(root)
+	switch {
+	case n == 1:
+		fmt.Fprintf(stdout, "graph: 1 other git repository sits beside this one in %s; `rashomon graph index %s` indexes them together in one graph.\n", shown(parent), shown(parent))
+	case n > 1:
+		fmt.Fprintf(stdout, "graph: %d other git repositories sit beside this one in %s; `rashomon graph index %s` indexes them together in one graph.\n", n, shown(parent), shown(parent))
+	}
 }

@@ -112,8 +112,17 @@ import (
 // checkpoint keeps up to 64 claims of the agent's final message (A-r3);
 // and the paragraph for the graph index names the reads of
 // .rashomon/graph.json at a Python file's edit and at a plan check.
+// 12 is not used on this line: it is left to pull request 379, which
+// changes the words on main; when this line joins main, the joined words
+// take the next number free above both.
+// 13 changes the words: the graph index paragraph says that, on the run
+// that writes an inferred .rashomon/graph.json in a repository whose root
+// holds .git, it looks for .rashomon/graph.jsonl in the directory above
+// and, when none is there, lists up to 256 of its entries and checks each
+// directory among them for a .git directory, to print how many other git
+// repositories sit beside the repository, naming none (SIBLINGS1).
 // Pinned by TRU-8.
-const ScopeVersion = 11
+const ScopeVersion = 13
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")
