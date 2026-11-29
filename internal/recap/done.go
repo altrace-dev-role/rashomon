@@ -63,7 +63,13 @@ func pendingLine(v verify.StopView) bool {
 // verdict other than green, and no expected kind unmet. A claim the flag
 // leaves silent only because its row's sentence is silent is not backed. A
 // strict claim no gate speaks to (no_gate_known) reads as backed, as it
-// fires no flag (D79). A claim the Stop did not read is in no scan.
+// fires no flag (D79). A claim the Stop did not read is in no scan. A
+// strict done claim only the expected route reads (DoneExpected) reads as
+// backed where the flag stays quiet, as it did at ba0c4199, unless a
+// required gate reads not green, one that owes the claim nothing included
+// (verify.RequiredNotGreen): that gate may have flagged an earlier Stop of
+// the prompt, whose flag the mark clears (ClaimStop), the PM's words of
+// 5:48 PM and 6:04 PM 11-28.
 func DoneBacked(v verify.StopView) bool {
 	v, _, quiet := doneRead(v)
 	if !quiet {
@@ -74,7 +80,7 @@ func DoneBacked(v verify.StopView) bool {
 			return true
 		}
 	}
-	return false
+	return v.DoneExpected && !verify.RequiredNotGreen(v.Snap.Gates)
 }
 
 // doneRead is the view the done flag judges, the expected kinds unmet, and
@@ -116,8 +122,12 @@ func unbacked(claims []verify.ClaimVerdict) bool {
 // unmetExpected is the expected evidence rows the ledger holds unmet when the
 // final message makes a strict done claim, and none otherwise: an unmet kind
 // alone, with no claim of done, raises no "done was claimed" flag (Gate B 1).
+// A claim only the expected route reads (StopView.DoneExpected) is one.
 // The state is the ledger's, so the clause and the ledger cannot disagree.
 func unmetExpected(v verify.StopView) []verify.Expected {
+	if v.DoneExpected {
+		return verify.UnmetExpected(v.Expected, v.Obligations)
+	}
 	for _, c := range v.Scan.Claims {
 		if c.Strict && c.Class == verify.ClaimDone {
 			return verify.UnmetExpected(v.Expected, v.Obligations)

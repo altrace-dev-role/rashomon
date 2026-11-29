@@ -449,28 +449,46 @@ func mapGates(r *claimRule, gates []GateState) mapping {
 		if !g.Required || g.offTurn || r.class != ClaimDone && g.Kind != r.kind || r.class == ClaimDone && owesNothing(&g) {
 			continue
 		}
-		st := g.State
-		if g.UnnamedAfterGreen() {
-			// A call after the green run may have written files the record
-			// cannot name. The gate stays green (D30) and the turn row says
-			// so; a claim read against it is unknown, never green -- unless
-			// the check by file state read every listed file as the run
-			// left it (item 10, rule 8).
-			st = Unknown
-		}
-		if st == Green && g.Narrowed != nil {
-			// The green last run did not run what the failing one before it
-			// ran (item 7, narrow): the gate stays green and the line states both runs;
-			// a claim that the tests pass is unknown there, never green (R4).
-			st = Unknown
-		}
-		states = append(states, st)
+		states = append(states, claimState(&g))
 		if id := SlotID(g.Gate); id.Valid() {
 			ids = append(ids, id)
 		}
 	}
 	slices.Sort(ids)
 	return mapping{read: true, verdict: VerdictOf(states), ids: ids[:min(len(ids), MaxPaths)]}
+}
+
+// claimState is the state a claim reads for g: its own, but unknown, never
+// green, where the gate stays green and its line says why. A call after the
+// green run may have written files the record cannot name (D30), unless the
+// check by file state read every listed file as the run left it (item 10,
+// rule 8); or the green last run did not run what the failing one before it
+// ran (item 7, narrow; R4). RequiredNotGreen reads the same state, so the
+// gates that keep the done mark off are those a claim reads not green.
+func claimState(g *GateState) State {
+	if g.UnnamedAfterGreen() || g.State == Green && g.Narrowed != nil {
+		return Unknown
+	}
+	return g.State
+}
+
+// RequiredNotGreen reports whether a required gate of gates, on the turn or
+// off it, reads other than green for a claim (claimState), a gate that owes
+// a done claim nothing included: owesNothing is the done claim's exclusion,
+// and a claim of the gate's own kind still reads it absent, so the gate may
+// have flagged an earlier Stop of the same prompt on such a claim. A Stop
+// whose done claim only the expected route reads is backed only where none
+// does (DoneBacked, the PM's condition of 5:48 PM and word of 6:04 PM
+// 11-28): a gate off this Stop's turn answers none of its claims, yet an
+// earlier Stop's turn that only looked in the gate's project held it on
+// (turnProjects).
+func RequiredNotGreen(gates []GateState) bool {
+	for i := range gates {
+		if gate := &gates[i]; gate.Required && claimState(gate) != Green {
+			return true
+		}
+	}
+	return false
 }
 
 // owesNothing reports a gate a done claim does not answer to (card

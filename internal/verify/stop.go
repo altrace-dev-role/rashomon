@@ -183,6 +183,13 @@ type StopView struct {
 	// EvaluateStop was given none. Recap reads Index on the no-gate row
 	// alone, which this view's row never is.
 	PendingView *StopView
+	// DoneExpected is whether the final message makes a strict done claim
+	// only the expected evidence route reads (unowed): the window the flag
+	// reads owes no gate a claim, but the session wrote and the main agent
+	// acted, where a done claim was read before card STOP-PROJECT1 C2 (the
+	// PM's word of 5:29 PM 11-28). Recap's unmetExpected and DoneEvidence
+	// read it beside the scan; no gate reading does.
+	DoneExpected bool
 }
 
 // UntrustedGate is a gate a spec declares while the spec reads untrusted:
@@ -207,15 +214,16 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	if snap.Recording != Complete {
 		counted.runs, counted.writes, counted.unnamed, counted.rewritten, _ = classifyWith(run, pickExecutions(run))
 	}
+	projects := turnProjects(run, in.PromptID, pt.Seq)
 	if snap.Recording == Complete {
-		markTurn(snap.Gates, turnProjects(run, in.PromptID, pt.Seq))
+		markTurn(snap.Gates, projects)
 	}
 	roots := gateRoots(&snap)
 	turn := countTurn(run, counted, in.PromptID, pt.Seq, roots)
 	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx,
 		Violations: turnViolations(snap.SpecVerdicts, turn.FirstSeq)}
-	w, ok, owed := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots))
+	w, ok, owed := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots, projects))
 	if ok {
 		w.earlierCall = turn.earlierCall
 		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w), TurnFirstSeq: turn.FirstSeq}
@@ -235,12 +243,16 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 		v.Index.Observe(c.runs, pt.SessionID, now.UnixMilli())
 	}
 	// Done is read where the window the flag reads holds a write a gate of
-	// its projects covers, named or not (doneWindow's owed, card
-	// STOP-PROJECT1 C2), and the main agent acted in this turn; expected's
+	// its projects covers, or, on a turn with no gate of its own, one in a
+	// project of the turn, named or not (doneWindow's owed, onTurnRoots, card
+	// STOP-PROJECT1 C2 and its follow-up), and the main agent acted in this
+	// turn; for the expected evidence route alone, also where the session
+	// wrote a relevant file and the main agent acted (unowed); expected's
 	// rows read the session's relevant write alone.
 	wrote := WroteRelevant(run, pt.Seq)
-	v.Scan = Claims(in.Head, in.Tail, in.Key, snap.Gates, owed && turnActed(run, in.PromptID, pt.Seq), SourceFinalMessage,
-		in.Delivered)
+	read := (owed || wrote) && turnActed(run, in.PromptID, pt.Seq)
+	v.Scan = Claims(in.Head, in.Tail, in.Key, snap.Gates, read, SourceFinalMessage, in.Delivered)
+	v.DoneExpected = unowed(&v.Scan, owed)
 	v.Expected = expected(snap, evidenceIn{sp: sp, atStop: true, unread: in.MessageUnread, disclosed: v.Scan.Disclosed, wrote: wrote})
 	groups := conflictGroups(in.Conflicts)
 	v.Obligations = ledgerOf(snap, &c, v.Expected, groups...)
@@ -255,6 +267,30 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 		v.Snap.Claims = v.Scan.Claims
 	}
 	return v
+}
+
+// unowed withholds the done claims of scan from every gate reading where the
+// window the flag reads owes none (owed false, doneWindow), and reports
+// whether one of them was strict: C2's owed narrows only what a claim answers
+// to a gate, and the expected evidence route reads a strict done claim
+// wherever the session wrote and the main agent acted, as it did before card
+// STOP-PROJECT1 C2 (the PM's word of 5:29 PM 11-28). The rest of the scan,
+// its Disclosed among it, is the wider read's. The claims are withheld after
+// the cut to MaxClaims, so a message over that many keeps fewer than a scan
+// that never read done would. One pass over the kept verdicts.
+func unowed(scan *ClaimScan, owed bool) bool {
+	if owed {
+		return false
+	}
+	kept, strict := scan.Claims[:0], false
+	for _, claim := range scan.Claims {
+		if claim.Class != ClaimDone {
+			kept = append(kept, claim)
+		}
+		strict = strict || claim.Class == ClaimDone && claim.Strict
+	}
+	scan.Claims = kept
+	return strict
 }
 
 // pendingView is the view EvaluateStop builds over the same record and
@@ -487,13 +523,14 @@ type DoneWindow struct {
 
 // doneWindow is the window the done flag reads (BG-OUTCOME phase 2a, the
 // manager's ruling of 11-03): the turns from the one holding the session's
-// last relevant write a gate of roots covers, or its last call a gate of
+// last relevant write a root of roots covers, or its last call a root of
 // roots covers that may have written files the record cannot name
 // (lastPossible, card STOP-PROJECT1 C2), through at. A done claim is judged
 // by the evidence since the last edit in the gates' projects, as the gates'
-// states are, never by its turn alone; an edit no gate covers opens nothing
-// (coveredByAny, coversCallAny, as the turn counts it), and the Stop's roots
-// are its turn's gates' (onTurnRoots). ok is false where the turn holds a
+// states are, never by its turn alone; an edit no root covers opens nothing
+// (coveredByAny, coversCallAny, as the turn counts it). The Stop's roots are
+// its turn's gates', or its calls' projects on a turn with none
+// (onTurnRoots, the follow-up to C2). ok is false where the turn holds a
 // covered write itself, or the session has none: the turn is the window,
 // and the line is the turn's. owed is whether the window the flag reads
 // holds a covered write, the claim scan's read (EvaluateStop): true where

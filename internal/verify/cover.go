@@ -272,9 +272,19 @@ func markTurn(gates []GateState, projects []string) {
 // call of the turn ran in the project of (markTurn, card F2), so an edit only
 // a gate off the turn covers opens no window, and a masked call in another
 // worktree is not read into the turn's done line through one (the manager's
-// ruling of 11-03 09:3x; eng-4 9420). all is gateRoots': nil, every write,
-// stays nil; no gate of the turn is no root, so no write opens a window.
-func onTurnRoots(snap *Snapshot, all []string) []string {
+// ruling of 11-03 09:3x; eng-4 9420). A turn with no gate of its own reads
+// the projects of its calls instead (projects, turnProjects, as markTurn
+// reads them), so a write in one, named or not, opens the window as a
+// covered write does: a done claim's expected evidence is owed by the spec's
+// task, not by a gate (the PM's follow-up to card STOP-PROJECT1 C2, 11-28).
+// Never both: on a turn with a gate of its own, a write no such gate covers
+// leaves that gate green (gateStates), so a window it opened would read the
+// gate's earlier pass as "verified ... after the last edit" (the PM's word
+// of 5:29 PM 11-28); such a write stays out of the gated turn's line, as
+// shipped (STALE-COVER1). all is gateRoots': nil, every write, stays nil,
+// as does a turn with no gate of its own whose projects are not known
+// (projects nil), fail closed. O(G x R).
+func onTurnRoots(snap *Snapshot, all, projects []string) []string {
 	if all == nil {
 		return nil
 	}
@@ -284,7 +294,10 @@ func onTurnRoots(snap *Snapshot, all []string) []string {
 			roots = append(roots, g.root)
 		}
 	}
-	return roots
+	if len(roots) > 0 {
+		return roots
+	}
+	return projects
 }
 
 // maxProjectKeys bounds projectKeys: a run whose gate runs name more
