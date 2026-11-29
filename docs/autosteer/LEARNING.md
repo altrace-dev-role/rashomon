@@ -160,7 +160,7 @@ So a lesson that comes from a review is tested where reviews happen: on the next
 
 ### 4.2 Beyond operational failures (question A)
 
-The core treats a kind as a plug-in with three functions:
+The core treats a kind as a plug-in with two functions:
 
 ```go
 // package episode
@@ -168,11 +168,13 @@ type KindRule interface {
     Kind() Kind
     // Opportunity: the step gives the session the chance to make this mistake.
     Opportunity(k Key, s StepView) bool
-    // Recurrence: the step is this mistake again.
-    Recurrence(k Key, s StepView) bool
 }
 func Register(r KindRule)
 ```
+
+Recurrence needs no function of its own. For every kind it is the same test: the kind's detector,
+run over the window, emits an episode whose key equals `k` (same `V` and `FPV`), at a seq after the
+trigger. A kind is then fully defined by its detector and its `Opportunity` (section 4.4).
 
 The miner groups episodes by key, the label rule dispatches on the kind's rule, and the brief ranks
 lessons by key. None of them change when a kind is added.
@@ -196,6 +198,47 @@ the later line. With no baseline, which is a program's first run, no line is exc
 It is stateless and order-free, and it means the same thing on any machine. Keys are computed when
 mining and never frozen into storage. The baseline is rebuilt at mining time from the session log,
 fed oldest first.
+
+### 4.4 Opportunity and recurrence for each kind (from the review on #379)
+
+Each predicate is written in the key's fields. "An act matching `K.Act`" means the same class,
+program and verb; "in `K.Scope`" means a path under `K.Scope.Dir` with extension `K.Scope.Ext`.
+Recurrence is always the detector re-emitting `K` (section 4.2). The column says what that means
+for the kind.
+
+| Kind | Opportunity (preventive) | Recurrence: the detector emits `K` again when |
+|---|---|---|
+| `act_failure` | An act matching `K.Act` in `K.Scope` | That act fails with fingerprint `K.FP` |
+| `check_regression` | An edit in `K.Scope` | An act matching `K.Act` passed, an edit in `K.Scope` followed, and `K.Act` then failed with `K.FP` |
+| `correction` | An act matching `K.Act` in `K.Scope` (the act a correction would be filed under) | A correction of kind `K.Detail` (interrupt, reject, block or pushback) follows such an act |
+| `self_revert` | An edit in `K.Scope` | An edit's new text equals an earlier edit's old text, in scope (old and new text compared, not a content hash) |
+| `retry_loop` | A failure of an act matching `K.Act` in `K.Scope` | The same tool with the same raw input repeats after the same failure, twice or more |
+| `unbacked_claim` | A turn with an edit in `K.Scope` ends | That turn ends with a done claim and no check after its last edit (the verifier's reading) |
+
+Choices behind the rows:
+
+- **The check of `check_regression` is `K.Act` itself**: the command that passed and then failed in
+  the episode. A transcript names no gate, and none is needed, because the key already holds the
+  act.
+- **The opportunity of `check_regression` is the edit, not the edit plus the run.** An edit with no
+  run of `K.Act` after it is still an opportunity. The share of opportunities followed by a run of
+  `K.Act` before the window ends is the **check rate**, and section 8.2's avoidance flag reads it.
+- **The opportunity of a correction is the full act, not its class.** Recurrence is key equality, and
+  the key holds the full act, so a wider opportunity would count acts that can never recur as this
+  key.
+- **"Identical" in `retry_loop` lives in the detector, not the key.** The key holds the kind of act;
+  the detector compares raw input. So recurrence is computed by running the detector over the
+  window, and `StepView` carries the window, not one step.
+- **Self-revert follows the detector** (old and new text), replacing the first draft's content hash.
+
+**The corrective mode** keeps its own stratum. A corrective lesson is delivered at the first failure
+matching `K`, and its opportunity is the next act matching `K.Act` after delivery. Recurrence is the
+same test as above, over the rest of the window. Preventive and corrective pairs are labelled,
+estimated and reported separately, and never pooled (section 8.2).
+
+**Where these live.** This table is the specification. PR 6 lands the five session kinds' rules in
+the `KindRule` registry, with a pin test written from this table, red first. `unbacked_claim`'s rule
+registers with `trace/record` (PR 4), or with PR 6 if that lands later.
 
 ## 5. Lessons
 
@@ -246,8 +289,8 @@ As in v1:
 
 - **Moments.** Notes reach the model mid-turn only through additionalContext after PostToolUse,
   after PostToolUseFailure (from 2.1.304), and with a prompt typed into a running turn.
-- **Modes.** A preventive lesson is delivered at the first opportunity signal; a corrective one at
-  the first matching failure.
+- **Modes.** A preventive lesson is delivered at the kind's first opportunity (section 4.4); a
+  corrective one at the first failure matching its key.
 - **Matching** is a pure `learn.Trigger`, and delivery goes through `steer.Route`.
 
 New in v2:
@@ -282,8 +325,8 @@ SessionEnd is recorded, or when it has been idle for 24 hours. Only closed pairs
 
 Over the window:
 
-- **Recurrence** (the kind's `Recurrence` holds): `refuted`.
-- **Else an opportunity** (the kind's `Opportunity` holds after a trigger): `confirmed`.
+- **Recurrence** (the kind's detector emits the lesson's key after the trigger; section 4.2): `refuted`.
+- **Else an opportunity** (the kind's `Opportunity` of section 4.4 holds after a trigger): `confirmed`.
 - **Else:** `unresolved`.
 
 The label **only moves up**: unresolved, then confirmed, then refuted. A row is appended at each Stop
@@ -327,16 +370,17 @@ match.
 For one lesson:
 
 - **Effect** = recurrence(holdout) − recurrence(treated), over closed pairs (intention to treat).
-- **Opportunity rate** is reported per arm beside it. If the treated opportunity rate is lower and
-  the key's act is a check (a command the repository runs with pass/fail, as `check_regression`
-  defines it), that is flagged as **avoidance harm**: the agent stopped running the check.
+- **Opportunity rate** is reported per arm beside it, and for `check_regression` so is the **check
+  rate** (section 4.4). If the treated check rate is lower, that is flagged as **avoidance harm**:
+  the agent stopped running the check.
 
 **Intervals** come from a cluster bootstrap that resamples developers (install keys), with
 repository strata kept. With fewer than 8 developers, the per-lesson interval is reported as "too
 few developers for an interval" rather than as a narrow one.
 
 **Pooled across lessons** (the feature-level answer), the estimate is the stratified difference,
-with the same bootstrap.
+with the same bootstrap, computed separately for each mode. Preventive and corrective lessons are
+never pooled together.
 
 ### 8.3 Decisions
 
@@ -428,9 +472,14 @@ with me; section 11 says what they need to show.
 |---|---|---|
 | Task completion | The session's last turn ends with no human correction in its last 3 turns, and every check run after its last edit passed | −5 points |
 | Wall time per turn | From prompt to Stop | +10% |
-| Tokens per session | From the transcript's usage fields (the adapter gains `Step.Usage`) | +10% |
+| Tokens per session | From the transcript's usage fields (the adapter gains `Step.Usage`), each message id counted once | +10% |
 | Tool calls per turn | — | +10% |
 | Human corrections per session | Correction episodes | +0 (no increase) |
+
+Claude Code writes one model message as several assistant records with the same message id and the
+same usage numbers, so a sum over records counts a message once per record (up to about three times
+in Karthik's sessions, varying by session). The adapter sets `Step.Usage` on the first record of
+each message id only, with a test of a message split across three records.
 
 A lesson or a note pattern whose effect is positive but breaks a guardrail is flagged, never
 promoted silently.
@@ -469,7 +518,8 @@ This is a retrieval problem:
 
 The session graph is one fold over the trace, `Fold(steps) Frontier`, and the existing
 `session.Frontier` type is its output. At the root is the person's intent: the first line with
-`OriginPerson`. Under it:
+`OriginPerson`, a queued prompt included. A hook-written summary (origin unknown) never becomes the
+root. A compaction does not pick the root again: the fold carries it across the boundary. Under it:
 
 - the person's standing instructions;
 - open tasks (the adapter maps an agent's plan or todo tool to neutral plan items);
@@ -479,7 +529,9 @@ The session graph is one fold over the trace, `Fold(steps) Frontier`, and the ex
 
 It is re-emitted as the continuity briefing after a compaction. The team's first version is fixed
 rules behind that one function, with a labelled set and a measured rate of false lines; mine is
-measured against it on the same set.
+measured against it on the same set. The labelled set holds a session of each opening shape: a first
+prompt typed while the agent works (queued), a compaction with the client's summary, and a
+compaction with a hook-written one.
 
 ## 14. The experiment (sized from the replay benchmark)
 
@@ -499,7 +551,7 @@ answer and the offline fit carry the question.
 
 | Package | State | Holds |
 |---|---|---|
-| `internal/trace` | built (#381) | Steps, origin, signals, denials, tool errors, content fields (#382); gains `Usage` |
+| `internal/trace` | built (#381) | Steps, origin, signals, denials, tool errors, content fields (#382); gains `Usage`, taken once per message id |
 | `internal/trace/claudecode` | built | The one Claude Code reader; `Read`, `ReadContent` |
 | `internal/trace/record` | PR 4 | Steps from the record and the session log |
 | `internal/episode` | built (#382) | Detectors, keys, fingerprints; gains `KindRule` and the registry |
@@ -524,7 +576,7 @@ The tripwires stay:
 | 3 | `learn replay` (benchmark, labelling export and scoring) | next | A new read-only command, like `audit`; no consent change |
 | 4 | **The release-level consent PR**: session-log wiring, `trace/record`, every learning file of section 10, source readers, the hooks covariate, purge rows, the secret check, the consent text | Needs the version number from Karthik | Stores content; asks for consent once |
 | 5 | Miner with marks; `learn mine` | after 3 and 4 | Offline |
-| 6 | `learned-fact/2`, label row v3, `KindRule` registry | after 2 | Pure; pin test red first |
+| 6 | `learned-fact/2`, label row v3, `KindRule` registry with the five session kinds of section 4.4 | after 2 | Pure; pin test red first |
 | 7 | Trigger delivery, per-pair arms, held-back charging, compaction re-delivery | after 5 and 6 | Notes change |
 | 8 | Stop and SessionEnd writer call | Karthik's | — |
 | 9 | Effects, cluster bootstrap, the offline fit, tier rules, `learn report` | after 6 | Offline |
