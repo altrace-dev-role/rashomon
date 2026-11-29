@@ -44,7 +44,10 @@ type line struct {
 		Prompt    json.RawMessage `json:"prompt"`
 		IsMeta    bool            `json:"isMeta"`
 		HumanTurn bool            `json:"humanTurn"`
-		Origin    origin          `json:"origin"`
+		// CommandMode is "task-notification" for a task's notice, at every
+		// version, including those that write no origin mark on it.
+		CommandMode string `json:"commandMode"`
+		Origin      origin `json:"origin"`
 	} `json:"attachment"`
 	Message struct {
 		Content json.RawMessage `json:"content"`
@@ -210,6 +213,8 @@ func queued(l *line, base trace.Step, fn func(trace.Step)) {
 	switch {
 	case a.Origin.Kind != "":
 		base.Origin = originKind(a.Origin.Kind)
+	case a.CommandMode == "task-notification":
+		base.Origin = trace.OriginMachine
 	case a.HumanTurn:
 		base.Origin = trace.OriginPerson
 	}
