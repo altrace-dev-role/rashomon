@@ -2,6 +2,7 @@ package verify
 
 import (
 	"cmp"
+	"slices"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/shape"
@@ -106,10 +107,12 @@ type InferredGate struct {
 // Turn; Programs maps each gate of Snap to its last run's program word or runner's name ("" when
 // the record names none); Index is the index EvaluateStop was given, or a new
 // one under the project key, observed in place when the key is set; Scan is
-// the final message's claims against Snap's gates. Snap.Claims is Scan.Claims
+// the final message's claims against Snap's gates. Snap.Claims is the
+// scan's claims as Claims gave them, before unowed withholds a done claim,
 // when the recording is complete, so the checkpoint keeps the verdicts the
-// next prompt reads (D90); an incomplete record speaks no verdict (2.2.5,
-// Silence).
+// next prompt reads (D90) and keeps a done claim on a complete Stop whether
+// the gates or the expected evidence route read it; an incomplete record
+// speaks no verdict (2.2.5, Silence).
 type StopView struct {
 	Snap    Snapshot
 	Summary Summary
@@ -190,7 +193,8 @@ type StopView struct {
 	// reads owes no gate a claim, but the session wrote and the main agent
 	// acted, where a done claim was read before card STOP-PROJECT1 C2 (the
 	// PM's word of 5:29 PM 11-28). Recap's unmetExpected and DoneEvidence
-	// read it beside the scan; no gate reading does.
+	// read it beside the scan; no gate reading does. The checkpoint keeps
+	// the claim all the same (Snap.Claims).
 	DoneExpected bool
 	// Owed is each gate of the turn a claim reads other than green, with
 	// the files and calls in its project over the turn (owedGates, card
@@ -283,6 +287,12 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	wrote := WroteRelevant(run, pt.Seq)
 	read := (owed || wrote) && turnActed(run, in.PromptID, pt.Seq)
 	v.Scan = Claims(in.Head, in.Tail, in.Key, snap.Gates, read, SourceFinalMessage, in.Delivered)
+	// The record keeps every claim the scan read. unowed filters Scan in
+	// place, so where it may withhold one the record takes a copy first.
+	recorded := v.Scan.Claims
+	if !owed {
+		recorded = slices.Clone(recorded)
+	}
 	v.DoneExpected = unowed(&v.Scan, owed)
 	v.Expected = expected(snap, evidenceIn{sp: sp, atStop: true, unread: in.MessageUnread, disclosed: v.Scan.Disclosed, wrote: wrote})
 	groups := conflictGroups(in.Conflicts)
@@ -295,7 +305,7 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	turnRows, cut := turnObligations(snap, &c, run, in.PromptID, in.Root, in.UnitOf)
 	v.Obligations, v.UnitRowsCut = append(v.Obligations, turnRows...), cut
 	if snap.Recording == Complete {
-		v.Snap.Claims = v.Scan.Claims
+		v.Snap.Claims = recorded
 	}
 	return v
 }
@@ -308,7 +318,9 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 // STOP-PROJECT1 C2 (the PM's word of 5:29 PM 11-28). The rest of the scan,
 // its Disclosed among it, is the wider read's. The claims are withheld after
 // the cut to MaxClaims, so a message over that many keeps fewer than a scan
-// that never read done would. One pass over the kept verdicts.
+// that never read done would. One pass over the kept verdicts. It filters
+// scan.Claims in place, over the same array, so EvaluateStop copies the
+// claims first where owed is false: the record keeps what this withholds.
 func unowed(scan *ClaimScan, owed bool) bool {
 	if owed {
 		return false

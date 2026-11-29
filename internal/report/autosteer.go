@@ -36,7 +36,11 @@ type Autosteer struct {
 	// expected kinds, and it reads a claim no gate checked as backed (D79), so
 	// a verified row, a silent sentence or a claim no gate checked lists a
 	// claim the Stop said nothing of, and an unmet kind flags a Stop that
-	// lists none. No record keeps the flag's decision. Null with no Stop
+	// lists none. A strict done claim only the expected evidence route read
+	// (verify.StopView.DoneExpected) is listed too, with its verdict over the
+	// turn's gates: where a required gate off the turn reads not green, the
+	// line shows no_gate_known while recap.DoneBacked reads the claim
+	// unbacked. No record keeps the flag's decision. Null with no Stop
 	// replayed.
 	// ClaimsOmitted is the verdicts the checkpoint did not keep (past
 	// verify.MaxClaims), which no list here holds.
