@@ -1038,29 +1038,24 @@ func seqOf(g *verify.GateState) string {
 	return strconv.FormatInt(g.LastRun.Seq, 10)
 }
 
-// changedAfterNames is the most files changedAfter names.
+// changedAfterNames is the most files changedAfter and ignoredAfter name
+// (fileNames).
 const changedAfterNames = 3
 
 // changedAfter is the check by file state's clause (item 10): how many of
-// the project's listed files changed or went after the gate's green run,
-// naming up to changedAfterNames of the changed, in path order; a file gone
-// has no name.
+// the project's listed files changed after the gate's green run, naming up
+// to changedAfterNames of them in path order (fileNames: one the path slot
+// refuses is counted and not named), then how many went, which have no
+// name. It is ignoredAfter's shape, so each name stands beside its count
+// (TREENAME1). Where none changed, how many went after it.
 func changedAfter(g *verify.GateState) string {
 	n, gone := len(g.TreeChanged), g.TreeGone
-	var s string
-	switch {
-	case n > 0 && gone > 0:
-		s = fileCount(n) + " changed and " + strconv.Itoa(gone) + " removed after that"
-	case n > 0:
-		s = fileCount(n) + " changed after that"
-	default:
-		s = fileCount(gone) + " removed after that"
+	if n == 0 {
+		return fileCount(gone) + " removed after that"
 	}
-	if n > 0 {
-		s += ": " + strings.Join(g.TreeChanged[:min(n, changedAfterNames)], ", ")
-		if n > changedAfterNames {
-			s += " and " + strconv.Itoa(n-changedAfterNames) + " more"
-		}
+	s := fileCount(n) + " changed after that" + fileNames(g.TreeChanged)
+	if gone > 0 {
+		s += "; " + strconv.Itoa(gone) + " removed"
 	}
 	return s
 }
@@ -1071,6 +1066,28 @@ func fileCount(n int) string {
 		return "1 file"
 	}
 	return strconv.Itoa(n) + " files"
+}
+
+// fileNames is ": " and the first changedAfterNames of paths in their
+// order, then "and N more" for the rest. Of those first names, one the
+// path slot's shape rules refuse (ValidateShape: a byte outside its set) is
+// counted and not named, so no name puts a byte the slot does not admit on
+// the terminal (TREENAME1). "" where none is named.
+func fileNames(paths []string) string {
+	var names []string
+	for _, p := range paths[:min(len(paths), changedAfterNames)] {
+		if slot.Path(p).ValidateShape() == nil {
+			names = append(names, p)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	s := ": " + strings.Join(names, ", ")
+	if k := len(paths) - len(names); k > 0 {
+		s += " and " + strconv.Itoa(k) + " more"
+	}
+	return s
 }
 
 // folderCount is n folders with its noun in number.
@@ -1173,19 +1190,7 @@ func (t gateSet) ignoredAfter(g *verify.GateState) string {
 	if n == 0 {
 		return ignoredFiles(gone) + " removed" + after
 	}
-	s := ignoredFiles(n) + " changed" + after
-	var names []string
-	for _, p := range g.TreeIgnored[:min(n, changedAfterNames)] {
-		if slot.Path(p).Validate() == nil {
-			names = append(names, p)
-		}
-	}
-	if len(names) > 0 {
-		s += ": " + strings.Join(names, ", ")
-		if n > len(names) {
-			s += " and " + strconv.Itoa(n-len(names)) + " more"
-		}
-	}
+	s := ignoredFiles(n) + " changed" + after + fileNames(g.TreeIgnored)
 	if gone > 0 {
 		s += "; " + strconv.Itoa(gone) + " removed"
 	}
