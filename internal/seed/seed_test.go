@@ -9,6 +9,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
 // tx builds one transcript, line by line, in the shape Claude Code 2.1.280
@@ -227,7 +230,7 @@ func TestSEED1a_OnlyATestRunnerIsATestRun(t *testing.T) {
 		"golangci-lint run": cBuildRun, "mypy .": cBuildRun, "pip-audit": cBuildRun,
 	} {
 		in, _ := json.Marshal(map[string]any{"command": cmd})
-		if got := classOf("Bash", in); got != want {
+		if got := classOf(&trace.CallStep{Tool: "Bash", Class: trace.ActExec, Input: in}); got != want {
 			t.Errorf("%q is %q, want %q", cmd, got.text(), want.text())
 		}
 	}
@@ -343,5 +346,18 @@ func TestSEED1b_NothingRecurs(t *testing.T) {
 	}
 	if empty := Card(New().Summary(), 14); empty != "rashomon audit: no Claude Code sessions in the last 14 days on this machine.\n" {
 		t.Errorf("empty card %q", empty)
+	}
+}
+
+// TestSEED1a_ALineTooLongToReadIsCounted: the card's Unread holds the lines
+// the transcript reader stepped over for their length.
+func TestSEED1a_ALineTooLongToReadIsCounted(t *testing.T) {
+	long := `{"type":"user","message":{"content":"` + strings.Repeat("x", report.TranscriptMaxLine) + `"}}`
+	tl := New()
+	if err := tl.Read(strings.NewReader(long+"\n"+sessionA(t).text()), "p1", false); err != nil {
+		t.Fatal(err)
+	}
+	if s := tl.Summary(); s.Unread != 1 || s.Sessions != 1 {
+		t.Errorf("unread %d sessions %d, want 1 and 1", s.Unread, s.Sessions)
 	}
 }
