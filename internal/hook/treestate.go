@@ -246,13 +246,16 @@ const stopWalkBudget = 2 * time.Second
 // use id (verify.Point.State). A table gone, of another root, or whose rows
 // are not its record's digest (Digest, both sections) has no entry, and a
 // walk that is no table gives nil: each reads as the record alone. Only the
-// deciding rows are compared (treestate.Changed): a file git ignores decides
-// nothing here. Where the run's walk and this
-// one skipped other folders, only a file read at both decides: a row one
-// walk holds and the other does not may lie in a folder the other did not
-// read. An entry with a skipped folder and nothing changed decides as no
-// entry, and its count reaches the words (verify gates.go). It walks only
-// where a table of the session's is on disk.
+// deciding rows decide (treestate.Changed). The rows set aside, the files git
+// ignores, are compared too (treestate.AsideChanged), by the same walk, and
+// only named (StateVerdict.IgnoredChanged): they decide nothing. Where the
+// run's walk and this one skipped other folders, only a file read at both
+// decides: a row one walk holds and the other does not may lie in a folder
+// the other did not read, while a row one walk set aside and the other
+// holds deciding was read at both, and decides (treestate.Changed). An
+// entry with a skipped folder and nothing changed decides as no entry, and
+// its count reaches the words (verify gates.go). It walks only where a
+// table of the session's is on disk.
 //
 // Each entry carries the call_state of the record whose digest its table
 // matched (StateVerdict.CallSame), and the second value is the session's tree
@@ -304,14 +307,17 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 			continue
 		}
 		other := !slices.Equal(then.Skipped, w.Skipped)
-		changed, gone := treestate.Changed(then.Table, w, other)
+		changed, gone := treestate.Changed(then, w, other)
+		ignored, ignoredGone := treestate.AsideChanged(then, w, other)
 		out[e.id] = verify.StateVerdict{
-			Changed:    changed,
-			Gone:       gone,
-			Skipped:    treestate.Unread(then.Skipped, w.Skipped),
-			SkippedRun: len(then.Skipped),
-			SkippedNow: len(w.Skipped),
-			CallSame:   e.same,
+			Changed:        changed,
+			Gone:           gone,
+			IgnoredChanged: ignored,
+			IgnoredGone:    ignoredGone,
+			Skipped:        treestate.Unread(then.Skipped, w.Skipped),
+			SkippedRun:     len(then.Skipped),
+			SkippedNow:     len(w.Skipped),
+			CallSame:       e.same,
 		}
 	}
 	return out, listedOf(verify.TreeTargets(run), root, w)

@@ -1,6 +1,7 @@
 package recap
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -185,7 +186,9 @@ func text(b []byte, sp jsonscan.Span) string {
 // ValueLine renders the turn's value line from the Stop view, or "" for
 // RowNone, which prints nothing. Its state line names fewer gates while it is
 // over lineColumns and more than one is named; past that it prints whole
-// (D86). The clause fits the line by dropping detail (clause.go).
+// (D86). The clause fits the line by dropping detail (clause.go). The
+// git-ignored files take lines of their own under the state line
+// (ignoredLine), so the state line's words and fit read as without them.
 func ValueLine(v verify.StopView, im Impact, sessionID string, fromPlugin bool) string {
 	if v.Summary.Row == verify.RowNone {
 		return ""
@@ -196,6 +199,7 @@ func ValueLine(v verify.StopView, im Impact, sessionID string, fromPlugin bool) 
 	}
 	var b strings.Builder
 	b.WriteString(prefix + sentence + ".\n")
+	b.WriteString(ignoredLine(v))
 	if v.Summary.Row == verify.RowNoGate && untrustedOnly(v) {
 		b.WriteString(continuation() + "The spec is not trusted; review it, then run rashomon spec trust.\n")
 	}
@@ -1102,6 +1106,98 @@ func FileCheck(g verify.GateState) string {
 		return s + "; changes inside it are not seen"
 	}
 	return s + "; changes inside them are not seen"
+}
+
+// GitIgnoredChanges is the report's line for g's git-ignored files
+// (ignoredAfter), g named as GateName names it; "" for none.
+func GitIgnoredChanges(v verify.StopView, g verify.GateState) string {
+	return gateSet{programs: v.Programs}.ignoredAfter(&g)
+}
+
+// ignoredLine is the lines under the state line for the git-ignored files
+// (I5), one per green call whose check by file state read such a file as
+// changed or removed after it (GateState.TreeIgnored), in call order: the
+// earliest call's, and a later call's only where its reading names a file
+// no earlier reading does or counts a removed file, which has no name to
+// compare. Each line is its call's whole reading (ignoredAfter), naming the
+// first turn gate that passed in that call: the gates of one call read one
+// table. "" with none, and on a record that is not complete, whose sentence
+// names no gate (BareIncomplete reads as without it). The files decide
+// nothing (verify.StateVerdict.IgnoredChanged), so the lines are their own:
+// the state line, its fit and every other rider read as without them. The
+// done flag prints them under its sentence too (DoneFlag).
+func ignoredLine(v verify.StopView) string {
+	if v.Snap.Recording != verify.Complete {
+		return ""
+	}
+	t := turnGates(v)
+	var calls []*verify.GateState
+	for i := range t.gates {
+		if g := &t.gates[i]; t.ignoredAfter(g) != "" {
+			calls = append(calls, g)
+		}
+	}
+	slices.SortStableFunc(calls, func(a, b *verify.GateState) int { return cmp.Compare(a.LastGreen.Seq, b.LastGreen.Seq) })
+	var b strings.Builder
+	named := map[string]bool{}
+	for k, g := range calls {
+		if k > 0 && g.LastGreen.Seq == calls[k-1].LastGreen.Seq {
+			continue
+		}
+		fresh := k == 0 || g.TreeIgnoredGone > 0
+		for _, p := range g.TreeIgnored {
+			fresh = fresh || !named[p]
+			named[p] = true
+		}
+		if fresh {
+			b.WriteString(continuation() + t.ignoredAfter(g) + ".\n")
+		}
+	}
+	return b.String()
+}
+
+// ignoredAfter is the clause for g's git-ignored files (I5): how many
+// changed, up to changedAfterNames of them named in path order and "and N
+// more", then how many were removed, which have no name; after g as the
+// line names it, "passed" for every green run, and its call, since no call
+// stands beside the clause for "that" to point at. Of the first
+// changedAfterNames names, one the path slot refuses (slot.Path: a byte
+// outside its set, a secret's shape) is counted and not named. "" for
+// none, and where g has no green run.
+func (t gateSet) ignoredAfter(g *verify.GateState) string {
+	n, gone := len(g.TreeIgnored), g.TreeIgnoredGone
+	if (n == 0 && gone == 0) || g.LastGreen == nil {
+		return ""
+	}
+	after := " after " + t.name(g) + " passed (call " + strconv.FormatInt(g.LastGreen.Seq, 10) + ")"
+	if n == 0 {
+		return ignoredFiles(gone) + " removed" + after
+	}
+	s := ignoredFiles(n) + " changed" + after
+	var names []string
+	for _, p := range g.TreeIgnored[:min(n, changedAfterNames)] {
+		if slot.Path(p).Validate() == nil {
+			names = append(names, p)
+		}
+	}
+	if len(names) > 0 {
+		s += ": " + strings.Join(names, ", ")
+		if n > len(names) {
+			s += " and " + strconv.Itoa(n-len(names)) + " more"
+		}
+	}
+	if gone > 0 {
+		s += "; " + strconv.Itoa(gone) + " removed"
+	}
+	return s
+}
+
+// ignoredFiles is n git-ignored files with the noun in number.
+func ignoredFiles(n int) string {
+	if n == 1 {
+		return "1 git-ignored file"
+	}
+	return strconv.Itoa(n) + " git-ignored files"
 }
 
 // filesEdited is the count slot with its noun in number (D88).

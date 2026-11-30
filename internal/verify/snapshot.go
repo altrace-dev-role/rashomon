@@ -320,6 +320,14 @@ type GateState struct {
 	// and the checkpoint keeps the reason alone.
 	TreeChanged []string `json:"-"`
 	TreeGone    int      `json:"-"`
+	// TreeIgnored names the git-ignored files that the check by file state
+	// reads as new or changed since the green last run ended, in path order,
+	// and TreeIgnoredGone counts those removed (StateVerdict.IgnoredChanged
+	// and IgnoredGone), whatever the gate's state: no state, reason or claim
+	// reads them. In memory only, as TreeChanged is: the recap's lines and
+	// the report's name them.
+	TreeIgnored     []string `json:"-"`
+	TreeIgnoredGone int      `json:"-"`
 
 	// stateClears: the check by file state read every listed file as the
 	// green last run's call left them (item 10), and no unnamed write landed

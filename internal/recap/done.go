@@ -23,7 +23,9 @@ const noRunSentence = "no test or build run is recorded for this turn"
 // no_gate_known is no state and does not fire it: a claim no gate speaks to
 // contradicts nothing (D79), as steer's claim kinds read it. A strict done
 // claim with an expected evidence kind unmet fires it too, on any row (card
-// 3.3, Gate B 1), and each unmet kind's sentence follows the row's.
+// 3.3, Gate B 1), and each unmet kind's sentence follows the row's. The
+// git-ignored files' lines follow the sentence, as they follow the value
+// line's state line (ignoredLine), so the flag carries them too.
 func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, bool) {
 	v, unmet, quiet := doneRead(v)
 	if quiet {
@@ -41,7 +43,7 @@ func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, boo
 			return "", false
 		}
 	}
-	head := prefix + doneLead + s + "." + expectedClause(unmet) + "\n" + owedLines(v) + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
+	head := prefix + doneLead + s + "." + expectedClause(unmet) + "\n" + owedLines(v) + ignoredLine(v) + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
 	tail := pointer(sessionID, fromPlugin)
 	return head + conflictLines(v, fromPlugin, head+tail) + tail, true
 }

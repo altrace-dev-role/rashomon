@@ -141,14 +141,24 @@ func TreeTargets(run *store.Run) []TreeTarget {
 // call's PreToolUse kept being the table's, so the call moved no listed file;
 // false where the record has no call_state, or another word. The vouch reads
 // it (vouchOf), and nothing else does.
+//
+// IgnoredChanged and IgnoredGone are Changed and Gone over the git-ignored
+// files, the rows both walks set aside (treestate.AsideChanged): a file
+// that crossed between the sections is counted by Changed and Gone alone.
+// They decide nothing: Same, the state rows and the vouch never read them;
+// the turn line, the done flag and the report name them
+// (GateState.TreeIgnored).
 type StateVerdict struct {
 	Changed                         []string
 	Gone                            int
+	IgnoredChanged                  []string
+	IgnoredGone                     int
 	Skipped, SkippedRun, SkippedNow int
 	CallSame                        bool
 }
 
-// Same reports a reading with no file changed and none gone.
+// Same reports a reading with no file changed and none gone. It reads the
+// deciding rows alone: IgnoredChanged and IgnoredGone are not read.
 func (s StateVerdict) Same() bool { return len(s.Changed) == 0 && s.Gone == 0 }
 
 // stateAt is the point's verdict for the run with tool use id id, false

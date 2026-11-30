@@ -663,39 +663,66 @@ func Equal(a, b Table) bool { return slices.Equal(a, b) }
 // and no count: where the two walks skipped other folders, a row one holds
 // and the other does not may be a file in a folder the other did not read,
 // so it decides nothing, while a file read at both walks is named truly
-// whatever was skipped. It reads the deciding rows alone (then, a decoded
-// Table, and now.Table): a file set aside at either walk is not compared
-// here, and a file set aside at one walk and deciding at the other reads as
-// gone from or new to the deciding rows.
-func Changed(then Table, now Walked, bothOnly bool) (changed []string, gone int) {
+// whatever was skipped. It compares the deciding rows (then.Table and
+// now.Table); a file both walks set aside is AsideChanged's. A file one
+// walk set aside and the other holds deciding was read at both walks, so
+// it reads as gone from or new to the deciding rows whatever bothOnly says.
+// With no row set aside at either walk, bothOnly alone decides a row one
+// side holds.
+func Changed(then, now Walked, bothOnly bool) (changed []string, gone int) {
+	return rowsChanged(then.Table, now.Table, now.Rels,
+		func(k Key) bool { return !bothOnly || holds(now.Aside, k) },
+		func(k Key) bool { return !bothOnly || holds(then.Aside, k) })
+}
+
+// AsideChanged is Changed over the rows set aside (Walked.Aside): then's,
+// read back from a table, against now's, named by now.AsideRels, in path
+// order and with the same bothOnly. A row only one side holds whose key the
+// other walk's deciding rows hold is a file that crossed between the
+// sections (a rule added or dropped, or the decision refused at one walk
+// only): Changed reads it as gone from or new to the deciding rows, and here
+// it reads as nothing, so no file is said to change or go where only its
+// section did. The answer decides nothing
+// (verify.StateVerdict.IgnoredChanged).
+func AsideChanged(then, now Walked, bothOnly bool) (changed []string, gone int) {
+	return rowsChanged(then.Aside, now.Aside, now.AsideRels,
+		func(k Key) bool { return !bothOnly && !holds(now.Table, k) },
+		func(k Key) bool { return !bothOnly && !holds(then.Table, k) })
+}
+
+// rowsChanged is the merge of then against now, now's rows named by rels:
+// a row only then holds counts as gone where goneRow reports its key, one
+// only now holds is named where newRow reports its key, and a row both
+// hold is named where its size or time differs.
+func rowsChanged(then, now Table, rels []string, goneRow, newRow func(Key) bool) (changed []string, gone int) {
 	i, j := 0, 0
-	for i < len(then) || j < len(now.Table) {
+	for i < len(then) || j < len(now) {
 		switch {
-		case j == len(now.Table):
-			if !bothOnly {
+		case j == len(now):
+			if goneRow(then[i].Key) {
 				gone++
 			}
 			i++
 		case i == len(then):
-			if !bothOnly {
-				changed = append(changed, now.Rels[j])
+			if newRow(now[j].Key) {
+				changed = append(changed, rels[j])
 			}
 			j++
 		default:
-			switch c := bytes.Compare(then[i].Key[:], now.Table[j].Key[:]); {
+			switch c := bytes.Compare(then[i].Key[:], now[j].Key[:]); {
 			case c < 0:
-				if !bothOnly {
+				if goneRow(then[i].Key) {
 					gone++
 				}
 				i++
 			case c > 0:
-				if !bothOnly {
-					changed = append(changed, now.Rels[j])
+				if newRow(now[j].Key) {
+					changed = append(changed, rels[j])
 				}
 				j++
 			default:
-				if then[i] != now.Table[j] {
-					changed = append(changed, now.Rels[j])
+				if then[i] != now[j] {
+					changed = append(changed, rels[j])
 				}
 				i++
 				j++
@@ -704,6 +731,12 @@ func Changed(then Table, now Walked, bothOnly bool) (changed []string, gone int)
 	}
 	slices.Sort(changed)
 	return changed, gone
+}
+
+// holds reports whether t, in key order, has a row whose key is k.
+func holds(t Table, k Key) bool {
+	_, found := slices.BinarySearchFunc(t, k, func(r Row, want Key) int { return bytes.Compare(r.Key[:], want[:]) })
+	return found
 }
 
 // Unread counts the folders a or b skipped, each once: two walks' Skipped,

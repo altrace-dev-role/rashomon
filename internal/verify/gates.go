@@ -425,6 +425,9 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		if g.Reason == TreeChangedReason {
 			g.TreeChanged, g.TreeGone = f.state.Changed, f.state.Gone
 		}
+		// Named whatever the state, after the state is set: nothing above
+		// reads them (I5).
+		g.TreeIgnored, g.TreeIgnoredGone = f.state.IgnoredChanged, f.state.IgnoredGone
 	}
 	g.LastWrite = lastWrite(f.counted)
 	g.WritersSinceGreen, g.WritersOmitted = writers(f.counted)

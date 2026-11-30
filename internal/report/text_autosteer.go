@@ -72,6 +72,13 @@ func writeStory(b *bytes.Buffer, sess Session) {
 				fmt.Fprintf(b, "    file check: %s\n", g.FileCheck)
 			}
 		}
+		// The git-ignored files after the folders: they decide nothing.
+		for _, g := range a.Gates {
+			if g.GitIgnoredChanges != "" && !slices.Contains(said, g.GitIgnoredChanges) {
+				said = append(said, g.GitIgnoredChanges)
+				fmt.Fprintf(b, "    file check: %s\n", g.GitIgnoredChanges)
+			}
+		}
 	}
 	if sf := sess.SilentFailures; sf.Fires {
 		fmt.Fprintf(b, "    account: the final message uses none of the %d failure words, and %d call%s failed\n",

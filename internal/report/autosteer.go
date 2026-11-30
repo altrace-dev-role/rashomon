@@ -86,6 +86,11 @@ type AutosteerGate struct {
 	// folder, how many and that a change inside one is not seen
 	// (recap.FileCheck); absent otherwise.
 	FileCheck string `json:"file_check,omitempty"`
+	// GitIgnoredChanges is, where git-ignored files changed or were removed
+	// after the gate's green last run, how many, up to three of their
+	// names, the gate and the call (recap.GitIgnoredChanges); absent
+	// otherwise. It decides nothing.
+	GitIgnoredChanges string `json:"git_ignored_changes,omitempty"`
 }
 
 // AutosteerNote is one note delivered to the agent: its steer line's id, the
