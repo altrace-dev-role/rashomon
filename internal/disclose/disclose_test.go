@@ -198,6 +198,11 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	if !s.TakeNotice(sessionID, store.LastIndexNoticeName("zz")) {
 		t.Fatal("TakeNotice took no last-index marker")
 	}
+	// The post's marker for a language whose reader placed an edited file
+	// in no unit.
+	if !s.TakeNotice(sessionID, store.OutsideNoticeName("zz")) {
+		t.Fatal("TakeNotice took no outside marker")
+	}
 	if _, err := store.RecordHarnessMismatch(root, "claude@cursor", sessionID, []string{"cursor_version"}, time.Now()); err != nil {
 		t.Fatalf("RecordHarnessMismatch: %v", err)
 	}
