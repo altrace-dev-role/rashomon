@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 )
@@ -25,8 +26,10 @@ type postLineRow struct {
 
 // postLineRows are the rows: an unclaimed kind's edit that raised nothing
 // (the steer step's exit before the route step), the same edit with a
-// joined finding (the exit after it), and an edit whose reader's
-// configuration step refused go.mod.
+// joined finding (the exit after it), an edit whose reader's
+// configuration step refused go.mod, and a .py edit its configured reader
+// placed in no unit (keptGate.outside), whose next edit is the same file,
+// since the line names the file.
 func postLineRows() []postLineRow {
 	plain := func(t *testing.T) *ovFix { return newOvFix(t, "1\n") }
 	return []postLineRow{{
@@ -71,6 +74,16 @@ func postLineRows() []postLineRow {
 		},
 		want: unreadLineOf(gopg.ManifestFile, "not a regular file", ".go"),
 		next: "pkg/b.go",
+	}, {
+		name: "outside_every_unit",
+		fix:  outsideFix,
+		post: func(f *ovFix, arm steer.Arm) []byte {
+			env := stEnv(0)
+			env.Arm = arm
+			return f.kindFlushed(ovSess, "toolu_a1", "tools/sub/a.py", "").Steer(env)
+		},
+		want: outsideLineOf("tools/sub/a.py", pylite.Name),
+		next: "tools/sub/a.py",
 	}}
 }
 
