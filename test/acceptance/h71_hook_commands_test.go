@@ -24,13 +24,23 @@ var (
 	recorderSubcommds = map[string]bool{"hook": true, "post": true, "probe": true, "recap": true}
 )
 
+// graphSyncHook is the one hook object the plugin runs rashomon's graph sync
+// with (FIRSTRUN1): the one rashomon hook outside recorderSubcommds, run in
+// the background as pgraph's writer is.
+var graphSyncHook = map[string]any{
+	"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/rashomon",
+	"args": []any{"graph", "sync", "-hook"}, "timeout": float64(90), "async": true,
+}
+
 // TestH71_PluginHooksRunOnlyTheRecorder: every hook the plugin declares is a
 // command, runs the plugin's own rashomon binary, and runs one of its hook
 // subcommands -- nothing else, and no key that could carry a prompt. The one
 // other hook allowed is the platform graph's writer exactly as
 // TestPW1b_ThePluginRunsTheWriterInTheBackground pins it (PW1b-ON-230): the
 // plugin's own pgraph launcher, `sync -hook`, in the background; async is a
-// key Claude Code acts on, so it is allowed on that hook alone.
+// key Claude Code acts on, so it is allowed on that hook and on rashomon's
+// own graph sync (FIRSTRUN1), which runs exactly as graphSyncHook: a hook
+// that runs `rashomon graph` any other way fails here.
 func TestH71_PluginHooksRunOnlyTheRecorder(t *testing.T) {
 	events := pluginHookEvents(t, func(event string, h map[string]any) {
 		if h["command"] == pgraphHook["command"] {
@@ -38,6 +48,14 @@ func TestH71_PluginHooksRunOnlyTheRecorder(t *testing.T) {
 			wb, _ := json.Marshal(pgraphHook)
 			if string(hb) != string(wb) {
 				t.Errorf("%s: the plugin runs pgraph as %s, want exactly %s", event, hb, wb)
+			}
+			return
+		}
+		if args, _ := h["args"].([]any); h["command"] == graphSyncHook["command"] && len(args) > 0 && args[0] == "graph" {
+			hb, _ := json.Marshal(h)
+			wb, _ := json.Marshal(graphSyncHook)
+			if string(hb) != string(wb) {
+				t.Errorf("%s: the plugin runs rashomon graph as %s, want exactly %s", event, hb, wb)
 			}
 			return
 		}
@@ -65,6 +83,53 @@ func TestH71_PluginHooksRunOnlyTheRecorder(t *testing.T) {
 	})
 	if len(events) == 0 {
 		t.Fatal("found no hooks in the plugin's hooks.json; the walk is not finding them")
+	}
+}
+
+// TestH71_GraphSyncRunsAloneAtSessionStartAndStop (FIRSTRUN1): rashomon's
+// graph sync runs from exactly two groups, SessionStart and Stop, neither
+// with a matcher, alone in each, as pgraph's writer does
+// (TestPW1b_ThePluginRunsTheWriterInTheBackground), so it starts no process
+// on a tool call. Break: add it to PreToolUse, give it a matcher, or put it
+// in another hook's group, and this fails.
+func TestH71_GraphSyncRunsAloneAtSessionStartAndStop(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join(moduleRoot, "plugin", "hooks", "hooks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Hooks map[string][]struct {
+			Matcher *string          `json:"matcher"`
+			Hooks   []map[string]any `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	wb, _ := json.Marshal(graphSyncHook)
+	found := map[string]string{}
+	for event, groups := range doc.Hooks {
+		for _, g := range groups {
+			for _, h := range g.Hooks {
+				if hb, _ := json.Marshal(h); string(hb) != string(wb) {
+					continue
+				}
+				if len(g.Hooks) != 1 {
+					t.Errorf("%s: graph sync shares its group with %d other hook(s), want it alone", event, len(g.Hooks)-1)
+				}
+				if _, again := found[event]; again {
+					t.Errorf("%s: graph sync runs from more than one group", event)
+				}
+				m := "(none)"
+				if g.Matcher != nil {
+					m = *g.Matcher
+				}
+				found[event] = m
+			}
+		}
+	}
+	if want := map[string]string{"SessionStart": "(none)", "Stop": "(none)"}; !mapsEqual(found, want) {
+		t.Errorf("graph sync runs from %v, want %v", found, want)
 	}
 }
 

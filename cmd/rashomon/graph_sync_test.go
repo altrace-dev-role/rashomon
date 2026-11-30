@@ -1,0 +1,316 @@
+package main
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/disclose"
+	"github.com/altrace-dev-role/rashomon/internal/graph"
+)
+
+// firstRunHeadA and firstRunHeadB are two detached HEADs: headCommit reads
+// .git/HEAD as a file, so a test repository needs no git.
+var (
+	firstRunHeadA = strings.Repeat("a", 40) + "\n"
+	firstRunHeadB = strings.Repeat("b", 40) + "\n"
+)
+
+// firstRunRepo is setupApp in a git root whose HEAD is head, a store root,
+// and the root's first-run record in that store, its folder made.
+func firstRunRepo(t *testing.T, head string) (root, st, rec string) {
+	t.Helper()
+	root = setupTree(t, setupApp, map[string]string{".git/HEAD": head})
+	st = t.TempDir()
+	rec = graph.FirstRunRecord(st, root)
+	if err := os.MkdirAll(filepath.Dir(rec), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return root, st, rec
+}
+
+// firstRunConfig writes setupConfig at root as a person would and is its
+// path.
+func firstRunConfig(t *testing.T, root string) string {
+	t.Helper()
+	cfg := setupPath(root)
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte(setupConfig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+// firstRunIndex runs graph index over dir and is the index's path, bytes
+// and file info, for setupSame.
+func firstRunIndex(t *testing.T, dir string) (string, []byte, os.FileInfo) {
+	t.Helper()
+	if _, err := setupRun(dir); err != nil {
+		t.Fatal(err)
+	}
+	idx := filepath.Join(dir, filepath.FromSlash(graph.GraphFile))
+	b, err := os.ReadFile(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return idx, b, fi
+}
+
+// firstRunHas fails the test unless p holds want; want "" means p is
+// absent.
+func firstRunHas(t *testing.T, p, want string) {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	switch {
+	case want == "" && !errors.Is(err, fs.ErrNotExist):
+		t.Errorf("%s is there (%q, %v), want it absent", p, b, err)
+	case want != "" && (err != nil || string(b) != want):
+		t.Errorf("%s holds %q, %v; want %q", p, b, err, want)
+	}
+}
+
+// TestFIRSTRUN1_SyncWritesTheFileOnceAndRecordsIt: in a git root with no
+// index and no configuration, the hook's step writes the inferred
+// configuration, indexes it and records the write as new. Once the person
+// removes .rashomon, the record stands for that choice and the next run
+// writes nothing. Break: drop the record's write, or the check of it.
+func TestFIRSTRUN1_SyncWritesTheFileOnceAndRecordsIt(t *testing.T) {
+	root, _, rec := firstRunRepo(t, firstRunHeadA)
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(setupPath(root)); err != nil {
+		t.Errorf("the first run wrote no configuration: %v", err)
+	}
+	if got := graph.FindIndex(root); got != root {
+		t.Errorf("the first run's index is at %q, want %q", got, root)
+	}
+	firstRunHas(t, rec, firstRunNew)
+	if err := os.RemoveAll(filepath.Dir(setupPath(root))); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	firstRunHas(t, setupPath(root), "")
+	if got := graph.FindIndex(root); got != "" {
+		t.Errorf("a run after the person removed .rashomon indexed %q", got)
+	}
+	firstRunHas(t, rec, firstRunNew)
+}
+
+// TestFIRSTRUN1_SyncRebuildsAtANewCommit: with an index at the root, a run
+// at the commit it was built at leaves it as it was, and a run after HEAD
+// moved builds it again at the new commit. Neither makes a record, which
+// is for a file a hook wrote. Break: drop the commit compare, or rebuild
+// on every run.
+func TestFIRSTRUN1_SyncRebuildsAtANewCommit(t *testing.T) {
+	root, _, rec := firstRunRepo(t, firstRunHeadA)
+	idx, b, fi := firstRunIndex(t, root)
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	setupSame(t, idx, b, fi)
+	head := filepath.Join(root, ".git", "HEAD")
+	if err := os.WriteFile(head, []byte(firstRunHeadB), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	want := firstRunHeadB[:12]
+	if _, h, err := graph.LoadFile(root); err != nil || h.Rev.Commit != want {
+		t.Errorf("after HEAD moved the index is at %q, %v; want %q", h.Rev.Commit, err, want)
+	}
+	firstRunHas(t, rec, "")
+}
+
+// TestFIRSTRUN1_SyncLeavesAnIndexAboveTheRoot: a git root inside a
+// directory that holds an index is that index's to cover. The run writes
+// no configuration at the root, records nothing and leaves the index as
+// it was. Break: drop syncRoot's default case.
+func TestFIRSTRUN1_SyncLeavesAnIndexAboveTheRoot(t *testing.T) {
+	top := setupTree(t, setupApp, map[string]string{".git/HEAD": firstRunHeadA})
+	idx, b, fi := firstRunIndex(t, top)
+	root := filepath.Join(top, "src", "app")
+	rec := graph.FirstRunRecord(t.TempDir(), root)
+	if err := os.MkdirAll(filepath.Dir(rec), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	firstRunHas(t, setupPath(root), "")
+	firstRunHas(t, rec, "")
+	setupSame(t, idx, b, fi)
+}
+
+// TestFIRSTRUN1_SyncIndexesAPersonsConfiguration: a configuration the
+// person wrote, with no index yet, is indexed as written, and no record is
+// made: the hook did not write that file, so no session start says it did.
+// Break: record every write, or skip a root that has a configuration.
+func TestFIRSTRUN1_SyncIndexesAPersonsConfiguration(t *testing.T) {
+	root, _, rec := firstRunRepo(t, firstRunHeadA)
+	cfg := firstRunConfig(t, root)
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := graph.FindIndex(root); got != root {
+		t.Errorf("the person's configuration is not indexed: index at %q, want %q", got, root)
+	}
+	firstRunHas(t, cfg, setupConfig)
+	firstRunHas(t, rec, "")
+}
+
+// TestFIRSTRUN1_TheLockLetsOneRunAtATime: a run takes the lock beside the
+// record, in a folder it makes; a second run is refused while the lock is
+// held, unlock removes it, a lock older than firstRunStale is an ended
+// run's and is taken over, and a fresh one another run holds is refused
+// and kept. Break: drop O_EXCL, the age check or the takeover.
+func TestFIRSTRUN1_TheLockLetsOneRunAtATime(t *testing.T) {
+	rec := filepath.Join(t.TempDir(), graph.FirstRunSubdir, "r")
+	lock := rec + graph.FirstRunLockExt
+	unlock, ok := firstRunLock(rec)
+	if !ok {
+		t.Fatal("the first run did not take a free lock")
+	}
+	if _, err := os.Lstat(lock); err != nil {
+		t.Errorf("the lock a run holds is not there: %v", err)
+	}
+	if _, ok := firstRunLock(rec); ok {
+		t.Error("a second run took the lock the first still holds")
+	}
+	unlock()
+	firstRunHas(t, lock, "")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-firstRunStale - time.Minute)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if unlock, ok = firstRunLock(rec); !ok {
+		t.Fatal("a run did not take over a lock older than firstRunStale")
+	}
+	unlock()
+	if err := os.WriteFile(lock, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := firstRunLock(rec); ok {
+		t.Error("a run took a fresh lock another run holds")
+	}
+	firstRunHas(t, lock, "x")
+}
+
+// TestFIRSTRUN1_TheLineIsShownOnce: the block's line shows at the first
+// session start after a hook wrote the file, from any folder of the
+// repository, and the record is marked shown first. With no record, after
+// that, and where the person has removed the file, no line shows. Break:
+// drop the mark, or the check that the file is still there.
+func TestFIRSTRUN1_TheLineIsShownOnce(t *testing.T) {
+	root, st, rec := firstRunRepo(t, firstRunHeadA)
+	cwd := filepath.Join(root, "src")
+	if got := firstRunLine(st, cwd); got != "" {
+		t.Errorf("with no record the line is %q, want none", got)
+	}
+	cfg := firstRunConfig(t, root)
+	if err := os.WriteFile(rec, []byte(firstRunNew), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := firstRunLine(st, cwd); got != firstRunText {
+		t.Errorf("the first session start after the write shows %q, want %q", got, firstRunText)
+	}
+	firstRunHas(t, rec, firstRunShown)
+	if got := firstRunLine(st, cwd); got != "" {
+		t.Errorf("the next session start shows %q again, want none", got)
+	}
+	if err := os.WriteFile(rec, []byte(firstRunNew), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := firstRunLine(st, cwd); got != "" {
+		t.Errorf("with the file removed the line is %q, want none", got)
+	}
+	firstRunHas(t, rec, firstRunNew)
+}
+
+// TestFIRSTRUN1_GitRootOf: the root is the nearest folder holding .git,
+// a directory or a worktree's file, and never the home directory, which a
+// hook does not index. Break: take only a .git directory, or drop the home
+// check.
+func TestFIRSTRUN1_GitRootOf(t *testing.T) {
+	root := setupTree(t, setupApp, map[string]string{".git/HEAD": firstRunHeadA})
+	if got, ok := gitRootOf(filepath.Join(root, "src", "app")); got != root || !ok {
+		t.Errorf("gitRootOf(src/app) = %q, %v; want %q, true", got, ok, root)
+	}
+	wt := setupTree(t, map[string]string{".git": "gitdir: ../elsewhere\n", "d/x.txt": ""})
+	if got, ok := gitRootOf(filepath.Join(wt, "d")); got != wt || !ok {
+		t.Errorf("gitRootOf in a worktree = %q, %v; want %q, true", got, ok, wt)
+	}
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
+	if got, ok := gitRootOf(filepath.Join(root, "src")); ok {
+		t.Errorf("gitRootOf under a home that holds .git = %q, true; want false", got)
+	}
+}
+
+// TestFIRSTRUN1_TheRecordsAreInTheInventory: the record and the lock of a
+// run are each covered by exactly one of the inventory's file rows, the
+// first-run row, so the consent screen names what the hook keeps. Break:
+// drop firstRunFiles from the inventory, or add a row that matches either.
+func TestFIRSTRUN1_TheRecordsAreInTheInventory(t *testing.T) {
+	root, st, rec := firstRunRepo(t, firstRunHeadA)
+	unlock, ok := firstRunLock(rec)
+	if !ok {
+		t.Fatal("the run did not take a free lock")
+	}
+	defer unlock()
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	inv, err := disclose.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := setupList(t, filepath.Dir(rec))
+	if len(names) != 2 {
+		t.Fatalf("the records folder holds %q, want the record and its lock", names)
+	}
+	want := graph.StoreDir + "/" + graph.FirstRunSubdir + "/*"
+	for _, name := range names {
+		if !graph.IsFirstRunName(name) {
+			t.Errorf("%q is not a first-run name", name)
+		}
+		rel, err := filepath.Rel(st, filepath.Join(filepath.Dir(rec), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel = filepath.ToSlash(rel)
+		var rows []string
+		for _, r := range inv.Files {
+			glob := r.Pattern
+			if r.Base != "" {
+				glob = r.Base + "/" + r.Pattern
+			}
+			if ok, _ := path.Match(strings.ReplaceAll(glob, "<session>", "*"), rel); ok {
+				rows = append(rows, glob)
+			}
+		}
+		if len(rows) != 1 || rows[0] != want {
+			t.Errorf("%s is covered by the rows %q, want exactly %q", rel, rows, want)
+		}
+	}
+}

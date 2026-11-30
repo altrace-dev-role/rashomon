@@ -378,14 +378,18 @@ func TestSETUP1_M1b_ARacingWriterIsReadNotOverwritten(t *testing.T) {
 	}
 }
 
-// TestSETUP1_A5_NoHookPathReachesCreateFile (pb38 a5): rootio.CreateFile has
-// one caller outside rootio, graphConfig in graph_setup.go; graphConfig is
-// called from graph.go alone (graphIndex), graphIndex from graph.go alone
-// (cmdGraph and graphKnowledge), cmdGraph from graph.go alone
-// (cmdBriefOrGraph), and that from main.go's verb switch alone: the
-// person-typed `rashomon graph`, which no hook entry calls. Comment lines
-// are not calls.
-func TestSETUP1_A5_NoHookPathReachesCreateFile(t *testing.T) {
+// TestSETUP1_A5_OneHookPathReachesCreateFile (pb38 a5, FIRSTRUN1):
+// rootio.CreateFile has one caller outside rootio, graphConfig in
+// graph_setup.go; graphConfig is called from graph.go alone (graphIndex);
+// graphIndex from graph.go (cmdGraph and graphKnowledge) and from
+// graph_sync.go (syncRoot); cmdGraph from graph.go alone (cmdBriefOrGraph),
+// and that from main.go's verb switch alone: the person-typed `rashomon
+// graph`. syncRoot and graphSync are called from graph_sync.go alone, and
+// cmdGraphSync from main.go's verb switch alone, for the arguments `graph
+// sync -hook`: the plugin's one hook path to the file, which runs only
+// while the consent on file covers this build and the store is not paused,
+// under the root's lock. Comment lines are not calls.
+func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 	repo := filepath.Join("..", "..")
 	callers := map[string][]string{}
 	for _, top := range []string{"cmd", "internal"} {
@@ -403,7 +407,7 @@ func TestSETUP1_A5_NoHookPathReachesCreateFile(t *testing.T) {
 				if strings.HasPrefix(strings.TrimSpace(line), "//") {
 					continue
 				}
-				for _, name := range []string{"CreateFile(", "graphConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph("} {
+				for _, name := range []string{"CreateFile(", "graphConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph(", "cmdGraphSync(", "graphSync(", "syncRoot("} {
 					if strings.Contains(line, name) && !strings.HasPrefix(rel, "internal/rootio/") && !slices.Contains(callers[name], rel) {
 						callers[name] = append(callers[name], rel)
 					}
@@ -418,9 +422,12 @@ func TestSETUP1_A5_NoHookPathReachesCreateFile(t *testing.T) {
 	want := map[string][]string{
 		"CreateFile(":      {"cmd/rashomon/graph_setup.go"},
 		"graphConfig(":     {"cmd/rashomon/graph.go", "cmd/rashomon/graph_setup.go"},
-		"graphIndex(":      {"cmd/rashomon/graph.go"},
+		"graphIndex(":      {"cmd/rashomon/graph.go", "cmd/rashomon/graph_sync.go"},
 		"cmdGraph(":        {"cmd/rashomon/graph.go"},
 		"cmdBriefOrGraph(": {"cmd/rashomon/graph.go", "cmd/rashomon/main.go"},
+		"cmdGraphSync(":    {"cmd/rashomon/graph_sync.go", "cmd/rashomon/main.go"},
+		"graphSync(":       {"cmd/rashomon/graph_sync.go"},
+		"syncRoot(":        {"cmd/rashomon/graph_sync.go"},
 	}
 	for name, files := range want {
 		got := callers[name]

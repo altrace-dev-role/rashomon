@@ -143,3 +143,79 @@ func TestPurge_UnitBriefTreeIsOwned(t *testing.T) {
 		}
 	}
 }
+
+// TestPurge_FirstRunTreeIsOwned (FIRSTRUN1): the graph sync hook's first-run
+// records, graph/firstrun/<64 hex>, and the lock a run keeps beside one, the
+// record's name with .lock added, are rashomon's, so a store holding only
+// them is fully owned and the root goes, the emptied directories with it. A
+// person's file beside a record, a record's name directly under unitbrief
+// or in a session's brief folder, a name in upper-case hex or one digit
+// short, a symlink or a directory named like a record, and a session-named
+// directory under firstrun are foreign. Break: drop firstrun from
+// ownTreeDir, drop either parent check, or drop graph.IsFirstRunName's
+// lower-case check.
+func TestPurge_FirstRunTreeIsOwned(t *testing.T) {
+	const session = "0b6a9c52-1111-4222-8333-444455556666"
+	record := filepath.Base(graph.FirstRunRecord("/store", "/src/proj"))
+	lock := record + graph.FirstRunLockExt
+	if !graph.IsFirstRunName(record) || !graph.IsFirstRunName(lock) {
+		t.Fatalf("the specimen names are not the writer's own: %q, %q", record, lock)
+	}
+	file := func(dir, name string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			panic(err)
+		}
+	}
+	build := func(t *testing.T, put func(records string)) Plan {
+		t.Helper()
+		root := t.TempDir()
+		for _, a := range []string{InstallMeta, InstallKey} {
+			file(root, a)
+		}
+		records := filepath.Dir(graph.FirstRunRecord(root, "/src/proj"))
+		if err := os.MkdirAll(records, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		put(records)
+		p, err := Build(root, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	own := build(t, func(r string) { file(r, record); file(r, lock) })
+	if !own.RemoveRoot || len(own.Foreign) != 0 {
+		t.Errorf("the writer's own files are not fully owned: RemoveRoot %v, Foreign %q", own.RemoveRoot, own.Foreign)
+	}
+	records := filepath.Dir(graph.FirstRunRecord(own.Root, "/src/proj"))
+	for _, p := range []string{filepath.Join(records, record), filepath.Join(records, lock), records, filepath.Join(own.Root, graph.StoreDir)} {
+		if !slices.Contains(own.Files, p) {
+			t.Errorf("%s is not planned for removal: %q", p, own.Files)
+		}
+	}
+
+	// briefDir is graph/unitbrief beside records, or sub in it, made.
+	briefDir := func(records, sub string) string {
+		d := filepath.Join(filepath.Dir(records), graph.UnitBriefSubdir, sub)
+		_ = os.MkdirAll(d, 0o700)
+		return d
+	}
+	for name, put := range map[string]func(records string){
+		"a user's notes.txt beside a record":          func(r string) { file(r, "notes.txt") },
+		"a record's name directly under unitbrief":    func(r string) { file(briefDir(r, ""), record) },
+		"a record's name in a session's brief folder": func(r string) { file(briefDir(r, session), record) },
+		"a record's name in upper-case hex":           func(r string) { file(r, strings.ToUpper(record)) },
+		"a record's name one hex digit short":         func(r string) { file(r, record[1:]) },
+		"a symlink named like a record": func(r string) {
+			_ = os.Symlink(filepath.Join(r, "..", "..", InstallMeta), filepath.Join(r, record))
+		},
+		"a directory named like a record":          func(r string) { _ = os.MkdirAll(filepath.Join(r, record), 0o700) },
+		"a session-named directory under firstrun": func(r string) { _ = os.MkdirAll(filepath.Join(r, session), 0o700) },
+	} {
+		p := build(t, put)
+		if p.RemoveRoot || len(p.Foreign) == 0 {
+			t.Errorf("%s: RemoveRoot %v, Foreign %q, want the root kept", name, p.RemoveRoot, p.Foreign)
+		}
+	}
+}
