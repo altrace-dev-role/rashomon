@@ -19,8 +19,11 @@ import (
 // file the session's tree names (hook.TreeShas over verify.TreeTargets) and
 // judges the gates against it (card P5A, D140). An Edit's post hashed a.go,
 // a green go test ran after it, and the Stop reads the gate Green; once a.go
-// changes on disk with no write in the session's record, it reads Stale with
-// stale_foreign, and the checkpoint the Stop appends says so.
+// changes on disk with no write in the session's record, it reads Stale,
+// and the checkpoint the Stop appends says so. The go test post keeps the
+// project's file state, so the check by file state reads the move first,
+// as tree_changed (item 10, a022871a); the tree bind's stale_foreign, where
+// no file state is kept, is TestCONC1's.
 func TestPG6e_StopBindsTheTree(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
@@ -94,14 +97,14 @@ func TestPG6e_StopBindsTheTree(t *testing.T) {
 	if err := os.WriteFile(file, []byte("package b\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if g := stop(); g.State != verify.Stale || g.Reason != verify.StaleForeign {
-		t.Fatalf("a.go changed with no write recorded: %s %s, want stale stale_foreign", g.State, g.Reason)
+	if g := stop(); g.State != verify.Stale || g.Reason != verify.TreeChangedReason {
+		t.Fatalf("a.go changed with no write recorded: %s %s, want stale tree_changed", g.State, g.Reason)
 	}
 	data, err := os.ReadFile(filepath.Join(st.RunDir("s"), store.FileRecords))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"reason":"stale_foreign"`) {
-		t.Error("no checkpoint carries stale_foreign")
+	if !strings.Contains(string(data), `"reason":"tree_changed"`) {
+		t.Error("no checkpoint carries tree_changed")
 	}
 }
