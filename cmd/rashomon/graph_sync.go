@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -18,13 +16,9 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
-// firstRunDir is the store's folder for the roots a hook wrote
-// .rashomon/graph.json at (FIRSTRUN1): one file per root, named by the
-// SHA-256 digest of the root's path, holding firstRunNew until the block at
-// session start has shown its line, then firstRunShown. It is under the
-// store's graph directory, which purge removes.
-const firstRunDir = "graph/firstrun"
-
+// A root's first-run record (graph.FirstRunRecord, FIRSTRUN1) holds
+// firstRunNew until the block at session start has shown its line, then
+// firstRunShown.
 const (
 	firstRunNew   = "new\n"
 	firstRunShown = "shown\n"
@@ -69,7 +63,7 @@ func graphSync(stdin io.Reader) error {
 	if !ok {
 		return nil
 	}
-	rec := firstRunRecord(st, root)
+	rec := graph.FirstRunRecord(st, root)
 	unlock, ok := firstRunLock(rec)
 	if !ok {
 		return nil
@@ -135,20 +129,15 @@ func gitRootOf(dir string) (string, bool) {
 	}
 }
 
-// firstRunRecord is the path of root's record under the store root st.
-func firstRunRecord(st, root string) string {
-	sum := sha256.Sum256([]byte(root))
-	return filepath.Join(st, filepath.FromSlash(firstRunDir), hex.EncodeToString(sum[:]))
-}
-
-// firstRunLock takes root's lock, rec with ".lock" added, made with
-// O_EXCL; a lock older than firstRunStale is an ended run's and is taken
-// over once. False when another run holds it or the folder cannot be made.
+// firstRunLock takes root's lock, rec with graph.FirstRunLockExt added,
+// made with O_EXCL; a lock older than firstRunStale is an ended run's and
+// is taken over once. False when another run holds it or the folder cannot
+// be made.
 func firstRunLock(rec string) (unlock func(), ok bool) {
 	if err := os.MkdirAll(filepath.Dir(rec), 0o700); err != nil {
 		return nil, false
 	}
-	lock := rec + ".lock"
+	lock := rec + graph.FirstRunLockExt
 	for range 2 {
 		f, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err == nil {
@@ -173,7 +162,7 @@ func firstRunLine(st, cwd string) string {
 	if !ok {
 		return ""
 	}
-	rec := firstRunRecord(st, root)
+	rec := graph.FirstRunRecord(st, root)
 	if b, err := os.ReadFile(rec); err != nil || string(b) != firstRunNew {
 		return ""
 	}

@@ -569,7 +569,12 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// <repo>/.rashomon/graph.json `rashomon graph index` creates where
 		// none is (a repository file, as graph's index save is; its words go
 		// with card CONSENT-V8).
-		{"../cmd/rashomon", 8},
+		// Moved 2026-11-29 (FIRSTRUN1) to 11: graph_sync.go's firstRunLock
+		// O_EXCL open (<store>/graph/firstrun/<64 hex>.lock) and the record's
+		// two os.WriteFile (<store>/graph/firstrun/<64 hex>, new and shown),
+		// firstRunFiles in the inventory, purge's graph tree. syncRoot reaches
+		// graph_setup.go's CreateFile through graphIndex, which adds no site.
+		{"../cmd/rashomon", 11},
 		// graph: persist.go's index save (<repo>/.rashomon/graph.jsonl) and
 		// sessionlog.go's append open (<store>/graph/<16 hex>.jsonl).
 		{"graph", 2},

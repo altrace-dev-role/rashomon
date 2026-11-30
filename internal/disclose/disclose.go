@@ -310,6 +310,7 @@ func Default() (Inventory, error) {
 			unitBriefFiles(),
 			sessionContentFiles(),
 			clearFiles(),
+			firstRunFiles(),
 		),
 		Paragraphs: defaultParagraphs(),
 		Units:      defaultUnits(),
