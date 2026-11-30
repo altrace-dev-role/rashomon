@@ -63,18 +63,56 @@ type Counts struct {
 // one line to a StreamOne, so a line costs the scanner's window and the
 // capped captures whatever its length (RES-5: no line is decoded whole).
 func ReadTyped(path string, capBytes int64) ([]Typed, Counts, error) {
+	ts, _, c, err := readPass(path, capBytes)
+	return ts, c, err
+}
+
+// Reading is what ReadAt reads in its one pass.
+type Reading struct {
+	// Directives is every directive that stands at the end of the live
+	// chain, in line order (4.5, 4.6).
+	Directives []Directive
+	// Boundary is the last compact_boundary record in file order among the
+	// records the pass keeps (4.0), its Line counted as LastBoundary counts.
+	Boundary Boundary
+	// Found says the pass kept a compact_boundary record.
+	Found bool
+	// Counts is what the pass found besides, never shown (4.7).
+	Counts Counts
+}
+
+// ReadAt is the reader whole in one pass over the transcript at path
+// (CTX-COMPACT1 4.0 to 4.7, addendum 3): ReadTyped's pass and walk, the
+// clause pass over the typed lines it returns (standingOf), and the last
+// compact_boundary from the same pass, so no start and no prompt reads a
+// transcript twice. Its error is ReadTyped's. With ErrNoMark the Reading
+// holds the boundary and the counts and no directive; with any other error
+// it holds the counts read before it, and no boundary.
+func ReadAt(path string, capBytes int64) (Reading, error) {
+	ts, b, c, err := readPass(path, capBytes)
+	r := Reading{Boundary: b, Found: b.UUID != "", Counts: c}
+	if err != nil {
+		return r, err
+	}
+	r.Directives = standingOf(ts)
+	return r, nil
+}
+
+// readPass is ReadTyped's pass and walk, with the last compact_boundary the
+// pass kept.
+func readPass(path string, capBytes int64) ([]Typed, Boundary, Counts, error) {
 	var c Counts
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, c, err
+		return nil, Boundary{}, c, err
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return nil, c, err
+		return nil, Boundary{}, c, err
 	}
 	if fi.Size() > capBytes {
-		return nil, c, ErrTooLarge
+		return nil, Boundary{}, c, ErrTooLarge
 	}
 	var p pass
 	br := bufio.NewReaderSize(f, 64<<10)
@@ -84,20 +122,21 @@ func ReadTyped(path string, capBytes int64) ([]Typed, Counts, error) {
 			break
 		}
 		if err != nil {
-			return nil, c, err
+			return nil, Boundary{}, c, err
 		}
 		if b[0] == '\n' {
 			_, _ = br.Discard(1)
 			continue
 		}
 		if err := p.line(br, n, &c); err != nil {
-			return nil, c, err
+			return nil, Boundary{}, c, err
 		}
 	}
 	if p.users > 0 && p.origins == 0 {
-		return nil, c, ErrNoMark
+		return nil, p.last, c, ErrNoMark
 	}
-	return p.walk(&c), c, nil
+	ts := p.walk(&c)
+	return ts, p.last, c, nil
 }
 
 // kept is one record of type user, assistant, system or attachment that has
@@ -124,6 +163,9 @@ type pass struct {
 	users   int // user records, for ErrNoMark
 	origins int // records with a top-level origin key
 	f       facts
+	// last is the last kept compact_boundary record in file order, the
+	// boundary ReadAt returns from the same pass.
+	last Boundary
 }
 
 // line reads line n, whose first byte br holds, through one StreamOne over a
@@ -175,6 +217,9 @@ func (p *pass) keep(n int) {
 	k := kept{uuid: string(f.uuid), parent: string(f.parent), line: n,
 		boundary: typ == "system" && string(f.subtype) == "compact_boundary",
 		agent:    typ == "assistant"}
+	if k.boundary {
+		p.last = Boundary{UUID: k.uuid, Line: n}
+	}
 	switch {
 	case typ == "user" && string(f.originKind) == "human" && !f.isMeta && !f.isSidechain && !f.isCompact:
 		if text, ok, over := f.content.result(); ok {
