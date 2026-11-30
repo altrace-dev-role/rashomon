@@ -241,7 +241,11 @@ func TestFUN14_RecapSentenceAndValueLineShareOneLine(t *testing.T) {
 
 // TestFUN14b_DoneFlagWinsOverTheValueLine: a strict pass claim over a gate
 // that did not run after the last edit prints the done flag, with the value
-// sentence it stands on, in the value line's place (card 2.4 R7, R12).
+// sentence it stands on, in the value line's place (card 2.4 R7), and under
+// it the gate the edits owe in their project (card STOP-PROJECT1 R1): the
+// end line's part 1 with its owed lines (card ENDLINE1). The bytes are the
+// ones the base run of 11-29 10:56 AM printed, where only the want lacked
+// the owed lines.
 func TestFUN14b_DoneFlagWinsOverTheValueLine(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
@@ -249,6 +253,8 @@ func TestFUN14b_DoneFlagWinsOverTheValueLine(t *testing.T) {
 	e.turnCall(t, "prompt-1", "toolu_edit_1", editOf("main.go"))
 	e.turnCall(t, "prompt-1", "toolu_edit_2", editOf("util.go"))
 	want := "※ rashomon: done was claimed; the record shows 2 files edited, no test or build run after the last edit.\n" +
+		"            go test is owed in '/tmp/project':\n" +
+		"              2 files changed there\n" +
 		"            → rashomon report --session " + testSession
 	if line := e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", e.cwd)); line != want {
 		t.Errorf("printed %q, want the done flag %q", line, want)
