@@ -16,6 +16,15 @@
 // language reader marks as not the project's (a virtual environment). This
 // package names no language, no suffix and no class.
 //
+// The caller may also set listed files aside (Filter.Aside; the hook sets
+// aside the files git ignores). A file set aside is walked, sized and timed
+// as any listed file and kept in its own section (Walked.Aside), which
+// decides nothing here: the rows the before-call digest is taken over
+// (StateDigest) and the rows Changed compares are the deciding rows alone,
+// while Digest and Encode bind both sections. A walk that sets nothing aside
+// writes its table and every digest byte for byte as before the section was
+// added.
+//
 // Fail closed: a walk past its deadline, over MaxFiles, over MaxSkipped, or
 // that cannot list the project folder or read a file directly in it is not a
 // table, and the caller reads unknown, which is the record's reading alone. A
@@ -65,12 +74,16 @@ const keyLen = 16
 // rowLen is a row encoded: its key, its size and its time, 8 bytes each.
 const rowLen = keyLen + 16
 
-// magic opens an encoded table of a walk that skipped no folder; magic2 one
-// of a walk that skipped one or more, whose rows are followed by the skipped
-// count and keys. The two are one length.
+// magic opens an encoded table of a walk that skipped no folder and set no
+// file aside; magic2 one of a walk that skipped one or more and set none
+// aside, whose rows are followed by the skipped count and keys; magic3 one of
+// a walk that set one or more aside, whose rows are followed by the skipped
+// count (0 or more) and keys, then the aside count and rows. The three are
+// one length.
 const (
 	magic  = "rashomon tree-state 1\n"
 	magic2 = "rashomon tree-state 2\n"
+	magic3 = "rashomon tree-state 3\n"
 )
 
 // headerLen is magic, the family key, the root key and the row count.
@@ -91,8 +104,10 @@ const (
 	preLen2 = preLen + 4
 )
 
-// MaxEncoded is the largest encoded table, for a reader's limit.
-const MaxEncoded = int64(headerLen + MaxFiles*rowLen + 4 + MaxSkipped*keyLen)
+// MaxEncoded is the largest encoded table, for a reader's limit: the two
+// sections' rows together are at most MaxFiles, and magic3 adds the aside
+// count.
+const MaxEncoded = int64(headerLen + MaxFiles*rowLen + 4 + MaxSkipped*keyLen + 4)
 
 // Key is a row's key: a keyed digest of a project-relative path, or of a
 // family's words.
@@ -114,10 +129,18 @@ type Table []Row
 // could not be read, each a keyed digest of the folder's project-relative
 // path as a row's key is of a file's, in key order. A walk read back from a
 // table file (Decode) has no Rels.
+//
+// Table and Rels are the deciding rows. Aside holds the rows of the listed
+// files the filter set aside (Filter.Aside), in key order, and AsideRels
+// their paths as Rels holds Table's; no key is in both. Changed, StateDigest
+// and EncodePre read the deciding rows alone; Digest and Encode bind Aside
+// too. A walk read back has no AsideRels.
 type Walked struct {
-	Table   Table
-	Rels    []string
-	Skipped []Key
+	Table     Table
+	Rels      []string
+	Skipped   []Key
+	Aside     Table
+	AsideRels []string
 }
 
 // The three labels a domain's key is derived from. The install key signs
@@ -192,10 +215,17 @@ func FileName(key []byte, role, toolUseID string) string {
 // skips the git folder and every other folder whose name starts with a dot
 // (the test, type and lint caches, tox and nox among them). Known limit: a
 // change inside a dot folder is not seen by state.
+//
+// Aside, where set, is asked once, after the walk has listed its files and
+// before its deadline is read the last time, with every listed path in walk
+// order. It answers one value per path, true setting that file aside
+// (Walked.Aside); nil, or an answer of any other length, sets none aside. A
+// slow answer makes the walk no table, as a slow listing does.
 type Filter struct {
 	Listed  func(rel string) bool
 	Pruned  func(relDir string) bool
 	Markers []string
+	Aside   func(rels []string) []bool
 }
 
 // skipDir reports a folder the walk does not enter.
@@ -219,6 +249,8 @@ var errStop = errors.New("treestate: stop")
 // filter with no Listed, where the root cannot be listed or a file directly
 // in it cannot be read, and over MaxSkipped skipped folders. It follows no
 // link: a link is not a regular file, and a linked folder is not entered.
+// The files f sets aside (Filter.Aside) are the rows of Walked.Aside, the
+// rest those of Table; MaxFiles counts both.
 //
 // A folder under root that cannot be read is skipped whole and counted in
 // Skipped: one whose listing fails, and one in which a listed file's
@@ -239,8 +271,9 @@ func Walk(root string, key []byte, f Filter, deadline time.Time, now func() time
 	}
 	mac := domainMAC(key, pathDomain)
 	type entry struct {
-		row Row
-		rel string
+		row   Row
+		rel   string
+		aside bool
 	}
 	type folder struct {
 		key Key
@@ -311,16 +344,41 @@ func Walk(root string, key []byte, f Filter, deadline time.Time, now func() time
 			skip(dir)
 			return filepath.SkipDir // on a file: ends its folder's listing
 		}
-		entries = append(entries, entry{Row{keyed(mac, rel), info.Size(), info.ModTime().UnixNano()}, rel})
+		entries = append(entries, entry{row: Row{keyed(mac, rel), info.Size(), info.ModTime().UnixNano()}, rel: rel})
 		return nil
 	})
-	if !ok || err != nil || now().After(deadline) || len(skipped) > MaxSkipped {
+	if !ok || err != nil || len(skipped) > MaxSkipped {
+		return Walked{}, false
+	}
+	nAside := 0
+	if f.Aside != nil && len(entries) > 0 {
+		rels := make([]string, len(entries))
+		for i := range entries {
+			rels[i] = entries[i].rel
+		}
+		if set := f.Aside(rels); len(set) == len(entries) {
+			for i := range entries {
+				if set[i] {
+					entries[i].aside = true
+					nAside++
+				}
+			}
+		}
+	}
+	if now().After(deadline) {
 		return Walked{}, false
 	}
 	slices.SortFunc(entries, func(a, b entry) int { return bytes.Compare(a.row.Key[:], b.row.Key[:]) })
-	w := Walked{Table: make(Table, len(entries)), Rels: make([]string, len(entries))}
+	w := Walked{Table: make(Table, 0, len(entries)-nAside), Rels: make([]string, 0, len(entries)-nAside)}
+	if nAside > 0 {
+		w.Aside, w.AsideRels = make(Table, 0, nAside), make([]string, 0, nAside)
+	}
 	for i := range entries {
-		w.Table[i], w.Rels[i] = entries[i].row, entries[i].rel
+		if entries[i].aside {
+			w.Aside, w.AsideRels = append(w.Aside, entries[i].row), append(w.AsideRels, entries[i].rel)
+			continue
+		}
+		w.Table, w.Rels = append(w.Table, entries[i].row), append(w.Rels, entries[i].rel)
 	}
 	if len(skipped) > 0 {
 		w.Skipped = make([]Key, len(skipped))
@@ -334,42 +392,73 @@ func Walk(root string, key []byte, f Filter, deadline time.Time, now func() time
 }
 
 // Encode is w's table under h, the form a table file holds: where w skipped
-// no folder, magic, the header and the rows, byte for byte the layout before
-// folders were counted; else magic2, the same header and rows, then the
-// skipped count and the skipped folders' keys in key order.
+// no folder and set no file aside, magic, the header and the rows, byte for
+// byte the layout before folders were counted; where it skipped one or more
+// and set none aside, magic2, the same header and rows, then the skipped
+// count and the skipped folders' keys in key order, byte for byte the layout
+// before files were set aside; where it set one or more aside, magic3, the
+// same header and rows, the skipped count (0 or more) and keys, then the
+// aside count and the aside rows in key order.
 func (w Walked) Encode(h Header) []byte {
 	m := magic
-	if len(w.Skipped) > 0 {
+	switch {
+	case len(w.Aside) > 0:
+		m = magic3
+	case len(w.Skipped) > 0:
 		m = magic2
 	}
-	b := make([]byte, 0, headerLen+len(w.Table)*rowLen+4+len(w.Skipped)*keyLen)
+	size := headerLen + len(w.Table)*rowLen + 4 + len(w.Skipped)*keyLen
+	if m == magic3 {
+		size += 4 + len(w.Aside)*rowLen
+	}
+	b := make([]byte, 0, size)
 	b = append(b, m...)
 	b = append(b, h.Family[:]...)
 	b = append(b, h.Root[:]...)
 	b = binary.BigEndian.AppendUint32(b, uint32(len(w.Table)))
-	for _, r := range w.Table {
-		b = append(b, r.Key[:]...)
-		b = binary.BigEndian.AppendUint64(b, uint64(r.Size))
-		b = binary.BigEndian.AppendUint64(b, uint64(r.Mod))
-	}
-	if len(w.Skipped) > 0 {
+	b = appendRows(b, w.Table)
+	if m != magic {
 		b = binary.BigEndian.AppendUint32(b, uint32(len(w.Skipped)))
 		for _, k := range w.Skipped {
 			b = append(b, k[:]...)
 		}
 	}
+	if m == magic3 {
+		b = binary.BigEndian.AppendUint32(b, uint32(len(w.Aside)))
+		b = appendRows(b, w.Aside)
+	}
 	return b
 }
 
-// Decode reads Encode's form back, as a walk with no Rels; false for any
-// other bytes, for rows or keys out of key order, and for a magic2 table
-// with no skipped folder or over MaxSkipped.
+// appendRows is t's rows as Encode lays them out: each key, then its size
+// and its time, 8 bytes each.
+func appendRows(b []byte, t Table) []byte {
+	for _, r := range t {
+		b = append(b, r.Key[:]...)
+		b = binary.BigEndian.AppendUint64(b, uint64(r.Size))
+		b = binary.BigEndian.AppendUint64(b, uint64(r.Mod))
+	}
+	return b
+}
+
+// Decode reads Encode's form back, as a walk with no Rels and no AsideRels;
+// false for any other bytes, for rows or keys out of key order, for a magic2
+// table with no skipped folder or over MaxSkipped, and for a magic3 table
+// over MaxSkipped, with no row aside, with more than MaxFiles rows in its two
+// sections, or with a key in both.
 func Decode(b []byte) (h Header, w Walked, ok bool) {
 	if len(b) < headerLen {
 		return Header{}, Walked{}, false
 	}
-	two := string(b[:len(magic)]) == magic2
-	if !two && string(b[:len(magic)]) != magic {
+	var form int
+	switch string(b[:len(magic)]) {
+	case magic:
+		form = 1
+	case magic2:
+		form = 2
+	case magic3:
+		form = 3
+	default:
 		return Header{}, Walked{}, false
 	}
 	at := len(magic)
@@ -381,28 +470,24 @@ func Decode(b []byte) (h Header, w Walked, ok bool) {
 		return Header{}, Walked{}, false
 	}
 	tail := body[n*rowLen:]
-	if !two && len(tail) != 0 {
+	if form == 1 && len(tail) != 0 {
 		return Header{}, Walked{}, false
 	}
-	w.Table = make(Table, n)
-	for i := range w.Table {
-		r := body[i*rowLen:]
-		copy(w.Table[i].Key[:], r)
-		w.Table[i].Size = int64(binary.BigEndian.Uint64(r[keyLen:]))
-		w.Table[i].Mod = int64(binary.BigEndian.Uint64(r[keyLen+8:]))
-		if i > 0 && bytes.Compare(w.Table[i-1].Key[:], w.Table[i].Key[:]) >= 0 {
-			return Header{}, Walked{}, false
-		}
+	if w.Table, ok = decodeRows(body, n); !ok {
+		return Header{}, Walked{}, false
 	}
-	if two {
-		if len(tail) < 4 {
-			return Header{}, Walked{}, false
-		}
-		k := int(binary.BigEndian.Uint32(tail))
-		tail = tail[4:]
-		if k == 0 || k > MaxSkipped || len(tail) != k*keyLen {
-			return Header{}, Walked{}, false
-		}
+	if form == 1 {
+		return h, w, true
+	}
+	if len(tail) < 4 {
+		return Header{}, Walked{}, false
+	}
+	k := int(binary.BigEndian.Uint32(tail))
+	tail = tail[4:]
+	if (form == 2 && k == 0) || k > MaxSkipped || len(tail) < k*keyLen || (form == 2 && len(tail) != k*keyLen) {
+		return Header{}, Walked{}, false
+	}
+	if k > 0 {
 		w.Skipped = make([]Key, k)
 		for i := range w.Skipped {
 			copy(w.Skipped[i][:], tail[i*keyLen:])
@@ -411,35 +496,93 @@ func Decode(b []byte) (h Header, w Walked, ok bool) {
 			}
 		}
 	}
+	if form == 2 {
+		return h, w, true
+	}
+	tail = tail[k*keyLen:]
+	if len(tail) < 4 {
+		return Header{}, Walked{}, false
+	}
+	m := int(binary.BigEndian.Uint32(tail))
+	tail = tail[4:]
+	if m == 0 || m > MaxFiles-n || len(tail) != m*rowLen {
+		return Header{}, Walked{}, false
+	}
+	if w.Aside, ok = decodeRows(tail, m); !ok || !disjoint(w.Table, w.Aside) {
+		return Header{}, Walked{}, false
+	}
 	return h, w, true
+}
+
+// decodeRows reads n rows of Encode's layout from the head of body, which
+// holds at least n of them; false where a key is not above the one before.
+func decodeRows(body []byte, n int) (Table, bool) {
+	t := make(Table, n)
+	for i := range t {
+		r := body[i*rowLen:]
+		copy(t[i].Key[:], r)
+		t[i].Size = int64(binary.BigEndian.Uint64(r[keyLen:]))
+		t[i].Mod = int64(binary.BigEndian.Uint64(r[keyLen+8:]))
+		if i > 0 && bytes.Compare(t[i-1].Key[:], t[i].Key[:]) >= 0 {
+			return nil, false
+		}
+	}
+	return t, true
+}
+
+// disjoint reports whether no key is in both a and b, each in key order.
+func disjoint(a, b Table) bool {
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		switch c := bytes.Compare(a[i].Key[:], b[j].Key[:]); {
+		case c < 0:
+			i++
+		case c > 0:
+			j++
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Digest is the one value a gate run's record keeps of its table (its
 // tree_state): the hex SHA-256 of the rows as Encode lays them out where w
 // skipped no folder, the digest before folders were counted; else of the row
 // count and the skipped count, 4 bytes each, then the rows, then the skipped
-// folders' keys, so the record binds which folders were not read. The two
-// never hash the same bytes: rows alone are a multiple of 32 bytes long, the
-// second form 8 bytes more than a multiple of 16; and its two counts fix
-// where the rows end and the keys begin.
+// folders' keys, so the record binds which folders were not read. Where w
+// set one or more files aside, of the row count, the skipped count and the
+// aside count, 4 bytes each, then the rows, the skipped folders' keys and the
+// aside rows, so the record binds the aside section too and a garbled one is
+// no table. No two forms hash the same bytes: rows alone are a multiple of 32
+// bytes long, the second form 8 bytes more than a multiple of 16, the third
+// 12 more; and each form's counts fix where one part ends and the next
+// begins.
 func (w Walked) Digest() string { return hex.EncodeToString(w.sum()) }
 
+// StateDigest is the digest of the deciding rows and the skipped folders
+// alone, Digest's form for a walk that set nothing aside, so it equals Digest
+// there: what the before-call file keeps (EncodePre) and what a call's post
+// compares it with (rule 9), so a call that moved only files set aside reads
+// as the same state.
+func (w Walked) StateDigest() string { return hex.EncodeToString(w.stateSum()) }
+
 // EncodePre is the before-call file of a walk w of root (RootKey): w's
-// Digest alone, which tells the table the call's post takes equal or not
-// (rule 9), so no row is kept before a call; where w skipped a folder,
-// preMagic2 and the skipped count before the digest.
+// StateDigest alone, which tells the deciding rows the call's post takes
+// equal or not (rule 9), so no row is kept before a call; where w skipped a
+// folder, preMagic2 and the skipped count before the digest.
 func EncodePre(root Key, w Walked) []byte {
 	if len(w.Skipped) == 0 {
 		b := make([]byte, 0, preLen)
 		b = append(b, preMagic...)
 		b = append(b, root[:]...)
-		return append(b, w.sum()...)
+		return append(b, w.stateSum()...)
 	}
 	b := make([]byte, 0, preLen2)
 	b = append(b, preMagic2...)
 	b = append(b, root[:]...)
 	b = binary.BigEndian.AppendUint32(b, uint32(len(w.Skipped)))
-	return append(b, w.sum()...)
+	return append(b, w.stateSum()...)
 }
 
 // DecodePre reads EncodePre's form back: the root key, the walk's digest in
@@ -462,7 +605,29 @@ func DecodePre(b []byte) (root Key, digest string, skipped int, ok bool) {
 	return Key{}, "", 0, false
 }
 
+// sum is Digest's bytes: stateSum where nothing is set aside, else the
+// third form.
 func (w Walked) sum() []byte {
+	if len(w.Aside) == 0 {
+		return w.stateSum()
+	}
+	h := sha256.New()
+	var counts [12]byte
+	binary.BigEndian.PutUint32(counts[:4], uint32(len(w.Table)))
+	binary.BigEndian.PutUint32(counts[4:8], uint32(len(w.Skipped)))
+	binary.BigEndian.PutUint32(counts[8:], uint32(len(w.Aside)))
+	h.Write(counts[:])
+	writeRows(h, w.Table)
+	for _, k := range w.Skipped {
+		h.Write(k[:])
+	}
+	writeRows(h, w.Aside)
+	return h.Sum(nil)
+}
+
+// stateSum is StateDigest's bytes, the digest of the first two forms, over
+// the deciding rows and the skipped keys only.
+func (w Walked) stateSum() []byte {
 	h := sha256.New()
 	if len(w.Skipped) > 0 {
 		var counts [8]byte
@@ -470,17 +635,22 @@ func (w Walked) sum() []byte {
 		binary.BigEndian.PutUint32(counts[4:], uint32(len(w.Skipped)))
 		h.Write(counts[:])
 	}
+	writeRows(h, w.Table)
+	for _, k := range w.Skipped {
+		h.Write(k[:])
+	}
+	return h.Sum(nil)
+}
+
+// writeRows writes t's rows to h as Encode lays them out.
+func writeRows(h hash.Hash, t Table) {
 	var row [rowLen]byte
-	for _, r := range w.Table {
+	for _, r := range t {
 		copy(row[:], r.Key[:])
 		binary.BigEndian.PutUint64(row[keyLen:], uint64(r.Size))
 		binary.BigEndian.PutUint64(row[keyLen+8:], uint64(r.Mod))
 		h.Write(row[:])
 	}
-	for _, k := range w.Skipped {
-		h.Write(k[:])
-	}
-	return h.Sum(nil)
 }
 
 // Equal reports whether two tables hold the same rows.
@@ -493,7 +663,10 @@ func Equal(a, b Table) bool { return slices.Equal(a, b) }
 // and no count: where the two walks skipped other folders, a row one holds
 // and the other does not may be a file in a folder the other did not read,
 // so it decides nothing, while a file read at both walks is named truly
-// whatever was skipped.
+// whatever was skipped. It reads the deciding rows alone (then, a decoded
+// Table, and now.Table): a file set aside at either walk is not compared
+// here, and a file set aside at one walk and deciding at the other reads as
+// gone from or new to the deciding rows.
 func Changed(then Table, now Walked, bothOnly bool) (changed []string, gone int) {
 	i, j := 0, 0
 	for i < len(then) || j < len(now.Table) {

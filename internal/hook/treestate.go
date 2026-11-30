@@ -19,6 +19,16 @@ import (
 // reading alone.
 const treeWalkBudget = time.Second
 
+// asideReserve is how long before a walk's deadline the decision of the
+// files git ignores (gitIgnored) is cut: past its own deadline it sets
+// nothing aside, and the walk, which reads its deadline the last time right
+// after the decision, still has the reserve to reach that read. It covers
+// the longest step the decision does not cut, one index read of at most
+// gitindex.MaxSize bytes (tens of milliseconds on a local disk, an estimate),
+// with room for a collection pause. Provisional: the value is set from the
+// measured walk near 20000 files.
+const asideReserve = 200 * time.Millisecond
+
 // TreeFilter is the check by file state's filter (treestate.Filter): every
 // file whose class makes a written file stale a gate, by the relation a
 // named write is judged by (verify.Relevant of verify.ClassOf), so the
@@ -36,13 +46,21 @@ func TreeFilter() treestate.Filter {
 
 // TreeWalk is one walk of the project cwd lies in (baseline.Key, the root
 // the Stop walks), and that root; false where the walk is no table, and
-// where the root is too wide to be a project (walkable).
+// where the root is too wide to be a project (walkable). The listed files
+// git ignores (gitIgnored, asked once per walk) are set aside: kept in the
+// table's own section, they decide no gate. Every walk of the hook is this
+// one, so the before-call digest, the run table and the Stop's compare take
+// one answer. The decision is cut asideReserve before the walk's deadline,
+// so a slow one costs the walk its aside rows and never its table.
 func TreeWalk(key []byte, cwd string, now func() time.Time, budget time.Duration) (treestate.Walked, string, bool) {
 	root := baseline.Key(cwd)
 	if root == "" || !walkable(root) {
 		return treestate.Walked{}, "", false
 	}
-	w, ok := treestate.Walk(root, key, TreeFilter(), now().Add(budget), now)
+	deadline := now().Add(budget)
+	f := TreeFilter()
+	f.Aside = func(rels []string) []bool { return gitIgnored(root, rels, deadline.Add(-asideReserve), now) }
+	w, ok := treestate.Walk(root, key, f, deadline, now)
 	return w, root, ok
 }
 
@@ -161,13 +179,14 @@ func (p *Post) removeFamilyTables(family treestate.Key, keep, pre string) {
 const wrapperFamily = "wrapper:"
 
 // callState is rule 9's word for one call: CallStateSame where the digest
-// kept before it ran is the digest of the walk taken when it ended and
-// neither walk skipped a folder, so nothing the call did moved a listed
-// file, CallStateMoved where the digests differ (a folder skipped at one
-// walk and read at the other among the ways); nil where no before-call
-// digest of this root is readable, and where the digests are equal but a
-// folder was skipped: what the call did inside it is not seen, so the shape
-// alone reads the call's parts, as with no digest.
+// kept before it ran is the deciding rows' digest (StateDigest) of the walk
+// taken when it ended and neither walk skipped a folder, so nothing the call
+// did moved a listed file git does not ignore, CallStateMoved where the
+// digests differ (a file that crossed between the two sections, and a folder
+// skipped at one walk and read at the other, among the ways); nil where no
+// before-call digest of this root is readable, and where the digests are
+// equal but a folder was skipped: what the call did inside it is not seen,
+// so the shape alone reads the call's parts, as with no digest.
 func callState(st *store.Store, sessionID, pre string, h treestate.Header, after treestate.Walked) *string {
 	b, err := st.ReadTreeState(sessionID, pre, treestate.MaxEncoded)
 	if err != nil {
@@ -178,7 +197,7 @@ func callState(st *store.Store, sessionID, pre string, h treestate.Header, after
 		return nil
 	}
 	word := store.CallStateMoved
-	if before == after.Digest() {
+	if before == after.StateDigest() {
 		if skipped > 0 || len(after.Skipped) > 0 {
 			return nil
 		}
@@ -225,8 +244,10 @@ const stopWalkBudget = 2 * time.Second
 // 10): one walk of the project cwd lies in, compared with the table of each
 // gate run in run whose record holds a table's digest, by the run's tool
 // use id (verify.Point.State). A table gone, of another root, or whose rows
-// are not its record's digest has no entry, and a walk that is no table
-// gives nil: each reads as the record alone. Where the run's walk and this
+// are not its record's digest (Digest, both sections) has no entry, and a
+// walk that is no table gives nil: each reads as the record alone. Only the
+// deciding rows are compared (treestate.Changed): a file git ignores decides
+// nothing here. Where the run's walk and this
 // one skipped other folders, only a file read at both decides: a row one
 // walk holds and the other does not may lie in a folder the other did not
 // read. An entry with a skipped folder and nothing changed decides as no
