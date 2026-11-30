@@ -40,10 +40,17 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // and masked_by; OutputOutcomeRulesVersion), twelve added the lint, typecheck
 // and scan lists (C8), thirteen reads a stage that only prints as writing
 // nothing (card F2c: printOnly), keeping C8's lists, and fourteen reads ruff
-// check's --fix and --fix-only as writing in place (RH-11).
+// check's --fix and --fix-only as writing in place (RH-11). Fifteen to twenty
+// came with no pin row: fifteen reads a python body as writing only where it
+// holds a write form, sixteen unwraps launchers and groups runs by work,
+// seventeen names no written file for an editor's value-taking option,
+// eighteen orders a call's parts, nineteen orders a wrapper's run against
+// what its line does after it, and twenty reads a tox or nox line for the
+// test gate by a runner's summary in its output. The name keeps fourteen:
+// the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 14 {
-		t.Errorf("RulesVersion = %d, want 14 (RH-11: ruff check --fix and --fix-only write)", RulesVersion)
+	if RulesVersion != 20 {
+		t.Errorf("RulesVersion = %d, want 20 (a tox or nox line counts on a runner's summary in its output)", RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)

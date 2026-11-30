@@ -109,6 +109,7 @@ var tablePins = map[int]string{
 	12: "e92aa6a92377227eb9310bc8b28a7ae30af094d7709645085f2e48ebd917f596",
 	13: "e92aa6a92377227eb9310bc8b28a7ae30af094d7709645085f2e48ebd917f596", // shape.RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c); the tables are unchanged
 	14: "e92aa6a92377227eb9310bc8b28a7ae30af094d7709645085f2e48ebd917f596", // shape.RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place (inPlaceEditors, RH-11); the tables are unchanged
+	20: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 20 makes tox and nox delegate rows (1f1cc613), and seven later commits changed tables.go under 20 with no bump (6fb6180b to 3b1ebeb9); 15 to 19 were bumped with no pin row; none of these is in a release
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
