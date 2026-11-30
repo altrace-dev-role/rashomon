@@ -260,12 +260,15 @@ func (s *tbSession) rewritten(declared, ran string) {
 }
 
 // M-7: masking is judged on the command that ran, not on the declaration,
-// which is the line before another hook rewrote it. Where the line that ran is
-// masked, the masked test gate leaves the false claim on no pass, so the done
-// flag opens the end line and the sentence is part 2 under it (card
-// ENDLINE1). Break: keep no masking on the execution, or judge the declared
-// line anywhere -- the end-of-turn line, the report's masked runs, or its
-// timeline.
+// which is the line before another hook rewrote it. A rewritten line ran from
+// a location the record does not hold, so its run credits no gate (classify;
+// TurnCounts.RewrittenGateSeq counts the cost, and nothing reads it yet):
+// alone it prints the masked sentence as the end line's first part, with no
+// done flag. After a masked run whose location is known, that run's test gate
+// leaves the false claim on no pass, so the done flag opens the end line and
+// the sentence is part 2 under it (card ENDLINE1). Break: keep no masking on
+// the execution, or judge the declared line anywhere -- the end-of-turn line,
+// the report's masked runs, or its timeline.
 func TestMasked_JudgedOnTheCommandThatRan(t *testing.T) {
 	type js struct {
 		Sessions []struct {
@@ -297,8 +300,9 @@ func TestMasked_JudgedOnTheCommandThatRan(t *testing.T) {
 		if !ok || !endPart(line, maskedSentence) {
 			t.Errorf("line = %q (printed %v), want the line %q", line, ok, maskedSentence)
 		}
-		if !strings.HasPrefix(line, doneFlagLead) {
-			t.Errorf("line = %q, want it opened by the done flag", line)
+		first := endLead + maskedSentence
+		if !strings.HasPrefix(line, first) {
+			t.Errorf("line = %q, want it opened by %q: the rewritten run credits no gate", line, first)
 		}
 		rep := report(t, s)
 		if n := rep.Sessions[0].MaskedRuns.Runs; n != 1 {
