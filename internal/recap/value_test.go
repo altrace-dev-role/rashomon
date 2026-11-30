@@ -74,7 +74,9 @@ func TestVER65_ValueLineRowsRender(t *testing.T) {
 	goStale := gateAt("go:test", "test", verify.Stale, verify.WritesAfterGreen, 3, nil)
 	npmGreen := gateAt("npm:test", "test", verify.Green, verify.OK, 5, nil)
 	unnamed := wrote
-	unnamed.UnnamedWriteSeq = 9
+	// The line names the call (a022871a), which is the seq where no part of
+	// it is past a runner.
+	unnamed.UnnamedWriteSeq, unnamed.UnnamedWriteCall = 9, 9
 	findings := viewOf(verify.RowFindings, wrote, goGreen)
 	findings.Summary.Sentence = "1 record finding(s) in this turn"
 	incomplete := viewOf(verify.RowUnknown, wrote)
