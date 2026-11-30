@@ -54,7 +54,9 @@ func TestGO6_CargoResult(t *testing.T) {
 
 func TestGO7_Delegates(t *testing.T) {
 	for _, tc := range []struct{ program, output, kind, parser string }{
-		{"make", "ok\tpkg\t0.01s", "summary_pass", "go"},
+		// go's package line as go prints it, its time "%.3fs" (33b53a3b): in a
+		// delegate's output go's pass is that whole line (8dd864c4).
+		{"make", "ok\tpkg\t0.010s", "summary_pass", "go"},
 		{"npm", "Tests: 4 passed, 4 total", "summary_pass", "jest"},
 		// vitest 1.6.1's summary lines as recorded (testdata/wr1/vitest-*.stdout):
 		// a delegate's output counts vitest's lines where vitest signed it (D3).
@@ -353,20 +355,22 @@ func TestMO1_EveryRunnerHasASummaryForm(t *testing.T) {
 // TestMO1_ADelegatedFailureMarkerIsSummaryFail: make, npm, yarn and pnpm run
 // other runners, so a step's pass line is no verdict on the run. Each one's
 // own failure marker decides, and fail outranks the pass line before it.
-// Break: drop a row's fail pattern and its run reads summary_pass.
+// go's package lines are as go prints them, the time "%.3fs" (33b53a3b),
+// so each is go's pass in make's output (8dd864c4). Break: drop a row's
+// fail pattern and its run reads summary_pass.
 func TestMO1_ADelegatedFailureMarkerIsSummaryFail(t *testing.T) {
 	for _, tc := range []struct{ name, program, output, kind string }{
 		{"make after pytest", "make", "== 5 passed in 1s ==\nerror: lint failed\nmake: *** [lint] Error 2", "summary_fail"},
-		{"make after go test", "make", "ok  \tx/a\t0.1s\nmake: *** [vet] Error 1", "summary_fail"},
+		{"make after go test", "make", "ok  \tx/a\t0.100s\nmake: *** [vet] Error 1", "summary_fail"},
 		{"npm after jest", "npm", "Tests: 5 passed, 5 total\nnpm ERR! code ELIFECYCLE\nnpm ERR! errno 1", "summary_fail"},
-		{"recursive make", "make", "ok  \tx/a\t0.1s\nmake[2]: *** [sub] Error 1", "summary_fail"},
+		{"recursive make", "make", "ok  \tx/a\t0.100s\nmake[2]: *** [sub] Error 1", "summary_fail"},
 		{"npm error", "npm", "Tests: 5 passed, 5 total\nnpm error code 1", "summary_fail"},
 		{"npm lifecycle alone", "npm", "Tests: 5 passed, 5 total\nELIFECYCLE  Command failed.", "summary_fail"},
 		{"yarn", "yarn", "Tests 5 passed (5)\nerror Command failed with exit code 1.", "summary_fail"},
 		{"pnpm", "pnpm", "Tests 5 passed (5)\nERR_PNPM_RECURSIVE_RUN_FIRST_FAIL x", "summary_fail"},
 		{"make running npm", "make", "Tests: 5 passed, 5 total\nnpm ERR! code ELIFECYCLE", "summary_fail"},
-		{"a clean make test | tail", "make", "ok  \tx/a\t0.1s\nok  \tx/b\t0.2s", "summary_pass"},
-		{"a make line that is not a failure", "make", "ok  \tx/a\t0.1s\nmake: Nothing to be done for 'x'.", "summary_pass"},
+		{"a clean make test | tail", "make", "ok  \tx/a\t0.100s\nok  \tx/b\t0.200s", "summary_pass"},
+		{"a make line that is not a failure", "make", "ok  \tx/a\t0.100s\nmake: Nothing to be done for 'x'.", "summary_pass"},
 	} {
 		got := Classify("test", tc.program, []byte(tc.output))
 		if got.Kind != tc.kind {
