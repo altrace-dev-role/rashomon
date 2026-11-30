@@ -1192,9 +1192,9 @@ func ignoredLine(v verify.StopView) string {
 // more", then how many were removed, which have no name; after g as the
 // line names it, "passed" for every green run, and its call, since no call
 // stands beside the clause for "that" to point at. Of the first
-// changedAfterNames names, one the path slot refuses (slot.Path: a byte
-// outside its set, a secret's shape) is counted and not named. "" for
-// none, and where g has no green run.
+// changedAfterNames names, one the path slot's shape rules refuse
+// (slot.Path.ValidateShape: a byte outside its set) is counted and not
+// named, as fileNames does. "" for none, and where g has no green run.
 func (t gateSet) ignoredAfter(g *verify.GateState) string {
 	n, gone := len(g.TreeIgnored), g.TreeIgnoredGone
 	if (n == 0 && gone == 0) || g.LastGreen == nil {
