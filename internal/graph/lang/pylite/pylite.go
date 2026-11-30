@@ -88,10 +88,16 @@ const Name = "Python"
 // parameter with no annotation reaches method m of each class the calls of
 // the class in the files read pass for it, as a constructor or as a local
 // every binding of which is one. Every such edge is at the lower value. An
-// index the ninth version wrote lacks those edges.
+// index the ninth version wrote lacks those edges. The eleventh version
+// reads a table's name from a SQL string (sqltable.go): in a string that
+// stands as a value and whose first word is SELECT, INSERT, UPDATE or
+// DELETE in capitals, the plain name right after FROM, JOIN, INSERT's INTO
+// or UPDATE is a table the def around the string, or its file, writes
+// (after INSERT's INTO, UPDATE or DELETE's FROM) or reads. No other word of
+// a string is kept. An index the tenth version wrote lacks those edges.
 const (
 	provExtractor = "pylite"
-	provVersion   = "10"
+	provVersion   = "11"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:
@@ -540,14 +546,16 @@ func (f fileScan) resolveRelative(mod string, init bool) {
 }
 
 // scanned is one file as read reads it: its path, its unit, its module, its
-// scan with relative imports resolved, and the digest of its bytes as
-// written. No byte of the file is kept.
+// scan with relative imports resolved, the digest of its bytes as written,
+// and the tables its SQL strings name (sqlTables). No other byte of the
+// file is kept.
 type scanned struct {
 	rel    string
 	u      Unit
 	mod    string
 	f      fileScan
 	digest string
+	tables []tableRef
 }
 
 // read is the first half of the one parser behind Extract and Overlay: it
@@ -560,7 +568,8 @@ func (r Resolver) read(rel string, content []byte) (scanned, bool, error) {
 		return scanned{}, false, nil
 	}
 	// Strings and comments are blanked before any line is read (blank.go);
-	// the digest is of the bytes as written.
+	// the digest is of the bytes as written. sqlTables reads the strings for
+	// table names alone (sqltable.go); only a committed write writes them.
 	src := blank(string(content))
 	if err := balanced(src); err != nil {
 		return scanned{}, false, err
@@ -571,7 +580,7 @@ func (r Resolver) read(rel string, content []byte) (scanned, bool, error) {
 		return scanned{}, false, err
 	}
 	f.resolveRelative(mod, strings.HasSuffix("/"+rel, "/__init__.py"))
-	return scanned{rel: rel, u: u, mod: mod, f: f, digest: graph.ContentDigest(content)}, true, nil
+	return scanned{rel: rel, u: u, mod: mod, f: f, digest: graph.ContentDigest(content), tables: sqlTables(string(content))}, true, nil
 }
 
 // write is the second half: the records of file s, a call past its name
@@ -579,7 +588,9 @@ func (r Resolver) read(rel string, content []byte) (scanned, bool, error) {
 // reachConf when the call is uncertain (calleeOf). Unit membership (the
 // contains edge) is index-time structure an edit cannot change, so only a
 // committed write writes it; an overlay that re-wrote it would turn a
-// certain edge uncertain.
+// certain edge uncertain. The tables the file's SQL strings name are
+// written by a committed write alone too (tableRecords): Overlay carries no
+// table, so an edit leaves the index's reads and writes edges standing.
 func (r Resolver) write(s scanned, t *table, rev graph.Rev, defConf, callConf, reachConf float64, committed bool) []graph.Record {
 	u, mod, f := s.u, s.mod, s.f
 	file := graph.FileID(s.rel)
@@ -631,6 +642,9 @@ func (r Resolver) write(s scanned, t *table, rev graph.Rev, defConf, callConf, r
 			recs = append(recs, graph.Record{Edge: &graph.Edge{Src: byKey[c.caller], Pred: graph.Calls, Dst: callee,
 				Tier: graph.Algorithmic, Conf: conf, Rev: rev, Prov: algo, Attrs: attrs}})
 		}
+	}
+	if committed {
+		recs = append(recs, tableRecords(s.tables, f.defs, byKey, file, rev, callConf, algo)...)
 	}
 	return recs
 }

@@ -142,8 +142,16 @@ import (
 // 16 changes the words: the paragraph on the hooks' budget says that
 // session start can add about 1 s more after a compaction or a resume of a
 // long session, while rashomon reads its transcript (CTX-COMPACT1).
+// 17 changes the words: the graph index paragraph says that, of the strings
+// in a Python file, the graph holds only table names, each the plain name a
+// string in capitals that stands as a value names after FROM, JOIN,
+// INSERT's INTO or UPDATE, with its line, as a table the function around
+// the string, or the file, writes or reads; and its lists of what the
+// prompt's selection tells the agent and of what a unit brief holds name
+// tables, each with the functions and files that write it and read it and
+// the ids of the lessons that apply to it (TABLE LINKS).
 // Pinned by TRU-8.
-const ScopeVersion = 16
+const ScopeVersion = 17
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")

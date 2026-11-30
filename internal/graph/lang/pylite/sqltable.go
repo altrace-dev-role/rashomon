@@ -1,0 +1,353 @@
+package pylite
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/graph"
+)
+
+// maxTableName is the most bytes a table name read from a SQL string may
+// hold, a schema and its dot included.
+const maxTableName = 64
+
+// tableRef is one table a SQL string of a file names (sqlTables): the name
+// as the string spells it, whether the statement writes the table, the
+// 1-based line of the name, and the line of the string's opening quote,
+// which decides the def around it (enclosing).
+type tableRef struct {
+	name  string
+	write bool
+	line  int
+	start int
+}
+
+// sqlKeywords are capitalised SQL words that are never a table's name: one
+// of them right after FROM, JOIN, INTO or UPDATE keeps nothing.
+var sqlKeywords = map[string]bool{
+	"ALL": true, "AND": true, "AS": true, "BY": true, "CASE": true, "CROSS": true,
+	"DEFAULT": true, "DELETE": true, "DISTINCT": true, "ELSE": true, "END": true,
+	"EXISTS": true, "FROM": true, "FULL": true, "GROUP": true, "HAVING": true,
+	"IGNORE": true, "IN": true, "INNER": true, "INSERT": true, "INTO": true,
+	"IS": true, "JOIN": true, "LATERAL": true, "LEFT": true, "LIMIT": true,
+	"NATURAL": true, "NOT": true, "NULL": true, "OFFSET": true, "ON": true,
+	"ONLY": true, "OR": true, "ORDER": true, "OUTER": true, "REPLACE": true,
+	"RETURNING": true, "RIGHT": true, "SELECT": true, "SET": true, "TABLE": true,
+	"THEN": true, "UNION": true, "UPDATE": true, "USING": true, "VALUES": true,
+	"WHEN": true, "WHERE": true, "WITH": true,
+}
+
+// sqlTables is the tables the SQL strings of src, a file's bytes as
+// written, name (TABLE LINKS). It walks the string literals as blank does,
+// to the same extents, and reads one only where it stands as a value
+// (sqlPlace). The fields of an f-string or a t-string are not read: each is
+// one brace in the text read (fieldless), and a name it touches is not
+// kept. Of a string, only the names sqlRefs keeps leave this function.
+func sqlTables(src string) []tableRef {
+	var out []tableRef
+	at, line := 0, 1
+	for i := 0; i < len(src); {
+		switch src[i] {
+		case '#':
+			i = lineEnd(src, i)
+		case '\'', '"':
+			from, to, next := quoted(src, i, 0)
+			if sqlPlace(src, i) {
+				text := src[from:to]
+				if fstring(src, i) {
+					text = fieldless(src, from, to, src[i:from])
+				}
+				line += strings.Count(src[at:i], "\n")
+				at = i
+				for _, r := range sqlRefs(text) {
+					r.line += line
+					r.start = line
+					out = append(out, r)
+				}
+			}
+			i = next
+		default:
+			i++
+		}
+	}
+	return out
+}
+
+// sqlPlace reports whether the string literal whose opening quote is s[i]
+// stands as a value the code passes or binds: past its prefix and the
+// spaces and line ends before it, the byte before it is an opening
+// parenthesis or bracket, a comma or an equals sign. A docstring, a string
+// alone as a statement and a string right after another is not read.
+func sqlPlace(s string, i int) bool {
+	k := i
+	for k > 0 && wordByte(s[k-1]) {
+		k--
+	}
+	switch strings.ToLower(s[k:i]) {
+	case "", "r", "u", "b", "f", "t", "br", "rb", "fr", "rf", "tr", "rt":
+	default:
+		return false
+	}
+	for k > 0 && strings.IndexByte(" \t\f\r\n", s[k-1]) >= 0 {
+		k--
+	}
+	return k > 0 && strings.IndexByte("([,=", s[k-1]) >= 0
+}
+
+// fieldless is the inside s[from:to] of an f-string or a t-string whose
+// closing quotes are cl, each field (its braces, its expression and its
+// format spec) replaced by one brace and the field's line ends, so no byte
+// of a field is read and no line moves. A doubled brace is text, and a
+// backslash takes no brace after it, as inside reads them.
+func fieldless(s string, from, to int, cl string) string {
+	var b strings.Builder
+	for j := from; j < to; {
+		c := s[j]
+		switch {
+		case c == '\\' && braceAfter(s, j):
+			b.WriteByte(c)
+			j++
+		case c == '\\':
+			k := min(escape(s, j), to)
+			b.WriteString(s[j:k])
+			j = k
+		case strings.HasPrefix(s[j:to], "{{"):
+			b.WriteString("{{")
+			j += 2
+		case c == '{':
+			k := min(field(s, j+1, cl, 1), to)
+			b.WriteByte('{')
+			for range strings.Count(s[j:k], "\n") {
+				b.WriteByte('\n')
+			}
+			j = k
+		default:
+			b.WriteByte(c)
+			j++
+		}
+	}
+	return b.String()
+}
+
+// sqlWord is one word of a SQL string's text: where it starts, its bytes,
+// whether it holds a quote (a quoted name, a literal, or part of one), and
+// whether only white space lies between it and the word before it.
+type sqlWord struct {
+	at    int
+	text  string
+	quote bool
+	tight bool
+}
+
+// sqlWords splits text into words at white space, commas and semicolons. A
+// quote (', " or `) and what it holds up to its closing quote, a doubled
+// quote taken as text, is part of the word it is in, and one that does not
+// close runs to the end. A comment (-- to the line end, /* to */) ends a
+// word and is none. A comma, a semicolon or a comment between two words
+// leaves the second one not tight.
+func sqlWords(text string) []sqlWord {
+	var out []sqlWord
+	w := sqlWord{at: -1}
+	clean := true
+	flush := func(j int) {
+		if w.at >= 0 {
+			w.text = text[w.at:j]
+			out = append(out, w)
+			clean = true
+		}
+		w = sqlWord{at: -1}
+	}
+	open := func(j int) {
+		if w.at < 0 {
+			w = sqlWord{at: j, tight: clean}
+		}
+	}
+	for j := 0; j < len(text); {
+		c := text[j]
+		switch {
+		case strings.HasPrefix(text[j:], "--"):
+			flush(j)
+			clean = false
+			j = lineEnd(text, j)
+		case strings.HasPrefix(text[j:], "/*"):
+			flush(j)
+			clean = false
+			if k := strings.Index(text[j+2:], "*/"); k >= 0 {
+				j += k + 4
+			} else {
+				j = len(text)
+			}
+		case strings.IndexByte(" \t\n\r\f\v", c) >= 0:
+			flush(j)
+			j++
+		case c == ',' || c == ';':
+			flush(j)
+			clean = false
+			j++
+		case c == '\'' || c == '"' || c == '`':
+			open(j)
+			w.quote = true
+			j = sqlQuoteEnd(text, j)
+		default:
+			open(j)
+			j++
+		}
+	}
+	flush(len(text))
+	return out
+}
+
+// sqlQuoteEnd is the index after the quote that closes the one at text[j],
+// a doubled quote inside taken as text, or len(text) when none closes it.
+func sqlQuoteEnd(text string, j int) int {
+	q := text[j]
+	for k := j + 1; k < len(text); k++ {
+		if text[k] != q {
+			continue
+		}
+		if k+1 < len(text) && text[k+1] == q {
+			k++
+			continue
+		}
+		return k + 1
+	}
+	return len(text)
+}
+
+// sqlRefs is the tables one SQL string's text names, each line counted
+// from the string's first (0). The text's first word is its verb, in
+// capitals: SELECT, which needs a FROM; INSERT, which needs an INTO and,
+// after it, a VALUES or a SELECT; UPDATE, which needs a SET; or DELETE,
+// which needs a FROM. Any other first word, or a verb without its partner,
+// names nothing. A name is the word right after FROM, JOIN, INSERT's first
+// INTO or the verb UPDATE, with only white space between them, and is kept
+// only when tableName holds for it whole and it holds no quote. A write is
+// the name after INSERT's INTO, after UPDATE, or after DELETE's first FROM;
+// the name after any other FROM or JOIN is a read.
+func sqlRefs(text string) []tableRef {
+	ws := sqlWords(text)
+	if len(ws) == 0 || ws[0].quote {
+		return nil
+	}
+	find := func(from int, kw string) int {
+		for k := from; k < len(ws); k++ {
+			if !ws[k].quote && ws[k].text == kw {
+				return k
+			}
+		}
+		return -1
+	}
+	target := -1
+	switch ws[0].text {
+	case "SELECT":
+		if find(1, "FROM") < 0 {
+			return nil
+		}
+	case "INSERT":
+		into := find(1, "INTO")
+		if into < 0 || (find(into+1, "VALUES") < 0 && find(into+1, "SELECT") < 0) {
+			return nil
+		}
+		target = into
+	case "UPDATE":
+		if find(1, "SET") < 0 {
+			return nil
+		}
+		target = 0
+	case "DELETE":
+		if target = find(1, "FROM"); target < 0 {
+			return nil
+		}
+	default:
+		return nil
+	}
+	var out []tableRef
+	for k := 0; k+1 < len(ws); k++ {
+		read := !ws[k].quote && (ws[k].text == "FROM" || ws[k].text == "JOIN")
+		if k != target && !read {
+			continue
+		}
+		n := ws[k+1]
+		if !n.tight || n.quote || !tableName(n.text) {
+			continue
+		}
+		out = append(out, tableRef{name: n.text, write: k == target, line: strings.Count(text[:n.at], "\n")})
+	}
+	return out
+}
+
+// tableName reports whether w may be kept as a table's name as it is: an
+// ASCII name (a letter or an underscore, then letters, digits and
+// underscores), or two joined by one dot (schema.table), of at most
+// maxTableName bytes, and no word of sqlKeywords. Anything else, a brace,
+// a quote, a parenthesis, a backslash or a placeholder's %, ?, : or $
+// among them, keeps nothing; nothing is trimmed off a name.
+func tableName(w string) bool {
+	if len(w) > maxTableName || sqlKeywords[w] {
+		return false
+	}
+	schema, name, dotted := strings.Cut(w, ".")
+	if !dotted {
+		return plainName(w)
+	}
+	return plainName(schema) && plainName(name)
+}
+
+// plainName reports whether p is one ASCII name: a letter or an
+// underscore, then letters, digits and underscores.
+func plainName(p string) bool {
+	if p == "" {
+		return false
+	}
+	for i := 0; i < len(p); i++ {
+		c := p[i]
+		switch {
+		case c == '_' || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z'):
+		case '0' <= c && c <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// enclosing is the key of the innermost def whose lines, line to end, hold
+// line, or "" when none does.
+func enclosing(defs []def, line int) string {
+	key, at := "", 0
+	for _, d := range defs {
+		if d.line <= line && line <= d.end && d.line >= at {
+			key, at = d.key(), d.line
+		}
+	}
+	return key
+}
+
+// tableRecords is the records of the tables refs names in file: a table
+// node per name, its one attribute the name, and per ref a reads or writes
+// edge, its one attribute the name's line, from the def around the string
+// (enclosing, through byKey) or from the file when none is. write emits
+// them on a committed write alone: Overlay carries no table.
+func tableRecords(refs []tableRef, defs []def, byKey map[string]graph.ID, file graph.ID, rev graph.Rev, conf float64, algo graph.Prov) []graph.Record {
+	var recs []graph.Record
+	seen := map[string]bool{}
+	for _, q := range refs {
+		tbl := graph.TableID(q.name)
+		if !seen[q.name] {
+			seen[q.name] = true
+			recs = append(recs, graph.Record{Node: &graph.Node{ID: tbl, Kind: "table", Tier: graph.Algorithmic, Conf: conf, Rev: rev, Prov: algo,
+				Attrs: map[string]string{"name": q.name}}})
+		}
+		src := file
+		if k := enclosing(defs, q.start); k != "" {
+			src = byKey[k]
+		}
+		pred := graph.Reads
+		if q.write {
+			pred = graph.Writes
+		}
+		recs = append(recs, graph.Record{Edge: &graph.Edge{Src: src, Pred: pred, Dst: tbl, Tier: graph.Algorithmic, Conf: conf, Rev: rev, Prov: algo,
+			Attrs: map[string]string{"line": strconv.Itoa(q.line)}}})
+	}
+	return recs
+}
