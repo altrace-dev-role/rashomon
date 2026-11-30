@@ -92,15 +92,7 @@ func gitIgnored(root string, rels []string, by time.Time, now func() time.Time) 
 	if err != nil {
 		return nil
 	}
-	folders := map[string]bool{"": true}
-	for _, rel := range rels {
-		for cut := strings.LastIndexByte(rel, '/'); cut > 0; cut = strings.LastIndexByte(rel[:cut], '/') {
-			if folders[rel[:cut]] {
-				break // its folders above are in already
-			}
-			folders[rel[:cut]] = true
-		}
-	}
+	dirs := foldersAbove(rels)
 	rules := 0 // patterns read, over every ignore file and info/exclude
 	// info/exclude first: it can ignore a folder too.
 	data, present, ok := gitFile(filepath.Join(commonDir, "info", "exclude"), gitignore.MaxFile)
@@ -118,13 +110,8 @@ func gitIgnored(root string, rels []string, by time.Time, now func() time.Time) 
 	if err != nil {
 		return nil
 	}
-	// Parents first: a folder's name is a prefix of its children's, so it
-	// sorts before them, and the set asked of a folder holds each file above.
-	dirs := make([]string, 0, len(folders))
-	for dir := range folders {
-		dirs = append(dirs, dir)
-	}
-	slices.Sort(dirs)
+	// Parents first (foldersAbove), so the set asked of a folder holds each
+	// file above.
 	nested := map[string]bool{}
 	for _, dir := range dirs {
 		if past() {
@@ -194,6 +181,27 @@ func gitIgnored(root string, rels []string, by time.Time, now func() time.Time) 
 		return nil
 	}
 	return aside
+}
+
+// foldersAbove is root's own folder, "", and each folder above a path of
+// rels, slashed, sorted. A folder's name is a prefix of its children's, so
+// it sorts before them: parents first.
+func foldersAbove(rels []string) []string {
+	folders := map[string]bool{"": true}
+	for _, rel := range rels {
+		for cut := strings.LastIndexByte(rel, '/'); cut > 0; cut = strings.LastIndexByte(rel[:cut], '/') {
+			if folders[rel[:cut]] {
+				break // its folders above are in already
+			}
+			folders[rel[:cut]] = true
+		}
+	}
+	dirs := make([]string, 0, len(folders))
+	for dir := range folders {
+		dirs = append(dirs, dir)
+	}
+	slices.Sort(dirs)
+	return dirs
 }
 
 // gitFile is the regular file at p, read whole up to max bytes through

@@ -270,17 +270,8 @@ func Walk(root string, key []byte, f Filter, deadline time.Time, now func() time
 		return Walked{}, false
 	}
 	mac := domainMAC(key, pathDomain)
-	type entry struct {
-		row   Row
-		rel   string
-		aside bool
-	}
-	type folder struct {
-		key Key
-		rel string
-	}
-	var entries []entry
-	var skipped []folder
+	var entries []walkEntry
+	var skipped []walkFolder
 	skip := func(rel string) {
 		under := rel + "/"
 		for len(entries) > 0 && strings.HasPrefix(entries[len(entries)-1].rel, under) {
@@ -289,7 +280,7 @@ func Walk(root string, key []byte, f Filter, deadline time.Time, now func() time
 		for len(skipped) > 0 && strings.HasPrefix(skipped[len(skipped)-1].rel, under) {
 			skipped = skipped[:len(skipped)-1]
 		}
-		skipped = append(skipped, folder{keyed(mac, rel), rel})
+		skipped = append(skipped, walkFolder{keyed(mac, rel), rel})
 	}
 	seen, ok := 0, true
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -344,51 +335,13 @@ func Walk(root string, key []byte, f Filter, deadline time.Time, now func() time
 			skip(dir)
 			return filepath.SkipDir // on a file: ends its folder's listing
 		}
-		entries = append(entries, entry{row: Row{keyed(mac, rel), info.Size(), info.ModTime().UnixNano()}, rel: rel})
+		entries = append(entries, walkEntry{row: Row{keyed(mac, rel), info.Size(), info.ModTime().UnixNano()}, rel: rel})
 		return nil
 	})
 	if !ok || err != nil || len(skipped) > MaxSkipped {
 		return Walked{}, false
 	}
-	nAside := 0
-	if f.Aside != nil && len(entries) > 0 {
-		rels := make([]string, len(entries))
-		for i := range entries {
-			rels[i] = entries[i].rel
-		}
-		if set := f.Aside(rels); len(set) == len(entries) {
-			for i := range entries {
-				if set[i] {
-					entries[i].aside = true
-					nAside++
-				}
-			}
-		}
-	}
-	if now().After(deadline) {
-		return Walked{}, false
-	}
-	slices.SortFunc(entries, func(a, b entry) int { return bytes.Compare(a.row.Key[:], b.row.Key[:]) })
-	w := Walked{Table: make(Table, 0, len(entries)-nAside), Rels: make([]string, 0, len(entries)-nAside)}
-	if nAside > 0 {
-		w.Aside, w.AsideRels = make(Table, 0, nAside), make([]string, 0, nAside)
-	}
-	for i := range entries {
-		if entries[i].aside {
-			w.Aside, w.AsideRels = append(w.Aside, entries[i].row), append(w.AsideRels, entries[i].rel)
-			continue
-		}
-		w.Table, w.Rels = append(w.Table, entries[i].row), append(w.Rels, entries[i].rel)
-	}
-	if len(skipped) > 0 {
-		w.Skipped = make([]Key, len(skipped))
-		for i := range skipped {
-			w.Skipped[i] = skipped[i].key
-		}
-		slices.SortFunc(w.Skipped, func(a, b Key) int { return bytes.Compare(a[:], b[:]) })
-		w.Skipped = slices.Compact(w.Skipped)
-	}
-	return w, true
+	return walkedFrom(entries, skipped, f.Aside, deadline, now)
 }
 
 // Encode is w's table under h, the form a table file holds: where w skipped
