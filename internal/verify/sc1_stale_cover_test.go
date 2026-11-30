@@ -67,10 +67,14 @@ func scStop(r *store.Run, prompt, said, key string, inf *InferredGate) StopView 
 // scFlagged is what recap.DoneFlag fires on without expected evidence: a
 // strict claim whose verdict is a state other than green, on a row that is
 // not verified. The message holds a strict done claim, or the test proves
-// nothing.
+// nothing: one in the scan, or one the Stop withheld from every gate
+// reading because the window the flag reads owes no gate a claim
+// (DoneExpected, unowed; card STOP-PROJECT1 C2 and its follow-up), as
+// recap's unmetExpected reads it. On a turn with a gate of its own, a
+// write no gate covers owes none: the green cases below.
 func scFlagged(t *testing.T, v StopView) bool {
 	t.Helper()
-	if !slices.ContainsFunc(v.Scan.Claims, func(c ClaimVerdict) bool { return c.Strict && c.Class == ClaimDone }) {
+	if !v.DoneExpected && !slices.ContainsFunc(v.Scan.Claims, func(c ClaimVerdict) bool { return c.Strict && c.Class == ClaimDone }) {
 		t.Fatalf("premise: the final message holds no strict done claim: %+v", v.Scan.Claims)
 	}
 	if v.Summary.Row == RowVerified {
