@@ -135,13 +135,21 @@ func kindRecords(t *testing.T, s *planSession, from map[string]int) (string, map
 }
 
 // kindPlaces replaces the session's own temporary directories, as given and
-// as resolved, with fixed names.
+// as resolved, with fixed names; then the project's path as a Stop's owed
+// head cuts it to fit its line, ".../" and a tail of whole segments in
+// quotes (recap.projectText), longest tail first. The tail is the temporary
+// directory's own name, which differs between two reads of one row.
 func kindPlaces(s *planSession, text string) string {
 	for _, p := range []struct{ dir, name string }{{s.project, "<project>"}, {s.root, "<store>"}} {
 		if real, err := filepath.EvalSymlinks(p.dir); err == nil && real != p.dir {
 			text = strings.ReplaceAll(text, real, p.name)
 		}
 		text = strings.ReplaceAll(text, p.dir, p.name)
+	}
+	segments := strings.Split(s.project, "/")
+	for cut := 1; cut < len(segments); cut++ {
+		tail := "'.../" + strings.Join(segments[cut:], "/") + "'"
+		text = strings.ReplaceAll(text, tail, "'<project>'")
 	}
 	return text
 }
