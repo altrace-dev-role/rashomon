@@ -389,13 +389,14 @@ func TestLANGREG1_AGoEditIsByteEqual(t *testing.T) {
 // (lrSayTS, and lrSaySH for .sh, the line being keyed by extension), a
 // language the index holds no records of (lrSayPy), and a configuration
 // that was not read (lrSayUnread, which keeps its <file>, <reason> and
-// <ext> to be filled). The readers lrSayTS and lrSaySH name, go and py, are
-// this build's registry (index.Wire) in its order, which the line is
-// composed from and never holds as a constant.
+// <ext> to be filled). The readers lrSayTS and lrSaySH name, Go and
+// Python, are this build's registry (index.Wire) in its order, each by its
+// printed name, which the line is composed from and never holds as a
+// constant.
 const (
-	lrSayTS     = "rashomon: no reader here for .ts files, so edits to them carry no unit, caller or conflict facts this session (readers here: go, py)."
-	lrSaySH     = "rashomon: no reader here for .sh files, so edits to them carry no unit, caller or conflict facts this session (readers here: go, py)."
-	lrSayPy     = "rashomon: the index here holds no py records written by this version of the py reader, so edits to .py files carry no unit, caller or conflict facts until rashomon graph index runs."
+	lrSayTS     = "rashomon: no reader here for .ts files, so edits to them carry no unit, caller or conflict facts this session (readers here: Go, Python)."
+	lrSaySH     = "rashomon: no reader here for .sh files, so edits to them carry no unit, caller or conflict facts this session (readers here: Go, Python)."
+	lrSayPy     = "rashomon: the index here holds no Python records written by this version of the Python reader, so edits to .py files carry no unit, caller or conflict facts until rashomon graph index runs."
 	lrSayUnread = "rashomon: <file> was not read (<reason>), so edits to <ext> files carry no unit, caller or conflict facts this session."
 )
 

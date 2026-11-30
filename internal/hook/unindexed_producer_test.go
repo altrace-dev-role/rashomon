@@ -33,7 +33,7 @@ func TestUnindexedLanguage_AnOlderReadersIndexIsUnindexed(t *testing.T) {
 	if err := graph.SaveFile(f.repo, graph.NewStore(), hdr); err != nil {
 		t.Fatal(err)
 	}
-	want := unindexedLineOf(pylite.Lang, ".py")
+	want := unindexedLineOf(pylite.Name, ".py")
 	if got := kindSaid(t, f.kindPost(ovSess, "toolu_pv1", "inv/a.py")); got != want {
 		t.Errorf("the first .py edit said %q; want %q", got, want)
 	}

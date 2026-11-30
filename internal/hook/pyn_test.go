@@ -12,7 +12,7 @@ import (
 
 // pynUnindexedPy is the line an edit of a .py file says under an index whose
 // py records another version of the reader wrote, spelled out by hand.
-const pynUnindexedPy = "rashomon: the index here holds no py records written by this version of the py reader, so edits to .py files carry no unit, caller or conflict facts until rashomon graph index runs."
+const pynUnindexedPy = "rashomon: the index here holds no Python records written by this version of the Python reader, so edits to .py files carry no unit, caller or conflict facts until rashomon graph index runs."
 
 // TestPYN_AnIndexOfTheSecondPyliteSaysTheUnindexedLine: an index whose
 // header names pylite/2 as the producer of its py records holds the source

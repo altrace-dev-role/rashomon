@@ -462,7 +462,7 @@ func TestConsentGate2_APythonEditUnderAYesOfEightSaysNoLine(t *testing.T) {
 				}
 				return
 			}
-			if got, want := kindSaid(t, b), unindexedLineOf(pylite.Lang, ".py"); got != want {
+			if got, want := kindSaid(t, b), unindexedLineOf(pylite.Name, ".py"); got != want {
 				t.Errorf("the .py edit under a yes of %d said %q; want %q", c.scope, got, want)
 			}
 		})
