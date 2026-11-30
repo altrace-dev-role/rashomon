@@ -19,6 +19,10 @@ const (
 	valNone
 	// valName is one bare name, as store: ref is that name.
 	valName
+	// valAnnot is a name a class body annotates and sets to no value, as
+	// the dataclass field store: Store: ref is the annotation's dotted
+	// name. Any other annotation alone is valOther.
+	valAnnot
 )
 
 // bind is one binding of name read in a body. scope is the key of the def
@@ -123,6 +127,13 @@ func readBinds(f *fileScan, lines []string, i int, scope string, inClass bool) {
 		text := c[s[0]:s[1]]
 		eqs := assignEqs(text)
 		if len(eqs) == 0 {
+			if name, _, ok := strings.Cut(text, ":"); ok && inClass && pats().bare.MatchString(strings.TrimSpace(name)) {
+				if a := annotation(text); a != "?" {
+					add(false, strings.TrimSpace(name), valAnnot, a)
+				} else {
+					add(false, strings.TrimSpace(name), valOther, "")
+				}
+			}
 			continue
 		}
 		if len(eqs) == 1 {

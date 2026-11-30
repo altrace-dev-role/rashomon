@@ -41,11 +41,15 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 // method, self.a.m is method m by the order of each class attribute a may
 // be an instance of (attrClasses), and no symbol otherwise. In any def, x.m
 // with x no self or cls is method m by the order of each class local x may
-// be an instance of (localClasses); when none defines m it resolves as
-// callee does, so a name the file imports is read as today. Either is
-// uncertain when there are several such classes, when m is defined past
-// one of them (each), or when a is bound past the caller's class in its
-// order.
+// be an instance of (localClasses), or, for a parameter x, of the class its
+// annotation names (paramClass); when none defines m it resolves as callee
+// does, so a name the file imports is read as today. Either is uncertain
+// when there are several such classes, when m is defined past one of them
+// (each), or when a is bound past the caller's class in its order. A class
+// read from an annotation, of a parameter or of a class body's field, or
+// from what the constructor calls pass for a parameter of __init__
+// (inject), is uncertain too: an annotation is not checked when the
+// program runs, and a call no file holds may pass any value.
 func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef, x *reach) ([]graph.ID, bool) {
 	if dot := strings.LastIndex(c.caller, "."); dot >= 0 {
 		cls := c.caller[:dot]
@@ -59,14 +63,17 @@ func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, 
 			return x.past(cls, m)
 		}
 		if attr, m, ok := selfAttr(c.name); ok {
-			keys, past := x.t.attrClasses(x.classOf(cls), attr)
+			keys, unsureKeys := x.t.attrClasses(x.classOf(cls), attr)
 			ids, unsure := x.each(keys, m)
-			return ids, unsure || past
+			return ids, unsure || unsureKeys
 		}
 	}
 	if head, m, ok := strings.Cut(c.name, "."); ok && head != "self" && head != "cls" && !strings.Contains(m, ".") {
 		if ids, unsure := x.each(x.localClasses(c.caller, head), m); len(ids) > 0 {
 			return ids, unsure
+		}
+		if ids, _ := x.each(x.paramClass(c.caller, head), m); len(ids) > 0 {
+			return ids, true
 		}
 	}
 	if id, ok := r.callee(from, c.name, local, imports); ok {

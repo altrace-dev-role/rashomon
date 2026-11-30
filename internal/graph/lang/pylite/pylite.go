@@ -13,9 +13,12 @@
 // which, None aside, does: an edge to each such class's method, at a lower
 // value when there are several. A method a class does not define is looked
 // up through its bases in Python's method order, as far as each base is a
-// class it read, at the lower value. Anything else is left out rather than
-// guessed. It is the Overlay half of lang.Resolver and, in this slice, also
-// the Extract half.
+// class it read, at the lower value. A call is followed at the lower value
+// too through a parameter annotated with one class name, a class body's
+// field annotated with one, and a parameter of __init__ for which the
+// constructor calls of the files read pass constructed classes. Anything
+// else is left out rather than guessed. It is the Overlay half of
+// lang.Resolver and, in this slice, also the Extract half.
 package pylite
 
 import (
@@ -77,10 +80,18 @@ const Name = "Python"
 // bindings are constructors of more than one class reaches method m of
 // each, as self.a does. An edge to one of several classes, or whose method
 // or binding lies past the class itself, is at the lower value. An index
-// the eighth version wrote lacks those edges.
+// the eighth version wrote lacks those edges. The tenth version reads a
+// parameter's annotation when it is one dotted name: x.m() on a parameter
+// x so annotated, and self.a.m() where a is set to such a parameter or a
+// class body annotates a with one name and sets no value, as a dataclass
+// field does, reach method m of that class. self.a set in __init__ to a
+// parameter with no annotation reaches method m of each class the calls of
+// the class in the files read pass for it, as a constructor or as a local
+// every binding of which is one. Every such edge is at the lower value. An
+// index the ninth version wrote lacks those edges.
 const (
 	provExtractor = "pylite"
-	provVersion   = "9"
+	provVersion   = "10"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:
@@ -377,6 +388,9 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 	// The second pass: every file read is in the table before any file's
 	// calls are followed, so a call reaches a class another file declares.
 	t := newTable(r, kept)
+	// The third: what every file's constructor calls pass for a parameter
+	// of __init__ (inject), before a self attribute set to one is followed.
+	t.inject(kept)
 	var out []graph.Record
 	for _, s := range kept {
 		out = append(out, r.write(s, t, rev, 1.0, 0.9, 0.5, true)...)
@@ -451,7 +465,8 @@ func (e refusedError) Unwrap() []error { return e.causes }
 // the reduced confidences: definitions and imports 0.9, calls 0.7 (no
 // cross-file resolution happened), and an uncertain call (calleeOf) 0.4.
 // Its table holds the classes of the file alone, so a call is followed to
-// no class another file declares.
+// no class another file declares, and it reads no constructor call into a
+// parameter of __init__ (inject): those calls may be in any file.
 func (r Resolver) Overlay(rel string, content []byte, base graph.Rev, seq int64) ([]graph.Record, error) {
 	s, ok, err := r.read(rel, content)
 	if err != nil || !ok {

@@ -25,31 +25,61 @@ func classKey(unit, qual string) string { return unit + "\x00" + qual }
 // the methods its own body defines, and its attribute binds by name. Those
 // are the binds of its body outside its defs, those of self.name in its
 // methods, and a class nested in its body, kept as a bind no rule follows.
+// params is the parameters of each method its body defines, nil for one it
+// defines twice.
 type classInfo struct {
 	unit, mod, path string
 	from            fileRef
 	bases           []string
 	methods         map[string]bool
 	attrs           map[string][]bind
+	params          map[string]*paramSet
+}
+
+// paramSet is one method's parameters as a rule reads them: their names in
+// order, each one's annotation by name (annotation), "?" when the method's
+// body binds the name again, and how many from the first a positional
+// argument can take (def.pos).
+type paramSet struct {
+	names []string
+	anns  map[string]string
+	pos   int
+}
+
+// newParamSet is the paramSet of d, as scan read it.
+func newParamSet(d def) *paramSet {
+	ps := &paramSet{names: d.params, anns: map[string]string{}, pos: d.pos}
+	for i, p := range d.params {
+		ps.anns[p] = "?"
+		if i < len(d.anns) {
+			ps.anns[p] = d.anns[i]
+		}
+	}
+	return ps
 }
 
 // table is every class of the files read in one pass, by classKey, and the
 // method order of each, made when first asked (order). A key two files
 // declare, as a module's .py file and its package's __init__.py may, maps
-// to nil: no call resolves to either, and no base is either.
+// to nil: no call resolves to either, and no base is either. injected is
+// the classes the constructor calls of the files pass for a parameter of a
+// class's __init__ (inject), by the class's key and the parameter's name
+// joined by \x00.
 type table struct {
-	r       Resolver
-	classes map[string]*classInfo
-	orders  map[string]order
+	r        Resolver
+	classes  map[string]*classInfo
+	orders   map[string]order
+	injected map[string][]string
 }
 
 // newTable is the table of the classes files declare, with the methods and
 // the attribute binds of each, in the file that declares it. A class one
 // file declares twice, as in the two branches of an if, has the methods
 // and the binds of both, and its bases when both write the same ones, else
-// one base no class is.
+// one base no class is. A parameter a method's body binds again, as a name
+// that is not self's attribute, is annotated "?" in its paramSet.
 func newTable(r Resolver, files []scanned) *table {
-	t := &table{r: r, classes: map[string]*classInfo{}, orders: map[string]order{}}
+	t := &table{r: r, classes: map[string]*classInfo{}, orders: map[string]order{}, injected: map[string][]string{}}
 	declared := map[string]string{}
 	for _, s := range files {
 		from := fileRef{unit: s.u, mod: s.mod, imports: s.f.imports}
@@ -66,7 +96,7 @@ func newTable(r Resolver, files []scanned) *table {
 			}
 			declared[k] = s.rel
 			t.classes[k] = &classInfo{unit: s.u.Path, mod: s.mod, path: c.path, from: from, bases: c.bases,
-				methods: map[string]bool{}, attrs: map[string][]bind{}}
+				methods: map[string]bool{}, attrs: map[string][]bind{}, params: map[string]*paramSet{}}
 		}
 	}
 	for _, s := range files {
@@ -83,19 +113,34 @@ func newTable(r Resolver, files []scanned) *table {
 			}
 			if c := own(d.class); c != nil {
 				c.methods[d.name] = true
+				if _, dup := c.params[d.name]; dup {
+					c.params[d.name] = nil
+				} else {
+					c.params[d.name] = newParamSet(d)
+				}
 			}
 		}
 		for _, b := range s.f.binds {
 			path := b.scope
+			dot := strings.LastIndex(b.scope, ".")
 			switch {
 			case b.inClass:
 			case b.self:
-				dot := strings.LastIndex(b.scope, ".")
 				if dot < 0 {
 					continue
 				}
 				path = b.scope[:dot]
 			default:
+				if dot < 0 {
+					continue
+				}
+				if c := own(b.scope[:dot]); c != nil {
+					if ps := c.params[b.scope[dot+1:]]; ps != nil {
+						if _, ok := ps.anns[b.name]; ok {
+							ps.anns[b.name] = "?"
+						}
+					}
+				}
 				continue
 			}
 			if c := own(path); c != nil {
@@ -114,6 +159,59 @@ func newTable(r Resolver, files []scanned) *table {
 		}
 	}
 	return t
+}
+
+// inject reads into injected what each call in files that names a class of
+// the table (class) passes for a parameter of that class's __init__, when
+// the class's own body defines __init__ once and the parameter has no
+// annotation: an argument by place past the first parameter and before
+// def.pos, or by keyword, that is a constructor of a class the table holds,
+// or a local every binding of which is one (localClasses), adds each such
+// class once. Any other argument adds nothing. Only Extract calls it: the
+// calls that construct a class may be in any file.
+func (t *table) inject(files []scanned) {
+	for _, s := range files {
+		x := newReach(t, s)
+		for _, c := range s.f.calls {
+			k, ok := t.class(x.from, c.name)
+			if !ok {
+				continue
+			}
+			ps := t.classes[k].params["__init__"]
+			if ps == nil {
+				continue
+			}
+			n := 0
+			for _, a := range c.args {
+				p := a.kw
+				if p == "" {
+					n++
+					if n >= ps.pos {
+						continue
+					}
+					p = ps.names[n]
+				}
+				if ann, ok := ps.anns[p]; !ok || ann != "" {
+					continue
+				}
+				var keys []string
+				switch a.val {
+				case valCtor:
+					if ck, ok := t.class(x.from, a.ref); ok {
+						keys = []string{ck}
+					}
+				case valName:
+					keys = x.localClasses(c.caller, a.ref)
+				}
+				ik := k + "\x00" + p
+				for _, ck := range keys {
+					if !slices.Contains(t.injected[ik], ck) {
+						t.injected[ik] = append(t.injected[ik], ck)
+					}
+				}
+			}
+		}
+	}
 }
 
 // class is the key of the class a dotted name in file from names, when the
@@ -353,54 +451,97 @@ func (t *table) lookup(key, m string, from int) (graph.ID, bool, bool) {
 
 // attrClasses are the keys of the classes attribute a of an instance of the
 // class at key may be an instance of, each once, in the order read, and
-// whether any is bound past the class itself in its order: when every
-// binding of a in each class of the order, in its body and in each of its
-// methods, is a constructor of a class the table holds or None. Each
-// binding's name resolves in the file of the class that holds it. Any other
-// binding, a constructor of a name the table does not hold, or a method a
-// in one of those classes, which may be a property, gives none.
+// whether they are uncertain: when every binding of a in each class of the
+// order, in its body and in each of its methods, is None or gives a class
+// the table holds. A constructor gives its class, uncertain when it is bound
+// past the class itself in its order. A body's annotation with no value, as
+// the dataclass field store: Store, gives the class it names, and self.a
+// set to a parameter gives what the parameter may be (passed), both
+// uncertain. Each name resolves in the file of the class that holds the
+// binding. Any other binding, one that gives no class, or a method a in one
+// of those classes, which may be a property, gives none.
 func (t *table) attrClasses(key, a string) ([]string, bool) {
 	var keys []string
-	past := false
+	unsure := false
 	for i, ck := range t.order(key).keys {
 		c := t.classes[ck]
 		if c.methods[a] {
 			return nil, false
 		}
 		for _, b := range c.attrs[a] {
-			switch b.val {
-			case valNone:
+			var got []string
+			switch {
+			case b.val == valNone:
 				continue
-			case valCtor:
-			default:
+			case b.val == valCtor || b.val == valAnnot:
+				if k, ok := t.class(c.from, b.ref); ok {
+					got = []string{k}
+				}
+				unsure = unsure || i > 0 || b.val == valAnnot
+			case b.val == valName && b.self:
+				got = t.passed(ck, c, b)
+				unsure = true
+			}
+			if len(got) == 0 {
 				return nil, false
 			}
-			k, ok := t.class(c.from, b.ref)
-			if !ok {
-				return nil, false
+			for _, k := range got {
+				if !slices.Contains(keys, k) {
+					keys = append(keys, k)
+				}
 			}
-			if !slices.Contains(keys, k) {
-				keys = append(keys, k)
-			}
-			past = past || i > 0
 		}
 	}
-	return keys, past
+	return keys, unsure
+}
+
+// passed are the keys of the classes the parameter self is set to in bind b
+// of class c, at key ck, may be an instance of: the class its annotation
+// names in any method, and in __init__, for a parameter with no annotation,
+// what the constructor calls pass for it (inject). None for a parameter the
+// method binds again or annotates any other way, for the first parameter,
+// self itself, or for a method c defines twice.
+func (t *table) passed(ck string, c *classInfo, b bind) []string {
+	dot := strings.LastIndex(b.scope, ".")
+	if dot < 0 {
+		return nil
+	}
+	m := b.scope[dot+1:]
+	ps := c.params[m]
+	if ps == nil || len(ps.names) == 0 || b.ref == ps.names[0] {
+		return nil
+	}
+	ann, ok := ps.anns[b.ref]
+	switch {
+	case !ok || ann == "?":
+		return nil
+	case ann != "":
+		if k, ok := t.class(c.from, ann); ok {
+			return []string{k}
+		}
+		return nil
+	case m == "__init__":
+		return t.injected[ck+"\x00"+b.ref]
+	}
+	return nil
 }
 
 // reach is what a call in one file is followed through past its name: the
-// table, the file, and each def's local binds and parameters.
+// table, the file, and each def's local binds, parameters, and parameter
+// annotations by name (annotation), none for a def key the file defines
+// twice.
 type reach struct {
 	t      *table
 	from   fileRef
 	locals map[string]map[string][]bind
 	params map[string]map[string]bool
+	anns   map[string]map[string]string
 }
 
 // newReach is the reach of the calls of file s through table t.
 func newReach(t *table, s scanned) *reach {
 	x := &reach{t: t, from: fileRef{unit: s.u, mod: s.mod, imports: s.f.imports},
-		locals: map[string]map[string][]bind{}, params: map[string]map[string]bool{}}
+		locals: map[string]map[string][]bind{}, params: map[string]map[string]bool{}, anns: map[string]map[string]string{}}
 	for _, d := range s.f.defs {
 		k := d.key()
 		if x.params[k] == nil {
@@ -408,6 +549,13 @@ func newReach(t *table, s scanned) *reach {
 		}
 		for _, p := range d.params {
 			x.params[k][p] = true
+		}
+		_, dup := x.anns[k]
+		x.anns[k] = map[string]string{}
+		for i, p := range d.params {
+			if !dup && i < len(d.anns) {
+				x.anns[k][p] = d.anns[i]
+			}
 		}
 	}
 	for _, b := range s.f.binds {
@@ -463,6 +611,21 @@ func (x *reach) localClasses(caller, name string) []string {
 		}
 	}
 	return keys
+}
+
+// paramClass is the key of the class parameter name of def caller is
+// annotated with, as Store in def run(store: Store), when the annotation is
+// one dotted name of a class the table holds and caller's body binds name
+// nowhere again; none otherwise.
+func (x *reach) paramClass(caller, name string) []string {
+	a := x.anns[caller][name]
+	if a == "" || a == "?" || len(x.locals[caller][name]) > 0 {
+		return nil
+	}
+	if k, ok := x.t.class(x.from, a); ok {
+		return []string{k}
+	}
+	return nil
 }
 
 // each is method m by the order of each class at keys (lookup), each symbol

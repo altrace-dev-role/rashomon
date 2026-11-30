@@ -16,6 +16,10 @@ import (
 // line of the colon that ends its header (readDef) when no line follows in
 // its body. params is each parameter's name with its stars stripped, self
 // and cls included, the names a call in the body cannot take for a local's.
+// anns is each parameter's annotation in the order of params (annotation),
+// and pos is how many of params, from the first, a positional argument can
+// take: those before a bare * or a starred parameter. Neither reaches a
+// record.
 type def struct {
 	name   string
 	class  string
@@ -25,6 +29,8 @@ type def struct {
 	line   int
 	end    int
 	params []string
+	anns   []string
+	pos    int
 }
 
 // key is the def's name inside its class path, as Store.get or get: the
@@ -64,12 +70,24 @@ type importRef struct {
 	attr   string
 }
 
-// call is one call by name inside a def; caller is that def's key.
+// call is one call by name inside a def; caller is that def's key. args
+// are its arguments as a class's constructor call passes them (readArgs),
+// which no record carries.
 type call struct {
 	caller string
 	name   string
 	argc   int
 	line   int
+	args   []arg
+}
+
+// arg is one argument of a call: its keyword when it is passed as kw=, and
+// what it is (valKind), a constructor or one bare name by ref, else
+// valOther.
+type arg struct {
+	kw  string
+	val valKind
+	ref string
 }
 
 // fileScan is what scan reads from one file. classes and binds are read
@@ -341,19 +359,24 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 	params := splitTop(text)
 	d := def{name: name, line: i + 1, end: colon + 1, max: "0"}
 	var shown []string
-	total := 0
+	total, stop := 0, -1
 	for _, p := range params {
 		p = strings.TrimSpace(p)
+		if strings.HasPrefix(p, "*") && stop < 0 {
+			stop = len(d.params)
+		}
 		switch {
 		case p == "" || p == "/" || p == "*":
 		case strings.HasPrefix(p, "*"):
 			d.max = "*"
 			if n := paramName(strings.TrimLeft(p, "*")); n != "" {
 				d.params = append(d.params, n)
+				d.anns = append(d.anns, "?")
 			}
 		default:
 			shown = append(shown, paramName(p))
 			d.params = append(d.params, paramName(p))
+			d.anns = append(d.anns, annotation(p))
 			if p == "self" || p == "cls" {
 				continue
 			}
@@ -365,6 +388,10 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 	}
 	if d.max != "*" {
 		d.max = strconv.Itoa(total)
+	}
+	d.pos = len(d.params)
+	if stop >= 0 {
+		d.pos = stop
 	}
 	d.sig = "(" + strings.Join(shown, ", ") + ")"
 	return d, colon, nil
@@ -412,6 +439,26 @@ func paramName(p string) string {
 	return strings.TrimSpace(p)
 }
 
+// annotation is what parameter p, as a def writes it, is annotated with:
+// "" when it has none, the dotted name it is when it is one, as Store in
+// store: Store = None, and "?" for any other, as Optional[Store], a union,
+// or a string (blanked), which no class is. A starred parameter's is "?"
+// too (readDef).
+func annotation(p string) string {
+	k := strings.IndexAny(p, ":=")
+	if k < 0 || p[k] == '=' {
+		return ""
+	}
+	a := p[k+1:]
+	if eqs := assignEqs(a); len(eqs) > 0 {
+		a = a[:eqs[0]]
+	}
+	if a = strings.TrimSpace(a); pats().dotted.MatchString(a) {
+		return a
+	}
+	return "?"
+}
+
 // readCalls records every call on lines[i] from column from on (and the
 // lines a call's arguments span) inside caller, and returns the last line
 // index read. A call's pattern takes one byte before the name, and the open
@@ -440,7 +487,7 @@ func readCalls(f *fileScan, lines []string, i, from int, caller string) int {
 		if e > end {
 			end = e
 		}
-		f.calls = append(f.calls, call{caller: caller, name: name, argc: argc(text), line: i + 1})
+		f.calls = append(f.calls, call{caller: caller, name: name, argc: argc(text), line: i + 1, args: readArgs(text)})
 		if name != "super" || strings.TrimSpace(text) != "" {
 			continue
 		}
@@ -466,6 +513,52 @@ func argc(text string) int {
 		}
 	}
 	return n
+}
+
+// readArgs is each argument in text, a call's text inside its parens, in
+// order (arg): kw= read as a keyword when kw is one name, so a lambda's
+// default is no keyword. A call that passes *x or **x may pass any
+// parameter in any place, so it gives none.
+func readArgs(text string) []arg {
+	var out []arg
+	for _, a := range splitTop(text) {
+		a = strings.TrimSpace(a)
+		switch {
+		case a == "":
+			continue
+		case strings.HasPrefix(a, "*"):
+			return nil
+		}
+		var g arg
+		if eqs := assignEqs(a); len(eqs) > 0 {
+			if kw := strings.TrimSpace(a[:eqs[0]]); pats().bare.MatchString(kw) {
+				g.kw, a = kw, strings.TrimSpace(a[eqs[0]+1:])
+			}
+		}
+		g.val, g.ref = argValue(a)
+		out = append(out, g)
+	}
+	return out
+}
+
+// argValue is what argument a is: one bare name, a constructor (a call of
+// one dotted name with nothing after its close), or valOther.
+func argValue(a string) (valKind, string) {
+	if pats().bare.MatchString(a) {
+		return valName, a
+	}
+	m := pats().ctor.FindStringSubmatchIndex(a)
+	if m == nil {
+		return valOther, ""
+	}
+	name := a[m[2]:m[3]]
+	if reserved(name) || strings.HasSuffix(name, ".") || strings.Contains(name, "..") {
+		return valOther, ""
+	}
+	if _, _, closeAt, ok := group([]string{a}, 0, m[1]-1); !ok || strings.TrimSpace(a[closeAt+1:]) != "" {
+		return valOther, ""
+	}
+	return valCtor, name
 }
 
 // group is the text inside the bracket at lines[i][open], across lines,
