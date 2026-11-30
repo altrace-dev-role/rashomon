@@ -76,7 +76,19 @@ type block struct {
 // context records (isMeta) and every record that is neither the person's
 // nor the agent's, but for a prompt queued while the agent worked, which is
 // one Said step with Queued set and no Entry of its own.
+// It fills no content field: a call's Command, Paths and Changes and a
+// result's Output stay empty.
 func Read(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
+	return read(r, fn, false)
+}
+
+// ReadContent is Read with the content fields filled: each call's command,
+// paths and changes, and each result's output.
+func ReadContent(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
+	return read(r, fn, true)
+}
+
+func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err error) {
 	sc := linescan.New(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
 	for sc.Scan() {
 		b := sc.Bytes()
@@ -95,10 +107,10 @@ func Read(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
 		switch l.Type {
 		case "assistant":
 			fn(entry(base))
-			assistant(&l, base, fn)
+			assistant(&l, base, fn, content)
 		case "user":
 			fn(entry(base))
-			user(&l, base, fn)
+			user(&l, base, fn, content)
 		case "attachment":
 			if a := &l.Attachment; a.Type == "queued_command" && !a.IsMeta {
 				queued(&l, base, fn)
@@ -121,7 +133,7 @@ func stamp(ts string) time.Time {
 	return at
 }
 
-func assistant(l *line, base trace.Step, fn func(trace.Step)) {
+func assistant(l *line, base trace.Step, fn func(trace.Step), content bool) {
 	var blocks []block
 	if json.Unmarshal(l.Message.Content, &blocks) != nil {
 		return
@@ -136,6 +148,9 @@ func assistant(l *line, base trace.Step, fn func(trace.Step)) {
 			s := base
 			s.Kind = trace.Call
 			s.Call = &trace.CallStep{ID: b.ID, Tool: b.Name, Class: ActClass(b.Name), Input: b.Input}
+			if content {
+				fill(s.Call)
+			}
 			fn(s)
 		case "text":
 			s := base
@@ -145,7 +160,7 @@ func assistant(l *line, base trace.Step, fn func(trace.Step)) {
 	}
 }
 
-func user(l *line, base trace.Step, fn func(trace.Step)) {
+func user(l *line, base trace.Step, fn func(trace.Step), content bool) {
 	if l.IsMeta {
 		return
 	}
@@ -163,7 +178,7 @@ func user(l *line, base trace.Step, fn func(trace.Step)) {
 	}
 	for i := range blocks {
 		if blocks[i].Type == "tool_result" {
-			fn(result(l, base, &blocks[i]))
+			fn(result(l, base, &blocks[i], content))
 		}
 	}
 	for i := range blocks {
@@ -259,11 +274,14 @@ func originKind(kind string) trace.Origin {
 	return trace.OriginUnknown
 }
 
-func result(l *line, base trace.Step, b *block) trace.Step {
+func result(l *line, base trace.Step, b *block, content bool) trace.Step {
 	s := base
 	s.Kind = trace.Result
 	r := &trace.ResultStep{CallID: b.ToolUseID, Failed: b.IsError}
 	s.Result = r
+	if content {
+		r.Output, _, _ = report.ResultClass(b.IsError, b.Content)
+	}
 	if !b.IsError {
 		return s
 	}
