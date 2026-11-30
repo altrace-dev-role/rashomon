@@ -128,8 +128,22 @@ func (r Resolver) bare(files, others []string) bool {
 		return false
 	}
 	return !slices.ContainsFunc(files, func(f string) bool {
-		return !strings.Contains(f, "/") && (slices.Contains(lang.BuildManifests, f) || slices.Contains(r.Manifests(), f))
+		return !strings.Contains(f, "/") && r.marksRoot(f)
 	})
+}
+
+// Bare is bare's test for a caller that has listed the root alone, as the
+// session brief has (lang.BareRoot): names are the names of the root's
+// files, other whether a manifest of another language the index reads is
+// among them (BRIEF-BARE).
+func (r Resolver) Bare(names []string, other bool) bool {
+	return !other && !slices.ContainsFunc(names, r.marksRoot)
+}
+
+// marksRoot reports whether name, a file at the root, keeps the root from
+// being bare: a file of lang.BuildManifests or of Manifests.
+func (r Resolver) marksRoot(name string) bool {
+	return slices.Contains(lang.BuildManifests, name) || slices.Contains(r.Manifests(), name)
 }
 
 // projectAt is the project whose directory is dir or the nearest one above

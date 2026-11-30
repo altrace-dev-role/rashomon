@@ -81,6 +81,16 @@ type Unwalked interface {
 	UnwalkedMarkers() []string
 }
 
+// BareRoot is a Resolver whose language takes a root that holds no
+// manifest as one project of its own (pylite's row 4): Bare reports whether
+// the root is such a root, names being the names of the files at the root
+// and other whether a manifest of another language the index reads is among
+// them. The session brief counts a bare root's directories by it, so the
+// brief and the index read one rule (BRIEF-BARE).
+type BareRoot interface {
+	Bare(names []string, other bool) bool
+}
+
 // UnwalkedMarkers is every marker the registered resolvers name
 // (Unwalked), each once, in the order they were registered.
 func (g *Registry) UnwalkedMarkers() []string {

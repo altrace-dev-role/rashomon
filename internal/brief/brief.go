@@ -668,20 +668,27 @@ func taskFact(root string, sp *spec.Compiled) Fact {
 // packagesFact counts, in one walk, the directories holding the files of
 // each language of reg whose manifest is in found (buildFact's, by the one
 // test 1.0 gave go.mod), in reg's order; with none of them at the root it
-// walks nothing and names the languages it looked for. GoDirs, Dirs and
+// counts each language that takes a root holding no manifest as its own
+// (bareTallies, row 4's rule), and with none of those, or none of their
+// files found, it names the languages it looked for (BRIEF-BARE). GoDirs, Dirs and
 // WalkCapped are the count of the language go.mod turns on, the one the
 // first prompt's note reads. A directory the walk could not read makes each
 // count one of at least, and the line says how many (card ROW14).
 func (b *Brief) packagesFact(reg *lang.Registry, found []string) Fact {
 	ts, names := tallies(reg, found)
+	bare := len(ts) == 0
+	if bare {
+		ts = bareTallies(reg, b.Root)
+	}
 	if len(ts) == 0 {
-		what := "manifest"
-		if len(names) > 0 {
-			what = either(names) + " manifest"
-		}
-		return newFact(KindPackages, "not read (no "+what+" at the root)", b.Root)
+		return notRead(b.Root, names)
 	}
 	_, capped, unreadable := walk(b.Root, ts, reg.UnwalkedMarkers(), time.Now)
+	if bare && !slices.ContainsFunc(ts, func(t tally) bool { return len(t.dirs) > 0 }) {
+		// A bare root holding no file of a language that takes it is not
+		// read, as a root with no manifest was before BRIEF-BARE.
+		return notRead(b.Root, names)
+	}
 	goTally := slices.IndexFunc(ts, func(t tally) bool { return slices.Contains(t.manifests, "go.mod") })
 	if goTally >= 0 {
 		for _, d := range ts[goTally].dirs {

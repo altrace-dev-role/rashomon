@@ -100,8 +100,10 @@ func TestBR1_ThreeFactsOnARepoWithInstructionsAndATestCommand(t *testing.T) {
 }
 
 // TestBR1b_NothingIsGuessed: a directory with Go and Python sources and no
-// manifest, no spec and no index says none on every line: no manifest is
-// invented from file extensions, and no package count without a manifest.
+// manifest, no spec and no index says none on every line but the packages
+// line: no manifest is invented from file extensions, and the packages line
+// counts the Python directories of a root that holds no manifest, which the
+// index takes as one Python project (row 4, BRIEF-BARE); Go needs go.mod.
 func TestBR1b_NothingIsGuessed(t *testing.T) {
 	root := project(t, map[string]string{"main.go": "package main\n", "app.py": "print(1)\n", "lib/x.rs": "fn x() {}\n"})
 	want := map[string]string{
@@ -110,7 +112,7 @@ func TestBR1b_NothingIsGuessed(t *testing.T) {
 		KindTests:        "no spec gate; no test runner in the index yet",
 		KindSpec:         "none (.claude/rashomon/spec.json)",
 		KindTask:         "none (task/current.json)",
-		KindPackages:     "not read (no Go or Python manifest at the root)",
+		KindPackages:     "1 Python directory (walk)",
 		KindVerify:       "rashomon status for coverage; rashomon report --session ID",
 	}
 	b := Build(root, "", Pointer{}, nil, index.Wire())

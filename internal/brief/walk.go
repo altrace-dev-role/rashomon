@@ -272,6 +272,53 @@ func tallies(reg *lang.Registry, found []string) (ts []tally, names []string) {
 	return ts, names
 }
 
+// bareTallies are the languages of reg that take the root as one project of
+// their own though it holds no manifest (lang.BareRoot, row 4's rule), at
+// most maxTallies of them, in reg's order: what packagesFact counts when
+// tallies finds none. It lists the root once and opens no file in it; a
+// root it cannot list is taken by none (BRIEF-BARE).
+func bareTallies(reg *lang.Registry, root string) (ts []tally) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	for _, i := range reg.Inferrers() {
+		r := i.(lang.Resolver)
+		b, ok := r.(lang.BareRoot)
+		if !ok || len(ts) == maxTallies || !b.Bare(names, otherAt(reg, r.Lang(), names)) {
+			continue
+		}
+		_, marked := r.(lang.Unwalked)
+		ts = append(ts, tally{r: r, marked: marked, manifests: i.Manifests()})
+	}
+	return ts
+}
+
+// otherAt reports whether names hold a manifest of a language of reg other
+// than l.
+func otherAt(reg *lang.Registry, l string, names []string) bool {
+	return slices.ContainsFunc(reg.Inferrers(), func(i lang.Inferrer) bool {
+		return i.(lang.Resolver).Lang() != l && slices.ContainsFunc(i.Manifests(), func(m string) bool { return slices.Contains(names, m) })
+	})
+}
+
+// notRead is the packages line of a root that holds no manifest of the
+// languages named names and that no language takes as a bare root holding
+// its files.
+func notRead(root string, names []string) Fact {
+	what := "manifest"
+	if len(names) > 0 {
+		what = either(names) + " manifest"
+	}
+	return newFact(KindPackages, "not read (no "+what+" at the root)", root)
+}
+
 // counted is each tally's count of directories with its language's name, the
 // counts listed in ts's order, and one noun for every count, agreeing with
 // the last: "12 Go and 1 Python directory". ts is not empty.

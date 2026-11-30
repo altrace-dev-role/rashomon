@@ -132,8 +132,13 @@ import (
 // store keeps a file per such root, and the paragraph for a session that
 // starts or is cleared says the block shows once that the file was
 // written (FIRSTRUN1).
+// 15 changes the words: the paragraph for a session that starts or is
+// cleared says that when the project's root holds no build manifest of any
+// language (a Makefile alone does not count), the block counts the
+// directories that hold Python files; the brief asks pylite's row 4 test
+// (lang.BareRoot) whether the root holds none (BRIEF-BARE).
 // Pinned by TRU-8.
-const ScopeVersion = 14
+const ScopeVersion = 15
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")
