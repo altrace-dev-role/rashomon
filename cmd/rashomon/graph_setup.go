@@ -83,12 +83,19 @@ func graphConfig(root string, stdout io.Writer) (index.Config, error) {
 // many other git repositories sit beside root and the command that indexes
 // them together with it (SIBLINGS1); nothing when none does. It names no
 // repository: the agent may run the verb, and a name would reach the model.
+// The command's directory is one shell word (shellWord), so it pastes back
+// whole when the path holds a space; a path holding a character that does
+// not print stays Go-quoted, as shown has it, and is never printed raw.
 func siblingLine(root string, stdout io.Writer) {
 	parent, n := index.Siblings(root)
+	word := shown(parent)
+	if word == parent {
+		word = shellWord(parent)
+	}
 	switch {
 	case n == 1:
-		fmt.Fprintf(stdout, "graph: 1 other git repository sits beside this one in %s; `rashomon graph index %s` indexes them together in one graph.\n", shown(parent), shown(parent))
+		fmt.Fprintf(stdout, "graph: 1 other git repository sits beside this one in %s; `rashomon graph index %s` indexes them together in one graph.\n", shown(parent), word)
 	case n > 1:
-		fmt.Fprintf(stdout, "graph: %d other git repositories sit beside this one in %s; `rashomon graph index %s` indexes them together in one graph.\n", n, shown(parent), shown(parent))
+		fmt.Fprintf(stdout, "graph: %d other git repositories sit beside this one in %s; `rashomon graph index %s` indexes them together in one graph.\n", n, shown(parent), word)
 	}
 }
