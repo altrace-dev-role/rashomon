@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
@@ -98,8 +99,26 @@ func OwedPackages(v verify.StopView) []string {
 // platformLine is one package's line: "platform: go test ./<dir>/... <what>",
 // with the module's directory where the package's go.mod is not the
 // project's. Past lineColumns the command goes on a line of its own, and
-// past that it prints whole (D86). A Python unit's is pyPlatformLine's.
+// past that it prints whole (D86). A folder folderWhy refuses is not
+// printed: the line says a package's go test, or a Python unit's pytest,
+// is owed and why its folder's name is left out, so no name puts a byte
+// the path slot's shape checks do not admit on the terminal (TREENAME1).
+// The guard runs before the Python branch, so every language's line
+// passes it. tool is the line's one literal naming the toolchain
+// (LANG-0). A Python unit's line is otherwise pyPlatformLine's.
 func platformLine(f verify.PlatformFamily, what string) string {
+	tool, unit := "go test", "package"
+	if f.Lang == verify.PlatformPython {
+		tool, unit = "pytest", "folder"
+	}
+	why := folderWhy(f.Dir)
+	if why == "" {
+		why = folderWhy(f.ModuleDir)
+	}
+	if why != "" {
+		return continuation() + "platform: " + tool + " " + what + " in one " + unit + ":\n" +
+			continuation() + "  its folder name is left out: " + why + "\n"
+	}
 	if f.Lang == verify.PlatformPython {
 		return pyPlatformLine(f, what)
 	}
@@ -109,9 +128,9 @@ func platformLine(f verify.PlatformFamily, what string) string {
 		rel = strings.TrimPrefix(strings.TrimPrefix(f.Dir, f.ModuleDir), "/")
 		in = " in " + f.ModuleDir
 	}
-	cmd := "go test ./..."
+	cmd := tool + " ./..."
 	if rel != "." && rel != "" {
-		cmd = "go test ./" + rel + "/..."
+		cmd = tool + " ./" + rel + "/..."
 	}
 	one := continuation() + "platform: " + cmd + in + " " + what
 	if columns(one) <= lineColumns {
@@ -124,7 +143,8 @@ func platformLine(f verify.PlatformFamily, what string) string {
 // the project's directory where it is not the root, where the run that
 // covers the unit is placed (verify's pyCoverOf), and the unit's directory
 // where it is not the project's. Past lineColumns the command goes on a
-// line of its own, as platformLine's does.
+// line of its own, as platformLine's does. Its folders have passed
+// platformLine's folderWhy, its one caller.
 func pyPlatformLine(f verify.PlatformFamily, what string) string {
 	cmd := "pytest"
 	if f.ModuleDir != "." {
@@ -138,4 +158,19 @@ func pyPlatformLine(f verify.PlatformFamily, what string) string {
 		return one + "\n"
 	}
 	return continuation() + "platform: " + what + ":\n" + continuation() + "  " + cmd + "\n"
+}
+
+// folderWhy is "" for a folder platformLine may print: the project's root
+// ".", an empty name, which puts no byte on the terminal, or a path the
+// path slot's shape checks admit (slot.Path's ValidateShape). Otherwise it
+// is why the name is left out, in the person's terms: a character outside
+// the slot's set, a part starting with a hyphen, or a length past its
+// bound. The slot's checks for secrets are not applied here: they guard
+// model text and stored slots, and this line is the person's alone
+// (TREENAME1).
+func folderWhy(dir string) string {
+	if dir == "." || dir == "" || slot.Path(dir).ValidateShape() == nil {
+		return ""
+	}
+	return "it has a character or a leading hyphen this line does not print, or is too long"
 }

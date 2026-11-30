@@ -180,7 +180,8 @@ func ledgerFamilies(v verify.StopView, turn verify.Window) map[string]string {
 // ledgerRow is o as one line, family "" printed as "-". A turn row's id
 // digests its window's From and its Unit, which the family names neither of,
 // so a turn row adds both: turn's From, turn being the window the replay
-// read its turn rows over, and the Unit, "" printed as "-" (W-M3.1).
+// read its turn rows over, and the Unit, "" printed as "-" (W-M3.1). Family
+// and Unit print in ledgerName's form (TREENAME1).
 func ledgerRow(o verify.Obligation, family string, turn verify.Window) string {
 	ev := "-"
 	if len(o.Evidence) > 0 {
@@ -193,13 +194,27 @@ func ledgerRow(o verify.Obligation, family string, turn verify.Window) string {
 	if family == "" {
 		family = "-"
 	}
-	cols := []string{o.ID, o.Scope, string(o.Kind), o.Source, string(o.State), ev, family}
+	cols := []string{o.ID, o.Scope, string(o.Kind), o.Source, string(o.State), ev, ledgerName(family)}
 	if o.Scope == verify.ScopeTurn {
 		unit := o.Unit
 		if unit == "" {
 			unit = "-"
 		}
-		cols = append(cols, strconv.FormatInt(turn.From, 10), unit)
+		cols = append(cols, strconv.FormatInt(turn.From, 10), ledgerName(unit))
 	}
 	return strings.Join(cols, " ") + "\n"
+}
+
+// ledgerName is a family or Unit for its ledger column: shown's form, as it
+// is where it prints and Go-quoted where it does not, and Go-quoted as well
+// where it holds a space, a double quote or a backslash: the row's columns
+// are one space apart, so a bare space would read as a column's end, and
+// with the other two quoted no bare column can read as a quoted one
+// (TREENAME1). A name that prints and holds none of the three keeps its
+// bytes.
+func ledgerName(s string) string {
+	if strings.ContainsAny(s, " \"\\") {
+		return strconv.Quote(s)
+	}
+	return shown(s)
 }
