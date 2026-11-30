@@ -39,6 +39,21 @@ var scopeTextPins = map[int]string{
 	// and the paragraph for the graph index names the reads of
 	// .rashomon/graph.json at a Python file's edit and at a plan check.
 	11: "a0134f055d9ef42b8bc0aa0a380192ae504ea48ede0c77971cd67695bd3329f2",
+	// 12 is left to pull request 379.
+	// 13 says that graph index, when it writes .rashomon/graph.json at a
+	// root that holds .git, counts the other git repositories beside it and
+	// prints the command that indexes them together, printing no name and
+	// storing nothing (SIBLINGS1).
+	13: "45f460d8da0bca03fe9fcd331adc4be8b9bd8735c652ad2c70572889054346d7",
+	// 14 says that with the plugin a hook at session start and at each
+	// reply's end writes and refreshes the repository graph at the git root
+	// with no typed command, and that the block at session start says once
+	// that a hook wrote .rashomon/graph.json (FIRSTRUN1).
+	14: "3fe555e58f435b126c0a06e54e54390b0373911a98780027f0915dc9546d53a2",
+	// 15 says that the block at session start counts the directories
+	// holding Python files when the root holds no build manifest of any
+	// language, a Makefile alone not counting (BRIEF-BARE).
+	15: "99e89ab726db5fb3d5e488d2ae986b3664653d28263538c290a0abe214256feb",
 }
 
 // scopeTextDigest is the sha256 of every screen paragraph and unit
