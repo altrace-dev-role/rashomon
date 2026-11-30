@@ -103,7 +103,9 @@ func TestBR1e_StartupPrintsToTheUserOnly(t *testing.T) {
 
 // TestBR1f_ResumeIsOneLine: at resume the brief is one line pointing at the
 // verb by this binary's path (D189; the test binary's has nothing to quote);
-// at compact probe start prints nothing.
+// at compact probe start prints no brief. The bench transcript does not
+// exist, so the compact start's one pass fails and the person alone is told
+// why nothing was restored (P8, b06ce663; TestCSL1_ pins each reason).
 func TestBR1f_ResumeIsOneLine(t *testing.T) {
 	s := newBriefSession(t)
 	exe, err := os.Executable()
@@ -115,8 +117,15 @@ func TestBR1f_ResumeIsOneLine(t *testing.T) {
 	if !ok || strings.Contains(got, "\n") || !namesRoot(shown, "rashomon brief: resumed ", baseline.Key(s.dir)) {
 		t.Errorf("resume: %q, want one line naming %s and the verb", got, baseline.Key(s.dir))
 	}
-	if out := s.start("compact"); out != "" {
-		t.Errorf("compact: stdout %q, want nothing", out)
+	if _, err := os.Stat(benchTranscript); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("premise: the bench transcript %s does not exist: %v", benchTranscript, err)
+	}
+	compact := message(t, s.start("compact"))
+	if strings.Contains(compact, "rashomon brief") {
+		t.Errorf("compact: %q, want no brief", compact)
+	}
+	if want := unreadLead + "it could not read this session's transcript."; compact != want {
+		t.Errorf("compact: %q, want only %q", compact, want)
 	}
 }
 
