@@ -90,8 +90,11 @@ func TestFF1_APrintedFailureIsTheRunsOutcome(t *testing.T) {
 }
 
 // TestFF1_NoProvenStatusLeavesTheRunMasked: the controls. Each prints nothing
-// the probe may read as the runner's status, so the masked sentence stands as
-// it did and no printed word is recorded.
+// the probe may read as the runner's status, so no printed word is recorded
+// and the masked sentence stands, part 2 of the end line on the line under
+// the done flag: make's masked run leaves the false claim on no pass (card
+// ENDLINE1). Break: read a status the probe did not prove, and the sentence
+// goes; drop the flag, and the line does not open with it.
 func TestFF1_NoProvenStatusLeavesTheRunMasked(t *testing.T) {
 	for _, tc := range []struct{ name, cmd, out string }{
 		{"output cut off before the echo", "make check 2>&1; echo \"EXIT: $?\"",
@@ -109,8 +112,12 @@ func TestFF1_NoProvenStatusLeavesTheRunMasked(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTBSession(t)
 			s.shellPrinting(tc.cmd, tc.out)
-			if line, ok := s.lineSaying(falseDone); !ok || !strings.Contains(line, maskedSentence) {
-				t.Errorf("line = %q (printed %v), want the masked sentence unchanged", line, ok)
+			line, ok := s.lineSaying(falseDone)
+			if !ok || !endPart(line, maskedSentence) {
+				t.Errorf("line = %q (printed %v), want the line %q", line, ok, maskedSentence)
+			}
+			if !strings.HasPrefix(line, doneFlagLead) {
+				t.Errorf("line = %q, want it opened by the done flag", line)
 			}
 			for _, k := range s.gateOutputKinds() {
 				if strings.HasPrefix(k, "printed_") {

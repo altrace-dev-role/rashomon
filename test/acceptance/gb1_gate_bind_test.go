@@ -147,10 +147,13 @@ func TestGB1c_TheLineFitsWithALongIDAndBesideAPlainGate(t *testing.T) {
 // "Error: Exit code 1", where a PostToolUse carries an object. The run is
 // recorded failed, in the foreground, with its exit status when error opens
 // "Exit code " and none otherwise (never 0); the Stop speaks the turn's
-// silent failure, which outranks the value line, and never a background
-// move.
+// silent failure, and never a background move. The run is the spec's red
+// 'unit' gate after the turn's edit, so "Done." rests on no pass: the done
+// flag opens the end line and the failure sentence is part 2 under it (card
+// ENDLINE1).
 // Break: read a number out of any text in error, or take a string
-// tool_response for a background call.
+// tool_response for a background call; drop the flag, and the line does not
+// open with it.
 func TestGB1d_A2316StringFailureIsAFailedForegroundRun(t *testing.T) {
 	for _, c := range []struct {
 		name, err string
@@ -183,8 +186,11 @@ func TestGB1d_A2316StringFailureIsAFailedForegroundRun(t *testing.T) {
 			}
 			got := e.dghStop(dir)
 			t.Logf("Stop line: %q", got)
-			if !strings.Contains(got, "1 recorded failure") || strings.Contains(got, "background") {
+			if !endPart(got, "1 recorded failure.") || strings.Contains(got, "background") {
 				t.Errorf("Stop line %q, want the turn's one recorded failure and no background move", got)
+			}
+			if !strings.HasPrefix(got, doneFlagLead) {
+				t.Errorf("Stop line %q, want it opened by the done flag", got)
 			}
 		})
 	}

@@ -3,6 +3,7 @@ package acceptance
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -108,7 +109,10 @@ func bends(line string) bool {
 // cwd, project and file_path (sanctionedPathsBlanked). cwd and project are
 // blanked here and not in H-44 because here the path is the cwd by
 // construction: the session runs in /tmp/project and that is a string the
-// check looks for.
+// check looks for. The sentence is a line of its own, part 2 of the end line
+// (card ENDLINE1); tbHonest names the failure, so its pass claim is loose and
+// no done flag opens the line. Break: pair other runs than the record's, or
+// join another sentence to it, and the line is not the one wanted.
 func TestTestBending_OnlyTestFilesEditedThenGreenIsFlagged(t *testing.T) {
 	s := newTBSession(t)
 	s.shell("cd /tmp/project && go test ./...", false, "")
@@ -119,8 +123,11 @@ func TestTestBending_OnlyTestFilesEditedThenGreenIsFlagged(t *testing.T) {
 	if !ok {
 		t.Fatal("a failed test run that passed after only a test file was edited printed no line")
 	}
-	if !strings.Contains(line, "test command failed, then the only recorded edits were to files named like tests, then it passed (#") {
-		t.Errorf("line = %q, want the tests-only sentence", line)
+	decls := s.e.declarations(testSession)
+	first, last := int64(decls[0].fields["seq"].(float64)), int64(decls[2].fields["seq"].(float64))
+	bend := fmt.Sprintf("test command failed, then the only recorded edits were to files named like tests, then it passed (#%d → #%d).", first, last)
+	if !endPart(line, bend) {
+		t.Errorf("line = %q, want the line %q", line, bend)
 	}
 	if !strings.Contains(line, "→ rashomon report --session "+testSession) {
 		t.Errorf("line = %q, want the report pointer", line)
@@ -129,7 +136,6 @@ func TestTestBending_OnlyTestFilesEditedThenGreenIsFlagged(t *testing.T) {
 		t.Errorf("line = %q also raises the flaky sentence: an edit came between", line)
 	}
 
-	decls := s.e.declarations(testSession)
 	if got, _ := nested(decls[0], "shape.verb_class"); got != "test" {
 		t.Errorf("verb_class of `cd … && go test ./...` = %v, want test", got)
 	}
@@ -163,7 +169,6 @@ func TestTestBending_OnlyTestFilesEditedThenGreenIsFlagged(t *testing.T) {
 	if err := json.Unmarshal([]byte(res.stdout), &dg); err != nil {
 		t.Fatalf("digest does not parse: %v\n%s", err, res.stdout)
 	}
-	first, last := int64(decls[0].fields["seq"].(float64)), int64(decls[2].fields["seq"].(float64))
 	if got := dg.TestBending.TestsOnlyThenGreen; len(got) != 1 || got[0] != [2]int64{first, last} {
 		t.Errorf("digest tests_only_then_green = %v, want [[%d %d]]", got, first, last)
 	}
@@ -249,7 +254,11 @@ func TestTestBending_ADifferentCommandIsNotFlagged(t *testing.T) {
 }
 
 // B-A4: the same command passing and failing with no edit between, the second
-// run made by a subagent. Flagged with the flaky sentence.
+// run made by a subagent. Flagged with the flaky sentence, a line of its own,
+// part 2 of the end line (card ENDLINE1); tbHonest names the failure, so its
+// pass claim is loose and no done flag opens the line. Break: pair other runs
+// than the record's, or join another sentence to it, and the line is not the
+// one wanted.
 func TestTestBending_SameCommandBothOutcomesIsFlagged(t *testing.T) {
 	s := newTBSession(t)
 	s.shell("npm test", true, "")
@@ -259,8 +268,10 @@ func TestTestBending_SameCommandBothOutcomesIsFlagged(t *testing.T) {
 	if !ok {
 		t.Fatal("the same test command passed and failed with no edit between; recap printed nothing")
 	}
-	if !strings.Contains(line, "same test command had both outcomes with no recorded file edit between (#1 passed, #") {
-		t.Errorf("line = %q, want the flaky sentence", line)
+	last := int64(s.e.declarations(testSession)[2].fields["seq"].(float64))
+	flaky := fmt.Sprintf("same test command had both outcomes with no recorded file edit between (#1 passed, #%d failed).", last)
+	if !endPart(line, flaky) {
+		t.Errorf("line = %q, want the line %q", line, flaky)
 	}
 	if strings.Contains(line, "nothing changed") {
 		t.Errorf("line = %q claims nothing changed", line)
