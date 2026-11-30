@@ -363,8 +363,11 @@ func TestBR1m_AnUnsafeBinaryPathIsNotShown(t *testing.T) {
 // line's own words, found or none: a file's name, "(spec, trusted)", "(walk)",
 // "the index", and the repository's task goal is said to be the repo's. The
 // verify line is the command it points at. Lines stay within 80 columns and
-// the brief at seven. Break: print Kind and Text with no source in the text,
-// and a task goal reads as rashomon's own words.
+// the brief at seven. The index-only case's root holds nothing gateinfer
+// reads, since an inferred command takes the tests line whatever the index
+// holds (REQLINE1), and its index is written under its own key. Break: print
+// Kind and Text with no source in the text, and a task goal reads as
+// rashomon's own words.
 func TestBR1o_EveryPrintedLineNamesItsSource(t *testing.T) {
 	root := project(t, map[string]string{"CLAUDE.md": "x", "go.mod": "module m\n", "a/x.go": "package a\n"})
 	sp := specAt(root, spec.Trusted, "go", "test", "./...")
@@ -375,7 +378,11 @@ func TestBR1o_EveryPrintedLineNamesItsSource(t *testing.T) {
 	if _, err := verify.WriteIndex(verify.IndexPath(store, root), idx); err != nil {
 		t.Fatal(err)
 	}
-	noGate := specAt(root, spec.Trusted, "go")
+	bare := project(t, map[string]string{"main.go": "package main\n"})
+	if _, err := verify.WriteIndex(verify.IndexPath(store, bare), &verify.ProjectIndex{ProjectKey: bare, Entries: idx.Entries}); err != nil {
+		t.Fatal(err)
+	}
+	noGate := specAt(bare, spec.Trusted, "go")
 	noGate.Gates = nil
 	found := map[string][]string{
 		KindInstructions: {"CLAUDE.md"}, KindBuild: {"go.mod"}, KindTests: {"(spec, trusted)"},
@@ -383,14 +390,14 @@ func TestBR1o_EveryPrintedLineNamesItsSource(t *testing.T) {
 	}
 	none := map[string][]string{
 		KindInstructions: {"CLAUDE.md"}, KindBuild: {"go.mod"}, KindTests: {"the index"},
-		KindSpec: {"spec.json"}, KindTask: {"task/current.json"}, KindPackages: {"go.mod"},
+		KindSpec: {"spec.json"}, KindTask: {"task/current.json"}, KindPackages: {"manifest at the root"},
 	}
 	for name, c := range map[string]struct {
 		b    Brief
 		want map[string][]string
 	}{
 		"found":      {Build(root, store, Pointer{SessionID: "s1"}, sp, index.Wire()), found},
-		"index only": {Build(root, store, Pointer{SessionID: "s1"}, noGate, index.Wire()), map[string][]string{KindTests: {"the index"}}},
+		"index only": {Build(bare, store, Pointer{SessionID: "s1"}, noGate, index.Wire()), map[string][]string{KindTests: {"the index"}}},
 		"none":       {Build(project(t, nil), "", Pointer{}, nil, index.Wire()), none},
 	} {
 		lines := strings.Split(Render(c.b), "\n")

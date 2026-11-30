@@ -11,11 +11,14 @@ import (
 )
 
 // TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile: with no spec test
-// gate and no index, the tests line quotes the command gateinfer read and
-// names the file, the CI's before a manifest's, within the line's width,
-// and its source is that file. Controls: a spec's test gate at any trust
-// wins, and a project with nothing to infer keeps today's line (BR1o holds
-// the index's precedence). Break: leave testsFact's fallback unwired.
+// gate and no index, the tests line quotes the command gateinfer read,
+// names the file, the CI's before a manifest's, by its base name where the
+// path leaves the command no room (CUTCMD1), and says the Stop requires it
+// (REQLINE1), within the line's width, and its source is the file's whole
+// path. Controls: a spec's test gate at any trust wins, and a project with
+// nothing to infer keeps today's line (BR1o holds the index's count, which
+// prints only where nothing is inferred). Break: leave testsFact's fallback
+// unwired.
 func TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile(t *testing.T) {
 	const workflow = "jobs:\n  test:\n    steps:\n      - run: go test -race ./...\n"
 	for _, c := range []struct {
@@ -25,9 +28,9 @@ func TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile(t *testing.T) {
 		want    string
 		source  string
 	}{
-		{"go.mod alone", map[string]string{"go.mod": "module m\n"}, false, `"go test ./..." (inferred from go.mod)`, "go.mod"},
+		{"go.mod alone", map[string]string{"go.mod": "module m\n"}, false, `"go test ./..." (inferred from go.mod; required)`, "go.mod"},
 		{"CI first", map[string]string{"go.mod": "module m\n", ".github/workflows/ci.yml": workflow}, false,
-			`"go test -race ./..." (inferred from .github/workflows/ci.yml)`, ".github/workflows/ci.yml"},
+			`"go test -race ./..." (inferred from ci.yml; required)`, ".github/workflows/ci.yml"},
 		{"control: an untrusted spec gate wins", map[string]string{"go.mod": "module m\n"}, true, `"go test ./..." (spec, untrusted)`, ""},
 		{"control: nothing to infer", map[string]string{"main.go": "package main\n"}, false, "no spec gate; no test runner in the index yet", ""},
 	} {
