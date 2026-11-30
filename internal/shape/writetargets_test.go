@@ -162,7 +162,10 @@ func TestWT5_RemoveMkdirTouchTruncate(t *testing.T) {
 // TestWT6_ProgramIdentity: the program is the one programToken names, and a
 // word after it is never read as another, so a wrapper names nothing and its
 // stage, which may write, leaves the line incomplete. A path to a program is
-// the program. Break: step over sudo, env or xargs to the program after it.
+// the program. A launcher the unwrap step reads (npx among them, a326021c)
+// is the program it launches, so npx prettier --write names its file as
+// prettier --write does. Break: step over sudo, env or xargs to the program
+// after it.
 func TestWT6_ProgramIdentity(t *testing.T) {
 	checkWT(t, []wtRow{
 		{"git checkout -- a.go", nil, false},
@@ -172,7 +175,7 @@ func TestWT6_ProgramIdentity(t *testing.T) {
 		{"ls | xargs rm", nil, false},
 		{"sudo touch a.go", nil, false},
 		{"env X=1 touch a.go", nil, false},
-		{"npx prettier --write a.ts", nil, false},
+		{"npx prettier --write a.ts", []string{"a.ts"}, true},
 		{"/bin/rm a.go", []string{"a.go"}, true},
 		{"X=1 touch a.go", []string{"a.go"}, true},
 	})
