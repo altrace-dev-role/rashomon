@@ -37,7 +37,7 @@ m("RC-15 a protected path reads as a command", RR,
 m("RC-15 no width rule", RR,
   "\tif columns(one) <= lineColumns {", "\tif true {", "TestRC15d_")
 m("RC-15 the rule line speaks for none", RR,
-  "\tif n == 0 && c == 0 {\n\t\treturn \"\"\n\t}\n\tvar parts", "\tvar parts", "TestRC15e_")
+  "\tif n == 0 && c == 0 {\n\t\treturn \"\"\n\t}\n\thead := ruleHead(n, c)", "\thead := ruleHead(n, c)", "TestRC15e_")
 
 # Where the turn speaks.
 m("RC-15 a turn that wrote nothing names no rule", RS,
