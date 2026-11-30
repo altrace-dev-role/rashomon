@@ -100,7 +100,7 @@ func TestVER52b_SnapshotKeysAreTheVerifyJSONList(t *testing.T) {
 		{PracticeComponents{}, []string{"gates", "claims", "spec", "integrity", "hygiene"}},
 		{Subtasks{}, []string{"boundaries", "reason", "items"}},
 		{Subtask{}, []string{"ref", "from_seq", "to_seq", "ambiguous", "record_green"}},
-		{CheckpointGate{}, []string{"gate", "kind", "source", "required", "state", "reason", "last_run_seq", "last_green_seq", "last_write_seq", "writes_since_green", "unknown_target_writes"}},
+		{CheckpointGate{}, []string{"gate", "kind", "source", "required", "state", "reason", "last_run_seq", "last_green_seq", "last_write_seq", "writes_since_green", "unknown_target_writes", "project_root"}},
 		{BackgroundRef{}, []string{"family", "task_ref", "seq"}},
 		{CheckpointRuleVerdict{}, []string{"rule", "kind", "verdict", "seqs"}},
 		{Checkpoint{}, []string{
