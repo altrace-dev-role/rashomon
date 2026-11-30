@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,10 +65,17 @@ var gitEnvNames = [...]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT
 // file can re-include a file a parent's rule names. No reason is kept, so a
 // walk refused here reads as every other.
 //
-// Read, in memory, nothing kept: the .gitignore of root and of each folder
-// above a listed file (a rule in a folder decides only paths under it, so no
-// other ignore file can change an answer), each such folder's .git entry,
-// info/exclude, and, where any of those holds a rule, HEAD and the index.
+// Read, in memory, nothing kept: info/exclude, then the .gitignore of root
+// and of each folder above a listed file, parents first (a rule in a folder
+// decides only paths under it, so no other ignore file can change an
+// answer), each such folder's .git entry, and, where any of those holds a
+// rule, HEAD and the index. A folder's .gitignore is not read where the
+// files read before it ignore that folder in both case readings: git reads
+// none there, and no answer here would, since Set.reading decides each
+// folder above a path before it loads that folder's file and stops at an
+// ignored one. So an ignore file there that is a link, over its cap or
+// refused no longer refuses the walk. The root's file is always read:
+// Ignored of "" is false.
 // core.excludesFile and every git config are never read: a path only they
 // ignore stays deciding.
 func gitIgnored(root string, rels []string, by time.Time, now func() time.Time) []bool {
@@ -93,36 +101,8 @@ func gitIgnored(root string, rels []string, by time.Time, now func() time.Time) 
 			folders[rel[:cut]] = true
 		}
 	}
-	var files []*gitignore.Rules
 	rules := 0 // patterns read, over every ignore file and info/exclude
-	nested := map[string]bool{}
-	for dir := range folders {
-		if past() {
-			return nil
-		}
-		at := filepath.Join(root, filepath.FromSlash(dir))
-		data, present, ok := gitFile(filepath.Join(at, ".gitignore"), gitignore.MaxFile)
-		if !ok {
-			return nil
-		}
-		if present {
-			rs, err := gitignore.Parse(dir, data)
-			if err != nil {
-				return nil
-			}
-			files = append(files, rs)
-			rules += rs.Len()
-		}
-		if dir == "" {
-			continue
-		}
-		switch _, err := os.Lstat(filepath.Join(at, ".git")); {
-		case err == nil:
-			nested[dir] = true
-		case !errors.Is(err, fs.ErrNotExist):
-			return nil
-		}
-	}
+	// info/exclude first: it can ignore a folder too.
 	data, present, ok := gitFile(filepath.Join(commonDir, "info", "exclude"), gitignore.MaxFile)
 	if !ok {
 		return nil
@@ -133,6 +113,46 @@ func gitIgnored(root string, rels []string, by time.Time, now func() time.Time) 
 			return nil
 		}
 		rules += exclude.Len()
+	}
+	set, err := gitignore.NewSet(exclude, nil)
+	if err != nil {
+		return nil
+	}
+	// Parents first: a folder's name is a prefix of its children's, so it
+	// sorts before them, and the set asked of a folder holds each file above.
+	dirs := make([]string, 0, len(folders))
+	for dir := range folders {
+		dirs = append(dirs, dir)
+	}
+	slices.Sort(dirs)
+	nested := map[string]bool{}
+	for _, dir := range dirs {
+		if past() {
+			return nil
+		}
+		at := filepath.Join(root, filepath.FromSlash(dir))
+		if !set.Ignored(dir, true) {
+			data, present, ok = gitFile(filepath.Join(at, ".gitignore"), gitignore.MaxFile)
+			if !ok {
+				return nil
+			}
+			if present {
+				rs, err := gitignore.Parse(dir, data)
+				if err != nil || set.Add(rs) != nil {
+					return nil
+				}
+				rules += rs.Len()
+			}
+		}
+		if dir == "" {
+			continue
+		}
+		switch _, err := os.Lstat(filepath.Join(at, ".git")); {
+		case err == nil:
+			nested[dir] = true
+		case !errors.Is(err, fs.ErrNotExist):
+			return nil
+		}
 	}
 	// No pattern anywhere: nothing is aside, and HEAD and the index are not
 	// read. Counted by pattern, not by file: git init writes an info/exclude
@@ -157,10 +177,6 @@ func gitIgnored(root string, rels []string, by time.Time, now func() time.Time) 
 			return nil
 		}
 	}
-	set, err := gitignore.NewSet(exclude, files)
-	if err != nil {
-		return nil
-	}
 	aside := make([]bool, len(rels))
 	some := false
 	for i, rel := range rels {
@@ -180,23 +196,21 @@ func gitIgnored(root string, rels []string, by time.Time, now func() time.Time) 
 	return aside
 }
 
-// gitFile is the regular file at p, read whole up to max bytes. present is
-// false, with ok, where Lstat finds nothing there (fs.ErrNotExist); ok is
-// false where p is a link or not a regular file, where it cannot be stat'd
-// or read, and over max. The Lstat comes first because regfile.ReadCapped
-// opens through a link.
+// gitFile is the regular file at p, read whole up to max bytes through
+// regfile.ReadNoLink. present is false, with ok, where its Lstat finds
+// nothing there (fs.ErrNotExist, which only that Lstat gives); ok is false
+// where p is a link or not a regular file, where it cannot be stat'd or
+// read, where the name was given to another file or became a link between
+// the Lstat and the open, and over max.
 func gitFile(p string, max int64) (data []byte, present, ok bool) {
-	info, err := os.Lstat(p)
+	b, err := regfile.ReadNoLink(p, max)
 	switch {
+	case err == nil:
+		return b, true, true
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, false, true
-	case err != nil || !info.Mode().IsRegular():
-		return nil, true, false
 	}
-	if data, err = regfile.ReadCapped(p, max); err != nil {
-		return nil, true, false
-	}
-	return data, true, true
+	return nil, true, false
 }
 
 // asciiPath reports whether rel holds no byte above 0x7f.

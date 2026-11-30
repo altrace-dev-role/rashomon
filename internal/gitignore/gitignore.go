@@ -222,22 +222,33 @@ type Set struct {
 }
 
 // NewSet builds a Set from info/exclude, nil when that file is absent, and
-// the worktree's .gitignore files, at most one per folder.
+// the worktree's .gitignore files, at most one per folder (Add).
 func NewSet(exclude *Rules, files []*Rules) (*Set, error) {
 	if exclude != nil && exclude.dir != "" {
 		return nil, errors.New("gitignore: info/exclude must be parsed with folder \"\"")
 	}
-	byDir := make(map[string]*Rules, len(files))
+	st := &Set{exclude: exclude, byDir: make(map[string]*Rules, len(files))}
 	for _, rs := range files {
-		if rs == nil {
-			return nil, errors.New("gitignore: nil rules")
+		if err := st.Add(rs); err != nil {
+			return nil, err
 		}
-		if _, dup := byDir[rs.dir]; dup {
-			return nil, fmt.Errorf("gitignore: two ignore files for folder %q", rs.dir)
-		}
-		byDir[rs.dir] = rs
 	}
-	return &Set{exclude: exclude, byDir: byDir}, nil
+	return st, nil
+}
+
+// Add puts one folder's .gitignore into the set, so a caller can grow it as
+// it reads, parents first, and ask Ignored of a folder before it reads that
+// folder's file. A nil file, or a second file for one folder, is refused
+// and leaves the set as it was.
+func (st *Set) Add(rs *Rules) error {
+	if rs == nil {
+		return errors.New("gitignore: nil rules")
+	}
+	if _, dup := st.byDir[rs.dir]; dup {
+		return fmt.Errorf("gitignore: two ignore files for folder %q", rs.dir)
+	}
+	st.byDir[rs.dir] = rs
+	return nil
 }
 
 // Ignored reports whether git leaves the untracked path rel out of
