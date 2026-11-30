@@ -54,11 +54,21 @@ var scopeTextPins = map[int]string{
 	// holding Python files when the root holds no build manifest of any
 	// language, a Makefile alone not counting (BRIEF-BARE).
 	15: "99e89ab726db5fb3d5e488d2ae986b3664653d28263538c290a0abe214256feb",
+	// 16 says, in the paragraph on the hooks' budget, that session start
+	// can add about 1 s more after a compaction or a resume of a long
+	// session, while rashomon reads its transcript (CTX-COMPACT1).
+	16: "6c1465ada315d4e55680387426aba8e1577728fd8ddd7a1e7a19d8b22f1566b2",
 	// 17 says that, of the strings in a Python file, the graph index writes
 	// only table names, and that the prompt's selection and a unit brief name
 	// each table with the functions and files that write it and read it and
 	// the ids of the lessons that apply to it (TABLE LINKS).
 	17: "bf88dc15be32fe5f5cd4a891992d501132982e0db8aaab8795fd1a696cb31e54",
+	// 18 says that the line at a turn's end says which checks passed and the
+	// counts while the summary is on, the counts only when they differ from
+	// those a line last showed in the session, and that with it off a done
+	// claim the record does not show still prints, with what the record
+	// shows (ENDLINE1).
+	18: "1e9919f3c48efca267f3054dcca83e5d7f439fcfac91106ff7ef43cb76853ba0",
 }
 
 // scopeTextDigest is the sha256 of every screen paragraph and unit

@@ -212,10 +212,12 @@ func TestR2b_RecapNeverPrintsStopContinue(t *testing.T) {
 	}
 }
 
-// TestFUN14_RecapSentenceWinsOverTheValueLine: a turn the value line would
-// speak for prints it; a turn with a recap sentence prints that sentence and
-// no value line (tech 2.2.11 condition 2; card 2.4 R12).
-func TestFUN14_RecapSentenceWinsOverTheValueLine(t *testing.T) {
+// TestFUN14_RecapSentenceAndValueLineShareOneLine: a turn the value line
+// would speak for prints it; a turn with a recap sentence prints that
+// sentence after the prefix and the state sentence on the line under it,
+// one line with the pointer last (card ENDLINE1: part 2, then part 3; it
+// replaces card 2.4 R12, where the recap sentence printed no value line).
+func TestFUN14_RecapSentenceAndValueLineShareOneLine(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	e.greenTurn(t, "prompt-1")
@@ -227,8 +229,13 @@ func TestFUN14_RecapSentenceWinsOverTheValueLine(t *testing.T) {
 	e.turnCall(t, "prompt-2", "toolu_p2_test", goTestRun("ok"))
 	e.turnCall(t, "prompt-2", "toolu_p2_false", fixtureCall{Tool: "Bash", Input: map[string]any{"command": "false"}, Outcome: "failed"})
 	line := e.mustSpeak(stopEvent("Stop", "Updated util.go.", e.cwd))
-	if !strings.Contains(line, "1 recorded failure") || strings.Contains(line, "verified") {
-		t.Errorf("the turn with a failed call printed %q, want its recorded failure and no value line", line)
+	lead := "※ rashomon: "
+	stateLine, tail, _ := strings.Cut(verifiedLine, "\n")
+	stateLine = strings.Repeat(" ", len([]rune(lead))) + strings.TrimPrefix(stateLine, lead)
+	lines := strings.Split(line, "\n")
+	if len(lines) < 3 || !strings.HasPrefix(lines[0], lead) || !strings.Contains(lines[0], "1 recorded failure") ||
+		lines[1] != stateLine || lines[len(lines)-1] != tail {
+		t.Errorf("the turn with a failed call printed %q, want its recorded failure after the prefix, then %q, and the pointer last", line, stateLine)
 	}
 }
 
