@@ -112,9 +112,11 @@ import (
 // checkpoint keeps up to 64 claims of the agent's final message (A-r3);
 // and the paragraph for the graph index names the reads of
 // .rashomon/graph.json at a Python file's edit and at a plan check.
-// 12 is not used on this line: it is left to pull request 379, which
-// changes the words on main; when this line joins main, the joined words
-// take the next number free above both.
+// 12 is not used on this line: it is left to the fourth pull request of
+// the transcript-learning design in pull request 379 (comments 7249222067
+// and 7249233260 on 379), not to 379 itself, which is a design draft and
+// changes no words; when this line joins main, the joined words take the
+// next number free above both.
 // 13 changes the words: the graph index paragraph says that, on the run
 // that writes an inferred .rashomon/graph.json in a repository whose root
 // holds .git, it looks for .rashomon/graph.jsonl in the directory above
@@ -137,8 +139,11 @@ import (
 // language (a Makefile alone does not count), the block counts the
 // directories that hold Python files; the brief asks pylite's row 4 test
 // (lang.BareRoot) whether the root holds none (BRIEF-BARE).
+// 16 changes the words: the paragraph on the hooks' budget says that
+// session start can add about 1 s more after a compaction or a resume of a
+// long session, while rashomon reads its transcript (CTX-COMPACT1).
 // Pinned by TRU-8.
-const ScopeVersion = 15
+const ScopeVersion = 16
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")

@@ -28,22 +28,28 @@ const (
 	saidAfter    = "the pager rotation starts on Monday"
 )
 
-// standInRead replaces readDirectives with a Read that returns the fixed
-// directives above and counts its calls, until the test ends.
+// standInRead replaces readAt with a pass that returns the fixed directives
+// above beside the last boundary of the test's own transcript
+// (directive.LastBoundary), and counts its calls, until the test ends. The
+// test transcripts carry no origin key, which the real pass refuses.
 func standInRead(t *testing.T) *int {
 	t.Helper()
 	calls := 0
-	was := readDirectives
-	readDirectives = func(string, int64) ([]directive.Directive, error) {
+	was := readAt
+	readAt = func(transcript string, capBytes int64) (directive.Reading, error) {
 		calls++
-		return []directive.Directive{
+		boundary, found, err := directive.LastBoundary(transcript, capBytes)
+		if err != nil {
+			return directive.Reading{}, err
+		}
+		return directive.Reading{Directives: []directive.Directive{
 			{Kind: directive.KindDirective, Said: saidSplit, Line: 1},
 			{Kind: directive.KindDirective, Said: saidFollowUp, Line: 2},
 			{Kind: directive.KindCorrection, Said: saidSame, Line: 3, Restates: 2},
 			{Kind: directive.KindDirective, Said: saidAfter, Line: 6},
-		}, nil
+		}, Boundary: boundary, Found: found}, nil
 	}
-	t.Cleanup(func() { readDirectives = was })
+	t.Cleanup(func() { readAt = was })
 	return &calls
 }
 
@@ -263,11 +269,12 @@ func TestCSL1_AClosedCompactRowPrintsNoBriefing(t *testing.T) {
 }
 
 // TestCSL1_NoBriefingWithoutABoundaryOrAQuote: a compact start whose
-// transcript holds no boundary, or is missing, or whose Read returns nothing
-// before the boundary, prints nothing and logs no line, and a start from any
-// other source, on a transcript with a boundary, never calls Read (resume is
-// the first prompt's, D-c). Break: brief on an empty quote list, a missing
-// boundary or another source, and this fails.
+// transcript holds no boundary, or whose pass returns nothing before the
+// boundary, prints nothing and logs no line; one whose transcript is missing
+// shows the person the unread line (P8 b) and sends the agent nothing; and a
+// start from any other source, on a transcript with a boundary, never calls
+// the pass (resume is the first prompt's, D-c). Break: brief on an empty
+// quote list, a missing boundary or another source, and this fails.
 func TestCSL1_NoBriefingWithoutABoundaryOrAQuote(t *testing.T) {
 	e := newLessonEnv(t)
 	t.Setenv("AI_AGENT", "claude-code_2-1-316_harness")
@@ -285,14 +292,20 @@ func TestCSL1_NoBriefingWithoutABoundaryOrAQuote(t *testing.T) {
 	if err := os.WriteFile(none, []byte(`{"type":"user","uuid":"u1","message":{"role":"user","content":"one"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, tr := range []string{none, filepath.Join(dir, "gone.jsonl")} {
-		if out := e.compactStart(session, tr); len(out) != 0 {
-			t.Errorf("%s: printed %s, want nothing", filepath.Base(tr), out)
-		}
+	if out := e.compactStart(session, none); len(out) != 0 {
+		t.Errorf("none.jsonl: printed %s, want nothing", out)
 	}
-	was := readDirectives
-	readDirectives = func(string, int64) ([]directive.Directive, error) { return nil, nil }
-	defer func() { readDirectives = was }()
+	// A transcript the pass cannot open restores nothing, and the person is
+	// told so beside the lead, never the agent (P8 b, unreadLine).
+	if out := e.compactStart(session, filepath.Join(dir, "gone.jsonl")); !bytes.Contains(out, []byte("because it could not read this session's transcript.")) || bytes.Contains(out, []byte("additionalContext")) {
+		t.Errorf("gone.jsonl: printed %s, want the unread line and no context", out)
+	}
+	was := readAt
+	readAt = func(transcript string, capBytes int64) (directive.Reading, error) {
+		boundary, found, err := directive.LastBoundary(transcript, capBytes)
+		return directive.Reading{Boundary: boundary, Found: found}, err
+	}
+	defer func() { readAt = was }()
 	if out := e.compactStart(session, compactTranscript(t, filepath.Join(dir, "s.jsonl"), "b-cmd-1")); len(out) != 0 {
 		t.Errorf("no directives: printed %s, want nothing", out)
 	}
@@ -333,7 +346,7 @@ func TestCSL1_TheLeadOpensTheBriefingsMirror(t *testing.T) {
 			compactTranscript(t, tr, "b-cmd-1", "b-cmd-2", "b-cmd-3")
 		}
 		var stdout bytes.Buffer
-		if !printContinuity(args, p, st, l, id, &stdout) || json.Unmarshal(stdout.Bytes(), &outs[i]) != nil {
+		if printed, _ := printContinuity(args, p, st, l, id, &stdout); !printed || json.Unmarshal(stdout.Bytes(), &outs[i]) != nil {
 			t.Fatalf("lead %q: printed %q, want the briefing", l, stdout.String())
 		}
 	}
