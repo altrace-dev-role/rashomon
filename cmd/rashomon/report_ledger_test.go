@@ -352,9 +352,11 @@ func TestLW1d_ReportLedgerNamesASpecDigestMismatch(t *testing.T) {
 // adds the go test rows. The session also holds a command another hook
 // rewrote between the two events, which is no gate (a rewritten run has no
 // location, so no family), however digest's MaskingAsRan rewrites the run.
-// Then an Edit of a new file lands past the checkpoint: the verb evaluates at
-// the checkpoint's point, where that record and the path the tree now names
-// change nothing.
+// Then an Edit of a.go, which the go test gate covers, lands past the
+// checkpoint with the file's bytes left as they were: the verb evaluates at
+// the checkpoint's point, where that record changes nothing. The replay reads
+// the file state now (item 10, laststop.go), so a file new or changed since
+// the Stop reads stale there (tree_changed): the step writes no file.
 func TestLW1e_StopLedgerEqualsTheVerbs(t *testing.T) {
 	f := newLW(t)
 	for _, s := range []string{"p1", "p2"} {
@@ -392,7 +394,7 @@ func TestLW1e_StopLedgerEqualsTheVerbs(t *testing.T) {
 	if o := f.out(); o.rows != want || o.head["point"] == "" {
 		t.Errorf("the verb printed %q (stderr %q)\nthe Stop built:\n%s", o.all, o.stderr, want)
 	}
-	f.land("toolu_b", "Edit", lwEdit(f.file("b.go", "package a\n")), nil)
+	f.land("toolu_b", "Edit", lwEdit(filepath.Join(f.cwd, "a.go")), nil)
 	if o := f.out(); o.rows != want {
 		t.Errorf("after a record past the checkpoint the verb printed %q\nthe Stop built:\n%s", o.all, want)
 	}
