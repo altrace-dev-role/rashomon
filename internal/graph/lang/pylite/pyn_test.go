@@ -20,9 +20,9 @@ const pynDB = `def save(row, table="t"):
 `
 
 // pynMain writes every record the reader has: a module constant, functions
-// and a method, an import and a from-import, and calls with a keyword
-// argument; it also holds an SQL read and an SQL write, from which the
-// reader writes no record.
+// and a method, an import and a from-import, calls with a keyword argument,
+// and an SQL read and an SQL write, from which the reader writes a table
+// with its name and a reads and a writes edge with their line (TABLE LINKS).
 const pynMain = `import app.db
 from app.db import save
 
@@ -48,11 +48,12 @@ def load(key):
 // reader writes, by record (a node by its kind and a sym by its symkind, an
 // edge by its predicate), through Extract and through Overlay, are exactly
 // this list: a hash, a module name, kind words, parameter names and numbers,
-// and no key that holds source text; the fixture's two SQL strings give no
-// record at all, so no table node, reads edge, writes edge or cols key is in
-// it. Break: add a key to any record, as the reader of pylite/2 did with
-// value on a constant, kw.NAME on a call and cols on a reads or writes edge,
-// or write a record from a string literal.
+// a table's name, and no other key that holds source text; of the fixture's
+// two SQL strings, a table node holds the name alone and a reads or writes
+// edge the line alone, with no cols key. Break: add a key to any record, as
+// the reader of pylite/2 did with value on a constant, kw.NAME on a call and
+// cols on a reads or writes edge, or write any other word of a string
+// literal.
 func TestPYN_TheReaderWritesOnlyTheseAttributeKeys(t *testing.T) {
 	root := t.TempDir()
 	for rel, src := range map[string]string{"u/app/db.py": pynDB, "u/app/main.py": pynMain} {
@@ -96,11 +97,14 @@ func TestPYN_TheReaderWritesOnlyTheseAttributeKeys(t *testing.T) {
 		"node sym const":  "line,symkind",
 		"node sym func":   "arity_max,arity_min,end,line,sig,symkind",
 		"node sym method": "arity_max,arity_min,end,line,sig,symkind",
+		"node table":      "name",
 		"edge contains":   "",
 		"edge declares":   "",
 		"edge imports":    "",
 		"edge references": "",
 		"edge calls":      "argc,line",
+		"edge reads":      "line",
+		"edge writes":     "line",
 	}
 	for group, w := range want {
 		set, ok := keys[group]
