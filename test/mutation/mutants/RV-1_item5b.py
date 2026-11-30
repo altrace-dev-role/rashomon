@@ -10,12 +10,13 @@
 # (TestRV1_5d_).
 RS = "cmd/rashomon/recap_stop.go"
 RV = "internal/recap/value.go"
-DROP = "\tif s.stands && recap.BareIncomplete(s.view, l, sessionID, fromPlugin) {\n"
-m("RV-1 item 5b the bare incomplete line prints under a standing notice", RS,
-  DROP, "\tif false && recap.BareIncomplete(s.view, l, sessionID, fromPlugin) {\n",
+RE = "internal/recap/endline.go"
+DROP = "\tif p.Stands && BareIncomplete(p.View, line, sessionID, fromPlugin) {\n"
+m("RV-1 item 5b the bare incomplete line prints under a standing notice", RE,
+  DROP, "\tif false && BareIncomplete(p.View, line, sessionID, fromPlugin) {\n",
   "TestRV1_5f_")
-m("RV-1 item 5b the bare incomplete line is dropped with no notice standing", RS,
-  DROP, "\tif recap.BareIncomplete(s.view, l, sessionID, fromPlugin) {\n",
+m("RV-1 item 5b the bare incomplete line is dropped with no notice standing", RE,
+  DROP, "\tif BareIncomplete(p.View, line, sessionID, fromPlugin) {\n",
   "TestRV1_5f_")
 m("RV-1 item 5b a line with a rider is dropped as bare", RV,
   " &&\n\t\tline == prefix+v.Summary.Sentence+\".\\n\"+pointer(sessionID, fromPlugin)\n", "\n",

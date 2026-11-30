@@ -13,7 +13,8 @@ import (
 // package words beside it are read here: the problem sentences from Digest
 // and Notice, the rule line's head and the rule, platform and conflict lines
 // from View, the counts from Impact. The others are handed in as their own
-// functions write them, "" where the turn has none.
+// functions write them, "" where the turn has none; Fill sets them for the
+// Stop.
 type EndParts struct {
 	// Digest and Notice are LineWith's: part 2 is their problem sentences.
 	Digest *digest.Digest
@@ -105,6 +106,38 @@ func EndLine(p EndParts, sessionID string, fromPlugin bool) (line string, flag, 
 		line, counts = p.compose("", "", tail, fromPlugin)
 	}
 	return line, p.Flag != "", counts
+}
+
+// Fill sets p's parts from p.View where p.Speaks. Where the done flag fires
+// (doneSentence) and shown, the digest of the flag a line last printed in
+// the session (StopShown), is not its evidence's, they are the flag's: part
+// 1, its owed lines, and the git-ignored and unbound lines, all over the
+// done window, whose view the riders then read. Else, with the summary
+// switch on, they are the state's as ValueLine writes them: part 3, its owed
+// lines (valueOwed), and the git-ignored, unbound and untrusted-spec lines.
+// It returns the flag's evidence digest (verify.DoneEvidence) wherever the
+// flag fires, printed or not, for the done marks; else "".
+func (p *EndParts) Fill(shown string) (evidence string) {
+	if !p.Speaks {
+		return ""
+	}
+	v := p.View
+	if s, dv, ok := doneSentence(v); ok {
+		evidence = verify.DoneEvidence(v)
+		if evidence != shown {
+			p.Flag, p.FlagOwed, p.View = s, owedLines(dv), dv
+			p.GitIgnored, p.Unbound = ignoredLine(dv), unboundLines(dv)
+			return evidence
+		}
+	}
+	if !p.Summary || v.Summary.Row == verify.RowNone {
+		return evidence
+	}
+	if p.State = fitted(v, prefix); p.State == "" {
+		return evidence
+	}
+	p.StateOwed, p.GitIgnored, p.Unbound, p.Untrusted = valueOwed(v), ignoredLine(v), unboundLines(v), untrustedLine(v)
+	return evidence
 }
 
 // compose is p's line with sentences as part 2 and state as part 3, ""

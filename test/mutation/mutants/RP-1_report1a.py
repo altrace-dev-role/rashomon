@@ -21,8 +21,8 @@ m("RP-1 the clause's count carries no seq", "internal/recap/clause.go",
   "\t\tat = append(at, \"#\"+strconv.FormatInt(f.ResolvedBy*0, 10))",
   "TestRP1_|TestRP1_ClauseCountsDeliveredFindingsResolvedChecks")
 m("RP-1 the clause repeats when the counts did not change", "cmd/rashomon/recap_stop.go",
-  "if fp := im.Fingerprint(); fp == s.shown || im.Empty() {",
-  "if fp := im.Fingerprint(); im.Empty() {",
+  "\tif fp == s.shown || s.impact.Empty() {",
+  "\tif s.impact.Empty() {",
   "TestRP1b_ClausePrintsOnlyOnChange")
 m("RP-1 the summary switch is ignored", "cmd/rashomon/recap_stop.go",
   "\tif !s.summary {",

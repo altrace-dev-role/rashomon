@@ -189,6 +189,9 @@ func text(b []byte, sp jsonscan.Span) string {
 // (D86). The clause fits the line by dropping detail (clause.go). The
 // git-ignored files take lines of their own under the state line
 // (ignoredLine), so the state line's words and fit read as without them.
+// The owed lines follow the state line directly, ahead of the git-ignored
+// and untrusted-spec lines: they explain its verdict, and the others decide
+// nothing (the PM's word of 8:03 PM 11-29).
 func ValueLine(v verify.StopView, im Impact, sessionID string, fromPlugin bool) string {
 	if v.Summary.Row == verify.RowNone {
 		return ""
@@ -199,11 +202,10 @@ func ValueLine(v verify.StopView, im Impact, sessionID string, fromPlugin bool) 
 	}
 	var b strings.Builder
 	b.WriteString(prefix + sentence + ".\n")
+	b.WriteString(valueOwed(v))
 	b.WriteString(ignoredLine(v))
-	if v.Summary.Row == verify.RowNoGate && untrustedOnly(v) {
-		b.WriteString(continuation() + "The spec is not trusted; review it, then run rashomon spec trust.\n")
-	}
-	b.WriteString(valueOwed(v) + ruleLines(v))
+	b.WriteString(untrustedLine(v))
+	b.WriteString(ruleLines(v))
 	b.WriteString(unboundLines(v))
 	b.WriteString(platformLines(v, fromPlugin))
 	tail := pointer(sessionID, fromPlugin)
@@ -276,6 +278,18 @@ func notCounted(v verify.StopView, k int, short bool) string {
 		s = joinNames(names) + " do not count"
 	}
 	return s
+}
+
+// untrustedLine is the line under the state line that says the spec is not
+// trusted, and the step that counts its gates: on the no-gate row, where a
+// gate of v.Untrusted is in a spec no unbound line names (untrustedOnly);
+// else "". ValueLine prints it, and the end line under part 3
+// (EndParts.Untrusted).
+func untrustedLine(v verify.StopView) string {
+	if v.Summary.Row == verify.RowNoGate && untrustedOnly(v) {
+		return continuation() + "The spec is not trusted; review it, then run rashomon spec trust.\n"
+	}
+	return ""
 }
 
 // untrustedOnly reports a gate of v.Untrusted in a spec no unbound line

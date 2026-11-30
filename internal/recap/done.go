@@ -38,9 +38,27 @@ func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, boo
 // that are not empty and differ from the last printed; Impact{} for none,
 // which prints DoneFlag's bytes.
 func DoneFlagWith(v verify.StopView, im Impact, sessionID string, fromPlugin bool) (string, bool) {
+	s, v, ok := doneSentence(v)
+	if !ok {
+		return "", false
+	}
+	head := prefix + s + "\n" + owedLines(v) + ignoredLine(v) + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
+	tail := pointer(sessionID, fromPlugin)
+	if c := clause(im); c != "" {
+		tail = continuation() + c + "\n" + tail
+	}
+	return head + conflictLines(v, fromPlugin, head+tail) + tail, true
+}
+
+// doneSentence is the done flag's sentence as DoneFlag writes it between the
+// prefix and the newline, each unmet expected kind's sentence included, and
+// the view the flag's lines read (doneRead's: the done window's for a turn
+// that wrote nothing); ok is false where the flag does not fire. The end
+// line's part 1 is these words (EndParts.Fill, card ENDLINE1).
+func doneSentence(v verify.StopView) (string, verify.StopView, bool) {
 	v, unmet, quiet := doneRead(v)
 	if quiet {
-		return "", false
+		return "", v, false
 	}
 	s := noRunSentence
 	if (v.Summary.Row != verify.RowNone && v.Summary.Row != verify.RowNoGate) || pendingLine(v) {
@@ -51,15 +69,10 @@ func DoneFlagWith(v verify.StopView, im Impact, sessionID string, fromPlugin boo
 		// prints as the value line does (card HANDOVER1, the PM's word of
 		// 4:42:03 PM 11-28).
 		if s = fitted(v, prefix+doneLead); s == "" {
-			return "", false
+			return "", v, false
 		}
 	}
-	head := prefix + doneLead + s + "." + expectedClause(unmet) + "\n" + owedLines(v) + ignoredLine(v) + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
-	tail := pointer(sessionID, fromPlugin)
-	if c := clause(im); c != "" {
-		tail = continuation() + c + "\n" + tail
-	}
-	return head + conflictLines(v, fromPlugin, head+tail) + tail, true
+	return doneLead + s + "." + expectedClause(unmet), v, true
 }
 
 // pendingLine reports whether v's sentence is its pending gate's line

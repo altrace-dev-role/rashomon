@@ -49,12 +49,12 @@ type stopTurn struct {
 	// at a Stop event.
 	notice, marker string
 	// stands is whether the coverage notice stands (noticeStands), read at
-	// the Stop and at the catch-up alike: line then drops the bare
+	// the Stop and at the catch-up alike: the end line then drops the bare
 	// incomplete line, which says nothing the notice did not.
 	stands bool
 	// doneShown is the digest of the done flag the person's line last
-	// printed for the session (recap.StopShown): line prints the flag again
-	// only over other evidence.
+	// printed for the session (recap.StopShown): the end line prints the
+	// flag again only over other evidence (endLine).
 	doneShown string
 }
 
@@ -318,67 +318,39 @@ func summaryOn(root, project string) bool {
 	return err != nil || c.SummaryOnFor(project)
 }
 
-// line is what speaks when recap.Line has no sentence (card 2.4 R12): the
-// done flag (flag, from doneFlag) where the line has not printed it over the
-// same evidence (digest, against doneShown), returning that digest as done,
-// "" for every other line; else the value line while the summary switch is
-// on, else the
-// line naming the spec rules the turn matched (recap.RuleLine, RECALL-15),
-// which, like the done flag, speaks with the switch off: the person declared
-// the rule. clause is the fingerprint of the AutoSteer clause the line
-// carries, "" with none (clauseImpact): the value line and the done flag
-// both carry it, only while the switch is on and only when the counts
-// differ from the last one printed (DONECLAUSE1). Under a standing coverage
-// notice the value line is dropped when it is the bare incomplete line
-// (recap.BareIncomplete), and the rule line gets its turn as for an empty
-// value line; a line carrying anything more prints.
-func (s stopTurn) line(sessionID string, fromPlugin bool, flag, digest string) (line string, ok bool, clause, done string) {
-	if !s.speaks {
-		return "", false, "", ""
+// endLine is the turn's end line (card ENDLINE1): recap.EndLine over the
+// parts recap.EndParts.Fill sets from the Stop view, with d's problem
+// sentences, the coverage notice and the AutoSteer counts by clauseImpact.
+// ok is whether a line prints. clause is the counts' fingerprint where the
+// line printed them, else "". shown is the done flag's evidence digest where
+// the line printed the flag, else "": a line prints the flag again only over
+// other evidence than s.doneShown. evidence is that digest wherever the flag
+// fires, printed or not, for the done marks (stopMarks), and "" where the
+// turn does not speak; there, at StopFailure, the line is the problem
+// sentences alone (tech 2.2.11 condition 4).
+func (s stopTurn) endLine(d *digest.Digest, fromPlugin bool) (line string, ok bool, clause, shown, evidence string) {
+	p := recap.EndParts{Digest: d, Notice: s.notice, View: s.view, Summary: s.summary, Speaks: s.speaks, Stands: s.stands}
+	var fp string
+	p.Impact, fp = s.clauseImpact()
+	evidence = p.Fill(s.doneShown)
+	line, flag, counts := recap.EndLine(p, d.SessionID, fromPlugin)
+	if counts {
+		clause = fp
 	}
-	if flag != "" && digest != s.doneShown {
-		_, fp := s.clauseImpact()
-		return flag, true, fp, digest
+	if flag {
+		shown = evidence
 	}
-	if !s.summary {
-		l := recap.RuleLine(s.view, sessionID, fromPlugin)
-		return l, l != "", "", ""
-	}
-	im, fp := s.clauseImpact()
-	clause = fp
-	l := recap.ValueLine(s.view, im, sessionID, fromPlugin)
-	if s.stands && recap.BareIncomplete(s.view, l, sessionID, fromPlugin) {
-		l = ""
-	}
-	if l == "" {
-		l, clause = recap.RuleLine(s.view, sessionID, fromPlugin), ""
-	}
-	return l, l != "", clause, ""
-}
-
-// doneFlag is the turn's done flag and the digest of its evidence
-// (verify.DoneEvidence), both "" where the turn does not speak or the flag
-// does not fire. The digest is built only where the flag fires. The flag
-// carries the AutoSteer clause by clauseImpact (DONECLAUSE1).
-func (s stopTurn) doneFlag(sessionID string, fromPlugin bool) (flag, digest string) {
-	if !s.speaks {
-		return "", ""
-	}
-	im, _ := s.clauseImpact()
-	flag, ok := recap.DoneFlagWith(s.view, im, sessionID, fromPlugin)
-	if !ok {
-		return "", ""
-	}
-	return flag, verify.DoneEvidence(s.view)
+	return line, line != "", clause, shown, evidence
 }
 
 // clauseImpact is the AutoSteer clause's counts a turn's line carries, by
 // the value line's own rule, and their fingerprint: s.impact while the
 // summary switch is on and the counts are not empty and differ from the
-// last printed (s.shown); else Impact{} and "". The done flag and the
-// value line both read it, so a flagged line writes Shown as the value line
-// does, and the next line of either kind prints the clause only on new
-// counts (DONECLAUSE1).
+// last printed (s.shown); else Impact{} and "". The end line reads it
+// (endLine) under the flag's sentence and the state sentence alike, so a
+// flagged line writes Shown as one with the state sentence does, and the
+// next line of either kind prints the clause only on new counts
+// (DONECLAUSE1).
 func (s stopTurn) clauseImpact() (recap.Impact, string) {
 	if !s.summary {
 		return recap.Impact{}, ""
@@ -407,16 +379,6 @@ func stopMarks(shown, digest string, stops, backed bool) recap.DoneMarks {
 		m.Backed = backed
 	}
 	return m
-}
-
-// rules is the turn's rule lines for recap.Line's sentences to carry, where
-// the turn speaks: StopFailure names no rule, as it prints no value line
-// (tech 2.2.11 condition 4).
-func (s stopTurn) rules() string {
-	if !s.speaks {
-		return ""
-	}
-	return recap.RuleLines(s.view)
 }
 
 // modelTexts is each note's model text, the lines the claim scan strips

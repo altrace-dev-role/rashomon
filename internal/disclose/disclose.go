@@ -150,8 +150,13 @@ import (
 // prompt's selection tells the agent and of what a unit brief holds name
 // tables, each with the functions and files that write it and read it and
 // the ids of the lessons that apply to it (TABLE LINKS).
+// 18 changes the words: the paragraph on the end of a turn says that the
+// line says which checks passed and the counts while the summary is on,
+// the counts only when they differ from those a line last showed in the
+// session, and that with it off a done claim the record does not show
+// still prints, with what the record shows (ENDLINE1).
 // Pinned by TRU-8.
-const ScopeVersion = 17
+const ScopeVersion = 18
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/digest"
 	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
@@ -20,18 +21,19 @@ import (
 func TestDONE1n_CoverageNoticeBetweenLeavesTheDigest(t *testing.T) {
 	v := platformView(nil)
 	s := stopTurn{view: v, speaks: true, summary: true, stops: true, stands: true, notice: "notice", marker: "marker"}
-	flag, digest := s.doneFlag("sess-1", false)
-	if !strings.Contains(flag, "done was claimed") || digest != verify.DoneEvidence(v) {
-		t.Fatalf("doneFlag = %q, %q; want the flag and the view's digest %q", flag, digest, verify.DoneEvidence(v))
+	d := &digest.Digest{SessionID: "sess-1"}
+	flag, _ := recap.DoneFlag(v, "sess-1", false)
+	line, ok, _, done, ev := s.endLine(d, false)
+	if !strings.Contains(flag, "done was claimed") || ev != verify.DoneEvidence(v) {
+		t.Fatalf("DoneFlag = %q, endLine's evidence %q; want the flag and the view's digest %q", flag, ev, verify.DoneEvidence(v))
 	}
-	line, ok, _, done := s.line("sess-1", false, flag, digest)
-	if !ok || line != flag || done != digest {
-		t.Errorf("with nothing shown, line = %q, %v, done %q; want the flag and %q", line, ok, done, digest)
+	if !ok || line != flag || done != ev {
+		t.Errorf("with nothing shown, endLine = %q, %v, done %q; want the flag and %q", line, ok, done, ev)
 	}
-	s.doneShown = digest
-	line, _, _, done = s.line("sess-1", false, flag, digest)
+	s.doneShown = ev
+	line, _, _, done, _ = s.endLine(d, false)
 	if strings.Contains(line, "done was claimed") || done != "" {
-		t.Errorf("with the digest shown, line = %q, done %q; want no flag and no digest", line, done)
+		t.Errorf("with the digest shown, endLine = %q, done %q; want no flag and no digest", line, done)
 	}
 }
 
