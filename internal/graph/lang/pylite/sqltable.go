@@ -223,7 +223,9 @@ func sqlQuoteEnd(text string, j int) int {
 // INTO or the verb UPDATE, with only white space between them, and is kept
 // only when tableName holds for it whole and it holds no quote. A write is
 // the name after INSERT's INTO, after UPDATE, or after DELETE's first FROM;
-// the name after any other FROM or JOIN is a read.
+// the name after any other FROM or JOIN is a read. A FROM right after
+// DISTINCT (IS DISTINCT FROM) or inside a call's parentheses (sqlInCall,
+// as in EXTRACT(YEAR FROM d)) is an operator's word and opens no table.
 func sqlRefs(text string) []tableRef {
 	ws := sqlWords(text)
 	if len(ws) == 0 || ws[0].quote {
@@ -261,9 +263,10 @@ func sqlRefs(text string) []tableRef {
 	default:
 		return nil
 	}
+	call := sqlInCall(ws)
 	var out []tableRef
 	for k := 0; k+1 < len(ws); k++ {
-		read := !ws[k].quote && (ws[k].text == "FROM" || ws[k].text == "JOIN")
+		read := !ws[k].quote && (ws[k].text == "JOIN" || (ws[k].text == "FROM" && !call[k] && (k == 0 || ws[k-1].text != "DISTINCT")))
 		if k != target && !read {
 			continue
 		}
@@ -274,6 +277,51 @@ func sqlRefs(text string) []tableRef {
 		out = append(out, tableRef{name: n.text, write: k == target, line: strings.Count(text[:n.at], "\n")})
 	}
 	return out
+}
+
+// sqlInCall marks each word of ws whose innermost open parenthesis, when
+// the word starts, holds no query: a group is a query when its first word
+// is SELECT or WITH in any ASCII case (IN (SELECT ...)), and any other
+// group is a call's arguments (SUBSTRING(s FROM i FOR 3)). A group may open
+// inside a word, as IN(SELECT does: its first word is the rest of the word
+// after the parenthesis or, when none is left, the next word. A parenthesis
+// inside quotes is text, and a closing one with no group open pops nothing.
+func sqlInCall(ws []sqlWord) []bool {
+	marks := make([]bool, len(ws))
+	var query []bool
+	for k, w := range ws {
+		marks[k] = len(query) > 0 && !query[len(query)-1]
+		for i := 0; i < len(w.text); i++ {
+			switch w.text[i] {
+			case '\'', '"', '`':
+				i = sqlQuoteEnd(w.text, i) - 1
+			case '(':
+				first := w.text[i+1:]
+				if first == "" && k+1 < len(ws) {
+					first = ws[k+1].text
+				}
+				query = append(query, sqlQueryWord(first))
+			case ')':
+				if len(query) > 0 {
+					query = query[:len(query)-1]
+				}
+			}
+		}
+	}
+	return marks
+}
+
+// sqlQueryWord reports whether s opens with SELECT or WITH, in any ASCII
+// case, as a whole word. Its first len(kw) bytes fold to kw's ASCII letters
+// only when they are ASCII: a byte beyond ASCII leaves fewer letters.
+func sqlQueryWord(s string) bool {
+	for _, kw := range []string{"SELECT", "WITH"} {
+		n := len(kw)
+		if len(s) >= n && strings.EqualFold(s[:n], kw) && (len(s) == n || !wordByte(s[n])) {
+			return true
+		}
+	}
+	return false
 }
 
 // tableName reports whether w may be kept as a table's name as it is: an

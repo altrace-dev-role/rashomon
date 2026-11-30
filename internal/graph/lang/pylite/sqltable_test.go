@@ -77,9 +77,26 @@ c = "SELECT * FROM .t"`, "s.t r 2"},
 	{"a name holds at most 64 bytes", "a = \"SELECT * FROM " + tlName64 + "\"\nb = \"SELECT * FROM " + tlName64 + "x\"", tlName64 + " r 1"},
 	{"a keyword is no name", `a = "DELETE FROM WHERE id = 1"
 b = "SELECT * FROM JOIN"`, ""},
+	{"a FROM right after DISTINCT is an operator's and opens no table", `a = "SELECT a FROM t WHERE a IS DISTINCT FROM tlcanary_isd"
+b = "SELECT a FROM t WHERE a IS NOT DISTINCT FROM tlcanary_isnd"
+c = "DELETE FROM t_del WHERE a IS DISTINCT FROM tlcanary_del"`, "t r 1, t r 2, t_del w 3"},
+	{"a FROM inside a call's parentheses opens no table", `a = "SELECT SUBSTRING(code FROM tlcanary_sub FOR 3) FROM t"
+b = "SELECT EXTRACT(YEAR FROM tlcanary_ext + 1) FROM t"
+c = "SELECT TRIM(BOTH 'x' FROM tlcanary_trim || y) FROM t"
+d = "SELECT OVERLAY(s PLACING 'x' FROM tlcanary_ovl FOR 2) FROM t"
+e = "SELECT EXTRACT(YEAR FROM tlcanary_eg), TRIM(BOTH 'x' FROM tlcanary_tg) FROM t"
+f = "SELECT SUBSTRING(code FROM tlcanary_only FOR 3)"`, "t r 1, t r 2, t r 3, t r 4, t r 5"},
+	{"a query in parentheses still reads, inside a call too", `a = "SELECT a FROM t WHERE id IN (SELECT a FROM t1 WHERE x = 1)"
+b = "SELECT COALESCE((SELECT a FROM t2 WHERE x = 1), 0) FROM t"
+c = "SELECT a FROM t WHERE EXISTS ( SELECT 1 FROM t3 WHERE x = 1 )"
+d = "SELECT a FROM t WHERE id IN (WITH w AS (SELECT 1) SELECT id FROM t4 )"`, "t r 1, t1 r 1, t2 r 2, t r 2, t r 3, t3 r 3, t r 4, t4 r 4"},
+	{"a group's first word is read in any case and may open inside a word", `a = "SELECT a FROM t WHERE x IN (select b FROM u WHERE y = 1)"
+b = "SELECT a FROM t WHERE x IN(SELECT b FROM u WHERE y = 1)"`, "t r 1, u r 1, t r 2, u r 2"},
+	{"a closing parenthesis with no group open pops nothing", `q = "SELECT f(a)) FROM t WHERE x = 1"`, "t r 1"},
 	{"cost: lowercase SQL is not read", `q = "select id from users"`, ""},
 	{"cost: a name joined to its column list is refused", `q = "INSERT INTO users(id) VALUES (?)"`, ""},
 	{"cost: a statement that opens with WITH is not read", `q = "WITH t AS (SELECT 1) SELECT * FROM t"`, ""},
+	{"cost: a subquery's name joined to its closing parenthesis is refused", `q = "SELECT a FROM t WHERE id IN (SELECT a FROM t1)"`, "t r 1"},
 }
 
 // tlRefs is the tables sqlTables reads from src, each as its name, w or r,
@@ -100,8 +117,11 @@ func tlRefs(src string) string {
 // tables sqlTables keeps are exactly the row's, with their verbs and lines,
 // and no tlcanary word leaves it. Break: read a lowercase, prose, docstring
 // or returned string, trim a name, keep a placeholder, a quoted name or a
-// field, take a name past a comment or a comma, or count a line from the
-// string and not from the file.
+// field, take a name past a comment or a comma, count a line from the
+// string and not from the file, read a FROM after DISTINCT or inside a
+// call's parentheses, take a query's parentheses (spaced, opened inside a
+// word, by WITH, in lowercase or inside a call) for a call's, or fail on a
+// closing parenthesis with no group open.
 func TestTABLELINKS_TheReaderKeepsTheseNames(t *testing.T) {
 	for _, c := range tlCases {
 		got := tlRefs(c.src)
