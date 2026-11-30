@@ -326,28 +326,26 @@ func summaryOn(root, project string) bool {
 // line naming the spec rules the turn matched (recap.RuleLine, RECALL-15),
 // which, like the done flag, speaks with the switch off: the person declared
 // the rule. clause is the fingerprint of the AutoSteer clause the line
-// carries, "" with none: the clause prints only when the counts differ from
-// the last one printed. Under a standing coverage notice the value line is
-// dropped when it is the bare incomplete line (recap.BareIncomplete), and
-// the rule line gets its turn as for an empty value line; a line carrying
-// anything more prints.
+// carries, "" with none (clauseImpact): the value line and the done flag
+// both carry it, only while the switch is on and only when the counts
+// differ from the last one printed (DONECLAUSE1). Under a standing coverage
+// notice the value line is dropped when it is the bare incomplete line
+// (recap.BareIncomplete), and the rule line gets its turn as for an empty
+// value line; a line carrying anything more prints.
 func (s stopTurn) line(sessionID string, fromPlugin bool, flag, digest string) (line string, ok bool, clause, done string) {
 	if !s.speaks {
 		return "", false, "", ""
 	}
 	if flag != "" && digest != s.doneShown {
-		return flag, true, "", digest
+		_, fp := s.clauseImpact()
+		return flag, true, fp, digest
 	}
 	if !s.summary {
 		l := recap.RuleLine(s.view, sessionID, fromPlugin)
 		return l, l != "", "", ""
 	}
-	im := s.impact
-	if fp := im.Fingerprint(); fp == s.shown || im.Empty() {
-		im = recap.Impact{}
-	} else {
-		clause = fp
-	}
+	im, fp := s.clauseImpact()
+	clause = fp
 	l := recap.ValueLine(s.view, im, sessionID, fromPlugin)
 	if s.stands && recap.BareIncomplete(s.view, l, sessionID, fromPlugin) {
 		l = ""
@@ -360,16 +358,36 @@ func (s stopTurn) line(sessionID string, fromPlugin bool, flag, digest string) (
 
 // doneFlag is the turn's done flag and the digest of its evidence
 // (verify.DoneEvidence), both "" where the turn does not speak or the flag
-// does not fire. The digest is built only where the flag fires.
+// does not fire. The digest is built only where the flag fires. The flag
+// carries the AutoSteer clause by clauseImpact (DONECLAUSE1).
 func (s stopTurn) doneFlag(sessionID string, fromPlugin bool) (flag, digest string) {
 	if !s.speaks {
 		return "", ""
 	}
-	flag, ok := recap.DoneFlag(s.view, sessionID, fromPlugin)
+	im, _ := s.clauseImpact()
+	flag, ok := recap.DoneFlagWith(s.view, im, sessionID, fromPlugin)
 	if !ok {
 		return "", ""
 	}
 	return flag, verify.DoneEvidence(s.view)
+}
+
+// clauseImpact is the AutoSteer clause's counts a turn's line carries, by
+// the value line's own rule, and their fingerprint: s.impact while the
+// summary switch is on and the counts are not empty and differ from the
+// last printed (s.shown); else Impact{} and "". The done flag and the
+// value line both read it, so a flagged line writes Shown as the value line
+// does, and the next line of either kind prints the clause only on new
+// counts (DONECLAUSE1).
+func (s stopTurn) clauseImpact() (recap.Impact, string) {
+	if !s.summary {
+		return recap.Impact{}, ""
+	}
+	fp := s.impact.Fingerprint()
+	if fp == s.shown || s.impact.Empty() {
+		return recap.Impact{}, ""
+	}
+	return s.impact, fp
 }
 
 // backed is whether the turn speaks and its done claim was read and backed

@@ -25,8 +25,19 @@ const noRunSentence = "no test or build run is recorded for this turn"
 // claim with an expected evidence kind unmet fires it too, on any row (card
 // 3.3, Gate B 1), and each unmet kind's sentence follows the row's. The
 // git-ignored files' lines follow the sentence, as they follow the value
-// line's state line (ignoredLine), so the flag carries them too.
+// line's state line (ignoredLine), so the flag carries them too. DoneFlag
+// carries no AutoSteer clause: it is DoneFlagWith with none.
 func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, bool) {
+	return DoneFlagWith(v, Impact{}, sessionID, fromPlugin)
+}
+
+// DoneFlagWith is DoneFlag with im's AutoSteer clause on the line above the
+// pointer, where ValueLine puts it, so a flagged turn end tells the notes
+// the agent was given as the value line does (DONECLAUSE1). The caller
+// passes im by the value line's own rule: the summary switch on, and counts
+// that are not empty and differ from the last printed; Impact{} for none,
+// which prints DoneFlag's bytes.
+func DoneFlagWith(v verify.StopView, im Impact, sessionID string, fromPlugin bool) (string, bool) {
 	v, unmet, quiet := doneRead(v)
 	if quiet {
 		return "", false
@@ -45,6 +56,9 @@ func DoneFlag(v verify.StopView, sessionID string, fromPlugin bool) (string, boo
 	}
 	head := prefix + doneLead + s + "." + expectedClause(unmet) + "\n" + owedLines(v) + ignoredLine(v) + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
 	tail := pointer(sessionID, fromPlugin)
+	if c := clause(im); c != "" {
+		tail = continuation() + c + "\n" + tail
+	}
 	return head + conflictLines(v, fromPlugin, head+tail) + tail, true
 }
 
