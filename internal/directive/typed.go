@@ -55,13 +55,17 @@ type Counts struct {
 }
 
 // ReadTyped is one forward pass over the transcript at path and one walk of
-// its live chain in memory (4.0): the typed lines on the chain in line
-// order (4.1), with the counts. Its error is the outcome of 4.7: nil when
-// the file was read; ErrTooLarge over capBytes; ErrNoMark when user records
-// exist and no record carries an origin key; any other error when the file
-// could not be opened or a read failed. Each line is read through jsonscan,
-// one line to a StreamOne, so a line costs the scanner's window and the
-// capped captures whatever its length (RES-5: no line is decoded whole).
+// its live chain in memory (4.0): the typed lines on the chain (4.1) in
+// chain order, the reverse of the walk, so its far end comes first, with
+// the counts. Chain order is line order unless a repeated uuid, whose newer
+// record wins, steps the chain forward in the file (lines 3, 2, 4); a
+// caller that needs line order sorts by Line, as standingOf does. Its error
+// is the outcome of 4.7: nil when the file was read; ErrTooLarge over
+// capBytes; ErrNoMark when user records exist and no record carries an
+// origin key; any other error when the file could not be opened or a read
+// failed. Each line is read through jsonscan, one line to a StreamOne, so a
+// line costs the scanner's window and the capped captures whatever its
+// length (RES-5: no line is decoded whole).
 func ReadTyped(path string, capBytes int64) ([]Typed, Counts, error) {
 	ts, _, c, err := readPass(path, capBytes)
 	return ts, c, err
@@ -234,7 +238,8 @@ func (p *pass) keep(n int) {
 }
 
 // walk follows the live chain from the last kept record (4.0) and returns
-// the typed lines on it in line order. At a compact_boundary it steps to the
+// the typed lines on it in chain order, its far end first, which is not
+// always line order (see ReadTyped). At a compact_boundary it steps to the
 // kept record just before the boundary in file order; elsewhere it follows
 // parentUuid, never logicalParentUuid. It ends at a root, a dangling parent,
 // a uuid met twice, or the step cap, and nothing else is tried after.
