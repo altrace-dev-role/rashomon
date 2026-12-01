@@ -16,6 +16,8 @@
 # catch-up writing.
 FL = "internal/recap/flagged.go"
 VL = "internal/recap/value.go"
+VG = "internal/recap/gateset.go"
+VN = "internal/recap/notes.go"
 CT = "internal/verify/claimtext.go"
 VS = "internal/verify/stop.go"
 AR = "internal/store/appendrecord.go"
@@ -40,17 +42,17 @@ m("ST-2.4 and <k> more at four", VL, 'const maxGateNames = 3\n', 'const maxGateN
 # No IMPORTS entry: value.go uses slices beyond this line (the untrusted-gate
 # read), so the import stays. The entry that dropped it broke the build once
 # that use landed (BUILD BROKEN, main dispatch run 41521646555).
-m("ST-2.4 a prefix word names the gate", VL,
+m("ST-2.4 a prefix word names the gate", VG,
   'if p := t.programs[g.Gate]; p != "" && !slices.Contains(prefixWords, p) {\n', 'if p := t.programs[g.Gate]; p != "" {\n', "TestVER65_ValueLineRowsRender")
 m("ST-2.4 the no-write variant dropped", VL,
   "\tcase seq >= thisTurn(v):\n\t\treturn \" in this turn\", false\n", '', "TestVER65_ValueLineRowsRender")
-m("ST-2.4 the clause counts suppressed lines", VL,
+m("ST-2.4 the clause counts suppressed lines", VN,
   'if text(b, out[nkState]) != string(steer.LineStateDelivered) || text(b, out[nkPrompt]) != promptID {\n',
   'if text(b, out[nkPrompt]) != promptID {\n', "TestFUN15_")
-m("ST-2.4 the clause counts another prompt's lines", VL,
+m("ST-2.4 the clause counts another prompt's lines", VN,
   'if text(b, out[nkState]) != string(steer.LineStateDelivered) || text(b, out[nkPrompt]) != promptID {\n',
   'if text(b, out[nkState]) != string(steer.LineStateDelivered) {\n', "TestFUN15_")
-m("ST-2.4 the clause counts a delivered flag", VL,
+m("ST-2.4 the clause counts a delivered flag", VN,
   '\t\tif model == "" {\n\t\t\tcontinue\n\t\t}\n', '', "TestFUN15_")
 
 # The delivered strip (R8b).

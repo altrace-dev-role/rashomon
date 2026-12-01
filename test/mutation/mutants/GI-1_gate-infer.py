@@ -11,6 +11,7 @@ E = "internal/verify/evaluate.go"
 S = "internal/verify/stop.go"
 O = "internal/verify/obligations.go"
 V = "internal/recap/value.go"
+VG = "internal/recap/gateset.go"
 B = "internal/brief/brief.go"
 C = "cmd/rashomon/gateinfer_stop.go"
 R = "cmd/rashomon/recap_stop.go"
@@ -66,11 +67,11 @@ m("GI-1 the inferred gate's rows read unknown", O,
   "\tcase sourceLearned, SourceInferred:\n", "\tcase sourceLearned:\n", "TestGI1o_")
 
 # recap: the line.
-m("GI-1 the inferred gate is not labelled", V,
+m("GI-1 the inferred gate is not labelled", VG,
   "\t\tn += inferredLabel\n", "", "TestGI1r_|TestGI1a_")
 m("GI-1 no run names no inferred gate", V,
   "\tcase g != nil && g.Source == verify.SourceInferred:\n", "\tcase false:\n", "TestGI1r_|TestGI1a_")
-m("GI-1 the label pushes the line past 80 columns", V,
+m("GI-1 the label pushes the line past 80 columns", VG,
   "&& g.Trust == verify.SourceInferred && (!t.short || g.State == verify.Green && !g.PassNotCounted()) {", "&& g.Trust == verify.SourceInferred {", "TestGI1r_")
 
 # brief and cmd: the wiring.

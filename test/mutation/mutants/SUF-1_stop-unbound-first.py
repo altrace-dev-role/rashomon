@@ -13,6 +13,8 @@ m("SUF-1 the no-gate line says none is known beside an untrusted gate", V,
 m("SUF-1 no line says the spec is not trusted", V,
   "\tif v.Summary.Row == verify.RowNoGate && untrustedOnly(v) {\n",
   "\tif false && v.Summary.Row == verify.RowNoGate && untrustedOnly(v) {\n", "TestSUF1_|TestSUF1b_")
+# The break removes value.go's last use of slices, so it drops the import.
+IMPORTS["SUF-1 the review step under an unbound spec's lines"] = (V, '\t"slices"\n', '')
 m("SUF-1 the review step under an unbound spec's lines", V,
   "return slices.ContainsFunc(v.Untrusted, func(u verify.UntrustedGate) bool { return !slices.Contains(v.Unbound, u.Spec) })",
   "return len(v.Untrusted) > 0", "TestSUF1_")

@@ -301,9 +301,10 @@ func TestFUN15b_TemplatesUseNoBannedWord(t *testing.T) {
 			t.Errorf("<when> %q of %q holds %q", when, event, w)
 		}
 	}
-	// value.go, and the files the clause and the impact (card REPORT1a) put
-	// words in: every string literal in them is held to the list too.
-	for _, name := range []string{"value.go", "clause.go", "impact.go"} {
+	// value.go and the three files its notes, gate and file-state words moved
+	// to (Law 10), and the files the clause and the impact (card REPORT1a)
+	// put words in: every string literal in them is held to the list too.
+	for _, name := range []string{"value.go", "notes.go", "gateset.go", "filestate.go", "clause.go", "impact.go"} {
 		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {

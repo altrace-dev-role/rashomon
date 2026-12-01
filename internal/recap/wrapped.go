@@ -9,8 +9,9 @@ import (
 
 // The wrapper wording (WRAPPER-RUN1): what a line says of a gate whose last
 // run a wrapper's call carried (a script, a shell, a delegate such as make
-// or npm), or may have carried. A wrapped green's and a wrapped red's
-// sentences stay with their rows in value.go; the unknown row's are here.
+// or npm), or may have carried. A wrapped red's sentence stays with its row
+// in value.go, a wrapped green's with the greens in gateset.go; the unknown
+// row's are here.
 
 // unknownWrapped is the unknown row's sentence for a gate whose last run a
 // wrapper's call bound by its runner's read (WrapRead), or one the gate may

@@ -14,6 +14,7 @@ V = "internal/verify/gates.go"
 D = "internal/verify/declared.go"
 STOP = "internal/verify/stop.go"
 R = "internal/recap/value.go"
+RG = "internal/recap/gateset.go"
 RW = "internal/recap/wrapped.go"  # the unknown row's wrapper wording (LAW10: value.go stays under 500)
 REP = "internal/report/testbending.go"
 
@@ -94,7 +95,7 @@ m("WR-1 a wrapped run names its gate by the wrapper", STOP,
   "TestWR1_AWrappedRunIsFoundByItsOutput")
 
 # recap and report: what the person reads.
-m("WR-1 a wrapped green reads passed after the last edit", R,
+m("WR-1 a wrapped green reads passed after the last edit", RG,
   "case wrap(g) == verify.WrapRead:", "case false:",
   "TestWR1_AWrappedRunIsFoundByItsOutput")
 m("WR-1 an unread wrapper reads as a run whose result is lost", RW,
@@ -109,7 +110,7 @@ m("WR-1 a printed status reads as an output that names no run", RW,
 m("WR-1 a wrapped red reads as the wrapper's exit", R,
   "\t\tif wrap(g) == verify.WrapRead {\n\t\t\t// Its runner's summary said failed, whatever the wrapper exited.\n", "\t\tif false {\n\t\t\t// Its runner's summary said failed, whatever the wrapper exited.\n",
   "TestWR1_AWrappedRunIsFoundByItsOutput")
-m("WR-1 a wrapped green carries the pipe's clause", R,
+m("WR-1 a wrapped green carries the pipe's clause", RG,
   "\t\tif g.State != verify.Green || wrap(g) != verify.WrapNone {\n\t\t\t// A wrapped green says where it was read in its own words.\n", "\t\tif g.State != verify.Green {\n\t\t\t// A wrapped green says where it was read in its own words.\n",
   "TestWR1_AWrappedRunIsFoundByItsOutput")
 m("WR-1 a wrapped run is not counted as one", REP,
