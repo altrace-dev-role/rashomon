@@ -322,7 +322,6 @@ func testFiles(n int, shell bool) string {
 func rowSentence(v verify.StopView, k int, short bool) string {
 	t := turnGates(v)
 	t.short = short
-	wrote := v.Turn.Writes > 0
 	files := filesEdited(v.Turn.PathsWritten)
 	switch v.Summary.Row {
 	case verify.RowUnknown:
@@ -353,35 +352,7 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		where, _ := when(v, g)
 		return t.name(g) + " ran" + where + " (call " + seqOf(g) + "); its result is not in the record"
 	case verify.RowRed:
-		g := t.first(verify.Red)
-		if g == nil {
-			return ""
-		}
-		if wrap(g) == verify.WrapRead {
-			// Its runner's summary said failed, whatever the wrapper exited.
-			_, since := when(v, g)
-			s := t.name(g) + " failed in " + ranIn(g) + " (call " + seqOf(g) + ")"
-			if since {
-				s += " and has not run since"
-			}
-			if wrote {
-				s = files + "; " + s
-			}
-			return s
-		}
-		verb := exitWords(g.LastRun)
-		if g.LastRun != nil && g.LastRun.OutcomeFrom == verify.SourceOutput {
-			verb = "failed"
-		}
-		where, since := when(v, g)
-		s := t.name(g) + " " + verb + where + " (call " + seqOf(g) + ")" + fromOutput(g.LastRun)
-		if since {
-			s += " and has not run since"
-		}
-		if wrote {
-			s = files + "; " + s
-		}
-		return s
+		return t.red(v, files)
 	case verify.RowMasked:
 		if g := t.first(verify.MaskedInconclusive); g != nil {
 			where, _ := when(v, g)
@@ -423,45 +394,7 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		}
 		return files + "; no test or build is known for this project yet"
 	case verify.RowUnnamedWrite:
-		if call, ok := v.Summary.EarlierWrite(); ok {
-			// Only a write no call of the turn made holds a gate (verify's
-			// turnRowHeld, G11): that write's call is the one named.
-			s := t.earlierWrite(k, call)
-			if wrote {
-				s = files + "; " + s
-			}
-			return s
-		}
-		greens, _ := t.passedFramed(k)
-		call := v.Turn.UnnamedWriteCall
-		if v.Summary.HeldCall > 0 {
-			// Only a green run whose own call may have written after it
-			// fired the row (verify's held bind): that call is the one named.
-			call = v.Summary.HeldCall
-		}
-		s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; " +
-			writtenAfter(call, t.greenAt())
-		if parts, _ := t.bySet(k); len(parts) == 2 && len(t.byCall()) > 1 {
-			// The write holds some green turn gates and not others, and their
-			// calls differ: "after that" would point at the latest call, which
-			// may come after the write (G11c). The line is earlierWrite's: the
-			// two sets, then the held set's call (B4), and call 0, a write the
-			// view does not map, reads "an earlier call". With every green on
-			// one side, or at one call, the words above stay (B5).
-			s = t.earlierWrite(k, call)
-		}
-		if n := v.Summary.Unread; n > 0 {
-			// The check by file state read every file it could read as the
-			// green runs left them; a folder it could not read alone kept it
-			// from clearing the write.
-			s += " (" + folderCount(n) + " could not be read, so the file check could not rule it out)"
-		}
-		if wrote {
-			// With no named edit the count would read "0 files edited"
-			// beside a call that may have edited some.
-			s = files + "; " + s
-		}
-		return s
+		return t.unnamedWrite(v, k, files)
 	case verify.RowVerified:
 		// The row is read only where the green runs follow the last edit, so
 		// "verified" says it; a run with other arguments takes the columns
@@ -476,6 +409,42 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		return files + "; " + greens + " after the last edit" + t.fromOutput() + "; " + v.Summary.Sentence
 	}
 	return ""
+}
+
+// red is the red row's sentence: the first red turn gate, where its last
+// run was and whether it has run since; the count of files edited leads
+// where the turn wrote.
+func (t gateSet) red(v verify.StopView, files string) string {
+	wrote := v.Turn.Writes > 0
+	g := t.first(verify.Red)
+	if g == nil {
+		return ""
+	}
+	if wrap(g) == verify.WrapRead {
+		// Its runner's summary said failed, whatever the wrapper exited.
+		_, since := when(v, g)
+		s := t.name(g) + " failed in " + ranIn(g) + " (call " + seqOf(g) + ")"
+		if since {
+			s += " and has not run since"
+		}
+		if wrote {
+			s = files + "; " + s
+		}
+		return s
+	}
+	verb := exitWords(g.LastRun)
+	if g.LastRun != nil && g.LastRun.OutcomeFrom == verify.SourceOutput {
+		verb = "failed"
+	}
+	where, since := when(v, g)
+	s := t.name(g) + " " + verb + where + " (call " + seqOf(g) + ")" + fromOutput(g.LastRun)
+	if since {
+		s += " and has not run since"
+	}
+	if wrote {
+		s = files + "; " + s
+	}
+	return s
 }
 
 // unverified is the unverified row's sentence: a gate not run after the last
@@ -544,6 +513,53 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 		return files + ", " + t.name(g) + " not run after the last edit"
 	}
 	return files + ", no test or build run after the last edit"
+}
+
+// unnamedWrite is the sentence of the row a write the record cannot name
+// holds: the greens and the call that may have written after them, or,
+// where a write no call of the turn made holds a gate, that write's call
+// (G11); the count of files edited leads where the turn wrote.
+func (t gateSet) unnamedWrite(v verify.StopView, k int, files string) string {
+	wrote := v.Turn.Writes > 0
+	if call, ok := v.Summary.EarlierWrite(); ok {
+		// Only a write no call of the turn made holds a gate (verify's
+		// turnRowHeld, G11): that write's call is the one named.
+		s := t.earlierWrite(k, call)
+		if wrote {
+			s = files + "; " + s
+		}
+		return s
+	}
+	greens, _ := t.passedFramed(k)
+	call := v.Turn.UnnamedWriteCall
+	if v.Summary.HeldCall > 0 {
+		// Only a green run whose own call may have written after it
+		// fired the row (verify's held bind): that call is the one named.
+		call = v.Summary.HeldCall
+	}
+	s := greens + " (call " + t.greenSeq() + ")" + t.fromOutput() + "; " +
+		writtenAfter(call, t.greenAt())
+	if parts, _ := t.bySet(k); len(parts) == 2 && len(t.byCall()) > 1 {
+		// The write holds some green turn gates and not others, and their
+		// calls differ: "after that" would point at the latest call, which
+		// may come after the write (G11c). The line is earlierWrite's: the
+		// two sets, then the held set's call (B4), and call 0, a write the
+		// view does not map, reads "an earlier call". With every green on
+		// one side, or at one call, the words above stay (B5).
+		s = t.earlierWrite(k, call)
+	}
+	if n := v.Summary.Unread; n > 0 {
+		// The check by file state read every file it could read as the
+		// green runs left them; a folder it could not read alone kept it
+		// from clearing the write.
+		s += " (" + folderCount(n) + " could not be read, so the file check could not rule it out)"
+	}
+	if wrote {
+		// With no named edit the count would read "0 files edited"
+		// beside a call that may have edited some.
+		s = files + "; " + s
+	}
+	return s
 }
 
 // when places g's last run by seq (card 2.4r): after the turn's last edit, a

@@ -108,7 +108,7 @@ m("WR-1 a printed status reads as an output that names no run", RW,
   "\t\tif printedStatus(g.LastRun) {\n", "\t\tif false {\n",
   "TestWR1_APrintedStatusOutranksTheWrapperRead")
 m("WR-1 a wrapped red reads as the wrapper's exit", R,
-  "\t\tif wrap(g) == verify.WrapRead {\n\t\t\t// Its runner's summary said failed, whatever the wrapper exited.\n", "\t\tif false {\n\t\t\t// Its runner's summary said failed, whatever the wrapper exited.\n",
+  "\tif wrap(g) == verify.WrapRead {\n\t\t// Its runner's summary said failed, whatever the wrapper exited.\n", "\tif false {\n\t\t// Its runner's summary said failed, whatever the wrapper exited.\n",
   "TestWR1_AWrappedRunIsFoundByItsOutput")
 m("WR-1 a wrapped green carries the pipe's clause", RG,
   "\t\tif g.State != verify.Green || wrap(g) != verify.WrapNone {\n\t\t\t// A wrapped green says where it was read in its own words.\n", "\t\tif g.State != verify.Green {\n\t\t\t// A wrapped green says where it was read in its own words.\n",

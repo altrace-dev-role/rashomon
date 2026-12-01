@@ -19,8 +19,8 @@ m("ST-2.4r the earlier-turn branch removed", VL,
 m("ST-2.4r the turn's first call reads as an earlier turn's", VL,
   "\tcase seq >= thisTurn(v):\n", "\tcase seq > thisTurn(v):\n", "TestVER65_ValueLineRowsRender")
 m("ST-2.4r red's has-not-run-since dropped", VL,
-  '\t\tif since {\n\t\t\ts += " and has not run since"\n',
-  '\t\tif false && since {\n\t\t\ts += " and has not run since"\n', "TestDONE_RedBeforeTheLastEditSaysSo|TestDONE_RedFromAnEarlierTurnSaysSo")
+  '\tif since {\n\t\ts += " and has not run since"\n',
+  '\tif false && since {\n\t\ts += " and has not run since"\n', "TestDONE_RedBeforeTheLastEditSaysSo|TestDONE_RedFromAnEarlierTurnSaysSo")
 m("ST-2.4r countTurn takes the window's last seq for its first", VS,
   '\t\t\tif first == 0 || d.Seq < first {\n',
   '\t\t\tif first == 0 || d.Seq > first {\n', "TestVER67_CountTurnMatchesDigestsWindow")
