@@ -111,6 +111,13 @@ var lang0Exempt = map[string]string{
 // by its name, the imports as "import"), each value its count of lines. It is
 // a ratchet, not a pardon: a count that rises fails, a key not listed fails,
 // and a count that falls fails until the row is lowered or removed.
+//
+// The rows that name a commit came in one raise, a director decision of
+// 2026-11-30 open to the owner's veto: the sites fast mode landed from
+// 11-26 to 11-29. It covers those rows only; from it on, a rise is fixed by
+// moving the line. The platform interface that moves the Go and Python
+// twins together is owed, and lands before a card that registers a third
+// language or would need a new row.
 
 // lang0Finding are the sites where the hook path and the commands name Go in
 // place of asking the registry. LANG-REG1 routes each through the wiring
@@ -119,6 +126,10 @@ var lang0Finding = map[string]int{
 	"cmd/rashomon/plan.go:import":           1,
 	"cmd/rashomon/plan.go:planNamesOf":      1,
 	"internal/verify/platform.go:isGoWrite": 1,
+
+	// The 2026-11-30 raise (see the ledger's doc), each row's commit beside it.
+	"cmd/rashomon/report_pyplatform.go:import":         1, // cba2a777
+	"cmd/rashomon/report_pyplatform.go:pyPlatformRead": 5, // cba2a777
 }
 
 // lang0SingleLanguage is behaviour written for one or two languages by name,
@@ -133,6 +144,19 @@ var lang0SingleLanguage = map[string]int{
 	"internal/verify/platform.go:goTestKey":        1,
 	"internal/verify/platform.go:writeTouches":     1,
 	"internal/verify/platform_cover.go:coverLines": 1,
+
+	// The 2026-11-30 raise (see the ledger's doc), each row's commit beside it.
+	"internal/gateinfer/gateinfer.go:pyTools":        2, // d1729b01
+	"internal/gateout/counts.go:summaryCounts.of":    1, // f3dba839
+	"internal/gateout/counts.go:summaryCounts.read":  1, // f3dba839
+	"internal/gateout/stated.go:countedMS":           1, // 2c519e03
+	"internal/recap/platform.go:pyPlatformLine":      1, // cba2a777
+	"internal/shape/launch.go:keptPython":            1, // b8daee2d
+	"internal/shape/unwrap.go:launcherOf":            1, // a56f0838
+	"internal/verify/platform_py.go:PlatformPython":  1, // cba2a777
+	"internal/verify/platform_py.go:pyCoverLines":    1, // cba2a777
+	"internal/verify/platform_py.go:pyPlatformPaths": 1, // cba2a777
+	"internal/verify/platform_py.go:pytestKey":       1, // cba2a777
 }
 
 // lang0Tables are tables that list several languages as data (a table built
@@ -141,7 +165,7 @@ var lang0SingleLanguage = map[string]int{
 var lang0Tables = map[string]int{
 	"internal/brief/brief.go:manifests":                2,
 	"internal/gateinfer/gateinfer.go:commands":         2,
-	"internal/gateinfer/gateinfer.go:manifests":        7,
+	"internal/gateinfer/gateinfer.go:manifests":        8, // d1729b01
 	"internal/gateout/tables.go:tables":                2,
 	"internal/intent/scan.go:extensions":               2,
 	"internal/report/families.go:families":             3,
@@ -160,6 +184,12 @@ var lang0Tables = map[string]int{
 	"internal/verify/pathclass.go:configBasenames":     2,
 	"internal/verify/pathclass.go:generatedSuffixes":   1,
 	"internal/verify/pathclass.go:testSuffixes":        2,
+
+	// The 2026-11-30 raise (see the ledger's doc), each row's commit beside it.
+	"internal/gateinfer/gateinfer.go:late":    1, // d1729b01
+	"internal/gateout/stated.go:statedTables": 2, // adc83308, 6fb6180b
+	"internal/gateout/stated.go:statedWords":  1, // adc83308
+	"internal/shape/unwrap.go:launchers":      2, // a326021c
 }
 
 // lang0Shape names the shape a string literal's value matches, or "".
