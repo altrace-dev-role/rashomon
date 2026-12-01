@@ -90,7 +90,7 @@ func launcherOf(prog string) (launcher, bool) {
 	if l, ok := launchers[prog]; ok {
 		return l, true
 	}
-	if pythonName.MatchString(prog) {
+	if pythonName().MatchString(prog) {
 		return launchers["python"], true
 	}
 	return launcher{}, false

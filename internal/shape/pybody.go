@@ -4,6 +4,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // pythonBodyWrites decides may_write for a line on which python runs a body
@@ -52,7 +53,7 @@ func pythonBodyWrites(cmd string, pshaped []token, i int) (writes, ok bool) {
 	if !body {
 		return false, false
 	}
-	return other || pyWriteForm.MatchString(cmd), true
+	return other || pyWriteForm().MatchString(cmd), true
 }
 
 // pyStage is one pipeline or list stage of a tokenizeList reading, toks[s:e],
@@ -139,7 +140,7 @@ func pythonStage(toks []token, st pyStage) (isPy, body bool) {
 		}
 		name = path.Base(toks[j].text)
 	}
-	if !pythonName.MatchString(name) {
+	if !pythonName().MatchString(name) {
 		return false, false
 	}
 	stdin := st.fed || hereDocIn(toks, st)
@@ -207,8 +208,12 @@ var runValueOptions = map[string]bool{
 	"--default-index": true, "--extra-index-url": true, "--find-links": true, "-f": true, "--script": true,
 }
 
-// pythonName matches a python interpreter's program name.
-var pythonName = regexp.MustCompile(`^python(?:[23](?:\.[0-9]+)?)?$`)
+// pythonName matches a python interpreter's program name. It and pyWriteForm
+// are compiled on first use, not at package init (RES-2): every start of the
+// binary would compile them there, whether it reads a command or not.
+var pythonName = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^python(?:[23](?:\.[0-9]+)?)?$`)
+})
 
 // pyWriteForm is a python form that writes or removes a file or runs a
 // command: open or Path.open with a write, append, exclusive or update mode;
@@ -217,14 +222,16 @@ var pythonName = regexp.MustCompile(`^python(?:[23](?:\.[0-9]+)?)?$`)
 // shutil or subprocess, or of a changing call from os. str.replace shares
 // its name with Path.replace, which is left out: it rewrites text far more
 // often than it moves a file.
-var pyWriteForm = regexp.MustCompile(strings.Join([]string{
-	`\bopen\s*\((?:[^()]|\([^()]*\))*,\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rbt+]*['"]`,
-	`\.open\s*\(\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rbt+]*['"]`,
-	`\.write_(?:text|bytes)\s*\(`,
-	`\.(?:unlink|rename|rmdir|mkdir|touch|symlink_to|hardlink_to|chmod)\s*\(`,
-	`\bshutil\.(?:copy\w*|move|rmtree|make_archive|unpack_archive|chown)\s*\(`,
-	`\bos\.(?:remove|unlink|rename|renames|replace|rmdir|removedirs|mkdir|makedirs|symlink|link|truncate|ftruncate|chmod|chown|lchown|utime|write|open|system|popen|exec\w*|spawn\w*|posix_spawn\w*)\s*\(`,
-	`\bsubprocess\.\w+\s*\(`,
-	`\bfrom\s+(?:shutil|subprocess)\s+import\b`,
-	`\bfrom\s+os\s+import\b[^\n;]*\b(?:remove|unlink|rename|renames|replace|rmdir|removedirs|mkdir|makedirs|symlink|link|truncate|chmod|chown|utime|write|system|popen|exec\w*|spawn\w*)\b`,
-}, "|"))
+var pyWriteForm = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(strings.Join([]string{
+		`\bopen\s*\((?:[^()]|\([^()]*\))*,\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rbt+]*['"]`,
+		`\.open\s*\(\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rbt+]*['"]`,
+		`\.write_(?:text|bytes)\s*\(`,
+		`\.(?:unlink|rename|rmdir|mkdir|touch|symlink_to|hardlink_to|chmod)\s*\(`,
+		`\bshutil\.(?:copy\w*|move|rmtree|make_archive|unpack_archive|chown)\s*\(`,
+		`\bos\.(?:remove|unlink|rename|renames|replace|rmdir|removedirs|mkdir|makedirs|symlink|link|truncate|ftruncate|chmod|chown|lchown|utime|write|open|system|popen|exec\w*|spawn\w*|posix_spawn\w*)\s*\(`,
+		`\bsubprocess\.\w+\s*\(`,
+		`\bfrom\s+(?:shutil|subprocess)\s+import\b`,
+		`\bfrom\s+os\s+import\b[^\n;]*\b(?:remove|unlink|rename|renames|replace|rmdir|removedirs|mkdir|makedirs|symlink|link|truncate|chmod|chown|utime|write|system|popen|exec\w*|spawn\w*)\b`,
+	}, "|"))
+})

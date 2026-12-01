@@ -94,7 +94,7 @@ func launchStage(toks []token, py bool) (stage int, c Command, ok bool) {
 // on a line (`cat > t.py <<EOF ... python3 t.py`, `uv run python t.py`, one
 // inside a -c line) is no launch, as before the card.
 func pythonFile(c Command) bool {
-	if len(c.Words) == 0 || !pythonName.MatchString(path.Base(c.Words[0])) {
+	if len(c.Words) == 0 || !pythonName().MatchString(path.Base(c.Words[0])) {
 		return false
 	}
 	args := c.Words[1:]
@@ -141,7 +141,7 @@ func keptPython(cmd string) bool {
 	}
 	toks, err := tokenizeProgram(cmd)
 	i, ok := keptProgram(toks, err == errUncertain || err == errTokenBound, controlByte(cmd))
-	return ok && pythonName.MatchString(path.Base(toks[i].text))
+	return ok && pythonName().MatchString(path.Base(toks[i].text))
 }
 
 // PythonProgram reports a kept program that names a python interpreter
@@ -149,7 +149,7 @@ func keptPython(cmd string) bool {
 // (keptPython): gateout.WrapperLaunch reads such a call as a wrapper's where
 // a runner's row signed its output.
 func PythonProgram(program string) bool {
-	return pythonName.MatchString(program)
+	return pythonName().MatchString(program)
 }
 
 // launch reports a command that may start a gate's run: a script named by
