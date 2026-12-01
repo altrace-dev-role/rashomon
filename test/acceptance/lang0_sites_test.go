@@ -125,8 +125,7 @@ var lang0Finding = map[string]int{
 // left for a later card to make neutral.
 var lang0SingleLanguage = map[string]int{
 	"internal/brief/brief.go:Brief.buildFact":      1,
-	"internal/brief/brief.go:Brief.packagesFact":   2,
-	"internal/brief/walk.go:readGoDir":             1,
+	"internal/brief/brief.go:Brief.packagesFact":   1,
 	"internal/recap/platform.go:platformLine":      2,
 	"internal/shape/verb.go:refusesRun":            1,
 	"internal/shape/writetargets.go:ruleOf":        1,
