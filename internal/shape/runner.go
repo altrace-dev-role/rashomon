@@ -17,7 +17,7 @@ import (
 //
 // A fixed list, compared and discarded. Nothing from the line is kept but the
 // class; an argument is looked at only to be told equal to one of these.
-// Anything this list does not name -- `make -C dir test`, `npx mocha`,
+// Anything this list does not name -- `make -C dir test`, `deno test`,
 // `go test` behind `nice` -- stays what it was before: execute, or package
 // for go and cargo. That is an under-claim, and the detections built on this
 // class are worth only as much as their refusal to over-claim.
