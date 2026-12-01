@@ -100,8 +100,9 @@ func scLearned(t *testing.T, v StopView) GateState {
 // repository, and said "QA-1's run is complete." The hook records that Write
 // with no project, so go test covers nothing the turn wrote and the row
 // counts no edit; the turn acted in no repository, so its claim is not read
-// (turnActed). The claim answering to no gate (owesNothing) is pinned where
-// the turn also ran a program in the repository (TestRV1_1b). Control: the
+// (turnActed). The claim answering to no gate (owesNothing) is pinned in
+// mapGates (TestSC1l), since card STOP-PROJECT1 C2 withholds the claim of a
+// turn that also ran a program in the repository (TestRV1_1b). Control: the
 // same file in the repository is an edit go test covers and never ran after,
 // and the claim is flagged. Break: count a write against a gate that does not
 // cover it.
@@ -407,5 +408,49 @@ func TestSC1k_ARecordThatCannotPlaceAGateCountsEveryWrite(t *testing.T) {
 	v = scStop(inPrompt(r, "p1"), "p1", "The fix is done.", "/repo", goTestAll)
 	if v.Turn.Writes != 1 || v.Summary.Row != RowUnknown {
 		t.Errorf("an incomplete record: turn writes %d, row %s; want 1, unknown", v.Turn.Writes, v.Summary.Row)
+	}
+}
+
+// TestSC1l_ADoneClaimAnswersToNoGateWithNothingToVerify pins owesNothing on
+// its own (STALE-COVER1). Since card STOP-PROJECT1 C2 a done claim reaches
+// a gate only where the window the flag reads owes one, so TestRV1_1b's
+// note outside every repository no longer reaches this clause: its claim is
+// withheld first (DoneExpected). The clause still decides where an owed
+// claim faces a second gate, so mapGates is read directly: a done claim
+// answers to a required green gate and not to a required gate that is
+// absent, never ran, and has no write it covers and none it cannot see.
+// Controls: one write that gate covers since green, or one it cannot see,
+// makes it owe the claim, and its absent state reads. Break
+// (SC-1_stale-cover.py, "SC-1 a done claim answers to a gate with nothing
+// to verify"): drop the clause.
+func TestSC1l_ADoneClaimAnswersToNoGateWithNothingToVerify(t *testing.T) {
+	var done *claimRule
+	for i := range claimLexicon {
+		if claimLexicon[i].class == ClaimDone {
+			done = &claimLexicon[i]
+		}
+	}
+	if done == nil {
+		t.Fatal("claimLexicon holds no done rule")
+	}
+	green := GateState{Gate: "learned:go-test", Kind: "test", Required: true, State: Green}
+	for _, c := range []struct {
+		name            string
+		written, unseen int
+		want            Verdict
+		ids             []SlotID
+	}{
+		{"nothing to verify", 0, 0, Verdict(Green), []SlotID{"learned:go-test"}},
+		{"control: a write it covers", 1, 0, Verdict(Absent), []SlotID{"inferred:test", "learned:go-test"}},
+		{"control: a write it cannot see", 0, 1, Verdict(Absent), []SlotID{"inferred:test", "learned:go-test"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			never := GateState{Gate: "inferred:test", Kind: "test", Required: true, State: Absent,
+				WritesSinceGreen: c.written, UnknownTarget: c.unseen}
+			got := mapGates(done, []GateState{green, never})
+			if got.verdict != c.want || !slices.Equal(got.ids, c.ids) {
+				t.Errorf("verdict %v, ids %v; want %v, %v", got.verdict, got.ids, c.want, c.ids)
+			}
+		})
 	}
 }
