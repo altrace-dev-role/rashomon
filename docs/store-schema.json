@@ -85,7 +85,8 @@
             7,
             8,
             9,
-            10
+            10,
+            11
           ]
         },
         "seq": {
@@ -213,6 +214,14 @@
                 "typecheck",
                 "scan"
               ]
+            },
+            "after_run": {
+              "description": "Schema 11. For a line on which a stage runs after its test or build runner's pipeline, or, where it names no runner, after the pipeline of its first command that launches: paths, how many of the paths the line may write those later stages name; unnamed, whether one of them may write a path it does not name; unread, whether one runs a program whose writes no word of the line names. A count and two bits, never a path or a word of the line. Null on every other line, at every record scope.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true
             }
           }
         },
@@ -906,6 +915,66 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "schema_version": {
+                "const": 11
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          },
+          "then": {
+            "required": [
+              "host_source",
+              "rule_match",
+              "file_label",
+              "cwd_digest",
+              "rules_version",
+              "writer",
+              "command",
+              "command_bytes",
+              "command_cut",
+              "masked",
+              "command_withheld",
+              "cwd",
+              "project",
+              "file_path",
+              "written_paths",
+              "written_paths_complete",
+              "target",
+              "edit_marks_before",
+              "written_paths_withheld",
+              "file_path_withheld",
+              "cwd_withheld",
+              "project_withheld",
+              "target_withheld",
+              "edit_marks_before_withheld",
+              "prompt_id_withheld",
+              "agent_id_withheld",
+              "agent_type_withheld",
+              "hosts_withheld",
+              "ssh_hosts_withheld",
+              "harness_id",
+              "harness_tool_name",
+              "declared_via",
+              "store_named"
+            ],
+            "properties": {
+              "shape": {
+                "required": [
+                  "may_write",
+                  "status_masked",
+                  "runner_digest",
+                  "runner_kind",
+                  "after_run"
+                ]
+              }
+            }
+          }
         }
       ]
     },
@@ -946,7 +1015,8 @@
             7,
             8,
             9,
-            10
+            10,
+            11
           ]
         },
         "seq": {
@@ -1252,6 +1322,40 @@
             "string",
             "null"
           ]
+        },
+        "tree_state": {
+          "description": "Schema 11. The SHA-256, 64 lowercase hex, of the post's table of the project's files (tree-state-*), for a test or build line run in the foreground whose call ended with no error, where the walk of the project's files finished and its table was written: the files the check by file state reads a later claim against. Null for any other call, and below record_scope v5 (store.GateExecution).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "call_state": {
+          "description": "Schema 11. One word for whether the call itself moved a file its table lists, against the table taken before it ran: same or moved. Null where tree_state is null, where no table from before the call was read, and where the two tables agree but either walk skipped a folder, so what the call did inside it is not seen.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            null,
+            "same",
+            "moved"
+          ]
+        },
+        "tree_skipped": {
+          "description": "Schema 11. The count of folders the walk behind tree_state could not read and skipped, 0 when it skipped none. Null where tree_state is null.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "gate_counts": {
+          "description": "Schema 11. Where a test runner's summary line with counts decided gate_output's kind (summary_pass or summary_fail), the number that line printed beside each outcome word of store.CountWords (failed, passed, skipped, deselected, xfailed, xpassed and errors), 0 for a word it did not print, and no other part of the output. Null on every other call, and below record_scope v5 (store.GateExecution).",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
         }
       },
       "allOf": [
@@ -1573,6 +1677,58 @@
               "mcp_server_source"
             ]
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "schema_version": {
+                "const": 11
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          },
+          "then": {
+            "required": [
+              "rule_match",
+              "backgrounded",
+              "status_masked",
+              "runner_digest",
+              "runner_kind",
+              "runner_name",
+              "masked_by",
+              "rules_version",
+              "writer",
+              "executed_command",
+              "executed_command_reason",
+              "executed_command_bytes",
+              "executed_command_cut",
+              "executed_masked",
+              "failure",
+              "output_evidence",
+              "edit_marks",
+              "head_after",
+              "gate_output",
+              "credmech",
+              "content_sha256",
+              "executed_command_withheld",
+              "failure_withheld",
+              "output_evidence_withheld",
+              "edit_marks_withheld",
+              "head_after_withheld",
+              "harness_id",
+              "harness_tool_name",
+              "declared_via",
+              "outcome_source",
+              "failure_type",
+              "mcp_server_source",
+              "tree_state",
+              "call_state",
+              "tree_skipped",
+              "gate_counts"
+            ]
+          }
         }
       ]
     },
@@ -1699,6 +1855,24 @@
               "writer"
             ]
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "schema_version": {
+                "const": 11
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          },
+          "then": {
+            "required": [
+              "phase",
+              "writer"
+            ]
+          }
         }
       ],
       "properties": {
@@ -1719,7 +1893,8 @@
             7,
             8,
             9,
-            10
+            10,
+            11
           ]
         },
         "seq": {

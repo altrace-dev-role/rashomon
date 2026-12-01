@@ -151,6 +151,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	picked := pickExecutions(run)
 	runs, writes, unnamed, rewritten, keys := classifyWith(run, picked)
 	c.runs, c.writes, c.unnamed, c.rewritten = runs, writes, unnamed, rewritten
+	pt.picked = picked
 	snap.Gates = gateStates(runs, writes, unnamed, keys, at, &pt)
 	nowMS := now.UnixMilli()
 	learned := indexLearned(idx, nowMS)

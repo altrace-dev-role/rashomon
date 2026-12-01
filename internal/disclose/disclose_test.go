@@ -53,7 +53,7 @@ func TestInventoryCarriesTheSpecsKeys(t *testing.T) {
 }
 
 func TestTRU8b_ScopeVersionIsPinned(t *testing.T) {
-	if ScopeVersion != 18 {
+	if ScopeVersion != 19 {
 		t.Errorf("ScopeVersion = %d; a bump re-asks consent and must be deliberate", ScopeVersion)
 	}
 	inv, err := Default()
@@ -645,4 +645,49 @@ func TestTRU_PF1b_NoteTextClaimsNameTheV4Exception(t *testing.T) {
 		}
 	}
 	t.Error("no steer.ndjson row in the inventory")
+}
+
+// TestCW1_TheScreenNamesTheCountWords: the records file's entry and the
+// STORED paragraph name, beside "each of the words", every word gate_counts
+// keeps a number for and no other, in the record's order, and those words
+// are gate_counts' keys (STORE-SCHEMA11). The list is joined here, apart
+// from the screen's own join. Break: give GateCounts a field CountWords
+// does not name, or print the words from a copy of the list.
+func TestCW1_TheScreenNamesTheCountWords(t *testing.T) {
+	words := store.CountWords()
+	if keys := jsonTags(reflect.TypeOf(store.GateCounts{})); !reflect.DeepEqual(keys, words) {
+		t.Fatalf("gate_counts keys %v, CountWords %v", keys, words)
+	}
+	list := words[0]
+	for i := 1; i < len(words); i++ {
+		sep := ", "
+		if i == len(words)-1 {
+			sep = " and "
+		}
+		list += sep + words[i]
+	}
+	inv, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, records := 0, 0
+	for _, p := range inv.Paragraphs {
+		if strings.HasPrefix(p.Text, StoredHeading+" for each tool call") {
+			stored++
+			if !strings.Contains(p.Text, "beside each of the words "+list+", and no other part of the output") {
+				t.Errorf("the STORED paragraph does not name the words %q", list)
+			}
+		}
+	}
+	for _, f := range inv.Files {
+		if f.Pattern == store.FileRecords {
+			records++
+			if !strings.Contains(f.Holds, "beside each of the words "+list+", 0 for a word it did not print") {
+				t.Errorf("records.ndjson's Holds does not name the words %q", list)
+			}
+		}
+	}
+	if stored != 1 || records != 1 {
+		t.Errorf("found %d STORED paragraphs and %d records rows, want 1 each", stored, records)
+	}
 }

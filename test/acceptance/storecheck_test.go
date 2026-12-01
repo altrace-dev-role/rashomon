@@ -101,9 +101,12 @@ type storeFile struct {
 }
 
 func storeFiles() map[string]storeFile {
-	// An execution may carry a gate run's gate_output words beside
-	// executionKeys, an ordinary call's set (card GATEOUT-WIRE1).
-	call := map[string][]string{"declaration": declarationKeys, "execution": slices.Concat(executionKeys, gateOutputKeys), "terminal": terminalKeys}
+	// An execution may carry a gate run's gate_output words (card
+	// GATEOUT-WIRE1) and gate_counts numbers beside executionKeys, an
+	// ordinary call's set, and a declaration its after_run beside
+	// declarationKeys (STORE-SCHEMA11).
+	call := map[string][]string{"declaration": slices.Concat(declarationKeys, afterRunKeys),
+		"execution": slices.Concat(executionKeys, gateOutputKeys, gateCountsKeys), "terminal": terminalKeys}
 	// records.ndjson also holds the Stop's verify checkpoint, an ordered
 	// record with a seq of its own (card 2.4 D92), and the post's spec_event
 	// (card SPEC-RULES-STOP1), after_hit (card SPEC-RULES1 1b), then_check (card ORDER-LIVE1) and
@@ -216,7 +219,8 @@ func recordProblems(where string, fields map[string]any, spec storeFile) []strin
 	for _, k := range allowed {
 		allow[k] = true
 	}
-	for k := range pathsOf(record{fields: fields}) {
+	paths := pathsOf(record{fields: fields})
+	for k := range paths {
 		if typ == "declaration" && slices.Contains(omittedWhenFalseKeys, k) && fields[k] == true {
 			continue // present only when true (call schema 9)
 		}
@@ -269,7 +273,22 @@ func recordProblems(where string, fields map[string]any, spec storeFile) []strin
 			out = append(out, fmt.Sprintf("%s: masked_by %v with no runner_name", where, by))
 		}
 	}
+	// The keys call schema 11 adds (STORE-SCHEMA11) are on no record below
+	// it: a binary that writes an older version does not write them.
+	if v, _ := fields["schema_version"].(float64); v < 11 {
+		for _, k := range schema11Keys[typ] {
+			if paths[k] {
+				out = append(out, fmt.Sprintf("%s: the %s at schema %v carries %s, a key of schema 11", where, typ, v, k))
+			}
+		}
+	}
 	return out
+}
+
+// schema11Keys are the keys call schema 11 adds, by record type.
+var schema11Keys = map[string][]string{
+	"declaration": {"shape.after_run"},
+	"execution":   {"tree_state", "call_state", "tree_skipped", "gate_counts"},
 }
 
 // readable is whether this build reads a record of this kind at this
@@ -349,6 +368,12 @@ func TestRubricTEST13_TheStoreCheckCatchesEachBreak(t *testing.T) {
 		}},
 		{"an execution's empty runner_kind", "outside shape.RunnerKinds()", func(l []string) []string {
 			return pairs["execution"].set(l, "runner_kind", `""`)
+		}},
+		{"an execution below schema 11 with its keys", "carries tree_state, a key of schema 11", func(l []string) []string {
+			return below11(l, pairs["execution"].line)
+		}},
+		{"a declaration below schema 11 with its after_run", "carries shape.after_run, a key of schema 11", func(l []string) []string {
+			return below11(l, pairs["declaration"].line)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -439,6 +464,13 @@ func seqOf(t *testing.T, line string) string {
 // runnerPair is where one call record's runner_kind and runner_digest sit
 // among the break table's lines: the record's line and the two values as
 // written.
+// below11 rewrites line i's schema_version from CallSchemaVersion to 10,
+// leaving every key it carries.
+func below11(lines []string, i int) []string {
+	lines[i] = strings.Replace(lines[i], fmt.Sprintf(`"schema_version":%d`, store.CallSchemaVersion), `"schema_version":10`, 1)
+	return lines
+}
+
 type runnerPair struct {
 	line         int
 	kind, digest string

@@ -62,6 +62,12 @@ type Point struct {
 	// the session-content marker, and then a forbid_code rule stays
 	// undecided for the reason rules.go gives. Not encoded, as Tree is not.
 	Content func(rel string) ([]byte, bool) `json:"-"`
+	// picked is the record each call is judged on, by tool use id
+	// (pickExecutions), set by evaluate once it has picked them: a gate
+	// pair's summary counts are read from it (countsOf), since a gate run
+	// keeps only the words (gateRun.Output). nil at a point no evaluate has
+	// read. Not encoded.
+	picked map[string]*store.Execution
 }
 
 // Point kinds (archive 20.2.4: stop|subagent_stop|subtask|commit|push|pr|query).
@@ -377,6 +383,9 @@ type GateState struct {
 	// run is green and both carry counts (stateOf); copies, nil otherwise.
 	// narrow reads them once the gate's state is final.
 	pairRed, pairGreen *gateRun
+	// pairRedCounts and pairGreenCounts are those two runs' summary counts
+	// (store.Execution.GateCounts, Point.countsOf), set with them.
+	pairRedCounts, pairGreenCounts *store.GateCounts
 	// ran is whether a declared or inferred gate bound a run at the point
 	// (withDeclared's runs for it, fr, hold one): a run whose outcome landed
 	// at or before the point, or one whose landing is not known and whose

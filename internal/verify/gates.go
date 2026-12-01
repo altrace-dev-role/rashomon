@@ -403,7 +403,7 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		root:             root,
 	}
 	if f.green == f.last {
-		pairOf(&g, fr, f.green)
+		pairOf(&g, fr, f.green, pt)
 	}
 	for _, r := range gateTable {
 		if r.when(&f) {

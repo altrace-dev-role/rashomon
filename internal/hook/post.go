@@ -404,7 +404,7 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 				out = w
 			}
 		}
-		rec.GateOutput = &out
+		rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
 		hiddenOK := pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked)
 		// A line that hid its runner's status and whose shell found none of
 		// its runners (`python -m pytest | tail` with no python, which ends
@@ -415,7 +415,7 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 		if hiddenOK && out.Kind == "no_summary" && notRunOutput(payload, pl.ToolName, pl.ToolInput, deadline, p.now) {
 			none := shape.MaskedNone
 			rec.StatusMasked, rec.RunnerDigest, rec.RunnerKind, rec.RunnerName, rec.MaskedBy = &none, nil, nil, nil, nil
-			rec.GateOutput = nil
+			rec.GateOutput, rec.GateCounts = nil, nil
 			hiddenOK = false
 		}
 		// A line that hid its runner's status and then printed it (`make
@@ -440,6 +440,7 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 				switch {
 				case kept == keptNone:
 					rec.GateOutput = &printed
+					rec.GateCounts = nil
 				case kept == keptBuild || !gateout.Longer(rec.GateOutput):
 					none := shape.MaskedNone
 					rec.StatusMasked, rec.MaskedBy = &none, nil
@@ -472,7 +473,7 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 				launchPrintedFail(payload, pl.ToolName, pl.ToolInput, deadline, p.now):
 				out = gateout.PassAndPrintedFail(out.Parser)
 			}
-			rec.GateOutput = &out
+			rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
 		}
 	}
 }

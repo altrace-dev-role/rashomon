@@ -29,8 +29,8 @@ import (
 // A count and two bits: no word of the line leaves the package through it.
 type AfterRun struct {
 	Paths   int  `json:"paths"`
-	Unnamed bool `json:"unnamed,omitempty"`
-	Unread  bool `json:"unread,omitempty"`
+	Unnamed bool `json:"unnamed"`
+	Unread  bool `json:"unread"`
 }
 
 // afterRun reads p's line past runner group g's last start; nil where no

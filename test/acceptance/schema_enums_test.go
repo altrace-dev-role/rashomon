@@ -151,6 +151,12 @@ func schemaVocabularies(t *testing.T) []vocabulary {
 		{"state", []enumRow{
 			{"/$defs/coverage/properties/state", "store.State*", []string{store.StateVerified, store.StateUnverified}, false},
 		}},
+		{"call_state", []enumRow{
+			// Null where callState (internal/hook/treestate.go) cannot
+			// tell same from moved.
+			{"/$defs/execution/properties/call_state", "store.CallState*",
+				[]string{store.CallStateSame, store.CallStateMoved}, true},
+		}},
 	}
 }
 

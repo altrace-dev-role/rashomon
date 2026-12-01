@@ -124,7 +124,11 @@ func GateDeclaration(d *Declaration, scope string) {
 // sha256 is nulled, with no withheld key (P5A), and so are the check by file
 // state's three keys, tree_state, call_state and tree_skipped: a digest of
 // the project's files, gated as content_sha256 is (TREEGATE1). The post keeps
-// none of them below v5; this is the second layer.
+// none of them below v5; this is the second layer. gate_counts is nulled too,
+// with no withheld key: a count is a number the runner printed, a part of the
+// output the words of record scope v4 never keep (STORE-SCHEMA11), and this
+// gate is the one that keeps it out, as the post reads it with the output's
+// words at every scope.
 func GateExecution(x *Execution, scope string) {
 	if scope == RecordScopeV5 {
 		return
@@ -136,7 +140,7 @@ func GateExecution(x *Execution, scope string) {
 		x.HeadAfter, x.HeadAfterWithheld = nil, noConsent()
 	}
 	x.ContentSHA256 = nil
-	x.TreeState, x.CallState, x.TreeSkipped = nil, nil, nil
+	x.TreeState, x.CallState, x.TreeSkipped, x.GateCounts = nil, nil, nil, nil
 }
 
 // unconsented is the gate for one nullable string: null, with key set to

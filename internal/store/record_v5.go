@@ -150,29 +150,6 @@ type ExecutionV5 struct {
 	// content, so it is gated with the content fields below record_scope
 	// v5, with no withheld key: a write with no path binds nothing anyway.
 	ContentSHA256 *string `json:"content_sha256"`
-	// TreeState is the check by file state's digest (internal/treestate,
-	// item 10) of the table the post took of the project's listed files
-	// when a gate run's call ended: the hex SHA-256 of its rows, each a
-	// keyed digest of a path with a size and a time, so no path and no
-	// content. The table is a file in the run directory the record names
-	// by the call's tool use id alone; the Stop reads it only where its
-	// digest is this one. Present only on a foreground gate run whose walk
-	// ended in its time and under its caps; a folder it could not read is
-	// skipped whole, counted in TreeSkipped and bound into this digest.
-	TreeState *string `json:"tree_state,omitempty"`
-	// CallState is rule 9's word for a gate run's own call (item 10):
-	// CallStateSame where the project's listed files were, when the call
-	// ended, as its PreToolUse found them and neither walk skipped a
-	// folder, so no part of the call moved one, CallStateMoved where they
-	// were not; nil where either table is missing, or where the two are
-	// equal but a folder was skipped, and the line's shape alone orders its
-	// parts. Present only beside TreeState.
-	CallState *string `json:"call_state,omitempty"`
-	// TreeSkipped is the count of folders the post's walk could not read
-	// and skipped, each whole and once (at most treestate.MaxSkipped; past
-	// it the walk gives no table). A count only, no path. Present only
-	// beside TreeState, and only over 0.
-	TreeSkipped *int `json:"tree_skipped,omitempty"`
 
 	// The *_withheld keys, as DeclarationV5's (P-07 proposal, owner K):
 	// ExecutedCommandWithheld takes command_withheld's values (no_consent |
@@ -201,7 +178,7 @@ type ExecutionV5 struct {
 	MCPServerSource *string `json:"mcp_server_source"`
 }
 
-// The words of ExecutionV5.CallState.
+// The words of Execution.CallState.
 const (
 	CallStateSame  = "same"
 	CallStateMoved = "moved"
@@ -272,32 +249,27 @@ type GateOutput struct {
 	Kind   string  `json:"kind"` // summary_pass | summary_fail | fail_line | empty_run | no_summary | unattributable | unread | printed_pass | printed_fail (gateout.Kinds)
 	Parser string  `json:"parser"`
 	Reason *string `json:"reason"` // unread: budget | too_large | decode | verify_off | longer_than_call | pass_and_printed_fail (gateout.Reasons, which leaves out verify_off)
-	// Counts are the numbers the runner's summary line gave beside its
-	// outcome words, read from the line whose words decided Kind (item 7
-	// R1); nil where no summary line decided it or the runner's summary has
-	// no counts. Left out of the encoding when nil, so a record without them
-	// is byte for byte what it was.
-	Counts *GateCounts `json:"counts,omitempty"`
 }
 
 // GateCounts are the numbers beside the outcome words of one runner summary
-// line, one field for each word of CountWords and no other. No test name and
-// no other text of the line is kept; a word the line did not print is 0.
+// line, one field for each word of CountWords and no other, the execution's
+// gate_counts (Execution.GateCounts). No test name and no other text of the
+// line is kept; a word the line did not print is 0, and written as 0.
 type GateCounts struct {
-	Failed     int `json:"failed,omitempty"`
-	Passed     int `json:"passed,omitempty"`
-	Skipped    int `json:"skipped,omitempty"`
-	Deselected int `json:"deselected,omitempty"`
-	XFailed    int `json:"xfailed,omitempty"`
-	XPassed    int `json:"xpassed,omitempty"`
-	Errors     int `json:"errors,omitempty"`
+	Failed     int `json:"failed"`
+	Passed     int `json:"passed"`
+	Skipped    int `json:"skipped"`
+	Deselected int `json:"deselected"`
+	XFailed    int `json:"xfailed"`
+	XPassed    int `json:"xpassed"`
+	Errors     int `json:"errors"`
 }
 
 // countWords is the closed list of outcome words a gate output keeps a
 // number for, each with its field, in pytest's order (item 7 R1). It is the
 // one list: a summary reader keeps a number only where Count names a field,
-// Total sums the same fields, and the consent text is to print CountWords (a
-// guard that the two agree is a merge condition). warnings and rerun are no
+// Total sums the same fields, and the consent text prints CountWords
+// (disclose's TestCW1 guards that the two agree). warnings and rerun are no
 // outcome and are not in it.
 var countWords = [...]struct {
 	word  string
@@ -312,8 +284,9 @@ var countWords = [...]struct {
 	{"errors", func(c *GateCounts) *int { return &c.Errors }},
 }
 
-// CountWords is the closed list of outcome words whose numbers a gate output
-// keeps, a new slice on each call so no caller can change the list.
+// CountWords is the closed list of outcome words whose numbers gate_counts
+// keeps (Execution.GateCounts), a new slice on each call so no caller can
+// change the list.
 func CountWords() []string {
 	words := make([]string, len(countWords))
 	for i := range countWords {

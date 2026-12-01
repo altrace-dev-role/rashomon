@@ -78,6 +78,17 @@ import "github.com/altrace-dev-role/rashomon/internal/shape"
 // and the terminal gained nothing and are written at 10 with their
 // declaration.
 //
+// v11 is additive over v10 (STORE-SCHEMA11): the execution gained
+// tree_state, call_state and tree_skipped, the check by file state's digest,
+// its word for the call and its count of skipped folders (item 10), and
+// gate_counts, the numbers a test runner's summary line printed beside its
+// outcome words (item 7 R1); the declaration's shape gained after_run, what
+// the line does past its runner (rule 9). Each was written at 10 by a build
+// no release carries, as an optional key a reader of 10 does not know, so
+// they take a version of their own, as every key has (D11), and are always
+// present, null where not set. The terminal gained nothing and is written at
+// 11 with its call.
+//
 // SchemaVersion is the version of a call's ordinary records: its
 // declaration, the terminal that actually closes it, and its execution,
 // KindVersion's entry for each. Coverage and gap records are written at
@@ -389,6 +400,8 @@ type Declaration struct {
 // response; internal/hook declares no field for its content, so it is never a
 // value in this process, and there is nowhere here for it to be put if it were.
 // The one bit taken from it is Backgrounded: whether two keys are present.
+// A gate run's output is read apart from it (internal/gateout), and only its
+// closed words (GateOutput) and its summary's numbers (GateCounts) are kept.
 //
 // Seq is null when the record was written to the spill file because the
 // ordered stream's lock could not be taken. The id lands either way; what a
@@ -494,6 +507,38 @@ type Execution struct {
 	// a pipe. A record before v8 has neither, and a reader reads null.
 	RunnerName *string `json:"runner_name"`
 	MaskedBy   *string `json:"masked_by"`
+
+	// TreeState is the check by file state's digest (internal/treestate,
+	// item 10; v11) of the table the post took of the project's listed files
+	// when a gate run's call ended: the hex SHA-256 of its rows, each a
+	// keyed digest of a path with a size and a time, so no path and no
+	// content. The table is a file in the run directory the record names
+	// by the call's tool use id alone; the Stop reads it only where its
+	// digest is this one. Set only on a foreground gate run whose walk ended
+	// in its time and under its caps, null on every other record; a folder
+	// it could not read is skipped whole, counted in TreeSkipped and bound
+	// into this digest.
+	TreeState *string `json:"tree_state"`
+	// CallState is rule 9's word for a gate run's own call (item 10; v11):
+	// CallStateSame where the project's listed files were, when the call
+	// ended, as its PreToolUse found them and neither walk skipped a
+	// folder, so no part of the call moved one, CallStateMoved where they
+	// were not; null where either table is missing, or where the two are
+	// equal but a folder was skipped, and the line's shape alone orders its
+	// parts. Set only beside TreeState.
+	CallState *string `json:"call_state"`
+	// TreeSkipped is the count of folders the post's walk could not read
+	// and skipped, each whole and once (at most treestate.MaxSkipped; past
+	// it the walk gives no table; v11). A count only, no path. Set exactly
+	// when TreeState is, 0 when it skipped none.
+	TreeSkipped *int `json:"tree_skipped"`
+	// GateCounts are the numbers a test runner's summary line printed
+	// beside its outcome words (v11, item 7 R1), read from the line whose
+	// words decided GateOutput's kind; null where no summary line decided
+	// it or the runner's summary has no counts. Kept at record scope v5
+	// only: a count is a number the runner printed, so below v5 the scope
+	// gate nulls it with the tree keys (GateExecution).
+	GateCounts *GateCounts `json:"gate_counts"`
 
 	// RulesVersion is shape.RulesVersion as the writing binary had it (v4):
 	// which runner and build lists decided StatusMasked. See Declaration's.

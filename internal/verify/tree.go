@@ -171,6 +171,16 @@ func (pt *Point) stateAt(id string) (StateVerdict, bool) {
 	return v, ok
 }
 
+// countsOf is the summary counts of the record the point picked for the run
+// with tool use id id (Point.picked), nil for a point that picked none, an
+// empty id or a record that kept none; pt may be nil.
+func (pt *Point) countsOf(id string) *store.GateCounts {
+	if pt == nil || id == "" || pt.picked[id] == nil {
+		return nil
+	}
+	return pt.picked[id].GateCounts
+}
+
 // treeAt is the point's Tree, nil for a nil point.
 func (pt *Point) treeAt() map[TreeKey]*string {
 	if pt == nil {

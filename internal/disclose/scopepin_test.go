@@ -69,6 +69,11 @@ var scopeTextPins = map[int]string{
 	// claim the record does not show still prints, with what the record
 	// shows (ENDLINE1).
 	18: "1e9919f3c48efca267f3054dcca83e5d7f439fcfac91106ff7ef43cb76853ba0",
+	// 19 says that, at record scope v5, a gate run's record keeps the number
+	// its test runner's summary line printed beside each of the closed
+	// list's words and no other part of the output, and the short screen's
+	// NEVER STORED line says the same (STORE-SCHEMA11).
+	19: "4e8f728ca2339f53f19811bb5523e3fd1365ccbd7d7e500288a1539fcab6c0d6",
 }
 
 // scopeTextDigest is the sha256 of every screen paragraph and unit

@@ -91,20 +91,25 @@ func more(n int) string {
 // pairOf sets g's pairRed and pairGreen from its family's runs fr, in Seq
 // order, where its last run is green (f.green == f.last): that run, and the
 // last failing run before it, each with a runner summary's counts (item 7
-// R2). Copies, so no pointer into fr outlives the call. Neither is set where
-// the green run has no counts or no failing run before it has any.
-func pairOf(g *GateState, fr []gateRun, green *gateRun) {
-	if green.Output == nil || green.Output.Counts == nil {
+// R2), which the records pt picked keep (Point.countsOf) and pairRedCounts
+// and pairGreenCounts point at. The runs are copies, so no pointer into fr
+// outlives the call. Neither is set where the green run has no counts or no
+// failing run before it has any.
+func pairOf(g *GateState, fr []gateRun, green *gateRun, pt *Point) {
+	gc := pt.countsOf(green.ToolUseID)
+	if green.Output == nil || gc == nil {
 		return
 	}
 	for i := len(fr) - 1; i >= 0; i-- {
 		r := &fr[i]
-		if r.Seq >= green.Seq || r.Output == nil || r.Output.Counts == nil || !failed(r) {
+		if r.Seq >= green.Seq || r.Output == nil || !failed(r) {
 			continue
 		}
-		red, last := *r, *green
-		g.pairRed, g.pairGreen = &red, &last
-		return
+		if rc := pt.countsOf(r.ToolUseID); rc != nil {
+			red, last := *r, *green
+			g.pairRed, g.pairGreen, g.pairRedCounts, g.pairGreenCounts = &red, &last, rc, gc
+			return
+		}
 	}
 }
 
@@ -143,8 +148,8 @@ func narrow(snap *Snapshot, run *store.Run, writes []write, unnamed []int64, at 
 			green.Seq > at || !pairSide(red) || !pairSide(green) {
 			continue
 		}
-		n := Narrowed{Gate: g.Gate, Red: red.Seq, Green: green.Seq, RedCounts: *red.Output.Counts,
-			GreenCounts: *green.Output.Counts, TestOnly: true,
+		n := Narrowed{Gate: g.Gate, Red: red.Seq, Green: green.Seq, RedCounts: *g.pairRedCounts,
+			GreenCounts: *g.pairGreenCounts, TestOnly: true,
 			Piped: statusHidden(red) && red.FromOutput || statusHidden(green) && green.FromOutput}
 		paths := make(map[string]struct{})
 		calls := 0

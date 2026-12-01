@@ -28,6 +28,10 @@ var (
 		// v6. A closed word -- test or build -- naming the list the digested
 		// runner is on.
 		"shape.runner_kind",
+		// v11 (STORE-SCHEMA11). after_run, on a line whose stages run after
+		// its runner's pipeline: a count and two bits (afterRunKeys), never a
+		// path or a word of the line; null on every other line.
+		"shape.after_run",
 		// v2. Hostnames only: the extractor returns a canonical hostname or
 		// nothing, so neither list can carry a path, a query or a credential.
 		// They are here rather than under shape because the report joins on
@@ -121,6 +125,12 @@ var (
 		// with the content fields, since an unkeyed digest of a small file
 		// can be confirmed by guessing it.
 		"content_sha256",
+		// v11 (STORE-SCHEMA11). The check by file state's digest of the post's
+		// table, one word for whether the call moved a listed file, the count
+		// of folders its walk skipped, and a gate run's summary counts
+		// (gateCountsKeys): null where the post filled none, and null below
+		// record scope v5 with the content fields (store.GateExecution).
+		"tree_state", "call_state", "tree_skipped", "gate_counts",
 	}
 	// gateOutputKeys are a gate run's gate_output keys (card GATEOUT-WIRE1):
 	// three closed words -- the result kind, the parser's program name and,
@@ -129,6 +139,18 @@ var (
 	// in executionKeys, which is an ordinary call's key set; the store check
 	// allows them on any execution.
 	gateOutputKeys = []string{"gate_output.kind", "gate_output.parser", "gate_output.reason"}
+	// gateCountsKeys are a gate run's gate_counts keys (STORE-SCHEMA11): the
+	// number its summary line printed beside each outcome word, at record
+	// scope v5 only. Every other call's gate_counts is null, so, as with
+	// gateOutputKeys, the store check allows them on any execution and they
+	// are not in executionKeys. A literal list, so a word the code adds is
+	// named here as off the list.
+	gateCountsKeys = []string{"gate_counts.failed", "gate_counts.passed", "gate_counts.skipped",
+		"gate_counts.deselected", "gate_counts.xfailed", "gate_counts.xpassed", "gate_counts.errors"}
+	// afterRunKeys are shape.after_run's keys (STORE-SCHEMA11): a count and
+	// two bits. Every other line's after_run is null, so the store check
+	// allows them on any declaration and they are not in declarationKeys.
+	afterRunKeys = []string{"shape.after_run.paths", "shape.after_run.unnamed", "shape.after_run.unread"}
 
 	terminalKeys = []string{
 		"type", "schema_version", "seq", "recorded_at_unix_ms",

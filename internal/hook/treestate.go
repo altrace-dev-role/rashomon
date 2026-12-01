@@ -150,11 +150,8 @@ func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrappe
 	if p.st.WriteTreeState(p.sessionID, name, w.Encode(h)) != nil {
 		return
 	}
-	d := w.Digest()
-	rec.TreeState = &d
-	if n := len(w.Skipped); n > 0 {
-		rec.TreeSkipped = &n
-	}
+	d, n := w.Digest(), len(w.Skipped)
+	rec.TreeState, rec.TreeSkipped = &d, &n
 	rec.CallState = callState(p.st, p.sessionID, pre, h, w)
 	p.removeFamilyTables(h.Family, name, pre)
 }

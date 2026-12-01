@@ -31,9 +31,9 @@ const StatedMarginMS = 6
 // LongerThanCall is the gate_output of a wrapper's call whose output parser's
 // row read and whose lines state a run longer than the call took: unread,
 // ReasonLongerThanCall, under the runner's word, with no Counts.
-func LongerThanCall(parser string) store.GateOutput {
+func LongerThanCall(parser string) Output {
 	reason := ReasonLongerThanCall
-	return store.GateOutput{Kind: "unread", Parser: parser, Reason: &reason}
+	return Output{GateOutput: store.GateOutput{Kind: "unread", Parser: parser, Reason: &reason}}
 }
 
 // Longer reports out is LongerThanCall's.
@@ -59,9 +59,9 @@ const ReasonPassAndPrintedFail = "pass_and_printed_fail"
 // parser's row read as a pass and whose launch printed a failing exit
 // status: unread, ReasonPassAndPrintedFail, under the runner's word, with no
 // Counts.
-func PassAndPrintedFail(parser string) store.GateOutput {
+func PassAndPrintedFail(parser string) Output {
 	reason := ReasonPassAndPrintedFail
-	return store.GateOutput{Kind: "unread", Parser: parser, Reason: &reason}
+	return Output{GateOutput: store.GateOutput{Kind: "unread", Parser: parser, Reason: &reason}}
 }
 
 // PrintedFail reports out is PassAndPrintedFail's.
@@ -167,9 +167,10 @@ type rowFails struct {
 // their run's time (Stated), from the same text. Two passes where Classify
 // takes one: the read's own, which also reads each counted line's time
 // (countedMS), then StatedMS's for the read's parser.
-func ClassifyStated(kind, program string, text []byte) (store.GateOutput, Stated) {
+func ClassifyStated(kind, program string, text []byte) (Output, Stated) {
 	var facts Stated
-	out := classify(kind, program, text, &facts)
+	var out Output
+	out.GateOutput = classify(kind, program, text, &facts, &out.Counts)
 	facts.Most = StatedMS(out.Parser, text)
 	for slot := range facts.rows {
 		row := &facts.rows[slot]

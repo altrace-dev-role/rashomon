@@ -12,7 +12,6 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
 func TestGO1_GoTestOkIsSummaryPass(t *testing.T) {
@@ -228,7 +227,7 @@ func BenchmarkClassify(b *testing.B) {
 	})
 }
 
-func want(t *testing.T, got store.GateOutput, kind, parser string, reason *string) {
+func want(t *testing.T, got Output, kind, parser string, reason *string) {
 	t.Helper()
 	if got.Kind != kind || got.Parser != parser || !sameStringPointer(got.Reason, reason) {
 		t.Fatalf("got %+v, want kind=%s parser=%s reason=%v", got, kind, parser, reason)

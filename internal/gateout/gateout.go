@@ -66,15 +66,27 @@ func Reasons() []string {
 // delegatedPass lines where it has them (pytest: a whole summary line with
 // passed among its outcomes), so a line that starts as a pass and goes on
 // with anything else is no pass.
-func Classify(kind, program string, text []byte) store.GateOutput {
-	return classify(kind, program, text, nil)
+func Classify(kind, program string, text []byte) Output {
+	var out Output
+	out.GateOutput = classify(kind, program, text, nil, &out.Counts)
+	return out
+}
+
+// Output is a read of a gate run's output: the record's gate_output words,
+// and the numbers of the summary line whose words decided the kind (item 7
+// R1), nil where none did or it printed no counts. The record keeps the two
+// apart, gate_output and gate_counts (store.Execution), since record scope v5
+// alone keeps the counts (STORE-SCHEMA11).
+type Output struct {
+	store.GateOutput
+	Counts *store.GateCounts
 }
 
 // classify is Classify, and where facts is not nil it also records there what
 // each line the read counts as pass or failing states of its run's time
 // (Stated): the counted lines are the ones this loop reads, so they are
-// Classify's own.
-func classify(kind, program string, text []byte, facts *Stated) store.GateOutput {
+// Classify's own. It sets *counts only on a summary's kind.
+func classify(kind, program string, text []byte, facts *Stated, counts **store.GateCounts) store.GateOutput {
 	switch kind {
 	case "test", "build", "lint", "typecheck", "scan":
 	default:
@@ -147,14 +159,16 @@ func classify(kind, program string, text []byte, facts *Stated) store.GateOutput
 
 	if fail {
 		parser := fallback(failParser, program)
-		return store.GateOutput{Kind: "summary_fail", Parser: parser, Counts: summaries.of(parser, "fail")}
+		*counts = summaries.of(parser, "fail")
+		return store.GateOutput{Kind: "summary_fail", Parser: parser}
 	}
 	if failLine {
 		return store.GateOutput{Kind: "fail_line", Parser: fallback(failLineParser, program)}
 	}
 	if pass {
 		parser := fallback(passParser, program)
-		return store.GateOutput{Kind: "summary_pass", Parser: parser, Counts: summaries.of(parser, "pass")}
+		*counts = summaries.of(parser, "pass")
+		return store.GateOutput{Kind: "summary_pass", Parser: parser}
 	}
 	if empty {
 		return store.GateOutput{Kind: "empty_run", Parser: fallback(emptyParser, program)}

@@ -64,7 +64,8 @@ func programOf(s *shape.Shape) string {
 }
 
 // gateOutput classifies a gate run's output (2.2.3, 2.2.10) and returns only
-// the three closed words that survive it. A build kind, or a test kind whose
+// what survives it: the three closed words and the counts of the summary line
+// that decided them (gateout.Output). A build kind, or a test kind whose
 // program no table knows, is decided without reading anything. Otherwise the
 // text is a failure event's error after its first line, which is the exit
 // code's (exitCode), or else the response's stdout, then its stderr where
@@ -73,7 +74,7 @@ func programOf(s *shape.Shape) string {
 // gateout.MaxScanBytes, so a response of any size costs at most that much:
 // past the cap the output is unread, too_large. A capture already past
 // deadline reads nothing, and an output that does not decode is unread too.
-func gateOutput(in *hookio.Payload, failure bool, kind, program string, deadline time.Time, now func() time.Time) store.GateOutput {
+func gateOutput(in *hookio.Payload, failure bool, kind, program string, deadline time.Time, now func() time.Time) gateout.Output {
 	out, _ := gateOutputStated(in, failure, kind, program, deadline, now, false)
 	return out
 }
@@ -83,7 +84,7 @@ func gateOutput(in *hookio.Payload, failure bool, kind, program string, deadline
 // readOutputStated); the zero Stated where stated is not set or nothing was
 // read. The facts are returned and never kept: the post hook compares them
 // with the call's duration and drops them.
-func gateOutputStated(in *hookio.Payload, failure bool, kind, program string, deadline time.Time, now func() time.Time, stated bool) (store.GateOutput, gateout.Stated) {
+func gateOutputStated(in *hookio.Payload, failure bool, kind, program string, deadline time.Time, now func() time.Time, stated bool) (gateout.Output, gateout.Stated) {
 	if out := gateout.Classify(kind, program, nil); kind != shape.RunnerTest || out.Kind == "unattributable" {
 		return out, gateout.Stated{}
 	}
@@ -117,7 +118,7 @@ func gateOutputStated(in *hookio.Payload, failure bool, kind, program string, de
 // buf was sized by the spans' encoded lengths and only invalid UTF-8, each
 // byte of which decodes to three, outgrows them -- an output that does not
 // decode as text.
-func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, program string, buf []byte) store.GateOutput {
+func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, program string, buf []byte) gateout.Output {
 	out, _ := readOutputStated(raw, src, failure, program, buf, false)
 	return out
 }
@@ -127,7 +128,7 @@ func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, program string, 
 // (gateout.ClassifyStated), read before buf is cleared, so the facts are of
 // the same bytes the words are and no byte outlives the call. The zero Stated
 // for an unread output or where stated is not set.
-func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, program string, buf []byte, stated bool) (store.GateOutput, gateout.Stated) {
+func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, program string, buf []byte, stated bool) (gateout.Output, gateout.Stated) {
 	defer clear(buf[:cap(buf)])
 	out := gateout.Classify(shape.RunnerTest, program, nil)
 	var facts gateout.Stated
@@ -149,7 +150,7 @@ func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, program st
 		if failure {
 			_, text, _ = bytes.Cut(text, []byte{'\n'})
 		}
-		var next store.GateOutput
+		var next gateout.Output
 		var nextFacts gateout.Stated
 		if stated {
 			next, nextFacts = gateout.ClassifyStated(shape.RunnerTest, program, text)
@@ -260,6 +261,6 @@ func notRunOutput(in *hookio.Payload, toolName string, toolInput json.RawMessage
 	return shape.NotRun(toolName, toolInput, streams[0], streams[1])
 }
 
-func unread(reason string) store.GateOutput {
-	return store.GateOutput{Kind: "unread", Reason: &reason}
+func unread(reason string) gateout.Output {
+	return gateout.Output{GateOutput: store.GateOutput{Kind: "unread", Reason: &reason}}
 }

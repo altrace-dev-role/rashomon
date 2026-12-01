@@ -178,9 +178,9 @@ type Shape struct {
 	// the line names no runner and a stage runs after the pipeline of its
 	// first command that launches (a wrapper's, item 11a2), that command's
 	// -c line's own stages past its run among them where it is a shell's -c
-	// (card -C ORDER); absent on every other record, which reads as it did
-	// before.
-	AfterRun *AfterRun `json:"after_run,omitempty"`
+	// (card -C ORDER); null on every other record. The declaration carries
+	// it from call schema 11 (STORE-SCHEMA11), always present.
+	AfterRun *AfterRun `json:"after_run"`
 }
 
 // Derive builds the shape of a call to toolName with the given raw tool_input.
