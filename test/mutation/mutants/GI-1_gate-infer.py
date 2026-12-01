@@ -5,6 +5,7 @@
 # quotes with its file; a declared or learned one a turn left unrun after
 # its edit is the next prompt's note, once per turn end (W5).
 G = "internal/gateinfer/gateinfer.go"
+GR = "internal/gateinfer/read.go"
 D = "internal/verify/declared.go"
 E = "internal/verify/evaluate.go"
 S = "internal/verify/stop.go"
@@ -35,9 +36,9 @@ m("GI-1 a Makefile variable named test is a target", G,
 m("GI-1 pytest's own config is a convention", G,
   "{file: \"pytest.ini\", argv: []string{\"pytest\"}, declared: true},", "{file: \"pytest.ini\", argv: []string{\"pytest\"}},",
   "TestGI1_DeclaredOnlyWhereTheProjectSaysSo")
-m("GI-1 a line's buffer grows past MaxLine", G,
+m("GI-1 a line's buffer grows past MaxLine", GR,
   "sc.Buffer(make([]byte, 0, 4<<10), MaxLine)", "sc.Buffer(make([]byte, 0, 4<<10), MaxRead)", "TestGI1_BoundedReadsMakeOversizedFilesUnknown")
-m("GI-1 a JSON manifest is read whole", G,
+m("GI-1 a JSON manifest is read whole", GR,
   "\tb, err := io.ReadAll(io.LimitReader(f, MaxJSON+1))\n\treturn b, err == nil && len(b) <= MaxJSON\n",
   "\tb, err := io.ReadAll(io.LimitReader(f, MaxRead))\n\treturn b, err == nil\n", "TestGI1_BoundedReadsMakeOversizedFilesUnknown")
 
