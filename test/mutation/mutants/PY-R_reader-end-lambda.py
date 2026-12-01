@@ -24,6 +24,8 @@ m("PY-R the first colon closes every open lambda", scan,
   "\t\t\t\topen--\n",
   "\t\t\t\topen = 0\n",
   "TestPYR_ALambdasCommasAreItsOwn")
+# The anchor ends at the version's opening quote, so a bump of provVersion
+# leaves it standing; the break comments the real value out.
 m("PY-R the reader stays pylite/3", pylite,
-  "\tprovVersion   = \"7\"\n", '\tprovVersion   = "3"\n',
+  '\tprovVersion   = "', '\tprovVersion   = "3" // was "',
   "TestPYR_TheReaderIsPyliteFour")

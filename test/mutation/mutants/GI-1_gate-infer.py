@@ -22,7 +22,8 @@ Q = "internal/recap/state.go"
 
 # gateinfer: the order, the grammar and the bounds.
 m("GI-1 the CI is not read first", G,
-  "\tif in, ok := fromCI(root); ok {\n", "\tif in, ok := fromCI(root); false && ok {\n", "TestGI1_CIFirst")
+  "\tin, ok, held := fromCI(root)\n\tif ok {\n", "\tin, ok, held := fromCI(root)\n\tif false && ok {\n",
+  "TestGI1_CIFirst")
 m("GI-1 a pipe is read as a test command", G,
   "case strings.ContainsRune(\"&|<>()`\", c)", "case strings.ContainsRune(\"&<>()`\", c)", "TestGI1_CILinesReadByAClosedGrammar|TestGI1_CIFirst")
 m("GI-1 a cd outside the checkout is followed", G,

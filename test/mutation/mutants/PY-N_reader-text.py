@@ -21,8 +21,10 @@ m("PY-N a call keeps a keyword's text", pylite,
 m("PY-N a signature keeps defaults and annotations", scan,
   "shown = append(shown, paramName(p))", "shown = append(shown, p)",
   "TestPYN_ASignatureNamesItsParametersOnly")
+# The anchor ends at the version's opening quote, so a bump of provVersion
+# leaves it standing; the break comments the real value out.
 m("PY-N the reader stays pylite/2", pylite,
-  "\tprovVersion   = \"7\"\n", '\tprovVersion   = "2"\n',
+  '\tprovVersion   = "', '\tprovVersion   = "2" // was "',
   "TestPYN_AnIndexOfTheSecondPyliteSaysTheUnindexedLine")
 m("PY-N the SQL loop is put back, a table read from a string", pylite,
   "\trecs = append(recs, r.extras(u, f, file, rev, defConf, algo)...)\n",
