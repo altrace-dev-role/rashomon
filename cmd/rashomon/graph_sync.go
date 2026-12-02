@@ -12,6 +12,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/hookio"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/safe"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -73,16 +74,16 @@ func graphSync(stdin io.Reader) error {
 }
 
 // syncRoot is graphSync's step under root's lock. With an index at root it
-// builds the graph again when HEAD's commit is not the one the graph was
-// built at. With one above root, up to graph.MaxIndexDepth, it does
-// nothing: that index spans root. With none, it runs `rashomon graph index
-// root`, which writes the inferred .rashomon/graph.json where nothing is,
-// and records a write; but where rec says a hook wrote that file and it is
-// gone, the person removed it, and it does neither.
+// builds the graph again when HEAD's commit is not the one in the index's
+// header (indexHeader). With one above root, up to graph.MaxIndexDepth, it
+// does nothing: that index spans root. With none, it runs `rashomon graph
+// index root`, which writes the inferred .rashomon/graph.json where nothing
+// is, and records a write; but where rec says a hook wrote that file and it
+// is gone, the person removed it, and it does neither.
 func syncRoot(root, rec string) error {
 	switch graph.FindIndex(root) {
 	case root:
-		_, h, err := graph.LoadFile(root)
+		h, err := indexHeader(root)
 		if err != nil {
 			return err
 		}
@@ -109,6 +110,29 @@ func syncRoot(root, rec string) error {
 		err = errors.Join(err, os.WriteFile(rec, []byte(firstRunNew), 0o600))
 	}
 	return err
+}
+
+// indexHeader is the header of the index at root, from its first line
+// (graph.ReadIndexHeader): syncRoot needs the commit the index was built at
+// and nothing more, so no record is decoded. A record a reader would refuse
+// therefore does not hold the index where it is: at the next commit the
+// hook builds it again from the sources and graph.SaveFile replaces the
+// file. One stat before the read refuses an index over
+// graph.MaxGraphFileBytes, as graph.LoadFile refuses it (the error matches
+// regfile.ErrOverCap): without it each new commit would start a full build
+// whose write the cap refuses, leaving the same index for the next reply to
+// build again.
+func indexHeader(root string) (graph.Header, error) {
+	idx := filepath.Join(root, filepath.FromSlash(graph.GraphFile))
+	fi, err := os.Stat(idx)
+	if err != nil {
+		return graph.Header{}, err
+	}
+	if fi.Size() > graph.MaxGraphFileBytes {
+		return graph.Header{}, &fs.PathError{Op: "stat", Path: idx,
+			Err: &regfile.OverCapError{Size: fi.Size(), Max: graph.MaxGraphFileBytes}}
+	}
+	return graph.ReadIndexHeader(idx)
 }
 
 // gitRootOf is the nearest directory at or above dir that holds .git, of

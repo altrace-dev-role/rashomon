@@ -12,6 +12,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/disclose"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // firstRunHeadA and firstRunHeadB are two detached HEADs: headCommit reads
@@ -132,6 +133,111 @@ func TestFIRSTRUN1_SyncRebuildsAtANewCommit(t *testing.T) {
 	want := firstRunHeadB[:12]
 	if _, h, err := graph.LoadFile(root); err != nil || h.Rev.Commit != want {
 		t.Errorf("after HEAD moved the index is at %q, %v; want %q", h.Rev.Commit, err, want)
+	}
+	firstRunHas(t, rec, "")
+}
+
+// firstRunBreak appends a record no reader accepts to the index at idx,
+// under root, fails the test unless graph.LoadFile now refuses the index,
+// and is the index's bytes and file info after the break, for setupSame.
+func firstRunBreak(t *testing.T, root, idx string) ([]byte, os.FileInfo) {
+	t.Helper()
+	f, err := os.OpenFile(idx, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, werr := f.WriteString("{\n")
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		t.Fatal(werr, cerr)
+	}
+	if _, _, err := graph.LoadFile(root); err == nil {
+		t.Fatal("precondition: graph.LoadFile reads the index with a broken record")
+	}
+	b, err := os.ReadFile(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b, fi
+}
+
+// TestGSYNC_ABrokenRecordWaitsForTheNextCommit: the hook reads only the
+// index's header, so at the commit the index was built at a broken record
+// is not its error: the run returns nil and leaves the file as it was, and
+// the next reader's graph.LoadFile still refuses it. Break: syncRoot reads
+// the index with graph.LoadFile again.
+func TestGSYNC_ABrokenRecordWaitsForTheNextCommit(t *testing.T) {
+	root, _, rec := firstRunRepo(t, firstRunHeadA)
+	idx, _, _ := firstRunIndex(t, root)
+	b, fi := firstRunBreak(t, root, idx)
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatalf("a run at the indexed commit with a broken record: %v, want nil", err)
+	}
+	setupSame(t, idx, b, fi)
+	if _, _, err := graph.LoadFile(root); err == nil {
+		t.Error("after a run at the indexed commit graph.LoadFile reads the index; want it still refused")
+	}
+	firstRunHas(t, rec, "")
+}
+
+// TestGSYNC_TheNextCommitRepairsABrokenIndex: with a broken record in the
+// index, a run after HEAD moved builds the index again from the sources,
+// and the file then loads at the new commit. Before, graph.LoadFile
+// refused the file and it stayed broken until a person ran graph index.
+// Break: syncRoot reads the index with graph.LoadFile again.
+func TestGSYNC_TheNextCommitRepairsABrokenIndex(t *testing.T) {
+	root, _, rec := firstRunRepo(t, firstRunHeadA)
+	idx, _, _ := firstRunIndex(t, root)
+	firstRunBreak(t, root, idx)
+	head := filepath.Join(root, ".git", "HEAD")
+	if err := os.WriteFile(head, []byte(firstRunHeadB), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatalf("a run after HEAD moved, on a broken index: %v, want nil", err)
+	}
+	want := firstRunHeadB[:12]
+	if _, h, err := graph.LoadFile(root); err != nil || h.Rev.Commit != want {
+		t.Errorf("after HEAD moved the index is at %q, %v; want it loaded at %q", h.Rev.Commit, err, want)
+	}
+	firstRunHas(t, rec, "")
+}
+
+// TestGSYNC_AnIndexOverItsCapIsNotBuiltAgain: an index over
+// graph.MaxGraphFileBytes whose header still reads is refused by the
+// hook's stat, as graph.LoadFile refused it, so a run after HEAD moved
+// starts no build and leaves the file as it was. The file is the real
+// index grown past the cap, so its first line is a header
+// graph.ReadIndexHeader accepts, and the stat is the only refusal left.
+// Size and time are compared by a stat only: the test reads none of the
+// 64 MiB. Break: drop the stat's size case.
+func TestGSYNC_AnIndexOverItsCapIsNotBuiltAgain(t *testing.T) {
+	root, _, rec := firstRunRepo(t, firstRunHeadA)
+	idx, _, _ := firstRunIndex(t, root)
+	size := int64(graph.MaxGraphFileBytes) + 1
+	if err := os.Truncate(idx, size); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := graph.ReadIndexHeader(idx); err != nil || h.Rev.Commit != firstRunHeadA[:12] {
+		t.Fatalf("precondition: the grown index's header reads %q, %v; want %q", h.Rev.Commit, err, firstRunHeadA[:12])
+	}
+	fi, err := os.Stat(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := filepath.Join(root, ".git", "HEAD")
+	if err := os.WriteFile(head, []byte(firstRunHeadB), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncRoot(root, rec); !errors.Is(err, regfile.ErrOverCap) {
+		t.Errorf("a run after HEAD moved, on an index over its cap: %v; want an error matching regfile.ErrOverCap", err)
+	}
+	now, err := os.Stat(idx)
+	if err != nil || !os.SameFile(fi, now) || now.Size() != size || !now.ModTime().Equal(fi.ModTime()) {
+		t.Errorf("the index over its cap is not the same file of %d bytes with the same time after the run (%v)", size, err)
 	}
 	firstRunHas(t, rec, "")
 }
