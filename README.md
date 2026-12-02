@@ -251,7 +251,10 @@ list of what it keeps, word for word as the install screen's full view
 > another command whose output holds a line a test runner prints about its run,
 > one closed word that classifies its output (a passing or failing summary, a
 > failure line, an empty run, the exit status the line printed for its runner as
-> pass or fail, or none found), and not the output, which is read in memory; one
+> pass or fail, or none found), and, at record scope v5, the number its summary
+> line printed beside each of the words failed, passed, skipped, deselected,
+> xfailed, xpassed and errors, and no other part of the output, which is read in
+> memory; one
 > bit, when true, that says the hook could not read where a shell line started
 > because a leading cd was one it does not read (never the directory it names);
 > in a note's steer line, where the outcome it rests on came from (the exit
