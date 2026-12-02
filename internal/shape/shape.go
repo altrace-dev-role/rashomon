@@ -281,6 +281,10 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	// stopped in: what follows is unknown, not absent.
 	uncertain := perr == errUncertain || perr == errTokenBound
 	ctl := controlByte(cmd)
+	// The line's list reading, made when the python body or the masked
+	// status first asks for it and shared by both (listReading): the line is
+	// lexed three times, whichever of them read it.
+	reading := &listReading{cmd: cmd}
 	// A line whose program cannot be named, or which the lexer could not
 	// read to its end, may write: nobody saw what it runs.
 	s.MayWrite = true
@@ -289,7 +293,7 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 		s.Program = &prog
 		s.MayWrite = perr != nil || mayWrite(pshaped, i)
 		if perr == nil {
-			if w, ok := pythonBodyWrites(cmd, pshaped, i); ok {
+			if w, ok := pythonBodyWrites(reading, pshaped, i); ok {
 				s.MayWrite = w
 			}
 		}
@@ -321,7 +325,7 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	if !ctl {
 		d.GitC, d.Later = pastLeadingRun(pshaped, len(dirs), perr)
 	}
-	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = statusMasked(cmd, key, pshaped[:leadingFold(pshaped, uncertain)])
+	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = statusMasked(reading, key, pshaped[:leadingFold(pshaped, uncertain)])
 	s.Launch = launches(cmd)
 	s.PyLaunch = pyLaunches(cmd)
 	s.Probe = probes(cmd)

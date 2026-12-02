@@ -303,12 +303,14 @@ const maxRunnerGroups = 64
 // which is its words, and where it ran is the cwd digest's to say. A cd,
 // pushd or popd past them, past MaxLeadingCd steps, or in a line the two
 // readings fold apart, displaces the runners after it (displace).
-func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKind, name, by *string, after *AfterRun) {
-	p, body, hidden, reach, ok := maskedRun(cmd, fold)
+func statusMasked(reading *listReading, key []byte, fold []token) (kind, runner, runnerKind, name, by *string, after *AfterRun) {
+	cmd := reading.cmd
+	p, body, hidden, reach, ok := maskedRun(reading, fold)
 	if !ok {
 		// Its status is not read, but where its first launch is a shell's -c,
-		// what runs past that launch is (card -C ORDER).
-		return nil, nil, nil, nil, nil, shellLineAfterRun(cmd, 0)
+		// what runs past that launch is (card -C ORDER), over the same list
+		// reading.
+		return nil, nil, nil, nil, nil, shellLineAfterRun(reading, 0)
 	}
 	none := MaskedNone
 	switch {
@@ -345,12 +347,14 @@ func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKin
 // maskedRun parses cmd and runs it in the abstract once per runner group, as
 // statusMasked describes: the parser, the parsed line, the groups whose
 // status the line hides, and of the others the one whose run comes last
-// (-1 for none). ok is false wherever statusMasked says nothing.
-func maskedRun(cmd string, fold []token) (p *lineParser, body list, hidden []int, reach int, ok bool) {
+// (-1 for none). ok is false wherever statusMasked says nothing. The line is
+// the reading's, and its tokens are read there once (listReading).
+func maskedRun(reading *listReading, fold []token) (p *lineParser, body list, hidden []int, reach int, ok bool) {
+	cmd := reading.cmd
 	if controlByte(cmd) {
 		return nil, list{}, nil, -1, false
 	}
-	toks, err := tokenizeList(cmd)
+	toks, err := reading.tokens()
 	if err != nil {
 		return nil, list{}, nil, -1, false
 	}

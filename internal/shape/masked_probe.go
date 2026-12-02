@@ -55,7 +55,7 @@ func PrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code
 	}
 	pshaped, perr := tokenizeProgram(cmd)
 	uncertain := perr == errUncertain || perr == errTokenBound
-	p, body, hidden, _, ok := maskedRun(cmd, pshaped[:leadingFold(pshaped, uncertain)])
+	p, body, hidden, _, ok := maskedRun(&listReading{cmd: cmd}, pshaped[:leadingFold(pshaped, uncertain)])
 	if !ok || len(hidden) != 1 {
 		return 0, false
 	}

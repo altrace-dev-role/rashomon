@@ -15,8 +15,9 @@ import (
 //
 // Such a line may write when its shell words do -- a redirect, a writer word,
 // a substitution, or a later stage outside the read class that is not itself
-// a python body -- read over tokenizeList's tokens, which skip a
-// here-document's body, so a `>` in the script is no redirection; or when the
+// a python body -- read over the line's list reading (listReading, shared
+// with the masked status), whose tokens skip a here-document's body, so a
+// `>` in the script is no redirection; or when the
 // line's text holds a python write form (pyWriteForm). The program search
 // reads a body's lines as stages whose programs (import, print) are unknown,
 // so before this every such line read as may_write, and a -c body never did.
@@ -27,11 +28,12 @@ import (
 // since an unquoted here-document's body is expanded by the shell and may run
 // a writer no python form names. i is the line's program's index in pshaped,
 // the program search's tokens; the two readings agree up to the first body.
-func pythonBodyWrites(cmd string, pshaped []token, i int) (writes, ok bool) {
+func pythonBodyWrites(reading *listReading, pshaped []token, i int) (writes, ok bool) {
+	cmd := reading.cmd
 	if strings.Contains(cmd, "$(") || strings.Contains(cmd, "`") {
 		return false, false
 	}
-	toks, err := tokenizeList(cmd)
+	toks, err := reading.tokens()
 	if err != nil || i >= len(toks) || i >= len(pshaped) || toks[i].text != pshaped[i].text {
 		return false, false
 	}

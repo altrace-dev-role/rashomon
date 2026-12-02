@@ -143,3 +143,39 @@ func TestRES29_DeriveReadsTheLineThreeTimes(t *testing.T) {
 		}
 	}
 }
+
+// TestRES29_DeriveReadsARefusedLineThreeTimes: a line the masked-status
+// parser refuses -- eval, trap, exec, case -- is read once more, for its
+// after_run (shellLineAfterRun), and that walk takes the one list reading
+// the python body and the parser already share, so Derive still lexes the
+// line three times. On eval and 2.8 million escaped blanks it allocates at
+// most three and a half readings past the decoding. A second list reading
+// puts it at four, and the python body's own reading as well at five: this
+// fails if statusMasked's refused path reads the line again.
+func TestRES29_DeriveReadsARefusedLineThreeTimes(t *testing.T) {
+	var cmd string
+	for _, tc := range pathologicalLines(t) {
+		if tc.name != "escaped blanks" {
+			continue
+		}
+		c, ok := commandField(tc.in)
+		if !ok {
+			t.Fatalf("%s: no command", tc.name)
+		}
+		cmd = c
+	}
+	if cmd == "" {
+		t.Fatal("no escaped-blanks line among pathological.Lines")
+	}
+	line := "eval " + strings.TrimPrefix(cmd, "echo ")
+	in := bashInput(t, line)
+	if s := Derive("Bash", in, benchKey); s.StatusMasked != nil {
+		t.Fatalf("eval line: status_masked %v, want null: the parser refuses eval", show(s.StatusMasked))
+	}
+	decode := allocated(func() { commandField(in) })
+	reading := allocated(func() { tokenizeProgram(line) })
+	derive := allocated(func() { Derive("Bash", in, benchKey) })
+	if ratio := float64(derive-decode) / float64(reading); ratio > 3.5 {
+		t.Errorf("eval line: Derive allocated %.2f readings' worth past the decoding, want at most 3.5", ratio)
+	}
+}

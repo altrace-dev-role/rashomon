@@ -75,11 +75,14 @@ func (p *lineParser) wrapperAfterRun() *AfterRun {
 // launches, names a runner, or is one the parser or the launch reading
 // refuses (another -c among them): that stage may hold the run a row read,
 // and the line does not say which, so nothing is placed after a run on it.
-func shellLineAfterRun(cmd string, depth int) *AfterRun {
+// The line is the reading's, the one the parser that refused it read
+// (listReading).
+func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
+	cmd := reading.cmd
 	if controlByte(cmd) {
 		return nil
 	}
-	toks, err := tokenizeList(cmd)
+	toks, err := reading.tokens()
 	if err != nil {
 		return nil
 	}
@@ -117,9 +120,10 @@ func shellLineAfterRun(cmd string, depth int) *AfterRun {
 // line is not read. No digest is asked for: the -c line's runner is kept
 // nowhere, so where its words digest is no question here.
 func lineAfterRun(line string, depth int) *AfterRun {
-	p, _, hidden, reach, ok := maskedRun(line, nil)
+	reading := &listReading{cmd: line}
+	p, _, hidden, reach, ok := maskedRun(reading, nil)
 	if !ok {
-		return shellLineAfterRun(line, depth)
+		return shellLineAfterRun(reading, depth)
 	}
 	p.depth = depth
 	switch {

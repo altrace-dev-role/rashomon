@@ -28,7 +28,7 @@ func NotRun(toolName string, toolInput json.RawMessage, stdout, stderr []byte) b
 	if !isShell {
 		return false
 	}
-	p, _, _, _, ok := maskedRun(cmd, nil)
+	p, _, _, _, ok := maskedRun(&listReading{cmd: cmd}, nil)
 	if !ok || len(p.runners) == 0 {
 		return false
 	}

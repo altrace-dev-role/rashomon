@@ -260,6 +260,27 @@ func tokenizeList(s string) ([]token, error) {
 	return bounded(lex(joinLines(s, true), true, true))
 }
 
+// listReading is one line's tokenizeList reading, made the first time a walk
+// asks for it and shared by every later walk of the same line (card RES29):
+// the python body, the masked-status parser and the after_run of a line it
+// refuses, so Derive lexes a line three times whichever of them run. No walk
+// writes into the tokens, so sharing them changes no reading.
+type listReading struct {
+	cmd  string
+	done bool
+	toks []token
+	err  error
+}
+
+// tokens is tokenizeList(r.cmd), read once.
+func (r *listReading) tokens() ([]token, error) {
+	if !r.done {
+		r.toks, r.err = tokenizeList(r.cmd)
+		r.done = true
+	}
+	return r.toks, r.err
+}
+
 // lex is tokenizeShape and tokenizeProgram; program selects the second's
 // reading of $'...', and its errUncertain stops:
 //
