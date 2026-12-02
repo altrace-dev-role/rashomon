@@ -31,13 +31,13 @@ m("LA-1 a shell asked for its version launches", L,
   "\t\t\tif reportWords[a] {\n\t\t\t\treturn len(args), cline, false\n", "\t\t\tif false {\n\t\t\t\treturn len(args), cline, false\n",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 every -c line launches", L,
-  "\t\treturn depth < maxLaunchDepth && (launchesIn(args[i], depth+1, false) || namesRunner(args[i]))\n", "\t\treturn true\n",
+  "\t\tinner := line.of(args[i])\n\t\treturn depth < maxLaunchDepth && (launchesIn(inner, depth+1, false) || namesRunner(inner))\n", "\t\treturn true\n",
   "TestLA1_ALaunchIsReadInEveryCommand|TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 a -c line is not looked into", L,
-  "\t\treturn depth < maxLaunchDepth && (launchesIn(args[i], depth+1, false) || namesRunner(args[i]))\n", "\t\treturn false\n",
+  "\t\tinner := line.of(args[i])\n\t\treturn depth < maxLaunchDepth && (launchesIn(inner, depth+1, false) || namesRunner(inner))\n", "\t\treturn false\n",
   "TestLA1_ALaunchIsReadInEveryCommand|TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 a -c line's runner is no launch", L,
-  "(launchesIn(args[i], depth+1, false) || namesRunner(args[i]))", "launchesIn(args[i], depth+1, false)",
+  "(launchesIn(inner, depth+1, false) || namesRunner(inner))", "launchesIn(inner, depth+1, false)",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 a nested -c line is not looked into", L,
   "depth < maxLaunchDepth && (launchesIn", "depth < 1 && (launchesIn",
@@ -49,7 +49,7 @@ m("LA-1 a stage of assignments stops the reading", L,
   "\tcmds, _ := commands(line, true)\n", "\tcmds, _ := commands(line, false)\n",
   "TestLA1_ALaunchIsReadInEveryCommand|TestLA1_ALaunchAnywhereInTheLineIsAWrapperRun")
 m("LA-1 Commands reads past assignments for every caller", "internal/shape/commands.go",
-  "\treturn commands(line, false)\n", "\treturn commands(line, true)\n",
+  "\treturn commands(&listReading{cmd: line}, false)\n", "\treturn commands(&listReading{cmd: line}, true)\n",
   "TestLA1_ALaunchIsReadInEveryCommand")
 m("LA-1 the byte scan drops a shell's name", L,
   "\tfor name := range shells {\n\t\tif holdsWord(line, name) {\n\t\t\treturn true\n", "\tfor name := range shells {\n\t\tif holdsWord(line, name) {\n\t\t\treturn false\n",

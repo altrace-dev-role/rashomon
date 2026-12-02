@@ -52,7 +52,7 @@ func TestLA1_ALaunchIsReadInEveryCommand(t *testing.T) {
 		{"git push && shasum -a 256 x", false},
 		{"go test ./...", false},
 	} {
-		if got := launches(c.command); got != c.want {
+		if got := launches(&listReading{cmd: c.command}); got != c.want {
 			t.Errorf("launches(%q) = %v, want %v", c.command, got, c.want)
 		}
 		in, err := json.Marshal(map[string]string{"command": c.command})

@@ -358,7 +358,7 @@ func maskedRun(reading *listReading, fold []token) (p *lineParser, body list, hi
 	if err != nil {
 		return nil, list{}, nil, -1, false
 	}
-	p = &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}}
+	p = &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}, reading: reading}
 	body, ok = p.parseLine()
 	if !ok {
 		return nil, list{}, nil, -1, false
@@ -512,4 +512,5 @@ type lineParser struct {
 	errexit  bool            // a set on the line turns errexit on
 	depth    int             // the -c depth the line is read at (shellLine), 0 for a call's own
 	py       bool            // a call's own line whose record names python: a Python file on it launches (keptPython)
+	reading  *listReading    // the reading toks are, in whose set a walk of them reads a shell's -c line (listReading.of)
 }

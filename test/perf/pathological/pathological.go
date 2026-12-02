@@ -42,5 +42,8 @@ func Lines() []Line {
 		// cmd/rashomon's own premise check pins this table's indices, and a
 		// row inserted in the middle would shift them silently.
 		{"blanks inside one quote", "echo '", "a ", "'"},
+		// A shell's -c line is a line of its own, which more than one walk
+		// of the call reads (card RES29b).
+		{"a -c line of escaped blanks after eval", "bash -c 'eval ", "\\ ", "'"},
 	}
 }

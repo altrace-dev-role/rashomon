@@ -95,11 +95,12 @@ func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte)
 	if !py && !launchWord(cmd) {
 		return 0, false
 	}
-	toks, err := tokenizeList(cmd)
+	reading := &listReading{cmd: cmd}
+	toks, err := reading.tokens()
 	if err != nil {
 		return 0, false
 	}
-	p := &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}, py: py}
+	p := &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}, py: py, reading: reading}
 	body, ok := p.parseLine()
 	if !ok || len(p.runners) != 0 {
 		return 0, false
@@ -129,7 +130,7 @@ func (p *lineParser) launchGroup() (int, bool) {
 	group := runnerGroup{last: -1}
 	found := true
 	eachCommand(p.toks, true, func(c Command, s int) bool {
-		if !launch(c, 0) && !(p.py && pythonFile(c)) {
+		if !launch(p.reading, c, 0) && !(p.py && pythonFile(c)) {
 			return false
 		}
 		e, _ := stageEnd(p.toks, s)

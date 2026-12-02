@@ -65,16 +65,18 @@ func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string,
 	if !ok {
 		return nil, true
 	}
-	return lineTargets(cmd, 0)
+	return lineTargets(&listReading{cmd: cmd}, 0)
 }
 
-// lineTargets is WrittenPaths over the line cmd read at depth: 0 for a
-// call's line, one more for each shell's -c it stands in (shellLine).
-func lineTargets(cmd string, depth int) (targets []string, complete bool) {
+// lineTargets is WrittenPaths over the reading's line read at depth: 0 for a
+// call's line, one more for each shell's -c it stands in (shellLine), whose
+// line is read in the set of the line it stands in (listReading.of).
+func lineTargets(reading *listReading, depth int) (targets []string, complete bool) {
+	cmd := reading.cmd
 	if controlByte(cmd) {
 		return nil, false
 	}
-	toks, err := tokenizeList(cmd)
+	toks, err := reading.tokens()
 	short := false
 	if err == errUncertain {
 		toks, err = toFirstBody(cmd)
@@ -90,7 +92,7 @@ func lineTargets(cmd string, depth int) (targets []string, complete bool) {
 	if !ok {
 		return nil, false
 	}
-	w := targetWalk{toks: toks, prog: i, complete: true, depth: depth}
+	w := targetWalk{toks: toks, prog: i, complete: true, depth: depth, reading: reading}
 	for s := 0; s < len(toks); {
 		e, next := stageEnd(toks, s)
 		w.stage(s, e)
@@ -201,6 +203,9 @@ type targetWalk struct {
 	// depth: the -c depth the line is read at (shellLine), 0 for a call's
 	// own.
 	depth int
+	// reading: the line's, in whose set a shell's -c line is read
+	// (listReading.of).
+	reading *listReading
 }
 
 // stage reads the stage toks[s:e]; an empty one runs nothing.
@@ -280,7 +285,7 @@ func (w *targetWalk) stage(s, e int) {
 // list incomplete, where that is not known. The list stays complete only
 // where the -c line's is.
 func (w *targetWalk) shellLineTargets(line string) {
-	targets, complete := lineTargets(line, w.depth+1)
+	targets, complete := lineTargets(w.reading.of(line), w.depth+1)
 	for _, target := range targets {
 		if !path.IsAbs(target) {
 			dir, ok := w.dir()

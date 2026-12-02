@@ -1081,7 +1081,7 @@ m("WT the may_write guard is dropped", "internal/shape/writetargets.go",
   "\t\tcase w.targets == nil && (docs || mayWriteAt(toks, i, depth)):\n", "\t\tcase w.targets == nil && docs:\n",
   "TestWT12_")
 m("WT a here-document's body is read as stages", "internal/shape/writetargets.go",
-  "\ttoks, err := tokenizeList(cmd)\n", "\ttoks, err := tokenizeProgram(cmd)\n", "TestWT14_")
+  "\ttoks, err := reading.tokens()\n", "\ttoks, err := tokenizeProgram(cmd)\n", "TestWT14_")
 m("WT the reading past an uncertain body runs on into it", "internal/shape/writetargets.go",
   "\t\t\t\treturn toks[:k], nil\n", "\t\t\t\treturn toks, nil\n", "TestWT14_")
 m("WT an unquoted delimiter's body is not expanded", "internal/shape/writetargets.go",

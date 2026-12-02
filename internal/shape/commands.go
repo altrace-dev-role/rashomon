@@ -31,18 +31,19 @@ type Command struct {
 // reading the tokenizer cannot vouch for, a program it cannot name or a
 // program word the shell expands.
 func Commands(line string) ([]Command, bool) {
-	return commands(line, false)
+	return commands(&listReading{cmd: line}, false)
 }
 
-// commands is Commands; pastAssignments reads on past a stage of
+// commands is Commands over line's reading, which the walks of one call
+// share (listReading); pastAssignments reads on past a stage of
 // assignments alone (`d=~/e;`), which names no program and so runs none,
 // where Commands stops at it as a program it cannot name. The launch rule
 // reads past them (launchesIn): R67's slot lines set a directory first.
-func commands(line string, pastAssignments bool) ([]Command, bool) {
-	if controlByte(line) {
+func commands(line *listReading, pastAssignments bool) ([]Command, bool) {
+	if controlByte(line.cmd) {
 		return nil, false
 	}
-	toks, err := tokenizeList(line)
+	toks, err := line.tokens()
 	if err != nil {
 		return nil, false
 	}

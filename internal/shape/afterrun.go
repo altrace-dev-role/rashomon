@@ -46,7 +46,7 @@ func (p *lineParser) afterRun(g int) *AfterRun {
 // row may be any launch's output, so each stage past the first may have
 // run after the run the row read.
 func (p *lineParser) wrapperAfterRun() *AfterRun {
-	s, _, ok := launchStage(p.toks, p.py)
+	s, _, ok := launchStage(p.reading, p.toks, p.py)
 	if !ok {
 		return nil
 	}
@@ -76,7 +76,8 @@ func (p *lineParser) wrapperAfterRun() *AfterRun {
 // refuses (another -c among them): that stage may hold the run a row read,
 // and the line does not say which, so nothing is placed after a run on it.
 // The line is the reading's, the one the parser that refused it read
-// (listReading).
+// (listReading), and the -c line is read in its set, once for the launch
+// rule and this walk both (listReading.of).
 func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	cmd := reading.cmd
 	if controlByte(cmd) {
@@ -89,7 +90,7 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	// A Python file launches on a call's own line only (keptPython), as
 	// launches reads it, so its first launch here is the line's.
 	py := depth == 0 && keptPython(cmd)
-	s, c, ok := launchStage(toks, py)
+	s, c, ok := launchStage(reading, toks, py)
 	if !ok || !shells[path.Base(c.Words[0])] {
 		return nil
 	}
@@ -98,16 +99,16 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	}
 	var inner *AfterRun
 	if line, ok := shellLine(c, depth); ok {
-		inner = lineAfterRun(line, depth+1)
+		inner = lineAfterRun(reading.of(line), depth+1)
 	}
 	from := pipelineEnd(toks, s)
 	if inner != nil {
 		_, from = stageEnd(toks, s)
 	}
-	if from < len(toks) && !quietTail(toks[from:], py) {
+	if from < len(toks) && !quietTail(reading, toks[from:], py) {
 		return nil
 	}
-	p := &lineParser{toks: toks, depth: depth}
+	p := &lineParser{toks: toks, depth: depth, reading: reading}
 	return joinAfter(inner, p.afterRunPast(from))
 }
 
@@ -118,9 +119,9 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 // as shellLineAfterRun reads a line one level further down. Nil where no
 // stage runs past that run, where two runners hide theirs, and where the
 // line is not read. No digest is asked for: the -c line's runner is kept
-// nowhere, so where its words digest is no question here.
-func lineAfterRun(line string, depth int) *AfterRun {
-	reading := &listReading{cmd: line}
+// nowhere, so where its words digest is no question here. The line is the
+// reading's, in the set of the line whose -c runs it (listReading.of).
+func lineAfterRun(reading *listReading, depth int) *AfterRun {
 	p, _, hidden, reach, ok := maskedRun(reading, nil)
 	if !ok {
 		return shellLineAfterRun(reading, depth)
@@ -140,15 +141,16 @@ func lineAfterRun(line string, depth int) *AfterRun {
 // quietTail reports a line's stages from a launch on, toks, that the parser
 // reads (parseLine) with no runner on them, namesRunner's reading, and that
 // launch nothing, read to their end (eachCommand); with py, a Python file
-// launches, as on the line launchStage read with py.
-func quietTail(toks []token, py bool) bool {
+// launches, as on the line launchStage read with py. toks are line's, whose
+// set a shell's -c line is read in (launch).
+func quietTail(line *listReading, toks []token, py bool) bool {
 	p := &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}}
 	if _, ok := p.parseLine(); !ok || len(p.runners) > 0 {
 		return false
 	}
 	quiet := true
 	read := eachCommand(toks, true, func(c Command, _ int) bool {
-		if launch(c, 0) || py && pythonFile(c) {
+		if launch(line, c, 0) || py && pythonFile(c) {
 			quiet = false
 			return true
 		}
@@ -206,7 +208,7 @@ func (p *lineParser) afterRunPast(end int) *AfterRun {
 	var w *targetWalk
 	if i, ok := programToken(toks, false); ok {
 		if i, ok = pastDirectoryChange(toks, i, false); ok {
-			w = &targetWalk{toks: toks, prog: i, complete: true, depth: p.depth}
+			w = &targetWalk{toks: toks, prog: i, complete: true, depth: p.depth, reading: p.reading}
 		}
 	}
 	ran := false

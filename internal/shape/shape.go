@@ -281,9 +281,10 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	// stopped in: what follows is unknown, not absent.
 	uncertain := perr == errUncertain || perr == errTokenBound
 	ctl := controlByte(cmd)
-	// The line's list reading, made when the python body or the masked
-	// status first asks for it and shared by both (listReading): the line is
-	// lexed three times, whichever of them read it.
+	// The line's list reading, made when the python body, the masked status
+	// or the launch rule first asks for it and shared by all of them, and the
+	// set the lines a shell's -c runs are read in (listReading): the line is
+	// lexed three times, whichever of them read it, and each -c line once.
 	reading := &listReading{cmd: cmd}
 	// A line whose program cannot be named, or which the lexer could not
 	// read to its end, may write: nobody saw what it runs.
@@ -326,8 +327,8 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 		d.GitC, d.Later = pastLeadingRun(pshaped, len(dirs), perr)
 	}
 	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = statusMasked(reading, key, pshaped[:leadingFold(pshaped, uncertain)])
-	s.Launch = launches(cmd)
-	s.PyLaunch = pyLaunches(cmd)
+	s.Launch = launches(reading)
+	s.PyLaunch = pyLaunches(reading)
 	s.Probe = probes(cmd)
 	cut := err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd
 	return s, cut, d
