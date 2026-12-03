@@ -70,6 +70,26 @@ func longerThanCall(t gateSet, g *verify.GateState) string {
 	return t.name(g) + " unknown: the summary call " + seqOf(g) + " printed states a run longer than the call took"
 }
 
+// unknownQuestioned is the line of a gate whose last run failed by its exit
+// where the record questions whose exit it was (verify.RunRef.Questioned,
+// rulings 84, 85, 98 and 99): both facts, and never that the tests failed.
+// The call is the subject of both, as in WrapPrintedFail's line.
+func unknownQuestioned(t gateSet, g *verify.GateState) (string, bool) {
+	if g.LastRun == nil {
+		return "", false
+	}
+	switch g.LastRun.Questioned {
+	case verify.ResultPassWord:
+		if o := g.LastRun.GateOutput; o != nil && o.Kind == gateout.KindPrintedPass {
+			return t.name(g) + " unknown: call " + seqOf(g) + " printed a passing exit status and " + exitWords(g.LastRun), true
+		}
+		return t.name(g) + " unknown: its summary says passed and " + endedBy(g), true
+	case verify.ResultNoRun:
+		return t.name(g) + " unknown: " + endedBy(g) + " and its output names no run", true
+	}
+	return "", false
+}
+
 // ranIn is the call a wrapped run was read in, as a line names it: "tox" or
 // "nox" for a call of either (RunRef.Wrapper), else "a wrapper" (item 11b
 // words, the PM's point 1).

@@ -111,6 +111,12 @@ type RunRef struct {
 	OutcomeFrom OutcomeSource `json:"outcome_from,omitempty"`
 	MaskedBy    StageWord     `json:"masked_by,omitempty"`
 	RunnerName  RunnerWord    `json:"runner_name,omitempty"`
+	// Questioned is the run's RunResult where its exit failed and the
+	// record questions whose exit it was (ResultPassWord, ResultNoRun), and
+	// ResultNone on every other run. The end line words its gate's unknown
+	// from it (recap), so the test is held in one place (rulings 84, 85 and
+	// 98). In memory only: never printed as a word, never stored.
+	Questioned RunResult `json:"-"`
 	// OtherArgs is set on a declared gate's last run where the run was bound
 	// at its runner with words none of the gate's argv has (`go test
 	// -count=1 ./...` for ["go","test","./..."]), so the Stop says it ran

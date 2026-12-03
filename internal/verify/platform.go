@@ -365,7 +365,7 @@ func (p *platformJudge) judge(f PlatformFamily) (state ObligationState, ev []int
 // foreground, with a test run: the run a cover alone reads unmet on, and
 // the cover order five's guard reads (judge).
 func knownFailed(r *gateRun) bool {
-	return !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r)
+	return !r.Backgrounded && !masked(r) && !emptyRun(r) && resultOf(r) != ResultNone
 }
 
 // certainFailure reports a run judge reads as no pass. A proven cover's line
@@ -375,12 +375,13 @@ func knownFailed(r *gateRun) bool {
 // certain failure where it is knownFailed and its output holds neither of
 // the runner's own pass words, summary_pass or printed_pass, which say the
 // runner may have passed (ruling 71); unread, no_summary and unattributable
-// say nothing of it, and the exit stands.
+// say nothing of it, and the exit stands. The pass words are the shared
+// value's ResultPassWord, which the gate row reads too (ruling 98).
 func certainFailure(r *gateRun, proven bool) bool {
 	if !knownFailed(r) {
 		return false
 	}
-	return proven || r.Output == nil || r.Output.Kind != outSummaryPass && r.Output.Kind != outPrintedPass
+	return proven || resultOf(r) != ResultPassWord
 }
 
 // declaration is the declaration at seq, indexed once per judge.

@@ -417,7 +417,8 @@ type watch struct {
 // counts once its outcome has landed at or before at, as gateStates reads
 // them, so one whose landing is not known, or is later, leaves w as it was.
 // A red is a run the state table would read Red (Q3): not backgrounded, not
-// masked, not an empty run (D47), failed; it resets the green. The first
+// masked, not an empty run (D47), failed with nothing on the record
+// questioning it (ResultFailed, ruling 94); it resets the green. The first
 // green after a red closes w. watches and a declared gate's own watch
 // (watchOf) take this one step, so a family and a gate fed the same runs
 // give one watch (card HANDOVER1).
@@ -426,7 +427,7 @@ func watchStep(w watch, r *gateRun, at int64) watch {
 		return w
 	}
 	switch {
-	case !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r):
+	case !r.Backgrounded && !masked(r) && !emptyRun(r) && resultOf(r) == ResultFailed:
 		return watch{red: r}
 	case w.red != nil && w.green == nil && green(r):
 		w.green = r

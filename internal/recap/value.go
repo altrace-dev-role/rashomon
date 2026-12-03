@@ -349,6 +349,11 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		if s, ok := unknownWrapped(t, g); ok {
 			return s
 		}
+		// A run failed by its exit whose exit the record questions (rulings
+		// 84 and 85): both facts, never that the tests failed.
+		if s, ok := unknownQuestioned(t, g); ok {
+			return s
+		}
 		where, _ := when(v, g)
 		return t.name(g) + " ran" + where + " (call " + seqOf(g) + "); its result is not in the record"
 	case verify.RowRed:

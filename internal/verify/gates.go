@@ -151,6 +151,7 @@ var gateTable = []gateRow{
 	{maskedThenWritten, Stale, func(*fam) Reason { return MaskedThenWrites }},
 	{lastMasked, MaskedInconclusive, maskedReason},
 	{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},
+	{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},
 	{lastFailed, Red, redReason},
 	{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},
 	{lastOrderNotKnown, Unknown, func(*fam) Reason { return OrderUnknown }},
@@ -164,6 +165,7 @@ var gateTable = []gateRow{
 func lastBackgrounded(f *fam) bool    { return f.last.Backgrounded }
 func lastMasked(f *fam) bool          { return masked(f.last) }
 func lastEmptyRun(f *fam) bool        { return emptyRun(f.last) }
+func lastQuestioned(f *fam) bool      { return resultOf(f.last).questioned() }
 func lastFailed(f *fam) bool          { return failed(f.last) }
 func lastOutcomeNotKnown(f *fam) bool { return outcomeNotKnown(f.last) }
 func lastOrderNotKnown(f *fam) bool   { return orderNotKnown(f.last) }
@@ -299,6 +301,56 @@ func failedByExit(r *gateRun) bool {
 		r.FromPrinted && r.Output.Kind == outPrintedFail ||
 		r.Outcome == store.ExecInterrupted && r.ExitCode != nil && *r.ExitCode != 0
 }
+
+// RunResult is what a run's record says of its failure, read once for the
+// gate row above lastFailed, the platform judge and the three callers that
+// ask whether a run failed (rulings 84, 85, 94 and 98). failed is unchanged:
+// every value but ResultNone is a run failed reads as failed.
+type RunResult uint8
+
+const (
+	// ResultNone: the record states no failure.
+	ResultNone RunResult = iota
+	// ResultFailed: failed by the runner's word, or by an exit nothing on
+	// the record questions.
+	ResultFailed
+	// ResultPassWord: failed by its exit under the runner's own pass word,
+	// summary_pass or printed_pass (ruling 71's test). The exit may be
+	// another command's on the line (go test ./... && git diff
+	// --exit-code), so the run's outcome is not known (ruling 84).
+	ResultPassWord
+	// ResultNoRun: failed by its exit on a test-kind line that is not a
+	// delegate's (gateout.Delegated: its output holds every step's lines),
+	// whose output was read and names no run (no_summary): a command ahead
+	// of the runner may have stopped the line before the runner started
+	// (golangci-lint run && go test ./..., ruling 85). Every run that is not
+	// test-kind is no_summary (gateout.Classify), so the kind test keeps a
+	// failing build red. A bare runner that stopped before its summary reads
+	// so too, until the bare-runner card (ruling 104, the third limit).
+	ResultNoRun
+)
+
+// resultOf is r's RunResult. A failed run's pass word or no_summary can only
+// come from its exit: a wrapped run fails only on summary_fail, and a
+// printed status only on printed_fail.
+func resultOf(r *gateRun) RunResult {
+	switch {
+	case !failed(r):
+		return ResultNone
+	case r.Output == nil:
+		return ResultFailed
+	case r.Output.Kind == outSummaryPass || r.Output.Kind == outPrintedPass:
+		return ResultPassWord
+	case r.Output.Kind == outNoSummary && r.Kind == kindTest && !gateout.Delegated(r.Program):
+		return ResultNoRun
+	}
+	return ResultFailed
+}
+
+// questioned: the run failed by its exit and the record questions whose exit
+// it was, so its gate reads Unknown, never Red (lastQuestioned, above
+// lastFailed and below lastEmptyRun).
+func (v RunResult) questioned() bool { return v == ResultPassWord || v == ResultNoRun }
 
 // outcomeNotKnown: a run no row above matched that did not end ok, or whose
 // output was not read, or a wrapped run whose output did not say how it
@@ -493,6 +545,9 @@ func runRef(r *gateRun) *RunRef {
 	}
 	if r.Wrapped {
 		ref.Wrapped, ref.Wrapper = WrapRead, wrapperWord(r)
+	}
+	if v := resultOf(r); v.questioned() {
+		ref.Questioned = v
 	}
 	return ref
 }

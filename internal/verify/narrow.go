@@ -90,7 +90,8 @@ func more(n int) string {
 
 // pairOf sets g's pairRed and pairGreen from its family's runs fr, in Seq
 // order, where its last run is green (f.green == f.last): that run, and the
-// last failing run before it, each with a runner summary's counts (item 7
+// last failing run before it (ResultFailed: a failed exit the record
+// questions is no red, ruling 94), each with a runner summary's counts (item 7
 // R2), which the records pt picked keep (Point.countsOf) and pairRedCounts
 // and pairGreenCounts point at. The runs are copies, so no pointer into fr
 // outlives the call. Neither is set where the green run has no counts or no
@@ -102,7 +103,7 @@ func pairOf(g *GateState, fr []gateRun, green *gateRun, pt *Point) {
 	}
 	for i := len(fr) - 1; i >= 0; i-- {
 		r := &fr[i]
-		if r.Seq >= green.Seq || r.Output == nil || !failed(r) {
+		if r.Seq >= green.Seq || r.Output == nil || resultOf(r) != ResultFailed {
 			continue
 		}
 		if rc := pt.countsOf(r.ToolUseID); rc != nil {
