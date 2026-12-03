@@ -286,7 +286,8 @@ func emptyRun(r *gateRun) bool {
 }
 
 // failed: the run failed by its exit or said so in its output. An interrupt
-// with a code is red; one without a code says nothing and falls through. A
+// with a code fails here and resultOf reads it not known (ResultStopped); one
+// without a code says nothing and falls through. A
 // wrapped run failed only where its runner's summary said so: the exit is the
 // wrapper's, and a fail line is a substring the wrapper kept, as a pipe's is.
 func failed(r *gateRun) bool {
@@ -334,6 +335,12 @@ const (
 	// 133), unless the runner's own words say it failed: cd MISSING && go
 	// build ./... stops at the cd, and the build never starts.
 	ResultNoRun
+	// ResultStopped: failed by its exit, or interrupted with a code, where
+	// something other than the program ended the run (stopsRun: the harness
+	// or a person, timeout's own 124, a background end at 137 or 143), and
+	// the runner's own words do not say it failed: not known, never failed
+	// (rows T83 and T86, rulings 137 and 140).
+	ResultStopped
 )
 
 // resultOf is r's RunResult. A failed run's pass word or no_summary can only
@@ -345,11 +352,14 @@ const (
 // the bare-runner card; rulings 123 to 126). A run whose declaration does
 // not show where its runner would start (startHidden) is questioned before
 // both, unless the runner said in its own words that it failed (rulings
-// 129, 130 and 133).
+// 129, 130 and 133). A run something other than its program ended (stopped)
+// is questioned before all three, on the same terms (rows T83 and T86).
 func resultOf(r *gateRun) RunResult {
 	switch {
 	case !failed(r):
 		return ResultNone
+	case r.MaskedByBits.stopped() && !failedByWord(r):
+		return ResultStopped
 	case r.MaskedByBits.startHidden() && !failedByWord(r):
 		return ResultNoRun
 	case r.Output == nil, r.MaskedByBits.runnersExit():
@@ -374,7 +384,9 @@ func failedByWord(r *gateRun) bool {
 // questioned: the run failed by its exit and the record questions whose exit
 // it was, so its gate reads Unknown, never Red (lastQuestioned, above
 // lastFailed and below lastEmptyRun).
-func (v RunResult) questioned() bool { return v == ResultPassWord || v == ResultNoRun }
+func (v RunResult) questioned() bool {
+	return v == ResultPassWord || v == ResultNoRun || v == ResultStopped
+}
 
 // outcomeNotKnown: a run no row above matched that did not end ok, or whose
 // output was not read, or a wrapped run whose output did not say how it

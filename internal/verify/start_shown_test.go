@@ -91,7 +91,7 @@ func TestSS4_AStartTheRecordDoesNotShowReadsNotKnown(t *testing.T) {
 		{name: "test, bare line, exit 127, no summary: the shell's exit comes first", prog: "go", kind: shape.RunnerTest,
 			exit: 127, out: outNoSummary, key: true, result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
 		{name: "test, bare line, no exit code, no summary (row T83)", prog: "go", kind: shape.RunnerTest,
-			out: outNoSummary, key: true, result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
+			out: outNoSummary, key: true, result: ResultStopped, state: Unknown, reason: OutcomeUnknown},
 		{name: "test, the key beside location_unread (a record that contradicts itself), exit 1", prog: "go", kind: shape.RunnerTest,
 			exit: 1, out: outNoSummary, unread: true, key: true, result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
 		{name: "test behind a cd the hook did not see, pass line under exit 1: part (ii), and kind test never hides", prog: "go", kind: shape.RunnerTest, line: cdTest,
@@ -132,7 +132,7 @@ func TestSS4_AStartTheRecordDoesNotShowReadsNotKnown(t *testing.T) {
 		{name: "build behind a cd the hook did not see, a pass line under exit 2", prog: "go", line: cdBuild,
 			exit: 2, out: outSummaryPass, hidden: true, result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
 		{name: "build behind a cd the hook did not see, interrupted at exit 130 (an under-claim, row T83)", prog: "go", line: cdBuild,
-			outcome: store.ExecInterrupted, exit: 130, hidden: true, result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
+			outcome: store.ExecInterrupted, exit: 130, hidden: true, result: ResultStopped, state: Unknown, reason: OutcomeUnknown},
 		{name: "build behind a cd the hook did not see, passed", prog: "go", line: cdBuild,
 			outcome: store.ExecOK, hidden: true, result: ResultNone, state: Green, reason: OK},
 	} {

@@ -1,10 +1,13 @@
 package acceptance
 
-// BG-OUTCOME phase 1 (manager ruling 11-02 22:3x): a Bash call launched with
-// run_in_background is filed Backgrounded at its post, and its end arrives
-// later as a task notification, which Claude Code hands to UserPromptSubmit
-// as the prompt (a turn of its own when the session is idle, a queued
-// command mid-turn). The catch-up reads the notification's closed fields
+// BG-OUTCOME phase 1 (manager ruling 11-02 22:3x): a Bash call whose post
+// response names a background task is filed Backgrounded at its post, and
+// its end arrives later as a task notification, which Claude Code hands to
+// UserPromptSubmit as the prompt (a turn of its own when the session is
+// idle, a queued command mid-turn). These rows drive the form Claude Code
+// moves to the background itself, with no run_in_background in the input;
+// the form the agent asks for, run_in_background true, is row T87. The
+// catch-up reads the notification's closed fields
 // (tool-use-id, status, and the exit code at the end of the summary), keeps
 // one outcome_join record (the 1.2.0 kind for a call's outcome learned after
 // its execution record), and the Stop judges the run by it. The summary's

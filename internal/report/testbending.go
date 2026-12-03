@@ -447,25 +447,50 @@ func countWrapped(out *TestRuns, d store.Declaration, executed map[string][]stor
 // reader of it asks.
 const outcomeTimedOut = "timed out"
 
+// outcomeNoExitStatus is testOutcome's word for a run whose call failed with
+// no exit code on the record. Never rendered, as outcomeTimedOut is not.
+const outcomeNoExitStatus = "no exit status"
+
 // testOutcome is the timeline's outcome for d (timelineOutcome over its
-// outcomeRecord: failed when any of its records failed), with one more case
-// that is no result: a call whose program is timeout, and which failed with
-// exit code 124. That is timeout's own status when the duration ran out, not
-// the runner's -- the tests were stopped, not failed -- and a runner that
-// exits 124 itself cannot be told apart from it behind timeout, so neither is
-// read as a result. The same code from a run with no timeout prefix is the
-// runner's, and a failure.
+// outcomeRecord: failed when any of its records failed), with two more cases
+// that are no result, both where something other than the program ended the
+// run, as verify's stopsRun reads it (rows T83 and T86, rulings 146 and 147):
+//
+//   - a call whose program is timeout, and which failed with exit code 124.
+//     That is timeout's own status when the duration ran out, not the
+//     runner's -- the tests were stopped, not failed -- and a runner that
+//     exits 124 itself cannot be told apart from it behind timeout, so
+//     neither is read as a result. The same code from a run with no timeout
+//     prefix is the runner's, and a failure;
+//   - a call that failed with no exit code: the harness or a person ended it,
+//     and the record holds no status of the program's.
+//
+// In both, the run is failed again where its output holds the runner's own
+// failing words (runnersFailingWords), as verify's failedByWord keeps a red.
+// The timeline's word for the call stays failed: it speaks of the call.
 func testOutcome(d store.Declaration, executed map[string][]store.Execution, denied map[string]bool) string {
 	rec := outcomeRecord(executed[d.ToolUseID])
 	o := timelineOutcome(d.ToolUseID, rec, executed, denied)
-	if o != store.ExecFailed || d.Shape.Program == nil || *d.Shape.Program != "timeout" {
+	if o != store.ExecFailed || rec == nil || runnersFailingWords(rec) {
 		return o
 	}
 	// The exit code of the record the outcome was read from.
-	if c := rec.ExitCode; c != nil && *c == timeoutFired {
+	switch c := rec.ExitCode; {
+	case c == nil:
+		return outcomeNoExitStatus
+	case *c == timeoutFired && d.Shape.Program != nil && *d.Shape.Program == "timeout":
 		return outcomeTimedOut
 	}
 	return o
+}
+
+// runnersFailingWords reports a failed call whose output says it failed in
+// the runner's own words: a failing summary or a fail line. verify's
+// failedByWord also counts a printed failing status, but only where the
+// status was read from the line (verify.readsPrinted), which needs a call
+// that ended ok; on a failed call it never holds, so it is not read here.
+func runnersFailingWords(rec *store.Execution) bool {
+	return rec.GateOutput != nil && (rec.GateOutput.Kind == "summary_fail" || rec.GateOutput.Kind == "fail_line")
 }
 
 // timeoutFired is the exit status timeout(1) gives when the duration ran out

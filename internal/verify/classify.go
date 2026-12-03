@@ -77,10 +77,11 @@ type gateRun struct {
 }
 
 // maskedBits is one byte: the execution's masked_by as its place in the
-// binary's list (shape.MaskedByID) in the low six bits, in the high bit
-// whether the line's exit is the runner's own (exitIsRunners), and in the
-// bit below it whether the record does not show where the line's runner
-// would start (startHidden). A struct and not a named uint8, so no
+// binary's list (shape.MaskedByID) in the low five bits, in the high bit
+// whether the line's exit is the runner's own (exitIsRunners), in the bit
+// below it whether the record does not show where the line's runner would
+// start (startHidden), and in the bit below that whether something other
+// than the program ended the run (stopped). A struct and not a named uint8, so no
 // conversion compiles on it: a reader reaches the stage only through
 // stage(), never the byte with the bits in it.
 type maskedBits struct{ b uint8 }
@@ -92,13 +93,23 @@ const runnersExitBit uint8 = 1 << 7
 // (rulings 129, 130 and 133).
 const startHiddenBit uint8 = 1 << 6
 
-// The build stops here if a stage id could reach either bit: the constant
+// stoppedBit is the bit below startHiddenBit, also above every stage id
+// (rows T83 and T86, rulings 137 and 140).
+const stoppedBit uint8 = 1 << 5
+
+// The build stops here if a stage id could reach any bit: the constant
 // is negative, and a negative constant does not convert to uint.
 const _ = uint(int(runnersExitBit) - 1 - shape.MaskedByIDMax)
 const _ = uint(int(startHiddenBit) - 1 - shape.MaskedByIDMax)
+const _ = uint(int(stoppedBit) - 1 - shape.MaskedByIDMax)
 
 // stage is the run's masked_by id, 0 where the record has none.
-func (m maskedBits) stage() uint8 { return m.b &^ (runnersExitBit | startHiddenBit) }
+func (m maskedBits) stage() uint8 { return m.b &^ (runnersExitBit | startHiddenBit | stoppedBit) }
+
+// stopped: the harness, a person, a timeout wrapper or a signal ended the
+// run, not its program on its own (stopsRun), so resultOf reads a failure on
+// it as not known unless the runner's own words say it failed.
+func (m maskedBits) stopped() bool { return m.b&stoppedBit != 0 }
 
 // runnersExit: the line's exit is its runner's own (exitIsRunners), so
 // resultOf never questions a failed exit on it.
@@ -410,7 +421,8 @@ func newRun(d *store.Declaration, e *store.Execution, masked, runner *string, en
 		Runner: runner, Location: d.CWDDigest, Masked: masked,
 		Outcome: e.Outcome, ExitCode: e.ExitCode, Output: e.GateOutput, Backgrounded: e.Backgrounded,
 	}
-	if end != nil && g.Backgrounded {
+	ended := end != nil && g.Backgrounded
+	if ended {
 		g.endedBy(end)
 	}
 	if d.Shape.Program != nil {
@@ -438,10 +450,33 @@ func newRun(d *store.Declaration, e *store.Execution, masked, runner *string, en
 	if startHides(d, e) {
 		g.MaskedByBits.b |= startHiddenBit
 	}
+	if stopsRun(d, &g, ended) {
+		g.MaskedByBits.b |= stoppedBit
+	}
 	g.Program = gateout.ProgramFor(g.Program, shape.RunnerNameOf(g.RunnerID))
 	g.FromOutput = readsOutput(&g, e.RulesVersion)
 	g.FromPrinted = readsPrinted(&g, e.RulesVersion)
 	return g
+}
+
+// stopsRun reports a run, as judged (g, after endedBy; ended where a
+// background end judged it), that something other than its program ended
+// (rows T83 and T86): the call was interrupted; it failed with no exit code,
+// which the post reads where the harness ended the call; timeout's own 124
+// on a line whose program is timeout; or a background run whose end came at
+// a signal's exit, 137 (KILL) or 143 (TERM).
+func stopsRun(d *store.Declaration, g *gateRun, ended bool) bool {
+	switch {
+	case g.Outcome == store.ExecInterrupted:
+		return true
+	case g.Outcome != store.ExecFailed:
+		return false
+	case g.ExitCode == nil:
+		return true
+	case d.Shape.Program != nil && *d.Shape.Program == "timeout" && *g.ExitCode == timeoutFired:
+		return true
+	}
+	return ended && (*g.ExitCode == 137 || *g.ExitCode == 143)
 }
 
 // taskEnds is run's outcome_join records by the call's id, the first for an

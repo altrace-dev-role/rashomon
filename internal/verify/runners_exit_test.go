@@ -74,13 +74,17 @@ func TestBR1_ARunnersOwnExitKeepsItsRed(t *testing.T) {
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
 		{name: "go exit 1, no summary (ruling 124)", prog: "go", line: "cd sub && go test ./...", exit: 1, kind: outNoSummary,
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
+		// A failure with no code was ended by the harness or a person, not
+		// the program: stopped, not known (row T83, ruling 146).
 		{name: "failure with no code, no summary", prog: "go", kind: outNoSummary,
-			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
+			result: ResultStopped, state: Unknown, reason: OutcomeUnknown},
 		// Part (ii).
 		{name: "pytest pass line under a failed exit 1", prog: "pytest", exit: 1, kind: outSummaryPass,
 			bit: true, result: ResultFailed, state: Red, reason: FailedExit},
+		// The pass word no longer keeps a red where the call ended with no
+		// code: the stop reads first (row T83, ruling 146).
 		{name: "pass line under a failure with no code", prog: "pytest", kind: outSummaryPass,
-			bit: true, result: ResultFailed, state: Red, reason: FailedExit},
+			bit: true, result: ResultStopped, state: Unknown, reason: OutcomeUnknown},
 		// 126 and 127 before both parts (ruling 127).
 		{name: "pytest exit 126, no summary", prog: "pytest", exit: 126, kind: outNoSummary,
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
@@ -92,7 +96,7 @@ func TestBR1_ARunnersOwnExitKeepsItsRed(t *testing.T) {
 		{name: "control: class package, exit 4, no summary (go test ./... && go vet ./...)", prog: "go", class: shape.VerbPackage, exit: 4, kind: outNoSummary,
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
 		{name: "control: interrupted at exit 4, no summary", prog: "pytest", outcome: store.ExecInterrupted, exit: 4, kind: outNoSummary,
-			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
+			result: ResultStopped, state: Unknown, reason: OutcomeUnknown},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := c.record(t)

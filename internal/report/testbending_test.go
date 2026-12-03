@@ -27,7 +27,7 @@ type tbCall struct {
 	bg      bool   // the execution record says backgrounded
 	cwd     string // the declaration's cwd digest, "w" when empty
 	unknown bool   // the location is not known: the digest is "", whatever cwd says
-	exit    int    // the execution's exit code, none when 0
+	exit    int    // the execution's exit code, none when 0 (1 for a failed Bash call)
 	masked  string // the shape's status_masked, null when empty
 	runner  string // the shape's runner_digest, null when empty
 }
@@ -79,6 +79,11 @@ func tbRun(calls ...tbCall) *store.Run {
 		run.Declarations = append(run.Declarations, d)
 		if c.outcome != "" {
 			x := store.Execution{ToolUseID: id, ToolName: c.tool, Outcome: c.outcome, Backgrounded: c.bg}
+			// A failed Bash call carries a code, as every recorded one does
+			// (262 of 262, ruling 147): exit 1 where the row names none.
+			if c.exit == 0 && c.tool == "Bash" && c.outcome == store.ExecFailed {
+				c.exit = 1
+			}
 			if c.exit != 0 {
 				code := c.exit
 				x.ExitCode = &code

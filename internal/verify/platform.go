@@ -363,9 +363,14 @@ func (p *platformJudge) judge(f PlatformFamily) (state ObligationState, ev []int
 
 // knownFailed: the run failed and its exit was its runner's to give, in the
 // foreground, with a test run: the run a cover alone reads unmet on, and
-// the cover order five's guard reads (judge).
+// the cover order five's guard reads (judge). A run something other than its
+// program ended (ResultStopped) is not one: not known, never failed (T83).
 func knownFailed(r *gateRun) bool {
-	return !r.Backgrounded && !masked(r) && !emptyRun(r) && resultOf(r) != ResultNone
+	if r.Backgrounded || masked(r) || emptyRun(r) {
+		return false
+	}
+	v := resultOf(r)
+	return v != ResultNone && v != ResultStopped
 }
 
 // certainFailure reports a run judge reads as no pass. A proven cover's line

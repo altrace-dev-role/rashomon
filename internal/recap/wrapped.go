@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/altrace-dev-role/rashomon/internal/gateout"
+	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
@@ -86,8 +87,46 @@ func unknownQuestioned(t gateSet, g *verify.GateState) (string, bool) {
 		return t.name(g) + " unknown: its summary says passed and " + endedBy(g), true
 	case verify.ResultNoRun:
 		return t.name(g) + " unknown: " + endedBy(g) + " and its output names no run", true
+	case verify.ResultStopped:
+		// Something other than the program ended the run (rows T83 and T86):
+		// an interrupt with a code takes the line "ran (call N); its result
+		// is not in the record"; a call with no exit status says so; a
+		// timeout's 124 or a background end at a signal gives its code. A
+		// pass in the runner's own words is said beside the stop, as
+		// ResultPassWord says it beside the exit, and never "names no run"
+		// (ruling 146 (c)). A printed pass under a call with no exit status
+		// says the status was not the call's own (ruling 147 item 8); under
+		// a code it reads as ResultPassWord's line does.
+		if g.LastRun.ExitCode != nil && g.LastRun.Outcome == store.ExecInterrupted {
+			return "", false
+		}
+		end, words := stoppedEnd(g)
+		switch o := g.LastRun.GateOutput; {
+		case o != nil && o.Kind == gateout.KindPrintedPass && g.LastRun.ExitCode == nil:
+			return t.name(g) + " unknown: call " + seqOf(g) + " printed a passing exit status but ended with no exit status of its own", true
+		case o != nil && o.Kind == gateout.KindPrintedPass:
+			return t.name(g) + " unknown: call " + seqOf(g) + " printed a passing exit status and " + words, true
+		case o != nil && o.Kind == summaryPass:
+			return t.name(g) + " unknown: its summary says passed and " + end, true
+		}
+		return t.name(g) + " unknown: " + end + " and its output names no run", true
 	}
 	return "", false
+}
+
+// summaryPass is the gate_output kind of a runner's summary that says passed
+// (gateout.Kinds; verify's outSummaryPass).
+const summaryPass = "summary_pass"
+
+// stoppedEnd is how a stopped run's call ended (ResultStopped), with the call
+// named as endedBy names it, and the same end without the call: "call 4
+// exited 124" and "exited 124" where the record holds the code, "call 4 ended
+// with no exit status" and "ended with no exit status" where it holds none.
+func stoppedEnd(g *verify.GateState) (end, words string) {
+	if g.LastRun.ExitCode == nil {
+		return "call " + seqOf(g) + " ended with no exit status", "ended with no exit status"
+	}
+	return endedBy(g), exitWords(g.LastRun)
 }
 
 // ranIn is the call a wrapped run was read in, as a line names it: "tox" or
