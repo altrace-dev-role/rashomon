@@ -122,26 +122,46 @@ type PlatformRead struct {
 }
 
 // platformPaths is every relevant named write's path at or before at that is
-// a Go file under the project (relativise left it relative), once, sorted:
-// what read, StopInput.Platform, is given; none when read is nil, so a Stop
-// with no reader allocates nothing here.
-func platformPaths(read func(string, []string) PlatformRead, writes []write, at int64) []string {
+// a Go file placed in root (folderPath, isGoWrite), in root's frame, once,
+// sorted: what read, StopInput.Platform, is given under root; none when read
+// is nil, so a Stop with no reader allocates nothing here.
+func platformPaths(read func(string, []string) PlatformRead, root string, writes []write, at int64) []string {
 	if read == nil {
 		return nil
 	}
 	var out []string
 	for _, w := range writes {
-		if w.Seq <= at && isGoWrite(w) {
-			out = append(out, *w.Path)
+		if p, ok := folderPath(root, &w); ok && w.Seq <= at && isGoWrite(p, w) {
+			out = append(out, p)
 		}
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
 }
 
-// isGoWrite: a relevant named write of a .go file the project holds.
-func isGoWrite(w write) bool {
-	return w.Path != nil && Relevant(w.Class) && strings.HasSuffix(*w.Path, ".go") && inProject(*w.Path)
+// isGoWrite: a relevant write whose path, p in root's frame (folderPath), is
+// a .go file the project holds.
+func isGoWrite(p string, w write) bool {
+	return Relevant(w.Class) && strings.HasSuffix(p, ".go") && inProject(p)
+}
+
+// folderPath is w's path in root's frame, root being the snapshot's project
+// root, under which the folder families are read (RC-2). It is placed's: a
+// write the record places in another repository, a sibling the session also
+// edits, touches no family here and names none to the graph read, as covers
+// keeps it off root's gates; a path relativise left relative is read in its
+// call's project, so "tests/x.py" written in a sibling is not root's
+// "tests/x.py". A write whose call's project the record does not say keeps
+// its path as recorded, as before, since covers counts it under every root.
+// false for a write that names no path, or one no place in root holds.
+func folderPath(root string, w *write) (string, bool) {
+	switch {
+	case w.Path == nil:
+		return "", false
+	case w.project() == nil:
+		return *w.Path, true
+	}
+	return placed(root, w)
 }
 
 // inProject: a path relativise left project-relative.
@@ -149,17 +169,17 @@ func inProject(p string) bool {
 	return !path.IsAbs(p) && p != ".." && !strings.HasPrefix(p, "../")
 }
 
-// writeTouches: a relevant named write that can change f's tests' outcome:
-// one under f's directory (its files, its testdata, the packages below it),
-// or its module's go.mod or go.sum (M2).
-func writeTouches(w write, f PlatformFamily) bool {
-	if f.Lang == PlatformPython {
-		return pyWriteTouches(w, f)
-	}
-	if w.Path == nil || !Relevant(w.Class) || !inProject(*w.Path) {
+// writeTouches: a relevant named write, placed in root (folderPath), that can
+// change f's tests' outcome: one under f's directory (its files, its
+// testdata, the packages below it), or its module's go.mod or go.sum (M2).
+func writeTouches(root string, w write, f PlatformFamily) bool {
+	p, ok := folderPath(root, &w)
+	if !ok || !Relevant(w.Class) || !inProject(p) {
 		return false
 	}
-	p := *w.Path
+	if f.Lang == PlatformPython {
+		return pyWriteTouches(p, f)
+	}
 	return within(path.Dir(p), f.Dir) || p == path.Join(f.ModuleDir, "go.mod") || p == path.Join(f.ModuleDir, "go.sum")
 }
 
@@ -253,7 +273,7 @@ func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 	var last int64
 	var touched []write
 	for _, w := range p.c.writes {
-		if w.Seq <= at && writeTouches(w, f) {
+		if w.Seq <= at && writeTouches(p.snap.ProjectRoot, w, f) {
 			last = max(last, w.Seq)
 			touched = append(touched, w)
 		}

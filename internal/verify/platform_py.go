@@ -20,7 +20,8 @@ import (
 //     inferred gate is one of the last two, so none stands for a
 //     manifest's convention;
 //   - a write touches the unit's row where it lies in the unit's project
-//     (pyWriteTouches), since a Python project's tests import across it;
+//     (pyWriteTouches), since a Python project's tests import across it,
+//     placed in the snapshot's root as a Go write is (folderPath, RC-2);
 //   - a run covers the unit, among others, only where its whole line is a
 //     pytest line with no path, placed at the project's directory
 //     (pyCoverOf). It never covers a unit alone, so a red run gives
@@ -53,29 +54,29 @@ func pytestGate(c *classified) bool {
 }
 
 // pyPlatformPaths is platformPaths for .py files: every relevant named
-// write's path at or before at that is a Python file under the project,
-// once, sorted; none when read is nil.
-func pyPlatformPaths(read func(string, []string) []PlatformFamily, writes []write, at int64) []string {
+// write's path at or before at that is a Python file placed in root
+// (folderPath), in root's frame, once, sorted; none when read is nil.
+func pyPlatformPaths(read func(string, []string) []PlatformFamily, root string, writes []write, at int64) []string {
 	if read == nil {
 		return nil
 	}
 	var out []string
 	for _, w := range writes {
-		if w.Seq <= at && w.Path != nil && Relevant(w.Class) && strings.HasSuffix(*w.Path, ".py") && inProject(*w.Path) {
-			out = append(out, *w.Path)
+		if w.Seq > at || !Relevant(w.Class) {
+			continue
+		}
+		if p, ok := folderPath(root, &w); ok && strings.HasSuffix(p, ".py") && inProject(p) {
+			out = append(out, p)
 		}
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
 }
 
-// pyWriteTouches: a relevant named write under the unit's project
-// directory, its manifests and tests among them.
-func pyWriteTouches(w write, f PlatformFamily) bool {
-	if w.Path == nil || !Relevant(w.Class) || !inProject(*w.Path) {
-		return false
-	}
-	return within(path.Dir(*w.Path), f.ModuleDir)
+// pyWriteTouches: a write at p, placed in root's frame by writeTouches,
+// under the unit's project directory, its manifests and tests among them.
+func pyWriteTouches(p string, f PlatformFamily) bool {
+	return within(path.Dir(p), f.ModuleDir)
 }
 
 // pyCoverKey keys pyCoverOf's digests in platformJudge.lines: a Go key
