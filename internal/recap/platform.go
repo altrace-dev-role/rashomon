@@ -85,13 +85,42 @@ func owedFamilies(v verify.StopView) []owedFamily {
 // model (PW1b-ON-230 step 3, ARCH-INLINE1 item 3; Owed.Packages). Go
 // packages alone: the note's words name go test, so a Python unit's line
 // stays the person's (parity row 6).
+//
+// It reads the debt (debtFamilies), not owedFamilies' open and unmet rows:
+// the note's sentence is "no passing go test since", which is true of an
+// unknown row where no run after the write passed, as after a failed go
+// test on a line the judge cannot prove covered the package (RC-1, 12-02).
+// The person's lines still read owedFamilies.
 func OwedPackages(v verify.StopView) []string {
 	var out []string
-	for _, o := range owedFamilies(v) {
-		if o.f.Lang != "" {
+	for _, f := range debtFamilies(v) {
+		if f.Lang != "" {
 			continue
 		}
-		out = append(out, o.f.Dir)
+		out = append(out, f.Dir)
+	}
+	return out
+}
+
+// debtFamilies is the families whose platform_impact row owes a passing run:
+// NoPassSince, or open or unmet, so every family owedFamilies gives is in
+// it whoever built the row. Rows pair with v.Platform.Families in order, as
+// owedFamilies pairs them.
+func debtFamilies(v verify.StopView) []verify.PlatformFamily {
+	var out []verify.PlatformFamily
+	i := 0
+	for _, o := range v.Obligations {
+		if o.Kind != verify.PlatformImpact {
+			continue
+		}
+		if i >= len(v.Platform.Families) {
+			break
+		}
+		f := v.Platform.Families[i]
+		i++
+		if o.NoPassSince || o.State == verify.ObligationOpen || o.State == verify.ObligationUnmet {
+			out = append(out, f)
+		}
 	}
 	return out
 }

@@ -149,12 +149,12 @@ func pyPlatform(v *StopView, snap Snapshot, c *classified, run *store.Run, key [
 	rows := make([]Obligation, 0, len(fs))
 	for i := range fs {
 		fs[i].Lang = PlatformPython
-		state, ev := ObligationUnknown, []int64{}
+		state, ev, noPass := ObligationUnknown, []int64{}, false
 		if gate && fs[i].Tests {
-			state, ev = p.judge(fs[i])
+			state, ev, noPass = p.judge(fs[i])
 		}
 		o := platformRow(scope, fs[i].Family(), state)
-		o.Evidence = ev
+		o.Evidence, o.NoPassSince = ev, noPass
 		rows = append(rows, o)
 	}
 	at := slices.IndexFunc(v.Obligations, func(o Obligation) bool { return o.Kind == PlatformImpact })

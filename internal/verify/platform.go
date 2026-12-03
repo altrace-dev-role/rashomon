@@ -197,12 +197,12 @@ func platformObligations(snap Snapshot, c *classified, run *store.Run, key []byt
 	gate := goTestGate(c)
 	out := make([]Obligation, 0, len(read.Families)+1)
 	for _, f := range read.Families {
-		state, ev := ObligationUnknown, []int64{}
+		state, ev, noPass := ObligationUnknown, []int64{}, false
 		if f.Facts != FactsUnknown && gate && f.Tests {
-			state, ev = p.judge(f)
+			state, ev, noPass = p.judge(f)
 		}
 		o := platformRow(scope, f.Family(), state)
-		o.Evidence = ev
+		o.Evidence, o.NoPassSince = ev, noPass
 		out = append(out, o)
 	}
 	if read.More > 0 {
@@ -268,7 +268,23 @@ type platformJudge struct {
 // write against a run only at a greater seq), so one call that writes a
 // test and then runs it does not read "not run since the edit" under
 // "verified".
-func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
+//
+// noPass is whether no run since the last write passed (Obligation's
+// NoPassSince), what the next prompt's note owes (RC-1, 12-02). passed is
+// set by a run that is neither an empty run, which verified nothing and so
+// clears nothing (ruling 71), nor a certain failure (certainFailure); each
+// proven cover sets it afresh from itself. A run of the outer branch (make
+// test, a launcher, a second runner) sets it whatever its outcome, so it
+// clears the debt an earlier failed go test set, and nothing else carries
+// that debt to the model, since the note's gate half takes a gate that is
+// absent or stale, never one that failed (owedGate); that is the behaviour
+// before this field, kept through the tag as a stated choice (rulings 67 and
+// 72). A run that might have covered f and certainly failed does not make
+// the row unknown while the cover standing then is alone and known failed
+// (order five, ruling 65): the line keeps "failed after the edit". The guard
+// reads cov and alone as they stand when that run is seen, never a
+// remembered first cover.
+func (p *platformJudge) judge(f PlatformFamily) (state ObligationState, ev []int64, noPass bool) {
 	at := p.snap.Point.Seq
 	var last int64
 	var touched []write
@@ -279,10 +295,10 @@ func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 		}
 	}
 	if last == 0 {
-		return ObligationUnknown, []int64{}
+		return ObligationUnknown, []int64{}, false
 	}
 	var cov *gateRun
-	alone, maybe := false, false
+	alone, maybe, passed := false, false, false
 	goTest := goTestKey()
 	if f.Lang == PlatformPython {
 		goTest = pytestKey()
@@ -298,20 +314,32 @@ func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 			switch c := p.coverOf(r, f); c {
 			case coverAlone, coverMany:
 				cov, alone, maybe = r, c == coverAlone, false
+				if !emptyRun(r) {
+					passed = !certainFailure(r, true)
+				}
 			case coverMaybe:
-				maybe = true
+				fails := certainFailure(r, false)
+				if !fails && !emptyRun(r) {
+					passed = true
+				}
+				if !fails || cov == nil || !alone || !knownFailed(cov) {
+					maybe = true
+				}
 			}
 		case !ok || !strings.HasPrefix(k, "\x00") || r.Kind == kindTest:
 			maybe = true
+			if !emptyRun(r) {
+				passed = true
+			}
 		}
 	}
 	switch {
 	case maybe:
-		return ObligationUnknown, []int64{}
+		return ObligationUnknown, []int64{}, !passed
 	case cov == nil:
-		return ObligationOpen, []int64{last}
+		return ObligationOpen, []int64{last}, true
 	case slices.ContainsFunc(p.c.unnamed, func(s int64) bool { return s > cov.Seq && s <= at }):
-		return ObligationUnknown, []int64{}
+		return ObligationUnknown, []int64{}, !passed
 	}
 	// touched is f's writes alone (writeTouches), so no gate root narrows
 	// them: "" covers every one (covers, STALE-COVER1). The bind takes cov's
@@ -322,15 +350,37 @@ func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 		vc = vouchOf(&p.snap.Point, &v, cov, p.c.unnamed, at)
 	}
 	if b := bind(touched, p.c.unnamed, "", cov.Seq, at, p.snap.Point.Tree, vc); b == boundOwn || b == boundForeign || b == boundHeld {
-		return ObligationUnknown, []int64{}
+		return ObligationUnknown, []int64{}, !passed
 	}
 	switch {
 	case green(cov):
-		return ObligationMet, []int64{last, cov.Seq}
-	case alone && !cov.Backgrounded && !masked(cov) && !emptyRun(cov) && failed(cov):
-		return ObligationUnmet, []int64{last, cov.Seq}
+		return ObligationMet, []int64{last, cov.Seq}, false
+	case alone && knownFailed(cov):
+		return ObligationUnmet, []int64{last, cov.Seq}, true
 	}
-	return ObligationUnknown, []int64{}
+	return ObligationUnknown, []int64{}, !passed
+}
+
+// knownFailed: the run failed and its exit was its runner's to give, in the
+// foreground, with a test run: the run a cover alone reads unmet on, and
+// the cover order five's guard reads (judge).
+func knownFailed(r *gateRun) bool {
+	return !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r)
+}
+
+// certainFailure reports a run judge reads as no pass. A proven cover's line
+// is a bare go test, so its exit is the runner's: it is knownFailed. A run
+// that might have covered the family is some other line, whose exit may be
+// another command's (go test ./... && git diff --exit-code): it is a
+// certain failure where it is knownFailed and its output holds neither of
+// the runner's own pass words, summary_pass or printed_pass, which say the
+// runner may have passed (ruling 71); unread, no_summary and unattributable
+// say nothing of it, and the exit stands.
+func certainFailure(r *gateRun, proven bool) bool {
+	if !knownFailed(r) {
+		return false
+	}
+	return proven || r.Output == nil || r.Output.Kind != outSummaryPass && r.Output.Kind != outPrintedPass
 }
 
 // declaration is the declaration at seq, indexed once per judge.

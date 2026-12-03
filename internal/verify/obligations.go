@@ -114,14 +114,24 @@ const obligationSourceSpec = "spec"
 // Evidence is record seqs only, ascending, never null. Unit is the row's
 // graph unit as a global id, a string so verify stays free of
 // internal/graph; empty, and omitted from the JSON, when the row has none.
+//
+// NoPassSince is set on a platform_impact row alone (platformJudge.judge):
+// no run since the family's last write passed, so the next prompt's note
+// owes its package a go test (recap.OwedPackages) whatever State says. It is
+// true on every open and unmet row and on an unknown row where no run after
+// the write passed, false elsewhere. No ledger row is written to a file
+// today (the session fold's ledgerType has no writer); the first commit that
+// writes one carries this field's no_pass_since row in the inventory
+// (internal/disclose), as ruling 64 of 12-02 asks.
 type Obligation struct {
-	ID       string          `json:"id"`
-	Scope    string          `json:"scope"`
-	Kind     ObligationKind  `json:"kind"`
-	Source   string          `json:"source"`
-	State    ObligationState `json:"state"`
-	Evidence []int64         `json:"evidence"`
-	Unit     string          `json:"unit,omitempty"`
+	ID          string          `json:"id"`
+	Scope       string          `json:"scope"`
+	Kind        ObligationKind  `json:"kind"`
+	Source      string          `json:"source"`
+	State       ObligationState `json:"state"`
+	Evidence    []int64         `json:"evidence"`
+	Unit        string          `json:"unit,omitempty"`
+	NoPassSince bool            `json:"no_pass_since,omitempty"`
 }
 
 // ledgerOf is the ledger at snap's point: the gates' rows over c, the
