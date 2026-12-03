@@ -35,8 +35,8 @@ m("hld-1 an edited group does not count as declared", "internal/install/plugin.g
   "\t\tdeclared = intact(raw, event) == \"\"\n",
   "TestRubricHLD1_")
 m("hld-1 FindPlugin lists only intact events as declared", "internal/install/plugin.go",
-  "\t\t\t\tif declared {\n",
-  "\t\t\t\tif declared && whole {\n",
+  "\t\tif declared {\n",
+  "\t\tif declared && whole {\n",
   "TestRubricHLD1_")
 m("hld-1 watch refuses only under an intact plugin", "cmd/rashomon/watch.go",
   "\t} else if p != nil && p.Live() {\n",
@@ -62,6 +62,66 @@ m("hld-1 PluginFires reads only an intact group", "internal/install/plugin.go",
   "\t_, declared, err := pluginDeclaration(root, event)\n\treturn declared, err\n",
   "TestRubricHLD1_AHandEditedPluginsRecapPointsAtItsOwnCommand")
 m("hld-1 FindPlugin swallows a per-event read or parse error", "internal/install/plugin.go",
-  "\t\t\t\t\treturn nil, err\n",
-  "\t\t\t\t\tcontinue\n",
+  "\t\t\treturn err\n",
+  "\t\t\tcontinue\n",
   "TestRubricHLD1_UnreadablePluginHooksReadAsUnreadable")
+
+# Two rashomon installs can be recorded at once, and enabledPlugins can be set
+# in any settings layer. FindPlugin walks the installs in sorted key order and
+# returns the first live, else the first enabled, else the first; it merges
+# enabledPlugins managed, local, project, user, the first layer naming a
+# plugin deciding it. Each break makes watch, purge or status read a live
+# plugin as off, or answer differently from one call to the next.
+P = "internal/install/plugin.go"
+m("B4 the installs are walked in map order", P,
+  "\tslices.SortFunc(found, func(a, b *Plugin) int { return strings.Compare(a.Key, b.Key) })\n",
+  "\tslices.SortFunc(found, func(a, b *Plugin) int { return 0 })\n",
+  "TestRubricHLD1_FindPlugin")
+m("B4 an enabled install is not preferred", P,
+  "\t\tif !p.Enabled {\n\t\t\tcontinue\n",
+  "\t\tif !p.Enabled || true {\n\t\t\tcontinue\n",
+  "TestRubricHLD1_FindPluginTwoInstallsOneEnabledIsLive")
+m("B4 a live install is not preferred over an enabled one", P,
+  "\t\tif p.Live() {\n\t\t\treturn p, nil\n",
+  "\t\tif p.Live() && false {\n\t\t\treturn p, nil\n",
+  "TestRubricHLD1_FindPluginAnEnabledInstallThatFiresOutranksOneThatDoesNot")
+m("B4 the project layer is not read", P,
+  "\t\t{settings.LayerProject, loc.Project},\n",
+  "\t\t{settings.LayerProject, \"\"},\n",
+  "TestRubricHLD1_FindPluginEnabledInTheProjectLayerIsLive")
+m("B4 the local layer is not read", P,
+  "\t\t{settings.LayerLocal, loc.Local},\n",
+  "\t\t{settings.LayerLocal, \"\"},\n",
+  "TestRubricHLD1_FindPluginAHigherLayerDecides")
+m("B4 the managed layer is not read", P,
+  "\t\t{settings.LayerManaged, loc.Managed},\n",
+  "\t\t{settings.LayerManaged, \"\"},\n",
+  "TestRubricHLD1_FindPluginAHigherLayerDecides")
+m("B4 a lower layer overrides a higher one", P,
+  "\t\t\tif _, decided := enabled[key]; !decided {\n",
+  "\t\t\tif _, decided := enabled[key]; !decided || true {\n",
+  "TestRubricHLD1_FindPluginAHigherLayerDecides")
+m("B4 watch reads the user layer alone", "cmd/rashomon/watch.go",
+  "\tif p, err := install.FindPlugin(loc); err != nil {\n",
+  "\tif p, err := install.FindPlugin(settings.Locations{User: loc.User}); err != nil {\n",
+  "TestRubricHLD1_PluginLayersWatchRefusesUnderAProjectEnabledPlugin")
+m("B4 purge reads the user layer alone", "cmd/rashomon/purge.go",
+  "\tp, err := install.FindPlugin(loc)\n",
+  "\tp, err := install.FindPlugin(settings.Locations{User: loc.User})\n",
+  "TestRubricHLD1_PluginLayersPurgeRefusesUnderAProjectEnabledPlugin")
+m("B4 status's plugin line reads the user layer alone", "cmd/rashomon/main.go",
+  "\tp, err := install.FindPlugin(loc)\n\tif err != nil {\n\t\tfmt.Fprintf(stdout, \"plugin: %s\\n\", statusUnreadable)\n",
+  "\tp, err := install.FindPlugin(settings.Locations{User: loc.User})\n\tif err != nil {\n\t\tfmt.Fprintf(stdout, \"plugin: %s\\n\", statusUnreadable)\n",
+  "TestRubricHLD1_PluginLayersStatusReadsAProjectEnabledPluginAsLive")
+m("B4 status's recording line reads the user layer alone", "cmd/rashomon/main.go",
+  "\tp, err := install.FindPlugin(loc)\n\tif err != nil || p == nil {\n",
+  "\tp, err := install.FindPlugin(settings.Locations{User: loc.User})\n\tif err != nil || p == nil {\n",
+  "TestRubricHLD1_PluginLayersStatusReadsAProjectEnabledPluginAsLive")
+m("B4 status's installed column reads the user layer alone", "cmd/rashomon/verbs_status.go",
+  "\t\tp, _ = install.FindPlugin(loc)\n",
+  "\t\tp, _ = install.FindPlugin(settings.Locations{User: loc.User})\n",
+  "TestRubricHLD1_PluginLayersStatusReadsAProjectEnabledPluginAsLive")
+m("B4 the callers' project layers are dropped with a working directory", "cmd/rashomon/main.go",
+  "\tif cwdErr != nil {\n\t\tloc.Project, loc.Local = \"\", \"\"\n",
+  "\tif cwdErr != nil || true {\n\t\tloc.Project, loc.Local = \"\", \"\"\n",
+  "TestRubricHLD1_PluginLayers")

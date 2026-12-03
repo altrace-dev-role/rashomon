@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/settings"
 )
 
 // shippedHooks is the hooks.json this repository ships in its plugin, read
@@ -235,5 +237,171 @@ func TestRubricNAMING11_EventsCannotBeChangedByACaller(t *testing.T) {
 	}
 	if again := Events(); strings.Join(again, ",") != strings.Join(want, ",") {
 		t.Errorf("Events() after a caller edited its copy = %v, want %v", again, want)
+	}
+}
+
+// twoPlugins registers two rashomon installs, each a plugin tree built from
+// the shipped hooks.json, in a configuration directory of their own, and
+// returns the settings layers to write enabledPlugins into: none of them
+// exists yet. The keys are the arrangement a contributor has who added this
+// repository's own marketplace beside the official one.
+func twoPlugins(t *testing.T) settings.Locations {
+	t.Helper()
+	return twoPluginsWith(t, readShippedHooks(t))
+}
+
+// twoPluginsWith is twoPlugins with rashomon@dev's hooks.json given.
+func twoPluginsWith(t *testing.T, devHooks []byte) settings.Locations {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	doc, err := json.Marshal(map[string]any{"version": 2, "plugins": map[string]any{
+		"rashomon@dev":      []any{map[string]any{"scope": "user", "installPath": pluginRoot(t, devHooks)}},
+		"rashomon@official": []any{map[string]any{"scope": "user", "installPath": pluginRoot(t, readShippedHooks(t))}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(dir, "plugins", "installed_plugins.json"), doc)
+	project := t.TempDir()
+	return settings.Locations{
+		User:    filepath.Join(dir, "settings.json"),
+		Project: filepath.Join(project, ".claude", "settings.json"),
+		Local:   filepath.Join(project, ".claude", "settings.local.json"),
+	}
+}
+
+func writeTestFile(t *testing.T, path string, body []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// enablePlugins writes a settings file holding only enabledPlugins.
+func enablePlugins(t *testing.T, path, enabled string) {
+	t.Helper()
+	writeTestFile(t, path, []byte(`{"enabledPlugins": `+enabled+`}`))
+}
+
+// findEvery calls FindPlugin many times and fails unless every call gives
+// the same key and the same Live answer, which it returns. installed_plugins
+// is a map, and an answer that rode on its iteration order changed from call
+// to call.
+func findEvery(t *testing.T, loc settings.Locations) (string, bool) {
+	t.Helper()
+	var key string
+	var live bool
+	for i := 0; i < 200; i++ {
+		p, err := FindPlugin(loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p == nil {
+			t.Fatal("FindPlugin found no plugin with two installed")
+		}
+		if i == 0 {
+			key, live = p.Key, p.Live()
+			continue
+		}
+		if p.Key != key || p.Live() != live {
+			t.Fatalf("call %d gave %s live=%v; call 0 gave %s live=%v", i, p.Key, p.Live(), key, live)
+		}
+	}
+	return key, live
+}
+
+// TestRubricHLD1_FindPluginTwoInstallsOneEnabledIsLive: one install enabled
+// and the other disabled is a live plugin on every call, and the one named is
+// the enabled one -- the one watch's refusal tells the user to disable.
+func TestRubricHLD1_FindPluginTwoInstallsOneEnabledIsLive(t *testing.T) {
+	loc := twoPlugins(t)
+	enablePlugins(t, loc.User, `{"rashomon@official": true, "rashomon@dev": false}`)
+	key, live := findEvery(t, loc)
+	if !live || key != "rashomon@official" {
+		t.Errorf("got %s live=%v, want rashomon@official live", key, live)
+	}
+}
+
+// TestRubricHLD1_FindPluginTwoInstallsBothDisabledIsNotLive: neither enabled
+// is not live, and the install named is the first key in sorted order every
+// call.
+func TestRubricHLD1_FindPluginTwoInstallsBothDisabledIsNotLive(t *testing.T) {
+	loc := twoPlugins(t)
+	enablePlugins(t, loc.User, `{"rashomon@official": false, "rashomon@dev": false}`)
+	key, live := findEvery(t, loc)
+	if live || key != "rashomon@dev" {
+		t.Errorf("got %s live=%v, want rashomon@dev not live", key, live)
+	}
+}
+
+// TestRubricHLD1_FindPluginTwoInstallsBothEnabledNamesTheFirst: both enabled
+// is live, and the install named is the first key in sorted order every call.
+func TestRubricHLD1_FindPluginTwoInstallsBothEnabledNamesTheFirst(t *testing.T) {
+	loc := twoPlugins(t)
+	enablePlugins(t, loc.User, `{"rashomon@official": true, "rashomon@dev": true}`)
+	key, live := findEvery(t, loc)
+	if !live || key != "rashomon@dev" {
+		t.Errorf("got %s live=%v, want rashomon@dev live", key, live)
+	}
+}
+
+// TestRubricHLD1_FindPluginAnEnabledInstallThatFiresOutranksOneThatDoesNot: an
+// enabled install whose hooks.json declares none of our events does not
+// hide a later enabled one that records every call.
+func TestRubricHLD1_FindPluginAnEnabledInstallThatFiresOutranksOneThatDoesNot(t *testing.T) {
+	loc := twoPluginsWith(t, []byte(`{"hooks": {}}`))
+	enablePlugins(t, loc.User, `{"rashomon@official": true, "rashomon@dev": true}`)
+	key, live := findEvery(t, loc)
+	if !live || key != "rashomon@official" {
+		t.Errorf("got %s live=%v, want rashomon@official live", key, live)
+	}
+}
+
+// TestRubricHLD1_FindPluginEnabledInTheProjectLayerIsLive: a plugin enabled
+// in a project's .claude/settings.json runs there, though the user's own file
+// does not name it.
+func TestRubricHLD1_FindPluginEnabledInTheProjectLayerIsLive(t *testing.T) {
+	loc := twoPlugins(t)
+	enablePlugins(t, loc.Project, `{"rashomon@official": true}`)
+	key, live := findEvery(t, loc)
+	if !live || key != "rashomon@official" {
+		t.Errorf("got %s live=%v, want rashomon@official live", key, live)
+	}
+}
+
+// TestRubricHLD1_FindPluginAHigherLayerDecides: a layer that names a plugin
+// overrides every layer below it, in Claude Code's order -- managed, local,
+// project, user -- and a layer that does not name it leaves the one below to
+// decide.
+func TestRubricHLD1_FindPluginAHigherLayerDecides(t *testing.T) {
+	cases := []struct {
+		name                         string
+		managed, local, project, usr string
+		live                         bool
+	}{
+		{"project off over user on", "", "", `{"rashomon@official": false}`, `{"rashomon@official": true}`, false},
+		{"local on over project off", "", `{"rashomon@official": true}`, `{"rashomon@official": false}`, "", true},
+		{"managed off over local on", `{"rashomon@official": false}`, `{"rashomon@official": true}`, "", "", false},
+		{"local naming another plugin leaves project on", "", `{"other@x": false}`, `{"rashomon@official": true}`, "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			loc := twoPlugins(t)
+			loc.Managed = filepath.Join(t.TempDir(), "managed-settings.json")
+			for path, body := range map[string]string{loc.Managed: c.managed, loc.Local: c.local, loc.Project: c.project, loc.User: c.usr} {
+				if body != "" {
+					enablePlugins(t, path, body)
+				}
+			}
+			// rashomon@dev is named nowhere and has no manifest, so it reads
+			// disabled throughout.
+			if _, live := findEvery(t, loc); live != c.live {
+				t.Errorf("live=%v, want %v", live, c.live)
+			}
+		})
 	}
 }

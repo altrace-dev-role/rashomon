@@ -352,7 +352,10 @@ func installedEvents(installID string) []bool {
 	if err != nil {
 		return on
 	}
-	p, _ := install.FindPlugin(doc)
+	var p *install.Plugin
+	if loc, err := pluginLocations(); err == nil {
+		p, _ = install.FindPlugin(loc)
+	}
 	for i, e := range events {
 		present, _ := install.Present(doc, installID, e)
 		on[i] = present || p != nil && p.Enabled && slices.Contains(p.Declared, e)
