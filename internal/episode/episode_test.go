@@ -320,6 +320,7 @@ func TestActFailure_ARunIsOneEpisodeWithEveryFailure(t *testing.T) {
 // resolves only its own.
 func TestCheckRegression_TwoChecksOfOneKind(t *testing.T) {
 	s := newSession("/w")
+	s.read("/w/tests/test_a.py")
 	s.exec("pytest tests/test_a.py", "1 passed", true)
 	s.exec("pytest tests/test_b.py", "1 passed", true)
 	s.edit("/w/app/core.py", "x", "y")
@@ -347,10 +348,12 @@ func TestCheckRegression_TwoChecksOfOneKind(t *testing.T) {
 // file is the same kind of act, and its pass resolves the failure.
 func TestActFailure_ANarrowedRerunIsARerun(t *testing.T) {
 	s := newSession("/w")
+	s.read("/w/tests/test_x.py")
 	s.exec("pytest", "E   ModuleNotFoundError: No module named 'app'", false)
 	pass := s.exec("pytest tests/test_x.py", "1 passed", true)
 	es := only(t, Detect(s.steps, Options{}), ActFailure)
-	if len(es) != 1 || es[0].To != pass || es[0].Resolution == nil || !reflect.DeepEqual(es[0].Resolution.Added, []string{"tests/test_x.py"}) {
+	if len(es) != 1 || es[0].To != pass || es[0].Resolution == nil || !reflect.DeepEqual(es[0].Resolution.Added, []string{"tests/test_x.py"}) ||
+		!reflect.DeepEqual(view(s.steps, "").acts[2].paths, []string{"tests/test_x.py"}) {
 		t.Errorf("failures %+v", es)
 	}
 }
@@ -365,6 +368,7 @@ func TestActFailure_ASwitchedTargetIsNoRerun(t *testing.T) {
 		{"pytest tests/test_a.py", "pytest tests/test_b.py"},
 	} {
 		s := newSession("/w")
+		s.read("/w/tests/conftest.py") // the session knows tests/ as a directory
 		s.exec(pair[0], "E   assert the value came back wrong", false)
 		s.exec(pair[1], "1 passed", true)
 		if es := Detect(s.steps, Options{}); len(es) != 0 {
@@ -390,14 +394,16 @@ func TestActFailure_ARerunNarrowedToOneTestOrPackage(t *testing.T) {
 		{"go test ./internal/...", "go test ./internal/episode"},
 	} {
 		s := newSession("/w")
+		s.read("/w/tests/test_a.py")
 		s.exec(pair[0], "E   assert the value came back wrong", false)
 		pass := s.exec(pair[1], "1 passed", true)
 		es := only(t, Detect(s.steps, Options{}), ActFailure)
-		if len(es) != 1 || es[0].To != pass {
+		if len(es) != 1 || es[0].To != pass || len(es[0].Key.Scope.Dir) == 0 {
 			t.Errorf("%q then %q: %+v", pair[0], pair[1], es)
 		}
 	}
 	s := newSession("/w")
+	s.read("/w/tests/test_a.py")
 	s.exec("pytest tests/test_a.py::test_one", "E   assert the value came back wrong", false)
 	s.exec("pytest tests/test_a.py::test_one", "E   assert the value came back wrong", false)
 	if es := only(t, Detect(s.steps, Options{}), ActFailure); len(es) != 1 || es[0].Key.Scope != (Scope{Dir: "tests", Ext: ".py"}) {
@@ -485,10 +491,12 @@ func TestCorrection_AQueuedPromptDeliveredAgainIsReadOnce(t *testing.T) {
 }
 
 // TestCorrection_AQuotedMessageIsNoScope: quoted text in a command, such as a
-// commit message holding a slash, is not a path in the key.
+// commit message holding a slash, is not a path in the key, even when it
+// starts with a directory the session knows.
 func TestCorrection_AQuotedMessageIsNoScope(t *testing.T) {
 	s := newSession("/w")
-	id := s.call(trace.CallStep{Tool: "shell", Class: trace.ActExec, Command: `git commit -m "update auth/login flow"`})
+	s.read("/w/auth/login.go")
+	id := s.call(trace.CallStep{Tool: "shell", Class: trace.ActExec, Command: `git commit -m "auth/login: update the flow"`})
 	s.result(id, trace.ResultStep{Failed: true, Denied: trace.DeniedByRule})
 	es := only(t, Detect(s.steps, Options{}), Correction)
 	if len(es) != 1 || es[0].Key.Scope != (Scope{}) {
