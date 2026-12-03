@@ -25,8 +25,8 @@ m("LU-1 a line with no cd is recorded unread", H,
   "return s, shape.CWDDigest(key, physical), true",
   "TestLU1_|TestH155_")
 m("LU-1 Capture drops the bit", H,
-  "decl.Shape, decl.CWDDigest, decl.LocationUnread, own = locate(",
-  "decl.Shape, decl.CWDDigest, _, own = locate(",
+  "decl.Shape, decl.CWDDigest, decl.LocationUnread, own = locateIn(",
+  "decl.Shape, decl.CWDDigest, _, own = locateIn(",
   "TestLU1_|TestH155_")
 m("LU-1 the key is written when false", R,
   "`json:\"location_unread,omitempty\"`",
@@ -37,7 +37,7 @@ m("LU-1 the key is renamed", R,
   "`json:\"location_not_read,omitempty\"`",
   "TestLU1_TheBitIsOmitted")
 m("LU-1 the call version stays at 8", K,
-  "const CallSchemaVersion = 11",
+  "const CallSchemaVersion = 12",
   "const CallSchemaVersion = 8",
   "TestREC1_|TestAcceptsKind")
 m("LU-1 the report counts every uncredited run", A,

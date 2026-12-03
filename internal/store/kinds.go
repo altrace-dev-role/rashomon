@@ -15,11 +15,12 @@ const EventSchemaVersion = 5
 // (D229), at 9 location_unread on the declaration (5.14b), at 10 launch
 // and probe_only on the declaration (LAUNCH-ANY1, #52), and at 11
 // tree_state, call_state, tree_skipped and gate_counts on the execution and
-// after_run under the declaration's shape (STORE-SCHEMA11). A new key gets a
+// after_run under the declaration's shape (STORE-SCHEMA11), and at 12
+// start_shown on the declaration (rulings 129, 130 and 133). A new key gets a
 // version of its own and never joins an existing one, whose records are
 // already on disk without it (D11). SchemaVersion is the same number under
 // the name the writers use.
-const CallSchemaVersion = 11
+const CallSchemaVersion = 12
 
 // The record kinds introduced at 1.2.0. There is no steer kind (ED-1):
 // STEER's lines live in their own side file, runs/<dir>/steer.ndjson.

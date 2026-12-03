@@ -160,8 +160,8 @@ func TestH52_TheDeclarationRecordsAProbe(t *testing.T) {
 			v = "absent"
 		}
 		got = append(got, v)
-		if sv := d.fields["schema_version"]; sv != float64(11) {
-			t.Errorf("declaration written at schema_version %v, want 11", sv)
+		if sv := d.fields["schema_version"]; sv != float64(12) {
+			t.Errorf("declaration written at schema_version %v, want 12", sv)
 		}
 	}
 	if len(got) != 2 || got[0] != true || got[1] != "absent" {

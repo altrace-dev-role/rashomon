@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
@@ -66,7 +67,8 @@ type call struct {
 	// equals in the other; "" is a location not known.
 	loc string
 	// line is the Bash call's command line, which withLines records on its
-	// declaration; the builder itself ignores it.
+	// declaration; the builder reads it only for start_shown's leading steps
+	// (noLeadingStep).
 	line string
 	// agent is the subagent the call ran in: AgentID, with AgentType beside it,
 	// both present only inside a subagent call (record.go, Declaration); ""
@@ -117,6 +119,34 @@ func (c call) marks(added, removed map[string]int) call {
 	return c
 }
 
+// noLeadingStep reports that a call literal starts where it was called, the
+// part of start_shown (rulings 129 and 134 item 3) the builder can answer
+// without a disk: no leading cd or pushd step, read or not. A literal with no
+// line is one command, never a list, except where its location is an unread
+// fold's ("u:"), which only a leading step the hook did not read makes. A
+// line is read as the hook reads it, shape.DeriveWithDirs, and a step there
+// leaves the key off: the builder stats no directory (startsWhereCalled).
+func noLeadingStep(line, loc string) bool {
+	if strings.HasPrefix(loc, "u:") {
+		return false
+	}
+	if line == "" {
+		return true
+	}
+	input, err := json.Marshal(map[string]string{"command": line})
+	if err != nil {
+		return false
+	}
+	_, _, dirs := shape.DeriveWithDirs("Bash", input, dgKey)
+	return startsWhereCalled(dirs)
+}
+
+// startsWhereCalled reports a line with no leading cd or pushd step, read or
+// unread, by shape.DeriveWithDirs's Dirs.
+func startsWhereCalled(dirs shape.Dirs) bool {
+	return len(dirs.Leading) == 0 && dirs.Unread == ""
+}
+
 // runOf is runOfSession for the session "s1", the one most tests need.
 func runOf(t testing.TB, calls ...call) *store.Run {
 	t.Helper()
@@ -151,6 +181,7 @@ func runOf(t testing.TB, calls ...call) *store.Run {
 //   - The session id is its own run directory name (the store's DirName method, over segment): the builder does not digest. DirName reads no Store field (store.go:453, segment), which is what lets a zero Store answer; no test pins that.
 //   - A location is "", or "d:" or "u:" and a name: the two digest domains hook.Locate writes, on any tool, since it locates every call.
 //   - From call schema 10 a Bash call's launch bit is its program's reading (shape.RecordedLaunch), as the hook's is for a line of that one program: a call literal is one command, never a list (LAUNCH-ANY1).
+//   - From call schema 12 a Bash call carries start_shown where the hook's write condition holds (shape.StartShownApplies: a runner kind) and the line has no leading cd or pushd step (noLeadingStep): the builder stats no directory, so a line with one reads as one whose directory the hook could not enter, an under-claim (rulings 129, 130 and 134 item 3).
 //   - The run carries one coverage record, PhasePost and verified, as a hook writes one when its entry and its probe both resolve (hook.BuildCoverage); every real run has one. A test that needs others sets r.Coverage.
 //
 // The cap functions guarantee caps and nothing else. The derived fields
@@ -335,6 +366,10 @@ func runOfSession(t testing.TB, sessionID string, calls ...call) *store.Run {
 				k := c.kind
 				d.Shape.RunnerKind = &k
 			}
+		}
+		if c.tool == "Bash" && schema >= store.StartShownSchemaVersion {
+			// The hook's write condition, then the start: see noLeadingStep.
+			d.StartShown = shape.StartShownApplies(d.Shape.RunnerKind) && noLeadingStep(c.line, c.loc)
 		}
 		if c.tool == "Edit" || c.tool == "Write" {
 			p := c.paths[0]

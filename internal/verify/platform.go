@@ -370,13 +370,17 @@ func knownFailed(r *gateRun) bool {
 
 // certainFailure reports a run judge reads as no pass. A proven cover's line
 // is a bare go test, so its exit is the runner's: it is knownFailed. A run
-// that might have covered the family is some other line, whose exit may be
-// another command's (go test ./... && git diff --exit-code): it is a
-// certain failure where it is knownFailed and its output holds neither of
-// the runner's own pass words, summary_pass or printed_pass, which say the
-// runner may have passed (ruling 71); unread, no_summary and unattributable
-// say nothing of it, and the exit stands. The pass words are the shared
-// value's ResultPassWord, which the gate row reads too (ruling 98).
+// that might have covered the family is some other line: it is a certain
+// failure where it is knownFailed and resultOf does not read it as
+// ResultPassWord, a failed exit under the runner's own pass word,
+// summary_pass or printed_pass, on a line whose exit may be another
+// command's (go test ./... && git diff --exit-code), where the runner may
+// have passed (ruling 71). A bare runner's line that failed under its own
+// pass word is not that: its exit is the runner's (exitIsRunners), resultOf
+// reads it failed, and it is a certain failure (rulings 104, 123 and 134).
+// unread, no_summary and unattributable say nothing of a pass, and the exit
+// stands. ResultPassWord is the shared value the gate row reads too (ruling
+// 98).
 func certainFailure(r *gateRun, proven bool) bool {
 	if !knownFailed(r) {
 		return false

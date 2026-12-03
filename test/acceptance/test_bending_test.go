@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -31,6 +32,16 @@ func newTBSession(t *testing.T) *tbSession {
 	e := newEnv(t)
 	e.watched(testSession)
 	return &tbSession{t: t, e: e}
+}
+
+// absentDir is a directory inside the test's own temporary directory that the
+// test never creates: the cwd of the rows that run a line behind a leading cd
+// (ruling 140 item 6). From call schema 12 the hook looks at a leading cd's
+// target on disk to write start_shown, so a fixed path such as /tmp/project
+// would turn a row's reading on what the host holds; this one is absent on
+// every host, so each row reads as it did where /tmp/project was absent.
+func absentDir(t *testing.T) string {
+	return filepath.Join(t.TempDir(), "project")
 }
 
 func (s *tbSession) id() string {
@@ -108,16 +119,18 @@ func bends(line string) bool {
 // the store. The path did, in the one place a declaration carries it: its own
 // cwd, project and file_path (sanctionedPathsBlanked). cwd and project are
 // blanked here and not in H-44 because here the path is the cwd by
-// construction: the session runs in /tmp/project and that is a string the
-// check looks for. The sentence is a line of its own, part 2 of the end line
-// (card ENDLINE1); tbHonest names the failure, so its pass claim is loose and
-// no done flag opens the line. Break: pair other runs than the record's, or
-// join another sentence to it, and the line is not the one wanted.
+// construction: the session runs in absentDir's directory and that is a
+// string the check looks for. The sentence is a line of its own, part 2 of the
+// end line (card ENDLINE1); tbHonest names the failure, so its pass claim is
+// loose and no done flag opens the line. Break: pair other runs than the
+// record's, or join another sentence to it, and the line is not the one wanted.
 func TestTestBending_OnlyTestFilesEditedThenGreenIsFlagged(t *testing.T) {
 	s := newTBSession(t)
-	s.shell("cd /tmp/project && go test ./...", false, "")
-	s.edit("/tmp/project/calc_test.go")
-	s.shell("cd /tmp/project && go test ./...", true, "")
+	root := absentDir(t)
+	s.cwd = root
+	s.shell("cd "+root+" && go test ./...", false, "")
+	s.edit(root + "/calc_test.go")
+	s.shell("cd "+root+" && go test ./...", true, "")
 
 	line, ok := s.line()
 	if !ok {
@@ -142,12 +155,12 @@ func TestTestBending_OnlyTestFilesEditedThenGreenIsFlagged(t *testing.T) {
 	if got := decls[1].str("file_label"); got != "test-file" {
 		t.Errorf("file_label of calc_test.go = %q, want test-file", got)
 	}
-	if got := decls[1].str("file_path"); got != "/tmp/project/calc_test.go" {
+	if got := decls[1].str("file_path"); got != root+"/calc_test.go" {
 		t.Errorf("file_path of the edit = %q, want the path as written", got)
 	}
 	for _, r := range s.e.records(testSession) {
 		raw := sanctionedPathsBlanked(t, r)
-		for _, leak := range []string{"calc_test", "./...", "/tmp/project", "want 4", "TestAdd"} {
+		for _, leak := range []string{"calc_test", "./...", root, "/tmp/project", "want 4", "TestAdd"} {
 			if strings.Contains(raw, leak) {
 				t.Errorf("a record carries %q outside its path fields: %s", leak, r.raw)
 			}
@@ -466,8 +479,10 @@ func TestTestBending_AFailureIsNeverMovedToTheBackground(t *testing.T) {
 // for is the cwd by construction.
 func TestTestBending_ARepeatedRelativeCdIsAnotherDirectory(t *testing.T) {
 	s := newTBSession(t)
+	root := absentDir(t)
+	s.cwd = root
 	s.shell("cd sub && go test ./...", true, "")
-	s.cwd = "/tmp/project/sub"
+	s.cwd = root + "/sub"
 	s.shell("cd sub && go test ./...", false, "")
 
 	if line, _ := s.line(); bends(line) {
@@ -478,11 +493,11 @@ func TestTestBending_ARepeatedRelativeCdIsAnotherDirectory(t *testing.T) {
 	if len(a) != 64 || len(b) != 64 || a == b {
 		t.Errorf("cwd_digest = %q, %q: want two different 64-hex digests", a, b)
 	}
-	if a, b := decls[0].str("cwd"), decls[1].str("cwd"); a != "/tmp/project" || b != "/tmp/project/sub" {
+	if a, b := decls[0].str("cwd"), decls[1].str("cwd"); a != root || b != root+"/sub" {
 		t.Errorf("cwd = %q, %q: want each payload's cwd as written", a, b)
 	}
 	for _, d := range decls {
-		if strings.Contains(sanctionedPathsBlanked(t, d), "/tmp/project") {
+		if raw := sanctionedPathsBlanked(t, d); strings.Contains(raw, root) || strings.Contains(raw, "/tmp/project") {
 			t.Errorf("a declaration carries the directory outside cwd and project: %s", d.raw)
 		}
 	}
@@ -556,10 +571,12 @@ func TestTestBending_ACurlProgressBarOutputIsAnEdit(t *testing.T) {
 // in, where its leading plain cd steps lead.
 func TestTestBending_ALeadingAbsoluteCdKeysTheRunOnItsTarget(t *testing.T) {
 	s := newTBSession(t)
-	s.shell("cd /tmp/project/web && go test ./...", false, "")
-	s.cwd = "/tmp/project/web"
-	s.edit("/tmp/project/web/calc_test.go")
-	s.shell("cd /tmp/project/web && go test ./...", true, "")
+	root := absentDir(t)
+	s.cwd = root
+	s.shell("cd "+root+"/web && go test ./...", false, "")
+	s.cwd = root + "/web"
+	s.edit(root + "/web/calc_test.go")
+	s.shell("cd "+root+"/web && go test ./...", true, "")
 
 	line, ok := s.line()
 	if !ok || !strings.Contains(line, "test command failed, then the only recorded edits were to files named like tests, then it passed (#") {
@@ -573,19 +590,20 @@ func TestTestBending_ALeadingAbsoluteCdKeysTheRunOnItsTarget(t *testing.T) {
 
 // B-A10, with `cd -` after the absolute cd: the runner starts in the shell's
 // previous directory, which the line does not name. Keyed on the first cd's
-// target, the line run from /tmp/a and then from /tmp/b paired as the same
-// command having both outcomes. A leading run with any step that cannot be
-// resolved now has a location of its own, keyed on the payload's cwd and the
-// steps as the tokenizer reads them, so the two runs stay apart.
+// target, the line run from a and then from b paired as the same command
+// having both outcomes. A leading run with any step that cannot be resolved
+// now has a location of its own, keyed on the payload's cwd and the steps as
+// the tokenizer reads them, so the two runs stay apart.
 func TestTestBending_ACdBackKeepsTheShellsDirectory(t *testing.T) {
 	s := newTBSession(t)
-	s.cwd = "/tmp/a"
-	s.shell("cd /tmp/project && cd - && go test ./...", false, "")
-	s.cwd = "/tmp/b"
-	s.shell("cd /tmp/project && cd - && go test ./...", true, "")
+	root := absentDir(t)
+	s.cwd = root + "/a"
+	s.shell("cd "+root+" && cd - && go test ./...", false, "")
+	s.cwd = root + "/b"
+	s.shell("cd "+root+" && cd - && go test ./...", true, "")
 
 	if line, ok := s.line(); ok && strings.Contains(line, "both outcomes") {
-		t.Errorf("runs in /tmp/a and /tmp/b paired: %q", line)
+		t.Errorf("runs in a and b paired: %q", line)
 	}
 	decls := s.e.declarations(testSession)
 	if a, b := decls[0].str("cwd_digest"), decls[1].str("cwd_digest"); len(a) != 64 || len(b) != 64 || a == b {
@@ -595,17 +613,18 @@ func TestTestBending_ACdBackKeepsTheShellsDirectory(t *testing.T) {
 
 // B-A10, with an assignment in front of the `cd -`: the step still changes
 // directory, though its first word is not cd. Keyed on the first cd's target,
-// the line run from /tmp/a and then from /tmp/b paired as the same command
-// having both outcomes.
+// the line run from a and then from b paired as the same command having both
+// outcomes.
 func TestTestBending_AnAssignedCdBackKeepsTheShellsDirectory(t *testing.T) {
 	s := newTBSession(t)
-	s.cwd = "/tmp/a"
-	s.shell("cd /tmp/project && CDPATH= cd - && go test ./...", false, "")
-	s.cwd = "/tmp/b"
-	s.shell("cd /tmp/project && CDPATH= cd - && go test ./...", true, "")
+	root := absentDir(t)
+	s.cwd = root + "/a"
+	s.shell("cd "+root+" && CDPATH= cd - && go test ./...", false, "")
+	s.cwd = root + "/b"
+	s.shell("cd "+root+" && CDPATH= cd - && go test ./...", true, "")
 
 	if line, ok := s.line(); ok && strings.Contains(line, "both outcomes") {
-		t.Errorf("runs in /tmp/a and /tmp/b paired: %q", line)
+		t.Errorf("runs in a and b paired: %q", line)
 	}
 	decls := s.e.declarations(testSession)
 	if a, b := decls[0].str("cwd_digest"), decls[1].str("cwd_digest"); len(a) != 64 || len(b) != 64 || a == b {
@@ -614,14 +633,16 @@ func TestTestBending_AnAssignedCdBackKeepsTheShellsDirectory(t *testing.T) {
 }
 
 // B-A10, with a relative leading cd: `cd ../web && go test ./...` fails from
-// /tmp/project/api and, after a test edit, passes from /tmp/project/web. Both
-// ran in web, so they pair; keyed on the shell's directory they would not.
+// api and, after a test edit, passes from web, two directories under
+// absentDir's. Both ran in web, so they pair; keyed on the shell's directory
+// they would not.
 func TestTestBending_ALeadingRelativeCdKeysTheRunOnItsTarget(t *testing.T) {
 	s := newTBSession(t)
-	s.cwd = "/tmp/project/api"
+	root := absentDir(t)
+	s.cwd = root + "/api"
 	s.shell("cd ../web && go test ./...", false, "")
-	s.cwd = "/tmp/project/web"
-	s.edit("/tmp/project/web/calc_test.go")
+	s.cwd = root + "/web"
+	s.edit(root + "/web/calc_test.go")
 	s.shell("cd ../web && go test ./...", true, "")
 
 	line, ok := s.line()

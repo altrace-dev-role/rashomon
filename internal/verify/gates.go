@@ -328,7 +328,11 @@ const (
 	// failing build red. A test runner that stopped before its summary at
 	// exit 1 or 2 reads so too, bare or behind a cd, since a failed cd before
 	// it exits 1 or 2 as well; any other exit but 126 and 127 is the
-	// runner's own (exitIsRunners; rulings 124 to 126).
+	// runner's own (exitIsRunners; rulings 124 to 126). From call schema 12
+	// a run of any other kind reads so too where its declaration does not
+	// show where its runner would start (startHides; rulings 129, 130 and
+	// 133), unless the runner's own words say it failed: cd MISSING && go
+	// build ./... stops at the cd, and the build never starts.
 	ResultNoRun
 )
 
@@ -338,11 +342,16 @@ const (
 // own (exitIsRunners) is never questioned: no other command on the line can
 // own it, so a pytest -q that printed its pass line and exited 1 stays red,
 // and so does cd tests && pytest whose conftest broke at exit 4 (ruling 104,
-// the bare-runner card; rulings 123 to 126).
+// the bare-runner card; rulings 123 to 126). A run whose declaration does
+// not show where its runner would start (startHidden) is questioned before
+// both, unless the runner said in its own words that it failed (rulings
+// 129, 130 and 133).
 func resultOf(r *gateRun) RunResult {
 	switch {
 	case !failed(r):
 		return ResultNone
+	case r.MaskedByBits.startHidden() && !failedByWord(r):
+		return ResultNoRun
 	case r.Output == nil, r.MaskedByBits.runnersExit():
 		return ResultFailed
 	case r.Output.Kind == outSummaryPass || r.Output.Kind == outPrintedPass:
@@ -351,6 +360,15 @@ func resultOf(r *gateRun) RunResult {
 		return ResultNoRun
 	}
 	return ResultFailed
+}
+
+// failedByWord: r's output says it failed in the runner's own words, a
+// failing summary, a fail line or, where its status was read from the
+// output, a printed failing status. Only a word the runner printed: the
+// runner started, so no step before it stopped the line.
+func failedByWord(r *gateRun) bool {
+	return r.Output != nil && (r.Output.Kind == outSummaryFail || r.Output.Kind == outFailLine ||
+		r.FromPrinted && r.Output.Kind == outPrintedFail)
 }
 
 // questioned: the run failed by its exit and the record questions whose exit

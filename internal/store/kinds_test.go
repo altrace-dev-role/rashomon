@@ -10,7 +10,7 @@ import (
 // names list in the technical spec. A kind added without a version, or a
 // version moved, is a contract change and shows up here.
 var frozenKindVersions = map[string]int{
-	"declaration": 11, "execution": 11, "terminal": 11,
+	"declaration": 12, "execution": 12, "terminal": 12,
 	"coverage": 3, "gap": 3,
 	"session": 5, "prompt": 5, "turn_end": 5, "turn_cost": 5, "human": 5, "subagent": 5,
 	"batch": 5, "task": 5, "compact": 5, "instructions": 5, "model": 5,
@@ -99,7 +99,7 @@ func TestREC1_WriterStampsTheCallKindsAtEleven(t *testing.T) {
 	if FlushFailedSchemaVersion != 5 {
 		t.Errorf("FlushFailedSchemaVersion = %d; REC-34's flush_failed marker is written at 5", FlushFailedSchemaVersion)
 	}
-	if CallSchemaVersion != 11 || EventSchemaVersion != 5 || SessionSchemaVersion != 3 {
+	if CallSchemaVersion != 12 || EventSchemaVersion != 5 || SessionSchemaVersion != 3 {
 		t.Errorf("version constants moved: call %d event %d session %d", CallSchemaVersion, EventSchemaVersion, SessionSchemaVersion)
 	}
 }

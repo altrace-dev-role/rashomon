@@ -100,6 +100,12 @@ const SchemaVersion = CallSchemaVersion
 // line's first program (shape.RecordedLaunch).
 const LaunchSchemaVersion = 10
 
+// StartShownSchemaVersion is the call schema from which a declaration carries
+// start_shown (rulings 129, 130 and 133): from it an absent key on a line the
+// hook took as a runner's says the hook did not see where that line would
+// start; before it the key does not exist and says nothing.
+const StartShownSchemaVersion = 12
+
 // FlushFailedSchemaVersion is the version the flush_failed marker is written
 // at (REC-34). A literal, not SchemaVersion: the two are independent facts
 // (one about ordinary call records, one about a single marker type) and
@@ -354,6 +360,20 @@ type Declaration struct {
 	// false, so its probe counts as any failure does. A fact about the
 	// words, never a word of the command.
 	Probe bool `json:"probe_only,omitempty"`
+
+	// StartShown is one bit (v12, rulings 129, 130 and 133): the hook
+	// recorded a runner kind for the line (shape.StartShownApplies, the one
+	// write condition the reader asks too) and saw where that runner would
+	// start: no leading cd or pushd step, or each such step read and its
+	// directory one this user could enter when the hook looked, just before
+	// the line ran. Absent everywhere else: a line no runner names, a step
+	// not read, a directory not entered, and the two unknowns of the fold, a
+	// relative step with no cwd and a fold past shape.MaxLeadingCd. Omitted
+	// when false, as Launch is, so it costs its bytes only on a runner's line
+	// whose start was seen. A reader asks the write condition before it reads
+	// an absence, and a record before v12 has no such key and says nothing.
+	// No path and never a word of the command.
+	StartShown bool `json:"start_shown,omitempty"`
 
 	// HostSource says where each entry of Hosts came from, positionally (v3).
 	// "structured" is a host read from a field whose value is a URL, so the

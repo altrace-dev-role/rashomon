@@ -188,7 +188,11 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	// names for itself, where locate reads one.
 	physical := baseline.Resolve(p.CWD)
 	var own string
-	decl.Shape, decl.CWDDigest, decl.LocationUnread, own = locate(h.st.Key(), p.ToolName, p.ToolInput, p.CWD, physical)
+	// One read of the line serves the location and start_shown: the fold's
+	// steps (dirs.Leading) are what startShown enters.
+	derived, _, dirs := shape.DeriveWithDirs(p.ToolName, p.ToolInput, h.st.Key())
+	decl.Shape, decl.CWDDigest, decl.LocationUnread, own = locateIn(h.st.Key(), derived, dirs, p.CWD, physical)
+	decl.StartShown = shape.StartShownApplies(decl.Shape.RunnerKind) && startShown(p.CWD, dirs)
 	decl.Launch = decl.Shape.Launch
 	decl.Probe = decl.Shape.Probe
 	decl.Writer = Writer
@@ -402,6 +406,13 @@ func Locate(key []byte, toolName string, toolInput json.RawMessage, cwd string) 
 // (shape.Dirs.Later): two roots in one line are not one project.
 func locate(key []byte, toolName string, toolInput json.RawMessage, cwd, physical string) (shape.Shape, string, bool, string) {
 	s, _, d := shape.DeriveWithDirs(toolName, toolInput, key)
+	return locateIn(key, s, d, cwd, physical)
+}
+
+// locateIn is locate past its read of the line: s and d are
+// shape.DeriveWithDirs's, which Capture makes once and also hands to
+// startShown, so the line is read no more often than before (RES-9).
+func locateIn(key []byte, s shape.Shape, d shape.Dirs, cwd, physical string) (shape.Shape, string, bool, string) {
 	dirs, unread := d.Leading, d.Unread
 	if unread != "" {
 		if cwd == "" {

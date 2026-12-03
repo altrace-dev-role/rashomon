@@ -14,6 +14,7 @@ import (
 type brRow struct {
 	name    string
 	prog    string // the line's program and runner, and the output's parser
+	line    string // the command line; "" is one command with no leading step
 	class   string // "" is shape.VerbTest
 	outcome string // "" is store.ExecFailed
 	exit    int    // 0: the failure carries no code (ExitCode nil)
@@ -34,7 +35,7 @@ func (r brRow) record(t *testing.T) *store.Run {
 		outcome = store.ExecFailed
 	}
 	c := gateCall(1, r.prog, outcome)
-	c.prog, c.exit, c.schema = r.prog, r.exit, r.schema
+	c.prog, c.line, c.exit, c.schema = r.prog, r.line, r.exit, r.schema
 	if r.class != "" {
 		c.class = r.class
 	}
@@ -51,7 +52,10 @@ func (r brRow) record(t *testing.T) *store.Run {
 // an exit a failed cd or pushd never gives (not 1 or 2) on a declaration at
 // call schema 9 or later whose cd steps were read. Exits 126 and 127 come
 // before both parts: the runner never started. Every other failed call reads
-// as the 84 and 85 commit reads it. Break: drop the 126 and 127 comparison,
+// as the 84 and 85 commit reads it. The two rows whose exit a failed cd also
+// gives run behind cd sub, the line their names speak of; the bare line at
+// call schema 12 keeps its red by start_shown, pinned in TestSS4_ (ruling 140
+// item 3). Break: drop the 126 and 127 comparison,
 // move it below part (ii), take exit 2 or 1 in, drop the schema floor or the
 // location_unread test, or let a line of another class or a rewritten line
 // carry the bit.
@@ -66,9 +70,9 @@ func TestBR1_ARunnersOwnExitKeepsItsRed(t *testing.T) {
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
 		{name: "pytest exit 4, location unread (an unguarded cd DIR;)", prog: "pytest", exit: 4, kind: outNoSummary, unread: true,
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
-		{name: "pytest exit 2, no summary (a failed cd in dash)", prog: "pytest", exit: 2, kind: outNoSummary,
+		{name: "pytest exit 2, no summary (a failed cd in dash)", prog: "pytest", line: "cd sub && pytest", exit: 2, kind: outNoSummary,
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
-		{name: "go exit 1, no summary (ruling 124)", prog: "go", exit: 1, kind: outNoSummary,
+		{name: "go exit 1, no summary (ruling 124)", prog: "go", line: "cd sub && go test ./...", exit: 1, kind: outNoSummary,
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},
 		{name: "failure with no code, no summary", prog: "go", kind: outNoSummary,
 			result: ResultNoRun, state: Unknown, reason: OutcomeUnknown},

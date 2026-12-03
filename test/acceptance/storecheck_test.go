@@ -282,6 +282,18 @@ func recordProblems(where string, fields map[string]any, spec storeFile) []strin
 			}
 		}
 	}
+	// start_shown (call schema 12, rulings 129 and 130) is on no record below
+	// 12, and only on a declaration whose shape names a runner kind, the
+	// key's write condition (shape.StartShownApplies): a reader takes its
+	// absence as a start not seen only where that condition held.
+	if typ == "declaration" && paths["start_shown"] {
+		if v, _ := fields["schema_version"].(float64); v < 12 {
+			out = append(out, fmt.Sprintf("%s: the declaration at schema %v carries start_shown, a key of schema 12", where, v))
+		}
+		if pair["runner_kind"] == nil {
+			out = append(out, fmt.Sprintf("%s: start_shown on a declaration whose shape names no runner kind", where))
+		}
+	}
 	return out
 }
 
