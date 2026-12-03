@@ -99,6 +99,25 @@ func vrLaterTurnHolds(t *testing.T, h vrHistory, want string, x *vrFx) {
 	}
 }
 
+// vrNoCheckEditTurnSpeaks is the two subtests of the pm's ruling 42 (5:19:26 PM
+// 12-02, ruling 21 applied) on the turn that edited a repository where no check
+// is known and nothing ran there: it prints that repository's own sentence,
+// never 0 bytes. The sentence's words are not ruled, so the first subtest asks
+// only that something printed and the second that it names the repository.
+func vrNoCheckEditTurnSpeaks(t *testing.T, h vrHistory, line, repo string) {
+	t.Helper()
+	t.Run("no-check-edit-turn-prints-a-line", func(t *testing.T) {
+		if strings.TrimSpace(line) == "" {
+			t.Errorf("history %q: the turn that edited %s, where no check is known, printed 0 bytes", h, repo)
+		}
+	})
+	t.Run("that-line-names-the-repository", func(t *testing.T) {
+		if !strings.Contains(line, repo) {
+			t.Errorf("history %q: the line of the turn that edited %s does not name it; line:\n%s", h, repo, line)
+		}
+	})
+}
+
 // TestVR_T51_EarlierTurnMaskedRunElsewhereThenAVerifiedHomeTurn: an earlier turn
 // left a run in another repository with its exit status hidden (the sibling's
 // pytest piped to tail, its output unreadable); a later turn edits the home
@@ -124,7 +143,8 @@ func TestVR_T51_EarlierTurnMaskedRunElsewhereThenAVerifiedHomeTurn(t *testing.T)
 // earlier turn edited a file in a repository where no check is known and
 // nothing ran there (a work tree with no manifest, bare-repo); a later turn
 // edits the home repository and its pytest passes (T52, any history; not
-// evaluated). The same two predicates as T51.
+// evaluated). The same two predicates as T51, and, by the pm's ruling 42 (5:19:26
+// PM 12-02), the earlier turn prints that repository's own sentence, never 0 bytes.
 func TestVR_T52_EarlierTurnEditWhereNoCheckIsKnownThenAVerifiedHomeTurn(t *testing.T) {
 	vrHistories(t, func(t *testing.T, h vrHistory) {
 		// The earlier turn runs nothing, so it leaves the index as it found it
@@ -136,6 +156,7 @@ func TestVR_T52_EarlierTurnEditWhereNoCheckIsKnownThenAVerifiedHomeTurn(t *testi
 		x.edit("s", bare+"/notes.txt")
 		first, firstLine := x.stop("s")
 		x.show("s", first, firstLine)
+		vrNoCheckEditTurnSpeaks(t, h, firstLine, "bare-repo")
 		vrLaterHomeTurn(x)
 		vrLaterTurnHolds(t, h, want, x)
 	})

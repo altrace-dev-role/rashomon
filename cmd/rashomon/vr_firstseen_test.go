@@ -112,6 +112,14 @@ func vrSiblingHistoryHome(t *testing.T, python bool) *vrFx {
 // session a home edit, then a home command seen for the first time fails
 // (T35, FAILS today if the index takes the sibling's family as the
 // established one): the failed home run is named, never the no-gate line.
+//
+// The table's ruling 36 makes the row two cases, one subtest per predicate.
+// Case 1, the home holds a Python manifest: the failed run is named on the line
+// beside the inferred check's not-run state, and the no-gate line never prints
+// (fails today). Case 2, the home holds no manifest: the failed run is named and
+// the no-gate line never prints. Nothing is asserted on the words that follow
+// the failed run's clause in case 2 until the withdrawn "advisory only" wording
+// is replaced (ruling 15).
 func TestVR_T35_FirstSeenHomeFailsWithSiblingHistory(t *testing.T) {
 	for _, python := range []bool{false, true} {
 		name := "home=no-manifest"
@@ -135,6 +143,15 @@ func TestVR_T35_FirstSeenHomeFailsWithSiblingHistory(t *testing.T) {
 					t.Errorf("the end line is the no-gate line although a home run failed; line:\n%s", line)
 				}
 			})
+			if python {
+				// Beside the failed run, the line keeps the inferred check's own
+				// state: pytest was not run after the edit.
+				t.Run("inferred-check-not-run-state-beside-it", func(t *testing.T) {
+					if !strings.Contains(line, "pytest") || !strings.Contains(line, "not run") {
+						t.Errorf("the end line does not keep the inferred check's not-run state (pytest not run); line:\n%s", line)
+					}
+				})
+			}
 		})
 	}
 }
@@ -159,7 +176,21 @@ func TestVR_T45_FirstSeenLintMaskedAfterPass(t *testing.T) {
 		}
 		lines[h] = strings.ReplaceAll(line, x.cwd, "HOME")
 	}
-	if lines[vrNone] != lines[vrHome] {
-		t.Errorf("a first-seen lint command with its status hidden: want the same line on both histories; none:\n%s\nhome established:\n%s", lines[vrNone], lines[vrHome])
+	t.Run("same-line-on-both-histories", func(t *testing.T) {
+		if lines[vrNone] != lines[vrHome] {
+			t.Errorf("a first-seen lint command with its status hidden: want the same line on both histories; none:\n%s\nhome established:\n%s", lines[vrNone], lines[vrHome])
+		}
+	})
+	// Ruling 37: so that a later commit cannot settle on the wrong line, the
+	// line both histories print credits the pytest pass by name. By the end
+	// state of ruling 17 that line is "verified - pytest passed after the
+	// last edit." (derived from the ruling's words; nothing is built).
+	for _, h := range []vrHistory{vrNone, vrHome} {
+		t.Run("line-credits-the-pytest-pass-by-name-history-"+strings.ReplaceAll(string(h), " ", "-"), func(t *testing.T) {
+			line := lines[h]
+			if !vrSaysVerified(line) || !strings.Contains(line, "pytest") || !strings.Contains(line, "passed") {
+				t.Errorf("history %q: the end line does not credit the pytest pass by name; line:\n%s", string(h), line)
+			}
+		})
 	}
 }
