@@ -126,9 +126,11 @@ func TestNormalizeOrigin_DriveLetterReadsAsAHost(t *testing.T) {
 // delimiter (/ ? # @ : or a space) leaves no byte of itself in the id, in the
 // scheme, scp-like and bare forms. A marker on each side of the delimiter,
 // inside the secret, appears neither in NormalizeOrigin's result nor in
-// RepoID's over a real .git/config (the url written as git writes it,
-// gitWrites), and no result holds an @; a refused url
-// ("") gives the path form. Each of the 30 results is one of two:
+// RepoID's over a real .git/config, the url written there as it stands and
+// as git writes it (gitWrites), and no result holds an @; a refused url
+// ("") gives the path form. Written as it stands, the # delimiter starts a
+// comment that git cuts with the @ in it, and RepoID reads no origin
+// (originURL). Each of the 60 results is one of two:
 // the host and path, host.example/org/repo, or "", so a result that holds
 // neither marker nor @ and is still not the host and path (a user name kept
 // with no marker in it, the host alone) fails too. The control: each form
@@ -151,27 +153,29 @@ func TestNormalizeOrigin_KeepsNoUserPart(t *testing.T) {
 			t.Errorf("control, %s: a plain secret reads %q; want %q", f.name, got, f.plain)
 		}
 		for _, d := range delims {
-			url := strings.Replace(f.url, "SECRET", left+d+right, 1)
-			dir := t.TempDir()
-			put(t, filepath.Join(dir, ".git", "config"), "[remote \"origin\"]\n\turl = "+gitWrites(url)+"\n")
-			norm := NormalizeOrigin(url)
-			if norm != "" && norm != "host.example/org/repo" {
-				t.Errorf("%s, delimiter %q: NormalizeOrigin(%q) = %q; want host.example/org/repo or \"\"", f.name, d, url, norm)
-			}
-			rid, eph := RepoID(dir)
-			for what, got := range map[string]string{"NormalizeOrigin": norm, "RepoID": rid} {
-				low := strings.ToLower(got)
-				if strings.Contains(low, left) || strings.Contains(low, right) || strings.Contains(got, "@") {
-					t.Errorf("%s, delimiter %q: %s of %q = %q keeps the user part", f.name, d, what, url, got)
+			for _, write := range []func(string) string{func(u string) string { return u }, gitWrites} {
+				url := strings.Replace(f.url, "SECRET", left+d+right, 1)
+				dir := t.TempDir()
+				put(t, filepath.Join(dir, ".git", "config"), "[remote \"origin\"]\n\turl = "+write(url)+"\n")
+				norm := NormalizeOrigin(url)
+				if norm != "" && norm != "host.example/org/repo" {
+					t.Errorf("%s, delimiter %q: NormalizeOrigin(%q) = %q; want host.example/org/repo or \"\"", f.name, d, url, norm)
 				}
+				rid, eph := RepoID(dir)
+				for what, got := range map[string]string{"NormalizeOrigin": norm, "RepoID": rid} {
+					low := strings.ToLower(got)
+					if strings.Contains(low, left) || strings.Contains(low, right) || strings.Contains(got, "@") {
+						t.Errorf("%s, delimiter %q: %s of %q = %q keeps the user part", f.name, d, what, url, got)
+					}
+				}
+				if norm != "" && (rid != norm || eph) || norm == "" && (!eph || !strings.HasPrefix(rid, "path:")) {
+					t.Errorf("%s, delimiter %q: RepoID = %q, %v; want %q, false, or the path form where it is refused", f.name, d, rid, eph, norm)
+				}
+				n++
 			}
-			if norm != "" && (rid != norm || eph) || norm == "" && (!eph || !strings.HasPrefix(rid, "path:")) {
-				t.Errorf("%s, delimiter %q: RepoID = %q, %v; want %q, false, or the path form where it is refused", f.name, d, rid, eph, norm)
-			}
-			n++
 		}
 	}
-	if want := len(forms) * len(delims); n != want {
+	if want := 2 * len(forms) * len(delims); n != want {
 		t.Fatalf("the table ran %d urls; want %d", n, want)
 	}
 }

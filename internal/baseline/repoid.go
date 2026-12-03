@@ -172,7 +172,11 @@ func readGitFile(p string) ([]byte, error) {
 // repository, no config or no such remote; an error for a refused read of
 // the pointer, commondir or config (readGitFile). The config is read as git
 // reads it (configValue), and include and includeIf directives are not
-// followed.
+// followed. false too when an unquoted ; or # comment cut from the url's own
+// line or lines held an @ (configValueCut): a hand-written url whose user
+// name or password holds that byte is cut there by git, and the part kept
+// would put the secret's first bytes in the id, out of NormalizeOrigin's
+// reach, since the @ it looks for went with the comment.
 func originURL(key string) (string, bool, error) {
 	_, common, err := GitDirsErr(key)
 	switch {
@@ -188,7 +192,10 @@ func originURL(key string) (string, bool, error) {
 	case err != nil:
 		return "", false, err
 	}
-	url, ok := configValue(string(b), "remote.origin.url")
+	url, cutAt, ok := configValueCut(string(b), "remote.origin.url")
+	if cutAt {
+		return "", false, nil
+	}
 	return url, ok, nil
 }
 
@@ -208,7 +215,8 @@ func originURL(key string) (string, bool, error) {
 // form. Such an @ may end a user name or password holding that delimiter,
 // which would otherwise be read as the host or the path. So the result
 // never holds an @, and in the two host forms no byte from before the url's
-// last @ (TestNormalizeOrigin_KeepsNoUserPart).
+// last @ (TestNormalizeOrigin_KeepsNoUserPart). A url read from a config
+// whose cut comment held the @ never reaches it (originURL).
 func NormalizeOrigin(url string) string {
 	whole := strings.TrimSpace(url)
 	s := whole

@@ -15,13 +15,20 @@ import "strings"
 // a variable name that does not start with a letter, an unknown escape, a
 // quote left open), since then git reads no value at all.
 func configValue(text, name string) (string, bool) {
+	val, _, found := configValueCut(text, name)
+	return val, found
+}
+
+// configValueCut is configValue with whether an unquoted ; or # comment cut
+// from that value's own line or lines held an @ (cutAt).
+func configValueCut(text, name string) (val string, cutAt, found bool) {
 	r := &configReader{s: strings.TrimPrefix(text, "\xef\xbb\xbf")}
-	section, val, found := "", "", false
+	section := ""
 	for {
 		c := r.next()
 		switch {
 		case c == '\n' && r.eof:
-			return val, found
+			return val, cutAt, found
 		case isConfigSpace(c):
 		case c == '#' || c == ';':
 			for r.next() != '\n' {
@@ -29,29 +36,31 @@ func configValue(text, name string) (string, bool) {
 		case c == '[':
 			s, ok := r.header()
 			if !ok {
-				return "", false
+				return "", false, false
 			}
 			section = s
 		case isASCIILetter(c):
 			key, v, ok := r.variable(c)
 			if !ok {
-				return "", false
+				return "", false, false
 			}
 			if section+"."+key == name {
-				val, found = v, true
+				val, cutAt, found = v, r.cutAt, true
 			}
 		default:
-			return "", false
+			return "", false, false
 		}
 	}
 }
 
 // configReader walks a config text a byte at a time, as git's get_next_char
 // does: a CRLF reads as one \n, and the end of the text as a \n with eof set.
+// cutAt is whether the comment cut from the last variable's value held an @.
 type configReader struct {
-	s   string
-	i   int
-	eof bool
+	s     string
+	i     int
+	eof   bool
+	cutAt bool
 }
 
 func (r *configReader) next() byte {
@@ -122,6 +131,7 @@ func (r *configReader) subsection(section string, c byte) (string, bool) {
 // by anything but = or the end of the line, or a value git refuses.
 func (r *configReader) variable(first byte) (key, val string, ok bool) {
 	b := []byte{asciiLower(first)}
+	r.cutAt = false
 	c := r.next()
 	for !r.eof && isKeyChar(c) {
 		b = append(b, asciiLower(c))
@@ -158,6 +168,7 @@ func (r *configReader) value() (string, bool) {
 			}
 			return string(b), true
 		case comment:
+			r.cutAt = r.cutAt || c == '@'
 			continue
 		case isConfigSpace(c) && !quote:
 			if trim == 0 {

@@ -24,11 +24,11 @@ m("RID-GC the dotted section form is refused", G,
 m("RID-GC a space before the header's ] is read", G,
   "\t\t\treturn string(b), r.next() == ']'\n", "\t\t\treturn string(b), r.next() == ']' || true\n", T)
 m("RID-GC a refused header is read past", G,
-  "\t\t\tif !ok {\n\t\t\t\treturn \"\", false\n\t\t\t}\n\t\t\tsection = s\n", "\t\t\t_ = ok\n\t\t\tsection = s\n", T)
+  "\t\t\tif !ok {\n\t\t\t\treturn \"\", false, false\n\t\t\t}\n\t\t\tsection = s\n", "\t\t\t_ = ok\n\t\t\tsection = s\n", T)
 m("RID-GC a refused value is read past", G,
-  "\t\t\tif !ok {\n\t\t\t\treturn \"\", false\n\t\t\t}\n\t\t\tif section", "\t\t\t_ = ok\n\t\t\tif section", T)
+  "\t\t\tif !ok {\n\t\t\t\treturn \"\", false, false\n\t\t\t}\n\t\t\tif section", "\t\t\t_ = ok\n\t\t\tif section", T)
 m("RID-GC a line that starts with no letter is skipped", G,
-  "\t\tdefault:\n\t\t\treturn \"\", false\n\t\t}\n\t}\n}\n", "\t\tdefault:\n\t\t}\n\t}\n}\n", T)
+  "\t\tdefault:\n\t\t\treturn \"\", false, false\n\t\t}\n\t}\n}\n", "\t\tdefault:\n\t\t}\n\t}\n}\n", T)
 m("RID-GC the first value wins", G,
   "\t\t\tif section+\".\"+key == name {\n", "\t\t\tif section+\".\"+key == name && !found {\n", T)
 m("RID-GC a variable with no = is refused", G,
@@ -61,3 +61,20 @@ m("RID-GC a CRLF is two bytes", G,
   "\tif c == '\\r' && r.i < len(r.s) && r.s[r.i] == '\\n' {\n", "\tif false && c == '\\r' && r.i < len(r.s) && r.s[r.i] == '\\n' {\n", T)
 m("RID-GC a byte order mark is read as text", G,
   "strings.TrimPrefix(text, \"\\xef\\xbb\\xbf\")", "strings.TrimPrefix(text, \"\")", T)
+
+# A hand-written url whose user name or password holds an unquoted ; or #
+# is cut there by git, and the part kept would put the secret's first bytes
+# in the id: an @ in the comment cut from the origin's value is no origin
+# (repoid.go, originURL; gitconfig.go, configValueCut). A comment with no @
+# is cut and the url read, and the @ of an earlier value's comment refuses
+# nothing once a later value replaces it.
+R = "internal/baseline/repoid.go"
+AT = "^TestRepoID_ACutCommentWithAnAtIsNoOrigin$|^TestNormalizeOrigin_KeepsNoUserPart$"
+m("RID-GC an @ in a cut comment is read past", R,
+  "\tif cutAt {\n", "\tif cutAt && false {\n", AT)
+m("RID-GC a cut comment's @ is not looked for", G,
+  "\t\t\tr.cutAt = r.cutAt || c == '@'\n", "\t\t\tr.cutAt = r.cutAt || c == '@' && false\n", AT)
+m("RID-GC any cut comment refuses the origin", G,
+  "\t\t\tr.cutAt = r.cutAt || c == '@'\n", "\t\t\tr.cutAt = r.cutAt || c == '@' || true\n", AT)
+m("RID-GC an earlier value's cut @ outlives it", G,
+  "\tr.cutAt = false\n", "", AT)
