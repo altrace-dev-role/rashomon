@@ -42,6 +42,10 @@ type plwRun struct {
 	// parser go; "" writes none. unread carries the reason budget, the one
 	// kind that has a reason.
 	out string
+	// parser is that gate_output's parser, the runner whose summary the hook
+	// read; "" is go. A pytest row with an output names pytest, as the hook
+	// writes it, so no row holds a record the product never writes.
+	parser string
 }
 
 // plwRecord is plwRecordAt for an edit of pkg/a.go.
@@ -68,7 +72,11 @@ func plwRecordAt(t *testing.T, path string, before bool, runs ...plwRun) *store.
 		c := gateCall(seq, "go-test", r.outcome)
 		c.bg = r.bg
 		if r.out != "" {
-			c.gateOutput = &store.GateOutput{Kind: r.out, Parser: "go"}
+			parser := r.parser
+			if parser == "" {
+				parser = "go"
+			}
+			c.gateOutput = &store.GateOutput{Kind: r.out, Parser: parser}
 			if r.out == outUnread {
 				reason := "budget"
 				c.gateOutput.Reason = &reason
@@ -257,10 +265,14 @@ var rc1GoCases = func() []rc1Case {
 		// T31's shape: a red line the judge cannot prove named pkg, its
 		// output not read. No run passed, so the note still owes pkg.
 		{"red -run, no output word", []plwRun{red("go test -run TestA ./pkg")}, ObligationUnknown, true},
-		// Ruling 71: summary_pass says the runner may have passed, so the
-		// exit may be another command's; unread says nothing of it.
-		{"red -run, summary_pass", []plwRun{withOut(red("go test -run TestA ./pkg"), outSummaryPass)}, ObligationUnknown, false},
+		// Rulings 104, 123 and 125 part (ii): on the bare runner the exit is
+		// the runner's own, so a failed -run under its own pass word stays
+		// failed and no pass is counted; unread says nothing of it.
+		{"red -run, summary_pass", []plwRun{withOut(red("go test -run TestA ./pkg"), outSummaryPass)}, ObligationUnknown, true},
 		{"red -run, unread", []plwRun{withOut(red("go test -run TestA ./pkg"), outUnread)}, ObligationUnknown, true},
+		// Ruling 71, where its premise holds: a command after the runner may
+		// own the exit, so summary_pass says the runner may have passed.
+		{"red -run && git diff, summary_pass", []plwRun{withOut(red("go test -run TestA ./pkg && git diff --exit-code"), outSummaryPass)}, ObligationUnknown, false},
 		// Order five (ruling 65): a certain failure that might have covered
 		// pkg after a red cover of pkg alone keeps "failed after the edit".
 		{"order five: red ./pkg, then red -run", []plwRun{red("go test ./pkg"), red("go test -run TestA ./pkg")}, ObligationUnmet, true},
@@ -289,6 +301,9 @@ var rc1PyCases = []rc1Case{
 	{"green pytest", []plwRun{{line: "pytest", dir: ".", outcome: store.ExecOK}}, ObligationMet, false},
 	{"red pytest over the project", []plwRun{{line: "pytest", dir: ".", outcome: store.ExecFailed}}, ObligationUnknown, true},
 	{"red pytest -k", []plwRun{{line: "pytest -k core", dir: ".", outcome: store.ExecFailed}}, ObligationUnknown, true},
+	// Rulings 104 and 123, the Go -run row's twin: the bare runner's exit
+	// under its own pass word stays failed.
+	{"red pytest -k, summary_pass", []plwRun{{line: "pytest -k core", dir: ".", outcome: store.ExecFailed, out: outSummaryPass, parser: "pytest"}}, ObligationUnknown, true},
 	{"red pytest, then red make test", []plwRun{
 		{line: "pytest", dir: ".", outcome: store.ExecFailed}, {line: "make test", dir: ".", outcome: store.ExecFailed}}, ObligationUnknown, false},
 }
@@ -317,7 +332,8 @@ func rc1Row(t *testing.T, path string, before bool, runs []plwRun) Obligation {
 // code before RC-1), and the red -run rows lose their debt; let a certain
 // failure set passed, and order six's ./... reads paid; let an empty run set
 // it, and the three empty rows read paid; drop the order-five guard, and
-// that row reads unknown.
+// that row reads unknown; drop the pass-word clause of exitIsRunners, and the
+// two bare pass-word rows read paid.
 func TestPLWrc1_NoPassSince(t *testing.T) {
 	for _, set := range []struct {
 		path  string
