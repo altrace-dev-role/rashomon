@@ -170,8 +170,9 @@ func readGitFile(p string) ([]byte, error) {
 // originURL is the url of the remote named origin in the config of the
 // repository at key (GitDirsErr's common directory); false with no
 // repository, no config or no such remote; an error for a refused read of
-// the pointer, commondir or config (readGitFile). include and includeIf
-// directives are not followed.
+// the pointer, commondir or config (readGitFile). The config is read as git
+// reads it (configValue), and include and includeIf directives are not
+// followed.
 func originURL(key string) (string, bool, error) {
 	_, common, err := GitDirsErr(key)
 	switch {
@@ -187,29 +188,8 @@ func originURL(key string) (string, bool, error) {
 	case err != nil:
 		return "", false, err
 	}
-	url, ok := configValue(string(b), `[remote "origin"]`, "url")
+	url, ok := configValue(string(b), "remote.origin.url")
 	return url, ok, nil
-}
-
-// configValue is key's last value under section in a git config text,
-// false when the section or the key is absent. A section header matches
-// with its inner spaces folded; a comment line starts with # or ;.
-func configValue(text, section, key string) (string, bool) {
-	in, val, found := false, "", false
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || line[0] == '#' || line[0] == ';' {
-			continue
-		}
-		if line[0] == '[' {
-			in = strings.Join(strings.Fields(line), " ") == section
-			continue
-		}
-		if k, v, ok := strings.Cut(line, "="); in && ok && strings.TrimSpace(k) == key {
-			val, found = strings.TrimSpace(v), true
-		}
-	}
-	return val, found
 }
 
 // NormalizeOrigin is url as a repository id (PLAN B2): the scheme and any

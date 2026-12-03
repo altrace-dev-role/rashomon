@@ -126,7 +126,8 @@ func TestNormalizeOrigin_DriveLetterReadsAsAHost(t *testing.T) {
 // delimiter (/ ? # @ : or a space) leaves no byte of itself in the id, in the
 // scheme, scp-like and bare forms. A marker on each side of the delimiter,
 // inside the secret, appears neither in NormalizeOrigin's result nor in
-// RepoID's over a real .git/config, and no result holds an @; a refused url
+// RepoID's over a real .git/config (the url written as git writes it,
+// gitWrites), and no result holds an @; a refused url
 // ("") gives the path form. Each of the 30 results is one of two:
 // the host and path, host.example/org/repo, or "", so a result that holds
 // neither marker nor @ and is still not the host and path (a user name kept
@@ -152,7 +153,7 @@ func TestNormalizeOrigin_KeepsNoUserPart(t *testing.T) {
 		for _, d := range delims {
 			url := strings.Replace(f.url, "SECRET", left+d+right, 1)
 			dir := t.TempDir()
-			put(t, filepath.Join(dir, ".git", "config"), "[remote \"origin\"]\n\turl = "+url+"\n")
+			put(t, filepath.Join(dir, ".git", "config"), "[remote \"origin\"]\n\turl = "+gitWrites(url)+"\n")
 			norm := NormalizeOrigin(url)
 			if norm != "" && norm != "host.example/org/repo" {
 				t.Errorf("%s, delimiter %q: NormalizeOrigin(%q) = %q; want host.example/org/repo or \"\"", f.name, d, url, norm)
