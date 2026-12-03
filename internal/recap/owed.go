@@ -46,14 +46,21 @@ type owedBlock struct {
 // snapshot's root. With none, a record that names no project (R4), no block
 // is another project's; a gate with no root ("", every change) names none.
 func valueOwed(v verify.StopView) string {
+	if !owedPrints(v) {
+		return ""
+	}
+	return owedLines(v)
+}
+
+// owedPrints is whether the value line prints the owed lines (valueOwed): a
+// block names a project other than the turn's own. The red row's list of
+// other failed checks reads it to leave out the gates those lines name.
+func owedPrints(v verify.StopView) bool {
 	own := v.Snap.ProjectRoot
 	other := func(row verify.OwedGate) bool {
 		return row.Root != "" && row.Root != own && len(row.Files)+len(row.Calls) > 0
 	}
-	if own == "" || !slices.ContainsFunc(v.Owed, other) {
-		return ""
-	}
-	return owedLines(v)
+	return own != "" && slices.ContainsFunc(v.Owed, other)
 }
 
 // owedLines is the blocks of v's owed gates (verify.StopView.Owed; card
@@ -134,9 +141,9 @@ func owedOrder(v verify.StopView) []verify.OwedGate {
 }
 
 // leadGate is the id of the gate the lead's sentence leads with, as
-// rowSentence picks it: the first turn gate in the row's state, an
-// unverified row's stale gate else its absent one; "" on a row that leads
-// with none.
+// rowSentence picks it: the first turn gate in the row's state, on the red
+// row the one of the best kind (leadRed, row T85), an unverified row's stale
+// gate else its absent one; "" on a row that leads with none.
 func leadGate(v verify.StopView) string {
 	t := turnGates(v)
 	var gate *verify.GateState
@@ -144,7 +151,7 @@ func leadGate(v verify.StopView) string {
 	case verify.RowUnknown:
 		gate = t.first(verify.Unknown)
 	case verify.RowRed:
-		gate = t.first(verify.Red)
+		gate = t.leadRed()
 	case verify.RowMasked:
 		gate = t.first(verify.MaskedInconclusive)
 	case verify.RowBackgrounded:

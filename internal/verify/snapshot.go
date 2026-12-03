@@ -447,6 +447,15 @@ func (g *GateState) UnnamedAfterGreen() bool {
 	return g.State == Green && g.UnknownTarget > 0 && !g.stateClears || g.heldBind()
 }
 
+// OnTurn reports whether a call of the Stop's turn ran in the gate's project:
+// it carries no off-turn mark (offTurn, markTurn, card F2), required or not.
+// True on a row read back from a record and on any snapshot no Stop marked.
+// The red row reads it for the failed checks it names after its lead (row
+// T85, rulings 146 and 149).
+func (g *GateState) OnTurn() bool {
+	return !g.offTurn
+}
+
 // heldBind is whether the gate is green with its bind held (boundHeld): a
 // path of its green run's tree moved, the check by file state would speak
 // for it, and the run's call moved listed files or kept no digest before it

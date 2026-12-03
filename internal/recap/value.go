@@ -357,7 +357,7 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 		where, _ := when(v, g)
 		return t.name(g) + " ran" + where + " (call " + seqOf(g) + "); its result is not in the record"
 	case verify.RowRed:
-		return t.red(v, files)
+		return t.red(v, files, k)
 	case verify.RowMasked:
 		if g := t.first(verify.MaskedInconclusive); g != nil {
 			where, _ := when(v, g)
@@ -416,15 +416,17 @@ func rowSentence(v verify.StopView, k int, short bool) string {
 	return ""
 }
 
-// red is the red row's sentence: the first red turn gate, where its last
-// run was and whether it has run since; the count of files edited leads
-// where the turn wrote.
-func (t gateSet) red(v verify.StopView, files string) string {
+// red is the red row's sentence: the red turn gate of the best kind
+// (leadRed), where its last run was and whether it has run since, then the
+// other failed checks, at most k named (alsoFailed); the count of files
+// edited leads where the turn wrote.
+func (t gateSet) red(v verify.StopView, files string, k int) string {
 	wrote := v.Turn.Writes > 0
-	g := t.first(verify.Red)
+	g := t.leadRed()
 	if g == nil {
 		return ""
 	}
+	also := t.alsoFailed(v, g, k)
 	if wrap(g) == verify.WrapRead {
 		// Its runner's summary said failed, whatever the wrapper exited.
 		_, since := when(v, g)
@@ -435,7 +437,7 @@ func (t gateSet) red(v verify.StopView, files string) string {
 		if wrote {
 			s = files + "; " + s
 		}
-		return s
+		return s + also
 	}
 	verb := exitWords(g.LastRun)
 	if g.LastRun != nil && g.LastRun.OutcomeFrom == verify.SourceOutput {
@@ -449,7 +451,7 @@ func (t gateSet) red(v verify.StopView, files string) string {
 	if wrote {
 		s = files + "; " + s
 	}
-	return s
+	return s + also
 }
 
 // unverified is the unverified row's sentence: a gate not run after the last

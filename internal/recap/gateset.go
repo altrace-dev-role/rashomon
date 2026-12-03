@@ -45,6 +45,105 @@ func (t gateSet) first(s verify.State) *verify.GateState {
 	return nil
 }
 
+// kindRank is a gate kind's place in the red row (ruling 137, row T85):
+// tests first, then type checks, builds (a make, ninja, Maven, Gradle or npm,
+// yarn or pnpm run target is a build), lints, scans and custom gates, then
+// any other kind.
+func kindRank(kind string) int {
+	switch kind {
+	case "test":
+		return 0
+	case "typecheck":
+		return 1
+	case "build":
+		return 2
+	case "lint":
+		return 3
+	case "scan":
+		return 4
+	case "custom":
+		return 5
+	}
+	return 6
+}
+
+// leadRed is the red turn gate the red row leads with: the first of the best
+// kind (kindRank), in the snapshot's order inside a kind, so the lead never
+// follows the spelling of a gate's id (row T85); nil with none. red and
+// leadGate both read it, so the owed blocks put the line's lead first.
+func (t gateSet) leadRed() *verify.GateState {
+	var lead *verify.GateState
+	for i := range t.gates {
+		if g := &t.gates[i]; g.State == verify.Red && (lead == nil || kindRank(g.Kind) < kindRank(lead.Kind)) {
+			lead = g
+		}
+	}
+	return lead
+}
+
+// otherReds is the red gates of the projects the turn ran in (OnTurn) other
+// than lead, required or not, by kindRank and in the snapshot's order inside
+// a kind (rulings 146 and 149): the failed checks the red row names after its
+// lead. Where the owed lines print (owedPrints), a gate they name is left
+// out, so no failed check is named twice.
+func otherReds(v verify.StopView, lead *verify.GateState) []*verify.GateState {
+	owed := owedPrints(v)
+	var others []*verify.GateState
+	for i := range v.Snap.Gates {
+		g := &v.Snap.Gates[i]
+		if g.State != verify.Red || !g.OnTurn() || (g.Gate == lead.Gate && g.Family == lead.Family) {
+			continue
+		}
+		if owed && slices.ContainsFunc(v.Owed, func(row verify.OwedGate) bool { return row.Gate == g.Gate }) {
+			continue
+		}
+		others = append(others, g)
+	}
+	slices.SortStableFunc(others, func(left, right *verify.GateState) int {
+		return kindRank(left.Kind) - kindRank(right.Kind)
+	})
+	return others
+}
+
+// alsoFailed is the red row's clause after its lead (way R of ruling 149):
+// the other failed checks (otherReds), each named, where there are at most k
+// of them, else their count; "" with none. k is the fit loop's (fitted), never
+// below 1, so a lone other is always named; the short form changes no word.
+func (t gateSet) alsoFailed(v verify.StopView, lead *verify.GateState, k int) string {
+	others := otherReds(v, lead)
+	switch {
+	case len(others) == 0:
+		return ""
+	case len(others) > k:
+		return "; also " + strconv.Itoa(len(others)) + " more failed checks"
+	}
+	names := make([]string, len(others))
+	for pos, g := range others {
+		names[pos] = t.otherFailed(g)
+	}
+	last := len(names) - 1
+	if last == 0 {
+		return "; also " + names[0]
+	}
+	return "; also " + strings.Join(names[:last], ", ") + " and " + names[last]
+}
+
+// otherFailed names a failed check after the red row's lead: its name, how
+// it ended and its call, never where its run was, since its call number
+// dates it (ruling 149 item 3). A run read from a wrapper's output failed in
+// that wrapper, and a run whose outcome was read from its output failed, as
+// the lead's words have them.
+func (t gateSet) otherFailed(g *verify.GateState) string {
+	if wrap(g) == verify.WrapRead {
+		return t.name(g) + " failed in " + ranIn(g) + " (call " + seqOf(g) + ")"
+	}
+	verb := exitWords(g.LastRun)
+	if g.LastRun != nil && g.LastRun.OutcomeFrom == verify.SourceOutput {
+		verb = "failed"
+	}
+	return t.name(g) + " " + verb + " (call " + seqOf(g) + ")"
+}
+
 // name is the id of a gate a trusted spec declares, in the slot's quote;
 // else g's program word, else its kind: with no program word, or with a
 // prefix word in its place. With short, a gate whose last run had other
