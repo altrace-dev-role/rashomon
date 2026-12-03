@@ -101,45 +101,58 @@ func TestVR_T06_EditPassEditAgain(t *testing.T) {
 }
 
 // TestVR_T10_SameCallRunThenWrite: one call runs pytest, which passes, then
-// writes after it in the same line (T10, any history): never verified, since
-// the write follows the run. The first case moves a file's bytes, which holds
-// today; the second leaves the file as it was, which the table did not
-// evaluate (FAILS today in the same-call tie of RC-1: verified, and a folder
-// not run since the edit, on one line). The second case pins only that the
-// line does not contradict itself; the verdict is the pm's ruling.
+// writes after it in the same line (T10, any history), in three cases.
+//
+// Case 1, the write moves a file's bytes: never verified, since the write
+// follows the run (holds today).
+//
+// Case 2, the write moves no byte (an append of nothing to a file that exists):
+// the line is "verified", because "after the last edit" is a statement about the
+// bytes the run read (the pm's ruling 9 of 4:47:45 PM 12-02, ruling 28), and no
+// line under it says the check was not run since the edit. Two predicates, each
+// its own subtest. FAILS at ede0f6e7 on the second: "verified" over "platform:
+// pytest (tests) not run since the edit" (RC-1).
+//
+// Case 3, a print with one assert: the write after the run lands in a file git
+// ignores, which decides nothing, and the line names that file (the table's
+// words). The arrangement is real: the hook's own walk is asked, before the call
+// and after it, whether it sets that file aside (vrGitIgnored).
 func TestVR_T10_SameCallRunThenWrite(t *testing.T) {
 	vrHistories(t, func(t *testing.T, h vrHistory) {
-		for _, c := range []struct {
-			name    string
-			command string
-			moves   bool
-		}{
-			{"the write moves the file", "pytest && echo '# after' >> tests/test_core.py", true},
-			{"the write leaves the file as it was", "pytest && : >> tests/test_core.py", false},
-		} {
-			t.Run(strings.ReplaceAll(c.name, " ", "-"), func(t *testing.T) {
-				x := vrArranged(t, h)
-				call := vrCall{tool: "Bash", input: lwBash(c.command), stdout: vrPass}
-				if c.moves {
-					call.effect = x.appends("tests/test_core.py", "\n# after\n")
-				}
-				x.run("s", call)
-				v, line := x.stop("s")
-				x.show("s", v, line)
-				if c.moves {
-					vrNotVerified(t, line, c.name)
-					return
-				}
-				// The table gave no verdict for a write that moves no bytes, so
-				// whether "verified" is right is the pm's ruling (asked 12-02).
-				// What no ruling can make right is a line that says verified and
-				// beside it that the folder was not run since the edit: the two
-				// lines contradict each other (the same-call tie of RC-1).
-				if vrSaysVerified(line) && strings.Contains(line, "not run since the edit") {
-					t.Errorf("%s: the end line says verified and also that a folder was not run since the edit; line:\n%s", c.name, line)
+		t.Run("the-write-moves-the-file", func(t *testing.T) {
+			x := vrArranged(t, h)
+			x.run("s", vrCall{tool: "Bash", input: lwBash("pytest && echo '# after' >> tests/test_core.py"), stdout: vrPass,
+				effect: x.appends("tests/test_core.py", "\n# after\n")})
+			v, line := x.stop("s")
+			x.show("s", v, line)
+			vrNotVerified(t, line, "the write moves the file")
+		})
+		t.Run("the-write-leaves-the-file-as-it-was", func(t *testing.T) {
+			x := vrArranged(t, h)
+			x.run("s", vrCall{tool: "Bash", input: lwBash("pytest && : >> tests/test_core.py"), stdout: vrPass})
+			v, line := x.stop("s")
+			x.show("s", v, line)
+			t.Run("says-verified", func(t *testing.T) {
+				if !vrSaysVerified(line) {
+					t.Errorf("history %q: a write that moves no byte follows a passing run, and the line does not say verified; line:\n%s", h, line)
 				}
 			})
-		}
+			t.Run("no-line-says-not-run-since-the-edit", func(t *testing.T) {
+				vrNoNotRunLine(t, line, "a write that moves no byte after a passing run")
+			})
+		})
+		t.Run("the-write-lands-in-a-git-ignored-file", func(t *testing.T) {
+			x := vrArranged(t, h)
+			x.vrGitIgnored(vrIgnoredFile)
+			x.run("s", vrCall{tool: "Bash", input: lwBash("pytest && echo x >> " + vrIgnoredFile), stdout: vrPass,
+				effect: x.appends(vrIgnoredFile, "x\n")})
+			x.vrAsideHolds(vrIgnoredFile)
+			v, line := x.stop("s")
+			x.show("s", v, line)
+			if !strings.Contains(line, vrIgnoredBase) {
+				t.Errorf("history %q: a write after the run landed in a git-ignored file, and the line does not name it (%s); line:\n%s", h, vrIgnoredBase, line)
+			}
+		})
 	})
 }
 

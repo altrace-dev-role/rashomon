@@ -35,12 +35,29 @@ func vrTrustArranged(t *testing.T) promptOut {
 	return out
 }
 
+// vrRowPieces are the pieces of INC-212's record (graphProject) that no byte of
+// the model-facing note may carry while the lesson is untrusted: the pm's
+// ruling 11 of 4:47:45 PM 12-02, nothing of its row goes to the agent. The id is
+// checked with and without its les: prefix, so the bare id on a unit line or a
+// consumer line is caught too.
+var vrRowPieces = []struct {
+	name   string
+	pieces []string
+}{
+	{"the-row-id-is-not-in-the-note", []string{"les:INC-212", "INC-212"}},
+	{"the-row-title-is-not-in-the-note", []string{"INC-212 session purge raced the TTL"}},
+	{"the-row-clause-is-not-in-the-note", []string{"the nightly purge deletes public.sessions by created_at + SESSION_TTL_SECONDS, so a session-lifetime change changes the purge predicate too"}},
+	{"the-row-source-is-not-in-the-note", []string{"incidents/INC-212.md"}},
+}
+
 // vrUntrustedHolds fails the row where an untrusted lesson reaches the agent
-// or the person is told nothing: the lesson's words are not in the note, and
-// the person-facing message says a lesson in the repository's .rashomon folder
-// is not trusted yet (label v2, ruled 4:29:51 PM 12-02: the folder holds both
-// the graph file's list and the imported rows, so "graph file" is false for an
-// imported one).
+// or the person is told nothing: nothing of the lesson's row is in the note
+// (its id, its title, its clause, its source, and the words only its text
+// carries), and the person-facing message names INC-212 and says a lesson in
+// the repository's .rashomon folder is not trusted yet (label v2, ruled 4:29:51
+// PM 12-02: the folder holds both the graph file's list and the imported rows,
+// so "graph file" is false for an imported one). The words "trust" and ".rashomon
+// folder" are provisional until the trust step's words are ruled.
 func vrUntrustedHolds(t *testing.T, out promptOut) {
 	t.Helper()
 	t.Run("lesson-words-not-in-the-note", func(t *testing.T) {
@@ -48,6 +65,20 @@ func vrUntrustedHolds(t *testing.T, out promptOut) {
 			if strings.Contains(out.context, w) {
 				t.Errorf("the note carries the untrusted lesson's words (%q); note:\n%s", w, out.context)
 			}
+		}
+	})
+	for _, c := range vrRowPieces {
+		t.Run(c.name, func(t *testing.T) {
+			for _, piece := range c.pieces {
+				if strings.Contains(out.context, piece) {
+					t.Errorf("the note carries a piece of the untrusted lesson's row (%q); note:\n%s", piece, out.context)
+				}
+			}
+		})
+	}
+	t.Run("person-sees-INC-212-named", func(t *testing.T) {
+		if !strings.Contains(out.system, "INC-212") {
+			t.Errorf("the person-facing message does not name INC-212; message:\n%s", out.system)
 		}
 	})
 	t.Run("person-sees-the-trust-line", func(t *testing.T) {

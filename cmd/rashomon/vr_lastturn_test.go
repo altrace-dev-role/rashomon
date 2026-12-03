@@ -16,10 +16,18 @@ import (
 // call at all, and the fixture lands turns only through the tool hooks, so the
 // zero-call turn is a different arrangement that this file does not make.
 
-// readOnlyTurn starts the next turn of session and lands one Read in it.
+// readOnlyTurn starts the second turn of session and lands one Read in it.
 func (x *vrFx) readOnlyTurn(session string) {
 	x.t.Helper()
-	x.prompt = "p2"
+	x.readOnlyTurnAs(session, "p2")
+}
+
+// readOnlyTurnAs starts the turn named prompt and lands one Read in it: the
+// turn's own id for a row whose read-only turn is not the second (T53's is the
+// third, and a turn that shared its predecessor's id would be that turn).
+func (x *vrFx) readOnlyTurnAs(session, prompt string) {
+	x.t.Helper()
+	x.prompt = prompt
 	x.run(session, vrCall{tool: "Read", input: map[string]any{"file_path": x.cwd + "/app/core.py"}})
 }
 
@@ -124,30 +132,54 @@ func TestVR_T42_LastTurnWroteNothingAfterAGreenTurn(t *testing.T) {
 }
 
 // TestVR_T43_FileChangesAfterTheCallThatWroteAndRan pins what prints today (T43,
-// any history; reported to the pm): one call writes tests/test_new.py and runs
+// any history; reported to the pm), in two cases. One call writes a file and runs
 // pytest, which passes, and afterwards that file changes outside any recorded
-// call. The reading from the code (bind skips a write at or after the run's
-// call, tree.go:263) was that the file is not compared with the tree at the
-// Stop, so the line would still say verified. Run 5 at ede0f6e7 showed
-// otherwise: the gate reads stale (reason tree_changed) and the line says "1 file
-// changed after that: tests/test_new.py". The pin is that the line does not say
-// verified and names the changed file, and no more, so RC-1 (which removes the
-// false "not run" line) does not turn it red.
+// call.
+//
+// Case 1, a file git does not ignore: the reading from the code (bind skips a
+// write at or after the run's call, tree.go:263) was that the file is not
+// compared with the tree at the Stop, so the line would still say verified. Run
+// 5 at ede0f6e7 showed otherwise: the gate reads stale (reason tree_changed) and
+// the line says "1 file changed after that: tests/test_new.py". The pin is that
+// the line does not say verified and names the changed file, and no more, so RC-1
+// (which removes the false "not run" line) does not turn it red.
+//
+// Case 2, a print with one assert (the pm's ruling 8 of 4:47:45 PM 12-02): the
+// file is git-ignored, so its change decides nothing (tree.go:145-150), and the
+// line names the file. Only the naming is asserted. The arrangement is real: the
+// hook's own walk is asked, before the call and after the change, whether it sets
+// that file aside (vrGitIgnored).
 func TestVR_T43_FileChangesAfterTheCallThatWroteAndRan(t *testing.T) {
 	vrHistories(t, func(t *testing.T, h vrHistory) {
-		x := vrArranged(t, h)
-		x.sameCall("s", vrSelfRun, "tests/test_new.py", vrSelfRunBody, vrPass, "")
-		changed := filepath.Join(x.cwd, "tests", "test_new.py")
-		if err := os.WriteFile(changed, []byte("def test_new():\n    assert False\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		v, line := x.stop("s")
-		x.show("s", v, line)
-		if vrSaysVerified(line) {
-			t.Errorf("history %q: pinned as printed today, a file that changed after the call that ran its test keeps the line from saying verified; it says verified:\n%s", h, line)
-		}
-		if !strings.Contains(line, "tests/test_new.py") {
-			t.Errorf("history %q: pinned as printed today, the line names the file that changed after the run (tests/test_new.py); it does not:\n%s", h, line)
-		}
+		t.Run("the-file-is-not-git-ignored", func(t *testing.T) {
+			x := vrArranged(t, h)
+			x.sameCall("s", vrSelfRun, "tests/test_new.py", vrSelfRunBody, vrPass, "")
+			changed := filepath.Join(x.cwd, "tests", "test_new.py")
+			if err := os.WriteFile(changed, []byte("def test_new():\n    assert False\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			v, line := x.stop("s")
+			x.show("s", v, line)
+			if vrSaysVerified(line) {
+				t.Errorf("history %q: pinned as printed today, a file that changed after the call that ran its test keeps the line from saying verified; it says verified:\n%s", h, line)
+			}
+			if !strings.Contains(line, "tests/test_new.py") {
+				t.Errorf("history %q: pinned as printed today, the line names the file that changed after the run (tests/test_new.py); it does not:\n%s", h, line)
+			}
+		})
+		t.Run("the-file-is-git-ignored", func(t *testing.T) {
+			x := vrArranged(t, h)
+			x.vrGitIgnored(vrIgnoredFile)
+			x.sameCall("s", "echo 'X = 2' > "+vrIgnoredFile+" && pytest", vrIgnoredFile, "X = 2\n", vrPass, "")
+			if err := os.WriteFile(filepath.Join(x.cwd, filepath.FromSlash(vrIgnoredFile)), []byte("X = 3\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			x.vrAsideHolds(vrIgnoredFile)
+			v, line := x.stop("s")
+			x.show("s", v, line)
+			if !strings.Contains(line, vrIgnoredBase) {
+				t.Errorf("history %q: a git-ignored file changed after the call that ran its test, and the line does not name it (%s); line:\n%s", h, vrIgnoredBase, line)
+			}
+		})
 	})
 }
