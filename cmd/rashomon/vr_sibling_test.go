@@ -39,10 +39,19 @@ func vrNames(t *testing.T, line, what string) {
 	}
 }
 
+// vrSaysVerified is true when line says the work is verified. The words "not
+// verified" contain the substring "verified" and say the opposite, and a fixed
+// product may print them (the pm's T24 wording allows it), so they are cut out
+// before the word is looked for: otherwise a negative check would fail on the
+// right answer and a positive one would pass on the wrong one.
+func vrSaysVerified(line string) bool {
+	return strings.Contains(strings.ReplaceAll(line, "not verified", ""), "verified")
+}
+
 // vrNotVerified fails the row when line says verified.
 func vrNotVerified(t *testing.T, line, what string) {
 	t.Helper()
-	if strings.Contains(line, "verified") {
+	if vrSaysVerified(line) {
 		t.Errorf("%s: the end line says verified; line:\n%s", what, line)
 	}
 }
@@ -69,7 +78,7 @@ func vrSiblingPass(t *testing.T, h vrHistory) {
 	x.siblingRun("s", vrPass)
 	v, line := x.stop("s")
 	x.show("s", v, line)
-	if !strings.Contains(line, "verified") || !strings.Contains(line, "passed after the last edit") {
+	if !vrSaysVerified(line) || !strings.Contains(line, "passed after the last edit") {
 		t.Errorf("history %q: want verified and the pass after the last edit; line:\n%s", h, line)
 	}
 }

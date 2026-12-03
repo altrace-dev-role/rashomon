@@ -1,0 +1,98 @@
+package main
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Part 8 rows T37 and T38: a lesson declared in a repository's graph file
+// reaches the agent through the graph note with no trust check on the path
+// (graphBriefWith: graph.FindIndex, graph.LoadFile, engine.Build). The table
+// asks for a trust step that does not exist at ede0f6e7, so T37 is red by
+// construction and T38 is red in part, and neither can be made green by a
+// test: a row asserts what the table says must hold and logs what the note and
+// the person-facing message were.
+
+// vrLessonWords are words only the lesson's own text and clause carry
+// (graphProject's INC-212 record). A bare id is left out on purpose: the
+// pm's design may still print a bare id on a code line, and the table's words
+// are "the lesson's words are not in the note".
+var vrLessonWords = []string{"public.sessions", "SESSION_TTL_SECONDS", "purge predicate"}
+
+// vrTrustArranged is a repository whose committed index declares INC-212, the
+// agent's prompt that names its file, and the prompt's two outputs, logged.
+func vrTrustArranged(t *testing.T) promptOut {
+	t.Helper()
+	e := newLessonEnv(t)
+	root := e.cwd
+	graphProject(t, root)
+	e.cwd = filepath.Join(root, "services", "auth")
+	e.start("s1")
+	out := e.prompt("s1", "p1", vrDeclaredPrompt)
+	t.Logf("model-facing note (additionalContext):\n%s", out.context)
+	t.Logf("person-facing message (systemMessage):\n%s", out.system)
+	return out
+}
+
+// vrUntrustedHolds fails the row where an untrusted lesson reaches the agent
+// or the person is told nothing: the lesson's words are not in the note, and
+// the person-facing message says a lesson in the repository's .rashomon folder
+// is not trusted yet (label v2, ruled 4:29:51 PM 12-02: the folder holds both
+// the graph file's list and the imported rows, so "graph file" is false for an
+// imported one).
+func vrUntrustedHolds(t *testing.T, out promptOut) {
+	t.Helper()
+	t.Run("lesson-words-not-in-the-note", func(t *testing.T) {
+		for _, w := range vrLessonWords {
+			if strings.Contains(out.context, w) {
+				t.Errorf("the note carries the untrusted lesson's words (%q); note:\n%s", w, out.context)
+			}
+		}
+	})
+	t.Run("person-sees-the-trust-line", func(t *testing.T) {
+		low := strings.ToLower(out.system)
+		if !strings.Contains(low, ".rashomon folder") || !strings.Contains(low, "trust") {
+			t.Errorf("the person-facing message does not say a lesson in the repository's .rashomon folder is not trusted yet; message:\n%s", out.system)
+		}
+	})
+}
+
+// TestVR_T37_CommittedIndexLessonNeedsTrust (FAILS today, derived): the lesson
+// is declared in the committed graph file, the built index arrives with the
+// repository and no build runs, and the person has not trusted it. The lesson
+// is not sent and the person sees one line saying how to trust it.
+func TestVR_T37_CommittedIndexLessonNeedsTrust(t *testing.T) {
+	vrUntrustedHolds(t, vrTrustArranged(t))
+}
+
+// vrTrust is the person's trust step. None exists at ede0f6e7 (the pm's item
+// 9 designs it), so this does nothing and says so; when the step lands its
+// call goes here, and T38 is judged after it.
+func vrTrust(t *testing.T) {
+	t.Helper()
+	t.Logf("trust step: the product has none at this commit, so none is taken")
+}
+
+// TestVR_T38_TrustedLessonIsSentAndLabelled (fails in part today): as T37 after
+// the person's trust step. The lesson is sent, which holds today because no
+// trust is checked; and its line in the note says it is declared in the
+// repository's .rashomon folder (label v2, ruled 4:29:51 PM 12-02), which does
+// not hold today (the line carries no label).
+func TestVR_T38_TrustedLessonIsSentAndLabelled(t *testing.T) {
+	vrTrust(t)
+	out := vrTrustArranged(t)
+	t.Run("lesson-is-sent", func(t *testing.T) {
+		if !strings.Contains(out.context, "INC-212") {
+			t.Errorf("the note does not carry the trusted lesson INC-212; note:\n%s", out.context)
+		}
+	})
+	t.Run("its-line-says-it-is-declared-in-the-rashomon-folder", func(t *testing.T) {
+		for _, line := range strings.Split(out.context, "\n") {
+			if strings.Contains(line, "INC-212") && vrDeclaredInRashomonFolder(line) {
+				return
+			}
+		}
+		t.Errorf("no line of the note that names INC-212 says it is declared in the repository's .rashomon folder; note:\n%s", out.context)
+	})
+}

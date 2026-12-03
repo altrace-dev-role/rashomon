@@ -16,11 +16,15 @@ import (
 // hook sees the file as the call left it, as a real call's does.
 
 // appends is what a Bash call that appends body to rel, a path in the home
-// work tree, does to the disk. It creates the file where it is absent.
+// work tree (or an absolute path), does to the disk. It creates the file where
+// it is absent.
 func (x *vrFx) appends(rel, body string) func() {
 	return func() {
 		x.t.Helper()
-		path := filepath.Join(x.cwd, filepath.FromSlash(rel))
+		path := rel
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(x.cwd, filepath.FromSlash(rel))
+		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			x.t.Fatal(err)
 		}
@@ -118,7 +122,10 @@ func TestVR_T02_EditThenPipedPathRunPasses(t *testing.T) {
 		x.bash("s", "python -m pytest tests -q | tail -5", vrPass)
 		v, line := x.stop("s")
 		x.show("s", v, line)
-		for _, want := range []string{"verified", "other arguments", "read from its output"} {
+		if !vrSaysVerified(line) {
+			t.Errorf("history %q: want verified on the line; line:\n%s", h, line)
+		}
+		for _, want := range []string{"other arguments", "read from its output"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("history %q: want %q on the line; line:\n%s", h, want, line)
 			}
@@ -142,7 +149,7 @@ func TestVR_T07_SameCallAppendAndPipedPathRunPasses(t *testing.T) {
 		v, line := x.stop("s")
 		x.show("s", v, line)
 		rows := vrFolderLog(t, v)
-		if !strings.Contains(line, "verified") {
+		if !vrSaysVerified(line) {
 			t.Errorf("history %q: want verified; line:\n%s", h, line)
 		}
 		vrNoNotRunLine(t, line, "same-call append and run")
@@ -156,7 +163,11 @@ func TestVR_T07_SameCallAppendAndPipedPathRunPasses(t *testing.T) {
 
 // TestVR_T08_SameCallWriteAndRunPasses: one call writes a test file, then
 // runs pytest with no path, and it passes (T08, any history; FAILS today,
-// RC-1): "verified", and the folder rows read met.
+// RC-1): "verified", no line under it says pytest was not run since the edit,
+// and no folder row is open for that call. The table's first wording asked that
+// the folder rows read met, which asks for an inner state and not for what a
+// person sees; the pm reworded it (item 15, 4:29:51 PM 12-02), because after
+// RC-1 the engineer's tree moves the row from open to unknown.
 func TestVR_T08_SameCallWriteAndRunPasses(t *testing.T) {
 	vrHistories(t, func(t *testing.T, h vrHistory) {
 		x := vrArranged(t, h)
@@ -164,13 +175,13 @@ func TestVR_T08_SameCallWriteAndRunPasses(t *testing.T) {
 		v, line := x.stop("s")
 		x.show("s", v, line)
 		rows := vrFolderLog(t, v)
-		if !strings.Contains(line, "verified") {
+		if !vrSaysVerified(line) {
 			t.Errorf("history %q: want verified; line:\n%s", h, line)
 		}
 		vrNoNotRunLine(t, line, "same-call write and run")
 		for _, o := range rows {
-			if o.State != verify.ObligationMet {
-				t.Errorf("history %q: a folder row (evidence calls %v) reads %s, want met", h, o.Evidence, o.State)
+			if o.State == verify.ObligationOpen {
+				t.Errorf("history %q: a folder row is open (evidence calls %v) for a call that ran its own test", h, o.Evidence)
 			}
 		}
 	})
