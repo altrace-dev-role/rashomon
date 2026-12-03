@@ -69,7 +69,7 @@ m("PLW1 a file moved since the cover with no write is passed over", V,
 
 # Which runs count, cover, or might have (M1, M4).
 m("PLW1 a run before the write counts", V,
-  '; r.Seq <= last || s > at {\n', '; s > at {\n', "TestPLW1m_")
+  '; r.Seq < last || s > at {\n', '; s > at {\n', "TestPLW1m_")
 m("PLW1 any named runner covers", V,
   '\t\tcase ok && k == goTest:\n', '\t\tcase ok && goTest != "":\n', "TestPLW1m_")
 m("PLW1 a run with no runner key is passed over", V,
@@ -80,17 +80,17 @@ m("PLW1 a launcher's or another test runner's run is passed over", V,
 m("PLW1 a cover after an unreadable run does not decide", V,
   '\t\t\t\tcov, alone, maybe = r, c == coverAlone, false\n', '\t\t\t\tcov, alone = r, c == coverAlone\n', "TestPLW1m_")
 m("PLW1 an unreadable run after a cover is passed over", V,
-  '\tcase maybe:\n\t\treturn ObligationUnknown, []int64{}\n', '\tcase maybe && cov == nil:\n\t\treturn ObligationUnknown, []int64{}\n', "TestPLW1m_")
+  '\tcase maybe:\n\t\treturn ObligationUnknown, []int64{}, !passed\n', '\tcase maybe && cov == nil:\n\t\treturn ObligationUnknown, []int64{}, !passed\n', "TestPLW1m_")
 m("PLW1 a covering run whose outcome is not known is met", V,
   '\tcase green(cov):\n', '\tcase !failed(cov):\n', "TestPLW1m_")
 m("PLW1 a red run of many packages is unmet for each", V,
-  '\tcase alone && !cov.Backgrounded', '\tcase (alone || !alone) && !cov.Backgrounded', "TestPLW1m_")
+  '\tcase alone && knownFailed(cov)', '\tcase (alone || !alone) && knownFailed(cov)', "TestPLW1m_")
 m("PLW1 a red run of the package alone is not unmet", V,
-  '\tcase alone && !cov.Backgrounded', '\tcase false && alone && !cov.Backgrounded', "TestPLW1m_")
+  '\tcase alone && knownFailed(cov)', '\tcase false && alone && knownFailed(cov)', "TestPLW1m_")
 m("PLW1 an open row cites no write", V,
-  '\treturn ObligationOpen, []int64{last}\n', '\treturn ObligationOpen, []int64{}\n', "TestPLW1m_")
+  '\treturn ObligationOpen, []int64{last}, true\n', '\treturn ObligationOpen, []int64{}, true\n', "TestPLW1m_")
 m("PLW1 a met row cites the run alone", V,
-  '\t\treturn ObligationMet, []int64{last, cov.Seq}\n', '\t\treturn ObligationMet, []int64{cov.Seq}\n', "TestPLW1m_")
+  '\t\treturn ObligationMet, []int64{last, cov.Seq}, false\n', '\t\treturn ObligationMet, []int64{cov.Seq}, false\n', "TestPLW1m_")
 
 # Which lines cover a package (M3, M4).
 m("PLW1 a run is placed at the root wherever it ran", C,

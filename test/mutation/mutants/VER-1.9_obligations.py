@@ -57,7 +57,7 @@ m("VER-1.9 the first red used instead of the last", O,
 m("VER-1.9 a green before the last red counted", O,
   "\t\treturn watch{red: r}\n", "\t\treturn watch{red: r, green: w.green}\n", "TestPG7b_")
 m("VER-1.9 a masked failure counts as the red", O,
-  "\tcase !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r):\n", "\tcase !r.Backgrounded && !emptyRun(r) && failed(r):\n", "TestPG7b_")
+  "\tcase !r.Backgrounded && !masked(r) && !emptyRun(r) && resultOf(r) == ResultFailed:\n", "\tcase !r.Backgrounded && !emptyRun(r) && resultOf(r) == ResultFailed:\n", "TestPG7b_")
 m("VER-1.9 a green not yet landed counts", O,
   "!known || s > at {\n", "!known || s > at+1 {\n", "TestPG7b_")
 
