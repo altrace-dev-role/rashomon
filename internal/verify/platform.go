@@ -239,6 +239,15 @@ type platformJudge struct {
 // may run go test), might have run f's tests (M1); a build or other run of
 // a named runner (go build, go vet) is passed over. The last cover decides
 // unless a run that might have covered f came after it.
+//
+// A run at the last write's own seq is after it (RC-1): a write and a run
+// share a seq only within one call, and there the write came before the
+// runner or moved no listed file, since appendWrites places a stage past the
+// runner at the call's execution seq except where the call read the same
+// (afterRunOf). The gate judge reads that tie the same way (stateOf counts a
+// write against a run only at a greater seq), so one call that writes a
+// test and then runs it does not read "not run since the edit" under
+// "verified".
 func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 	at := p.snap.Point.Seq
 	var last int64
@@ -260,7 +269,7 @@ func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 	}
 	for i := range p.c.runs {
 		r := &p.c.runs[i]
-		if s, _ := landed(*r); r.Seq <= last || s > at {
+		if s, _ := landed(*r); r.Seq < last || s > at {
 			continue
 		}
 		k, ok := shape.RunnerKey(shape.RunnerNameOf(r.RunnerID), r.Runner)
