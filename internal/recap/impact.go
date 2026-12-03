@@ -24,10 +24,16 @@ import (
 
 // NoteRef is one note delivered to the agent: the steer line's id, its
 // pattern, the event that carried it, the prompt it went with (empty with
-// none) and the seq the line was decided after.
+// none) and the seq the line was decided after. Learned, LearnedUnnamed and
+// Declared are the lessons it carried, apart by origin (learn.Carried): the
+// approved learned lessons by id, whether a learned-fact line named none,
+// and the ids of the lessons declared in the repository's graph brief.
 type NoteRef struct {
 	ID, Pattern, Event, PromptID string
 	Seq                          int64
+	Learned                      []string
+	LearnedUnnamed               bool
+	Declared                     []string
 }
 
 // FindingState is whether a later green run of a finding's gate resolved it.
@@ -214,8 +220,9 @@ func ImpactOf(v verify.StopView, lines [][]byte, ls *learn.Ledger) Impact {
 		seen[id] = true
 		after := number(b, out[lkAfter])
 		if text(b, out[lkModelText]) != "" {
-			im.Delivered = append(im.Delivered, NoteRef{ID: id, Pattern: pat, Event: text(b, out[lkEvent]),
-				PromptID: text(b, out[lkPrompt]), Seq: after})
+			n := NoteRef{ID: id, Pattern: pat, Event: text(b, out[lkEvent]), PromptID: text(b, out[lkPrompt]), Seq: after}
+			n.Learned, n.LearnedUnnamed, n.Declared = learn.Carried(b, pat, text(b, out[lkKey]), out[lkSlots])
+			im.Delivered = append(im.Delivered, n)
 		}
 		if !findingPatterns()[pat] {
 			continue

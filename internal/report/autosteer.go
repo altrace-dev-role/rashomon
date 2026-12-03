@@ -95,14 +95,21 @@ type AutosteerGate struct {
 
 // AutosteerNote is one note delivered to the agent: its steer line's id, the
 // pattern and its title in the clause, the event, the prompt (empty with
-// none) and the seq the line was decided after.
+// none) and the seq the line was decided after. Learned, LearnedUnnamed and
+// Declared are the lessons it carried (recap.NoteRef), Declared as printed
+// (the id after its kind prefix). They stay out of the JSON form, which
+// states the ledger's counts and the notes and nothing the text contradicts
+// (ruling 31); the text counts them (lessonsSent).
 type AutosteerNote struct {
-	ID       string `json:"id"`
-	Pattern  string `json:"pattern"`
-	Title    string `json:"title"`
-	Event    string `json:"event"`
-	PromptID string `json:"prompt_id"`
-	Seq      int64  `json:"seq"`
+	ID             string   `json:"id"`
+	Pattern        string   `json:"pattern"`
+	Title          string   `json:"title"`
+	Event          string   `json:"event"`
+	PromptID       string   `json:"prompt_id"`
+	Seq            int64    `json:"seq"`
+	Learned        []string `json:"-"`
+	LearnedUnnamed bool     `json:"-"`
+	Declared       []string `json:"-"`
 }
 
 // AutosteerFinding is one finding. State is resolved, open (the line names a

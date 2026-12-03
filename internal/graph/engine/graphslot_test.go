@@ -50,7 +50,7 @@ func TestGS6_EachLineIsASlotRenderedByTheGraphTemplate(t *testing.T) {
 	if b.Message.Template() != "task-preflight-graph/v1" {
 		t.Errorf("template %q", b.Message.Template())
 	}
-	want := "lesson INC-212 applies to '../../jobs/purge_sessions.py': failure 'INC-212 session purge raced the TTL'; rule 'the nightly purge deletes public.sessions by created_at + SESSION_TTL_SECONDS, so a session-lifetime change changes the purge predicate too'; source 'incidents/INC-212.md'"
+	want := "lesson INC-212 (declared in the repository's .rashomon folder) applies to '../../jobs/purge_sessions.py': failure 'INC-212 session purge raced the TTL'; rule 'the nightly purge deletes public.sessions by created_at + SESSION_TTL_SECONDS, so a session-lifetime change changes the purge predicate too'; source 'incidents/INC-212.md'"
 	if !strings.Contains(b.Text(), want) {
 		t.Errorf("the lesson line is not\n%s\nin\n%s", want, b.Text())
 	}
@@ -67,7 +67,7 @@ func TestGS6_EachLineIsASlotRenderedByTheGraphTemplate(t *testing.T) {
 		t.Fatalf("Record: %v", err)
 	}
 	t.Logf("record form:\n%s", rec.Text())
-	if strings.Contains(rec.Text(), "purge_sessions") || !strings.Contains(rec.Text(), "INC-212 applies to a file on record") {
+	if strings.Contains(rec.Text(), "purge_sessions") || !strings.Contains(rec.Text(), "INC-212 (declared in the repository's .rashomon folder) applies to a file on record") {
 		t.Errorf("record form:\n%s", rec.Text())
 	}
 	if !strings.Contains(b.Explain(), "render (") || !strings.Contains(b.Explain(), "task-preflight-graph/v1") {
@@ -134,7 +134,7 @@ func TestGS7_LessonsOnlyMatchesKnowledgeByItsWordsAlone(t *testing.T) {
 			t.Errorf("a line that is not a knowledge line: %s", l.Key)
 		}
 	}
-	if !strings.Contains(b.Text(), "lesson INC-212 applies to '../../jobs/purge_sessions.py'") {
+	if !strings.Contains(b.Text(), "lesson INC-212 (declared in the repository's .rashomon folder) applies to '../../jobs/purge_sessions.py'") {
 		t.Errorf("the lesson line lacks its declared file:\n%s", b.Text())
 	}
 	if full := Build(g, rev, "make session expiry respect the org-level timeout override.", Options{IDF: true, Rel: opt.Rel}); full.Scorer != "idf" || len(full.Candidates) == 0 {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 )
 
 // TestLRN17h_RelevanceRule: one lesson per prompt (L4, PREFLIGHT1's step 6).
@@ -157,5 +159,51 @@ func TestGS4_DeliveredReadsTheGraphBriefsKnowledge(t *testing.T) {
 		if !got[id] {
 			t.Errorf("Delivered = %v, want %s given", got, id)
 		}
+	}
+}
+
+// TestRC9_CarriedKeepsLearnedAndDeclaredApart (RC-9, rulings 20, 31 and 39):
+// Carried reads one stored line as the report counts it. A learned-fact
+// line's key is its learned lesson; an empty key is a note that names none;
+// the unchecked flag's key carries no lesson. A task preflight a lesson rode
+// gives that lesson as learned, and a slot that is not a string gives none.
+// A preflight's graph brief gives as declared the ids of its lesson lines
+// only: a code line's records and a decision line are left out, where
+// graphKnowledge takes them all. Break: read the code line's lessons, and
+// declared holds dec:ADR-0007.
+func TestRC9_CarriedKeepsLearnedAndDeclaredApart(t *testing.T) {
+	line := func(pattern, key, slots string) []byte {
+		return []byte(fmt.Sprintf(`{"pattern":%q,"key":%q,"state":"delivered","suppressed_by":null,"slots":%s}`, pattern, key, slots))
+	}
+	brief := `{"rev":"C1","matched":2,"reached":9,` +
+		`"line1":{"calls":[],"clause":"","id":"","kind":"code","lessons":["les:INC-212","dec:ADR-0007"],"names":["run"],"path":"jobs/purge.py"},` +
+		`"line2":{"clause":"a clause","id":"les:INC-212","kind":"lesson","lessons":[],"path":"jobs/purge.py"},` +
+		`"line3":{"clause":"a rule","id":"dec:ADR-0007","kind":"decision","lessons":[],"path":""},` +
+		`"line4":{"clause":"","id":"les:B227","kind":"lesson","lessons":[],"path":"a.go"}}`
+	for _, c := range []struct {
+		name     string
+		b        []byte
+		learned  string
+		unnamed  bool
+		declared string
+	}{
+		{"learned-fact names its lesson", line("learned-fact", "d-gen", `{"lesson":"d-gen","text":"t"}`), "d-gen", false, ""},
+		{"learned-fact names none", line("learned-fact", "", `{"text":"t"}`), "", true, ""},
+		{"the unchecked flag", line("learned-fact", UncheckedKey, `{}`), "", false, ""},
+		{"a lesson rode a preflight", line("task-preflight", "note", `{"lesson":"a-gen","text":"t"}`), "a-gen", false, ""},
+		{"a lesson slot not a string", line("task-preflight", "note", `{"lesson":7}`), "", false, ""},
+		{"a graph brief", line("task-preflight", "graph", brief), "", false, "les:INC-212,les:B227"},
+		{"another pattern", line("regression-location", "k", `{"lesson":"x"}`), "", false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var sp [dkCount]jsonscan.Span
+			if err := jsonscan.Top(c.b, deliveredKeys(), sp[:]); err != nil {
+				t.Fatalf("Top: %v", err)
+			}
+			learned, unnamed, declared := Carried(c.b, spanText(c.b, sp[dkPattern]), spanText(c.b, sp[dkKey]), sp[dkSlots])
+			if strings.Join(learned, ",") != c.learned || unnamed != c.unnamed || strings.Join(declared, ",") != c.declared {
+				t.Errorf("Carried = learned %q, unnamed %v, declared %q; want %q, %v, %q", learned, unnamed, declared, c.learned, c.unnamed, c.declared)
+			}
+		})
 	}
 }

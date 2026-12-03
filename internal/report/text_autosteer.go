@@ -461,16 +461,16 @@ func lessonsText(a *Autosteer) string {
 	if a.Lessons.Proposed > 0 {
 		s = fmt.Sprintf("%d approved, %d proposed by learn import, %d demoted (this project)", a.Lessons.Approved, a.Lessons.Proposed, a.Lessons.Demoted)
 	}
-	var fired []int64
-	for _, n := range a.Delivered {
-		if n.Pattern == "learned-fact" {
-			fired = append(fired, n.Seq)
-		}
+	// The overview's reader (lessonsSent): distinct learned lessons, or the
+	// notes that carried one where a note names none, so the two forms agree.
+	fired, notes, unnamed, _ := lessonsSent(a)
+	if unnamed {
+		fired = notes
 	}
-	if len(fired) == 0 {
+	if fired == 0 {
 		return s + "; none fired this session"
 	}
-	return s + fmt.Sprintf("; %d fired this session", len(fired))
+	return s + fmt.Sprintf("; %d fired this session", fired)
 }
 
 // unknownText is what the record cannot settle: masked runs with their calls

@@ -65,7 +65,7 @@ func TestRoles_TaskANamesTheFourRoles(t *testing.T) {
 		"'services/auth/auth/sessions.py' declares",
 		"reuse 'services/orgs/orgs/settings.py' (named to use) declares 'get_org_settings'; imports 'orgs.models'; ADR-0007 applies",
 		"consumer 'jobs/purge_sessions.py'",
-		"lesson INC-212 applies to 'jobs/purge_sessions.py'",
+		"lesson INC-212 (declared in the repository's .rashomon folder) applies to 'jobs/purge_sessions.py'",
 	}
 	for i, want := range wants {
 		if i >= len(lines) || !strings.HasPrefix(lines[i], want) {

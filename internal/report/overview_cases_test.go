@@ -367,8 +367,8 @@ func TestRPT1n_KnowledgeBranches(t *testing.T) {
 	rep.Sessions[0].Autosteer.Lessons = &AutosteerLessons{Proposed: 2, Unchecked: true}
 	out = ovRender(t, rep)
 	ovHas(t, "ledger unchecked", out,
-		"\nLessons            The ledger did not check, so all 2 read proposed (this project). None was sent to\n"+
-			"                   the agent this session.\n")
+		"\nLessons            The ledger did not check, so all 2 read proposed (this project). No learned\n"+
+			"                   lesson was sent to the agent this session.\n")
 	ovLacks(t, "ledger unchecked", out, "because none is approved")
 }
 
@@ -451,12 +451,40 @@ func TestRPT1t_BranchesNoGoldenReaches(t *testing.T) {
 	rep = ovA5()
 	a = rep.Sessions[0].Autosteer
 	a.Lessons = &AutosteerLessons{Approved: 1}
-	a.Delivered = append(a.Delivered, ovNote("learned-fact", "lesson", 70))
+	sent := ovNote("learned-fact", "lesson", 70)
+	sent.Learned = []string{"L-0007"}
+	a.Delivered = append(a.Delivered, sent)
 	out = ovRender(t, rep)
 	ovHas(t, "lesson sent", out,
-		"\nLessons            1 approved, 0 proposed, 0 demoted (this project). 1 was sent to the agent this\n"+
-			"                   session.\n")
-	ovLacks(t, "lesson sent", out, "None was sent", "No lesson was sent")
+		"\nLessons            1 approved, 0 proposed, 0 demoted (this project). 1 learned lesson was sent to\n"+
+			"                   the agent this session.\n")
+	ovLacks(t, "lesson sent", out, "None was sent", "No lesson was sent", "No learned lesson was sent")
+
+	// RC-9, rulings 20, 31 and 39: one lesson sent twice, once in a
+	// learned-fact note and once riding a task preflight, is one learned
+	// lesson; a note that names no lesson counts as a note; the lessons a
+	// preflight's graph brief declared count apart, by distinct id. Flat text,
+	// so the words are pinned and not where they wrap.
+	rep = ovA5()
+	a = rep.Sessions[0].Autosteer
+	a.Lessons = &AutosteerLessons{Approved: 1}
+	ride := ovNote("task-preflight", "preflight", 72)
+	ride.Learned, ride.Declared = []string{"L-0007"}, []string{"INC-212", "INC-212", "ADR-9"}
+	a.Delivered = append(a.Delivered, sent, ride)
+	flat = strings.Join(strings.Fields(ovRender(t, rep)), " ")
+	ovHas(t, "one lesson sent twice", flat, "1 learned lesson was sent to the agent this session. "+
+		"2 lessons declared in the repository's .rashomon folder were sent to the agent this session: INC-212 and ADR-9.")
+	ovLacks(t, "one lesson sent twice", flat, "2 learned lessons")
+
+	rep = ovA5()
+	a = rep.Sessions[0].Autosteer
+	a.Lessons = &AutosteerLessons{Approved: 1}
+	unnamed := ovNote("learned-fact", "lesson", 74)
+	unnamed.LearnedUnnamed = true
+	a.Delivered = append(a.Delivered, unnamed)
+	flat = strings.Join(strings.Fields(ovRender(t, rep)), " ")
+	ovHas(t, "a note that names no lesson", flat, "1 note with a learned lesson was sent to the agent this session.")
+	ovLacks(t, "a note that names no lesson", flat, "1 learned lesson")
 }
 
 // TestRPT1q_LastStopHeadingAndItem (RC-7; the pm's rulings 10 and 11 of

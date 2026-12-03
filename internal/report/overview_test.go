@@ -280,8 +280,8 @@ Known now          2 gate families required (index) and 19 hosts in this project
                    Newest earlier checkpoint: session c7ba1d62, 11-08 13:32. Nothing known was
                    invalidated.
 Newly observed     Gate family first seen in the project: lint (index).
-Lessons            None proposed, approved or demoted. No lesson was sent to the agent, because none
-                   is approved for this project.
+Lessons            None proposed, approved or demoted. No learned lesson was sent to the agent,
+                   because none is approved for this project.
 Spec               No spec is bound in spec-trust.json, so no spec's rules were checked against the
                    work.
 
@@ -343,8 +343,8 @@ Known now          No gate family established, so every gate is required (index)
                    the network baseline is not known. No earlier checkpoint of this project. Nothing
                    known was invalidated.
 Newly observed     Nothing was discovered in this session.
-Lessons            None proposed, approved or demoted. No lesson was sent to the agent, because none
-                   is approved for this project.
+Lessons            None proposed, approved or demoted. No learned lesson was sent to the agent,
+                   because none is approved for this project.
 Spec               No spec is bound in spec-trust.json, so no spec's rules were checked against the
                    work.
 
@@ -412,8 +412,8 @@ Known now          1 gate family required (index) and 1 host in this project's n
                    Newest earlier checkpoint: session c7ba1d62, 11-08 13:32. Nothing known was
                    invalidated.
 Newly observed     Nothing was discovered in this session.
-Lessons            1 approved, 0 proposed, 0 demoted (this project). None was sent to the agent this
-                   session.
+Lessons            1 approved, 0 proposed, 0 demoted (this project). No learned lesson was sent to
+                   the agent this session.
 Spec               No spec is bound in spec-trust.json, so no spec's rules were checked against the
                    work.
 
@@ -485,8 +485,8 @@ Known now          No gate family established, so every gate is required (index)
                    the network baseline is not known. No earlier checkpoint of this project. Nothing
                    known was invalidated.
 Newly observed     Nothing was discovered in this session.
-Lessons            None proposed, approved or demoted. No lesson was sent to the agent, because none
-                   is approved for this project.
+Lessons            None proposed, approved or demoted. No learned lesson was sent to the agent,
+                   because none is approved for this project.
 Spec               No spec is bound in spec-trust.json, so no spec's rules were checked against the
                    work.
 

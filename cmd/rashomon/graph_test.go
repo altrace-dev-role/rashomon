@@ -87,7 +87,7 @@ func TestGS5_TheGraphBriefRoutesAsAPreflightFinding(t *testing.T) {
 	for _, want := range []string{
 		"\nunit '.' (named in the request) is consumed by '../../jobs/purge_sessions.py'",
 		"\nconsumer '../../jobs/purge_sessions.py' imports 'auth.sessions', 'auth.conn'; INC-212 applies",
-		"\nlesson INC-212 applies to '../../jobs/purge_sessions.py': failure 'INC-212 session purge raced the TTL'; rule ",
+		"\nlesson INC-212 (declared in the repository's .rashomon folder) applies to '../../jobs/purge_sessions.py': failure 'INC-212 session purge raced the TTL'; rule ",
 	} {
 		if !strings.Contains(out.context, want) {
 			t.Errorf("the brief has no line opening\n%s\nin\n%s", want, out.context)

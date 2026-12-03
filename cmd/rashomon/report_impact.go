@@ -13,6 +13,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/receipt"
 	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
@@ -152,8 +153,12 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 		a.Gates = append(a.Gates, ag)
 	}
 	for _, n := range im.Delivered {
-		a.Delivered = append(a.Delivered, report.AutosteerNote{ID: n.ID, Pattern: n.Pattern, Title: recap.TitleOf(n.Pattern),
-			Event: n.Event, PromptID: n.PromptID, Seq: n.Seq})
+		note := report.AutosteerNote{ID: n.ID, Pattern: n.Pattern, Title: recap.TitleOf(n.Pattern),
+			Event: n.Event, PromptID: n.PromptID, Seq: n.Seq, Learned: n.Learned, LearnedUnnamed: n.LearnedUnnamed}
+		for _, id := range n.Declared {
+			note.Declared = append(note.Declared, slot.KnowledgeID(id).Text())
+		}
+		a.Delivered = append(a.Delivered, note)
 	}
 	for _, f := range im.Findings {
 		a.Findings = append(a.Findings, report.AutosteerFinding{ID: f.ID, Pattern: f.Pattern, Title: recap.TitleOf(f.Pattern),
