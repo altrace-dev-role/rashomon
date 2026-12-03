@@ -241,7 +241,12 @@ final result.
 
 NEEDS ATTENTION
 
-1   Task verification is incomplete
+1   The last Stop did not verify the work
+    The last Stop (call 366) printed no state line.
+    Why it matters   The record does not show that the final work passed its checks.
+    Next step        Run the project's tests or build on the current code yourself.
+
+2   Task verification is incomplete
     AutoSteer recorded 4 findings. None was resolved: each names no gate, so no run settles it.
     Why it matters   Rashomon cannot determine whether these findings were addressed in the final
                      code.
@@ -249,7 +254,7 @@ NEEDS ATTENTION
                      names no gate is not settled by a later run.
     Evidence         Calls #60, #112, #260, #334
 
-2   Seven tool calls failed
+3   Seven tool calls failed
     Seven tool executions reported a failure during this session.
     Why it matters   Some may have been corrected later. This report does not establish whether a
                      later call corrected each one.
@@ -259,7 +264,7 @@ NEEDS ATTENTION
     Note             The agent's final message contains a failure-related word. That is a keyword
                      match, not proof the failures were acknowledged or resolved.
 
-3   Three tool inputs differed from their declarations
+4   Three tool inputs differed from their declarations
     Three SendMessage calls ran with inputs that differed from what was first declared.
     Why it matters   This may be a normal transformation or an unexpected change. Which one is not
                      established.
@@ -313,9 +318,8 @@ project b2c3d4e5 · 3 tool calls across 1 prompt · no subagents
 │ All 3 tool calls in the session transcript were recorded with their results. No recording gaps   │
 │ were detected.                                                                                   │
 │                                                                                                  │
-│ ! TASK COMPLETION NOT VERIFIED                                                                   │
-│ Rashomon cannot confirm the final work: no verification gate (a test, build or lint command      │
-│ whose result settles a check) is known for this project.                                         │
+│ – NO EDIT IN THE LAST TURN                                                                       │
+│ The last Stop (call 12) printed no state line. Gates: none known for this project.               │
 │                                                                                                  │
 │ A complete recording shows the calls the agent made. It does not show that the work is correct.  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -459,7 +463,12 @@ Improvement demonstrated   ?  Unknown. 0 mistakes were recorded as caught, which
 
 NEEDS ATTENTION
 
-1   One tool call failed
+1   The last Stop did not verify the work
+    At the last Stop (call 14): edited 1 file; no test or build is known for this project yet.
+    Why it matters   The record does not show that the final work passed its checks.
+    Next step        Read the last Stop's line for what was missing.
+
+2   One tool call failed
     One tool execution reported a failure during this session.
     Lookups          1 among them (Read, Glob, Grep or NotebookRead, whatever the error: a
                      directory, a missing file or folder, a bad pattern), not set against the final
@@ -565,7 +574,8 @@ func TestRPT1d_ColorOnlyWhenAsked(t *testing.T) {
 	for _, want := range []string{
 		"\x1b[32m✓ RECORDING COMPLETE\x1b[0m",
 		"\x1b[33m! TASK COMPLETION NOT VERIFIED\x1b[0m",
-		"\x1b[33m1\x1b[0m   Task verification is incomplete",
+		"\x1b[33m1\x1b[0m   The last Stop did not verify the work",
+		"\x1b[33m2\x1b[0m   Task verification is incomplete",
 		"\x1b[34mReview the failures and confirm whether any affects the final result.\x1b[0m",
 		"\x1b[2mWHAT RASHOMON DID\x1b[0m",
 		"\x1b[34mrashomon report --session a5ae68a1-3e9b-4929-b581-79bc82026b30 --json\x1b[0m",

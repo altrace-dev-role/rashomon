@@ -121,14 +121,20 @@ type ovItem struct {
 	note        string
 }
 
-// attention is NEEDS ATTENTION: the findings not resolved, the failed calls
-// and the changed inputs, numbered, or a None line; and, when the findings
+// attention is NEEDS ATTENTION: the last Stop not verified, the findings not
+// resolved, the failed calls and the changed inputs, numbered, or a None
+// line; and, when the findings
 // were not read, a line that says so.
 func (v *ovView) attention(s *Session) {
 	v.section("NEEDS ATTENTION")
 	a := s.Autosteer
 	read := a != nil && a.Stop != nil
 	var items []ovItem
+	// The box's last Stop heading NOT VERIFIED always brings an item, first
+	// (RC-7, the pm's ruling 10 of 12-02), so "None" never stands beside it.
+	if read && ovStopPart(s).head == ovHeadNotVerified {
+		items = append(items, ovStopItem(s))
+	}
 	if read {
 		if it, ok := ovFindingsItem(a); ok {
 			items = append(items, it)
@@ -193,6 +199,45 @@ func (v *ovView) sub(label, sgr string, lines []string) {
 		}
 		v.line(ovPad(21) + v.paint(sgr, l))
 	}
+}
+
+// ovStopItem is the item for a last Stop the box heads NOT VERIFIED. With a
+// gate not green at that Stop it names those gates (a gate an earlier turn
+// left failed or stale is listed with that state, row T41); otherwise it
+// gives the Stop's own line, and where the Stop printed none, a next step
+// that does not point at a line (the findings item's own words).
+func ovStopItem(s *Session) ovItem {
+	a := s.Autosteer
+	var ng []AutosteerGate
+	for _, g := range a.Gates {
+		if g.State != "green" {
+			ng = append(ng, g)
+		}
+	}
+	if n := len(ng); n > 0 {
+		these := "these gates were"
+		if n == 1 {
+			these = "this gate was"
+		}
+		return ovItem{
+			title: fmt.Sprintf("%s gate%s not green at the last Stop", ovCap(ovWord(n)), plural(n)),
+			body:  fmt.Sprintf("At the last Stop (call %d), %s not green: %s.", a.Stop.Seq, these, storyGates(ng)),
+			why:   "A gate that is not green does not show that the final work passes that check.",
+			next:  "Run the gate again after the last edit and read its result.",
+			evidence: ovWrap("rashomon report --session "+pasteArg(printable(s.SessionID))+" --chain shows each call in its prompt context.",
+				ovWidth-21),
+		}
+	}
+	it := ovItem{
+		title: "The last Stop did not verify the work",
+		body:  ovStopAt(a.Stop),
+		why:   "The record does not show that the final work passed its checks.",
+		next:  "Read the last Stop's line for what was missing.",
+	}
+	if ovStopLine(a.Stop) == "" {
+		it.next = "Run the project's tests or build on the current code yourself."
+	}
+	return it
 }
 
 // ovFindingsItem is the item for the findings not resolved.
