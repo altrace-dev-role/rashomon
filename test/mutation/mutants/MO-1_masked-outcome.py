@@ -27,7 +27,7 @@ m("MO-1 a stage id is off by one", "internal/shape/masked_name.go",
 # verify: when a masked run's outcome is its output's.
 V = "internal/verify/gates.go"
 m("MO-1 a stage that drops the summary is read for its output", V,
-  "r.Output == nil || !shape.MaskedByKeeps(shape.MaskedByOf(r.MaskedByID)) {", "r.Output == nil {",
+  "r.Output == nil || !shape.MaskedByKeeps(shape.MaskedByOf(r.MaskedByBits.stage())) {", "r.Output == nil {",
   "TestMO1_OnlyAKeepingStageOnRulesElevenReadsOutput")
 m("MO-1 a record before rules version 11 is read for its output", V,
   "\tif !statusHidden(r) || rulesVersion < maskedFromRulesVersion || r.Outcome", "\tif !statusHidden(r) || r.Outcome",

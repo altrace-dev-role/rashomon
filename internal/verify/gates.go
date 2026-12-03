@@ -257,7 +257,7 @@ func statusHidden(r *gateRun) bool {
 // (no_summary, unread, unattributable) leaves the run masked.
 func readsOutput(r *gateRun, rulesVersion int) bool {
 	if !statusHidden(r) || rulesVersion < maskedFromRulesVersion || r.Outcome != store.ExecOK || r.Backgrounded ||
-		r.Output == nil || !shape.MaskedByKeeps(shape.MaskedByOf(r.MaskedByID)) {
+		r.Output == nil || !shape.MaskedByKeeps(shape.MaskedByOf(r.MaskedByBits.stage())) {
 		return false
 	}
 	switch r.Output.Kind {
@@ -325,19 +325,25 @@ const (
 	// of the runner may have stopped the line before the runner started
 	// (golangci-lint run && go test ./..., ruling 85). Every run that is not
 	// test-kind is no_summary (gateout.Classify), so the kind test keeps a
-	// failing build red. A bare runner that stopped before its summary reads
-	// so too, until the bare-runner card (ruling 104, the third limit).
+	// failing build red. A test runner that stopped before its summary at
+	// exit 1 or 2 reads so too, bare or behind a cd, since a failed cd before
+	// it exits 1 or 2 as well; any other exit but 126 and 127 is the
+	// runner's own (exitIsRunners; rulings 124 to 126).
 	ResultNoRun
 )
 
 // resultOf is r's RunResult. A failed run's pass word or no_summary can only
 // come from its exit: a wrapped run fails only on summary_fail, and a
-// printed status only on printed_fail.
+// printed status only on printed_fail. A run whose exit is its runner's
+// own (exitIsRunners) is never questioned: no other command on the line can
+// own it, so a pytest -q that printed its pass line and exited 1 stays red,
+// and so does cd tests && pytest whose conftest broke at exit 4 (ruling 104,
+// the bare-runner card; rulings 123 to 126).
 func resultOf(r *gateRun) RunResult {
 	switch {
 	case !failed(r):
 		return ResultNone
-	case r.Output == nil:
+	case r.Output == nil, r.MaskedByBits.runnersExit():
 		return ResultFailed
 	case r.Output.Kind == outSummaryPass || r.Output.Kind == outPrintedPass:
 		return ResultPassWord
@@ -539,7 +545,7 @@ func sameAgent(a, b *string) bool { return a == nil && b == nil || a != nil && b
 func runRef(r *gateRun) *RunRef {
 	ref := &RunRef{Seq: r.Seq, ToolUseID: r.ToolUseID, AgentID: r.AgentID, Outcome: r.Outcome,
 		ExitCode: r.ExitCode, Masked: r.Masked, GateOutput: r.Output, Scope: scopeUnknown,
-		MaskedBy: StageWord(r.MaskedByID), RunnerName: RunnerWord(r.RunnerID)}
+		MaskedBy: StageWord(r.MaskedByBits.stage()), RunnerName: RunnerWord(r.RunnerID)}
 	if r.FromOutput {
 		ref.OutcomeFrom = SourceOutput
 	}

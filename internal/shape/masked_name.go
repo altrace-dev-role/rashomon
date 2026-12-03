@@ -52,6 +52,11 @@ const (
 
 var stageNames = [...]string{"other", "tail", "tee", "cat", "head", "grep", "wc", "sort", "cut"}
 
+// MaskedByIDMax is the largest id MaskedByID returns. verify keeps a bit of
+// its own above it in the byte that holds the id (gateRun.MaskedByBits), and
+// a constant there stops the build if the words ever reach that bit.
+const MaskedByIDMax = len(stageNames)
+
 // OutputOutcomeRulesVersion is the first RulesVersion at which masked_by is
 // decided, so that a masked run's outcome may be read from its output's summary
 // (D229). A record written under an earlier version holds no such word, and a

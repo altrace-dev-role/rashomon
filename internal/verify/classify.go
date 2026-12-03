@@ -57,21 +57,85 @@ type gateRun struct {
 	// FromPrinted: the run's outcome is the exit status its line printed for
 	// it (readsPrinted, STATUS-PROBE), in the same word of padding.
 	FromPrinted bool
-	// RunnerID and MaskedByID are the execution's runner_name and masked_by
-	// (call schema 8) as their place in the binary's lists (shape.RunnerNameID,
-	// shape.MaskedByID), 0 where the record has none: the runner's words in
-	// its row of the lists, and the stage of the pipe that hid its status. One
-	// byte each, in the padding the four flags leave, so a run of any kind
-	// costs no byte more than before schema 8 (D209, D173d); the words are
-	// read back where they are named (shape.RunnerNameOf, shape.MaskedByOf).
-	RunnerID   uint8
-	MaskedByID uint8
+	// RunnerID and MaskedByBits carry the execution's runner_name and
+	// masked_by (call schema 8) as their place in the binary's lists
+	// (shape.RunnerNameID, shape.MaskedByID), 0 where the record has none:
+	// the runner's words in its row of the lists, and the stage of the pipe
+	// that hid its status. One byte each, in the padding the four flags
+	// leave, so a run of any kind costs no byte more than before schema 8
+	// (D209, D173d); the words are read back where they are named
+	// (shape.RunnerNameOf, shape.MaskedByOf). MaskedByBits also carries
+	// whether the line's exit is the runner's own (maskedBits).
+	RunnerID     uint8
+	MaskedByBits maskedBits
 	// ProjectID is the project the run's declaration names, as its place
 	// in the run's projectKeys plus one, 0 for none known (card
 	// STALE-COVER1): a learned family's root, the files it covers. A byte in
-	// the padding the flags leave, as RunnerID and MaskedByID are, so the
+	// the padding the flags leave, as RunnerID and MaskedByBits are, so the
 	// run costs no byte more (TestMO1_TheRunStructsDidNotGrow).
 	ProjectID uint8
+}
+
+// maskedBits is one byte: the execution's masked_by as its place in the
+// binary's list (shape.MaskedByID) in the low seven bits, and in the high
+// bit whether the line's exit is the runner's own (exitIsRunners). A struct
+// and not a named uint8, so no conversion compiles on it: a reader reaches
+// the stage only through stage(), never the byte with the bit in it.
+type maskedBits struct{ b uint8 }
+
+// runnersExitBit is maskedBits' high bit, above every stage id.
+const runnersExitBit uint8 = 1 << 7
+
+// The build stops here if a stage id could reach runnersExitBit: the
+// constant is negative, and a negative constant does not convert to uint.
+const _ = uint(int(runnersExitBit) - 1 - shape.MaskedByIDMax)
+
+// stage is the run's masked_by id, 0 where the record has none.
+func (m maskedBits) stage() uint8 { return m.b &^ runnersExitBit }
+
+// runnersExit: the line's exit is its runner's own (exitIsRunners), so
+// resultOf never questions a failed exit on it.
+func (m maskedBits) runnersExit() bool { return m.b&runnersExitBit != 0 }
+
+// exitIsRunners reports that the call d declared and e ran failed by its
+// runner's own exit, so resultOf never questions it (ruling 104, the
+// bare-runner card; rulings 123 to 126). Only a failed call on a line of
+// class test (shape.runsTests: the runner is the whole line, behind only
+// leading cd or pushd steps and a timeout or time prefix, so nothing runs
+// after it) that ran as it was declared: a line another hook rewrote ran
+// words the record does not hold (classify's rewritten list). Never at exit
+// 126 or 127, the shell's own for a program it could not run or find: the
+// runner never started. Then any one of:
+//   - the output holds the runner's own passing summary: the runner started,
+//     so every cd before it succeeded, and its exit is the line's;
+//   - the exit is not one a failed cd or pushd gives (1 in bash and zsh, 2
+//     in dash), on a declaration at call schema 9 or later whose cd steps
+//     were read (location_unread absent: the unguarded `cd DIR;`, whose
+//     exit says nothing of the cd, sets it, and a record before 9 cannot
+//     say).
+//
+// A runner that stopped before its summary at exit 1 or 2 reads not known,
+// bare or behind a cd: the record does not keep whether a cd came before it
+// (ruling 124's stated limit for go's exit 1).
+func exitIsRunners(d *store.Declaration, e *store.Execution) bool {
+	if d.Shape.VerbClass != shape.VerbTest || e.Outcome != store.ExecFailed ||
+		e.ExecutedDigest != "" && e.ExecutedDigest != d.Shape.Digest {
+		return false
+	}
+	if e.ExitCode != nil && (*e.ExitCode == 126 || *e.ExitCode == 127) {
+		return false
+	}
+	if e.GateOutput != nil && e.GateOutput.Kind == outSummaryPass {
+		return true
+	}
+	if e.ExitCode == nil || d.SchemaVersion < 9 || d.LocationUnread {
+		return false
+	}
+	switch *e.ExitCode {
+	case 0, 1, 2:
+		return false
+	}
+	return true
 }
 
 // familyKey is a gate's identity: the same runner at the same location.
@@ -309,8 +373,13 @@ func newRun(d *store.Declaration, e *store.Execution, masked, runner *string, en
 			g.RunnerID = shape.RunnerNameID(*e.RunnerName)
 		}
 		if e.MaskedBy != nil {
-			g.MaskedByID = shape.MaskedByID(*e.MaskedBy)
+			g.MaskedByBits = maskedBits{shape.MaskedByID(*e.MaskedBy)}
 		}
+	}
+	// Outside the schema-8 block: a record before schema 8 holds class test,
+	// an exit and an output too, and exitIsRunners reads its own floors.
+	if exitIsRunners(d, e) {
+		g.MaskedByBits.b |= runnersExitBit
 	}
 	g.Program = gateout.ProgramFor(g.Program, shape.RunnerNameOf(g.RunnerID))
 	g.FromOutput = readsOutput(&g, e.RulesVersion)
