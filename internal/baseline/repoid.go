@@ -171,7 +171,7 @@ func readGitFile(p string) ([]byte, error) {
 // repository at key (GitDirsErr's common directory); false with no
 // repository, no config or no such remote; an error for a refused read of
 // the pointer, commondir or config (readGitFile). The config is read as git
-// reads it (configValue), and include and includeIf directives are not
+// reads it (configValueCut), and include and includeIf directives are not
 // followed. false too when an unquoted ; or # comment cut from the url's own
 // line or lines held an @ (configValueCut): a hand-written url whose user
 // name or password holds that byte is cut there by git, and the part kept

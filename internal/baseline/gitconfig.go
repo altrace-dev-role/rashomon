@@ -2,25 +2,20 @@ package baseline
 
 import "strings"
 
-// configValue is the last value of the variable name (section.subsection.key,
-// the form `git config --get` takes, with section and key in lower case) in a
-// git config text, read as git's own parser reads it (config.c): section and
-// variable names fold case, a quoted subsection keeps it, and the dotted
-// header form ([remote.origin]) is lowered whole, so it names the same
-// variable; an unquoted ; or # starts a comment to the end of the line; a
-// value's unquoted whitespace at either end goes, its double quotes go, and
-// \", \\, \n, \t and \b are read; a \ at the end of a line joins the next.
-// A variable with no = has the value "", as git --get prints it. false when
-// the variable is absent, and when git would refuse the text (a bad header,
-// a variable name that does not start with a letter, an unknown escape, a
-// quote left open), since then git reads no value at all.
-func configValue(text, name string) (string, bool) {
-	val, _, found := configValueCut(text, name)
-	return val, found
-}
-
-// configValueCut is configValue with whether an unquoted ; or # comment cut
-// from that value's own line or lines held an @ (cutAt).
+// configValueCut is the last value of the variable name
+// (section.subsection.key, the form `git config --get` takes, with section
+// and key in lower case) in a git config text, read as git's own parser reads
+// it (config.c): section and variable names fold case, a quoted subsection
+// keeps it, and the dotted header form ([remote.origin]) is lowered whole, so
+// it names the same variable; an unquoted ; or # starts a comment to the end
+// of the line; a value's unquoted whitespace at either end goes, its double
+// quotes go, and \", \\, \n, \t and \b are read; a \ at the end of a line
+// joins the next. A variable with no = has the value "", as git --get prints
+// it. found is false when the variable is absent, and when git would refuse
+// the text (a bad header, a variable name that does not start with a letter,
+// an unknown escape, a quote left open), since then git reads no value at
+// all. cutAt is whether an unquoted ; or # comment cut from that value's own
+// line or lines held an @.
 func configValueCut(text, name string) (val string, cutAt, found bool) {
 	r := &configReader{s: strings.TrimPrefix(text, "\xef\xbb\xbf")}
 	section := ""

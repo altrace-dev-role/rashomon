@@ -1,5 +1,5 @@
 # The origin's url is read from .git/config as git's own parser reads it
-# (internal/baseline/gitconfig.go, configValue): section and variable names
+# (internal/baseline/gitconfig.go, configValueCut): section and variable names
 # fold case and a quoted subsection keeps it, the dotted [remote.origin] form
 # names the same section, an unquoted ; or # starts a comment, quotes go and
 # \" \\ \t \n \b are read, unquoted whitespace at either end goes, a trailing
