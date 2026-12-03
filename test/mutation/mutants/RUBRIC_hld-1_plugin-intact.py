@@ -121,7 +121,7 @@ m("B4 status's installed column reads the user layer alone", "cmd/rashomon/verbs
   "\t\tp, _ = install.FindPlugin(loc)\n",
   "\t\tp, _ = install.FindPlugin(settings.Locations{User: loc.User})\n",
   "TestRubricHLD1_PluginLayersStatusReadsAProjectEnabledPluginAsLive")
-m("B4 the callers' project layers are dropped with a working directory", "cmd/rashomon/main.go",
+m("B4 the callers' project layers are dropped with a working directory", "cmd/rashomon/pluginlocations.go",
   "\tif cwdErr != nil {\n\t\tloc.Project, loc.Local = \"\", \"\"\n",
   "\tif cwdErr != nil || true {\n\t\tloc.Project, loc.Local = \"\", \"\"\n",
   "TestRubricHLD1_PluginLayers")
