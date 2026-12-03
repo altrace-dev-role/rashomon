@@ -30,8 +30,9 @@ const maxLeftNamed = 20
 // at the name and through no link, so a person's file, or a racing
 // writer's, is read and never overwritten; then the file is read back as
 // any configuration is. A unit-less or over-cap inference writes nothing.
-// Only the person-typed `rashomon graph` reaches here (graphIndex); no hook
-// writes the file.
+// The person-typed `rashomon graph` reaches here through graphIndex, and so
+// does the plugin's sync hook (syncRoot), only at a git root with no index,
+// no .rashomon/graph.json and no first-run record.
 func graphConfig(root string, stdout io.Writer) (index.Config, error) {
 	cfg, err := index.ReadConfig(root)
 	if !errors.Is(err, fs.ErrNotExist) {

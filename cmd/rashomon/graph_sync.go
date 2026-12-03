@@ -73,16 +73,24 @@ func graphSync(stdin io.Reader) error {
 	return syncRoot(root, rec)
 }
 
-// syncRoot is graphSync's step under root's lock. With an index at root it
-// builds the graph again when HEAD's commit is not the one in the index's
-// header (indexHeader). With one above root, up to graph.MaxIndexDepth, it
+// syncRoot is graphSync's step under root's lock. With an index at root and
+// .rashomon/graph.json beside it, it builds the graph again when HEAD's
+// commit is not the one in the index's header (indexHeader); with the index
+// and no .rashomon/graph.json, whoever wrote that file, it switches the graph
+// off there (graphOff). With one above root, up to graph.MaxIndexDepth, it
 // does nothing: that index spans root. With none, it runs `rashomon graph
 // index root`, which writes the inferred .rashomon/graph.json where nothing
-// is, and records a write; but where rec says a hook wrote that file and it
-// is gone, the person removed it, and it does neither.
+// is, and records a write; but where rec is there and that file is gone, the
+// person or git removed it, and it does neither.
 func syncRoot(root, rec string) error {
+	cfg := filepath.Join(root, filepath.FromSlash(index.ConfigFile))
 	switch graph.FindIndex(root) {
 	case root:
+		if _, err := os.Lstat(cfg); errors.Is(err, fs.ErrNotExist) {
+			return graphOff(root, rec)
+		} else if err != nil {
+			return err
+		}
 		h, err := indexHeader(root)
 		if err != nil {
 			return err
@@ -96,7 +104,6 @@ func syncRoot(root, rec string) error {
 	default:
 		return nil
 	}
-	cfg := filepath.Join(root, filepath.FromSlash(index.ConfigFile))
 	if _, err := os.Lstat(cfg); err == nil {
 		return graphIndex([]string{root}, io.Discard)
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -108,6 +115,28 @@ func syncRoot(root, rec string) error {
 	err := graphIndex([]string{root}, io.Discard)
 	if _, lerr := os.Lstat(cfg); lerr == nil {
 		err = errors.Join(err, os.WriteFile(rec, []byte(firstRunNew), 0o600))
+	}
+	return err
+}
+
+// graphOff switches the repository graph off at root, where the index is
+// and no .rashomon/graph.json is beside it (rulings 93 and 101): where rec
+// is not there it writes rec as shown, so no later run writes the file back
+// and no session start says a hook wrote it, then it removes the index, so
+// no reader finds it (graph.FindIndex). The record goes first: a removal
+// that fails leaves the same state for the next run, where a record that
+// failed after the removal would leave a root the next run indexes afresh.
+func graphOff(root, rec string) error {
+	if _, err := os.Lstat(rec); errors.Is(err, fs.ErrNotExist) {
+		if err := os.WriteFile(rec, []byte(firstRunShown), 0o600); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	err := os.Remove(filepath.Join(root, filepath.FromSlash(graph.GraphFile)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
 	return err
 }

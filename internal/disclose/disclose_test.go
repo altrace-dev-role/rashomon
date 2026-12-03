@@ -579,7 +579,12 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// two os.WriteFile (<store>/graph/firstrun/<64 hex>, new and shown),
 		// firstRunFiles in the inventory, purge's graph tree. syncRoot reaches
 		// graph_setup.go's CreateFile through graphIndex, which adds no site.
-		{"../cmd/rashomon", 11},
+		// Moved 2026-12-02 (3b-0, rulings 93 and 101) to 12: graph_sync.go's
+		// graphOff os.WriteFile of the record as shown (<store>/graph/firstrun/
+		// <64 hex>, firstRunFiles in the inventory, purge's graph tree) where
+		// a root's index has no .rashomon/graph.json beside it; its os.Remove
+		// of <repo>/.rashomon/graph.jsonl is no write site.
+		{"../cmd/rashomon", 12},
 		// graph: persist.go's index save (<repo>/.rashomon/graph.jsonl) and
 		// sessionlog.go's append open (<store>/graph/<16 hex>.jsonl).
 		{"graph", 2},

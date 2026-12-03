@@ -420,3 +420,166 @@ func TestFIRSTRUN1_TheRecordsAreInTheInventory(t *testing.T) {
 		}
 	}
 }
+
+// gsyncKept is the names .rashomon at root holds now, less the
+// configuration and the index: what switching the graph off leaves as it
+// was.
+func gsyncKept(t *testing.T, root string) []string {
+	t.Helper()
+	var kept []string
+	for _, name := range setupList(t, filepath.Dir(setupPath(root))) {
+		if name != filepath.Base(setupPath(root)) && name != path.Base(graph.GraphFile) {
+			kept = append(kept, name)
+		}
+	}
+	return kept
+}
+
+// gsyncOffHolds fails the test unless the repository graph is off at root
+// (ruling 93): no index any reader finds (graph.FindIndex), no
+// .rashomon/graph.json, the record holding want, .rashomon holding kept and
+// nothing else, and no brief for a prompt there.
+func gsyncOffHolds(t *testing.T, root, st, rec, want string, kept []string) {
+	t.Helper()
+	if got := graph.FindIndex(root); got != "" {
+		t.Errorf("an index is found at %q, want none", got)
+	}
+	firstRunHas(t, setupPath(root), "")
+	firstRunHas(t, rec, want)
+	if got := setupList(t, filepath.Dir(setupPath(root))); strings.Join(got, "\n") != strings.Join(kept, "\n") {
+		t.Errorf(".rashomon holds %q, want %q", got, kept)
+	}
+	if _, ok := graphBriefWith(st, root, "s1", "p1", []byte("fix the app's main"), false, nil, nil); ok {
+		t.Error("a prompt there still gets a graph brief")
+	}
+}
+
+// TestGSYNC_ARemovedFileSwitchesTheGraphOff (T77 case 1, rulings 93 and
+// 101): the hook wrote .rashomon/graph.json and indexed it; the person
+// removes that file and keeps the index. The next run removes the index and
+// leaves the record as it was, so no reader finds a graph there. Break: drop
+// graphOff, or its removal.
+func TestGSYNC_ARemovedFileSwitchesTheGraphOff(t *testing.T) {
+	root, st, rec := firstRunRepo(t, firstRunHeadA)
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	firstRunHas(t, rec, firstRunNew)
+	kept := gsyncKept(t, root)
+	if err := os.Remove(setupPath(root)); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	gsyncOffHolds(t, root, st, rec, firstRunNew, kept)
+}
+
+// TestGSYNC_AtANewCommitARemovedFileStaysRemoved (T77 case 2): as case 1,
+// but HEAD moves before the run, and the hook runs twice: it writes no
+// .rashomon/graph.json back and builds no index, where the compare at a new
+// commit used to infer the file and build both. Break: drop graphOff, or
+// read the file only after the commit compare.
+func TestGSYNC_AtANewCommitARemovedFileStaysRemoved(t *testing.T) {
+	root, st, rec := firstRunRepo(t, firstRunHeadA)
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	kept := gsyncKept(t, root)
+	if err := os.Remove(setupPath(root)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".git", "HEAD"), []byte(firstRunHeadB), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := syncRoot(root, rec); err != nil {
+			t.Fatal(err)
+		}
+		gsyncOffHolds(t, root, st, rec, firstRunNew, kept)
+	}
+}
+
+// TestGSYNC_ATypedIndexWhoseFileIsRemovedStaysOff (T77 case 3, rulings 101
+// and 103): a person typed graph index, which wrote .rashomon/graph.json and
+// the index and no record, then removed the file. The run writes the record
+// as shown and removes the index; two more runs, the second after HEAD
+// moved, write neither file. graph index typed again turns the graph on,
+// and no session start says the hook wrote the file. Break: drop the
+// record's write in graphOff, and the next run indexes afresh and writes
+// the file back.
+func TestGSYNC_ATypedIndexWhoseFileIsRemovedStaysOff(t *testing.T) {
+	root, st, rec := firstRunRepo(t, firstRunHeadA)
+	firstRunIndex(t, root)
+	firstRunHas(t, rec, "")
+	kept := gsyncKept(t, root)
+	if err := os.Remove(setupPath(root)); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if i == 2 {
+			if err := os.WriteFile(filepath.Join(root, ".git", "HEAD"), []byte(firstRunHeadB), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := syncRoot(root, rec); err != nil {
+			t.Fatal(err)
+		}
+		gsyncOffHolds(t, root, st, rec, firstRunShown, kept)
+	}
+	if _, err := setupRun(root); err != nil {
+		t.Fatal(err)
+	}
+	if got := graph.FindIndex(root); got != root {
+		t.Errorf("graph index typed again left the index at %q, want %q", got, root)
+	}
+	if _, err := os.Lstat(setupPath(root)); err != nil {
+		t.Errorf("graph index typed again wrote no configuration: %v", err)
+	}
+	if got := firstRunLine(st, root); got != "" {
+		t.Errorf("the session start says %q, want nothing: no hook wrote the file", got)
+	}
+}
+
+// TestGSYNC_ABranchWithoutTheFileSwitchesTheGraphOffUntilItIsBack (T77
+// case 4, ruling 103): the person's committed .rashomon/graph.json is
+// indexed, with no record. A checkout of a branch without the file moves
+// HEAD: the run writes no .rashomon/graph.json and removes the index, where
+// the compare at a new commit used to infer the file. Back on the first
+// branch the file is there again and the run builds the index from it as
+// written. Break: drop graphOff, or make the build from a present file
+// wait on the record.
+func TestGSYNC_ABranchWithoutTheFileSwitchesTheGraphOffUntilItIsBack(t *testing.T) {
+	root, st, rec := firstRunRepo(t, firstRunHeadA)
+	cfg := firstRunConfig(t, root)
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := graph.FindIndex(root); got != root {
+		t.Fatalf("the person's configuration is not indexed: index at %q, want %q", got, root)
+	}
+	kept := gsyncKept(t, root)
+	head := filepath.Join(root, ".git", "HEAD")
+	if err := os.Remove(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(head, []byte(firstRunHeadB), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	gsyncOffHolds(t, root, st, rec, firstRunShown, kept)
+	firstRunConfig(t, root)
+	if err := os.WriteFile(head, []byte(firstRunHeadA), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	want := firstRunHeadA[:12]
+	if _, h, err := graph.LoadFile(root); err != nil || h.Rev.Commit != want {
+		t.Errorf("back on the first branch the index is at %q, %v; want %q", h.Rev.Commit, err, want)
+	}
+	firstRunHas(t, cfg, setupConfig)
+}
