@@ -262,6 +262,9 @@ func TestFingerprint_AsTheTerminalShowsIt(t *testing.T) {
 		"error: linker failed with exit code 1\nDownloading deps 10%\rDownloading deps 20%\rDownloading deps 30%\rDownloading deps 40%\rDownloading deps 100%":                                                                                             "error linker failed with exit code <*>",
 		"Traceback (most recent call last):\r\nerror: linker failed with exit code 1\r\n":                                                                                                                                                                  "error linker failed with exit code <*>",
 		"Traceback (most recent call last):\n  File \"/app/main.py\", line 12, in <module>\n    result = compute_total(orders, taxes, shipping, discounts, coupons, region, currency)\nTypeError: unsupported operand type(s) for +: 'int' and 'NoneType'": "TypeError unsupported operand type(s for <*> and <*>",
+		// Known gap: an error's sentence shorter than the cap loses to a
+		// longer line before it.
+		"Traceback (most recent call last):\n  File \"app.py\", line 3, in <module>\n    result = compute_total(orders, taxes, shipping, discounts)\nTypeError: unsupported operand type": "result compute_total(orders taxes shipping discounts",
 		// Known gap: a long notice after the error, at the cap, is picked.
 		"FAILED tests/test_a.py::test_x - assert left == right\nnpm notice New major version of npm available! 10.2.4 -> 11.0.0": "npm notice New major version of npm available <*>",
 	} {
