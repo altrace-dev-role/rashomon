@@ -155,13 +155,17 @@ func TestVR_T30_SameCallGoWriteAndRunPasses(t *testing.T) {
 }
 
 // TestVR_T31_SameCallGoWriteAndRunFails: a Go project; one call writes a test
-// file, then go test fails (T31, any history; not evaluated in the table). As
-// T09: the failed run on the line, and no "not run since the edit" line beside
-// it. The table's paragraph asks that the next prompt's note name no package as
-// owed for this call too; a package whose go test failed after its edit is still
-// owed a passing one (an unmet row is owed, recap.owedFamilies), and the note
-// carries no state, so that half would stay red after a right fix. It is logged,
-// not asserted, and put to the pm.
+// file, then go test fails (T31, any history). As T09: the failed run on the
+// line, and no "not run since the edit" line beside it. The pm's ruling 47
+// (5:38:00 PM 12-02) reverses the table's paragraph on the note: after a failed
+// run the note's sentence ("Go packages the last reply changed with no passing
+// go test since: ...", internal/steer/render/render.go, fed by the open and the
+// unmet rows alike, internal/recap/platform.go) is true of package a, so the
+// next prompt's note names package a and no other. That is asserted, so a wrong
+// fix that credits a failed same-call run (and so drops the package) fails
+// here. T30 is the other way: its note names no package. After a right fix the
+// platform line under T31 may read "failed after the edit", which this row
+// allows.
 func TestVR_T31_SameCallGoWriteAndRunFails(t *testing.T) {
 	vrHistories(t, func(t *testing.T, h vrHistory) {
 		x := vrGoArranged(t, h)
@@ -169,7 +173,8 @@ func TestVR_T31_SameCallGoWriteAndRunFails(t *testing.T) {
 		v, line := x.stop("s")
 		x.show("s", v, line)
 		vrGoRows(t, v)
-		t.Logf("the next prompt's note would name packages %v (logged, not asserted)", owedNote(v, nil).Packages)
+		pkgs := owedNote(v, nil).Packages
+		t.Logf("the next prompt's note names packages %v", pkgs)
 		t.Run("names-the-failed-run", func(t *testing.T) {
 			vrFailureNamed(t, line, "same-call Go write and failing run")
 		})
@@ -178,6 +183,11 @@ func TestVR_T31_SameCallGoWriteAndRunFails(t *testing.T) {
 		})
 		t.Run("no-line-says-not-run-since-the-edit", func(t *testing.T) {
 			vrNoNotRunLine(t, line, "same-call Go write and failing run")
+		})
+		t.Run("next-prompt-note-names-package-a-and-no-other", func(t *testing.T) {
+			if len(pkgs) != 1 || pkgs[0] != "a" {
+				t.Errorf("history %q: the next prompt's note names %v for a call whose go test failed after its edit; want exactly [a]", h, pkgs)
+			}
 		})
 	})
 }
