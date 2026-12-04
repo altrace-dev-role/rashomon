@@ -17,7 +17,8 @@ const (
 	// FileConfig is the settings file a person's switches live in, beside the
 	// anchors under the store root (`rashomon summary on|off` and `rashomon
 	// steer off|on` write it). Absent, every switch is at its default, which
-	// for the summary and for the notes is on (FUN-16, D71).
+	// for the summary and for the notes is on (FUN-16, D71) and for the edit
+	// marks is off.
 	FileConfig = "config.json"
 	// FileConfigLock is the sidecar UpdateConfig locks: a file kept for the
 	// lock alone, never config.json itself, which is replaced by rename under
@@ -51,10 +52,13 @@ type Config struct {
 	// SteerProjects holds SwitchOff for each project (baseline.Key) whose
 	// notes are off.
 	SteerProjects map[string]string `json:"steer_projects,omitempty"`
-	// EditMarks is SwitchOff when the user has turned the edit marks off: the
-	// post hook then writes no marks on an execution and says so in its
-	// edit_marks_withheld (switched_off). "" is on. It is set by hand in
-	// config.json; no verb writes it.
+	// EditMarks is SwitchOn when the user has turned the edit marks on: the
+	// post hook then writes an edit's marks on its execution. It is the one
+	// switch that is off by default: absent, or any value but "on", writes
+	// none. Of those, only a value the person wrote says anything, and it
+	// says switched_off in the execution's edit_marks_withheld
+	// (EditMarksSwitchedOff). It is set by hand in config.json; no verb
+	// writes it.
 	EditMarks string `json:"edit_marks,omitempty"`
 
 	extra map[string]json.RawMessage
@@ -88,9 +92,17 @@ func (c Config) SteerOffFor(project string) bool {
 	return c.SteerOffUser() || steerSwitchOff(c.SteerProjects[project])
 }
 
-// EditMarksOff reports the edit-marks switch off, read as the steer switches
-// are: absent or exactly "on" is on, and any other value is off.
-func (c Config) EditMarksOff() bool { return steerSwitchOff(c.EditMarks) }
+// EditMarksOn reports the edit-marks switch on. It is on only where the key is
+// there and is exactly "on": an absent key, and any other value ("off", "On",
+// "disabled"), is off. The marks ship switched off, so nothing new is kept for
+// a person who has not asked for it.
+func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn }
+
+// EditMarksSwitchedOff reports that the person wrote the edit-marks key with a
+// value that is not "on": a switch they set, as the withheld key's reason
+// switched_off says. An absent key is the default and not a switch, so it is
+// not this. A config that does not read is neither (ReadConfig's error).
+func (c Config) EditMarksSwitchedOff() bool { return steerSwitchOff(c.EditMarks) }
 
 // WithheldSwitchedOff is the reason a *_withheld key gives for a field a
 // switch of config.json turned off (record_v5.go: switched_off).

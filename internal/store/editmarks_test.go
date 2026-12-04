@@ -88,24 +88,35 @@ func TestEM_WorstCaseExecutionWithMarksFits(t *testing.T) {
 	}
 }
 
-// TestEM_ConfigEditMarksSwitch: the edit_marks key is on when absent and off
-// for any value but "on", as the steer switches read; UpdateConfig round
-// trips it and keeps the others.
+// TestEM_ConfigEditMarksSwitch: the edit_marks key is off by default: on only
+// where it is exactly "on", as the steer switches read an on. A value the person
+// wrote that is not "on" is a switch they set, and the absent or empty key is
+// not. UpdateConfig round trips the key and keeps the others.
 func TestEM_ConfigEditMarksSwitch(t *testing.T) {
-	for v, off := range map[string]bool{"": false, "on": false, "off": true, "Off": true, "disabled": true} {
-		if got := (Config{EditMarks: v}).EditMarksOff(); got != off {
-			t.Errorf("edit_marks %q: off = %v, want %v", v, got, off)
+	for _, c := range []struct {
+		value           string
+		on, switchedOff bool
+	}{
+		{"", false, false}, {"on", true, false}, {"off", false, true}, {"Off", false, true},
+		{"On", false, true}, {"ON", false, true}, {"disabled", false, true},
+	} {
+		cfg := Config{EditMarks: c.value}
+		if on, off := cfg.EditMarksOn(), cfg.EditMarksSwitchedOff(); on != c.on || off != c.switchedOff {
+			t.Errorf("edit_marks %q: on = %v, switched off = %v; want %v and %v", c.value, on, off, c.on, c.switchedOff)
 		}
 	}
 	root := t.TempDir()
-	if _, err := UpdateConfig(root, func(c *Config) { c.EditMarks = SwitchOff; c.SteerUser = SwitchOff }); err != nil {
+	if c, err := ReadConfig(root); err != nil || c.EditMarksOn() || c.EditMarksSwitchedOff() {
+		t.Errorf("no config.json: %+v, %v; want the default, off and no switch set", c, err)
+	}
+	if _, err := UpdateConfig(root, func(c *Config) { c.EditMarks = SwitchOn; c.SteerUser = SwitchOff }); err != nil {
 		t.Fatal(err)
 	}
 	c, err := ReadConfig(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.EditMarksOff() || !c.SteerOffUser() {
+	if !c.EditMarksOn() || c.EditMarksSwitchedOff() || !c.SteerOffUser() {
 		t.Errorf("round trip: %+v", c)
 	}
 	if c.extra["edit_marks"] != nil {

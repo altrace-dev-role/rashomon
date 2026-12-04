@@ -210,7 +210,9 @@ type IntegrityStoreRootNamedBinding struct{}
 // IntegrityTestRemovedBinding, IntegrityGateWeakenedBinding and
 // IntegrityGateConfigEditedBinding are the other three one-way doors' lines
 // (PF-IV3). Their entries carry no path, so the lines name the kind only;
-// none has a producer on a real session yet (D139, IV-PRODUCERS1).
+// the test-removed one has a producer on a real session where the person has
+// turned the edit marks on (internal/editmarks), and the other two have none
+// yet (D139, IV-PRODUCERS1).
 type IntegrityTestRemovedBinding struct{}
 
 type IntegrityGateWeakenedBinding struct{}

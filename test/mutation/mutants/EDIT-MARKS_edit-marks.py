@@ -46,11 +46,24 @@ m("EDIT-MARKS a mark carries the old text in its basis", E,
 m("EDIT-MARKS the post never fills the marks", "internal/hook/post.go",
   "	fillEditMarks(&rec, p.st, pl.HookEventName, pl.ToolName, pl.ToolInput)\n", "", "TestEM_PostWritesTheEditMarksOfAnEdit")
 m("EDIT-MARKS a failure event has marks", H, "	if event == FailureEvent || len(input) == 0 {", "	if len(input) == 0 {", "TestEM_PostWritesNoMarksWhereThereAreNone")
-m("EDIT-MARKS the switch is read the wrong way round", H, " || cfg.EditMarksOff()", " || !cfg.EditMarksOff()", "TestEM_TheSwitchTurnsTheMarksOff")
-m("EDIT-MARKS a config that does not read leaves the marks on", H, "err != nil || cfg.EditMarksOff()", "err == nil && cfg.EditMarksOff()", "TestEM_TheSwitchTurnsTheMarksOff")
-m("EDIT-MARKS the switch never reads off", "internal/store/config.go",
-  "func (c Config) EditMarksOff() bool { return steerSwitchOff(c.EditMarks) }", "func (c Config) EditMarksOff() bool { return false }",
-  "TestEM_ConfigEditMarksSwitch")
+m("EDIT-MARKS the switch is read the wrong way round", H, "	case cfg.EditMarksOn():", "	case !cfg.EditMarksOn():",
+  "TestEM_OnlyTheKeyAtOnKeepsTheMarks|TestEM_TheDefaultWritesNoMarks")
+m("EDIT-MARKS a config that does not read says switched_off", H,
+  "	if err != nil {\n		return\n	}\n	switch {",
+  "	if err != nil {\n		reason := store.WithheldSwitchedOff\n		rec.EditMarksWithheld = &reason\n		return\n	}\n	switch {",
+  "TestEM_TheDefaultWritesNoMarks")
+m("EDIT-MARKS the switch is on by default", "internal/store/config.go",
+  "func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn }",
+  'func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn || c.EditMarks == "" }',
+  "TestEM_ConfigEditMarksSwitch|TestEM_TheDefaultWritesNoMarks")
+m("EDIT-MARKS any value but on is on", "internal/store/config.go",
+  "func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn }",
+  'func (c Config) EditMarksOn() bool { return c.EditMarks != "" }',
+  "TestEM_ConfigEditMarksSwitch|TestEM_OnlyTheKeyAtOnKeepsTheMarks")
+m("EDIT-MARKS a switch the person set says nothing", "internal/store/config.go",
+  "func (c Config) EditMarksSwitchedOff() bool { return steerSwitchOff(c.EditMarks) }",
+  "func (c Config) EditMarksSwitchedOff() bool { return false }",
+  "TestEM_ConfigEditMarksSwitch|TestEM_OnlyTheKeyAtOnKeepsTheMarks")
 m("EDIT-MARKS marks over the caps are written", "internal/store/limits.go",
   "	if x.EditMarks != nil && !editMarksFit(x.EditMarks) {", "	if false {", "TestEM_ExecutionEditMarksCapAtNAndNPlusOne")
 m("EDIT-MARKS the id cap is one too wide", "internal/store/limits.go",
