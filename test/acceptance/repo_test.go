@@ -77,6 +77,7 @@ func TestStoreSchemaMatchesTheAllowlists(t *testing.T) {
 		{"unitbrief_miss", unitBriefMissKeys},
 		{"conflict_check", conflictCheckKeys},
 		{"outcome_join", outcomeJoinKeys},
+		{"verify", checkpointKeys},
 	} {
 		t.Run(c.def, func(t *testing.T) {
 			def, ok := defs[c.def].(map[string]any)
@@ -154,6 +155,8 @@ var reasonVocabularyPaths = map[string]bool{
 	"/$defs/spec_event/properties/reason": true,
 	// card m2-unitbrief-hook1 D7
 	"/$defs/unitbrief_miss/properties/reason": true,
+	// the checkpoint's gate states (verify.Reasons)
+	"/$defs/verify/properties/gates/items/properties/reason": true,
 }
 
 // reservedReasonPaths are reason-named keys of schema 5 that are not reason

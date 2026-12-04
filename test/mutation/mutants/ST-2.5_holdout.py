@@ -42,3 +42,17 @@ m("ST-2.5 the on switch's share is 0, so every session is treated", H,
   "const holdoutBP = 1000\n", "const holdoutBP = 0\n", E)
 m("ST-2.5 the env off is ignored", H,
   "\tif env.HoldoutOff || env.Arm != \"\" {\n\t\treturn false\n\t}\n", "\tif env.Arm != \"\" {\n\t\treturn false\n\t}\n", F)
+
+# The plan check's draw: the judge discovers no spec for an ExitPlanMode post
+# that is no step, so the plan path discovers it before the context, and a
+# session a trusted spec's share holds out is held out there too (TestPC4).
+P = "internal/hook/plancheck.go"
+PC4 = "TestPC4_"
+m("ST-2.5 the plan check discovers no spec, so its draw reads no share", P,
+  "\tif p.sp == nil {\n\t\tp.sp = p.discoverFor(env, baseline.Key(p.cwd), nil, false)\n\t}\n",
+  "\tif p.sp == nil && false {\n\t\tp.sp = p.discoverFor(env, baseline.Key(p.cwd), nil, false)\n\t}\n", PC4)
+m("ST-2.5 the plan check builds its context before the spec is discovered", P,
+  "\tif p.sp == nil {\n\t\tp.sp = p.discoverFor(env, baseline.Key(p.cwd), nil, false)\n\t}\n"
+  "\tif !ok {\n\t\t*ctx = p.contextOf(env, verify.SteerView{ProjectRoot: blastRoot(p.cwd)})\n\t}\n",
+  "\tif !ok {\n\t\t*ctx = p.contextOf(env, verify.SteerView{ProjectRoot: blastRoot(p.cwd)})\n\t}\n"
+  "\tif p.sp == nil {\n\t\tp.sp = p.discoverFor(env, baseline.Key(p.cwd), nil, false)\n\t}\n", PC4)

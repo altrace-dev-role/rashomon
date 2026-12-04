@@ -80,7 +80,7 @@ m("LEARN-2 a queued prompt waits forever", D,
 m("LEARN-2 a line a passing run prints is picked", F,
   "\t\tif _, ok := seen[t]; ok {\n", "\t\tif _, ok := seen[t]; ok && false {\n", "TestFingerprint_BaselineAndTies")
 m("LEARN-2 a tie goes to the earlier line", F,
-  "\t\tif n < minFixed || n < most {\n", "\t\tif n < minFixed || n <= most {\n", "TestFingerprint_BaselineAndTies")
+  "\t\tif n < minFixed || min(n, rankCap) < most {\n", "\t\tif n < minFixed || min(n, rankCap) <= most {\n", "TestFingerprint_BaselineAndTies")
 m("LEARN-2 a two-word line is too short", F,
   "const minFixed = 2\n", "const minFixed = 3\n", "TestFingerprint_BaselineAndTies")
 m("LEARN-2 a hex id is a fixed word", F,
@@ -115,7 +115,61 @@ m("LEARN-2 a setup segment is the program", C,
 m("LEARN-2 a scope runs deeper than three levels", S,
   "const maxScopeDepth = 3\n", "const maxScopeDepth = 4\n", "TestScopeOf")
 m("LEARN-2 the root itself is a path in scope", S,
-  "\t\tif ok && r != \".\" && !seen[r] {\n", "\t\tif ok && !seen[r] {\n", "TestTypeScript_")
+  "\t\tif ok && r != \".\" && !seen[r] {\n", "\t\tif ok && !seen[r] {\n", "TestCommandPaths")
+
+# The verb, the paths a command names, and the line a fingerprint reads.
+m("LEARN-2 a flag's value is a verb word", C,
+  "\t\t\t\tif len(verbs) > 0 {\n\t\t\t\t\tbreak\n", "\t\t\t\tif len(verbs) > 9 {\n\t\t\t\t\tbreak\n", "TestCommandSig")
+m("LEARN-2 a leading flag's number ends the verb", C,
+  "\t\t\tif flag && isNumber(w) {\n", "\t\t\tif flag && isNumber(w) && false {\n", "TestCommandSig")
+m("LEARN-2 a URL is a path", C,
+  "if strings.Contains(w, \"://\") || strings.Contains(w, \"@\") {", "if false || strings.Contains(w, \"@\") {", "TestPathWords")
+m("LEARN-2 an address is a path", C,
+  "if strings.Contains(w, \"://\") || strings.Contains(w, \"@\") {", "if strings.Contains(w, \"://\") || false {", "TestPathWords")
+m("LEARN-2 a redirection's target is a path", C,
+  "\t\t\t\ttarget = glued == \"\"\n", "\t\t\t\ttarget = glued == \"\" && false\n", "TestPathWords")
+m("LEARN-2 a target glued to its redirection is a path", C,
+  "\t\t\tif op, glued := redirection(w); op {\n", "\t\t\tif op, glued := redirection(w); op && glued == \"\" {\n", "TestPathWords")
+m("LEARN-2 a here-document's body is words", C,
+  "\t\t\topen = true\n", "\t\t\topen = false\n", "TestPathWords")
+m("LEARN-2 pushd moves nowhere", C,
+  "(g[0] == \"cd\" || g[0] == \"pushd\")", "(g[0] == \"cd\" || g[0] == \"pushd\\x00\")", "TestPathWords")
+m("LEARN-2 an absolute cd is joined", C,
+  "\t\t\t\tdir = to\n", "\t\t\t\tdir = path.Join(dir, to)\n", "TestPathWords")
+m("LEARN-2 a relative cd replaces the directory", C,
+  "\t\t\t\tdir = path.Join(filepath.ToSlash(dir), filepath.ToSlash(to))\n", "\t\t\t\tdir = filepath.ToSlash(to)\n", "TestPathWords")
+m("LEARN-2 a cd to an unknown place is read in the old one", C,
+  "\t\t\tif to == \"\" || strings.HasPrefix(to, \"~\") || strings.ContainsAny(to, \"$`\") {\n",
+  "\t\t\tif to == \"\" {\n", "TestPathWords")
+m("LEARN-2 an anchored word needs evidence", S,
+  "\tif anchored(w.word) {\n\t\treturn true\n", "\tif anchored(w.word) && false {\n\t\treturn true\n", "TestCommandPaths")
+m("LEARN-2 a word with a slash needs no evidence", S,
+  "\t\treturn ok && ev.dirs[r]\n", "\t\treturn ok || ev.dirs[r]\n", "TestCommandPaths")
+m("LEARN-2 a bare file name needs no evidence", S,
+  "\treturn ok && ev.files[r]\n", "\treturn ok || ev.files[r]\n", "TestCommandPaths")
+m("LEARN-2 a file a call names is no evidence", S,
+  "\t\t\t\tev.files[r], ev.dirs[r] = true, true\n", "\t\t\t\tev.files[r], ev.dirs[r] = false, true\n", "TestCommandPaths")
+m("LEARN-2 a directory above a named file is no evidence", S,
+  "\t\t\tev.dirs[d] = true\n", "\t\t\tev.dirs[d] = false\n", "TestCommandPaths")
+m("LEARN-2 an anchored command word is no evidence", S,
+  "\t\t\tif r, ok := s.under(w.dir, w.word); ok && anchored(w.word) {\n",
+  "\t\t\tif r, ok := s.under(w.dir, w.word); ok && anchored(w.word) && false {\n", "TestCommandPaths")
+m("LEARN-2 the step's working directory is not read", S,
+  "\t\t\t\tcwd: st.Cwd, at: st.At,", "\t\t\t\tcwd: \"\", at: st.At,", "TestCommandPaths")
+m("LEARN-2 a call's relative path is read at the root", S,
+  "\t\tadd(s.under(a.cwd, p))\n", "\t\tadd(s.under(\"\", p))\n", "TestCommandPaths")
+m("LEARN-2 a name with two leading dots is outside", S,
+  "\treturn r == \"..\" || strings.HasPrefix(r, \"../\")\n", "\treturn strings.HasPrefix(r, \"..\")\n", "TestRel")
+m("LEARN-2 a colour code is a word", F,
+  "\t\tcase i+1 < len(s) && s[i+1] == '[':\n", "\t\tcase i+1 < len(s) && s[i+1] == '[' && false:\n", "TestFingerprint_AsTheTerminalShowsIt")
+m("LEARN-2 a window title is a word", F,
+  "\t\tcase i+1 < len(s) && s[i+1] == ']':\n", "\t\tcase i+1 < len(s) && s[i+1] == ']' && false:\n", "TestFingerprint_AsTheTerminalShowsIt")
+m("LEARN-2 a redrawn line is every drawing", F,
+  "\t\tif j := strings.LastIndexByte(l, '\\r'); j >= 0 {\n", "\t\tif j := strings.LastIndexByte(l, '\\r'); j >= 0 && false {\n", "TestFingerprint_AsTheTerminalShowsIt")
+m("LEARN-2 a CRLF line is empty", F,
+  "\t\tl = strings.TrimSuffix(l, \"\\r\")\n", "\t\tl = strings.TrimSuffix(l, \"\\x00\")\n", "TestFingerprint_AsTheTerminalShowsIt")
+m("LEARN-2 a longer line ranks higher", F,
+  "const rankCap = 6\n", "const rankCap = 60\n", "TestFingerprint_AsTheTerminalShowsIt")
 
 # The adapter's content fields.
 m("LEARN-2 a call's content is not read", T,

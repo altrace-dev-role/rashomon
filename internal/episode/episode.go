@@ -41,7 +41,7 @@ const (
 )
 
 // KeyVersion is the version of Key's fields and of how they are derived.
-const KeyVersion = 1
+const KeyVersion = 2
 
 // Key is what makes two episodes the same mistake. A lesson carries the key
 // of the episodes it was mined from.
