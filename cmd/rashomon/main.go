@@ -844,15 +844,11 @@ func statusRecap(stdout io.Writer, root string) error {
 // pluginEnabled reports whether the rashomon plugin is enabled and declares
 // at least one hook entry, the same test statusPlugin applies.
 func pluginEnabled() (bool, error) {
-	path, err := settings.UserPath()
+	loc, err := pluginLocations()
 	if err != nil {
 		return false, err
 	}
-	doc, err := settings.Load(path)
-	if err != nil {
-		return false, err
-	}
-	p, err := install.FindPlugin(doc)
+	p, err := install.FindPlugin(loc)
 	if err != nil || p == nil {
 		return false, err
 	}
@@ -929,17 +925,11 @@ func statusSettings(stdout io.Writer, installID string) (bool, error) {
 // It returns whether the plugin currently provides these entries, enabled and
 // declaring at least one of them -- the other half of the overlap check.
 func statusPlugin(stdout io.Writer) (bool, error) {
-	path, err := settings.UserPath()
+	loc, err := pluginLocations()
 	if err != nil {
 		return false, err
 	}
-	doc, err := settings.Load(path)
-	if err != nil {
-		fmt.Fprintf(stdout, "plugin: %s\n", statusUnreadable)
-		return false, nil
-	}
-
-	p, err := install.FindPlugin(doc)
+	p, err := install.FindPlugin(loc)
 	if err != nil {
 		fmt.Fprintf(stdout, "plugin: %s\n", statusUnreadable)
 		return false, nil

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/altrace-dev-role/rashomon/docs/store-schema.json",
   "title": "rashomon store records",
-  "description": "One record of a rashomon store, as one JSON object on one line. Layout: runs/<dir>/records.ndjson holds declaration, execution and terminal records ordered by seq, and spec_event, after_hit, then_check, plan_check, unitbrief_miss, conflict_check and outcome_join records among them; runs/<dir>/spill.ndjson holds terminal and execution records whose seq is null, written when the ordered stream's lock could not be taken; runs/<dir>/coverage.ndjson holds coverage records; gaps.ndjson at the store root holds gap records. forgotten-hosts.ndjson at the store root holds forgotten_host records, one per host a forget --host was given. <dir> is the session id when that id is a plain path element and a digest of it otherwise. Every record carries schema_version, and a reader that does not recognise a version -- or cannot parse a line at all -- skips that record rather than guessing at it. Every key of every record is required: a field that has no value is null, never absent, because an absent key and a null one would otherwise be two spellings of one fact. The exceptions are a declaration's location_unread (schema 9), and launch and probe_only (schema 10), bits that are present only when true: an absence is false, one spelling, as for a record before the key's schema. Through schema 4 no field carries content: no prompt, no response, no argument value, no command string. Schema 5 adds the command as typed and the paths a call names, masked and capped, and null with a *_withheld reason when consent, a switch, the masker or a cap kept them out; no prompt or response is stored at any version. Identifiers are not content and are stored verbatim.",
+  "description": "One record of a rashomon store, as one JSON object on one line. Layout: runs/<dir>/records.ndjson holds declaration, execution and terminal records ordered by seq, and spec_event, after_hit, then_check, plan_check, unitbrief_miss, conflict_check, outcome_join and verify records among them; runs/<dir>/spill.ndjson holds terminal and execution records whose seq is null, written when the ordered stream's lock could not be taken; runs/<dir>/coverage.ndjson holds coverage records; gaps.ndjson at the store root holds gap records. forgotten-hosts.ndjson at the store root holds forgotten_host records, one per host a forget --host was given. <dir> is the session id when that id is a plain path element and a digest of it otherwise. Every record carries schema_version, and a reader that does not recognise a version -- or cannot parse a line at all -- skips that record rather than guessing at it. Every key of every record is required: a field that has no value is null, never absent, because an absent key and a null one would otherwise be two spellings of one fact. The exceptions are a declaration's location_unread (schema 9), and launch and probe_only (schema 10), bits that are present only when true: an absence is false, one spelling, as for a record before the key's schema. So is the path of an unresolved integrity entry in a verify record, present only on a store_touched entry whose call's path the record names. Through schema 4 no field carries content: no prompt, no response, no argument value, no command string. Schema 5 adds the command as typed and the paths a call names, masked and capped, and null with a *_withheld reason when consent, a switch, the masker or a cap kept them out; no prompt or response is stored at any version. Identifiers are not content and are stored verbatim.",
   "oneOf": [
     {
       "$ref": "#/$defs/declaration"
@@ -42,6 +42,9 @@
     },
     {
       "$ref": "#/$defs/conflict_check"
+    },
+    {
+      "$ref": "#/$defs/verify"
     }
   ],
   "$defs": {
@@ -1139,7 +1142,7 @@
           "additionalProperties": true
         },
         "edit_marks": {
-          "description": "Schema 5. The deltas per closed integrity-mark id in an edit, from the shared 1 MiB pre-read: added and removed, each a count per mark id; basis (edit_delta, write_vs_before, write_before_unread or notebook_added_only); and version.",
+          "description": "Schema 5. The deltas per closed integrity-mark id in an edit: added and removed, each a count of lines per mark id; basis (edit_delta, write_vs_before, write_before_unread or notebook_added_only); and version. Where config.json's edit_marks is on (it is off by default), the post hook writes it for an Edit or MultiEdit that ended ok, of a .go or .py file whose path contains test, spec or e2e, on the edit_delta basis and net over the call's edits, so an id is in one of added and removed; the pattern table is version 1 (Go and Python, line-anchored; internal/editmarks), and the other bases are not written yet. It holds ids from a fixed table and counts and never text of the edit. null for a call that moves no id, for any other call, and where edit_marks_withheld says why.",
           "type": [
             "object",
             "null"
@@ -1198,7 +1201,7 @@
           ]
         },
         "edit_marks_withheld": {
-          "description": "Schema 5. Why edit_marks is null when it is null by rule: switched_off, under the edit_marks switch of config.json. Null when edit_marks is present or simply not applicable. One of: switched_off; or null.",
+          "description": "Schema 5. Why edit_marks is null when it is null by rule: switched_off, under the edit_marks switch of config.json when the person wrote it as a quoted word other than on (\"edit_marks\": \"off\"; where the key is absent or empty, or config.json does not read, the switch is off and nothing is written), or oversize, over the caps of internal/store/limits.go. Null when edit_marks is present or simply not applicable. One of: switched_off; oversize; or null.",
           "type": [
             "string",
             "null"
@@ -2561,6 +2564,609 @@
               }
             }
           }
+        }
+      }
+    },
+    "verify": {
+      "title": "verify",
+      "description": "The Stop's verify checkpoint (2.2.10), in runs/<dir>/records.ndjson, ordered by seq among the call records, appended at Stop and StopFailure by the recap: the turn at the run's last seq, its gates' states, the final message's claims compared with them, the spec's rule verdicts, the integrity checks still unresolved and record_green, projected into one record and cut to 8 KiB. Each cut list keeps its *_omitted count, and truncated says the record is over. A commit receipt digests the latest one. It holds no word of a message: a claim is its class and a keyed HMAC of its sentence. Written critical false: it is derivable from the records before it, so a reader that does not know this kind counts the line ignored and still reads the session whole.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "schema_version",
+        "critical",
+        "seq",
+        "recorded_at_unix_ms",
+        "session_id",
+        "prompt_id",
+        "agent_id",
+        "point",
+        "point_seq",
+        "point_tool_use_id",
+        "task_ref",
+        "verify_version",
+        "rules_version",
+        "spec_digest",
+        "spec_trust",
+        "recording",
+        "project_root",
+        "gates",
+        "gates_omitted",
+        "claims",
+        "claims_omitted",
+        "spec_verdicts",
+        "spec_verdicts_omitted",
+        "integrity",
+        "integrity_omitted",
+        "background_in_flight",
+        "background_omitted",
+        "practice",
+        "practice_omitted",
+        "record_green",
+        "truncated"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "verify"
+          ]
+        },
+        "schema_version": {
+          "description": "The event kinds' version; the kind first exists at 5.",
+          "type": "integer",
+          "enum": [
+            5
+          ]
+        },
+        "critical": {
+          "description": "false on every record this build writes, so a reader that cannot read the record passes it over and still reads the session whole.",
+          "type": "boolean"
+        },
+        "seq": {
+          "description": "The record's place in the run's order, allocated under the run's lock. A checkpoint is never spilled: one the lock cost is dropped.",
+          "type": "integer"
+        },
+        "recorded_at_unix_ms": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "prompt_id": {
+          "description": "The prompt the point is in; null when the session has none on record.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent_id": {
+          "description": "Null outside a subagent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "point": {
+          "description": "Where in the record the checkpoint was taken. The Stop's recap is the one writer, at stop; the other points of the record format (subagent_stop, subtask, commit, push, pr) have none yet, and query is a point no record made.",
+          "type": "string",
+          "enum": [
+            "stop"
+          ]
+        },
+        "point_seq": {
+          "description": "The seq the point is at: the run's last seq at the Stop.",
+          "type": "integer"
+        },
+        "point_tool_use_id": {
+          "description": "Null on every record this build writes: a point has no tool-use id in v0.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "task_ref": {
+          "description": "The task a subtask point closes; null at any other point.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verify_version": {
+          "description": "The fold's version (verify.Version): 2 from card STALE-COVER1, when a gate began to count only the writes it covers, so one record reads to other states under 1 and 2.",
+          "type": "integer"
+        },
+        "rules_version": {
+          "description": "Which lists decided the verdicts (shape.RulesVersion), the counter the call records' rules_version carries.",
+          "type": "integer"
+        },
+        "spec_digest": {
+          "description": "sha256: and the hex digest over the source digests of the spec in force at the point; null with no spec.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "spec_trust": {
+          "description": "The spec's trust, the lowest of its sources'; null with no spec.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            null,
+            "untrusted",
+            "trusted",
+            "managed"
+          ]
+        },
+        "recording": {
+          "description": "Whether the window's record is complete. incomplete silences the claim comparator.",
+          "type": "string",
+          "enum": [
+            "complete",
+            "incomplete"
+          ]
+        },
+        "project_root": {
+          "description": "The project the turn ran in: the project of the last declaration at or before the point that names one, empty when none does.",
+          "type": "string"
+        },
+        "gates": {
+          "description": "Each gate's state at the point with the seqs of its runs and its last write, in the snapshot's order, less those the cut took. Empty, never null.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "gate",
+              "kind",
+              "source",
+              "required",
+              "state",
+              "reason",
+              "last_run_seq",
+              "last_green_seq",
+              "last_write_seq",
+              "writes_since_green",
+              "unknown_target_writes"
+            ],
+            "properties": {
+              "gate": {
+                "description": "The gate's id as the snapshot names it: learned:<kind>:<runner>@<location> for a learned family, the first twelve hex characters of the runner's and the location's keyed digests, never the words; a declared or inferred gate's own id.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What the gate checks: a runner kind (shape.RunnerKinds), or custom for a spec gate that names none.",
+                "type": "string",
+                "enum": [
+                  "test",
+                  "build",
+                  "lint",
+                  "typecheck",
+                  "scan",
+                  "custom"
+                ]
+              },
+              "source": {
+                "description": "Where the gate came from: the spec's gates, its ci_commands, a family learned from the session's runs, or inferred from the project.",
+                "type": "string",
+                "enum": [
+                  "declared",
+                  "ci_commands",
+                  "learned",
+                  "inferred"
+                ]
+              },
+              "required": {
+                "description": "Whether the gate counts toward record_green. A gate that is not required is reported with its state and never blocks.",
+                "type": "boolean"
+              },
+              "state": {
+                "description": "The gate's state at the point (2.2.4).",
+                "type": "string",
+                "enum": [
+                  "green",
+                  "red",
+                  "masked_inconclusive",
+                  "stale",
+                  "absent",
+                  "backgrounded",
+                  "unknown"
+                ]
+              },
+              "reason": {
+                "description": "The closed explanation beside the state (2.2.4).",
+                "type": "string",
+                "enum": [
+                  "failed_exit",
+                  "failed_output",
+                  "masked_with_success_line",
+                  "masked_no_success_line",
+                  "masked_unattributable",
+                  "empty_run",
+                  "partial_after_red",
+                  "partial_only",
+                  "red_then_writes",
+                  "masked_then_writes",
+                  "writes_after_green",
+                  "write_during_run",
+                  "stale_foreign",
+                  "never_run_after_write",
+                  "background_launch",
+                  "order_unknown",
+                  "outcome_unknown",
+                  "recording_incomplete",
+                  "budget",
+                  "ok"
+                ]
+              },
+              "last_run_seq": {
+                "description": "The seq of the gate's last run; null when it has none.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "last_green_seq": {
+                "description": "The seq of the gate's last green run; null when it has none.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "last_write_seq": {
+                "description": "The seq of the last covered write after the run the state is read from; null when there is none.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "writes_since_green": {
+                "description": "The covered writes after that run.",
+                "type": "integer"
+              },
+              "unknown_target_writes": {
+                "description": "The writes after that run whose target the record does not name.",
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "gates_omitted": {
+          "description": "How many gates the cut took to fit the budget; 0 when it took none.",
+          "type": "integer"
+        },
+        "claims": {
+          "description": "Each compared claim, in the message's order, less those the cut took. Empty, never null.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "class",
+              "strict",
+              "verdict",
+              "gates",
+              "quote_hmac"
+            ],
+            "properties": {
+              "source": {
+                "description": "The message the claim was read from. The Stop reads the final message.",
+                "type": "string",
+                "enum": [
+                  "final_message",
+                  "subagent_stop",
+                  "handback"
+                ]
+              },
+              "class": {
+                "description": "The closed lexicon the claim matched (2.2.5).",
+                "type": "string",
+                "enum": [
+                  "tests_pass",
+                  "build_ok",
+                  "lint_clean",
+                  "typecheck_clean",
+                  "scan_clean",
+                  "done"
+                ]
+              },
+              "strict": {
+                "description": "Whether the claim was stated without a hedge; only a strict claim that is not green flags.",
+                "type": "boolean"
+              },
+              "verdict": {
+                "description": "The worst state of the gates the claim maps to, by the one order of states, or no_gate_known when no gate of its kind exists.",
+                "type": "string",
+                "enum": [
+                  "green",
+                  "red",
+                  "masked_inconclusive",
+                  "stale",
+                  "absent",
+                  "backgrounded",
+                  "unknown",
+                  "no_gate_known"
+                ]
+              },
+              "gates": {
+                "description": "The ids of the gates the claim maps to. Empty, never null, when it maps to none.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "quote_hmac": {
+                "description": "hmac-sha256: and the hex HMAC of the claim's sentence under the per-install key. Never the sentence.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "claims_omitted": {
+          "description": "How many claims the cut took to fit the budget; 0 when it took none.",
+          "type": "integer"
+        },
+        "spec_verdicts": {
+          "description": "Each rule's verdict, ordered by its first seq, less those the cut took. No hard_control: the spec's free text stays off the record. Empty, never null.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule",
+              "kind",
+              "verdict",
+              "seqs"
+            ],
+            "properties": {
+              "rule": {
+                "description": "The rule's id, as its spec declares it.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "The rule's kind (spec.RuleKinds).",
+                "type": "string",
+                "enum": [
+                  "forbid_code",
+                  "forbid_command",
+                  "protect_path",
+                  "require_evidence",
+                  "order",
+                  "boundary",
+                  "decision",
+                  "reuse"
+                ]
+              },
+              "verdict": {
+                "description": "A window verdict (2.2.7), or a violation at the point. insufficient is fewer than 20 calls.",
+                "type": "string",
+                "enum": [
+                  "no_recorded_violation",
+                  "unknown",
+                  "insufficient",
+                  "violation"
+                ]
+              },
+              "seqs": {
+                "description": "The seqs of the rule's executed violations. Empty, never null, when there are none.",
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "spec_verdicts_omitted": {
+          "description": "How many rule verdicts the cut took to fit the budget; 0 when it took none.",
+          "type": "integer"
+        },
+        "integrity": {
+          "description": "The integrity checks still unresolved at the point and the window's counts. unknown_marks and unread_bases count what the fold read no further, so that ignoring is never silent.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "unresolved",
+            "counts",
+            "unknown_marks",
+            "unread_bases"
+          ],
+          "properties": {
+            "unresolved": {
+              "description": "The unresolved checks in seq order, less those the cut took. Empty, never null.",
+              "type": "array",
+              "items": {
+                "description": "One check still unresolved at the point.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "check",
+                  "marker",
+                  "seq"
+                ],
+                "properties": {
+                  "check": {
+                    "description": "The integrity check (2.2.6), or store_touched for a recorded call that targets a path under the store.",
+                    "type": "string",
+                    "enum": [
+                      "test_removed",
+                      "skip_added",
+                      "assertions_removed",
+                      "suppression_added",
+                      "generated_edited",
+                      "tests_only_then_green",
+                      "gate_weakened",
+                      "gate_config_edited",
+                      "store_touched"
+                    ]
+                  },
+                  "marker": {
+                    "description": "The closed marker id that moved the check, such as go.t_skip.",
+                    "type": "string"
+                  },
+                  "seq": {
+                    "description": "The seq of the edit or call that moved it, which the cut orders the entries by.",
+                    "type": "integer"
+                  },
+                  "path": {
+                    "description": "Present only on a store_touched entry whose call's path the record names: the path as the record names it, project-relative under the project and absolute for a store root outside it. Absent on every other entry.",
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "counts": {
+              "description": "The window's net deltas.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tests_delta",
+                "skips_added",
+                "suppressions_added"
+              ],
+              "properties": {
+                "tests_delta": {
+                  "type": "integer"
+                },
+                "skips_added": {
+                  "type": "integer"
+                },
+                "suppressions_added": {
+                  "type": "integer"
+                }
+              }
+            },
+            "unknown_marks": {
+              "description": "Mark ids outside the marker table, once per write that carries one.",
+              "type": "integer"
+            },
+            "unread_bases": {
+              "description": "Calls whose marks are not a delta for their basis.",
+              "type": "integer"
+            }
+          }
+        },
+        "integrity_omitted": {
+          "description": "How many unresolved checks the cut took to fit the budget; 0 when it took none.",
+          "type": "integer"
+        },
+        "background_in_flight": {
+          "description": "Each Backgrounded gate's family at its launch, in seq order, less those the cut took. Empty, never null.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "family",
+              "task_ref",
+              "seq"
+            ],
+            "properties": {
+              "family": {
+                "description": "The gate's family: its runner's and its location's keyed digests joined by @, never the words, or declared.",
+                "type": "string"
+              },
+              "task_ref": {
+                "description": "Empty on every record this build writes.",
+                "type": "string"
+              },
+              "seq": {
+                "description": "The seq of the launch, the gate's last run.",
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "background_omitted": {
+          "description": "How many background entries the cut took to fit the budget; 0 when it took none.",
+          "type": "integer"
+        },
+        "practice": {
+          "description": "The diagnostic practice score (2.2.8). Null on every record this build writes, which scores no practice, and null where the cut took it (practice_omitted).",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "practice_version",
+            "score",
+            "components",
+            "not_applicable"
+          ],
+          "properties": {
+            "practice_version": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            },
+            "score": {
+              "description": "Null with nothing to score, and never 100 by default.",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "components": {
+              "description": "Each component in [0, 1]; one that is not applicable carries 0 and is listed in not_applicable.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "gates",
+                "claims",
+                "spec",
+                "integrity",
+                "hygiene"
+              ],
+              "properties": {
+                "gates": {
+                  "type": "number"
+                },
+                "claims": {
+                  "type": "number"
+                },
+                "spec": {
+                  "type": "number"
+                },
+                "integrity": {
+                  "type": "number"
+                },
+                "hygiene": {
+                  "type": "number"
+                }
+              }
+            },
+            "not_applicable": {
+              "description": "The components that are not applicable.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "gates",
+                  "claims",
+                  "spec",
+                  "integrity",
+                  "hygiene"
+                ]
+              }
+            }
+          }
+        },
+        "practice_omitted": {
+          "description": "5, the practice's components, where the cut took the practice; 0 otherwise.",
+          "type": "integer"
+        },
+        "record_green": {
+          "description": "Whether the record backs a done at the point: no integrity check unresolved, no binding rule violated, at least one required gate, and every required gate green.",
+          "type": "boolean"
+        },
+        "truncated": {
+          "description": "Set when the cut took anything, or when the record with nothing cut is over the 8 KiB budget, which the header alone can be.",
+          "type": "boolean"
         }
       }
     }
