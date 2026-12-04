@@ -28,8 +28,9 @@ func stoppedGate(outcome string, exit *int, kind string) verify.GateState {
 // given; an interrupt with a code takes the row's own sentence; a pass in the
 // runner's own words is said beside the stop (ruling 146 (c)); a printed pass
 // under a call with no exit status says the status was not the call's own
-// (ruling 147 item 8). No line says a run failed, and none gives an exit code
-// the record does not hold (ruling 146 (d)).
+// (ruling 147 item 8), and under a code it reads as ResultPassWord's line
+// does (ruling 152 (c)). No line says a run failed, and none gives an exit
+// code the record does not hold (ruling 146 (d)).
 func TestSTOP1_AStoppedRunsLineNeverSaysFailed(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -48,6 +49,8 @@ func TestSTOP1_AStoppedRunsLineNeverSaysFailed(t *testing.T) {
 			"go unknown: its summary says passed and call 7 ended with no exit status"},
 		{"a printed pass under no exit status (ruling 147 item 8)", stoppedGate(store.ExecFailed, nil, gateout.KindPrintedPass),
 			"go unknown: call 7 printed a passing exit status but ended with no exit status of its own"},
+		{"a printed pass under 124 (ruling 152 (c))", stoppedGate(store.ExecFailed, exitCode(124), gateout.KindPrintedPass),
+			"go unknown: call 7 printed a passing exit status and exited 124"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := ValueLine(viewOf(verify.RowUnknown, wrote, c.g), Impact{}, "sess-1", false)
