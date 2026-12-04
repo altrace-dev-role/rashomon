@@ -201,7 +201,12 @@ A key is `{V, Kind, Act{Class, Program, Verb}, Scope{Dir, Ext}, Detail, FP, FPV}
 
 The fingerprint is a digest of one line's fixed words under a versioned masking rule. That line is
 the most specific one (the most fixed words) that no passing run of the same act printed; ties go to
-the later line. With no baseline, which is a program's first run, no line is excluded.
+the later line. With no baseline, which is a program's first run, no line is excluded. Lines are read
+as a terminal shows them: escape sequences (colour, window titles) are stripped and a line redrawn
+with carriage returns (a progress bar) is its last drawing. A line's rank is its fixed words counted
+up to six, so a traceback's long echoed source line ranks no higher than the error sentence after
+it; a long notice printed after the error (a tool announcing its own update) can still win, a known
+gap the pinned test shows.
 
 It is stateless and order-free, and it means the same thing on any machine. A key is computed when
 mining and is never the source of truth: `episodes.ndjson` and a lesson row hold one as a cache,
@@ -211,15 +216,26 @@ than migrating it. The baseline is rebuilt at mining time from the session log, 
 **The kind of act** (from the review on #382) is the class, and for a command the program and up to
 two word-shaped arguments. The parser passes over shell grammar (`for … in`, `do`, `then`), wrapper
 flags and their values in short and long form (`sudo -u deploy`, `sudo --user deploy`), a subshell's
-parentheses (`(cd web && npm test)`), and numbers or durations (`timeout 30`). Two acts are the
+parentheses (`(cd web && npm test)`), and numbers or durations (`timeout 30`). Once a verb word is
+read, the first flag ends the verb, since what follows may be the flag's value (`go test -run
+TestFoo` is `test`); flags in front of the verb are passed over, with a number after one
+(`make -j 8 test`), and a word value after a leading flag is still read as a verb word
+(`kubectl -n prod get` is `prod get`), which the replay benchmark measures. Two acts are the
 same kind of act in a session when their kind agrees and their scopes agree; for a command the
 targets need only nest: every path of one lies inside a path of the other, or one names none. A
 word naming a part of a file (`file::name`) is the file, and `dir/...` is the directory. So a failed read of one file and a read elsewhere are not a rerun, a failed
 command run again on one file (`pytest`, then `pytest tests/test_x.py`) is, and a switch of target
 (`go test ./a`, then `go test ./b`; `tests/test_a.py`, then `tests/test_b.py`) is not, so its pass
-resolves nothing. A check is narrower: its
+resolves nothing, when its path words count: a word counts only with file-tool evidence or an anchored
+word (below), else it is dropped and the pair reads as a rerun, a known gap the pinned test shows. A check is narrower: its
 command line, so two lines of one kind are two checks with runs of their own. Scope comes from paths, and from the path-shaped words of
-a command, never from quoted text holding a space (a commit message).
+a command, never from quoted text holding a space (a commit message). A command word is a path only
+when it is anchored (`./`, `../`, `/`, `~`) or known to the session: its first directory is one a
+file call or an anchored command word names, or, for a bare file name, a file call names that file.
+So a branch (`feature/login-fix`, `origin/main`), a package scope, a `sed` script or a class name is
+no path; URLs, addresses, redirection targets and a here-document's body are passed over. Relative
+paths resolve against the step's working directory and any `cd` or `pushd` earlier in the same
+command line, so `cd web && npx jest src/a.test.ts` is in `web/src`.
 
 **What a detector does not see**, by design for now: an edit made by a command (`sed -i`, a
 formatter, a generator, `git checkout`), and a whole-file write that restores a file. A deliberate

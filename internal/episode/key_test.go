@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,6 +38,15 @@ func TestCommandSig(t *testing.T) {
 		"for f in *.py; do pytest $f; done":  {"pytest", ""},
 		"if make check; then echo ok; fi":    {"make", "check"},
 		"":                                   {"", ""},
+		// A flag after a verb word ends the verb: its value is no verb.
+		"go test -run TestFoo ./pkg/a":    {"go", "test"},
+		"cargo test --package core_lib":   {"cargo", "test"},
+		"docker run --rm -it ubuntu bash": {"docker", "run"},
+		// A number after a flag in front of the verb is the flag's value.
+		"make -j 8 test": {"make", "test"},
+		// Known imperfect: a leading flag's word value reads as a verb word.
+		"kubectl -n prod get pods": {"kubectl", "prod get"},
+		"pytest -k login tests/":   {"pytest", "login"},
 	} {
 		p, v := commandSig(cmd)
 		if p != want[0] || v != want[1] {
@@ -75,6 +85,121 @@ func TestScopeOf(t *testing.T) {
 	}
 }
 
+// TestPathWords: words with a path's shape that name no file are passed over
+// (a URL, an address, a redirection's target, a here-document's body), and a
+// cd moves the directory the later words are read in.
+func TestPathWords(t *testing.T) {
+	for _, c := range []struct {
+		cmd  string
+		want []cmdPath
+	}{
+		{"curl -s https://api.example.com/v1/users", nil},
+		{"npm install @types/node", nil},
+		{"ssh deploy@build.example.com uptime", nil},
+		{"make test > out/build.log", nil},
+		{"make test >out/build.log", nil},
+		{"make test 2> out/err.log", nil},
+		{"sort < in/data.txt", nil},
+		{"python3 - <<'EOF'\nimport os.path\nprint(cfg.value)\nEOF\nls src/a.py", nil},
+		{"cat <<< note.txt", nil},
+		{"pytest tests/a.py", []cmdPath{{"tests/a.py", "/w"}}},
+		{"cd web && npx jest src/a.test.ts", []cmdPath{{"src/a.test.ts", "/w/web"}}},
+		{"pushd web && npx jest src/a.test.ts", []cmdPath{{"src/a.test.ts", "/w/web"}}},
+		{"cd /w/api; go test ./x/...", []cmdPath{{"./x", "/w/api"}}},
+		{"cd -P web/app && ls a/b", []cmdPath{{"a/b", "/w/web/app"}}},
+		{"cd ~ && ls src/a.py", nil},
+		{"ls a/b; cd $DIR && ls src/a.py", []cmdPath{{"a/b", "/w"}}},
+		// Known gap: a cd inside parentheses moves the directory for the
+		// segments after them, though the subshell ended.
+		{"(cd web && npm test) && pytest tests/a.py", []cmdPath{{"tests/a.py", "/w/web"}}},
+		// Known gap: a word holding @ is passed over even when it is a path
+		// (a package scope below node_modules, an image at 2x).
+		{"cat node_modules/@types/node/index.d.ts", nil},
+		{"cat Assets/icon@2x.png", nil},
+	} {
+		if got := pathWords(c.cmd, "/w"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("pathWords(%q) = %v, want %v", c.cmd, got, c.want)
+		}
+	}
+}
+
+// TestCommandPaths: a command word is a path when it is anchored or the
+// session names its first directory (or, for a bare file name, the file)
+// elsewhere; a relative path is read where the step ran and where a cd
+// before it went.
+func TestCommandPaths(t *testing.T) {
+	type step struct {
+		cwd  string
+		read string // a read of this path, or
+		cmd  string // this command
+	}
+	for _, c := range []struct {
+		steps []step
+		want  []string // the paths of the last act
+	}{
+		{[]step{{cmd: "git push origin feature/login-fix"}}, nil},
+		{[]step{{cmd: "git diff origin/main"}}, nil},
+		{[]step{{cmd: "java -cp build com.example.Main"}}, nil},
+		{[]step{{read: "/w/config.yaml"}, {cmd: "sed -i s/foo/bar/ config.yaml"}}, []string{"config.yaml"}},
+		{[]step{{read: "/w/a/config.yaml"}, {cmd: "cat config.yaml"}}, nil},
+		{[]step{{read: "/w/tests/a.py"}, {cmd: "pytest tests/b.py"}}, []string{"tests/b.py"}},
+		{[]step{{cmd: "pytest ./tests/a.py"}}, []string{"tests/a.py"}},
+		{[]step{{cmd: "pytest ./tests/a.py"}, {cmd: "pytest tests/b.py"}}, []string{"tests/b.py"}},
+		{[]step{{read: "/w/web/src/a.ts"}, {cmd: "cd web && npx jest src/a.test.ts"}}, []string{"web/src/a.test.ts"}},
+		{[]step{{read: "/w/web/src/a.ts"}, {cwd: "/w/web", cmd: "npx jest src/a.test.ts"}}, []string{"web/src/a.test.ts"}},
+		{[]step{{cwd: "/w/web", read: "src/a.ts"}}, []string{"web/src/a.ts"}},
+		{[]step{{read: "/w/src/a.ts"}, {cmd: "cd /elsewhere && ls src/a.ts"}}, nil},
+		{[]step{{cmd: "make test 2>&1 | tee build.log"}}, nil},
+		{[]step{{read: "/w"}, {cmd: "ls ./"}}, nil}, // the root itself is no scope
+		// Known gap: a file the session names is a path wherever it is
+		// written, the output file of a tee included.
+		{[]step{{read: "/w/build.log"}, {cmd: "make test 2>&1 | tee build.log"}}, []string{"build.log"}},
+		// Known gap: the same holds for a cd inside parentheses, whose
+		// directory still applies after them: tests/a.py is read under web.
+		{[]step{{read: "/w/web/tests/a.py"}, {cmd: "(cd web && npm test) && pytest tests/a.py"}}, []string{"web/tests/a.py"}},
+		// Known gap: a branch whose first segment is a directory the session
+		// names is a path too.
+		{[]step{{read: "/w/docs/a.md"}, {cmd: "git checkout -b docs/update"}}, []string{"docs/update"}},
+	} {
+		s := newSession("/w")
+		var label []string
+		for _, st := range c.steps {
+			if st.read != "" {
+				s.read(st.read)
+				label = append(label, "read "+st.read)
+			} else {
+				s.exec(st.cmd, "ok", true)
+				label = append(label, st.cmd)
+			}
+			s.steps[len(s.steps)-2].Cwd = st.cwd
+		}
+		v := view(s.steps, "")
+		if got := v.acts[len(v.acts)-1].paths; !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%q: paths %q, want %q", label, got, c.want)
+		}
+	}
+}
+
+// TestRel: a path is outside the root only when it climbs out of it; a name
+// that starts with two dots is inside.
+func TestRel(t *testing.T) {
+	for _, c := range []struct {
+		p, want string
+		ok      bool
+	}{
+		{"/w/..env", "..env", true},
+		{"..env", "..env", true},
+		{"/w/a/../b", "b", true},
+		{"/x/a", "", false},
+		{"../a", "../a", false},
+		{"..", "..", false},
+	} {
+		if got, ok := rel("/w", c.p); got != c.want || ok != c.ok {
+			t.Errorf("rel(%q) = %q, %v; want %q, %v", c.p, got, ok, c.want, c.ok)
+		}
+	}
+}
+
 // TestFingerprint_StableAcrossWhatVaries: the same failure with other
 // numbers, paths, quoted names and ids keys alike; another failure does not;
 // the digest is pinned, so a change to the rule shows here and needs a new
@@ -91,7 +216,7 @@ func TestFingerprint_StableAcrossWhatVaries(t *testing.T) {
 	if a != b || a == c || a == "" {
 		t.Errorf("fingerprints %q %q %q", a, b, c)
 	}
-	if a != "54449a23fac74de5" {
+	if a != "ef6dac778ea7c5fa" {
 		t.Errorf("pinned digest moved: %q; bump FingerprintVersion if the rule changed", a)
 	}
 }
@@ -120,6 +245,105 @@ func TestFingerprint_BaselineAndTies(t *testing.T) {
 	}
 	if fp, _ := Fingerprint(sig, &trace.ResultStep{Failed: true, Output: "FAIL\n42\n"}, nil); fp != "" {
 		t.Errorf("fingerprint of no candidate %q", fp)
+	}
+}
+
+// TestFingerprint_AsTheTerminalShowsIt: escape sequences are dropped, so a
+// coloured line keys as the plain one; a line redrawn with carriage returns
+// is its last drawing; a line ending in \r\n is kept; past rankCap words a
+// longer line ranks no higher, so an error's sentence after a traceback's
+// echoed source line is picked.
+func TestFingerprint_AsTheTerminalShowsIt(t *testing.T) {
+	sig := ActSig{Class: trace.ActExec, Program: "tool"}
+	fp := func(out string) (string, string) {
+		return Fingerprint(sig, &trace.ResultStep{Failed: true, Output: out}, nil)
+	}
+	plain, tmpl := fp("Error: Cannot find module 'left-pad'")
+	if tmpl != "Error Cannot find module <*>" {
+		t.Errorf("plain template %q", tmpl)
+	}
+	for _, out := range []string{
+		"\x1b[31mError:\x1b[39m Cannot find module 'left-pad'",
+		"\x1b]0;build 42\x07Error: Cannot find module 'left-pad'",
+		"\x1b]0;build 42\x1b\\Error: Cannot find module 'left-pad'",
+	} {
+		if f, tmpl := fp(out); f != plain {
+			t.Errorf("%q: template %q, want the plain line's", out, tmpl)
+		}
+	}
+	for out, want := range map[string]string{
+		"error: linker failed with exit code 1\nDownloading deps 10%\rDownloading deps 20%\rDownloading deps 30%\rDownloading deps 40%\rDownloading deps 100%":                                                                                             "error linker failed with exit code <*>",
+		"Traceback (most recent call last):\r\nerror: linker failed with exit code 1\r\n":                                                                                                                                                                  "error linker failed with exit code <*>",
+		"Traceback (most recent call last):\n  File \"/app/main.py\", line 12, in <module>\n    result = compute_total(orders, taxes, shipping, discounts, coupons, region, currency)\nTypeError: unsupported operand type(s) for +: 'int' and 'NoneType'": "TypeError unsupported operand type(s for <*> and <*>",
+		// Known gap: an error's sentence shorter than the cap loses to a
+		// longer line before it.
+		"Traceback (most recent call last):\n  File \"app.py\", line 3, in <module>\n    result = compute_total(orders, taxes, shipping, discounts)\nTypeError: unsupported operand type": "result compute_total(orders taxes shipping discounts",
+		// Known gap: a long notice after the error, at the cap, is picked.
+		"FAILED tests/test_a.py::test_x - assert left == right\nnpm notice New major version of npm available! 10.2.4 -> 11.0.0": "npm notice New major version of npm available <*>",
+		// Known gap: the closing line of a wrapper (a package manager's own
+		// notice after the script it ran) ranks at the cap like the error's
+		// sentence, and as the later line it wins. A passing run never
+		// prints it, so no baseline excludes it. The text is written as yarn
+		// 1 and tsc print it, not captured from a run.
+		"yarn run v1.22.19\n$ tsc\nsrc/index.ts(1,20): error TS2307: Cannot find module 'left-pad' or its corresponding type declarations.\nerror Command failed with exit code 2.\ninfo Visit https://yarnpkg.com/en/docs/cli/run for documentation about this command.\n": "info Visit <*> for documentation about this command",
+	} {
+		if _, tmpl := fp(out); tmpl != want {
+			t.Errorf("%q: template %q, want %q", out, tmpl, want)
+		}
+	}
+}
+
+// pytestCollectionError is a collection error as pytest prints it (pytest
+// 9.0.3 with no plugins, run on a test module that imports a module that
+// does not exist; the project's directory is shown as /w): the Hint line sits
+// between the ImportError line and the traceback.
+const pytestCollectionError = `============================= test session starts ==============================
+platform darwin -- Python 3.12.8, pytest-9.0.3, pluggy-1.6.0
+rootdir: /w
+collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+______________________ ERROR collecting tests/test_app.py ______________________
+ImportError while importing test module '/w/tests/test_app.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_app.py:1: in <module>
+    from app import main
+E   ModuleNotFoundError: No module named 'app'
+=========================== short test summary info ============================
+ERROR tests/test_app.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.04s ===============================
+`
+
+// pytestPass is the same project's passing run, as pytest prints it.
+const pytestPass = `============================= test session starts ==============================
+platform darwin -- Python 3.12.8, pytest-9.0.3, pluggy-1.6.0
+rootdir: /w
+collected 1 item
+
+tests/test_app.py .                                                      [100%]
+
+============================== 1 passed in 0.00s ===============================
+`
+
+// TestFingerprint_APytestCollectionError: known gap. The Hint line has nine
+// fixed words, ranked at the cap of six, and the line that names the cause
+// ("E   ModuleNotFoundError: No module named 'app'") has five, so the Hint
+// line is picked for every collection error, whatever its cause. A passing
+// run never prints it, so a baseline does not exclude it.
+func TestFingerprint_APytestCollectionError(t *testing.T) {
+	sig := ActSig{Class: trace.ActExec, Program: "pytest"}
+	b := Baseline{}
+	b.AddPassing(sig, pytestPass)
+	const hint = "Hint make sure your test <*> have valid Python names"
+	for name, base := range map[string]Baseline{"no baseline": nil, "the passing run's baseline": b} {
+		if _, tmpl := Fingerprint(sig, &trace.ResultStep{Failed: true, Output: pytestCollectionError}, base); tmpl != hint {
+			t.Errorf("%s: template %q, want %q", name, tmpl, hint)
+		}
 	}
 }
 

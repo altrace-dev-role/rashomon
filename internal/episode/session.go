@@ -18,6 +18,7 @@ type act struct {
 	result  *trace.ResultStep
 	sig     ActSig
 	paths   []string // repository-relative
+	cwd     string   // the call step's working directory, "" for the root
 	scope   Scope
 	at      time.Time
 	session string
@@ -101,7 +102,7 @@ func view(steps []trace.Step, root string) *session {
 		case trace.Call:
 			byID[st.Call.ID] = len(s.acts)
 			s.acts = append(s.acts, act{step: i, end: i, call: st.Call, sig: sigOf(st.Call),
-				at: st.At, session: st.Session, side: st.Sidechain})
+				cwd: st.Cwd, at: st.At, session: st.Session, side: st.Sidechain})
 		case trace.Result:
 			if j, ok := byID[st.Result.CallID]; ok && s.acts[j].result == nil {
 				s.acts[j].result, s.acts[j].end = st.Result, i
@@ -111,8 +112,9 @@ func view(steps []trace.Step, root string) *session {
 				sig: st.Signal, side: st.Sidechain, queued: st.Queued, at: st.At, sess: st.Session})
 		}
 	}
+	ev := s.evidence()
 	for i := range s.acts {
-		s.acts[i].paths = s.relPaths(&s.acts[i])
+		s.acts[i].paths = s.relPaths(&s.acts[i], ev)
 		s.acts[i].scope = scopeOf(s.acts[i].paths)
 	}
 	return s
@@ -127,44 +129,133 @@ func sigOf(c *trace.CallStep) ActSig {
 }
 
 // relPaths are the paths an act names or changes, and for a command the
-// path-shaped words in it, relative to the root; a path outside the root is
-// left out.
-func (s *session) relPaths(a *act) []string {
-	raw := append([]string(nil), a.call.Paths...)
-	for _, c := range a.call.Changes {
-		raw = append(raw, c.Path)
-	}
-	if a.call.Command != "" {
-		raw = append(raw, pathWords(a.call.Command)...)
-	}
+// path-shaped words in it the session admits, relative to the root; a path
+// outside the root is left out.
+func (s *session) relPaths(a *act, ev known) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, p := range raw {
-		r, ok := rel(s.root, p)
+	add := func(r string, ok bool) {
 		if ok && r != "." && !seen[r] {
 			seen[r] = true
 			out = append(out, r)
 		}
 	}
+	for _, p := range a.call.Paths {
+		add(s.under(a.cwd, p))
+	}
+	for _, c := range a.call.Changes {
+		add(s.under(a.cwd, c.Path))
+	}
+	if a.call.Command != "" {
+		for _, w := range pathWords(a.call.Command, a.cwd) {
+			if s.admits(w, ev) {
+				add(s.under(w.dir, w.word))
+			}
+		}
+	}
 	return out
 }
 
+// known is what the session names as a path apart from a command's
+// unanchored words: files are the repository-relative paths calls name or
+// change, dirs every directory above them, the paths themselves (a search
+// names a directory) and every directory above an anchored command word.
+type known struct {
+	files, dirs map[string]bool
+}
+
+// evidence collects what the session knows of the repository's paths.
+func (s *session) evidence() known {
+	ev := known{files: map[string]bool{}, dirs: map[string]bool{}}
+	above := func(r string) {
+		for d := path.Dir(r); d != "."; d = path.Dir(d) {
+			ev.dirs[d] = true
+		}
+	}
+	for i := range s.acts {
+		a := &s.acts[i]
+		raw := append([]string(nil), a.call.Paths...)
+		for _, c := range a.call.Changes {
+			raw = append(raw, c.Path)
+		}
+		for _, p := range raw {
+			if r, ok := s.under(a.cwd, p); ok && r != "." {
+				ev.files[r], ev.dirs[r] = true, true
+				above(r)
+			}
+		}
+		for _, w := range pathWords(a.call.Command, a.cwd) {
+			if r, ok := s.under(w.dir, w.word); ok && anchored(w.word) {
+				above(r)
+			}
+		}
+	}
+	return ev
+}
+
+// admits is whether a path-shaped command word is taken as a path. Many
+// words have a path's shape and name no file (a branch, origin/main, a
+// package scope, a sed script, a class name), so a word is a path only when
+// it is anchored (./, ../, /, ~) or the session has evidence for it: its
+// first directory, read where the command runs, is a directory the session
+// names elsewhere, or, for a bare file name, the session names that file.
+// A word with no evidence is dropped, not marked as unknown, so an act whose
+// words are all dropped names no path and nests in every target: a known gap,
+// pinned by a test.
+func (s *session) admits(w cmdPath, ev known) bool {
+	if anchored(w.word) {
+		return true
+	}
+	if i := strings.IndexByte(w.word, '/'); i > 0 {
+		r, ok := s.under(w.dir, w.word[:i])
+		return ok && ev.dirs[r]
+	}
+	r, ok := s.under(w.dir, w.word)
+	return ok && ev.files[r]
+}
+
+func anchored(w string) bool {
+	return strings.HasPrefix(w, "./") || strings.HasPrefix(w, "../") || strings.HasPrefix(w, "/") || strings.HasPrefix(w, "~")
+}
+
+// under is p, read in the directory dir ("" for the root), relative to the
+// root. A path from the home directory (~) cannot be placed and is left out.
+func (s *session) under(dir, p string) (string, bool) {
+	p = filepath.ToSlash(p)
+	if strings.HasPrefix(p, "~") {
+		return "", false
+	}
+	if p != "" && !path.IsAbs(p) {
+		p = path.Join(filepath.ToSlash(dir), p)
+	}
+	return rel(s.root, p)
+}
+
+// rel is p relative to root; a relative p is relative to root already. A
+// path outside the root is not relative to it.
 func rel(root, p string) (string, bool) {
 	if p == "" {
 		return "", false
 	}
 	p = filepath.ToSlash(p)
 	if !path.IsAbs(p) {
-		return path.Clean(p), !strings.HasPrefix(path.Clean(p), "..")
+		c := path.Clean(p)
+		return c, !outside(c)
 	}
 	if root == "" {
 		return "", false
 	}
 	r, err := filepath.Rel(filepath.FromSlash(root), filepath.FromSlash(p))
-	if err != nil || strings.HasPrefix(filepath.ToSlash(r), "..") {
+	if err != nil || outside(filepath.ToSlash(r)) {
 		return "", false
 	}
 	return filepath.ToSlash(r), true
+}
+
+// outside is whether a clean relative path climbs out of the directory it
+// is relative to; a name that starts with two dots (..env) does not.
+func outside(r string) bool {
+	return r == ".." || strings.HasPrefix(r, "../")
 }
 
 // maxScopeDepth is how many directory levels a scope keeps: deep enough to
