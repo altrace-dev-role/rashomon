@@ -1,6 +1,8 @@
 package knowledge
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,11 +45,13 @@ const compiledControl = "rashomon compiled this rule from approved knowledge row
 // A row with prose and no predicate, a candidate and an INFERRED row
 // compile to nothing; there is no prose parsing. Returned as refusals, in
 // input order: an admitted row's unknown predicate, a row with no
-// statement, and a row of another kind that names a known predicate. Pure and deterministic: no I/O, output in input
-// order.
+// statement, and a row of another kind that names a known predicate. No two
+// rules share an id (claimIDs), so two rows of one id each keep their
+// conflict. Pure and deterministic: no I/O, output in input order.
 func Rules(rows []Row) ([]spec.Rule, []Refusal) {
 	var out []spec.Rule
 	var refused []Refusal
+	taken := map[string]bool{}
 	for _, row := range rows {
 		if row.Status != StatusApproved || row.Tier != TierDeclared || len(row.Predicates) == 0 {
 			continue
@@ -62,6 +66,8 @@ func Rules(rows []Row) ([]spec.Rule, []Refusal) {
 			continue
 		}
 		why := statement(row)
+		var rs []spec.Rule
+		var idx []int
 		for i, p := range row.Predicates {
 			switch {
 			case !slices.Contains(spec.RulePredicates, p.Kind):
@@ -69,16 +75,18 @@ func Rules(rows []Row) ([]spec.Rule, []Refusal) {
 			case why == "":
 				refused = append(refused, Refusal{Row: row.ID, Predicate: p.Kind, Reason: "row has no statement (clause and title are empty)"})
 			default:
-				out = append(out, compileRule(row, i, p, why))
+				rs, idx = append(rs, compileRule(row, i, p, why)), append(idx, i)
 			}
 		}
+		claimIDs(row, rs, idx, taken)
+		out = append(out, rs...)
 	}
 	return out, refused
 }
 
 func compileRule(row Row, i int, p Predicate, why string) spec.Rule {
 	r := spec.Rule{
-		ID: ruleID(row.ID, i), Kind: string(spec.Decision), Why: why,
+		ID: ruleID(row.ID, "", i), Kind: string(spec.Decision), Why: why,
 		HardControl: strings.Replace(compiledControl, "%s", clip(cleanText(row.ID), 60), 1),
 		Predicate:   p.Kind, AppliesTo: slices.Clone(row.AppliesTo), Source: row.ID,
 	}
@@ -86,6 +94,37 @@ func compileRule(row Row, i int, p Predicate, why string) spec.Rule {
 		r.Paths = []string{p.Arg}
 	}
 	return r
+}
+
+// claimIDs gives one row's rules ids no earlier row's rule holds, and
+// marks them taken. Each keeps the id ruleID gives it alone, so a row that
+// collides with nothing keeps the id stores and findings already hold.
+// When one of them is taken (the same id from two record directories, ids
+// differing only in case, ids alike once cut to fit) every rule of the row
+// carries one tag from its own id and source instead, so each decision
+// keeps its own conflict.
+func claimIDs(row Row, rs []spec.Rule, idx []int, taken map[string]bool) {
+	for n := 0; slices.ContainsFunc(rs, func(r spec.Rule) bool { return taken[r.ID] }); n++ {
+		tag := rowTag(row, n)
+		for j := range rs {
+			rs[j].ID = ruleID(row.ID, tag, idx[j])
+		}
+	}
+	for _, r := range rs {
+		taken[r.ID] = true
+	}
+}
+
+// rowTag is 8 hex digits of the sha256 of the row's id, its source file and
+// row, and n when n is not 0: the same row gives the same tag on every
+// compile, and the same row twice gives a second tag.
+func rowTag(row Row, n int) string {
+	s := row.ID + "\x00" + row.Source.File + "\x00" + row.Source.Row
+	if n > 0 {
+		s += "\x00" + strconv.Itoa(n)
+	}
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:4])
 }
 
 // statement is the row's own sentence: the clause, else the title, as one
@@ -118,9 +157,13 @@ func clip(s string, runes int) string {
 
 // ruleID is a spec id (^[a-z0-9][a-z0-9._-]{0,47}$) from the row id and the
 // predicate's index: "k-" and the id lowercased with every other character
-// a hyphen, cut so the "-<index>" suffix always fits.
-func ruleID(id string, i int) string {
+// a hyphen, cut so the "-<index>" suffix, after "-<tag>" when tag is not
+// empty, always fits.
+func ruleID(id, tag string, i int) string {
 	suffix := "-" + strconv.Itoa(i)
+	if tag != "" {
+		suffix = "-" + tag + suffix
+	}
 	b := []byte("k-")
 	for _, c := range []byte(strings.ToLower(id)) {
 		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-' {
