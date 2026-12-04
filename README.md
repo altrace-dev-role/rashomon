@@ -3,6 +3,8 @@
 **AutoSteer for Claude Code: brief the agent before it writes, check the result
 after.**
 
+Join our discord! https://discord.gg/WG4MjsbNA
+
 AutoSteer hands your Claude Code agent what your repository already knows about
 the files a request touches, and tells you at the end of a turn whether a test
 or build passed after the last edit.
