@@ -253,7 +253,7 @@ func sentenceAt(v verify.StopView, k int, short bool, step int) string {
 			if c := v.Summary.OthersClause(); c != "" {
 				s += "; " + c
 			}
-			return s
+			return s + alsoUncheckedAt(v, short, step)
 		}
 	}
 	s := rowSentence(v, k, short, step)
@@ -266,7 +266,24 @@ func sentenceAt(v verify.StopView, k int, short bool, step int) string {
 	if c := v.Summary.FindingsClause(); s != "" && c != "" {
 		s += "; " + c
 	}
+	if s != "" {
+		s += alsoUncheckedAt(v, short, step)
+	}
 	return s
+}
+
+// alsoUncheckedAt is, where verify gives the row a repository the turn also
+// wrote in with no check counting there (Summary.AlsoUnchecked), that
+// repository in S1's words at the path ladder's rung step, last on the line,
+// after every clause about the row's own checks, so none of them reads as
+// said of it: a row that leads with a check of its own never leaves an edit
+// elsewhere unspoken (the owner's items (dd) and (s); row T91, rulings 199
+// item 4 and 201 item 2). A line that prints nothing stays silent.
+func alsoUncheckedAt(v verify.StopView, short bool, step int) string {
+	t := turnGates(v)
+	t.short = short
+	t.step = step
+	return t.alsoUncheckedClause(v)
 }
 
 // narrowedSentence is the line where a turn gate's green last run did not run
@@ -317,18 +334,34 @@ func narrowedSentence(v verify.StopView, n *verify.Narrowed, short bool) string 
 	if n.Piped {
 		with += readFromOutput
 	}
-	if v.Turn.Writes == 0 {
-		return "no edits; " + name + " failed (call " + red + "), then " + passed + " (call " + green + ")" + with
+	// A pass in another repository names it (9(g), ruling 197 item 7): "in
+	// <place>" where the frame places the run, elsewhere's phrase where the
+	// line would say "after the last edit".
+	in, after := "", " after the last edit"
+	if p := t.place(g.Root()); p != "" {
+		in = " in " + p
+		after, _ = elsewhere(v, g, n.Green, p)
 	}
-	files := filesEdited(v.Turn.PathsWritten)
-	if n.TestOnly && n.Changed == v.Turn.PathsWritten {
+	if v.Turn.Writes == 0 {
+		// No edit its gate counts, so no "after the last edit"; an edit
+		// where no gate counts is still an edit, so "no edits" reads only
+		// where the turn edited no file in any repository (FilesEdited, row
+		// T91's family, ruling 201 item 2).
+		lead := "no edits"
+		if edited := v.Turn.FilesEdited(); edited > 0 {
+			lead = filesEdited(edited)
+		}
+		return lead + "; " + name + " failed (call " + red + "), then " + passed + in + " (call " + green + ")" + with
+	}
+	files := filesEdited(v.Turn.FilesEdited())
+	if n.TestOnly && n.Changed == v.Turn.FilesEdited() {
 		files = testFiles(n.Changed, n.Shell)
 		if n.Shell && n.Call != 0 && n.Comparable {
 			return files + " (call " + strconv.FormatInt(n.Call, 10) + "); " + name + " failed before it (call " + red +
-				") and " + passed + " after it (call " + green + ")" + with
+				") and " + passed + in + " after it (call " + green + ")" + with
 		}
 	}
-	return files + "; " + name + " failed (call " + red + "), then " + passed + " after the last edit (call " + green + ")" + with
+	return files + "; " + name + " failed (call " + red + "), then " + passed + after + " (call " + green + ")" + with
 }
 
 // testFiles is n test files and what was done to them: "edited" by an edit
@@ -346,12 +379,14 @@ func testFiles(n int, shell bool) string {
 
 // rowSentence fills the row's template. <gate> is the first turn gate in the
 // row's state, <seq> its last run; <gates> are the green turn gates'
-// programs, and their <seq> the latest of their runs (D5, D6).
+// programs, and their <seq> the latest of their runs (D5, D6). The count of
+// files edited is every file the turn edited, in any repository
+// (FilesEdited, ruling 201 item 2).
 func rowSentence(v verify.StopView, k int, short bool, step int) string {
 	t := turnGates(v)
 	t.short = short
 	t.step = step
-	files := filesEdited(v.Turn.PathsWritten)
+	files := filesEdited(v.Turn.FilesEdited())
 	switch v.Summary.Row {
 	case verify.RowUnknown:
 		if v.Snap.Recording != verify.Complete {
@@ -409,8 +444,7 @@ func rowSentence(v verify.StopView, k int, short bool, step int) string {
 			// the words below, letter for letter.
 			return "no edits; " + strings.Join(parts, "; ")
 		}
-		greens, _ := t.passedFramed(k)
-		return "no edits; " + greens + " (call " + t.greenSeq() + ")" + t.fromOutput()
+		return "no edits; " + t.framedWhere(k) + " (call " + t.greenSeq() + ")" + t.fromOutput()
 	case verify.RowUnverified:
 		return t.unverified(v, k, files)
 	case verify.RowNoGate:
@@ -432,18 +466,12 @@ func rowSentence(v verify.StopView, k int, short bool, step int) string {
 	case verify.RowVerified:
 		// The row is read only where the green runs follow the last edit, so
 		// "verified" says it; a run with other arguments takes the columns
-		// "after the last edit" held (GATE-BIND1, D-c). Greens that all stand
-		// in one other repository name it (verifiedWhere, T13's words).
-		greens, other := t.passed(k)
-		if w := t.verifiedWhere(v); !other && w != "" {
-			greens += w
-		} else if !other {
-			greens += " after the last edit"
-		}
-		return "verified - " + greens + t.fromOutput()
+		// "after the last edit" held (GATE-BIND1, D-c). Every green in
+		// another repository names it, after the start repository's (T13's
+		// words; 9(g), ruling 197 item 7).
+		return "verified - " + t.passedWhere(v, k, " after the last edit", false) + t.fromOutput()
 	case verify.RowFindings:
-		greens, _ := t.passed(k)
-		return files + "; " + greens + " after the last edit" + t.fromOutput() + "; " + v.Summary.Sentence
+		return files + "; " + t.passedWhere(v, k, " after the last edit", true) + t.fromOutput() + "; " + v.Summary.Sentence
 	}
 	return ""
 }
@@ -451,9 +479,9 @@ func rowSentence(v verify.StopView, k int, short bool, step int) string {
 // red is the red row's sentence: the red turn gate of the best kind
 // (leadRed), where its last run was and whether it has run since, then the
 // other failed checks, at most k named (alsoFailed); the count of files
-// edited leads where the turn wrote.
+// edited leads where the turn edited a file, in any repository (row T91).
 func (t gateSet) red(v verify.StopView, files string, k int) string {
-	wrote := v.Turn.Writes > 0
+	wrote := v.Turn.FilesEdited() > 0
 	g := t.leadRed()
 	if g == nil {
 		return ""
@@ -490,6 +518,31 @@ func (t gateSet) red(v verify.StopView, files string, k int) string {
 	return s + also
 }
 
+// alsoUncheckedClause is "; " and noneKnown's words for the repository the
+// turn also wrote in where no check counts (verify's Summary.AlsoUnchecked),
+// "" where there is none: after a row's own words, a failed check's among
+// them, the line still names a repository the turn edited with nothing known
+// there, which it would otherwise not speak of.
+func (t gateSet) alsoUncheckedClause(v verify.StopView) string {
+	root, ok := v.Summary.AlsoUnchecked()
+	if !ok {
+		return ""
+	}
+	return "; " + t.noneKnown(root)
+}
+
+// noneKnown is S1's words for root, a repository the turn wrote in where no
+// check counts: "no test or build is known for <where> yet", the repository
+// named where it is not the snapshot's (place), "this project" where it is,
+// as the no-gate row says (ruling 185 item 4).
+func (t gateSet) noneKnown(root string) string {
+	where := "this project"
+	if p := t.place(root); p != "" {
+		where = p
+	}
+	return "no test or build is known for " + where + " yet"
+}
+
 // unverified is the unverified row's sentence: an earlier turn's edit in a
 // repository the turn did not touch, not run since, leading the turn's greens
 // (S5, earlierEdit); a gate not run after the last edit beside the greens, or
@@ -500,17 +553,11 @@ func (t gateSet) red(v verify.StopView, files string, k int) string {
 func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 	if root, ok := v.Summary.Unchecked(); ok {
 		// The turn wrote in a repository where no check counts (a written
-		// entry of the turn, verify's TurnSummary): S1's words (ruling 185
-		// item 4), the repository named where it is not the snapshot's, as
-		// the no-gate row says "this project".
-		where := "this project"
-		if p := t.place(root); p != "" {
-			where = p
-		}
+		// entry of the turn, verify's TurnSummary): S1's words (noneKnown).
 		// Its count is every file the turn edited (FilesEdited): the write
 		// the row is about is one no gate covers, which PathsWritten leaves
 		// out, so "0 files edited" would be the false line.
-		return filesEdited(v.Turn.FilesEdited()) + "; no test or build is known for " + where + " yet"
+		return filesEdited(v.Turn.FilesEdited()) + "; " + t.noneKnown(root)
 	}
 	g := t.notRun(v)
 	if s := t.earlierEdit(v, g, k, files); s != "" {
@@ -529,12 +576,19 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 			ran = " ran in " + ranIn(g) + " and passed" + where + " (call " + seqOf(g) + ")"
 		}
 		s := t.name(g) + ran + "; " + changedAfter(g)
-		if v.Turn.Writes > 0 {
+		if v.Turn.FilesEdited() > 0 {
 			s = files + "; " + s
 		}
 		return s
 	}
 	if v.Turn.Writes == 0 && g != nil {
+		// No edit the gate counts (gate order, which Writes decides); the
+		// files lead still counts an edit where no gate counts (FilesEdited,
+		// ruling 201 item 2).
+		lead := ""
+		if v.Turn.FilesEdited() > 0 {
+			lead = files + "; "
+		}
 		if g.LastRun == nil {
 			// No run of the gate is in the record, so no line says it ran
 			// and none says what it checked: silence over a false line
@@ -544,9 +598,9 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 		where, _ := t.when(v, g)
 		switch g.Reason {
 		case verify.EmptyRun:
-			return t.name(g) + " ran" + where + " and ran no checks (call " + seqOf(g) + ")"
+			return lead + t.name(g) + " ran" + where + " and ran no checks (call " + seqOf(g) + ")"
 		case verify.PartialOnly:
-			return t.name(g) + " ran on part of the project" + where + " (call " + seqOf(g) + ")"
+			return lead + t.name(g) + " ran on part of the project" + where + " (call " + seqOf(g) + ")"
 		}
 	}
 	greens, _ := t.passed(k)
@@ -563,7 +617,13 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 	}
 	switch {
 	case g == nil && greens != "":
-		return files + "; " + greens + " after the last edit" + t.fromOutput()
+		return files + "; " + t.passedWhere(v, k, " after the last edit", true) + t.fromOutput()
+	case g != nil && greens != "" && t.greenElsewhere():
+		// A green in another repository is named (9(g)), so "not run after
+		// it" would read as that repository's edit: the gate not run leads,
+		// in its own repository's words, as the owner's item (s) orders the
+		// one not run first.
+		return files + "; " + t.notRunAfter(g) + "; " + t.passedWhere(v, k, " after the last edit", true) + t.fromOutput()
 	case g != nil && greens != "":
 		return files + "; " + greens + " after the last edit" + t.fromOutput() + ", " + t.name(g) + " not run after it"
 	case g != nil && g.Source == verify.SourceInferred:
@@ -626,7 +686,7 @@ func (t gateSet) earlierEdit(v verify.StopView, g *verify.GateState, k int, file
 		}
 	}
 	s := strings.Join(parts, "; ")
-	if v.Turn.Writes > 0 {
+	if v.Turn.FilesEdited() > 0 {
 		s = files + "; " + s
 	}
 	return s
@@ -637,7 +697,7 @@ func (t gateSet) earlierEdit(v verify.StopView, g *verify.GateState, k int, file
 // where a write no call of the turn made holds a gate, that write's call
 // (G11); the count of files edited leads where the turn wrote.
 func (t gateSet) unnamedWrite(v verify.StopView, k int, files string) string {
-	wrote := v.Turn.Writes > 0
+	wrote := v.Turn.FilesEdited() > 0
 	if call, ok := v.Summary.EarlierWrite(); ok {
 		// Only a write no call of the turn made holds a gate (verify's
 		// turnRowHeld, G11): that write's call is the one named.
@@ -647,7 +707,7 @@ func (t gateSet) unnamedWrite(v verify.StopView, k int, files string) string {
 		}
 		return s
 	}
-	greens, _ := t.passedFramed(k)
+	greens := t.framedWhere(k)
 	call := v.Turn.UnnamedWriteCall
 	if v.Summary.HeldCall > 0 {
 		// Only a green run whose own call may have written after it
@@ -679,10 +739,17 @@ func (t gateSet) unnamedWrite(v verify.StopView, k int, files string) string {
 	return s
 }
 
-// when places g's last run by seq (card 2.4r): after the turn's last edit, a
-// tie too (writes count strictly after a run, gates.go), or before it; with no
-// write, in this turn or, before its first seq, an earlier one; since if before.
-// A gate of a repository other than the snapshot's is placed by elsewhere.
+// when places g's last run by seq (card 2.4r; ruling 193 item 5, ruling 194
+// item 3). It reads the gate's own writes, the field the owed block reads, and
+// never the turn's last write in another repository: before the last edit only
+// where a write the gate counts (LastWrite, counted strictly after its green or
+// last run, gates.go) comes after the run; else, with a write in the turn, a
+// run of this turn reads after the last edit and an earlier turn's in an
+// earlier turn; with no write, in this turn or in an earlier one. since if the
+// run came before that write or the turn. A home red then an edit only in a
+// sibling reads after the last edit at home, and the sibling's clause tells
+// its edit (TestWHEN_AnEditOnlyElsewhereIsNotTheRunsLastEdit). A gate of a
+// repository other than the snapshot's is placed by elsewhere.
 func (t gateSet) when(v verify.StopView, g *verify.GateState) (where string, since bool) {
 	var seq int64
 	if g.LastRun != nil {
@@ -692,14 +759,14 @@ func (t gateSet) when(v verify.StopView, g *verify.GateState) (where string, sin
 		return elsewhere(v, g, seq, p)
 	}
 	switch {
-	case v.Turn.Writes > 0 && seq >= v.Turn.LastWriteSeq:
-		return " after the last edit", false
-	case v.Turn.Writes > 0:
+	case v.Turn.Writes > 0 && g.LastWrite != nil && seq < g.LastWrite.Seq:
 		return " before the last edit", true
-	case seq >= thisTurn(v):
-		return " in this turn", false
+	case seq < thisTurn(v):
+		return " in an earlier turn", true
+	case v.Turn.Writes > 0:
+		return " after the last edit", false
 	}
-	return " in an earlier turn", true
+	return " in this turn", false
 }
 
 // elsewhere is when for a gate whose repository is not the snapshot's, p its
@@ -724,38 +791,6 @@ func elsewhere(v verify.StopView, g *verify.GateState, seq int64, p string) (str
 		return " in " + p + " after the last edit there", false
 	}
 	return " in " + p + " in this turn", false
-}
-
-// verifiedWhere is the verified row's place where every green the line names
-// stands in one repository other than the snapshot's, by item (s) and T13's
-// ruled words (ruling 189 item 6): elsewhere's phrase, " in p after the last
-// edit there" where the record places an edit there. It is returned only
-// where elsewhere reads the same for each green, so the phrase is true of
-// every run it speaks of. "" where a green is the snapshot's own, greens
-// stand in two repositories, or their phrases differ: the row keeps the
-// usual words, which name no repository (a mixed form is not ruled).
-func (t gateSet) verifiedWhere(v verify.StopView) string {
-	where := ""
-	for i := range t.gates {
-		g := &t.gates[i]
-		if g.State != verify.Green {
-			continue
-		}
-		p := t.place(g.Root())
-		if p == "" {
-			return ""
-		}
-		var seq int64
-		if g.LastRun != nil {
-			seq = g.LastRun.Seq
-		}
-		phrase, _ := elsewhere(v, g, seq, p)
-		if where != "" && phrase != where {
-			return ""
-		}
-		where = phrase
-	}
-	return where
 }
 
 // filesEdited is the count slot with its noun in number (D88).

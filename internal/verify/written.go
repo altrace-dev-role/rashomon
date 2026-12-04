@@ -137,8 +137,7 @@ func writtenOf(run *store.Run, gates []GateState, writes []write, unnamed []int6
 	}
 	acc := map[string]*writtenAcc{}
 	var w writtenSet
-	var keys []string
-	keysRead := false
+	pl := placer{run: run, at: at}
 	// add records an uncovered write of d at seq: path is the path a named
 	// write names, nil for a call that may have written unnamed, whose entry
 	// is its call's project (coversCall).
@@ -156,11 +155,8 @@ func writtenOf(run *store.Run, gates []GateState, writes []write, unnamed []int6
 		}
 		root := *p
 		if path != nil {
-			if filepath.IsAbs(*path) && !keysRead {
-				keys, keysRead = sessionKeys(run, at), true
-			}
 			var ok bool
-			if root, ok = entryRoot(*path, root, keys); !ok {
+			if root, ok = pl.root(*path, root); !ok {
 				return
 			}
 		}
@@ -231,6 +227,47 @@ func entryRoot(path, project string, keys []string) (root string, ok bool) {
 		}
 	}
 	return root, root != ""
+}
+
+// placer reads where an uncovered named write lies (entryRoot) for the two
+// readers that must agree on it: writtenOf's entries and countIn's files
+// edited outside the gates' roots, so a write the field does not name is no
+// file the line counts. It reads the session's keys once, at the first
+// absolute path; a relative path needs none.
+type placer struct {
+	run      *store.Run
+	at       int64
+	keys     []string
+	keysRead bool
+}
+
+// root is entryRoot of path, written by a call in project, over the
+// session's keys at the point.
+func (pl *placer) root(path, project string) (string, bool) {
+	if filepath.IsAbs(path) && !pl.keysRead {
+		pl.keys, pl.keysRead = sessionKeys(pl.run, pl.at), true
+	}
+	return entryRoot(path, project, pl.keys)
+}
+
+// placed reports whether w, a named write no counting gate covers, lies in
+// a repository of the session, as writtenOf's add places it: its call's
+// project is known and is one, and root places its path. A write whose
+// project the record does not say, one the hook proved in no project and one
+// under no key of the session are not placed: they make no entry and count
+// no file edited, so a redirect into /tmp changes no line (ruling 40; row
+// T50). Where the project is not known, add sets the field's marker, which
+// holds the flag; the count leaves the file out.
+func (pl *placer) placed(w *write) bool {
+	if w.decl == nil {
+		return false
+	}
+	p := projectOf(w.decl)
+	if p == nil || *p == noProject {
+		return false
+	}
+	_, ok := pl.root(*w.Path, *p)
+	return ok
 }
 
 // sessionKeys is each project key a call at or before at keeps, distinct

@@ -230,18 +230,18 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	snap := evaluate(run, idx, sp, in.Key, in.Inferred, in.Root, pt, now, &c)
 	pinRequired(&snap, in.Required)
 	counted := c
-	projects := turnProjects(run, in.PromptID, pt.Seq)
-	if resettle(&snap, in.Required != nil, projects) {
+	projects, wroteTurn := turnProjects(run, in.PromptID, pt.Seq), turnWrote(run, in.PromptID, pt.Seq)
+	if resettle(&snap, in.Required != nil, projects, wroteTurn) {
 		// The pins moved Required, which role reads, or a row owes nothing
-		// off the turn: the field and the flag are set again, before
-		// markTurn as evaluate sets them.
-		settle(&snap, run, &c, projects)
+		// off the turn or beside its write: the field and the flag are set
+		// again, before markTurn as evaluate sets them.
+		settle(&snap, run, &c, projects, wroteTurn)
 	}
 	if snap.Recording != Complete {
 		counted.runs, counted.writes, counted.unnamed, counted.rewritten, _ = classifyWith(run, pickExecutions(run))
 	}
 	if snap.Recording == Complete {
-		markTurn(snap.Gates, projects)
+		markTurn(snap.Gates, projects, wroteTurn)
 	}
 	roots := gateRoots(&snap)
 	turn := countTurn(run, counted, in.PromptID, pt.Seq, roots)
@@ -364,11 +364,11 @@ func pendingView(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point,
 	var c classified
 	snap := evaluate(run, idx, sp, in.Key, &inf, in.Root, pt, now, &c)
 	pinRequired(&snap, in.Required)
-	projects := turnProjects(run, in.PromptID, pt.Seq)
-	if resettle(&snap, in.Required != nil, projects) {
-		settle(&snap, run, &c, projects)
+	projects, wrote := turnProjects(run, in.PromptID, pt.Seq), turnWrote(run, in.PromptID, pt.Seq)
+	if resettle(&snap, in.Required != nil, projects, wrote) {
+		settle(&snap, run, &c, projects, wrote)
 	}
-	markTurn(snap.Gates, projects)
+	markTurn(snap.Gates, projects, wrote)
 	turn := countTurn(run, c, in.PromptID, pt.Seq, gateRoots(&snap))
 	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx}
@@ -402,21 +402,21 @@ func pinRequired(snap *Snapshot, pins map[string]bool) {
 // A5; ruling 190 item 4). An incomplete recording classified nothing: its
 // field holds the word incomplete and its flag is false, before any row is
 // read, so a write the record lost holds it.
-func settle(snap *Snapshot, run *store.Run, c *classified, projects []string) {
+func settle(snap *Snapshot, run *store.Run, c *classified, projects []string, wrote bool) {
 	if snap.Recording != Complete {
 		snap.written = writtenSet{unknown: WrittenIncomplete}
 		snap.RecordGreen, snap.RecordGreenAtSeq = false, nil
 		return
 	}
 	snap.written = writtenOf(run, snap.Gates, c.writes, c.unnamed, snap.Point.Seq)
-	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap, projects)
+	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap, projects, wrote)
 }
 
 // resettle reports whether the Stop sets the field and the flag again over
 // projects, the turn's: where the pins moved Required, which role reads, or
 // where a row quietOff leaves out stands, which evaluate's nil read.
-func resettle(snap *Snapshot, pinned bool, projects []string) bool {
-	return pinned || slices.ContainsFunc(snap.Gates, func(g GateState) bool { return quietOff(&g, projects) })
+func resettle(snap *Snapshot, pinned bool, projects []string, wrote bool) bool {
+	return pinned || slices.ContainsFunc(snap.Gates, func(g GateState) bool { return quietOff(&g, projects, wrote) })
 }
 
 // programs maps each gate to the program of the run its LastRun names, found
@@ -471,7 +471,7 @@ func countTurn(run *store.Run, c classified, promptID string, at int64, roots []
 		return TurnCounts{}
 	}
 	owner := withCalls(run, window, at)
-	n := countIn(run, c, window, roots, owner)
+	n := countIn(run, c, window, roots, owner, at)
 	n.FirstSeq = first
 	return n
 }
@@ -579,18 +579,25 @@ func earlierCall(run *store.Run, gates []GateState, point int64) int64 {
 // in run, one
 // more pass over the declarations only where roots are known and the window
 // holds one; a call the pass does not find stays counted (fail closed). The
-// named writes no gate of roots covers are keyed apart (outside), so S1's
-// row can count every file the turn edited (FilesEdited) while Writes,
-// PathsWritten and LastWriteSeq stay what a gate checks (STALE-COVER1).
-func countIn(run *store.Run, c classified, window map[int64]bool, roots []string, owner map[int64]int64) TurnCounts {
+// named writes no gate of roots covers are keyed apart (outside), so the
+// line can count every file the turn edited in every repository
+// (FilesEdited) while Writes, PathsWritten and LastWriteSeq stay what a gate
+// checks (STALE-COVER1); of those, only a write placed in a repository of
+// the session at the point counts (placer, as the written field places it),
+// so a write under no key, a scratch file in /tmp, is no file edited
+// (ruling 40; row T50).
+func countIn(run *store.Run, c classified, window map[int64]bool, roots []string, owner map[int64]int64, at int64) TurnCounts {
 	var t TurnCounts
 	paths, outside := map[string]bool{}, map[string]bool{}
+	pl := placer{run: run, at: at}
 	for _, w := range c.writes {
 		if w.Path == nil || !Relevant(w.Class) || !window[w.Seq] {
 			continue
 		}
 		if !coveredByAny(roots, &w) {
-			outside[w.fileKey()] = true
+			if pl.placed(&w) {
+				outside[w.fileKey()] = true
+			}
 			continue
 		}
 		t.Writes++
@@ -704,7 +711,7 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 	window := spanWindow(run, from, at)
 	owner := withCalls(run, window, at)
 	// Parts past a runner count here too (rule 9).
-	t = countIn(run, c, window, roots, owner)
+	t = countIn(run, c, window, roots, owner, at)
 	t.FirstSeq = from
 	return t, true, true
 }

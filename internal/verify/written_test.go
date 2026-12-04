@@ -52,8 +52,8 @@ func s1Stop(t *testing.T, r *store.Run, pins map[string]bool) (Snapshot, *classi
 	var c classified
 	snap := evaluate(r, nil, nil, dgKey, nil, "", pt, time.Time{}, &c)
 	pinRequired(&snap, pins)
-	if projects := turnProjects(r, "", pt.Seq); resettle(&snap, pins != nil, projects) {
-		settle(&snap, r, &c, projects)
+	if projects, wrote := turnProjects(r, "", pt.Seq), turnWrote(r, "", pt.Seq); resettle(&snap, pins != nil, projects, wrote) {
+		settle(&snap, r, &c, projects, wrote)
 	}
 	if fmt.Sprint(snap.written) != fmt.Sprint(v.Snap.written) || snap.RecordGreen != v.Snap.RecordGreen {
 		t.Fatalf("EvaluateStop's field %+v flag %v, the steps' %+v flag %v", v.Snap.written, v.Snap.RecordGreen,
@@ -437,5 +437,53 @@ func TestS1_SixteenEntriesAtTheByteBudget(t *testing.T) {
 	}
 	if written(t, cp) > CheckpointMaxBytes && !cp.Truncated {
 		t.Errorf("the record is %d bytes, over the budget, and not flagged", written(t, cp))
+	}
+}
+
+// TestFilesEdited_AWriteUnderNoKeyIsNoFileEdited is row T50 under ruling 40
+// on the line's count: a named write that lies under no project key of the
+// session, a shell line's redirect into /tmp among them, makes no written
+// entry (entryRoot), so it is no file the line counts (FilesEdited) on any
+// row that counts by it: the red row and its kin since T91 (rulings 199 item
+// 4 and 201 item 2) and S1's row (ruling 185 item 4). The line counts every
+// file the turn edited in every repository (the owner's item (mm)); a file
+// in none is not one. Before the fix acceptance FF1's "make integration >
+// /tmp/integ.log ..." read "1 file edited; make failed in this turn (call
+// 1)" on the 2a-ii scratch tree (s5-w6b), where 2a printed no count. Each
+// case asserts its row first. The control, an edit in a second repository
+// a call was placed in, counts on both trees.
+// Break: count every uncovered named write in countIn's outside again.
+func TestFilesEdited_AWriteUnderNoKeyIsNoFileEdited(t *testing.T) {
+	at := func(c call, root string) call { return inLoc(c, "d:"+strings.TrimPrefix(root, "/")) }
+	cases := []struct {
+		name   string
+		proj   []string
+		calls  []call
+		row    Row
+		edited int
+	}{
+		{"a redirect into /tmp beside a red at home", []string{"/home", "/home"},
+			[]call{bashWrite(1, "/tmp/integ.log"), at(gateCall(2, "go-test", store.ExecFailed), "/home")}, RowRed, 0},
+		{"S1: an edit in lib and a write into /tmp, home passing", []string{"/lib", "/home", "/home"},
+			[]call{edit(1, "b.go"), bashWrite(2, "/tmp/integ.log"), at(gateCall(3, "go-test", store.ExecOK), "/home")}, RowUnverified, 1},
+		{"control: an edit in lib beside a red at home", []string{"/lib", "/home"},
+			[]call{edit(1, "b.go"), at(gateCall(2, "go-test", store.ExecFailed), "/home")}, RowRed, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ids := make([]string, len(c.calls))
+			for i := range ids {
+				ids[i] = "p1"
+			}
+			r := inTurns(s1Placed(t, c.proj, c.calls...), ids...)
+			v := EvaluateStop(r, nil, nil, dgPoint(lastSeqOf(r)), time.Time{}, StopInput{Key: dgKey, Root: "/home", PromptID: "p1"})
+			t.Logf("MEASURE FE %q row %s files edited %d (PathsWritten %d)", c.name, v.Summary.Row, v.Turn.FilesEdited(), v.Turn.PathsWritten)
+			if v.Summary.Row != c.row {
+				t.Fatalf("premise: row %s, want %s", v.Summary.Row, c.row)
+			}
+			if got := v.Turn.FilesEdited(); got != c.edited {
+				t.Errorf("FilesEdited %d, want %d (PathsWritten %d)", got, c.edited, v.Turn.PathsWritten)
+			}
+		})
 	}
 }

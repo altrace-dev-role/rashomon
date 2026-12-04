@@ -261,11 +261,38 @@ func touches(projects []string, root string) bool {
 // over it, so one masked call in one worktree is not read into every later
 // turn in another (card F2; eng-4's call 3060, 14 lines over seven hours).
 // The gate keeps its state for the report and the next turn in its project.
-// O(G x P), P bounded by maxProjectKeys.
-func markTurn(gates []GateState, projects []string) {
+// A gate a call of the turn ran in is off the turn too where it owes nothing
+// and the turn wrote (quietOff's predicate, row T89): every write of the
+// turn it could owe a check for is in another repository, whose rows the
+// line reads there. O(G x P), P bounded by maxProjectKeys.
+func markTurn(gates []GateState, projects []string, wrote bool) {
 	for i := range gates {
-		gates[i].offTurn = !touches(projects, gates[i].root)
+		g := &gates[i]
+		g.offTurn = !touches(projects, g.root) || wrote && projects != nil && owesNothing(g)
 	}
+}
+
+// turnWrote reports whether a call of the turn of promptID at or before at
+// (the window turnProjects reads) wrote or may have written a file, wherever
+// it ran: an edit tool or a shell writer (class write), or a line that may
+// write (shape's mayWrite). A record before may_write (schema 3) cannot say
+// and reads as no write here: wrote only lets quietOff and markTurn leave out
+// a row that owes nothing, so the unsure answer leaves none out (fail
+// closed). O(D), no allocation.
+func turnWrote(run *store.Run, promptID string, at int64) bool {
+	if promptID == "" {
+		promptID = latestPrompt(run.Declarations, at)
+	}
+	for i := range run.Declarations {
+		d := &run.Declarations[i]
+		if d.PromptID == nil || *d.PromptID == "" || *d.PromptID != promptID || d.Seq > at || d.SchemaVersion < 3 {
+			continue
+		}
+		if d.Shape.VerbClass == shape.VerbWrite || d.Shape.MayWrite {
+			return true
+		}
+	}
+	return false
 }
 
 // onTurnRoots is the done window's roots (doneWindow): those of the gates a

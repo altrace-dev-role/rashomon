@@ -146,7 +146,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 		snap.Notes = []string{}
 	}
 	if snap.Recording != Complete {
-		settle(&snap, run, c, nil)
+		settle(&snap, run, c, nil, false)
 		return snap
 	}
 	picked := pickExecutions(run)
@@ -209,7 +209,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	snap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)
 	narrow(&snap, run, writes, unnamed, at)
 	snap.SpecVerdicts = ruleVerdicts(sp, run, picked, c, &snap, sp != nil && wroteIn(writes, at))
-	settle(&snap, run, c, nil)
+	settle(&snap, run, c, nil, false)
 	return snap
 }
 
@@ -340,15 +340,17 @@ func recordFindings(snap *Snapshot) int {
 // counted write no counting row covers (written.open), and where a row role
 // counts is not green, a failed row that is not required among them (the
 // director's 7:33 PM 12-02 item 1; countingNotGreen). A row that owes
-// nothing where no call of the turn ran (quietOff over projects, the turn's;
-// nil leaves none out) is read by neither half (ruling 190 item 4).
-func recordGreenOf(snap *Snapshot, projects []string) (bool, *int64) {
-	if snap.written.open() || countingNotGreen(snap.Gates, projects) {
+// nothing where no call of the turn ran, or beside a write of the turn
+// (quietOff over projects, the turn's, and wrote; nil leaves none out) is
+// read by neither half (ruling 190 item 4; row T89, ruling 201 item 4).
+func recordGreenOf(snap *Snapshot, projects []string, wrote bool) (bool, *int64) {
+	if snap.written.open() || countingNotGreen(snap.Gates, projects, wrote) {
 		return false, nil
 	}
 	gates := snap.Gates
-	if slices.ContainsFunc(gates, func(g GateState) bool { return quietOff(&g, projects) }) {
-		gates = slices.DeleteFunc(slices.Clone(gates), func(g GateState) bool { return quietOff(&g, projects) })
+	quiet := func(g GateState) bool { return quietOff(&g, projects, wrote) }
+	if slices.ContainsFunc(gates, quiet) {
+		gates = slices.DeleteFunc(slices.Clone(gates), quiet)
 	}
 	return recordGreen(gates, recordFindings(snap))
 }
@@ -480,16 +482,18 @@ type TurnCounts struct {
 	// where no call of the window made that write (turnRowHeld). Not a key.
 	earlierCall int64
 	// outside is the distinct files of the window's named writes that no
-	// gate of the count's roots covers, keyed as PathsWritten is (countIn):
-	// the files Writes leaves out (STALE-COVER1). Read through FilesEdited
-	// on S1's row only. Not a key.
+	// gate of the count's roots covers and that lie in a repository of the
+	// session (placer), keyed as PathsWritten is (countIn): the files Writes
+	// leaves out (STALE-COVER1). Read through FilesEdited only. Not a key.
 	outside int
 }
 
-// FilesEdited is the distinct files the window's named writes name, a gate
-// covering them or not: PathsWritten and the files it leaves out. S1's row
-// (Summary.Unchecked) counts its files by it, since the write that row is
-// about is one no gate covers (ruling 185 item 4).
+// FilesEdited is the distinct files the window's named writes name in a
+// repository of the session, a gate covering them or not: PathsWritten and
+// the placed files it leaves out. A write under no key, a scratch file in
+// /tmp, is none (ruling 40; row T50). The line counts its files by it on
+// every row, in every repository (ruling 199 item 4; S1's row since ruling
+// 185 item 4).
 func (t TurnCounts) FilesEdited() int { return t.PathsWritten + t.outside }
 
 // Row is the end-of-turn value line's state row (2.2.11, first match wins).
@@ -559,6 +563,12 @@ type Summary struct {
 	// turn wrote in where no check counts. "" elsewhere. Read through
 	// Unchecked; not a key.
 	unchecked string
+	// alsoUnchecked is that root where a row of its own leads the line, the
+	// red, masked, backgrounded, unknown or unverified row: the line names
+	// the repository after its own words (row T91, rulings 199 item 4 and
+	// 201 item 2). "" on the S1 row, which says only that, and elsewhere.
+	// Read through AlsoUnchecked; not a key.
+	alsoUnchecked string
 }
 
 // Unchecked is, on the unverified row a written entry of the turn made, the
@@ -567,6 +577,42 @@ type Summary struct {
 // and false on every other row.
 func (s Summary) Unchecked() (root string, ok bool) {
 	return s.unchecked, s.unchecked != ""
+}
+
+// AlsoUnchecked is, on a row that leads with a check of its own (red,
+// masked, backgrounded, unknown, or unverified other than S1's), the root of
+// a written entry of the turn and true: the turn also wrote in a repository
+// where no check counts, which the line would otherwise not speak of, so it
+// names it after its own words in S1's (the owner's items (dd) and (s); row
+// T91, rulings 199 item 4 and 201 item 2); "" and false elsewhere.
+func (s Summary) AlsoUnchecked() (root string, ok bool) {
+	return s.alsoUnchecked, s.alsoUnchecked != ""
+}
+
+// carriesAlso reports whether row leads with a check of its own beside which
+// the line also names a repository the turn wrote in with no check counting
+// (AlsoUnchecked).
+func carriesAlso(row Row) bool {
+	switch row {
+	case RowRed, RowMasked, RowBackgrounded, RowUnknown, RowUnverified:
+		return true
+	}
+	return false
+}
+
+// uncheckedRoots places the root of the turn's written entry on the line: as
+// the row's own subject where the row is S1's (wrote), as the clause beside a
+// row that carries one (carriesAlso), else nowhere. An entry is made only by
+// a write no counting row covers (writtenOf), so the clause never speaks of a
+// write the row's own check covers.
+func uncheckedRoots(root string, wrote bool, row Row) (unchecked, also string) {
+	switch {
+	case wrote:
+		return root, ""
+	case root != "" && carriesAlso(row):
+		return "", root
+	}
+	return "", ""
 }
 
 const sentenceRecordingIncomplete = "recording incomplete for this turn; verification state unknown"
@@ -848,9 +894,7 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		row = RowFindings
 	}
 	s := Summary{Row: row, Findings: k}
-	if wroteUnchecked {
-		s.unchecked = unchecked
-	}
+	s.unchecked, s.alsoUnchecked = uncheckedRoots(unchecked, wroteUnchecked, row)
 	if earlier {
 		s.earlier, s.earlierCall = true, turn.earlierCall
 	}

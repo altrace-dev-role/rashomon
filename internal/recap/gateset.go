@@ -286,45 +286,163 @@ func (t gateSet) passedFramed(k int) (s string, other bool) {
 	return t.greens(k, false)
 }
 
+// passedWhere is passed with every green of a repository other than the
+// snapshot's named (9(g), the owner's item (mm), ruling 197 item 7): the
+// start repository's greens first in the usual words, then tail (" after the
+// last edit"), where they are all in their own words or always is set; then
+// each other repository's, "; "-joined, own words with elsewhere's phrase
+// ("in '<repo>' after the last edit there", "in '<repo>' in this turn"),
+// other arguments and wrappers with "in '<repo>'". With no green elsewhere
+// it is passed's line with tail, letter for letter.
+func (t gateSet) passedWhere(v verify.StopView, k int, tail string, always bool) string {
+	s, _ := t.greensBy(k, greenWords{indexed: true, named: true, v: &v, tail: tail, always: always})
+	return s
+}
+
+// framedWhere is passedFramed with every green of another repository named
+// "in '<repo>'": the frame's call places the run, so no edit phrase follows.
+func (t gateSet) framedWhere(k int) string {
+	s, _ := t.greensBy(k, greenWords{named: true})
+	return s
+}
+
+// greenElsewhere reports a green turn gate of a repository other than the
+// snapshot's, one passedWhere names.
+func (t gateSet) greenElsewhere() bool {
+	for i := range t.gates {
+		if g := &t.gates[i]; g.State == verify.Green && t.place(g.Root()) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// notRunAfter is a gate not run after the last edit at its own repository:
+// "<gate> not run after the last edit" at the snapshot's, "<gate> not run in
+// <place> after the last edit there" at another's.
+func (t gateSet) notRunAfter(g *verify.GateState) string {
+	if p := t.place(g.Root()); p != "" {
+		return t.name(g) + " not run in " + p + " after the last edit there"
+	}
+	return t.name(g) + " not run after the last edit"
+}
+
 // greens is passed's sentence; indexed puts each wrapped run's call in its
-// own phrase.
+// own phrase. It names no repository.
 func (t gateSet) greens(k int, indexed bool) (s string, other bool) {
-	var own, others, wrapped []string
+	return t.greensBy(k, greenWords{indexed: indexed})
+}
+
+// greenWords is how greensBy words the green turn gates.
+type greenWords struct {
+	indexed bool // each wrapped run's call in its own phrase
+	// named groups the greens by repository, the snapshot's first, and names
+	// each other one; v, where set, gives own-word greens there elsewhere's
+	// phrase, else they read "in '<repo>'".
+	named bool
+	v     *verify.StopView
+	// tail follows the snapshot's own greens where they are all in their own
+	// words, or always.
+	tail   string
+	always bool
+}
+
+// greensBy is greens grouped by repository where w.named (each a place's
+// own-word greens, by phrase; its other-argument greens; its wrapped ones),
+// the start repository's group first and capped at k as passed caps it, each
+// other repository's printed whole (the owner's item (dd)); groups "; "-
+// joined. Without w.named there is one group and the line is passed's.
+func (t gateSet) greensBy(k int, w greenWords) (s string, other bool) {
+	type ownAt struct {
+		phrase string
+		names  []string
+	}
+	type group struct {
+		in              string // " in <place>", "" at the snapshot's root
+		own             []ownAt
+		others, wrapped []string
+	}
+	groups := []*group{{}}
+	at := func(in string) *group {
+		for _, gr := range groups {
+			if gr.in == in {
+				return gr
+			}
+		}
+		gr := &group{in: in}
+		groups = append(groups, gr)
+		return gr
+	}
 	for i := range t.gates {
 		g := &t.gates[i]
 		if g.State != verify.Green {
 			continue
 		}
+		in, phrase := "", ""
+		if w.named {
+			if p := t.place(g.Root()); p != "" {
+				in, phrase = " in "+p, " in "+p
+				if w.v != nil {
+					var seq int64
+					if g.LastRun != nil {
+						seq = g.LastRun.Seq
+					}
+					phrase, _ = elsewhere(*w.v, g, seq, p)
+				}
+			}
+		}
+		gr := at(in)
 		switch n := t.name(g); {
 		case wrap(g) == verify.WrapRead:
-			at := ""
-			if indexed {
-				at = " (call " + seqOf(g) + ")"
+			call := ""
+			if w.indexed {
+				call = " (call " + seqOf(g) + ")"
 			}
-			if w := n + " ran in " + ranIn(g) + at + " and passed"; !contains(wrapped, w) {
-				wrapped = append(wrapped, w)
+			if ran := n + " ran in " + ranIn(g) + call + " and passed" + in; !contains(gr.wrapped, ran) {
+				gr.wrapped = append(gr.wrapped, ran)
 			}
 		case t.inGreenCall(g, n):
 			// Its pass is the wrapped green's call's, named in that phrase.
 		case otherArgs(g):
-			if !contains(others, n) {
-				others = append(others, n)
+			if !contains(gr.others, n) {
+				gr.others = append(gr.others, n)
 			}
-		case !contains(own, n):
-			own = append(own, n)
+		default:
+			j := slices.IndexFunc(gr.own, func(o ownAt) bool { return o.phrase == phrase })
+			if j < 0 {
+				gr.own, j = append(gr.own, ownAt{phrase: phrase}), len(gr.own)
+			}
+			if !contains(gr.own[j].names, n) {
+				gr.own[j].names = append(gr.own[j].names, n)
+			}
 		}
 	}
-	var parts []string
-	if k = max(k-len(others)-len(wrapped), 1); len(own) > k {
-		parts = append(parts, strings.Join(own[:k], ", ")+" and "+strconv.Itoa(len(own)-k)+" more passed")
-	} else if len(own) > 0 {
-		parts = append(parts, joinNames(own)+" passed")
+	var lines []string
+	for i, gr := range groups {
+		var parts []string
+		capAt := max(k-len(gr.others)-len(gr.wrapped), 1)
+		for _, o := range gr.own {
+			if i == 0 && len(o.names) > capAt {
+				parts = append(parts, strings.Join(o.names[:capAt], ", ")+" and "+strconv.Itoa(len(o.names)-capAt)+" more passed"+o.phrase)
+			} else {
+				parts = append(parts, joinNames(o.names)+" passed"+o.phrase)
+			}
+		}
+		if len(gr.others) > 0 {
+			parts = append(parts, joinNames(gr.others)+" ran with other arguments and passed"+gr.in)
+		}
+		parts = append(parts, gr.wrapped...)
+		other = other || len(gr.others) > 0 || len(gr.wrapped) > 0
+		if len(parts) == 0 {
+			continue
+		}
+		line := strings.Join(parts, ", ")
+		if i == 0 && w.tail != "" && (w.always || len(gr.others)+len(gr.wrapped) == 0) {
+			line += w.tail
+		}
+		lines = append(lines, line)
 	}
-	if len(others) > 0 {
-		parts = append(parts, joinNames(others)+" ran with other arguments and passed")
-	}
-	parts = append(parts, wrapped...)
-	return strings.Join(parts, ", "), len(others) > 0 || len(wrapped) > 0
+	return strings.Join(lines, "; "), other
 }
 
 // inGreenCall reports a green gate named n whose last run is the call a
@@ -403,7 +521,7 @@ func (t gateSet) bySet(k int) ([]string, gateSet) {
 	}
 	var parts []string
 	for _, set := range []gateSet{rest, held} {
-		if greens, _ := set.passedFramed(k); greens != "" {
+		if greens := set.framedWhere(k); greens != "" {
 			parts = append(parts, greens+" (call "+set.greenSeq()+")"+set.fromOutput())
 		}
 	}
@@ -469,7 +587,7 @@ func (t gateSet) byCall() []gateSet {
 func framedByCall(groups []gateSet, k int) []string {
 	parts := make([]string, 0, len(groups))
 	for _, group := range groups {
-		if greens, _ := group.passedFramed(k); greens != "" {
+		if greens := group.framedWhere(k); greens != "" {
 			parts = append(parts, greens+" (call "+group.greenSeq()+")"+group.fromOutput())
 		}
 	}

@@ -105,7 +105,9 @@ const verifiedLine = "※ rashomon: verified - go test passed after the last edi
 // project and each call's the same way (baseline.KeyOf), so a Stop posted
 // from another directory is a second project to it, and a pass that stands
 // only outside the Stop's project names its repository (ruling 189 item 6).
-// A test of one project's verified turn posts its Stop here.
+// A test whose calls go through turnCall or greenTurn posts its Stop here, so
+// its record is one project, as a real session's is (ruling 197 item 10); a
+// test whose calls go through rpCall posts calls and Stop at e.cwd.
 const callsCWD = "/tmp/project"
 
 // checkpoints is sess-1's verify records.
@@ -142,7 +144,7 @@ func TestPG8b_CheckpointIsAppendedUnder8KiB(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	e.greenTurn(t, "prompt-1")
-	e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", e.cwd))
+	e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", callsCWD))
 
 	var last int64
 	for _, r := range e.records(testSession) {
@@ -200,7 +202,7 @@ func TestR2b_RecapNeverPrintsStopContinue(t *testing.T) {
 	}
 
 	e.greenTurn(t, "prompt-1")
-	res := e.recap(stopEvent("Stop", "Updated main.go.", e.cwd))
+	res := e.recap(stopEvent("Stop", "Updated main.go.", callsCWD))
 	if res.stdout == "" {
 		t.Fatal("the verified turn printed nothing, want its value line")
 	}
@@ -210,7 +212,7 @@ func TestR2b_RecapNeverPrintsStopContinue(t *testing.T) {
 
 	e.turnCall(t, "prompt-2", "toolu_p2_edit", editOf("util.go"))
 	e.turnCall(t, "prompt-2", "toolu_p2_test", goTestRun("failed"))
-	res = e.recap(stopEvent("Stop", "All 42 tests pass.", e.cwd))
+	res = e.recap(stopEvent("Stop", "All 42 tests pass.", callsCWD))
 	if res.stdout == "" {
 		t.Fatal("the red turn under a pass claim printed nothing")
 	}
@@ -263,8 +265,69 @@ func TestFUN14b_DoneFlagWinsOverTheValueLine(t *testing.T) {
 		"            go test is owed in '/tmp/project':\n" +
 		"              2 files changed there\n" +
 		"            → rashomon report --session " + testSession
-	if line := e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", e.cwd)); line != want {
+	if line := e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", callsCWD)); line != want {
 		t.Errorf("printed %q, want the done flag %q", line, want)
+	}
+}
+
+// TestFUN14b_TwinInASecondRealRepository is FUN14b with one thing moved: its
+// three calls run in a real second git repository, made on purpose, while
+// the Stop is posted from the session's own directory, itself a git
+// repository (ruling 201 item 5). FUN14b's calls and Stop share
+// /tmp/project, so its owed block names the one project; here the owed
+// check stands only in the other repository, so the line must name it (the
+// owner's items (s) and (mm): the other repository by name). Both paths are
+// resolved before any payload names them, so the record reads the path as
+// written. What is asserted is that rule, not the bytes: the done flag
+// fires, its owed block names second-repo and the two files changed there.
+// The whole line is logged for the 2a-ii send, never derived here, since the
+// path's printed form is the path ladder's (no copy of it in a test).
+// Break: drop the place from an owed block (setPlace) or key the owed gate
+// at the Stop's directory.
+func TestFUN14b_TwinInASecondRealRepository(t *testing.T) {
+	e := newEnv(t)
+	e.watched(testSession)
+	home, err := filepath.EvalSymlinks(e.cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(base, "second-repo")
+	for _, dir := range []string{filepath.Join(home, ".git"), filepath.Join(other, ".git")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call := func(id string, c fixtureCall) {
+		t.Helper()
+		pre := defaultPayload()
+		pre.CWD, pre.ToolUseID, pre.ToolName, pre.ToolInput = other, id, c.Tool, c.Input
+		e.mustHook(pre.build(t))
+		post := defaultPost()
+		post.ToolUseID, post.ToolName, post.ToolInput = id, c.Tool, c.Input
+		post.ToolResponse = map[string]any{"stdout": c.Output, "stderr": "", "interrupted": false}
+		if c.Tool != "Bash" {
+			post.ToolResponse = map[string]any{"output": c.Output}
+		}
+		e.mustPost(post.build(t))
+	}
+	edit := func(name string) fixtureCall {
+		c := editOf(name)
+		c.Input["file_path"] = filepath.Join(other, name)
+		return c
+	}
+	call("toolu_test", goTestRun("ok"))
+	call("toolu_edit_1", edit("main.go"))
+	call("toolu_edit_2", edit("util.go"))
+	line := e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", home))
+	t.Logf("MEASURE FUN14b-twin other=%q home=%q line=%q", other, home, line)
+	head, _, _ := strings.Cut(line, "\n")
+	if !strings.HasPrefix(head, "※ rashomon: done was claimed") || !strings.Contains(line, "go test is owed in '") ||
+		!strings.Contains(line, "second-repo':\n") || !strings.Contains(line, "2 files changed there\n") {
+		t.Errorf("printed %q, want the done flag with go test owed in the second repository, named, and its 2 files changed there", line)
 	}
 }
 
@@ -288,13 +351,13 @@ func TestSTOP_IndexIsWrittenUnderTheProjectKey(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	e.greenTurn(t, "prompt-1")
-	e.mustSpeak(stopEvent("Stop", "Updated main.go.", e.cwd))
-	idx, err := verify.ReadIndex(e.indexFile(e.cwd))
+	e.mustSpeak(stopEvent("Stop", "Updated main.go.", callsCWD))
+	idx, err := verify.ReadIndex(e.indexFile(callsCWD))
 	if err != nil || idx == nil {
-		t.Fatalf("index at %s: %v, %v; want one", e.indexFile(e.cwd), idx, err)
+		t.Fatalf("index at %s: %v, %v; want one", e.indexFile(callsCWD), idx, err)
 	}
-	if idx.ProjectKey != baseline.Key(e.cwd) || len(idx.Entries) != 1 {
-		t.Fatalf("index %+v, want one entry under %q", idx, baseline.Key(e.cwd))
+	if idx.ProjectKey != baseline.Key(callsCWD) || len(idx.Entries) != 1 {
+		t.Fatalf("index %+v, want one entry under %q", idx, baseline.Key(callsCWD))
 	}
 	if en := idx.Entries[0]; en.Sessions != 1 || en.LastSession != testSession || en.Kind != "test" {
 		t.Errorf("entry %+v, want one session, %s, kind test", en, testSession)
@@ -392,14 +455,14 @@ func TestSTOP_FlushFailurePrintsNothing(t *testing.T) {
 func TestSTOP_EmptyRunWritesNoCheckpoint(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
-	if line, ok := e.recapLine(stopEvent("Stop", "Hello.", e.cwd)); ok {
+	if line, ok := e.recapLine(stopEvent("Stop", "Hello.", callsCWD)); ok {
 		t.Errorf("the empty turn printed %q, want nothing", line)
 	}
 	if n := len(e.checkpoints()); n != 0 {
 		t.Fatalf("%d verify records over an empty run, want 0", n)
 	}
 	e.greenTurn(t, "prompt-1")
-	e.recapLine(stopEvent("Stop", "Updated main.go.", e.cwd))
+	e.recapLine(stopEvent("Stop", "Updated main.go.", callsCWD))
 	if n := len(e.checkpoints()); n != 1 {
 		t.Errorf("%d verify records after a recorded turn, want 1", n)
 	}
@@ -411,15 +474,15 @@ func TestSTOP_PendingAppendsNoCheckpoint(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	e.greenTurn(t, "prompt-1")
-	res := e.run(pendingEvent(e.cwd), nil, append([]string{"recap", "pending"}, e.installArgs()...)...)
+	res := e.run(pendingEvent(callsCWD), nil, append([]string{"recap", "pending"}, e.installArgs()...)...)
 	if res.exitCode != 0 || res.stdout == "" {
 		t.Fatalf("recap pending: exit %d, stdout %q; want the previous turn's value line", res.exitCode, res.stdout)
 	}
 	if n := len(e.checkpoints()); n != 0 {
 		t.Errorf("%d verify records after the catch-up, want 0", n)
 	}
-	if _, err := os.Stat(e.indexFile(e.cwd)); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("index at %s (%v), want none observed by the catch-up", e.indexFile(e.cwd), err)
+	if _, err := os.Stat(e.indexFile(callsCWD)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("index at %s (%v), want none observed by the catch-up", e.indexFile(callsCWD), err)
 	}
 }
 
@@ -429,13 +492,13 @@ func TestSTOP_StopFailureWritesNoLine(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	e.greenTurn(t, "prompt-1")
-	if line, ok := e.recapLine(stopEvent("StopFailure", "Updated main.go.", e.cwd)); ok {
+	if line, ok := e.recapLine(stopEvent("StopFailure", "Updated main.go.", callsCWD)); ok {
 		t.Errorf("StopFailure printed %q, want nothing", line)
 	}
 	if n := len(e.checkpoints()); n != 1 {
 		t.Errorf("%d verify records after StopFailure, want 1", n)
 	}
-	if idx, err := verify.ReadIndex(e.indexFile(e.cwd)); err != nil || idx == nil {
+	if idx, err := verify.ReadIndex(e.indexFile(callsCWD)); err != nil || idx == nil {
 		t.Errorf("index after StopFailure: %v, %v; want one", idx, err)
 	}
 }

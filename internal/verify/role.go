@@ -129,12 +129,13 @@ func writtenAfterRun(g *CheckpointGate) bool {
 // 7:33 PM 12-02 item 1). A row role leaves silent holds nothing here: its
 // covered write, where it has one, is in the field instead (writtenOf); nor
 // does a row quietOff leaves out, which owes nothing where no call of the
-// turn ran (projects, the turn's; nil leaves none out). owed is read over
-// every row, so leaving one out moves no other row's role.
-func countingNotGreen(gates []GateState, projects []string) bool {
+// turn ran, or beside a write of the turn (projects, the turn's; nil leaves
+// none out; wrote, turnWrote's). owed is read over every row, so leaving one
+// out moves no other row's role.
+func countingNotGreen(gates []GateState, projects []string, wrote bool) bool {
 	owed := owedRoots(gates)
 	for i := range gates {
-		if g := &gates[i]; g.State != Green && !quietOff(g, projects) && gateRole(g, owed).counts() {
+		if g := &gates[i]; g.State != Green && !quietOff(g, projects, wrote) && gateRole(g, owed).counts() {
 			return true
 		}
 	}
@@ -147,10 +148,20 @@ func countingNotGreen(gates []GateState, projects []string) bool {
 // ran in (touches, as markTurn reads it). Such a row held the flag false
 // twice, here and in allGreen, beside a verified line (T13: the start
 // repository's inferred gate, the turn's edit and pass in another). On the
-// turn it still holds the flag, as the line still reads it; and projects nil,
-// a turn whose projects are not known or a reader with no turn, leaves no row
-// out (touches is true), so the flag fails closed. Read on a complete
-// recording only: settle sets the flag false on any other first.
-func quietOff(g *GateState, projects []string) bool {
-	return owesNothing(g) && !touches(projects, g.root)
+// turn it is also left out where the turn wrote (wrote, turnWrote's): a row
+// that owes nothing has no relevant write at its root (absentState counts
+// only Relevant classes) and no unnamed write anywhere at or before the
+// point (absentState counts every one against every absent row), so every
+// write of the turn it could owe a check for lies in another repository, and
+// the row neither holds the flag nor reads "not run after" an edit that is
+// not its own (row T89, ruling 197 item 5, ruling 201 item 4; markTurn reads
+// the same predicate). A turn whose only write at the row's root is a file
+// no check is owed for (docs, CI, generated) leaves the row out too. A turn that
+// wrote nothing keeps such a row on the flag, as before: a read-only turn at
+// home keeps today's flag. projects nil, a turn whose projects are not known
+// or a reader with no turn, leaves no row out (touches is true, and wrote
+// counts only beside known projects), so the flag fails closed. Read on a
+// complete recording only: settle sets the flag false on any other first.
+func quietOff(g *GateState, projects []string, wrote bool) bool {
+	return owesNothing(g) && (!touches(projects, g.root) || wrote && projects != nil)
 }

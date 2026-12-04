@@ -110,14 +110,17 @@ func (x *vrFx) vrPyIndex() {
 // vrCall is one tool use: its input as the model sent it, the directory the
 // hook payload names (the home work tree where "": a real session names the
 // directory it started in even for a call that cds elsewhere), the tool
-// output the post hook reads for a gate run, and, for a call that failed,
-// the failure event's error text.
+// output the post hook reads for a gate run, for a call that failed, the
+// failure event's error text, and, for a call Claude Code ran in the
+// background, the task id its PostToolUse response carries (as measured on
+// 2.1.280, a background launch always carries one; see backgroundedCall).
 type vrCall struct {
 	tool   string
 	input  map[string]any
 	cwd    string
 	stdout string
 	fail   string
+	bgTask string
 	effect func() // what the call does to the disk, landed between the two hooks
 }
 
@@ -156,7 +159,11 @@ func (x *vrFx) run(session string, c vrCall) {
 	if c.fail != "" {
 		post = send(hook.FailureEvent, map[string]any{"error": c.fail, "is_interrupt": false, "duration_ms": 1000})
 	} else {
-		post = send("PostToolUse", map[string]any{"tool_response": map[string]any{"stdout": c.stdout, "stderr": "", "interrupted": false, "isImage": false}})
+		resp := map[string]any{"stdout": c.stdout, "stderr": "", "interrupted": false, "isImage": false}
+		if c.bgTask != "" {
+			resp["backgroundTaskId"] = c.bgTask
+		}
+		post = send("PostToolUse", map[string]any{"tool_response": resp})
 	}
 	if err := hook.NewPost(x.st, clock).Capture(strings.NewReader(string(post))); err != nil {
 		x.t.Fatalf("post %s: %v", id, err)
