@@ -55,8 +55,8 @@ type Config struct {
 	// EditMarks is SwitchOn when the user has turned the edit marks on: the
 	// post hook then writes an edit's marks on its execution. It is the one
 	// switch that is off by default: absent, or any value but "on", writes
-	// none. Of those, only a value the person wrote says anything, and it
-	// says switched_off in the execution's edit_marks_withheld
+	// none. Of those, only a non-empty value the person wrote says anything,
+	// and it says switched_off in the execution's edit_marks_withheld
 	// (EditMarksSwitchedOff). It is set by hand in config.json; no verb
 	// writes it.
 	EditMarks string `json:"edit_marks,omitempty"`
@@ -99,9 +99,10 @@ func (c Config) SteerOffFor(project string) bool {
 func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn }
 
 // EditMarksSwitchedOff reports that the person wrote the edit-marks key with a
-// value that is not "on": a switch they set, as the withheld key's reason
-// switched_off says. An absent key is the default and not a switch, so it is
-// not this. A config that does not read is neither (ReadConfig's error).
+// non-empty value that is not "on": a switch they set, as the withheld key's
+// reason switched_off says. An absent or empty key is the default and not a
+// switch, so it is not this. A config that does not read is neither
+// (ReadConfig's error).
 func (c Config) EditMarksSwitchedOff() bool { return steerSwitchOff(c.EditMarks) }
 
 // WithheldSwitchedOff is the reason a *_withheld key gives for a field a

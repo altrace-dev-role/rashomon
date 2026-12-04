@@ -17,7 +17,7 @@ import (
 // call that has marks to write, so an edit with none pays no read, keeps them
 // only when it is exactly "on". Absent, the execution carries none and says
 // nothing, so a person who has not asked for them has nothing new kept. A
-// value the person wrote that is not "on" is a switch they set: the
+// non-empty value the person wrote that is not "on" is a switch they set: the
 // execution then carries none and edit_marks_withheld says switched_off. A
 // config that does not read says nothing either: no switch was read, so
 // neither on nor switched off can be told, and the marks stay off (as the

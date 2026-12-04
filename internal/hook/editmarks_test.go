@@ -97,8 +97,9 @@ func TestEM_PostWritesNoMarksWhereThereAreNone(t *testing.T) {
 }
 
 // TestEM_OnlyTheKeyAtOnKeepsTheMarks: config.json's edit_marks at exactly on
-// keeps the marks. At any other value the person wrote, the execution carries
-// none and says switched_off: a switch they set, not the default.
+// keeps the marks. At any other non-empty value the person wrote, the
+// execution carries none and says switched_off: a switch they set, not the
+// default.
 func TestEM_OnlyTheKeyAtOnKeepsTheMarks(t *testing.T) {
 	for _, v := range []string{"off", "Off", "On", "ON", "true", "disabled"} {
 		st := mustOpen(t)

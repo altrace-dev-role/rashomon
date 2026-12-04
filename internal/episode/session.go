@@ -37,7 +37,9 @@ func (a *act) passed() bool { return a.result != nil && !a.result.Failed }
 // kind, in the same scope. A command's targets need only nest: every path of
 // one lies inside a path of the other, or one names none. So a rerun that
 // narrows or widens the target (the whole suite, then one file) is a rerun,
-// and one that switches it (./a, then ./b; test_a.py, then test_b.py) is not.
+// and one that switches it (./a, then ./b; test_a.py, then test_b.py) is not,
+// where the words are taken as paths (admits): a pair whose words are all
+// dropped names no path and reads as a rerun, a known gap pinned by a test.
 func rerun(a, c *act) bool {
 	if a.sig != c.sig {
 		return false

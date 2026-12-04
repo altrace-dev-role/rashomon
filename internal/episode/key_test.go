@@ -333,8 +333,10 @@ tests/test_app.py .                                                      [100%]
 // TestFingerprint_APytestCollectionError: known gap. The Hint line has nine
 // fixed words, ranked at the cap of six, and the line that names the cause
 // ("E   ModuleNotFoundError: No module named 'app'") has five, so the Hint
-// line is picked for every collection error, whatever its cause. A passing
-// run never prints it, so a baseline does not exclude it.
+// line is picked for every collection error that is an import error, whatever
+// module is missing. pytest 9.0.3 prints this line in that one branch, so a
+// collection error of another kind has none. A passing run never prints it,
+// so a baseline does not exclude it.
 func TestFingerprint_APytestCollectionError(t *testing.T) {
 	sig := ActSig{Class: trace.ActExec, Program: "pytest"}
 	b := Baseline{}

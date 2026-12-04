@@ -386,8 +386,9 @@ func TestActFailure_ASwitchedTargetIsNoRerun(t *testing.T) {
 }
 
 // TestActFailure_ASwitchedTargetWithNoFileCallIsARerun: known gap. A command
-// word is a path only when the session names its first directory through a
-// file call, so in a session that never does, both words below are dropped,
+// word that is not anchored is a path only when the session has evidence for
+// it: for the words below, a file call or an anchored command word that names
+// their first directory. This session has neither, so both words are dropped,
 // both acts name no path, and an act that names none nests in every target:
 // the switch reads as a rerun, its pass resolves the failure, and the key's
 // scope is the whole repository, not the one a session that read a test file
