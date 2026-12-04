@@ -67,12 +67,13 @@ func writeNono(b *bytes.Buffer, n Nono) {
 			"not the same as a filtered session that saw nothing)\n", cause)
 	} else {
 		// An open window is said ON THIS LINE: the two counts are only as
-		// bounded as the window, and with no end record they run to the end
-		// of the trail, where a later session's traffic on a shared trail
-		// counts as this one's.
+		// bounded as the window, and with no end record after the last start
+		// -- a resumed session's earlier end does not close it -- they run to
+		// the end of the trail, where a later session's traffic on a shared
+		// trail counts as this one's.
 		open := ""
 		if n.WindowOpen {
-			open = " (no end record, so events up to the end of the trail are counted)"
+			open = " (no end record after the last start, so events up to the end of the trail are counted)"
 		}
 		fmt.Fprintf(b, "  sandbox (nono): %d allowed, %d denied in this session's window%s\n",
 			len(n.Allowed), len(n.Denied), open)

@@ -95,7 +95,7 @@ func coversWhole(p UnitPick) bool {
 // holdsAName is whether the folded request p holds a unit's path or last
 // segment (namesUnit), or a file's base name.
 func (c corpus) holdsAName(p string) bool {
-	for u := range c.unitID {
+	for u := range c.unitsAt {
 		if namesUnit(p, u) {
 			return true
 		}

@@ -17,7 +17,7 @@ m("TRU-48 RecordScope takes the earliest record", "internal/consent/record.go",
   "\tfor i := 0; i < len(recs); i++ {\n\t\tif s := recs[i].RecordScope; s != \"\" {",
   "TestTRU48_OneConsentFileThreeReaders")
 m("TRU-48 any consent covers this build's scope", "internal/consent/record.go",
-  "\treturn ok && best >= disclose.ScopeVersion, nil", "\treturn ok && best >= 0*disclose.ScopeVersion, nil",
+  "\treturn ok && best >= disclose.ScopeVersion\n", "\treturn ok && best >= 0*disclose.ScopeVersion\n",
   "TestTRU48_OneConsentFileThreeReaders")
 m("TRU-48 a via outside the closed set counts", "internal/consent/record.go",
   "\treturn r.V == RecordVersion && r.Via.Valid()", "\treturn r.V == RecordVersion",

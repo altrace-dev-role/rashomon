@@ -14,7 +14,7 @@ import (
 const t0ms = int64(1789000000000)
 
 // openWindowCaveat is the sandbox line's words for a window with no end.
-const openWindowCaveat = " (no end record, so events up to the end of the trail are counted)"
+const openWindowCaveat = " (no end record after the last start, so events up to the end of the trail are counted)"
 
 // locate returns the text surrounding the first hit, so a failure names where
 // the leak is rather than only that there is one.
