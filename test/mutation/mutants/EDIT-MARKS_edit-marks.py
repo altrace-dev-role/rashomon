@@ -55,7 +55,7 @@ m("EDIT-MARKS a config that does not read says switched_off", H,
 m("EDIT-MARKS the switch is on by default", "internal/store/config.go",
   "func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn }",
   'func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn || c.EditMarks == "" }',
-  "TestEM_ConfigEditMarksSwitch|TestEM_TheDefaultWritesNoMarks")
+  "TestEM_ConfigEditMarksSwitch|TestEM_TheDefaultWritesNoMarks|TestEM_TheSameEditWithTheKeyAbsentLeavesTheFoldSilent")
 m("EDIT-MARKS any value but on is on", "internal/store/config.go",
   "func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn }",
   'func (c Config) EditMarksOn() bool { return c.EditMarks != "" }',
@@ -64,6 +64,15 @@ m("EDIT-MARKS a switch the person set says nothing", "internal/store/config.go",
   "func (c Config) EditMarksSwitchedOff() bool { return steerSwitchOff(c.EditMarks) }",
   "func (c Config) EditMarksSwitchedOff() bool { return false }",
   "TestEM_ConfigEditMarksSwitch|TestEM_OnlyTheKeyAtOnKeepsTheMarks")
+# The join the fold needs: the declaration's file_path, which only record scope
+# v5 keeps. A hook that wrote the mark on a declaration without it would pass
+# every unit test above and say nothing on a real session.
+m("EDIT-MARKS a v5 declaration loses its file path", "internal/store/scope.go",
+  "func GateDeclaration(d *Declaration, scope string) {\n	if scope == RecordScopeV5 {", "func GateDeclaration(d *Declaration, scope string) {\n	if false {",
+  "TestEM_ARealEditSpeaksInTheFoldAtV5")
+m("EDIT-MARKS a v4 declaration keeps its file path", "internal/store/scope.go",
+  "func GateDeclaration(d *Declaration, scope string) {\n	if scope == RecordScopeV5 {", "func GateDeclaration(d *Declaration, scope string) {\n	if true {",
+  "TestEM_AtV4TheMarksAreKeptAndTheFoldReadsNone")
 m("EDIT-MARKS marks over the caps are written", "internal/store/limits.go",
   "	if x.EditMarks != nil && !editMarksFit(x.EditMarks) {", "	if false {", "TestEM_ExecutionEditMarksCapAtNAndNPlusOne")
 m("EDIT-MARKS the id cap is one too wide", "internal/store/limits.go",
