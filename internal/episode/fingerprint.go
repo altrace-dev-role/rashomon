@@ -120,10 +120,9 @@ func stripEscapes(s string) string {
 // wins when its count reaches the cap and the error's does not, and the
 // closing line of a wrapper (a package manager's notice after the script it
 // ran) wins a tie at the cap as the later line: both are known gaps, pinned
-// by tests. With no
-// baseline for the act (its first run, or a reader that has none) no line is
-// excluded, and the rule is the same for every reader, so two readers of one
-// output agree.
+// by tests. With no baseline for the act (its first run, or a reader that
+// has none) no line is excluded, and the rule is the same for every reader,
+// so two readers of one output agree.
 //
 // Lines are read as a terminal shows them (lines).
 //
