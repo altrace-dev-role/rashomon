@@ -17,13 +17,13 @@ import (
 // none leaves it unresolved, and the row's basis says which.
 func TestLW1_GivenGraphReadsTheDeliveredLinesAndJudgeLabelsThem(t *testing.T) {
 	line := func(state string) []byte {
-		return []byte(`{"pattern":"task-preflight","state":"` + state + `","key":"graph","suppressed_by":"","slots":{"rev":"C1",` +
+		return []byte(`{"pattern":"task-preflight","state":"` + state + `","delivery":"delivered","key":"graph","suppressed_by":"","after_seq":3,"slots":{"rev":"C1",` +
 			`"line1":{"kind":"code","id":"","digest":"d-db","lessons":["les:INC-212"]},` +
 			`"line2":{"kind":"lesson","id":"les:INC-212","digest":"d-purge","lessons":[]},` +
 			`"line3":{"kind":"decision","id":"dec:ADR-0007","digest":"","lessons":[]},` +
 			`"line4":{"kind":"table","id":"","digest":"","lessons":["les:INC-212"]}}}`)
 	}
-	v5 := []byte(`{"pattern":"task-preflight","state":"delivered","key":"graph","suppressed_by":"","slots":{"rev":"C1",` +
+	v5 := []byte(`{"pattern":"task-preflight","state":"delivered","delivery":"delivered","key":"graph","suppressed_by":"","after_seq":3,"slots":{"rev":"C1",` +
 		`"line1":{"kind":"lesson","id":"les:INC-212","digest":"","path":"../acme-ops/jobs/purge_sessions.py","lessons":[]}}}`)
 	given := GivenGraph([][]byte{line("delivered"), line("suppressed"), []byte(`{"pattern":"learned-fact","state":"delivered","key":"k"}`), v5})
 	if len(given) != 2 || given[0].ID != "les:INC-212" || strings.Join(given[0].Paths, ",") != "d-db,d-purge,../acme-ops/jobs/purge_sessions.py" ||
@@ -36,10 +36,10 @@ func TestLW1_GivenGraphReadsTheDeliveredLinesAndJudgeLabelsThem(t *testing.T) {
 		want  steer.Label
 		basis string
 	}{
-		{Written{map[string]bool{"d-purge": true, "d-x": true}, 2}, given[0], steer.LabelConfirmed, "wrote a path the record's line named"},
-		{Written{map[string]bool{"d-x": true, "x.py": true, "d-y": true, "y.py": true}, 2}, given[0], steer.LabelRefuted, "wrote 2 path(s) and none"},
-		{Written{map[string]bool{}, 0}, given[0], steer.LabelUnresolved, "wrote no file"},
-		{Written{map[string]bool{"d-x": true}, 1}, given[1], steer.LabelUnresolved, "named no path"},
+		{Written{map[string]int64{"d-purge": 4, "d-x": 4}, map[string]int64{"purge.py": 4, "x.py": 4}}, given[0], steer.LabelConfirmed, "wrote a path the record's line named"},
+		{Written{map[string]int64{"d-x": 4, "x.py": 4, "d-y": 5, "y.py": 5}, map[string]int64{"x.py": 4, "y.py": 5}}, given[0], steer.LabelRefuted, "wrote 2 path(s) after the record was given and none"},
+		{Written{map[string]int64{}, map[string]int64{}}, given[0], steer.LabelUnresolved, "wrote no file"},
+		{Written{map[string]int64{"d-x": 4}, map[string]int64{"x.py": 4}}, given[1], steer.LabelUnresolved, "named no path"},
 	} {
 		if got, basis := Judge(c.g, c.w); got != c.want || !strings.Contains(basis, c.basis) {
 			t.Errorf("Judge(%s, %v) = %s %q, want %s containing %q", c.g.ID, c.w, got, basis, c.want, c.basis)
@@ -47,6 +47,72 @@ func TestLW1_GivenGraphReadsTheDeliveredLinesAndJudgeLabelsThem(t *testing.T) {
 	}
 	if FoldID("les:INC-212") != "les:inc-212" || !idForm(FoldID("les:INC-212")) || idForm("les:INC-212") {
 		t.Error("a graph id is folded to the ledger's charset at the door")
+	}
+}
+
+// TestLW1_AHeldOutLineGivesNothing: a label judges what the agent was told,
+// so only a task-preflight line whose delivery is delivered gives its
+// records. A line the holdout arm withheld is written in state delivered
+// with delivery holdout and reached neither side; a flag_only line reached
+// the user alone; a line with a null or no delivery says nothing of the
+// agent seeing it. Each gives nothing.
+func TestLW1_AHeldOutLineGivesNothing(t *testing.T) {
+	line := func(delivery string) []byte {
+		return []byte(`{"pattern":"task-preflight","state":"delivered"` + delivery + `,"key":"graph","suppressed_by":null,"after_seq":7,"slots":{"rev":"C1",` +
+			`"line1":{"kind":"lesson","id":"les:INC-212","digest":"","path":"jobs/purge.py","lessons":[]}}}`)
+	}
+	for _, c := range []struct {
+		delivery string
+		want     int
+	}{
+		{`,"delivery":"delivered"`, 1},
+		{`,"delivery":"holdout"`, 0},
+		{`,"delivery":"flag_only"`, 0},
+		{`,"delivery":null`, 0},
+		{``, 0},
+	} {
+		if got := GivenGraph([][]byte{line(c.delivery)}); len(got) != c.want {
+			t.Errorf("delivery %q: given = %+v, want %d record(s)", c.delivery, got, c.want)
+		}
+	}
+}
+
+// TestLW1_AWriteBeforeTheLineConfirmsNothing: a record is given at its
+// earliest line's after_seq, the last record seq that line's decision saw,
+// and a line with none gives nothing. Judge counts only writes with a
+// greater seq: a write of the named path at or before it neither confirms
+// nor counts toward a refutation, one after it confirms.
+func TestLW1_AWriteBeforeTheLineConfirmsNothing(t *testing.T) {
+	line := func(afterSeq string) []byte {
+		return []byte(`{"pattern":"task-preflight","state":"delivered","delivery":"delivered","key":"graph","suppressed_by":null` + afterSeq + `,"slots":{"rev":"C1",` +
+			`"line1":{"kind":"lesson","id":"les:INC-212","digest":"","path":"jobs/purge.py","lessons":[]}}}`)
+	}
+	given := GivenGraph([][]byte{line(`,"after_seq":9`), line(`,"after_seq":4`), line(`,"after_seq":12`)})
+	if len(given) != 1 || given[0].AfterSeq != 4 {
+		t.Fatalf("given = %+v, want les:INC-212 given at seq 4", given)
+	}
+	for _, at := range []string{``, `,"after_seq":null`, `,"after_seq":"4"`, `,"after_seq":-1`, `,"after_seq":4.5`} {
+		if got := GivenGraph([][]byte{line(at)}); len(got) != 0 {
+			t.Errorf("after_seq %q: given = %+v, want none", at, got)
+		}
+	}
+	g := Given{ID: "les:INC-212", Paths: []string{"jobs/purge.py"}, AfterSeq: 10}
+	written := func(seqs map[string]int64) Written {
+		return Written{Keys: seqs, Paths: seqs}
+	}
+	for _, c := range []struct {
+		w     Written
+		want  steer.Label
+		basis string
+	}{
+		{written(map[string]int64{"jobs/purge.py": 5}), steer.LabelUnresolved, "wrote no file after"},
+		{written(map[string]int64{"jobs/purge.py": 10}), steer.LabelUnresolved, "wrote no file after"},
+		{written(map[string]int64{"jobs/purge.py": 5, "other.py": 12}), steer.LabelRefuted, "wrote 1 path(s) after"},
+		{written(map[string]int64{"jobs/purge.py": 11, "other.py": 3}), steer.LabelConfirmed, "a path the record's line named"},
+	} {
+		if got, basis := Judge(g, c.w); got != c.want || !strings.Contains(basis, c.basis) {
+			t.Errorf("Judge(after 10, %v) = %s %q, want %s containing %q", c.w.Keys, got, basis, c.want, c.basis)
+		}
 	}
 }
 
