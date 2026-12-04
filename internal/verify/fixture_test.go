@@ -43,8 +43,9 @@ type call struct {
 	// No writer fills gate_output yet.
 	gateOutput *store.GateOutput
 	// editMarks is the execution's edit marks (record_v5.go EditMarks), set by
-	// marks and copied onto the execution; nil writes none. No writer fills
-	// edit_marks yet (1.8p is the producer).
+	// marks and copied onto the execution; nil writes none. The post hook
+	// fills edit_marks for an Edit or MultiEdit where config.json's
+	// edit_marks is on (internal/editmarks); the builder sets it by hand.
 	editMarks *store.EditMarks
 	// sha is the execution's content_sha256: the sha256 the post recorded
 	// for the file an Edit or Write names, as the call left it (card P5A);
@@ -145,7 +146,7 @@ func runOf(t testing.TB, calls ...call) *store.Run {
 //   - A Bash write that names paths is complete unless incomplete says otherwise, and one that names none carries MayWrite alone. This is the schema's written_paths_complete (record_v5.go): no writer fills written_paths yet, so a named Bash write is the schema's shape, not the hook's.
 //   - A gate_output is what the call literal says, copied onto the execution. No writer fills gate_output yet (record_v5.go GateOutput is the schema), so a run carrying one is the schema's shape, not the hook's.
 //   - A content sha is on an Edit or a Write only, copied onto the execution (post.go hashes the file a named write names; card P5A).
-//   - Edit marks are on an Edit or a Write only (archive 10.2.8: file-writing tools; the builder models those two), copied onto the execution. No writer fills edit_marks yet (1.8p), so a run carrying them is the schema's shape, not the hook's; a test that needs marks where no writer would put them sets the execution's field itself.
+//   - Edit marks are on an Edit or a Write only (archive 10.2.8: file-writing tools; the builder models those two), copied onto the execution. The post hook fills edit_marks for an Edit or MultiEdit (internal/editmarks) and only where config.json's edit_marks is on, so a run carrying them on a Write, or on a store with the switch off, is the schema's shape, not the hook's; a test that needs marks where the hook would not put them sets the execution's field itself.
 //   - No field is over the cap the hook would withhold it at (store.CapDeclaration and store.CapExecution, which the hook applies before its write).
 //   - A terminal's outcome is one of the Terminal outcomes (record.go).
 //   - The session id is its own run directory name (the store's DirName method, over segment): the builder does not digest. DirName reads no Store field (store.go:453, segment), which is what lets a zero Store answer; no test pins that.
