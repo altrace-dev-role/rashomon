@@ -15,8 +15,11 @@ import (
 // The signature fixtures: two Python units, lib and app, each its own top
 // package, indexed by pylite at C1. A case edits one def line through
 // pylite's Overlay at seq 1 and reads the signature_mismatch conflicts of
-// the Diff of C1 to that overlay over the edited file, under no rule, so
-// each case is what the post's check sees for one Python edit.
+// the Diff of C1 to that overlay over the edited file, under no rule. Each
+// case pins signatureConflicts over a full store, where the callee's node
+// at C1 keeps its sig. It is not what the post raises: the post reads the
+// conflict base, which keeps no record's Attrs (bare, conflictbase.go), so
+// the sig at the base is empty there and none of these cases is raised.
 
 // sigRes is the fixtures' resolver.
 func sigRes() pylite.Resolver {
