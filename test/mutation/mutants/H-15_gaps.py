@@ -20,3 +20,22 @@ m("H-15 forget --before writes no gap record", "internal/store/gaps.go",
   "TestH15_Forget")
 m("H-15 the gap's open end is closed by the bound nobody named", "internal/store/gaps.go",
   "\tif w.openBelow() {\n\t\tfrom = earliest\n\t}", "", "TestH15_ForgetBeforeLeavesAGap")
+# A record with no tool_use_id belongs to no call: grouped by its empty id,
+# one such record in the window took every other one in the run with it,
+# past the bound the gap names.
+m("H-15 a window forget dooms the empty tool_use_id", "internal/store/gaps.go",
+  "\t\tinWindow = true\n\t\tif h.ToolUseID != \"\" {",
+  "\t\tinWindow = true\n\t\tif h.ToolUseID != \"\" || true {",
+  "TestForgetWindowRemovesRecordsWithoutAnIDByTheirOwnInstant|TestForgetWindowGroupsCallsAndNotRecordsWithoutAnID")
+m("H-15 a window forget keeps every record with no tool_use_id", "internal/store/gaps.go",
+  "!(h.ToolUseID == \"\" && w.holds(h.RecordedAtMS))",
+  "!(h.ToolUseID == \"\" && w.holds(h.RecordedAtMS) && false)",
+  "TestForgetWindowRemovesRecordsWithoutAnIDByTheirOwnInstant|TestForgetWindowGroupsCallsAndNotRecordsWithoutAnID")
+m("H-15 a host forget dooms the empty tool_use_id", "internal/store/gaps.go",
+  "\t\tnamed = true\n\t\tif h.ToolUseID != \"\" {",
+  "\t\tnamed = true\n\t\tif h.ToolUseID != \"\" || true {",
+  "TestForgetHostRemovesADeclarationWithoutAnIDAlone")
+m("H-15 a host forget keeps a declaration with no tool_use_id that named the host", "internal/store/gaps.go",
+  "!(h.ToolUseID == \"\" && h.Type == TypeDeclaration && namesHost(h, name))",
+  "!(h.ToolUseID == \"\" && h.Type == TypeDeclaration && namesHost(h, name) && false)",
+  "TestForgetHostRemovesADeclarationWithoutAnIDAlone")

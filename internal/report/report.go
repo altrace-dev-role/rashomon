@@ -23,6 +23,8 @@
 package report
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 	"time"
 
@@ -887,33 +889,59 @@ func nonNil(s []string) []string {
 //
 // The run's account of itself is the only honest source: report must never
 // re-read today's configuration to judge a past run, because that would let a
-// later detach retroactively invalidate every session already captured. An
-// absent end record leaves the window open at that end, which the sandbox
-// section says on its own line.
+// later detach retroactively invalidate every session already captured.
+//
+// The window is built from stretches, each from a start record to the end
+// record after it, read in the order they were recorded in time: a session
+// that ended and was resumed under the same id is two stretches, and the gap
+// between them is not the session's, so on a shared sandbox trail another
+// session's traffic there is not counted as this one's. A last start with no
+// end after it leaves the window open at that end, which the sandbox section
+// says on its own line. A second start before any end keeps the first, so a
+// run killed with no end record still has its events counted; an end with
+// no start before it extends the stretch before it, or, with none, closes
+// one from the earliest record. A run with no start and no end record still
+// has records; it is anchored on the earliest one rather than left
+// unbounded, which would pull in every event the trail has ever held.
 func SessionWindow(run *store.Run) nono.Window {
-	var w nono.Window
-	for _, c := range run.Coverage {
+	if len(run.Coverage) == 0 {
+		return nono.Window{}
+	}
+	cov := slices.Clone(run.Coverage)
+	slices.SortStableFunc(cov, func(a, b store.Coverage) int { return cmp.Compare(a.RecordedAtMS, b.RecordedAtMS) })
+	first := time.UnixMilli(cov[0].RecordedAtMS)
+	var stretches []nono.Window
+	var from time.Time
+	open := false
+	for _, c := range cov {
 		at := time.UnixMilli(c.RecordedAtMS)
 		switch c.Phase {
 		case store.PhaseStart:
-			if w.Start.IsZero() || at.Before(w.Start) {
-				w.Start = at
+			if !open {
+				from, open = at, true
 			}
 		case store.PhaseEnd:
-			if at.After(w.End) {
-				w.End = at
+			switch {
+			case open:
+				stretches = append(stretches, nono.Window{Start: from, End: at})
+				open = false
+			case len(stretches) > 0:
+				stretches[len(stretches)-1].End = at
+			default:
+				stretches = append(stretches, nono.Window{Start: first, End: at})
 			}
 		}
 	}
-	// A session with no start record still has records; anchor on the earliest
-	// one rather than leaving the window unbounded, which would pull in every
-	// event the trail has ever held.
-	if w.Start.IsZero() {
-		for _, c := range run.Coverage {
-			at := time.UnixMilli(c.RecordedAtMS)
-			if w.Start.IsZero() || at.Before(w.Start) {
-				w.Start = at
-			}
+	switch {
+	case open:
+		stretches = append(stretches, nono.Window{Start: from})
+	case len(stretches) == 0:
+		stretches = append(stretches, nono.Window{Start: first})
+	}
+	w := nono.Window{Start: stretches[0].Start, End: stretches[len(stretches)-1].End}
+	for i := 1; i < len(stretches); i++ {
+		if gap := (nono.Window{Start: stretches[i-1].End, End: stretches[i].Start}); gap.Start.Before(gap.End) {
+			w.Gaps = append(w.Gaps, gap)
 		}
 	}
 	return w

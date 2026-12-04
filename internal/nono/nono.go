@@ -117,7 +117,8 @@ type Observation struct {
 	Skipped            int `json:"skipped"`
 	UnparseableTargets int `json:"unparseable_targets"`
 	// WindowOpen is true when the window had no end, so every event after its
-	// start counted as this session's, up to the end of the trail. On a shared
+	// start and its last gap counted as this session's, up to the end of the
+	// trail. On a shared
 	// trail that includes a later session's traffic, and the report has to say
 	// so rather than present the count as bounded.
 	WindowOpen bool `json:"window_open"`
@@ -142,6 +143,25 @@ type Observation struct {
 type Window struct {
 	Start time.Time
 	End   time.Time
+	// Gaps are stretches inside the interval that were not watched: a session
+	// that ended and was resumed later under the same id. An event strictly
+	// inside one is not the session's, and is counted in Inherited like an
+	// event outside the interval; each gap's own instants are the ends of the
+	// watched stretches beside it, and belong to them.
+	Gaps []Window
+}
+
+// holds reports whether at is inside the window and outside each of its gaps.
+func (w Window) holds(at time.Time) bool {
+	if at.Before(w.Start) || (!w.End.IsZero() && at.After(w.End)) {
+		return false
+	}
+	for _, g := range w.Gaps {
+		if at.After(g.Start) && at.Before(g.End) {
+			return false
+		}
+	}
+	return true
 }
 
 // envelope is nono's per-record wrapper. Measured: every record carries both
@@ -329,7 +349,7 @@ func Observe(r io.Reader, path string, w Window) Observation {
 			continue
 		}
 		at := time.UnixMilli(n.TimestampUnixMS)
-		if at.Before(w.Start) || (!w.End.IsZero() && at.After(w.End)) {
+		if !w.holds(at) {
 			obs.Inherited++
 			continue
 		}

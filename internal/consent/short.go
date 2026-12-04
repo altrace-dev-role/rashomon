@@ -75,9 +75,9 @@ func Short(inv disclose.Inventory, in ScreenInput) ([]byte, error) {
 // Covers reports whether recs cover this build: a scope_version at least
 // disclose.ScopeVersion and a steer_disclosure at least
 // steer.DisclosureVersion, the two facts ScopeCovered and Current read from
-// the file, read here from records already in hand.
+// the file, read here from records already in hand (ScopeCoveredBy for the
+// scope).
 func Covers(recs []Record) bool {
-	scope, ok := maxBy(recs, func(r Record) int { return r.ScopeVersion })
 	disclosure, _ := maxBy(recs, func(r Record) int { return r.SteerDisclosure })
-	return ok && scope >= disclose.ScopeVersion && disclosure >= steer.DisclosureVersion
+	return ScopeCoveredBy(recs) && disclosure >= steer.DisclosureVersion
 }

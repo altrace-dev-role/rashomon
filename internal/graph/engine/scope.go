@@ -226,7 +226,8 @@ type ScopeRow struct {
 }
 
 // corpus is every code node at a revision with its fields, the unit each
-// belongs to, and the document frequency of each token over the nodes
+// belongs to (its path and its id), the units at each path, and the
+// document frequency of each token over the nodes
 // (df, any field) and over their names and paths alone (nameDF): one pass
 // over the store serves Scope and Units.
 type corpus struct {
@@ -236,9 +237,13 @@ type corpus struct {
 	fields []Fields
 	units  []string
 	index  map[graph.ID]int
-	unitID map[string]graph.ID
 	df     map[string]int
 	nameDF map[string]int
+	// unitIDs is each node's unit id beside its path in units, and unitsAt
+	// every unit id at a path, sorted: a Go and a Python unit can share a
+	// directory, and a path alone does not say which of them is meant.
+	unitIDs []graph.ID
+	unitsAt map[string][]graph.ID
 	// files, bases and syms are the exact-name indexes R0 reads (W-M1.13):
 	// a file by its path, files by their base name, symbols by their name.
 	files map[string]graph.ID
@@ -255,11 +260,11 @@ type corpus struct {
 // so its own words cannot vote for it (the B' confound, GRAPH-SLOT1); a
 // unit is not scored but is recorded, since Units resolves to one.
 func scan(g *graph.Store, rev graph.Rev) corpus {
-	c := corpus{rev: rev, index: map[graph.ID]int{}, unitID: map[string]graph.ID{}, df: map[string]int{}, nameDF: map[string]int{},
+	c := corpus{rev: rev, index: map[graph.ID]int{}, unitsAt: map[string][]graph.ID{}, df: map[string]int{}, nameDF: map[string]int{},
 		files: map[string]graph.ID{}, bases: map[string][]graph.ID{}, syms: map[string][]graph.ID{}, exts: map[string]bool{}}
 	for _, n := range g.Nodes(rev) {
 		if n.Kind == "unit" {
-			c.unitID[unitPath(n.ID)] = n.ID
+			c.addUnit(unitPath(n.ID), n.ID)
 			continue
 		}
 		if n.Kind == "mod" || IsKnowledge(n.Kind) {
@@ -272,9 +277,9 @@ func scan(g *graph.Store, rev graph.Rev) corpus {
 		c.index[n.ID] = len(c.nodes)
 		u, uid := unitOf(g, rev, n)
 		if u != "" {
-			c.unitID[u] = uid
+			c.addUnit(u, uid)
 		}
-		c.nodes, c.fields, c.units = append(c.nodes, n), append(c.fields, f), append(c.units, u)
+		c.nodes, c.fields, c.units, c.unitIDs = append(c.nodes, n), append(c.fields, f), append(c.units, u), append(c.unitIDs, uid)
 		c.exact(n)
 		seen := map[string]bool{}
 		for _, t := range slices.Concat(f.Name, f.Path) {
