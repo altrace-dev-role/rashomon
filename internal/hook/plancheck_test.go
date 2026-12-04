@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/arm"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -114,4 +115,72 @@ func TestPC3_OnlyAnAcceptedPlanPaysForTheCheck(t *testing.T) {
 	if run, err := f.st.ReadRun(stSession); err == nil && len(run.PlanChecks) != 0 {
 		t.Errorf("no consent kept %d plan_check records", len(run.PlanChecks))
 	}
+}
+
+// TestPC4_APlanCheckDrawsTheSessionsHoldoutFromItsSpec: with the share set
+// by a trusted spec's holdout object and nothing in the environment, the
+// plan check of a session that object's draw holds out is held out: no
+// additionalContext, and the line's delivery holdout, as on every other call
+// of the session that discovers the spec. The judge discovers no spec for an
+// ExitPlanMode call, so the plan path discovers it before it builds the
+// context. Break: build the context first, and the draw reads no spec, a
+// share of 0, and the note is delivered.
+func TestPC4_APlanCheckDrawsTheSessionsHoldoutFromItsSpec(t *testing.T) {
+	const doc = `{"rashomon_spec": 1, "holdout": {"rate_bp": 2000}}`
+	f := &planFix{stFix: newSTIn(t, heldOutStore(t, stSession, 2000))}
+	f.env = stEnv(steer.DisclosureVersion)
+	f.env.Plan = PlanPort{Check: func(plan []byte, _ string, _ *spec.Compiled) ([]PlanItem, bool) {
+		f.calls++
+		return []PlanItem{{Path: planPath, RuleID: "protect-x", Kind: "protect_path", Trust: "trusted", Planned: true}}, true
+	}}
+	s := newSpecTree(t)
+	s.mkdir(".git")
+	path := s.put(s.base, doc)
+	_, digest, err := spec.Parse([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeBindings(t, f.st.Root(), spec.Binding{ProjectRoot: s.base, SpecPath: path, SpecDigest: digest, BoundAtMS: 1}, false)
+	f.cwd = s.base
+	out := f.exit("toolu_plan1")
+	if f.calls != 1 {
+		t.Fatalf("port called %d times, want 1", f.calls)
+	}
+	if strings.Contains(string(out), "additionalContext") || strings.Contains(string(out), planPath) {
+		t.Errorf("the held-out session printed %s, want no note", out)
+	}
+	lines := steerLines(t, f.st)
+	if len(lines) != 1 || lines[0].Pattern != "plan-check" {
+		t.Fatalf("steer lines = %+v, want one plan-check line", lines)
+	}
+	if d := lines[0].Delivery; d == nil || *d != steer.DeliveryHoldout {
+		got := "null"
+		if d != nil {
+			got = string(*d)
+		}
+		t.Errorf("the plan-check line reads state %s, delivery %s; want delivery holdout", lines[0].State, got)
+	}
+}
+
+// heldOutStore is the root of a new store under whose key arm's draw holds
+// session out at bp basis points, out of up to 200 stores: at a tenth the
+// chance of none is 0.9^200.
+func heldOutStore(t *testing.T, session string, bp int) string {
+	t.Helper()
+	for range 200 {
+		root := t.TempDir()
+		st, err := store.Open(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := arm.New(st.Key())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := a.Assign(holdoutFeature, session, bp); err == nil && got == arm.Holdout {
+			return root
+		}
+	}
+	t.Fatalf("no store of 200 holds %s out at %d basis points", session, bp)
+	return ""
 }
