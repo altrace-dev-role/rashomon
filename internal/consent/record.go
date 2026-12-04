@@ -235,24 +235,77 @@ func ScopeCovered(root string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return ScopeCoveredBy(recs), nil
+}
+
+// ScopeCoveredBy is ScopeCovered's answer read from records already in hand:
+// whether the highest scope_version among recs, whichever via wrote it, an
+// upgrade notice included, is at least this build's disclose.ScopeVersion.
+// Covers and status read the scope through it, so status says current where
+// the gates take the consent as covering this build.
+func ScopeCoveredBy(recs []Record) bool {
 	best, ok := maxBy(recs, func(r Record) int { return r.ScopeVersion })
-	return ok && best >= disclose.ScopeVersion, nil
+	return ok && best >= disclose.ScopeVersion
+}
+
+// ScopeNotice is the latest record after the last act of consent
+// (LastAccepted) that carries the highest scope_version among those after
+// it, where that scope is above the act's own: an upgrade notice a plugin
+// update appended, which ScopeCoveredBy counts as it counts the act, so
+// status can name it beside the act. ok is false with no act of consent on
+// file, and where no later record carries a higher scope.
+func ScopeNotice(recs []Record) (Record, bool) {
+	i := lastAccepted(recs)
+	if i < 0 {
+		return Record{}, false
+	}
+	later := recs[i+1:]
+	best, ok := maxBy(later, func(r Record) int { return r.ScopeVersion })
+	if !ok || best <= recs[i].ScopeVersion {
+		return Record{}, false
+	}
+	for j := len(later) - 1; ; j-- {
+		if later[j].ScopeVersion == best {
+			return later[j], true
+		}
+	}
+}
+
+// ScopeOnFile is the highest scope_version on file, the reading
+// SessionContent and ScopeCovered take: 0 with no record, and 0 with the
+// error for a file that cannot be read. A later record of a lower scope
+// never takes it back.
+func ScopeOnFile(root string) (int, error) {
+	recs, err := Read(root)
+	if err != nil {
+		return 0, err
+	}
+	best, _ := maxBy(recs, func(r Record) int { return r.ScopeVersion })
+	return best, nil
 }
 
 // LastAccepted is the latest record written by an act of consent -- watch,
 // consent or a plugin enable -- the record the consent screen's CHANGED SINCE
 // block compares this build against. ok is false when there is none.
 func LastAccepted(recs []Record) (Record, bool) {
+	if i := lastAccepted(recs); i >= 0 {
+		return recs[i], true
+	}
+	return Record{}, false
+}
+
+// lastAccepted is the index in recs of LastAccepted's record, -1 for none.
+func lastAccepted(recs []Record) int {
 	for i := len(recs) - 1; i >= 0; i-- {
 		if recs[i].Unit != "" {
 			continue // a unit answer is not the install screen's
 		}
 		switch recs[i].Via {
 		case ViaWatchTTY, ViaWatchYes, ViaConsentTTY, ViaConsentYes, ViaPluginEnable:
-			return recs[i], true
+			return i
 		}
 	}
-	return Record{}, false
+	return -1
 }
 
 func maxBy(recs []Record, field func(Record) int) (int, bool) {

@@ -844,15 +844,11 @@ func statusRecap(stdout io.Writer, root string) error {
 // pluginEnabled reports whether the rashomon plugin is enabled and declares
 // at least one hook entry, the same test statusPlugin applies.
 func pluginEnabled() (bool, error) {
-	path, err := settings.UserPath()
+	loc, err := pluginLocations()
 	if err != nil {
 		return false, err
 	}
-	doc, err := settings.Load(path)
-	if err != nil {
-		return false, err
-	}
-	p, err := install.FindPlugin(doc)
+	p, err := install.FindPlugin(loc)
 	if err != nil || p == nil {
 		return false, err
 	}
@@ -929,17 +925,11 @@ func statusSettings(stdout io.Writer, installID string) (bool, error) {
 // It returns whether the plugin currently provides these entries, enabled and
 // declaring at least one of them -- the other half of the overlap check.
 func statusPlugin(stdout io.Writer) (bool, error) {
-	path, err := settings.UserPath()
+	loc, err := pluginLocations()
 	if err != nil {
 		return false, err
 	}
-	doc, err := settings.Load(path)
-	if err != nil {
-		fmt.Fprintf(stdout, "plugin: %s\n", statusUnreadable)
-		return false, nil
-	}
-
-	p, err := install.FindPlugin(doc)
+	p, err := install.FindPlugin(loc)
 	if err != nil {
 		fmt.Fprintf(stdout, "plugin: %s\n", statusUnreadable)
 		return false, nil
@@ -1252,14 +1242,7 @@ usage:
                                window with a record of how long it lasted
   rashomon status [--json]       say what is installed and what the store holds,
                                writing nothing and creating no store
-  rashomon report [--session S] [--json] [--redact] [--chain] [--timeline]
-                  [--ids] [--nono-audit PATH]
-                               render declarations and coverage, as text for a
-                               terminal or as JSON for a consumer; --chain
-                               lists the calls under each prompt, --timeline
-                               every call across agents in order, --ids the
-                               tool-use ids counted; JSON always has all three
-  rashomon digest [--session S] [--prompt P] [--last-assistant-message TEXT]
+`+reportUsage+`  rashomon digest [--session S] [--prompt P] [--last-assistant-message TEXT]
                   [--stdin]
                                render one turn's projection as JSON: what one
                                prompt_id recorded, read-only and never larger

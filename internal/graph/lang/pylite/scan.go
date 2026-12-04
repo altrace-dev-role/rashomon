@@ -11,7 +11,9 @@ import (
 
 // def is one function definition. class is the dotted path of the classes
 // whose bodies hold it, innermost last, and empty for a module def: a def in
-// a class body is a method of that class.
+// a class body is a method of that class. end is the 1-based last line of
+// its body (scan): the last line a body line or a call in it reaches, or the
+// line its parameters close on when no line follows in its body.
 type def struct {
 	name  string
 	class string
@@ -19,11 +21,12 @@ type def struct {
 	min   int
 	max   string
 	line  int
+	end   int
 }
 
 // key is the def's name inside its class path, as Store.get or get: the
-// name a call's caller and an SQL literal's def carry, so a method shares no
-// key with a module def of its name.
+// name a call's caller carries, so a method shares no key with a module def
+// of its name.
 func (d def) key() string { return qualify(d.class, d.name) }
 
 // qualify is name inside the dotted class path outer, or name alone when
@@ -42,11 +45,11 @@ type scope struct {
 	indent int
 }
 
-// constDef is one module-level constant: NAME = literal.
+// constDef is one module-level constant, NAME = something, by its name and
+// its line: what it is set to is not kept.
 type constDef struct {
-	name  string
-	value string
-	line  int
+	name string
+	line int
 }
 
 // importRef is one imported name: from module import attr, or import
@@ -63,7 +66,6 @@ type call struct {
 	caller string
 	name   string
 	argc   int
-	kw     map[string]string
 	line   int
 }
 
@@ -121,7 +123,9 @@ func pats() *patternSet {
 // when the outer body runs). A class's body is every following line more
 // indented than its class line, its bases read past when they span lines; a
 // def in it is a method of the innermost class open at its line, and a class
-// in a def's body is part of that body.
+// in a def's body is part of that body. A def's end is the last line its
+// body takes, the lines of a call in it and of a def nested in it included;
+// a blank or comment line is no body line, so it moves no end.
 func scan(src string) (fileScan, error) {
 	f := fileScan{imports: map[string]importRef{}}
 	lines := strings.Split(src, "\n")
@@ -141,6 +145,7 @@ func scan(src string) (fileScan, error) {
 				from = m[1] - 1
 			}
 			i = readCalls(&f, lines, i, from, cur)
+			f.defs[len(f.defs)-1].end = i + 1
 			continue
 		}
 		cur = ""
@@ -186,7 +191,7 @@ func scan(src string) (fileScan, error) {
 			continue
 		}
 		if m := pats().cnst.FindStringSubmatch(line); m != nil {
-			f.consts = append(f.consts, constDef{name: m[1], value: m[2], line: i + 1})
+			f.consts = append(f.consts, constDef{name: m[1], line: i + 1})
 		}
 	}
 	return f, nil
@@ -206,10 +211,10 @@ func importStart(s string) bool {
 // comment joins nothing; a backslash that ends the code joins the next line,
 // and so does a bracket still open. Inside the bracket an import holds only
 // names, commas, as, backslashes and the closing bracket, so a line with any
-// other character ends the statement before that line: an import-like line
-// inside a string joins no line past the string's closing quote. The lines
-// read are taken whether or not they make an import, so no line is read
-// twice and the scan stays linear in the lines.
+// other character ends the statement before that line. The lines are read
+// after blank (blank.go), so an import-like line inside a string is spaces
+// here and starts nothing. The lines read are taken whether or not they make
+// an import, so no line is read twice and the scan stays linear in the lines.
 func importLine(lines []string, i int) (string, int) {
 	var b strings.Builder
 	depth, j := 0, i
@@ -284,7 +289,7 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 		return def{}, 0, parseError{line: i + 1, why: "a def with no colon after its parameters"}
 	}
 	params := splitTop(text)
-	d := def{name: name, line: i + 1, max: "0"}
+	d := def{name: name, line: i + 1, end: end + 1, max: "0"}
 	var shown []string
 	total := 0
 	for _, p := range params {
@@ -294,7 +299,7 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 		case strings.HasPrefix(p, "*"):
 			d.max = "*"
 		default:
-			shown = append(shown, p)
+			shown = append(shown, paramName(p))
 			if p == "self" || p == "cls" {
 				continue
 			}
@@ -311,34 +316,50 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 	return d, end, nil
 }
 
+// paramName is one parameter's name as a def writes it: the text before the
+// first colon or equals sign, so neither an annotation nor a default reaches
+// a signature.
+func paramName(p string) string {
+	if k := strings.IndexAny(p, ":="); k >= 0 {
+		p = p[:k]
+	}
+	return strings.TrimSpace(p)
+}
+
 // readCalls records every call on lines[i] from column from on (and the
 // lines a call's arguments span) inside caller, and returns the last line
-// index read.
+// index read. A call's pattern takes one byte before the name, and the open
+// paren of the call before may be that byte, as in print(add(2, 3)); one
+// pass over the line has consumed it, so each search runs on its own from
+// that paren.
 func readCalls(f *fileScan, lines []string, i, from int, caller string) int {
 	line := lines[i]
 	end := i
-	for _, m := range pats().call.FindAllStringSubmatchIndex(line[from:], -1) {
-		name := line[from+m[2] : from+m[3]]
+	for pos := from; ; {
+		m := pats().call.FindStringSubmatchIndex(line[pos:])
+		if m == nil {
+			break
+		}
+		name := line[pos+m[2] : pos+m[3]]
+		open := pos + m[1] - 1
+		pos = open
 		if reserved(name) {
 			continue
 		}
-		text, e, _, ok := group(lines, i, from+m[1]-1)
+		text, e, _, ok := group(lines, i, open)
 		if !ok {
 			continue
 		}
 		if e > end {
 			end = e
 		}
-		c := call{caller: caller, name: name, line: i + 1, kw: map[string]string{}}
+		c := call{caller: caller, name: name, line: i + 1}
 		for _, a := range splitTop(text) {
 			a = strings.TrimSpace(a)
 			if a == "" {
 				continue
 			}
 			c.argc++
-			if k, v, has := strings.Cut(a, "="); has && !strings.ContainsAny(k, "=<>!") && literal(strings.TrimSpace(v)) {
-				c.kw[strings.TrimSpace(k)] = strings.TrimSpace(v)
-			}
 		}
 		f.calls = append(f.calls, c)
 	}
@@ -376,10 +397,16 @@ func group(lines []string, i, open int) (text string, end, closeAt int, ok bool)
 	return "", 0, 0, false
 }
 
-// splitTop splits text on commas at bracket depth zero.
+// splitTop splits text on commas at bracket depth zero that no lambda holds.
+// A lambda at depth zero is open from its word to the first colon at depth
+// zero after it, and a comma while one is open is that lambda's own, between
+// its parameters: so a lambda as a default or as an argument is one part. A
+// lambda in a lambda's parameters opens inside it and closes at its own
+// colon first, so open counts the lambdas not yet closed. A comma after a
+// lambda's colon, in its body, splits as any other.
 func splitTop(text string) []string {
 	var out []string
-	depth := 0
+	depth, open := 0, 0
 	start := 0
 	for i := 0; i < len(text); i++ {
 		switch text[i] {
@@ -387,8 +414,17 @@ func splitTop(text string) []string {
 			depth++
 		case ')', ']', '}':
 			depth--
+		case 'l':
+			if depth == 0 && lambdaAt(text, i) {
+				open++
+				i += len("lambda") - 1
+			}
+		case ':':
+			if depth == 0 && open > 0 {
+				open--
+			}
 		case ',':
-			if depth == 0 {
+			if depth == 0 && open == 0 {
 				out = append(out, text[start:i])
 				start = i + 1
 			}
@@ -397,20 +433,23 @@ func splitTop(text string) []string {
 	return append(out, text[start:])
 }
 
-// literal reports whether v is a number or a quoted string.
-func literal(v string) bool {
-	if v == "" {
+// lambdaAt reports whether the word lambda starts at text[i]: the six
+// letters, with no byte of a name right before them or right after.
+func lambdaAt(text string, i int) bool {
+	if !strings.HasPrefix(text[i:], "lambda") {
 		return false
 	}
-	if (v[0] == '\'' || v[0] == '"') && len(v) > 1 && v[len(v)-1] == v[0] {
-		return true
+	if i > 0 && nameByte(text[i-1]) {
+		return false
 	}
-	for _, c := range v {
-		if (c < '0' || c > '9') && c != '.' && c != '_' {
-			return false
-		}
-	}
-	return true
+	k := i + len("lambda")
+	return k >= len(text) || !nameByte(text[k])
+}
+
+// nameByte is a byte a Python name may hold: a letter, a digit, an
+// underscore, or any byte of a character past ASCII.
+func nameByte(b byte) bool {
+	return b == '_' || b >= 0x80 || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z') || ('0' <= b && b <= '9')
 }
 
 // reserved is a keyword or statement word that precedes a parenthesis.

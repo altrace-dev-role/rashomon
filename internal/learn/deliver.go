@@ -183,7 +183,7 @@ var graphLineSlots = [...]string{"line1", "line2", "line3", "line4", "line5"}
 // deliveredKeys is the one KeySet a steer line is read with here.
 func deliveredKeys() *jsonscan.KeySet {
 	deliveredKeysOnce.Do(func() {
-		deliveredKeysOnce.v = jsonscan.NewKeySet("pattern", "state", "key", "suppressed_by", "slots")
+		deliveredKeysOnce.v = jsonscan.NewKeySet("pattern", "state", "key", "suppressed_by", "slots", "delivery", "after_seq")
 	})
 	return deliveredKeysOnce.v
 }
@@ -201,6 +201,8 @@ const (
 	dkKey
 	dkSuppressedBy
 	dkSlots
+	dkDelivery
+	dkAfterSeq
 	dkCount
 )
 

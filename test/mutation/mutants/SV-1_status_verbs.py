@@ -71,3 +71,29 @@ m("SV-1 status says nothing of the steer hold", "cmd/rashomon/verbs_status.go",
 m("SV-1 status reads the hold from the last record", "cmd/rashomon/verbs_status.go",
   "\t\tnotesHeld: !steerCurrent,\n", "\t\tnotesHeld: rec.SteerDisclosure < steer.DisclosureVersion || steerCurrent && false,\n",
   "TestSV1p_StatusNamesTheSteerHold")
+# B5: status reads the scope as the gates read it, the highest on file
+# (consent.ScopeCoveredBy), so an upgrade notice after the last act of
+# consent makes it current, and the line names that notice
+# (consent.ScopeNotice) with its time where the record holds one.
+VS = "cmd/rashomon/verbs_status.go"
+CR = "internal/consent/record.go"
+m("SV-1 status reads the scope from the last act of consent alone", VS,
+  "\t\tCurrent:   consent.ScopeCoveredBy(recs) && rec.SteerDisclosure",
+  "\t\tCurrent:   rec.ScopeVersion >= disclose.ScopeVersion && rec.SteerDisclosure",
+  "TestSV1t_StatusReadsTheScopeAsTheGatesDo")
+m("SV-1 status says nothing of the upgrade notice", VS,
+  "\tif n, ok := consent.ScopeNotice(recs); ok {\n", "\tif n, ok := consent.ScopeNotice(recs); ok && false {\n",
+  "TestSV1t_StatusReadsTheScopeAsTheGatesDo")
+m("SV-1 status leaves out when the notice was shown", VS,
+  "\t\tif r.At != 0 {\n", "\t\tif r.At != 0 && false {\n", "TestSV1t_StatusReadsTheScopeAsTheGatesDo")
+m("SV-1 a notice that holds no time is dated 1970", VS,
+  "\t\tif r.At != 0 {\n", "\t\tif r.At != 0 || true {\n", "TestSV1t_StatusReadsTheScopeAsTheGatesDo")
+m("SV-1 ScopeNotice names a notice at the act's own scope", CR,
+  "\tif !ok || best <= recs[i].ScopeVersion {\n", "\tif !ok || best < recs[i].ScopeVersion {\n",
+  "TestScopeNotice_AnUpgradeNoticeCoversTheScope")
+m("SV-1 ScopeNotice takes the earliest of the highest", CR,
+  "\tfor j := len(later) - 1; ; j-- {\n", "\tfor j := 0; ; j++ {\n",
+  "TestScopeNotice_AnUpgradeNoticeCoversTheScope")
+m("SV-1 ScopeNotice reads records from before the act", CR,
+  "\tlater := recs[i+1:]\n", "\tlater := recs[i+1:]\n\tlater = recs\n",
+  "TestScopeNotice_AnUpgradeNoticeCoversTheScope")

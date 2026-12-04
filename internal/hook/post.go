@@ -171,9 +171,10 @@ type Post struct {
 	landedRed      bool
 	landedHidden   bool
 	landedStore    bool
-	// landed is the landed Go edit the overlay writer kept at this post, its
-	// index root, path and group (LandedOverlay); landedKept is whether it
-	// kept one.
+	// landed is the landed edit the overlay writer kept at this post, of a
+	// .go file or of a file whose reader states its edits kept (lang.Kept),
+	// its index root, path and group (LandedOverlay); landedKept is whether
+	// it kept one.
 	landed      LandedGoEdit
 	landedKept  bool
 	landedWrite writtenCall
@@ -377,6 +378,7 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	if scope == store.RecordScopeV5 {
 		rec.ContentSHA256 = writtenSHA(&pl)
 	}
+	fillEditMarks(&rec, p.st, pl.HookEventName, pl.ToolName, pl.ToolInput)
 	// The record-scope gate, then the caps, as on the declaration path
 	// (store.GateExecution; REC-52).
 	store.GateExecution(&rec, scope)

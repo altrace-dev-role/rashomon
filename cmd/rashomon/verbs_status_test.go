@@ -450,6 +450,94 @@ func TestSV1p_StatusNamesTheSteerHold(t *testing.T) {
 	}
 }
 
+// TestSV1t_StatusReadsTheScopeAsTheGatesDo: status says the consent is
+// current where the gates take it as covering this build: the highest
+// scope_version on file, an upgrade notice's included (consent.Covers). A
+// plugin enable one scope behind followed by an upgrade notice at this
+// build's scope is current, and the line names the notice beside the last
+// act of consent; with no notice the older scope still asks for `rashomon
+// consent`, and no consent, a current one and a held steer disclosure read
+// as before. Break: read the scope from the last act of consent alone, or
+// say nothing of the notice.
+func TestSV1t_StatusReadsTheScopeAsTheGatesDo(t *testing.T) {
+	at, noticed := int64(1_793_000_000_000), int64(1_794_000_000_000)
+	agreed := time.UnixMilli(at).UTC().Format(time.RFC3339)
+	shown := time.UnixMilli(noticed).UTC().Format(time.RFC3339)
+	const held = ": steer notes are held until you see the steer disclosure: run `rashomon consent` in your own terminal"
+	const changed = ": run `rashomon consent` to see what changed"
+	rec := func(via consent.Via, scope, steerV int, when int64) consent.Record {
+		return consent.Record{V: consent.RecordVersion, ScopeVersion: scope, RecordScope: consent.RecordScopeV5,
+			SteerDisclosure: steerV, Steer: consent.SteerOn, Via: via, At: when}
+	}
+	line := func(scope, steerV int, notice, suffix string) string {
+		return fmt.Sprintf("consent: screen version %d, steer disclosure %d, agreed %s%s; this build shows %d, %d%s\n",
+			scope, steerV, agreed, notice, disclose.ScopeVersion, steer.DisclosureVersion, suffix)
+	}
+	n := disclose.ScopeVersion
+	for _, c := range []struct {
+		name string
+		recs []consent.Record
+		want string
+	}{
+		{"no consent", nil, "consent: none on file\n"},
+		{"an act of consent at this build's scope",
+			[]consent.Record{rec(consent.ViaConsentYes, n, steer.DisclosureVersion, at)},
+			line(n, steer.DisclosureVersion, "", "")},
+		{"an act of consent at an older scope, no notice",
+			[]consent.Record{rec(consent.ViaPluginEnable, n-1, steer.DisclosureVersion, at)},
+			line(n-1, steer.DisclosureVersion, "", changed)},
+		{"a plugin enable, then an upgrade notice at this build's scope",
+			[]consent.Record{rec(consent.ViaPluginEnable, n-1, steer.DisclosureVersion, at),
+				rec(consent.ViaUpgradeNotice, n, steer.DisclosureVersion, noticed)},
+			line(n-1, steer.DisclosureVersion, fmt.Sprintf("; upgrade notice at screen version %d on %s", n, shown), "")},
+		{"an upgrade notice that holds no time",
+			[]consent.Record{rec(consent.ViaPluginEnable, n-1, steer.DisclosureVersion, at),
+				rec(consent.ViaUpgradeNotice, n, steer.DisclosureVersion, 0)},
+			line(n-1, steer.DisclosureVersion, fmt.Sprintf("; upgrade notice at screen version %d", n), "")},
+		{"the steer disclosure behind at this build's scope",
+			[]consent.Record{rec(consent.ViaWatchYes, n, 0, at)},
+			line(n, 0, "", held)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := svInstalled(t)
+			// The install's own record is set aside: each case is its records alone.
+			if err := os.Remove(consent.Path(st.Root())); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range c.recs {
+				if err := consent.Append(st.Root(), r); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out := svStatus(t)
+			if !strings.Contains(out, c.want) {
+				t.Errorf("status does not say %q:\n%s", c.want, out)
+			}
+			recs, err := consent.Read(st.Root())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var j struct {
+				Consent *struct {
+					Current bool `json:"current"`
+				} `json:"consent"`
+			}
+			if err := json.Unmarshal([]byte(svStatus(t, "--json")), &j); err != nil {
+				t.Fatal(err)
+			}
+			if (j.Consent == nil) != (len(recs) == 0) {
+				t.Fatalf("status --json consent = %v over %d records", j.Consent, len(recs))
+			}
+			if j.Consent != nil && j.Consent.Current != consent.Covers(recs) {
+				t.Errorf("status --json current = %v, consent.Covers = %v", j.Consent.Current, consent.Covers(recs))
+			}
+			if covered := consent.Covers(recs); covered && strings.Contains(out, changed) {
+				t.Errorf("consent.Covers is true and status asks to see what changed:\n%s", out)
+			}
+		})
+	}
+}
+
 // svKeys is the sorted keys of a decoded JSON object, or nil if v is not one.
 func svKeys(v any) []string {
 	m, ok := v.(map[string]any)

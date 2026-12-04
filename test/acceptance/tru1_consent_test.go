@@ -209,7 +209,7 @@ func TestTRU1_WatchWritesNothingBeforeYes(t *testing.T) {
 		})
 	}
 
-	for name, sig := range map[string]syscall.Signal{"SIGINT": syscall.SIGINT, "SIGHUP": syscall.SIGHUP} {
+	for name, sig := range map[string]syscall.Signal{"SIGINT": syscall.SIGINT, "SIGHUP": syscall.SIGHUP, "SIGTERM": syscall.SIGTERM} {
 		for _, at := range []string{questionInstall, questionSDK} {
 			t.Run(name+" at "+strings.TrimSpace(at), func(t *testing.T) {
 				e := newEnv(t)
@@ -330,7 +330,7 @@ func TestTRU1_WatchWritesNothingBeforeYes(t *testing.T) {
 	})
 }
 
-// TestTRU1_SignalDuringTheWriteIsHeld: SIGINT or SIGHUP arriving while the
+// TestTRU1_SignalDuringTheWriteIsHeld: SIGINT, SIGHUP or SIGTERM arriving while the
 // last step writes is held until the writes commit or roll back. Held
 // through a commit, watch exits 1 naming the signal, and settings.json is
 // byte for byte what the install writes, the store root exactly the four
@@ -361,7 +361,7 @@ func TestTRU1_SignalDuringTheWriteIsHeld(t *testing.T) {
 		return s.wait()
 	}
 
-	for name, sig := range map[string]syscall.Signal{"SIGINT": syscall.SIGINT, "SIGHUP": syscall.SIGHUP} {
+	for name, sig := range map[string]syscall.Signal{"SIGINT": syscall.SIGINT, "SIGHUP": syscall.SIGHUP, "SIGTERM": syscall.SIGTERM} {
 		t.Run(name+" through a commit", func(t *testing.T) {
 			e := newEnv(t)
 			e.writeSettings(seededSettings)
