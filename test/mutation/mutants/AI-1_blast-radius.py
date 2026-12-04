@@ -32,14 +32,15 @@ m("AI-1 Locate needs no walk file", C,
   "\tif err != nil || !v.on {\n\t\treturn Site{}, false\n", "\tif err != nil && false {\n\t\treturn Site{}, false\n",
   "TestAI1_LocateNamesNoSiteWhereNoSyncVouches")
 
-# The hook (internal/hook/blastradius.go): record scope v5 only; a context of
+# The hook (internal/hook/blastradius.go): a context of
 # its own where the judge built none; two gates (A2), the read marker taken
 # before the read and the print gate on the caller set's digest; silence on
 # no caller; a yielded note returns its marker, and only a delivered (or
 # arm_off) line counts as given.
 H = "internal/hook/blastradius.go"
 
-m("AI-1 a v4 record names directories", H,
+# Record scope v5 only: the callers route's check, which stops both notes.
+m("AI-1 a v4 record names directories", "internal/hook/blastcallers.go",
   "!p.scopeV5 || ", "", "TestAI1_SilenceWhereNothingIsProven")
 m("AI-1 no context of its own", H,
   "\tif !ok {\n\t\t*ctx = p.contextOf(", "\tif !ok && false {\n\t\t*ctx = p.contextOf(", "TestAI1_AGoEditTellsTheCallersOnce")
@@ -49,11 +50,34 @@ m("AI-1 no read gate", H,
 m("AI-1 no print gate", H,
   "if last == digest {", "if last == digest && false {",
   "TestAI1_AReSyncSaysOnlyANewCallerSet")
-# Not registered, equivalent: "no caller still speaks" (dropping the
-# len(callers) == 0 test of blast). With no caller the read goes on to
-# blastMessage, whose path list has no directory left (slot.ErrNoPathsLeft),
-# so m.Text() is "" and the same return false, marker kept, follows two lines
-# later. The empty digest changes nothing the caller sees.
+# A row that drops the no-caller guard alone changes nothing: with no
+# callers blastMessage returns the zero Message (render refuses an empty
+# path list and the error is dropped), so the text guard holds it back.
+# Past both guards the finding reaches the decision, is refused there and
+# is still logged as suppressed; the judge reads the steer log for it.
+NO_CALLER_GUARD = "\tif err != nil || len(callers) == 0 {\n"
+BETWEEN_GUARDS = (
+    "\t\treturn blastDraft{}, false\n"
+    "\t}\n"
+    "\tdigest := callersDigest(callers)\n"
+    "\tlines, _, _ := p.st.ReadSteer(p.sessionID)\n"
+    "\tlast := \"\"\n"
+    "\tGiven(lines, pattern.BlastRadius, site.Package+\"@\", false, func(rest string) { last = rest })\n"
+    "\tif last == digest {\n"
+    "\t\treturn blastDraft{}, false\n"
+    "\t}\n"
+    "\tm := blastMessage(callers)\n"
+)
+TEXT_GUARD = "\tif m.Text() == \"\" {\n"
+m("AI-1 no caller and no text still reach the decision", H,
+  NO_CALLER_GUARD + BETWEEN_GUARDS + TEXT_GUARD,
+  "\tif err != nil {\n" + BETWEEN_GUARDS + "\tif m.Text() == \"\" && false {\n",
+  "TestAI1_SilenceWhereNothingIsProven")
+# The text guard alone: where the one fresh caller is the module's root, the
+# callers are there but no directory is left to list, so blastMessage is the
+# zero Message and only this guard holds the finding back.
+m("AI-1 a note naming no package still reaches the decision", H,
+  TEXT_GUARD, "\tif m.Text() == \"\" && false {\n", "TestAI1_SilenceWhereNothingIsProven")
 m("AI-1 a yielded note keeps its marker", H,
   "\tp.st.ReturnBlastRead(p.sessionID, d.marker)\n", "", "TestAI1_AYieldedNoteComesWithTheNextEdit")
 # The given rule is hook.Given (internal/hook/given.go), the one walk blast,
@@ -80,7 +104,7 @@ m("AI-1 the inventory lacks the read markers", "internal/disclose/disclose.go",
 # The id (A6, A8): priority 25 under every correction, and a reserve of one
 # note for the corrections, blast-radius's alone (F4).
 m("AI-1 no reserve", "internal/steer/decide.go",
-  "case have.notes+pattern.Reserve(p.f.Pattern) >= maxNotes:", "case have.notes >= maxNotes:",
+  "case n+reserve >= maxNotes:", "case n >= maxNotes:",
   "TestAI1_BlastRadiusLeavesTheLastNoteToACorrection")
 m("AI-1 every id reserves a note", "internal/steer/pattern/pattern.go",
   "\tif id == BlastRadius {\n\t\treturn 1\n", "\tif true {\n\t\treturn 1\n", "TestAI1_WithNoBlastRadiusTheCapIsAsBefore")

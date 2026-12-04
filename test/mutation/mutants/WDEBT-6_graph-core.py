@@ -62,7 +62,6 @@ P = "internal/graph/persist.go"
 m("WDEBT-6 a store under another schema loads", P,
   "\tif h.Schema != Schema {\n\t\treturn nil, h, fmt.Errorf(\"graph: index schema %d, want %d; run rashomon graph index\", h.Schema, Schema)\n\t}\n", "",
   "TestLoad_RefusesOtherSchema")
-IMPORTS["WDEBT-6 a store under another schema loads"] = (P, '\t"fmt"\n', "")
 m("WDEBT-6 a header with no repository or commit saves", P,
   "\tif h.Repo == \"\" || h.Rev.Commit == \"\" {\n\t\treturn errors.New(\"graph: the header needs a repo and a rev commit\")\n\t}\n", "",
   "TestHeader_RoundTrip")
@@ -85,7 +84,7 @@ m("WDEBT-6 a file outside the reader's root is in reach", R,
   "TestGR1_OutOfReachCodeRanksAboveWhatTheAgentCanRead")
 m("WDEBT-6 a symbol's reach ignores its declaring file", R,
   "\t\t\tfor _, e := range g.In(id, rev, graph.Declares) {\n\t\t\t\treturn outside(e.Src)\n\t\t\t}\n", "",
-  "TestGR1_OutOfReachCodeRanksAboveWhatTheAgentCanRead")
+  "TestGR1_OutsideJudgesEachKindByItsOwnRule")
 m("WDEBT-6 a table's reach ignores the symbols that touch it", R,
   "\t\t\tfor _, e := range g.In(id, rev, graph.Writes, graph.Reads) {\n\t\t\t\tif outside(e.Src) {\n\t\t\t\t\treturn true\n\t\t\t\t}\n\t\t\t}\n", "",
-  "TestGR1_OutOfReachCodeRanksAboveWhatTheAgentCanRead")
+  "TestGR1_OutsideJudgesEachKindByItsOwnRule")

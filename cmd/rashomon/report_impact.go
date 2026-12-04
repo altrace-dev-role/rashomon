@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -28,32 +29,48 @@ import (
 const lastSessionWord = "last"
 
 // lastSession is the session `--session last` names: the one that cut the
-// newest checkpoint for the working directory's project (receipt.Latest, the
-// same pick the commit trailer makes). No checkpoint for the project is an
-// error saying so, never another project's session.
+// newest checkpoint for the working directory's project (latestSession). No
+// checkpoint for the project is an error saying so, never another project's
+// session.
 func lastSession() (string, error) {
-	st, err := openStoreForRead()
-	if errors.Is(err, store.ErrNoStore) {
+	id, ok, err := latestSession()
+	switch {
+	case errors.Is(err, store.ErrNoStore):
 		return "", errors.New("--session last: nothing has been recorded here")
-	}
-	if err != nil {
+	case err != nil:
 		return "", err
+	case !ok:
+		return "", errors.New("--session last: no session of this project holds a checkpoint; name one with --session <id>")
+	}
+	return id, nil
+}
+
+// latestSession is the session that cut the newest checkpoint for the
+// working directory's project (receipt.Latest, the same pick the commit
+// trailer makes), with ok false when no session of the project holds one.
+// No store here is store.ErrNoStore, so a caller can tell nothing recorded
+// from no checkpoint: `--session last` refuses both, in words of its own,
+// and a bare report prints today's text for both (card RPT-1).
+func latestSession() (id string, ok bool, err error) {
+	st, err := openStoreForRead()
+	if err != nil {
+		return "", false, err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	record, ok, err := receipt.Latest(st, baseline.Key(cwd))
+	record, found, err := receipt.Latest(st, baseline.Key(cwd))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	var out [1]jsonscan.Span
-	if ok && jsonscan.Top(record, sessionKey(), out[:]) == nil && out[0].Kind == jsonscan.String {
+	if found && jsonscan.Top(record, sessionKey(), out[:]) == nil && out[0].Kind == jsonscan.String {
 		if id, err := jsonscan.DecodeString(record, out[0]); err == nil && id != "" {
-			return id, nil
+			return id, true, nil
 		}
 	}
-	return "", errors.New("--session last: no session of this project holds a checkpoint; name one with --session <id>")
+	return "", false, nil
 }
 
 // sessionKey reads a checkpoint's session id by span, as the hook paths read
@@ -71,11 +88,21 @@ var sessionKeyOnce struct {
 }
 
 // attachImpact fills the report's Autosteer for the one session it was built
-// for. A report of every session reads none: each is a replay, and the
-// listing is what a person scrolls.
+// for: the one named, or with none named the one session the report covers
+// (report.md :231), where the calls without a session id are not a session.
+// A report of more sessions reads none: each is a replay, and the listing is
+// what a person scrolls.
 func attachImpact(st *store.Store, rep *report.Report, sessionID string) {
 	if sessionID == "" {
-		return
+		n := 0
+		for _, s := range rep.Sessions {
+			if s.SessionID != store.UnattributedSession {
+				n, sessionID = n+1, s.SessionID
+			}
+		}
+		if n != 1 || sessionID == "" {
+			return
+		}
 	}
 	for i := range rep.Sessions {
 		if rep.Sessions[i].SessionID == sessionID {
@@ -109,6 +136,10 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	}
 	a.Stop = &report.AutosteerStop{Seq: v.Snap.Point.Seq, Row: string(v.Summary.Row), Sentence: recap.StateSentence(v)}
 	a.Clause = recap.ClauseBody(im)
+	// The replay reads no final message (MessageUnread), so v.Scan holds no
+	// claim: the live Stop's verdicts are the checkpoint's.
+	a.NotGreen = notGreenOf(r.Checkpoint, v.Done != nil)
+	a.ClaimsOmitted = r.Checkpoint.ClaimsOmitted
 	for _, g := range v.Snap.Gates {
 		ag := report.AutosteerGate{Name: recap.GateName(v, g), Kind: g.Kind, State: string(g.State)}
 		if g.LastRun != nil {
@@ -139,6 +170,47 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 		a.Unknown = append(a.Unknown, report.AutosteerUnknown{Kind: u.Kind, Seq: u.Seq})
 	}
 	return a
+}
+
+// notGreenOf is the strict claims of cp whose verdict is not green, each named
+// by class and verdict, with the seq each of its gates' rows in cp rests on
+// and the count of its gates cp keeps no row for. Not green is either of two
+// verdicts: a gate state other than green (recap.ClaimUnbacked, the done
+// flag's claim term), or no_gate_known, a claim no gate checked, which the
+// flag reads as backed (D79). So the list is not the flag's decision: the
+// flag also reads the row, its sentence and the unmet expected kinds, it
+// reads a claim no gate checked as backed, and no record keeps what it
+// decided. earlier is whether the done flag at this Stop read the turns since
+// the last edit (verify.StopView.Done) and not the Stop's own turn: one mark
+// for the Stop, the same on every claim. No verdict depends on it, as a
+// verdict is its gates' states at the Stop. Non-nil.
+func notGreenOf(cp *verify.Checkpoint, earlier bool) []report.AutosteerClaim {
+	out := []report.AutosteerClaim{}
+	for _, c := range cp.Claims {
+		unchecked := c.Strict && c.Verdict == verify.NoGateKnown
+		if !recap.ClaimUnbacked(c) && !unchecked {
+			continue
+		}
+		f := report.AutosteerClaim{Class: string(c.Class), Verdict: string(c.Verdict), Evidence: []int64{}, EarlierWindow: earlier}
+		for _, id := range c.Gates {
+			i := slices.IndexFunc(cp.Gates, func(g verify.CheckpointGate) bool { return g.Gate == string(id) })
+			if i < 0 {
+				f.NoGate++
+				continue
+			}
+			at := cp.Gates[i].LastRunSeq
+			if cp.Gates[i].State == verify.Green {
+				at = cp.Gates[i].LastGreenSeq
+			}
+			if at != nil {
+				f.Evidence = append(f.Evidence, *at)
+			}
+		}
+		slices.Sort(f.Evidence)
+		f.Evidence = slices.Compact(f.Evidence)
+		out = append(out, f)
+	}
+	return out
 }
 
 // mistakesOf is m in the report's shape: every list non-null, and Later
