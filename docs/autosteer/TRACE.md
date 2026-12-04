@@ -17,7 +17,7 @@ Status log (newest first):
   - t2/flags.py ffed2b31835793ad, branch as/m2-t2 at b59948dc, untracked there, byte for byte
   - t2/graph.json f5681815397cf20e, branch as/m2-t2 at b59948dc, untracked there, byte for byte
   - t2/j1live/claude-tmux.sh bda8f526f3f78b73, branch as/m2-t2 at b59948dc, untracked there, byte for byte
-  - t2/j1live/drive.py 158a441b05bb0b74, branch as/m2-t2 at b59948dc, untracked there (e3246de2ae0d5c13 there), then changed in pull request 342 so that env.sh is removed on every exit the program can see
+  - t2/j1live/drive.py 1313d72b3a985dce, branch as/m2-t2 at b59948dc, untracked there (e3246de2ae0d5c13 there), then changed in pull request 342 so that env.sh is removed on every exit the program can see
   - t2/j1live/j1live.sh 999ed79b4734c070, branch as/m2-t2 at b59948dc, untracked there, byte for byte
   - t2/j1live/prompt.txt 6111b53a29e8ded2, branch as/m2-t2 at b59948dc, untracked there, byte for byte
   - t2/j1live/read.py 29746c1af1495c4f, branch as/m2-t2 at b59948dc, untracked there, byte for byte

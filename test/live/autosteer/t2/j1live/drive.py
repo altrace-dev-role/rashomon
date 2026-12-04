@@ -30,7 +30,9 @@ the model not working; the transcript estimate over 0.40 USD (cap 0.50; main-mod
 prices, the same arithmetic as read.py's usd()); 900 s wall clock.
 Writes RK_RUN_DIR/j1/: argv.json, env-names.txt, launch.sh, pane-NNN.txt (each distinct capture), steps.tsv,
 drive.log, claude-exit (written by launch.sh). env.sh (mode 600, the full environment) is removed on every exit this
-program can see: the normal end, an abort, an uncaught exception, SIGINT, SIGTERM and SIGHUP. A SIGKILL leaves it.
+program can see: the normal end, an abort, an uncaught exception, SIGINT, and SIGTERM or SIGHUP unless the launcher
+had that signal ignored (nohup ignores SIGHUP), in which case it stays ignored. Any other signal that ends the
+program leaves the file: SIGKILL, SIGQUIT, SIGABRT, SIGALRM, SIGUSR1 and SIGUSR2 among them.
 Prints one JSON result line (run.sh saves it as result.json). Exit 0 when the plan sequence completed, 1 on an
 abort, 2 on a usage error.
 """
@@ -122,10 +124,13 @@ def on_signal(signum, frame):
 
 # env.sh holds every variable of the launching shell, so it must not outlive this program. atexit runs on a normal
 # end, on sys.exit and on an uncaught exception (SIGINT among them), and not on SIGTERM or SIGHUP, whose default ends
-# the interpreter at once; both become a sys.exit here. It is registered after the exclusive create, so this program
-# removes only a file it made itself.
+# the interpreter at once; both become a sys.exit here. A signal the launcher had ignored stays ignored (nohup's
+# SIGHUP): taking it over would end a driver that used to survive a hangup, and the session it drives would run on
+# with no cost watchdog. atexit is registered after the exclusive create, so this program removes only a file it
+# made itself.
 for signum in (signal.SIGTERM, signal.SIGHUP):
-    signal.signal(signum, on_signal)
+    if signal.getsignal(signum) != signal.SIG_IGN:
+        signal.signal(signum, on_signal)
 fd = os.open(envsh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 atexit.register(drop_envsh)
 with os.fdopen(fd, "w") as f:
