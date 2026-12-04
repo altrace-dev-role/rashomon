@@ -58,11 +58,13 @@ var overLimit = map[string]int{
 // 531 to 530, its agent refusal now selfguard.Refusal. DETACH-BYTE-EXACT,
 // merged onto that: main.go 905 to 904 (editSettings writes through
 // writeChecked). RPT-1: main.go 904 to 897, usage's report entry to
-// reportUsage beside cmdReport.
+// reportUsage beside cmdReport. FindPlugin's settings layers: main.go 897 to
+// 888 and watch.go 530 to 526, their own reads of the user settings gone
+// (pluginLocations is in pluginlocations.go).
 var filesOverLimit = map[string]int{
-	"cmd/rashomon/main.go":    897,
+	"cmd/rashomon/main.go":    888,
 	"internal/store/store.go": 547,
-	"cmd/rashomon/watch.go":   530,
+	"cmd/rashomon/watch.go":   526,
 }
 
 // codeLines counts the lines strictly between lbrace and rbrace (1-indexed,

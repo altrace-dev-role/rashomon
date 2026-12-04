@@ -3,9 +3,11 @@ package install
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/settings"
@@ -316,22 +318,27 @@ type installedPluginsFile struct {
 }
 
 // FindPlugin looks for an installed rashomon plugin without relying on this
-// process being one. doc is the already-loaded settings document, reused
-// rather than re-read, because enabledPlugins lives in the same file the
-// settings-origin check already loaded.
+// process being one. loc names the settings layers enabledPlugins is read
+// from; a layer with an empty path is not read, so a caller with no project
+// directory passes the user and managed layers alone.
 //
 // It returns nil, nil when no rashomon plugin is installed at all -- the
 // common case, and not an error. A caller that needs to know plugin-not-
 // enabled from plugin-not-present distinguishes them via the returned
 // Plugin's Enabled field.
 //
-// If more than one rashomon-named installation is recorded -- a marketplace
-// copy alongside a synced one, say -- this returns the first one Go's map
-// iteration happens to visit. Two simultaneous installations of this same
-// plugin is not a case any acceptance item exercises, and choosing between
-// them deterministically would need a preference this document does not
-// state.
-func FindPlugin(doc *settings.Document) (*Plugin, error) {
+// More than one rashomon-named installation can be recorded -- a marketplace
+// copy alongside one from this repository's own marketplace, say. They are
+// walked in sorted key order, and the one returned is the first that is
+// Live, else the first enabled, else the first: so the plugin reads live
+// when any install of it records, enabled when any is enabled, and the same
+// installs give the same answer on every call.
+func FindPlugin(loc settings.Locations) (*Plugin, error) {
+	enabled, err := enabledPlugins(loc)
+	if err != nil {
+		return nil, err
+	}
+
 	dir, err := settings.ConfigDir()
 	if err != nil {
 		return nil, err
@@ -348,15 +355,7 @@ func FindPlugin(doc *settings.Document) (*Plugin, error) {
 		return nil, err
 	}
 
-	enabled := map[string]bool{}
-	if doc != nil {
-		if raw, ok := doc.Get("enabledPlugins"); ok {
-			// A malformed enabledPlugins keeps whatever entries did decode, and a
-			// plugin with none falls back to its own default, as if unlisted.
-			_ = json.Unmarshal(raw, &enabled)
-		}
-	}
-
+	var found []*Plugin
 	for key, records := range installed.Plugins {
 		// A key with no marketplace part is all name.
 		name, _, _ := strings.Cut(key, "@")
@@ -373,28 +372,103 @@ func FindPlugin(doc *settings.Document) (*Plugin, error) {
 			} else if def, err := pluginDefaultEnabled(rec.InstallPath); err == nil {
 				p.Enabled = def
 			}
-			for _, event := range Events() {
-				declared, whole, err := pluginDeclaration(rec.InstallPath, event)
-				if err != nil {
-					// Skipping this event and returning the plugin anyway
-					// made an unreadable or unparseable hooks.json read the
-					// same as a plugin that simply declares nothing for it --
-					// indistinguishable from no plugin at all to Live(),
-					// which only ever sees what did get appended below.
-					// Failing the whole lookup lets watch refuse and status
-					// say "unreadable" instead of installing, or reporting,
-					// over a plugin whose actual state was never read.
-					return nil, err
-				}
-				if declared {
-					p.Declared = append(p.Declared, event)
-				}
-				if whole {
-					p.Events = append(p.Events, event)
-				}
-			}
-			return p, nil
+			found = append(found, p)
+			break
 		}
 	}
-	return nil, nil
+	if len(found) == 0 {
+		return nil, nil
+	}
+	slices.SortFunc(found, func(a, b *Plugin) int { return strings.Compare(a.Key, b.Key) })
+
+	// An enabled install's hooks are read before it is passed over: one that
+	// cannot be read fails the lookup rather than letting a later install
+	// stand in for it.
+	var first *Plugin
+	for _, p := range found {
+		if !p.Enabled {
+			continue
+		}
+		if err := p.readDeclarations(); err != nil {
+			return nil, err
+		}
+		if p.Live() {
+			return p, nil
+		}
+		if first == nil {
+			first = p
+		}
+	}
+	if first != nil {
+		return first, nil
+	}
+	if err := found[0].readDeclarations(); err != nil {
+		return nil, err
+	}
+	return found[0], nil
+}
+
+// readDeclarations fills Declared and Events from the install's hooks.json.
+func (p *Plugin) readDeclarations() error {
+	for _, event := range Events() {
+		declared, whole, err := pluginDeclaration(p.Root, event)
+		if err != nil {
+			// Skipping this event and returning the plugin anyway made an
+			// unreadable or unparseable hooks.json read the same as a plugin
+			// that simply declares nothing for it -- indistinguishable from
+			// no plugin at all to Live(), which only ever sees what did get
+			// appended below. Failing the whole lookup lets watch refuse and
+			// status say "unreadable" instead of installing, or reporting,
+			// over a plugin whose actual state was never read.
+			return err
+		}
+		if declared {
+			p.Declared = append(p.Declared, event)
+		}
+		if whole {
+			p.Events = append(p.Events, event)
+		}
+	}
+	return nil
+}
+
+// enabledPlugins merges enabledPlugins across the settings layers in Claude
+// Code's order, managed first: the first layer that names a plugin decides
+// it, and a plugin no layer names is left to its manifest's default.
+func enabledPlugins(loc settings.Locations) (map[string]bool, error) {
+	layers := []struct{ name, path string }{
+		{settings.LayerManaged, loc.Managed},
+		{settings.LayerLocal, loc.Local},
+		{settings.LayerProject, loc.Project},
+		{settings.LayerUser, loc.User},
+	}
+	enabled := map[string]bool{}
+	for _, l := range layers {
+		if l.path == "" {
+			continue
+		}
+		doc, err := settings.Load(l.path)
+		var located *settings.Error
+		if errors.As(err, &located) {
+			// It names the file, and the line and column, already.
+			return nil, fmt.Errorf("%s settings: %w", l.name, err)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s settings at %s: %w", l.name, l.path, err)
+		}
+		raw, ok := doc.Get("enabledPlugins")
+		if !ok {
+			continue
+		}
+		// A malformed enabledPlugins keeps whatever entries did decode, and a
+		// plugin with none falls through to the layer below, as if unlisted.
+		layer := map[string]bool{}
+		_ = json.Unmarshal(raw, &layer)
+		for key, on := range layer {
+			if _, decided := enabled[key]; !decided {
+				enabled[key] = on
+			}
+		}
+	}
+	return enabled, nil
 }
