@@ -38,7 +38,7 @@ func TestEM_TheConfigRowNamesTheEditMarksSwitch(t *testing.T) {
 		"edit_marks", "which you set by hand to on",
 		"an Edit or MultiEdit that ended ok, of a .go or .py file whose path contains test, spec or e2e",
 		"a mark holding table ids and line counts, and never a byte of the edit",
-		"edit_delta", "Set to any other value, such an edit's record says only switched_off",
+		"edit_delta", "Set to any other value, no mark is kept, and the record of an edit that would have kept one says only switched_off",
 		"the edit marks are off, so no mark is kept", "where this file does not read, none is kept either",
 		"`rashomon summary on|off`", "`rashomon steer off|on`",
 	} {
