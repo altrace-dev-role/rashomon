@@ -15,13 +15,14 @@ import (
 // labelSession is `rashomon learn label SESSION` (card LABEL-WRITER1, the
 // graph lines): for each knowledge record the session's graph brief
 // delivered (learn.GivenGraph), one label row judged on the session's
-// writes (learn.Judge): the declarations' file paths, each taken relative
-// to its call's cwd, the form the brief names a path in, as the path and
-// as its keyed digest (intent.PathDigest under the store key), whichever
-// form the line holds. A session already labeled for a record is left as
-// it is, so the verb is run as often as one likes. It runs at a terminal
-// after the session, as approve does; no hook path opens the ledger
-// (RES-5, learn's package comment).
+// writes after the record was given (learn.Judge): the declarations' file
+// paths, each with its seq and taken relative to its call's cwd, the form
+// the brief names a path in, as the path and as its keyed digest
+// (intent.PathDigest under the store key), whichever form the line holds.
+// A session already labeled for a record is left as it is, so the verb is
+// run as often as one likes. It runs at a terminal after the session, as
+// approve does; no hook path opens the ledger (RES-5, learn's package
+// comment).
 func labelSession(l *learn.Ledger, st *store.Store, sessionID string, now time.Time, stdout io.Writer) error {
 	lines, _, err := st.ReadSteer(sessionID)
 	if err != nil {
@@ -49,7 +50,7 @@ func labelSession(l *learn.Ledger, st *store.Store, sessionID string, now time.T
 			fmt.Fprintf(stdout, "%s: not labeled: %v\n", id, err)
 			continue
 		}
-		fmt.Fprintf(stdout, "%s: %s (%s); %d path(s) written, %d named by its lines\n", id, label, basis, written.Paths, len(g.Paths))
+		fmt.Fprintf(stdout, "%s: %s (%s); %d path(s) written after it was given, %d named by its lines\n", id, label, basis, written.After(g.AfterSeq), len(g.Paths))
 	}
 	return nil
 }
@@ -57,12 +58,13 @@ func labelSession(l *learn.Ledger, st *store.Store, sessionID string, now time.T
 // writtenPaths is the paths the session's file-tool writes name (verify's
 // hashed rule: a non-Bash write that names its path), each relative to its
 // call's cwd with forward slashes, as the brief names a path from the
-// hook's cwd, keyed as the path and as its keyed digest. A relative path as
-// written is taken from that cwd first. At record scope v4 the declaration
-// withholds the path and nothing is written: no label, not a wrong one.
+// hook's cwd, keyed as the path and as its keyed digest, each with the seq
+// of its last write, so learn.Judge counts only the writes after a record
+// was given. A relative path as written is taken from that cwd first. At
+// record scope v4 the declaration withholds the path and nothing is
+// written: no label, not a wrong one.
 func writtenPaths(key []byte, decls []store.Declaration) learn.Written {
-	w := learn.Written{Keys: map[string]bool{}}
-	seen := map[string]bool{}
+	w := learn.Written{Keys: map[string]int64{}, Paths: map[string]int64{}}
 	for i := range decls {
 		d := &decls[i]
 		if d.ToolName == "Bash" || d.Shape.VerbClass != shape.VerbWrite || d.FilePath == nil || d.CWD == nil {
@@ -77,12 +79,10 @@ func writtenPaths(key []byte, decls []store.Declaration) learn.Written {
 			continue
 		}
 		rel = filepath.ToSlash(rel)
-		if !seen[rel] {
-			seen[rel] = true
-			w.Paths++
+		for _, k := range [...]string{rel, intent.PathDigest(key, rel)} {
+			w.Keys[k] = max(w.Keys[k], d.Seq)
 		}
-		w.Keys[rel] = true
-		w.Keys[intent.PathDigest(key, rel)] = true
+		w.Paths[rel] = max(w.Paths[rel], d.Seq)
 	}
 	return w
 }

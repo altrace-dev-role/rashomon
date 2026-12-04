@@ -67,9 +67,10 @@ type Nono struct {
 	// sandbox line's wording alone.
 	NetworkEventsInTrail int `json:"-"`
 
-	// WindowOpen is true when the session has no end record, so the window
-	// runs to the end of the trail and a later session's events on a shared
-	// trail count as this one's. The text says so on the sandbox line.
+	// WindowOpen is true when the session's last start has no end record
+	// after it, so the window runs to the end of the trail and a later
+	// session's events on a shared trail count as this one's. The text says
+	// so on the sandbox line.
 	WindowOpen bool `json:"window_open"`
 }
 
