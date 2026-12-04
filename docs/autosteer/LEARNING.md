@@ -226,7 +226,8 @@ targets need only nest: every path of one lies inside a path of the other, or on
 word naming a part of a file (`file::name`) is the file, and `dir/...` is the directory. So a failed read of one file and a read elsewhere are not a rerun, a failed
 command run again on one file (`pytest`, then `pytest tests/test_x.py`) is, and a switch of target
 (`go test ./a`, then `go test ./b`; `tests/test_a.py`, then `tests/test_b.py`) is not, so its pass
-resolves nothing. A check is narrower: its
+resolves nothing, when its path words count: a word counts only with file-tool evidence or an anchored
+word (below), else it is dropped and the pair reads as a rerun, a known gap the pinned test shows. A check is narrower: its
 command line, so two lines of one kind are two checks with runs of their own. Scope comes from paths, and from the path-shaped words of
 a command, never from quoted text holding a space (a commit message). A command word is a path only
 when it is anchored (`./`, `../`, `/`, `~`) or known to the session: its first directory is one a
