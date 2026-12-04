@@ -33,10 +33,14 @@ const Lang = "py"
 // names the producer of its py records as the two joined by a slash. The
 // third version writes no text of a value, a default, an annotation, a
 // keyword argument or a string literal, and no record from a string
-// literal; an index an earlier version wrote may hold such text.
+// literal; an index an earlier version wrote may hold such text. The fourth
+// version reads a call that directly follows the open paren of another
+// call, writes the line each def's body ends on, and reads a lambda's
+// commas as its own, so a sig, a def's bounds and a call's argc count a
+// lambda once; an index the third version wrote split it.
 const (
 	provExtractor = "pylite"
-	provVersion   = "3"
+	provVersion   = "4"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:
@@ -81,10 +85,31 @@ func (Resolver) Lang() string { return Lang }
 // header names any other is read as holding no py records.
 func (Resolver) Producer() string { return provExtractor + "/" + provVersion }
 
-// SessionKept is false: the consent text names no Python file among what a
-// yes keeps of a session's edits, so a .py edit keeps nothing in the
-// session graph log (lang.Kept).
-func (Resolver) SessionKept() bool { return false }
+// SessionKeptScope is the first consent scope whose screen names a .py file
+// among what a yes keeps of a session's edits ("for each Write, Edit or
+// MultiEdit there of a file in a language the index of that repository was
+// built to read"): under a yes below it a .py edit keeps nothing in the
+// session graph log, whatever a later screen says.
+const SessionKeptScope = 9
+
+// sessionKeptAttrs is what the session graph log holds of a .py group's
+// records (lang.KeptFrom), each a name the screen of SessionKeptScope
+// states: the file's SHA-256 and module, each declaration's kind and line,
+// each call's line. The counts it names, of a declaration's parameters and
+// of a call's arguments, are not kept in 1.0, and no doc text is written.
+// Read only; a package slice, so no call allocates it.
+var sessionKeptAttrs = []string{"node file digest", "node file module", "node sym symkind", "node sym line", "edge calls line"}
+
+// SessionKept is true: the consent text from SessionKeptScope on names the
+// files of each language an index was built to read, .py among them
+// (lang.Kept).
+func (Resolver) SessionKept() bool { return true }
+
+// SessionKeptFrom is SessionKeptScope (lang.KeptFrom).
+func (Resolver) SessionKeptFrom() int { return SessionKeptScope }
+
+// SessionKeptAttrs is sessionKeptAttrs (lang.KeptFrom).
+func (Resolver) SessionKeptAttrs() []string { return sessionKeptAttrs }
 
 // Claims is every .py file.
 func (Resolver) Claims(_, rel string) bool { return strings.HasSuffix(rel, ".py") }
@@ -335,7 +360,7 @@ func (r Resolver) parse(rel string, content []byte, rev graph.Rev, defConf, call
 		}
 		recs = append(recs,
 			graph.Record{Node: &graph.Node{ID: id, Kind: "sym", Tier: graph.Algorithmic, Conf: defConf, Rev: rev, Prov: algo,
-				Attrs: map[string]string{"symkind": kind, "sig": d.sig, "arity_min": strconv.Itoa(d.min), "arity_max": d.max, "line": strconv.Itoa(d.line)}}},
+				Attrs: map[string]string{"symkind": kind, "sig": d.sig, "arity_min": strconv.Itoa(d.min), "arity_max": d.max, "line": strconv.Itoa(d.line), "end": strconv.Itoa(d.end)}}},
 			graph.Record{Edge: &graph.Edge{Src: file, Pred: graph.Declares, Dst: id, Tier: graph.Algorithmic, Conf: defConf, Rev: rev, Prov: algo}})
 	}
 	for _, c := range f.consts {

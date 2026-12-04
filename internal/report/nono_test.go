@@ -55,7 +55,7 @@ func TestNono_AnUnknownModeIsCountedWithoutAProxyStore(t *testing.T) {
 }
 
 // openWindowCaveat is what the sandbox line says when the session has no end.
-const openWindowCaveat = " (no end record, so events up to the end of the trail are counted)"
+const openWindowCaveat = " (no end record after the last start, so events up to the end of the trail are counted)"
 
 // TestNono_AWindowWithNoEndIsSaidOnTheSandboxLine: with no end record the
 // window runs to the end of the trail, so a later session's traffic on a
