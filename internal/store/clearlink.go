@@ -60,9 +60,10 @@ const (
 // pair when it names the same old session and refuses otherwise. The writer
 // removes both arms, so a matched pair does not block the next /clear.
 //
-// An arm's time is its file's modification time as the filesystem set it;
-// now is only compared with it. Every visit sweeps its own kinds of entries
-// older than ClearKeep.
+// An arm's time is its file's modification time: as the filesystem set it
+// for a new arm, and now for an arm its own side and session leave again
+// (armClear). Every visit sweeps its own kinds of entries older than
+// ClearKeep.
 func meetClear(dir string, side ClearSide, self string, now time.Time) (ClearLink, bool, error) {
 	if !isPlainSegment(self) {
 		return ClearLink{}, false, nil
@@ -77,11 +78,7 @@ func meetClear(dir string, side ClearSide, self string, now time.Time) (ClearLin
 		return ClearLink{}, false, nil
 	}
 	arm := filepath.Join(dir, mine+self)
-	f, err := os.OpenFile(arm, os.O_CREATE|os.O_WRONLY, fileMode)
-	if err != nil {
-		return ClearLink{}, false, err
-	}
-	if err := f.Close(); err != nil {
+	if err := armClear(arm, now); err != nil {
 		return ClearLink{}, false, err
 	}
 	t, err := tallyClear(dir, mine+self, mine, theirs, now)
@@ -114,6 +111,28 @@ func meetClear(dir string, side ClearSide, self string, now time.Time) (ClearLin
 	os.Remove(filepath.Join(dir, theirs+t.peer)) //nolint:errcheck // a left arm ages out of the window
 	l.Wrote = true
 	return l, true, nil
+}
+
+// armClear leaves the arm at path. A new arm takes the time the filesystem
+// gives it. An arm already there is this side of this session clearing again
+// before its earlier arm aged out (a resumed session's second /clear), and
+// is stamped with now, since opening it would keep its old time and the new
+// clear would not count as fresh. An arm another visit removes between the
+// two steps is made anew.
+func armClear(path string, now time.Time) error {
+	for range 2 {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
+		if err == nil {
+			return f.Close()
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if err := os.Chtimes(path, now, now); !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return fs.ErrNotExist
 }
 
 // clearTally is one listing of a rendezvous directory, counted for a caller

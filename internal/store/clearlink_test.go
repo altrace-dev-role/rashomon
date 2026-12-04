@@ -348,3 +348,78 @@ func TestMeetClear_UnsafeIDLinksNothing(t *testing.T) {
 		t.Errorf("entries = %v; want only the planted start arm", got)
 	}
 }
+
+// TestMeetClear_ReArmRefreshesTheArm: session O1's first /clear left end-O1
+// unpaired, and O1 was resumed and cleared again twenty minutes later. The
+// second clear's end arm is the same file; re-arming it stamps it with the
+// call's now, so the pair meets in either order and links O1 to N1.
+func TestMeetClear_ReArmRefreshesTheArm(t *testing.T) {
+	type call struct {
+		side ClearSide
+		id   string
+	}
+	end, start := call{ClearEnd, clrO1}, call{ClearStart, clrN1}
+	for name, order := range map[string][]call{
+		"start then end": {start, end},
+		"end then start": {end, start},
+	} {
+		dir, now := t.TempDir(), time.Now()
+		meet(t, dir, ClearEnd, clrO1, now)
+		backdate(t, filepath.Join(dir, "end-"+clrO1), now, 20*time.Minute)
+		var l ClearLink
+		var ok bool
+		for _, c := range order {
+			l, ok = meet(t, dir, c.side, c.id, now)
+		}
+		if want := (ClearLink{Old: clrO1, New: clrN1, Wrote: true}); !ok || l != want {
+			t.Errorf("%s: second call = %+v, %v; want %+v", name, l, ok, want)
+		}
+		if got, ok := linkContent(t, dir, clrN1); !ok || got != clrO1 {
+			t.Errorf("%s: link-%s = %q, %v; want %q", name, clrN1, got, ok, clrO1)
+		}
+	}
+}
+
+// TestMeetClear_ReArmTouchesOnlyItsOwnArm: an arm is stamped only by its own
+// side and session re-arming. A stale end arm of another session stays as
+// old as it was through a pair's visits, and one past ClearKeep that nobody
+// re-arms is swept.
+func TestMeetClear_ReArmTouchesOnlyItsOwnArm(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	stale, gone := filepath.Join(dir, "end-"+clrO2), filepath.Join(dir, "start-"+clrN2)
+	touch(t, stale)
+	backdate(t, stale, now, 20*time.Minute)
+	touch(t, gone)
+	backdate(t, gone, now, ClearKeep+time.Minute)
+	meet(t, dir, ClearEnd, clrO1, now)
+	l, ok := meet(t, dir, ClearStart, clrN1, now)
+	if want := (ClearLink{Old: clrO1, New: clrN1, Wrote: true}); !ok || l != want {
+		t.Fatalf("pair = %+v, %v; want %+v", l, ok, want)
+	}
+	info, err := os.Stat(stale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if age := now.Sub(info.ModTime()); age < 20*time.Minute-time.Second {
+		t.Errorf("end-%s aged %v after the pair's visits; want it left at 20m", clrO2, age)
+	}
+	if _, err := os.Stat(gone); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("start-%s past ClearKeep survived: %v", clrN2, err)
+	}
+}
+
+// TestMeetClear_FirstArmTakesTheFilesystemTime: a side arming for the first
+// time leaves the time the filesystem gives a new file; only a re-arm stamps
+// the call's now.
+func TestMeetClear_FirstArmTakesTheFilesystemTime(t *testing.T) {
+	dir := t.TempDir()
+	before := time.Now()
+	meet(t, dir, ClearEnd, clrO1, before.Add(-30*time.Minute))
+	info, err := os.Stat(filepath.Join(dir, "end-"+clrO1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if age := before.Sub(info.ModTime()); age > time.Minute {
+		t.Errorf("first arm stamped %v before the call; want the filesystem's time", age)
+	}
+}

@@ -270,7 +270,10 @@ func (c corpus) resolveTest(w string) (NamedWord, bool) {
 	if !ok {
 		return NamedWord{}, false
 	}
-	return NamedWord{Word: w, Kind: NamedTest, Unit: unit, Node: c.unitID[unit], Why: "a test of " + unit}, true
+	if why := c.ambiguousAt(unit); why != "" {
+		return NamedWord{Word: w, Kind: NamedTest, Why: why}, true
+	}
+	return NamedWord{Word: w, Kind: NamedTest, Unit: unit, Node: c.unitIDAt(unit), Why: "a test of " + unit}, true
 }
 
 // resolveOwner reads a possessive in capitals (the README's section, the
@@ -296,7 +299,9 @@ func (c corpus) resolveOwner(w string) (NamedWord, bool) {
 		nw.Unit = c.units[c.index[nw.Node]]
 	default:
 		if unit, ok := c.unitBySegment(base); ok {
-			nw.Unit, nw.Node = unit, c.unitID[unit]
+			if nw.Why = c.ambiguousAt(unit); nw.Why == "" {
+				nw.Unit, nw.Node = unit, c.unitIDAt(unit)
+			}
 		} else {
 			nw.Why, nw.Refuses = base+" is not in the index", true
 		}
@@ -348,23 +353,23 @@ func (c corpus) resolvePath(word string) NamedWord {
 			return nw
 		}
 		if unit, ok := c.unitAt(w); ok {
-			nw.Node, nw.Unit = c.unitID[unit], unit
+			if nw.Why = c.ambiguousAt(unit); nw.Why == "" {
+				nw.Node, nw.Unit = c.unitIDAt(unit), unit
+			}
 			return nw
 		}
 		if base := path.Base(w); strings.Contains(base, ".") && !c.exts[path.Ext(base)] {
 			dot := strings.LastIndex(base, ".")
 			if unit, ok := c.unitAt(path.Join(path.Dir(w), base[:dot])); ok {
-				nw.Kind, nw.Unit = NamedQualified, unit
-				if sym, ok := c.symIn(base[dot+1:], unit); ok {
-					nw.Node = sym
-				} else {
-					nw.Why = base[dot+1:] + " is not declared in " + unit
-				}
+				nw.Kind = NamedQualified
+				nw.Unit, nw.Node, nw.Why = c.inUnit(base[dot+1:], unit)
 				return nw
 			}
 		}
 		if unit, ok := c.unitAt(path.Dir(w)); ok {
-			nw.Unit, nw.Why = unit, word+" is not in the index; its directory is the unit"
+			if nw.Why = c.ambiguousAt(unit); nw.Why == "" {
+				nw.Unit, nw.Why = unit, word+" is not in the index; its directory is the unit"
+			}
 			return nw
 		}
 		nw.Why = word + " is not in the index"
@@ -379,7 +384,9 @@ func (c corpus) resolvePath(word string) NamedWord {
 		return nw
 	}
 	if unit, ok := c.unitBySegment(base); ok {
-		nw.Unit, nw.Why = unit, word+" is not in the index; its name is the unit's"
+		if nw.Why = c.ambiguousAt(unit); nw.Why == "" {
+			nw.Unit, nw.Why = unit, word+" is not in the index; its name is the unit's"
+		}
 		return nw
 	}
 	nw.Why = word + " is not in the index"
@@ -403,7 +410,7 @@ func (c corpus) unitAt(p string) (string, bool) {
 	segs := strings.Split(p, "/")
 	for i := range segs {
 		sub := strings.Join(segs[i:], "/")
-		if _, ok := c.unitID[sub]; ok && sub != "" {
+		if _, ok := c.unitsAt[sub]; ok && sub != "" {
 			return sub, true
 		}
 	}
@@ -417,7 +424,7 @@ func (c corpus) unitBySegment(seg string) (string, bool) {
 	seg, _ = possessive(seg)
 	seg = low(seg)
 	var last, any []string
-	for u := range c.unitID {
+	for u := range c.unitsAt {
 		parts := strings.Split(u, "/")
 		if segmentIs(parts[len(parts)-1], seg) {
 			last = append(last, u)
@@ -456,7 +463,9 @@ func segmentIs(part, s string) bool {
 func (c corpus) resolveTag(word string) NamedWord {
 	nw := NamedWord{Word: word, Kind: NamedTag}
 	if unit, ok := c.unitBySegment(word); ok {
-		nw.Unit = unit
+		if nw.Why = c.ambiguousAt(unit); nw.Why == "" {
+			nw.Unit = unit
+		}
 	} else {
 		nw.Why = "no one unit has the segment " + low(word)
 	}
@@ -539,12 +548,7 @@ func (c corpus) resolveQualified(word, l, r string, toks []string, weights map[s
 	if !ok {
 		return nw, false
 	}
-	nw.Unit = unit
-	if sym, ok := c.symIn(r, unit); ok {
-		nw.Node = sym
-	} else {
-		nw.Why = r + " is not declared in " + unit
-	}
+	nw.Unit, nw.Node, nw.Why = c.inUnit(r, unit)
 	return nw, true
 }
 

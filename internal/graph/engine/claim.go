@@ -19,7 +19,9 @@ func (r *Roles) claim(g Reader, c corpus, p Phrase, prompt []string, weights map
 	c = c.without(r.barred(c))
 	picks := Units(g, c, r.Target, r.outside(prompt), weights)
 	if u, toks, ok := c.unitNamed(r.Target); ok && (r.Fallback || nameClaims(picks, u, toks, r.Target)) {
-		picks = unitFirst(c, picks, u, toks)
+		if picks = unitFirst(c, picks, u, toks); picks[0].Refused != "" {
+			return picks, "refused: " + picks[0].Refused
+		}
 		return picks, picks[0].Class
 	}
 	if r.Fallback {
@@ -141,7 +143,7 @@ func (c corpus) unitNamed(target []string) (string, []string, bool) {
 		more int
 	}
 	var hits []hit
-	for u := range c.unitID {
+	for u := range c.unitsAt {
 		seg := Tokens(path.Base(u))
 		toks, ok := holds(target, seg)
 		if !ok || c.barred[u] {
@@ -207,7 +209,7 @@ func (c corpus) compoundNamed(target []string) (string, []string, bool) {
 	head := target[len(target)-1]
 	declaring := c.unitsDeclaring(head)
 	unit, word := "", ""
-	for u := range c.unitID {
+	for u := range c.unitsAt {
 		seg := Tokens(path.Base(u))
 		if c.barred[u] || len(seg) != 1 || len(seg[0]) < 4 || !declaring[u] {
 			continue
@@ -273,11 +275,19 @@ func holds(target, seg []string) ([]string, bool) {
 // unitFirst is picks with u's claim first and whole: the ladder's own
 // claim when it already read the name (unit or qualified, first and
 // unrefused), else the ladder's nodes for u under a whole claim, else a
-// bare claim on the unit.
+// bare claim on the unit. Where u is the path of several units, the
+// ladder's first and unrefused claim on one of them is taken as above,
+// any other claim of the ladder's on them is refused as ambiguous
+// (ambiguousFirst), and a bare claim names no unit id, which FindRoles
+// refuses (refuseUnsettled).
 func unitFirst(c corpus, picks []UnitPick, u string, toks []string) []UnitPick {
+	why := c.ambiguousAt(u)
 	for i, p := range picks {
 		if p.Path != u {
 			continue
+		}
+		if why != "" && (i > 0 || p.Refused != "") {
+			return ambiguousFirst(picks, u, why)
 		}
 		if i == 0 && p.Refused == "" && (p.Class == ClassUnit || p.Class == ClassQualified) {
 			return picks
@@ -293,7 +303,7 @@ func unitFirst(c corpus, picks []UnitPick, u string, toks []string) []UnitPick {
 		}
 		return append([]UnitPick{p}, append(picks[:i:i], picks[i+1:]...)...)
 	}
-	pick := UnitPick{ID: c.unitID[u], Path: u, Class: ClassUnit, Covered: 1, Of: 1, Callable: true, Precision: 1, Tokens: toks}
+	pick := UnitPick{ID: c.unitIDAt(u), Path: u, Class: ClassUnit, Covered: 1, Of: 1, Callable: true, Precision: 1, Tokens: toks}
 	if len(picks) > 0 {
 		picks[0].Refused, picks[0].Tied = "", 0
 	}
