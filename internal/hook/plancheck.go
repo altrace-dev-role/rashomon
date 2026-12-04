@@ -61,10 +61,14 @@ func planDigest(key, plan []byte) string {
 // plan is the call's plan-check finding, or false: a success event's
 // ExitPlanMode that landed, with the port wired, all three read before the
 // input is decoded (a real plan was 119,885 bytes, and every other call pays
-// nothing). ctx is the call's steer context, built here from contextOf when
-// the judge built none (ok false); a context whose note could reach no one
-// (steering off, no consent, no prompt) reads nothing: the one consent
-// decision is the context's, and no marker or settings file is opened here.
+// nothing). Where the judge holds no spec (it discovers none for an
+// ExitPlanMode that is no step), the spec is discovered from the cwd before
+// the context is built: the session's holdout draw (heldOut) reads the
+// spec's share, as on the session's other calls. ctx is the call's steer
+// context, built here from contextOf when the judge built none (ok false); a
+// context whose note could reach no one (steering off, no consent, no
+// prompt) checks nothing: the one consent decision is the context's, and no
+// marker or settings file is opened here.
 // Whenever the plan is checked a plan_check record is kept, delivered or not.
 // A plan the session was already given the note for says nothing again.
 func (p *Post) plan(env SteerEnv, ctx *steer.Context, ok bool) (steer.Finding, bool) {
@@ -78,17 +82,16 @@ func (p *Post) plan(env SteerEnv, ctx *steer.Context, ok bool) (steer.Finding, b
 	if !found {
 		return steer.Finding{}, false
 	}
+	if p.sp == nil {
+		p.sp = p.discoverFor(env, baseline.Key(p.cwd), nil, false)
+	}
 	if !ok {
 		*ctx = p.contextOf(env, verify.SteerView{ProjectRoot: blastRoot(p.cwd)})
 	}
 	if ctx.SteerOff || ctx.ConfigUnreadable || !ctx.Consent || ctx.PromptID == nil {
 		return steer.Finding{}, false
 	}
-	sp := p.sp
-	if sp == nil {
-		sp = p.discoverFor(env, baseline.Key(p.cwd), nil, false)
-	}
-	items, _ := env.Plan.Check(text, p.cwd, sp)
+	items, _ := env.Plan.Check(text, p.cwd, p.sp)
 	key := p.st.Key()
 	paths, planned, rules := planSets(items)
 	digests := make([]string, len(paths))
