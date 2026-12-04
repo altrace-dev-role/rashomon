@@ -385,6 +385,31 @@ func TestActFailure_ASwitchedTargetIsNoRerun(t *testing.T) {
 	}
 }
 
+// TestActFailure_ASwitchedTargetWithNoFileCallIsARerun: known gap. A command
+// word is a path only when the session names its first directory through a
+// file call, so in a session that never does, both words below are dropped,
+// both acts name no path, and an act that names none nests in every target:
+// the switch reads as a rerun, its pass resolves the failure, and the key's
+// scope is the whole repository, not the one a session that read a test file
+// gets. The test above, with its read, is the case that is not a rerun.
+func TestActFailure_ASwitchedTargetWithNoFileCallIsARerun(t *testing.T) {
+	s := newSession("/w")
+	fail := s.exec("pytest tests/test_a.py", "E   assert the value came back wrong", false)
+	pass := s.exec("pytest tests/test_b.py", "1 passed", true)
+	for i, a := range view(s.steps, "").acts {
+		if len(a.paths) != 0 {
+			t.Errorf("act %d: paths %q, want none", i, a.paths)
+		}
+	}
+	es := only(t, Detect(s.steps, Options{}), ActFailure)
+	if len(es) != 1 {
+		t.Fatalf("failures %+v", es)
+	}
+	if e := es[0]; e.Evidence[0] != fail || e.To != pass || e.Resolution == nil || e.Key.Scope != (Scope{}) {
+		t.Errorf("failure %+v, want one at %d resolved at %d with the whole repository as its scope", e, fail, pass)
+	}
+}
+
 // TestActFailure_ARerunNarrowedToOneTestOrPackage: a run narrowed to one test
 // of a file, or to one package below a pattern, lies inside the run it
 // narrows, and the scope keeps the file's own extension.

@@ -109,6 +109,13 @@ func TestPathWords(t *testing.T) {
 		{"cd -P web/app && ls a/b", []cmdPath{{"a/b", "/w/web/app"}}},
 		{"cd ~ && ls src/a.py", nil},
 		{"ls a/b; cd $DIR && ls src/a.py", []cmdPath{{"a/b", "/w"}}},
+		// Known gap: a cd inside parentheses moves the directory for the
+		// segments after them, though the subshell ended.
+		{"(cd web && npm test) && pytest tests/a.py", []cmdPath{{"tests/a.py", "/w/web"}}},
+		// Known gap: a word holding @ is passed over even when it is a path
+		// (a package scope below node_modules, an image at 2x).
+		{"cat node_modules/@types/node/index.d.ts", nil},
+		{"cat Assets/icon@2x.png", nil},
 	} {
 		if got := pathWords(c.cmd, "/w"); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("pathWords(%q) = %v, want %v", c.cmd, got, c.want)
@@ -147,6 +154,12 @@ func TestCommandPaths(t *testing.T) {
 		// Known gap: a file the session names is a path wherever it is
 		// written, the output file of a tee included.
 		{[]step{{read: "/w/build.log"}, {cmd: "make test 2>&1 | tee build.log"}}, []string{"build.log"}},
+		// Known gap: the same holds for a cd inside parentheses, whose
+		// directory still applies after them: tests/a.py is read under web.
+		{[]step{{read: "/w/web/tests/a.py"}, {cmd: "(cd web && npm test) && pytest tests/a.py"}}, []string{"web/tests/a.py"}},
+		// Known gap: a branch whose first segment is a directory the session
+		// names is a path too.
+		{[]step{{read: "/w/docs/a.md"}, {cmd: "git checkout -b docs/update"}}, []string{"docs/update"}},
 	} {
 		s := newSession("/w")
 		var label []string
@@ -267,9 +280,69 @@ func TestFingerprint_AsTheTerminalShowsIt(t *testing.T) {
 		"Traceback (most recent call last):\n  File \"app.py\", line 3, in <module>\n    result = compute_total(orders, taxes, shipping, discounts)\nTypeError: unsupported operand type": "result compute_total(orders taxes shipping discounts",
 		// Known gap: a long notice after the error, at the cap, is picked.
 		"FAILED tests/test_a.py::test_x - assert left == right\nnpm notice New major version of npm available! 10.2.4 -> 11.0.0": "npm notice New major version of npm available <*>",
+		// Known gap: the closing line of a wrapper (a package manager's own
+		// notice after the script it ran) ranks at the cap like the error's
+		// sentence, and as the later line it wins. A passing run never
+		// prints it, so no baseline excludes it. The text is written as yarn
+		// 1 and tsc print it, not captured from a run.
+		"yarn run v1.22.19\n$ tsc\nsrc/index.ts(1,20): error TS2307: Cannot find module 'left-pad' or its corresponding type declarations.\nerror Command failed with exit code 2.\ninfo Visit https://yarnpkg.com/en/docs/cli/run for documentation about this command.\n": "info Visit <*> for documentation about this command",
 	} {
 		if _, tmpl := fp(out); tmpl != want {
 			t.Errorf("%q: template %q, want %q", out, tmpl, want)
+		}
+	}
+}
+
+// pytestCollectionError is a collection error as pytest prints it (pytest
+// 9.0.3 with no plugins, run on a test module that imports a module that
+// does not exist; the project's directory is shown as /w): the Hint line sits
+// between the ImportError line and the traceback.
+const pytestCollectionError = `============================= test session starts ==============================
+platform darwin -- Python 3.12.8, pytest-9.0.3, pluggy-1.6.0
+rootdir: /w
+collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+______________________ ERROR collecting tests/test_app.py ______________________
+ImportError while importing test module '/w/tests/test_app.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_app.py:1: in <module>
+    from app import main
+E   ModuleNotFoundError: No module named 'app'
+=========================== short test summary info ============================
+ERROR tests/test_app.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.04s ===============================
+`
+
+// pytestPass is the same project's passing run, as pytest prints it.
+const pytestPass = `============================= test session starts ==============================
+platform darwin -- Python 3.12.8, pytest-9.0.3, pluggy-1.6.0
+rootdir: /w
+collected 1 item
+
+tests/test_app.py .                                                      [100%]
+
+============================== 1 passed in 0.00s ===============================
+`
+
+// TestFingerprint_APytestCollectionError: known gap. The Hint line has nine
+// fixed words, ranked at the cap of six, and the line that names the cause
+// ("E   ModuleNotFoundError: No module named 'app'") has five, so the Hint
+// line is picked for every collection error, whatever its cause. A passing
+// run never prints it, so a baseline does not exclude it.
+func TestFingerprint_APytestCollectionError(t *testing.T) {
+	sig := ActSig{Class: trace.ActExec, Program: "pytest"}
+	b := Baseline{}
+	b.AddPassing(sig, pytestPass)
+	const hint = "Hint make sure your test <*> have valid Python names"
+	for name, base := range map[string]Baseline{"no baseline": nil, "the passing run's baseline": b} {
+		if _, tmpl := Fingerprint(sig, &trace.ResultStep{Failed: true, Output: pytestCollectionError}, base); tmpl != hint {
+			t.Errorf("%s: template %q, want %q", name, tmpl, hint)
 		}
 	}
 }

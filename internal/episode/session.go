@@ -199,6 +199,9 @@ func (s *session) evidence() known {
 // it is anchored (./, ../, /, ~) or the session has evidence for it: its
 // first directory, read where the command runs, is a directory the session
 // names elsewhere, or, for a bare file name, the session names that file.
+// A word with no evidence is dropped, not marked as unknown, so an act whose
+// words are all dropped names no path and nests in every target: a known gap,
+// pinned by a test.
 func (s *session) admits(w cmdPath, ev known) bool {
 	if anchored(w.word) {
 		return true
