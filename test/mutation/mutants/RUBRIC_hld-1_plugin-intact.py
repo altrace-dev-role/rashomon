@@ -102,13 +102,35 @@ m("B4 a lower layer overrides a higher one", P,
   "\t\t\tif _, decided := enabled[key]; !decided || true {\n",
   "TestRubricHLD1_FindPluginAHigherLayerDecides")
 m("B4 watch reads the user layer alone", "cmd/rashomon/watch.go",
-  "\tif p, err := install.FindPlugin(loc); err != nil {\n",
-  "\tif p, err := install.FindPlugin(settings.Locations{User: loc.User}); err != nil {\n",
+  "\tif p, err := guardPlugin(loc); err != nil {\n",
+  "\tif p, err := guardPlugin(settings.Locations{User: loc.User}); err != nil {\n",
   "TestRubricHLD1_PluginLayersWatchRefusesUnderAProjectEnabledPlugin")
 m("B4 purge reads the user layer alone", "cmd/rashomon/purge.go",
-  "\tp, err := install.FindPlugin(loc)\n",
-  "\tp, err := install.FindPlugin(settings.Locations{User: loc.User})\n",
+  "\tp, err := guardPlugin(loc)\n",
+  "\tp, err := guardPlugin(settings.Locations{User: loc.User})\n",
   "TestRubricHLD1_PluginLayersPurgeRefusesUnderAProjectEnabledPlugin")
+# watch and purge guard what applies in every directory, the one user settings
+# file and the one store. guardPlugin looks through every layer resolved for
+# the working directory and through the user layer alone, and returns the more
+# enabled answer: a project that switches the plugin off for itself leaves it
+# running in the rest. Each break lets watch install, or purge delete, in a
+# state where the plugin still records elsewhere.
+m("B4 the guards read the working directory's layers alone", "cmd/rashomon/pluginlocations.go",
+  "\teverywhere, err := install.FindPlugin(settings.Locations{User: loc.User})\n",
+  "\teverywhere, err := install.FindPlugin(loc)\n",
+  "TestRubricHLD1_PluginLayers")
+m("B4 the guards do not take the more enabled answer", "cmd/rashomon/pluginlocations.go",
+  "\tif enabledness(everywhere) > enabledness(here) {\n",
+  "\tif false {\n",
+  "TestRubricHLD1_PluginLayers")
+m("B4 an install that records does not outrank one that is enabled", "cmd/rashomon/pluginlocations.go",
+  "\tcase found.Live():\n\t\treturn 2\n",
+  "\tcase found.Live():\n\t\treturn 1\n",
+  "TestRubricHLD1_PluginLayersTheGuardsPreferTheInstallThatRecords")
+m("B4 an enabled install does not outrank one that is not", "cmd/rashomon/pluginlocations.go",
+  "\tcase found.Enabled:\n\t\treturn 1\n",
+  "\tcase found.Enabled:\n\t\treturn 0\n",
+  "TestRubricHLD1_PluginLayersAnEnabledInstallThatFiresNothingStopsPurgeOnly")
 m("B4 status's plugin line reads the user layer alone", "cmd/rashomon/main.go",
   "\tp, err := install.FindPlugin(loc)\n\tif err != nil {\n\t\tfmt.Fprintf(stdout, \"plugin: %s\\n\", statusUnreadable)\n",
   "\tp, err := install.FindPlugin(settings.Locations{User: loc.User})\n\tif err != nil {\n\t\tfmt.Fprintf(stdout, \"plugin: %s\\n\", statusUnreadable)\n",

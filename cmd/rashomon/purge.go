@@ -226,13 +226,16 @@ func confirmedWorkTree(recorded, top string) bool {
 // refuseUnderEnabledPlugin refuses while the rashomon plugin is enabled: its
 // next hook would treat the missing store as a first run and create it
 // again. enabledPlugins is read, never written, from every layer resolved for
-// the working directory: a plugin the project enables runs there too.
+// the working directory -- a plugin the project enables runs there too -- and
+// from the user layer alone: the one store is shared by every directory, and
+// a project that switches the plugin off for itself leaves it running in the
+// rest.
 func refuseUnderEnabledPlugin() error {
 	loc, err := pluginLocations()
 	if err != nil {
 		return err
 	}
-	p, err := install.FindPlugin(loc)
+	p, err := guardPlugin(loc)
 	if err != nil {
 		return fmt.Errorf("reading the plugin install: %w; nothing was removed", err)
 	}

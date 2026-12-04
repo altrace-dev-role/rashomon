@@ -338,7 +338,7 @@ func refuseUnrunnable(loc settings.Locations) error {
 	// standsDown cannot save this arrangement -- it stands down on an
 	// install-id MISMATCH, and a plugin invocation names no id to mismatch
 	// against, so both origins would record every tool call.
-	if p, err := install.FindPlugin(loc); err != nil {
+	if p, err := guardPlugin(loc); err != nil {
 		return err
 	} else if p != nil && p.Live() {
 		return fmt.Errorf("the %s plugin is enabled and already provides these hook entries (%s); "+
