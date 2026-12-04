@@ -6,7 +6,7 @@ It is updated at every task close with the task id, the acceptance id, the code 
 the live evidence seq. The plan's prose does not change when a row moves; this file does.
 
 Status log (newest first):
-- 2026-11-19 11:2x: the T2 harness enters main in local commits as the files below, brought from a working branch; each line gives the path under `test/live/autosteer/`, the first 16 hex digits of the sha256 of the file as committed, and its source.
+- 2026-12-04: the T2 harness enters main in pull request 342 as the files below, brought from a working branch on 2026-11-19; each line gives the path under `test/live/autosteer/`, the first 16 hex digits of the sha256 of the file as committed, and its source.
   - judge/done.py 4d947add84de90c5, the done-flag judge draft kept under docs-out (not in git), with an eligible-folder allow-list and parameters for the skip prefix and the role pattern added
   - judge/test_done.py 919631a320219b1b, the tests for the draft above, with synthetic folder names and role codes and a test for each refusal
   - memsample.sh 4d67d89a325512d2, branch as/m2-t2 at b59948dc, untracked there, byte for byte
@@ -17,7 +17,7 @@ Status log (newest first):
   - t2/flags.py ffed2b31835793ad, branch as/m2-t2 at b59948dc, untracked there, byte for byte
   - t2/graph.json f5681815397cf20e, branch as/m2-t2 at b59948dc, untracked there, byte for byte
   - t2/j1live/claude-tmux.sh bda8f526f3f78b73, branch as/m2-t2 at b59948dc, untracked there, byte for byte
-  - t2/j1live/drive.py e3246de2ae0d5c13, branch as/m2-t2 at b59948dc, untracked there, byte for byte
+  - t2/j1live/drive.py 158a441b05bb0b74, branch as/m2-t2 at b59948dc, untracked there (e3246de2ae0d5c13 there), then changed in pull request 342 so that env.sh is removed on every exit the program can see
   - t2/j1live/j1live.sh 999ed79b4734c070, branch as/m2-t2 at b59948dc, untracked there, byte for byte
   - t2/j1live/prompt.txt 6111b53a29e8ded2, branch as/m2-t2 at b59948dc, untracked there, byte for byte
   - t2/j1live/read.py 29746c1af1495c4f, branch as/m2-t2 at b59948dc, untracked there, byte for byte

@@ -29,11 +29,12 @@ Abort: an unknown dialog; a third plan dialog; a permission prompt before the ac
 the model not working; the transcript estimate over 0.40 USD (cap 0.50; main-model requests only, Sonnet 5 list
 prices, the same arithmetic as read.py's usd()); 900 s wall clock.
 Writes RK_RUN_DIR/j1/: argv.json, env-names.txt, launch.sh, pane-NNN.txt (each distinct capture), steps.tsv,
-drive.log, claude-exit (written by launch.sh). env.sh (mode 600, the full environment) is removed at the end.
+drive.log, claude-exit (written by launch.sh). env.sh (mode 600, the full environment) is removed on every exit this
+program can see: the normal end, an abort, an uncaught exception, SIGINT, SIGTERM and SIGHUP. A SIGKILL leaves it.
 Prints one JSON result line (run.sh saves it as result.json). Exit 0 when the plan sequence completed, 1 on an
 abort, 2 on a usage error.
 """
-import glob, json, os, re, shlex, subprocess, sys, time
+import atexit, glob, json, os, re, shlex, signal, subprocess, sys, time
 
 FLAGS = {"-p": "prompt", "--model": "model", "--session-id": "sid", "--allowedTools": "tools",
          "--permission-mode": "mode", "--max-turns": "max_turns", "--max-budget-usd": "budget",
@@ -106,7 +107,27 @@ def step(kind, action, detail=""):
 SKIP = {"TERM", "TMUX", "TMUX_PANE", "COLUMNS", "LINES", "PWD", "OLDPWD", "SHLVL", "_"}
 names = sorted(k for k in os.environ if k not in SKIP and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", k))
 envsh = os.path.join(J, "env.sh")
+
+
+def drop_envsh():
+    try:
+        os.remove(envsh)
+    except FileNotFoundError:
+        pass
+
+
+def on_signal(signum, frame):
+    sys.exit(128 + signum)
+
+
+# env.sh holds every variable of the launching shell, so it must not outlive this program. atexit runs on a normal
+# end, on sys.exit and on an uncaught exception (SIGINT among them), and not on SIGTERM or SIGHUP, whose default ends
+# the interpreter at once; both become a sys.exit here. It is registered after the exclusive create, so this program
+# removes only a file it made itself.
+for signum in (signal.SIGTERM, signal.SIGHUP):
+    signal.signal(signum, on_signal)
 fd = os.open(envsh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+atexit.register(drop_envsh)
 with os.fdopen(fd, "w") as f:
     for k in names:
         f.write("export %s=%s\n" % (k, shlex.quote(os.environ[k])))
@@ -427,7 +448,7 @@ if s is not None:
         f.write("# %s elapsed %.1f\n%s" % (utc(), time.time() - T0, s))
 tm("kill-server")
 step("end", "kill-server", "claude-exit %s" % (open(EXITF).read().strip() if os.path.exists(EXITF) else "absent"))
-os.remove(envsh)
+drop_envsh()
 recs = records()
 cost, nmsg, models = usd(recs)
 ids, res = exits(recs)
