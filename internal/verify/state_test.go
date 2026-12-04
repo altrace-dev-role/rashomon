@@ -170,6 +170,10 @@ func TestVER65c_TurnSummaryRowsFollowTheTable(t *testing.T) {
 		// failed run with no covered write after it is always read (ruling 17;
 		// ruling 183 (b); LineRows).
 		{"an untrusted gate's red is read, not owed", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Red}}}, TurnCounts{Writes: 2}, RowRed},
+		// The case above carries no cap without the red rule as well (its gate
+		// is not learned, readsAdvisory); this one carries none only by it.
+		{"a learned gate's red on the turn carries no cap", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Red, Source: sourceLearned}}}, TurnCounts{Writes: 2}, RowRed},
+		{"a learned gate's green after the write keeps the cap", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Green, Source: sourceLearned, LastGreen: &RunRef{Seq: 9}}}}, TurnCounts{Writes: 1}, RowUnverified},
 		{"no write, a green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}}, TurnCounts{GateRuns: 1}, RowRanOnly},
 		{"unnamed write after the green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}}, TurnCounts{Writes: 1, UnnamedWriteSeq: 12}, RowUnnamedWrite},
 		{"unnamed write before the green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}, RecordGreen: true}, TurnCounts{Writes: 1, UnnamedWriteSeq: 7}, RowVerified},
@@ -198,11 +202,14 @@ func TestVER65c_TurnSummaryRowsFollowTheTable(t *testing.T) {
 			wantSentence = sentenceRecordingIncomplete
 		case "all green, no record-green point":
 			wantSentence = "1 record finding(s) in this turn"
-		case "an untrusted gate's red is read, not owed":
-			// No gate is required, so the row is read from gates nobody
-			// owes (Advisory, D38).
+		case "a learned gate's green after the write keeps the cap":
+			// No gate is required, so the green is read from gates nobody
+			// owes and does not verify (Advisory, D38): the cap's word stays
+			// on a green (ruling 189 item 3).
 			wantSentence = sentenceAdvisoryOnly
 		}
+		// A red row never carries "advisory only", owed or not (ruling 189
+		// item 3): the two red cases fall to the empty default.
 		if got.Sentence != wantSentence {
 			t.Errorf("%s: sentence %q, want %q", c.name, got.Sentence, wantSentence)
 		}

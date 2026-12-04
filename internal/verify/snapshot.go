@@ -480,6 +480,15 @@ func (g *GateState) EditSeq() int64 {
 	return g.editSeq
 }
 
+// OffTurn reports whether no call of the Stop's turn ran in g's project
+// (offTurn, card F2): the rows LineRows reads off the turn are a red and one
+// not run since an edit at its root (S5), and recap's S5 clause speaks of the
+// second alone, so a row the turn touched keeps its own words. False on a row
+// read back from a record, and before the Stop.
+func (g *GateState) OffTurn() bool {
+	return g.offTurn
+}
+
 // heldBind is whether the gate is green with its bind held (boundHeld): a
 // path of its green run's tree moved, the check by file state would speak
 // for it, and the run's call moved listed files or kept no digest before it

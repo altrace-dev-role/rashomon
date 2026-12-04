@@ -230,15 +230,16 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	snap := evaluate(run, idx, sp, in.Key, in.Inferred, in.Root, pt, now, &c)
 	pinRequired(&snap, in.Required)
 	counted := c
-	if in.Required != nil {
-		// The pins moved Required, which role reads, so the field and the
-		// flag are set again, before markTurn as evaluate sets them.
-		settle(&snap, run, &c)
+	projects := turnProjects(run, in.PromptID, pt.Seq)
+	if resettle(&snap, in.Required != nil, projects) {
+		// The pins moved Required, which role reads, or a row owes nothing
+		// off the turn: the field and the flag are set again, before
+		// markTurn as evaluate sets them.
+		settle(&snap, run, &c, projects)
 	}
 	if snap.Recording != Complete {
 		counted.runs, counted.writes, counted.unnamed, counted.rewritten, _ = classifyWith(run, pickExecutions(run))
 	}
-	projects := turnProjects(run, in.PromptID, pt.Seq)
 	if snap.Recording == Complete {
 		markTurn(snap.Gates, projects)
 	}
@@ -363,10 +364,11 @@ func pendingView(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point,
 	var c classified
 	snap := evaluate(run, idx, sp, in.Key, &inf, in.Root, pt, now, &c)
 	pinRequired(&snap, in.Required)
-	if in.Required != nil {
-		settle(&snap, run, &c)
+	projects := turnProjects(run, in.PromptID, pt.Seq)
+	if resettle(&snap, in.Required != nil, projects) {
+		settle(&snap, run, &c, projects)
 	}
-	markTurn(snap.Gates, turnProjects(run, in.PromptID, pt.Seq))
+	markTurn(snap.Gates, projects)
 	turn := countTurn(run, c, in.PromptID, pt.Seq, gateRoots(&snap))
 	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx}
@@ -393,18 +395,28 @@ func pinRequired(snap *Snapshot, pins map[string]bool) {
 // included (recordGreenOf): the one place both are set (step 1, my 7:03 PM
 // 12-02 item 5), by evaluate and again by EvaluateStop and pendingView after
 // pinRequired. It runs before markTurn, so the flag reads every gate,
-// whichever turn ran it: the flag stays where it was set and is repaired in
+// whichever turn ran it, but one that owes nothing in a project no call of
+// the turn ran in (quietOff over projects, the turn's; evaluate passes nil,
+// which leaves none out): the flag stays where it was set and is repaired in
 // what it reads (the pm's 4:29 PM 12-02 item 6, on the director's review of
-// A5). An incomplete recording classified nothing: its field holds the word
-// incomplete and its flag is false.
-func settle(snap *Snapshot, run *store.Run, c *classified) {
+// A5; ruling 190 item 4). An incomplete recording classified nothing: its
+// field holds the word incomplete and its flag is false, before any row is
+// read, so a write the record lost holds it.
+func settle(snap *Snapshot, run *store.Run, c *classified, projects []string) {
 	if snap.Recording != Complete {
 		snap.written = writtenSet{unknown: WrittenIncomplete}
 		snap.RecordGreen, snap.RecordGreenAtSeq = false, nil
 		return
 	}
 	snap.written = writtenOf(run, snap.Gates, c.writes, c.unnamed, snap.Point.Seq)
-	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap)
+	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap, projects)
+}
+
+// resettle reports whether the Stop sets the field and the flag again over
+// projects, the turn's: where the pins moved Required, which role reads, or
+// where a row quietOff leaves out stands, which evaluate's nil read.
+func resettle(snap *Snapshot, pinned bool, projects []string) bool {
+	return pinned || slices.ContainsFunc(snap.Gates, func(g GateState) bool { return quietOff(&g, projects) })
 }
 
 // programs maps each gate to the program of the run its LastRun names, found

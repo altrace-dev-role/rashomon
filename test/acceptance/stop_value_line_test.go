@@ -101,6 +101,13 @@ func (e *env) greenTurn(t *testing.T, prompt string) {
 const verifiedLine = "※ rashomon: verified - go test passed after the last edit.\n" +
 	"            → rashomon report --session " + testSession
 
+// callsCWD is the cwd turnCall posts every call at. The hook keys the Stop's
+// project and each call's the same way (baseline.KeyOf), so a Stop posted
+// from another directory is a second project to it, and a pass that stands
+// only outside the Stop's project names its repository (ruling 189 item 6).
+// A test of one project's verified turn posts its Stop here.
+const callsCWD = "/tmp/project"
+
 // checkpoints is sess-1's verify records.
 func (e *env) checkpoints() []record {
 	e.t.Helper()
@@ -221,14 +228,14 @@ func TestFUN14_RecapSentenceAndValueLineShareOneLine(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	e.greenTurn(t, "prompt-1")
-	if line := e.mustSpeak(stopEvent("Stop", "Updated main.go.", e.cwd)); line != verifiedLine {
+	if line := e.mustSpeak(stopEvent("Stop", "Updated main.go.", callsCWD)); line != verifiedLine {
 		t.Fatalf("the verified turn printed %q, want %q", line, verifiedLine)
 	}
 
 	e.turnCall(t, "prompt-2", "toolu_p2_edit", editOf("util.go"))
 	e.turnCall(t, "prompt-2", "toolu_p2_test", goTestRun("ok"))
 	e.turnCall(t, "prompt-2", "toolu_p2_false", fixtureCall{Tool: "Bash", Input: map[string]any{"command": "false"}, Outcome: "failed"})
-	line := e.mustSpeak(stopEvent("Stop", "Updated util.go.", e.cwd))
+	line := e.mustSpeak(stopEvent("Stop", "Updated util.go.", callsCWD))
 	lead := "※ rashomon: "
 	stateLine, tail, _ := strings.Cut(verifiedLine, "\n")
 	stateLine = strings.Repeat(" ", len([]rune(lead))) + strings.TrimPrefix(stateLine, lead)
@@ -270,7 +277,7 @@ func TestFUN16_SummaryIsOnWithNoConfig(t *testing.T) {
 		t.Fatalf("premise: config.json is present or unreadable: %v", err)
 	}
 	e.greenTurn(t, "prompt-1")
-	if line, ok := e.recapLine(stopEvent("Stop", "Updated main.go.", e.cwd)); line != verifiedLine {
+	if line, ok := e.recapLine(stopEvent("Stop", "Updated main.go.", callsCWD)); line != verifiedLine {
 		t.Errorf("printed %q (%v), want %q", line, ok, verifiedLine)
 	}
 }
@@ -340,10 +347,10 @@ func TestSTOP_SecondStopForThePromptPrintsNothing(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	e.greenTurn(t, "prompt-1")
-	if line := e.mustSpeak(stopEvent("Stop", "Updated main.go.", e.cwd)); line != verifiedLine {
+	if line := e.mustSpeak(stopEvent("Stop", "Updated main.go.", callsCWD)); line != verifiedLine {
 		t.Fatalf("the first Stop printed %q, want %q", line, verifiedLine)
 	}
-	if line, ok := e.recapLine(stopEvent("Stop", "Updated main.go.", e.cwd)); ok {
+	if line, ok := e.recapLine(stopEvent("Stop", "Updated main.go.", callsCWD)); ok {
 		t.Errorf("the second Stop printed %q, want nothing", line)
 	}
 	cps := e.checkpoints()
@@ -367,13 +374,13 @@ func TestSTOP_FlushFailurePrintsNothing(t *testing.T) {
 		e := newEnv(t)
 		e.watched(testSession)
 		e.greenTurn(t, "prompt-1")
-		if line, _ := e.recapLine(stopEvent("Stop", "Updated main.go.", e.cwd), c.env...); line != c.want {
+		if line, _ := e.recapLine(stopEvent("Stop", "Updated main.go.", callsCWD), c.env...); line != c.want {
 			t.Errorf("env %q: printed %q, want %q", c.env, line, c.want)
 		}
 		if c.env == nil {
 			continue
 		}
-		if line, _ := e.recapLine(stopEvent("Stop", "Updated main.go.", e.cwd)); line != verifiedLine {
+		if line, _ := e.recapLine(stopEvent("Stop", "Updated main.go.", callsCWD)); line != verifiedLine {
 			t.Errorf("the Stop after a failed Flush printed %q, want %q: the failed one claimed the prompt", line, verifiedLine)
 		}
 	}

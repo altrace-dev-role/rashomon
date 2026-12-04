@@ -15,8 +15,10 @@ import (
 // line the person reads, and holds the rule the verify table holds
 // (TestS1_TheFlagAndTheLineGiveOneAnswer): the flag and the line give one
 // answer, except where the flag is false only for an earlier turn's cause
-// that is not a red, in a repository the turn did not write in (C, F and,
-// until commit 2's S5, D), whose line names neither other repository. The
+// that is not a red, in a repository the turn did not write in (C and F),
+// whose line names neither other repository. D was such an exception until
+// commit 2's S5 and now leads: its line names the repository and is not
+// verified (ruling 185 item 3, ruling 183 item 5). The
 // sibling repository plays lib where a check is known there; bare-repo, a
 // work tree with no manifest, plays it where none is.
 func TestS1Measure_TheStoredFlagBesideTheLine(t *testing.T) {
@@ -51,7 +53,7 @@ func TestS1Measure_TheStoredFlagBesideTheLine(t *testing.T) {
 			arrange: func(x *vrFx) { x.edit("s", x.sibling+"/app/core.py"); sibFail(x); later(x) }},
 		{name: "C-earlier-turn-masked-row-in-lib", exception: true,
 			arrange: func(x *vrFx) { x.siblingRun("s", ""); later(x) }},
-		{name: "D-earlier-turn-row-in-lib-stale-after-an-edit", exception: true,
+		{name: "D-earlier-turn-row-in-lib-stale-after-an-edit", names: "sibling-repo",
 			arrange: func(x *vrFx) { sibRun(x, vrPass); x.edit("s", x.sibling+"/app/core.py"); later(x) }},
 		{name: "E-turn-wrote-where-no-check-is-known-no-row-off-the-turn", names: "bare-repo", unchecked: true, files: "2 files edited; ",
 			arrange: func(x *vrFx) { x.edit("s", bare(x)+"/notes.txt"); homeTurn(x) }},

@@ -51,9 +51,9 @@ func s1Stop(t *testing.T, r *store.Run, pins map[string]bool) (Snapshot, *classi
 	v := EvaluateStop(r, nil, nil, pt, time.Time{}, StopInput{Key: dgKey, Required: pins})
 	var c classified
 	snap := evaluate(r, nil, nil, dgKey, nil, "", pt, time.Time{}, &c)
-	if pins != nil {
-		pinRequired(&snap, pins)
-		settle(&snap, r, &c)
+	pinRequired(&snap, pins)
+	if projects := turnProjects(r, "", pt.Seq); resettle(&snap, pins != nil, projects) {
+		settle(&snap, r, &c, projects)
 	}
 	if fmt.Sprint(snap.written) != fmt.Sprint(v.Snap.written) || snap.RecordGreen != v.Snap.RecordGreen {
 		t.Fatalf("EvaluateStop's field %+v flag %v, the steps' %+v flag %v", v.Snap.written, v.Snap.RecordGreen,

@@ -432,9 +432,12 @@ func rowSentence(v verify.StopView, k int, short bool, step int) string {
 	case verify.RowVerified:
 		// The row is read only where the green runs follow the last edit, so
 		// "verified" says it; a run with other arguments takes the columns
-		// "after the last edit" held (GATE-BIND1, D-c).
+		// "after the last edit" held (GATE-BIND1, D-c). Greens that all stand
+		// in one other repository name it (verifiedWhere, T13's words).
 		greens, other := t.passed(k)
-		if !other {
+		if w := t.verifiedWhere(v); !other && w != "" {
+			greens += w
+		} else if !other {
 			greens += " after the last edit"
 		}
 		return "verified - " + greens + t.fromOutput()
@@ -487,8 +490,10 @@ func (t gateSet) red(v verify.StopView, files string, k int) string {
 	return s + also
 }
 
-// unverified is the unverified row's sentence: a gate not run after the last
-// edit beside the greens, or none run; with no write, a run that checked
+// unverified is the unverified row's sentence: an earlier turn's edit in a
+// repository the turn did not touch, not run since, leading the turn's greens
+// (S5, earlierEdit); a gate not run after the last edit beside the greens, or
+// none run; with no write, a run that checked
 // nothing or only part of the project; with writes, a run after the last
 // edit that checked nothing, where no gate is green; and, under the advisory
 // cap, greens alone, which are not established gates (D38).
@@ -507,9 +512,9 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 		// out, so "0 files edited" would be the false line.
 		return filesEdited(v.Turn.FilesEdited()) + "; no test or build is known for " + where + " yet"
 	}
-	g := t.first(verify.Stale)
-	if g == nil {
-		g = t.first(verify.Absent)
+	g := t.notRun(v)
+	if s := t.earlierEdit(v, g, k, files); s != "" {
+		return s
 	}
 	if g != nil && g.Reason == verify.TreeChangedReason {
 		// The gate ran after every edit the record names, and files it
@@ -567,6 +572,64 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 		return files + ", " + t.name(g) + " not run after the last edit"
 	}
 	return files + ", no test or build run after the last edit"
+}
+
+// notRun is the gate the unverified row leads with: the first stale gate,
+// else the first absent one; a gate S5 speaks of (sinceEarlier) goes after
+// every other, so an earlier turn's row never leaves a not-run row of the
+// turn's own off the line. With no such gate the choice is the one before S5.
+func (t gateSet) notRun(v verify.StopView) *verify.GateState {
+	var earlier *verify.GateState
+	for _, s := range []verify.State{verify.Stale, verify.Absent} {
+		for i := range t.gates {
+			switch g := &t.gates[i]; {
+			case g.State != s:
+			case !sinceEarlier(v, g):
+				return g
+			case earlier == nil:
+				earlier = g
+			}
+		}
+	}
+	return earlier
+}
+
+// sinceEarlier reports whether g is the row S5 speaks of (case D of ruling
+// 185 item 3): off the turn (OffTurn, card F2) and not run since a named edit
+// at its root (NotRunSinceEdit, the predicate LineRows reads it by), that edit
+// before the turn's first seq, so "since an edit in an earlier turn" is the
+// record's. A row the turn touched keeps its own words.
+func sinceEarlier(v verify.StopView, g *verify.GateState) bool {
+	return g.OffTurn() && g.NotRunSinceEdit() && g.LastWrite.Seq < thisTurn(v)
+}
+
+// earlierEdit is S5's line (send-41 line 36, ruling 183 item 5, ruling 189
+// item 9) where g is a row it speaks of, else "": "<gate> has not run[ in
+// <place>] since an edit in an earlier turn (call <edit>)" leads, the start
+// repository in the usual words and another by name (item (s)), the call the
+// last edit the gate has not run since (LastWrite); then the turn's greens,
+// each call's group with its own place (when) and call, as S3 and S4 put
+// them; the count of files edited leads where the turn wrote.
+func (t gateSet) earlierEdit(v verify.StopView, g *verify.GateState, k int, files string) string {
+	if g == nil || !sinceEarlier(v, g) {
+		return ""
+	}
+	in := ""
+	if p := t.place(g.Root()); p != "" {
+		in = " in " + p
+	}
+	parts := []string{t.name(g) + " has not run" + in + " since an edit in an earlier turn (call " + strconv.FormatInt(g.LastWrite.Seq, 10) + ")"}
+	for _, group := range t.byCall() {
+		if greens, _ := group.passedFramed(k); greens != "" {
+			where, _ := group.when(v, &group.gates[0])
+			parts = append(parts, greens+where+" (call "+group.greenSeq()+")"+group.fromOutput())
+		}
+	}
+	s := strings.Join(parts, "; ")
+	if v.Turn.Writes > 0 {
+		s = files + "; " + s
+	}
+	return s
 }
 
 // unnamedWrite is the sentence of the row a write the record cannot name
@@ -661,6 +724,38 @@ func elsewhere(v verify.StopView, g *verify.GateState, seq int64, p string) (str
 		return " in " + p + " after the last edit there", false
 	}
 	return " in " + p + " in this turn", false
+}
+
+// verifiedWhere is the verified row's place where every green the line names
+// stands in one repository other than the snapshot's, by item (s) and T13's
+// ruled words (ruling 189 item 6): elsewhere's phrase, " in p after the last
+// edit there" where the record places an edit there. It is returned only
+// where elsewhere reads the same for each green, so the phrase is true of
+// every run it speaks of. "" where a green is the snapshot's own, greens
+// stand in two repositories, or their phrases differ: the row keeps the
+// usual words, which name no repository (a mixed form is not ruled).
+func (t gateSet) verifiedWhere(v verify.StopView) string {
+	where := ""
+	for i := range t.gates {
+		g := &t.gates[i]
+		if g.State != verify.Green {
+			continue
+		}
+		p := t.place(g.Root())
+		if p == "" {
+			return ""
+		}
+		var seq int64
+		if g.LastRun != nil {
+			seq = g.LastRun.Seq
+		}
+		phrase, _ := elsewhere(v, g, seq, p)
+		if where != "" && phrase != where {
+			return ""
+		}
+		where = phrase
+	}
+	return where
 }
 
 // filesEdited is the count slot with its noun in number (D88).

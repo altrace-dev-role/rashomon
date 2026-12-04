@@ -321,7 +321,9 @@ func TestVER46_RequiredFollowsTheIndex(t *testing.T) {
 	t.Run("e3: an advisory red is never hidden", func(t *testing.T) {
 		snap := eval(runOf(t, edit(1, "pkg/a.go"), gateCall(2, "go-vet", store.ExecFailed)), index(nowMS, 1))
 		wantNoGreen(t, snap)
-		wantRow(t, snap, TurnCounts{Writes: 1, GateRuns: 1}, RowRed, sentenceAdvisoryOnly)
+		// The row stays red; the cap's word is a green's, never a red's
+		// (ruling 189 item 3). e2 and g keep it on their greens.
+		wantRow(t, snap, TurnCounts{Writes: 1, GateRuns: 1}, RowRed, "")
 	})
 	t.Run("g: an advisory green with no write ran only", func(t *testing.T) {
 		snap := eval(runOf(t, gateCall(1, "go-vet", store.ExecOK)), index(nowMS, 1))

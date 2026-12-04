@@ -21,10 +21,9 @@ import (
 // and no run. Turn 2 is a sibling edit and the sibling's pytest passing, every
 // acting call of turn 2 in the sibling (T44, both histories). The second Stop
 // stores the record as not green (pinned: holds today). Its line carries the
-// clause that the home check has not run since an edit in an earlier turn,
-// names the home repository, and does not open with "verified" (FAILS today,
-// derived). The clause's words are not ruled, so the row asserts the two
-// things the table states: the line names home-repo and does not say verified.
+// clause that the home check has not run since an edit in an earlier turn, in
+// the usual words, by item (s), then the sibling's pass by name, and does not
+// say "verified". The row asserts the ruled form whole (vrT44Form).
 func TestVR_T44_EarlierTurnHomeEditsThenASiblingPass(t *testing.T) {
 	vrHistories(t, func(t *testing.T, h vrHistory) {
 		x := vrArrangedHome(t, h)
@@ -45,11 +44,17 @@ func TestVR_T44_EarlierTurnHomeEditsThenASiblingPass(t *testing.T) {
 			t.Errorf("history %q: the stored record is green with three home edits never run", h)
 		}
 		vrNotVerified(t, line, "home edits of an earlier turn, a sibling pass now")
-		if !strings.Contains(line, "home-repo") {
-			t.Errorf("history %q: the end line does not name the home repository (home-repo), whose edits no run followed; line:\n%s", h, line)
+		if !strings.Contains(line, vrT44Form) {
+			t.Errorf("history %q: the end line does not carry the ruled form, the home check in the usual words and the sibling's pass by name; want %q in line:\n%s", h, vrT44Form, line)
 		}
 	})
 }
+
+// vrT44Form is T44's line as ruled, by item (s): the repository the session
+// started in reads in the usual words and the other by name, the not-run one
+// first. The line goes on with the pass's own provenance clause, which the
+// form does not fix.
+const vrT44Form = "1 file edited; pytest has not run since an edit in an earlier turn (call 7); python -m pytest passed in '.../sibling-repo' after the last edit there (call 14)"
 
 // vrLaterHomeTurn is the later turn of T51 and T52: a home edit, then the bare
 // home pytest passing.

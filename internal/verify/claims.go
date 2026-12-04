@@ -498,6 +498,11 @@ func RequiredNotGreen(gates []GateState) bool {
 // only where the session wrote a relevant file (WroteRelevant), which every
 // gate counted, and at Stop only on a turn the main agent acted in
 // (turnActed). A claim of a gate's own kind still reads it absent.
+//
+// The stored flag reads the same predicate off the turn (quietOff, ruling 190
+// item 4): a check is owed by a write, so with no write at its root and no
+// run, such a row owes nothing there. Keyed on those facts, never on the
+// reason word alone: a learned family's empty_run is a run (gates.go).
 func owesNothing(g *GateState) bool {
 	return g.State == Absent && g.LastRun == nil && g.WritesSinceGreen == 0 && g.UnknownTarget == 0
 }

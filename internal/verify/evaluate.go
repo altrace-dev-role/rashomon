@@ -146,7 +146,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 		snap.Notes = []string{}
 	}
 	if snap.Recording != Complete {
-		settle(&snap, run, c)
+		settle(&snap, run, c, nil)
 		return snap
 	}
 	picked := pickExecutions(run)
@@ -158,7 +158,8 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	learned := indexLearned(idx, nowMS)
 	c.learned = learned
 	for i := range snap.Gates {
-		snap.Gates[i].Required = !learned || idx.Required(snap.Gates[i].Family, nowMS)
+		g := &snap.Gates[i]
+		g.Required = !learned || g.otherRoot(snap.ProjectRoot) || idx.Required(g.Family, nowMS)
 	}
 	dgs := declaredGates(sp, key, snap.ProjectRoot)
 	var pending []declaredGate
@@ -208,7 +209,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	snap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)
 	narrow(&snap, run, writes, unnamed, at)
 	snap.SpecVerdicts = ruleVerdicts(sp, run, picked, c, &snap, sp != nil && wroteIn(writes, at))
-	settle(&snap, run, c)
+	settle(&snap, run, c, nil)
 	return snap
 }
 
@@ -249,6 +250,19 @@ func pendingJoins(s GateState) bool {
 		return s.ran
 	}
 	return false
+}
+
+// otherRoot reports whether g's root is set and is not root, the snapshot's
+// project (P2, ruling 190 item 2): such a row reads the fail-closed prior,
+// required, whatever the index holds. The index is the start repository's,
+// and a family is a runner and a location digest that names no repository,
+// so the start repository's history says nothing of another's gate: read
+// from it, a sibling's pass was advisory where it was learned at home and
+// verified where it was not (T14). A row with no root keeps the index's
+// reading. Its limit is step 2's: another repository's own history,
+// specification and inferred command are not read.
+func (g *GateState) otherRoot(root string) bool {
+	return g.root != "" && g.root != root
 }
 
 // indexLearned reports whether idx requires any family at nowMS (D38). An
@@ -325,12 +339,18 @@ func recordFindings(snap *Snapshot) int {
 // 4:29 PM 12-02 item 6): it is false where the written field is open, a
 // counted write no counting row covers (written.open), and where a row role
 // counts is not green, a failed row that is not required among them (the
-// director's 7:33 PM 12-02 item 1; countingNotGreen).
-func recordGreenOf(snap *Snapshot) (bool, *int64) {
-	if snap.written.open() || countingNotGreen(snap.Gates) {
+// director's 7:33 PM 12-02 item 1; countingNotGreen). A row that owes
+// nothing where no call of the turn ran (quietOff over projects, the turn's;
+// nil leaves none out) is read by neither half (ruling 190 item 4).
+func recordGreenOf(snap *Snapshot, projects []string) (bool, *int64) {
+	if snap.written.open() || countingNotGreen(snap.Gates, projects) {
 		return false, nil
 	}
-	return recordGreen(snap.Gates, recordFindings(snap))
+	gates := snap.Gates
+	if slices.ContainsFunc(gates, func(g GateState) bool { return quietOff(&g, projects) }) {
+		gates = slices.DeleteFunc(slices.Clone(gates), func(g GateState) bool { return quietOff(&g, projects) })
+	}
+	return recordGreen(gates, recordFindings(snap))
 }
 
 // recordGreen is whether the record backs a "done" at the point (D36): no
@@ -581,10 +601,15 @@ func rowFor(s State) Row {
 	return RowUnknown
 }
 
-// Advisory reports whether no gate in gates is required, so the learned
-// gates are read as advisory (D38).
+// Advisory reports whether no gate in gates that is on the turn is required,
+// so the learned gates are read as advisory (D38). A row off the turn (offTurn,
+// card F2) is read by no turn gate and names no part of the line, so its
+// Required does not decide the cap (ruling 190 item 2): read over every row, a
+// required gate in a repository no call of the turn touched, which P2 makes of
+// every row elsewhere, took the line from a turn of advisory gates (T84's
+// mirror). offTurn is set at Stop only, so every other reader reads every row.
 func Advisory(gates []GateState) bool {
-	return !slices.ContainsFunc(gates, func(g GateState) bool { return g.Required })
+	return !slices.ContainsFunc(gates, func(g GateState) bool { return g.Required && !g.offTurn })
 }
 
 // TurnGate reports whether g is a turn gate as TurnSummary reads one: a
@@ -596,16 +621,32 @@ func TurnGate(g GateState, advisory bool) bool {
 	return !g.offTurn && (g.Required || advisory && g.Source == sourceLearned)
 }
 
+// readsAdvisory reports whether lines hold a gate the cap reads as advisory:
+// on the turn, learned and not required, which TurnGate admits only where
+// Advisory holds. With none, no gate the line names is advisory and the row
+// carries no "advisory only": a turn whose rows all stand off it reads
+// Advisory true over no row (ruling 190 item 2), and S1's no-check words, or
+// an earlier turn's red, would print the cap of a green they do not name.
+func readsAdvisory(lines []GateState) bool {
+	return slices.ContainsFunc(lines, func(g GateState) bool {
+		return !g.offTurn && !g.Required && g.Source == sourceLearned
+	})
+}
+
 // LineRows reports, for each gate of gates in order, whether the end line
 // reads it (ruling 185 item 2, on my send-42's predicate): a turn gate
 // (TurnGate); a row role counts (gateRole) that is not green and that a call
-// of the turn ran in the project of (on the turn, card F2); and a counted red
-// row wherever it stands (ruling 183 (b)). TurnSummary reads its row and its
-// record-green point over these rows, and recap's turnGates names the same
-// ones, so no lead picker reads another set. The stored flag reads every row
-// (recordGreenOf); the two differ only where the flag is false for an earlier
-// turn's cause that is not a red, in a repository the turn did not write in
-// (ruling 185 item 3, TestS1_TheFlagAndTheLineGiveOneAnswer). O(G x R).
+// of the turn ran in the project of (on the turn, card F2); a counted red
+// row wherever it stands (ruling 183 (b)); and a counted row off the turn
+// that has not run since a named edit at its root (NotRunSinceEdit, S5: case D of
+// ruling 185 item 3, which then leads the line). TurnSummary reads its row
+// and its record-green point over these rows, and recap's turnGates names
+// the same ones, so no lead picker reads another set. The stored flag reads
+// every row (recordGreenOf); the two differ only where the flag is false for
+// an earlier turn's cause that is neither a red nor an edit not run since,
+// in a repository the turn did not write in: a masked, backgrounded or
+// unknown run (case C) or a written entry with no row (case F)
+// (TestS1_TheFlagAndTheLineGiveOneAnswer). O(G x R).
 func LineRows(gates []GateState) []bool {
 	advisory := Advisory(gates)
 	owed := owedRoots(gates)
@@ -617,10 +658,22 @@ func LineRows(gates []GateState) []bool {
 			rows[i] = true
 		case g.State == Green || !gateRole(g, owed).counts():
 		default:
-			rows[i] = !g.offTurn || g.State == Red
+			rows[i] = !g.offTurn || g.State == Red || g.NotRunSinceEdit()
 		}
 	}
 	return rows
+}
+
+// NotRunSinceEdit reports whether g has not run since a named edit the record
+// counts at its root (S5): stale or absent (never_run_after_write) with a
+// counted write after its last run (LastWrite), the edit S5's clause names.
+// Not a masked, backgrounded or unknown run (case C), whose words are about
+// the run and not the edit; not a row stale only because files it lists moved
+// with no named write (tree_changed, a bind), whose words are about the move;
+// and not a row that never ran with no write (empty_run), which owes nothing.
+// LineRows and recap's S5 clause read this one predicate.
+func (g *GateState) NotRunSinceEdit() bool {
+	return g.LastWrite != nil && (g.State == Stale || g.State == Absent && g.Reason == NeverRunAfterWrite)
 }
 
 // LineGates is the gates LineRows marks, copies, in the snapshot's order.
@@ -808,7 +861,10 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		s.HeldCall = heldAt
 	}
 	switch {
-	case advisory:
+	case advisory && row != RowRed && readsAdvisory(lines):
+		// The phrase is the cap's word: it says why an advisory green does
+		// not verify. Beside a failed run it would read as "this failure does
+		// not count", so a red row never carries it (ruling 189 item 3).
 		s.Sentence = sentenceAdvisoryOnly
 	case row == RowFindings:
 		s.Sentence = findingsSentence(k)

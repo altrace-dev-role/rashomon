@@ -57,15 +57,17 @@ func vrNotVerified(t *testing.T, line, what string) {
 }
 
 // TestVR_T13_SiblingEditAndPassHistoryNone: edit a sibling file, then pytest
-// in the sibling passes: the pass after the last edit is stated on the line
-// (T13, holds today). Break: judge the sibling's run by no gate at all.
+// in the sibling passes: the line says verified and names the sibling, the
+// pass "after the last edit there" (T13; the words, ruling 189 item 6).
+// Break: judge the sibling's run by no gate at all.
 func TestVR_T13_SiblingEditAndPassHistoryNone(t *testing.T) {
 	vrSiblingPass(t, vrNone)
 }
 
 // TestVR_T14_SiblingEditAndPassHomeEstablished: the same record as T13 with
-// the home test command established: the same verdict word (T14, FAILS
-// today, RC-4: "no known test or build applies to these files"). Break:
+// the home test command established: the same verdict word and the same
+// words as T13, whatever the home index holds (T14; RC-4 printed "no known
+// test or build applies to these files"; ruling 190 items 2 and 5). Break:
 // make a command first seen drop out of every reader once the project has an
 // established one.
 func TestVR_T14_SiblingEditAndPassHomeEstablished(t *testing.T) {
@@ -78,9 +80,16 @@ func vrSiblingPass(t *testing.T, h vrHistory) {
 	x.siblingRun("s", vrPass)
 	v, line := x.stop("s")
 	x.show("s", v, line)
-	if !vrSaysVerified(line) || !strings.Contains(line, "passed after the last edit") {
-		t.Errorf("history %q: want verified and the pass after the last edit; line:\n%s", h, line)
+	// The ruled words (ruling 189 item 6; the check, ruling 190 item 5):
+	// "verified - python -m pytest passed in '<repo>' after the last edit
+	// there". The verdict clause, the line up to its first "; ", holds both
+	// the verdict word and the place, so a verified clause beside another
+	// clause's "after the last edit there" does not pass.
+	verdict, _, _ := strings.Cut(line, "; ")
+	if !vrSaysVerified(verdict) || !strings.Contains(verdict, "after the last edit there") {
+		t.Errorf("history %q: want one clause that says verified and \"after the last edit there\"; line:\n%s", h, line)
 	}
+	vrNames(t, line, "a sibling edit and a sibling pass")
 }
 
 // TestVR_T15_SiblingEditNoRun: edit a sibling file and run nothing anywhere:
