@@ -14,8 +14,8 @@ m("CSH-1 the short screen drops what a yes records", S,
 IMPORTS['CSH-1 Covers reads the scope alone'] = ('internal/consent/short.go',
   '\t"github.com/altrace-dev-role/rashomon/internal/steer"\n', '')
 m("CSH-1 Covers reads the scope alone", S,
-  "return ok && scope >= disclose.ScopeVersion && disclosure >= steer.DisclosureVersion",
-  "return ok && scope >= disclose.ScopeVersion && disclosure >= 0", "TestCSH1_")
+  "return ScopeCoveredBy(recs) && disclosure >= steer.DisclosureVersion",
+  "return ScopeCoveredBy(recs) && disclosure >= 0", "TestCSH1_")
 m("CSH-1 watch asks under the five sections", W,
   "consent.Short(inv, plan.screenInput())", "consent.Screen(inv, plan.screenInput())", "TestCSH1_|TestTRU3_")
 m("CSH-1 consent asks under the five sections", C,

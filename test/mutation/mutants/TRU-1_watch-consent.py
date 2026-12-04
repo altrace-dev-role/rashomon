@@ -21,6 +21,10 @@ m("TRU-1 answers are read from stdin", "cmd/rashomon/watch.go",
 m("TRU-1 a signal before the write is held instead of ending watch", "cmd/rashomon/signals.go",
   "\t\t\tif !g.holding {\n", "\t\t\tif false {\n",
   "TestTRU1_WatchWritesNothingBeforeYes")
+m("TRU-1 SIGTERM is not held and ends watch at its default", "cmd/rashomon/signals.go",
+  "\tsignal.Notify(g.ch, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)\n",
+  "\tsignal.Notify(g.ch, os.Interrupt, syscall.SIGHUP)\n",
+  "TestTRU1_WatchWritesNothingBeforeYes|TestTRU1_SignalDuringTheWriteIsHeld")
 m("TRU-1 allowManagedHooksOnly is not refused", "cmd/rashomon/watch.go",
   "\tif only {\n", "\tif false && only {\n",
   "TestTRU1_WatchWritesNothingBeforeYes")

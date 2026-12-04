@@ -387,3 +387,67 @@ func TestWS1_PK1_ReadRegularRefusesLinksOutOfTheRootAndAbsoluteOnes(t *testing.T
 		t.Errorf("ReadRegular(rel.py), a relative link inside the root, = %q, %v; want %q", b, err, inside)
 	}
 }
+
+// errSync is the failure a test's sync returns.
+var errSync = errors.New("the device refused the flush")
+
+// TestWS1_RF11_ReplaceFileSyncsTheTemporaryBeforeTheRename: the bytes are
+// synced once, on the temporary, while name still holds the old file, so a
+// crash after the rename cannot leave name holding a part; a sync that fails
+// fails the replace with its own error, leaves name as it was and leaves no
+// temporary beside it. Break: rename without the sync, or go on past a
+// failed sync, or keep the temporary after one.
+func TestWS1_RF11_ReplaceFileSyncsTheTemporaryBeforeTheRename(t *testing.T) {
+	setup := func(t *testing.T) (string, string) {
+		root := t.TempDir()
+		sub := filepath.Join(root, "sub")
+		if err := os.Mkdir(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sub, "f"), oldBytes, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return root, sub
+	}
+	stub := func(t *testing.T, sync func(*os.File) error) {
+		was := syncFile
+		syncFile = sync
+		t.Cleanup(func() { syncFile = was })
+	}
+	newBytes := []byte("the new file, whole\n")
+	writeNewBytes := func(w io.Writer) error { _, err := w.Write(newBytes); return err }
+	t.Run("synced", func(t *testing.T) {
+		root, sub := setup(t)
+		var synced []string
+		stub(t, func(f *os.File) error {
+			synced = append(synced, filepath.Base(f.Name()))
+			if got, err := os.ReadFile(filepath.Join(sub, "f")); err != nil || !bytes.Equal(got, oldBytes) {
+				t.Errorf("sub/f at the sync reads %q (err %v); want the old file, the rename not yet made", got, err)
+			}
+			return f.Sync()
+		})
+		if err := ReplaceFile(openRoot(t, root), filepath.Join("sub", "f"), 0o644, roomy, writeNewBytes); err != nil {
+			t.Fatalf("ReplaceFile = %v", err)
+		}
+		if len(synced) != 1 || !strings.HasPrefix(synced[0], ".f.tmp-") {
+			t.Errorf("synced %v; want the temporary .f.tmp-*, once", synced)
+		}
+		if got, err := os.ReadFile(filepath.Join(sub, "f")); err != nil || !bytes.Equal(got, newBytes) {
+			t.Errorf("sub/f reads %q (err %v); want %q", got, err, newBytes)
+		}
+	})
+	t.Run("sync fails", func(t *testing.T) {
+		root, sub := setup(t)
+		stub(t, func(*os.File) error { return errSync })
+		err := ReplaceFile(openRoot(t, root), filepath.Join("sub", "f"), 0o644, roomy, writeNewBytes)
+		if !errors.Is(err, errSync) {
+			t.Errorf("ReplaceFile with the sync refused = %v; want the sync's own error", err)
+		}
+		if got, err := os.ReadFile(filepath.Join(sub, "f")); err != nil || !bytes.Equal(got, oldBytes) {
+			t.Errorf("sub/f after the failed sync reads %q (err %v); want %q", got, err, oldBytes)
+		}
+		if got := entries(t, sub); len(got) != 1 || got[0] != "f" {
+			t.Errorf("sub holds %v after the failed sync; want only f", got)
+		}
+	})
+}

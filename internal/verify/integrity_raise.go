@@ -13,9 +13,11 @@ import (
 // oneWayDoor reports the checks of PRD PF-IV3's closed list that VERIFY has
 // a kind for (card P5B, 5.7): a test removed after a red run, a weakened
 // gate run, an edited gate configuration and a write under .claude/rashomon.
-// The list grows only by ruling. Only StoreTouched has a producer today; the
-// other three raise from whatever entry their producers come to write
-// (D139, IV-PRODUCERS1).
+// The list grows only by ruling. StoreTouched has a producer on every
+// session, and TestRemoved has one where the person has turned the edit marks
+// on (config.json's edit_marks; internal/editmarks), for Go and Python test
+// files; the other two raise from whatever entry their producers come to
+// write (D139, IV-PRODUCERS1).
 func oneWayDoor(k IntegrityKind) bool {
 	switch k {
 	case TestRemoved, GateWeakened, GateConfigEdited, StoreTouched:

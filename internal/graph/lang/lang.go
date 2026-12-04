@@ -37,6 +37,41 @@ type Resolver interface {
 	OverlayCarried() graph.Carried
 }
 
+// Versioned is a Resolver that states the producer of the records it
+// writes, the string index.Build names for its language among an index
+// header's producers: its extractor and version, joined by a slash. A
+// Versioned resolver registered indexed is unindexed under a header whose
+// producers name any other string for its language, so the records an
+// older version of the reader wrote count as none (Registry.Unindexed).
+type Versioned interface {
+	Producer() string
+}
+
+// Kept is a Resolver that states whether a session's edits of the files it
+// claims may be kept in the store's session graph log: true only where the
+// consent text names files of its language among what a yes keeps of a
+// session. A resolver that states none keeps nothing there
+// (Registry.SessionKept), so a new reader keeps nothing until it states so,
+// and a test holds each statement to the consent text.
+type Kept interface {
+	SessionKept() bool
+}
+
+// KeptFrom is a Kept resolver that states the first consent scope from
+// which a session's edits of its files may be kept, the scope whose screen
+// first names files of its language among what a yes keeps, and what the
+// session graph log may hold of its records: SessionKeptAttrs is a closed
+// list of entries "<record> <kind> <name>", a node's kind ("node file
+// digest") or an edge's predicate ("edge calls line") before the attribute
+// name, and a record whose kind the list does not name keeps no attribute.
+// The list is the resolver's own and the caller only reads it. A resolver
+// that states none is kept from the session-content consent alone, every
+// attribute it writes kept (Go, whose language the first screen named).
+type KeptFrom interface {
+	SessionKeptFrom() int
+	SessionKeptAttrs() []string
+}
+
 // Registry is an ordered set of resolvers; the first that claims a file
 // resolves it. It is built by the caller that wires languages (the index
 // command, index.Wire for a hook), never at init. Its entries are values,
@@ -48,10 +83,11 @@ type Resolver interface {
 type Registry struct{ es []entry }
 
 // entry is one registered resolver and its configuration step, nil for a
-// resolver with none.
+// resolver with none. indexed is a resolver registered by RegisterIndexed.
 type entry struct {
-	r  Resolver
-	st *step
+	r       Resolver
+	st      *step
+	indexed bool
 }
 
 // step is an entry's configuration step and what it returned for each root
@@ -77,6 +113,68 @@ func (g *Registry) Register(r Resolver) { g.es = append(g.es, entry{r: r}) }
 // most once per root, on the first Claim of a path r claims under it.
 func (g *Registry) RegisterConfigured(r Resolver, configure func(root string) (Resolver, error)) {
 	g.es = append(g.es, entry{r: r, st: &step{configure: configure}})
+}
+
+// RegisterIndexed is RegisterConfigured for a resolver whose files a hook
+// reads only where the index holds records of its language written by this
+// version of it: where an index header's producers name none, or, for a
+// Versioned resolver, a string other than its own, Unindexed reports the
+// language, and the hook builds no overlay of its files there and runs no
+// configuration step.
+func (g *Registry) RegisterIndexed(r Resolver, configure func(root string) (Resolver, error)) {
+	g.es = append(g.es, entry{r: r, st: &step{configure: configure}, indexed: true})
+}
+
+// Unindexed is the language of the resolver that claims rel, true where it
+// was registered by RegisterIndexed and producers, an index header's, names
+// no producer of that language or, for a Versioned resolver, one other than
+// the string it states, compared for equality alone, never by prefix or
+// order. Any other claimant, and a path none claims, is "" and false. It
+// runs no configuration step: the string compared is the registered
+// resolver's.
+func (g *Registry) Unindexed(root, rel string, producers map[string]string) (string, bool) {
+	e, ok := g.claimant(root, rel)
+	if !ok || !e.indexed {
+		return "", false
+	}
+	l := e.r.Lang()
+	if _, has := producers[l]; !has {
+		return l, true
+	}
+	if v, ok := e.r.(Versioned); ok && producers[l] != v.Producer() {
+		return l, true
+	}
+	return "", false
+}
+
+// SessionKept is whether the resolver that claims rel states that a
+// session's edits of its files may be kept (Kept), false for a resolver
+// that states none and for a path none claims. It runs no configuration
+// step: the statement read is the registered resolver's.
+func (g *Registry) SessionKept(root, rel string) bool {
+	e, ok := g.claimant(root, rel)
+	if !ok {
+		return false
+	}
+	k, ok := e.r.(Kept)
+	return ok && k.SessionKept()
+}
+
+// SessionKeptFrom is the first consent scope from which the resolver that
+// claims rel states a session's edits of its files are kept, and its list of
+// the attributes kept (KeptFrom): 0 and nil for a resolver that states none
+// and for a path none claims. It runs no configuration step: the statement
+// read is the registered resolver's.
+func (g *Registry) SessionKeptFrom(root, rel string) (int, []string) {
+	e, ok := g.claimant(root, rel)
+	if !ok {
+		return 0, nil
+	}
+	k, ok := e.r.(KeptFrom)
+	if !ok {
+		return 0, nil
+	}
+	return k.SessionKeptFrom(), k.SessionKeptAttrs()
 }
 
 // For is the resolver that claims rel, false when none does. It runs no
