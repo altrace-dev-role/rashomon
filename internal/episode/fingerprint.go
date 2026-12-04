@@ -117,12 +117,12 @@ func stripEscapes(s string) string {
 // specific, and an error's sentence comes after the long lines that lead to
 // it (a traceback's echoed source line), so the later line wins. A long
 // notice printed after the error (a tool announcing its own update) still
-// wins when its count reaches the cap and the error's does not, and so does
-// the closing line of a wrapper (a package manager's notice after the script
-// it ran): both are known gaps, pinned by tests. With no
-// baseline for the act (its first run, or a reader that has none) no line is
-// excluded, and the rule is the same for every reader, so two readers of one
-// output agree.
+// wins when its count reaches the cap and the error's does not, and the
+// closing line of a wrapper (a package manager's notice after the script it
+// ran) wins a tie at the cap as the later line: both are known gaps, pinned
+// by tests. With no baseline for the act (its first run, or a reader that
+// has none) no line is excluded, and the rule is the same for every reader,
+// so two readers of one output agree.
 //
 // Lines are read as a terminal shows them (lines).
 //
