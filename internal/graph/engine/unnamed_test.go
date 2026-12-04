@@ -20,8 +20,8 @@ import (
 // "." names nothing. No rule withholds where no unit was found.
 func TestUnnamed_EachRuleReadsTheClaimAndTheRequestsNames(t *testing.T) {
 	c := corpus{
-		unitID: map[string]graph.ID{"internal/platform": "unit:go:internal/platform", "cmd/rashomon": "unit:go:cmd/rashomon", ".": "unit:go:.",
-			"src/Auth": "unit:java:src/Auth"},
+		unitsAt: map[string][]graph.ID{"internal/platform": {"unit:go:internal/platform"}, "cmd/rashomon": {"unit:go:cmd/rashomon"}, ".": {"unit:go:."},
+			"src/Auth": {"unit:java:src/Auth"}},
 		files: map[string]graph.ID{"internal/verify/read.go": "file:internal/verify/read.go", "build/Makefile": "file:build/Makefile"},
 	}
 	coverage := func() Roles {

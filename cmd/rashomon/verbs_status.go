@@ -204,11 +204,15 @@ type statusStop struct {
 }
 
 // statusConsent is the last act of consent on file beside this build's
-// versions; Current is whether it covers both. notesHeld is whether the hook
-// holds every note: no record on file reaches this build's steer disclosure
-// (consent.Current, the highest on file, which the marker holds), so it can
-// differ from the last record's own disclosure. It is in the text, not the
-// JSON, whose keys are closed (TestSV1f).
+// versions; Current is whether the consent on file covers both, the scope
+// read as the gates read it (consent.ScopeCoveredBy, the highest on file),
+// so an upgrade notice after the last act of consent counts. notice is that
+// later record (consent.ScopeNotice), nil when no record after the act
+// carries a higher scope. notesHeld is whether the hook holds every note: no record on file
+// reaches this build's steer disclosure (consent.Current, the highest on
+// file, which the marker holds), so it can differ from the last record's own
+// disclosure. Both are in the text, not the JSON, whose keys are closed
+// (TestSV1f).
 type statusConsent struct {
 	ScopeVersion         int   `json:"scope_version"`
 	SteerDisclosure      int   `json:"steer_disclosure"`
@@ -216,6 +220,7 @@ type statusConsent struct {
 	BuildScopeVersion    int   `json:"build_scope_version"`
 	BuildSteerDisclosure int   `json:"build_steer_disclosure"`
 	Current              bool  `json:"current"`
+	notice               *consent.Record
 	notesHeld            bool
 }
 
@@ -437,12 +442,16 @@ func consentAgreed(root string) (*statusConsent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &statusConsent{
+	c := &statusConsent{
 		ScopeVersion: rec.ScopeVersion, SteerDisclosure: rec.SteerDisclosure, AgreedAtUnixMS: rec.At,
 		BuildScopeVersion: disclose.ScopeVersion, BuildSteerDisclosure: steer.DisclosureVersion,
-		Current:   rec.ScopeVersion >= disclose.ScopeVersion && rec.SteerDisclosure >= steer.DisclosureVersion,
+		Current:   consent.ScopeCoveredBy(recs) && rec.SteerDisclosure >= steer.DisclosureVersion,
 		notesHeld: !steerCurrent,
-	}, nil
+	}
+	if n, ok := consent.ScopeNotice(recs); ok {
+		c.notice = &n
+	}
+	return c, nil
 }
 
 // text is the view as status's closing lines.
@@ -524,7 +533,9 @@ func (v statusView) stopLine() string {
 	return line + "\n"
 }
 
-// consentLine is the consent agreed, against this build's versions.
+// consentLine is the consent agreed and, where a record after it carries a
+// higher scope (an upgrade notice), that record, against this build's
+// versions.
 func (v statusView) consentLine() string {
 	c := v.Consent
 	switch {
@@ -533,9 +544,15 @@ func (v statusView) consentLine() string {
 	case c == nil:
 		return "consent: none on file\n"
 	}
-	line := fmt.Sprintf("consent: screen version %d, steer disclosure %d, agreed %s; this build shows %d, %d",
-		c.ScopeVersion, c.SteerDisclosure, time.UnixMilli(c.AgreedAtUnixMS).UTC().Format(time.RFC3339),
-		c.BuildScopeVersion, c.BuildSteerDisclosure)
+	line := fmt.Sprintf("consent: screen version %d, steer disclosure %d, agreed %s",
+		c.ScopeVersion, c.SteerDisclosure, time.UnixMilli(c.AgreedAtUnixMS).UTC().Format(time.RFC3339))
+	if r := c.notice; r != nil {
+		line += fmt.Sprintf("; %s at screen version %d", strings.ReplaceAll(string(r.Via), "_", " "), r.ScopeVersion)
+		if r.At != 0 {
+			line += " on " + time.UnixMilli(r.At).UTC().Format(time.RFC3339)
+		}
+	}
+	line += fmt.Sprintf("; this build shows %d, %d", c.BuildScopeVersion, c.BuildSteerDisclosure)
 	switch {
 	case c.notesHeld:
 		line += ": steer notes are held until you see the steer disclosure: run `rashomon consent` in your own terminal"

@@ -157,3 +157,26 @@ func TestRules_RowKeepsItsAppliesToEdgeInRecords(t *testing.T) {
 		t.Errorf("applies_to edge = %+v, want one to %s", edge, file)
 	}
 }
+
+// TestRules_TwoDecisionsOfOneIDEachRaiseAConflict: two approved decision
+// rows with the same id from two record directories, one guarding db/**
+// and one db/migrations/**, each raise a decision_contradicted on a diff
+// touching a migration, under two distinct rule ids.
+func TestRules_TwoDecisionsOfOneIDEachRaiseAConflict(t *testing.T) {
+	f := newFx()
+	row := func(file, clause, path string) knowledge.Row {
+		return knowledge.Row{Schema: 1, ID: "ADR-0007", Kind: knowledge.KindDecision, Title: "t", Clause: clause,
+			Source: knowledge.Source{File: file, Row: "ADR-0007"}, Status: knowledge.StatusApproved, Tier: knowledge.TierDeclared,
+			Predicates: []knowledge.Predicate{{Kind: spec.PredicatePathsUntouched, Arg: path}}}
+	}
+	rows := []knowledge.Row{
+		row("adr/0007-ledger.md", "Billing owns the ledger schema.", "db/**"),
+		row("decisions/0007-append.md", "Migrations are append-only.", "db/migrations/**"),
+	}
+	rules := RulesFor(nil, rows, f.s, rulesRID, fxC1)
+	file := graph.FileID("db/migrations/0042.sql")
+	got := onlyKind(Conflicts(f.s, Diff{Rev: fxC1, Files: []graph.ID{file}}, rules), ConflictDecisionContradicted)
+	if len(got) != 2 || got[0].RuleID == got[1].RuleID {
+		t.Errorf("conflicts = %s, want two decision_contradicted under distinct rule ids", cstr(got))
+	}
+}
