@@ -417,6 +417,7 @@ func TestVER51d_HeaderAndProjectionFromTheSnapshot(t *testing.T) {
 		BackgroundInFlight: []BackgroundRef{{Family: g[2].Family, Seq: 0}, {Family: g[1].Family, Seq: 70}},
 		Practice:           cpPractice(),
 		RecordGreen:        true,
+		Written:            []WrittenRoot{},
 	}
 	b := cpJSON(t, cp)
 	if w := cpJSON(t, want); !bytes.Equal(b, w) {
@@ -433,7 +434,7 @@ func TestVER51d_HeaderAndProjectionFromTheSnapshot(t *testing.T) {
 
 // cpListKeys are the keys whose value is a list anywhere in the record.
 var cpListKeys = map[string]bool{"gates": true, "claims": true, "spec_verdicts": true, "unresolved": true,
-	"background_in_flight": true, "seqs": true, "not_applicable": true}
+	"background_in_flight": true, "seqs": true, "not_applicable": true, "written": true}
 
 // cpNullLists is the paths in b at which a list is null.
 func cpNullLists(t *testing.T, b []byte) []string {

@@ -230,6 +230,11 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	snap := evaluate(run, idx, sp, in.Key, in.Inferred, in.Root, pt, now, &c)
 	pinRequired(&snap, in.Required)
 	counted := c
+	if in.Required != nil {
+		// The pins moved Required, which role reads, so the field and the
+		// flag are set again, before markTurn as evaluate sets them.
+		settle(&snap, run, &c)
+	}
 	if snap.Recording != Complete {
 		counted.runs, counted.writes, counted.unnamed, counted.rewritten, _ = classifyWith(run, pickExecutions(run))
 	}
@@ -358,6 +363,9 @@ func pendingView(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point,
 	var c classified
 	snap := evaluate(run, idx, sp, in.Key, &inf, in.Root, pt, now, &c)
 	pinRequired(&snap, in.Required)
+	if in.Required != nil {
+		settle(&snap, run, &c)
+	}
 	markTurn(snap.Gates, turnProjects(run, in.PromptID, pt.Seq))
 	turn := countTurn(run, c, in.PromptID, pt.Seq, gateRoots(&snap))
 	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
@@ -366,10 +374,9 @@ func pendingView(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point,
 	return v
 }
 
-// pinRequired sets each gate pins names to the Required it names, and then
-// the record green that follows (D36), read as evaluate reads it, binding
-// rule violations included (recordGreenOf); a gate pins does not name keeps
-// evaluate's. Nil pins nothing.
+// pinRequired sets each gate pins names to the Required it names; a gate
+// pins does not name keeps evaluate's. Nil pins nothing. The caller then
+// settles the snapshot again, since role reads Required.
 func pinRequired(snap *Snapshot, pins map[string]bool) {
 	if pins == nil {
 		return
@@ -379,6 +386,24 @@ func pinRequired(snap *Snapshot, pins map[string]bool) {
 			snap.Gates[i].Required = r
 		}
 	}
+}
+
+// settle sets the snapshot's written field and then the record green that
+// follows (D36), read over the gates as they stand, binding rule violations
+// included (recordGreenOf): the one place both are set (step 1, my 7:03 PM
+// 12-02 item 5), by evaluate and again by EvaluateStop and pendingView after
+// pinRequired. It runs before markTurn, so the flag reads every gate,
+// whichever turn ran it: the flag stays where it was set and is repaired in
+// what it reads (the pm's 4:29 PM 12-02 item 6, on the director's review of
+// A5). An incomplete recording classified nothing: its field holds the word
+// incomplete and its flag is false.
+func settle(snap *Snapshot, run *store.Run, c *classified) {
+	if snap.Recording != Complete {
+		snap.written = writtenSet{unknown: WrittenIncomplete}
+		snap.RecordGreen, snap.RecordGreenAtSeq = false, nil
+		return
+	}
+	snap.written = writtenOf(run, snap.Gates, c.writes, c.unnamed, snap.Point.Seq)
 	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap)
 }
 
@@ -541,18 +566,26 @@ func earlierCall(run *store.Run, gates []GateState, point int64) int64 {
 // projects is two files. PossibleWrites places each call by its declaration
 // in run, one
 // more pass over the declarations only where roots are known and the window
-// holds one; a call the pass does not find stays counted (fail closed).
+// holds one; a call the pass does not find stays counted (fail closed). The
+// named writes no gate of roots covers are keyed apart (outside), so S1's
+// row can count every file the turn edited (FilesEdited) while Writes,
+// PathsWritten and LastWriteSeq stay what a gate checks (STALE-COVER1).
 func countIn(run *store.Run, c classified, window map[int64]bool, roots []string, owner map[int64]int64) TurnCounts {
 	var t TurnCounts
-	paths := map[string]bool{}
+	paths, outside := map[string]bool{}, map[string]bool{}
 	for _, w := range c.writes {
-		if w.Path != nil && Relevant(w.Class) && window[w.Seq] && coveredByAny(roots, &w) {
-			t.Writes++
-			paths[w.fileKey()] = true
-			t.LastWriteSeq = max(t.LastWriteSeq, w.Seq)
+		if w.Path == nil || !Relevant(w.Class) || !window[w.Seq] {
+			continue
 		}
+		if !coveredByAny(roots, &w) {
+			outside[w.fileKey()] = true
+			continue
+		}
+		t.Writes++
+		paths[w.fileKey()] = true
+		t.LastWriteSeq = max(t.LastWriteSeq, w.Seq)
 	}
-	t.PathsWritten = len(paths)
+	t.PathsWritten, t.outside = len(paths), len(outside)
 	for _, r := range c.runs {
 		if window[r.Seq] {
 			t.GateRuns++

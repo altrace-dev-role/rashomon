@@ -146,6 +146,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 		snap.Notes = []string{}
 	}
 	if snap.Recording != Complete {
+		settle(&snap, run, c)
 		return snap
 	}
 	picked := pickExecutions(run)
@@ -207,7 +208,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	snap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)
 	narrow(&snap, run, writes, unnamed, at)
 	snap.SpecVerdicts = ruleVerdicts(sp, run, picked, c, &snap, sp != nil && wroteIn(writes, at))
-	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(&snap)
+	settle(&snap, run, c)
 	return snap
 }
 
@@ -318,10 +319,17 @@ func recordFindings(snap *Snapshot) int {
 }
 
 // recordGreenOf is recordGreen over the snapshot's gates and its record
-// findings: the one reading evaluate and pinRequired (the replay's pinned
-// Required) both take, so the live Stop and the ledger count the same thing
-// (#173 F4, card SPEC-RULES-STOP1).
+// findings: the one reading settle takes for evaluate and for the replay's
+// pinned Required, so the live Stop and the ledger count the same thing
+// (#173 F4, card SPEC-RULES-STOP1). Step 1 repairs what it reads (the pm's
+// 4:29 PM 12-02 item 6): it is false where the written field is open, a
+// counted write no counting row covers (written.open), and where a row role
+// counts is not green, a failed row that is not required among them (the
+// director's 7:33 PM 12-02 item 1; countingNotGreen).
 func recordGreenOf(snap *Snapshot) (bool, *int64) {
+	if snap.written.open() || countingNotGreen(snap.Gates) {
+		return false, nil
+	}
 	return recordGreen(snap.Gates, recordFindings(snap))
 }
 
@@ -451,7 +459,18 @@ type TurnCounts struct {
 	// on the turn's counts and the done window's, and TurnSummary names it
 	// where no call of the window made that write (turnRowHeld). Not a key.
 	earlierCall int64
+	// outside is the distinct files of the window's named writes that no
+	// gate of the count's roots covers, keyed as PathsWritten is (countIn):
+	// the files Writes leaves out (STALE-COVER1). Read through FilesEdited
+	// on S1's row only. Not a key.
+	outside int
 }
+
+// FilesEdited is the distinct files the window's named writes name, a gate
+// covering them or not: PathsWritten and the files it leaves out. S1's row
+// (Summary.Unchecked) counts its files by it, since the write that row is
+// about is one no gate covers (ruling 185 item 4).
+func (t TurnCounts) FilesEdited() int { return t.PathsWritten + t.outside }
 
 // Row is the end-of-turn value line's state row (2.2.11, first match wins).
 type Row string
@@ -515,6 +534,19 @@ type Summary struct {
 	// names; false and 0 elsewhere. Read through EarlierWrite; not keys.
 	earlier     bool
 	earlierCall int64
+	// unchecked is, on the unverified row a written entry of the turn made
+	// (TurnSummary, ruling 185 item 4), that entry's root: a repository the
+	// turn wrote in where no check counts. "" elsewhere. Read through
+	// Unchecked; not a key.
+	unchecked string
+}
+
+// Unchecked is, on the unverified row a written entry of the turn made, the
+// entry's root and true: the turn wrote there and no check counts there, so
+// the line says no test or build is known for it (S1, ruling 185 item 4); ""
+// and false on every other row.
+func (s Summary) Unchecked() (root string, ok bool) {
+	return s.unchecked, s.unchecked != ""
 }
 
 const sentenceRecordingIncomplete = "recording incomplete for this turn; verification state unknown"
@@ -562,6 +594,45 @@ func Advisory(gates []GateState) bool {
 // value line names its gates by the same rule.
 func TurnGate(g GateState, advisory bool) bool {
 	return !g.offTurn && (g.Required || advisory && g.Source == sourceLearned)
+}
+
+// LineRows reports, for each gate of gates in order, whether the end line
+// reads it (ruling 185 item 2, on my send-42's predicate): a turn gate
+// (TurnGate); a row role counts (gateRole) that is not green and that a call
+// of the turn ran in the project of (on the turn, card F2); and a counted red
+// row wherever it stands (ruling 183 (b)). TurnSummary reads its row and its
+// record-green point over these rows, and recap's turnGates names the same
+// ones, so no lead picker reads another set. The stored flag reads every row
+// (recordGreenOf); the two differ only where the flag is false for an earlier
+// turn's cause that is not a red, in a repository the turn did not write in
+// (ruling 185 item 3, TestS1_TheFlagAndTheLineGiveOneAnswer). O(G x R).
+func LineRows(gates []GateState) []bool {
+	advisory := Advisory(gates)
+	owed := owedRoots(gates)
+	rows := make([]bool, len(gates))
+	for i := range gates {
+		g := &gates[i]
+		switch {
+		case TurnGate(*g, advisory):
+			rows[i] = true
+		case g.State == Green || !gateRole(g, owed).counts():
+		default:
+			rows[i] = !g.offTurn || g.State == Red
+		}
+	}
+	return rows
+}
+
+// LineGates is the gates LineRows marks, copies, in the snapshot's order.
+func LineGates(gates []GateState) []GateState {
+	rows := LineRows(gates)
+	var line []GateState
+	for i := range gates {
+		if rows[i] {
+			line = append(line, gates[i])
+		}
+	}
+	return line
 }
 
 // Advisory reports whether the row was read from advisory gates alone, which
@@ -612,7 +683,10 @@ func (s Summary) FindingsClause() string {
 // an unnamed write no call of the turn made holds the point (turnRowHeld,
 // G11): that write's call is the one the row names (Summary.EarlierWrite).
 func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
-	if turn.Writes == 0 && turn.GateRuns == 0 {
+	// A turn whose only writes are in a repository no gate covers counts no
+	// write (STALE-COVER1), but its written entry is S1's row, never no line
+	// (ruling 185 item 4; ruling 42).
+	if turn.Writes == 0 && turn.GateRuns == 0 && snap.written.onTurn(turn.FirstSeq) == "" {
 		return Summary{Row: RowNone}
 	}
 	k := recordFindings(&snap)
@@ -637,10 +711,8 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 	// heldAt: the latest green last run among the turn gates whose bind is
 	// held (heldBind), by its declaration's seq; 0 for none.
 	var heldAt int64
-	for _, g := range snap.Gates {
-		if !TurnGate(g, advisory) {
-			continue
-		}
+	lines := LineGates(snap.Gates)
+	for _, g := range lines {
 		if g.heldBind() && g.LastGreen != nil {
 			heldAt = max(heldAt, g.LastGreen.Seq)
 		}
@@ -670,19 +742,23 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		}
 	}
 	worst, ok := Worst(states)
-	// The record-green point the row reads is over the turn's gates (card
-	// F2): the snapshot's, over every gate, until one is not the turn's.
-	green := snap.RecordGreen
-	if slices.ContainsFunc(snap.Gates, func(g GateState) bool { return g.offTurn }) {
-		green, _ = recordGreen(snap.Gates, k)
-	}
+	// The record-green point the row reads is recordGreen over the line's
+	// rows (ruling 185 item 2), and false where a written entry's root is one
+	// the turn wrote in (unchecked: S1's row) or where the field cannot say
+	// so (unsure): the flag's reading, less an earlier turn's cause that is
+	// not a red, in a repository the turn did not write in (card F2, rows T51
+	// and T52). It no longer turns on whether some unrelated row is off the
+	// turn (ledger B2058, case E).
+	green, _ := recordGreen(lines, k)
+	unchecked := snap.written.onTurn(turn.FirstSeq)
+	green = green && unchecked == "" && !snap.written.unsure()
 	unnamed := turn.UnnamedWriteSeq > earliestGreen && !cleared
 	var row Row
-	earlier := false
+	earlier, wroteUnchecked := false, false
 	switch {
-	case !ok && !defect && turn.Writes == 0:
+	case !ok && !defect && turn.Writes == 0 && unchecked == "":
 		return Summary{Row: RowNone}
-	case !ok && !defect:
+	case !ok && !defect && turn.Writes > 0:
 		return Summary{Row: RowNoGate, Findings: k}
 	case ok && worst != Green:
 		row = rowFor(worst)
@@ -692,22 +768,36 @@ func TurnSummary(snap Snapshot, turn TurnCounts) Summary {
 		// No named edit, but a call after the green runs may have written
 		// files the record cannot name: "no edits" would be the false line.
 		row = RowUnnamedWrite
+	case turn.Writes == 0 && unchecked != "":
+		// The turn's named writes are all in a repository no gate covers,
+		// so Writes counts none (STALE-COVER1): S1's row, never "no edits"
+		// nor no line (ruling 185 item 4; ruling 42).
+		row, wroteUnchecked = RowUnverified, true
 	case turn.Writes == 0:
 		row = RowRanOnly
 	case advisory:
 		row = RowUnverified // the cap: an advisory green never verifies
 	case unnamed || heldAt > 0:
 		row = RowUnnamedWrite
-	case turnRowHeld(snap.Gates, k):
+	case turnRowHeld(lines, k):
 		// Only an unnamed write no call of the turn made holds the point (G11):
 		// the row names that write's call.
 		row, earlier = RowUnnamedWrite, true
+	case unchecked != "":
+		// The turn wrote in a repository where no check counts (a written
+		// entry of the turn): the line says no test or build is known there
+		// (S1, ruling 185 item 4), never "0 record finding(s)" beside a false
+		// flag.
+		row, wroteUnchecked = RowUnverified, true
 	case green:
 		row = RowVerified
 	default:
 		row = RowFindings
 	}
 	s := Summary{Row: row, Findings: k}
+	if wroteUnchecked {
+		s.unchecked = unchecked
+	}
 	if earlier {
 		s.earlier, s.earlierCall = true, turn.earlierCall
 	}

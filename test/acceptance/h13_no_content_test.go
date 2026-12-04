@@ -206,7 +206,7 @@ var (
 		"practice", "practice.practice_version", "practice.score", "practice.components",
 		"practice.components.gates", "practice.components.claims", "practice.components.spec",
 		"practice.components.integrity", "practice.components.hygiene", "practice.not_applicable",
-		"practice_omitted", "record_green", "truncated",
+		"practice_omitted", "record_green", "written", "written_omitted", "written_unknown", "truncated",
 	}
 	// specEventKeys are a spec_event's keys (card SPEC-RULES-STOP1): the
 	// rule's id and its spec file's digest, never a command's text.

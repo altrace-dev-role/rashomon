@@ -29,9 +29,9 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 			// (STATUS-PROBE): its output was not read for the gate's run,
 			// so the line says only the status was, never that the output
 			// named no run (#234, a make that ran go test).
-			return t.name(g) + " unknown: only call " + seqOf(g) + "'s exit status was read", true
+			return t.subject(g) + " unknown: only call " + seqOf(g) + "'s exit status was read", true
 		}
-		return t.name(g) + " unknown: call " + seqOf(g) + "'s output names no run", true
+		return t.subject(g) + " unknown: call " + seqOf(g) + "'s output names no run", true
 	case verify.WrapLonger:
 		// The gate's runner's row read a summary in the call's output whose
 		// lines state a run longer than the call took: an earlier run's log,
@@ -43,15 +43,15 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 		// not 0 (gateout.ReasonPassAndPrintedFail): both are said, in no
 		// order, one form for a script and a target (the PM's ruling of
 		// 2:10 AM).
-		return t.name(g) + " unknown: its summary says passed and call " + seqOf(g) + " printed a failing exit status", true
+		return t.subject(g) + " unknown: its summary says passed and call " + seqOf(g) + " printed a failing exit status", true
 	case verify.WrapRead:
 		if g.LastRun.PassedInFailedCall() {
 			// The summary said passed and the call did not end ok: the result
 			// is in the record, and the call's end is named beside it, as the
 			// red row names an end (item 11b words, the PM's point 4).
-			return t.name(g) + " unknown: its summary says passed and " + endedBy(g), true
+			return t.subject(g) + " unknown: its summary says passed and " + endedBy(g), true
 		}
-		return t.name(g) + " ran in " + ranIn(g) + " (call " + seqOf(g) + "); its result is not in the record", true
+		return t.subject(g) + " ran in " + ranIn(g) + " (call " + seqOf(g) + "); its result is not in the record", true
 	case verify.WrapBackground:
 		// Launched in the background, the call's post saw no output, and the
 		// record holds no read of it the hook can show: the line names the
@@ -59,7 +59,7 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 		// manager's ruling of 11-03: never "not read" unless shown). Nor
 		// can the record show the gate ran in it, so the call may have run
 		// it, WrapUnread's hedge (the ruling of 11-03 09:3x).
-		return t.name(g) + " unknown: background call " + seqOf(g) + " may have run it", true
+		return t.subject(g) + " unknown: background call " + seqOf(g) + " may have run it", true
 	}
 	return "", false
 }
@@ -68,7 +68,7 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 // states a run longer than the call took. A wrapped gate's line (WrapLonger)
 // and a test-kind delegate's own line (RunRef.RefusedOwnRun) say it alike.
 func longerThanCall(t gateSet, g *verify.GateState) string {
-	return t.name(g) + " unknown: the summary call " + seqOf(g) + " printed states a run longer than the call took"
+	return t.subject(g) + " unknown: the summary call " + seqOf(g) + " printed states a run longer than the call took"
 }
 
 // unknownQuestioned is the line of a gate whose last run failed by its exit
@@ -82,11 +82,11 @@ func unknownQuestioned(t gateSet, g *verify.GateState) (string, bool) {
 	switch g.LastRun.Questioned {
 	case verify.ResultPassWord:
 		if o := g.LastRun.GateOutput; o != nil && o.Kind == gateout.KindPrintedPass {
-			return t.name(g) + " unknown: call " + seqOf(g) + " printed a passing exit status and " + exitWords(g.LastRun), true
+			return t.subject(g) + " unknown: call " + seqOf(g) + " printed a passing exit status and " + exitWords(g.LastRun), true
 		}
-		return t.name(g) + " unknown: its summary says passed and " + endedBy(g), true
+		return t.subject(g) + " unknown: its summary says passed and " + endedBy(g), true
 	case verify.ResultNoRun:
-		return t.name(g) + " unknown: " + endedBy(g) + " and its output names no run", true
+		return t.subject(g) + " unknown: " + endedBy(g) + " and its output names no run", true
 	case verify.ResultStopped:
 		// Something other than the program ended the run (rows T83 and T86):
 		// an interrupt with a code takes the line "ran (call N); its result
@@ -103,13 +103,13 @@ func unknownQuestioned(t gateSet, g *verify.GateState) (string, bool) {
 		end, words := stoppedEnd(g)
 		switch o := g.LastRun.GateOutput; {
 		case o != nil && o.Kind == gateout.KindPrintedPass && g.LastRun.ExitCode == nil:
-			return t.name(g) + " unknown: call " + seqOf(g) + " printed a passing exit status but ended with no exit status of its own", true
+			return t.subject(g) + " unknown: call " + seqOf(g) + " printed a passing exit status but ended with no exit status of its own", true
 		case o != nil && o.Kind == gateout.KindPrintedPass:
-			return t.name(g) + " unknown: call " + seqOf(g) + " printed a passing exit status and " + words, true
+			return t.subject(g) + " unknown: call " + seqOf(g) + " printed a passing exit status and " + words, true
 		case o != nil && o.Kind == summaryPass:
-			return t.name(g) + " unknown: its summary says passed and " + end, true
+			return t.subject(g) + " unknown: its summary says passed and " + end, true
 		}
-		return t.name(g) + " unknown: " + end + " and its output names no run", true
+		return t.subject(g) + " unknown: " + end + " and its output names no run", true
 	}
 	return "", false
 }

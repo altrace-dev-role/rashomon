@@ -460,9 +460,16 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		}
 	}
 	f.ref = cmp.Or(f.green, f.last)
+	var edit int64 // GateState.editSeq: before the run too, project known
 	for _, w := range writes {
-		if w.Path != nil && Relevant(w.Class) && w.Seq > f.ref.Seq && w.Seq <= at && covers(root, &w) {
+		if w.Path == nil || !Relevant(w.Class) || w.Seq > at || !covers(root, &w) {
+			continue
+		}
+		if w.Seq > f.ref.Seq {
 			f.counted = append(f.counted, w)
+		}
+		if w.project() != nil {
+			edit = max(edit, w.Seq)
 		}
 	}
 	var vc vouch
@@ -489,6 +496,7 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		bound:            f.bound,
 		vouch:            vc,
 		root:             root,
+		editSeq:          edit,
 	}
 	if f.green == f.last {
 		pairOf(&g, fr, f.green, pt)

@@ -371,6 +371,15 @@ type GateState struct {
 	// gate's the snapshot's (card STALE-COVER1). Not a key, as bound is not:
 	// the stale nudge, the watched row and the turn's counts read it.
 	root string
+	// editSeq is the seq of the last named write of a relevant class at or
+	// before the point whose call's project the record says and that root
+	// covers (covers), 0 for none: a learned family's only. Unlike
+	// LastWrite, which counts only the writes after the green or last run,
+	// it holds a write before the run too, so the end line can say a run in
+	// another repository came after the last edit there (EditSeq). Placed
+	// only where the project is known, it never claims an edit there that a
+	// fail-closed cover read in. Not a key, as root is not.
+	editSeq int64
 	// unknownLast is the latest seq UnknownTarget counted, by the seq of its
 	// order (an execution's for a call's part past its runner, rule 9); 0
 	// for none. The turn's row names its call where only that write, which
@@ -454,6 +463,21 @@ func (g *GateState) UnnamedAfterGreen() bool {
 // T85, rulings 146 and 149).
 func (g *GateState) OnTurn() bool {
 	return !g.offTurn
+}
+
+// Root is the project whose files the gate covers (root), "" for every file:
+// the repository the end line names where it is not the snapshot's
+// ProjectRoot (ruling 183 (c); a clause naming none speaks of the start
+// repository, ruling 131 (a)). "" on a row read back from a record.
+func (g *GateState) Root() string {
+	return g.root
+}
+
+// EditSeq is the seq of the last edit the record places in Root (editSeq),
+// 0 for none or on a row read back from a record: elsewhere's "after the last
+// edit there" (ruling 183 (c), S4-c).
+func (g *GateState) EditSeq() int64 {
+	return g.editSeq
 }
 
 // heldBind is whether the gate is green with its bind held (boundHeld): a
@@ -715,6 +739,11 @@ type Snapshot struct {
 	RecordGreenAtSeq *int64         `json:"record_green_at_seq"`
 	Subtasks         Subtasks       `json:"subtasks"`
 	Notes            []string       `json:"notes"`
+	// written is the session's uncovered roots at the point (step 1,
+	// rulings 106 and 120), set with RecordGreen by settle and read by it.
+	// Unexported, so verify --json prints what it printed before step 1;
+	// the checkpoint copies it (header).
+	written writtenSet
 }
 
 // CheckpointMaxBytes bounds a checkpoint record (2.2.10); over it, lists are
@@ -807,5 +836,13 @@ type Checkpoint struct {
 	Practice            *Practice               `json:"practice"`
 	PracticeOmitted     int                     `json:"practice_omitted"`
 	RecordGreen         bool                    `json:"record_green"`
-	Truncated           bool                    `json:"truncated"`
+	// Written, WrittenOmitted and WrittenUnknown are the snapshot's written
+	// field (step 1; rulings 106 and 120), never cut: the cut measures the
+	// record with them and takes from the lists above. Written is [] where
+	// the field names no root, so a record written before step 1 (the key
+	// absent, nil on decode) is told apart; WrittenUnknown is null for none.
+	Written        []WrittenRoot   `json:"written"`
+	WrittenOmitted int             `json:"written_omitted"`
+	WrittenUnknown *WrittenUnknown `json:"written_unknown"`
+	Truncated      bool            `json:"truncated"`
 }

@@ -108,7 +108,7 @@ func TestVER52b_SnapshotKeysAreTheVerifyJSONList(t *testing.T) {
 			"point", "point_seq", "point_tool_use_id", "task_ref", "verify_version", "rules_version",
 			"spec_digest", "spec_trust", "recording", "project_root", "gates", "gates_omitted",
 			"claims", "claims_omitted", "spec_verdicts", "spec_verdicts_omitted", "integrity", "integrity_omitted",
-			"background_in_flight", "background_omitted", "practice", "practice_omitted", "record_green", "truncated",
+			"background_in_flight", "background_omitted", "practice", "practice_omitted", "record_green", "written", "written_omitted", "written_unknown", "truncated",
 		}},
 	} {
 		if got := jsonKeys(c.v); !slices.Equal(got, c.want) {

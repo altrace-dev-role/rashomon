@@ -1,6 +1,7 @@
 package recap
 
 import (
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,22 +18,50 @@ import (
 
 // gateSet is the turn gates of a view and the programs that name them.
 // short names a gate whose last run had other arguments without its id
-// (fitted's last step).
+// (fitted's last step). own is the snapshot's ProjectRoot, the repository a
+// clause naming none speaks of (ruling 131 (a)); step is the rung of the path
+// ladder (pathForms) another repository is named at (place, fitted).
 type gateSet struct {
 	gates    []verify.GateState
 	programs map[string]string
 	short    bool
+	own      string
+	step     int
 }
 
+// turnGates is the rows the end line reads (verify.LineGates, ruling 185 item
+// 2): the turn gates, each row that counts and is not green on the turn, and
+// each counted red wherever it stands; the stored flag's reader names the
+// same rows, so every lead picker reads them.
 func turnGates(v verify.StopView) gateSet {
-	advisory := verify.Advisory(v.Snap.Gates)
-	t := gateSet{programs: v.Programs}
-	for _, g := range v.Snap.Gates {
-		if verify.TurnGate(g, advisory) {
-			t.gates = append(t.gates, g)
-		}
+	return gateSet{gates: verify.LineGates(v.Snap.Gates), programs: v.Programs, own: v.Snap.ProjectRoot}
+}
+
+// place is root as the line names it where it is a repository other than the
+// snapshot's (own): the path at the ladder's rung t.step (pathForms), its
+// shortest past the last rung, unshown where the path slot admits no tail;
+// "" where root is own, or either is not known, so the clause names none
+// (ruling 183 (c)).
+func (t gateSet) place(root string) string {
+	if root == "" || t.own == "" || root == t.own {
+		return ""
 	}
-	return t
+	home, _ := os.UserHomeDir() // "" where it is not known: no "~/"
+	forms := pathForms(root, home)
+	if len(forms) == 0 {
+		return unshown
+	}
+	return forms[min(t.step, len(forms)-1)]
+}
+
+// subject is g's name as the subject of a sentence that places no run, with
+// " in " and its repository where that is not the snapshot's (place): the
+// unknown row's wrapped and questioned lines, which name no time.
+func (t gateSet) subject(g *verify.GateState) string {
+	if p := t.place(g.Root()); p != "" {
+		return t.name(g) + " in " + p
+	}
+	return t.name(g)
 }
 
 // first is the first turn gate in state s, nil with none.
@@ -81,17 +110,19 @@ func (t gateSet) leadRed() *verify.GateState {
 	return lead
 }
 
-// otherReds is the red gates of the projects the turn ran in (OnTurn) other
-// than lead, required or not, by kindRank and in the snapshot's order inside
-// a kind (rulings 146 and 149): the failed checks the red row names after its
-// lead. Where the owed lines print (owedPrints), a gate they name is left
-// out, so no failed check is named twice.
+// otherReds is the red gates of the projects the turn ran in (OnTurn), and
+// each counted red the line reads wherever it stands (verify.LineRows, ruling
+// 183 (b)), other than lead, required or not, by kindRank and in the
+// snapshot's order inside a kind (rulings 146 and 149): the failed checks the
+// red row names after its lead. Where the owed lines print (owedPrints), a
+// gate they name is left out, so no failed check is named twice.
 func otherReds(v verify.StopView, lead *verify.GateState) []*verify.GateState {
 	owed := owedPrints(v)
+	line := verify.LineRows(v.Snap.Gates)
 	var others []*verify.GateState
 	for i := range v.Snap.Gates {
 		g := &v.Snap.Gates[i]
-		if g.State != verify.Red || !g.OnTurn() || (g.Gate == lead.Gate && g.Family == lead.Family) {
+		if g.State != verify.Red || !g.OnTurn() && !line[i] || (g.Gate == lead.Gate && g.Family == lead.Family) {
 			continue
 		}
 		if owed && slices.ContainsFunc(v.Owed, func(row verify.OwedGate) bool { return row.Gate == g.Gate }) {
@@ -129,19 +160,24 @@ func (t gateSet) alsoFailed(v verify.StopView, lead *verify.GateState, k int) st
 }
 
 // otherFailed names a failed check after the red row's lead: its name, how
-// it ended and its call, never where its run was, since its call number
-// dates it (ruling 149 item 3). A run read from a wrapper's output failed in
-// that wrapper, and a run whose outcome was read from its output failed, as
-// the lead's words have them.
+// it ended and its call, never when its run was, since its call number dates
+// it (ruling 149 item 3), and its repository where that is not the
+// snapshot's (place, ruling 183 (c)). A run read from a wrapper's output
+// failed in that wrapper, and a run whose outcome was read from its output
+// failed, as the lead's words have them.
 func (t gateSet) otherFailed(g *verify.GateState) string {
+	in := ""
+	if p := t.place(g.Root()); p != "" {
+		in = " in " + p
+	}
 	if wrap(g) == verify.WrapRead {
-		return t.name(g) + " failed in " + ranIn(g) + " (call " + seqOf(g) + ")"
+		return t.name(g) + " failed in " + ranIn(g) + in + " (call " + seqOf(g) + ")"
 	}
 	verb := exitWords(g.LastRun)
 	if g.LastRun != nil && g.LastRun.OutcomeFrom == verify.SourceOutput {
 		verb = "failed"
 	}
-	return t.name(g) + " " + verb + " (call " + seqOf(g) + ")"
+	return t.name(g) + " " + verb + in + " (call " + seqOf(g) + ")"
 }
 
 // name is the id of a gate a trusted spec declares, in the slot's quote;

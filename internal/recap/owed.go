@@ -210,6 +210,20 @@ func (b *owedBlock) setPlace(own, home string) {
 // counts the quotes and the head's ":". unshown where no tail both passes
 // and fits. A head whose names alone pass lineColumns prints whole (D86).
 func projectText(root, home, lead string) string {
+	for _, text := range pathForms(root, home) {
+		if columns(lead+text+":") <= lineColumns {
+			return text
+		}
+	}
+	return unshown
+}
+
+// pathForms is root's texts, longest first, the ladder projectText fits and
+// the value line names another repository by (gateSet.place, fitted): "~/" and
+// the rest under home, else the path whole, in the slot's quote, then ".../"
+// and each shorter tail of whole segments; only the tails the path slot admits
+// (slot.Path). nil where it admits none.
+func pathForms(root, home string) []string {
 	prefix, rest := "", root
 	switch {
 	case home != "" && strings.HasPrefix(root, home+"/"):
@@ -217,18 +231,20 @@ func projectText(root, home, lead string) string {
 	case strings.HasPrefix(root, "/"):
 		prefix, rest = "/", root[1:]
 	}
+	var forms []string
 	segments := strings.Split(rest, "/")
 	for cut := range segments {
 		tail := strings.Join(segments[cut:], "/")
-		text := "'" + prefix + tail + "'"
-		if cut > 0 {
-			text = "'.../" + tail + "'"
+		if slot.Path(tail).Validate() != nil {
+			continue
 		}
-		if slot.Path(tail).Validate() == nil && columns(lead+text+":") <= lineColumns {
-			return text
+		if cut == 0 {
+			forms = append(forms, "'"+prefix+tail+"'")
+		} else {
+			forms = append(forms, "'.../"+tail+"'")
 		}
 	}
-	return unshown
+	return forms
 }
 
 // mergeHeads merges the blocks whose heads print the same into the first of

@@ -111,7 +111,11 @@ func TestVER65b_OneOrderForComparatorAndTurnSummary(t *testing.T) {
 		Verdict(Red): RowRed, Verdict(MaskedInconclusive): RowMasked,
 		Verdict(Backgrounded): RowBackgrounded, Verdict(Stale): RowUnverified,
 		Verdict(Absent): RowUnverified, Verdict(Unknown): RowUnknown,
-		Verdict(Green): RowFindings, // writes, every gate green, no record-green point
+		// Writes, every gate green, no finding: TurnSummary reads the point
+		// over the line's rows (recordGreen, ruling 185 item 2) and no longer
+		// the stored field, which this snapshot leaves false where Evaluate
+		// would set it true.
+		Verdict(Green): RowVerified,
 	}
 	check := func(states ...State) {
 		t.Helper()
@@ -161,7 +165,11 @@ func TestVER65c_TurnSummaryRowsFollowTheTable(t *testing.T) {
 		{"no write and no run: no line", Snapshot{Recording: Complete}, TurnCounts{}, RowNone},
 		{"recording incomplete", Snapshot{Recording: Incomplete, Gates: []GateState{green("a", 9)}}, TurnCounts{Writes: 1}, RowUnknown},
 		{"writes and no gate", Snapshot{Recording: Complete}, TurnCounts{Writes: 2}, RowNoGate},
-		{"untrusted gates are not turn gates", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Red}}}, TurnCounts{Writes: 2}, RowNoGate},
+		{"untrusted gates are not turn gates", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Green, LastGreen: &RunRef{Seq: 1}}}}, TurnCounts{Writes: 2}, RowNoGate},
+		// A red nobody owes is not a turn gate, but the line reads it: a
+		// failed run with no covered write after it is always read (ruling 17;
+		// ruling 183 (b); LineRows).
+		{"an untrusted gate's red is read, not owed", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Red}}}, TurnCounts{Writes: 2}, RowRed},
 		{"no write, a green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}}, TurnCounts{GateRuns: 1}, RowRanOnly},
 		{"unnamed write after the green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}}, TurnCounts{Writes: 1, UnnamedWriteSeq: 12}, RowUnnamedWrite},
 		{"unnamed write before the green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}, RecordGreen: true}, TurnCounts{Writes: 1, UnnamedWriteSeq: 7}, RowVerified},
@@ -190,6 +198,10 @@ func TestVER65c_TurnSummaryRowsFollowTheTable(t *testing.T) {
 			wantSentence = sentenceRecordingIncomplete
 		case "all green, no record-green point":
 			wantSentence = "1 record finding(s) in this turn"
+		case "an untrusted gate's red is read, not owed":
+			// No gate is required, so the row is read from gates nobody
+			// owes (Advisory, D38).
+			wantSentence = sentenceAdvisoryOnly
 		}
 		if got.Sentence != wantSentence {
 			t.Errorf("%s: sentence %q, want %q", c.name, got.Sentence, wantSentence)

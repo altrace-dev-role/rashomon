@@ -100,7 +100,11 @@ func header(snap Snapshot, now time.Time) Checkpoint {
 		VerifyVersion: snap.VerifyVersion, RulesVersion: snap.RulesVersion, Recording: snap.Recording,
 		ProjectRoot: snap.ProjectRoot, Integrity: Integrity{Counts: snap.Integrity.Counts,
 			UnknownMarks: snap.Integrity.UnknownMarks, UnreadBases: snap.Integrity.UnreadBases},
-		RecordGreen: snap.RecordGreen}
+		RecordGreen: snap.RecordGreen, Written: append([]WrittenRoot{}, snap.written.roots...),
+		WrittenOmitted: snap.written.omitted}
+	if u := snap.written.unknown; u != "" {
+		rec.WrittenUnknown = &u
+	}
 	if sp := snap.Spec; sp != nil {
 		rec.SpecDigest, rec.SpecTrust = copyOf(&sp.Digest), copyOf(&sp.Trust)
 	}
