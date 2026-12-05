@@ -12,8 +12,8 @@ m("ST-2.4r before and after flipped", VL,
   '\tcase v.Turn.Writes > 0 && g.LastWrite != nil && seq < g.LastWrite.Seq:\n',
   '\tcase v.Turn.Writes > 0 && g.LastWrite != nil && seq >= g.LastWrite.Seq:\n', "TestVER65_ValueLineRowsRender|TestDONE_RedBeforeTheLastEditSaysSo")
 m("ST-2.4r a tie with the last write reads as before it", VL,
-  '\tcase v.Turn.Writes > 0 && seq >= v.Turn.LastWriteSeq:\n',
-  '\tcase v.Turn.Writes > 0 && seq > v.Turn.LastWriteSeq:\n', "TestVER65_ValueLineRowsRender")
+  '\tcase v.Turn.Writes > 0 && g.LastWrite != nil && seq < g.LastWrite.Seq:\n',
+  '\tcase v.Turn.Writes > 0 && g.LastWrite != nil && seq <= g.LastWrite.Seq:\n', "TestVER65_ValueLineRowsRender")
 m("ST-2.4r the earlier-turn branch removed", VL,
   '\tcase seq < thisTurn(v):\n\t\treturn " in an earlier turn", true\n', '', "TestDONE_RedFromAnEarlierTurnSaysSo")
 m("ST-2.4r the turn's first call reads as an earlier turn's", VL,

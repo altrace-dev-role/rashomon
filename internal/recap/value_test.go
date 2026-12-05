@@ -144,7 +144,7 @@ func TestVER65_ValueLineRowsRender(t *testing.T) {
 		// The clause from the order of events (card 2.4r R1c-R1e): a tie with
 		// the last write is after it; the turn's first call is in it; a run
 		// before the last write, or before the turn, says so at every site.
-		{"red, the call that wrote also ran", viewOf(verify.RowRed, verify.TurnCounts{Writes: 1, PathsWritten: 1, GateRuns: 1, LastWriteSeq: 7, FirstSeq: 7}, goRed),
+		{"red, the call that wrote also ran", viewOf(verify.RowRed, verify.TurnCounts{Writes: 1, PathsWritten: 1, GateRuns: 1, LastWriteSeq: 7, FirstSeq: 7}, countsWrite(goRed, 7)),
 			"1 file edited; go exited 1 after the last edit (call 7)"},
 		{"red, no write, the turn's first call", viewOf(verify.RowRed, verify.TurnCounts{GateRuns: 1, FirstSeq: 7}, goRed), "go exited 1 in this turn (call 7)"},
 		{"masked before the last edit", viewOf(verify.RowMasked, oneFile, countsWrite(gateAt("go:test", "test", verify.MaskedInconclusive, verify.MaskedNoSuccessLine, 3, nil), 5)),
