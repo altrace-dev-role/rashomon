@@ -480,8 +480,10 @@ func rowSentence(v verify.StopView, k int, short bool, step int) string {
 
 // red is the red row's sentence: the red turn gate of the best kind
 // (leadRed), where its last run was and whether it has run since, then the
-// other failed checks, at most k named (alsoFailed); the count of files
-// edited leads where the turn edited a file, in any repository (row T91).
+// other failed checks, at most k named (alsoFailed), then the passes of the
+// repositories no failed check stands in (passedBeside, row T33); the count
+// of files edited leads where the turn edited a file, in any repository (row
+// T91).
 func (t gateSet) red(v verify.StopView, files string, k int) string {
 	wrote := v.Turn.FilesEdited() > 0
 	g := t.leadRed()
@@ -503,7 +505,7 @@ func (t gateSet) red(v verify.StopView, files string, k int) string {
 		if wrote {
 			s = files + "; " + s
 		}
-		return s + also
+		return s + also + t.passedBeside(v, k)
 	}
 	verb := exitWords(g.LastRun)
 	if g.LastRun != nil && g.LastRun.OutcomeFrom == verify.SourceOutput {
@@ -517,7 +519,7 @@ func (t gateSet) red(v verify.StopView, files string, k int) string {
 	if wrote {
 		s = files + "; " + s
 	}
-	return s + also
+	return s + also + t.passedBeside(v, k)
 }
 
 // alsoUncheckedClause is "; " and noneKnown's words for the repository the

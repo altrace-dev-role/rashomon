@@ -371,3 +371,127 @@ func TestS1E_9g_EveryGreenElsewhereNamesItsRepository(t *testing.T) {
 		}
 	})
 }
+
+// TestS1E_T33_ARedLineGivesEachRepositoryItsOutcome is row T33's leaf 1 at
+// the line (the owner's item (s); ruling 219 item 3): one repository's run
+// failed and the other's passed, and the red row named the failure alone, so
+// from either start folder the line gave no outcome for the repository that
+// passed. Each side is a case: T33's own calls (an edit, then a pytest run
+// whose exit a pipe hides, in each repository; history none, as T33's row),
+// and the same with the exit shown, under both histories. The failure leads;
+// the pass follows in the words of (mm): the start repository's in the usual
+// words, another's by name, and a pass in the repository that holds the
+// failure is not named. Controls: two failures, and one repository, whose
+// lines name no pass.
+// Break: drop the pass clause from the red row, put it before the failure, or
+// let it name a green of a repository where a red stands.
+func TestS1E_T33_ARedLineGivesEachRepositoryItsOutcome(t *testing.T) {
+	piped := func(root string) string { return "cd " + root + " && python -m pytest tests -q | tail -5" }
+	inSibling := func(x *vrFx, command string) string { return "cd " + x.sibling + " && " + command }
+	cases := []struct {
+		name    string
+		arrange func(x *vrFx)
+		// want is fragments the line holds in this order.
+		want []string
+		deny []string
+		// noneOnly: T33's own calls, judged as T33's row is, under history
+		// none; with the home command established the home run is another
+		// gate's.
+		noneOnly bool
+	}{
+		{name: "started in the repository that passed, as T33",
+			arrange: func(x *vrFx) {
+				x.edit("s", x.cwd+"/app/core.py")
+				x.bash("s", piped(x.cwd), vrPass)
+				x.edit("s", x.sibling+"/app/core.py")
+				x.bash("s", piped(x.sibling), vrFail)
+			},
+			want:     []string{"2 files edited; ", " failed in '", "sibling-repo' after the last edit there (call ", "; ", " passed after the last edit"},
+			noneOnly: true},
+		{name: "started in the repository that failed, as T33",
+			arrange: func(x *vrFx) {
+				x.edit("s", x.sibling+"/app/core.py")
+				x.bash("s", piped(x.sibling), vrPass)
+				x.edit("s", x.cwd+"/app/core.py")
+				x.bash("s", piped(x.cwd), vrFail)
+			},
+			want:     []string{"2 files edited; ", " failed after the last edit (call ", "; ", " passed in '", "sibling-repo' after the last edit there"},
+			noneOnly: true},
+		{name: "the start repository exited 1 and the sibling passed",
+			arrange: func(x *vrFx) {
+				x.edit("s", x.cwd+"/app/core.py")
+				x.bashFail("s", vrHomeCmd, vrFail)
+				x.edit("s", x.sibling+"/app/core.py")
+				x.bash("s", inSibling(x, "python -m pytest tests -q"), vrPass)
+			},
+			want: []string{"2 files edited; ", " exited 1 after the last edit (call ", "; ", " passed in '", "sibling-repo' after the last edit there"}},
+		{name: "the sibling exited 1 and the start repository passed",
+			arrange: func(x *vrFx) {
+				x.edit("s", x.cwd+"/app/core.py")
+				x.bash("s", vrHomeCmd, vrPass)
+				x.edit("s", x.sibling+"/app/core.py")
+				x.bashFail("s", inSibling(x, "python -m pytest tests -q"), vrFail)
+			},
+			want: []string{"2 files edited; ", " exited 1 in '", "sibling-repo' after the last edit there (call ", "; ", " passed after the last edit"}},
+		{name: "control: both repositories failed",
+			arrange: func(x *vrFx) {
+				x.edit("s", x.cwd+"/app/core.py")
+				x.bashFail("s", vrHomeCmd, vrFail)
+				x.edit("s", x.sibling+"/app/core.py")
+				x.bashFail("s", inSibling(x, "python -m pytest tests -q"), vrFail)
+			},
+			// Which failure leads is the snapshot's order; both are named.
+			want: []string{"2 files edited; ", " exited 1", "; also ", " exited 1"},
+			deny: []string{" passed"}},
+		{name: "control: one repository, its run failed",
+			arrange: func(x *vrFx) {
+				x.edit("s", x.cwd+"/app/core.py")
+				x.bashFail("s", vrHomeCmd, vrFail)
+			},
+			want: []string{"1 file edited; ", " exited 1 after the last edit (call "},
+			deny: []string{" passed", "sibling-repo"}},
+		{name: "a pass beside the failure in its own repository is not named",
+			arrange: func(x *vrFx) {
+				x.edit("s", x.cwd+"/app/core.py")
+				x.bash("s", vrHomeCmd, vrPass)
+				x.edit("s", x.sibling+"/app/core.py")
+				x.bash("s", inSibling(x, "make test"), vrPass)
+				x.bashFail("s", inSibling(x, "python -m pytest tests -q"), vrFail)
+			},
+			want: []string{"2 files edited; ", " exited 1 in '", "sibling-repo' after the last edit there (call ", "; ", " passed after the last edit"},
+			deny: []string{"make test passed"}},
+	}
+	vrHistories(t, func(t *testing.T, h vrHistory) {
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				if c.noneOnly && h != vrNone {
+					t.Skip("T33's own calls are judged under history none, as its row is")
+				}
+				x := vrArrangedHome(t, h)
+				c.arrange(x)
+				v, line := x.stop("s")
+				t.Logf("MEASURE T33L1 %q history=%q stored_flag=%v row=%s line=%q", c.name, h, v.Snap.RecordGreen, v.Summary.Row, line)
+				at := 0
+				for _, w := range c.want {
+					j := strings.Index(line[at:], w)
+					if j < 0 {
+						t.Errorf("the line lacks %q after byte %d: %q", w, at, line)
+						break
+					}
+					at += j + len(w)
+				}
+				for _, d := range c.deny {
+					if strings.Contains(line, d) {
+						t.Errorf("the line holds %q: %q", d, line)
+					}
+				}
+				if v.Snap.RecordGreen || vrSaysVerified(line) {
+					t.Errorf("a failed run: flag %v, says verified %v; want both false: %q", v.Snap.RecordGreen, vrSaysVerified(line), line)
+				}
+				if t.Failed() {
+					x.show("s", v, line)
+				}
+			})
+		}
+	})
+}

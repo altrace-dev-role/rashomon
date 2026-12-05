@@ -312,8 +312,10 @@ func TestFUN15b_TemplatesUseNoBannedWord(t *testing.T) {
 	}
 	// value.go and the three files its notes, gate and file-state words moved
 	// to (Law 10), and the files the clause and the impact (card REPORT1a)
-	// put words in: every string literal in them is held to the list too.
-	for _, name := range []string{"value.go", "notes.go", "gateset.go", "filestate.go", "clause.go", "impact.go"} {
+	// put words in: every string literal in them is held to the list too. The
+	// report's autosteer.go holds the not-kept clause's words, which moved
+	// there from this package (ruling 219 item 8), so it is held to it too.
+	for _, name := range []string{"value.go", "notes.go", "gateset.go", "filestate.go", "clause.go", "impact.go", "../report/autosteer.go"} {
 		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {

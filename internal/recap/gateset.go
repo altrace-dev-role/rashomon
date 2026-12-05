@@ -299,6 +299,47 @@ func (t gateSet) passedWhere(v verify.StopView, k int, tail string, always bool)
 	return s
 }
 
+// passedBeside is the red row's clause for the repositories no failed check
+// stands in (the owner's item (s); row T33, ruling 219 item 3): "; " and
+// passedWhere's words for the green line gates there, the start repository's
+// in the usual words and another's by name (item (mm)), then the clause that
+// says which were read from their output; "" with none. A repository a failed
+// check stands in, named or counted after the lead (otherReds' rows), has the
+// failure for its outcome, so a pass there is not named and a line about one
+// repository keeps its words. Only on a turn that wrote: with no edit, "after
+// the last edit" would name none of this turn's, and the line keeps 1.0's
+// words. A gate's repository is its root, the snapshot's where it has none;
+// a snapshot with no root of its own names nothing here.
+func (t gateSet) passedBeside(v verify.StopView, k int) string {
+	if t.own == "" || v.Turn.Writes == 0 {
+		return ""
+	}
+	repo := func(g *verify.GateState) string {
+		if r := g.Root(); r != "" {
+			return r
+		}
+		return t.own
+	}
+	line := verify.LineRows(v.Snap.Gates)
+	failed := map[string]bool{}
+	for i := range v.Snap.Gates {
+		if g := &v.Snap.Gates[i]; g.State == verify.Red && (g.OnTurn() || line[i]) {
+			failed[repo(g)] = true
+		}
+	}
+	u := t
+	u.gates = nil
+	for i := range t.gates {
+		if g := &t.gates[i]; g.State == verify.Green && !failed[repo(g)] {
+			u.gates = append(u.gates, *g)
+		}
+	}
+	if len(u.gates) == 0 {
+		return ""
+	}
+	return "; " + u.passedWhere(v, k, " after the last edit", true) + u.fromOutput()
+}
+
 // framedWhere is passedFramed with every green of another repository named
 // "in '<repo>'": the frame's call places the run, so no edit phrase follows.
 func (t gateSet) framedWhere(k int) string {
