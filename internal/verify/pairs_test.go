@@ -335,6 +335,13 @@ func pairRows() []pairRow {
 			g.gateOutput = &store.GateOutput{Kind: "summary_fail", Parser: "go"}
 			return labelled(t, redRun(1), edit(2, tf), g)
 		}},
+		// A failed run with no exit code is no result, so it pairs with
+		// nothing (rows T83 and T86, ruling 147 item 5 (iii), control 1).
+		{"a red with no exit code, a test edit, a green", 0, func(t *testing.T) *store.Run {
+			r := redRun(1)
+			r.exit = 0
+			return labelled(t, r, edit(2, tf), greenRun(3))
+		}},
 		// A failed record outranks a later ok one of the same call (outranks).
 		{"a green with a failed record too", 0, func(t *testing.T) *store.Run {
 			r := labelled(t, redRun(1), edit(2, tf), greenRun(3))

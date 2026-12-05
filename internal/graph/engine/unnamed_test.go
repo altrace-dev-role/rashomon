@@ -235,7 +235,7 @@ func TestUnnamed_TaskAIsSentWhenTheRequestNamesItsUnit(t *testing.T) {
 		for _, want := range []string{
 			"\nunit 'services/auth' (named in the request) is consumed by 'jobs/purge_sessions.py'",
 			"\nconsumer 'jobs/purge_sessions.py' imports 'auth.sessions', 'auth.conn'; INC-212 applies\n",
-			"\nlesson INC-212 applies to 'jobs/purge_sessions.py': failure 'INC-212 session purge raced the TTL'; rule ",
+			"\nlesson INC-212 (declared in the repository's .rashomon folder) applies to 'jobs/purge_sessions.py': failure 'INC-212 session purge raced the TTL'; rule ",
 		} {
 			if !strings.Contains(b.Text(), want) {
 				t.Errorf("%q: the brief has no %q", prompt, want)

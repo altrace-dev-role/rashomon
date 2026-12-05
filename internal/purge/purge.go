@@ -23,6 +23,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/fault"
 	"github.com/altrace-dev-role/rashomon/internal/fold"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/seed"
@@ -46,7 +47,7 @@ const (
 // record-scope marker, the harness switches watch writes, the harness
 // mismatch counts and their lock, recap's state and the one temporary file
 // builds through v1.1.0 wrote it to, the transcript-copy switch, and the
-// spec trust bindings and their key, and the lab marker `measure --prepare`
+// spec and knowledge trust bindings and their key, and the lab marker `measure --prepare`
 // writes. The channel-evidence markers
 // (store.IsChannelEvidenceMarker, one per event) are matched by ownName
 // rather than listed. Each name is the writing package's own
@@ -55,6 +56,7 @@ var topFiles = []string{store.FileGaps, store.FileForgottenHosts, store.FileReco
 	store.FileConsent, store.FileHarnesses, store.FileHarnessCounts, store.FileHarnessCountsLock,
 	spec.TrustFile,
 	spec.TrustKeyFile,
+	knowledge.TrustFile,
 	store.FileRecordScope, store.FileSteerDisclosure, store.FileSessionContent,
 	store.FileLab,
 	seed.KeptFile,
@@ -66,8 +68,9 @@ var topFiles = []string{store.FileGaps, store.FileForgottenHosts, store.FileReco
 // RASHOMON_HOME names a directory they already use, and "runs", "baseline",
 // "verify", "bodies", "learn", "graph" and "clear" are ordinary names for
 // such a directory. "graph" holds the session log and the hook path's
-// evidence files, each at its top level; "clear" holds the /clear
-// rendezvous's folders, one per working directory.
+// evidence files, each at its top level, and the unit briefs and the
+// first-run records in its unitbrief and firstrun folders; "clear" holds
+// the /clear rendezvous's folders, one per working directory.
 var topDirs = []string{store.DirRuns, baseline.DirName, verify.DirName, store.DirBodies, learn.DirLearn, graph.StoreDir, store.DirClear}
 
 // runFiles are the files rashomon writes in a run directory, runs/<session>,
@@ -76,14 +79,15 @@ var runFiles = []string{store.FileRecords, store.FileSpill, store.FileCoverage, 
 	store.FileProbe, store.FileSeq, store.FileLockWait, store.FileStaleArmed, store.FileSpecNone, store.FileNoticeChannel,
 	store.FileNoticeHoldout, store.FileNoticeCoverage, store.FileNoticeCoverageClear, store.FileNoticeIndexCap,
 	fold.FileName, fold.MidFileName,
-	store.FileBriefingArmed, store.FileOverlayBytes, store.FileOverlayFull, store.FileNoticeOtherKinds}
+	store.FileBriefingArmed, store.FileOverlayBytes, store.FileOverlayFull, store.FileNoticeOtherKinds,
+	store.FileNoticeKnowWrote}
 
-var runTempPrefixes = []string{fold.TempPrefix}
+var runTempPrefixes = []string{fold.TempPrefix, store.TreeStateTempPrefix}
 
 // tempPrefixes are the names of an anchor's, consent.json's, record_scope's,
 // steer_disclosure's, session_content's, harnesses.json's,
 // harness_counts.json's, recap.json's, bodies.json's, spec-trust.json's,
-// spec-trust.key's and lab's
+// spec-trust.key's, knowledge-trust.json's and lab's
 // temporary file, left by a process that died between writing and renaming
 // it.
 var tempPrefixes = []string{"." + InstallMeta + ".tmp-", "." + InstallKey + ".tmp-",
@@ -92,6 +96,7 @@ var tempPrefixes = []string{"." + InstallMeta + ".tmp-", "." + InstallKey + ".tm
 	"." + store.FileHarnesses + ".tmp-",
 	"." + spec.TrustFile + ".tmp-",
 	"." + spec.TrustKeyFile + ".tmp-",
+	"." + knowledge.TrustFile + ".tmp-",
 	"." + seed.KeptFile + ".tmp-",
 	"." + store.FileHarnessCounts + ".rashomon-", recap.StateTempPrefix, "." + store.FileBodies + ".tmp-", "." + store.FileConfig + ".tmp-", "." + store.FileLab + ".tmp-"}
 
@@ -117,32 +122,18 @@ func ownName(name string) bool {
 // CheckRoot refuses a root that is a filesystem root, is home, or encloses
 // home. Both paths are absolute and clean. Its caller checks each spelling
 // of the two it has (as given and with symlinks resolved), so a root that
-// reaches home through a link is refused as home.
+// reaches home through a link is refused as home. The rule is
+// baseline.WideRoot, which the check by file state's walk refuses by too.
 func CheckRoot(root, home string) error {
-	if filepath.Dir(root) == root {
-		return fmt.Errorf("%s is a filesystem root; refusing to purge it", root)
-	}
-	if home == "" {
-		return nil
-	}
-	if root == home {
-		return fmt.Errorf("%s is your home directory; refusing to purge it", root)
-	}
-	if Encloses(root, home) {
-		return fmt.Errorf("%s encloses your home directory %s; refusing to purge it", root, home)
+	if why := baseline.WideRoot(root, home); why != "" {
+		return fmt.Errorf("%s %s; refusing to purge it", root, why)
 	}
 	return nil
 }
 
-// Encloses reports whether dir is a proper ancestor of path. Both are
-// absolute and clean.
-func Encloses(dir, path string) bool {
-	rel, err := filepath.Rel(dir, path)
-	if err != nil || rel == "." {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
+// Encloses reports whether dir is a proper ancestor of path
+// (baseline.Encloses). Both are absolute and clean.
+func Encloses(dir, path string) bool { return baseline.Encloses(dir, path) }
 
 // WorkTreeTop returns the top of the git work tree dir is inside, or "" when
 // it is in none. A .git entry of either kind marks a top: a directory for a
@@ -260,11 +251,12 @@ func isTopDir(name string) bool {
 // -- and the paths it did not, which are left, along with every directory
 // above one. name is top's own name, which says its shape:
 // runs/<session>/<file>, baseline/<file>, verify/projects/<file>,
-// verify/checkpoints/<file>, graph/<file>,
-// graph/unitbrief/<session>/<file> or clear/<digest>/<file>. A symlink
-// is never followed and never taken as rashomon's: a link, a device or a
-// directory where only a regular file rashomon writes can be, is foreign, and
-// so is a top that is not itself a directory.
+// verify/checkpoints/<file>, verify/passed/<file>, graph/<file>,
+// graph/unitbrief/<session>/<file>, graph/firstrun/<file> or
+// clear/<digest>/<file>. A symlink is never followed and never taken as
+// rashomon's: a link, a device or a directory where only a regular file
+// rashomon writes can be, is foreign, and so is a top that is not itself a
+// directory.
 func ownedTree(top, name string) (own, foreign []string, err error) {
 	info, err := os.Lstat(top)
 	if err != nil {
@@ -280,10 +272,11 @@ func ownedTree(top, name string) (own, foreign []string, err error) {
 			return false, err
 		}
 		clean := true
+		parent := filepath.Base(dir)
 		for _, ent := range entries {
 			path := filepath.Join(dir, ent.Name())
 			switch {
-			case ent.IsDir() && ownTreeDir(name, ent.Name(), level):
+			case ent.IsDir() && ownTreeDir(name, parent, ent.Name(), level):
 				ok, err := walk(path, level+1)
 				if err != nil {
 					return false, err
@@ -292,7 +285,7 @@ func ownedTree(top, name string) (own, foreign []string, err error) {
 					own = append(own, path)
 				}
 				clean = clean && ok
-			case ent.Type().IsRegular() && treeFile(name, ent.Name(), level):
+			case ent.Type().IsRegular() && treeFile(name, parent, ent.Name(), level):
 				own = append(own, path)
 			default:
 				foreign = append(foreign, path)
@@ -311,45 +304,53 @@ func ownedTree(top, name string) (own, foreign []string, err error) {
 	return own, foreign, nil
 }
 
-// ownTreeDir reports whether a directory of this name, at this level below
-// top (one of topDirs, by name), is one rashomon writes: runs/<session>,
-// verify/projects, verify/checkpoints, bodies/<project> and learn/<project>
-// (any name not starting with a dot), graph/unitbrief with the sessions'
-// directories in it (graph.UnitBriefDir, W-M2.3 hook half, D8), and
-// clear/<digest>, a folder named as MeetClear names one (store.IsClearDirName).
-func ownTreeDir(top, name string, level int) bool {
+// ownTreeDir reports whether a directory of this name, in the folder named
+// parent at this level below top (one of topDirs, by name), is one rashomon
+// writes: runs/<session>, verify/projects, verify/checkpoints, verify/passed,
+// bodies/<project> and learn/<project> (any name not starting with a dot),
+// graph/unitbrief with the sessions' directories in it (graph.UnitBriefDir,
+// W-M2.3 hook half, D8), graph/firstrun, which holds files only
+// (graph.FirstRunRecord, FIRSTRUN1), and clear/<digest>, a folder named as
+// MeetClear names one (store.IsClearDirName). parent keeps a session's
+// directory to graph/unitbrief.
+func ownTreeDir(top, parent, name string, level int) bool {
 	switch top {
 	case store.DirClear:
 		return level == 0 && store.IsClearDirName(name)
 	case store.DirRuns:
 		return level == 0
 	case verify.DirName:
-		return level == 0 && (name == verify.ProjectsDir || name == verify.CheckpointsDir)
+		return level == 0 && (name == verify.ProjectsDir || name == verify.CheckpointsDir || name == verify.PassedDir)
 	case store.DirBodies, learn.DirLearn:
 		return level == 0 && !strings.HasPrefix(name, ".")
 	case graph.StoreDir:
-		return level == 0 && name == graph.UnitBriefSubdir || level == 1 && graph.IsUnitBriefSessionDir(name)
+		return level == 0 && (name == graph.UnitBriefSubdir || name == graph.FirstRunSubdir) ||
+			level == 1 && parent == graph.UnitBriefSubdir && graph.IsUnitBriefSessionDir(name)
 	}
 	return false
 }
 
-// treeFile reports whether a regular file of this name, at this level below
-// top (one of topDirs, by name), is one rashomon writes: verify's index files
-// in verify/projects and its checkpoint files, named as they are, in
-// verify/checkpoints, a project's transcript copies and the temporary files
-// their writes leave in bodies/<project>, the learner's key and state
-// (learn.Owns, card P6), the graph's session logs and evidence files at the
-// top of graph (neither writer leaves a temporary file), the unit briefs and
-// their writer's temp files in a session's directory under graph/unitbrief
-// (level 2, the only files ownTreeDir lets the walk reach there), the
-// /clear rendezvous's arms, links and link temporaries in a clear/<digest>
-// folder (store.IsClearName), and ownTreeFile's for runs and baseline.
-func treeFile(top, name string, level int) bool {
+// treeFile reports whether a regular file of this name, in the folder named
+// parent at this level below top (one of topDirs, by name), is one rashomon
+// writes: verify's index files in verify/projects and its checkpoint and
+// passed files, named as they are, in verify/checkpoints and verify/passed, a
+// project's transcript copies and the temporary files their writes leave in
+// bodies/<project>, the learner's key and state (learn.Owns, card P6), the
+// graph's session logs and evidence files at the top of graph (neither writer
+// leaves a temporary file), the first-run records and their locks in
+// graph/firstrun (level 1; parent keeps them out of graph/unitbrief), the
+// unit briefs and their writer's temp files in a session's directory under
+// graph/unitbrief (level 2, the only files ownTreeDir lets the walk reach
+// there), the /clear rendezvous's arms, links and link temporaries in a
+// clear/<digest> folder (store.IsClearName), and ownTreeFile's for runs and
+// baseline.
+func treeFile(top, parent, name string, level int) bool {
 	if top == store.DirClear {
 		return level == 1 && store.IsClearName(name)
 	}
 	if top == graph.StoreDir {
 		return level == 0 && (graph.IsSessionLogName(name) || graph.IsEvidenceFileName(name)) ||
+			level == 1 && parent == graph.FirstRunSubdir && graph.IsFirstRunName(name) ||
 			level == 2 && (graph.IsUnitBriefFileName(name) || graph.IsUnitBriefTempName(name))
 	}
 	if top == verify.DirName {
@@ -373,11 +374,14 @@ func ownTreeFile(name string, isRuns bool, level int) bool {
 	if level != 1 {
 		return false
 	}
-	if slices.Contains(runFiles, name) || store.IsFiredFile(name) || store.IsBlastReadFile(name) {
+	if slices.Contains(runFiles, name) || store.IsFiredFile(name) || store.IsBlastReadFile(name) || store.IsTreeStateFile(name) {
 		return true
 	}
 	if store.IsKindNoticeFile(name) || store.IsUnindexedNoticeFile(name) || store.IsUnreadNoticeFile(name) ||
 		store.IsLastIndexNoticeFile(name) {
+		return true
+	}
+	if store.IsOutsideNoticeFile(name) || store.IsHeldNoticeFile(name) {
 		return true
 	}
 	for _, p := range runTempPrefixes {

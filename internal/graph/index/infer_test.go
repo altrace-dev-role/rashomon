@@ -58,26 +58,34 @@ func clickFiles() map[string]string {
 }
 
 // TestSETUP1_R1_AClickCopyGivesItsRecordTruth (R1): click's layout with no
-// configuration infers one unit, src/click with mod_root src owning the
-// module click. The truth is not this rule's: the installed click-8.4.1
-// wheel's RECORD lists one top-level name, click. The ten example projects
-// are left out and named, and so are docs and tests, which hold .py files
-// outside src; the file decodes to the configuration.
+// configuration infers src/click with mod_root src owning the module
+// click. The truth is not this rule's: the installed click-8.4.1 wheel's
+// RECORD lists one top-level name, click. Beside it, docs and tests, which
+// hold .py files outside src, are units whose modules start at the
+// project's directory (a12ac4b2), and each example project is a project of
+// its own (d3895a01): the package of examples/complex is its unit, and the
+// nine that hold a manifest alone have none. Nothing is left out; the file
+// decodes to the configuration.
 func TestSETUP1_R1_AClickCopyGivesItsRecordTruth(t *testing.T) {
 	inf, err := Infer(wireRoot(t, clickFiles()))
 	if err != nil {
 		t.Fatalf("Infer = %v; want click's unit", err)
 	}
-	if got, want := declaredRows(inf.Config.Units), []string{"py|src/click|src|click"}; !slices.Equal(got, want) {
-		t.Errorf("units %v; want %v (RECORD: one top-level name, click)", got, want)
+	got := declaredRows(inf.Config.Units)
+	if !slices.Contains(got, "py|src/click|src|click") {
+		t.Errorf("units %v; want py|src/click|src|click among them (RECORD: one top-level name, click)", got)
 	}
-	want := []string{"docs"}
-	for _, ex := range []string{"aliases", "colors", "completion", "complex", "imagepipe", "inout", "naval", "repo", "termui", "validation"} {
-		want = append(want, "examples/"+ex)
+	want := []string{
+		"py|docs|.|docs",
+		"py|examples/complex/complex|examples/complex|complex",
+		"py|src/click|src|click",
+		"py|tests|.|tests",
 	}
-	want = append(want, "tests")
-	if got := inferredLeft(inf); !slices.Equal(got, want) {
-		t.Errorf("left out %v; want %v", got, want)
+	if !slices.Equal(got, want) {
+		t.Errorf("units %v; want %v", got, want)
+	}
+	if left := inferredLeft(inf); len(left) != 0 {
+		t.Errorf("left out %v; want nothing", left)
 	}
 	var back Config
 	if err := json.Unmarshal(inf.Bytes, &back); err != nil || !slices.Equal(declaredRows(back.Units), declaredRows(inf.Config.Units)) {
@@ -125,9 +133,12 @@ func TestSETUP1_R2_ThisTreeGivesItsCommittedFile(t *testing.T) {
 var manifestNames = []string{"go.mod", "pyproject.toml", "setup.cfg", "setup.py"}
 
 // TestSETUP1_R5_NoUnitIsErrNoConfig (R5): a tree with no manifest, and one
-// whose only project has no package, infer no unit: the error matches
-// ErrNoConfig and names every manifest looked for, and what was left out
-// is still returned, for the person to read.
+// whose only project holds its one module in a directory pytest skips,
+// infer no unit: the error matches ErrNoConfig and names every manifest
+// looked for, and what was left out is still returned, for the person to
+// read. Since a12ac4b2 a module file at the project's directory is a unit,
+// so the second case's module lies in build, which pylite leaves out
+// (leftPytestSkip).
 func TestSETUP1_R5_NoUnitIsErrNoConfig(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -135,7 +146,7 @@ func TestSETUP1_R5_NoUnitIsErrNoConfig(t *testing.T) {
 		left  []string
 	}{
 		{"no manifest", map[string]string{"README": "nothing here\n"}, nil},
-		{"a project with no package", map[string]string{"pyproject.toml": "", "tool.py": "x = 1\n"}, []string{"tool.py"}},
+		{"a project whose only module pytest skips", map[string]string{"pyproject.toml": "", "build/tool.py": "x = 1\n"}, []string{"build"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			inf, err := Infer(wireRoot(t, c.files))
@@ -241,7 +252,11 @@ func TestSETUP1_M2_InferenceIsByteStable(t *testing.T) {
 
 // TestSETUP1_L2_AManifestLinkedOutsideTheRootIsNotAUnit (pb40 L2): a
 // manifest that is a link to a file outside the root is neither read nor
-// taken as a project, so the package beside it makes no unit.
+// taken as a project. Since ee55c25e a root holding no manifest is one
+// Python project, so the package beside the link is a unit, src/pkg, named
+// from the repository root (pylite's fromBare) and not from the link, and
+// the name in the linked file is nowhere in the result. The name is kept
+// from before ee55c25e, when no unit was inferred here.
 func TestSETUP1_L2_AManifestLinkedOutsideTheRootIsNotAUnit(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "pyproject.toml")
 	put(t, outside, "[project]\nname = \"elsewhere\"\n")
@@ -250,7 +265,18 @@ func TestSETUP1_L2_AManifestLinkedOutsideTheRootIsNotAUnit(t *testing.T) {
 		t.Skipf("no symlink here: %v", err)
 	}
 	inf, err := Infer(root)
-	if !errors.Is(err, ErrNoConfig) {
-		t.Fatalf("Infer = %v, units %v; want ErrNoConfig, the linked manifest not taken", err, declaredRows(inf.Config.Units))
+	if err != nil {
+		t.Fatalf("Infer = %v; want the bare root's unit, the linked manifest not taken", err)
+	}
+	if got, want := declaredRows(inf.Config.Units), []string{"py|src/pkg|src|pkg"}; !slices.Equal(got, want) {
+		t.Errorf("units %v; want %v", got, want)
+	}
+	for _, u := range inf.Units {
+		if u.From != "the repository root, which holds no manifest" {
+			t.Errorf("unit %s comes from %q; want the repository root, the linked manifest not taken", u.Path, u.From)
+		}
+	}
+	if s := string(inf.Bytes) + fmt.Sprint(inf.Units, inf.Left); strings.Contains(s, "elsewhere") {
+		t.Errorf("the result names the linked manifest's project: %s; want it unread", s)
 	}
 }

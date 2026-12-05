@@ -241,12 +241,12 @@ jobs:
           fi
           exit "${failed}"
 
-      # These nine skip under the same condition H-17's step guards against,
+      # These ten skip under the same condition H-17's step guards against,
       # one line earlier: root bypasses the permission bits these tests rely
-      # on -- chmod 000 on a pause marker or a transcript file to make it
+      # on -- chmod 000 on a pause marker, transcript file or folder to make it
       # unreadable, or a restrictive mode on the store root -- to prove a
       # fault reads the way the test expects, so a runner that ran as root
-      # would skip some or all nine and `go test` would exit 0 for every one
+      # would skip some or all ten and `go test` would exit 0 for every one
       # that did. The race step above already ran them; this step exists to
       # make that skip fatal rather than silent, the same way H-17's does.
       - name: Marker/transcript unreadable tests (a SKIP is a failure)
@@ -256,9 +256,10 @@ jobs:
           go test -v -count=1 -run '^TestRubricERRORS6_UnreadablePauseMarkerPausesRecording$|^TestRubricERRORS3_UnreadableTranscriptRendersUnverified$' ./test/acceptance | tee "$RUNNER_TEMP/unreadable2.out"
           go test -v -count=1 -run '^TestRubricERRORS3_UnreadableTranscriptIsAReason$' ./internal/report/gather | tee "$RUNNER_TEMP/unreadable3.out"
           go test -v -count=1 -run '^TestRubricPAUSE9_ResumeRemovesAnUnreadableMarker$|^TestMarkerUnreadable_TrueOnlyWhenTheMarkerIsAPlainFile$' ./internal/store | tee "$RUNNER_TEMP/unreadable4.out"
+          go test -v -count=1 -run '^TestBR1q_AnUnreadableFolderIsSaid$' ./internal/brief | tee "$RUNNER_TEMP/unreadable5.out"
           failed=0
-          if grep -- '--- SKIP' "$RUNNER_TEMP/unreadable1.out" "$RUNNER_TEMP/unreadable2.out" "$RUNNER_TEMP/unreadable3.out" "$RUNNER_TEMP/unreadable4.out"; then
-            echo "::error::an unreadable-marker or unreadable-transcript test skipped; its reason is in the lines above"
+          if grep -- '--- SKIP' "$RUNNER_TEMP/unreadable1.out" "$RUNNER_TEMP/unreadable2.out" "$RUNNER_TEMP/unreadable3.out" "$RUNNER_TEMP/unreadable4.out" "$RUNNER_TEMP/unreadable5.out"; then
+            echo "::error::an unreadable-marker, -transcript or -folder test skipped; its reason is in the lines above"
             failed=1
           fi
           exit "${failed}"

@@ -2,6 +2,7 @@ package index
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,13 +37,16 @@ def audit(db, log):
 // index writes (Build, then SaveFile, the two calls of cmd/rashomon
 // graph.go) and the records an edit's overlay returns hold no byte of a
 // constant's value, a parameter's default, a keyword argument's text or a
-// string literal's words, and no record derived from a string literal (no
-// table node, no reads or writes edge), so a secret written in a Python file
-// stays out of .rashomon/graph.jsonl. The premises are that the reader read
-// the file: the constant, both functions and the call are in the index, and
-// the constant and the call are in the overlay. Break: write any of the five
-// into a record (a const value, a sig with its defaults, a kw.NAME on a
-// call, the cols of an SQL-like string), or a table with its reads or writes.
+// string literal's words but one: the table name of the SQL string, which
+// the index holds as the table users, its name its one attribute, read by
+// audit on an edge whose one attribute is the line (TABLE LINKS); the prose
+// line gives no table, and the overlay holds no table at all. So a secret
+// written in a Python file stays out of .rashomon/graph.jsonl. The premises
+// are that the reader read the file: the constant, both functions and the
+// call are in the index, and the constant and the call are in the overlay.
+// Break: write any of the five into a record (a const value, a sig with its
+// defaults, a kw.NAME on a call, the cols of an SQL-like string), a table
+// from the prose line, or a table in the overlay.
 func TestPYN_TheIndexAndTheOverlayKeepNoSourceText(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "py"), 0o755); err != nil {
@@ -60,6 +64,7 @@ func TestPYN_TheIndexAndTheOverlayKeepNoSourceText(t *testing.T) {
 		token   graph.ID = "sym:py:py:const:app.API_TOKEN"
 		connect graph.ID = "sym:py:py:func:app.connect"
 		run     graph.ID = "sym:py:py:func:app.run"
+		audit   graph.ID = "sym:py:py:func:app.audit"
 	)
 	rev := graph.RevCommit("c1")
 	for _, id := range []graph.ID{token, connect, run} {
@@ -89,15 +94,22 @@ func TestPYN_TheIndexAndTheOverlayKeepNoSourceText(t *testing.T) {
 	if !ovToken || !ovCall {
 		t.Fatalf("premise: the overlay has the constant %v and the call %v; want both", ovToken, ovCall)
 	}
+	var tables, links []string
 	for _, n := range res.Store.Nodes(rev) {
 		if n.Kind == "table" {
-			t.Errorf("the index has the table node %s; want no record from a string literal", n.ID)
+			tables = append(tables, fmt.Sprintf("%s %v", n.ID, n.Attrs))
 		}
 	}
 	for _, e := range res.Store.Edges(rev) {
 		if e.Pred == graph.Reads || e.Pred == graph.Writes {
-			t.Errorf("the index has the %s edge from %s to %s; want no record from a string literal", e.Pred, e.Src, e.Dst)
+			links = append(links, fmt.Sprintf("%s %s %s %v", e.Src, e.Pred, e.Dst, e.Attrs))
 		}
+	}
+	if got, want := strings.Join(tables, "; "), "tbl:users map[name:users]"; got != want {
+		t.Errorf("the index's tables %q; want %q alone: of a string, the table's name and no other word", got, want)
+	}
+	if got, want := strings.Join(links, "; "), string(audit)+" reads tbl:users map[line:13]"; got != want {
+		t.Errorf("the index's reads and writes %q; want %q alone", got, want)
 	}
 	for _, r := range recs {
 		if r.Node != nil && r.Node.Kind == "table" {

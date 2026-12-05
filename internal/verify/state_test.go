@@ -7,20 +7,46 @@ import (
 )
 
 // TestDEL22_GateReasonsAreDistinct pins the gate Reason vocabulary of 2.2.4:
-// the twenty reasons, in the spec's order with card P5A's stale_foreign and
-// card F2c's masked_then_writes among the stale ones, each a distinct
-// snake_case identifier (DEL-22, "gate Reason vocabulary").
+// the twenty-one reasons, in the spec's order with card P5A's stale_foreign,
+// card F2c's masked_then_writes and commit a022871a's tree_changed among the
+// stale ones, each a distinct snake_case identifier (DEL-22, "gate Reason
+// vocabulary").
 func TestDEL22_GateReasonsAreDistinct(t *testing.T) {
 	frozen := []Reason{
 		"failed_exit", "failed_output",
 		"masked_with_success_line", "masked_no_success_line", "masked_unattributable",
 		"empty_run", "partial_after_red", "partial_only",
-		"red_then_writes", "masked_then_writes", "writes_after_green", "write_during_run", "stale_foreign", "never_run_after_write",
+		"red_then_writes", "masked_then_writes", "writes_after_green", "write_during_run", "stale_foreign",
+		// tree_changed: commit a022871a, "a project file changed or gone since the green run reads stale (tree_changed)".
+		"tree_changed", "never_run_after_write",
 		"background_launch", "order_unknown", "outcome_unknown", "recording_incomplete",
 		"budget", "ok",
 	}
-	if !slices.Equal(Reasons, frozen) {
-		t.Fatalf("Reasons drifted from the spec's list:\n got %q\nwant %q", Reasons, frozen)
+	inFrozen, inReasons := map[Reason]bool{}, map[Reason]bool{}
+	for _, r := range frozen {
+		inFrozen[r] = true
+	}
+	sameSet := true
+	for _, r := range Reasons {
+		inReasons[r] = true
+		if !inFrozen[r] {
+			sameSet = false
+			t.Errorf("reason %q is in Reasons but not in the spec's list", r)
+		}
+	}
+	for _, r := range frozen {
+		if !inReasons[r] {
+			sameSet = false
+			t.Errorf("reason %q is in the spec's list but not in Reasons", r)
+		}
+	}
+	if sameSet && len(Reasons) == len(frozen) {
+		for i := range frozen {
+			if Reasons[i] != frozen[i] {
+				t.Errorf("order drifted at position %d: Reasons has %q, the spec's list has %q", i, Reasons[i], frozen[i])
+				break
+			}
+		}
 	}
 	form := regexp.MustCompile(`^[a-z][a-z_]*[a-z]$`)
 	seen := map[Reason]bool{}
@@ -85,7 +111,11 @@ func TestVER65b_OneOrderForComparatorAndTurnSummary(t *testing.T) {
 		Verdict(Red): RowRed, Verdict(MaskedInconclusive): RowMasked,
 		Verdict(Backgrounded): RowBackgrounded, Verdict(Stale): RowUnverified,
 		Verdict(Absent): RowUnverified, Verdict(Unknown): RowUnknown,
-		Verdict(Green): RowFindings, // writes, every gate green, no record-green point
+		// Writes, every gate green, no finding: TurnSummary reads the point
+		// over the line's rows (recordGreen, ruling 185 item 2) and no longer
+		// the stored field, which this snapshot leaves false where Evaluate
+		// would set it true.
+		Verdict(Green): RowVerified,
 	}
 	check := func(states ...State) {
 		t.Helper()
@@ -135,7 +165,15 @@ func TestVER65c_TurnSummaryRowsFollowTheTable(t *testing.T) {
 		{"no write and no run: no line", Snapshot{Recording: Complete}, TurnCounts{}, RowNone},
 		{"recording incomplete", Snapshot{Recording: Incomplete, Gates: []GateState{green("a", 9)}}, TurnCounts{Writes: 1}, RowUnknown},
 		{"writes and no gate", Snapshot{Recording: Complete}, TurnCounts{Writes: 2}, RowNoGate},
-		{"untrusted gates are not turn gates", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Red}}}, TurnCounts{Writes: 2}, RowNoGate},
+		{"untrusted gates are not turn gates", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Green, LastGreen: &RunRef{Seq: 1}}}}, TurnCounts{Writes: 2}, RowNoGate},
+		// A red nobody owes is not a turn gate, but the line reads it: a
+		// failed run with no covered write after it is always read (ruling 17;
+		// ruling 183 (b); LineRows).
+		{"an untrusted gate's red is read, not owed", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Red}}}, TurnCounts{Writes: 2}, RowRed},
+		// The case above carries no cap without the red rule as well (its gate
+		// is not learned, readsAdvisory); this one carries none only by it.
+		{"a learned gate's red on the turn carries no cap", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Red, Source: sourceLearned}}}, TurnCounts{Writes: 2}, RowRed},
+		{"a learned gate's green after the write keeps the cap", Snapshot{Recording: Complete, Gates: []GateState{{Gate: "x", State: Green, Source: sourceLearned, LastGreen: &RunRef{Seq: 9}}}}, TurnCounts{Writes: 1}, RowUnverified},
 		{"no write, a green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}}, TurnCounts{GateRuns: 1}, RowRanOnly},
 		{"unnamed write after the green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}}, TurnCounts{Writes: 1, UnnamedWriteSeq: 12}, RowUnnamedWrite},
 		{"unnamed write before the green run", Snapshot{Recording: Complete, Gates: []GateState{green("a", 9)}, RecordGreen: true}, TurnCounts{Writes: 1, UnnamedWriteSeq: 7}, RowVerified},
@@ -164,7 +202,14 @@ func TestVER65c_TurnSummaryRowsFollowTheTable(t *testing.T) {
 			wantSentence = sentenceRecordingIncomplete
 		case "all green, no record-green point":
 			wantSentence = "1 record finding(s) in this turn"
+		case "a learned gate's green after the write keeps the cap":
+			// No gate is required, so the green is read from gates nobody
+			// owes and does not verify (Advisory, D38): the cap's word stays
+			// on a green (ruling 189 item 3).
+			wantSentence = sentenceAdvisoryOnly
 		}
+		// A red row never carries "advisory only", owed or not (ruling 189
+		// item 3): the two red cases fall to the empty default.
 		if got.Sentence != wantSentence {
 			t.Errorf("%s: sentence %q, want %q", c.name, got.Sentence, wantSentence)
 		}

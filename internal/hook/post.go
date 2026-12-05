@@ -338,38 +338,7 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	if pl.ToolName == "Bash" && pl.HookEventName != FailureEvent {
 		rec.Backgrounded = backgroundedCall(payload)
 	}
-	// A gate run's output, read, classified and dropped: three closed words
-	// survive (card GATEOUT-WIRE1). A line that names no runner and may run
-	// one -- a script, a shell, or a launcher's build target (`make check`,
-	// `npm run test:unit`), whose output a build kind never reads -- is read
-	// the same way for a runner's signature, and its words are kept only
-	// where a runner's row read it (WRAPPER-RUN1). Every other call's output
-	// is never read, and its gate_output stays null.
-	failure, deadline := pl.HookEventName == FailureEvent, start.Add(gateOutputBudget)
-	if shape.GateRun(s.RunnerDigest, s.StatusMasked, s.VerbClass) {
-		kind, program := gateKind(&s), programOf(&s)
-		out := gateOutput(payload, failure, kind, program, deadline, p.now)
-		if kind == shape.RunnerBuild && gateout.Delegated(program) {
-			if w := gateOutput(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now); gateout.Runner(w.Parser) {
-				out = w
-			}
-		}
-		rec.GateOutput = &out
-		// A line that hid its runner's status and then printed it (`make
-		// check; echo "EXIT: $?"`): the printed status is the run's outcome,
-		// over anything a summary in the output said (STATUS-PROBE). Only on
-		// a success event in the foreground: a failure's exit is the line's
-		// own, and a backgrounded call's output is the launch's.
-		if pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked) {
-			if printed, ok := printedOutput(payload, pl.ToolName, pl.ToolInput, start.Add(gateOutputBudget), p.now); ok {
-				rec.GateOutput = &printed
-			}
-		}
-	} else if shape.WrapperRun(pl.ToolName, s.Launch, s.RunnerDigest, s.StatusMasked, s.VerbClass) {
-		if out := gateOutput(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now); gateout.Runner(out.Parser) {
-			rec.GateOutput = &out
-		}
-	}
+	p.readGateOutput(&rec, payload, &pl, &s, start)
 	// The content of the file a named write names, as the call left it: the
 	// tree a later gate run is bound to (card P5A, D140). A digest of content,
 	// so it is read only where record_scope v5 keeps it.
@@ -378,6 +347,13 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	if scope == store.RecordScopeV5 {
 		rec.ContentSHA256 = writtenSHA(&pl)
 	}
+	// The check by file state's table of a gate run's end (item 10), on its
+	// own budget after the output's; and of a wrapper's whose output a
+	// runner's row read (item 11a), so a stash or a change after it reads
+	// as a direct run's does. At record scope v5 only, as content_sha256 is
+	// (TREEGATE1).
+	wrapper := shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass)
+	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil, wrapper, p.scopeV5)
 	fillEditMarks(&rec, p.st, pl.HookEventName, pl.ToolName, pl.ToolInput)
 	// The record-scope gate, then the caps, as on the declaration path
 	// (store.GateExecution; REC-52).
@@ -393,6 +369,114 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	p.writeOverlay()
 	p.landedRed = redRead(&rec)
 	return landed(err, &p.withheld)
+}
+
+// readGateOutput is capture's read of the call's output into rec, where s,
+// the line as it ran, is a gate run or a wrapper's (below); the read's
+// budget (gateOutputBudget) runs from start, when the record began.
+func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl *PostPayload, s *shape.Shape, start time.Time) {
+	// A gate run's output, read, classified and dropped: three closed words
+	// survive (card GATEOUT-WIRE1). A line that names no runner and may run
+	// one -- a script, a shell, or a launcher's build target (`make check`,
+	// `npm run test:unit`), whose output a build kind never reads -- is read
+	// the same way for a runner's signature, and its words are kept only
+	// where a runner's row read it (WRAPPER-RUN1). Every other call's output
+	// is never read, and its gate_output stays null.
+	failure, deadline := pl.HookEventName == FailureEvent, start.Add(gateOutputBudget)
+	if shape.GateRun(s.RunnerDigest, s.StatusMasked, s.VerbClass) {
+		kind, program := gateKind(s), programOf(s)
+		// A delegate's output (make, npm) holds whatever its steps print, a
+		// log an earlier run left among them: where a runner's row read it
+		// and its lines state a run longer than the call took, it is kept
+		// unread, longer_than_call, as a wrapper's is (longerThanCall), on
+		// the first read of a test-kind line and on a build-kind line's
+		// re-read alike. A run whose line names its runner is never
+		// compared: its output is its own run's.
+		delegate := gateout.Delegated(program)
+		out, facts := gateOutputStated(payload, failure, kind, program, deadline, p.now, delegate)
+		if delegate && gateout.Runner(out.Parser) && longerThanCall(facts, pl.DurationMS) {
+			out = gateout.LongerThanCall(out.Parser)
+		}
+		if kind == shape.RunnerBuild && delegate {
+			if w, wf := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(w.Parser) {
+				if longerThanCall(wf, pl.DurationMS) {
+					w = gateout.LongerThanCall(w.Parser)
+				}
+				out = w
+			}
+		}
+		rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
+		hiddenOK := pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked)
+		// A line that hid its runner's status and whose shell found none of
+		// its runners (`python -m pytest | tail` with no python, which ends
+		// 0 and prints only that): no runner ran, so the call is kept as one
+		// that names none -- status_masked none, no runner, no gate_output --
+		// and neither passes nor fails a gate (shape.NotRun). Asked only where
+		// the output gave no summary.
+		if hiddenOK && out.Kind == "no_summary" && notRunOutput(payload, pl.ToolName, pl.ToolInput, deadline, p.now) {
+			none := shape.MaskedNone
+			rec.StatusMasked, rec.RunnerDigest, rec.RunnerKind, rec.RunnerName, rec.MaskedBy = &none, nil, nil, nil, nil
+			rec.GateOutput, rec.GateCounts = nil, nil
+			hiddenOK = false
+		}
+		// A line that hid its runner's status and then printed it (`make
+		// check; echo "EXIT: $?"`): the printed status is the run's exit
+		// status (STATUS-PROBE). Only on a success event in the foreground: a
+		// failure's exit is the line's own, and a backgrounded call's output
+		// is the launch's. A printed pass never replaces a read that states an
+		// outcome or was refused as longer than the call, on a test-kind line
+		// or where a runner's row took it from a build-kind delegate's re-read
+		// (keepsRead); a printed failure replaces any read. Where the read is
+		// kept, the call ended 0 and the line printed 0, so the printed status
+		// is the one the same line with no echo ends with, and the call is
+		// kept as that line is: status_masked none, no masked_by, the runner
+		// kept, its read deciding as that line's does. Under a refusal only a
+		// test-kind line keeps its status masked: it is the test run, and its
+		// outcome is not known either way (verify's testLonger). A build-kind
+		// delegate's outcome is its exit status, which the refused test log
+		// says nothing of (verify's buildLonger).
+		if hiddenOK {
+			if printed, ok := printedOutput(payload, pl.ToolName, pl.ToolInput, start.Add(gateOutputBudget), p.now); ok {
+				kept := keepsRead(kind, delegate, rec.GateOutput, printed)
+				switch {
+				case kept == keptNone:
+					rec.GateOutput = &printed
+					rec.GateCounts = nil
+				case kept == keptBuild || !gateout.Longer(rec.GateOutput):
+					none := shape.MaskedNone
+					rec.StatusMasked, rec.MaskedBy = &none, nil
+				}
+			}
+		}
+	} else if shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass) {
+		// A wrapper's output whose runner's lines state a run longer than
+		// the call took is a log an earlier run left (`cat`, `tail`), and no
+		// run of this call: it is kept unread, longer_than_call, under the
+		// runner's word, so no gate binds it, and the stated times go no
+		// further than this branch. A failing line that states no time or
+		// one that fits is the call's own failure, and the read stands
+		// (longerThanCall). pytest's and go's lines only.
+		//
+		// A pass read on a line that printed its launch's exit status, not 0
+		// (`bash run-tests.sh; echo "EXIT: $?"` whose script ran a passing
+		// pytest and exited 1): the summary says passed and the launch failed,
+		// so it is kept unread, pass_and_printed_fail, under the runner's word,
+		// and no gate binds it. Only on a success event in the foreground, as
+		// a hidden runner's printed status is read: a failure's exit is the
+		// line's own, and a backgrounded call's output is the launch's. A
+		// printed 0, a failing read and a line that names a runner are left
+		// as they are.
+		if out, facts := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(out.Parser) {
+			switch {
+			case longerThanCall(facts, pl.DurationMS):
+				out = gateout.LongerThanCall(out.Parser)
+			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
+				launchPrintedFail(payload, pl.ToolName, pl.ToolInput, deadline, p.now):
+				out = gateout.PassAndPrintedFail(out.Parser)
+			}
+			rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
+		}
+	}
 }
 
 // redRead reports a call whose output read red, the call the steer step
@@ -498,6 +582,83 @@ func positive(d *int64) *int64 {
 		return nil
 	}
 	return d
+}
+
+// longerThanCall reports a read that is no run of the call, by what its lines
+// state (gateout.Stated) against the call's duration. A time past the call by
+// more than gateout.StatedMarginMS is over; exactly the margin is the call's
+// own run. A failing line is dropped only where its time is over, so a read
+// with a failing line that states no time, or one whose time fits, is a
+// failing run as it reads, and nothing is refused. Where no failing line
+// stands -- none was read, or every one stated a time over -- any stated time
+// over refuses the read, the dropped failing lines' among them. A call with
+// no duration (positive) compares nothing and reads as it did before.
+func longerThanCall(facts gateout.Stated, duration *int64) bool {
+	took := positive(duration)
+	if took == nil {
+		return false
+	}
+	if facts.Failing {
+		return !facts.FailUntimed && pastCall(facts.FailLeast, *took)
+	}
+	return pastCall(facts.Most, *took)
+}
+
+// readKept is keepsRead's answer: the printed status replaces the read, or
+// the read stands as a test-kind line's, or as a build-kind delegate's
+// re-read by a runner's row.
+type readKept int
+
+const (
+	keptNone readKept = iota
+	keptTest
+	keptBuild
+)
+
+// keepsRead reports whether a printed status leaves a gate run's read
+// standing, and as whose (`make test; echo "EXIT: $?"`, `tox; echo "EXIT:
+// $?"`, `make check; echo "EXIT: $?"`). A printed status stands in for the
+// exit status the line hid, and for nothing its output said: a printed 0
+// replaces a read that states no outcome (no_summary, unattributable, unread
+// for budget, too_large or decode), and keeps one that states an outcome
+// (summary_pass, summary_fail, fail_line, empty_run), as the same line with
+// no echo whose call ended 0 keeps it. It keeps a read refused as longer than
+// the call took (gateout.Longer), a delegate's target that printed an
+// earlier run's log: its output is no run's, so its 0 is the delegate's and
+// vouches for no test. That holds on a test-kind line (keptTest), and on a
+// build-kind line that names a delegate where a runner's row read the output
+// (keptBuild): such a read is capture's re-read with the runner table, since
+// gateout.Runner is false for a delegate's own word. A build-kind line that
+// names no delegate is never re-read, and a printed status replaces its build
+// kind's read. A printed failure is the run's own and replaces any read.
+func keepsRead(kind string, delegate bool, read *store.GateOutput, printed store.GateOutput) readKept {
+	if printed.Kind != gateout.KindPrintedPass || read == nil {
+		return keptNone
+	}
+	var kept readKept
+	switch {
+	case kind == shape.RunnerTest:
+		kept = keptTest
+	case kind == shape.RunnerBuild && delegate && gateout.Runner(read.Parser):
+		kept = keptBuild
+	default:
+		return keptNone
+	}
+	switch read.Kind {
+	case "summary_pass", "summary_fail", "fail_line", "empty_run":
+		return kept
+	}
+	if gateout.Longer(read) {
+		return kept
+	}
+	return keptNone
+}
+
+// pastCall reports stated, a time a line states, past took, the call's
+// duration, by more than gateout.StatedMarginMS. stated is never negative,
+// so the subtraction cannot wrap where a duration near int64's top would.
+func pastCall(stated, took int64) bool {
+	return stated-gateout.StatedMarginMS > took
 }
 
 // Close writes the coverage record for this invocation. There is no terminal

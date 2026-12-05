@@ -53,11 +53,6 @@ const FileHarnesses = "harnesses.json"
 // named by segment(sessionID); see RunDir.
 const DirRuns = "runs"
 
-// ErrLockTimeout is returned when a lock could not be taken inside the budget
-// (LockFile), and by nothing else: it means busy, never broken. It is a
-// give-up, and callers record it rather than hiding it.
-var ErrLockTimeout = errors.New("store: timed out waiting for the append lock")
-
 // Store is an opened store rooted at a directory.
 //
 // A Store comes from Open, which creates the store on first use, or from
@@ -86,6 +81,10 @@ type Store struct {
 	root      string
 	installID string
 	key       []byte
+
+	// tableNames names a call's tables for forget (ForgetTablesWith); nil
+	// names none.
+	tableNames func(toolUseID string) []string
 
 	// Group commit (REC-34); see DeferDurability and Flush. barrier is
 	// barrierSync; a test stands another platform's in for it.

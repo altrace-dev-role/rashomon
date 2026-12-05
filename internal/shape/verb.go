@@ -436,7 +436,19 @@ var runInBackgroundKey = jsonscan.NewFoldKeySet("run_in_background")
 // writes, two readers. As one span, the line's curl and its output flag may
 // stand in different stages, and an in-place editor's words carry over a
 // newline, which only a stage separator ends (inPlaceEdit); both over-claim.
+//
+// The line's own program at i is not classed here, its class being the
+// line's, so a shell's -c there would hide what the line it runs writes:
+// that line, where the shell takes it as written (shellLine), is read as a
+// line of its own one level down (lineMayWrite, card -C ORDER). A later
+// stage's shell is no read or print program and already reads as may write.
 func mayWrite(toks []token, i int) bool {
+	return mayWriteAt(toks, i, 0)
+}
+
+// mayWriteAt is mayWrite over a line read at depth: 0 for a call's line,
+// one more for each shell's -c it stands in.
+func mayWriteAt(toks []token, i, depth int) bool {
 	if stageMayWrite(toks, 0, len(toks)) {
 		return true
 	}
@@ -456,6 +468,9 @@ func mayWrite(toks []token, i int) bool {
 		if !ok || !readsOrPrints(path.Base(toks[start+k].text)) {
 			return true
 		}
+	}
+	if line, ok := shellLineAt(toks, i, depth); ok {
+		return lineMayWrite(line, depth+1)
 	}
 	return false
 }

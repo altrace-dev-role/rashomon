@@ -83,14 +83,15 @@ func callDeclSeq(run *store.Run, toolUseID string) int64 {
 }
 
 // failedBefore reports a gate run declared before seq that is red as the
-// gate states read one (failed: by its exit, or by its output). runs are in
-// seq order.
+// gate states read one (failed: by its exit, or by its output; a failed exit
+// the record questions reads unknown, ResultPassWord and ResultNoRun,
+// ruling 94). runs are in seq order.
 func failedBefore(runs []gateRun, seq int64) bool {
 	for i := range runs {
 		if runs[i].Seq >= seq {
 			break
 		}
-		if failed(&runs[i]) {
+		if resultOf(&runs[i]) == ResultFailed {
 			return true
 		}
 	}

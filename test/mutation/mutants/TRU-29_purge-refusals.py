@@ -1,18 +1,18 @@
 # TRU-29: purge refuses a root it cannot prove is a store, or that it must
 # never remove, before it prints a plan or touches anything.
-m("TRU-29 a filesystem root is not refused", "internal/purge/purge.go",
+m("TRU-29 a filesystem root is not refused", "internal/baseline/baseline.go",
   "\tif filepath.Dir(root) == root {\n",
   "\tif false {\n",
   "TestTRU29_")
-m("TRU-29 a root equal to home is not refused", "internal/purge/purge.go",
+m("TRU-29 a root equal to home is not refused", "internal/baseline/baseline.go",
   "\tif root == home {\n",
   "\tif false {\n",
   "TestTRU29_")
-m("TRU-29 a root enclosing home is not refused", "internal/purge/purge.go",
+m("TRU-29 a root enclosing home is not refused", "internal/baseline/baseline.go",
   "\tif Encloses(root, home) {\n",
   "\tif false {\n",
   "TestTRU29_")
-m("TRU-29 Encloses counts a sibling sharing a name prefix", "internal/purge/purge.go",
+m("TRU-29 Encloses counts a sibling sharing a name prefix", "internal/baseline/baseline.go",
   "\treturn rel != \"..\" && !strings.HasPrefix(rel, \"..\"+string(filepath.Separator))\n",
   "\treturn !strings.HasPrefix(rel, \"..\") || len(rel) > 0\n",
   "TestTRU29_")

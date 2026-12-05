@@ -389,13 +389,14 @@ func TestLANGREG1_AGoEditIsByteEqual(t *testing.T) {
 // (lrSayTS, and lrSaySH for .sh, the line being keyed by extension), a
 // language the index holds no records of (lrSayPy), and a configuration
 // that was not read (lrSayUnread, which keeps its <file>, <reason> and
-// <ext> to be filled). The readers lrSayTS and lrSaySH name, go and py, are
-// this build's registry (index.Wire) in its order, which the line is
-// composed from and never holds as a constant.
+// <ext> to be filled). The readers lrSayTS and lrSaySH name, Go and
+// Python, are this build's registry (index.Wire) in its order, each by its
+// printed name, which the line is composed from and never holds as a
+// constant.
 const (
-	lrSayTS     = "rashomon: no reader here for .ts files, so edits to them carry no unit, caller or conflict facts this session (readers here: go, py)."
-	lrSaySH     = "rashomon: no reader here for .sh files, so edits to them carry no unit, caller or conflict facts this session (readers here: go, py)."
-	lrSayPy     = "rashomon: the index here holds no py records written by this version of the py reader, so edits to .py files carry no unit, caller or conflict facts until rashomon graph index runs."
+	lrSayTS     = "rashomon: no reader here for .ts files, so edits to them carry no unit, caller or conflict facts this session (readers here: Go, Python)."
+	lrSaySH     = "rashomon: no reader here for .sh files, so edits to them carry no unit, caller or conflict facts this session (readers here: Go, Python)."
+	lrSayPy     = "rashomon: the index here holds no Python records written by this version of the Python reader, so edits to .py files carry no unit, caller or conflict facts until rashomon graph index runs."
 	lrSayUnread = "rashomon: <file> was not read (<reason>), so edits to <ext> files carry no unit, caller or conflict facts this session."
 )
 
@@ -528,14 +529,20 @@ func lrNodes(t *testing.T, log, id string) []map[string]string {
 	return out
 }
 
+// lrCallersRecord is all a .py edit of inv/core/calc.py prints under a yes
+// of 9: the callers record. Since ab293c5d pylite reads main.py's from
+// inv.core import calc, so the repository graph names inv.app.main.run as
+// calling inv.core.calc.total, which the edit touched.
+const lrCallersRecord = `{"hookSpecificOutput":{"additionalContext":"rashomon record: the repository graph names 'inv.app.main.run' as calling 'inv.core.calc.total', which this call edited.","hookEventName":"PostToolUse"},"systemMessage":"` + "\u203b" + ` rashomon told the agent: \"rashomon record: the repository graph names 'inv.app.main.run' as calling 'inv.core.calc.total', which this call edited.\""}` + "\n"
+
 // TestLANGREG1_APythonEditIsKeptFromAYesOfNine: in the indexed py-unit
 // project, with the consent on file rewritten to scope_version 9, an edit
-// of a .py file of the indexed py unit prints nothing and keeps its
-// declared and landed groups in the session graph log, in which the file's
-// def total keeps its kind and its line and nothing more (no parameter
-// count in this release), and the file its module and SHA-256 and
-// nothing more;
-// rewritten to 8, the screen that names Go files alone, it keeps no group
+// of a .py file of the indexed py unit prints the callers record and
+// nothing more (lrCallersRecord) and keeps its declared and landed groups
+// in the session graph log, in which the file's def total keeps its kind
+// and its line and nothing more (no parameter count in this release), and
+// the file its module and SHA-256 and nothing more; rewritten to 8, the
+// screen that names Go files alone, it prints nothing and keeps no group
 // of the file. A .go edit in the same session keeps its landed group either
 // way. The expected attributes are written out from inv/core/calc.py. Base
 // (before PY-K): no group under either. Breaks: leave the hook's read of the
@@ -545,12 +552,13 @@ func lrNodes(t *testing.T, log, id string) []map[string]string {
 // TestConsentGate2_AKeptReaderOtherThanGoCarriesItsOwnSet's.
 func TestLANGREG1_APythonEditIsKeptFromAYesOfNine(t *testing.T) {
 	for _, c := range []struct {
-		name  string
-		scope int
-		kept  bool
+		name    string
+		scope   int
+		kept    bool
+		printed string
 	}{
-		{"a yes of 9", 9, true},
-		{"a yes of 8", 8, false},
+		{"a yes of 9", 9, true, lrCallersRecord},
+		{"a yes of 8", 8, false, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newSteerEnv(t)
@@ -559,8 +567,8 @@ func TestLANGREG1_APythonEditIsKeptFromAYesOfNine(t *testing.T) {
 				t.Fatalf("premise: the index's producers are %v, want %s among them", hdr.Producers, pylite.Lang)
 			}
 			e.lrScope(c.scope)
-			if got := e.lrEdit(dir, "toolu_p1", "inv/core/calc.py", "sum"); got != "" {
-				t.Errorf("the py edit printed %q, want 0 bytes", got)
+			if got := e.lrEdit(dir, "toolu_p1", "inv/core/calc.py", "sum"); got != c.printed {
+				t.Errorf("the py edit printed %q, want %q", got, c.printed)
 			}
 			e.lrEdit(dir, "toolu_p2", "svc/svc.go", "package")
 			log, ok := e.lrLog(hdr)
@@ -647,8 +655,10 @@ func lrCallGroups(t *testing.T, log, id string) int {
 // py-unit project, a yes of 9 at record scope v5, appended through the
 // consent package's Append, keeps a .py edit's declared and landed groups;
 // a later record at record scope v4, appended the same way, leaves the
-// highest scope_version on file at 9 and the session's content no longer
-// kept (consent.SessionContent), and a .py edit after it keeps no group: a
+// highest scope_version on file where it was, 9 or more (the environment's
+// own record carries the screen's current number, disclose.ScopeVersion),
+// and the session's content no longer kept (consent.SessionContent), and a
+// .py edit after it keeps no group: a
 // yes of 9 keeps a Python file's edits only while the answer that keeps the
 // session's content stands. Base: the scope-9 case of
 // TestLANGREG1_APythonEditIsKeptFromAYesOfNine. The v4 record sets the
@@ -665,20 +675,24 @@ func TestLANGREG1_APythonEditAfterAWithdrawnAnswerKeepsNothing(t *testing.T) {
 	if !ok || lrCallGroups(t, log, "toolu_w1") != 2 {
 		t.Fatalf("premise: the .py edit under a yes of 9 kept no declared and landed group:\n%s", log)
 	}
+	highest := func() int {
+		recs, err := consent.Read(e.home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := 0
+		for _, r := range recs {
+			h = max(h, r.ScopeVersion)
+		}
+		return h
+	}
+	before := highest()
 	e.lrAppend(9, consent.RecordScopeV4)
 	if on, err := consent.SessionContent(e.home); on || err != nil {
 		t.Fatalf("premise: after the v4 record the consent on file keeps the session's content: %v (%v)", on, err)
 	}
-	recs, err := consent.Read(e.home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	highest := 0
-	for _, r := range recs {
-		highest = max(highest, r.ScopeVersion)
-	}
-	if highest != 9 {
-		t.Fatalf("premise: the highest scope_version on file is %d after the v4 record; want 9", highest)
+	if after := highest(); after != before || after < 9 {
+		t.Fatalf("premise: the highest scope_version on file is %d after the v4 record, %d before; want it unchanged and 9 or more", after, before)
 	}
 	e.lrEdit(dir, "toolu_w2", "inv/core/calc.py", "sum")
 	log, _ = e.lrLog(hdr)

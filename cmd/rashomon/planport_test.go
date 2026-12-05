@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
@@ -12,7 +13,7 @@ import (
 func TestPlanPort_CarriesPathFactsOnly(t *testing.T) {
 	p := newPlanFx(t)
 	sp := spec1(spec.Managed, protectGraphDir("p1"), hookioBoundary("internal/graph", "internal/hookio"))
-	items, ok := planPort().Check([]byte("change internal/graph/g.go and add internal/graph/brand_new.go"), p.root, sp)
+	items, ok := planPort().Check([]byte("change internal/graph/g.go and add internal/graph/brand_new.go"), p.root, sp, hook.TrustedRoot{})
 	if !ok || len(items) != 2 {
 		t.Fatalf("items = %+v ok=%v, want two path facts", items, ok)
 	}
@@ -24,7 +25,7 @@ func TestPlanPort_CarriesPathFactsOnly(t *testing.T) {
 	if items[0].Planned == items[1].Planned {
 		t.Errorf("planned flags = %v, %v, want one held and one planned", items[0].Planned, items[1].Planned)
 	}
-	if got, ok := planPort().Check([]byte("nothing here"), p.root, sp); ok || got != nil {
+	if got, ok := planPort().Check([]byte("nothing here"), p.root, sp, hook.TrustedRoot{}); ok || got != nil {
 		t.Errorf("a plan naming nothing: %+v ok=%v, want none", got, ok)
 	}
 }

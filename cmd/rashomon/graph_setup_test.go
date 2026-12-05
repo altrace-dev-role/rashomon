@@ -246,15 +246,18 @@ func TestSETUP1_R5_AnEmptyTreeIsErrNoConfigAndWritesNothing(t *testing.T) {
 }
 
 // TestSETUP1_R6_NestedProjectsAreNamedUpToTwenty (R6, pb38 C): projects
-// inside the project are left out, each named on a line of its own up to
-// twenty, and past twenty one line counts the rest; the file holds the one
-// unit whatever their number.
+// inside the project that lie in a directory pytest skips are left out,
+// each named on a line of its own up to twenty, and past twenty one line
+// counts the rest; the file holds the one unit whatever their number.
+// Since d3895a01 a nested project is a project of its own, and one holding
+// no source prints nothing, so each here is named with the suffix .egg,
+// which pylite leaves out at that directory (skippedAt). The name is kept.
 func TestSETUP1_R6_NestedProjectsAreNamedUpToTwenty(t *testing.T) {
 	for _, n := range []int{0, 1, 20, 21} {
 		t.Run(strconv.Itoa(n), func(t *testing.T) {
 			nested := map[string]string{}
 			for i := range n {
-				nested[fmt.Sprintf("examples/ex%02d/pyproject.toml", i)] = ""
+				nested[fmt.Sprintf("examples/ex%02d.egg/pyproject.toml", i)] = ""
 			}
 			dir := setupTree(t, setupApp, nested)
 			out, err := setupRun(dir)
@@ -319,11 +322,14 @@ func TestSETUP1_R8_AnInferredFileOverTheCapIsNotWritten(t *testing.T) {
 
 // TestSETUP1_SH1_SetupLinesShowPathsAsShownDoes (pb38): a unit's path and a
 // left-out path holding a rune shown refuses print as Go quoted strings,
-// so no file name writes a line of its own or turns its line around.
+// so no file name writes a line of its own or turns its line around. The
+// left-out paths are nested projects in a directory pytest skips (.egg):
+// since d3895a01 a nested project holding no source is a project of its
+// own and prints nothing.
 func TestSETUP1_SH1_SetupLinesShowPathsAsShownDoes(t *testing.T) {
-	odd := []string{"src/b\u202ec", "examples/ex\u202eone"}
-	files := map[string]string{"src/b\u202ec/__init__.py": "", "examples/ex\u202eone/pyproject.toml": ""}
-	nl := "examples/ex\ntwo"
+	odd := []string{"src/b\u202ec", "examples/ex\u202eone.egg"}
+	files := map[string]string{"src/b\u202ec/__init__.py": "", "examples/ex\u202eone.egg/pyproject.toml": ""}
+	nl := "examples/ex\ntwo.egg"
 	dir := setupTree(t, setupApp, files)
 	if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(nl)), 0o755); err == nil {
 		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(nl), "pyproject.toml"), nil, 0o644); err == nil {
@@ -378,14 +384,18 @@ func TestSETUP1_M1b_ARacingWriterIsReadNotOverwritten(t *testing.T) {
 	}
 }
 
-// TestSETUP1_A5_NoHookPathReachesCreateFile (pb38 a5): rootio.CreateFile has
-// one caller outside rootio, graphConfig in graph_setup.go; graphConfig is
-// called from graph.go alone (graphIndex), graphIndex from graph.go alone
-// (cmdGraph and graphKnowledge), cmdGraph from graph.go alone
-// (cmdBriefOrGraph), and that from main.go's verb switch alone: the
-// person-typed `rashomon graph`, which no hook entry calls. Comment lines
-// are not calls.
-func TestSETUP1_A5_NoHookPathReachesCreateFile(t *testing.T) {
+// TestSETUP1_A5_OneHookPathReachesCreateFile (pb38 a5, FIRSTRUN1):
+// rootio.CreateFile has one caller outside rootio, graphConfig in
+// graph_setup.go; graphConfig is called from graph.go alone (graphIndex);
+// graphIndex from graph.go (cmdGraph and graphKnowledge) and from
+// graph_sync.go (syncRoot); cmdGraph from graph.go alone (cmdBriefOrGraph),
+// and that from main.go's verb switch alone: the person-typed `rashomon
+// graph`. syncRoot and graphSync are called from graph_sync.go alone, and
+// cmdGraphSync from main.go's verb switch alone, for the arguments `graph
+// sync -hook`: the plugin's one hook path to the file, which runs only
+// while the consent on file covers this build and the store is not paused,
+// under the root's lock. Comment lines are not calls.
+func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 	repo := filepath.Join("..", "..")
 	callers := map[string][]string{}
 	for _, top := range []string{"cmd", "internal"} {
@@ -403,7 +413,7 @@ func TestSETUP1_A5_NoHookPathReachesCreateFile(t *testing.T) {
 				if strings.HasPrefix(strings.TrimSpace(line), "//") {
 					continue
 				}
-				for _, name := range []string{"CreateFile(", "graphConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph("} {
+				for _, name := range []string{"CreateFile(", "graphConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph(", "cmdGraphSync(", "graphSync(", "syncRoot("} {
 					if strings.Contains(line, name) && !strings.HasPrefix(rel, "internal/rootio/") && !slices.Contains(callers[name], rel) {
 						callers[name] = append(callers[name], rel)
 					}
@@ -418,9 +428,12 @@ func TestSETUP1_A5_NoHookPathReachesCreateFile(t *testing.T) {
 	want := map[string][]string{
 		"CreateFile(":      {"cmd/rashomon/graph_setup.go"},
 		"graphConfig(":     {"cmd/rashomon/graph.go", "cmd/rashomon/graph_setup.go"},
-		"graphIndex(":      {"cmd/rashomon/graph.go"},
+		"graphIndex(":      {"cmd/rashomon/graph.go", "cmd/rashomon/graph_sync.go"},
 		"cmdGraph(":        {"cmd/rashomon/graph.go"},
 		"cmdBriefOrGraph(": {"cmd/rashomon/graph.go", "cmd/rashomon/main.go"},
+		"cmdGraphSync(":    {"cmd/rashomon/graph_sync.go", "cmd/rashomon/main.go"},
+		"graphSync(":       {"cmd/rashomon/graph_sync.go"},
+		"syncRoot(":        {"cmd/rashomon/graph_sync.go"},
 	}
 	for name, files := range want {
 		got := callers[name]

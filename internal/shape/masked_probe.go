@@ -55,7 +55,7 @@ func PrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code
 	}
 	pshaped, perr := tokenizeProgram(cmd)
 	uncertain := perr == errUncertain || perr == errTokenBound
-	p, body, hidden, _, ok := maskedRun(cmd, pshaped[:leadingFold(pshaped, uncertain)])
+	p, body, hidden, _, ok := maskedRun(&listReading{cmd: cmd}, pshaped[:leadingFold(pshaped, uncertain)])
 	if !ok || len(hidden) != 1 {
 		return 0, false
 	}
@@ -64,6 +64,97 @@ func PrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code
 		return 0, false
 	}
 	return readPrinted(lines, last, out)
+}
+
+// LaunchPrintedStatus is the exit status a line that names no runner printed
+// for the script, target or Python file it launched (launch, pythonFile):
+// `bash run-tests.sh; echo "EXIT: $?"`, `tox -e py312; echo "EXIT: $?"`,
+// `python3 run_tests.py; echo "EXIT: $?"`. It reads as PrintedStatus
+// reads a hidden runner's, with every command of the line that launches
+// standing as the one runner (launchGroup): each run of it a command of the
+// line's top-level list, alone or last after &&, its status printed by an
+// echo right after it or through NAME=$?, the last run's status deciding. ok
+// is false wherever PrintedStatus's rules do not hold, on a line that names a
+// runner (PrintedStatus's own), on one with a shell's -c (not parsed), and on
+// one that launches nothing.
+//
+// The post hook asks it only to refuse a wrapper's pass read under a failing
+// status (gateout.PassAndPrintedFail), so a status it does not read leaves
+// the read as the same line with no echo leaves it, and no reading of it
+// moves a call toward a pass. Only that bit leaves the call; neither the
+// digits nor any word of the line is kept.
+func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code int, ok bool) {
+	if verbForTool(toolName) != VerbExecute {
+		return 0, false
+	}
+	cmd, isShell := commandField(toolInput)
+	if !isShell || controlByte(cmd) {
+		return 0, false
+	}
+	py := keptPython(cmd)
+	if !py && !launchWord(cmd) {
+		return 0, false
+	}
+	reading := &listReading{cmd: cmd}
+	toks, err := reading.tokens()
+	if err != nil {
+		return 0, false
+	}
+	p := &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}, py: py, reading: reading}
+	body, ok := p.parseLine()
+	if !ok || len(p.runners) != 0 {
+		return 0, false
+	}
+	g, ok := p.launchGroup()
+	if !ok {
+		return 0, false
+	}
+	lines, last, ok := p.printedLines(body, g)
+	if !ok || len(lines) == 0 {
+		return 0, false
+	}
+	return readPrinted(lines, last, out)
+}
+
+// launchGroup adds one runner group to a parsed line that names no runner
+// and marks as its runs the simple commands that launch (launch, at the
+// line's own depth, and with p.py a Python file, read as launchStage reads
+// the line): the group
+// printedLines walks for a launch's printed status. ok is false where no
+// command launches, or where a stage that launches holds no simple command
+// of the parse (one the parser read as something else). A launch nested in
+// a compound or a loop is marked too, so printedLines, which reads runs on
+// the top-level list only, refuses the line rather than miss one.
+func (p *lineParser) launchGroup() (int, bool) {
+	g := len(p.runners)
+	group := runnerGroup{last: -1}
+	found := true
+	eachCommand(p.toks, true, func(c Command, s int) bool {
+		if !launch(p.reading, c, 0) && !(p.py && pythonFile(c)) {
+			return false
+		}
+		e, _ := stageEnd(p.toks, s)
+		var hit *simple
+		for _, sc := range p.simples {
+			if sc.start >= s && sc.start < e {
+				hit = sc
+				break
+			}
+		}
+		if hit == nil || hit.op != opOther {
+			found = false
+			return true
+		}
+		hit.op, hit.runner = opRunner, g
+		group.starts = append(group.starts, hit.start)
+		group.last = hit.start
+		return false
+	})
+	if !found || len(group.starts) == 0 {
+		return 0, false
+	}
+	p.runners = append(p.runners, group)
+	return g, true
 }
 
 // StatusHidden reports a status_masked that says the line hid a runner's

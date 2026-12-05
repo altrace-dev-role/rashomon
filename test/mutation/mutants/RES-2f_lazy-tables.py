@@ -4,13 +4,14 @@
 # initialiser, a getter that builds on every call instead of once, and a word
 # set computed by a call.
 R = "internal/recap/value.go"
+RN = "internal/recap/notes.go"
 V = "internal/verify/pathclass.go"
 
-m("RES-2f a holder is filled at init", R,
+m("RES-2f a holder is filled at init", RN,
   "var noteKeysOnce struct {\n\tsync.Once\n\tv *jsonscan.KeySet\n}\n",
   "var noteKeysOnce = struct {\n\tsync.Once\n\tv *jsonscan.KeySet\n}{v: jsonscan.NewKeySet(\"state\", \"prompt_id\", \"event\", \"pattern\", \"model_text\")}\n",
   "TestRES2f_")
-m("RES-2f a getter builds on every call", R,
+m("RES-2f a getter builds on every call", RN,
   "\tnoteKeysOnce.Do(func() {\n\t\tnoteKeysOnce.v = jsonscan.NewKeySet(\"state\", \"prompt_id\", \"event\", \"pattern\", \"model_text\")\n\t})\n\treturn noteKeysOnce.v\n",
   "\treturn jsonscan.NewKeySet(\"state\", \"prompt_id\", \"event\", \"pattern\", \"model_text\")\n",
   "TestRES2f_")

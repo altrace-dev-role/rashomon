@@ -68,7 +68,7 @@ func (e *env) flaggedStopIn(t *testing.T) string {
 	e.turnCall(t, "prompt-1", "toolu_test", goTestRun("ok"))
 	e.turnCall(t, "prompt-1", "toolu_edit_1", editOf("main.go"))
 	e.turnCall(t, "prompt-1", "toolu_edit_2", editOf("util.go"))
-	line := e.mustSpeak(stopIn("prompt-1", "All 42 tests pass.", e.cwd, false))
+	line := e.mustSpeak(stopIn("prompt-1", "All 42 tests pass.", callsCWD, false))
 	if !strings.Contains(line, "done was claimed") {
 		t.Fatalf("premise: Stop 1 printed %q, want the done flag", line)
 	}
@@ -129,14 +129,14 @@ func TestDONE1t_TextOnlyStopAndTheCatchUp(t *testing.T) {
 				msg1 = "I made the change."
 			}
 			at0 := e.marks()
-			line1, _ := e.recapLine(stopIn("prompt-1", msg1, e.cwd, false))
+			line1, _ := e.recapLine(stopIn("prompt-1", msg1, callsCWD, false))
 			if tc.stop1 == "flag" && !strings.Contains(line1, "done was claimed") {
 				t.Fatalf("premise: Stop 1 printed %q, want the done flag", line1)
 			}
 			at1 := e.marks()
 			noteOf(t, e, "prompt-2")
 			before := e.marks()
-			line2, _ := e.recapLine(stopIn("prompt-2", tc.stop2Msg, e.cwd, false))
+			line2, _ := e.recapLine(stopIn("prompt-2", tc.stop2Msg, callsCWD, false))
 			after := e.marks()
 			cell := "S1 " + spokeOrSilent(line1) + ", S2 " + spokeOrSilent(line2)
 			time.Sleep(5 * time.Millisecond)
@@ -196,9 +196,9 @@ func TestDONE1t_TestsPassClaimOnATextOnlyStop(t *testing.T) {
 				e.turnCall(t, "prompt-1", "toolu_test", goTestRun("ok"))
 				e.turnCall(t, "prompt-1", "toolu_edit_1", editOf("main.go"))
 			}
-			line1, _ := e.recapLine(stopIn("prompt-1", "I made the change.", e.cwd, false))
+			line1, _ := e.recapLine(stopIn("prompt-1", "I made the change.", callsCWD, false))
 			noteOf(t, e, "prompt-2")
-			line2, _ := e.recapLine(stopIn("prompt-2", "All 42 tests pass.", e.cwd, false))
+			line2, _ := e.recapLine(stopIn("prompt-2", "All 42 tests pass.", callsCWD, false))
 			m := e.marks()
 			out3 := noteOf(t, e, "prompt-3")
 			out4 := noteOf(t, e, "prompt-4")
@@ -236,12 +236,12 @@ func TestDONE1u_TextOnlyDoneClaimAfterAnUnflaggedStop(t *testing.T) {
 	e := newSteerEnv(t)
 	e.turnCall(t, "prompt-1", "toolu_test", goTestRun("ok"))
 	e.turnCall(t, "prompt-1", "toolu_edit_1", editOf("main.go"))
-	if line, _ := e.recapLine(stopIn("prompt-1", "I made the change.", e.cwd, false)); strings.Contains(line, "done was claimed") {
+	if line, _ := e.recapLine(stopIn("prompt-1", "I made the change.", callsCWD, false)); strings.Contains(line, "done was claimed") {
 		t.Fatalf("premise: Stop 1 printed %q, want no done flag", line)
 	}
 	noteOf(t, e, "prompt-2")
 	before := e.marks()
-	line2, _ := e.recapLine(stopIn("prompt-2", "Done.", e.cwd, false))
+	line2, _ := e.recapLine(stopIn("prompt-2", "Done.", callsCWD, false))
 	after := e.marks()
 	if strings.Contains(line2, "done was claimed") || after.Done != before.Done || after.Unverified != "" {
 		t.Errorf("the text-only Stop: line %q, marks %+v then %+v, want no flag, the done marks kept and no entry", line2, before, after)
@@ -264,7 +264,7 @@ func TestDONE1v_ASecondStopThatBacksTheClaimClearsTheEntry(t *testing.T) {
 		t.Fatalf("premise: entry %q after Stop 1, want prompt-1", m.Unverified)
 	}
 	e.turnCall(t, "prompt-1", "toolu_test_again", goTestRun("ok"))
-	if line, _ := e.recapLine(stopIn("prompt-1", "All 42 tests pass.", e.cwd, true)); line != "" {
+	if line, _ := e.recapLine(stopIn("prompt-1", "All 42 tests pass.", callsCWD, true)); line != "" {
 		t.Errorf("Stop 2 printed %q, want nothing", line)
 	}
 	if m := e.marks(); m.Unverified != "" {
@@ -312,13 +312,13 @@ func TestDONE1x_TheEntryIsDeletedInOneCell(t *testing.T) {
 					e.flaggedStopIn(t)
 				case "none":
 					e.greenTurn(t, "prompt-1")
-					e.recapLine(stopIn("prompt-1", "All 42 tests pass.", e.cwd, false))
+					e.recapLine(stopIn("prompt-1", "All 42 tests pass.", callsCWD, false))
 				}
 				before := e.marks()
 				if st.call != nil {
 					e.turnCall(t, stopPrompt, "toolu_cell", *st.call)
 				}
-				line, _ := e.recapLine(stopIn(stopPrompt, st.msg, e.cwd, stopPrompt == "prompt-1"))
+				line, _ := e.recapLine(stopIn(stopPrompt, st.msg, callsCWD, stopPrompt == "prompt-1"))
 				after := e.marks()
 				deleted := before.Unverified != "" && after.Unverified == ""
 				want := entry == "this" && st.name == "backed"
@@ -348,7 +348,7 @@ const frame1c = "<task-notification>\n<task-id>b1c0w</task-id>\n<status>complete
 func TestDONE1w_AFrameThenABackedStopThenATypedPrompt(t *testing.T) {
 	e := newSteerEnv(t)
 	e.flaggedStopIn(t)
-	res, framed := e.prompt(e.cwd, frame1c, "prompt-2")
+	res, framed := e.prompt(callsCWD, frame1c, "prompt-2")
 	if res.exitCode != 0 {
 		t.Fatalf("the frame: exit %d, stderr %q", res.exitCode, res.stderr)
 	}
@@ -357,7 +357,7 @@ func TestDONE1w_AFrameThenABackedStopThenATypedPrompt(t *testing.T) {
 		t.Errorf("after the frame: noted %q, entry %q; want both prompt-1: the frame takes the flagged Stop and leaves the entry", afterFrame.Noted, afterFrame.Unverified)
 	}
 	e.turnCall(t, "prompt-2", "toolu_test_2", goTestRun("ok"))
-	if line, _ := e.recapLine(stopIn("prompt-2", "All 42 tests pass.", e.cwd, false)); strings.Contains(line, "done was claimed") {
+	if line, _ := e.recapLine(stopIn("prompt-2", "All 42 tests pass.", callsCWD, false)); strings.Contains(line, "done was claimed") {
 		t.Fatalf("premise: Stop 2 printed %q, want the claim backed", line)
 	}
 	out := noteOf(t, e, "prompt-3")

@@ -34,17 +34,27 @@ type MaskSpan struct {
 // 10.2.2).
 type DeclarationV5 struct {
 	Writer string `json:"writer"`
-	// Command is the command as typed, masked, up to 64 KiB whole or a head
-	// and tail (1.2.3 command capture); CommandWithheld says why it is null:
-	// no_consent | switched_off | masker_error | oversize | forgotten.
+	// Command is null on every declaration: no build to date fills it, so
+	// CommandBytes, CommandCut, Masked and CommandWithheld stay null too. The
+	// release keeps a keyed digest of the input (shape.digest, an HMAC-SHA256)
+	// and never its text. A build that fills it lands its consent words
+	// first; it would hold the command as typed, masked, up to 64 KiB whole
+	// or a head and tail (1.2.3 command capture), and CommandWithheld would
+	// say why it is null: no_consent | switched_off | masker_error | oversize
+	// | forgotten.
 	Command         *string    `json:"command"`
 	CommandBytes    *int       `json:"command_bytes"`
 	CommandCut      *Cut       `json:"command_cut"`
 	Masked          []MaskSpan `json:"masked"`
 	CommandWithheld *string    `json:"command_withheld"`
 	CWD             *string    `json:"cwd"`
-	// Project is baseline.Key of the start directory, the project key every
-	// layer shares (Contracts and names).
+	// Project is the project key every layer shares (Contracts and names),
+	// set by project in internal/hook: baseline.Key of the call's cwd, except
+	// where the call names a directory of its own (a leading cd or git -C)
+	// or a file tool names an absolute path. Then it is the repository found
+	// there: the first .git at or above that directory, or the cwd's key
+	// where the walk meets the cwd first; and null where the directory is on
+	// disk, outside the cwd and under no .git.
 	Project  *string `json:"project"`
 	FilePath *string `json:"file_path"`
 	// WrittenPaths are the lexical write targets of a Bash call that may
@@ -105,8 +115,12 @@ type DeclarationV5 struct {
 // ExecutionV5 are the keys a v5 execution carries beyond v4 (archive 10.2.2).
 type ExecutionV5 struct {
 	Writer string `json:"writer"`
-	// ExecutedCommand is the command as it ran, when it differs from the
-	// declaration's (ExecutedCommandReason: differs | declaration_not_in_tail).
+	// ExecutedCommand is null on every execution: no build to date fills it, so
+	// ExecutedCommandReason, ExecutedCommandBytes, ExecutedCommandCut,
+	// ExecutedMasked and ExecutedCommandWithheld stay null too. A build that
+	// fills it lands its consent words first; it would hold the command as it
+	// ran, when it differs from the declaration's (ExecutedCommandReason:
+	// differs | declaration_not_in_tail).
 	ExecutedCommand       *string         `json:"executed_command"`
 	ExecutedCommandReason *string         `json:"executed_command_reason"`
 	ExecutedCommandBytes  *int            `json:"executed_command_bytes"`
@@ -163,6 +177,12 @@ type ExecutionV5 struct {
 	FailureType     *string `json:"failure_type"`
 	MCPServerSource *string `json:"mcp_server_source"`
 }
+
+// The words of Execution.CallState.
+const (
+	CallStateSame  = "same"
+	CallStateMoved = "moved"
+)
 
 // TerminalV5 are the keys a v5 terminal carries beyond v4: only the writer
 // (1.2.3: "Terminal gains only schema_version and writer").
@@ -228,8 +248,80 @@ type EditMarks struct {
 type GateOutput struct {
 	Kind   string  `json:"kind"` // summary_pass | summary_fail | fail_line | empty_run | no_summary | unattributable | unread | printed_pass | printed_fail (gateout.Kinds)
 	Parser string  `json:"parser"`
-	Reason *string `json:"reason"` // unread: budget | too_large | decode | verify_off
+	Reason *string `json:"reason"` // unread: budget | too_large | decode | verify_off | longer_than_call | pass_and_printed_fail (gateout.Reasons, which leaves out verify_off)
 }
+
+// GateCounts are the numbers beside the outcome words of one runner summary
+// line, one field for each word of CountWords and no other, the execution's
+// gate_counts (Execution.GateCounts). No test name and no other text of the
+// line is kept; a word the line did not print is 0, and written as 0.
+type GateCounts struct {
+	Failed     int `json:"failed"`
+	Passed     int `json:"passed"`
+	Skipped    int `json:"skipped"`
+	Deselected int `json:"deselected"`
+	XFailed    int `json:"xfailed"`
+	XPassed    int `json:"xpassed"`
+	Errors     int `json:"errors"`
+}
+
+// countWords is the closed list of outcome words a gate output keeps a
+// number for, each with its field, in pytest's order (item 7 R1). It is the
+// one list: a summary reader keeps a number only where Count names a field,
+// Total sums the same fields, and the consent text prints CountWords
+// (disclose's TestCW1 guards that the two agree). warnings and rerun are no
+// outcome and are not in it.
+var countWords = [...]struct {
+	word  string
+	field func(*GateCounts) *int
+}{
+	{"failed", func(c *GateCounts) *int { return &c.Failed }},
+	{"passed", func(c *GateCounts) *int { return &c.Passed }},
+	{"skipped", func(c *GateCounts) *int { return &c.Skipped }},
+	{"deselected", func(c *GateCounts) *int { return &c.Deselected }},
+	{"xfailed", func(c *GateCounts) *int { return &c.XFailed }},
+	{"xpassed", func(c *GateCounts) *int { return &c.XPassed }},
+	{"errors", func(c *GateCounts) *int { return &c.Errors }},
+}
+
+// CountWords is the closed list of outcome words whose numbers gate_counts
+// keeps (Execution.GateCounts), a new slice on each call so no caller can
+// change the list.
+func CountWords() []string {
+	words := make([]string, len(countWords))
+	for i := range countWords {
+		words[i] = countWords[i].word
+	}
+	return words
+}
+
+// Count is c's number for word, a word of CountWords; nil for any other
+// word, so a reader cannot keep a number the list does not name.
+func (c *GateCounts) Count(word string) *int {
+	for i := range countWords {
+		if countWords[i].word == word {
+			return countWords[i].field(c)
+		}
+	}
+	return nil
+}
+
+// Total is the sum of every number kept, over CountWords (item 7, director
+// 10:40 PM, G0: a green run whose total is larger collected other tests).
+func (c *GateCounts) Total() int {
+	sum := 0
+	for i := range countWords {
+		sum += *countWords[i].field(c)
+	}
+	return sum
+}
+
+// Ran is passed plus failed: the tests the line says ran to a verdict.
+// errors is not in it because pytest counts a fixture's teardown error beside
+// the test's own result (pytest 9.0.3: two tests, one with a failing
+// teardown, print "2 passed, 1 error"), so a sum with errors counts that test
+// twice. Skipped, deselected, xfailed and xpassed are not in it either.
+func (c *GateCounts) Ran() int { return c.Passed + c.Failed }
 
 // GitState is the repository state read without running git (1.2.6).
 type GitState struct {

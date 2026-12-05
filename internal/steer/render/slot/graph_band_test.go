@@ -51,7 +51,7 @@ func TestGU5_ACandidateSaysSoAndTheUnitLineNamesWhatIsNotKnown(t *testing.T) {
 			Clause: "org settings are read through one accessor"}),
 			"decision ADR-0007 (a candidate) applies to 'services/orgs': decided 'org settings are read through one accessor'"},
 		{"lesson, stated", NewKnowledgeLine(KnowledgeFact{Kind: KnowledgeLesson, ID: "les:INC-212", Band: BandStated, Clause: "the purge predicate moves with the lifetime"}),
-			"lesson INC-212: rule 'the purge predicate moves with the lifetime'"},
+			"lesson INC-212 (declared in the repository's .rashomon folder): rule 'the purge predicate moves with the lifetime'"},
 	} {
 		v, err := Bind(c.line)
 		if err != nil {

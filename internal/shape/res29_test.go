@@ -69,3 +69,39 @@ func TestRES29_NestingAtAndPastMaxNest(t *testing.T) {
 		}
 	}
 }
+
+// TestRES29_ASetKeepsItsCallsLineAndOneMore: a call's set of readings keeps
+// the call's own line and keptLines more, the first asked for (card
+// RES29b). A kept line is handed the same reading on every ask, and a line
+// past them a new one on every ask, which the set does not keep, so what
+// the set holds does not grow with the lines the call's walks meet. Every
+// reading, kept or not, finds the call's own line in the set.
+func TestRES29_ASetKeepsItsCallsLineAndOneMore(t *testing.T) {
+	r := &listReading{cmd: "bash -c 'a'; bash -c 'b'"}
+	if r.of(r.cmd) != r {
+		t.Error("the call's own line: handed a reading other than the call's")
+	}
+	var kept []*listReading
+	for i := 0; i < keptLines; i++ {
+		kept = append(kept, r.of(strings.Repeat("x", i+1)))
+	}
+	for i, k := range kept {
+		if r.of(strings.Repeat("x", i+1)) != k {
+			t.Errorf("kept line %d: asked again, handed a new reading; want the kept one", i)
+		}
+		if k.of(r.cmd) != r {
+			t.Errorf("kept line %d: its reading does not find the call's line in the set", i)
+		}
+	}
+	const past = "a line past the kept ones"
+	p := r.of(past)
+	if r.of(past) == p {
+		t.Errorf("a line past the %d kept: asked again, handed the same reading; want a new one the set does not keep", keptLines)
+	}
+	if p.of(r.cmd) != r {
+		t.Error("a line past the kept ones: its reading does not find the call's line in the set")
+	}
+	if len(r.set) != 1+keptLines {
+		t.Errorf("the set holds %d lines, want the call's own and %d more", len(r.set), keptLines)
+	}
+}

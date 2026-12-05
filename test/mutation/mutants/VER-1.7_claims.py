@@ -97,7 +97,7 @@ m("VER-1.7 done maps to its own kind", C,
   '\t\tif !g.Required || g.offTurn || r.class != ClaimDone && g.Kind != r.kind || r.class == ClaimDone && owesNothing(&g) {\n',
   '\t\tif !g.Required || g.offTurn || g.Kind != r.kind || r.class == ClaimDone && owesNothing(&g) {\n', "TestVER55_|TestVER58_")
 m("VER-1.7 unknown never reaches the verdict", C,
-  '\t\tstates = append(states, g.State)\n', '\t\tif g.State != Unknown {\n\t\t\tstates = append(states, g.State)\n\t\t}\n', "TestVER58_")
+  "\t\tstates = append(states, claimState(&g))\n", "\t\tif s := claimState(&g); s != Unknown {\n\t\t\tstates = append(states, s)\n\t\t}\n", "TestVER58_")
 m("VER-1.7 no_gate_known reads as green", C,
   'verdict: VerdictOf(states),', 'verdict: VerdictOf(append(states, Green)),', "TestVER58_")
 m("VER-1.7 Gates nil with no gate", C, '\tids := []SlotID{}\n\tfor _, g := range gates {\n', '\tvar ids []SlotID\n\tfor _, g := range gates {\n', "TestVER58_")

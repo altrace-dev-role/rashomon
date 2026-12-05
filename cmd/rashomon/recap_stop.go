@@ -49,12 +49,12 @@ type stopTurn struct {
 	// at a Stop event.
 	notice, marker string
 	// stands is whether the coverage notice stands (noticeStands), read at
-	// the Stop and at the catch-up alike: line then drops the bare
+	// the Stop and at the catch-up alike: the end line then drops the bare
 	// incomplete line, which says nothing the notice did not.
 	stands bool
 	// doneShown is the digest of the done flag the person's line last
-	// printed for the session (recap.StopShown): line prints the flag again
-	// only over other evidence.
+	// printed for the session (recap.StopShown): the end line prints the
+	// flag again only over other evidence (endLine).
 	doneShown string
 }
 
@@ -92,6 +92,14 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 	// The files the session's tree names, as they are now: the claim
 	// point's side of the binding (card P5A, D140).
 	pt.Tree = hook.TreeShas(verify.TreeTargets(run))
+	// The check by file state (item 10), on the turn's own Stop alone: the
+	// catch-up runs at a later prompt, when the files may have moved since
+	// the turn ended. The before-call tables a refused or interrupted call
+	// left are removed there too.
+	if writes {
+		pt.State, pt.Listed = hook.TreeStates(st, p.SessionID, run, p.CWD, time.Now)
+		hook.RemovePreTables(st, p.SessionID)
+	}
 
 	var path string
 	var idx *verify.ProjectIndex
@@ -113,10 +121,17 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 		// The Stop alone reads the platform graph, for the line it prints:
 		// StopFailure prints none, and the catch-up runs at the next prompt.
 		in.Platform = stopPlatformRead
+		in.PyPlatform = pyPlatformRead
 	}
 	projectDir, managedDir := specDirs()
 	sp := hook.DiscoverSpec(p.CWD, projectDir, managedDir, hook.TrustRoot(run, st.Root(), seq))
 	in.Inferred = inferredGate(key, sp, idx)
+	clearPassed(in.Inferred, st.Root(), key)
+	// Read before clearBeside: a gate read from the names of the project's
+	// files with no pass recorded. Its first pass writes the passed file
+	// whether it stays pending or the index makes it required (card ROW7-A).
+	firstOpen := in.Inferred != nil && in.Inferred.Pending
+	clearBeside(in.Inferred, in.Key, in.Root, idx, now.UnixMilli())
 	in.Conflicts = conflictsSeen(run, seq)
 	in.UnitOf = stopUnitOf(key)
 	v := verify.EvaluateStop(run, idx, sp, pt, now, in)
@@ -139,6 +154,13 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 		}
 		if path != "" {
 			_, _ = verify.WriteIndex(path, v.Index)
+		}
+		if g := in.Inferred; g != nil && firstOpen && ((g.Pending && v.FirstPass) || (!g.Pending && joinedPass(&v.Snap))) && key != "" {
+			// The first pass of a command read from the names of the
+			// project's files (card PYGATE1), pending or made required by
+			// the index (clearBeside, card ROW7-A): the next Stop requires
+			// it. A write that fails records no pass.
+			_ = verify.WritePassed(verify.PassedPath(st.Root(), key), &verify.Passed{FirstMS: now.UnixMilli()})
 		}
 	}
 	stands := noticeStands(st, p.SessionID, &v.Snap)
@@ -296,58 +318,48 @@ func summaryOn(root, project string) bool {
 	return err != nil || c.SummaryOnFor(project)
 }
 
-// line is what speaks when recap.Line has no sentence (card 2.4 R12): the
-// done flag (flag, from doneFlag) where the line has not printed it over the
-// same evidence (digest, against doneShown), returning that digest as done,
-// "" for every other line; else the value line while the summary switch is
-// on, else the
-// line naming the spec rules the turn matched (recap.RuleLine, RECALL-15),
-// which, like the done flag, speaks with the switch off: the person declared
-// the rule. clause is the fingerprint of the AutoSteer clause the line
-// carries, "" with none: the clause prints only when the counts differ from
-// the last one printed. Under a standing coverage notice the value line is
-// dropped when it is the bare incomplete line (recap.BareIncomplete), and
-// the rule line gets its turn as for an empty value line; a line carrying
-// anything more prints.
-func (s stopTurn) line(sessionID string, fromPlugin bool, flag, digest string) (line string, ok bool, clause, done string) {
-	if !s.speaks {
-		return "", false, "", ""
-	}
-	if flag != "" && digest != s.doneShown {
-		return flag, true, "", digest
-	}
-	if !s.summary {
-		l := recap.RuleLine(s.view, sessionID, fromPlugin)
-		return l, l != "", "", ""
-	}
-	im := s.impact
-	if fp := im.Fingerprint(); fp == s.shown || im.Empty() {
-		im = recap.Impact{}
-	} else {
+// endLine is the turn's end line (card ENDLINE1): recap.EndLine over the
+// parts recap.EndParts.Fill sets from the Stop view, with d's problem
+// sentences, the coverage notice and the AutoSteer counts by clauseImpact.
+// ok is whether a line prints. clause is the counts' fingerprint where the
+// line printed them, else "". shown is the done flag's evidence digest where
+// the line printed the flag, else "": a line prints the flag again only over
+// other evidence than s.doneShown. evidence is that digest wherever the flag
+// fires, printed or not, for the done marks (stopMarks), and "" where the
+// turn does not speak; there, at StopFailure, the line is the problem
+// sentences alone (tech 2.2.11 condition 4).
+func (s stopTurn) endLine(d *digest.Digest, fromPlugin bool) (line string, ok bool, clause, shown, evidence string) {
+	p := recap.EndParts{Digest: d, Notice: s.notice, View: s.view, Summary: s.summary, Speaks: s.speaks, Stands: s.stands}
+	var fp string
+	p.Impact, fp = s.clauseImpact()
+	evidence = p.Fill(s.doneShown)
+	line, flag, counts := recap.EndLine(p, d.SessionID, fromPlugin)
+	if counts {
 		clause = fp
 	}
-	l := recap.ValueLine(s.view, im, sessionID, fromPlugin)
-	if s.stands && recap.BareIncomplete(s.view, l, sessionID, fromPlugin) {
-		l = ""
+	if flag {
+		shown = evidence
 	}
-	if l == "" {
-		l, clause = recap.RuleLine(s.view, sessionID, fromPlugin), ""
-	}
-	return l, l != "", clause, ""
+	return line, line != "", clause, shown, evidence
 }
 
-// doneFlag is the turn's done flag and the digest of its evidence
-// (verify.DoneEvidence), both "" where the turn does not speak or the flag
-// does not fire. The digest is built only where the flag fires.
-func (s stopTurn) doneFlag(sessionID string, fromPlugin bool) (flag, digest string) {
-	if !s.speaks {
-		return "", ""
+// clauseImpact is the AutoSteer clause's counts a turn's line carries, by
+// the value line's own rule, and their fingerprint: s.impact while the
+// summary switch is on and the counts are not empty and differ from the
+// last printed (s.shown); else Impact{} and "". The end line reads it
+// (endLine) under the flag's sentence and the state sentence alike, so a
+// flagged line writes Shown as one with the state sentence does, and the
+// next line of either kind prints the clause only on new counts
+// (DONECLAUSE1).
+func (s stopTurn) clauseImpact() (recap.Impact, string) {
+	if !s.summary {
+		return recap.Impact{}, ""
 	}
-	flag, ok := recap.DoneFlag(s.view, sessionID, fromPlugin)
-	if !ok {
-		return "", ""
+	fp := s.impact.Fingerprint()
+	if fp == s.shown || s.impact.Empty() {
+		return recap.Impact{}, ""
 	}
-	return flag, verify.DoneEvidence(s.view)
+	return s.impact, fp
 }
 
 // backed is whether the turn speaks and its done claim was read and backed
@@ -367,16 +379,6 @@ func stopMarks(shown, digest string, stops, backed bool) recap.DoneMarks {
 		m.Backed = backed
 	}
 	return m
-}
-
-// rules is the turn's rule lines for recap.Line's sentences to carry, where
-// the turn speaks: StopFailure names no rule, as it prints no value line
-// (tech 2.2.11 condition 4).
-func (s stopTurn) rules() string {
-	if !s.speaks {
-		return ""
-	}
-	return recap.RuleLines(s.view)
 }
 
 // modelTexts is each note's model text, the lines the claim scan strips

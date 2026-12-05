@@ -62,9 +62,12 @@ const (
 // AgentType is nil for v0: classify's write carries no agent type, though the
 // declaration has one.
 //
-// tree is the claim point's (Point.Tree), nil at a point that read none: a
+// pt is the claim point, nil for one that read no file: with its Tree, a
 // green last run whose tree moved since, by the session's unnamed write or by
-// no write of its own, is Stale (bind, tree.go).
+// no write of its own, is Stale (bind, tree.go), but where the check by file
+// state speaks for the move (vouch, from State and Listed); with its State,
+// a green last run whose listed files moved since is Stale too, and one whose
+// files all stand as it left them reads no unnamed write after it (item 10).
 //
 // keys is classify's: a family's root, the project whose files it covers, is
 // its last run's at the point (card STALE-COVER1); a write outside it counts
@@ -73,7 +76,7 @@ const (
 // Cost: one pass to bucket the runs, a sort per family, and one pass over the
 // writes and the unnamed per family, then with a tree one more over the
 // writes before the green run: O(R log R + F(W + U)).
-func gateStates(runs []gateRun, writes []write, unnamed []int64, keys projectKeys, at int64, tree map[string]*string) []GateState {
+func gateStates(runs []gateRun, writes []write, unnamed []int64, keys projectKeys, at int64, pt *Point) []GateState {
 	byFamily := make(map[familyKey][]gateRun)
 	for _, r := range runs {
 		if k, ok := r.family(); ok {
@@ -88,7 +91,7 @@ func gateStates(runs []gateRun, writes []write, unnamed []int64, keys projectKey
 		if len(fr) == 0 {
 			continue
 		}
-		out = append(out, stateOf(k, kind, fr, writes, unnamed, keys.key(fr[len(fr)-1].ProjectID), at, tree))
+		out = append(out, stateOf(k, kind, fr, writes, unnamed, keys.key(fr[len(fr)-1].ProjectID), at, pt))
 	}
 	slices.SortFunc(out, func(a, b GateState) int {
 		return cmp.Or(cmp.Compare(a.Gate, b.Gate), cmp.Compare(a.Family, b.Family))
@@ -126,6 +129,9 @@ type fam struct {
 	ref     *gateRun // green, else last
 	counted []write  // relevant named writes after ref and at or before at
 	bound   treeBind // the last run's tree against the point's, where it is green
+	// state is the check by file state's reading of the green last run's
+	// listed files at the point, nil where it has none (item 10).
+	state *StateVerdict
 }
 
 // gateRow is one line of the table: when it matches, the state and its reason.
@@ -145,10 +151,12 @@ var gateTable = []gateRow{
 	{maskedThenWritten, Stale, func(*fam) Reason { return MaskedThenWrites }},
 	{lastMasked, MaskedInconclusive, maskedReason},
 	{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},
+	{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},
 	{lastFailed, Red, redReason},
 	{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},
 	{lastOrderNotKnown, Unknown, func(*fam) Reason { return OrderUnknown }},
 	{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},
+	{stateMoved, Stale, func(*fam) Reason { return TreeChangedReason }},
 	{treeMovedOwn, Stale, func(*fam) Reason { return WritesAfterGreen }},
 	{treeMovedForeign, Stale, func(*fam) Reason { return StaleForeign }},
 	{func(*fam) bool { return true }, Green, func(*fam) Reason { return OK }},
@@ -157,10 +165,12 @@ var gateTable = []gateRow{
 func lastBackgrounded(f *fam) bool    { return f.last.Backgrounded }
 func lastMasked(f *fam) bool          { return masked(f.last) }
 func lastEmptyRun(f *fam) bool        { return emptyRun(f.last) }
+func lastQuestioned(f *fam) bool      { return resultOf(f.last).questioned() }
 func lastFailed(f *fam) bool          { return failed(f.last) }
 func lastOutcomeNotKnown(f *fam) bool { return outcomeNotKnown(f.last) }
 func lastOrderNotKnown(f *fam) bool   { return orderNotKnown(f.last) }
 func writtenSince(f *fam) bool        { return len(f.counted) > 0 }
+func stateMoved(f *fam) bool          { return f.state != nil && !f.state.Same() }
 func treeMovedOwn(f *fam) bool        { return f.bound == boundOwn }
 func treeMovedForeign(f *fam) bool    { return f.bound == boundForeign }
 
@@ -197,9 +207,23 @@ const OutcomeFromOutput = steer.OutcomeFromOutputSummary
 // unless the stage that hid it kept the runner's summary and the output said
 // how the run ended (readsOutput), or the line printed the runner's status
 // (readsPrinted), which is then the outcome. A wrapped run's outcome is its
-// output's whatever its line hid (wrapped).
+// output's whatever its line hid (wrapped). A test-kind line whose read was
+// refused as longer than the call (testLonger) is not masked either: its
+// output is no run's, so its outcome is not known (outcomeNotKnown) whatever
+// hid or printed its status, as where the status was shown.
 func masked(r *gateRun) bool {
-	return statusHidden(r) && !r.FromOutput && !r.FromPrinted && !r.Wrapped
+	return statusHidden(r) && !r.FromOutput && !r.FromPrinted && !r.Wrapped && !testLonger(r)
+}
+
+// testLonger reports a test-kind delegate's line (`make test`, `tox`) whose
+// output a runner's row read and refused as longer than the call took
+// (gateout.Longer): the line is itself the test run, and what it printed is
+// an earlier run's log. buildLonger's test-kind twin. The hook keeps the
+// refusal over a printed pass on such a line with its status masked, and on
+// a build-kind delegate's line (`make check`) with status none, so there
+// buildLonger reads the build's exit (hook keepsRead).
+func testLonger(r *gateRun) bool {
+	return r.Kind == kindTest && !r.Wrapped && gateout.Longer(r.Output)
 }
 
 // readsPrinted reports a masked run whose outcome is the exit status its line
@@ -233,7 +257,7 @@ func statusHidden(r *gateRun) bool {
 // (no_summary, unread, unattributable) leaves the run masked.
 func readsOutput(r *gateRun, rulesVersion int) bool {
 	if !statusHidden(r) || rulesVersion < maskedFromRulesVersion || r.Outcome != store.ExecOK || r.Backgrounded ||
-		r.Output == nil || !shape.MaskedByKeeps(shape.MaskedByOf(r.MaskedByID)) {
+		r.Output == nil || !shape.MaskedByKeeps(shape.MaskedByOf(r.MaskedByBits.stage())) {
 		return false
 	}
 	switch r.Output.Kind {
@@ -262,7 +286,8 @@ func emptyRun(r *gateRun) bool {
 }
 
 // failed: the run failed by its exit or said so in its output. An interrupt
-// with a code is red; one without a code says nothing and falls through. A
+// with a code fails here and resultOf reads it not known (ResultStopped); one
+// without a code says nothing and falls through. A
 // wrapped run failed only where its runner's summary said so: the exit is the
 // wrapper's, and a fail line is a substring the wrapper kept, as a pipe's is.
 func failed(r *gateRun) bool {
@@ -278,11 +303,108 @@ func failedByExit(r *gateRun) bool {
 		r.Outcome == store.ExecInterrupted && r.ExitCode != nil && *r.ExitCode != 0
 }
 
+// RunResult is what a run's record says of its failure, read once for the
+// gate row above lastFailed, the platform judge and the three callers that
+// ask whether a run failed (rulings 84, 85, 94 and 98). failed is unchanged:
+// every value but ResultNone is a run failed reads as failed.
+type RunResult uint8
+
+const (
+	// ResultNone: the record states no failure.
+	ResultNone RunResult = iota
+	// ResultFailed: failed by the runner's word, or by an exit nothing on
+	// the record questions.
+	ResultFailed
+	// ResultPassWord: failed by its exit under the runner's own pass word,
+	// summary_pass or printed_pass (ruling 71's test). The exit may be
+	// another command's on the line (go test ./... && git diff
+	// --exit-code), so the run's outcome is not known (ruling 84).
+	ResultPassWord
+	// ResultNoRun: failed by its exit on a test-kind line that is not a
+	// delegate's (gateout.Delegated: its output holds every step's lines),
+	// whose output was read and names no run (no_summary): a command ahead
+	// of the runner may have stopped the line before the runner started
+	// (golangci-lint run && go test ./..., ruling 85). Every run that is not
+	// test-kind is no_summary (gateout.Classify), so the kind test keeps a
+	// failing build red. A test runner that stopped before its summary at
+	// exit 1 or 2 reads so too, bare or behind a cd, since a failed cd before
+	// it exits 1 or 2 as well; any other exit but 126 and 127 is the
+	// runner's own (exitIsRunners; rulings 124 to 126). From call schema 12
+	// a run of any other kind reads so too where its declaration does not
+	// show where its runner would start (startHides; rulings 129, 130 and
+	// 133), unless the runner's own words say it failed: cd MISSING && go
+	// build ./... stops at the cd, and the build never starts.
+	ResultNoRun
+	// ResultStopped: failed by its exit, or interrupted with a code, where
+	// something other than the program ended the run (stopsRun: the harness
+	// or a person, timeout's own 124, a background end at 137 or 143), and
+	// the runner's own words do not say it failed: not known, never failed
+	// (rows T83 and T86, rulings 137 and 140).
+	ResultStopped
+)
+
+// resultOf is r's RunResult. A failed run's pass word or no_summary can only
+// come from its exit: a wrapped run fails only on summary_fail, and a
+// printed status only on printed_fail. A run whose exit is its runner's
+// own (exitIsRunners) is never questioned: no other command on the line can
+// own it, so a pytest -q that printed its pass line and exited 1 stays red,
+// and so does cd tests && pytest whose conftest broke at exit 4 (ruling 104,
+// the bare-runner card; rulings 123 to 126). A run whose declaration does
+// not show where its runner would start (startHidden) is questioned before
+// both, unless the runner said in its own words that it failed (rulings
+// 129, 130 and 133). A run something other than its program ended (stopped)
+// is questioned before all three, on the same terms (rows T83 and T86).
+func resultOf(r *gateRun) RunResult {
+	switch {
+	case !failed(r):
+		return ResultNone
+	case r.MaskedByBits.stopped() && !failedByWord(r):
+		return ResultStopped
+	case r.MaskedByBits.startHidden() && !failedByWord(r):
+		return ResultNoRun
+	case r.Output == nil, r.MaskedByBits.runnersExit():
+		return ResultFailed
+	case r.Output.Kind == outSummaryPass || r.Output.Kind == outPrintedPass:
+		return ResultPassWord
+	case r.Output.Kind == outNoSummary && r.Kind == kindTest && !gateout.Delegated(r.Program):
+		return ResultNoRun
+	}
+	return ResultFailed
+}
+
+// failedByWord: r's output says it failed in the runner's own words, a
+// failing summary, a fail line or, where its status was read from the
+// output, a printed failing status. Only a word the runner printed: the
+// runner started, so no step before it stopped the line.
+func failedByWord(r *gateRun) bool {
+	return r.Output != nil && (r.Output.Kind == outSummaryFail || r.Output.Kind == outFailLine ||
+		r.FromPrinted && r.Output.Kind == outPrintedFail)
+}
+
+// questioned: the run failed by its exit and the record questions whose exit
+// it was, so its gate reads Unknown, never Red (lastQuestioned, above
+// lastFailed and below lastEmptyRun).
+func (v RunResult) questioned() bool {
+	return v == ResultPassWord || v == ResultNoRun || v == ResultStopped
+}
+
 // outcomeNotKnown: a run no row above matched that did not end ok, or whose
 // output was not read, or a wrapped run whose output did not say how it
-// ended. Either way nobody saw it pass.
+// ended. Either way nobody saw it pass. A build-kind delegate's line whose
+// re-read was refused as longer than the call (buildLonger) keeps its exit
+// status: the refused summary is a test log's, and says nothing of the build.
 func outcomeNotKnown(r *gateRun) bool {
-	return r.Outcome != store.ExecOK || r.Output != nil && r.Output.Kind == outUnread || r.Wrapped && !r.FromOutput
+	return r.Outcome != store.ExecOK || r.Output != nil && r.Output.Kind == outUnread && !buildLonger(r) || r.Wrapped && !r.FromOutput
+}
+
+// buildLonger reports a build-kind run whose output a runner's row read and
+// refused as longer than the call took (gateout.Longer): a delegate's build
+// target (`make check`) that printed an earlier run's test log. Its own
+// outcome is its exit status, as where no runner's row read the output; the
+// runner's gate reads the refusal (refusedBy). A test-kind line (`make test`)
+// is itself the test run, and a refused read leaves its outcome not known.
+func buildLonger(r *gateRun) bool {
+	return r.Kind == kindBuild && !r.Wrapped && gateout.Longer(r.Output)
 }
 
 // orderNotKnown: the run's execution was spilled, so when its outcome
@@ -329,7 +451,7 @@ func redReason(f *fam) Reason {
 // stateOf is one family's GateState; fr is its runs at the point, in Seq
 // order, at least one, kind is the family's, and root the project whose
 // files it covers, "" for every file (covers).
-func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []int64, root string, at int64, tree map[string]*string) GateState {
+func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []int64, root string, at int64, pt *Point) GateState {
 	f := fam{last: &fr[len(fr)-1]}
 	for i := len(fr) - 1; i >= 0; i-- {
 		if green(&fr[i]) {
@@ -338,13 +460,31 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		}
 	}
 	f.ref = cmp.Or(f.green, f.last)
+	var edit int64 // GateState.editSeq: before the run too, project known
 	for _, w := range writes {
-		if w.Path != nil && Relevant(w.Class) && w.Seq > f.ref.Seq && w.Seq <= at && covers(root, &w) {
+		if w.Path == nil || !Relevant(w.Class) || w.Seq > at || !covers(root, &w) {
+			continue
+		}
+		if w.Seq > f.ref.Seq {
 			f.counted = append(f.counted, w)
 		}
+		if w.project() != nil {
+			edit = max(edit, w.Seq)
+		}
 	}
+	var vc vouch
+	unpinned := false
 	if f.green == f.last {
-		f.bound = bind(writes, unnamed, root, f.green.Seq, at, tree)
+		// The verdict first: the vouch is built from the one the state rows
+		// read (stateMoved, stateClears), never from a second reading.
+		if v, ok := pt.stateAt(f.green.ToolUseID); ok {
+			f.state = &v
+		}
+		vc = vouchOf(pt, f.state, f.green, unnamed, at)
+		f.bound = bind(writes, unnamed, root, f.green.Seq, at, pt.treeAt(), vc)
+		// A replay from a Stop's pins reads the Stop's reading in place of
+		// the one above, which read no file there (card RC-8).
+		unpinned = pt.pinned() && !pt.pinTo(&f, root, unnamed, at, &vc)
 	}
 	g := GateState{
 		Gate:             learnedGateID(kind, k),
@@ -358,7 +498,12 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		LastRun:          runRef(f.last),
 		WritesSinceGreen: len(f.counted),
 		bound:            f.bound,
+		vouch:            vc,
 		root:             root,
+		editSeq:          edit,
+	}
+	if f.green == f.last {
+		pairOf(&g, fr, f.green, pt)
 	}
 	for _, r := range gateTable {
 		if r.when(&f) {
@@ -369,14 +514,52 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 	if f.green != nil {
 		g.LastGreen = runRef(f.green)
 	}
+	if f.state != nil {
+		// A walk that skipped a folder clears nothing: partial evidence may
+		// refuse a pass and never grant one. Where it alone kept a clear
+		// back, skipHeld says so, for the turn line's clause.
+		clears := f.state.Same() && !unnamedInCall(unnamed, f.green, at)
+		g.stateClears = clears && f.state.Skipped == 0
+		g.skipHeld = clears && f.state.Skipped > 0
+		g.TreeSkipped, g.TreeSkippedRun, g.TreeSkippedNow = f.state.Skipped, f.state.SkippedRun, f.state.SkippedNow
+		if g.Reason == TreeChangedReason {
+			g.TreeChanged, g.TreeGone = f.state.Changed, f.state.Gone
+		}
+		// Named whatever the state, after the state is set: nothing above
+		// reads them (I5).
+		g.TreeIgnored, g.TreeIgnoredGone = f.state.IgnoredChanged, f.state.IgnoredGone
+	}
+	if f.green == f.last {
+		g.read, g.kept, g.unpinned = f.state, true, unpinned
+		g.TreeKept = pt.pinned() && !unpinned
+	}
 	g.LastWrite = lastWrite(f.counted)
 	g.WritersSinceGreen, g.WritersOmitted = writers(f.counted)
 	for _, s := range unnamed {
 		if s > f.ref.Seq && s <= at {
 			g.UnknownTarget++
+			g.unknownLast = max(g.unknownLast, s)
 		}
 	}
 	return g
+}
+
+// unnamedInCall: an unnamed write whose call landed while the green run r was
+// in flight, after r's declaration and at or before its execution -- a call
+// run beside it, or r's own part after the runner (rule 9). The post took r's
+// table after the whole call, so that table may already hold the write's
+// effect and an equal reading at the point cannot vouch for it. A run with no
+// execution seq reads as in flight.
+func unnamedInCall(unnamed []int64, r *gateRun, at int64) bool {
+	if r == nil || r.ExecSeq == nil {
+		return true
+	}
+	for _, s := range unnamed {
+		if s > r.Seq && s <= *r.ExecSeq && s <= at {
+			return true
+		}
+	}
+	return false
 }
 
 func prefix12(s string) string { return s[:min(len(s), 12)] }
@@ -408,12 +591,15 @@ func sameAgent(a, b *string) bool { return a == nil && b == nil || a != nil && b
 func runRef(r *gateRun) *RunRef {
 	ref := &RunRef{Seq: r.Seq, ToolUseID: r.ToolUseID, AgentID: r.AgentID, Outcome: r.Outcome,
 		ExitCode: r.ExitCode, Masked: r.Masked, GateOutput: r.Output, Scope: scopeUnknown,
-		MaskedBy: StageWord(r.MaskedByID), RunnerName: RunnerWord(r.RunnerID)}
+		MaskedBy: StageWord(r.MaskedByBits.stage()), RunnerName: RunnerWord(r.RunnerID)}
 	if r.FromOutput {
 		ref.OutcomeFrom = SourceOutput
 	}
 	if r.Wrapped {
-		ref.Wrapped = WrapRead
+		ref.Wrapped, ref.Wrapper = WrapRead, wrapperWord(r)
+	}
+	if v := resultOf(r); v.questioned() {
+		ref.Questioned = v
 	}
 	return ref
 }

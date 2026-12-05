@@ -109,6 +109,7 @@ func reasonState() map[Reason]State {
 			WritesAfterGreen:      Stale,
 			WriteDuringRun:        Stale,
 			StaleForeign:          Stale,
+			TreeChangedReason:     Stale,
 			NeverRunAfterWrite:    Absent,
 			BackgroundLaunch:      Backgrounded,
 			OrderUnknown:          Unknown,

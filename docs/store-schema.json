@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/altrace-dev-role/rashomon/docs/store-schema.json",
   "title": "rashomon store records",
-  "description": "One record of a rashomon store, as one JSON object on one line. Layout: runs/<dir>/records.ndjson holds declaration, execution and terminal records ordered by seq, and spec_event, after_hit, then_check, plan_check, unitbrief_miss, conflict_check, outcome_join and verify records among them; runs/<dir>/spill.ndjson holds terminal and execution records whose seq is null, written when the ordered stream's lock could not be taken; runs/<dir>/coverage.ndjson holds coverage records; gaps.ndjson at the store root holds gap records. forgotten-hosts.ndjson at the store root holds forgotten_host records, one per host a forget --host was given. <dir> is the session id when that id is a plain path element and a digest of it otherwise. Every record carries schema_version, and a reader that does not recognise a version -- or cannot parse a line at all -- skips that record rather than guessing at it. Every key of every record is required: a field that has no value is null, never absent, because an absent key and a null one would otherwise be two spellings of one fact. The exceptions are a declaration's location_unread (schema 9), and launch and probe_only (schema 10), bits that are present only when true: an absence is false, one spelling, as for a record before the key's schema. So is the path of an unresolved integrity entry in a verify record, present only on a store_touched entry whose call's path the record names. Through schema 4 no field carries content: no prompt, no response, no argument value, no command string. Schema 5 adds the command as typed and the paths a call names, masked and capped, and null with a *_withheld reason when consent, a switch, the masker or a cap kept them out; no prompt or response is stored at any version. Identifiers are not content and are stored verbatim.",
+  "description": "One record of a rashomon store, as one JSON object on one line. Layout: runs/<dir>/records.ndjson holds declaration, execution and terminal records ordered by seq, and spec_event, after_hit, then_check, plan_check, unitbrief_miss, conflict_check, outcome_join and verify records among them; runs/<dir>/spill.ndjson holds terminal and execution records whose seq is null, written when the ordered stream's lock could not be taken; runs/<dir>/coverage.ndjson holds coverage records; gaps.ndjson at the store root holds gap records. forgotten-hosts.ndjson at the store root holds forgotten_host records, one per host a forget --host was given. <dir> is the session id when that id is a plain path element and a digest of it otherwise. Every record carries schema_version, and a reader that does not recognise a version -- or cannot parse a line at all -- skips that record rather than guessing at it. Every key of every record is required: a field that has no value is null, never absent, because an absent key and a null one would otherwise be two spellings of one fact. The exceptions are a declaration's location_unread (schema 9), launch and probe_only (schema 10), and start_shown (schema 12), bits that are present only when true: an absence is false, one spelling, as for a record before the key's schema. So is the path of an unresolved integrity entry in a verify record, present only on a store_touched entry whose call's path the record names. So is the project_root of a gate in a verify record, present only on a gate whose project root is not the record's own: an absence says it is the record's. So is the tree of a gate in a verify record, present only on a gate whose last run is green; its state is present only where the Stop read one, and each key of state only when it is not 0 or false: an absence is 0 or false. Through schema 4 no field carries content: no prompt, no response, no argument value, no command string. Schema 5 adds the command as typed and the paths a call names, masked and capped, and null with a *_withheld reason when consent, a switch, the masker or a cap kept them out; no prompt or response is stored at any version. Identifiers are not content and are stored verbatim.",
   "oneOf": [
     {
       "$ref": "#/$defs/declaration"
@@ -88,7 +88,9 @@
             7,
             8,
             9,
-            10
+            10,
+            11,
+            12
           ]
         },
         "seq": {
@@ -216,6 +218,14 @@
                 "typecheck",
                 "scan"
               ]
+            },
+            "after_run": {
+              "description": "Schema 11. For a line on which a stage runs after its test or build runner's pipeline, or, where it names no runner, after the pipeline of its first command that launches: paths, how many of the paths the line may write those later stages name; unnamed, whether one of them may write a path it does not name; unread, whether one runs a program whose writes no word of the line names. A count and two bits, never a path or a word of the line. Null on every other line, at every record scope.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true
             }
           }
         },
@@ -253,6 +263,10 @@
         },
         "probe_only": {
           "description": "Schema 10 (#52). One bit: the line is nothing but probes, each asking whether programs are installed and running none -- which or type with a name, or command -v or -V with one -- so `which pytest` and `which jq; type -P yq` set it and `which pytest && pytest -q`, whose exit is pytest's, does not. A failed call that set it only found a program missing, and the end-of-turn line sets it aside as it does a failed lookup. Omitted when false, as launch is: present, true, on such a call and absent on every other, and a reader reads an absent key false. A record before schema 10 does not carry it, so its probe counts as any failure does. A fact about the words, never a word of the command; it is not in any version's required list.",
+          "type": "boolean"
+        },
+        "start_shown": {
+          "description": "Schema 12 (rulings 129, 130 and 133). One bit: the hook saw where the line's runner would start. Written only on a call whose shape names a runner kind (shape.runner_kind: a test, build, lint, type check or scan command), and there when the line has no leading `cd DIR &&` or `pushd DIR &&` step, or every such step is one the hook reads (as cwd_digest says) and leads to a directory this user could enter when the hook looked, just before the line ran: each step joined to the path so far as written and never cleaned, so `cd MISSING/..` does not enter, and each directory there, a directory, and searchable. Omitted when false, as launch is: present, true, on such a call and absent on every other. A reader of a schema 12 record takes an absent key on a call with a runner kind as a start the hook did not see, so a failed build, lint, type check or scan there whose output names no failure of the runner's own reads not known, never failed. A record before schema 12 does not carry it, and a reader reads such a record as its writer did. Two corners are stated limits: a directory removed between the look and the run, and one the shell is denied and the hook is not. A fact about the words and the disk, never a path or a word of the command; it is not in any version's required list.",
           "type": "boolean"
         },
         "store_named": {
@@ -909,6 +923,66 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "schema_version": {
+                "const": 11
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          },
+          "then": {
+            "required": [
+              "host_source",
+              "rule_match",
+              "file_label",
+              "cwd_digest",
+              "rules_version",
+              "writer",
+              "command",
+              "command_bytes",
+              "command_cut",
+              "masked",
+              "command_withheld",
+              "cwd",
+              "project",
+              "file_path",
+              "written_paths",
+              "written_paths_complete",
+              "target",
+              "edit_marks_before",
+              "written_paths_withheld",
+              "file_path_withheld",
+              "cwd_withheld",
+              "project_withheld",
+              "target_withheld",
+              "edit_marks_before_withheld",
+              "prompt_id_withheld",
+              "agent_id_withheld",
+              "agent_type_withheld",
+              "hosts_withheld",
+              "ssh_hosts_withheld",
+              "harness_id",
+              "harness_tool_name",
+              "declared_via",
+              "store_named"
+            ],
+            "properties": {
+              "shape": {
+                "required": [
+                  "may_write",
+                  "status_masked",
+                  "runner_digest",
+                  "runner_kind",
+                  "after_run"
+                ]
+              }
+            }
+          }
         }
       ]
     },
@@ -949,7 +1023,9 @@
             7,
             8,
             9,
-            10
+            10,
+            11,
+            12
           ]
         },
         "seq": {
@@ -1158,7 +1234,7 @@
           "additionalProperties": true
         },
         "gate_output": {
-          "description": "Schema 5. VERIFY's classification of a gate-family call's output (2.2.3): kind (summary_pass, summary_fail, fail_line, empty_run, no_summary, unattributable or unread; printed_pass or printed_fail, with parser exit_status, from rules version 12, where the line printed the exit status of the runner it hid), parser, and for unread the reason (budget, too_large, decode or verify_off). Also set on a call whose line names no runner (a script, a shell) where a runner's table found that runner's own signature lines in its output, and the kind is then that runner's read, with parser its word; such a call's output that no runner signed leaves it null. A launcher's build target (`make check`, `npm run test:unit`) is read the same way, and keeps no_summary under its own word where no runner signed it (WRAPPER-RUN1).",
+          "description": "Schema 5. VERIFY's classification of a gate-family call's output (2.2.3): kind (summary_pass, summary_fail, fail_line, empty_run, no_summary, unattributable or unread; printed_pass or printed_fail, with parser exit_status, from rules version 12, where the line printed the exit status of the runner it hid), parser, and for unread the reason (budget, too_large, decode, verify_off, longer_than_call or pass_and_printed_fail. longer_than_call: a script's, a shell's or a launcher's (make, npm, yarn, pnpm, tox or nox) output a runner's table read whose own lines state a run longer than the call took, a log an earlier run left, with parser that runner's word; an output with a failing line that states no time, or a time that fits the call, keeps its failing read. pass_and_printed_fail: the output of a script, or of a tox or nox target, that a runner's table read as a passing summary, on a line that names no runner and printed the exit status of what it launched, not 0, with parser that runner's word and no counts; written only where the call ended ok in the foreground; a line with a shell's -c is not read; an output refused as longer_than_call keeps that reason; a printed 0, a failing read and a line that names a runner keep their read; no digit of the status is kept). Also set on a call whose line names no runner (a script, a shell) where a runner's table found that runner's own signature lines in its output, and the kind is then that runner's read, with parser its word; such a call's output that no runner signed leaves it null. A launcher's build target (`make check`, `npm run test:unit`) is read the same way, and keeps no_summary under its own word where no runner signed it (WRAPPER-RUN1).",
           "type": [
             "object",
             "null"
@@ -1255,6 +1331,40 @@
             "string",
             "null"
           ]
+        },
+        "tree_state": {
+          "description": "Schema 11. The SHA-256, 64 lowercase hex, of the post's table of the project's files (tree-state-*), for a test or build line run in the foreground whose call ended with no error, where the walk of the project's files finished and its table was written: the files the check by file state reads a later claim against. Null for any other call, and below record_scope v5 (store.GateExecution).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "call_state": {
+          "description": "Schema 11. One word for whether the call itself moved a file its table lists, against the table taken before it ran: same or moved. Null where tree_state is null, where no table from before the call was read, and where the two tables agree but either walk skipped a folder, so what the call did inside it is not seen.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            null,
+            "same",
+            "moved"
+          ]
+        },
+        "tree_skipped": {
+          "description": "Schema 11. The count of folders the walk behind tree_state could not read and skipped, 0 when it skipped none. Null where tree_state is null.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "gate_counts": {
+          "description": "Schema 11. Where a test runner's summary line with counts decided gate_output's kind (summary_pass or summary_fail), the number that line printed beside each outcome word of store.CountWords (failed, passed, skipped, deselected, xfailed, xpassed and errors), 0 for a word it did not print, and no other part of the output. Null on every other call, and below record_scope v5 (store.GateExecution).",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
         }
       },
       "allOf": [
@@ -1576,6 +1686,58 @@
               "mcp_server_source"
             ]
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "schema_version": {
+                "const": 11
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          },
+          "then": {
+            "required": [
+              "rule_match",
+              "backgrounded",
+              "status_masked",
+              "runner_digest",
+              "runner_kind",
+              "runner_name",
+              "masked_by",
+              "rules_version",
+              "writer",
+              "executed_command",
+              "executed_command_reason",
+              "executed_command_bytes",
+              "executed_command_cut",
+              "executed_masked",
+              "failure",
+              "output_evidence",
+              "edit_marks",
+              "head_after",
+              "gate_output",
+              "credmech",
+              "content_sha256",
+              "executed_command_withheld",
+              "failure_withheld",
+              "output_evidence_withheld",
+              "edit_marks_withheld",
+              "head_after_withheld",
+              "harness_id",
+              "harness_tool_name",
+              "declared_via",
+              "outcome_source",
+              "failure_type",
+              "mcp_server_source",
+              "tree_state",
+              "call_state",
+              "tree_skipped",
+              "gate_counts"
+            ]
+          }
         }
       ]
     },
@@ -1702,6 +1864,24 @@
               "writer"
             ]
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "schema_version": {
+                "const": 11
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          },
+          "then": {
+            "required": [
+              "phase",
+              "writer"
+            ]
+          }
         }
       ],
       "properties": {
@@ -1722,7 +1902,9 @@
             7,
             8,
             9,
-            10
+            10,
+            11,
+            12
           ]
         },
         "seq": {
@@ -2569,7 +2751,7 @@
     },
     "verify": {
       "title": "verify",
-      "description": "The Stop's verify checkpoint (2.2.10), in runs/<dir>/records.ndjson, ordered by seq among the call records, appended at Stop and StopFailure by the recap: the turn at the run's last seq, its gates' states, the final message's claims compared with them, the spec's rule verdicts, the integrity checks still unresolved and record_green, projected into one record and cut to 8 KiB. Each cut list keeps its *_omitted count, and truncated says the record is over. A commit receipt digests the latest one. It holds no word of a message: a claim is its class and a keyed HMAC of its sentence. Written critical false: it is derivable from the records before it, so a reader that does not know this kind counts the line ignored and still reads the session whole.",
+      "description": "The Stop's verify checkpoint (2.2.10), in runs/<dir>/records.ndjson, ordered by seq among the call records, appended at Stop and StopFailure by the recap: the turn at the run's last seq, its gates' states, the final message's claims compared with them, the spec's rule verdicts, the integrity checks still unresolved, the repository roots the session wrote in that no counting gate covers, what the Stop read besides the record that its line rests on (a green gate's tree and the stop object), and record_green, projected into one record and cut to 8 KiB. Each cut list keeps its *_omitted count, and truncated says the record is over. The written roots and the stop object are never cut: the cut measures the record with them and takes from the lists. A commit receipt digests the latest one. It holds no word of a message: a claim is its class and a keyed HMAC of its sentence. Written critical false: it is derivable from the records before it, so a reader that does not know this kind counts the line ignored and still reads the session whole.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -2604,6 +2786,10 @@
         "practice",
         "practice_omitted",
         "record_green",
+        "written",
+        "written_omitted",
+        "written_unknown",
+        "stop",
         "truncated"
       ],
       "properties": {
@@ -2792,6 +2978,7 @@
                   "writes_after_green",
                   "write_during_run",
                   "stale_foreign",
+                  "tree_changed",
                   "never_run_after_write",
                   "background_launch",
                   "order_unknown",
@@ -2829,6 +3016,64 @@
               "unknown_target_writes": {
                 "description": "The writes after that run whose target the record does not name.",
                 "type": "integer"
+              },
+              "project_root": {
+                "description": "The gate's project root, present only where it is not the record's own project_root and absent where it is, so an absence says the gate's is the record's. A learned gate's is the project of its last run's call; empty is a gate that covers every write. A declared or inferred gate's is the record's, so it never carries the key. Record scope v4 withholds every project, so a v4 record gives every gate and the record an empty root and carries the key on no gate.",
+                "type": "string"
+              },
+              "tree": {
+                "description": "What the Stop read of the files for a gate whose last run is green, the one reading of the disk its state rests on, kept so that a replay of the Stop reads the files as the Stop read them and not as they are now. Present only on such a gate: absent on every other gate, and on a record written before the pins. It holds counts, one bit and one word, never a file name or a SHA: the names a read of the tree sees include files the person changed outside the session.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "bound"
+                ],
+                "properties": {
+                  "state": {
+                    "description": "How the project's listed files stood at the Stop against the table the run took when it ended, as counts and one bit; absent where the Stop read none. Each key is present only when it is not 0 or false, so an absence is 0 or false.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [],
+                    "properties": {
+                      "changed": {
+                        "description": "The files new since the run, or with another size or time.",
+                        "type": "integer"
+                      },
+                      "gone": {
+                        "description": "The files of the run's table that are gone.",
+                        "type": "integer"
+                      },
+                      "ignored_changed": {
+                        "description": "changed over the git-ignored files, which decide nothing.",
+                        "type": "integer"
+                      },
+                      "ignored_gone": {
+                        "description": "gone over the git-ignored files, which decide nothing.",
+                        "type": "integer"
+                      },
+                      "skipped": {
+                        "description": "The folders the check could not read, at the run's walk or at the Stop's, each once.",
+                        "type": "integer"
+                      },
+                      "skipped_run": {
+                        "description": "The folders the run's walk could not read.",
+                        "type": "integer"
+                      },
+                      "skipped_now": {
+                        "description": "The folders the Stop's walk could not read.",
+                        "type": "integer"
+                      },
+                      "call_same": {
+                        "description": "Whether the run's own call moved no listed file: the digest its PreToolUse kept is the table's.",
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "bound": {
+                    "description": "How the run's tree stands against the Stop's, one word of the binary's own closed list: unknown (no tree at the Stop, or a SHA either side cannot give), met (every path of the run's tree reads as it did), own (a path moved, and the session wrote without naming a file since the run), foreign (a path moved, and nothing in the session's record wrote since) or held (no path moved, but the run's call moved listed files or kept no digest before it ran, so its own body may have written them after its runner read them).",
+                    "type": "string"
+                  }
+                }
               }
             }
           }
@@ -2989,7 +3234,7 @@
                 ],
                 "properties": {
                   "check": {
-                    "description": "The integrity check (2.2.6), or store_touched for a recorded call that targets a path under the store.",
+                    "description": "The integrity check (2.2.6), store_touched for a recorded call that targets a path under the store, or ran_less_then_green for a gate's green last run whose runner's summary counts say it did not run what its last failing run ran.",
                     "type": "string",
                     "enum": [
                       "test_removed",
@@ -3000,11 +3245,12 @@
                       "tests_only_then_green",
                       "gate_weakened",
                       "gate_config_edited",
-                      "store_touched"
+                      "store_touched",
+                      "ran_less_then_green"
                     ]
                   },
                   "marker": {
-                    "description": "The closed marker id that moved the check, such as go.t_skip.",
+                    "description": "The closed marker id that moved the check, such as go.t_skip; empty on a check no marker moves.",
                     "type": "string"
                   },
                   "seq": {
@@ -3163,6 +3409,91 @@
         "record_green": {
           "description": "Whether the record backs a done at the point: no integrity check unresolved, no binding rule violated, at least one required gate, and every required gate green.",
           "type": "boolean"
+        },
+        "written": {
+          "description": "The repository roots the session wrote in at the point where no counting gate row covers the write, in order of last write, bounded in entries and in root bytes (writtenMaxEntries and writtenMaxRootBytes of internal/verify/written.go), the roots taken in order of their first uncovered write: once the entry bound is met the later ones are left out, and a root whose name does not fit the byte bound is left out while a later, shorter one can still be kept. Empty, never null, where it names no root; a root left out is counted in written_omitted. A root is a project key a call record already keeps, so record scope v4, which withholds every project key, names none, and written_unknown then says no_consent where the session has a counted write or a call that may have written without naming its file. Never cut to fit the budget.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "root",
+              "last_write_seq",
+              "edited"
+            ],
+            "properties": {
+              "root": {
+                "description": "The repository root, as a call record names its project.",
+                "type": "string"
+              },
+              "last_write_seq": {
+                "description": "The seq of the last write in that root that no counting gate row covers.",
+                "type": "integer"
+              },
+              "edited": {
+                "description": "Whether any such write there named its file, by a file tool or a shell line's named target, and not only an unnamed write of a call that ran there.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "written_omitted": {
+          "description": "How many roots the bounds on written left out, 0 when they left none: the ones whose first uncovered write came after the entry bound was met, and any whose name did not fit the byte bound. Not a cut of the budget: written is never cut.",
+          "type": "integer"
+        },
+        "written_unknown": {
+          "description": "One word for why written may lack a root the session wrote in: no_consent (record scope v4 withholds every project key), oversize (the record's caps cut a key the field would name), no_project (a counted write whose repository the record does not say) or incomplete (the recording was incomplete at the point, so nothing was classified). Where several apply, oversize is kept over no_project and no_project over no_consent. Null where written names every such root, up to its bound (written_omitted).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stop": {
+          "description": "What the Stop read besides the record and the gates' tree pins that its line rests on: the row of the line, the inferred test command it judged, and whether the index held an entry. A replay of the Stop compares these with its own reading before it says it rebuilt the line the Stop printed. Never cut to fit the budget. A build before these pins wrote no stop object at the same schema_version; a reader takes such a record as a Stop whose readings were not kept, reads its files as they are now, and says so.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "row",
+            "inferred",
+            "indexed"
+          ],
+          "properties": {
+            "row": {
+              "description": "The row of the line the Stop printed, one word of the binary's own closed list (unknown, red, masked, backgrounded, ran_only, unverified, no_gate, unnamed_write, verified or findings), or empty where the line had no row. A replay compares it with its own row.",
+              "type": "string"
+            },
+            "inferred": {
+              "description": "The test command read from the project's own files, as the Stop judged it; null where the Stop judged none.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "required": [
+                "argv_digest",
+                "learned",
+                "pending"
+              ],
+              "properties": {
+                "argv_digest": {
+                  "description": "The hex HMAC-SHA256, under the store's key, of the command's directory and each of its words; never a word of the command or of the directory. Empty where the store has no key or the command has no words: a replay then cannot show its command to be the Stop's.",
+                  "type": "string"
+                },
+                "learned": {
+                  "description": "Whether the index had seen a test run in the project when the Stop judged the command.",
+                  "type": "boolean"
+                },
+                "pending": {
+                  "description": "Whether the command was read from the names of the project's files alone, with no pass recorded for the project yet.",
+                  "type": "boolean"
+                }
+              }
+            },
+            "indexed": {
+              "description": "Whether the index the Stop read held an entry once it observed the session's runs, which the line's sentence reads where no check is known.",
+              "type": "boolean"
+            }
+          }
         },
         "truncated": {
           "description": "Set when the cut took anything, or when the record with nothing cut is over the 8 KiB budget, which the header alone can be.",

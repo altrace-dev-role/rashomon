@@ -85,11 +85,19 @@ func pluginConsent(phase string, payload *hookio.Payload, args []string, root st
 // kept, that binary's consent --full (the DE's #228 verdict). Every line fits
 // 80 columns but the binary's, a path printed whole.
 func pluginLead(exe string) string {
+	return disclose.PluginOnLine + "\nSee what it recorded with " + brief.PluginReport + ", or in a terminal:\n  " + pluginShown(exe) + " report" +
+		"\nFull list of what it keeps: the same, with consent --full in place of report"
+}
+
+// pluginShown is the plugin's own binary beside exe as a person types it in
+// a terminal: shell quoted, and home as ~ where the path needs no quoting.
+// The plugin consent's lead and the prompt's knowledge-trust line
+// (trustCommandWord) print it.
+func pluginShown(exe string) string {
 	bin := filepath.Join(filepath.Dir(exe), install.PluginName)
 	shown := install.ShellQuote(bin)
 	if home, err := os.UserHomeDir(); err == nil && shown == bin && strings.HasPrefix(bin, home+"/") {
 		shown = "~" + bin[len(home):]
 	}
-	return disclose.PluginOnLine + "\nSee what it recorded with " + brief.PluginReport + ", or in a terminal:\n  " + shown + " report" +
-		"\nFull list of what it keeps: the same, with consent --full in place of report"
+	return shown
 }

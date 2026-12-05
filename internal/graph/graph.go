@@ -12,6 +12,7 @@
 package graph
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 )
@@ -198,6 +199,53 @@ func (s *Store) AssertEdge(e Edge) {
 // RetractEdge writes a retraction of (src, pred, dst) at rev.
 func (s *Store) RetractEdge(src ID, pred Pred, dst ID, rev Rev) {
 	s.AssertEdge(Edge{Src: src, Pred: pred, Dst: dst, Status: Retracted, Rev: rev})
+}
+
+// Hold deletes, in place, every node version dropNode reports and every
+// edge version dropEdge reports; a key left with no version leaves the
+// store, an edge's out and in lists with it. Nothing is written in their
+// place: a retraction is a version later() orders by seq, so a file record
+// at a higher seq would stand over it, where a deleted version has nothing
+// left to stand over. A reader at any revision then sees a held key as
+// never written. Overlays are not touched.
+func (s *Store) Hold(dropNode func(Node) bool, dropEdge func(Edge) bool) {
+	for id, vs := range s.nodes {
+		if !slices.ContainsFunc(vs, dropNode) {
+			continue
+		}
+		if vs = slices.DeleteFunc(vs, dropNode); len(vs) == 0 {
+			delete(s.nodes, id)
+		} else {
+			s.nodes[id] = vs
+		}
+	}
+	for k, vs := range s.edges {
+		if !slices.ContainsFunc(vs, dropEdge) {
+			continue
+		}
+		// Every version of a key has its src and dst; read them before
+		// DeleteFunc, which zeroes the elements it removes.
+		src, dst := vs[0].Src, vs[0].Dst
+		if vs = slices.DeleteFunc(vs, dropEdge); len(vs) > 0 {
+			s.edges[k] = vs
+			continue
+		}
+		delete(s.edges, k)
+		s.out[src] = slices.DeleteFunc(s.out[src], func(x string) bool { return x == k })
+		s.in[dst] = slices.DeleteFunc(s.in[dst], func(x string) bool { return x == k })
+	}
+}
+
+// NodeIDs is every id with a version keep reports, at any revision, sorted.
+func (s *Store) NodeIDs(keep func(Node) bool) []ID {
+	var out []ID
+	for id, vs := range s.nodes {
+		if slices.ContainsFunc(vs, keep) {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Node is id's latest version a reader at rev admits, false when none, or

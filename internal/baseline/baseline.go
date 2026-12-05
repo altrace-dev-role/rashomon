@@ -249,6 +249,39 @@ func Resolve(cwd string) string {
 	return cwd
 }
 
+// WideRoot names why root is too wide to act on as one project's tree: "is
+// a filesystem root", "is your home directory", or "encloses your home
+// directory" and home; "" when it is none of these, and with home "" only
+// the first is read. It is the one rule purge refuses a root by
+// (purge.CheckRoot) and the check by file state refuses a walk by, kept
+// here, below both, so neither imports the other. Both paths are absolute
+// and clean.
+func WideRoot(root, home string) string {
+	if filepath.Dir(root) == root {
+		return "is a filesystem root"
+	}
+	if home == "" {
+		return ""
+	}
+	if root == home {
+		return "is your home directory"
+	}
+	if Encloses(root, home) {
+		return "encloses your home directory " + home
+	}
+	return ""
+}
+
+// Encloses reports whether dir is a proper ancestor of path. Both are
+// absolute and clean.
+func Encloses(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel == "." {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // KeyOf is Key of a directory Resolve has already resolved: the nearest
 // enclosing .git, else the directory itself. No symlink is resolved here.
 func KeyOf(dir string) string {

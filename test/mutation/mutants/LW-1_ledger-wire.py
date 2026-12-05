@@ -26,7 +26,7 @@ m("LW-1 the ledger's scope lost", "internal/verify/conflicts.go",
 m("LW-1 the Stop's expected rows dropped from the ledger", S,
   '\tv.Obligations = ledgerOf(snap, &c, v.Expected, groups...)\n', '\tv.Obligations = ledgerOf(snap, &c, nil, groups...)\n', "TestLW1b_")
 m("LW-1 the pinned Required ignored", S,
-  '\tpinRequired(&snap, in.Required)\n', '', "TestLW1l_")
+  "\tpinRequired(&snap, in.Required)\n\tcounted := c\n", "\tcounted := c\n", "TestLW1l_")
 m("LW-1 the done clause reads v.Expected", DN,
   '\t\t\treturn verify.UnmetExpected(v.Expected, v.Obligations)\n',
   '\t\t\tvar out []verify.Expected\n\t\t\tfor _, e := range v.Expected {\n\t\t\t\tif e.State == verify.ObligationUnmet {\n'

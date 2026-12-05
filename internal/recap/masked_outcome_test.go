@@ -39,7 +39,9 @@ func TestMO1_TheValueLineNamesTheRunnerAndSaysWhereTheOutcomeCameFrom(t *testing
 	green := fromOutputRun(gateAt("pytest:test", "test", verify.Green, verify.OK, 3, nil))
 	red := fromOutputRun(gateAt("pytest:test", "test", verify.Red, verify.FailedOutput, 7, nil))
 	unnamed := wrote
-	unnamed.UnnamedWriteSeq = 9
+	// The line names the call (a022871a), which is the seq where no part of
+	// it is past a runner.
+	unnamed.UnnamedWriteSeq, unnamed.UnnamedWriteCall = 9, 9
 	const from = " (read from its output; the pipe hid the exit status)"
 	for _, c := range []struct {
 		name string

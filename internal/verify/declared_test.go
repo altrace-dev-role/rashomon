@@ -15,20 +15,25 @@ import (
 var dgKey = []byte("declared-gates-test-key-0123456789")
 
 // recorded sets the Bash call t<seq> of r to have run line: its shape as
-// shape derives it under dgKey on the declaration, and the runner fields on
-// the execution, so a declared gate's digests can match it. The call fixture
-// writes literal runner names ("r:go-test"), which no digest equals.
+// shape derives it under dgKey on the declaration, with its start_shown from
+// call schema 12 by runOf's rule, and the runner fields on the execution, so
+// a declared gate's digests can match it. The call fixture writes literal
+// runner names ("r:go-test"), which no digest equals.
 func recorded(t *testing.T, r *store.Run, seq int64, line string) {
 	t.Helper()
 	input, err := json.Marshal(map[string]string{"command": line})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := shape.Derive("Bash", input, dgKey)
+	s, _, dirs := shape.DeriveWithDirs("Bash", input, dgKey)
 	id, n := callID(seq), 0
 	for i := range r.Declarations {
 		if d := &r.Declarations[i]; d.ToolUseID == id && d.ToolName == "Bash" {
 			d.Shape, d.Launch = s, s.Launch
+			if d.SchemaVersion >= store.StartShownSchemaVersion {
+				// runOf's rule over the real line (noLeadingStep).
+				d.StartShown = shape.StartShownApplies(s.RunnerKind) && startsWhereCalled(dirs)
+			}
 			n++
 		}
 	}

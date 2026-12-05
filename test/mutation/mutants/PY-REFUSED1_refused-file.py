@@ -32,8 +32,8 @@ m("header writes the refused count when it is 0", "internal/graph/persist.go",
 # absence over a refused file prints as proven, though the file may hold
 # the name.
 m("graph brief does not pass the refused count", "cmd/rashomon/graph.go",
-  "\topt.Refused = h.Refused\n\tb := engine.Build(s, graph.RevCommit(h.Rev.Commit), prompt, opt)\n",
-  "\tb := engine.Build(s, graph.RevCommit(h.Rev.Commit), prompt, opt)\n",
+  "\topt.Refused = h.Refused\n\tb := engine.Build(s, rev, prompt, opt)\n",
+  "\tb := engine.Build(s, rev, prompt, opt)\n",
   "TestGraphIndex_ARefusedFileIsNamedAndTheIndexWritten")
 
 # The brief keeps the refused count it was given, so Explain and the

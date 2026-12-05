@@ -15,7 +15,11 @@ import (
 // check) are as before.
 func TestRH7_LessonsLineNamesNoMiner(t *testing.T) {
 	zeroProposed := regexp.MustCompile(`(^|[^0-9])0 proposed`)
-	learned := func(seq int64) AutosteerNote { return AutosteerNote{Pattern: "learned-fact", Seq: seq} }
+	// A learned-fact note names the lesson it carried, as the stored line's
+	// key does (RC-9): the fired count is of the lessons the notes name.
+	learned := func(seq int64) AutosteerNote {
+		return AutosteerNote{Pattern: "learned-fact", Seq: seq, Learned: []string{"L-0004"}}
+	}
 	for _, c := range []struct {
 		name string
 		a    Autosteer

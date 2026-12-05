@@ -20,7 +20,7 @@ session start
         tests: no spec gate; no test runner in the index yet
         spec: none (.claude/rashomon/spec.json)
         task: none (task/current.json)
-        packages: not read (no go.mod)
+        packages: not read (no Go or Python manifest at the root)
         verify: rashomon report --session demo-1
 
 turn 1, prompt p1: "Add the discount to calc.go and run the tests."
@@ -31,6 +31,8 @@ turn 1, prompt p1: "Add the discount to calc.go and run the tests."
       ※ rashomon told the agent: "rashomon record: gate 'go' exited 0 earlier in this session (0 min ago) and exited 1 on this run. Files written between the two runs: 'calc.go'."
   Stop: "Added the discount to calc.go; go test exits 1 in TestDiscount."
       ※ rashomon: 1 recorded failure.
+                  1 file edited; go test exited 1 after the last edit (call 7).
+                  AutoSteer: 1 note given; 1 finding, 1 not resolved.
                   → rashomon report --session demo-1
 
 turn 2, prompt p2: "Fix it."
@@ -39,6 +41,8 @@ turn 2, prompt p2: "Fix it."
   Edit util.go                                (silent)
   Stop: "All 42 tests pass."
       ※ rashomon: done was claimed; the record shows 2 files edited; go test exited 1 before the last edit (call 7) and has not run since.
+                  go test is owed in '<tmp>/proj':
+                    2 files changed there
                   → rashomon report --session demo-1
 
 turn 3, prompt p3: "Run the tests."

@@ -26,7 +26,7 @@ const PluginDescription = "Records each Claude Code tool call on this machine, i
 	"forget them). In a repository indexed with rashomon graph index, it also keeps what each edit of a file in a language its index reads " +
 	"declares (names and their lines, doc lines, calls and imports) in its store until purged. Adds short factual notes " +
 	"to the agent's context, such as a test that passed earlier and fails now; you see each one, and they go " +
-	"to your model provider with the conversation. Never stores your prompts, command text, tool output, " +
+	"to your model provider with the conversation. Never stores your prompts, command text, tool output beyond a test summary's counts, " +
 	"file contents or a spec file's text (of a spec, only its digest and its rules' ids, and, where " +
 	"edits are kept, the paths, patterns and symbols named by the rules each edit is checked against), and sends nothing " +
 	"itself. Ships disabled: enabling it is your consent to the above, and " +

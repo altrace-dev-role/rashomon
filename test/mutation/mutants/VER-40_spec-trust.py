@@ -155,7 +155,7 @@ m("VER-40 no store-root named row", RD,
 # the root as it is, which is the same missing store-write check.
 # D203: the prompt's preflight note reads trust as the Stop does.
 m("VER-40 the preflight reads trust past a store write", "cmd/rashomon/preflight.go",
-  "hook.TrustRoot(run, st.Root(), run.LastSeq())", "hook.NoRun(st.Root())", "TestST1m_TheStop")
+  "managedDir, hook.TrustRoot(run, st.Root(), run.LastSeq()))", "managedDir, hook.NoRun(st.Root()))", "TestST1m_TheStop")
 m("VER-40 the preflight note discovers its spec past preflightSpec", "cmd/rashomon/preflight.go",
   "\t\t\tsp, read = preflightSpec(st, run, cwd, projectDir, managedDir), true\n",
   "\t\t\tsp, read = hook.DiscoverSpec(cwd, projectDir, managedDir, hook.NoRun(st.Root())), true\n", "TestST1x_")

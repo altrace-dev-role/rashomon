@@ -32,7 +32,7 @@ m("FF-1 a line that hides two runners reads", S,
   "\tif !ok || len(hidden) != 1 {\n", "\tif !ok || len(hidden) == 0 {\n", P)
 
 m("FF-1 the rules version stays at 11 when a printed status is read", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 11\n", "TestFF1_PrintedStatusRulesVersion")
+  "const RulesVersion = 20\n", "const RulesVersion = 11\n", "TestFF1_PrintedStatusRulesVersion")
 
 # The lexer's literal dollars.
 T = "internal/shape/tokenize.go"
@@ -50,7 +50,7 @@ m("FF-1 a printed 0 is recorded as a fail", "internal/hook/gateoutput.go",
   "TestFF1_F1_EveryStatusCapturedAndPrinted")
 V = "internal/verify/gates.go"
 m("FF-1 a printed run stays masked in verify", V,
-  "\treturn statusHidden(r) && !r.FromOutput && !r.FromPrinted && !r.Wrapped\n", "\treturn statusHidden(r) && !r.FromOutput && !r.Wrapped\n",
+  "\treturn statusHidden(r) && !r.FromOutput && !r.FromPrinted && !r.Wrapped && !testLonger(r)\n", "\treturn statusHidden(r) && !r.FromOutput && !r.Wrapped && !testLonger(r)\n",
   "TestFF1_APrintedFailureIsTheRunsOutcome")
 m("FF-1 a printed failure is not red", V,
   "\t\tr.FromPrinted && r.Output.Kind == outPrintedFail ||\n", "",

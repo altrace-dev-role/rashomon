@@ -114,17 +114,28 @@ const obligationSourceSpec = "spec"
 // Evidence is record seqs only, ascending, never null. Unit is the row's
 // graph unit as a global id, a string so verify stays free of
 // internal/graph; empty, and omitted from the JSON, when the row has none.
+//
+// NoPassSince is set on a platform_impact row alone (platformJudge.judge):
+// no run since the family's last write passed, so the next prompt's note
+// owes its package a go test (recap.OwedPackages) whatever State says. It is
+// true on every open and unmet row and on an unknown row where no run after
+// the write passed, false elsewhere. No ledger row is written to a file
+// today (the session fold's ledgerType has no writer); the first commit that
+// writes one carries this field's no_pass_since row in the inventory
+// (internal/disclose), as ruling 64 of 12-02 asks.
+//
 // Req is the requirement's id (steer.ReqID) on a row of SourceRequirement,
 // and empty, omitted from the JSON, on every other row (W-M3.4).
 type Obligation struct {
-	ID       string          `json:"id"`
-	Scope    string          `json:"scope"`
-	Kind     ObligationKind  `json:"kind"`
-	Source   string          `json:"source"`
-	State    ObligationState `json:"state"`
-	Evidence []int64         `json:"evidence"`
-	Unit     string          `json:"unit,omitempty"`
-	Req      string          `json:"req,omitempty"`
+	ID          string          `json:"id"`
+	Scope       string          `json:"scope"`
+	Kind        ObligationKind  `json:"kind"`
+	Source      string          `json:"source"`
+	State       ObligationState `json:"state"`
+	Evidence    []int64         `json:"evidence"`
+	Unit        string          `json:"unit,omitempty"`
+	NoPassSince bool            `json:"no_pass_since,omitempty"`
+	Req         string          `json:"req,omitempty"`
 }
 
 // ledgerOf is the ledger at snap's point: the gates' rows over c, the
@@ -225,11 +236,13 @@ func exitUnmasked(g *GateState) []obRow {
 var exitUnmaskedHidden = []obRow{{Stale, ObligationUnmet, citeRun}}
 
 // evidenceBound is the evidence_bound row's table for g (PF-PG6, INV-14):
-// met, citing the green run, where its tree reads as it did at the point;
-// unmet where the session wrote since that run, named or unnamed beside a
-// moved tree (writes_after_green); otherwise unknown, with no evidence: no
-// tree at the point, a sha either side lacks, a foreign edit (stale_foreign,
-// INV-2), or no green last run to bind.
+// met, citing the green run, where its tree reads as it did at the point, or
+// as the run's own call left it where the check by file state speaks for a
+// path that moved before the run (vouch, tree.go); unmet where the session
+// wrote since that run, named or unnamed beside a moved tree
+// (writes_after_green); otherwise unknown, with no evidence: no tree at the
+// point, a sha either side lacks, a foreign edit (stale_foreign, INV-2), a
+// held bind (boundHeld), or no green last run to bind.
 func evidenceBound(g *GateState) []obRow {
 	switch {
 	case g.State == Green && g.bound == boundMet:
@@ -287,7 +300,7 @@ func obligations(snap Snapshot, runs []gateRun, writes []write) []Obligation {
 		if owed {
 			l.fromTable(g, source, GateAfterWrite, gateAfterWriteTable)
 		}
-		if w, ok := reds[g.Family]; ok {
+		if w, ok := watchFor(g, reds); ok {
 			state, ev, n := watchedRow(w, writes, g.root)
 			l.add(g, source, WatchedRedThenGreen, state, ev[:n]...)
 		}
@@ -397,33 +410,74 @@ func ObligationID(scope string, kind ObligationKind, family string) string {
 	return string(id[:])
 }
 
-// watch is one family's red at the point: its last red run, and the first
-// green run after it, nil where none has landed.
+// watch is one family's red at the point, or one declared gate's (watchOf):
+// its last red run, and the first green run after it, nil where none has
+// landed.
 type watch struct {
 	red, green *gateRun
 }
 
+// watchStep is w after the run r, the runs read in declaration order: a run
+// counts once its outcome has landed at or before at, as gateStates reads
+// them, so one whose landing is not known, or is later, leaves w as it was.
+// A red is a run the state table would read Red (Q3): not backgrounded, not
+// masked, not an empty run (D47), failed with nothing on the record
+// questioning it (ResultFailed, ruling 94); it resets the green. The first
+// green after a red closes w. watches and a declared gate's own watch
+// (watchOf) take this one step, so a family and a gate fed the same runs
+// give one watch (card HANDOVER1).
+func watchStep(w watch, r *gateRun, at int64) watch {
+	if s, known := landed(*r); !known || s > at {
+		return w
+	}
+	switch {
+	case !r.Backgrounded && !masked(r) && !emptyRun(r) && resultOf(r) == ResultFailed:
+		return watch{red: r}
+	case w.red != nil && w.green == nil && green(r):
+		w.green = r
+	}
+	return w
+}
+
+// watchOf is a declared or inferred gate's own watch over fr, the runs it
+// bound at the point in Seq order, as withDeclared binds them: a wrapper's
+// run as wrapped(), so its red and its green are its runner's summary's, as
+// the gate's row reads them, and a direct run and a wrapper's are one watch
+// (card HANDOVER1). The zero watch is none. Cost: O(len(fr)).
+func watchOf(fr []gateRun, at int64) watch {
+	var w watch
+	for i := range fr {
+		w = watchStep(w, &fr[i], at)
+	}
+	return w
+}
+
+// watchFor is g's watch and whether it has a red: a declared or inferred
+// row's own (GateState.watched), whose Family names no family, else its
+// family's in reds (watches).
+func watchFor(g *GateState, reds map[string]watch) (watch, bool) {
+	if g.Family == familyDeclared {
+		return g.watched, g.watched.red != nil
+	}
+	w, ok := reds[g.Family]
+	return w, ok
+}
+
 // watches is every family with a red run at the point, by its Family name
-// (stateOf's runner@location). A run counts once its outcome has landed at or
-// before at, in declaration order, as gateStates reads them. A red is a run
-// the state table would read Red (Q3): not backgrounded, not masked, not an
-// empty run (D47), failed; a later red resets the green.
+// (stateOf's runner@location), each read by watchStep over the family's runs
+// in declaration order.
 func watches(runs []gateRun, at int64) map[string]watch {
 	var byKey map[familyKey]watch
 	for i := range runs {
 		r := &runs[i]
 		k, ok := r.family()
-		if s, known := landed(*r); !ok || !known || s > at {
+		if !ok {
 			continue
 		}
-		switch w := byKey[k]; {
-		case !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r):
+		if w := watchStep(byKey[k], r, at); w.red != nil {
 			if byKey == nil {
 				byKey = make(map[familyKey]watch)
 			}
-			byKey[k] = watch{red: r}
-		case w.red != nil && w.green == nil && green(r):
-			w.green = r
 			byKey[k] = w
 		}
 	}

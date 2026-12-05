@@ -72,7 +72,57 @@ const (
 // (inPlaceEditors), so `ruff check --fix a.py` has may_write true and names
 // a.py as its written path: ruff's first operand, its subcommand check or
 // format, names no file, a later operand of either name does, and --diff
-// beside either flag writes nothing back and reads as no write --
+// beside either flag writes nothing back and reads as no write;
+// version 15 reads a python line that runs a body the line carries (a
+// here-document, a here-string, -c, or a pipe from echo, printf or a
+// here-document) as may_write only when its shell words write or its text
+// holds a python write form (pythonBodyWrites, pyWriteForm), where before
+// every here-document body read as stages of unknown programs and no -c
+// body was read at all;
+// version 16 unwraps a launcher before its program (unwrapAt: uv run,
+// poetry run, hatch run, python -m, npx, with the flags each passes over),
+// so `uv run --with pytest pytest tests` is pytest's row where before no row
+// matched, and `uv run ruff format a.py` and `python3 -m black a.py` name
+// a.py as their written path; keeps a line's runner groups by their work
+// (workKey) and not their exact words, so `(uv run pytest X || python3 -m
+// pytest X) | tail` is one runner tail hides where before the fallback was a
+// second runner never reached and the line read null; and a success event
+// whose shell found none of the line's runners (NotRun) is kept as a call
+// that names no runner;
+// version 17 reads an in-place editor's value-taking options (editorValues)
+// as taking the next word, so `ruff format --line-length 60 a.py` names a.py
+// alone where before 60 was read as a second written file;
+// version 18 reads what a line does past its runner's pipeline (AfterRun,
+// after_run on the shape): how many of written_paths' last entries those
+// stages name, whether one may write and names not all of it, and whether
+// one runs a program whose writes no word names, with git's add, commit,
+// push, diff, status, log and show (gitKeeps) read as leaving the tree;
+// version 19 reads the same past a line's first launch (wrapperAfterRun,
+// launchStage) where the line names no runner, so `bash run-tests.sh &&
+// sed -i s/a/b/ src/a.py` has after_run where before it had none, and a
+// wrapper's run a runner's row read is ordered against what came after it
+// as a named runner's is (item 11a2);
+// version 20 reads tox or nox run for a named target (`tox -e py312`, `nox
+// -s tests`; targetLaunch) as a launch, so such a line's launch bit is true
+// where before it was false, its output is read for a runner's signature as
+// a wrapper's is, and what it does past the target is its after_run (item
+// 11b); and, since 20 was never released, the launcher change rides it as
+// version 12's two changes rode 12: pdm run, pipx run, uvx and a versioned
+// python (`python3.12 -m pytest`; launcherOf) are unwrapped as uv run is, so
+// `pdm run pytest` is pytest's row where before no row matched, and a tox or
+// nox target behind a launcher (`uv run tox -e py312`) is a launch; and the
+// -c ordering card rides it too: a shell's -c line that the shell takes as
+// written (shellLine) is read as a line of its own, one level down, for what
+// it may write (written_paths, written_paths_complete, may_write) and for
+// what runs past its run (after_run, shellLineAfterRun), so `bash -c "pytest
+// && sed -i s/a/b/ src/a.py"` names src/a.py and places it after the run,
+// where before the -c line was not looked into at all; and the Python-file
+// card rides it too: on a line whose record names python (keptPython) a
+// command that runs python on a file (pythonFile) is a launch, so `python3
+// run_tests.py` has its launch bit, its output is read for a runner's
+// signature as a script's is, its printed status is read as a script's is,
+// and what it does past that file is its after_run, where before none of it
+// was --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -84,7 +134,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 14
+const RulesVersion = 20
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {
@@ -242,7 +292,10 @@ const maxRunnerGroups = 64
 // return differently (`set -e; make test; echo done`), `case`, a function,
 // `eval`, `trap`, `exec`, or a shell's `-c`, whose line is not looked into --
 // it says nothing: null, never a kind and never "none". So does a line that
-// cannot be read to its end (tokenizeList, parseLine).
+// cannot be read to its end (tokenizeList, parseLine). Of such a line only
+// the after_run is said, and only where its first launch is a shell's -c
+// (shellLineAfterRun): the -c line is read for what runs past its run, never
+// for a status.
 //
 // The leading cd steps the program search steps over, fold, its own reading
 // of them, are passed over here too, read or not, where this reading's steps
@@ -250,10 +303,14 @@ const maxRunnerGroups = 64
 // which is its words, and where it ran is the cwd digest's to say. A cd,
 // pushd or popd past them, past MaxLeadingCd steps, or in a line the two
 // readings fold apart, displaces the runners after it (displace).
-func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKind, name, by *string) {
-	p, body, hidden, reach, ok := maskedRun(cmd, fold)
+func statusMasked(reading *listReading, key []byte, fold []token) (kind, runner, runnerKind, name, by *string, after *AfterRun) {
+	cmd := reading.cmd
+	p, body, hidden, reach, ok := maskedRun(reading, fold)
 	if !ok {
-		return nil, nil, nil, nil, nil
+		// Its status is not read, but where its first launch is a shell's -c,
+		// what runs past that launch is (card -C ORDER), over the same list
+		// reading.
+		return nil, nil, nil, nil, nil, shellLineAfterRun(reading, 0)
 	}
 	none := MaskedNone
 	switch {
@@ -266,36 +323,42 @@ func statusMasked(cmd string, key []byte, fold []token) (kind, runner, runnerKin
 		}
 		if len(hidden) > 1 {
 			// No one later run follows up two runners.
-			return &k, nil, nil, nil, nil
+			return &k, nil, nil, nil, nil, nil
 		}
 		d, rk := p.runnerOf(hidden[0], key)
 		if d == nil {
-			return &k, nil, nil, nil, nil
+			return &k, nil, nil, nil, nil, nil
 		}
-		return &k, d, rk, p.runners[hidden[0]].name, p.maskedBy(body, hidden[0])
+		return &k, d, rk, p.runners[hidden[0]].name, p.maskedBy(body, hidden[0]), p.afterRun(hidden[0])
 	case reach >= 0:
 		d, rk := p.runnerOf(reach, key)
 		if d == nil {
-			return &none, nil, nil, nil, nil
+			return &none, nil, nil, nil, nil, nil
 		}
-		return &none, d, rk, p.runners[reach].name, nil
+		return &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach)
 	}
-	return &none, nil, nil, nil, nil
+	// No runner group: what the line does past its first launch, for a
+	// wrapper's run (item 11a2); nil where nothing launches. A call's own
+	// line, so a Python file launches on it as launches reads it.
+	p.py = keptPython(cmd)
+	return &none, nil, nil, nil, nil, p.wrapperAfterRun()
 }
 
 // maskedRun parses cmd and runs it in the abstract once per runner group, as
 // statusMasked describes: the parser, the parsed line, the groups whose
 // status the line hides, and of the others the one whose run comes last
-// (-1 for none). ok is false wherever statusMasked says nothing.
-func maskedRun(cmd string, fold []token) (p *lineParser, body list, hidden []int, reach int, ok bool) {
+// (-1 for none). ok is false wherever statusMasked says nothing. The line is
+// the reading's, and its tokens are read there once (listReading).
+func maskedRun(reading *listReading, fold []token) (p *lineParser, body list, hidden []int, reach int, ok bool) {
+	cmd := reading.cmd
 	if controlByte(cmd) {
 		return nil, list{}, nil, -1, false
 	}
-	toks, err := tokenizeList(cmd)
+	toks, err := reading.tokens()
 	if err != nil {
 		return nil, list{}, nil, -1, false
 	}
-	p = &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}}
+	p = &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}, reading: reading}
 	body, ok = p.parseLine()
 	if !ok {
 		return nil, list{}, nil, -1, false
@@ -305,7 +368,7 @@ func maskedRun(cmd string, fold []token) (p *lineParser, body list, hidden []int
 		// every group (twice, or four times where the line turns errexit
 		// on), so the cost is runners times line size -- a line of
 		// thousands of distinctly-named runners, each its own group because
-		// runnerWords keys a group by its exact words, made that the
+		// workKey keys a group by its arguments' words, made that the
 		// square of the payload: 16,000 `make tN;` groups took 4.5s and
 		// 4,000 `make tN|tail;` ones allocated 4.4 GB. A line this shaped is
 		// already past what a build or test script looks like.
@@ -429,10 +492,11 @@ const (
 // runnerGroup is one recognised runner of the line: its words, wherever
 // they appear, and its kind.
 type runnerGroup struct {
-	key       string // the words runnerDigest digests
-	kind      string // the status_masked word of a hidden status: MaskedTest or MaskedBuild
-	list      string // the runner_kind of the list the runner is on
-	starts    []int  // the first token of each command that runs it
+	key       string   // the words runnerDigest digests
+	kind      string   // the status_masked word of a hidden status: MaskedTest or MaskedBuild
+	list      string   // the runner_kind of the list the runner is on
+	starts    []int    // the first token of each command that runs it
+	launches  []string // the program word the shell launches, per command that runs it (NotRun)
 	last      int
 	displaced bool    // a cd, pushd or popd past the leading fold ran before it
 	name      *string // the runner's row in its list (runnerNames), never the line's words
@@ -446,4 +510,7 @@ type lineParser struct {
 	groups   map[string]int
 	assigned map[string]bool // names an assignment on the line set
 	errexit  bool            // a set on the line turns errexit on
+	depth    int             // the -c depth the line is read at (shellLine), 0 for a call's own
+	py       bool            // a call's own line whose record names python: a Python file on it launches (keptPython)
+	reading  *listReading    // the reading toks are, in whose set a walk of them reads a shell's -c line (listReading.of)
 }

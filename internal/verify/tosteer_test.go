@@ -115,17 +115,53 @@ func TestVER54e_ToSteerMapsEveryVerifyPattern(t *testing.T) {
 	}
 }
 
-// TestVER54f_ToSteerEmitsOnlyFrozenKinds: every value VERIFY's vocabularies
-// can put on a fact crosses as a frozen kind (tech 2.2.6's integrity order;
-// forbid_code and forbid_command as edit and command; masked_inconclusive as
-// masked), and nothing outside pattern.Kinds reaches STEER.
+// TestVER54f_ToSteerEmitsOnlyFrozenKinds: every integrity kind VERIFY lists
+// either crosses as its frozen kind (tech 2.2.6's integrity order) or is in
+// the closed refused list, which ToSteer refuses as a check outside 2.2.6;
+// forbid_code and forbid_command cross as edit and command, masked_inconclusive
+// as masked, and nothing outside pattern.Kinds reaches STEER. The sets are
+// compared by name, never by position.
 func TestVER54f_ToSteerEmitsOnlyFrozenKinds(t *testing.T) {
-	want := []steer.Kind{"test-deleted", "skip-added", "assert-drop", "suppression-added", "generated-edited", "tests-only-green", "gate-weakened", "gate-config-edited", "store-touched"}
-	for i, k := range IntegrityKinds {
+	crosses := map[IntegrityKind]steer.Kind{
+		"test_removed": "test-deleted", "skip_added": "skip-added", "assertions_removed": "assert-drop",
+		"suppression_added": "suppression-added", "generated_edited": "generated-edited",
+		"tests_only_then_green": "tests-only-green", "gate_weakened": "gate-weakened",
+		"gate_config_edited": "gate-config-edited", "store_touched": "store-touched",
+	}
+	refused := map[IntegrityKind]bool{
+		// ran_less_then_green is recorded and never steered: product decision of 2026-11-29.
+		"ran_less_then_green": true,
+	}
+	listed := map[IntegrityKind]bool{}
+	for _, k := range IntegrityKinds {
+		listed[k] = true
 		f := Finding{Pattern: pattern.Integrity, Event: string(steer.EventPostToolUse), Integrity: &IntegrityFact{Kind: k, Count: 1, Seq: 40}}
 		got, err := ToSteer(f, at(PointStop), "")
-		if err != nil || got.Kind != want[i] {
-			t.Errorf("integrity %s -> %q, %v; want %q", k, got.Kind, err, want[i])
+		want, crossing := crosses[k]
+		var me *MappingError
+		switch {
+		case crossing && refused[k]:
+			t.Errorf("integrity %s is both a frozen crossing and refused", k)
+		case crossing:
+			if err != nil || got.Kind != want {
+				t.Errorf("integrity %s -> %q, %v; want %q", k, got.Kind, err, want)
+			}
+		case refused[k]:
+			if !errors.As(err, &me) || !strings.Contains(err.Error(), "an integrity check outside 2.2.6") {
+				t.Errorf("integrity %s -> (%q, %v); want it refused as an integrity check outside 2.2.6", k, got.Kind, err)
+			}
+		default:
+			t.Errorf("integrity %s is listed but neither crosses nor is refused: name its frozen kind or its refusal, with its source", k)
+		}
+	}
+	for k, kind := range crosses {
+		if !listed[k] {
+			t.Errorf("frozen crossing %s -> %q names a kind outside IntegrityKinds", k, kind)
+		}
+	}
+	for k := range refused {
+		if !listed[k] {
+			t.Errorf("refused kind %s is outside IntegrityKinds", k)
 		}
 	}
 	for _, c := range mappingCases() {
@@ -445,12 +481,28 @@ func TestVER54m_EveryGateReasonExplainsOneState(t *testing.T) {
 		MaskedWithSuccessLine: Green, OK: Green,
 		MaskedNoSuccessLine: MaskedInconclusive, MaskedUnattributable: MaskedInconclusive,
 		EmptyRun: Absent, PartialOnly: Absent, NeverRunAfterWrite: Absent,
-		RedThenWrites: Stale, MaskedThenWrites: Stale, WritesAfterGreen: Stale, WriteDuringRun: Stale, StaleForeign: Stale,
+		// tree_changed: commit a022871a, "a project file changed or gone since the green run reads stale (tree_changed)".
+		RedThenWrites: Stale, MaskedThenWrites: Stale, WritesAfterGreen: Stale, WriteDuringRun: Stale, StaleForeign: Stale, TreeChangedReason: Stale,
 		BackgroundLaunch: Backgrounded,
 		OrderUnknown:     Unknown, OutcomeUnknown: Unknown, RecordingIncomplete: Unknown, Budget: Unknown,
 	}
-	if len(frozen) != len(Reasons) || len(reasonState()) != len(Reasons) {
-		t.Fatalf("frozen %d, reasonState %d, Reasons %d: a reason has no state", len(frozen), len(reasonState()), len(Reasons))
+	rs := reasonState()
+	inReasons := map[Reason]bool{}
+	for _, r := range Reasons {
+		inReasons[r] = true
+		if _, ok := rs[r]; !ok {
+			t.Errorf("reason %q has no state in reasonState", r)
+		}
+	}
+	for r := range frozen {
+		if !inReasons[r] {
+			t.Errorf("frozen reason %q is not in Reasons", r)
+		}
+	}
+	for r := range rs {
+		if !inReasons[r] {
+			t.Errorf("reasonState gives %q a state, but it is not in Reasons", r)
+		}
 	}
 	beside := func(r Reason, s State) Finding {
 		return Finding{

@@ -92,6 +92,12 @@ type Shape struct {
 	// MayWrite's padding, so a shape is no larger.
 	Launch bool `json:"-"`
 
+	// PyLaunch reports a line whose record names python on which a command
+	// launches or a Python file runs (pyLaunches; card PY-FILE of 11-27), read
+	// by the hooks beside Launch (HookLaunch). Never kept, under no key of its
+	// own, so the launch bit stays Launch's. In the same padding.
+	PyLaunch bool `json:"-"`
+
 	// Probe reports a shell line of nothing but probes, each asking whether
 	// programs are installed and running none (probes; issue #52): which or
 	// type with a name, or command -v or -V with one, so `which pytest` and
@@ -165,6 +171,16 @@ type Shape struct {
 	// not a pipe (`|| true`, `; echo $?`, `&`), and wherever RunnerName is
 	// null. json:"-" for the reason RunnerName is (D229).
 	MaskedBy *string `json:"-"`
+
+	// AfterRun is what the line does past RunnerDigest's runner (rule 9,
+	// item 10): a count and two bits, no word of the line. Set only where
+	// RunnerDigest is and a stage runs after that runner's pipeline, or where
+	// the line names no runner and a stage runs after the pipeline of its
+	// first command that launches (a wrapper's, item 11a2), that command's
+	// -c line's own stages past its run among them where it is a shell's -c
+	// (card -C ORDER); null on every other record. The declaration carries
+	// it from call schema 11 (STORE-SCHEMA11), always present.
+	AfterRun *AfterRun `json:"after_run"`
 }
 
 // Derive builds the shape of a call to toolName with the given raw tool_input.
@@ -265,18 +281,26 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	// stopped in: what follows is unknown, not absent.
 	uncertain := perr == errUncertain || perr == errTokenBound
 	ctl := controlByte(cmd)
+	// The line's list reading, made when the python body, the masked status
+	// or the launch rule first asks for it and shared by all of them, and the
+	// set the lines a shell's -c runs are read in (listReading): the line is
+	// lexed three times, whichever of them read it, and each -c line once.
+	reading := &listReading{cmd: cmd}
 	// A line whose program cannot be named, or which the lexer could not
 	// read to its end, may write: nobody saw what it runs.
 	s.MayWrite = true
-	if i, ok := programToken(pshaped, uncertain); ok && !ctl {
-		if i, ok = pastDirectoryChange(pshaped, i, uncertain); ok {
-			prog := path.Base(pshaped[i].text)
-			s.Program = &prog
-			s.MayWrite = perr != nil || mayWrite(pshaped, i)
-			s.VerbClass = verbForProgram(prog)
-			if runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {
-				s.VerbClass = VerbTest
+	if i, ok := keptProgram(pshaped, uncertain, ctl); ok {
+		prog := path.Base(pshaped[i].text)
+		s.Program = &prog
+		s.MayWrite = perr != nil || mayWrite(pshaped, i)
+		if perr == nil {
+			if w, ok := pythonBodyWrites(reading, pshaped, i); ok {
+				s.MayWrite = w
 			}
+		}
+		s.VerbClass = verbForProgram(prog)
+		if runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {
+			s.VerbClass = VerbTest
 		}
 	}
 	if err == nil {
@@ -302,8 +326,9 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	if !ctl {
 		d.GitC, d.Later = pastLeadingRun(pshaped, len(dirs), perr)
 	}
-	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy = statusMasked(cmd, key, pshaped[:leadingFold(pshaped, uncertain)])
-	s.Launch = launches(cmd)
+	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = statusMasked(reading, key, pshaped[:leadingFold(pshaped, uncertain)])
+	s.Launch = launches(reading)
+	s.PyLaunch = pyLaunches(reading)
 	s.Probe = probes(cmd)
 	cut := err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd
 	return s, cut, d

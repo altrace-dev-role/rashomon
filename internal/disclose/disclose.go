@@ -97,8 +97,74 @@ import (
 // symbols; the unit brief is read after an edit of a file in a language
 // the index reads; the short screen says each edit for each Go edit; and
 // the plugin's description names such an edit.
+// 10 changes the words: the graph index paragraph says rashomon reads the
+// Go and Python files at or under the units the configuration declares, as
+// an inferred unit may now be one .py file, and that over 64 KiB it leaves
+// units out, each named, until the configuration fits, and writes nothing
+// when it would still be over (PYUNITS1); and the paragraph for a session
+// that starts or is cleared says that, in a project whose root holds a
+// Python manifest, the test command is also read from the names of the
+// files under that root (PYGATE1).
+// 11 changes the words: the paragraph for a session that starts or is
+// cleared says, when the project's root holds a Go or Python manifest, how
+// many directories hold files of that language, in place of the names of
+// the Go package directories (BRIEF-PY); the records row says the
+// checkpoint keeps up to 64 claims of the agent's final message (A-r3);
+// and the paragraph for the graph index names the reads of
+// .rashomon/graph.json at a Python file's edit and at a plan check.
+// 12 is not used on this line: it is left to the fourth pull request of
+// the transcript-learning design in pull request 379 (comments 7249222067
+// and 7249233260 on 379), not to 379 itself, which is a design draft and
+// changes no words; when this line joins main, the joined words take the
+// next number free above both.
+// 13 changes the words: the graph index paragraph says that, on the run
+// that writes an inferred .rashomon/graph.json in a repository whose root
+// holds .git, it looks for .rashomon/graph.jsonl in the directory above
+// and, when none is there, lists up to 256 of its entries and checks each
+// directory among them for a .git directory, to print how many other git
+// repositories sit beside the repository, naming none (SIBLINGS1).
+// 14 changes the words: the graph index paragraph no longer says that no
+// hook writes the graph. With the plugin, while the consent on file covers
+// this version, a hook at session start and at each reply's end finds the
+// git root at or above the working directory, other than the home
+// directory or the file system root; with no index at it or up to four above, it writes
+// .rashomon/graph.json there as graph index does and builds the graph,
+// unless the store records that a hook wrote that file and it is gone;
+// with an index at it, it builds the graph again when HEAD moves. The
+// store keeps a file per such root, and the paragraph for a session that
+// starts or is cleared says the block shows once that the file was
+// written (FIRSTRUN1).
+// 15 changes the words: the paragraph for a session that starts or is
+// cleared says that when the project's root holds no build manifest of any
+// language (a Makefile alone does not count), the block counts the
+// directories that hold Python files; the brief asks pylite's row 4 test
+// (lang.BareRoot) whether the root holds none (BRIEF-BARE).
+// 16 changes the words: the paragraph on the hooks' budget says that
+// session start can add about 1 s more after a compaction or a resume of a
+// long session, while rashomon reads its transcript (CTX-COMPACT1).
+// 17 changes the words: the graph index paragraph says that, of the strings
+// in a Python file, the graph holds only table names, each the plain name a
+// string in capitals that stands as a value names after FROM, JOIN,
+// INSERT's INTO or UPDATE, with its line, as a table the function around
+// the string, or the file, writes or reads; and its lists of what the
+// prompt's selection tells the agent and of what a unit brief holds name
+// tables, each with the functions and files that write it and read it and
+// the ids of the lessons that apply to it (TABLE LINKS).
+// 18 changes the words: the paragraph on the end of a turn says that the
+// line says which checks passed and the counts while the summary is on,
+// the counts only when they differ from those a line last showed in the
+// session, and that with it off a done claim the record does not show
+// still prints, with what the record shows (ENDLINE1).
+// 19 changes the words: the records file's entry and the paragraphs on what
+// a yes keeps and what is never stored say that, at record scope v5, a gate
+// run's record keeps the number its test runner's summary line printed
+// beside each of the closed list's words and no other part of the output
+// (gate_counts); the short screen's NEVER STORED line says the same and no
+// longer that rashomon keeps what it concluded; and the records file's
+// entry names after_run and writes tree_skipped as 0 when the walk skipped
+// none (STORE-SCHEMA11).
 // Pinned by TRU-8.
-const ScopeVersion = 9
+const ScopeVersion = 19
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")
@@ -245,6 +311,7 @@ func Default() (Inventory, error) {
 			blastReadFiles(),
 			learnFiles(),
 			specFiles(),
+			knowTrustFiles(),
 			evidenceFiles(),
 			configFiles(),
 			continuityFiles(),
@@ -252,6 +319,7 @@ func Default() (Inventory, error) {
 			unitBriefFiles(),
 			sessionContentFiles(),
 			clearFiles(),
+			firstRunFiles(),
 		),
 		Paragraphs: defaultParagraphs(),
 		Units:      defaultUnits(),
@@ -501,8 +569,8 @@ func runSegmentFiles() []FileRule {
 			Pattern:    store.FileRecords,
 			Mode:       "0600",
 			Purpose:    "the append-only, totally ordered record of one session's declared and executed tool calls",
-			Holds:      "tool name, program, verb class, argc, hosts and ssh_hosts the call named, the runner a test or build line ran in the words of the binary's own list (runner_name) and the stage of its pipe that hid the exit status (masked_by), each one of a closed set of words the binary ships and never a word of the command, transcript path, permission mode, agent type, file label, whether the call named rashomon's store root (one bit, D173b), whether the hook could not read where its line started because of a leading cd it does not read (location_unread, one bit, present only when true), whether one of its line's commands launches a script or a shell that may run a test (launch, one bit, present only when true), rule match, outcome, exit code and timing, and keyed digests of its working directory and its shape; where a call matched a forbid_command rule of the spec it was judged against, a spec_event with the rule's id, the content digest of the spec file that declared it, the hook event and the seq the call's execution landed at; where a call matched the after pattern of an order rule of that spec, an after_hit with the same four, its exit status, whether it ran in the foreground, the keyed digest of its working directory and one bit for a line that may run the after program but does not show it, no command text; where a Bash call's line was read for an order rule of that spec, a then_check with the rule's id, the content digest of the spec file that declared it, the seq the call's execution landed at and one word for whether the line runs the rule's then (yes, no or maybe), no command text; where an accepted plan was checked against the spec's path rules, a plan_check with the seq the plan's call landed at, the id of each rule that covered a path the plan names, in the clear, three counts (the distinct paths a rule covered, how many of them the project did not hold yet, and the path and rule pairs) and keyed digests of those paths, never a path or a word of the plan; where the session's content is kept, for a Go edit whose unit's brief could not be given, a unitbrief_miss with the seq the edit landed at, a keyed digest of the unit's id and one word for why (absent, stale or refused); where the session's content is kept, for a Go edit checked against its prompt's conflict base, a conflict_check with the seq the edit landed at, the graph's commit, a keyed digest of the edited file and, for each conflict the edit leaves, its kind and its rule's id in the clear, a keyed digest of its identity, and its unit and its subject (a symbol or file) as global ids with the unit's path; for a command run in the background, an outcome_join when its end is announced: the call's id, ok or failed and its exit code, never the announcement's description or output path; at record scope v5 only, the scope every consent from this build records, its working directory, its project root, the file path an edit names and the files a shell line may write (written_paths), in the clear, and the SHA-256 of the file an edit names as the call left it (content_sha256), which record scope v4, a store with no consent from this build, withholds",
-			NeverHolds: "file contents, prompts, any part of a tool response or other tool output, a call's other arguments in the clear, a Bash command's text (this build leaves the command field null at every record scope), or a spec file's text, paths or patterns (of a spec, only its digest and its rules' ids)",
+			Holds:      "tool name, program, verb class, argc, hosts and ssh_hosts the call named, the runner a test or build line ran in the words of the binary's own list (runner_name) and the stage of its pipe that hid the exit status (masked_by), each one of a closed set of words the binary ships and never a word of the command, transcript path, permission mode, agent type, file label, whether the call named rashomon's store root (one bit, D173b), whether the hook could not read where its line started because of a leading cd it does not read (location_unread, one bit, present only when true), whether one of its line's commands launches a script or a shell that may run a test (launch, one bit, present only when true), whether the start of a test, build, lint, type check or scan line is shown: no leading cd or pushd step, or every such step read and its directory one this user could enter when the hook looked (start_shown, one bit, present only when true), for a line on which a stage runs after its test or build runner's pipeline, or, where it names no runner, after the pipeline of its first command that launches, how many of the paths the line may write those later stages name, whether one of them may write a path it does not name and whether one runs a program whose writes no word of the line names (after_run: a count and two bits, never a path or a word of the line; null on every other line), rule match, outcome, exit code and timing, and keyed digests of its working directory and its shape; where a call matched a forbid_command rule of the spec it was judged against, a spec_event with the rule's id, the content digest of the spec file that declared it, the hook event and the seq the call's execution landed at; where a call matched the after pattern of an order rule of that spec, an after_hit with the same four, its exit status, whether it ran in the foreground, the keyed digest of its working directory and one bit for a line that may run the after program but does not show it, no command text; where a Bash call's line was read for an order rule of that spec, a then_check with the rule's id, the content digest of the spec file that declared it, the seq the call's execution landed at and one word for whether the line runs the rule's then (yes, no or maybe), no command text; where an accepted plan was checked against the spec's path rules, a plan_check with the seq the plan's call landed at, the id of each rule that covered a path the plan names, in the clear, three counts (the distinct paths a rule covered, how many of them the project did not hold yet, and the path and rule pairs) and keyed digests of those paths, never a path or a word of the plan; where the session's content is kept, for an edit of a file in a language the index reads whose unit's brief could not be given, a unitbrief_miss with the seq the edit landed at, a keyed digest of the unit's id and one word for why (absent, stale or refused); where the session's content is kept, for an edit of a file in a language the index reads checked against its prompt's conflict base, a conflict_check with the seq the edit landed at, the graph's commit, a keyed digest of the edited file and, for each conflict the edit leaves, its kind and its rule's id in the clear, a keyed digest of its identity, and its unit and its subject (a symbol or file) as global ids with the unit's path; for a command run in the background, an outcome_join when its end is announced: the call's id, ok or failed and its exit code, never the announcement's description or output path; at record scope v5 only, the scope every consent from this build records, its working directory, its project root, the file path an edit names, the files a shell line may write (written_paths) and, in each turn end's checkpoint, the project root the turn was checked against and, for each check whose project root is not the turn's, that check's root (project_root), and for each repository root in which a call of the session wrote with no check counting there run after that write, the root, the seq of the last such write and one bit for whether any such write named its file (written), in the clear, and the SHA-256 of the file an edit names as the call left it (content_sha256), and for a test or build line run in the foreground whose call ended with no error, the SHA-256 of its table of the project's files (tree_state; see tree-state-*), the count of folders that table's walk could not read and skipped (tree_skipped, 0 when it skipped none) and one word for whether the call itself moved a listed file (call_state: same or moved), and, where a test runner's summary line with counts decided how a call's output reads, the number that line printed beside each of the words " + countWordsText() + ", 0 for a word it did not print, and no other part of the output (gate_counts), which record scope v4, a store with no consent from this build, withholds. The checkpoint keeps up to 64 claims of the agent's final message, each as the message it was read from (final_message at a turn end), its class, strict or loose, its verdict, the ids of the gates it was read against, and a keyed hash of its sentence, never its text. Each turn end's checkpoint also keeps how many such roots its size limit left out (written_omitted) and one word for why one may be missing: no_consent, no_project, oversize or incomplete (written_unknown). A done claim is kept on a complete Stop whether the gates or the expected evidence read it, as at v1.0-AutoSteer. Each turn end's checkpoint also keeps, for each check whose last run passed, how the files that run covers stood at that turn end: one word for that run's tree against the turn end's (tree's bound: met, held, own, foreign or unknown) and, where the run's table of the project's files was read, how many listed files had changed and how many were gone, how many of each git ignores, how many folders the run's walk, the turn end's walk and either walk skipped, and one bit for whether the run's record says the call itself moved no listed file (tree's state), never a file's name or SHA-256; and, once, the word for the row of the end line it printed (stop's row), for the test command read from the project's files where no spec names one, a keyed digest of its words and directory, never a word of it, one bit for whether the project's index had learned a test check and one for whether the command was waiting on its first pass (stop's inferred), and one bit for whether the project's index held any entry (stop's indexed). The checkpoint's size limit may leave a list out, as at the release",
+			NeverHolds: "file contents, prompts, any part of a tool response or other tool output beyond the numbers gate_counts keeps at record scope v5, a call's other arguments in the clear, a Bash command's text (this build leaves the command field null at every record scope), or a spec file's text, paths or patterns (of a spec, only its digest and its rules' ids)",
 			RemovedBy:  "forget --since, --before or --host; size-cap eviction; purge",
 			Owner:      "store",
 		},
@@ -512,7 +580,7 @@ func runSegmentFiles() []FileRule {
 			Mode:       "0600",
 			Purpose:    "an execution or terminal record the ordered append lock could not place in time",
 			Holds:      "the same fields records.ndjson holds, unordered",
-			NeverHolds: "file contents, prompts, any part of a tool response or other tool output, a call's other arguments in the clear, a Bash command's text (this build leaves the command field null at every record scope), or a spec file's text, paths or patterns (of a spec, only its digest and its rules' ids)",
+			NeverHolds: "file contents, prompts, any part of a tool response or other tool output beyond the numbers gate_counts keeps at record scope v5, a call's other arguments in the clear, a Bash command's text (this build leaves the command field null at every record scope), or a spec file's text, paths or patterns (of a spec, only its digest and its rules' ids)",
 			RemovedBy:  "forget --since, --before or --host; size-cap eviction; purge",
 			Owner:      "store",
 		},
@@ -581,13 +649,14 @@ func runSegmentFiles() []FileRule {
 			RemovedBy:  "the steer step; size-cap eviction; purge",
 			Owner:      "store",
 		},
-	}, append(noticeFiles(runSegment), specNoneFiles(runSegment)...)...)
+	}, append(treeStateFiles(runSegment), append(noticeFiles(runSegment), specNoneFiles(runSegment)...)...)...)
 }
 
 // indexFiles is the inventory's rows for the project index the Stop hook's
 // recap reads and writes (verify.IndexPath, card 2.4), and its replacement,
-// then the checkpoint file's (checkpointFiles). Like recordScopeFiles, they
-// sit apart from defaultFiles for Law 10.
+// then the checkpoint file's (checkpointFiles) and the passed file's
+// (passedFiles). Like recordScopeFiles, they sit apart from defaultFiles for
+// Law 10.
 func indexFiles() []FileRule {
 	const base = verify.DirName + "/" + verify.ProjectsDir
 	return append([]FileRule{
@@ -596,7 +665,7 @@ func indexFiles() []FileRule {
 			Pattern:    baseline.FilePattern,
 			Mode:       "0600",
 			Purpose:    "one project's index of the test and build commands its sessions have run, so a command two sessions ran in thirty days is required before a turn reads verified",
-			Holds:      "the project's directory in the clear and, per command family, its runner, a keyed digest of the directory it ran in, its kind, how many sessions ran it, the last of them by session id, and when it was first and last seen",
+			Holds:      "the project's directory in the clear and, per command family, a keyed digest of its runner's words, a keyed digest of the directory it ran in, its kind, how many sessions ran it, the last of them by session id, and when it was first and last seen",
 			NeverHolds: "a command's arguments or output, or anything about a call beyond its family",
 			RemovedBy:  "eviction of the least recently seen families at 64 KiB; purge",
 			Owner:      "verify",
@@ -611,7 +680,7 @@ func indexFiles() []FileRule {
 			RemovedBy:  "the write that made it (renamed over the index); purge",
 			Owner:      "verify",
 		},
-	}, checkpointFiles()...)
+	}, append(checkpointFiles(), passedFiles()...)...)
 }
 
 // recordScopeFiles is the inventory's rows for the record_scope marker and
@@ -650,7 +719,7 @@ func recordScopeFiles() []FileRule {
 			Base:       "",
 			Pattern:    store.FileSteerDisclosure,
 			Mode:       "0600",
-			Purpose:    "the highest steering disclosure consent.json holds, kept beside it so a hook call reads one number instead of parsing consent.json; no marker means no consent to steering, so notes reach the agent as flags",
+			Purpose:    "the highest steering disclosure consent.json holds, kept beside it so a hook call reads one number instead of parsing consent.json; no marker means no consent to steering, so a note is shown to you as a flag and not sent to the agent",
 			Holds:      "a non-negative integer, the highest steer disclosure version consented to",
 			NeverHolds: "anything else",
 			RemovedBy:  "every consent write, which writes it again after; purge",
