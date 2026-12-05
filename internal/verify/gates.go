@@ -473,6 +473,7 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		}
 	}
 	var vc vouch
+	unpinned := false
 	if f.green == f.last {
 		// The verdict first: the vouch is built from the one the state rows
 		// read (stateMoved, stateClears), never from a second reading.
@@ -481,6 +482,9 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		}
 		vc = vouchOf(pt, f.state, f.green, unnamed, at)
 		f.bound = bind(writes, unnamed, root, f.green.Seq, at, pt.treeAt(), vc)
+		// A replay from a Stop's pins reads the Stop's reading in place of
+		// the one above, which read no file there (card RC-8).
+		unpinned = pt.pinned() && !pt.pinTo(&f, root, unnamed, at, &vc)
 	}
 	g := GateState{
 		Gate:             learnedGateID(kind, k),
@@ -524,6 +528,10 @@ func stateOf(k familyKey, kind string, fr []gateRun, writes []write, unnamed []i
 		// Named whatever the state, after the state is set: nothing above
 		// reads them (I5).
 		g.TreeIgnored, g.TreeIgnoredGone = f.state.IgnoredChanged, f.state.IgnoredGone
+	}
+	if f.green == f.last {
+		g.read, g.kept, g.unpinned = f.state, true, unpinned
+		g.TreeKept = pt.pinned() && !unpinned
 	}
 	g.LastWrite = lastWrite(f.counted)
 	g.WritersSinceGreen, g.WritersOmitted = writers(f.counted)

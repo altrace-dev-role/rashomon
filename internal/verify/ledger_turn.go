@@ -176,6 +176,15 @@ func unitView(g *GateState, mine []write, unnamed []int64, at int64, tree map[Tr
 		bound := boundUnknown
 		if g.LastGreen != nil && g.LastRun != nil && g.LastGreen.Seq == g.LastRun.Seq {
 			bound = bind(mine, unnamed, g.root, g.LastGreen.Seq, at, tree, g.vouch)
+			if g.TreeKept {
+				// A replay from the Stop's pins has no tree to bind the
+				// unit's paths over, and the gate's pin is over all of them:
+				// met, held and unknown move no path of any unit, so each
+				// reads as it did; own and foreign moved a path, which a
+				// unit may not hold, so every unit reads moved, never more
+				// favourable than the Stop (card RC-8).
+				bound = g.bound
+			}
 		}
 		v.State = Green
 		if len(counted) > 0 || bound == boundOwn || bound == boundForeign {

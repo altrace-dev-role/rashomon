@@ -45,7 +45,11 @@ func redactAutosteer(a *Autosteer, key []byte) *Autosteer {
 	}
 	if a.Stop != nil {
 		st := *a.Stop
+		// The activity row reads the not-kept clause, which the digest below
+		// hides, so the fact is kept first (ruling 214 3(a)).
+		st.notKept = a.Stop.lineNotKept()
 		st.Sentence = redactWord(st.Sentence, key)
+		st.ReadNow = redactWord(st.ReadNow, key)
 		out.Stop = &st
 	}
 	return &out

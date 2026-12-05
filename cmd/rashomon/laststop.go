@@ -54,6 +54,11 @@ import (
 //   - a gate the checkpoint's cut omitted (GatesOmitted, greens first) has no
 //     recorded Required and keeps the fail-closed prior, required.
 //
+// A kept replay (replay, card RC-8) takes some of those inputs from the pins
+// the Stop's checkpoint keeps instead: the inferred gate's learned and
+// pending bits and the index bit, and, at the Stop's point, each green last
+// run's file-state counts and bind, so it reads no tree and no file there.
+//
 // A replay writes nothing: no checkpoint, no index, no tree-state table, and
 // no before-call file is written or removed (the live Stop removes those).
 
@@ -81,12 +86,36 @@ type stopReplay struct {
 	// bound run or the index (card ROW7-A), so the line states only what the
 	// record holds. nil otherwise.
 	Unpassed []string
+
+	// Kept is whether the replay read the Stop's kept pins (card RC-8): the
+	// caller asked for them and the checkpoint holds them (Checkpoint.Stop).
+	Kept bool
+
+	// Moved is whether a replay with the pins read an input that the Stop's
+	// record does not fix and that differs from the Stop's: the inferred
+	// command's argv or directory, the spec's digest or trust, or, at the
+	// Stop's point, a gate the pins hold no reading for (StopView.Unpinned).
+	// Such a replay is not the Stop's line. False with Kept false.
+	Moved bool
 }
 
 // replayLastStop replays sessionID's last Stop from st, reading the platform
 // graph through platform, nil for none. A session with no records in st is
 // errNoRecords, never an empty view.
 func replayLastStop(st *store.Store, sessionID string, platform func(string, []string) verify.PlatformRead) (stopReplay, error) {
+	return replay(st, sessionID, platform, false, false)
+}
+
+// replay is replayLastStop with the Stop's kept pins (card RC-8): with keep,
+// where the checkpoint holds them, the inferred gate's learned and pending
+// bits and the index bit are the Stop's, so the line keeps the label the Stop
+// printed, and the gate is the Stop's where the command read now has the argv
+// digest the Stop kept (keptInferred); with atStop as well, each green last
+// run's file-state reading and bind are the Stop's (verify.PinsOf), and
+// neither the tree nor the files are read. Moved reports where the replay
+// could not take the Stop's input. Without keep, or for a checkpoint written
+// before the pins, it reads as replayLastStop.
+func replay(st *store.Store, sessionID string, platform func(string, []string) verify.PlatformRead, keep, atStop bool) (stopReplay, error) {
 	run, err := digest.ReadRun(st, sessionID)
 	if err != nil {
 		return stopReplay{}, err
@@ -116,8 +145,14 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 		}
 	}
 	in.Conflicts = conflictsSeen(run, pt.Seq)
-	pt.Tree = hook.TreeShas(verify.TreeTargets(run))
-	r := stopReplay{Checkpoint: cp}
+	r := stopReplay{Checkpoint: cp, Kept: keep && cp != nil && cp.Stop != nil}
+	if r.Kept && atStop {
+		// The Stop's own readings, non-nil for a checkpoint that holds the
+		// pins: no file is read.
+		pt.Pins = verify.PinsOf(cp)
+	} else {
+		pt.Tree = hook.TreeShas(verify.TreeTargets(run))
+	}
 	var idx *verify.ProjectIndex
 	// The root the live Stop judged under, from its checkpoint; with none,
 	// the latest declaration's (PROJECT-RESOLVE1).
@@ -131,7 +166,7 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 	// green run, bound to that run's recorded digest and the walk's root, as
 	// the Stop reads it: a change since reads stale, and no table for that
 	// run, or one under another root, reads no state, as before.
-	if root != "" {
+	if root != "" && pt.Pins == nil {
 		pt.State, pt.Listed = hook.TreeStates(st, sessionID, run, root, time.Now)
 	}
 	in.UnitOf = stopUnitOf(root)
@@ -141,6 +176,11 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 		}
 		projectDir, managedDir := specDirs()
 		r.Spec = hook.DiscoverSpec(root, projectDir, managedDir, hook.TrustRoot(run, st.Root(), pt.Seq))
+	}
+	if r.Kept {
+		in.Inferred, r.Moved = keptInferred(root, r.Spec, in.Key, cp.Stop.Inferred)
+	}
+	if root != "" && (!r.Kept || r.Moved) {
 		inf, named := replayInferred(root, r.Spec, idx, in.Required)
 		in.Inferred = inf
 		if in.Required == nil {
@@ -161,6 +201,41 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 		}
 	}
 	r.View = verify.EvaluateStop(run, idx, r.Spec, pt, now, in)
+	if r.Kept {
+		// The replay reads no index where a checkpoint is read; the no-gate
+		// sentence reads whether the Stop's held an entry (recap.StateSentence).
+		r.View.Indexed = cp.Stop.Indexed
+		r.Moved = r.Moved || !sameSpec(cp, r.View.Snap.Spec) || r.View.Unpinned()
+	}
 	r.Turn = verify.TurnWindow(run, in.PromptID, pt.Seq)
 	return r, nil
+}
+
+// keptInferred is a kept replay's inferred gate from pin, the one the Stop's
+// checkpoint keeps: nil where that Stop judged none; else the command read
+// from the project's files now, with the Stop's learned and pending bits,
+// where its argv digest under key is the one the Stop kept. moved where it is
+// not, where none is read now, or where the Stop kept no digest (no key): the
+// command is not shown to be the Stop's, and the caller reads it as
+// replayInferred does. The Stop's From and Declared are not kept; Declared
+// reads only on the platform rows, which a kept replay does not build.
+func keptInferred(root string, sp *spec.Compiled, key []byte, pin *verify.InferredPin) (g *verify.InferredGate, moved bool) {
+	if pin == nil {
+		return nil, false
+	}
+	g = inferredGate(root, sp, nil)
+	if g == nil || pin.Argv == "" || verify.InferredDigest(key, g) != pin.Argv {
+		return nil, true
+	}
+	g.Learned, g.Pending = pin.Learned, pin.Pending
+	return g, false
+}
+
+// sameSpec is whether info, the spec a replay judged under, is the one cp's
+// Stop judged under: the same digest and trust, or none at both.
+func sameSpec(cp *verify.Checkpoint, info *verify.SpecInfo) bool {
+	if info == nil {
+		return cp.SpecDigest == nil && cp.SpecTrust == nil
+	}
+	return cp.SpecDigest != nil && cp.SpecTrust != nil && *cp.SpecDigest == info.Digest && *cp.SpecTrust == info.Trust
 }

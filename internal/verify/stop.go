@@ -209,6 +209,12 @@ type StopView struct {
 	// recording, and where no gate of the turn is owed; pendingView sets
 	// none, as recap reads the Stop's own view for it.
 	Owed []OwedGate
+	// Indexed is, on a replay of a Stop whose checkpoint keeps its pins
+	// (StopPins.Indexed, card RC-8), whether the index that Stop read held an
+	// entry once it observed the session's runs: the no-gate row's sentence
+	// reads it beside Index, which such a replay does not read. The replay
+	// sets it; false everywhere else.
+	Indexed bool
 }
 
 // UntrustedGate is a gate a spec declares while the spec reads untrusted:
@@ -322,7 +328,21 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	if snap.Recording == Complete {
 		v.Snap.Claims = recorded
 	}
+	// What the line rests on besides the record, for the checkpoint (card
+	// RC-8): after Observe, as the no-gate row's sentence reads the index.
+	v.Snap.stop = &StopPins{Row: string(v.Summary.Row), Inferred: inferredPin(in.Key, in.Inferred),
+		Indexed: len(v.Index.Entries) > 0}
 	return v
+}
+
+// Unpinned is whether a snapshot whose line the view prints, its own or a
+// pending view's, holds a gate that read no pin on a replay from a Stop's
+// pins (Snapshot.Unpinned): such a replay rebuilds no line.
+func (v *StopView) Unpinned() bool {
+	if v.Snap.Unpinned() || v.PendingView != nil && v.PendingView.Snap.Unpinned() {
+		return true
+	}
+	return v.Done != nil && v.Done.PendingView != nil && v.Done.PendingView.Snap.Unpinned()
 }
 
 // unowed withholds the done claims of scan from every gate reading where the

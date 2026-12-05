@@ -208,6 +208,16 @@ func (v *ovView) sub(label, sgr string, lines []string) {
 // that does not point at a line (the findings item's own words).
 func ovStopItem(s *Session) ovItem {
 	a := s.Autosteer
+	if a.Stop.From == StopFromUnrebuilt {
+		// The gates are read now, not at the Stop, so none is named as the
+		// Stop's.
+		return ovItem{
+			title: "The last Stop's line cannot be rebuilt",
+			body:  ovStopAt(a.Stop),
+			why:   "The record does not show that the final work passed its checks.",
+			next:  "Run the project's tests or build on the current code yourself.",
+		}
+	}
 	var ng []AutosteerGate
 	for _, g := range a.Gates {
 		if g.State != "green" {
@@ -230,7 +240,7 @@ func ovStopItem(s *Session) ovItem {
 	}
 	it := ovItem{
 		title: "The last Stop did not verify the work",
-		body:  ovStopAt(a.Stop),
+		body:  ovStopAt(a.Stop) + ovReadNow(a.Stop),
 		why:   "The record does not show that the final work passed its checks.",
 		next:  "Read the last Stop's line for what was missing.",
 	}

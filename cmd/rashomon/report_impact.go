@@ -118,8 +118,17 @@ func attachImpact(st *store.Store, rep *report.Report, sessionID string) {
 // learn.OpenReadOnly, which never writes (learn.Open quarantines a state that
 // does not check, and a report must not write the learning state): a ledger
 // that does not check says so, and its lessons all read proposed.
+//
+// The Stop's line is rebuilt from the readings its checkpoint keeps (card
+// RC-8): a replay at the Stop's pins reads no file, and a second replay
+// reads the files now, so the report can say where the two differ. Where the
+// first is not the Stop's (stopFrom), the line read now stands in its place,
+// said to be read now, and the gates and checks are read now too; a
+// checkpoint with no stop object, which only a build before the pins
+// writes, reads as before, now, and says so (report.StopFromOlder). With no
+// checkpoint there is no Stop to name.
 func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
-	r, err := replayLastStop(st, sessionID, nil)
+	r, err := replay(st, sessionID, nil, true, true)
 	if err != nil {
 		return nil
 	}
@@ -128,6 +137,19 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	if r.Checkpoint == nil {
 		return a
 	}
+	from, readNow := report.StopFromOlder, ""
+	if r.Kept {
+		now, err := replay(st, sessionID, nil, true, false)
+		if err != nil {
+			return nil
+		}
+		readNow = recap.StateSentence(now.View)
+		if from = stopFrom(r); from == report.StopFromUnrebuilt {
+			r = now
+		}
+	} else {
+		readNow = recap.StateSentence(r.View)
+	}
 	lines, _, _ := st.ReadSteer(sessionID)
 	v := r.View
 	ls, _ := learn.OpenReadOnly(st.Root(), strings.TrimSuffix(baseline.FileName(r.Checkpoint.ProjectRoot), baseline.FileExt))
@@ -135,7 +157,19 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	if im.Lessons.Read {
 		a.Lessons = &report.AutosteerLessons{Approved: im.Lessons.Approved, Proposed: im.Lessons.Proposed, Demoted: im.Lessons.Demoted, Unchecked: ls.Quarantined}
 	}
-	a.Stop = &report.AutosteerStop{Seq: v.Snap.Point.Seq, Row: string(v.Summary.Row), Sentence: recap.StateSentence(v)}
+	a.Stop = &report.AutosteerStop{Seq: v.Snap.Point.Seq, Row: string(v.Summary.Row), From: from}
+	switch from {
+	case report.StopFromStop, report.StopFromStopNewer:
+		a.Stop.Sentence = recap.StateSentence(v)
+		if readNow != a.Stop.Sentence {
+			a.Stop.ReadNow = readNow
+		}
+	case report.StopFromUnrebuilt:
+		// The row is the Stop's own, from its record; the sentence is not.
+		a.Stop.Row, a.Stop.ReadNow = r.Checkpoint.Stop.Row, readNow
+	default:
+		a.Stop.ReadNow = readNow
+	}
 	a.Clause = recap.ClauseBody(im)
 	// The replay reads no final message (MessageUnread), so v.Scan holds no
 	// claim: the live Stop's verdicts are the checkpoint's.
@@ -243,4 +277,23 @@ func sessionArg(v string) (string, error) {
 		return v, nil
 	}
 	return lastSession()
+}
+
+// stopFrom is where a kept replay at the Stop's pins, r, puts the Stop's
+// line (the report.StopFrom words): unrebuilt where r read an input that is
+// not the Stop's (stopReplay.Moved), reads another row of verify's table
+// than the one the Stop kept, or the Stop was recorded by a build whose
+// verify or rules version is newer than this one's, whose rules this build
+// does not hold; else rebuilt, marked newer where either version is older
+// than this build's, whose rules may since have changed the words.
+func stopFrom(r stopReplay) string {
+	cp := r.Checkpoint
+	switch {
+	case r.Moved || string(r.View.Summary.Row) != cp.Stop.Row ||
+		cp.VerifyVersion > verify.Version || cp.RulesVersion > verify.RulesVersion:
+		return report.StopFromUnrebuilt
+	case cp.VerifyVersion < verify.Version || cp.RulesVersion < verify.RulesVersion:
+		return report.StopFromStopNewer
+	}
+	return report.StopFromStop
 }

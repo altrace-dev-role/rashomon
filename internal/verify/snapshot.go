@@ -1,6 +1,10 @@
 package verify
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+
 	"github.com/altrace-dev-role/rashomon/internal/gateout"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
@@ -52,6 +56,13 @@ type Point struct {
 	// and the walk list one set of files with one time each. The Stop hook
 	// reads it with State (hook.TreeStates); not encoded.
 	Listed map[TreeKey]bool `json:"-"`
+	// Pins is, on a replay of a Stop from its checkpoint, each tree pin that
+	// checkpoint keeps (PinsOf, card RC-8): stateOf reads each green last
+	// run's verdict and bind from its pin and reads no Tree, State or Listed,
+	// so the replay reads the files as that Stop read them. nil everywhere
+	// else, the Stop hook's point among them, and then the files are read as
+	// they are. Not encoded.
+	Pins map[PinKey]TreePin `json:"-"`
 	// StoreRoot is rashomon's store root, which the caller knows (D173):
 	// integrity's store_touched also names a write the session made under
 	// it, and the raise of one names the store. "" names no store. Not
@@ -340,6 +351,13 @@ type GateState struct {
 	// the report's name them.
 	TreeIgnored     []string `json:"-"`
 	TreeIgnoredGone int      `json:"-"`
+	// TreeKept is whether the fields above, and the bind every reader reads,
+	// are a Stop's reading of the files read back from its checkpoint
+	// (Point.Pins, card RC-8) and not a reading of the files now: the counts
+	// are that Stop's, TreeSkippedNow counts the folders its walk skipped,
+	// and the names are not kept, so TreeChanged and TreeIgnored hold as many
+	// empty names as it read. In memory only.
+	TreeKept bool `json:"-"`
 
 	// stateClears: the check by file state read every listed file as the
 	// green last run's call left them (item 10), and no unnamed write landed
@@ -423,6 +441,16 @@ type GateState struct {
 	// kept: no encoder writes an unexported field, and PassNotCounted and
 	// OwnPass read them. Not a key, as root is not.
 	pending, ownGreen bool
+	// read is the check by file state's verdict for the green last run as
+	// stateOf read it (stateAt, or a replay's pin), nil for none; kept marks
+	// the row whose last run is green, the one row stateOf reads the files
+	// for, so the Stop's checkpoint keeps its pin (TreePin, card RC-8):
+	// read and bound. unpinned marks such a row on a replay from pins
+	// (Point.Pins) whose pin the checkpoint does not hold, so it read no
+	// files and rebuilds nothing (Snapshot.Unpinned). Not keys, as root is
+	// not.
+	read           *StateVerdict
+	kept, unpinned bool
 }
 
 // PassNotCounted reports the pending inferred gate's row with a pass at the
@@ -753,6 +781,10 @@ type Snapshot struct {
 	// Unexported, so verify --json prints what it printed before step 1;
 	// the checkpoint copies it (header).
 	written writtenSet
+	// stop is the Stop's pins (StopPins, card RC-8), set by EvaluateStop and
+	// nil at every other point; the checkpoint copies it (header).
+	// Unexported, as written is.
+	stop *StopPins
 }
 
 // CheckpointMaxBytes bounds a checkpoint record (2.2.10); over it, lists are
@@ -781,6 +813,10 @@ type CheckpointGate struct {
 	// (store.GateDeclaration), so a v4 record gives every gate and the
 	// checkpoint "", and its checkpoint holds the key on no gate.
 	ProjectRoot *string `json:"project_root,omitempty"`
+	// Tree is the gate's tree pin (TreePin, card RC-8) where its last run is
+	// green, the one reading of the files its state rests on, absent on every
+	// other gate and on a record written before the pins.
+	Tree *TreePin `json:"tree,omitempty"`
 }
 
 // RootIn is g's project root in a checkpoint whose own root is root: the
@@ -853,5 +889,64 @@ type Checkpoint struct {
 	Written        []WrittenRoot   `json:"written"`
 	WrittenOmitted int             `json:"written_omitted"`
 	WrittenUnknown *WrittenUnknown `json:"written_unknown"`
-	Truncated      bool            `json:"truncated"`
+	// Stop is what a Stop read besides the record that its line rests on
+	// (StopPins, card RC-8), never cut, absent at every other point and on a
+	// record written before it, which a replay so tells apart.
+	Stop      *StopPins `json:"stop,omitempty"`
+	Truncated bool      `json:"truncated"`
+}
+
+// StopPins is what the Stop's line rests on besides the record and the
+// gates' tree pins (card RC-8, rulings 4 and 25): Row, the line's row
+// (Summary.Row), which a replay compares with its own before it says it
+// rebuilt that line; Inferred, the inferred gate the Stop judged, nil for
+// none; Indexed, whether the index the Stop read held an entry once it
+// observed the session's runs, which the no-gate row's sentence reads
+// (StopView.Indexed) and a replay does not read.
+type StopPins struct {
+	Row      string       `json:"row"`
+	Inferred *InferredPin `json:"inferred"`
+	Indexed  bool         `json:"indexed"`
+}
+
+// InferredPin is the inferred gate as a Stop judged it: Argv, a keyed digest
+// of its directory and words (InferredDigest), never a word of the command;
+// Learned and Pending, its two bits as the Stop read them from the index and
+// the project's passed file.
+type InferredPin struct {
+	Argv    string `json:"argv_digest"`
+	Learned bool   `json:"learned"`
+	Pending bool   `json:"pending"`
+}
+
+// InferredDigest is the hex HMAC-SHA256 under key, the store's key, of g's
+// directory and each of its words, each followed by a NUL, so no two argvs
+// share an input; "" for a nil gate, no words or no key, which pins nothing.
+// The stream opens with a domain of its own whose first byte is a NUL, as
+// shape.CWDDigest's does: a call's digest opens with its tool's name, which
+// holds no NUL, so no argv digests equal to a call or a directory.
+func InferredDigest(key []byte, g *InferredGate) string {
+	if g == nil || len(g.Argv) == 0 || len(key) == 0 {
+		return ""
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("\x00inferred-argv\x00"))
+	m.Write([]byte(g.Dir))
+	m.Write([]byte{0})
+	for _, w := range g.Argv {
+		m.Write([]byte(w))
+		m.Write([]byte{0})
+	}
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// inferredPin is g's pin under key, nil only for no gate: a gate whose
+// digest pins nothing (no key, no words) keeps a pin with no digest, which a
+// replay reads as a command it cannot show to be the Stop's, never as a Stop
+// that judged none.
+func inferredPin(key []byte, g *InferredGate) *InferredPin {
+	if g == nil {
+		return nil
+	}
+	return &InferredPin{Argv: InferredDigest(key, g), Learned: g.Learned, Pending: g.Pending}
 }

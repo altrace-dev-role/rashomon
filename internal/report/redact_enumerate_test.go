@@ -50,7 +50,9 @@ var hostBearing = map[string]bool{
 	// The autosteer block (REPORT1a): fixed vocabulary, steer line and prompt
 	// ids, seqs, and program words and gate kinds of the Stop's own sentence,
 	// which are program names and never a host. Counts and seqs survive
-	// --redact whole.
+	// --redact whole. The Stop's from is a closed word (StopFrom*); its
+	// read_now is the value line read now, digested as its sentence is
+	// (card RC-8).
 	"autosteer.checks[].gate":               true,
 	"autosteer.checks[].kind":               false,
 	"autosteer.checks[].reason":             true,
@@ -71,6 +73,8 @@ var hostBearing = map[string]bool{
 	"autosteer.gates[].kind":                false,
 	"autosteer.gates[].name":                true,
 	"autosteer.gates[].state":               false,
+	"autosteer.stop.from":                   false,
+	"autosteer.stop.read_now":               true,
 	"autosteer.stop.row":                    false,
 	"autosteer.stop.sentence":               true,
 	"autosteer.unknown[].kind":              false,

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
@@ -32,10 +33,24 @@ func changedAfter(g *verify.GateState) string {
 		return fileCount(gone) + " removed after that"
 	}
 	s := fileCount(n) + " changed after that" + fileNames(g.TreeChanged)
+	if g.TreeKept {
+		s = fileCount(n) + " changed after that" + namesNotKept(n)
+	}
 	if gone > 0 {
 		s += "; " + strconv.Itoa(gone) + " removed"
 	}
 	return s
+}
+
+// namesNotKept is the clause that stands for the names of n files the Stop
+// read as changed, on a replay of it from its checkpoint, which keeps counts
+// and no names (GateState.TreeKept; the PM's answer 4 of 4:01 PM 12-04). The
+// words are report's, whose activity row reads them (ruling 214 3(a)).
+func namesNotKept(n int) string {
+	if n == 1 {
+		return report.NameNotKept
+	}
+	return report.NamesNotKept
 }
 
 // fileCount is n with "file" in number.
@@ -90,7 +105,11 @@ func FileCheck(g verify.GateState) string {
 	if g.TreeSkippedRun > 0 && g.LastGreen != nil {
 		at = append(at, "at the end of call "+strconv.FormatInt(g.LastGreen.Seq, 10))
 	}
-	if g.TreeSkippedNow > 0 {
+	switch {
+	case g.TreeSkippedNow > 0 && g.TreeKept:
+		// The Stop's walk, read back from its checkpoint (card RC-8).
+		at = append(at, "when the last Stop read the project")
+	case g.TreeSkippedNow > 0:
 		at = append(at, "when this report read the project")
 	}
 	s := folderCount(n) + " could not be read"
@@ -169,6 +188,9 @@ func (t gateSet) ignoredAfter(g *verify.GateState) string {
 		return ignoredFiles(gone) + " removed" + after
 	}
 	s := ignoredFiles(n) + " changed" + after + fileNames(g.TreeIgnored)
+	if g.TreeKept {
+		s = ignoredFiles(n) + " changed" + after + namesNotKept(n)
+	}
 	if gone > 0 {
 		s += "; " + strconv.Itoa(gone) + " removed"
 	}
