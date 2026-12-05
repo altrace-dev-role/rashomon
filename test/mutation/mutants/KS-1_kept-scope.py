@@ -31,8 +31,8 @@ m("KS-1 the prompt keeps the unit briefs whatever the scope", G,
   "\twriteUnitBriefs(storeRoot, sessionID, promptID, root, h.Repo, s, rev, b, opt, true)\n",
   "TestPrompt_ContentKeptOnlyAtScopeV5")
 m("KS-1 the prompt keeps the conflict base whatever the scope", G,
-  "\twriteConflictBase(storeRoot, sessionID, root, h.Repo, s, rev, specOf, v5)\n",
-  "\twriteConflictBase(storeRoot, sessionID, root, h.Repo, s, rev, specOf, true)\n",
+  "\twriteConflictBase(storeRoot, sessionID, root, h.Repo, s, rev, specOf, kh.Rows, v5)\n",
+  "\twriteConflictBase(storeRoot, sessionID, root, h.Repo, s, rev, specOf, kh.Rows, true)\n",
   "TestPrompt_ContentKeptOnlyAtScopeV5")
 m("KS-1 a prompt writer reads the scope a second time", G,
   "\twriteUnitBriefs(storeRoot, sessionID, promptID, root, h.Repo, s, rev, b, opt, v5)\n",

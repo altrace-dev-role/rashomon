@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 )
 
 // Part 8 rows T37 and T38: a lesson declared in a repository's graph file
@@ -21,12 +23,17 @@ import (
 var vrLessonWords = []string{"public.sessions", "SESSION_TTL_SECONDS", "purge predicate"}
 
 // vrTrustArranged is a repository whose committed index declares INC-212, the
-// agent's prompt that names its file, and the prompt's two outputs, logged.
-func vrTrustArranged(t *testing.T) promptOut {
+// agent's prompt that names its file, and the prompt's two outputs, logged;
+// trust, where not nil, is the person's step in the repository between its
+// index and the session.
+func vrTrustArranged(t *testing.T, trust func(*testing.T, string)) promptOut {
 	t.Helper()
 	e := newLessonEnv(t)
 	root := e.cwd
 	graphProject(t, root)
+	if trust != nil {
+		trust(t, root)
+	}
 	e.cwd = filepath.Join(root, "services", "auth")
 	e.start("s1")
 	out := e.prompt("s1", "p1", vrDeclaredPrompt)
@@ -94,25 +101,30 @@ func vrUntrustedHolds(t *testing.T, out promptOut) {
 // repository and no build runs, and the person has not trusted it. The lesson
 // is not sent and the person sees one line saying how to trust it.
 func TestVR_T37_CommittedIndexLessonNeedsTrust(t *testing.T) {
-	vrUntrustedHolds(t, vrTrustArranged(t))
+	vrUntrustedHolds(t, vrTrustArranged(t, nil))
 }
 
-// vrTrust is the person's trust step. None exists at ede0f6e7 (the pm's item
-// 9 designs it), so this does nothing and says so; when the step lands its
-// call goes here, and T38 is judged after it.
-func vrTrust(t *testing.T) {
+// vrTrust is the person's trust step: rashomon graph knowledge trust
+// les:INC-212, run in dir outside Claude Code, on a terminal where the
+// person types back the first 8 characters of the digest shown.
+func vrTrust(t *testing.T, dir string) {
 	t.Helper()
-	t.Logf("trust step: the product has none at this commit, so none is taken")
+	t.Setenv(selfguard.EnvClaudeCode, "")
+	atKnowTerminal(t, &knowTTY{}, nil)
+	t.Chdir(dir)
+	out, err := knowRun("trust", "les:INC-212")
+	if err != nil {
+		t.Fatalf("trust step: %v\n%s", err, out)
+	}
+	t.Logf("trust step:\n%s", out)
 }
 
-// TestVR_T38_TrustedLessonIsSentAndLabelled (fails in part today): as T37 after
-// the person's trust step. The lesson is sent, which holds today because no
-// trust is checked; and its line in the note says it is declared in the
-// repository's .rashomon folder (label v2, ruled 4:29:51 PM 12-02), which does
-// not hold today (the line carries no label).
+// TestVR_T38_TrustedLessonIsSentAndLabelled: as T37 after the person's trust
+// step, taken through the verb (vrTrust). The lesson is sent, and its line in
+// the note says it is declared in the repository's .rashomon folder (label
+// v2, ruled 4:29:51 PM 12-02).
 func TestVR_T38_TrustedLessonIsSentAndLabelled(t *testing.T) {
-	vrTrust(t)
-	out := vrTrustArranged(t)
+	out := vrTrustArranged(t, vrTrust)
 	t.Run("lesson-is-sent", func(t *testing.T) {
 		if !strings.Contains(out.context, "INC-212") {
 			t.Errorf("the note does not carry the trusted lesson INC-212; note:\n%s", out.context)

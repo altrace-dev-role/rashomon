@@ -23,6 +23,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/fault"
 	"github.com/altrace-dev-role/rashomon/internal/fold"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/seed"
@@ -46,7 +47,7 @@ const (
 // record-scope marker, the harness switches watch writes, the harness
 // mismatch counts and their lock, recap's state and the one temporary file
 // builds through v1.1.0 wrote it to, the transcript-copy switch, and the
-// spec trust bindings and their key, and the lab marker `measure --prepare`
+// spec and knowledge trust bindings and their key, and the lab marker `measure --prepare`
 // writes. The channel-evidence markers
 // (store.IsChannelEvidenceMarker, one per event) are matched by ownName
 // rather than listed. Each name is the writing package's own
@@ -55,6 +56,7 @@ var topFiles = []string{store.FileGaps, store.FileForgottenHosts, store.FileReco
 	store.FileConsent, store.FileHarnesses, store.FileHarnessCounts, store.FileHarnessCountsLock,
 	spec.TrustFile,
 	spec.TrustKeyFile,
+	knowledge.TrustFile,
 	store.FileRecordScope, store.FileSteerDisclosure, store.FileSessionContent,
 	store.FileLab,
 	seed.KeptFile,
@@ -77,14 +79,15 @@ var runFiles = []string{store.FileRecords, store.FileSpill, store.FileCoverage, 
 	store.FileProbe, store.FileSeq, store.FileLockWait, store.FileStaleArmed, store.FileSpecNone, store.FileNoticeChannel,
 	store.FileNoticeHoldout, store.FileNoticeCoverage, store.FileNoticeCoverageClear, store.FileNoticeIndexCap,
 	fold.FileName, fold.MidFileName,
-	store.FileBriefingArmed, store.FileOverlayBytes, store.FileOverlayFull, store.FileNoticeOtherKinds}
+	store.FileBriefingArmed, store.FileOverlayBytes, store.FileOverlayFull, store.FileNoticeOtherKinds,
+	store.FileNoticeKnowWrote}
 
 var runTempPrefixes = []string{fold.TempPrefix, store.TreeStateTempPrefix}
 
 // tempPrefixes are the names of an anchor's, consent.json's, record_scope's,
 // steer_disclosure's, session_content's, harnesses.json's,
 // harness_counts.json's, recap.json's, bodies.json's, spec-trust.json's,
-// spec-trust.key's and lab's
+// spec-trust.key's, knowledge-trust.json's and lab's
 // temporary file, left by a process that died between writing and renaming
 // it.
 var tempPrefixes = []string{"." + InstallMeta + ".tmp-", "." + InstallKey + ".tmp-",
@@ -93,6 +96,7 @@ var tempPrefixes = []string{"." + InstallMeta + ".tmp-", "." + InstallKey + ".tm
 	"." + store.FileHarnesses + ".tmp-",
 	"." + spec.TrustFile + ".tmp-",
 	"." + spec.TrustKeyFile + ".tmp-",
+	"." + knowledge.TrustFile + ".tmp-",
 	"." + seed.KeptFile + ".tmp-",
 	"." + store.FileHarnessCounts + ".rashomon-", recap.StateTempPrefix, "." + store.FileBodies + ".tmp-", "." + store.FileConfig + ".tmp-", "." + store.FileLab + ".tmp-"}
 
@@ -377,7 +381,7 @@ func ownTreeFile(name string, isRuns bool, level int) bool {
 		store.IsLastIndexNoticeFile(name) {
 		return true
 	}
-	if store.IsOutsideNoticeFile(name) {
+	if store.IsOutsideNoticeFile(name) || store.IsHeldNoticeFile(name) {
 		return true
 	}
 	for _, p := range runTempPrefixes {

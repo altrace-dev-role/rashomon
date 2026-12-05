@@ -124,8 +124,9 @@ m("LANG-REG1 isNotice leaves out the kind markers", notice,
   "^TestLANGREG1_AReturnedKindNoticeIsTakenAgain$")
 m("LANG-REG1 isNotice leaves out the other-kinds marker", notice,
   "\tcase FileNoticeChannel, FileNoticeHoldout, FileNoticeCoverage, FileNoticeCoverageClear, FileNoticeIndexCap,\n"
-  "\t\tFileNoticeOtherKinds:\n",
-  "\tcase FileNoticeChannel, FileNoticeHoldout, FileNoticeCoverage, FileNoticeCoverageClear, FileNoticeIndexCap:\n",
+  "\t\tFileNoticeOtherKinds, FileNoticeKnowWrote:\n",
+  "\tcase FileNoticeChannel, FileNoticeHoldout, FileNoticeCoverage, FileNoticeCoverageClear, FileNoticeIndexCap,\n"
+  "\t\tFileNoticeKnowWrote:\n",
   "^TestLANGREG1_AReturnedKindNoticeIsTakenAgain$")
 m("LANG-REG1 the other-kinds marker silences every later kind", kindnotice,
   silence, silenced,

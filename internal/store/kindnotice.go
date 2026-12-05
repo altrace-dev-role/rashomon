@@ -120,6 +120,28 @@ func OutsideNoticeName(lang string) string { return digestName(FileNoticeOutside
 // file names: the prefix and 16 lower-case hex digits.
 func IsOutsideNoticeFile(name string) bool { return isDigestName(FileNoticeOutsidePrefix, name) }
 
+// FileNoticeHeldPrefix names the prompt's markers for a knowledge row held
+// until a person trusts it (internal/hook, knowtrust.go): one per form,
+// repository and row id, so the prompt line names a row once per session in
+// each form, and prints again when a row the session was not told of is
+// held. FileNoticeKnowWrote is the one marker of the second form (ruling
+// 61): this session wrote under the store, so no row is sent.
+const (
+	FileNoticeHeldPrefix = "notice-held-"
+	FileNoticeKnowWrote  = "notice-knowledge-wrote"
+)
+
+// HeldNoticeName returns the marker name for row id of the repository repo
+// held in form: the prefix and the first 16 lower-case hex digits of their
+// sha256.
+func HeldNoticeName(form, repo, id string) string {
+	return digestName(FileNoticeHeldPrefix, form+"\x00"+repo+"\x00"+id)
+}
+
+// IsHeldNoticeFile reports whether name is one of the held markers' file
+// names: the prefix and 16 lower-case hex digits.
+func IsHeldNoticeFile(name string) bool { return isDigestName(FileNoticeHeldPrefix, name) }
+
 // digestName is prefix and the first 16 lower-case hex digits of key's
 // sha256.
 func digestName(prefix, key string) string {

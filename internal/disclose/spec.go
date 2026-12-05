@@ -32,7 +32,7 @@ func specFiles() []FileRule {
 			Base:       "",
 			Pattern:    spec.TrustKeyFile,
 			Mode:       "0600",
-			Purpose:    "the key spec-trust.json is signed with, written with the first trust, so a file `rashomon spec trust` did not write trusts nothing",
+			Purpose:    "the key spec-trust.json and knowledge-trust.json are signed with, written with the first trust, so a file `rashomon spec trust` or `rashomon graph knowledge trust` did not write trusts nothing",
 			Holds:      "32 random bytes",
 			NeverHolds: "anything about a spec, a call or a session",
 			RemovedBy:  "purge",

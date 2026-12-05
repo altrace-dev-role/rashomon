@@ -449,7 +449,7 @@ func gsyncOffHolds(t *testing.T, root, st, rec, want string, kept []string) {
 	if got := setupList(t, filepath.Dir(setupPath(root))); strings.Join(got, "\n") != strings.Join(kept, "\n") {
 		t.Errorf(".rashomon holds %q, want %q", got, kept)
 	}
-	if _, ok := graphBriefWith(st, root, "s1", "p1", []byte("fix the app's main"), false, nil, nil); ok {
+	if _, ok := graphBriefWith(st, root, "s1", "p1", []byte("fix the app's main"), false, nil, nil, nil); ok {
 		t.Error("a prompt there still gets a graph brief")
 	}
 }

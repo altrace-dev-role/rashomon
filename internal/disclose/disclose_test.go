@@ -17,6 +17,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -203,6 +204,15 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	if !s.TakeNotice(sessionID, store.OutsideNoticeName("zz")) {
 		t.Fatal("TakeNotice took no outside marker")
 	}
+	// The prompt's markers for a knowledge row held until it is trusted,
+	// one per form, repository and row, and the one for a session that
+	// wrote under the store.
+	if !s.TakeNotice(sessionID, store.HeldNoticeName("held", "/tru23/project", "les:B1")) {
+		t.Fatal("TakeNotice took no held-row marker")
+	}
+	if !s.TakeNotice(sessionID, store.FileNoticeKnowWrote) {
+		t.Fatal("TakeNotice took no knowledge-wrote marker")
+	}
 	if _, err := store.RecordHarnessMismatch(root, "claude@cursor", sessionID, []string{"cursor_version"}, time.Now()); err != nil {
 		t.Fatalf("RecordHarnessMismatch: %v", err)
 	}
@@ -246,7 +256,8 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	for _, pattern := range []string{"." + store.FileInstallMeta + ".tmp-*", "." + store.FileHarnessCounts + ".rashomon-*",
 		"." + store.FileRecordScope + ".tmp-*", "." + store.FileSteerDisclosure + ".tmp-*",
 		"." + store.FileSessionContent + ".tmp-*", recap.StateTempPrefix + "*",
-		"." + spec.TrustFile + ".tmp-*", "." + spec.TrustKeyFile + ".tmp-*", "." + store.FileLab + ".tmp-*"} {
+		"." + spec.TrustFile + ".tmp-*", "." + spec.TrustKeyFile + ".tmp-*", "." + knowledge.TrustFile + ".tmp-*",
+		"." + store.FileLab + ".tmp-*"} {
 		tmp, err := os.CreateTemp(root, pattern)
 		if err != nil {
 			t.Fatal(err)
@@ -292,6 +303,11 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	if data, err := spec.EncodeBindings(&spec.Bindings{}, key); err != nil {
 		t.Fatalf("spec.EncodeBindings: %v", err)
 	} else if err := store.ReplaceFile(filepath.Join(root, spec.TrustFile), data); err != nil {
+		t.Fatalf("store.ReplaceFile: %v", err)
+	}
+	// hook.WriteKnowBindings' write, under the same key: the knowledge rows
+	// a person trusted. The test names the file only; its shape is hook's.
+	if err := store.ReplaceFile(filepath.Join(root, knowledge.TrustFile), []byte(`{"bindings":[],"mac":""}`+"\n")); err != nil {
 		t.Fatalf("store.ReplaceFile: %v", err)
 	}
 
@@ -551,7 +567,12 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// spec-trust.key, the 32-byte key the bindings are signed under,
 		// made on the first trust (specFiles, topFiles).
 		{"spec", 0},
-		{"hook", 2},
+		// Moved 2026-12-05 (trust step, rulings 48 and 49) to 3:
+		// knowtrust.go's WriteKnowBindings, a store.ReplaceFile of
+		// knowledge-trust.json, the knowledge rows `rashomon graph knowledge
+		// trust` binds, signed under spec-trust.key (knowTrustFiles in the
+		// inventory, topFiles and its temp prefix in purge's plan).
+		{"hook", 3},
 		// Pinned 2026-10-31 (STORE-READ-REGULAR1, #179 F2): regfile.go's
 		// Open, one os.OpenFile, the O_RDONLY|O_NONBLOCK read moved out of
 		// internal/store so store's count stays a count of writes. regfile

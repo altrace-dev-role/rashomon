@@ -7,12 +7,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
+	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/intent"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
@@ -29,6 +31,9 @@ type planNames struct {
 	// does not hold and whose parent directory it does (intent.ResolvePlan):
 	// files the plan may add. They are not in Diff.
 	Planned []string
+	// Rows is the trusted rows under .rashomon/knowledge (hook.KnowHold),
+	// the only rows the plan's rules compile from.
+	Rows []knowledge.Row
 }
 
 // planNamesOf resolves the plan's named paths and symbols against the index
@@ -38,8 +43,9 @@ type planNames struct {
 // the unit its claiming resolver gives: the Go resolver's, read from the
 // path alone, else the unit configuredUnit reads. A named path not on disk
 // is in Planned, never here. A named symbol adds its unit. The diff has a
-// Rev, Touched and Files alone.
-func planNamesOf(plan []byte, cwd string) (planNames, bool) {
+// Rev, Touched and Files alone. The index is read with every knowledge row
+// trust does not trust held (hook.HoldKnowledge), before any name resolves.
+func planNamesOf(plan []byte, cwd string, trust func() *hook.KnowBindings) (planNames, bool) {
 	if cwd == "" || len(plan) == 0 {
 		return planNames{}, false
 	}
@@ -52,6 +58,7 @@ func planNamesOf(plan []byte, cwd string) (planNames, bool) {
 		return planNames{}, false
 	}
 	rev := graph.RevCommit(h.Rev.Commit)
+	kh := hook.HoldKnowledge(s, rev, func() string { return baseline.Key(root) }, knowRowsAt(root), trust)
 	var symUnits []graph.ID
 	in := intent.Resolve(plan, false, intent.Project{Root: root, Cwd: cwd, Symbols: planSymbols(s, rev, &symUnits)})
 
@@ -76,7 +83,7 @@ func planNamesOf(plan []byte, cwd string) (planNames, bool) {
 	}
 	units = append(units, symUnits...)
 	_, planned := intent.ResolvePlan(intent.NamedPaths(plan), intent.Project{Root: root, Cwd: cwd})
-	return planNames{Store: s, Repo: h.Repo, Root: root, Diff: engine.Diff{Rev: rev,
+	return planNames{Store: s, Repo: h.Repo, Root: root, Rows: kh.Rows, Diff: engine.Diff{Rev: rev,
 		Touched: slices.Compact(slices.Sorted(slices.Values(units))),
 		Files:   slices.Compact(slices.Sorted(slices.Values(files)))}, Planned: planned}, true
 }
@@ -161,14 +168,22 @@ type PlanFact struct {
 // engine's order, then the boundary cautions, then the planned files' path
 // rules. The spec is the caller's (hook.DiscoverSpec, as brief.go reads it),
 // never discovered here. It writes nothing and returns nil, false when there
-// is no index or nothing to say.
+// is no index or nothing to say. It reads no knowledge binding, so every row
+// of the repository's .rashomon folder is held (planFacts).
 func PlanFacts(plan []byte, cwd string, sp *spec.Compiled) ([]PlanFact, bool) {
-	n, ok := planNamesOf(plan, cwd)
+	return planFacts(plan, cwd, sp, nil)
+}
+
+// planFacts is PlanFacts under the knowledge bindings trust gives, read on
+// first use: the index the plan's names resolve against holds every row
+// they do not trust (hook.HoldKnowledge, in planNamesOf), and only the
+// trusted rows under .rashomon/knowledge compile rules; nil trusts nothing.
+func planFacts(plan []byte, cwd string, sp *spec.Compiled, trust func() *hook.KnowBindings) ([]PlanFact, bool) {
+	n, ok := planNamesOf(plan, cwd, trust)
 	if !ok {
 		return nil, false
 	}
-	rows, _ := knowledge.ReadDir(n.Root)
-	rules := engine.RulesFor(sp, rows, n.Store, n.Repo, n.Diff.Rev)
+	rules := engine.RulesFor(sp, n.Rows, n.Store, n.Repo, n.Diff.Rev)
 	byID := map[string]engine.Rule{}
 	for _, r := range rules {
 		byID[r.ID] = r
@@ -252,9 +267,16 @@ func planTrust(sp *spec.Compiled, id string) string {
 // there). Path-rule lines lead (protect_path, then paths_untouched), then
 // another decision's, then a boundary caution. A planned file has no line
 // here; the hook's note names it. It writes nothing and returns nil, false
-// when there is no index or nothing to say.
+// when there is no index or nothing to say. As PlanFacts, it trusts no
+// knowledge row.
 func PlanLines(plan []byte, cwd string, sp *spec.Compiled) ([]string, bool) {
-	facts, ok := PlanFacts(plan, cwd, sp)
+	return planLines(plan, cwd, sp, nil)
+}
+
+// planLines is PlanLines over planFacts under the knowledge bindings trust
+// gives; nil trusts nothing.
+func planLines(plan []byte, cwd string, sp *spec.Compiled, trust func() *hook.KnowBindings) ([]string, bool) {
+	facts, ok := planFacts(plan, cwd, sp, trust)
 	if !ok {
 		return nil, false
 	}

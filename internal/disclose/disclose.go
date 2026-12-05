@@ -311,6 +311,7 @@ func Default() (Inventory, error) {
 			blastReadFiles(),
 			learnFiles(),
 			specFiles(),
+			knowTrustFiles(),
 			evidenceFiles(),
 			configFiles(),
 			continuityFiles(),

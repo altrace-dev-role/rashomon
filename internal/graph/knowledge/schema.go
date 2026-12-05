@@ -25,6 +25,11 @@ const (
 	Dir = ".rashomon/knowledge"
 	// Schema is the row schema this package writes and reads.
 	Schema = 1
+	// TrustFile is the name, under the store root, of the bindings `rashomon
+	// graph knowledge trust` writes (internal/hook, knowtrust.go). It is
+	// here, beside the rows it binds, so the inventory and purge name it
+	// without importing the hook package, whose tests import the inventory.
+	TrustFile = "knowledge-trust.json"
 )
 
 // MaxKnowledgeFileBytes caps each knowledge file ReadDir reads. The files
@@ -239,6 +244,14 @@ func or[T any](s []T) []T {
 
 var prov = graph.Prov{Extractor: "knowledge", Version: "1"}
 
+// Indexed reports whether Records makes a node of r: an id, a known kind,
+// and a status that is neither retired nor superseded. The knowledge trust
+// (internal/hook, knowtrust.go) binds the rows it reports, so the rows a
+// binding covers are the rows the index holds.
+func Indexed(r Row) bool {
+	return r.ID != "" && prefixes[r.Kind] != "" && r.Status != StatusRetired && r.Status != StatusSuperseded
+}
+
 // Records is the store's records for rows: a node per row of a known kind
 // that is not retired or superseded, at the row's tier, with its title,
 // text, clause, source file, status and tier as attributes, and an
@@ -248,7 +261,7 @@ var prov = graph.Prov{Extractor: "knowledge", Version: "1"}
 func Records(rows []Row, rid string, rev graph.Rev) []graph.Record {
 	var out []graph.Record
 	for _, r := range rows {
-		if r.ID == "" || prefixes[r.Kind] == "" || r.Status == StatusRetired || r.Status == StatusSuperseded {
+		if !Indexed(r) {
 			continue
 		}
 		id := NodeID(r.Kind, r.ID)

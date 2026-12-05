@@ -72,11 +72,13 @@ func graphProject(t *testing.T, dir string) {
 // the consumer outside the unit, the purge job, with INC-212's own line
 // (W-M1.40: the shipped rule withholds Task A's unit as written, a claim
 // by word coverage on a unit the request does not name). The explanation
-// is on disk under the store's graph directory.
+// is on disk under the store's graph directory. INC-212 is trusted first, as
+// a person's trust step leaves it: an untrusted lesson is not sent.
 func TestGS5_TheGraphBriefRoutesAsAPreflightFinding(t *testing.T) {
 	e := newLessonEnv(t)
 	root := e.cwd
 	graphProject(t, root)
+	trustIndexed(t, e.root, root)
 	e.cwd = filepath.Join(root, "services", "auth")
 	e.start("s1")
 	out := e.prompt("s1", "p1", "make session expiry in sessions.py respect the org-level timeout override.")

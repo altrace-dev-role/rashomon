@@ -134,6 +134,8 @@ func TestVR_T27_ReportNamesADeclaredLessonAsDeclared(t *testing.T) {
 	e := newLessonEnv(t)
 	root := e.cwd
 	graphProject(t, root)
+	// Since the trust step an untrusted lesson is not sent: trusted first.
+	trustIndexed(t, e.root, root)
 	e.cwd = filepath.Join(root, "services", "auth")
 	e.start("s1")
 	out := e.prompt("s1", "p1", vrDeclaredPrompt)
@@ -184,6 +186,8 @@ func TestVR_T28_ReportCountsDeclaredAndLearnedApart(t *testing.T) {
 	e := newLessonEnv(t)
 	root := e.cwd
 	graphProject(t, root)
+	// Since the trust step an untrusted lesson is not sent: trusted first.
+	trustIndexed(t, e.root, root)
 	e.cwd = filepath.Join(root, "services", "auth")
 	e.project = strings.TrimSuffix(baseline.FileName(baseline.Key(e.cwd)), baseline.FileExt)
 	e.ledger([][2]string{{"go-test-cwd", cwdLesson}}, "go-test-cwd")

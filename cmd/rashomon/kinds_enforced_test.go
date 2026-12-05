@@ -86,7 +86,9 @@ func (r kindRead) equal(o kindRead) bool { return r.out == o.out && r.records ==
 
 // kindReadOf runs r in a new session at r's scope with the session content
 // marker set, over cfProject, under the base rule, r.opens and rule, with row in the
-// project's knowledge where it is not nil.
+// project's knowledge where it is not nil, in its index and trusted, as a
+// person's graph index and trust step leave it: an untrusted row compiles no
+// rule.
 func kindReadOf(t *testing.T, r kindRow, rule string, row *knowledge.Row) (kindRead, *planSession) {
 	t.Helper()
 	s := ubPostSession(t, r.scope)
@@ -96,6 +98,8 @@ func kindReadOf(t *testing.T, r kindRow, rule string, row *knowledge.Row) (kindR
 		if _, err := knowledge.WriteFile(s.project, "d", []knowledge.Row{*row}); err != nil {
 			t.Fatal(err)
 		}
+		indexRows(t, s.project, []knowledge.Row{*row})
+		trustIndexed(t, s.root, s.project)
 	}
 	if r.prompt != "" {
 		s.prompt(r.prompt)
