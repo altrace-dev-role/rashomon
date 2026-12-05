@@ -18,8 +18,8 @@ m("GB-1 a run with other arguments reads passed", D,
 m("GB-1 the gate's own words read other arguments", D,
   "len(g.words) > 0 && !g.words[*r.Runner]\n", "len(g.words) > 0\n", "TestGB1b_")
 m("GB-1 a long id prints past 80 columns", V,
-  "if short := sentence(v, 1, true); columns(short) < columns(s) {\n",
-  "if short := sentence(v, 1, true); false && columns(short) < columns(s) {\n", "TestGB1c_")
+  "if short := laddered(v, lead, 1, true); columns(short) < columns(s) {\n",
+  "if short := laddered(v, lead, 1, true); false && columns(short) < columns(s) {\n", "TestGB1c_")
 # A run recorded with no runner_name (before call schema 8, an alpha.1 record)
 # binds by the runner's exact words, as before GATE-BIND1.
 m("GB-1 a run with no runner name never binds", D,

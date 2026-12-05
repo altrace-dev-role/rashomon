@@ -11,9 +11,9 @@ VD = "internal/verify/declared.go"
 m("BGO-1 the catch-up keeps no end", RT,
   "\tkeepTaskEnds(st, sessionID, prompt, now)\n", "", "TestBGO1a_|TestBGO1c_")
 m("BGO-1 no run takes its end", VC,
-  "\tif end != nil && g.Backgrounded {\n", "\tif end != nil && false {\n", "TestBGO1a_|TestBGO1b_|TestBGO1g_")
+  "\tended := end != nil && g.Backgrounded\n", "\tended := end != nil && false\n", "TestBGO1a_|TestBGO1b_|TestBGO1g_")
 m("BGO-1 a foreground run takes an end", VC,
-  "\tif end != nil && g.Backgrounded {\n", "\tif end != nil {\n", "TestBGO1h_")
+  "\tif ended {\n\t\tg.endedBy(end)\n", "\tif end != nil {\n\t\tg.endedBy(end)\n", "TestBGO1h_")
 m("BGO-1 classify's gate runs take no end", VC,
   "\tended := taskEnds(run)\n", "\tended := map[string]*store.OutcomeJoin(nil)\n", "TestBGO1g_")
 m("BGO-1 a declared gate's line runs take no end", VD,

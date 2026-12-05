@@ -30,6 +30,6 @@ m("F2-1 the row reads every gate", E,
   "\treturn !g.offTurn && (g.Required || advisory && g.Source == sourceLearned)\n",
   "\treturn g.Required || advisory && g.Source == sourceLearned\n", "TestF2b_|TestF2c_")
 m("F2-1 the turn's record-green point is the session's", E,
-  "\t\tgreen, _ = recordGreen(snap.Gates, k)\n", "", "TestF2c_")
+  "\tgreen, _ := recordGreen(lines, k)\n", "\tgreen := snap.RecordGreen\n", "TestF2c_")
 m("F2-1 record green waits on a gate not the turn's", E,
   "\t\tif !g.Required || g.offTurn {\n", "\t\tif !g.Required {\n", "TestF2c_")

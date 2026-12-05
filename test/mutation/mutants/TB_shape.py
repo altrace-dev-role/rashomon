@@ -542,12 +542,12 @@ m("TB npm t is off the list", "internal/shape/runner.go",
   "",
   "TestTestRunnerIsRecognised")
 m("TB timeout's own 124 is a failed run", "internal/report/testbending.go",
-  "c != nil && *c == timeoutFired {",
-  "false && c != nil && *c == timeoutFired {",
+  "\tcase *c == timeoutFired && d.Shape.Program != nil && *d.Shape.Program == \"timeout\":\n",
+  "\tcase false && *c == timeoutFired && d.Shape.Program != nil && *d.Shape.Program == \"timeout\":\n",
   "TestTestBending|TestTestRuns_")
 m("TB a runner's own 124 is no result", "internal/report/testbending.go",
-  "\tif o != store.ExecFailed || d.Shape.Program == nil || *d.Shape.Program != \"timeout\" {\n",
-  "\tif o != store.ExecFailed {\n",
+  "\tcase *c == timeoutFired && d.Shape.Program != nil && *d.Shape.Program == \"timeout\":\n",
+  "\tcase *c == timeoutFired:\n",
   "TestTestBending")
 
 m("TB curl's attached output file hides the flag", "internal/shape/verb.go",
