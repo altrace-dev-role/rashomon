@@ -526,6 +526,11 @@ func TestTRU40_ReleaseTargetsAreReadFromGoreleaser(t *testing.T) {
 		{"an override's env", build + "    overrides:\n      - goos: darwin\n        goarch: arm64\n" +
 			"        env:\n          - CGO_ENABLED=1\n"},
 		{"a dir", build + "    dir: ./other\n"},
+		// The one row whose key is a plain value the reader does not model.
+		// Under a list key the items' indent refuses the file whatever the
+		// key check says, and dir is read and held to its build's shape, so
+		// without this row nothing here fails when the key check is gone.
+		{"a builder", build + "    builder: prebuilt\n"},
 		{"a list item under its key's own item", strings.Replace(build, "      - CGO_ENABLED=0\n",
 			"      - CGO_ENABLED=0\n        - GOFLAGS=-tags=withnet\n", 1)},
 		{"an inline list", strings.Replace(build, "    goarch:\n      - amd64\n      - arm64\n", "    goarch: [amd64, arm64]\n", 1)},
