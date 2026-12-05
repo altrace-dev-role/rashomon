@@ -52,8 +52,8 @@ m("VER-1.3 an unread run can be the reference green", G,
   '!failed(r) && !outcomeNotKnown(r)', '!failed(r)', "TestVER15c_")
 
 # What counts as a write against the family.
-m("VER-1.3 relevance is ignored", G, 'w.Path != nil && Relevant(w.Class) && ', 'w.Path != nil && ', "TestVER11c_")
-m("VER-1.3 an unnamed write counts as a named one", G, 'w.Path != nil && Relevant(w.Class) && ', 'Relevant(w.Class) && ', "TestVER25_")
+m("VER-1.3 relevance is ignored", G, 'w.Path == nil || !Relevant(w.Class) || ', 'w.Path == nil || ', "TestVER11c_")
+m("VER-1.3 an unnamed write counts as a named one", G, 'w.Path == nil || !Relevant(w.Class) || ', '!Relevant(w.Class) || ', "TestVER25_")
 m("VER-1.3 unnamed writes are not counted", G, '\t\t\tg.UnknownTarget++\n', '', "TestVER17_")
 m("VER-1.3 the writers cap is off by one", G, '\t\tif i == MaxWriters {\n', '\t\tif i == MaxWriters+1 {\n', "TestVER17_")
 m("VER-1.3 writers are left in read order", G,
@@ -69,7 +69,7 @@ m("VER-1.3 the point does not cut the future", G,
 m("VER-1.3 a run exists at its declaration", G,
   '\tif r.ExecSeq != nil {\n\t\treturn *r.ExecSeq, true\n\t}\n\treturn r.Seq, false\n', '\treturn r.Seq, r.ExecSeq != nil\n', "TestVER24_")
 m("VER-1.3 writes count after the reference's execution", G,
-  'w.Seq > f.ref.Seq && w.Seq <= at', 'w.Seq > func() int64 { s, _ := landed(*f.ref); return s }() && w.Seq <= at', "TestVER24b_")
+  '\t\tif w.Seq > f.ref.Seq {\n', '\t\tif w.Seq > func() int64 { s, _ := landed(*f.ref); return s }() {\n', "TestVER24b_")
 m("VER-1.3 ExecSeq is the declaration's", C, 'Seq: d.Seq, ExecSeq: e.Seq, ', 'Seq: d.Seq, ExecSeq: &d.Seq, ', "TestVER9b_")
 
 # Families and their order.

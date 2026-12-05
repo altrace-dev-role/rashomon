@@ -82,7 +82,7 @@ m("SS-1 newRun writes no start bit", C,
   "\tif startHides(d, e) {\n\t\tg.MaskedByBits.b |= startHiddenBit\n\t}\n", "",
   "TestSS4_")
 m("SS-1 the stage reads the start bit", C,
-  "m.b &^ (runnersExitBit | startHiddenBit)", "m.b &^ runnersExitBit",
+  "m.b &^ (runnersExitBit | startHiddenBit | stoppedBit)", "m.b &^ (runnersExitBit | stoppedBit)",
   "TestSS4_|TestSS4c_")
 m("SS-1 a hidden start reads as before 12", G,
   "\tcase r.MaskedByBits.startHidden() && !failedByWord(r):\n\t\treturn ResultNoRun\n", "",

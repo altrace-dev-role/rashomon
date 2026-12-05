@@ -15,13 +15,13 @@ m("VER-1.5 a nil run is not an empty one", E, '\tif run == nil {\n\t\trun = &sto
 
 # Silence: an incomplete record says nothing, and what the turn is still travels.
 m("VER-1.5 an incomplete record still speaks", E,
-  '\tif snap.Recording != Complete {\n\t\treturn snap\n\t}\n', '', "TestVER41_")
+  '\tif snap.Recording != Complete {\n\t\tsettle(&snap, run, c, nil, false)\n\t\treturn snap\n\t}\n', '', "TestVER41_")
 m("VER-1.5 the spec is dropped under Incomplete", E,
-  '\tif snap.Recording != Complete {\n\t\treturn snap\n\t}\n',
-  '\tif snap.Recording != Complete {\n\t\tsnap.Spec = nil\n\t\treturn snap\n\t}\n', "TestVER41_")
+  '\tif snap.Recording != Complete {\n\t\tsettle(&snap, run, c, nil, false)\n\t\treturn snap\n\t}\n',
+  '\tif snap.Recording != Complete {\n\t\tsnap.Spec = nil\n\t\tsettle(&snap, run, c, nil, false)\n\t\treturn snap\n\t}\n', "TestVER41_")
 m("VER-1.5 ProjectRoot is blank under Incomplete", E,
-  '\tif snap.Recording != Complete {\n\t\treturn snap\n\t}\n',
-  '\tif snap.Recording != Complete {\n\t\tsnap.ProjectRoot = ""\n\t\treturn snap\n\t}\n', "TestVER41_")
+  '\tif snap.Recording != Complete {\n\t\tsettle(&snap, run, c, nil, false)\n\t\treturn snap\n\t}\n',
+  '\tif snap.Recording != Complete {\n\t\tsnap.ProjectRoot = ""\n\t\tsettle(&snap, run, c, nil, false)\n\t\treturn snap\n\t}\n', "TestVER41_")
 m("VER-1.5 the stub's note is kept", E,
   '\tsnap.Recording, snap.Notes = recording(run, at)\n',
   '\tsnap.Recording, snap.Notes = recording(run, at)\n\tsnap.Notes = append(snap.Notes, "evaluator not built (P-41): recording reported incomplete")\n',
@@ -61,10 +61,10 @@ m("VER-1.5 an index that requires nothing reads as learned", E,
 # The advisory test lives in Advisory since 2.4, which TurnSummary and the
 # value line's gate list both call.
 m("VER-1.5 every row is advisory", E,
-  '\treturn !slices.ContainsFunc(gates, func(g GateState) bool { return g.Required })\n',
+  '\treturn !slices.ContainsFunc(gates, func(g GateState) bool { return g.Required && !g.offTurn })\n',
   '\treturn true\n', "TestVER65c_|TestVER46_")
 m("VER-1.5 advisory gates never reach the row", E,
-  '\treturn !slices.ContainsFunc(gates, func(g GateState) bool { return g.Required })\n',
+  '\treturn !slices.ContainsFunc(gates, func(g GateState) bool { return g.Required && !g.offTurn })\n',
   '\treturn false\n', "TestVER46_")
 # The advisory line is no longer evaluate.go's one use of slices (F2's
 # TurnSummary asks with it whether a gate is off the turn), so the import stays.
@@ -77,7 +77,7 @@ m("VER-1.5 an advisory green with no write is unverified", E,
 m("VER-1.5 an advisory red is hidden as unverified", E,
   '\tcase ok && worst != Green:\n', '\tcase ok && worst != Green && !advisory:\n', "TestVER46_")
 m("VER-1.5 the advisory sentence is dropped", E,
-  '\tcase advisory:\n\t\ts.Sentence = sentenceAdvisoryOnly\n', '\tcase advisory:\n', "TestVER46_")
+  '\t\ts.Sentence = sentenceAdvisoryOnly\n', '', "TestVER46_")
 
 # ProjectRoot: the nearest named project at or before the point, in no slice order.
 m("VER-1.5 ProjectRoot by slice order", E, ' && (root == nil || d.Seq > seq) {\n', ' && (root == nil || d.Seq != seq) {\n', "TestVER44_")

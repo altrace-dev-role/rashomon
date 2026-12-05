@@ -45,7 +45,8 @@ m("ST-2.4 and <k> more at four", VL, 'const maxGateNames = 3\n', 'const maxGateN
 m("ST-2.4 a prefix word names the gate", VG,
   'if p := t.programs[g.Gate]; p != "" && !slices.Contains(prefixWords, p) {\n', 'if p := t.programs[g.Gate]; p != "" {\n', "TestVER65_ValueLineRowsRender")
 m("ST-2.4 the no-write variant dropped", VL,
-  "\tcase seq >= thisTurn(v):\n\t\treturn \" in this turn\", false\n", '', "TestVER65_ValueLineRowsRender")
+  "\tcase v.Turn.Writes > 0:\n\t\treturn \" after the last edit\", false\n\t}\n\treturn \" in this turn\", false\n",
+  "\t}\n\treturn \" after the last edit\", false\n", "TestVER65_ValueLineRowsRender")
 m("ST-2.4 the clause counts suppressed lines", VN,
   'if text(b, out[nkState]) != string(steer.LineStateDelivered) || text(b, out[nkPrompt]) != promptID {\n',
   'if text(b, out[nkPrompt]) != promptID {\n', "TestFUN15_")

@@ -33,12 +33,12 @@ m("SC-1 an incomplete turn counts by root", C,
 m("SC-1 a learned family covers every write", G,
   "keys.key(fr[len(fr)-1].ProjectID)", "keys.key(0)", "TestSC1c_|TestSC1d_|TestSC1h_|TestSC1i_|TestSC1j_")
 m("SC-1 a learned family counts an uncovered write", G,
-  "w.Seq > f.ref.Seq && w.Seq <= at && covers(root, &w) {\n", "w.Seq > f.ref.Seq && w.Seq <= at {\n",
+  " || w.Seq > at || !covers(root, &w) {\n", " || w.Seq > at {\n",
   "TestSC1b_|TestSC1c_|TestSC1d_")
 m("SC-1 an absent gate counts an uncovered write", D,
   "w.Seq <= at && covers(root, &w) {\n", "w.Seq <= at {\n", "TestSC1a_")
 m("SC-1 the turn counts every write", S,
-  "window[w.Seq] && coveredByAny(roots, &w) {\n", "window[w.Seq] {\n", "TestSC1a_")
+  "\t\tif !coveredByAny(roots, &w) {\n\t\t\tif pl.placed(&w) {\n", "\t\tif false && !coveredByAny(roots, &w) {\n\t\t\tif pl.placed(&w) {\n", "TestSC1a_")
 m("SC-1 a done claim answers to a gate with nothing to verify", L,
   " || r.class == ClaimDone && owesNothing(&g) {\n", " {\n", "TestSC1l_")
 m("SC-1 a never-run gate with covered writes owes nothing", L,
