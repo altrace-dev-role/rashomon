@@ -457,7 +457,9 @@ func rowSentence(v verify.StopView, k int, short bool, step int) string {
 			// required before its first pass (card HANDOVER1, row 7).
 			return files + "; " + v.PendingCheck + " not run; required after a pass"
 		}
-		if v.Index != nil && len(v.Index.Entries) > 0 {
+		// Indexed is the Stop's own reading, on a replay of it that reads no
+		// index (card RC-8).
+		if v.Indexed || v.Index != nil && len(v.Index.Entries) > 0 {
 			return files + "; no known test or build applies to these files"
 		}
 		return files + "; no test or build is known for this project yet"

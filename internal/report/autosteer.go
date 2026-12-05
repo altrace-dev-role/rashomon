@@ -1,5 +1,7 @@
 package report
 
+import "strings"
+
 // Autosteer is what the record shows of a session's AutoSteer notes and of
 // its last Stop (card REPORT1a, D162: evidence, never a score). Every count
 // is the length of a list of records, each with its seq or id, and nothing is
@@ -66,11 +68,65 @@ type AutosteerClaim struct {
 }
 
 // AutosteerStop is the last Stop: its point seq, the row of verify's table it
-// read and the state sentence the value line printed for it.
+// read and the state sentence the value line printed for it. From says where
+// the sentence comes from (the StopFrom words, card RC-8): rebuilt from the
+// Stop's record, or not rebuilt, with Sentence "" and the line read now in
+// ReadNow. ReadNow is the line the replay reads now: beside a rebuilt
+// Sentence only where the two differ, "" otherwise.
 type AutosteerStop struct {
 	Seq      int64  `json:"seq"`
 	Row      string `json:"row"`
 	Sentence string `json:"sentence"`
+	From     string `json:"from"`
+	ReadNow  string `json:"read_now"`
+	// notKept is whether Sentence carried a not-kept clause before --redact
+	// digested it whole (redactAutosteer). Unexported, so no JSON key.
+	notKept bool
+}
+
+// The words of AutosteerStop.From. "" is the field's absence and reads as
+// StopFromStop.
+const (
+	// StopFromStop: rebuilt from the Stop's kept readings by this build, at
+	// the Stop's verify and rules versions.
+	StopFromStop = "stop"
+	// StopFromStopNewer: the same, by a build whose versions are newer.
+	StopFromStopNewer = "stop_newer"
+	// StopFromUnrebuilt: the record keeps the readings, and this build cannot
+	// rebuild the line that Stop printed from them.
+	StopFromUnrebuilt = "unrebuilt"
+	// StopFromOlder: the record keeps no readings for the Stop, so its line
+	// is read now. The checkpoint read holds no stop object; every checkpoint
+	// this build writes holds one (verify.Cut of EvaluateStop's snapshot), so
+	// an earlier build wrote it. A Stop with no checkpoint never reads here:
+	// the report reads the last checkpoint, whose Stop it names by its own
+	// call. Not every Stop writes a checkpoint, so the printed words name the
+	// check and no cause (ruling 214 3(b)).
+	StopFromOlder = "older"
+)
+
+// The clauses a line rebuilt from a Stop's kept readings carries in place of
+// the names of files that Stop read as changed, which its checkpoint does not
+// keep (card RC-8; the PM's answer 4 of 4:01 PM 12-04). recap writes them and
+// the activity row reads them, so the words live here, where both can name
+// them.
+const (
+	NameNotKept  = " (its name was read at the Stop and is not kept)"
+	NamesNotKept = " (their names were read at the Stop and are not kept)"
+)
+
+// holdsNotKept is whether line carries a not-kept clause: words the Stop did
+// not print in that form, so the line is not quoted as printed (ruling 214
+// 3(a)).
+func holdsNotKept(line string) bool {
+	return strings.Contains(line, NameNotKept) || strings.Contains(line, NamesNotKept)
+}
+
+// lineNotKept is whether the Stop's line carries a not-kept clause: read in
+// the sentence, or, once --redact has digested the sentence, from the fact
+// Redact kept beside the digest.
+func (st *AutosteerStop) lineNotKept() bool {
+	return st.notKept || holdsNotKept(st.Sentence)
 }
 
 // AutosteerGate is one gate at the Stop: a program word or the runner's name (the kind when the

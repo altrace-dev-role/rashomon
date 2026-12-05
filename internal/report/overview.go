@@ -280,15 +280,24 @@ func ovStopPart(s *Session) ovRecording {
 		return ovRecording{mark: "?", head: "LAST STOP NOT READ", body: "The last Stop was not read here, so no gate state is shown."}
 	case a.Stop == nil:
 		return ovRecording{mark: "?", head: "NO STOP RECORDED", body: "No Stop was recorded for this session, so no gate state was read."}
+	case a.Stop.From == StopFromUnrebuilt:
+		// Fails closed: the gates are read now, so no heading rests on them.
+		return ovRecording{mark: "!", head: ovHeadNotVerified, body: ovStopBody(a)}
 	case a.Stop.Row == "verified": // verify.RowVerified; report does not import verify
-		return ovRecording{mark: "✓", head: "GATES GREEN AFTER THE LAST EDIT", body: ovStopAt(a.Stop) + " Gates: " + storyGates(a.Gates) + "."}
+		return ovRecording{mark: "✓", head: "GATES GREEN AFTER THE LAST EDIT", body: ovStopBody(a)}
 	case ovNoEditQuiet(s):
-		return ovRecording{mark: "–", head: ovHeadNoEdit, body: ovStopAt(a.Stop) + " Gates: " + storyGates(a.Gates) + "."}
+		return ovRecording{mark: "–", head: ovHeadNoEdit, body: ovStopBody(a)}
 	case len(a.Gates) == 0:
 		return ovRecording{mark: "!", head: ovHeadNotVerified,
 			body: "Rashomon cannot confirm the final work: no verification gate (a test, build or lint command whose result settles a check) is known for this project."}
 	}
-	return ovRecording{mark: "!", head: ovHeadNotVerified, body: ovStopAt(a.Stop) + " Gates: " + storyGates(a.Gates) + "."}
+	return ovRecording{mark: "!", head: ovHeadNotVerified, body: ovStopBody(a)}
+}
+
+// ovStopBody is the last Stop's line, the gates right after the line they
+// were read for, then the line read now where it differs from a rebuilt one.
+func ovStopBody(a *Autosteer) string {
+	return ovStopAt(a.Stop) + " Gates: " + storyGates(a.Gates) + "." + ovReadNow(a.Stop)
 }
 
 // ovNoEditQuiet is the pm's ruling 11 of 12-02 (rows T41, T42): the last
@@ -316,18 +325,58 @@ func ovNoEditQuiet(s *Session) bool {
 	return ovRecordingOf(s).complete && d.ByVerbClass["read"] == d.Recorded
 }
 
-// ovStopAt is what the last Stop printed, with one full stop.
+// ovStopAt is the last Stop's line with one full stop, by where it comes
+// from (AutosteerStop.From): the line rebuilt from the Stop's record, marked
+// where a newer rashomon rebuilt it; where it cannot be rebuilt, or the
+// record keeps no readings to rebuild it from, the line read now, said to be
+// read now and not at the Stop, with the check's words and no cause (ruling
+// 214 3(b)).
 func ovStopAt(st *AutosteerStop) string {
+	now := ovLineOf(st.ReadNow)
+	switch st.From {
+	case StopFromUnrebuilt:
+		s := fmt.Sprintf("At the last Stop (call %d): this build cannot rebuild the line that Stop printed.", st.Seq)
+		if now != "" {
+			s += " Read now, not at the Stop: " + now + "."
+		}
+		return s
+	case StopFromOlder:
+		if now == "" {
+			return fmt.Sprintf("The last Stop (call %d), read now, prints no state line (the record keeps no readings for that Stop).", st.Seq)
+		}
+		return fmt.Sprintf("The last Stop (call %d), read now, not at the Stop (the record keeps no readings for that Stop): %s.", st.Seq, now)
+	}
 	if s := ovStopLine(st); s != "" {
+		if st.From == StopFromStopNewer {
+			return fmt.Sprintf("At the last Stop (call %d): %s (rebuilt by a newer rashomon).", st.Seq, s)
+		}
 		return fmt.Sprintf("At the last Stop (call %d): %s.", st.Seq, s)
 	}
 	return fmt.Sprintf("The last Stop (call %d) printed no state line.", st.Seq)
 }
 
+// ovReadNow is, after a line rebuilt from the Stop's record, the line read
+// now where the two differ; "" otherwise, and for a line not rebuilt, whose
+// read-now line ovStopAt already gives.
+func ovReadNow(st *AutosteerStop) string {
+	if st.From != "" && st.From != StopFromStop && st.From != StopFromStopNewer {
+		return ""
+	}
+	if now := ovLineOf(st.ReadNow); now != "" {
+		return " Read now, not at the Stop: " + now + "."
+	}
+	return ""
+}
+
 // ovStopLine is the state line the last Stop printed, printable and without
-// its final full stop, or "" when it printed none.
+// its final full stop, or "" when it printed none or it was not rebuilt.
 func ovStopLine(st *AutosteerStop) string {
-	return strings.TrimSuffix(strings.TrimSpace(printable(st.Sentence)), ".")
+	return ovLineOf(st.Sentence)
+}
+
+// ovLineOf is s printable, trimmed and without its final full stop.
+func ovLineOf(s string) string {
+	return strings.TrimSuffix(strings.TrimSpace(printable(s)), ".")
 }
 
 // box is, after a blank line, the recording, the last Stop and, only when the

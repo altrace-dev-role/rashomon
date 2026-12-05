@@ -255,10 +255,22 @@ func ovObserved(a *Autosteer) string {
 	case a.Stop == nil:
 		return "No Stop was recorded for this session."
 	}
-	if s := strings.TrimSuffix(strings.TrimSpace(printable(a.Stop.Sentence)), "."); s != "" {
-		return fmt.Sprintf("The last Stop (call %d) printed: %s.", a.Stop.Seq, s)
+	switch a.Stop.From {
+	case StopFromUnrebuilt, StopFromOlder:
+		// Not the Stop's line, so not "printed".
+		return ovStopAt(a.Stop)
 	}
-	return fmt.Sprintf("The last Stop (call %d) printed no state line. Its significance is not established.", a.Stop.Seq)
+	s := ovStopLine(a.Stop)
+	if s == "" {
+		return fmt.Sprintf("The last Stop (call %d) printed no state line. Its significance is not established.", a.Stop.Seq)
+	}
+	if (a.Stop.From == "" || a.Stop.From == StopFromStop) && !a.Stop.lineNotKept() {
+		return fmt.Sprintf("The last Stop (call %d) printed: %s.%s", a.Stop.Seq, s, ovReadNow(a.Stop))
+	}
+	// Rebuilt by a newer build, carrying a clause that stands for names the
+	// Stop printed, or from a word this build does not know: not the words
+	// that Stop printed, so the box's lead and the same tail (ruling 214 3(a)).
+	return ovStopAt(a.Stop) + ovReadNow(a.Stop)
 }
 
 // evidence is DETAILED EVIDENCE: the commands that print the long view, the

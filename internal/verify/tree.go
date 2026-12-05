@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/treestate"
 )
 
 // The tree a gate run is bound to (card P5A; PF-PG6, INV-14; D140). A named
@@ -205,6 +206,175 @@ const (
 	// carries the unnamed-write caution (GateState.heldBind).
 	boundHeld
 )
+
+// boundWords is each treeBind's word as a checkpoint's tree pin keeps it
+// (TreePin, card RC-8): a closed list, so a pin holds a word of the binary's
+// own and never a sha or a path.
+var boundWords = [...]string{boundUnknown: "unknown", boundMet: "met", boundOwn: "own", boundForeign: "foreign", boundHeld: "held"}
+
+// word is the bind's word in boundWords.
+func (b treeBind) word() string { return boundWords[b] }
+
+// bindOfWord is the bind whose word is s, false for a word the list does not
+// hold, a newer build's or a damaged record's: its pin reads as none.
+func bindOfWord(s string) (treeBind, bool) {
+	for i, w := range boundWords {
+		if w == s {
+			return treeBind(i), true
+		}
+	}
+	return boundUnknown, false
+}
+
+// TreePin is what a Stop read of the files for one gate whose last run is
+// green, the one reading stateOf takes from the disk (card RC-8, rulings 4
+// and 25): State, the check by file state's verdict for that run as counts
+// and its bit, nil where the Stop read none; Bound, the run's tree against
+// the Stop's as its word (boundWords). The checkpoint keeps it on the gate
+// (CheckpointGate.Tree), so a replay of that Stop reads the files as the Stop
+// read them and not as they are now (Point.Pins). It keeps no file name and
+// no sha: the names a tree read sees include files the person changed
+// outside the session (the PM's answer 4 of 4:01 PM 12-04).
+type TreePin struct {
+	State *StatePin `json:"state,omitempty"`
+	Bound string    `json:"bound"`
+}
+
+// StatePin is a StateVerdict as a TreePin keeps it: the lengths of its two
+// lists of names, its counts, and CallSame.
+type StatePin struct {
+	Changed        int  `json:"changed,omitempty"`
+	Gone           int  `json:"gone,omitempty"`
+	IgnoredChanged int  `json:"ignored_changed,omitempty"`
+	IgnoredGone    int  `json:"ignored_gone,omitempty"`
+	Skipped        int  `json:"skipped,omitempty"`
+	SkippedRun     int  `json:"skipped_run,omitempty"`
+	SkippedNow     int  `json:"skipped_now,omitempty"`
+	CallSame       bool `json:"call_same,omitempty"`
+}
+
+// pinOf is the pin of a gate's verdict v, nil for none, and bind b.
+func pinOf(v *StateVerdict, b treeBind) *TreePin {
+	p := &TreePin{Bound: b.word()}
+	if v != nil {
+		p.State = &StatePin{Changed: len(v.Changed), Gone: v.Gone, IgnoredChanged: len(v.IgnoredChanged),
+			IgnoredGone: v.IgnoredGone, Skipped: v.Skipped, SkippedRun: v.SkippedRun, SkippedNow: v.SkippedNow, CallSame: v.CallSame}
+	}
+	return p
+}
+
+// valid is whether each count is one a walk can give: a file count at most
+// treestate.MaxFiles, a walk's skipped folders at most treestate.MaxSkipped
+// and both walks' at most twice that. A count out of range, from a damaged
+// record, reads as no pin: verdict allocates by it.
+func (s *StatePin) valid() bool {
+	files := func(n int) bool { return n >= 0 && n <= treestate.MaxFiles }
+	folders := func(n, most int) bool { return n >= 0 && n <= most }
+	return files(s.Changed) && files(s.Gone) && files(s.IgnoredChanged) && files(s.IgnoredGone) &&
+		folders(s.SkippedRun, treestate.MaxSkipped) && folders(s.SkippedNow, treestate.MaxSkipped) &&
+		folders(s.Skipped, 2*treestate.MaxSkipped)
+}
+
+// verdict is the StateVerdict the pin keeps, its lists as many empty names
+// as it counts: every reader of a verdict reads its lists' lengths, and the
+// one that prints names prints counts where the gate is kept
+// (GateState.TreeKept).
+func (s *StatePin) verdict() StateVerdict {
+	return StateVerdict{Changed: make([]string, s.Changed), Gone: s.Gone, IgnoredChanged: make([]string, s.IgnoredChanged),
+		IgnoredGone: s.IgnoredGone, Skipped: s.Skipped, SkippedRun: s.SkippedRun, SkippedNow: s.SkippedNow, CallSame: s.CallSame}
+}
+
+// clone is a copy of p that shares nothing with it, nil for nil.
+func (p *TreePin) clone() *TreePin {
+	if p == nil {
+		return nil
+	}
+	c := *p
+	c.State = copyOf(p.State)
+	return &c
+}
+
+// PinKey is where a replay finds a gate's pin: the seq of the green last run
+// it was read for, and the root of the files the gate covers (covers). Both
+// are in the checkpoint (CheckpointGate.LastGreenSeq, RootIn), and stateOf
+// holds both, so a pin needs no gate id, which a learned gate's family words
+// make.
+type PinKey struct {
+	Seq  int64
+	Root string
+}
+
+// PinsOf is cp's tree pins by key, for Point.Pins; nil where cp is nil or was
+// written before the pins (no Stop field). Two gates at one key whose pins
+// differ leave the key out, and a gate the cut omitted keeps no pin, so a
+// replay that needs either reads that gate unpinned (GateState.unpinned) and
+// rebuilds nothing on it.
+func PinsOf(cp *Checkpoint) map[PinKey]TreePin {
+	if cp == nil || cp.Stop == nil {
+		return nil
+	}
+	pins, clash := map[PinKey]TreePin{}, map[PinKey]bool{}
+	for i := range cp.Gates {
+		g := &cp.Gates[i]
+		if g.Tree == nil || g.LastGreenSeq == nil {
+			continue
+		}
+		k := PinKey{Seq: *g.LastGreenSeq, Root: g.RootIn(cp.ProjectRoot)}
+		if had, ok := pins[k]; ok && !samePin(&had, g.Tree) {
+			clash[k] = true
+		}
+		pins[k] = *g.Tree.clone()
+	}
+	for k := range clash {
+		delete(pins, k)
+	}
+	return pins
+}
+
+// Unpinned is whether a gate of s read no pin on a replay from a Stop's pins
+// (GateState.unpinned): the cut omitted it, two pins at its key differ, or
+// its pin holds a word or a count no build writes. Such a replay read no file
+// for that gate, so it rebuilds no line.
+func (s *Snapshot) Unpinned() bool {
+	for i := range s.Gates {
+		if s.Gates[i].unpinned {
+			return true
+		}
+	}
+	return false
+}
+
+// samePin is whether two pins keep the same reading.
+func samePin(a, b *TreePin) bool {
+	return a.Bound == b.Bound && (a.State == nil) == (b.State == nil) && (a.State == nil || *a.State == *b.State)
+}
+
+// pinned is whether pt replays a Stop from its checkpoint's pins (Pins
+// non-nil): stateOf reads each green last run's verdict and bind from its pin,
+// and Tree, State and Listed are not read.
+func (pt *Point) pinned() bool { return pt != nil && pt.Pins != nil }
+
+// pinTo sets f's verdict and bind for its green last run from the pin pt
+// keeps for it at root, and vc from them, as stateOf builds the vouch from a
+// reading; false, f and vc left as they were, where pt keeps none for it or
+// one whose word or counts no build writes.
+func (pt *Point) pinTo(f *fam, root string, unnamed []int64, at int64, vc *vouch) bool {
+	pin, ok := pt.Pins[PinKey{Seq: f.green.Seq, Root: root}]
+	if !ok {
+		return false
+	}
+	b, ok := bindOfWord(pin.Bound)
+	if !ok || pin.State != nil && !pin.State.valid() {
+		return false
+	}
+	f.state, f.bound = nil, b
+	if pin.State != nil {
+		v := pin.State.verdict()
+		f.state = &v
+	}
+	*vc = vouchOf(pt, f.state, f.green, unnamed, at)
+	return true
+}
 
 // vouch is what the check by file state gives bind for one green run's
 // paths that moved against its tree: same, the point's verdict for the run

@@ -206,7 +206,14 @@ var (
 		"practice", "practice.practice_version", "practice.score", "practice.components",
 		"practice.components.gates", "practice.components.claims", "practice.components.spec",
 		"practice.components.integrity", "practice.components.hygiene", "practice.not_applicable",
-		"practice_omitted", "record_green", "written", "written_omitted", "written_unknown", "truncated",
+		"practice_omitted", "record_green", "written", "written_omitted", "written_unknown",
+		// Card RC-8: the Stop's pins, a closed row word, two bits and a keyed
+		// digest of the inferred gate's directory and words, never a word of the
+		// command. The gates' tree pins (counts, a bit and a closed bind word)
+		// sit on the gates array's elements, which keyPaths does not walk.
+		"stop", "stop.row", "stop.inferred", "stop.inferred.argv_digest",
+		"stop.inferred.learned", "stop.inferred.pending", "stop.indexed",
+		"truncated",
 	}
 	// specEventKeys are a spec_event's keys (card SPEC-RULES-STOP1): the
 	// rule's id and its spec file's digest, never a command's text.

@@ -105,6 +105,11 @@ func header(snap Snapshot, now time.Time) Checkpoint {
 	if u := snap.written.unknown; u != "" {
 		rec.WrittenUnknown = &u
 	}
+	if s := snap.stop; s != nil {
+		c := *s
+		c.Inferred = copyOf(s.Inferred)
+		rec.Stop = &c
+	}
 	if sp := snap.Spec; sp != nil {
 		rec.SpecDigest, rec.SpecTrust = copyOf(&sp.Digest), copyOf(&sp.Trust)
 	}
@@ -133,7 +138,9 @@ type projected struct {
 // project is R2 and R3 over the snapshot's lists. The gates' seqs share one
 // array and the claims' slots and the verdicts' seqs one each, so copying is
 // a handful of allocations, not one per pointer; the gates' roots take one
-// more, and only where a gate's root is not the snapshot's.
+// more, and only where a gate's root is not the snapshot's; a gate whose last
+// run is green takes its tree pin, one or two (pinOf), at the Stop's few
+// gates.
 func project(snap Snapshot) projected {
 	p := projected{gates: make([]CheckpointGate, len(snap.Gates)), background: []BackgroundRef{},
 		claims: make([]ClaimVerdict, len(snap.Claims)), spec: make([]CheckpointRuleVerdict, len(snap.SpecVerdicts)),
@@ -155,6 +162,9 @@ func project(snap Snapshot) projected {
 			}
 			roots[i] = g.root
 			p.gates[i].ProjectRoot = &roots[i]
+		}
+		if g.kept {
+			p.gates[i].Tree = pinOf(g.read, g.bound)
 		}
 		if g.State == Backgrounded {
 			p.background = append(p.background, BackgroundRef{Family: g.Family, Seq: s[0]})

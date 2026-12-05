@@ -52,10 +52,30 @@ func writeStory(b *bytes.Buffer, sess Session) {
 		fmt.Fprintf(b, "    last Stop: not read; `rashomon report --session %s` reads it\n", pasteArg(sess.SessionID))
 	case a.Stop == nil:
 		fmt.Fprintln(b, "    last Stop: none recorded for this session")
+	case a.Stop.From == StopFromUnrebuilt || a.Stop.From == StopFromOlder:
+		// Not the Stop's line: say why, then the line read now on its own
+		// row, as beside a rebuilt line (card RC-8).
+		why := "this build cannot rebuild the line it printed"
+		if a.Stop.From == StopFromOlder {
+			why = "the record keeps no readings for that Stop"
+		}
+		fmt.Fprintf(b, "    last Stop: call %d; %s\n", a.Stop.Seq, why)
+		now := a.Stop.ReadNow
+		if now == "" {
+			now = "no state line"
+		}
+		fmt.Fprintf(b, "    read now, not at the Stop: %s\n", now)
 	case a.Stop.Sentence == "":
 		fmt.Fprintf(b, "    last Stop: call %d; it printed no state line\n", a.Stop.Seq)
 	default:
-		fmt.Fprintf(b, "    last Stop: %s (call %d)\n", a.Stop.Sentence, a.Stop.Seq)
+		at := ""
+		if a.Stop.From == StopFromStopNewer {
+			at = "; rebuilt by a newer rashomon"
+		}
+		fmt.Fprintf(b, "    last Stop: %s (call %d%s)\n", a.Stop.Sentence, a.Stop.Seq, at)
+		if a.Stop.ReadNow != "" {
+			fmt.Fprintf(b, "    read now, not at the Stop: %s\n", a.Stop.ReadNow)
+		}
 	}
 	fmt.Fprintf(b, "    record: %d executions; %s\n", sess.Executions.Recorded, callOutcomes(sess))
 	if a != nil && a.Stop != nil {

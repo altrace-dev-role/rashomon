@@ -83,7 +83,8 @@ func TestVER11b_GateStateKeysAndTypes(t *testing.T) {
 
 // TestVER52b_SnapshotKeysAreTheVerifyJSONList pins `verify --json`'s keys and every
 // nested shape against archive 20.2.14's golden, the checkpoint's keys
-// (schema-5 header, six *_omitted counts), and the closed lists.
+// (schema-5 header, six *_omitted counts), the Stop's pins and the gates'
+// tree pins (card RC-8), and the closed lists.
 func TestVER52b_SnapshotKeysAreTheVerifyJSONList(t *testing.T) {
 	for _, c := range []struct {
 		v    any
@@ -100,7 +101,9 @@ func TestVER52b_SnapshotKeysAreTheVerifyJSONList(t *testing.T) {
 		{PracticeComponents{}, []string{"gates", "claims", "spec", "integrity", "hygiene"}},
 		{Subtasks{}, []string{"boundaries", "reason", "items"}},
 		{Subtask{}, []string{"ref", "from_seq", "to_seq", "ambiguous", "record_green"}},
-		{CheckpointGate{}, []string{"gate", "kind", "source", "required", "state", "reason", "last_run_seq", "last_green_seq", "last_write_seq", "writes_since_green", "unknown_target_writes", "project_root"}},
+		{CheckpointGate{}, []string{"gate", "kind", "source", "required", "state", "reason", "last_run_seq", "last_green_seq", "last_write_seq", "writes_since_green", "unknown_target_writes", "project_root", "tree"}},
+		{TreePin{}, []string{"state", "bound"}},
+		{StatePin{}, []string{"changed", "gone", "ignored_changed", "ignored_gone", "skipped", "skipped_run", "skipped_now", "call_same"}},
 		{BackgroundRef{}, []string{"family", "task_ref", "seq"}},
 		{CheckpointRuleVerdict{}, []string{"rule", "kind", "verdict", "seqs"}},
 		{Checkpoint{}, []string{
@@ -108,8 +111,10 @@ func TestVER52b_SnapshotKeysAreTheVerifyJSONList(t *testing.T) {
 			"point", "point_seq", "point_tool_use_id", "task_ref", "verify_version", "rules_version",
 			"spec_digest", "spec_trust", "recording", "project_root", "gates", "gates_omitted",
 			"claims", "claims_omitted", "spec_verdicts", "spec_verdicts_omitted", "integrity", "integrity_omitted",
-			"background_in_flight", "background_omitted", "practice", "practice_omitted", "record_green", "written", "written_omitted", "written_unknown", "truncated",
+			"background_in_flight", "background_omitted", "practice", "practice_omitted", "record_green", "written", "written_omitted", "written_unknown", "stop", "truncated",
 		}},
+		{StopPins{}, []string{"row", "inferred", "indexed"}},
+		{InferredPin{}, []string{"argv_digest", "learned", "pending"}},
 	} {
 		if got := jsonKeys(c.v); !slices.Equal(got, c.want) {
 			t.Errorf("%T keys\n got %q\nwant %q", c.v, got, c.want)
