@@ -156,6 +156,13 @@ func schemaVocabularies(t *testing.T) []vocabulary {
 		{"state", []enumRow{
 			{"/$defs/coverage/properties/state", "store.State*", []string{store.StateVerified, store.StateUnverified}, false},
 			{"/$defs/verify/properties/gates/items/properties/state", "verify.States", wordsOf(verify.States), false},
+			// A gate's tree pin keeps its counts under the same key
+			// (verify.TreePin.State, a StatePin): an object, which publishes no
+			// word. The empty list holds it to that: an enum added there
+			// offers a word no list can emit, and fails until one is named.
+			// Never null: the field is omitempty, the object or no key.
+			{"/$defs/verify/properties/gates/items/properties/tree/properties/state",
+				"verify.StatePin, counts and one bit with no word list", nil, false},
 		}},
 		{"call_state", []enumRow{
 			// Null where callState (internal/hook/treestate.go) cannot
