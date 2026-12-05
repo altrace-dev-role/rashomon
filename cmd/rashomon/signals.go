@@ -11,11 +11,15 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/safe"
 )
 
-// signalGate is how watch and consent answer SIGINT and SIGHUP (Technical
-// spec 7.2.3 steps 5 and 6). Until hold, a signal ends the command at once
-// with exit 1: nothing has been written, so there is nothing to finish. From
-// hold on, a signal is kept rather than acted on, so the writes either all
-// land or are all undone; the command reports it after they have.
+// signalGate is how watch and consent answer SIGINT, SIGHUP and SIGTERM
+// (Technical spec 7.2.3 steps 5 and 6). Until hold, a signal ends the
+// command at once with exit 1: nothing has been written, so there is nothing
+// to finish. From hold on, a signal is kept rather than acted on, so the
+// writes either all land or are all undone; the command reports it after
+// they have. SIGTERM is among them because it is what timeout, a CI runner
+// or a closing multiplexer sends, and left to its default it would end the
+// command between two writes. SIGQUIT is not: its default stack dump is how
+// a hung Go program is looked into, and holding it would take that away.
 //
 // The process exits while the gate's lock is held, so a hold racing the
 // signal either happens before it, and the signal is kept, or never returns.
@@ -31,7 +35,7 @@ type signalGate struct {
 
 func startSignalGate(stderr io.Writer) *signalGate {
 	g := &signalGate{ch: make(chan os.Signal, 2), done: make(chan struct{}), stderr: stderr}
-	signal.Notify(g.ch, os.Interrupt, syscall.SIGHUP)
+	signal.Notify(g.ch, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
 	// A loop that panics hands the signals back to their default action
 	// rather than leaving them caught with nothing reading them, which
 	// would make watch deaf to ^C for the rest of its run.

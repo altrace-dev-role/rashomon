@@ -123,6 +123,9 @@ const obligationSourceSpec = "spec"
 // today (the session fold's ledgerType has no writer); the first commit that
 // writes one carries this field's no_pass_since row in the inventory
 // (internal/disclose), as ruling 64 of 12-02 asks.
+//
+// Req is the requirement's id (steer.ReqID) on a row of SourceRequirement,
+// and empty, omitted from the JSON, on every other row (W-M3.4).
 type Obligation struct {
 	ID          string          `json:"id"`
 	Scope       string          `json:"scope"`
@@ -132,6 +135,7 @@ type Obligation struct {
 	Evidence    []int64         `json:"evidence"`
 	Unit        string          `json:"unit,omitempty"`
 	NoPassSince bool            `json:"no_pass_since,omitempty"`
+	Req         string          `json:"req,omitempty"`
 }
 
 // ledgerOf is the ledger at snap's point: the gates' rows over c, the

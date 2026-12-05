@@ -2,6 +2,7 @@ package episode
 
 import (
 	"path"
+	"path/filepath"
 	"strings"
 	"unicode"
 )
@@ -79,13 +80,22 @@ func setup(w string) bool {
 // commandSig is a command's program and verb: the program is the base name of
 // the first word of the first segment that does the work (after setup
 // segments, variable assignments and wrappers); the verb is up to two
-// word-shaped arguments after it, flags passed over, stopping at the first
-// argument that is not word-shaped (a path, a number, a pattern).
+// word-shaped arguments after it, stopping at the first argument that is not
+// word-shaped (a path, a pattern) and, once a verb word is read, at the first
+// flag: what follows a flag may be its value (go test -run TestFoo, cargo
+// test --package core_lib), which would make one act two kinds of act.
+//
+// Flags in front of the first verb word are passed over one word at a time,
+// and a number right after one is the flag's value (make -j 8 test). A
+// leading flag's word value cannot be told from a verb word without knowing
+// the tool, so it is still read as one (kubectl -n prod get pods -> "prod
+// get", pytest -k login -> "login"); the replay benchmark measures how often.
 //
 //	"cd web && npx jest src/a.test.ts"  -> "npx", "jest"
 //	"python -m pytest -q tests/"         -> "python", "pytest"
 //	"terraform plan -out=x"              -> "terraform", "plan"
 //	"npm run build"                      -> "npm", "run build"
+//	"go test -run TestFoo ./pkg/a"       -> "go", "test"
 func commandSig(cmd string) (program, verb string) {
 	for _, seg := range segments(cmd) {
 		words := unwrap(grammar(fields(seg)))
@@ -94,14 +104,24 @@ func commandSig(cmd string) (program, verb string) {
 		}
 		program = path.Base(words[0])
 		var verbs []string
+		flag := false // the word before is a flag in front of the verb
 		for _, w := range words[1:] {
 			if strings.HasPrefix(w, "-") {
+				if len(verbs) > 0 {
+					break
+				}
+				flag = true
+				continue
+			}
+			if flag && isNumber(w) {
+				flag = false
 				continue
 			}
 			if !wordShaped(w) || len(verbs) == 2 {
 				break
 			}
 			verbs = append(verbs, w)
+			flag = false
 		}
 		return program, strings.Join(verbs, " ")
 	}
@@ -266,15 +286,61 @@ func wordShaped(w string) bool {
 	return w != ""
 }
 
+// cmdPath is a word of a command that looks like a path, and the directory
+// the shell reads it in: the call's working directory, or where a cd before
+// it in the same command line went.
+type cmdPath struct {
+	word, dir string
+}
+
 // pathWords are the words of a command that look like paths: they hold a
 // separator or end in a file extension. A word that names a part of a file
 // (file::name) is the file, and a pattern for everything below a directory
 // (dir/...) is the directory, so a run narrowed to one test or one package
 // lies inside the run it narrows.
-func pathWords(cmd string) []string {
-	var out []string
-	for _, seg := range segments(cmd) {
-		for _, w := range fields(seg) {
+//
+// Some words have a path's shape and name no file in the repository, and are
+// passed over: a URL or an address (://, @), the target of a redirection
+// (> out.log, 2>err.log), and every line of a here-document's body. A cd or
+// pushd moves dir for the segments after it; one to a directory that cannot
+// be read from the command (cd -, cd ~, cd $DIR) ends the words, since what
+// follows is read in an unknown place. Whether a word that is left is a path
+// is for the session to say (session.admits).
+func pathWords(cmd, dir string) []cmdPath {
+	var out []cmdPath
+	for _, seg := range segments(heredocHead(cmd)) {
+		words := fields(seg)
+		if g := grammar(words); len(g) > 0 && (g[0] == "cd" || g[0] == "pushd") {
+			to := ""
+			for _, w := range g[1:] {
+				if !strings.HasPrefix(w, "-") {
+					to = w
+					break
+				}
+			}
+			if to == "" || strings.HasPrefix(to, "~") || strings.ContainsAny(to, "$`") {
+				return out
+			}
+			if path.IsAbs(filepath.ToSlash(to)) {
+				dir = to
+			} else {
+				dir = path.Join(filepath.ToSlash(dir), filepath.ToSlash(to))
+			}
+			continue
+		}
+		target := false
+		for _, w := range words {
+			if target {
+				target = false
+				continue
+			}
+			if op, glued := redirection(w); op {
+				target = glued == ""
+				continue
+			}
+			if strings.Contains(w, "://") || strings.Contains(w, "@") {
+				continue
+			}
 			if strings.HasPrefix(w, "-") {
 				if i := strings.IndexByte(w, '='); i > 0 {
 					w = w[i+1:]
@@ -290,11 +356,46 @@ func pathWords(cmd string) []string {
 			}
 			w = strings.TrimSuffix(w, "/...")
 			if strings.Contains(w, "/") || hasExt(w) {
-				out = append(out, w)
+				out = append(out, cmdPath{word: w, dir: dir})
 			}
 		}
 	}
 	return out
+}
+
+// redirection is whether a word is a redirection operator (>, >>, 2>, &>,
+// <, <<), and the target written against it (>out.log), "" when the target
+// is the next word.
+func redirection(w string) (op bool, glued string) {
+	r := strings.TrimLeft(w, "0123456789&")
+	if r == "" || r[0] != '>' && r[0] != '<' {
+		return false, ""
+	}
+	return true, strings.TrimLeft(r, "<>|&")
+}
+
+// heredocHead is a command line up to the end of the line that opens a
+// here-document (<<EOF, <<'EOF', <<-EOF): the lines after it are the
+// document's body, text fed to the command rather than words of it, until
+// the delimiter, and are dropped whole along with whatever follows them.
+func heredocHead(cmd string) string {
+	var quote rune
+	open := false
+	for i, r := range cmd {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '\'' || r == '"':
+			quote = r
+		case r == '<' && strings.HasPrefix(cmd[i:], "<<") && !strings.HasPrefix(cmd[i:], "<<<") && (i == 0 || cmd[i-1] != '<'):
+			open = true
+		case r == '\n' && open:
+			return cmd[:i]
+		}
+	}
+	return cmd
 }
 
 func hasExt(w string) bool {

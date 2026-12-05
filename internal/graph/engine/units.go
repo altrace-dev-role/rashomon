@@ -134,12 +134,14 @@ func Units(g Reader, c corpus, target, rest []string, weights map[string]float64
 	for _, t := range rest {
 		R[t] = true
 	}
-	claims := map[string]*unitClaim{}
-	for u := range c.unitID {
-		claims[u] = newClaim(u, T)
+	claims := map[graph.ID]*unitClaim{}
+	for u, ids := range c.unitsAt {
+		for _, id := range ids {
+			claims[id] = newClaim(u, T)
+		}
 	}
 	for i, n := range c.nodes {
-		cl := claims[c.units[i]]
+		cl := claims[c.unitIDs[i]]
 		if cl == nil {
 			continue
 		}
@@ -154,7 +156,7 @@ func Units(g Reader, c corpus, target, rest []string, weights map[string]float64
 	head := target[len(target)-1]
 	var picks []UnitPick
 	alone := ""
-	for _, cl := range claims {
+	for id, cl := range claims {
 		if len(cl.covered) == 0 {
 			continue
 		}
@@ -164,7 +166,7 @@ func Units(g Reader, c corpus, target, rest []string, weights map[string]float64
 			}
 			continue
 		}
-		picks = append(picks, cl.pick(c.unitID[cl.path], of, weights))
+		picks = append(picks, cl.pick(id, of, weights))
 	}
 	if known(head) && !anyCovers(picks, head) {
 		if alone != "" {
@@ -180,7 +182,10 @@ func Units(g Reader, c corpus, target, rest []string, weights map[string]float64
 		if a.Covered != b.Covered {
 			return a.Covered > b.Covered
 		}
-		return a.Path < b.Path
+		if a.Path != b.Path {
+			return a.Path < b.Path
+		}
+		return a.ID < b.ID
 	})
 	return settle(g, c, picks, len(T) == 1)
 }
@@ -401,15 +406,15 @@ func sameTokens(picks []UnitPick) bool {
 // calledUnit is the index of the one tied unit that another tied unit
 // calls, references or may call and that calls none of them, or -1.
 func calledUnit(g Reader, c corpus, tied []UnitPick) int {
-	members := map[string][]graph.ID{}
+	members := map[graph.ID][]graph.ID{}
 	for i, n := range c.nodes {
-		members[c.units[i]] = append(members[c.units[i]], n.ID)
+		members[c.unitIDs[i]] = append(members[c.unitIDs[i]], n.ID)
 	}
 	owner := map[graph.ID]int{}
 	for i, p := range tied {
 		targets := p.Nodes
 		if len(targets) == 0 {
-			targets = members[p.Path]
+			targets = members[p.ID]
 		}
 		for _, id := range targets {
 			owner[id] = i
@@ -417,7 +422,7 @@ func calledUnit(g Reader, c corpus, tied []UnitPick) int {
 	}
 	in, out := make([]int, len(tied)), make([]int, len(tied))
 	for i, p := range tied {
-		for _, src := range members[p.Path] {
+		for _, src := range members[p.ID] {
 			for _, e := range g.Out(src, c.rev, graph.Calls, graph.MayCall, graph.References) {
 				if j, ok := owner[e.Dst]; ok && j != i {
 					out[i]++

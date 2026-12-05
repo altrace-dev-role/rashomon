@@ -121,6 +121,7 @@ func (r Roles) Found() bool { return r.Unit != "" }
 func FindRoles(g Reader, c corpus, rows []ScopeRow, weights map[string]float64, frame Frame, named Named, prompt []string, outside func(graph.ID) bool) Roles {
 	r := Roles{Frame: frame, Named: named}
 	r.resolve(g, c, prompt, weights)
+	r.refuseUnsettled(c)
 	if len(r.Picks) == 0 || r.Picks[0].Refused != "" {
 		r.Knowledge, r.KnowledgeVia = leadKnowledge(named.Knowledge, nil, nil, "")
 		return r
@@ -201,7 +202,7 @@ func (r *Roles) resolve(g Reader, c corpus, prompt []string, weights map[string]
 		u, byName = r.recordUnitNamed(c, prompt), true
 	}
 	if u != "" {
-		pick := UnitPick{ID: c.unitID[u], Path: u, Class: ClassNamed, Covered: 1, Of: 1, Callable: true, Precision: 1}
+		pick := UnitPick{Path: u, Class: ClassNamed, Covered: 1, Of: 1, Callable: true, Precision: 1}
 		by := ""
 		for _, k := range named.Knowledge {
 			if by == "" && slices.Contains(c.evidenceUnits(g, k), u) {
@@ -209,6 +210,7 @@ func (r *Roles) resolve(g Reader, c corpus, prompt []string, weights map[string]
 			}
 			pick.Nodes = append(pick.Nodes, c.evidenceIn(g, k, u)...)
 		}
+		pick.ID = c.unitIDAt(u, pick.Nodes...)
 		r.Picks, r.Why = []UnitPick{pick}, "named '"+by+"' applies to "+u
 		if over != "" {
 			r.Why += " over " + over
@@ -305,7 +307,7 @@ func (r Roles) anchor(g Reader, c corpus, prompt []string, weights map[string]fl
 // namedPick is the claim a named word makes: whole, callable, on the
 // word's node.
 func namedPick(c corpus, n Named) UnitPick {
-	p := UnitPick{ID: c.unitID[n.Unit], Path: n.Unit, Class: ClassNamed, Covered: 1, Of: 1, Callable: true, Precision: 1, Tokens: Tokens(namedWord(n).Word)}
+	p := UnitPick{ID: c.unitIDAt(n.Unit, n.Node), Path: n.Unit, Class: ClassNamed, Covered: 1, Of: 1, Callable: true, Precision: 1, Tokens: Tokens(namedWord(n).Word)}
 	if n.Node != "" {
 		p.Nodes = []graph.ID{n.Node}
 	}

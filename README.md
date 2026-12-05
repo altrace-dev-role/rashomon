@@ -452,7 +452,7 @@ installed command for a POSIX shell.
 Issues and pull requests are welcome; `main` changes only through a pull
 request with CI green. Report security issues through
 [private vulnerability reporting](https://github.com/altrace-dev-role/rashomon/security/advisories/new),
-not a public issue; see [SECURITY.md](SECURITY.md). Chat: [Discord](https://discord.gg/Qg3hybAHpU).
+not a public issue; see [SECURITY.md](SECURITY.md). Chat: [Discord](https://discord.gg/WG4MjsbNA).
 
 ## License
 

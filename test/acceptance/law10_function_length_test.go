@@ -62,10 +62,13 @@ var overLimit = map[string]int{
 // 2852751a grew main.go 897 to 900 with graph sync's hook entry. The
 // Law 10 card of full run 1: 900 to 884, statusRecap to status_recap.go,
 // one file per status section as status_store.go and status_recording.go.
+// FindPlugin's settings layers, merged onto that: main.go 884 to 875 and
+// watch.go 530 to 526, their own reads of the user settings gone
+// (pluginLocations is in pluginlocations.go).
 var filesOverLimit = map[string]int{
-	"cmd/rashomon/main.go":    884,
+	"cmd/rashomon/main.go":    875,
 	"internal/store/store.go": 547,
-	"cmd/rashomon/watch.go":   530,
+	"cmd/rashomon/watch.go":   526,
 }
 
 // codeLines counts the lines strictly between lbrace and rbrace (1-indexed,

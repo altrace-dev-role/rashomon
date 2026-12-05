@@ -44,9 +44,11 @@ const tempTries = 100
 // and max, which matches regfile.ErrOverCap, and the replace is refused
 // with that error even when write drops it and returns nil. No value of max
 // is unlimited: max 0 permits an empty file, and a negative max refuses
-// every replace. A failure or a refusal at any step removes the temporary
-// file and leaves name as it was. The error names the target, the root's
-// path joined with name, on one line.
+// every replace. The temporary's bytes are synced before the rename, so a
+// crash after the rename cannot leave name holding a part. A failure or a
+// refusal at any step, the sync's included, removes the temporary file and
+// leaves name as it was. The error names the target, the root's path joined
+// with name, on one line.
 func ReplaceFile(r *os.Root, name string, perm fs.FileMode, max int64, write func(io.Writer) error) error {
 	if err := replace(r, name, perm, max, write); err != nil {
 		return fmt.Errorf("%s: %w", filepath.Join(r.Name(), name), err)
@@ -69,6 +71,11 @@ func replace(r *os.Root, name string, perm fs.FileMode, max int64, write func(io
 		r.Remove(tmp) //nolint:errcheck // best effort: the write's error is the one to report
 		return err
 	}
+	if err := syncFile(f); err != nil {
+		f.Close()     //nolint:errcheck // the sync failed; the temp is removed
+		r.Remove(tmp) //nolint:errcheck // best effort: the sync's error is the one to report
+		return err
+	}
 	if err := f.Close(); err != nil {
 		r.Remove(tmp) //nolint:errcheck // best effort: the close's error is the one to report
 		return err
@@ -79,6 +86,10 @@ func replace(r *os.Root, name string, perm fs.FileMode, max int64, write func(io
 	}
 	return nil
 }
+
+// syncFile is the step that syncs the temporary's bytes before the rename;
+// a variable so a test can see it run and make it fail.
+var syncFile = (*os.File).Sync
 
 // capWriter is the writer replace hands write: the temporary file, held to
 // max bytes. asked counts every byte asked of it, a refused Write's

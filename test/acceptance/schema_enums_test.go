@@ -8,6 +8,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
 // The closed vocabularies docs/store-schema.json publishes on the records,
@@ -74,6 +75,7 @@ func schemaVocabularies(t *testing.T) []vocabulary {
 			{"/$defs/terminal/properties/reason", "terminalReasons (the terminal writers)", terminal, true},
 			{"/$defs/spec_event/properties/reason", "store.SpecEventReasons()", store.SpecEventReasons(), false},
 			{"/$defs/unitbrief_miss/properties/reason", "store.UnitBriefMissReasons()", store.UnitBriefMissReasons(), false},
+			{"/$defs/verify/properties/gates/items/properties/reason", "verify.Reasons", wordsOf(verify.Reasons), false},
 		}},
 		{"report_reason", []enumRow{
 			{"/$defs/report_reason", "report.Reasons()", report.Reasons(), false},
@@ -92,6 +94,7 @@ func schemaVocabularies(t *testing.T) []vocabulary {
 			{"/$defs/unitbrief_miss/properties/type", "store.TypeUnitBriefMiss", []string{store.TypeUnitBriefMiss}, false},
 			{"/$defs/conflict_check/properties/type", "store.TypeConflictCheck", []string{store.TypeConflictCheck}, false},
 			{"/$defs/outcome_join/properties/type", "store.TypeOutcomeJoin", []string{store.TypeOutcomeJoin}, false},
+			{"/$defs/verify/properties/type", "store.TypeVerify", []string{store.TypeVerify}, false},
 		}},
 		{"outcome", []enumRow{
 			{"/$defs/execution/properties/outcome", "store.Exec*",
@@ -134,6 +137,8 @@ func schemaVocabularies(t *testing.T) []vocabulary {
 				eventVersions(t, store.TypeConflictCheck), false},
 			{"/$defs/outcome_join/properties/schema_version", "store.AcceptsKind's EventSchemaVersion for outcome_join",
 				eventVersions(t, store.TypeOutcomeJoin), false},
+			{"/$defs/verify/properties/schema_version", "store.AcceptsKind's EventSchemaVersion for verify",
+				eventVersions(t, store.TypeVerify), false},
 		}},
 		{"then", []enumRow{
 			{"/$defs/then_check/properties/then", "store.Then*", []string{store.ThenYes, store.ThenNo, store.ThenMaybe}, false},
@@ -150,6 +155,7 @@ func schemaVocabularies(t *testing.T) []vocabulary {
 		}},
 		{"state", []enumRow{
 			{"/$defs/coverage/properties/state", "store.State*", []string{store.StateVerified, store.StateUnverified}, false},
+			{"/$defs/verify/properties/gates/items/properties/state", "verify.States", wordsOf(verify.States), false},
 		}},
 		{"call_state", []enumRow{
 			// Null where callState (internal/hook/treestate.go) cannot
@@ -184,6 +190,15 @@ func acceptedVersions(t *testing.T, kind string) []string {
 			kind, got, bound)
 	}
 	return got
+}
+
+// wordsOf is a closed list of string-typed words as strings.
+func wordsOf[S ~string](words []S) []string {
+	out := make([]string, len(words))
+	for i, w := range words {
+		out[i] = string(w)
+	}
+	return out
 }
 
 // eventVersions is every schema_version store.AcceptsKind reads for an

@@ -354,6 +354,7 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	// (TREEGATE1).
 	wrapper := shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass)
 	p.takeRunTable(&rec, &pl, s.RunnerDigest != nil, wrapper, p.scopeV5)
+	fillEditMarks(&rec, p.st, pl.HookEventName, pl.ToolName, pl.ToolInput)
 	// The record-scope gate, then the caps, as on the declaration path
 	// (store.GateExecution; REC-52).
 	store.GateExecution(&rec, scope)

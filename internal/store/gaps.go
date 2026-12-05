@@ -55,7 +55,10 @@ func (w window) openAbove() bool { return w.toMS == math.MaxInt64 }
 // The records sharing a tool_use_id leave together -- declaration, execution
 // and terminal. Removing by timestamp alone can split a set that straddles the
 // instant, and a declaration left without its terminal reads exactly like a
-// handler that was killed.
+// handler that was killed. A record with no tool_use_id -- a checkpoint, a
+// plan_check, a spec_event -- belongs to no call and leaves by its own
+// instant alone: grouped by its empty id, one such record in the window would
+// take every other one in the run with it, past either bound.
 func (s *Store) ForgetWindow(from, to *time.Time, now time.Time) ([]Gap, error) {
 	w := newWindow(from, to)
 	return s.forgetEach(func(dir string) (*Gap, error) { return s.forgetRun(dir, w, now) })
@@ -182,7 +185,10 @@ func (s *Store) forgetRun(dir string, w window, now time.Time) (*Gap, error) {
 	records, spillPath, recLines, spillLines := rl.records, rl.spillPath, rl.rec, rl.spill
 
 	// Plan: every tool_use_id with any record in the window, from either file.
+	// The empty id names no call and is never doomed; a record without one is
+	// decided by its own instant in keep.
 	doomed := map[string]bool{}
+	inWindow := false
 	sessionID := ""
 	for _, line := range append(append([][]byte{}, recLines...), spillLines...) {
 		var h lineHead
@@ -192,11 +198,15 @@ func (s *Store) forgetRun(dir string, w window, now time.Time) (*Gap, error) {
 		if sessionID == "" {
 			sessionID = h.SessionID
 		}
-		if w.holds(h.RecordedAtMS) {
+		if !w.holds(h.RecordedAtMS) {
+			continue
+		}
+		inWindow = true
+		if h.ToolUseID != "" {
 			doomed[h.ToolUseID] = true
 		}
 	}
-	if len(doomed) == 0 {
+	if !inWindow {
 		return nil, nil
 	}
 	// The earliest instant actually removed, which is what the gap's own span
@@ -208,7 +218,10 @@ func (s *Store) forgetRun(dir string, w window, now time.Time) (*Gap, error) {
 		var h lineHead
 		// A line that does not parse is kept: forget removes what it can
 		// identify, and never widens into "remove whatever is here".
-		if json.Unmarshal(line, &h) != nil || !doomed[h.ToolUseID] {
+		if json.Unmarshal(line, &h) != nil {
+			return true
+		}
+		if !doomed[h.ToolUseID] && !(h.ToolUseID == "" && w.holds(h.RecordedAtMS)) {
 			return true
 		}
 		if h.RecordedAtMS < earliest {
@@ -259,17 +272,6 @@ func (s *Store) forgetRun(dir string, w window, now time.Time) (*Gap, error) {
 	}
 	s.dropTables(dir, doomed)
 	return &g, nil
-}
-
-func partition(lines [][]byte, keep func([]byte) bool) (kept [][]byte, removed int) {
-	for _, line := range lines {
-		if keep(line) {
-			kept = append(kept, line)
-		} else {
-			removed++
-		}
-	}
-	return kept, removed
 }
 
 // readLines reads every non-empty line of an open file from its start. A nil
@@ -398,20 +400,6 @@ func rewriteSpill(path string, snapshot, kept [][]byte) error {
 	return rewrite(f, out)
 }
 
-// countedLines is the multiset of lines in snapshot and not in kept, which
-// partition took from snapshot in order. It holds at most len(snapshot)
-// keys.
-func countedLines(snapshot, kept [][]byte) map[string]int {
-	counted := make(map[string]int, len(snapshot)-len(kept))
-	for _, line := range snapshot {
-		counted[string(line)]++
-	}
-	for _, line := range kept {
-		counted[string(line)]--
-	}
-	return counted
-}
-
 // ErrNotAHostname is a host-scoped forget's refusal of a value that names no
 // host: a path, a credential, whitespace inside, or nothing left once a scheme
 // and a port are removed. host.Canonical refuses it, so no record can match
@@ -419,14 +407,15 @@ func countedLines(snapshot, kept [][]byte) map[string]int {
 // carry the value, which may hold a credential.
 var ErrNotAHostname = errors.New("store: forget --host: the value is not a hostname")
 
-// declHead is what a host-scoped forget needs from a record: the join key and
-// the hostnames a declaration named.
+// declHead is what a host-scoped forget needs from a record: the join key,
+// the hostnames a declaration named, and when it was recorded.
 type declHead struct {
-	Type      string   `json:"type"`
-	ToolUseID string   `json:"tool_use_id"`
-	SessionID string   `json:"session_id"`
-	Hosts     []string `json:"hosts"`
-	SSHHosts  []string `json:"ssh_hosts"`
+	Type         string   `json:"type"`
+	RecordedAtMS int64    `json:"recorded_at_unix_ms"`
+	ToolUseID    string   `json:"tool_use_id"`
+	SessionID    string   `json:"session_id"`
+	Hosts        []string `json:"hosts"`
+	SSHHosts     []string `json:"ssh_hosts"`
 }
 
 // ForgetHost removes every record of every call that NAMED the given host,
@@ -558,8 +547,10 @@ func (s *Store) forgetHostInRun(dir, name string, now time.Time) (*Gap, error) {
 	// Plan: every tool_use_id whose DECLARATION named the host. Only a
 	// declaration carries hostnames, so only a declaration can nominate a call
 	// for removal; its execution and terminal follow it out by id, exactly as
-	// they do for a window forget.
+	// they do for a window forget. The empty id names no call and is never
+	// doomed: a declaration without one leaves alone, decided in keep.
 	doomed := map[string]bool{}
+	named := false
 	sessionID := ""
 	for _, line := range append(append([][]byte{}, recLines...), spillLines...) {
 		var h declHead
@@ -569,21 +560,25 @@ func (s *Store) forgetHostInRun(dir, name string, now time.Time) (*Gap, error) {
 		if sessionID == "" {
 			sessionID = h.SessionID
 		}
-		if h.Type != TypeDeclaration {
+		if h.Type != TypeDeclaration || !namesHost(h, name) {
 			continue
 		}
-		if namesHost(h, name) {
+		named = true
+		if h.ToolUseID != "" {
 			doomed[h.ToolUseID] = true
 		}
 	}
-	if len(doomed) == 0 {
+	if !named {
 		return nil, nil
 	}
 
 	earliest, latest := int64(math.MaxInt64), int64(math.MinInt64)
 	keep := func(line []byte) bool {
-		var h lineHead
-		if json.Unmarshal(line, &h) != nil || !doomed[h.ToolUseID] {
+		var h declHead
+		if json.Unmarshal(line, &h) != nil {
+			return true
+		}
+		if !doomed[h.ToolUseID] && !(h.ToolUseID == "" && h.Type == TypeDeclaration && namesHost(h, name)) {
 			return true
 		}
 		if h.RecordedAtMS < earliest {
