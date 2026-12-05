@@ -280,18 +280,24 @@ func ovStopPart(s *Session) ovRecording {
 		return ovRecording{mark: "?", head: "LAST STOP NOT READ", body: "The last Stop was not read here, so no gate state is shown."}
 	case a.Stop == nil:
 		return ovRecording{mark: "?", head: "NO STOP RECORDED", body: "No Stop was recorded for this session, so no gate state was read."}
+	case a.Stop.Incomplete:
+		// Ruling 107, keyed on the Stop's stored recording: a replay may
+		// read the gates after the outcome landed, so neither the row nor
+		// the gate list says what that Stop read (row T80 case 2).
+		return ovRecording{mark: "!", head: ovHeadNotVerified, body: ovIncompleteLine}
 	case a.Stop.From == StopFromUnrebuilt:
 		// Fails closed: the gates are read now, so no heading rests on them.
-		return ovRecording{mark: "!", head: ovHeadNotVerified, body: ovStopBody(a)}
-	case a.Stop.Row == "verified": // verify.RowVerified; report does not import verify
+		return ovRecording{mark: "!", head: ovHeadNotVerified, body: ovStopBody(a) + ovMarkerSays(a)}
+	case a.Stop.Row == "verified" && !ovReposShown(a): // verify.RowVerified; report does not import verify
+		// A repository the record names beside a verified row fails closed.
 		return ovRecording{mark: "✓", head: "GATES GREEN AFTER THE LAST EDIT", body: ovStopBody(a)}
 	case ovNoEditQuiet(s):
 		return ovRecording{mark: "–", head: ovHeadNoEdit, body: ovStopBody(a)}
 	case len(a.Gates) == 0:
 		return ovRecording{mark: "!", head: ovHeadNotVerified,
-			body: "Rashomon cannot confirm the final work: no verification gate (a test, build or lint command whose result settles a check) is known for this project."}
+			body: "Rashomon cannot confirm the final work: no verification gate (a test, build or lint command whose result settles a check) is known for this project." + ovMarkerSays(a)}
 	}
-	return ovRecording{mark: "!", head: ovHeadNotVerified, body: ovStopBody(a)}
+	return ovRecording{mark: "!", head: ovHeadNotVerified, body: ovStopBody(a) + ovMarkerSays(a)}
 }
 
 // ovStopBody is the last Stop's line, the gates right after the line they
@@ -313,6 +319,11 @@ func ovStopBody(a *Autosteer) string {
 func ovNoEditQuiet(s *Session) bool {
 	a := s.Autosteer
 	if a == nil || a.Stop == nil || (a.Stop.Row != "" && a.Stop.Row != "ran_only") {
+		return false
+	}
+	// A repository the record names, or a written field that holds the flag
+	// false, is carried from an earlier turn (rulings 88 to 90, T53).
+	if ovReposShown(a) || a.Repos != nil && a.Repos.Open {
 		return false
 	}
 	if f := ovCountFindings(a.Findings); f.n > f.resolved {

@@ -96,12 +96,17 @@ func openFormFalse(cp Checkpoint) []string {
 	return bad
 }
 
-// s1Pins runs the three pins over r's Stop snapshot and its checkpoint.
+// s1Pins runs the pins over r's Stop snapshot and its checkpoint: the
+// director's, its widening to every repository the box names (commit 2b),
+// the manager's and the partition.
 func s1Pins(t *testing.T, r *store.Run, snap Snapshot, c *classified) Checkpoint {
 	t.Helper()
 	cp := Cut(snap, time.Time{})
 	if bad := openFormFalse(cp); len(bad) > 0 {
 		t.Errorf("director's pin: the open form would be false: %v", bad)
+	}
+	if bad := nvOpenFormFalse(cp); len(bad) > 0 {
+		t.Errorf("the box's pin: the open form would be false: %v", bad)
 	}
 	// The manager's pin: every root is a project key a call row at or before
 	// the point keeps (ruling 40: nothing is found by a new read of the disk).

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
 // The previous session (card REPORT1b): the project's newest checkpoint that
@@ -63,8 +64,13 @@ type Last struct {
 	// NotGreen is the required gates whose state is not green; NotGreenAtLeast
 	// is set when the checkpoint cut gates (GatesOmitted) and kept none
 	// green, so that non-green ones may have been cut with them.
-	NotGreen            int
-	NotGreenAtLeast     bool
+	NotGreen        int
+	NotGreenAtLeast bool
+	// NotVerified is how many repositories the record does not show
+	// verified (verify.NotVerifiedOf over the keys it reads, commit 2b), and
+	// NotVerifiedAtLeast whether that number is a floor (ruling 88).
+	NotVerified         int
+	NotVerifiedAtLeast  bool
 	IntegrityUnresolved bool
 	NoRequired          bool
 	// SpecTrust and SpecDigest are the spec's trust and compiled digest at
@@ -117,13 +123,24 @@ type decodeHeadT struct {
 	GatesOmitted     int     `json:"gates_omitted"`
 	IntegrityOmitted int     `json:"integrity_omitted"`
 	Gates            []struct {
-		Gate     string `json:"gate"`
-		Required bool   `json:"required"`
-		State    string `json:"state"`
+		Gate             string  `json:"gate"`
+		Required         bool    `json:"required"`
+		State            string  `json:"state"`
+		Reason           string  `json:"reason"`
+		LastRunSeq       *int64  `json:"last_run_seq"`
+		LastWriteSeq     *int64  `json:"last_write_seq"`
+		WritesSinceGreen int     `json:"writes_since_green"`
+		UnknownTarget    int     `json:"unknown_target_writes"`
+		ProjectRoot      *string `json:"project_root"`
 	} `json:"gates"`
 	Integrity struct {
 		Unresolved []json.RawMessage `json:"unresolved"`
 	} `json:"integrity"`
+	// The written field (step 1): nil where the key is absent, a record
+	// written before it.
+	Written        []verify.WrittenRoot   `json:"written"`
+	WrittenOmitted int                    `json:"written_omitted"`
+	WrittenUnknown *verify.WrittenUnknown `json:"written_unknown"`
 }
 
 // decodeHead is the one decode this package makes, allowed by name in
@@ -144,8 +161,15 @@ func decodeHead(line []byte) (Last, bool) {
 		p.SpecDigest = *h.SpecDigest
 	}
 	required, green := 0, 0
+	// The keys verify.NotVerifiedOf reads, and no other, so the line counts
+	// the repositories the report's box names (S7, ruling 88).
+	cp := verify.Checkpoint{ProjectRoot: h.ProjectRoot, Written: h.Written, WrittenOmitted: h.WrittenOmitted,
+		WrittenUnknown: h.WrittenUnknown}
 	for _, g := range h.Gates {
 		p.Gates = append(p.Gates, Gate{g.Gate, g.Required, g.State})
+		cp.Gates = append(cp.Gates, verify.CheckpointGate{Gate: g.Gate, Required: g.Required, State: verify.State(g.State),
+			Reason: verify.Reason(g.Reason), LastRunSeq: g.LastRunSeq, LastWriteSeq: g.LastWriteSeq,
+			WritesSinceGreen: g.WritesSinceGreen, UnknownTarget: g.UnknownTarget, ProjectRoot: g.ProjectRoot})
 		if g.State == "green" {
 			green++
 		}
@@ -158,6 +182,7 @@ func decodeHead(line []byte) (Last, bool) {
 	}
 	p.NotGreenAtLeast = h.GatesOmitted > 0 && green == 0
 	p.NoRequired = required == 0 && h.GatesOmitted == 0
+	p.NotVerified, p.NotVerifiedAtLeast = verify.NotVerifiedOf(&cp).Count()
 	return p, true
 }
 
@@ -328,6 +353,16 @@ func reason(p Last) string {
 			s = "1 gate not green"
 		}
 		if p.NotGreenAtLeast {
+			s = "at least " + s
+		}
+		return s
+	case p.NotVerified > 0:
+		// After the gates' count, which speaks of the same rows by gate.
+		s := fmt.Sprintf("%d repositories not verified", p.NotVerified)
+		if p.NotVerified == 1 {
+			s = "1 repository not verified"
+		}
+		if p.NotVerifiedAtLeast {
 			s = "at least " + s
 		}
 		return s

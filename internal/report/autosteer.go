@@ -48,6 +48,11 @@ type Autosteer struct {
 	// verify.MaxClaims), which no list here holds.
 	NotGreen      []AutosteerClaim `json:"strict_claims_not_green"`
 	ClaimsOmitted int              `json:"claims_omitted"`
+	// Repos is what the last Stop's record does not show verified, by
+	// repository (commit 2b), null where no record was read. It holds no
+	// JSON key, so --json and the redact registry are as before; the box
+	// prints it and redactAutosteer digests its names.
+	Repos *AutosteerRepos `json:"-"`
 }
 
 // AutosteerClaim is one strict claim not green, named by its class and
@@ -79,6 +84,11 @@ type AutosteerStop struct {
 	Sentence string `json:"sentence"`
 	From     string `json:"from"`
 	ReadNow  string `json:"read_now"`
+	// Incomplete is whether the Stop's stored record reads its recording
+	// incomplete (verify.Incomplete), whatever a replay read since: the box
+	// then prints ruling 107's line in place of its Stop part (row T80). No
+	// JSON key.
+	Incomplete bool `json:"-"`
 	// notKept is whether Sentence carried a not-kept clause before --redact
 	// digested it whole (redactAutosteer). Unexported, so no JSON key.
 	notKept bool

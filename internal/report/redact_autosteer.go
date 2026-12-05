@@ -52,6 +52,19 @@ func redactAutosteer(a *Autosteer, key []byte) *Autosteer {
 		st.ReadNow = redactWord(st.ReadNow, key)
 		out.Stop = &st
 	}
+	// A repository's name is the last element of a project root, which a
+	// person names and which can hold a host; "" keeps the box's own words.
+	if a.Repos != nil {
+		rs := *a.Repos
+		rs.List = make([]AutosteerRepo, 0, len(a.Repos.List))
+		for _, x := range a.Repos.List {
+			if x.Name != "" {
+				x.Name = redactWord(x.Name, key)
+			}
+			rs.List = append(rs.List, x)
+		}
+		out.Repos = &rs
+	}
 	return &out
 }
 

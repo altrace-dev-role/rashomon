@@ -132,8 +132,20 @@ func (v *ovView) attention(s *Session) {
 	var items []ovItem
 	// The box's last Stop heading NOT VERIFIED always brings an item, first
 	// (RC-7, the pm's ruling 10 of 12-02), so "None" never stands beside it.
+	// The repositories item (S6) prints after the gate item or the line that
+	// cannot be rebuilt, and stands in place of "The last Stop did not verify
+	// the work" (ruling 193 item 3).
 	if read && ovStopPart(s).head == ovHeadNotVerified {
-		items = append(items, ovStopItem(s))
+		it, formB := ovStopItem(s)
+		repos, shown := ovReposItem(a)
+		switch {
+		case !shown:
+			items = append(items, it)
+		case formB:
+			items = append(items, repos)
+		default:
+			items = append(items, it, repos)
+		}
 	}
 	if read {
 		if it, ok := ovFindingsItem(a); ok {
@@ -205,9 +217,21 @@ func (v *ovView) sub(label, sgr string, lines []string) {
 // gate not green at that Stop it names those gates (a gate an earlier turn
 // left failed or stale is listed with that state, row T41); otherwise it
 // gives the Stop's own line, and where the Stop printed none, a next step
-// that does not point at a line (the findings item's own words).
-func ovStopItem(s *Session) ovItem {
+// that does not point at a line (the findings item's own words). formB is
+// whether it is that last form, "The last Stop did not verify the work",
+// which the repositories item replaces. A Stop whose stored recording was
+// incomplete gets that form with ruling 107's line: its gates were not read
+// at the Stop, so none is named as the Stop's.
+func ovStopItem(s *Session) (it ovItem, formB bool) {
 	a := s.Autosteer
+	if a.Stop.Incomplete {
+		return ovItem{
+			title: "The last Stop did not verify the work",
+			body:  ovIncompleteLine,
+			why:   "The record does not show that the final work passed its checks.",
+			next:  "Run the project's tests or build on the current code yourself.",
+		}, true
+	}
 	if a.Stop.From == StopFromUnrebuilt {
 		// The gates are read now, not at the Stop, so none is named as the
 		// Stop's.
@@ -216,7 +240,7 @@ func ovStopItem(s *Session) ovItem {
 			body:  ovStopAt(a.Stop),
 			why:   "The record does not show that the final work passed its checks.",
 			next:  "Run the project's tests or build on the current code yourself.",
-		}
+		}, false
 	}
 	var ng []AutosteerGate
 	for _, g := range a.Gates {
@@ -236,9 +260,9 @@ func ovStopItem(s *Session) ovItem {
 			next:  "Run the gate again after the last edit and read its result.",
 			evidence: ovWrap("rashomon report --session "+pasteArg(printable(s.SessionID))+" --chain shows each call in its prompt context.",
 				ovWidth-21),
-		}
+		}, false
 	}
-	it := ovItem{
+	it = ovItem{
 		title: "The last Stop did not verify the work",
 		body:  ovStopAt(a.Stop) + ovReadNow(a.Stop),
 		why:   "The record does not show that the final work passed its checks.",
@@ -247,7 +271,7 @@ func ovStopItem(s *Session) ovItem {
 	if ovStopLine(a.Stop) == "" {
 		it.next = "Run the project's tests or build on the current code yourself."
 	}
-	return it
+	return it, true
 }
 
 // ovFindingsItem is the item for the findings not resolved.

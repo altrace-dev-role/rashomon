@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -137,6 +138,10 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	if r.Checkpoint == nil {
 		return a
 	}
+	// The Stop's stored record, read before the unrebuilt path below swaps r
+	// for the replay read now: what it does not show verified, and whether
+	// its recording was complete, are that Stop's (commit 2b).
+	cp := r.Checkpoint
 	from, readNow := report.StopFromOlder, ""
 	if r.Kept {
 		now, err := replay(st, sessionID, nil, true, false)
@@ -157,7 +162,9 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	if im.Lessons.Read {
 		a.Lessons = &report.AutosteerLessons{Approved: im.Lessons.Approved, Proposed: im.Lessons.Proposed, Demoted: im.Lessons.Demoted, Unchecked: ls.Quarantined}
 	}
-	a.Stop = &report.AutosteerStop{Seq: v.Snap.Point.Seq, Row: string(v.Summary.Row), From: from}
+	a.Stop = &report.AutosteerStop{Seq: v.Snap.Point.Seq, Row: string(v.Summary.Row), From: from,
+		Incomplete: cp.Recording == verify.Incomplete}
+	a.Repos = reposOf(cp)
 	switch from {
 	case report.StopFromStop, report.StopFromStopNewer:
 		a.Stop.Sentence = recap.StateSentence(v)
@@ -210,6 +217,31 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 		a.Unknown = append(a.Unknown, report.AutosteerUnknown{Kind: u.Kind, Seq: u.Seq})
 	}
 	return a
+}
+
+// reposOf is the box's repositories (commit 2b): verify.NotVerifiedOf over
+// the Stop's stored record, each root named by repoName.
+func reposOf(cp *verify.Checkpoint) *report.AutosteerRepos {
+	nv := verify.NotVerifiedOf(cp)
+	out := &report.AutosteerRepos{List: make([]report.AutosteerRepo, 0, len(nv.Repos)), Cut: nv.Cut,
+		Marker: string(nv.Marker), Open: nv.Open}
+	for _, x := range nv.Repos {
+		out.List = append(out.List, report.AutosteerRepo{Name: repoName(x.Root), Home: x.Home, Form: string(x.Form),
+			WriteSeq: x.WriteSeq, RunSeq: x.RunSeq})
+	}
+	return out
+}
+
+// repoName is root's last element, the name a person knows the repository
+// by, where the path slot's shape checks admit it (the rule of recap's
+// folder line, folderWhy); "" for a root with no such name ("", "/", a
+// drive) or one they refuse, which the box words without a name.
+func repoName(root string) string {
+	name := path.Base(strings.ReplaceAll(root, `\`, "/"))
+	if root == "" || name == "." || name == "/" || strings.HasSuffix(name, ":") || slot.Path(name).ValidateShape() != nil {
+		return ""
+	}
+	return name
 }
 
 // notGreenOf is the strict claims of cp whose verdict is not green, each named
