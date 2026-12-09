@@ -1,6 +1,6 @@
 <div align="center">
 
-# Rashomon
+# rashomon
 
 **Know what your coding agent actually did, and brief it before it starts.**
 
@@ -11,7 +11,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/altrace-dev-role/rashomon?style=flat-square)](https://github.com/altrace-dev-role/rashomon/commits/main)
 [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/7FCX5wb2tG)
 
-[Quickstart](#quickstart) · [AutoSteer](#autosteer) · [Index your repository](#index-your-repository) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-dev-role/rashomon/issues)
+[Get Started](#get-started) · [AutoSteer](#autosteer) · [Index your repository](#index-your-repository) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-dev-role/rashomon/issues)
 
 </div>
 
