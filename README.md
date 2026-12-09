@@ -1,4 +1,19 @@
+<div align="center">
+
 # rashomon
+
+**Know what your coding agent actually did, and brief it before it starts.**
+
+[![GitHub stars](https://img.shields.io/github/stars/altrace-dev-role/rashomon?style=flat-square&logo=github)](https://github.com/altrace-dev-role/rashomon/stargazers)
+[![Forks](https://img.shields.io/github/forks/altrace-dev-role/rashomon?style=flat-square)](https://github.com/altrace-dev-role/rashomon/forks)
+[![License](https://img.shields.io/github/license/altrace-dev-role/rashomon?style=flat-square)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/altrace-dev-role/rashomon?style=flat-square&include_prereleases)](https://github.com/altrace-dev-role/rashomon/releases)
+[![Last commit](https://img.shields.io/github/last-commit/altrace-dev-role/rashomon?style=flat-square)](https://github.com/altrace-dev-role/rashomon/commits/main)
+[![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/7FCX5wb2tG)
+
+[Get Started](#get-started) · [AutoSteer](#autosteer) · [Index your repository](#index-your-repository) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-dev-role/rashomon/issues)
+
+</div>
 
 **AutoSteer for Claude Code: brief the agent before it writes, check the result
 after.**
@@ -449,7 +464,7 @@ installed command for a POSIX shell.
 Issues and pull requests are welcome; `main` changes only through a pull
 request with CI green. Report security issues through
 [private vulnerability reporting](https://github.com/altrace-dev-role/rashomon/security/advisories/new),
-not a public issue; see [SECURITY.md](SECURITY.md). Chat: [Discord](https://discord.gg/WG4MjsbNA).
+not a public issue; see [SECURITY.md](SECURITY.md).
 
 ## License
 
