@@ -36,8 +36,9 @@ type ProjectIndex struct {
 // record says nothing, no gate and no record green, and its notes say why
 // (2.2.5, Silence; VER 11). Otherwise the gates are classify then gateStates
 // at the point. A gate is required when the index requires its family at now;
-// with no index, or one that requires no family yet, every gate is (D38,
-// indexLearned). Integrity is the window's integrity view (integrity.go),
+// with no index, or one that requires no family yet, every learned gate is
+// unless something owed stands at its root (D38, indexLearned, retractPrior).
+// Integrity is the window's integrity view (integrity.go),
 // from 0, the run: v0 deviation (D40), window = the run until 1.8w; a skip
 // added and never removed holds RecordGreen false for the session. The spec's
 // rules are judged over the same classification (ruleVerdicts). The record
@@ -205,12 +206,55 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 			snap.Gates = withDeclared(snap.Gates, dgs, cands, runs, writes, unnamed, snap.ProjectRoot, at, &pt)
 		}
 	}
+	if !learned {
+		retractPrior(&snap)
+	}
 	c.gates = dgs
 	snap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)
 	narrow(&snap, run, writes, unnamed, at)
 	snap.SpecVerdicts = ruleVerdicts(sp, run, picked, c, &snap, sp != nil && wroteIn(writes, at))
 	settle(&snap, run, c, nil, false)
 	return snap
+}
+
+// retractPrior takes D38's fail-closed prior back from each learned row where
+// something owed stands at its root (T45). Ruling 17 reads: "owed is
+// declared, inferred or established and nothing else; other evidence counts
+// when it failed with no write after it, or where nothing owed stands in its
+// repository". On a store that has learned nothing no family is established,
+// so what is owed is the declared and the inferred rows, which join only
+// after the learned rows are set (evaluate, withDeclared): this runs after
+// them, over the snapshot's rows, and only on such a store (!learned).
+//
+// A row holds the prior alone when it is learned, required, and not another
+// project's (otherRoot reads the index of the start repository, never of
+// theirs). Owed is the roots of the required rows that do not hold the prior
+// alone, read before any row is retracted, so no row's retraction moves
+// another's and the prior rows never feed it: there is no cycle. A row whose
+// root has no owed row stands as before, required, so a lone pass, a fail
+// beside a pass and a stale pass beside a pass read as they did and the flag
+// and the line follow Required alone. A row at a root where something owed
+// stands is evidence (role): counted where it failed or no write follows it,
+// silent otherwise, so the first pass of a check nobody owes no longer takes
+// the turn's row from the gate that is owed (row T45).
+func retractPrior(snap *Snapshot) {
+	prior := func(g *GateState) bool {
+		return g.Required && g.Source == sourceLearned && !g.otherRoot(snap.ProjectRoot)
+	}
+	var owed []string
+	for i := range snap.Gates {
+		if g := &snap.Gates[i]; g.Required && !prior(g) {
+			owed = append(owed, g.root)
+		}
+	}
+	if owed == nil {
+		return
+	}
+	for i := range snap.Gates {
+		if g := &snap.Gates[i]; prior(g) && owedAt(owed, g.root) {
+			g.Required = false
+		}
+	}
 }
 
 // pendingRow is the pending inferred gate's row at or before at as
