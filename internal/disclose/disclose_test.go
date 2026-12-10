@@ -54,7 +54,7 @@ func TestInventoryCarriesTheSpecsKeys(t *testing.T) {
 }
 
 func TestTRU8b_ScopeVersionIsPinned(t *testing.T) {
-	if ScopeVersion != 19 {
+	if ScopeVersion != 20 {
 		t.Errorf("ScopeVersion = %d; a bump re-asks consent and must be deliberate", ScopeVersion)
 	}
 	inv, err := Default()
@@ -608,7 +608,14 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		{"../cmd/rashomon", 12},
 		// graph: persist.go's index save (<repo>/.rashomon/graph.jsonl) and
 		// sessionlog.go's append open (<store>/graph/<16 hex>.jsonl).
-		{"graph", 2},
+		// Moved 2026-12-05 (screen 20, rulings 53, 77 and 217 item 6) to 3:
+		// ignore.go's ensureIgnore, rootio's CreateFile of
+		// <repo>/.rashomon/.gitignore where nothing is at that name, a
+		// repository file named in the graph paragraph, as the index and the
+		// rows are; graph_setup.go's graphConfig, SaveFile and knowledge's
+		// WriteFile reach it through EnsureIgnore and EnsureIgnoreBeside,
+		// which add no site.
+		{"graph", 3},
 		// graph/knowledge: schema.go's WriteFile (<repo>/.rashomon/knowledge).
 		{"graph/knowledge", 1},
 		// graph/graphtest: graphtest.go's write, test support with no

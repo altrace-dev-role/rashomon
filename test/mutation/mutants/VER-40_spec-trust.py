@@ -108,7 +108,7 @@ m("VER-40 no store-root unnamed row", RD,
 # The verb: its report of an unsigned file, and its refusal under the agent
 # signal, which the key's write now sits behind.
 m("VER-40 the verb does not report an unsigned file", C,
-  "\t\tif _, err := fmt.Fprintf(stdout, \"%s does not carry this store's MAC, so it trusts nothing: something other than rashomon spec trust wrote it\\n\", spec.TrustFile); err != nil {\n\t\t\treturn err\n\t\t}\n",
+  "\t\tif _, err := fmt.Fprintf(stdout, \"%s does not carry this store's MAC, so it trusts nothing\\n\", spec.TrustFile); err != nil {\n\t\t\treturn err\n\t\t}\n",
   "", "TestST1p_")
 m("VER-40 trust runs in an agent session", C, "\tif s := selfguard.AgentSignal(os.Getenv); s != \"\" {\n",
   "\tif s := selfguard.AgentSignal(os.Getenv); s != \"\" && false {\n", "TestST1o_")

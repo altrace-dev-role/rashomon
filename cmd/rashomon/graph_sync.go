@@ -126,7 +126,18 @@ func syncRoot(root, rec string) error {
 // no reader finds it (graph.FindIndex). The record goes first: a removal
 // that fails leaves the same state for the next run, where a record that
 // failed after the removal would leave a root the next run indexes afresh.
+// Where .rashomon is a link, to a folder inside the repository or outside
+// it, it writes nothing and removes nothing (ruling 217 item 10), the rule
+// graph index keeps for its own write: os.Remove resolves every directory
+// on its path, so the removal would reach the folder the link names. With
+// no record written, the next run finds the same state and does the same.
 func graphOff(root, rec string) error {
+	dir := filepath.Join(root, filepath.Dir(filepath.FromSlash(graph.GraphFile)))
+	if fi, err := os.Lstat(dir); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		return nil
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	if _, err := os.Lstat(rec); errors.Is(err, fs.ErrNotExist) {
 		if err := os.WriteFile(rec, []byte(firstRunShown), 0o600); err != nil {
 			return err

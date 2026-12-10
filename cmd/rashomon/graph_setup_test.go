@@ -394,7 +394,14 @@ func TestSETUP1_M1b_ARacingWriterIsReadNotOverwritten(t *testing.T) {
 // cmdGraphSync from main.go's verb switch alone, for the arguments `graph
 // sync -hook`: the plugin's one hook path to the file, which runs only
 // while the consent on file covers this build and the store is not paused,
-// under the root's lock. Comment lines are not calls.
+// under the root's lock. Comment lines are not calls. Since screen 20
+// (rulings 53, 77 and 217 item 6) rootio.CreateFile has a second caller,
+// internal/graph/ignore.go's ensureIgnore, the .rashomon/.gitignore create,
+// reached through EnsureIgnore from graphConfig alone and through
+// EnsureIgnoreBeside from SaveFile and knowledge's WriteFile alone; SaveFile
+// is called from graph.go alone (graphIndex), and knowledge.Import, the
+// one caller of that WriteFile, from graph.go alone (graphKnowledge): the
+// same two paths, the person-typed verb and the gated hook.
 func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 	repo := filepath.Join("..", "..")
 	callers := map[string][]string{}
@@ -413,7 +420,8 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 				if strings.HasPrefix(strings.TrimSpace(line), "//") {
 					continue
 				}
-				for _, name := range []string{"CreateFile(", "graphConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph(", "cmdGraphSync(", "graphSync(", "syncRoot("} {
+				for _, name := range []string{"CreateFile(", "graphConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph(", "cmdGraphSync(", "graphSync(", "syncRoot(",
+					"EnsureIgnore(", "EnsureIgnoreBeside(", "SaveFile(", "knowledge.Import("} {
 					if strings.Contains(line, name) && !strings.HasPrefix(rel, "internal/rootio/") && !slices.Contains(callers[name], rel) {
 						callers[name] = append(callers[name], rel)
 					}
@@ -426,14 +434,18 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		"CreateFile(":      {"cmd/rashomon/graph_setup.go"},
-		"graphConfig(":     {"cmd/rashomon/graph.go", "cmd/rashomon/graph_setup.go"},
-		"graphIndex(":      {"cmd/rashomon/graph.go", "cmd/rashomon/graph_sync.go"},
-		"cmdGraph(":        {"cmd/rashomon/graph.go"},
-		"cmdBriefOrGraph(": {"cmd/rashomon/graph.go", "cmd/rashomon/main.go"},
-		"cmdGraphSync(":    {"cmd/rashomon/graph_sync.go", "cmd/rashomon/main.go"},
-		"graphSync(":       {"cmd/rashomon/graph_sync.go"},
-		"syncRoot(":        {"cmd/rashomon/graph_sync.go"},
+		"CreateFile(":         {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go"},
+		"EnsureIgnore(":       {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go"},
+		"EnsureIgnoreBeside(": {"internal/graph/ignore.go", "internal/graph/knowledge/schema.go", "internal/graph/persist.go"},
+		"SaveFile(":           {"cmd/rashomon/graph.go", "internal/graph/persist.go"},
+		"knowledge.Import(":   {"cmd/rashomon/graph.go"},
+		"graphConfig(":        {"cmd/rashomon/graph.go", "cmd/rashomon/graph_setup.go"},
+		"graphIndex(":         {"cmd/rashomon/graph.go", "cmd/rashomon/graph_sync.go"},
+		"cmdGraph(":           {"cmd/rashomon/graph.go"},
+		"cmdBriefOrGraph(":    {"cmd/rashomon/graph.go", "cmd/rashomon/main.go"},
+		"cmdGraphSync(":       {"cmd/rashomon/graph_sync.go", "cmd/rashomon/main.go"},
+		"graphSync(":          {"cmd/rashomon/graph_sync.go"},
+		"syncRoot(":           {"cmd/rashomon/graph_sync.go"},
 	}
 	for name, files := range want {
 		got := callers[name]

@@ -201,7 +201,9 @@ func ReadDir(root string) ([]Row, error) {
 // of the repository, and a link at the row file itself is replaced, not
 // written through. A file over MaxKnowledgeFileBytes is refused with an
 // error matching regfile.ErrOverCap, and the file already there is left as
-// it was.
+// it was. Before the write, .rashomon/.gitignore is created where nothing
+// is at that name (graph.EnsureIgnoreBeside); where it cannot be, nothing
+// is written.
 func WriteFile(root, name string, rows []Row) (string, error) {
 	if rows == nil {
 		rows = []Row{}
@@ -218,6 +220,9 @@ func WriteFile(root, name string, rows []Row) (string, error) {
 		return "", err
 	}
 	defer r.Close() //nolint:errcheck // the root holds only a directory handle
+	if err := graph.EnsureIgnoreBeside(r); err != nil {
+		return "", err
+	}
 	rel := filepath.Join(filepath.FromSlash(Dir), name+".json")
 	b = append(b, '\n')
 	return filepath.Join(root, rel), rootio.ReplaceFile(r, rel, 0o644, MaxKnowledgeFileBytes, func(w io.Writer) error {

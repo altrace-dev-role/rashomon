@@ -235,10 +235,30 @@ func graphKnowledge(args []string, stdout io.Writer) error {
 	if _, err := io.WriteString(stdout, rep.String()); err != nil {
 		return err
 	}
+	if knowRowsWritten(rep) > 0 && graph.IgnoresKnowledge(root) {
+		if _, err := io.WriteString(stdout, knowIgnoreNote); err != nil {
+			return err
+		}
+	}
 	if err := graphIndex([]string{root}, stdout); err != nil {
 		return err
 	}
 	return knowImportTail(root, before, stdout)
+}
+
+// knowIgnoreNote is ruling 53's note, printed by the import after its report
+// where it wrote rows and .rashomon/.gitignore holds the line knowledge/
+// (graph.IgnoresKnowledge).
+const knowIgnoreNote = "note: git ignores .rashomon/knowledge/, so git add leaves these rows out.\n" +
+	"To share them, remove the knowledge/ line from .rashomon/.gitignore.\n"
+
+// knowRowsWritten is how many rows the import wrote, over every source.
+func knowRowsWritten(rep knowledge.Report) int {
+	n := 0
+	for _, s := range rep.Sources {
+		n += s.Rows
+	}
+	return n
 }
 
 func graphBriefCmd(args []string, stdout io.Writer) error {

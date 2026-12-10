@@ -100,7 +100,7 @@ func loadKnowView(stdout io.Writer) (knowView, error) {
 func readKnowSaying(storeRoot string, stdout io.Writer) (*hook.KnowBindings, error) {
 	b, err := hook.ReadKnowBindings(storeRoot)
 	if errors.Is(err, hook.ErrKnowUnsigned) {
-		if _, err := fmt.Fprintf(stdout, "%s does not carry this store's MAC, so it trusts nothing: something other than rashomon graph knowledge trust wrote it\n", hook.KnowTrustFile); err != nil {
+		if _, err := fmt.Fprintf(stdout, "%s does not carry this store's MAC, so it trusts nothing\n", hook.KnowTrustFile); err != nil {
 			return nil, err
 		}
 		return &hook.KnowBindings{}, nil
@@ -171,8 +171,8 @@ func graphKnowledgeTrust(args []string, stdout io.Writer) error {
 	if err := hook.WriteKnowBindings(v.st.Root(), v.b); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "trusted %d row(s) at digest %s, recorded in %s: from the next prompt on, %s sent to the agent while %s words and files stay as shown\n  undo: rashomon graph knowledge untrust %s\n",
-		len(sel), digest[:8], filepath.Join(v.st.Root(), hook.KnowTrustFile), plural(len(sel), "it is", "they are"), plural(len(sel), "its", "their"), shellWords(names))
+	_, err = fmt.Fprintf(stdout, "trusted %d row(s) at digest %s, recorded in %s: from the next prompt on, each is sent to the agent while its words and files stay as shown\n  undo: rashomon graph knowledge untrust %s\n",
+		len(sel), digest[:8], filepath.Join(v.st.Root(), hook.KnowTrustFile), shellWords(names))
 	return err
 }
 

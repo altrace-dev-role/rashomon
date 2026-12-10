@@ -162,7 +162,10 @@ func TestWR1_TheDisclosureNamesTheWrapperRead(t *testing.T) {
 	for _, c := range []struct{ owner, head, clause string }{
 		{disclose.OwnerVerify, "READ IN MEMORY, NEVER STORED: ", "and of a command rashomon does not recognize, to find a test runner's summary in it"},
 		{disclose.OwnerRecord, disclose.StoredHeading, "for a gate run, or another command whose output holds a line a test runner prints about its run, one closed word that classifies its output (a passing or failing summary, a failure line, an empty run, "},
-		{disclose.OwnerRecord, disclose.StoredHeading, "or none found), and, at record scope v5, the number its summary line printed beside each of the words "},
+		// Screen 20 put the closed word for why none was found between the
+		// list and the v5 counts (ruled words), so the two are pinned apart.
+		{disclose.OwnerRecord, disclose.StoredHeading, "or none found), and, where none was found, one closed word for why ("},
+		{disclose.OwnerRecord, disclose.StoredHeading, ", and, at record scope v5, the number its summary line printed beside each of the words "},
 		{disclose.OwnerRecord, disclose.StoredHeading, ", and no other part of the output, which is read in memory"},
 	} {
 		found := false

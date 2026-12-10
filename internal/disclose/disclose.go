@@ -163,8 +163,21 @@ import (
 // longer that rashomon keeps what it concluded; and the records file's
 // entry names after_run and writes tree_skipped as 0 when the walk skipped
 // none (STORE-SCHEMA11).
+// 20 changes the words (screen 20; rulings 134, 135, 158, 159, 217 and
+// 240): the paragraphs on what a yes keeps and what is read name every
+// command that builds or checks the project as one class, the start_shown
+// bit, the closed word for why a check's output was not read with a phrase
+// for each of its six words, the table of the project's files at record
+// scope v5 and the test command read from the project's files; the graph
+// paragraph says that the hook removes .rashomon/graph.jsonl where
+// .rashomon/graph.json is gone and leaves a linked .rashomon as it is, that
+// .rashomon/.gitignore is written where none is, and that knowledge rows
+// reach the agent only after a person trusts them; the paragraph on what
+// it never writes, the end-of-turn line and the short screen take their
+// ruled words; and an update of the plugin prints the lines of the update
+// block (UpdateLines).
 // Pinned by TRU-8.
-const ScopeVersion = 19
+const ScopeVersion = 20
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")

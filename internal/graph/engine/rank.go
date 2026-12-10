@@ -46,7 +46,9 @@ func TierWeight(t graph.Tier) float64 {
 	return 0.5
 }
 
-// IsKnowledge is whether a node is a lesson, a decision or a requirement.
+// IsKnowledge is whether a node's kind states knowledge, such as a lesson, a
+// decision or a requirement: the eight kinds below, the class the consent
+// screen names.
 func IsKnowledge(kind string) bool {
 	switch kind {
 	case "lesson", "decision", "incident", "convention", "exception", "flow", "objective", "requirement":

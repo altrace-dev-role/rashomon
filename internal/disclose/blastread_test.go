@@ -44,8 +44,10 @@ func TestAI1_ScreenSaysTheRepositoryGraphIsReadAfterAnEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// No terminator: at scope 20 the list goes on after the clause with the
+	// file-listing read, so the clause ends in ";" there and "." before.
 	const clause = "to name the packages that call the edited one, or the repository graph and the edited file (up to 1 MiB), " +
-		"to name the functions that call the edited one."
+		"to name the functions that call the edited one"
 	said := 0
 	for _, p := range inv.Paragraphs {
 		if !strings.Contains(p.Text, clause) {

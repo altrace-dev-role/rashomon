@@ -1,0 +1,984 @@
+{
+  "version": "",
+  "scope_version": 9,
+  "entries": null,
+  "files": [
+    {
+      "base": "",
+      "pattern": "install.key",
+      "mode": "0600",
+      "purpose": "the per-install key everything else here digests keyed with",
+      "holds": "32 bytes from crypto/rand, written once",
+      "never_holds": "a hostname, a path, or any call's content",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "install.json",
+      "mode": "0600",
+      "purpose": "the install's identity and the schema version it writes, and what watch found and changed, which detach and purge put back",
+      "holds": "install_id, created_at_unix_ms, schema_version; once watch has run, settings_existed, the sha256 of settings.json before and after watch, the directories watch created, and the work tree a confirmed store root sits in",
+      "never_holds": "a hostname or any call's content",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": ".install.json.tmp-*",
+      "mode": "0600",
+      "purpose": "install.json's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what install.json is about to hold",
+      "never_holds": "a hostname or any call's content",
+      "removed_by": "the write that made it (renamed over install.json); purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "records.ndjson",
+      "mode": "0600",
+      "purpose": "the append-only, totally ordered record of one session's declared and executed tool calls",
+      "holds": "tool name, program, verb class, argc, hosts and ssh_hosts the call named, the runner a test or build line ran in the words of the binary's own list (runner_name) and the stage of its pipe that hid the exit status (masked_by), each one of a closed set of words the binary ships and never a word of the command, transcript path, permission mode, agent type, file label, whether the call named rashomon's store root (one bit, D173b), whether the hook could not read where its line started because of a leading cd it does not read (location_unread, one bit, present only when true), whether one of its line's commands launches a script or a shell that may run a test (launch, one bit, present only when true), rule match, outcome, exit code and timing, and keyed digests of its working directory and its shape; where a call matched a forbid_command rule of the spec it was judged against, a spec_event with the rule's id, the content digest of the spec file that declared it, the hook event and the seq the call's execution landed at; where a call matched the after pattern of an order rule of that spec, an after_hit with the same four, its exit status, whether it ran in the foreground, the keyed digest of its working directory and one bit for a line that may run the after program but does not show it, no command text; where a Bash call's line was read for an order rule of that spec, a then_check with the rule's id, the content digest of the spec file that declared it, the seq the call's execution landed at and one word for whether the line runs the rule's then (yes, no or maybe), no command text; where an accepted plan was checked against the spec's path rules, a plan_check with the seq the plan's call landed at, the id of each rule that covered a path the plan names, in the clear, three counts (the distinct paths a rule covered, how many of them the project did not hold yet, and the path and rule pairs) and keyed digests of those paths, never a path or a word of the plan; where the session's content is kept, for a Go edit whose unit's brief could not be given, a unitbrief_miss with the seq the edit landed at, a keyed digest of the unit's id and one word for why (absent, stale or refused); where the session's content is kept, for a Go edit checked against its prompt's conflict base, a conflict_check with the seq the edit landed at, the graph's commit, a keyed digest of the edited file and, for each conflict the edit leaves, its kind and its rule's id in the clear, a keyed digest of its identity, and its unit and its subject (a symbol or file) as global ids with the unit's path; for a command run in the background, an outcome_join when its end is announced: the call's id, ok or failed and its exit code, never the announcement's description or output path; at record scope v5 only, the scope every consent from this build records, its working directory, its project root, the file path an edit names and the files a shell line may write (written_paths), in the clear, and the SHA-256 of the file an edit names as the call left it (content_sha256), which record scope v4, a store with no consent from this build, withholds",
+      "never_holds": "file contents, prompts, any part of a tool response or other tool output, a call's other arguments in the clear, a Bash command's text (this build leaves the command field null at every record scope), or a spec file's text, paths or patterns (of a spec, only its digest and its rules' ids)",
+      "removed_by": "forget --since, --before or --host; size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "spill.ndjson",
+      "mode": "0600",
+      "purpose": "an execution or terminal record the ordered append lock could not place in time",
+      "holds": "the same fields records.ndjson holds, unordered",
+      "never_holds": "file contents, prompts, any part of a tool response or other tool output, a call's other arguments in the clear, a Bash command's text (this build leaves the command field null at every record scope), or a spec file's text, paths or patterns (of a spec, only its digest and its rules' ids)",
+      "removed_by": "forget --since, --before or --host; size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "steer.ndjson",
+      "mode": "0600",
+      "purpose": "one line per steer decision in the session, delivered or not, appended under the run's lock",
+      "holds": "the pattern, its level, channel and arm, the hook event, the Claude Code version and the channel's verified floor and exclusions, the once-per-session notice the line printed, if any, and, on a later line of its own, whether Claude Code's transcript showed a delivered note (seen, absent or unreadable; never the transcript's content), the seqs of the records it rests on, the slot values its message bound, and on a delivered or flagged line the message text shown (except a request's preflight note at record scope v4, which keeps a count of the paths it named and keyed digests of them, and except the briefing after Claude Code compacts the conversation, which quotes your earlier instructions to the agent word for word; the record keeps only each quote's length and a keyed digest, never your words), each capped at 2,048 bytes",
+      "never_holds": "a tool call's arguments or response beyond the slot values a message names",
+      "removed_by": "size-cap eviction, with its run; purge. forget --since, --before and --host do not rewrite it",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "coverage.ndjson",
+      "mode": "0600",
+      "purpose": "the configuration state resolved for the session",
+      "holds": "phase, hook outcome, and the session's own working directory",
+      "never_holds": "a tool call's content",
+      "removed_by": "size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "probe",
+      "mode": "0600",
+      "purpose": "a liveness marker for the session's hook entries",
+      "holds": "one Unix-millisecond timestamp",
+      "never_holds": "anything else",
+      "removed_by": "size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "seq",
+      "mode": "0600",
+      "purpose": "the session's last allocated record sequence number",
+      "holds": "one integer",
+      "never_holds": "anything else",
+      "removed_by": "size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "lockwait",
+      "mode": "0600",
+      "purpose": "the longest any one hook call of the session waited for the store's locks",
+      "holds": "one integer, in milliseconds, rounded up; absent until a call has waited",
+      "never_holds": "anything else",
+      "removed_by": "size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "stale-armed",
+      "mode": "0600",
+      "purpose": "a hint that a gate ran since the last edit the session's steer step judged for stale evidence",
+      "holds": "nothing; present after a gate run, removed by the next judged edit",
+      "never_holds": "anything",
+      "removed_by": "the steer step; size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-channel",
+      "mode": "0600",
+      "purpose": "says the session has printed its one line that a note was built and not sent to the agent because the Claude Code version's channel is not verified",
+      "holds": "nothing; present once that line has printed",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-holdout",
+      "mode": "0600",
+      "purpose": "says the session has printed its one line that it is in the measurement holdout",
+      "holds": "nothing; present once that line has printed",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-coverage",
+      "mode": "0600",
+      "purpose": "says the session has printed its one line that its claim checks are off while rashomon's record of it is not complete",
+      "holds": "nothing; present once that line has printed",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-coverage-clear",
+      "mode": "0600",
+      "purpose": "says the session has printed its one line that its claim checks are on again",
+      "holds": "nothing; present once that line has printed",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-index-cap",
+      "mode": "0600",
+      "purpose": "says the session has printed its one line that the repository index is over its size cap, so its prompts get no brief from it",
+      "holds": "nothing; present once that line has printed",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-kind-*",
+      "mode": "0600",
+      "purpose": "one per kind of file, up to 16, that the session edited and no reader here claims; says the session has printed its one line that edits to that kind carry no unit, caller or conflict facts",
+      "holds": "nothing; its name is the start of the sha256 of the kind's extension or file name, which keeps the name safe, not secret",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-other-kinds",
+      "mode": "0600",
+      "purpose": "says the session has printed its one line that some other kinds of file have no reader here: kinds past the 16 named, and kinds whose name the line does not print",
+      "holds": "nothing; present once that line has printed",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-unindexed-*",
+      "mode": "0600",
+      "purpose": "one per language whose files the session edited where the index here holds no records of it written by this version of its reader; says the session has printed its one line that edits to those files carry no unit, caller or conflict facts until the index runs",
+      "holds": "nothing; its name is the start of the sha256 of the language's name",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-unread-*",
+      "mode": "0600",
+      "purpose": "one per configuration file a reader here could not read in the session, for a file the session edited; says the session has printed its one line naming the file and why it was not read",
+      "holds": "nothing; its name is the start of the sha256 of the file's path under the root",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "notice-lastindex-*",
+      "mode": "0600",
+      "purpose": "one per language whose files the session edited where that language's reader builds no overlay; says the session has printed its one line that edits to those files build no new facts and theirs are the last index's",
+      "holds": "nothing; its name is the start of the sha256 of the language's name",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "spec-none",
+      "mode": "0600",
+      "purpose": "a hint that the turn's prompt preflight found no spec, so the turn's tool calls do not look for one again",
+      "holds": "the turn's prompt id and a keyed digest of the directory the preflight looked from, and the word none; no path",
+      "never_holds": "a path, a spec, a command, or anything a spec says",
+      "removed_by": "the next prompt's preflight; a call that names rashomon's own directory; size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "pause",
+      "mode": "0600",
+      "purpose": "the marker that recording is paused machine-wide, and since when",
+      "holds": "one Unix-millisecond timestamp",
+      "never_holds": "anything else",
+      "removed_by": "rashomon resume; purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "resolved-cap",
+      "mode": "0600",
+      "purpose": "the size cap the last hook call resolved, so status shows the cap eviction runs with rather than the one its own environment would resolve",
+      "holds": "the cap in bytes, and, when the cap variable was not a byte count, one line quoting the value it held and naming the default that applied",
+      "never_holds": "a hostname or any call's content",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "recap.json",
+      "mode": "0600",
+      "purpose": "recap's own bookkeeping: the last turn it evaluated, whether that evaluation was healthy, and which (session, prompt) pairs it has already spoken or checked, so a replayed turn is not announced twice; the counts behind the last AutoSteer clause a line printed, so the clause prints only when they change; the prompt of a session's last turn end that raised the done flag, and digests of the evidence that flag judged, so the next prompt tells the agent once and the note and the flag are each said once per evidence; and, for a session whose last turn edited files without running the project's test command, what the next prompt's note says",
+      "holds": "a Unix-millisecond timestamp, a health flag, and session/prompt ids; a short string of the last printed clause's counts and up to three 16-hex-digit digests per session; for such a session, the turn end's record seq, the test runner's name and the name of the file the command was read from -- never a tool call's content",
+      "never_holds": "a tool call's content",
+      "removed_by": "purge",
+      "owner": "recap"
+    },
+    {
+      "base": "",
+      "pattern": ".recap.json.tmp-*",
+      "mode": "0600",
+      "purpose": "recap.json's own temp-then-rename write target; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "the same fields recap.json holds",
+      "never_holds": "a tool call's content",
+      "removed_by": "the write that made it (renamed over recap.json); the next recap write, once it is a minute old; purge",
+      "owner": "recap"
+    },
+    {
+      "base": "",
+      "pattern": "recap.json.tmp",
+      "mode": "0600",
+      "purpose": "recap.json's temp-then-rename write target in builds through v1.1.0; present only after such a build crashed between the write and the rename",
+      "holds": "the same fields recap.json holds",
+      "never_holds": "a tool call's content",
+      "removed_by": "purge",
+      "owner": "recap"
+    },
+    {
+      "base": "baseline",
+      "pattern": "*.json",
+      "mode": "0600",
+      "purpose": "one project's novelty baseline: every host any of its sessions has named, kept outside the evictable run store so eviction cannot make an old host look new again",
+      "holds": "every host this project's sessions have named, IN THE CLEAR, with the session and timestamp that first named each",
+      "never_holds": "a tool call's content, or anything about a host beyond its name and when it was first named",
+      "removed_by": "purge",
+      "owner": "baseline"
+    },
+    {
+      "base": "baseline",
+      "pattern": ".lock",
+      "mode": "0600",
+      "purpose": "the lock every load-modify-save of a baseline takes, so a render and a forget cannot each save a copy loaded before the other's change",
+      "holds": "nothing: it is empty, and only the lock on it matters",
+      "never_holds": "anything",
+      "removed_by": "purge",
+      "owner": "baseline"
+    },
+    {
+      "base": "",
+      "pattern": "gaps.ndjson",
+      "mode": "0600",
+      "purpose": "one record per removal a forget made",
+      "holds": "the reason, the time window, the count removed, and -- for a host-scoped forget -- the host's keyed digest",
+      "never_holds": "the removed content, or the host name a host-scoped forget removed",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "consent.json",
+      "mode": "0600",
+      "purpose": "every consent you gave: one record per line, appended when you answer y to the consent screen or a notice counts as shown, and read by every layer before it records or adds a note",
+      "holds": "the scope and disclosure versions agreed to, the record scope, whether notes were on, a SHA-256 of the exact text shown, this binary's version and SHA-256, how the consent was given, and when",
+      "never_holds": "the text shown, or anything about a session",
+      "removed_by": "compaction at 64 KiB to the latest record per way of giving it and per scope version; purge",
+      "owner": "consent"
+    },
+    {
+      "base": "",
+      "pattern": ".consent.json.tmp-*",
+      "mode": "0600",
+      "purpose": "consent.json's compaction target; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "the records consent.json keeps",
+      "never_holds": "the text shown, or anything about a session",
+      "removed_by": "the compaction that wrote it (renamed over consent.json); purge",
+      "owner": "consent"
+    },
+    {
+      "base": "",
+      "pattern": "harnesses.json",
+      "mode": "0600",
+      "purpose": "per harness and surface switches; watch writes whether Agent SDK programs are recorded, from the consent screen's second question",
+      "holds": "a version, and per surface whether it records (on or paused) and whether it steers",
+      "never_holds": "anything about a session or a call",
+      "removed_by": "purge",
+      "owner": "consent"
+    },
+    {
+      "base": "",
+      "pattern": ".harnesses.json.tmp-*",
+      "mode": "0600",
+      "purpose": "harnesses.json's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what harnesses.json is about to hold",
+      "never_holds": "anything about a session or a call",
+      "removed_by": "the write that made it (renamed over harnesses.json); purge",
+      "owner": "consent"
+    },
+    {
+      "base": "",
+      "pattern": "forgotten-hosts.ndjson",
+      "mode": "0600",
+      "purpose": "every host a `forget --host` has ever named, kept so a later report still suppresses it and a repeat forget recognises it",
+      "holds": "the host's keyed digest (HMAC-SHA256 under the install key)",
+      "never_holds": "the host name",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "harness_counts.json",
+      "mode": "0600",
+      "purpose": "how often a hook entry stood down because the agent harness calling it was not the one this install is for, written only by the entry that stood down",
+      "holds": "a version; per harness pair, a count per day for at most 30 days, when it last stood down and the evidence kinds that decided it; a keyed digest of each counted session, at most 256, so a session counts once",
+      "never_holds": "a session id in the clear, a path, or anything about a call",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "harness_counts.lock",
+      "mode": "0600",
+      "purpose": "the lock harness_counts.json's writer takes; its content is never read",
+      "holds": "nothing",
+      "never_holds": "anything",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": ".harness_counts.json.rashomon-*",
+      "mode": "0600",
+      "purpose": "harness_counts.json's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what harness_counts.json is about to hold",
+      "never_holds": "a session id in the clear, a path, or anything about a call",
+      "removed_by": "the write that made it (renamed over harness_counts.json); purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "record_scope",
+      "mode": "0600",
+      "purpose": "the record scope consent.json names, kept beside it so a hook call reads one word instead of parsing consent.json; no marker means the v4 shape, without paths or command text",
+      "holds": "v4 or v5",
+      "never_holds": "anything else",
+      "removed_by": "every consent write, which writes it again after; purge",
+      "owner": "consent"
+    },
+    {
+      "base": "",
+      "pattern": ".record_scope.tmp-*",
+      "mode": "0600",
+      "purpose": "record_scope's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "v4 or v5",
+      "never_holds": "anything else",
+      "removed_by": "the write that made it (renamed over record_scope); purge",
+      "owner": "consent"
+    },
+    {
+      "base": "",
+      "pattern": "steer_disclosure",
+      "mode": "0600",
+      "purpose": "the highest steering disclosure consent.json holds, kept beside it so a hook call reads one number instead of parsing consent.json; no marker means no consent to steering, so notes reach the agent as flags",
+      "holds": "a non-negative integer, the highest steer disclosure version consented to",
+      "never_holds": "anything else",
+      "removed_by": "every consent write, which writes it again after; purge",
+      "owner": "consent"
+    },
+    {
+      "base": "",
+      "pattern": ".steer_disclosure.tmp-*",
+      "mode": "0600",
+      "purpose": "steer_disclosure's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "a non-negative integer",
+      "never_holds": "anything else",
+      "removed_by": "the write that made it (renamed over steer_disclosure); purge",
+      "owner": "consent"
+    },
+    {
+      "base": "verify/projects",
+      "pattern": "*.json",
+      "mode": "0600",
+      "purpose": "one project's index of the test and build commands its sessions have run, so a command two sessions ran in thirty days is required before a turn reads verified",
+      "holds": "the project's directory in the clear and, per command family, its runner, a keyed digest of the directory it ran in, its kind, how many sessions ran it, the last of them by session id, and when it was first and last seen",
+      "never_holds": "a command's arguments or output, or anything about a call beyond its family",
+      "removed_by": "eviction of the least recently seen families at 64 KiB; purge",
+      "owner": "verify"
+    },
+    {
+      "base": "verify/projects",
+      "pattern": ".*.json.tmp-*",
+      "mode": "0600",
+      "purpose": "a project index's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what the project index is about to hold",
+      "never_holds": "a command's arguments or output, or anything about a call beyond its family",
+      "removed_by": "the write that made it (renamed over the index); purge",
+      "owner": "verify"
+    },
+    {
+      "base": "verify/checkpoints",
+      "pattern": "*.json",
+      "mode": "0600",
+      "purpose": "one project's last two checkpoints by session, so a new session's brief names the previous session's in one small read",
+      "holds": "the last and prior checkpoints (last, prior), each the session id, the point seq and when it was recorded, written at every Stop that cuts one",
+      "never_holds": "the project's directory, a command, or anything else about a call",
+      "removed_by": "the next Stop's write, which replaces it; purge",
+      "owner": "verify"
+    },
+    {
+      "base": "verify/checkpoints",
+      "pattern": ".*.json.tmp-*",
+      "mode": "0600",
+      "purpose": "a checkpoint file's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what the checkpoint file is about to hold",
+      "never_holds": "the project's directory, a command, or anything else about a call",
+      "removed_by": "the write that made it (renamed over the checkpoint file); purge",
+      "owner": "verify"
+    },
+    {
+      "base": "",
+      "pattern": "bodies.json",
+      "mode": "0600",
+      "purpose": "the transcript-copy switch: the projects whose sessions keep a copy of their transcript, and the copies' total cap; absent, no copy is taken",
+      "holds": "each such project's directory in the clear, and the cap in bytes",
+      "never_holds": "a transcript, a session id, or anything about a call",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": ".bodies.json.tmp-*",
+      "mode": "0600",
+      "purpose": "bodies.json's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what bodies.json is about to hold",
+      "never_holds": "a transcript, a session id, or anything about a call",
+      "removed_by": "the write that made it (renamed over bodies.json); purge",
+      "owner": "store"
+    },
+    {
+      "base": "bodies",
+      "pattern": "*/*.jsonl",
+      "mode": "0600",
+      "purpose": "a byte copy of one session's transcript, taken at SessionEnd for a project whose copies are on, and read by CLI commands only",
+      "holds": "the transcript as Claude Code wrote it: the prompts, the agent's messages, its tool calls and their results",
+      "never_holds": "anything the transcript does not hold; nothing is added to it",
+      "removed_by": "eviction of the oldest copies at the switch's cap; purge",
+      "owner": "store"
+    },
+    {
+      "base": "bodies",
+      "pattern": "*/.body.tmp-*",
+      "mode": "0600",
+      "purpose": "a transcript copy in flight; present only until it is renamed over its session's copy, or after a crash in between",
+      "holds": "the part of the transcript copied so far",
+      "never_holds": "anything the transcript does not hold",
+      "removed_by": "the copy that made it (renamed over \u003csession\u003e.jsonl); eviction at the cap; purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "lab",
+      "mode": "0600",
+      "purpose": "marks the store as a measurement lab, the only kind of store whose hooks honour RASHOMON_STEER_ARM and RASHOMON_STEER_LEVEL; absent on every store `measure --prepare` was not run on",
+      "holds": "one fixed sentence saying so; only the file's presence is read",
+      "never_holds": "a session id, a path, or anything about a call",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": ".lab.tmp-*",
+      "mode": "0600",
+      "purpose": "lab's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "the same fixed sentence",
+      "never_holds": "a session id, a path, or anything about a call",
+      "removed_by": "the write that made it (renamed over lab); purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "fired-*",
+      "mode": "0600",
+      "purpose": "one per hook event, the mark that its entry ran in the session; status counts the sessions each entry fired in from these",
+      "holds": "one Unix-millisecond timestamp, the event's first fire in the session",
+      "never_holds": "anything else",
+      "removed_by": "size-cap eviction; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "blast-read-*",
+      "mode": "0600",
+      "purpose": "one per Go package and platform-graph log, or per function or method and repository graph, the session read the callers of after an edit, so the log is read once per package each time pgraph syncs and the repository graph once per function or method for each commit and record count it is written with",
+      "holds": "nothing; its name is a keyed digest of the package and the log, or of the function or method and the repository graph's commit and record count",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "learn",
+      "pattern": "key",
+      "mode": "0600",
+      "purpose": "the key state.sum is made with, written when a lesson is first saved",
+      "holds": "32 random bytes",
+      "never_holds": "anything about a call, a session or a lesson",
+      "removed_by": "purge",
+      "owner": "learn"
+    },
+    {
+      "base": "learn",
+      "pattern": "*/lessons.json",
+      "mode": "0600",
+      "purpose": "the project's lessons, read by `rashomon learn`",
+      "holds": "each lesson's id, tier, text, when it entered and when it was last approved, and when the lessons were last quarantined",
+      "never_holds": "a command, a tool's output or a session id",
+      "removed_by": "purge",
+      "owner": "learn"
+    },
+    {
+      "base": "learn",
+      "pattern": "*/labels.ndjson",
+      "mode": "0600",
+      "purpose": "what each fire of a lesson came to, from which its tier is computed",
+      "holds": "per fire: the lesson's id, the session's id, the time and confirmed, refuted or unresolved",
+      "never_holds": "a command, a tool's output or a lesson's text",
+      "removed_by": "purge",
+      "owner": "learn"
+    },
+    {
+      "base": "learn",
+      "pattern": "*/active.json",
+      "mode": "0600",
+      "purpose": "the approved lessons recap gives the agent with a prompt, under 64 KiB",
+      "holds": "each approved lesson's id, tier, text, when it entered and when it was approved, and whether the lessons are quarantined",
+      "never_holds": "a lesson no person approved",
+      "removed_by": "purge",
+      "owner": "learn"
+    },
+    {
+      "base": "learn",
+      "pattern": "*/state.sum",
+      "mode": "0600",
+      "purpose": "tamper evidence, not secrecy: an HMAC over the three files above, so a write rashomon did not make is detected and sends every lesson back to proposed, unless the writer can also read the store key (the same limit as spec trust)",
+      "holds": "one hex digest",
+      "never_holds": "anything about a call, a session or a lesson",
+      "removed_by": "purge",
+      "owner": "learn"
+    },
+    {
+      "base": "learn",
+      "pattern": ".key.tmp-*",
+      "mode": "0600",
+      "purpose": "the key's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what key is about to hold",
+      "never_holds": "anything about a call, a session or a lesson",
+      "removed_by": "the write that made it (renamed over key); purge",
+      "owner": "learn"
+    },
+    {
+      "base": "learn",
+      "pattern": "*/.*.tmp-*",
+      "mode": "0600",
+      "purpose": "a state file's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what the file it replaces is about to hold",
+      "never_holds": "anything that file never holds",
+      "removed_by": "purge",
+      "owner": "learn"
+    },
+    {
+      "base": "",
+      "pattern": "spec-trust.json",
+      "mode": "0600",
+      "purpose": "the repository specs a person trusted at a terminal, so what each declares counts; an edited file matches none",
+      "holds": "per trusted spec: its project's directory and its path in the clear, its digest, and when it was trusted; an HMAC over them under spec-trust.key",
+      "never_holds": "a spec's contents, or anything about a call",
+      "removed_by": "`rashomon spec untrust`; purge",
+      "owner": "spec"
+    },
+    {
+      "base": "",
+      "pattern": ".spec-trust.json.tmp-*",
+      "mode": "0600",
+      "purpose": "spec-trust.json's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what spec-trust.json is about to hold",
+      "never_holds": "a spec's contents, or anything about a call",
+      "removed_by": "the write that made it (renamed over spec-trust.json); purge",
+      "owner": "spec"
+    },
+    {
+      "base": "",
+      "pattern": "spec-trust.key",
+      "mode": "0600",
+      "purpose": "the key spec-trust.json is signed with, written with the first trust, so a file `rashomon spec trust` did not write trusts nothing",
+      "holds": "32 random bytes",
+      "never_holds": "anything about a spec, a call or a session",
+      "removed_by": "purge",
+      "owner": "spec"
+    },
+    {
+      "base": "",
+      "pattern": ".spec-trust.key.tmp-*",
+      "mode": "0600",
+      "purpose": "spec-trust.key's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what spec-trust.key is about to hold",
+      "never_holds": "anything about a spec, a call or a session",
+      "removed_by": "the write that made it (renamed over spec-trust.key); purge",
+      "owner": "spec"
+    },
+    {
+      "base": "",
+      "pattern": "channel-evidence-*",
+      "mode": "0600",
+      "purpose": "says a Stop read Claude Code's transcript and did not find a note rashomon delivered for that hook event, so the event's notes are not sent until a probe passes or Claude Code is newer; one file per event",
+      "holds": "the Claude Code version that shadowed the event, as dotted digits",
+      "never_holds": "anything from the transcript, a note's text, or a session id",
+      "removed_by": "the first routed call on a newer Claude Code version; test/live/p-tru-1.sh's printed command after a pass; purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "config.json",
+      "mode": "0600",
+      "purpose": "the person's switches: whether the end-of-turn line prints its value line (`rashomon summary on|off`) and whether the notes print (`rashomon steer off|on`), each for you or for one project; absent, every switch is at its default and both are on",
+      "holds": "each switch's name and its on or off value; for a project's switch, the project's directory, as the person's working directory named it",
+      "never_holds": "a prompt, a session id, or anything about a call",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": "config.lock",
+      "mode": "0600",
+      "purpose": "the lock config.json's writer takes; its content is never read",
+      "holds": "nothing",
+      "never_holds": "anything",
+      "removed_by": "purge",
+      "owner": "store"
+    },
+    {
+      "base": "",
+      "pattern": ".config.json.tmp-*",
+      "mode": "0600",
+      "purpose": "config.json's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "what config.json is about to hold",
+      "never_holds": "a prompt, a session id, a path, or anything about a call",
+      "removed_by": "the write that made it (renamed over config.json); purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "briefing-armed",
+      "mode": "0600",
+      "purpose": "says a resumed session's next prompt is to give the briefing its last compaction did not",
+      "holds": "nothing; present after a resumed session's start until its next prompt",
+      "never_holds": "anything",
+      "removed_by": "the session's next prompt; size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "overlay-bytes",
+      "mode": "0600",
+      "purpose": "the running byte count of this session's overlay journal, checked against its 4 MiB bound",
+      "holds": "one decimal number",
+      "never_holds": "file contents, paths or anything else",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "runs/\u003csession\u003e",
+      "pattern": "overlay-full",
+      "mode": "0600",
+      "purpose": "an empty marker, created once, when the overlay journal's bound refused a group",
+      "holds": "nothing; present once the bound refused a group",
+      "never_holds": "anything",
+      "removed_by": "size-cap eviction, with its run; purge",
+      "owner": "store"
+    },
+    {
+      "base": "graph/unitbrief/\u003csession\u003e",
+      "pattern": "x-*.json",
+      "mode": "0600",
+      "purpose": "the brief for the first edit in one unit a prompt's selection lies in, written at the prompt while the session's content is kept, at most eight a prompt; one file per unit, which a later prompt rewrites; and one conflict base per index, what an edit's post is checked against, written at the prompt with the briefs and rewritten when the index's commit or the rules change",
+      "holds": "a version, the unit's id and its first line's key in the repository graph, that line's tier, the index's commit, the prompt's id, and for each line its key, its one fact (the files of other units that use the unit; a recorded decision's or lesson's id, title, source and the one sentence a brief may carry; or the existing files, functions and types offered for reuse) and the counts of what it leaves out; the conflict base holds its format's version, the index's commit and repository, a digest of the rules, and the rules: each rule's id and kind, the unit prefixes a boundary runs from and into, its path patterns, the ids of the files, units and symbols it applies to and, for a recorded decision, which of its two checks it makes (paths_untouched or symbol_present), never a rule's source or other text; the repository graph's edges that cross a boundary a rule sets, with the symbols and files they run through, each by its ids, its kind or predicate, its tier, confidence and status, and the commit it belongs to, never an attribute the index keeps of it (such as a function's signature or the values a call passes) or where the index read it; and the content digests of the files a rule guards",
+      "never_holds": "any word of the prompt, and any file's contents",
+      "removed_by": "purge",
+      "owner": "cmd"
+    },
+    {
+      "base": "graph/unitbrief/\u003csession\u003e",
+      "pattern": ".unitbrief-*.tmp",
+      "mode": "0600",
+      "purpose": "a unit brief being written, renamed over its name once whole; left only when a write stops between its create and its rename",
+      "holds": "what the unit brief it becomes holds",
+      "never_holds": "any word of the prompt, and any file's contents",
+      "removed_by": "the writer's rename, or its removal when the write fails; purge",
+      "owner": "cmd"
+    },
+    {
+      "base": "",
+      "pattern": "session_content",
+      "mode": "0600",
+      "purpose": "says the consent on file covers the session's content (scope 6 or later at record scope v5), kept beside consent.json so a hook call reads one small file instead of parsing it; no marker means none of the session's content is kept",
+      "holds": "1",
+      "never_holds": "anything else",
+      "removed_by": "every consent write, which writes it again after while the consent on file covers it; purge",
+      "owner": "consent"
+    },
+    {
+      "base": "",
+      "pattern": ".session_content.tmp-*",
+      "mode": "0600",
+      "purpose": "session_content's replacement; present only for the instant between the write and the rename, or after a crash in between",
+      "holds": "1",
+      "never_holds": "anything else",
+      "removed_by": "the write that made it (renamed over session_content); purge",
+      "owner": "consent"
+    },
+    {
+      "base": "graph",
+      "pattern": "*.jsonl",
+      "mode": "0600",
+      "purpose": "the session log of one repository indexed with `rashomon graph index`, named by 16 hex of the SHA-256 of its id, appended at each Write, Edit or MultiEdit there of a file in a language the index of that repository was built to read while the session's content is kept; never rewritten, and the size cap does not cover it",
+      "holds": "a header with its format's version, the repository's id, the graph's commit and its writer's name and version; then, for each such call, once from its input before it runs and once from the file after it: the session, the call's id, the file's path in the repository, which of the two it is, the call's sequence number, the file's SHA-256 and, as its reader records one, its language (go) or the module of the file, and what the file then declares (each function, class, type, method, constant and variable by name and kind, the first sentence of its doc comment, the names a function or method calls, the modules or packages the file imports and, where its reader records them, the line of each declaration and of each call), with the count of its records, the kinds of link its reader records, whether its declarations were cut at the cap and, when the file after the call has the content its input gave, the sequence number of the one from its input; each record by its ids, its kind or predicate, its tier, confidence and status, and the commit and sequence number it belongs to",
+      "never_holds": "a function's signature or any other text of the file, and any word of the prompt",
+      "removed_by": "purge",
+      "owner": "graph"
+    },
+    {
+      "base": "graph",
+      "pattern": "*-*.txt",
+      "mode": "0600",
+      "purpose": "the evidence for one prompt's graph brief, written at each prompt in a repository with .rashomon/graph.jsonl while the store's record scope is v5, and named by the session and the prompt (an older build wrote it at v4 too, and purge removes those as well); the size cap does not cover it",
+      "holds": "the scorer and the count of the prompt's words; the graph's commit; the ids the brief scored, reached, chose and rendered, with their scores and, for each one scored, the count of the prompt's words it matched; and the brief's text",
+      "never_holds": "any word of the prompt",
+      "removed_by": "purge",
+      "owner": "cmd"
+    },
+    {
+      "base": "clear/*",
+      "pattern": "end-*",
+      "mode": "0600",
+      "purpose": "the old session's side of a /clear, left by its SessionEnd so the new session's SessionStart in the same working directory can pair with it",
+      "holds": "nothing: it is empty; its name holds the old session's id",
+      "never_holds": "the working directory's path, or anything about a call",
+      "removed_by": "the side that writes the pair's link; the next /clear in that folder that finds it more than an hour old; purge",
+      "owner": "store"
+    },
+    {
+      "base": "clear/*",
+      "pattern": "start-*",
+      "mode": "0600",
+      "purpose": "the new session's side of a /clear, left by its SessionStart so the old session's SessionEnd in the same working directory can pair with it",
+      "holds": "nothing: it is empty; its name holds the new session's id",
+      "never_holds": "the working directory's path, or anything about a call",
+      "removed_by": "the side that writes the pair's link; the next /clear in that folder that finds it more than an hour old; purge",
+      "owner": "store"
+    },
+    {
+      "base": "clear/*",
+      "pattern": "link-*",
+      "mode": "0600",
+      "purpose": "a /clear's pair: the new session, named by the file, continues the old one",
+      "holds": "the old session's id; its name holds the new session's id",
+      "never_holds": "the working directory's path, or anything about a call",
+      "removed_by": "the next /clear in that folder that finds it more than an hour old; purge",
+      "owner": "store"
+    },
+    {
+      "base": "clear/*",
+      "pattern": ".link-*.tmp-*",
+      "mode": "0600",
+      "purpose": "a link's temporary; present only between its write and its rename to link-*, or after a crash in between",
+      "holds": "what the link is about to hold",
+      "never_holds": "the working directory's path, or anything about a call",
+      "removed_by": "the write that made it (renamed to link-*); the next /clear in that folder that finds it more than an hour old; purge",
+      "owner": "store"
+    }
+  ],
+  "settings_writes": null,
+  "outputs": null,
+  "never_emit": null,
+  "never_write": null,
+  "switches": null,
+  "env_vars": null,
+  "screen_paragraphs": [
+    {
+      "owner": "steer",
+      "text": "None blocks a call.",
+      "cite": "screen:1"
+    },
+    {
+      "owner": "record",
+      "text": "Needs Claude Code 2.1.280 or later. An event your version lacks never fires. In an interactive session Claude Code runs these only in folders you have trusted.",
+      "cite": "screen:1"
+    },
+    {
+      "owner": "breadth",
+      "text": "Programs built on the Claude Agent SDK on this machine also run these entries unless they set settingSources: []. rashomon records them only if you answer y to the second question below, and adds no notes for their agents. Your own claude -p and other non-interactive Claude Code runs are Claude Code sessions, not such programs: they are recorded whatever that answer is, and, like them, get no notes; a claude -p an Agent SDK program starts is that program's and follows your answer.",
+      "cite": "screen:1"
+    },
+    {
+      "owner": "record",
+      "text": "STORED ON THIS MACHINE, NEVER SENT BY RASHOMON: for each tool call, the tool; which agent made it; the program a command runs, its argument count and a keyed digest of its input (never its text); the hostnames it names; the transcript path; the permission mode; at record scope v5, the one a yes here records, the working directory, the project root, the file an edit names and the files a shell line may write, in the clear, and the SHA-256 of the file an edit names as the call left it (never its content), where `rashomon status` shows the scope and this build has no setting that leaves these out; how it ended (outcome, exit code, interrupted or not, duration); and the time each hook event first ran in a session. For a test or build line: the runner it ran in and the pipe stage that hid its exit status, each one word from a closed list the binary ships (never a word of the command); for a gate run, or another command whose output holds a line a test runner prints about its run, one closed word that classifies its output (a passing or failing summary, a failure line, an empty run, the exit status the line printed for its runner as pass or fail, or none found), and not the output, which is read in memory; one bit, when true, that says the hook could not read where a shell line started because a leading cd was one it does not read (never the directory it names); in a note's steer line, where the outcome it rests on came from (the exit status or the output's summary); and, when a prompt's preflight finds no spec, one small hint that holds the turn's id and a keyed digest of the directory it looked from, nothing else. At each turn end: the state of each test or build check, a keyed digest of each claim sentence it checks in the agent's final message (never the sentence), and the digest of the project spec (.claude/rashomon/spec.json) whose rules it applied. For each call a project spec rule matched or was checked against, and each accepted plan checked against the spec's path rules, the rule's id in the clear; for such a plan, three counts of what the check found and keyed digests of the paths it covered, never a word of the plan. Each note it adds, word for word, except a request's preflight note at record scope v4, which keeps a count of the paths it named and keyed digests of them, and except the briefing after Claude Code compacts the conversation, which quotes your earlier instructions to the agent word for word; the record keeps only each quote's length and a keyed digest, never your words. Your on and off switches (config.json), and for a project's switch (summary_projects, steer_projects) the project's directory.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "verify",
+      "text": "READ IN MEMORY, NEVER STORED: the output of build, test, lint and scan commands, and of a command rashomon does not recognize, to find a test runner's summary in it; the text of file edits and the file before a Write (up to 1 MiB); failure messages; the agent's final message and subagent replies; Claude Code's transcript files for this project; after an edit, the platform graph file pgraph wrote in the project, to name the packages that call the edited one, or the repository graph and the edited file (up to 1 MiB), to name the functions that call the edited one. rashomon keeps only what it concluded, and the claim-sentence digests above.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "record",
+      "text": "Never stored: your prompts, command text, tool output, the agent's messages, task subjects, files the agent reads or edits, and a spec file's text (of a spec, only its digest and its rules' ids, and, where edits are kept, the paths, patterns and symbols named by the rules each edit is checked against). Your prompts are never stored: rashomon reads each in memory to pick project facts for a note and keeps only, in the note's steer line, the project paths and symbols it names at record scope v5, or only their counts and the paths' keyed digests at v4 (`rashomon status` shows the scope). At most 512 MiB by default.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "record",
+      "text": "rashomon itself makes no network connection and sends no telemetry. The notes it adds become part of the conversation Claude Code sends to your model provider and keeps in its own transcripts.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "screen",
+      "text": "Your answers on this screen are kept, unsigned, in files in the store. A program that runs as you, the agent included, can change them and turn on reads you did not agree to, and this build cannot tell such a change from yours; `rashomon status` shows the screen version on file and when it was agreed.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "record",
+      "text": "With `rashomon graph index \u003cdir\u003e`, typed by you, rashomon reads .rashomon/graph.json in that repository, the Go and Python files under the units it declares, .pgraph/ for its Go units, the url of the git remote named origin from the repository's git files (the config, and for a worktree the .git pointer and commondir files), and the decisions and lessons under .rashomon/knowledge/, and writes the repository graph to .rashomon/graph.jsonl beside the configuration, headed by that url with its scheme, any user name and password, and an empty or default port removed as the repository's id, or by a hash of the repository's path when it has no origin, when its origin is a relative path, or when an @ follows its host part. When nothing is at .rashomon/graph.json in the repository, rashomon graph index writes there, as a new file, the configuration it inferred from the repository's manifest files; it writes nothing when a file, a directory or a link is already at that name, when .rashomon is a link, when it infers no unit, or when that configuration would be over 64 KiB. With `rashomon graph knowledge import \u003cfile\u003e...`, typed by you, rashomon reads the files you name, writes the decisions and lessons it finds in them, each with its source file and row and the one sentence a brief may carry, to .rashomon/knowledge/ beside the configuration, and writes the graph again. No hook writes the graph or the knowledge. At each prompt, where a directory at or up to four above the working directory holds .rashomon/graph.jsonl, rashomon reads it in memory to tell the agent which units, files, symbols and recorded lessons the prompt's words select, and writes that selection, the ids it scored and chose with no word of the prompt, under the store's graph directory. At the end of a reply that wrote a file, and when you print a session's ledger with `rashomon report`, where a directory at or up to four above the project's root holds .rashomon/graph.jsonl, rashomon reads .rashomon/graph.json there and the url of the git remote named origin from the repository's git files (the config, and for a worktree the .git pointer and commondir files), in memory only, to name the unit each written file lies in on the turn's ledger rows, as g:, the repository's id (that url with its scheme, any user name and password, and an empty or default port removed, or a hash of the repository's path when it has no origin, when its origin is a relative path, or when an @ follows its host part), # and the unit's id; it reads no graph record and stores neither the configuration nor the url. Where the session's content is kept, it also writes there, under unitbrief/\u003csession\u003e, the brief for the first edit in each unit the selection's lines lie in, up to eight units, which the hook reads after that edit when it is to a file in a language the index reads: the files of other units that use the unit, the recorded decisions and lessons that apply to it, each with its id, title, source and the one sentence a brief may carry, and the existing functions and types the selection offers for reuse there, with no word of the prompt; which units have a brief shows what the session's prompts pointed at.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "record",
+      "text": "KEPT FROM YOUR SESSIONS after a yes here: in an indexed repository (one with .rashomon/graph.jsonl), for each Write, Edit or MultiEdit there of a file in a language the index of that repository was built to read, once from the input of the call before it runs and once from the file after it, what the file then declares (each function, class, type, method, constant and variable by name, with its kind, its line and the number of parameters it takes, and the first sentence of its doc comment), the names its code calls, with the line and number of arguments of each call, and the modules or packages it imports and the names it takes from them, with the path and module of the file in the repository, its SHA-256, the session, the call and the graph commit, appended to one log per repository under the graph directory of the store, never any other text of the file; that log is headed by the repository's id, for which rashomon reads in memory, before and after each such Write, Edit or MultiEdit, the url of the git remote named origin from the repository's git files (the config, and for a worktree the .git pointer and commondir files): that url with its scheme, any user name and password, and an empty or default port removed, or a hash of the repository's path when it has no origin, when its origin is a relative path, or when an @ follows its host part; it keeps nothing else of those files; and, at each prompt, beside the unit briefs, one conflict base that each such edit is then checked against: the rules it applies (from the project spec and the repository's recorded decisions), the repository graph's edges that cross a boundary a rule sets, with the symbols and files they run through, and the SHA-256 of each file a rule guards. In the session's record, for each such edit: when its unit's brief could not be given, why (absent, stale or refused) and a keyed digest of the unit; and, where it is checked against that base, the graph's commit, a keyed digest of the file and each conflict the edit leaves, with its kind, its rule's id, a keyed digest of the conflict, and the unit and the symbol or file it is about, with the unit's path. The size cap does not cover the store's graph directory: what it holds stays until `rashomon purge`.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "record",
+      "text": "With the plugin, in a Git repository whose root holds go.mod, a hook runs pgraph in the background at session start and each time Claude finishes a reply, never per tool call. It reads the Go files to tell whether any changed since its last run; when one did, it runs the go tool offline to load the code and the packages it imports, and writes the names of the code's packages and functions, of the functions they call or are called by and of the types they embed, imported ones included, the SHA-256 of go.mod, go.sum and each of the code's Go files, and for each function, type, method, constant and variable the code declares, the file and line that declares it with the first sentence of its doc comment, to .pgraph/ in that repository, with a .gitignore of *. It prints nothing and makes no network connection. Deleting .pgraph forgets it. The watch route runs no such hook; `pgraph sync \u003croot\u003e` writes the same by hand. At the end of each reply rashomon reads .pgraph, on either route, where a repository has one, and tells you which Go packages the reply changed have had no passing go test since; your next prompt's note tells the agent the same. When your prompt names a Go function, type or method, rashomon reads .pgraph for it, and the note to the agent gives the package that declares it and how many direct callers it has, only while the files pgraph read are unchanged.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "measure",
+      "text": "Each hook runs as two short processes, a supervisor and the recorder (a plugin install adds a small shell launcher). Budget at the median: about 11 MiB and 10.5 to 13.5 ms together for each hook of a tool call. A tool call runs about three hooks; their peaks add up to at most 32 MiB (1.1.0: two processes, about 21.5 MiB). Large tool outputs up to about 30 MiB, never more than 64 MiB; session start can add up to about 0.4 s (p95) before Claude's first reply. These are budgets, not yet measurements.",
+      "cite": "screen:2"
+    },
+    {
+      "owner": "steer",
+      "text": "Besides recording, rashomon adds short factual notes to the agent's context when its record shows something the agent may not have in view. Examples: with your prompt, the spec rules and checks that apply to the paths it names; a test that passed earlier in the session and fails now, with the files written in between (Claude Code 2.1.304 and later); an edit after a test passed, with no later run of it; and, with your next prompt after a turn that ended on a claim of completion the record does not back, one note saying so. Every note is shown to you at the moment it is added, and kept in the record for as long as its session is kept. A prompt's note sends the agent only the lines that name something the record shows; what rashomon could not read, and the evidence a done claim will need, are shown to you and not sent. Notes are on from the first session that loads these entries. At a turn end, rashomon reads Claude Code's transcript in memory, and stores none of it, to check that each note it sent appears there. If a note is missing at two turn ends, one small file holding only the Claude Code version is stored, and notes for that hook event stop until a delivery check passes or Claude Code is newer; one line per session then tells you a note was built and not sent. `rashomon steer explain` says why the last note was or was not printed, and `rashomon steer log` lists each decision made.",
+      "cite": "screen:3"
+    },
+    {
+      "owner": "steer",
+      "text": "`rashomon steer off --user` stops the notes to your agent, and `rashomon steer off --project` for this project; what a note would have said is shown to you as a flag where the call has room for one (one flag per call, five per prompt), and nothing is shown on an event that has no way to carry one; recording goes on, and the line at the end of the turn still prints. `rashomon detach` removes the hook entries, and the notes stop with them. rashomon never blocks a call or a task, and never asks you to confirm one. rashomon does not write your CLAUDE.md, memory files, repository files or any settings key other than its own hook entries.",
+      "cite": "screen:3"
+    },
+    {
+      "owner": "verify",
+      "text": "When the agent says work is done or passing and the record does not show it, the line at the end of the turn says so. A spec file in a repository only flags to you until you run `rashomon spec trust`. A spec your administrator manages applies as trusted.",
+      "cite": "screen:3"
+    },
+    {
+      "owner": "steer",
+      "text": "A note looks like this:\n  rashomon record: gate 'go' exited 0 earlier in this session (6 min\n  ago) and exited 1 on this run. Files written between the two runs:\n  'internal/a.go' and 2 more.",
+      "cite": "screen:3"
+    },
+    {
+      "owner": "learn",
+      "text": "This build learns nothing by itself: no hook counts failures or learns from Claude Code's transcripts. `rashomon learn import FILE` adds a shared lessons file's rows to this project's lessons under \u003croot\u003e/learn.",
+      "cite": "screen:4"
+    },
+    {
+      "owner": "learn",
+      "text": "An approved lesson is sent with a prompt, at most one per prompt and each lesson once a session: as the last line of that prompt's preflight note when your prompt names a path the lesson names, and otherwise with the next prompt that carries no preflight note. If steering is off or you have not agreed to steering notes, it is shown to you and not sent. `rashomon learn approve ID` marks one approved after you type its one-time code, and `rashomon learn withdraw ID` stops one the same way. A write to the lesson files that this program did not make is detected, and no lesson is sent, unless the writer can also read the store key: the same limit as `rashomon spec trust`.",
+      "cite": "screen:4"
+    },
+    {
+      "owner": "measure",
+      "text": "This build keeps no tally of how its notes turned out; `rashomon scorecard` counts what it decided, by pattern. Nothing is sent anywhere.",
+      "cite": "screen:4"
+    },
+    {
+      "owner": "steer",
+      "text": "In an interactive session, every note the agent gets, at the same moment, as a line starting \"※ rashomon told the agent:\". A note's lines the agent is not sent follow it, starting \"※ rashomon, not sent to the agent:\".",
+      "cite": "screen:5"
+    },
+    {
+      "owner": "record",
+      "text": "At the end of a turn that edited files or ran a test, build or lint, one line says what the record shows: which checks passed after the last edit, and the notes the agent was given. `rashomon summary off --user` stops its value line for you, and `rashomon summary off --project` for this project.",
+      "cite": "screen:5"
+    },
+    {
+      "owner": "record",
+      "text": "When a session starts or is cleared, one block shown only to you says what the project holds: which instruction files (CLAUDE.md, AGENTS.md) and build manifests (go.mod, package.json and the like) exist, with their sizes, the module line of go.mod, the test command, the project spec and its task, and the names of the Go package directories. It reads those at that moment and stores none of it; the agent is not shown the block, and no instruction file's text is read. When no spec names a test gate, the test command is read from the project's CI workflows, Makefile, package.json and test manifests, when a session starts and at the end of each turn, and none of their text is stored. `rashomon brief` prints the same block. Across a /clear, the store's clear directory holds a folder whose name is the SHA-256 digest of the working directory's path, which anyone who can guess the path can compute; in it, an empty file named by each of the two sessions' ids and, when they pair, a file named by the new session's id that holds the old session's id. The empty files are removed once that file is written; any of these files is otherwise removed by the next /clear in that folder that finds it more than an hour old, and `rashomon purge` removes them all.",
+      "cite": "screen:5"
+    },
+    {
+      "owner": "screen",
+      "text": "CHANGED SINCE YOU LAST AGREED ({version}, scope {scope}): this build asks for scope {current}. Everything it now does is below.",
+      "cite": "variant:changed_since"
+    },
+    {
+      "owner": "record",
+      "text": "RECORDED ON THIS MACHINE for each tool call, including: the tool, the program a command runs (never its text), the paths it edits or may write and an edited file's SHA-256, the hosts it names, the directory it ran in, and how it ended; at each turn end, the state of each test and build check. In an indexed repository: what each edit declares, kept until `rashomon purge`.",
+      "cite": "screen:short"
+    },
+    {
+      "owner": "verify",
+      "text": "NEVER STORED: your prompts, command text, tool output, file contents or the agent's messages; rashomon reads some in memory and keeps what it concluded.",
+      "cite": "screen:short"
+    },
+    {
+      "owner": "steer",
+      "text": "NOTES TO YOUR AGENT (on): short facts from the record, such as a test that passed earlier and fails now. You see each one as it is added; it goes to your model provider with the conversation. rashomon itself sends nothing.",
+      "cite": "screen:short"
+    },
+    {
+      "owner": "screen",
+      "text": "CHANGED SINCE YOU LAST AGREED ({version}, scope {scope}): now scope {current}.",
+      "cite": "variant:changed_since_short"
+    }
+  ],
+  "units": [
+    {
+      "owner": "trust",
+      "unit": "bodies",
+      "text": "Lets rashomon copy each Claude Code transcript of a project you list with `rashomon bodies on` into \u003croot\u003e/bodies when its session ends, mode 0600, within the cap you set (2 GiB unless you say otherwise), removing the oldest copy first. The copies stay on this machine. `rashomon forget --bodies` removes a project's copies; `rashomon consent bodies off` stops new ones.",
+      "cite": "prd:PF-SH1"
+    },
+    {
+      "owner": "trust",
+      "unit": "share.outcomes",
+      "text": "Lets `rashomon share build outcomes --out FILE` write a file of counts: how many notes rashomon gave the agent, by pattern, and the span of time they cover, any count under five written as \u003c5, with a keyed digest of this install that names no person or machine. It prints the whole file and its sha256 before it writes it. rashomon sends nothing; the file goes only where you take it. `rashomon consent share.outcomes off` withdraws this.",
+      "cite": "prd:PF-SH1"
+    }
+  ]
+}

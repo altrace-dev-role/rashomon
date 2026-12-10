@@ -168,13 +168,18 @@ func Load(r io.Reader) (*Store, Header, error) {
 // of the repository; a link at the index file itself is replaced. The file
 // is created with mode 0600, as the temporary file it replaces was. An
 // index over MaxGraphFileBytes is refused with an error matching
-// regfile.ErrOverCap, and the index already there is left as it was.
+// regfile.ErrOverCap, and the index already there is left as it was. Before
+// the save, .rashomon/.gitignore is created where nothing is at that name
+// (EnsureIgnoreBeside); where it cannot be, nothing is saved.
 func SaveFile(root string, s *Store, h Header) error {
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return err
 	}
 	defer r.Close() //nolint:errcheck // the root holds only a directory handle
+	if err := EnsureIgnoreBeside(r); err != nil {
+		return err
+	}
 	return rootio.ReplaceFile(r, filepath.FromSlash(GraphFile), 0o600, MaxGraphFileBytes, func(w io.Writer) error { return Save(w, s, h) })
 }
 

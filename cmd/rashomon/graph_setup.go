@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/rootio"
 )
@@ -30,6 +31,10 @@ const maxLeftNamed = 20
 // at the name and through no link, so a person's file, or a racing
 // writer's, is read and never overwritten; then the file is read back as
 // any configuration is. A unit-less or over-cap inference writes nothing.
+// Before the create, .rashomon/.gitignore is created where nothing is at
+// that name, through no link, as the create goes through none
+// (graph.EnsureIgnore); it stays if the create is then refused, and where
+// it cannot be made, nothing is created.
 // The person-typed `rashomon graph` reaches here through graphIndex, and so
 // does the plugin's sync hook (syncRoot), only at a git root with no index,
 // no .rashomon/graph.json and no first-run record.
@@ -56,6 +61,9 @@ func graphConfig(root string, stdout io.Writer) (index.Config, error) {
 		return index.Config{}, err
 	}
 	defer r.Close() //nolint:errcheck // the root holds no write of its own
+	if err := graph.EnsureIgnore(r); err != nil {
+		return index.Config{}, err
+	}
 	beforeSetupWrite(root)
 	err = rootio.CreateFile(r, filepath.FromSlash(index.ConfigFile), 0o644, index.MaxConfigBytes, func(w io.Writer) error {
 		_, err := w.Write(inf.Bytes)

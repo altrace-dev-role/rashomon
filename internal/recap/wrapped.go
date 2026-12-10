@@ -64,12 +64,13 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 	return "", false
 }
 
-// longerThanCall is the refusal's sentence: g's last call's summary states a
-// run longer than the call took, in the form its siblings use ("call N's
-// output names no run"; ruling 189 item 10). A wrapped gate's line (WrapLonger)
-// and a test-kind delegate's own line (RunRef.RefusedOwnRun) say it alike.
+// longerThanCall is the refusal's sentence: g's last call's lines state a run
+// longer than the call took (ruling 217 item 4), in the form its siblings use
+// ("call N's output names no run"; ruling 189 item 10). A wrapped gate's line
+// (WrapLonger) and a test-kind delegate's own line (RunRef.RefusedOwnRun) say
+// it alike.
 func longerThanCall(t gateSet, g *verify.GateState) string {
-	return t.subject(g) + " unknown: call " + seqOf(g) + "'s summary states a run longer than the call took"
+	return t.subject(g) + " unknown: call " + seqOf(g) + "'s lines state a run longer than the call took"
 }
 
 // unknownQuestioned is the line of a gate whose last run failed by its exit

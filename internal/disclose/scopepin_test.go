@@ -74,6 +74,13 @@ var scopeTextPins = map[int]string{
 	// list's words and no other part of the output, and the short screen's
 	// NEVER STORED line says the same (STORE-SCHEMA11).
 	19: "4e8f728ca2339f53f19811bb5523e3fd1365ccbd7d7e500288a1539fcab6c0d6",
+	// 20 names the commands of the kinds it reads by class, the word kept for
+	// why a check's output was not read, the start bit, at record scope v5 the
+	// table of the project's files and what runs after the runner, the test
+	// command read from the project's files, the .rashomon ignore file and the
+	// removal of a lone graph.jsonl, and that knowledge rows reach the agent
+	// only once trusted (rulings 217 and 240).
+	20: "2f91efa177a4b17b806b5986c6d8d705500048f5f2e9fdab9ede3bb8f5a7fb03",
 }
 
 // scopeTextDigest is the sha256 of every screen paragraph and unit

@@ -106,16 +106,19 @@ func TestWS1_WC1_SaveFileRefusesAnIndexOverMaxGraphFileBytes(t *testing.T) {
 		if got, err := os.ReadFile(p); err != nil || !bytes.Equal(got, old) {
 			t.Errorf("the index saved before now reads %d bytes (err %v); want its %d bytes unchanged", len(got), err, len(old))
 		}
+		// Moved 2026-12-05 (screen 20, ruling 217 item 6): the first save
+		// also made .rashomon/.gitignore, so the folder holds it beside the
+		// index; still no temporary.
 		ents, err := os.ReadDir(filepath.Dir(p))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(ents) != 1 || ents[0].Name() != filepath.Base(p) {
+		if len(ents) != 2 || ents[0].Name() != ".gitignore" || ents[1].Name() != filepath.Base(p) {
 			var names []string
 			for _, e := range ents {
 				names = append(names, e.Name())
 			}
-			t.Errorf("%s holds %v after the refusal; want only %s", filepath.Dir(p), names, filepath.Base(p))
+			t.Errorf("%s holds %v after the refusal; want only .gitignore and %s", filepath.Dir(p), names, filepath.Base(p))
 		}
 	})
 	t.Run("at the cap is written and read", func(t *testing.T) {
@@ -133,6 +136,22 @@ func TestWS1_WC1_SaveFileRefusesAnIndexOverMaxGraphFileBytes(t *testing.T) {
 		}
 		if n := len(s.Nodes(RevCommit("C1"))); h.Records == 0 || n != h.Records {
 			t.Errorf("LoadFile read %d nodes of the %d records its header counts", n, h.Records)
+		}
+	})
+	// Screen 20 (ruling 217 item 6): the ignore file a refused first save
+	// made stays ("which stays if that write is then refused or fails"),
+	// and no index is written. Break: remove it on a refusal.
+	t.Run("a refused first save keeps the ignore file it made", func(t *testing.T) {
+		root := t.TempDir()
+		if err := SaveFile(root, over, capHeader); !errors.Is(err, regfile.ErrOverCap) {
+			t.Fatalf("SaveFile over the cap into an empty root = %v; want an error matching regfile.ErrOverCap", err)
+		}
+		dir := filepath.Join(root, ".rashomon")
+		if got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(IgnoreFile))); err != nil || string(got) != IgnoreLines {
+			t.Errorf("the ignore file holds %q (err %v); want %q", got, err, IgnoreLines)
+		}
+		if ents, err := os.ReadDir(dir); err != nil || len(ents) != 1 {
+			t.Errorf("%s holds %d entries (err %v) after the refusal; want only .gitignore", dir, len(ents), err)
 		}
 	})
 }
