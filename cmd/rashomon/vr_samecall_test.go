@@ -74,29 +74,107 @@ func vrFolderLog(t *testing.T, v verify.StopView) []verify.Obligation {
 	return rows
 }
 
+// vrNotRunSince is the product's "not run since" in each form it prints one:
+// "not run since the edit" in a platform note, and " and has not run since" at
+// the tail of a red row (internal/recap/value.go, red), in any letter case.
+var vrNotRunSince = regexp.MustCompile(`(?i)\bnot\s+run\s+since\b`)
+
+// vrSaysNotRunSince is true when line says a run has not happened since an
+// edit, in either of the product's forms.
+func vrSaysNotRunSince(line string) bool {
+	return vrNotRunSince.MatchString(line)
+}
+
 // vrNoNotRunLine fails the row when line says pytest was not run since the
 // edit, the false line RC-1 prints under a call that ran its own test.
 func vrNoNotRunLine(t *testing.T, line, what string) {
 	t.Helper()
-	if strings.Contains(line, "not run since the edit") {
+	if vrSaysNotRunSince(line) {
 		t.Errorf("%s: the end line says a folder was not run since the edit; line:\n%s", what, line)
 	}
 }
 
-// vrFailureNamed fails the row unless line names a failed run, as the product
-// words one (exited non-zero, or failed), and the call it was.
-func vrFailureNamed(t *testing.T, line, what string) {
-	t.Helper()
-	if !strings.Contains(line, "exited") && !strings.Contains(line, "failed") {
-		t.Errorf("%s: the end line does not name the failed run; line:\n%s", what, line)
+// vrClauseEnd cuts an end line where the product ends a clause: at a semicolon
+// or a bar, at a line break, and at a full stop that ends a sentence.
+var vrClauseEnd = regexp.MustCompile(`[;|\n]|\.\s`)
+
+// vrFailedRun is one clause that names a failed run and the call it was, in the
+// product's order: "exited N" (N not 0) or "failed", then "(call N)", as in
+// "pytest exited 1 after the last edit (call 4)". "call 4 exited 1" in an
+// unknown line is not one: that line says the product does not know the run
+// failed (internal/recap/wrapped.go, unknownQuestioned).
+var vrFailedRun = regexp.MustCompile(`\b(?:exited [1-9][0-9]*|failed)\b.*\(call [0-9]+\)`)
+
+// vrFailedClauses is the clauses of line that each name a failed run and its
+// call.
+func vrFailedClauses(line string) []string {
+	var out []string
+	for _, clause := range vrClauseEnd.Split(line, -1) {
+		if vrFailedRun.MatchString(clause) {
+			out = append(out, clause)
+		}
 	}
-	if !vrCallRef.MatchString(line) {
-		t.Errorf("%s: the end line does not name the call of the failed run; line:\n%s", what, line)
-	}
+	return out
 }
 
-// vrCallRef is a call number as the end line states it: (call 4).
-var vrCallRef = regexp.MustCompile(`call [0-9]+`)
+// vrContains is the clause test that is true when the clause holds word.
+func vrContains(word string) func(string) bool {
+	return func(clause string) bool { return strings.Contains(clause, word) }
+}
+
+// vrClauseHolds is true when one clause of line passes every test, with clauses
+// cut as vrClauseEnd cuts them. Words the product puts in two clauses are not
+// read as one statement: "verified - ruff check passed (call 3); pytest passed
+// after the last edit (call 4)" holds both of a check's phrases and says
+// neither of them of one run. With no test it is false: a check that tests
+// nothing holds nothing.
+func vrClauseHolds(line string, tests ...func(clause string) bool) bool {
+	if len(tests) == 0 {
+		return false
+	}
+	for _, clause := range vrClauseEnd.Split(line, -1) {
+		holds := true
+		for _, test := range tests {
+			if !test(clause) {
+				holds = false
+				break
+			}
+		}
+		if holds {
+			return true
+		}
+	}
+	return false
+}
+
+// vrNamesFailedRun is true when one clause of line names a failed run and the
+// call it was.
+func vrNamesFailedRun(line string) bool {
+	return len(vrFailedClauses(line)) > 0
+}
+
+// vrLintCommand is the lint command's name as a word.
+var vrLintCommand = regexp.MustCompile(`\bruff\b`)
+
+// vrNamesFailedLint is true when the clause that names a failed run and its
+// call is the lint command's own.
+func vrNamesFailedLint(line string) bool {
+	for _, clause := range vrFailedClauses(line) {
+		if vrLintCommand.MatchString(clause) {
+			return true
+		}
+	}
+	return false
+}
+
+// vrFailureNamed fails the row unless line names a failed run, as the product
+// words one (exited non-zero, or failed), and the call it was, in one clause.
+func vrFailureNamed(t *testing.T, line, what string) {
+	t.Helper()
+	if !vrNamesFailedRun(line) {
+		t.Errorf("%s: the end line does not name a failed run and its call in one clause; line:\n%s", what, line)
+	}
+}
 
 // vrSelfTest is one call that appends a test and runs pytest with a path,
 // piped to tail, which hides pytest's exit status.

@@ -47,12 +47,11 @@ func (x *vrFx) vrLastRunnerKind(session string) string {
 }
 
 // vrFailedLintNamed fails the row unless line names the failed lint run: the
-// command, that it exited non-zero, and the call it was.
+// command, that it exited non-zero, and the call it was, in one clause.
 func vrFailedLintNamed(t *testing.T, line, what string) {
 	t.Helper()
-	vrFailureNamed(t, line, what)
-	if !strings.Contains(line, "ruff") {
-		t.Errorf("%s: the end line does not name the failed command (ruff); line:\n%s", what, line)
+	if !vrNamesFailedLint(line) {
+		t.Errorf("%s: the end line does not name the failed lint run (ruff) and its call in one clause; line:\n%s", what, line)
 	}
 }
 
@@ -147,13 +146,22 @@ func TestVR_T35_FirstSeenHomeFailsWithSiblingHistory(t *testing.T) {
 				// Beside the failed run, the line keeps the inferred check's own
 				// state: pytest was not run after the edit.
 				t.Run("inferred-check-not-run-state-beside-it", func(t *testing.T) {
-					if !strings.Contains(line, "pytest") || !strings.Contains(line, "not run") {
+					if !vrKeepsPytestNotRun(line) {
 						t.Errorf("the end line does not keep the inferred check's not-run state (pytest not run); line:\n%s", line)
 					}
 				})
 			}
 		})
 	}
+}
+
+// vrKeepsPytestNotRun is true when one clause of line says pytest was not run:
+// "1 file edited, pytest not run after the last edit." or "platform: pytest
+// (app) not run since the edit". Another check's "not run" in the clause after
+// a failed pytest run ("pytest exited 1 ... (call 4); ruff check not run since.")
+// is not pytest's.
+func vrKeepsPytestNotRun(line string) bool {
+	return vrClauseHolds(line, vrContains("pytest"), vrContains("not run"))
 }
 
 // TestVR_T45_FirstSeenLintMaskedAfterPass: one repository with a test command

@@ -88,14 +88,14 @@ func TestVR_T46_RelativeWriteIntoASiblingIsNeverSilent(t *testing.T) {
 				})
 				if c.keyed {
 					t.Run("line-names-the-sibling", func(t *testing.T) {
-						if !strings.Contains(line, "sibling-repo") {
+						if !vrNamesSibling(line) {
 							t.Errorf("history %q: the write is not counted in the sibling: the line does not name sibling-repo; line:\n%s", h, line)
 						}
 					})
 					return
 				}
 				t.Run("line-names-the-sibling-or-withholds-verified", func(t *testing.T) {
-					if !strings.Contains(line, "sibling-repo") && vrSaysVerified(line) {
+					if !vrNamesSibling(line) && vrSaysVerified(line) {
 						t.Errorf("history %q: the line neither names the sibling repository nor withholds verified; line:\n%s", h, line)
 					}
 				})

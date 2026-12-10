@@ -3,9 +3,15 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/harness"
+	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
@@ -61,16 +67,65 @@ const (
 // vrGoFailB is the failure of package b's go test, as vrGoFail is package a's.
 var vrGoFailB = strings.ReplaceAll(vrGoFail, vrGoPkg, vrGoPkgB)
 
-// vrNoFailedRunLine fails the row when line says the test runner failed. The
-// text "exited 1" is not asserted (the pm ruling 84 of 6:56 PM 12-02): the fixed
-// line holds those words, in the form "<gate> unknown: its summary says passed
-// and call N exited 1". The product words a red run "exited 1 after the last
-// edit", so this check alone passes on today's red line; the state check below
-// is the one that reads it.
+// vrSaysFailedRunLine is true when line says the test runner failed: the word
+// "failed" (which this row has always read), or a clause that names a failed run
+// and the call it was, in the product's order, as it words a red run: "exited 1
+// after the last edit (call 4)" (vrNamesFailedRun). The fixed lines of the pm's
+// rulings 84 and 85 hold the words "call N exited 1" and name no call after the
+// failure word ("<gate> unknown: its summary says passed and call N exited 1",
+// "<gate> unknown: call N exited 1 and its output names no run"): they are not
+// a failed run named, and this reads neither.
+func vrSaysFailedRunLine(line string) bool {
+	return strings.Contains(line, "failed") || vrNamesFailedRun(line)
+}
+
+// vrNoFailedRunLine fails the row when line says the test runner failed
+// (vrSaysFailedRunLine). The text "exited 1" alone is not asserted (the pm
+// ruling 84 of 6:56 PM 12-02): the fixed line holds those words. The product
+// words a red run "exited 1 after the last edit (call 4)"; a check on the word
+// "failed" alone passed on that line, and the pm's ruling 182 item 3 ended it.
 func vrNoFailedRunLine(t *testing.T, line, what string) {
 	t.Helper()
-	if strings.Contains(line, "failed") {
+	if vrSaysFailedRunLine(line) {
 		t.Errorf("%s: the end line says a run failed; line:\n%s", what, line)
+	}
+}
+
+// vrGoTestWord and vrFailedWord are the two words vrNamesFailedGoTest reads in
+// one clause: the command "go test" and the word "failed", each as a word.
+var (
+	vrGoTestWord = regexp.MustCompile(`\bgo test\b`)
+	vrFailedWord = regexp.MustCompile(`\bfailed\b`)
+)
+
+// vrNamesFailedGoTest is true when one clause of line, cut as vrClauseEnd cuts
+// them (the cut vrFailedClauses uses), holds the command "go test" and says it
+// failed: the clause names a failed run and its call (vrFailedRun), or it holds
+// the word "failed". A failure word in a clause that holds no "go test" is about
+// another command: "go vet exited 1 after the last edit (call 4)" says the vet
+// failed, which is true in T60 case 4, whose record is go test passing and go
+// vet failing. The line "go test exited 1 after the last edit." with no call
+// named is read by neither arm: the pm's ruling 184 names it as the one line
+// this lets pass.
+func vrNamesFailedGoTest(line string) bool {
+	for _, clause := range vrClauseEnd.Split(line, -1) {
+		if vrGoTestWord.MatchString(clause) && (vrFailedRun.MatchString(clause) || vrFailedWord.MatchString(clause)) {
+			return true
+		}
+	}
+	return false
+}
+
+// vrNoGoTestFailedLine fails the row when line says go test failed
+// (vrNamesFailedGoTest). T60 case 4 uses it where the other rows use
+// vrNoFailedRunLine: its record is go test passing and go vet failing, so a
+// clause that says go vet failed is a true statement and not a failed test run
+// (the pm's ruling 184, finding 1, B). The rows that read a failed run of
+// another command keep vrNoFailedRunLine.
+func vrNoGoTestFailedLine(t *testing.T, line, what string) {
+	t.Helper()
+	if vrNamesFailedGoTest(line) {
+		t.Errorf("%s: the end line says go test failed; line:\n%s", what, line)
 	}
 }
 
@@ -93,6 +148,52 @@ func vrGateNotRed(t *testing.T, v verify.StopView, line, what string) {
 		if g.State == verify.Red {
 			t.Errorf("%s: gate %s reads red (reason %s); line:\n%s", what, g.Gate, g.Reason, line)
 		}
+	}
+}
+
+// vrTestGateNotRed is vrGateNotRed read of the test runner's gate alone (the pm
+// ruling 113 of 7:58 PM 12-02). The row says "its gate", the gate of the test
+// runner the line ran, so a gate is read only where its kind is test or it is
+// the inferred test gate. The typed state is read, never the line's text. T60
+// case 4 needs it: its line also holds go vet, whose own gate reads red by its
+// own run (vrLintGateReadsRed).
+func vrTestGateNotRed(t *testing.T, v verify.StopView, line, what string) {
+	t.Helper()
+	for _, g := range v.Snap.Gates {
+		if g.Kind != "test" && g.Gate != verify.InferredGateID {
+			continue
+		}
+		if g.State == verify.Red {
+			t.Errorf("%s: test gate %s reads red (reason %s); line:\n%s", what, g.Gate, g.Reason, line)
+		}
+	}
+}
+
+// vrLintGateReadsRed fails the row unless every lint-kind gate of the Stop's
+// snapshot reads red, and fails it where the snapshot holds none (the pm ruling
+// 113). It reads the typed state of the gate's row and never the line's text,
+// so it holds under both histories (the gate is required under none and not
+// required under home-established, the pm ruling 115; only the state is read).
+// The gate ids and kinds are printed on a miss, never the last run, which holds
+// pointers.
+func vrLintGateReadsRed(t *testing.T, v verify.StopView, line, what string) {
+	t.Helper()
+	found := false
+	for _, g := range v.Snap.Gates {
+		if g.Kind != "lint" {
+			continue
+		}
+		found = true
+		if g.State != verify.Red {
+			t.Errorf("%s: lint gate %s reads %s (reason %s), want red; line:\n%s", what, g.Gate, g.State, g.Reason, line)
+		}
+	}
+	if !found {
+		ids := make([]string, 0, len(v.Snap.Gates))
+		for _, g := range v.Snap.Gates {
+			ids = append(ids, g.Gate+"/"+g.Kind)
+		}
+		t.Errorf("%s: the snapshot holds no lint gate (gates and kinds: %v); line:\n%s", what, ids, line)
 	}
 }
 
@@ -229,19 +330,34 @@ func TestVR_T60_Case3_PythonTwinPytestThenDiffExitsOne(t *testing.T) {
 // line, go test ./... && go vet ./..., the tests passing and vet failing (T60
 // case 4, ruling 83, any history; the table reads it as the first case). The
 // same predicates as case 1, amended by the pm ruling 84: no line says the test
-// runner failed and no gate reads red; no line says it was not run since the
-// edit; the next prompt's note names no package. Whether the line reads verified
-// is logged. The engineer's read, not
-// run, is that the gate row reads red because the call failed and go vet is no
-// listed runner, so go test is taken as the line's runner.
+// runner failed (vrNoGoTestFailedLine, the pm's ruling 184: go test is the runner
+// here, and a clause that says go vet failed is true of this row, so it is not
+// read) and no gate reads red; no line says it was not run since the edit; the
+// next prompt's note names no package. Whether the line reads verified
+// is logged.
+//
+// Scope (the pm rulings 113, 114 and 115 of 7:58 PM and 8:05 PM 12-02). Run 16
+// printed the red gate of this line as the learned lint gate (go vet exited 1),
+// while the test gate, inferred:test, read absent with the reason never run
+// after write. The first subtest is therefore read of the test runner's gate,
+// which is what the table's "its gate" means (vrTestGateNotRed), and a new
+// subtest, lint-gate-reads-red, asserts the lint gate red on its typed state and
+// never on the line's text. The first subtest was named no-gate-row-reads-red in
+// the run that measured it; the pm ruling 126 item 4 of 9:57 PM 12-02 renames it
+// test-gate-row-does-not-read-red, to say which gate it reads. Neither history
+// reads verified. The not-run subtest
+// and the note subtest fall under ruling 86's stated limit: they stay red and
+// known-open through the tag, named with T65, and a T60 tag predicate leaves
+// them out by name.
 func TestVR_T60_Case4_GoTestPassesThenVetFails(t *testing.T) {
 	const what = "go test passes, then go vet fails, on one line"
 	vrHistories(t, func(t *testing.T, h vrHistory) {
 		v, line := vrT60Go(t, h, vrGoVetLine, vrGoPass+vrGoVetText)
 		pkgs := owedNote(v, nil).Packages
 		t.Logf("the next prompt's note names packages %v; the end line says verified: %v", pkgs, vrSaysVerified(line))
-		t.Run("no-line-says-the-runner-failed", func(t *testing.T) { vrNoFailedRunLine(t, line, what) })
-		t.Run("no-gate-row-reads-red", func(t *testing.T) { vrGateNotRed(t, v, line, what) })
+		t.Run("no-line-says-the-runner-failed", func(t *testing.T) { vrNoGoTestFailedLine(t, line, what) })
+		t.Run("test-gate-row-does-not-read-red", func(t *testing.T) { vrTestGateNotRed(t, v, line, what) })
+		t.Run("lint-gate-reads-red", func(t *testing.T) { vrLintGateReadsRed(t, v, line, what) })
 		t.Run("no-line-says-not-run-since-the-edit", func(t *testing.T) { vrNoNotRunLine(t, line, what) })
 		t.Run("next-prompt-note-names-no-package", func(t *testing.T) { vrNoteNamesNoPackage(t, h, pkgs, what) })
 	})
@@ -399,5 +515,155 @@ func TestVR_T65_GoTestHiddenBehindASecondRunnerOnItsLine(t *testing.T) {
 		t.Logf("the next prompt's note names packages %v", pkgs)
 		t.Run("no-line-says-go-test-not-run-since-the-edit", func(t *testing.T) { vrNoNotRunLine(t, line, what) })
 		t.Run("next-prompt-note-names-no-package", func(t *testing.T) { vrNoteNamesNoPackage(t, h, pkgs, what) })
+	})
+}
+
+// The post of the row's own call (the pm ruling 100 a of 7:19 PM 12-02, the
+// manager ruling of 7:32 PM: its own commit). The rows above read the Stop and
+// the next prompt's note. A person is also told at the call itself: the post
+// hook's steer step prints a regression-location note when a gate that was
+// green earlier fails on this call after a write between the two runs (the
+// engineer's derivation of 7:17 PM: the note fires on a line whose gate row
+// reads red by its exit, and after the commit of rulings 84 and 85 it does not).
+// vrFx.run stops at the capture and prints nothing, so runNote below does what
+// cmdPost does after it and returns what the post prints. run is not changed:
+// no committed row moves.
+
+// vrRegressionWords are the regression-location note's own words
+// (internal/steer/render/render.go, the exit form and the output form): the
+// sentence that says the gate was green earlier and has failed on this run.
+var vrRegressionWords = []string{
+	"exited 0 earlier in this session",
+	"its output reports a failure on this run",
+}
+
+// runNote lands c in session as run does, then does what cmdPost does after the
+// capture: closes the record, flushes it, builds the steer step's environment
+// with steerEnv for a Claude Code CLI session at the fixture's clock, and runs
+// the step. It returns the bytes the post prints, which is the note the person
+// and the model are shown, and nil where the call raised none.
+func (x *vrFx) runNote(session string, c vrCall) []byte {
+	x.t.Helper()
+	x.uses++
+	id := fmt.Sprintf("toolu_%03d", x.uses)
+	cwd := c.cwd
+	if cwd == "" {
+		cwd = x.cwd
+	}
+	clock := func() time.Time { return x.now }
+	send := func(event string, more map[string]any) []byte {
+		body := map[string]any{"session_id": session, "tool_use_id": id, "prompt_id": x.prompt,
+			"transcript_path": "/tmp/t.jsonl", "permission_mode": "default", "tool_name": c.tool, "cwd": cwd,
+			"hook_event_name": event, "tool_input": c.input}
+		for k, v := range more {
+			body[k] = v
+		}
+		b, err := json.Marshal(body)
+		if err != nil {
+			x.t.Fatal(err)
+		}
+		return b
+	}
+	h := hook.New(x.st, clock)
+	h.Close(&hook.Signals{}, h.Capture(strings.NewReader(string(send("PreToolUse", map[string]any{"tool_response": map[string]any{"stdout": ""}})))))
+	if c.effect != nil {
+		c.effect()
+	}
+	x.now = x.now.Add(time.Minute)
+	var post []byte
+	if c.fail != "" {
+		post = send(hook.FailureEvent, map[string]any{"error": c.fail, "is_interrupt": false, "duration_ms": 1000})
+	} else {
+		post = send("PostToolUse", map[string]any{"tool_response": map[string]any{"stdout": c.stdout, "stderr": "", "interrupted": false, "isImage": false}})
+	}
+	p := hook.NewPost(x.st, clock)
+	captureErr := p.Capture(strings.NewReader(string(post)))
+	p.Close(&hook.Signals{}, captureErr)
+	if captureErr != nil {
+		x.t.Fatalf("post %s: %v", id, captureErr)
+	}
+	if err := p.Flush(); err != nil {
+		x.t.Fatalf("flush %s: %v", id, err)
+	}
+	out := p.Steer(steerEnv(harness.Identity{ID: harness.ClaudeCode, Surface: harness.SurfaceCLI}, x.now, x.st.Root()))
+	x.now = x.now.Add(time.Minute)
+	return out
+}
+
+// vrNoteEnv sets what steerEnv reads from the process, as a person at a
+// terminal has it: not a CI run, a Claude Code client version, and the field
+// holdout's draw skipped, so a note is never withheld by the draw.
+func vrNoteEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("CI", "")
+	t.Setenv("AI_AGENT", "claude-code_2-1-280_harness")
+	t.Setenv(hook.EnvHoldout, "off")
+}
+
+// vrHasRegressionNote reports whether the bytes a post printed carry the
+// regression-location note, in either channel (the system message the person
+// is shown, or the context the model is shown).
+func vrHasRegressionNote(post []byte) bool {
+	for _, w := range vrRegressionWords {
+		if strings.Contains(string(post), w) {
+			return true
+		}
+	}
+	return false
+}
+
+// vrPostOf lands, in a Go project, an earlier green run of the gate (go test
+// ./...), an edit, and then command failing with output, and returns the
+// fixture and the bytes the post of that last call printed.
+func vrPostOf(t *testing.T, h vrHistory, command, output string) (*vrFx, []byte) {
+	t.Helper()
+	vrNoteEnv(t)
+	x := vrGoArranged(t, h)
+	x.bash("s", vrGoCmd, vrGoPass)
+	x.edit("s", x.file("a/b_test.go", vrGoSelfBody))
+	post := x.runNote("s", vrCall{tool: "Bash", input: lwBash(command), fail: "Exit code 1\n" + output})
+	return x, post
+}
+
+// vrSeamCarriesTheNote is the arrangement of the post rows, with the same
+// record shape: a plain go test ./... that fails after an earlier green run and
+// an edit is a real regression, so its post must carry the note. It fails the
+// row, as an arrangement, where it does not: the seam would print nothing for
+// any call, and a row about the absence of the note would pass for nothing.
+func vrSeamCarriesTheNote(t *testing.T, h vrHistory) {
+	t.Helper()
+	_, post := vrPostOf(t, h, vrGoCmd, vrGoFail)
+	t.Logf("control, a real regression (go test ./... fails after a green run and an edit): the post prints %q", string(post))
+	if !vrHasRegressionNote(post) {
+		t.Fatalf("arrangement: the post of a real regression carries no regression-location note in this seam, so a row about the absence of that note would pass for nothing; it printed:\n%s", post)
+	}
+}
+
+// vrNoRegressionNote fails the row when the post of its own call carries the
+// regression-location note: a note saying the gate exited on this run.
+func vrNoRegressionNote(t *testing.T, post []byte, what string) {
+	t.Helper()
+	for _, w := range vrRegressionWords {
+		if strings.Contains(string(post), w) {
+			t.Errorf("%s: the post of the line carries a regression-location note (%q); it printed:\n%s", what, w, post)
+		}
+	}
+}
+
+// TestVR_T60_Case5_PostOfTheDiffLineAfterAnEarlierGreen: a Go project; go test
+// ./... passes, then an edit, then one line, go test ./... && git diff
+// --exit-code, the tests passing and the diff not empty, so the line exits 1
+// under a pass summary (T60, the pm ruling 100 a; derived by the engineer, none
+// run). The call's own post carries no note saying the gate exited on this
+// run. The post is logged whole, and the Stop's reading with it.
+func TestVR_T60_Case5_PostOfTheDiffLineAfterAnEarlierGreen(t *testing.T) {
+	const what = "an earlier green go test ./..., an edit, then go test ./... && git diff --exit-code exiting 1 under a pass summary"
+	vrHistories(t, func(t *testing.T, h vrHistory) {
+		vrSeamCarriesTheNote(t, h)
+		x, post := vrPostOf(t, h, vrGoDiffLine, vrGoPass+vrGoDiffText)
+		t.Logf("the post of the line prints %q", string(post))
+		v, line := x.stop("s")
+		x.show("s", v, line)
+		t.Run("post-carries-no-regression-note", func(t *testing.T) { vrNoRegressionNote(t, post, what) })
 	})
 }
