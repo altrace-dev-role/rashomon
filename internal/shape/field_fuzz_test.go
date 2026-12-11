@@ -32,8 +32,8 @@ func FuzzRES5_ToolInputFieldsMatchTheirOldDecode(f *testing.F) {
 		}
 		var b bool
 		wantBg := json.Unmarshal(raw, &obj) == nil && json.Unmarshal(obj.RunInBackground, &b) == nil && b
-		if got := backgrounded(raw); got != wantBg {
-			t.Fatalf("backgrounded(%q) = %v, struct decode %v", raw, got, wantBg)
+		if got := AskedBackground(raw); got != wantBg {
+			t.Fatalf("AskedBackground(%q) = %v, struct decode %v", raw, got, wantBg)
 		}
 		for _, name := range []string{"command", "url"} {
 			var m map[string]json.RawMessage
@@ -56,7 +56,7 @@ func FuzzRES5_ToolInputFieldsMatchTheirOldDecode(f *testing.F) {
 // marks the call backgrounded, as its struct field matched it; command is
 // still matched exactly, as the map it was read from matched it.
 func TestRES5_RunInBackgroundMatchesItsOldField(t *testing.T) {
-	if !backgrounded([]byte(`{"command":"go test","Run_In_Background":true}`)) {
+	if !AskedBackground([]byte(`{"command":"go test","Run_In_Background":true}`)) {
 		t.Error("Run_In_Background was not read")
 	}
 	if _, ok := commandField([]byte(`{"Command":"go test"}`)); ok {

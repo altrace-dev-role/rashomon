@@ -547,24 +547,32 @@ func TestLeadingOptionsKeepRunnerIdentity(t *testing.T) {
 	}
 }
 
-// TestBackgroundLaunchIsNotATestRun: Claude Code records a Bash call with
-// run_in_background true when the shell is launched, so its outcome is the
-// launch's, and its digest -- the command line alone -- equals the foreground
-// run's. It keeps the class its program gives it; only the boolean true
-// changes that.
-func TestBackgroundLaunchIsNotATestRun(t *testing.T) {
+// TestBackgroundLaunchKeepsTheClassOfItsProgram: Claude Code records a Bash
+// call with run_in_background true when the shell is launched, so its outcome
+// is the launch's, and its digest -- the command line alone -- equals the
+// foreground run's. The class is still the program's own, as it is for the call
+// Claude Code moves to the background itself (row T87), so the end the task
+// notification joins later reads as the runner's; what keeps the launch from
+// pairing as a pass is the execution's Backgrounded bit, which the post path
+// sets from the same boolean (internal/hook, and the row there). Only the
+// boolean true is the flag: false and the string "true" are not.
+func TestBackgroundLaunchKeepsTheClassOfItsProgram(t *testing.T) {
 	for _, tc := range []struct {
 		input string
 		want  string
+		asked bool // AskedBackground: the flag the post path turns into the bit
 	}{
-		{`{"command":"make test","run_in_background":true}`, VerbExecute},
-		{`{"command":"go test ./...","run_in_background":true,"description":"x"}`, VerbPackage},
-		{`{"command":"go test ./...","run_in_background":false}`, VerbTest},
-		{`{"command":"go test ./...","run_in_background":"true"}`, VerbTest},
-		{`{"command":"go test ./..."}`, VerbTest},
+		{`{"command":"make test","run_in_background":true}`, VerbTest, true},
+		{`{"command":"go test ./...","run_in_background":true,"description":"x"}`, VerbTest, true},
+		{`{"command":"go test ./...","run_in_background":false}`, VerbTest, false},
+		{`{"command":"go test ./...","run_in_background":"true"}`, VerbTest, false},
+		{`{"command":"go test ./..."}`, VerbTest, false},
 	} {
 		if got := Derive("Bash", json.RawMessage(tc.input), []byte("key")); got.VerbClass != tc.want {
 			t.Errorf("%s: verb class %q, want %q", tc.input, got.VerbClass, tc.want)
+		}
+		if got := AskedBackground(json.RawMessage(tc.input)); got != tc.asked {
+			t.Errorf("%s: AskedBackground %v, want %v", tc.input, got, tc.asked)
 		}
 	}
 }

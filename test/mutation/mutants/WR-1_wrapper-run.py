@@ -73,7 +73,7 @@ m("WR-1 a wrapped run whose output did not say is green", V,
   " || r.Wrapped && !r.FromOutput", "",
   "TestWR1_AWrappedRunIsDecidedByItsOutput")
 m("WR-1 a wrapped red reads failed by exit", V,
-  "if f.last.Wrapped || !failedByExit(f.last) {", "if !failedByExit(f.last) {",
+  "if f.last.Wrapped || !failedByExit(f.last) || f.last.MaskedByBits.stopped() {", "if !failedByExit(f.last) || f.last.MaskedByBits.stopped() {",
   "TestWR1_AWrappedRunIsDecidedByItsOutput")
 m("WR-1 a wrapper binds at any location (D6)", D,
   "func (g *declaredGate) readBy(r *lineRun) bool {\n\treturn r.wrapper && g.program != \"\" && g.location != \"\" && r.Location == g.location &&\n", "func (g *declaredGate) readBy(r *lineRun) bool {\n\treturn r.wrapper && g.program != \"\" && g.location != \"\" &&\n",

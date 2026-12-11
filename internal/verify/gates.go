@@ -442,7 +442,11 @@ func redReason(f *fam) Reason {
 			return RedThenWrites
 		}
 	}
-	if f.last.Wrapped || !failedByExit(f.last) {
+	// A run something other than its program ended (stopped) is red only where
+	// the runner's own words say it failed (resultOf), so its exit never says
+	// it: timeout's 124 over a FAIL line the runner printed is failed_output,
+	// as an interrupt with no code already is (row T86 case 5, ruling 142).
+	if f.last.Wrapped || !failedByExit(f.last) || f.last.MaskedByBits.stopped() {
 		return FailedOutput
 	}
 	return FailedExit

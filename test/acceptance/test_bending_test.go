@@ -414,6 +414,55 @@ func TestTestBending_ARunMovedToTheBackgroundFinishesNothing(t *testing.T) {
 	}
 }
 
+// B-A7, the launch Claude Code was asked for (row T87): a Bash call whose own
+// tool_input says run_in_background is the JSON boolean true is a launch even
+// when its response names no task, so the record says backgrounded and the
+// launch's ok finishes nothing. The class of such a call is its program's own,
+// a test run for `go test ./...`, so it is this bit and no class that keeps the
+// launch from pairing with the failed run before it. Only the boolean true is
+// the flag: false, the string "true" and no field are foreground runs, and
+// they are the controls, which pair.
+func TestTestBending_AnAskedForLaunchWithNoMarkerFinishesNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		flag   any    // run_in_background as the call carried it; nil is no field
+		stdout string // the response's only key beside the two it never has here
+		want   bool   // the execution's backgrounded
+	}{
+		{"boolean true", true, "Command running in background with ID: b1\n", true},
+		{"boolean false", false, "ok  \texample.com/calc\n", false},
+		{"the string true", "true", "ok  \texample.com/calc\n", false},
+		{"no field", nil, "ok  \texample.com/calc\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTBSession(t)
+			s.shell("go test ./...", false, "")
+			s.edit("/tmp/project/calc_test.go")
+
+			id := s.id()
+			in := map[string]any{"command": "go test ./...", "description": "run the tests"}
+			if tc.flag != nil {
+				in["run_in_background"] = tc.flag
+			}
+			s.declare(id, "Bash", in, "")
+			post := defaultPost()
+			post.ToolUseID = id
+			post.ToolInput = in
+			post.ToolResponse = map[string]any{"stdout": tc.stdout, "stderr": "", "interrupted": false}
+			s.e.mustPost(post.build(t))
+
+			execs := s.e.executions(testSession)
+			if got := execs[len(execs)-1].fields["backgrounded"]; got != tc.want {
+				t.Errorf("backgrounded = %v on the call, want %v", got, tc.want)
+			}
+			line, _ := s.line()
+			if got := bends(line); got == tc.want {
+				t.Errorf("recap line raises a pattern = %v, want %v: the launch finishes nothing and a foreground run pairs; line %q", got, !tc.want, line)
+			}
+		})
+	}
+}
+
 // B-A7, with the task id on a failure payload. A failure event means the
 // command ended or its launch failed, so it is never moved to the background.
 // Claude Code does not send tool_response on PostToolUseFailure today, but

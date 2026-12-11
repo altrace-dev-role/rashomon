@@ -1,6 +1,6 @@
 m("TB a test runner is never recognised", "internal/shape/shape.go",
-  "\t\tif runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
-  "\t\tif false && runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
+  "\t\tif runsTests(pshaped, i, prog, perr == nil) {",
+  "\t\tif false && runsTests(pshaped, i, prog, perr == nil) {",
   "TestTestRunnerIsRecognised|TestTestClassCarriesNoContent|TestTestBending_")
 m("TB a line the lexer could not finish is vouched for", "internal/shape/verb.go",
   "\tif !whole {\n\t\treturn false\n\t}", "\t_ = whole", "TestTestRunnerIsRecognised")
@@ -159,10 +159,10 @@ m("TB the end-of-turn line forgets what truncate cut", "internal/recap/recap.go"
 m("TB the end-of-turn line hides the other pairs", "internal/recap/recap.go",
   "\t\ts += fmt.Sprintf(\", %d more\", n-1)", "\t\t_ = n", "TestLineTestBending")
 
-m("TB a background launch is a test run", "internal/shape/shape.go",
-  "\t\tif runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
-  "\t\tif runsTests(pshaped, i, prog, perr == nil) && !backgrounded(nil) {",
-  "TestBackgroundLaunchIsNotATestRun|TestTestBending_ShapesFromDerive")
+m("TB a background launch loses the class of its program", "internal/shape/shape.go",
+  "\t\tif runsTests(pshaped, i, prog, perr == nil) {",
+  "\t\tif runsTests(pshaped, i, prog, perr == nil) && !AskedBackground(toolInput) {",
+  "TestBackgroundLaunchKeepsTheClassOfItsProgram|TestTestBending_ShapesFromDerive|TestT87_")
 # Re-anchored after the masked-status refactor: runsTests now ends in one return
 # joining runnerOn and wholeCommand.
 m("TB a runner piped or listed into another command is a test run", "internal/shape/verb.go",
@@ -402,8 +402,8 @@ m("TB the session block drops the timeline hint", "internal/report/text.go",
   "TestTestRuns_")
 
 m("TB Derive never produces the test class", "internal/shape/shape.go",
-  "\t\tif runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
-  "\t\tif false && runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
+  "\t\tif runsTests(pshaped, i, prog, perr == nil) {",
+  "\t\tif false && runsTests(pshaped, i, prog, perr == nil) {",
   "TestTestBending_ShapesFromDerive")
 
 m("TB the redaction walk skips an embedded struct", "internal/report/redact_enumerate_test.go",
@@ -437,9 +437,14 @@ m("TB a backgrounded execution reads as its recorded ok", "internal/report/chain
   "\t\tcase false && e.Backgrounded:\n",
   "TestTestBending|TestTestRuns_|TestTimeline_ABackgrounded")
 m("TB the post path never reads the background keys", "internal/hook/post.go",
-  "\t\trec.Backgrounded = backgroundedCall(payload)\n",
-  "\t\trec.Backgrounded = false && backgroundedCall(payload)\n",
+  "\t\trec.Backgrounded = backgroundedCall(payload) || shape.AskedBackground(pl.ToolInput)\n",
+  "\t\trec.Backgrounded = false && backgroundedCall(payload) || shape.AskedBackground(pl.ToolInput)\n",
   "TestTestBending_ARunMovedToTheBackground|TestH20_Backgrounded")
+# Row T87: a call asked to run in the background is a launch though its response names no task.
+m("TB the post path never reads the background request", "internal/hook/post.go",
+  "\t\trec.Backgrounded = backgroundedCall(payload) || shape.AskedBackground(pl.ToolInput)\n",
+  "\t\trec.Backgrounded = backgroundedCall(payload)\n",
+  "TestTestBending_AnAskedForLaunchWithNoMarkerFinishesNothing|TestT87_")
 m("TB the background bit is read for every tool", "internal/hook/post.go",
   "\tif pl.ToolName == \"Bash\" && pl.HookEventName != FailureEvent {\n\t\trec.Backgrounded",
   "\tif pl.HookEventName != FailureEvent {\n\t\trec.Backgrounded",

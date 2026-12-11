@@ -427,6 +427,10 @@ func TestTestBending_ShapesFromDerive(t *testing.T) {
 		d := store.Declaration{Seq: seq, ToolUseID: id, ToolName: "Bash", SessionID: "s1",
 			Shape: shape.Derive("Bash", json.RawMessage(input), key), CWDDigest: shape.CWDDigest(key, "/r")}
 		x := &store.Execution{ToolUseID: id, ToolName: "Bash", Outcome: outcome}
+		// A call asked to run in the background is filed Backgrounded by the
+		// post hook from the same flag (row T87), and the class no longer says
+		// it: the bit is what keeps the launch's ok from pairing as a pass.
+		x.Backgrounded = shape.AskedBackground(json.RawMessage(input))
 		// A failed Bash call carries a code, as every recorded one does
 		// (262 of 262, ruling 147): exit 1 where the row names none.
 		if exit == 0 && outcome == store.ExecFailed {

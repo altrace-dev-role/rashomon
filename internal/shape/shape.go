@@ -299,7 +299,10 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 			}
 		}
 		s.VerbClass = verbForProgram(prog)
-		if runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {
+		// A call asked to run in the background is a test run like the one
+		// Claude Code moves there itself (row T87). Its launch is told apart
+		// by the execution's Backgrounded bit, never by a class of its own.
+		if runsTests(pshaped, i, prog, perr == nil) {
 			s.VerbClass = VerbTest
 		}
 	}

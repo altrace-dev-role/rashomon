@@ -499,7 +499,10 @@ type Execution struct {
 	// report.LinkOutcomeBackgrounded).
 	//
 	// Read from the presence of two keys of a Bash call's tool_response and
-	// nothing else of it; see internal/hook's backgroundResponse. False on
+	// nothing else of it, or from the JSON boolean run_in_background true in
+	// the call's own tool_input, so a launch whose response carries neither key
+	// is still one (row T87); see internal/hook's backgroundedCall and
+	// shape.AskedBackground. False on
 	// every other tool, on a failure event, which means the command ended or
 	// its launch failed, and on a record written before v3, which could not
 	// tell.

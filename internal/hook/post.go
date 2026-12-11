@@ -335,8 +335,15 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	}
 	// A failure event means the command ended or its launch failed, so it was
 	// never moved to the background, whatever its payload carries.
+	//
+	// A call asked to run in the background is a launch whether or not its
+	// response says so (row T87): its class is the program's own, a test run
+	// for a bare test command, so the bit is what keeps its ok outcome, which
+	// is the launch's, from pairing with a real run as passing. The flag is the
+	// one the shape already read from this input; nothing of it is kept but
+	// this bit.
 	if pl.ToolName == "Bash" && pl.HookEventName != FailureEvent {
-		rec.Backgrounded = backgroundedCall(payload)
+		rec.Backgrounded = backgroundedCall(payload) || shape.AskedBackground(pl.ToolInput)
 	}
 	p.readGateOutput(&rec, payload, &pl, &s, start)
 	// The content of the file a named write names, as the call left it: the
