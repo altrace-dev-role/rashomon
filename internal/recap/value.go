@@ -597,6 +597,13 @@ func (t gateSet) unverified(v verify.StopView, k int, files string) string {
 			// No run of the gate is in the record, so no line says it ran
 			// and none says what it checked: silence over a false line
 			// (INFER-FALSE1, B303: "ran in an earlier turn ... (call 0)").
+			// The files lead is no "ran" line: it counts the edits and says
+			// nothing of the gate. Where the turn also wrote in a repository
+			// with no check known (AlsoUnchecked), S1's clause completes the
+			// line, so that edit is spoken of; with none, silence stays.
+			if _, ok := v.Summary.AlsoUnchecked(); ok {
+				return strings.TrimSuffix(lead, "; ")
+			}
 			return ""
 		}
 		where, _ := t.when(v, g)
