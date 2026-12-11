@@ -83,7 +83,9 @@ func ovBaseline(k *Knowledge) string {
 // were sent, counted apart (RC-9, ruling 20). A learned lesson reaches the
 // agent as a learned-fact note or on a task-preflight note it rode; a
 // declared one as a lesson line of the graph brief. The declared part does
-// not hang on the ledger, so a ledger not read hides none of it.
+// not hang on the ledger, so a ledger not read hides none of it. The rows the
+// prompt step held back as not trusted close the row (ovHeld), on a read
+// session only: where a is nil no session was read, so no count is said.
 func ovLessons(a *Autosteer) string {
 	if a == nil {
 		return "Not read here."
@@ -91,7 +93,7 @@ func ovLessons(a *Autosteer) string {
 	learned, notes, unnamed, declared := lessonsSent(a)
 	l := a.Lessons
 	if l == nil {
-		return "Not read here." + ovDeclared(declared)
+		return "Not read here." + ovDeclared(declared) + ovHeld(a.HeldRows)
 	}
 	var s string
 	switch {
@@ -112,7 +114,21 @@ func ovLessons(a *Autosteer) string {
 	default:
 		s += " No learned lesson was sent to the agent this session."
 	}
-	return s + ovDeclared(declared)
+	return s + ovDeclared(declared) + ovHeld(a.HeldRows)
+}
+
+// ovHeld is the Lessons row's held part (ruling 238 item 6, in the words of
+// 6(g)): how many held markers the session kept, the rows of the repository's
+// .rashomon folder the prompt step did not send because they were not
+// trusted, and the verb that lists them. It is joined to the row by one space
+// after the row's last full stop and, as ruled, ends without one. "" at 0
+// and below: a session that held nothing, and one whose markers could not be
+// read or were evicted, say nothing, and never "held: 0".
+func ovHeld(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(" held: %d row(s) of .rashomon not trusted, so not sent; rashomon graph knowledge trust lists them", n)
 }
 
 // ovDeclared is the Lessons row's declared part (ruling 20): how many

@@ -53,6 +53,13 @@ type Autosteer struct {
 	// JSON key, so --json and the redact registry are as before; the box
 	// prints it and redactAutosteer digests its names.
 	Repos *AutosteerRepos `json:"-"`
+	// HeldRows is the held markers the session's run directory keeps
+	// (store.HeldNotices): the rows of the repository's .rashomon folder the
+	// prompt step held back as not trusted. A count of markers, not of
+	// distinct rows (a row held in both forms counts twice), and 0 where none
+	// was kept or the directory could not be read, which the Lessons row
+	// states by saying nothing. It holds no JSON key, as Repos holds none.
+	HeldRows int `json:"-"`
 }
 
 // AutosteerClaim is one strict claim not green, named by its class and
