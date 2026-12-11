@@ -311,26 +311,14 @@ func (t gateSet) passedWhere(v verify.StopView, k int, tail string, always bool)
 // words. A gate's repository is its root, the snapshot's where it has none;
 // a snapshot with no root of its own names nothing here.
 func (t gateSet) passedBeside(v verify.StopView, k int) string {
-	if t.own == "" || v.Turn.Writes == 0 {
+	failed, ok := t.besideFailed(v)
+	if !ok {
 		return ""
-	}
-	repo := func(g *verify.GateState) string {
-		if r := g.Root(); r != "" {
-			return r
-		}
-		return t.own
-	}
-	line := verify.LineRows(v.Snap.Gates)
-	failed := map[string]bool{}
-	for i := range v.Snap.Gates {
-		if g := &v.Snap.Gates[i]; g.State == verify.Red && (g.OnTurn() || line[i]) {
-			failed[repo(g)] = true
-		}
 	}
 	u := t
 	u.gates = nil
 	for i := range t.gates {
-		if g := &t.gates[i]; g.State == verify.Green && !failed[repo(g)] {
+		if g := &t.gates[i]; g.State == verify.Green && !failed[t.repoOf(g)] {
 			u.gates = append(u.gates, *g)
 		}
 	}
@@ -338,6 +326,72 @@ func (t gateSet) passedBeside(v verify.StopView, k int) string {
 		return ""
 	}
 	return "; " + u.passedWhere(v, k, " after the last edit", true) + u.fromOutput()
+}
+
+// repoOf is g's repository: its root, the snapshot's where it has none.
+func (t gateSet) repoOf(g *verify.GateState) string {
+	if r := g.Root(); r != "" {
+		return r
+	}
+	return t.own
+}
+
+// besideFailed is what the red row's two clauses about the other repositories
+// share, passedBeside's and notRunBeside's (ruling 229 item 3: the guards and
+// the failed set from one helper): the repositories a failed check stands in,
+// by repoOf, and whether the clauses speak at all. They do not on a snapshot
+// with no root of its own, which names no repository, nor on a turn that
+// wrote nothing, where "after the last edit" would name none of this turn's.
+// A failed check is a red gate the turn ran in (OnTurn) or a red the end line
+// reads wherever it stands (verify.LineRows), the rows the lead and the
+// "also failed" clause name.
+func (t gateSet) besideFailed(v verify.StopView) (failed map[string]bool, ok bool) {
+	if t.own == "" || v.Turn.Writes == 0 {
+		return nil, false
+	}
+	line := verify.LineRows(v.Snap.Gates)
+	failed = map[string]bool{}
+	for i := range v.Snap.Gates {
+		if g := &v.Snap.Gates[i]; g.State == verify.Red && (g.OnTurn() || line[i]) {
+			failed[t.repoOf(g)] = true
+		}
+	}
+	return failed, true
+}
+
+// notRunBeside is the red row's clause for the checks the turn's own edit left
+// not run, in the repositories no failed check stands in (the owner's item
+// (s), "failed or not run"; row T33, ruling 226 item 3): "; " and
+// notRunAfter's words, the ones the verified row prints for the same gate
+// (value.go), for each line gate whose last run an edit of this turn at its
+// root came after (verify's NotRunSinceEdit, that write at or after the
+// turn's first call). A repository last edited in an earlier turn keeps S5's
+// row (sinceEarlier), which speaks of the edit and not of this turn; one a
+// failed check stands in has the failure for its outcome, as passedBeside has
+// it. Each gate is named whole and k does not cap them: the product prints no
+// counted words for checks not run, so a fold would be the first, and the row
+// grows with the repositories times their gates (ruling 229 item 3, which asks
+// the longest row be measured). The same words twice name one gate once.
+func (t gateSet) notRunBeside(v verify.StopView) string {
+	failed, ok := t.besideFailed(v)
+	if !ok {
+		return ""
+	}
+	first := thisTurn(v)
+	var clause []string
+	for i := range t.gates {
+		g := &t.gates[i]
+		if !g.NotRunSinceEdit() || g.LastWrite.Seq < first || failed[t.repoOf(g)] {
+			continue
+		}
+		if words := t.notRunAfter(g); !slices.Contains(clause, words) {
+			clause = append(clause, words)
+		}
+	}
+	if len(clause) == 0 {
+		return ""
+	}
+	return "; " + strings.Join(clause, "; ")
 }
 
 // framedWhere is passedFramed with every green of another repository named
