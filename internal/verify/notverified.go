@@ -42,30 +42,54 @@ type RepoNotVerified struct {
 
 // NotVerified is what the stored record says is not verified at its point:
 // the repositories it names, the written field's cut (written_omitted) and
-// marker, and whether the field holds the flag false (Open).
+// marker, and whether the field holds the flag false (Open). GatesCut is
+// whether the gates' cut (gates_omitted) may have taken a row that named a
+// repository (gatesCutPastGreens).
 type NotVerified struct {
-	Repos  []RepoNotVerified
-	Cut    int
-	Marker WrittenUnknown
-	Open   bool
+	Repos    []RepoNotVerified
+	Cut      int
+	Marker   WrittenUnknown
+	Open     bool
+	GatesCut bool
 }
 
 // Count is how many repositories n says are not verified, and whether the
 // number is a floor ("at least", ruling 88): the named ones plus the cut,
 // never under 1 where the field is open, and a floor where a marker other
-// than no_consent says the field may lack a root.
+// than no_consent says the field may lack a root, or where the gates' cut may
+// have taken a row that named a repository (ruling 232 item 4(c)). The box
+// and the next session's line both read this one result, so they state the
+// same floor.
 func (n NotVerified) Count() (int, bool) {
 	c := len(n.Repos) + n.Cut
 	if n.Open && c < 1 {
 		c = 1
 	}
-	return c, n.Marker != "" && n.Marker != WrittenNoConsent
+	return c, n.Marker != "" && n.Marker != WrittenNoConsent || n.GatesCut
+}
+
+// gatesCutPastGreens reports a checkpoint whose gates were cut (GatesOmitted)
+// and kept no green row. The cut takes every green row before any other gate
+// (cutOrder), so a kept green row shows that no row of another state was
+// taken and the repositories the rows name are all there; with none kept, a
+// row that is not green, and a repository only it named, may be gone. The
+// same predicate as the gates' own floor in receipt (NotGreenAtLeast).
+func gatesCutPastGreens(cp *Checkpoint) bool {
+	if cp.GatesOmitted <= 0 {
+		return false
+	}
+	for i := range cp.Gates {
+		if cp.Gates[i].State == Green {
+			return false
+		}
+	}
+	return true
 }
 
 // NotVerifiedOf reads cp alone, as the report's box and the next session's
-// line read it, and only its ProjectRoot, Gates, Written, WrittenOmitted and
-// WrittenUnknown, so a reader that decodes those keys builds a partial
-// Checkpoint and gets the same answer (receipt/previous.go).
+// line read it, and only its ProjectRoot, Gates, GatesOmitted, Written,
+// WrittenOmitted and WrittenUnknown, so a reader that decodes those keys
+// builds a partial Checkpoint and gets the same answer (receipt/previous.go).
 //
 // The subjects (ruling 89: "the row's last write, or an entry") are, first,
 // each root of a counting row (role, over the stored rows) that is not
@@ -82,7 +106,7 @@ func NotVerifiedOf(cp *Checkpoint) NotVerified {
 		marker = *cp.WrittenUnknown
 	}
 	field := writtenSet{roots: cp.Written, omitted: cp.WrittenOmitted, unknown: marker}
-	n := NotVerified{Cut: cp.WrittenOmitted, Marker: marker, Open: field.open()}
+	n := NotVerified{Cut: cp.WrittenOmitted, Marker: marker, Open: field.open(), GatesCut: gatesCutPastGreens(cp)}
 	var owed []string
 	for i := range cp.Gates {
 		if cp.Gates[i].Required {

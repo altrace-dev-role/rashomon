@@ -135,6 +135,30 @@ func TestRepos2b_EachFormInItsWords(t *testing.T) {
 		"1 more repository is not verified; the record's list is cut and does not name it.", rpWhyOne)
 }
 
+// TestRepos7c_TheTitleStatesTheFloor (ruling 232 item 4(c)): where the
+// gates' cut may have taken a row that named a repository, the count is a
+// floor and the title says "At least"; the sentences, the "Why it matters"
+// and the "Next step" rows are the item's own, unchanged. A whole list keeps
+// the title it had.
+func TestRepos7c_TheTitleStatesTheFloor(t *testing.T) {
+	bare := rpOpen("bare-repo", false, 4, 0)
+	read := func(r *AutosteerRepos) string {
+		return rpFlat(ovRender(t, rpRep("ran_only", "ran go test; no file edited", nil, r)))
+	}
+	one := read(&AutosteerRepos{List: []AutosteerRepo{bare}, Open: true, AtLeast: true})
+	ovHas(t, "a floor of one", one, "1 At least one repository not verified at the last Stop bare-repo: edited at call 4; no check ran there after it.",
+		rpNext)
+	ovLacks(t, "a floor of one", one, "1 One repository", "1 Two repositories")
+	two := read(&AutosteerRepos{List: []AutosteerRepo{rpOpen("home-repo", true, 12, 3), bare}, AtLeast: true})
+	ovHas(t, "a floor of two", two, "1 At least two repositories not verified at the last Stop ", rpWhyMany)
+	cut := read(&AutosteerRepos{List: []AutosteerRepo{bare}, Cut: 1, Open: true, AtLeast: true})
+	ovHas(t, "a floor beside the list's own cut", cut, "1 At least two repositories not verified at the last Stop ",
+		"1 more repository is not verified; the record's list is cut and does not name it.")
+	whole := read(&AutosteerRepos{List: []AutosteerRepo{bare}, Open: true})
+	ovHas(t, "a whole list", whole, "1 One repository not verified at the last Stop bare-repo:")
+	ovLacks(t, "a whole list", whole, "At least")
+}
+
 func TestRepos2b_TheMarkerLinesUnderNotVerified(t *testing.T) {
 	ruffRed := AutosteerGate{Name: "ruff", Kind: "lint", State: "red", LastRunSeq: ovSeq(39)}
 	cases := []struct {

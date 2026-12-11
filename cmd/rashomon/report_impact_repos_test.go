@@ -50,3 +50,42 @@ func TestNotVerified2b_TheRepositoryName(t *testing.T) {
 		}
 	}
 }
+
+// TestNotVerified7c_TheBoxStatesTheFloorTheStartupLineStates (ruling 232 item
+// 4(c)): where the checkpoint's cut took gates and kept no green row, the
+// repositories its rows name are a floor, and reposOf hands the box that
+// floor from the one result the startup line reads. A green row kept proves
+// no other row was cut (the cut takes every green row first), so the list is
+// whole there; a marker's floor is the startup line's alone.
+func TestNotVerified7c_TheBoxStatesTheFloorTheStartupLineStates(t *testing.T) {
+	const home, bare = "/w/home", "/w/bare-repo"
+	i := func(n int64) *int64 { return &n }
+	stale := verify.CheckpointGate{Gate: "pytest", Required: true, State: verify.Stale, Reason: verify.WritesAfterGreen,
+		LastRunSeq: i(3), LastWriteSeq: i(7), WritesSinceGreen: 1}
+	green := verify.CheckpointGate{Gate: "go vet", Required: true, State: verify.Green, Reason: verify.OK, LastRunSeq: i(10)}
+	oversize := verify.WrittenOversize
+	edited := []verify.WrittenRoot{{Root: bare, LastWriteSeq: 4, Edited: true}}
+	for _, c := range []struct {
+		name    string
+		cp      verify.Checkpoint
+		atLeast bool
+		repos   int
+	}{
+		{"the cut took gates and left no green row", verify.Checkpoint{ProjectRoot: home,
+			Gates: []verify.CheckpointGate{stale}, Written: []verify.WrittenRoot{}, GatesOmitted: 4}, true, 1},
+		{"the cut left a green row", verify.Checkpoint{ProjectRoot: home,
+			Gates: []verify.CheckpointGate{stale, green}, Written: []verify.WrittenRoot{}, GatesOmitted: 4}, false, 1},
+		{"the cut and a repository only the written field names", verify.Checkpoint{ProjectRoot: home,
+			Written: edited, GatesOmitted: 2}, true, 1},
+		{"no cut", verify.Checkpoint{ProjectRoot: home, Gates: []verify.CheckpointGate{stale},
+			Written: []verify.WrittenRoot{}}, false, 1},
+		{"a marker's floor is the startup line's alone", verify.Checkpoint{ProjectRoot: home,
+			Written: []verify.WrittenRoot{}, WrittenUnknown: &oversize}, false, 0},
+		{"a record written before the written field", verify.Checkpoint{ProjectRoot: home, GatesOmitted: 5}, false, 0},
+	} {
+		got := reposOf(&c.cp)
+		if got.AtLeast != c.atLeast || len(got.List) != c.repos {
+			t.Errorf("%s: AtLeast %v with %d repositories, want %v with %d", c.name, got.AtLeast, len(got.List), c.atLeast, c.repos)
+		}
+	}
+}

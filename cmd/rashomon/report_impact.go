@@ -220,11 +220,14 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 }
 
 // reposOf is the box's repositories (commit 2b): verify.NotVerifiedOf over
-// the Stop's stored record, each root named by repoName.
+// the Stop's stored record, each root named by repoName. AtLeast is the floor
+// where the gates' cut may have taken a row that named a repository, the one
+// the next session's line reads from the same result (NotVerified.Count);
+// the marker floor is worded by the marker's own line, as built.
 func reposOf(cp *verify.Checkpoint) *report.AutosteerRepos {
 	nv := verify.NotVerifiedOf(cp)
 	out := &report.AutosteerRepos{List: make([]report.AutosteerRepo, 0, len(nv.Repos)), Cut: nv.Cut,
-		Marker: string(nv.Marker), Open: nv.Open}
+		Marker: string(nv.Marker), Open: nv.Open, AtLeast: nv.GatesCut}
 	for _, x := range nv.Repos {
 		out.List = append(out.List, report.AutosteerRepo{Name: repoName(x.Root), Home: x.Home, Form: string(x.Form),
 			WriteSeq: x.WriteSeq, RunSeq: x.RunSeq})

@@ -164,7 +164,7 @@ func decodeHead(line []byte) (Last, bool) {
 	// The keys verify.NotVerifiedOf reads, and no other, so the line counts
 	// the repositories the report's box names (S7, ruling 88).
 	cp := verify.Checkpoint{ProjectRoot: h.ProjectRoot, Written: h.Written, WrittenOmitted: h.WrittenOmitted,
-		WrittenUnknown: h.WrittenUnknown}
+		WrittenUnknown: h.WrittenUnknown, GatesOmitted: h.GatesOmitted}
 	for _, g := range h.Gates {
 		p.Gates = append(p.Gates, Gate{g.Gate, g.Required, g.State})
 		cp.Gates = append(cp.Gates, verify.CheckpointGate{Gate: g.Gate, Required: g.Required, State: verify.State(g.State),

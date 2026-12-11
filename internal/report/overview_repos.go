@@ -12,12 +12,17 @@ import (
 // since this package imports neither verify nor recap. List is the
 // repositories it names, in its order; Cut the field's cut
 // (written_omitted); Marker the field's closed word (verify.WrittenUnknown,
-// "" for none); Open whether the field holds the stored flag false.
+// "" for none); Open whether the field holds the stored flag false; AtLeast
+// whether the count is a floor because the gates' cut may have taken a row
+// that named a repository (verify.NotVerified.GatesCut), which the title says
+// ("At least ..."). Not a --json key: Autosteer.Repos is json:"-" (ruling 232
+// item 4(d)).
 type AutosteerRepos struct {
-	List   []AutosteerRepo
-	Cut    int
-	Marker string
-	Open   bool
+	List    []AutosteerRepo
+	Cut     int
+	Marker  string
+	Open    bool
+	AtLeast bool
 }
 
 // AutosteerRepo is one repository the record does not show verified: Name
@@ -82,8 +87,12 @@ func ovReposItem(a *Autosteer) (ovItem, bool) {
 	if n > 1 {
 		which, word = "these repositories", "repositories"
 	}
+	title := fmt.Sprintf("%s %s not verified at the last Stop", ovCap(ovWord(n)), word)
+	if r.AtLeast {
+		title = fmt.Sprintf("At least %s %s not verified at the last Stop", ovWord(n), word)
+	}
 	return ovItem{
-		title: fmt.Sprintf("%s %s not verified at the last Stop", ovCap(ovWord(n)), word),
+		title: title,
 		body:  strings.Join(says, " "),
 		why:   "The record does not show that the work in " + which + " passes its checks.",
 		next:  "Run each named repository's tests or build on the current code yourself.",

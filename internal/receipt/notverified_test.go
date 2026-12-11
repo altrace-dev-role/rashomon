@@ -20,14 +20,20 @@ import (
 // s7Line is a step-1 checkpoint line of project /p: gates as the array's
 // body, the written field's body, its cut and its marker ("null" for none).
 func s7Line(green bool, gates, written string, omitted int, marker string, unresolved int) string {
+	return s7LineCut(green, gates, 0, written, omitted, marker, unresolved)
+}
+
+// s7LineCut is s7Line for a checkpoint whose gate cut took gatesOmitted rows
+// (gates_omitted).
+func s7LineCut(green bool, gates string, gatesOmitted int, written string, omitted int, marker string, unresolved int) string {
 	entries := make([]string, unresolved)
 	for i := range entries {
 		entries[i] = `{"kind":"x"}`
 	}
 	return fmt.Sprintf(`{"type":"verify","schema_version":%d,"recorded_at_unix_ms":%d,"session_id":"s","project_root":"/p",`+
-		`"point_seq":9,"spec_digest":null,"spec_trust":null,"record_green":%t,"gates":[%s],"gates_omitted":0,`+
+		`"point_seq":9,"spec_digest":null,"spec_trust":null,"record_green":%t,"gates":[%s],"gates_omitted":%d,`+
 		`"integrity":{"unresolved":[%s]},"integrity_omitted":0,"written":%s,"written_omitted":%d,"written_unknown":%s}`,
-		store.EventSchemaVersion, time.Date(2026, 10, 29, 16, 20, 0, 0, time.UTC).UnixMilli(), green, gates,
+		store.EventSchemaVersion, time.Date(2026, 10, 29, 16, 20, 0, 0, time.UTC).UnixMilli(), green, gates, gatesOmitted,
 		strings.Join(entries, ","), written, omitted, marker)
 }
 
@@ -66,6 +72,12 @@ func TestS7_TheLastSessionLineCountsTheRepositoriesNotVerified(t *testing.T) {
 			"at least 1 repository not verified"},
 		{"an entry beside the oversize marker", s7Line(false, goGreen, `[{"root":"/q","last_write_seq":4,"edited":true}]`, 0, `"oversize"`, 0),
 			"at least 1 repository not verified"},
+		// The gates' cut takes every green row first, so the count is a floor
+		// only where it left none (ruling 232 item 4(c)).
+		{"the gates cut past every green row: a floor", s7LineCut(false, ``, 2, `[{"root":"/q","last_write_seq":4,"edited":true}]`, 0, "null", 0),
+			"at least 1 repository not verified"},
+		{"the gates cut with a green row kept: the count is whole", s7LineCut(false, goGreen, 3, `[{"root":"/q","last_write_seq":4,"edited":true}]`, 0, "null", 0),
+			"1 repository not verified"},
 		{"a failed run nobody owes, at home and in another repository",
 			s7Line(false, goGreen+","+s7Gate("mypy", false, "red", "failed_exit", 9, 0, "")+","+
 				s7Gate("ruff", false, "red", "failed_exit", 10, 0, "/q"), `[]`, 0, "null", 0),

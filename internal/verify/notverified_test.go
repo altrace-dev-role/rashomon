@@ -47,6 +47,12 @@ func nvRecord(gates []CheckpointGate, entries []WrittenRoot, omitted int, marker
 	return cp
 }
 
+// nvCut is cp as the cut wrote it when it took gates: gates_omitted is n.
+func nvCut(cp *Checkpoint, n int) *Checkpoint {
+	cp.GatesOmitted = n
+	return cp
+}
+
 func TestNotVerified_FormsBySource(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -222,6 +228,37 @@ func TestNotVerified_FormsBySource(t *testing.T) {
 		{
 			name: "the no_consent marker holds nothing and adds no at least (ruling 88)",
 			cp:   nvRecord(nil, nil, 0, WrittenNoConsent),
+		},
+		// The gates' cut (ruling 232 item 4(c)): the cut takes every green row
+		// before any other gate, so the repositories the rows name are a floor
+		// only where it left no green row.
+		{
+			name:    "the gates cut past every green row: the rows kept still name their repository, as at least",
+			cp:      nvCut(nvRecord([]CheckpointGate{nvGate("pytest", true, Stale, WritesAfterGreen, 3, 7, "")}, nil, 0, ""), 4),
+			want:    []RepoNotVerified{{Root: nvHome, Home: true, Form: RepoOpen, WriteSeq: 7, RunSeq: 3}},
+			count:   1,
+			atLeast: true,
+		},
+		{
+			name: "the gates cut with a green row kept: no row but a green one was taken, so no at least",
+			cp: nvCut(nvRecord([]CheckpointGate{
+				nvGate("pytest", true, Stale, WritesAfterGreen, 3, 7, ""),
+				nvGate("go vet", true, Green, OK, 10, 0, nvLib),
+			}, nil, 0, ""), 4),
+			want:  []RepoNotVerified{{Root: nvHome, Home: true, Form: RepoOpen, WriteSeq: 7, RunSeq: 3}},
+			count: 1,
+		},
+		{
+			name:    "the gates cut and a repository only the written field names: at least, the entry counted",
+			cp:      nvCut(nvRecord(nil, []WrittenRoot{{Root: nvBare, LastWriteSeq: 4, Edited: true}}, 0, ""), 2),
+			want:    []RepoNotVerified{{Root: nvBare, Form: RepoOpen, WriteSeq: 4}},
+			open:    true,
+			count:   1,
+			atLeast: true,
+		},
+		{
+			name: "the gates cut on a record written before step 1: it holds no field and reads nothing new",
+			cp:   &Checkpoint{ProjectRoot: nvHome, GatesOmitted: 5},
 		},
 		{
 			name: "record scope v4: every root is none, the home one",
