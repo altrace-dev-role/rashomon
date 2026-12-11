@@ -63,3 +63,41 @@ func TestSTOP1_AStoppedRunsLineNeverSaysFailed(t *testing.T) {
 		})
 	}
 }
+
+// wrappedRead is g's last run as a wrapper's call carried it, its runner's
+// read of the output kept (verify.WrapRead).
+func wrappedRead(g verify.GateState) verify.GateState {
+	g.LastRun.Wrapped = verify.WrapRead
+	return g
+}
+
+// TestSTOP1_AStoppedWrappedRunsLineNeverSaysFailed (ruling 225): the stopped
+// run of rows T83 and T86 read through a wrapper's call (a tox or nox, a make
+// or npm whose runner's summary said passed) is worded as the plain stopped
+// run is. A call with no exit status says so, and a code the record holds is
+// given; neither says a run failed (rulings 146 (c) and (d)), and the line
+// names no code the record does not hold.
+func TestSTOP1_AStoppedWrappedRunsLineNeverSaysFailed(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		g    verify.GateState
+		want string
+	}{
+		{"a passing summary, no exit status (rulings 146 (c), 225)", wrappedRead(stoppedGate(store.ExecFailed, nil, "summary_pass")),
+			"go unknown: its summary says passed and call 7 ended with no exit status"},
+		{"an interrupted call, no exit status (row T83, ruling 225)", wrappedRead(stoppedGate(store.ExecInterrupted, nil, "summary_pass")),
+			"go unknown: its summary says passed and call 7 ended with no exit status"},
+		{"a passing summary under 124 keeps the code", wrappedRead(stoppedGate(store.ExecFailed, exitCode(124), "summary_pass")),
+			"go unknown: its summary says passed and call 7 exited 124"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := ValueLine(viewOf(verify.RowUnknown, wrote, c.g), Impact{}, "sess-1", false)
+			if want := lineOf(c.want, ""); got != want {
+				t.Errorf("\n got %q\nwant %q", got, want)
+			}
+			if strings.Contains(got, "failed") {
+				t.Errorf("the line says a run failed: %q", got)
+			}
+		})
+	}
+}

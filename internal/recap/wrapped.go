@@ -48,8 +48,12 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 		if g.LastRun.PassedInFailedCall() {
 			// The summary said passed and the call did not end ok: the result
 			// is in the record, and the call's end is named beside it, as the
-			// red row names an end (item 11b words, the PM's point 4).
-			return t.subject(g) + " unknown: its summary says passed and " + endedBy(g), true
+			// red row names an end (item 11b words, the PM's point 4). A call
+			// with no exit status says so, as the plain stopped line does
+			// (stoppedEnd), and is never said to have failed (rulings 146 (c)
+			// and (d), ruling 225).
+			end, _ := stoppedEnd(g)
+			return t.subject(g) + " unknown: its summary says passed and " + end, true
 		}
 		return t.subject(g) + " ran in " + ranIn(g) + " (call " + seqOf(g) + "); its result is not in the record", true
 	case verify.WrapBackground:
