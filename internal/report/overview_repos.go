@@ -115,6 +115,13 @@ func ovRepoSays(x AutosteerRepo) string {
 	case x.Form == RepoMayHaveChanged:
 		return fmt.Sprintf("%s: call %d may have changed files; no check ran there after it.", name, x.WriteSeq)
 	}
+	// The fallback, for not_every and for any form this reader has no words
+	// for: where the record holds the edit, the sentence starts from it as
+	// every other form's does (ruling 232 item 3(b)); with only a run, as
+	// built.
+	if x.WriteSeq > 0 {
+		return fmt.Sprintf("%s: edited at call %d; not every check there passed after it.", name, x.WriteSeq)
+	}
 	return name + ": not every check there passed after the last change."
 }
 
