@@ -21,6 +21,12 @@ m("SUF-1 the review step under an unbound spec's lines", V,
 m("SUF-1 the trust step offered after a store write", S,
   "\tif out != nil && verify.StoreWritten(run, root, seq) {\n",
   "\tif false && out != nil && verify.StoreWritten(run, root, seq) {\n", "TestSUF1_")
+# The early return itself, removed whole: the Stop then names the spec's trust
+# after a store write, where no trust holds and the session may have written
+# the spec. TestSUF1c_ pins the silence at the cmd level, bound and never bound.
+m("SUF-1 the trust sentence follows a store write", S,
+  "\tif out != nil && verify.StoreWritten(run, root, seq) {\n\t\treturn nil\n\t}\n",
+  "", "TestSUF1c_")
 m("SUF-1 the names carry the line past 80 columns", V,
   "\t\tif short || !ok || p.Validate() != nil {\n", "\t\tif !ok || p.Validate() != nil {\n", "TestSUF1b_")
 m("SUF-1 every gate named however many", V,
