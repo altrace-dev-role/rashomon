@@ -7,8 +7,8 @@
 #
 # Each row is judged by one test that states the floor: the verify package's
 # table of stored records for the predicate, and the report's title test for
-# the words. A cut of exactly one row is in no case of the table, so the
-# bound row that moves "<= 0" to "<= 1" is left out of this file: it would
+# the words. The table has a case that cuts exactly one row, so the bound
+# row that moves "<= 0" to "<= 1" goes red as well: without that case it would
 # survive, and a surviving row fails the whole sweep.
 NV = "internal/verify/notverified.go"
 OV = "internal/report/overview_repos.go"
@@ -18,6 +18,9 @@ TITLE = "TestRepos7c_TheTitleStatesTheFloor"
 # verify: the predicate.
 m("FLOOR-1 a record with no cut reads as a floor", NV,
   "\tif cp.GatesOmitted <= 0 {\n", "\tif cp.GatesOmitted < 0 {\n",
+  FORMS)
+m("FLOOR-1 the floor starts above a cut of one", NV,
+  "\tif cp.GatesOmitted <= 0 {\n", "\tif cp.GatesOmitted <= 1 {\n",
   FORMS)
 m("FLOOR-1 a kept row that is not green ends the floor", NV,
   "cp.Gates[i].State == Green", "cp.Gates[i].State != Green",

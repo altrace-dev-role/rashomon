@@ -257,6 +257,13 @@ func TestNotVerified_FormsBySource(t *testing.T) {
 			atLeast: true,
 		},
 		{
+			name:    "the gates cut by one row, none kept green: the floor starts at a cut of one",
+			cp:      nvCut(nvRecord([]CheckpointGate{nvGate("pytest", true, Stale, WritesAfterGreen, 3, 7, "")}, nil, 0, ""), 1),
+			want:    []RepoNotVerified{{Root: nvHome, Home: true, Form: RepoOpen, WriteSeq: 7, RunSeq: 3}},
+			count:   1,
+			atLeast: true,
+		},
+		{
 			name: "the gates cut on a record written before step 1: it holds no field and reads nothing new",
 			cp:   &Checkpoint{ProjectRoot: nvHome, GatesOmitted: 5},
 		},
