@@ -292,7 +292,7 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	s.MayWrite = true
 	if i, ok := keptProgram(pshaped, uncertain, ctl); ok {
 		prog := path.Base(pshaped[i].text)
-		reading.py = pythonKept(cmd, prog)
+		reading.py = keptPython(cmd, prog, true)
 		s.Program = &prog
 		s.MayWrite = perr != nil || mayWrite(pshaped, i)
 		if perr == nil {

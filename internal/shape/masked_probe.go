@@ -91,7 +91,7 @@ func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte)
 	if !isShell || controlByte(cmd) {
 		return 0, false
 	}
-	py := keptPython(cmd)
+	py := keptPython(cmd, "", false)
 	if !py && !launchWord(cmd) {
 		return 0, false
 	}

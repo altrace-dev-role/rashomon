@@ -137,21 +137,23 @@ func pythonFile(c Command) bool {
 // keptPython reports a line whose record names a python interpreter as its
 // program: keptProgram, deriveCut's own search over the same tokens, names
 // one that pythonName matches. The one line on which a Python file launches
-// (pythonFile). A line that holds no "python" costs no tokenize.
-func keptPython(cmd string) bool {
+// (pythonFile). A line that holds no "python" costs no tokenize. Where named
+// is true, prog is the base name of the kept program that search has already
+// named: deriveCut makes it too and asks from there, so no search is made
+// here and the two answers cannot differ.
+func keptPython(cmd, prog string, named bool) bool {
 	if !strings.Contains(cmd, "python") {
 		return false
 	}
-	toks, err := tokenizeProgram(cmd)
-	i, ok := keptProgram(toks, err == errUncertain || err == errTokenBound, controlByte(cmd))
-	return ok && pythonKept(cmd, path.Base(toks[i].text))
-}
-
-// pythonKept is keptPython's answer once the program search has named the
-// kept program (its base name prog): deriveCut makes that search too, and
-// sets it from here, so the two cannot differ.
-func pythonKept(cmd, prog string) bool {
-	return strings.Contains(cmd, "python") && pythonName().MatchString(prog)
+	if !named {
+		toks, err := tokenizeProgram(cmd)
+		i, ok := keptProgram(toks, err == errUncertain || err == errTokenBound, controlByte(cmd))
+		if !ok {
+			return false
+		}
+		prog = path.Base(toks[i].text)
+	}
+	return pythonName().MatchString(prog)
 }
 
 // PythonProgram reports a kept program that names a python interpreter

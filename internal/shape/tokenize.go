@@ -312,7 +312,7 @@ func (r *listReading) tokens() ([]token, error) {
 // lex of its own (TestRES29_APythonLineCostsNoMoreThanItsMisspelling).
 func (r *listReading) python() bool {
 	if !r.pyDone {
-		r.py, r.pyDone = keptPython(r.cmd), true
+		r.py, r.pyDone = keptPython(r.cmd, "", false), true
 	}
 	return r.py
 }
