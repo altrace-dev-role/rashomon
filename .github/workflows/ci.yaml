@@ -1,14 +1,19 @@
-# Throwaway measurement v3, not for merge. Eight more loaded draws of v2's res-measure
-# job at aa1e95d9 plus fix138 (lane D's out-139 ask; v2 was run 49031946238).
-# Measurement v2 read: Measures lane D's fix138 patch
-# (.github/fix138.patch in this commit, sha256 prefix 3663eae1782043ba) for
-# TestRES7_HugeFinalMessageIsConstant,
-# TestRES8_ReportPeakHeapStaysFlatAsSessionCountGrows and
-# TestRES29_PathologicalInputsStayBounded. Each matrix job checks out a base,
-# applies the same patch bytes, checks gofmt and go vet, then runs the three
-# tests alone or under the sweep baseline's full `go test ./...` load. The
-# kill-check job runs the RES-7, RES-8 and RES-29 mutant files against
-# aa1e95d9 plus the patch, with the CI sweep job's flags.
+# Throwaway re-anchor job r1 on a hosted runner, not for merge. Lane D (karthik-dd).
+# It is the runner variant of the Mac job reanchor-job.sh (sha16 3baec2e8f20a0ef1): the same CI run (48998848585),
+# the same tree (e15edc50, the head of that run), the same ten steps and the same nine GO predicates. It starts at
+# workflow_dispatch only, and it commits and pushes nothing: the result is one artifact holding a patch.
+#
+# For a commit on top of k43/res-measure 870eaf79:
+#   this file                         -> .github/workflows/ci.yaml   (replaces the measurement workflow there)
+#   the package directory payload/    -> .github/reanchor-r1/        (six files, pinned by sha16 in the runner script)
+# Everything else in 870eaf79 stays as it is. Dispatch it on the throwaway branch.
+#
+# Layout on the runner:
+#   $GITHUB_WORKSPACE/pkg    this commit (the package files; checked out first)
+#   $GITHUB_WORKSPACE/tree   e15edc50f082e8bb1ac16870d19f9be32ae4d4a4 (the job tree; no file of this workflow is in it,
+#                            so the file tests that read ci.yaml read the one of e15edc50, as on the Mac)
+#   $GITHUB_WORKSPACE/out    the artifact reanchor-r1-48998848585 (the runner script makes it)
+# The runner script is run by its own sha16 (the argument below); it pins the five other files it uses.
 name: CI
 
 on:
@@ -16,77 +21,53 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  res-measure:
-    name: RES fix138 (${{ matrix.at }} ${{ matrix.mode }} ${{ matrix.rep }})
+  reanchor-r1:
+    name: Re-anchor r1 (run 48998848585, tree e15edc50)
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        at: [new-aa1e95d9]
-        mode: [load]
-        rep: [1, 2, 3, 4, 5, 6, 7, 8]
+    # The steps carry their own timeouts (130 minutes in all, only if every one hangs); this is above their sum so the
+    # runner script always ends by itself and the artifact is uploaded.
+    timeout-minutes: 150
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Check out the package (this commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ matrix.at == 'old-262b32df' && '262b32df262cf7794b5c9342193c2627d344d03c' || 'aa1e95d99d6d4244071b0ba0dcd543d349acdcaf' }}
+          ref: ${{ github.sha }}
+          path: pkg
+          persist-credentials: false
+
+      - name: Check out the job tree, e15edc50 by full sha
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: e15edc50f082e8bb1ac16870d19f9be32ae4d4a4
+          path: tree
           persist-credentials: false
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
+          # The pin of the repository ci.yaml at e15edc50, and the toolchain of run 48998848585, whose
+          # budgets.json go_version the re-anchor tool checks. No cache: the root module has no requirements and an
+          # empty go.sum, and a cache key on a path in the second checkout is one more thing that can fail unseen.
           go-version: "1.27.5"
-          cache: true
-          cache-dependency-path: go.sum
+          cache: false
 
-      - name: Install strace, and let unshare create network namespaces (as the sweep job does)
-        run: |
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
-          sudo setcap cap_sys_admin+ep "$(command -v unshare)"
-
-      - name: Apply fix138, then gofmt and go vet
+      - name: Re-anchor (ten steps, each to its end)
         env:
           GOTOOLCHAIN: local
-          MEASURE_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          git fetch --depth=1 origin "$MEASURE_SHA"
-          git show FETCH_HEAD:.github/fix138.patch > "$RUNNER_TEMP/fix138.patch"
-          sha256sum "$RUNNER_TEMP/fix138.patch"
-          git apply "$RUNNER_TEMP/fix138.patch"
-          git diff --stat
-          out="$(gofmt -l cmd/rashomon)"
-          echo "gofmt -l cmd/rashomon: [${out}]"
-          test -z "$out"
-          go vet ./cmd/rashomon
-          echo "go vet rc=0"
+          GOPROXY: "off"
+          GH_TOKEN: ${{ github.token }}
+          TREE_DIR: ${{ github.workspace }}/tree
+          OUT_DIR: ${{ github.workspace }}/out
+        run: bash pkg/.github/reanchor-r1/reanchor-runner.sh b89c0eb2b402f328 live
 
-      - name: Measure
-        env:
-          GOTOOLCHAIN: local
-          MODE: ${{ matrix.mode }}
-        run: |
-          set +e
-          set -uo pipefail
-          git log -1 --format='commit %H'
-          git diff --stat
-          go version
-          echo "nproc $(nproc)"
-          cat /sys/kernel/mm/transparent_hugepage/enabled
-          RE='^(TestRES7_HugeFinalMessageIsConstant|TestRES8_ReportPeakHeapStaysFlatAsSessionCountGrows|TestRES29_PathologicalInputsStayBounded)$'
-          if [ "$MODE" = alone ]; then
-            go test -count=1 -v -run "$RE" ./cmd/rashomon > out.txt 2>&1
-            echo "go test rc=$?"
-            grep -E '^\s*(=== RUN|--- )|\.go:[0-9]+:|^(ok|FAIL)' out.txt
-          else
-            go test ./... -count=1 -timeout 20m -json > all.json 2> err.txt
-            echo "go test rc=$?"
-            jq -r 'select(.Package != null and (.Package|endswith("/cmd/rashomon"))) | select((.Test // "") | test("^TestRES(7_HugeFinalMessageIsConstant|8_ReportPeakHeapStaysFlatAsSessionCountGrows|29_PathologicalInputsStayBounded)")) | select(.Action == "output") | .Output | rtrimstr("\n")' all.json
-            echo "failed tests anywhere:"
-            jq -r 'select(.Action == "fail") | "\(.Package) \(.Test // "(package)") \(.Elapsed)"' all.json
-            echo "slowest packages:"
-            jq -r 'select(.Action == "pass" or .Action == "fail") | select(.Test == null) | "\(.Elapsed) \(.Package)"' all.json | sort -rn | head -5
-          fi
-
+      # if: always() so a HOLD, a failed step or a pin that differs still leaves the logs to download.
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: reanchor-r1-48998848585
+          path: ${{ github.workspace }}/out
+          if-no-files-found: error
+          retention-days: 14

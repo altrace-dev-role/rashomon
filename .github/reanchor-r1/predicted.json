@@ -1,0 +1,199 @@
+{
+ "bench": {
+  "darwin/arm64": {
+   "BenchmarkDerive/bash_long_4k": [
+    270192,
+    255
+   ],
+   "BenchmarkDerive/bash_short": [
+    3184,
+    44
+   ],
+   "BenchmarkDerive/cd_var_go_test": [
+    4064,
+    61
+   ],
+   "BenchmarkGateStates": [
+    11680,
+    41
+   ],
+   "BenchmarkPostSteer/step_100_spec": [
+    1091916,
+    4286
+   ],
+   "BenchmarkProbeStart/brief": [
+    175832,
+    1073
+   ],
+   "BenchmarkProbeStart/previous_2000": [
+    132386,
+    598
+   ],
+   "BenchmarkProbeStart/previous_bound": [
+    132336,
+    597
+   ],
+   "BenchmarkProbeStart/previous_hit": [
+    131677,
+    597
+   ],
+   "BenchmarkRecap/10": [
+    433974,
+    1504
+   ],
+   "BenchmarkRecap/100": [
+    1444576,
+    4503
+   ],
+   "BenchmarkRecapPending/10": [
+    345018,
+    1163
+   ],
+   "BenchmarkRunPost/bash_short": [
+    46144,
+    313
+   ],
+   "BenchmarkWritten/bash_short": [
+    512,
+    3
+   ]
+  },
+  "linux/amd64": {
+   "BenchmarkDerive/bash_long_4k": [
+    270194,
+    255
+   ],
+   "BenchmarkDerive/bash_short": [
+    3184,
+    44
+   ],
+   "BenchmarkDerive/cd_var_go_test": [
+    4064,
+    61
+   ],
+   "BenchmarkGateStates": [
+    11680,
+    41
+   ],
+   "BenchmarkProbeStart/brief": [
+    79518,
+    854
+   ],
+   "BenchmarkRecap/10": [
+    428242,
+    1491
+   ],
+   "BenchmarkRecap/100": [
+    1449892,
+    4511
+   ],
+   "BenchmarkRecapPending/10": [
+    341028,
+    1144
+   ],
+   "BenchmarkRunPost/bash_short": [
+    41792,
+    286
+   ],
+   "BenchmarkWritten/bash_short": [
+    512,
+    3
+   ]
+  }
+ },
+ "changed_lines": {
+  "budgets.json": [
+   6,
+   10,
+   12,
+   13,
+   41,
+   42,
+   45,
+   46,
+   55,
+   64,
+   65,
+   67,
+   99,
+   116,
+   130,
+   131,
+   132,
+   133
+  ],
+  "budgets_gen.go": [
+   5
+  ]
+ },
+ "did_not_run": {
+  "darwin/arm64": [],
+  "linux/amd64": []
+ },
+ "entries_sync": {
+  "post.bash_short": [
+   "BenchmarkRunPost/bash_short",
+   46144
+  ],
+  "recap.pending": [
+   "BenchmarkRecapPending/10",
+   345018
+  ],
+  "recap.stop": [
+   "BenchmarkRecap/100",
+   1444576
+  ]
+ },
+ "rss": {
+  "darwin/arm64": {
+   "case_budgets": {
+    "hook.1MiB": 11.64,
+    "hook.400B": 8.22,
+    "hook.40KB": 8.42,
+    "post.40KB": 8.39,
+    "post.540B": 8.34
+   },
+   "entries": {
+    "hook.bash_short": 8.41,
+    "hook.edit_50k": 8.42,
+    "post.bash_short": 8.33,
+    "post.edit_314k": 8.94,
+    "probe.end": 8.22,
+    "probe.start": 7.91,
+    "recap.pending": 9.31,
+    "recap.stop": 10.67
+   }
+  },
+  "linux/amd64": {
+   "case_budgets": {
+    "hook.1MiB": 10.12,
+    "hook.400B": 7.81,
+    "hook.40KB": 7.93,
+    "hook.4MiB": 16.79,
+    "hook.edit.overlay": 11.37,
+    "post.1MiB": 9.37,
+    "post.40KB": 8.12,
+    "post.540B": 8.12,
+    "post.540B.order": 10.12,
+    "post.edit.conflict": 10.43,
+    "post.edit.unitbrief": 10.18,
+    "recap.stop.pgraph3MiB": 11.5,
+    "recap.stop.scan16MiB": 12.5
+   },
+   "entries": {
+    "hook.bash_short": 7.81,
+    "hook.edit_50k": 8.0,
+    "post.bash_short": 8.06,
+    "post.edit_314k": 8.75,
+    "recap.pending": 9.37,
+    "recap.stop": 10.68
+   }
+  }
+ },
+ "run": 48998848585,
+ "toolchain": {
+  "darwin/arm64": "go1.27.5",
+  "linux/amd64": "go1.27.5"
+ },
+ "w_row": ""
+}
