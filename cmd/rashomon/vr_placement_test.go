@@ -82,6 +82,7 @@ func TestVR_T46_RelativeWriteIntoASiblingIsNeverSilent(t *testing.T) {
 				v, line := x.stop("s")
 				x.show("s", v, line)
 				t.Run("line-is-not-silent", func(t *testing.T) {
+					knownOpen(t)
 					if strings.TrimSpace(line) == "" {
 						t.Errorf("history %q: the end line is silent after a write into another repository", h)
 					}

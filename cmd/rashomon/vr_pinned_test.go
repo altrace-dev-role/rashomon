@@ -142,6 +142,7 @@ func TestVR_T10_SameCallRunThenWrite(t *testing.T) {
 			})
 		})
 		t.Run("the-write-lands-in-a-git-ignored-file", func(t *testing.T) {
+			knownOpen(t)
 			x := vrArranged(t, h)
 			x.vrGitIgnored(vrIgnoredFile)
 			x.run("s", vrCall{tool: "Bash", input: lwBash("pytest && echo x >> " + vrIgnoredFile), stdout: vrPass,

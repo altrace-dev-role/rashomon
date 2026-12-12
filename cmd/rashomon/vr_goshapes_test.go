@@ -358,8 +358,8 @@ func TestVR_T60_Case4_GoTestPassesThenVetFails(t *testing.T) {
 		t.Run("no-line-says-the-runner-failed", func(t *testing.T) { vrNoGoTestFailedLine(t, line, what) })
 		t.Run("test-gate-row-does-not-read-red", func(t *testing.T) { vrTestGateNotRed(t, v, line, what) })
 		t.Run("lint-gate-reads-red", func(t *testing.T) { vrLintGateReadsRed(t, v, line, what) })
-		t.Run("no-line-says-not-run-since-the-edit", func(t *testing.T) { vrNoNotRunLine(t, line, what) })
-		t.Run("next-prompt-note-names-no-package", func(t *testing.T) { vrNoteNamesNoPackage(t, h, pkgs, what) })
+		t.Run("no-line-says-not-run-since-the-edit", func(t *testing.T) { knownOpen(t); vrNoNotRunLine(t, line, what) })
+		t.Run("next-prompt-note-names-no-package", func(t *testing.T) { knownOpen(t); vrNoteNamesNoPackage(t, h, pkgs, what) })
 	})
 }
 
@@ -513,8 +513,8 @@ func TestVR_T65_GoTestHiddenBehindASecondRunnerOnItsLine(t *testing.T) {
 		vrGoRows(t, v)
 		pkgs := owedNote(v, nil).Packages
 		t.Logf("the next prompt's note names packages %v", pkgs)
-		t.Run("no-line-says-go-test-not-run-since-the-edit", func(t *testing.T) { vrNoNotRunLine(t, line, what) })
-		t.Run("next-prompt-note-names-no-package", func(t *testing.T) { vrNoteNamesNoPackage(t, h, pkgs, what) })
+		t.Run("no-line-says-go-test-not-run-since-the-edit", func(t *testing.T) { knownOpen(t); vrNoNotRunLine(t, line, what) })
+		t.Run("next-prompt-note-names-no-package", func(t *testing.T) { knownOpen(t); vrNoteNamesNoPackage(t, h, pkgs, what) })
 	})
 }
 

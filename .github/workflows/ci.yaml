@@ -266,6 +266,39 @@ jobs:
           fi
           exit "${failed}"
 
+      # The known-open registry, cmd/rashomon/knownopen_test.go (ruling 237):
+      # four verify rows stay red through the 1.1 tag as stated limits, and
+      # their leaves skip in every other run, the race step's included. Here
+      # the switch is set, so they run, and each must FAIL: a leaf that passes,
+      # skips or is gone fails this step until its entry leaves the registry
+      # in the same commit. The leaf names come from TestKnownOpen_List's
+      # lines, never typed here. go test exits 1 because these leaves fail, so
+      # its exit is kept and printed rather than let end the step (bash -e).
+      - name: Known-open leaves (each must FAIL)
+        shell: bash
+        env:
+          RASHOMON_KNOWN_OPEN_STRICT: "1"
+        run: |
+          rc=0
+          go test -v -count=1 -run '^(TestKnownOpen_List|TestVR_T10_SameCallRunThenWrite|TestVR_T60_Case4_GoTestPassesThenVetFails|TestVR_T65_GoTestHiddenBehindASecondRunnerOnItsLine|TestVR_T46_RelativeWriteIntoASiblingIsNeverSilent)$' ./cmd/rashomon > "$RUNNER_TEMP/knownopen.out" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/knownopen.out"
+          echo "go test exit ${rc}"
+          out="$RUNNER_TEMP/knownopen.out"
+          failed=0
+          leaves=$(sed -n 's/^.*KNOWN-OPEN LEAF //p' "$out")
+          if [ -z "$leaves" ]; then
+            echo "::error::no known-open leaf was listed: the build or TestKnownOpen_List failed; its lines are above"
+            failed=1
+          fi
+          while IFS= read -r leaf; do
+            [ -n "$leaf" ] || continue
+            if ! grep -qF -- "--- FAIL: ${leaf} (" "$out"; then
+              echo "::error::${leaf} did not FAIL: a known-open leaf that passes, skips or is gone leaves the registry in its own commit"
+              failed=1
+            fi
+          done <<< "$leaves"
+          exit "${failed}"
+
       # .goreleaser.yml advertises this command in its own header, and until
       # the brews block was removed it failed against its own file -- exit 2 on
       # the deprecation. Running it here is what keeps that from coming back
