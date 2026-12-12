@@ -471,6 +471,15 @@ func allGreen(gates []GateState, unresolved int) (bool, *int64) {
 	var at int64
 	n := 0
 	for _, g := range gates {
+		// A gate not the Stop's turn's (offTurn, card F2) blocks no point. The
+		// skip is kept on the owner's word of 9:53 AM 12-11, though by read no
+		// answer turns on it since bd15c58b: the stored flag is read in settle,
+		// before markTurn sets offTurn at Stop, so it meets no off-turn row;
+		// and TurnSummary reads over LineGates, where an off-turn row stands
+		// only if it is Red or not run since a named edit (NotRunSinceEdit), so
+		// the worst-state case or the unknown case fixes the row ahead of the
+		// two cases that read this answer (turnRowHeld, green). A reader that
+		// runs after markTurn over every gate needs the skip.
 		if !g.Required || g.offTurn {
 			continue
 		}

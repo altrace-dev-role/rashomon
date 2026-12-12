@@ -230,3 +230,35 @@ func (s *Store) kindNotices(sessionID string) (int, bool) {
 	}
 	return n, true
 }
+
+// HeldNotices counts the held markers of the session (HeldNoticeName): the
+// rows the prompt step held back from the agent during it, one marker per
+// form, repository and row id. It reads file names in the session's run
+// directory and no file's content, and reports false when the store was never
+// opened or the directory could not be read, so a caller can tell an
+// unreadable session from one that held nothing. The zero Store is refused
+// as NoticeTaken refuses it: its RunDir is relative and would be read from
+// wherever the process runs.
+//
+// The count is of markers, not of distinct rows, and of what the prompt step
+// held during the session, not of what is held now: a row held in both forms
+// counts twice, and the markers of an evicted or purged session are gone, so
+// the count is then 0 with the directory unread or absent, which a caller
+// reads as no word and never as "held: 0" (ruling 238 item 6; karthik-43,
+// 5:17 PM 12-09).
+func (s *Store) HeldNotices(sessionID string) (int, bool) {
+	if s == nil || s.opened() != nil {
+		return 0, false
+	}
+	ents, err := os.ReadDir(s.RunDir(sessionID))
+	if err != nil {
+		return 0, false
+	}
+	n := 0
+	for _, e := range ents {
+		if IsHeldNoticeFile(e.Name()) {
+			n++
+		}
+	}
+	return n, true
+}

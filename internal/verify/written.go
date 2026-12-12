@@ -156,7 +156,7 @@ func writtenOf(run *store.Run, gates []GateState, writes []write, unnamed []int6
 		root := *p
 		if path != nil {
 			var ok bool
-			if root, ok = pl.root(*path, root); !ok {
+			if root, ok = pl.root(*path, root, d); !ok {
 				return
 			}
 		}
@@ -209,7 +209,9 @@ func writtenOf(run *store.Run, gates []GateState, writes []write, unnamed []int6
 // covers reads its path (cover.go): a path relativise left relative is in
 // its call's project; an absolute one, which relativise leaves only outside
 // that project and the call's cwd, is in the deepest of keys it lies under;
-// a relative one that climbs out ("../") is not placed. ok is false where
+// a relative one that climbs out ("../") is not placed here: placer.root reads
+// it against its call's kept working directory first (climbed), and what it
+// cannot place stays unplaced. ok is false where
 // the write lies under no key of the session: it makes no entry and no
 // marker, and changes no line and no flag (ruling 40), since the record's
 // strings cannot tell a scratch write (row T50) from a write into a
@@ -229,11 +231,45 @@ func entryRoot(path, project string, keys []string) (root string, ok bool) {
 	return root, root != ""
 }
 
+// climbs reports whether path is relative and climbs out of the folder its
+// call ran in ("../").
+func climbs(path string) bool {
+	return !filepath.IsAbs(path) && (path == ".." || strings.HasPrefix(path, "../"))
+}
+
+// climbed is the absolute spelling of path, a relative write that climbs out
+// of its call's folder, read from the record's strings alone (row T46 case 1,
+// design B3): joined to the call's kept working directory and cleaned. ok is
+// false where path does not climb, where d keeps no working directory, and
+// where that directory lies neither at nor under a key of the session. The
+// kept directory is the payload's spelling and a key is the physical form, so
+// a directory spelled through a symlink (on macOS /tmp and /var) matches no
+// key and the path stays unplaced: the repository named is the one on disk,
+// or none. Limit: a symlinked folder below a key, inside the directory, is
+// not seen, since the record holds strings only.
+func climbed(path string, d *store.Declaration, keys []string) (string, bool) {
+	if d == nil || d.CWD == nil || !climbs(path) {
+		return "", false
+	}
+	// A trailing slash on cwd needs no trim: under reads it as at or under,
+	// and Clean folds the doubled slash of the join. A key's is trimmed, so
+	// the equality below reads a key spelled "/a/" as "/a".
+	cwd := slashed(*d.CWD)
+	for _, k := range keys {
+		k = strings.TrimRight(slashed(k), "/")
+		if _, in := under(cwd, k); in || cwd == k {
+			return filepath.ToSlash(filepath.Clean(cwd + "/" + path)), true
+		}
+	}
+	return "", false
+}
+
 // placer reads where an uncovered named write lies (entryRoot) for the two
 // readers that must agree on it: writtenOf's entries and countIn's files
 // edited outside the gates' roots, so a write the field does not name is no
-// file the line counts. It reads the session's keys once, at the first
-// absolute path; a relative path needs none.
+// file the line counts. It reads the session's keys once, at the first path
+// that needs them: an absolute one, or one that climbs out (climbed); any
+// other relative path needs none.
 type placer struct {
 	run      *store.Run
 	at       int64
@@ -241,11 +277,17 @@ type placer struct {
 	keysRead bool
 }
 
-// root is entryRoot of path, written by a call in project, over the
-// session's keys at the point.
-func (pl *placer) root(path, project string) (string, bool) {
-	if filepath.IsAbs(path) && !pl.keysRead {
+// root is entryRoot of path, written by the call d in project, over the
+// session's keys at the point. A path that climbs out is read against d's
+// kept working directory first (climbed), so it is placed in the deepest key
+// its target lies under (row T46 case 1); where that cannot be told it is
+// unplaced, as entryRoot reads it (case 2 stays known-open, ruling 22).
+func (pl *placer) root(path, project string, d *store.Declaration) (string, bool) {
+	if !pl.keysRead && (filepath.IsAbs(path) || climbs(path)) {
 		pl.keys, pl.keysRead = sessionKeys(pl.run, pl.at), true
+	}
+	if abs, ok := climbed(path, d, pl.keys); ok {
+		path = abs
 	}
 	return entryRoot(path, project, pl.keys)
 }
@@ -266,7 +308,7 @@ func (pl *placer) placed(w *write) bool {
 	if p == nil || *p == noProject {
 		return false
 	}
-	_, ok := pl.root(*w.Path, *p)
+	_, ok := pl.root(*w.Path, *p, w.decl)
 	return ok
 }
 

@@ -135,6 +135,11 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	}
 	a := &report.Autosteer{Gates: []report.AutosteerGate{}, Delivered: []report.AutosteerNote{},
 		Findings: []report.AutosteerFinding{}, Checks: []report.AutosteerCheck{}, Unknown: []report.AutosteerUnknown{}}
+	// The rows the prompt step held back, counted from the markers the
+	// session's run directory keeps and read before the checkpoint: a held row
+	// needs no Stop, so a session that held rows and never stopped still
+	// says so. A directory that cannot be read counts 0 and says nothing.
+	a.HeldRows, _ = st.HeldNotices(sessionID)
 	if r.Checkpoint == nil {
 		return a
 	}
