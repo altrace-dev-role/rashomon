@@ -39,7 +39,7 @@ jobs:
     # Every job carries a bound (DEL-17): one run in October 2026 went 1,212
     # minutes with nothing to stop it. This job's work takes minutes; the
     # sweep, which does not, has a job and a bound of its own below.
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       # The race detector requires cgo. Nothing in this module needs cgo to
       # build -- the released binaries are CGO_ENABLED=0 -- so it is enabled on
@@ -210,8 +210,8 @@ jobs:
 
       # -timeout 15m, written out: go test's 10m default ends any one
       # package's binary at 600 s, and this whole step has taken 538 to
-      # 712 s. An alarm at 15m still prints before this job's 30-minute
-      # bound, where a 20m one could be cut by it.
+      # 712 s. The alarm at 15m and cmd/go's kill at 16m30s come before this
+      # job's 40-minute bound while the steps before it take under 23 minutes.
       - name: Test with race detector
         run: go test ./... -count=1 -race -timeout 15m
 

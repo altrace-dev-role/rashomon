@@ -2324,9 +2324,9 @@ func TestFixtureSays_(t *testing.T) {
 
 // SWEEP-TIMEOUT1. The race step names its -timeout: go test's 10m default
 // ends any one package's binary at 600 s while the whole step has taken up
-// to 712 s, and 15m still prints its alarm before the job's 30 minutes. The
-// release job runs the same command on the same runner under the same
-// 30-minute bound, and a tag runs no other test.
+// to 712 s, and 15m still prints its alarm before the test job's 40 minutes.
+// The release job runs the same command on the same runner under a 30-minute
+// bound of its own, and a tag runs no other test.
 // cmd/go's backup kill of a 15m -timeout comes at 16m30s, so each job that
 // holds the step is bounded at 17 minutes or more: under that the runner
 // cuts the step first, with no alarm and no kill line in its log.
