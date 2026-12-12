@@ -1036,7 +1036,7 @@ m("WT tee names nothing", "internal/shape/writetargets.go",
 m("WT rm names nothing", "internal/shape/writetargets.go",
   "\tcase \"rm\", \"mkdir\", \"touch\", \"tee\", \"truncate\":\n", "\tcase \"mkdir\", \"touch\", \"tee\", \"truncate\":\n", "TestWT5_")
 m("WT truncate's size is a file", "internal/shape/writetargets.go",
-  "\t\to.value = o.name == \"truncate\" && text == \"-s\" || onExact(text, editorValues[o.name])\n", "\t\to.value = onExact(text, editorValues[o.name])\n", "TestWT5_")
+  "\t\to.value = o.name == \"truncate\" && text == \"-s\" || onExact(text, wordsForProgram(editorValues, o.name))\n", "\t\to.value = onExact(text, wordsForProgram(editorValues, o.name))\n", "TestWT5_")
 m("WT cp's destination is its first operand", "internal/shape/writetargets.go",
   "\t\t\tlast = j\n", "\t\t\tif last < 0 {\n\t\t\t\tlast = j\n\t\t\t}\n", "TestWT4_")
 m("WT cp's -t is not read", "internal/shape/writetargets.go",
