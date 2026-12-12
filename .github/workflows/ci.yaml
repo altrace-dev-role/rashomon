@@ -1,19 +1,10 @@
-# Throwaway re-anchor job r1 on a hosted runner, not for merge. Lane D (karthik-dd).
-# It is the runner variant of the Mac job reanchor-job.sh (sha16 3baec2e8f20a0ef1): the same CI run (48998848585),
-# the same tree (e15edc50, the head of that run), the same ten steps and the same nine GO predicates. It starts at
-# workflow_dispatch only, and it commits and pushes nothing: the result is one artifact holding a patch.
-#
-# For a commit on top of k43/res-measure 870eaf79:
-#   this file                         -> .github/workflows/ci.yaml   (replaces the measurement workflow there)
-#   the package directory payload/    -> .github/reanchor-r1/        (six files, pinned by sha16 in the runner script)
-# Everything else in 870eaf79 stays as it is. Dispatch it on the throwaway branch.
-#
-# Layout on the runner:
-#   $GITHUB_WORKSPACE/pkg    this commit (the package files; checked out first)
-#   $GITHUB_WORKSPACE/tree   e15edc50f082e8bb1ac16870d19f9be32ae4d4a4 (the job tree; no file of this workflow is in it,
-#                            so the file tests that read ci.yaml read the one of e15edc50, as on the Mac)
-#   $GITHUB_WORKSPACE/out    the artifact reanchor-r1-48998848585 (the runner script makes it)
-# The runner script is run by its own sha16 (the argument below); it pins the five other files it uses.
+# Throwaway kill check, not for merge. Judges the 47 mutants of the 10 mutant
+# files that anchor on test/perf/budgets.json, internal/budget/budgets_gen.go or
+# test/tools/hygiene/reviewed.txt, on aa1e95d9 plus .github/push6b.patch in this
+# commit (sha256 prefix a5eec312851363a3): the re-anchor commit 97068e31 and the
+# RES-36 anchor fix 2fa74c10. The patched tree must equal 2fa74c10's tree before
+# the sweep runs. Same pins, setup and flags as the CI sweep job; the sweep's
+# green baseline (go test ./... -count=1) runs on the patched tree first.
 name: CI
 
 on:
@@ -21,71 +12,58 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  reanchor-r1:
-    name: Re-anchor r1 (run 48998848585, tree e15edc50)
+  kill-check:
+    name: Kill check (push 6 plus 6b, 10 files, 47 mutants)
     runs-on: ubuntu-latest
-    # The steps carry their own timeouts (130 minutes in all, only if every one hangs); this is above their sum so the
-    # runner script always ends by itself and the artifact is uploaded.
     timeout-minutes: 150
     steps:
-      - name: Check out the package (this commit)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.sha }}
-          path: pkg
-          persist-credentials: false
-
-      - name: Check out the job tree, e15edc50 by full sha
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          ref: e15edc50f082e8bb1ac16870d19f9be32ae4d4a4
-          path: tree
+          ref: aa1e95d99d6d4244071b0ba0dcd543d349acdcaf
           persist-credentials: false
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          # The pin of the repository ci.yaml at e15edc50, and the toolchain of run 48998848585, whose
-          # budgets.json go_version the re-anchor tool checks. No cache: the root module has no requirements and an
-          # empty go.sum, and a cache key on a path in the second checkout is one more thing that can fail unseen.
           go-version: "1.27.5"
-          cache: false
+          cache: true
+          cache-dependency-path: go.sum
 
-      # r2 (karthik-43): the runner image's gh refuses to write a response holding terminal escape sequences, and
-      # scripts/reanchor.sh fetches the Perf gates job logs (colour codes) with gh api, then strips the codes with
-      # sed. This step puts a gh first on PATH that adds --allow-escape-sequences to gh api calls only. The payload
-      # is unchanged.
-      - name: gh api with --allow-escape-sequences
+      - name: Install strace, and let unshare create network namespaces (as the sweep job does)
         run: |
-          real=$(command -v gh)
-          gh --version
-          gh api --help > "$RUNNER_TEMP/gh-api-help.txt"
-          grep -q -- '--allow-escape-sequences' "$RUNNER_TEMP/gh-api-help.txt"
-          mkdir "$RUNNER_TEMP/ghshim"
-          printf '#!/bin/sh\nif [ "$1" = api ]; then shift; exec %s api --allow-escape-sequences "$@"; fi\nexec %s "$@"\n' "$real" "$real" > "$RUNNER_TEMP/ghshim/gh"
-          chmod 755 "$RUNNER_TEMP/ghshim/gh"
-          cat "$RUNNER_TEMP/ghshim/gh"
-          echo "$RUNNER_TEMP/ghshim" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
+          sudo setcap cap_sys_admin+ep "$(command -v unshare)"
 
-      - name: Re-anchor (ten steps, each to its end)
+      - name: Apply push 6 plus 6b and check the tree
         env:
-          GOTOOLCHAIN: local
-          GOPROXY: "off"
-          GH_TOKEN: ${{ github.token }}
-          TREE_DIR: ${{ github.workspace }}/tree
-          OUT_DIR: ${{ github.workspace }}/out
+          MEASURE_SHA: ${{ github.sha }}
+          WANT_TREE: 4a2bc9566c0fca2bb2eac775b22d731bf8da241a
         run: |
-          command -v gh
-          bash pkg/.github/reanchor-r1/reanchor-runner.sh b89c0eb2b402f328 live
+          set -euo pipefail
+          git fetch --depth=1 origin "$MEASURE_SHA"
+          git show FETCH_HEAD:.github/push6b.patch > "$RUNNER_TEMP/push6b.patch"
+          sha256sum "$RUNNER_TEMP/push6b.patch"
+          git apply "$RUNNER_TEMP/push6b.patch"
+          git diff --stat
+          export GIT_INDEX_FILE="$RUNNER_TEMP/tree-check.idx"
+          git read-tree HEAD
+          git add -A
+          got=$(git write-tree)
+          echo "tree $got (want $WANT_TREE)"
+          test "$got" = "$WANT_TREE"
 
-      # if: always() so a HOLD, a failed step or a pin that differs still leaves the logs to download.
-      - name: Upload the result
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: reanchor-r1-48998848585
-          path: ${{ github.workspace }}/out
-          if-no-files-found: error
-          retention-days: 14
+      - name: Mutation sweep, the 10 files that anchor on the re-anchored files
+        run: >-
+          python3 test/mutation/sweep.py --strict
+          --files 'mutants/DEL-7_budget-rows.py'
+          --files 'mutants/PW1b_plugin-hook.py'
+          --files 'mutants/RES-28_case-set.py'
+          --files 'mutants/RES-28_measured-entry-rows.py'
+          --files 'mutants/RES-28_rss-budget.py'
+          --files 'mutants/RES-28_tolerance-schedule.py'
+          --files 'mutants/RES-36_budgets-file.py'
+          --files 'mutants/RES-36_ci-perf-jobs.py'
+          --files 'mutants/RES-36_cold-alloc-gate-wiring.py'
+          --files 'mutants/RES-36_entry-alloc-rows.py'
