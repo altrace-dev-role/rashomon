@@ -1,4 +1,6 @@
-# Throwaway measurement v2, not for merge. Measures lane D's fix138 patch
+# Throwaway measurement v3, not for merge. Eight more loaded draws of v2's res-measure
+# job at aa1e95d9 plus fix138 (lane D's out-139 ask; v2 was run 49031946238).
+# Measurement v2 read: Measures lane D's fix138 patch
 # (.github/fix138.patch in this commit, sha256 prefix 3663eae1782043ba) for
 # TestRES7_HugeFinalMessageIsConstant,
 # TestRES8_ReportPeakHeapStaysFlatAsSessionCountGrows and
@@ -23,9 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        at: [old-262b32df, new-aa1e95d9]
-        mode: [alone, load]
-        rep: [1, 2, 3]
+        at: [new-aa1e95d9]
+        mode: [load]
+        rep: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -88,38 +90,3 @@ jobs:
             jq -r 'select(.Action == "pass" or .Action == "fail") | select(.Test == null) | "\(.Elapsed) \(.Package)"' all.json | sort -rn | head -5
           fi
 
-  kill-check:
-    name: RES kill check (new-aa1e95d9 plus fix138)
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          ref: aa1e95d99d6d4244071b0ba0dcd543d349acdcaf
-          persist-credentials: false
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-          cache-dependency-path: go.sum
-
-      - name: Install strace, and let unshare create network namespaces (as the sweep job does)
-        run: |
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
-          sudo setcap cap_sys_admin+ep "$(command -v unshare)"
-
-      - name: Apply fix138
-        env:
-          MEASURE_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          git fetch --depth=1 origin "$MEASURE_SHA"
-          git show FETCH_HEAD:.github/fix138.patch > "$RUNNER_TEMP/fix138.patch"
-          sha256sum "$RUNNER_TEMP/fix138.patch"
-          git apply "$RUNNER_TEMP/fix138.patch"
-          git diff --stat
-
-      - name: Mutation sweep, RES-7, RES-8 and RES-29 files only
-        run: python3 test/mutation/sweep.py --strict --files 'mutants/RES-7_*.py' --files 'mutants/RES-8_*.py' --files 'mutants/RES-29_*.py'
