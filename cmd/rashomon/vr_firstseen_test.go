@@ -164,12 +164,27 @@ func vrKeepsPytestNotRun(line string) bool {
 	return vrClauseHolds(line, vrContains("pytest"), vrContains("not run"))
 }
 
+// vrWithoutInferredLabel is line with every " (inferred)" cut out and nothing
+// else. The report puts that label on a gate whose test command was inferred
+// and drops it once the project's index has seen the test family (T29 pins
+// both, W3' is the promotion), so two histories that differ in that state
+// differ in the label by design. A wider cut, any parenthesis or any word,
+// would hide a real difference between two lines.
+func vrWithoutInferredLabel(line string) string {
+	return strings.ReplaceAll(line, " (inferred)", "")
+}
+
 // TestVR_T45_FirstSeenLintMaskedAfterPass: one repository with a test command
 // that is declared or inferred; an edit, that command passes, then a lint
 // command seen for the first time runs after the edit with its exit status
 // hidden by a pipe (T45, none and home established): the same line on both
-// histories. Known open in step 1 (ruling 17): on none the first-seen command
-// is owed and takes the row, on home established it says nothing.
+// histories, apart from the inferred label. The first-seen command takes the
+// row on neither history (ruling 17: owed is declared, inferred or
+// established and nothing else) and both lines credit the pytest pass. The
+// label is the one difference by design: on none the test command is inferred
+// and the line says "(inferred)", on home established the index has seen the
+// test family and the line drops it (T29 pins both, W3' is the promotion). So
+// the equality is on the lines with that label cut out, and on nothing wider.
 func TestVR_T45_FirstSeenLintMaskedAfterPass(t *testing.T) {
 	lines := map[vrHistory]string{}
 	for _, h := range []vrHistory{vrNone, vrHome} {
@@ -185,19 +200,58 @@ func TestVR_T45_FirstSeenLintMaskedAfterPass(t *testing.T) {
 		lines[h] = strings.ReplaceAll(line, x.cwd, "HOME")
 	}
 	t.Run("same-line-on-both-histories", func(t *testing.T) {
-		if lines[vrNone] != lines[vrHome] {
-			t.Errorf("a first-seen lint command with its status hidden: want the same line on both histories; none:\n%s\nhome established:\n%s", lines[vrNone], lines[vrHome])
+		if vrWithoutInferredLabel(lines[vrNone]) != vrWithoutInferredLabel(lines[vrHome]) {
+			t.Errorf("a first-seen lint command with its status hidden: want the same line on both histories, apart from the inferred label; none:\n%s\nhome established:\n%s", lines[vrNone], lines[vrHome])
 		}
 	})
 	// Ruling 37: so that a later commit cannot settle on the wrong line, the
 	// line both histories print credits the pytest pass by name. By the end
 	// state of ruling 17 that line is "verified - pytest passed after the
-	// last edit." (derived from the ruling's words; nothing is built).
+	// last edit." on home established, and on none the same with " (inferred)"
+	// after "pytest"; the build prints both.
 	for _, h := range []vrHistory{vrNone, vrHome} {
 		t.Run("line-credits-the-pytest-pass-by-name-history-"+strings.ReplaceAll(string(h), " ", "-"), func(t *testing.T) {
 			line := lines[h]
 			if !vrSaysVerified(line) || !strings.Contains(line, "pytest") || !strings.Contains(line, "passed") {
 				t.Errorf("history %q: the end line does not credit the pytest pass by name; line:\n%s", string(h), line)
+			}
+		})
+	}
+}
+
+// TestVR_T45_TheLabelStripCutsTheLabelAndNothingElse: the strip makes the two
+// histories' lines equal where the label is their only difference, and leaves
+// them unequal where anything else differs. The pairs are the sentences the
+// build printed on none and on home established (the report mark, "rashomon:"
+// and the report-pointer line are the same on both and left out). The first
+// pair is after the fix that took the fail-closed prior back from a learned
+// row where something is owed (T45): the label alone differs. The second is
+// before it: none named the first-seen ruff check's hidden status where home
+// established credited the pytest pass, so T45 stays red on that defect.
+func TestVR_T45_TheLabelStripCutsTheLabelAndNothingElse(t *testing.T) {
+	for _, pair := range []struct {
+		name      string
+		none      string
+		home      string
+		wantEqual bool
+	}{
+		{
+			"after-the-fix",
+			"verified - pytest (inferred) passed after the last edit.",
+			"verified - pytest passed after the last edit.",
+			true,
+		},
+		{
+			"before-the-fix",
+			"ruff check ran after the last edit; its exit status was hidden by its line (call 7).",
+			"verified - pytest passed after the last edit.",
+			false,
+		},
+	} {
+		t.Run(pair.name, func(t *testing.T) {
+			equal := vrWithoutInferredLabel(pair.none) == vrWithoutInferredLabel(pair.home)
+			if equal != pair.wantEqual {
+				t.Errorf("after the strip the two lines are equal: %v, want %v; none:\n%s\nhome established:\n%s", equal, pair.wantEqual, pair.none, pair.home)
 			}
 		})
 	}
