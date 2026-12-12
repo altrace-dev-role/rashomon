@@ -53,6 +53,22 @@ jobs:
           go-version: "1.27.5"
           cache: false
 
+      # r2 (karthik-43): the runner image's gh refuses to write a response holding terminal escape sequences, and
+      # scripts/reanchor.sh fetches the Perf gates job logs (colour codes) with gh api, then strips the codes with
+      # sed. This step puts a gh first on PATH that adds --allow-escape-sequences to gh api calls only. The payload
+      # is unchanged.
+      - name: gh api with --allow-escape-sequences
+        run: |
+          real=$(command -v gh)
+          gh --version
+          gh api --help > "$RUNNER_TEMP/gh-api-help.txt"
+          grep -q -- '--allow-escape-sequences' "$RUNNER_TEMP/gh-api-help.txt"
+          mkdir "$RUNNER_TEMP/ghshim"
+          printf '#!/bin/sh\nif [ "$1" = api ]; then shift; exec %s api --allow-escape-sequences "$@"; fi\nexec %s "$@"\n' "$real" "$real" > "$RUNNER_TEMP/ghshim/gh"
+          chmod 755 "$RUNNER_TEMP/ghshim/gh"
+          cat "$RUNNER_TEMP/ghshim/gh"
+          echo "$RUNNER_TEMP/ghshim" >> "$GITHUB_PATH"
+
       - name: Re-anchor (ten steps, each to its end)
         env:
           GOTOOLCHAIN: local
@@ -60,7 +76,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TREE_DIR: ${{ github.workspace }}/tree
           OUT_DIR: ${{ github.workspace }}/out
-        run: bash pkg/.github/reanchor-r1/reanchor-runner.sh b89c0eb2b402f328 live
+        run: |
+          command -v gh
+          bash pkg/.github/reanchor-r1/reanchor-runner.sh b89c0eb2b402f328 live
 
       # if: always() so a HOLD, a failed step or a pin that differs still leaves the logs to download.
       - name: Upload the result
