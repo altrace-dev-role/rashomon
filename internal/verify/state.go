@@ -96,6 +96,7 @@ const (
 	BackgroundLaunch      Reason = "background_launch"
 	OrderUnknown          Reason = "order_unknown"
 	OutcomeUnknown        Reason = "outcome_unknown"
+	InterruptTrace        Reason = "interrupt_trace" // an interrupted run whose only failing lines the interruption could have caused (T88)
 	RecordingIncomplete   Reason = "recording_incomplete"
 	Budget                Reason = "budget"
 	OK                    Reason = "ok"
@@ -107,6 +108,6 @@ var Reasons = []Reason{
 	MaskedWithSuccessLine, MaskedNoSuccessLine, MaskedUnattributable,
 	EmptyRun, PartialAfterRed, PartialOnly,
 	RedThenWrites, MaskedThenWrites, WritesAfterGreen, WriteDuringRun, StaleForeign, TreeChangedReason, NeverRunAfterWrite,
-	BackgroundLaunch, OrderUnknown, OutcomeUnknown, RecordingIncomplete,
+	BackgroundLaunch, OrderUnknown, OutcomeUnknown, InterruptTrace, RecordingIncomplete,
 	Budget, OK,
 }

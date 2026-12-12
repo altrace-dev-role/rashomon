@@ -145,12 +145,19 @@ type gateRow struct {
 // row matches every family; the Unknown after the loop is the fail-closed
 // answer for a table missing it, never reached. A masked last run with a
 // covered write after it is stale before it is masked (card F2c), as a red
-// run with writes after it is red_then_writes (redReason).
+// run with writes after it is red_then_writes (redReason). The trace of an
+// interruption (lastInterruptTrace) sits above the questioned and the red
+// rows: its output was kept unread because every failing line in it could
+// have been the stop's, so the run is not known, and the reason says why
+// (T88). Above the questioned row, so the word does not turn on whether the
+// interrupted call also carries an exit code: that row would read the same
+// run not known, with the reason outcome_unknown.
 var gateTable = []gateRow{
 	{lastBackgrounded, Backgrounded, func(*fam) Reason { return BackgroundLaunch }},
 	{maskedThenWritten, Stale, func(*fam) Reason { return MaskedThenWrites }},
 	{lastMasked, MaskedInconclusive, maskedReason},
 	{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},
+	{lastInterruptTrace, Unknown, func(*fam) Reason { return InterruptTrace }},
 	{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},
 	{lastFailed, Red, redReason},
 	{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},
@@ -166,6 +173,7 @@ func lastBackgrounded(f *fam) bool    { return f.last.Backgrounded }
 func lastMasked(f *fam) bool          { return masked(f.last) }
 func lastEmptyRun(f *fam) bool        { return emptyRun(f.last) }
 func lastQuestioned(f *fam) bool      { return resultOf(f.last).questioned() }
+func lastInterruptTrace(f *fam) bool  { return gateout.Trace(f.last.Output) }
 func lastFailed(f *fam) bool          { return failed(f.last) }
 func lastOutcomeNotKnown(f *fam) bool { return outcomeNotKnown(f.last) }
 func lastOrderNotKnown(f *fam) bool   { return orderNotKnown(f.last) }

@@ -53,7 +53,7 @@ m("MO-1 the gate is keyed by the line's first word", "internal/verify/classify.g
 
 # The regression note rests on the output's summary and not on a substring.
 m("MO-1 a fail line of a run read by its exit status is a regression", "internal/verify/steer.go",
-  "\t\treturn g.LastRun.OutcomeFrom == SourceOutput\n", "\t\treturn true\n",
+  "\t\treturn g.LastRun.OutcomeFrom == SourceOutput || interruptedRed(g.LastRun)\n", "\t\treturn true\n",
   "TestSTR43k_AFailLineRedIsNoCandidate")
 
 # gateout: the table word for the launched runner, and the one row that may steer on a fail line.

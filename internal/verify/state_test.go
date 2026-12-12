@@ -7,10 +7,10 @@ import (
 )
 
 // TestDEL22_GateReasonsAreDistinct pins the gate Reason vocabulary of 2.2.4:
-// the twenty-one reasons, in the spec's order with card P5A's stale_foreign,
+// the twenty-two reasons, in the spec's order with card P5A's stale_foreign,
 // card F2c's masked_then_writes and commit a022871a's tree_changed among the
-// stale ones, each a distinct snake_case identifier (DEL-22, "gate Reason
-// vocabulary").
+// stale ones and row T88's interrupt_trace (ruling 158) after outcome_unknown,
+// each a distinct snake_case identifier (DEL-22, "gate Reason vocabulary").
 func TestDEL22_GateReasonsAreDistinct(t *testing.T) {
 	frozen := []Reason{
 		"failed_exit", "failed_output",
@@ -19,7 +19,7 @@ func TestDEL22_GateReasonsAreDistinct(t *testing.T) {
 		"red_then_writes", "masked_then_writes", "writes_after_green", "write_during_run", "stale_foreign",
 		// tree_changed: commit a022871a, "a project file changed or gone since the green run reads stale (tree_changed)".
 		"tree_changed", "never_run_after_write",
-		"background_launch", "order_unknown", "outcome_unknown", "recording_incomplete",
+		"background_launch", "order_unknown", "outcome_unknown", "interrupt_trace", "recording_incomplete",
 		"budget", "ok",
 	}
 	inFrozen, inReasons := map[Reason]bool{}, map[Reason]bool{}

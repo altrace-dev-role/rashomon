@@ -51,6 +51,13 @@ func (Resolver) Name() string { return Name }
 // keeps of a session's edits (lang.Kept).
 func (Resolver) SessionKept() bool { return true }
 
+// InterruptTraceParser is "go", the parser word of the go test row's read:
+// go ends a test binary or a build that a signal stopped with the package
+// FAIL line of a failing run, bare, "[build failed]" or "[setup failed]"
+// (lang.InterruptTracer). The word is the gate_output parser's, which is the
+// row's program and no language key, though the two read alike.
+func (Resolver) InterruptTraceParser() string { return "go" }
+
 // Claims is every .go file.
 func (Resolver) Claims(_, rel string) bool { return strings.HasSuffix(rel, ".go") }
 

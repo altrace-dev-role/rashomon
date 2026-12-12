@@ -97,12 +97,12 @@ func TestVR_S20_ReasonDiffControl(t *testing.T) {
 	}
 }
 
-// TestVR_S20_ReasonPhraseMapBothWays (FAILS today, derived). Red state by
-// reading: the five phrases of the words gateout.Reasons() returns are not in
-// the STORED paragraph (table A2 is not built), so the screen readings fail
-// until the code of screen 20; interrupt_trace is not a word gateout.Reasons()
-// returns, so the reverse reading fails until the code of T88. The too_large phrase
-// names a limit and that reading holds today as a guard.
+// TestVR_S20_ReasonPhraseMapBothWays: the ruled map read both ways. The words
+// gateout.Reasons() returns are the six of the ruled map, interrupt_trace
+// being the sixth since the code of T88, so each word has a phrase and each
+// phrase a word. The STORED paragraph says all six phrases, as screen 20
+// carries them. The too_large phrase names a limit and that reading holds as
+// a guard.
 func TestVR_S20_ReasonPhraseMapBothWays(t *testing.T) {
 	stored := vrS20Stored(t)
 	noPhrase, noWord := vrS20Diff(gateout.Reasons(), vrS20Phrases)

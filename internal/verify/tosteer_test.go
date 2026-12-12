@@ -485,6 +485,12 @@ func TestVER54m_EveryGateReasonExplainsOneState(t *testing.T) {
 		RedThenWrites: Stale, MaskedThenWrites: Stale, WritesAfterGreen: Stale, WriteDuringRun: Stale, StaleForeign: Stale, TreeChangedReason: Stale,
 		BackgroundLaunch: Backgrounded,
 		OrderUnknown:     Unknown, OutcomeUnknown: Unknown, RecordingIncomplete: Unknown, Budget: Unknown,
+		// interrupt_trace: the design names its state, not the code. A call a
+		// signal ended, whose output is only a program's trace of that signal,
+		// reads "the gate not known" (ruling 157 item 5 case 6), "not known,
+		// never passed" (case 8 and ruling 159 item 1), with the end line in
+		// T83's not-known form (ruling 158 item 5).
+		InterruptTrace: Unknown,
 	}
 	rs := reasonState()
 	inReasons := map[Reason]bool{}

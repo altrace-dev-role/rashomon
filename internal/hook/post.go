@@ -399,15 +399,28 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 		// the first read of a test-kind line and on a build-kind line's
 		// re-read alike. A run whose line names its runner is never
 		// compared: its output is its own run's.
+		//
+		// A call the record keeps as interrupted (its failure event carried
+		// is_interrupt true) is read for its lines' verdict as well: where go's
+		// row read a failing summary and no line only a failing run prints, every
+		// failing line in the output is one the interruption could have caused,
+		// and the read is kept unread, interrupt_trace (tracedInterrupt).
 		delegate := gateout.Delegated(program)
-		out, facts := gateOutputStated(payload, failure, kind, program, deadline, p.now, delegate)
-		if delegate && gateout.Runner(out.Parser) && longerThanCall(facts, pl.DurationMS) {
+		interrupted := rec.Outcome == store.ExecInterrupted
+		out, facts := gateOutputStated(payload, failure, kind, program, deadline, p.now, delegate || interrupted)
+		switch {
+		case delegate && gateout.Runner(out.Parser) && longerThanCall(facts, pl.DurationMS):
 			out = gateout.LongerThanCall(out.Parser)
+		case tracedInterrupt(out, facts, interrupted):
+			out = gateout.InterruptTrace(out.Parser)
 		}
 		if kind == shape.RunnerBuild && delegate {
 			if w, wf := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(w.Parser) {
-				if longerThanCall(wf, pl.DurationMS) {
+				switch {
+				case longerThanCall(wf, pl.DurationMS):
 					w = gateout.LongerThanCall(w.Parser)
+				case tracedInterrupt(w, wf, interrupted):
+					w = gateout.InterruptTrace(w.Parser)
 				}
 				out = w
 			}
@@ -477,6 +490,8 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 			switch {
 			case longerThanCall(facts, pl.DurationMS):
 				out = gateout.LongerThanCall(out.Parser)
+			case tracedInterrupt(out, facts, rec.Outcome == store.ExecInterrupted):
+				out = gateout.InterruptTrace(out.Parser)
 			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
 				launchPrintedFail(payload, pl.ToolName, pl.ToolInput, deadline, p.now):
 				out = gateout.PassAndPrintedFail(out.Parser)
@@ -491,18 +506,20 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 // pipe hid and whose output read summary_fail or a fail_line
 // (MASKED-OUTCOME1), or a call with no runner whose kept read -- kept only
 // where a runner signed its output (WRAPPER-RUN1) -- is its runner's failing
-// summary, at either event but an interrupt: a wrapped run is red by its
-// summary alone, as verify reads it (WRAPPER-RED-STEP1). It is a hint:
-// verify's readsOutput, wrapped and regressedHere decide whether the red
-// counts, so a kind the table reads but verify does not decide on raises
-// nothing.
+// summary, at either event: a wrapped run is red by its summary alone, as
+// verify reads it (WRAPPER-RED-STEP1). An interrupted call whose failing
+// summary is only the trace of the interruption is kept unread
+// (gateout.InterruptTrace) and so is no red here; one that kept its failing
+// summary holds a line only a failing run prints. It is a hint: verify's
+// readsOutput, wrapped and regressedHere decide whether the red counts, so a
+// kind the table reads but verify does not decide on raises nothing.
 func redRead(rec *store.Execution) bool {
 	if rec.GateOutput == nil {
 		return false
 	}
 	k := rec.GateOutput.Kind
 	if rec.RunnerDigest == nil {
-		return k == "summary_fail" && rec.Outcome != store.ExecInterrupted
+		return k == "summary_fail"
 	}
 	return rec.Outcome == store.ExecOK && rec.StatusMasked != nil && (k == "summary_fail" || k == "fail_line")
 }
@@ -609,6 +626,23 @@ func longerThanCall(facts gateout.Stated, duration *int64) bool {
 		return !facts.FailUntimed && pastCall(facts.FailLeast, *took)
 	}
 	return pastCall(facts.Most, *took)
+}
+
+// tracedInterrupt reports a read that is the trace of an interruption and no
+// failing run (gateout.ReasonInterruptTrace): the call is kept as interrupted,
+// go's row read a failing summary, and no line in the text is one only a
+// failing run prints (gateout.Stated.Verdict). go ends a test binary or a
+// build that a signal stopped with its package FAIL line, bare, "[build
+// failed]" or "[setup failed]", so every failing line in such an output could
+// have been caused by the interruption. Only a row whose language states it
+// is read this way, by the registry (lang.InterruptTracer, go's resolver):
+// another runner's failing summary stays the read it is, and so does a call no
+// interruption ended, whatever it printed (the exits 124, 137 and 143). The
+// cheap tests come first, so the registry is built only for an interrupted
+// call whose read is a failing summary and which printed no verdict line.
+func tracedInterrupt(out gateout.Output, facts gateout.Stated, interrupted bool) bool {
+	// The registry is last: wiredRegistry builds index.Wire() on every call.
+	return interrupted && out.Kind == "summary_fail" && !facts.Verdict && wiredRegistry().TracesInterrupt(out.Parser)
 }
 
 // readKept is keepsRead's answer: the printed status replaces the read, or

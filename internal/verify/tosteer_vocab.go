@@ -114,6 +114,7 @@ func reasonState() map[Reason]State {
 			BackgroundLaunch:      Backgrounded,
 			OrderUnknown:          Unknown,
 			OutcomeUnknown:        Unknown,
+			InterruptTrace:        Unknown,
 			RecordingIncomplete:   Unknown,
 			Budget:                Unknown,
 			OK:                    Green,

@@ -20,8 +20,8 @@ m("VER-1.3 the green row is dropped", G,
 
 # Row order and each row's terms.
 m("VER-1.3 masked ranks below failed", G,
-  '\t{lastMasked, MaskedInconclusive, maskedReason},\n\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n',
-  '\t{lastFailed, Red, redReason},\n\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastMasked, MaskedInconclusive, maskedReason},\n', "TestVER16_")
+  '\t{lastMasked, MaskedInconclusive, maskedReason},\n\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n\t{lastInterruptTrace, Unknown, func(*fam) Reason { return InterruptTrace }},\n\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n',
+  '\t{lastFailed, Red, redReason},\n\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n\t{lastInterruptTrace, Unknown, func(*fam) Reason { return InterruptTrace }},\n\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastMasked, MaskedInconclusive, maskedReason},\n', "TestVER16_")
 m("VER-1.3 a hidden build status is not masked", G,
   ' || *r.Masked == shape.MaskedBuild)', ')', "TestVER13_")
 m("VER-1.3 an interrupt with a code is not red", G,
@@ -112,15 +112,18 @@ m("VER-1.3b a recorded kind is not marked", C, 'g.Kind, g.KindRecorded = *kind, 
 # for the watched row (D47-b), and its status was read (D47).
 OB = "internal/verify/obligations.go"
 EMPTY_ROW = '\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n'
+# Row T88 sits under the empty-run row and above the questioned row.
+TRACE_ROW = '\t{lastInterruptTrace, Unknown, func(*fam) Reason { return InterruptTrace }},\n'
 m("VER-1.3c the empty-run row is dropped", G, EMPTY_ROW, '', "TestVER13c_")
 m("VER-1.3c the empty-run row ranks below writes since", G,
-  EMPTY_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n\t{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n'
+  EMPTY_ROW + TRACE_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n\t{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n'
   '\t{lastOrderNotKnown, Unknown, func(*fam) Reason { return OrderUnknown }},\n\t{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},\n',
-  '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n\t{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n'
+  TRACE_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n\t{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n'
   '\t{lastOrderNotKnown, Unknown, func(*fam) Reason { return OrderUnknown }},\n\t{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},\n' + EMPTY_ROW,
   "TestVER13c_")
 m("VER-1.3c the empty-run row ranks below failed", G,
-  EMPTY_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n', '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n' + EMPTY_ROW, "TestVER13c_")
+  EMPTY_ROW + TRACE_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n',
+  TRACE_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n' + EMPTY_ROW, "TestVER13c_")
 m("VER-1.3c an empty run reads green", G, '\t{lastEmptyRun, Absent, ', '\t{lastEmptyRun, Green, ', "TestVER13c_")
 m("VER-1.3c an empty run's reason is ok", G, EMPTY_ROW, '\t{lastEmptyRun, Absent, func(*fam) Reason { return OK }},\n', "TestVER13c_")
 m("VER-1.3c no output reads as an empty run", G,

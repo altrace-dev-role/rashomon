@@ -41,8 +41,8 @@ func Kinds() []string {
 
 // The reasons a gate run's output is unread (store.GateOutput.Reason): the
 // capture started past its budget, the output is over MaxScanBytes, or it
-// does not decode as text. ReasonLongerThanCall and ReasonPassAndPrintedFail
-// (stated.go) are the fourth and the fifth.
+// does not decode as text. ReasonLongerThanCall, ReasonPassAndPrintedFail and
+// ReasonInterruptTrace (stated.go) are the fourth, the fifth and the sixth.
 const (
 	ReasonBudget   = "budget"
 	ReasonTooLarge = "too_large"
@@ -54,7 +54,7 @@ const (
 // text's words reads this list. verify_off is a word of the schema with no
 // producer (store.GateOutput), so it is not here.
 func Reasons() []string {
-	return []string{ReasonBudget, ReasonTooLarge, ReasonDecode, ReasonLongerThanCall, ReasonPassAndPrintedFail}
+	return []string{ReasonBudget, ReasonTooLarge, ReasonDecode, ReasonLongerThanCall, ReasonPassAndPrintedFail, ReasonInterruptTrace}
 }
 
 // Classify reports the table-driven result of test runner output. Build,
@@ -125,6 +125,9 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 		} else {
 			text = nil
 		}
+		if facts != nil && !facts.Verdict {
+			facts.Verdict = verdictLine(line)
+		}
 		parser, result := matchLine(line, row)
 		if row == nil {
 			parser, result = matchDelegatedLine(line, counted)
@@ -184,6 +187,16 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 		}
 	}
 	return store.GateOutput{Kind: "no_summary", Parser: program}
+}
+
+// verdictLine reports a line only a go test run itself prints when it fails
+// (Stated.Verdict): one that starts "--- FAIL", a test that failed, or "***
+// Test killed", the go tool's own timeout ending the run. The line is read
+// whole from its first byte, as go's fail line pattern is (tables.go), so a
+// subtest's indented line is not one: its test's own "--- FAIL" is. The
+// package FAIL lines are not verdict lines.
+func verdictLine(line []byte) bool {
+	return bytes.HasPrefix(line, []byte("--- FAIL")) || bytes.HasPrefix(line, []byte("*** Test killed"))
 }
 
 // signedRows is the set of rows, as bits by index, whose lines count in a

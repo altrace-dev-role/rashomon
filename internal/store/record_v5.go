@@ -248,7 +248,7 @@ type EditMarks struct {
 type GateOutput struct {
 	Kind   string  `json:"kind"` // summary_pass | summary_fail | fail_line | empty_run | no_summary | unattributable | unread | printed_pass | printed_fail (gateout.Kinds)
 	Parser string  `json:"parser"`
-	Reason *string `json:"reason"` // unread: budget | too_large | decode | verify_off | longer_than_call | pass_and_printed_fail (gateout.Reasons, which leaves out verify_off)
+	Reason *string `json:"reason"` // unread: budget | too_large | decode | verify_off | longer_than_call | pass_and_printed_fail | interrupt_trace (gateout.Reasons, which leaves out verify_off)
 }
 
 // GateCounts are the numbers beside the outcome words of one runner summary

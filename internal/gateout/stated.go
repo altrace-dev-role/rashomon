@@ -69,14 +69,43 @@ func PrintedFail(out *store.GateOutput) bool {
 	return out != nil && out.Kind == "unread" && out.Reason != nil && *out.Reason == ReasonPassAndPrintedFail
 }
 
+// ReasonInterruptTrace is gate_output.reason, kind unread, for the output of a
+// call the hook read is_interrupt true whose go row read a failing summary
+// (summary_fail) and no verdict line: every failing line in it is one the
+// interruption could have caused. go prints "signal: interrupt" and then a
+// package FAIL line, bare, "[build failed]" or "[setup failed]", for a test
+// binary or a build that was stopped, so those lines say the stop and not a
+// failure of the code. A verdict line is one only the run itself prints: a
+// test's own failure line, or the go tool's line that its timeout ended the
+// run (Stated.Verdict); with one the read keeps its failing summary. Written
+// only where is_interrupt is true, so the exits 124, 137 and 143 keep the
+// reading of the stopped-run rows (T86), and only for the go row: another
+// runner's failing summary is read as it is. The parser stays the runner's
+// word; no count and no word of the output are kept.
+const ReasonInterruptTrace = "interrupt_trace"
+
+// InterruptTrace is the gate_output of an interrupted call whose parser's row
+// read a failing summary and no verdict line: unread, ReasonInterruptTrace,
+// under the runner's word, with no Counts.
+func InterruptTrace(parser string) Output {
+	reason := ReasonInterruptTrace
+	return Output{GateOutput: store.GateOutput{Kind: "unread", Parser: parser, Reason: &reason}}
+}
+
+// Trace reports out is InterruptTrace's.
+func Trace(out *store.GateOutput) bool {
+	return out != nil && out.Kind == "unread" && out.Reason != nil && *out.Reason == ReasonInterruptTrace
+}
+
 // RunnerRead reports out is a runner's read of a wrapper's output: its parser
 // is a runner row's word (Runner) and it is refused neither as longer than
-// the call (Longer) nor as a pass under a failing printed status
-// (PrintedFail). A refused output is no runner's read anywhere: no gate binds
-// the call (verify's readBy), its after_run is no run's (wrapperRead), and it
-// takes no run table (the post hook's takeRunTable).
+// the call (Longer), as a pass under a failing printed status (PrintedFail),
+// nor as the trace of an interruption (Trace). A refused output is no
+// runner's read anywhere: no gate binds the call (verify's readBy), its
+// after_run is no run's (wrapperRead), and it takes no run table (the post
+// hook's takeRunTable).
 func RunnerRead(out *store.GateOutput) bool {
-	return out != nil && Runner(out.Parser) && !Longer(out) && !PrintedFail(out)
+	return out != nil && Runner(out.Parser) && !Longer(out) && !PrintedFail(out) && !Trace(out)
 }
 
 // WrapperLaunch is the launch a record's reader gives shape.WrapperRun for
@@ -142,6 +171,13 @@ type Stated struct {
 	Most int64
 	// Failing is set where the read counted any line as failing.
 	Failing bool
+	// Verdict is set where the text holds a line only the run itself prints
+	// when go test fails: one that starts "--- FAIL" (a test failed) or "***
+	// Test killed" (the go tool's own timeout ended the run). The package FAIL
+	// lines, bare, "[build failed]" and "[setup failed]", are no verdict: go
+	// prints them for a run that was stopped as well (ReasonInterruptTrace).
+	// Set by any text, whichever row read it, and read with the parser.
+	Verdict bool
 	// FailUntimed is set where a failing line states no time: pytest's
 	// "Killed" and "Fatal Python error", go's bare FAIL and "[build
 	// failed]", a failing line of a row other than the parser's, every

@@ -422,7 +422,9 @@ func buildTestRuns(run *store.Run, executed map[string][]store.Execution, denied
 
 // countWrapped counts d in out where it is a wrapped run (TestRuns.Wrapped):
 // a call shape.WrapperRun names, whose outcome record's gate_output a runner's
-// row read, summary_fail or summary_pass on a call that ended ok.
+// row read, summary_fail or summary_pass on a call that ended ok. A summary_fail
+// also counts on a call that failed, and on one a signal ended (testOutcome
+// reads that as failed, row T88).
 func countWrapped(out *TestRuns, d store.Declaration, executed map[string][]store.Execution, denied map[string]bool) {
 	rec := outcomeRecord(executed[d.ToolUseID])
 	if rec == nil || rec.GateOutput == nil || !gateout.Runner(rec.GateOutput.Parser) ||
@@ -468,9 +470,21 @@ const outcomeNoExitStatus = "no exit status"
 // In both, the run is failed again where its output holds the runner's own
 // failing words (runnersFailingWords), as verify's failedByWord keeps a red.
 // The timeline's word for the call stays failed: it speaks of the call.
+//
+// One case goes the other way (row T88, ruling 153 item 4): a call a signal
+// ended, whose record holds a runner's failing summary. The hook keeps that
+// read only where the run itself printed a verdict (gateout.Trace is the one it
+// drops: a go test whose text is the signal and a package FAIL line), so the
+// summary on an interrupted record is a run that finished red and was then
+// interrupted. It counts as failed. The timeline's word for the call stays
+// interrupted, as timelineOutcome gives it. A record written before the hook
+// read the trace holds the same summary for a trace alone, and counts the same.
 func testOutcome(d store.Declaration, executed map[string][]store.Execution, denied map[string]bool) string {
 	rec := outcomeRecord(executed[d.ToolUseID])
 	o := timelineOutcome(d.ToolUseID, rec, executed, denied)
+	if o == store.ExecInterrupted && rec != nil && rec.GateOutput != nil && rec.GateOutput.Kind == "summary_fail" {
+		return store.ExecFailed
+	}
 	if o != store.ExecFailed || rec == nil || runnersFailingWords(rec) {
 		return o
 	}

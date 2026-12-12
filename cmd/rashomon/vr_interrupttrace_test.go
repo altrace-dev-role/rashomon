@@ -47,13 +47,18 @@ import (
 // Case 2: the gate reads not known, the end line reads pytest ran after the last
 // edit (call N); its result is not in the record, and the test section counts no
 // run. Case 3: the gate reads red, the line names the run failed, and the test
-// section counts one run, failed and wrapped. Cases 4 and 5: not known, the line
+// section counts one run, failed and not wrapped: make test is a gate run, which
+// the report counts as one, so the interrupt leaves its wrapped count at 0 as
+// the same call outside an interrupt has it (the control beside case 3).
+// Cases 4 and 5: not known, the line
 // never says the run failed, no run counted. Case 6: not known with the reason
 // interrupt_trace, the line takes the T83 not-known form, no run counted, and the
 // agent is never told the run failed. Case 7: red at each reader, counted failed.
 // Case 8: not known, never passed. Case 9: red. Cases 10 and 11: not known with
 // the reason interrupt_trace, and their twins red. Case 12: each entry reads
-// red as today, a stated limit. Each case asserts the gate typed state and
+// as today, a stated limit: red; for yarn and pnpm, whose call the inferred
+// test gate also takes, that gate reads not known with the reason
+// outcome_unknown. Each case asserts the gate typed state and
 // reason, the end line words and the test section counts, never a stored key
 // alone (rulings 137, 152 and 153); the one stored key read, in case 12, is a
 // diagnostic that is labelled so.
@@ -64,15 +69,23 @@ import (
 // summary (ruling 153 item 4), and the gates of cases 6, 10 and 11 and the
 // words of the end line need the reason interrupt_trace and the trace reading of
 // rulings 157 to 159. A miss there is not counted as a pass, and no case is
-// weakened to fit a head.
+// weakened to fit a head. Three wants were set again after the first run, at
+// the head and with the T88 patch alike (12-11): the counts of cases 6 to 11
+// (the prior green run is in the report before the case's call lands), the
+// wrapped count of case 3, and the yarn and pnpm entries of case 12. Each is
+// what code outside an interrupt, or the head, gives; the product was not
+// weakened.
 //
 // The two arrangements. Cases 1 to 5 and 12 follow T83: an edit, then the
 // failure event (vrT88Land). Cases 6 to 11 also read what the hook tells the
 // agent, so they follow T60 case 5 (vrT88LandHook): an earlier green run of the
 // same command, an edit, then the failure event through the post hook and its
 // steer step, so the gate, the line, the report and the hook all read one
-// record. What the hook tells the agent is the regression-location note and
-// nothing wider (vrHasRegressionNote). A leaf that wants the note absent needs a
+// record. The report counts every run of a session, so the prior green run is
+// in its test section before the case's call lands: the counts of cases 6 to 11
+// are asked as the call's own share on top of it (vrT88CountsAfterPrior). What
+// the hook tells the agent is the regression-location note and nothing wider
+// (vrHasRegressionNote). A leaf that wants the note absent needs a
 // control that prints it, a real regression of the same command shape outside an
 // interrupt: without that control the leaf would pass for nothing (the
 // vrSeamCarriesTheNote reasoning), so a silent control fails the leaf as an
@@ -308,6 +321,45 @@ func vrT88Gate(t *testing.T, l *vrT88Landed, state verify.State, reason verify.R
 	}
 }
 
+// vrT88GateSide is vrT88Gate over one side of the inferred test gate, for a
+// call that gate also takes: inferred true reads that gate alone, false reads
+// the gates learned from the call. The leaf names carry the side.
+func vrT88GateSide(t *testing.T, l *vrT88Landed, inferred bool, state verify.State, reason verify.Reason, what string) {
+	t.Helper()
+	side, word := "gate-of-the-call", "gate"
+	if inferred {
+		side, word = "inferred-test-gate", "inferred test gate"
+	}
+	var gs []verify.GateState
+	for _, g := range vrGatesOfCall(l.v, l.id) {
+		if (g.Gate == verify.InferredGateID) == inferred {
+			gs = append(gs, g)
+		}
+	}
+	t.Run(side+"-reads-"+string(state), func(t *testing.T) {
+		if len(gs) == 0 {
+			t.Errorf("%s: no %s has call %s as its last run, want one reading %s (gates: %s); line:\n%s", what, word, l.id, state, vrGateWords(l.v), l.line)
+		}
+		for _, g := range gs {
+			if g.State != state {
+				t.Errorf("%s: %s %s of call %s reads %s (reason %s), want %s; line:\n%s", what, word, g.Gate, l.id, g.State, g.Reason, state, l.line)
+			}
+		}
+	})
+	if reason != "" {
+		t.Run(side+"-has-reason-"+strings.ReplaceAll(string(reason), "_", "-"), func(t *testing.T) {
+			if len(gs) == 0 {
+				t.Errorf("%s: no %s has call %s as its last run, want one with reason %s (gates: %s); line:\n%s", what, word, l.id, reason, vrGateWords(l.v), l.line)
+			}
+			for _, g := range gs {
+				if g.Reason != reason {
+					t.Errorf("%s: %s %s of call %s has reason %s (state %s), want %s; line:\n%s", what, word, g.Gate, l.id, g.Reason, g.State, reason, l.line)
+				}
+			}
+		})
+	}
+}
+
 // vrT88NotKnown is what a not known case wants of the Stop: the gate of the
 // call reads not known (with reason where one is named), no gate reads red, and
 // the end line says neither that a run failed nor that the work is verified.
@@ -344,6 +396,29 @@ func vrT88Counts(t *testing.T, l *vrT88Landed, runs, ok, failed, wrapped int, wh
 				what, r.runs, r.ok, r.failed, r.wrapped, runs, ok, failed, wrapped)
 		}
 	})
+}
+
+// vrT88PriorRuns and vrT88PriorOK are what vrT88Prior puts in the report test
+// section before a case's call lands: its one earlier green run of the command,
+// a run and an ok.
+const (
+	vrT88PriorRuns = 1
+	vrT88PriorOK   = 1
+)
+
+// vrT88CountsAfterPrior is vrT88Counts for a case landed on vrT88Prior (cases 6
+// to 11, and the twins of 10 and 11): runs, ok, failed and wrapped are the
+// call's own share, and the prior green run is added in this one place. The
+// report counts every run of a session, not the last call's alone
+// (internal/report/testbending_test.go, masked_test.go and rh6_test.go pin
+// it), and the twin outside an interrupt shows the sum: plain code with no
+// interrupt in it reads runs 2, ok 1, failed 1 at the head and with the T88
+// patch alike, its own share (1, 0, 1, 0) and the prior green run (1, 1). A
+// want that code outside an interrupt cannot meet is a want error, not a
+// product one.
+func vrT88CountsAfterPrior(t *testing.T, l *vrT88Landed, runs, ok, failed, wrapped int, what string) {
+	t.Helper()
+	vrT88Counts(t, l, runs+vrT88PriorRuns, ok+vrT88PriorOK, failed, wrapped, what)
 }
 
 // vrT88Group fails the row unless the timeline word of the call is want.
@@ -426,14 +501,39 @@ func TestVR_T88_Case2_InterruptPytestOneLine(t *testing.T) {
 // TestVR_T88_Case3_InterruptMakeTestFailingSummary: an edit, then make test ends
 // in a failure event with is_interrupt true, its text holding go test failing
 // summary (T88 case 3). The gate reads red, the line names the run failed, and
-// the report counts one run, failed and wrapped (ruling 153 item 4).
+// the report counts one run, failed and not wrapped (ruling 153 item 4, its
+// part (b) corrected). Ruling 153 item 4(b) said the run is counted wrapped,
+// "derived, none run"; that was false for make test. make test is a test
+// verb's gate run (shape.WrapperRun is false for it), and the report counts a
+// wrapped run only for a call that is no gate run (countWrapped, from
+// buildTestRuns), so its wrapped count is 0 here as outside an interrupt (the
+// control below). A want of 1 only under an interrupt would make the person's
+// count depend on the interrupt.
 func TestVR_T88_Case3_InterruptMakeTestFailingSummary(t *testing.T) {
 	const what = "an edit, then make test ending in a failure event with is_interrupt true and a text holding go test failing summary"
 	vrHistories(t, func(t *testing.T, h vrHistory) {
 		l := vrT88Land(t, h, false, vrMakeTestLine, vrFailPayload{interrupt: true, text: vrT88Text(vrGoFail)})
 		vrT88Gate(t, l, verify.Red, "", what)
 		t.Run("end-line-names-the-run-failed", func(t *testing.T) { vrFailureNamed(t, l.line, what) })
-		vrT88Counts(t, l, 1, 0, 1, 1, what)
+		vrT88Counts(t, l, 1, 0, 1, 0, what)
+	})
+}
+
+// TestVR_T88_Case3Control_MakeTestFailingSummaryOutsideAnInterrupt: the control
+// of case 3, the same make test with the same go test failing summary in its
+// text, in a failure event with is_interrupt false (exit code 1). The gate
+// reads red and the report counts one run, failed, not wrapped. No test pinned
+// a make test with a failing summary at a wrapped count of 0 before this row:
+// the nearest, TestWR1_AWrappedRunIsFoundByItsOutput (make test, go green),
+// pins a passing summary. It shows the 0 of case 3 is the count the report
+// gives make test, which no interrupt took away, and tells it from a script
+// that runs go test, which is wrapped (the same table, script, go red).
+func TestVR_T88_Case3Control_MakeTestFailingSummaryOutsideAnInterrupt(t *testing.T) {
+	const what = "an edit, then make test ending in a failure event with is_interrupt false and a text holding go test failing summary"
+	vrHistories(t, func(t *testing.T, h vrHistory) {
+		l := vrT88Land(t, h, false, vrMakeTestLine, vrFailPayload{text: "Exit code 1\n" + vrGoFail})
+		vrT88Gate(t, l, verify.Red, "", what)
+		vrT88Counts(t, l, 1, 0, 1, 0, what)
 	})
 }
 
@@ -474,7 +574,7 @@ func TestVR_T88_Case6_BareGoTestInterruptTrace(t *testing.T) {
 		l := vrT88LandHook(t, h, vrGoCmd, vrFailPayload{interrupt: true, text: vrT88Text(vrT88TraceA)})
 		vrT88NotKnown(t, l, vrT88Trace, what)
 		vrT88LineHas(t, l, "end-line-reads-go-test-ran-its-result-is-not-in-the-record", "go test ran after the last edit (call N); its result is not in the record", vrT88ResultNotInRecord(l.line, "go test"), what)
-		vrT88Counts(t, l, 0, 0, 0, 0, what)
+		vrT88CountsAfterPrior(t, l, 0, 0, 0, 0, what)
 		vrT88Told(t, l, false, control, what)
 	})
 }
@@ -489,7 +589,7 @@ func TestVR_T88_Case7_BareGoTestFailLineBeforeTrace(t *testing.T) {
 		l := vrT88LandHook(t, h, vrGoCmd, vrFailPayload{interrupt: true, text: vrT88Text(vrT88FailLine + vrT88TraceA)})
 		vrT88Gate(t, l, verify.Red, "", what)
 		t.Run("end-line-names-the-run-failed", func(t *testing.T) { vrFailureNamed(t, l.line, what) })
-		vrT88Counts(t, l, 1, 0, 1, 0, what)
+		vrT88CountsAfterPrior(t, l, 1, 0, 1, 0, what)
 		vrT88Told(t, l, true, control, what)
 	})
 }
@@ -505,7 +605,7 @@ func TestVR_T88_Case8_MakeTestOnePackageOkOtherTrace(t *testing.T) {
 		control := vrT88Control(t, h, vrMakeTestLine, vrGoFail+vrMakeTestFail)
 		l := vrT88LandHook(t, h, vrMakeTestLine, vrFailPayload{interrupt: true, text: vrT88Text(vrGoPass + vrT88TraceB)})
 		vrT88NotKnown(t, l, "", what)
-		vrT88Counts(t, l, 0, 0, 0, 0, what)
+		vrT88CountsAfterPrior(t, l, 0, 0, 0, 0, what)
 		vrT88Told(t, l, false, control, what)
 	})
 }
@@ -522,7 +622,7 @@ func TestVR_T88_Case9_BareGoTestKilledRanTooLong(t *testing.T) {
 		l := vrT88LandHook(t, h, vrGoCmd, vrFailPayload{interrupt: true, text: vrT88Text(vrT88Killed + vrT88TraceA)})
 		vrT88Gate(t, l, verify.Red, "", what)
 		t.Run("end-line-names-the-run-failed", func(t *testing.T) { vrFailureNamed(t, l.line, what) })
-		vrT88Counts(t, l, 1, 0, 1, 0, what)
+		vrT88CountsAfterPrior(t, l, 1, 0, 1, 0, what)
 		vrT88Told(t, l, true, control, what)
 	})
 }
@@ -540,13 +640,13 @@ func vrT88BuildOrSetup(t *testing.T, body, what string) {
 		l := vrT88LandHook(t, h, vrGoCmd, vrFailPayload{interrupt: true, text: vrT88Text(body)})
 		vrT88NotKnown(t, l, vrT88Trace, what)
 		vrT88LineHas(t, l, "end-line-reads-go-test-ran-its-result-is-not-in-the-record", "go test ran after the last edit (call N); its result is not in the record", vrT88ResultNotInRecord(l.line, "go test"), what)
-		vrT88Counts(t, l, 0, 0, 0, 0, what)
+		vrT88CountsAfterPrior(t, l, 0, 0, 0, 0, what)
 		vrT88Told(t, l, false, twinTold, what)
 		t.Run("twin-outside-an-interrupt", func(t *testing.T) {
 			tn := what + ", outside an interrupt"
 			vrT88Gate(t, tw, verify.Red, "", tn)
 			t.Run("end-line-names-the-run-failed", func(t *testing.T) { vrFailureNamed(t, tw.line, tn) })
-			vrT88Counts(t, tw, 1, 0, 1, 0, tn)
+			vrT88CountsAfterPrior(t, tw, 1, 0, 1, 0, tn)
 			vrT88Told(t, tw, true, twinTold, tn)
 		})
 	})
@@ -568,20 +668,33 @@ func TestVR_T88_Case11_InterruptedSetupFailed(t *testing.T) {
 // vrT88Limit is one entry of case 12: a command, the failure event it ends in,
 // whether the Python project is the one it runs in, and whether the kept read
 // of its text is asserted in the diagnostic leaf. yarn and pnpm are delegates
-// and their kept read is logged, not asserted.
+// and their kept read is logged, not asserted. inferred is whether the inferred
+// test gate takes the call too and reads it not known with the reason
+// outcome_unknown, as it does for a delegate's call after an edit, interrupted
+// or not (the control beside case 12). The gate learned from the call then
+// reads red, as the other entries do.
 type vrT88Limit struct {
 	name       string
 	python     bool
 	command    string
 	fp         vrFailPayload
 	assertKind bool
+	inferred   bool
 }
 
-// vrT88Limits are the stated limits of rulings 158 and 159: today each reads red.
+// vrT88Limits are the stated limits of rulings 158 and 159, each wanting what
+// the code gives today (ruling 158 item 4): red. Two gates take the call of
+// yarn and of pnpm. The gate learned from it reads red, by failed_output. The
+// inferred test gate reads it not known with the reason outcome_unknown: a
+// delegate's call is a wrapper's, and a declared gate that reads absent or
+// stale takes a wrapper's call that follows the last write and that it did
+// not bind as a call that may have run it (declaredGate.state). That row
+// reads neither the call's outcome nor its exit, so the unknown is no part of
+// the interrupt reading; the control beside case 12 measures it outside one.
 var vrT88Limits = []vrT88Limit{
 	{name: "cargo-test", command: "cargo test", fp: vrFailPayload{interrupt: true, text: vrT88Text(vrT88CargoBody)}, assertKind: true},
-	{name: "yarn-test", command: "yarn test", fp: vrFailPayload{interrupt: true, text: vrT88Text(vrT88YarnBody)}},
-	{name: "pnpm-test", command: "pnpm test", fp: vrFailPayload{interrupt: true, text: vrT88Text(vrT88PnpmBody)}},
+	{name: "yarn-test", command: "yarn test", fp: vrFailPayload{interrupt: true, text: vrT88Text(vrT88YarnBody)}, inferred: true},
+	{name: "pnpm-test", command: "pnpm test", fp: vrFailPayload{interrupt: true, text: vrT88Text(vrT88PnpmBody)}, inferred: true},
 	{name: "jest", command: "jest", fp: vrFailPayload{interrupt: true, text: vrT88Text(vrT88JestBody)}, assertKind: true},
 	{name: "vitest-run", command: "vitest run", fp: vrFailPayload{interrupt: true, text: vrT88Text(vrT88VitestBody)}, assertKind: true},
 	{name: "pytest-pdb", python: true, command: "pytest --pdb", fp: vrFailPayload{interrupt: true, text: vrT88Text(vrT88PdbBody)}, assertKind: true},
@@ -611,7 +724,9 @@ func vrT88KeptKind(t *testing.T, l *vrT88Landed) string {
 }
 
 // TestVR_T88_Case12_StatedLimits: one subtest for each stated limit of rulings
-// 158 and 159, each wanting what the code gives today, red. The runners cargo,
+// 158 and 159, each wanting what the code gives today: red; for yarn and pnpm,
+// whose call the inferred test gate also takes, that gate reads not known with
+// outcome_unknown. The runners cargo,
 // yarn, pnpm, jest, vitest and pytest --pdb are interrupted calls whose text
 // holds the runner own failing words; the exits 124, 137 and 143 are calls that
 // ended with a code and whose text holds a program own report of the signal.
@@ -624,7 +739,12 @@ func TestVR_T88_Case12_StatedLimits(t *testing.T) {
 			t.Run(e.name, func(t *testing.T) {
 				w := what + ": " + e.name
 				l := vrT88Land(t, h, e.python, e.command, e.fp)
-				vrT88Gate(t, l, verify.Red, "", w)
+				if e.inferred {
+					vrT88GateSide(t, l, false, verify.Red, "", w)
+					vrT88GateSide(t, l, true, verify.Unknown, verify.OutcomeUnknown, w)
+				} else {
+					vrT88Gate(t, l, verify.Red, "", w)
+				}
 				t.Run("diagnostic-kept-read-is-a-failing-summary", func(t *testing.T) {
 					kind := vrT88KeptKind(t, l)
 					t.Logf("the kept read of the text of %s is %s", e.name, kind)
@@ -632,6 +752,30 @@ func TestVR_T88_Case12_StatedLimits(t *testing.T) {
 						t.Errorf("%s: the kept read is %q, want summary_fail; the text may not be a failing summary for its parser", w, kind)
 					}
 				})
+			})
+		}
+	})
+}
+
+// TestVR_T88_Case12Control_DelegateFailingSummaryOutsideAnInterrupt: the
+// control of the yarn and pnpm entries of case 12, the same command with the
+// same failing summary in its text, in a failure event with is_interrupt false
+// (exit code 1). The gate learned from the call reads red and the inferred test
+// gate reads it not known with the reason outcome_unknown, as under the
+// interrupt: that unknown is a delegate's call after an edit read by a gate
+// with no run of its own, and no part of the interrupt reading.
+func TestVR_T88_Case12Control_DelegateFailingSummaryOutsideAnInterrupt(t *testing.T) {
+	const what = "an edit, then a delegate ending in a failure event with is_interrupt false and a text holding its failing summary"
+	vrHistories(t, func(t *testing.T, h vrHistory) {
+		for _, e := range []struct{ name, command, body string }{
+			{"yarn-test", "yarn test", vrT88YarnBody},
+			{"pnpm-test", "pnpm test", vrT88PnpmBody},
+		} {
+			t.Run(e.name, func(t *testing.T) {
+				w := what + ": " + e.name
+				l := vrT88Land(t, h, false, e.command, vrFailPayload{text: "Exit code 1\n" + e.body})
+				vrT88GateSide(t, l, false, verify.Red, "", w)
+				vrT88GateSide(t, l, true, verify.Unknown, verify.OutcomeUnknown, w)
 			})
 		}
 	})
