@@ -37,6 +37,12 @@ type launcher struct {
 	must   bool
 }
 
+// launcherRow is an entry of launchers: a program's name and its launcher.
+type launcherRow struct {
+	name string
+	launcher
+}
+
 // launchers are, by program, the launchers unwrapAt passes over (uv 0.9's
 // `uv run --help`, uvx 0.9.30's `uvx --help`, poetry's, hatch's, pdm's and
 // pipx's run, python3 --help, npm's npx); a versioned python's name takes
@@ -51,8 +57,12 @@ type launcher struct {
 // unwrap. pdm run, as hatch run, runs the project's own script where one has
 // the program's name ([tool.pdm.scripts]); a script named for a runner is
 // read as that runner, as hatch's is.
-var launchers = map[string]launcher{
-	"uv": {sub: "run", module: "-m",
+//
+// It is a constant array searched by name (launcherNamed), not a map: a map
+// literal, and each slice written inside one, is built on the heap at every
+// start of the binary (RES-2), and a constant array is laid out by the linker.
+var launchers = [...]launcherRow{
+	{"uv", launcher{sub: "run", module: "-m",
 		flags: []string{"--all-extras", "--no-dev", "--no-default-groups", "--all-groups", "--only-dev",
 			"--no-editable", "--exact", "--no-env-file", "--isolated", "--active", "--no-sync", "--locked",
 			"--frozen", "--no-project", "--all-packages", "--no-index", "--no-sources", "--reinstall",
@@ -64,8 +74,8 @@ var launchers = map[string]launcher{
 			"--resolution=", "--prerelease="},
 		values: []string{"--extra", "--group", "--only-group", "--no-group", "--with", "-w", "--with-editable",
 			"--python", "-p", "--index", "--default-index", "--index-url", "-i", "--extra-index-url",
-			"--resolution", "--prerelease"}},
-	"uvx": {
+			"--resolution", "--prerelease"}}},
+	{"uvx", launcher{
 		flags: []string{"--isolated", "--no-env-file", "--no-index", "--no-sources", "--reinstall",
 			"--compile-bytecode", "--no-build-isolation", "--no-build", "--no-binary", "--no-cache", "-n",
 			"--refresh", "--managed-python", "--no-managed-python", "--no-python-downloads", "--offline",
@@ -73,25 +83,35 @@ var launchers = map[string]launcher{
 			"--with=", "--with-editable=", "--python=", "--index=", "--default-index=", "--index-url=",
 			"--extra-index-url=", "--resolution=", "--prerelease="},
 		values: []string{"--with", "-w", "--with-editable", "--python", "-p", "--index", "--default-index",
-			"--index-url", "-i", "--extra-index-url", "--resolution", "--prerelease"}},
-	"poetry":  {sub: "run", flags: []string{"-q", "--quiet", "-v", "--verbose", "-n", "--no-interaction", "--no-ansi"}},
-	"hatch":   {sub: "run"},
-	"pdm":     {sub: "run"},
-	"pipx":    {sub: "run"},
-	"python":  {module: "-m", must: true, flags: pythonLeadingFlags},
-	"python3": {module: "-m", must: true, flags: pythonLeadingFlags},
-	"npx":     {flags: []string{"--yes", "-y", "--no"}},
+			"--index-url", "-i", "--extra-index-url", "--resolution", "--prerelease"}}},
+	{"poetry", launcher{sub: "run", flags: []string{"-q", "--quiet", "-v", "--verbose", "-n", "--no-interaction", "--no-ansi"}}},
+	{"hatch", launcher{sub: "run"}},
+	{"pdm", launcher{sub: "run"}},
+	{"pipx", launcher{sub: "run"}},
+	{"python", launcher{module: "-m", must: true, flags: pythonLeadingFlags}},
+	{"python3", launcher{module: "-m", must: true, flags: pythonLeadingFlags}},
+	{"npx", launcher{flags: []string{"--yes", "-y", "--no"}}},
 }
 
 // launcherOf is prog's entry in launchers, or python's for a versioned
 // interpreter's name that pythonName reads as python (python3.12, python2):
 // the same interpreter, with the same flags and the same -m.
 func launcherOf(prog string) (launcher, bool) {
-	if l, ok := launchers[prog]; ok {
+	if l, ok := launcherNamed(prog); ok {
 		return l, true
 	}
 	if pythonName().MatchString(prog) {
-		return launchers["python"], true
+		return launcherNamed("python")
+	}
+	return launcher{}, false
+}
+
+// launcherNamed is the entry of launchers for the program named prog.
+func launcherNamed(prog string) (launcher, bool) {
+	for i := range launchers {
+		if launchers[i].name == prog {
+			return launchers[i].launcher, true
+		}
 	}
 	return launcher{}, false
 }
@@ -213,4 +233,24 @@ func onExact(w string, list []string) bool {
 		}
 	}
 	return false
+}
+
+// programWords is an entry of a table of words by program (editorValues,
+// targetLaunchers): the program's name and its words. Such a table is a
+// constant slice searched by name (wordsForProgram), not a map, which would
+// be built at every start of the binary (RES-2).
+type programWords struct {
+	prog  string
+	words []string
+}
+
+// wordsForProgram is the words table lists for the program prog, nil for a
+// program it names no entry for, as a map's lookup of an absent key.
+func wordsForProgram(table []programWords, prog string) []string {
+	for i := range table {
+		if table[i].prog == prog {
+			return table[i].words
+		}
+	}
+	return nil
 }

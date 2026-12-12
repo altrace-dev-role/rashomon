@@ -462,17 +462,17 @@ func ruleOf(name string, edit bool) int {
 // --output-file. An `--option=value` word is one word and takes none. An
 // option not listed that takes a value still reads its value as a file: the
 // over-claim.
-var editorValues = map[string][]string{
-	"ruff": {"--line-length", "--config", "--target-version", "--exclude", "--extend-exclude", "--extension",
+var editorValues = []programWords{
+	{"ruff", []string{"--line-length", "--config", "--target-version", "--exclude", "--extend-exclude", "--extension",
 		"--stdin-filename", "--cache-dir", "--range", "--output-format", "--select", "--ignore", "--extend-select",
-		"--per-file-ignores", "--extend-per-file-ignores", "--fixable", "--unfixable", "--extend-fixable"},
-	"black": {"-l", "--line-length", "-t", "--target-version", "--config", "--include", "--exclude",
+		"--per-file-ignores", "--extend-per-file-ignores", "--fixable", "--unfixable", "--extend-fixable"}},
+	{"black", []string{"-l", "--line-length", "-t", "--target-version", "--config", "--include", "--exclude",
 		"--extend-exclude", "--force-exclude", "--stdin-filename", "-W", "--workers", "--python-cell-magics",
-		"--required-version"},
-	"isort":    {"-l", "--line-length", "--line-width", "--profile", "--settings-path", "--sp", "--skip", "-s"},
-	"prettier": {"--config", "--print-width", "--tab-width", "--parser", "--ignore-path", "--plugin", "--stdin-filepath"},
-	"eslint": {"-c", "--config", "--ext", "--rule", "--parser", "--parser-options", "--plugin", "--rulesdir",
-		"-f", "--format", "--ignore-path", "--ignore-pattern", "--max-warnings"},
+		"--required-version"}},
+	{"isort", []string{"-l", "--line-length", "--line-width", "--profile", "--settings-path", "--sp", "--skip", "-s"}},
+	{"prettier", []string{"--config", "--print-width", "--tab-width", "--parser", "--ignore-path", "--plugin", "--stdin-filepath"}},
+	{"eslint", []string{"-c", "--config", "--ext", "--rule", "--parser", "--parser-options", "--plugin", "--rulesdir",
+		"-f", "--format", "--ignore-path", "--ignore-pattern", "--max-warnings"}},
 }
 
 // operands reads one stage's argument words by its program's rule.
@@ -547,7 +547,7 @@ func (o *operands) word(j int) {
 func (o *operands) option(j int, text string) {
 	switch o.rule {
 	case ruleEvery:
-		o.value = o.name == "truncate" && text == "-s" || onExact(text, editorValues[o.name])
+		o.value = o.name == "truncate" && text == "-s" || onExact(text, wordsForProgram(editorValues, o.name))
 	case ruleSed:
 		_, o.value = sedOption(text)
 		if text == "-i" || text == "-I" {

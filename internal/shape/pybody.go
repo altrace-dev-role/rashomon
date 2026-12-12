@@ -194,7 +194,7 @@ func skipRunOptions(toks []token, j, e int) int {
 		if !strings.HasPrefix(w, "-") {
 			return j
 		}
-		if runValueOptions[w] {
+		if onExact(w, runValueOptions) {
 			j++
 		}
 	}
@@ -203,19 +203,36 @@ func skipRunOptions(toks []token, j, e int) int {
 
 // runValueOptions are the options of `uv run` that take the next word as
 // their value.
-var runValueOptions = map[string]bool{
-	"--with": true, "--with-editable": true, "--with-requirements": true, "--python": true, "-p": true,
-	"--extra": true, "--group": true, "--only-group": true, "--no-group": true, "--project": true,
-	"--directory": true, "--package": true, "--env-file": true, "--index": true, "--index-url": true,
-	"--default-index": true, "--extra-index-url": true, "--find-links": true, "-f": true, "--script": true,
+var runValueOptions = []string{
+	"--with", "--with-editable", "--with-requirements", "--python", "-p",
+	"--extra", "--group", "--only-group", "--no-group", "--project",
+	"--directory", "--package", "--env-file", "--index", "--index-url",
+	"--default-index", "--extra-index-url", "--find-links", "-f", "--script",
 }
+
+// The state of pythonName: a sync.Once and a nil pointer, which are zero
+// values and cost nothing at package init. A sync.OnceValue made there would
+// hold a state and a closure on the heap at every start of the binary.
+var (
+	pythonNameOnce sync.Once
+	pythonNameRE   *regexp.Regexp
+)
 
 // pythonName matches a python interpreter's program name. It and pyWriteForm
 // are compiled on first use, not at package init (RES-2): every start of the
 // binary would compile them there, whether it reads a command or not.
-var pythonName = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^python(?:[23](?:\.[0-9]+)?)?$`)
-})
+func pythonName() *regexp.Regexp {
+	pythonNameOnce.Do(func() {
+		pythonNameRE = regexp.MustCompile(`^python(?:[23](?:\.[0-9]+)?)?$`)
+	})
+	return pythonNameRE
+}
+
+// The state of pyWriteForm, as pythonName's: zero values.
+var (
+	pyWriteFormOnce sync.Once
+	pyWriteFormRE   *regexp.Regexp
+)
 
 // pyWriteForm is a python form that writes or removes a file or runs a
 // command: open or Path.open with a write, append, exclusive or update mode;
@@ -224,16 +241,19 @@ var pythonName = sync.OnceValue(func() *regexp.Regexp {
 // shutil or subprocess, or of a changing call from os. str.replace shares
 // its name with Path.replace, which is left out: it rewrites text far more
 // often than it moves a file.
-var pyWriteForm = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(strings.Join([]string{
-		`\bopen\s*\((?:[^()]|\([^()]*\))*,\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rbt+]*['"]`,
-		`\.open\s*\(\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rbt+]*['"]`,
-		`\.write_(?:text|bytes)\s*\(`,
-		`\.(?:unlink|rename|rmdir|mkdir|touch|symlink_to|hardlink_to|chmod)\s*\(`,
-		`\bshutil\.(?:copy\w*|move|rmtree|make_archive|unpack_archive|chown)\s*\(`,
-		`\bos\.(?:remove|unlink|rename|renames|replace|rmdir|removedirs|mkdir|makedirs|symlink|link|truncate|ftruncate|chmod|chown|lchown|utime|write|open|system|popen|exec\w*|spawn\w*|posix_spawn\w*)\s*\(`,
-		`\bsubprocess\.\w+\s*\(`,
-		`\bfrom\s+(?:shutil|subprocess)\s+import\b`,
-		`\bfrom\s+os\s+import\b[^\n;]*\b(?:remove|unlink|rename|renames|replace|rmdir|removedirs|mkdir|makedirs|symlink|link|truncate|chmod|chown|utime|write|system|popen|exec\w*|spawn\w*)\b`,
-	}, "|"))
-})
+func pyWriteForm() *regexp.Regexp {
+	pyWriteFormOnce.Do(func() {
+		pyWriteFormRE = regexp.MustCompile(strings.Join([]string{
+			`\bopen\s*\((?:[^()]|\([^()]*\))*,\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rbt+]*['"]`,
+			`\.open\s*\(\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rbt+]*['"]`,
+			`\.write_(?:text|bytes)\s*\(`,
+			`\.(?:unlink|rename|rmdir|mkdir|touch|symlink_to|hardlink_to|chmod)\s*\(`,
+			`\bshutil\.(?:copy\w*|move|rmtree|make_archive|unpack_archive|chown)\s*\(`,
+			`\bos\.(?:remove|unlink|rename|renames|replace|rmdir|removedirs|mkdir|makedirs|symlink|link|truncate|ftruncate|chmod|chown|lchown|utime|write|open|system|popen|exec\w*|spawn\w*|posix_spawn\w*)\s*\(`,
+			`\bsubprocess\.\w+\s*\(`,
+			`\bfrom\s+(?:shutil|subprocess)\s+import\b`,
+			`\bfrom\s+os\s+import\b[^\n;]*\b(?:remove|unlink|rename|renames|replace|rmdir|removedirs|mkdir|makedirs|symlink|link|truncate|chmod|chown|utime|write|system|popen|exec\w*|spawn\w*)\b`,
+		}, "|"))
+	})
+	return pyWriteFormRE
+}

@@ -334,14 +334,13 @@ func keepsTree(toks []token, s, e int, name string) bool {
 		case strings.HasPrefix(t.text, "-"):
 			continue
 		}
-		_, keeps := gitKeeps[t.text]
-		return keeps
+		return onExact(t.text, gitKeeps)
 	}
 	return false
 }
 
 // gitKeeps are the git subcommands that write only inside .git, which the
 // walk skips, or nothing: a word added is a rules change (RulesVersion).
-var gitKeeps = map[string]struct{}{
-	"add": {}, "commit": {}, "push": {}, "diff": {}, "status": {}, "log": {}, "show": {},
+var gitKeeps = []string{
+	"add", "commit", "push", "diff", "status", "log", "show",
 }

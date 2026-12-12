@@ -22,6 +22,10 @@ var ErrNoMark = errors.New("directive: no record carries an origin key")
 // text is passed over and counted (4.1).
 const maxTypedText = 64 << 10
 
+// maxTypedShort is the most bytes read of a field that is no text: a type, an
+// id, a flag, a kind.
+const maxTypedShort = 128
+
 // The ways the walk of the live chain ends (4.0), and EndEmpty for a
 // transcript with no kept record, where there is nothing to walk.
 const (
@@ -179,7 +183,7 @@ type pass struct {
 func (p *pass) line(br *bufio.Reader, n int, c *Counts) error {
 	p.f.reset()
 	lr := lineReader{br: br, max: report.TranscriptMaxLine}
-	_, serr := jsonscan.StreamOne(&lr, typedPaths, p.f.take)
+	_, serr := jsonscan.StreamOne(&lr, typedPaths[:], p.f.take)
 	if lr.err != nil && lr.err != io.EOF {
 		return lr.err
 	}
@@ -358,40 +362,33 @@ const (
 
 // typedPaths is the closed list of what a line is read for. A string is
 // captured decoded and a list raw, and the scan does not say which, so a
-// presence path on each list's elements tells a list from a string.
-var typedPaths = func() []jsonscan.Path {
-	short := func(e ...string) jsonscan.Path {
-		return jsonscan.Path{Elems: e, Max: 128, Mode: jsonscan.CaptureHead}
-	}
-	text := func(e ...string) jsonscan.Path {
-		return jsonscan.Path{Elems: e, Max: maxTypedText, Mode: jsonscan.CaptureHead}
-	}
-	part := func(e ...string) jsonscan.Path {
-		return jsonscan.Path{Elems: e, Mode: jsonscan.CapturePresence}
-	}
-	ps := make([]jsonscan.Path, pCount)
-	ps[pType] = short("type")
-	ps[pSubtype] = short("subtype")
-	ps[pUUID] = short("uuid")
-	ps[pParent] = short("parentUuid")
-	ps[pIsMeta] = short("isMeta")
-	ps[pSidechain] = short("isSidechain")
-	ps[pCompactSummary] = short("isCompactSummary")
-	ps[pOrigin] = part("origin")
-	ps[pOriginKind] = short("origin", "kind")
-	ps[pContent] = text("message", "content")
-	ps[pContentPart] = part("message", "content", "[]")
-	ps[pContentPartType] = short("message", "content", "[]", "type")
-	ps[pContentPartText] = text("message", "content", "[]", "text")
-	ps[pAttType] = short("attachment", "type")
-	ps[pAttIsMeta] = short("attachment", "isMeta")
-	ps[pAttOriginKind] = short("attachment", "origin", "kind")
-	ps[pPrompt] = text("attachment", "prompt")
-	ps[pPromptPart] = part("attachment", "prompt", "[]")
-	ps[pPromptPartType] = short("attachment", "prompt", "[]", "type")
-	ps[pPromptPartText] = text("attachment", "prompt", "[]", "text")
-	return ps
-}()
+// presence path on each list's elements tells a list from a string. It is a
+// constant array, indexed by the p constants above and laid out by the
+// linker: a function that built it at package init would cost heap at every
+// start of the binary (RES-2). A key left out leaves a zero path, which
+// StreamOne refuses (no mode), so the table's test names each one.
+var typedPaths = [pCount]jsonscan.Path{
+	pType:            {Elems: []string{"type"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pSubtype:         {Elems: []string{"subtype"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pUUID:            {Elems: []string{"uuid"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pParent:          {Elems: []string{"parentUuid"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pIsMeta:          {Elems: []string{"isMeta"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pSidechain:       {Elems: []string{"isSidechain"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pCompactSummary:  {Elems: []string{"isCompactSummary"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pOrigin:          {Elems: []string{"origin"}, Mode: jsonscan.CapturePresence},
+	pOriginKind:      {Elems: []string{"origin", "kind"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pContent:         {Elems: []string{"message", "content"}, Max: maxTypedText, Mode: jsonscan.CaptureHead},
+	pContentPart:     {Elems: []string{"message", "content", "[]"}, Mode: jsonscan.CapturePresence},
+	pContentPartType: {Elems: []string{"message", "content", "[]", "type"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pContentPartText: {Elems: []string{"message", "content", "[]", "text"}, Max: maxTypedText, Mode: jsonscan.CaptureHead},
+	pAttType:         {Elems: []string{"attachment", "type"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pAttIsMeta:       {Elems: []string{"attachment", "isMeta"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pAttOriginKind:   {Elems: []string{"attachment", "origin", "kind"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pPrompt:          {Elems: []string{"attachment", "prompt"}, Max: maxTypedText, Mode: jsonscan.CaptureHead},
+	pPromptPart:      {Elems: []string{"attachment", "prompt", "[]"}, Mode: jsonscan.CapturePresence},
+	pPromptPartType:  {Elems: []string{"attachment", "prompt", "[]", "type"}, Max: maxTypedShort, Mode: jsonscan.CaptureHead},
+	pPromptPartText:  {Elems: []string{"attachment", "prompt", "[]", "text"}, Max: maxTypedText, Mode: jsonscan.CaptureHead},
+}
 
 // facts is one line's captures. Every slice is a copy, since a capture
 // aliases the scanner's buffers only during the call.

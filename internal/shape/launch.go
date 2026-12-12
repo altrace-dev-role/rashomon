@@ -172,7 +172,7 @@ func launch(line *listReading, c Command, depth int) bool {
 		return false
 	}
 	prog, args := path.Base(c.Words[0]), c.Words[1:]
-	if at, name := unwrappedIn(c.word, 0, prog, len(c.Words)); targetLaunchers[name] != nil {
+	if at, name := unwrappedIn(c.word, 0, prog, len(c.Words)); wordsForProgram(targetLaunchers, name) != nil {
 		prog, args = name, c.Words[at+1:]
 	}
 	switch {
@@ -180,7 +180,7 @@ func launch(line *listReading, c Command, depth int) bool {
 		return shellLaunch(line, args, depth)
 	case strings.HasSuffix(prog, ".sh") || strings.HasSuffix(prog, ".bash"):
 		return len(args) == 0 || !reportWords[args[0]]
-	case targetLaunchers[prog] != nil:
+	case wordsForProgram(targetLaunchers, prog) != nil:
 		return targetLaunch(prog, args)
 	}
 	return false
@@ -200,9 +200,9 @@ func (c Command) word(k int) (string, bool) {
 // env or docs or lint; read as a launch, its output counts for a gate only
 // where a test runner signed it (WRAPPER-RUN1, item 11b). A plain tox or nox
 // is a runner's line and no launch.
-var targetLaunchers = map[string][]string{
-	"tox": {"-e*", "--env*", "-m", "-f"},
-	"nox": {"-s*", "--session*", "-e*", "-k*", "--keywords*", "-t*", "--tags*"},
+var targetLaunchers = []programWords{
+	{"tox", []string{"-e*", "--env*", "-m", "-f"}},
+	{"nox", []string{"-s*", "--session*", "-e*", "-k*", "--keywords*", "-t*", "--tags*"}},
 }
 
 // targetLaunch reports a tox or nox line, given its arguments, that names a
@@ -219,7 +219,7 @@ func targetLaunch(prog string, args []string) bool {
 		switch {
 		case a == "--":
 			return named
-		case onList(a, targetLaunchers[prog]):
+		case onList(a, wordsForProgram(targetLaunchers, prog)):
 			named = true
 			if !strings.Contains(a, "=") && (len(a) == 2 || strings.HasPrefix(a, "--")) {
 				i++
@@ -355,8 +355,8 @@ func launchWord(line string) bool {
 			return true
 		}
 	}
-	for name := range targetLaunchers {
-		if holdsWord(line, name) {
+	for _, t := range targetLaunchers {
+		if holdsWord(line, t.prog) {
 			return true
 		}
 	}

@@ -1,6 +1,7 @@
 package pylite
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,18 +24,21 @@ type tableRef struct {
 }
 
 // sqlKeywords are capitalised SQL words that are never a table's name: one
-// of them right after FROM, JOIN, INTO or UPDATE keeps nothing.
-var sqlKeywords = map[string]bool{
-	"ALL": true, "AND": true, "AS": true, "BY": true, "CASE": true, "CROSS": true,
-	"DEFAULT": true, "DELETE": true, "DISTINCT": true, "ELSE": true, "END": true,
-	"EXISTS": true, "FROM": true, "FULL": true, "GROUP": true, "HAVING": true,
-	"IGNORE": true, "IN": true, "INNER": true, "INSERT": true, "INTO": true,
-	"IS": true, "JOIN": true, "LATERAL": true, "LEFT": true, "LIMIT": true,
-	"NATURAL": true, "NOT": true, "NULL": true, "OFFSET": true, "ON": true,
-	"ONLY": true, "OR": true, "ORDER": true, "OUTER": true, "REPLACE": true,
-	"RETURNING": true, "RIGHT": true, "SELECT": true, "SET": true, "TABLE": true,
-	"THEN": true, "UNION": true, "UPDATE": true, "USING": true, "VALUES": true,
-	"WHEN": true, "WHERE": true, "WITH": true,
+// of them right after FROM, JOIN, INTO or UPDATE keeps nothing. The list is
+// in byte order, with no word twice, for slices.BinarySearch (tableName), and
+// a constant slice, which a map would not be: a map literal is built at every
+// start of the binary (RES-2).
+var sqlKeywords = []string{
+	"ALL", "AND", "AS", "BY", "CASE", "CROSS",
+	"DEFAULT", "DELETE", "DISTINCT", "ELSE", "END",
+	"EXISTS", "FROM", "FULL", "GROUP", "HAVING",
+	"IGNORE", "IN", "INNER", "INSERT", "INTO",
+	"IS", "JOIN", "LATERAL", "LEFT", "LIMIT",
+	"NATURAL", "NOT", "NULL", "OFFSET", "ON",
+	"ONLY", "OR", "ORDER", "OUTER", "REPLACE",
+	"RETURNING", "RIGHT", "SELECT", "SET", "TABLE",
+	"THEN", "UNION", "UPDATE", "USING", "VALUES",
+	"WHEN", "WHERE", "WITH",
 }
 
 // sqlTables is the tables the SQL strings of src, a file's bytes as
@@ -331,7 +335,10 @@ func sqlQueryWord(s string) bool {
 // a quote, a parenthesis, a backslash or a placeholder's %, ?, : or $
 // among them, keeps nothing; nothing is trimmed off a name.
 func tableName(w string) bool {
-	if len(w) > maxTableName || sqlKeywords[w] {
+	if len(w) > maxTableName {
+		return false
+	}
+	if _, keyword := slices.BinarySearch(sqlKeywords, w); keyword {
 		return false
 	}
 	schema, name, dotted := strings.Cut(w, ".")

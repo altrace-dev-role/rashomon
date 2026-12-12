@@ -175,8 +175,12 @@ func nameable(u lang.Unit) bool {
 
 // noRoomWhy is why giveWay leaves a unit out. It names the file by the
 // screen's word for it and by its path, as the line is printed after the
-// unit lines, which name no file.
-var noRoomWhy = fmt.Sprintf("a unit the configuration has no room for (%s, %d KiB at most)", ConfigFile, MaxConfigBytes>>10)
+// unit lines, which name no file. It is built where it is used, since a
+// package variable built by Sprintf would allocate at every start of the
+// binary (RES-2), and most runs leave no unit out.
+func noRoomWhy() string {
+	return fmt.Sprintf("a unit the configuration has no room for (%s, %d KiB at most)", ConfigFile, MaxConfigBytes>>10)
+}
 
 // giveWay leaves out of inf, from the end of the file's order, each unit
 // that yields (lang.Unit.Yields), naming it, until the file fits
@@ -194,13 +198,17 @@ func giveWay(inf *Inferred) {
 	for i := range keep {
 		keep[i] = true
 	}
+	var why string // built once, on the first unit left out, and shared by the rest
 	for i := len(lines) - 1; i >= 0 && size > MaxConfigBytes; i-- {
 		if !inf.Units[i].Yields || n == 1 {
 			continue
 		}
 		keep[i], n = false, n-1
 		size -= lines[i] + 2 // its line, its newline and one comma fewer
-		inf.Left = append(inf.Left, lang.Left{Path: inf.Units[i].Path, Why: noRoomWhy})
+		if why == "" {
+			why = noRoomWhy()
+		}
+		inf.Left = append(inf.Left, lang.Left{Path: inf.Units[i].Path, Why: why})
 	}
 	units, cfg := inf.Units[:0], inf.Config.Units[:0]
 	for i, k := range keep {
