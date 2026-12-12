@@ -76,10 +76,12 @@ jobs:
           # every one fixed only in 1.26.9 or later; go1.27.2 carried none
           # until GO-2026-6809 (crypto/x509, 2026-10-22), fixed in go1.27.3,
           # which carried none until GO-2026-6859 (net/http, 2026-11-11),
-          # fixed in go1.27.4, which carries none.
+          # fixed in go1.27.4, which carried none until six advisories
+          # (GO-2026-7037, 7038, 7039, 7049, 7051 and 7052), fixed in
+          # go1.27.5, which carries none.
           # go.mod moves only when the module actually needs newer language
           # features.
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
           # go.sum, not go.mod. This module declared no requirements when these
           # workflows were written and now depends on modernc.org/sqlite plus
@@ -342,7 +344,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # See the note in the test job.
+          go-version: "1.27.5"  # See the note in the test job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -397,7 +399,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # See the note in the test job.
+          go-version: "1.27.5"  # See the note in the test job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -472,7 +474,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # See the note in the test job.
+          go-version: "1.27.5"  # See the note in the test job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -519,7 +521,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # See the note in the test job.
+          go-version: "1.27.5"  # See the note in the test job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -602,12 +604,12 @@ jobs:
           # TestDEL21_GoVersionPinsAgree holds all pins in this file to one
           # version. pgraph/go.mod's `go 1.26.0` (and golang.org/x/tools
           # v0.52.0, which needs it) is a language minimum on a different
-          # line from the main module's `go 1.25.0`, and 1.27.4 satisfies
+          # line from the main module's `go 1.25.0`, and 1.27.5 satisfies
           # both. setup-go sets GOTOOLCHAIN=local for a pinned version (see
           # the goreleaser step of the test job), so `go` never switches to a
           # toolchain named by either go.mod. TestDEL21d compares the pins
           # with the root go.mod only; pgraph/go.mod's line is not checked.
-          go-version: "1.27.4"  # See the note in the test job.
+          go-version: "1.27.5"  # See the note in the test job.
           cache: true
           # pgraph/go.sum, not the root's: the two modules' requirements
           # differ, and a cache keyed on the root's go.sum would not move
@@ -644,9 +646,13 @@ jobs:
           # reading within its row, the form the 2026-10-22 move to go1.27.3
           # took (budgets.json's darwin/arm64 reference records it); the perf
           # jobs of the pull request that makes the move are that run.
+          # The move to go1.27.5 for six standard-library advisories
+          # (GO-2026-7037, 7038, 7039, 7049, 7051 and 7052) is made the
+          # same way: go_version changes first, and a row it moves is
+          # re-anchored after it, from a run under it.
           # Between moves, benchgate and the harness refuse any other
           # toolchain, so this pin moves only with a remeasurement.
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -725,7 +731,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # Measured under it; see the perf-linux job.
+          go-version: "1.27.5"  # Measured under it; see the perf-linux job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -837,7 +843,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # See the note in the test job.
+          go-version: "1.27.5"  # See the note in the test job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -864,7 +870,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # See the note in the test job.
+          go-version: "1.27.5"  # See the note in the test job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -883,7 +889,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # Same pin as perf-linux; see the note in the test job.
+          go-version: "1.27.5"  # Same pin as perf-linux; see the note in the test job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
@@ -932,7 +938,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
-          go-version: "1.27.4"  # The release job's pin; see the note in the test job.
+          go-version: "1.27.5"  # The release job's pin; see the note in the test job.
           cache: true
           cache-dependency-path: go.sum  # See the test job.
 
