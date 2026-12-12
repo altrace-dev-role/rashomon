@@ -5,7 +5,6 @@
 # where the walk file vouches for both, under its own 2 s guard; and the
 # full screen says so.
 R = "internal/platform/read.go"
-V = "internal/recap/value.go"
 PL = "internal/recap/platform.go"
 
 m("PW1b-2 the Stop reads no graph", "cmd/rashomon/recap_stop.go",
@@ -16,10 +15,15 @@ m("PW1b-2 met rows print too", PL,
   "TestPW1b2_ATestRunAfter")
 m("PW1b-2 no cap", PL,
   "const maxPlatformLines = 2", "const maxPlatformLines = 64", "TestPW1b2_TheStopNamesTwo")
-m("PW1b-2 the value line alone", "internal/recap/done.go",
-  "+ unboundLines(v) + platformLines(v, fromPlugin)\n", "+ unboundLines(v)\n", "TestPW1b2_TheDoneFlag")
-m("PW1b-2 the done flag alone", V,
-  "\tb.WriteString(platformLines(v, fromPlugin))\n", "", "TestPW1b2_TheStopNamesAChanged|TestPW1b2_TheStopNamesTwo")
+# One row where there were two. Since 79b2db5c (ENDLINE1) the Stop's value line
+# and its done flag are one end line with one platform write, in compose
+# (internal/recap/endline.go). The two rows that stood here cut that write out
+# of ValueLine and out of DoneFlagWith, which no product path reaches; this row
+# cuts the write the Stop does reach. STP-1's first row makes the same edit and
+# is judged by its own test.
+m("PW1b-2 the Stop drops the platform line", "internal/recap/endline.go",
+  "\tb.WriteString(platformLines(v, fromPlugin))\n", "",
+  "TestPW1b2_TheStopNamesAChanged|TestPW1b2_TheStopNamesTwo|TestPW1b2_TheDoneFlag")
 m("PW1b-2 the log is not checked", "internal/platform/platform.go",
   '\tif want != "" && hex.EncodeToString(h.Sum(nil)) != want {',
   '\tif false && want != "" && hex.EncodeToString(h.Sum(nil)) != want {', "TestPW1b2_ATornPair")
