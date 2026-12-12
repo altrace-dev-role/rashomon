@@ -274,7 +274,17 @@ jobs:
       # in the same commit. The leaf names come from TestKnownOpen_List's
       # lines, never typed here. go test exits 1 because these leaves fail, so
       # its exit is kept and printed rather than let end the step (bash -e).
+      #
+      # The step carries its own if. A step with none gets GitHub's implied
+      # success(), which skips it whenever an earlier step failed, and a
+      # skipped step is no verdict on these leaves. success() || failure() runs
+      # the step whether the steps before it passed or failed, the spelling the
+      # perf jobs' RSS steps use for the same reason (always() would also run
+      # it after a cancel, which nothing here wants). The job still fails when
+      # any step fails, so nothing is hidden: one red step no longer hides
+      # another step's result.
       - name: Known-open leaves (each must FAIL)
+        if: success() || failure()
         shell: bash
         env:
           RASHOMON_KNOWN_OPEN_STRICT: "1"
