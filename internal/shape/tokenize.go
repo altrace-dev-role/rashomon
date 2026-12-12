@@ -279,6 +279,8 @@ type listReading struct {
 	done bool
 	toks []token
 	err  error
+	// py is keptPython(cmd), read once (pyDone).
+	py, pyDone bool
 }
 
 // keptLines is how many lines a set keeps besides the call's own: the first
@@ -301,6 +303,18 @@ func (r *listReading) tokens() ([]token, error) {
 		r.done = true
 	}
 	return r.toks, r.err
+}
+
+// python is keptPython(r.cmd), read once: the launch rule, the after_run and
+// the masked status each ask it of the same line, and each used to lex the
+// line again. deriveCut sets it for the call's own line from the program
+// search it has already made, so a line that holds the word python costs no
+// lex of its own (TestRES29_APythonLineCostsNoMoreThanItsMisspelling).
+func (r *listReading) python() bool {
+	if !r.pyDone {
+		r.py, r.pyDone = keptPython(r.cmd), true
+	}
+	return r.py
 }
 
 // of is line's reading in r's set: r itself for r's own line, otherwise the

@@ -89,7 +89,7 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	}
 	// A Python file launches on a call's own line only (keptPython), as
 	// launches reads it, so its first launch here is the line's.
-	py := depth == 0 && keptPython(cmd)
+	py := depth == 0 && reading.python()
 	s, c, ok := launchStage(reading, toks, py)
 	if !ok || !shells[path.Base(c.Words[0])] {
 		return nil

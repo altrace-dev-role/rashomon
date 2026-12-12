@@ -41,10 +41,11 @@ func launches(line *listReading) bool {
 // whose commands is a launch or a Python file (pythonFile): the hooks'
 // reading beside launches (Shape.HookLaunch), never kept. Where it holds,
 // launches' reading is inside it, since py only adds Python files. Cost:
-// keptPython's tokenize on a line holding "python", and on a line whose
-// record names python the reading launches shares.
+// none for the word python (listReading.python reads it once, from the
+// program search deriveCut made), and on a line whose record names python
+// the reading launches shares.
 func pyLaunches(line *listReading) bool {
-	return keptPython(line.cmd) && launchesIn(line, 0, true)
+	return line.python() && launchesIn(line, 0, true)
 }
 
 // launchesIn is launches without the byte scan, at a -c line's depth. It
@@ -143,7 +144,14 @@ func keptPython(cmd string) bool {
 	}
 	toks, err := tokenizeProgram(cmd)
 	i, ok := keptProgram(toks, err == errUncertain || err == errTokenBound, controlByte(cmd))
-	return ok && pythonName().MatchString(path.Base(toks[i].text))
+	return ok && pythonKept(cmd, path.Base(toks[i].text))
+}
+
+// pythonKept is keptPython's answer once the program search has named the
+// kept program (its base name prog): deriveCut makes that search too, and
+// sets it from here, so the two cannot differ.
+func pythonKept(cmd, prog string) bool {
+	return strings.Contains(cmd, "python") && pythonName().MatchString(prog)
 }
 
 // PythonProgram reports a kept program that names a python interpreter

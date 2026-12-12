@@ -304,7 +304,6 @@ const maxRunnerGroups = 64
 // pushd or popd past them, past MaxLeadingCd steps, or in a line the two
 // readings fold apart, displaces the runners after it (displace).
 func statusMasked(reading *listReading, key []byte, fold []token) (kind, runner, runnerKind, name, by *string, after *AfterRun) {
-	cmd := reading.cmd
 	p, body, hidden, reach, ok := maskedRun(reading, fold)
 	if !ok {
 		// Its status is not read, but where its first launch is a shell's -c,
@@ -340,7 +339,7 @@ func statusMasked(reading *listReading, key []byte, fold []token) (kind, runner,
 	// No runner group: what the line does past its first launch, for a
 	// wrapper's run (item 11a2); nil where nothing launches. A call's own
 	// line, so a Python file launches on it as launches reads it.
-	p.py = keptPython(cmd)
+	p.py = reading.python()
 	return &none, nil, nil, nil, nil, p.wrapperAfterRun()
 }
 

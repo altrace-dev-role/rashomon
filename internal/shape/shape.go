@@ -289,8 +289,10 @@ func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, b
 	// A line whose program cannot be named, or which the lexer could not
 	// read to its end, may write: nobody saw what it runs.
 	s.MayWrite = true
+	reading.pyDone = true // reading.py stays false unless the kept program names python
 	if i, ok := keptProgram(pshaped, uncertain, ctl); ok {
 		prog := path.Base(pshaped[i].text)
+		reading.py = pythonKept(cmd, prog)
 		s.Program = &prog
 		s.MayWrite = perr != nil || mayWrite(pshaped, i)
 		if perr == nil {
