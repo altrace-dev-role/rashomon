@@ -42,10 +42,10 @@ func TestRPT1e_FindingsMixAndOpenGate(t *testing.T) {
 	a.Findings[2].State, a.Findings[2].Gate = "open", "go test"
 	out := ovRender(t, rep)
 	ovHas(t, "mixed", out,
-		"\nOutcome verified           !  1 of 4 resolved by a green run of its gate; 2 open: no green run of\n"+
-			"                              the gate came after; 1 names no gate, so no run settles it.\n",
+		"\nOutcome verified           !  1 of 4 resolved by a green run of its gate; 2 open: no green run\n"+
+			"                              settled them; 1 names no gate, so no run settles it.\n",
 		"\n    AutoSteer recorded 4 findings. 3 were not resolved: 1 names no gate, so no run settles it; 2\n"+
-			"    name a gate with no green run of it after.\n",
+			"    name a gate that no green run settled.\n",
 		"\n    Evidence         Calls #112, #260, #334\n",
 		"\nRecorded the whole session, and AutoSteer sent the agent 5 notes: 4 record checks and 1 preflight. 3\n"+
 			"of the 4 findings were not resolved.\n",
@@ -64,7 +64,7 @@ func TestRPT1e_FindingsMixAndOpenGate(t *testing.T) {
 // matters, and its note follows SilentFailures: nothing when every failure was
 // a lookup or a missing program, then unread, then fired, then a word found.
 func TestRPT1f_FailureItemRows(t *testing.T) {
-	const two = "\n2   Two tool calls failed\n    Two tool executions reported a failure during this session.\n"
+	const two = "\n3   Two tool calls failed\n    Two tool executions reported a failure during this session.\n"
 	lookups := "    Lookups          2 among them (Read, Glob, Grep or NotebookRead, whatever the error: a\n" +
 		"                     directory, a missing file or folder, a bad pattern), not set against the final\n" +
 		"                     message.\n"
@@ -87,7 +87,7 @@ func TestRPT1f_FailureItemRows(t *testing.T) {
 		{"lookups only", SilentFailures{Failed: 2, FailedLookups: 2, FinalMessageAvailable: true, AbsentWords: []string{}},
 			[]string{two + lookups + "    Why it matters   "}, false},
 		{"a missing program", SilentFailures{Failed: 3, MissingPrograms: 1, FinalMessageAvailable: true, AbsentWords: []string{}},
-			[]string{"\n2   Three tool calls failed\n    Three tool executions reported a failure during this session.\n" +
+			[]string{"\n3   Three tool calls failed\n    Three tool executions reported a failure during this session.\n" +
 				missing + "    Why it matters   ", word}, true},
 	}
 	for _, c := range cases {
@@ -266,7 +266,7 @@ func TestRPT1k_NumberWordsEdge(t *testing.T) {
 	} {
 		rep := ovA5()
 		rep.Sessions[0].SilentFailures = SilentFailures{Failed: c.n, FinalMessageAvailable: true, AbsentWords: []string{}}
-		ovHas(t, c.title, ovRender(t, rep), "\n2   "+c.title+"\n    "+c.body+"\n")
+		ovHas(t, c.title, ovRender(t, rep), "\n3   "+c.title+"\n    "+c.body+"\n")
 	}
 }
 
@@ -367,8 +367,8 @@ func TestRPT1n_KnowledgeBranches(t *testing.T) {
 	rep.Sessions[0].Autosteer.Lessons = &AutosteerLessons{Proposed: 2, Unchecked: true}
 	out = ovRender(t, rep)
 	ovHas(t, "ledger unchecked", out,
-		"\nLessons            The ledger did not check, so all 2 read proposed (this project). None was sent to\n"+
-			"                   the agent this session.\n")
+		"\nLessons            The ledger did not check, so all 2 read proposed (this project). No learned\n"+
+			"                   lesson was sent to the agent this session.\n")
 	ovLacks(t, "ledger unchecked", out, "because none is approved")
 }
 
@@ -451,10 +451,121 @@ func TestRPT1t_BranchesNoGoldenReaches(t *testing.T) {
 	rep = ovA5()
 	a = rep.Sessions[0].Autosteer
 	a.Lessons = &AutosteerLessons{Approved: 1}
-	a.Delivered = append(a.Delivered, ovNote("learned-fact", "lesson", 70))
+	sent := ovNote("learned-fact", "lesson", 70)
+	sent.Learned = []string{"L-0007"}
+	a.Delivered = append(a.Delivered, sent)
 	out = ovRender(t, rep)
 	ovHas(t, "lesson sent", out,
-		"\nLessons            1 approved, 0 proposed, 0 demoted (this project). 1 was sent to the agent this\n"+
-			"                   session.\n")
-	ovLacks(t, "lesson sent", out, "None was sent", "No lesson was sent")
+		"\nLessons            1 approved, 0 proposed, 0 demoted (this project). 1 learned lesson was sent to\n"+
+			"                   the agent this session.\n")
+	ovLacks(t, "lesson sent", out, "None was sent", "No lesson was sent", "No learned lesson was sent")
+
+	// RC-9, rulings 20, 31 and 39: one lesson sent twice, once in a
+	// learned-fact note and once riding a task preflight, is one learned
+	// lesson; a note that names no lesson counts as a note; the lessons a
+	// preflight's graph brief declared count apart, by distinct id. Flat text,
+	// so the words are pinned and not where they wrap.
+	rep = ovA5()
+	a = rep.Sessions[0].Autosteer
+	a.Lessons = &AutosteerLessons{Approved: 1}
+	ride := ovNote("task-preflight", "preflight", 72)
+	ride.Learned, ride.Declared = []string{"L-0007"}, []string{"INC-212", "INC-212", "ADR-9"}
+	a.Delivered = append(a.Delivered, sent, ride)
+	flat = strings.Join(strings.Fields(ovRender(t, rep)), " ")
+	ovHas(t, "one lesson sent twice", flat, "1 learned lesson was sent to the agent this session. "+
+		"2 lessons declared in the repository's .rashomon folder were sent to the agent this session: INC-212 and ADR-9.")
+	ovLacks(t, "one lesson sent twice", flat, "2 learned lessons")
+
+	rep = ovA5()
+	a = rep.Sessions[0].Autosteer
+	a.Lessons = &AutosteerLessons{Approved: 1}
+	unnamed := ovNote("learned-fact", "lesson", 74)
+	unnamed.LearnedUnnamed = true
+	a.Delivered = append(a.Delivered, unnamed)
+	flat = strings.Join(strings.Fields(ovRender(t, rep)), " ")
+	ovHas(t, "a note that names no lesson", flat, "1 note with a learned lesson was sent to the agent this session.")
+	ovLacks(t, "a note that names no lesson", flat, "1 learned lesson")
+}
+
+// TestRPT1q_LastStopHeadingAndItem (RC-7; the pm's rulings 10 and 11 of
+// 12-02; rows T41, T42): a last Stop not verified heads TASK COMPLETION NOT
+// VERIFIED and opens NEEDS ATTENTION, so "None" never stands beside it; a
+// last turn that wrote nothing heads NO EDIT IN THE LAST TURN only where
+// nothing is open; with no gate known, only a complete recording of read
+// calls is quiet, and every other case fails closed.
+func TestRPT1q_LastStopHeadingAndItem(t *testing.T) {
+	const (
+		notVerified = "│ ! TASK COMPLETION NOT VERIFIED "
+		noEdit      = "│ – NO EDIT IN THE LAST TURN "
+		formB       = "\n1   The last Stop did not verify the work\n"
+		none        = "\nNone: "
+		readLine    = "    Next step        Read the last Stop's line for what was missing.\n"
+		runYourself = "    Next step        Run the project's tests or build on the current code yourself.\n"
+	)
+	green := func(name string, seq int64) AutosteerGate {
+		return AutosteerGate{Name: name, Kind: "test", State: "green", LastRunSeq: ovSeq(seq), LastGreenSeq: ovSeq(seq)}
+	}
+	stale := AutosteerGate{Name: "go test", Kind: "test", State: "stale", LastRunSeq: ovSeq(30), LastGreenSeq: ovSeq(30)}
+	red := AutosteerGate{Name: "ruff", Kind: "lint", State: "red", LastRunSeq: ovSeq(39)}
+	gated := func(row, sentence string, gates ...AutosteerGate) *Report {
+		rep := ovPassed()
+		a := rep.Sessions[0].Autosteer
+		a.Stop = &AutosteerStop{Seq: 40, Row: row, Sentence: sentence}
+		a.Gates = gates
+		return rep
+	}
+	openFinding := gated("", "ran go test; no file edited", green("go test", 39))
+	f := &openFinding.Sessions[0].Autosteer.Findings[0]
+	f.State, f.ResolvedBy = "open", 0
+	readOnly := func(edit func(*Session)) *Report {
+		rep := ovNone()
+		edit(&rep.Sessions[0])
+		return rep
+	}
+	cases := []struct {
+		name         string
+		rep          *Report
+		wants, lacks []string
+	}{
+		{"quiet, ran_only, gates green", gated("ran_only", "ran go test; no file edited", green("go test", 39)),
+			[]string{noEdit, "\nNone: no unresolved finding, no failed call, no changed input.\n"},
+			[]string{notVerified, formB}},
+		{"quiet, no row, gates green", gated("", "", green("go test", 39), green("go vet", 38)),
+			[]string{noEdit, none}, []string{notVerified}},
+		{"a gate stale from an earlier turn (T41)", gated("ran_only", "ran go vet; no file edited", stale, green("go vet", 38)),
+			[]string{notVerified,
+				"\n1   One gate not green at the last Stop\n    At the last Stop (call 40), this gate was not green: go test stale at #30.\n",
+				"    Why it matters   A gate that is not green does not show that the final work passes that check.\n",
+				"    Next step        Run the gate again after the last edit and read its result.\n",
+				"    Evidence         rashomon report --session c3d4e5f6-0000-4000-8000-000000000002 --chain"},
+			[]string{noEdit, none}},
+		{"two gates not green", gated("red", "edited 2 files; ruff failed", stale, red, green("go vet", 38)),
+			[]string{notVerified,
+				"\n1   Two gates not green at the last Stop\n    At the last Stop (call 40), these gates were not green: go test stale at #30; ruff red at #39.\n"},
+			[]string{none}},
+		{"an open finding with gates green", openFinding,
+			[]string{notVerified, formB, "    At the last Stop (call 40): ran go test; no file edited.\n", readLine,
+				"\n2   Task verification is incomplete\n"},
+			[]string{noEdit, none}},
+		{"a write call, no gate known", readOnly(func(s *Session) {
+			s.Declarations = ovDeclarations(3, map[string]int{"Read": 2, "Write": 1}, map[string]int{"read": 2, "write": 1})
+		}),
+			[]string{notVerified, formB, "    The last Stop (call 12) printed no state line.\n", runYourself},
+			[]string{noEdit, none, readLine}},
+		{"an unclassified call, no gate known", readOnly(func(s *Session) {
+			s.Declarations = ovDeclarations(3, map[string]int{"Read": 2, "Agent": 1}, map[string]int{"read": 2, "unknown": 1})
+		}),
+			[]string{notVerified, formB}, []string{noEdit, none}},
+		{"no transcript read, no gate known", readOnly(func(s *Session) { s.Transcripts = []Transcript{} }),
+			[]string{notVerified, formB}, []string{noEdit, none}},
+		{"a finding left, no gate known", readOnly(func(s *Session) {
+			s.Autosteer.Findings = []AutosteerFinding{{ID: "f", Pattern: "claim-vs-record", Title: "record check", Seq: 5, State: "unchecked"}}
+		}),
+			[]string{notVerified, formB, "\n2   Task verification is incomplete\n"}, []string{noEdit, none}},
+	}
+	for _, c := range cases {
+		out := ovRender(t, c.rep)
+		ovHas(t, c.name, out, c.wants...)
+		ovLacks(t, c.name, out, c.lacks...)
+	}
 }

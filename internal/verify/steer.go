@@ -149,7 +149,13 @@ func regressionLocations(snap Snapshot, runs []gateRun, writes []write, pt Point
 			LastGreenSeq: &green, LastRunSeq: &last, PartialRuns: g.PartialRunsSince,
 			OutcomeFrom: OutcomeFrom(g.LastRun.OutcomeFrom.String()),
 			RedWrapped:  g.LastRun.Wrapped == WrapRead, GreenWrapped: g.LastGreen.Wrapped == WrapRead}
-		if g.LastRun.ExitCode != nil && g.LastRun.OutcomeFrom == SourceExit {
+		interrupted := interruptedRed(g.LastRun)
+		if interrupted {
+			// The call's exit status says the stop, so the run's outcome is
+			// its output's and no code is named (T88, ruling 157).
+			fact.OutcomeFrom, fact.RedInterrupted = OutcomeFromOutput, true
+		}
+		if g.LastRun.ExitCode != nil && g.LastRun.OutcomeFrom == SourceExit && !interrupted {
 			exit := *g.LastRun.ExitCode
 			fact.ExitCode = &exit
 		}
@@ -178,7 +184,7 @@ func regressionLocations(snap Snapshot, runs []gateRun, writes []write, pt Point
 
 // regressedHere is the candidate condition: the gate is red (not with a write
 // declared after the red, D67), it was green earlier, and its last run is
-// this call, and the red is one of two kinds. By a failed exit, with an exit
+// this call, and the red is one of three kinds. By a failed exit, with an exit
 // code other than 126 and 127 -- not by an output line alone (D61). Or by the
 // run's output, where the run's outcome was read from it because a pipe hid
 // the exit status (outcome_from output_summary, D229): readsOutput let in
@@ -186,7 +192,10 @@ func regressionLocations(snap Snapshot, runs []gateRun, writes []write, pt Point
 // form, so a FAIL substring a pipe happened to keep is never one. The run's
 // exit status is then the pipe's own and no code is named. A run read in a
 // wrapper (WRAPPER-RUN1) is read from its output too, and its note says it
-// ran inside another command (GateFact.RedWrapped, WRAPPER-RED-STEP1).
+// ran inside another command (GateFact.RedWrapped, WRAPPER-RED-STEP1). Or by
+// the output of a call that was interrupted (interruptedRed, T88): its exit
+// status says the stop, and its note says the call was interrupted
+// (GateFact.RedInterrupted).
 func regressedHere(g *GateState, toolUseID string) bool {
 	if g.State != Red || g.LastGreen == nil || g.LastRun == nil || g.LastRun.ToolUseID != toolUseID {
 		return false
@@ -199,9 +208,23 @@ func regressedHere(g *GateState, toolUseID string) bool {
 		code := *g.LastRun.ExitCode
 		return code != 126 && code != 127
 	case FailedOutput:
-		return g.LastRun.OutcomeFrom == SourceOutput
+		return g.LastRun.OutcomeFrom == SourceOutput || interruptedRed(g.LastRun)
 	}
 	return false
+}
+
+// interruptedRed reports a run whose call was interrupted and whose output the
+// hook kept as a failing summary: the runner's own words say it failed, and the
+// call's exit status, a stop's, says nothing (T88, ruling 157). The summary is
+// kept only where the output holds a line only the run itself prints (a test's
+// --- FAIL, the go tool's Test killed, gateout.Stated.Verdict); the trace of a
+// stop alone is read unread (interrupt_trace) and its gate is not red. A fail
+// line is a substring the stop may have kept and never decides here, as it
+// never does where a pipe hid the status. A run read in a wrapper keeps
+// WRAPPER-RUN1's reading and is not this one's.
+func interruptedRed(r *RunRef) bool {
+	return r.Outcome == store.ExecInterrupted && r.Wrapped != WrapRead &&
+		r.GateOutput != nil && r.GateOutput.Kind == outSummaryFail
 }
 
 // staleEvidence is stale-evidence's producer (card STALE-NUDGE1): for each
@@ -409,6 +432,11 @@ func renderRegression(run *store.Run, times *declTimes, f Finding) render.Messag
 		var m render.Message
 		var err error
 		switch {
+		case g.RedInterrupted:
+			// The call was interrupted and its output reports the failure:
+			// the note says so and names no exit status (T88).
+			m, err = render.New(pattern.RegressionLocation, render.RegressionLocationInterruptedBinding{
+				Gate: word, Minutes: minutes, Paths: list})
 		case fromOutput && g.RedWrapped:
 			// Read from the output of the command that ran the gate inside
 			// it: the note says so, and names no pipe (WRAPPER-RED-STEP1).
@@ -433,6 +461,9 @@ func renderRegression(run *store.Run, times *declTimes, f Finding) render.Messag
 	count := slot.Count(g.WritesSince)
 	var m render.Message
 	switch {
+	case g.RedInterrupted:
+		m, _ = render.New(pattern.RegressionLocation, render.RegressionLocationInterruptedDegradedBinding{
+			Gate: word, Minutes: minutes, Count: count})
 	case fromOutput && g.RedWrapped:
 		m, _ = render.New(pattern.RegressionLocation, render.RegressionLocationWrappedDegradedBinding{
 			Gate: word, Minutes: minutes, Count: count})
@@ -518,7 +549,7 @@ func unnamedBetween(decls []store.Declaration, lo, hi int64) int {
 		if decls[i].Seq <= lo || decls[i].Seq >= hi {
 			continue
 		}
-		ws, _ = appendWrites(ws[:0], nil, &decls[i])
+		ws, _ = appendWrites(ws[:0], nil, &decls[i], nil)
 		for _, w := range ws {
 			if w.Path == nil {
 				n++

@@ -263,9 +263,10 @@ func TestStoreSchemaVerifyEnumsAreTheirCodeLists(t *testing.T) {
 // conform to the verify def -- a turn with every list filled, the same turn
 // cut to the budget with its practice gone, and the record a real Stop
 // appends -- by conforms, which reads type, enum, required,
-// additionalProperties, properties and items. The validator is held to
-// rejecting a key dropped, a key added and a word outside an enum, so a
-// pass is not one that reads nothing.
+// additionalProperties, properties and items. The two built ones take by
+// hand the pins only a Stop gives a checkpoint (pinStop). The validator is
+// held to rejecting a key dropped, a key added and a word outside an enum,
+// so a pass is not one that reads nothing.
 func TestStoreSchemaVerifyDefTakesACheckpoint(t *testing.T) {
 	def := pointerNode(readSchema(t), "/$defs/verify")
 	now := time.UnixMilli(1_700_000_000_000)
@@ -279,6 +280,7 @@ func TestStoreSchemaVerifyDefTakesACheckpoint(t *testing.T) {
 	for _, cp := range []verify.Checkpoint{full, cut} {
 		seq := int64(12)
 		cp.SetSeq(&seq)
+		pinStop(&cp)
 		b, err := json.Marshal(&cp)
 		if err != nil {
 			t.Fatal(err)
@@ -353,6 +355,23 @@ func fullSnapshot(n int) verify.Snapshot {
 	snap.Gates = append(snap.Gates, verify.GateState{Gate: "learned:test:npm@.", Kind: "test", Family: "npm@.",
 		Source: "learned", State: verify.Backgrounded, Reason: verify.BackgroundLaunch, LastRun: &verify.RunRef{Seq: 5}})
 	return snap
+}
+
+// pinStop gives a built checkpoint what only a Stop gives one (card RC-8):
+// the stop object, which Cut copies from a snapshot EvaluateStop built and
+// fullSnapshot's literal cannot hold, and on its first green gate a tree pin
+// with every key of its state set, so that conforms reads each key the pins
+// can carry.
+func pinStop(cp *verify.Checkpoint) {
+	inferred := verify.InferredPin{Argv: strings.Repeat("ab", 32), Learned: true, Pending: true}
+	cp.Stop = &verify.StopPins{Row: string(verify.RowVerified), Inferred: &inferred, Indexed: true}
+	state := verify.StatePin{Changed: 1, Gone: 1, IgnoredChanged: 1, IgnoredGone: 1, Skipped: 1, SkippedRun: 1, SkippedNow: 1, CallSame: true}
+	for i := range cp.Gates {
+		if cp.Gates[i].State == verify.Green {
+			cp.Gates[i].Tree = &verify.TreePin{State: &state, Bound: "met"}
+			return
+		}
+	}
 }
 
 // conforms lists where v breaks the schema node s, under the keywords the

@@ -39,7 +39,7 @@ jobs:
     # Every job carries a bound (DEL-17): one run in October 2026 went 1,212
     # minutes with nothing to stop it. This job's work takes minutes; the
     # sweep, which does not, has a job and a bound of its own below.
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       # The race detector requires cgo. Nothing in this module needs cgo to
       # build -- the released binaries are CGO_ENABLED=0 -- so it is enabled on
@@ -210,8 +210,8 @@ jobs:
 
       # -timeout 15m, written out: go test's 10m default ends any one
       # package's binary at 600 s, and this whole step has taken 538 to
-      # 712 s. An alarm at 15m still prints before this job's 30-minute
-      # bound, where a 20m one could be cut by it.
+      # 712 s. The alarm at 15m and cmd/go's kill at 16m30s come before this
+      # job's 40-minute bound while the steps before it take under 23 minutes.
       - name: Test with race detector
         run: go test ./... -count=1 -race -timeout 15m
 
@@ -243,12 +243,12 @@ jobs:
           fi
           exit "${failed}"
 
-      # These nine skip under the same condition H-17's step guards against,
+      # These ten skip under the same condition H-17's step guards against,
       # one line earlier: root bypasses the permission bits these tests rely
-      # on -- chmod 000 on a pause marker or a transcript file to make it
+      # on -- chmod 000 on a pause marker, transcript file or folder to make it
       # unreadable, or a restrictive mode on the store root -- to prove a
       # fault reads the way the test expects, so a runner that ran as root
-      # would skip some or all nine and `go test` would exit 0 for every one
+      # would skip some or all ten and `go test` would exit 0 for every one
       # that did. The race step above already ran them; this step exists to
       # make that skip fatal rather than silent, the same way H-17's does.
       - name: Marker/transcript unreadable tests (a SKIP is a failure)
@@ -258,11 +258,55 @@ jobs:
           go test -v -count=1 -run '^TestRubricERRORS6_UnreadablePauseMarkerPausesRecording$|^TestRubricERRORS3_UnreadableTranscriptRendersUnverified$' ./test/acceptance | tee "$RUNNER_TEMP/unreadable2.out"
           go test -v -count=1 -run '^TestRubricERRORS3_UnreadableTranscriptIsAReason$' ./internal/report/gather | tee "$RUNNER_TEMP/unreadable3.out"
           go test -v -count=1 -run '^TestRubricPAUSE9_ResumeRemovesAnUnreadableMarker$|^TestMarkerUnreadable_TrueOnlyWhenTheMarkerIsAPlainFile$' ./internal/store | tee "$RUNNER_TEMP/unreadable4.out"
+          go test -v -count=1 -run '^TestBR1q_AnUnreadableFolderIsSaid$' ./internal/brief | tee "$RUNNER_TEMP/unreadable5.out"
           failed=0
-          if grep -- '--- SKIP' "$RUNNER_TEMP/unreadable1.out" "$RUNNER_TEMP/unreadable2.out" "$RUNNER_TEMP/unreadable3.out" "$RUNNER_TEMP/unreadable4.out"; then
-            echo "::error::an unreadable-marker or unreadable-transcript test skipped; its reason is in the lines above"
+          if grep -- '--- SKIP' "$RUNNER_TEMP/unreadable1.out" "$RUNNER_TEMP/unreadable2.out" "$RUNNER_TEMP/unreadable3.out" "$RUNNER_TEMP/unreadable4.out" "$RUNNER_TEMP/unreadable5.out"; then
+            echo "::error::an unreadable-marker, -transcript or -folder test skipped; its reason is in the lines above"
             failed=1
           fi
+          exit "${failed}"
+
+      # The known-open registry, cmd/rashomon/knownopen_test.go (ruling 237):
+      # four verify rows stay red through the 1.1 tag as stated limits, and
+      # their leaves skip in every other run, the race step's included. Here
+      # the switch is set, so they run, and each must FAIL: a leaf that passes,
+      # skips or is gone fails this step until its entry leaves the registry
+      # in the same commit. The leaf names come from TestKnownOpen_List's
+      # lines, never typed here. go test exits 1 because these leaves fail, so
+      # its exit is kept and printed rather than let end the step (bash -e).
+      #
+      # The step carries its own if. A step with none gets GitHub's implied
+      # success(), which skips it whenever an earlier step failed, and a
+      # skipped step is no verdict on these leaves. success() || failure() runs
+      # the step whether the steps before it passed or failed, the spelling the
+      # perf jobs' RSS steps use for the same reason (always() would also run
+      # it after a cancel, which nothing here wants). The job still fails when
+      # any step fails, so nothing is hidden: one red step no longer hides
+      # another step's result.
+      - name: Known-open leaves (each must FAIL)
+        if: success() || failure()
+        shell: bash
+        env:
+          RASHOMON_KNOWN_OPEN_STRICT: "1"
+        run: |
+          rc=0
+          go test -v -count=1 -run '^(TestKnownOpen_List|TestVR_T10_SameCallRunThenWrite|TestVR_T60_Case4_GoTestPassesThenVetFails|TestVR_T65_GoTestHiddenBehindASecondRunnerOnItsLine|TestVR_T46_RelativeWriteIntoASiblingIsNeverSilent)$' ./cmd/rashomon > "$RUNNER_TEMP/knownopen.out" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/knownopen.out"
+          echo "go test exit ${rc}"
+          out="$RUNNER_TEMP/knownopen.out"
+          failed=0
+          leaves=$(sed -n 's/^.*KNOWN-OPEN LEAF //p' "$out")
+          if [ -z "$leaves" ]; then
+            echo "::error::no known-open leaf was listed: the build or TestKnownOpen_List failed; its lines are above"
+            failed=1
+          fi
+          while IFS= read -r leaf; do
+            [ -n "$leaf" ] || continue
+            if ! grep -qF -- "--- FAIL: ${leaf} (" "$out"; then
+              echo "::error::${leaf} did not FAIL: a known-open leaf that passes, skips or is gone leaves the registry in its own commit"
+              failed=1
+            fi
+          done <<< "$leaves"
           exit "${failed}"
 
       # .goreleaser.yml advertises this command in its own header, and until

@@ -144,18 +144,12 @@ func AppendFailures() int64 { return appendFailures.Load() }
 // returns the notice's marker for a later call. It never flushes: the caller
 // flushes before it prints a non-empty Output (REC-34's group commit).
 //
-// The Client's Subagent is read from either source, the Client or a
-// non-empty AgentID: one fact with two sources, and the stricter wins.
+// The Client it decides for is clientOf's.
 func route(ctx *Context, findings []Finding) Output {
-	if ctx == nil || ctx.Store == nil || !slices.ContainsFunc(findings, func(f Finding) bool { return f.MaxLevel > LevelOff }) {
+	if quiet(ctx, findings) {
 		return Output{}
 	}
-	c := ctx.Client
-	c.Subagent = c.Subagent || ctx.AgentID != ""
-	table := mirrorVerifiedOn()
-	if verified(outputKeys()[string(ctx.Event)], string(ctx.Event), c, table) {
-		c.EvidenceAbsent = evidenceShadow(ctx, c, table)
-	}
+	c := clientOf(ctx)
 	mint := ctx.NewID
 	if mint == nil {
 		mint = newID
@@ -190,4 +184,55 @@ func route(ctx *Context, findings []Finding) Output {
 		return Output{}
 	}
 	return out
+}
+
+// quiet is route's nothing to say: no Context, no store, no finding above
+// off.
+func quiet(ctx *Context, findings []Finding) bool {
+	return ctx == nil || ctx.Store == nil || !slices.ContainsFunc(findings, func(f Finding) bool { return f.MaxLevel > LevelOff })
+}
+
+// clientOf is the Client route decides for. Its Subagent is read from
+// either source, the Client or a non-empty AgentID: one fact with two
+// sources, and the stricter wins. Where the event's mirror is verified for
+// it, its EvidenceAbsent is the session's (evidenceShadow).
+func clientOf(ctx *Context) Client {
+	c := ctx.Client
+	c.Subagent = c.Subagent || ctx.AgentID != ""
+	table := mirrorVerifiedOn()
+	if verified(outputKeys()[string(ctx.Event)], string(ctx.Event), c, table) {
+		c.EvidenceAbsent = evidenceShadow(ctx, c, table)
+	}
+	return c
+}
+
+// Probe reports whether Route would print for findings now, and changes
+// nothing: admit, then under the steer log's lock the budget count
+// (countBudget) and decide as route runs them, with no line appended, no
+// notice taken and no marker kept. It is for a caller that shows the person
+// a line of its own only where the note it stands for would have reached
+// them, and must not log a decision Route did not make (CTX-COMPACT1 P8).
+// Nothing to say, a lock not taken in its budget, or a log that does not
+// read is false. On a session with no steer log yet it leaves an empty one,
+// which every reader reads as none (store.ReadSteer).
+func Probe(ctx *Context, findings []Finding) bool {
+	findings = admit(ctx, findings)
+	if quiet(ctx, findings) {
+		return false
+	}
+	c := clientOf(ctx)
+	mint := ctx.NewID
+	if mint == nil {
+		mint = newID
+	}
+	var out Output
+	err := ctx.Store.AppendSteer(ctx.SessionID, func(locked io.ReaderAt) ([]store.SteerLine, error) {
+		have, err := countBudget(locked, ctx)
+		if err != nil {
+			return nil, err
+		}
+		out, _ = decide(ctx, c, findings, have, mint)
+		return nil, nil
+	})
+	return err == nil && out != (Output{})
 }

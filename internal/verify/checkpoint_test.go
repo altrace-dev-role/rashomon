@@ -51,12 +51,15 @@ func cpSnap() Snapshot {
 }
 
 // cpGates200 is VER51b's snapshot and BenchmarkCut's: 200 green gates last
-// run in an order unrelated to their position, 20 loose claims and a
+// run in an order unrelated to their position, each at the snapshot's root
+// so it holds no project_root key (fb456f28), 20 loose claims and a
 // practice score.
 func cpGates200() Snapshot {
 	snap := cpSnap()
 	for i, s := range rand.New(rand.NewSource(1)).Perm(200) {
-		snap.Gates = append(snap.Gates, cpGate(i, Green, int64(1000+s)))
+		g := cpGate(i, Green, int64(1000+s))
+		g.root = snap.ProjectRoot
+		snap.Gates = append(snap.Gates, g)
 	}
 	for i := range 20 {
 		snap.Claims = append(snap.Claims, cpClaim(i, false, Verdict(Green)))
@@ -386,12 +389,15 @@ func cpFull() Snapshot {
 
 // TestVER51d_HeaderAndProjectionFromTheSnapshot: the header is R1's, from
 // the snapshot's point and spec, with a null seq for the store to assign and
-// no tool-use id; gates keep their refs' seqs; the rule verdict loses its
-// hard_control text; background is every Backgrounded gate, required or
-// not, at its launch (0 for one never run), oldest first. A nil spec gives
-// a null digest and trust.
+// no tool-use id; gates keep their refs' seqs, and a project_root only
+// where theirs is not the checkpoint's: none at its root, the other
+// project's, and "" for one that covers every write (fb456f28); the rule
+// verdict loses its hard_control text; background is every Backgrounded
+// gate, required or not, at its launch (0 for one never run), oldest
+// first. A nil spec gives a null digest and trust.
 func TestVER51d_HeaderAndProjectionFromTheSnapshot(t *testing.T) {
 	snap := cpFull()
+	snap.Gates[0].root, snap.Gates[1].root = "/repo", "/other"
 	cp := cpCut(t, snap)
 	g := snap.Gates
 	want := Checkpoint{Type: "verify", SchemaVersion: 5, RecordedAtUnixMS: cpAt.UnixMilli(), SessionID: "s1",
@@ -402,8 +408,8 @@ func TestVER51d_HeaderAndProjectionFromTheSnapshot(t *testing.T) {
 			{Gate: g[0].Gate, Kind: "test", Source: sourceLearned, Required: true, State: Green, LastRunSeq: ptr(int64(60)),
 				LastGreenSeq: ptr(int64(60)), LastWriteSeq: ptr(int64(58)), WritesSinceGreen: 2, UnknownTarget: 1},
 			{Gate: g[1].Gate, Kind: "test", Source: sourceLearned, Required: true, State: Backgrounded,
-				Reason: BackgroundLaunch, LastRunSeq: ptr(int64(70))},
-			{Gate: g[2].Gate, Kind: "test", Source: sourceLearned, State: Backgrounded},
+				Reason: BackgroundLaunch, LastRunSeq: ptr(int64(70)), ProjectRoot: ptr("/other")},
+			{Gate: g[2].Gate, Kind: "test", Source: sourceLearned, State: Backgrounded, ProjectRoot: ptr("")},
 		},
 		Claims:             []ClaimVerdict{cpClaim(0, true, Verdict(Green))},
 		SpecVerdicts:       []CheckpointRuleVerdict{{Rule: "no-shell-true", Kind: spec.ForbidCode, Verdict: Violation, Seqs: []int64{44}}},
@@ -411,6 +417,7 @@ func TestVER51d_HeaderAndProjectionFromTheSnapshot(t *testing.T) {
 		BackgroundInFlight: []BackgroundRef{{Family: g[2].Family, Seq: 0}, {Family: g[1].Family, Seq: 70}},
 		Practice:           cpPractice(),
 		RecordGreen:        true,
+		Written:            []WrittenRoot{},
 	}
 	b := cpJSON(t, cp)
 	if w := cpJSON(t, want); !bytes.Equal(b, w) {
@@ -427,7 +434,7 @@ func TestVER51d_HeaderAndProjectionFromTheSnapshot(t *testing.T) {
 
 // cpListKeys are the keys whose value is a list anywhere in the record.
 var cpListKeys = map[string]bool{"gates": true, "claims": true, "spec_verdicts": true, "unresolved": true,
-	"background_in_flight": true, "seqs": true, "not_applicable": true}
+	"background_in_flight": true, "seqs": true, "not_applicable": true, "written": true}
 
 // cpNullLists is the paths in b at which a list is null.
 func cpNullLists(t *testing.T, b []byte) []string {

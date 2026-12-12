@@ -438,8 +438,10 @@ func boundSource(sp *spec.Compiled, root string) bool {
 // ruleCall is the call the spec's rules judge, read from the input only as
 // far as a discovered rule reads it: a Bash call's line, under the cap a
 // recorded command keeps whole, where a forbid_command or an order rule is
-// declared, and a file tool's path, with the project key a declaration
-// carries (baseline.Key of the cwd), where a protect_path rule is.
+// declared, and a file tool's path, with the project key baseline.Key of the
+// cwd, where a protect_path rule is. That key can differ from the Project
+// the call's declaration records, which an absolute file path can move
+// (store.DeclarationV5).
 //
 // An order rule reads the run at a call that touches it: a Bash call whose
 // line may run the rule's then or its after (verify.OrderTouches), the Then

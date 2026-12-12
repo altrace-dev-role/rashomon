@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/rootio"
 )
@@ -30,8 +31,13 @@ const maxLeftNamed = 20
 // at the name and through no link, so a person's file, or a racing
 // writer's, is read and never overwritten; then the file is read back as
 // any configuration is. A unit-less or over-cap inference writes nothing.
-// Only the person-typed `rashomon graph` reaches here (graphIndex); no hook
-// writes the file.
+// Before the create, .rashomon/.gitignore is created where nothing is at
+// that name, through no link, as the create goes through none
+// (graph.EnsureIgnore); it stays if the create is then refused, and where
+// it cannot be made, nothing is created.
+// The person-typed `rashomon graph` reaches here through graphIndex, and so
+// does the plugin's sync hook (syncRoot), only at a git root with no index,
+// no .rashomon/graph.json and no first-run record.
 func graphConfig(root string, stdout io.Writer) (index.Config, error) {
 	cfg, err := index.ReadConfig(root)
 	if !errors.Is(err, fs.ErrNotExist) {
@@ -55,6 +61,9 @@ func graphConfig(root string, stdout io.Writer) (index.Config, error) {
 		return index.Config{}, err
 	}
 	defer r.Close() //nolint:errcheck // the root holds no write of its own
+	if err := graph.EnsureIgnore(r); err != nil {
+		return index.Config{}, err
+	}
 	beforeSetupWrite(root)
 	err = rootio.CreateFile(r, filepath.FromSlash(index.ConfigFile), 0o644, index.MaxConfigBytes, func(w io.Writer) error {
 		_, err := w.Write(inf.Bytes)
@@ -75,5 +84,27 @@ func graphConfig(root string, stdout io.Writer) (index.Config, error) {
 		return index.Config{}, err
 	}
 	fmt.Fprintf(stdout, "wrote %s: %d unit(s); review it, then commit it\n", index.ConfigFile, len(inf.Units))
+	siblingLine(root, stdout)
 	return index.ReadConfig(root)
+}
+
+// siblingLine prints, on the run that wrote an inferred configuration, how
+// many other git repositories sit beside root and the command that indexes
+// them together with it (SIBLINGS1); nothing when none does. It names no
+// repository: the agent may run the verb, and a name would reach the model.
+// The command's directory is one shell word (shellWord), so it pastes back
+// whole when the path holds a space; a path holding a character that does
+// not print stays Go-quoted, as shown has it, and is never printed raw.
+func siblingLine(root string, stdout io.Writer) {
+	parent, n := index.Siblings(root)
+	word := shown(parent)
+	if word == parent {
+		word = shellWord(parent)
+	}
+	switch {
+	case n == 1:
+		fmt.Fprintf(stdout, "graph: 1 other git repository sits beside this one in %s; `rashomon graph index %s` indexes them together in one graph.\n", shown(parent), word)
+	case n > 1:
+		fmt.Fprintf(stdout, "graph: %d other git repositories sit beside this one in %s; `rashomon graph index %s` indexes them together in one graph.\n", n, shown(parent), word)
+	}
 }

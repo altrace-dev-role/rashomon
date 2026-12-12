@@ -5,8 +5,8 @@
 # prints only when the counts changed; the summary switch is read; and
 # `--session last` is the working directory's project's.
 m("RP-1 a finding is resolved without a later green", "internal/recap/impact.go",
-  "if n != 1 || match.LastGreen == nil || match.LastGreen.Seq <= f.Seq || match.State != verify.Green {",
-  "if n != 1 || match.LastGreen == nil || match.State != verify.Green {",
+  "if n != 1 || match.LastGreen == nil || match.LastGreen.Seq <= f.Seq {",
+  "if n != 1 || match.LastGreen == nil {",
   "TestRP1_ResolvedOnlyByALaterGreen")
 m("RP-1 a resolved finding loses the seq of its green", "internal/recap/impact.go",
   "return FindingResolved, match.LastGreen.Seq",
@@ -21,8 +21,8 @@ m("RP-1 the clause's count carries no seq", "internal/recap/clause.go",
   "\t\tat = append(at, \"#\"+strconv.FormatInt(f.ResolvedBy*0, 10))",
   "TestRP1_|TestRP1_ClauseCountsDeliveredFindingsResolvedChecks")
 m("RP-1 the clause repeats when the counts did not change", "cmd/rashomon/recap_stop.go",
-  "if fp := im.Fingerprint(); fp == s.shown || im.Empty() {",
-  "if fp := im.Fingerprint(); im.Empty() {",
+  "\tif fp == s.shown || s.impact.Empty() {",
+  "\tif s.impact.Empty() {",
   "TestRP1b_ClausePrintsOnlyOnChange")
 m("RP-1 the summary switch is ignored", "cmd/rashomon/recap_stop.go",
   "\tif !s.summary {",

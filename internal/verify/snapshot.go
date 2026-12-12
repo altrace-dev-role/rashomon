@@ -1,6 +1,11 @@
 package verify
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+
+	"github.com/altrace-dev-role/rashomon/internal/gateout"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -27,12 +32,37 @@ type Point struct {
 	AgentID   *string `json:"agent_id"`
 	TaskRef   *string `json:"task_ref"`
 	// Tree is the content at the point of each file the session's tree
-	// names, by project-relative path (TreeTargets): the sha256, or nil for
-	// a file gone, not regular or over 1 MiB; no entry for one unread. The
-	// Stop hook reads it (hook.TreeShas), the one I/O the binding does; nil
-	// at a point that read none, and over MaxTreeFiles (P5A, D140). Not
-	// encoded: the checkpoint keeps the states it decided, not the shas.
-	Tree map[string]*string `json:"-"`
+	// names, by key, the write's project and its project-relative path
+	// (TreeKey, TreeTargets): the sha256, or nil for a file gone, not
+	// regular or over 1 MiB; no entry for one unread. The Stop hook reads it
+	// (hook.TreeShas), the one I/O the binding does; nil at a point that read
+	// none, and over MaxTreeFiles (P5A, D140). Not encoded: the checkpoint
+	// keeps the states it decided, not the shas.
+	Tree map[TreeKey]*string `json:"-"`
+	// State is the check by file state at the point (item 10), by the tool
+	// use id of a gate run whose post took a table of the project's listed
+	// files when the run ended: how those files stand now against it. No
+	// entry for a run with no table, a table of another root or one its
+	// record's digest does not match, and nil where the point's walk failed:
+	// each reads as the record alone. The Stop hook reads it
+	// (hook.TreeStates), as it reads Tree; not encoded.
+	State map[string]StateVerdict `json:"-"`
+	// Listed is the keys of the session's tree (TreeTargets, by Key) whose
+	// files the point's walk for State lists, whose modification time has a
+	// sub-second part; nil where that walk read none or was not taken. A
+	// time with no sub-second part is left out: a coarse clock may keep it
+	// across a rewrite in the same tick. Only a verdict that reads Same with
+	// no folder skipped is read beside it (vouchOf), where the run's table
+	// and the walk list one set of files with one time each. The Stop hook
+	// reads it with State (hook.TreeStates); not encoded.
+	Listed map[TreeKey]bool `json:"-"`
+	// Pins is, on a replay of a Stop from its checkpoint, each tree pin that
+	// checkpoint keeps (PinsOf, card RC-8): stateOf reads each green last
+	// run's verdict and bind from its pin and reads no Tree, State or Listed,
+	// so the replay reads the files as that Stop read them. nil everywhere
+	// else, the Stop hook's point among them, and then the files are read as
+	// they are. Not encoded.
+	Pins map[PinKey]TreePin `json:"-"`
 	// StoreRoot is rashomon's store root, which the caller knows (D173):
 	// integrity's store_touched also names a write the session made under
 	// it, and the raise of one names the store. "" names no store. Not
@@ -43,6 +73,12 @@ type Point struct {
 	// the session-content marker, and then a forbid_code rule stays
 	// undecided for the reason rules.go gives. Not encoded, as Tree is not.
 	Content func(rel string) ([]byte, bool) `json:"-"`
+	// picked is the record each call is judged on, by tool use id
+	// (pickExecutions), set by evaluate once it has picked them: a gate
+	// pair's summary counts are read from it (countsOf), since a gate run
+	// keeps only the words (gateRun.Output). nil at a point no evaluate has
+	// read. Not encoded.
+	picked map[string]*store.Execution
 }
 
 // Point kinds (archive 20.2.4: stop|subagent_stop|subtask|commit|push|pr|query).
@@ -86,6 +122,12 @@ type RunRef struct {
 	OutcomeFrom OutcomeSource `json:"outcome_from,omitempty"`
 	MaskedBy    StageWord     `json:"masked_by,omitempty"`
 	RunnerName  RunnerWord    `json:"runner_name,omitempty"`
+	// Questioned is the run's RunResult where its exit failed and the
+	// record questions whose exit it was (ResultPassWord, ResultNoRun), and
+	// ResultNone on every other run. The end line words its gate's unknown
+	// from it (recap), so the test is held in one place (rulings 84, 85 and
+	// 98). In memory only: never printed as a word, never stored.
+	Questioned RunResult `json:"-"`
 	// OtherArgs is set on a declared gate's last run where the run was bound
 	// at its runner with words none of the gate's argv has (`go test
 	// -count=1 ./...` for ["go","test","./..."]), so the Stop says it ran
@@ -101,6 +143,34 @@ type RunRef struct {
 	// the line printed (STATUS-PROBE), so the gate is unknown, not unrun. One
 	// byte in padding, as the words above. Absent everywhere else.
 	Wrapped WrapWord `json:"wrapped,omitempty"`
+	// Wrapper names the tox or nox call a WrapRead run was read in: its
+	// runner_name on a plain form, its line's program on a target form (`tox
+	// -e py3.12`), which records none; 0 for any other wrapper. The line then
+	// says "ran in tox", never "a wrapper" (item 11b words, the PM's point 1).
+	// Held in memory only, as WrapLonger is: no stored or printed record gains
+	// a word, and a target form's runner_name stays absent. One byte in the
+	// padding the words above leave.
+	Wrapper RunnerWord `json:"-"`
+}
+
+// PassedInFailedCall reports a run read from a wrapper's output (WrapRead)
+// whose runner's summary said passed, in a call that did not end ok (a tox
+// whose lint env failed): the result is in the record, and it is not the
+// call's, so the gate reads not known (outcomeNotKnown) and its line says
+// both (item 11b words, the PM's point 4).
+func (r *RunRef) PassedInFailedCall() bool {
+	return r != nil && r.Wrapped == WrapRead && r.GateOutput != nil &&
+		r.GateOutput.Kind == outSummaryPass && r.Outcome != store.ExecOK
+}
+
+// RefusedOwnRun reports a run its own line named, in a call that ended ok,
+// whose read was refused as longer than the call took (gateout.Longer): a
+// test-kind delegate's line (make test, a plain tox) that printed an earlier
+// run's log, whose outcome is not known (testLonger). Its gate's line says
+// why (the PM's ruling of 1:02 AM, point 3). A failed call is red by its
+// exit status and never reads here.
+func (r *RunRef) RefusedOwnRun() bool {
+	return r != nil && r.Wrapped == WrapNone && r.Outcome == store.ExecOK && gateout.Longer(r.GateOutput)
 }
 
 // WrapWord is how a declared gate's last run was bound by a call whose line
@@ -115,14 +185,27 @@ const (
 	// WrapBackground is WrapUnread for a call launched in the background
 	// (BG-OUTCOME phase 2a): its output was never the post's to read.
 	WrapBackground
+	// WrapLonger is WrapUnread for a call whose output the gate's runner's
+	// row read and whose lines state a run longer than the call took
+	// (gateout.ReasonLongerThanCall): the summary is an earlier run's, so the
+	// gate's line names the call and why. Held in memory only: it is written
+	// "unread", as WrapUnread is, and the refusal is the run's gate_output
+	// reason, so no stored or printed record gains a word.
+	WrapLonger
+	// WrapPrintedFail is WrapUnread for a call whose output the gate's
+	// runner's row read as a pass and whose line printed its launch's exit
+	// status, not 0 (gateout.ReasonPassAndPrintedFail): the gate's line names
+	// the call and says both. Held in memory only, as WrapLonger is.
+	WrapPrintedFail
 )
 
-// String is the wrapped word: "read", "unread", "background", or "" for none.
+// String is the wrapped word: "read", "unread" (WrapUnread, WrapLonger and
+// WrapPrintedFail), "background", or "" for none.
 func (w WrapWord) String() string {
 	switch w {
 	case WrapRead:
 		return "read"
-	case WrapUnread:
+	case WrapUnread, WrapLonger, WrapPrintedFail:
 		return "unread"
 	case WrapBackground:
 		return "background"
@@ -244,11 +327,58 @@ type GateState struct {
 	WritersOmitted    int          `json:"writers_omitted"`
 	UnknownTarget     int          `json:"unknown_target_writes"`
 	PartialRunsSince  int          `json:"partial_runs_since"`
+	// TreeSkipped counts the folders the check by file state could not read
+	// for the green last run, at its run's walk or at the point's, each once
+	// (StateVerdict.Skipped); TreeSkippedRun and TreeSkippedNow are each
+	// walk's count. In memory only, as TreeChanged is: the turn line and the
+	// report's line read them from a live reading, and the archive's
+	// GateState has no key for them (2.2.4).
+	TreeSkipped    int `json:"-"`
+	TreeSkippedRun int `json:"-"`
+	TreeSkippedNow int `json:"-"`
+	// TreeChanged names the project's listed files the check by file state
+	// reads as new or changed since the green last run ended, in path order,
+	// and TreeGone counts those gone, where that reading made the gate
+	// stale (TreeChangedReason). In memory only: the recap's line names them
+	// and the checkpoint keeps the reason alone.
+	TreeChanged []string `json:"-"`
+	TreeGone    int      `json:"-"`
+	// TreeIgnored names the git-ignored files that the check by file state
+	// reads as new or changed since the green last run ended, in path order,
+	// and TreeIgnoredGone counts those removed (StateVerdict.IgnoredChanged
+	// and IgnoredGone), whatever the gate's state: no state, reason or claim
+	// reads them. In memory only, as TreeChanged is: the recap's lines and
+	// the report's name them.
+	TreeIgnored     []string `json:"-"`
+	TreeIgnoredGone int      `json:"-"`
+	// TreeKept is whether the fields above, and the bind every reader reads,
+	// are a Stop's reading of the files read back from its checkpoint
+	// (Point.Pins, card RC-8) and not a reading of the files now: the counts
+	// are that Stop's, TreeSkippedNow counts the folders its walk skipped,
+	// and the names are not kept, so TreeChanged and TreeIgnored hold as many
+	// empty names as it read. In memory only.
+	TreeKept bool `json:"-"`
 
+	// stateClears: the check by file state read every listed file as the
+	// green last run's call left them (item 10), and no unnamed write landed
+	// while that call was in flight (unnamedInCall), so no unnamed write
+	// after the run moved one: the claim read against the gate and the
+	// turn's unnamed-write row do not read those writes (rule 8). A named
+	// write keeps its reading (ruling 3a).
+	stateClears bool
+	// skipHeld: the check by file state read every listed file it could read
+	// as the green last run's call left them, and no unnamed write landed in
+	// that call, but a folder it could not read (TreeSkipped) kept the clear
+	// back.
+	skipHeld bool
 	// bound is the last run's tree against the point's where the last run
 	// is green (bind), which the evidence_bound row reads; unknown with no
 	// tree. Not a key: the archive's GateState has none for it (P5A).
 	bound treeBind
+	// vouch is what the check by file state gave bind for the green last run
+	// (vouchOf), kept for the turn's unit rows, which bind that run over each
+	// unit's paths (unitView), so both read one answer. Not a key.
+	vouch vouch
 	// offTurn marks a gate no call of the Stop's turn ran in the project of
 	// (markTurn, card F2): the row, the done verdict and the turn's
 	// record-green point pass over it, and its state stays. Not a key: set
@@ -259,6 +389,142 @@ type GateState struct {
 	// gate's the snapshot's (card STALE-COVER1). Not a key, as bound is not:
 	// the stale nudge, the watched row and the turn's counts read it.
 	root string
+	// editSeq is the seq of the last named write of a relevant class at or
+	// before the point whose call's project the record says and that root
+	// covers (covers), 0 for none: a learned family's only. Unlike
+	// LastWrite, which counts only the writes after the green or last run,
+	// it holds a write before the run too, so the end line can say a run in
+	// another repository came after the last edit there (EditSeq). Placed
+	// only where the project is known, it never claims an edit there that a
+	// fail-closed cover read in. Not a key, as root is not.
+	editSeq int64
+	// unknownLast is the latest seq UnknownTarget counted, by the seq of its
+	// order (an execution's for a call's part past its runner, rule 9); 0
+	// for none. The turn's row names its call where only that write, which
+	// no call of the turn made, holds the point (earlierSeq, G11). Not a
+	// key, as root is not.
+	unknownLast int64
+
+	// Narrowed is the pair that made a ran_less_then_green entry where the
+	// gate's green last run did not run what its last failing run ran (item
+	// 7, narrow), nil everywhere else. The gate stays green; a claim read against it
+	// is unknown (mapGates), and the turn's line states the pair. In memory
+	// only, as TreeChanged is.
+	Narrowed *Narrowed `json:"-"`
+	// pairRed and pairGreen are the family's last failing run with summary
+	// counts before its green last run, and that green run, where the last
+	// run is green and both carry counts (stateOf); copies, nil otherwise.
+	// narrow reads them once the gate's state is final.
+	pairRed, pairGreen *gateRun
+	// pairRedCounts and pairGreenCounts are those two runs' summary counts
+	// (store.Execution.GateCounts, Point.countsOf), set with them.
+	pairRedCounts, pairGreenCounts *store.GateCounts
+	// ran is whether a declared or inferred gate bound a run at the point
+	// (withDeclared's runs for it, fr, hold one): a run whose outcome landed
+	// at or before the point, or one whose landing is not known and whose
+	// Seq is at or before it, since withDeclared reads landed's seq alone.
+	// False for a learned row, and where the gate bound none, though its
+	// row may then name as its last run a wrapper call it did not bind
+	// (unread), which is no run of it. The pending inferred row joins on it
+	// (pendingJoins, card HANDOVER1). Not a key, as root is not.
+	ran bool
+	// watched is a declared or inferred row's own watch (watchOf): its last
+	// red over the runs the gate bound at the point, and the first green
+	// after it; the zero watch for none, and for a learned row, whose watch
+	// is its family's (watches). The watched row reads it (watchFor, card
+	// HANDOVER1). Not a key, as root is not.
+	watched watch
+	// pending marks the inferred gate's row while InferredGate.Pending (card
+	// PYGATE1), and ownGreen whether a green run it bound at the point is its
+	// own (declaredGate.ownGreen, F-614-3 (b)), on the inferred gate's row
+	// pending or not; both false on every other row. In memory only, never
+	// kept: no encoder writes an unexported field, and PassNotCounted and
+	// OwnPass read them. Not a key, as root is not.
+	pending, ownGreen bool
+	// read is the check by file state's verdict for the green last run as
+	// stateOf read it (stateAt, or a replay's pin), nil for none; kept marks
+	// the row whose last run is green, the one row stateOf reads the files
+	// for, so the Stop's checkpoint keeps its pin (TreePin, card RC-8):
+	// read and bound. unpinned marks such a row on a replay from pins
+	// (Point.Pins) whose pin the checkpoint does not hold, so it read no
+	// files and rebuilds nothing (Snapshot.Unpinned). Not keys, as root is
+	// not.
+	read           *StateVerdict
+	kept, unpinned bool
+}
+
+// PassNotCounted reports the pending inferred gate's row with a pass at the
+// point and none of its own command (ownGreen): every pass bound to it ran
+// with other arguments, so the Stop writes no passed file and the gate stays
+// required after a pass (F-614-3 (b), the PM's Stop line). False on every
+// other row, and on a row read back from a record, which keeps neither field.
+func (g *GateState) PassNotCounted() bool {
+	return g.pending && g.LastGreen != nil && !g.ownGreen
+}
+
+// OwnPass reports the inferred gate's row with a pass at the point in its
+// own words (ownGreen): the pass that writes its passed file, whether the
+// gate is pending (pendingPassed) or the index made it required (the Stop's
+// joinedPass, card ROW7-A). A pass with other arguments is none (F-614-3
+// (b)). False on every other row, and on a row read back from a record.
+func (g *GateState) OwnPass() bool {
+	return g.LastGreen != nil && g.ownGreen
+}
+
+// UnnamedAfterGreen is whether the gate is green with a call after its green
+// last run that may have written files the record cannot name (UnknownTarget),
+// where the check by file state did not read every listed file as that run
+// left them (stateClears, item 10, rule 8); or green with its bind held
+// (heldBind), where the run's own call may have written files after the run.
+// The gate stays green (D30); a claim read against it is unknown (mapGates),
+// the record-green point does not stand on it (recordGreen), and a finding it
+// would settle reads open (the recap's resolution). The one reading all
+// three take.
+func (g *GateState) UnnamedAfterGreen() bool {
+	return g.State == Green && g.UnknownTarget > 0 && !g.stateClears || g.heldBind()
+}
+
+// OnTurn reports whether a call of the Stop's turn ran in the gate's project:
+// it carries no off-turn mark (offTurn, markTurn, card F2), required or not.
+// True on a row read back from a record and on any snapshot no Stop marked.
+// The red row reads it for the failed checks it names after its lead (row
+// T85, rulings 146 and 149).
+func (g *GateState) OnTurn() bool {
+	return !g.offTurn
+}
+
+// Root is the project whose files the gate covers (root), "" for every file:
+// the repository the end line names where it is not the snapshot's
+// ProjectRoot (ruling 183 (c); a clause naming none speaks of the start
+// repository, ruling 131 (a)). "" on a row read back from a record.
+func (g *GateState) Root() string {
+	return g.root
+}
+
+// EditSeq is the seq of the last edit the record places in Root (editSeq),
+// 0 for none or on a row read back from a record: elsewhere's "after the last
+// edit there" (ruling 183 (c), S4-c).
+func (g *GateState) EditSeq() int64 {
+	return g.editSeq
+}
+
+// OffTurn reports whether no call of the Stop's turn ran in g's project
+// (offTurn, card F2): the rows LineRows reads off the turn are a red and one
+// not run since an edit at its root (S5), and recap's S5 clause speaks of the
+// second alone, so a row the turn touched keeps its own words. False on a row
+// read back from a record, and before the Stop.
+func (g *GateState) OffTurn() bool {
+	return g.offTurn
+}
+
+// heldBind is whether the gate is green with its bind held (boundHeld): a
+// path of its green run's tree moved, the check by file state would speak
+// for it, and the run's call moved listed files or kept no digest before it
+// ran, so its body may have run a writer after its runner, which no word of
+// its line shows. UnnamedAfterGreen reads it, and the turn's row reads it to
+// name that run's call (TurnSummary).
+func (g *GateState) heldBind() bool {
+	return g.State == Green && g.bound == boundHeld
 }
 
 // Recording is whether the window's record is complete; incomplete recording
@@ -390,13 +656,21 @@ const (
 	// .claude/rashomon/, whatever its outcome (card 3.2, D131, D135);
 	// STEER's reserved store-touched kind.
 	StoreTouched IntegrityKind = "store_touched"
+	// RanLessThenGreen is a gate's green last run whose runner's summary
+	// counts say it did not run what its last failing run ran (item 7, the
+	// comparison of 10:40 PM, narrow): on the same line, more skipped,
+	// xfailed or deselected or fewer passed and failed; on another line, more
+	// deselected with no fewer passed; never where the green run's total is
+	// larger. It raises no steer fact (oneWayDoor) and maps to no steer kind.
+	RanLessThenGreen IntegrityKind = "ran_less_then_green"
 )
 
-// IntegrityKinds is the closed list in the spec's order.
+// IntegrityKinds is the closed list in the spec's order, then the kinds
+// added after it.
 var IntegrityKinds = []IntegrityKind{
 	TestRemoved, SkipAdded, AssertionsRemoved, SuppressionAdded,
 	GeneratedEdited, TestsOnlyThenGreen, GateWeakened, GateConfigEdited,
-	StoreTouched,
+	StoreTouched, RanLessThenGreen,
 }
 
 // IntegrityEntry is one unresolved check with the marker and the edit that
@@ -502,6 +776,15 @@ type Snapshot struct {
 	RecordGreenAtSeq *int64         `json:"record_green_at_seq"`
 	Subtasks         Subtasks       `json:"subtasks"`
 	Notes            []string       `json:"notes"`
+	// written is the session's uncovered roots at the point (step 1,
+	// rulings 106 and 120), set with RecordGreen by settle and read by it.
+	// Unexported, so verify --json prints what it printed before step 1;
+	// the checkpoint copies it (header).
+	written writtenSet
+	// stop is the Stop's pins (StopPins, card RC-8), set by EvaluateStop and
+	// nil at every other point; the checkpoint copies it (header).
+	// Unexported, as written is.
+	stop *StopPins
 }
 
 // CheckpointMaxBytes bounds a checkpoint record (2.2.10); over it, lists are
@@ -522,6 +805,29 @@ type CheckpointGate struct {
 	LastWriteSeq     *int64 `json:"last_write_seq"`
 	WritesSinceGreen int    `json:"writes_since_green"`
 	UnknownTarget    int    `json:"unknown_target_writes"`
+	// ProjectRoot is the gate's project root where it is not the
+	// checkpoint's own (Checkpoint.ProjectRoot), absent where it is; "" is
+	// a gate that covers every write (covers). A learned gate's root is its
+	// last run's call's Project (gateStates), and a declared or inferred
+	// gate's is the checkpoint's. Record scope v4 withholds every Project
+	// (store.GateDeclaration), so a v4 record gives every gate and the
+	// checkpoint "", and its checkpoint holds the key on no gate.
+	ProjectRoot *string `json:"project_root,omitempty"`
+	// Tree is the gate's tree pin (TreePin, card RC-8) where its last run is
+	// green, the one reading of the files its state rests on, absent on every
+	// other gate and on a record written before the pins.
+	Tree *TreePin `json:"tree,omitempty"`
+}
+
+// RootIn is g's project root in a checkpoint whose own root is root: the
+// ProjectRoot it holds, else root. A checkpoint written before the key holds
+// it on no gate, so RootIn reads each of its gates at root, a gate in
+// another project included.
+func (g *CheckpointGate) RootIn(root string) string {
+	if g.ProjectRoot != nil {
+		return *g.ProjectRoot
+	}
+	return root
 }
 
 // BackgroundRef is one background task of a mapped family still running at
@@ -575,5 +881,72 @@ type Checkpoint struct {
 	Practice            *Practice               `json:"practice"`
 	PracticeOmitted     int                     `json:"practice_omitted"`
 	RecordGreen         bool                    `json:"record_green"`
-	Truncated           bool                    `json:"truncated"`
+	// Written, WrittenOmitted and WrittenUnknown are the snapshot's written
+	// field (step 1; rulings 106 and 120), never cut: the cut measures the
+	// record with them and takes from the lists above. Written is [] where
+	// the field names no root, so a record written before step 1 (the key
+	// absent, nil on decode) is told apart; WrittenUnknown is null for none.
+	Written        []WrittenRoot   `json:"written"`
+	WrittenOmitted int             `json:"written_omitted"`
+	WrittenUnknown *WrittenUnknown `json:"written_unknown"`
+	// Stop is what a Stop read besides the record that its line rests on
+	// (StopPins, card RC-8), never cut, absent at every other point and on a
+	// record written before it, which a replay so tells apart.
+	Stop      *StopPins `json:"stop,omitempty"`
+	Truncated bool      `json:"truncated"`
+}
+
+// StopPins is what the Stop's line rests on besides the record and the
+// gates' tree pins (card RC-8, rulings 4 and 25): Row, the line's row
+// (Summary.Row), which a replay compares with its own before it says it
+// rebuilt that line; Inferred, the inferred gate the Stop judged, nil for
+// none; Indexed, whether the index the Stop read held an entry once it
+// observed the session's runs, which the no-gate row's sentence reads
+// (StopView.Indexed) and a replay does not read.
+type StopPins struct {
+	Row      string       `json:"row"`
+	Inferred *InferredPin `json:"inferred"`
+	Indexed  bool         `json:"indexed"`
+}
+
+// InferredPin is the inferred gate as a Stop judged it: Argv, a keyed digest
+// of its directory and words (InferredDigest), never a word of the command;
+// Learned and Pending, its two bits as the Stop read them from the index and
+// the project's passed file.
+type InferredPin struct {
+	Argv    string `json:"argv_digest"`
+	Learned bool   `json:"learned"`
+	Pending bool   `json:"pending"`
+}
+
+// InferredDigest is the hex HMAC-SHA256 under key, the store's key, of g's
+// directory and each of its words, each followed by a NUL, so no two argvs
+// share an input; "" for a nil gate, no words or no key, which pins nothing.
+// The stream opens with a domain of its own whose first byte is a NUL, as
+// shape.CWDDigest's does: a call's digest opens with its tool's name, which
+// holds no NUL, so no argv digests equal to a call or a directory.
+func InferredDigest(key []byte, g *InferredGate) string {
+	if g == nil || len(g.Argv) == 0 || len(key) == 0 {
+		return ""
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("\x00inferred-argv\x00"))
+	m.Write([]byte(g.Dir))
+	m.Write([]byte{0})
+	for _, w := range g.Argv {
+		m.Write([]byte(w))
+		m.Write([]byte{0})
+	}
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// inferredPin is g's pin under key, nil only for no gate: a gate whose
+// digest pins nothing (no key, no words) keeps a pin with no digest, which a
+// replay reads as a command it cannot show to be the Stop's, never as a Stop
+// that judged none.
+func inferredPin(key []byte, g *InferredGate) *InferredPin {
+	if g == nil {
+		return nil
+	}
+	return &InferredPin{Argv: InferredDigest(key, g), Learned: g.Learned, Pending: g.Pending}
 }

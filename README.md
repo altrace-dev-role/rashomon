@@ -260,22 +260,49 @@ list of what it keeps, word for word as the install screen's full view
 > edit names as the call left it (never its content), where `rashomon status`
 > shows the scope and this build has no setting that leaves these out; how it
 > ended (outcome, exit code, interrupted or not, duration); and the time each
-> hook event first ran in a session. For a test or build line: the runner it ran
-> in and the pipe stage that hid its exit status, each one word from a closed
-> list the binary ships (never a word of the command); for a gate run, or
-> another command whose output holds a line a test runner prints about its run,
-> one closed word that classifies its output (a passing or failing summary, a
-> failure line, an empty run, the exit status the line printed for its runner as
-> pass or fail, or none found), and not the output, which is read in memory; one
-> bit, when true, that says the hook could not read where a shell line started
-> because a leading cd was one it does not read (never the directory it names);
-> in a note's steer line, where the outcome it rests on came from (the exit
-> status or the output's summary); and, when a prompt's preflight finds no spec,
-> one small hint that holds the turn's id and a keyed digest of the directory it
-> looked from, nothing else. At each turn end: the state of each test or build
-> check, a keyed digest of each claim sentence it checks in the agent's final
-> message (never the sentence), and the digest of the project spec
-> (.claude/rashomon/spec.json) whose rules it applied. For each call a project
+> hook event first ran in a session. For the line of a command that builds or
+> checks the project, such as a test, build, lint, type check or scan command,
+> or any target, script or task that make, ninja, Maven, Gradle, npm run, yarn
+> run or pnpm run starts: the runner it ran in and the pipe stage that hid its
+> exit status, each one word from a closed list the binary ships (never a word
+> of the command); for a gate run, or another command whose output holds a line
+> a test runner prints about its run, one closed word that classifies its output
+> (a passing or failing summary, a failure line, an empty run, the exit status
+> the line printed for its runner as pass or fail, or none found), and, where
+> none was found, one closed word for why (the output was not read within its
+> time limit, the output was larger than the 1 MiB that is read, the output
+> could not be read as text, the lines the call printed state a run longer than
+> the call took, the summary says passed and the call printed a failing exit
+> status, or the call was interrupted and every failing line in its output could
+> have been caused by the interruption), and, at record scope v5, the number its
+> summary line printed beside each of the words failed, passed, skipped,
+> deselected, xfailed, xpassed and errors, and no other part of the output,
+> which is read in memory; one bit, when true, that says the hook could not read
+> where a shell line started because a leading cd was one it does not read
+> (never the directory it names); one bit, when true, that says a command of the
+> kinds named above had no cd or pushd step before it on its line, or that each
+> directory such a step named could be entered when the hook looked (never a
+> word of the command, and no path); at record scope v5, for a test or build
+> command run in the foreground that ended with no error, a table of the
+> project's files: for each file a keyed digest of its path with its size and
+> modification time, never a path or a file's content, with the count of folders
+> it could not read and one word for whether the command itself moved a file;
+> for a line where a stage runs after the test or build runner, how many of the
+> paths the line may write that stage names and two bits about writes it does
+> not name, never a path or a word of the command; in a note's steer line, where
+> the outcome it rests on came from (the exit status or the output's summary);
+> and, when a prompt's preflight finds no spec, one small hint that holds the
+> turn's id and a keyed digest of the directory it looked from, nothing else. At
+> each turn end: the state of each command of the kinds named above, a keyed
+> digest of each claim sentence it checks in the agent's final message (never
+> the sentence), the digest of the project spec (.claude/rashomon/spec.json)
+> whose rules it applied, one bit for whether the project's index held any entry
+> at that turn end, and, where no spec names a test command and one is read from
+> the project's files, one keyed digest of that command and the directory it
+> runs in (never a word of either) and two bits: whether the index held an entry
+> for a test before that turn's runs were added to it, and whether the command
+> was read from the names of the project's files alone, with no pass recorded
+> for the project and the index not yet requiring it. For each call a project
 > spec rule matched or was checked against, and each accepted plan checked
 > against the spec's path rules, the rule's id in the clear; for such a plan,
 > three counts of what the check found and keyed digests of the paths it

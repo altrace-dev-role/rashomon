@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/altrace-dev-role/rashomon/internal/gateinfer"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
@@ -13,29 +14,93 @@ import (
 // no test gate at any trust, as the brief's tests line reads it (a spec
 // wins); Learned when idx holds a test family, which drops the line's label
 // and never ends the gate, since a learned family that did not run is never
-// a row (gates.go). nil for none, or with no root.
+// a row (gates.go). A command read from the names of the project's files by
+// a registered language's rule (card PYGATE1) is Pending, which the caller
+// clears where the project's passed file names a pass (clearPassed). nil
+// for none, or with no root.
 func inferredGate(root string, sp *spec.Compiled, idx *verify.ProjectIndex) *verify.InferredGate {
 	if root == "" || sp != nil && slices.ContainsFunc(sp.Gates, func(d spec.Declared) bool { return d.Gate.Kind == "test" }) {
 		return nil
 	}
-	in, ok := gateinfer.Infer(root)
+	in, ok := gateinfer.Infer(root, index.Wire().TestNames()...)
 	if !ok {
 		return nil
 	}
-	g := &verify.InferredGate{Argv: in.Argv, Dir: in.Dir, From: in.From, Declared: in.Declared}
+	g := &verify.InferredGate{Argv: in.Argv, Dir: in.Dir, Pending: in.FromNames, From: in.From, Declared: in.Declared}
 	if idx != nil {
 		g.Learned = slices.ContainsFunc(idx.Entries, func(e verify.IndexEntry) bool { return e.Kind == "test" })
 	}
 	return g
 }
 
-// replayInferred is inferredGate for a replayed Stop (laststop.go). With
-// required, the replayed checkpoint's gates, it is built only where that
-// Stop judged the inferred gate, from the project's files as they are now;
-// with none, there being no checkpoint, by the Stop's rule.
-func replayInferred(root string, sp *spec.Compiled, idx *verify.ProjectIndex, required map[string]bool) *verify.InferredGate {
-	if _, ok := required[verify.InferredGateID]; required != nil && !ok {
-		return nil
+// replayInferred is inferredGate for a replayed Stop (laststop.go), from
+// the project's files as they are now. With required, the replayed
+// checkpoint's gates: where that Stop judged the inferred gate it is not
+// pending, since that Stop judged it; where it judged none it is kept only
+// while pending, and Replayed. A pending gate whose row did not join leaves
+// no gate in the checkpoint, and its line (row 7, or the line marked
+// required after a pass) is that Stop's, so the replay derives it again
+// (card HANDOVER1); a Replayed row never joins. The limit: a checkpoint
+// that judged none because none was read then replays a pending gate read
+// now, which gives at most those lines. With none, there being no
+// checkpoint, by the Stop's rule. named reports a gate read from the names
+// of the project's files (Pending as inferredGate set it, before the
+// checkpoint's word clears it), which the ledger's line reads (F-614-3 (b)).
+func replayInferred(root string, sp *spec.Compiled, idx *verify.ProjectIndex, required map[string]bool) (g *verify.InferredGate, named bool) {
+	g = inferredGate(root, sp, idx)
+	if g == nil || required == nil {
+		return g, g != nil && g.Pending
 	}
-	return inferredGate(root, sp, idx)
+	named = g.Pending
+	if _, ok := required[verify.InferredGateID]; ok {
+		g.Pending = false
+		return g, named
+	}
+	if !g.Pending {
+		return nil, false
+	}
+	g.Replayed = true
+	return g, named
+}
+
+// clearPassed makes g, a pending gate, required where the passed file of
+// the project key under storeRoot names a pass (card PYGATE1): from the
+// Stop after the first pass on, the command is the inferred gate. A file
+// that cannot be read, or no store root or key, leaves it pending.
+func clearPassed(g *verify.InferredGate, storeRoot, key string) {
+	if g != nil && g.Pending && storeRoot != "" && key != "" && verify.HasPassed(verify.PassedPath(storeRoot, key)) {
+		g.Pending = false
+	}
+}
+
+// clearBeside makes g, a pending gate, required where idx requires at nowMS
+// a test family that is the command's own (verify.RequiredBeside, the read
+// the brief's "required" comes from, card ROW7-A): the Stop then judges it
+// as any required inferred gate, so row 7, the line marked required after a
+// pass and the brief read one bit. Its first pass still writes the passed
+// file (joinedPass). No gate, no argv or no key leaves it pending, and so
+// does a nil idx, which requires nothing.
+func clearBeside(g *verify.InferredGate, key []byte, root string, idx *verify.ProjectIndex, nowMS int64) {
+	if g == nil || !g.Pending {
+		return
+	}
+	if b, ok := verify.RequiredBeside(g, key, root, idx, nowMS); ok && b.Own {
+		g.Pending = false
+	}
+}
+
+// joinedPass reports whether snap's inferred gate row holds a pass at or
+// before the point in the gate's own words (GateState.OwnPass): for a gate
+// clearBeside made required, the pass that writes the passed file, as
+// StopView.FirstPass is for a pending one (card ROW7-A). A pass with other
+// arguments writes none (F-614-3 (b)). The row is the one evaluate's
+// pendingRow builds, since a declared gate's row is built from the gate,
+// the candidates and the writes alone. False with no such row.
+func joinedPass(snap *verify.Snapshot) bool {
+	for i := range snap.Gates {
+		if snap.Gates[i].Gate == verify.InferredGateID {
+			return snap.Gates[i].OwnPass()
+		}
+	}
+	return false
 }

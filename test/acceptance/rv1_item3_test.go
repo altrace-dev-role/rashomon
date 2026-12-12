@@ -40,7 +40,7 @@ func TestRV1_3c_DoneNoteNeverNamesAFramedTurn(t *testing.T) {
 	t.Run("control_typed_after_frame", func(t *testing.T) {
 		e := newSteerEnv(t)
 		e.flaggedStop(t)
-		res, out := e.prompt(e.cwd, rv3Bare("rebase onto main")+"\n\nand check the tests first", "prompt-2")
+		res, out := e.prompt(callsCWD, rv3Bare("rebase onto main")+"\n\nand check the tests first", "prompt-2")
 		if res.exitCode != 0 {
 			t.Fatalf("prompt-2: exit %d, stderr %q", res.exitCode, res.stderr)
 		}
@@ -53,7 +53,7 @@ func TestRV1_3c_DoneNoteNeverNamesAFramedTurn(t *testing.T) {
 	t.Run("framed_then_typed", func(t *testing.T) {
 		e := newSteerEnv(t)
 		e.flaggedStop(t)
-		res, out := e.prompt(e.cwd, rv3Bare("rebase onto main and run the tests"), "prompt-2")
+		res, out := e.prompt(callsCWD, rv3Bare("rebase onto main and run the tests"), "prompt-2")
 		if res.exitCode != 0 {
 			t.Fatalf("prompt-2: exit %d, stderr %q", res.exitCode, res.stderr)
 		}
@@ -68,7 +68,7 @@ func TestRV1_3c_DoneNoteNeverNamesAFramedTurn(t *testing.T) {
 
 		// The framed turn: one call of its own and its own Stop, no claim.
 		e.turnCall(t, "prompt-2", "toolu_test_p2", goTestRun("ok"))
-		e.recapLine(stopEvent("Stop", "Ran the tests for the other session.", e.cwd))
+		e.recapLine(stopEvent("Stop", "Ran the tests for the other session.", callsCWD))
 
 		out3 := noteOf(t, e, "prompt-3")
 		ctx := out3.HookSpecificOutput.AdditionalContext

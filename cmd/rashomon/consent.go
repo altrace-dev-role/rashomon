@@ -149,7 +149,7 @@ func consentAppendError(root string, err error) error {
 	case errors.Is(err, consent.ErrScopeMarker):
 		return fmt.Errorf("%s: %s holds the record, but %w; recording keeps the v4 shape until it is", stepConsent, consent.Path(root), err)
 	case errors.Is(err, consent.ErrSteerMarker):
-		return fmt.Errorf("%s: %s holds the record, but %w; notes reach the agent as flags until it is", stepConsent, consent.Path(root), err)
+		return fmt.Errorf("%s: %s holds the record, but %w; notes are shown to you as flags, not sent to the agent, until it is", stepConsent, consent.Path(root), err)
 	case errors.Is(err, consent.ErrSessionContentMarker):
 		return fmt.Errorf("%s: %s holds the record, but %w; the session's content is not kept until it is", stepConsent, consent.Path(root), err)
 	}

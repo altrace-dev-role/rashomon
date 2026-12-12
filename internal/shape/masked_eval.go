@@ -9,8 +9,33 @@ import "strings"
 // operator inside a word and a word this tokenizer split where the shell may
 // not are marked, so that only the same tokens are the same runner.
 func (p *lineParser) runnerWords(i, end int) string {
+	return p.markedWords(i, end, i)
+}
+
+// workKey is the key a line's runner groups are kept by: the runner's list,
+// its row's name as sameWork reads it, and the words after the row's words,
+// marked as runnerWords marks them. Two runs whose words differ only before
+// their arguments -- a launcher (`uv run --with pytest pytest X`), the
+// interpreter's -m form (`python3 -m pytest X`), a leading flag -- are one
+// runner: the abstract run gives them one outcome, as it gives the runs of
+// the same words, so `(uv run pytest X || python3 -m pytest X) | tail` is a
+// runner whose status tail hides, not two runners of which one is never
+// reached. Arguments that differ are runners that differ.
+func (p *lineParser) workKey(list, name string, from, end int) string {
+	for _, w := range sameWork {
+		if w[0] == name {
+			name = w[1]
+		}
+	}
+	return list + "\x00" + name + "\x00\x00" + p.markedWords(from, end, from-1)
+}
+
+// markedWords is the words of toks[from:end], redirections left out, joined
+// by NUL, each marked: a separator, an opaque word, and a word glued to the
+// one before it where it stands after toks[first].
+func (p *lineParser) markedWords(from, end, first int) string {
 	var words []string
-	for _, j := range p.words(i, end) {
+	for _, j := range p.words(from, end) {
 		t := p.toks[j]
 		w := t.text
 		if t.meta {
@@ -19,7 +44,7 @@ func (p *lineParser) runnerWords(i, end int) string {
 		if t.opaque {
 			w = "\x02" + w
 		}
-		if t.glued && j > i {
+		if t.glued && j > first {
 			w = "\x03" + w
 		}
 		words = append(words, w)

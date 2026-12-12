@@ -369,6 +369,14 @@ func TestRS1u_GateNullsEveryContentFieldOnlyBelowV5(t *testing.T) {
 		if sha, _ := at(wire(t, x), "content_sha256"); (sha == nil) != (scope != RecordScopeV5) {
 			t.Errorf("execution at %q: content_sha256 = %v", scope, sha)
 		}
+		// Nor do the check by file state's three keys (TREEGATE1) and the
+		// summary's counts, a number the runner printed (STORE-SCHEMA11).
+		xm := wire(t, x)
+		for _, k := range []string{"tree_state", "call_state", "tree_skipped", "gate_counts"} {
+			if v, _ := at(xm, k); (v == nil) != (scope != RecordScopeV5) {
+				t.Errorf("execution at %q: %s = %v", scope, k, v)
+			}
+		}
 	}
 }
 

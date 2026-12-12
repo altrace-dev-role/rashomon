@@ -242,9 +242,13 @@ func resolverFor(name string, c Config) (lang.Resolver, error) {
 	return nil, fmt.Errorf("graph: unit lang %q is not %s or %s", name, gopg.Lang, pylite.Lang)
 }
 
-// python is the Python resolver the configuration's Python units declare.
+// python is the Python resolver the configuration's Python units declare:
+// the units, and each top-level module name with the path of every unit
+// that owns it, once each and in configuration order (Owners), so an
+// import resolves within the importing file's project before any other.
+// Modules still names one unit per name, the last, as it did.
 func python(c Config) pylite.Resolver {
-	r := pylite.Resolver{Modules: map[string]string{}}
+	r := pylite.Resolver{Modules: map[string]string{}, Owners: map[string][]string{}}
 	for _, u := range c.Units {
 		if u.Lang != pylite.Lang {
 			continue
@@ -252,6 +256,9 @@ func python(c Config) pylite.Resolver {
 		r.Units = append(r.Units, pylite.Unit{Path: u.Path, ModRoot: u.ModRoot})
 		for _, m := range u.Modules {
 			r.Modules[m] = u.Path
+			if !slices.Contains(r.Owners[m], u.Path) {
+				r.Owners[m] = append(r.Owners[m], u.Path)
+			}
 		}
 	}
 	return r
@@ -299,7 +306,9 @@ func Wire() *lang.Registry {
 		case err != nil:
 			return nil, refusal(ConfigFile, fmt.Errorf("%s: %w", ConfigFile, err))
 		}
-		return python(c), nil
+		res := python(c)
+		res.IsModule = pylite.ModuleUnder(root, res)
+		return res, nil
 	})
 	return &reg
 }

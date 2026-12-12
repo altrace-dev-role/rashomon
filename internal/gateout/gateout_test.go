@@ -12,7 +12,6 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
 func TestGO1_GoTestOkIsSummaryPass(t *testing.T) {
@@ -54,7 +53,9 @@ func TestGO6_CargoResult(t *testing.T) {
 
 func TestGO7_Delegates(t *testing.T) {
 	for _, tc := range []struct{ program, output, kind, parser string }{
-		{"make", "ok\tpkg\t0.01s", "summary_pass", "go"},
+		// go's package line as go prints it, its time "%.3fs" (33b53a3b): in a
+		// delegate's output go's pass is that whole line (8dd864c4).
+		{"make", "ok\tpkg\t0.010s", "summary_pass", "go"},
 		{"npm", "Tests: 4 passed, 4 total", "summary_pass", "jest"},
 		// vitest 1.6.1's summary lines as recorded (testdata/wr1/vitest-*.stdout):
 		// a delegate's output counts vitest's lines where vitest signed it (D3).
@@ -107,6 +108,7 @@ var tablePins = map[int]string{
 	12: "e92aa6a92377227eb9310bc8b28a7ae30af094d7709645085f2e48ebd917f596",
 	13: "e92aa6a92377227eb9310bc8b28a7ae30af094d7709645085f2e48ebd917f596", // shape.RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c); the tables are unchanged
 	14: "e92aa6a92377227eb9310bc8b28a7ae30af094d7709645085f2e48ebd917f596", // shape.RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place (inPlaceEditors, RH-11); the tables are unchanged
+	20: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 20 makes tox and nox delegate rows (1f1cc613), and seven later commits changed tables.go under 20 with no bump (6fb6180b to 3b1ebeb9); 15 to 19 were bumped with no pin row; none of these is in a release
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -119,7 +121,7 @@ func TestGO10_TablesPinned(t *testing.T) {
 		t.Fatalf("table digest %s at RulesVersion %d, want %s: a table change takes a new RulesVersion and pin", got, shape.RulesVersion, pin)
 	}
 	for _, row := range tables() {
-		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig} {
+		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass} {
 			for _, pattern := range group {
 				if _, reason, _ := spec.CheckRegex(pattern.String()); reason != "" {
 					t.Errorf("%s pattern %q rejected: %s", row.program, pattern, reason)
@@ -225,7 +227,7 @@ func BenchmarkClassify(b *testing.B) {
 	})
 }
 
-func want(t *testing.T, got store.GateOutput, kind, parser string, reason *string) {
+func want(t *testing.T, got Output, kind, parser string, reason *string) {
 	t.Helper()
 	if got.Kind != kind || got.Parser != parser || !sameStringPointer(got.Reason, reason) {
 		t.Fatalf("got %+v, want kind=%s parser=%s reason=%v", got, kind, parser, reason)
@@ -236,7 +238,7 @@ func tableDigest() string {
 	h := sha256.New()
 	for _, row := range tables() {
 		fmt.Fprintf(h, "%s\x00%t\x00", row.program, row.delegate)
-		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig} {
+		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass} {
 			for _, pattern := range group {
 				fmt.Fprintf(h, "%s\x00", pattern.String())
 			}
@@ -353,20 +355,22 @@ func TestMO1_EveryRunnerHasASummaryForm(t *testing.T) {
 // TestMO1_ADelegatedFailureMarkerIsSummaryFail: make, npm, yarn and pnpm run
 // other runners, so a step's pass line is no verdict on the run. Each one's
 // own failure marker decides, and fail outranks the pass line before it.
-// Break: drop a row's fail pattern and its run reads summary_pass.
+// go's package lines are as go prints them, the time "%.3fs" (33b53a3b),
+// so each is go's pass in make's output (8dd864c4). Break: drop a row's
+// fail pattern and its run reads summary_pass.
 func TestMO1_ADelegatedFailureMarkerIsSummaryFail(t *testing.T) {
 	for _, tc := range []struct{ name, program, output, kind string }{
 		{"make after pytest", "make", "== 5 passed in 1s ==\nerror: lint failed\nmake: *** [lint] Error 2", "summary_fail"},
-		{"make after go test", "make", "ok  \tx/a\t0.1s\nmake: *** [vet] Error 1", "summary_fail"},
+		{"make after go test", "make", "ok  \tx/a\t0.100s\nmake: *** [vet] Error 1", "summary_fail"},
 		{"npm after jest", "npm", "Tests: 5 passed, 5 total\nnpm ERR! code ELIFECYCLE\nnpm ERR! errno 1", "summary_fail"},
-		{"recursive make", "make", "ok  \tx/a\t0.1s\nmake[2]: *** [sub] Error 1", "summary_fail"},
+		{"recursive make", "make", "ok  \tx/a\t0.100s\nmake[2]: *** [sub] Error 1", "summary_fail"},
 		{"npm error", "npm", "Tests: 5 passed, 5 total\nnpm error code 1", "summary_fail"},
 		{"npm lifecycle alone", "npm", "Tests: 5 passed, 5 total\nELIFECYCLE  Command failed.", "summary_fail"},
 		{"yarn", "yarn", "Tests 5 passed (5)\nerror Command failed with exit code 1.", "summary_fail"},
 		{"pnpm", "pnpm", "Tests 5 passed (5)\nERR_PNPM_RECURSIVE_RUN_FIRST_FAIL x", "summary_fail"},
 		{"make running npm", "make", "Tests: 5 passed, 5 total\nnpm ERR! code ELIFECYCLE", "summary_fail"},
-		{"a clean make test | tail", "make", "ok  \tx/a\t0.1s\nok  \tx/b\t0.2s", "summary_pass"},
-		{"a make line that is not a failure", "make", "ok  \tx/a\t0.1s\nmake: Nothing to be done for 'x'.", "summary_pass"},
+		{"a clean make test | tail", "make", "ok  \tx/a\t0.100s\nok  \tx/b\t0.200s", "summary_pass"},
+		{"a make line that is not a failure", "make", "ok  \tx/a\t0.100s\nmake: Nothing to be done for 'x'.", "summary_pass"},
 	} {
 		got := Classify("test", tc.program, []byte(tc.output))
 		if got.Kind != tc.kind {

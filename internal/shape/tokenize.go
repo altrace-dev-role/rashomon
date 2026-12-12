@@ -260,6 +260,84 @@ func tokenizeList(s string) ([]token, error) {
 	return bounded(lex(joinLines(s, true), true, true))
 }
 
+// listReading is one line's tokenizeList reading, made the first time a walk
+// asks for it and shared by every later walk of the same line (card RES29):
+// the python body, the masked-status parser, the after_run of a line it
+// refuses and the launch rule, so Derive lexes a line three times whichever
+// of them run. No walk writes into the tokens, so sharing them changes no
+// reading.
+//
+// The readings one call makes are one set, keyed by the line (card RES29b):
+// a walk that meets another line, the line a shell's -c runs, asks the
+// reading it holds for that line's (of), so the launch rule, the after_run
+// and the targets of a -c line read it once between them, as the call's own
+// line is read once. The set is made by the first such ask and lives as long
+// as the call's readings do; nothing outside the call holds it.
+type listReading struct {
+	cmd  string
+	set  map[string]*listReading
+	done bool
+	toks []token
+	err  error
+	// py is keptPython(cmd), read once (pyDone).
+	py, pyDone bool
+}
+
+// keptLines is how many lines a set keeps besides the call's own: the first
+// asked for. A line past them is handed a reading the set does not keep; the
+// next walk that asks reads it again, and it is garbage once its walk ends,
+// as every -c line's reading was before the set. The token bound is per
+// reading, so a set that kept every line would hold every -c line of a call
+// at once: 62 distinct -c lines each just under maxTokens are about 4.1
+// million tokens alive together, where a walk holds one line's. Kept to
+// keptLines, what the set holds past the call's own reading does not grow
+// with the lines its walks meet. One is the smallest count at which a call
+// of one -c line reads each of its two lines once
+// (TestRES29_DeriveReadsAShellsCLineOnce).
+const keptLines = 1
+
+// tokens is tokenizeList(r.cmd), read once.
+func (r *listReading) tokens() ([]token, error) {
+	if !r.done {
+		r.toks, r.err = tokenizeList(r.cmd)
+		r.done = true
+	}
+	return r.toks, r.err
+}
+
+// python is keptPython(r.cmd), read once: the launch rule, the after_run and
+// the masked status each ask it of the same line, and each used to lex the
+// line again. deriveCut sets it for the call's own line from the program
+// search it has already made, so a line that holds the word python costs no
+// lex of its own (TestRES29_APythonLineCostsNoMoreThanItsMisspelling).
+func (r *listReading) python() bool {
+	if !r.pyDone {
+		r.py, r.pyDone = keptPython(r.cmd, "", false), true
+	}
+	return r.py
+}
+
+// of is line's reading in r's set: r itself for r's own line, otherwise the
+// one an earlier walk asked for, or a new one, which the set keeps while it
+// holds fewer than keptLines lines besides the call's own. Making it reads
+// nothing; its tokens are read when a walk first asks for them.
+func (r *listReading) of(line string) *listReading {
+	if line == r.cmd {
+		return r
+	}
+	if r.set == nil {
+		r.set = map[string]*listReading{r.cmd: r}
+	}
+	o, ok := r.set[line]
+	if !ok {
+		o = &listReading{cmd: line, set: r.set}
+		if len(r.set) < 1+keptLines {
+			r.set[line] = o
+		}
+	}
+	return o
+}
+
 // lex is tokenizeShape and tokenizeProgram; program selects the second's
 // reading of $'...', and its errUncertain stops:
 //

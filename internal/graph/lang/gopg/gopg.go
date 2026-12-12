@@ -23,6 +23,10 @@ import (
 // Lang is the language namespace gopg writes under.
 const Lang = "go"
 
+// Name is the language's name in a line printed to the person (lang.Named);
+// Lang stays the key of every record, file name and marker.
+const Name = "Go"
+
 // mayCallConf is the confidence of a may_call edge: a class-hierarchy
 // possibility, never a certainty (the store never marks MayCall certain).
 const mayCallConf = 0.5
@@ -40,9 +44,19 @@ type Resolver struct {
 // Lang is "go".
 func (Resolver) Lang() string { return Lang }
 
+// Name is "Go".
+func (Resolver) Name() string { return Name }
+
 // SessionKept is true: the consent text names Go files among what a yes
 // keeps of a session's edits (lang.Kept).
 func (Resolver) SessionKept() bool { return true }
+
+// InterruptTraceParser is "go", the parser word of the go test row's read:
+// go ends a test binary or a build that a signal stopped with the package
+// FAIL line of a failing run, bare, "[build failed]" or "[setup failed]"
+// (lang.InterruptTracer). The word is the gate_output parser's, which is the
+// row's program and no language key, though the two read alike.
+func (Resolver) InterruptTraceParser() string { return "go" }
 
 // Claims is every .go file.
 func (Resolver) Claims(_, rel string) bool { return strings.HasSuffix(rel, ".go") }

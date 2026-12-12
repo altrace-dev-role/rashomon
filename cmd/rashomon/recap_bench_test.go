@@ -90,6 +90,27 @@ func benchRecapInput(tb testing.TB, installID string, pending bool) ([]string, [
 	return []string{install.Marker, installID}, benchStopPayload(tb)
 }
 
+// benchQuietMessage is a final message that says what changed and makes no
+// claim the scan reads as strict: no done, no ready, no test that passes. Set
+// against the generated turn's failed calls it leaves the done flag quiet
+// (recap.doneRead); payload.FinalMessage does not.
+const benchQuietMessage = "Open now checks the key length before it returns the key, and the new test covers a short key."
+
+// benchQuietStop is benchRecapInput's Stop with benchQuietMessage as the final
+// message. The preflight and lesson rows put a Stop on the turn with it: a
+// flag the next prompt takes becomes the done note, which ranks above the
+// preflight note (85 over 72) and one prompt carries one note, so the row
+// would measure the done note and not the path it names. benchStopPayload
+// stays as it is for the digest rows and the tests that read the flag.
+func benchQuietStop(tb testing.TB, installID string) ([]string, []byte) {
+	tb.Helper()
+	return []string{install.Marker, installID}, benchJSON(tb, struct {
+		benchHead
+		StopHookActive       bool   `json:"stop_hook_active"`
+		LastAssistantMessage string `json:"last_assistant_message"`
+	}{newBenchHead("Stop"), false, benchQuietMessage})
+}
+
 // benchRecap runs recap on a session of calls, generated before the timer
 // starts. recap.json is removed before every call, so each is the turn's
 // first: a second Stop for the same turn prints nothing (H-101), and pending
@@ -196,7 +217,7 @@ func benchRecapPreflight(b *testing.B, stopped bool) {
 		}
 	}
 	if stopped {
-		stopArgs, stopInput := benchRecapInput(b, installID, false)
+		stopArgs, stopInput := benchQuietStop(b, installID)
 		var stopOut benchSink
 		if code := cmdRecap(stopArgs, bytes.NewReader(stopInput), &stopOut, &stopOut); code != exitOK || stopOut.writes != 1 {
 			b.Fatalf("the Stop that claims the turn: exit %d, %d writes", code, stopOut.writes)
@@ -302,7 +323,7 @@ func benchRecapLessons(b *testing.B, n int, caps bool) {
 	if caps {
 		benchPadLearnState(b, root, project)
 	}
-	stopArgs, stopInput := benchRecapInput(b, installID, false)
+	stopArgs, stopInput := benchQuietStop(b, installID)
 	var stopOut benchSink
 	if code := cmdRecap(stopArgs, bytes.NewReader(stopInput), &stopOut, &stopOut); code != exitOK || stopOut.writes != 1 {
 		b.Fatalf("the Stop that claims the turn: exit %d, %d writes", code, stopOut.writes)

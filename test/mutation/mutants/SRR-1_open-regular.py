@@ -10,7 +10,7 @@ RR = "TestSRR1_OpenRefusesWhatIsNotARegularFile|TestSRR1_OpenRefusesANamedPipeAt
 m("SRR-1 a named pipe opens as a regular file", "internal/regfile/regfile.go",
   "\tif err == nil && !fi.Mode().IsRegular() {\n", "\tif err == nil && fi == nil {\n", RR)
 m("SRR-1 the open waits on a named pipe for a writer", "internal/regfile/regfile.go",
-  "os.O_RDONLY|syscall.O_NONBLOCK, 0)", "os.O_RDONLY|syscall.O_NONBLOCK&0, 0)", RR)
+  "os.O_RDONLY|syscall.O_NONBLOCK|extra, 0)", "os.O_RDONLY|syscall.O_NONBLOCK&0|extra, 0)", RR)
 m("SRR-1 ReadConfig opens a named pipe and waits", "internal/store/config.go",
   "\tf, err := regfile.Open(filepath.Join(root, FileConfig))\n",
   # The import stays used, so the break builds (QA-1: BUILD BROKEN at 811656e0).

@@ -240,13 +240,48 @@ func uncovered(platform, conflict []token.Pos) []token.Pos {
 	return out
 }
 
+// stopFailureBodies is the body of each if in body on !x.Speaks: the line of
+// a Stop that does not speak (StopFailure).
+func stopFailureBodies(body *ast.BlockStmt) []*ast.BlockStmt {
+	var out []*ast.BlockStmt
+	ast.Inspect(body, func(n ast.Node) bool {
+		stmt, ok := n.(*ast.IfStmt)
+		if !ok {
+			return true
+		}
+		negation, ok := stmt.Cond.(*ast.UnaryExpr)
+		if !ok || negation.Op != token.NOT {
+			return true
+		}
+		if sel, ok := negation.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "Speaks" {
+			out = append(out, stmt.Body)
+		}
+		return true
+	})
+	return out
+}
+
+// inBodies is whether at lies in one of bodies.
+func inBodies(at token.Pos, bodies []*ast.BlockStmt) bool {
+	for _, b := range bodies {
+		if b.Pos() <= at && at < b.End() {
+			return true
+		}
+	}
+	return false
+}
+
 // TestStop_EveryPlatformComposerCarriesConflicts (B3): every function of
 // internal/recap and cmd/rashomon, non-test, whose body calls platformLines or
 // PlatformLines also calls conflictLines or ConflictLines after it in source
 // order, so a fifth composer that forgets them fails. The wrappers that
-// define the names are not composers.
+// define the names are not composers. A call in the body of an if on
+// !x.Speaks is the StopFailure line, which carries no conflict lines, as 1.0's
+// stopLineWith returned before its conflict pass where the Stop does not
+// speak (W-M2.4); EndLine's (2bf9a334) is the one such call, so a second is
+// read before it passes.
 func TestStop_EveryPlatformComposerCarriesConflicts(t *testing.T) {
-	var found []string
+	var found, exempt []string
 	for _, dir := range []string{"../../internal/recap", "."} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(files) == 0 {
@@ -280,7 +315,12 @@ func TestStop_EveryPlatformComposerCarriesConflicts(t *testing.T) {
 					continue
 				}
 				found = append(found, filepath.Base(f)+":"+fname)
+				silent := stopFailureBodies(fn.Body)
 				for _, at := range uncovered(platform, conflict) {
+					if inBodies(at, silent) {
+						exempt = append(exempt, filepath.Base(f)+":"+fname)
+						continue
+					}
 					t.Errorf("%s:%s calls the platform lines at %s and no conflict lines after", filepath.Base(f), fname, fset.Position(at))
 				}
 			}
@@ -290,5 +330,8 @@ func TestStop_EveryPlatformComposerCarriesConflicts(t *testing.T) {
 	t.Logf("composers found: %v", found)
 	if len(found) < 3 {
 		t.Errorf("found %v, want ValueLine, DoneFlag and recapTurn at least", found)
+	}
+	if !slices.Equal(exempt, []string{"endline.go:EndLine"}) {
+		t.Errorf("platform lines with no conflict lines on a Stop that does not speak: %v, want endline.go:EndLine alone", exempt)
 	}
 }

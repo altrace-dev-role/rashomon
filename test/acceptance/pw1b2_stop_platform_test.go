@@ -15,8 +15,6 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
-
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
 )
 
 // pw1b2Files is h156Files with two more packages, each with a test file,
@@ -223,16 +221,7 @@ func TestPW1b2_TheDoneFlagNamesThePackageToo(t *testing.T) {
 // it, to the person and then, at the next prompt, to the agent (step 3).
 // Break: wire the read without the words.
 func TestPW1b2_TheReadIsDisclosed(t *testing.T) {
-	inv, err := disclose.Default()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var text string
-	for _, p := range inv.Paragraphs {
-		if strings.Contains(p.Text, ".pgraph") {
-			text = p.Text
-		}
-	}
+	text := pgraphParagraph(t)
 	for _, w := range []string{"At the end of each reply rashomon reads .pgraph", "go test", "tells you", "your next prompt's note tells the agent the same"} {
 		if !strings.Contains(text, w) {
 			t.Errorf("the full screen's pgraph paragraph does not say %q:\n%s", w, text)

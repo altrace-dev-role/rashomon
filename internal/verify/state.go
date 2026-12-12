@@ -91,10 +91,12 @@ const (
 	WritesAfterGreen      Reason = "writes_after_green"
 	WriteDuringRun        Reason = "write_during_run"
 	StaleForeign          Reason = "stale_foreign" // the green run's tree moved with no write of the session's (P5A)
+	TreeChangedReason     Reason = "tree_changed"  // a listed file moved after the green last run, by the check by file state (item 10)
 	NeverRunAfterWrite    Reason = "never_run_after_write"
 	BackgroundLaunch      Reason = "background_launch"
 	OrderUnknown          Reason = "order_unknown"
 	OutcomeUnknown        Reason = "outcome_unknown"
+	InterruptTrace        Reason = "interrupt_trace" // an interrupted run whose only failing lines the interruption could have caused (T88)
 	RecordingIncomplete   Reason = "recording_incomplete"
 	Budget                Reason = "budget"
 	OK                    Reason = "ok"
@@ -105,7 +107,7 @@ var Reasons = []Reason{
 	FailedExit, FailedOutput,
 	MaskedWithSuccessLine, MaskedNoSuccessLine, MaskedUnattributable,
 	EmptyRun, PartialAfterRed, PartialOnly,
-	RedThenWrites, MaskedThenWrites, WritesAfterGreen, WriteDuringRun, StaleForeign, NeverRunAfterWrite,
-	BackgroundLaunch, OrderUnknown, OutcomeUnknown, RecordingIncomplete,
+	RedThenWrites, MaskedThenWrites, WritesAfterGreen, WriteDuringRun, StaleForeign, TreeChangedReason, NeverRunAfterWrite,
+	BackgroundLaunch, OrderUnknown, OutcomeUnknown, InterruptTrace, RecordingIncomplete,
 	Budget, OK,
 }

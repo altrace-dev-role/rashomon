@@ -402,7 +402,9 @@ func buildTestRuns(run *store.Run, executed map[string][]store.Execution, denied
 			}
 			continue
 		}
-		if d.Shape.VerbClass != shape.VerbTest {
+		// A kept read (run.ReadKept, MaskingAsRan) is counted as the same
+		// line with no echo is: a test call, by its exit status.
+		if d.Shape.VerbClass != shape.VerbTest && !run.ReadKept[d.ToolUseID] {
 			countWrapped(out, d, executed, denied)
 			continue
 		}
@@ -420,11 +422,13 @@ func buildTestRuns(run *store.Run, executed map[string][]store.Execution, denied
 
 // countWrapped counts d in out where it is a wrapped run (TestRuns.Wrapped):
 // a call shape.WrapperRun names, whose outcome record's gate_output a runner's
-// row read, summary_fail or summary_pass on a call that ended ok.
+// row read, summary_fail or summary_pass on a call that ended ok. A summary_fail
+// also counts on a call that failed, and on one a signal ended (testOutcome
+// reads that as failed, row T88).
 func countWrapped(out *TestRuns, d store.Declaration, executed map[string][]store.Execution, denied map[string]bool) {
 	rec := outcomeRecord(executed[d.ToolUseID])
 	if rec == nil || rec.GateOutput == nil || !gateout.Runner(rec.GateOutput.Parser) ||
-		!shape.WrapperRun(d.ToolName, shape.RecordedLaunch(d.Shape.Program, d.Launch, d.SchemaVersion >= store.LaunchSchemaVersion),
+		!shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(&d, rec.GateOutput),
 			d.Shape.RunnerDigest, d.Shape.StatusMasked, d.Shape.VerbClass) {
 		return
 	}
@@ -445,25 +449,62 @@ func countWrapped(out *TestRuns, d store.Declaration, executed map[string][]stor
 // reader of it asks.
 const outcomeTimedOut = "timed out"
 
+// outcomeNoExitStatus is testOutcome's word for a run whose call failed with
+// no exit code on the record. Never rendered, as outcomeTimedOut is not.
+const outcomeNoExitStatus = "no exit status"
+
 // testOutcome is the timeline's outcome for d (timelineOutcome over its
-// outcomeRecord: failed when any of its records failed), with one more case
-// that is no result: a call whose program is timeout, and which failed with
-// exit code 124. That is timeout's own status when the duration ran out, not
-// the runner's -- the tests were stopped, not failed -- and a runner that
-// exits 124 itself cannot be told apart from it behind timeout, so neither is
-// read as a result. The same code from a run with no timeout prefix is the
-// runner's, and a failure.
+// outcomeRecord: failed when any of its records failed), with two more cases
+// that are no result, both where something other than the program ended the
+// run, as verify's stopsRun reads it (rows T83 and T86, rulings 146 and 147):
+//
+//   - a call whose program is timeout, and which failed with exit code 124.
+//     That is timeout's own status when the duration ran out, not the
+//     runner's -- the tests were stopped, not failed -- and a runner that
+//     exits 124 itself cannot be told apart from it behind timeout, so
+//     neither is read as a result. The same code from a run with no timeout
+//     prefix is the runner's, and a failure;
+//   - a call that failed with no exit code: the harness or a person ended it,
+//     and the record holds no status of the program's.
+//
+// In both, the run is failed again where its output holds the runner's own
+// failing words (runnersFailingWords), as verify's failedByWord keeps a red.
+// The timeline's word for the call stays failed: it speaks of the call.
+//
+// One case goes the other way (row T88, ruling 153 item 4): a call a signal
+// ended, whose record holds a runner's failing summary. The hook keeps that
+// read only where the run itself printed a verdict (gateout.Trace is the one it
+// drops: a go test whose text is the signal and a package FAIL line), so the
+// summary on an interrupted record is a run that finished red and was then
+// interrupted. It counts as failed. The timeline's word for the call stays
+// interrupted, as timelineOutcome gives it. A record written before the hook
+// read the trace holds the same summary for a trace alone, and counts the same.
 func testOutcome(d store.Declaration, executed map[string][]store.Execution, denied map[string]bool) string {
 	rec := outcomeRecord(executed[d.ToolUseID])
 	o := timelineOutcome(d.ToolUseID, rec, executed, denied)
-	if o != store.ExecFailed || d.Shape.Program == nil || *d.Shape.Program != "timeout" {
+	if o == store.ExecInterrupted && rec != nil && rec.GateOutput != nil && rec.GateOutput.Kind == "summary_fail" {
+		return store.ExecFailed
+	}
+	if o != store.ExecFailed || rec == nil || runnersFailingWords(rec) {
 		return o
 	}
 	// The exit code of the record the outcome was read from.
-	if c := rec.ExitCode; c != nil && *c == timeoutFired {
+	switch c := rec.ExitCode; {
+	case c == nil:
+		return outcomeNoExitStatus
+	case *c == timeoutFired && d.Shape.Program != nil && *d.Shape.Program == "timeout":
 		return outcomeTimedOut
 	}
 	return o
+}
+
+// runnersFailingWords reports a failed call whose output says it failed in
+// the runner's own words: a failing summary or a fail line. verify's
+// failedByWord also counts a printed failing status, but only where the
+// status was read from the line (verify.readsPrinted), which needs a call
+// that ended ok; on a failed call it never holds, so it is not read here.
+func runnersFailingWords(rec *store.Execution) bool {
+	return rec.GateOutput != nil && (rec.GateOutput.Kind == "summary_fail" || rec.GateOutput.Kind == "fail_line")
 }
 
 // timeoutFired is the exit status timeout(1) gives when the duration ran out

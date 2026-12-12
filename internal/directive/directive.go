@@ -20,15 +20,22 @@ type Directive struct {
 	// earlier directive.
 	Kind string
 	// Said is the person's words, verbatim: the clause that states the
-	// directive, a substring of one typed prompt, at most slot.MaxSaidBytes
-	// (240) bytes, never a paraphrase.
+	// directive, a substring of one typed prompt, never a paraphrase. A
+	// clause over slot.MaxSaidBytes (240) bytes, or one the line law refuses,
+	// is still returned, and the briefing counts it withheld.
 	Said string
 	// Line is the number of the transcript line the words are on, counted
 	// from 1, as LastBoundary counts.
 	Line int
+	// At is the clause's place among the clauses of its typed line, counted
+	// from 0: the directives typed in one prompt share a Line.
+	At int
 	// Restates is the Line of the earlier directive a correction restates,
 	// 0 when it restates none.
 	Restates int
+	// RestatesAt is the At of the directive a correction restates, beside
+	// Restates.
+	RestatesAt int
 }
 
 // Read is row DIRECTIVE-KEEP1's contract: every directive that stands in the
@@ -37,7 +44,8 @@ type Directive struct {
 // scheduled prompt and not a tool result), with each correction's Restates
 // naming the directive it says again. A transcript over capBytes is not read.
 // It reads through jsonscan and decodes nothing (RES-5), and keeps nothing.
-// Until the row's body lands it returns none, and the briefing says nothing.
+// Its body is ReadAt; until the start reads through ReadAt, Read returns
+// none, and the briefing says nothing.
 func Read(transcriptPath string, capBytes int64) ([]Directive, error) {
 	return nil, nil
 }

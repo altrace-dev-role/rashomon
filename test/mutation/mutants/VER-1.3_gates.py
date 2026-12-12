@@ -20,8 +20,8 @@ m("VER-1.3 the green row is dropped", G,
 
 # Row order and each row's terms.
 m("VER-1.3 masked ranks below failed", G,
-  '\t{lastMasked, MaskedInconclusive, maskedReason},\n\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n\t{lastFailed, Red, redReason},\n',
-  '\t{lastFailed, Red, redReason},\n\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n\t{lastMasked, MaskedInconclusive, maskedReason},\n', "TestVER16_")
+  '\t{lastMasked, MaskedInconclusive, maskedReason},\n\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n\t{lastInterruptTrace, Unknown, func(*fam) Reason { return InterruptTrace }},\n\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n',
+  '\t{lastFailed, Red, redReason},\n\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n\t{lastInterruptTrace, Unknown, func(*fam) Reason { return InterruptTrace }},\n\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastMasked, MaskedInconclusive, maskedReason},\n', "TestVER16_")
 m("VER-1.3 a hidden build status is not masked", G,
   ' || *r.Masked == shape.MaskedBuild)', ')', "TestVER13_")
 m("VER-1.3 an interrupt with a code is not red", G,
@@ -37,7 +37,10 @@ m("VER-1.3 a red with writes after it ignores them", G,
 m("VER-1.3 a write before the red is a write after it", G,
   '\t\tif w.Seq > f.last.Seq {\n\t\t\treturn RedThenWrites\n', '\t\tif w.Seq > 0 {\n\t\t\treturn RedThenWrites\n', "TestVER12b_")
 m("VER-1.3 a red is never by output alone", G,
-  '\tif f.last.Wrapped || !failedByExit(f.last) {\n\t\treturn FailedOutput\n\t}\n', '', "TestVER12_")
+  '\tif f.last.Wrapped || !failedByExit(f.last) || f.last.MaskedByBits.stopped() {\n\t\treturn FailedOutput\n\t}\n', '', "TestVER12_")
+# Row T86 case 5: a run something other than its program ended is red by its words, never by its exit.
+m("VER-1.3 a stopped run is red by its exit", G,
+  ' || f.last.MaskedByBits.stopped() {\n\t\treturn FailedOutput', ' {\n\t\treturn FailedOutput', "TestT86Case5_")
 m("VER-1.3 a masked success line is not read", G,
   '\tcase outSummaryPass:\n\t\treturn MaskedWithSuccessLine\n', '', "TestVER13b_")
 m("VER-1.3 a masked no_summary is unattributable", G,
@@ -52,8 +55,8 @@ m("VER-1.3 an unread run can be the reference green", G,
   '!failed(r) && !outcomeNotKnown(r)', '!failed(r)', "TestVER15c_")
 
 # What counts as a write against the family.
-m("VER-1.3 relevance is ignored", G, 'w.Path != nil && Relevant(w.Class) && ', 'w.Path != nil && ', "TestVER11c_")
-m("VER-1.3 an unnamed write counts as a named one", G, 'w.Path != nil && Relevant(w.Class) && ', 'Relevant(w.Class) && ', "TestVER25_")
+m("VER-1.3 relevance is ignored", G, 'w.Path == nil || !Relevant(w.Class) || ', 'w.Path == nil || ', "TestVER11c_")
+m("VER-1.3 an unnamed write counts as a named one", G, 'w.Path == nil || !Relevant(w.Class) || ', '!Relevant(w.Class) || ', "TestVER25_")
 m("VER-1.3 unnamed writes are not counted", G, '\t\t\tg.UnknownTarget++\n', '', "TestVER17_")
 m("VER-1.3 the writers cap is off by one", G, '\t\tif i == MaxWriters {\n', '\t\tif i == MaxWriters+1 {\n', "TestVER17_")
 m("VER-1.3 writers are left in read order", G,
@@ -69,7 +72,7 @@ m("VER-1.3 the point does not cut the future", G,
 m("VER-1.3 a run exists at its declaration", G,
   '\tif r.ExecSeq != nil {\n\t\treturn *r.ExecSeq, true\n\t}\n\treturn r.Seq, false\n', '\treturn r.Seq, r.ExecSeq != nil\n', "TestVER24_")
 m("VER-1.3 writes count after the reference's execution", G,
-  'w.Seq > f.ref.Seq && w.Seq <= at', 'w.Seq > func() int64 { s, _ := landed(*f.ref); return s }() && w.Seq <= at', "TestVER24b_")
+  '\t\tif w.Seq > f.ref.Seq {\n', '\t\tif w.Seq > func() int64 { s, _ := landed(*f.ref); return s }() {\n', "TestVER24b_")
 m("VER-1.3 ExecSeq is the declaration's", C, 'Seq: d.Seq, ExecSeq: e.Seq, ', 'Seq: d.Seq, ExecSeq: &d.Seq, ', "TestVER9b_")
 
 # Families and their order.
@@ -109,15 +112,18 @@ m("VER-1.3b a recorded kind is not marked", C, 'g.Kind, g.KindRecorded = *kind, 
 # for the watched row (D47-b), and its status was read (D47).
 OB = "internal/verify/obligations.go"
 EMPTY_ROW = '\t{lastEmptyRun, Absent, func(*fam) Reason { return EmptyRun }},\n'
+# Row T88 sits under the empty-run row and above the questioned row.
+TRACE_ROW = '\t{lastInterruptTrace, Unknown, func(*fam) Reason { return InterruptTrace }},\n'
 m("VER-1.3c the empty-run row is dropped", G, EMPTY_ROW, '', "TestVER13c_")
 m("VER-1.3c the empty-run row ranks below writes since", G,
-  EMPTY_ROW + '\t{lastFailed, Red, redReason},\n\t{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n'
+  EMPTY_ROW + TRACE_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n\t{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n'
   '\t{lastOrderNotKnown, Unknown, func(*fam) Reason { return OrderUnknown }},\n\t{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},\n',
-  '\t{lastFailed, Red, redReason},\n\t{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n'
+  TRACE_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n\t{lastOutcomeNotKnown, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n'
   '\t{lastOrderNotKnown, Unknown, func(*fam) Reason { return OrderUnknown }},\n\t{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},\n' + EMPTY_ROW,
   "TestVER13c_")
 m("VER-1.3c the empty-run row ranks below failed", G,
-  EMPTY_ROW + '\t{lastFailed, Red, redReason},\n', '\t{lastFailed, Red, redReason},\n' + EMPTY_ROW, "TestVER13c_")
+  EMPTY_ROW + TRACE_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n',
+  TRACE_ROW + '\t{lastQuestioned, Unknown, func(*fam) Reason { return OutcomeUnknown }},\n\t{lastFailed, Red, redReason},\n' + EMPTY_ROW, "TestVER13c_")
 m("VER-1.3c an empty run reads green", G, '\t{lastEmptyRun, Absent, ', '\t{lastEmptyRun, Green, ', "TestVER13c_")
 m("VER-1.3c an empty run's reason is ok", G, EMPTY_ROW, '\t{lastEmptyRun, Absent, func(*fam) Reason { return OK }},\n', "TestVER13c_")
 m("VER-1.3c no output reads as an empty run", G,
@@ -131,7 +137,7 @@ m("VER-1.3c a row above Stale has no term in green()", G,
   '\t{func(f *fam) bool { return f.last.Output != nil && f.last.Output.Kind == outNoSummary }, Absent, func(*fam) Reason { return EmptyRun }},\n'
   '\t{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},\n', "TestVER13f_")
 m("VER-1.3c a failed empty run is the watched red", OB,
-  '\t\tcase !r.Backgrounded && !masked(r) && !emptyRun(r) && failed(r):\n', '\t\tcase !r.Backgrounded && !masked(r) && failed(r):\n', "TestVER13d_")
+  "\tcase !r.Backgrounded && !masked(r) && !emptyRun(r) && resultOf(r) == ResultFailed:\n", "\tcase !r.Backgrounded && !masked(r) && resultOf(r) == ResultFailed:\n", "TestVER13d_")
 m("VER-1.3c an Absent gate with no write owes exit_unmasked", OB,
   '\t\tif g.LastRun != nil && owed {\n', '\t\tif g.LastRun != nil {\n', "TestVER13d_")
 m("VER-1.3c an empty run's status is not read", OB, '\t{Absent, ObligationMet, citeRun},\n', '', "TestVER13d_")

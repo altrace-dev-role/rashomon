@@ -158,10 +158,10 @@ m("RPT-1 a reason both coded and found prints twice", V,
   "if on {",
   "TestRPT1g_")
 m("RPT-1 every note delivered counts as a lesson sent", K,
-  "if d.Pattern == string(pattern.LearnedFact) {",
-  "if d.Pattern != string(pattern.LearnedFact) {",
+  "if len(d.Learned) > 0 || d.LearnedUnnamed {",
+  "if !(len(d.Learned) > 0 || d.LearnedUnnamed) {",
   "TestRPT1a_|TestRPT1t_")
 m("RPT-1 a lesson sent is not counted", K,
-  "\tcase sent > 0:\n",
-  "\tcase false && sent > 0:\n",
+  "\tcase learned > 0:\n",
+  "\tcase false && learned > 0:\n",
   "TestRPT1t_")

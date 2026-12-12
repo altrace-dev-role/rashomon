@@ -139,6 +139,24 @@ func pastDirectoryChange(toks []token, i int, uncertain bool) (int, bool) {
 	return prog, ok
 }
 
+// keptProgram is the index in toks, a line's tokenizeProgram tokens, of the
+// program the record keeps for the line (Shape.Program): its first program
+// (programToken) moved past a leading cd or pushd (pastDirectoryChange). ok
+// is false where none is named, and on a line holding a control byte (ctl,
+// controlByte), which names none. The one search, for deriveCut and for
+// keptPython, so a line on which a Python file launches is one whose record
+// names python.
+func keptProgram(toks []token, uncertain, ctl bool) (int, bool) {
+	if ctl {
+		return 0, false
+	}
+	i, ok := programToken(toks, uncertain)
+	if !ok {
+		return 0, false
+	}
+	return pastDirectoryChange(toks, i, uncertain)
+}
+
 // directoryChanges steps from the command whose program is toks[i] over each
 // leading `cd ARGS &&` or `cd ARGS;`, and pushd's alike, and returns after,
 // the index past the last separator it stepped over (0 when none), steps, how

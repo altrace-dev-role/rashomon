@@ -47,6 +47,15 @@ func RuleLine(v verify.StopView, sessionID string, fromPlugin bool) string {
 	if n == 0 && c == 0 {
 		return ""
 	}
+	head := ruleHead(n, c)
+	body, tail := prefix+head+".\n"+ruleLines(v), pointer(sessionID, fromPlugin)
+	return body + conflictLines(v, fromPlugin, body+tail) + tail
+}
+
+// ruleHead is RuleLine's head for n spec rules matched and c conflicts
+// unresolved, joined by "and"; "" for none. Where no other part of the end
+// line prints, it opens the line in these words (EndLine, card ENDLINE1 R1).
+func ruleHead(n, c int) string {
 	var parts []string
 	if n > 0 {
 		head := "a spec rule matched in this turn"
@@ -60,9 +69,7 @@ func RuleLine(v verify.StopView, sessionID string, fromPlugin bool) string {
 	} else if c > 1 {
 		parts = append(parts, strconv.Itoa(c)+" conflicts are unresolved")
 	}
-	head := strings.Join(parts, " and ")
-	body, tail := prefix+head+".\n"+ruleLines(v), pointer(sessionID, fromPlugin)
-	return body + conflictLines(v, fromPlugin, body+tail) + tail
+	return strings.Join(parts, " and ")
 }
 
 // ruleLine is one rule's line: "spec rule <id> <what>", the id without its

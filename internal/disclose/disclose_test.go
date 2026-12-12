@@ -17,6 +17,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -53,7 +54,7 @@ func TestInventoryCarriesTheSpecsKeys(t *testing.T) {
 }
 
 func TestTRU8b_ScopeVersionIsPinned(t *testing.T) {
-	if ScopeVersion != 9 {
+	if ScopeVersion != 20 {
 		t.Errorf("ScopeVersion = %d; a bump re-asks consent and must be deliberate", ScopeVersion)
 	}
 	inv, err := Default()
@@ -198,6 +199,20 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	if !s.TakeNotice(sessionID, store.LastIndexNoticeName("zz")) {
 		t.Fatal("TakeNotice took no last-index marker")
 	}
+	// The post's marker for a language whose reader placed an edited file
+	// in no unit.
+	if !s.TakeNotice(sessionID, store.OutsideNoticeName("zz")) {
+		t.Fatal("TakeNotice took no outside marker")
+	}
+	// The prompt's markers for a knowledge row held until it is trusted,
+	// one per form, repository and row, and the one for a session that
+	// wrote under the store.
+	if !s.TakeNotice(sessionID, store.HeldNoticeName("held", "/tru23/project", "les:B1")) {
+		t.Fatal("TakeNotice took no held-row marker")
+	}
+	if !s.TakeNotice(sessionID, store.FileNoticeKnowWrote) {
+		t.Fatal("TakeNotice took no knowledge-wrote marker")
+	}
 	if _, err := store.RecordHarnessMismatch(root, "claude@cursor", sessionID, []string{"cursor_version"}, time.Now()); err != nil {
 		t.Fatalf("RecordHarnessMismatch: %v", err)
 	}
@@ -241,7 +256,8 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	for _, pattern := range []string{"." + store.FileInstallMeta + ".tmp-*", "." + store.FileHarnessCounts + ".rashomon-*",
 		"." + store.FileRecordScope + ".tmp-*", "." + store.FileSteerDisclosure + ".tmp-*",
 		"." + store.FileSessionContent + ".tmp-*", recap.StateTempPrefix + "*",
-		"." + spec.TrustFile + ".tmp-*", "." + spec.TrustKeyFile + ".tmp-*", "." + store.FileLab + ".tmp-*"} {
+		"." + spec.TrustFile + ".tmp-*", "." + spec.TrustKeyFile + ".tmp-*", "." + knowledge.TrustFile + ".tmp-*",
+		"." + store.FileLab + ".tmp-*"} {
 		tmp, err := os.CreateTemp(root, pattern)
 		if err != nil {
 			t.Fatal(err)
@@ -287,6 +303,11 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	if data, err := spec.EncodeBindings(&spec.Bindings{}, key); err != nil {
 		t.Fatalf("spec.EncodeBindings: %v", err)
 	} else if err := store.ReplaceFile(filepath.Join(root, spec.TrustFile), data); err != nil {
+		t.Fatalf("store.ReplaceFile: %v", err)
+	}
+	// hook.WriteKnowBindings' write, under the same key: the knowledge rows
+	// a person trusted. The test names the file only; its shape is hook's.
+	if err := store.ReplaceFile(filepath.Join(root, knowledge.TrustFile), []byte(`{"bindings":[],"mac":""}`+"\n")); err != nil {
 		t.Fatalf("store.ReplaceFile: %v", err)
 	}
 
@@ -499,7 +520,13 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// of an arm, clear/<digest>/end-<id> or start-<id>, the /clear
 		// rendezvous (clearFiles in the inventory, purge's clear tree); its
 		// link is createExclusive's, already counted.
-		{"store", 40},
+		// Moved 2026-11-26 (rule 9, a022871a) to 41: treestate.go's
+		// WriteTreeState CreateTemp (treestate.go:53),
+		// runs/<session>/tree-state-*, the table of the project's files a
+		// foreground test or build line leaves (tree-state-* in the
+		// inventory; purge's run files and run temp prefixes, purge.go:81
+		// and :364).
+		{"store", 41},
 		// Pinned 2026-08: internal/recap/state.go's writeState, one
 		// os.WriteFile.
 		{"recap", 1},
@@ -519,7 +546,12 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// the project's last two checkpoints, which left the index so alpha.1's
 		// strict reader still reads it (indexFiles in the inventory, verify's
 		// tree in purge's plan).
-		{"verify", 2},
+		// Moved 2026-11-28 (PYGATE1, 492e1176) to 3: passed.go's
+		// WritePassed, one store.ReplaceFile, verify/passed/<project>, the
+		// time the Stop writes at the first pass of the inferred command
+		// (the passed file in the inventory, verify's tree in purge's plan,
+		// purge.go:314).
+		{"verify", 3},
 		// Pinned 2026-10-29 (P6): internal/learn/ledger.go's AppendLabel
 		// open (labels.ndjson), Save's two store.ReplaceFile calls
 		// (lessons.json and active.json in one loop, state.sum) and
@@ -535,7 +567,12 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// spec-trust.key, the 32-byte key the bindings are signed under,
 		// made on the first trust (specFiles, topFiles).
 		{"spec", 0},
-		{"hook", 2},
+		// Moved 2026-12-05 (trust step, rulings 48 and 49) to 3:
+		// knowtrust.go's WriteKnowBindings, a store.ReplaceFile of
+		// knowledge-trust.json, the knowledge rows `rashomon graph knowledge
+		// trust` binds, signed under spec-trust.key (knowTrustFiles in the
+		// inventory, topFiles and its temp prefix in purge's plan).
+		{"hook", 3},
 		// Pinned 2026-10-31 (STORE-READ-REGULAR1, #179 F2): regfile.go's
 		// Open, one os.OpenFile, the O_RDONLY|O_NONBLOCK read moved out of
 		// internal/store so store's count stays a count of writes. regfile
@@ -558,10 +595,27 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// <repo>/.rashomon/graph.json `rashomon graph index` creates where
 		// none is (a repository file, as graph's index save is; its words go
 		// with card CONSENT-V8).
-		{"../cmd/rashomon", 8},
+		// Moved 2026-11-29 (FIRSTRUN1) to 11: graph_sync.go's firstRunLock
+		// O_EXCL open (<store>/graph/firstrun/<64 hex>.lock) and the record's
+		// two os.WriteFile (<store>/graph/firstrun/<64 hex>, new and shown),
+		// firstRunFiles in the inventory, purge's graph tree. syncRoot reaches
+		// graph_setup.go's CreateFile through graphIndex, which adds no site.
+		// Moved 2026-12-02 (3b-0, rulings 93 and 101) to 12: graph_sync.go's
+		// graphOff os.WriteFile of the record as shown (<store>/graph/firstrun/
+		// <64 hex>, firstRunFiles in the inventory, purge's graph tree) where
+		// a root's index has no .rashomon/graph.json beside it; its os.Remove
+		// of <repo>/.rashomon/graph.jsonl is no write site.
+		{"../cmd/rashomon", 12},
 		// graph: persist.go's index save (<repo>/.rashomon/graph.jsonl) and
 		// sessionlog.go's append open (<store>/graph/<16 hex>.jsonl).
-		{"graph", 2},
+		// Moved 2026-12-05 (screen 20, rulings 53, 77 and 217 item 6) to 3:
+		// ignore.go's ensureIgnore, rootio's CreateFile of
+		// <repo>/.rashomon/.gitignore where nothing is at that name, a
+		// repository file named in the graph paragraph, as the index and the
+		// rows are; graph_setup.go's graphConfig, SaveFile and knowledge's
+		// WriteFile reach it through EnsureIgnore and EnsureIgnoreBeside,
+		// which add no site.
+		{"graph", 3},
 		// graph/knowledge: schema.go's WriteFile (<repo>/.rashomon/knowledge).
 		{"graph/knowledge", 1},
 		// graph/graphtest: graphtest.go's write, test support with no
@@ -624,4 +678,49 @@ func TestTRU_PF1b_NoteTextClaimsNameTheV4Exception(t *testing.T) {
 		}
 	}
 	t.Error("no steer.ndjson row in the inventory")
+}
+
+// TestCW1_TheScreenNamesTheCountWords: the records file's entry and the
+// STORED paragraph name, beside "each of the words", every word gate_counts
+// keeps a number for and no other, in the record's order, and those words
+// are gate_counts' keys (STORE-SCHEMA11). The list is joined here, apart
+// from the screen's own join. Break: give GateCounts a field CountWords
+// does not name, or print the words from a copy of the list.
+func TestCW1_TheScreenNamesTheCountWords(t *testing.T) {
+	words := store.CountWords()
+	if keys := jsonTags(reflect.TypeOf(store.GateCounts{})); !reflect.DeepEqual(keys, words) {
+		t.Fatalf("gate_counts keys %v, CountWords %v", keys, words)
+	}
+	list := words[0]
+	for i := 1; i < len(words); i++ {
+		sep := ", "
+		if i == len(words)-1 {
+			sep = " and "
+		}
+		list += sep + words[i]
+	}
+	inv, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, records := 0, 0
+	for _, p := range inv.Paragraphs {
+		if strings.HasPrefix(p.Text, StoredHeading+" for each tool call") {
+			stored++
+			if !strings.Contains(p.Text, "beside each of the words "+list+", and no other part of the output") {
+				t.Errorf("the STORED paragraph does not name the words %q", list)
+			}
+		}
+	}
+	for _, f := range inv.Files {
+		if f.Pattern == store.FileRecords {
+			records++
+			if !strings.Contains(f.Holds, "beside each of the words "+list+", 0 for a word it did not print") {
+				t.Errorf("records.ndjson's Holds does not name the words %q", list)
+			}
+		}
+	}
+	if stored != 1 || records != 1 {
+		t.Errorf("found %d STORED paragraphs and %d records rows, want 1 each", stored, records)
+	}
 }

@@ -136,7 +136,9 @@ func TestMeetClear_WindowBracketsAtHalfAndOneAndAHalf(t *testing.T) {
 // plugin/hooks/hooks.json caps rashomon's SessionStart and SessionEnd hooks,
 // and when the CLI runs one event's hooks to the end before the other's, the
 // gap between the two arms is at most one such hook. The window is two of
-// them, and stays separate from ClearKeep's sweep.
+// them, and stays separate from ClearKeep's sweep. An async hook is not
+// counted: the CLI does not wait for it, so no arm waits behind it (graph
+// sync -hook, FIRSTRUN1).
 func TestClearWindow_CoversTheClearHooksTimeout(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "plugin", "hooks", "hooks.json"))
 	if err != nil {
@@ -147,6 +149,7 @@ func TestClearWindow_CoversTheClearHooksTimeout(t *testing.T) {
 			Hooks []struct {
 				Command string  `json:"command"`
 				Timeout float64 `json:"timeout"`
+				Async   bool    `json:"async"`
 			} `json:"hooks"`
 		} `json:"hooks"`
 	}
@@ -157,7 +160,7 @@ func TestClearWindow_CoversTheClearHooksTimeout(t *testing.T) {
 	for _, event := range []string{"SessionStart", "SessionEnd"} {
 		for _, group := range doc.Hooks[event] {
 			for _, h := range group.Hooks {
-				if !strings.Contains(h.Command, "/bin/rashomon") {
+				if !strings.Contains(h.Command, "/bin/rashomon") || h.Async {
 					continue
 				}
 				seen++
@@ -169,7 +172,7 @@ func TestClearWindow_CoversTheClearHooksTimeout(t *testing.T) {
 		}
 	}
 	if seen != 2 {
-		t.Errorf("found %d rashomon SessionStart/SessionEnd hooks, want 2", seen)
+		t.Errorf("found %d synchronous rashomon SessionStart/SessionEnd hooks, want 2", seen)
 	}
 	if ClearKeep <= ClearWindow {
 		t.Errorf("ClearKeep %v must exceed ClearWindow %v", ClearKeep, ClearWindow)

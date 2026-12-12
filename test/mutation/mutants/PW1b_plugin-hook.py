@@ -49,3 +49,6 @@ m("PW1b the background row gates everywhere", "test/perf/gate.go",
 m("PW1b the row forgets the Stop", "test/perf/budgets.json",
   '"events": ["SessionStart", "Stop"], "command": ["pgraph", "sync", "-hook"]',
   '"events": ["SessionStart"], "command": ["pgraph", "sync", "-hook"]', "TestPW1b_EveryAsync")
+m("PW1b the graph sync row forgets the Stop", "test/perf/budgets.json",
+  '"events": ["SessionStart", "Stop"], "command": ["rashomon", "graph", "sync", "-hook"]',
+  '"events": ["SessionStart"], "command": ["rashomon", "graph", "sync", "-hook"]', "TestPW1b_EveryAsync")

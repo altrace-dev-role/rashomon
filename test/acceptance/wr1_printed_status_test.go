@@ -53,21 +53,27 @@ func (e *env) wr1PrintedSession(dir, session, command, stdout string) (post, sto
 
 // TestWR1_APrintedStatusOutranksTheWrapperRead (#234, ruling (a)): a delegate
 // line that hides its status and then prints it (`make check; echo "EXIT:
-// $?"`) keeps the printed status as its outcome (STATUS-PROBE), over the go
+// $?"`) keeps a printed failure as its outcome (STATUS-PROBE), over the go
 // test summary make's output carried (WRAPPER-RUN1): the record holds one
 // gate_output, and go's passing summary in it would read make green where
-// make exited 2. go test ran inside make, so no line may say it did not run,
-// nor that the call's output named no run: the record kept make's status and
-// not the runs inside it, and the gate's line says so. Rows: the inferred
-// gate (go.mod) and a trusted spec's 'unit', each with go passing and a later
-// make step failing (make's red speaks) and with make passing (the gate is
-// unknown). The call's post prints nothing. Break: read the printed status as
-// an output that names no run, or bind go's summary over make's exit.
+// make exited 2. A printed pass stands in for the exit status the line hid
+// and for nothing else: where go's row read make's output, the call reads as
+// its twin with no echo, go's read kept and the gate's line saying go test
+// ran in a wrapper and passed (aaed43c7, the build-kind card). Where no
+// runner signed the output, the record keeps only make's printed status, and
+// the gate's line says only that status was read: never that the gate did
+// not run, nor that the call's output named no run. Rows: the inferred gate
+// (go.mod) and a trusted spec's 'unit', each with go passing and a later make
+// step failing (make's red speaks), with make passing (the twin's line), and
+// with make passing over a lint step alone (the gate is unknown). The call's
+// post prints nothing. Break: read the printed status as an output that
+// names no run, or bind go's summary over make's failing exit.
 func TestWR1_APrintedStatusOutranksTheWrapperRead(t *testing.T) {
 	const (
 		command = "make check; echo \"EXIT: $?\""
 		goOK    = "go test ./...\n" + wr1GoPass
 		lintRed = "golangci-lint run ./...\ninternal/a.go:3:2: unused variable x\nmake: *** [check] Error 1\n"
+		lintOK  = "golangci-lint run ./...\n"
 	)
 	inferred := func(t *testing.T) (*env, string) {
 		return newSteerEnv(t), gi1Project(t, map[string]string{"go.mod": "module m\n"})
@@ -78,15 +84,20 @@ func TestWR1_APrintedStatusOutranksTheWrapperRead(t *testing.T) {
 		env    func(*testing.T) (*env, string)
 		stdout string
 		kind   string
+		parser string
 		line   string // the value line, with %d for the call's seq
 	}{
-		{"inferred gate, go passed, then make failed", inferred, goOK + lintRed + "EXIT: 2\n", "printed_fail",
+		{"inferred gate, go passed, then make failed", inferred, goOK + lintRed + "EXIT: 2\n", "printed_fail", "exit_status",
 			"※ rashomon: 1 file edited; make failed after the last edit (call %d)."},
-		{"inferred gate, make passed", inferred, goOK + "EXIT: 0\n", "printed_pass",
+		{"inferred gate, make passed", inferred, goOK + "EXIT: 0\n", "summary_pass", "go",
+			"※ rashomon: verified - go test (inferred) ran in a wrapper (call %d) and passed."},
+		{"inferred gate, make passed, no runner signed", inferred, lintOK + "EXIT: 0\n", "printed_pass", "exit_status",
 			"※ rashomon: go test (inferred) unknown: only call %d's exit status was read."},
-		{"spec gate, go passed, then make failed", declared, goOK + lintRed + "EXIT: 2\n", "printed_fail",
+		{"spec gate, go passed, then make failed", declared, goOK + lintRed + "EXIT: 2\n", "printed_fail", "exit_status",
 			"※ rashomon: 1 file edited; make failed after the last edit (call %d)."},
-		{"spec gate, make passed", declared, goOK + "EXIT: 0\n", "printed_pass",
+		{"spec gate, make passed", declared, goOK + "EXIT: 0\n", "summary_pass", "go",
+			"※ rashomon: verified - 'unit' ran in a wrapper (call %d) and passed."},
+		{"spec gate, make passed, no runner signed", declared, lintOK + "EXIT: 0\n", "printed_pass", "exit_status",
 			"※ rashomon: 'unit' unknown: only call %d's exit status was read."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -100,9 +111,14 @@ func TestWR1_APrintedStatusOutranksTheWrapperRead(t *testing.T) {
 			if first, _, _ := strings.Cut(stop, "\n"); first != want {
 				t.Errorf("Stop value line %q, want %q", first, want)
 			}
-			for _, d := range []string{"not run", "names no run", "in a wrapper", "test (inferred) passed", "'unit' passed"} {
+			never := []string{"not run", "names no run", "test (inferred) passed", "'unit' passed"}
+			if c.parser == "exit_status" {
+				// The record kept make's status and not the runs inside it.
+				never = append(never, "in a wrapper")
+			}
+			for _, d := range never {
 				if strings.Contains(stop, d) {
-					t.Errorf("Stop %q holds %q: go test ran inside make, and its result is not on the record", stop, d)
+					t.Errorf("Stop %q holds %q, where the record keeps %s by %s", stop, d, c.kind, c.parser)
 				}
 			}
 			var found bool
@@ -113,8 +129,8 @@ func TestWR1_APrintedStatusOutranksTheWrapperRead(t *testing.T) {
 				found = true
 				k, _ := nested(r, "gate_output.kind")
 				p, _ := nested(r, "gate_output.parser")
-				if k != c.kind || p != "exit_status" {
-					t.Errorf("the call's record keeps gate_output %v by %v, want %s by exit_status", k, p, c.kind)
+				if k != c.kind || p != c.parser {
+					t.Errorf("the call's record keeps gate_output %v by %v, want %s by %s", k, p, c.kind, c.parser)
 				}
 			}
 			if !found {

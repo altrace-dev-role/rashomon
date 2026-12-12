@@ -51,6 +51,12 @@ import (
 // This is one of the four places a substring of a tool input leaves this
 // package (see the package comment): each target is a word of the line, or
 // one joined to a leading cd's directory.
+//
+// A shell's -c line that the shell takes as written (shellLine) is read as a
+// line of its own, one level down, and names its targets after its stage's
+// own, joined to where this line stands (targetWalk.shellLineTargets, card
+// -C ORDER); one not read leaves the list incomplete, as every -c line did
+// before the card.
 func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string, complete bool) {
 	if verbForTool(toolName) != VerbExecute {
 		return nil, true
@@ -59,10 +65,18 @@ func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string,
 	if !ok {
 		return nil, true
 	}
+	return lineTargets(&listReading{cmd: cmd}, 0)
+}
+
+// lineTargets is WrittenPaths over the reading's line read at depth: 0 for a
+// call's line, one more for each shell's -c it stands in (shellLine), whose
+// line is read in the set of the line it stands in (listReading.of).
+func lineTargets(reading *listReading, depth int) (targets []string, complete bool) {
+	cmd := reading.cmd
 	if controlByte(cmd) {
 		return nil, false
 	}
-	toks, err := tokenizeList(cmd)
+	toks, err := reading.tokens()
 	short := false
 	if err == errUncertain {
 		toks, err = toFirstBody(cmd)
@@ -78,7 +92,7 @@ func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string,
 	if !ok {
 		return nil, false
 	}
-	w := targetWalk{toks: toks, prog: i, complete: true}
+	w := targetWalk{toks: toks, prog: i, complete: true, depth: depth, reading: reading}
 	for s := 0; s < len(toks); {
 		e, next := stageEnd(toks, s)
 		w.stage(s, e)
@@ -89,11 +103,30 @@ func WrittenPaths(toolName string, toolInput json.RawMessage) (targets []string,
 		switch {
 		case short || expands:
 			w.complete = false
-		case w.targets == nil && (docs || mayWrite(toks, i)):
+		case w.targets == nil && (docs || mayWriteAt(toks, i, depth)):
 			w.complete = false
 		}
 	}
 	return w.targets, w.complete
+}
+
+// lineMayWrite is mayWrite over line, a shell's -c line (shellLine), read
+// at depth as Derive reads a call's line for its program. A line that read
+// cannot name, or that the lexer could not read to its end, adds nothing:
+// it is not looked into, the reading every -c line had before the card.
+func lineMayWrite(line string, depth int) bool {
+	if controlByte(line) {
+		return false
+	}
+	toks, err := tokenizeProgram(line)
+	if err != nil {
+		return false
+	}
+	i, ok := programToken(toks, false)
+	if ok {
+		i, ok = pastDirectoryChange(toks, i, false)
+	}
+	return ok && mayWriteAt(toks, i, depth)
 }
 
 // toFirstBody is the line as the program search reads it (tokenizeProgram),
@@ -167,6 +200,12 @@ type targetWalk struct {
 	// target.
 	folded, based bool
 	base          string
+	// depth: the -c depth the line is read at (shellLine), 0 for a call's
+	// own.
+	depth int
+	// reading: the line's, in whose set a shell's -c line is read
+	// (listReading.of).
+	reading *listReading
 }
 
 // stage reads the stage toks[s:e]; an empty one runs nothing.
@@ -184,8 +223,15 @@ func (w *targetWalk) stage(s, e int) {
 		}
 	}
 	name := ""
+	line, read := "", false
 	if at >= 0 {
-		name = path.Base(toks[at].text)
+		// A shell's -c line, read before any unwrapping, as the launch rule
+		// reads a shell (shellLine): a shell behind a launcher is not read.
+		line, read = shellLineAt(toks, at, w.depth)
+		// A launcher's program is the stage's (unwrapAt), so `uv run ruff
+		// format a.py` and `python3 -m black a.py` name a.py as `ruff format
+		// a.py` does; the launcher's own words are passed over with it.
+		at, name = unwrapped(toks, at, path.Base(toks[at].text), e)
 	}
 	runs := ws.writer || ws.edit || e > w.prog && (at < 0 || programWrites(name))
 	if !runs && !ws.redirect && !ws.substitution {
@@ -218,12 +264,42 @@ func (w *targetWalk) stage(s, e int) {
 			o.word(j)
 		}
 	}
-	if runs && !o.named {
+	// A shell whose -c line is read names what it runs by that line, unless
+	// a word of its own stage may write as well.
+	if runs && !o.named && (!read || ws.writer || ws.edit) {
 		w.complete = false
+	}
+	if read {
+		w.shellLineTargets(line)
 	}
 	if e > w.prog && (name == "cd" || name == "pushd" || name == "popd") {
 		w.moved = true
 	}
+}
+
+// shellLineTargets reads line, the line a shell's -c in the stage just
+// walked runs (shellLine), as a line of its own one level down
+// (lineTargets), and puts the targets it names after the stage's own, so a
+// redirection of the shell's comes first. The -c line runs where this line
+// stands, so a relative target is joined to dir, and dropped, leaving the
+// list incomplete, where that is not known. The list stays complete only
+// where the -c line's is.
+func (w *targetWalk) shellLineTargets(line string) {
+	targets, complete := lineTargets(w.reading.of(line), w.depth+1)
+	for _, target := range targets {
+		if !path.IsAbs(target) {
+			dir, ok := w.dir()
+			if !ok {
+				complete = false
+				continue
+			}
+			if dir != "" {
+				target = path.Join(dir, target)
+			}
+		}
+		w.targets = append(w.targets, target)
+	}
+	w.complete = w.complete && complete
 }
 
 // programWrites reports a program whose stage may write by the program alone:
@@ -377,6 +453,28 @@ func ruleOf(name string, edit bool) int {
 	return ruleNone
 }
 
+// editorValues are, per in-place editor, the options that take the next word
+// as their value, which then names no file: `ruff format --line-length 60
+// a.py` writes a.py alone. ruff's are its 0.3 `format --help` and `check
+// --help`; black's, isort's, prettier's and eslint's their documented
+// command lines. An option that writes the file its value names is not
+// listed, so the value stays a written path: ruff's and eslint's -o and
+// --output-file. An `--option=value` word is one word and takes none. An
+// option not listed that takes a value still reads its value as a file: the
+// over-claim.
+var editorValues = []programWords{
+	{"ruff", []string{"--line-length", "--config", "--target-version", "--exclude", "--extend-exclude", "--extension",
+		"--stdin-filename", "--cache-dir", "--range", "--output-format", "--select", "--ignore", "--extend-select",
+		"--per-file-ignores", "--extend-per-file-ignores", "--fixable", "--unfixable", "--extend-fixable"}},
+	{"black", []string{"-l", "--line-length", "-t", "--target-version", "--config", "--include", "--exclude",
+		"--extend-exclude", "--force-exclude", "--stdin-filename", "-W", "--workers", "--python-cell-magics",
+		"--required-version"}},
+	{"isort", []string{"-l", "--line-length", "--line-width", "--profile", "--settings-path", "--sp", "--skip", "-s"}},
+	{"prettier", []string{"--config", "--print-width", "--tab-width", "--parser", "--ignore-path", "--plugin", "--stdin-filepath"}},
+	{"eslint", []string{"-c", "--config", "--ext", "--rule", "--parser", "--parser-options", "--plugin", "--rulesdir",
+		"-f", "--format", "--ignore-path", "--ignore-pattern", "--max-warnings"}},
+}
+
 // operands reads one stage's argument words by its program's rule.
 type operands struct {
 	w     *targetWalk
@@ -449,7 +547,7 @@ func (o *operands) word(j int) {
 func (o *operands) option(j int, text string) {
 	switch o.rule {
 	case ruleEvery:
-		o.value = o.name == "truncate" && text == "-s"
+		o.value = o.name == "truncate" && text == "-s" || onExact(text, wordsForProgram(editorValues, o.name))
 	case ruleSed:
 		_, o.value = sedOption(text)
 		if text == "-i" || text == "-I" {

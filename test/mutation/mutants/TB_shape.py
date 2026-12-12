@@ -1,6 +1,6 @@
 m("TB a test runner is never recognised", "internal/shape/shape.go",
-  "\t\t\tif runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
-  "\t\t\tif false && runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
+  "\t\tif runsTests(pshaped, i, prog, perr == nil) {",
+  "\t\tif false && runsTests(pshaped, i, prog, perr == nil) {",
   "TestTestRunnerIsRecognised|TestTestClassCarriesNoContent|TestTestBending_")
 m("TB a line the lexer could not finish is vouched for", "internal/shape/verb.go",
   "\tif !whole {\n\t\treturn false\n\t}", "\t_ = whole", "TestTestRunnerIsRecognised")
@@ -159,10 +159,10 @@ m("TB the end-of-turn line forgets what truncate cut", "internal/recap/recap.go"
 m("TB the end-of-turn line hides the other pairs", "internal/recap/recap.go",
   "\t\ts += fmt.Sprintf(\", %d more\", n-1)", "\t\t_ = n", "TestLineTestBending")
 
-m("TB a background launch is a test run", "internal/shape/shape.go",
-  "\t\t\tif runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
-  "\t\t\tif runsTests(pshaped, i, prog, perr == nil) && !backgrounded(nil) {",
-  "TestBackgroundLaunchIsNotATestRun|TestTestBending_ShapesFromDerive")
+m("TB a background launch loses the class of its program", "internal/shape/shape.go",
+  "\t\tif runsTests(pshaped, i, prog, perr == nil) {",
+  "\t\tif runsTests(pshaped, i, prog, perr == nil) && !AskedBackground(toolInput) {",
+  "TestBackgroundLaunchKeepsTheClassOfItsProgram|TestTestBending_ShapesFromDerive|TestT87_")
 # Re-anchored after the masked-status refactor: runsTests now ends in one return
 # joining runnerOn and wholeCommand.
 m("TB a runner piped or listed into another command is a test run", "internal/shape/verb.go",
@@ -402,8 +402,8 @@ m("TB the session block drops the timeline hint", "internal/report/text.go",
   "TestTestRuns_")
 
 m("TB Derive never produces the test class", "internal/shape/shape.go",
-  "\t\t\tif runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
-  "\t\t\tif false && runsTests(pshaped, i, prog, perr == nil) && !backgrounded(toolInput) {",
+  "\t\tif runsTests(pshaped, i, prog, perr == nil) {",
+  "\t\tif false && runsTests(pshaped, i, prog, perr == nil) {",
   "TestTestBending_ShapesFromDerive")
 
 m("TB the redaction walk skips an embedded struct", "internal/report/redact_enumerate_test.go",
@@ -437,9 +437,14 @@ m("TB a backgrounded execution reads as its recorded ok", "internal/report/chain
   "\t\tcase false && e.Backgrounded:\n",
   "TestTestBending|TestTestRuns_|TestTimeline_ABackgrounded")
 m("TB the post path never reads the background keys", "internal/hook/post.go",
-  "\t\trec.Backgrounded = backgroundedCall(payload)\n",
-  "\t\trec.Backgrounded = false && backgroundedCall(payload)\n",
+  "\t\trec.Backgrounded = backgroundedCall(payload) || shape.AskedBackground(pl.ToolInput)\n",
+  "\t\trec.Backgrounded = false && backgroundedCall(payload) || shape.AskedBackground(pl.ToolInput)\n",
   "TestTestBending_ARunMovedToTheBackground|TestH20_Backgrounded")
+# Row T87: a call asked to run in the background is a launch though its response names no task.
+m("TB the post path never reads the background request", "internal/hook/post.go",
+  "\t\trec.Backgrounded = backgroundedCall(payload) || shape.AskedBackground(pl.ToolInput)\n",
+  "\t\trec.Backgrounded = backgroundedCall(payload)\n",
+  "TestTestBending_AnAskedForLaunchWithNoMarkerFinishesNothing|TestT87_")
 m("TB the background bit is read for every tool", "internal/hook/post.go",
   "\tif pl.ToolName == \"Bash\" && pl.HookEventName != FailureEvent {\n\t\trec.Backgrounded",
   "\tif pl.HookEventName != FailureEvent {\n\t\trec.Backgrounded",
@@ -458,8 +463,8 @@ m("TB runs pair across directories", "internal/report/testbending.go",
   "\t\tkey := runKey{d.Shape.Digest, \"\"}\n",
   "TestTestBending")
 m("TB the declaration carries no cwd digest", "internal/hook/handle.go",
-  "\tdecl.Shape, decl.CWDDigest, decl.LocationUnread, own = locate(h.st.Key(), p.ToolName, p.ToolInput, p.CWD, physical)\n",
-  "\tdecl.Shape, _, decl.LocationUnread, own = locate(h.st.Key(), p.ToolName, p.ToolInput, p.CWD, physical)\n",
+  "\tdecl.Shape, decl.CWDDigest, decl.LocationUnread, own = locateIn(h.st.Key(), derived, dirs, p.CWD, physical)\n",
+  "\tdecl.Shape, _, decl.LocationUnread, own = locateIn(h.st.Key(), derived, dirs, p.CWD, physical)\n",
   "TestTestBending_ARepeatedRelativeCd|TestSchema3_|TestH13_")
 m("TB the cwd digest is the plain path", "internal/shape/shape.go",
   "\treturn digest(key, \"\\x00cwd\", cwd)\n",
@@ -473,12 +478,12 @@ m("TB mayEdit ignores may_write", "internal/report/testbending.go",
   "\tif statusMasked(d) {\n\t\treturn true\n\t}\n",
   "TestTestBending_WriteCapable")
 m("TB Derive never sets may_write for a named program", "internal/shape/shape.go",
-  "\t\t\ts.MayWrite = perr != nil || mayWrite(pshaped, i)\n",
-  "\t\t\ts.MayWrite = false\n",
+  "\t\ts.MayWrite = perr != nil || mayWrite(pshaped, i)\n",
+  "\t\ts.MayWrite = false\n",
   "TestMayWrite|TestTestBending_WriteCapable")
 m("TB a line whose program cannot be named may not write", "internal/shape/shape.go",
-  "\ts.MayWrite = true\n\tif i, ok := programToken",
-  "\ts.MayWrite = false\n\tif i, ok := programToken",
+  "\ts.MayWrite = true\n\tif i, ok := keptProgram(",
+  "\ts.MayWrite = false\n\tif i, ok := keptProgram(",
   "TestMayWrite")
 m("TB find -delete and -exec do not write", "internal/shape/verb.go",
   "var findWriteWords = []string{\"-delete\", \"-exec\", \"-execdir\", \"-ok\", \"-okdir\"}\n",
@@ -542,12 +547,12 @@ m("TB npm t is off the list", "internal/shape/runner.go",
   "",
   "TestTestRunnerIsRecognised")
 m("TB timeout's own 124 is a failed run", "internal/report/testbending.go",
-  "c != nil && *c == timeoutFired {",
-  "false && c != nil && *c == timeoutFired {",
+  "\tcase *c == timeoutFired && d.Shape.Program != nil && *d.Shape.Program == \"timeout\":\n",
+  "\tcase false && *c == timeoutFired && d.Shape.Program != nil && *d.Shape.Program == \"timeout\":\n",
   "TestTestBending|TestTestRuns_")
 m("TB a runner's own 124 is no result", "internal/report/testbending.go",
-  "\tif o != store.ExecFailed || d.Shape.Program == nil || *d.Shape.Program != \"timeout\" {\n",
-  "\tif o != store.ExecFailed {\n",
+  "\tcase *c == timeoutFired && d.Shape.Program != nil && *d.Shape.Program == \"timeout\":\n",
+  "\tcase *c == timeoutFired:\n",
   "TestTestBending")
 
 m("TB curl's attached output file hides the flag", "internal/shape/verb.go",
@@ -630,8 +635,8 @@ m("TB a backgrounded call between two runs is not an edit", "internal/report/tes
   "\t\tif outcome == LinkOutcomeDenied || outcome == LinkOutcomeBackgrounded {\n\t\t\tcontinue\n\t\t}\n",
   "TestTestBending")
 m("TB a prefixed run records its runner as the program", "internal/shape/shape.go",
-  "\t\t\t\ts.VerbClass = VerbTest\n",
-  "\t\t\t\ts.VerbClass = VerbTest\n\t\t\t\t_, runner, _ := runnerPrefix(pshaped, i, prog)\n\t\t\t\ts.Program = &runner\n",
+  "\t\t\ts.VerbClass = VerbTest\n",
+  "\t\t\ts.VerbClass = VerbTest\n\t\t\t_, runner, _ := runnerPrefix(pshaped, i, prog)\n\t\t\ts.Program = &runner\n",
   "TestTestRunnerIsRecognised|TestTestBending")
 
 m("TB Maven's skip properties are not refused", "internal/shape/verb.go",
@@ -754,7 +759,7 @@ m("TB --help does not clear an editor", "internal/shape/verb.go",
 m("TB -h does not clear an editor", "internal/shape/verb.go",
   "\"--help\", \"--version\", \"-h\"}", "\"--help\", \"--version\"}", "TestRC3b_")
 m("TB the rules version stays at 2 when the in-place tables change", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 2\n", "TestRulesVersion_")
+  "const RulesVersion = 20\n", "const RulesVersion = 2\n", "TestRulesVersion_")
 
 # The flags that may stand before a runner's row words (leadingFlags), and the
 # spellings that make a failed run end 0 (notARun). The RulesVersion mutant
@@ -808,14 +813,14 @@ m("TB -Dmaven.test.failure.ignore hides nothing", "internal/shape/runner.go",
   "\"--fail-never!\"}\n",
   "TestTestClassRefusesWhatDoesNotRunTests")
 m("TB the rules version stays at 3 when a matcher changes", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 3\n", "TestRulesVersion_Matchers")
+  "const RulesVersion = 20\n", "const RulesVersion = 3\n", "TestRulesVersion_Matchers")
 
 # Version 5: the masked parser passes over the leading cd steps the program
 # search steps over, `~` is read, and a fold that is not read has a location
 # of its own (shape.UnreadCWDDigest, hook.Locate). Leaving the version at 4,
 # or giving an unread fold a read location, is the regression.
 m("TB the rules version stays at 4 when the fold and the location rule change", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 4\n", "TestRulesVersion_Matchers|TestRulesVersion_Locations")
+  "const RulesVersion = 20\n", "const RulesVersion = 4\n", "TestRulesVersion_Matchers|TestRulesVersion_Locations")
 m("TB an unread fold's location is the payload cwd's", "internal/shape/shape.go",
   "\treturn digest(key, \"\\x00cwd-unread\", cwd+\"\\x00\"+fold)\n", "\treturn CWDDigest(key, cwd)\n",
   "TestLocation|TestUnreadLocationDomain")
@@ -849,7 +854,7 @@ m("TB -l clears an editor again", "internal/shape/verb.go",
   "\"--diff\", \"--list-different\"", "\"--diff\", \"-l\", \"--list-different\"",
   "TestRC3b_")
 m("TB the rules version stays at 5 when -l leaves checkOnly", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 5\n", "TestRulesVersion_")
+  "const RulesVersion = 20\n", "const RulesVersion = 5\n", "TestRulesVersion_")
 
 # The -j# entry: TestTestClassRefusesWhatDoesNotRunTests, whose rows `make
 # -j4x test` and `make -j=4 test` read verb_class test where execute is
@@ -922,7 +927,7 @@ m("TB the paren count moved into commandEnd", "internal/shape/program.go",
   "\t\tcase t.text == \")\":\n\t\t\treturn 0, false\n\t\tcase t.text == \";\" || t.text == \"&&\" || t.text == \"||\" || t.text == \"|\" || t.text == \"&\":\n\t\t\treturn j, true\n",
   "TestS1_CommandEndReadersUnmoved")
 m("TB the rules version stays at 6 when wholeCommand counts groups", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 6\n", "TestRulesVersion_Matchers")
+  "const RulesVersion = 20\n", "const RulesVersion = 6\n", "TestRulesVersion_Matchers")
 
 # 5.11 and 5.12 (card S2). A hiding flag (leadingFlags, ! entries) keeps the
 # runner, masked: TestTestClassRefusesWhatDoesNotRunTests's rows read none or test where
@@ -966,7 +971,7 @@ m("TB pushd is folded by the program search only", "internal/shape/program.go",
 m("TB pushd's stack forms are read as a location", "internal/shape/leading.go",
   " || cd.text == \"pushd\" && strings.HasPrefix(dir.text, \"+\") {", " {", "TestS2_PushdFoldsAsCd")
 m("TB the rules version stays at 7 when hiding flags and pushd change", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 7\n", "TestRulesVersion_Matchers|TestRulesVersion_FlagTables")
+  "const RulesVersion = 20\n", "const RulesVersion = 7\n", "TestRulesVersion_Matchers|TestRulesVersion_FlagTables")
 # S3 (5.15, 5.13): the program stream reads a comment as the list stream does, and the here-document skip
 # stays the list stream's; `make test -C sub` is pinned at the payload's cwd.
 m("TB the program stream joins a comment's backslash-newline", "internal/shape/tokenize.go",
@@ -982,20 +987,20 @@ m("TB make test -C sub is located in its directory option", "internal/hook/handl
   "\tstart := physicalDir(startDirectory(cwd, dirs))\n",
   "\tstart := physicalDir(startDirectory(cwd, append(dirs, \"sub\")))\n", "TestS3_13_")
 m("TB the rules version stays at 8 when comments end at their newline", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 8\n", "TestRulesVersion_Matchers|TestRulesVersion_Locations")
+  "const RulesVersion = 20\n", "const RulesVersion = 8\n", "TestRulesVersion_Matchers|TestRulesVersion_Locations")
 
 # 1.2w: WrittenPaths, the write targets of a Bash line (writetargets.go), and
 # stageMayWrite, factored out of mayWrite. Version 10 names them, so the
 # RulesVersion anchors above moved from 9 to 10, each still setting an older
 # version.
 m("TB the rules version stays at 9 when the write targets change", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 9\n", "TestRulesVersion_WriteTargets")
+  "const RulesVersion = 20\n", "const RulesVersion = 9\n", "TestRulesVersion_WriteTargets")
 # MASKED-OUTCOME1 (D229): version 11 names the runner (RunnerName) and the stage
 # of a pipe that hid its status (MaskedBy), pinned over a corpus of its own
 # (maskedStagePins). Every anchor above moved from 10 to 11, each still setting
 # an older version; version 10 has no masked-stage pin.
 m("TB the rules version stays at 10 when the runner and the masking stage are named", "internal/shape/masked.go",
-  "const RulesVersion = 14\n", "const RulesVersion = 10\n", "TestRulesVersion_MaskedStage")
+  "const RulesVersion = 20\n", "const RulesVersion = 10\n", "TestRulesVersion_MaskedStage")
 m("TB stageMayWrite answers true for a stage no word of which writes", "internal/shape/verb.go",
   "\treturn w.edit || w.redirect || w.substitution || w.writer\n", "\t_ = w\n\treturn true\n",
   "TestWT10_|TestMayWrite")
@@ -1031,7 +1036,7 @@ m("WT tee names nothing", "internal/shape/writetargets.go",
 m("WT rm names nothing", "internal/shape/writetargets.go",
   "\tcase \"rm\", \"mkdir\", \"touch\", \"tee\", \"truncate\":\n", "\tcase \"mkdir\", \"touch\", \"tee\", \"truncate\":\n", "TestWT5_")
 m("WT truncate's size is a file", "internal/shape/writetargets.go",
-  "\t\to.value = o.name == \"truncate\" && text == \"-s\"\n", "\t\to.value = false\n", "TestWT5_")
+  "\t\to.value = o.name == \"truncate\" && text == \"-s\" || onExact(text, wordsForProgram(editorValues, o.name))\n", "\t\to.value = onExact(text, wordsForProgram(editorValues, o.name))\n", "TestWT5_")
 m("WT cp's destination is its first operand", "internal/shape/writetargets.go",
   "\t\t\tlast = j\n", "\t\t\tif last < 0 {\n\t\t\t\tlast = j\n\t\t\t}\n", "TestWT4_")
 m("WT cp's -t is not read", "internal/shape/writetargets.go",
@@ -1075,20 +1080,20 @@ m("WT complete is forced true", "internal/shape/writetargets.go",
 m("WT complete is forced false", "internal/shape/writetargets.go",
   "\treturn w.targets, w.complete\n}\n", "\treturn w.targets, false\n}\n", "TestWT")
 m("WT a stage that may write and names nothing is complete", "internal/shape/writetargets.go",
-  "\tif runs && !o.named {\n", "\tif false && runs && !o.named {\n", "TestWT6_")
+  "\tif runs && !o.named && (!read || ws.writer || ws.edit) {\n", "\tif false && runs && !o.named && (!read || ws.writer || ws.edit) {\n", "TestWT6_")
 # Re-anchored when the guard joined the here-document checks (HEREDOC-PHANTOM1).
 m("WT the may_write guard is dropped", "internal/shape/writetargets.go",
-  "\t\tcase w.targets == nil && (docs || mayWrite(toks, i)):\n", "\t\tcase w.targets == nil && docs:\n",
+  "\t\tcase w.targets == nil && (docs || mayWriteAt(toks, i, depth)):\n", "\t\tcase w.targets == nil && docs:\n",
   "TestWT12_")
 m("WT a here-document's body is read as stages", "internal/shape/writetargets.go",
-  "\ttoks, err := tokenizeList(cmd)\n", "\ttoks, err := tokenizeProgram(cmd)\n", "TestWT14_")
+  "\ttoks, err := reading.tokens()\n", "\ttoks, err := tokenizeProgram(cmd)\n", "TestWT14_")
 m("WT the reading past an uncertain body runs on into it", "internal/shape/writetargets.go",
   "\t\t\t\treturn toks[:k], nil\n", "\t\t\t\treturn toks, nil\n", "TestWT14_")
 m("WT an unquoted delimiter's body is not expanded", "internal/shape/writetargets.go",
   "\t\tif k := j + 1; k >= len(toks) || toks[k].meta || toks[k].quotedAt < 0 {\n",
   "\t\tif k := j + 1; k >= len(toks) || toks[k].meta {\n", "TestWT14_")
 m("WT a here-document line naming nothing is complete", "internal/shape/writetargets.go",
-  "\t\tcase w.targets == nil && (docs || mayWrite(toks, i)):\n", "\t\tcase w.targets == nil && (false && docs || mayWrite(toks, i)):\n",
+  "\t\tcase w.targets == nil && (docs || mayWriteAt(toks, i, depth)):\n", "\t\tcase w.targets == nil && (false && docs || mayWriteAt(toks, i, depth)):\n",
   "TestWT14_")
 m("WT the reading cut at the first body is complete", "internal/shape/writetargets.go",
   "\t\tcase short || expands:\n", "\t\tcase false && short || expands:\n", "TestWT14_")

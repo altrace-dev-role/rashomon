@@ -9,13 +9,13 @@ V = "internal/verify/steer.go"
 
 # hook: the trigger.
 m("RS-1 a wrapper's red is never read", P,
-  "\t\treturn k == \"summary_fail\" && rec.Outcome != store.ExecInterrupted\n", "\t\treturn false\n",
+  "\t\treturn k == \"summary_fail\"\n", "\t\treturn false\n",
   "TestRS1_RedReadIsAWrappersFailingSummary")
 m("RS-1 a wrapper's fail line reads red", P,
-  "return k == \"summary_fail\" && rec.Outcome", "return (k == \"summary_fail\" || k == \"fail_line\") && rec.Outcome",
+  "\t\treturn k == \"summary_fail\"\n", "\t\treturn k == \"summary_fail\" || k == \"fail_line\"\n",
   "TestRS1_RedReadIsAWrappersFailingSummary")
-m("RS-1 an interrupted wrapper reads red", P,
-  "k == \"summary_fail\" && rec.Outcome != store.ExecInterrupted\n", "k == \"summary_fail\"\n",
+m("RS-1 an interrupted wrapper never reads red", P,
+  "\t\treturn k == \"summary_fail\"\n", "\t\treturn k == \"summary_fail\" && rec.Outcome != store.ExecInterrupted\n",
   "TestRS1_RedReadIsAWrappersFailingSummary")
 m("RS-1 a wrapper's red steps at PostToolUse alone", SS,
   "redRead && (failure || post)", "redRead && post",
@@ -26,7 +26,7 @@ m("RS-1 the fact never marks a wrapped red", V,
   "RedWrapped:  g.LastRun.Wrapped == WrapRead,", "RedWrapped:  false,",
   "TestRS1_TheFactSaysWhichRunWasWrapped")
 m("RS-1 the regression fact never marks a wrapped green", V,
-  "GreenWrapped: g.LastGreen.Wrapped == WrapRead}\n\t\tif g.LastRun.ExitCode", "GreenWrapped: false}\n\t\tif g.LastRun.ExitCode",
+  "GreenWrapped: g.LastGreen.Wrapped == WrapRead}\n\t\tinterrupted := interruptedRed", "GreenWrapped: false}\n\t\tinterrupted := interruptedRed",
   "TestRS1_TheFactSaysWhichRunWasWrapped")
 m("RS-1 a wrapped red is named by its wrapper", V,
   "\t\tif fact.RedWrapped && g.LastRun.GateOutput != nil {\n", "\t\tif false && g.LastRun.GateOutput != nil {\n",
@@ -38,10 +38,10 @@ m("RS-1 the stale fact never marks a wrapped green", V,
 
 # verify: the row.
 m("RS-1 a wrapped red takes the pipe's row", V,
-  "\t\tvar err error\n\t\tswitch {\n\t\tcase fromOutput && g.RedWrapped:\n", "\t\tvar err error\n\t\tswitch {\n\t\tcase false:\n",
+  "\t\tcase fromOutput && g.RedWrapped:\n", "\t\tcase false:\n",
   "TestRS1_TheRowSaysWhereTheRunWasRead")
 m("RS-1 a wrapped red with no path takes the pipe's row", V,
-  "\tvar m render.Message\n\tswitch {\n\tcase fromOutput && g.RedWrapped:\n", "\tvar m render.Message\n\tswitch {\n\tcase false:\n",
+  "\tcase fromOutput && g.RedWrapped:\n\t\tm, _ = render.New(", "\tcase false:\n\t\tm, _ = render.New(",
   "TestRS1_TheRowSaysWhereTheRunWasRead")
 m("RS-1 a wrapped green is said to have exited 0", V,
   "\t\tcase g.GreenWrapped:\n\t\t\t// A green read in a wrapper", "\t\tcase false:\n\t\t\t// A green read in a wrapper",

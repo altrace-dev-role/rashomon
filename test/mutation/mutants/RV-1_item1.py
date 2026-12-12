@@ -14,8 +14,8 @@ PLACE = "\t\tif p := projectOf(d); p == nil || *p != noProject {\n\t\t\treturn t
 FIRST = "\tif d.SchemaVersion < 3 || d.Shape.MayWrite {\n"
 CASE = "\tcase shape.VerbWrite, shape.VerbExecute, shape.VerbTest, shape.VerbVCS, shape.VerbPackage:\n"
 m("RV-1 item 1 done is read on every turn the session wrote", S,
-  "snap.Gates, wrote && turnActed(run, in.PromptID, pt.Seq), SourceFinalMessage,",
-  "snap.Gates, wrote, SourceFinalMessage,",
+  "\tread := (owed || wrote) && turnActed(run, in.PromptID, pt.Seq)\n",
+  "\tread := owed || wrote\n",
   "TestRV1_1a_|TestRV1_1b_|TestRV1_1c_")
 m("RV-1 item 1 a subagent's call acts for the main agent", C,
   GUARD, GUARD.replace(" || d.AgentID != nil", ""),

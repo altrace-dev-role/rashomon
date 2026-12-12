@@ -176,6 +176,52 @@ func graphKnowledge(b []byte, slots jsonscan.Span) []string {
 	return ids
 }
 
+// Carried is the lessons one delivered steer line carried, kept apart by
+// where they come from, so the report counts them apart (RC-9, rulings 20
+// and 31). It takes the line's pattern, finding key and slots. Learned is the
+// approved learned lessons by id: a learned-fact line's key, and the lesson
+// slot of a task-preflight line a lesson rode (LEARN-RIDE1), the two places
+// Delivered reads a learned lesson. Unnamed is a learned-fact line whose key
+// names no lesson. Declared is the ids of the lesson lines (kind
+// slot.KnowledgeLesson) of a task-preflight line's graph brief, in slot
+// order: lesson lines only, so a code or table line and the ids it lists are
+// left out, where graphKnowledge takes them all. The user's flag for a
+// ledger that did not check, keyed UncheckedKey, carries no lesson and is in
+// none of the three.
+func Carried(b []byte, pat, key string, slots jsonscan.Span) (learned []string, unnamed bool, declared []string) {
+	switch pat {
+	case string(pattern.LearnedFact):
+		switch key {
+		case UncheckedKey:
+		case "":
+			unnamed = true
+		default:
+			learned = append(learned, key)
+		}
+	case string(pattern.TaskPreflight):
+		if l, err := jsonscan.Lookup(b, slots, "lesson"); err == nil {
+			if id := spanText(b, l); id != "" {
+				learned = append(learned, id)
+			}
+		}
+		for _, name := range graphLineSlots {
+			line, err := jsonscan.Lookup(b, slots, name)
+			if err != nil || line.Kind != jsonscan.Object {
+				continue
+			}
+			if kind, err := jsonscan.Lookup(b, line, "kind"); err != nil || spanText(b, kind) != slot.KnowledgeLesson {
+				continue
+			}
+			if id, err := jsonscan.Lookup(b, line, "id"); err == nil {
+				if s := spanText(b, id); s != "" {
+					declared = append(declared, s)
+				}
+			}
+		}
+	}
+	return learned, unnamed, declared
+}
+
 // graphLineSlots are the graph binding's line slot names
 // (render.TaskPreflightGraphBinding).
 var graphLineSlots = [...]string{"line1", "line2", "line3", "line4", "line5"}

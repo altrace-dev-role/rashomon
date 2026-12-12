@@ -73,7 +73,7 @@ func TestKnowledge_ALessonLineNamesTheFailureAndTheRule(t *testing.T) {
 	withKnowledge(sp)
 	b := Build(sp.Store, graph.RevCommit(graphtest.Commit), "make session expiry respect the org-level timeout override.", Options{IDF: true, bands: stateAll, unitRule: noUnitRule})
 	t.Logf("\n%s\nbrief:\n%s", b.Explain(), b.Text())
-	want := "lesson INC-212 applies to 'jobs/purge_sessions.py': failure 'INC-212 session purge raced the TTL'; rule 'the nightly purge deletes public.sessions by created_at + SESSION_TTL_SECONDS, so a session-lifetime change changes the purge predicate too'; source 'incidents/INC-212.md'"
+	want := "lesson INC-212 (declared in the repository's .rashomon folder) applies to 'jobs/purge_sessions.py': failure 'INC-212 session purge raced the TTL'; rule 'the nightly purge deletes public.sessions by created_at + SESSION_TTL_SECONDS, so a session-lifetime change changes the purge predicate too'; source 'incidents/INC-212.md'"
 	if !strings.Contains(b.Text(), want) {
 		t.Errorf("brief lacks the lesson's polarity line\nwant %q\n%s", want, b.Text())
 	}

@@ -1,9 +1,15 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"time"
 )
+
+// ErrLockTimeout is returned when a lock could not be taken inside the budget
+// (LockFile), and by nothing else: it means busy, never broken. It is a
+// give-up, and callers record it rather than hiding it.
+var ErrLockTimeout = errors.New("store: timed out waiting for the append lock")
 
 // LockFile takes an exclusive lock on f within budget and returns the function
 // that releases it. Every file the store locks is locked by the same primitive,

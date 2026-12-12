@@ -25,7 +25,7 @@ func BenchmarkTreeDigest(b *testing.B) {
 		if err := os.WriteFile(path, data, 0o644); err != nil {
 			b.Fatal(err)
 		}
-		targets[i] = verify.TreeTarget{Path: name, File: path}
+		targets[i] = verify.TreeTarget{Key: verify.TreeKey{Path: name}, File: path}
 	}
 	b.Run("files_64", func(b *testing.B) {
 		b.ReportAllocs()

@@ -63,6 +63,10 @@ var (
 	// Kubernetes and operator-sdk codegen writes zz_generated.<kind>.go, a
 	// basename prefix no segment, basename, suffix or extension expresses.
 	generatedPrefixes = []string{"zz_generated."}
+	// The files an operating system's file browser writes into a folder it
+	// opens: no build reads them, and as dotfiles .DS_Store would otherwise
+	// read as config, so opening a folder in Finder would stale a gate.
+	generatedBasenames = []string{".ds_store", "thumbs.db", "desktop.ini"}
 
 	// Rule 2, CI.
 	ciSegments  = []string{".github", ".gitlab", ".circleci", ".buildkite"}
@@ -129,7 +133,7 @@ var (
 func ClassOf(p string) PathClass {
 	n := normalise(p)
 	switch {
-	case hasSegment(n.dir, generatedSegments) || inSet(n.first, generatedRootSegments) || hasAnySuffix(n.base, generatedSuffixes) || hasAnyPrefix(n.base, generatedPrefixes):
+	case hasSegment(n.dir, generatedSegments) || inSet(n.first, generatedRootSegments) || hasAnySuffix(n.base, generatedSuffixes) || hasAnyPrefix(n.base, generatedPrefixes) || inSet(n.base, generatedBasenames):
 		return ClassGenerated
 	case hasSegment(n.dir, ciSegments) || inSet(n.base, ciBasenames):
 		return ClassCI

@@ -7,9 +7,9 @@ C = "cmd/rashomon/brief.go"
 W = "internal/brief/walk.go"
 
 m("BR-1 the walk reads past its entry cap", W, "ReadDir(min(walkChunk, left-n))", "ReadDir(walkChunk)", "TestBR1c_")
-m("BR-1 Go packages are counted without go.mod (a guess from file extensions)", B,
-  '\tcase !slices.Contains(b.Manifests, "go.mod"):\n\t\treturn newFact(KindPackages, "not read (no go.mod)", b.Root)\n', "",
-  "TestBR1b_")
+m("BR-1 packages are counted without a manifest (a guess from file extensions)", W,
+  "len(ts) == maxTallies || !slices.ContainsFunc(ms, func(m string) bool { return slices.Contains(found, m) })",
+  "len(ts) == maxTallies", "TestBR1b_")
 m("BR-1 the tests line drops its source with no index", B, '\tsource := "no store"\n', '\tsource := ""\n', "TestBR1d_")
 m("BR-1 startup hands the brief to the model as context", C,
   'json.Marshal(map[string]string{"systemMessage": msg})',
@@ -69,4 +69,21 @@ m("BR-1 an unsafe binary path is mangled, not withheld", B,
 m("BR-1 a path that is not UTF-8 is shown", B,
   "\tif !utf8.ValidString(exe) || strings.IndexFunc(", "\tif strings.IndexFunc(", "TestBR1m_")
 m("BR-1 a walk of exactly the entry cap reads capped", W,
-  "\t\t\treturn subs, hasGo, n, len(ents) > 0\n", "\t\t\t_ = ents\n\t\t\treturn subs, hasGo, n, true\n", "TestBR1p_")
+  "\t\t\tshort = len(ents) > 0\n", "\t\t\t_ = ents\n\t\t\tshort = true\n", "TestBR1p_")
+
+# ROW14: a directory whose read failed, its open or a ReadDir that ends in an
+# error other than io.EOF, is said in the packages line, and is neither
+# counted nor entered by a marker-rule tally; the walk goes on past it.
+m("BR-1 a folder that cannot be opened is read as empty", W,
+  "\t\treturn nil, 0, 0, false, true\n", "\t\treturn nil, 0, 0, false, false\n", "TestBR1q_|TestBR1r_")
+m("BR-1 a read error is read as the end of the listing", W,
+  "\t\t\tbad = !errors.Is(err, io.EOF)\n", "\t\t\tbad = false\n", "TestBR1r_")
+m("BR-1 a part-way read stays counted for a marker tally", W,
+  "\tif env || short || bad {\n", "\tif env || short {\n", "TestBR1r_")
+m("BR-1 a part-way read's subfolders are entered by a marker tally", W,
+  "\tif env || bad {\n", "\tif env {\n", "TestBR1r_")
+m("BR-1 the peek's read error is dropped", W,
+  "\t\t\tbad = !short && perr != nil && !errors.Is(perr, io.EOF)\n", "\t\t\t_, bad = perr, false\n", "TestBR1r_")
+m("BR-1 an unreadable folder is not said", B, "\tif unreadable > 0 {\n", "\tif false {\n", "TestBR1q_")
+m("BR-1 a capped walk with an unreadable folder says walk", W,
+  '\t\tcause = "capped"\n', '\t\tcause = "walk"\n', "TestBR1s_")

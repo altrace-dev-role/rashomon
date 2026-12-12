@@ -380,7 +380,8 @@ func TestBriefUnits_EachUnitOnceInLineOrderAtMostEight(t *testing.T) {
 // the prompt id, and holds no word of the prompt. Without the marker the
 // prompt makes no unit-brief directory. Witness: the fixture's brief stores
 // at least one. Break: drop the marker check, and the unconsented store
-// has the directory.
+// has the directory. The consented store trusts the specimen's INC-212, as a
+// person's trust step leaves it, so the briefs it stores carry the lesson.
 func TestGraphBrief_StoresEachUnitsBriefWhenConsented(t *testing.T) {
 	dir := t.TempDir()
 	graphProject(t, dir)
@@ -393,6 +394,7 @@ func TestGraphBrief_StoresEachUnitsBriefWhenConsented(t *testing.T) {
 	if err := store.WriteRecordScopeMarker(consented, store.RecordScopeV5); err != nil {
 		t.Fatal(err)
 	}
+	trustIndexed(t, consented, dir)
 	gb, ok := graphBrief(consented, cwd, "s1", "p1", []byte(prompt))
 	if !ok {
 		t.Fatal("no brief")

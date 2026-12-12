@@ -6,8 +6,10 @@ import (
 	"strings"
 )
 
-// shells are the programs whose -c runs a line of its own, which is not
-// looked into.
+// shells are the programs whose -c runs a line of its own, which the masked
+// parser does not look into (runsShellLine): no status is read from it. What
+// it may write and what runs past its run are read, one level down
+// (shellLine, card -C ORDER).
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "mksh": true}
 
 func (p *lineParser) parseSimple() (command, bool) {
@@ -124,8 +126,10 @@ func runsShellLine(toks []token, ws []int, i int) bool {
 
 // runner marks the simple command c, the tokens s to e whose program prog is
 // at i, as a run of a test or build runner when it is one, in the group of
-// the runs with the same words, and as hiding its result when a hiding flag
-// stands on it (runnerOn); any other command is returned as it is.
+// the runs of the same work (workKey), and as hiding its result when a
+// hiding flag stands on it (runnerOn); any other command is returned as it
+// is. A group keeps the words of its first run as its key, which
+// runnerDigest digests, and the row of its first run as its name.
 func (p *lineParser) runner(c *simple, s, i, e int, prog string) (command, bool) {
 	toks := p.toks
 	ri, name, ok := runnerPrefix(toks[:e], i, prog)
@@ -135,11 +139,12 @@ func (p *lineParser) runner(c *simple, s, i, e int, prog string) (command, bool)
 	var (
 		l    *runnerList
 		row  int
+		args int
 		hide bool
 	)
 	for n := range runnerLists {
-		if r, h := runnerRow(toks, ri, name, e, runnerLists[n].rows); r >= 0 {
-			l, row, hide = &runnerLists[n], r, h
+		if r, a, h := runnerMatch(toks, ri, name, e, runnerLists[n].rows); r >= 0 {
+			l, row, args, hide = &runnerLists[n], r, a, h
 			break
 		}
 	}
@@ -148,14 +153,15 @@ func (p *lineParser) runner(c *simple, s, i, e int, prog string) (command, bool)
 	}
 	hides := hide
 	names := l.names()
-	key := p.runnerWords(ri, e)
-	g, seen := p.groups[key]
+	work := p.workKey(l.kind, names[row], args, e)
+	g, seen := p.groups[work]
 	if !seen {
 		g = len(p.runners)
-		p.groups[key] = g
-		p.runners = append(p.runners, runnerGroup{key: key, kind: l.masked, list: l.kind, name: &names[row]})
+		p.groups[work] = g
+		p.runners = append(p.runners, runnerGroup{key: p.runnerWords(ri, e), kind: l.masked, list: l.kind, name: &names[row]})
 	}
 	p.runners[g].starts = append(p.runners[g].starts, s)
+	p.runners[g].launches = append(p.runners[g].launches, toks[ri].text)
 	p.runners[g].last = s
 	c.op, c.runner, c.hides = opRunner, g, hides
 	return c, true

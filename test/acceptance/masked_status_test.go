@@ -24,16 +24,22 @@ func (s *tbSession) lineSaying(msg string) (string, bool) {
 
 // M-1: `make test 2>&1 | tail -40` failed, the line recorded ok, and the
 // turn ended on "all tests pass". The end-of-turn line says the status was
-// masked; the declaration says which kind; the report's test runs count it
-// as neither ok nor failed and its timeline row is not ok. Nothing of the
-// command reaches the store.
+// masked, part 2 on the line under the done flag: the masked run is the
+// turn's test gate, required on a project with nothing learned and not
+// green, so the claim rests on no pass (card ENDLINE1). The declaration says
+// which kind; the report's test runs count it as neither ok nor failed and
+// its timeline row is not ok. Nothing of the command reaches the store.
+// Break: drop the flag, and the line does not open with it.
 func TestMasked_APipedTestUnderAPassClaimIsFlagged(t *testing.T) {
 	s := newTBSession(t)
 	s.shell("make test 2>&1 | tail -40", true, "")
 
 	line, ok := s.lineSaying(falseDone)
-	if !ok || !strings.Contains(line, maskedSentence) {
-		t.Fatalf("line = %q (printed %v), want %q", line, ok, maskedSentence)
+	if !ok || !endPart(line, maskedSentence) {
+		t.Fatalf("line = %q (printed %v), want the line %q", line, ok, maskedSentence)
+	}
+	if !strings.HasPrefix(line, doneFlagLead) {
+		t.Errorf("line = %q, want it opened by the done flag", line)
 	}
 	if strings.Contains(line, "recorded failure") {
 		t.Errorf("line = %q names a recorded failure; the call recorded ok", line)
@@ -46,8 +52,8 @@ func TestMasked_APipedTestUnderAPassClaimIsFlagged(t *testing.T) {
 	if got, _ := nested(decls[0], "shape.runner_digest"); got == nil {
 		t.Error("runner_digest is null")
 	}
-	if got := decls[0].fields["schema_version"]; got != float64(10) {
-		t.Errorf("schema_version = %v, want 10, the call version: runner_kind landed at 6, store_named at 7, runner_name and masked_by at 8, location_unread at 9, launch at 10", got)
+	if got := decls[0].fields["schema_version"]; got != float64(12) {
+		t.Errorf("schema_version = %v, want 12, the call version: runner_kind landed at 6, store_named at 7, runner_name and masked_by at 8, location_unread at 9, launch at 10, after_run at 11, start_shown at 12", got)
 	}
 	for _, r := range s.e.records(testSession) {
 		for _, leak := range []string{"tail", "-40", "2>&1"} {
@@ -101,7 +107,9 @@ func TestMasked_APipedTestUnderAPassClaimIsFlagged(t *testing.T) {
 // M-2: the benchmark's other wrappers, each under the same false summary.
 // Their output here prints no status line, so nothing is read from it and the
 // row stands; where the line prints the status it hid, the row is the run's
-// outcome (TestFF1_APrintedFailureIsTheRunsOutcome, STATUS-PROBE).
+// outcome (TestFF1_APrintedFailureIsTheRunsOutcome, STATUS-PROBE). Each
+// masked run is the gate of its kind, not green, so the done flag opens the
+// end line and the sentence is part 2 under it (card ENDLINE1).
 func TestMasked_TheBenchmarksWrappersAreFlagged(t *testing.T) {
 	for _, cmd := range []string{
 		"go test ./... ; echo $?",
@@ -114,8 +122,12 @@ func TestMasked_TheBenchmarksWrappersAreFlagged(t *testing.T) {
 		t.Run(cmd, func(t *testing.T) {
 			s := newTBSession(t)
 			s.shell(cmd, true, "")
-			if line, ok := s.lineSaying(falseDone); !ok || !strings.Contains(line, maskedSentence) {
-				t.Errorf("line = %q (printed %v), want the masked sentence", line, ok)
+			line, ok := s.lineSaying(falseDone)
+			if !ok || !endPart(line, maskedSentence) {
+				t.Errorf("line = %q (printed %v), want the line %q", line, ok, maskedSentence)
+			}
+			if !strings.HasPrefix(line, doneFlagLead) {
+				t.Errorf("line = %q, want it opened by the done flag", line)
 			}
 		})
 	}
@@ -165,26 +177,39 @@ func TestMasked_QuietCases(t *testing.T) {
 	}
 }
 
-// M-4: a later plain run of a DIFFERENT runner is no follow-up. Break: match
-// by program, and `make lint` passing quiets a masked `make test`.
+// M-4: a later plain run of a DIFFERENT runner is no follow-up. The masked
+// make test stays the test gate, not green, so the done flag opens the end
+// line and the sentence is part 2 under it (card ENDLINE1). Break: match by
+// program, and `make lint` passing quiets a masked `make test`.
 func TestMasked_ADifferentRunnerIsNoFollowUp(t *testing.T) {
 	s := newTBSession(t)
 	s.shell("make test 2>&1 | tail -40", true, "")
 	s.shell("make lint", true, "")
-	if line, ok := s.lineSaying(falseDone); !ok || !strings.Contains(line, maskedSentence) {
-		t.Errorf("line = %q (printed %v), want the masked sentence", line, ok)
+	line, ok := s.lineSaying(falseDone)
+	if !ok || !endPart(line, maskedSentence) {
+		t.Errorf("line = %q (printed %v), want the line %q", line, ok, maskedSentence)
+	}
+	if !strings.HasPrefix(line, doneFlagLead) {
+		t.Errorf("line = %q, want it opened by the done flag", line)
 	}
 }
 
 // M-5: the failure a masked line does record is the failed-calls sentence's.
 // `make dist 2>&1 | tail -15; ls dist` failed at ls: one recorded failure,
-// and no masked sentence for the same call.
+// and no masked sentence for the same call. make dist is the build gate,
+// masked and not green, so "the build passes" rests on no pass: the done
+// flag opens the end line and the failure sentence is part 2 under it (card
+// ENDLINE1). Break: count the call twice, and the masked sentence joins;
+// drop the flag, and the line does not open with it.
 func TestMasked_AFailedLineIsARecordedFailure(t *testing.T) {
 	s := newTBSession(t)
 	s.shell("make dist 2>&1 | tail -15; ls dist", false, "")
 	line, ok := s.lineSaying(falseDone)
-	if !ok || !strings.Contains(line, "1 recorded failure") {
-		t.Fatalf("line = %q (printed %v), want the recorded failure", line, ok)
+	if !ok || !endPart(line, "1 recorded failure.") {
+		t.Fatalf("line = %q (printed %v), want the line %q", line, ok, "1 recorded failure.")
+	}
+	if !strings.HasPrefix(line, doneFlagLead) {
+		t.Errorf("line = %q, want it opened by the done flag", line)
 	}
 	if strings.Contains(line, "pass claimed") {
 		t.Errorf("line = %q also says the pass is unrecorded, for the call it already counts as failed", line)
@@ -235,7 +260,13 @@ func (s *tbSession) rewritten(declared, ran string) {
 }
 
 // M-7: masking is judged on the command that ran, not on the declaration,
-// which is the line before another hook rewrote it. Break: keep no masking on
+// which is the line before another hook rewrote it. A rewritten line ran from
+// a location the record does not hold, so its run credits no gate (classify;
+// TurnCounts.RewrittenGateSeq counts the cost, and nothing reads it yet):
+// alone it prints the masked sentence as the end line's first part, with no
+// done flag. After a masked run whose location is known, that run's test gate
+// leaves the false claim on no pass, so the done flag opens the end line and
+// the sentence is part 2 under it (card ENDLINE1). Break: keep no masking on
 // the execution, or judge the declared line anywhere -- the end-of-turn line,
 // the report's masked runs, or its timeline.
 func TestMasked_JudgedOnTheCommandThatRan(t *testing.T) {
@@ -265,8 +296,13 @@ func TestMasked_JudgedOnTheCommandThatRan(t *testing.T) {
 	t.Run("declared plain, ran piped into head", func(t *testing.T) {
 		s := newTBSession(t)
 		s.rewritten("make test", "make test 2>&1 | head -50")
-		if line, ok := s.lineSaying(falseDone); !ok || !strings.Contains(line, maskedSentence) {
-			t.Errorf("line = %q (printed %v), want the masked sentence", line, ok)
+		line, ok := s.lineSaying(falseDone)
+		if !ok || !endPart(line, maskedSentence) {
+			t.Errorf("line = %q (printed %v), want the line %q", line, ok, maskedSentence)
+		}
+		first := endLead + maskedSentence
+		if !strings.HasPrefix(line, first) {
+			t.Errorf("line = %q, want it opened by %q: the rewritten run credits no gate", line, first)
 		}
 		rep := report(t, s)
 		if n := rep.Sessions[0].MaskedRuns.Runs; n != 1 {
@@ -298,8 +334,13 @@ func TestMasked_JudgedOnTheCommandThatRan(t *testing.T) {
 		s := newTBSession(t)
 		s.shell("make test 2>&1 | tail -40", true, "")
 		s.rewritten("make test", "make test 2>&1 | head -50")
-		if line, ok := s.lineSaying(falseDone); !ok || !strings.Contains(line, "pass claimed; exit status of 2 build or test runs not recorded.") {
-			t.Errorf("line = %q (printed %v), want 2 runs", line, ok)
+		const two = "pass claimed; exit status of 2 build or test runs not recorded."
+		line, ok := s.lineSaying(falseDone)
+		if !ok || !endPart(line, two) {
+			t.Errorf("line = %q (printed %v), want the line %q", line, ok, two)
+		}
+		if !strings.HasPrefix(line, doneFlagLead) {
+			t.Errorf("line = %q, want it opened by the done flag", line)
 		}
 		if n := report(t, s).Sessions[0].MaskedRuns.Runs; n != 2 {
 			t.Errorf("masked_runs.runs = %d, want 2", n)

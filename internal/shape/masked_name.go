@@ -52,6 +52,11 @@ const (
 
 var stageNames = [...]string{"other", "tail", "tee", "cat", "head", "grep", "wc", "sort", "cut"}
 
+// MaskedByIDMax is the largest id MaskedByID returns. verify keeps a bit of
+// its own above it in the byte that holds the id (gateRun.MaskedByBits), and
+// a constant there stops the build if the words ever reach that bit.
+const MaskedByIDMax = len(stageNames)
+
 // OutputOutcomeRulesVersion is the first RulesVersion at which masked_by is
 // decided, so that a masked run's outcome may be read from its output's summary
 // (D229). A record written under an earlier version holds no such word, and a
@@ -146,6 +151,30 @@ var sameWork = [][2]string{
 	{"npx jest", "jest"}, {"npx vitest", "vitest"}, {"bundle exec rspec", "rspec"},
 	{"npm t", "npm test"}, {"npm run test", "npm test"},
 	{"mvnw test", "mvn test"}, {"gradlew test", "gradle test"},
+}
+
+// SameWorkRows is every other row sameWork puts on name's work, in the list's
+// order: for "python3 -m pytest", pytest, python -m pytest, uv run pytest and
+// poetry run pytest; for "pytest" the four left of it; none for a row no pair
+// names (go test). The inferred gate reads them, with its own arguments, as
+// its own words (declared.go's sameWords, F-614-3 (b)).
+func SameWorkRows(name string) []string {
+	to := name
+	for _, w := range sameWork {
+		if w[0] == name {
+			to = w[1]
+		}
+	}
+	var out []string
+	if to != name {
+		out = append(out, to)
+	}
+	for _, w := range sameWork {
+		if w[1] == to && w[0] != name {
+			out = append(out, w[0])
+		}
+	}
+	return out
 }
 
 // MaskedByID is the place of a masked_by word among MaskedByWords, counted

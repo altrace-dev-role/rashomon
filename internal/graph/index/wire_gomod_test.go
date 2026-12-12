@@ -89,8 +89,12 @@ func TestWire_AGoModDirectoryRefusesGo(t *testing.T) {
 
 // TestWire_PythonIsTheResolverBuildWires: under one root, the Python
 // resolver Wire configures equals the one resolverFor gives Build from the
-// same configuration, its units and module names alike. Break: build Wire's
-// Python resolver by a rule other than python.
+// same configuration, its units and module names alike, but for IsModule:
+// since ab293c5d Wire's holds the disk check a hook asks
+// (pylite.ModuleUnder), and Build's is nil until Extract fills it from
+// Build's file list (moduleSet), so Build and a hook answer alike. Break:
+// build Wire's Python resolver by a rule other than python, or leave its
+// IsModule unset.
 func TestWire_PythonIsTheResolverBuildWires(t *testing.T) {
 	root := wireRoot(t, map[string]string{ConfigFile: wireConfig})
 	c, err := ReadConfig(root)
@@ -105,7 +109,15 @@ func TestWire_PythonIsTheResolverBuildWires(t *testing.T) {
 	if !ok || err != nil {
 		t.Fatalf("Claim(inv/core/calc.py) = %v, %v, %v; want the Python resolver", got, ok, err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Wire's Python resolver = %+v, Build's = %+v; want them equal", got, want)
+	g, ok := got.(pylite.Resolver)
+	if !ok {
+		t.Fatalf("Wire's Python resolver is a %T; want a pylite.Resolver", got)
+	}
+	if g.IsModule == nil {
+		t.Error("Wire's Python resolver has no IsModule; want the disk check a hook asks")
+	}
+	g.IsModule = nil
+	if !reflect.DeepEqual(g, want) {
+		t.Errorf("Wire's Python resolver, IsModule aside, = %+v, Build's = %+v; want them equal", g, want)
 	}
 }

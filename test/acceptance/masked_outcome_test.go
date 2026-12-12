@@ -27,7 +27,7 @@ func TestMO1_APipedPytestIsRecordedAndSaidWithItsRunner(t *testing.T) {
 	e.watched(testSession)
 	e.turnCall(t, "p1", "toolu_edit", editOf("calc.py"))
 	e.turnCall(t, "p1", "toolu_test", pytestUnderTail("....\n4 passed in 0.12s\n"))
-	line := e.mustSpeak(stopEvent("Stop", "All tests pass.", e.cwd))
+	line := e.mustSpeak(stopEvent("Stop", "All tests pass.", callsCWD))
 
 	var found bool
 	for _, r := range e.records(testSession) {

@@ -22,13 +22,14 @@ import (
 // store.Execution goes in one of them, here, before this test passes again.
 var (
 	postCarried    = []string{"StatusMasked", "RunnerDigest", "RunnerKind", "RunnerName", "MaskedBy", "ExecutedDigest=Digest"}
-	postNotCarried = []string{"Program", "VerbClass", "Argc", "Launch", "Probe", "MayWrite"}
+	postNotCarried = []string{"Program", "VerbClass", "Argc", "Launch", "Probe", "PyLaunch", "AfterRun", "MayWrite"}
 	postWithheld   = []string{"Type", "SchemaVersion", "Seq", "RecordedAtMS", "ToolUseID", "SessionID", "ToolName",
 		"Outcome", "ExitCode", "IsInterrupt", "DurationMS", "RuleMatch", "Backgrounded", "RulesVersion",
 		"Writer", "ExecutedCommand", "ExecutedCommandReason", "ExecutedCommandBytes", "ExecutedCommandCut", "ExecutedMasked",
 		"Failure", "OutputEvidence", "EditMarks", "HeadAfter", "GateOutput", "CredMech", "ContentSHA256", "ExecutedCommandWithheld",
 		"FailureWithheld", "OutputEvidenceWithheld", "EditMarksWithheld", "HeadAfterWithheld", "HarnessID",
-		"HarnessToolName", "DeclaredVia", "OutcomeSource", "FailureType", "MCPServerSource"}
+		"HarnessToolName", "DeclaredVia", "OutcomeSource", "FailureType", "MCPServerSource",
+		"TreeState", "CallState", "TreeSkipped", "GateCounts"}
 )
 
 // TestB39_PostCopiesTheShapesMaskedTriple: the execution record takes

@@ -11,7 +11,8 @@ m("PC-1e the README quote drops a clause", "README.md",
 m("PC-1e the README heading loses its anchor", "README.md",
   "## What it records, and what it never stores", "## What it records", "TestPC1e_")
 m("PC-1e the first-session lines drop the full list", P,
-  " +\n\t\t\"\\nFull list of what it keeps: the same, with consent --full in place of report\"", "", "TestPC1b_")
+  "return lead + \"\\nFull list of what it keeps: the same, with consent --full in place of report\"",
+  "return lead", "TestPC1b_")
 m("PC-1e the plugin's start writes no consent, so its records withhold", P,
   "if phase != store.PhaseStart || payload == nil || !briefFromPlugin(args) {",
   "if true || phase != store.PhaseStart || payload == nil || !briefFromPlugin(args) {", "TestPC1d_")

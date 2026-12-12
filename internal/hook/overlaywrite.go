@@ -47,7 +47,9 @@ import (
 // package-level func var so a test can count them. A reader whose
 // configuration under the root is refused reads no file there: no group. A
 // reader admitted without overlays (an empty OverlayCarried) is not called:
-// no group, and the index's facts stand for the file.
+// no group, and the index's facts stand for the file. A reader that places
+// the file in no unit of the index reads it to no record: no group, and the
+// post says the edit was not checked.
 //
 // The edit's content. A Write's is its content field. An Edit's or a
 // MultiEdit's is the file's bytes read once from disk with each new_string
@@ -284,6 +286,11 @@ type overlayCall struct {
 // header's commit: the writer keeps no group, ok stays set, so the post's
 // unit-brief read takes the index's facts for the file, and the post says
 // once per language that those are the facts at lastRev (takeKindLine).
+// outside is the language of the configured reader where it places rel in
+// no unit of the index (lang.Resolver.Unit) and its overlay holds no
+// record: the writer keeps no group, ok stays set, and the post says once
+// per language that the edit's callers and conflicts were not checked
+// (takeKindLine). The writer reads the unit on that exit alone.
 type keptGate struct {
 	root, rel  string
 	reg        *lang.Registry
@@ -294,6 +301,7 @@ type keptGate struct {
 	unreadLang string
 	lastIndex  string
 	lastRev    string
+	outside    string
 }
 
 // overlayTool reports a tool whose input names a file the overlay may read.
@@ -500,6 +508,16 @@ func (c overlayCall) write() (og graph.OverlayGroup, root, rel string, ok bool) 
 	// of its own; here it takes that reader's list of the attributes kept.
 	from, kept := g.reg.SessionKeptFrom(at, under)
 	recs, err := resolveOverlay(r, under, content, graph.RevCommit(hdr.Rev.Commit), c.seq)
+	if err == nil && len(recs) == 0 && c.gate != nil {
+		// A reader that places rel in no unit of the index reads it to no
+		// record (pylite's parse), so no group is kept; the post says once
+		// per language that the edit was not checked (takeKindLine). The
+		// unit is read on this exit alone, so an edit that builds records
+		// pays nothing for it.
+		if _, in := r.Unit(at, under); !in {
+			c.gate.outside = r.Lang()
+		}
+	}
 	if err != nil || len(recs) == 0 {
 		return graph.OverlayGroup{}, "", "", false
 	}

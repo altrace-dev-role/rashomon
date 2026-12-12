@@ -13,12 +13,20 @@ m("SUF-1 the no-gate line says none is known beside an untrusted gate", V,
 m("SUF-1 no line says the spec is not trusted", V,
   "\tif v.Summary.Row == verify.RowNoGate && untrustedOnly(v) {\n",
   "\tif false && v.Summary.Row == verify.RowNoGate && untrustedOnly(v) {\n", "TestSUF1_|TestSUF1b_")
+# The break removes value.go's last use of slices, so it drops the import.
+IMPORTS["SUF-1 the review step under an unbound spec's lines"] = (V, '\t"slices"\n', '')
 m("SUF-1 the review step under an unbound spec's lines", V,
   "return slices.ContainsFunc(v.Untrusted, func(u verify.UntrustedGate) bool { return !slices.Contains(v.Unbound, u.Spec) })",
   "return len(v.Untrusted) > 0", "TestSUF1_")
 m("SUF-1 the trust step offered after a store write", S,
   "\tif out != nil && verify.StoreWritten(run, root, seq) {\n",
   "\tif false && out != nil && verify.StoreWritten(run, root, seq) {\n", "TestSUF1_")
+# The early return itself, removed whole: the Stop then names the spec's trust
+# after a store write, where no trust holds and the session may have written
+# the spec. TestSUF1c_ pins the silence at the cmd level, bound and never bound.
+m("SUF-1 the trust sentence follows a store write", S,
+  "\tif out != nil && verify.StoreWritten(run, root, seq) {\n\t\treturn nil\n\t}\n",
+  "", "TestSUF1c_")
 m("SUF-1 the names carry the line past 80 columns", V,
   "\t\tif short || !ok || p.Validate() != nil {\n", "\t\tif !ok || p.Validate() != nil {\n", "TestSUF1b_")
 m("SUF-1 every gate named however many", V,

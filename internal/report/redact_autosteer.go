@@ -3,11 +3,12 @@ package report
 import "strings"
 
 // redactAutosteer digests the places a trusted spec's gate id reaches the
-// autosteer block: each gate's name, the Stop's state sentence (which spells
-// the names of the gates it speaks of), a finding's gate slot, and a check's
-// gate key and reason. A gate id's charset admits a hostname
-// (deploy.corp.example), so under --redact none survives; the sentence is
-// digested whole, since it is prose built from those names. Row, kind, state,
+// autosteer block: each gate's name and git-ignored line, the Stop's state
+// sentence (which spells the names of the gates it speaks of), a finding's
+// gate slot, and a check's gate key and reason. A gate id's charset admits a
+// hostname (deploy.corp.example), so under --redact none survives; the
+// sentence and that line are digested whole, since each is prose built from
+// those names. Row, kind, state,
 // pattern ids, titles and every seq stay. The unredacted report keeps the owner's own word. The
 // gates and the stop are rebuilt, for the reason redactLinks gives.
 func redactAutosteer(a *Autosteer, key []byte) *Autosteer {
@@ -18,6 +19,10 @@ func redactAutosteer(a *Autosteer, key []byte) *Autosteer {
 	out.Gates = make([]AutosteerGate, 0, len(a.Gates))
 	for _, g := range a.Gates {
 		g.Name = redactWord(g.Name, key)
+		// The git-ignored line names the gate quoted and its files bare, and a
+		// file's name can hold the id, so no replace of the name reaches every
+		// place the id stands.
+		g.GitIgnoredChanges = redactWord(g.GitIgnoredChanges, key)
 		out.Gates = append(out.Gates, g)
 	}
 	// A finding's gate is the steer line's gate slot: the program word, or a
@@ -40,8 +45,25 @@ func redactAutosteer(a *Autosteer, key []byte) *Autosteer {
 	}
 	if a.Stop != nil {
 		st := *a.Stop
+		// The activity row reads the not-kept clause, which the digest below
+		// hides, so the fact is kept first (ruling 214 3(a)).
+		st.notKept = a.Stop.lineNotKept()
 		st.Sentence = redactWord(st.Sentence, key)
+		st.ReadNow = redactWord(st.ReadNow, key)
 		out.Stop = &st
+	}
+	// A repository's name is the last element of a project root, which a
+	// person names and which can hold a host; "" keeps the box's own words.
+	if a.Repos != nil {
+		rs := *a.Repos
+		rs.List = make([]AutosteerRepo, 0, len(a.Repos.List))
+		for _, x := range a.Repos.List {
+			if x.Name != "" {
+				x.Name = redactWord(x.Name, key)
+			}
+			rs.List = append(rs.List, x)
+		}
+		out.Repos = &rs
 	}
 	return &out
 }
