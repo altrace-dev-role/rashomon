@@ -1,9 +1,9 @@
-# Throwaway kill check 8, not for merge. Judges lane D's out-152 patch
-# (.github/laneD-rp1.diff sha256 prefix 45f590422e9feea7: a package test of
-# clauseImpact's summary switch, cmd/rashomon/endline_marks_test.go) over the
-# pushed train tip 44d56292: the file of the row it takes, RP-1_report1a.py,
-# 21 mutants. The patched tree must equal b740fa95 before the sweep runs.
-# Same pins, setup and flags as the CI sweep job, in two shards.
+# Throwaway re-anchor r3 on hosted runners, not for merge. karthik-43, for lane D's out-153.
+# Job A (ubuntu): on the train tip 2404d750, scripts/reanchor.sh over CI run 49055633927 for the one darwin RSS row
+# recap.pending.pgraph3MiB: --report first, then the write (re-anchor, reviewsync, go generate). It prints the
+# status, the stat, the tree and the diff's sha256, and hands the diff (gzip, base64) to job B as an output.
+# Job B (macos-latest, three attempts): applies that diff to 2404d750, requires job A's tree, then runs the two
+# measuring steps of ci.yaml's Perf gates (macos) job at 2404d750 verbatim (benchmarks, then the RSS step).
 name: CI
 
 on:
@@ -11,55 +11,143 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  kill-check-8:
-    name: Kill check 8 (lane D out-152 on 44d56292, 1 file, 21 mutants, shard ${{ matrix.shard }}/2)
+  reanchor:
+    name: Re-anchor r3 (run 49055633927, tree 2404d750, darwin recap.pending.pgraph3MiB)
     runs-on: ubuntu-latest
-    timeout-minutes: 150
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
+    timeout-minutes: 30
+    outputs:
+      tree: ${{ steps.diff.outputs.tree }}
+      diff_sha256: ${{ steps.diff.outputs.diff_sha256 }}
+      diff_gz_b64: ${{ steps.diff.outputs.diff_gz_b64 }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Check out the train tip, 2404d750 by full sha
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: 44d562921692d327fa7591c4f4aa20d9deb1d287
+          ref: 2404d7504cf3b07661e66b5e7ae95f51477e4a48
+          path: tree
           persist-credentials: false
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
+          # ci.yaml's pin at 2404d750 and run 49055633927's toolchain; the re-anchor tool checks budgets.json go_version.
           go-version: "1.27.5"
-          cache: true
-          cache-dependency-path: go.sum
+          cache: false
 
-      - name: Install strace, and let unshare create network namespaces (as the sweep job does)
+      # The runner image's gh refuses to write a response holding terminal escape sequences, and scripts/reanchor.sh
+      # fetches the Perf gates job logs (colour codes) with gh api. This puts a gh first on PATH that adds
+      # --allow-escape-sequences to gh api calls only (as in r2).
+      - name: gh api with --allow-escape-sequences
         run: |
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
-          sudo setcap cap_sys_admin+ep "$(command -v unshare)"
+          real=$(command -v gh)
+          gh --version
+          gh api --help > "$RUNNER_TEMP/gh-api-help.txt"
+          grep -q -- '--allow-escape-sequences' "$RUNNER_TEMP/gh-api-help.txt"
+          mkdir "$RUNNER_TEMP/ghshim"
+          printf '#!/bin/sh\nif [ "$1" = api ]; then shift; exec %s api --allow-escape-sequences "$@"; fi\nexec %s "$@"\n' "$real" "$real" > "$RUNNER_TEMP/ghshim/gh"
+          chmod 755 "$RUNNER_TEMP/ghshim/gh"
+          cat "$RUNNER_TEMP/ghshim/gh"
+          echo "$RUNNER_TEMP/ghshim" >> "$GITHUB_PATH"
 
-      - name: Apply lane D's patch, and check the tree
+      - name: Re-anchor, report then write
+        id: diff
+        shell: bash
+        working-directory: tree
         env:
-          MEASURE_SHA: ${{ github.sha }}
-          WANT_TREE: b740fa958915cfb37d7ddac58ca5c276308c2cc5
+          GOTOOLCHAIN: local
+          GOPROXY: "off"
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch --depth=1 origin "$MEASURE_SHA"
-          for p in laneD-rp1.diff; do
-            git show "FETCH_HEAD:.github/$p" > "$RUNNER_TEMP/$p"
-            sha256sum "$RUNNER_TEMP/$p"
-            git apply "$RUNNER_TEMP/$p"
-          done
-          git diff --stat
-          export GIT_INDEX_FILE="$RUNNER_TEMP/tree-check.idx"
-          git read-tree HEAD
+          out="$RUNNER_TEMP/out"
+          mkdir "$out"
+          test "$(git rev-parse HEAD)" = 2404d7504cf3b07661e66b5e7ae95f51477e4a48
+          go version
+          command -v gh
+          echo "=== REPORT"
+          sh scripts/reanchor.sh 49055633927 --report --platform darwin/arm64 --rows recap.pending.pgraph3MiB 2>&1 | tee "$out/report.txt"
+          echo "=== WRITE"
+          sh scripts/reanchor.sh 49055633927 --platform darwin/arm64 --rows recap.pending.pgraph3MiB 2>&1 | tee "$out/write.txt"
+          echo "=== STATUS"
+          git status --porcelain | tee "$out/status.txt"
           git add -A
-          got=$(git write-tree)
-          echo "tree $got (want $WANT_TREE)"
-          test "$got" = "$WANT_TREE"
+          echo "=== STAT"
+          git diff --cached --stat | tee "$out/stat.txt"
+          git diff --cached --binary > "$out/rss.diff"
+          tree=$(git write-tree)
+          echo "=== TREE $tree"
+          echo "$tree" > "$out/tree.txt"
+          dsha=$(sha256sum "$out/rss.diff" | cut -d' ' -f1)
+          echo "=== DIFF SHA256 $dsha"
+          echo "$dsha" > "$out/diff.sha256"
+          wc -c "$out/rss.diff"
+          echo "=== DIFF (each line cut at 400 characters)"
+          cut -c1-400 "$out/rss.diff"
+          b64=$(gzip -9 -n -c "$out/rss.diff" | base64 -w0)
+          echo "=== B64 LENGTH ${#b64}"
+          { echo "tree=$tree"; echo "diff_sha256=$dsha"; echo "diff_gz_b64=$b64"; } >> "$GITHUB_OUTPUT"
 
-      - name: Mutation sweep, the 1 file
-        run: >-
-          python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/2
-          --files 'mutants/RP-1_report1a.py'
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: reanchor-r3-49055633927
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 14
+
+  measure:
+    name: Perf gates (macos) on the re-anchor, attempt ${{ matrix.attempt }}
+    needs: reanchor
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: 2404d7504cf3b07661e66b5e7ae95f51477e4a48
+          persist-credentials: false
+
+      - name: Apply job A's diff and require job A's tree
+        shell: bash
+        env:
+          DIFF_GZ_B64: ${{ needs.reanchor.outputs.diff_gz_b64 }}
+          WANT_SHA: ${{ needs.reanchor.outputs.diff_sha256 }}
+          WANT_TREE: ${{ needs.reanchor.outputs.tree }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 2404d7504cf3b07661e66b5e7ae95f51477e4a48
+          test -n "$WANT_TREE"
+          test -n "$WANT_SHA"
+          printf '%s' "$DIFF_GZ_B64" | base64 -d | gunzip > "$RUNNER_TEMP/rss.diff"
+          got=$(shasum -a 256 "$RUNNER_TEMP/rss.diff" | cut -d' ' -f1)
+          echo "diff sha256 $got want $WANT_SHA"
+          test "$got" = "$WANT_SHA"
+          git apply --index "$RUNNER_TEMP/rss.diff"
+          tree=$(git write-tree)
+          echo "tree $tree want $WANT_TREE"
+          test "$tree" = "$WANT_TREE"
+          git status --porcelain
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          go-version: "1.27.5"  # Measured under it; see the perf-linux job.
+          cache: true
+          cache-dependency-path: go.sum  # See the test job.
+
+      - name: Benchmark allocations against the budgets
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -run '^$' -bench . -benchtime 20x -count 3 ./... | tee bench.txt | go run ./scripts/benchgate
+
+      - name: Peak RSS, init budget and the 64-way per-process peak (RES-30)
+        if: success() || failure()
+        env:
+          RASHOMON_PERF_REQUIRE_ALL: "1"  # See the perf-linux job.
+        run: go test -tags perf ./test/perf -run 'TestRES2_|TestRES28|TestRES30_|TestColdAllocBudget|TestPW1b_|TestPE1_' -count=1 -v
