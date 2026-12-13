@@ -11,6 +11,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/digest"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-dev-role/rashomon/internal/report/gather"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
@@ -93,6 +94,15 @@ func TestPG6e_StopBindsTheTree(t *testing.T) {
 	}
 	if g := stop(); g.State != verify.Green {
 		t.Fatalf("the tree as the run left it: %s %s, want green", g.State, g.Reason)
+	}
+	// The state and the reason read the same with no tree at the point: the
+	// check by file state decides them first. The pin the checkpoint keeps for
+	// the green run is where the Stop's own reading of the files shows: bound
+	// met where it read a.go as the run left it, unknown where it read none
+	// (a Point with no Tree).
+	cp, err := gather.LastStop(st, "s")
+	if err != nil || cp == nil || len(cp.Gates) != 1 || cp.Gates[0].Tree == nil || cp.Gates[0].Tree.Bound != "met" {
+		t.Fatalf("the Stop's checkpoint after the green run: %+v (err %v), want one gate with a tree pin bound met", cp, err)
 	}
 	if err := os.WriteFile(file, []byte("package b\n"), 0o644); err != nil {
 		t.Fatal(err)

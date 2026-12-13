@@ -73,6 +73,40 @@ func TestLA1_ALaunchIsReadInEveryCommand(t *testing.T) {
 	}
 }
 
+// TestLA1_ALaunchIsReadInEveryCommandOfAPythonFile: a Python file is a launch
+// where its first argument asks it to report no more than a script's does
+// (pythonFile, reportWords): `python3 t.py status` and `python3 t.py --help`
+// launch nothing, after an option of the interpreter too. A file with no
+// argument, or one that is no report word, launches. Break: read a Python file
+// as a launch whatever its first argument is.
+func TestLA1_ALaunchIsReadInEveryCommandOfAPythonFile(t *testing.T) {
+	for _, c := range []struct {
+		command string
+		want    bool
+	}{
+		{"python3 t.py", true},
+		{"python3 t.py build", true},
+		{"python3 -u t.py", true},
+		{"python3 t.py status", false},
+		{"python3 t.py list", false},
+		{"python3 t.py show", false},
+		{"python3 t.py help", false},
+		{"python3 t.py version", false},
+		{"python3 t.py -h", false},
+		{"python3 t.py --help", false},
+		{"python3 t.py --version", false},
+		{"python3 -u t.py --help", false},
+	} {
+		cmds, ok := Commands(c.command)
+		if !ok || len(cmds) != 1 {
+			t.Fatalf("Commands(%q) = %v, %v; want one command", c.command, cmds, ok)
+		}
+		if got := pythonFile(cmds[0]); got != c.want {
+			t.Errorf("pythonFile(%q) = %v, want %v", c.command, got, c.want)
+		}
+	}
+}
+
 // TestLA1_ARecordBeforeTheBitIsReadByItsProgram: a record of call schema 10
 // or later is read by its launch bit, whatever its program; one before it by
 // its first program, as its writer read it. Break: read the bit on an older
