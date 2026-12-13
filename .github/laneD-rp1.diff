@@ -1,0 +1,32 @@
+diff --git a/cmd/rashomon/endline_marks_test.go b/cmd/rashomon/endline_marks_test.go
+index 7a00e9a..8c70653 100644
+--- a/cmd/rashomon/endline_marks_test.go
++++ b/cmd/rashomon/endline_marks_test.go
+@@ -52,3 +52,27 @@ func TestENDLINE1e_EndLineMarksWhatPrinted(t *testing.T) {
+ 	mute.speaks = false
+ 	check("the turn does not speak", mute, "", "", "")
+ }
++
++// TestRP1c_SummaryOffSilencesTheClauseNotTheDoneFlagInClauseImpact (card
++// REPORT1a): clauseImpact is where the summary switch silences the counts
++// (its comment): off, it returns no counts and no fingerprint even over
++// counts that are new, and on it returns them. EndLine reads the counts only
++// with its own Summary (endline.go), so through endLine each guard hides a
++// break of the other, and TestRP1c_SummaryOffSilencesTheClauseNotTheDoneFlag
++// alone cannot see this one. Break: ignore the switch in clauseImpact.
++func TestRP1c_SummaryOffSilencesTheClauseNotTheDoneFlagInClauseImpact(t *testing.T) {
++	im := recap.Impact{Findings: []recap.FindingRef{{State: recap.FindingResolved, ResolvedBy: 41}}}
++	if im.Empty() {
++		t.Fatal("premise: the fixture's counts are empty")
++	}
++	fp := im.Fingerprint()
++	on := stopTurn{impact: im, summary: true}
++	if got, gotFP := on.clauseImpact(); got.Fingerprint() != fp || gotFP != fp {
++		t.Errorf("the switch on: counts %q, fingerprint %q; want the counts and %q", got.Fingerprint(), gotFP, fp)
++	}
++	off := on
++	off.summary = false
++	if got, gotFP := off.clauseImpact(); !got.Empty() || gotFP != "" {
++		t.Errorf("the switch off: counts %q, fingerprint %q; want none of either", got.Fingerprint(), gotFP)
++	}
++}
