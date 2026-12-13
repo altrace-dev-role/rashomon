@@ -1,8 +1,10 @@
-# Throwaway early check 1, not for merge. Judges the pushed train tip 6149d828
-# as it stands, no patch: the 11 files that hold the 27 moved-target rows of
-# lane D's ranked scan (out-149, T1 and T2) that no other check judges, 211
-# mutants. The checked-out tree must equal e8c39d5c before the sweep runs.
-# Same pins, setup and flags as the CI sweep job, in four shards.
+# Throwaway kill check 7, not for merge. Judges lane D's out-151 patches
+# (.github/laneD-wr1d3.diff sha256 prefix 2161a3202a4f548c: two make cases in
+# TestWR1_ADelegateCountsARunnerOnlyWhereItSigned; .github/laneD-stp1.diff
+# ff4335ca28570197: a unit test of LineWith's order in internal/recap) over
+# the pushed train tip 8284bd33: the files of the two rows they take, STP-1
+# and WR-1, 33 mutants. The patched tree must equal 5a4ba5bb before the sweep
+# runs. Same pins, setup and flags as the CI sweep job, in two shards.
 name: CI
 
 on:
@@ -12,18 +14,18 @@ permissions:
   contents: read
 
 jobs:
-  early-check-1:
-    name: Early check 1 (train tip 6149d828, 11 files, 211 mutants, shard ${{ matrix.shard }}/4)
+  kill-check-7:
+    name: Kill check 7 (lane D out-151 on 8284bd33, 2 files, 33 mutants, shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: 6149d8285cc062f34802bc5426689e392d70e46b
+          ref: 8284bd3368570394e6d476b5b5f344368f9a693f
           persist-credentials: false
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
@@ -38,11 +40,19 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
           sudo setcap cap_sys_admin+ep "$(command -v unshare)"
 
-      - name: Check the tree
+      - name: Apply lane D's two patches, and check the tree
         env:
-          WANT_TREE: e8c39d5ca2f47746416bb203e46768d8de1ec280
+          MEASURE_SHA: ${{ github.sha }}
+          WANT_TREE: 5a4ba5bb1f7b5556d66e683a42f00be8d7dfb65e
         run: |
           set -euo pipefail
+          git fetch --depth=1 origin "$MEASURE_SHA"
+          for p in laneD-wr1d3.diff laneD-stp1.diff; do
+            git show "FETCH_HEAD:.github/$p" > "$RUNNER_TEMP/$p"
+            sha256sum "$RUNNER_TEMP/$p"
+            git apply "$RUNNER_TEMP/$p"
+          done
+          git diff --stat
           export GIT_INDEX_FILE="$RUNNER_TEMP/tree-check.idx"
           git read-tree HEAD
           git add -A
@@ -50,17 +60,8 @@ jobs:
           echo "tree $got (want $WANT_TREE)"
           test "$got" = "$WANT_TREE"
 
-      - name: Mutation sweep, the 11 files
+      - name: Mutation sweep, the 2 files
         run: >-
-          python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/4
-          --files 'mutants/MO-1_masked-outcome.py'
-          --files 'mutants/ST-2.4_wire-recap.py'
-          --files 'mutants/TRU-29_purge-refusals.py'
-          --files 'mutants/GI-1_gate-infer.py'
-          --files 'mutants/SNG-1_stop-names-gate.py'
-          --files 'mutants/WR-1_wrapper-run.py'
-          --files 'mutants/RES-2f_lazy-tables.py'
-          --files 'mutants/RV-1_item5b.py'
-          --files 'mutants/DONE1_done-note.py'
-          --files 'mutants/FF_shape.py'
+          python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/2
           --files 'mutants/STP-1_stop-precedence.py'
+          --files 'mutants/WR-1_wrapper-run.py'
