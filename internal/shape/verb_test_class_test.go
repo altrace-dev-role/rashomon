@@ -116,6 +116,7 @@ func TestTestRunnerIsRecognised(t *testing.T) {
 		{"npx --yes jest", VerbTest, "npx --yes: install without asking"},
 		{"npx -y jest", VerbTest, "npx -y, --yes's short form"},
 		{"python3 -u -m pytest", VerbTest, "python3 shares python's slice"},
+		{"python3 -u -m unittest", VerbTest, "python3 shares python's slice: no launcher fallback, unittest has no bare row"},
 		{"./mvnw -B test", VerbTest, "mvnw shares mvn's slice"},
 		{"./gradlew --no-daemon test", VerbTest, "gradlew shares gradle's slice"},
 		{"python -m pytest", VerbTest, "matched at the first position, before any list is read"},
