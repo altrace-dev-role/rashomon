@@ -1,7 +1,10 @@
-# Throwaway r4, not for merge. karthik-43, for lane D's out-153.
-# Applies re-anchor r3's diff (run 49058994112, artifact reanchor-r3-49055633927, sha256 be31a083..., tree 80fd7c68)
-# to the train tip 2404d750, commits it locally so the checkout is clean, then runs the Test job's gofmt, vet and
-# race steps of ci.yaml at 2404d750 verbatim, with that job's env, toolchain and strace step.
+# Throwaway kill check 9, not for merge. Base check: the train tip adaa9e1c
+# with no patch, over the five mutant files whose rows survived discovery run
+# 49049645952 (on 6149d828): RC-15_stop-rule-names.py, PG-6_tree.py,
+# VER-1.5_evaluate.py, F2-1_turn-scope.py and LA-1_launch-any.py, 115
+# mutants. It shows which of the five rows still survive at the tip before
+# any test is proposed. The tree must equal 80fd7c68 before the sweep runs.
+# Same pins, setup and flags as the CI sweep job, in four shards.
 name: CI
 
 on:
@@ -9,41 +12,21 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  test:
-    name: Test (r4, 2404d750 plus the re-anchor diff)
+  kill-check-9:
+    name: Kill check 9 (base adaa9e1c, 5 files, 115 mutants, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      CGO_ENABLED: "1"
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: 2404d7504cf3b07661e66b5e7ae95f51477e4a48
+          ref: adaa9e1cc20500126c80ed7cab1899afa1c92ab3
           persist-credentials: false
-
-      - name: Apply r3's diff, require its tree, commit locally
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = 2404d7504cf3b07661e66b5e7ae95f51477e4a48
-          mkdir "$RUNNER_TEMP/r3"
-          gh run download 49058994112 --repo "$GITHUB_REPOSITORY" -n reanchor-r3-49055633927 -D "$RUNNER_TEMP/r3"
-          ls -l "$RUNNER_TEMP/r3"
-          got=$(sha256sum "$RUNNER_TEMP/r3/rss.diff" | cut -d' ' -f1)
-          echo "diff sha256 $got"
-          test "$got" = be31a0831ecf64e1a5bfb18792cc387df19a5afc2c92702dea6040aca3f84eee
-          git apply --index "$RUNNER_TEMP/r3/rss.diff"
-          tree=$(git write-tree)
-          echo "tree $tree"
-          test "$tree" = 80fd7c68494c37fede1daa8a13730aedfbfc4b1d
-          git -c user.name=r4 -c user.email=r4@invalid commit -q -m "r4: re-anchor diff"
-          test -z "$(git status --porcelain)"
-          git log -1 --format='%H %T'
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
@@ -51,17 +34,25 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
 
-      - name: Install strace, and let unshare create network namespaces
+      - name: Install strace, and let unshare create network namespaces (as the sweep job does)
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
           sudo setcap cap_sys_admin+ep "$(command -v unshare)"
 
-      - name: gofmt
-        run: test -z "$(gofmt -l .)"
+      - name: Check the tree
+        env:
+          WANT_TREE: 80fd7c68494c37fede1daa8a13730aedfbfc4b1d
+        run: |
+          set -euo pipefail
+          got=$(git rev-parse 'HEAD^{tree}')
+          echo "tree $got (want $WANT_TREE)"
+          test "$got" = "$WANT_TREE"
+          git status --porcelain | wc -l
 
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test with race detector
-        run: go test ./... -count=1 -race -timeout 15m
+      - name: Mutation sweep, the 5 files
+        run: >-
+          python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/4
+          --files 'mutants/RC-15_stop-rule-names.py' --files 'mutants/PG-6_tree.py'
+          --files 'mutants/VER-1.5_evaluate.py' --files 'mutants/F2-1_turn-scope.py'
+          --files 'mutants/LA-1_launch-any.py'
