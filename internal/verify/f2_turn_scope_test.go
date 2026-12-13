@@ -127,6 +127,37 @@ func TestF2a_AMaskedRunInAnotherWorktreeIsNotThisTurns(t *testing.T) {
 	}
 }
 
+// TestF2a_TheDoneVerdictReadsOnlyTheTurnsGates: mapGates is a claim's verdict
+// over the required gates, and a required gate off the turn (offTurn,
+// markTurn) is not among them: a done claim made in one worktree does not
+// answer to a gate masked in another. The case above does not decide this
+// clause, so this calls mapGates over built gates, as f2c_allgreen_test.go
+// does for allGreen. The turn's own gate is green and a required gate off the
+// turn is red: the verdict is green, whichever gate is listed first. Control:
+// the same red gate on the turn is the verdict. Break: read an off-turn
+// required gate in mapGates (drop "|| g.offTurn" from its skip).
+func TestF2a_TheDoneVerdictReadsOnlyTheTurnsGates(t *testing.T) {
+	done := &claimRule{class: ClaimDone}
+	own := f2cGate("learned:go-test", Green, 10, false)
+	off := f2cGate("spec:lint", Red, 0, true)
+	for _, c := range []struct {
+		name  string
+		gates []GateState
+	}{
+		{"off the turn last", []GateState{own, off}},
+		{"off the turn first", []GateState{off, own}},
+	} {
+		if got, want := mapGates(done, c.gates).verdict, VerdictOf([]State{Green}); got != want {
+			t.Errorf("%s: the done verdict is %q, want %q", c.name, got, want)
+		}
+	}
+	// Control: the red gate on the turn is read.
+	off.offTurn = false
+	if got, want := mapGates(done, []GateState{own, off}).verdict, VerdictOf([]State{Red}); got != want {
+		t.Errorf("control, the red gate on the turn: the done verdict is %q, want %q", got, want)
+	}
+}
+
 // TestF2b_EditsInAnotherWorktreeReadNoMaskedRow (10171, 17:01): turn 2
 // edited rv-se4-rps alone, and the row was masked by vet in rv-se4-gi1w:
 // "go vet ran before the last edit, but the pipe to head hid its result

@@ -152,6 +152,17 @@ func TestVER12b_EachRedTermAlone(t *testing.T) {
 			wantState(t, one(t, statesAt(t, 2, tc.c)), tc.state, tc.want)
 		})
 	}
+	// The interrupt with a code fails by its exit (failedByExit's third term),
+	// so resultOf reads it stopped. Without the term it reads as no failure
+	// and outcomeNotKnown holds the same state and reason, which the rows
+	// above cannot tell apart; the result can.
+	runs, _, _, _ := classify(runOf(t, interrupted))
+	if len(runs) != 1 {
+		t.Fatalf("interrupted with 130: %d runs, want one", len(runs))
+	}
+	if got := resultOf(&runs[0]); got != ResultStopped {
+		t.Errorf("interrupted with 130: resultOf %d, want ResultStopped %d", got, ResultStopped)
+	}
 	g := one(t, statesAt(t, 4, gateCall(1, "go-test", store.ExecFailed), edit(2, "pkg/a.go")))
 	wantState(t, g, Red, RedThenWrites)
 	if g.WritesSinceGreen != 1 {

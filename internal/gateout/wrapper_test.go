@@ -130,6 +130,12 @@ func TestWR1_ADelegateCountsARunnerOnlyWhereItSigned(t *testing.T) {
 			want(t, Classify("test", tc.program, wr1Fixture(t, tc.file)), tc.kind, tc.parser, nil)
 		})
 	}
+	// go's whole delegated pass is its package line with a time, so the TAP ok
+	// line above no longer tells a counted go from an uncounted one. go's bare
+	// FAIL line and cargo's bare result line do: with no signature of theirs
+	// in the output they are the delegate's own text, and read as no run.
+	want(t, Classify("test", "make", []byte("FAIL the lint step\n")), "no_summary", "make", nil)
+	want(t, Classify("test", "make", []byte("test result: ok\n")), "no_summary", "make", nil)
 	want(t, Classify("test", "npm", []byte("Tests:       4 passed, 4 total\n")), "summary_pass", "jest", nil)
 }
 

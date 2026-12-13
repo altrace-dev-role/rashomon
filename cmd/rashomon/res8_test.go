@@ -57,12 +57,30 @@ func buildReportStore(t *testing.T, root string, n, finalBytes int) {
 	}
 }
 
+// serialisedRuntime is env plus, on linux, the two runtime settings
+// test/perf's measuredEnv takes every Linux peak-RSS reading under:
+// GOMAXPROCS=1 and GODEBUG=gcstoptheworld=2. They take out the concurrent
+// collector and sweeper, the part of a child's peak that depends on how many
+// cores it is given while other test binaries run. They are safe on this
+// child because `report` is not a hook entry and has no soft memory limit
+// (applyHookRuntimeLimits): beside a limit gcstoptheworld=2 runs a full cycle
+// for every new span, and the prompt entry's graph read ran past three
+// minutes under it (concurrentGCCases in test/perf/rss_test.go). An ambient
+// GODEBUG is replaced for the child, the last duplicate in Env being the one
+// os/exec uses. Other platforms are left as they were.
+func serialisedRuntime(env []string, goos string) []string {
+	if goos != "linux" {
+		return env
+	}
+	return append(append([]string(nil), env...), "GOMAXPROCS=1", "GODEBUG=gcstoptheworld=2")
+}
+
 // reportMaxRSS runs `rashomon report --json` over the store at home in a
 // child process through reaper, and returns its peak RSS in MiB.
 func reportMaxRSS(t *testing.T, reaper *peakrss.Reaper, home string) float64 {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestRES8_ReportPeakHeapStaysFlatAsSessionCountGrows$")
-	cmd.Env = append(os.Environ(), res8Child+"=1", "RASHOMON_HOME="+home)
+	cmd.Env = serialisedRuntime(append(os.Environ(), res8Child+"=1", "RASHOMON_HOME="+home), runtime.GOOS)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = io.Discard, &out
 	rss, err := reaper.Run(cmd)
@@ -142,6 +160,13 @@ func TestRES8_ReportPeakHeapStaysFlatAsSessionCountGrows(t *testing.T) {
 	// headroom for GC and runner noise without hiding the defect, which this
 	// test failed against by over 20 MiB before gather.Build read one session
 	// at a time.
+	//
+	// The bound is unchanged and the readings are not: on linux the child runs
+	// under serialisedRuntime. Before that, on GitHub-hosted linux/amd64 runners
+	// (CI run 49028138204, three runs each at 262b32df and at aa1e95d9), this
+	// growth read 0.80 to 1.67 MiB with the test alone and 2.67 to 11.46 MiB
+	// under a full `go test ./...`, the worst 0.54 MiB under the bound. The
+	// store was the same in every run, so that spread is the load's.
 	growthBound := 12.0
 	if many-few > growthBound {
 		t.Errorf("60 sessions cost %.2f MiB more than 3 did (500 KB final text each); want under %.1f MiB -- Read is holding every session at once", many-few, growthBound)
