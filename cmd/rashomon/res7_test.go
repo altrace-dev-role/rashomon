@@ -51,8 +51,9 @@ func recapMaxRSS(t *testing.T, reaper *peakrss.Reaper, payload []byte) float64 {
 
 // TestRES7_HugeFinalMessageIsConstant: recap streams a Stop payload, so a
 // 7 MB final message costs what a 2 KiB one does plus the capture buffers,
-// and peak RSS stays within 12 MiB. Reading it whole cost 56 MiB. Break: read
-// the Stop payload through hookio.Intake, and the message is held whole.
+// so peak RSS grows by under growthBound between the two. Reading it whole
+// cost 56 MiB. Break: read the Stop payload through hookio.Intake, and the
+// message is held whole.
 func TestRES7_HugeFinalMessageIsConstant(t *testing.T) {
 	if os.Getenv(res7Child) == "1" {
 		run([]string{"recap"}, os.Stdin, io.Discard, io.Discard)
@@ -74,17 +75,34 @@ func TestRES7_HugeFinalMessageIsConstant(t *testing.T) {
 	}
 	small := recapMaxRSS(t, reaper, stopPayload(2<<10))
 	big := recapMaxRSS(t, reaper, stopPayload(7_000_000))
-	t.Logf("recap peak RSS: %.2f MiB at a 2 KiB message, %.2f MiB at 7 MB", small, big)
-	// An instrumented child's floor is over the 12 MiB bound before recap
+	// The bound is on the growth between the two readings, not on the larger
+	// one. The child is this test binary running recap, so each reading is the
+	// binary's own floor plus recap's cost, and the floor is whatever the Go
+	// runtime and every package's init touch before recap does anything: it
+	// moves with the binary, which this test does not control. A ceiling of
+	// 12 MiB on the 7 MB reading stood here until 2026-12-12. It applied only
+	// without -race, an instrumented child's floor being over it before recap
 	// does anything (measured 2026-10-13 through the reaper, linux/arm64,
-	// go1.25.8 -race: 20.0 MiB at 2 KiB, 22.9 MiB at 7 MB; 4.4 and 5.5 MiB
-	// without -race), so under -race only the growth bound applies.
+	// go1.25.8 -race: 20.0 MiB at 2 KiB, 22.9 MiB at 7 MB), and the only CI
+	// runs this test gets without -race are the mutation sweep's, so nobody
+	// watched its headroom. Without -race the child read 4.4 MiB at 2 KiB and
+	// 5.5 at 7 MB on 2026-10-13 (the same linux/arm64 run), and 9.56 to 11.04
+	// MiB at 2 KiB and 10.56 to 12.04 MiB at 7 MB on GitHub-hosted linux/amd64
+	// runners (CI run 49028138204, three runs each at 262b32df and at
+	// aa1e95d9, alone and under a full `go test ./...`). That is another
+	// platform and toolchain, so the two do not say how much of the rise is
+	// the binary's growth; one 7 MB reading, 12.04 MiB, was over the ceiling.
+	// The growth between the two readings stayed 0.75 to 1.57 MiB in all
+	// twelve of those runs.
+	// The real binary's recap peak is held on every perf run by RES-28's
+	// recap.stop and recap.stop.scan16MiB rows (test/perf/budgets.json),
+	// which is where an absolute figure belongs.
 	//
 	// The growth bound itself is wider under -race than without, because the
 	// race detector's own bookkeeping scales with how much the run touches,
 	// not just with recap's steady-state footprint. Non-race growth has no
-	// headroom problem (the 4.4/5.5 MiB floor figures above put it under 1.5
-	// MiB) and keeps the original 4 MiB bound. Under -race, growth measured
+	// headroom problem (1.1 MiB on 2026-10-13, 0.75 to 1.57 MiB in the twelve
+	// CI runs above) and keeps the 4 MiB bound. Under -race, growth measured
 	// here with go1.25.8: linux/amd64 (docker, --platform linux/amd64 on an
 	// arm64 host) 2.74-3.00 MiB across 11 trials, clean and under added CPU
 	// contention; linux/arm64 2.9 MiB (2026-10-13 note above); darwin/arm64
@@ -103,12 +121,7 @@ func TestRES7_HugeFinalMessageIsConstant(t *testing.T) {
 	if raceEnabled {
 		growthBound = 6.0
 	}
-	switch {
-	case raceEnabled:
-		t.Logf("race detector on: the 12 MiB bound is not applied to an instrumented child; the growth bound is %.0f MiB", growthBound)
-	case big > 12:
-		t.Errorf("recap at a 7 MB final message peaked at %.2f MiB, over 12 MiB", big)
-	}
+	t.Logf("recap peak RSS: %.2f MiB at a 2 KiB message, %.2f MiB at 7 MB: %.2f MiB more, against a bound of %.0f MiB", small, big, big-small, growthBound)
 	if big-small > growthBound {
 		t.Errorf("a 7 MB message cost %.2f MiB more than a 2 KiB one: the payload is held", big-small)
 	}
