@@ -1,12 +1,14 @@
-# Throwaway sweep, not for merge. karthik-43, 12-13, lane A send-140 option a.
-# Final run 49079365061 attempt 1, shard 7 (job 150970646216) hit its 5 h limit
-# with 775 of its 782 rows judged; the seven without a verdict are the last
-# seven of --shard 7/8 --list, in WR-1_wrapper-run.py (1), WRITE-SAFE1_write-cap.py
-# (2) and WS-1_write-safe.py (4). This tree is e3fd57c2's with this file alone
-# changed; the job is the sweep job of ci.yaml at e3fd57c2 (lines 368-404),
-# its steps verbatim but for their comments, one job in place of eight, and the
-# shard narrowed to the
-# three files (75 rows, --check clean).
+# Throwaway sweep, not for merge. karthik-43, 12-13, lane A send-140 option a,
+# second try. Final run 49079365061 attempt 1, shard 7 (job 150970646216) hit
+# its 5 h limit with 775 of its 782 rows judged; the seven without a verdict are
+# the last seven of --shard 7/8 --list, in WR-1_wrapper-run.py (1),
+# WRITE-SAFE1_write-cap.py (2) and WS-1_write-safe.py (4). The first try (run
+# 49133714475) checked out this branch, whose ci.yaml is this file, so the
+# suite's own ci.yaml tests failed the baseline. This job checks out e3fd57c2
+# itself, as kill check 10 did, and requires HEAD and a clean tree before the
+# sweep. Steps are the sweep job of ci.yaml at e3fd57c2 (lines 368-404)
+# verbatim but for their comments, one job in place of eight, the shard
+# narrowed to the three files (75 rows, --check clean).
 name: CI
 
 on:
@@ -17,7 +19,7 @@ permissions:
 
 jobs:
   sweep:
-    name: Mutation sweep (3 files, shard 7's last 7 rows)
+    name: Mutation sweep (3 files at e3fd57c2, shard 7's last 7 rows)
     runs-on: ubuntu-latest
     timeout-minutes: 300
     concurrency:
@@ -25,6 +27,16 @@ jobs:
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: e3fd57c2b7786bc0a16a0ed411ada4b7f193932d
+
+      - name: Require e3fd57c2 checked out with a clean tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e3fd57c2b7786bc0a16a0ed411ada4b7f193932d
+          test -z "$(git status --porcelain)"
+          git log -1 --format='%H %T'
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
