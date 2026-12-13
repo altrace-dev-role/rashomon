@@ -1,10 +1,8 @@
-# Throwaway kill check 6, not for merge. Judges lane A's survivors card v2
-# (.github/card.patch, sha256 prefix 81c9383c328aafbe: v1's DG-2 and SN-1
-# hunks unchanged, the ST-2.3 test now drives a go build gate at 127 and 126)
-# on the pushed train tip 6149d828: the same 5 files as kill check 4 (DG-2,
-# SN-1, ST-2.3, PR-1, RC-3), 149 mutants. The patched tree must equal 9c7dc7c6
-# before the sweep runs. Same pins, setup and flags as the CI sweep job, in
-# four shards.
+# Throwaway early check 1, not for merge. Judges the pushed train tip 6149d828
+# as it stands, no patch: the 11 files that hold the 27 moved-target rows of
+# lane D's ranked scan (out-149, T1 and T2) that no other check judges, 211
+# mutants. The checked-out tree must equal e8c39d5c before the sweep runs.
+# Same pins, setup and flags as the CI sweep job, in four shards.
 name: CI
 
 on:
@@ -14,8 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  kill-check-6:
-    name: Kill check 6 (survivors card v2 on 6149d828, 5 files, 149 mutants, shard ${{ matrix.shard }}/4)
+  early-check-1:
+    name: Early check 1 (train tip 6149d828, 11 files, 211 mutants, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -40,17 +38,11 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
           sudo setcap cap_sys_admin+ep "$(command -v unshare)"
 
-      - name: Apply the survivors card v2 and check the tree
+      - name: Check the tree
         env:
-          MEASURE_SHA: ${{ github.sha }}
-          WANT_TREE: 9c7dc7c64e8cbeba0785d355dd1f01d529c17fab
+          WANT_TREE: e8c39d5ca2f47746416bb203e46768d8de1ec280
         run: |
           set -euo pipefail
-          git fetch --depth=1 origin "$MEASURE_SHA"
-          git show FETCH_HEAD:.github/card.patch > "$RUNNER_TEMP/card.patch"
-          sha256sum "$RUNNER_TEMP/card.patch"
-          git apply "$RUNNER_TEMP/card.patch"
-          git diff --stat
           export GIT_INDEX_FILE="$RUNNER_TEMP/tree-check.idx"
           git read-tree HEAD
           git add -A
@@ -58,11 +50,17 @@ jobs:
           echo "tree $got (want $WANT_TREE)"
           test "$got" = "$WANT_TREE"
 
-      - name: Mutation sweep, the 5 files
+      - name: Mutation sweep, the 11 files
         run: >-
           python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/4
-          --files 'mutants/DG-2_declared-stale.py'
-          --files 'mutants/SN-1_stale.py'
-          --files 'mutants/ST-2.3_wire-post.py'
-          --files 'mutants/PR-1_project-resolve.py'
-          --files 'mutants/RC-3_path-classes.py'
+          --files 'mutants/MO-1_masked-outcome.py'
+          --files 'mutants/ST-2.4_wire-recap.py'
+          --files 'mutants/TRU-29_purge-refusals.py'
+          --files 'mutants/GI-1_gate-infer.py'
+          --files 'mutants/SNG-1_stop-names-gate.py'
+          --files 'mutants/WR-1_wrapper-run.py'
+          --files 'mutants/RES-2f_lazy-tables.py'
+          --files 'mutants/RV-1_item5b.py'
+          --files 'mutants/DONE1_done-note.py'
+          --files 'mutants/FF_shape.py'
+          --files 'mutants/STP-1_stop-precedence.py'
