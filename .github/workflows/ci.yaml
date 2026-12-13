@@ -1,10 +1,10 @@
-# Throwaway kill check, not for merge. Judges the 47 mutants of the 10 mutant
-# files that anchor on test/perf/budgets.json, internal/budget/budgets_gen.go or
-# test/tools/hygiene/reviewed.txt, on aa1e95d9 plus .github/push6b.patch in this
-# commit (sha256 prefix a5eec312851363a3): the re-anchor commit 97068e31 and the
-# RES-36 anchor fix 2fa74c10. The patched tree must equal 2fa74c10's tree before
-# the sweep runs. Same pins, setup and flags as the CI sweep job; the sweep's
-# green baseline (go test ./... -count=1) runs on the patched tree first.
+# Throwaway kill check 2, not for merge. Judges the 127 mutants of the 17 mutant
+# files (outside kill check 1's 10) whose judging tests read the budget figures
+# (loadBudgets, budget.*, or the budgets.json or budgets_gen.go file, directly or
+# through a same-package helper), on aa1e95d9 plus .github/push6b.patch (sha256
+# prefix a5eec312851363a3; 97068e31 and 2fa74c10). The patched tree must equal
+# 2fa74c10's tree before the sweep runs. Same pins, setup and flags as the CI
+# sweep job, split in two shards; each runs the sweep's green baseline first.
 name: CI
 
 on:
@@ -14,10 +14,14 @@ permissions:
   contents: read
 
 jobs:
-  kill-check:
-    name: Kill check (push 6 plus 6b, 10 files, 47 mutants)
+  kill-check-2:
+    name: Kill check 2 (push 6 plus 6b, 17 files, 127 mutants, shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -54,16 +58,23 @@ jobs:
           echo "tree $got (want $WANT_TREE)"
           test "$got" = "$WANT_TREE"
 
-      - name: Mutation sweep, the 10 files that anchor on the re-anchored files
+      - name: Mutation sweep, the 17 files judged by figure-reading tests
         run: >-
-          python3 test/mutation/sweep.py --strict
-          --files 'mutants/DEL-7_budget-rows.py'
-          --files 'mutants/PW1b_plugin-hook.py'
-          --files 'mutants/RES-28_case-set.py'
-          --files 'mutants/RES-28_measured-entry-rows.py'
-          --files 'mutants/RES-28_rss-budget.py'
-          --files 'mutants/RES-28_tolerance-schedule.py'
-          --files 'mutants/RES-36_budgets-file.py'
-          --files 'mutants/RES-36_ci-perf-jobs.py'
-          --files 'mutants/RES-36_cold-alloc-gate-wiring.py'
-          --files 'mutants/RES-36_entry-alloc-rows.py'
+          python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/2
+          --files 'mutants/COLD-PLATFORM1_cold-budget.py'
+          --files 'mutants/GO-1_gateout.py'
+          --files 'mutants/RES-28_all-gates-ran.py'
+          --files 'mutants/RES-28_peak-rss-reaper.py'
+          --files 'mutants/RES-28_work-done.py'
+          --files 'mutants/RES-29_max-nest.py'
+          --files 'mutants/RES-29_shape-memory.py'
+          --files 'mutants/RES-2_init-budget.py'
+          --files 'mutants/RES-2_init-scan.py'
+          --files 'mutants/RES-2f_lazy-tables.py'
+          --files 'mutants/RES-30_parallel.py'
+          --files 'mutants/RES-36_cold-alloc-field.py'
+          --files 'mutants/RES-36_measure-header.py'
+          --files 'mutants/RES-36_no-benchmark-rows.py'
+          --files 'mutants/RES-36_platform-and-best-run.py'
+          --files 'mutants/RES-36_toolchain.py'
+          --files 'mutants/RES-9_token-bound.py'
