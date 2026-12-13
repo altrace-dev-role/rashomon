@@ -76,8 +76,8 @@ Go. In a terminal, not inside a Claude Code session:
     rashomon watch
 
 `watch` shows what installing does and asks `Install? [y/N]`; answer `y`,
-then use `claude` as usual. This installs the latest release, v1.0-AutoSteer:
-`rashomon version` prints `1.0-AutoSteer`.
+then use `claude` as usual. This installs the latest release, v1.1-AutoSteer:
+`rashomon version` prints `1.1-AutoSteer`.
 
 Or install it as a Claude Code plugin, in a terminal:
 
@@ -88,9 +88,9 @@ Or install it as a Claude Code plugin, in a terminal:
 Then use `claude` as usual. Enabling the plugin is your yes to what it
 records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores)
 first; the plugin stores that yes at its first session. `claude plugin list`
-shows `Version: 1.0-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
+shows `Version: 1.1-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
 where this README runs `rashomon` in a terminal, use
-`~/.claude/plugins/cache/rashomon/rashomon/1.0-AutoSteer/bin/rashomon`, the
+`~/.claude/plugins/cache/rashomon/rashomon/1.1-AutoSteer/bin/rashomon`, the
 path its first session prints. Use one route: `watch` refuses beside an
 enabled plugin.
 
@@ -160,12 +160,20 @@ repository's own dependency graph, index the repository once:
 
 That writes `.rashomon/graph.jsonl` in the repository, and `.rashomon/graph.json`,
 the configuration it inferred from your manifest files, when none is there.
+With the plugin, once consent to this build is on file, a hook does this for
+you in the background at session start and each time Claude finishes a reply,
+in a Git repository holding a Go module or a Python project: it writes
+`graph.json` once for you to review and commit, builds `graph.jsonl` again
+when HEAD moves, and where you delete `graph.json` it removes the index and
+does not write either back.
 
 A Go repository needs one step first. Its graph comes from `pgraph`, a second
 tool in this repository. The plugin carries `pgraph` and runs it in the
 background in a Git repository whose root holds `go.mod`. The install script
-and the `go install` route do not bring it: there, install it yourself. It is
-a Go module of its own and needs Go 1.26 or later:
+puts `pgraph` beside `rashomon` but runs nothing. The `go install` route does
+not bring it; there, install it yourself (it is a Go module of its own and
+needs Go 1.26 or later). Outside the plugin, run the sync yourself, skipping
+the first line after the install script:
 
     go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main
     pgraph sync .
@@ -314,10 +322,11 @@ list of what it keeps, word for word as the install screen's full view
 > never your words. Your on and off switches (config.json), and for a project's
 > switch (summary_projects, steer_projects) the project's directory.
 
-It never stores your prompts, the agent's messages, tool output, file contents
-or a spec file's text (of a spec, only its digest and its rules' ids, and, where
-edits are kept, the paths, patterns and symbols named by the rules each edit
-is checked against). It reads each prompt in memory to write the preflight note
+It never stores your prompts, the agent's messages, tool output beyond a test
+summary's counts, file contents or a spec file's text (of a spec, only its
+digest and its rules' ids, and, where edits are kept, the paths, patterns and
+symbols named by the rules each edit is checked against). It reads each prompt
+in memory to write the preflight note
 and keeps no word of it beyond the project paths and symbols the note names.
 `rashomon report` quotes the agent's final message from Claude Code's transcript
 without storing it. The one exception is opt-in: `rashomon bodies on` copies
@@ -475,13 +484,13 @@ under the call if the command named it.
 | `rashomon share build outcomes --out FILE` | Write counts of the notes given to the agent, by pattern; needs `rashomon consent share.outcomes` |
 | `rashomon detach` | Remove the hook entries, leaving everything else as found; refused from an agent session |
 | `rashomon purge [--yes] [--binary]` | Detach, then remove the store and the directories `watch` created; refused from an agent session |
-| `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.0-alpha.2.0.<time>-<commit>`: Go reads no semantic version from the tag `v1.0-AutoSteer`), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
+| `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.0-alpha.2.0.<time>-<commit>`: Go reads no semantic version from the tag `v1.1-AutoSteer`), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
 
 `rashomon --help` lists the commands and their main flags.
 
 ## Status
 
-Early beta. The latest release is v1.0-AutoSteer, and `main` may be ahead of it. Release
+Early beta. The latest release is v1.1-AutoSteer, and `main` may be ahead of it. Release
 binaries are not signed, and there is no Homebrew formula. **Windows is not
 usable yet**: the release publishes Windows binaries, but `watch` quotes the
 installed command for a POSIX shell.
