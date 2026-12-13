@@ -1,0 +1,55 @@
+--- a/internal/recap/rc15_rules_test.go
++++ b/internal/recap/rc15_rules_test.go
+@@ -4,6 +4,7 @@
+ 	"strconv"
+ 	"testing"
+ 
++	"github.com/altrace-dev-role/rashomon/internal/digest"
+ 	"github.com/altrace-dev-role/rashomon/internal/spec"
+ 	"github.com/altrace-dev-role/rashomon/internal/verify"
+ )
+@@ -96,3 +97,44 @@
+ 		t.Errorf("RuleLine, two rules, plugin:\n got %q\nwant %q", got, want)
+ 	}
+ }
++
++// TestRC15e_TheEndLineKeepsTheRuleLinesUnderTheFlag (cards RECALL-15 and
++// ENDLINE1): the Stop prints the done flag through EndLine, not DoneFlag,
++// which no caller outside the tests reads, so the rule lines must follow the
++// flag's sentence there as they follow it in DoneFlag's bytes. Break: print
++// the rule lines only where no flag opens the line, and this fails.
++func TestRC15e_TheEndLineKeepsTheRuleLinesUnderTheFlag(t *testing.T) {
++	done := viewOf(verify.RowNone, verify.TurnCounts{})
++	done.Scan = verify.ClaimScan{Claims: []verify.ClaimVerdict{{Class: verify.ClaimDone, Strict: true, Verdict: verify.Verdict(verify.Absent)}}}
++	done.Violations = []verify.RuleVerdict{matched("no-fetch-all", spec.ForbidCommand, 2)}
++	p := EndParts{Digest: &digest.Digest{}, View: done, Speaks: true, Summary: true}
++	p.Fill("")
++	if p.Flag == "" {
++		t.Fatal("premise: the done flag does not fire on the view")
++	}
++	want := prefix + doneLead + noRunSentence + ".\n" + indent + "spec rule no-fetch-all matched call 2\n" +
++		indent + "→ rashomon report --session sess-1"
++	if line, flag, counts := EndLine(p, "sess-1", false); line != want || !flag || counts {
++		t.Errorf("EndLine:\n got %q (flag %v, counts %v)\nwant %q (flag true, counts false)", line, flag, counts, want)
++	}
++}
++
++// TestRC15g_TheEndLineNamesTheRuleWhereNothingElseSpeaksSwitchOnOrOff (cards
++// RECALL-15 and ENDLINE1, R1): a turn that matched a rule, with no flag, no
++// problem sentence and no state sentence, prints the rule line's head and the
++// rule, whether the summary switch is on or off: the switch stops the state
++// sentence, never the rule. Break: go quiet with the switch off, or name the
++// rule for the turn that wrote nothing only with it on, and this fails.
++func TestRC15g_TheEndLineNamesTheRuleWhereNothingElseSpeaksSwitchOnOrOff(t *testing.T) {
++	none := viewOf(verify.RowNone, verify.TurnCounts{})
++	none.Violations = []verify.RuleVerdict{matched("no-fetch-all", spec.ForbidCommand, 2)}
++	want := prefix + "a spec rule matched in this turn.\n" + indent + "spec rule no-fetch-all matched call 2\n" +
++		indent + "→ rashomon report --session sess-1"
++	for _, summary := range []bool{true, false} {
++		p := EndParts{Digest: &digest.Digest{}, View: none, Speaks: true, Summary: summary}
++		p.Fill("")
++		if line, flag, counts := EndLine(p, "sess-1", false); line != want || flag || counts {
++			t.Errorf("summary %v: EndLine:\n got %q (flag %v, counts %v)\nwant %q (flag false, counts false)", summary, line, flag, counts, want)
++		}
++	}
++}

@@ -1,11 +1,13 @@
-# Throwaway kill check 4, not for merge. Judges lane A's survivors card
-# (.github/card.patch, sha256 prefix f9d988eabcde0b16: TestDG2b_ and TestSTR44_
-# added, the SN-1 row re-targeted to TestSN1c_) on the pushed train tip
-# 6149d828: the files of the three rows it takes (DG-2, SN-1, ST-2.3) and the
-# files whose rows are judged by st_post_steer_test.go's tests, whose helper
-# the card splits (PR-1, RC-3): 149 mutants. The patched tree must equal
-# 32ff629b before the sweep runs. Same pins, setup and flags as the CI sweep
-# job, in three shards.
+# Throwaway kill check 5, not for merge. Judges lane D's out-147 patches
+# (.github/laneD-rc15.diff sha256 prefix a7803b1e3fc02dfb, .github/laneD-ver13.diff
+# 448b513ea727e580, .github/laneD-tb.diff 4e43fb503f381159: new TestRC15e_ and
+# TestRC15g_ end-line tests, a resultOf assert in TestVER12b_, a python3 -u -m
+# unittest row in TestTestRunnerIsRecognised) on lane A's survivors card
+# (.github/card.patch, f9d988eabcde0b16) over the pushed train tip 6149d828:
+# the files of the four rows they take (RC-15 twice, VER-1.3, TB) and F2c,
+# whose one row also runs TestVER12b_: 382 mutants. The patched tree must
+# equal 7719af6f before the sweep runs. Same pins, setup and flags as the CI
+# sweep job, in six shards.
 name: CI
 
 on:
@@ -15,14 +17,14 @@ permissions:
   contents: read
 
 jobs:
-  kill-check-4:
-    name: Kill check 4 (survivors card on 6149d828, 5 files, 149 mutants, shard ${{ matrix.shard }}/3)
+  kill-check-5:
+    name: Kill check 5 (lane D out-147 on card over 6149d828, 4 files, 382 mutants, shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -41,16 +43,18 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
           sudo setcap cap_sys_admin+ep "$(command -v unshare)"
 
-      - name: Apply the survivors card and check the tree
+      - name: Apply the survivors card and lane D's three patches, and check the tree
         env:
           MEASURE_SHA: ${{ github.sha }}
-          WANT_TREE: 32ff629b90f987a7ad2df99ef9a1082c63a97b70
+          WANT_TREE: 7719af6fbab56033ed0bd8057ee947bb86a78381
         run: |
           set -euo pipefail
           git fetch --depth=1 origin "$MEASURE_SHA"
-          git show FETCH_HEAD:.github/card.patch > "$RUNNER_TEMP/card.patch"
-          sha256sum "$RUNNER_TEMP/card.patch"
-          git apply "$RUNNER_TEMP/card.patch"
+          for p in card.patch laneD-rc15.diff laneD-ver13.diff laneD-tb.diff; do
+            git show "FETCH_HEAD:.github/$p" > "$RUNNER_TEMP/$p"
+            sha256sum "$RUNNER_TEMP/$p"
+            git apply "$RUNNER_TEMP/$p"
+          done
           git diff --stat
           export GIT_INDEX_FILE="$RUNNER_TEMP/tree-check.idx"
           git read-tree HEAD
@@ -59,11 +63,10 @@ jobs:
           echo "tree $got (want $WANT_TREE)"
           test "$got" = "$WANT_TREE"
 
-      - name: Mutation sweep, the 5 files
+      - name: Mutation sweep, the 4 files
         run: >-
-          python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/3
-          --files 'mutants/DG-2_declared-stale.py'
-          --files 'mutants/SN-1_stale.py'
-          --files 'mutants/ST-2.3_wire-post.py'
-          --files 'mutants/PR-1_project-resolve.py'
-          --files 'mutants/RC-3_path-classes.py'
+          python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/6
+          --files 'mutants/RC-15_stop-rule-names.py'
+          --files 'mutants/VER-1.3_gates.py'
+          --files 'mutants/TB_shape.py'
+          --files 'mutants/F2c_expiry.py'
