@@ -40,7 +40,7 @@ diff --git a/internal/verify/steer_declared_test.go b/internal/verify/steer_decl
 diff --git a/test/acceptance/st_post_steer_test.go b/test/acceptance/st_post_steer_test.go
 --- a/test/acceptance/st_post_steer_test.go
 +++ b/test/acceptance/st_post_steer_test.go
-@@ -162,10 +162,9 @@
+@@ -162,22 +162,30 @@
  	return e.read(testSession, "steer.ndjson")
  }
  
@@ -48,13 +48,20 @@ diff --git a/test/acceptance/st_post_steer_test.go b/test/acceptance/st_post_ste
 -// with an Edit of internal/a.go two minutes before it, and returns the red
 -// post's result.
 -func (e *env) regression(redID string, extraEnv ...string) result {
-+// regressionLead lands the green `go test ./...` and the Edit of
-+// internal/a.go that a red follows, three minutes and two minutes before it.
-+func (e *env) regressionLead(extraEnv ...string) {
++// regressionLead lands a green of gate, `go test ./...` or `go build ./...`,
++// and the Edit of internal/a.go that a red of it follows, three minutes and
++// two minutes before it.
++func (e *env) regressionLead(gate map[string]any, extraEnv ...string) {
  	e.t.Helper()
  	for _, c := range []struct {
  		id    string
-@@ -178,6 +177,14 @@
+ 		tool  string
+ 		input map[string]any
+-	}{{"toolu_g", "Bash", stGoTest}, {"toolu_e", "Edit", stEdit}} {
++	}{{"toolu_g", "Bash", gate}, {"toolu_e", "Edit", stEdit}} {
+ 		if res := e.stCall(c.id, c.tool, c.input, 0, extraEnv...); res.stdout != "" {
+ 			e.t.Fatalf("the post of %s printed %q, want nothing", c.id, res.stdout)
+ 		}
  	}
  	e.backdate("toolu_g", 180_000)
  	e.backdate("toolu_e", 120_000)
@@ -65,44 +72,49 @@ diff --git a/test/acceptance/st_post_steer_test.go b/test/acceptance/st_post_ste
 +// post's result.
 +func (e *env) regression(redID string, extraEnv ...string) result {
 +	e.t.Helper()
-+	e.regressionLead(extraEnv...)
++	e.regressionLead(stGoTest, extraEnv...)
  	return e.stCall(redID, "Bash", stGoTest, 1, extraEnv...)
  }
  
-@@ -293,6 +300,33 @@
- 		if n := len(e.steerLines()); n != 1 {
- 			t.Errorf("after exit %d: %d steer lines, want still 1", exit, n)
- 		}
-+	}
-+}
-+
-+// TestSTR44_ARedThatDidNotRunTheGateLocatesNothingBeforeAnyLine: the exits
-+// 127 and 126 again, with no red of the gate logged before them. The test
-+// above runs its exit 1 control first, and the steer layer keys a
-+// regression-location by its gate once per prompt (keyFor), so a 127 or a
-+// 126 after that line is dropped whatever the producer says of it: that test
-+// cannot tell a producer that refuses them from one that raises them. Here
-+// they come first, on the same green and edit, and each prints nothing and
-+// logs nothing. The control, the exit 1 red, comes last and logs its line,
-+// which shows the record is one a red locates in.
-+func TestSTR44_ARedThatDidNotRunTheGateLocatesNothingBeforeAnyLine(t *testing.T) {
+@@ -296,6 +304,38 @@
+ 	}
+ }
+ 
++// TestSTR44_ABuildThatDidNotRunLocatesNothingBeforeAnyLine: the exits 127 and
++// 126 on a gate that reads red by its exit. The test above sends them to a
++// `go test` gate, where exitIsRunners never takes them as the runner's own
++// and resultOf reads a test run that names no run as not known, both before
++// regressedHere reads the code. A build is not a test run: a failed
++// `go build ./...` that shows where it starts stays red by its exit at any
++// code, so the refusal of 126 and 127 in regressedHere is the only one in
++// its path. The green build and the edit come first, and the two exits follow
++// before any line is logged, because the steer layer keys a
++// regression-location by its gate once per prompt (keyFor): a 127 or a 126
++// after a logged line is dropped whatever the producer says of it. Each
++// prints nothing and logs nothing. The control, the exit 1 red of the same
++// build, comes last and logs its line, which shows the record is one a red
++// locates in.
++func TestSTR44_ABuildThatDidNotRunLocatesNothingBeforeAnyLine(t *testing.T) {
 +	e := newSteerEnv(t)
-+	e.regressionLead()
++	e.regressionLead(stGoBuild)
 +	for _, exit := range []int{127, 126} {
 +		id := "toolu_x" + strconv.Itoa(exit)
-+		if res := e.stCall(id, "Bash", stGoTest, exit); res.stdout != "" {
++		if res := e.stCall(id, "Bash", stGoBuild, exit); res.stdout != "" {
 +			t.Errorf("exit %d printed %q", exit, res.stdout)
 +		}
 +		if n := len(e.steerLines()); n != 0 {
 +			t.Errorf("after exit %d: %d steer lines, want 0", exit, n)
 +		}
 +	}
-+	e.stCall("toolu_r", "Bash", stGoTest, 1)
++	e.stCall("toolu_r", "Bash", stGoBuild, 1)
 +	if n := len(e.steerLines()); n != 1 {
 +		t.Errorf("control, the exit 1 red: %d steer lines, want 1", n)
- 	}
- }
- 
++	}
++}
++
+ // TestSTR43i_ARedOfAnotherFamilyIsNotThisRun: the note says "on this run",
+ // so only the call that is the gate's red run raises it. A later failed
+ // `go build ./...`, a failed runner call of another family with no green of
 diff --git a/test/mutation/mutants/SN-1_stale.py b/test/mutation/mutants/SN-1_stale.py
 --- a/test/mutation/mutants/SN-1_stale.py
 +++ b/test/mutation/mutants/SN-1_stale.py
