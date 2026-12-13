@@ -1,10 +1,11 @@
-# Throwaway diagnostic, not for merge. karthik-43, 12-13.
-# Final run 49079365061 attempt 2, shard 7 (job 151135759923): the sweep's
-# baseline failed on TestBR1q_AnUnreadableFolderIsSaid at e3fd57c2 (0.05s);
-# the message was cut from the log. Hypothesis: the packages walk stops at
-# WalkBudget (20 ms, real clock) on a loaded runner, so the line says capped.
-# Test: the same test binary at e3fd57c2, 400 runs quiet and 400 runs beside
-# 4 x nproc busy loops; count PASS, FAIL and SKIP, and print each failure.
+# Throwaway diagnostic 2, not for merge. karthik-43, 12-13.
+# Shard 7 attempt 2 (job 151135759923) failed its baseline on
+# TestBR1q_AnUnreadableFolderIsSaid at e3fd57c2; the message was cut. Run
+# 49133071035 passed the test 400 of 400 quiet and beside busy loops. This
+# reproduces the real condition: the sweep's own baseline command,
+# go test ./... -count=1 -timeout 20m, three times on each of eight runners,
+# after the sweep job's setup step verbatim; it keeps BR1q's verdict, elapsed
+# time and output, and every failing test, from each of the 24 runs.
 name: CI
 
 on:
@@ -13,15 +14,18 @@ on:
 permissions:
   contents: read
 
+env:
+  GOTOOLCHAIN: local
+
 jobs:
-  br1q:
-    name: BR1q (${{ matrix.load }})
+  suite:
+    name: Baseline x3 (${{ matrix.rep }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        load: [quiet, cpu]
+        rep: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -31,34 +35,44 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
 
-      - name: Facts
+      - name: Install strace, and let unshare create network namespaces
         run: |
-          id
-          nproc
-          git rev-parse HEAD
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
+          sudo setcap cap_sys_admin+ep "$(command -v unshare)"
+
+      - name: The sweep's baseline command, three times
+        run: |
           git rev-parse HEAD^{tree}
-
-      - name: Build the test binary
-        env:
-          GOTOOLCHAIN: local
-        run: go test -c -o "${RUNNER_TEMP}/brief.test" ./internal/brief
-
-      - name: Run BR1q 400 times
-        env:
-          LOAD: ${{ matrix.load }}
-        working-directory: internal/brief
-        run: |
-          if [ "${LOAD}" = cpu ]; then
-            for i in $(seq 1 $(( $(nproc) * 4 ))); do ( while :; do :; done ) & done
-            echo "busy loops: $(( $(nproc) * 4 ))"
-          fi
+          nproc
           set +e
-          "${RUNNER_TEMP}/brief.test" -test.run '^TestBR1q_AnUnreadableFolderIsSaid$' \
-            -test.count 400 -test.v -test.timeout 20m > "${RUNNER_TEMP}/br1q.txt" 2>&1
-          echo "rc=$?"
-          echo "PASS $(grep -c -- '--- PASS: TestBR1q' "${RUNNER_TEMP}/br1q.txt")"
-          echo "FAIL $(grep -c -- '--- FAIL: TestBR1q' "${RUNNER_TEMP}/br1q.txt")"
-          echo "SKIP $(grep -c -- '--- SKIP: TestBR1q' "${RUNNER_TEMP}/br1q.txt")"
-          echo "capped-in-failure-text $(grep -c 'capped' "${RUNNER_TEMP}/br1q.txt")"
-          grep -B1 -A2 -- '--- FAIL: TestBR1q' "${RUNNER_TEMP}/br1q.txt" | head -60
+          for k in 1 2 3; do
+            go test ./... -count=1 -timeout 20m -json > "${RUNNER_TEMP}/run${k}.json" 2> "${RUNNER_TEMP}/run${k}.err"
+            echo "run ${k} rc=$?"
+          done
+          python3 - <<'PY'
+          import json, os
+          tmp = os.environ["RUNNER_TEMP"]
+          for k in (1, 2, 3):
+              br, fails, out = [], [], {}
+              for line in open(f"{tmp}/run{k}.json", encoding="utf-8", errors="replace"):
+                  try:
+                      e = json.loads(line)
+                  except ValueError:
+                      continue
+                  t, a = e.get("Test"), e.get("Action")
+                  if not t:
+                      continue
+                  key = (e.get("Package", ""), t)
+                  if a == "output":
+                      out.setdefault(key, []).append(e.get("Output", ""))
+                  if t.startswith("TestBR1q") and a in ("pass", "fail", "skip"):
+                      br.append((t, a, e.get("Elapsed")))
+                  if a == "fail":
+                      fails.append(key)
+              print(f"RUN {k}: BR1q {br}; failing tests {len(fails)}")
+              for key in fails:
+                  print(f"  FAIL {key[0].rsplit('/', 1)[-1]} {key[1]}")
+                  print("".join(out.get(key, []))[-2500:])
+          PY
           exit 0
