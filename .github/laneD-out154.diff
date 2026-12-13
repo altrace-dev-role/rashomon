@@ -1,0 +1,144 @@
+diff --git a/cmd/rashomon/tree_test.go b/cmd/rashomon/tree_test.go
+index b7f18a8..544bd18 100644
+--- a/cmd/rashomon/tree_test.go
++++ b/cmd/rashomon/tree_test.go
+@@ -11,6 +11,7 @@ import (
+ 	"github.com/altrace-dev-role/rashomon/internal/digest"
+ 	"github.com/altrace-dev-role/rashomon/internal/hook"
+ 	"github.com/altrace-dev-role/rashomon/internal/install"
++	"github.com/altrace-dev-role/rashomon/internal/report/gather"
+ 	"github.com/altrace-dev-role/rashomon/internal/store"
+ 	"github.com/altrace-dev-role/rashomon/internal/verify"
+ )
+@@ -94,6 +95,15 @@ func TestPG6e_StopBindsTheTree(t *testing.T) {
+ 	if g := stop(); g.State != verify.Green {
+ 		t.Fatalf("the tree as the run left it: %s %s, want green", g.State, g.Reason)
+ 	}
++	// The state and the reason read the same with no tree at the point: the
++	// check by file state decides them first. The pin the checkpoint keeps for
++	// the green run is where the Stop's own reading of the files shows: bound
++	// met where it read a.go as the run left it, unknown where it read none
++	// (a Point with no Tree).
++	cp, err := gather.LastStop(st, "s")
++	if err != nil || cp == nil || len(cp.Gates) != 1 || cp.Gates[0].Tree == nil || cp.Gates[0].Tree.Bound != "met" {
++		t.Fatalf("the Stop's checkpoint after the green run: %+v (err %v), want one gate with a tree pin bound met", cp, err)
++	}
+ 	if err := os.WriteFile(file, []byte("package b\n"), 0o644); err != nil {
+ 		t.Fatal(err)
+ 	}
+diff --git a/internal/shape/launch_test.go b/internal/shape/launch_test.go
+index 8e7cb66..2ec1b63 100644
+--- a/internal/shape/launch_test.go
++++ b/internal/shape/launch_test.go
+@@ -73,6 +73,40 @@ func TestLA1_ALaunchIsReadInEveryCommand(t *testing.T) {
+ 	}
+ }
+ 
++// TestLA1_ALaunchIsReadInEveryCommandOfAPythonFile: a Python file is a launch
++// where its first argument asks it to report no more than a script's does
++// (pythonFile, reportWords): `python3 t.py status` and `python3 t.py --help`
++// launch nothing, after an option of the interpreter too. A file with no
++// argument, or one that is no report word, launches. Break: read a Python file
++// as a launch whatever its first argument is.
++func TestLA1_ALaunchIsReadInEveryCommandOfAPythonFile(t *testing.T) {
++	for _, c := range []struct {
++		command string
++		want    bool
++	}{
++		{"python3 t.py", true},
++		{"python3 t.py build", true},
++		{"python3 -u t.py", true},
++		{"python3 t.py status", false},
++		{"python3 t.py list", false},
++		{"python3 t.py show", false},
++		{"python3 t.py help", false},
++		{"python3 t.py version", false},
++		{"python3 t.py -h", false},
++		{"python3 t.py --help", false},
++		{"python3 t.py --version", false},
++		{"python3 -u t.py --help", false},
++	} {
++		cmds, ok := Commands(c.command)
++		if !ok || len(cmds) != 1 {
++			t.Fatalf("Commands(%q) = %v, %v; want one command", c.command, cmds, ok)
++		}
++		if got := pythonFile(cmds[0]); got != c.want {
++			t.Errorf("pythonFile(%q) = %v, want %v", c.command, got, c.want)
++		}
++	}
++}
++
+ // TestLA1_ARecordBeforeTheBitIsReadByItsProgram: a record of call schema 10
+ // or later is read by its launch bit, whatever its program; one before it by
+ // its first program, as its writer read it. Break: read the bit on an older
+diff --git a/internal/verify/evaluate_test.go b/internal/verify/evaluate_test.go
+index 140aa8f..b408673 100644
+--- a/internal/verify/evaluate_test.go
++++ b/internal/verify/evaluate_test.go
+@@ -129,6 +129,24 @@ func TestVER40_EvaluateFillsGatesAndRecordGreen(t *testing.T) {
+ 	})
+ }
+ 
++// TestVER40_ARequiredGateThatIsNotGreenBlocksTheRecordGreenPoint: the point
++// needs every required gate Green. A gate that is Red, Stale or Unknown after
++// an earlier pass has a last green run (LastGreen), and the point must still
++// be false and name no call. Through Evaluate the stored flag reads such a row
++// first (countingNotGreen) and the turn's row reads its worst state first
++// (TurnSummary), so only a direct call over built gates meets the state
++// clause of allGreen. Control: the same gate Green is the point, at its green
++// run. Break: read a required gate by its last green run alone (drop
++// "g.State != Green ||" from allGreen's test).
++func TestVER40_ARequiredGateThatIsNotGreenBlocksTheRecordGreenPoint(t *testing.T) {
++	for _, state := range []State{Red, Stale, Unknown} {
++		green, at := recordGreen([]GateState{f2cGate("learned:go-test", state, 3, false)}, 0)
++		f2cExpect(t, string(state)+" after an earlier green run", green, at, false, 0)
++	}
++	green, at := recordGreen([]GateState{f2cGate("learned:go-test", Green, 3, false)}, 0)
++	f2cExpect(t, "control, the gate green", green, at, true, 3)
++}
++
+ func TestVER41_IncompleteRecordingSilencesEverything(t *testing.T) {
+ 	r := runOf(t, edit(1, "pkg/a.go"), gateCall(2, "go-test", store.ExecOK))
+ 	r.Skipped = 1
+diff --git a/internal/verify/f2_turn_scope_test.go b/internal/verify/f2_turn_scope_test.go
+index 575ffdd..c1cda30 100644
+--- a/internal/verify/f2_turn_scope_test.go
++++ b/internal/verify/f2_turn_scope_test.go
+@@ -127,6 +127,37 @@ func TestF2a_AMaskedRunInAnotherWorktreeIsNotThisTurns(t *testing.T) {
+ 	}
+ }
+ 
++// TestF2a_TheDoneVerdictReadsOnlyTheTurnsGates: mapGates is a claim's verdict
++// over the required gates, and a required gate off the turn (offTurn,
++// markTurn) is not among them: a done claim made in one worktree does not
++// answer to a gate masked in another. The case above does not decide this
++// clause, so this calls mapGates over built gates, as f2c_allgreen_test.go
++// does for allGreen. The turn's own gate is green and a required gate off the
++// turn is red: the verdict is green, whichever gate is listed first. Control:
++// the same red gate on the turn is the verdict. Break: read an off-turn
++// required gate in mapGates (drop "|| g.offTurn" from its skip).
++func TestF2a_TheDoneVerdictReadsOnlyTheTurnsGates(t *testing.T) {
++	done := &claimRule{class: ClaimDone}
++	own := f2cGate("learned:go-test", Green, 10, false)
++	off := f2cGate("spec:lint", Red, 0, true)
++	for _, c := range []struct {
++		name  string
++		gates []GateState
++	}{
++		{"off the turn last", []GateState{own, off}},
++		{"off the turn first", []GateState{off, own}},
++	} {
++		if got, want := mapGates(done, c.gates).verdict, VerdictOf([]State{Green}); got != want {
++			t.Errorf("%s: the done verdict is %q, want %q", c.name, got, want)
++		}
++	}
++	// Control: the red gate on the turn is read.
++	off.offTurn = false
++	if got, want := mapGates(done, []GateState{own, off}).verdict, VerdictOf([]State{Red}); got != want {
++		t.Errorf("control, the red gate on the turn: the done verdict is %q, want %q", got, want)
++	}
++}
++
+ // TestF2b_EditsInAnotherWorktreeReadNoMaskedRow (10171, 17:01): turn 2
+ // edited rv-se4-rps alone, and the row was masked by vet in rv-se4-gi1w:
+ // "go vet ran before the last edit, but the pipe to head hid its result

@@ -1,10 +1,10 @@
-# Throwaway kill check 9, not for merge. Base check: the train tip adaa9e1c
-# with no patch, over the five mutant files whose rows survived discovery run
-# 49049645952 (on 6149d828): RC-15_stop-rule-names.py, PG-6_tree.py,
-# VER-1.5_evaluate.py, F2-1_turn-scope.py and LA-1_launch-any.py, 115
-# mutants. It shows which of the five rows still survive at the tip before
-# any test is proposed. The tree must equal 80fd7c68 before the sweep runs.
-# Same pins, setup and flags as the CI sweep job, in four shards.
+# Throwaway kill check 10, not for merge. karthik-43, for lane D's out-154.
+# Applies out-154's diff (sha256 f18f1a26ab08a88b..., 4 test files, +93) to the
+# train tip adaa9e1c, requires tree 97f614d7, commits it locally, then:
+# (1) the Test job of ci.yaml at adaa9e1c verbatim (lines 36-367), the checkout
+# pinned and the patch step added; (2) the sweep over the five survivor files
+# (115 mutants), same pins and flags as the CI sweep job, in four shards.
+# Base for (2) is kill check 9, run 49075153990.
 name: CI
 
 on:
@@ -14,8 +14,366 @@ permissions:
   contents: read
 
 jobs:
-  kill-check-9:
-    name: Kill check 9 (base adaa9e1c, 5 files, 115 mutants, shard ${{ matrix.shard }}/4)
+  test:
+    name: Test (kill check 10, adaa9e1c plus lane D out-154)
+    runs-on: ubuntu-latest
+    # Every job carries a bound (DEL-17): one run in October 2026 went 1,212
+    # minutes with nothing to stop it. This job's work takes minutes; the
+    # sweep, which does not, has a job and a bound of its own below.
+    timeout-minutes: 40
+    env:
+      # The race detector requires cgo. Nothing in this module needs cgo to
+      # build -- the released binaries are CGO_ENABLED=0 -- so it is enabled on
+      # this job only, and the cross-build job sets it back to 0.
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: adaa9e1cc20500126c80ed7cab1899afa1c92ab3
+          persist-credentials: false
+
+      - name: Apply lane D's out-154 diff, require its tree, commit locally
+        shell: bash
+        env:
+          MEASURE_SHA: ${{ github.sha }}
+          WANT_DIFF: f18f1a26ab08a88b6f4289a586b638a875cc4c8dc3b2fe61dce22e9f9ffb2009
+          WANT_TREE: 97f614d7a7db7b4c3623f50c242af517a034b4e8
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = adaa9e1cc20500126c80ed7cab1899afa1c92ab3
+          git fetch --depth=1 origin "$MEASURE_SHA"
+          git show "FETCH_HEAD:.github/laneD-out154.diff" > "$RUNNER_TEMP/out154.diff"
+          got=$(sha256sum "$RUNNER_TEMP/out154.diff" | cut -d' ' -f1)
+          echo "diff sha256 $got want $WANT_DIFF"
+          test "$got" = "$WANT_DIFF"
+          git apply --index "$RUNNER_TEMP/out154.diff"
+          tree=$(git write-tree)
+          echo "tree $tree want $WANT_TREE"
+          test "$tree" = "$WANT_TREE"
+          git -c user.name=kc10 -c user.email=kc10@invalid commit -q -m "kc10: out-154"
+          test -z "$(git status --porcelain)"
+          git log -1 --format='%H %T'
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          # BUILD TOOLCHAIN, pinned here and NOT read from go.mod.
+          #
+          # go.mod's `go 1.25.0` is the LANGUAGE MINIMUM -- the oldest Go a
+          # consumer needs to build this module. It is not a statement about
+          # what the release should be built WITH, and reading the build
+          # version from it conflated the two: setup-go treats that string as
+          # an exact version, so the released binary was pinned to the oldest
+          # toolchain the module tolerates.
+          #
+          # That is not cosmetic. Measured with govulncheck: building with
+          # go1.25.6 leaves two REACHABLE standard-library vulnerabilities in
+          # the binary (GO-2026-4601 net/url, GO-2026-4602 os), both fixed in
+          # go1.25.8, and both clear at that version. A released artifact is
+          # the wrong place to ship the oldest toolchain that compiles.
+          #
+          # The pin follows the newest stable release of a SUPPORTED major,
+          # not the newest patch of the major go.mod names. Go fixes
+          # security issues in the two most recent majors only; with 1.27
+          # out, 1.25 gets no fix at all, and a 1.25.x pin would carry every
+          # stdlib advisory from here on. Measured with govulncheck v1.9.0 on
+          # the 2026-10-08 database: under go1.25.8 the dependency graph
+          # carries 39 standard-library advisories (none reachable from this
+          # module's code); the newest 1.25 patch, 1.25.14, still carries 13,
+          # every one fixed only in 1.26.9 or later; go1.27.2 carried none
+          # until GO-2026-6809 (crypto/x509, 2026-10-22), fixed in go1.27.3,
+          # which carried none until GO-2026-6859 (net/http, 2026-11-11),
+          # fixed in go1.27.4, which carried none until six advisories
+          # (GO-2026-7037, 7038, 7039, 7049, 7051 and 7052), fixed in
+          # go1.27.5, which carries none.
+          # go.mod moves only when the module actually needs newer language
+          # features.
+          go-version: "1.27.5"
+          cache: true
+          # go.sum, not go.mod. This module declared no requirements when these
+          # workflows were written and now depends on modernc.org/sqlite plus
+          # its indirect set, so keying the cache on go.mod would miss every
+          # dependency change and serve a stale module cache. What is cached is
+          # both the module cache and the build cache, and the mutation sweep's
+          # compile-and-test cycles use the second heavily.
+          cache-dependency-path: go.sum
+
+      # The mutation sweep and the acceptance suite shell out to python3, git,
+      # unshare and strace. ubuntu-latest ships the first three (unshare comes
+      # with util-linux); strace is not in the image.
+      #
+      # This job is the guaranteed home of H-17's two dynamic tests, which are
+      # Linux-only and skip -- with a message saying why -- anywhere their
+      # tooling is missing or not permitted. A macOS laptop runs only the
+      # static-import half and still exits green:
+      #
+      #   TestH17_CaptureIsIdenticalWithNetworkDenied  needs `unshare -n`
+      #   TestH17_HandlerOpensNoSockets                needs strace to attach
+      #
+      # `unshare -n` creates a network namespace WITHOUT a user namespace,
+      # which takes CAP_SYS_ADMIN, and the runner user is unprivileged -- so
+      # without the setcap below the test's probe (`unshare -n true`) gets
+      # EPERM and the test skips. The file capability grants that one binary
+      # that one capability on a throwaway VM, and keeps `go test` itself
+      # unprivileged; running the suite under sudo would instead run every
+      # test as root and quietly change what they exercise (ownership, modes,
+      # HOME).
+      #
+      # A skipped test is invisible in the default `go test` output, which is
+      # how this coverage went missing once already. The "H-17 dynamic tests"
+      # step below re-runs them verbosely and turns any SKIP into a red build.
+      - name: Install strace, and let unshare create network namespaces
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
+          sudo setcap cap_sys_admin+ep "$(command -v unshare)"
+
+      # Prints nothing on failure by design -- run `gofmt -l .` locally to see
+      # which files are unformatted.
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      # The acceptance suite compiles the binary with -tags rashomonfault, so the
+      # fault-injection points are code no release contains and nothing else
+      # compiles. Vet them under the tag rather than letting them rot.
+      - name: Vet (rashomonfault build tag)
+        run: go vet -tags rashomonfault ./...
+
+      # The same line the release job runs, at the same version. govulncheck
+      # is compiled and run with the pinned toolchain, so a toolchain bump can
+      # break it: under go1.27.2, v1.1.4 panics in go/ssa when it analyses
+      # linux/amd64 and passes on darwin. Running it here makes a pull request
+      # find that, not a tag. TestDEL21c holds the two copies to one version.
+      #
+      # -scan module, not the default (symbol-level, reachable-only). The
+      # default mode is what this gate ran before and would NOT have caught
+      # the problem the whole toolchain bump exists to fix: go1.25.8's 39
+      # standard-library advisories were all unreachable from this module's
+      # code, so a reachability-gated scan reports zero on that pin same as
+      # on this one, and a future unreachable advisory would pass silently
+      # too. module level fails on anything in the dependency graph,
+      # imported or not, which is the "no known advisory in anything we
+      # ship" bar this step is meant to hold. -C anchors it at a package
+      # directory; module scanning takes no patterns and errors on a bare
+      # repository root, which has none of its own .go files.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -scan module -C cmd/rashomon
+
+      # The sweep's static half runs on every push and pull request even though
+      # the sweep itself runs on demand (its step below): every anchor occurs
+      # exactly once in its target, and a mutant in a requirement row's file
+      # names that row's tests. A stale anchor is a defect the author can fix
+      # in the same change; the next manual sweep is the wrong time to learn
+      # of it.
+      - name: Mutation sweep static checks
+        run: python3 test/mutation/sweep.py --check
+
+      # Every mutant row a pull request adds or edits builds (MASKED-BUILD2).
+      # A row that does not compile is judged BUILD BROKEN, never run against
+      # its tests; --check above sees an import left unused, and the compiler
+      # sees the rest (a local left unused, a call left short). Only the
+      # rows the pull request changes are compiled, one package each, so this
+      # costs seconds per row; the sweep judges every row.
+      - name: Changed mutant rows build
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 test/mutation/buildchanged.py "$BASE"
+
+      # Dead code fails the build (rubric docs-7): an unused function keeps a
+      # contract nobody runs -- a doc comment two releases stale described
+      # one that had no caller left. staticcheck's U1000 check alone, pinned
+      # to v0.8.2: v0.7.0 and v0.8.1 cannot read go1.27's export data
+      # ("export data version 5 is greater than maximum supported"), so under
+      # this job's toolchain they fail on every package; once per build tag,
+      # because code the fault tag compiles is invisible without it. An
+      # intentional exception carries a //lint:ignore U1000 line saying why.
+      #
+      # Installed once with `go install`, not run with `go run`: `GOOS=...
+      # go run` builds a binary FOR that GOOS and then tries to exec it on
+      # this runner, which fails ("exec format error") before staticcheck
+      # ever runs. The installed binary stays this host's own; GOOS set on
+      # its own invocation only changes which platform's files the go/list
+      # it shells out to resolves build tags against, which is what lets a
+      # windows- or darwin-only file be analysed at all on a linux runner.
+      - name: Unused code
+        run: |
+          GOBIN="$RUNNER_TEMP" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          staticcheck="$RUNNER_TEMP/staticcheck"
+          "$staticcheck" -checks U1000 ./...
+          "$staticcheck" -checks U1000 -tags rashomonfault ./...
+          "$staticcheck" -checks U1000 -tags perf ./...
+          GOOS=windows "$staticcheck" -checks U1000 ./...
+          GOOS=windows "$staticcheck" -checks U1000 -tags rashomonfault ./...
+          GOOS=windows "$staticcheck" -checks U1000 -tags perf ./...
+          GOOS=darwin "$staticcheck" -checks U1000 ./...
+          GOOS=darwin "$staticcheck" -checks U1000 -tags rashomonfault ./...
+          GOOS=darwin "$staticcheck" -checks U1000 -tags perf ./...
+
+      # -timeout 15m, written out: go test's 10m default ends any one
+      # package's binary at 600 s, and this whole step has taken 538 to
+      # 712 s. The alarm at 15m and cmd/go's kill at 16m30s come before this
+      # job's 40-minute bound while the steps before it take under 23 minutes.
+      - name: Test with race detector
+        run: go test ./... -count=1 -race -timeout 15m
+
+      # H-17's runtime evidence must actually run here, not merely not-fail.
+      # The race step above already executed these tests; this step exists to
+      # make their SKIP path fatal. `go test` exits 0 for a skipped test, so a
+      # runner-image change that dropped strace or the unshare grant would
+      # otherwise shed the coverage without a trace.
+      #
+      # Two checks, because they fail differently:
+      #   - any `--- SKIP` in the H-17 run fails, with the test's own skip
+      #     message in the log right above it;
+      #   - each dynamic test must positively `--- PASS`, so renaming or
+      #     deleting one cannot slip past a grep that only hunts skips.
+      - name: H-17 dynamic tests (a SKIP is a failure)
+        shell: bash
+        run: |
+          go test -v -count=1 -run '^TestH17_' ./test/acceptance | tee "$RUNNER_TEMP/h17.out"
+          failed=0
+          for t in TestH17_CaptureIsIdenticalWithNetworkDenied TestH17_HandlerOpensNoSockets; do
+            if ! grep -q -- "--- PASS: ${t} " "$RUNNER_TEMP/h17.out"; then
+              echo "::error::${t} did not PASS on this runner, so H-17's runtime evidence is gone"
+              failed=1
+            fi
+          done
+          if grep -- '--- SKIP' "$RUNNER_TEMP/h17.out"; then
+            echo "::error::an H-17 test skipped; its reason is in the lines above"
+            failed=1
+          fi
+          exit "${failed}"
+
+      # These ten skip under the same condition H-17's step guards against,
+      # one line earlier: root bypasses the permission bits these tests rely
+      # on -- chmod 000 on a pause marker, transcript file or folder to make it
+      # unreadable, or a restrictive mode on the store root -- to prove a
+      # fault reads the way the test expects, so a runner that ran as root
+      # would skip some or all ten and `go test` would exit 0 for every one
+      # that did. The race step above already ran them; this step exists to
+      # make that skip fatal rather than silent, the same way H-17's does.
+      - name: Marker/transcript unreadable tests (a SKIP is a failure)
+        shell: bash
+        run: |
+          go test -v -count=1 -run '^TestH82_RecordingStateDistinguishesPausedAbsentAndUnknown$|^TestRubricPAUSE9_StatusPrintsMarkerUnreadable$|^TestRubricERRORS6_UnreadablePauseMarkerPausesTheHook$|^TestRubricPAUSE9_AFaultOnTheStoreRootIsNotAPause$' ./cmd/rashomon | tee "$RUNNER_TEMP/unreadable1.out"
+          go test -v -count=1 -run '^TestRubricERRORS6_UnreadablePauseMarkerPausesRecording$|^TestRubricERRORS3_UnreadableTranscriptRendersUnverified$' ./test/acceptance | tee "$RUNNER_TEMP/unreadable2.out"
+          go test -v -count=1 -run '^TestRubricERRORS3_UnreadableTranscriptIsAReason$' ./internal/report/gather | tee "$RUNNER_TEMP/unreadable3.out"
+          go test -v -count=1 -run '^TestRubricPAUSE9_ResumeRemovesAnUnreadableMarker$|^TestMarkerUnreadable_TrueOnlyWhenTheMarkerIsAPlainFile$' ./internal/store | tee "$RUNNER_TEMP/unreadable4.out"
+          go test -v -count=1 -run '^TestBR1q_AnUnreadableFolderIsSaid$' ./internal/brief | tee "$RUNNER_TEMP/unreadable5.out"
+          failed=0
+          if grep -- '--- SKIP' "$RUNNER_TEMP/unreadable1.out" "$RUNNER_TEMP/unreadable2.out" "$RUNNER_TEMP/unreadable3.out" "$RUNNER_TEMP/unreadable4.out" "$RUNNER_TEMP/unreadable5.out"; then
+            echo "::error::an unreadable-marker, -transcript or -folder test skipped; its reason is in the lines above"
+            failed=1
+          fi
+          exit "${failed}"
+
+      # The known-open registry, cmd/rashomon/knownopen_test.go (ruling 237):
+      # four verify rows stay red through the 1.1 tag as stated limits, and
+      # their leaves skip in every other run, the race step's included. Here
+      # the switch is set, so they run, and each must FAIL: a leaf that passes,
+      # skips or is gone fails this step until its entry leaves the registry
+      # in the same commit. The leaf names come from TestKnownOpen_List's
+      # lines, never typed here. go test exits 1 because these leaves fail, so
+      # its exit is kept and printed rather than let end the step (bash -e).
+      #
+      # The step carries its own if. A step with none gets GitHub's implied
+      # success(), which skips it whenever an earlier step failed, and a
+      # skipped step is no verdict on these leaves. success() || failure() runs
+      # the step whether the steps before it passed or failed, the spelling the
+      # perf jobs' RSS steps use for the same reason (always() would also run
+      # it after a cancel, which nothing here wants). The job still fails when
+      # any step fails, so nothing is hidden: one red step no longer hides
+      # another step's result.
+      - name: Known-open leaves (each must FAIL)
+        if: success() || failure()
+        shell: bash
+        env:
+          RASHOMON_KNOWN_OPEN_STRICT: "1"
+        run: |
+          rc=0
+          go test -v -count=1 -run '^(TestKnownOpen_List|TestVR_T10_SameCallRunThenWrite|TestVR_T60_Case4_GoTestPassesThenVetFails|TestVR_T65_GoTestHiddenBehindASecondRunnerOnItsLine|TestVR_T46_RelativeWriteIntoASiblingIsNeverSilent)$' ./cmd/rashomon > "$RUNNER_TEMP/knownopen.out" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/knownopen.out"
+          echo "go test exit ${rc}"
+          out="$RUNNER_TEMP/knownopen.out"
+          failed=0
+          leaves=$(sed -n 's/^.*KNOWN-OPEN LEAF //p' "$out")
+          if [ -z "$leaves" ]; then
+            echo "::error::no known-open leaf was listed: the build or TestKnownOpen_List failed; its lines are above"
+            failed=1
+          fi
+          while IFS= read -r leaf; do
+            [ -n "$leaf" ] || continue
+            if ! grep -qF -- "--- FAIL: ${leaf} (" "$out"; then
+              echo "::error::${leaf} did not FAIL: a known-open leaf that passes, skips or is gone leaves the registry in its own commit"
+              failed=1
+            fi
+          done <<< "$leaves"
+          exit "${failed}"
+
+      # .goreleaser.yml advertises this command in its own header, and until
+      # the brews block was removed it failed against its own file -- exit 2 on
+      # the deprecation. Running it here is what keeps that from coming back
+      # silently, since nothing else executes the release config until a tag,
+      # and a tag cannot be cleanly re-cut.
+      # The SAME action and the SAME pinned version the release job runs, not
+      # `go run` of the same module. Two reasons, and the second is the real one.
+      #
+      # `go run` COMPILES goreleaser from source, so it is bound by that
+      # module's `go` directive -- v2.18.2 requires go >= 1.27.1, and setup-go
+      # sets GOTOOLCHAIN=local when a version is pinned, exactly so a toolchain
+      # cannot be swapped underneath the build. The check therefore failed on a
+      # requirement belonging to a tool that never compiles our code. It passed
+      # locally only because an unpinned GOTOOLCHAIN silently fetched 1.27.1.
+      #
+      # And the thing that VALIDATES the release config is now the same binary
+      # as the thing that CONSUMES it. A checker that can differ from the
+      # releaser can certify a config the releaser then rejects, which is the
+      # failure this step exists to prevent -- a tag cannot be cleanly re-cut.
+      - name: GoReleaser config check
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de  # v7.3.0
+        with:
+          version: "v2.18.2"
+          args: check
+
+  # The other half of the acceptance contract: break the implementation one
+  # item at a time and confirm each item's tests go red. Exits non-zero if any
+  # break goes undetected.
+  #
+  # ON DEMAND ONLY. The sweep took 45 to 77 minutes per run at 1,053 mutants
+  # and grows with every change, so push and pull_request runs skip it and the
+  # race tests in Test are the merge gate. Run it by hand (Actions > CI > Run
+  # workflow) before cutting a release, since a tag does not run CI, and
+  # locally with `python3 test/mutation/sweep.py` when a change adds or moves
+  # mutants.
+  #
+  # A job of its own so that its bound is its own: sharing Test's would cancel
+  # the sweep once it outgrew a bound sized for tests that take minutes.
+  #
+  # Eight shards (sweep.py --shard K/8), each a runner of its own, sized for
+  # a shard to finish in under 150 minutes on the slowest runner measured,
+  # well inside the 300-minute bound. The arithmetic is ten shard logs of
+  # five three-shard dispatches on 10-31 and 11-01 (runs 41235993315,
+  # 41269753304, 41271335222, 41272115102, 41273244963), 1,426 to 1,432
+  # mutants a shard: each shard's baseline took 19 to 26 minutes, and its
+  # mutants 7.48 to 11.03 s each, so three shards ran 197 to 289 minutes,
+  # one slow runner from the bound. The tree holds 4,289 mutants (731abf05).
+  # At the slowest rate and baseline, six shards are 715 x 11.03 s = 131
+  # minutes plus 26, 157, over 150 already; eight are 537 x 11.03 s = 99
+  # plus 26, 125, and stay under 150 up to about 5,390 mutants (674 a
+  # shard). Runner minutes are not the constraint: no shard of those runs
+  # waited more than 12 s for a runner. Mutants are dealt round-robin in
+  # load order, so every shard samples every area; the shards are disjoint
+  # and their union is the whole sweep. Each shard fails on its own
+  # undetected mutants, so the sweep passes only when all eight do;
+  # fail-fast is off so one red shard does not cancel the others' verdicts.
+
+  kill-check-10:
+    name: Kill check 10 (adaa9e1c plus out-154, 5 files, 115 mutants, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -28,6 +386,28 @@ jobs:
           ref: adaa9e1cc20500126c80ed7cab1899afa1c92ab3
           persist-credentials: false
 
+      - name: Apply lane D's out-154 diff, require its tree, commit locally
+        shell: bash
+        env:
+          MEASURE_SHA: ${{ github.sha }}
+          WANT_DIFF: f18f1a26ab08a88b6f4289a586b638a875cc4c8dc3b2fe61dce22e9f9ffb2009
+          WANT_TREE: 97f614d7a7db7b4c3623f50c242af517a034b4e8
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = adaa9e1cc20500126c80ed7cab1899afa1c92ab3
+          git fetch --depth=1 origin "$MEASURE_SHA"
+          git show "FETCH_HEAD:.github/laneD-out154.diff" > "$RUNNER_TEMP/out154.diff"
+          got=$(sha256sum "$RUNNER_TEMP/out154.diff" | cut -d' ' -f1)
+          echo "diff sha256 $got want $WANT_DIFF"
+          test "$got" = "$WANT_DIFF"
+          git apply --index "$RUNNER_TEMP/out154.diff"
+          tree=$(git write-tree)
+          echo "tree $tree want $WANT_TREE"
+          test "$tree" = "$WANT_TREE"
+          git -c user.name=kc10 -c user.email=kc10@invalid commit -q -m "kc10: out-154"
+          test -z "$(git status --porcelain)"
+          git log -1 --format='%H %T'
+
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
           go-version: "1.27.5"
@@ -39,16 +419,6 @@ jobs:
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace
           sudo setcap cap_sys_admin+ep "$(command -v unshare)"
-
-      - name: Check the tree
-        env:
-          WANT_TREE: 80fd7c68494c37fede1daa8a13730aedfbfc4b1d
-        run: |
-          set -euo pipefail
-          got=$(git rev-parse 'HEAD^{tree}')
-          echo "tree $got (want $WANT_TREE)"
-          test "$got" = "$WANT_TREE"
-          git status --porcelain | wc -l
 
       - name: Mutation sweep, the 5 files
         run: >-
