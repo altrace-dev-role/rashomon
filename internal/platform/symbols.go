@@ -6,6 +6,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/figure"
 )
 
 // The bounds of one Symbols read: the names it looks up, and the packages
@@ -20,12 +22,18 @@ const (
 // step 3, WED-SLICE row 1(c)): the symbol's spelling after its package (F,
 // T, or T.M for a method), the directory of the package that declares it,
 // relative to the root, and its direct callers, the distinct PROVEN calls
-// records whose object it is, with the packages they are in.
+// records whose object it is, with the packages they are in. FanIn is its
+// fan-in as Figures states it (PL7): the distinct PROVEN callers and, with
+// the callers a may-call fact or an ALGORITHMIC calls fact names, the
+// inclusive count, a caller of both kinds counted once. It is the zero
+// figure, unknown and never a 0, where a package a caller is in is not one
+// the digests vouch for.
 type Symbol struct {
 	Name           string
 	Dir            string
 	Callers        int
 	CallerPackages int
+	FanIn          figure.Figure
 }
 
 // Symbols is what the log at root proves of the first maxNames of names, in

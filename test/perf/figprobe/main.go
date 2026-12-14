@@ -5,8 +5,10 @@
 // platform.Figures: the process's peak memory and its wall time. It takes a
 // repository root and a comma-separated list of names, and prints what
 // Figures answered as JSON; an empty list asks for no name, the process's own
-// floor. It runs under the limits the hook entry processes run under. Only
-// test/perf builds it, behind the perf tag.
+// floor. With -symbols before the root it reads platform.Symbols in its
+// place, which is the read the prompt hook makes, and prints the symbols it
+// gave with the fan-in each carries. It runs under the limits the hook entry
+// processes run under. Only test/perf builds it, behind the perf tag.
 package main
 
 import (
@@ -33,10 +35,15 @@ func main() { os.Exit(run(os.Args[1:])) }
 
 // run reads the figures of args[1] at the root args[0] and prints them, and
 // returns the process's exit code: 2 for a wrong call, 1 for a figure it
-// could not print.
+// could not print. A first argument of -symbols reads the symbols of the
+// two that follow in place of their figures.
 func run(args []string) int {
+	symbols := len(args) > 0 && args[0] == "-symbols"
+	if symbols {
+		args = args[1:]
+	}
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: figprobe ROOT NAME[,NAME...]")
+		fmt.Fprintln(os.Stderr, "usage: figprobe [-symbols] ROOT NAME[,NAME...]")
 		return 2
 	}
 	debug.SetGCPercent(gcPercent)
@@ -47,7 +54,12 @@ func run(args []string) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), readLimit)
 	defer cancel()
-	got := platform.Figures(ctx, args[0], names, platform.DefaultBound)
+	var got any
+	if symbols {
+		got = platform.Symbols(ctx, args[0], names)
+	} else {
+		got = platform.Figures(ctx, args[0], names, platform.DefaultBound)
+	}
 	if err := json.NewEncoder(os.Stdout).Encode(got); err != nil {
 		fmt.Fprintln(os.Stderr, "figprobe:", err)
 		return 1
