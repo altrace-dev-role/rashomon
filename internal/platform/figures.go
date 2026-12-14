@@ -56,12 +56,13 @@ type NameFigures struct {
 // (test/live/autosteer/t1c/judge/oracle.py, blast).
 //
 // A figure is known only where the digests vouch for every package its answer
-// rests on, as Symbols requires: for FanIn the packages of the callers, for
-// FanOut the package of the symbol, for Reach the packages of every caller
-// found. A caller that is a package's own initialiser ("pkg:") rests on that
-// package. A reading that rests on a package edited since the sync is the
-// zero figure, unknown and never a 0. Reach follows callers breadth first and
-// sets Truncated where it stopped on bound with a caller left to visit.
+// rests on, as Symbols requires: for FanIn the symbol's package and the
+// callers' packages, for FanOut the package of the symbol, for Reach the
+// packages of every caller found. A caller that is a package's own
+// initialiser ("pkg:") rests on that package. A reading that rests on a
+// package edited since the sync is the zero figure, unknown and never a 0.
+// Reach follows callers breadth first and sets Truncated where it stopped on
+// bound with a caller left to visit.
 func Figures(ctx context.Context, root string, names []string, bound Bound) []NameFigures {
 	if root == "" || len(names) == 0 {
 		return nil
