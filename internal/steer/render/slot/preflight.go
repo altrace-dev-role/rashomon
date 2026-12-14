@@ -390,12 +390,16 @@ func (l EnumList) bind() (Value, error) { return checked(l, l.Validate()) }
 // spelling after its package (F, T, or T.M), the directory of the package
 // that declares it, and its direct callers and the packages they are in,
 // all from a platform graph read that proves them (internal/platform
-// Symbols).
+// Symbols). Inclusive is the count of its callers by PROVEN or possible
+// calls (internal/platform Figures, fan-in), a fact only where InclusiveKnown
+// is set; where it is not, the line says nothing of it, never a 0.
 type SymbolFact struct {
-	Name     string
-	Dir      Path
-	Callers  int
-	Packages int
+	Name           string
+	Dir            Path
+	Callers        int
+	Packages       int
+	Inclusive      int
+	InclusiveKnown bool
 }
 
 var symbolNameRE = &lazyRegexp{pattern: `^[A-Za-z_][A-Za-z0-9_]{0,63}(\.[A-Za-z_][A-Za-z0-9_]{0,63})?$`}

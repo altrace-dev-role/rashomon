@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/figure"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
@@ -86,9 +87,12 @@ const MaxSymbolNames = 4
 // Symbol is a symbol the request named as the platform graph proves it
 // (Project.Symbols): its spelling after its package, the directory of the
 // package that declares it, and its direct callers and their packages.
+// FanIn is the symbol's fan-in as the platform graph's Figures reads it: the
+// zero figure, unknown, adds nothing to the note's line.
 type Symbol struct {
 	Name, Dir         string
 	Callers, Packages int
+	FanIn             figure.Figure
 }
 
 // Rule is a spec rule that applies to the request.
