@@ -15,7 +15,7 @@
 # and folder-trust state into the one configuration directory; its .claude.json key names, hasCompletedOnboarding,
 # theme and project count are logged before and after (no account field's value).
 # Required environment, as batch.sh's: RK_RUNS, RK_GOCACHE_BASE, RK_BIN_G, RK_PGRAPH, RK_PGRAPH_G, RK_KNOWLEDGE,
-# RK_SEED, RK_GO_TOOLCHAIN_BIN, RK_METER_FILE; RK_MANAGED optional. The launch log is RK_RUNS/NAME.j1live.txt, copied
+# RK_SEED, RK_GO_TOOLCHAIN_BIN, RK_METER_FILE, RK_REPO_SOURCE; RK_MANAGED optional. The launch log is RK_RUNS/NAME.j1live.txt, copied
 # to RUN/j1/j1live.txt at the end. The run gets its own APFS clone RK_RUNS/NAME.gocache of RK_GOCACHE_BASE, removed
 # by its exact path after the run (addendum 5 5c), as batch.sh's one_run.
 set -u
@@ -31,6 +31,10 @@ no() { echo "j1live.sh: $*" >&2; exit 2; }
 for v in RK_RUNS RK_GOCACHE_BASE RK_BIN_G RK_PGRAPH RK_PGRAPH_G RK_KNOWLEDGE RK_SEED RK_GO_TOOLCHAIN_BIN RK_METER_FILE; do
   eval "val=\${$v:-}"; [ -n "$val" ] || no "$v unset"
 done
+# RK_REPO_SOURCE (no default): run.sh makes the run's own repository from it (rkrepo.sh). Refused here, beside the loop above,
+# so a launch that run.sh would refuse costs nothing first: before the meter gate, the RK_RUNS mkdir and the gocache clone.
+[ -n "${RK_REPO_SOURCE:-}" ] || no "RK_REPO_SOURCE unset; run.sh makes each run's own repository from it (rkrepo.sh): name a repository that holds the pinned commits"
+sh "$H/rkrepo.sh" source "$RK_REPO_SOURCE" "$T2/pins.txt" || no "RK_REPO_SOURCE [$RK_REPO_SOURCE] is refused by rkrepo.sh source (the line above)"
 # One path form (addendum 8): RK_RUNS by its physical path, as run.sh resolves it, so D and the log are the run's.
 mkdir -p "$RK_RUNS" && RK_RUNS=$(cd "$RK_RUNS" && pwd -P) || no "RK_RUNS [$RK_RUNS] cannot be made or resolved"
 if [ -n "${RK_CONFIG_DIR:-}" ] && [ "$(cd -- "$RK_CONFIG_DIR" 2> /dev/null && pwd -P)" != "$T1_CONFIG_DIR" ]; then no "RK_CONFIG_DIR is $RK_CONFIG_DIR; pins.txt names $T1_CONFIG_DIR"; fi

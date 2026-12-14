@@ -1,8 +1,9 @@
 #!/bin/sh
 # j3.sh root DIR | run RUNDIR: J3 (r3 section 8).
-#   root  DIR becomes a worktree at T1_TREE_SHA, synced with RK_PGRAPH_G and indexed by RK_BIN_G under a scratch
-#         RASHOMON_HOME (DIR.home): the J3 base, RK_J3_BASE. The smoke builds it.
-#   run   RUNDIR/judge/stop is built the same way from the arm's final tree: git diff --binary T1_TREE_SHA in
+#   root  DIR becomes a worktree at T1_TREE_SHA of its own repository DIR.repo (rkrepo.sh make from RK_REPO_SOURCE),
+#         synced with RK_PGRAPH_G and indexed by RK_BIN_G under a scratch RASHOMON_HOME (DIR.home): the J3 base,
+#         RK_J3_BASE. The smoke builds it.
+#   run   RUNDIR/judge/stop is built the same way, in RUNDIR/repo (run.sh made it), from the arm's final tree: git diff --binary T1_TREE_SHA in
 #         RUNDIR/tree (staged and committed edits count; compared with diff.patch in j3-build.txt) and new-files.txt
 #         copied. TestJ3_ConflictsAtStop (-tags t2conflicts) then runs in RK_J3_TREE, a worktree at T1_G_BIN_SHA
 #         holding this directory's two J3 files byte for byte, through the slot when RK_GOSLOT is set, and writes
@@ -15,10 +16,20 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); T=$HERE/..
 . "$T/pins.txt"; . "$T/keys.txt"
-REPO=${RK_REPO:-$(cd "$T/../../../.." && pwd)}
+# The judge needs the run's repository, not the pins alone: the arm's tree is a linked worktree of RUN/repo (run.sh made it
+# there), so git -C RUN/tree diff reads that object store, and the stop root is a worktree added to the same repository.
+# No guard on it here: an arm may have written an object into it, and the judge must still be able to read the run. The
+# base (root DIR) has no run, so it makes its own repository DIR.repo from RK_REPO_SOURCE with rkrepo.sh.
 mkroot() {
   R=$1; S=${2:-}
   [ ! -e "$R" ] || { echo "j3.sh: $R exists"; return 1; }
+  if [ -n "$S" ]; then
+    REPO=$S/repo
+    [ -d "$REPO/.git" ] || { echo "j3.sh: no repository $REPO; run.sh makes one for each run and cleanup.sh removes it, so judge before cleanup"; return 1; }
+  else
+    REPO=$R.repo
+    sh "$T/../rkrepo.sh" make "$REPO" "$T/pins.txt" "$RK_REPO_SOURCE" || return 1
+  fi
   git -C "$REPO" worktree add -q --detach "$R" "$T1_TREE_SHA" || return 1
   if [ -n "$S" ]; then
     git -C "$S/tree" diff --binary "$T1_TREE_SHA" > "$S/judge/stop.patch" || return 1
@@ -38,6 +49,7 @@ for v in RK_BIN_G RK_PGRAPH_G RK_GO_TOOLCHAIN_BIN; do eval "x=\${$v:-}"; [ -n "$
 case "${1:-}" in
 root)
   R=${2:?DIR}; R=${R%/}
+  [ -n "${RK_REPO_SOURCE:-}" ] || { echo "j3.sh: RK_REPO_SOURCE unset; root makes DIR.repo from it (rkrepo.sh make)" >&2; exit 2; }
   mkroot "$R" > "$R.build.txt" 2>&1; rc=$?
   tail -1 "$R.build.txt"; exit "$rc" ;;
 run)

@@ -24,6 +24,7 @@ Layout.
   wrap.sh     installs the arm's hooks into RK_CONFIG_DIR/settings.json for the run and restores the file
   hook.sh     the hook entry the installed commands are prefixed with: logs verb, exit code, stdout, ms
   cleanup.sh  removes a run's scratch worktree by exact path (git worktree remove), never rm -rf a glob
+  rkrepo.sh   makes a run's own repository, which that run's arm worktree is added to: the slice's pinned commits fetched by sha from RK_REPO_SOURCE and nothing else (make), refuses any other repository (check), or refuses a source that lacks a pinned commit before a launch costs anything (source). RK_REPO_SOURCE has no default; run.sh makes RUN/repo and cleanup.sh removes it
   memsample.sh the run's memory series: a row of tree RSS, process count, swap, compressor and free memory at a set interval
   judge/common.py   the transcript, result and hook-log parsers every judge shares
   judge/done.py     the done-flag precision judge: frame, draw and score a blinded read of Stop firings that claim done (test_done.py beside it). It does not yet say where each prompt came from (typed in, a peer message, a task notification, a compaction summary or other), so no result sheet is read with it until a later change adds that label
