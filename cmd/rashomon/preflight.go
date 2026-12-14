@@ -46,6 +46,13 @@ type pendingPayload struct {
 	// repository index over its size cap (graphBriefWith), for the turn's
 	// once-per-session notice (promptTurnNotes).
 	indexOverCap bool
+	// knowHeld, knowChanged, knowRepo and knowWrote are the knowledge rows
+	// the graph brief held (indexBrief's Held, Changed, KnowRepo and
+	// Unbound), for the turn's prompt line in its three forms (rulings 60,
+	// 61 and 117).
+	knowHeld, knowChanged []string
+	knowRepo              string
+	knowWrote             bool
 }
 
 // readPendingPayload is readRecapPayload for `recap pending`.
@@ -108,8 +115,19 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 	// fires under the idf and tf scorers, so no brief they would send is lost.
 	gb, graphed := indexBrief{}, false
 	if !p.framed {
-		gb, graphed = graphBriefWith(storeRoot, p.CWD, p.SessionID, p.PromptID, p.Prompt, p.PromptCut, specOf, scoped.get)
+		// The knowledge bindings are read as the spec's are (preflightSpec):
+		// under the store root only while the session has not written there
+		// by the run's last seq (hook.TrustRoot, D203); else none, and every
+		// row is held in the second form (ruling 61).
+		trust := func() (*hook.KnowBindings, bool) {
+			if st == nil {
+				return nil, true
+			}
+			return hook.KnowBindingsAt(hook.TrustRoot(run, st.Root(), run.LastSeq()))
+		}
+		gb, graphed = graphBriefWith(storeRoot, p.CWD, p.SessionID, p.PromptID, p.Prompt, p.PromptCut, specOf, scoped.get, trust)
 		p.indexOverCap = gb.OverCap
+		p.knowHeld, p.knowChanged, p.knowRepo, p.knowWrote = gb.Held, gb.Changed, gb.KnowRepo, gb.Unbound
 	}
 	if !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {
 		return steer.Output{}, steer.Client{}
@@ -227,12 +245,16 @@ const (
 
 // turnNotes is the turn's once-per-session notices, which printTurn joins
 // after the catch-up line: the repository index over its size cap, as the
-// prompt's graph brief found it (pendingPayload.indexOverCap). The zero
-// value has none.
+// prompt's graph brief found it (pendingPayload.indexOverCap), and the
+// knowledge rows it held, each id once per session in its form (held,
+// changed) and the second form once (wrote). The zero value has none.
 type turnNotes struct {
-	st       *store.Store
-	session  string
-	indexCap bool
+	st            *store.Store
+	session       string
+	indexCap      bool
+	held, changed []string
+	knowRepo      string
+	wrote         bool
 }
 
 // promptTurnNotes is the notices p's prompt may print: the index cap as the
@@ -242,7 +264,8 @@ func promptTurnNotes(st *store.Store, p *pendingPayload, root string) turnNotes 
 	if st == nil || p.SessionID == "" {
 		return turnNotes{}
 	}
-	t := turnNotes{st: st, session: p.SessionID, indexCap: p.indexOverCap}
+	t := turnNotes{st: st, session: p.SessionID, indexCap: p.indexOverCap,
+		held: p.knowHeld, changed: p.knowChanged, knowRepo: p.knowRepo, wrote: p.knowWrote}
 	if t.due() && armOff(root) {
 		return turnNotes{}
 	}
@@ -250,15 +273,40 @@ func promptTurnNotes(st *store.Store, p *pendingPayload, root string) turnNotes 
 }
 
 // due reports whether t has a notice to try.
-func (t turnNotes) due() bool { return t.indexCap }
+func (t turnNotes) due() bool {
+	return t.indexCap || len(t.held) > 0 || len(t.changed) > 0 || t.wrote
+}
 
 // take takes the printed marker of each notice t has that the session has
 // not had (store.TakeNotice), and returns their lines, one per line, and the
-// markers it took.
+// markers it took. A knowledge form prints for the ids whose markers it took
+// now, so an id is named once per session in each form, and a row held later
+// in the session is named when it is.
 func (t turnNotes) take() (string, []string) {
 	var lines, taken []string
 	if t.indexCap && t.st.TakeNotice(t.session, store.FileNoticeIndexCap) {
 		lines, taken = append(lines, indexCapNotice), append(taken, store.FileNoticeIndexCap)
+	}
+	word := ""
+	for _, f := range [...]struct {
+		form string
+		ids  []string
+	}{{knowFormHeld, t.held}, {knowFormChanged, t.changed}} {
+		var named []string
+		for _, id := range f.ids {
+			if m := store.HeldNoticeName(f.form, t.knowRepo, id); t.st.TakeNotice(t.session, m) {
+				named, taken = append(named, id), append(taken, m)
+			}
+		}
+		if len(named) > 0 {
+			if word == "" {
+				word = trustCommandWord()
+			}
+			lines = append(lines, knowPromptLine(f.form, named, word))
+		}
+	}
+	if t.wrote && t.st.TakeNotice(t.session, store.FileNoticeKnowWrote) {
+		lines, taken = append(lines, knowWroteLine), append(taken, store.FileNoticeKnowWrote)
 	}
 	return strings.Join(lines, "\n"), taken
 }

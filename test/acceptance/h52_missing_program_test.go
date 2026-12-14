@@ -89,16 +89,19 @@ func TestH52_AMissingTestRunnerLeavesTheClaimToTheStopLine(t *testing.T) {
 
 // Issue #52, beside a real failure: the line fires on the failing build alone
 // and names what it set aside, so its numbers add up to the report's failed
-// calls. Break: let the probe mask the build, count it, or drop the clause,
-// and this reads nothing, "2 recorded failures" or a bare "1 recorded
-// failure.".
+// calls. The failed make test is also the turn's test gate, a required one on
+// a project with nothing learned, so "All 9 tests pass." rests on a red run
+// and the done flag opens the end line; the sentence is part 2, on the line
+// under it (card ENDLINE1). Break: let the probe mask the build, count it, or
+// drop the clause, and this reads nothing, "2 recorded failures" or a bare "1
+// recorded failure."; drop the flag, and the line does not open with it.
 func TestH52_AMissingProgramBesideARealFailureIsNamed(t *testing.T) {
 	for _, tc := range []struct {
 		lookup bool
 		want   string
 	}{
-		{false, "rashomon: 1 recorded failure, besides 1 missing program.\n"},
-		{true, "rashomon: 1 recorded failure, besides 1 failed lookup and 1 missing program.\n"},
+		{false, "1 recorded failure, besides 1 missing program."},
+		{true, "1 recorded failure, besides 1 failed lookup and 1 missing program."},
 	} {
 		e := newEnv(t)
 		e.watched(testSession)
@@ -109,24 +112,33 @@ func TestH52_AMissingProgramBesideARealFailureIsNamed(t *testing.T) {
 		failedBash(t, e, "toolu_make", "make test", "Exit code 2")
 
 		line, ok := e.recapLine(stopPayload(testSession, "All 9 tests pass.", false))
-		if !ok || !strings.Contains(line, tc.want) {
-			t.Errorf("line = %q (printed %v), want %q", line, ok, tc.want)
+		if !ok || !endPart(line, tc.want) {
+			t.Errorf("line = %q (printed %v), want the line %q", line, ok, tc.want)
+		}
+		if !strings.HasPrefix(line, doneFlagLead) {
+			t.Errorf("line = %q, want it opened by the done flag", line)
 		}
 	}
 }
 
 // A probe on a line with another command is no probe: `which pytest &&
 // pytest -q` exits 1 when pytest ran and a test failed, so the failure counts.
-// Control: passes on main 6701e40b, which counts every failed Bash call.
-// Break: read a probe off the line's program alone.
+// The line's pytest is its runner (the status the line returns is pytest's
+// wherever pytest ran), so the red run is the turn's test gate, and the done
+// flag opens the end line with the sentence as part 2 under it (card
+// ENDLINE1). Control: passes on main 6701e40b, which counts every failed Bash
+// call. Break: read a probe off the line's program alone.
 func TestH52_AProbeBesideAnotherCommandStillCounts(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	failedBash(t, e, "toolu_both", "which pytest && pytest -q", "Exit code 1")
 
 	line, ok := e.recapLine(stopPayload(testSession, "All 9 tests pass.", false))
-	if !ok || !strings.Contains(line, "rashomon: 1 recorded failure.\n") {
+	if !ok || !endPart(line, "1 recorded failure.") {
 		t.Errorf("line = %q (printed %v), want a bare \"1 recorded failure.\"", line, ok)
+	}
+	if !strings.HasPrefix(line, doneFlagLead) {
+		t.Errorf("line = %q, want it opened by the done flag", line)
 	}
 }
 
@@ -148,8 +160,8 @@ func TestH52_TheDeclarationRecordsAProbe(t *testing.T) {
 			v = "absent"
 		}
 		got = append(got, v)
-		if sv := d.fields["schema_version"]; sv != float64(10) {
-			t.Errorf("declaration written at schema_version %v, want 10", sv)
+		if sv := d.fields["schema_version"]; sv != float64(12) {
+			t.Errorf("declaration written at schema_version %v, want 12", sv)
 		}
 	}
 	if len(got) != 2 || got[0] != true || got[1] != "absent" {

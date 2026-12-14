@@ -192,7 +192,10 @@ short = "internal/consent/short.go"
 m("CONSENT-GATE2 the plugin's record one scope behind the build", plugin,
   "\t\tScopeVersion:    disclose.ScopeVersion,\n",
   "\t\tScopeVersion:    disclose.ScopeVersion - 1,\n",
-  "^TestConsentGate2_APluginEnableReachesThePythonReadersScope$")
+  # Once the build's scope rose above pylite.SessionKeptScope (9), one scope
+  # behind still reaches the Python readers, so ConsentGate2 alone cannot go
+  # red; PC1's first-enable row reads scope_version against the build's.
+  "^TestConsentGate2_APluginEnableReachesThePythonReadersScope$|^TestPC1_EnablingThePluginIsConsentAndItsFirstSessionSteers$")
 m("CONSENT-GATE2 an older scope on file covers the build", short,
   "\treturn ScopeCoveredBy(recs) && disclosure >= steer.DisclosureVersion\n",
   "\treturn (ScopeCoveredBy(recs) || len(recs) > 0) && disclosure >= steer.DisclosureVersion\n",

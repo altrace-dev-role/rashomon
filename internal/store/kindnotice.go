@@ -65,6 +65,18 @@ const FileNoticeUnreadPrefix = "notice-unread-"
 // language still has the other.
 const FileNoticeLastIndexPrefix = "notice-lastindex-"
 
+// The outside notice markers: the first time a session edits a file whose
+// configured reader places it in no unit of the index (lang.Resolver.Unit),
+// the post hook says once to the person, naming the file, that the edit's
+// callers and conflicts were not checked. Each is an empty file like the
+// kind markers, named FileNoticeOutsidePrefix and the same 16 hex digits of
+// the language's name. The languages are the registry's, never a file's,
+// so a session keeps at most one per registered language and no limit is
+// needed; the family is apart from the kind markers and from the other
+// language families, so a session that has had one line for a language
+// still has the others.
+const FileNoticeOutsidePrefix = "notice-outside-"
+
 // KindNoticeName returns the marker name for the kind key: the prefix and the
 // first 16 lower-case hex digits of the key's sha256.
 func KindNoticeName(key string) string { return digestName(FileNoticeKindPrefix, key) }
@@ -98,6 +110,37 @@ func LastIndexNoticeName(lang string) string { return digestName(FileNoticeLastI
 // IsLastIndexNoticeFile reports whether name is one of the last index
 // markers' file names: the prefix and 16 lower-case hex digits.
 func IsLastIndexNoticeFile(name string) bool { return isDigestName(FileNoticeLastIndexPrefix, name) }
+
+// OutsideNoticeName returns the marker name for the language lang, whose
+// reader placed an edited file in no unit: the prefix and the first 16
+// lower-case hex digits of its sha256.
+func OutsideNoticeName(lang string) string { return digestName(FileNoticeOutsidePrefix, lang) }
+
+// IsOutsideNoticeFile reports whether name is one of the outside markers'
+// file names: the prefix and 16 lower-case hex digits.
+func IsOutsideNoticeFile(name string) bool { return isDigestName(FileNoticeOutsidePrefix, name) }
+
+// FileNoticeHeldPrefix names the prompt's markers for a knowledge row held
+// until a person trusts it (internal/hook, knowtrust.go): one per form,
+// repository and row id, so the prompt line names a row once per session in
+// each form, and prints again when a row the session was not told of is
+// held. FileNoticeKnowWrote is the one marker of the second form (ruling
+// 61): this session wrote under the store, so no row is sent.
+const (
+	FileNoticeHeldPrefix = "notice-held-"
+	FileNoticeKnowWrote  = "notice-knowledge-wrote"
+)
+
+// HeldNoticeName returns the marker name for row id of the repository repo
+// held in form: the prefix and the first 16 lower-case hex digits of their
+// sha256.
+func HeldNoticeName(form, repo, id string) string {
+	return digestName(FileNoticeHeldPrefix, form+"\x00"+repo+"\x00"+id)
+}
+
+// IsHeldNoticeFile reports whether name is one of the held markers' file
+// names: the prefix and 16 lower-case hex digits.
+func IsHeldNoticeFile(name string) bool { return isDigestName(FileNoticeHeldPrefix, name) }
 
 // digestName is prefix and the first 16 lower-case hex digits of key's
 // sha256.
@@ -182,6 +225,38 @@ func (s *Store) kindNotices(sessionID string) (int, bool) {
 	n := 0
 	for _, e := range ents {
 		if IsKindNoticeFile(e.Name()) {
+			n++
+		}
+	}
+	return n, true
+}
+
+// HeldNotices counts the held markers of the session (HeldNoticeName): the
+// rows the prompt step held back from the agent during it, one marker per
+// form, repository and row id. It reads file names in the session's run
+// directory and no file's content, and reports false when the store was never
+// opened or the directory could not be read, so a caller can tell an
+// unreadable session from one that held nothing. The zero Store is refused
+// as NoticeTaken refuses it: its RunDir is relative and would be read from
+// wherever the process runs.
+//
+// The count is of markers, not of distinct rows, and of what the prompt step
+// held during the session, not of what is held now: a row held in both forms
+// counts twice, and the markers of an evicted or purged session are gone, so
+// the count is then 0 with the directory unread or absent, which a caller
+// reads as no word and never as "held: 0" (ruling 238 item 6; karthik-43,
+// 5:17 PM 12-09).
+func (s *Store) HeldNotices(sessionID string) (int, bool) {
+	if s == nil || s.opened() != nil {
+		return 0, false
+	}
+	ents, err := os.ReadDir(s.RunDir(sessionID))
+	if err != nil {
+		return 0, false
+	}
+	n := 0
+	for _, e := range ents {
+		if IsHeldNoticeFile(e.Name()) {
 			n++
 		}
 	}

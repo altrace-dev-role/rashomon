@@ -13,6 +13,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/directive"
 	"github.com/altrace-dev-role/rashomon/internal/harness"
+	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/hookio"
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -28,22 +29,28 @@ const (
 	saidAfter    = "the pager rotation starts on Monday"
 )
 
-// standInRead replaces readDirectives with a Read that returns the fixed
-// directives above and counts its calls, until the test ends.
+// standInRead replaces readAt with a pass that returns the fixed directives
+// above beside the last boundary of the test's own transcript
+// (directive.LastBoundary), and counts its calls, until the test ends. The
+// test transcripts carry no origin key, which the real pass refuses.
 func standInRead(t *testing.T) *int {
 	t.Helper()
 	calls := 0
-	was := readDirectives
-	readDirectives = func(string, int64) ([]directive.Directive, error) {
+	was := readAt
+	readAt = func(transcript string, capBytes int64) (directive.Reading, error) {
 		calls++
-		return []directive.Directive{
+		boundary, found, err := directive.LastBoundary(transcript, capBytes)
+		if err != nil {
+			return directive.Reading{}, err
+		}
+		return directive.Reading{Directives: []directive.Directive{
 			{Kind: directive.KindDirective, Said: saidSplit, Line: 1},
 			{Kind: directive.KindDirective, Said: saidFollowUp, Line: 2},
 			{Kind: directive.KindCorrection, Said: saidSame, Line: 3, Restates: 2},
 			{Kind: directive.KindDirective, Said: saidAfter, Line: 6},
-		}, nil
+		}, Boundary: boundary, Found: found}, nil
 	}
-	t.Cleanup(func() { readDirectives = was })
+	t.Cleanup(func() { readAt = was })
 	return &calls
 }
 
@@ -263,11 +270,12 @@ func TestCSL1_AClosedCompactRowPrintsNoBriefing(t *testing.T) {
 }
 
 // TestCSL1_NoBriefingWithoutABoundaryOrAQuote: a compact start whose
-// transcript holds no boundary, or is missing, or whose Read returns nothing
-// before the boundary, prints nothing and logs no line, and a start from any
-// other source, on a transcript with a boundary, never calls Read (resume is
-// the first prompt's, D-c). Break: brief on an empty quote list, a missing
-// boundary or another source, and this fails.
+// transcript holds no boundary, or whose pass returns nothing before the
+// boundary, prints nothing and logs no line; one whose transcript is missing
+// shows the person the unread line (P8 b) and sends the agent nothing; and a
+// start from any other source, on a transcript with a boundary, never calls
+// the pass (resume is the first prompt's, D-c). Break: brief on an empty
+// quote list, a missing boundary or another source, and this fails.
 func TestCSL1_NoBriefingWithoutABoundaryOrAQuote(t *testing.T) {
 	e := newLessonEnv(t)
 	t.Setenv("AI_AGENT", "claude-code_2-1-316_harness")
@@ -285,14 +293,20 @@ func TestCSL1_NoBriefingWithoutABoundaryOrAQuote(t *testing.T) {
 	if err := os.WriteFile(none, []byte(`{"type":"user","uuid":"u1","message":{"role":"user","content":"one"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, tr := range []string{none, filepath.Join(dir, "gone.jsonl")} {
-		if out := e.compactStart(session, tr); len(out) != 0 {
-			t.Errorf("%s: printed %s, want nothing", filepath.Base(tr), out)
-		}
+	if out := e.compactStart(session, none); len(out) != 0 {
+		t.Errorf("none.jsonl: printed %s, want nothing", out)
 	}
-	was := readDirectives
-	readDirectives = func(string, int64) ([]directive.Directive, error) { return nil, nil }
-	defer func() { readDirectives = was }()
+	// A transcript the pass cannot open restores nothing, and the person is
+	// told so beside the lead, never the agent (P8 b, unreadLine).
+	if out := e.compactStart(session, filepath.Join(dir, "gone.jsonl")); !bytes.Contains(out, []byte("because it could not read this session's transcript.")) || bytes.Contains(out, []byte("additionalContext")) {
+		t.Errorf("gone.jsonl: printed %s, want the unread line and no context", out)
+	}
+	was := readAt
+	readAt = func(transcript string, capBytes int64) (directive.Reading, error) {
+		boundary, found, err := directive.LastBoundary(transcript, capBytes)
+		return directive.Reading{Boundary: boundary, Found: found}, err
+	}
+	defer func() { readAt = was }()
 	if out := e.compactStart(session, compactTranscript(t, filepath.Join(dir, "s.jsonl"), "b-cmd-1")); len(out) != 0 {
 		t.Errorf("no directives: printed %s, want nothing", out)
 	}
@@ -333,7 +347,7 @@ func TestCSL1_TheLeadOpensTheBriefingsMirror(t *testing.T) {
 			compactTranscript(t, tr, "b-cmd-1", "b-cmd-2", "b-cmd-3")
 		}
 		var stdout bytes.Buffer
-		if !printContinuity(args, p, st, l, id, &stdout) || json.Unmarshal(stdout.Bytes(), &outs[i]) != nil {
+		if printed, _ := printContinuity(args, p, st, l, id, &stdout); !printed || json.Unmarshal(stdout.Bytes(), &outs[i]) != nil {
 			t.Fatalf("lead %q: printed %q, want the briefing", l, stdout.String())
 		}
 	}
@@ -492,5 +506,118 @@ func TestCSL1_AResumeArmsOnlyAnOwedBoundary(t *testing.T) {
 	}
 	if *calls != 1 {
 		t.Errorf("Read called %d times, want 1, the compact start's", *calls)
+	}
+}
+
+// unreadStart is probe start's print at a compaction of sessionID on
+// transcript, with lead as the plugin route's consent line, as the lead test
+// runs it: what the person and the agent were sent, or the zero value when
+// nothing printed.
+func (e *lessonEnv) unreadStart(sessionID, transcript, lead string) startOutput {
+	e.t.Helper()
+	st, err := store.Open(e.root)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	payload, err := hookio.IntakeBytes(benchJSON(e.t, struct {
+		benchHead
+		Source string `json:"source"`
+	}{benchHead{sessionID, transcript, e.cwd, "default", "SessionStart"}, "compact"}))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	id := harness.Identity{ID: harness.ClaudeCode, Surface: harness.SurfaceCLI}
+	var stdout bytes.Buffer
+	printStart([]string{"start", install.Marker, e.installID}, payload, st, lead, id, &stdout)
+	var out startOutput
+	if stdout.Len() == 0 {
+		return out
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
+		e.t.Fatalf("probe start printed %q, not one JSON object: %v", stdout.String(), err)
+	}
+	return out
+}
+
+// rawSteer is the session's steer log, line by line; a log not yet made is
+// none.
+func (e *lessonEnv) rawSteer(sessionID string) [][]byte {
+	e.t.Helper()
+	st, err := store.Open(e.root)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	raw, _, err := st.ReadSteer(sessionID)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		e.t.Fatal(err)
+	}
+	return raw
+}
+
+// TestCTX1_AnUnreadCompactionTellsThePersonWhy: a compact start whose one
+// pass over the transcript fails shows the person, after the lead, the line
+// that says why nothing was restored, sends the agent nothing and logs no
+// steer line: for a transcript over the size limit (P8 a, the pass stood in
+// to say so) and for one whose user records carry no origin key (P8 c, the
+// real pass). Break: drop the line, put it before the lead, send it to the
+// agent, log a line for it, or give the two reasons one wording, and this
+// fails.
+func TestCTX1_AnUnreadCompactionTellsThePersonWhy(t *testing.T) {
+	e := newLessonEnv(t)
+	t.Setenv("AI_AGENT", "claude-code_2-1-316_harness")
+	const session = "sess-ctx1-unread"
+	e.start(session)
+	tr := compactTranscript(t, filepath.Join(t.TempDir(), session+".jsonl"), "b-cmd-1")
+	const lead = "rashomon: the plugin's consent line"
+	const because = "\u203b rashomon, not sent to the agent: rashomon restored none of your lasting instructions after this compaction, because "
+	wantLarge := lead + "\n" + because + "this session's transcript is over 256 MiB and it reads none that large."
+	wantNoMark := lead + "\n" + because + "this session's transcript has no records in the form it reads."
+	before := e.rawSteer(session)
+	was := readAt
+	t.Cleanup(func() { readAt = was })
+	readAt = func(string, int64) (directive.Reading, error) { return directive.Reading{}, directive.ErrTooLarge }
+	large := e.unreadStart(session, tr, lead)
+	readAt = was
+	noMark := e.unreadStart(session, tr, lead)
+	rows := []struct {
+		name string
+		got  startOutput
+		want string
+	}{
+		{"over the size limit (P8 a)", large, wantLarge},
+		{"no origin key (P8 c)", noMark, wantNoMark},
+	}
+	for _, row := range rows {
+		if row.got.SystemMessage != row.want || row.got.HookSpecificOutput.AdditionalContext != "" {
+			t.Errorf("%s: systemMessage %q, additionalContext %q; want %q and nothing to the agent",
+				row.name, row.got.SystemMessage, row.got.HookSpecificOutput.AdditionalContext, row.want)
+		}
+	}
+	if after := e.rawSteer(session); !bytes.Equal(bytes.Join(after, nil), bytes.Join(before, nil)) {
+		t.Errorf("the steer log went from %d lines to %d; want no line for the unread start", len(before), len(after))
+	}
+}
+
+// TestCTX1_NoUnreadLineWhereTheBriefingWouldNotPrint: in a session the
+// holdout draws, a compact start whose pass fails shows no one the unread
+// line, since the briefing it stands for would not have reached the person
+// there (steer.Probe says no), and logs no steer line. Arm off cannot show
+// this: it withholds every start print before the line is joined to it.
+// Break: let the unread line skip Probe, or Probe log a line, and this
+// fails.
+func TestCTX1_NoUnreadLineWhereTheBriefingWouldNotPrint(t *testing.T) {
+	e := newLessonEnv(t)
+	t.Setenv("AI_AGENT", "claude-code_2-1-316_harness")
+	t.Setenv(hook.EnvHoldout, "on")
+	held := heldOutSession(t, e.root, "sess-ctx1-held-")
+	e.start(held)
+	tr := compactTranscript(t, filepath.Join(t.TempDir(), held+".jsonl"), "b-cmd-1")
+	before := e.rawSteer(held)
+	if out := e.unreadStart(held, tr, ""); out != (startOutput{}) {
+		t.Errorf("held out: systemMessage %q, additionalContext %q; want nothing printed",
+			out.SystemMessage, out.HookSpecificOutput.AdditionalContext)
+	}
+	if after := e.rawSteer(held); !bytes.Equal(bytes.Join(after, nil), bytes.Join(before, nil)) {
+		t.Errorf("the steer log went from %d lines to %d; want no line for the unread start", len(before), len(after))
 	}
 }

@@ -109,7 +109,7 @@ DOCS = ("\tcase inSet(n.first, docsRootSegments) || inSet(n.ext, docsExtensions)
 CONFIG = ("\tcase inSet(n.ext, configExtensions) || isConfigName(n.base) || isDotfile(n.base):\n"
           "\t\treturn ClassConfig\n")
 FALLBACK = "\t}\n\treturn ClassSource\n}\n"
-m("RC-3 CI ranks before generated", F, GEN + CI, CI + GEN, "TestRC3c_")
+m("RC-3 CI ranks before generated", F, "\tcase hasSegment(n.dir, generatedSegments) || inSet(n.first, generatedRootSegments) || hasAnySuffix(n.base, generatedSuffixes) || hasAnyPrefix(n.base, generatedPrefixes) || inSet(n.base, generatedBasenames):\n\t\treturn ClassGenerated\n\tcase hasSegment(n.dir, ciSegments) || inSet(n.base, ciBasenames):\n\t\treturn ClassCI\n", "\tcase hasSegment(n.dir, ciSegments) || inSet(n.base, ciBasenames):\n\t\treturn ClassCI\n\tcase hasSegment(n.dir, generatedSegments) || inSet(n.first, generatedRootSegments) || hasAnySuffix(n.base, generatedSuffixes) || hasAnyPrefix(n.base, generatedPrefixes) || inSet(n.base, generatedBasenames):\n\t\treturn ClassGenerated\n", "TestRC3c_")
 m("RC-3 test ranks before CI", F, CI + TEST, TEST + CI, "TestRC3c_")
 m("RC-3 docs ranks before test", F, TEST + DOCS, DOCS + TEST, "TestRC3c_")
 m("RC-3 config ranks before docs", F, DOCS + CONFIG, CONFIG + DOCS, "TestRC3c_")

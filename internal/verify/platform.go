@@ -87,12 +87,15 @@ const (
 // and slash-separated, "." for the project root; Hash is the hex SHA-256 of
 // its live facts, set only where Facts is FactsKnown. Tests says a _test.go
 // file is in Dir now: a package with none is never met, since a run that
-// names it tests nothing of it (N2).
+// names it tests nothing of it (N2). Lang is "" for a Go package and
+// PlatformPython for a Python unit (platform_py.go), whose fields read
+// otherwise there.
 type PlatformFamily struct {
 	Package, Dir, ModuleDir string
 	Facts                   FactsState
 	Hash                    string
 	Tests                   bool
+	Lang                    string
 }
 
 // Family is the string a row's id digests: the package and its hash, or the
@@ -119,26 +122,46 @@ type PlatformRead struct {
 }
 
 // platformPaths is every relevant named write's path at or before at that is
-// a Go file under the project (relativise left it relative), once, sorted:
-// what read, StopInput.Platform, is given; none when read is nil, so a Stop
-// with no reader allocates nothing here.
-func platformPaths(read func(string, []string) PlatformRead, writes []write, at int64) []string {
+// a Go file placed in root (folderPath, isGoWrite), in root's frame, once,
+// sorted: what read, StopInput.Platform, is given under root; none when read
+// is nil, so a Stop with no reader allocates nothing here.
+func platformPaths(read func(string, []string) PlatformRead, root string, writes []write, at int64) []string {
 	if read == nil {
 		return nil
 	}
 	var out []string
 	for _, w := range writes {
-		if w.Seq <= at && isGoWrite(w) {
-			out = append(out, *w.Path)
+		if p, ok := folderPath(root, &w); ok && w.Seq <= at && isGoWrite(p, w) {
+			out = append(out, p)
 		}
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
 }
 
-// isGoWrite: a relevant named write of a .go file the project holds.
-func isGoWrite(w write) bool {
-	return w.Path != nil && Relevant(w.Class) && strings.HasSuffix(*w.Path, ".go") && inProject(*w.Path)
+// isGoWrite: a relevant write whose path, p in root's frame (folderPath), is
+// a .go file the project holds.
+func isGoWrite(p string, w write) bool {
+	return Relevant(w.Class) && strings.HasSuffix(p, ".go") && inProject(p)
+}
+
+// folderPath is w's path in root's frame, root being the snapshot's project
+// root, under which the folder families are read (RC-2). It is placed's: a
+// write the record places in another repository, a sibling the session also
+// edits, touches no family here and names none to the graph read, as covers
+// keeps it off root's gates; a path relativise left relative is read in its
+// call's project, so "tests/x.py" written in a sibling is not root's
+// "tests/x.py". A write whose call's project the record does not say keeps
+// its path as recorded, as before, since covers counts it under every root.
+// false for a write that names no path, or one no place in root holds.
+func folderPath(root string, w *write) (string, bool) {
+	switch {
+	case w.Path == nil:
+		return "", false
+	case w.project() == nil:
+		return *w.Path, true
+	}
+	return placed(root, w)
 }
 
 // inProject: a path relativise left project-relative.
@@ -146,14 +169,17 @@ func inProject(p string) bool {
 	return !path.IsAbs(p) && p != ".." && !strings.HasPrefix(p, "../")
 }
 
-// writeTouches: a relevant named write that can change f's tests' outcome:
-// one under f's directory (its files, its testdata, the packages below it),
-// or its module's go.mod or go.sum (M2).
-func writeTouches(w write, f PlatformFamily) bool {
-	if w.Path == nil || !Relevant(w.Class) || !inProject(*w.Path) {
+// writeTouches: a relevant named write, placed in root (folderPath), that can
+// change f's tests' outcome: one under f's directory (its files, its
+// testdata, the packages below it), or its module's go.mod or go.sum (M2).
+func writeTouches(root string, w write, f PlatformFamily) bool {
+	p, ok := folderPath(root, &w)
+	if !ok || !Relevant(w.Class) || !inProject(p) {
 		return false
 	}
-	p := *w.Path
+	if f.Lang == PlatformPython {
+		return pyWriteTouches(p, f)
+	}
 	return within(path.Dir(p), f.Dir) || p == path.Join(f.ModuleDir, "go.mod") || p == path.Join(f.ModuleDir, "go.sum")
 }
 
@@ -171,12 +197,12 @@ func platformObligations(snap Snapshot, c *classified, run *store.Run, key []byt
 	gate := goTestGate(c)
 	out := make([]Obligation, 0, len(read.Families)+1)
 	for _, f := range read.Families {
-		state, ev := ObligationUnknown, []int64{}
+		state, ev, noPass := ObligationUnknown, []int64{}, false
 		if f.Facts != FactsUnknown && gate && f.Tests {
-			state, ev = p.judge(f)
+			state, ev, noPass = p.judge(f)
 		}
 		o := platformRow(scope, f.Family(), state)
-		o.Evidence = ev
+		o.Evidence, o.NoPassSince = ev, noPass
 		out = append(out, o)
 	}
 	if read.More > 0 {
@@ -233,25 +259,53 @@ type platformJudge struct {
 // may run go test), might have run f's tests (M1); a build or other run of
 // a named runner (go build, go vet) is passed over. The last cover decides
 // unless a run that might have covered f came after it.
-func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
+//
+// A run at the last write's own seq is after it (RC-1): a write and a run
+// share a seq only within one call, and there the write came before the
+// runner or moved no listed file, since appendWrites places a stage past the
+// runner at the call's execution seq except where the call read the same
+// (afterRunOf). The gate judge reads that tie the same way (stateOf counts a
+// write against a run only at a greater seq), so one call that writes a
+// test and then runs it does not read "not run since the edit" under
+// "verified".
+//
+// noPass is whether no run since the last write passed (Obligation's
+// NoPassSince), what the next prompt's note owes (RC-1, 12-02). passed is
+// set by a run that is neither an empty run, which verified nothing and so
+// clears nothing (ruling 71), nor a certain failure (certainFailure); each
+// proven cover sets it afresh from itself. A run of the outer branch (make
+// test, a launcher, a second runner) sets it whatever its outcome, so it
+// clears the debt an earlier failed go test set, and nothing else carries
+// that debt to the model, since the note's gate half takes a gate that is
+// absent or stale, never one that failed (owedGate); that is the behaviour
+// before this field, kept through the tag as a stated choice (rulings 67 and
+// 72). A run that might have covered f and certainly failed does not make
+// the row unknown while the cover standing then is alone and known failed
+// (order five, ruling 65): the line keeps "failed after the edit". The guard
+// reads cov and alone as they stand when that run is seen, never a
+// remembered first cover.
+func (p *platformJudge) judge(f PlatformFamily) (state ObligationState, ev []int64, noPass bool) {
 	at := p.snap.Point.Seq
 	var last int64
 	var touched []write
 	for _, w := range p.c.writes {
-		if w.Seq <= at && writeTouches(w, f) {
+		if w.Seq <= at && writeTouches(p.snap.ProjectRoot, w, f) {
 			last = max(last, w.Seq)
 			touched = append(touched, w)
 		}
 	}
 	if last == 0 {
-		return ObligationUnknown, []int64{}
+		return ObligationUnknown, []int64{}, false
 	}
 	var cov *gateRun
-	alone, maybe := false, false
+	alone, maybe, passed := false, false, false
 	goTest := goTestKey()
+	if f.Lang == PlatformPython {
+		goTest = pytestKey()
+	}
 	for i := range p.c.runs {
 		r := &p.c.runs[i]
-		if s, _ := landed(*r); r.Seq <= last || s > at {
+		if s, _ := landed(*r); r.Seq < last || s > at {
 			continue
 		}
 		k, ok := shape.RunnerKey(shape.RunnerNameOf(r.RunnerID), r.Runner)
@@ -260,33 +314,83 @@ func (p *platformJudge) judge(f PlatformFamily) (ObligationState, []int64) {
 			switch c := p.coverOf(r, f); c {
 			case coverAlone, coverMany:
 				cov, alone, maybe = r, c == coverAlone, false
+				if !emptyRun(r) {
+					passed = !certainFailure(r, true)
+				}
 			case coverMaybe:
-				maybe = true
+				fails := certainFailure(r, false)
+				if !fails && !emptyRun(r) {
+					passed = true
+				}
+				if !fails || cov == nil || !alone || !knownFailed(cov) {
+					maybe = true
+				}
 			}
 		case !ok || !strings.HasPrefix(k, "\x00") || r.Kind == kindTest:
 			maybe = true
+			if !emptyRun(r) {
+				passed = true
+			}
 		}
 	}
 	switch {
 	case maybe:
-		return ObligationUnknown, []int64{}
+		return ObligationUnknown, []int64{}, !passed
 	case cov == nil:
-		return ObligationOpen, []int64{last}
+		return ObligationOpen, []int64{last}, true
 	case slices.ContainsFunc(p.c.unnamed, func(s int64) bool { return s > cov.Seq && s <= at }):
-		return ObligationUnknown, []int64{}
+		return ObligationUnknown, []int64{}, !passed
 	}
 	// touched is f's writes alone (writeTouches), so no gate root narrows
-	// them: "" covers every one (covers, STALE-COVER1).
-	if b := bind(touched, p.c.unnamed, "", cov.Seq, at, p.snap.Point.Tree); b == boundOwn || b == boundForeign {
-		return ObligationUnknown, []int64{}
+	// them: "" covers every one (covers, STALE-COVER1). The bind takes cov's
+	// vouch, as a gate's takes its green run's; held reads as a move here,
+	// unknown, since this row has no caution to carry it.
+	var vc vouch
+	if v, ok := p.snap.Point.stateAt(cov.ToolUseID); ok {
+		vc = vouchOf(&p.snap.Point, &v, cov, p.c.unnamed, at)
+	}
+	if b := bind(touched, p.c.unnamed, "", cov.Seq, at, p.snap.Point.Tree, vc); b == boundOwn || b == boundForeign || b == boundHeld {
+		return ObligationUnknown, []int64{}, !passed
 	}
 	switch {
 	case green(cov):
-		return ObligationMet, []int64{last, cov.Seq}
-	case alone && !cov.Backgrounded && !masked(cov) && !emptyRun(cov) && failed(cov):
-		return ObligationUnmet, []int64{last, cov.Seq}
+		return ObligationMet, []int64{last, cov.Seq}, false
+	case alone && knownFailed(cov):
+		return ObligationUnmet, []int64{last, cov.Seq}, true
 	}
-	return ObligationUnknown, []int64{}
+	return ObligationUnknown, []int64{}, !passed
+}
+
+// knownFailed: the run failed and its exit was its runner's to give, in the
+// foreground, with a test run: the run a cover alone reads unmet on, and
+// the cover order five's guard reads (judge). A run something other than its
+// program ended (ResultStopped) is not one: not known, never failed (T83).
+func knownFailed(r *gateRun) bool {
+	if r.Backgrounded || masked(r) || emptyRun(r) {
+		return false
+	}
+	v := resultOf(r)
+	return v != ResultNone && v != ResultStopped
+}
+
+// certainFailure reports a run judge reads as no pass. A proven cover's line
+// is a bare go test, so its exit is the runner's: it is knownFailed. A run
+// that might have covered the family is some other line: it is a certain
+// failure where it is knownFailed and resultOf does not read it as
+// ResultPassWord, a failed exit under the runner's own pass word,
+// summary_pass or printed_pass, on a line whose exit may be another
+// command's (go test ./... && git diff --exit-code), where the runner may
+// have passed (ruling 71). A bare runner's line that failed under its own
+// pass word is not that: its exit is the runner's (exitIsRunners), resultOf
+// reads it failed, and it is a certain failure (rulings 104, 123 and 134).
+// unread, no_summary and unattributable say nothing of a pass, and the exit
+// stands. ResultPassWord is the shared value the gate row reads too (ruling
+// 98).
+func certainFailure(r *gateRun, proven bool) bool {
+	if !knownFailed(r) {
+		return false
+	}
+	return proven || resultOf(r) != ResultPassWord
 }
 
 // declaration is the declaration at seq, indexed once per judge.

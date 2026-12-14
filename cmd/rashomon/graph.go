@@ -17,6 +17,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
@@ -52,7 +53,17 @@ const graphUsage = `  rashomon graph index [DIR]     build DIR/.rashomon/graph.j
                                under .rashomon/knowledge/
                                of the index at or above the working directory,
                                each row keyed to this repository, then index
-                               again
+                               again; a new row is held until you trust it
+  rashomon graph knowledge trust [--all] [ID...]
+                               with no ID, list the rows of this repository's
+                               .rashomon folder that are held: the agent is
+                               not sent them until you trust them. With IDs,
+                               or --all for every row held, show each row
+                               whole on the terminal; they count as trusted
+                               once the digest's first 8 characters are typed
+                               back there, until their words or files change
+  rashomon graph knowledge untrust ID...
+                               take that trust back
 
 `
 
@@ -175,16 +186,25 @@ func shown(s string) string {
 	return strconv.Quote(s)
 }
 
-// graphKnowledge imports FILE... into the index at or above the working
+// graphKnowledge is `graph knowledge trust` and `untrust` (knowtrust.go),
+// and `import`, which imports FILE... into the index at or above the working
 // directory: the rows are resolved against the saved graph, keyed to the
 // repository the graph is built under next (baseline.RepoIDErr, as
 // index.Build keys it; the saved header's key is stale once a tree with no
 // origin has moved, W-M1.36), written under .rashomon/knowledge/, and the
 // graph is built again so they are in it. A refused git read is the error,
 // before any row is written: a row keyed under no id would match no index.
+// The import binds no row; its output ends with the rows held
+// (knowImportTail), from the rows' state before it and after it.
 func graphKnowledge(args []string, stdout io.Writer) error {
+	if len(args) > 0 && args[0] == "trust" {
+		return graphKnowledgeTrust(args[1:], stdout)
+	}
+	if len(args) > 0 && args[0] == "untrust" {
+		return graphKnowledgeUntrust(args[1:], stdout)
+	}
 	if len(args) < 2 || args[0] != "import" {
-		return errors.New("graph knowledge takes import FILE...")
+		return errors.New("graph knowledge takes import FILE..., trust [--all] [ID...] or untrust ID...")
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -198,18 +218,47 @@ func graphKnowledge(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	rev := graph.RevCommit(h.Rev.Commit)
+	// The rows as they stood before: a list this import moves is the
+	// person's own, which the tail binds again (ruling 95). Rows that do not
+	// read are none; the import writes its own again.
+	was, _ := knowledge.ReadDir(root)
+	before := hook.KnowState(s, rev, was)
 	rid, _, err := baseline.RepoIDErr(root)
 	if err != nil {
 		return err
 	}
-	rep, err := knowledge.Import(root, args[1:], s, rid, graph.RevCommit(h.Rev.Commit))
+	rep, err := knowledge.Import(root, args[1:], s, rid, rev)
 	if err != nil {
 		return err
 	}
 	if _, err := io.WriteString(stdout, rep.String()); err != nil {
 		return err
 	}
-	return graphIndex([]string{root}, stdout)
+	if knowRowsWritten(rep) > 0 && graph.IgnoresKnowledge(root) {
+		if _, err := io.WriteString(stdout, knowIgnoreNote); err != nil {
+			return err
+		}
+	}
+	if err := graphIndex([]string{root}, stdout); err != nil {
+		return err
+	}
+	return knowImportTail(root, before, stdout)
+}
+
+// knowIgnoreNote is ruling 53's note, printed by the import after its report
+// where it wrote rows and .rashomon/.gitignore holds the line knowledge/
+// (graph.IgnoresKnowledge).
+const knowIgnoreNote = "note: git ignores .rashomon/knowledge/, so git add leaves these rows out.\n" +
+	"To share them, remove the knowledge/ line from .rashomon/.gitignore.\n"
+
+// knowRowsWritten is how many rows the import wrote, over every source.
+func knowRowsWritten(rep knowledge.Report) int {
+	n := 0
+	for _, s := range rep.Sources {
+		n += s.Rows
+	}
+	return n
 }
 
 func graphBriefCmd(args []string, stdout io.Writer) error {
@@ -248,12 +297,27 @@ func graphBriefCmd(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// The typed brief is the prompt's: a row the person has not trusted is
+	// held from it, read under the store raw as the verbs read it; with no
+	// store, or bindings that do not read, every row is held.
+	rev := graph.RevCommit(h.Rev.Commit)
+	kh := hook.HoldKnowledge(s, rev, func() string { return baseline.Key(root) }, knowRowsAt(root), func() *hook.KnowBindings {
+		st, err := openStoreForRead()
+		if err != nil {
+			return nil
+		}
+		b, _ := hook.ReadKnowBindings(st.Root())
+		return b
+	})
 	loaded := time.Since(start)
 	opt.Rel = relTo(cwd, root)
 	opt.Refused = h.Refused
-	b := engine.Build(s, graph.RevCommit(h.Rev.Commit), prompt, opt)
+	b := engine.Build(s, rev, prompt, opt)
 	fmt.Fprintf(stdout, "load: %d record(s) in %s; pipeline: %s\n\n", h.Records, loaded, b.Elapsed)
 	fmt.Fprintln(stdout, b.Explain())
+	if n := len(kh.Held) + len(kh.Changed); n > 0 {
+		fmt.Fprintf(stdout, "held: %d row(s) of .rashomon not trusted, so not in this brief; rashomon graph knowledge trust lists them\n", n)
+	}
 	fmt.Fprintln(stdout, "brief:")
 	if b.Empty() {
 		_, err = fmt.Fprintln(stdout, "(empty)")
@@ -327,11 +391,20 @@ func cmdBriefOrGraph(name string, args []string, stdout io.Writer) error {
 // whether a message rendered. Every run that found an index, in a store
 // whose record scope is v5, leaves its explanation under the store root at
 // graph/<session>-<prompt>.txt (writeGraphEvidence); here the scope is the
-// store's marker, read once a brief exists.
+// store's marker, read once a brief exists. Only tests call it: the
+// knowledge bindings are read raw under storeRoot, as the person's verbs
+// read them, and with no storeRoot every row is held; the prompt reads them
+// under its TrustedRoot (preflightNote).
 func graphBrief(storeRoot, cwd, sessionID, promptID string, prompt []byte) (indexBrief, bool) {
 	return graphBriefWith(storeRoot, cwd, sessionID, promptID, prompt, false, nil, func() string {
 		scope, _ := store.RecordScopeMarker(storeRoot)
 		return scope
+	}, func() (*hook.KnowBindings, bool) {
+		if storeRoot == "" {
+			return nil, true
+		}
+		b, _ := hook.ReadKnowBindings(storeRoot)
+		return b, true
 	})
 }
 
@@ -344,8 +417,14 @@ func graphBrief(storeRoot, cwd, sessionID, promptID string, prompt []byte) (inde
 // which keeps content only at v5; nil reads none and writes none of the
 // three. An index the load refuses is no brief; one refused over its size
 // cap (graph.MaxGraphFileBytes) says so in OverCap, for the prompt's once
-// per session notice (READ-SAFE1a c5).
-func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, cut bool, specOf func() *spec.Compiled, scopeOf func() string) (indexBrief, bool) {
+// per session notice (READ-SAFE1a c5). trust is the knowledge bindings
+// (knowTrust): right after the load, every row they do not trust is held
+// from the store every reader below reads (hook.HoldKnowledge), the rows
+// under .rashomon/knowledge are read once for the hold and the conflict
+// base, and the held ids, in the order the prompt line names them
+// (heldOrder), go back in Held and Changed, or Unbound where the session
+// wrote under the store; nil trusts nothing.
+func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, cut bool, specOf func() *spec.Compiled, scopeOf func() string, trust knowTrust) (indexBrief, bool) {
 	if cwd == "" || len(prompt) == 0 {
 		return indexBrief{}, false
 	}
@@ -357,17 +436,36 @@ func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, c
 	if err != nil {
 		return indexBrief{OverCap: errors.Is(err, regfile.ErrOverCap)}, false
 	}
+	rev := graph.RevCommit(h.Rev.Commit)
+	repoKey, unbound := "", false
+	kh := hook.HoldKnowledge(s, rev, func() string {
+		repoKey = baseline.Key(root)
+		return repoKey
+	}, knowRowsAt(root), func() *hook.KnowBindings {
+		if trust == nil {
+			return nil
+		}
+		b, ok := trust()
+		unbound = !ok
+		return b
+	})
 	opt := hookScorer()
 	opt.Rel = relTo(cwd, root)
 	opt.PromptCut = cut
 	opt.Refused = h.Refused
-	rev := graph.RevCommit(h.Rev.Commit)
 	b := engine.Build(s, rev, string(prompt), opt)
 	v5 := storeRoot != "" && scopeOf != nil && scopeOf() == store.RecordScopeV5
 	writeGraphEvidence(storeRoot, sessionID, promptID, b, v5)
 	writeUnitBriefs(storeRoot, sessionID, promptID, root, h.Repo, s, rev, b, opt, v5)
-	writeConflictBase(storeRoot, sessionID, root, h.Repo, s, rev, specOf, v5)
-	ib := indexBrief{Brief: b, Repo: h.Repo}
+	writeConflictBase(storeRoot, sessionID, root, h.Repo, s, rev, specOf, kh.Rows, v5)
+	ib := indexBrief{Brief: b, Repo: h.Repo, KnowRepo: repoKey}
+	switch {
+	case unbound && storeRoot != "":
+		ib.Unbound = true
+	case kh.Any:
+		ib.Held = heldOrder(kh.Held, kh.Targets, b.Lines, s, rev)
+		ib.Changed = heldOrder(kh.Changed, kh.Targets, b.Lines, s, rev)
+	}
 	if first := b.FirstKey(); first != "" {
 		n, _ := s.Node(first, rev)
 		ib.First, ib.Tier = graph.GlobalID(h.Repo, first), n.Tier
@@ -384,14 +482,23 @@ func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, c
 // global id of the unit that contains that node, "" when none does or
 // when the brief opens with the not-known line (W-M1.38), which claims no
 // unit. OverCap is set, on the zero brief, when the index was refused for
-// its size (graphBriefWith).
+// its size (graphBriefWith). Held and Changed are the knowledge ids the
+// brief held from the agent, untrusted and trusted with a changed list of
+// files (the first and third forms of the prompt line, rulings 60 and 117),
+// in the order the line names them, under KnowRepo, the index root as a
+// binding keys it; Unbound is the second form (ruling 61): the session wrote
+// under the store, so no binding was read and every row was held.
 type indexBrief struct {
 	engine.Brief
-	Repo    string
-	First   graph.ID
-	Tier    graph.Tier
-	Unit    graph.ID
-	OverCap bool
+	Repo     string
+	First    graph.ID
+	Tier     graph.Tier
+	Unit     graph.ID
+	OverCap  bool
+	Held     []string
+	Changed  []string
+	KnowRepo string
+	Unbound  bool
 }
 
 // unitOf is the unit that contains id, found by walking up the containing

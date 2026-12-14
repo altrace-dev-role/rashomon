@@ -58,11 +58,15 @@ var overLimit = map[string]int{
 // 531 to 530, its agent refusal now selfguard.Refusal. DETACH-BYTE-EXACT,
 // merged onto that: main.go 905 to 904 (editSettings writes through
 // writeChecked). RPT-1: main.go 904 to 897, usage's report entry to
-// reportUsage beside cmdReport. FindPlugin's settings layers: main.go 897 to
-// 888 and watch.go 530 to 526, their own reads of the user settings gone
+// reportUsage beside cmdReport.
+// 2852751a grew main.go 897 to 900 with graph sync's hook entry. The
+// Law 10 card of full run 1: 900 to 884, statusRecap to status_recap.go,
+// one file per status section as status_store.go and status_recording.go.
+// FindPlugin's settings layers, merged onto that: main.go 884 to 875 and
+// watch.go 530 to 526, their own reads of the user settings gone
 // (pluginLocations is in pluginlocations.go).
 var filesOverLimit = map[string]int{
-	"cmd/rashomon/main.go":    888,
+	"cmd/rashomon/main.go":    875,
 	"internal/store/store.go": 547,
 	"cmd/rashomon/watch.go":   526,
 }

@@ -76,8 +76,8 @@ Go. In a terminal, not inside a Claude Code session:
     rashomon watch
 
 `watch` shows what installing does and asks `Install? [y/N]`; answer `y`,
-then use `claude` as usual. This installs the latest release, v1.0-AutoSteer:
-`rashomon version` prints `1.0-AutoSteer`.
+then use `claude` as usual. This installs the latest release, v1.1-AutoSteer:
+`rashomon version` prints `1.1-AutoSteer`.
 
 Or install it as a Claude Code plugin, in a terminal:
 
@@ -88,9 +88,9 @@ Or install it as a Claude Code plugin, in a terminal:
 Then use `claude` as usual. Enabling the plugin is your yes to what it
 records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores)
 first; the plugin stores that yes at its first session. `claude plugin list`
-shows `Version: 1.0-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
+shows `Version: 1.1-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
 where this README runs `rashomon` in a terminal, use
-`~/.claude/plugins/cache/rashomon/rashomon/1.0-AutoSteer/bin/rashomon`, the
+`~/.claude/plugins/cache/rashomon/rashomon/1.1-AutoSteer/bin/rashomon`, the
 path its first session prints. Use one route: `watch` refuses beside an
 enabled plugin.
 
@@ -160,12 +160,20 @@ repository's own dependency graph, index the repository once:
 
 That writes `.rashomon/graph.jsonl` in the repository, and `.rashomon/graph.json`,
 the configuration it inferred from your manifest files, when none is there.
+With the plugin, once consent to this build is on file, a hook does this for
+you in the background at session start and each time Claude finishes a reply,
+in a Git repository holding a Go module or a Python project: it writes
+`graph.json` once for you to review and commit, builds `graph.jsonl` again
+when HEAD moves, and where you delete `graph.json` it removes the index and
+does not write either back.
 
 A Go repository needs one step first. Its graph comes from `pgraph`, a second
 tool in this repository. The plugin carries `pgraph` and runs it in the
 background in a Git repository whose root holds `go.mod`. The install script
-and the `go install` route do not bring it: there, install it yourself. It is
-a Go module of its own and needs Go 1.26 or later:
+puts `pgraph` beside `rashomon` but runs nothing. The `go install` route does
+not bring it; there, install it yourself (it is a Go module of its own and
+needs Go 1.26 or later). Outside the plugin, run the sync yourself, skipping
+the first line after the install script:
 
     go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main
     pgraph sync .
@@ -260,22 +268,49 @@ list of what it keeps, word for word as the install screen's full view
 > edit names as the call left it (never its content), where `rashomon status`
 > shows the scope and this build has no setting that leaves these out; how it
 > ended (outcome, exit code, interrupted or not, duration); and the time each
-> hook event first ran in a session. For a test or build line: the runner it ran
-> in and the pipe stage that hid its exit status, each one word from a closed
-> list the binary ships (never a word of the command); for a gate run, or
-> another command whose output holds a line a test runner prints about its run,
-> one closed word that classifies its output (a passing or failing summary, a
-> failure line, an empty run, the exit status the line printed for its runner as
-> pass or fail, or none found), and not the output, which is read in memory; one
-> bit, when true, that says the hook could not read where a shell line started
-> because a leading cd was one it does not read (never the directory it names);
-> in a note's steer line, where the outcome it rests on came from (the exit
-> status or the output's summary); and, when a prompt's preflight finds no spec,
-> one small hint that holds the turn's id and a keyed digest of the directory it
-> looked from, nothing else. At each turn end: the state of each test or build
-> check, a keyed digest of each claim sentence it checks in the agent's final
-> message (never the sentence), and the digest of the project spec
-> (.claude/rashomon/spec.json) whose rules it applied. For each call a project
+> hook event first ran in a session. For the line of a command that builds or
+> checks the project, such as a test, build, lint, type check or scan command,
+> or any target, script or task that make, ninja, Maven, Gradle, npm run, yarn
+> run or pnpm run starts: the runner it ran in and the pipe stage that hid its
+> exit status, each one word from a closed list the binary ships (never a word
+> of the command); for a gate run, or another command whose output holds a line
+> a test runner prints about its run, one closed word that classifies its output
+> (a passing or failing summary, a failure line, an empty run, the exit status
+> the line printed for its runner as pass or fail, or none found), and, where
+> none was found, one closed word for why (the output was not read within its
+> time limit, the output was larger than the 1 MiB that is read, the output
+> could not be read as text, the lines the call printed state a run longer than
+> the call took, the summary says passed and the call printed a failing exit
+> status, or the call was interrupted and every failing line in its output could
+> have been caused by the interruption), and, at record scope v5, the number its
+> summary line printed beside each of the words failed, passed, skipped,
+> deselected, xfailed, xpassed and errors, and no other part of the output,
+> which is read in memory; one bit, when true, that says the hook could not read
+> where a shell line started because a leading cd was one it does not read
+> (never the directory it names); one bit, when true, that says a command of the
+> kinds named above had no cd or pushd step before it on its line, or that each
+> directory such a step named could be entered when the hook looked (never a
+> word of the command, and no path); at record scope v5, for a test or build
+> command run in the foreground that ended with no error, a table of the
+> project's files: for each file a keyed digest of its path with its size and
+> modification time, never a path or a file's content, with the count of folders
+> it could not read and one word for whether the command itself moved a file;
+> for a line where a stage runs after the test or build runner, how many of the
+> paths the line may write that stage names and two bits about writes it does
+> not name, never a path or a word of the command; in a note's steer line, where
+> the outcome it rests on came from (the exit status or the output's summary);
+> and, when a prompt's preflight finds no spec, one small hint that holds the
+> turn's id and a keyed digest of the directory it looked from, nothing else. At
+> each turn end: the state of each command of the kinds named above, a keyed
+> digest of each claim sentence it checks in the agent's final message (never
+> the sentence), the digest of the project spec (.claude/rashomon/spec.json)
+> whose rules it applied, one bit for whether the project's index held any entry
+> at that turn end, and, where no spec names a test command and one is read from
+> the project's files, one keyed digest of that command and the directory it
+> runs in (never a word of either) and two bits: whether the index held an entry
+> for a test before that turn's runs were added to it, and whether the command
+> was read from the names of the project's files alone, with no pass recorded
+> for the project and the index not yet requiring it. For each call a project
 > spec rule matched or was checked against, and each accepted plan checked
 > against the spec's path rules, the rule's id in the clear; for such a plan,
 > three counts of what the check found and keyed digests of the paths it
@@ -287,10 +322,11 @@ list of what it keeps, word for word as the install screen's full view
 > never your words. Your on and off switches (config.json), and for a project's
 > switch (summary_projects, steer_projects) the project's directory.
 
-It never stores your prompts, the agent's messages, tool output, file contents
-or a spec file's text (of a spec, only its digest and its rules' ids, and, where
-edits are kept, the paths, patterns and symbols named by the rules each edit
-is checked against). It reads each prompt in memory to write the preflight note
+It never stores your prompts, the agent's messages, tool output beyond a test
+summary's counts, file contents or a spec file's text (of a spec, only its
+digest and its rules' ids, and, where edits are kept, the paths, patterns and
+symbols named by the rules each edit is checked against). It reads each prompt
+in memory to write the preflight note
 and keeps no word of it beyond the project paths and symbols the note names.
 `rashomon report` quotes the agent's final message from Claude Code's transcript
 without storing it. The one exception is opt-in: `rashomon bodies on` copies
@@ -448,13 +484,13 @@ under the call if the command named it.
 | `rashomon share build outcomes --out FILE` | Write counts of the notes given to the agent, by pattern; needs `rashomon consent share.outcomes` |
 | `rashomon detach` | Remove the hook entries, leaving everything else as found; refused from an agent session |
 | `rashomon purge [--yes] [--binary]` | Detach, then remove the store and the directories `watch` created; refused from an agent session |
-| `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.0-alpha.2.0.<time>-<commit>`: Go reads no semantic version from the tag `v1.0-AutoSteer`), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
+| `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.0-alpha.2.0.<time>-<commit>`: Go reads no semantic version from the tag `v1.1-AutoSteer`), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
 
 `rashomon --help` lists the commands and their main flags.
 
 ## Status
 
-Early beta. The latest release is v1.0-AutoSteer, and `main` may be ahead of it. Release
+Early beta. The latest release is v1.1-AutoSteer, and `main` may be ahead of it. Release
 binaries are not signed, and there is no Homebrew formula. **Windows is not
 usable yet**: the release publishes Windows binaries, but `watch` quotes the
 installed command for a POSIX shell.

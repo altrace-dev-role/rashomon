@@ -110,14 +110,20 @@ func dghEnv(t *testing.T, trusted bool) (*env, string) {
 }
 
 // TestDGH1_EditWithNoRunIsTheDoneLine: a trusted spec, an edit and no run of
-// its gate: the Stop line is the done line, and names no gate.
+// its gate: the Stop line is the done line, not verified, and names the gate
+// only as owed, never as run or passed (91fca9f7: the done flag always says
+// where each gate is owed).
 func TestDGH1_EditWithNoRunIsTheDoneLine(t *testing.T) {
 	e, dir := dghEnv(t, true)
 	e.dghCall(dir, "toolu_e", "Edit", dghEdit(dir))
 	got := e.dghStop(dir)
 	t.Logf("Stop line: %q", got)
-	if strings.Contains(got, "verified") || strings.Contains(got, "'unit'") {
-		t.Errorf("Stop line %q, want a line that is neither verified nor names 'unit'", got)
+	if strings.Contains(got, "verified") {
+		t.Errorf("Stop line %q, want a line that is not verified", got)
+	}
+	named, owed := strings.Count(got, "'unit'"), strings.Count(got, "'unit' is owed in '")
+	if owed == 0 || named != owed {
+		t.Errorf("Stop line %q names 'unit' %d times, %d as owed; want it named as owed and only so", got, named, owed)
 	}
 	if got == "" {
 		t.Error("Stop printed nothing, want the done line")

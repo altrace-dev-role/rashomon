@@ -33,7 +33,7 @@ func newPlanFix(t *testing.T, scope string) *planFix {
 		t.Fatal(err)
 	}
 	f.env = stEnv(steer.DisclosureVersion)
-	f.env.Plan = PlanPort{Check: func(plan []byte, _ string, _ *spec.Compiled) ([]PlanItem, bool) {
+	f.env.Plan = PlanPort{Check: func(plan []byte, _ string, _ *spec.Compiled, _ TrustedRoot) ([]PlanItem, bool) {
 		f.calls++
 		return []PlanItem{{Path: planPath, RuleID: "protect-x", Kind: "protect_path", Trust: "trusted", Planned: true}}, true
 	}}
@@ -129,7 +129,7 @@ func TestPC4_APlanCheckDrawsTheSessionsHoldoutFromItsSpec(t *testing.T) {
 	const doc = `{"rashomon_spec": 1, "holdout": {"rate_bp": 2000}}`
 	f := &planFix{stFix: newSTIn(t, heldOutStore(t, stSession, 2000))}
 	f.env = stEnv(steer.DisclosureVersion)
-	f.env.Plan = PlanPort{Check: func(plan []byte, _ string, _ *spec.Compiled) ([]PlanItem, bool) {
+	f.env.Plan = PlanPort{Check: func(plan []byte, _ string, _ *spec.Compiled, _ TrustedRoot) ([]PlanItem, bool) {
 		f.calls++
 		return []PlanItem{{Path: planPath, RuleID: "protect-x", Kind: "protect_path", Trust: "trusted", Planned: true}}, true
 	}}

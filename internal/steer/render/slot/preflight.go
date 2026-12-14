@@ -390,19 +390,25 @@ func (l EnumList) bind() (Value, error) { return checked(l, l.Validate()) }
 // spelling after its package (F, T, or T.M), the directory of the package
 // that declares it, and its direct callers and the packages they are in,
 // all from a platform graph read that proves them (internal/platform
-// Symbols).
+// Symbols). Inclusive is the count of its callers by PROVEN or possible
+// calls (internal/platform Figures, fan-in), a fact only where InclusiveKnown
+// is set; where it is not, the line says nothing of it, never a 0.
 type SymbolFact struct {
-	Name     string
-	Dir      Path
-	Callers  int
-	Packages int
+	Name           string
+	Dir            Path
+	Callers        int
+	Packages       int
+	Inclusive      int
+	InclusiveKnown bool
 }
 
 var symbolNameRE = &lazyRegexp{pattern: `^[A-Za-z_][A-Za-z0-9_]{0,63}(\.[A-Za-z_][A-Za-z0-9_]{0,63})?$`}
 
 // check is the fact's every rule: a Go identifier, or two joined by a dot,
 // screened like a path; Dir a Path; counts in range, and packages only
-// where there are callers, never more of them.
+// where there are callers, never more of them. The fan-in is held to its
+// range alone, not to the direct callers: the two are read by different
+// rules, and a fact left out for a mismatch would cost the line its symbol.
 func (f SymbolFact) check() error {
 	if err := charset("symbol", f.Name, symbolNameRE); err != nil {
 		return err
@@ -419,19 +425,37 @@ func (f SymbolFact) check() error {
 	if f.Packages < 0 || f.Packages > f.Callers || f.Callers > 0 && f.Packages == 0 {
 		return errors.New("slot: symbol caller packages do not fit its callers")
 	}
+	if err := inRange("proven or possible callers", f.Inclusive, 0, maxCount); err != nil {
+		return err
+	}
 	return f.Dir.Validate()
 }
 
+// text is the fact as the line prints it: the direct callers, then, where
+// the fan-in is known, the callers by proven or possible calls. The clause
+// is said whenever the fan-in is known, a 0 included, since a known 0 is a
+// reading that found no caller in the log and not a symbol that was never
+// read; where it is not known the line is as it was before the figure.
 func (f SymbolFact) text() string {
 	s := quoted(f.Name) + " declared in " + f.Dir.Text()
 	if f.Callers == 0 {
-		return s + ", no direct callers"
+		s += ", no direct callers"
+	} else {
+		pkgs := " packages"
+		if f.Packages == 1 {
+			pkgs = " package"
+		}
+		s += ", direct callers " + strconv.Itoa(f.Callers) + " in " + strconv.Itoa(f.Packages) + pkgs
 	}
-	pkgs := " packages"
-	if f.Packages == 1 {
-		pkgs = " package"
+	switch {
+	case !f.InclusiveKnown:
+		return s
+	case f.Inclusive == 0:
+		return s + ", no proven or possible callers"
+	case f.Inclusive == 1:
+		return s + ", 1 proven or possible caller"
 	}
-	return s + ", direct callers " + strconv.Itoa(f.Callers) + " in " + strconv.Itoa(f.Packages) + pkgs
+	return s + ", " + strconv.Itoa(f.Inclusive) + " proven or possible callers"
 }
 
 // SymbolFacts is the symbols a preflight line names, at most three listed,

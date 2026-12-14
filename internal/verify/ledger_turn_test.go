@@ -28,7 +28,7 @@ func dirUnit(rel string) string { return "g:r#" + path.Dir(rel) }
 
 // turnView is the Stop view at seq at over r in promptID's turn, with unitOf
 // and tree, the point's.
-func turnView(r *store.Run, at int64, promptID string, unitOf UnitOf, tree map[string]*string) StopView {
+func turnView(r *store.Run, at int64, promptID string, unitOf UnitOf, tree map[TreeKey]*string) StopView {
 	pt := Point{Kind: PointStop, Seq: at, SessionID: "s1", Tree: tree}
 	return EvaluateStop(r, nil, nil, pt, stopNow, StopInput{PromptID: promptID, UnitOf: unitOf})
 }
@@ -141,7 +141,7 @@ func TestLedger_UnitRowPerUnitWritten(t *testing.T) {
 func TestLedger_UnitRowReadsItsOwnWrites(t *testing.T) {
 	r := inTurns(runOf(t, hashedEdit(1, "pkg/a/x.go", shaA), hashedEdit(2, "pkg/b/y.go", shaA),
 		gateCall(3, "go-test", store.ExecOK), hashedEdit(4, "pkg/b/y.go", shaB)), "p1", "p1", "p1", "p1")
-	v := turnView(r, lastSeqOf(r), "p1", dirUnit, map[string]*string{"pkg/a/x.go": &shaA, "pkg/b/y.go": &shaB})
+	v := turnView(r, lastSeqOf(r), "p1", dirUnit, map[TreeKey]*string{{Path: "pkg/a/x.go"}: &shaA, {Path: "pkg/b/y.go"}: &shaB})
 	if g := one(t, v.Snap.Gates); g.State != Stale || g.Reason != WritesAfterGreen || g.bound != boundForeign {
 		t.Fatalf("gate %s %s bound %d, want stale, writes_after_green, bound foreign", g.State, g.Reason, g.bound)
 	}

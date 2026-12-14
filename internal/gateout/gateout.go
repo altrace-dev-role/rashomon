@@ -5,6 +5,7 @@ package gateout
 
 import (
 	"bytes"
+	"regexp"
 
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -38,13 +39,54 @@ func Kinds() []string {
 		KindPrintedPass, KindPrintedFail}
 }
 
+// The reasons a gate run's output is unread (store.GateOutput.Reason): the
+// capture started past its budget, the output is over MaxScanBytes, or it
+// does not decode as text. ReasonLongerThanCall, ReasonPassAndPrintedFail and
+// ReasonInterruptTrace (stated.go) are the fourth, the fifth and the sixth.
+const (
+	ReasonBudget   = "budget"
+	ReasonTooLarge = "too_large"
+	ReasonDecode   = "decode"
+)
+
+// Reasons is the closed vocabulary of gate_output.reason, every word a writer
+// gives it, as Kinds is of kind: a test that maps each reason to the consent
+// text's words reads this list. verify_off is a word of the schema with no
+// producer (store.GateOutput), so it is not here.
+func Reasons() []string {
+	return []string{ReasonBudget, ReasonTooLarge, ReasonDecode, ReasonLongerThanCall, ReasonPassAndPrintedFail, ReasonInterruptTrace}
+}
+
 // Classify reports the table-driven result of test runner output. Build,
 // lint, typecheck and scan runners, which have no table of their own, and
 // unknown programs do not scan text. The scan is O(len(text)) with no
 // per-line allocation; inputs over MaxScanBytes are unread. A
 // delegate's or a wrapper's output is scanned twice: once for the rows whose
-// signature it holds, then by those rows.
-func Classify(kind, program string, text []byte) store.GateOutput {
+// signature it holds, then by those rows. There a row's pass is its
+// delegatedPass lines where it has them (pytest: a whole summary line with
+// passed among its outcomes), so a line that starts as a pass and goes on
+// with anything else is no pass.
+func Classify(kind, program string, text []byte) Output {
+	var out Output
+	out.GateOutput = classify(kind, program, text, nil, &out.Counts)
+	return out
+}
+
+// Output is a read of a gate run's output: the record's gate_output words,
+// and the numbers of the summary line whose words decided the kind (item 7
+// R1), nil where none did or it printed no counts. The record keeps the two
+// apart, gate_output and gate_counts (store.Execution), since record scope v5
+// alone keeps the counts (STORE-SCHEMA11).
+type Output struct {
+	store.GateOutput
+	Counts *store.GateCounts
+}
+
+// classify is Classify, and where facts is not nil it also records there what
+// each line the read counts as pass or failing states of its run's time
+// (Stated): the counted lines are the ones this loop reads, so they are
+// Classify's own. It sets *counts only on a summary's kind.
+func classify(kind, program string, text []byte, facts *Stated, counts **store.GateCounts) store.GateOutput {
 	switch kind {
 	case "test", "build", "lint", "typecheck", "scan":
 	default:
@@ -54,7 +96,7 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 		return store.GateOutput{Kind: "no_summary", Parser: program}
 	}
 	if len(text) > MaxScanBytes {
-		reason := "too_large"
+		reason := ReasonTooLarge
 		return store.GateOutput{Kind: "unread", Reason: &reason}
 	}
 
@@ -63,9 +105,11 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 	if row == nil && !wrapper {
 		return store.GateOutput{Kind: "unattributable"}
 	}
-	var counted uint32 // the rows a delegated line may match, by index
+	// The rows a delegated line may match, by index (signedRows).
+	var counted uint32
 	if wrapper || row.delegate {
-		row, counted = nil, signedRows(text, wrapper)
+		row = nil
+		counted = signedRows(text, wrapper)
 		if wrapper && counted == 0 {
 			return store.GateOutput{Kind: "no_summary", Parser: program}
 		}
@@ -73,6 +117,7 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 
 	var pass, fail, failLine, empty bool
 	var passParser, failParser, failLineParser, emptyParser string
+	var summaries summaryCounts // pytest's summary counts (item 7 R1)
 	for len(text) > 0 {
 		line := text
 		if i := bytes.IndexByte(text, '\n'); i >= 0 {
@@ -80,10 +125,14 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 		} else {
 			text = nil
 		}
+		if facts != nil && !facts.Verdict {
+			facts.Verdict = verdictLine(line)
+		}
 		parser, result := matchLine(line, row)
 		if row == nil {
 			parser, result = matchDelegatedLine(line, counted)
 		}
+		summaries.read(line, parser, result)
 		switch result {
 		case "empty":
 			empty = true
@@ -95,27 +144,34 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 			if failParser == "" {
 				failParser = parser
 			}
+			facts.failing(parser, line)
 		case "fail_line":
 			failLine = true
 			if failLineParser == "" {
 				failLineParser = parser
 			}
+			facts.failing(parser, line)
 		case "pass":
 			pass = true
 			if passParser == "" {
 				passParser = parser
 			}
+			facts.passing(parser, line)
 		}
 	}
 
 	if fail {
-		return store.GateOutput{Kind: "summary_fail", Parser: fallback(failParser, program)}
+		parser := fallback(failParser, program)
+		*counts = summaries.of(parser, "fail")
+		return store.GateOutput{Kind: "summary_fail", Parser: parser}
 	}
 	if failLine {
 		return store.GateOutput{Kind: "fail_line", Parser: fallback(failLineParser, program)}
 	}
 	if pass {
-		return store.GateOutput{Kind: "summary_pass", Parser: fallback(passParser, program)}
+		parser := fallback(passParser, program)
+		*counts = summaries.of(parser, "pass")
+		return store.GateOutput{Kind: "summary_pass", Parser: parser}
 	}
 	if empty {
 		return store.GateOutput{Kind: "empty_run", Parser: fallback(emptyParser, program)}
@@ -133,14 +189,24 @@ func Classify(kind, program string, text []byte) store.GateOutput {
 	return store.GateOutput{Kind: "no_summary", Parser: program}
 }
 
+// verdictLine reports a line only a go test run itself prints when it fails
+// (Stated.Verdict): one that starts "--- FAIL", a test that failed, or "***
+// Test killed", the go tool's own timeout ending the run. The line is read
+// whole from its first byte, as go's fail line pattern is (tables.go), so a
+// subtest's indented line is not one: its test's own "--- FAIL" is. The
+// package FAIL lines are not verdict lines.
+func verdictLine(line []byte) bool {
+	return bytes.HasPrefix(line, []byte("--- FAIL")) || bytes.HasPrefix(line, []byte("*** Test killed"))
+}
+
 // signedRows is the set of rows, as bits by index, whose lines count in a
 // delegate's or, with wrapper, a wrapper's output: each runner row with a
 // signature line in text; for a delegate, also every row with no signature,
 // its own markers among them, as before signatures (WRAPPER-RUN1, D3). One
 // pass, which ends once every signed row is found.
-func signedRows(text []byte, wrapper bool) uint32 {
+func signedRows(text []byte, wrapper bool) (counted uint32) {
 	rows := tables()
-	var counted, open uint32
+	var open uint32
 	for i := range rows {
 		switch {
 		case len(rows[i].sig) > 0:
@@ -157,7 +223,10 @@ func signedRows(text []byte, wrapper bool) uint32 {
 			text = nil
 		}
 		for i := range rows {
-			if open&(1<<i) != 0 && matches(rows[i].sig, line) {
+			if open&(1<<i) == 0 {
+				continue
+			}
+			if matches(rows[i].sig, line) {
 				counted, open = counted|1<<i, open&^(1<<i)
 			}
 		}
@@ -176,6 +245,12 @@ func matchLine(line []byte, row *table) (string, string) {
 	if row == nil {
 		return "", ""
 	}
+	return matchRow(line, row, row.pass)
+}
+
+// matchRow is row's result for line, with pass as the row's pass lines: its
+// empty lines first, then fail, then failLine, then pass.
+func matchRow(line []byte, row *table, pass []*regexp.Regexp) (string, string) {
 	if matches(row.empty, line) {
 		return row.program, "empty"
 	}
@@ -185,14 +260,15 @@ func matchLine(line []byte, row *table) (string, string) {
 	if matches(row.failLine, line) {
 		return row.program, "fail_line"
 	}
-	if matches(row.pass, line) {
+	if matches(pass, line) {
 		return row.program, "pass"
 	}
 	return "", ""
 }
 
 // matchDelegatedLine is the first row of counted (signedRows) that matches
-// line, and its result.
+// line, and its result. A row's pass there is its delegatedPass lines where
+// it has them, else its pass lines.
 func matchDelegatedLine(line []byte, counted uint32) (string, string) {
 	rows := tables()
 	for i := range rows {
@@ -200,9 +276,14 @@ func matchDelegatedLine(line []byte, counted uint32) (string, string) {
 			continue
 		}
 		candidate := &rows[i]
+		pass := candidate.pass
+		if len(candidate.delegatedPass) > 0 {
+			pass = candidate.delegatedPass
+		}
 		// A delegate row has only fail patterns: the delegate's own failure
 		// markers, which apply to a run of any delegate (make runs npm).
-		if parser, result := matchLine(line, candidate); result != "" {
+		parser, result := matchRow(line, candidate, pass)
+		if result != "" {
 			return parser, result
 		}
 	}

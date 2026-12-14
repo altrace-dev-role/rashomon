@@ -67,17 +67,21 @@ func BenchmarkCompact(b *testing.B) {
 			b.Fatal(err)
 		}
 		tr := benchCompactTranscript(b, 40<<20)
-		was := readDirectives
-		readDirectives = func(string, int64) ([]directive.Directive, error) {
-			return []directive.Directive{
+		was := readAt
+		readAt = func(transcript string, capBytes int64) (directive.Reading, error) {
+			boundary, found, err := directive.LastBoundary(transcript, capBytes)
+			if err != nil {
+				return directive.Reading{}, err
+			}
+			return directive.Reading{Directives: []directive.Directive{
 				{Kind: directive.KindDirective, Said: "they go vertical, we go horizontal", Line: 1},
 				{Kind: directive.KindDirective, Said: "put the release notes in a follow-up", Line: 2},
 				{Kind: directive.KindCorrection, Said: "keep the release notes in the same commit", Line: 3, Restates: 2},
 				{Kind: directive.KindDirective, Said: "every row card names its killer test", Line: 4},
 				{Kind: directive.KindDirective, Said: "the slot carries named tests and rows only", Line: 5},
-			}, nil
+			}, Boundary: boundary, Found: found}, nil
 		}
-		defer func() { readDirectives = was }()
+		defer func() { readAt = was }()
 		st, err := store.Open(root)
 		if err != nil {
 			b.Fatal(err)

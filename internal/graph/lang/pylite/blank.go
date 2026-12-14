@@ -10,7 +10,7 @@ const maxNest = 400
 
 // blank is src with the inside of every string literal and of every comment
 // replaced by spaces, before any line is read, so what a string or a comment
-// holds reaches no record. Each newline and carriage return stays where it
+// holds reaches no record but a table name sqltable.go keeps. Each newline and carriage return stays where it
 // is and every other byte becomes one space, so no line and no column
 // moves; the quotes, a string's prefix and the # that opens a comment stay,
 // so a call keeps its argument count and a comment line stays one.

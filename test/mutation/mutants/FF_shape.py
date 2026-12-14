@@ -10,8 +10,8 @@ m("FF workflow subagent transcripts are not read", "internal/report/gather/gathe
 m("FF a harness-completed input counts as a rewrite", "internal/report/destinations.go",
   "\t\tif d.Shape.Digest == \"\" || slices.Contains(inputCompletedByHarness, d.ToolName) {",
   "\t\tif d.Shape.Digest == \"\" {", "TestRewritten_")
-m("FF the program is cd for every cd-and-command line", "internal/shape/shape.go",
-  "\t\tif i, ok = pastDirectoryChange(pshaped, i, uncertain); ok {", "\t\tif i, ok = i, true; ok {",
+m("FF the program is cd for every cd-and-command line", "internal/shape/program.go",
+  "\treturn pastDirectoryChange(toks, i, uncertain)\n", "\treturn i, true\n",
   "TestProgramLooksPastADirectoryChange|TestProgramIsAProgram")
 m("FF the separator after cd is found without the command-end scan", "internal/shape/program.go",
   "\t\tsep, ok := commandEnd(toks, i, uncertain)\n\t\tif !ok {\n\t\t\treturn after, steps, 0, false\n\t\t}\n",

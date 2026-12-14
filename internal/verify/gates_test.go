@@ -135,18 +135,33 @@ func TestVER12b_EachRedTermAlone(t *testing.T) {
 	interrupted := gateCall(1, "go-test", store.ExecInterrupted)
 	interrupted.exit = 130
 	for _, tc := range []struct {
-		name string
-		c    call
-		want Reason
+		name  string
+		c     call
+		state State
+		want  Reason
 	}{
-		{"failed with a nil code", nilCode, FailedExit},
-		{"interrupted with 130", interrupted, FailedExit},
-		{"summary_fail alone", withOutput(gateCall(1, "go-test", store.ExecOK), "summary_fail"), FailedOutput},
-		{"fail_line alone", withOutput(gateCall(1, "go-test", store.ExecOK), "fail_line"), FailedOutput},
+		// A failure with no code and an interrupt with one still fail by
+		// their exit, but the harness or a person ended them, not the
+		// program: not known, never red (rows T83 and T86, ruling 146).
+		{"failed with a nil code", nilCode, Unknown, OutcomeUnknown},
+		{"interrupted with 130", interrupted, Unknown, OutcomeUnknown},
+		{"summary_fail alone", withOutput(gateCall(1, "go-test", store.ExecOK), "summary_fail"), Red, FailedOutput},
+		{"fail_line alone", withOutput(gateCall(1, "go-test", store.ExecOK), "fail_line"), Red, FailedOutput},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wantState(t, one(t, statesAt(t, 2, tc.c)), Red, tc.want)
+			wantState(t, one(t, statesAt(t, 2, tc.c)), tc.state, tc.want)
 		})
+	}
+	// The interrupt with a code fails by its exit (failedByExit's third term),
+	// so resultOf reads it stopped. Without the term it reads as no failure
+	// and outcomeNotKnown holds the same state and reason, which the rows
+	// above cannot tell apart; the result can.
+	runs, _, _, _ := classify(runOf(t, interrupted))
+	if len(runs) != 1 {
+		t.Fatalf("interrupted with 130: %d runs, want one", len(runs))
+	}
+	if got := resultOf(&runs[0]); got != ResultStopped {
+		t.Errorf("interrupted with 130: resultOf %d, want ResultStopped %d", got, ResultStopped)
 	}
 	g := one(t, statesAt(t, 4, gateCall(1, "go-test", store.ExecFailed), edit(2, "pkg/a.go")))
 	wantState(t, g, Red, RedThenWrites)
@@ -385,9 +400,11 @@ func TestVER15d_InterruptedWithoutACodeIsUnknown(t *testing.T) {
 	if seqOr0(g.LastGreen) != 1 || g.WritesSinceGreen != 1 {
 		t.Fatalf("LastGreen %d WritesSinceGreen %d, want 1 and 1: the interrupted run is not the reference green", seqOr0(g.LastGreen), g.WritesSinceGreen)
 	}
+	// An interrupt with a code was ended by the harness or a person, not by
+	// the program: not known, never red (row T83, ruling 146).
 	coded := gateCall(1, "go-test", store.ExecInterrupted)
 	coded.exit = 130
-	wantState(t, one(t, statesAt(t, 2, coded)), Red, FailedExit)
+	wantState(t, one(t, statesAt(t, 2, coded)), Unknown, OutcomeUnknown)
 }
 
 // The table's order is pinned here: a reviewer who wants Red for a masked run

@@ -206,7 +206,7 @@ func TestStance_KnownLimitTheNamedRecordsFileLinesStillName(t *testing.T) {
 		for _, line := range []string{
 			"not known: the unit to change",
 			"'internal/spend/budget.py' declares 'cap_spend', 'spend_budget'; B374 applies",
-			"lesson B374 applies to 'internal/spend/budget.py': rule 'the clause of les:B374'",
+			"lesson B374 (declared in the repository's .rashomon folder) applies to 'internal/spend/budget.py': rule 'the clause of les:B374'",
 		} {
 			if !slices.Contains(strings.Split(text, "\n"), line) {
 				t.Errorf("%q: brief\n%s\nwant the line %q, the known limit this test pins", p, text, line)

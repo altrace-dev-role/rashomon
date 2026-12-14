@@ -58,7 +58,7 @@ func turnObligations(snap Snapshot, c *classified, run *store.Run, promptID, roo
 			l.fromTable(g, source, GateAfterWrite, gateAfterWriteTable)
 			l.turnRow(g, w, "")
 		}
-		if r, ok := reds[g.Family]; ok && r.red.Seq >= w.From {
+		if r, ok := watchFor(g, reds); ok && r.red.Seq >= w.From {
 			state, ev, n := watchedRow(r, c.writes, g.root)
 			l.add(g, source, WatchedRedThenGreen, state, ev[:n]...)
 			l.turnRow(g, w, "")
@@ -150,9 +150,11 @@ func owedWrite(g *GateState, x *write, w Window) bool {
 // the unit was written since. Where g is decided by its writes and its tree
 // (written since, moved, green), the unit is stale where it was written since
 // the green, else its tree is bound over its own paths (bind), so a named
-// write to another unit after the green moves none of its. Reason stays g's,
-// and no row reads it.
-func unitView(g *GateState, mine []write, unnamed []int64, at int64, tree map[string]*string) (GateState, bool) {
+// write to another unit after the green moves none of its. The bind takes
+// the gate's vouch (GateState.vouch), so a path the check by file state
+// speaks for moves none, and a held bind reads green, as the gate's own row
+// reads it. Reason stays g's, and no row reads it.
+func unitView(g *GateState, mine []write, unnamed []int64, at int64, tree map[TreeKey]*string) (GateState, bool) {
 	v := *g
 	ref := g.LastRun
 	if g.LastGreen != nil {
@@ -173,7 +175,16 @@ func unitView(g *GateState, mine []write, unnamed []int64, at int64, tree map[st
 	case g.State == Green, g.State == Stale && (g.Reason == WritesAfterGreen || g.Reason == StaleForeign):
 		bound := boundUnknown
 		if g.LastGreen != nil && g.LastRun != nil && g.LastGreen.Seq == g.LastRun.Seq {
-			bound = bind(mine, unnamed, g.root, g.LastGreen.Seq, at, tree)
+			bound = bind(mine, unnamed, g.root, g.LastGreen.Seq, at, tree, g.vouch)
+			if g.TreeKept {
+				// A replay from the Stop's pins has no tree to bind the
+				// unit's paths over, and the gate's pin is over all of them:
+				// met, held and unknown move no path of any unit, so each
+				// reads as it did; own and foreign moved a path, which a
+				// unit may not hold, so every unit reads moved, never more
+				// favourable than the Stop (card RC-8).
+				bound = g.bound
+			}
 		}
 		v.State = Green
 		if len(counted) > 0 || bound == boundOwn || bound == boundForeign {

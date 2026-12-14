@@ -40,8 +40,8 @@ m("RV-1 item 4 a proven symbol makes no nudge", N,
 # the graph brief on it again, and the refused brief's evidence file is
 # written over the one the turn's typed fire wrote.
 m("RV-1 item 4 a frames-only fire builds the graph brief", P,
-  "\tif !p.framed {\n\t\tgb, graphed = graphBriefWith(",
-  "\tif true {\n\t\tgb, graphed = graphBriefWith(",
+  "\tif !p.framed {\n\t\t// The knowledge bindings are read as the spec's are (preflightSpec):\n",
+  "\tif true {\n\t\t// The knowledge bindings are read as the spec's are (preflightSpec):\n",
   "TestRV1_4pin_")
 # measure1's channel control rides on its own task file, whose builtin rule
 # makes the control's note a nudge: each break below leaves the control

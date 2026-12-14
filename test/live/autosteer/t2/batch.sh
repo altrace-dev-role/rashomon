@@ -79,6 +79,11 @@ if grep -n '=TBD' "$HERE/keys.txt" >&2; then echo "batch.sh: keys.txt holds the 
 for v in RK_RUNS RK_GOCACHE_BASE RK_BIN_R RK_BIN_G RK_PGRAPH RK_PGRAPH_G RK_KNOWLEDGE RK_SEED RK_GO_TOOLCHAIN_BIN RK_GOSLOT RK_METER_FILE RK_J3_BASE RK_J3_TREE; do
   eval "val=\${$v:-}"; [ -n "$val" ] || { echo "batch.sh: $v unset" >&2; exit 2; }
 done
+# RK_REPO_SOURCE (no default): run.sh makes each run's own repository from it (rkrepo.sh), so the frozen scripts below call
+# run.sh unchanged. Refused here, beside the loop above, so a batch that run.sh would refuse costs nothing first: before
+# the RK_RUNS mkdir, the smoke, the meter gate and every gocache clone.
+[ -n "${RK_REPO_SOURCE:-}" ] || { echo "batch.sh: RK_REPO_SOURCE unset; run.sh makes each run's own repository from it (rkrepo.sh): name a repository that holds the pinned commits" >&2; exit 2; }
+sh "$H/rkrepo.sh" source "$RK_REPO_SOURCE" "$HERE/pins.txt" || { echo "batch.sh: RK_REPO_SOURCE [$RK_REPO_SOURCE] is refused by rkrepo.sh source (the line above)" >&2; exit 2; }
 # One path form (addendum 8): RK_RUNS by its physical path, as run.sh resolves it, so the batch's paths are the runs'.
 mkdir -p "$RK_RUNS" && RK_RUNS=$(cd "$RK_RUNS" && pwd -P) || { echo "batch.sh: RK_RUNS [$RK_RUNS] cannot be made or resolved" >&2; exit 2; }
 export RK_SLICE=t2

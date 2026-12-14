@@ -146,8 +146,10 @@ func TestLW1g_OneLedgerProducer(t *testing.T) {
 
 // TestLW1l_PinnedRequiredDecidesTheRows: a replay pins each gate its
 // checkpoint names to the Required recorded there. With no index every gate
-// is required; pinned advisory, a red gate owes no row and no longer holds
-// the record green back; a gate the pins do not name keeps evaluate's.
+// is required; pinned advisory, a red gate owes no row, and its failed run
+// with no write after it still holds the record green back (the director's
+// 7:33 PM 12-02 item 1; ruling 183 item 3); a gate the pins do not name keeps
+// evaluate's.
 func TestLW1l_PinnedRequiredDecidesTheRows(t *testing.T) {
 	r := runOf(t, edit(1, "pkg/a.go"), gateCall(2, "go-test", store.ExecOK), gateCall(3, "go-vet", store.ExecFailed))
 	free := stopOf(r, nil, "s1", StopInput{})
@@ -172,7 +174,7 @@ func TestLW1l_PinnedRequiredDecidesTheRows(t *testing.T) {
 			t.Errorf("a row %+v of a gate other than the unpinned green one", o)
 		}
 	}
-	if !pinned.Snap.RecordGreen {
-		t.Error("the record is not green with its red gate pinned advisory")
+	if pinned.Snap.RecordGreen {
+		t.Error("the record is green beside a failed run pinned advisory with no write after it")
 	}
 }

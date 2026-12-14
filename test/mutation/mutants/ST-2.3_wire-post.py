@@ -70,7 +70,7 @@ m("ST-2.3 a red of another call is taken as this run", V,
   " || g.LastRun == nil || g.LastRun.ToolUseID != toolUseID {\n", " || g.LastRun == nil {\n",
   "TestSTR43i_")
 m("ST-2.3 any red reason is a candidate", V,
-  "\tcase FailedOutput:\n\t\treturn g.LastRun.OutcomeFrom == SourceOutput\n\t}\n\treturn false\n", "\tcase FailedOutput:\n\t\treturn g.LastRun.OutcomeFrom == SourceOutput\n\t}\n\treturn true\n",
+  "\tcase FailedOutput:\n\t\treturn g.LastRun.OutcomeFrom == SourceOutput || interruptedRed(g.LastRun)\n\t}\n\treturn false\n", "\tcase FailedOutput:\n\t\treturn g.LastRun.OutcomeFrom == SourceOutput || interruptedRed(g.LastRun)\n\t}\n\treturn true\n",
   "TestSTR43k_")
 m("ST-2.3 a red with no earlier green is a candidate", V,
   "g.State != Red || g.LastGreen == nil || g.LastRun == nil ||", "g.State != Red || g.LastRun == nil ||",
@@ -99,12 +99,12 @@ m("ST-2.3 other agents counted as the point's own", V,
 
 # The renderer (R7, D85).
 m("ST-2.3 the degraded row is never chosen", V,
-  "\t\t}\n\t}\n\tcount := slot.Count(g.WritesSince)\n\tvar m render.Message\n\tswitch {\n\tcase fromOutput && g.RedWrapped:\n",
-  "\t\t}\n\t}\n\tif true {\n\t\treturn render.Message{}\n\t}\n\tcount := slot.Count(g.WritesSince)\n\tvar m render.Message\n\tswitch {\n\tcase fromOutput && g.RedWrapped:\n",
+  "\t\t}\n\t}\n\tcount := slot.Count(g.WritesSince)\n\tvar m render.Message\n\tswitch {\n\tcase g.RedInterrupted:\n",
+  "\t\t}\n\t}\n\tif true {\n\t\treturn render.Message{}\n\t}\n\tcount := slot.Count(g.WritesSince)\n\tvar m render.Message\n\tswitch {\n\tcase g.RedInterrupted:\n",
   "TestSTR43f_")
 m("ST-2.3 every named path left out refuses the note", V,
-  "\t\tif !errors.Is(err, slot.ErrNoPathsLeft) {\n\t\t\treturn m\n\t\t}\n\t}\n\tcount := slot.Count(g.WritesSince)\n\tvar m render.Message\n\tswitch {\n\tcase fromOutput && g.RedWrapped:\n",
-  "\t\t_ = err\n\t\treturn m\n\t}\n\tcount := slot.Count(g.WritesSince)\n\tvar m render.Message\n\tswitch {\n\tcase fromOutput && g.RedWrapped:\n",
+  "\t\tif !errors.Is(err, slot.ErrNoPathsLeft) {\n\t\t\treturn m\n\t\t}\n\t}\n\tcount := slot.Count(g.WritesSince)\n\tvar m render.Message\n\tswitch {\n\tcase g.RedInterrupted:\n",
+  "\t\t_ = err\n\t\treturn m\n\t}\n\tcount := slot.Count(g.WritesSince)\n\tvar m render.Message\n\tswitch {\n\tcase g.RedInterrupted:\n",
   "TestSTR43j_")
 m("ST-2.3 minutes over the slot's range are clamped", V,
   "\tminutes := slot.Minutes(max(0, (red-green)/60_000))\n",

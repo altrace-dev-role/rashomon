@@ -75,8 +75,12 @@ func f2Vet(t *testing.T, v StopView) GateState {
 // still the turn's (the session's gates, as before the card), and the done
 // claim is not read: the main agent acted in no repository (turnActed). A
 // Read whose project the record does not say acts on nothing (F2c), so it
-// reads no gate as the turn's. Break: read a gate in a turn none of whose
-// calls is in its project, or drop any of the fail-closed arms.
+// reads no gate as the turn's. Where vet is not the turn's and turn 2's one
+// write is under /tmp, in no project of the turn, the window the flag reads
+// owes no gate the claim, so the Stop withholds it from every gate reading
+// (DoneExpected, unowed; card STOP-PROJECT1 C2 and its follow-up): read
+// counts it. Break: read a gate in a turn none of whose calls is in its
+// project, or drop any of the fail-closed arms.
 func TestF2a_AMaskedRunInAnotherWorktreeIsNotThisTurns(t *testing.T) {
 	for _, c := range []struct {
 		name, project, cwd string
@@ -107,8 +111,8 @@ func TestF2a_AMaskedRunInAnotherWorktreeIsNotThisTurns(t *testing.T) {
 			scPrompt(r, "p2", 3, 4)
 			v := scStop(r, "p2", f2Said, f2Other, nil)
 			g := f2Vet(t, v)
-			if read := rv1Read(v, ClaimDone); read != c.read {
-				t.Fatalf("done claim read %t, want %t (claims %+v)", read, c.read, v.Scan.Claims)
+			if read := rv1Read(v, ClaimDone) || v.DoneExpected; read != c.read {
+				t.Fatalf("done claim read %t, want %t (claims %+v, withheld %t)", read, c.read, v.Scan.Claims, v.DoneExpected)
 			}
 			if !c.read {
 				if got := !g.offTurn; got != c.flagged {
@@ -120,6 +124,37 @@ func TestF2a_AMaskedRunInAnotherWorktreeIsNotThisTurns(t *testing.T) {
 				t.Errorf("flagged %t (row %s, claims %+v); want %t", got, v.Summary.Row, v.Scan.Claims, c.flagged)
 			}
 		})
+	}
+}
+
+// TestF2a_TheDoneVerdictReadsOnlyTheTurnsGates: mapGates is a claim's verdict
+// over the required gates, and a required gate off the turn (offTurn,
+// markTurn) is not among them: a done claim made in one worktree does not
+// answer to a gate masked in another. The case above does not decide this
+// clause, so this calls mapGates over built gates, as f2c_allgreen_test.go
+// does for allGreen. The turn's own gate is green and a required gate off the
+// turn is red: the verdict is green, whichever gate is listed first. Control:
+// the same red gate on the turn is the verdict. Break: read an off-turn
+// required gate in mapGates (drop "|| g.offTurn" from its skip).
+func TestF2a_TheDoneVerdictReadsOnlyTheTurnsGates(t *testing.T) {
+	done := &claimRule{class: ClaimDone}
+	own := f2cGate("learned:go-test", Green, 10, false)
+	off := f2cGate("spec:lint", Red, 0, true)
+	for _, c := range []struct {
+		name  string
+		gates []GateState
+	}{
+		{"off the turn last", []GateState{own, off}},
+		{"off the turn first", []GateState{off, own}},
+	} {
+		if got, want := mapGates(done, c.gates).verdict, VerdictOf([]State{Green}); got != want {
+			t.Errorf("%s: the done verdict is %q, want %q", c.name, got, want)
+		}
+	}
+	// Control: the red gate on the turn is read.
+	off.offTurn = false
+	if got, want := mapGates(done, []GateState{own, off}).verdict, VerdictOf([]State{Red}); got != want {
+		t.Errorf("control, the red gate on the turn: the done verdict is %q, want %q", got, want)
 	}
 }
 

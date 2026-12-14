@@ -24,21 +24,76 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 	return local, byKey
 }
 
-// calleeOf is the symbol call c resolves to. A self.name or cls.name call
-// in a method is the method name of the caller's own class, and no symbol
-// when that class defines none: a base may, and is not followed, and the
-// module's def of the name is never taken for it. Any other call resolves
+// calleeOf is the symbols call c, in a file of unit from, resolves to, none
+// when it does not resolve, and whether they are uncertain: a call that may
+// reach any of several methods, or whose method is defined past the class
+// the call names, in its method order (reach.go), where a subclass may
+// define it again. A self.name or cls.name call in a method is the method
+// name of the caller's own class when that class defines it; else it is
+// the method of the first class past it in its order that defines it,
+// uncertain, and the module's def of the name is never taken for it. A
+// super().name call in a method is that method too. Any other call resolves
 // as callee does, so a bare name in a method reaches a module def and never
 // a method (a class body is no enclosing scope of its methods). A caller
 // key with a dot is a method's, since a module def's name holds none.
-func (r Resolver) calleeOf(c call, local, byKey map[string]graph.ID, imports map[string]importRef) (graph.ID, bool) {
+//
+// Past its name a call is followed through x in two more forms. In a
+// method, self.a.m is method m by the order of each class attribute a may
+// be an instance of (attrClasses), and no symbol otherwise. In any def, x.m
+// with x no self or cls is method m by the order of each class local x may
+// be an instance of (localClasses), or, for a parameter x, of the class its
+// annotation names (paramClass); when none defines m it resolves as callee
+// does, so a name the file imports is read as today. Either is uncertain
+// when there are several such classes, when m is defined past one of them
+// (each), or when a is bound past the caller's class in its order. A class
+// read from an annotation, of a parameter or of a class body's field, or
+// from what the constructor calls pass for a parameter of __init__
+// (inject), is uncertain too: an annotation is not checked when the
+// program runs, and a call no file holds may pass any value.
+func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef, x *reach) ([]graph.ID, bool) {
 	if dot := strings.LastIndex(c.caller, "."); dot >= 0 {
+		cls := c.caller[:dot]
 		if name, ok := selfName(c.name); ok {
-			id, found := byKey[c.caller[:dot]+"."+name]
-			return id, found
+			if id, found := byKey[cls+"."+name]; found {
+				return []graph.ID{id}, false
+			}
+			return x.past(cls, name)
+		}
+		if m, ok := strings.CutPrefix(c.name, "super()."); ok {
+			return x.past(cls, m)
+		}
+		if attr, m, ok := selfAttr(c.name); ok {
+			keys, unsureKeys := x.t.attrClasses(x.classOf(cls), attr)
+			ids, unsure := x.each(keys, m)
+			return ids, unsure || unsureKeys
 		}
 	}
-	return r.callee(c.name, local, imports)
+	if head, m, ok := strings.Cut(c.name, "."); ok && head != "self" && head != "cls" && !strings.Contains(m, ".") {
+		if ids, unsure := x.each(x.localClasses(c.caller, head), m); len(ids) > 0 {
+			return ids, unsure
+		}
+		if ids, _ := x.each(x.paramClass(c.caller, head), m); len(ids) > 0 {
+			return ids, true
+		}
+	}
+	if id, ok := r.callee(from, c.name, local, imports); ok {
+		return []graph.ID{id}, false
+	}
+	return nil, false
+}
+
+// selfAttr is the attribute and the method a self.a.m call names: exactly
+// two names after self.
+func selfAttr(name string) (attr, m string, ok bool) {
+	rest, ok := strings.CutPrefix(name, "self.")
+	if !ok {
+		return "", "", false
+	}
+	attr, m, ok = strings.Cut(rest, ".")
+	if !ok || attr == "" || m == "" || strings.Contains(m, ".") {
+		return "", "", false
+	}
+	return attr, m, true
 }
 
 // selfName is the name a self. or cls. call names when it is one attribute

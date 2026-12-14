@@ -142,6 +142,39 @@ func TestPW1b3_AStaleCallerPackageWithholdsTheSymbol(t *testing.T) {
 	}
 }
 
+// TestPW1b3_APackageInitialiserIsACaller: a package variable's initialiser
+// that calls a symbol is the "pkg:" subject of a PROVEN calls record, and it
+// is a caller in its own package, as Callers and Figures count it
+// (callerPackage), a package whose last element holds a dot included. The
+// symbol is given with it, and withheld when that package is stale, as for
+// any other caller. Control: the log without those records gives G with no
+// callers. Break: take a caller's package with packageIn, whose kinds hold
+// no "pkg", and G is withheld; skip "pkg:" subjects, and G has 0 callers;
+// count one without its fresh check, and the edited c still gives G.
+func TestPW1b3_APackageInitialiserIsACaller(t *testing.T) {
+	const b, c, y = "example.com/m/b", "example.com/m/c", "example.com/m/yaml.v3"
+	g := []string{"G"}
+	control := symbolsText(Symbols(context.Background(), symSynced(t, true), g))
+	if want := []string{"G in b: 0 callers in 0 packages"}; !slices.Equal(control, want) {
+		t.Fatalf("control, no initialiser calls G: %q, want %q", control, want)
+	}
+	log := symLog()
+	for _, s := range []string{"pkg:" + c, "pkg:" + y} {
+		log += "+\t" + s + "\tcalls\tfunc:" + b + ".G\t" + tierProven + "\t" + cfg + "\tc1\tgotypes@v2\n"
+	}
+	root := symSynced(t, false)
+	put(t, LogPath(root), []byte(log))
+	putWalk(t, root, sumOf(log), sumOf(symDigests()))
+	got := symbolsText(Symbols(context.Background(), root, g))
+	if want := []string{"G in b: 2 callers in 2 packages"}; !slices.Equal(got, want) {
+		t.Errorf("G called by the initialisers of c and yaml.v3: %q, want %q", got, want)
+	}
+	put(t, filepath.Join(root, "c", "c.go"), []byte("package c\n\nvar v = 1\n"))
+	if got := symbolsText(Symbols(context.Background(), root, g)); len(got) != 0 {
+		t.Errorf("after an edit to c, whose initialiser calls G: %q, want none", got)
+	}
+}
+
 // TestPW1b3_OnlyAVouchedPairProvesASymbol: with no walk file, or one that
 // names another log or other digests, nothing is given. The Stop's read
 // takes a pair with no walk file (a pgraph from before it); a line to the

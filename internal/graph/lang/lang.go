@@ -72,6 +72,52 @@ type KeptFrom interface {
 	SessionKeptAttrs() []string
 }
 
+// Unwalked is a Resolver that names the files marking a folder inside a
+// project that holds none of the project's own files, as pyvenv.cfg marks a
+// Python virtual environment: a walk of the project's files (treestate)
+// does not enter a folder holding one. A resolver that names none marks
+// nothing.
+type Unwalked interface {
+	UnwalkedMarkers() []string
+}
+
+// BareRoot is a Resolver whose language takes a root that holds no
+// manifest as one project of its own (pylite's row 4): Bare reports whether
+// the root is such a root, names being the names of the files at the root
+// and other whether a manifest of another language the index reads is among
+// them. The session brief counts a bare root's directories by it, so the
+// brief and the index read one rule (BRIEF-BARE).
+type BareRoot interface {
+	Bare(names []string, other bool) bool
+}
+
+// UnwalkedMarkers is every marker the registered resolvers name
+// (Unwalked), each once, in the order they were registered.
+func (g *Registry) UnwalkedMarkers() []string {
+	var out []string
+	for _, e := range g.es {
+		u, ok := e.r.(Unwalked)
+		if !ok {
+			continue
+		}
+		for _, m := range u.UnwalkedMarkers() {
+			if !slices.Contains(out, m) {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
+// Named is a Resolver that states its language's name as the person reads
+// it in a printed line, "Python" where its Lang is "py". Lang stays the
+// language's key in every record, file name and marker; Name is only ever
+// printed. A resolver that states none, or states "", is printed by its
+// Lang (Registry.Name).
+type Named interface {
+	Name() string
+}
+
 // Registry is an ordered set of resolvers; the first that claims a file
 // resolves it. It is built by the caller that wires languages (the index
 // command, index.Wire for a hook), never at init. Its entries are values,
@@ -215,6 +261,33 @@ func (g *Registry) Langs() []string {
 		if l := e.r.Lang(); !slices.Contains(out, l) {
 			out = append(out, l)
 		}
+	}
+	return out
+}
+
+// Name is the printed name of the language l: the name the first resolver
+// registered for l states (Named), else l itself. It allocates nothing.
+func (g *Registry) Name(l string) string {
+	for _, e := range g.es {
+		if e.r.Lang() != l {
+			continue
+		}
+		if n, ok := e.r.(Named); ok {
+			if s := n.Name(); s != "" {
+				return s
+			}
+		}
+		return l
+	}
+	return l
+}
+
+// Names is Langs, each language by its printed name (Name), in the same
+// order.
+func (g *Registry) Names() []string {
+	out := g.Langs()
+	for i, l := range out {
+		out[i] = g.Name(l)
 	}
 	return out
 }

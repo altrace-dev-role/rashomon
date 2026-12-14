@@ -58,12 +58,19 @@ func writeSafeKept(t *testing.T, dir, file string, names ...string) {
 // TestWS1_I7_GraphIndexFailsLoudOnALinkedIndexDirOutside: graph index
 // in a repository whose .rashomon is a link out of it fails with one line
 // naming the link, and the index at the link's target is byte-equal, with
-// no temp beside it. Break: save the index through the link.
+// no temp and no ignore file beside it. graphProject's own index, made
+// before the link, wrote .rashomon/.gitignore (graph.EnsureIgnoreBeside);
+// it is removed from the moved directory, so an ignore file made through
+// the link shows in the listing. Break: save the index, or its ignore file,
+// through the link.
 func TestWS1_I7_GraphIndexFailsLoudOnALinkedIndexDirOutside(t *testing.T) {
 	dir := t.TempDir()
 	graphProject(t, dir)
 	moved := filepath.Join(t.TempDir(), "rashomon")
 	if err := os.Rename(filepath.Join(dir, ".rashomon"), moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(moved, ".gitignore")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(moved, "graph.jsonl"), writeSafeOutBytes, 0o644); err != nil {

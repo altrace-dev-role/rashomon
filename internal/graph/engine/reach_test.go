@@ -96,8 +96,8 @@ func TestGR1_OutOfReachCodeRanksAboveWhatTheAgentCanRead(t *testing.T) {
 // symbol it declares are outside; the auth file and its symbol are not.
 // The sessions table, written by the jobs symbol and read by the auth
 // symbol, is outside; the audit table, written and read by the auth
-// symbol alone, is not. Each branch has a case of each answer. No reader
-// writes a table since pylite/3, so the tables here are declared by hand.
+// symbol alone, is not. Each branch has a case of each answer. The fixture
+// holds no source file for a reader, so its tables are declared by hand.
 func TestGR1_OutsideJudgesEachKindByItsOwnRule(t *testing.T) {
 	f := newFx()
 	jobs := f.file("jobs", "jobs/purge.py", fxC1)

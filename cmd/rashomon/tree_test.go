@@ -11,6 +11,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/digest"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-dev-role/rashomon/internal/report/gather"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
@@ -19,8 +20,11 @@ import (
 // file the session's tree names (hook.TreeShas over verify.TreeTargets) and
 // judges the gates against it (card P5A, D140). An Edit's post hashed a.go,
 // a green go test ran after it, and the Stop reads the gate Green; once a.go
-// changes on disk with no write in the session's record, it reads Stale with
-// stale_foreign, and the checkpoint the Stop appends says so.
+// changes on disk with no write in the session's record, it reads Stale,
+// and the checkpoint the Stop appends says so. The go test post keeps the
+// project's file state, so the check by file state reads the move first,
+// as tree_changed (item 10, a022871a); the tree bind's stale_foreign, where
+// no file state is kept, is TestCONC1's.
 func TestPG6e_StopBindsTheTree(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
@@ -91,17 +95,26 @@ func TestPG6e_StopBindsTheTree(t *testing.T) {
 	if g := stop(); g.State != verify.Green {
 		t.Fatalf("the tree as the run left it: %s %s, want green", g.State, g.Reason)
 	}
+	// The state and the reason read the same with no tree at the point: the
+	// check by file state decides them first. The pin the checkpoint keeps for
+	// the green run is where the Stop's own reading of the files shows: bound
+	// met where it read a.go as the run left it, unknown where it read none
+	// (a Point with no Tree).
+	cp, err := gather.LastStop(st, "s")
+	if err != nil || cp == nil || len(cp.Gates) != 1 || cp.Gates[0].Tree == nil || cp.Gates[0].Tree.Bound != "met" {
+		t.Fatalf("the Stop's checkpoint after the green run: %+v (err %v), want one gate with a tree pin bound met", cp, err)
+	}
 	if err := os.WriteFile(file, []byte("package b\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if g := stop(); g.State != verify.Stale || g.Reason != verify.StaleForeign {
-		t.Fatalf("a.go changed with no write recorded: %s %s, want stale stale_foreign", g.State, g.Reason)
+	if g := stop(); g.State != verify.Stale || g.Reason != verify.TreeChangedReason {
+		t.Fatalf("a.go changed with no write recorded: %s %s, want stale tree_changed", g.State, g.Reason)
 	}
 	data, err := os.ReadFile(filepath.Join(st.RunDir("s"), store.FileRecords))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"reason":"stale_foreign"`) {
-		t.Error("no checkpoint carries stale_foreign")
+	if !strings.Contains(string(data), `"reason":"tree_changed"`) {
+		t.Error("no checkpoint carries tree_changed")
 	}
 }

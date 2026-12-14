@@ -42,8 +42,11 @@ var coverFlags = []string{"", "-v", "-race", "-count=1", "-cover", "-failfast", 
 
 // coverOf is how run r, a go test run, stands to f: placed at a directory of
 // f's own or an ancestor's within f's module, with a whole line one of
-// coverLines' for that directory.
+// coverLines' for that directory. A Python unit's run is pyCoverOf's.
 func (p *platformJudge) coverOf(r *gateRun, f PlatformFamily) cover {
+	if f.Lang == PlatformPython {
+		return p.pyCoverOf(r, f)
+	}
 	dir, placed := p.place(r.Location, f)
 	switch {
 	case !placed:

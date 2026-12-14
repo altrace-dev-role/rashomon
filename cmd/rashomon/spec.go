@@ -63,10 +63,10 @@ func cmdSpec(args []string, stdout io.Writer) error {
 	}
 	b, err := spec.ReadBindings(spec.OSFS{}, st.Root())
 	if errors.Is(err, spec.ErrBindingsUnsigned) {
-		// Something other than this verb wrote the file (D173): it binds
+		// A file that does not carry this store's MAC (D173) binds
 		// nothing, which discovery already reads it as, and a trust
 		// replaces it.
-		if _, err := fmt.Fprintf(stdout, "%s does not carry this store's MAC, so it trusts nothing: something other than rashomon spec trust wrote it\n", spec.TrustFile); err != nil {
+		if _, err := fmt.Fprintf(stdout, "%s does not carry this store's MAC, so it trusts nothing\n", spec.TrustFile); err != nil {
 			return err
 		}
 		b, err = &spec.Bindings{}, nil

@@ -8,8 +8,13 @@
 # the fix must follow. The mode row mirrors SRR-1's: a named pipe opened
 # without blocking reads as empty, not as refused.
 GRAPH_RET = "\treturn rootio.ReplaceFile(r, filepath.FromSlash(GraphFile), 0o600, MaxGraphFileBytes, func(w io.Writer) error { return Save(w, s, h) })\n"
+# Since screen 20, SaveFile first creates .rashomon/.gitignore through the
+# root (EnsureIgnoreBeside), which refuses the same links before the write is
+# reached. This row drops that step too, so it breaks the whole save path; a
+# break of the write line alone is held by the ignore step and is no row.
+IGNORE_STEP = "\tif err := EnsureIgnoreBeside(r); err != nil {\n\t\treturn err\n\t}\n"
 m("WS-1 the index is saved by path through a linked directory", "internal/graph/persist.go",
-  GRAPH_RET,
+  IGNORE_STEP + GRAPH_RET,
   "\tpath := filepath.Join(root, filepath.FromSlash(GraphFile))\n"
   "\tif err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {\n\t\treturn err\n\t}\n"
   "\tf, err := os.CreateTemp(filepath.Dir(path), \"graph-*.tmp\")\n\tif err != nil {\n\t\treturn err\n\t}\n"

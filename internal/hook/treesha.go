@@ -91,25 +91,25 @@ func writtenSHA(pl *PostPayload) *string {
 }
 
 // TreeShas is the claim point's tree (verify.Point.Tree): each target's
-// content now, by its path, nil for a file that is gone, not regular or over
-// MaxHashBytes. A file that could not be read has no entry, so a run's tree
-// that holds it reads unknown. nil for nil targets, a session over
-// verify.MaxTreeFiles. The Stop's one I/O for the binding (D140): at most
-// MaxTreeFiles files of at most MaxHashBytes. The hasher is made only when
-// there is a file to read, so a session with no hashed write pays nothing
-// for it at each recap turn (BenchmarkRecap/10).
-func TreeShas(targets []verify.TreeTarget) map[string]*string {
+// content now, by its key (verify.TreeKey), nil for a file that is gone, not
+// regular or over MaxHashBytes. A file that could not be read has no entry,
+// so a run's tree that holds it reads unknown. nil for nil targets, a session
+// over verify.MaxTreeFiles. The Stop's one I/O for the binding (D140): at
+// most MaxTreeFiles files of at most MaxHashBytes. The hasher is made only
+// when there is a file to read, so a session with no hashed write pays
+// nothing for it at each recap turn (BenchmarkRecap/10).
+func TreeShas(targets []verify.TreeTarget) map[verify.TreeKey]*string {
 	if targets == nil {
 		return nil
 	}
-	tree := make(map[string]*string, len(targets))
+	tree := make(map[verify.TreeKey]*string, len(targets))
 	if len(targets) == 0 {
 		return tree
 	}
 	hs := newHasher()
 	for _, t := range targets {
 		if sum, err := fileSHA256(t.File, hs); err == nil {
-			tree[t.Path] = sum
+			tree[t.Key] = sum
 		}
 	}
 	return tree

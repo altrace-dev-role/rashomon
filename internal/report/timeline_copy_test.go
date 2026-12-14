@@ -22,8 +22,8 @@ var (
 		"Failure", "OutputEvidence", "EditMarks", "HeadAfter", "GateOutput", "CredMech", "ExecutedCommandWithheld",
 		"FailureWithheld", "OutputEvidenceWithheld", "EditMarksWithheld", "HeadAfterWithheld", "HarnessID",
 		"HarnessToolName", "DeclaredVia", "OutcomeSource", "FailureType", "MCPServerSource", "ContentSHA256",
-		"RunnerName", "MaskedBy"}
-	maskingWithheld = []string{"Program", "VerbClass", "Argc", "Digest", "RunnerName", "MaskedBy", "Launch", "Probe", "MayWrite"}
+		"RunnerName", "MaskedBy", "TreeState", "CallState", "TreeSkipped", "GateCounts"}
+	maskingWithheld = []string{"Program", "VerbClass", "Argc", "Digest", "RunnerName", "MaskedBy", "Launch", "Probe", "PyLaunch", "AfterRun", "MayWrite"}
 )
 
 // TestB39_MaskingAsRanCopiesTheTriple: MaskingAsRan sets a declaration's

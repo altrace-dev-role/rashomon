@@ -33,12 +33,14 @@ func (e *env) rc15Call(dir, promptID, id, command string) string {
 // RECALL-15): the rule a call matched is named at the Stop of the call's
 // turn, never at a later turn's, whose k still counts it (D40); an untrusted
 // spec's rule binds nothing and is not named; with the summary switch off
-// the line that names it still speaks, as the done flag does; and recap.Line's
-// sentence carries it at the Stop, before the pointer, while StopFailure,
-// which prints no value line (tech 2.2.11 condition 4), names none. Break:
-// name the session's verdicts, an untrusted rule's, go quiet with the switch
-// off, drop the lines from recap.Line's sentence, or print them at
-// StopFailure, and this fails.
+// the line that names it still speaks, as the done flag does; and the Stop's
+// end line carries it under the failure sentence and the state the red run
+// left, the turn's record finding included, then the AutoSteer counts (the
+// rule's note), then the pointer (card ENDLINE1), while StopFailure, where
+// the turn does not speak (tech 2.2.11 condition 4), names none. Break: name
+// the session's verdicts, an untrusted rule's, go quiet with the switch off,
+// drop the lines, the state or the counts from the end line, or print the
+// rule at StopFailure, and this fails.
 func TestRC15g_TheStopNamesARuleInItsTurnAndWhereTheTurnSpeaks(t *testing.T) {
 	t.Run("a later turn", func(t *testing.T) {
 		e := newSteerEnv(t)
@@ -81,8 +83,9 @@ func TestRC15g_TheStopNamesARuleInItsTurnAndWhereTheTurnSpeaks(t *testing.T) {
 		event string
 		want  *regexp.Regexp
 	}{
-		{"Stop", regexp.MustCompile("^" + regexp.QuoteMeta(lead+"1 recorded failure.\n"+pad+"spec rule no-fetch-all matched call ") +
-			"[0-9]+\n" + regexp.QuoteMeta(pointer) + "$")},
+		{"Stop", regexp.MustCompile("^" + regexp.QuoteMeta(lead+"1 recorded failure.\n"+pad+"'unit' exited 1 in this turn (call ") +
+			"[0-9]+" + regexp.QuoteMeta("); 1 record finding(s) in this turn.\n"+pad+"spec rule no-fetch-all matched call ") +
+			"[0-9]+\n" + regexp.QuoteMeta(pad+"AutoSteer: 1 platform rule given after the call.\n"+pointer) + "$")},
 		{"StopFailure", regexp.MustCompile("^" + regexp.QuoteMeta(lead+"1 recorded failure.\n"+pointer) + "$")},
 	} {
 		t.Run(tc.event, func(t *testing.T) {

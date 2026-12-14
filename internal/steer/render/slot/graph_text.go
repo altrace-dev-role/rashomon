@@ -98,7 +98,16 @@ func (l GraphLine) tableText() string {
 func (l GraphLine) knowText() string {
 	k := *l.know
 	s := k.Kind + " " + k.ID.Text()
-	if k.Band == BandCandidate {
+	// A lesson line says where the lesson was declared, so the agent and the
+	// person tell it from a learned lesson a person approved (RC-9, label v2,
+	// ruling 19). The words name the folder, not one file: a lesson comes from
+	// the graph file or from a row imported under .rashomon/knowledge.
+	switch {
+	case k.Kind == KnowledgeLesson && k.Band == BandCandidate:
+		s += " (a candidate, declared in the repository's .rashomon folder)"
+	case k.Kind == KnowledgeLesson:
+		s += " (declared in the repository's .rashomon folder)"
+	case k.Band == BandCandidate:
 		s += " (a candidate)"
 	}
 	switch {

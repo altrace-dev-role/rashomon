@@ -8,7 +8,7 @@
 VR = "internal/verify/rules.go"
 VS = "internal/verify/stop.go"
 RR = "internal/recap/rules.go"
-RS = "cmd/rashomon/recap_stop.go"
+RE = "internal/recap/endline.go"
 RT = "cmd/rashomon/recap_turn.go"
 
 # Which rules: binding ones, this turn's.
@@ -24,8 +24,8 @@ m("RC-15 the Stop view names no rule", VS,
 # The lines.
 m("RC-15 the value line names no rule", "internal/recap/value.go",
   "\tb.WriteString(ruleLines(v))\n", "", "TestRC15d_|TestRC15_")
-m("RC-15 the done flag names no rule", "internal/recap/done.go",
-  "expectedClause(unmet) + \"\\n\" + ruleLines(v)", "expectedClause(unmet) + \"\\n\"", "TestRC15e_")
+m("RC-15 the done flag names no rule", RE,
+  "\tb.WriteString(ruleLines(v))\n", "\tif p.Flag == \"\" {\n\t\tb.WriteString(ruleLines(v))\n\t}\n", "TestRC15e_")
 m("RC-15 no cap", RR,
   "const maxRuleLines = 2", "const maxRuleLines = 64", "TestRC15d_")
 m("RC-15 a refused id prints", RR,
@@ -37,15 +37,15 @@ m("RC-15 a protected path reads as a command", RR,
 m("RC-15 no width rule", RR,
   "\tif columns(one) <= lineColumns {", "\tif true {", "TestRC15d_")
 m("RC-15 the rule line speaks for none", RR,
-  "\tif n == 0 && c == 0 {\n\t\treturn \"\"\n\t}\n\tvar parts", "\tvar parts", "TestRC15e_")
+  "\tif n == 0 && c == 0 {\n\t\treturn \"\"\n\t}\n\thead := ruleHead(n, c)", "\thead := ruleHead(n, c)", "TestRC15e_")
 
 # Where the turn speaks.
-m("RC-15 a turn that wrote nothing names no rule", RS,
-  "l, clause = recap.RuleLine(s.view, sessionID, fromPlugin), \"\"", "clause = \"\"", "TestRC15_|TestRC15g_")
-m("RC-15 the summary switch off silences the rule", RS,
-  "\t\tl := recap.RuleLine(s.view, sessionID, fromPlugin)\n\t\treturn l, l != \"\", \"\", \"\"\n",
-  "\t\treturn \"\", false, \"\", \"\"\n", "TestRC15g_")
-m("RC-15 StopFailure names the rule", RS,
-  "\tif !s.speaks {\n\t\treturn \"\"\n\t}\n\treturn recap.RuleLines(s.view)", "\treturn recap.RuleLines(s.view)", "TestRC15g_")
-m("RC-15 recap.Line's sentence names no rule", "cmd/rashomon/recap_conflicts.go",
-  "stop.rules() + recap.PlatformLines(", "recap.PlatformLines(", "TestRC15g_")
+m("RC-15 a turn that wrote nothing names no rule", RE,
+  "\t\tif head == \"\" {\n", "\t\tif head == \"\" || p.Summary {\n", "TestRC15_|TestRC15g_")
+m("RC-15 the summary switch off silences the rule", RE,
+  "\t\tif head == \"\" {\n", "\t\tif head == \"\" || !p.Summary {\n", "TestRC15g_")
+m("RC-15 StopFailure names the rule", RE,
+  "\".\\n\" + platformLines(p.View, fromPlugin) + tail, false, false\n",
+  "\".\\n\" + ruleLines(p.View) + platformLines(p.View, fromPlugin) + tail, false, false\n", "TestRC15g_")
+m("RC-15 recap.Line's sentence names no rule", RE,
+  "\tb.WriteString(ruleLines(v))\n", "\tif sentences == \"\" {\n\t\tb.WriteString(ruleLines(v))\n\t}\n", "TestRC15g_")

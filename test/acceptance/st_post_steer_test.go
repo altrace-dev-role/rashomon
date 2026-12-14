@@ -162,22 +162,30 @@ func (e *env) steerLines() []record {
 	return e.read(testSession, "steer.ndjson")
 }
 
-// regression lands a green `go test ./...` three minutes before its red,
-// with an Edit of internal/a.go two minutes before it, and returns the red
-// post's result.
-func (e *env) regression(redID string, extraEnv ...string) result {
+// regressionLead lands a green of gate, `go test ./...` or `go build ./...`,
+// and the Edit of internal/a.go that a red of it follows, three minutes and
+// two minutes before it.
+func (e *env) regressionLead(gate map[string]any, extraEnv ...string) {
 	e.t.Helper()
 	for _, c := range []struct {
 		id    string
 		tool  string
 		input map[string]any
-	}{{"toolu_g", "Bash", stGoTest}, {"toolu_e", "Edit", stEdit}} {
+	}{{"toolu_g", "Bash", gate}, {"toolu_e", "Edit", stEdit}} {
 		if res := e.stCall(c.id, c.tool, c.input, 0, extraEnv...); res.stdout != "" {
 			e.t.Fatalf("the post of %s printed %q, want nothing", c.id, res.stdout)
 		}
 	}
 	e.backdate("toolu_g", 180_000)
 	e.backdate("toolu_e", 120_000)
+}
+
+// regression lands a green `go test ./...` three minutes before its red,
+// with an Edit of internal/a.go two minutes before it, and returns the red
+// post's result.
+func (e *env) regression(redID string, extraEnv ...string) result {
+	e.t.Helper()
+	e.regressionLead(stGoTest, extraEnv...)
 	return e.stCall(redID, "Bash", stGoTest, 1, extraEnv...)
 }
 
@@ -293,6 +301,38 @@ func TestSTR44_RegressionLocationSilentOnExit126And127(t *testing.T) {
 		if n := len(e.steerLines()); n != 1 {
 			t.Errorf("after exit %d: %d steer lines, want still 1", exit, n)
 		}
+	}
+}
+
+// TestSTR44_ABuildThatDidNotRunLocatesNothingBeforeAnyLine: the exits 127 and
+// 126 on a gate that reads red by its exit. The test above sends them to a
+// `go test` gate, where exitIsRunners never takes them as the runner's own
+// and resultOf reads a test run that names no run as not known, both before
+// regressedHere reads the code. A build is not a test run: a failed
+// `go build ./...` that shows where it starts stays red by its exit at any
+// code, so the refusal of 126 and 127 in regressedHere is the only one in
+// its path. The green build and the edit come first, and the two exits follow
+// before any line is logged, because the steer layer keys a
+// regression-location by its gate once per prompt (keyFor): a 127 or a 126
+// after a logged line is dropped whatever the producer says of it. Each
+// prints nothing and logs nothing. The control, the exit 1 red of the same
+// build, comes last and logs its line, which shows the record is one a red
+// locates in.
+func TestSTR44_ABuildThatDidNotRunLocatesNothingBeforeAnyLine(t *testing.T) {
+	e := newSteerEnv(t)
+	e.regressionLead(stGoBuild)
+	for _, exit := range []int{127, 126} {
+		id := "toolu_x" + strconv.Itoa(exit)
+		if res := e.stCall(id, "Bash", stGoBuild, exit); res.stdout != "" {
+			t.Errorf("exit %d printed %q", exit, res.stdout)
+		}
+		if n := len(e.steerLines()); n != 0 {
+			t.Errorf("after exit %d: %d steer lines, want 0", exit, n)
+		}
+	}
+	e.stCall("toolu_r", "Bash", stGoBuild, 1)
+	if n := len(e.steerLines()); n != 1 {
+		t.Errorf("control, the exit 1 red: %d steer lines, want 1", n)
 	}
 }
 

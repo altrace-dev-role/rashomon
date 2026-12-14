@@ -85,7 +85,8 @@ func IsIndexFile(name string) bool {
 // is no more than RequiredWindowMS before nowMS (thirty days exactly is still
 // required; a millisecond more is not). A nil index, or a family not in it,
 // is not required here; what a missing index means is Evaluate's choice
-// (1.5), which reads it as every family required.
+// (1.5), which reads it as every family required, except where a declared or
+// inferred gate is owed at the family's root (T45, retractPrior).
 func (idx *ProjectIndex) Required(family string, nowMS int64) bool {
 	if idx == nil {
 		return false

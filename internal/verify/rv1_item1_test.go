@@ -153,11 +153,13 @@ func TestRV1_1a_ClaimsReadOnlyWhereTheMainAgentActed(t *testing.T) {
 // rule): a turn wrote one note outside every repository and said "QA-1's run
 // is complete." Alone, the turn acted on no repository: the claim is not
 // read and nothing is flagged. Beside an unrecognised program run in the
-// repository it acted: the claim is read and answers to no gate, since go
-// test never ran and covers nothing the turn wrote (owesNothing), so nothing
-// is flagged either. Control: the note in the repository is a covered write
-// and the claim is flagged. Break: read a gate that owes nothing as owed, or
-// read the claim on a turn that acted on no repository.
+// repository it acted: the claim is read, and since go test covers nothing
+// the turn wrote, the window the flag reads owes no gate the claim, so the
+// Stop withholds it from every gate reading (DoneExpected, unowed; card
+// STOP-PROJECT1 C2 and its follow-up): read counts it, and nothing is
+// flagged. Control: the note in the repository is a covered write and the
+// claim is flagged. Break: read a gate that owes nothing as owed, or read
+// the claim on a turn that acted on no repository.
 func TestRV1_1b_OwesNothingFollowsTheTurn(t *testing.T) {
 	const said = "QA-1's run is complete."
 	run := call{seq: 3, tool: "Bash", prog: "frobnicate", class: shape.VerbExecute, outcome: store.ExecOK}
@@ -182,10 +184,10 @@ func TestRV1_1b_OwesNothingFollowsTheTurn(t *testing.T) {
 				scAt(t, r, 3, "/repo", "/repo")
 			}
 			v := scStop(inPrompt(r, "p1"), "p1", said, "/repo", goTestAll)
-			read := rv1Read(v, ClaimDone)
+			read := rv1Read(v, ClaimDone) || v.DoneExpected
 			if read != c.read || read && scFlagged(t, v) != c.flagged {
-				t.Errorf("done read %t (want %t), flagged %t (want %t); claims %+v, gates %+v", read, c.read,
-					read && scFlagged(t, v), c.flagged, v.Scan.Claims, v.Snap.Gates)
+				t.Errorf("done read %t (want %t), flagged %t (want %t); claims %+v, withheld %t, gates %+v", read, c.read,
+					read && scFlagged(t, v), c.flagged, v.Scan.Claims, v.DoneExpected, v.Snap.Gates)
 			}
 		})
 	}

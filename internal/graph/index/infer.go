@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,10 +40,14 @@ type InferredUnit struct {
 // directory a language Wire registers leaves out (lang.Leaver), each of the
 // last two left out and named. With no configuration there is no
 // configured language to ask, so every registered rule is asked; Build
-// asks only the configured ones. Its file is encoded as the configuration
-// file is read, one unit to a line. No unit is ErrNoConfig, the error
-// naming the manifests looked for; a file over MaxConfigBytes is an error
-// naming the cap.
+// asks only the configured ones. A rule that is a lang.InferrerAmong is
+// also given the directory of each file another rule's manifests name
+// (manifestDirs), so it names no directory holding another language's
+// project as source in no project. Its file is encoded as the
+// configuration file is read, one unit to a line. No unit is ErrNoConfig,
+// the error naming the manifests looked for. A file over MaxConfigBytes
+// first leaves out the units that yield (lang.Unit.Yields), from its end,
+// until it fits (giveWay); one over it still is an error naming the cap.
 func Infer(root string) (Inferred, error) {
 	reg := Wire()
 	files, left, err := inferWalk(root, reg.Leavers())
@@ -50,11 +55,18 @@ func Infer(root string) (Inferred, error) {
 	if err != nil {
 		return inf, err
 	}
+	infs := reg.Inferrers()
+	dirs := manifestDirs(files, infs)
 	var manifests []string
-	for _, i := range reg.Inferrers() {
+	for k, i := range infs {
 		l := i.(lang.Resolver).Lang()
 		manifests = append(manifests, i.Manifests()...)
-		got := i.Infer(files)
+		var got lang.Inferred
+		if a, ok := i.(lang.InferrerAmong); ok {
+			got = a.InferAmong(files, othersOf(dirs, k))
+		} else {
+			got = i.Infer(files)
+		}
 		for _, u := range got.Units {
 			if !nameable(u) {
 				inf.Left = append(inf.Left, lang.Left{Path: u.Path, Why: "a name that is not UTF-8, which the file cannot hold"})
@@ -65,13 +77,17 @@ func Infer(root string) (Inferred, error) {
 		}
 		inf.Left = append(inf.Left, got.Left...)
 	}
+	b := encodeConfig(inf.Config.Units)
+	if len(b) > MaxConfigBytes {
+		giveWay(&inf)
+		b = encodeConfig(inf.Config.Units)
+	}
 	slices.SortFunc(inf.Left, func(a, b lang.Left) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Why, b.Why))
 	})
 	if len(inf.Units) == 0 {
 		return inf, fmt.Errorf("%w: no unit inferred from %s", ErrNoConfig, strings.Join(manifests, ", "))
 	}
-	b := encodeConfig(inf.Config.Units)
 	if len(b) > MaxConfigBytes {
 		return inf, fmt.Errorf("%s: inferred %w", ConfigFile, &regfile.OverCapError{Size: int64(len(b)), Max: MaxConfigBytes})
 	}
@@ -119,32 +135,121 @@ func inferWalk(root string, leavers []lang.Leaver) ([]string, []lang.Left, error
 	return files, left, err
 }
 
+// manifestDirs is, for each of infs in order, the directory of each of
+// files that one of its manifests names: where that rule may find a
+// project. A link is no file of the walk's, so a manifest that is a link
+// marks no directory here either.
+func manifestDirs(files []string, infs []lang.Inferrer) [][]string {
+	names := make([][]string, len(infs))
+	for k, i := range infs {
+		names[k] = i.Manifests()
+	}
+	dirs := make([][]string, len(infs))
+	for _, f := range files {
+		base := path.Base(f)
+		for k := range infs {
+			if slices.Contains(names[k], base) {
+				dirs[k] = append(dirs[k], path.Dir(f))
+			}
+		}
+	}
+	return dirs
+}
+
+// othersOf is every directory of dirs but those of the k-th rule's.
+func othersOf(dirs [][]string, k int) []string {
+	var out []string
+	for j, d := range dirs {
+		if j != k {
+			out = append(out, d...)
+		}
+	}
+	return out
+}
+
 // nameable reports whether each name of u is UTF-8, so the file, JSON,
 // names it as it is on disk.
 func nameable(u lang.Unit) bool {
 	return utf8.ValidString(u.Path) && utf8.ValidString(u.ModRoot) && !slices.ContainsFunc(u.Modules, func(m string) bool { return !utf8.ValidString(m) })
 }
 
+// noRoomWhy is why giveWay leaves a unit out. It names the file by the
+// screen's word for it and by its path, as the line is printed after the
+// unit lines, which name no file. It is built where it is used, since a
+// package variable built by Sprintf would allocate at every start of the
+// binary (RES-2), and most runs leave no unit out.
+func noRoomWhy() string {
+	return fmt.Sprintf("a unit the configuration has no room for (%s, %d KiB at most)", ConfigFile, MaxConfigBytes>>10)
+}
+
+// giveWay leaves out of inf, from the end of the file's order, each unit
+// that yields (lang.Unit.Yields), naming it, until the file fits
+// MaxConfigBytes or none that yields is left; it never leaves the file
+// with no unit. Each unit's size is counted as encodeConfig writes it: its
+// line, its newline and, but for the last, its comma.
+func giveWay(inf *Inferred) {
+	lines := make([]int, len(inf.Config.Units))
+	size := len(configHead) + len(configTail) + max(len(lines)-1, 0)
+	for i, u := range inf.Config.Units {
+		lines[i] = len(unitLine(u))
+		size += lines[i] + 1
+	}
+	keep, n := make([]bool, len(lines)), len(lines)
+	for i := range keep {
+		keep[i] = true
+	}
+	var why string // built once, on the first unit left out, and shared by the rest
+	for i := len(lines) - 1; i >= 0 && size > MaxConfigBytes; i-- {
+		if !inf.Units[i].Yields || n == 1 {
+			continue
+		}
+		keep[i], n = false, n-1
+		size -= lines[i] + 2 // its line, its newline and one comma fewer
+		if why == "" {
+			why = noRoomWhy()
+		}
+		inf.Left = append(inf.Left, lang.Left{Path: inf.Units[i].Path, Why: why})
+	}
+	units, cfg := inf.Units[:0], inf.Config.Units[:0]
+	for i, k := range keep {
+		if k {
+			units, cfg = append(units, inf.Units[i]), append(cfg, inf.Config.Units[i])
+		}
+	}
+	inf.Units, inf.Config.Units = units, cfg
+}
+
+// The file's text before its first unit's line and after its last.
+const (
+	configHead = "{\n  \"units\": [\n"
+	configTail = "  ],\n  \"service_map\": {},\n  \"knowledge\": []\n}\n"
+)
+
 // encodeConfig is the file of a configuration of units and nothing else, in
 // the shape a person writes it: one unit to a line, then an empty service
 // map and knowledge list.
 func encodeConfig(us []Unit) []byte {
 	var b bytes.Buffer
-	b.WriteString("{\n  \"units\": [\n")
+	b.WriteString(configHead)
 	for i, u := range us {
-		mods := make([]string, len(u.Modules))
-		for j, m := range u.Modules {
-			mods[j] = jsonString(m)
-		}
-		fmt.Fprintf(&b, "    {\"path\": %s, \"mod_root\": %s, \"modules\": [%s], \"lang\": %s}",
-			jsonString(u.Path), jsonString(u.ModRoot), strings.Join(mods, ", "), jsonString(u.Lang))
+		b.WriteString(unitLine(u))
 		if i < len(us)-1 {
 			b.WriteByte(',')
 		}
 		b.WriteByte('\n')
 	}
-	b.WriteString("  ],\n  \"service_map\": {},\n  \"knowledge\": []\n}\n")
+	b.WriteString(configTail)
 	return b.Bytes()
+}
+
+// unitLine is a unit's line in the file, with no comma or newline.
+func unitLine(u Unit) string {
+	mods := make([]string, len(u.Modules))
+	for j, m := range u.Modules {
+		mods[j] = jsonString(m)
+	}
+	return fmt.Sprintf("    {\"path\": %s, \"mod_root\": %s, \"modules\": [%s], \"lang\": %s}",
+		jsonString(u.Path), jsonString(u.ModRoot), strings.Join(mods, ", "), jsonString(u.Lang))
 }
 
 // jsonString is s as a JSON string; a valid UTF-8 string always encodes.

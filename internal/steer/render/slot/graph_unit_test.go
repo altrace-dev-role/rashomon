@@ -238,11 +238,11 @@ func TestGU4_AKnowledgeLineStatesItsPolarityByKind(t *testing.T) {
 	}{
 		{"lesson with title and clause", KnowledgeFact{Kind: KnowledgeLesson, ID: "les:B227", Path: "internal/safe/guard.go",
 			Title: "closed a row by reading the dispatch sha, not the head", Clause: "a claim whose last read names a sha other than the head is unbacked", Source: "FAILURE-LEDGER.txt"},
-			"lesson B227 applies to 'internal/safe/guard.go': failure 'closed a row by reading the dispatch sha, not the head'; rule 'a claim whose last read names a sha other than the head is unbacked'; source 'FAILURE-LEDGER.txt'"},
+			"lesson B227 (declared in the repository's .rashomon folder) applies to 'internal/safe/guard.go': failure 'closed a row by reading the dispatch sha, not the head'; rule 'a claim whose last read names a sha other than the head is unbacked'; source 'FAILURE-LEDGER.txt'"},
 		{"lesson with title alone", KnowledgeFact{Kind: KnowledgeLesson, ID: "les:B228", Title: "ruled pacing on a cap the owner had raised"},
-			"lesson B228: failure 'ruled pacing on a cap the owner had raised'"},
+			"lesson B228 (declared in the repository's .rashomon folder): failure 'ruled pacing on a cap the owner had raised'"},
 		{"lesson with clause alone", KnowledgeFact{Kind: KnowledgeLesson, ID: "les:INC-212", Clause: "a session-lifetime change changes the purge predicate too"},
-			"lesson INC-212: rule 'a session-lifetime change changes the purge predicate too'"},
+			"lesson INC-212 (declared in the repository's .rashomon folder): rule 'a session-lifetime change changes the purge predicate too'"},
 		{"decision with title and clause", KnowledgeFact{Kind: KnowledgeDecision, ID: "dec:D100", Title: "the flush guard lives in the judge",
 			Clause: "the post step's flush guard lives in hook.judge and reads the store's sticky error"},
 			"decision D100: decided 'the post step's flush guard lives in hook.judge and reads the store's sticky error'"},
@@ -253,9 +253,9 @@ func TestGU4_AKnowledgeLineStatesItsPolarityByKind(t *testing.T) {
 			"requirement PF-HD1 applies to 'internal/ledger/ledger.go': owed 'History from day one; status partial; missing: AppendLabel has no writer'"},
 		{"requirement with title alone", KnowledgeFact{Kind: KnowledgeRequirement, ID: "req:PF-HD10", Title: "Storage bounds and quarantine"},
 			"requirement PF-HD10: owed 'Storage bounds and quarantine'"},
-		{"nothing to state", KnowledgeFact{Kind: KnowledgeLesson, ID: "les:B229", Path: "a.go"}, "lesson B229 applies to 'a.go'"},
+		{"nothing to state", KnowledgeFact{Kind: KnowledgeLesson, ID: "les:B229", Path: "a.go"}, "lesson B229 (declared in the repository's .rashomon folder) applies to 'a.go'"},
 		{"title fails the length check", KnowledgeFact{Kind: KnowledgeLesson, ID: "les:B230", Title: Approved(strings.Repeat("x", 161)), Clause: "the rule"},
-			"lesson B230: rule 'the rule'"},
+			"lesson B230 (declared in the repository's .rashomon folder): rule 'the rule'"},
 		{"title holds a URL", KnowledgeFact{Kind: KnowledgeDecision, ID: "dec:D102", Title: "see https://example.com/x", Clause: "the design"},
 			"decision D102: decided 'the design'"},
 	} {
@@ -281,7 +281,7 @@ func TestGU4_AKnowledgeLineStatesItsPolarityByKind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Bind(record): %v", err)
 	}
-	if want := "lesson B227 applies to a file on record: failure 'closed a row by reading the dispatch sha, not the head'; rule 'a claim whose last read names a sha other than the head is unbacked'; source on record"; rv.Text() != want {
+	if want := "lesson B227 (declared in the repository's .rashomon folder) applies to a file on record: failure 'closed a row by reading the dispatch sha, not the head'; rule 'a claim whose last read names a sha other than the head is unbacked'; source on record"; rv.Text() != want {
 		t.Errorf("record text\n got %q\nwant %q", rv.Text(), want)
 	}
 	if _, err := Bind(GraphLine{keyed: true, know: &KnowledgeFact{Kind: KnowledgeLesson, ID: "les:B230", Title: Approved(strings.Repeat("x", 161))}}); err == nil {

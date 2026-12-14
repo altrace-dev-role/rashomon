@@ -5,11 +5,13 @@
 # quotes with its file; a declared or learned one a turn left unrun after
 # its edit is the next prompt's note, once per turn end (W5).
 G = "internal/gateinfer/gateinfer.go"
+GR = "internal/gateinfer/read.go"
 D = "internal/verify/declared.go"
 E = "internal/verify/evaluate.go"
 S = "internal/verify/stop.go"
 O = "internal/verify/obligations.go"
 V = "internal/recap/value.go"
+VG = "internal/recap/gateset.go"
 B = "internal/brief/brief.go"
 C = "cmd/rashomon/gateinfer_stop.go"
 R = "cmd/rashomon/recap_stop.go"
@@ -21,7 +23,8 @@ Q = "internal/recap/state.go"
 
 # gateinfer: the order, the grammar and the bounds.
 m("GI-1 the CI is not read first", G,
-  "\tif in, ok := fromCI(root); ok {\n", "\tif in, ok := fromCI(root); false && ok {\n", "TestGI1_CIFirst")
+  "\tin, ok, held := fromCI(root)\n\tif ok {\n", "\tin, ok, held := fromCI(root)\n\tif false && ok {\n",
+  "TestGI1_CIFirst")
 m("GI-1 a pipe is read as a test command", G,
   "case strings.ContainsRune(\"&|<>()`\", c)", "case strings.ContainsRune(\"&<>()`\", c)", "TestGI1_CILinesReadByAClosedGrammar|TestGI1_CIFirst")
 m("GI-1 a cd outside the checkout is followed", G,
@@ -35,9 +38,9 @@ m("GI-1 a Makefile variable named test is a target", G,
 m("GI-1 pytest's own config is a convention", G,
   "{file: \"pytest.ini\", argv: []string{\"pytest\"}, declared: true},", "{file: \"pytest.ini\", argv: []string{\"pytest\"}},",
   "TestGI1_DeclaredOnlyWhereTheProjectSaysSo")
-m("GI-1 a line's buffer grows past MaxLine", G,
+m("GI-1 a line's buffer grows past MaxLine", GR,
   "sc.Buffer(make([]byte, 0, 4<<10), MaxLine)", "sc.Buffer(make([]byte, 0, 4<<10), MaxRead)", "TestGI1_BoundedReadsMakeOversizedFilesUnknown")
-m("GI-1 a JSON manifest is read whole", G,
+m("GI-1 a JSON manifest is read whole", GR,
   "\tb, err := io.ReadAll(io.LimitReader(f, MaxJSON+1))\n\treturn b, err == nil && len(b) <= MaxJSON\n",
   "\tb, err := io.ReadAll(io.LimitReader(f, MaxRead))\n\treturn b, err == nil\n", "TestGI1_BoundedReadsMakeOversizedFilesUnknown")
 
@@ -64,27 +67,27 @@ m("GI-1 the inferred gate's rows read unknown", O,
   "\tcase sourceLearned, SourceInferred:\n", "\tcase sourceLearned:\n", "TestGI1o_")
 
 # recap: the line.
-m("GI-1 the inferred gate is not labelled", V,
+m("GI-1 the inferred gate is not labelled", VG,
   "\t\tn += inferredLabel\n", "", "TestGI1r_|TestGI1a_")
 m("GI-1 no run names no inferred gate", V,
   "\tcase g != nil && g.Source == verify.SourceInferred:\n", "\tcase false:\n", "TestGI1r_|TestGI1a_")
-m("GI-1 the label pushes the line past 80 columns", V,
-  "&& g.Trust == verify.SourceInferred && !t.short {", "&& g.Trust == verify.SourceInferred {", "TestGI1r_")
+m("GI-1 the label pushes the line past 80 columns", VG,
+  "&& g.Trust == verify.SourceInferred && (!t.short || g.State == verify.Green && !g.PassNotCounted()) {", "&& g.Trust == verify.SourceInferred {", "TestGI1r_")
 
 # brief and cmd: the wiring.
 m("GI-1 the brief never infers", B,
-  "\t\tif in, ok := gateinfer.Infer(root); ok {\n", "\t\tif in, ok := gateinfer.Infer(root); false && ok {\n", "TestGI1b_")
+  "\tif in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {\n", "\tif in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); false && ok {\n", "TestGI1b_")
 m("GI-1 a spec test gate does not win", C,
   "if root == \"\" || sp != nil && slices.ContainsFunc(sp.Gates", "if root == \"\" || false && sp != nil && slices.ContainsFunc(sp.Gates",
   "TestGI1c_")
 m("GI-1 the index's test family is not seen", C,
   "\t\tg.Learned = slices.ContainsFunc(idx.Entries", "\t\t_ = slices.ContainsFunc(idx.Entries", "TestGI1c_|TestGI1a2_")
 m("GI-1 the replay builds what the checkpoint never had", C,
-  "required != nil && !ok {", "false && required != nil && !ok {", "TestGI1c_")
+  "\tif !g.Pending {\n\t\treturn nil, false\n", "\tif false {\n\t\treturn nil, false\n", "TestGI1c_")
 m("GI-1 the Stop is not wired", R,
   "\tin.Inferred = inferredGate(key, sp, idx)\n", "", "TestGI1a_")
 m("GI-1 the replay is not wired", L,
-  "\t\tin.Inferred = replayInferred(root, r.Spec, idx, in.Required)\n", "", "TestGI1l_")
+  "\t\tin.Inferred = inf\n", "", "TestGI1l_")
 
 # W5: the next prompt's note, what the Stop owes, recap.json and the wiring.
 m("GI-1 a convention alone is owed", N,

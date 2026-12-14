@@ -40,13 +40,13 @@ func TestGI1c_TheStopInfersWhileNoSpecDeclaresATestGate(t *testing.T) {
 	if g = inferredGate(t.TempDir(), nil, nil); g != nil {
 		t.Errorf("nothing to infer: %+v, want none", g)
 	}
-	if g = replayInferred(root, nil, nil, map[string]bool{"r:go@l": true}); g != nil {
+	if g, _ = replayInferred(root, nil, nil, map[string]bool{"r:go@l": true}); g != nil {
 		t.Errorf("replay of a checkpoint that named no inferred gate: %+v, want none", g)
 	}
-	if g = replayInferred(root, nil, nil, map[string]bool{verify.InferredGateID: true}); g == nil {
+	if g, _ = replayInferred(root, nil, nil, map[string]bool{verify.InferredGateID: true}); g == nil {
 		t.Error("replay of a checkpoint that named the inferred gate: none, want it")
 	}
-	if g = replayInferred(root, nil, nil, nil); g == nil {
+	if g, _ = replayInferred(root, nil, nil, nil); g == nil {
 		t.Error("replay with no checkpoint: none, want the Stop's rule")
 	}
 }

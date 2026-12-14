@@ -18,7 +18,7 @@ m("BGO-2 any edit opens the window", VS,
 m("BGO-2 a line run forgets its background launch", VD,
   "wrapper: wrapper, background: e.Backgrounded})", "wrapper: wrapper})", "TestBGO2a_|TestBGO2c_")
 m("BGO-2 a background wrapper reads unread", VD,
-  "\t\tif unread.background {\n", "\t\tif false {\n", "TestBGO2a_|TestBGO2c_|TestWR1_AnUnreadWrapperAfterTheLastEditIsUnknown")
+  "\t\tcase unread.background:\n", "\t\tcase false:\n", "TestBGO2a_|TestBGO2c_|TestWR1_AnUnreadWrapperAfterTheLastEditIsUnknown")
 m("BGO-2 the window opens at an off-turn project's edit", VC,
   "if g := &snap.Gates[i]; !g.offTurn && !slices.Contains(roots, g.root) {",
   "if g := &snap.Gates[i]; !slices.Contains(roots, g.root) {", "TestBGO2e_")

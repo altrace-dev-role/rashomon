@@ -162,14 +162,22 @@ type GateFact struct {
 	PartialRuns  int
 	// OutcomeFrom is OutcomeFromOutput where the run the fact rests on had its
 	// outcome read from its output because a pipe hid the exit status (the
-	// last run for a regression, the green run for a stale gate), else "".
-	// One closed word, carried to the steer line and the note's text (D229).
+	// last run for a regression, the green run for a stale gate), or, for a
+	// regression, because the call was interrupted and its exit status says
+	// the stop (RedInterrupted), else "". One closed word, carried to the
+	// steer line and the note's text (D229).
 	OutcomeFrom OutcomeFrom
 	// RedWrapped and GreenWrapped say the last run, and the green run, were
 	// read from the output of a command that ran the gate inside it
 	// (WRAPPER-RUN1): the note's row says so (WRAPPER-RED-STEP1). They choose
 	// the row and are stored nowhere; the line keeps OutcomeFrom.
 	RedWrapped, GreenWrapped bool
+	// RedInterrupted says the last run was a call that was interrupted and
+	// whose output kept a failing summary (interruptedRed, T88): the note's
+	// row says the call was interrupted and names no exit status. It chooses
+	// the row and is stored nowhere; the line keeps OutcomeFrom, which the
+	// producer sets beside it.
+	RedInterrupted bool
 }
 
 // OutcomeFrom is the closed provenance word of a fact: OutcomeFromOutput or

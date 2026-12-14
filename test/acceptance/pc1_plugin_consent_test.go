@@ -253,8 +253,15 @@ func TestPC1_OnlyAPluginEnableIsConsent(t *testing.T) {
 			if got, want := recs[1]["scope_version"], float64(disclose.ScopeVersion); got != want {
 				t.Errorf("%s carries scope_version %v; want this build's, %v", tc.via, got, want)
 			}
-			if got, want := recs[1]["text_sha256"], sha256Hex([]byte(disclose.PluginDescription)); got != want {
-				t.Errorf("%s carries text_sha256 %v; want the hash of disclose.PluginDescription, %s", tc.via, got, want)
+			// A plugin enable hashes the description; an upgrade notice hashes
+			// the update block it shows (screen 20, ruling 52), here the block a
+			// store on the prior record's screen 4 is owed.
+			want, of := sha256Hex([]byte(disclose.PluginDescription)), "disclose.PluginDescription"
+			if tc.via == "upgrade_notice" {
+				want, of = sha256Hex([]byte(strings.Join(disclose.UpdateLines(4), "\n"))), "the update block owed at screen 4"
+			}
+			if got := recs[1]["text_sha256"]; got != want {
+				t.Errorf("%s carries text_sha256 %v; want the hash of %s, %s", tc.via, got, of, want)
 			}
 			if !strings.HasPrefix(string(e.consentBytes()), tc.prior) {
 				t.Error("the plugin's consent rewrote the record before its own")

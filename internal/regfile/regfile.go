@@ -44,7 +44,7 @@ func Open(path string) (*os.File, error) {
 // ReadCapped sizes its buffer from the same fstat; Open and ReadCapped share
 // the one check.
 func openRegular(path string) (*os.File, fs.FileInfo, error) {
-	f, fi, err := openNonblocking(path)
+	f, fi, err := openNonblocking(path, 0)
 	if err == nil && !fi.Mode().IsRegular() {
 		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
 	}
@@ -58,7 +58,7 @@ func openRegular(path string) (*os.File, fs.FileInfo, error) {
 // directory cannot hold it; anything but a directory is closed and refused
 // with a *fs.PathError wrapping ErrNotDir.
 func OpenDir(path string) (*os.File, error) {
-	f, fi, err := openNonblocking(path)
+	f, fi, err := openNonblocking(path, 0)
 	if err == nil && !fi.IsDir() {
 		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotDir}
 	}
@@ -106,11 +106,12 @@ func (e *OverCapError) Is(target error) bool { return target == ErrOverCap }
 // named pipe at the far end is refused as not regular. pgraph is its own
 // module and cannot import this one; its form of the same reader
 // (pgraph/cmd/pgraph/readcapped.go, readCapped) refuses any link, for its
-// vouch read. A change to one is a change to both.
+// vouch read. A change to one is a change to both. ReadNoLink is that form
+// in this module, with O_NOFOLLOW added, and changes with them.
 //
 // Cost: Open's open and fstat; each Read is one read of the file.
 func OpenCapped(path string, max int64) (io.ReadCloser, error) {
-	f, fi, err := openNonblocking(path)
+	f, fi, err := openNonblocking(path, 0)
 	switch {
 	case err != nil:
 	case !fi.Mode().IsRegular():
@@ -218,11 +219,12 @@ func (c *capped) over() error {
 
 func (c *capped) Close() error { return c.f.Close() }
 
-// openNonblocking is the one open Open, OpenDir and OpenCapped share,
-// O_RDONLY and O_NONBLOCK, and the mode of the descriptor it opened; the
-// package's read call sites stay one (TRU-23 counts them).
-func openNonblocking(path string) (*os.File, fs.FileInfo, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+// openNonblocking is the one open Open, OpenDir, OpenCapped and ReadNoLink
+// share, O_RDONLY and O_NONBLOCK with extra, and the mode of the descriptor
+// it opened; extra is 0 but for ReadNoLink's oNoFollow. The package's read
+// call sites stay one (TRU-23 counts them).
+func openNonblocking(path string, extra int) (*os.File, fs.FileInfo, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|extra, 0)
 	if err != nil {
 		return nil, nil, err
 	}

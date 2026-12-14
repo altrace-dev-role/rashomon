@@ -9,7 +9,17 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/treestate"
 )
+
+// forgetTables has st's forget remove each forgotten call's tables of the
+// check by file state, both roles (store.ForgetTablesWith).
+func forgetTables(st *store.Store) {
+	key := st.Key()
+	st.ForgetTablesWith(func(id string) []string {
+		return []string{treestate.FileName(key, treestate.RoleRun, id), treestate.FileName(key, treestate.RolePre, id)}
+	})
+}
 
 // cmdForget evicts records at one end of the store's timeline.
 //
@@ -78,6 +88,7 @@ func cmdForget(args []string, stdout io.Writer) error {
 	// failure before any run was touched -- store.ErrForgetIncomplete is not
 	// how that one is marked -- must not be followed by a line claiming
 	// otherwise, the same as forgetHost already does.
+	forgetTables(st)
 	gaps, forgetErr := st.ForgetWindow(from, to, time.Now())
 	if forgetErr != nil && !errors.Is(forgetErr, store.ErrForgetIncomplete) {
 		return forgetErr

@@ -25,7 +25,7 @@ import (
 var signedMAC = regexp.MustCompile(`,"mac":"[0-9a-f]{64}"}\n$`)
 
 // unsignedLine is the verb's report of a bindings file it did not sign.
-const unsignedLine = "spec-trust.json does not carry this store's MAC, so it trusts nothing: something other than rashomon spec trust wrote it\n"
+const unsignedLine = "spec-trust.json does not carry this store's MAC, so it trusts nothing\n"
 
 // readKey is the store's trust key, failing the test unless it is 32 bytes
 // at mode 0600.

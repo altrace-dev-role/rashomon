@@ -28,7 +28,7 @@ m("LANG-REG1c a method's node says symkind func", pylite,
   '\t\t\tkind = "method"\n', '\t\t\tkind = "func"\n',
   "TestLANGREG1_AMethodIsKeyedByItsClass")
 m("LANG-REG1c a class ends at the close of bases that span lines", scan,
-  "len(m[0])-1); ok {\n\t\t\t\t\ti = end\n", "len(m[0])-1); ok {\n\t\t\t\t\t_ = end\n",
+  "\t\t\t\tcd.bases, i = bases, end\n", "\t\t\t\tcd.bases, _ = bases, end\n",
   "TestLANGREG1_AMethodIsKeyedByItsClass")
 
 m("LANG-REG1c a self call is left unresolved", names,
@@ -38,9 +38,9 @@ m("LANG-REG1c a self call is looked up in the outermost class", names,
   'strings.LastIndex(c.caller, ".")', 'strings.Index(c.caller, ".")',
   "TestLANGREG1_ASelfCallResolvesInItsOwnClass")
 m("LANG-REG1c a self call its class does not define falls back to the module's defs", names,
-  '\t\t\tid, found := byKey[c.caller[:dot]+"."+name]\n\t\t\treturn id, found\n',
-  '\t\t\tif id, found := byKey[c.caller[:dot]+"."+name]; found {\n\t\t\t\treturn id, found\n'
-  '\t\t\t}\n\t\t\treturn r.callee(name, local, imports)\n',
+  '\t\t\treturn x.past(cls, name)\n',
+  '\t\t\tif id, found := r.callee(from, name, local, imports); found {\n'
+  '\t\t\t\treturn []graph.ID{id}, false\n\t\t\t}\n\t\t\treturn x.past(cls, name)\n',
   "TestLANGREG1_ASelfCallResolvesInItsOwnClass")
 m("LANG-REG1c a cls call is no self call", names,
   '[]string{"self.", "cls."}', '[]string{"self."}',
@@ -63,6 +63,8 @@ m("LANG-REG1c a call of an imported CapWords name is keyed a function", pylite,
   "\tif capWords(attr) {\n", "\tif false {\n",
   "TestLANGREG1_ACapWordsNameGuessesAClass")
 
+# The anchor ends at the version's opening quote, so a bump of provVersion
+# leaves it standing; the break comments the real value out.
 m("LANG-REG1c the reader stays pylite/1", pylite,
-  '\tprovVersion   = "4"\n', '\tprovVersion   = "1"\n',
+  '\tprovVersion   = "', '\tprovVersion   = "1" // was "',
   "TestLANGREG1_TheReaderIsPyliteThree")

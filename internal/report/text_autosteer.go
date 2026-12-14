@@ -52,10 +52,30 @@ func writeStory(b *bytes.Buffer, sess Session) {
 		fmt.Fprintf(b, "    last Stop: not read; `rashomon report --session %s` reads it\n", pasteArg(sess.SessionID))
 	case a.Stop == nil:
 		fmt.Fprintln(b, "    last Stop: none recorded for this session")
+	case a.Stop.From == StopFromUnrebuilt || a.Stop.From == StopFromOlder:
+		// Not the Stop's line: say why, then the line read now on its own
+		// row, as beside a rebuilt line (card RC-8).
+		why := "this build cannot rebuild the line it printed"
+		if a.Stop.From == StopFromOlder {
+			why = "the record keeps no readings for that Stop"
+		}
+		fmt.Fprintf(b, "    last Stop: call %d; %s\n", a.Stop.Seq, why)
+		now := a.Stop.ReadNow
+		if now == "" {
+			now = "no state line"
+		}
+		fmt.Fprintf(b, "    read now, not at the Stop: %s\n", now)
 	case a.Stop.Sentence == "":
 		fmt.Fprintf(b, "    last Stop: call %d; it printed no state line\n", a.Stop.Seq)
 	default:
-		fmt.Fprintf(b, "    last Stop: %s (call %d)\n", a.Stop.Sentence, a.Stop.Seq)
+		at := ""
+		if a.Stop.From == StopFromStopNewer {
+			at = "; rebuilt by a newer rashomon"
+		}
+		fmt.Fprintf(b, "    last Stop: %s (call %d%s)\n", a.Stop.Sentence, a.Stop.Seq, at)
+		if a.Stop.ReadNow != "" {
+			fmt.Fprintf(b, "    read now, not at the Stop: %s\n", a.Stop.ReadNow)
+		}
 	}
 	fmt.Fprintf(b, "    record: %d executions; %s\n", sess.Executions.Recorded, callOutcomes(sess))
 	if a != nil && a.Stop != nil {
@@ -65,6 +85,20 @@ func writeStory(b *bytes.Buffer, sess Session) {
 			fmt.Fprintf(b, "    autosteer: %s\n", a.Clause)
 		}
 		fmt.Fprintf(b, "    gates: %s\n", storyGates(a.Gates))
+		var said []string
+		for _, g := range a.Gates {
+			if g.FileCheck != "" && !slices.Contains(said, g.FileCheck) {
+				said = append(said, g.FileCheck)
+				fmt.Fprintf(b, "    file check: %s\n", g.FileCheck)
+			}
+		}
+		// The git-ignored files after the folders: they decide nothing.
+		for _, g := range a.Gates {
+			if g.GitIgnoredChanges != "" && !slices.Contains(said, g.GitIgnoredChanges) {
+				said = append(said, g.GitIgnoredChanges)
+				fmt.Fprintf(b, "    file check: %s\n", g.GitIgnoredChanges)
+			}
+		}
 	}
 	if sf := sess.SilentFailures; sf.Fires {
 		fmt.Fprintf(b, "    account: the final message uses none of the %d failure words, and %d call%s failed\n",
@@ -341,7 +375,11 @@ func writeFindings(b *bytes.Buffer, fs []AutosteerFinding) {
 }
 
 // findingText is one finding: its title and seq, the gate it names, and
-// whether a green run of that gate came after it.
+// whether a green run of that gate came after it. An open finding whose gate
+// was green after it says why that run did not settle it, by its cause
+// (recap's CauseHeld and CauseStale; report does not import recap), naming
+// the run's call, never "that" (the PM's note dq, item 1); any other open
+// finding keeps the words for no green run after it.
 func findingText(f AutosteerFinding) string {
 	s := f.Title + " at #" + strconv.FormatInt(f.Seq, 10)
 	if f.Gate != "" {
@@ -351,6 +389,15 @@ func findingText(f AutosteerFinding) string {
 	case "resolved":
 		return s + ", resolved by #" + strconv.FormatInt(f.ResolvedBy, 10) + " green"
 	case "open":
+		if f.GreenSeq > 0 {
+			green := strconv.FormatInt(f.GreenSeq, 10)
+			switch f.Cause {
+			case "held":
+				return s + ", not resolved: green at #" + green + ", but a call may have written files after #" + green
+			case "stale":
+				return s + ", not resolved: green at #" + green + ", but files changed after #" + green
+			}
+		}
 		return s + ", not resolved: no green run of it after"
 	}
 	return s + ", no gate named, so no run settles it"
@@ -434,16 +481,16 @@ func lessonsText(a *Autosteer) string {
 	if a.Lessons.Proposed > 0 {
 		s = fmt.Sprintf("%d approved, %d proposed by learn import, %d demoted (this project)", a.Lessons.Approved, a.Lessons.Proposed, a.Lessons.Demoted)
 	}
-	var fired []int64
-	for _, n := range a.Delivered {
-		if n.Pattern == "learned-fact" {
-			fired = append(fired, n.Seq)
-		}
+	// The overview's reader (lessonsSent): distinct learned lessons, or the
+	// notes that carried one where a note names none, so the two forms agree.
+	fired, notes, unnamed, _ := lessonsSent(a)
+	if unnamed {
+		fired = notes
 	}
-	if len(fired) == 0 {
+	if fired == 0 {
 		return s + "; none fired this session"
 	}
-	return s + fmt.Sprintf("; %d fired this session", len(fired))
+	return s + fmt.Sprintf("; %d fired this session", fired)
 }
 
 // unknownText is what the record cannot settle: masked runs with their calls

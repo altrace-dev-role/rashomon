@@ -60,6 +60,35 @@ func TestDG2b_ALearnedGateStillNeedsTheIndex(t *testing.T) {
 	}
 }
 
+// TestDG2b_AnotherRepositorysLearnedGateStillNeedsTheIndex (D164, P2): the
+// case above has every call in /repo, where retractPrior (T45) takes the
+// fail-closed prior off a learned row at a root a declared required gate
+// owes, so the row is no longer required when staleEvidence reads it and the
+// learned filter there never decides. A row of another repository keeps the
+// prior whatever stands at /repo (otherRoot), so here the session ran its go
+// test and made its edit in /other, and the turn's spec, read at /repo,
+// declares a required gate nothing has run. With no index the learned row
+// raises nothing. The control is the same record under an index that
+// requires the row's family: it raises the one nudge, so the record is one a
+// learned row stales in, and the silence is the filter's.
+func TestDG2b_AnotherRepositorysLearnedGateStillNeedsTheIndex(t *testing.T) {
+	r := snRun(t, gateCall(2, "rt", store.ExecOK), edit(3, "internal/a.go"))
+	for i := range r.Declarations {
+		r.Declarations[i].Project = strp("/other")
+	}
+	sp := dgSpec(spec.Trusted, dgGate("lint", "golangci-lint", "run"))
+	stale := func(idx *ProjectIndex) int {
+		view := SteerAt(r, idx, sp, dgKey, "/repo", callPoint(t, r, 3), snNow, snEvent, "t3")
+		return len(staleFindings(view))
+	}
+	if got := stale(snIndex(2, "r:rt@d:repo")); got != 1 {
+		t.Fatalf("control, an index that requires the family: %d stale-evidence findings, want 1", got)
+	}
+	if got := stale(nil); got != 0 {
+		t.Errorf("no index: %d stale-evidence findings, want 0 (a learned row raises under the index alone, D164)", got)
+	}
+}
+
 // TestDG2c_DeclaresRequired: DeclaresRequired reads the spec the way
 // declaredGates does, with no key.
 func TestDG2c_DeclaresRequired(t *testing.T) {

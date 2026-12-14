@@ -168,6 +168,29 @@ func quoteJSON(s string) string {
 	return string(b)
 }
 
+// pgraphParagraph is the full screen's paragraph on the plugin's pgraph
+// hook, found by its opening, which no other paragraph shares; a paragraph
+// that names .pgraph is not enough, for screen 20's steer paragraph names
+// it too ("pgraph only under .pgraph"). Not one paragraph is a failure.
+func pgraphParagraph(t *testing.T) string {
+	t.Helper()
+	inv, err := disclose.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const opening = "With the plugin, in a Git repository"
+	var found []string
+	for _, p := range inv.Paragraphs {
+		if strings.HasPrefix(p.Text, opening) {
+			found = append(found, p.Text)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d paragraphs of the full screen open %q; want 1", len(found), opening)
+	}
+	return found[0]
+}
+
 // TestPW1b_TheWriterIsDisclosedWhereThePersonConsents: enabling the plugin
 // is the plugin route's consent (PLUGIN-CONSENT1), so its description says
 // pgraph runs and what it writes in the repository, and the full screen has
@@ -180,16 +203,7 @@ func TestPW1b_TheWriterIsDisclosedWhereThePersonConsents(t *testing.T) {
 			t.Errorf("the plugin description does not say %q", w)
 		}
 	}
-	inv, err := disclose.Default()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var text string
-	for _, p := range inv.Paragraphs {
-		if strings.Contains(p.Text, ".pgraph") {
-			text = p.Text
-		}
-	}
+	text := pgraphParagraph(t)
 	for _, w := range []string{"in the background", "finishes a reply", "session start", "go tool offline",
 		".gitignore", "Deleting .pgraph forgets", "watch route runs no such hook"} {
 		if !strings.Contains(text, w) {

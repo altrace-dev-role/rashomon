@@ -182,7 +182,8 @@ func symbolFacts(syms []Symbol, n int) slot.SymbolFacts {
 	shown, more := listed(syms, n)
 	items := make([]slot.SymbolFact, len(shown))
 	for i, s := range shown {
-		items[i] = slot.SymbolFact{Name: s.Name, Dir: slot.Path(s.Dir), Callers: s.Callers, Packages: s.Packages}
+		items[i] = slot.SymbolFact{Name: s.Name, Dir: slot.Path(s.Dir), Callers: s.Callers, Packages: s.Packages,
+			Inclusive: s.FanIn.Inclusive, InclusiveKnown: s.FanIn.InclusiveKnown && !s.FanIn.Truncated}
 	}
 	return slot.NewSymbolFacts(items, more)
 }

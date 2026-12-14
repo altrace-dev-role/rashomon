@@ -9,16 +9,19 @@ import (
 // TestRP2zm_RedactDigestsAGateIdEverywhereItReaches (census g3 W1, STEP-15): a
 // trusted spec's gate id is a hostname-shaped word, and besides the autosteer
 // gate name and Stop sentence it reaches a finding's gate slot, a check's gate
-// key and its reason, and the knowledge block's gate keys. Under --redact none
-// of them carries it and the words around it stay; the original report keeps
-// it. Break: skip any one field's digest (the RP-2 mutants name each).
+// key and its reason, the knowledge block's gate keys, and a gate's
+// git-ignored line, quoted as the gate and bare in a file's name. Under
+// --redact none of them carries it and the words around it stay, but for the
+// sentence and that line, digested whole; the original report keeps it.
+// Break: skip any one field's digest (the RP-2 mutants name each).
 func TestRP2zm_RedactDigestsAGateIdEverywhereItReaches(t *testing.T) {
 	const id = "a.example.com"
 	gate := "spec:" + id
+	ignored := "1 git-ignored file changed after '" + id + "' passed (call 6): logs/" + id + ".log"
 	rep := &Report{Sessions: []Session{{SessionID: "s1",
 		Autosteer: &Autosteer{
 			Stop:     &AutosteerStop{Seq: 6, Row: "verified", Sentence: "verified - '" + id + "' passed"},
-			Gates:    []AutosteerGate{{Name: "'" + id + "'", Kind: "test", State: "green"}},
+			Gates:    []AutosteerGate{{Name: "'" + id + "'", Kind: "test", State: "green", GitIgnoredChanges: ignored}},
 			Findings: []AutosteerFinding{{ID: "n1", Pattern: "stale_evidence", Title: "stale", Gate: id, State: "open"}},
 			Checks: []AutosteerCheck{{Kind: "real_data_run", State: "unmet", Gate: gate,
 				Reason: "no green run of " + gate + " since the last edit"},
@@ -49,8 +52,11 @@ func TestRP2zm_RedactDigestsAGateIdEverywhereItReaches(t *testing.T) {
 	if a.Findings[0].Pattern != "stale_evidence" || a.Findings[0].Gate == "" {
 		t.Errorf("a closed word changed or the gate was dropped: %+v", a.Findings[0])
 	}
+	if line := a.Gates[0].GitIgnoredChanges; line == "" || line == ignored {
+		t.Errorf("the git-ignored line was dropped or kept as is: %q", line)
+	}
 	orig, _ := json.Marshal(rep)
-	if strings.Count(string(orig), id) != 6 {
+	if strings.Count(string(orig), id) != 8 {
 		t.Errorf("the original report lost the id: %s", orig)
 	}
 }

@@ -7,7 +7,7 @@
 G = "internal/hook/gateoutput.go"
 P = "internal/hook/post.go"
 m("GO-1 the buffer is sized by the spans alone", G,
-  "make([]byte, 0, min(n, gateout.MaxScanBytes))", "make([]byte, 0, n)", "TestGO1d_OverCapIsUnreadTooLarge")
+  "program, make([]byte, 0, min(n, gateout.MaxScanBytes))", "program, make([]byte, 0, n)", "TestGO1d_OverCapIsUnreadTooLarge")
 m("GO-1 every call's output is read", P,
   "\tif shape.GateRun(s.RunnerDigest, s.StatusMasked, s.VerbClass) {\n", "\tif true {\n",
   "TestGO1c_NonGateCallHasNoGateOutput")
@@ -25,7 +25,7 @@ m("GO-1 gateout's tables are compiled at init", "internal/gateout/tables.go",
 # capture starts, on the post's own clock, and a read at the budget's last
 # instant still classifies.
 m("GO-1 a gate run's output is read past the budget", G,
-  "\tif now().After(deadline) {\n\t\treturn unread(unreadBudget)\n", "\tif false {\n\t\treturn unread(unreadBudget)\n",
+  "\tif now().After(deadline) {\n\t\treturn unread(unreadBudget), gateout.Stated{}\n", "\tif false {\n\t\treturn unread(unreadBudget), gateout.Stated{}\n",
   "TestGO1i_TheReadStopsAtTheBudget")
 m("GO-1 a printed status is read past the budget", G,
   "\tif now().After(deadline) {\n\t\treturn store.GateOutput{}, false\n", "\tif false {\n\t\treturn store.GateOutput{}, false\n",
@@ -34,5 +34,5 @@ m("GO-1 the budget is widened", G,
   "const gateOutputBudget = 50 * time.Millisecond\n", "const gateOutputBudget = 51 * time.Millisecond\n",
   "TestGO1i_TheReadStopsAtTheBudget")
 m("GO-1 the budget's last instant is unread", G,
-  "\tif now().After(deadline) {\n\t\treturn unread(unreadBudget)\n", "\tif !now().Before(deadline) {\n\t\treturn unread(unreadBudget)\n",
+  "\tif now().After(deadline) {\n\t\treturn unread(unreadBudget), gateout.Stated{}\n", "\tif !now().Before(deadline) {\n\t\treturn unread(unreadBudget), gateout.Stated{}\n",
   "TestGO1i_TheReadStopsAtTheBudget")

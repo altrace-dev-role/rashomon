@@ -35,7 +35,7 @@ func TestLA1_TheLaunchBitIsOmittedWhenFalse(t *testing.T) {
 	if LaunchSchemaVersion != 10 {
 		t.Errorf("LaunchSchemaVersion %d: the bit landed at 10", LaunchSchemaVersion)
 	}
-	if CallSchemaVersion != LaunchSchemaVersion {
-		t.Errorf("CallSchemaVersion %d: the writer stamps the bit's version, %d", CallSchemaVersion, LaunchSchemaVersion)
+	if CallSchemaVersion < LaunchSchemaVersion {
+		t.Errorf("CallSchemaVersion %d: the writer stamps the bit's version or a later one, %d", CallSchemaVersion, LaunchSchemaVersion)
 	}
 }

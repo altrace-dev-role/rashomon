@@ -27,6 +27,8 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/gateinfer"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/seed"
 	"github.com/altrace-dev-role/rashomon/internal/settings"
@@ -91,11 +93,13 @@ type Fact struct {
 // Brief is a project's facts, one per kind, and the root they were read at,
 // with what the facts were read from as fields, for a reader that cannot take
 // a fact's text as it stands (PREFLIGHT1 renders its own): the instruction
-// files and manifests found, as paths relative to the root (a file outside
-// it, the user's CLAUDE.md, as its own path), go.mod's module ("" for none),
-// and the packages walk's count of directories with Go files, whether it was
-// capped, and those directories relative to the root, sorted; the walk's cap
-// bounds them.
+// files and the closed list's manifests found, as paths relative to the root
+// (a file outside it, the user's CLAUDE.md, as its own path), go.mod's module
+// ("" for none), and the packages walk's count of directories with Go files,
+// whether it was capped, and those directories relative to the root, sorted;
+// the walk's cap bounds them. The count is the language go.mod turns on, 0
+// and not capped where it is not counted; another language's count is in the
+// packages line alone.
 type Brief struct {
 	Root         string
 	Facts        []Fact
@@ -128,18 +132,19 @@ type Pointer struct {
 // manifests, its test command (the spec's declared test gate, else what the
 // project index under storeRoot has seen; "" reads no index), the spec sp
 // (nil for none), whether the trust bindings under storeRoot are unsigned,
-// the spec's task, and its Go package directories. It reads names, sizes and
+// the spec's task, and, for each language of reg (the caller's, not nil)
+// whose manifest is at the root, its directories. It reads names, sizes and
 // go.mod's module line; it never reads an instruction file's content. The
 // verify line names the report command report points at.
-func Build(root, storeRoot string, report Pointer, sp *spec.Compiled) Brief {
+func Build(root, storeRoot string, report Pointer, sp *spec.Compiled, reg *lang.Registry) Brief {
 	b := Brief{Root: root}
 	if storeRoot != "" {
 		// Read once, for the tests line and for the previous session's pointer.
 		b.Index, _ = verify.ReadIndex(verify.IndexPath(storeRoot, root))
 	}
 	instructions := b.instructionsFact()
-	build := b.buildFact()
-	packages := b.packagesFact()
+	build, found := b.buildFact(reg)
+	packages := b.packagesFact(reg, found)
 	b.Facts = []Fact{instructions, build, testsFact(root, storeRoot, b.Index, sp), specFact(root, sp)}
 	if f, ok := trustFact(storeRoot, sp); ok {
 		b.Facts = append(b.Facts, f)
@@ -387,10 +392,21 @@ func (b *Brief) instructionsFact() Fact {
 }
 
 // buildFact names each manifest of the closed list present at the root, and
-// go.mod's module.
-func (b *Brief) buildFact() Fact {
-	var names, paths []string
-	for _, m := range manifests {
+// go.mod's module, then each manifest a language of reg names that the
+// closed list lacks, in reg's order, so the line names every manifest that
+// turns a count on (packagesFact). It returns the names of all it found;
+// b.Manifests holds the closed list's alone.
+func (b *Brief) buildFact(reg *lang.Registry) (Fact, []string) {
+	all := slices.Clip(manifests)
+	for _, i := range reg.Inferrers() {
+		for _, m := range i.Manifests() {
+			if !slices.Contains(all, m) {
+				all = append(all, m)
+			}
+		}
+	}
+	var names, paths, found []string
+	for k, m := range all {
 		p := filepath.Join(b.Root, m)
 		fi, err := os.Lstat(p)
 		if err != nil || fi.IsDir() {
@@ -409,13 +425,16 @@ func (b *Brief) buildFact() Fact {
 				name += " (module " + b.Module + ")"
 			}
 		}
-		b.Manifests = append(b.Manifests, m)
+		if k < len(manifests) {
+			b.Manifests = append(b.Manifests, m)
+		}
+		found = append(found, m)
 		names, paths = append(names, name), append(paths, p)
 	}
 	if len(names) == 0 {
-		return newFact(KindBuild, "no manifest at the root (go.mod, package.json, ...)", b.Root)
+		return newFact(KindBuild, "no manifest at the root (go.mod, package.json, ...)", b.Root), nil
 	}
-	return newFact(KindBuild, strings.Join(names, ", "), strings.Join(paths, ", "))
+	return newFact(KindBuild, strings.Join(names, ", "), strings.Join(paths, ", ")), found
 }
 
 // module is go.mod's module path from its first modHead bytes, "" when no
@@ -456,11 +475,12 @@ func module(path string) string {
 }
 
 // testsFact is the spec's declared test gate, quoted with its trust; with
-// none, the test-kind families the project index has seen (B2: the index
-// counts runs, not greens), how many sessions the most-seen one ran in, and
-// how many are required; with none of those, the command gateinfer reads
-// from the project's own files, quoted, with the file it came from (card
-// GATE-INFER1).
+// none, the command gateinfer reads from the project's own files, quoted,
+// with the file it came from (card GATE-INFER1), whatever the index holds,
+// since the Stop builds that command as its inferred gate on the same
+// condition (the Stop's inferredGate, card REQLINE1); with none of those,
+// how many of the test-kind families the project index has seen are
+// required, of how many (B2: the index counts runs, not greens).
 func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compiled) Fact {
 	if sp != nil {
 		var tests []spec.Declared
@@ -483,46 +503,81 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 			return newFact(KindTests, strconv.Quote(argv)+tail, source)
 		}
 	}
+	if in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {
+		more, own := beside(root, storeRoot, idx, in)
+		notYet := in.FromNames && !own && (storeRoot == "" || !verify.HasPassed(verify.PassedPath(storeRoot, root)))
+		return newFact(KindTests, inferredText(in, notYet, more), filepath.Join(root, filepath.FromSlash(in.From)))
+	}
 	source := "no store"
 	if storeRoot != "" {
 		source = verify.IndexPath(storeRoot, root)
 	}
-	runners, most, required := 0, 0, 0
+	runners, required := 0, 0
 	if idx != nil {
 		now := time.Now().UnixMilli()
 		for _, e := range idx.Entries {
 			if e.Kind != "test" {
 				continue
 			}
-			runners, most = runners+1, max(most, e.Sessions)
+			runners++
 			if idx.Required(e.Family, now) {
 				required++
 			}
 		}
 	}
 	if runners == 0 {
-		if in, ok := gateinfer.Infer(root); ok {
-			return newFact(KindTests, inferredText(in), filepath.Join(root, filepath.FromSlash(in.From)))
-		}
 		return newFact(KindTests, "no spec gate; no test runner in the index yet", source)
 	}
-	return newFact(KindTests, fmt.Sprintf("no spec gate; %s in the index, up to %s (%d required)",
-		count(runners, "test runner"), count(most, "session"), required), source)
+	// The line fits room(KindTests) while K and N have nine digits or fewer,
+	// so Render never cuts it, and K comes first (card COUNTLINE1).
+	return newFact(KindTests, fmt.Sprintf("no spec gate; %d required of %s in the index",
+		required, count(runners, "test runner")), source)
 }
 
 // inferredText is the tests line of an inferred command: the command
-// quoted, then the file it came from, its base name where the path leaves
-// the command too little room, or no file where even that does.
-func inferredText(in gateinfer.Inferred) string {
-	const least = 16
-	tail := " (inferred from " + in.From + ")"
-	if room(KindTests)-len(tail)-2 < least {
-		tail = " (inferred from " + path.Base(in.From) + ")"
+// quoted, then the file it came from. The file gives way only where that
+// makes the command whole (card CUTCMD1): the line names the file by its
+// path, else its base name, else no file, the first that leaves the
+// command room to show whole. Where none does, dropping the file buys
+// nothing, so the line names the file by its base name and cuts the
+// command, or names no file where the base name would leave the command
+// fewer than floor columns. Every form says when the Stop requires the
+// command, inside its parentheses (card REQLINE1): "; required", but for
+// a command read from the names of the project's files (card PYGATE1)
+// with notYet, no pass recorded and no required family the command's own
+// (card REQLINE2, 4(a)), "; required after a pass". more, the required
+// test families that are not the command's own, follows the parentheses as
+// " +N more" on every form, before the room is measured, so the count is
+// never cut (REQLINE2).
+func inferredText(in gateinfer.Inferred, notYet bool, more int) string {
+	const floor = 16
+	end := "; required)"
+	if notYet {
+		end = "; required after a pass)"
 	}
-	if room(KindTests)-len(tail)-2 < least {
-		tail = " (inferred)"
+	if more > 0 {
+		end += fmt.Sprintf(" +%d more", more)
 	}
-	return strconv.Quote(cut(strings.Join(in.Argv, " "), room(KindTests)-len(tail)-2)) + tail
+	argv := strings.Join(in.Argv, " ")
+	n := utf8.RuneCountInString(argv)
+	left := func(tail string) int { return room(KindTests) - len(tail) - 2 }
+	full := " (inferred from " + in.From + end
+	base := " (inferred from " + path.Base(in.From) + end
+	none := " (inferred" + end
+	var tail string
+	switch {
+	case left(full) >= n:
+		tail = full
+	case left(base) >= n:
+		tail = base
+	case left(none) >= n:
+		tail = none
+	case left(base) >= floor:
+		tail = base
+	default:
+		tail = none
+	}
+	return strconv.Quote(cut(argv, left(tail))) + tail
 }
 
 // count is n and noun, plural unless n is one.
@@ -610,24 +665,46 @@ func taskFact(root string, sp *spec.Compiled) Fact {
 	return newFact(KindTask, lead+strconv.Quote(goal)+tail, path)
 }
 
-// packagesFact counts the directories holding Go files when go.mod is at the
-// root (buildFact's Manifests); it reads nothing for any other language.
-func (b *Brief) packagesFact() Fact {
-	switch {
-	case !slices.Contains(b.Manifests, "go.mod") && len(b.Manifests) > 0:
-		return newFact(KindPackages, "not read for this language (go.mod only)", b.Root)
-	case !slices.Contains(b.Manifests, "go.mod"):
-		return newFact(KindPackages, "not read (no go.mod)", b.Root)
+// packagesFact counts, in one walk, the directories holding the files of
+// each language of reg whose manifest is in found (buildFact's, by the one
+// test 1.0 gave go.mod), in reg's order; with none of them at the root it
+// counts each language that takes a root holding no manifest as its own
+// (bareTallies, row 4's rule), and with none of those, or none of their
+// files found, it names the languages it looked for (BRIEF-BARE). GoDirs, Dirs and
+// WalkCapped are the count of the language go.mod turns on, the one the
+// first prompt's note reads. A directory the walk could not read makes each
+// count one of at least, and the line says how many (card ROW14).
+func (b *Brief) packagesFact(reg *lang.Registry, found []string) Fact {
+	ts, names := tallies(reg, found)
+	bare := len(ts) == 0
+	if bare {
+		ts = bareTallies(reg, b.Root)
 	}
-	dirs, _, capped := walkGo(b.Root, time.Now)
-	for _, d := range dirs {
-		b.Dirs = append(b.Dirs, rel(b.Root, d))
+	if len(ts) == 0 {
+		return notRead(b.Root, names)
 	}
-	slices.Sort(b.Dirs)
-	b.GoDirs, b.WalkCapped = len(dirs), capped
-	n := strconv.Itoa(len(dirs)) + " Go directories"
-	if len(dirs) == 1 {
-		n = "1 Go directory"
+	_, capped, unreadable := walk(b.Root, ts, reg.UnwalkedMarkers(), time.Now)
+	if bare && !slices.ContainsFunc(ts, func(t tally) bool { return len(t.dirs) > 0 }) {
+		// A bare root holding no file of a language that takes it is not
+		// read, as a root with no manifest was before BRIEF-BARE.
+		return notRead(b.Root, names)
+	}
+	goTally := slices.IndexFunc(ts, func(t tally) bool { return slices.Contains(t.manifests, "go.mod") })
+	if goTally >= 0 {
+		for _, d := range ts[goTally].dirs {
+			b.Dirs = append(b.Dirs, rel(b.Root, d))
+		}
+		slices.Sort(b.Dirs)
+		b.GoDirs, b.WalkCapped = len(ts[goTally].dirs), capped
+	}
+	n := counted(reg, ts)
+	if unreadable > 0 {
+		// The line fits room(KindPackages), 68, so Render never cuts it,
+		// while two languages are wired: under the MaxWalkEntries cap the
+		// three counts have ten digits at most, as in "at least 333 Go and
+		// 333 Python directories (capped; 1001 unreadable)". A third
+		// language reopens the bound (card ROW14).
+		return newFact(KindPackages, unreadText(n, capped, unreadable), b.Root)
 	}
 	if capped {
 		return newFact(KindPackages, "at least "+n+" (walk capped)", b.Root)

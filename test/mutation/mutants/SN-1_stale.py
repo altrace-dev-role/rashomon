@@ -20,9 +20,20 @@ m("SN-1 every write after the green raises", V,
 m("SN-1 the post judges with no index", H,
   "idx, _ = verify.ReadIndex(verify.IndexPath(p.st.Root(), key))",
   "_, _ = verify.ReadIndex(verify.IndexPath(p.st.Root(), key))", "TestIP1_PostJudgesUnderTheProjectIndex")
+# D164 whole: the post arms and judges a learned row before any family is
+# established. DG-2's first row holds the learned filter alone, where a
+# declared gate also arms the call; this row takes the arm and the filter
+# together, and TestSN1c_ is the test that states the rule.
 m("SN-1 a gate raises before a family is established", V,
-  "\t\tif declaredOnly && g.Source == sourceLearned || !staleHere(g, writes, decl) {\n",
-  "\t\tif !staleHere(g, writes, decl) {\n", "TestDG2b_")
+  "\tif (c.learned || hasDeclaredRequired(snap)) && event == string(steer.EventPostToolUse) {\n"
+  "\t\tdecl = declSeqAt(run, toolUseID, pt.Seq)\n"
+  "\t}\n"
+  "\tfacts = append(facts, staleEvidence(snap, c.runs, c.writes, decl, !c.learned, pt, event)...)\n",
+  "\tif event == string(steer.EventPostToolUse) {\n"
+  "\t\tdecl = declSeqAt(run, toolUseID, pt.Seq)\n"
+  "\t}\n"
+  "\tfacts = append(facts, staleEvidence(snap, c.runs, c.writes, decl, false, pt, event)...)\n",
+  "TestSN1c_AdvisoryGatesStaySilent")
 m("SN-1 a write is judged without taking the arm", H,
   "return key, p.st.TakeStaleArm(p.sessionID), false", "return key, true, false", "TestSN1g_OnlyAnArmedRelevantWriteIsJudged")
 m("SN-1 the spec walks from a key that is not the project's", H,

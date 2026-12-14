@@ -118,6 +118,18 @@ const (
 // ChecksOff, ChecksOffRest and ChecksOn, so every sentence stays one this
 // package wrote; any other value is ignored.
 func LineWith(d *digest.Digest, sessionID string, fromPlugin bool, notice, lines string) (string, bool) {
+	s := problemSentences(d, notice)
+	if s == "" {
+		return "", false
+	}
+	return prefix + s + ".\n" + lines + pointer(sessionID, fromPlugin), true
+}
+
+// problemSentences is the sentences LineWith prints, joined as it joins
+// them, without the prefix and the closing period; "" for none. notice is
+// read as LineWith reads it. They are the end line's part 2 (EndLine, card
+// ENDLINE1).
+func problemSentences(d *digest.Digest, notice string) string {
 	var sentences []string
 
 	if d.Fired(report.DetectorDigestUnknown) {
@@ -178,11 +190,7 @@ func LineWith(d *digest.Digest, sessionID string, fromPlugin bool, notice, lines
 		sentences = append(sentences, fmt.Sprintf("%d declaration%s without recorded execution", n, plural(n)))
 	}
 
-	if len(sentences) == 0 {
-		return "", false
-	}
-
-	return prefix + strings.Join(sentences, ". ") + ".\n" + lines + pointer(sessionID, fromPlugin), true
+	return strings.Join(sentences, ". ")
 }
 
 // continuation is the lead of every line after the first: spaces as wide as

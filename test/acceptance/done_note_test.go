@@ -25,7 +25,7 @@ func (e *env) flaggedStop(t *testing.T) {
 	e.turnCall(t, "prompt-1", "toolu_test", goTestRun("ok"))
 	e.turnCall(t, "prompt-1", "toolu_edit_1", editOf("main.go"))
 	e.turnCall(t, "prompt-1", "toolu_edit_2", editOf("util.go"))
-	if line := e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", e.cwd)); !strings.Contains(line, "done was claimed") {
+	if line := e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", callsCWD)); !strings.Contains(line, "done was claimed") {
 		t.Fatalf("premise: the Stop printed %q, want the done flag", line)
 	}
 }
@@ -44,7 +44,7 @@ func (e *env) doneLines() []record {
 
 func noteOf(t *testing.T, e *env, prompt string, extraEnv ...string) preflightOut {
 	t.Helper()
-	res, out := e.prompt(e.cwd, "next", prompt, extraEnv...)
+	res, out := e.prompt(callsCWD, "next", prompt, extraEnv...)
 	if res.exitCode != 0 {
 		t.Fatalf("prompt %s: exit %d, stderr %q", prompt, res.exitCode, res.stderr)
 	}
@@ -77,7 +77,7 @@ func TestDONE1_FlaggedStopIsNotedOnceAtTheNextPrompt(t *testing.T) {
 		t.Errorf("the second prompt printed %+v, want nothing", again)
 	}
 	// A Stop replayed for the same turn (a continuation) does not raise it again.
-	e.recapLine(stopEvent("Stop", "All 42 tests pass.", e.cwd))
+	e.recapLine(stopEvent("Stop", "All 42 tests pass.", callsCWD))
 	if again := noteOf(t, e, "prompt-4"); again.HookSpecificOutput.AdditionalContext != "" {
 		t.Errorf("after a replayed Stop the prompt carried %+v, want no second note", again)
 	}
@@ -96,7 +96,7 @@ func TestDONE1_FlaggedStopIsNotedOnceAtTheNextPrompt(t *testing.T) {
 func TestDONE1b_CleanStopAndOtherSessionsGetNothing(t *testing.T) {
 	e := newSteerEnv(t)
 	e.greenTurn(t, "prompt-1")
-	e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", e.cwd))
+	e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", callsCWD))
 	if got := e.doneState().Flagged; got != "" {
 		t.Errorf("after a verified Stop the flagged digest = %q, want none: no flag was raised", got)
 	}
@@ -106,7 +106,7 @@ func TestDONE1b_CleanStopAndOtherSessionsGetNothing(t *testing.T) {
 
 	g := newSteerEnv(t)
 	g.greenTurn(t, "prompt-1")
-	g.recapLine(stopEvent("Stop", "I made the change.", g.cwd))
+	g.recapLine(stopEvent("Stop", "I made the change.", callsCWD))
 	if got := g.doneState().Flagged; got != "" {
 		t.Errorf("after a Stop that claimed nothing the flagged digest = %q, want none", got)
 	}
@@ -145,6 +145,9 @@ func TestDONE1c_SwitchesAndConsentWithholdItAndItDoesNotWaitForThem(t *testing.T
 			e := newSteerEnv(t)
 			e.flaggedStop(t)
 			tc.off(e)
+			// At e.cwd, not callsCWD: steer --project keys the binary's own
+			// directory, which e.run sets to e.cwd; the take is the session's
+			// (recap.TakeUnverified), so the flag of a Stop at callsCWD is here.
 			res, out := e.prompt(e.cwd, "next", "prompt-2")
 			if res.exitCode != 0 || res.stdout != "" || out != (preflightOut{}) {
 				t.Errorf("steering withheld: exit %d, stdout %q, want nothing on any channel", res.exitCode, res.stdout)
@@ -170,7 +173,7 @@ func TestDONE1d_OffArmDecidesAndWithholds(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.flaggedStop(t)
-	res, out := e.prompt(e.cwd, "next", "prompt-2", "RASHOMON_STEER_ARM=off")
+	res, out := e.prompt(callsCWD, "next", "prompt-2", "RASHOMON_STEER_ARM=off")
 	if res.exitCode != 0 || res.stdout != "" || out != (preflightOut{}) {
 		t.Errorf("off arm: exit %d, stdout %q, want nothing printed", res.exitCode, res.stdout)
 	}
@@ -282,7 +285,7 @@ func (e *env) actedTurn(t *testing.T, prompt string) {
 // the line printed, "" for none.
 func (e *env) claimDone() string {
 	e.t.Helper()
-	line, _ := e.recapLine(stopEvent("Stop", "All 42 tests pass.", e.cwd))
+	line, _ := e.recapLine(stopEvent("Stop", "All 42 tests pass.", callsCWD))
 	return line
 }
 
@@ -331,7 +334,7 @@ func TestDONE1m_UnactedTurnBetweenKeepsTheDigest(t *testing.T) {
 	e.turnCall(t, "prompt-2", "toolu_read_2", fixtureCall{
 		Tool: "Read", Input: map[string]any{"file_path": "/tmp/project/main.go"}, Outcome: "ok", Output: "package main\n",
 	})
-	if line, _ := e.recapLine(stopEvent("Stop", "Done.", e.cwd)); strings.Contains(line, "done was claimed") {
+	if line, _ := e.recapLine(stopEvent("Stop", "Done.", callsCWD)); strings.Contains(line, "done was claimed") {
 		t.Errorf("the Stop of a turn whose only call is a Read printed %q, want no done flag", line)
 	}
 	if after := e.doneState(); after != before {

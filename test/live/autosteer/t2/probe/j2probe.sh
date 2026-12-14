@@ -47,8 +47,8 @@
 #   shell; pins.txt sourced as run.sh sources it, T1_G_BIN_SHA and T1_G_PGRAPH_SHA ruled (not TBD); RK_CONFIG_DIR, the
 #   CLI and its version from pins.txt as batch.sh sets them; P1 needs RK_MANAGED; P2 needs t2/judge/j2.py and a
 #   keys.txt with no TBD; RK_BIN_G and RK_PGRAPH_G each embed vcs.revision at its pin and vcs.modified is not true;
-#   the seam at T1_G_BIN_SHA (internal/store/conflictcheck.go and cmd/rashomon/conflictpost.go present in RK_REPO,
-#   default this repository), else "caution trigger not available by construction"; RUN, its gocache clone and its
+#   the seam at T1_G_BIN_SHA (internal/store/conflictcheck.go and cmd/rashomon/conflictpost.go present in RK_REPO_SOURCE,
+#   a local repository with no default, read-only; rkrepo.sh source refuses one lacking a pinned commit), else "caution trigger not available by construction"; RUN, its gocache clone and its
 #   log absent; the configuration's account equal to the meter's (B454); P2: `claude auth status` loggedIn true. Then
 #   the meter, read twice 20 s apart, each a whole number at or under T2_METER_LAUNCH_PCT (reading 1 refuses before
 #   the wait); free disk, swap and the swap files logged (B669: a whole-GiB drop is swap). Then its own gocache clone
@@ -101,12 +101,16 @@ for pair in "$RK_BIN_G:$T1_G_BIN_SHA" "$RK_PGRAPH_G:$T1_G_PGRAPH_SHA"; do
   printf '%s\n' "$bi" | grep -q "vcs.revision=$want" || refuse "$bin: embedded vcs.revision is not the pinned $want"
   printf '%s\n' "$bi" | grep -q 'vcs.modified=true' && refuse "$bin: built from a modified tree (vcs.modified=true), so not the code at $want"
 done
-RK_REPO=${RK_REPO:-$(cd "$H/../../.." && pwd)}
+# RK_REPO_SOURCE has no default: run.sh makes the run's own repository from it (rkrepo.sh). The probe also reads two seam
+# files from it before any run exists, read-only (git -C, never a worktree added to it), so it must be a local directory.
+[ -n "${RK_REPO_SOURCE:-}" ] || refuse "RK_REPO_SOURCE unset; run.sh makes each run's own repository from it (rkrepo.sh): name a local repository that holds the pinned commits"
+case "$RK_REPO_SOURCE" in *://*) refuse "RK_REPO_SOURCE [$RK_REPO_SOURCE] is a URL; the probe reads its seam files with git -C, so it needs a local directory" ;; esac
+sh "$H/rkrepo.sh" source "$RK_REPO_SOURCE" "$T2/pins.txt" > /dev/null || refuse "RK_REPO_SOURCE [$RK_REPO_SOURCE] is refused by rkrepo.sh source (the line above)"
 for p in internal/store/conflictcheck.go cmd/rashomon/conflictpost.go; do
-  git -C "$RK_REPO" cat-file -e "$T1_G_BIN_SHA:$p" 2> /dev/null || refuse "caution trigger not available by construction: $p is absent at T1_G_BIN_SHA $T1_G_BIN_SHA (the W-M2.4 seam writes conflict_check; without it no record names a rule)"
+  git -C "$RK_REPO_SOURCE" cat-file -e "$T1_G_BIN_SHA:$p" 2> /dev/null || refuse "caution trigger not available by construction: $p is absent at T1_G_BIN_SHA $T1_G_BIN_SHA (the W-M2.4 seam writes conflict_check; without it no record names a rule)"
 done
 mkdir -p "$RK_RUNS" && RK_RUNS=$(cd "$RK_RUNS" && pwd -P) || refuse "RK_RUNS [$RK_RUNS] cannot be made or resolved"
-export RK_RUNS RK_REPO
+export RK_RUNS RK_REPO_SOURCE
 D=$RK_RUNS/$NAME; GC=$RK_RUNS/$NAME.gocache; LOG=$RK_RUNS/$NAME.j2probe.log
 for p in "$D" "$GC" "$LOG"; do [ -e "$p" ] && refuse "$p exists; pick a new NAME"; done
 acct() { python3 -I -B -c 'import json,sys; a=(json.load(open(sys.argv[1])).get("oauthAccount") or {}); print(a.get("emailAddress"), a.get("accountUuid"))' "$1" 2> /dev/null || echo unreadable; }
@@ -127,9 +131,9 @@ mg=$(python3 -I -B "$T2/meter.py" gate --file "$RK_METER_FILE" --ledger "$RK_RUN
 [ "$mrc" = 0 ] || refuse "meter gate rc $mrc (meter.py): ${mg:-the lines above}"
 
 say() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*" | tee -a "$LOG"; }
-say "=== j2probe $MODE $NAME; G $RK_BIN_G at $T1_G_BIN_SHA; pgraph-G $RK_PGRAPH_G at $T1_G_PGRAPH_SHA; repo $RK_REPO; harness $(git -C "$H" rev-parse --short HEAD 2> /dev/null); script $(shasum -a 256 "$0" | cut -c1-16)"
+say "=== j2probe $MODE $NAME; G $RK_BIN_G at $T1_G_BIN_SHA; pgraph-G $RK_PGRAPH_G at $T1_G_PGRAPH_SHA; repo source $RK_REPO_SOURCE; harness $(git -C "$H" rev-parse --short HEAD 2> /dev/null); script $(shasum -a 256 "$0" | cut -c1-16)"
 say "meter gate (meter.py): [$mg]; weekly at $T2_METER_LAUNCH_PCT or under (T2_METER_LAUNCH_PCT); config $RK_CONFIG_DIR account [$ac]"
-say "stop fold at T1_G_BIN_SHA: $(git -C "$RK_REPO" grep -q 'conflictsSeen = foldConflictChecks' "$T1_G_BIN_SHA" -- cmd/rashomon/recap_conflicts.go 2> /dev/null && echo present || echo 'absent (the Stop names no conflict)')"
+say "stop fold at T1_G_BIN_SHA: $(git -C "$RK_REPO_SOURCE" grep -q 'conflictsSeen = foldConflictChecks' "$T1_G_BIN_SHA" -- cmd/rashomon/recap_conflicts.go 2> /dev/null && echo present || echo 'absent (the Stop names no conflict)')"
 say "free disk: $(df -k /System/Volumes/Data | tail -1)"
 say "swap: $(sysctl -n vm.swapusage 2>&1)"
 say "swap files: $(ls -l /System/Volumes/VM 2>&1 | awk '/swapfile/ { printf "%s %s; ", $NF, $5 }')"

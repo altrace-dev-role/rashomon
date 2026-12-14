@@ -270,6 +270,7 @@ func (s *Store) forgetRun(dir string, w window, now time.Time) (*Gap, error) {
 			return &g, err
 		}
 	}
+	s.dropTables(dir, doomed)
 	return &g, nil
 }
 
@@ -621,6 +622,7 @@ func (s *Store) forgetHostInRun(dir, name string, now time.Time) (*Gap, error) {
 			return &g, err
 		}
 	}
+	s.dropTables(dir, doomed)
 	return &g, nil
 }
 

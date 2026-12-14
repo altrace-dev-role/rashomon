@@ -1,6 +1,7 @@
 package directive
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/altrace-dev-role/rashomon/internal/steer"
@@ -49,28 +50,39 @@ func Briefing(ds []Directive, b Boundary, digest func(string) string, afterSeq i
 // correction, the words of the directive it restates, or "".
 type quote struct{ said, restates string }
 
+// place is a directive's place in its transcript: its line and its clause
+// among the clauses of that line's typed prompt.
+type place struct{ line, at int }
+
+// before reports whether p comes before q.
+func (p place) before(q place) bool { return p.line < q.line || p.line == q.line && p.at < q.at }
+
 // quotesBefore is the briefing's lines from ds, newest first: every directive
 // on a line before line. A correction carries the words of the directive it
 // restates when that one is among them, which then has no line of its own;
 // when those words break the line law the correction stands alone. withheld
-// counts the directives whose own words break it.
+// counts the directives whose own words break it. Directives are told apart
+// by place, so a correction never carries the words of another clause typed
+// in the same prompt as the one it restates.
 func quotesBefore(ds []Directive, line int) (qs []quote, withheld int) {
-	byLine := make(map[int]Directive, len(ds))
+	byPlace := make(map[place]Directive, len(ds))
 	var live []Directive
 	for _, d := range ds {
 		if d.Line > 0 && d.Line < line {
-			byLine[d.Line] = d
+			byPlace[place{d.Line, d.At}] = d
 			live = append(live, d)
 		}
 	}
-	slices.SortStableFunc(live, func(a, b Directive) int { return b.Line - a.Line })
-	carried := map[int]bool{}
+	slices.SortStableFunc(live, func(a, b Directive) int { return cmp.Or(b.Line-a.Line, b.At-a.At) })
+	carried := map[place]bool{}
 	for _, d := range live {
-		if carried[d.Line] {
+		at := place{d.Line, d.At}
+		if carried[at] {
 			continue
 		}
 		q := quote{said: d.Said}
-		if e, ok := byLine[d.Restates]; ok && d.Kind == KindCorrection && d.Restates < d.Line {
+		was := place{d.Restates, d.RestatesAt}
+		if e, ok := byPlace[was]; ok && d.Kind == KindCorrection && was.before(at) {
 			q.restates = e.Said
 		}
 		if q.restates != "" && slot.NewSaid(q.said, q.restates).Validate() != nil {
@@ -81,7 +93,7 @@ func quotesBefore(ds []Directive, line int) (qs []quote, withheld int) {
 			continue
 		}
 		if q.restates != "" {
-			carried[d.Restates] = true
+			carried[was] = true
 		}
 		qs = append(qs, q)
 	}

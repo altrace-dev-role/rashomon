@@ -143,3 +143,75 @@ func TestRES29_DeriveReadsTheLineThreeTimes(t *testing.T) {
 		}
 	}
 }
+
+// TestRES29_DeriveReadsARefusedLineThreeTimes: a line the masked-status
+// parser refuses -- eval, trap, exec, case -- is read once more, for its
+// after_run (shellLineAfterRun), and that walk takes the one list reading
+// the python body and the parser already share, so Derive still lexes the
+// line three times. On eval and 2.8 million escaped blanks it allocates at
+// most three and a half readings past the decoding. A second list reading
+// puts it at four, and the python body's own reading as well at five: this
+// fails if statusMasked's refused path reads the line again.
+func TestRES29_DeriveReadsARefusedLineThreeTimes(t *testing.T) {
+	var cmd string
+	for _, tc := range pathologicalLines(t) {
+		if tc.name != "escaped blanks" {
+			continue
+		}
+		c, ok := commandField(tc.in)
+		if !ok {
+			t.Fatalf("%s: no command", tc.name)
+		}
+		cmd = c
+	}
+	if cmd == "" {
+		t.Fatal("no escaped-blanks line among pathological.Lines")
+	}
+	line := "eval " + strings.TrimPrefix(cmd, "echo ")
+	in := bashInput(t, line)
+	if s := Derive("Bash", in, benchKey); s.StatusMasked != nil {
+		t.Fatalf("eval line: status_masked %v, want null: the parser refuses eval", show(s.StatusMasked))
+	}
+	decode := allocated(func() { commandField(in) })
+	reading := allocated(func() { tokenizeProgram(line) })
+	derive := allocated(func() { Derive("Bash", in, benchKey) })
+	if ratio := float64(derive-decode) / float64(reading); ratio > 3.5 {
+		t.Errorf("eval line: Derive allocated %.2f readings' worth past the decoding, want at most 3.5", ratio)
+	}
+}
+
+// TestRES29_DeriveReadsAShellsCLineOnce: a shell's -c line is read once,
+// whichever walks of the call read it, because each asks the one set of
+// readings the call makes (listReading.of) (card RES29b). The launch rule
+// reads it, and so does the after_run of a line the masked-status parser
+// refuses (shellLineAfterRun), and each of them twice where the -c line
+// launches nothing: for a launch (launchesIn) and for a runner it names
+// (namesRunner). On bash -c 'eval ' and 2.8 million escaped blanks, past
+// the decoding Derive allocates at most one and a half readings of the -c
+// line. Each walk reading it on its own puts it at four, and two readings,
+// one per walk, at two.
+func TestRES29_DeriveReadsAShellsCLineOnce(t *testing.T) {
+	const name, pre, suf = "a -c line of escaped blanks after eval", "bash -c '", "'"
+	var in json.RawMessage
+	var cmd string
+	for _, tc := range pathologicalLines(t) {
+		if tc.name != name {
+			continue
+		}
+		c, ok := commandField(tc.in)
+		if !ok {
+			t.Fatalf("%s: no command", tc.name)
+		}
+		in, cmd = tc.in, c
+	}
+	if !strings.HasPrefix(cmd, pre) || !strings.HasSuffix(cmd, suf) {
+		t.Fatalf("no line %q among pathological.Lines starting %q and ending %q", name, pre, suf)
+	}
+	line := strings.TrimSuffix(strings.TrimPrefix(cmd, pre), suf)
+	decode := allocated(func() { commandField(in) })
+	reading := allocated(func() { tokenizeList(line) })
+	derive := allocated(func() { Derive("Bash", in, benchKey) })
+	if ratio := float64(derive-decode) / float64(reading); ratio > 1.5 {
+		t.Errorf("Derive allocated %.2f readings of the -c line's worth past the decoding, want at most 1.5", ratio)
+	}
+}
