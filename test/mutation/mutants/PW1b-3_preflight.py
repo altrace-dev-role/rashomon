@@ -12,15 +12,27 @@ m("PW1b-3 keep sees the subject twice", D,
 # the answer rests on fresh; an id's package the one its kind's shape fits.
 # No row drops the !vouched.on test: with no walk file the digests check
 # refuses the pair too (vouched.digests is ""), so that row is equivalent.
+# The tier and predicate rule is the one tallyLive states for Figures and
+# Symbols both (PL7), so its row breaks it there, and the row for a may-call
+# breaks the line where Symbols takes its callers from the PROVEN edges
+# alone. A call counts once per config by the type, not by a guard: the
+# callers are a set, so a calls fact stated under two configs is one caller
+# and no one-line break counts it twice. The test pins it without a row.
 S = "internal/platform/symbols.go"
+FG = "internal/platform/figures.go"
 
-m("PW1b-3 every tier counts", S,
-  "\t\tcase f.tier != tierProven:\n", "\t\tcase false:\n", "TestPW1b3_SymbolsNames")
-m("PW1b-3 a may-call counts", S,
-  "\t\tcase f.predicate == predCalls:\n", "\t\tcase f.predicate == predCalls || f.predicate == predMayCall:\n",
+m("PW1b-3 every tier counts", FG,
+  "\t\tcase stated.predicate == predMayCall || (stated.predicate == predCalls && stated.tier == tierAlgorithmic):\n"
+  "\t\t\ttally.possible.add(stated.subject, stated.object)\n"
+  "\t\tcase stated.tier != tierProven:\n",
+  "\t\tcase stated.predicate == predMayCall:\n"
+  "\t\t\ttally.possible.add(stated.subject, stated.object)\n"
+  "\t\tcase false:\n",
   "TestPW1b3_SymbolsNames")
-m("PW1b-3 a call counts once per config", S,
-  "\t\t\tif !slices.Contains(callers[f.object], f.subject) {\n", "\t\t\tif true {\n", "TestPW1b3_SymbolsNames")
+m("PW1b-3 a may-call counts", S,
+  "fr.symbol(id, neighbours(id, tally.proven.callers))",
+  "fr.symbol(id, neighbours(id, tally.proven.callers, tally.possible.callers))",
+  "TestPW1b3_SymbolsNames")
 m("PW1b-3 a name matches inside a word", S,
   "(rest[j-1] == '.' || rest[j-1] == '/')", "true", "TestPW1b3_SymbolsNames")
 m("PW1b-3 a name in three packages is given", S,

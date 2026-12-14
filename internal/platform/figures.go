@@ -85,25 +85,8 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 	if err != nil || dg.sum != vouched.digests {
 		return nil
 	}
-	decls := map[string][]string{}
-	proven, possible := newCallEdges(), newCallEdges()
-	for stated := range live {
-		switch {
-		case stated.tier == tierProposed:
-			// A model-proposed fact is in no figure.
-		case stated.predicate == predMayCall || (stated.predicate == predCalls && stated.tier == tierAlgorithmic):
-			possible.add(stated.subject, stated.object)
-		case stated.tier != tierProven:
-		case stated.predicate == predDeclares:
-			for _, name := range names {
-				if named([]byte(stated.object), name) && !slices.Contains(decls[name], stated.object) {
-					decls[name] = append(decls[name], stated.object)
-				}
-			}
-		case stated.predicate == predCalls:
-			proven.add(stated.subject, stated.object)
-		}
-	}
+	tally := tallyLive(live, names)
+	decls, proven, possible := tally.decls, tally.proven, tally.possible
 	fr := freshness{root: root, dg: dg, known: map[string]bool{}}
 	var out []NameFigures
 	for _, name := range names {
@@ -120,9 +103,7 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 			own := fr.fresh(pkg)
 			result := NameFigures{Name: symbolName(id, pkg), Dir: path.Dir(dg.byPkg[pkg][0])}
 
-			provenIn := neighbours(id, proven.callers)
-			inclusiveIn := neighbours(id, proven.callers, possible.callers)
-			result.FanIn = figureOf(provenIn, inclusiveIn, own && fr.idsFresh(inclusiveIn), false)
+			result.FanIn = fr.fanIn(id, own, tally)
 
 			provenOut := neighbours(id, proven.callees)
 			inclusiveOut := neighbours(id, proven.callees, possible.callees)
@@ -139,6 +120,55 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 		out = append(out, given...)
 	}
 	return out
+}
+
+// liveTally is what a read's live facts state of the names it looks up, by
+// the one rule that Figures and Symbols share. decls holds, for each name,
+// the ids a PROVEN declares fact spells it by. proven holds the calls a PROVEN
+// calls fact states. possible holds the calls a may-call fact states, of any
+// tier but model-proposed, and those a calls fact of tier ALGORITHMIC states.
+// A model-proposed fact is in none of them, and a retracted fact is not in
+// the live set.
+type liveTally struct {
+	decls            map[string][]string
+	proven, possible callEdges
+}
+
+// tallyLive sorts the live facts of a read into a liveTally for names.
+func tallyLive(live map[fact]struct{}, names []string) liveTally {
+	tally := liveTally{decls: map[string][]string{}, proven: newCallEdges(), possible: newCallEdges()}
+	for stated := range live {
+		switch {
+		case stated.tier == tierProposed:
+			// A model-proposed fact is in no figure.
+		case stated.predicate == predMayCall || (stated.predicate == predCalls && stated.tier == tierAlgorithmic):
+			tally.possible.add(stated.subject, stated.object)
+		case stated.tier != tierProven:
+		case stated.predicate == predDeclares:
+			for _, name := range names {
+				if named([]byte(stated.object), name) && !slices.Contains(tally.decls[name], stated.object) {
+					tally.decls[name] = append(tally.decls[name], stated.object)
+				}
+			}
+		case stated.predicate == predCalls:
+			tally.proven.add(stated.subject, stated.object)
+		}
+	}
+	return tally
+}
+
+// fanIn is the fan-in figure of id: its distinct callers that PROVEN calls
+// facts state, and with them the possible ones, a caller of both kinds
+// counted once. It is known where own, the vouching of id's own package,
+// holds and the digests vouch for the package of every caller in the
+// inclusive count; an id the digests do not list is no caller they vouch for.
+// Figures and Symbols both take it here, each from the one freshness of its
+// read, so a package is hashed once for a read and the read's maxHashed count
+// is shared by the symbols and the figures.
+func (fr *freshness) fanIn(id string, own bool, tally liveTally) figure.Figure {
+	provenIn := neighbours(id, tally.proven.callers)
+	inclusiveIn := neighbours(id, tally.proven.callers, tally.possible.callers)
+	return figureOf(provenIn, inclusiveIn, own && fr.idsFresh(inclusiveIn), false)
 }
 
 // adjacency maps a symbol's id to the ids joined to it by one kind of edge.

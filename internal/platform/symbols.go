@@ -50,6 +50,14 @@ type Symbol struct {
 // edited since the sync is a guess. Callers in a package that had none at
 // the sync are not seen; that is the read's one blind spot. Any error, ctx
 // done included, is nil: unknown, never a partial answer.
+//
+// Each given symbol's FanIn is stated by the rule Figures uses (tallyLive and
+// fanIn), after every symbol of the read is decided. It is read with the
+// same freshness as the symbols, so a package is hashed once for the read
+// and the maxHashed count is the read's, not the figure's own. The order
+// makes a count the figures spend turn a figure unknown, the zero figure,
+// and never make a symbol absent: whether a symbol is given is decided by
+// the packages of its PROVEN callers alone, as it is without the figure.
 func Symbols(ctx context.Context, root string, names []string) []Symbol {
 	if root == "" || len(names) == 0 {
 		return nil
@@ -70,38 +78,31 @@ func Symbols(ctx context.Context, root string, names []string) []Symbol {
 	if err != nil || dg.sum != vouched.digests {
 		return nil
 	}
-	decls := map[string][]string{}
-	callers := map[string][]string{}
-	for f := range live {
-		switch {
-		case f.tier != tierProven:
-		case f.predicate == predDeclares:
-			for _, n := range names {
-				if named([]byte(f.object), n) && !slices.Contains(decls[n], f.object) {
-					decls[n] = append(decls[n], f.object)
-				}
-			}
-		case f.predicate == predCalls:
-			if !slices.Contains(callers[f.object], f.subject) {
-				callers[f.object] = append(callers[f.object], f.subject)
-			}
-		}
-	}
+	tally := tallyLive(live, names)
 	fr := freshness{root: root, dg: dg, known: map[string]bool{}}
-	var out []Symbol
+	type decided struct {
+		id     string
+		symbol Symbol
+	}
+	var given []decided
 	for _, n := range names {
-		ids := decls[n]
+		ids := tally.decls[n]
 		if len(ids) == 0 || len(ids) > maxDecls {
 			continue
 		}
-		var given []Symbol
+		var forName []decided
 		for _, id := range ids {
-			if s, ok := fr.symbol(id, callers[id]); ok {
-				given = append(given, s)
+			if s, ok := fr.symbol(id, neighbours(id, tally.proven.callers)); ok {
+				forName = append(forName, decided{id: id, symbol: s})
 			}
 		}
-		slices.SortFunc(given, func(a, b Symbol) int { return strings.Compare(a.Dir, b.Dir) })
-		out = append(out, given...)
+		slices.SortFunc(forName, func(a, b decided) int { return strings.Compare(a.symbol.Dir, b.symbol.Dir) })
+		given = append(given, forName...)
+	}
+	var out []Symbol
+	for _, d := range given {
+		d.symbol.FanIn = fr.fanIn(d.id, fr.fresh(packageIn(dg, d.id)), tally)
+		out = append(out, d.symbol)
 	}
 	return out
 }
