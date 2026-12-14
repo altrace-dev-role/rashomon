@@ -23,7 +23,9 @@ import (
 // An error gives the zero figure and the error: an index that cannot be read
 // states nothing.
 func CallersFigure(path string, fn, file graph.ID) (figure.Figure, error) {
-	// The red commit's stub: the proven flag set, which this figure never has,
-	// and no caller counted, so each row fails on its own assertion.
-	return figure.Figure{ProvenKnown: true}, nil
+	callers, _, err := indexCallers(path, fn, file)
+	if err != nil {
+		return figure.Figure{}, err
+	}
+	return figure.Figure{Inclusive: len(callers), InclusiveKnown: true}, nil
 }
