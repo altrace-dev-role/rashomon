@@ -112,26 +112,26 @@ func replayArgs(args []string) (replayOptions, error) {
 	return o, nil
 }
 
-// replayRead reads the transcripts of the days days before now, main
-// transcripts only (a subagent's steps belong to its parent's session), oldest
-// first so each session's fingerprints are taken against the passing outputs
-// of the sessions before it, one session in memory at a time. notes is what
-// was not read, in the lines audit's card uses.
-func replayRead(now time.Time, days int) (sessions []learn.ReplaySession, notes string, err error) {
+// transcript is a main transcript on the disk with its modification time.
+type transcript struct {
+	spend.TranscriptFile
+	mtime time.Time
+}
+
+// mainTranscripts lists the main transcripts of the days days before now
+// (a subagent's steps belong to its parent's session), oldest first. stale
+// counts those older than the window; unread the files and folders that
+// could not be read.
+func mainTranscripts(now time.Time, days int) (files []transcript, stale, unread int, err error) {
 	configDir, err := settings.ConfigDir()
 	if err != nil {
-		return nil, "", err
+		return nil, 0, 0, err
 	}
 	found, err := spend.Discover(configDir, spend.WindowStart(now, days))
 	if err != nil {
-		return nil, "", err
+		return nil, 0, 0, err
 	}
-	type file struct {
-		spend.TranscriptFile
-		mtime time.Time
-	}
-	var files []file
-	unread := found.UnreadableDirs
+	unread = found.UnreadableDirs
 	for _, f := range found.Files {
 		if f.Subagent {
 			continue
@@ -141,9 +141,22 @@ func replayRead(now time.Time, days int) (sessions []learn.ReplaySession, notes 
 			unread++
 			continue
 		}
-		files = append(files, file{f, fi.ModTime()})
+		files = append(files, transcript{f, fi.ModTime()})
 	}
 	sort.SliceStable(files, func(i, j int) bool { return files[i].mtime.Before(files[j].mtime) })
+	return files, found.Stale, unread, nil
+}
+
+// replayRead reads the transcripts of the days days before now, main
+// transcripts only, oldest first so each session's fingerprints are taken
+// against the passing outputs of the sessions before it, one session in
+// memory at a time. notes is what was not read, in the lines audit's card
+// uses.
+func replayRead(now time.Time, days int) (sessions []learn.ReplaySession, notes string, err error) {
+	files, stale, unread, err := mainTranscripts(now, days)
+	if err != nil {
+		return nil, "", err
+	}
 	base := episode.Baseline{}
 	skipped := 0
 	for _, f := range files {
@@ -163,8 +176,8 @@ func replayRead(now time.Time, days int) (sessions []learn.ReplaySession, notes 
 		base.Learn(steps, "")
 		sessions = append(sessions, s)
 	}
-	if found.Stale > 0 {
-		notes += fmt.Sprintf("%d transcripts older than that were not read\n", found.Stale)
+	if stale > 0 {
+		notes += fmt.Sprintf("%d transcripts older than that were not read\n", stale)
 	}
 	if unread > 0 {
 		notes += fmt.Sprintf("%d files or folders could not be read and are not counted\n", unread)
