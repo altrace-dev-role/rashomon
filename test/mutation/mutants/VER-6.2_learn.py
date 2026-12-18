@@ -64,7 +64,8 @@ m("VER-6.2 the key is not private", D, "\tif err := store.ReplaceFile(path, key)
 
 # purge.
 m("VER-6.2 purge leaves a project's manifest", D,
-  "\t\tfiles = append(slices.Clone(stateFiles), FileSum)\n", "\t\tfiles = slices.Clone(stateFiles)\n",
+  "\t\tfiles = append(slices.Clone(stateFiles), FileSum, FileEpisodes, FileEffects, FileMarks)\n",
+  "\t\tfiles = slices.Clone(stateFiles)\n",
   "TestP6_PurgeLeavesNoLearnerFile")
 
 # The verb (cmd/rashomon/learn.go): approval is typed at a terminal.
