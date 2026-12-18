@@ -468,7 +468,7 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time) error
 			return err
 		}
 		sum := sha256.Sum256(key)
-		in, err := json.Marshal(lessonsFile{Schema: l.file.Schema, Lessons: []Lesson{{ID: lessonID(c.Key, sum[:]), Text: c.Text}}})
+		in, err := json.Marshal(lessonsFile{Schema: l.file.Schema, Lessons: []Lesson{{ID: lessonID(c.Key, sum[:]), Text: c.Text, Key: &c.Key, Mode: ModePreventive}}})
 		if err != nil {
 			return err
 		}
