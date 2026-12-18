@@ -30,6 +30,8 @@ const learnUsage = `  rashomon learn                 list this project's lessons
   rashomon learn label SESSION   label each lesson or decision the session's
                                graph brief delivered by whether the session
                                then wrote a path its line named
+  rashomon learn report          read-only: each lesson's effect, its interval
+                               and what the tier rules make of it
 
 `
 
@@ -37,7 +39,7 @@ const learnUsage = `  rashomon learn                 list this project's lessons
 // a test replaces it.
 var learnTerminal = openTerminal
 
-// cmdLearn is `rashomon learn [approve ID | withdraw ID | import FILE]`
+// cmdLearn is `rashomon learn [approve ID | withdraw ID | import FILE | report]`
 // (cards P6 and LEARN-DX1), the verb the consent screen names
 // (disclose/paragraphs.go).
 func cmdLearn(args []string, stdout io.Writer) error {
@@ -45,6 +47,12 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		return listLessons(stdout)
 	}
 	verb, rest := args[0], args[1:]
+	if verb == "report" {
+		if len(rest) != 0 {
+			return errors.New("learn report takes no argument")
+		}
+		return learnReport(stdout)
+	}
 	if verb != "approve" && verb != "withdraw" && verb != "import" && verb != "label" {
 		return fmt.Errorf("unknown argument %q", verb)
 	}

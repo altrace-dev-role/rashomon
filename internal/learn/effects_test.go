@@ -1,0 +1,294 @@
+package learn
+
+import (
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/steer"
+)
+
+// plant is n pairs of one lesson in one arm for one developer in one repo,
+// the first rec of which recurred. It is the data of every test below, so a
+// planted effect has a known answer.
+func plant(lesson, mode, arm, dev, repo string, n, rec int) []Obs {
+	out := make([]Obs, n)
+	for i := range out {
+		out[i] = Obs{Lesson: lesson, Kind: mode, Mode: mode, Arm: arm, Developer: dev, Repo: repo,
+			Recurred: i < rec, Opportunity: true}
+	}
+	return out
+}
+
+// devs plants a lesson over d developers in one repo: developer i has ten
+// pairs per arm, holdout recurring h+(i%3) times and treated t+(i%3), so the
+// developers differ and the effect is (h-t)/10 exactly when d divides by 3.
+func devs(lesson, repo string, d, h, t int) []Obs {
+	var out []Obs
+	for i := range d {
+		dev := fmt.Sprintf("%s-d%d", repo, i)
+		out = append(out, plant(lesson, ModePreventive, ArmHoldout, dev, repo, 10, h+i%3)...)
+		out = append(out, plant(lesson, ModePreventive, ArmTreated, dev, repo, 10, t+i%3)...)
+	}
+	return out
+}
+
+func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+
+func TestEffectsObservationsKeepClosedLatestV3Pairs(t *testing.T) {
+	row := func(les, ses string, l steer.Label, opp int, closed bool) LabelV3 {
+		return LabelV3{V: 3, LessonID: les, SessionID: ses, Label: l, Rule: RuleV2, Arm: ArmHoldout,
+			Mode: ModePreventive, Opportunities: opp, Closed: closed}
+	}
+	rows := []LabelV3{
+		row("L1", "s1", steer.LabelUnresolved, 0, false),
+		row("L1", "s1", steer.LabelConfirmed, 1, false),
+		row("L1", "s1", steer.LabelRefuted, 2, true), // the pair's last row: refuted, closed
+		row("L1", "s2", steer.LabelConfirmed, 1, true),
+		row("L1", "s3", steer.LabelRefuted, 1, false), // open: not counted
+		row("L1", "s4", steer.LabelUnresolved, 0, true),
+		{V: 1, LessonID: "L1", SessionID: "s5", Label: steer.LabelRefuted, Rule: RuleV1},
+	}
+	got := Observations(rows, "dev", "repo")
+	if len(got) != 3 {
+		t.Fatalf("closed pairs: %d, want 3 (s1, s2, s4): %+v", len(got), got)
+	}
+	want := []struct{ rec, opp bool }{{true, true}, {false, true}, {false, false}}
+	for i, w := range want {
+		if got[i].Recurred != w.rec || got[i].Opportunity != w.opp || got[i].Developer != "dev" || got[i].Repo != "repo" {
+			t.Errorf("pair %d = %+v, want recurred %v opportunity %v", i, got[i], w.rec, w.opp)
+		}
+	}
+}
+
+func TestEffectsDifferenceIsHoldoutMinusTreated(t *testing.T) {
+	obs := append(plant("L1", ModePreventive, ArmHoldout, "a", "r", 100, 40),
+		plant("L1", ModePreventive, ArmTreated, "a", "r", 50, 10)...)
+	s := EffectOf(obs)
+	if !near(s.Effect, 0.4-0.2) || s.Holdout.N != 100 || s.Treated.N != 50 || s.Holdout.Recurred != 40 || s.Smaller() != 50 {
+		t.Fatalf("stat %+v, want effect 0.2 over 100 holdout and 50 treated pairs", s)
+	}
+	if empty := EffectOf(plant("L1", ModePreventive, ArmHoldout, "a", "r", 5, 1)); empty.Defined() {
+		t.Errorf("an effect with no treated pair is defined: %+v", empty)
+	}
+}
+
+func TestEffectsOpportunityIsReportedBesideTheEffectNotInIt(t *testing.T) {
+	h := plant("L1", ModePreventive, ArmHoldout, "a", "r", 10, 4)
+	for i := 5; i < 10; i++ {
+		h[i].Opportunity = false
+	}
+	s := EffectOf(append(h, plant("L1", ModePreventive, ArmTreated, "a", "r", 10, 2)...))
+	if !near(s.Effect, 0.2) || !near(s.Holdout.OppRate(), 0.5) || !near(s.Treated.OppRate(), 1) {
+		t.Errorf("effect %v, opportunity %v / %v; want 0.2, 0.5 / 1", s.Effect, s.Holdout.OppRate(), s.Treated.OppRate())
+	}
+}
+
+func TestEffectsAvoidanceHarmIsALowerTreatedCheckRate(t *testing.T) {
+	arm := func(a string, n, checked int) []Obs {
+		o := plant("L1", ModePreventive, a, "d", "r", n, 0)
+		for i := range o {
+			o[i].CheckKnown, o[i].Checked = true, i < checked
+		}
+		return o
+	}
+	if s := EffectOf(append(arm(ArmHoldout, 20, 16), arm(ArmTreated, 20, 8)...)); !s.CheckKnown || !s.Avoidance {
+		t.Errorf("treated checked 40%% against 80%%: %+v, want the avoidance flag", s)
+	}
+	if s := EffectOf(append(arm(ArmHoldout, 20, 8), arm(ArmTreated, 20, 16)...)); s.Avoidance {
+		t.Errorf("treated checked more than holdout: flagged %+v", s)
+	}
+	if s := EffectOf(append(plant("L1", ModePreventive, ArmHoldout, "d", "r", 20, 0), plant("L1", ModePreventive, ArmTreated, "d", "r", 20, 0)...)); s.CheckKnown || s.Avoidance {
+		t.Errorf("no check data was recorded and the flag is %+v", s)
+	}
+}
+
+func TestEffectsBootstrapIntervalCoversThePlantedEffect(t *testing.T) {
+	obs := devs("L1", "r", 12, 3, 1) // holdout 40% on average, treated 20%: effect 0.2
+	iv := Bootstrap(obs, false, 0.05)
+	if !iv.OK || iv.Lo > 0.2 || iv.Hi < 0.2 || iv.Lo >= iv.Hi {
+		t.Fatalf("interval %+v does not cover the planted 0.2", iv)
+	}
+	if again := Bootstrap(obs, false, 0.05); again != iv {
+		t.Errorf("the fixed seed gave %+v then %+v", iv, again)
+	}
+	if strong := Bootstrap(devs("L1", "r", 12, 5, 1), false, 0.05); !strong.OK || strong.Lo <= 0 {
+		t.Errorf("a planted 0.4 effect over twelve developers has interval %+v; want its lower bound above 0", strong)
+	}
+	if null := Bootstrap(devs("L1", "r", 12, 2, 2), false, 0.05); !null.OK || null.Lo > 0 || null.Hi < 0 {
+		t.Errorf("a planted null effect has interval %+v; want it to cover 0", null)
+	}
+}
+
+func TestEffectsBootstrapNeedsEightDevelopers(t *testing.T) {
+	if iv := Bootstrap(devs("L1", "r", 6, 3, 1), false, 0.05); iv.OK {
+		t.Errorf("six developers gave an interval %+v", iv)
+	}
+	if iv := Bootstrap(devs("L1", "r", 9, 3, 1), false, 0.05); !iv.OK {
+		t.Errorf("nine developers gave no interval")
+	}
+	// Eight developers spread over two repositories count as eight.
+	obs := append(devs("L1", "a", 6, 3, 1), devs("L1", "b", 3, 3, 1)...)
+	if iv := Bootstrap(obs, false, 0.05); !iv.OK {
+		t.Errorf("nine developers over two repositories gave no interval")
+	}
+}
+
+func TestEffectsClusteringWidensTheIntervalOverTheNaiveOne(t *testing.T) {
+	// Every developer is all-or-nothing: some recur always in both arms, some
+	// never. Pairs are many, developers are few, so a pair-level interval would
+	// be narrow and the cluster one must not be.
+	var obs []Obs
+	for i := range 10 {
+		rec := 0
+		if i%2 == 0 {
+			rec = 30
+		}
+		d := fmt.Sprintf("d%d", i)
+		obs = append(obs, plant("L1", ModePreventive, ArmHoldout, d, "r", 30, rec)...)
+		obs = append(obs, plant("L1", ModePreventive, ArmTreated, d, "r", 30, rec-rec/3*(i%3))...)
+	}
+	iv := Bootstrap(obs, false, 0.05)
+	s := EffectOf(obs)
+	naive := 1.96 * math.Sqrt(2*0.25/300)
+	if !iv.OK || iv.Hi-iv.Lo < 3*naive {
+		t.Errorf("effect %v interval %+v is not wider than three times the naive half-width %v", s.Effect, iv, naive)
+	}
+}
+
+func TestEffectsPooledIsStratifiedByRepoAndNeverMixesModes(t *testing.T) {
+	// Repo a recurs at 80% in both arms and is mostly treated; repo b at 10%
+	// in both arms and is mostly holdout. There is no effect in either, and a
+	// pooled raw difference would show one.
+	var obs []Obs
+	obs = append(obs, plant("L1", ModePreventive, ArmTreated, "a1", "a", 90, 72)...)
+	obs = append(obs, plant("L1", ModePreventive, ArmHoldout, "a1", "a", 10, 8)...)
+	obs = append(obs, plant("L1", ModePreventive, ArmTreated, "b1", "b", 10, 1)...)
+	obs = append(obs, plant("L1", ModePreventive, ArmHoldout, "b1", "b", 90, 9)...)
+	if raw := EffectOf(obs).Effect; math.Abs(raw) < 0.1 {
+		t.Fatalf("the confounded raw difference is %v; the fixture should show an effect", raw)
+	}
+	obs = append(obs, plant("L2", ModeCorrective, ArmTreated, "c1", "a", 50, 0)...)
+	obs = append(obs, plant("L2", ModeCorrective, ArmHoldout, "c1", "a", 50, 50)...)
+	p := PooledEffect(obs, ModePreventive)
+	if !near(p.Effect, 0) {
+		t.Errorf("preventive stratified effect %v, want 0 (the corrective lesson must not enter it)", p.Effect)
+	}
+	if c := PooledEffect(obs, ModeCorrective); !near(c.Effect, 1) || c.Holdout.N != 50 {
+		t.Errorf("corrective pooled %+v, want effect 1 over its own 50 pairs", c)
+	}
+}
+
+func TestEffectsDecideFollowsSection83(t *testing.T) {
+	ok := func(lo, hi float64) Interval { return Interval{Lo: lo, Hi: hi, OK: true} }
+	st := func(smaller int, avoid bool) Stat {
+		return Stat{Holdout: Arm{N: smaller + 5}, Treated: Arm{N: smaller}, Avoidance: avoid}
+	}
+	cases := []struct {
+		name string
+		tier Tier
+		s    Stat
+		iv   Interval
+		want Decision
+	}{
+		{"before the first look", TierProbation, st(19, false), ok(0.1, 0.3), DecisionNone},
+		{"lower bound above 0", TierProbation, st(20, false), ok(0.01, 0.3), DecisionPromote},
+		{"lower bound above 0 but avoidance", TierProbation, st(20, true), ok(0.01, 0.3), DecisionDemote},
+		{"upper bound below 0", TierProven, st(40, false), ok(-0.3, -0.01), DecisionDemote},
+		{"proven stays on a wide interval", TierProven, st(40, false), ok(-0.2, 0.3), DecisionNone},
+		{"proven is not promoted again", TierProven, st(40, false), ok(0.1, 0.3), DecisionNone},
+		{"inside the park band", TierProbation, st(80, false), ok(-0.09, 0.09), DecisionPark},
+		{"touching the park band is not inside", TierProbation, st(80, false), ok(-0.10, 0.09), DecisionNone},
+		{"no lower bound above 0 at 160", TierProbation, st(160, false), ok(-0.05, 0.4), DecisionPark},
+		{"no lower bound above 0 at 159", TierProbation, st(159, false), ok(-0.05, 0.4), DecisionNone},
+		{"too few developers, nothing to read", TierProbation, st(160, false), Interval{}, DecisionPark},
+		{"too few developers, avoidance still demotes", TierProbation, st(20, true), Interval{}, DecisionDemote},
+		{"proposed moves only by a person", TierProposed, st(80, false), ok(0.1, 0.3), DecisionNone},
+		{"demoted stays", TierDemoted, st(80, false), ok(0.1, 0.3), DecisionNone},
+	}
+	for _, c := range cases {
+		if got, why := Decide(c.tier, c.s, c.iv); got != c.want || why == "" {
+			t.Errorf("%s: %q (%q), want %q with a reason", c.name, got, why, c.want)
+		}
+	}
+	for n, want := range map[int]int{0: 0, 19: 0, 20: 20, 39: 20, 40: 40, 79: 40, 80: 80, 500: 80} {
+		if got := Look(n); got != want {
+			t.Errorf("Look(%d) = %d, want %d", n, got, want)
+		}
+	}
+}
+
+func TestEffectsFitShrinksTowardTheKindAndReadsTheRules(t *testing.T) {
+	var obs []Obs
+	// A large lesson with a real effect (40% against 20%), a large null one,
+	// and a tiny one whose raw effect is wild; all one kind.
+	obs = append(obs, plant("big", ModePreventive, ArmHoldout, "a", "r", 200, 80)...)
+	obs = append(obs, plant("big", ModePreventive, ArmTreated, "a", "r", 200, 40)...)
+	obs = append(obs, plant("null", ModePreventive, ArmHoldout, "a", "r", 300, 90)...)
+	obs = append(obs, plant("null", ModePreventive, ArmTreated, "a", "r", 300, 90)...)
+	obs = append(obs, plant("tiny", ModePreventive, ArmHoldout, "a", "r", 4, 4)...)
+	obs = append(obs, plant("tiny", ModePreventive, ArmTreated, "a", "r", 4, 0)...)
+	fits := FitEffects(obs)
+	by := map[string]Fitted{}
+	for _, f := range fits {
+		by[f.Lesson] = f
+	}
+	if len(fits) != 3 || fits[0].Lesson != "big" || fits[1].Lesson != "null" || fits[2].Lesson != "tiny" {
+		t.Fatalf("fits %+v, want the three lessons in the order given", fits)
+	}
+	if b := by["big"]; b.Early != DecisionPromote || b.PPositive < PromoteP || b.Smaller != 200 {
+		t.Errorf("big: %+v, want early promotion", b)
+	}
+	if n := by["null"]; n.Early != DecisionPark || n.PPark < ParkP || math.Abs(n.Effect) > 0.02 {
+		t.Errorf("null: %+v, want early parking", n)
+	}
+	ti := by["tiny"]
+	if ti.Early != DecisionNone || ti.Effect >= 1 || ti.Effect <= 0 || ti.Effect > 0.6 {
+		t.Errorf("tiny: %+v, want its raw effect of 1 shrunk and no early move", ti)
+	}
+	again := FitEffects(obs)
+	for i := range fits {
+		if fits[i] != again[i] {
+			t.Errorf("the fixed seed gave %+v then %+v", fits[i], again[i])
+		}
+	}
+	if FitEffects(nil) != nil {
+		t.Errorf("no pairs fitted something")
+	}
+}
+
+func TestEffectsLedgerExposesItsV3RowsAndSkipsTheRest(t *testing.T) {
+	root := t.TempDir()
+	l := open(t, root, t0)
+	importText(t, l, twoLessons)
+	if err := l.Save(); err != nil {
+		t.Fatal(err)
+	}
+	v3, err := LabelV3{V: 3, LessonID: "npm-ci", SessionID: "s1", Label: steer.LabelRefuted, Rule: RuleV2,
+		Arm: ArmTreated, Mode: ModePreventive, Opportunities: 1, Closed: true}.Line()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := `{"lesson_id":"npm-ci","session_id":"s0","at_unix_ms":1,"label":"confirmed"}`
+	if err := appendLine(filepath.Join(l.dir, FileLabels), old+"\n"+string(v3)+"\nnot json\n"); err != nil {
+		t.Fatal(err)
+	}
+	ro, err := OpenReadOnly(root, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := ro.LabelRows()
+	if len(rows) != 1 || rows[0].SessionID != "s1" || rows[0].Arm != ArmTreated {
+		t.Fatalf("rows %+v, want the one version 3 row", rows)
+	}
+}
+
+func appendLine(path, s string) error {
+	b, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return os.WriteFile(path, append(b, s...), 0o600)
+}
