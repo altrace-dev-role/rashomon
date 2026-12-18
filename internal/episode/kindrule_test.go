@@ -2,6 +2,8 @@ package episode
 
 import (
 	"slices"
+	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/trace"
@@ -196,9 +198,9 @@ func TestRegistry(t *testing.T) {
 	if _, ok := RuleFor("unbacked_claim"); ok {
 		t.Error("unbacked_claim registers with trace/record, not here")
 	}
-	custom := stubRule{"stub_kind"}
+	custom := stubRule{Kind("stub_kind_" + strconv.Itoa(int(stubSeq.Add(1))))}
 	Register(custom)
-	if r, ok := RuleFor("stub_kind"); !ok || r != KindRule(custom) {
+	if r, ok := RuleFor(custom.Kind()); !ok || r != KindRule(custom) {
 		t.Errorf("a registered rule is not found: %v, %v", r, ok)
 	}
 	for _, r := range []KindRule{custom, stubRule{ActFailure}} {
@@ -211,10 +213,14 @@ func TestRegistry(t *testing.T) {
 			Register(r)
 		}()
 	}
-	if got := Kinds(); !slices.Contains(got, Kind("stub_kind")) || len(got) < 6 {
+	if got := Kinds(); !slices.Contains(got, custom.Kind()) || len(got) < 6 {
 		t.Errorf("Kinds() = %v", got)
 	}
 }
+
+// stubSeq gives each run of TestRegistry a kind of its own: the registry is
+// process-wide, and a second run (-count=3) must not meet the first one's.
+var stubSeq atomic.Int32
 
 type stubRule struct{ k Kind }
 

@@ -35,7 +35,7 @@ func mistake(t *testing.T) (steps []trace.Step, k episode.Key, trigger int) {
 	return steps, es[0].Key, trigger
 }
 
-func TestLabelV2_UnresolvedConfirmedRefuted(t *testing.T) {
+func TestLearnedFact2_UnresolvedConfirmedRefuted(t *testing.T) {
 	steps, k, trigger := mistake(t)
 
 	// No step after the trigger: nothing to make the mistake again with.
@@ -60,9 +60,9 @@ func TestLabelV2_UnresolvedConfirmedRefuted(t *testing.T) {
 	}
 }
 
-// TestLabelV2_OnlyMovesUp: a later Stop that reads less than the row it has
+// TestLearnedFact2_OnlyMovesUp: a later Stop that reads less than the row it has
 // keeps that row and appends none.
-func TestLabelV2_OnlyMovesUp(t *testing.T) {
+func TestLearnedFact2_OnlyMovesUp(t *testing.T) {
 	steps, k, trigger := mistake(t)
 	for _, c := range []struct {
 		prev  steer.Label
@@ -86,9 +86,9 @@ type allOpportunity struct{}
 func (allOpportunity) Kind() episode.Kind                             { return "learn_test_kind" }
 func (allOpportunity) Opportunity(episode.Key, episode.StepView) bool { return true }
 
-// TestLabelV2_DispatchesOnTheKindsRule: the rule is the kind's, found in the
+// TestLearnedFact2_DispatchesOnTheKindsRule: the rule is the kind's, found in the
 // registry, and a kind with none gives an error, not a label.
-func TestLabelV2_DispatchesOnTheKindsRule(t *testing.T) {
+func TestLearnedFact2_DispatchesOnTheKindsRule(t *testing.T) {
 	steps, _, trigger := mistake(t)
 	k := episode.Key{V: episode.KeyVersion, Kind: "learn_test_kind"}
 	if _, err := LabelV2(Pair{Key: k, Steps: steps, Trigger: trigger}); err == nil {
@@ -103,7 +103,7 @@ func TestLabelV2_DispatchesOnTheKindsRule(t *testing.T) {
 
 const rowV3 = `{"v":3,"lesson_id":"L7","session_id":"s1","at_unix_ms":1000,"seq":412,"label":"refuted","rule":"learned-fact/2","evidence_seq":412,"arm":"holdout","mode":"preventive","trigger_seq":398,"given":[398,1210],"opportunities":2,"closed":false}`
 
-func TestLabelV3_RoundTrip(t *testing.T) {
+func TestLearnedFact3_RoundTrip(t *testing.T) {
 	want := LabelV3{V: 3, LessonID: "L7", SessionID: "s1", AtUnixMS: 1000, Seq: 412, Label: steer.LabelRefuted,
 		Rule: RuleV2, EvidenceSeq: 412, Arm: ArmHoldout, Mode: ModePreventive, TriggerSeq: 398,
 		Given: []int64{398, 1210}, Opportunities: 2}
@@ -131,7 +131,7 @@ func mustMap(t *testing.T, b []byte) map[string]any {
 	return m
 }
 
-func TestLabelV3_Refuses(t *testing.T) {
+func TestLearnedFact3_Refuses(t *testing.T) {
 	ok := LabelV3{V: 3, LessonID: "L7", SessionID: "s1", Label: steer.LabelConfirmed, Rule: RuleV2, Arm: ArmTreated, Mode: ModeCorrective}
 	if _, err := ok.Line(); err != nil {
 		t.Fatalf("a valid row: %v", err)
@@ -157,10 +157,10 @@ func TestLabelV3_Refuses(t *testing.T) {
 	}
 }
 
-// TestLabelV1_StillParses: a row written before v3 has no version, rule or
+// TestLearnedFact1_StillParses: a row written before v3 has no version, rule or
 // pair fields; it parses as learned-fact/1, and the ledger's own reading of
 // labels.ndjson takes it and a v3 row alike.
-func TestLabelV1_StillParses(t *testing.T) {
+func TestLearnedFact1_StillParses(t *testing.T) {
 	v1 := `{"lesson_id":"les:inc-212","session_id":"s9","at_unix_ms":77,"label":"confirmed","basis":"the session wrote a path"}`
 	got, err := ParseLabel([]byte(v1))
 	want := LabelV3{V: 1, LessonID: "les:inc-212", SessionID: "s9", AtUnixMS: 77, Label: steer.LabelConfirmed, Rule: RuleV1}
