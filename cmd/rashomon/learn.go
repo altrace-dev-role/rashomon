@@ -30,6 +30,13 @@ const learnUsage = `  rashomon learn                 list this project's lessons
   rashomon learn label SESSION   label each lesson or decision the session's
                                graph brief delivered by whether the session
                                then wrote a path its line named
+  rashomon learn replay [--days N] [--label FILE]
+                               count the mistakes in the last N days of
+                               Claude Code sessions and the lessons they would
+                               give: read here, written nowhere, 0 tokens;
+                               --label writes a blind sample to a new FILE to
+                               mark, and learn replay --score FILE reads the
+                               marks back
 
 `
 
@@ -45,6 +52,9 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		return listLessons(stdout)
 	}
 	verb, rest := args[0], args[1:]
+	if verb == "replay" {
+		return cmdLearnReplay(rest, stdout)
+	}
 	if verb != "approve" && verb != "withdraw" && verb != "import" && verb != "label" {
 		return fmt.Errorf("unknown argument %q", verb)
 	}

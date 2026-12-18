@@ -610,7 +610,11 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// <64 hex>, firstRunFiles in the inventory, purge's graph tree) where
 		// a root's index has no .rashomon/graph.json beside it; its os.Remove
 		// of <repo>/.rashomon/graph.jsonl is no write site.
-		{"../cmd/rashomon", 12},
+		// Moved 2026-12-18 (learning PR 3) to 13: learn_replay.go's O_EXCL
+		// OpenFile of the file `learn replay --label` writes, at the path the
+		// person names (the user's own path, as share.go's is; nothing under
+		// the store, so no inventory row and nothing for purge).
+		{"../cmd/rashomon", 13},
 		// graph: persist.go's index save (<repo>/.rashomon/graph.jsonl) and
 		// sessionlog.go's append open (<store>/graph/<16 hex>.jsonl).
 		// Moved 2026-12-05 (screen 20, rulings 53, 77 and 217 item 6) to 3:
