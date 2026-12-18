@@ -66,12 +66,12 @@ var topFiles = []string{store.FileGaps, store.FileForgottenHosts, store.FileReco
 // into. Only the entries it writes there are planned for removal (see
 // ownedTree): the directory can be shared with the user's own files when
 // RASHOMON_HOME names a directory they already use, and "runs", "baseline",
-// "verify", "bodies", "learn", "graph" and "clear" are ordinary names for
-// such a directory. "graph" holds the session log and the hook path's
+// "verify", "bodies", "learn", "sources", "graph" and "clear" are ordinary
+// names for such a directory. "graph" holds the session log and the hook path's
 // evidence files, each at its top level, and the unit briefs and the
 // first-run records in its unitbrief and firstrun folders; "clear" holds
 // the /clear rendezvous's folders, one per working directory.
-var topDirs = []string{store.DirRuns, baseline.DirName, verify.DirName, store.DirBodies, learn.DirLearn, graph.StoreDir, store.DirClear}
+var topDirs = []string{store.DirRuns, baseline.DirName, verify.DirName, store.DirBodies, learn.DirLearn, learn.DirSources, graph.StoreDir, store.DirClear}
 
 // runFiles are the files rashomon writes in a run directory, runs/<session>,
 // and runTempPrefixes the temporary names its atomic writes leave.
@@ -308,6 +308,8 @@ func ownedTree(top, name string) (own, foreign []string, err error) {
 // parent at this level below top (one of topDirs, by name), is one rashomon
 // writes: runs/<session>, verify/projects, verify/checkpoints, verify/passed,
 // bodies/<project> and learn/<project> (any name not starting with a dot),
+// learn/<project>/requests and responses, sources/<project> and every folder
+// in it,
 // graph/unitbrief with the sessions' directories in it (graph.UnitBriefDir,
 // W-M2.3 hook half, D8), graph/firstrun, which holds files only
 // (graph.FirstRunRecord, FIRSTRUN1), and clear/<digest>, a folder named as
@@ -321,8 +323,12 @@ func ownTreeDir(top, parent, name string, level int) bool {
 		return level == 0
 	case verify.DirName:
 		return level == 0 && (name == verify.ProjectsDir || name == verify.CheckpointsDir || name == verify.PassedDir)
-	case store.DirBodies, learn.DirLearn:
+	case store.DirBodies:
 		return level == 0 && !strings.HasPrefix(name, ".")
+	case learn.DirLearn:
+		return level == 0 && !strings.HasPrefix(name, ".") || level == 1 && learn.OwnsDir(name)
+	case learn.DirSources:
+		return level > 0 || !strings.HasPrefix(name, ".")
 	case graph.StoreDir:
 		return level == 0 && (name == graph.UnitBriefSubdir || name == graph.FirstRunSubdir) ||
 			level == 1 && parent == graph.UnitBriefSubdir && graph.IsUnitBriefSessionDir(name)
@@ -336,6 +342,10 @@ func ownTreeDir(top, parent, name string, level int) bool {
 // passed files, named as they are, in verify/checkpoints and verify/passed, a
 // project's transcript copies and the temporary files their writes leave in
 // bodies/<project>, the learner's key and state (learn.Owns, card P6), the
+// model step's files in learn/<project>/requests and responses (level 2), every
+// file in a sources/<project> folder, at any depth (the review, ticket and wiki
+// text a person places there: the consent screen names it and purge removes
+// it),
 // graph's session logs and evidence files at the top of graph (neither writer
 // leaves a temporary file), the first-run records and their locks in
 // graph/firstrun (level 1; parent keeps them out of graph/unitbrief), the
@@ -357,7 +367,11 @@ func treeFile(top, parent, name string, level int) bool {
 		return level == 1 && verify.IsIndexFile(name)
 	}
 	if top == learn.DirLearn {
-		return level <= 1 && learn.Owns(name, level == 1)
+		return level <= 1 && learn.Owns(name, level == 1) ||
+			level == 2 && learn.OwnsDir(parent) && learn.OwnsModelStep(name)
+	}
+	if top == learn.DirSources {
+		return level > 0
 	}
 	if top == store.DirBodies {
 		return level == 1 && (strings.HasSuffix(name, ".jsonl") || strings.HasPrefix(name, store.BodiesTempPrefix))
