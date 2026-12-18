@@ -362,10 +362,9 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 	}
 
 	note, flag := charge(plans, have)
+	note, flag = pairOff(plans, note, flag)
 	if arm == ArmOff {
 		note, flag = armOff(plans)
-	} else {
-		note, flag = pairOff(plans, note, flag)
 	}
 	for i := range plans {
 		if ctx.Holdout && holdoutEligible(&plans[i]) {
@@ -393,11 +392,7 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 	basis := mirrorVerifiedOn()[keyOf(string(ctx.Event), c)]
 	lines := make([]*Line, len(plans))
 	for i := range plans {
-		lineArm := arm
-		if plans[i].armOff {
-			lineArm = ArmOff
-		}
-		lines[i] = lineOf(ctx, lineArm, attendance, c.Version, basis, &plans[i], mint())
+		lines[i] = lineOf(ctx, arm, attendance, c.Version, basis, &plans[i], mint())
 	}
 	return out, lines
 }
@@ -497,6 +492,9 @@ func charge(plans []plan, have counts) (note, flag int) {
 // client's version and the event's row of the probed-version table (basis),
 // the reason a note did or did not reach the agent.
 func lineOf(ctx *Context, arm Arm, attendance Attendance, version string, basis channelBasis, p *plan, id string) *Line {
+	if p.armOff {
+		arm = ArmOff
+	}
 	l := &Line{
 		Type: LineType, V: LineVersion, ID: id, SteerID: id, AtUnixMS: ctx.NowUnixMS,
 		SessionID: ctx.SessionID, Project: ctx.Project,
