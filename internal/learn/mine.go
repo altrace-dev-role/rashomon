@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
@@ -216,7 +217,7 @@ func (m *miner) source(src MineSource, old mark, had bool) error {
 		}
 		return nil
 	}
-	f, err := os.Open(src.Path)
+	f, err := regfile.Open(src.Path)
 	if err != nil {
 		m.res.Unread++
 		return nil
@@ -390,7 +391,7 @@ func lookbackSteps(f *os.File, offset int64, read func(io.Reader, func(trace.Ste
 // none, and every transcript is then read from its beginning (the rows it
 // gives are known by their ids). The bytes are returned to see a change.
 func readMarks(path string) (map[string]mark, []byte) {
-	b, err := os.ReadFile(path)
+	b, err := regfile.ReadCapped(path, marksCap)
 	if err != nil {
 		return nil, nil
 	}
@@ -442,7 +443,7 @@ func writeMarks(l *Ledger, marks []mark, old []byte) (dropped int, err error) {
 
 // readEpisodeRows reads episodes.ndjson; a line that is not a row is skipped.
 func readEpisodeRows(path string) ([]episodeRow, error) {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -570,3 +571,6 @@ func (r MineResult) Write(w io.Writer) error {
 	}
 	return bw.Flush()
 }
+
+// marksCap bounds the marks file a run reads back.
+const marksCap = 4 << 20
