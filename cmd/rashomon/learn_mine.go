@@ -15,6 +15,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/spend"
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
 )
 
 // mineOptions is what `learn mine` was asked for.
@@ -65,7 +66,7 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 			sources = append(sources, learn.MineSource{Path: f.Path, Session: f.Session})
 		}
 	}
-	res, err := learn.Mine(l, sources, learn.MineOptions{Budget: o.budget})
+	res, err := learn.Mine(l, sources, learn.MineOptions{Budget: o.budget, Read: claudecode.ReadContent})
 	if err != nil {
 		return err
 	}

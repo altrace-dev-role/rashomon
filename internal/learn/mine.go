@@ -20,7 +20,6 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
-	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
 )
 
 // The miner (docs/autosteer/LEARNING.md, section 5.1): the episodes the
@@ -57,7 +56,15 @@ type MineOptions struct {
 	Budget time.Duration
 	// Now is the clock; nil is time.Now. A test sets it.
 	Now func() time.Time
+	// Read turns the bytes of whole transcript lines into steps with their
+	// content, calling fn for each and returning how many records were too
+	// long to read: the agent adapter's reader, which the command supplies so
+	// this package imports no adapter. It is required.
+	Read func(r io.Reader, fn func(trace.Step)) (skipped int, err error)
 }
+
+// ErrNoReader is Mine's refusal of options with no Read.
+var ErrNoReader = errors.New("learn: the miner needs a transcript reader")
 
 // MineResult is what a run did.
 type MineResult struct {
@@ -143,6 +150,9 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 	if l.readOnly {
 		return res, ErrReadOnly
 	}
+	if o.Read == nil {
+		return res, ErrNoReader
+	}
 	now := o.Now
 	if now == nil {
 		now = time.Now
@@ -211,7 +221,7 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 			// A mistake may begin before the mark and be fixed after it: the
 			// steps of the lines just before it come first, and only episodes
 			// that reach past them are kept (fileRows).
-			steps = lookbackSteps(f, start)
+			steps = lookbackSteps(f, start, o.Read)
 		}
 		pre := len(steps)
 		buf := make([]byte, mineChunk)
@@ -236,7 +246,7 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 			} else if start+int64(got) >= size {
 				break // a last line still being written
 			}
-			skipped, _ := claudecode.ReadContent(bytes.NewReader(chunk), func(s trace.Step) { steps = append(steps, s) })
+			skipped, _ := o.Read(bytes.NewReader(chunk), func(s trace.Step) { steps = append(steps, s) })
 			res.Skipped += skipped
 			start += int64(len(chunk))
 		}
@@ -323,7 +333,7 @@ const (
 // line boundary), cut at a newline: up to mineLookbackLines lines within
 // mineLookbackBytes, whichever is smaller. A file that cannot be read gives
 // none.
-func lookbackSteps(f *os.File, offset int64) []trace.Step {
+func lookbackSteps(f *os.File, offset int64, read func(io.Reader, func(trace.Step)) (int, error)) []trace.Step {
 	from := max(offset-mineLookbackBytes, 0)
 	buf := make([]byte, offset-from)
 	if n, err := f.ReadAt(buf, from); err != nil && !errors.Is(err, io.EOF) || int64(n) != offset-from {
@@ -347,7 +357,7 @@ func lookbackSteps(f *os.File, offset int64) []trace.Step {
 		cut = i + 1
 	}
 	var steps []trace.Step
-	claudecode.ReadContent(bytes.NewReader(buf[cut:]), func(s trace.Step) { steps = append(steps, s) }) //nolint:errcheck // a bad line is skipped
+	read(bytes.NewReader(buf[cut:]), func(s trace.Step) { steps = append(steps, s) }) //nolint:errcheck // a bad line is skipped
 	return steps
 }
 
