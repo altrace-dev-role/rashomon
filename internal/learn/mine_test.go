@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
 )
 
 // mineSession is a transcript of one session in which a command failed and
@@ -50,6 +52,7 @@ func mineDir(t *testing.T, n int) []MineSource {
 
 func mineRun(t *testing.T, root string, src []MineSource, o MineOptions) MineResult {
 	t.Helper()
+	o.Read = claudecode.ReadContent
 	res, err := Mine(open(t, root, t0), src, o)
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +239,7 @@ func TestMine_AReadOnlyLedgerWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Mine(ro, src, MineOptions{}); !errors.Is(err, ErrReadOnly) {
+	if _, err := Mine(ro, src, MineOptions{Read: claudecode.ReadContent}); !errors.Is(err, ErrReadOnly) {
 		t.Errorf("err = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(root, DirLearn, project, FileMarks)); err == nil {
@@ -317,5 +320,11 @@ func TestMine_AFailureBeforeTheMarkAndItsFixAfterIsFound(t *testing.T) {
 	}
 	if n := lineCount(t, filepath.Join(root, DirLearn, project, FileEpisodes)); n != 3 {
 		t.Errorf("episodes.ndjson holds %d rows, want 3", n)
+	}
+}
+
+func TestMine_NeedsATranscriptReader(t *testing.T) {
+	if _, err := Mine(open(t, t.TempDir(), t0), nil, MineOptions{}); !errors.Is(err, ErrNoReader) {
+		t.Errorf("err = %v", err)
 	}
 }
