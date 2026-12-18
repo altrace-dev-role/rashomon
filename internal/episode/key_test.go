@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -395,9 +396,13 @@ func TestNoEcosystemWords(t *testing.T) {
 	}
 }
 
-// TestNothingImportsEpisode: no package's non-test code imports this one
-// yet, so it reaches no hook (learning PR 2's promise; the miner is the first
-// importer, in its own pull request).
+// replayImporters are the only packages whose non-test code imports this one:
+// the replay benchmark's pure core and its command (learning PR 3), neither
+// of which a hook reaches.
+var replayImporters = []string{"internal/learn", "cmd/rashomon"}
+
+// TestNothingImportsEpisode: no package's non-test code imports this one but
+// replayImporters, so it reaches no hook.
 func TestNothingImportsEpisode(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -424,7 +429,9 @@ func TestNothingImportsEpisode(t *testing.T) {
 		for _, im := range f.Imports {
 			if path, _ := strconv.Unquote(im.Path.Value); strings.HasSuffix(path, "/internal/episode") {
 				rel, _ := filepath.Rel(root, p)
-				t.Errorf("%s imports %s", rel, path)
+				if dir := filepath.ToSlash(filepath.Dir(rel)); !slices.Contains(replayImporters, dir) {
+					t.Errorf("%s imports %s", rel, path)
+				}
 			}
 		}
 		return nil
