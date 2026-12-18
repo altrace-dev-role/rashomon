@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
@@ -81,20 +82,25 @@ func TestLearnedFact2_OnlyMovesUp(t *testing.T) {
 	}
 }
 
-type allOpportunity struct{}
+// ruleSeq gives each run of the dispatch test a kind of its own: the registry
+// is process-wide, and a second run (-count=3) must not meet the first one's.
+var ruleSeq atomic.Int32
 
-func (allOpportunity) Kind() episode.Kind                             { return "learn_test_kind" }
+type allOpportunity struct{ kind episode.Kind }
+
+func (r allOpportunity) Kind() episode.Kind                           { return r.kind }
 func (allOpportunity) Opportunity(episode.Key, episode.StepView) bool { return true }
 
 // TestLearnedFact2_DispatchesOnTheKindsRule: the rule is the kind's, found in the
 // registry, and a kind with none gives an error, not a label.
 func TestLearnedFact2_DispatchesOnTheKindsRule(t *testing.T) {
 	steps, _, trigger := mistake(t)
-	k := episode.Key{V: episode.KeyVersion, Kind: "learn_test_kind"}
+	rule := allOpportunity{episode.Kind("learn_test_kind_" + strconv.Itoa(int(ruleSeq.Add(1))))}
+	k := episode.Key{V: episode.KeyVersion, Kind: rule.Kind()}
 	if _, err := LabelV2(Pair{Key: k, Steps: steps, Trigger: trigger}); err == nil {
 		t.Fatal("a kind with no rule was labeled")
 	}
-	episode.Register(allOpportunity{})
+	episode.Register(rule)
 	v, err := LabelV2(Pair{Key: k, Steps: steps, Trigger: trigger})
 	if err != nil || v.Label != steer.LabelConfirmed || v.Opportunities != len(steps)-trigger-1 {
 		t.Errorf("registered rule: %+v, %v", v, err)
