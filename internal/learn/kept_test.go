@@ -215,3 +215,23 @@ func TestKept_OwnsNamesEveryKeptFile(t *testing.T) {
 		}
 	}
 }
+
+// TestKept_ImportRefusesASecretShapedLessonText: lessons.json holds a lesson's
+// text, which passes the same secret check as every kept value: a file with a
+// row whose text holds a secret is refused whole, adds nothing, and the error
+// names the row and never the text.
+func TestKept_ImportRefusesASecretShapedLessonText(t *testing.T) {
+	l := open(t, t.TempDir(), t0)
+	file := `{"lessons":[{"id":"go-test-cwd","text":"run go test from the module root"},` +
+		`{"id":"npm-ci","text":"export key=` + secretValue + ` before npm ci"}]}`
+	added, skipped, err := l.Import(strings.NewReader(file), t0)
+	if !errors.Is(err, slot.ErrSecretShaped) {
+		t.Errorf("err %v, want slot.ErrSecretShaped", err)
+	}
+	if added != 0 || skipped != 0 || len(l.Lessons()) != 0 {
+		t.Errorf("added %d, skipped %d, holds %d lessons; want it all refused", added, skipped, len(l.Lessons()))
+	}
+	if err != nil && (strings.Contains(err.Error(), secretValue) || !strings.Contains(err.Error(), "row 2")) {
+		t.Errorf("the refusal %q must name row 2 and not the text", err)
+	}
+}
