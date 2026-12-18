@@ -557,7 +557,12 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// (lessons.json and active.json in one loop, state.sum) and
 		// ensureKey's (learn/key); learnFiles in the inventory, learn's
 		// tree in purge's plan, TestTRU23_LearnPathsAreInTheInventory.
-		{"learn", 4},
+		// Moved 2026-12-18 (consent 21) to 5: kept.go's AppendRow open (the
+		// one way a row is appended to labels.ndjson and episodes.ndjson,
+		// which replaced AppendLabel's own open) and ReplaceKept's
+		// store.ReplaceFile (effects.json, marks.json, requests/ and
+		// responses/); learnFiles in the inventory, purge's learn tree.
+		{"learn", 5},
 		// Pinned 2026-10-29 (SPEC-TRUST1): spec writes no file (VER-37f,
 		// the standard library alone), and internal/hook/specdiscover.go's
 		// WriteSpecBindings is hook's one, a store.ReplaceFile of

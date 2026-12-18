@@ -47,7 +47,7 @@ var stateFiles = []string{FileLessons, FileLabels, FileActive}
 func Owns(name string, inProject bool) bool {
 	files := []string{FileKey}
 	if inProject {
-		files = append(slices.Clone(stateFiles), FileSum)
+		files = append(slices.Clone(stateFiles), FileSum, FileEpisodes, FileEffects, FileMarks)
 	}
 	for _, f := range files {
 		if name == f || strings.HasPrefix(name, "."+f+".tmp-") {
@@ -114,10 +114,10 @@ type activeFile struct {
 // security boundary: it is an HMAC under DirLearn/FileKey (mode 0600), and an
 // agent running with the user's rights can read that key.
 type Ledger struct {
-	root, dir string
-	file      lessonsFile
-	tallies   map[string]Tally
-	labels    labelIndex
+	root, dir, project string
+	file               lessonsFile
+	tallies            map[string]Tally
+	labels             labelIndex
 	// Quarantined is true when this Open found the state written by
 	// something other than this package and quarantined it.
 	Quarantined bool
@@ -150,7 +150,7 @@ func openAt(root, project string, now time.Time, write bool) (*Ledger, error) {
 	if err := projectElement(project); err != nil {
 		return nil, err
 	}
-	l := &Ledger{root: root, dir: filepath.Join(root, DirLearn, project), tallies: map[string]Tally{}, readOnly: !write}
+	l := &Ledger{root: root, project: project, dir: filepath.Join(root, DirLearn, project), tallies: map[string]Tally{}, readOnly: !write}
 	files, sum, err := l.readState()
 	if err != nil || (files == nil && sum == nil) {
 		l.file.Schema = SchemaLessons
@@ -410,18 +410,7 @@ func (l *Ledger) AppendLabel(lb Label) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(l.dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(filepath.Join(l.dir, FileLabels), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(append(b, '\n'))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
+	if err := AppendRow(l.root, l.project, FileLabels, b); err != nil {
 		return err
 	}
 	t := l.tallies[lb.LessonID]
