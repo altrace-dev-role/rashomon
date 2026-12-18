@@ -146,155 +146,180 @@ func (r episodeRow) episode() episode.Episode {
 // make a candidate of; it saves l when it added any. The ledger must be one
 // opened for writing.
 func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
-	var res MineResult
+	var m miner
 	if l.readOnly {
-		return res, ErrReadOnly
+		return m.res, ErrReadOnly
 	}
 	if o.Read == nil {
-		return res, ErrNoReader
+		return m.res, ErrNoReader
 	}
-	now := o.Now
-	if now == nil {
-		now = time.Now
+	m.l, m.o, m.now = l, o, o.Now
+	if m.now == nil {
+		m.now = time.Now
 	}
-	began := now()
-	marksPath := filepath.Join(l.root, DirLearn, l.project, FileMarks)
-	oldMarks, oldBytes := readMarks(marksPath)
+	m.began = m.now()
+	oldMarks, oldBytes := readMarks(filepath.Join(l.root, DirLearn, l.project, FileMarks))
 	rows, err := readEpisodeRows(filepath.Join(l.root, DirLearn, l.project, FileEpisodes))
 	if err != nil {
-		return res, err
+		return m.res, err
 	}
-	kept := make(map[string]struct{}, len(rows))
+	m.rows, m.kept = rows, make(map[string]struct{}, len(rows))
 	for _, r := range rows {
-		kept[r.ID] = struct{}{}
+		m.kept[r.ID] = struct{}{}
 	}
-	res.Files = len(sources)
-	base := episode.Baseline{}
-	var next []mark
-	spent := false
-	started := false
+	m.res.Files = len(sources)
+	m.base = episode.Baseline{}
 	for _, src := range sources {
 		old, had := oldMarks[src.Path]
-		if o.Budget > 0 && started && now().Sub(began) >= o.Budget {
-			res.Deferred++
-			if had {
-				next = append(next, old)
-			}
-			continue
-		}
-		if spent {
-			if had {
-				next = append(next, old)
-			}
-			continue
-		}
-		f, err := os.Open(src.Path)
-		if err != nil {
-			res.Unread++
-			continue
-		}
-		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() {
-			f.Close() //nolint:errcheck // read-only
-			res.Unread++
-			continue
-		}
-		size, mtime := info.Size(), info.ModTime().Unix()
-		start := int64(0)
-		switch {
-		case !had:
-		case size < old.Size || mtime < old.MTimeUnix || old.Offset > size:
-			res.Restarted++
-		default:
-			start = old.Offset
-		}
-		cur := mark{Path: src.Path, Size: size, MTimeUnix: mtime, Offset: start}
-		if start >= size {
-			f.Close() //nolint:errcheck // read-only
-			res.Unchanged++
-			cur.Offset = size
-			next = append(next, cur)
-			continue
-		}
-		var steps []trace.Step
-		if start > 0 {
-			// A mistake may begin before the mark and be fixed after it: the
-			// steps of the lines just before it come first, and only episodes
-			// that reach past them are kept (fileRows).
-			steps = lookbackSteps(f, start, o.Read)
-		}
-		pre := len(steps)
-		buf := make([]byte, mineChunk)
-		cut := false
-		for start < size {
-			if o.Budget > 0 && started && now().Sub(began) >= o.Budget {
-				cut = true
-				break
-			}
-			started = true
-			n := int64(len(buf))
-			if size-start < n {
-				n = size - start
-			}
-			got, err := f.ReadAt(buf[:n], start)
-			if err != nil && !errors.Is(err, io.EOF) {
-				break
-			}
-			chunk := buf[:got]
-			if i := bytes.LastIndexByte(chunk, '\n'); i >= 0 {
-				chunk = chunk[:i+1]
-			} else if start+int64(got) >= size {
-				break // a last line still being written
-			}
-			skipped, _ := o.Read(bytes.NewReader(chunk), func(s trace.Step) { steps = append(steps, s) })
-			res.Skipped += skipped
-			start += int64(len(chunk))
-		}
-		f.Close() //nolint:errcheck // read-only
-		if cut {
-			res.Deferred++
-		}
-		res.Read++
-		cur.Offset = start
-		fresh := fileRows(src, steps, pre, base)
-		fit := true
-		for _, r := range fresh {
-			if _, dup := kept[r.ID]; dup {
-				res.Known++
-				continue
-			}
-			b, err := json.Marshal(r)
-			if err != nil {
-				return res, err
-			}
-			err = AppendRow(l.root, l.project, FileEpisodes, b)
-			switch {
-			case errors.Is(err, slot.ErrSecretShaped):
-				res.Refused++
-				continue
-			case errors.Is(err, ErrOverCap):
-				res.OverCap, spent, fit = true, true, false
-			case err != nil:
-				return res, err
-			}
-			if !fit {
-				break
-			}
-			kept[r.ID] = struct{}{}
-			rows = append(rows, r)
-			res.Episodes++
-		}
-		if fit {
-			next = append(next, cur)
-		} else if had {
-			next = append(next, old)
+		if err := m.source(src, old, had); err != nil {
+			return m.res, err
 		}
 	}
 	var err2 error
-	if res.Unmarked, err2 = writeMarks(l, next, oldBytes); err2 != nil {
-		return res, err2
+	if m.res.Unmarked, err2 = writeMarks(l, m.next, oldBytes); err2 != nil {
+		return m.res, err2
 	}
-	return res, propose(l, rows, &res, now())
+	return m.res, propose(l, m.rows, &m.res, m.now())
+}
+
+// miner is one run's state.
+type miner struct {
+	l     *Ledger
+	o     MineOptions
+	now   func() time.Time
+	began time.Time
+	res   MineResult
+	// kept holds the ids of the episodes kept, rows the rows themselves.
+	kept map[string]struct{}
+	rows []episodeRow
+	base episode.Baseline
+	// next are the marks to write. spent is set when the episode file is
+	// full, started once a chunk has been read.
+	next           []mark
+	spent, started bool
+}
+
+// overBudget reports the budget spent after the run's first chunk.
+func (m *miner) overBudget() bool {
+	return m.o.Budget > 0 && m.started && m.now().Sub(m.began) >= m.o.Budget
+}
+
+// source mines one transcript, whose mark from the last run is old if had.
+func (m *miner) source(src MineSource, old mark, had bool) error {
+	late := m.overBudget()
+	if late {
+		m.res.Deferred++
+	}
+	if late || m.spent {
+		if had {
+			m.next = append(m.next, old)
+		}
+		return nil
+	}
+	f, err := os.Open(src.Path)
+	if err != nil {
+		m.res.Unread++
+		return nil
+	}
+	defer f.Close() //nolint:errcheck // read-only
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		m.res.Unread++
+		return nil
+	}
+	size := info.Size()
+	cur := mark{Path: src.Path, Size: size, MTimeUnix: info.ModTime().Unix()}
+	switch {
+	case !had:
+	case size < old.Size || cur.MTimeUnix < old.MTimeUnix || old.Offset > size:
+		m.res.Restarted++
+	default:
+		cur.Offset = old.Offset
+	}
+	if cur.Offset >= size {
+		m.res.Unchanged++
+		cur.Offset = size
+		m.next = append(m.next, cur)
+		return nil
+	}
+	steps, pre := m.readTail(f, &cur)
+	fit, err := m.keep(fileRows(src, steps, pre, m.base))
+	if err != nil {
+		return err
+	}
+	switch {
+	case fit:
+		m.next = append(m.next, cur)
+	case had:
+		m.next = append(m.next, old)
+	}
+	return nil
+}
+
+// readTail reads the steps of the complete lines of f past cur.Offset, in
+// chunks and only while the budget lasts, and moves cur.Offset to the byte it
+// reached. The first pre steps are the look-back before the mark: a mistake
+// may begin before it and be fixed after it, and only episodes that reach
+// past the look-back are kept (fileRows).
+func (m *miner) readTail(f *os.File, cur *mark) (steps []trace.Step, pre int) {
+	if cur.Offset > 0 {
+		steps = lookbackSteps(f, cur.Offset, m.o.Read)
+	}
+	pre = len(steps)
+	buf := make([]byte, mineChunk)
+	for cur.Offset < cur.Size {
+		if m.overBudget() {
+			m.res.Deferred++
+			break
+		}
+		m.started = true
+		n := min(int64(len(buf)), cur.Size-cur.Offset)
+		got, err := f.ReadAt(buf[:n], cur.Offset)
+		if err != nil && !errors.Is(err, io.EOF) {
+			break
+		}
+		chunk := buf[:got]
+		if i := bytes.LastIndexByte(chunk, '\n'); i >= 0 {
+			chunk = chunk[:i+1]
+		} else if cur.Offset+int64(got) >= cur.Size {
+			break // a last line still being written
+		}
+		skipped, _ := m.o.Read(bytes.NewReader(chunk), func(s trace.Step) { steps = append(steps, s) })
+		m.res.Skipped += skipped
+		cur.Offset += int64(len(chunk))
+	}
+	m.res.Read++
+	return steps, pre
+}
+
+// keep appends the new rows to episodes.ndjson. fit is false when the file
+// reached its cap: the transcript keeps its old mark and no later one is read.
+func (m *miner) keep(fresh []episodeRow) (fit bool, err error) {
+	for _, r := range fresh {
+		if _, dup := m.kept[r.ID]; dup {
+			m.res.Known++
+			continue
+		}
+		b, err := json.Marshal(r)
+		if err != nil {
+			return false, err
+		}
+		err = AppendRow(m.l.root, m.l.project, FileEpisodes, b)
+		switch {
+		case errors.Is(err, slot.ErrSecretShaped):
+			m.res.Refused++
+			continue
+		case errors.Is(err, ErrOverCap):
+			m.res.OverCap, m.spent = true, true
+			return false, nil
+		case err != nil:
+			return false, err
+		}
+		m.kept[r.ID] = struct{}{}
+		m.rows = append(m.rows, r)
+		m.res.Episodes++
+	}
+	return true, nil
 }
 
 // fileRows is the rows of the episodes found in one transcript's new steps.
