@@ -186,11 +186,33 @@ func resolutionSig(r *episode.Resolution) string {
 	return strings.Join(r.Added, " ") + "|" + strings.Join(r.Removed, " ")
 }
 
-// classWords names an act class where the key holds no program.
-var classWords = map[trace.ActClass]string{
-	trace.ActExec: "a command", trace.ActExecControl: "a running command's control", trace.ActEdit: "an edit",
-	trace.ActWrite: "a file write", trace.ActRead: "a file read", trace.ActSearch: "a search", trace.ActFetch: "a web fetch",
-	trace.ActDelegate: "a delegation", trace.ActPlan: "a plan", trace.ActAsk: "a question", trace.ActExternal: "an external tool call",
+// classWord names an act class where the key holds no program.
+func classWord(c trace.ActClass) string {
+	switch c {
+	case trace.ActExec:
+		return "a command"
+	case trace.ActExecControl:
+		return "a running command's control"
+	case trace.ActEdit:
+		return "an edit"
+	case trace.ActWrite:
+		return "a file write"
+	case trace.ActRead:
+		return "a file read"
+	case trace.ActSearch:
+		return "a search"
+	case trace.ActFetch:
+		return "a web fetch"
+	case trace.ActDelegate:
+		return "a delegation"
+	case trace.ActPlan:
+		return "a plan"
+	case trace.ActAsk:
+		return "a question"
+	case trace.ActExternal:
+		return "an external tool call"
+	}
+	return ""
 }
 
 // EpisodeText is the statement of fact an episode, or a key's episodes, comes
@@ -198,7 +220,7 @@ var classWords = map[trace.ActClass]string{
 // had added. It is made of the key, the fingerprint's template and the
 // resolution alone, with no advice and no address to the reader.
 func EpisodeText(k episode.Key, template string, res *episode.Resolution) string {
-	act := classWords[k.Act.Class]
+	act := classWord(k.Act.Class)
 	if k.Act.Program != "" {
 		act = strings.TrimSpace(k.Act.Program + " " + k.Act.Verb)
 	}
@@ -360,7 +382,7 @@ func ReadScore(r io.Reader) (Score, error) {
 			continue
 		}
 		var row LabelRow
-		if err := json.Unmarshal([]byte(line), &row); err != nil || (row.Type != LabelEpisode && row.Type != LabelCandidate) {
+		if err := decode([]byte(line), &row); err != nil || (row.Type != LabelEpisode && row.Type != LabelCandidate) {
 			s.bad(n)
 			continue
 		}
