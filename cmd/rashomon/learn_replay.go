@@ -74,7 +74,7 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 	if err := writeLabelFile(o.label, rows); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "wrote %d rows to %s; fill in each \"mark\" with yes or no, then `rashomon learn replay --score %s`\n", len(rows), o.label, o.label)
+	_, err = fmt.Fprintf(stdout, "wrote %d rows to %s\nfill in each \"mark\" with yes or no, then run\n  rashomon learn replay --score %s\n", len(rows), o.label, o.label)
 	return err
 }
 

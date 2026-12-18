@@ -243,7 +243,7 @@ func (r ReplayReport) Write(w io.Writer) error {
 		fmt.Fprintf(bw, "  %-18s %d\n", k.Kind, k.Episodes)
 	}
 	fmt.Fprintf(bw, "%d keys: %d seen in 1 session, %d in 2 sessions, %d in 3 or more\n", r.Keys, r.Seen[0], r.Seen[1], r.Seen[2])
-	fmt.Fprintf(bw, "%d candidates pass the gate (%d episodes, %d sessions, %d days, consistency %.2f, no contradiction)\n",
+	fmt.Fprintf(bw, "%d candidates pass the gate (%d episodes, %d sessions, %d days,\nconsistency %.2f, no contradiction)\n",
 		len(r.Candidates), MinEpisodes, MinSessions, MinDays, Threshold)
 	for i, c := range r.Candidates {
 		fmt.Fprintf(bw, "  %d. %s\n     %d episodes, %d sessions, %d days, consistency %.2f\n",
