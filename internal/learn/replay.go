@@ -250,7 +250,7 @@ func (r ReplayReport) Write(w io.Writer) error {
 			i+1, c.Text, c.Evidence.Episodes, c.Evidence.Sessions, c.Evidence.Days, c.Evidence.Consistency)
 	}
 	if rate, ok := r.RecurrenceRate(); ok {
-		fmt.Fprintf(bw, "base rate: %d of %d keys that occurred in a session with a later one recurred in a later session (%.3f)\n",
+		fmt.Fprintf(bw, "base rate: %d of %d keys that occurred in a session with a later one\nrecurred in a later session (%.3f)\n",
 			r.Recurred, r.Occurred, rate)
 	} else {
 		fmt.Fprintln(bw, "base rate: none; no key occurred in a session with a later one")
