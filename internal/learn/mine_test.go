@@ -103,7 +103,7 @@ func TestMine_AppendedRecordsAreReadFromTheMark(t *testing.T) {
 	}
 	f.Close()
 	res := mineRun(t, root, src, MineOptions{})
-	if res.Read != 1 || res.Unchanged != 1 || res.Restarted != 0 || res.Episodes != 1 || res.Known != 0 {
+	if res.Read != 1 || res.Unchanged != 1 || res.Restarted != 0 || res.Episodes != 1 || res.Known != 1 { // the look-back offers the resolved episode again
 		t.Fatalf("after an append: %+v", res)
 	}
 	marks, _ := readMarks(filepath.Join(root, DirLearn, project, FileMarks))
@@ -277,5 +277,45 @@ func TestMine_ANameThatLooksLikeASecretIsReadFromTheStartEachRun(t *testing.T) {
 	second := mineRun(t, root, src, MineOptions{})
 	if first.Unmarked != 1 || first.Episodes != 1 || second.Read != 1 || second.Known != 1 || second.Episodes != 0 {
 		t.Errorf("first %+v, second %+v", first, second)
+	}
+}
+
+func TestMine_AFailureBeforeTheMarkAndItsFixAfterIsFound(t *testing.T) {
+	root, src := t.TempDir(), mineDir(t, 3)
+	// s0 is cut after the failed run; the fix is written after the first run.
+	p := src[0].Path
+	whole, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter(bytes.TrimRight(whole, "\n"), []byte("\n"))
+	head := bytes.Join(lines[:2], nil)
+	if err := os.WriteFile(p, head, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if first := mineRun(t, root, src, MineOptions{}); first.Episodes != 2 {
+		t.Fatalf("first run: %+v", first)
+	}
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(append(bytes.Join(lines[2:], nil), '\n')); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	res := mineRun(t, root, src, MineOptions{})
+	if res.Read != 1 || res.Episodes != 1 || res.Restarted != 0 {
+		t.Fatalf("after the fix was written: %+v", res)
+	}
+	// Read again whole, nothing is kept twice.
+	if err := os.Chtimes(p, replayT0.AddDate(-1, 0, 0), replayT0.AddDate(-1, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if again := mineRun(t, root, src, MineOptions{}); again.Episodes != 0 || again.Restarted != 1 {
+		t.Errorf("read again: %+v", again)
+	}
+	if n := lineCount(t, filepath.Join(root, DirLearn, project, FileEpisodes)); n != 3 {
+		t.Errorf("episodes.ndjson holds %d rows, want 3", n)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/spend"
@@ -55,9 +56,12 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// The learning state is the repository's (baseline.Key, as the ledger's
+	// is), so a run from a subdirectory reads the repository's sessions.
+	root := baseline.Key(cwd)
 	var sources []learn.MineSource
 	for _, f := range files {
-		if filepath.Base(filepath.Dir(f.Path)) == claudeProjectDir(cwd) {
+		if filepath.Base(filepath.Dir(f.Path)) == claudeProjectDir(root) {
 			sources = append(sources, learn.MineSource{Path: f.Path, Session: f.Session})
 		}
 	}

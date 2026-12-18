@@ -207,6 +207,13 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 			continue
 		}
 		var steps []trace.Step
+		if start > 0 {
+			// A mistake may begin before the mark and be fixed after it: the
+			// steps of the lines just before it come first, and only episodes
+			// that reach past them are kept (fileRows).
+			steps = lookbackSteps(f, start)
+		}
+		pre := len(steps)
 		buf := make([]byte, mineChunk)
 		cut := false
 		for start < size {
@@ -239,7 +246,7 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 		}
 		res.Read++
 		cur.Offset = start
-		fresh := fileRows(src, steps, base)
+		fresh := fileRows(src, steps, pre, base)
 		fit := true
 		for _, r := range fresh {
 			if _, dup := kept[r.ID]; dup {
@@ -281,12 +288,20 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 }
 
 // fileRows is the rows of the episodes found in one transcript's new steps.
-func fileRows(src MineSource, steps []trace.Step, base episode.Baseline) []episodeRow {
-	if len(steps) == 0 {
+//
+// The first pre steps are look-back, read before the mark: an episode that
+// ends inside them and has no resolution was found, and kept, by the run
+// that read them. One that has a resolution may have got it from the new
+// steps, so it is offered again; its id says whether it is already kept.
+func fileRows(src MineSource, steps []trace.Step, pre int, base episode.Baseline) []episodeRow {
+	if len(steps) == pre {
 		return nil
 	}
 	var out []episodeRow
 	for _, e := range episode.Detect(steps, episode.Options{Baseline: base}) {
+		if e.To < pre && e.Resolution == nil {
+			continue
+		}
 		session := e.Session
 		if session == "" {
 			session = src.Session
@@ -295,6 +310,45 @@ func fileRows(src MineSource, steps []trace.Step, base episode.Baseline) []episo
 	}
 	base.Learn(steps, "")
 	return out
+}
+
+// The look-back before a mark: at most this many complete lines, and at most
+// mineLookbackBytes of them.
+const (
+	mineLookbackLines = 200
+	mineLookbackBytes = 256 << 10
+)
+
+// lookbackSteps reads the steps of the complete lines just before offset (a
+// line boundary), cut at a newline: up to mineLookbackLines lines within
+// mineLookbackBytes, whichever is smaller. A file that cannot be read gives
+// none.
+func lookbackSteps(f *os.File, offset int64) []trace.Step {
+	from := max(offset-mineLookbackBytes, 0)
+	buf := make([]byte, offset-from)
+	if n, err := f.ReadAt(buf, from); err != nil && !errors.Is(err, io.EOF) || int64(n) != offset-from {
+		return nil
+	}
+	if from > 0 {
+		i := bytes.IndexByte(buf, '\n')
+		if i < 0 {
+			return nil
+		}
+		buf = buf[i+1:]
+	}
+	// Keep the last mineLookbackLines lines.
+	cut := len(buf)
+	for n := 0; n < mineLookbackLines && cut > 0; n++ {
+		i := bytes.LastIndexByte(buf[:cut-1], '\n')
+		if i < 0 {
+			cut = 0
+			break
+		}
+		cut = i + 1
+	}
+	var steps []trace.Step
+	claudecode.ReadContent(bytes.NewReader(buf[cut:]), func(s trace.Step) { steps = append(steps, s) }) //nolint:errcheck // a bad line is skipped
+	return steps
 }
 
 // readMarks reads marks.json: a file that is not there, or not marks, holds

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 )
 
@@ -28,6 +29,7 @@ func mineHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cwd = baseline.Key(cwd)
 	now := time.Now().UTC()
 	for _, c := range []struct {
 		proj, name string
