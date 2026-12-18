@@ -197,3 +197,34 @@ func TestLRNT_ProposedAndKeylessLessonsAreNeverTriggered(t *testing.T) {
 		t.Errorf("a proposed lesson gave %q, lines %v", out, e.lessonSummary(s))
 	}
 }
+
+// TestLRNT_CompactionReadIsBounded: the compaction mark is read from the
+// transcript's last directive.TailBytes only. A transcript far over the old
+// whole-file cap still gives the mark at its end, and a boundary left behind
+// by more than the tail gives none, so the read cost does not grow with the
+// transcript.
+func TestLRNT_CompactionReadIsBounded(t *testing.T) {
+	const size = 64 << 20
+	boundary := `{"type":"system","subtype":"compact_boundary","uuid":"0a1b2c3d-4e5f-6789-abcd-ef0123456789"}` + "\n"
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(boundary); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	if got := compactEpoch(path); got != "" {
+		t.Errorf("a boundary %d MiB back gave %q, want none", size>>20, got)
+	}
+	if _, err := f.WriteAt([]byte("\n"+boundary), size-int64(len(boundary))-1); err != nil {
+		t.Fatal(err)
+	}
+	if got := compactEpoch(path); got != "0a1b2c3d-4e5" {
+		t.Errorf("a boundary at the end of a %d MiB transcript gave %q", size>>20, got)
+	}
+}

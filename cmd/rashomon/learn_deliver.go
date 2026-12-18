@@ -32,11 +32,6 @@ import (
 // hook's own cap for a line it matches in memory.
 const maxLearnCommand = 8 << 10
 
-// epochCap is the largest transcript the compaction mark is read from. A
-// longer one gives no mark, so a lesson given before is not given again: a
-// delivery missed, never a second one.
-const epochCap = 8 << 20
-
 // learnJoin is the post's learned-lesson finding, nil for none. The checks
 // run cheapest first: no learner directory (one Lstat, all an install with
 // no lessons pays), a note that would reach no one, a project with no
@@ -130,15 +125,16 @@ func learnSteps(c hook.CallFacts, root string) []trace.Step {
 
 // compactEpoch is the mark of the session's last compaction, "" for none:
 // the first twelve characters of its compact_boundary's uuid, read from the
-// transcript the payload names. A compaction (events.Boundary, form compact)
+// transcript the payload names, from its tail only (a bounded read, whatever the
+// transcript's size). A compaction (events.Boundary, form compact)
 // re-arms every lesson given before it (learn.Armed), and a lesson given
 // again carries the mark in its key (learn.DeliveryKey). A transcript that
-// is missing, too large (epochCap) or holds no boundary gives "".
+// is missing or holds no boundary in its last directive.TailBytes gives "".
 func compactEpoch(transcript string) string {
 	if transcript == "" {
 		return ""
 	}
-	b, ok, err := directive.LastBoundary(transcript, epochCap)
+	b, ok, err := directive.LastBoundaryTail(transcript)
 	if err != nil || !ok {
 		return ""
 	}
