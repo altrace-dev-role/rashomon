@@ -125,6 +125,7 @@ var updateEntries = []UpdateEntry{
 	{Kind: KindFile, Key: "learn/*/episodes.ndjson", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
 	{Kind: KindFile, Key: "learn/*/effects.json", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
 	{Kind: KindFile, Key: "learn/*/marks.json", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
+	{Kind: KindFile, Key: "learn/*/rank.json", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
 	{Kind: KindFile, Key: "learn/*/requests/*.json", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21"},
 	{Kind: KindFile, Key: "learn/*/responses/*.json", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21"},
 	{Kind: KindFile, Key: "learn/*/requests/.*.json.tmp-*", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21: a request's temporary file"},

@@ -40,6 +40,8 @@ func learnFiles() []FileRule {
 			"counts and rates by lesson, by arm and by period", "any text of a session"),
 		project(learn.FileMarks, "how far each transcript has been read, so that the next read starts there; at most 256 KiB",
 			"each transcript's path, size and offset", "any text of a session"),
+		project(learn.FileRank, "the weights that order the lines of a brief, fitted when you run `rashomon learn brief-fit`; at most 64 KiB",
+			"five numbers", "any text of a session"),
 		{
 			Base:       learn.DirLearn,
 			Pattern:    "*/" + learn.DirRequests + "/*.json",
