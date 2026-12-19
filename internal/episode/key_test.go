@@ -395,9 +395,9 @@ func TestNoEcosystemWords(t *testing.T) {
 	}
 }
 
-// TestNothingImportsEpisode: no package's non-test code imports this one
-// yet, so it reaches no hook (learning PR 2's promise; the miner is the first
-// importer, in its own pull request).
+// TestNothingImportsEpisode: no package's non-test code imports this one but
+// internal/learn, whose label rule reads the kind rules (learning PR 6); the
+// other importers arrive with their own pull requests.
 func TestNothingImportsEpisode(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -424,7 +424,9 @@ func TestNothingImportsEpisode(t *testing.T) {
 		for _, im := range f.Imports {
 			if path, _ := strconv.Unquote(im.Path.Value); strings.HasSuffix(path, "/internal/episode") {
 				rel, _ := filepath.Rel(root, p)
-				t.Errorf("%s imports %s", rel, path)
+				if filepath.Dir(rel) != filepath.Join("internal", "learn") {
+					t.Errorf("%s imports %s", rel, path)
+				}
 			}
 		}
 		return nil
