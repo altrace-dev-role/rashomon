@@ -51,8 +51,8 @@ m("LRN-17 a superseded lesson counted as given", V,
   "spanText(b, sp[dkState]) != string(steer.LineStateDelivered) && spanText(b, sp[dkState]) != string(steer.LineStateSuperseded)",
   "TestLRN17m_")
 m("LRN-17 a lesson with no approval time delivered", V,
-  "(ls.Tier == TierProven) != proven || ls.ApprovedUnixMS == 0 || delivered(ls.ID)",
-  "(ls.Tier == TierProven) != proven || delivered(ls.ID)", "TestLRN17h_")
+  "(ls.Tier == TierProven) != proven || ls.ApprovedUnixMS == 0 || ls.Key != nil || delivered(ls.ID)",
+  "(ls.Tier == TierProven) != proven || ls.Key != nil || delivered(ls.ID)", "TestLRN17h_")
 m("LRN-17 every lesson relevant at any count", V,
   "\tall := len(a.Lessons) <= pickAll\n", "\tall := true\n", "TestLRN17h_")
 m("LRN-17 the flag keyed inside the id form", V,

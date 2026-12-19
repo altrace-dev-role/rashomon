@@ -71,7 +71,7 @@ func pick(a Active, delivered func(id string) bool, paths []string, all bool) (L
 	}
 	for _, proven := range [...]bool{true, false} {
 		for _, ls := range a.Lessons {
-			if (ls.Tier == TierProven) != proven || ls.ApprovedUnixMS == 0 || delivered(ls.ID) || !all && !namesAny(ls.Text, paths) {
+			if (ls.Tier == TierProven) != proven || ls.ApprovedUnixMS == 0 || ls.Key != nil || delivered(ls.ID) || !all && !namesAny(ls.Text, paths) {
 				continue
 			}
 			if m, err := Message(ls); err == nil {
@@ -196,7 +196,7 @@ func Carried(b []byte, pat, key string, slots jsonscan.Span) (learned []string, 
 		case "":
 			unnamed = true
 		default:
-			learned = append(learned, key)
+			learned = append(learned, BaseID(key))
 		}
 	case string(pattern.TaskPreflight):
 		if l, err := jsonscan.Lookup(b, slots, "lesson"); err == nil {

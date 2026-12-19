@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/hook"
+	"github.com/altrace-dev-role/rashomon/internal/hookio"
 	"github.com/altrace-dev-role/rashomon/internal/safe"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -63,9 +64,23 @@ func cmdPost(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		env := steerEnv(id, time.Now(), st.Root())
 		// A conflict outranks the unit brief by priority (card m2-seam1 D6).
 		env.Join = append(conflictJoin(st, p, env), unitBriefJoin(st, p, env)...)
+		// An approved lesson at its trigger ranks below both (learned-fact's
+		// priority), as at the prompt (learn_deliver.go).
+		transcript, _ := payloadTranscript(payload)
+		env.Join = append(env.Join, learnJoin(st, p, env, transcript)...)
 		if b := p.Steer(env); len(b) > 0 {
 			fmt.Fprintln(stdout, string(b))
 		}
 		return nil
 	})
+}
+
+// payloadTranscript is the payload's transcript_path, "" with no payload or
+// none in it.
+func payloadTranscript(payload *hookio.Payload) (string, bool) {
+	if payload == nil {
+		return "", false
+	}
+	s, err := payload.Str(hookio.TranscriptPath)
+	return s, err == nil && s != ""
 }

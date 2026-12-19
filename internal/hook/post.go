@@ -199,6 +199,12 @@ type Post struct {
 	// event's command was still running in the background.
 	exitCode     *int
 	backgrounded bool
+	// errHead and interrupted are a failure event's error text, its first
+	// errorHeadBytes, and whether the person stopped the call: what a learned
+	// lesson's trigger reads of how a call failed (Call). Both are held in
+	// memory for the invocation and written nowhere.
+	errHead     string
+	interrupted bool
 }
 
 // NewPost builds a Post. now is injectable for the same reason it is on
@@ -369,6 +375,9 @@ func (p *Post) capture(payload *hookio.Payload) error {
 		p.withheld = true
 	}
 	p.toolName, p.toolInput = pl.ToolName, pl.ToolInput
+	if pl.HookEventName == FailureEvent {
+		p.errHead, p.interrupted = pl.Error, pl.IsInterrupt != nil && *pl.IsInterrupt
+	}
 	p.exitCode, p.backgrounded = rec.ExitCode, rec.Backgrounded
 	p.landedHidden = hiddenRun(&rec)
 	seq, err := p.st.LandExecution(rec)
