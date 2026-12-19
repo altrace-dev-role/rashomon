@@ -27,19 +27,21 @@ const (
 
 // replayOptions is what `learn replay` was asked for.
 type replayOptions struct {
-	days         int
-	label, score string
+	days                  int
+	label, score, propose string
 }
 
-// cmdLearnReplay is `rashomon learn replay [--days N] [--label FILE | --score FILE]`
+// cmdLearnReplay is `rashomon learn replay [--days N] [--label FILE] [--propose FILE] | --score FILE`
 // (docs/autosteer/LEARNING.md, section 9): the episodes the detectors find in
 // Claude Code's transcripts under settings.ConfigDir, the files spend.Discover
 // finds, and what the candidate gate makes of them, read as audit reads them:
 // here, in memory, with no store opened, nothing kept, no model and no
 // connection. A transcript that cannot be opened is counted as unread, not an
 // error. --label writes a blind sample to a file the person names, which only
-// they run: the file holds text drawn from their sessions. --score reads the
-// marks back and reads no transcript.
+// they run: the file holds text drawn from their sessions. --propose writes the
+// candidates as lessons at proposed to a file the person names, the same way,
+// for them to read and add with `rashomon learn import`: replay itself adds
+// nothing to the ledger. --score reads the marks back and reads no transcript.
 func cmdLearnReplay(args []string, stdout io.Writer) error {
 	o, err := replayArgs(args)
 	if err != nil {
@@ -48,12 +50,20 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 	if o.score != "" {
 		return replayScore(o.score, stdout)
 	}
-	if o.label != "" {
+	if o.label != "" || o.propose != "" {
 		if s := selfguard.AgentSignal(os.Getenv); s != "" {
-			return selfguard.Refusal(s, "the label file holds text drawn from your sessions", "learn replay --label", "written")
+			return selfguard.Refusal(s, "the label and proposal files hold text drawn from your sessions", "learn replay --label and --propose", "written")
 		}
-		if _, err := os.Lstat(o.label); err == nil {
-			return fmt.Errorf("%s exists already; name a file that does not, and nothing was written", o.label)
+		for _, path := range []string{o.label, o.propose} {
+			if path == "" {
+				continue
+			}
+			if _, err := os.Lstat(path); err == nil {
+				return fmt.Errorf("%s exists already; name a file that does not, and nothing was written", path)
+			}
+		}
+		if o.label != "" && o.label == o.propose {
+			return errors.New("--label and --propose need two different files; nothing was written")
 		}
 	}
 	sessions, notes, err := replayRead(time.Now(), o.days)
@@ -67,24 +77,40 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 	if _, err := io.WriteString(stdout, notes); err != nil {
 		return err
 	}
-	if o.label == "" {
+	if o.label != "" {
+		rows := rep.Sample(replayLabelEpisodes, replayLabelCandidates)
+		if err := writeNewFile(o.label, func(w io.Writer) error { return learn.WriteLabels(w, rows) }); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(stdout, "wrote %d rows to %s\nfill in each \"mark\" with yes or no, then run\n  rashomon learn replay --score %s\n", len(rows), o.label, o.label); err != nil {
+			return err
+		}
+	}
+	if o.propose == "" {
 		return nil
 	}
-	rows := rep.Sample(replayLabelEpisodes, replayLabelCandidates)
-	if err := writeLabelFile(o.label, rows); err != nil {
+	lessons, left := rep.Proposals()
+	if err := writeNewFile(o.propose, func(w io.Writer) error { return learn.WriteProposals(w, lessons) }); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "wrote %d rows to %s\nfill in each \"mark\" with yes or no, then run\n  rashomon learn replay --score %s\n", len(rows), o.label, o.label)
+	fmt.Fprintf(stdout, "wrote %d proposed lessons to %s\n", len(lessons), o.propose)
+	if left > 0 {
+		fmt.Fprintf(stdout, "%d candidates could not be worded as a lesson the renderer accepts and were left out\n", left)
+	}
+	if len(lessons) == 0 {
+		return nil
+	}
+	_, err = fmt.Fprintf(stdout, "read it, remove any lesson you do not want, then run\n  rashomon learn import %s\nimported lessons stay proposed and reach the agent only after rashomon learn approve ID\n", o.propose)
 	return err
 }
 
 // replayArgs reads --days N (audit's rule: a whole number of days from 1 to
-// spend.MaxDays), --label FILE and --score FILE, the last alone.
+// spend.MaxDays), --label FILE, --propose FILE and --score FILE, the last alone.
 func replayArgs(args []string) (replayOptions, error) {
 	o := replayOptions{days: auditDays}
 	for i := 0; i < len(args); i++ {
 		if i+1 >= len(args) {
-			if args[i] == "--days" || args[i] == "--label" || args[i] == "--score" {
+			if args[i] == "--days" || args[i] == "--label" || args[i] == "--propose" || args[i] == "--score" {
 				return o, fmt.Errorf("%s needs a value", args[i])
 			}
 			return o, fmt.Errorf("unknown argument %q", args[i])
@@ -99,6 +125,8 @@ func replayArgs(args []string) (replayOptions, error) {
 			o.days = n
 		case "--label":
 			o.label = v
+		case "--propose":
+			o.propose = v
 		case "--score":
 			o.score = v
 		default:
@@ -188,14 +216,14 @@ func replaySteps(path string) ([]trace.Step, int, error) {
 	return steps, skipped, err
 }
 
-// writeLabelFile writes rows to a new file only the person can read: it never
-// replaces one.
-func writeLabelFile(path string, rows []learn.LabelRow) error {
+// writeNewFile writes a new file only the person can read, the label file or
+// the proposal file: it never replaces one.
+func writeNewFile(path string, write func(io.Writer) error) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-	if err := learn.WriteLabels(f, rows); err != nil {
+	if err := write(f); err != nil {
 		f.Close() //nolint:errcheck // the write error is the one to report
 		return err
 	}

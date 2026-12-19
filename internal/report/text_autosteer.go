@@ -418,11 +418,12 @@ func checksText(cs []AutosteerCheck) string {
 // session, or not read when the report opened no ledger. The ledger is opened
 // read-only, so one that does not check is named, not quarantined.
 //
-// No code proposes a lesson from a session: learn.Candidate, the gate a miner
-// would feed, has no caller, and every lesson comes in by `rashomon learn
-// import` (Ledger.Import). So a proposed count of 0 is no measurement, and the
-// line says that no lesson miner exists in its place; a count above 0 names
-// learn import as where those lessons came from.
+// No code adds a lesson from a session by itself: learn.Candidate runs only in
+// `rashomon learn replay`, whose --propose writes a file the person reads and
+// adds with `rashomon learn import` (Ledger.Import), so every lesson comes in
+// by import. A proposed count of 0 is no measurement, and the line says that
+// no lesson miner exists in its place; a count above 0 names learn import as
+// where those lessons came from.
 func lessonsText(a *Autosteer) string {
 	if a.Lessons == nil {
 		return "not read here"

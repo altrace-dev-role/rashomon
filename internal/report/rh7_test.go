@@ -6,9 +6,10 @@ import (
 )
 
 // TestRH7_LessonsLineNamesNoMiner: the lessons line never prints "0 proposed".
-// No code proposes a lesson from a session: learn.Candidate, the gate a miner
-// would feed, has no caller, and the one writer that adds a lesson is
-// Ledger.Import behind `rashomon learn import`. So with none proposed the line
+// No code adds a lesson from a session by itself: learn.Candidate runs only in
+// `rashomon learn replay`, which writes proposals to a file the person names,
+// and the one writer that adds a lesson is Ledger.Import behind `rashomon
+// learn import`. So with none proposed the line
 // says that no lesson miner exists, and with some proposed it names where
 // they came from. The approved and demoted counts, the fired clause and the
 // two lines with no counts to read (no ledger opened, a ledger that did not

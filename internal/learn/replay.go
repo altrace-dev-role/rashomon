@@ -41,6 +41,9 @@ type Proposal struct {
 	Key      episode.Key
 	Evidence Evidence
 	Text     string
+
+	template   string
+	resolution *episode.Resolution
 }
 
 // ReplayReport is what a replay found.
@@ -164,7 +167,8 @@ func Replay(sessions []ReplaySession) ReplayReport {
 		}
 		ev := Evidence{Episodes: g.n, Sessions: n, Days: len(g.days), Consistency: float64(best) / float64(g.n)}
 		if Candidate(ev) {
-			rep.Candidates = append(rep.Candidates, Proposal{Key: k, Evidence: ev, Text: EpisodeText(k, g.tmpl, g.first[bestSig])})
+			res := g.first[bestSig]
+			rep.Candidates = append(rep.Candidates, Proposal{Key: k, Evidence: ev, Text: EpisodeText(k, g.tmpl, res), template: g.tmpl, resolution: res})
 		}
 	}
 	sort.Slice(rep.Candidates, func(i, j int) bool {
@@ -433,4 +437,139 @@ func (s Score) Write(w io.Writer) error {
 		fmt.Fprintf(bw, "%d lines are not rows and were skipped; the first is line %d\n", s.Malformed, s.FirstMalformed)
 	}
 	return bw.Flush()
+}
+
+// The longest text slot.Approved takes: a proposed lesson's text must be one
+// a person can approve and the renderer can deliver (Message).
+const lessonTextMax = 160
+
+// ProposalID is the lesson id a key's proposal carries: "ep", the kind and
+// the first eight hex digits of the key's digest, in the slot id form. The
+// parts are joined with ':' so no run between separators is long enough for
+// the entropy screen a lesson id passes (slot.LessonID). It is the same for
+// the same key on every run, so importing a second replay's proposals skips
+// the lessons the first one added (Import skips a taken id).
+func ProposalID(k episode.Key) string {
+	b, _ := json.Marshal(k)
+	sum := sha256.Sum256(b)
+	return "ep:" + strings.ReplaceAll(string(k.Kind), "_", "-") + ":" + hex.EncodeToString(sum[:4])
+}
+
+// LessonText is EpisodeText worded for a lesson: the same parts with no
+// quotes and the template's masks written as "...", every character the
+// renderer refuses dropped, and the template, then the resolution, shortened
+// until the text fits lessonTextMax. "" when even the shortest form is over.
+func LessonText(k episode.Key, template string, res *episode.Resolution) string {
+	act := classWord(k.Act.Class)
+	if k.Act.Program != "" {
+		act = k.Act.Program + " " + k.Act.Verb
+	}
+	if strings.TrimSpace(act) == "" {
+		act = "an act"
+	}
+	where := "the whole repository"
+	if k.Scope.Dir != "" || k.Scope.Ext != "" {
+		where = k.Scope.Dir + " " + k.Scope.Ext
+	}
+	head := lessonClean(act) + " in " + lessonClean(where) + " "
+	tmpl := strings.Fields(lessonClean(strings.ReplaceAll(template, "<*>", "...")))
+	var added []string
+	if res != nil {
+		added = strings.Fields(lessonClean(strings.Join(res.Added, " ")))
+	}
+	for {
+		text := head + lessonWhat(k, strings.Join(tmpl, " "))
+		if len(added) > 0 {
+			text += "; the run that passed added: " + strings.Join(added, " ")
+		}
+		switch {
+		case len(text) <= lessonTextMax:
+			return text
+		case len(tmpl) > 1:
+			tmpl = append(tmpl[:len(tmpl)-2:len(tmpl)-2], "...")
+		case len(added) > 0:
+			added = nil
+		case len(tmpl) == 1:
+			tmpl = nil
+		default:
+			return ""
+		}
+	}
+}
+
+// lessonWhat is what went wrong, for LessonText, with tmpl already cleaned.
+func lessonWhat(k episode.Key, tmpl string) string {
+	failed := "failed"
+	if tmpl != "" {
+		failed = "failed with: " + tmpl + ","
+	}
+	switch k.Kind {
+	case episode.ActFailure:
+		return failed + " and the same kind of act was run again"
+	case episode.CheckRegression:
+		return "passed, then " + failed + " after files in scope were edited"
+	case episode.Correction:
+		return "was corrected (" + lessonClean(k.Detail) + ")"
+	case episode.SelfRevert:
+		return "had an edit put back by a later edit"
+	case episode.RetryLoop:
+		return "was retried unchanged after it " + failed + " twice or more"
+	}
+	return "went wrong"
+}
+
+// lessonClean keeps the characters slot.Approved allows, an apostrophe only
+// between two letters or digits, and one space between words.
+func lessonClean(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte(" ,.;:()_/+=-", c) >= 0
+		if c == '\'' {
+			ok = i > 0 && i < len(b)-1 && isWordByte(b[i-1]) && isWordByte(b[i+1])
+		}
+		if !ok {
+			b[i] = ' '
+		}
+	}
+	return strings.Join(strings.Fields(string(b)), " ")
+}
+
+func isWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+}
+
+// Proposals are the candidates as lessons at proposed, in the candidates'
+// order, for a person to read and add with `rashomon learn import`. A
+// candidate is left out, and counted in left, when its text cannot be worded
+// within the renderer's rules (LessonText gives ""), when the secret screen
+// finds anything in it, or when Message refuses it: a person could never
+// approve it, so it is not offered.
+func (r ReplayReport) Proposals() (lessons []Lesson, left int) {
+	for _, c := range r.Candidates {
+		text := LessonText(c.Key, c.template, c.resolution)
+		ls := Lesson{ID: ProposalID(c.Key), Tier: TierProposed, Text: text}
+		if text == "" || screened(text) != text {
+			left++
+			continue
+		}
+		if _, err := Message(ls); err != nil {
+			left++
+			continue
+		}
+		lessons = append(lessons, ls)
+	}
+	return lessons, left
+}
+
+// WriteProposals writes lessons as a lessons file, the shape Import reads.
+func WriteProposals(w io.Writer, lessons []Lesson) error {
+	if lessons == nil {
+		lessons = []Lesson{}
+	}
+	b, err := json.MarshalIndent(lessonsFile{Schema: SchemaLessons, Lessons: lessons}, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(append(b, '\n'))
+	return err
 }
