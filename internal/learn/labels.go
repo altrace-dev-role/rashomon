@@ -43,3 +43,18 @@ func (l *Ledger) Last(id string) (Label, bool) {
 	lb, ok := l.labels.last[id]
 	return lb, ok
 }
+
+// v3Rows is the version 3 rows of labels.ndjson, in file order; a line that
+// is not one ParseLabel takes is skipped, as the tally skips it.
+func v3Rows(b []byte) []LabelV3 {
+	var out []LabelV3
+	for line := range bytes.SplitSeq(b, []byte("\n")) {
+		if r, err := ParseLabel(line); err == nil && r.V == 3 {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// LabelRows is the ledger's version 3 label rows, for the effects report.
+func (l *Ledger) LabelRows() []LabelV3 { return l.rows }

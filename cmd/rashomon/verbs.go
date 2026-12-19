@@ -43,6 +43,7 @@ const verbUsage = lessonsUsage +
 	whyUsage +
 	measureUsage +
 	measurePairUsage +
+	measureGuardrailsUsage +
 	auditUsage
 
 const lessonsUsage = `  rashomon lessons [--json]      list this project's lessons by tier, proven

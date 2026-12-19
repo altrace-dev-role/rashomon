@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 
 	"github.com/altrace-dev-role/rashomon/internal/hook"
+	"github.com/altrace-dev-role/rashomon/internal/measure"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -25,13 +27,15 @@ const measureUsage = `  rashomon measure --prepare [--home DIR]
 // Neither runs anything: the driver starts the sessions and runs the oracle.
 func cmdMeasure(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("measure needs --prepare or pair")
+		return errors.New("measure needs --prepare, pair or guardrails")
 	}
 	switch args[0] {
 	case "--prepare":
 		return measurePrepare(args[1:], stdout)
 	case "pair":
 		return measurePair(args[1:], stdout)
+	case "guardrails":
+		return measureGuardrails(args[1:], stdout)
 	}
 	return fmt.Errorf("unknown argument %q", args[0])
 }
@@ -62,4 +66,31 @@ func measurePrepare(args []string, stdout io.Writer) error {
 	}
 	_, err := fmt.Fprintf(stdout, "rashomon measure: %s is a lab store: its hooks honour %s\n", root, hook.EnvSteerArm)
 	return err
+}
+
+// measureGuardrailsUsage is the usage screen's measure guardrails entry.
+const measureGuardrailsUsage = `  rashomon measure guardrails FILE
+                               per lesson or note pattern, the effect and the
+                               five guardrails, treated against holdout, from
+                               FILE's session rows; flags a positive effect
+                               that breaks one; writes nothing
+
+`
+
+// measureGuardrails is `rashomon measure guardrails FILE` (LEARNING.md
+// section 11): a reader of one file of session rows that writes nothing.
+func measureGuardrails(args []string, stdout io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("measure guardrails needs one file of session rows")
+	}
+	f, err := os.Open(args[0])
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	rows, err := measure.ReadSessions(f)
+	if err != nil {
+		return fmt.Errorf("%s: %w", args[0], err)
+	}
+	return measure.Guardrails(stdout, rows)
 }
