@@ -78,4 +78,5 @@ test/perf/budgets.json 41c6a6d2d1f78010 benchmark provenance prose the re-anchor
 test/perf/budgets.json 7045a86632813092 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json dad99e8288046049 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json 6cd833fa5a4b7ca6 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
-test/perf/budgets.json 416cab09c94d9596 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
+test/perf/budgets.json e1eab4eff44265de benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
+test/perf/budgets.json f17447520ff41c25 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
