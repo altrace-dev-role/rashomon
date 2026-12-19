@@ -76,6 +76,9 @@ type Lesson struct {
 	// 0 for never. A quarantine sends the tier back to proposed and keeps it,
 	// so "approved now" reads the tier as well.
 	ApprovedUnixMS int64 `json:"approved_unix_ms,omitempty"`
+	// TextSource is "model" for text a response reworded (Ingest), absent for
+	// the template's own.
+	TextSource string `json:"text_source,omitempty"`
 }
 
 // AwaitsApproval reports whether a person has yet to approve the lesson for

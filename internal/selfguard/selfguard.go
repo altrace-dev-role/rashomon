@@ -6,7 +6,7 @@
 // expansion, and consent <unit> off), spec trust and untrust, graph
 // knowledge trust (with ids or --all) and untrust, steer on and off, summary
 // on and off, bodies on and off, purge, detach, pause, audit --keep, learn
-// replay --label and learn mine. Each reads AgentSignal before it opens or writes anything,
+// replay --label, learn mine, learn propose and learn ingest. Each reads AgentSignal before it opens or writes anything,
 // and returns Refusal.
 //
 // It detects and announces; it does not prevent. A process running as the
