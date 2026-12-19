@@ -254,7 +254,7 @@ func OpenAppend(path string) (*os.File, error) {
 		return nil, err
 	}
 	fi, err := f.Stat()
-	if err == nil && !fi.Mode().IsRegular() {
+	if err == nil && fi.Mode().Type() != 0 {
 		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
 	}
 	return unlessRefused(f, err)
