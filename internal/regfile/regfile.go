@@ -242,3 +242,20 @@ func unlessRefused(f *os.File, err error) (*os.File, error) {
 	}
 	return f, nil
 }
+
+// OpenAppend opens path for appending (created 0600 when missing) and refuses
+// what is not a regular file: O_NONBLOCK makes a named pipe with no reader
+// fail at the open (ENXIO) instead of holding the writer, and the mode of the
+// descriptor it opened is checked as Open checks a read. A regular file
+// ignores the flag.
+func OpenAppend(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NONBLOCK, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err == nil && fi.Mode().Type() != 0 {
+		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
+	}
+	return unlessRefused(f, err)
+}
