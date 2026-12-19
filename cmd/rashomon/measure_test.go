@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -160,5 +161,25 @@ func TestMS1zh_ReadmeNamesTheMeasureVerbs(t *testing.T) {
 	i := strings.Index(readme, "`RASHOMON_STEER_ARM=off`")
 	if i < 0 || !strings.Contains(readme[i:min(len(readme), i+400)], "only on a lab store") || i < strings.Index(readme, "`RASHOMON_HOLDOUT=on`") {
 		t.Error("README does not say, after the RASHOMON_HOLDOUT sentence, that RASHOMON_STEER_ARM counts on a lab store only")
+	}
+}
+
+func TestNonInferiorityVerb_ReadsAFileAndWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "rows.jsonl")
+	row := `{"group":"g","arm":"%s","developer":"d","repo":"r","completed":true,"turns":1}` + "\n"
+	if err := os.WriteFile(f, []byte(fmt.Sprintf(row, "holdout")+fmt.Sprintf(row, "treated")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"measure", "guardrails", f}, nil, &stdout, &stderr); code != 0 ||
+		!strings.Contains(stdout.String(), "g: holdout 1 sessions, treated 1") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
+		t.Errorf("the verb left %d files, want the one it read", len(ents))
+	}
+	if code := run([]string{"measure", "guardrails"}, nil, &stdout, &stderr); code == 0 {
+		t.Errorf("no file: exit %d, want a failure", code)
 	}
 }
