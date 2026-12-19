@@ -21,6 +21,7 @@ var learnKept = []struct {
 	{"labels and the leakage flag", "labels.ndjson", "up to 16 MiB", learn.DirLearn, "*/" + learn.FileLabels},
 	{"effects", "effects.json", "up to 1 MiB", learn.DirLearn, "*/" + learn.FileEffects},
 	{"mining marks", "marks.json", "up to 256 KiB", learn.DirLearn, "*/" + learn.FileMarks},
+	{"brief ranking weights", "rank.json", "up to 64 KiB", learn.DirLearn, "*/" + learn.FileRank},
 	{"requests", "requests and responses", "up to 4 MiB each", learn.DirLearn, "*/" + learn.DirRequests + "/*.json"},
 	{"responses", "requests and responses", "up to 4 MiB each", learn.DirLearn, "*/" + learn.DirResponses + "/*.json"},
 	{"sources", "<root>/sources/<project>", "up to 64 MiB", learn.DirSources, "*/*"},

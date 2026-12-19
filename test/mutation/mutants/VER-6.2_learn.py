@@ -64,7 +64,7 @@ m("VER-6.2 the key is not private", D, "\tif err := store.ReplaceFile(path, key)
 
 # purge.
 m("VER-6.2 purge leaves a project's manifest", D,
-  "\t\tfiles = append(slices.Clone(stateFiles), FileSum, FileEpisodes, FileEffects, FileMarks)\n",
+  "\t\tfiles = append(slices.Clone(stateFiles), FileSum, FileEpisodes, FileEffects, FileMarks, FileRank)\n",
   "\t\tfiles = slices.Clone(stateFiles)\n",
   "TestP6_PurgeLeavesNoLearnerFile")
 
