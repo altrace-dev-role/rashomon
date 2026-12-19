@@ -176,8 +176,16 @@ import (
 // it never writes, the end-of-turn line and the short screen take their
 // ruled words; and an update of the plugin prints the lines of the update
 // block (UpdateLines).
+// 21 changes the words and the inventory (the learning release): a paragraph
+// in the lessons section and a line on the short screen name what a
+// `rashomon learn` command keeps and reads (episodes, labels with the
+// leakage flag, effects, mining marks, requests and responses, sources, and
+// the count of other hooks), where it is kept, its caps, the secret check
+// each value passes and that `rashomon purge` removes it; the never-stored
+// paragraph and the short screen's line name that as their one exception;
+// and an update of the plugin prints the lines of the update block for it.
 // Pinned by TRU-8.
-const ScopeVersion = 20
+const ScopeVersion = 21
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")

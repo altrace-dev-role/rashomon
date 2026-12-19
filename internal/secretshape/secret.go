@@ -19,7 +19,7 @@ import (
 // dapi) take gitleaks' token body, so an ordinary file name such as
 // rapidapi_client.py or MSG.handler.go is kept; and a bearer token needs a
 // separator, so BearerTokenAuthenticationFilterTests.java is too (P07N-12).
-var denyRE = &lazyRegexp{pattern: strings.Join([]string{
+var denyRE = &lazyRegexp{parts: []string{
 	`(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}`,
 	`gh[pousr]_[A-Za-z0-9]{36,}`,
 	`github_pat_[A-Za-z0-9_]{22,}`,
@@ -40,7 +40,7 @@ var denyRE = &lazyRegexp{pattern: strings.Join([]string{
 	`[A-Za-z0-9._~%+-]+:[^@/\s]+@`,
 	`(?:^|[^A-Za-z0-9])(?i:bearer)[\s:=]+[A-Za-z0-9._~+/=-]{20,}`,
 	`(?i:(?:pgpassword|mysql_pwd|database_url|connection_string|client_secret|aws_secret_access_key|aws_session_token|_authtoken|[a-z0-9_]*(?:password|passwd|_pass|_pwd|secret|token|api_key|apikey|access_key|secret_key|private_key|credentials?|_auth|session_key|cookie|_pat|_dsn|_key|passphrase|accountkey))\s*[:=])`,
-}, "|")}
+}}
 
 // hasKeyRun reports a 40-character key: a maximal run of exactly 40
 // characters of the base64 alphabet holding an upper-case letter, a

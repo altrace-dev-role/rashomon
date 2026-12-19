@@ -89,6 +89,11 @@ const (
 	lineTestDigest     = "- keeps a digest of the test command read from your files, and up to three bits"
 	lineIgnoreFile     = "- writes .rashomon/.gitignore naming graph.jsonl, knowledge/ and temp files"
 	lineTrusted        = "- keeps the id, repository folder and files of each trusted .rashomon row"
+	lineLearnReads     = "- learn commands read Claude Code's transcripts and your instruction files"
+	lineLearnKeeps     = "- learn commands keep fixed failures, lessons and numbers under learn/"
+	lineLearnModelStep = "- keeps up to 4 MiB of what a model step is asked and your agent answers"
+	lineLearnSources   = "- reads review, ticket and wiki text you put under sources/, up to 64 MiB"
+	lineLearnHooks     = "- keeps how many other hooks run for each event and a digest of each command"
 )
 
 // updateEntries is the table, in the block's order. Entries that are not a
@@ -116,6 +121,16 @@ var updateEntries = []UpdateEntry{
 	{Kind: KindFile, Key: "/knowledge-trust.json", First: 20, Class: UpdateLine, Line: lineTrusted, Cite: "ruling 240 item 4"},
 	{Kind: KindFile, Key: "/.knowledge-trust.json.tmp-*", First: 20, Class: UpdateLine, Line: lineTrusted, Cite: "ruling 240 item 4: the trust file's temporary file"},
 	{Kind: KindField, Key: "KnowBinding", First: 20, Class: UpdateLine, Line: lineTrusted, Cite: "ruling 240 item 4: a trusted row's binding, held in knowledge-trust.json"},
+	{Kind: KindAct, Key: "learn-reads", First: 21, Class: UpdateLine, Line: lineLearnReads, Cite: "screen 21: what a learn command reads"},
+	{Kind: KindFile, Key: "learn/*/episodes.ndjson", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
+	{Kind: KindFile, Key: "learn/*/effects.json", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
+	{Kind: KindFile, Key: "learn/*/marks.json", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
+	{Kind: KindFile, Key: "learn/*/requests/*.json", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21"},
+	{Kind: KindFile, Key: "learn/*/responses/*.json", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21"},
+	{Kind: KindFile, Key: "learn/*/requests/.*.json.tmp-*", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21: a request's temporary file"},
+	{Kind: KindFile, Key: "learn/*/responses/.*.json.tmp-*", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21: an answer's temporary file"},
+	{Kind: KindFile, Key: "sources/*/*", First: 21, Class: UpdateLine, Line: lineLearnSources, Cite: "screen 21"},
+	{Kind: KindAct, Key: "learn-hook-count", First: 21, Class: UpdateLine, Line: lineLearnHooks, Cite: "screen 21: the covariate, kept in the session's record"},
 
 	{Kind: KindField, Key: "Checkpoint.gates.project_root", First: 10, Class: UpdateCovered, Cite: `ruling 56; screen 5's "the working directory, the project root, the file an edit names and the files a shell line may write, in the clear"`},
 	{Kind: KindField, Key: "Checkpoint.gates.tree", First: 19, Class: UpdateCovered, Cite: `rulings 214 item 4 and 217 item 5 (words table A8: no screen word moves); "At each turn end: the state of each test or build check"`},

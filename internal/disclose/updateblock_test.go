@@ -20,6 +20,9 @@ var updateBlockPins = map[int]string{
 	// 57's lines 2 to 8, the lines of rulings 134 and 159, and ruling 217
 	// items 1 and 6 and ruling 240 item 4.
 	20: "a2c66423062e2152cb550741ab86f0a8c19a738a53b90fd23b45317c0344c8d1",
+	// 21 adds the learning release's lines: what a learn command reads and
+	// keeps, the model step's folders, sources, and the count of other hooks.
+	21: "207bcd7a6487fa74842c297daf486466b5806d36d565000838865121ca6f4b0a",
 }
 
 func TestUPD1_TheBlockShownAtScreen9IsPinned(t *testing.T) {

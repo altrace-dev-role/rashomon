@@ -54,7 +54,7 @@ func TestInventoryCarriesTheSpecsKeys(t *testing.T) {
 }
 
 func TestTRU8b_ScopeVersionIsPinned(t *testing.T) {
-	if ScopeVersion != 20 {
+	if ScopeVersion != 21 {
 		t.Errorf("ScopeVersion = %d; a bump re-asks consent and must be deliberate", ScopeVersion)
 	}
 	inv, err := Default()
@@ -557,6 +557,13 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// (lessons.json and active.json in one loop, state.sum) and
 		// ensureKey's (learn/key); learnFiles in the inventory, learn's
 		// tree in purge's plan, TestTRU23_LearnPathsAreInTheInventory.
+		// Moved 2026-12-18 (consent 21) to 5: kept.go's AppendRow open (the
+		// one way a row is appended to labels.ndjson and episodes.ndjson,
+		// which replaced AppendLabel's own open) and ReplaceKept's
+		// store.ReplaceFile (effects.json, marks.json, requests/ and
+		// responses/); learnFiles in the inventory, purge's learn tree.
+		// Moved 2026-12-18 (consent 21) back to 4: AppendRow's open went to
+		// regfile.OpenAppend, which refuses a named pipe at the open.
 		{"learn", 4},
 		// Pinned 2026-10-29 (SPEC-TRUST1): spec writes no file (VER-37f,
 		// the standard library alone), and internal/hook/specdiscover.go's
@@ -578,7 +585,9 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// internal/store so store's count stays a count of writes. regfile
 		// writes no file: a second site here is a write with no inventory
 		// row.
-		{"regfile", 1},
+		// Moved 2026-12-18 (consent 21) to 2: OpenAppend's open, learn's row
+		// files (labels.ndjson, episodes.ndjson; learnFiles in the inventory).
+		{"regfile", 2},
 		// Pinned 2026-11-11 (W-M2.11 1d, store-writer-inventory.txt): the
 		// packages whose writes were outside this count, each recounted
 		// with this counter at the pinning head. cmd/rashomon: graph.go's
