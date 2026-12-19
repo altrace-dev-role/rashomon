@@ -289,12 +289,24 @@ func (r *splitmix) intn(n int) int { return int(r.next() % uint64(n)) }
 // fewer than MinDevelopers developers, or too few resamples with both arms,
 // OK is false.
 func Bootstrap(obs []Obs, pooled bool, alpha float64) Interval {
-	all := clusters(obs)
+	est := plain
+	if pooled {
+		est = stratified
+	}
+	return resample(clusters(obs), func(c cluster) (string, string) { return c.repo, c.dev }, est, alpha)
+}
+
+// resample is the cluster bootstrap of any unit: items are the clusters, key
+// names each one's repository stratum and developer, and est is the
+// estimator over a resample. It is the one resampler of the effects and of
+// the guardrails, so both read the same fixed draws.
+func resample[C any](all []C, key func(C) (repo, dev string), est func([]C) (float64, bool), alpha float64) Interval {
 	devs := map[string]bool{}
-	byRepo := map[string][]cluster{}
+	byRepo := map[string][]C{}
 	for _, c := range all {
-		devs[c.dev] = true
-		byRepo[c.repo] = append(byRepo[c.repo], c)
+		repo, dev := key(c)
+		devs[dev] = true
+		byRepo[repo] = append(byRepo[repo], c)
 	}
 	if len(devs) < MinDevelopers {
 		return Interval{}
@@ -304,13 +316,9 @@ func Bootstrap(obs []Obs, pooled bool, alpha float64) Interval {
 		repos = append(repos, r)
 	}
 	slices.Sort(repos)
-	est := plain
-	if pooled {
-		est = stratified
-	}
 	rng := splitmix{BootSeed}
 	vals := make([]float64, 0, BootDraws)
-	draw := make([]cluster, 0, len(all))
+	draw := make([]C, 0, len(all))
 	for range BootDraws {
 		draw = draw[:0]
 		for _, r := range repos {
