@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -395,9 +396,13 @@ func TestNoEcosystemWords(t *testing.T) {
 	}
 }
 
+// replayImporters are the only packages whose non-test code imports this one:
+// the replay benchmark's pure core and its command (learning PR 3), neither
+// of which a hook reaches.
+var replayImporters = []string{"internal/learn", "cmd/rashomon"}
+
 // TestNothingImportsEpisode: no package's non-test code imports this one but
-// internal/learn, whose label rule reads the kind rules (learning PR 6); the
-// other importers arrive with their own pull requests.
+// replayImporters, so it reaches no hook.
 func TestNothingImportsEpisode(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -424,7 +429,7 @@ func TestNothingImportsEpisode(t *testing.T) {
 		for _, im := range f.Imports {
 			if path, _ := strconv.Unquote(im.Path.Value); strings.HasSuffix(path, "/internal/episode") {
 				rel, _ := filepath.Rel(root, p)
-				if filepath.Dir(rel) != filepath.Join("internal", "learn") {
+				if dir := filepath.ToSlash(filepath.Dir(rel)); !slices.Contains(replayImporters, dir) {
 					t.Errorf("%s imports %s", rel, path)
 				}
 			}

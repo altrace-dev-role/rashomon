@@ -558,7 +558,11 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// <repo>/.rashomon/graph.json `rashomon graph index` creates where
 		// none is (a repository file, as graph's index save is; its words go
 		// with card CONSENT-V8).
-		{"../cmd/rashomon", 8},
+		// Moved 2026-12-18 (learning PR 3) to 9: learn_replay.go's O_EXCL
+		// OpenFile of the file `learn replay --label` writes, at the path the
+		// person names (the user's own path, as share.go's is; nothing under
+		// the store, so no inventory row and nothing for purge).
+		{"../cmd/rashomon", 9},
 		// graph: persist.go's index save (<repo>/.rashomon/graph.jsonl) and
 		// sessionlog.go's append open (<store>/graph/<16 hex>.jsonl).
 		{"graph", 2},
