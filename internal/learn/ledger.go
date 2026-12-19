@@ -119,6 +119,7 @@ type Ledger struct {
 	file               lessonsFile
 	tallies            map[string]Tally
 	labels             labelIndex
+	rows               []LabelV3
 	// Quarantined is true when this Open found the state written by
 	// something other than this package and quarantined it.
 	Quarantined bool
@@ -168,6 +169,7 @@ func openAt(root, project string, now time.Time, write bool) (*Ledger, error) {
 	l.file.Schema = SchemaLessons
 	l.tallies = tallies(files[FileLabels])
 	l.labels = indexLabels(files[FileLabels])
+	l.rows = v3Rows(files[FileLabels])
 	if !l.Quarantined {
 		l.retier()
 		return l, nil
