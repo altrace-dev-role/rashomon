@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -114,17 +114,11 @@ func AppendRow(root, project, name string, row []byte) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	// O_NONBLOCK: a named pipe swapped in for the file is refused at the open
-	// (no reader, so ENXIO) instead of holding the writer; a regular file
-	// ignores the flag.
-	f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NONBLOCK, 0o600)
+	f, err := regfile.OpenAppend(filepath.Join(dir, name))
 	if err != nil {
 		return err
 	}
 	info, err := f.Stat()
-	if err == nil && !info.Mode().IsRegular() {
-		err = fmt.Errorf("learn: %s is not a regular file", name)
-	}
 	if err == nil && info.Size()+int64(len(row))+1 > limit {
 		err = ErrOverCap
 	}
