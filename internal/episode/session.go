@@ -265,6 +265,10 @@ func outside(r string) bool {
 // component share it.
 const maxScopeDepth = 3
 
+// ScopeOf is the scope of a set of repository-relative paths, for a source
+// that has paths and no session to read them from.
+func ScopeOf(paths []string) Scope { return scopeOf(paths) }
+
 // scopeOf is the scope of a set of repository-relative paths.
 func scopeOf(paths []string) Scope {
 	if len(paths) == 0 {

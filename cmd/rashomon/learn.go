@@ -30,7 +30,7 @@ const learnUsage = `  rashomon learn                 list this project's lessons
   rashomon learn label SESSION   label each lesson or decision the session's
                                graph brief delivered by whether the session
                                then wrote a path its line named
-
+` + learnSourcesUsage + `
 `
 
 // learnTerminal opens the terminal the one-time code is shown and typed on;
@@ -45,6 +45,9 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		return listLessons(stdout)
 	}
 	verb, rest := args[0], args[1:]
+	if verb == "sources" && len(rest) == 0 {
+		return cmdLearnSources(stdout)
+	}
 	if verb != "approve" && verb != "withdraw" && verb != "import" && verb != "label" {
 		return fmt.Errorf("unknown argument %q", verb)
 	}

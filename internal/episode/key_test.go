@@ -395,9 +395,11 @@ func TestNoEcosystemWords(t *testing.T) {
 	}
 }
 
-// TestNothingImportsEpisode: no package's non-test code imports this one
-// yet, so it reaches no hook (learning PR 2's promise; the miner is the first
-// importer, in its own pull request).
+// TestNothingImportsEpisode: no package's non-test code imports this one but
+// the learner's source readers and the verb that prints them, so it reaches
+// no hook (learning PR 2's promise; the learner is no hook's dependency,
+// TestP6_HookAndStoreImportNoLearner). Another importer is named here when
+// its pull request lands.
 func TestNothingImportsEpisode(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -424,6 +426,9 @@ func TestNothingImportsEpisode(t *testing.T) {
 		for _, im := range f.Imports {
 			if path, _ := strconv.Unquote(im.Path.Value); strings.HasSuffix(path, "/internal/episode") {
 				rel, _ := filepath.Rel(root, p)
+				if rel == filepath.Join("internal", "learn", "sources.go") || rel == filepath.Join("cmd", "rashomon", "learn_sources.go") {
+					continue
+				}
 				t.Errorf("%s imports %s", rel, path)
 			}
 		}
