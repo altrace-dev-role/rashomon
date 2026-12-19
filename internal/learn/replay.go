@@ -253,7 +253,9 @@ func EpisodeText(k episode.Key, template string, res *episode.Resolution) string
 	return text
 }
 
-// Write prints the report.
+// Write prints the report. A candidate's text is screened by secretshape, as
+// Sample's rows are: it holds the template and the command words a passing
+// run added, and the report goes to a terminal.
 func (r ReplayReport) Write(w io.Writer) error {
 	bw := bufio.NewWriter(w)
 	total := 0
@@ -269,7 +271,7 @@ func (r ReplayReport) Write(w io.Writer) error {
 		len(r.Candidates), MinEpisodes, MinSessions, MinDays, Threshold)
 	for i, c := range r.Candidates {
 		fmt.Fprintf(bw, "  %d. %s\n     %d episodes, %d sessions, %d days, consistency %.2f\n",
-			i+1, c.Text, c.Evidence.Episodes, c.Evidence.Sessions, c.Evidence.Days, c.Evidence.Consistency)
+			i+1, screened(c.Text), c.Evidence.Episodes, c.Evidence.Sessions, c.Evidence.Days, c.Evidence.Consistency)
 	}
 	if rate, ok := r.RecurrenceRate(); ok {
 		fmt.Fprintf(bw, "base rate: %d of %d keys that occurred in a session with a later one\nrecurred in a later session (%.3f)\n",

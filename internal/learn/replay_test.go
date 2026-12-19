@@ -166,6 +166,37 @@ func TestReplaySample_ScreensSecrets(t *testing.T) {
 	}
 }
 
+// TestReplayWrite_ScreensSecrets: the printed report screens a candidate's
+// text as Sample does. The secret sits in both places a candidate's text is
+// made of, the template and the words the passing run added.
+func TestReplayWrite_ScreensSecrets(t *testing.T) {
+	k := replayKey("a")
+	const secret = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
+	res := &episode.Resolution{Added: []string{"--token", secret}}
+	var ss []ReplaySession
+	for day, id := range []string{"s1", "s2", "s3"} {
+		e := replayEp(k, day, 1, res)
+		e.Template = "bad token " + secret
+		ss = append(ss, replaySess(id, day, e))
+	}
+	rep := Replay(ss)
+	if len(rep.Candidates) != 1 || strings.Count(rep.Candidates[0].Text, secret) != 2 {
+		t.Fatalf("candidates = %+v, want one whose text holds the secret twice", rep.Candidates)
+	}
+	var out bytes.Buffer
+	if err := rep.Write(&out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), secret) {
+		t.Errorf("the report prints the secret:\n%s", out.String())
+	}
+	for _, want := range []string{"1 candidates pass the gate", "  1. tool a in the whole repository failed with", "the run that passed added"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in\n%s", want, out.String())
+		}
+	}
+}
+
 func TestReplayLabels_RoundTripThroughScore(t *testing.T) {
 	rows := []LabelRow{{LabelEpisode, "x", "yes"}, {LabelEpisode, "y", "no"}, {LabelEpisode, "z", "YES"},
 		{LabelCandidate, "w", "no"}, {LabelCandidate, "v", ""}}
