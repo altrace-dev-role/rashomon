@@ -52,7 +52,14 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 	}
 	if o.label != "" || o.propose != "" {
 		if s := selfguard.AgentSignal(os.Getenv); s != "" {
-			return selfguard.Refusal(s, "the label and proposal files hold text drawn from your sessions", "learn replay --label and --propose", "written")
+			what, cmd := "the label file holds", "learn replay --label FILE"
+			switch {
+			case o.label != "" && o.propose != "":
+				what, cmd = "the label and proposal files hold", "learn replay --label FILE --propose FILE"
+			case o.propose != "":
+				what, cmd = "the proposal file holds", "learn replay --propose FILE"
+			}
+			return selfguard.Refusal(s, what+" text drawn from your sessions", cmd, "written")
 		}
 		for _, path := range []string{o.label, o.propose} {
 			if path == "" {

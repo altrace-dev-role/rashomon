@@ -27,7 +27,7 @@ func TestLessonText_ApprovableWithNoQuoteOrMask(t *testing.T) {
 		Act:   episode.ActSig{Class: trace.ActExec, Program: "uv", Verb: "run"},
 		Scope: episode.Scope{Dir: "backend/tests", Ext: ".py"}}
 	text := LessonText(k, `No module named <*> [E] "x"`, &episode.Resolution{Added: []string{"--rootdir", "backend"}})
-	want := "uv run in backend/tests .py failed with: No module named ... E x, and the same kind of act was run again; the run that passed added: --rootdir backend"
+	want := "uv run in backend/tests .py failed with: No module named ... E x; the passing run added: --rootdir backend"
 	if text != want {
 		t.Errorf("text = %q\nwant %q", text, want)
 	}
@@ -43,14 +43,22 @@ func TestLessonText_ShortensALongTemplateFromItsEnd(t *testing.T) {
 	k := replayKey("build")
 	long := strings.Repeat("compile step reported trouble ", 12)
 	text := LessonText(k, long, &episode.Resolution{Added: []string{"--clean"}})
-	if text == "" || len(text) > lessonTextMax {
-		t.Fatalf("text %q (%d bytes) is empty or over %d", text, len(text), lessonTextMax)
-	}
-	if !strings.Contains(text, "failed with: compile step") || !strings.Contains(text, "...") {
-		t.Errorf("the template was not shortened from its end: %q", text)
+	want := "tool build failed with: compile step reported trouble compile step reported trouble compile step reported trouble compile ...; the passing run added: --clean"
+	if text != want || len(text) > lessonTextMax {
+		t.Errorf("text = %q (%d bytes)\nwant %q", text, len(text), want)
 	}
 	if _, err := Message(Lesson{ID: ProposalID(k), Text: text}); err != nil {
 		t.Errorf("Message refuses %q: %v", text, err)
+	}
+}
+
+func TestLessonText_KeepsSomeOfTheErrorBeforeTheResolution(t *testing.T) {
+	k := replayKey("build")
+	added := strings.Fields(strings.Repeat("--flag ", 22))
+	text := LessonText(k, "ModuleNotFoundError No module named <*> collection", &episode.Resolution{Added: added})
+	want := "tool build failed with: ModuleNotFoundError No module named ... collection"
+	if text != want {
+		t.Errorf("text = %q\nwant %q: the resolution goes before the error is cut below %d words", text, want, minTemplateWords)
 	}
 }
 

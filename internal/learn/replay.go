@@ -455,41 +455,50 @@ func ProposalID(k episode.Key) string {
 	return "ep:" + strings.ReplaceAll(string(k.Kind), "_", "-") + ":" + hex.EncodeToString(sum[:4])
 }
 
-// LessonText is EpisodeText worded for a lesson: the same parts with no
-// quotes and the template's masks written as "...", every character the
-// renderer refuses dropped, and the template, then the resolution, shortened
-// until the text fits lessonTextMax. "" when even the shortest form is over.
+// LessonText is EpisodeText worded for a lesson: shorter, with no quotes,
+// the template's masks written as "...", and every character the renderer
+// refuses dropped. To fit lessonTextMax it keeps the resolution while the
+// template, shortened from its end, keeps minTemplateWords; past that it
+// drops the resolution and shortens the whole template again. "" when even
+// the shortest form is over.
 func LessonText(k episode.Key, template string, res *episode.Resolution) string {
 	act := classWord(k.Act.Class)
 	if k.Act.Program != "" {
 		act = k.Act.Program + " " + k.Act.Verb
 	}
-	if strings.TrimSpace(act) == "" {
-		act = "an act"
+	head := lessonClean(act)
+	if head == "" {
+		head = "an act"
 	}
-	where := "the whole repository"
-	if k.Scope.Dir != "" || k.Scope.Ext != "" {
-		where = k.Scope.Dir + " " + k.Scope.Ext
+	if where := lessonClean(k.Scope.Dir + " " + k.Scope.Ext); where != "" {
+		head += " in " + where
 	}
-	head := lessonClean(act) + " in " + lessonClean(where) + " "
 	tmpl := strings.Fields(lessonClean(strings.ReplaceAll(template, "<*>", "...")))
-	var added []string
+	var added string
 	if res != nil {
-		added = strings.Fields(lessonClean(strings.Join(res.Added, " ")))
+		added = lessonClean(strings.Join(res.Added, " "))
 	}
+	if added != "" {
+		if text := lessonFit(k, head, tmpl, "; the passing run added: "+added, minTemplateWords); text != "" {
+			return text
+		}
+	}
+	return lessonFit(k, head, tmpl, "", 0)
+}
+
+// lessonFit is head, what went wrong and tail within lessonTextMax, the
+// template shortened from its end to no fewer than floor words (the trailing
+// "..." among them); "" when it does not fit.
+func lessonFit(k episode.Key, head string, tmpl []string, tail string, floor int) string {
+	tmpl = append([]string(nil), tmpl...)
 	for {
-		text := head + lessonWhat(k, strings.Join(tmpl, " "))
-		if len(added) > 0 {
-			text += "; the run that passed added: " + strings.Join(added, " ")
+		if text := head + " " + lessonWhat(k, strings.Join(tmpl, " ")) + tail; len(text) <= lessonTextMax {
+			return text
 		}
 		switch {
-		case len(text) <= lessonTextMax:
-			return text
-		case len(tmpl) > 1:
+		case len(tmpl) > max(floor, 1):
 			tmpl = append(tmpl[:len(tmpl)-2:len(tmpl)-2], "...")
-		case len(added) > 0:
-			added = nil
-		case len(tmpl) == 1:
+		case floor == 0 && len(tmpl) == 1:
 			tmpl = nil
 		default:
 			return ""
@@ -497,23 +506,27 @@ func LessonText(k episode.Key, template string, res *episode.Resolution) string 
 	}
 }
 
+// minTemplateWords is the fewest template words, the trailing "..." among
+// them, kept before the resolution is dropped: fewer say nothing of the error.
+const minTemplateWords = 4
+
 // lessonWhat is what went wrong, for LessonText, with tmpl already cleaned.
 func lessonWhat(k episode.Key, tmpl string) string {
 	failed := "failed"
 	if tmpl != "" {
-		failed = "failed with: " + tmpl + ","
+		failed = "failed with: " + tmpl
 	}
 	switch k.Kind {
 	case episode.ActFailure:
-		return failed + " and the same kind of act was run again"
+		return failed
 	case episode.CheckRegression:
-		return "passed, then " + failed + " after files in scope were edited"
+		return "passed, then " + failed + ", after files in scope were edited"
 	case episode.Correction:
 		return "was corrected (" + lessonClean(k.Detail) + ")"
 	case episode.SelfRevert:
 		return "had an edit put back by a later edit"
 	case episode.RetryLoop:
-		return "was retried unchanged after it " + failed + " twice or more"
+		return "was retried unchanged after it " + failed
 	}
 	return "went wrong"
 }

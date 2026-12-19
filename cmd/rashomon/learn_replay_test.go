@@ -157,7 +157,7 @@ func TestLearnReplay_ProposeWritesALessonsFileForImport(t *testing.T) {
 		t.Fatalf("import of\n%s\nadded %d, skipped %d, %v", data, added, skipped, err)
 	}
 	ls := l.Lessons()[0]
-	if !strings.HasPrefix(ls.ID, "ep:act-failure:") || ls.Tier != learn.TierProposed || !strings.HasPrefix(ls.Text, "tool run widgets in the whole repository failed with:") {
+	if !strings.HasPrefix(ls.ID, "ep:act-failure:") || ls.Tier != learn.TierProposed || !strings.HasPrefix(ls.Text, "tool run widgets failed with:") {
 		t.Errorf("imported %+v", ls)
 	}
 	if err := cmdLearnReplay([]string{"--propose", file}, &out); err == nil || !strings.Contains(err.Error(), "exists already") {
@@ -172,7 +172,8 @@ func TestLearnReplay_ProposeRefusedInAnAgentSession(t *testing.T) {
 	replayHome(t)
 	t.Setenv(selfguard.EnvClaudeCode, "1")
 	file := filepath.Join(t.TempDir(), "proposals.json")
-	if err := cmdLearnReplay([]string{"--propose", file}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "only you can run it") {
+	if err := cmdLearnReplay([]string{"--propose", file}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "only you can run it") ||
+		!strings.Contains(err.Error(), "the proposal file holds") || !strings.Contains(err.Error(), "`rashomon learn replay --propose FILE`") {
 		t.Errorf("err = %v", err)
 	}
 	if _, err := os.Stat(file); err == nil {
