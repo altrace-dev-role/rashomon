@@ -1,0 +1,115 @@
+# An instrument, not a gate. This file lives only on a draft pull request and
+# is not meant to merge. It asks one question: does the kernel's fault-around
+# window explain the run-to-run shift in the Linux peak RSS rows?
+#
+# The clue it follows: across CI runs of one product code, the differences
+# between two runs' readings of the same memory row are multiples of 64 KiB
+# far more often than chance, and 64 KiB is the default fault-around window
+# (when a file-backed page faults in, the kernel also maps the pages of that
+# file that sit in the same 64 KiB window and are already in the page cache).
+#
+# Six fresh machines each measure the peak RSS rows four times, switching
+# /sys/kernel/debug/fault_around_bytes between the default (65536) and one
+# page (4096). Even machines start with one page, so the order of the arms is
+# not confounded with the setting. Two arms of each kind on one machine say
+# whether the shift belongs to the machine or to the invocation.
+#
+# Every reading goes to the job log on a line that starts with ARM, and the
+# raw go test output is uploaded. The budgets are still compared inside go
+# test, but its status is printed and never returned: nothing reads this
+# job's result, and a row over its budget here means nothing.
+name: RSS fault-around instrument
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rss-fault-around:
+    name: "Instrument: peak RSS against the fault-around window, machine ${{ matrix.machine }} (gates nothing)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          # The same pin as the Perf gates jobs: the harness refuses any other
+          # toolchain.
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: go.sum
+
+      # What could differ between two machines of one runner image, printed so
+      # a difference in the readings can be set beside it.
+      - name: Machine facts
+        shell: bash
+        run: |
+          set -u
+          echo "FACT kernel $(uname -r)"
+          echo "FACT cpu $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //')"
+          echo "FACT cpus $(nproc)"
+          echo "FACT memory_kb $(awk '/MemTotal/ {print $2}' /proc/meminfo)"
+          echo "FACT thp $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
+          for f in /sys/kernel/mm/transparent_hugepage/hugepages-*/enabled; do
+            if [ -e "$f" ]; then echo "FACT $(basename "$(dirname "$f")") $(cat "$f")"; fi
+          done
+          echo "FACT lockdown $(cat /sys/kernel/security/lockdown 2>/dev/null || echo unreadable)"
+          echo "FACT secure_boot $(mokutil --sb-state 2>&1 | head -1)"
+          echo "FACT workspace_fs $(findmnt -n -o FSTYPE,SOURCE -T "$PWD")"
+          echo "FACT tmp_fs $(findmnt -n -o FSTYPE,SOURCE -T "${TMPDIR:-/tmp}")"
+          sudo sh -c 'mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug' || echo "FACT debugfs mount refused"
+          echo "FACT fault_around_bytes $(sudo cat /sys/kernel/debug/fault_around_bytes 2>&1)"
+
+      - name: Four arms
+        shell: bash
+        run: |
+          set -u
+          knob=/sys/kernel/debug/fault_around_bytes
+          mkdir -p "$RUNNER_TEMP/arms"
+          # Compile everything once, so no arm pays for the first build. The
+          # harness links the release binary again in every invocation.
+          go test -tags perf ./test/perf -run '^$' -count=1 > "$RUNNER_TEMP/arms/warm.txt" 2>&1
+          echo "WARM go_test_status $?"
+          arm() {
+            name=$1
+            want=$2
+            if ! sudo sh -c "echo $want > $knob"; then
+              echo "ARM $name REFUSED could not write $want to $knob"
+              return 0
+            fi
+            echo "ARM $name fault_around_bytes $(sudo cat "$knob")"
+            out="$RUNNER_TEMP/arms/$name.txt"
+            go test -tags perf ./test/perf -run '^(TestRES28_MaxRSSFollowsThePayloadBudget|TestRES28b_EveryEntryStaysWithinItsRow)$' -count=1 -v > "$out" 2>&1
+            echo "ARM $name go_test_status $?"
+            grep -E 'rss_test\.go:[0-9]+: [^ ]+: ([0-9.]+ MiB against|median peak RSS)' "$out" | sed -E "s/^ +//; s/^/ARM $name ROW /"
+            grep -E 'nine peak RSS readings' "$out" | sed -E "s/^ +//; s/^/ARM $name NINE /"
+            return 0
+          }
+          if [ $(( ${{ matrix.machine }} % 2 )) -eq 1 ]; then
+            arm default-1 65536
+            arm onepage-1 4096
+            arm default-2 65536
+            arm onepage-2 4096
+          else
+            arm onepage-1 4096
+            arm default-1 65536
+            arm onepage-2 4096
+            arm default-2 65536
+          fi
+          sudo sh -c "echo 65536 > $knob" || echo "could not restore the default window"
+          exit 0
+
+      - name: Upload the raw output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: rss-instrument-machine-${{ matrix.machine }}
+          path: ${{ runner.temp }}/arms
+          retention-days: 14
