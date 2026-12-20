@@ -325,6 +325,11 @@ jobs:
       - name: Thirteen arms
         shell: bash
         run: |
+          # The runner starts bash with -e and pipefail. An arm whose readings
+          # are over budget makes go test return nonzero, and that must not
+          # end the step: the status is printed, never returned.
+          set +e
+          set +o pipefail
           set -u
           knob=/sys/kernel/debug/fault_around_bytes
           probe="$RUNNER_TEMP/folio_probe.py"
@@ -335,8 +340,9 @@ jobs:
           mkdir -p /mnt/rss-tmpfs/t
           # Compile everything once, so no arm pays for the first build. The
           # harness links the release binary again in every invocation.
-          go test -tags perf ./test/perf -run '^$' -count=1 > "$RUNNER_TEMP/arms/warm.txt" 2>&1
-          echo "WARM go_test_status $?"
+          status=0
+          go test -tags perf ./test/perf -run '^$' -count=1 > "$RUNNER_TEMP/arms/warm.txt" 2>&1 || status=$?
+          echo "WARM go_test_status $status"
           arm() {
             name=$1
             mode=$2
@@ -345,14 +351,15 @@ jobs:
             out="$RUNNER_TEMP/arms/$name.txt"
             log="$RUNNER_TEMP/arms/$name.shim"
             : > "$log"
+            status=0
             if ! sudo sh -c "echo $want > $knob"; then
               echo "ARM $name REFUSED could not write $want to $knob"
               return 0
             fi
             echo "ARM $name fault_around_bytes $(sudo cat "$knob") mode $mode tmp $(findmnt -n -o FSTYPE -T "$tmp")"
             TMPDIR="$tmp" RSS_SHIM_MODE="$mode" RSS_PROBE="$probe" RSS_SHIM_LOG="$log" \
-              go test -tags perf ./test/perf -run '^(TestRES28_MaxRSSFollowsThePayloadBudget|TestRES28b_EveryEntryStaysWithinItsRow)$' -count=1 -v > "$out" 2>&1
-            echo "ARM $name go_test_status $?"
+              go test -tags perf ./test/perf -run '^(TestRES28_MaxRSSFollowsThePayloadBudget|TestRES28b_EveryEntryStaysWithinItsRow)$' -count=1 -v > "$out" 2>&1 || status=$?
+            echo "ARM $name go_test_status $status"
             sed -E "s/^/ARM $name /" "$log"
             grep -E 'rss_test\.go:[0-9]+: [^ ]+: ([0-9.]+ MiB against|median peak RSS)' "$out" | sed -E "s/^ +//; s/^/ARM $name ROW /"
             return 0
