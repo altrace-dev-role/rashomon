@@ -66,8 +66,10 @@ func TestInferredName_IsTheGatesOwnNameForEveryRunnerRow(t *testing.T) {
 // view would otherwise build in every process. Measured as allocations on a
 // row with four same-work spellings (python3 -m pytest), where the gate
 // derives five lines: the name costs under two. Control: it costs at least
-// one, so the measure sees the derivation. Break: read the name off a built
-// gate.
+// half of one, so the measure sees the derivation. The bound is half because
+// the two counts are equal by design and differed by one on main's run
+// 50925807192 (76 and 75), so a bound at one derivation fails on the
+// measure's own noise. Break: read the name off a built gate.
 func TestInferredName_BuildsNoGate(t *testing.T) {
 	inf := &InferredGate{Argv: []string{"python3", "-m", "pytest", "-q"}}
 	once := testing.AllocsPerRun(50, func() { lineShape(inf.Argv, dgKey) })
@@ -77,8 +79,8 @@ func TestInferredName_BuildsNoGate(t *testing.T) {
 	if gate < 2*once {
 		t.Fatalf("premise: the gate costs %.0f allocs, under two derivations of its line (%.0f each): the row has no same-work spelling to tell the name from the gate by", gate, once)
 	}
-	if name < once {
-		t.Fatalf("premise: the name costs %.0f allocs, under one derivation (%.0f): the measure does not see it", name, once)
+	if name < once/2 {
+		t.Fatalf("premise: the name costs %.0f allocs, under half of one derivation (%.0f): the measure does not see it", name, once)
 	}
 	if name >= 2*once {
 		t.Errorf("the name costs %.0f allocs, at least two derivations of its line (%.0f each): read it from one, and build no gate", name, once)
