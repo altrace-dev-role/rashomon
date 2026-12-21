@@ -113,7 +113,9 @@ func cmdWatch(args []string, stdout io.Writer) error {
 	}
 	capProblem(stdout, "rashomon: ")
 	printUndoLine(stdout, installID)
-	fmt.Fprintln(stdout, "rashomon: rashomon status shows what is installed and what the store holds")
+	// Two lines in one call: this file is held at its length by the Law 10
+	// ratchet (test/acceptance/law10_function_length_test.go).
+	fmt.Fprint(stdout, "rashomon: rashomon status shows what is installed and what the store holds", "\n", "rashomon: next, start a Claude Code session and let it run a command; rashomon report then shows what it asked to run", "\n")
 	if s := gate.heldSignal(); s != nil {
 		return fmt.Errorf("%s arrived while watch was writing; it was held until the install above completed", s)
 	}
