@@ -249,3 +249,31 @@ func TestStopContinue_AStopWithNoTextForTheAgentIsAFlag(t *testing.T) {
 	out, log := routed(t, func(c *Context) { atStop(c); c.ContinueAtStop = true }, f)
 	sameRoute(t, "with the setting", out, log, wantOut, wantLog)
 }
+
+// TestStopContinue_AFullNoteWindowHoldsTheContinue: a continue is charged as
+// a note is. After three notes in one prompt's window the Stop's continue is
+// held as the fourth note is (TestST7_FourthNoteIsSuppressedByTheWindow):
+// nothing for the agent, nothing printed by the router, whose text would say
+// the turn was continued, and the line says budget_window. The end-of-turn
+// line is the caller's and is not the router's to print. Break: give a
+// continue a slot outside the window.
+func TestStopContinue_AFullNoteWindowHoldsTheContinue(t *testing.T) {
+	ctx := routerContext(t)
+	for i, f := range []Finding{regressionNote(t, "go test", 5, "k0", LevelNudge), staleNote(t, "go test", 6), maskedNote(t, "k2", 7)} {
+		if out := Route(ctx, []Finding{f}); out.AdditionalContext == "" {
+			t.Fatalf("premise: note %d did not print", i+1)
+		}
+	}
+	ctx.Event = EventStop
+	ctx.ContinueAtStop = true
+	f := regressionNote(t, "go test", 9, "k3", LevelStop)
+	f.StopForm = StopFormStopContinue
+	if out := Route(ctx, []Finding{f}); out != (Output{}) {
+		t.Errorf("the Stop printed %+v with the window full, want nothing from the router", out)
+	}
+	l := lastLines(t, ctx, 1)[0]
+	if l.Level != "stop" {
+		t.Errorf("level %q, want stop", l.Level)
+	}
+	wantLine(t, l, LineStateSuppressed, SuppressedByBudgetWindow, DeliverySuppressedBudget)
+}
