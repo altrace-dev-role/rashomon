@@ -58,7 +58,12 @@ type Inferred struct {
 	// Declared is whether the project itself names this command: a CI step,
 	// a Makefile test target, a test script, or a test framework's own
 	// config. A command read from a manifest's presence alone is a
-	// convention, which goes to the user and never to the model.
+	// convention. Either reaches the model in a request's note as the gate's
+	// runner's row, marked inferred (cmd/rashomon, inferredName): the mark
+	// says a convention is a guess, and the row is the binary's own words,
+	// so no word of Argv or Dir, which a CI file wrote, goes with it. The
+	// next prompt's note for a gate that did not run is still a declared
+	// command's alone (cmd/rashomon, owedGate).
 	Declared bool
 	// FromNames is whether the command was read from the names of the files
 	// under the root by a language's rule (byNames, card PYGATE1): a

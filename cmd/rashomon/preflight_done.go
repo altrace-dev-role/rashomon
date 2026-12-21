@@ -4,6 +4,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render"
+	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 )
 
 // keyDoneUnverified is the finding's key: one per prompt, since the router
@@ -17,20 +18,32 @@ const keyDoneUnverified = "last-turn"
 // for the kind is a flag at the Stop and the fact at the next prompt
 // (verify/tosteer_card.go). afterSeq is the last record seq the prompt saw.
 func doneFinding(afterSeq int64) (steer.Finding, bool) {
-	m, err := render.New(pattern.ClaimVsRecord, render.ClaimVsRecordDoneUnverifiedBinding{})
+	return doneFindingOf(afterSeq, render.ClaimVsRecordDoneUnverifiedBinding{})
+}
+
+// doneNaming is doneFinding where gates lists any, the project's gates before
+// done as a request's note lists them (intent.DoneGates): the note names them
+// after the fact, so the agent reads what would back the claim and not only
+// that nothing does. With none to name, or a form the slots refuse, it is
+// doneFinding's note.
+func doneNaming(afterSeq int64, gates slot.GateRefs) (steer.Finding, bool) {
+	if gates.Lists() {
+		if f, ok := doneFindingOf(afterSeq, render.ClaimVsRecordDoneUnverifiedGatesBinding{Gates: gates}); ok {
+			return f, true
+		}
+	}
+	return doneFinding(afterSeq)
+}
+
+// doneFindingOf is the done-unverified finding whose note is binding's.
+func doneFindingOf(afterSeq int64, binding any) (steer.Finding, bool) {
+	m, err := render.New(pattern.ClaimVsRecord, binding)
 	if err != nil {
 		return steer.Finding{}, false
 	}
 	prio, _ := pattern.Priority(pattern.ClaimVsRecord)
 	return steer.Finding{Pattern: pattern.ClaimVsRecord, Kind: "done-unverified", Key: keyDoneUnverified, Priority: prio,
 		MaxLevel: steer.LevelNudge, StopForm: steer.StopFormNone, Message: m, AfterSeq: afterSeq}, true
-}
-
-// doneText is the done note as the model is given it, "" where it does not
-// render: a prompt whose note is this text delivered the done note.
-func doneText() string {
-	f, _ := doneFinding(0)
-	return f.Message.Text()
 }
 
 // withheld reports a context the router would clamp a note to a flag on:
