@@ -6,6 +6,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 	"github.com/altrace-dev-role/rashomon/internal/recap"
+	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render"
@@ -43,6 +44,25 @@ func owedGate(v verify.StopView, inf *verify.InferredGate) recap.Owed {
 		}
 	}
 	return recap.Owed{}
+}
+
+// inferredName is the inferred test gate's name for a note to the model, read
+// when a request is made as the Stop reads the gate when the turn ends
+// (inferredGate): from the project at root, and none while sp declares a test
+// gate at any trust, so the note names the gate the Stop will judge and a
+// spec's own gate wins. The name is the gate's runner's row
+// (verify.InferredName), the binary's own words: no word of the project's
+// files, so a CI line's words after its command never reach the model. "" for
+// no root, no key or no gate; for a command no runner row names; and for a CI
+// line that runs its command in a directory the file names (Dir), since the
+// directory is the project's word, and the row run at the root is at another
+// location and would not bind the gate.
+func inferredName(root string, sp *spec.Compiled, key []byte) string {
+	g := inferredGate(root, sp, nil)
+	if g == nil || g.Dir != "" {
+		return ""
+	}
+	return verify.InferredName(g, key)
 }
 
 // owedPlatformKey keys a note that names owed packages and no gate, as

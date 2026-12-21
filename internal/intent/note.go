@@ -5,6 +5,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
 // The finding's keys: the first prompt's note carries the brief, every
@@ -21,9 +22,10 @@ const (
 // gets a note only when a path, rule, gate, symbol or evidence kind is new
 // to the session or the request was cut. The model is sent only the lines
 // that list something; the brief, the evidence and the unknowns print to the
-// person (TOKEN-BUDGET1). Paths and rules given earlier are counted;
-// gates and evidence print in full. The note steps down to fit the briefing
-// cap: whys dropped first, then one item per list.
+// person (TOKEN-BUDGET1). Paths and rules given earlier are counted; a
+// spec's gates and the evidence print in full, and the inferred gate
+// (Project.Inferred) prints on the note it is new to. The note steps down to
+// fit the briefing cap: whys dropped first, then one item per list.
 func Finding(in Intent, d Delivered, b *Brief, afterSeq int64) (steer.Finding, bool) {
 	return FindingKeyed(in, d, b, afterSeq, nil)
 }
@@ -82,8 +84,18 @@ func FindingRiding(in Intent, d Delivered, b *Brief, afterSeq int64, digest func
 		}
 	}
 	fresh := len(paths) > 0 || len(rules) > 0 || len(in.Symbols) > 0
+	// A spec's gates print in full on every note. The inferred gate is listed
+	// on the note it is new to and left out after: a note that lists a gate
+	// is a nudge (noteLevel), so listing it again would send the agent every
+	// later note that lists only the paths its request named, beside a gate
+	// it was given, in every project with no spec (card RV1, item 4).
+	var gates []Gate
 	for _, g := range in.Gates {
-		fresh = fresh || !d.Gates[g.Words]
+		given := d.Gates[g.Words]
+		fresh = fresh || !given
+		if !given || g.Trust != verify.SourceInferred {
+			gates = append(gates, g)
+		}
 	}
 	for _, k := range in.Evidence {
 		fresh = fresh || !d.Evidence[k]
@@ -125,7 +137,7 @@ func FindingRiding(in Intent, d Delivered, b *Brief, afterSeq int64, digest func
 			pf := render.TaskPreflightBinding{
 				Paths:    pathSet(paths, n, earlierPaths),
 				Rules:    ruleRefs(rules, n, earlierRules, in.Withheld, step == 0),
-				Gates:    gateRefs(in.Gates, n, in.Learned),
+				Gates:    gateRefs(gates, n, in.Learned),
 				Source:   slot.NewEnum(slot.EnumEvidenceSource, source),
 				Evidence: slot.NewEnumList(slot.EnumEvidenceKinds, in.Evidence),
 				Unknown:  slot.NewEnumList(slot.EnumPreflightUnknown, unknown),

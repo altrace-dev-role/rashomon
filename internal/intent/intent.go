@@ -79,6 +79,49 @@ type Project struct {
 	// request named, at most MaxSymbolNames of them (PW1b-ON-230 step 3);
 	// nil reads no graph.
 	Symbols func(names []string) []Symbol
+	// Inferred is the name of the test command read from the project's own
+	// files where no spec declares a test gate (verify.InferredName): a row
+	// of the binary's runner list, never a word of those files. "" for none.
+	Inferred string
+}
+
+// projectGates is the gates a request of class v runs before done in p: none
+// for a document request; else each trusted spec gate that is a required test
+// gate or, for a deploy, supplies a real-data run, once per command; and then
+// p.Inferred, the inferred test command, with the trust word inferred, which
+// is no spec's trust and prints as its mark. The inferred gate's ID is the
+// Stop's row for it (verify.InferredGateID).
+func projectGates(v Verb, p Project) []Gate {
+	if v == VerbDocument {
+		return nil
+	}
+	var gates []Gate
+	listed := func(words string) bool {
+		return slices.ContainsFunc(gates, func(x Gate) bool { return x.Words == words })
+	}
+	if sp := p.Spec; sp != nil {
+		for _, d := range sp.Gates {
+			g, t := d.Gate, trustOf(sp, d.Source)
+			test := g.Kind == "test" && (g.Required == nil || *g.Required)
+			supplies := v == VerbDeploy && slices.Contains(g.Supplies, "real_data_run")
+			w := gateWords(g.Argv)
+			if !trusted(t) || !test && !supplies || w == "" || listed(w) {
+				continue
+			}
+			gates = append(gates, Gate{ID: d.ID, Words: w, Trust: t})
+		}
+	}
+	if p.Inferred != "" && !listed(p.Inferred) {
+		gates = append(gates, Gate{ID: verify.InferredGateID, Words: p.Inferred, Trust: verify.SourceInferred})
+	}
+	return gates
+}
+
+// DoneGates is the gates the done note names (cmd/rashomon, doneFinding):
+// the ones a request's note lists for any class but a document, every one
+// listed, with no count of learned families.
+func DoneGates(p Project) slot.GateRefs {
+	return gateRefs(projectGates(VerbOther, p), -1, -1)
 }
 
 // MaxSymbolNames is how many named identifiers a request looks up.
@@ -105,7 +148,10 @@ type Rule struct {
 // Gate is a gate the request's class runs before done. ID is the declared
 // gate's id, "spec:" and its spec id, the string the Stop's row for that gate
 // is keyed by (verify's idFamily of a declared row), so a requirement that
-// names the gate by ID reaches the Stop's gate_green unchanged.
+// names the gate by ID reaches the Stop's gate_green unchanged. The inferred
+// test command's gate (Project.Inferred) has the Stop's id for it,
+// verify.InferredGateID, the runner's row as its Words, and the trust word
+// verify.SourceInferred, which no spec source has.
 type Gate struct {
 	ID    string
 	Words string
@@ -211,18 +257,7 @@ func Resolve(prompt []byte, cut bool, p Project) Intent {
 			in.Rules = append(in.Rules, Rule{ID: r.Rule.ID, Trust: t, Why: r.Rule.Why})
 		}
 	}
-	if in.Verb != VerbDocument && sp != nil {
-		for _, d := range sp.Gates {
-			g, t := d.Gate, trustOf(sp, d.Source)
-			test := g.Kind == "test" && (g.Required == nil || *g.Required)
-			supplies := in.Verb == VerbDeploy && slices.Contains(g.Supplies, "real_data_run")
-			w := gateWords(g.Argv)
-			if !trusted(t) || !test && !supplies || w == "" || slices.ContainsFunc(in.Gates, func(x Gate) bool { return x.Words == w }) {
-				continue
-			}
-			in.Gates = append(in.Gates, Gate{ID: d.ID, Words: w, Trust: t})
-		}
-	}
+	in.Gates = projectGates(in.Verb, p)
 	in.Learned = -1
 	if p.Index != nil {
 		in.Learned = 0

@@ -34,6 +34,10 @@ type pendingPayload struct {
 	// flagged Stop of this session, so a prompt that routes nothing still
 	// consumes it, and the note is not read for at every prompt (card c4).
 	unverified bool
+	// doneText is the done note as preflightNote routed it for the model, ""
+	// where it routed none: a prompt whose note is this text delivered the
+	// done note (promptNotes).
+	doneText string
 	// framed is whether the host framed the prompt, nothing typed in it
 	// (harness.Framed), set by promptNotes: a peer's or a job's text is not
 	// the user's request, so such a prompt names no path and is told no
@@ -149,6 +153,8 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 		key := st.Key()
 		digest = func(path string) string { return intent.PathDigest(key, path) }
 	}
+	graphFound, graphNote := graphFinding(gb, keyGraph, run.LastSeq(), digest)
+	graphNote = graphNote && graphed
 	if named {
 		var idx *verify.ProjectIndex
 		if proj.key != "" {
@@ -159,13 +165,23 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 		if cwd != root {
 			cwd = resolvedDir(cwd)
 		}
+		// The inferred test command is listed on a prompt the repository
+		// graph has no brief for. A note that lists a gate is the prompt's
+		// one note to the agent (intent's noteLevel), so beside a brief it
+		// would take the brief's place (card RV1, item 4) for a command the
+		// done note names anyway; the gate stays not given, and the first
+		// note with no brief beside it lists it.
+		inferred := ""
+		if !graphNote {
+			inferred = inferredName(proj.key, sp, st.Key())
+		}
 		resolved := intent.Resolve(p.Prompt, p.PromptCut, intent.Project{Root: root, Cwd: cwd, Spec: sp, Index: idx, NowMS: env.Now.UnixMilli(),
-			Symbols: promptSymbols(root)})
+			Symbols: promptSymbols(root), Inferred: inferred})
 		in = &resolved
 	}
 	found := promptFindings(in, proj.lessons, lines, run.LastSeq(), digest)
-	if f, ok := graphFinding(gb, keyGraph, run.LastSeq(), digest); graphed && ok {
-		found = append(found, f)
+	if graphNote {
+		found = append(found, graphFound)
 	}
 	if f, ok := owedFinding(p.owed, run.LastSeq(), lines); ok {
 		found = append(found, f)
@@ -186,8 +202,14 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 		}
 	}
 	ctx := hook.PromptContextAt(st, sp, p.SessionID, p.PromptID, p.CWD, project, p.PermissionMode, env)
-	if f, ok := doneFinding(run.LastSeq()); ok && done && !withheld(&ctx) {
-		found = append(found, f)
+	if done && !withheld(&ctx) {
+		// The done note names the project's gates before done, as a request's
+		// note lists them, the inferred test command among them.
+		gates := intent.DoneGates(intent.Project{Spec: sp, Inferred: inferredName(proj.key, sp, st.Key())})
+		if f, ok := doneNaming(run.LastSeq(), gates); ok {
+			found = append(found, f)
+			p.doneText = f.Message.Text()
+		}
 	}
 	if len(found) == 0 {
 		return steer.Output{}, steer.Client{}

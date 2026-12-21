@@ -31,11 +31,19 @@ var pw1b3Files = map[string]string{
 
 const pw1b3Line = "symbols named: 'CountRows' declared in 'a', direct callers 2 in 2 packages"
 
+// pw1b3GateOnly is the note a prompt in pw1b3Files gets where no symbol is
+// proven: the inferred test command, and no path or symbol.
+const pw1b3GateOnly = "rashomon record: preflight for this request from the repository; the request text is not kept.\n" +
+	"gates before done: 'go test' (inferred)"
+
 // TestPW1b3_APromptNamingASymbolGivesItsPackageAndDirectCallers: after a
 // sync, a prompt naming CountRows gives the model its package and its two
 // callers, and no symbols-unknown. Controls: with no sync, and after an
-// edit to c, a caller's package, the prompt gets no note: the symbol is all
-// it names, nothing proves it, and an unknown alone is nothing new to say.
+// edit to c, a caller's package, the prompt's note has no symbols line: the
+// symbol is all it names and nothing proves it. The note the model is sent
+// there is the preflight's first line and the project's inferred test
+// command (its go.mod gives go test), which is new to the session, and
+// nothing else.
 // Break: leave Project.Symbols unset in the prompt path, or skip the
 // freshness of the callers' packages.
 func TestPW1b3_APromptNamingASymbolGivesItsPackageAndDirectCallers(t *testing.T) {
@@ -65,8 +73,8 @@ func TestPW1b3_APromptNamingASymbolGivesItsPackageAndDirectCallers(t *testing.T)
 			if got := strings.Contains(model, "\n"+pw1b3Line); got != tc.line {
 				t.Errorf("the symbols line is in the note: %v, want %v", got, tc.line)
 			}
-			if !tc.line && model != "" {
-				t.Errorf("a note with no symbol proven:\n%s", model)
+			if !tc.line && model != pw1b3GateOnly {
+				t.Errorf("no symbol proven: the note is\n%s\nwant the inferred gate alone:\n%s", model, pw1b3GateOnly)
 			}
 			if tc.line && strings.Contains(model, "symbols not matched") {
 				t.Errorf("the symbols-unknown beside a proven symbol:\n%s", model)

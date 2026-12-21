@@ -98,7 +98,9 @@ func (e *env) preflightProject() {
 // TestPF1w_V4LineKeepsNoPath: at record scope v4 a request naming a file
 // writes a steer line with project "", every path slot a 64-hex keyed digest,
 // and no path or cwd in its slots or text or in any file under the store; the
-// note on stdout still names the path. The control, v5, writes the path in
+// note on stdout still names the path. The note lists the project's inferred
+// test command, so it is sent to the model, and the line's text for the model
+// holds the count as the user's does. The control, v5, writes the path in
 // the slot.
 func TestPF1w_V4LineKeepsNoPath(t *testing.T) {
 	t.Run("v4", func(t *testing.T) {
@@ -111,9 +113,11 @@ func TestPF1w_V4LineKeepsNoPath(t *testing.T) {
 		if res.exitCode != 0 {
 			t.Fatalf("exit %d, stderr %q", res.exitCode, res.stderr)
 		}
-		// A note that lists only paths is the user's flag (card RV1, item 4).
-		if out.HookSpecificOutput.AdditionalContext != "" || !strings.Contains(out.SystemMessage, "'"+pf1bPath+"'") {
-			t.Fatalf("the note on stdout is not a flag naming the path: %s", res.stdout)
+		// The project's go.mod gives an inferred test command, so the note
+		// lists it as a gate and is sent to the model: it names the path
+		// there and in the user's line.
+		if !strings.Contains(out.HookSpecificOutput.AdditionalContext, "'"+pf1bPath+"'") || !strings.Contains(out.SystemMessage, "'"+pf1bPath+"'") {
+			t.Fatalf("the note on stdout does not name the path to the model and to the user: %s", res.stdout)
 		}
 		lines := e.steerLines()
 		if len(lines) != 1 {
@@ -127,8 +131,8 @@ func TestPF1w_V4LineKeepsNoPath(t *testing.T) {
 		if len(items) != 1 || !pf1bHex64.MatchString(items[0]) {
 			t.Errorf("path slot %q, want one 64-hex keyed digest", items)
 		}
-		if l.str("state") != "delivered" || l.str("level") != "flag" || l.str("model_text") != "" || !strings.Contains(l.str("user_text"), "\npaths named: 1") {
-			t.Errorf("line state %q, level %q, model_text %q, user_text %q, want a delivered flag with the count form",
+		if l.str("state") != "delivered" || l.str("level") != "nudge" || !strings.Contains(l.str("model_text"), "\npaths named: 1\n") || !strings.Contains(l.str("user_text"), "\npaths named: 1\n") {
+			t.Errorf("line state %q, level %q, model_text %q, user_text %q, want a delivered note to the model with the count form in both texts",
 				l.str("state"), l.str("level"), l.str("model_text"), l.str("user_text"))
 		}
 		cwds := []string{e.cwd}

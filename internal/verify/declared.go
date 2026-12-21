@@ -138,6 +138,22 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 	return g, nameOf(s.RunnerName), true
 }
 
+// InferredName is the name a note to the model gives inf: its runner's row,
+// the name the Stop's line gives the gate (inferredGate, W4). The row is the
+// binary's own words (shape.RunnerNames), so no word of the project's files is
+// in it, whatever a CI line put after its command. "" for no gate or no key,
+// and for a command no runner row names (swift test, flutter test, dart
+// test): such a gate binds a run by its exact line, so a name alone would be
+// a command that can never clear it. A run of the row with any arguments, at
+// the gate's location, binds the gate (matches).
+func InferredName(inf *InferredGate, key []byte) string {
+	g, name, ok := inferredGate(inf, key, "")
+	if !ok || len(g.runners) == 0 {
+		return ""
+	}
+	return name
+}
+
 // sameWords adds to g.words the runner digest of each row that runs name's
 // work (shape.SameWorkRows) followed by argv's own arguments, the words after
 // name's: python3 -m pytest -q gives pytest -q, python -m pytest -q, uv run

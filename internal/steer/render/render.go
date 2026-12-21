@@ -277,6 +277,14 @@ type LearnedFactOversizeBinding struct{}
 // the previous turn, with no slot.
 type ClaimVsRecordDoneUnverifiedBinding struct{}
 
+// ClaimVsRecordDoneUnverifiedGatesBinding is that note where the project has
+// a gate to name: the same fact, then the gates a request's note lists as
+// gates before done (intent.DoneGates), each with its trust word, so the
+// agent is told what would back the claim and not only that nothing does.
+type ClaimVsRecordDoneUnverifiedGatesBinding struct {
+	Gates slot.GateRefs `slot:"gates"`
+}
+
 // TaskPreflightBinding is task-preflight's later-prompt note (internal/intent).
 type TaskPreflightBinding struct {
 	Paths    slot.PathSet  `slot:"paths"`
@@ -556,6 +564,11 @@ func templatesLater() map[templateKey]template {
 			id: "claim-vs-record-done-unverified/v1",
 			format: "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
 				"(no passing test or build run after its last edit, or expected evidence missing).",
+		},
+		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordDoneUnverifiedGatesBinding{})}: {
+			id: "claim-vs-record-done-unverified-gates/v1",
+			format: "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
+				"(no passing test or build run after its last edit, or expected evidence missing). Gates before done: {gates}.",
 		},
 		{pattern.PlatformRule, reflect.TypeOf(PlatformRuleCommandBinding{})}: {
 			id:     "platform-rule-command/v1",
