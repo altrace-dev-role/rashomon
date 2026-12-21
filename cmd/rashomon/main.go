@@ -83,9 +83,12 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		usage(stderr)
-		return exitFail
+	// What is typed before any command is reached, `rashomon` alone and
+	// `rashomon VERB --help`, is answered here and never handed on: a command
+	// that does not receive the flag cannot act on it (see noArgs for the three
+	// that once did). See firstScreens.
+	if code, done := firstScreens(args, stdout, stderr); done {
+		return code
 	}
 	rest := args[1:]
 
@@ -170,7 +173,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if verb := verbNamed(args[0]); verb != nil {
 			return guarded(stderr, func() error { return verb(rest, stdout) })
 		}
-		usage(stderr)
+		unknownCommand(stderr, args[0])
 		return exitFail
 	}
 }
@@ -211,9 +214,10 @@ func guardedHook(stderr io.Writer, fn func() error) int {
 // paused recording, `resume --help` lifted the pause. A command does not act
 // on an argument it does not understand. detach, report, digest, forget and
 // spend already refused an unknown argument, and this is the same refusal in
-// the same words, with the same exit 1. --help is not special: no command in
-// the README's table takes it in this release (env and run, which the usage
-// omits, keep their own), and `rashomon --help` is where the usage lives.
+// the same words, with the same exit 1. No command takes --help as an
+// argument. `rashomon VERB --help` alone is answered by run before the command
+// is reached (verbHelp), so the command never sees the flag and cannot act on
+// it; --help among other arguments still reaches the command and is refused.
 func noArgs(args []string, stdout io.Writer, cmd func(io.Writer) error) func() error {
 	return func() error {
 		if len(args) > 0 {
