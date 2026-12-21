@@ -45,17 +45,18 @@ type Budgets struct {
 	Background        []Background        `json:"background"`
 }
 
-// Background is one process the plugin's hooks.json starts with async true:
-// pgraph sync -hook at SessionStart and Stop (PW1b-ON-230). Claude Code runs
-// it beside the reply and off every tool call, so the Entries rows, which
-// measure the rashomon binary, and INV-10's per-call figures never see it;
-// this row is its own. CurrentMaxRSSMiBP50 is the median peak RSS of nine
-// runs on a tree the last run already read, the run every reply without a Go
-// edit pays (a walk of the Go files, then exit), on test/perf's fixture
-// module; TestPW1b_TheBackgroundHookStaysWithinItsRow gates it under the
-// perf tag on the reference platform. CurrentWallMsP50 is information only.
-// A load's cost follows the code it loads, so a fixture figure says nothing
-// of a person's repository: Basis gives this repository's.
+// Background is one process the plugin's hooks.json starts with async true,
+// at SessionStart and Stop: pgraph sync -hook (PW1b-ON-230) and rashomon
+// graph sync -hook (FIRSTRUN1). Claude Code runs it beside the reply and off
+// every tool call, so the Entries rows, which measure the recorder's
+// per-call entries, and INV-10's per-call figures never see it; this row is
+// its own. CurrentMaxRSSMiBP50 is the median peak RSS of nine runs on a
+// fixture the last run already read, the run every reply pays that changed
+// nothing the hook reads (pgraph walks the Go files; graph sync finds HEAD
+// at the graph's commit), then exit; TestPW1b_TheBackgroundHookStaysWithinItsRow
+// gates it under the perf tag on the reference platform. CurrentWallMsP50 is
+// information only. A load's cost follows what it loads, so a fixture figure
+// says little of a person's repository: Basis gives a larger one's.
 type Background struct {
 	ID                  string   `json:"id"`
 	Events              []string `json:"events"`

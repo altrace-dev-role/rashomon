@@ -29,8 +29,11 @@ for v in RK_RUNS RK_BIN_R RK_BIN_G RK_SEED RK_METER_FILE RK_GOSLOT RK_J3_BASE RK
 done
 [ ! -d "$RK_GOCACHE_BASE" ] || { gbp=$(cd -- "$RK_GOCACHE_BASE" && pwd -P); [ "$RK_GOCACHE_BASE" = "$gbp" ]; } || fail "RK_GOCACHE_BASE [$RK_GOCACHE_BASE] is not its physical path [$gbp]; refused, not followed"
 [ -d "$RK_GOCACHE_BASE" ] || fail "RK_GOCACHE_BASE [$RK_GOCACHE_BASE] is not a directory"
-# RK_REPO as run.sh defaults it (run.sh:35); the smoke uses it only to remove its setup-only worktrees.
-RK_REPO=${RK_REPO:-$(cd "$H/../../.." && pwd)}
+# RK_REPO_SOURCE has no default: each run makes its own repository from it (run.sh, rkrepo.sh), and the J3 base makes DIR.repo.
+# It reaches run.sh and j3.sh through the environment. Refused here, before the RK_RUNS mkdir, the meter gate and every run,
+# when it is unset or a local source lacks a pinned commit.
+[ -n "${RK_REPO_SOURCE:-}" ] || fail "RK_REPO_SOURCE unset; each run makes its own repository from it (rkrepo.sh): name a repository that holds the pinned commits"
+sh "$H/rkrepo.sh" source "$RK_REPO_SOURCE" "$HERE/pins.txt" || fail "RK_REPO_SOURCE [$RK_REPO_SOURCE] is refused by rkrepo.sh source (the line above)"
 # One path form (addendum 8): RK_RUNS by its physical path, as run.sh resolves it, so the smoke's paths are the runs'.
 mkdir -p "$RK_RUNS" && RK_RUNS=$(cd "$RK_RUNS" && pwd -P) || fail "RK_RUNS [$RK_RUNS] cannot be made or resolved"
 # The meter gate (the re-cut: q4-answer.txt items 1-4; the director 14:13 PST 11-14 items 3a, 3b, 3d): meter.py gate
@@ -140,7 +143,7 @@ grep -q '^--- PASS: TestJ3_SeedRulesCompile' "$RK_RUNS/$NAME.s7.txt" || fail "S-
 echo "== S-7 TestJ3_SeedRulesCompile passes in $GP/tree"
 for d in "$RP" "$GP"; do
   for f in index-sums.txt index.txt knowledge.txt knobs; do cp "$d/$f" "$d.$f" || fail "copying $d/$f beside its run"; done
-  git -C "$RK_REPO" worktree remove --force "$d/tree" || fail "git worktree remove $d/tree"
+  git -C "$d/repo" worktree remove --force "$d/tree" || fail "git worktree remove $d/tree"
   case "$d" in "$RK_RUNS/$NAME"-[rg]pre) rm -rf "$d" ;; *) fail "refusing to remove [$d]" ;; esac
   [ ! -e "$d" ] || fail "the setup-only run $d is still present after its removal"
 done

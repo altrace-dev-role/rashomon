@@ -22,6 +22,6 @@ m("IPF-1 the checkpoint file's read cap is lifted", F, "\tif lr.N == 0 {\n", "\t
 m("IPF-1 the checkpoint file's write cap is lifted", F,
   "\tif b = append(b, '\\n'); len(b) > MaxCheckpointsBytes {\n", "\tif b = append(b, '\\n'); false {\n", "TestIPF1c_")
 m("IPF-1 purge leaves the checkpoint files", "internal/purge/purge.go",
-  "(name == verify.ProjectsDir || name == verify.CheckpointsDir)", "(name == verify.ProjectsDir)", "TestTRU28b_")
+  "(name == verify.ProjectsDir || name == verify.CheckpointsDir || name == verify.PassedDir)", "(name == verify.ProjectsDir || name == verify.PassedDir)", "TestTRU28b_")
 m("IPF-1 the brief reads no checkpoint file", "cmd/rashomon/brief.go",
   "\tptr := c.PreviousOf(sessionID)\n", "\tptr := c.PreviousOf(sessionID)\n\tptr = nil\n", "TestRP2t_|TestRP2zb_")

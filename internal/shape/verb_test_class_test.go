@@ -116,6 +116,7 @@ func TestTestRunnerIsRecognised(t *testing.T) {
 		{"npx --yes jest", VerbTest, "npx --yes: install without asking"},
 		{"npx -y jest", VerbTest, "npx -y, --yes's short form"},
 		{"python3 -u -m pytest", VerbTest, "python3 shares python's slice"},
+		{"python3 -u -m unittest", VerbTest, "python3 shares python's slice: no launcher fallback, unittest has no bare row"},
 		{"./mvnw -B test", VerbTest, "mvnw shares mvn's slice"},
 		{"./gradlew --no-daemon test", VerbTest, "gradlew shares gradle's slice"},
 		{"python -m pytest", VerbTest, "matched at the first position, before any list is read"},
@@ -174,8 +175,8 @@ func TestTestRunnerIsRecognised(t *testing.T) {
 		{"timeout 1m5 go test", VerbExecute, "not a duration"},
 		{"time timeout 60 go test", VerbExecute, "timeout only as the outer prefix"},
 		{"time", VerbExecute, ""},
-		{"npx mocha", VerbPackage, "only jest and vitest behind npx"},
-		{"uv run python -m pytest", VerbPackage, ""},
+		{"npx mocha", VerbTest, "npx unwraps to mocha's own row"},
+		{"uv run python -m pytest", VerbTest, "uv run unwraps to python -m pytest's row"},
 		{"bundle exec rake test", VerbPackage, ""},
 		{"./gradlew build", VerbExecute, ""},
 		{"timeout 120 go test ./... 2>&1 | tail -20", VerbExecute, "a prefix does not lift the pipe refusal"},
@@ -547,24 +548,32 @@ func TestLeadingOptionsKeepRunnerIdentity(t *testing.T) {
 	}
 }
 
-// TestBackgroundLaunchIsNotATestRun: Claude Code records a Bash call with
-// run_in_background true when the shell is launched, so its outcome is the
-// launch's, and its digest -- the command line alone -- equals the foreground
-// run's. It keeps the class its program gives it; only the boolean true
-// changes that.
-func TestBackgroundLaunchIsNotATestRun(t *testing.T) {
+// TestBackgroundLaunchKeepsTheClassOfItsProgram: Claude Code records a Bash
+// call with run_in_background true when the shell is launched, so its outcome
+// is the launch's, and its digest -- the command line alone -- equals the
+// foreground run's. The class is still the program's own, as it is for the call
+// Claude Code moves to the background itself (row T87), so the end the task
+// notification joins later reads as the runner's; what keeps the launch from
+// pairing as a pass is the execution's Backgrounded bit, which the post path
+// sets from the same boolean (internal/hook, and the row there). Only the
+// boolean true is the flag: false and the string "true" are not.
+func TestBackgroundLaunchKeepsTheClassOfItsProgram(t *testing.T) {
 	for _, tc := range []struct {
 		input string
 		want  string
+		asked bool // AskedBackground: the flag the post path turns into the bit
 	}{
-		{`{"command":"make test","run_in_background":true}`, VerbExecute},
-		{`{"command":"go test ./...","run_in_background":true,"description":"x"}`, VerbPackage},
-		{`{"command":"go test ./...","run_in_background":false}`, VerbTest},
-		{`{"command":"go test ./...","run_in_background":"true"}`, VerbTest},
-		{`{"command":"go test ./..."}`, VerbTest},
+		{`{"command":"make test","run_in_background":true}`, VerbTest, true},
+		{`{"command":"go test ./...","run_in_background":true,"description":"x"}`, VerbTest, true},
+		{`{"command":"go test ./...","run_in_background":false}`, VerbTest, false},
+		{`{"command":"go test ./...","run_in_background":"true"}`, VerbTest, false},
+		{`{"command":"go test ./..."}`, VerbTest, false},
 	} {
 		if got := Derive("Bash", json.RawMessage(tc.input), []byte("key")); got.VerbClass != tc.want {
 			t.Errorf("%s: verb class %q, want %q", tc.input, got.VerbClass, tc.want)
+		}
+		if got := AskedBackground(json.RawMessage(tc.input)); got != tc.asked {
+			t.Errorf("%s: AskedBackground %v, want %v", tc.input, got, tc.asked)
 		}
 	}
 }

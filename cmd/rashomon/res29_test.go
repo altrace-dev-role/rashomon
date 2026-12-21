@@ -59,7 +59,8 @@ func res29PostPayload(t *testing.T) []byte {
 }
 
 // TestRES29_PathologicalInputsStayBounded: each pathological input the shape
-// of a call reads exits 0 inside the hook's hard stop at peak RSS of at most
+// of a call reads exits 0 inside the hook's hard stop (CPU time, see
+// deadline) at peak RSS of at most
 // rssMiB (64 on linux, 76 on darwin -- see its own comment), and still
 // records the call. It runs the hook entry in a child process, against a
 // started session, as the installed binary runs it.
@@ -103,8 +104,32 @@ func TestRES29_PathologicalInputsStayBounded(t *testing.T) {
 		// timer of its own. 4 s is the installed PreToolUse entry's 5 s
 		// Claude Code timeout minus the 1 s margin 85.3.10 gives every 5 s
 		// entry (plugin/hooks/hooks.json), so a hook this slow would miss
-		// that external timeout too, not just this test.
+		// that external timeout too, not just this test. It bounds the
+		// hook's CPU time, user plus system, not the wall time a row took:
+		// wall time follows the load on the machine, and the hook's work is
+		// what RES-9 and RES-10 bound. On a GitHub-hosted linux/amd64 runner
+		// the git@ scheme runs row, the slowest, took 0.81 to 1.56 s of wall
+		// time with this test run alone (six runs at 262b32df and at
+		// aa1e95d9, CI run 49028138204; 0.85 s in the perf-linux step of run
+		// 49004934201) and 1.76 to 4.09 s under a full `go test ./...` in
+		// the same run, two of the three runs at aa1e95d9 over the 4 s that
+		// wall time was held to. The CPU time of that row, in CI runs
+		// 49031946238 and 49033975525 (this test run alone, six runs, and under
+		// a full `go test ./...`, fourteen runs, at 262b32df and aa1e95d9), was
+		// 1.25 to 1.59 s alone and 1.45 to 3.33 s under load, against a wall
+		// time of 1.24 to 1.60 s alone and 1.62 to 4.28 s under load: CPU time
+		// was 0.92 to 1.01 of wall time alone and 0.78 to 0.92 under load. The
+		// mean CPU time under load was 1.8 times the mean alone at 262b32df
+		// (three runs) and 1.9 times at aa1e95d9 (eleven runs), so CPU time
+		// follows the load too, by less than wall time does, and the least
+		// margin to this bound in those fourteen loaded runs was 0.67 s.
 		deadline = 4 * time.Second
+		// hangGuard is the wall time past which a row is stuck rather than
+		// slow: the bound deadline was before it measured CPU time. The worst
+		// wall time measured under load is 4.09 s, so 20 s is 4.9 times that,
+		// and a hook that waits without using the CPU for longer than that
+		// still fails here, where deadline would not see it.
+		hangGuard = 20 * time.Second
 	)
 	// rssMiB is platform-specific, not one portable number: measured
 	// 2026-10-18 on the git@ scheme runs row, the one that runs this test
@@ -183,7 +208,15 @@ func TestRES29_PathologicalInputsStayBounded(t *testing.T) {
 			if err != nil || out.Len() != 0 {
 				t.Fatalf("hook: %v, output %q; want exit 0 and nothing printed", err, out.String())
 			}
-			// Wall time, like peak RSS below, is not a bound an instrumented
+			// Under the reaper cmd ran the reaper, whose rusage carries the
+			// hook it waited for, so cpu is the hook's plus the reaper's few
+			// milliseconds. Were that not so, cpu would read those few
+			// milliseconds on every row, which the logged figure shows.
+			var cpu time.Duration
+			if ps := cmd.ProcessState; ps != nil {
+				cpu = ps.UserTime() + ps.SystemTime()
+			}
+			// Time, like peak RSS below, is not a bound an instrumented
 			// child can be held to: the race detector's instrumentation
 			// inflates CPU time the same way its shadow memory inflates
 			// RSS. Measured 2026-10-14, darwin/arm64, go1.27.2, this
@@ -197,9 +230,11 @@ func TestRES29_PathologicalInputsStayBounded(t *testing.T) {
 			// child's numbers here.
 			switch {
 			case raceEnabled:
-				t.Logf("race detector on: hook took %v, the %v hard stop is not applied to an instrumented child", took, deadline)
-			case took > deadline:
-				t.Errorf("hook took %v, past its %v hard stop", took, deadline)
+				t.Logf("race detector on: hook took %v and %v of CPU, the %v hard stop is not applied to an instrumented child", took, cpu, deadline)
+			case cpu > deadline:
+				t.Errorf("hook used %v of CPU in %v of wall time, past its %v hard stop", cpu, took, deadline)
+			case took > hangGuard:
+				t.Errorf("hook took %v of wall time with %v of CPU, past the %v hang guard", took, cpu, hangGuard)
 			}
 			switch {
 			case reaper == nil:
@@ -209,7 +244,7 @@ func TestRES29_PathologicalInputsStayBounded(t *testing.T) {
 			case rss > rssMiB:
 				t.Errorf("hook peaked at %.2f MiB, over %.0f MiB", rss, rssMiB)
 			default:
-				t.Logf("hook: %v, peak RSS %.2f MiB", took.Round(time.Millisecond), rss)
+				t.Logf("hook: %v wall, %v CPU, peak RSS %.2f MiB", took.Round(time.Millisecond), cpu.Round(time.Millisecond), rss)
 			}
 			st, err := store.OpenExisting(root)
 			if err != nil {

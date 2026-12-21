@@ -27,7 +27,7 @@ m("MO-1 a stage id is off by one", "internal/shape/masked_name.go",
 # verify: when a masked run's outcome is its output's.
 V = "internal/verify/gates.go"
 m("MO-1 a stage that drops the summary is read for its output", V,
-  "r.Output == nil || !shape.MaskedByKeeps(shape.MaskedByOf(r.MaskedByID)) {", "r.Output == nil {",
+  "r.Output == nil || !shape.MaskedByKeeps(shape.MaskedByOf(r.MaskedByBits.stage())) {", "r.Output == nil {",
   "TestMO1_OnlyAKeepingStageOnRulesElevenReadsOutput")
 m("MO-1 a record before rules version 11 is read for its output", V,
   "\tif !statusHidden(r) || rulesVersion < maskedFromRulesVersion || r.Outcome", "\tif !statusHidden(r) || r.Outcome",
@@ -53,7 +53,7 @@ m("MO-1 the gate is keyed by the line's first word", "internal/verify/classify.g
 
 # The regression note rests on the output's summary and not on a substring.
 m("MO-1 a fail line of a run read by its exit status is a regression", "internal/verify/steer.go",
-  "\t\treturn g.LastRun.OutcomeFrom == SourceOutput\n", "\t\treturn true\n",
+  "\t\treturn g.LastRun.OutcomeFrom == SourceOutput || interruptedRed(g.LastRun)\n", "\t\treturn true\n",
   "TestSTR43k_AFailLineRedIsNoCandidate")
 
 # gateout: the table word for the launched runner, and the one row that may steer on a fail line.
@@ -68,7 +68,7 @@ m("MO-1 a fail line decides for a runner with a summary form", "internal/gateout
 m("MO-1 the value line does not say where the outcome came from", "internal/recap/value.go",
   "const readFromOutput = \" (read from its output; the pipe hid the exit status)\"", "const readFromOutput = \"\"",
   "TestMO1_TheValueLineNamesTheRunnerAndSaysWhereTheOutcomeCameFrom")
-m("MO-1 a dropping stage is not named", "internal/recap/value.go",
+m("MO-1 a dropping stage is not named", "internal/recap/gateset.go",
   "\treturn \"the pipe to \" + r.MaskedBy.String()", "\treturn \"a pipe\"",
   "TestMO1_TheValueLineNamesTheRunnerAndSaysWhereTheOutcomeCameFrom")
 
@@ -140,13 +140,13 @@ m("MO-1 a Killed line is not a failure", T,
   ", `^Killed`)", ")", P)
 
 # recap: the provenance clause is attached to the gates read from output.
-m("MO-1 the clause stands alone for a partial read", "internal/recap/value.go",
+m("MO-1 the clause stands alone for a partial read", "internal/recap/gateset.go",
   "\tcase len(read) == len(all):\n", "\tcase len(read) > 0:\n",
   "TestMO1_TheProvenanceIsAttachedToTheGatesReadFromOutput")
-m("MO-1 the clause names the gates of an exit-status green", "internal/recap/value.go",
+m("MO-1 the clause names the gates of an exit-status green", "internal/recap/gateset.go",
   "\t\tif !contains(all, n) {\n\t\t\tall = append(all, n)\n\t\t}\n", "\t\tall = append(all, n)\n\t\tread = append(read, n)\n",
   "TestMO1_TheProvenanceIsAttachedToTheGatesReadFromOutput")
-m("MO-1 a gate read from output is not named in the clause", "internal/recap/value.go",
+m("MO-1 a gate read from output is not named in the clause", "internal/recap/gateset.go",
   "return \" (\" + joinNames(read) + \" \" + strings.TrimPrefix(readFromOutput, \" (\")", "return readFromOutput",
   "TestMO1_TheProvenanceIsAttachedToTheGatesReadFromOutput")
 

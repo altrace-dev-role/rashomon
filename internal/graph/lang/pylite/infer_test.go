@@ -42,10 +42,12 @@ func leftLines(ls []lang.Left) []string {
 }
 
 // TestSETUP1_PY1_ASrcLayoutPackageIsAUnitAndNestedProjectsAreLeftOut: in
-// click's layout the one package under src is the one unit (mod_root src,
-// modules [click]); the projects under examples, one a package of its own,
-// are left out and named, and so are tests and docs, which hold .py files
-// outside the modules' root.
+// click's layout the one package under src is a unit (mod_root src,
+// modules [click]); docs and tests, which hold .py files outside src, are
+// units whose modules start at the project's directory (a12ac4b2); and
+// each project under examples is a project of its own (d3895a01), its
+// module file or its package its unit. Nothing is left out. The name is
+// kept from before d3895a01, when a nested project was left out.
 func TestSETUP1_PY1_ASrcLayoutPackageIsAUnitAndNestedProjectsAreLeftOut(t *testing.T) {
 	files := []string{
 		"docs/conf.py",
@@ -61,11 +63,18 @@ func TestSETUP1_PY1_ASrcLayoutPackageIsAUnitAndNestedProjectsAreLeftOut(t *testi
 		"tests/test_utils/__init__.py",
 	}
 	got := Resolver{}.Infer(files)
-	if want := []unitRow{{"src/click", "src", "click", "pyproject.toml"}}; !slices.Equal(rows(got.Units), want) {
+	want := []unitRow{
+		{"docs", ".", "docs", "pyproject.toml"},
+		{"examples/aliases/aliases.py", "examples/aliases", "aliases", "examples/aliases/pyproject.toml"},
+		{"examples/complex/complex", "examples/complex", "complex", "examples/complex/pyproject.toml"},
+		{"src/click", "src", "click", "pyproject.toml"},
+		{"tests", ".", "tests", "pyproject.toml"},
+	}
+	if !slices.Equal(rows(got.Units), want) {
 		t.Errorf("units %+v; want %+v", rows(got.Units), want)
 	}
-	if want := []string{"docs", "examples/aliases", "examples/complex", "tests"}; !slices.Equal(leftPaths(got.Left), want) {
-		t.Errorf("left out %v; want %v", leftPaths(got.Left), want)
+	if len(got.Left) != 0 {
+		t.Errorf("left out %v; want nothing", leftPaths(got.Left))
 	}
 }
 
@@ -94,8 +103,9 @@ func TestSETUP1_PY2_AFlatLayoutPackageIsAUnit(t *testing.T) {
 
 // TestSETUP1_PY3_AModuleFileAndANamespacePackageAreNamed: at the modules'
 // root a top-level module file and a directory of .py files with no
-// __init__.py are left out and named; a directory of no .py file is
-// neither; two sibling projects each take their own src.
+// __init__.py are each a unit of their own beside the package (a12ac4b2),
+// named by the module an import names; a directory of no .py file is none;
+// two sibling projects each take their own src. Nothing is left out.
 func TestSETUP1_PY3_AModuleFileAndANamespacePackageAreNamed(t *testing.T) {
 	files := []string{
 		"app/pyproject.toml",
@@ -107,22 +117,27 @@ func TestSETUP1_PY3_AModuleFileAndANamespacePackageAreNamed(t *testing.T) {
 		"svc/src/svc/__init__.py",
 	}
 	got := Resolver{}.Infer(files)
-	want := []unitRow{{"app/src/pkg", "app/src", "pkg", "app/pyproject.toml"}, {"svc/src/svc", "svc/src", "svc", "svc/pyproject.toml"}}
+	want := []unitRow{
+		{"app/src/nspkg", "app/src", "nspkg", "app/pyproject.toml"},
+		{"app/src/pkg", "app/src", "pkg", "app/pyproject.toml"},
+		{"app/src/tool.py", "app/src", "tool", "app/pyproject.toml"},
+		{"svc/src/svc", "svc/src", "svc", "svc/pyproject.toml"},
+	}
 	if !slices.Equal(rows(got.Units), want) {
 		t.Errorf("units %+v; want %+v", rows(got.Units), want)
 	}
-	if want := []string{"app/src/nspkg", "app/src/tool.py"}; !slices.Equal(leftPaths(got.Left), want) {
-		t.Errorf("left out %v; want %v", leftPaths(got.Left), want)
+	if len(got.Left) != 0 {
+		t.Errorf("left out %v; want nothing", leftPaths(got.Left))
 	}
 }
 
 // TestSETUP1_PY4_InASrcLayoutWhatLiesOutsideSrcIsNamed: when a project's
 // modules start at its src directory, each directory at the project's
-// directory holding .py files, at any depth, and each .py file there but the
-// setup.py manifest, is left out and named once, as the flat layout names
-// them; a directory of no .py file, one of .pyi stubs alone among them, is
-// not named, and a project inside this one is named as that, not as this
-// project's files.
+// directory holding .py files, at any depth, and each .py file there but
+// the setup.py manifest, is a unit whose modules start at the project's
+// directory (a12ac4b2); a directory of no .py file, one of .pyi stubs alone
+// among them, is none; and a project inside this one is a project of its
+// own (d3895a01), its module file its unit. Nothing is left out.
 func TestSETUP1_PY4_InASrcLayoutWhatLiesOutsideSrcIsNamed(t *testing.T) {
 	files := []string{
 		"docs/index.rst",
@@ -138,29 +153,36 @@ func TestSETUP1_PY4_InASrcLayoutWhatLiesOutsideSrcIsNamed(t *testing.T) {
 		"tests/unit/test_b.py",
 	}
 	got := Resolver{}.Infer(files)
-	if want := []unitRow{{"src/pkg", "src", "pkg", "pyproject.toml"}}; !slices.Equal(rows(got.Units), want) {
+	want := []unitRow{
+		{"examples/demo/demo.py", "examples/demo", "demo", "examples/demo/pyproject.toml"},
+		{"noxfile.py", ".", "noxfile", "pyproject.toml"},
+		{"scripts", ".", "scripts", "pyproject.toml"},
+		{"src/pkg", "src", "pkg", "pyproject.toml"},
+		{"tests", ".", "tests", "pyproject.toml"},
+	}
+	if !slices.Equal(rows(got.Units), want) {
 		t.Errorf("units %+v; want %+v", rows(got.Units), want)
 	}
-	want := []string{
-		"examples/demo: a project inside another project",
-		"noxfile.py: source outside the modules' root (a .py file, and the project's modules start at src)",
-		"scripts: source outside the modules' root (.py files in it, and the project's modules start at src)",
-		"tests: source outside the modules' root (.py files in it, and the project's modules start at src)",
-	}
-	if l := leftLines(got.Left); !slices.Equal(l, want) {
-		t.Errorf("left out:\n%s\nwant:\n%s", strings.Join(l, "\n"), strings.Join(want, "\n"))
+	if l := leftLines(got.Left); len(l) != 0 {
+		t.Errorf("left out:\n%s\nwant nothing", strings.Join(l, "\n"))
 	}
 }
 
 // TestSETUP1_PY5_EachReasonIsAKindThenWhatWasChecked: the reason for every
 // path left out begins with one of package lang's kinds, which name no
 // language, and then, in parentheses where it adds something, what the rule
-// checked in Python's terms. A directory of .py files with no __init__.py
-// is named for that alone, not as a namespace package: a manifest may place
-// a package there, and the rule reads no manifest's settings.
+// checked in Python's terms; a directory a default pytest run skips is the
+// one path named in pytest's own words (leftPytestSkip). Since a12ac4b2 a
+// module file, a directory of .py files with no __init__.py and source
+// outside src are units, and since d3895a01 a nested project is one of its
+// own, so what is left out here is a module name another unit owns
+// (app/pkg.py, whose module pkg app/src/pkg owns) and a directory pytest
+// skips (app/build).
 func TestSETUP1_PY5_EachReasonIsAKindThenWhatWasChecked(t *testing.T) {
 	files := []string{
+		"app/build/gen.py",
 		"app/conftest.py",
+		"app/pkg.py",
 		"app/pyproject.toml",
 		"app/src/nsp/b.py",
 		"app/src/pkg/__init__.py",
@@ -173,24 +195,34 @@ func TestSETUP1_PY5_EachReasonIsAKindThenWhatWasChecked(t *testing.T) {
 		"flat/tool.py",
 	}
 	got := Resolver{}.Infer(files)
-	if want := []unitRow{{"app/src/pkg", "app/src", "pkg", "app/pyproject.toml"}, {"flat/pkg", "flat", "pkg", "flat/pyproject.toml"}}; !slices.Equal(rows(got.Units), want) {
+	want := []unitRow{
+		{"app/conftest.py", "app", "conftest", "app/pyproject.toml"},
+		{"app/src/nsp", "app/src", "nsp", "app/pyproject.toml"},
+		{"app/src/pkg", "app/src", "pkg", "app/pyproject.toml"},
+		{"app/src/run.py", "app/src", "run", "app/pyproject.toml"},
+		{"app/tests", "app", "tests", "app/pyproject.toml"},
+		{"flat/nspkg", "flat", "nspkg", "flat/pyproject.toml"},
+		{"flat/pkg", "flat", "pkg", "flat/pyproject.toml"},
+		{"flat/tool.py", "flat", "tool", "flat/pyproject.toml"},
+	}
+	if !slices.Equal(rows(got.Units), want) {
 		t.Errorf("units %+v; want %+v", rows(got.Units), want)
 	}
-	want := []string{
-		"app/conftest.py: source outside the modules' root (a .py file, and the project's modules start at src)",
-		"app/src/nsp: a directory of source that is not a package (.py files under it and no __init__.py directly in it)",
-		"app/src/run.py: a module file at the modules' root, not in a package",
-		"app/tests: source outside the modules' root (.py files in it, and the project's modules start at src)",
-		"flat/inner: a project inside another project",
-		"flat/nspkg: a directory of source that is not a package (.py files under it and no __init__.py directly in it)",
-		"flat/tool.py: a module file at the modules' root, not in a package",
+	wantLeft := []string{
+		"app/build: a directory pytest skips by default (build, dist, venv or a name ending .egg)",
+		"app/pkg.py: a module name another unit already owns (pkg, owned by app/src/pkg)",
 	}
-	if l := leftLines(got.Left); !slices.Equal(l, want) {
-		t.Errorf("left out:\n%s\nwant:\n%s", strings.Join(l, "\n"), strings.Join(want, "\n"))
+	if l := leftLines(got.Left); !slices.Equal(l, wantLeft) {
+		t.Errorf("left out:\n%s\nwant:\n%s", strings.Join(l, "\n"), strings.Join(wantLeft, "\n"))
 	}
-	kinds := []string{lang.LeftNested, lang.LeftLooseModule, lang.LeftNotPackage, lang.LeftOutsideRoot}
+	kinds := []string{lang.LeftNameTaken, lang.LeftNoProject, lang.LeftEnvironment}
 	words := append([]string{".py", "__init__", "python"}, Resolver{}.Manifests()...)
+	checked := 0
 	for _, l := range got.Left {
+		if l.Why == leftPytestSkip {
+			continue
+		}
+		checked++
 		kind, _, _ := strings.Cut(l.Why, " (")
 		if !slices.Contains(kinds, kind) {
 			t.Errorf("%s: reason %q begins with none of package lang's kinds", l.Path, l.Why)
@@ -201,5 +233,8 @@ func TestSETUP1_PY5_EachReasonIsAKindThenWhatWasChecked(t *testing.T) {
 				break
 			}
 		}
+	}
+	if checked == 0 {
+		t.Error("no reason was checked against package lang's kinds; want at least one path left out by one")
 	}
 }

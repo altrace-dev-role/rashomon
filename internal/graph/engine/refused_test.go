@@ -15,8 +15,10 @@ import (
 // declares refund_ledger, void_invoices and faster_checkout, is refused
 // (its bracket at line 5 never closes): the store holds none of its
 // names, and the header counts it. host/host.py reads the invoices table,
-// a name that no unit's claim holds. No reader writes a table from a
-// string since pylite/3, so refusedTree declares that table and the read.
+// a name that no unit's claim holds. pylite/11 writes that table and the
+// read from the string too; refusedTree declares both after the build, and
+// at the same revision the store answers with the later assertion, so the
+// table and the read are the declared ones, as before pylite/11.
 func refusedTree(t *testing.T) (*graph.Store, graph.Header) {
 	t.Helper()
 	root := t.TempDir()

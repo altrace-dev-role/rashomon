@@ -75,7 +75,7 @@ func (f ovFindings) outcome() (string, string) {
 	// A result row: what was settled, what is open, what no run can settle.
 	parts := []string{fmt.Sprintf("%d of %d resolved by a green run of its gate", f.resolved, f.n)}
 	if f.open > 0 {
-		parts = append(parts, fmt.Sprintf("%d open: no green run of the gate came after", f.open))
+		parts = append(parts, fmt.Sprintf("%d open: no green run settled %s", f.open, itThem(f.open)))
 	}
 	if f.unchecked > 0 {
 		parts = append(parts, f.noGate())
@@ -103,7 +103,7 @@ func (f ovFindings) causes() []string {
 		cs = append(cs, f.noGate())
 	}
 	if f.open > 0 {
-		cs = append(cs, fmt.Sprintf("%d %s a gate with no green run of it after", f.open, namesName(f.open)))
+		cs = append(cs, fmt.Sprintf("%d %s a gate that no green run settled", f.open, namesName(f.open)))
 	}
 	if f.other > 0 {
 		cs = append(cs, f.otherState())
@@ -121,14 +121,32 @@ type ovItem struct {
 	note        string
 }
 
-// attention is NEEDS ATTENTION: the findings not resolved, the failed calls
-// and the changed inputs, numbered, or a None line; and, when the findings
+// attention is NEEDS ATTENTION: the last Stop not verified, the findings not
+// resolved, the failed calls and the changed inputs, numbered, or a None
+// line; and, when the findings
 // were not read, a line that says so.
 func (v *ovView) attention(s *Session) {
 	v.section("NEEDS ATTENTION")
 	a := s.Autosteer
 	read := a != nil && a.Stop != nil
 	var items []ovItem
+	// The box's last Stop heading NOT VERIFIED always brings an item, first
+	// (RC-7, the pm's ruling 10 of 12-02), so "None" never stands beside it.
+	// The repositories item (S6) prints after the gate item or the line that
+	// cannot be rebuilt, and stands in place of "The last Stop did not verify
+	// the work" (ruling 193 item 3).
+	if read && ovStopPart(s).head == ovHeadNotVerified {
+		it, formB := ovStopItem(s)
+		repos, shown := ovReposItem(a)
+		switch {
+		case !shown:
+			items = append(items, it)
+		case formB:
+			items = append(items, repos)
+		default:
+			items = append(items, it, repos)
+		}
+	}
 	if read {
 		if it, ok := ovFindingsItem(a); ok {
 			items = append(items, it)
@@ -195,6 +213,67 @@ func (v *ovView) sub(label, sgr string, lines []string) {
 	}
 }
 
+// ovStopItem is the item for a last Stop the box heads NOT VERIFIED. With a
+// gate not green at that Stop it names those gates (a gate an earlier turn
+// left failed or stale is listed with that state, row T41); otherwise it
+// gives the Stop's own line, and where the Stop printed none, a next step
+// that does not point at a line (the findings item's own words). formB is
+// whether it is that last form, "The last Stop did not verify the work",
+// which the repositories item replaces. A Stop whose stored recording was
+// incomplete gets that form with ruling 107's line: its gates were not read
+// at the Stop, so none is named as the Stop's.
+func ovStopItem(s *Session) (it ovItem, formB bool) {
+	a := s.Autosteer
+	if a.Stop.Incomplete {
+		return ovItem{
+			title: "The last Stop did not verify the work",
+			body:  ovIncompleteLine,
+			why:   "The record does not show that the final work passed its checks.",
+			next:  "Run the project's tests or build on the current code yourself.",
+		}, true
+	}
+	if a.Stop.From == StopFromUnrebuilt {
+		// The gates are read now, not at the Stop, so none is named as the
+		// Stop's.
+		return ovItem{
+			title: "The last Stop's line cannot be rebuilt",
+			body:  ovStopAt(a.Stop),
+			why:   "The record does not show that the final work passed its checks.",
+			next:  "Run the project's tests or build on the current code yourself.",
+		}, false
+	}
+	var ng []AutosteerGate
+	for _, g := range a.Gates {
+		if g.State != "green" {
+			ng = append(ng, g)
+		}
+	}
+	if n := len(ng); n > 0 {
+		these := "these gates were"
+		if n == 1 {
+			these = "this gate was"
+		}
+		return ovItem{
+			title: fmt.Sprintf("%s gate%s not green at the last Stop", ovCap(ovWord(n)), plural(n)),
+			body:  fmt.Sprintf("At the last Stop (call %d), %s not green: %s.", a.Stop.Seq, these, storyGates(ng)),
+			why:   "A gate that is not green does not show that the final work passes that check.",
+			next:  "Run the gate again after the last edit and read its result.",
+			evidence: ovWrap("rashomon report --session "+pasteArg(printable(s.SessionID))+" --chain shows each call in its prompt context.",
+				ovWidth-21),
+		}, false
+	}
+	it = ovItem{
+		title: "The last Stop did not verify the work",
+		body:  ovStopAt(a.Stop) + ovReadNow(a.Stop),
+		why:   "The record does not show that the final work passed its checks.",
+		next:  "Read the last Stop's line for what was missing.",
+	}
+	if ovStopLine(a.Stop) == "" {
+		it.next = "Run the project's tests or build on the current code yourself."
+	}
+	return it, true
+}
+
 // ovFindingsItem is the item for the findings not resolved.
 func ovFindingsItem(a *Autosteer) (ovItem, bool) {
 	f := ovCountFindings(a.Findings)
@@ -209,11 +288,11 @@ func ovFindingsItem(a *Autosteer) (ovItem, bool) {
 	case f.n == 1 && f.unchecked == 1:
 		body += "It was not resolved: it names no gate, so no run settles it."
 	case f.n == 1 && f.open == 1:
-		body += "It was not resolved: it names a gate with no green run of it after."
+		body += "It was not resolved: it names a gate that no green run settled."
 	case f.resolved == 0 && f.unchecked == f.n:
 		body += "None was resolved: each names no gate, so no run settles it."
 	case f.resolved == 0 && f.open == f.n:
-		body += "None was resolved: each names a gate with no green run of it after."
+		body += "None was resolved: each names a gate that no green run settled."
 	default:
 		body += fmt.Sprintf("%d %s not resolved: %s.", un, wasWere(un), strings.Join(f.causes(), "; "))
 	}

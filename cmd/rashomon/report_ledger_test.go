@@ -352,9 +352,11 @@ func TestLW1d_ReportLedgerNamesASpecDigestMismatch(t *testing.T) {
 // adds the go test rows. The session also holds a command another hook
 // rewrote between the two events, which is no gate (a rewritten run has no
 // location, so no family), however digest's MaskingAsRan rewrites the run.
-// Then an Edit of a new file lands past the checkpoint: the verb evaluates at
-// the checkpoint's point, where that record and the path the tree now names
-// change nothing.
+// Then an Edit of a.go, which the go test gate covers, lands past the
+// checkpoint with the file's bytes left as they were: the verb evaluates at
+// the checkpoint's point, where that record changes nothing. The replay reads
+// the file state now (item 10, laststop.go), so a file new or changed since
+// the Stop reads stale there (tree_changed): the step writes no file.
 func TestLW1e_StopLedgerEqualsTheVerbs(t *testing.T) {
 	f := newLW(t)
 	for _, s := range []string{"p1", "p2"} {
@@ -392,7 +394,7 @@ func TestLW1e_StopLedgerEqualsTheVerbs(t *testing.T) {
 	if o := f.out(); o.rows != want || o.head["point"] == "" {
 		t.Errorf("the verb printed %q (stderr %q)\nthe Stop built:\n%s", o.all, o.stderr, want)
 	}
-	f.land("toolu_b", "Edit", lwEdit(f.file("b.go", "package a\n")), nil)
+	f.land("toolu_b", "Edit", lwEdit(filepath.Join(f.cwd, "a.go")), nil)
 	if o := f.out(); o.rows != want {
 		t.Errorf("after a record past the checkpoint the verb printed %q\nthe Stop built:\n%s", o.all, want)
 	}
@@ -621,16 +623,19 @@ func TestReportLedger_NamesATurnRowsFamily(t *testing.T) {
 
 // stopBytes is what the Stop prints and leaves the next prompt from s: the
 // decision line, whether it printed and its clause, the done marks it keeps
-// (the done flag and its evidence asked as the Stop asks them: doneFlag,
-// line, stopMarks), the rule lines and the owed note, with impact and owed
+// (the done flag and its evidence asked as the Stop asks them: endLine,
+// stopMarks), the rule lines and the owed note, with impact and owed
 // read again from s.view over lines, the session's steer lines, as stopView
 // reads them (no inferred gate, on both sides of a comparison).
 func stopBytes(s stopTurn, lines [][]byte) string {
 	s.impact = recap.ImpactOf(s.view, lines, nil)
 	s.owed = owedNote(s.view, nil)
-	flag, digest := s.doneFlag("s", true)
-	l, ok, clause, done := s.line("s", true, flag, digest)
-	return fmt.Sprintf("line %q %v %q\nmarks %+v\nrules %q\nowed %+v\n", l, ok, clause, stopMarks(done, digest, s.stops, s.backed()), s.rules(), s.owed)
+	l, ok, clause, done, ev := s.endLine(&digest.Digest{SessionID: "s"}, true)
+	rules := ""
+	if s.speaks {
+		rules = recap.RuleLines(s.view)
+	}
+	return fmt.Sprintf("line %q %v %q\nmarks %+v\nrules %q\nowed %+v\n", l, ok, clause, stopMarks(done, ev, s.stops, s.backed()), rules, s.owed)
 }
 
 // TestStop_TurnRowsLeaveTheHookBytesUnchanged: the turn rows (W-M3.1) add to

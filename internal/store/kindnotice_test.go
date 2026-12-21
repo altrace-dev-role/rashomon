@@ -294,3 +294,62 @@ func TestLastIndexNotice_IsADigestOfTheLanguageApartFromTheOthers(t *testing.T) 
 		t.Error("a returned last index marker is not taken again")
 	}
 }
+
+// TestOutsideNotice_IsADigestOfTheLanguageApartFromTheOthers: the outside
+// marker is its prefix and the first 16 hex digits of the language's
+// sha256; it reads as no kind, unindexed, unread or last index marker, and
+// none of those reads as it, so a session that has had the last index line
+// for a language still has this one, and it is never counted toward the
+// kinds' limit. It is taken once per session and language, and a returned
+// one is taken again. Break: share the last index prefix (one line
+// silences the other), leave the family out of the notice markers (never
+// taken), or put the language in the name.
+func TestOutsideNotice_IsADigestOfTheLanguageApartFromTheOthers(t *testing.T) {
+	if got, want := OutsideNoticeName("fake"), FileNoticeOutsidePrefix+"b5d54c39e66671c9"; got != want {
+		t.Errorf("OutsideNoticeName(fake) = %q, want %q", got, want)
+	}
+	if got, want := OutsideNoticeName("py"), FileNoticeOutsidePrefix+"6e491c02882ac36e"; got != want {
+		t.Errorf("OutsideNoticeName(py) = %q, want %q", got, want)
+	}
+	others := []struct {
+		name string
+		of   func(string) string
+		is   func(string) bool
+	}{{"kind", KindNoticeName, IsKindNoticeFile}, {"unindexed", UnindexedNoticeName, IsUnindexedNoticeFile},
+		{"unread", UnreadNoticeName, IsUnreadNoticeFile}, {"last index", LastIndexNoticeName, IsLastIndexNoticeFile}}
+	for _, l := range []string{"fake", "py", ""} {
+		name := OutsideNoticeName(l)
+		if !IsOutsideNoticeFile(name) {
+			t.Errorf("OutsideNoticeName(%q) = %q does not read as an outside marker", l, name)
+		}
+		for _, o := range others {
+			if o.is(name) {
+				t.Errorf("OutsideNoticeName(%q) = %q reads as a %s marker", l, name, o.name)
+			}
+			if IsOutsideNoticeFile(o.of(l)) {
+				t.Errorf("the %s marker for %q reads as an outside one", o.name, l)
+			}
+		}
+	}
+	for _, bad := range []string{FileNoticeOutsidePrefix + "fake", FileNoticeOutsidePrefix + "0123456789ABCDEF",
+		FileNoticeOutsidePrefix + "0123", FileNoticeOtherKinds} {
+		if IsOutsideNoticeFile(bad) {
+			t.Errorf("%q reads as an outside marker", bad)
+		}
+	}
+	s := kindStore(t)
+	name := OutsideNoticeName("fake")
+	if !s.TakeNotice("s1", LastIndexNoticeName("fake")) {
+		t.Fatal("the last index marker is not taken")
+	}
+	if !s.TakeNotice("s1", name) || s.TakeNotice("s1", name) {
+		t.Fatal("the outside marker is not taken exactly once beside the language's last index one")
+	}
+	if n, ok := s.kindNotices("s1"); !ok || n != 0 {
+		t.Errorf("the session counts %d kind markers (%v); want 0", n, ok)
+	}
+	s.ReturnNotice("s1", name)
+	if !s.TakeNotice("s1", name) {
+		t.Error("a returned outside marker is not taken again")
+	}
+}

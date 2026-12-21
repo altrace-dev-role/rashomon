@@ -7,6 +7,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
@@ -74,7 +75,8 @@ func TestPlanFacts_PlannedAndExistingUnderOnePattern(t *testing.T) {
 
 // TestPlanFacts_DecisionRowStaysUntouched (A3): an existing path keeps the
 // decision row's paths_untouched branch, worded as before and as the fact's
-// kind.
+// kind. The row is in the index and trusted, as the hook's plan check reads
+// it (planPort): an untrusted row compiles no rule.
 func TestPlanFacts_DecisionRowStaysUntouched(t *testing.T) {
 	p := newPlanFx(t)
 	row := knowledge.Row{Schema: 1, ID: "D1", Kind: knowledge.KindDecision, Title: "leave hookio", Clause: "hookio stays as is",
@@ -84,12 +86,14 @@ func TestPlanFacts_DecisionRowStaysUntouched(t *testing.T) {
 	if _, err := knowledge.WriteFile(p.root, "d", []knowledge.Row{row}); err != nil {
 		t.Fatal(err)
 	}
+	indexRows(t, p.root, []knowledge.Row{row})
+	trust := func() *hook.KnowBindings { return indexedBindings(t, p.root) }
 	plan := []byte("change internal/hookio/h.go")
-	facts, ok := PlanFacts(plan, p.root, spec1(spec.Managed))
+	facts, ok := planFacts(plan, p.root, spec1(spec.Managed), trust)
 	if !ok || len(facts) != 1 || facts[0].Kind != PlanKindUntouched || facts[0].RuleID == "" || facts[0].Path != "internal/hookio/h.go" || facts[0].Planned {
 		t.Fatalf("facts = %+v ok=%v, want one paths_untouched fact on h.go", facts, ok)
 	}
-	lines, _ := PlanLines(plan, p.root, spec1(spec.Managed))
+	lines, _ := planLines(plan, p.root, spec1(spec.Managed), trust)
 	if len(lines) != 1 || !strings.HasPrefix(lines[0], "the plan names internal/hookio/h.go; decision ") || !strings.HasSuffix(lines[0], " says it stays untouched") ||
 		!strings.Contains(lines[0], "(D1)") {
 		t.Errorf("lines = %q, want the stays-untouched line from row D1", lines)

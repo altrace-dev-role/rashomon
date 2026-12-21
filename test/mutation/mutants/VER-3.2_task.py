@@ -63,5 +63,5 @@ m("VER-3.2 the store check ignores the window", I,
   'if w.Path != nil && w.Seq > from && w.Seq <= at && inStore(*w.Path) {', 'if w.Path != nil && inStore(*w.Path) {', "TestTF10_")
 m("VER-3.2 store entries unordered by path", I,
   'cmp.Compare(a.Marker, b.Marker), cmp.Compare(a.Path, b.Path))', 'cmp.Compare(a.Marker, b.Marker))', "TestTF10_")
-m("VER-3.2 store_touched outside IntegrityKinds", S, '\tStoreTouched,\n}\n', '}\n', "TestVER52b_")
+m("VER-3.2 store_touched outside IntegrityKinds", S, "\tStoreTouched, RanLessThenGreen,\n}\n", "\tRanLessThenGreen,\n}\n", "TestVER52b_")
 m("VER-3.2 store-touched unmapped for STEER", R, '\t\t\tStoreTouched:       "store-touched",\n', '', "TestVER54f_")

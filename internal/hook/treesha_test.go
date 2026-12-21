@@ -118,21 +118,21 @@ func TestPG6d_TreeShasReadsEachTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := TreeShas([]verify.TreeTarget{
-		{Path: "a.go", File: putFile(t, dir, "a.go", small)},
-		{Path: "b.go", File: putFile(t, dir, "b.go", other)},
-		{Path: "big.go", File: putFile(t, dir, "big.go", bytes.Repeat([]byte("y"), MaxHashBytes+1))},
-		{Path: "gone.go", File: filepath.Join(dir, "gone.go")},
-		{Path: "sub", File: sub},
-		{Path: "locked.go", File: locked},
+		{Key: verify.TreeKey{Path: "a.go"}, File: putFile(t, dir, "a.go", small)},
+		{Key: verify.TreeKey{Path: "b.go"}, File: putFile(t, dir, "b.go", other)},
+		{Key: verify.TreeKey{Path: "big.go"}, File: putFile(t, dir, "big.go", bytes.Repeat([]byte("y"), MaxHashBytes+1))},
+		{Key: verify.TreeKey{Path: "gone.go"}, File: filepath.Join(dir, "gone.go")},
+		{Key: verify.TreeKey{Path: "sub"}, File: sub},
+		{Key: verify.TreeKey{Path: "locked.go"}, File: locked},
 	})
 	for path, want := range map[string]*string{"a.go": hexSHA(small), "b.go": hexSHA(other), "big.go": nil, "gone.go": nil, "sub": nil} {
-		if sha, ok := got[path]; !ok || !sameSHA(sha, want) {
+		if sha, ok := got[verify.TreeKey{Path: path}]; !ok || !sameSHA(sha, want) {
 			t.Errorf("%s: %s, entry %t; want %s", path, shown(sha), ok, shown(want))
 		}
 	}
 	if _, err := os.ReadFile(locked); err == nil {
 		t.Log("locked.go is readable here (root, or no permission bits); its row is not checked")
-	} else if sha, ok := got["locked.go"]; ok {
+	} else if sha, ok := got[verify.TreeKey{Path: "locked.go"}]; ok {
 		t.Errorf("locked.go: %s; want no entry for a file that could not be read", shown(sha))
 	}
 	if TreeShas(nil) != nil {

@@ -188,7 +188,11 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	// names for itself, where locate reads one.
 	physical := baseline.Resolve(p.CWD)
 	var own string
-	decl.Shape, decl.CWDDigest, decl.LocationUnread, own = locate(h.st.Key(), p.ToolName, p.ToolInput, p.CWD, physical)
+	// One read of the line serves the location and start_shown: the fold's
+	// steps (dirs.Leading) are what startShown enters.
+	derived, _, dirs := shape.DeriveWithDirs(p.ToolName, p.ToolInput, h.st.Key())
+	decl.Shape, decl.CWDDigest, decl.LocationUnread, own = locateIn(h.st.Key(), derived, dirs, p.CWD, physical)
+	decl.StartShown = shape.StartShownApplies(decl.Shape.RunnerKind) && startShown(p.CWD, dirs)
 	decl.Launch = decl.Shape.Launch
 	decl.Probe = decl.Shape.Probe
 	decl.Writer = Writer
@@ -261,6 +265,18 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 		return err
 	}
 	h.opened, h.declaredSeq = true, seq
+	// Rule 9's before-call table (item 10), for a line that names a runner,
+	// and for every line the shape reads as a wrapper's launch: its post
+	// compares it with the table it takes when the run ended. The word the
+	// two give is read beside an after_run (item 11a2, verify's afterRunOf)
+	// and, for a green run whose tree moved before it, by the check by file
+	// state's vouch (verify's vouchOf), which a wrapper's call with no word
+	// never earns: so a wrapper's line with no after_run walks too. At record
+	// scope v5 only, as the post's table is (TREEGATE1).
+	if scope == store.RecordScopeV5 && (decl.Shape.RunnerDigest != nil ||
+		shape.WrapperRun(p.ToolName, decl.Shape.HookLaunch(), decl.Shape.RunnerDigest, decl.Shape.StatusMasked, decl.Shape.VerbClass)) {
+		takePreTable(h.st, h.sessionID, p.ToolUseID, p.CWD, h.now)
+	}
 
 	fault.Inject(fault.PointHookAfterDeclaration)
 	h.writeOverlay(&p, declared, scope == store.RecordScopeV5)
@@ -390,6 +406,13 @@ func Locate(key []byte, toolName string, toolInput json.RawMessage, cwd string) 
 // (shape.Dirs.Later): two roots in one line are not one project.
 func locate(key []byte, toolName string, toolInput json.RawMessage, cwd, physical string) (shape.Shape, string, bool, string) {
 	s, _, d := shape.DeriveWithDirs(toolName, toolInput, key)
+	return locateIn(key, s, d, cwd, physical)
+}
+
+// locateIn is locate past its read of the line: s and d are
+// shape.DeriveWithDirs's, which Capture makes once and also hands to
+// startShown, so the line is read no more often than before (RES-9).
+func locateIn(key []byte, s shape.Shape, d shape.Dirs, cwd, physical string) (shape.Shape, string, bool, string) {
 	dirs, unread := d.Leading, d.Unread
 	if unread != "" {
 		if cwd == "" {

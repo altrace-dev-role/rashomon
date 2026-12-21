@@ -378,25 +378,32 @@ func wholeCommand(toks []token, i int) bool {
 	return closesGroups(toks, i)
 }
 
-// backgrounded reports a shell call Claude Code was asked to run in the
+// AskedBackground reports a shell call Claude Code was asked to run in the
 // background: its tool_input's run_in_background is the JSON boolean true.
 //
 // Such a call's PostToolUse fires when the shell is launched, not when the
 // command ends, so its recorded outcome is the launch's: ok, before any test
 // has run. The digest covers the command line only, so the launch digests
-// equal to the same command run in the foreground, and as a test run it would
-// pair with a real run as passing. It keeps the class the program gave it.
-// The field is read as a boolean and nothing else, like the command field is
-// read for its words and dropped.
+// equal to the same command run in the foreground, and read as a finished
+// test run it would pair with a real run as passing.
+//
+// That is not decided by the class. The call keeps the class its program
+// gives it, a test run for a bare test command, as the call Claude Code moves
+// to the background itself does, so that the end the task notification joins
+// later reads as the runner's own (row T87). What keeps the launch from
+// pairing is the Backgrounded bit of its execution, which the post path sets
+// from this flag as well as from the response's backgroundTaskId and
+// backgroundedByUser, so a launch whose response carries neither marker is
+// still a launch. The field is read as a boolean and nothing else, like the
+// command field is read for its words and dropped, and it is not stored.
 //
 // A command Claude Code moves to the background itself, when it reaches its
-// timeout or on Ctrl+B, asked for nothing: its tool_input has no such field,
-// so it is a test run here. Its execution record says backgrounded instead
-// (read from the response on the post path; on Ctrl+B only if Claude Code
-// marks it with backgroundTaskId or backgroundedByUser, which was not
-// measured), and the report reads such a run as outcome unobserved, as it
-// does a launch declared here.
-func backgrounded(raw json.RawMessage) bool {
+// timeout or on Ctrl+B, asked for nothing: its tool_input has no such field.
+// Its execution record says backgrounded from the response alone (on Ctrl+B
+// only if Claude Code marks it with backgroundTaskId or backgroundedByUser,
+// which was not measured), and the report reads such a run as outcome
+// unobserved, as it does a launch declared here.
+func AskedBackground(raw json.RawMessage) bool {
 	var s [1]jsonscan.Span
 	if len(raw) == 0 || jsonscan.Field(raw, jsonscan.ValueSpan(raw), runInBackgroundKey, s[:]) != nil {
 		return false
@@ -436,7 +443,19 @@ var runInBackgroundKey = jsonscan.NewFoldKeySet("run_in_background")
 // writes, two readers. As one span, the line's curl and its output flag may
 // stand in different stages, and an in-place editor's words carry over a
 // newline, which only a stage separator ends (inPlaceEdit); both over-claim.
+//
+// The line's own program at i is not classed here, its class being the
+// line's, so a shell's -c there would hide what the line it runs writes:
+// that line, where the shell takes it as written (shellLine), is read as a
+// line of its own one level down (lineMayWrite, card -C ORDER). A later
+// stage's shell is no read or print program and already reads as may write.
 func mayWrite(toks []token, i int) bool {
+	return mayWriteAt(toks, i, 0)
+}
+
+// mayWriteAt is mayWrite over a line read at depth: 0 for a call's line,
+// one more for each shell's -c it stands in.
+func mayWriteAt(toks []token, i, depth int) bool {
 	if stageMayWrite(toks, 0, len(toks)) {
 		return true
 	}
@@ -456,6 +475,9 @@ func mayWrite(toks []token, i int) bool {
 		if !ok || !readsOrPrints(path.Base(toks[start+k].text)) {
 			return true
 		}
+	}
+	if line, ok := shellLineAt(toks, i, depth); ok {
+		return lineMayWrite(line, depth+1)
 	}
 	return false
 }

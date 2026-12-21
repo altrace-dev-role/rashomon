@@ -66,7 +66,7 @@ m("MS ! is not read", "internal/shape/masked_eval.go",
 m("MS a runner sent to the background with & is not masked", "internal/shape/masked_eval.go",
   "\t\t\tev.andOr(st.copy(), it.ao, true)\n\t\t\tst.status = 0\n", "\t\t\tev.andOr(st, it.ao, noErr)\n", SH)
 m("MS the same runner twice is two runners", "internal/shape/masked_simple.go",
-  "\tg, seen := p.groups[key]\n", "\tg, seen := p.groups[key]\n\tseen = false\n", SH)
+  "\tg, seen := p.groups[work]\n", "\tg, seen := p.groups[work]\n\tseen = false\n", SH)
 m("MS a status kept in a variable is not read", "internal/shape/masked_eval.go",
   "\t\t\tst.vars[a.name] = ev.value(st, a.val)\n", "\t\t\tst.vars[a.name] = -1\n", SH)
 m("MS a loop that holds a runner is read as succeeding", "internal/shape/masked_parse.go",
@@ -110,8 +110,8 @@ m("MS make is no build runner", "internal/shape/masked.go",
 m("MS a build masked before a test wins", "internal/shape/masked.go",
   "\t\t\tif p.runners[g].kind == MaskedTest {\n\t\t\t\tk = MaskedTest\n", "\t\t\tif p.runners[g].kind == MaskedTest && false {\n\t\t\t\tk = MaskedTest\n", SH)
 m("MS the runner's arguments run to the end of the line", "internal/shape/runner.go",
-  "\t\targs := toks[from+len(c)-1 : end]\n",
-  "\t\targs := toks[from+len(c)-1:]\n",
+  "\t\targs := toks[at:end]\n",
+  "\t\targs := toks[at:]\n",
   "TestStatusMasked|TestRunnerDigest|TestMasked_")
 m("MS here-document bodies are read as commands", "internal/shape/tokenize.go",
   "\t\tl.pending = append(l.pending, j)\n", "\t\t_ = j\n", SH)
@@ -120,13 +120,13 @@ m("MS a comment is read as words in the list walk", "internal/shape/tokenize.go"
 m("MS the runner digest keeps a redirection's target", "internal/shape/masked_parse.go",
   "\t\t\tj = operatorEnd(toks, j) + 1\n", "\t\t\tj = operatorEnd(toks, j)\n", SH)
 m("MS the runner digest runs to the end of the line", "internal/shape/masked_simple.go",
-  "\tkey := p.runnerWords(ri, e)\n", "\tkey := p.runnerWords(ri, len(toks))\n", SH)
+  "runnerGroup{key: p.runnerWords(ri, e),", "runnerGroup{key: p.runnerWords(ri, len(toks)),", SH)
 m("MS the runner digest is not keyed", "internal/shape/masked_eval.go",
   "\td := digest(key, \"\\x00runner\",", "\td := digest(nil, \"\\x00runner\",", SH)
 m("MS a runner whose failure reaches the line carries no runner digest or kind", "internal/shape/masked.go",
-  "\t\treturn &none, d, rk, p.runners[reach].name, nil\n", "\t\t_, _ = d, rk\n\t\treturn &none, nil, nil, nil, nil\n", SH)
+  "\t\treturn &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach)\n", "\t\t_, _ = d, rk\n\t\treturn &none, nil, nil, nil, nil, p.afterRun(reach)\n", SH)
 m("MS two hidden runners carry one's digest and kind", "internal/shape/masked.go",
-  "\t\tif len(hidden) > 1 {\n\t\t\t// No one later run follows up two runners.\n\t\t\treturn &k, nil, nil, nil, nil\n\t\t}\n", "", SH)
+  "\t\tif len(hidden) > 1 {\n\t\t\t// No one later run follows up two runners.\n\t\t\treturn &k, nil, nil, nil, nil, nil\n\t\t}\n", "", SH)
 m("MS a runner after a cd keeps its digest", "internal/shape/masked_eval.go",
   "\tif p.runners[g].displaced {\n\t\treturn nil\n\t}\n", "", SH + "|TestFoldKeepsRunnerIdentity")
 m("MS a folded leading cd displaces the runner", "internal/shape/masked_eval.go",

@@ -19,34 +19,28 @@ import (
 // dapi) take gitleaks' token body, so an ordinary file name such as
 // rapidapi_client.py or MSG.handler.go is kept; and a bearer token needs a
 // separator, so BearerTokenAuthenticationFilterTests.java is too (P07N-12).
-var denyRE = &lazyRegexp{build: denyPattern}
-
-// denyPattern is the one copy of the rules, joined on first use: a join at
-// package scope would allocate in every process that links this package.
-func denyPattern() string {
-	return strings.Join([]string{
-		`(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}`,
-		`gh[pousr]_[A-Za-z0-9]{36,}`,
-		`github_pat_[A-Za-z0-9_]{22,}`,
-		`glpat-[A-Za-z0-9_-]{20,}`,
-		`xox[abposr]-[A-Za-z0-9-]{10,}`,
-		`sk-ant-[A-Za-z0-9_-]{20,}`,
-		`sk-(?:proj-)?[A-Za-z0-9_-]{20,}`,
-		`(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}`,
-		`AIza[0-9A-Za-z_-]{35}`,
-		`eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`,
-		`npm_[A-Za-z0-9]{36}`,
-		`pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}`,
-		`hvs\.[A-Za-z0-9_-]{24,}`,
-		`(?:^|[^A-Za-z0-9])(?:dop_v1_|shp(?:at|ca|pa|ss)_|ATATT|xapp-|dp\.st\.)[A-Za-z0-9_.=-]{16,}`,
-		`(?:^|[^A-Za-z0-9])(?:hf_[A-Za-z]{34}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|dapi[a-f0-9]{32})`,
-		`(?:^|[^A-Za-z0-9])(?:key-[0-9a-z]{32}|SK[0-9a-fA-F]{32}|PMAK-[a-f0-9]{24}-[a-f0-9]{34})`,
-		`-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY`,
-		`[A-Za-z0-9._~%+-]+:[^@/\s]+@`,
-		`(?:^|[^A-Za-z0-9])(?i:bearer)[\s:=]+[A-Za-z0-9._~+/=-]{20,}`,
-		`(?i:(?:pgpassword|mysql_pwd|database_url|connection_string|client_secret|aws_secret_access_key|aws_session_token|_authtoken|[a-z0-9_]*(?:password|passwd|_pass|_pwd|secret|token|api_key|apikey|access_key|secret_key|private_key|credentials?|_auth|session_key|cookie|_pat|_dsn|_key|passphrase|accountkey))\s*[:=])`,
-	}, "|")
-}
+var denyRE = &lazyRegexp{parts: []string{
+	`(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}`,
+	`gh[pousr]_[A-Za-z0-9]{36,}`,
+	`github_pat_[A-Za-z0-9_]{22,}`,
+	`glpat-[A-Za-z0-9_-]{20,}`,
+	`xox[abposr]-[A-Za-z0-9-]{10,}`,
+	`sk-ant-[A-Za-z0-9_-]{20,}`,
+	`sk-(?:proj-)?[A-Za-z0-9_-]{20,}`,
+	`(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}`,
+	`AIza[0-9A-Za-z_-]{35}`,
+	`eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`,
+	`npm_[A-Za-z0-9]{36}`,
+	`pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}`,
+	`hvs\.[A-Za-z0-9_-]{24,}`,
+	`(?:^|[^A-Za-z0-9])(?:dop_v1_|shp(?:at|ca|pa|ss)_|ATATT|xapp-|dp\.st\.)[A-Za-z0-9_.=-]{16,}`,
+	`(?:^|[^A-Za-z0-9])(?:hf_[A-Za-z]{34}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|dapi[a-f0-9]{32})`,
+	`(?:^|[^A-Za-z0-9])(?:key-[0-9a-z]{32}|SK[0-9a-fA-F]{32}|PMAK-[a-f0-9]{24}-[a-f0-9]{34})`,
+	`-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY`,
+	`[A-Za-z0-9._~%+-]+:[^@/\s]+@`,
+	`(?:^|[^A-Za-z0-9])(?i:bearer)[\s:=]+[A-Za-z0-9._~+/=-]{20,}`,
+	`(?i:(?:pgpassword|mysql_pwd|database_url|connection_string|client_secret|aws_secret_access_key|aws_session_token|_authtoken|[a-z0-9_]*(?:password|passwd|_pass|_pwd|secret|token|api_key|apikey|access_key|secret_key|private_key|credentials?|_auth|session_key|cookie|_pat|_dsn|_key|passphrase|accountkey))\s*[:=])`,
+}}
 
 // hasKeyRun reports a 40-character key: a maximal run of exactly 40
 // characters of the base64 alphabet holding an upper-case letter, a

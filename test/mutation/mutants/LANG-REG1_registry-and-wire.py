@@ -58,8 +58,8 @@ m("LANG-REG1 the Go step drops its error, an unreadable go.mod", wire,
 # resolver by a rule other than python. The test's configuration names the
 # module inv, so an empty module map is not Build's.
 m("LANG-REG1 Wire builds the Python resolver by a rule other than python", wire,
-  "\t\treturn python(c), nil\n\t})\n",
-  "\t\treturn pylite.Resolver{Units: python(c).Units, Modules: map[string]string{}}, nil\n\t})\n",
+  "\t\tres := python(c)\n",
+  "\t\tres := pylite.Resolver{Units: python(c).Units, Modules: map[string]string{}}\n",
   "^TestWire_PythonIsTheResolverBuildWires$")
 
 # TestKinds_AProgramKindIsNotNonSource. Break: invert the answer, or key

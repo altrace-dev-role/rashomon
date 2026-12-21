@@ -1,7 +1,8 @@
 # Card 2.4: recap at Stop. One read of the run feeds the digest and the Stop
 # view; Stop and StopFailure append the checkpoint and write the project index;
-# recap.Line's sentence wins, then the done flag, then the value line under the
-# summary switch; the Flush barrier, then Claim (D93), then one systemMessage.
+# one line holds recap.Line's sentences and the done flag, else the value
+# line's state under the summary switch (card ENDLINE1); the Flush barrier,
+# then Claim (D93), then one systemMessage.
 # The kill row is the named test's. "The done flag on a failure report" is the
 # loose-claim mutant: a failure word loosens the claim in verify
 # (claimDisclosures), and ClaimUnbacked's one Strict test serves both rows of
@@ -15,12 +16,15 @@
 # catch-up writing.
 FL = "internal/recap/flagged.go"
 VL = "internal/recap/value.go"
+VG = "internal/recap/gateset.go"
+VN = "internal/recap/notes.go"
 CT = "internal/verify/claimtext.go"
 VS = "internal/verify/stop.go"
 AR = "internal/store/appendrecord.go"
 RD = "internal/store/read.go"
 RS = "cmd/rashomon/recap_stop.go"
 RT = "cmd/rashomon/recap_turn.go"
+RE = "internal/recap/endline.go"
 IN = "cmd/rashomon/intake.go"
 PU = "internal/purge/purge.go"
 DI = "internal/disclose/disclose.go"
@@ -38,17 +42,18 @@ m("ST-2.4 and <k> more at four", VL, 'const maxGateNames = 3\n', 'const maxGateN
 # No IMPORTS entry: value.go uses slices beyond this line (the untrusted-gate
 # read), so the import stays. The entry that dropped it broke the build once
 # that use landed (BUILD BROKEN, main dispatch run 41521646555).
-m("ST-2.4 a prefix word names the gate", VL,
+m("ST-2.4 a prefix word names the gate", VG,
   'if p := t.programs[g.Gate]; p != "" && !slices.Contains(prefixWords, p) {\n', 'if p := t.programs[g.Gate]; p != "" {\n', "TestVER65_ValueLineRowsRender")
 m("ST-2.4 the no-write variant dropped", VL,
-  '\tcase seq >= v.Turn.FirstSeq:\n\t\treturn " in this turn", false\n', '', "TestVER65_ValueLineRowsRender")
-m("ST-2.4 the clause counts suppressed lines", VL,
+  "\tcase v.Turn.Writes > 0:\n\t\treturn \" after the last edit\", false\n\t}\n\treturn \" in this turn\", false\n",
+  "\t}\n\treturn \" after the last edit\", false\n", "TestVER65_ValueLineRowsRender")
+m("ST-2.4 the clause counts suppressed lines", VN,
   'if text(b, out[nkState]) != string(steer.LineStateDelivered) || text(b, out[nkPrompt]) != promptID {\n',
   'if text(b, out[nkPrompt]) != promptID {\n', "TestFUN15_")
-m("ST-2.4 the clause counts another prompt's lines", VL,
+m("ST-2.4 the clause counts another prompt's lines", VN,
   'if text(b, out[nkState]) != string(steer.LineStateDelivered) || text(b, out[nkPrompt]) != promptID {\n',
   'if text(b, out[nkState]) != string(steer.LineStateDelivered) {\n', "TestFUN15_")
-m("ST-2.4 the clause counts a delivered flag", VL,
+m("ST-2.4 the clause counts a delivered flag", VN,
   '\t\tif model == "" {\n\t\t\tcontinue\n\t\t}\n', '', "TestFUN15_")
 
 # The delivered strip (R8b).
@@ -63,7 +68,7 @@ m("ST-2.4 a nil prompt id dereferenced", VS,
   'if d.PromptID != nil && *d.PromptID != "" && *d.PromptID == promptID', 'if *d.PromptID != "" && *d.PromptID == promptID',
   "TestVER67b_")
 m("ST-2.4 Observe skipped", VS, '\t\tv.Index.Observe(c.runs, pt.SessionID, now.UnixMilli())\n', '', "TestVER68_")
-m("ST-2.4 the checkpoint's claims dropped", VS, '\t\tv.Snap.Claims = v.Scan.Claims\n', '', "TestPG8b_")
+m("ST-2.4 the checkpoint's claims dropped", VS, "\t\tv.Snap.Claims = recorded\n", '', "TestPG8b_")
 
 # The store seam and the point (R3, R9).
 m("ST-2.4 the checkpoint appended with seq nil", AR, '\t\trec.SetSeq(&seq)\n', '', "TestREC_AppendRecordSetsTheSeq")
@@ -86,12 +91,13 @@ m("ST-2.4 StopFailure prints the value line", RS,
   'speaks: event == install.EventStop || pending,', 'speaks: true,', "TestSTOP_StopFailureWritesNoLine")
 
 # Precedence, the switch, the barrier and the one key (R12, R2b).
-m("ST-2.4 the value line printed when a recap sentence speaks", RT,
-  '\tclause, shownDone := "", ""\n\tif !wantSpeak {\n\t\tline, wantSpeak, clause, shownDone = stop.line(d.SessionID, fromPlugin, flag, digest)\n\t}\n',
-  '\tclause, shownDone := "", ""\n\tif l, ok, c, sd := stop.line(d.SessionID, fromPlugin, flag, digest); ok {\n\t\tline, wantSpeak, clause, shownDone = l, true, c, sd\n\t}\n', "TestFUN14_")
-m("ST-2.4 the done flag loses to the value line", RS,
-  '\tif flag != "" && digest != s.doneShown {\n',
-  '\tif flag != "" && digest != s.doneShown && recap.ValueLine(s.view, s.impact, sessionID, fromPlugin) == "" {\n',
+# ENDLINE1 prints the state sentence beside recap.Line's sentences, where 1.0
+# printed the sentences alone; the break brings 1.0's line back.
+m("ST-2.4 the state sentence dropped beside a recap sentence", RE,
+  '\tstate := p.State\n\tswitch {\n', '\tstate := p.State\n\tswitch {\n\tcase sentences != "":\n\t\tstate = ""\n', "TestFUN14_")
+m("ST-2.4 the done flag loses to the value line", RE,
+  '\t\tif evidence != shown {\n',
+  '\t\tif evidence != shown && (!p.Summary || v.Summary.Row == verify.RowNone || fitted(v, prefix) == "") {\n',
   "TestFUN14b_")
 m("ST-2.4 the summary switch read as off", RS, '\treturn err != nil || c.SummaryOnFor(project)\n', "\treturn false && (err != nil || c.SummaryOnFor(project))\n", "TestFUN16_")
 m("ST-2.4 the Flush barrier dropped before print", RT,

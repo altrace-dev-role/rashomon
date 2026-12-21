@@ -596,7 +596,7 @@ func TestMS1y_DriverMarkersAreTheBinarysPrefixes(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)
 	e.greenTurn(t, "prompt-1")
-	if line := e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", e.cwd)); !strings.Contains(line, markers[1]) {
+	if line := e.mustSpeak(stopEvent("Stop", "All 42 tests pass.", callsCWD)); !strings.Contains(line, markers[1]) {
 		t.Errorf("recap's line %q does not hold the marker %q", line, markers[1])
 	}
 }

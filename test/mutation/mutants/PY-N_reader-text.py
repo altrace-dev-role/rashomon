@@ -21,22 +21,25 @@ m("PY-N a call keeps a keyword's text", pylite,
 m("PY-N a signature keeps defaults and annotations", scan,
   "shown = append(shown, paramName(p))", "shown = append(shown, p)",
   "TestPYN_ASignatureNamesItsParametersOnly")
+# The anchor ends at the version's opening quote, so a bump of provVersion
+# leaves it standing; the break comments the real value out.
 m("PY-N the reader stays pylite/2", pylite,
-  '\tprovVersion   = "4"\n', '\tprovVersion   = "2"\n',
+  '\tprovVersion   = "', '\tprovVersion   = "2" // was "',
   "TestPYN_AnIndexOfTheSecondPyliteSaysTheUnindexedLine")
+# Since TABLE LINKS write holds no byte of the file: read keeps the tables
+# its SQL strings name and drops the rest. So the loop that is put back
+# ranges over those, and gives each a table node and a reads edge from the
+# file with a cols attribute, on the overlay's write as on a committed one.
 m("PY-N the SQL loop is put back, a table read from a string", pylite,
-  "\trecs = append(recs, r.extras(f, file, rev, defConf, algo)...)\n",
-  "\trecs = append(recs, r.extras(f, file, rev, defConf, algo)...)\n"
-  '\tfor i, ln := range strings.Split(string(content), "\\n") {\n'
-  '\t\tif _, rest, ok := strings.Cut(ln, " FROM "); ok {\n'
-  '\t\t\tname, _, _ := strings.Cut(rest, " ")\n'
-  "\t\t\ttbl := graph.TableID(name)\n"
-  "\t\t\trecs = append(recs,\n"
-  '\t\t\t\tgraph.Record{Node: &graph.Node{ID: tbl, Kind: "table", Tier: graph.Algorithmic, Conf: 0.9, Rev: rev, Prov: algo,\n'
-  '\t\t\t\t\tAttrs: map[string]string{"name": name}}},\n'
-  "\t\t\t\tgraph.Record{Edge: &graph.Edge{Src: file, Pred: graph.Reads, Dst: tbl, Tier: graph.Algorithmic, Conf: 0.9, Rev: rev, Prov: algo,\n"
-  '\t\t\t\t\tAttrs: map[string]string{"line": strconv.Itoa(i + 1), "cols": rest}}})\n'
-  "\t\t}\n"
+  "\trecs = append(recs, r.extras(u, f, file, rev, defConf, algo)...)\n",
+  "\trecs = append(recs, r.extras(u, f, file, rev, defConf, algo)...)\n"
+  "\tfor _, q := range s.tables {\n"
+  "\t\ttbl := graph.TableID(q.name)\n"
+  "\t\trecs = append(recs,\n"
+  '\t\t\tgraph.Record{Node: &graph.Node{ID: tbl, Kind: "table", Tier: graph.Algorithmic, Conf: callConf, Rev: rev, Prov: algo,\n'
+  '\t\t\t\tAttrs: map[string]string{"name": q.name}}},\n'
+  "\t\t\tgraph.Record{Edge: &graph.Edge{Src: file, Pred: graph.Reads, Dst: tbl, Tier: graph.Algorithmic, Conf: callConf, Rev: rev, Prov: algo,\n"
+  '\t\t\t\tAttrs: map[string]string{"line": strconv.Itoa(q.line), "cols": q.name}}})\n'
   "\t}\n",
   "TestPYN_TheIndexAndTheOverlayKeepNoSourceText")
 m("PY-N graph index carries the older index", persist,

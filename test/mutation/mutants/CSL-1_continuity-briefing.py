@@ -61,13 +61,13 @@ m("CSL-1 directives after the boundary quoted", R,
   "\t\tif d.Line > 0 && d.Line < line {\n", "\t\tif d.Line > 0 {\n",
   "TestCSL1_TheBriefingQuotesWhatTheLastCompactionRemoved|TestCSL1_NoBriefingWithoutAQuoteADigestOrABoundary")
 m("CSL-1 the briefing oldest first", R,
-  "{ return b.Line - a.Line })", "{ return a.Line - b.Line })",
+  "{ return cmp.Or(b.Line-a.Line, b.At-a.At) })", "{ return cmp.Or(a.Line-b.Line, a.At-b.At) })",
   "TestCSL1_TheBriefingQuotesWhatTheLastCompactionRemoved|TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest")
 m("CSL-1 a correction loses the words it restates", R,
   "\t\t\tq.restates = e.Said\n", "\t\t\tq.restates = \"\"\n\t\t\t_ = e\n",
   "TestCSL1_TheBriefingQuotesWhatTheLastCompactionRemoved")
 m("CSL-1 a restated directive quoted on a line of its own", R,
-  "\t\t\tcarried[d.Restates] = true\n", "", "TestCSL1_TheBriefingQuotesWhatTheLastCompactionRemoved")
+  "\t\t\tcarried[was] = true\n", "", "TestCSL1_TheBriefingQuotesWhatTheLastCompactionRemoved")
 m("CSL-1 a refused quote not counted", R,
   "\t\t\twithheld++\n", "", "TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest")
 m("CSL-1 the briefing's record holds the words", R,

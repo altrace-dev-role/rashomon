@@ -32,6 +32,15 @@ func gateAt(name, kind string, s verify.State, r verify.Reason, seq int64, exit 
 
 func exitCode(n int) *int { return &n }
 
+// countsWrite is g with a write the gate counts at seq. Only such a write
+// after the gate's run makes "before the last edit" true of the gate
+// (ruling 193 item 5); the turn's last edit alone may be in another
+// repository.
+func countsWrite(g verify.GateState, seq int64) verify.GateState {
+	g.LastWrite = &verify.WriteRef{Seq: seq}
+	return g
+}
+
 // viewOf is a Stop view over gates, with row and turn, whose Programs name
 // each gate by the word before its colon: "go:test" runs go.
 func viewOf(row verify.Row, turn verify.TurnCounts, gates ...verify.GateState) verify.StopView {
@@ -74,7 +83,9 @@ func TestVER65_ValueLineRowsRender(t *testing.T) {
 	goStale := gateAt("go:test", "test", verify.Stale, verify.WritesAfterGreen, 3, nil)
 	npmGreen := gateAt("npm:test", "test", verify.Green, verify.OK, 5, nil)
 	unnamed := wrote
-	unnamed.UnnamedWriteSeq = 9
+	// The line names the call (a022871a), which is the seq where no part of
+	// it is past a runner.
+	unnamed.UnnamedWriteSeq, unnamed.UnnamedWriteCall = 9, 9
 	findings := viewOf(verify.RowFindings, wrote, goGreen)
 	findings.Summary.Sentence = "1 record finding(s) in this turn"
 	incomplete := viewOf(verify.RowUnknown, wrote)
@@ -133,14 +144,14 @@ func TestVER65_ValueLineRowsRender(t *testing.T) {
 		// The clause from the order of events (card 2.4r R1c-R1e): a tie with
 		// the last write is after it; the turn's first call is in it; a run
 		// before the last write, or before the turn, says so at every site.
-		{"red, the call that wrote also ran", viewOf(verify.RowRed, verify.TurnCounts{Writes: 1, PathsWritten: 1, GateRuns: 1, LastWriteSeq: 7, FirstSeq: 7}, goRed),
+		{"red, the call that wrote also ran", viewOf(verify.RowRed, verify.TurnCounts{Writes: 1, PathsWritten: 1, GateRuns: 1, LastWriteSeq: 7, FirstSeq: 7}, countsWrite(goRed, 7)),
 			"1 file edited; go exited 1 after the last edit (call 7)"},
 		{"red, no write, the turn's first call", viewOf(verify.RowRed, verify.TurnCounts{GateRuns: 1, FirstSeq: 7}, goRed), "go exited 1 in this turn (call 7)"},
-		{"masked before the last edit", viewOf(verify.RowMasked, oneFile, gateAt("go:test", "test", verify.MaskedInconclusive, verify.MaskedNoSuccessLine, 3, nil)),
+		{"masked before the last edit", viewOf(verify.RowMasked, oneFile, countsWrite(gateAt("go:test", "test", verify.MaskedInconclusive, verify.MaskedNoSuccessLine, 3, nil), 5)),
 			"go ran before the last edit; its exit status was hidden by its line (call 3)"},
-		{"backgrounded before the last edit", viewOf(verify.RowBackgrounded, oneFile, gateAt("go:test", "test", verify.Backgrounded, verify.BackgroundLaunch, 3, nil)),
+		{"backgrounded before the last edit", viewOf(verify.RowBackgrounded, oneFile, countsWrite(gateAt("go:test", "test", verify.Backgrounded, verify.BackgroundLaunch, 3, nil), 5)),
 			"go moved to the background before the last edit; its result is not in the record"},
-		{"unknown outcome before the last edit", viewOf(verify.RowUnknown, oneFile, gateAt("go:test", "test", verify.Unknown, verify.OutcomeUnknown, 3, nil)),
+		{"unknown outcome before the last edit", viewOf(verify.RowUnknown, oneFile, countsWrite(gateAt("go:test", "test", verify.Unknown, verify.OutcomeUnknown, 3, nil), 5)),
 			"go ran before the last edit (call 3); its result is not in the record"},
 		{"empty run in an earlier turn", viewOf(verify.RowUnverified, verify.TurnCounts{GateRuns: 1, FirstSeq: 5}, gateAt("go:test", "test", verify.Absent, verify.EmptyRun, 2, nil)),
 			"go ran in an earlier turn and ran no checks (call 2)"},
@@ -299,9 +310,12 @@ func TestFUN15b_TemplatesUseNoBannedWord(t *testing.T) {
 			t.Errorf("<when> %q of %q holds %q", when, event, w)
 		}
 	}
-	// value.go, and the files the clause and the impact (card REPORT1a) put
-	// words in: every string literal in them is held to the list too.
-	for _, name := range []string{"value.go", "clause.go", "impact.go"} {
+	// value.go and the three files its notes, gate and file-state words moved
+	// to (Law 10), and the files the clause and the impact (card REPORT1a)
+	// put words in: every string literal in them is held to the list too. The
+	// report's autosteer.go holds the not-kept clause's words, which moved
+	// there from this package (ruling 219 item 8), so it is held to it too.
+	for _, name := range []string{"value.go", "notes.go", "gateset.go", "filestate.go", "clause.go", "impact.go", "../report/autosteer.go"} {
 		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
@@ -321,5 +335,27 @@ func TestFUN15b_TemplatesUseNoBannedWord(t *testing.T) {
 			}
 			return true
 		})
+	}
+}
+
+// TestWHEN_AnEditOnlyElsewhereIsNotTheRunsLastEdit is ruling 193 item 5's unit
+// twin (ruling 194 item 3): the turn's last edit (LastWriteSeq 9) comes after
+// the home gate's red run (call 7), and the gate counts no write after that
+// run (LastWrite nil), so the edit was in another repository. Only a write
+// the gate counts after its run makes "before the last edit" true of it; read
+// from the turn's last edit in any repository, the row said the run came
+// before an edit it never saw. The control half: the same gate counting a
+// write after its run keeps the words.
+func TestWHEN_AnEditOnlyElsewhereIsNotTheRunsLastEdit(t *testing.T) {
+	turn := verify.TurnCounts{Writes: 1, PathsWritten: 1, GateRuns: 1, LastWriteSeq: 9, FirstSeq: 1}
+	red := gateAt("go:test", "test", verify.Red, verify.FailedExit, 7, exitCode(1))
+	if got, want := ValueLine(viewOf(verify.RowRed, turn, red), Impact{}, "sess-1", false),
+		lineOf("1 file edited; go exited 1 after the last edit (call 7)", ""); got != want {
+		t.Errorf("an edit only in another repository after the run:\n got %q\nwant %q", got, want)
+	}
+	red.LastWrite = &verify.WriteRef{Seq: 9, Tool: "Edit"}
+	if got, want := ValueLine(viewOf(verify.RowRed, turn, red), Impact{}, "sess-1", false),
+		lineOf("1 file edited; go exited 1 before the last edit (call 7) and has not run since", ""); got != want {
+		t.Errorf("control, a write the gate counts after its run:\n got %q\nwant %q", got, want)
 	}
 }

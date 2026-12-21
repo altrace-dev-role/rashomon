@@ -40,8 +40,20 @@ func pluginConsent(phase string, payload *hookio.Payload, args []string, root st
 		return ""
 	}
 	via := consent.ViaPluginEnable
+	text := disclose.PluginDescription
+	var block []string
 	if last, ok := consent.LastAccepted(recs); ok && last.Via == consent.ViaPluginEnable {
 		via = consent.ViaUpgradeNotice
+		// The update block (screen 20, rulings 45, 51 and 52), from the
+		// highest screen on file, the maximum Covers takes. The notice's
+		// text is the lines it shows; with none, the description as before.
+		onFile := 0
+		for _, r := range recs {
+			onFile = max(onFile, r.ScopeVersion)
+		}
+		if block = disclose.UpdateLines(onFile); block != nil {
+			text = strings.Join(block, "\n")
+		}
 	}
 	exe, err := install.Executable()
 	if err != nil {
@@ -61,7 +73,7 @@ func pluginConsent(phase string, payload *hookio.Payload, args []string, root st
 		RecordScope:     consent.RecordScopeV5,
 		SteerDisclosure: steer.DisclosureVersion,
 		Steer:           consent.SteerOn,
-		TextSHA256:      consent.TextSHA256([]byte(disclose.PluginDescription)),
+		TextSHA256:      consent.TextSHA256([]byte(text)),
 		BinaryVersion:   buildVersion(),
 		BinarySHA256:    exeSHA,
 		Via:             via,
@@ -74,7 +86,7 @@ func pluginConsent(phase string, payload *hookio.Payload, args []string, root st
 		!errors.Is(err, consent.ErrSessionContentMarker) {
 		return ""
 	}
-	return pluginLead(exe)
+	return pluginLeadWith(exe, block)
 }
 
 // pluginLead is what the plugin consent shows the person, user channel only
@@ -84,12 +96,28 @@ func pluginConsent(phase string, payload *hookio.Payload, args []string, root st
 // home as ~ where the path needs no quoting; last, the full list of what is
 // kept, that binary's consent --full (the DE's #228 verdict). Every line fits
 // 80 columns but the binary's, a path printed whole.
-func pluginLead(exe string) string {
+func pluginLead(exe string) string { return pluginLeadWith(exe, nil) }
+
+// pluginLeadWith is pluginLead with an update block, printed between the
+// command line and the pointer to the full list (send-60 item 5(a), ruling
+// 240): an upgrade notice passes disclose.UpdateLines, a first enable nil.
+func pluginLeadWith(exe string, block []string) string {
+	lead := disclose.PluginOnLine + "\nSee what it recorded with " + brief.PluginReport + ", or in a terminal:\n  " + pluginShown(exe) + " report"
+	for _, l := range block {
+		lead += "\n" + l
+	}
+	return lead + "\nFull list of what it keeps: the same, with consent --full in place of report"
+}
+
+// pluginShown is the plugin's own binary beside exe as a person types it in
+// a terminal: shell quoted, and home as ~ where the path needs no quoting.
+// The plugin consent's lead and the prompt's knowledge-trust line
+// (trustCommandWord) print it.
+func pluginShown(exe string) string {
 	bin := filepath.Join(filepath.Dir(exe), install.PluginName)
 	shown := install.ShellQuote(bin)
 	if home, err := os.UserHomeDir(); err == nil && shown == bin && strings.HasPrefix(bin, home+"/") {
 		shown = "~" + bin[len(home):]
 	}
-	return disclose.PluginOnLine + "\nSee what it recorded with " + brief.PluginReport + ", or in a terminal:\n  " + shown + " report" +
-		"\nFull list of what it keeps: the same, with consent --full in place of report"
+	return shown
 }

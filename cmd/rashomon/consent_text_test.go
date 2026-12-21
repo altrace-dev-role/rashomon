@@ -18,15 +18,18 @@ import (
 
 // bareCommand is "rashomon" and the word after it in running text: a command
 // when the word is a verb run dispatches, a sentence about rashomon when it
-// is one of proseAfterRashomon.
-var bareCommand = regexp.MustCompile(`rashomon ([a-z][a-z.-]*)`)
+// is one of proseAfterRashomon. ".rashomon", the folder's name, is not the
+// command, so the word may not follow a dot; it may follow a slash, for
+// the plugin's lead prints a path to the binary. The match then starts at
+// the character before "rashomon", which Fields keeps on the first word.
+var bareCommand = regexp.MustCompile(`(?:^|[^.])rashomon ([a-z][a-z.-]*)`)
 
 // proseAfterRashomon are the words the screen and watch's prints put after
 // "rashomon" in a sentence rather than a command. The list is closed: a new
 // word fails TestTRU2c_ until it is added here, so a verb main lacks cannot
 // pass as prose.
 var proseAfterRashomon = map[string]bool{
-	"adds": true, "binary": true, "copy": true, "could": true, "does": true, "gave": true, "is": true,
+	"adds": true, "also": true, "binary": true, "copy": true, "could": true, "does": true, "gave": true, "is": true,
 	"itself": true, "keeps": true, "never": true, "reads": true, "record": true, "records": true,
 	"sends": true, "told": true,
 }
@@ -36,8 +39,9 @@ var proseAfterRashomon = map[string]bool{
 // short screen's (CONSENT-SHORT1), the plugin's description and first-session
 // lines (PLUGIN-CONSENT1) and the prints of watch and consent name is a verb
 // run dispatches, and every flag or sub-command it carries is a word of that
-// verb's lines on the usage screen. The same sweep arguments_test runs over the README's table, here
-// over the text a person agrees to.
+// verb's lines on the usage screen. The same sweep arguments_test runs over
+// the command tables of README.md and docs/REFERENCE.md, here over the text a
+// person agrees to.
 func TestTRU2c_ScreenAndWatchNameOnlyCommandsMainDispatches(t *testing.T) {
 	verbs, usage := dispatchedVerbs(t), usageWords(t)
 	inv, err := disclose.Default()

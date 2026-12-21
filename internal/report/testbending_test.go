@@ -27,7 +27,7 @@ type tbCall struct {
 	bg      bool   // the execution record says backgrounded
 	cwd     string // the declaration's cwd digest, "w" when empty
 	unknown bool   // the location is not known: the digest is "", whatever cwd says
-	exit    int    // the execution's exit code, none when 0
+	exit    int    // the execution's exit code, none when 0 (1 for a failed Bash call)
 	masked  string // the shape's status_masked, null when empty
 	runner  string // the shape's runner_digest, null when empty
 }
@@ -79,6 +79,11 @@ func tbRun(calls ...tbCall) *store.Run {
 		run.Declarations = append(run.Declarations, d)
 		if c.outcome != "" {
 			x := store.Execution{ToolUseID: id, ToolName: c.tool, Outcome: c.outcome, Backgrounded: c.bg}
+			// A failed Bash call carries a code, as every recorded one does
+			// (262 of 262, ruling 147): exit 1 where the row names none.
+			if c.exit == 0 && c.tool == "Bash" && c.outcome == store.ExecFailed {
+				c.exit = 1
+			}
 			if c.exit != 0 {
 				code := c.exit
 				x.ExitCode = &code
@@ -422,6 +427,15 @@ func TestTestBending_ShapesFromDerive(t *testing.T) {
 		d := store.Declaration{Seq: seq, ToolUseID: id, ToolName: "Bash", SessionID: "s1",
 			Shape: shape.Derive("Bash", json.RawMessage(input), key), CWDDigest: shape.CWDDigest(key, "/r")}
 		x := &store.Execution{ToolUseID: id, ToolName: "Bash", Outcome: outcome}
+		// A call asked to run in the background is filed Backgrounded by the
+		// post hook from the same flag (row T87), and the class no longer says
+		// it: the bit is what keeps the launch's ok from pairing as a pass.
+		x.Backgrounded = shape.AskedBackground(json.RawMessage(input))
+		// A failed Bash call carries a code, as every recorded one does
+		// (262 of 262, ruling 147): exit 1 where the row names none.
+		if exit == 0 && outcome == store.ExecFailed {
+			exit = 1
+		}
 		if exit != 0 {
 			x.ExitCode = &exit
 		}
@@ -797,7 +811,14 @@ func TestTestBending_WriteCapableShellCallsAreEdits(t *testing.T) {
 				d.FileLabel = &l
 			}
 			run.Declarations = append(run.Declarations, d)
-			run.Executions = append(run.Executions, store.Execution{ToolUseID: id, ToolName: c.tool, Outcome: c.outcome})
+			x := store.Execution{ToolUseID: id, ToolName: c.tool, Outcome: c.outcome}
+			// A failed Bash call carries a code, as every recorded one does
+			// (262 of 262, ruling 147): exit 1 where the row names none.
+			if c.tool == "Bash" && c.outcome == store.ExecFailed {
+				code := 1
+				x.ExitCode = &code
+			}
+			run.Executions = append(run.Executions, x)
 		}
 		return run
 	}
@@ -843,7 +864,14 @@ func TestDetectTestBending_ACallThatFailedOnceIsAFailedRun(t *testing.T) {
 	const ok, failed = store.ExecOK, store.ExecFailed
 	for _, order := range [][2]string{{failed, ok}, {ok, failed}} {
 		run := tbRun(test(1, "d", ok), test(2, "d", order[0]))
-		run.Executions = append(run.Executions, store.Execution{ToolUseID: run.Executions[1].ToolUseID, ToolName: "Bash", Outcome: order[1]})
+		extra := store.Execution{ToolUseID: run.Executions[1].ToolUseID, ToolName: "Bash", Outcome: order[1]}
+		// A failed Bash call carries a code, as every recorded one does
+		// (262 of 262, ruling 147): exit 1 where the row names none.
+		if extra.Outcome == store.ExecFailed {
+			code := 1
+			extra.ExitCode = &code
+		}
+		run.Executions = append(run.Executions, extra)
 		for i := range run.Executions {
 			seq := int64(10 + i)
 			run.Executions[i].Seq = &seq

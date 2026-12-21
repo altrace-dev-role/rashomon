@@ -34,6 +34,12 @@ func (p Path) Validate() error {
 func (p Path) Text() string         { return quoted(string(p)) }
 func (p Path) bind() (Value, error) { return checked(p, p.Validate()) }
 
+// ValidateShape is checkShape's result: every Path rule but the secret
+// ones. It is for text the person reads (a line shown to the person, the
+// report the person runs), never for a note sent to the agent or a stored
+// slot, which take Validate (TREENAME1).
+func (p Path) ValidateShape() error { return p.checkShape() }
+
 // checkShape applies every Path rule but the secret ones.
 func (p Path) checkShape() error {
 	s := string(p)

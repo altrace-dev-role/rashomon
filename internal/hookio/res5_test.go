@@ -77,11 +77,35 @@ var res5Dirs = []string{
 // claimed under a root; the registry keeps the step's result by root, so a
 // hook process reads the file at most once per root (LANG-REG1). It decodes
 // no payload and no tool_input span.
+// verify.ReadPassed reads a project's passed file (card PYGATE1), which the
+// Stop writes beside the index and the checkpoints: the same ground as
+// ReadCheckpoints, a file rashomon wrote under the store root, read through
+// a limit one byte past MaxPassedBytes (1 KiB), one JSON value and nothing
+// after it. Not a closed shape: a key it does not name is read and dropped.
+// A hook reaches it through HasPassed, from two Stop steps
+// (gateinfer_stop.go, laststop.go) and SessionStart's brief (brief.go). It
+// opens with os.Open, as ReadIndex and ReadCheckpoints do, not regfile.Open,
+// so a named pipe at its path would wait: a limit the three share. It
+// decodes no payload and no tool_input span.
+//
+// hook.knowDecodeOne decodes rashomon's own knowledge-trust.json under the
+// store root (the trust step, rulings 48 and 62), a file only the person's
+// own verbs write. ReadKnowBindings reads it whole (os.ReadFile), refuses it
+// over MaxKnowTrustBytes (4 MiB) before the decoder sees it, and decodes a
+// closed shape: a field it does not name is refused, one value and nothing
+// after it; the bindings inside are decoded only after their HMAC under
+// spec-trust.key checks. The cap bounds the decode, not the read, and a named
+// pipe at its path would wait, as for the three above. A hook reaches it at a
+// prompt whose index holds a knowledge node (KnowBindingsAt), and at each
+// plan check: once in Post.knowRoot, before any run read, and, where that
+// finds a binding and the index holds a knowledge node, once more through the
+// plan port. It decodes no payload and no tool_input span.
 var res5Allowed = map[string]bool{"internal/shape.canonical": true, "internal/verify.ReadIndex": true,
 	"internal/verify.ReadCheckpoints": true, "internal/learn.decode": true, "internal/learn.decodeActive": true,
 	"cmd/rashomon.steerRows": true, "internal/receipt.decodeHead": true, "cmd/rashomon.decodeUnitBrief": true,
 	"cmd/rashomon.readConflictBaseHead": true, "cmd/rashomon.readConflictBase": true,
-	"internal/graph/index.ReadConfig": true}
+	"internal/graph/index.ReadConfig": true, "internal/verify.ReadPassed": true,
+	"internal/hook.knowDecodeOne": true}
 
 // TestRES5_PayloadScannedOnce: each hook process reads its payload once, in
 // hookio.Intake or IntakeStream, and locates fields rather than decoding

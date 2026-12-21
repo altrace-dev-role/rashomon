@@ -49,14 +49,16 @@ func TestUnitSaid_NamesTheUnitWhereTheGraphHeadNamesTheRequest(t *testing.T) {
 }
 
 // knowLines is five lesson lines, each keyed on its own id, whose rule is
-// words words long.
+// words words long. The source is ten folders deep: a lesson line carries
+// its 48-byte label (RC-9, ruling 19), and twenty left no rule length at
+// which five lines fit the cap.
 func knowLines(words int) []Line {
 	var out []Line
 	for i := 1; i <= 5; i++ {
 		id := slot.KnowledgeID("les:L" + string(rune('0'+i)))
 		out = append(out, Line{Key: graph.ID(id), Slot: slot.NewKnowledgeLine(slot.KnowledgeFact{Kind: slot.KnowledgeLesson, ID: id,
 			Path:   slot.RelPath("../" + strings.Repeat("abcdefghij/", 9) + "a.py"),
-			Clause: slot.Approved(strings.Repeat("word ", words) + "end"), Source: slot.Path(strings.Repeat("docs/", 20) + "a.md")})})
+			Clause: slot.Approved(strings.Repeat("word ", words) + "end"), Source: slot.Path(strings.Repeat("docs/", 10) + "a.md")})})
 	}
 	return out
 }

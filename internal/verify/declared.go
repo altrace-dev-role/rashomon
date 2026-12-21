@@ -42,9 +42,12 @@ const (
 // runner its first argv matched by prefix names (gateout.ProgramFor), the
 // parser whose read of a wrapper's output binds the run to the gate (readBy);
 // "" where no runner row names one, as for make test, which binds none.
+// pending marks the inferred gate while InferredGate.Pending (card PYGATE1);
+// the inferred gate's row, pending or not, says whether a pass at the point
+// was its own (ownGreen).
 type declaredGate struct {
 	id, kind, source, trust string
-	required                bool
+	required, pending       bool
 	runners, words, lines   map[string]bool
 	location, program       string
 }
@@ -109,7 +112,8 @@ func runnerProgram(s shape.Shape) string {
 // its Dir, required (W2'), with trust builtin once the index has learned a
 // test family and SourceInferred before (W3'). name is its runner's row from
 // the same derivation, which names the row (W4): the line is derived once
-// per Stop (INFER-BUDGET1). No inf, or no key, is none.
+// per Stop (INFER-BUDGET1), and each same-work spelling of it once more
+// (sameWords). No inf, or no key, is none.
 func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, name string, ok bool) {
 	if inf == nil || len(inf.Argv) == 0 || len(key) == 0 {
 		return declaredGate{}, "", false
@@ -126,11 +130,43 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 	if k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok {
 		g.runners[k] = true
 		g.words[*s.RunnerDigest] = true
+		sameWords(&g, inf.Argv, nameOf(s.RunnerName), k, key)
 		g.program = runnerProgram(s)
 	} else {
 		g.lines[s.Digest] = true
 	}
 	return g, nameOf(s.RunnerName), true
+}
+
+// sameWords adds to g.words the runner digest of each row that runs name's
+// work (shape.SameWorkRows) followed by argv's own arguments, the words after
+// name's: python3 -m pytest -q gives pytest -q, python -m pytest -q, uv run
+// pytest -q and poetry run pytest -q (F-614-3 (b), the PM's option (2) of
+// 6:45:46 PM 11-28). It adds nothing where argv does not start with name's
+// words (python3 -u -m pytest), and it adds a spelling only where its runner
+// key is k, the gate's. A newer run of such a spelling already binds by its
+// runner (matches); the set says that run is the gate's own words, and it
+// binds a run recorded before call schema 8, which names no runner, as the
+// exact words did. Other arguments (-q added, a path, python3.12) stay
+// other. In memory only. Cost: one lineShape per spelling, at most four;
+// for a row no pair names (go test) the list is read first and nothing is
+// allocated, so the Stop still derives such a line once (INFER-BUDGET1).
+func sameWords(g *declaredGate, argv []string, name, k string, key []byte) {
+	rows := shape.SameWorkRows(name)
+	if len(rows) == 0 {
+		return
+	}
+	own := strings.Fields(name)
+	if len(own) == 0 || len(argv) < len(own) || !slices.Equal(argv[:len(own)], own) {
+		return
+	}
+	args := argv[len(own):]
+	for _, row := range rows {
+		s := lineShape(append(strings.Fields(row), args...), key)
+		if k2, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok && k2 == k {
+			g.words[*s.RunnerDigest] = true
+		}
+	}
 }
 
 // DeclaresRequired reports whether sp declares a required gate from a trusted
@@ -193,12 +229,19 @@ func lineRuns(run *store.Run, picked map[string]*store.Execution) []lineRun {
 		if e == nil || d.ToolName != "Bash" {
 			continue
 		}
-		masked, runner, _, _ := asRan(d, e)
+		masked, runner, kind, _ := asRan(d, e)
 		g := newRun(d, e, masked, runner, ended[d.ToolUseID])
+		// The recorded runner kind, as classify reads it, so a declared
+		// gate's run is judged by its line's kind where the kind decides
+		// (buildLonger). No family is named from it here: a declared gate
+		// carries its own kind.
+		if kind != nil {
+			g.Kind, g.KindRecorded = *kind, true
+		}
 		if e.ExecutedDigest != "" && e.ExecutedDigest != d.Shape.Digest {
 			g.Location = ""
 		}
-		wrapper := shape.WrapperRun(d.ToolName, shape.RecordedLaunch(d.Shape.Program, d.Launch, d.SchemaVersion >= store.LaunchSchemaVersion),
+		wrapper := shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(d, e.GateOutput),
 			runner, masked, d.Shape.VerbClass) ||
 			isGateRun(d, masked, runner) && gateout.Delegated(g.Program)
 		out = append(out, lineRun{gateRun: g, digest: cmp.Or(e.ExecutedDigest, d.Shape.Digest), wrapper: wrapper, background: e.Backgrounded})
@@ -241,10 +284,95 @@ func (g *declaredGate) matches(r *lineRun) bool {
 // readBy: a wrapper's run (lineRun.wrapper) at the gate's location whose
 // output the gate's runner's row read (WRAPPER-RUN1): the runner signed it,
 // so it ran there, though no word of the line names it. A gate with no
-// runner row binds none, and neither does another location (D6).
+// runner row binds none, and neither does another location (D6). An output
+// refused as longer than the call is no runner's read (gateout.RunnerRead).
 func (g *declaredGate) readBy(r *lineRun) bool {
 	return r.wrapper && g.program != "" && g.location != "" && r.Location == g.location &&
-		r.Output != nil && r.Output.Parser == g.program
+		gateout.RunnerRead(r.Output) && r.Output.Parser == g.program
+}
+
+// refusedBy: a wrapper's run readBy would bind but that its output's own
+// lines state a run longer than the call took (gateout.Longer): the gate's
+// runner's row read the summary, and the call ran no run of it. Never bound;
+// its gate reads as for a wrapper's call that named no run, and only this
+// gate's line says why (state).
+func (g *declaredGate) refusedBy(r *lineRun) bool {
+	return r.wrapper && g.program != "" && g.location != "" && r.Location == g.location &&
+		gateout.Longer(r.Output) && r.Output.Parser == g.program
+}
+
+// printedFailBy: a wrapper's run readBy would bind but whose line printed
+// its launch's exit status, not 0, over the pass the gate's runner's row read
+// (gateout.PrintedFail): the summary says passed and the launch failed, so
+// the record does not know how the gate's run ended. Never bound, as
+// refusedBy's run is not; its gate reads as for a wrapper's call that named
+// no run, and only this gate's line says why (state).
+func (g *declaredGate) printedFailBy(r *lineRun) bool {
+	return r.wrapper && g.program != "" && g.location != "" && r.Location == g.location &&
+		gateout.PrintedFail(r.Output) && r.Output.Parser == g.program
+}
+
+// unreadCandidate: a wrapper's call a gate it did not bind may read as the
+// call it may have run in (state's unread). A tox or nox line whose output no
+// runner's row read is not one: its output was read and held no test
+// runner's lines, so it ran no run the record can name (`tox -e docs`, a
+// plain tox whose envs ran no runner), and the gate reads as it did before
+// such a line was read (item 11b). A refused read (gateout.Longer) is a
+// runner's row's and stays a candidate, so its gate says why.
+//
+// A call whose record names python and keeps no launch is a wrapper's only
+// where a runner's word signed its output (gateout.WrapperLaunch), so it
+// reaches here signed, and one no runner's row signed (`python3 main.py`) is
+// no wrapper's, as before card PY-FILE of 11-27.
+//
+// An output nobody read (notRead) stays a candidate: the call may have run
+// the gate, and "not run" would be a guess. Only a runner's line keeps such
+// a read (a plain tox or nox); a wrapper's line keeps only a read a runner's
+// row signed, so there an output not read and one read and unsigned leave
+// the same record, and both read as no candidate.
+func unreadCandidate(c *lineRun) bool {
+	if !c.wrapper {
+		return false
+	}
+	if p := filepath.Base(c.Program); p == "tox" || p == "nox" {
+		return c.Output != nil && (gateout.Runner(c.Output.Parser) || notRead(c.Output))
+	}
+	return true
+}
+
+// notRead: an output the post hook did not read, over its time, over the
+// size it scans, or not decoded as text (gateout's budget, too_large and
+// decode reasons), which names no runner.
+func notRead(out *store.GateOutput) bool {
+	if out.Kind != outUnread || out.Reason == nil {
+		return false
+	}
+	switch *out.Reason {
+	case gateout.ReasonBudget, gateout.ReasonTooLarge, gateout.ReasonDecode:
+		return true
+	}
+	return false
+}
+
+// wrapperWord is the tox or nox call r was read in (RunRef.Wrapper): the
+// runner_name a plain form records, else the line's program, which is all a
+// target form (`tox -e py3.12`) has; 0 for any other wrapper.
+func wrapperWord(r *gateRun) RunnerWord {
+	switch p := filepath.Base(cmp.Or(shape.RunnerNameOf(r.RunnerID), r.Program)); p {
+	case "tox", "nox":
+		return RunnerWord(shape.RunnerNameID(p))
+	}
+	return 0
+}
+
+// exitStands: a wrapper's call readBy binds that failed by its exit status
+// while its runner's summary did not say failed (a plain tox whose lint env
+// failed and whose pytest passed). The runner's read cannot say why the call
+// failed, so the call is not absorbed: a learned row of its runs keeps the
+// call's red beside the gate that read it, which reads not known (the PM's
+// row: plain tox failing still leads with tox's red gate, as on the release).
+func exitStands(c *lineRun) bool {
+	return failedByExit(&c.gateRun) && c.Output.Kind != outSummaryFail
 }
 
 // wrapped is r as the run of the gate its output was read by (readBy): its
@@ -284,18 +412,22 @@ func nameOf(name *string) string {
 // its output does not say, so "not run" would be a guess (WRAPPER-RUN1, D5).
 // A call launched in the background is marked background instead: its post
 // saw no output, so the line names the call and says nothing of an output
-// (BG-OUTCOME phase 2a).
-func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unnamed []int64, root string, at int64, tree map[string]*string) GateState {
+// (BG-OUTCOME phase 2a). A call this gate's runner's row read and whose lines
+// state a run longer than the call took (refusedBy) is marked WrapLonger, so
+// the line says the summary's run is not the call's; one whose pass that row
+// read under a failing printed status (printedFailBy) is marked
+// WrapPrintedFail, so the line says both; any other gate reads it as unread.
+func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) GateState {
 	var s GateState
 	if len(fr) > 0 {
-		s = stateOf(familyKey{runner: g.id}, g.kind, fr, writes, unnamed, root, at, tree)
+		s = stateOf(familyKey{runner: g.id}, g.kind, fr, writes, unnamed, root, at, pt)
 	} else {
 		s = absentState(writes, unnamed, root, at)
 	}
 	s.Gate, s.Kind, s.Family, s.Source, s.Trust, s.Required = g.id, g.kind, familyDeclared, g.source, g.trust, g.required
 	if s.LastRun != nil {
 		for i := range fr {
-			if r := &fr[i]; r.Seq == s.LastRun.Seq && !r.Wrapped && r.Runner != nil && len(g.words) > 0 && !g.words[*r.Runner] {
+			if r := &fr[i]; r.Seq == s.LastRun.Seq && g.otherWords(r) {
 				s.LastRun.OtherArgs = true
 			}
 		}
@@ -303,11 +435,34 @@ func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unna
 	if unread != nil && (s.State == Absent || s.State == Stale) && s.LastWrite != nil && unread.Seq > s.LastWrite.Seq {
 		s.State, s.Reason, s.LastRun = Unknown, OutcomeUnknown, runRef(&unread.gateRun)
 		s.LastRun.Wrapped = WrapUnread
-		if unread.background {
+		switch {
+		case unread.background:
 			s.LastRun.Wrapped = WrapBackground
+		case g.refusedBy(unread):
+			s.LastRun.Wrapped = WrapLonger
+		case g.printedFailBy(unread):
+			s.LastRun.Wrapped = WrapPrintedFail
 		}
 	}
 	return s
+}
+
+// otherWords reports r bound at its runner with words none of the gate's argv
+// has (GATE-BIND1, D-c): the run state marks OtherArgs, and one that is no
+// pass of the gate's own (ownGreen), by the one predicate. A wrapped run is
+// the gate's by its reader and never marked.
+func (g *declaredGate) otherWords(r *gateRun) bool {
+	return !r.Wrapped && r.Runner != nil && len(g.words) > 0 && !g.words[*r.Runner]
+}
+
+// ownGreen reports a green run among fr, the runs the gate bound at the
+// point, that otherWords does not mark: the gate's own words or a same-work
+// spelling of them (sameWords), a run bound by its whole line, or a pass its
+// runner's row read from a wrapper's output (the PM's word of 4:38:36 PM
+// 11-28). Only such a pass writes the inferred gate's passed file, pending
+// or made required by the index (F-614-3 (b), card ROW7-A).
+func (g *declaredGate) ownGreen(fr []gateRun) bool {
+	return slices.ContainsFunc(fr, func(r gateRun) bool { return green(&r) && !g.otherWords(&r) })
 }
 
 // absentState is a declared gate's row with no run at the point (G8):
@@ -329,6 +484,7 @@ func absentState(writes []write, unnamed []int64, root string, at int64) GateSta
 	for _, s := range unnamed {
 		if s <= at {
 			g.UnknownTarget++
+			g.unknownLast = max(g.unknownLast, s)
 		}
 	}
 	return g
@@ -337,13 +493,14 @@ func absentState(writes []write, unnamed []int64, root string, at int64) GateSta
 // withDeclared is gates, the learned rows at the point, with each declared
 // gate's row joined (G2) and every learned row whose runs at the point some
 // declared gate matched, all of them, dropped (absorption): a family with one
-// unmatched run keeps its row. cands is lineRuns', runs classify's; a run
+// unmatched run keeps its row, and a call a gate read whose exit status
+// stands (exitStands) is not matched. cands is lineRuns', runs classify's; a run
 // counts at the point when it landed at or before at, as in gateStates, and
 // a gate's runs are read in Seq order, so the result depends on the order of
 // no input; it is sorted by Gate then Family. root is the project every
 // declared gate is placed in (declaredGates' root). Cost: O(G x R) over the
 // candidates, and a sort of each gate's runs.
-func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs []gateRun, writes []write, unnamed []int64, root string, at int64, tree map[string]*string) []GateState {
+func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs []gateRun, writes []write, unnamed []int64, root string, at int64, pt *Point) []GateState {
 	matched := map[int64]bool{}
 	for i := range dgs {
 		var fr []gateRun
@@ -358,8 +515,11 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 				fr = append(fr, c.gateRun)
 			case dgs[i].readBy(c):
 				fr = append(fr, wrapped(c.gateRun))
+				if exitStands(c) {
+					continue
+				}
 			default:
-				if c.wrapper && (unread == nil || c.Seq > unread.Seq) {
+				if unreadCandidate(c) && (unread == nil || c.Seq > unread.Seq) {
 					unread = c
 				}
 				continue
@@ -367,7 +527,13 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 			matched[c.Seq] = true
 		}
 		slices.SortFunc(fr, func(a, b gateRun) int { return cmp.Compare(a.Seq, b.Seq) })
-		gates = append(gates, dgs[i].state(fr, unread, writes, unnamed, root, at, tree))
+		row := dgs[i].state(fr, unread, writes, unnamed, root, at, pt)
+		row.ran = len(fr) > 0
+		row.watched = watchOf(fr, at)
+		if dgs[i].id == InferredGateID {
+			row.pending, row.ownGreen = dgs[i].pending, dgs[i].ownGreen(fr)
+		}
+		gates = append(gates, row)
 	}
 	open := map[string]bool{}
 	for _, r := range runs {

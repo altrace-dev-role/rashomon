@@ -9,6 +9,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
@@ -76,7 +77,7 @@ func hookioBoundary(from, to string) spec.Rule {
 func TestPlan_NamesUnitsFromThePlanText(t *testing.T) {
 	p := newPlanFx(t)
 	plan := []byte("change internal/hookio/h.go and add internal/graph/fresh.go and then call FooBar")
-	got, ok := planNamesOf(plan, p.root)
+	got, ok := planNamesOf(plan, p.root, nil)
 	if !ok {
 		t.Fatal("no names with an index present")
 	}
@@ -96,7 +97,7 @@ func TestPlan_NamesUnitsFromThePlanText(t *testing.T) {
 	}
 
 	// A symbol alone names its unit and no file.
-	only, ok := planNamesOf([]byte("rework HookIt please"), p.root)
+	only, ok := planNamesOf([]byte("rework HookIt please"), p.root, nil)
 	if !ok || len(only.Diff.Files) != 0 || !slices.Equal(only.Diff.Touched, []graph.ID{"unit:go:internal/hookio"}) {
 		t.Errorf("symbol alone: %+v ok=%v", only.Diff, ok)
 	}
@@ -122,7 +123,8 @@ func TestPlan_NoIndexYieldsNothing(t *testing.T) {
 // TestPlan_ConflictLineAtNudge: a protect_path rule on a planned new file
 // leads, a decision row's paths_untouched follows, at most two lines; with
 // no path rule the boundary caution is the line, worded as a direction and
-// never as a conflict found.
+// never as a conflict found. The decision row is in the index and trusted,
+// as the hook's plan check reads it: an untrusted row compiles no rule.
 func TestPlan_ConflictLineAtNudge(t *testing.T) {
 	p := newPlanFx(t)
 	row := knowledge.Row{Schema: 1, ID: "D1", Kind: knowledge.KindDecision, Title: "leave hookio", Clause: "hookio stays as is",
@@ -132,12 +134,14 @@ func TestPlan_ConflictLineAtNudge(t *testing.T) {
 	if _, err := knowledge.WriteFile(p.root, "d", []knowledge.Row{row}); err != nil {
 		t.Fatal(err)
 	}
+	indexRows(t, p.root, []knowledge.Row{row})
+	trust := func() *hook.KnowBindings { return indexedBindings(t, p.root) }
 	sp := spec1(spec.Managed,
 		spec.Rule{ID: "p1", Kind: string(spec.ProtectPath), Why: "w", HardControl: "h", Paths: []string{"internal/graph/fresh.go"}},
 		hookioBoundary("internal/graph", "internal/hookio"))
 	plan := []byte("change internal/hookio/h.go and add internal/graph/fresh.go and call FooBar")
 
-	lines, ok := PlanLines(plan, p.root, sp)
+	lines, ok := planLines(plan, p.root, sp, trust)
 	if !ok || len(lines) != 2 {
 		t.Fatalf("lines = %q ok=%v, want two", lines, ok)
 	}
@@ -150,7 +154,7 @@ func TestPlan_ConflictLineAtNudge(t *testing.T) {
 
 	// No path rule: the caution alone.
 	bnd := spec1(spec.Managed, hookioBoundary("internal/graph", "internal/hookio"))
-	lines, ok = PlanLines([]byte("call FooBar and HookIt together"), p.root, bnd)
+	lines, ok = planLines([]byte("call FooBar and HookIt together"), p.root, bnd, trust)
 	if !ok || len(lines) != 1 {
 		t.Fatalf("caution: lines = %q ok=%v, want one", lines, ok)
 	}

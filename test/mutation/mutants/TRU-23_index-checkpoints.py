@@ -5,7 +5,7 @@
 C = "internal/disclose/checkpoints.go"
 D = "internal/disclose/disclose.go"
 m("TRU-23 the checkpoint file's row omits what it holds", C,
-  "\"the last and prior checkpoints (last, prior), each the session id, the point seq and when it was recorded, written at every Stop that cuts one\",",
+  "\"the last and prior checkpoints (last, prior), each the session id, the point seq and when it was recorded, written at every Stop that cuts one; its name carries the project's directory, cut to its last 80 characters, as the project index's file name does\",",
   "\"two records\",", "TestTRU23_TheCheckpointsHaveARowOfTheirOwn")
 m("TRU-23 the index row claims the checkpoints again", D,
   "the last of them by session id, and when it was first and last seen\",",

@@ -4,10 +4,7 @@
 # its last adverse write, the pairs, the counts and the order. The kill row is
 # the named INT test's. No fuzz target: the input is rashomon's own record.
 I = "internal/verify/integrity.go"
-SORT = ("\tslices.SortFunc(out.Unresolved, func(a, b IntegrityEntry) int {\n"
-        "\t\treturn cmp.Or(cmp.Compare(a.Seq, b.Seq), cmp.Compare(slices.Index(IntegrityKinds, a.Check), slices.Index(IntegrityKinds, b.Check)),\n"
-        "\t\t\tcmp.Compare(a.Marker, b.Marker), cmp.Compare(a.Path, b.Path))\n"
-        "\t})\n")
+SORT = "\tslices.SortFunc(out.Unresolved, integrityOrder)\n"
 
 # The window (from, at] (D40).
 m("VER-1.8 a write after the point counts", I, " || w.Seq > at {\n", " || w.Seq > at+1 {\n", "TestINT5_")
@@ -91,11 +88,10 @@ m("VER-1.8 SuppressionsAdded counts negatives", I,
 m("VER-1.8 an empty Unresolved is null", I,
   "\tout := Integrity{Unresolved: []IntegrityEntry{}}\n", "\tout := Integrity{}\n", "TestINT6_")
 m("VER-1.8 the entries are unsorted", I, SORT, "", "TestINT8_")
-IMPORTS["VER-1.8 the entries are unsorted"] = (I, "import (\n\t\"cmp\"\n\t\"slices\"\n\t\"sync\"\n", "import (\n\t\"sync\"\n")
 m("VER-1.8 the check is not a sort key", I,
   "cmp.Compare(slices.Index(IntegrityKinds, a.Check), slices.Index(IntegrityKinds, b.Check)),\n", "0,\n", "TestINT8_")
 m("VER-1.8 the marker is not a sort key", I,
-  "\t\t\tcmp.Compare(a.Marker, b.Marker), cmp.Compare(a.Path, b.Path))\n", "\t\t\t0, cmp.Compare(a.Path, b.Path))\n", "TestINT8_")
+  "\t\tcmp.Compare(a.Marker, b.Marker), cmp.Compare(a.Path, b.Path))\n", "\t\t0, cmp.Compare(a.Path, b.Path))\n", "TestINT8_")
 
 # Part two: Evaluate's wiring (PF-IV3, D39, D40) and the findings row (Gate B F1).
 E = "internal/verify/evaluate.go"
@@ -144,7 +140,9 @@ m("VER-1.8r the record is read in slice order", P,
   "\tif slices.IsSortedFunc(run.Declarations, bySeq) {\n", "\tif true {\n", "TestINT14_|TestINT8_")
 m("VER-1.8r a call with no execution is a result", P,
   "\tcase e == nil:\n\t\treturn false, false\n", "\tcase e == nil:\n\t\treturn true, false\n", "TestINT14_")
-m("VER-1.8r a timeout-124 red pairs", P, "\t\treturn false, !stopped\n", "\t\treturn false, !stopped || stopped\n", "TestINT14_")
+m("VER-1.8r a timeout-124 red pairs", P,
+  "\t\tstopped := e.ExitCode == nil ||\n\t\t\td.Shape.Program != nil && *d.Shape.Program == \"timeout\" && *e.ExitCode == timeoutFired\n",
+  "\t\tstopped := e.ExitCode == nil\n", "TestINT14_")
 m("VER-1.8r a backgrounded green is a result", P, " && !e.Backgrounded, false\n", ", false\n", "TestINT14_")
 m("VER-1.8r a noWrite tool stops the pair", P, "\tif slices.Contains(noWrite, d.ToolName) {\n\t\treturn false\n\t}\n", "", "TestINT14_")
 m("VER-1.8r the noWrite list misses a name", P, '"TodoWrite", ', "", "TestINT14_")
@@ -178,9 +176,9 @@ m("VER-1.8r2 testPairs keeps the guard", P,
   "\t\t\tvisit(&run.Declarations[i])\n\t\t}\n\t}\n\tif len(pairs) > 0 && undeclared(run, at) {\n\t\treturn nil\n\t}\n\treturn pairs\n}\n",
   "TestINT19b_|TestINT19c_")
 m("VER-1.8r2 evaluate reads integrity before recording's return", E,
-  "\tif snap.Recording != Complete {\n\t\treturn snap\n\t}\n\tpicked := pickExecutions(run)\n\truns, writes, unnamed, rewritten, keys := classifyWith(run, picked)\n",
+  "\tif snap.Recording != Complete {\n\t\tsettle(&snap, run, c, nil, false)\n\t\treturn snap\n\t}\n\tpicked := pickExecutions(run)\n\truns, writes, unnamed, rewritten, keys := classifyWith(run, picked)\n",
   "\tpicked := pickExecutions(run)\n\truns, writes, unnamed, rewritten, keys := classifyWith(run, picked)\n"
-  "\tif snap.Recording != Complete {\n\t\tsnap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)\n\t\treturn snap\n\t}\n",
+  "\tif snap.Recording != Complete {\n\t\tsnap.Integrity = integrity(run, picked, writes, 0, at, pt.StoreRoot)\n\t\tsettle(&snap, run, c, nil, false)\n\t\treturn snap\n\t}\n",
   "TestINT19b_")
 m("VER-1.8r2 undeclared finds no orphan", P,
   "func undeclared(run *store.Run, at int64) bool {\n",

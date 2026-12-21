@@ -19,7 +19,9 @@ import (
 // what the replay read in place of what the record does not hold: the point
 // and where Required came from, any gates the checkpoint's cut omitted, any
 // unit rows past verify.MaxTurnUnitRows the Stop left out (W-M3.1), the
-// spec (and the Stop's, where it differs), the task file outside spec_digest,
+// spec (and the Stop's, where it differs), the inferred gate the checkpoint
+// lists required with no pass of its exact command recorded now
+// (stopReplay.Unpassed, F-614-3 (b)), the task file outside spec_digest,
 // the tree read now and the final message the record does not keep. Then one
 // row to a line: id, scope, kind, source, state, the evidence seqs joined by
 // commas ("-" for none) and the family the id digests (a declared gate's id
@@ -71,6 +73,18 @@ func ledgerText(r stopReplay) string {
 		fmt.Fprintf(&b, "spec: %s; the Stop judged against %s; the rows read the spec now\n", now, specText(cp.SpecDigest, cp.SpecTrust))
 	} else {
 		fmt.Fprintf(&b, "spec: %s\n", now)
+	}
+	if r.Unpassed != nil {
+		// Only what the record holds: whether a run bound to the gate is
+		// recorded at the point. Why the Stop listed it, a bound run or the
+		// index (card ROW7-A), the checkpoint does not keep.
+		ran := "no call is recorded against it"
+		for i := range v.Snap.Gates {
+			if g := &v.Snap.Gates[i]; g.Gate == verify.InferredGateID && g.LastRun != nil {
+				ran = "a call is recorded against it"
+			}
+		}
+		fmt.Fprintf(&b, "tests: %s (%s) has no pass of that exact command recorded now; it is listed as required, and %s\n", strconv.Quote(strings.Join(r.Unpassed, " ")), verify.InferredGateID, ran)
 	}
 	b.WriteString("task: outside spec_digest, so a change since the Stop is not named\n")
 	b.WriteString("tree: read now, not at the Stop\n")
@@ -166,7 +180,8 @@ func ledgerFamilies(v verify.StopView, turn verify.Window) map[string]string {
 // ledgerRow is o as one line, family "" printed as "-". A turn row's id
 // digests its window's From and its Unit, which the family names neither of,
 // so a turn row adds both: turn's From, turn being the window the replay
-// read its turn rows over, and the Unit, "" printed as "-" (W-M3.1).
+// read its turn rows over, and the Unit, "" printed as "-" (W-M3.1). Family
+// and Unit print in ledgerName's form (TREENAME1).
 func ledgerRow(o verify.Obligation, family string, turn verify.Window) string {
 	ev := "-"
 	if len(o.Evidence) > 0 {
@@ -179,13 +194,27 @@ func ledgerRow(o verify.Obligation, family string, turn verify.Window) string {
 	if family == "" {
 		family = "-"
 	}
-	cols := []string{o.ID, o.Scope, string(o.Kind), o.Source, string(o.State), ev, family}
+	cols := []string{o.ID, o.Scope, string(o.Kind), o.Source, string(o.State), ev, ledgerName(family)}
 	if o.Scope == verify.ScopeTurn {
 		unit := o.Unit
 		if unit == "" {
 			unit = "-"
 		}
-		cols = append(cols, strconv.FormatInt(turn.From, 10), unit)
+		cols = append(cols, strconv.FormatInt(turn.From, 10), ledgerName(unit))
 	}
 	return strings.Join(cols, " ") + "\n"
+}
+
+// ledgerName is a family or Unit for its ledger column: shown's form, as it
+// is where it prints and Go-quoted where it does not, and Go-quoted as well
+// where it holds a space, a double quote or a backslash: the row's columns
+// are one space apart, so a bare space would read as a column's end, and
+// with the other two quoted no bare column can read as a quoted one
+// (TREENAME1). A name that prints and holds none of the three keeps its
+// bytes.
+func ledgerName(s string) string {
+	if strings.ContainsAny(s, " \"\\") {
+		return strconv.Quote(s)
+	}
+	return shown(s)
 }

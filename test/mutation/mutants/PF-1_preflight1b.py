@@ -62,7 +62,7 @@ m("PF-1 the record form steps the note down", "internal/intent/note.go",
   "\t\t\tds[i] = digest(string(p))\n", "\t\t\tds[i] = string(p)\n",
   "TestPF1w_RecordFormNeverStepsTheNoteDown")
 m("PF-1 the preflight reads the spec with the store root directly", "cmd/rashomon/preflight.go",
-  "hook.TrustRoot(run, st.Root(), run.LastSeq())", "hook.NoRun(st.Root())",
+  "managedDir, hook.TrustRoot(run, st.Root(), run.LastSeq()))", "managedDir, hook.NoRun(st.Root()))",
   "TestST1x_")
 m("PF-1 the stored paragraph claims every note word for word", "internal/disclose/paragraphs.go",
   "Each note it adds, word for word, except a request's preflight note at record scope v4, which keeps a count of the paths it named and keyed digests of them, and", "Each note it adds, word for word, and",

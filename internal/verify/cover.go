@@ -77,6 +77,46 @@ func coveredByAny(roots []string, w *write) bool {
 	return false
 }
 
+// coversCall reports whether a gate whose project key is root covers a write
+// of d that names no path (c.unnamed, card STOP-PROJECT1 C2), placed by d's
+// project (projectOf) as covers places a relative path: covered where that
+// project is root, inside root, or holds root, since a call that names no
+// path may have written anywhere in its project. Fail closed as covers does:
+// a gate with no root, no call, or a call whose project the record does not
+// say, is covered; a call the hook proved in no project (noProject) is not.
+func coversCall(root string, d *store.Declaration) bool {
+	if root == "" || d == nil {
+		return true
+	}
+	project := projectOf(d)
+	if project == nil {
+		return true
+	}
+	proj, root := slashed(*project), slashed(root)
+	if proj == "" {
+		return false
+	}
+	if _, in := under(proj, root); in || proj == root {
+		return true
+	}
+	_, in := under(root, proj)
+	return in
+}
+
+// coversCallAny reports whether a gate of roots covers a write of d that
+// names no path; nil roots cover every call, as coveredByAny reads them.
+func coversCallAny(roots []string, d *store.Declaration) bool {
+	if roots == nil {
+		return true
+	}
+	for _, r := range roots {
+		if coversCall(r, d) {
+			return true
+		}
+	}
+	return false
+}
+
 // gateRoots is the roots the turn's writes are counted under: each gate's
 // and the snapshot's own, each once; nil, every write counted, when any of
 // them is not known or the recording is incomplete (D80: an incomplete turn
@@ -221,20 +261,57 @@ func touches(projects []string, root string) bool {
 // over it, so one masked call in one worktree is not read into every later
 // turn in another (card F2; eng-4's call 3060, 14 lines over seven hours).
 // The gate keeps its state for the report and the next turn in its project.
-// O(G x P), P bounded by maxProjectKeys.
-func markTurn(gates []GateState, projects []string) {
+// A gate a call of the turn ran in is off the turn too where it owes nothing
+// and the turn wrote (quietOff's predicate, row T89): every write of the
+// turn it could owe a check for is in another repository, whose rows the
+// line reads there. O(G x P), P bounded by maxProjectKeys.
+func markTurn(gates []GateState, projects []string, wrote bool) {
 	for i := range gates {
-		gates[i].offTurn = !touches(projects, gates[i].root)
+		g := &gates[i]
+		g.offTurn = !touches(projects, g.root) || wrote && projects != nil && owesNothing(g)
 	}
+}
+
+// turnWrote reports whether a call of the turn of promptID at or before at
+// (the window turnProjects reads) wrote or may have written a file, wherever
+// it ran: an edit tool or a shell writer (class write), or a line that may
+// write (shape's mayWrite). A record before may_write (schema 3) cannot say
+// and reads as no write here: wrote only lets quietOff and markTurn leave out
+// a row that owes nothing, so the unsure answer leaves none out (fail
+// closed). O(D), no allocation.
+func turnWrote(run *store.Run, promptID string, at int64) bool {
+	if promptID == "" {
+		promptID = latestPrompt(run.Declarations, at)
+	}
+	for i := range run.Declarations {
+		d := &run.Declarations[i]
+		if d.PromptID == nil || *d.PromptID == "" || *d.PromptID != promptID || d.Seq > at || d.SchemaVersion < 3 {
+			continue
+		}
+		if d.Shape.VerbClass == shape.VerbWrite || d.Shape.MayWrite {
+			return true
+		}
+	}
+	return false
 }
 
 // onTurnRoots is the done window's roots (doneWindow): those of the gates a
 // call of the turn ran in the project of (markTurn, card F2), so an edit only
 // a gate off the turn covers opens no window, and a masked call in another
 // worktree is not read into the turn's done line through one (the manager's
-// ruling of 11-03 09:3x; eng-4 9420). all is gateRoots': nil, every write,
-// stays nil; no gate of the turn is no root, so no write opens a window.
-func onTurnRoots(snap *Snapshot, all []string) []string {
+// ruling of 11-03 09:3x; eng-4 9420). A turn with no gate of its own reads
+// the projects of its calls instead (projects, turnProjects, as markTurn
+// reads them), so a write in one, named or not, opens the window as a
+// covered write does: a done claim's expected evidence is owed by the spec's
+// task, not by a gate (the PM's follow-up to card STOP-PROJECT1 C2, 11-28).
+// Never both: on a turn with a gate of its own, a write no such gate covers
+// leaves that gate green (gateStates), so a window it opened would read the
+// gate's earlier pass as "verified ... after the last edit" (the PM's word
+// of 5:29 PM 11-28); such a write stays out of the gated turn's line, as
+// shipped (STALE-COVER1). all is gateRoots': nil, every write, stays nil,
+// as does a turn with no gate of its own whose projects are not known
+// (projects nil), fail closed. O(G x R).
+func onTurnRoots(snap *Snapshot, all, projects []string) []string {
 	if all == nil {
 		return nil
 	}
@@ -244,7 +321,10 @@ func onTurnRoots(snap *Snapshot, all []string) []string {
 			roots = append(roots, g.root)
 		}
 	}
-	return roots
+	if len(roots) > 0 {
+		return roots
+	}
+	return projects
 }
 
 // maxProjectKeys bounds projectKeys: a run whose gate runs name more

@@ -13,22 +13,23 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/seed"
 )
 
 func TestSEED2e_TheBriefCarriesTheKeptCount(t *testing.T) {
 	root, storeRoot := t.TempDir(), t.TempDir()
-	if b := Build(root, "", Pointer{}, nil); hasKind(b, KindHistory) {
+	if b := Build(root, "", Pointer{}, nil, index.Wire()); hasKind(b, KindHistory) {
 		t.Errorf("a brief with no store root has a history line: %+v", b.Facts)
 	}
-	if b := Build(root, storeRoot, Pointer{}, nil); hasKind(b, KindHistory) {
+	if b := Build(root, storeRoot, Pointer{}, nil, index.Wire()); hasKind(b, KindHistory) {
 		t.Errorf("a brief with nothing kept has a history line: %+v", b.Facts)
 	}
 	path := filepath.Join(storeRoot, seed.KeptFile)
 	if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if f := fact(t, Build(root, storeRoot, Pointer{}, nil), KindHistory); f.Text != "kept before count unreadable (seed.json):" || f.Next != path {
+	if f := fact(t, Build(root, storeRoot, Pointer{}, nil, index.Wire()), KindHistory); f.Text != "kept before count unreadable (seed.json):" || f.Next != path {
 		t.Errorf("an unreadable record: %+v", f)
 	}
 	k := seed.Kept{Version: 1, KeptAt: time.Now().UTC(), Days: 14,
@@ -38,7 +39,7 @@ func TestSEED2e_TheBriefCarriesTheKeptCount(t *testing.T) {
 	if err := seed.WriteKept(storeRoot, k); err != nil {
 		t.Fatal(err)
 	}
-	b := Build(root, storeRoot, Pointer{}, nil)
+	b := Build(root, storeRoot, Pointer{}, nil, index.Wire())
 	f := fact(t, b, KindHistory)
 	if f.Text != "9 corrections in the 14 days before AutoSteer, 3 here (seed.json)" ||
 		f.Next != "most here: a write to a file changed since it was read, then tried again" {

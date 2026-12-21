@@ -310,7 +310,7 @@ var (
 // turns into a failure before any hook runs it.
 func denyRules() []denyRule {
 	denyRulesOnce.Do(func() {
-		parts := splitAlternation(denyRE.text())
+		parts := splitAlternation(denyRE.source())
 		if len(parts) != len(denyTriggers) {
 			panic("secretshape: denyRE has a different number of rules than denyTriggers")
 		}

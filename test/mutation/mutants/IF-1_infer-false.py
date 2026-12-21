@@ -11,5 +11,5 @@ m("IF-1 a gate with no run is said to have ran", V,
   "\t\tif g.LastRun == nil {\n\t\t\t// No run of the gate is in the record",
   "\t\tif false {\n\t\t\t// No run of the gate is in the record", "TestIF1_AGateWithNoRunNeverRan")
 m("IF-1 a silent done row says no test or build ran", D,
-  "if s = fitted(v, prefix+doneLead); s == \"\" {\n\t\t\treturn \"\", false\n",
+  "if s = fitted(v, prefix+doneLead); s == \"\" {\n\t\t\treturn \"\", v, false\n",
   "if s = fitted(v, prefix+doneLead); s == \"\" {\n\t\t\ts = noRunSentence\n", "TestIF1_AGateWithNoRunNeverRan")

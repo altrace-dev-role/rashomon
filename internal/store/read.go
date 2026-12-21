@@ -49,6 +49,13 @@ type Run struct {
 	// over without the session losing anything it reads (1.2.2). They are
 	// not unreadable, and nothing marks the session for them.
 	Ignored int
+	// ReadKept holds the tool_use_ids of the calls whose line was read as
+	// status_masked test and whose outcome record, for the same line, says
+	// none: the post hook kept the runner's read of an outcome under the
+	// line's printed status and wrote the call as the line with no echo is.
+	// Set by report.MaskingAsRan as it reads the run, nil where no call is
+	// one; held in memory only, never read from or written to a record.
+	ReadKept map[string]bool
 }
 
 // SessionID is the session id the run's records carry, or the directory name

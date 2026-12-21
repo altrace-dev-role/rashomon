@@ -37,11 +37,30 @@ type PlanItem struct {
 }
 
 // PlanPort is the check's port: Check reads the plan's items against the
-// index found from cwd and the spec the hook discovered for the call. cmd
-// wires it to PlanFacts; the hook links no graph reader. A port with Check
-// nil reads nothing.
+// index found from cwd and the spec the hook discovered for the call, with
+// the knowledge bindings read under know (KnowBindingsAt), so a row no
+// binding trusts compiles no rule (knowtrust.go). cmd wires it to
+// PlanFacts; the hook links no graph reader. A port with Check nil reads
+// nothing.
 type PlanPort struct {
-	Check func(plan []byte, cwd string, sp *spec.Compiled) ([]PlanItem, bool)
+	Check func(plan []byte, cwd string, sp *spec.Compiled, know TrustedRoot) ([]PlanItem, bool)
+}
+
+// knowRoot is the root the plan check reads the knowledge bindings under:
+// the store's while the session has not written there by the call's landed
+// seq (TrustRoot, D203), as the spec's are read (discoverFor). The run is
+// read only where the bindings file holds a binding at all, so a store that
+// trusts no row pays no run read; otherwise, and on any failed read, the
+// root is none and every row is held.
+func (p *Post) knowRoot() TrustedRoot {
+	if b, err := ReadKnowBindings(p.st.Root()); err != nil || len(b.Bindings) == 0 {
+		return TrustedRoot{}
+	}
+	r, err := p.st.ReadRunConsistent(p.sessionID, SteerReadBudget)
+	if err != nil {
+		return TrustedRoot{}
+	}
+	return TrustRoot(r, p.st.Root(), p.landedSeq)
 }
 
 // planDomain is the domain of the plan's keyed digest, apart from the other
@@ -91,7 +110,7 @@ func (p *Post) plan(env SteerEnv, ctx *steer.Context, ok bool) (steer.Finding, b
 	if ctx.SteerOff || ctx.ConfigUnreadable || !ctx.Consent || ctx.PromptID == nil {
 		return steer.Finding{}, false
 	}
-	items, _ := env.Plan.Check(text, p.cwd, p.sp)
+	items, _ := env.Plan.Check(text, p.cwd, p.sp, p.knowRoot())
 	key := p.st.Key()
 	paths, planned, rules := planSets(items)
 	digests := make([]string, len(paths))

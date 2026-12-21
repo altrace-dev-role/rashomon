@@ -117,7 +117,9 @@ func (fr *freshness) fresh(pkg string) bool {
 }
 
 // symbol is id's Symbol from its callers' subjects, or false when its
-// package, or a caller's, is not one the digests list, or not fresh.
+// package, or a caller's, is not one the digests list, or not fresh. A
+// caller's package is callerPackage's, as Callers and Figures take it, so a
+// package initialiser's "pkg:" subject is a caller in its own package.
 func (fr *freshness) symbol(id string, subjects []string) (Symbol, bool) {
 	pkg := packageIn(fr.dg, id)
 	if pkg == "" || !fr.fresh(pkg) {
@@ -125,7 +127,7 @@ func (fr *freshness) symbol(id string, subjects []string) (Symbol, bool) {
 	}
 	pkgs := map[string]bool{}
 	for _, s := range subjects {
-		p := packageIn(fr.dg, s)
+		p := callerPackage(fr.dg, s)
 		if p == "" || !fr.fresh(p) {
 			return Symbol{}, false
 		}

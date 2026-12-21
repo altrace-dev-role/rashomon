@@ -129,6 +129,24 @@ func TestVER40_EvaluateFillsGatesAndRecordGreen(t *testing.T) {
 	})
 }
 
+// TestVER40_ARequiredGateThatIsNotGreenBlocksTheRecordGreenPoint: the point
+// needs every required gate Green. A gate that is Red, Stale or Unknown after
+// an earlier pass has a last green run (LastGreen), and the point must still
+// be false and name no call. Through Evaluate the stored flag reads such a row
+// first (countingNotGreen) and the turn's row reads its worst state first
+// (TurnSummary), so only a direct call over built gates meets the state
+// clause of allGreen. Control: the same gate Green is the point, at its green
+// run. Break: read a required gate by its last green run alone (drop
+// "g.State != Green ||" from allGreen's test).
+func TestVER40_ARequiredGateThatIsNotGreenBlocksTheRecordGreenPoint(t *testing.T) {
+	for _, state := range []State{Red, Stale, Unknown} {
+		green, at := recordGreen([]GateState{f2cGate("learned:go-test", state, 3, false)}, 0)
+		f2cExpect(t, string(state)+" after an earlier green run", green, at, false, 0)
+	}
+	green, at := recordGreen([]GateState{f2cGate("learned:go-test", Green, 3, false)}, 0)
+	f2cExpect(t, "control, the gate green", green, at, true, 3)
+}
+
 func TestVER41_IncompleteRecordingSilencesEverything(t *testing.T) {
 	r := runOf(t, edit(1, "pkg/a.go"), gateCall(2, "go-test", store.ExecOK))
 	r.Skipped = 1
@@ -321,7 +339,9 @@ func TestVER46_RequiredFollowsTheIndex(t *testing.T) {
 	t.Run("e3: an advisory red is never hidden", func(t *testing.T) {
 		snap := eval(runOf(t, edit(1, "pkg/a.go"), gateCall(2, "go-vet", store.ExecFailed)), index(nowMS, 1))
 		wantNoGreen(t, snap)
-		wantRow(t, snap, TurnCounts{Writes: 1, GateRuns: 1}, RowRed, sentenceAdvisoryOnly)
+		// The row stays red; the cap's word is a green's, never a red's
+		// (ruling 189 item 3). e2 and g keep it on their greens.
+		wantRow(t, snap, TurnCounts{Writes: 1, GateRuns: 1}, RowRed, "")
 	})
 	t.Run("g: an advisory green with no write ran only", func(t *testing.T) {
 		snap := eval(runOf(t, gateCall(1, "go-vet", store.ExecOK)), index(nowMS, 1))

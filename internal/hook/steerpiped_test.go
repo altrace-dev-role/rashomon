@@ -83,13 +83,17 @@ func TestPR_APipedRedRunnerKeepsThePostToolUseFloor(t *testing.T) {
 // TestRS1_RedReadIsAWrappersFailingSummary: a call with no runner whose
 // gate_output was kept (WRAPPER-RUN1 keeps one only where a runner signed
 // the output) reads red on its runner's failing summary, at either event's
-// outcome but an interrupt; a fail line, a pass, no summary, or no kept read
-// is not red. Controls: a runner's record keeps MASKED-OUTCOME1's rule
-// (ended ok, status masked, summary_fail or fail_line). Break: read a
-// wrapper's red from a fail line or its exit, or step only on a runner.
+// outcome, an interrupt included (row T88: the hook keeps a summary on an
+// interrupted call only where a line states a verdict, and reads the trace
+// alone as unread, interrupt_trace, which is not red); a fail line, a pass,
+// no summary, or no kept read is not red. Controls: a runner's record keeps
+// MASKED-OUTCOME1's rule (ended ok, status masked, summary_fail or
+// fail_line). Break: read a wrapper's red from a fail line or its exit, or
+// step only on a runner, or leave an interrupt out of the outcomes read.
 func TestRS1_RedReadIsAWrappersFailingSummary(t *testing.T) {
 	digest, masked := "d", "masked_test"
 	out := func(kind string) *store.GateOutput { return &store.GateOutput{Kind: kind, Parser: "go"} }
+	trace := "interrupt_trace"
 	for _, c := range []struct {
 		name string
 		rec  store.Execution
@@ -97,7 +101,8 @@ func TestRS1_RedReadIsAWrappersFailingSummary(t *testing.T) {
 	}{
 		{"wrapper, summary_fail, ok", store.Execution{Outcome: store.ExecOK, ExecutionV5: store.ExecutionV5{GateOutput: out("summary_fail")}}, true},
 		{"wrapper, summary_fail, failed", store.Execution{Outcome: store.ExecFailed, ExecutionV5: store.ExecutionV5{GateOutput: out("summary_fail")}}, true},
-		{"wrapper, summary_fail, interrupted", store.Execution{Outcome: store.ExecInterrupted, ExecutionV5: store.ExecutionV5{GateOutput: out("summary_fail")}}, false},
+		{"wrapper, summary_fail, interrupted", store.Execution{Outcome: store.ExecInterrupted, ExecutionV5: store.ExecutionV5{GateOutput: out("summary_fail")}}, true},
+		{"wrapper, interrupt_trace, interrupted", store.Execution{Outcome: store.ExecInterrupted, ExecutionV5: store.ExecutionV5{GateOutput: &store.GateOutput{Kind: "unread", Parser: "go", Reason: &trace}}}, false},
 		{"wrapper, fail_line", store.Execution{Outcome: store.ExecFailed, ExecutionV5: store.ExecutionV5{GateOutput: out("fail_line")}}, false},
 		{"wrapper, summary_pass", store.Execution{Outcome: store.ExecFailed, ExecutionV5: store.ExecutionV5{GateOutput: out("summary_pass")}}, false},
 		{"wrapper, no_summary", store.Execution{Outcome: store.ExecFailed, ExecutionV5: store.ExecutionV5{GateOutput: out("no_summary")}}, false},

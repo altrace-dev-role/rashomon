@@ -30,6 +30,7 @@ var runnerListPins = map[int]string{
 	12: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 12 added the lint, typecheck and scan runner lists (C8) and moved go vet and cargo clippy to lint and cargo check to typecheck, and reads a hidden runner's printed exit status (PrintedStatus, STATUS-PROBE); the in-place tables, flag tables and corpora are unchanged except the runner lists
 	13: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c); the runner lists are unchanged
 	14: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place (inPlaceEditors, RH-11); the runner lists are unchanged
+	20: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 20 reads a tox or nox line for the test gate by a runner's summary in its output (1f1cc613); 15 to 19 were bumped with no pin row; the runner lists are as at 14
 }
 
 // runnerListsDigest digests testCommands, then buildCommands: each row's
@@ -80,6 +81,7 @@ var writeTablePins = map[int]string{
 	12: "dfb8010e06386af079d0761108eb40c292869806f9321f297ed7ae10a115528b", // RulesVersion 12 added the lint, typecheck and scan runner lists (C8) and reads a hidden runner's printed exit status (PrintedStatus, STATUS-PROBE); this table or corpus is unchanged
 	13: "dfb8010e06386af079d0761108eb40c292869806f9321f297ed7ae10a115528b", // RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c); the in-place tables are unchanged
 	14: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 14 adds --fix and --fix-only to ruff's words in inPlaceEditors (RH-11); checkOnly and shortClusters are unchanged
+	20: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 20 reads a tox or nox line for the test gate by a runner's summary in its output (1f1cc613); 15 to 19 were bumped with no pin row; the in-place tables are as at 14
 }
 
 // writeTablesDigest digests inPlaceEditors (each editor in sorted order, then
@@ -140,6 +142,7 @@ var matcherPins = map[int]string{
 	12: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 12 added the lint, typecheck and scan runner lists (C8) and reads a hidden runner's printed exit status (PrintedStatus, STATUS-PROBE); this table or corpus is unchanged
 	13: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c); no matcher field moves on a corpus line
 	14: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place (inPlaceEditors, RH-11); no matcher field moves on a corpus line
+	20: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 20 reads a tox or nox line for the test gate by a runner's summary in its output (1f1cc613); 15 to 19 were bumped with no pin row; no matcher field moves on a corpus line from 14
 }
 
 // matcherCorpus is the lines matcherPins digests, a frozen copy: the lines
@@ -244,6 +247,7 @@ var flagTablePins = map[int]string{
 	12: "653466313cb604b05497c12430594ce777ba4507d3e4417640fd0836e5572427", // RulesVersion 12 added the lint, typecheck and scan runner lists (C8) and reads a hidden runner's printed exit status (PrintedStatus, STATUS-PROBE); this table or corpus is unchanged
 	13: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c), a list of the writer words' pin (2026-11-03)
 	14: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place (inPlaceEditors, RH-11); the flag tables and writer words are unchanged
+	20: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 20 reads a tox or nox line for the test gate by a runner's summary in its output (1f1cc613); 15 to 19 were bumped with no pin row; the flag tables and writer words are as at 14
 }
 
 // flagTablesDigest digests notARun (each runner in sorted order, then its
@@ -320,6 +324,7 @@ var writeTargetPins = map[int]string{
 	12: "eb0c049a1042ccd3443eb5d9ca7ca264639037081132ac604b25f4da717ecc2b", // RulesVersion 12 added the lint, typecheck and scan runner lists (C8) and reads a hidden runner's printed exit status (PrintedStatus, STATUS-PROBE); this table or corpus is unchanged
 	13: "eb0c049a1042ccd3443eb5d9ca7ca264639037081132ac604b25f4da717ecc2b", // RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c); no write target moves on a corpus line
 	14: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place and names no file for ruff's subcommand, its first operand, while a later check or format and a word after -- are named (RH-11); the corpus gains ruff check --fix a.py and --fix --diff a.py and six rows for a path that spells the subcommand or follows --
+	20: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 20 reads a tox or nox line for the test gate by a runner's summary in its output (1f1cc613); 15 to 19 were bumped with no pin row; what WrittenPaths names on the corpus is as at 14
 }
 
 // writeTargetCorpus is the lines writeTargetPins digests, a frozen copy of the
@@ -389,6 +394,7 @@ var maskedStagePins = map[int]string{
 	12: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 12 added the lint, typecheck and scan runner lists (C8) and reads a hidden runner's printed exit status (PrintedStatus, STATUS-PROBE); this table or corpus is unchanged
 	13: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c); no runner name or masking stage moves
 	14: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place (inPlaceEditors, RH-11); no runner name or masking stage moves
+	20: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 20 reads a tox or nox line for the test gate by a runner's summary in its output (1f1cc613); 15 to 19 were bumped with no pin row; no runner name or masking stage moves from 14
 }
 
 // maskedStageCorpus is the lines maskedStagePins digests, a frozen copy of the

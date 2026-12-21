@@ -20,7 +20,7 @@ m("SC-1 an absolute path is covered anywhere", C,
 m("SC-1 a path that climbs out is placed in its call's project", C,
   "\tif proj == \"\" || p == \"..\" || strings.HasPrefix(p, \"../\") {\n", "\tif proj == \"\" {\n", "TestSC1c_")
 m("SC-1 a write in the gate's own project is not covered", C,
-  "\tif _, in := under(proj, root); in || proj == root {\n", "\tif _, in := under(proj, root); in {\n", "TestSC1g_")
+  "\tif _, in := under(proj, root); in || proj == root {\n\t\treturn true\n\t}\n\trel, in := under(root, proj)\n", "\tif _, in := under(proj, root); in {\n\t\treturn true\n\t}\n\trel, in := under(root, proj)\n", "TestSC1g_")
 m("SC-1 a parent session's write into the worktree is not covered", C,
   "\treturn in && (p == rel || strings.HasPrefix(p, rel+\"/\"))\n",
   "\treturn false && in && (p == rel || strings.HasPrefix(p, rel+\"/\"))\n", "TestSC1d_")
@@ -39,14 +39,14 @@ m("SC-1 an incomplete turn counts by root", C,
 m("SC-1 a learned family covers every write", G,
   "keys.key(fr[len(fr)-1].ProjectID)", "keys.key(0)", "TestSC1c_|TestSC1d_|TestSC1h_|TestSC1i_|TestSC1j_")
 m("SC-1 a learned family counts an uncovered write", G,
-  "w.Seq > f.ref.Seq && w.Seq <= at && covers(root, &w) {\n", "w.Seq > f.ref.Seq && w.Seq <= at {\n",
+  " || w.Seq > at || !covers(root, &w) {\n", " || w.Seq > at {\n",
   "TestSC1b_|TestSC1c_|TestSC1d_")
 m("SC-1 an absent gate counts an uncovered write", D,
   "w.Seq <= at && covers(root, &w) {\n", "w.Seq <= at {\n", "TestSC1a_")
 m("SC-1 the turn counts every write", S,
-  "window[w.Seq] && coveredByAny(roots, &w) {\n", "window[w.Seq] {\n", "TestSC1a_")
+  "\t\tif !coveredByAny(roots, &w) {\n\t\t\tif pl.placed(&w) {\n", "\t\tif false && !coveredByAny(roots, &w) {\n\t\t\tif pl.placed(&w) {\n", "TestSC1a_")
 m("SC-1 a done claim answers to a gate with nothing to verify", L,
-  " || r.class == ClaimDone && owesNothing(&g) {\n", " {\n", "TestRV1_1b_")
+  " || r.class == ClaimDone && owesNothing(&g) {\n", " {\n", "TestSC1l_")
 m("SC-1 a never-run gate with covered writes owes nothing", L,
   "g.LastRun == nil && g.WritesSinceGreen == 0 && g.UnknownTarget == 0\n", "g.LastRun == nil && g.UnknownTarget == 0\n",
   "TestSC1f_")

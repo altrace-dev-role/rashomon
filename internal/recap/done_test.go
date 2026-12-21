@@ -87,7 +87,7 @@ func TestPG9_UnbackedDoneFlagFiresOnAClaimWithoutAGreen(t *testing.T) {
 // edits at call 5, its first, and claims the tests pass. The red ran before
 // the edit and not since, and the done flag says so (card 2.4r R1a).
 func TestDONE_RedBeforeTheLastEditSaysSo(t *testing.T) {
-	red := gateAt("go:test", "test", verify.Red, verify.FailedExit, 3, exitCode(1))
+	red := countsWrite(gateAt("go:test", "test", verify.Red, verify.FailedExit, 3, exitCode(1)), 5)
 	v := viewOf(verify.RowRed, verify.TurnCounts{Writes: 1, PathsWritten: 1, LastWriteSeq: 5, FirstSeq: 5}, red)
 	v.Scan = scanOf("All 42 tests pass.", "", red)
 	want := prefix + "done was claimed; the record shows 1 file edited; go exited 1 before the last edit (call 3) and has not run since.\n" +

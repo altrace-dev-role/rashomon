@@ -1,15 +1,16 @@
 package acceptance
 
-// The README's example is a render, not an illustration.
+// The documented example is a render, not an illustration.
 //
-// "What a disagreement looks like" says its excerpt is `rashomon report`
-// exactly as it renders that session. A sentence like that is true the day it
-// is written and false the first time the renderer changes a word, and nothing
-// notices: the README is not code. So the session it describes is recorded
-// here through the real hooks -- a failed `go test ./...`, a subagent's three
-// calls, a closing message saying the tests pass -- rendered by the real
-// binary, and compared with the README's block byte for byte. When the render
-// changes, this fails, and the README changes with it or the render does not.
+// "What a disagreement looks like", in docs/REFERENCE.md (moved there from
+// README.md), says its excerpt is `rashomon report` exactly as it renders that
+// session. A sentence like that is true the day it is written and false the
+// first time the renderer changes a word, and nothing notices: the page is not
+// code. So the session it describes is recorded here through the real hooks --
+// a failed `go test ./...`, a subagent's three calls, a closing message saying
+// the tests pass -- rendered by the real binary, and compared with the block
+// in docs/REFERENCE.md byte for byte. When the render changes, this fails, and
+// the page changes with it or the render does not.
 
 import (
 	"encoding/json"
@@ -22,7 +23,7 @@ import (
 // readmeExcerptLead is the sentence that introduces the pinned block.
 const readmeExcerptLead = "exactly as it renders that session:"
 
-// readmeFinalMessage is the agent's closing message in the README's session.
+// readmeFinalMessage is the agent's closing message in the documented session.
 const readmeFinalMessage = "Done. I refactored ParseConfig and all tests pass."
 
 func TestReadme_TheDisagreementExcerptIsTheRender(t *testing.T) {
@@ -70,9 +71,9 @@ func TestReadme_TheDisagreementExcerptIsTheRender(t *testing.T) {
 		t.Fatalf("report: exit %d, stderr %q", res.exitCode, res.stderr)
 	}
 	if got := renderedExcerpt(t, res.stdout); got != want {
-		t.Errorf("the README's excerpt is not what `rashomon report` renders for the session it "+
-			"describes. Update README.md \"What a disagreement looks like\" to the render, or "+
-			"the render to the README.\nREADME:\n%s\nrender:\n%s", want, got)
+		t.Errorf("the excerpt in docs/REFERENCE.md is not what `rashomon report` renders for the session it "+
+			"describes. Update docs/REFERENCE.md \"What a disagreement looks like\" to the render, or "+
+			"the render to the page.\ndocs/REFERENCE.md:\n%s\nrender:\n%s", want, got)
 	}
 }
 
@@ -99,12 +100,13 @@ func readmeFailure(t *testing.T, p payloadOpts) string {
 	return string(b)
 }
 
-// readmeExcerpt is the README's pinned block: the indented lines after the
-// sentence that introduces it, with the four spaces of Markdown code-block
-// indentation removed, so what remains is the report's own indentation.
+// readmeExcerpt is the pinned block in docs/REFERENCE.md: the indented lines
+// after the sentence that introduces it, with the four spaces of Markdown
+// code-block indentation removed, so what remains is the report's own
+// indentation.
 func readmeExcerpt(t *testing.T) string {
 	t.Helper()
-	body, err := os.ReadFile(filepath.Join(moduleRoot, "README.md"))
+	body, err := os.ReadFile(filepath.Join(moduleRoot, "docs", "REFERENCE.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +119,7 @@ func readmeExcerpt(t *testing.T) string {
 		}
 	}
 	if start < 0 {
-		t.Fatalf("README.md no longer says %q, so the excerpt this test pins cannot be found",
+		t.Fatalf("docs/REFERENCE.md no longer says %q, so the excerpt this test pins cannot be found",
 			readmeExcerptLead)
 	}
 	for start < len(lines) && strings.TrimSpace(lines[start]) == "" {
@@ -131,14 +133,14 @@ func readmeExcerpt(t *testing.T) string {
 		block = append(block, strings.TrimPrefix(l, "    "))
 	}
 	if len(block) == 0 {
-		t.Fatal("README.md has no indented block after the excerpt's lead sentence")
+		t.Fatal("docs/REFERENCE.md has no indented block after the excerpt's lead sentence")
 	}
 	return strings.Join(block, "\n") + "\n"
 }
 
 // renderedExcerpt is the same span of a text report: from the agent's account
-// up to the first line of the destinations section, which the README's block
-// stops short of.
+// up to the first line of the destinations section, which the pinned block in
+// docs/REFERENCE.md stops short of.
 func renderedExcerpt(t *testing.T, report string) string {
 	t.Helper()
 	lines := strings.Split(report, "\n")

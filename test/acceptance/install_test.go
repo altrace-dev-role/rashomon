@@ -88,7 +88,8 @@ const alphaClosing = "Network traffic is not observed. The report lists the host
 
 // noPgraphNote and pgraphGoInstall are the two lines install.sh prints when
 // the archive carries no pgraph, as every release up to v1.0-AutoSteer does.
-// The second is README's own install line for pgraph, indented as there.
+// The second is the install line for pgraph in docs/REFERENCE.md, indented as
+// there.
 const (
 	noPgraphNote    = "  this release carries no pgraph; a Go repository needs it (Go 1.26 or later):"
 	pgraphGoInstall = "    go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main"
@@ -154,9 +155,9 @@ func TestInstall_PlacesRashomonAndPgraph(t *testing.T) {
 // TestInstall_AnOlderReleaseWithoutPgraph: v1.0-AutoSteer and every release
 // before it carry rashomon alone, and RASHOMON_VERSION can still name them.
 // The installer places rashomon, exits 0, and says in two lines of at most 80
-// columns that this release has no pgraph and how to install it, in README's
-// words ("A Go repository needs one step first", Go 1.26 or later, the
-// go install line). Break: die on a missing pgraph, copy pgraph without
+// columns that this release has no pgraph and how to install it, in the words
+// of docs/REFERENCE.md ("A Go repository needs one step first", Go 1.26 or
+// later, the go install line). Break: die on a missing pgraph, copy pgraph without
 // looking for it, or drop the go install line.
 func TestInstall_AnOlderReleaseWithoutPgraph(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" || runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {

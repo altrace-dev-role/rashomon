@@ -306,20 +306,15 @@ func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return serr
 	}
 
-	// recap.Line's sentences win; the done flag and the value line speak
-	// only where none does (card 2.4 R12). The sentences carry the turn's
-	// rule and platform lines, so a failure count also names the rule the
-	// turn matched and the package it left unmet (STOP-PRECEDENCE1,
-	// RECALL-15). StopFailure's view reads no platform graph (stopView), and
-	// it names no rule (stopTurn.rules), so there the sentences name neither
-	// (tech 2.2.11 condition 4).
+	// One line speaks (card ENDLINE1): the problem sentences, the done flag
+	// and the state sentence, each where it holds, with the rule, platform
+	// and conflict lines and the AutoSteer counts (recap.EndLine). So a
+	// failure count also names the rule the turn matched and the package it
+	// left unmet (STOP-PRECEDENCE1, RECALL-15). StopFailure's view reads no
+	// platform graph (stopView), and there EndLine prints the sentences
+	// alone, naming no rule (tech 2.2.11 condition 4).
 	fromPlugin := recapFromPlugin(args)
-	flag, digest := stop.doneFlag(d.SessionID, fromPlugin)
-	line, wantSpeak := stopLineWith(d, stop, fromPlugin)
-	clause, shownDone := "", ""
-	if !wantSpeak {
-		line, wantSpeak, clause, shownDone = stop.line(d.SessionID, fromPlugin, flag, digest)
-	}
+	line, wantSpeak, clause, shownDone, digest := stop.endLine(d, fromPlugin)
 	// The barrier before stdout (REC-34), and before Claim (D93): a line
 	// printed over a checkpoint that is not durable would claim what the
 	// record may not hold, so a failed Flush prints nothing, and it leaves

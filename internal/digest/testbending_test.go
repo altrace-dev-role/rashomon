@@ -24,8 +24,15 @@ func testEdit(seq int64, id, promptID, label string) store.Declaration {
 	return d
 }
 
+// outcome is id's execution, ended o; a failed one carries exit 1, as every
+// recorded failed Bash call carries a code (262 of 262, ruling 147).
 func outcome(id, o string) store.Execution {
-	return store.Execution{ToolUseID: id, Outcome: o}
+	x := store.Execution{ToolUseID: id, Outcome: o}
+	if o == store.ExecFailed {
+		code := 1
+		x.ExitCode = &code
+	}
+	return x
 }
 
 // TestBuild_TestBendingIsTurnScoped: the digest names the patterns among THIS

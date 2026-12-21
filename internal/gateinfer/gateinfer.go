@@ -3,22 +3,26 @@
 // and the project index has learned no test runner. It reads the project's
 // CI first, the project's own declaration of what must pass, then a
 // Makefile's test target and package.json's test script, then the
-// manifests, and names the file it read. What it names is an inference,
-// never authoritative: a declared spec gate always wins, and the first
-// green run of the command makes it a learned runner.
+// manifests, then the names of the files under the root by a language's
+// rule (byNames), then, last, Python's other test tools (parity row 1(c)):
+// a CI line naming tox, nox or unittest, then tox.ini, then noxfile.py.
+// It names the file it read. What it names is
+// an inference, never authoritative: a declared spec gate always wins, and
+// the command's first run, whether it passes or not, makes it a test runner
+// the project index has learned (verify.ProjectIndex.Observe).
 //
 // Cost: one Lstat per candidate file, one ReadDir of .github/workflows and
 // one of the root, and a read of at most MaxRead bytes of each file whose
 // content decides, line by line through one MaxLine buffer, never the whole
 // file at once; a JSON manifest, which jsonscan reads whole, is read only up
-// to MaxJSON. It never walks below the root, so a subproject's command is
-// unknown, never guessed.
+// to MaxJSON. Only where none of those names a command, and a caller passes
+// a language's rule whose manifest is at the root, does it walk below the
+// root: names alone, no file's content, at most MaxWalk entries in all
+// (byNames, card PYGATE1). A subproject's command is unknown, never guessed.
 package gateinfer
 
 import (
-	"bufio"
 	"encoding/json"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -26,6 +30,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 )
 
@@ -55,11 +60,16 @@ type Inferred struct {
 	// config. A command read from a manifest's presence alone is a
 	// convention, which goes to the user and never to the model.
 	Declared bool
+	// FromNames is whether the command was read from the names of the files
+	// under the root by a language's rule (byNames, card PYGATE1): a
+	// convention, so Declared is false, and From is the first such file.
+	FromNames bool
 }
 
 // commands is the closed table of test commands, by their leading words:
-// the only commands a CI line may name, and the rows every manifest's
-// command starts with (TestGI1_EveryCommandIsInTheClosedTable).
+// the commands a CI line may name, with late's rows after them, and the
+// rows every manifest's command starts with
+// (TestGI1_EveryCommandIsInTheClosedTable).
 var commands = [][]string{
 	{"go", "test"},
 	{"pytest"}, {"python", "-m", "pytest"}, {"python3", "-m", "pytest"},
@@ -73,6 +83,18 @@ var commands = [][]string{
 	{"cargo", "test"},
 	{"swift", "test"},
 	{"flutter", "test"}, {"dart", "test"},
+}
+
+// late is the closed table's rows for Python's other test tools (parity
+// row 1(c)). Each is a row of shape's runner list, so a gate read from one
+// binds a run by its runner as pytest's does. A CI line is read for them
+// in the same pass as for commands, and Infer names one only where nothing
+// before it, byNames included, names a command: a project with a gate
+// before these rows keeps it, and a pytest gate keeps the Python platform
+// rows (verify's pytestGate). A line holding a $ in any word, a matrix's
+// ${{ }}, names none of them: a gate in such words would bind no run.
+var late = [][]string{
+	{"tox"}, {"nox"}, {"python", "-m", "unittest"}, {"python3", "-m", "unittest"},
 }
 
 // manifest is one fallback row: the file whose presence (and, where
@@ -95,6 +117,7 @@ func manifests() []manifest {
 			{file: "pytest.ini", argv: []string{"pytest"}, declared: true},
 			{file: "conftest.py", argv: []string{"pytest"}, declared: true},
 			{file: "pyproject.toml", argv: []string{"pytest"}, declared: true, decide: contains("[tool.pytest")},
+			{file: "tox.ini", argv: []string{"pytest"}, declared: true, decide: contains("[pytest]")},
 			{file: "setup.cfg", argv: []string{"pytest"}, declared: true, decide: contains("[tool:pytest]")},
 			{file: "Cargo.toml", argv: []string{"cargo", "test"}},
 			{file: "pom.xml", argv: []string{"mvn", "test"}, decide: wrapper("mvnw", []string{"./mvnw", "test"})},
@@ -118,9 +141,15 @@ var manifestsOnce struct {
 
 // Infer is the test command of the project at root, and whether one was
 // found: the CI's, then the Makefile's test target, then package.json's
-// test script, then the first manifest that declares one.
-func Infer(root string) (Inferred, bool) {
-	if in, ok := fromCI(root); ok {
+// test script, then the first manifest that declares one, then a .sln or
+// .csproj's, then the command of the first rule of by whose walk finds a
+// file by its name (byNames), and last the first row of late a CI line
+// runs, then pyTools'. Every command found before by is as it was before
+// by existed, and every one found before late as it was before late; with
+// no by it walks nothing.
+func Infer(root string, by ...lang.TestNames) (Inferred, bool) {
+	in, ok, held := fromCI(root)
+	if ok {
 		return in, true
 	}
 	if found, _ := scan(root, "Makefile", makeTest()); found {
@@ -156,12 +185,23 @@ func Infer(root string) (Inferred, bool) {
 	if f, ok := dotnet(root); ok {
 		return Inferred{Argv: []string{"dotnet", "test"}, From: f}, true
 	}
-	return Inferred{}, false
+	for _, t := range by {
+		if in, ok := byNames(root, t); ok {
+			return in, true
+		}
+	}
+	if held != nil {
+		return *held, true
+	}
+	return pyTools(root)
 }
 
 // fromCI is the first test command a GitHub workflow (in name order) or
-// .gitlab-ci.yml runs, with how many more the same file runs.
-func fromCI(root string) (Inferred, bool) {
+// .gitlab-ci.yml runs, with how many more the same file runs. Where no
+// file runs one, held is the first file that runs a row of late, its first
+// such command and how many more it runs, read in the same pass: no file
+// is read twice. Infer names held only last (late).
+func fromCI(root string) (Inferred, bool, *Inferred) {
 	var files []string
 	if es, err := os.ReadDir(filepath.Join(root, ".github", "workflows")); err == nil {
 		for _, e := range es {
@@ -171,22 +211,29 @@ func fromCI(root string) (Inferred, bool) {
 		}
 	}
 	files = append(files, ".gitlab-ci.yml")
+	var held *Inferred
 	for _, f := range files {
 		var r runLines
-		if _, ok := scan(root, f, r.line); ok && len(r.out) > 0 {
-			return Inferred{Argv: r.out[0].argv, Dir: r.out[0].dir, From: f, More: len(r.out) - 1, Declared: true}, true
+		_, read := scan(root, f, r.line)
+		switch {
+		case !read:
+		case len(r.out) > 0:
+			return Inferred{Argv: r.out[0].argv, Dir: r.out[0].dir, From: f, More: len(r.out) - 1, Declared: true}, true, nil
+		case held == nil && len(r.late) > 0:
+			held = &Inferred{Argv: r.late[0].argv, Dir: r.late[0].dir, From: f, More: len(r.late) - 1, Declared: true}
 		}
 	}
-	return Inferred{}, false
+	return Inferred{}, false, held
 }
 
 // runLines reads the test commands a CI file runs, one line at a time, in
 // file order: the value of a `run:` key, each line of a `run: |` block, and
-// each item of a `script:` list, each read by command's closed grammar.
-// block and list are the key's indent while inside its block or list, and
-// one more than it (0) outside.
+// each item of a `script:` list, each read by command's closed grammar:
+// into out where a row of commands leads, else into late where a row of
+// late does. block and list are the key's indent while inside its block or
+// list, and one more than it (0) outside.
 type runLines struct {
-	out         []found
+	out, late   []found
 	block, list int
 }
 
@@ -221,8 +268,14 @@ func (r *runLines) line(line string) bool {
 		r.list = indent + 1
 		return true
 	}
-	if f, ok := command(unquote(cmd)); ok {
+	segs, ok := segments(unquote(cmd))
+	if !ok {
+		return true
+	}
+	if f, ok := firstRow(segs, commands); ok {
 		r.out = append(r.out, f)
+	} else if f, ok := firstRow(segs, late); ok && !holdsDollar(segs) {
+		r.late = append(r.late, f)
 	}
 	return true
 }
@@ -247,6 +300,14 @@ func command(line string) (found, bool) {
 	if !ok {
 		return found{}, false
 	}
+	return firstRow(segs, commands)
+}
+
+// firstRow is the first of segs, a line's simple commands, whose leading
+// words are a row of rows, with the directory the `cd DIR` before it set;
+// none past a `cd` out of the checkout or not known, or a command whose
+// first word holds a $.
+func firstRow(segs, rows [][]string) (found, bool) {
 	var dir string
 	for _, argv := range segs {
 		switch {
@@ -257,7 +318,7 @@ func command(line string) (found, bool) {
 			}
 		case strings.Contains(argv[0], "$"):
 			return found{}, false
-		case slices.ContainsFunc(commands, func(c []string) bool { return hasPrefix(argv, c) }):
+		case slices.ContainsFunc(rows, func(c []string) bool { return hasPrefix(argv, c) }):
 			return found{argv: argv, dir: dir}, true
 		}
 	}
@@ -350,6 +411,14 @@ func unquote(s string) string {
 // hasPrefix reports whether argv starts with row's words.
 func hasPrefix(argv, row []string) bool {
 	return len(argv) >= len(row) && slices.Equal(argv[:len(row)], row)
+}
+
+// holdsDollar reports whether a word of segs holds a $: a variable, or a
+// CI's own ${{ }}, whose value the file does not give.
+func holdsDollar(segs [][]string) bool {
+	return slices.ContainsFunc(segs, func(argv []string) bool {
+		return slices.ContainsFunc(argv, func(word string) bool { return strings.Contains(word, "$") })
+	})
 }
 
 // makeTest is a line reader that stops at a Makefile line declaring a test
@@ -451,6 +520,22 @@ func flutter(root, file string) ([]string, string, bool) {
 	return nil, "", true
 }
 
+// pyTools is the test command a root's tox.ini or noxfile.py names, which
+// Infer reads last (late, parity row 1(c)): tox for a tox.ini a line of
+// which holds [tox] or [testenv, else nox for a regular noxfile.py. Each
+// is its tool's own config, so the project names the command (Declared).
+// A tox.ini whose envs run lint alone still names tox. Cost: a read of
+// tox.ini to its first such line, and one Lstat of noxfile.py.
+func pyTools(root string) (Inferred, bool) {
+	if hasLine(root, "tox.ini", "[tox]", "[testenv") {
+		return Inferred{Argv: []string{"tox"}, From: "tox.ini", Declared: true}, true
+	}
+	if regular(root, "noxfile.py") {
+		return Inferred{Argv: []string{"nox"}, From: "noxfile.py", Declared: true}, true
+	}
+	return Inferred{}, false
+}
+
 // dotnet is the first .sln or .csproj at the root, in name order.
 func dotnet(root string) (string, bool) {
 	es, err := os.ReadDir(root)
@@ -465,50 +550,70 @@ func dotnet(root string) (string, bool) {
 	return "", false
 }
 
-// exists reports a regular file or directory at root/rel, by one Lstat.
-func exists(root, rel string) bool {
-	_, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
-	return err == nil
-}
+// MaxWalk caps byNames' walk: the directory entries it lists, in all, over
+// every directory it enters. A tree it cannot finish under the cap names no
+// command: unknown, never a guess. The number is an estimate, not a
+// measure; the Stop's time budget owes it a bench.
+const MaxWalk = 2048
 
-// open is the regular file root/rel, by one Lstat and one open.
-func open(root, rel string) (*os.File, bool) {
-	p := filepath.Join(root, filepath.FromSlash(rel))
-	if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
-		return nil, false
+// byNames is rule t's command for the project at root, read from the names
+// of the files below it (card PYGATE1): only where one of t.Manifests is a
+// regular file at the root, or, where t.Bare, none of lang.BuildManifests
+// is (a bare root, row 4), at the first regular file whose name one of
+// t.Files matches, in breadth-first order and, within a directory, in name
+// order. It reads names alone, one directory at a time, and follows no
+// link. It does not enter a directory skipDir names or whose name one of
+// t.Skips matches, nor one below the root that holds a regular file named
+// in t.Markers. A directory it cannot read is passed over; past MaxWalk
+// entries in all it names none. Cost: one Lstat per manifest (for a Bare
+// rule with none at the root, one per lang.BuildManifests too), then one
+// open and one listing per directory entered, MaxWalk entries at most.
+func byNames(root string, t lang.TestNames) (Inferred, bool) {
+	present := func(m string) bool { return regular(root, m) }
+	if len(t.Argv) == 0 || !slices.ContainsFunc(t.Manifests, present) && (!t.Bare || slices.ContainsFunc(lang.BuildManifests, present)) {
+		return Inferred{}, false
 	}
-	f, err := os.Open(p)
-	return f, err == nil
-}
-
-// scan feeds each line of the regular file root/rel, of its first MaxRead
-// bytes, to each until each returns false: stopped says it did, and ok that
-// the lines each saw were read, false for no such file, a read error or a
-// line over MaxLine.
-func scan(root, rel string, each func(line string) bool) (stopped, ok bool) {
-	f, ok := open(root, rel)
-	if !ok {
-		return false, false
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(io.LimitReader(f, MaxRead))
-	sc.Buffer(make([]byte, 0, 4<<10), MaxLine)
-	for sc.Scan() {
-		if !each(sc.Text()) {
-			return true, true
+	left := MaxWalk
+	for queue := []string{""}; len(queue) > 0; queue = queue[1:] {
+		dir := queue[0]
+		es, over, ok := readDir(root, dir, left)
+		if over {
+			return Inferred{}, false
+		}
+		if !ok {
+			continue
+		}
+		left -= len(es)
+		if dir != "" && slices.ContainsFunc(es, func(e os.DirEntry) bool {
+			return e.Type().IsRegular() && slices.Contains(t.Markers, e.Name())
+		}) {
+			continue
+		}
+		for _, e := range es {
+			switch n := e.Name(); {
+			case e.Type().IsRegular() && matchAny(t.Files, n):
+				return Inferred{Argv: t.Argv, From: path.Join(dir, n), FromNames: true}, true
+			case e.IsDir() && !skipDir(n) && !matchAny(t.Skips, n):
+				queue = append(queue, path.Join(dir, n))
+			}
 		}
 	}
-	return false, sc.Err() == nil
+	return Inferred{}, false
 }
 
-// readJSON is the regular file root/rel whole when it is at most MaxJSON
-// bytes, for jsonscan, which reads a document whole; a larger one is unknown.
-func readJSON(root, rel string) ([]byte, bool) {
-	f, ok := open(root, rel)
-	if !ok {
-		return nil, false
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, MaxJSON+1))
-	return b, err == nil && len(b) <= MaxJSON
+// skipDir reports whether byNames passes over a directory named name
+// whatever the rule: a dot directory, node_modules or __pycache__, as the
+// index walk's skipDir does (W-DEBT.6), copied so that this package imports
+// no index.
+func skipDir(name string) bool {
+	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "__pycache__"
+}
+
+// matchAny reports whether name matches one of patterns (path.Match); a
+// malformed pattern matches nothing.
+func matchAny(patterns []string, name string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool {
+		ok, _ := path.Match(p, name)
+		return ok
+	})
 }

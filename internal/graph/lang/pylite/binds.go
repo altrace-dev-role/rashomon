@@ -1,0 +1,322 @@
+package pylite
+
+import "strings"
+
+// valKind is what one binding sets its name to, as far as scan reads it.
+// Its zero value is valOther, a value no rule follows.
+type valKind int
+
+const (
+	// valOther is any value scan does not read, and every binding that
+	// names no value: a loop target, an as name, a parameter, an import, a
+	// global or nonlocal, an augmented or a walrus assignment, a target of
+	// a tuple or of a chain.
+	valOther valKind = iota
+	// valCtor is a call of one dotted name with nothing after its close, as
+	// Store() or shop.Store(a, b) spanning lines: ref is the name called.
+	valCtor
+	// valNone is the word None.
+	valNone
+	// valName is one bare name, as store: ref is that name.
+	valName
+	// valAnnot is a name a class body annotates and sets to no value, as
+	// the dataclass field store: Store: ref is the annotation's dotted
+	// name. Any other annotation alone is valOther.
+	valAnnot
+)
+
+// bind is one binding of name read in a body. scope is the key of the def
+// whose body holds it, a nested def's lines being the outer def's as scan
+// reads them, or the class path when inClass: a line of a class body
+// outside its defs. self is a binding of self.name. val and ref are what it
+// is set to (valKind); line is its 1-based line. A rule that reads binds
+// must see every one of a name, so a form scan cannot read is kept as
+// valOther and never left out.
+type bind struct {
+	scope   string
+	inClass bool
+	self    bool
+	name    string
+	val     valKind
+	ref     string
+	line    int
+}
+
+// classDef is one class scan reads at module level or in a class body: its
+// dotted path in the module, its 1-based line, and its bases in the order
+// written (readBases). A class in a def's body is part of that body, as
+// scan reads it, and no classDef.
+type classDef struct {
+	path  string
+	line  int
+	bases []string
+}
+
+// readBases is the bases of the class whose base list opens at
+// lines[i][open], with the index of the line the list closes on: each
+// dotted name the list holds, a subscript cut off (Generic[T] is Generic),
+// and "" for any other base, which no class of the table is. A keyword, as
+// metaclass=M, and a ** part are no base and are left out. A comment on a
+// line the list spans is cut before the list is split. It is false when the
+// list does not close.
+func readBases(lines []string, i, open int) ([]string, int, bool) {
+	_, end, _, ok := group(lines, i, open)
+	if !ok {
+		return nil, i, false
+	}
+	cut := make([]string, end-i+1)
+	for j := range cut {
+		cut[j], _, _ = strings.Cut(lines[i+j], "#")
+	}
+	text, _, _, closed := group(cut, 0, open)
+	if !closed {
+		// blank leaves a # only where a comment opens, so the cut list
+		// closes; were it not to, its bases would be hidden.
+		return []string{""}, end, true
+	}
+	var out []string
+	for _, p := range splitTop(text) {
+		p = strings.TrimSpace(p)
+		if p == "" || strings.HasPrefix(p, "**") || len(assignEqs(p)) > 0 {
+			continue
+		}
+		if k := strings.IndexByte(p, '['); k >= 0 {
+			p = strings.TrimSpace(p[:k])
+		}
+		if !pats().dotted.MatchString(p) {
+			p = ""
+		}
+		out = append(out, p)
+	}
+	return out, end, true
+}
+
+// compoundWords are the words that open a compound statement whose header
+// ends at a colon, with a statement after it allowed on the same line.
+var compoundWords = []string{"if", "elif", "else", "try", "except", "finally", "with", "for", "while", "async"}
+
+// readBinds records the bindings of the statement on lines[i] in scope (a
+// class path when inClass). A statement with a call spanning lines is read
+// here on its first line only, and readInner reads the forms that bind
+// anywhere on the lines after it.
+func readBinds(f *fileScan, lines []string, i int, scope string, inClass bool) {
+	c, _, _ := strings.Cut(lines[i], "#")
+	add := func(self bool, name string, val valKind, ref string) {
+		f.binds = append(f.binds, bind{scope: scope, inClass: inClass, self: self, name: name, val: val, ref: ref, line: i + 1})
+	}
+	other := func(text string) {
+		eachTarget(text, func(self bool, name string) { add(self, name, valOther, "") })
+	}
+	readInner(f, c, i, scope, inClass)
+	trim := strings.TrimSpace(c)
+	switch w := firstWord(trim); w {
+	case "global", "nonlocal", "case":
+		other(trim[len(w):])
+		return
+	case "import", "from":
+		stmt, _ := importLine(lines, i)
+		other(stmt)
+		return
+	case "class":
+		if m := pats().class.FindStringSubmatch(c); m != nil {
+			add(false, m[2], valOther, "")
+		}
+		return
+	}
+	for _, s := range statements(c) {
+		text := c[s[0]:s[1]]
+		eqs := assignEqs(text)
+		if len(eqs) == 0 {
+			if name, _, ok := strings.Cut(text, ":"); ok && inClass && pats().bare.MatchString(strings.TrimSpace(name)) {
+				if a := annotation(text); a != "?" {
+					add(false, strings.TrimSpace(name), valAnnot, a)
+				} else {
+					add(false, strings.TrimSpace(name), valOther, "")
+				}
+			}
+			continue
+		}
+		if len(eqs) == 1 {
+			if m := pats().target.FindStringSubmatch(text[:eqs[0]]); m != nil {
+				val, ref := classify(lines, i, s[0]+eqs[0]+1, s[1])
+				add(m[1] != "", m[2], val, ref)
+				continue
+			}
+		}
+		other(text[:eqs[len(eqs)-1]])
+	}
+}
+
+// readInner records, as valOther in scope, each binding on line i's code c
+// that may stand anywhere in a statement: a for target (a comprehension's
+// included), an as name, a lambda's parameters, and a walrus or augmented
+// assignment. readCalls skips the lines a call's arguments span, and scan
+// reads them here.
+func readInner(f *fileScan, c string, i int, scope string, inClass bool) {
+	add := func(self bool, name string) {
+		f.binds = append(f.binds, bind{scope: scope, inClass: inClass, self: self, name: name, line: i + 1})
+	}
+	for _, m := range pats().forIn.FindAllStringSubmatch(c, -1) {
+		eachTarget(m[1], add)
+	}
+	for _, m := range pats().asName.FindAllStringSubmatch(c, -1) {
+		eachTarget(m[1], add)
+	}
+	for _, m := range pats().lambda.FindAllStringSubmatch(c, -1) {
+		eachTarget(m[1], add)
+	}
+	for _, m := range pats().rebind.FindAllStringSubmatch(c, -1) {
+		add(m[1] != "", m[2])
+	}
+}
+
+// readNested records a def nested in a body, whose parameter list opens at
+// lines[i][open]: its name and each parameter as valOther in scope, the
+// outer def's key. Its body is the outer def's to scan, so a call in it on
+// a parameter's name must not resolve as the outer def's local.
+func readNested(f *fileScan, lines []string, i, open int, scope, name string) {
+	f.binds = append(f.binds, bind{scope: scope, name: name, line: i + 1})
+	text, _, _, ok := group(lines, i, open)
+	if !ok {
+		return
+	}
+	for _, p := range splitTop(text) {
+		if n := paramName(strings.TrimLeft(strings.TrimSpace(p), "*")); n != "" && n != "/" {
+			f.binds = append(f.binds, bind{scope: scope, name: n, line: i + 1})
+		}
+	}
+}
+
+// eachTarget calls fn on each name in text that a binding there may set:
+// self.name as that attribute, and any other name not right after a dot.
+// It may name more than the binding sets (a subscript's index, a keyword),
+// never fewer, which only keeps a rule from resolving.
+func eachTarget(text string, fn func(self bool, name string)) {
+	for _, m := range pats().word.FindAllStringSubmatch(text, -1) {
+		fn(m[1] != "", m[2])
+	}
+}
+
+// firstWord is s's leading run of name runes.
+func firstWord(s string) string {
+	if k := strings.IndexFunc(s, func(r rune) bool { return !nameRune(r) }); k >= 0 {
+		return s[:k]
+	}
+	return s
+}
+
+// statements is the [from, to) column range on code c of each simple
+// statement: c split at each ; outside brackets, and a compound statement's
+// header (if x:, else:, with a as b:, for a in b:) left out up to the colon
+// that ends it, so a statement after that colon on the line is read as one.
+// A colon of := ends no header.
+func statements(c string) [][2]int {
+	var out [][2]int
+	depth, from := 0, 0
+	for k := 0; k < len(c); k++ {
+		switch c[k] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ':':
+			if depth == 0 && (k+1 == len(c) || c[k+1] != '=') && compound(c[from:k]) {
+				from = k + 1
+			}
+		case ';':
+			if depth == 0 {
+				out = append(out, [2]int{from, k})
+				from = k + 1
+			}
+		}
+	}
+	return append(out, [2]int{from, len(c)})
+}
+
+// compound reports whether s opens with a word of compoundWords.
+func compound(s string) bool {
+	w := firstWord(strings.TrimSpace(s))
+	for _, k := range compoundWords {
+		if w == k {
+			return true
+		}
+	}
+	return false
+}
+
+// assignEqs are the columns in statement s of each = that assigns: outside
+// brackets, and no part of ==, !=, <=, >=, := or an augmented operator. A
+// lambda's default is one too, which reads the statement's targets as a
+// chain's, every one valOther.
+func assignEqs(s string) []int {
+	var out []int
+	depth := 0
+	for k := 0; k < len(s); k++ {
+		switch s[k] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case '=':
+			if depth != 0 || (k+1 < len(s) && s[k+1] == '=') {
+				continue
+			}
+			if k > 0 && strings.IndexByte("=!<>:+-*/%&|^@", s[k-1]) >= 0 {
+				continue
+			}
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// classify is what the value from column at to column to on lines[i] sets
+// a name to: None, one bare name, a constructor (a call of one dotted name
+// whose close, on whatever line, has no code after it), or valOther.
+func classify(lines []string, i, at, to int) (valKind, string) {
+	rhs := lines[i][at:to]
+	v := strings.TrimSpace(rhs)
+	switch {
+	case v == "None":
+		return valNone, ""
+	case pats().bare.MatchString(v):
+		return valName, v
+	}
+	m := pats().ctor.FindStringSubmatchIndex(rhs)
+	if m == nil {
+		return valOther, ""
+	}
+	name := rhs[m[2]:m[3]]
+	if reserved(name) || strings.HasSuffix(name, ".") || strings.Contains(name, "..") {
+		return valOther, ""
+	}
+	_, end, closeAt, ok := group(lines, i, at+m[1]-1)
+	if !ok {
+		return valOther, ""
+	}
+	rest := lines[end][closeAt+1:]
+	if end == i {
+		rest = lines[i][closeAt+1 : max(to, closeAt+1)]
+	}
+	if code(rest) != "" {
+		return valOther, ""
+	}
+	return valCtor, name
+}
+
+// stmtEnd is the index of the last line of the logical line that starts at
+// lines[i]: it goes on past a line while a bracket is open or the line's
+// code ends in a backslash. The lines are read after blank (blank.go), so
+// no bracket of a string or a comment counts.
+func stmtEnd(lines []string, i int) int {
+	depth := 0
+	for j := i; j < len(lines); j++ {
+		c := code(lines[j])
+		depth += strings.Count(c, "(") + strings.Count(c, "[") + strings.Count(c, "{")
+		depth -= strings.Count(c, ")") + strings.Count(c, "]") + strings.Count(c, "}")
+		if depth <= 0 && !strings.HasSuffix(c, `\`) {
+			return j
+		}
+	}
+	return len(lines) - 1
+}

@@ -2,8 +2,9 @@
 # run.sh ARM NAME: one claude -p session of slice T1 in a fresh scratch worktree of the pinned tree.
 #   ARM  U (unaided) | R (runtime: RK_BIN_R, RK_PGRAPH) | G (AutoSteer: RK_BIN_G, RK_PGRAPH_G, RK_KNOWLEDGE)
 #   NAME a new run name; the run directory is $RK_RUNS/NAME (default /tmp/rk-autosteer/runs/NAME)
-# Environment: RK_CONFIG_DIR (required; logged in; no CLAUDE.md), RK_REPO (default: this repository),
-# RK_RUNS, RK_GOCACHE (shared by concurrent runs), RK_MAX_TURNS and RK_BUDGET_USD (defaults in the slice's pins.txt),
+# Environment: RK_CONFIG_DIR (required; logged in; no CLAUDE.md), RK_REPO_SOURCE (required, no default: a repository, a
+# local path or a URL, that holds the slice's pinned commits; each run makes its own repository from it at RUN/repo, or the
+# run is refused before its directory exists when a local source lacks a pinned commit), RK_RUNS, RK_GOCACHE (shared by concurrent runs), RK_MAX_TURNS and RK_BUDGET_USD (defaults in the slice's pins.txt),
 # RK_GO_TOOLCHAIN_BIN (R, G: a go >= 1.26 bin dir for pgraph sync, which pins GOTOOLCHAIN=local).
 # RK_SLICE (default t1) names the slice directory whose pins.txt, prompt.txt and graph.json the run uses (t1b: the
 # corrected harness's re-run of T1). RK_PROMPT_FILE and RK_MODEL replace the slice's prompt and model for the channel
@@ -35,7 +36,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SLICE=${RK_SLICE:-t1}
 [ -f "$HERE/$SLICE/pins.txt" ] || { echo "run.sh: no slice $SLICE under $HERE" >&2; exit 2; }
 . "$HERE/$SLICE/pins.txt"
-RK_REPO=${RK_REPO:-$(cd "$HERE/../../.." && pwd)}
+# RK_REPO_SOURCE has no default. The arm's tree is a worktree of the run's own repository ($D/repo, made below by rkrepo.sh
+# from the source), and a linked worktree shares its repository's refs and objects, so a repository that holds main lets an
+# arm (it holds Bash) read the code it is asked to write, and one shared by runs lets a later arm read an earlier arm's
+# commits. rkrepo.sh source refuses a local source that lacks a pinned commit, here, before the run directory is made.
+[ -n "${RK_REPO_SOURCE:-}" ] || { echo "run.sh: RK_REPO_SOURCE unset; each run makes its own repository from it (rkrepo.sh): name a repository that holds the slice's pinned commits" >&2; exit 2; }
+sh "$HERE/rkrepo.sh" source "$RK_REPO_SOURCE" "$HERE/$SLICE/pins.txt" || exit 2
 RK_RUNS=${RK_RUNS:-/tmp/rk-autosteer/runs}
 # One path form (addendum 8): RK_RUNS by its physical path, so the session's PWD, its getcwd and every path the agent
 # names agree. Under a symlinked root (/tmp is /private/tmp) the product reads a write named by the logical path as
@@ -98,7 +104,12 @@ if [ "$INPUTS" = yes ] && [ -n "${RK_SEED:-}" ]; then
   [ "$SEEDSUM" = "${T1_KNOWLEDGE_SEED_SHA256:-}" ] || { echo "run.sh: $RK_SEED is at digest $SEEDSUM, not T1_KNOWLEDGE_SEED_SHA256" >&2; exit 1; }
 fi
 printf 'seed %s\nmanaged-spec %s\n' "$SEEDSUM" "${MANAGED:-off}" >> "$D/knobs"
-git -C "$RK_REPO" worktree add -q --detach "$D/tree" "$T1_TREE_SHA" || exit 1
+# The run's own repository, $D/repo: the pinned history and nothing else, made here from RK_REPO_SOURCE (make checks its
+# result) and checked again, alone, before the worktree is added. It lives until cleanup.sh, after the judges: j3.sh diffs
+# the arm's tree, a worktree of it, so the judge needs this repository and not the pins alone.
+sh "$HERE/rkrepo.sh" make "$D/repo" "$HERE/$SLICE/pins.txt" "$RK_REPO_SOURCE" > "$D/repo.txt" 2>&1 || { cat "$D/repo.txt" >&2; exit 1; }
+sh "$HERE/rkrepo.sh" check "$D/repo" "$HERE/$SLICE/pins.txt" >> "$D/repo.txt" 2>&1 || { cat "$D/repo.txt" >&2; exit 1; }
+git -C "$D/repo" worktree add -q --detach "$D/tree" "$T1_TREE_SHA" || exit 1
 [ "$(git -C "$D/tree" rev-parse HEAD)" = "$T1_TREE_SHA" ] || { echo "run.sh: tree is not at $T1_TREE_SHA" >&2; exit 1; }
 git -C "$D/tree" rev-parse HEAD > "$D/tree-sha"
 LP=$(cd "$D/tree" && echo "$PWD"); PP=$(cd "$D/tree" && pwd -P)

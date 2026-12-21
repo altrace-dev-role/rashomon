@@ -11,6 +11,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/brief"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/hookio"
 	"github.com/altrace-dev-role/rashomon/internal/install"
@@ -50,7 +51,7 @@ func cmdBrief(args []string, stdout io.Writer) error {
 	if !ok {
 		return fmt.Errorf("%s is not a directory this process can read", dir)
 	}
-	// The index is read from the store's place; nothing is opened or made.
+	// Files under the store's place are only read; the store is not opened and nothing is made.
 	storeRoot, err := store.DefaultRoot()
 	if err != nil {
 		storeRoot = ""
@@ -109,7 +110,11 @@ func briefText(args []string, payload *hookio.Payload, st *store.Store) string {
 	case source == "" || source == "startup" || source == "clear":
 		plugin := briefFromPlugin(args)
 		b := buildBrief(cwd, root, st.Root(), brief.Pointer{Plugin: plugin, SessionID: sessionID})
-		return brief.Render(withLastSession(b, st, root, sessionID, plugin))
+		msg := brief.Render(withLastSession(b, st, root, sessionID, plugin))
+		if l := firstRunLine(st.Root(), cwd); l != "" {
+			msg = strings.TrimPrefix(msg+"\n"+l, "\n")
+		}
+		return msg
 	case source == "resume":
 		return brief.Resumed(root)
 	}
@@ -171,9 +176,11 @@ func briefRoot(dir string) (string, bool) {
 // clear or no source), before any store write TrustRoot would see; a clear
 // that continued a run would break it. The type makes the reading a named
 // one (SPEC-TRUST2); the durable trust drop and its counter are not built.
+// The languages the packages line counts are the ones the hooks wire
+// (index.Wire).
 func buildBrief(cwd, root, storeRoot string, report brief.Pointer) brief.Brief {
 	projectDir, managedDir := specDirs()
-	return brief.Build(root, storeRoot, report, hook.DiscoverSpec(cwd, projectDir, managedDir, hook.NoRun(storeRoot)))
+	return brief.Build(root, storeRoot, report, hook.DiscoverSpec(cwd, projectDir, managedDir, hook.NoRun(storeRoot)), index.Wire())
 }
 
 // briefFromPlugin is recapFromPlugin's rule for probe start's entry (D175):

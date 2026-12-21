@@ -39,8 +39,11 @@ var noWrite = []string{
 // Over every declaration in Seq order, whatever agent made it. A call's
 // outcome is its picked execution's (outranks, report.outcomeRecord's rule):
 // failed when that failed, unless the line's program is timeout and it exited
-// 124, which is no result; otherwise its outcome, with a backgrounded one no
-// result; a call with no execution has none. Masking is read as the line ran
+// 124, or the record holds no exit code, which is no result; in both
+// no-result cases, failed again where the output holds the runner's own
+// failing words, a failing summary or a fail line (rulings 146 and 147);
+// otherwise its outcome, with a backgrounded one no result; a call with no
+// execution has none. Masking is read as the line ran
 // (asRan; D44), as report reads it after MaskingAsRan.
 //
 //   - A run is a declaration of verb class test that hid no runner's status
@@ -139,15 +142,20 @@ func testPairs(run *store.Run, picked map[string]*store.Execution, from, at int6
 
 // result is whether d ended ok and whether it failed, by e, its picked
 // execution: report's testOutcome over the same record. A backgrounded call
-// and one with no execution did neither, nor did a timeout-prefixed line
-// stopped by timeout (exit 124).
+// and one with no execution did neither, nor did a failed call something
+// other than its program ended: a timeout-prefixed line stopped by timeout
+// (exit 124), or a call with no exit code; either fails again where its
+// output holds the runner's own failing words, a failing summary or a fail
+// line (report's runnersFailingWords; rows T83 and T86, rulings 146 and 147).
 func result(d *store.Declaration, e *store.Execution) (ok, failed bool) {
 	switch {
 	case e == nil:
 		return false, false
 	case e.Outcome == store.ExecFailed:
-		stopped := d.Shape.Program != nil && *d.Shape.Program == "timeout" && e.ExitCode != nil && *e.ExitCode == timeoutFired
-		return false, !stopped
+		stopped := e.ExitCode == nil ||
+			d.Shape.Program != nil && *d.Shape.Program == "timeout" && *e.ExitCode == timeoutFired
+		words := e.GateOutput != nil && (e.GateOutput.Kind == outSummaryFail || e.GateOutput.Kind == outFailLine)
+		return false, !stopped || words
 	}
 	return e.Outcome == store.ExecOK && !e.Backgrounded, false
 }

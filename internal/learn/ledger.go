@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -47,7 +48,7 @@ var stateFiles = []string{FileLessons, FileLabels, FileActive}
 func Owns(name string, inProject bool) bool {
 	files := []string{FileKey}
 	if inProject {
-		files = append(slices.Clone(stateFiles), FileSum)
+		files = append(slices.Clone(stateFiles), FileSum, FileEpisodes, FileEffects, FileMarks)
 	}
 	for _, f := range files {
 		if name == f || strings.HasPrefix(name, "."+f+".tmp-") {
@@ -114,11 +115,11 @@ type activeFile struct {
 // security boundary: it is an HMAC under DirLearn/FileKey (mode 0600), and an
 // agent running with the user's rights can read that key.
 type Ledger struct {
-	root, dir string
-	file      lessonsFile
-	tallies   map[string]Tally
-	labels    labelIndex
-	rows      []LabelV3
+	root, dir, project string
+	file               lessonsFile
+	tallies            map[string]Tally
+	labels             labelIndex
+	rows               []LabelV3
 	// Quarantined is true when this Open found the state written by
 	// something other than this package and quarantined it.
 	Quarantined bool
@@ -151,7 +152,7 @@ func openAt(root, project string, now time.Time, write bool) (*Ledger, error) {
 	if err := projectElement(project); err != nil {
 		return nil, err
 	}
-	l := &Ledger{root: root, dir: filepath.Join(root, DirLearn, project), tallies: map[string]Tally{}, readOnly: !write}
+	l := &Ledger{root: root, project: project, dir: filepath.Join(root, DirLearn, project), tallies: map[string]Tally{}, readOnly: !write}
 	files, sum, err := l.readState()
 	if err != nil || (files == nil && sum == nil) {
 		l.file.Schema = SchemaLessons
@@ -317,7 +318,9 @@ func byAge(a, b Lesson) int {
 // never carries a token in as one, and the error names the row, not its
 // value (Q4). A host- or address-shaped id (slot.RefuseHosts) refuses the
 // whole file the same way: an id is model-visible and unquoted, and the
-// error names the row, not the id. The caller saves.
+// error names the row, not the id. A row whose text is secret-shaped
+// (secretshape, the check every kept value passes) refuses the whole file the
+// same way, the error naming the row and never the text. The caller saves.
 func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err error) {
 	b, err := io.ReadAll(io.LimitReader(r, 1<<20))
 	if err != nil {
@@ -330,6 +333,9 @@ func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err err
 	for i, ls := range in.Lessons {
 		if idForm(ls.ID) && errors.Is(slot.LessonID(ls.ID).Validate(), slot.ErrSecretShaped) {
 			return 0, 0, fmt.Errorf("learn: import row %d: the lesson id is secret-shaped, so nothing was imported: %w", i+1, slot.ErrSecretShaped)
+		}
+		if secretshape.Secretish(ls.Text) {
+			return 0, 0, fmt.Errorf("learn: import row %d: the lesson text is secret-shaped, so nothing was imported: %w", i+1, slot.ErrSecretShaped)
 		}
 		if idForm(ls.ID) && slot.RefuseHosts(ls.ID) != nil {
 			return 0, 0, fmt.Errorf("learn: import row %d: the lesson id is shaped like a host or an address, so nothing was imported", i+1)
@@ -412,18 +418,7 @@ func (l *Ledger) AppendLabel(lb Label) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(l.dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(filepath.Join(l.dir, FileLabels), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(append(b, '\n'))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
+	if err := AppendRow(l.root, l.project, FileLabels, b); err != nil {
 		return err
 	}
 	t := l.tallies[lb.LessonID]

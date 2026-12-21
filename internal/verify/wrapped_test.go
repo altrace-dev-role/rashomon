@@ -13,9 +13,13 @@ import (
 // output (wrapped) is red only where its runner's summary failed, green only
 // where it passed and the call ended ok, and unknown otherwise -- never red by
 // the wrapper's exit status, and never masked by its line, whose status is
-// the wrapper's. Controls: the same output on a run its line named, which
-// the exit status and the fail line still decide. Break: let failed read the
-// exit of a wrapped run, or masked hide one.
+// the wrapper's. A run its line named whose call failed under the runner's
+// own pass line is unknown as its wrapped twin is: the exit may be another
+// command's on the line (rulings 84 and 122). Controls: the same output on a
+// run its line named, which the fail line still decides, and a named run
+// whose call failed with a fail line only, which stays red by its exit.
+// Break: let failed read the exit of a wrapped run, or masked hide one, or
+// widen the questioned value to a failed run with no pass line.
 func TestWR1_AWrappedRunIsDecidedByItsOutput(t *testing.T) {
 	maskedTest := shape.MaskedTest
 	for _, c := range []struct {
@@ -35,7 +39,12 @@ func TestWR1_AWrappedRunIsDecidedByItsOutput(t *testing.T) {
 		{"wrapped fail line only, call failed", store.ExecFailed, outFailLine, nil, true, Unknown, OutcomeUnknown},
 		{"wrapped no summary", store.ExecOK, outNoSummary, nil, true, Unknown, OutcomeUnknown},
 		{"wrapped no summary, line masked", store.ExecOK, outNoSummary, &maskedTest, true, Unknown, OutcomeUnknown},
-		{"control: named run, call failed, pass line", store.ExecFailed, outSummaryPass, nil, false, Red, FailedExit},
+		// Rulings 84 and 122: Unknown, as its wrapped twin above; until the
+		// 84 and 85 commit this row wanted Red FailedExit.
+		{"named run, call failed, pass line", store.ExecFailed, outSummaryPass, nil, false, Unknown, OutcomeUnknown},
+		// Ruling 122: the named twin of "wrapped fail line only, call
+		// failed"; its want is what db1cb194 gives it, the same after.
+		{"control: named run, fail line only, call failed", store.ExecFailed, outFailLine, nil, false, Red, FailedExit},
 		{"control: named run, fail line", store.ExecOK, outFailLine, nil, false, Red, FailedOutput},
 		{"control: named run masked, pass", store.ExecOK, outSummaryPass, &maskedTest, false, MaskedInconclusive, MaskedWithSuccessLine},
 	} {

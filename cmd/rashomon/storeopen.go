@@ -36,6 +36,12 @@ func openStore() (*store.Store, error) {
 	return store.Open(root)
 }
 
+// installMetaFile is the store file carrying the install id. Its presence is
+// what a plain detach tests, rather than opening the store, because opening
+// one creates it: the command that removes an installation must not be the
+// command that leaves a fresh store behind on a machine that had none.
+const installMetaFile = "install.json"
+
 // storeExistsAt asks whether a root holds a store without opening one.
 // checkPaused, cmdPause and cmdResume all need to ask this about a root
 // before -- or instead of -- ever opening a *Store: opening CREATES a store,

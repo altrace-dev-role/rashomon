@@ -34,8 +34,8 @@ m("SRS-1 the call hits only at PostToolUse", "internal/verify/rules_raise.go",
   "\t\t\tif event != string(steer.EventPostToolUse) {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tview.Hits = append(view.Hits, RuleHit{RuleID: dr.ID, SourceDigest: sourceDigest(sp, dr.Source)})\n",
   "TestSRS1h_")
 m("SRS-1 the replay recounts record-green without binding violations", "internal/verify/stop.go",
-  "\tsnap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap)\n",
-  "\tsnap.RecordGreen, snap.RecordGreenAtSeq = recordGreen(snap.Gates, len(snap.Integrity.Unresolved))\n",
+  "\tsnap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap, projects, wrote)\n",
+  "\tnoBinding := *snap\n\tnoBinding.SpecVerdicts = nil\n\tsnap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(&noBinding, projects, wrote)\n",
   "TestSRS1e2_")
 # The hook's append (internal/hook/steerstep.go): before Route, at either post
 # event, and a call whose only answer is a hit still reaches it.

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -79,13 +78,23 @@ func ovBaseline(k *Knowledge) string {
 	return fmt.Sprintf("Newest earlier checkpoint: session %s, %s.", ovShort(bl.SessionID), knowledgeTime(bl.RecordedAtUnixMS))
 }
 
-// ovLessons is the lesson ledger's counts and how many lessons were sent;
-// a lesson reaches the agent as a learned-fact note.
+// ovLessons is the lesson ledger's counts, how many learned lessons were
+// sent, and the lessons declared in the repository's .rashomon folder that
+// were sent, counted apart (RC-9, ruling 20). A learned lesson reaches the
+// agent as a learned-fact note or on a task-preflight note it rode; a
+// declared one as a lesson line of the graph brief. The declared part does
+// not hang on the ledger, so a ledger not read hides none of it. The rows the
+// prompt step held back as not trusted close the row (ovHeld), on a read
+// session only: where a is nil no session was read, so no count is said.
 func ovLessons(a *Autosteer) string {
-	if a == nil || a.Lessons == nil {
+	if a == nil {
 		return "Not read here."
 	}
+	learned, notes, unnamed, declared := lessonsSent(a)
 	l := a.Lessons
+	if l == nil {
+		return "Not read here." + ovDeclared(declared) + ovHeld(a.HeldRows)
+	}
 	var s string
 	switch {
 	case l.Unchecked:
@@ -95,19 +104,80 @@ func ovLessons(a *Autosteer) string {
 	default:
 		s = fmt.Sprintf("%d approved, %d proposed, %d demoted (this project).", l.Approved, l.Proposed, l.Demoted)
 	}
-	sent := 0
+	switch {
+	case unnamed:
+		s += fmt.Sprintf(" %d note%s with a learned lesson %s sent to the agent this session.", notes, plural(notes), wasWere(notes))
+	case learned > 0:
+		s += fmt.Sprintf(" %d learned lesson%s %s sent to the agent this session.", learned, plural(learned), wasWere(learned))
+	case l.Approved == 0 && !l.Unchecked:
+		s += " No learned lesson was sent to the agent, because none is approved for this project."
+	default:
+		s += " No learned lesson was sent to the agent this session."
+	}
+	return s + ovDeclared(declared) + ovHeld(a.HeldRows)
+}
+
+// ovHeld is the Lessons row's held part (ruling 238 item 6, in the words of
+// 6(g)): how many held markers the session kept, the rows of the repository's
+// .rashomon folder the prompt step did not send because they were not
+// trusted, and the verb that lists them. It is joined to the row by one space
+// after the row's last full stop and, as ruled, ends without one. "" at 0
+// and below: a session that held nothing, and one whose markers could not be
+// read or were evicted, say nothing, and never "held: 0".
+func ovHeld(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(" held: %d row(s) of .rashomon not trusted, so not sent; rashomon graph knowledge trust lists them", n)
+}
+
+// ovDeclared is the Lessons row's declared part (ruling 20): how many
+// lessons declared in the repository's .rashomon folder were sent and their
+// ids, three at most and then how many more; "" when none was sent.
+func ovDeclared(ids []string) string {
+	n := len(ids)
+	if n == 0 {
+		return ""
+	}
+	var shown []string
+	for i, id := range ids {
+		if i == 3 {
+			shown = append(shown, fmt.Sprintf("%d more", n-3))
+			break
+		}
+		shown = append(shown, printable(id))
+	}
+	return fmt.Sprintf(" %d lesson%s declared in the repository's .rashomon folder %s sent to the agent this session: %s.",
+		n, plural(n), wasWere(n), ovAnd(shown))
+}
+
+// lessonsSent is the lessons a's notes carried to the agent, counted as the
+// report states them (rulings 20 and 31): learned, the distinct learned
+// lessons the notes name; notes, the notes that carried a learned lesson;
+// unnamed, whether one of those names no lesson, when the report counts notes
+// and never lessons; declared, the distinct declared ids in first-seen order.
+// The overview and the text form both take it, so they cannot disagree.
+func lessonsSent(a *Autosteer) (learned, notes int, unnamed bool, declared []string) {
+	seenLearned, seenDeclared := map[string]bool{}, map[string]bool{}
 	for _, d := range a.Delivered {
-		if d.Pattern == string(pattern.LearnedFact) {
-			sent++
+		if len(d.Learned) > 0 || d.LearnedUnnamed {
+			notes++
+		}
+		unnamed = unnamed || d.LearnedUnnamed
+		for _, id := range d.Learned {
+			if !seenLearned[id] {
+				seenLearned[id] = true
+				learned++
+			}
+		}
+		for _, id := range d.Declared {
+			if !seenDeclared[id] {
+				seenDeclared[id] = true
+				declared = append(declared, id)
+			}
 		}
 	}
-	switch {
-	case sent > 0:
-		return s + fmt.Sprintf(" %d %s sent to the agent this session.", sent, wasWere(sent))
-	case l.Approved == 0 && !l.Unchecked:
-		return s + " No lesson was sent to the agent, because none is approved for this project."
-	}
-	return s + " None was sent to the agent this session."
+	return learned, notes, unnamed, declared
 }
 
 // ovSpec is the spec bindings, or why none was read.
@@ -201,10 +271,22 @@ func ovObserved(a *Autosteer) string {
 	case a.Stop == nil:
 		return "No Stop was recorded for this session."
 	}
-	if s := strings.TrimSuffix(strings.TrimSpace(printable(a.Stop.Sentence)), "."); s != "" {
-		return fmt.Sprintf("The last Stop (call %d) printed: %s.", a.Stop.Seq, s)
+	switch a.Stop.From {
+	case StopFromUnrebuilt, StopFromOlder:
+		// Not the Stop's line, so not "printed".
+		return ovStopAt(a.Stop)
 	}
-	return fmt.Sprintf("The last Stop (call %d) printed no state line. Its significance is not established.", a.Stop.Seq)
+	s := ovStopLine(a.Stop)
+	if s == "" {
+		return fmt.Sprintf("The last Stop (call %d) printed no state line. Its significance is not established.", a.Stop.Seq)
+	}
+	if (a.Stop.From == "" || a.Stop.From == StopFromStop) && !a.Stop.lineNotKept() {
+		return fmt.Sprintf("The last Stop (call %d) printed: %s.%s", a.Stop.Seq, s, ovReadNow(a.Stop))
+	}
+	// Rebuilt by a newer build, carrying a clause that stands for names the
+	// Stop printed, or from a word this build does not know: not the words
+	// that Stop printed, so the box's lead and the same tail (ruling 214 3(a)).
+	return ovStopAt(a.Stop) + ovReadNow(a.Stop)
 }
 
 // evidence is DETAILED EVIDENCE: the commands that print the long view, the

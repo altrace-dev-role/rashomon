@@ -29,11 +29,11 @@ m("DONE1 no consent does not withhold", D,
 
 # The Stop's side: only a Stop that raised the flag keeps it, and the prompt
 # takes it once.
-# flag is a named result of doneFlag, so the mutant assigns it (=): a := with
-# no new name on its left does not build.
-m("DONE1 every Stop is flagged", S,
-  "\tflag, ok := recap.DoneFlag(s.view, sessionID, fromPlugin)\n\tif !ok {\n\t\treturn \"\", \"\"\n\t}\n",
-  "\tflag, _ = recap.DoneFlag(s.view, sessionID, fromPlugin)\n", "TestDONE1b_")
+# Fill reads the evidence only where the flag fires; the break reads it on
+# every turn that speaks, so every Stop keeps a flag.
+m("DONE1 every Stop is flagged", "internal/recap/endline.go",
+  "\tif s, dv, ok := doneSentence(v); ok {\n\t\tevidence = verify.DoneEvidence(v)\n",
+  "\tevidence = verify.DoneEvidence(v)\n\tif s, dv, ok := doneSentence(v); ok {\n", "TestDONE1b_")
 m("DONE1 the Stop's verdict not kept", S,
   "\t\tm.Flagged = digest\n", "", "TestDONE1_")
 m("DONE1 the prompt takes nothing", T,
