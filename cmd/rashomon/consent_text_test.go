@@ -39,8 +39,9 @@ var proseAfterRashomon = map[string]bool{
 // short screen's (CONSENT-SHORT1), the plugin's description and first-session
 // lines (PLUGIN-CONSENT1) and the prints of watch and consent name is a verb
 // run dispatches, and every flag or sub-command it carries is a word of that
-// verb's lines on the usage screen. The same sweep arguments_test runs over the README's table, here
-// over the text a person agrees to.
+// verb's lines on the usage screen. The same sweep arguments_test runs over
+// the command tables of README.md and docs/REFERENCE.md, here over the text a
+// person agrees to.
 func TestTRU2c_ScreenAndWatchNameOnlyCommandsMainDispatches(t *testing.T) {
 	verbs, usage := dispatchedVerbs(t), usageWords(t)
 	inv, err := disclose.Default()

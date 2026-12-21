@@ -155,8 +155,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// in `default:` -- usage on stderr, exit 1 -- while only the bare
 	// `version` subcommand worked.
 	//
-	// version refuses anything after it, as every command in the README's
-	// table refuses an argument it does not know (see noArgs); the hook entry
+	// version refuses anything after it, as every command in the Commands
+	// table (docs/REFERENCE.md) refuses an argument it does not know (see
+	// noArgs); the hook entry
 	// points are not in it, because they must always exit 0. help is the one
 	// that ignores what follows: whatever it is, the usage is the answer to it.
 	case "version", "--version", "-v":
@@ -212,8 +213,9 @@ func guardedHook(stderr io.Writer, fn func() error) int {
 // on an argument it does not understand. detach, report, digest, forget and
 // spend already refused an unknown argument, and this is the same refusal in
 // the same words, with the same exit 1. --help is not special: no command in
-// the README's table takes it in this release (env and run, which the usage
-// omits, keep their own), and `rashomon --help` is where the usage lives.
+// the Commands table (docs/REFERENCE.md) takes it in this release (env and
+// run, which the usage omits, keep their own), and `rashomon --help` is where
+// the usage lives.
 func noArgs(args []string, stdout io.Writer, cmd func(io.Writer) error) func() error {
 	return func() error {
 		if len(args) > 0 {

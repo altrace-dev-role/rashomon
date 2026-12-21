@@ -41,7 +41,7 @@ func TestCommandOnWindowsPathsIsNotRunnable(t *testing.T) {
 			if !strings.HasPrefix(got, "'") {
 				t.Fatalf("Command() = %q; this test pins the POSIX quoting of a Windows "+
 					"path. If quoting is now correct for cmd.exe, delete this test and "+
-					"the Windows caveat in README.md's Installing section with it.", got)
+					"the Windows caveat in README.md's Status section with it.", got)
 			}
 			if !strings.Contains(got, `\`) {
 				t.Errorf("Command() = %q, expected the backslashes to survive quoting", got)
