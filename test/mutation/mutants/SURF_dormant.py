@@ -9,8 +9,9 @@ m("install.sh drops the closing line on what is not observed", "install.sh",
   "say \"Network traffic is not observed. The report lists the hosts each command\"\n",
   "say \"The report lists the hosts each command\"\n",
   "TestInstall_")
-# The README's example is pinned to the render. Either side drifting fails it.
-m("the README excerpt drifts from the render", "README.md",
+# The documented example (docs/REFERENCE.md, moved from README.md) is pinned to
+# the render. Either side drifting fails it.
+m("the README excerpt drifts from the render", "docs/REFERENCE.md",
   "        agent-a41f (Explore): 3 declarations, 3 executions, 1 Bash\n",
   "        agent-a41f (Explore): 3 declarations, 3 executions\n",
   "TestReadme_")

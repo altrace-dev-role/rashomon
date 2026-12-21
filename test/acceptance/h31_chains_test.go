@@ -266,8 +266,8 @@ func TestH31_NonoTrailReachesTheCLI(t *testing.T) {
 	}
 }
 
-// TestH31_ASilentTrailLeavesTheNamedHostInTheChain pins what the README's
-// "Inside a sandbox" says about a trail with nothing in it. nono writes no
+// TestH31_ASilentTrailLeavesTheNamedHostInTheChain pins what "Inside a
+// sandbox", in docs/REFERENCE.md, says about a trail with nothing in it. nono writes no
 // event for a plain-HTTP request it allows, and none at all when it does not
 // filter the network (measured with 0.78.0 and the claude profile), so the
 // sandbox section says the trail holds no network events rather than
@@ -305,32 +305,34 @@ func TestH31_ASilentTrailLeavesTheNamedHostInTheChain(t *testing.T) {
 		t.Errorf("the call that named http://example.com/ does not list the host in its chain:\n%s", out)
 	}
 
-	// The README says what this render shows, and nothing it contradicts.
-	readme, err := os.ReadFile(filepath.Join(moduleRoot, "README.md"))
+	// docs/REFERENCE.md (the reference file the README links to) says what this
+	// render shows, and nothing it contradicts.
+	reference, err := os.ReadFile(filepath.Join(moduleRoot, "docs", "REFERENCE.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	flat := strings.Join(strings.Fields(string(readme)), " ")
+	flat := strings.Join(strings.Fields(string(reference)), " ")
 	for _, claim := range readmeSilentTrailClaims {
 		if !strings.Contains(flat, claim) {
-			t.Errorf("README.md \"Inside a sandbox\" no longer says %q, which this render backs", claim)
+			t.Errorf("docs/REFERENCE.md \"Inside a sandbox\" no longer says %q, which this render backs", claim)
 		}
 	}
 	if strings.Contains(flat, "appears nowhere in the report") {
-		t.Errorf("README.md says an allowed http:// request \"appears nowhere in the report\"; "+
+		t.Errorf("docs/REFERENCE.md says an allowed http:// request \"appears nowhere in the report\"; "+
 			"--chain lists the host the call named:\n%s", out)
 	}
 }
 
-// readmeSilentTrailClaims are the README's sentences that the render in
+// readmeSilentTrailClaims are the sentences of "Inside a sandbox", in
+// docs/REFERENCE.md, that the render in
 // TestH31_ASilentTrailLeavesTheNamedHostInTheChain backs, whitespace-folded.
 //
 // The second claim names the v1.1.0 rendering ("0 allowed, 0 denied") and
-// says so, as the README does; the third names what v1.2.0-alpha.1 and main
+// says so, as the page does; the third names what v1.2.0-alpha.1 and main
 // print (see writeNono in internal/report/text_nono.go), which the test above
-// asserts. The README scopes each reading to its version, so a claim that
+// asserts. The page scopes each reading to its version, so a claim that
 // drops the scope would pin a sentence true only of v1.1.0. When a release
-// changes the wording again, the README and these claims change together.
+// changes the wording again, the page and these claims change together.
 var readmeSilentTrailClaims = []string{
 	"The sandbox section has something to count only when nono filters the network.",
 	"In v1.1.0, with nono's `claude` profile, which leaves the network " +
