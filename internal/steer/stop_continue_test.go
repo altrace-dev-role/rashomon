@@ -132,3 +132,42 @@ func TestStopContinue_AHeldOutSessionIsNotContinued(t *testing.T) {
 			l.Level, l.ModelText, l.UserText, l.Mirror, l.MirroredToUser, MirrorNone)
 	}
 }
+
+// TestStopContinue_OnlyAStopFindingAtAStopContinues: the caller's setting
+// changes one case and no other. A stop finding on any other event is a note,
+// as without the setting; a finding with no continue form at a Stop is a
+// flag, as without the setting (TestR2_StopNeverContinues). Break: read the
+// setting alone.
+func TestStopContinue_OnlyAStopFindingAtAStopContinues(t *testing.T) {
+	ctx := routerContext(t)
+	ctx.ContinueAtStop = true
+	f := regressionNote(t, "go test", 5, "a", LevelStop)
+	f.StopForm = StopFormStopContinue
+	mirror, err := render.Mirror(f.Message.Text())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Route(ctx, []Finding{f})
+	if out.StopContinue != "" || out.Decision != nil || out.AdditionalContext != f.Message.Text() || out.SystemMessage != mirror {
+		t.Errorf("a stop finding after a tool call printed %+v, want a note and its mirror", out)
+	}
+	l := lastLines(t, ctx, 1)[0]
+	if l.Level != "nudge" {
+		t.Errorf("after a tool call: level %q, want nudge", l.Level)
+	}
+	wantLine(t, l, LineStateDelivered, "", DeliveryDelivered)
+
+	ctx = routerContext(t)
+	ctx.Event = EventStop
+	ctx.ContinueAtStop = true
+	plain := regressionNote(t, "go test", 5, "b", LevelStop)
+	out = Route(ctx, []Finding{plain})
+	if out.StopContinue != "" || out.Decision != nil || out.AdditionalContext != "" || out.SystemMessage != plain.Message.Text() {
+		t.Errorf("a finding with no continue form printed %+v at a Stop, want the bare text as a flag", out)
+	}
+	l = lastLines(t, ctx, 1)[0]
+	if l.Level != "flag" || l.Channel != ChannelStop {
+		t.Errorf("at a Stop with no continue form: level %q, channel %q, want a flag on the Stop channel", l.Level, l.Channel)
+	}
+	wantLine(t, l, LineStateDelivered, "", DeliveryFlagOnly)
+}
