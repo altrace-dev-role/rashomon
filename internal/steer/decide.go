@@ -210,7 +210,7 @@ func (p *plan) recordTexts() {
 		return
 	}
 	var refused *SuppressedBy
-	if p.level == LevelNudge {
+	if toAgent(p.level) {
 		p.recModel, p.recUser, refused = noteTexts(p.f.Record.Text(), p.f.Record.Aside(), briefing(p.f.Pattern))
 	} else {
 		p.recUser, refused = flagText(p.f.Record.Text(), p.f.Record.Aside())

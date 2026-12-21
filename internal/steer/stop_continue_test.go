@@ -171,3 +171,64 @@ func TestStopContinue_OnlyAStopFindingAtAStopContinues(t *testing.T) {
 	}
 	wantLine(t, l, LineStateDelivered, "", DeliveryFlagOnly)
 }
+
+// TestStopContinue_TheLineHoldsTheRecordFormAsANotesDoes: a finding may carry
+// a Record, the form its steer line holds in place of the printed text
+// (PREFLIGHT1b). A continued Stop's line holds that form as a note's line
+// does, the Record's text for the agent and the mirror of it, while the
+// agent is sent the Message. Break: record a stop as a flag, so the line of a
+// turn that was continued holds no text for the agent.
+func TestStopContinue_TheLineHoldsTheRecordFormAsANotesDoes(t *testing.T) {
+	ctx := routerContext(t)
+	ctx.Event = EventStop
+	ctx.ContinueAtStop = true
+	f := regressionNote(t, "go test", 5, "a", LevelStop)
+	f.StopForm = StopFormStopContinue
+	f.Record = regressionNote(t, "go vet", 5, "a", LevelStop).Message
+	out := Route(ctx, []Finding{f})
+	if out.StopContinue != f.Message.Text() {
+		t.Errorf("StopContinue = %q, want the finding's text for the agent", out.StopContinue)
+	}
+	recMirror, err := render.Mirror(f.Record.Text())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := lastLines(t, ctx, 1)[0]
+	if l.ModelText != f.Record.Text() || l.UserText != recMirror {
+		t.Errorf("line texts %q / %q, want the record form %q and its mirror %q", l.ModelText, l.UserText, f.Record.Text(), recMirror)
+	}
+	wantLine(t, l, LineStateDelivered, "", DeliveryDelivered)
+}
+
+// TestStopContinue_AHeldPairsStopIsAFlag: a pair held at flag sends the agent
+// nothing until its precision promotes it (heldAtFlag), and a continue is
+// text for the agent. A held pair's stop at a Stop is a flag with no reason,
+// as its note is, and the one pair a lab arm's override names keeps its level
+// and continues. Break: hold a pair's notes only, so its stop continues a
+// turn.
+func TestStopContinue_AHeldPairsStopIsAFlag(t *testing.T) {
+	hold(t, regressionPair)
+	f := regressionNote(t, "go test", 5, "a", LevelStop)
+	f.StopForm = StopFormStopContinue
+
+	ctx := routerContext(t)
+	ctx.Event = EventStop
+	ctx.ContinueAtStop = true
+	out := Route(ctx, []Finding{f})
+	if out.StopContinue != "" || out.Decision != nil || out.AdditionalContext != "" || out.SystemMessage != f.Message.Text() {
+		t.Errorf("a held pair's stop printed %+v, want the bare text as a flag", out)
+	}
+	l := lastLines(t, ctx, 1)[0]
+	if l.Level != "flag" {
+		t.Errorf("held: level %q, want flag", l.Level)
+	}
+	wantLine(t, l, LineStateDelivered, "", DeliveryFlagOnly)
+
+	ctx = routerContext(t)
+	ctx.Event = EventStop
+	ctx.ContinueAtStop = true
+	ctx.LevelOverride = regressionPair
+	if out := Route(ctx, []Finding{f}); out.StopContinue != f.Message.Text() {
+		t.Errorf("under the override StopContinue = %q, want the finding's text for the agent", out.StopContinue)
+	}
+}
