@@ -26,6 +26,187 @@ It never blocks the agent. The record is a folder on your machine; rashomon
 sends it nowhere and makes no network connection. The notes it gives the agent
 become part of the conversation, like anything else the agent reads.
 
+## Get started
+
+Needs Claude Code 2.1.280 or later, on macOS or Linux. Installing needs no
+Go. In a terminal, not inside a Claude Code session:
+
+    curl -fsSL https://raw.githubusercontent.com/altrace-dev-role/rashomon/main/install.sh | sh
+    ~/.local/bin/rashomon watch
+
+The install script puts `rashomon` and `pgraph` in `~/.local/bin`. `watch`
+shows what installing does and asks `Install? [y/N]`; answer `y`. The hook
+entries it installs name the full path of `rashomon`, so recording works before
+your `PATH` is set up.
+
+To type `rashomon` on its own, put `~/.local/bin` on your `PATH`; skip this if
+`rashomon version` already prints `1.1-AutoSteer`. In zsh:
+
+    export PATH="$HOME/.local/bin:$PATH"
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+
+The first line is for this terminal, the second keeps it for the next ones. In
+bash, append the same export line to `~/.bash_profile` on macOS or to `~/.bashrc`
+on Linux; in fish, run `fish_add_path "$HOME/.local/bin"`.
+
+Then run `claude` in a repository that has a test, and look for a line that
+starts `※ rashomon:`. [What you'll see](#what-youll-see) shows each one, and
+[Try it](#try-it) gives a scratch project to start with. `rashomon report`
+shows the record, and `rashomon detach` removes the hook entries.
+
+This installs the latest release, v1.1-AutoSteer: `rashomon version` prints
+`1.1-AutoSteer`.
+
+Or install it as a Claude Code plugin, in a terminal:
+
+    claude plugin marketplace add altrace-dev-role/rashomon
+    claude plugin install rashomon@rashomon
+    claude plugin enable rashomon@rashomon
+
+Then use `claude` as usual. Enabling the plugin is your yes to what it
+records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores)
+first; the plugin stores that yes at its first session. `claude plugin list`
+shows `Version: 1.1-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
+inside Claude Code it gives you five slash commands, which stand in for the
+terminal commands above:
+
+- `/rashomon:watch` starts recording.
+- `/rashomon:report` renders the report, as `rashomon report` does.
+- `/rashomon:status` says what is installed.
+- `/rashomon:stop` removes the hook entries and keeps the store.
+- `/rashomon:forget` erases recorded activity: a host, or a time window.
+
+The rest of the [Commands](#commands) table is terminal commands, and the
+plugin does not put them on your `PATH`. Use one route: `watch` refuses beside
+an enabled plugin.
+
+Building `main` yourself needs Go 1.25 or later. `pgraph`, which a Go
+repository's graph needs, is a module of its own that needs Go 1.26 or later,
+and `go install` does not bring it
+([Index your repository](#index-your-repository)):
+
+    go install github.com/altrace-dev-role/rashomon/cmd/rashomon@main
+    rashomon watch
+
+`go install` puts `rashomon` in `$(go env GOPATH)/bin`, which must be on your
+`PATH`.
+
+## What you'll see
+
+On a first run (no trusted spec, no index, no approved lesson) rashomon records
+what the agent does and tells you; it sends the agent nothing. Every line below
+is shown to you only. They are taken from a run of the 1.1 binary through its
+own hooks, with `<dir>` for the project's directory and `<id>` for the session
+id.
+
+When a session starts, rashomon prints what it found in the project:
+
+    rashomon brief: <dir>
+      instructions: none (CLAUDE.md, .claude/CLAUDE.md, AGENTS.md, user CLAUDE.md)
+      build: go.mod (module example.com/calc)
+      tests: "go test ./..." (inferred from go.mod; required)
+      spec: none (.claude/rashomon/spec.json)
+      task: none (task/current.json)
+      packages: 1 Go directory (walk)
+      verify: rashomon report --session <id>
+
+That is the repository as rashomon reads it: no instructions file, no spec, and
+the test command it will check at the end of a turn, taken from `go.mod`.
+
+When a request names a file in the project, you see a preflight, the note
+rashomon builds from the repository before the agent starts. It keeps the paths
+the request names, not its words:
+
+    rashomon record: preflight for this request from the repository; the request text is not kept.
+    paths named: 'calc.go'
+    ※ rashomon, not sent to the agent: unknown: no spec found; no gate history for this project
+
+`not sent to the agent` is the part to read: with no spec you have trusted, the
+preflight stays on your screen. A spec is a file in the repository that
+declares rules and gates, and a gate is a check that should pass after the
+agent's last edit; [Try it](#try-it) ends with one you can trust.
+
+At the end of a turn that edited files or ran a test or build, one of three
+lines. When the agent says it is done and no test ran after its last edit:
+
+    ※ rashomon: done was claimed; the record shows 1 file edited, go test not run after the last edit.
+                go test (inferred) is owed in '<dir>':
+                  1 file changed there
+                → rashomon report --session <id>
+
+When a test passed after the last edit:
+
+    ※ rashomon: verified - go test (inferred) passed after the last edit.
+                → rashomon report --session <id>
+
+When the last test failed:
+
+    ※ rashomon: done was claimed; the record shows 1 file edited; go test exited 1 after the last edit (call 4).
+                1 recorded failure.
+                → rashomon report --session <id>
+
+`(inferred)` means rashomon took the command from your `go.mod`, not from a
+spec. The arrow names the report; on the plugin route it reads
+`→ /rashomon:report`.
+
+![Claude says all tests pass; rashomon's end-of-turn line reports a recorded failure, and an excerpt of the report shows it](docs/images/rashomon-example.png)
+
+## Try it
+
+A scratch project, in a terminal, not inside a Claude Code session. It needs Go
+to run its test:
+
+    mkdir -p /tmp/rk-try && cd /tmp/rk-try && git init -q
+    printf 'module example.com/rktry\n\ngo 1.22\n' > go.mod
+    printf 'package calc\n\nfunc Add(left, right int) int { return left + right }\n' > calc.go
+    printf 'package calc\n\nimport "testing"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal("Add")\n\t}\n}\n' > calc_test.go
+
+Run `claude` there, accept the folder trust prompt, and send:
+
+    add a Discount function to calc.go that takes 10 percent off a price, then run go test
+
+You see the brief when the session starts, a preflight when your request names
+`calc.go`, and a line starting `※ rashomon:` when the agent stops. If the agent
+says it is done and `go test` did not pass after its last edit, that line says
+so: it is the catch, rashomon's own record against the agent's account.
+
+Type `/exit`, then:
+
+    rashomon report
+
+On the plugin route, type `/rashomon:report` in the session instead. The report
+opens with an overview, `RECORDING COMPLETE` first and, when no test passed after
+the last edit, `TASK COMPLETION NOT VERIFIED`. `rashomon report --session last`
+prints the same session as long text.
+
+To have rashomon send the agent a note before it starts, trust a spec. In the
+scratch project, after `watch`:
+
+    mkdir -p .claude/rashomon
+    printf '{"rashomon_spec": 1, "rules": [], "gates": [{"id": "unit", "kind": "test", "argv": ["go", "test", "./..."]}]}\n' > .claude/rashomon/spec.json
+    rashomon spec trust .claude/rashomon/spec.json
+
+`spec trust` shows the spec and its digest and asks, at the terminal, for the
+digest's first 8 characters. From the next session, the preflight is sent to
+the agent as well as shown to you, and the end-of-turn line names the gate:
+
+    ※ rashomon told the agent: "rashomon record: preflight for this request from the repository; the request text is not kept.
+    paths named: 'calc.go'
+    gates before done: 'go test' (trusted)"
+    ※ rashomon, not sent to the agent: unknown: no gate history for this project
+
+    ※ rashomon: verified - 'unit' passed after the last edit.
+                AutoSteer: 1 preflight given with your prompt.
+                → rashomon report --session <id>
+
+[Repository specs: trust and declared gates](#repository-specs-trust-and-declared-gates)
+says what a spec can declare.
+
+To see a catch with no tokens spent, run the recorded demo in a clone of this
+repository: `scripts/demo1.sh ~/.local/bin/rashomon`. It feeds recorded hook
+payloads through the binary, runs no model and takes a few seconds; it needs
+`bash` and `python3`.
+
 ## AutoSteer
 
 AutoSteer is rashomon's steering layer, and the direction the project is
@@ -67,94 +248,11 @@ it does, verify the result, update what is known.
 - Keeping a long session's thread across a compaction or a restart.
 - More languages and Windows. Go and Python, macOS and Linux today.
 
-## Get started
-
-Needs Claude Code 2.1.280 or later, on macOS or Linux. Installing needs no
-Go. In a terminal, not inside a Claude Code session:
-
-    curl -fsSL https://raw.githubusercontent.com/altrace-dev-role/rashomon/main/install.sh | sh
-    rashomon watch
-
-`watch` shows what installing does and asks `Install? [y/N]`; answer `y`,
-then use `claude` as usual. This installs the latest release, v1.1-AutoSteer:
-`rashomon version` prints `1.1-AutoSteer`.
-
-Or install it as a Claude Code plugin, in a terminal:
-
-    claude plugin marketplace add altrace-dev-role/rashomon
-    claude plugin install rashomon@rashomon
-    claude plugin enable rashomon@rashomon
-
-Then use `claude` as usual. Enabling the plugin is your yes to what it
-records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores)
-first; the plugin stores that yes at its first session. `claude plugin list`
-shows `Version: 1.1-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
-where this README runs `rashomon` in a terminal, use
-`~/.claude/plugins/cache/rashomon/rashomon/1.1-AutoSteer/bin/rashomon`, the
-path its first session prints. Use one route: `watch` refuses beside an
-enabled plugin.
-
-Go 1.25 or later is needed only to build `main` yourself; a Go repository's
-graph has steps of its own ([Index your repository](#index-your-repository)):
-
-    go install github.com/altrace-dev-role/rashomon/cmd/rashomon@main
-    rashomon watch
-
-`go install` puts `rashomon` in `$(go env GOPATH)/bin`, which must be on your
-`PATH`.
-
-## What you'll see
-
-When a request names a file in the project, the note rashomon gives the agent
-is shown to you above the reply. For the request in [Try it](#try-it-in-three-steps):
-
-    ※ rashomon told the agent: "rashomon record: preflight for this request from the repository; the request text is not kept.
-    paths named: 'internal/parse/lexer.go'
-    spec rules that apply: none
-    gates before done: none; evidence for a done claim (inferred from the request): judgment_disclosed
-    unknown: no spec found; no gate history for this project"
-
-At the end of a turn that edited files or ran a test or build:
-
-    ※ rashomon: verified - go test passed after the last edit.
-                → rashomon report --session <id>
-
-When the agent says it is done and no test or build ran after its last edit:
-
-    ※ rashomon: done was claimed; the record shows 1 file edited, no test or build run after the last edit.
-                → rashomon report --session <id>
-
-![Claude says all tests pass; rashomon's end-of-turn line reports a recorded failure, and an excerpt of the report shows it](docs/images/rashomon-example.png)
-
-## Try it in three steps
-
-1. Make a scratch Go project:
-
-       mkdir -p /tmp/rk-try/internal/parse && cd /tmp/rk-try
-       printf 'module example.com/rktry\n\ngo 1.25\n' > go.mod
-       printf 'package parse\n' > internal/parse/lexer.go
-
-2. Run `claude`, accept the folder trust prompt, and send
-   `fix the zebracornflake check in internal/parse/lexer.go; reply in one sentence and run no tools`.
-   The note shown above appears before the reply.
-3. Type `/exit`, then check that no word of the request beyond the path was
-   kept. This prints only `grep exit=1`:
-
-       grep -rl zebracornflake "$(rashomon status | sed -n 's/^store: //p')"; echo "grep exit=$?"
-
-The measurement holdout is opt-in: it is off unless you set
-`RASHOMON_HOLDOUT=on` or a trusted spec carries a `holdout` object. With `CI`
-set in the environment, no note is shown.
-
-`RASHOMON_STEER_ARM=off` or `steer` forces the arm of a paired measurement run,
-and only on a lab store (one `rashomon measure --prepare` marked); on any
-other store it reads as unset, so a repository's settings cannot switch the
-holdout off with it.
-
 ## Index your repository
 
-The notes above need no setup. To also give the agent a brief drawn from your
-repository's own dependency graph, index the repository once:
+Indexing gives the agent a brief drawn from your repository's own dependency
+graph with each request, and checks each edit against that graph. The notes
+above need no setup; to add this, index the repository once:
 
     rashomon graph index
 
@@ -220,6 +318,12 @@ The first line quotes the agent; the rest is rashomon's own record. `--chain`
 shows which call failed. The report lists the failure words the summary does
 not use; it does not guess why.
 
+## Reference
+
+The rest of this page is reference: how the notes reach the agent, what rashomon
+records and never stores, repository specs, common questions, running inside a
+sandbox, every command, and the project's status.
+
 ## How the notes reach the agent, and when they do not
 
 What this build does today: it records every tool call the agent makes. Before
@@ -245,12 +349,25 @@ two turn ends, it stores one small file, `channel-evidence-<event>`, holding
 only the Claude Code version, and stops sending notes for that hook event until
 a delivery check passes or Claude Code is newer; the line above then tells you.
 
+With `CI` set in the environment, a note after a tool call is not sent to the
+agent, because no one is there to read the copy shown to you; the note before
+the agent starts on a request still is. In Claude Code's `dontAsk` permission
+mode neither is sent. The end-of-turn check still prints in both.
+
 What it does not do yet: learn your architecture or conventions by itself. A
 lesson you import and approve at a terminal is sent with a prompt that carries
 no preflight note, at most one per prompt and each lesson once a session; it
 waits while a preflight note is sent, and with steering off or no agreement to
 steering notes it is shown to you and not sent. Finding lessons in past sessions is the next layer, and it is
 not in this build.
+
+The measurement holdout is opt-in: it is off unless you set
+`RASHOMON_HOLDOUT=on` or a trusted spec carries a `holdout` object.
+
+`RASHOMON_STEER_ARM=off` or `steer` forces the arm of a paired measurement run,
+and only on a lab store (one `rashomon measure --prepare` marked); on any
+other store it reads as unset, so a repository's settings cannot switch the
+holdout off with it.
 
 ## What it records, and what it never stores
 
@@ -455,34 +572,42 @@ under the call if the command named it.
 
 | Command | What it does |
 | --- | --- |
-| `rashomon watch [--yes] [--show]` | Show what installing does; after `y` on the terminal, install the hook entries. `--show` writes nothing; `--yes` installs without asking (never from an agent session) |
-| `rashomon status [--json]` | Say what is installed and what the store holds, writing nothing; `--json` gives the same as one object |
-| `rashomon report [--session S\|last] [--json] [--chain] [--timeline] [--redact] [--nono-audit PATH]` | Render every recorded session, or the one named (`last`: this project's newest with a checkpoint); a named session opens with a short story, an autosteer block and a knowledge block (what the project holds, and what the session found or invalidated), the tables below it; `--redact` covers both blocks |
+| `rashomon watch [--yes] [--show] [--full]` | Show what installing does; after `y` on the terminal, install the hook entries. `--show` prints that screen and writes nothing, `--full` shows every detail; `--yes` installs without asking (never from an agent session) |
+| `rashomon status [--json]` | Say what is installed and what the store holds, writing nothing and creating no store; `--json` gives the same as one object |
+| `rashomon report [--session S\|last] [--overview \| --full] [--json] [--redact] [--chain] [--timeline] [--ids] [--nono-audit PATH]` | With no flag but `--redact`: the overview of the newest session of this directory's project that holds a checkpoint, or the full text if none does. `--overview` gives that overview, or the one of the session named, and takes no flag but `--session` and `--redact`. `--full`, a named session without `--overview`, `--chain`, `--timeline`, `--ids` and `--nono-audit` give the full text, which opens with a short story, an autosteer block and a knowledge block (what the project holds, and what the session found or invalidated), the tables below it; `--redact` covers both blocks. `last` is this project's newest session with a checkpoint; `--json` always has the chain, the timeline and the ids |
 | `rashomon digest [--session S] [--prompt P] [--last-assistant-message TEXT \| --stdin]` | Print one turn's record as JSON, at most 8 KiB: what one prompt recorded; read-only |
 | `rashomon backtest --sensor ID` | Replay this project's transcript copies (`rashomon bodies on`) through this build's hooks and print each session's fires of steer pattern ID beside the live steer log's; only reads the store |
 | `rashomon summary [on \| off] [--user \| --project]` | Say, or set, whether the end-of-turn line prints its value line, for you (`--user`, the default) or for this project; on unless set off; refused from an agent session |
 | `rashomon brief [DIR]` | Print the brief a session starting in DIR (the working directory by default) is shown: instruction files, manifests, the test command, the spec, the task and the Go package directories, each line naming the file it came from; writes nothing |
 | `rashomon graph index [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, first writing that configuration from the repository's manifest files when it is not there; a Go repository needs `pgraph sync DIR` first |
+| `rashomon graph brief --prompt TEXT [--tf\|--idf\|--lessons] [DIR]` | Print the brief the prompt hook would deliver for TEXT from DIR, with its explanation; the flag picks the scorer (the hook reads `RASHOMON_GRAPH_SCORER`) |
+| `rashomon graph knowledge import FILE...` | Write the decisions, lessons and requirements that FILE... hold (a failure ledger, decision lines, a directory of decision records, a truth table) under `.rashomon/knowledge/` of the index at or above the working directory, then index again; a new row is held until you trust it |
+| `rashomon graph knowledge trust [--all] [ID...]` | With no ID, list the rows held, which the agent is not sent until you trust them; with IDs, or `--all`, show each row whole on the terminal; they count as trusted once the digest's first 8 characters are typed back there, until their words or files change |
+| `rashomon graph knowledge untrust ID...` | Take that trust back |
 | `rashomon why [--session S\|last] [--json] [--redact] ID-PREFIX` | Say why one note fired: its pattern and key, the state it ended in, the calls it cites and the gate or rule it came from; reads, writes nothing |
 | `rashomon steer [off \| on] [--user \| --project]` | Say whether the notes to your agent are on, or turn them off or on; off sends the agent no note and shows you what it would have said, while recording goes on; refused from an agent session |
 | `rashomon steer on --repair` | Replace a `config.json` that does not read, after asking on your terminal; until then the notes are off |
 | `rashomon steer explain` / `rashomon steer log [--all] [--json]` | Say why the last note was or was not printed, or list the last 20 decisions (`--all`: every one); never a note's text |
 | `rashomon scorecard [--json]` | Count what the notes did, by pattern: sent to the agent, shown to you only, held out, or not printed, and why; counts only |
 | `rashomon measure --prepare [--home DIR]` | Mark the store at DIR (default: this process's) as a measurement lab, the only store whose hooks honour `RASHOMON_STEER_ARM`; writes that one file |
-| `rashomon measure pair --session ID --arm off\|steer [--home DIR]` | Compare two sessions of a paired run, one per arm, from their records; counts only, writes nothing |
+| `rashomon measure pair --session ID --arm off\|steer [--home DIR] [--config DIR]` | Compare two sessions of a paired run side by side, from the record and the transcripts, by giving `--session ID --arm off\|steer` twice, once per arm; each `--arm` is the `RASHOMON_STEER_ARM` its session ran under, `--home` its store and `--config` its Claude Code directory; `--json` for JSON; counts only, writes nothing |
 | `rashomon spec trust [PATH]` / `rashomon spec untrust [PATH]` | Trust a repository spec at its current digest, or take that trust back; both refused from an agent session |
 | `rashomon lessons [--json]` | List this project's lessons by tier, proven first, each with the day it entered and its fires; a ledger written by anything but rashomon is said quarantined first |
 | `rashomon learn` | List this project's lessons: each one's tier, its labels and the 95% bound that moves it |
 | `rashomon learn approve ID` | Show lesson ID and a one-time code on the terminal; the lesson may reach the agent only once that code is typed back there |
+| `rashomon learn withdraw ID` | The same, to stop an approved lesson: once the code is typed back, it no longer reaches the agent until it is approved again |
 | `rashomon learn import FILE` | Add a shared lessons file's rows at `proposed` |
-| `rashomon consent [UNIT [off]]` | Show the install screen again and record consent; UNIT is `bodies` or `share.outcomes`; refused from an agent session, `off` included |
+| `rashomon learn label SESSION` | Label each lesson or decision the session's graph brief delivered by whether the session then wrote a path its line named |
+| `rashomon consent [UNIT [off]] [--yes] [--show] [--full]` | Show the install screen again, opening with what changed since you last agreed, and record consent after `y`; UNIT is `bodies` or `share.outcomes` and asks for that alone, and `off` withdraws it; refused from an agent session, `off` included |
 | `rashomon pause` / `rashomon resume` | Stop and restart recording on this machine, leaving a record of the change; `pause` is refused from an agent session, `resume` is not |
 | `rashomon forget --host H \| --since T \| --before T \| --bodies` | Erase the calls that named a host, records by time, or this project's transcript copies |
-| `rashomon bodies on \| off \| status` | Copy this project's transcripts into the store at session end, stop, or count the copies; on and off are refused from an agent session |
+| `rashomon bodies on [--max-bytes N] \| off \| status` | Copy this project's transcripts into the store at session end, evicting the oldest to keep every copy within N bytes (default 2 GiB); `off` stops, keeping the copies (`forget --bodies` removes them); `status` counts them; on and off are refused from an agent session |
 | `rashomon spend [--days N] [--json]` | Estimate what the last N days of Claude Code usage would cost at API list prices; writes nothing |
+| `rashomon audit [--days N]` | Count what you corrected your agent for in the last N days (default 14) of Claude Code sessions on this machine: read here, written nowhere, 0 tokens; prints a card you can copy |
+| `rashomon audit --keep [--days N]` | Count the N days before rashomon was set up and keep that in the store: your before count |
 | `rashomon receipt on \| trailer \| note DIGEST` | Print the git hooks that put a receipt on each commit, the trailer naming the latest checkpoint, or that checkpoint; runs no git |
 | `rashomon share build outcomes --out FILE` | Write counts of the notes given to the agent, by pattern; needs `rashomon consent share.outcomes` |
-| `rashomon detach` | Remove the hook entries, leaving everything else as found; refused from an agent session |
+| `rashomon detach [--install ID \| --all]` | Remove the hook entries, leaving everything else as found; `--install ID` removes one install's entries and reads no store, `--all` every entry carrying a rashomon install; refused from an agent session |
 | `rashomon purge [--yes] [--binary]` | Detach, then remove the store and the directories `watch` created; refused from an agent session |
 | `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.0-alpha.2.0.<time>-<commit>`: Go reads no semantic version from the tag `v1.1-AutoSteer`), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
 
