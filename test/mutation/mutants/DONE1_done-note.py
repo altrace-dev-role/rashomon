@@ -13,7 +13,7 @@ R = "internal/recap/state.go"
 # The delivery: routed beside the preflight, and a prompt that names nothing
 # still carries it.
 m("DONE1 the delivery dropped", P,
-  "ok && done && !withheld(&ctx) {\n", "ok && false && !withheld(&ctx) {\n", "TestDONE1_")
+  "\tif done && !withheld(&ctx) {\n", "\tif false && !withheld(&ctx) {\n", "TestDONE1_")
 m("DONE1 a prompt naming nothing carries no note", P,
   "\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n", "\tif !named && !proj.lessons.Any() && p.owed.Seq <= 0 && !briefed && !graphed {\n", "TestDONE1_")
 m("DONE1 the note is a flag, not a note", D,
@@ -80,6 +80,6 @@ m("DONE-1s the digest reads the required gates alone", V,
   "\tadvisory := Advisory(v.Snap.Gates)\n\tfor i := range v.Snap.Gates {\n\t\tg := &v.Snap.Gates[i]\n\t\tif !TurnGate(*g, advisory) {\n",
   "\tfor i := range v.Snap.Gates {\n\t\tg := &v.Snap.Gates[i]\n\t\tif !g.Required || g.offTurn {\n", "TestDONE1s_")
 m("DONE1q an outranked note counts as delivered", T,
-  "\tif pp.unverified && note.AdditionalContext != \"\" && note.AdditionalContext == doneText() {\n", "\tif pp.unverified {\n", "TestDONE1q_")
+  "\tif pp.unverified && note.AdditionalContext != \"\" && note.AdditionalContext == pp.doneText {\n", "\tif pp.unverified {\n", "TestDONE1q_")
 m("DONE1 the done evidence not capped", R,
   "\tcapSessions(s.DoneEvidence, current)\n", "", "TestDONE1i_")

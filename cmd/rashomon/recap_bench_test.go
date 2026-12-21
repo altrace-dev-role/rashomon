@@ -268,10 +268,12 @@ func benchRecapPreflight(b *testing.B, stopped bool) {
 	} else {
 		benchCheckRecap(b, &stdout, &stderr, true, turn)
 	}
-	// The note lists only the path it names, so it is the user's flag (card
-	// RV1, item 4): rendered into systemMessage, nothing sent to the agent.
-	// The walk, the reads, the resolve, the render and the steer line are the
-	// same work a nudge does; only the field the note is printed in differs.
+	// The project holds a go.mod and no spec, so the session's first note
+	// names the inferred test command beside the path, which makes it the
+	// prompt's one note to the agent (card RV1, item 4): rendered into
+	// additionalContext, and quoted to the person in systemMessage as what
+	// the agent was told. The steer log is removed before each call, so every
+	// call is that first note and lists the gate again.
 	var out struct {
 		SystemMessage      string `json:"systemMessage"`
 		HookSpecificOutput struct {
@@ -279,9 +281,9 @@ func benchRecapPreflight(b *testing.B, stopped bool) {
 		} `json:"hookSpecificOutput"`
 	}
 	if err := json.Unmarshal(stdout.lastWrite(), &out); err != nil ||
-		out.HookSpecificOutput.AdditionalContext != "" ||
-		!strings.Contains(out.SystemMessage, "\npaths named: 'internal/verify/stop.go'") {
-		b.Fatalf("the catch-up printed no preflight flag: %s", stdout.lastWrite())
+		!strings.Contains(out.HookSpecificOutput.AdditionalContext, "\npaths named: 'internal/verify/stop.go'\ngates before done: 'go test' (inferred)") ||
+		!strings.Contains(out.SystemMessage, "rashomon told the agent: ") {
+		b.Fatalf("the catch-up sent the agent no preflight note: %s", stdout.lastWrite())
 	}
 }
 
