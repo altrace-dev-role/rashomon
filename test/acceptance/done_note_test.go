@@ -205,14 +205,16 @@ func TestDONE1e_NoVersionFloorAtThePrompt(t *testing.T) {
 // outranks task-preflight); the preflight is superseded and not counted as
 // given, so the next prompt carries it. The preflight lists a spec rule: a
 // note that lists only paths is the user's flag (card RV1, item 4), which
-// never competes for the agent's note.
+// never competes for the agent's note. The project holds a go.mod and its
+// spec declares no test gate, so the done note names the inferred test
+// command after its sentence.
 func TestDONE1f_TheNoteOutranksButDoesNotConsumeThePreflight(t *testing.T) {
 	e := newSteerEnv(t)
 	e.ruleProject()
 	e.flaggedStop(t)
 	res, out := e.prompt(e.cwd, "fix the nil check in "+pf1bPath, "prompt-2")
-	if res.exitCode != 0 || out.HookSpecificOutput.AdditionalContext != doneNote {
-		t.Fatalf("prompt-2: additionalContext = %q (exit %d), want the done note alone", out.HookSpecificOutput.AdditionalContext, res.exitCode)
+	if want := doneNote + " Gates before done: 'go test' (inferred)."; res.exitCode != 0 || out.HookSpecificOutput.AdditionalContext != want {
+		t.Fatalf("prompt-2: additionalContext = %q (exit %d), want the done note alone, naming the inferred gate", out.HookSpecificOutput.AdditionalContext, res.exitCode)
 	}
 	_, out = e.prompt(e.cwd, "fix the nil check in "+pf1bPath, "prompt-3")
 	if !strings.Contains(out.HookSpecificOutput.AdditionalContext, "'"+pf1bPath+"'") || strings.Contains(out.HookSpecificOutput.AdditionalContext, "previous turn") {

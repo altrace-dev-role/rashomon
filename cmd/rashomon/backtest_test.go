@@ -162,11 +162,12 @@ func TestP6_BacktestReproducesTheLiveFires(t *testing.T) {
 	}
 }
 
-// TestP6_BacktestArguments: an id outside the frozen pattern set, a missing
-// --sensor, and --help are refused.
+// TestP6_BacktestArguments: an id outside the frozen pattern set and a missing
+// --sensor are refused. `backtest --help` alone is not among them: run answers
+// it with backtest's entry before backtest is reached.
 func TestP6_BacktestArguments(t *testing.T) {
 	bodiesHere(t)
-	for _, args := range [][]string{{"--help"}, {"--sensor"}, {"--sensor", "no-such-pattern"}, {"--sensor", "a", "b"}} {
+	for _, args := range [][]string{{"--sensor"}, {"--sensor", "no-such-pattern"}, {"--sensor", "a", "b"}} {
 		var out, errOut bytes.Buffer
 		if code := run(append([]string{"backtest"}, args...), nil, &out, &errOut); code != 1 || out.Len() != 0 {
 			t.Errorf("backtest %v: exit %d, stdout %q; want refused", args, code, out.String())

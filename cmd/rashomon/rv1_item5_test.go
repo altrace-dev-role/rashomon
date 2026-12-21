@@ -121,7 +121,7 @@ func (e *rv5Env) gate() (verify.Recording, []string) {
 	}
 	p := recapPayload{SessionID: payload.Session, LastAssistantMessage: payload.FinalMessage,
 		Harness: harnessSignal{HookEventName: "UserPromptSubmit"}, OK: true, CWD: payload.CWD}
-	s, err := stopView(e.st, run, d, p, true, now)
+	s, err := stopView(e.st, run, d, p, true, now, nil)
 	if err != nil {
 		e.t.Fatal(err)
 	}

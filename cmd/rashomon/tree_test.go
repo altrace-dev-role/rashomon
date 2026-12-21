@@ -83,7 +83,7 @@ func TestPG6e_StopBindsTheTree(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := recapPayload{SessionID: "s", Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: cwd}
-		turn, err := stopView(st, run, d, p, false, now)
+		turn, err := stopView(st, run, d, p, false, now, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

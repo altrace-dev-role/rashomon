@@ -205,3 +205,51 @@ func TestStatus_AnUnreadablePauseFileIsUnknown(t *testing.T) {
 		t.Errorf("recording reads %q with an unreadable pause file, want unknown", got)
 	}
 }
+
+// TestStatus_AfterDetachRecordingIsOffNotActive: detach removes the entries and
+// keeps the store and everything in it, so a store is left that nothing records
+// into. The line a person reads after detach has to say that nothing is
+// recording; "active" there is the one answer that sends them away believing
+// the opposite.
+//
+// Break (to see this fail): make recordingWired return true, so a store alone
+// counts as recording again.
+func TestStatus_AfterDetachRecordingIsOffNotActive(t *testing.T) {
+	e := newEnv(t)
+	if res := e.watch(); res.exitCode != 0 {
+		t.Fatalf("watch: exit %d, stderr %q", res.exitCode, res.stderr)
+	}
+	if got := fieldLine(t, e.status().stdout, "recording"); got != "active" {
+		t.Fatalf("premise: recording reads %q after watch, want active", got)
+	}
+	if res := e.detach(); res.exitCode != 0 {
+		t.Fatalf("detach: exit %d, stderr %q", res.exitCode, res.stderr)
+	}
+
+	res := e.status()
+	if got := fieldLine(t, res.stdout, "recording"); !strings.HasPrefix(got, "off ") {
+		t.Errorf("recording reads %q after detach, want it to say off", got)
+	}
+	if !strings.Contains(res.stdout, "present: yes") {
+		t.Errorf("the store is gone after detach, which keeps it:\n%s", res.stdout)
+	}
+}
+
+// TestStatus_AnUnreadableSettingsFileIsUnknownNotOff: "off" is a claim that
+// nothing installed records here, made from the settings file. A file that
+// could not be read has made no such claim, and status prints "unreadable"
+// beside every entry of it, so the recording line says unknown too.
+//
+// Break (to see this fail): drop the settings.Load check from recordingWired.
+func TestStatus_AnUnreadableSettingsFileIsUnknownNotOff(t *testing.T) {
+	e := newEnv(t)
+	if res := e.watch(); res.exitCode != 0 {
+		t.Fatalf("watch: exit %d, stderr %q", res.exitCode, res.stderr)
+	}
+	if err := os.WriteFile(e.settingsPath(), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := fieldLine(t, e.status().stdout, "recording"); got != "unknown" {
+		t.Errorf("recording reads %q with an unreadable settings file, want unknown", got)
+	}
+}

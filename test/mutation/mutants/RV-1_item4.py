@@ -15,12 +15,12 @@ m("RV-1 item 4 every note is a nudge again", N,
   "TestRV1_4a_|TestRV1_4c_")
 m("RV-1 item 4 the graph brief routes ahead of the prompt's notes", P,
   "\tfound := promptFindings(in, proj.lessons, lines, run.LastSeq(), digest)\n"
-  "\tif f, ok := graphFinding(gb, keyGraph, run.LastSeq(), digest); graphed && ok {\n"
-  "\t\tfound = append(found, f)\n"
+  "\tif graphNote {\n"
+  "\t\tfound = append(found, graphFound)\n"
   "\t}\n",
   "\tvar found []steer.Finding\n"
-  "\tif f, ok := graphFinding(gb, keyGraph, run.LastSeq(), digest); graphed && ok {\n"
-  "\t\tfound = append(found, f)\n"
+  "\tif graphNote {\n"
+  "\t\tfound = append(found, graphFound)\n"
   "\t}\n"
   "\tfound = append(found, promptFindings(in, proj.lessons, lines, run.LastSeq(), digest)...)\n",
   "TestRV1_4b_")

@@ -183,8 +183,17 @@ func TestRP1c_SummaryOffSilencesTheClauseNotTheDoneFlag(t *testing.T) {
 	if res := e.run("", nil, "summary", "on"); res.stdout != "summary: on\n" {
 		t.Errorf("summary on printed %q", res.stdout)
 	}
-	if res := e.run("", nil, "summary", "--help"); res.exitCode == 0 {
-		t.Errorf("summary --help exited 0, want a refusal like every verb")
+	// A help request is answered before summary is reached, so it can set
+	// nothing: the entry prints, the exit is 0, and config.json is as it was.
+	config := filepath.Join(e.home, "config.json")
+	before, beforeErr := os.ReadFile(config)
+	res := e.run("", nil, "summary", "--help")
+	if res.exitCode != 0 || res.stderr != "" || !strings.HasPrefix(res.stdout, "  rashomon summary [on|off]") {
+		t.Errorf("summary --help: exit %d, stdout %q, stderr %q; want exit 0 and the summary entry of the usage screen", res.exitCode, res.stdout, res.stderr)
+	}
+	after, afterErr := os.ReadFile(config)
+	if (beforeErr == nil) != (afterErr == nil) || string(before) != string(after) {
+		t.Errorf("summary --help changed %s: before %q, after %q", config, before, after)
 	}
 }
 

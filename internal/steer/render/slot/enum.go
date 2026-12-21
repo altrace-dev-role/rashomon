@@ -20,6 +20,8 @@ const (
 	EnumGateKinds EnumTable = iota + 1
 	// EnumTrust is the trust word a preflight item prints beside its id:
 	// never "untrusted", whose rules a note counts and does not name.
+	// "inferred" is no spec's trust: it marks the test command read from the
+	// project's files, which no person declared (verify.SourceInferred).
 	EnumTrust
 	// EnumEvidenceKinds is spec.EvidenceKinds, in its order.
 	EnumEvidenceKinds
@@ -44,7 +46,7 @@ const (
 // declaration; TestSTR11c holds that by AST.
 var enumTables = map[EnumTable][]string{
 	EnumGateKinds:      {"test, build or lint"},
-	EnumTrust:          {"trusted", "managed", "builtin"},
+	EnumTrust:          {"trusted", "managed", "builtin", "inferred"},
 	EnumEvidenceKinds:  {"real_data_run", "hostile_input_run", "cross_check", "judgment_disclosed", "mechanism_stated"},
 	EnumEvidenceSource: {"task file", "inferred from the request"},
 	EnumPreflightUnknown: {

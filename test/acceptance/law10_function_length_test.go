@@ -65,8 +65,10 @@ var overLimit = map[string]int{
 // FindPlugin's settings layers, merged onto that: main.go 884 to 875 and
 // watch.go 530 to 526, their own reads of the user settings gone
 // (pluginLocations is in pluginlocations.go).
+// firstScreens, merged onto that: main.go 875 to 874, run's bare-command
+// screen and the answer to `COMMAND --help` now one call into firststep.go.
 var filesOverLimit = map[string]int{
-	"cmd/rashomon/main.go":    875,
+	"cmd/rashomon/main.go":    874,
 	"internal/store/store.go": 547,
 	"cmd/rashomon/watch.go":   526,
 }

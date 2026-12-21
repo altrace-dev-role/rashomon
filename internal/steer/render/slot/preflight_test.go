@@ -145,11 +145,12 @@ func TestPF1s_EnumListIsClosedAndSaysNone(t *testing.T) {
 }
 
 // TestPF1s_PreflightTablesHoldTheirValues pins the four preflight tables'
-// literal values: trust words a note may print (never "untrusted"), the
-// evidence kinds, where they came from, and the unknown phrases.
+// literal values: trust words a note may print (never "untrusted"; "inferred"
+// is the mark of the test command read from the project's files, no spec's
+// trust), the evidence kinds, where they came from, and the unknown phrases.
 func TestPF1s_PreflightTablesHoldTheirValues(t *testing.T) {
 	want := map[EnumTable][]string{
-		EnumTrust:          {"trusted", "managed", "builtin"},
+		EnumTrust:          {"trusted", "managed", "builtin", "inferred"},
 		EnumEvidenceKinds:  {"real_data_run", "hostile_input_run", "cross_check", "judgment_disclosed", "mechanism_stated"},
 		EnumEvidenceSource: {"task file", "inferred from the request"},
 		EnumPreflightUnknown: {

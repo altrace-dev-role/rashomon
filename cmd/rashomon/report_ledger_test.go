@@ -144,7 +144,7 @@ func (f *lwFixture) stopIn(session string) verify.StopView {
 		f.t.Fatal(err)
 	}
 	p := recapPayload{SessionID: session, Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: f.cwd}
-	turn, err := stopView(f.st, run, d, p, false, f.now)
+	turn, err := stopView(f.st, run, d, p, false, f.now, nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -657,7 +657,7 @@ func TestStop_TurnRowsLeaveTheHookBytesUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := recapPayload{SessionID: "s", Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: f.cwd}
-	s, err := stopView(f.st, run, d, p, false, f.now)
+	s, err := stopView(f.st, run, d, p, false, f.now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

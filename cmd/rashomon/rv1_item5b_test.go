@@ -146,7 +146,7 @@ func (e *rv5Env) view(event string, pending bool) stopTurn {
 	}
 	p := recapPayload{SessionID: payload.Session, LastAssistantMessage: payload.FinalMessage,
 		Harness: harnessSignal{HookEventName: event}, OK: true, CWD: payload.CWD}
-	s, err := stopView(e.st, run, d, p, pending, now)
+	s, err := stopView(e.st, run, d, p, pending, now, nil)
 	if err != nil {
 		e.t.Fatal(err)
 	}

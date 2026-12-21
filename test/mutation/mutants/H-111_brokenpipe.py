@@ -30,8 +30,8 @@ m("H-111 recap does not ignore SIGPIPE", "cmd/rashomon/recap_turn.go",
   "\tfault.Inject(fault.PointRecapStart)\n",
   "TestH111_AnEntryWhoseReaderIsGoneStillExitsZero/^recap$")
 m("H-111 every command ignores SIGPIPE", "cmd/rashomon/main.go",
-  "func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {\n\tif len(args) == 0 {",
-  "func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {\n\thook.IgnoreBrokenPipe()\n\tif len(args) == 0 {",
+  "\tif code, done := firstScreens(args, stdout, stderr); done {\n",
+  "\thook.IgnoreBrokenPipe()\n\tif code, done := firstScreens(args, stdout, stderr); done {\n",
   "TestH111_ACommandAPersonTypesKeepsTheDefault")
 # Ignoring SIGPIPE rather than handling it survives exec, so a process a hook
 # starts could not be ended by a closed pipe.
