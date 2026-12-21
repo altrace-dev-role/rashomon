@@ -295,7 +295,7 @@ func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if pending && !unchecked {
 		return printTurn(st, stdout, note, client, "", notes)
 	}
-	stop, serr := stopView(st, run, d, payload, pending, now)
+	stop, serr := stopView(st, run, d, payload, pending, now, &pp.manifests)
 	if serr != nil {
 		// Route logged the note as delivered above: print it before the
 		// error returns, or it never reaches the model and the next prompt

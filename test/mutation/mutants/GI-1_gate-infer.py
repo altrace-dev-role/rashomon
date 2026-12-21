@@ -85,7 +85,20 @@ m("GI-1 the index's test family is not seen", C,
 m("GI-1 the replay builds what the checkpoint never had", C,
   "\tif !g.Pending {\n\t\treturn nil, false\n", "\tif false {\n\t\treturn nil, false\n", "TestGI1c_")
 m("GI-1 the Stop is not wired", R,
-  "\tin.Inferred = inferredGate(key, sp, idx)\n", "", "TestGI1a_")
+  "\tin.Inferred = inferredGateFrom(key, sp, idx, read)\n", "", "TestGI1a_")
+# One read of the project's manifests per call: the prompt's note hands its
+# read to the Stop view (manifestRead).
+m("GI-1 a read handed in is made again", C,
+  "\tif read != nil && read.root == root {\n", "\tif false {\n", "TestInferredGate_AReadHandedInIsNotMadeAgain")
+m("GI-1 a read is used whatever its root", C,
+  "\tif read != nil && read.root == root {\n", "\tif read != nil && read.root != \"\" {\n",
+  "TestInferredGate_AReadHandedInIsNotMadeAgain")
+m("GI-1 the name keeps its read to itself", N,
+  "\tg := inferredGateFrom(root, sp, nil, read)\n", "\tg := inferredGateFrom(root, sp, nil, nil)\n",
+  "TestInferredGate_TheStopViewJudgesTheReadThePromptMade")
+m("GI-1 the Stop view reads the manifests again", R,
+  "\tin.Inferred = inferredGateFrom(key, sp, idx, read)\n", "\tin.Inferred = inferredGateFrom(key, sp, idx, nil)\n",
+  "TestInferredGate_TheStopViewJudgesTheReadThePromptMade")
 m("GI-1 the replay is not wired", L,
   "\t\tin.Inferred = inf\n", "", "TestGI1l_")
 

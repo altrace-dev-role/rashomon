@@ -19,10 +19,42 @@ import (
 // clears where the project's passed file names a pass (clearPassed). nil
 // for none, or with no root.
 func inferredGate(root string, sp *spec.Compiled, idx *verify.ProjectIndex) *verify.InferredGate {
+	return inferredGateFrom(root, sp, idx, nil)
+}
+
+// manifestRead is one read of a project's test command from its own files
+// (gateinfer.Infer) and the root it was made at. A prompt's note makes it
+// (inferredName) and the Stop view of the same call is handed it (stopView),
+// so a call that speaks both reads the manifests once. It is an argument, in
+// memory for the one call: nothing keeps it and nothing writes it. The gates
+// built from one read share its Argv, which nothing writes. The zero value
+// is no read.
+type manifestRead struct {
+	root string
+	in   gateinfer.Inferred
+	ok   bool
+}
+
+// inferredGateFrom is inferredGate over read: where read was made at root the
+// gate is built from it and no file is read; otherwise the files are read
+// and, with a read to fill, the read is left there for the next caller. The
+// spec's word and idx are this caller's own either way, so a spec's test gate
+// still wins over a read handed in, and Learned is never taken from an
+// earlier gate. A nil read is inferredGate.
+func inferredGateFrom(root string, sp *spec.Compiled, idx *verify.ProjectIndex, read *manifestRead) *verify.InferredGate {
 	if root == "" || sp != nil && slices.ContainsFunc(sp.Gates, func(d spec.Declared) bool { return d.Gate.Kind == "test" }) {
 		return nil
 	}
-	in, ok := gateinfer.Infer(root, index.Wire().TestNames()...)
+	var in gateinfer.Inferred
+	var ok bool
+	if read != nil && read.root == root {
+		in, ok = read.in, read.ok
+	} else {
+		in, ok = gateinfer.Infer(root, index.Wire().TestNames()...)
+		if read != nil {
+			*read = manifestRead{root: root, in: in, ok: ok}
+		}
+	}
 	if !ok {
 		return nil
 	}

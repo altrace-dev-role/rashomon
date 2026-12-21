@@ -85,7 +85,7 @@ func (x *vrFx) stopNamed(session, prompt string) (verify.StopView, string) {
 		x.t.Fatal(err)
 	}
 	p := recapPayload{SessionID: session, Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: x.cwd, StopPromptID: prompt}
-	turn, err := stopView(x.st, run, d, p, false, x.now)
+	turn, err := stopView(x.st, run, d, p, false, x.now, nil)
 	if err != nil {
 		x.t.Fatal(err)
 	}

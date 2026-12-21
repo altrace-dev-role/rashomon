@@ -56,9 +56,11 @@ func owedGate(v verify.StopView, inf *verify.InferredGate) recap.Owed {
 // no root, no key or no gate; for a command no runner row names; and for a CI
 // line that runs its command in a directory the file names (Dir), since the
 // directory is the project's word, and the row run at the root is at another
-// location and would not bind the gate.
-func inferredName(root string, sp *spec.Compiled, key []byte) string {
-	g := inferredGate(root, sp, nil)
+// location and would not bind the gate. The read of the project's files it
+// makes is left in read, for the Stop view of the same call (manifestRead),
+// and a read already there for root is not made again.
+func inferredName(root string, sp *spec.Compiled, key []byte, read *manifestRead) string {
+	g := inferredGateFrom(root, sp, nil, read)
 	if g == nil || g.Dir != "" {
 		return ""
 	}

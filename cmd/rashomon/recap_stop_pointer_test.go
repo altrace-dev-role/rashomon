@@ -52,7 +52,7 @@ func stopOnce(t *testing.T, root string, now time.Time) *store.Store {
 	}
 	p := recapPayload{SessionID: payload.Session, LastAssistantMessage: payload.FinalMessage,
 		Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: payload.CWD}
-	if _, err := stopView(st, run, d, p, false, now); err != nil {
+	if _, err := stopView(st, run, d, p, false, now, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Flush(); err != nil {

@@ -46,6 +46,10 @@ type pendingPayload struct {
 	// owed is what the session's last turn end owes this prompt
 	// (recap.Turn), which preflightNote routes beside its note.
 	owed recap.Owed
+	// manifests is the read of the project's test command preflightNote made
+	// for its note (inferredName), which recapTurn hands the Stop view of the
+	// same call (manifestRead); the zero value where the note read none.
+	manifests manifestRead
 	// indexOverCap is set by preflightNote when the graph brief found the
 	// repository index over its size cap (graphBriefWith), for the turn's
 	// once-per-session notice (promptTurnNotes).
@@ -173,7 +177,7 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 		// note with no brief beside it lists it.
 		inferred := ""
 		if !graphNote {
-			inferred = inferredName(proj.key, sp, st.Key())
+			inferred = inferredName(proj.key, sp, st.Key(), &p.manifests)
 		}
 		resolved := intent.Resolve(p.Prompt, p.PromptCut, intent.Project{Root: root, Cwd: cwd, Spec: sp, Index: idx, NowMS: env.Now.UnixMilli(),
 			Symbols: promptSymbols(root), Inferred: inferred})
@@ -205,7 +209,7 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 	if done && !withheld(&ctx) {
 		// The done note names the project's gates before done, as a request's
 		// note lists them, the inferred test command among them.
-		gates := intent.DoneGates(intent.Project{Spec: sp, Inferred: inferredName(proj.key, sp, st.Key())})
+		gates := intent.DoneGates(intent.Project{Spec: sp, Inferred: inferredName(proj.key, sp, st.Key(), &p.manifests)})
 		if f, ok := doneNaming(run.LastSeq(), gates); ok {
 			found = append(found, f)
 			p.doneText = f.Message.Text()

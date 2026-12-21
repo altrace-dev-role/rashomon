@@ -72,7 +72,12 @@ type stopTurn struct {
 // error is returned, and recapTurn prints nothing. An index read or write
 // error is not: the index is bookkeeping, and the prior a missing one falls
 // back to, every learned gate required, is the safe side (D74).
-func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload, pending bool, now time.Time) (stopTurn, error) {
+//
+// read is the read of the project's test command the call's prompt note
+// made, where it made one (manifestRead): the view builds its inferred gate
+// from it where it judges the same root, and reads the files itself
+// otherwise, as with nil.
+func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload, pending bool, now time.Time, read *manifestRead) (stopTurn, error) {
 	event := p.Harness.HookEventName
 	writes := event == install.EventStop || event == install.EventStopFailure
 	if run == nil || !writes && !pending {
@@ -125,7 +130,7 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 	}
 	projectDir, managedDir := specDirs()
 	sp := hook.DiscoverSpec(p.CWD, projectDir, managedDir, hook.TrustRoot(run, st.Root(), seq))
-	in.Inferred = inferredGate(key, sp, idx)
+	in.Inferred = inferredGateFrom(key, sp, idx, read)
 	clearPassed(in.Inferred, st.Root(), key)
 	// Read before clearBeside: a gate read from the names of the project's
 	// files with no pass recorded. Its first pass writes the passed file
