@@ -242,6 +242,22 @@ func clampReason(ctx *Context, direct bool) *SuppressedBy {
 	return nil
 }
 
+// continuesAtStop reports the one stop decide keeps at its level: a finding
+// whose form is stop_continue, at a Stop, on a call whose caller asked for it
+// (Context.ContinueAtStop). Its text is the Stop's continue
+// (Output.StopContinue), which Claude Code hands the agent as it keeps the
+// turn going. A stop on any other event, of any other form, or on a call that
+// did not ask is a note, as before.
+func continuesAtStop(ctx *Context, f Finding) bool {
+	return ctx.ContinueAtStop && ctx.Event == EventStop && f.StopForm == StopFormStopContinue
+}
+
+// toAgent reports the levels whose text the agent is sent: a note, and the
+// one stop decide keeps (continuesAtStop).
+func toAgent(l Level) bool {
+	return l == LevelNudge || l == LevelStop
+}
+
 // plan is one admitted finding's decision while decide makes it.
 type plan struct {
 	f     Finding
@@ -268,14 +284,16 @@ func (p *plan) suppress(r SuppressedBy) {
 }
 
 // holdoutEligible is the field holdout's eligible set (card 2.5 R3; tech
-// 5.2.4 E): a note charge delivered, which is the call's one note. Every flag
-// is ineligible, whether its finding is one, a clamp made it one
-// (clampReason: steering off, no consent, no prompt, an active Stop hook) or
-// its event has no model channel (ruleFlagOnly: Stop, PostModelSwitch); no
-// stop form reaches decide, LevelStop being a nudge here (STR-20) and
-// StopContinue never set; and a line that did not print has nothing to hold.
+// 5.2.4 E): a note charge delivered, which is the call's one note, or the
+// one stop decide keeps (continuesAtStop), whose text reaches the agent as a
+// note's does and continues the turn besides, so a held-out session is not
+// continued. Every flag is ineligible, whether its finding is one, a clamp
+// made it one (clampReason: steering off, no consent, no prompt, an active
+// Stop hook) or its event has no model channel (ruleFlagOnly: Stop,
+// PostModelSwitch); every other stop is a nudge here (STR-20); and a line
+// that did not print has nothing to hold.
 func holdoutEligible(p *plan) bool {
-	return p.state == LineStateDelivered && p.level == LevelNudge
+	return p.state == LineStateDelivered && toAgent(p.level)
 }
 
 // holdOut keeps the note from both sides: the model gets nothing, and the
@@ -311,13 +329,13 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 		if level == LevelOff {
 			continue // dropped: no line, no charge (step 5)
 		}
-		if level == LevelStop {
-			level = LevelNudge // stop needs a project stop setting, and no config exists (STR-20)
+		if level == LevelStop && !continuesAtStop(ctx, f) {
+			level = LevelNudge // every other stop needs a project stop setting, and no config exists (STR-20)
 		}
 		level = heldLevel(ctx, f, level) // after the stop clamp, so a held stop is a flag too
 		p := plan{f: f, key: findingKey{string(f.Pattern), string(f.Kind), f.Key}, level: level, decide: true,
 			direct: ownChannel(f.Pattern, ctx.Event)}
-		if p.level == LevelNudge {
+		if toAgent(p.level) {
 			if by := clampReason(ctx, p.direct); by != nil {
 				p.level, p.by = LevelFlag, by
 			}
@@ -339,13 +357,13 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 			p.suppress(SuppressedByRenderRefused)
 		case p.level == LevelNudge && !ContextAllowed(string(ctx.Event), c):
 			p.suppress(SuppressedByUnverifiedChannel)
-		case p.level == LevelNudge && attendance == AttendanceUnattended:
+		case toAgent(p.level) && attendance == AttendanceUnattended:
 			p.suppress(SuppressedByNoMirror) // ED-9: the mirror has no reader (D51)
 		}
 		claimed[p.key] = true
 		if p.decide {
 			var refused *SuppressedBy
-			if p.level == LevelNudge {
+			if toAgent(p.level) {
 				p.model, p.user, refused = noteTexts(f.Message.Text(), f.Message.Aside(), briefing(f.Pattern))
 			} else {
 				p.user, refused = flagText(f.Message.Text(), f.Message.Aside())
@@ -371,6 +389,8 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 	}
 	var out Output
 	switch {
+	case note >= 0 && plans[note].level == LevelStop:
+		out = Output{StopContinue: plans[note].model, SystemMessage: plans[note].user}
 	case note >= 0:
 		out = Output{AdditionalContext: plans[note].model, SystemMessage: plans[note].user}
 	case flag >= 0:
@@ -426,7 +446,7 @@ func charge(plans []plan, have counts) (note, flag int) {
 	note, flag = -1, -1
 	for i := range plans {
 		p := &plans[i]
-		if !p.decide || p.level != LevelNudge {
+		if !p.decide || !toAgent(p.level) {
 			continue
 		}
 		n, repeat := have.spent(p.f.AfterSeq, string(p.f.Pattern))
