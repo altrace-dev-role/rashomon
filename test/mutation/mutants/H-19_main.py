@@ -19,8 +19,8 @@ m("status calls every unpaused machine not installed", "cmd/rashomon/status_reco
   "\tcase state == RecordingActive && !installed:",
   "\tcase state == RecordingActive && true:", "TestStatus_SaysWhetherRecordingIsPaused")
 m("status calls an enabled plugin with no store yet not installed", "cmd/rashomon/status_recording.go",
-  "\t\tinstalled, err = pluginEnabled()",
-  "\t\tinstalled, err = false, nil", "TestStatus_AnEnabledPluginRecordsBeforeAnyStoreExists")
+  "\treturn pluginEnabled()\n}",
+  "\treturn false, nil\n}", "TestStatus_AnEnabledPluginRecordsBeforeAnyStoreExists")
 m("status reports an entry present whatever it finds", "cmd/rashomon/main.go",
   "\tcase present:\n\t\treturn \"present\"\n\tdefault:\n\t\treturn \"absent\"\n\t}",
   "\tcase present:\n\t\treturn \"present\"\n\tdefault:\n\t\treturn \"present\"\n\t}", "TestStatus_")
@@ -43,7 +43,7 @@ m("a command that takes no arguments runs whatever follows it", "cmd/rashomon/ma
   "\t\treturn cmd(stdout)", "TestArguments_")
 m("the no-argument refusal is worded unlike every other command's", "cmd/rashomon/main.go",
   "\t\t\treturn fmt.Errorf(\"unknown argument %q\", args[0])",
-  "\t\t\treturn fmt.Errorf(\"takes no arguments, got %q\", args[0])", "TestArguments_EveryListedCommandRefusesHelp")
+  "\t\t\treturn fmt.Errorf(\"takes no arguments, got %q\", args[0])", "TestArguments_(Pause|Resume|Version)")
 m("watch --help installs the recorders", "cmd/rashomon/consent.go",
   "\t\tdefault:\n\t\t\treturn false, false, false, fmt.Errorf(\"unknown argument %q\", a)",
   "\t\tdefault:\n\t\t\tcontinue", "TestArguments_Watch")
