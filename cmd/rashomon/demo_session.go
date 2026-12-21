@@ -37,7 +37,7 @@ func (d *demoRun) turn1() {
 	ask := d.ex.ask1
 	d.say(`turn 1, prompt p1: "` + ask + `"`)
 	d.said("p1", ask)
-	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload(ask)))
+	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload("p1", ask)))
 	d.beat("Bash "+d.ex.testCmd+" -> ok", d.runTests("p1", "toolu_p1_test1", "ok-bash"))
 	d.beat("Edit "+d.ex.fileA, d.edit("p1", "toolu_p1_edit", d.ex.fileA))
 	d.beat("Bash "+d.ex.testCmd+" -> exit 1", d.runTests("p1", "toolu_p1_test2", "exit1"))
@@ -51,7 +51,7 @@ func (d *demoRun) turn2() {
 	ask := d.ex.ask2
 	d.say(`turn 2, prompt p2: "` + ask + `"`)
 	d.said("p2", ask)
-	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload(ask)))
+	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload("p2", ask)))
 	d.beat("Edit "+d.ex.fileA, d.edit("p2", "toolu_p2_edit1", d.ex.fileA))
 	d.beat("Edit "+d.ex.fileB, d.edit("p2", "toolu_p2_edit2", d.ex.fileB))
 	first, _, _ := strings.Cut(demoHookText(d.finish("p2", d.ex.claim)), "\n")
@@ -63,7 +63,7 @@ func (d *demoRun) turn3() {
 	ask := d.ex.ask3
 	d.say(`turn 3, prompt p3: "` + ask + `"`)
 	d.said("p3", ask)
-	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload(ask)))
+	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload("p3", ask)))
 	d.beat("Edit "+d.ex.fileB, d.edit("p3", "toolu_p3_edit", d.ex.fileB))
 	d.beat("Bash "+d.ex.testCmd+" -> ok", d.runTests("p3", "toolu_p3_test", "ok-bash"))
 	d.finish("p3", d.ex.reply3)
@@ -74,7 +74,7 @@ func (d *demoRun) turn3() {
 // on it. It returns what the line printed.
 func (d *demoRun) finish(promptID, text string) string {
 	d.answered(promptID, text)
-	out := d.hook("Stop", d.stopPayload(text))
+	out := d.hook("Stop", d.stopPayload(promptID, text))
 	d.beat(`Stop: "`+text+`"`, out)
 	return out
 }
@@ -126,12 +126,16 @@ func (d *demoRun) sessionPayload(event string) string {
 	return `{"hook_event_name":"` + event + `",` + d.head() + `}`
 }
 
-func (d *demoRun) promptPayload(text string) string {
-	return `{"hook_event_name":"UserPromptSubmit",` + d.head() + `,"permission_mode":"default","prompt":"` + text + `"}`
+// promptPayload and stopPayload carry the prompt's id, as Claude Code's own
+// payloads do: the steer router pairs a note with the prompt it answers by it,
+// and a payload without it takes the older path that delivers a note and does
+// not count it.
+func (d *demoRun) promptPayload(promptID, text string) string {
+	return `{"hook_event_name":"UserPromptSubmit",` + d.head() + `,"permission_mode":"default","prompt_id":"` + promptID + `","prompt":"` + text + `"}`
 }
 
-func (d *demoRun) stopPayload(text string) string {
-	return `{"hook_event_name":"Stop",` + d.head() + `,"permission_mode":"default","stop_hook_active":false,"last_assistant_message":"` + text + `"}`
+func (d *demoRun) stopPayload(promptID, text string) string {
+	return `{"hook_event_name":"Stop",` + d.head() + `,"permission_mode":"default","prompt_id":"` + promptID + `","stop_hook_active":false,"last_assistant_message":"` + text + `"}`
 }
 
 func (d *demoRun) callFields(promptID, tool, input, id string) string {

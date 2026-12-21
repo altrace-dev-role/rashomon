@@ -242,3 +242,27 @@ func TestDEMO2_EveryCommandItPrintsRunsAsTyped(t *testing.T) {
 		}
 	}
 }
+
+// TestDEMO2_DoneNoteIsDelivered: the session tells the agent twice, at the
+// regression in turn 1 and at the next prompt after the claim of done in turn
+// 3, and the screen counts both. Claude Code puts a prompt_id on every prompt
+// and Stop payload and the router counts a note against it; a payload without
+// one delivers its note and counts none, which made the recorded session say
+// "1 note given" when the agent had been told two things.
+func TestDEMO2_DoneNoteIsDelivered(t *testing.T) {
+	full := demoFull(t)
+	var counted []string
+	for _, line := range strings.Split(full, "\n") {
+		if strings.Contains(line, "note") {
+			counted = append(counted, line)
+		}
+	}
+	for _, want := range []string{
+		"AutoSteer: 2 notes given;",
+		"notes delivered by pattern: 1 regression location, 1 record check",
+	} {
+		if !strings.Contains(full, want) {
+			t.Errorf("rashomon demo --full has no %q; the lines that count notes:\n%s", want, strings.Join(counted, "\n"))
+		}
+	}
+}
