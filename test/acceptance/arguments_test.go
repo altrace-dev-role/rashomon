@@ -11,12 +11,16 @@ package acceptance
 // an argument they did not know with "unknown argument" and exit 1, and these
 // now answer the same way.
 //
-// --help is not special. No command the README's short table, the full table
-// in docs/REFERENCE.md or the usage screen lists takes it in this release;
-// `rashomon --help` is where the usage lives, and the README says so.
-// TestArguments_EveryListedCommandRefusesHelp holds that sentence to the two
-// tables and the usage screen themselves, so a command added to any of them
-// inherits the rule.
+// No command takes --help as an argument. `rashomon COMMAND --help` and
+// `-h` are answered before the command is reached, with that command's own
+// entry of the usage screen, so the command never receives the flag and cannot
+// act on it however it parses its arguments. A command with no entry on the
+// usage screen, and learn, which keeps its own arguments, still refuse it.
+// TestArguments_EveryListedCommandAnswersHelp holds that to the README's short
+// table, the full table in docs/REFERENCE.md and the usage screen themselves,
+// so a command added to any of them inherits the rule, and shows the answer
+// writes nothing: on a clean machine, where a missing settings file stays
+// missing, and on a watched one.
 
 import (
 	"bytes"
@@ -31,10 +35,10 @@ import (
 	"testing"
 )
 
-// strayArguments are what each command is tried with: the help request in
-// both spellings a person types first, and arguments nobody defined, shaped
-// like a flag and not.
-var strayArguments = [][]string{{"--help"}, {"-h"}, {"--not-a-flag"}, {"now"}}
+// strayArguments are what each command is tried with: arguments nobody
+// defined, shaped like a flag and not. The help request is not among them: it
+// is answered, not refused (TestArguments_EveryListedCommandAnswersHelp).
+var strayArguments = [][]string{{"--not-a-flag"}, {"now"}}
 
 // refusesStrayArguments runs cmd once per stray argument on the machine e
 // already is, and fails unless every run exits 1, names the argument it
@@ -217,17 +221,79 @@ func listedCommands(t *testing.T) []string {
 	return out
 }
 
-// TestArguments_EveryListedCommandRefusesHelp holds the README's sentence --
-// no command takes --help in this release, each refuses it like any argument
-// it does not know -- to every command the README, the reference file or the
-// usage screen lists.
-func TestArguments_EveryListedCommandRefusesHelp(t *testing.T) {
+// usageScreenCommands is the commands the usage screen offers a person, read
+// from `rashomon --help` itself.
+func usageScreenCommands(t *testing.T) map[string]bool {
+	t.Helper()
+	res := newEnv(t).run("", nil, "--help")
+	if res.exitCode != 0 {
+		t.Fatalf("rashomon --help: exit %d, stderr %q", res.exitCode, res.stderr)
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(res.stdout, "\n") {
+		if strings.HasPrefix(line, "invoked by Claude Code") {
+			break
+		}
+		if m := usageCommand.FindStringSubmatch(line); m != nil {
+			seen[m[1]] = true
+		}
+	}
+	return seen
+}
+
+// answersHelp runs `cmd help` on the machine e already is and fails unless it
+// exits 0, prints that command's entry of the usage screen and no other's,
+// says nothing on stderr, and leaves the store and the settings file exactly
+// as they were. A settings file that was missing must still be missing: the
+// bug this guards wrote one.
+func answersHelp(t *testing.T, e *env, cmd, help string) {
+	t.Helper()
+	storeBefore, settingsBefore := walkStore(t, e.home), e.settingsBytes()
+
+	res := e.run("", nil, cmd, help)
+
+	if res.exitCode != 0 {
+		t.Errorf("rashomon %s %s: exit %d, want 0 (stderr %q)", cmd, help, res.exitCode, res.stderr)
+	}
+	if res.stderr != "" {
+		t.Errorf("rashomon %s %s: stderr %q, want nothing", cmd, help, res.stderr)
+	}
+	if !strings.HasPrefix(res.stdout, "  rashomon "+cmd+" ") {
+		t.Errorf("rashomon %s %s: stdout does not open with the %s entry of the usage screen:\n%s", cmd, help, cmd, res.stdout)
+	}
+	for _, line := range strings.Split(res.stdout, "\n") {
+		if m := usageCommand.FindStringSubmatch(line); m != nil && m[1] != cmd {
+			t.Errorf("rashomon %s %s printed another command's entry: %q", cmd, help, line)
+		}
+	}
+	if !strings.HasSuffix(res.stdout, "\nrashomon --help lists every command.\n") {
+		t.Errorf("rashomon %s %s: stdout does not end by saying where the rest is:\n%s", cmd, help, res.stdout)
+	}
+	if !reflect.DeepEqual(walkStore(t, e.home), storeBefore) {
+		t.Errorf("rashomon %s %s changed the store", cmd, help)
+	}
+	settingsAfter := e.settingsBytes()
+	if (settingsAfter == nil) != (settingsBefore == nil) || !bytes.Equal(settingsAfter, settingsBefore) {
+		t.Errorf("rashomon %s %s changed %s: before %q, after %q", cmd, help, e.settingsPath(), settingsBefore, settingsAfter)
+	}
+}
+
+// TestArguments_EveryListedCommandAnswersHelp holds the answer to every
+// command the usage screen lists: `rashomon COMMAND --help` and `-h` print the
+// command's entry, exit 0 and write nothing. It runs on a clean machine, where
+// `watch --help` would have written a settings file and a store, and on a
+// watched one, where `pause --help` would have paused recording. A command the
+// README's short table or the full table in docs/REFERENCE.md lists that the
+// usage screen does not, and learn, keep refusing the flag like any argument
+// they do not know.
+func TestArguments_EveryListedCommandAnswersHelp(t *testing.T) {
 	cmds := listedCommands(t)
+	onScreen := usageScreenCommands(t)
 	// The read first, both ways: a parse that found nothing would make every
 	// assertion below pass, and one that reached the hook-invoked section
-	// would demand an exit 1 those entries must never give.
+	// would demand an answer those entries must never give.
 	for _, want := range []string{"watch", "detach", "pause", "resume", "status", "report", "digest", "spend", "forget", "version"} {
-		if !slices.Contains(cmds, want) {
+		if !slices.Contains(cmds, want) || !onScreen[want] {
 			t.Errorf("the README and reference tables and the usage screen no longer list %q (read %v), so this test no longer covers it", want, cmds)
 		}
 	}
@@ -236,11 +302,19 @@ func TestArguments_EveryListedCommandRefusesHelp(t *testing.T) {
 			t.Errorf("listed commands include %q, which is not offered to a person (read %v)", never, cmds)
 		}
 	}
+	if !slices.Contains(cmds, "learn") {
+		t.Errorf("learn is no longer listed (read %v), so the row that keeps it refusing no longer runs", cmds)
+	}
 
 	for _, cmd := range cmds {
+		answered := onScreen[cmd] && cmd != "learn"
 		for _, help := range []string{"--help", "-h"} {
 			t.Run(cmd+" "+help, func(t *testing.T) {
 				e := newEnv(t)
+				if answered {
+					answersHelp(t, e, cmd, help)
+					return
+				}
 				res := e.run("", nil, cmd, help)
 				if res.exitCode != 1 || res.stdout != "" {
 					t.Errorf("rashomon %s %s: exit %d, stdout %q; want exit 1 and nothing on stdout", cmd, help, res.exitCode, res.stdout)
@@ -248,6 +322,15 @@ func TestArguments_EveryListedCommandRefusesHelp(t *testing.T) {
 				if want := "rashomon: unknown argument " + strconv.Quote(help) + "\n"; res.stderr != want {
 					t.Errorf("rashomon %s %s: stderr %q, want %q", cmd, help, res.stderr, want)
 				}
+			})
+		}
+		if answered {
+			t.Run(cmd+" --help on a watched machine", func(t *testing.T) {
+				e := newEnv(t)
+				if res := e.watch(); res.exitCode != 0 {
+					t.Fatalf("watch: exit %d, stderr %q", res.exitCode, res.stderr)
+				}
+				answersHelp(t, e, cmd, "--help")
 			})
 		}
 	}

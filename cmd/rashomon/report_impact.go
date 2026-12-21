@@ -42,7 +42,10 @@ func lastSession() (string, error) {
 	case err != nil:
 		return "", err
 	case !ok:
-		return "", errors.New("--session last: no session of this project holds a checkpoint; name one with --session <id>")
+		return "", errors.New("--session last: no session of this project holds a checkpoint; " +
+			"a session leaves one when a turn ends after it ran a tool, and none has here. " +
+			"Run one that uses a tool, name a session with --session <id>, " +
+			"or run rashomon report with no flag for the newest session's full text")
 	}
 	return id, nil
 }

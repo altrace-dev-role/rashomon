@@ -122,8 +122,10 @@ func TestSH2c_RefusedWithoutConsentWritesNothing(t *testing.T) {
 }
 
 // TestSH2d_RefusedWithoutOut: share takes one verb and one unit and requires
-// --out with a value; anything else, --help included, is refused as an
-// argument it does not know, and nothing is printed or written.
+// --out with a value; anything else is refused as an argument it does not
+// know, and nothing is printed or written. `share --help` alone is not among
+// them: run answers it with share's entry before share is reached, and the
+// acceptance test for --help holds that to writing nothing.
 func TestSH2d_RefusedWithoutOut(t *testing.T) {
 	_, dir := shareHere(t, true)
 	t.Chdir(dir)
@@ -135,7 +137,6 @@ func TestSH2d_RefusedWithoutOut(t *testing.T) {
 		{[]string{"share"}, "share expects build outcomes --out FILE"},
 		{[]string{"share", "build", "outcomes", "--out"}, "--out needs a value"},
 		{[]string{"share", "build", "lessons", "--out", "x"}, `unknown argument "lessons"`},
-		{[]string{"share", "--help"}, `unknown argument "--help"`},
 		{[]string{"share", "build", "outcomes", "--out", "x", "--force"}, `unknown argument "--force"`},
 	} {
 		var stdout, stderr bytes.Buffer
