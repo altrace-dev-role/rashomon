@@ -30,6 +30,19 @@ const specUsage = `  rashomon spec trust [PATH]     show this project's reposito
 // a test replaces it.
 var specTerminal = openTerminal
 
+// errNoStoreForTrust is the refusal of a trust command run where no store
+// exists yet. Two routes make a store, and each makes it at a different time:
+// watch writes it when it installs, the plugin on its first hook call. "Run
+// watch first" was true of the first route and wrong for the second, so the
+// refusal says what is true on each. spec trust and graph knowledge trust both
+// answer with it, so the advice cannot differ between them.
+func errNoStoreForTrust() error {
+	return errors.New("nothing has been recorded here, so nothing reads a trust binding. " +
+		"With the command line install, run rashomon watch. " +
+		"With the plugin, start a Claude Code session in this project: the plugin creates the store on its first hook call. " +
+		"Then run this again")
+}
+
 // cmdSpec is `rashomon spec trust|untrust [PATH]` (card SPEC-TRUST1, PRD
 // PF-SP2), the verb spec.Trusted's comment and the consent screen name. Its
 // bindings live under the store root, where discovery reads them.
@@ -56,7 +69,7 @@ func cmdSpec(args []string, stdout io.Writer) error {
 		return err
 	}
 	if errors.Is(err, store.ErrNoStore) {
-		return errors.New("nothing has been recorded here, so nothing reads a trust binding; run rashomon watch first")
+		return errNoStoreForTrust()
 	}
 	if err != nil {
 		return err

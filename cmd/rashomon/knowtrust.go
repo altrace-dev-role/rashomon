@@ -73,7 +73,7 @@ func loadKnowView(stdout io.Writer) (knowView, error) {
 	}
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) {
-		return knowView{}, errors.New("nothing has been recorded here, so nothing reads a trust binding; run rashomon watch first")
+		return knowView{}, errNoStoreForTrust()
 	}
 	if err != nil {
 		return knowView{}, err
