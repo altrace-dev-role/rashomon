@@ -48,26 +48,28 @@ func TestTRU40_OsExecEntersOnlyThroughSanctionedImporters(t *testing.T) {
 	}
 }
 
-// TestTRU40_ReadmeNetworkSentenceMatchesTheTest pins the README's networking
-// sentence to what the two tests above assert, so the public claim cannot
-// drift from the check behind it: the sentence names the banned set, and the
-// set is read from forbiddenImports, not typed twice.
+// TestTRU40_ReadmeNetworkSentenceMatchesTheTest pins the networking sentence
+// ("Does it send anything anywhere?", in "Common questions" of
+// docs/REFERENCE.md, which the README links to) to what the two tests above
+// assert, so the public claim cannot drift from the check behind it: the
+// sentence names the banned set, and the set is read from forbiddenImports,
+// not typed twice.
 func TestTRU40_ReadmeNetworkSentenceMatchesTheTest(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(moduleRoot, "README.md"))
+	data, err := os.ReadFile(filepath.Join(moduleRoot, "docs", "REFERENCE.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The README wraps at 80 columns; the claim is one sentence.
-	readme := strings.Join(strings.Fields(string(data)), " ")
-	if !strings.Contains(readme, networkSentence()) {
-		t.Errorf("README.md does not carry the networking sentence the tests assert:\n%s", networkSentence())
+	// The page wraps at 80 columns; the claim is one sentence.
+	reference := strings.Join(strings.Fields(string(data)), " ")
+	if !strings.Contains(reference, networkSentence()) {
+		t.Errorf("docs/REFERENCE.md does not carry the networking sentence the tests assert:\n%s", networkSentence())
 	}
 }
 
 // NO-EGRESS1. The consent screens promise that rashomon itself makes no network
-// connection and that nothing is sent anywhere. The README's sentence is pinned
-// to forbiddenImports above; the screens' were pinned to nothing, so dropping
-// net from the ban and rewriting the README to match left a screen promising
+// connection and that nothing is sent anywhere. The reference file's sentence
+// is pinned to forbiddenImports above; the screens' were pinned to nothing, so
+// dropping net from the ban and rewriting that page to match left a screen promising
 // what no test checked. While any screen a person reads before or after a yes
 // carries the promise, the ban keeps the packages that open a connection. Both
 // screens are read as the binary prints them, not as the source spells them:
@@ -101,7 +103,7 @@ func TestTRU40_ConsentScreensNetworkPromiseHasTheBanBehindIt(t *testing.T) {
 	}
 }
 
-// networkSentence is the README's claim, rendered from the banned set.
+// networkSentence is the reference file's claim, rendered from the banned set.
 func networkSentence() string {
 	pkgs := make([]string, 0, len(forbiddenImports))
 	for pkg := range forbiddenImports {

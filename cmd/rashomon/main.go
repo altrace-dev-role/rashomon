@@ -158,8 +158,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// in `default:` -- usage on stderr, exit 1 -- while only the bare
 	// `version` subcommand worked.
 	//
-	// version refuses anything after it, as every command in the README's
-	// table refuses an argument it does not know (see noArgs); the hook entry
+	// version refuses anything after it, as every command in the Commands
+	// table (docs/REFERENCE.md) refuses an argument it does not know (see
+	// noArgs); the hook entry
 	// points are not in it, because they must always exit 0. help is the one
 	// that ignores what follows: whatever it is, the usage is the answer to it.
 	case "version", "--version", "-v":

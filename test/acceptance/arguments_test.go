@@ -16,10 +16,11 @@ package acceptance
 // entry of the usage screen, so the command never receives the flag and cannot
 // act on it however it parses its arguments. A command with no entry on the
 // usage screen, and learn, which keeps its own arguments, still refuse it.
-// TestArguments_EveryListedCommandAnswersHelp holds that to the README's table
-// and the usage screen themselves, so a command added to either inherits the
-// rule, and shows the answer writes nothing: on a clean machine, where a
-// missing settings file stays missing, and on a watched one.
+// TestArguments_EveryListedCommandAnswersHelp holds that to the README's short
+// table, the full table in docs/REFERENCE.md and the usage screen themselves,
+// so a command added to any of them inherits the rule, and shows the answer
+// writes nothing: on a clean machine, where a missing settings file stays
+// missing, and on a watched one.
 
 import (
 	"bytes"
@@ -164,33 +165,37 @@ func TestArguments_VersionPrintsNoVersionWhenGivenOne(t *testing.T) {
 	}
 }
 
-// readmeTableCommand is a command named in the first cell of a README table
-// row; usageCommand one the usage screen offers a person.
+// readmeTableCommand is a command named in the first cell of a command-table
+// row, in README.md or docs/REFERENCE.md; usageCommand one the usage screen
+// offers a person.
 var (
 	readmeTableCommand = regexp.MustCompile("`rashomon ([a-z]+)")
 	usageCommand       = regexp.MustCompile(`^  rashomon ([a-z]+)`)
 )
 
-// listedCommands is every command the README's table or the usage screen
-// offers a person, read from the two texts rather than restated here. The
-// usage screen's own "invoked by Claude Code" section ends the read: those
-// entries always exit 0, whatever they are given, because a hook that exits
-// non-zero is rendered as an error in the user's session.
+// listedCommands is every command the README's short table, the full table in
+// docs/REFERENCE.md or the usage screen offers a person, read from the three
+// texts rather than restated here. The usage screen's own "invoked by Claude
+// Code" section ends the read: those entries always exit 0, whatever they are
+// given, because a hook that exits non-zero is rendered as an error in the
+// user's session.
 func listedCommands(t *testing.T) []string {
 	t.Helper()
 	seen := map[string]bool{}
 
-	readme, err := os.ReadFile(filepath.Join(moduleRoot, "README.md"))
-	if err != nil {
-		t.Fatalf("reading README: %v", err)
-	}
-	for _, line := range strings.Split(string(readme), "\n") {
-		if !strings.HasPrefix(line, "| `rashomon ") {
-			continue
+	for _, tableFile := range []string{"README.md", filepath.Join("docs", "REFERENCE.md")} {
+		table, err := os.ReadFile(filepath.Join(moduleRoot, tableFile))
+		if err != nil {
+			t.Fatalf("reading %s: %v", tableFile, err)
 		}
-		firstCell, _, _ := strings.Cut(strings.TrimPrefix(line, "| "), " | ")
-		for _, m := range readmeTableCommand.FindAllStringSubmatch(firstCell, -1) {
-			seen[m[1]] = true
+		for _, line := range strings.Split(string(table), "\n") {
+			if !strings.HasPrefix(line, "| `rashomon ") {
+				continue
+			}
+			firstCell, _, _ := strings.Cut(strings.TrimPrefix(line, "| "), " | ")
+			for _, m := range readmeTableCommand.FindAllStringSubmatch(firstCell, -1) {
+				seen[m[1]] = true
+			}
 		}
 	}
 
@@ -278,8 +283,9 @@ func answersHelp(t *testing.T, e *env, cmd, help string) {
 // command's entry, exit 0 and write nothing. It runs on a clean machine, where
 // `watch --help` would have written a settings file and a store, and on a
 // watched one, where `pause --help` would have paused recording. A command the
-// README lists that the usage screen does not, and learn, keep refusing the
-// flag like any argument they do not know.
+// README's short table or the full table in docs/REFERENCE.md lists that the
+// usage screen does not, and learn, keep refusing the flag like any argument
+// they do not know.
 func TestArguments_EveryListedCommandAnswersHelp(t *testing.T) {
 	cmds := listedCommands(t)
 	onScreen := usageScreenCommands(t)
@@ -288,7 +294,7 @@ func TestArguments_EveryListedCommandAnswersHelp(t *testing.T) {
 	// would demand an answer those entries must never give.
 	for _, want := range []string{"watch", "detach", "pause", "resume", "status", "report", "digest", "spend", "forget", "version"} {
 		if !slices.Contains(cmds, want) || !onScreen[want] {
-			t.Errorf("the README table and usage screen no longer list %q (read %v), so this test no longer covers it", want, cmds)
+			t.Errorf("the README and reference tables and the usage screen no longer list %q (read %v), so this test no longer covers it", want, cmds)
 		}
 	}
 	for _, never := range []string{"hook", "post", "probe", "recap", "env", "run"} {
