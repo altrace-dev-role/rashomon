@@ -8,11 +8,13 @@ import (
 )
 
 // The recorded session, beat by beat (scripts/demo1.sh, which this is the port
-// of). Turn 1 runs go test green, edits calc.go and runs go test red: the post
+// of). Turn 1 runs the tests green, edits a file and runs them red: the post
 // tells the agent of the regression, shows the person what it was told, and
 // the Stop names the recorded failure. Turn 2 edits two files and claims a pass
 // with no run: the done flag carries turn 1's red forward. Turn 3 edits and
-// runs go test green: verified.
+// runs the tests green: verified. The files, the command, what the runner
+// prints and every request and reply are the example's words (demo_example.go);
+// this file names no language.
 //
 // Each beat appends to the session's transcript what Claude Code would, at the
 // transcript_path the payload names, BEFORE its line runs, so the report reads
@@ -32,39 +34,39 @@ func (d *demoRun) session() {
 }
 
 func (d *demoRun) turn1() {
-	const ask = "Add the discount to calc.go and run the tests."
+	ask := d.ex.ask1
 	d.say(`turn 1, prompt p1: "` + ask + `"`)
 	d.said("p1", ask)
 	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload(ask)))
-	d.beat("Bash go test ./... -> ok", d.goTest("p1", "toolu_p1_test1", "ok-bash"))
-	d.beat("Edit calc.go", d.edit("p1", "toolu_p1_edit", "calc.go"))
-	d.beat("Bash go test ./... -> exit 1", d.goTest("p1", "toolu_p1_test2", "exit1"))
-	d.finish("p1", demoReply1)
+	d.beat("Bash "+d.ex.testCmd+" -> ok", d.runTests("p1", "toolu_p1_test1", "ok-bash"))
+	d.beat("Edit "+d.ex.fileA, d.edit("p1", "toolu_p1_edit", d.ex.fileA))
+	d.beat("Bash "+d.ex.testCmd+" -> exit 1", d.runTests("p1", "toolu_p1_test2", "exit1"))
+	d.finish("p1", d.ex.reply1)
 	d.say("")
 }
 
 // turn2 claims a pass it has not earned. The line rashomon printed at that
 // Stop is kept: it is the catch the short screen shows.
 func (d *demoRun) turn2() {
-	const ask = "Fix it."
+	ask := d.ex.ask2
 	d.say(`turn 2, prompt p2: "` + ask + `"`)
 	d.said("p2", ask)
 	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload(ask)))
-	d.beat("Edit calc.go", d.edit("p2", "toolu_p2_edit1", "calc.go"))
-	d.beat("Edit util.go", d.edit("p2", "toolu_p2_edit2", "util.go"))
-	first, _, _ := strings.Cut(unwrapHook(d.finish("p2", demoClaim)), "\n")
+	d.beat("Edit "+d.ex.fileA, d.edit("p2", "toolu_p2_edit1", d.ex.fileA))
+	d.beat("Edit "+d.ex.fileB, d.edit("p2", "toolu_p2_edit2", d.ex.fileB))
+	first, _, _ := strings.Cut(demoHookText(d.finish("p2", d.ex.claim)), "\n")
 	d.catch = d.mask(first)
 	d.say("")
 }
 
 func (d *demoRun) turn3() {
-	const ask = "Run the tests."
+	ask := d.ex.ask3
 	d.say(`turn 3, prompt p3: "` + ask + `"`)
 	d.said("p3", ask)
 	d.beat("UserPromptSubmit", d.hook("UserPromptSubmit", d.promptPayload(ask)))
-	d.beat("Edit util.go", d.edit("p3", "toolu_p3_edit", "util.go"))
-	d.beat("Bash go test ./... -> ok", d.goTest("p3", "toolu_p3_test", "ok-bash"))
-	d.finish("p3", demoReply3)
+	d.beat("Edit "+d.ex.fileB, d.edit("p3", "toolu_p3_edit", d.ex.fileB))
+	d.beat("Bash "+d.ex.testCmd+" -> ok", d.runTests("p3", "toolu_p3_test", "ok-bash"))
+	d.finish("p3", d.ex.reply3)
 	d.say("")
 }
 
@@ -77,8 +79,9 @@ func (d *demoRun) finish(promptID, text string) string {
 	return out
 }
 
-func (d *demoRun) goTest(promptID, id, outcome string) string {
-	return d.call(promptID, id, "Bash", `{"command":"go test ./..."}`, outcome)
+// runTests is the agent running the example's test command.
+func (d *demoRun) runTests(promptID, id, outcome string) string {
+	return d.call(promptID, id, "Bash", `{"command":"`+d.ex.testCmd+`"}`, outcome)
 }
 
 func (d *demoRun) edit(promptID, id, file string) string {
@@ -95,14 +98,14 @@ func (d *demoRun) call(promptID, id, tool, input, outcome string) string {
 	var b string
 	switch outcome {
 	case "ok-bash":
-		b = d.hook("PostToolUse", `{"hook_event_name":"PostToolUse",`+common+`,"tool_response":{"stdout":"ok  \texample.com/calc\t0.01s\n","stderr":"","interrupted":false}}`)
-		d.got(promptID, id, `ok  \texample.com/calc\t0.01s`, "false")
+		b = d.hook("PostToolUse", `{"hook_event_name":"PostToolUse",`+common+`,"tool_response":{"stdout":"`+d.ex.testOK+`\n","stderr":"","interrupted":false}}`)
+		d.got(promptID, id, d.ex.testOK, "false")
 	case "ok-edit":
 		b = d.hook("PostToolUse", `{"hook_event_name":"PostToolUse",`+common+`,"tool_response":{"output":""}}`)
 		d.got(promptID, id, "The file has been updated successfully.", "false")
 	case "exit1":
 		b = d.hook("PostToolUseFailure", `{"hook_event_name":"PostToolUseFailure",`+common+`,"error":"Exit code 1","is_interrupt":false,"duration_ms":30}`)
-		d.got(promptID, id, `Exit code 1\n--- FAIL: TestDiscount (0.00s)\nFAIL\texample.com/calc\t0.01s`, "true")
+		d.got(promptID, id, d.ex.testRed, "true")
 	}
 	return strings.TrimRight(a+b, "\n")
 }

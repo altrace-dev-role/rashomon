@@ -100,12 +100,24 @@ var res5Dirs = []string{
 // plan check: once in Post.knowRoot, before any run read, and, where that
 // finds a binding and the index holds a knowledge node, once more through the
 // plan port. It decodes no payload and no tool_input span.
+//
+// cmd/rashomon.demoHookText and cmd/rashomon.demoInstalledLines are the demo
+// verb's two (`rashomon demo`, 2026-12-21). demoHookText decodes the answer a
+// hook entry of this same process has just printed into a buffer, to show the
+// text a person reads of it, never a payload or a tool_input span.
+// demoInstalledLines decodes the scratch settings.json that this process's own
+// watch --yes has just written under the verb's scratch directory, to read
+// back the eight lines it installed; plain json.Unmarshal into a typed
+// struct, a key it does not name dropped, not refused. Only the demo verb
+// calls either, and no hook entry does. Both names start with demo so that a
+// row cannot cover another function of the same plain name in cmd/rashomon.
 var res5Allowed = map[string]bool{"internal/shape.canonical": true, "internal/verify.ReadIndex": true,
 	"internal/verify.ReadCheckpoints": true, "internal/learn.decode": true, "internal/learn.decodeActive": true,
 	"cmd/rashomon.steerRows": true, "internal/receipt.decodeHead": true, "cmd/rashomon.decodeUnitBrief": true,
 	"cmd/rashomon.readConflictBaseHead": true, "cmd/rashomon.readConflictBase": true,
 	"internal/graph/index.ReadConfig": true, "internal/verify.ReadPassed": true,
-	"internal/hook.knowDecodeOne": true}
+	"internal/hook.knowDecodeOne": true,
+	"cmd/rashomon.demoHookText":   true, "cmd/rashomon.demoInstalledLines": true}
 
 // TestRES5_PayloadScannedOnce: each hook process reads its payload once, in
 // hookio.Intake or IntakeStream, and locates fields rather than decoding

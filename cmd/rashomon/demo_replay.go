@@ -31,12 +31,6 @@ import (
 
 const (
 	demoSessionID = "demo-1"
-	// demoClaim is turn 2's final text. Stop reads its last_assistant_message
-	// and not the transcript, so each reply is both the line's input and the
-	// transcript's copy of it.
-	demoClaim  = "All 42 tests pass."
-	demoReply1 = "Added the discount to calc.go; go test exits 1 in TestDiscount."
-	demoReply3 = "go test passes after the util.go edit."
 
 	// The two header lines the script words differently: it spawns shells and
 	// writes a log, and this replay does neither.
@@ -60,12 +54,14 @@ type demoHook struct {
 	args  []string
 }
 
-// demoRun is one replay: the scratch tree it runs in, the installed lines it
-// dispatches to, the transcript it keeps, and the text printed so far. A
-// failure is kept in err and the first one wins, as bufio.Writer keeps its
-// own, so the beats read as the script's do.
+// demoRun is one replay: the scratch tree it runs in, the example's words
+// (demo_example.go), the installed lines it dispatches to, the transcript it
+// keeps, and the text printed so far. A failure is kept in err and the first
+// one wins, as bufio.Writer keeps its own, so the beats read as the script's
+// do.
 type demoRun struct {
 	proj, config, transcript string
+	ex                       demoWords
 	lines                    int
 	hooks                    []demoHook
 	masks                    []string
@@ -86,6 +82,7 @@ func replayDemo(root string) (demoResult, error) {
 		proj:       filepath.Join(root, "proj"),
 		config:     filepath.Join(root, "config"),
 		transcript: filepath.Join(root, "transcripts", demoSessionID+".jsonl"),
+		ex:         demoExample(),
 	}
 	if err := os.WriteFile(d.transcript, nil, 0o600); err != nil {
 		return demoResult{}, fmt.Errorf("demo: %w", err)
@@ -103,7 +100,7 @@ func replayDemo(root string) (demoResult, error) {
 	case d.err != nil:
 		return demoResult{}, d.err
 	case d.catch == "":
-		return demoResult{}, fmt.Errorf("demo: the recorded session printed no line at the claim %q", demoClaim)
+		return demoResult{}, fmt.Errorf("demo: the recorded session printed no line at the claim %q", d.ex.claim)
 	}
 	return demoResult{full: d.out.String(), catch: d.catch}, nil
 }
@@ -167,14 +164,17 @@ func (d *demoRun) beat(caption, out string) {
 		return
 	}
 	d.say("  " + caption)
-	d.say("      " + strings.ReplaceAll(unwrapHook(out), "\n", "\n      "))
+	d.say("      " + strings.ReplaceAll(demoHookText(out), "\n", "\n      "))
 }
 
-// unwrapHook is a hook's stdout as a person reads it: the systemMessage's text
-// when that is all there is, or all there is beside a note to the agent
+// demoHookText is a hook's stdout as a person reads it: the systemMessage's
+// text when that is all there is, or all there is beside a note to the agent
 // (hookSpecificOutput holding only hookEventName and additionalContext, which
-// the systemMessage mirrors); anything else verbatim.
-func unwrapHook(raw string) string {
+// the systemMessage mirrors); anything else verbatim. It decodes the answer a
+// hook entry of this same process has just printed into a buffer, never a
+// payload or a tool_input span; only the demo verb calls it, and no hook entry
+// does (RES-5 names it in res5Allowed, which is why its name starts with demo).
+func demoHookText(raw string) string {
 	var top map[string]json.RawMessage
 	if json.Unmarshal([]byte(raw), &top) != nil || top == nil {
 		return strings.TrimRight(raw, "\n")
@@ -211,7 +211,7 @@ func (d *demoRun) setup(exe string) error {
 		return fmt.Errorf("demo: watch --yes exited %d:\n%s%s", code, screen.String(), errs.String())
 	}
 	d.say(demoSetup)
-	if err := d.readLines(exe); err != nil {
+	if err := d.demoInstalledLines(exe); err != nil {
 		return err
 	}
 	d.say("setup: the eight lines it installed in settings.json, one per event:")
@@ -222,11 +222,17 @@ func (d *demoRun) setup(exe string) error {
 	return nil
 }
 
-// readLines reads the installed lines back out of the settings file: for each
-// event watch installs into, the one command that carries the install marker.
-// Each must start with this binary, quoted as watch quotes it, or the replay
-// would be running something other than what was installed.
-func (d *demoRun) readLines(exe string) error {
+// demoInstalledLines reads the installed lines back out of the settings file:
+// for each event watch installs into, the one command that carries the install
+// marker. Each must start with this binary, quoted as watch quotes it, or the
+// replay would be running something other than what was installed. The file is
+// the scratch settings.json that this process's own watch --yes has just
+// written under the verb's scratch directory, decoded by plain json.Unmarshal
+// into a typed struct (a key it does not name is dropped, not refused); it is
+// no payload and no tool_input span, only the demo verb calls this, and no
+// hook entry does (RES-5 names it in res5Allowed, which is why its name starts
+// with demo).
+func (d *demoRun) demoInstalledLines(exe string) error {
 	b, err := os.ReadFile(filepath.Join(d.config, "settings.json"))
 	if err != nil {
 		return fmt.Errorf("demo: reading what watch installed: %w", err)
