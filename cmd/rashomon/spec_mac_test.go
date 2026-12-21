@@ -247,7 +247,7 @@ func TestST1m_TheStopReadsTheStoreWriteBeforeTrusting(t *testing.T) {
 		}
 		p := recapPayload{SessionID: session, LastAssistantMessage: "done",
 			Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: base}
-		turn, err := stopView(st, run, d, p, false, now)
+		turn, err := stopView(st, run, d, p, false, now, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

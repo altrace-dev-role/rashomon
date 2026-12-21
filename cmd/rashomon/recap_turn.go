@@ -295,7 +295,7 @@ func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if pending && !unchecked {
 		return printTurn(st, stdout, note, client, "", notes)
 	}
-	stop, serr := stopView(st, run, d, payload, pending, now)
+	stop, serr := stopView(st, run, d, payload, pending, now, &pp.manifests)
 	if serr != nil {
 		// Route logged the note as delivered above: print it before the
 		// error returns, or it never reaches the model and the next prompt
@@ -384,7 +384,7 @@ func promptNotes(st *store.Store, run *store.Run, pp *pendingPayload, root strin
 	pp.framed, _ = harness.Framed(string(pp.Prompt), pp.PromptCut)
 	pp.unverified = flagged && recap.TakeUnverified(root, d.SessionID) && !pp.framed
 	note, client := preflightNote(st, run, pp, readPromptProject(st.Root(), run, pp.CWD), id, now)
-	if pp.unverified && note.AdditionalContext != "" && note.AdditionalContext == doneText() {
+	if pp.unverified && note.AdditionalContext != "" && note.AdditionalContext == pp.doneText {
 		recap.NoteDelivered(root, d.SessionID)
 	}
 	noteTurnSpec(st, run, pp)

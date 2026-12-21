@@ -54,7 +54,7 @@ func BenchmarkRecapStop(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				if view, err = stopView(st, r, d, p, false, now); err != nil {
+				if view, err = stopView(st, r, d, p, false, now, nil); err != nil {
 					b.Fatal(err)
 				}
 				if err := st.Flush(); err != nil {

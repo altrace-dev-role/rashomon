@@ -101,7 +101,7 @@ func stopJudgesSpec(t *testing.T, noted bool) {
 			t.Fatalf("the note was not written: %v", err)
 		}
 	}
-	turn, err := stopView(st, run, d, p, false, now)
+	turn, err := stopView(st, run, d, p, false, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

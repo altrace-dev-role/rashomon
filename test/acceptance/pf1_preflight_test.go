@@ -64,12 +64,14 @@ func TestPF1d_PromptWordsNeverLand(t *testing.T) {
 	if res.stdout == "" || json.Unmarshal([]byte(res.stdout), &out) != nil {
 		t.Fatalf("stdout = %q, want the preflight note as one JSON object", res.stdout)
 	}
-	// The request names only a path, so the note is the user's flag: the
-	// model is sent nothing (card RV1, item 4) and the user's line names the
-	// file. The sentinel scan below reads stdout whole, both channels.
+	// The request names only a path, and the project's go.mod gives an
+	// inferred test command: the note lists it as a gate, so it is sent to
+	// the model, naming the file, and the user's line holds the same text.
+	// The sentinel scan below reads stdout whole, both channels.
 	const named = "'internal/verify/stop.go'"
-	if out.HookSpecificOutput.AdditionalContext != "" || !strings.Contains(out.SystemMessage, named) {
-		t.Errorf("the note is not a flag naming the matched file: %s", res.stdout)
+	sent := out.HookSpecificOutput.AdditionalContext
+	if !strings.Contains(sent, named) || !strings.HasSuffix(sent, "\ngates before done: 'go test' (inferred)") || !strings.Contains(out.SystemMessage, named) {
+		t.Errorf("the note is not one sent to the model naming the matched file and the inferred gate: %s", res.stdout)
 	}
 
 	report := e.run("", nil, "report", "--json", "--session", testSession)

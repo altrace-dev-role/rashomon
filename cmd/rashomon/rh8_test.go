@@ -58,7 +58,7 @@ func (f *lwFixture) rh8StopSaying(msg string) verify.StopView {
 		f.t.Fatal(err)
 	}
 	p := recapPayload{SessionID: "s", LastAssistantMessage: msg, Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: f.cwd}
-	turn, err := stopView(f.st, run, d, p, false, f.now)
+	turn, err := stopView(f.st, run, d, p, false, f.now, nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}

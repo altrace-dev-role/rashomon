@@ -41,7 +41,7 @@ func TestLedger_ReplayCarriesRuleConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := recapPayload{SessionID: benchSessionID, Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: s.project}
-	turn, err := stopView(st, run, d, p, false, now)
+	turn, err := stopView(st, run, d, p, false, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestLedger_ReplayFoldsConflictsAtThePoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := recapPayload{SessionID: benchSessionID, Harness: harnessSignal{HookEventName: install.EventStop}, OK: true, CWD: s.project}
-	turn, err := stopView(st, run, d, p, false, now)
+	turn, err := stopView(st, run, d, p, false, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
