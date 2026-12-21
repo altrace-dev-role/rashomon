@@ -343,7 +343,7 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 		if p.level == LevelNudge && rule == ruleFlagOnly {
 			p.level = LevelFlag // the event has no model channel; the event says why (D50)
 		}
-		if p.level == LevelNudge && f.Message.Text() == "" {
+		if toAgent(p.level) && f.Message.Text() == "" {
 			p.level = LevelFlag // nothing proven for the model: the aside prints alone (TOKEN-BUDGET1)
 		}
 		slots, slotErr := slotsOf(f.recorded())

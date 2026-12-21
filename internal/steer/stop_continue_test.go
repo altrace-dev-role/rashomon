@@ -232,3 +232,20 @@ func TestStopContinue_AHeldPairsStopIsAFlag(t *testing.T) {
 		t.Errorf("under the override StopContinue = %q, want the finding's text for the agent", out.StopContinue)
 	}
 }
+
+// TestStopContinue_AStopWithNoTextForTheAgentIsAFlag: a turn is continued by
+// text the agent is sent. A stop finding that proved nothing for the agent,
+// an aside alone (TOKEN-BUDGET1), continues nothing: it routes as it does
+// without the setting, byte for byte, its aside printed as a flag. Break:
+// continue a turn on an empty text.
+func TestStopContinue_AStopWithNoTextForTheAgentIsAFlag(t *testing.T) {
+	f := asideOnlyNote(t)
+	f.MaxLevel, f.StopForm = LevelStop, StopFormStopContinue
+	atStop := func(c *Context) { c.Event = EventStop }
+	wantOut, wantLog := routed(t, atStop, f)
+	if want := render.AsidePrefix + f.Message.Aside(); wantOut != (Output{SystemMessage: want}) {
+		t.Fatalf("premise: without the setting the Stop printed %+v, want the aside alone", wantOut)
+	}
+	out, log := routed(t, func(c *Context) { atStop(c); c.ContinueAtStop = true }, f)
+	sameRoute(t, "with the setting", out, log, wantOut, wantLog)
+}
