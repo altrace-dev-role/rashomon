@@ -145,10 +145,18 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 // and for a command no runner row names (swift test, flutter test, dart
 // test): such a gate binds a run by its exact line, so a name alone would be
 // a command that can never clear it. A run of the row with any arguments, at
-// the gate's location, binds the gate (matches).
+// the gate's location, binds the gate (matches). It is read from the two
+// functions the gate's own derivation reads (lineShape, shape.RunnerKey) and
+// builds no gate: one derivation of the line, no same-work spelling of it
+// (sameWords), and no table of the gate's output (runnerProgram), which a
+// prompt that reaches no Stop view would otherwise build in every process.
 func InferredName(inf *InferredGate, key []byte) string {
-	g, name, ok := inferredGate(inf, key, "")
-	if !ok || len(g.runners) == 0 {
+	if inf == nil || len(inf.Argv) == 0 || len(key) == 0 {
+		return ""
+	}
+	s := lineShape(inf.Argv, key)
+	name := nameOf(s.RunnerName)
+	if _, ok := shape.RunnerKey(name, s.RunnerDigest); !ok {
 		return ""
 	}
 	return name
