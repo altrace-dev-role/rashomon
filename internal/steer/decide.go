@@ -355,7 +355,8 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 			p.suppress(SuppressedByBudgetPattern)
 		case f.Message.Text() == "" && f.Message.Aside() == "" || slotErr != nil:
 			p.suppress(SuppressedByRenderRefused)
-		case p.level == LevelNudge && !ContextAllowed(string(ctx.Event), c):
+		case p.level == LevelNudge && !ContextAllowed(string(ctx.Event), c),
+			p.level == LevelStop && !continueAllowed(string(ctx.Event), c):
 			p.suppress(SuppressedByUnverifiedChannel)
 		case toAgent(p.level) && attendance == AttendanceUnattended:
 			p.suppress(SuppressedByNoMirror) // ED-9: the mirror has no reader (D51)

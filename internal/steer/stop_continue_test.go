@@ -15,6 +15,7 @@ import (
 // the setting the router is unchanged (TestR2_StopNeverContinues). Break:
 // clamp every stop to a note.
 func TestStopContinue_AStopFindingContinuesTheTurnWhereTheCallerAsks(t *testing.T) {
+	openStop(t, "2.1.280")
 	ctx := routerContext(t)
 	ctx.Event = EventStop
 	ctx.ContinueAtStop = true
@@ -92,6 +93,7 @@ func TestStopContinue_EveryClampOfANoteHoldsTheContinue(t *testing.T) {
 // printed, and the line is suppressed no_mirror. Break: continue a turn with
 // a line beside it that nobody reads.
 func TestStopContinue_NobodyAttendingContinuesNothing(t *testing.T) {
+	openStop(t, "2.1.280")
 	ctx := routerContext(t)
 	ctx.Event = EventStop
 	ctx.ContinueAtStop = true
@@ -116,6 +118,7 @@ func TestStopContinue_NobodyAttendingContinuesNothing(t *testing.T) {
 // with no text. Break: hold out notes only, so a control session's turn is
 // continued.
 func TestStopContinue_AHeldOutSessionIsNotContinued(t *testing.T) {
+	openStop(t, "2.1.280")
 	ctx := routerContext(t)
 	ctx.Event = EventStop
 	ctx.ContinueAtStop = true
@@ -179,6 +182,7 @@ func TestStopContinue_OnlyAStopFindingAtAStopContinues(t *testing.T) {
 // agent is sent the Message. Break: record a stop as a flag, so the line of a
 // turn that was continued holds no text for the agent.
 func TestStopContinue_TheLineHoldsTheRecordFormAsANotesDoes(t *testing.T) {
+	openStop(t, "2.1.280")
 	ctx := routerContext(t)
 	ctx.Event = EventStop
 	ctx.ContinueAtStop = true
@@ -207,6 +211,7 @@ func TestStopContinue_TheLineHoldsTheRecordFormAsANotesDoes(t *testing.T) {
 // and continues. Break: hold a pair's notes only, so its stop continues a
 // turn.
 func TestStopContinue_AHeldPairsStopIsAFlag(t *testing.T) {
+	openStop(t, "2.1.280")
 	hold(t, regressionPair)
 	f := regressionNote(t, "go test", 5, "a", LevelStop)
 	f.StopForm = StopFormStopContinue
@@ -258,6 +263,7 @@ func TestStopContinue_AStopWithNoTextForTheAgentIsAFlag(t *testing.T) {
 // line is the caller's and is not the router's to print. Break: give a
 // continue a slot outside the window.
 func TestStopContinue_AFullNoteWindowHoldsTheContinue(t *testing.T) {
+	openStop(t, "2.1.280")
 	ctx := routerContext(t)
 	for i, f := range []Finding{regressionNote(t, "go test", 5, "k0", LevelNudge), staleNote(t, "go test", 6), maskedNote(t, "k2", 7)} {
 		if out := Route(ctx, []Finding{f}); out.AdditionalContext == "" {
@@ -276,4 +282,79 @@ func TestStopContinue_AFullNoteWindowHoldsTheContinue(t *testing.T) {
 		t.Errorf("level %q, want stop", l.Level)
 	}
 	wantLine(t, l, LineStateSuppressed, SuppressedByBudgetWindow, DeliverySuppressedBudget)
+}
+
+// openStop opens the compiled table's Stop row at floor for one test. No live
+// probe has run on Stop, so the compiled row is closed (mirrorVerifiedOn), and
+// each test that needs a continue delivered opens the row for itself, as hold
+// does for heldAtFlag.
+func openStop(t *testing.T, floor string) {
+	t.Helper()
+	table := mirrorVerifiedOn()
+	k := channelKey{event: string(EventStop)}
+	was, had := table[k]
+	table[k] = channelBasis{floor: floor}
+	t.Cleanup(func() {
+		if had {
+			table[k] = was
+		} else {
+			delete(table, k)
+		}
+	})
+}
+
+// stopClosedNotice and stopBelowNotice are channelNotice's texts on Stop: for
+// the verified client while no version is verified, and for a client below a
+// floor of 2.1.280.
+const (
+	stopClosedNotice = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.280, Stop; " +
+		"delivery verified on no version yet): notes on this event wait for a release that passes the delivery check. Shown once per session."
+	stopBelowNotice = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.279, Stop; " +
+		"delivery verified from 2.1.280): this version is older. Shown once per session."
+)
+
+// TestStopContinue_TheStopChannelIsClosedUntilAProbeOpensIt: a continue is
+// text for the agent, and its channel is gated by the table a note's is. No
+// live probe has shown a Stop's continue delivered, so as compiled the row
+// is closed and on every client, the verified one too, a continue ships in
+// shadow: nothing for the agent, the channel notice alone on the session's
+// first such call, and a line suppressed unverified_channel. Break: gate a
+// note's channel only, so a turn is continued on a channel no probe has shown.
+func TestStopContinue_TheStopChannelIsClosedUntilAProbeOpensIt(t *testing.T) {
+	ctx := routerContext(t)
+	ctx.Event = EventStop
+	ctx.ContinueAtStop = true
+	f := regressionNote(t, "go test", 5, "a", LevelStop)
+	f.StopForm = StopFormStopContinue
+	if out := Route(ctx, []Finding{f}); out != (Output{SystemMessage: stopClosedNotice}) {
+		t.Errorf("the Stop printed %+v on a closed channel, want the channel notice alone", out)
+	}
+	l := lastLines(t, ctx, 1)[0]
+	if l.Level != "stop" {
+		t.Errorf("level %q, want stop", l.Level)
+	}
+	wantLine(t, l, LineStateSuppressed, SuppressedByUnverifiedChannel, DeliveryShadow)
+}
+
+// TestStopContinue_BelowTheStopFloorTheContinueIsShadow: once a probe has
+// set the Stop row's floor, a client below it is sent nothing, as a note's
+// is (TestTRU12b_UnverifiedChannelShipsTheNoteInShadow): the channel notice
+// alone, and a line suppressed unverified_channel. Break: open the row for
+// every version.
+func TestStopContinue_BelowTheStopFloorTheContinueIsShadow(t *testing.T) {
+	openStop(t, "2.1.280")
+	ctx := routerContext(t)
+	ctx.Event = EventStop
+	ctx.ContinueAtStop = true
+	ctx.Client = Client{Version: "2.1.279", Source: VersionSourceEnv, MirrorInBand: true}
+	f := regressionNote(t, "go test", 5, "a", LevelStop)
+	f.StopForm = StopFormStopContinue
+	if out := Route(ctx, []Finding{f}); out != (Output{SystemMessage: stopBelowNotice}) {
+		t.Errorf("the Stop printed %+v below the floor, want the channel notice alone", out)
+	}
+	l := lastLines(t, ctx, 1)[0]
+	if l.Level != "stop" {
+		t.Errorf("level %q, want stop", l.Level)
+	}
+	wantLine(t, l, LineStateSuppressed, SuppressedByUnverifiedChannel, DeliveryShadow)
 }

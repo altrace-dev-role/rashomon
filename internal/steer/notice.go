@@ -106,8 +106,8 @@ func channelNotice(event Event, c Client, surface string, table map[channelKey]c
 	case shutEvidence:
 		why = "a transcript did not show a delivered note for this event"
 	default:
-		// Unreachable: a line is unverified_channel only where ContextAllowed,
-		// which is shutBy, refused.
+		// Unreachable: a line is unverified_channel only where ContextAllowed
+		// or continueAllowed, which are shutBy, refused.
 		why = "the channel is not verified"
 	}
 	return "rashomon: a note was built and not sent to the agent (" + version + ", " + e + "; " + floor + "): " +

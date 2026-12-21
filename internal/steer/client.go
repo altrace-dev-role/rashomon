@@ -263,6 +263,16 @@ func allowed(event string, c Client, table map[channelKey]channelBasis) bool {
 	return ok && keys.context && verified(keys, event, c, table)
 }
 
+// continueAllowed reports whether StopContinue prints on event for c: the
+// row carries it and its channel is verified for c, as ContextAllowed is for
+// AdditionalContext, over the same table. A Stop's continue is text for the
+// agent, so it waits for a probe as a note does: while the table holds no
+// floor for Stop it is allowed on no version.
+func continueAllowed(event string, c Client) bool {
+	keys, ok := outputKeys()[event]
+	return ok && keys.stopContinue && verified(keys, event, c, mirrorVerifiedOn())
+}
+
 // The form Claude Code gives the environment its hooks inherit (read from
 // the 2.1.280 binary: "claude-code_" + its version with dots made dashes +
 // "_harness"; measured on a SessionStart hook). The "_agent" form is what
