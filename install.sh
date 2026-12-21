@@ -14,9 +14,11 @@
 #             --skip-checksum and no fallback path that installs unverified
 #             bytes. A tool whose product is "say what you actually observed"
 #             does not get to guess about its own payload.
-#   IT WILL NOT use sudo, write outside the install directory, or touch your
-#             Claude Code configuration. Installing rashomon records nothing;
-#             only running `rashomon watch` yourself installs the recorders.
+#   IT WILL NOT use sudo, write outside the install directory, edit your shell
+#             profile, or touch your Claude Code configuration. Installing
+#             rashomon records nothing; only running `rashomon watch` yourself
+#             installs the recorders. When the install directory is not on your
+#             PATH, it prints the lines that put it there and leaves them to you.
 #   IT WILL NOT contact anything except the release host.
 #
 # Knobs, all optional:
@@ -33,7 +35,6 @@ LATEST_SUMS_URL="https://github.com/${REPO}/releases/latest/download/checksums.t
 INSTALL_DIR="${RASHOMON_INSTALL_DIR:-${HOME}/.local/bin}"
 
 say()  { printf '%s\n' "$*"; }
-warn() { printf '%s\n' "$*" >&2; }
 die()  { printf 'install: %s\n' "$*" >&2; exit 1; }
 
 # ---------------------------------------------------------------- preflight --
@@ -178,17 +179,76 @@ fi
 
 say ""
 case ":${PATH}:" in
-  *":${INSTALL_DIR}:"*) ;;
-  *) warn "NOTE: ${INSTALL_DIR} is not on your PATH. Add it:"
-     warn "    export PATH=\"${INSTALL_DIR}:\$PATH\""
-     warn "" ;;
+  *":${INSTALL_DIR}:"*) ON_PATH=yes ;;
+  *)                    ON_PATH=no ;;
 esac
 
-say "Next:"
-say "    rashomon watch          # install the recorders into your Claude Code settings"
-say "    claude                  # work normally"
-say "    rashomon report         # read the session back"
-say "    rashomon detach         # remove the recorders"
+if [ "$ON_PATH" = yes ]; then
+  say "Next:"
+  say "    rashomon watch          # install the recorders into your Claude Code settings"
+  say "    claude                  # work normally"
+  say "    rashomon report         # read the session back"
+  say "    rashomon detach         # remove the recorders"
+else
+  # This script cannot change the PATH of the terminal it was piped from, and
+  # it does not write a shell profile: rashomon changes nothing until the
+  # person says yes, and an installer that edited a profile unasked would
+  # break that. So the first command is the binary's full path, which works
+  # as typed, and the PATH lines are printed for the person to run.
+  #
+  # A directory under HOME is written ~/... or $HOME/..., which is what a
+  # person types and what a profile line should hold. A path a shell would
+  # split or expand is double-quoted instead.
+  SHOWN_DIR=$INSTALL_DIR
+  PATH_DIR=$INSTALL_DIR
+  # HOME may be unset or empty (a container, cron) when the person named the
+  # directory themselves; an empty HOME would make "$HOME"/* match every path.
+  if [ -n "${HOME:-}" ]; then
+    case "$INSTALL_DIR" in
+      "$HOME"/*) rest=${INSTALL_DIR#"$HOME"}
+                 SHOWN_DIR="~${rest}"
+                 PATH_DIR="\$HOME${rest}" ;;
+    esac
+  fi
+  case "$INSTALL_DIR" in
+    *[!A-Za-z0-9_./+-]*) RASHOMON_CMD="\"${INSTALL_DIR}/rashomon\"" ;;
+    *)                   RASHOMON_CMD="${SHOWN_DIR}/rashomon" ;;
+  esac
+
+  say "Next:"
+  say "    ${RASHOMON_CMD} watch"
+  say "        # installs the recorders into your Claude Code settings, if you say yes"
+  say ""
+  # The startup file for the shell the person logged in with. A login shell
+  # on macOS reads ~/.bash_profile, not ~/.bashrc; fish keeps its own list.
+  PROFILE=""
+  case "${SHELL:-}" in
+    */zsh)  PROFILE="~/.zshrc" ;;
+    */bash) if [ "$OS" = darwin ]; then PROFILE="~/.bash_profile"; else PROFILE="~/.bashrc"; fi ;;
+  esac
+
+  say "${SHOWN_DIR} is not on your PATH, so typing rashomon alone fails until it is."
+  case "${SHELL:-}" in
+    */fish)
+      say "Put it there, for this terminal and every new one:"
+      say "    fish_add_path \"${PATH_DIR}\"" ;;
+    *)
+      if [ -n "$PROFILE" ]; then
+        say "Put it there for this terminal, then for every new terminal:"
+        say "    export PATH=\"${PATH_DIR}:\$PATH\""
+        say "    echo 'export PATH=\"${PATH_DIR}:\$PATH\"' >> ${PROFILE}"
+      else
+        say "Put it there for this terminal:"
+        say "    export PATH=\"${PATH_DIR}:\$PATH\""
+        say "and add that same line to your shell's startup file to keep it."
+      fi ;;
+  esac
+  say ""
+  say "Then:"
+  say "    claude                  # work normally"
+  say "    rashomon report         # read the session back"
+  say "    rashomon detach         # remove the recorders"
+fi
 say ""
 say "Network traffic is not observed. The report lists the hosts each command"
 say "named, and says so: nothing in it saw whether a host was reached."
