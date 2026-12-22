@@ -35,9 +35,9 @@ const (
 // the runner's row name, so a run's arguments never unbind it, or a launcher's
 // exact words; GATE-BIND1), but none of one whose test row is read whole
 // (shape.ReadWhole: mvn verify), words those argv's exact-words runner digests,
-// which say whether a bound run was the gate's own words, before the same
-// digests as a record before shape.VerdictFlagsRulesVersion wrote them, its
-// verdict flags kept, which a run that record wrote is compared with
+// which say whether a bound run was the gate's own words, written the same
+// digests with every word kept as the line was written, its verdict flags
+// among them, which a run whose digest kept every word is compared with
 // (wordsOf), and lines the whole-line digests of those matched exactly or
 // naming no runner (G4, G5).
 // location is the CWDDigest a run must carry: the project root joined with
@@ -51,33 +51,33 @@ const (
 // the inferred gate's row, pending or not, says whether a pass at the point
 // was its own (ownGreen).
 type declaredGate struct {
-	id, kind, source, trust       string
-	required, pending             bool
-	runners, words, before, lines map[string]bool
-	location, program             string
+	id, kind, source, trust        string
+	required, pending              bool
+	runners, words, written, lines map[string]bool
+	location, program              string
 }
 
 // addWords puts now, the runner digest of one of the gate's lines, in words,
-// and was, the same line's digest as a record before
-// shape.VerdictFlagsRulesVersion wrote it (gateShape), in before: one call,
-// so neither set is filled without the other. was is nil where that reading
-// names no runner.
+// and was, the same line's digest with every word kept as it was written
+// (gateShape), in written: one call, so neither set is filled without the
+// other. was is nil where that reading names no runner.
 func (g *declaredGate) addWords(now, was *string) {
 	g.words[*now] = true
 	if was != nil {
-		g.before[*was] = true
+		g.written[*was] = true
 	}
 }
 
-// wordsOf is the gate's own words as r's record digests them: before for a
-// run its record wrote before shape.VerdictFlagsRulesVersion
-// (gateRun.wordsBefore), whose digest kept every word, else words. Neither
-// set is the other's union: a run before 28 of `pytest` is not the own words
-// of a gate `pytest -q`, as it was not when it was written, and a replay of
-// such a record reads as it read then.
+// wordsOf is the gate's own words as r's record digests them: written for a
+// run whose digest kept every word as the line was written
+// (gateRun.wordsWritten: an execution before shape.VerdictFlagsRulesVersion,
+// or a declaration at any version), else words. Neither set is the other's
+// union: a run of `pytest` so read is not the own words of a gate `pytest
+// -q`, as it was not before 28, and a replay of a record before 28 reads as
+// it read then.
 func (g *declaredGate) wordsOf(r *gateRun) map[string]bool {
-	if r.wordsBefore() {
-		return g.before
+	if r.wordsWritten() {
+		return g.written
 	}
 	return g.words
 }
@@ -104,7 +104,7 @@ func declaredGates(sp *spec.Compiled, key []byte, root string) []declaredGate {
 			continue
 		}
 		g := declaredGate{id: d.ID, kind: d.Gate.Kind, source: sourceDeclared, trust: string(tr),
-			required: d.Gate.Required == nil || *d.Gate.Required, runners: map[string]bool{}, words: map[string]bool{}, before: map[string]bool{},
+			required: d.Gate.Required == nil || *d.Gate.Required, runners: map[string]bool{}, words: map[string]bool{}, written: map[string]bool{},
 			lines: map[string]bool{}}
 		if strings.HasPrefix(d.ID, "ci:") {
 			g.source = sourceCICommands
@@ -161,7 +161,7 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 		return declaredGate{}, "", false
 	}
 	g = declaredGate{id: InferredGateID, kind: "test", source: SourceInferred, trust: SourceInferred, required: true,
-		runners: map[string]bool{}, words: map[string]bool{}, before: map[string]bool{}, lines: map[string]bool{}}
+		runners: map[string]bool{}, words: map[string]bool{}, written: map[string]bool{}, lines: map[string]bool{}}
 	if inf.Learned {
 		g.trust = trustBuiltin
 	}
@@ -204,8 +204,9 @@ func InferredName(inf *InferredGate, key []byte) string {
 	return name
 }
 
-// sameWords adds to g.words, and to g.before as written (addWords), the
-// runner digest of each row that runs name's work (shape.SameWorkRows) followed by argv's own arguments, the words after
+// sameWords adds to g.words, and to g.written with every word kept
+// (addWords), the runner digest of each row that runs name's work
+// (shape.SameWorkRows) followed by argv's own arguments, the words after
 // name's: python3 -m pytest -q gives pytest -q, python -m pytest -q, uv run
 // pytest -q and poetry run pytest -q (F-614-3 (b), the PM's option (2) of
 // 6:45:46 PM 11-28). It adds nothing where argv does not start with name's
@@ -214,11 +215,12 @@ func InferredName(inf *InferredGate, key []byte) string {
 // runner (matches); the set says that run is the gate's own words, and it
 // binds a run recorded before call schema 8, which names no runner, as the
 // exact words did. Other arguments (-s added, a path, python3.12) stay
-// other; from shape.VerdictFlagsRulesVersion a verdict flag added (-q) is
-// no other argument, since the runner's words leave it out. In memory only. Cost: one gateShape per spelling, at most four, each
-// one derivation, or two where a verdict flag is left out; for a row no pair
-// names (go test) the list is read first and nothing is allocated, so the
-// Stop still derives such a line once (INFER-BUDGET1).
+// other; from shape.VerdictFlagsRulesVersion a verdict flag added (-q) is no
+// other argument for a run read from its execution, since the runner's words
+// leave it out there. In memory only. Cost: one gateShape per spelling, at
+// most four, each one derivation, or two where a verdict flag is left out;
+// for a row no pair names (go test) the list is read first and nothing is
+// allocated, so the Stop still derives such a line once (INFER-BUDGET1).
 func sameWords(g *declaredGate, argv []string, name, k string, key []byte) {
 	rows := shape.SameWorkRows(name)
 	if len(rows) == 0 {
@@ -259,9 +261,10 @@ func lineShape(argv []string, key []byte) shape.Shape {
 	return shape.Derive("Bash", gateInput(argv), key)
 }
 
-// gateShape is lineShape, and was, the runner digest the same line has in a
-// record written before shape.VerdictFlagsRulesVersion (shape.DeriveWritten),
-// for the runs such a record holds (wordsOf). The line is derived a second
+// gateShape is lineShape, and was, the runner digest the same line has with
+// every word kept (shape.DeriveWritten), as a record before
+// shape.VerdictFlagsRulesVersion and a declaration at every version hold it,
+// for the runs read from them (wordsOf). The line is derived a second
 // time only where its runner's words leave a verdict flag out: `go test
 // ./...` is still derived once (INFER-BUDGET1).
 func gateShape(argv []string, key []byte) (s shape.Shape, was *string) {

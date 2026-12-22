@@ -158,9 +158,29 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	nowMS := now.UnixMilli()
 	learned := indexLearned(idx, nowMS)
 	c.learned = learned
+	// A row its own family does not require is required where one of its
+	// aliases is (aliasesOf): the family the index learned before
+	// shape.VerdictFlagsRulesVersion under the runner as written. Read once,
+	// and only where such a row is.
+	var (
+		aliases   map[string][]string
+		aliasRead bool
+	)
 	for i := range snap.Gates {
 		g := &snap.Gates[i]
 		g.Required = !learned || g.otherRoot(snap.ProjectRoot) || idx.Required(g.Family, nowMS)
+		if g.Required {
+			continue
+		}
+		if !aliasRead {
+			aliases, aliasRead = aliasesOf(run, runs, at), true
+		}
+		for _, a := range aliases[g.Family] {
+			if idx.Required(a, nowMS) {
+				g.Required = true
+				break
+			}
+		}
 	}
 	dgs := declaredGates(sp, key, snap.ProjectRoot)
 	var pending []declaredGate

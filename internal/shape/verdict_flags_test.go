@@ -142,6 +142,48 @@ func TestVF1d_DeriveWrittenKeepsEveryWord(t *testing.T) {
 	}
 }
 
+// TestVF1f_TheDeclarationKeepsItsRunnerAsWritten: DeriveDeclared is
+// DeriveWithDirs where no word is left out. Where one is, its runner digest
+// is DeriveWritten's, its kind is set exactly where that digest is (D9), and
+// every other field, the cut and the dirs are the current reading's: `(pytest
+// -q x || pytest x) | tail` as written hides two runners, so the declaration
+// has neither digest nor kind, as 27 wrote it. Break: take only the digest
+// from the written reading, or leave the declaration the current one.
+func TestVF1f_TheDeclarationKeepsItsRunnerAsWritten(t *testing.T) {
+	for _, line := range []string{"go test ./...", "cd app && pytest tests", "npm test -q"} {
+		in := bashInput(t, line)
+		s, cut, d := DeriveDeclared("Bash", in, benchKey)
+		ws, wcut, wd := DeriveWithDirs("Bash", in, benchKey)
+		if !reflect.DeepEqual(s, ws) || cut != wcut || !reflect.DeepEqual(d, wd) {
+			t.Errorf("%q: with no word left out, DeriveDeclared is not DeriveWithDirs", line)
+		}
+	}
+	for _, line := range []string{"cd app && pytest tests -q", "(pytest -q x || pytest x) | tail"} {
+		in := bashInput(t, line)
+		s, cut, d := DeriveDeclared("Bash", in, benchKey)
+		ws, wcut, wd := DeriveWithDirs("Bash", in, benchKey)
+		_, was := DeriveWritten("Bash", in, benchKey)
+		if ws.RunnerDigest == nil || was != nil && *was == *ws.RunnerDigest {
+			t.Fatalf("premise: %q digests %v now and %v as written, want them apart", line, show(ws.RunnerDigest), show(was))
+		}
+		if (s.RunnerDigest == nil) != (was == nil) || was != nil && *s.RunnerDigest != *was {
+			t.Errorf("%q: declared runner digest %v, want the written %v", line, show(s.RunnerDigest), show(was))
+		}
+		if (s.RunnerKind == nil) != (s.RunnerDigest == nil) {
+			t.Errorf("%q: runner kind %v beside runner digest %v, want both or neither (D9)", line, show(s.RunnerKind), show(s.RunnerDigest))
+		}
+		if cut != wcut || !reflect.DeepEqual(d, wd) {
+			t.Errorf("%q: the cut or the dirs are not the current reading's", line)
+		}
+		for _, r := range []*Shape{&s, &ws} {
+			r.StatusMasked, r.RunnerDigest, r.RunnerKind, r.RunnerName, r.MaskedBy, r.AfterRun = nil, nil, nil, nil, nil, nil
+		}
+		if !reflect.DeepEqual(s, ws) {
+			t.Errorf("%q: a field outside the runner group is not the current reading's", line)
+		}
+	}
+}
+
 // vfSamples is the words entry e of a verdictList's words admits, one per
 // form: a plain entry its word (an optional one without its ?), `prefix#` the
 // prefix and 1, an entry holding `|` its part to = and each value, and

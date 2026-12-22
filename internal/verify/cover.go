@@ -330,9 +330,9 @@ func onTurnRoots(snap *Snapshot, all, projects []string) []string {
 // maxProjectKeys bounds projectKeys: a run whose gate runs name more
 // projects reads the rest's as not known, whose gates cover every write. 127,
 // every id below gateRun.ProjectID's high bit, which says whether the run's
-// words were written before rules version 28 (wordsBeforeBit), so an id
+// digest keeps every word as the line was written (wordsWrittenBit), so an id
 // never sets that bit.
-const maxProjectKeys = int(wordsBeforeBit) - 1
+const maxProjectKeys = int(wordsWrittenBit) - 1
 
 // projectKeys is the distinct projects of a run's gate runs, in record
 // order: a gate run's ProjectID is its project's place plus one, 0 for none

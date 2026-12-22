@@ -13,9 +13,10 @@ type Beside struct {
 // owns reports whether family, as the index keys it (runner "@" location),
 // is g's own: it ran at g's location, and its runner, the keyed digest of
 // the runner's words, is one of g.words, the digests of the words g was
-// built from (inferredGate), or one of g.before, the same digests as a
-// record before shape.VerdictFlagsRulesVersion wrote them. An entry carries
-// no rules version, so both are read: an old digest of one line is a new
+// built from (inferredGate), or one of g.written, the same digests with every
+// word kept, as a record before shape.VerdictFlagsRulesVersion and a
+// declaration at every version hold them. An entry carries no rules version,
+// so both are read: an old digest of one line is a new
 // digest of another only where the two differ by verdict flags alone, the
 // same work. Nothing else is read: no runner name, which a family's key
 // cannot give back, and no runner row. So owns is narrower than matches,
@@ -26,7 +27,7 @@ type Beside struct {
 // no runner, which leaves both sets empty.
 func (g *declaredGate) owns(family string) bool {
 	runner, location, ok := strings.Cut(family, "@")
-	return ok && g.location != "" && location == g.location && (g.words[runner] || g.before[runner])
+	return ok && g.location != "" && location == g.location && (g.words[runner] || g.written[runner])
 }
 
 // RequiredBeside reads idx's required test families at nowMS against inf,

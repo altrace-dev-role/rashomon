@@ -491,6 +491,8 @@ func maskedOutcome(d store.Declaration, outcome string) string {
 // say -- and the outcome is the line that ran's. A record before v4, or one
 // that saw no input, leaves the declaration's as it is. Applied once to a run
 // as it is read, before anything reads masking (Assemble, digest's build).
+// Where it replaces a runner digest with a different one, it keeps the
+// declaration's, as written, in run.WrittenRunner.
 //
 // Before it replaces them, it marks in run.ReadKept a call whose line was read
 // as status_masked test and whose record of the same line (executed_digest
@@ -518,6 +520,19 @@ func MaskingAsRan(run *store.Run) {
 				run.ReadKept = map[string]bool{}
 			}
 			run.ReadKept[d.ToolUseID] = true
+		}
+		// The declaration's runner digest as written (shape.DeriveDeclared) is
+		// kept in run.WrittenRunner where the execution's replaces a different
+		// one, a nil one among them, so that verify still finds the family a
+		// record before shape.VerdictFlagsRulesVersion learned. A second call
+		// finds the two equal and changes nothing.
+		if w, r := d.Shape.RunnerDigest, rec.RunnerDigest; (w == nil) != (r == nil) || w != nil && *w != *r {
+			if run.WrittenRunner == nil {
+				run.WrittenRunner = map[string]*string{}
+			}
+			if _, ok := run.WrittenRunner[d.ToolUseID]; !ok {
+				run.WrittenRunner[d.ToolUseID] = w
+			}
 		}
 		// The kind travels with the digest it names (D9); a nil kind beside a
 		// digest is a record before schema 6.

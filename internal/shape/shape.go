@@ -235,9 +235,9 @@ type Dirs struct {
 // DeriveWithDirs is DeriveCut, plus Dirs, which this already read while
 // deriving the shape. shape.go's own reading of the program search
 // (pshaped, perr) is exactly LeadingDirectory's starting point, so a caller
-// that wants both -- the hook's Locate, the only one -- does not tokenize
-// the program search a second time just to get what this function already
-// held.
+// that wants both does not tokenize the program search a second time just to
+// get what this function already held. The hook reads a declaration through
+// DeriveDeclared, the form of this that keeps the runner as written.
 func DeriveWithDirs(toolName string, toolInput json.RawMessage, key []byte) (s Shape, cut bool, d Dirs) {
 	return deriveCut(toolName, toolInput, key)
 }
@@ -259,6 +259,32 @@ func DeriveWritten(toolName string, toolInput json.RawMessage, key []byte) (Shap
 	}
 	w, _, _, _ := deriveLine(toolName, toolInput, key, true)
 	return s, w.RunnerDigest
+}
+
+// DeriveDeclared is DeriveWithDirs as the pre hook writes a declaration: the
+// runner group statusMasked sets (StatusMasked, RunnerDigest, RunnerKind,
+// RunnerName, MaskedBy, AfterRun) is the line's as written, every word of a
+// runner kept, the verdict flags among them, at every rules version; the
+// rest of the shape, the cut and the dirs are the current reading's. Where
+// the reading left no word out the line is read once, so a line with no
+// verdict flag costs what DeriveWithDirs does. Where it left one out, the
+// line is read a second time keeping every word (DeriveWritten's reading)
+// and the whole group is taken from that one, since the kind, the name, the
+// masking and what runs after go with the digest (D9, D229): `(pytest -q x
+// || pytest x) | tail` as written hides two runners, so its declaration has
+// no runner digest and no kind, as a record before VerdictFlagsRulesVersion
+// has. The execution keeps the current reading (Derive), so verify has both:
+// the execution's runner as it ran, and the declaration's as written, which
+// is what a family learned before VerdictFlagsRulesVersion is keyed by. The
+// hook's Capture and Locate both read a declaration's shape through this one
+// function, so no caller of theirs puts the current digest on a declaration.
+func DeriveDeclared(toolName string, toolInput json.RawMessage, key []byte) (Shape, bool, Dirs) {
+	s, cut, d, dropped := deriveLine(toolName, toolInput, key, false)
+	if dropped {
+		w, _, _, _ := deriveLine(toolName, toolInput, key, true)
+		s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = w.StatusMasked, w.RunnerDigest, w.RunnerKind, w.RunnerName, w.MaskedBy, w.AfterRun
+	}
+	return s, cut, d
 }
 
 // deriveCut is DeriveCut and DeriveWithDirs's shared body: deriveLine at the

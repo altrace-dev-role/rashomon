@@ -189,8 +189,10 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	physical := baseline.Resolve(p.CWD)
 	var own string
 	// One read of the line serves the location and start_shown: the fold's
-	// steps (dirs.Leading) are what startShown enters.
-	derived, _, dirs := shape.DeriveWithDirs(p.ToolName, p.ToolInput, h.st.Key())
+	// steps (dirs.Leading) are what startShown enters. The declaration keeps
+	// its runner as written (shape.DeriveDeclared), read a second time only
+	// where the line holds a verdict flag.
+	derived, _, dirs := shape.DeriveDeclared(p.ToolName, p.ToolInput, h.st.Key())
 	decl.Shape, decl.CWDDigest, decl.LocationUnread, own = locateIn(h.st.Key(), derived, dirs, p.CWD, physical)
 	decl.StartShown = shape.StartShownApplies(decl.Shape.RunnerKind) && startShown(p.CWD, dirs)
 	decl.Launch = decl.Shape.Launch
@@ -365,9 +367,9 @@ func (h *Handler) Close(sig *Signals, captureErr error) {
 
 // Locate is a call's shape and its location, the cwd digest the hook
 // records: Capture's, and what a test that builds records the way the hook
-// does calls. One reading of the command, shape.DeriveWithDirs, gives the
-// shape and the leading cd steps, so the line is not decoded and tokenized a
-// second time for them. The location is one of three:
+// does calls. One reading of the command, shape.DeriveDeclared, gives the
+// shape, its runner as written, and the leading cd steps, so the line is not
+// decoded and tokenized a second time for them. The location is one of three:
 //
 //   - the leading steps LeadingDirectory reads, folded onto the payload's cwd
 //     (startDirectory), `~` expanded with the hook's own home;
@@ -405,13 +407,13 @@ func Locate(key []byte, toolName string, toolInput json.RawMessage, cwd string) 
 // unknown, and where the line may move on to a second directory
 // (shape.Dirs.Later): two roots in one line are not one project.
 func locate(key []byte, toolName string, toolInput json.RawMessage, cwd, physical string) (shape.Shape, string, bool, string) {
-	s, _, d := shape.DeriveWithDirs(toolName, toolInput, key)
+	s, _, d := shape.DeriveDeclared(toolName, toolInput, key)
 	return locateIn(key, s, d, cwd, physical)
 }
 
 // locateIn is locate past its read of the line: s and d are
-// shape.DeriveWithDirs's, which Capture makes once and also hands to
-// startShown, so the line is read no more often than before (RES-9).
+// shape.DeriveDeclared's, which Capture makes once and also hands to
+// startShown, so the line is read no more often than that (RES-9).
 func locateIn(key []byte, s shape.Shape, d shape.Dirs, cwd, physical string) (shape.Shape, string, bool, string) {
 	dirs, unread := d.Leading, d.Unread
 	if unread != "" {
@@ -628,16 +630,18 @@ func physicalDir(dir string) string {
 // digest is one value per physical directory, never a path.
 //
 // rules_version, written on every declaration and execution (shape.RulesVersion,
-// set where each is built), is written and not consulted: no reader branches on it,
-// which holds while the stores are dev stores with nothing older to read.
+// set where each is built), is not consulted here. verify reads an execution's
+// to know whether its runner digest kept the verdict flags
+// (shape.VerdictFlagsRulesVersion); no reader of the location branches on it.
 //
 // dirs, not toolName and toolInput: the caller already has
-// shape.DeriveWithDirs's Dirs.Leading, from the SAME read of the program search
+// shape.DeriveDeclared's Dirs.Leading, from the SAME read of the program search
 // Derive makes for every other field of the shape. Decoding the command and
 // tokenizing it again here, as a toolName/toolInput signature would need to
 // call shape.LeadingDirectory on its own, was a second and a third reading
 // of a line Hosts then reads once more -- the budget this package derives
-// (RES-9) assumes three readings, not at least five.
+// (RES-9) assumes three readings, not at least five; a line with a verdict
+// flag gets one more, for its runner as written (shape.DeriveDeclared).
 //
 // Past maxLeadingCd steps the directory is not known, and is returned empty,
 // which CWDDigest records as unknown: not the payload's cwd, which the cds

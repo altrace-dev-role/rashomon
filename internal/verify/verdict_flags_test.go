@@ -9,16 +9,19 @@ import (
 )
 
 // The verdict flags (shape.VerdictFlagsRulesVersion): a run's runner digest
-// is compared with a gate's words as the run's own record digested them, the
-// rules version of the record asRan read (wordsBeforeBit, wordsOf), so a
-// record written before 28 reads as it read then and one from 28 reads
-// `pytest -q` as `pytest`.
+// is compared with a gate's words as the record asRan read digested them
+// (wordsWrittenBit, wordsOf). A declaration's keeps every word at every
+// version, and so does an execution's below 28, so each is compared with the
+// gate's words as written; an execution's from 28 reads `pytest -q` as
+// `pytest`.
 
-// vfRun is named, with the run's records written at rules: its declaration
-// and its execution stamped with that rules version, and below
-// shape.VerdictFlagsRulesVersion its runner digest the one such a record
-// wrote, every word of the line kept (shape.DeriveWritten). The fixture's
-// executions carry no executed digest, so asRan reads the declaration's.
+// vfRun is named, with the run's records stamped at rules and holding what
+// the hooks write at that version. The declaration holds its runner as
+// written at every version (recorded, shape.DeriveDeclared). Below
+// shape.VerdictFlagsRulesVersion the execution holds the same and no executed
+// digest, so asRan reads the declaration; from it, the execution holds the
+// current reading's runner (shape.Derive) and an executed digest, the line as
+// it ran, so asRan reads the execution.
 func vfRun(t *testing.T, r *store.Run, seq int64, line string, rules int) {
 	t.Helper()
 	named(t, r, seq, line)
@@ -26,22 +29,19 @@ func vfRun(t *testing.T, r *store.Run, seq int64, line string, rules int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, was := shape.DeriveWritten("Bash", input, dgKey)
+	s := shape.Derive("Bash", input, dgKey)
 	id, n := callID(seq), 0
 	for i := range r.Declarations {
 		if d := &r.Declarations[i]; d.ToolUseID == id {
 			d.RulesVersion = rules
-			if rules < shape.VerdictFlagsRulesVersion {
-				d.Shape.RunnerDigest = was
-			}
 			n++
 		}
 	}
 	for i := range r.Executions {
 		if e := &r.Executions[i]; e.ToolUseID == id {
 			e.RulesVersion = rules
-			if rules < shape.VerdictFlagsRulesVersion {
-				e.RunnerDigest = was
+			if rules >= shape.VerdictFlagsRulesVersion {
+				e.StatusMasked, e.RunnerDigest, e.RunnerKind, e.ExecutedDigest = s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.Digest
 			}
 			n++
 		}
@@ -81,6 +81,35 @@ func TestVF2a_ARunIsReadByItsRecordsWords(t *testing.T) {
 		}
 		if g.LastRun.OtherArgs != c.other {
 			t.Errorf("%q at rules %d: other arguments %v, want %v", c.line, c.rules, g.LastRun.OtherArgs, c.other)
+		}
+	}
+}
+
+// TestVF2c_ADeclarationIsReadAsWrittenAtEveryVersion: where the execution saw
+// no input (no executed digest), asRan reads the declaration, whose runner
+// the pre hook writes as written at every version (shape.DeriveDeclared), so
+// a run at 28 is compared with the gate's words as written: `pytest -q` is
+// the gate `pytest -q`'s own words and `pytest` is other arguments, as before
+// 28. Break: read the declaration by its record's rules version.
+func TestVF2c_ADeclarationIsReadAsWrittenAtEveryVersion(t *testing.T) {
+	inf := &InferredGate{Argv: []string{"pytest", "-q"}}
+	for _, c := range []struct {
+		line  string
+		other bool
+	}{
+		{"pytest -q", false},
+		{"pytest", true},
+	} {
+		r := runOf(t, edit(1, "app/core.py"), gateCall(2, "pytest", store.ExecOK))
+		vfRun(t, r, 2, c.line, shape.VerdictFlagsRulesVersion)
+		execOf(r, 2).ExecutedDigest = ""
+		ranIn(r, "/repo", "")
+		g, ok := gateNamed(giStop(r, nil, inf).Snap.Gates, InferredGateID)
+		if !ok || g.State != Green || g.LastRun == nil {
+			t.Fatalf("%q: row %+v, want %s green from the run", c.line, g, InferredGateID)
+		}
+		if g.LastRun.OtherArgs != c.other {
+			t.Errorf("%q read from its declaration at rules %d: other arguments %v, want %v", c.line, shape.VerdictFlagsRulesVersion, g.LastRun.OtherArgs, c.other)
 		}
 	}
 }
