@@ -5,9 +5,10 @@
 # condition; the comment names the row that kills it. Every replacement
 # builds: each local a row stops reading is still read, and a named result
 # is never an unused local. The program condition is read through Maven's
-# row: runnerProgram is mvn for a line found at its front and none for one
-# read whole, or a wrapper's output that row read would bind a declared mvn
-# verify (readBy). Gradle has no row yet, so its program is none either way.
+# and Gradle's rows: runnerProgram is mvn or gradle for a line found at its
+# front and none for one read whole, or a wrapper's output that row read
+# would bind a declared mvn verify or gradle build (readBy; TestJT2h_ is
+# Maven's row, TestJT2i_ Gradle's).
 D = "internal/verify/declared.go"
 B = "internal/shape/buildtool.go"
 R = "internal/shape/runner.go"

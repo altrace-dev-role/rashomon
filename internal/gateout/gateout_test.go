@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -130,8 +131,26 @@ func TestGO10_TablesPinned(t *testing.T) {
 	if got != pin {
 		t.Fatalf("table digest %s at RulesVersion %d, want %s: a table change takes a new RulesVersion and pin", got, shape.RulesVersion, pin)
 	}
+	// patternGroups is every group of patterns a row has. The digest pins what
+	// a group holds, and only this list holds it to the pattern limits, so a
+	// group left off it is pinned and never checked (unproven was left off it
+	// once). The count of the table struct's pattern fields is the check on the
+	// list: a group added to table and not listed fails here.
+	patternGroups := func(row table) [][]*regexp.Regexp {
+		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven}
+	}
+	rowType, groupType := reflect.TypeOf(table{}), reflect.TypeOf([]*regexp.Regexp(nil))
+	fields := 0
+	for i := range rowType.NumField() {
+		if rowType.Field(i).Type == groupType {
+			fields++
+		}
+	}
+	if listed := len(patternGroups(table{})); listed != fields {
+		t.Fatalf("table has %d pattern groups ([]*regexp.Regexp fields) and the limit check lists %d: list the group that was added, so its patterns are held to the pattern limits", fields, listed)
+	}
 	for _, row := range tables() {
-		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends} {
+		for _, group := range patternGroups(row) {
 			for _, pattern := range group {
 				if _, reason, _ := spec.CheckRegex(pattern.String()); reason != "" {
 					t.Errorf("%s pattern %q rejected: %s", row.program, pattern, reason)
