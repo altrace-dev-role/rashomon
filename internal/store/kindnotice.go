@@ -193,10 +193,23 @@ func (s *Store) TakeKindNotice(sessionID, key string) string {
 	if n >= kindNoticeLimit {
 		return s.takeOtherKinds(sessionID)
 	}
+	return s.takeOwnKind(sessionID, name)
+}
+
+// takeOwnKind is the second step of TakeKindNotice: it creates the kind's
+// marker, counts the kinds again, and gives the marker back when that count
+// is past the limit. It is a function of its own so a test can build the
+// state the recount exists for, kindNoticeLimit markers on disk before the
+// create, and need no race to reach it. It returns name when the marker
+// stays, FileNoticeOtherKinds when the marker was given back and that one
+// was taken, and "" when the create failed, the count could not be read, or
+// FileNoticeOtherKinds was taken before.
+func (s *Store) takeOwnKind(sessionID, name string) string {
 	if !s.createMarker(sessionID, name) {
 		return ""
 	}
-	if n, ok = s.kindNotices(sessionID); !ok || n > kindNoticeLimit {
+	n, ok := s.kindNotices(sessionID)
+	if !ok || n > kindNoticeLimit {
 		s.ReturnNotice(sessionID, name)
 		if !ok {
 			return ""
