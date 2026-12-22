@@ -35,8 +35,11 @@ const (
 // the runner's row name, so a run's arguments never unbind it, or a launcher's
 // exact words; GATE-BIND1), but none of one whose test row is read whole
 // (shape.ReadWhole: mvn verify), words those argv's exact-words runner digests,
-// which say whether a bound run was the gate's own words, and lines the
-// whole-line digests of those matched exactly or naming no runner (G4, G5).
+// which say whether a bound run was the gate's own words, written the same
+// digests with every word kept as the line was written, its verdict flags
+// among them, which a run whose digest kept every word is compared with
+// (wordsOf), and lines the whole-line digests of those matched exactly or
+// naming no runner (G4, G5).
 // location is the CWDDigest a run must carry: the project root joined with
 // the gate's Dir, the root itself where Dir is empty (D158); "" where no root
 // is known, which matches no run (G7). program is the table word of the
@@ -48,10 +51,35 @@ const (
 // the inferred gate's row, pending or not, says whether a pass at the point
 // was its own (ownGreen).
 type declaredGate struct {
-	id, kind, source, trust string
-	required, pending       bool
-	runners, words, lines   map[string]bool
-	location, program       string
+	id, kind, source, trust        string
+	required, pending              bool
+	runners, words, written, lines map[string]bool
+	location, program              string
+}
+
+// addWords puts now, the runner digest of one of the gate's lines, in words,
+// and was, the same line's digest with every word kept as it was written
+// (gateShape), in written: one call, so neither set is filled without the
+// other. was is nil where that reading names no runner.
+func (g *declaredGate) addWords(now, was *string) {
+	g.words[*now] = true
+	if was != nil {
+		g.written[*was] = true
+	}
+}
+
+// wordsOf is the gate's own words as r's record digests them: written for a
+// run whose digest kept every word as the line was written
+// (gateRun.wordsWritten: an execution before shape.VerdictFlagsRulesVersion,
+// or a declaration at any version), else words. Neither set is the other's
+// union: a run of `pytest` so read is not the own words of a gate `pytest
+// -q`, as it was not before 28, and a replay of a record before 28 reads as
+// it read then.
+func (g *declaredGate) wordsOf(r *gateRun) map[string]bool {
+	if r.wordsWritten() {
+		return g.written
+	}
+	return g.words
 }
 
 // declaredGates is sp's gates whose source is trusted or managed, each argv
@@ -59,7 +87,9 @@ type declaredGate struct {
 // digested every run with. A nil spec or an empty key declares nothing: no
 // line digests as the hook's did. A gate whose Source is outside Sources (a
 // hand-built Compiled) is untrusted (G1). Cost: one Derive per argv and
-// alias, and for one matched at its runner one more lexing (shape.ReadWhole).
+// alias, a second where its runner's words leave a verdict flag out
+// (gateShape), and for one matched at its runner one more lexing
+// (shape.ReadWhole).
 func declaredGates(sp *spec.Compiled, key []byte, root string) []declaredGate {
 	if sp == nil || len(key) == 0 {
 		return nil
@@ -74,7 +104,8 @@ func declaredGates(sp *spec.Compiled, key []byte, root string) []declaredGate {
 			continue
 		}
 		g := declaredGate{id: d.ID, kind: d.Gate.Kind, source: sourceDeclared, trust: string(tr),
-			required: d.Gate.Required == nil || *d.Gate.Required, runners: map[string]bool{}, words: map[string]bool{}, lines: map[string]bool{}}
+			required: d.Gate.Required == nil || *d.Gate.Required, runners: map[string]bool{}, words: map[string]bool{}, written: map[string]bool{},
+			lines: map[string]bool{}}
 		if strings.HasPrefix(d.ID, "ci:") {
 			g.source = sourceCICommands
 		}
@@ -85,9 +116,9 @@ func declaredGates(sp *spec.Compiled, key []byte, root string) []declaredGate {
 			if len(argv) == 0 {
 				continue
 			}
-			s := lineShape(argv, key)
+			s, was := gateShape(argv, key)
 			if k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); d.Gate.Match != "exact" && ok {
-				g.words[*s.RunnerDigest] = true
+				g.addWords(s.RunnerDigest, was)
 				// A line whose test row is read whole, not at its front
 				// (shape.ReadWhole: mvn verify, ./gradlew build), binds by
 				// its own words only, as 1.2 bound mvn verify: its row is
@@ -130,17 +161,17 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 		return declaredGate{}, "", false
 	}
 	g = declaredGate{id: InferredGateID, kind: "test", source: SourceInferred, trust: SourceInferred, required: true,
-		runners: map[string]bool{}, words: map[string]bool{}, lines: map[string]bool{}}
+		runners: map[string]bool{}, words: map[string]bool{}, written: map[string]bool{}, lines: map[string]bool{}}
 	if inf.Learned {
 		g.trust = trustBuiltin
 	}
 	if root != "" {
 		g.location = shape.CWDDigest(key, filepath.Join(root, inf.Dir))
 	}
-	s := lineShape(inf.Argv, key)
+	s, was := gateShape(inf.Argv, key)
 	if k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok {
 		g.runners[k] = true
-		g.words[*s.RunnerDigest] = true
+		g.addWords(s.RunnerDigest, was)
 		sameWords(&g, inf.Argv, nameOf(s.RunnerName), k, key)
 		g.program = runnerProgram(s)
 	} else {
@@ -173,8 +204,9 @@ func InferredName(inf *InferredGate, key []byte) string {
 	return name
 }
 
-// sameWords adds to g.words the runner digest of each row that runs name's
-// work (shape.SameWorkRows) followed by argv's own arguments, the words after
+// sameWords adds to g.words, and to g.written with every word kept
+// (addWords), the runner digest of each row that runs name's work
+// (shape.SameWorkRows) followed by argv's own arguments, the words after
 // name's: python3 -m pytest -q gives pytest -q, python -m pytest -q, uv run
 // pytest -q and poetry run pytest -q (F-614-3 (b), the PM's option (2) of
 // 6:45:46 PM 11-28). It adds nothing where argv does not start with name's
@@ -182,8 +214,11 @@ func InferredName(inf *InferredGate, key []byte) string {
 // key is k, the gate's. A newer run of such a spelling already binds by its
 // runner (matches); the set says that run is the gate's own words, and it
 // binds a run recorded before call schema 8, which names no runner, as the
-// exact words did. Other arguments (-q added, a path, python3.12) stay
-// other. In memory only. Cost: one lineShape per spelling, at most four;
+// exact words did. Other arguments (-s added, a path, python3.12) stay
+// other; from shape.VerdictFlagsRulesVersion a verdict flag added (-q) is no
+// other argument for a run read from its execution, since the runner's words
+// leave it out there. In memory only. Cost: one gateShape per spelling, at
+// most four, each one derivation, or two where a verdict flag is left out;
 // for a row no pair names (go test) the list is read first and nothing is
 // allocated, so the Stop still derives such a line once (INFER-BUDGET1).
 func sameWords(g *declaredGate, argv []string, name, k string, key []byte) {
@@ -197,9 +232,9 @@ func sameWords(g *declaredGate, argv []string, name, k string, key []byte) {
 	}
 	args := argv[len(own):]
 	for _, row := range rows {
-		s := lineShape(append(strings.Fields(row), args...), key)
+		s, was := gateShape(append(strings.Fields(row), args...), key)
 		if k2, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok && k2 == k {
-			g.words[*s.RunnerDigest] = true
+			g.addWords(s.RunnerDigest, was)
 		}
 	}
 }
@@ -223,10 +258,25 @@ func DeclaresRequired(sp *spec.Compiled) bool {
 
 // lineShape is the shape of the Bash line argv's words make (gateLine).
 func lineShape(argv []string, key []byte) shape.Shape {
+	return shape.Derive("Bash", gateInput(argv), key)
+}
+
+// gateShape is lineShape, and was, the runner digest the same line has with
+// every word kept (shape.DeriveWritten), as a record before
+// shape.VerdictFlagsRulesVersion and a declaration at every version hold it,
+// for the runs read from them (wordsOf). The line is derived a second
+// time only where its runner's words leave a verdict flag out: `go test
+// ./...` is still derived once (INFER-BUDGET1).
+func gateShape(argv []string, key []byte) (s shape.Shape, was *string) {
+	return shape.DeriveWritten("Bash", gateInput(argv), key)
+}
+
+// gateInput is the Bash tool_input whose command is gateLine(argv).
+func gateInput(argv []string) json.RawMessage {
 	input, _ := json.Marshal(struct {
 		Command string `json:"command"`
 	}{gateLine(argv)})
-	return shape.Derive("Bash", input, key)
+	return input
 }
 
 // gateLine is the Bash line argv's words make, joined by one space, each
@@ -269,8 +319,8 @@ func lineRuns(run *store.Run, picked map[string]*store.Execution) []lineRun {
 		if e == nil || d.ToolName != "Bash" {
 			continue
 		}
-		masked, runner, kind, _ := asRan(d, e)
-		g := newRun(d, e, masked, runner, ended[d.ToolUseID])
+		masked, runner, kind, _, written := asRan(d, e)
+		g := newRun(d, e, masked, runner, written, ended[d.ToolUseID])
 		// The recorded runner kind, as classify reads it, so a declared
 		// gate's run is judged by its line's kind where the kind decides
 		// (buildLonger). No family is named from it here: a declared gate
@@ -310,15 +360,15 @@ type lineRun struct {
 // matches: the run is where the gate binds it, never at another location,
 // and its runner key (shape.RunnerKey, the same function the gate's argv went
 // through) is one of the gate's runners, its runner's words are the gate's
-// (the rule before GATE-BIND1, and the one a run recorded with no
-// runner_name, before call schema 8, can meet), or its whole line is one of
-// the gate's lines.
+// as its record digests them (wordsOf; the rule before GATE-BIND1, and the
+// one a run recorded with no runner_name, before call schema 8, can meet), or
+// its whole line is one of the gate's lines.
 func (g *declaredGate) matches(r *lineRun) bool {
 	if g.location == "" || r.Location != g.location {
 		return false
 	}
 	k, ok := shape.RunnerKey(shape.RunnerNameOf(r.RunnerID), r.Runner)
-	return ok && (g.runners[k] || g.words[*r.Runner]) || r.digest != "" && g.lines[r.digest]
+	return ok && (g.runners[k] || g.wordsOf(&r.gateRun)[*r.Runner]) || r.digest != "" && g.lines[r.digest]
 }
 
 // readBy: a wrapper's run (lineRun.wrapper) at the gate's location whose
@@ -491,11 +541,12 @@ func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unna
 }
 
 // otherWords reports r bound at its runner with words none of the gate's argv
-// has (GATE-BIND1, D-c): the run state marks OtherArgs, and one that is no
-// pass of the gate's own (ownGreen), by the one predicate. A wrapped run is
-// the gate's by its reader and never marked.
+// has (GATE-BIND1, D-c), as r's record digests them (wordsOf): the run state
+// marks OtherArgs, and one that is no pass of the gate's own (ownGreen), by
+// the one predicate. A wrapped run is the gate's by its reader and never
+// marked.
 func (g *declaredGate) otherWords(r *gateRun) bool {
-	return !r.Wrapped && r.Runner != nil && len(g.words) > 0 && !g.words[*r.Runner]
+	return !r.Wrapped && r.Runner != nil && len(g.words) > 0 && !g.wordsOf(r)[*r.Runner]
 }
 
 // ownGreen reports a green run among fr, the runs the gate bound at the

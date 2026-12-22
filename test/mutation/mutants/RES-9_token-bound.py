@@ -23,8 +23,8 @@ m("RES-9 the token slice is grown, not sized", "internal/shape/tokenize.go",
 # past the ssh budget, or dropping the reader's cut in HostsCut is each the
 # regression.
 m("RES-9 Derive does not report a line read to the bound as cut", "internal/shape/shape.go",
-  "\tcut := err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd\n",
-  "\tcut := len(dirs) > MaxLeadingCd\n", "TestRES9_DeriveSaysALineWasCut")
+  "\tcut = err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd\n",
+  "\tcut = len(dirs) > MaxLeadingCd\n", "TestRES9_DeriveSaysALineWasCut")
 m("RES-9 an ssh line read to the bound is not reported as cut", "internal/shape/hosts.go",
   "\treturn out, len(toks), err == errTokenBound\n", "\treturn out, len(toks), err == errUncertain\n",
   "TestRES9_HostsSayAnSSHDestinationPastTheBoundWasCut")

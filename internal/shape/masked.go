@@ -194,9 +194,19 @@ const (
 // run unproven in every output, since the module's bare test task prints a
 // line of its own and runs no test, so a module with no unit test would read
 // as a pass; that table's pin is the one that moves, and every other digest
-// repeats version 26's; version 29 keeps the pass of a per-unit
-// runner (go test, cargo test) as no_summary where the line hid its status
-// behind a pipe, a `timeout DURATION` stood before the run, and the call
+// repeats version 26's; version 28 leaves out of a test runner's words the
+// flags that change no verdict (verdictFlags, VerdictFlagsRulesVersion), so
+// `pytest -q` and `pytest` are one runner, as `npm test --silent` and `npm
+// test` are, and a first `--` every word past which is left out goes with
+// them (`cargo test -- -q` is `cargo test`); npm, yarn, pnpm and bun refuse a
+// line with a word with which the runners a test script most likely starts
+// run no test (scriptNotARun: `npm test -v`, `npm test -- --listTests`); a
+// declaration's runner digest is its words as written (DeriveDeclared), and
+// verify requires a run whose family was learned under that key before 28
+// (its alias); the flag-table pin moves, as it holds verdictFlags from 28 on
+// and notARun, and every other digest repeats version 27's; version 29
+// keeps the pass of a per-unit runner (go test, cargo test) as no_summary
+// where the line hid its status behind a pipe, a `timeout DURATION` stood before the run, and the call
 // lasted until the limit or its length is not known (RunnerLimit, the post
 // hook's limitFired), so `timeout 60 go test ./... | tail -20` that ran into
 // its limit no longer reads as a pass of the run; version 29 also reads the
@@ -218,7 +228,8 @@ const (
 // its pairs without one. notARun, notARunAny, leadingFlags and mayWrite's
 // inline writer words (inlineWriters, findWriteWords, and curl's output flags
 // with curlArgumentOptions) are held by the flag-table pin (flagTablePins) from
-// version 6 on; a change in how a table is read is the matcher pin's. The old
+// version 6 on, and verdictFlags from version 28 on; a change in how a table
+// is read is the matcher pin's. The old
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
@@ -344,7 +355,10 @@ const maxRunnerGroups = 64
 // runner on it has an exit status the line does not return, and the keyed
 // digest of that runner's own words -- or, when none does, of a runner whose
 // status the line does return (runnerDigest) -- with the kind of the runner
-// digested (runnerOf).
+// digested (runnerOf). written is that same runner's digest as a record before
+// VerdictFlagsRulesVersion wrote it (writtenDigest), set exactly where the
+// digest is: the group is the one this reading picked, only its words are as
+// written (DeriveDeclared).
 //
 // The question is the one a failing runner asks of the line: when it fails,
 // does the line? The line is parsed (lists, && and ||, pipelines, `!`, ( ),
@@ -400,13 +414,13 @@ const maxRunnerGroups = 64
 // which is its words, and where it ran is the cwd digest's to say. A cd,
 // pushd or popd past them, past MaxLeadingCd steps, or in a line the two
 // readings fold apart, displaces the runners after it (displace).
-func statusMasked(reading *listReading, key []byte, fold []token) (kind, runner, runnerKind, name, by *string, after *AfterRun) {
+func statusMasked(reading *listReading, key []byte, fold []token) (kind, runner, runnerKind, name, by *string, after *AfterRun, written *string) {
 	p, body, hidden, reach, ok := maskedRun(reading, fold)
 	if !ok {
 		// Its status is not read, but where its first launch is a shell's -c,
 		// what runs past that launch is (card -C ORDER), over the same list
 		// reading.
-		return nil, nil, nil, nil, nil, shellLineAfterRun(reading, 0)
+		return nil, nil, nil, nil, nil, shellLineAfterRun(reading, 0), nil
 	}
 	none := MaskedNone
 	switch {
@@ -419,25 +433,25 @@ func statusMasked(reading *listReading, key []byte, fold []token) (kind, runner,
 		}
 		if len(hidden) > 1 {
 			// No one later run follows up two runners.
-			return &k, nil, nil, nil, nil, nil
+			return &k, nil, nil, nil, nil, nil, nil
 		}
 		d, rk := p.runnerOf(hidden[0], key)
 		if d == nil {
-			return &k, nil, nil, nil, nil, nil
+			return &k, nil, nil, nil, nil, nil, nil
 		}
-		return &k, d, rk, p.runners[hidden[0]].name, p.maskedBy(body, hidden[0]), p.afterRun(hidden[0])
+		return &k, d, rk, p.runners[hidden[0]].name, p.maskedBy(body, hidden[0]), p.afterRun(hidden[0]), p.writtenDigest(hidden[0], key, d)
 	case reach >= 0:
 		d, rk := p.runnerOf(reach, key)
 		if d == nil {
-			return &none, nil, nil, nil, nil, nil
+			return &none, nil, nil, nil, nil, nil, nil
 		}
-		return &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach)
+		return &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach), p.writtenDigest(reach, key, d)
 	}
 	// No runner group: what the line does past its first launch, for a
 	// wrapper's run (item 11a2); nil where nothing launches. A call's own
 	// line, so a Python file launches on it as launches reads it.
 	p.py = reading.python()
-	return &none, nil, nil, nil, nil, p.wrapperAfterRun()
+	return &none, nil, nil, nil, nil, p.wrapperAfterRun(), nil
 }
 
 // maskedRun parses cmd and runs it in the abstract once per runner group, as
@@ -596,7 +610,11 @@ const (
 // runnerGroup is one recognised runner of the line: its words, wherever
 // they appear, and its kind.
 type runnerGroup struct {
-	key       string   // the words runnerDigest digests
+	key string // the words runnerDigest digests
+	// written is the first run's words with no word left out, where its
+	// verdict flags were (verdictDrop): the words writtenDigest digests. ""
+	// where that run left none out, so key is its words as written too.
+	written   string
 	kind      string   // the status_masked word of a hidden status: MaskedTest or MaskedBuild
 	list      string   // the runner_kind of the list the runner is on
 	starts    []int    // the first token of each command that runs it

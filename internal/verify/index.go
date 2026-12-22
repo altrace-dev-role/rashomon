@@ -122,10 +122,22 @@ func atFamily(e IndexEntry, family string) int { return cmp.Compare(e.Family, fa
 // order of time) counts again, since only the last id is kept, so a family
 // can be required early, never late; it no longer moves LastSeen or Kind.
 //
+// aliases is aliasesOf's map for the session: a family's aliases, the keys
+// its runs had as written, which a record before
+// shape.VerdictFlagsRulesVersion learned. Only an entry created here reads
+// them, and only an alias whose entry was in the index before this call
+// (Entries[:known]); an entry that already exists inherits nothing. Each such
+// alias offers its Sessions plus one where its LastSession is another
+// session, else its Sessions as they stand, and its FirstSeen; the new entry
+// takes the largest Sessions offered, at least 1, and the earliest FirstSeen,
+// at most nowMS, so several aliases (`pytest -q` and `pytest -v`) give one
+// entry in either order. The new key is then required from the next session
+// exactly where the old one would have been. nil aliases is none.
+//
 // The entries stay sorted by Family and the result does not depend on the
 // order of runs. idx must not be nil: a caller with no index starts from
 // &ProjectIndex{ProjectKey: key}.
-func (idx *ProjectIndex) Observe(runs []gateRun, sessionID string, nowMS int64) {
+func (idx *ProjectIndex) Observe(runs []gateRun, aliases map[string][]string, sessionID string, nowMS int64) {
 	byFamily := make(map[familyKey][]gateRun)
 	for _, r := range runs {
 		if k, ok := r.family(); ok {
@@ -140,8 +152,21 @@ func (idx *ProjectIndex) Observe(runs []gateRun, sessionID string, nowMS int64) 
 		kind, family := kindOf(fr), k.runner+"@"+k.location
 		i, ok := slices.BinarySearchFunc(idx.Entries[:known], family, atFamily)
 		if !ok {
-			idx.Entries = append(idx.Entries, IndexEntry{Family: family, Kind: kind, Sessions: 1,
-				LastSession: sessionID, FirstSeen: nowMS, LastSeen: nowMS})
+			e := IndexEntry{Family: family, Kind: kind, Sessions: 1,
+				LastSession: sessionID, FirstSeen: nowMS, LastSeen: nowMS}
+			for _, a := range aliases[family] {
+				j, found := slices.BinarySearchFunc(idx.Entries[:known], a, atFamily)
+				if !found {
+					continue
+				}
+				o := idx.Entries[j]
+				n := o.Sessions
+				if o.LastSession != sessionID {
+					n++
+				}
+				e.Sessions, e.FirstSeen = max(e.Sessions, n), min(e.FirstSeen, o.FirstSeen)
+			}
+			idx.Entries = append(idx.Entries, e)
 			continue
 		}
 		e := &idx.Entries[i]

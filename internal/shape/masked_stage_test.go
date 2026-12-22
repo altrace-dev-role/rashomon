@@ -65,7 +65,10 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // run as hiding the runner's status (runsAround), and moves no runner list or
 // write table. Twenty-seven adds Maven's and Gradle's rows to gateout's table
 // (mvn, also launched as mvnw; gradle, also launched as gradlew), whose pin
-// moves and no other does. Twenty-nine refuses the pass of a per-unit runner,
+// moves and no other does. Twenty-eight leaves out of a test runner's words
+// the flags that change no verdict (verdictFlags), and moves the flag-table
+// pin, which holds them from 28 on, and no other. Twenty-nine refuses the
+// pass of a per-unit runner,
 // or of a delegate, whose status a pipe hid behind a time limit that may have
 // fired (RunnerLimit, limitFired), refuses a delegate's pass that its own
 // failure marker denies (delegateReadsPass), reads a bare [ or [[ as the test
@@ -77,6 +80,10 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
 	if RulesVersion != 29 {
 		t.Errorf("RulesVersion = %d, want 29 (a pass behind a time limit that may have fired is refused, and a bare [ or [[ reads as the test it is)", RulesVersion)
+	}
+	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
+		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",
+			VerdictFlagsRulesVersion, RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)

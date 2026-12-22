@@ -124,7 +124,7 @@ m("VER-1.8r the same command elsewhere closes the pair", P,
 m("VER-1.8r the pair is cut on the red", P,
   " && from < d.Seq && d.Seq <= at {\n", " && from < prev.seq && prev.seq <= at {\n", "TestINT17_")
 m("VER-1.8r a masked line read as a run", P, " && !hidden && (ok || failed)\n", " && (ok || failed)\n", "TestINT14_")
-m("VER-1.8r masking is the declaration's (D44)", P, "\tif e != nil {\n\t\tm, _, _, _ = asRan(d, e)\n\t}\n", "", "TestINT14_")
+m("VER-1.8r masking is the declaration's (D44)", P, "\tif e != nil {\n\t\tm, _, _, _, _ = asRan(d, e)\n\t}\n", "", "TestINT14_")
 m("VER-1.8r two reds pair the first", P,
   '\t\tif isRun && d.CWDDigest != "" {\n', '\t\tif isRun && d.CWDDigest != "" && !(failed && last[key].failed) {\n', "TestINT18_")
 m("VER-1.8r a green leaves the red open (two pairs)", P,

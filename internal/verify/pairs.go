@@ -165,7 +165,7 @@ func result(d *store.Declaration, e *store.Execution) (ok, failed bool) {
 func maskedAsRan(d *store.Declaration, e *store.Execution) bool {
 	m := d.Shape.StatusMasked
 	if e != nil {
-		m, _, _, _ = asRan(d, e)
+		m, _, _, _, _ = asRan(d, e)
 	}
 	return m != nil && (*m == shape.MaskedTest || *m == shape.MaskedBuild)
 }

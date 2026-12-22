@@ -32,9 +32,15 @@ import "slices"
 //
 // No new state, word or stored field: the row is the one the gate would read
 // with r as its last run, so its line is today's red line for that run, and one
-// run of the project's own command settles it. The cost, named: a rerun of the
-// same scope with other flags (go test -timeout 20m ./... after a failure)
-// reads Red until the project's own command runs again.
+// run of the project's own command settles it. From
+// shape.VerdictFlagsRulesVersion a flag that changes no verdict is left out of
+// a runner's words, so a rerun that only adds or drops one (pytest -q after
+// pytest, go test -v ./... after go test ./...) is the gate's own words and
+// settles it too. The cost, named: a rerun with a flag that can change the
+// verdict (go test -timeout 20m ./... after a failure), with a narrower scope
+// (./pkg/..., one test file, cargo test --lib), or recorded before that rules
+// version, whose words are read as written (wordsOf), reads Red until the
+// project's own command runs again.
 //
 // Cost: one scan back from the last run, and, only where a failed run of the
 // gate's own words precedes a pass in other words, one more stateOf.

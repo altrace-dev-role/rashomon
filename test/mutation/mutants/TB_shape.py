@@ -249,7 +249,7 @@ m("TB go test -c is a test run", "internal/shape/verb.go",
   "\"go\":      {\"-c\", ",
   "\"go\":      {",
   "TestTestClassRefusesWhatDoesNotRunTests")
-m("TB pytest --collect-only is a test run", "internal/shape/verb.go",
+m("TB pytest --collect-only is a test run", "internal/shape/not_a_run.go",
   "\t\"--collect-only\", \"--co\", ",
   "\t",
   "TestTestClassRefusesWhatDoesNotRunTests")

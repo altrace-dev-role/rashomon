@@ -91,8 +91,10 @@ func TestGI1a_AFirstSessionNamesTheProjectsOwnTestCommand(t *testing.T) {
 		{"go.mod, no run", map[string]string{"go.mod": "module m\n"}, nil, "go test (inferred) not run after the last edit."},
 		{"CI before go.mod", map[string]string{"go.mod": "module m\n", ".github/workflows/ci.yml": gi1Workflow}, nil,
 			"pytest (inferred) not run after the last edit."},
-		{"go.mod, a run with other arguments", map[string]string{"go.mod": "module m\n"}, []string{"go test -count=1 ./..."},
+		{"go.mod, a run with other arguments", map[string]string{"go.mod": "module m\n"}, []string{"go test -short ./..."},
 			"verified - go test (inferred) ran with other arguments and passed."},
+		{"go.mod, go test -count=1 is its own words (28)", map[string]string{"go.mod": "module m\n"}, []string{"go test -count=1 ./..."},
+			"verified - go test (inferred) passed"},
 		{"control: nothing to infer", map[string]string{"main.go": "package main\n"}, nil,
 			"no test or build is known for this project yet."},
 	} {

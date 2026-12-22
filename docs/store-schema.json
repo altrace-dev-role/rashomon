@@ -198,7 +198,7 @@
               ]
             },
             "runner_digest": {
-              "description": "Schema 4. HMAC under the per-install key of the words of the runner whose status is hidden, or, when none is, of the runner whose failure the line returns (the last, if several): its program and arguments without redirections or a `timeout N` or `time` prefix, so that `make test 2>&1 | tail` and a later `make test` or `make test && echo ok` compare equal. Null when there is no such runner, when two runners are hidden, and when a `cd`, `pushd` or `popd` ran before it past the line's leading fold: the leading cd steps the program search steps over are passed over, read or not, at most 64 of them, past which no step is and it is null, and none is where the line's two readings step over different cd steps (a comment ending in a backslash). Where the runner ran is cwd_digest's to say. A digest and never the words.",
+              "description": "Schema 4. HMAC under the per-install key of the words of the runner whose status is hidden, or, when none is, of the runner whose failure the line returns (the last, if several): its program and arguments without redirections or a `timeout N` or `time` prefix, so that `make test 2>&1 | tail` and a later `make test` or `make test && echo ok` compare equal. Its program and arguments are kept as written at every rules version, verdict flags among them; from rules version 28 the execution's runner_digest leaves those flags out, and verify reads this one to find a family a record before rules version 28 learned. Null when there is no such runner, when two runners are hidden, and when a `cd`, `pushd` or `popd` ran before it past the line's leading fold: the leading cd steps the program search steps over are passed over, read or not, at most 64 of them, past which no step is and it is null, and none is where the line's two readings step over different cd steps (a comment ending in a backslash). Where the runner ran is cwd_digest's to say. A digest and never the words.",
               "type": [
                 "string",
                 "null"
@@ -1098,7 +1098,7 @@
           ]
         },
         "runner_digest": {
-          "description": "Schema 4. The shape's runner_digest for the input as it ACTUALLY RAN, from the same derivation as executed_digest. A digest and never the words.",
+          "description": "Schema 4. The shape's runner_digest for the input as it ACTUALLY RAN, from the same derivation as executed_digest. From rules version 28 it leaves out a flag that changes no verdict, from a closed list per runner (pytest's `-q` and `-v`, go test's `-v` and the like), so `pytest -q` and `pytest` compare equal; a flag that may take the next word as its value keeps that word. A digest and never the words.",
           "type": [
             "string",
             "null"
