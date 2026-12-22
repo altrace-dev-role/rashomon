@@ -110,6 +110,7 @@ var tablePins = map[int]string{
 	14: "e92aa6a92377227eb9310bc8b28a7ae30af094d7709645085f2e48ebd917f596", // shape.RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place (inPlaceEditors, RH-11); the tables are unchanged
 	20: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 20 makes tox and nox delegate rows (1f1cc613), and seven later commits changed tables.go under 20 with no bump (6fb6180b to 3b1ebeb9); 15 to 19 were bumped with no pin row; none of these is in a release
 	21: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the tables are unchanged
+	22: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the tables are unchanged
 }
 
 func TestGO10_TablesPinned(t *testing.T) {

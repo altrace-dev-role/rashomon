@@ -20,7 +20,9 @@ const claimClauseBreaks = ".,;:!?()\n"
 
 // wordMark is what appendWords keeps of a word's spelling beside its
 // lower-cased form (card MISREAD-DONE1): its case, whether a hyphen joins it
-// to another word, and whether '#' opens it.
+// to another word, and whether '#' opens it. The sentence reader adds one
+// more bit (markHedged) to the same byte after the words are read, so the
+// hedge needs no slice of its own.
 type wordMark uint8
 
 const (
@@ -28,6 +30,7 @@ const (
 	markLower                       // a lower-case letter
 	markJoined                      // a hyphen between it and a word rune
 	markID                          // '#' just before it: an id ("#194"), never a count
+	markHedged                      // a hedge (claimHedges) stands before it in its clause; set by markHedges
 )
 
 // capWindow is b cut to MaxClaimMessageBytes on a rune boundary, and whether

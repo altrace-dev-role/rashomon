@@ -48,11 +48,13 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // what its line does after it, and twenty reads a tox or nox line for the
 // test gate by a runner's summary in its output. Twenty-one reads a done word
 // after a "before" in a message's first clause as no claim (verify's accept),
-// and moves no table. The name keeps fourteen: the C8 mutant row selects the
-// test by it.
+// and moves no table. Twenty-two reads four more misreads of a done claim
+// (verify's claim reader: a phrase that says no check ran, "done" before a verb
+// of looking, a hedge, "All set." alone), and moves no table. The name keeps
+// fourteen: the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 21 {
-		t.Errorf("RulesVersion = %d, want 21 (a done word after a \"before\" is no claim)", RulesVersion)
+	if RulesVersion != 22 {
+		t.Errorf("RulesVersion = %d, want 22 (four more misreads of a done claim: no check ran, done reading, a hedge, All set)", RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)
