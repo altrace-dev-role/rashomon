@@ -285,6 +285,53 @@ func TestEffectsLedgerExposesItsV3RowsAndSkipsTheRest(t *testing.T) {
 	}
 }
 
+// TestLR1b_StratifiedSumsTheRepositoriesInNameOrder holds that the stratified
+// effect is one number for one set of clusters. Repository "a" carries 2^54
+// pairs and a difference of -1, the others 2 pairs; every product is exact, so
+// the only thing that can change the result is the order the repositories are
+// added in: the small weights are lost when they land after the large one. The
+// clusters are handed over in descending name order, and a walk of a map of
+// four entries only ever starts at one of the four rotations of that order, so
+// none of them can give the ascending sum by luck. The want is added up here
+// by hand, in name order, and the test first checks that the descending sum is
+// a different number, so it cannot pass on data the order does not touch.
+func TestLR1b_StratifiedSumsTheRepositoriesInNameOrder(t *testing.T) {
+	const big = 1 << 53
+	rows := map[string]cluster{
+		"a": {repo: "a", dev: "d", h: [2]int{big, 0}, t: [2]int{big, big}}, // weight 2^54, difference -1
+		"b": {repo: "b", dev: "d", h: [2]int{1, 0}, t: [2]int{1, 1}},       // weight 2, difference -1
+		"c": {repo: "c", dev: "d", h: [2]int{1, 0}, t: [2]int{1, 1}},       // weight 2, difference -1
+		"d": {repo: "d", dev: "d", h: [2]int{1, 1}, t: [2]int{1, 0}},       // weight 2, difference +1
+	}
+	sum := func(order string) float64 {
+		var num, den float64
+		for _, r := range order {
+			c := rows[string(r)]
+			w := float64(c.h[0] + c.t[0])
+			num += w * (ratio(c.h[1], c.h[0]) - ratio(c.t[1], c.t[0]))
+			den += w
+		}
+		return num / den
+	}
+	want, desc := sum("abcd"), sum("dcba")
+	if want == desc {
+		t.Fatalf("the data does not depend on the order (%v both ways), so it proves nothing", want)
+	}
+	var cs []cluster
+	for _, r := range "dcba" {
+		cs = append(cs, rows[string(r)])
+	}
+	for i := 0; i < 50; i++ {
+		got, ok := stratified(cs)
+		if !ok {
+			t.Fatal("stratified found no repository with both arms")
+		}
+		if got != want {
+			t.Fatalf("call %d: stratified = %v (%x), want %v (%x), the sum in repository name order", i, got, got, want, want)
+		}
+	}
+}
+
 func appendLine(path, s string) error {
 	b, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
