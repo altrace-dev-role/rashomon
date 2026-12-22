@@ -403,6 +403,47 @@ func TestMO1_NodeTestIsReadThroughNpm(t *testing.T) {
 	}
 }
 
+// TestMO1_MavenIsReadThroughItsWrapperScript: a project's own mvnw script is
+// the Maven row's alias, so a post of `mvnw test` is read by the row's table
+// and names the row's word as its parser, as `mvn test` does. That holds for
+// a pass, a failed test, a run of no test, and an output that holds no
+// verdict, which keeps the row's word and not the script's. Through a tail the
+// pass and the failure are the run's outcome, and a run of no test stays
+// masked: Maven prints one total for each module, so the last lines hold one
+// module's. Break: key the table by the line's first word, or let the table
+// answer with the word it was asked, and the output is unattributable or its
+// parser is mvnw.
+func TestMO1_MavenIsReadThroughItsWrapperScript(t *testing.T) {
+	const (
+		passed = "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n"
+		failed = "[ERROR] Tests run: 5, Failures: 1, Errors: 0, Skipped: 0\n"
+		none   = "[INFO] Tests are skipped.\n"
+		bare   = "[INFO] BUILD SUCCESS\n"
+	)
+	for _, tc := range []struct {
+		name, out, kind string
+		state           verify.State
+		reason          verify.Reason
+		from            string
+	}{
+		{"passed", passed, "summary_pass", verify.Green, verify.OK, verify.OutcomeFromOutput},
+		{"failed", failed, "summary_fail", verify.Red, verify.FailedOutput, verify.OutcomeFromOutput},
+		{"no test", none, "empty_run", verify.MaskedInconclusive, verify.MaskedNoSuccessLine, ""},
+		{"no verdict", bare, "no_summary", verify.MaskedInconclusive, verify.MaskedNoSuccessLine, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, cmd := range []string{"mvn test", "mvnw test"} {
+				wantGateOutput(t, go1Post(t, "PostToolUse", cmd, streams(tc.out, "")), tc.kind, "mvn", "")
+			}
+			g, x := go1gGate(t, "mvnw test 2>&1 | tail -15", tc.out)
+			wantGateOutput(t, x, tc.kind, "mvn", "")
+			if g.State != tc.state || g.Reason != tc.reason || go1gFrom(g) != tc.from {
+				t.Errorf("through a tail: gate %s %s from %q, want %s %s from %q", g.State, g.Reason, go1gFrom(g), tc.state, tc.reason, tc.from)
+			}
+		})
+	}
+}
+
 // TestGO1h_TheBufferIsClearedBeforeReturn: readOutput clears the buffer it
 // decoded into before it returns, so no later panic value or heap read finds
 // a byte of the output. Break: drop the clear, and the sentinel is still in

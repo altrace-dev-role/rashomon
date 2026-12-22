@@ -253,7 +253,7 @@ func matchLine(line []byte, row *table) (string, string) {
 }
 
 // matchRow is row's result for line, with pass as the row's pass lines: its
-// empty lines first, then fail, then failLine, then pass, then ran.
+// empty lines first, then fail, then failLine, then tally, then pass, then ran.
 func matchRow(line []byte, row *table, pass []*regexp.Regexp) (string, string) {
 	if matches(row.empty, line) {
 		return row.program, "empty"
@@ -263,6 +263,9 @@ func matchRow(line []byte, row *table, pass []*regexp.Regexp) (string, string) {
 	}
 	if matches(row.failLine, line) {
 		return row.program, "fail_line"
+	}
+	if result := tallied(row.tally, line); result != "" {
+		return row.program, result
 	}
 	if matches(pass, line) {
 		return row.program, "pass"

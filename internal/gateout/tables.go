@@ -51,6 +51,23 @@ type table struct {
 	// reads it as a failed run (NoTestExit). The mark is the row's own, as
 	// perUnit is, and is in the table's digest.
 	noTestExit int
+	// alias is the other word the runner is launched by, where it has one: the
+	// project's own wrapper script of the tool (mvnw for mvn). A run's runner
+	// name is the row of the runner list its line matched, "mvnw test" and not
+	// "mvn test", so a row found only by its program word is never reached by
+	// the wrapper's run (ProgramFor). The alias is the row's own mark, as
+	// perUnit is, and is in the table's digest; the row's output is parsed and
+	// recorded as program, never as alias.
+	alias string
+	// tally is lines that count the tests of a run: the first capture is the
+	// tests that ran and the second, if the pattern has one, how many of them
+	// were skipped (tallied). A count with a test that was not skipped is a
+	// pass, one whose every test was skipped is an empty run, and a count of
+	// none says nothing. A pattern cannot compare its own two numbers, so
+	// Maven's "Tests run: 2, ..., Skipped: 2", which is no pass, is told from
+	// its "Skipped: 0" here and not by a pattern. A row with tally lines has no
+	// pass lines, since a pass line would read the zero count tally leaves out.
+	tally []*regexp.Regexp
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -140,6 +157,28 @@ func tables() []table {
 			{program: "node", pass: compile(`^[#\x{2139}] pass [1-9]\d*$`), fail: compile(`^[#\x{2139}] fail [1-9]\d*$`, `^[#\x{2139}] cancelled [1-9]\d*$`),
 				empty: compile(`^[#\x{2139}] pass 0$`),
 				sig:   compile(`^[#\x{2139}] duration_ms \d+(\.\d+)?$`)},
+			// Maven prints a total line for each module that ran tests (surefire
+			// 3.5.2: "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0"),
+			// "[WARNING]" in its place where a test was skipped and "[ERROR]"
+			// where one failed, and "[INFO] No tests to run." for a module with
+			// none. The total is read by its counts (tally). A line for each test
+			// class ends with the time and the class ("-- in p.TTest"), so the end
+			// of the pattern keeps it out. One run prints a total for each module
+			// (perUnit), so a module's "No tests to run." beside another's total is
+			// no word on the run. A failure is a count of one or more failures or
+			// errors, or Maven's own words for it, the ones -q and a tail keep
+			// ("There are test failures."); BUILD FAILURE is not one, since a build
+			// that failed to compile ran no test. A filter that matched no test
+			// fails the build and prints none of these lines (-Dtest=NoSuch, exit
+			// 1), so no row reads it as an empty run.
+			{program: "mvn", alias: "mvnw", perUnit: true,
+				empty: compile(`^\[INFO\] No tests to run\.$`, `^\[INFO\] Tests are skipped\.$`),
+				tally: compile(`^\[(?:INFO|WARNING)\] Tests run: (\d+), Failures: 0, Errors: 0, Skipped: (\d+)$`),
+				fail: compile(`^\[ERROR\] Tests run: \d+, Failures: [1-9]`, `^\[ERROR\] Tests run: \d+, Failures: \d+, Errors: [1-9]`,
+					`^\[ERROR\] There are test failures\.$`, `^\[ERROR\] Failed to execute goal .* There are test failures\.$`),
+				sig: compile(`^\[(?:INFO|ERROR)\] BUILD (?:SUCCESS|FAILURE)$`,
+					`^\[(?:INFO|WARNING|ERROR)\] Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+$`,
+					`^\[ERROR\] Failed to execute goal .* There are test failures\.$`)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},
@@ -168,10 +207,13 @@ func compile(sources ...string) []*regexp.Regexp {
 	return patterns
 }
 
+// findProgram is the row whose word is program, or whose alias is (mvnw for
+// the mvn row). The empty word is no row's, so a row with no alias is not
+// found by it.
 func findProgram(program string) *table {
 	rows := tables()
 	for i := range rows {
-		if rows[i].program == program {
+		if rows[i].program == program || program != "" && rows[i].alias == program {
 			return &rows[i]
 		}
 	}
@@ -193,9 +235,11 @@ func matches(patterns []*regexp.Regexp, line []byte) bool {
 // "jest" for "npx jest" -- else program, the line's first word, which is what
 // the tables were keyed by before the line's runner was recorded. runner is
 // the shape's runner_name (a row of the binary's runner lists, never a word of
-// the command), so the word returned is a table's and not the line's. A
-// runner no table names, `bun test`, returns program as it was, and Classify
-// answers unattributable for it as before.
+// the command), so the word returned is a table's and not the line's: the
+// row's own word where the runner's word is its alias ("mvn" for "mvnw
+// test"), so the record, a declared gate and the table name the runner by one
+// word. A runner no table names, `bun test`, returns program as it was, and
+// Classify answers unattributable for it as before.
 func ProgramFor(program, runner string) string {
 	// The words are walked in place: strings.Fields would allocate a slice for
 	// every run that names a runner.
@@ -206,8 +250,11 @@ func ProgramFor(program, runner string) string {
 		} else {
 			rest = ""
 		}
-		if w != "" && findProgram(w) != nil {
-			return w
+		if w == "" {
+			continue
+		}
+		if row := findProgram(w); row != nil {
+			return row.program
 		}
 	}
 	return program
