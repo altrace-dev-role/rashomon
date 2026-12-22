@@ -86,21 +86,8 @@ func FindingRiding(in Intent, d Delivered, b *Brief, afterSeq int64, digest func
 		}
 	}
 	fresh := len(paths) > 0 || len(rules) > 0 || len(in.Symbols) > 0
-	// A spec's gates print in full on every note. The inferred gate is listed
-	// on the note it is new to and left out after: a note that lists a gate
-	// is a nudge (noteLevel), so listing it again would send the agent every
-	// later note that lists only the paths its request named, beside a gate
-	// it was given, in every project with no spec (card RV1, item 4).
-	var gates []Gate
-	gateNew := false
-	for _, g := range in.Gates {
-		given := d.Gates[g.Words]
-		fresh = fresh || !given
-		gateNew = gateNew || !given
-		if !given || g.Trust != verify.SourceInferred {
-			gates = append(gates, g)
-		}
-	}
+	gates, gateNew := gatesToList(in, d)
+	fresh = fresh || gateNew
 	for _, k := range in.Evidence {
 		fresh = fresh || !d.Evidence[k]
 	}
@@ -181,6 +168,24 @@ func FindingRiding(in Intent, d Delivered, b *Brief, afterSeq int64, digest func
 		}
 	}
 	return steer.Finding{}, false, false
+}
+
+// gatesToList is the gates a note lists and whether any gate of the request is
+// new to the session, which makes the note fresh. A spec's gates print in full
+// on every note. The inferred gate is listed on the note it is new to and left
+// out after: a note that lists a gate is a nudge (noteLevel), so listing it
+// again would send the agent every later note that lists only the paths its
+// request named, beside a gate it was given, in every project with no spec
+// (card RV1, item 4).
+func gatesToList(in Intent, d Delivered) (gates []Gate, gateNew bool) {
+	for _, g := range in.Gates {
+		given := d.Gates[g.Words]
+		gateNew = gateNew || !given
+		if !given || g.Trust != verify.SourceInferred {
+			gates = append(gates, g)
+		}
+	}
+	return gates, gateNew
 }
 
 // noteLevel is the note's level (card RV1, item 4): a nudge where its model
