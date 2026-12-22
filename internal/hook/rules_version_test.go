@@ -35,6 +35,7 @@ var locationPins = map[int]string{
 	21: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the cwd rule is unchanged
 	22: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the cwd rule is unchanged
 	23: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the cwd rule is unchanged
+	26: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the cwd rule is unchanged
 }
 
 // locationCorpus is the (line, payload cwd) pairs locationPins digests, a

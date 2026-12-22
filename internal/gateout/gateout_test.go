@@ -112,6 +112,7 @@ var tablePins = map[int]string{
 	21: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the tables are unchanged
 	22: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the tables are unchanged
 	23: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the tables are unchanged
+	26: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the tables are unchanged
 }
 
 func TestGO10_TablesPinned(t *testing.T) {

@@ -512,14 +512,17 @@ func TestLeadingOptionsOneMatcher(t *testing.T) {
 		// ACCEPTED GAP: a chain with the runner last is not a test run,
 		// though the runner's kind and digest are recorded. status_masked
 		// answers "when the runner fails, does the line?", and the test
-		// class needs "when the line passes, did the runner run and pass?":
-		// the last row is masked none and runs nothing when x is absent, so
-		// no check shared with status_masked can grant the class.
+		// class needs "when the line passes, did the runner run and pass?".
+		// Where a guard ends the line 0 with the runner not run, status_masked
+		// now says so (the last row, masked test: runsAround), but the class
+		// is still not granted: the chains above read none, since their
+		// guards end the line 1, and no check shared with status_masked can
+		// grant the class.
 		{"echo hi && go test ./...", VerbExecute, MaskedNone, RunnerTest, true},
 		{"true && go test ./...", VerbExecute, MaskedNone, RunnerTest, true},
 		{"go build ./... && go test ./...", VerbPackage, MaskedNone, RunnerTest, true},
 		{"make lint; go test ./...", VerbExecute, MaskedBuild, RunnerBuild, true},
-		{"if [[ -d x ]]; then go test ./...; fi", VerbExecute, MaskedNone, RunnerTest, true},
+		{"if [[ -d x ]]; then go test ./...; fi", VerbExecute, MaskedTest, RunnerTest, true},
 	} {
 		s := verbOf(t, tc.cmd)
 		masked, kind := "", ""
