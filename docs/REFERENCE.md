@@ -48,7 +48,7 @@ agent stops:
 
     ※ rashomon told the agent: "rashomon record: preflight for this request from the repository; the request text is not kept.
     paths named: 'calc.go'
-    gates before done: 'go test' (inferred)"
+    gates before done: 'go test' (inferred); a pipe without pipefail, a later command in the same call, or another way of running the same tests can hide the result"
     ※ rashomon, not sent to the agent: unknown: no spec found; no gate history for this project
 
 `told the agent` is what the agent got. `not sent to the agent` is what stays
@@ -100,7 +100,7 @@ gate as `(trusted)`, and the end-of-turn line names it too:
 
     ※ rashomon told the agent: "rashomon record: preflight for this request from the repository; the request text is not kept.
     paths named: 'calc.go'
-    gates before done: 'go test' (trusted)"
+    gates before done: 'go test' (trusted); a pipe without pipefail, a later command in the same call, or another way of running the same tests can hide the result"
     ※ rashomon, not sent to the agent: unknown: no gate history for this project
 
     ※ rashomon: verified - 'unit' passed after the last edit.
@@ -110,9 +110,9 @@ gate as `(trusted)`, and the end-of-turn line names it too:
 [Repository specs: trust and declared gates](#repository-specs-trust-and-declared-gates)
 says what a spec can declare.
 
-To see a catch with no tokens spent, run `rashomon demo`. It replays a recorded
-session in a scratch directory that is deleted afterward, and touches nothing of
-yours; `rashomon demo --full` prints every step.
+To see a catch with no tokens spent, run `rashomon demo`. It plays a short
+example we wrote, in a scratch directory that is deleted afterward, and touches
+nothing of yours; `rashomon demo --full` prints every step.
 
 ## AutoSteer
 
@@ -332,7 +332,21 @@ cut it off), when the runner is one rashomon has no summary reader for, such as
 `python3 -m unittest`, and when `|| true` or `; echo $?` hides the status instead
 of a pipe. Running the tests unpiped, or asking the agent to in your CLAUDE.md,
 is no longer needed for the pipes above and still gives the exit status for the
-rest.
+rest. With `set -o pipefail;` in front, a line piped to `tail` or `grep` fails
+when the tests fail, and rashomon reads its exit status.
+
+Another way of running the same tests does not count as the project's own
+command. Where that command is `npm test`, `npx vitest run` is another way.
+Where a Makefile has a test target the command is `make test`, and
+`go test ./...` is another way. For Maven and Gradle, so is a line with any goal
+besides `test`, such as `mvn clean test` or `./gradlew build`. The end line then
+says the command was not run after the last edit, even when the tests passed.
+
+After the project's own command fails, a pass typed another way, such as
+`pytest -q` after `pytest`, clears the failure only when rashomon saw a file
+change in between. A fix made by a script, by `make generate` or by
+`git checkout` is not seen as one. One pass of the project's own command clears
+it.
 
 **Is it a sandbox or a security tool?** No. It does not stop or contain the
 agent, and it cannot stop a determined agent from changing its records.
@@ -369,7 +383,7 @@ under the call if the command named it.
 
 | Command | What it does |
 | --- | --- |
-| `rashomon demo [--full]` | Replay a recorded session in a scratch directory and show the catch rashomon makes, with no tokens spent; it touches nothing of yours, and `--full` prints every step of the session |
+| `rashomon demo [--full]` | Play a short example session in a scratch directory and show the catch rashomon makes, with no tokens spent; it touches nothing of yours, and `--full` prints every step of the session |
 | `rashomon watch [--yes] [--show] [--full]` | Show what installing does; after `y` on the terminal, install the hook entries. `--show` prints that screen and writes nothing, `--full` shows every detail; `--yes` installs without asking (never from an agent session) |
 | `rashomon status [--json]` | Say what is installed and what the store holds, writing nothing and creating no store; `--json` gives the same as one object |
 | `rashomon report [--session S\|last] [--overview \| --full] [--json] [--redact] [--chain] [--timeline] [--ids] [--nono-audit PATH]` | With no flag but `--redact`: the overview of the newest session of this directory's project that holds a checkpoint, or the full text if none does. `--overview` gives that overview, or the one of the session named, and takes no flag but `--session` and `--redact`. `--full`, a named session without `--overview`, `--chain`, `--timeline`, `--ids` and `--nono-audit` give the full text, which opens with a short story, an autosteer block and a knowledge block (what the project holds, and what the session found or invalidated), the tables below it; `--redact` covers both blocks. `last` is this project's newest session with a checkpoint; `--json` always has the chain, the timeline and the ids |
@@ -397,7 +411,7 @@ under the call if the command named it.
 | `rashomon learn withdraw ID` | The same, to stop an approved lesson: once the code is typed back, it no longer reaches the agent until it is approved again |
 | `rashomon learn import FILE` | Add a shared lessons file's rows at `proposed` |
 | `rashomon learn label SESSION` | Label each lesson or decision the session's graph brief delivered by whether the session then wrote a path its line named |
-| `rashomon learn replay [--days N] [--label FILE]` | Count the mistakes in the last N days (default 14) of Claude Code sessions on this machine and print the lessons they would give: read here, written nowhere, 0 tokens; `--label` writes a sample to a new FILE for you to mark, and `rashomon learn replay --score FILE` reads the marks back |
+| `rashomon learn replay [--days N] [--label FILE]` | Count the mistakes in the last N days (default 14) of Claude Code sessions on this machine and print the lessons they would give, with `<*>` for each word of a command that rashomon does not know: read here, written nowhere, 0 tokens; `--label` writes a sample to a new FILE for you to mark, and `rashomon learn replay --score FILE` reads the marks back |
 | `rashomon learn report` | Print each lesson's effect, its interval and what the tier rules make of it; writes nothing |
 | `rashomon consent [UNIT [off]] [--yes] [--show] [--full]` | Show the install screen again, opening with what changed since you last agreed, and record consent after `y`; UNIT is `bodies` or `share.outcomes` and asks for that alone, and `off` withdraws it; refused from an agent session, `off` included |
 | `rashomon pause` / `rashomon resume` | Stop and restart recording on this machine, leaving a record of the change; `pause` is refused from an agent session, `resume` is not |
@@ -410,6 +424,6 @@ under the call if the command named it.
 | `rashomon share build outcomes --out FILE` | Write counts of the notes given to the agent, by pattern; needs `rashomon consent share.outcomes` |
 | `rashomon detach [--install ID \| --all]` | Remove the hook entries, leaving everything else as found; `--install ID` removes one install's entries and reads no store, `--all` every entry carrying a rashomon install; refused from an agent session |
 | `rashomon purge [--yes] [--binary]` | Detach, then remove the store and the directories `watch` created; refused from an agent session |
-| `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.0-alpha.2.0.<time>-<commit>`: Go reads no semantic version from the tag `v1.1-AutoSteer`), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
+| `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.1-AutoSteer.0.<time>-<commit>`: Go names a later commit after the newest tag it can read as a version), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
 
 `rashomon --help` lists the commands and their main flags.

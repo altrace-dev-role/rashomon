@@ -1,6 +1,7 @@
 package directive
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
@@ -17,10 +18,24 @@ import (
 // boundary tries again. Lines are located with jsonscan, never decoded
 // (RES-5).
 func Given(lines [][]byte, key, agent string) bool {
+	return GivenIn(lines, key, nil, agent)
+}
+
+// GivenIn is Given for a compaction that may have been briefed under more than
+// one key (CMP1): under key, the compact_boundary's own uuid, which is how an
+// older store and a client that writes its row first key it; or under any
+// uuid of window, the kept records the compaction removed (Reading.Window),
+// one of which a compact start keyed the briefing by, since it runs before
+// the row exists. A line under any other key, or one suppressed on its way,
+// is not given, so a briefing still owed is given again.
+func GivenIn(lines [][]byte, key string, window []string, agent string) bool {
 	var out [gkCount]jsonscan.Span
 	for _, b := range lines {
 		if jsonscan.Top(b, givenKeys(), out[:]) != nil || text(b, out[gkPattern]) != string(pattern.ContinuityBriefing) ||
-			text(b, out[gkKey]) != key || text(b, out[gkAgent]) != agent {
+			text(b, out[gkAgent]) != agent {
+			continue
+		}
+		if k := text(b, out[gkKey]); k != key && !slices.Contains(window, k) {
 			continue
 		}
 		if text(b, out[gkState]) == string(steer.LineStateDelivered) || text(b, out[gkSuppressedBy]) == string(steer.SuppressedByArmOff) {

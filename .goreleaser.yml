@@ -120,5 +120,5 @@ changelog:
 # footer. Change it before the first release that is not an early beta.
 release:
   draft: true
-  name_template: "AutoSteer-1.2"
+  name_template: "AutoSteer-1.2.1"
   header: "This is an early beta release of rashomon. The README in the repository has the install steps."

@@ -223,19 +223,25 @@ func planned(ws []string) bool {
 }
 
 // accept appends the predicates of s that the lexicon and step 5 accept, in
-// lexicon order (steps 4 and 5).
+// lexicon order (steps 4 and 5). A done word after a "before" in the first
+// clause is none: the walk keeps one flag for it (beforeAhead), so it stays
+// one pass.
 func accept(dst []span, s *sentence, wrote bool) []span {
 	for ri := range claimLexicon {
 		r := &claimLexicon[ri]
 		if r.class == ClaimDone && !wrote {
 			continue
 		}
+		ahead := false // a "before" stands in front of p (done only: beforeAhead)
 		for p := range s.words {
-			if r.class == ClaimDone && s.clauses[p] != 0 {
-				break // done is read in the first clause only
+			if r.class == ClaimDone {
+				if s.clauses[p] != 0 {
+					break // done is read in the first clause only
+				}
+				ahead = beforeAhead(s.words, p, ahead)
 			}
 			for _, pred := range r.predicates {
-				if phraseAt(s.words, p, pred) && r.admits(s, p, len(pred)) {
+				if !ahead && phraseAt(s.words, p, pred) && r.admits(s, p, len(pred)) {
 					dst = append(dst, span{ri, p, p + len(pred)})
 				}
 			}
@@ -368,6 +374,33 @@ func modalBefore(ws []string, p, sFrom, sTo int) bool {
 		}
 	}
 	return false
+}
+
+// beforeAhead is the state after ws[p] of a done word's first clause: whether a
+// "before" stands in front of the next word, which then names a thing to do
+// before it is done ("a gate before done", "run it before calling it done"),
+// not that it is. "and" and "but" end it, as they end a negation, and a
+// "before" that means earlier (earlierBefore) never starts it.
+func beforeAhead(ws []string, p int, was bool) bool {
+	switch w := ws[p]; {
+	case w == "and" || w == "but":
+		return false
+	case w == "before":
+		return was || !earlierBefore(ws, p+1)
+	}
+	return was
+}
+
+// earlierBefore reports a word ws[i] that shows the "before" ahead of it means
+// earlier: a form of be or have, a word of claimAdverbs, or "works" ("the page
+// that was slow before now works", "the parser you asked about before is
+// fixed", "the endpoint you sent me before works").
+func earlierBefore(ws []string, i int) bool {
+	if i >= len(ws) {
+		return false
+	}
+	w := ws[i]
+	return w == "works" || slices.Contains(claimBe[:], w) || slices.Contains(claimAuxiliaries[:], w) || slices.Contains(claimAdverbs[:], w)
 }
 
 // phraseAt reports whether ws holds phrase at i; no word and no phrase is

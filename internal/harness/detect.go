@@ -39,6 +39,18 @@ import (
 //     Claude Code even when one of these appears, so a field a future
 //     Claude Code release adds to a subscribed event cannot stand every
 //     Claude Code entry down. The marker's evidence key is still recorded.
+//     A second exception, for model alone: Claude Code 2.1.345 and later
+//     sends model (with context_window) on events such as PreToolUse,
+//     PostToolUse, PermissionRequest, Stop and SubagentStop
+//     (code.claude.com/docs/en/hooks, "common input fields"), a list the page
+//     does not call complete, so no rule here names an event. Model on its
+//     own no longer says Codex. It
+//     stands a session down only when the payload and the environment show
+//     no Claude Code signal: no allowlisted entrypoint, no transcript_path
+//     under Env.ConfigDir/projects/, none in the projects/<dir>/<uuid>.jsonl
+//     layout, and no Env.ProjectDir. turn_id, which Codex documents on every
+//     event in codexTurnIDEvents, and the Cursor markers keep the rule
+//     above, and the evidence key is still recorded.
 //  3. Claude Code, positive: Env.Entrypoint is in the 2.1.280 allowlist.
 //     Surface comes from the entrypoint.
 //  4. Claude Code, presumed: no foreign marker (step 1 or 2 would otherwise
@@ -52,7 +64,8 @@ import (
 //     Env.ProjectDir (CLAUDE_PROJECT_DIR, which Claude Code sets on every
 //     hook command) is non-empty. BRD-4 ruling, 2026-10-24: the detector
 //     gap is a bug, so these are admitted here. None of them takes part in
-//     the step-3 override: a foreign marker beats all three.
+//     the step-3 override: a foreign marker beats all three, except model
+//     alone, which step 2 now yields to each of them.
 //  5. Otherwise: unknown.
 //
 // A payload hookio.Intake could not scan, or whose hook_event_name,
@@ -102,6 +115,13 @@ func Detect(p *hookio.Payload, env Env) Identity {
 	}
 	if modelMatch {
 		evidence = append(evidence, EvModelOffSessionStart)
+	}
+	// model is no longer Codex's alone (see the function doc), so it stands a
+	// session down only when nothing else here says Claude Code. The evidence
+	// key above is recorded either way. The cheap tests come first: the
+	// transcript layout check splits the path.
+	if modelMatch && (isAllowedEntrypoint || env.ProjectDir != "" || transcriptUnderClaude || hasClaudeTranscriptShape(transcriptPath)) {
+		modelMatch = false
 	}
 	if (turnIDMatch || modelMatch) && !claudeOverride {
 		return finish(Codex, SurfaceUnknown, versionPtr, evidence)
