@@ -12,6 +12,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-dev-role/rashomon/internal/steer/render"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -384,8 +385,8 @@ func TestRV1_4c_PathsOnlyAloneIsAFlagWithNoModelText(t *testing.T) {
 			rv1Holds(t, note, ask.paths, 0, 0)
 			t.Logf("note line: %s", note.row())
 			rv1Is(t, "note line", note, steer.LineStateDelivered, "", steer.LevelFlag)
-			if !strings.HasPrefix(out.system, rv1Head) {
-				t.Errorf("systemMessage does not open with the note's header and paths line:\n%s", out.system)
+			if !strings.HasPrefix(out.system, render.AsidePrefix+rv1Head) {
+				t.Errorf("systemMessage does not open with the not-sent header, then the note's header and paths line:\n%s", out.system)
 			}
 			for _, rel := range rv1PlainFiles[:ask.paths] {
 				if !strings.Contains(out.system, rel) {

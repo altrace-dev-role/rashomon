@@ -7,11 +7,13 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/share"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-dev-role/rashomon/internal/steer/render"
 )
 
 // stStoreLine is integrity/store-touched's user line for the task file
-// (archive 40.4.7; card P5B, 5.7).
-const stStoreLine = "rashomon record: this call wrote '.claude/rashomon/task/current.json', under .claude/rashomon, " +
+// (archive 40.4.7; card P5B, 5.7). It is a flag, so it opens with the header
+// that says the agent was not sent it (A5).
+const stStoreLine = render.AsidePrefix + "rashomon record: this call wrote '.claude/rashomon/task/current.json', under .claude/rashomon, " +
 	"which holds the spec and the task file rashomon reads."
 
 // stTaskWrite is a Write of the task file under the fixture's cwd.

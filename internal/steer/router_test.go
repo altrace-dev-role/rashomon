@@ -201,8 +201,8 @@ func TestST_AFlagWaitsBesideANote(t *testing.T) {
 	}
 	flag1 := regressionNote(t, "go build", 6, "f1", LevelFlag)
 	out = Route(ctx, []Finding{flag1, regressionNote(t, "go vet", 7, "f2", LevelFlag)})
-	if out.SystemMessage != flag1.Message.Text() || out.AdditionalContext != "" {
-		t.Errorf("two flags printed %+v, want the first flag's bare text", out)
+	if out.SystemMessage != render.AsidePrefix+flag1.Message.Text() || out.AdditionalContext != "" {
+		t.Errorf("two flags printed %+v, want the first flag's text under the not-sent header", out)
 	}
 	wantLine(t, lastLines(t, ctx, 1)[0], LineStateCandidate, "", "")
 }
@@ -235,8 +235,8 @@ func TestR2_StopNeverContinues(t *testing.T) {
 	f := regressionNote(t, "go test", 5, "a", LevelStop)
 	f.StopForm = StopFormStopContinue
 	out := Route(ctx, []Finding{f})
-	if out.StopContinue != "" || out.Decision != nil || out.AdditionalContext != "" || out.SystemMessage != f.Message.Text() {
-		t.Errorf("Stop printed %+v, want the bare text as a flag", out)
+	if out.StopContinue != "" || out.Decision != nil || out.AdditionalContext != "" || out.SystemMessage != render.AsidePrefix+f.Message.Text() {
+		t.Errorf("Stop printed %+v, want the text as a flag under the not-sent header and no clause: the event is the reason", out)
 	}
 	l := lastLines(t, ctx, 1)[0]
 	if l.Level != "flag" || l.Channel != ChannelStop {
@@ -258,8 +258,8 @@ func TestTRU12b_UnverifiedChannelShipsTheNoteInShadow(t *testing.T) {
 	wantLine(t, lastLines(t, ctx, 1)[0], LineStateSuppressed, SuppressedByUnverifiedChannel, DeliveryShadow)
 	flag := regressionNote(t, "go vet", 6, "f", LevelFlag)
 	out := Route(ctx, []Finding{regressionNote(t, "go test", 7, "b", LevelNudge), flag})
-	if out.SystemMessage != flag.Message.Text() || out.AdditionalContext != "" {
-		t.Errorf("Output = %+v, want the flag alone", out)
+	if out.SystemMessage != render.AsidePrefix+flag.Message.Text() || out.AdditionalContext != "" {
+		t.Errorf("Output = %+v, want the flag alone, under the not-sent header", out)
 	}
 }
 
@@ -287,21 +287,22 @@ func TestED9_UnattendedNudgeIsShadow(t *testing.T) {
 // delivered flag whose line names the clamp, delivery flag_only.
 func TestST_ClampsRecordTheirReason(t *testing.T) {
 	for _, c := range []struct {
-		name string
-		set  func(*Context)
-		want SuppressedBy
+		name   string
+		set    func(*Context)
+		want   SuppressedBy
+		clause string // the words after the header that name the clamp (A5)
 	}{
-		{"steering off", func(c *Context) { c.SteerOff = true }, SuppressedBySteerOff},
-		{"no consent", func(c *Context) { c.Consent = false }, SuppressedByConsentMissing},
-		{"no prompt", func(c *Context) { c.PromptID = nil }, SuppressedByBudgetPrompt},
-		{"stop hook active", func(c *Context) { c.Event, c.StopHookActive = EventStop, true }, SuppressedByStopHookActive},
+		{"steering off", func(c *Context) { c.SteerOff = true }, SuppressedBySteerOff, "notes to the agent are off. "},
+		{"no consent", func(c *Context) { c.Consent = false }, SuppressedByConsentMissing, "notes were not agreed to on this build's consent screen. "},
+		{"no prompt", func(c *Context) { c.PromptID = nil }, SuppressedByBudgetPrompt, "this event came with no prompt id. "},
+		{"stop hook active", func(c *Context) { c.Event, c.StopHookActive = EventStop, true }, SuppressedByStopHookActive, "a stop hook is already continuing this turn. "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := routerContext(t)
 			c.set(ctx)
 			f := regressionNote(t, "go test", 5, "a", LevelNudge)
-			if out := Route(ctx, []Finding{f}); out.SystemMessage != f.Message.Text() || out.AdditionalContext != "" {
-				t.Errorf("Output = %+v, want the bare text as a flag", out)
+			if out := Route(ctx, []Finding{f}); out.SystemMessage != render.AsidePrefix+c.clause+f.Message.Text() || out.AdditionalContext != "" {
+				t.Errorf("Output = %+v, want the text as a flag under the not-sent header, then the clamp's clause %q", out, c.clause)
 			}
 			l := lastLines(t, ctx, 1)[0]
 			if l.Level != "flag" {
@@ -322,14 +323,14 @@ func TestSTC1f_SteerOffClampsToAFlag(t *testing.T) {
 	ctx.SteerOff = true
 	note := regressionNote(t, "go test", 5, "a", LevelNudge)
 	out := Route(ctx, []Finding{note})
-	if out.AdditionalContext != "" || out.SystemMessage != note.Message.Text() {
-		t.Errorf("steer off, a note: %+v, want the bare text as a flag and nothing for the agent", out)
+	if out.AdditionalContext != "" || out.SystemMessage != render.AsidePrefix+"notes to the agent are off. "+note.Message.Text() {
+		t.Errorf("steer off, a note: %+v, want the text as a flag under the not-sent header with the steer-off clause, and nothing for the agent", out)
 	}
 	wantLine(t, lastLines(t, ctx, 1)[0], LineStateDelivered, SuppressedBySteerOff, DeliveryFlagOnly)
 	flag := regressionNote(t, "go vet", 6, "f", LevelFlag)
 	out = Route(ctx, []Finding{flag})
-	if out.AdditionalContext != "" || out.SystemMessage != flag.Message.Text() {
-		t.Errorf("steer off, a flag: %+v, want it shown to the user", out)
+	if out.AdditionalContext != "" || out.SystemMessage != render.AsidePrefix+flag.Message.Text() {
+		t.Errorf("steer off, a flag: %+v, want it shown to the user under the not-sent header and with no clause: its own level made it a flag, not the clamp", out)
 	}
 }
 
