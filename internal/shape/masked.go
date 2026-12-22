@@ -155,8 +155,13 @@ const (
 // test run now; version 26 reads a line on which a guard can end it 0 before
 // its runner has run (runsAround) as one that hides the runner's status, so
 // `[ -f package.json ] || exit 0; npm test` and `if [ -f package.json ]; then
-// npm test; fi` read as test where before they read as none; no table
-// changes, and of the corpus lines a pin below holds one moves, the matcher's
+// npm test; fi` read as test where before they read as none; a printed exit
+// status 0 (PrintedStatus) is the runner's only where a skipped runner could
+// not have left it, never after ||, and after && through the status array
+// only past plain commands, so `! [ -d node_modules ] || npm test; echo
+// "EXIT: $?"` is no pass, while a printed non-zero is read wherever the run
+// stands; no table changes, and of the corpus lines a pin below holds one
+// moves, the matcher's
 // `if [[ -d x ]]; then go test ./...; fi`, so version 26 repeats each digest
 // of version 24 but the matcher's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
