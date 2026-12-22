@@ -2,11 +2,18 @@
 # flag that changes no verdict, so `pytest -q` and `pytest` digest as one
 # runner, and keep every word that may change it; a run is compared with a
 # gate's words as its own record's rules version digested them, and an index
-# family of either digest is the gate's own.
+# family of either digest is the gate's own. The declaration keeps its runner
+# as written at every version; a family learned as written is the run's
+# alias, which requires its row and seeds the new key's index entry.
 S = "internal/shape/verdict_flags.go"
 C = "internal/verify/classify.go"
 D = "internal/verify/declared.go"
 R = "internal/verify/required_beside.go"
+SH = "internal/shape/shape.go"
+A = "internal/verify/alias.go"
+E = "internal/verify/evaluate.go"
+I = "internal/verify/index.go"
+T = "internal/report/timeline.go"
 
 m("VF-1 the written reading leaves flags out", S,
   "\tif list != RunnerTest || p.reading != nil && p.reading.written {\n",
@@ -42,16 +49,38 @@ m("VF-1 a chars entry admits none of its chars", S,
   "\t\treturn ok && strings.Trim(v, e[open+1:len(e)-1]) == \"\"\n", "TestVF1b_")
 m("VF-1 one listed letter makes a group a flag", S,
   "strings.Trim(rest, l.letters) == \"\", false\n", "strings.ContainsAny(rest, l.letters), false\n", "TestVF1b_")
-m("VF-1 a run before 28 is read by 28's words", C,
-  "\t\tif rules < shape.VerdictFlagsRulesVersion {\n\t\t\tg.ProjectID |= wordsBeforeBit\n",
-  "\t\tif rules < 0 {\n\t\t\tg.ProjectID |= wordsBeforeBit\n", "TestVF2a_")
+m("VF-1 a digest as written is read by 28's words", C,
+  "\t\tif written {\n\t\t\tg.ProjectID |= wordsWrittenBit\n",
+  "\t\tif written && false {\n\t\t\tg.ProjectID |= wordsWrittenBit\n", "TestVF2a_")
+m("VF-1 a declaration is read by its record's rules version", C,
+  "\treturn d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion, true\n",
+  "\treturn d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion, d.RulesVersion < shape.VerdictFlagsRulesVersion\n",
+  "TestVF2c_")
+m("VF-1 the declaration keeps the current reading's runner", SH,
+  "\tif dropped {\n", "\tif dropped && false {\n", "TestVF1f_|TestVF2c_")
+m("VF-1 the declaration keeps only the digest as written", SH,
+  "\t\ts.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = w.StatusMasked, w.RunnerDigest, w.RunnerKind, w.RunnerName, w.MaskedBy, w.AfterRun\n",
+  "\t\ts.RunnerDigest = w.RunnerDigest\n", "TestVF1f_")
+m("VF-1 the digest's read keeps no runner as written", T,
+  "\t\t\t\trun.WrittenRunner[d.ToolUseID] = w\n", "", "TestVF3i_")
+m("VF-1 an alias names no location", A,
+  '*w+"@"+r.Location', '*w+"@"', "TestVF3a_")
+m("VF-1 an alias the index requires does not require the row", E,
+  "\t\t\tif idx.Required(a, nowMS) {\n", "\t\t\tif false && idx.Required(a, nowMS) {\n", "TestVF3a_")
+m("VF-1 a session across the bump counts twice", I,
+  "\t\t\t\tif o.LastSession != sessionID {\n", "\t\t\t\tif true {\n", "TestVF3b_")
+m("VF-1 the last alias read wins", I,
+  "e.Sessions, e.FirstSeen = max(e.Sessions, n), min(e.FirstSeen, o.FirstSeen)\n",
+  "e.Sessions, e.FirstSeen = n, o.FirstSeen\n", "TestVF3d_")
+m("VF-1 a new family reads no alias", I,
+  "\t\t\tfor _, a := range aliases[family] {\n", "\t\t\tfor _, a := range aliases[\"\"] {\n", "TestVF3c_")
 m("VF-1 the gate keeps no words as written", D,
-  "\t\tg.before[*was] = true\n", "", "TestVF2a_|TestVF2b_")
+  "\t\tg.written[*was] = true\n", "", "TestVF2a_|TestVF2b_")
 m("VF-1 the gate keeps no words as 28 digests them", D,
   "\tg.words[*now] = true\n", "", "TestVF2a_")
 m("VF-1 every run is read by 28's words", D,
-  "\tif r.wordsBefore() {\n\t\treturn g.before\n", "\tif false {\n\t\treturn g.before\n", "TestVF2a_")
+  "\tif r.wordsWritten() {\n\t\treturn g.written\n", "\tif false {\n\t\treturn g.written\n", "TestVF2a_")
 m("VF-1 every run is read by the words as written", D,
-  "\tif r.wordsBefore() {\n\t\treturn g.before\n", "\tif true {\n\t\treturn g.before\n", "TestVF2a_")
+  "\tif r.wordsWritten() {\n\t\treturn g.written\n", "\tif true {\n\t\treturn g.written\n", "TestVF2a_")
 m("VF-1 an index family is owned by 28's words alone", R,
-  "(g.words[runner] || g.before[runner])", "g.words[runner]", "TestVF2b_")
+  "(g.words[runner] || g.written[runner])", "g.words[runner]", "TestVF2b_")

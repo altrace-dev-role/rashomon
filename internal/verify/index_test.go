@@ -48,8 +48,8 @@ func entriesOf(idx *ProjectIndex, family string) []IndexEntry {
 func TestIDX1_AFamilySeenInTwoSessionsIsRequired(t *testing.T) {
 	runs := []gateRun{idxRun(1, "r1", "l1", kindTest, true)}
 	idx := &ProjectIndex{ProjectKey: "/p"}
-	idx.Observe(runs, "s1", idxNow-dayMS)
-	idx.Observe(append(slices.Clone(runs), idxRun(2, "a0", "l1", kindBuild, true), idxRun(3, "a1", "l1", kindBuild, true)), "s2", idxNow)
+	idx.Observe(runs, nil, "s1", idxNow-dayMS)
+	idx.Observe(append(slices.Clone(runs), idxRun(2, "a0", "l1", kindBuild, true), idxRun(3, "a1", "l1", kindBuild, true)), nil, "s2", idxNow)
 	gs := gateStates(runs, nil, nil, nil, 1, nil)
 	if len(gs) != 1 {
 		t.Fatalf("gateStates gives %d families, want 1", len(gs))
@@ -69,7 +69,7 @@ func TestIDX1_AFamilySeenInTwoSessionsIsRequired(t *testing.T) {
 func TestIDX2_OneSessionIsNotRequired(t *testing.T) {
 	runs := []gateRun{idxRun(1, "r1", "l1", kindTest, true)}
 	idx := &ProjectIndex{ProjectKey: "/p"}
-	idx.Observe(runs, "s1", idxNow-dayMS)
+	idx.Observe(runs, nil, "s1", idxNow-dayMS)
 	if idx.Required("r1@l1", idxNow) {
 		t.Error("a family run in one session is required")
 	}
@@ -78,7 +78,7 @@ func TestIDX2_OneSessionIsNotRequired(t *testing.T) {
 	if none.Required("r1@l1", idxNow) || idx.Required("r2@l2", idxNow) {
 		t.Error("a nil index, or a family not in the index, is required")
 	}
-	idx.Observe(runs, "s1", idxNow)
+	idx.Observe(runs, nil, "s1", idxNow)
 	if es := entriesOf(idx, "r1@l1"); len(es) != 1 || es[0].Sessions != 1 {
 		t.Errorf("after one session observed twice: %+v, want one entry with Sessions 1", es)
 	}
@@ -94,8 +94,8 @@ func TestIDX3_ThirtyDaysExpire(t *testing.T) {
 	runs := []gateRun{idxRun(1, "r1", "l1", kindTest, true)}
 	first, last := idxNow-RequiredWindowMS-7*dayMS, idxNow-RequiredWindowMS
 	idx := &ProjectIndex{ProjectKey: "/p"}
-	idx.Observe(runs, "s1", first)
-	idx.Observe(runs, "s2", last)
+	idx.Observe(runs, nil, "s1", first)
+	idx.Observe(runs, nil, "s2", last)
 	if es := entriesOf(idx, "r1@l1"); len(es) != 1 || es[0].FirstSeen != first || es[0].LastSeen != last {
 		t.Fatalf("entries %+v: want FirstSeen %d and LastSeen %d", es, first, last)
 	}
@@ -116,10 +116,10 @@ func TestIDX3_ThirtyDaysExpire(t *testing.T) {
 func TestIDX3b_AnOlderSessionRecappedLateMovesNothingBack(t *testing.T) {
 	newer, older := idxNow-RequiredWindowMS, idxNow-RequiredWindowMS-5*dayMS
 	idx := &ProjectIndex{ProjectKey: "/p"}
-	idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindTest, true)}, "n", newer)
+	idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindTest, true)}, nil, "n", newer)
 	late := []gateRun{idxRun(1, "r1", "l1", kindBuild, true)}
-	idx.Observe(late, "o", older)
-	idx.Observe(late, "o", older)
+	idx.Observe(late, nil, "o", older)
+	idx.Observe(late, nil, "o", older)
 	want := IndexEntry{Family: "r1@l1", Kind: kindTest, Sessions: 2, LastSession: "o", FirstSeen: older, LastSeen: newer}
 	if es := entriesOf(idx, "r1@l1"); len(es) != 1 || es[0] != want {
 		t.Fatalf("entries %+v, want %+v", es, want)
@@ -127,7 +127,7 @@ func TestIDX3b_AnOlderSessionRecappedLateMovesNothingBack(t *testing.T) {
 	if !idx.Required("r1@l1", idxNow) {
 		t.Error("the newer session was RequiredWindowMS ago, and the family is not required")
 	}
-	idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindCustom, true)}, "tie", newer)
+	idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindCustom, true)}, nil, "tie", newer)
 	if es := entriesOf(idx, "r1@l1"); len(es) != 1 || es[0].Kind != kindCustom || es[0].LastSeen != newer {
 		t.Errorf("a session at the held LastSeen: entries %+v, want the later call's kind %s", es, kindCustom)
 	}
@@ -143,7 +143,7 @@ func TestIDX4_IndexWriteIsAtomicAnd0600AndCapped(t *testing.T) {
 	t.Run("one_file_0600_in_a_0700_directory", func(t *testing.T) {
 		path := IndexPath(t.TempDir(), "/p")
 		idx := &ProjectIndex{ProjectKey: "/p"}
-		idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindTest, true)}, "s1", idxNow)
+		idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindTest, true)}, nil, "s1", idxNow)
 		if n, err := WriteIndex(path, idx); n != 0 || err != nil {
 			t.Fatalf("WriteIndex = %d, %v; want 0, nil", n, err)
 		}
@@ -157,7 +157,7 @@ func TestIDX4_IndexWriteIsAtomicAnd0600AndCapped(t *testing.T) {
 	t.Run("a_failed_write_keeps_the_old_file", func(t *testing.T) {
 		path := IndexPath(t.TempDir(), "/p")
 		idx := &ProjectIndex{ProjectKey: "/p"}
-		idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindTest, true)}, "s1", idxNow-dayMS)
+		idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindTest, true)}, nil, "s1", idxNow-dayMS)
 		if _, err := WriteIndex(path, idx); err != nil {
 			t.Fatal(err)
 		}
@@ -175,7 +175,7 @@ func TestIDX4_IndexWriteIsAtomicAnd0600AndCapped(t *testing.T) {
 			os.Remove(f.Name()) //nolint:errcheck // a probe
 			t.Skip("this user can write a 0500 directory (root), so a replace cannot be made to fail")
 		}
-		idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindTest, true)}, "s2", idxNow)
+		idx.Observe([]gateRun{idxRun(1, "r1", "l1", kindTest, true)}, nil, "s2", idxNow)
 		if _, err := WriteIndex(path, idx); err == nil {
 			t.Error("WriteIndex into a read-only directory: nil error")
 		}
@@ -297,8 +297,8 @@ func TestIDX4_IndexWriteIsAtomicAnd0600AndCapped(t *testing.T) {
 	t.Run("what_it_wrote_reads_back", func(t *testing.T) {
 		runs := []gateRun{idxRun(1, "r1", "l1", kindTest, true), idxRun(2, "r2", "l2", kindBuild, false)}
 		idx := &ProjectIndex{ProjectKey: "/p"}
-		idx.Observe(runs, "s1", idxNow-dayMS)
-		idx.Observe(runs[:1], "s2", idxNow)
+		idx.Observe(runs, nil, "s1", idxNow-dayMS)
+		idx.Observe(runs[:1], nil, "s2", idxNow)
 		path := IndexPath(t.TempDir(), "/p")
 		if _, err := WriteIndex(path, idx); err != nil {
 			t.Fatal(err)
@@ -419,7 +419,7 @@ func TestIDX6_EntriesSortedAndOrderIndependent(t *testing.T) {
 	for i := range 100 {
 		rng.Shuffle(len(runs), func(i, j int) { runs[i], runs[j] = runs[j], runs[i] })
 		idx := held()
-		idx.Observe(runs, "s1", idxNow)
+		idx.Observe(runs, nil, "s1", idxNow)
 		if !slices.IsSortedFunc(idx.Entries, func(a, b IndexEntry) int { return strings.Compare(a.Family, b.Family) }) {
 			t.Fatalf("shuffle %d: Observe left the entries out of order: %+v", i, idx.Entries)
 		}
@@ -474,7 +474,7 @@ func TestIDX7_KindIsTheFamilys(t *testing.T) {
 	idx := &ProjectIndex{ProjectKey: "/p", Entries: []IndexEntry{
 		{Family: "r1@l1", Kind: kindCustom, Sessions: 1, LastSession: "s0", FirstSeen: idxNow - dayMS, LastSeen: idxNow - dayMS},
 	}}
-	idx.Observe(runs, "s1", idxNow)
+	idx.Observe(runs, nil, "s1", idxNow)
 	want := map[string]string{"r1@l1": kindTest, "r2@l1": kindCustom}
 	gs := gateStates(runs, nil, nil, nil, 4, nil)
 	if len(gs) != 2 {
@@ -493,7 +493,7 @@ func TestIDX8_NoFamilyRunsAreSkipped(t *testing.T) {
 	noRunner := gateRun{Seq: 1, Location: "l1", Kind: kindTest}
 	noLocation := idxRun(2, "r1", "", kindTest, true)
 	idx := &ProjectIndex{ProjectKey: "/p"}
-	idx.Observe([]gateRun{noRunner, noLocation, idxRun(3, "r2", "l2", kindTest, true)}, "s1", idxNow)
+	idx.Observe([]gateRun{noRunner, noLocation, idxRun(3, "r2", "l2", kindTest, true)}, nil, "s1", idxNow)
 	if len(idx.Entries) != 1 || idx.Entries[0].Family != "r2@l2" {
 		t.Errorf("entries %+v, want r2@l2 alone", idx.Entries)
 	}
