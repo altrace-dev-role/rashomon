@@ -212,7 +212,7 @@ func clampClause(by *SuppressedBy) string {
 	case SuppressedBySteerOff:
 		return "notes to the agent are off. "
 	case SuppressedByConsentMissing:
-		return "notes were not agreed to on this build's consent screen. "
+		return "no agreement to notes is on file. "
 	case SuppressedByBudgetPrompt:
 		return "this event came with no prompt id. "
 	case SuppressedByStopHookActive:

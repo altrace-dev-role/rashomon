@@ -208,6 +208,10 @@ const (
 	// (TakeNotice): empty, present once the session's line that the
 	// repository index is over its size cap has printed.
 	FileNoticeIndexCap = "notice-index-cap"
+	// FileNoticeNoStart is the prompt's once-per-session marker
+	// (TakeNotice): empty, present once the session's line that rashomon did
+	// not see the session start, so notes to the agent are off, has printed.
+	FileNoticeNoStart = "notice-no-start"
 	// FileNoticeOtherKinds is the post's once-per-session marker for the
 	// kinds of file past the kind markers' limit (TakeKindNotice): empty,
 	// present once the line that some other kinds have no reader here has
