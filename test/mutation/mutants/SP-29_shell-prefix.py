@@ -51,6 +51,9 @@ m("SP29 a stage behind time is not read", L,
 m("SP29 the after-run reading takes the shell to be the first word", A,
   'at, isShell := shellPast(c)',
   'at, isShell := 0, shells[path.Base(c.Words[0])]', SP29A)
+# Its one use of at is the operand count, so the break keeps at in use with
+# `_ = at` (as B6_session-window.py does), or the build stops on "declared and
+# not used" before any test runs.
 m("SP29 the after-run reading counts the operands from the first word", A,
-  'shellOperand(c.Words[at+1:])',
-  'shellOperand(c.Words[1:])', SP1)
+  '\tif _, cline, _ := shellOperand(c.Words[at+1:]); !cline {',
+  '\t_ = at\n\tif _, cline, _ := shellOperand(c.Words[1:]); !cline {', SP1)
