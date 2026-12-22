@@ -72,10 +72,20 @@ func eachCommand(toks []token, pastAssignments bool, f func(c Command, stage int
 				s = next
 				continue
 			}
-			if !ok || expands(toks[b+p]) {
+			if !ok {
 				return false
 			}
-			if f(commandOf(toks, b+p, e), s) {
+			var c Command
+			if expands(toks[b+p]) {
+				// A program word the shell expands ends the reading, but a
+				// bare [ or [[ is no expansion: it is the test builtin.
+				if c, next, ok = bracketTest(toks, b+p, e, next); !ok {
+					return false
+				}
+			} else {
+				c = commandOf(toks, b+p, e)
+			}
+			if f(c, s) {
 				return true
 			}
 		}
@@ -98,7 +108,14 @@ func assignmentsOnly(toks []token) bool {
 
 // commandOf is the command whose program is toks[p], its stage ending at e.
 func commandOf(toks []token, p, e int) Command {
-	var c Command
+	c, _ := commandWords(toks, p, e)
+	return c
+}
+
+// commandWords is commandOf, with the index of the token of the command's
+// last word, -1 where it has none: a redirection's word is not one.
+func commandWords(toks []token, p, e int) (c Command, last int) {
+	last = -1
 	for j := p; j < e; j++ {
 		t := toks[j]
 		switch {
@@ -114,10 +131,69 @@ func commandOf(toks []token, p, e int) Command {
 		default:
 			c.Words = append(c.Words, t.text)
 			c.Expands = append(c.Expands, expands(t))
+			last = j
 		}
 	}
-	return c
+	return c, last
 }
+
+// bracketTest reads the command that a bare [ or [[ at toks[p] starts, p the
+// program the walk named and e the end of its stage, as the test it is: `[ X
+// ]` and `[[ X ]]` read as `test X`, a command every reader of Commands
+// already reads, and so a guard in front of a launch no longer ends the
+// reading at the guard. The walk stopped at the bracket only because expands
+// sees the `[` of its word as a glob. after is where the walk goes on: next,
+// the stage's own, for a `[`; for a `[[`, the token after its `]]`, which can
+// stand past e, since && and || are inside it. The test's words are kept; the
+// closing `]` or `]]` and the operators inside a `[[ ]]` are dropped.
+//
+// ok is false, and the walk stops as it did before, at what this does not
+// read: a bracket in quotes, a `[` whose stage does not end in a bare `]` of
+// its own (`[x`, `a[bc]`, `[ -d x`), a `[[` with no `]]`, a newline inside
+// `[[ ]]`, an operator there that a test has no use for (`;`, `|`, `&`, a
+// here-document), a word there the tokenizer cannot vouch for (an expansion it
+// splits might hold the `]]`), and anything after the `]]` but a separator, a
+// `)` or the line's end.
+func bracketTest(toks []token, p, e, next int) (c Command, after int, ok bool) {
+	switch {
+	case bareWord(toks[p], "["):
+		read, last := commandWords(toks, p, e)
+		if last <= p || !bareWord(toks[last], "]") {
+			return Command{}, 0, false
+		}
+		n := len(read.Words) - 1
+		c.Words = append([]string{"test"}, read.Words[1:n]...)
+		c.Expands = append([]bool{false}, read.Expands[1:n]...)
+		return c, next, true
+	case bareWord(toks[p], "[["):
+		c.Words, c.Expands = []string{"test"}, []bool{false}
+		for j := p + 1; j < len(toks); j++ {
+			u := toks[j]
+			switch {
+			case u.nlBefore || u.opaque || u.ticks > 0:
+				return Command{}, 0, false
+			case u.meta:
+				if !doubleBracketOperator[u.text] {
+					return Command{}, 0, false
+				}
+			case bareWord(u, "]]"):
+				if k := j + 1; k < len(toks) && !toks[k].nlBefore && !(toks[k].meta && (toks[k].text == ")" || stageSeparator(toks, k))) {
+					return Command{}, 0, false
+				}
+				return c, j + 1, true
+			default:
+				c.Words = append(c.Words, u.text)
+				c.Expands = append(c.Expands, expands(u))
+			}
+		}
+	}
+	return Command{}, 0, false
+}
+
+// doubleBracketOperator are the operators the tokenizer splits off that a
+// `[[ ]]` holds: the and and or between its tests, its grouping parens, and
+// the string comparisons < and >, which are no redirections there.
+var doubleBracketOperator = map[string]bool{"&&": true, "||": true, "(": true, ")": true, "<": true, ">": true}
 
 // hasWord reports a stage holding a word, not only operators.
 func hasWord(toks []token) bool {

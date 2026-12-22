@@ -133,3 +133,79 @@ func TestSR1v_CommandLineIsAShellToolsLineUnderTheCap(t *testing.T) {
 		}
 	}
 }
+
+// TestBR29_ABracketGuardReadsAsTest: `[ X ]` and `[[ X ]]` read as `test X`
+// wherever a line has them -- the same commands and the same expansion marks --
+// so the stages after a guard are read, where the walk stopped at the guard
+// before rules version 29. The `test` row of each trio is its control: it read
+// so before the change. Break: stop at a bare [ or [[, keep the closing ] or
+// ]] as a word, or keep the operators inside a [[ ]].
+func TestBR29_ABracketGuardReadsAsTest(t *testing.T) {
+	for _, c := range []struct {
+		x, rest string
+		want    []string
+	}{
+		{"-d out", " || mkdir out", []string{"test|-d|out", "mkdir|out"}},
+		{"-f go.mod", " && go test ./...", []string{"test|-f|go.mod", "go|test|./..."}},
+		{`"$A" = b`, " && make test", []string{"test|$!$A|=|b", "make|test"}},
+		{"-n $B", "; make test 2>&1 | tail -5", []string{"test|-n|$!$B", "make|test", "tail|-5"}},
+		{"! -d build", " || ./run-tests.sh | tail -5", []string{"test|!|-d|build", "./run-tests.sh", "tail|-5"}},
+		{"$F == *.go", " && make", []string{"test|$!$F|==|$!*.go", "make"}},
+		{"-d out", "\nmake test", []string{"test|-d|out", "make|test"}},
+		{"", " || make", []string{"test", "make"}},
+	} {
+		checkCommands(t, []cmdRow{
+			{"test " + c.x + c.rest, c.want, true},
+			{"[ " + c.x + " ]" + c.rest, c.want, true},
+			{"[[ " + c.x + " ]]" + c.rest, c.want, true},
+		})
+	}
+}
+
+// TestBR29_ABracketGuardIsOneCommandInItsPlace: a guard is read in the place
+// it stands -- after if, while or a negation, inside a group, between and-or
+// operators, with a redirection after it, and alone. A `[[ ]]` holds && || and
+// < >, which are no separators or redirections there, and its test is one
+// command. Break: end a `[[ ]]` command at the && inside it, read < as a
+// redirection, or lose the `)` after it.
+func TestBR29_ABracketGuardIsOneCommandInItsPlace(t *testing.T) {
+	checkCommands(t, []cmdRow{
+		{"if [ -f go.mod ]; then go test ./...; fi", []string{"test|-f|go.mod", "go|test|./..."}, true},
+		{"if [[ -f go.mod && -d cmd ]]; then go test ./...; fi", []string{"test|-f|go.mod|-d|cmd", "go|test|./..."}, true},
+		{"while [ -d a ]; do make; done", []string{"test|-d|a", "make"}, true},
+		{"! [ -d out ] || mkdir out", []string{"test|-d|out", "mkdir|out"}, true},
+		{"[ -d a ] && [ -d b ] || [[ -d c ]] && make test", []string{"test|-d|a", "test|-d|b", "test|-d|c", "make|test"}, true},
+		{"( [[ -d out ]] ) && make test", []string{"test|-d|out", "make|test"}, true},
+		{"[ -d out ] 2>/dev/null && make test", []string{"test|-d|out", "make|test"}, true},
+		{"[[ $a < $b ]] && make", []string{"test|$!$a|$!$b", "make"}, true},
+		{"cd app && [ -d out ] || mkdir out", []string{"cd|app", "test|-d|out", "mkdir|out"}, true},
+		{"[ -d out ]; ./run-tests.sh", []string{"test|-d|out", "./run-tests.sh"}, true},
+		{"[ -d x ]", []string{"test|-d|x"}, true},
+		{"[[ -d x ]]", []string{"test|-d|x"}, true},
+	})
+}
+
+// TestBR29_ABracketStopsWhereItCannotBeRead: the walk still stops, with the
+// commands before it listed, at a bracket it cannot read as a test: a `[`
+// whose stage does not end in a bare `]` of its own, a word that only starts
+// with one or holds a glob, a `[[` with no `]]` or a newline inside it, an
+// operator in it a test has no use for, an expansion the tokenizer splits, and
+// anything after its `]]` but a separator, a `)` or the end. A quoted [ is no
+// stop: it was read as a command named [ and still is. Break: lift a bracket
+// that has no closing one, or read on past a `[[` with a `;` in it.
+func TestBR29_ABracketStopsWhereItCannotBeRead(t *testing.T) {
+	checkCommands(t, []cmdRow{
+		{"[ -d x && make test", nil, false},
+		{"[ -d x]  && make test", nil, false},
+		{"git fetch && [ -d x", []string{"git|fetch"}, false},
+		{"[x -d y ] && make test", nil, false},
+		{"a[bc] -d y && make test", nil, false},
+		{"[[ -d x && make test", nil, false},
+		{"[[ -d x\n]] && make test", nil, false},
+		{"[[ -d x ]] make test", nil, false},
+		{"[[ -d x; ]] && make test", nil, false},
+		{"[[ $(git status) = x ]] && make test", nil, false},
+		{"[[ -d x ]] > f && make test", nil, false},
+		{`"[" -d x ] && make test`, []string{"[|-d|x|]", "make|test"}, true},
+	})
+}
