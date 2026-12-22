@@ -83,6 +83,12 @@ type Project struct {
 	// files where no spec declares a test gate (verify.InferredName): a row
 	// of the binary's runner list, never a word of those files. "" for none.
 	Inferred string
+	// Opening says the request is the first typed in its session, before the
+	// agent's first call. A request that names nothing is then still resolved
+	// against the project's checks and the rules that cover every request, so
+	// the agent is not left with nothing at the one prompt it reads first. The
+	// caller sets it: the request alone cannot say where it stands.
+	Opening bool
 }
 
 // projectGates is the gates a request of class v runs before done in p: none
@@ -185,6 +191,10 @@ type Intent struct {
 	// Project.Symbols gave them: a request's word is kept only where the
 	// repository declares it, as a path is only where the project holds it.
 	Symbols []Symbol
+	// Opening is Project.Opening for a request that named nothing, the one
+	// request it changes: a request that named something is resolved as it
+	// always was.
+	Opening bool
 }
 
 // The unknown values Resolve and Finding say, from EnumPreflightUnknown.
@@ -238,6 +248,7 @@ func Resolve(prompt []byte, cut bool, p Project) Intent {
 		in.Verb = VerbOther
 	}
 	in.Named = len(named) > 0 || symbols
+	in.Opening = p.Opening && !in.Named
 	in.Paths = resolvePaths(named, p)
 	if len(idents) > 0 && p.Symbols != nil {
 		in.Symbols = p.Symbols(idents)

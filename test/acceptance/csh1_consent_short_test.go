@@ -50,8 +50,31 @@ func homeEnv(t *testing.T) *env {
 	return e
 }
 
-func screenFits(t *testing.T, what, screen string) {
+// screenFits holds a screen a yes is asked under to a terminal: 24 rows of 80
+// columns from its first row to its command table's last. Over an older
+// consent the screen ends with the update lines owed at the scope on file,
+// onFile (disclose.UpdateLines), after one blank row; they are read as they
+// are and not counted against the rows, but they, the blank row the command
+// prints before the question and the question must fit one terminal, so they
+// are on screen when the person types y. Where this build's scope is on file
+// none is owed.
+func screenFits(t *testing.T, what, screen string, onFile int) {
 	t.Helper()
+	if block := disclose.UpdateLines(onFile); block != nil {
+		tail := "\n" + strings.Join(block, "\n") + "\n"
+		if !strings.HasSuffix(screen, tail) {
+			t.Errorf("%s does not end with the update lines owed at scope %d:\n%s", what, onFile, screen)
+		}
+		if n := len(block) + 2; n > shortScreenRows {
+			t.Errorf("%s: the update lines, a blank row and the question are %d rows, past a terminal's %d", what, n, shortScreenRows)
+		}
+		for i, l := range block {
+			if n := utf8.RuneCountInString(l); n > 80 {
+				t.Errorf("%s update line %d is %d columns: %q", what, i+1, n, l)
+			}
+		}
+		screen = strings.TrimSuffix(screen, tail)
+	}
 	lines := strings.Split(strings.TrimSuffix(screen, "\n"), "\n")
 	if len(lines) > shortScreenRows {
 		t.Errorf("%s is %d lines, past a terminal's %d:\n%s", what, len(lines), shortScreenRows, screen)
@@ -74,15 +97,16 @@ func screenFits(t *testing.T, what, screen string) {
 // TestCSH1_TheScreenAYesIsAskedUnderFitsOneTerminal: watch --show and
 // consent --show, the bytes a yes is asked under, fit 24 rows of 80 columns
 // through the binary, fresh and over an older consent, whose screen opens
-// with what changed. Break: put the five sections back on the y-screen, or
-// let a short paragraph grow past the ceiling, and this fails.
+// with what changed and ends with the update lines owed at its scope. Break:
+// put the five sections back on the y-screen, or let a short paragraph grow
+// past the ceiling, and this fails.
 func TestCSH1_TheScreenAYesIsAskedUnderFitsOneTerminal(t *testing.T) {
 	e := homeEnv(t)
 	res := e.run("", []string{"CLAUDECODE=1"}, "watch", "--show")
 	if res.exitCode != 0 {
 		t.Fatalf("watch --show: exit %d, stderr %q", res.exitCode, res.stderr)
 	}
-	screenFits(t, "watch --show", res.stdout)
+	screenFits(t, "watch --show", res.stdout, disclose.ScopeVersion)
 	if !strings.Contains(res.stdout, e.configDir) {
 		t.Errorf("watch --show does not name the settings it writes, under %s:\n%s", e.configDir, res.stdout)
 	}
@@ -102,7 +126,7 @@ func TestCSH1_TheScreenAYesIsAskedUnderFitsOneTerminal(t *testing.T) {
 	if show.exitCode != 0 || !strings.Contains(show.stdout, "CHANGED SINCE YOU LAST AGREED") {
 		t.Fatalf("consent --show over an older scope: exit %d, stdout %q", show.exitCode, show.stdout)
 	}
-	screenFits(t, "consent --show over an older scope", show.stdout)
+	screenFits(t, "consent --show over an older scope", show.stdout, 4)
 }
 
 // TestCSH1_FullPrintsEveryDetailAndWritesNothing: the five sections the short

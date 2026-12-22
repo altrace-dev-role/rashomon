@@ -85,6 +85,21 @@ type Reading struct {
 	Boundary Boundary
 	// Found says the pass kept a compact_boundary record.
 	Found bool
+	// Cut is the compaction a COMPACT start briefs (CMP1): its Line is the
+	// line the directives are quoted before and its UUID the key the briefing
+	// is given under. It is the end of the file and the last kept record's
+	// uuid, since Claude Code writes the compaction's own row only after its
+	// start hooks have run, unless the last compact_boundary has no assistant
+	// record and no typed line after it, which a client that writes the row
+	// first leaves: then that row is the Cut. The zero Boundary says the file
+	// holds no kept record. A resume and the prompt it arms cut at Boundary.
+	Cut Boundary
+	// Window is the uuid of every kept record between the last
+	// compact_boundary and the one before it, neither row included, in file
+	// order, leaving out any uuid the file holds twice: the records the last
+	// compaction removed, whose briefing a compact start keyed by one of them
+	// (CMP1). Nil with no compact_boundary.
+	Window []string
 	// Counts is what the pass found besides, never shown (4.7).
 	Counts Counts
 }
@@ -92,13 +107,14 @@ type Reading struct {
 // ReadAt is the reader whole in one pass over the transcript at path
 // (CTX-COMPACT1 4.0 to 4.7, addendum 3): ReadTyped's pass and walk, the
 // clause pass over the typed lines it returns (standingOf), and the last
-// compact_boundary from the same pass, so no start and no prompt reads a
-// transcript twice. Its error is ReadTyped's. With ErrNoMark the Reading
-// holds the boundary and the counts and no directive; with any other error
-// it holds the counts read before it, and no boundary.
+// compact_boundary, the compact start's cut and the last compaction's window
+// from the same pass, so no start and no prompt reads a transcript twice. Its
+// error is ReadTyped's. With ErrNoMark the Reading holds the boundary and the
+// counts and no directive; with any other error it holds the counts read
+// before it, and no boundary.
 func ReadAt(path string, capBytes int64) (Reading, error) {
-	ts, b, c, err := readPass(path, capBytes)
-	r := Reading{Boundary: b, Found: b.UUID != "", Counts: c}
+	ts, e, c, err := readPass(path, capBytes)
+	r := Reading{Boundary: e.last, Found: e.last.UUID != "", Cut: e.cut, Window: e.window, Counts: c}
 	if err != nil {
 		return r, err
 	}
@@ -107,44 +123,47 @@ func ReadAt(path string, capBytes int64) (Reading, error) {
 }
 
 // readPass is ReadTyped's pass and walk, with the last compact_boundary the
-// pass kept.
-func readPass(path string, capBytes int64) ([]Typed, Boundary, Counts, error) {
+// pass kept and the cut and window that follow from where the file ends
+// (passEnd).
+func readPass(path string, capBytes int64) ([]Typed, passEnd, Counts, error) {
 	var c Counts
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, Boundary{}, c, err
+		return nil, passEnd{}, c, err
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return nil, Boundary{}, c, err
+		return nil, passEnd{}, c, err
 	}
 	if fi.Size() > capBytes {
-		return nil, Boundary{}, c, ErrTooLarge
+		return nil, passEnd{}, c, ErrTooLarge
 	}
 	var p pass
 	br := bufio.NewReaderSize(f, 64<<10)
+	var end int // one past the last line read, counted as every line is
 	for n := 1; ; n++ {
 		b, err := br.Peek(1)
 		if err == io.EOF {
+			end = n
 			break
 		}
 		if err != nil {
-			return nil, Boundary{}, c, err
+			return nil, passEnd{}, c, err
 		}
 		if b[0] == '\n' {
 			_, _ = br.Discard(1)
 			continue
 		}
 		if err := p.line(br, n, &c); err != nil {
-			return nil, Boundary{}, c, err
+			return nil, passEnd{}, c, err
 		}
 	}
 	if p.users > 0 && p.origins == 0 {
-		return nil, p.last, c, ErrNoMark
+		return nil, passEnd{last: p.last}, c, ErrNoMark
 	}
 	ts := p.walk(&c)
-	return ts, p.last, c, nil
+	return ts, p.endOf(end), c, nil
 }
 
 // kept is one record of type user, assistant, system or attachment that has
@@ -156,6 +175,7 @@ type kept struct {
 	agent        bool // an assistant record, for the delivered-copy guard
 	typed        byte // 0, or typedUser (4.1 a) or typedQueued (4.1 b)
 	over         bool // the typed text ran past maxTypedText and is not held
+	dup          bool // a uuid the file holds twice, marked by walk
 	text         string
 }
 
@@ -174,6 +194,9 @@ type pass struct {
 	// last is the last kept compact_boundary record in file order, the
 	// boundary ReadAt returns from the same pass.
 	last Boundary
+	// bounds is the index in kept of every compact_boundary record, in file
+	// order, for the cut and the window (CMP1).
+	bounds []int
 }
 
 // line reads line n, whose first byte br holds, through one StreamOne over a
@@ -227,6 +250,7 @@ func (p *pass) keep(n int) {
 		agent:    typ == "assistant"}
 	if k.boundary {
 		p.last = Boundary{UUID: k.uuid, Line: n}
+		p.bounds = append(p.bounds, len(p.kept))
 	}
 	switch {
 	case typ == "user" && string(f.originKind) == "human" && !f.isMeta && !f.isSidechain && !f.isCompact:
@@ -254,8 +278,9 @@ func (p *pass) walk(c *Counts) []Typed {
 	}
 	at := make(map[string]int, len(p.kept))
 	for i, k := range p.kept {
-		if _, dup := at[k.uuid]; dup {
+		if j, dup := at[k.uuid]; dup {
 			c.DupUUIDs++
+			p.kept[i].dup, p.kept[j].dup = true, true
 		}
 		at[k.uuid] = i // the newer record of a repeated uuid wins
 	}

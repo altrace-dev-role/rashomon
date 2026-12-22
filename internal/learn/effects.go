@@ -244,8 +244,17 @@ func stratified(cs []cluster) (float64, bool) {
 		}
 		s.h[0], s.h[1], s.t[0], s.t[1] = s.h[0]+c.h[0], s.h[1]+c.h[1], s.t[0]+c.t[0], s.t[1]+c.t[1]
 	}
+	// Floating-point addition is not associative, so the sums run in the
+	// order of the repository names: a map walk would hand the same data a
+	// different last digit from one call to the next.
+	repos := make([]string, 0, len(by))
+	for r := range by {
+		repos = append(repos, r)
+	}
+	slices.Sort(repos)
 	var num, den float64
-	for _, s := range by {
+	for _, r := range repos {
+		s := by[r]
 		if s.h[0] == 0 || s.t[0] == 0 {
 			continue
 		}

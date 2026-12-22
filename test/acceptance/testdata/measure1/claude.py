@@ -28,7 +28,7 @@ spaces, and per-process hook variables: a messaging socket named for the
 pid, a token, CLAUDE_ENV_FILE, CLAUDE_PID), env_diff_for_arm (that arm's
 hooks see one more variable, a difference G1a must refuse), control_blind
 (arms whose hook sees G1c's control prompt with the task file's path struck
-out, so the binary has nothing to note there).
+out and no working directory, so the binary has nothing to note there).
 """
 
 import json
@@ -139,11 +139,16 @@ class Session:
             shown = '\n\n<pasted_content id="%s">\n%s\n</pasted_content id="%s">\n' % (pid, prompt.replace("\t", "    "), pid)
         self.write({"type": "user", "promptId": self.prompt_id, "message": {"role": "user", "content": shown}})
         # control_blind: arms whose hook sees G1c's control prompt without the
-        # task file's path, so the binary has no path to note.
-        seen = prompt
+        # task file's path, so the binary has no path to note. A first request
+        # that names nothing is still told the project's checks, so the hook of
+        # that prompt is shown no working directory either, and has no project
+        # to read.
+        seen, shown_to_hook = prompt, {}
         if os.environ.get("RASHOMON_STEER_ARM") in KNOBS.get("control_blind", []):
             seen = prompt.replace(".claude/rashomon/task/current.json", "it")
-        self.fire("UserPromptSubmit", prompt=seen)
+            if seen != prompt:
+                shown_to_hook["cwd"] = ""
+        self.fire("UserPromptSubmit", prompt=seen, **shown_to_hook)
         if KNOBS.get("die_at") == self.n:
             sys.exit(1)
         tid = "toolu_%02d%s" % (self.n, uuid.uuid4().hex[:20])

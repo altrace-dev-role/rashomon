@@ -12,6 +12,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-dev-role/rashomon/internal/steer/render"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -164,8 +165,8 @@ var rv1GraphAsks = []struct {
 }
 
 // rv1Graphed is a session over the graph specimen with its cwd at the
-// project root, the spec text bound as trusted where it is not "", after a
-// first prompt that names nothing and one call, so the next prompt is a
+// project root, the spec text bound as trusted where it is not "", after one
+// call and a prompt that names nothing (rv1Later), so the next prompt is a
 // later one. A repository spec is looked for from the cwd up to the git
 // root, by the cwd's path with its symlinks resolved, so the specimen gets a
 // .git once its index is built and the spec is bound under the resolved
@@ -191,13 +192,18 @@ func rv1Graphed(t *testing.T, specText string, arm func(e *lessonEnv)) *lessonEn
 	return e
 }
 
-// rv1Later starts the session and gives it a first prompt that names nothing
-// and one call.
+// rv1Later starts the session and gives it one call and then a prompt that
+// names nothing, so the next prompt is a later one. The call comes first: a
+// session's first typed prompt that names nothing now carries the project's
+// checks where it has any (the graph specimen configures pytest), which would
+// list the gate here and leave the rows below with a gate already given. After
+// a call the prompt is not the session's first and says nothing, as these
+// rows' premise has it.
 func (e *lessonEnv) rv1Later(sessionID string) {
 	e.t.Helper()
 	e.start(sessionID)
+	e.call(sessionID, "p0", "tu1")
 	e.prompt(sessionID, "p1", "good morning")
-	e.call(sessionID, "p1", "tu1")
 }
 
 // rv1ArmOff forces the steer arm off on a lab store: every print is
@@ -337,7 +343,7 @@ var rv1PlainAsks = []struct {
 }
 
 // rv1Plain is a session over a project with no graph index that holds
-// rv1PlainFiles, after a first prompt that names nothing and one call.
+// rv1PlainFiles, after one call and a prompt that names nothing (rv1Later).
 func rv1Plain(t *testing.T, arm func(e *lessonEnv)) *lessonEnv {
 	t.Helper()
 	e := newLessonEnv(t)
@@ -384,8 +390,8 @@ func TestRV1_4c_PathsOnlyAloneIsAFlagWithNoModelText(t *testing.T) {
 			rv1Holds(t, note, ask.paths, 0, 0)
 			t.Logf("note line: %s", note.row())
 			rv1Is(t, "note line", note, steer.LineStateDelivered, "", steer.LevelFlag)
-			if !strings.HasPrefix(out.system, rv1Head) {
-				t.Errorf("systemMessage does not open with the note's header and paths line:\n%s", out.system)
+			if !strings.HasPrefix(out.system, render.AsidePrefix+rv1Head) {
+				t.Errorf("systemMessage does not open with the not-sent header, then the note's header and paths line:\n%s", out.system)
 			}
 			for _, rel := range rv1PlainFiles[:ask.paths] {
 				if !strings.Contains(out.system, rel) {

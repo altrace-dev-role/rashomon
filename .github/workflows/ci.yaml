@@ -348,32 +348,32 @@ jobs:
   # A job of its own so that its bound is its own: sharing Test's would cancel
   # the sweep once it outgrew a bound sized for tests that take minutes.
   #
-  # Eight shards (sweep.py --shard K/8), each a runner of its own, sized for
-  # a shard to finish in under 150 minutes on the slowest runner measured,
-  # well inside the 300-minute bound. The arithmetic is ten shard logs of
-  # five three-shard dispatches on 10-31 and 11-01 (runs 41235993315,
-  # 41269753304, 41271335222, 41272115102, 41273244963), 1,426 to 1,432
-  # mutants a shard: each shard's baseline took 19 to 26 minutes, and its
-  # mutants 7.48 to 11.03 s each, so three shards ran 197 to 289 minutes,
-  # one slow runner from the bound. The tree holds 4,289 mutants (731abf05).
-  # At the slowest rate and baseline, six shards are 715 x 11.03 s = 131
-  # minutes plus 26, 157, over 150 already; eight are 537 x 11.03 s = 99
-  # plus 26, 125, and stay under 150 up to about 5,390 mutants (674 a
-  # shard). Runner minutes are not the constraint: no shard of those runs
-  # waited more than 12 s for a runner. Mutants are dealt round-robin in
-  # load order, so every shard samples every area; the shards are disjoint
-  # and their union is the whole sweep. Each shard fails on its own
-  # undetected mutants, so the sweep passes only when all eight do;
-  # fail-fast is off so one red shard does not cancel the others' verdicts.
+  # Forty-eight shards (sweep.py --shard K/48), each a runner of its own,
+  # sized for a shard to finish in under 150 minutes on the slowest runner
+  # measured, well inside the 300-minute bound. The arithmetic is run
+  # 50998394183, a dispatch of 12-21 on a tree of 6,268 mutants: all 48
+  # shards passed, 130 or 131 mutants each, and started within 17 s of the
+  # dispatch. A shard's baseline took 7.6 to 10.3 minutes and its mutants
+  # 14.05 to 23.22 s each, so a shard took 38.6 to 60.0 minutes, 40.0 runner
+  # hours in all. Eight shards are 784 mutants each: 784 x 23.22 s is 303
+  # minutes, plus 10.3 of baseline and 2 of setup, 315, over the bound (the
+  # slowest shard of the eight-shard run of 12-14, 782 mutants, took 293.9
+  # minutes). At the slowest rate and baseline, 48 shards are 131 x 23.22 s =
+  # 51 minutes plus 10.3 and 2, 63, and stay under 150 up to about 17,000
+  # mutants (356 a shard). Mutants are dealt round-robin in load order, so
+  # every shard samples every area; the shards are disjoint and their union
+  # is the whole sweep. Each shard fails on its own undetected mutants, so
+  # the sweep passes only when all 48 do; fail-fast is off so one red shard
+  # does not cancel the others' verdicts.
   sweep:
-    name: Mutation sweep (shard ${{ matrix.shard }}/8)
+    name: Mutation sweep (shard ${{ matrix.shard }}/48)
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]
     # Two manual dispatches share no state and would only waste a second
     # runner's minutes side by side; cancelling the older one when a newer
     # dispatch starts is strictly better than letting both run to the end.
@@ -401,7 +401,7 @@ jobs:
           sudo setcap cap_sys_admin+ep "$(command -v unshare)"
 
       - name: Mutation sweep
-        run: python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/8
+        run: python3 test/mutation/sweep.py --strict --shard ${{ matrix.shard }}/48
 
   # Every fuzz target in the tree, 30 seconds each. The Test job runs their
   # seed corpora as plain tests; this is the part that looks for new inputs.

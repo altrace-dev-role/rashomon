@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// The recorded session, beat by beat (scripts/demo1.sh, which this is the port
+// The example session, beat by beat (scripts/demo1.sh, which this is the port
 // of). Turn 1 runs the tests green, edits a file and runs them red: the post
 // tells the agent of the regression, shows the person what it was told, and
 // the Stop names the recorded failure. Turn 2 edits two files and claims a pass

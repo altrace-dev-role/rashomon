@@ -291,7 +291,8 @@ func (r *m1Rig) want(res m1Result, lines ...string) {
 
 // TestMS1x_DriverStopsWithNoModelChannel: on a tree whose steer arm delivers
 // nothing at nudge (the stub's steer arm sees a control prompt that names no
-// path), a run passes G0, G2, G1b and G1a and stops at G1c's positive
+// path, from no working directory, so no project's checks either), a run
+// passes G0, G2, G1b and G1a and stops at G1c's positive
 // control, before any arm runs. Each probe's turn ends on this binary's own
 // stop checkpoint, the end the driver reads, and the probes' usage is
 // projected over the arms before any arm spends (the stub's one call per
