@@ -32,14 +32,14 @@ func TestPW1b3_TheNoteGivesTheSymbolsBeforeItsUnknowns(t *testing.T) {
 	in := symIntent()
 	f, ok := intent.FindingKeyed(in, intent.Delivered{}, nil, 0, nil)
 	got := lines(f.Message.Text())
-	if !ok || f.Message.Template() != "task-preflight-symbols/v2" || len(got) != 3 || got[2] != symLine || f.Message.Aside() != "unknown: no spec found" {
+	if !ok || f.Message.Template() != "task-preflight-symbols/v3" || len(got) != 3 || got[2] != symLine || f.Message.Aside() != "unknown: no spec found" {
 		t.Errorf("later note (%s):\n%s\naside %q\nwant the symbols line third, and the unknowns aside", f.Message.Template(), f.Message.Text(), f.Message.Aside())
 	}
 
 	b := &intent.Brief{Manifests: []string{"go.mod"}, Module: "example.com/m", GoDirs: 1}
 	f, ok = intent.FindingKeyed(in, intent.Delivered{}, b, 0, nil)
 	got = lines(f.Message.Text())
-	if !ok || f.Message.Template() != "task-preflight-first-symbols/v2" || len(got) != 3 || got[2] != symLine ||
+	if !ok || f.Message.Template() != "task-preflight-first-symbols/v3" || len(got) != 3 || got[2] != symLine ||
 		!strings.HasPrefix(f.Message.Aside(), "project files: none; manifests: 'go.mod'") {
 		t.Errorf("first note (%s):\n%s\naside %q\nwant the symbols line last, and the project line aside", f.Message.Template(), f.Message.Text(), f.Message.Aside())
 	}
@@ -47,7 +47,7 @@ func TestPW1b3_TheNoteGivesTheSymbolsBeforeItsUnknowns(t *testing.T) {
 	ride := &intent.Ride{ID: "a-gen", Text: "internal/a.go is generated from gen/a.tmpl"}
 	f, ok, rode := intent.FindingRiding(in, intent.Delivered{}, nil, 0, nil, ride)
 	got = lines(f.Message.Text())
-	if !ok || !rode || f.Message.Template() != "task-preflight-symbols-lesson/v2" || len(got) != 4 || got[2] != symLine ||
+	if !ok || !rode || f.Message.Template() != "task-preflight-symbols-lesson/v3" || len(got) != 4 || got[2] != symLine ||
 		!strings.HasPrefix(got[3], "lesson a-gen,") {
 		t.Errorf("with a lesson (%s, rode %v):\n%s\nwant the symbols line, then the lesson", f.Message.Template(), rode, f.Message.Text())
 	}

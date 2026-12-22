@@ -9,10 +9,14 @@ import (
 
 // The lines these tests read in what the agent is sent.
 const (
-	inferredGoLine     = "\ngates before done: 'go test' (inferred)"
-	inferredPytestLine = "\ngates before done: 'pytest' (inferred)"
+	inferredGoLine     = "\ngates before done: 'go test' (inferred)" + inferredCaveat
+	inferredPytestLine = "\ngates before done: 'pytest' (inferred)" + inferredCaveat
 	toldTheAgent       = "rashomon told the agent"
 )
+
+// inferredCaveat ends every gates line a note lists, as it prints: what can
+// hide a test's result, named for no runner and no language.
+const inferredCaveat = "; a pipe without pipefail, a later command in the same call, or another way of running the same tests can hide the result"
 
 // inferredTail is a sentence a repository's CI file puts after its test
 // command: words the repository wrote, which no note may carry to the agent.
@@ -135,7 +139,7 @@ func TestInferredGate_ATrustedSpecsTestGateWins(t *testing.T) {
 	e, project := inferredRepo(t, map[string]string{"go.mod": inferredGoMod, "add.go": inferredGoFile})
 	cfBindSpecText(t, e.root, project, rv1Spec(rv1Gate))
 	out := e.prompt("s1", "p1", "fix the overflow in add.go")
-	if !strings.HasSuffix(out.context, "\ngates before done: 'go test' (trusted)") || strings.Contains(out.context+out.system, "(inferred)") {
+	if !strings.HasSuffix(out.context, "\ngates before done: 'go test' (trusted)"+inferredCaveat) || strings.Contains(out.context+out.system, "(inferred)") {
 		t.Errorf("the agent was sent %q, want the spec's gate alone, trusted", out.context)
 	}
 }
@@ -184,7 +188,7 @@ func TestDoneNote_NamesTheGate(t *testing.T) {
 	e.vrFinishTurn("s1", "p1", "tu1", filepath.Join(project, "add.go"))
 	out := e.prompt("s1", "p2", "thanks")
 	want := "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
-		"(no passing test or build run after its last edit, or expected evidence missing). Gates before done: 'go test' (inferred)."
+		"(no passing test or build run after its last edit, or expected evidence missing). Gates before done: 'go test' (inferred)" + inferredCaveat + "."
 	if out.context != want {
 		t.Errorf("the agent was sent\n%q\nwant\n%q", out.context, want)
 	}

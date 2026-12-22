@@ -117,7 +117,7 @@ func TestPF1_RequestNamingAPathGetsItsRulesAndGate(t *testing.T) {
 	want := "rashomon record: preflight for this request from the repository; the request text is not kept.\n" +
 		"paths named: 'internal/verify/stop.go'\n" +
 		"spec rules that apply: 'conv-errors' (trusted) 'errors are wrapped with the package name'; 'proof' (trusted) 'a done claim carries a test run'\n" +
-		"gates before done: 'go test' (trusted); 1 learned from earlier sessions"
+		"gates before done: 'go test' (trusted); 1 learned from earlier sessions" + gatesCaveat
 	if got != want || aside != "evidence for a done claim (inferred from the request): judgment_disclosed" {
 		t.Errorf("note =\n%s\naside\n%s\nwant\n%s\nand the evidence aside", got, aside, want)
 	}
