@@ -1,0 +1,13 @@
+.F
+======================================================================
+FAIL: test_b (test_a.T)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/pj/ut_fail/test_a.py", line 4, in test_b
+    def test_b(self): self.assertEqual(1,2)
+AssertionError: 1 != 2
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.002s
+
+FAILED (failures=1)

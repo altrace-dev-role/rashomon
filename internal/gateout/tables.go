@@ -15,6 +15,15 @@ type table struct {
 	// runner ran in it (WRAPPER-RUN1). A row with none counts in a delegate's
 	// output as it did before signatures, and never in a wrapper's.
 	sig []*regexp.Regexp
+	// ran is lines that say tests ran and carry no verdict: unittest's "Ran 5
+	// tests in 0.1s", printed by a run that failed as by one that passed. A
+	// line like it is no pass line, since a pipe may keep it without the verdict
+	// that follows ("| grep Ran"), but it says the run is not empty, so it
+	// stands against an empty line anywhere in the output, as a pass line
+	// does: a zero-test run beside a run that ran says nothing of the whole.
+	// Rows with a pass line of their own, whose pass line has the verdict in
+	// it, need none.
+	ran []*regexp.Regexp
 	// delegatedPass is the row's pass lines in a delegate's or a wrapper's
 	// output, where it has its own; a row with none reads a pass there by its
 	// pass lines. pytest's are its whole summary line with passed among its
@@ -67,8 +76,10 @@ const goPackageRest = `\s+\S+\s+(\(cached\)|\d+\.\d{3}s)(\s.*)?$`
 // init (RES-2): the post hook links this package and runs on every tool call,
 // and only a gate run's or a wrapper's output is classified. Source patterns are fixed and
 // are validated against spec's RE2 bounds by TestGO10_TablesPinned. Each
-// signature is a line of a run recorded on this machine (TestWR1_Signatures
-// names the run).
+// signature is a line of a real run of the tool, recorded: the files under
+// testdata (wr1 on this machine, node on a CI runner, unittest on this
+// machine under three Python versions) name the command, the tool and its
+// version in the tests that read them.
 //
 // pytest's fail forms are its summary line, as its pass forms are, with a
 // count of at least 1: a delegated run is matched against every table, so a
@@ -89,6 +100,30 @@ func tables() []table {
 				delegatedPass: compile(`^`+pytestPassed+`$`, `^=+ `+pytestPassed+` =+$`)},
 			{program: "cargo", pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
 				sig: compile(`^test result: (ok|FAILED)\. \d+ passed; \d+ failed; `)},
+			// unittest has no pass line. Its verdict line, OK, ends a run of
+			// zero tests too on Python 3.9 to 3.11 ("Ran 0 tests in 0.000s", a
+			// blank line, "OK", exit 0), and a pass line anywhere in the output
+			// outranks an empty one, so an OK pass line would read that run as
+			// verified. Its count line is no pass either (see ran), so a pass
+			// reads no_summary, as it did when no row named unittest. Python
+			// 3.12 and later print "NO TESTS RAN" and exit 5 for the zero run.
+			// The skipped form ("OK (skipped=2)", with "Ran 2 tests") is a run
+			// that ran: the count of skipped tests is not on its count line.
+			{program: "unittest", fail: compile(`^FAILED \(`), empty: compile(`^Ran 0 tests in \d+(\.\d+)?s$`, `^NO TESTS RAN$`),
+				ran: compile(`^Ran [1-9]\d* tests? in \d+(\.\d+)?s$`),
+				sig: compile(`^Ran \d+ tests? in \d+(\.\d+)?s$`)},
+			// node's test runner (node --test) prints one set of count lines for
+			// the whole run, tests, suites, pass, fail, cancelled, skipped, todo
+			// and duration_ms, behind "# " in TAP (the default off a terminal
+			// through node 22) and behind U+2139 and a space in the spec reporter
+			// (node 24's default). A test skipped or marked todo is outside pass,
+			// so "pass 0" is a run in which no test passed and, with fail and
+			// cancelled outranking it, none failed. The signature is the one
+			// count line another TAP printer does not print: tape prints
+			// "# tests 2" and "# pass  2".
+			{program: "node", pass: compile(`^[#\x{2139}] pass [1-9]\d*$`), fail: compile(`^[#\x{2139}] fail [1-9]\d*$`, `^[#\x{2139}] cancelled [1-9]\d*$`),
+				empty: compile(`^[#\x{2139}] pass 0$`),
+				sig:   compile(`^[#\x{2139}] duration_ms \d+(\.\d+)?$`)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},
@@ -143,8 +178,8 @@ func matches(patterns []*regexp.Regexp, line []byte) bool {
 // the tables were keyed by before the line's runner was recorded. runner is
 // the shape's runner_name (a row of the binary's runner lists, never a word of
 // the command), so the word returned is a table's and not the line's. A
-// runner no table names, `python3 -m unittest` or `bun test`, returns program
-// as it was, and Classify answers unattributable for it as before.
+// runner no table names, `bun test`, returns program as it was, and Classify
+// answers unattributable for it as before.
 func ProgramFor(program, runner string) string {
 	// The words are walked in place: strings.Fields would allocate a slice for
 	// every run that names a runner.
