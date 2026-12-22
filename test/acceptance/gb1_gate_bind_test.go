@@ -70,7 +70,7 @@ func TestGB1a_ARunOfTheGatesRunnerWithOtherArgumentsBindsIt(t *testing.T) {
 	for _, c := range []struct{ name, argv, run string }{
 		{"python3 -m pytest with a flag and a path", `["python3", "-m", "pytest"]`, "python3 -m pytest -q -p no:cacheprovider tests/test_a.py"},
 		{"pytest with a flag and a path", `["pytest"]`, "pytest -q tests/test_a.py"},
-		{"go test with a flag before the path", `["go", "test", "./..."]`, "go test -count=1 ./..."},
+		{"go test with a flag before the path", `["go", "test", "./..."]`, "go test -short ./..."},
 		{"go test narrowed by -run", `["go", "test", "./..."]`, "go test -run TestX ./..."},
 		{"npm test with arguments after --", `["npm", "test"]`, "npm test -- --watch=false"},
 	} {
@@ -85,6 +85,12 @@ func TestGB1a_ARunOfTheGatesRunnerWithOtherArgumentsBindsIt(t *testing.T) {
 			gb1Columns(t, got)
 		})
 	}
+	t.Run("go test -count=1 is the gate's own words (28)", func(t *testing.T) {
+		got := gb1Stop(t, gb1Spec([4]string{"unit", "test", `["go", "test", "./..."]`, ""}), "go test -count=1 ./...")
+		if !strings.Contains(got, "verified - 'unit' passed after the last edit.") || strings.Contains(got, "other arguments") {
+			t.Errorf("Stop line %q, want \"verified - 'unit' passed after the last edit.\" and no other arguments", got)
+		}
+	})
 }
 
 // TestGB1b_ControlsTheGatesOwnWordsExactAndLaunchers: what must not change.
@@ -124,7 +130,7 @@ func TestGB1b_ControlsTheGatesOwnWordsExactAndLaunchers(t *testing.T) {
 // Break: print the long id past 80 columns, or fold the two into one verb.
 func TestGB1c_TheLineFitsWithALongIDAndBesideAPlainGate(t *testing.T) {
 	t.Run("a 24-rune id", func(t *testing.T) {
-		got := gb1Stop(t, gb1Spec([4]string{"unit-tests-of-the-module", "test", `["go", "test", "./..."]`, ""}), "go test -count=1 ./...")
+		got := gb1Stop(t, gb1Spec([4]string{"unit-tests-of-the-module", "test", `["go", "test", "./..."]`, ""}), "go test -short ./...")
 		if !strings.Contains(got, "ran with other arguments and passed.") {
 			t.Errorf("Stop line %q, want the run named as ran with other arguments and passed", got)
 		}
@@ -132,10 +138,19 @@ func TestGB1c_TheLineFitsWithALongIDAndBesideAPlainGate(t *testing.T) {
 	})
 	t.Run("beside a plain gate", func(t *testing.T) {
 		doc := gb1Spec([4]string{"unit", "test", `["go", "test", "./..."]`, ""}, [4]string{"vet", "lint", `["go", "vet", "./..."]`, ""})
-		got := gb1Stop(t, doc, "go vet ./...", "go test -count=1 ./...")
+		got := gb1Stop(t, doc, "go vet ./...", "go test -short ./...")
 		const want = "verified - 'vet' passed, 'unit' ran with other arguments and passed."
 		if !strings.Contains(got, want) {
 			t.Errorf("Stop line %q, want it to contain %q", got, want)
+		}
+		gb1Columns(t, got)
+	})
+	t.Run("beside a plain gate, go test -count=1 is the gate's own words (28)", func(t *testing.T) {
+		doc := gb1Spec([4]string{"unit", "test", `["go", "test", "./..."]`, ""}, [4]string{"vet", "lint", `["go", "vet", "./..."]`, ""})
+		got := gb1Stop(t, doc, "go vet ./...", "go test -count=1 ./...")
+		const want = "verified - 'unit' and 'vet' passed after the last edit."
+		if !strings.Contains(got, want) || strings.Contains(got, "other arguments") {
+			t.Errorf("Stop line %q, want it to contain %q and no other arguments", got, want)
 		}
 		gb1Columns(t, got)
 	})

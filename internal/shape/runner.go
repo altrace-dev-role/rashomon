@@ -54,6 +54,27 @@ var testCommands = [][]string{
 	{"rake", "test"}, {"composer", "test"}, {"mix", "test"}, {"bazel", "test"},
 }
 
+// The rows of testCommands that a table names by place (verdictFlags), each
+// its row's index, so a runner's name is written once, in testCommands. A row
+// added or moved before one of them moves its index: TestVF1g_ reads each
+// constant's row as the words it is named for.
+const (
+	testRowPytest          = 0
+	testRowJest            = 1
+	testRowVitest          = 2
+	testRowMocha           = 3
+	testRowRspec           = 4
+	testRowPhpunit         = 5
+	testRowCtest           = 6
+	testRowGoTest          = 9
+	testRowCargoTest       = 10
+	testRowNpmTest         = 11
+	testRowYarnTest        = 14
+	testRowPnpmTest        = 15
+	testRowDotnetTest      = 17
+	testRowPython3Unittest = 26
+)
+
 // leadingFlags are, per program, the flags that may stand between the program
 // and a row's first word (runnerOn). A flag is listed only when the program's
 // own reference shows all three: it takes no separate value (an attached one

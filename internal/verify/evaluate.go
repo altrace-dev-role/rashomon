@@ -158,9 +158,12 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	nowMS := now.UnixMilli()
 	learned := indexLearned(idx, nowMS)
 	c.learned = learned
+	// A row its own family does not require is required where one of its
+	// aliases is (aliasRequired).
+	var alias aliasRequired
 	for i := range snap.Gates {
 		g := &snap.Gates[i]
-		g.Required = !learned || g.otherRoot(snap.ProjectRoot) || idx.Required(g.Family, nowMS)
+		g.Required = !learned || g.otherRoot(snap.ProjectRoot) || idx.Required(g.Family, nowMS) || alias.of(g.Family, idx, nowMS, run, runs, at)
 	}
 	dgs := declaredGates(sp, key, snap.ProjectRoot)
 	var pending []declaredGate

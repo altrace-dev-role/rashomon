@@ -81,6 +81,15 @@ const PerUnitTailRulesVersion = 25
 // first, and a record written under an earlier version reads as it did.
 const NoTestExitRulesVersion = 25
 
+// VerdictFlagsRulesVersion is the first RulesVersion at which a test runner's
+// words, which runner_digest digests and its runs are grouped by, leave out
+// the flags that change no verdict (verdictFlags): `pytest -q` and `pytest`
+// are one runner's words, as `make test 2>&1 | tail` and `make test` already
+// were. A record written under an earlier version digested every word, so a
+// reader that compares a gate's words with a run's asks this of the run first
+// and reads such a record by the words as written (DeriveWritten), as it did.
+const VerdictFlagsRulesVersion = 28
+
 // RunnerNames is the vocabulary of runner_name: the words of every row of the
 // runner lists, in the order runnerLists reads them, for the store check that holds a record's runner_name to
 // the binary's own words.
@@ -141,6 +150,9 @@ func RunnerNameOf(id uint8) string {
 // The two forms never collide: a digest is hex, a name key starts with a NUL.
 // RunnerDigest itself keeps the words: it is the learned families' key, and
 // `go test ./a` red then `go test ./b` green must stay two families (D-e).
+// From VerdictFlagsRulesVersion it leaves out only a flag that changes no
+// verdict (verdictFlags); no word that says which tests run is ever listed,
+// so D-e holds: ./a and ./b stay two families, and `-run X` stays a word.
 // Two rows that run the same work meet at one name (sameWork): a gate read
 // as `pytest` binds `python3 -m pytest tests/x.py` (INFER-FALSE1, B302).
 func RunnerKey(name string, digest *string) (key string, ok bool) {
