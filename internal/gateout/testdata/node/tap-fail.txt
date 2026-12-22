@@ -10,12 +10,12 @@ not ok 2 - bad
   ---
   duration_ms: 0.1328
   type: 'test'
-  location: '/home/runner/work/_temp/w/tools/cases/n04_fail/a.test.js:3:1'
+  location: '~/work/_temp/w/tools/cases/n04_fail/a.test.js:3:1'
   failureType: 'testCodeFailure'
   error: 'x'
   code: 'ERR_TEST_FAILURE'
   stack: |-
-    TestContext.<anonymous> (/home/runner/work/_temp/w/tools/cases/n04_fail/a.test.js:3:24)
+    TestContext.<anonymous> (~/work/_temp/w/tools/cases/n04_fail/a.test.js:3:24)
     Test.runInAsyncScope (node:async_hooks:214:14)
     Test.run (node:internal/test_runner/test:1047:25)
     Test.processPendingSubtests (node:internal/test_runner/test:744:18)

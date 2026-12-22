@@ -14,7 +14,7 @@
 test at a.test.js:3:1
 ✖ bad (0.158349ms)
   Error: x
-      at TestContext.<anonymous> (/home/runner/work/_temp/w/tools/cases/n04_fail/a.test.js:3:24)
+      at TestContext.<anonymous> (~/work/_temp/w/tools/cases/n04_fail/a.test.js:3:24)
       at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
       at Test.run (node:internal/test_runner/test:1432:25)
       at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)

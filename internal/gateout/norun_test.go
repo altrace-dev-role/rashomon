@@ -12,7 +12,9 @@ import (
 // and a run that ran reads as it did before the rows (no_summary for
 // unittest, which prints no verdict a pipe cannot cut from its count line).
 // Every file under testdata/node and testdata/unittest is a real run's
-// stream; each test names the tool, its version and the command.
+// stream, with the CI runner's home directory written as ~, the form the
+// scrub tool writes and the fixture scan asks of a recording; each test
+// names the tool, its version and the command.
 
 func recorded(t *testing.T, dir, name string) []byte {
 	t.Helper()
