@@ -55,8 +55,11 @@ func rkrEnv(home string, extra ...string) []string {
 }
 
 // rkrGitRun runs git in dir under env and returns its trimmed output and its error.
+// The first two -c settings stop the background maintenance a commit or a fetch
+// would start in the repository.
 func rkrGitRun(dir string, env []string, args ...string) (string, error) {
-	base := []string{"-c", "user.name=rkrepo", "-c", "user.email=rkrepo@example.invalid", "-c", "commit.gpgsign=false",
+	base := []string{"-c", "gc.auto=0", "-c", "maintenance.auto=false",
+		"-c", "user.name=rkrepo", "-c", "user.email=rkrepo@example.invalid", "-c", "commit.gpgsign=false",
 		"-c", "init.defaultBranch=main"}
 	cmd := exec.Command("git", append(base, args...)...)
 	cmd.Dir = dir
