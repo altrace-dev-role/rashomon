@@ -172,9 +172,9 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	}
 	// The once-per-session notice markers: the steer router's two, the
 	// Stop's coverage notice and its cleared line, and the prompt's index
-	// cap notice as printed (READ-SAFE1a c5).
+	// cap notice and its no-start notice as printed (READ-SAFE1a c5).
 	for _, name := range []string{store.FileNoticeChannel, store.FileNoticeHoldout, store.FileNoticeCoverage,
-		store.FileNoticeCoverageClear, store.FileNoticeIndexCap} {
+		store.FileNoticeCoverageClear, store.FileNoticeIndexCap, store.FileNoticeNoStart} {
 		if !s.TakeNotice(sessionID, name) {
 			t.Fatalf("TakeNotice took no %s marker", name)
 		}
