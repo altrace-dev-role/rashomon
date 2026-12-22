@@ -17,6 +17,7 @@ A = "internal/verify/alias.go"
 E = "internal/verify/evaluate.go"
 I = "internal/verify/index.go"
 T = "internal/report/timeline.go"
+V = "internal/shape/verb.go"
 
 m("VF-1 the written reading leaves flags out", S,
   "\tif list != RunnerTest || p.reading != nil && p.reading.written {\n",
@@ -115,3 +116,5 @@ m("VF-1 every run is read by the words as written", D,
   "\tif r.wordsWritten() {\n\t\treturn g.written\n", "\tif true {\n\t\treturn g.written\n", "TestVF2a_")
 m("VF-1 an index family is owned by 28's words alone", R,
   "(g.words[runner] || g.written[runner])", "g.words[runner]", "TestVF2b_")
+m("VF-1 an npm line that runs no test is a run", V,
+  "\t\"npm\":     scriptNotARun,\n", "", "TestTestClassRefusesWhatDoesNotRunTests|TestVF5_")
