@@ -63,7 +63,13 @@ m("ST-2.2 the foreign-batch skip dropped", B,
 m("ST-2.2 the mirror is not Mirror's", D,
   '\treturn text, user, nil\n', '\treturn text, text, nil\n', "TestST4d_")
 m("ST-2.2 a flag given the mirror wrapper", D,
-  '\tuser = withAside(text, aside)\n', '\tuser = withAside(render.MirrorPrefix+text+render.MirrorSuffix, aside)\n', "TestR2_")
+  '\tcase aside == "":\n\t\tuser = head + text\n',
+  '\tcase aside == "":\n\t\tuser = render.MirrorPrefix + text + render.MirrorSuffix\n', "TestST_AFlagLineSaysItWasNotSent")
+m("ST-2.2 a flag without the not-sent header", D,
+  '\thead := render.AsidePrefix + clampClause(by)\n', '\thead := clampClause(by)\n', "TestST_AFlagLineSaysItWasNotSent")
+m("ST-2.2 a clamp without its reason", D,
+  '\tcase SuppressedBySteerOff:\n\t\treturn "notes to the agent are off. "\n',
+  '\tcase SuppressedBySteerOff:\n\t\treturn ""\n', "TestST_EachClampNamesItsReasonAfterTheHeader")
 m("ST-2.2 Stop sets StopContinue", D,
   '\t\tout = Output{SystemMessage: plans[flag].user}\n',
   '\t\tout = Output{SystemMessage: plans[flag].user, StopContinue: plans[flag].user}\n', "TestR2_")

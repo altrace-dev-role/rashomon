@@ -10,17 +10,20 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-dev-role/rashomon/internal/steer/render"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
 // The store-root lines (D173): integrity/store-touched for a write under
 // rashomon's store, with the path relative to the store root and without.
+// Each is a flag, so it opens with the header that says the agent was not
+// sent it (A5).
 const (
-	stRootLine = "rashomon record: this call wrote 'spec-trust.json' in rashomon's store, which holds the trust bindings; " +
+	stRootLine = render.AsidePrefix + "rashomon record: this call wrote 'spec-trust.json' in rashomon's store, which holds the trust bindings; " +
 		"no repository spec counts as trusted for the rest of this session."
-	stRootUnnamedLine = "rashomon record: this call wrote a file in rashomon's store, which holds the trust bindings; " +
+	stRootUnnamedLine = render.AsidePrefix + "rashomon record: this call wrote a file in rashomon's store, which holds the trust bindings; " +
 		"no repository spec counts as trusted for the rest of this session."
-	stRootNamedLine = "rashomon record: this call named rashomon's store, which holds the trust bindings; " +
+	stRootNamedLine = render.AsidePrefix + "rashomon record: this call named rashomon's store, which holds the trust bindings; " +
 		"no repository spec counts as trusted for the rest of this session."
 )
 
