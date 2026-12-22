@@ -208,9 +208,10 @@ func TestH108_ASessionlessCallWritesNoExecutionAndIsCounted(t *testing.T) {
 // A Codex-shaped payload, as the release spec describes Codex's hooks --
 // nobody has run Codex against this recorder either -- carries a session_id
 // and Claude Code's own field names. Codex documents turn_id on its tool
-// events, and a payload carrying it (or model, off SessionStart) is Codex's
-// to the host guard (BRD-4), which stands it down before capture: no
-// declaration, no execution, nothing to count. That half is asserted first.
+// events, and a payload carrying it (or model off SessionStart, when nothing
+// in the payload or the environment says Claude Code) is Codex's to the host
+// guard (BRD-4), which stands it down before capture: no declaration, no
+// execution, nothing to count. That half is asserted first.
 //
 // The gap is the payload carrying neither marker. Nothing in the command
 // line marks which harness ran it: the only installer is watch, which writes
