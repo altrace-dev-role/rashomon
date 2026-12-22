@@ -407,6 +407,11 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 		// and the read is kept unread, interrupt_trace (tracedInterrupt).
 		delegate := gateout.Delegated(program)
 		interrupted := rec.Outcome == store.ExecInterrupted
+		// A success event in the foreground whose line hid its runner's
+		// status: the call's exit says nothing of the run's, so a read of a
+		// pass is asked what the hidden status may have cost it, by the
+		// delegate's own rows (below) and by a time limit (after them).
+		hiddenOK := pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked)
 		out, facts := gateOutputStated(payload, failure, kind, program, deadline, p.now, delegate || interrupted)
 		switch {
 		case delegate && gateout.Runner(out.Parser) && longerThanCall(facts, pl.DurationMS):
@@ -421,12 +426,19 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 					w = gateout.LongerThanCall(w.Parser)
 				case tracedInterrupt(w, wf, interrupted):
 					w = gateout.InterruptTrace(w.Parser)
+				case hiddenOK && w.Kind == "summary_pass" && !delegateReadsPass(payload, failure, program, deadline, p.now):
+					// The wrapper read signs a pass by a runner's lines alone, and
+					// the target's own marker (`make: *** [check] Error 1`) is no
+					// runner's: a target that ran its tests and then failed, behind
+					// a pipe, reads as that pass (rules version 29). The delegate's
+					// own read counts its marker as well, and a pass stands only
+					// where that read is a pass too.
+					w = gateout.NoSummary(w.Parser)
 				}
 				out = w
 			}
 		}
 		rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
-		hiddenOK := pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked)
 		// A line that hid its runner's status and whose shell found none of
 		// its runners (`python -m pytest | tail` with no python, which ends
 		// 0 and prints only that): no runner ran, so the call is kept as one
@@ -441,18 +453,22 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 		}
 		// A line that hid its runner's status behind a time limit (`timeout
 		// 60 go test ./... | tail -20`) and whose output read as a pass of a
-		// per-unit runner (rules version 29). timeout's own 124 is lost
-		// behind the pipe, and a per-unit runner cut half way has printed
-		// "ok" for the packages it finished, so the pass may be those units'
-		// and not the run's. Where the call lasted until the limit, or its
-		// length is not known (limitFired), the read is kept as one that
+		// per-unit runner, or of any runner where the line names a delegate
+		// (`timeout 60 npm test 2>&1 | tail`, whose script ran pytest and
+		// then a step the limit cut: pytest's pass is a step's, and npm
+		// prints nothing of the step) (rules version 29). timeout's own 124
+		// is lost behind the pipe, and a per-unit runner cut half way has
+		// printed "ok" for the packages it finished, so the pass may be those
+		// units' and not the run's. Where the call lasted until the limit, or
+		// its length is not known (limitFired), the read is kept as one that
 		// states no outcome: no_summary under the runner's word, no counts.
 		// After the not-run read, which a pass is never asked, and before
 		// the printed status, which replaces a read that states no outcome
 		// (keepsRead): a status the line printed after the cut says the
 		// limit did not fire. The tests that cost nothing come first, and
-		// the line is tokenized only for a pass of a per-unit runner.
-		if hiddenOK && out.Kind == "summary_pass" && gateout.PerUnit(out.Parser) {
+		// the line is tokenized only for a pass of a per-unit runner or of
+		// a delegate's.
+		if hiddenOK && out.Kind == "summary_pass" && (delegate || gateout.PerUnit(out.Parser)) {
 			if limit, ok := shape.RunnerLimit(pl.ToolName, pl.ToolInput); ok && limitFired(limit, pl.DurationMS) {
 				out = gateout.NoSummary(out.Parser)
 				rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts

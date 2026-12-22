@@ -14,8 +14,10 @@ import (
 // failed or were cut at 60 seconds, and a per-unit runner cut half way has
 // printed "ok" for the packages it finished: the output reads as a pass of a
 // run that did not end. The post hook asks this only for a success event whose
-// status the line hid and whose output read as a pass of a per-unit runner,
-// and refuses that pass where the call lasted at least the limit.
+// status the line hid and whose output read as a pass of a per-unit runner, or
+// of any runner where the line names a delegate (`timeout 60 npm test 2>&1 |
+// tail`: a script that ran pytest and then a step the limit cut, whose pass is
+// a step's), and refuses that pass where the call lasted at least the limit.
 //
 // ok is false wherever the line does not say a limit for certain:
 //
