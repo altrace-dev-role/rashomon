@@ -7,9 +7,37 @@
 package shape
 
 import (
+	"path"
 	"slices"
 	"strings"
 )
+
+// ReadWhole reports whether the Bash line command is a run of a test row
+// read whole (buildToolRuns), found from the words after its program as the
+// tool reads them rather than at its front: true for `mvn verify`, `mvn clean
+// test` and `./gradlew build`, false for `mvn test`, `mvn -B test -q`,
+// `./gradlew test` and a line no test row names. Its program is found as
+// Derive's verb class finds it (keptProgram, runnerPrefix), and a line the
+// lexer could not read to its end is false. A declared gate's argv or alias,
+// one command whose words are each quoted to stand as one, is read so: one
+// read whole is keyed by its exact words only (verify's declaredGates), so a
+// declared mvn verify is not met by mvn test. Cost: one lexing of the line.
+func ReadWhole(command string) bool {
+	toks, err := tokenizeProgram(command)
+	if err != nil || controlByte(command) {
+		return false
+	}
+	i, ok := keptProgram(toks, false, false)
+	if !ok {
+		return false
+	}
+	i, prog, ok := runnerPrefix(toks, i, path.Base(toks[i].text))
+	if !ok {
+		return false
+	}
+	_, _, _, whole := runnerMatch(toks, i, prog, len(toks), testCommands)
+	return whole
+}
 
 // buildToolRuns reports whether the command whose program, named prog, is the
 // token at i, and which ends before toks[end], runs the tests as row c, the

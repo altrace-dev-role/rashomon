@@ -33,7 +33,8 @@ const (
 // evaluator matches it to runs (card DECLARED-GATES1). runners holds the
 // runner keys of its argv and aliases matched at their runner (shape.RunnerKey:
 // the runner's row name, so a run's arguments never unbind it, or a launcher's
-// exact words; GATE-BIND1), words those argv's exact-words runner digests,
+// exact words; GATE-BIND1), but none of one whose test row is read whole
+// (shape.ReadWhole: mvn verify), words those argv's exact-words runner digests,
 // which say whether a bound run was the gate's own words, and lines the
 // whole-line digests of those matched exactly or naming no runner (G4, G5).
 // location is the CWDDigest a run must carry: the project root joined with
@@ -41,7 +42,8 @@ const (
 // is known, which matches no run (G7). program is the table word of the
 // runner its first argv matched by prefix names (gateout.ProgramFor), the
 // parser whose read of a wrapper's output binds the run to the gate (readBy);
-// "" where no runner row names one, as for make test, which binds none.
+// "" where no runner row names one, as for make test, which binds none, and
+// where every argv is read whole (mvn verify), which binds by its words only.
 // pending marks the inferred gate while InferredGate.Pending (card PYGATE1);
 // the inferred gate's row, pending or not, says whether a pass at the point
 // was its own (ownGreen).
@@ -56,7 +58,8 @@ type declaredGate struct {
 // and alias digested as a Bash line under key, the install key the hook
 // digested every run with. A nil spec or an empty key declares nothing: no
 // line digests as the hook's did. A gate whose Source is outside Sources (a
-// hand-built Compiled) is untrusted (G1). Cost: one Derive per argv and alias.
+// hand-built Compiled) is untrusted (G1). Cost: one Derive per argv and
+// alias, and for one matched at its runner one more lexing (shape.ReadWhole).
 func declaredGates(sp *spec.Compiled, key []byte, root string) []declaredGate {
 	if sp == nil || len(key) == 0 {
 		return nil
@@ -84,9 +87,17 @@ func declaredGates(sp *spec.Compiled, key []byte, root string) []declaredGate {
 			}
 			s := lineShape(argv, key)
 			if k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); d.Gate.Match != "exact" && ok {
-				g.runners[k] = true
 				g.words[*s.RunnerDigest] = true
-				g.program = cmp.Or(g.program, runnerProgram(s))
+				// A line whose test row is read whole, not at its front
+				// (shape.ReadWhole: mvn verify, ./gradlew build), binds by
+				// its own words only, as 1.2 bound mvn verify: its row is
+				// mvn test's, and a declared mvn verify is not met by mvn
+				// test. So it names no runner and no reader (readBy). Each
+				// argv and alias is judged on its own line.
+				if !shape.ReadWhole(gateLine(argv)) {
+					g.runners[k] = true
+					g.program = cmp.Or(g.program, runnerProgram(s))
+				}
 			} else {
 				g.lines[s.Digest] = true
 			}
@@ -210,17 +221,22 @@ func DeclaresRequired(sp *spec.Compiled) bool {
 	return false
 }
 
-// lineShape is the shape of the Bash line argv's words make, joined by one
-// space, each quoted as a shell reads it back to the same word (shellWord).
+// lineShape is the shape of the Bash line argv's words make (gateLine).
 func lineShape(argv []string, key []byte) shape.Shape {
+	input, _ := json.Marshal(struct {
+		Command string `json:"command"`
+	}{gateLine(argv)})
+	return shape.Derive("Bash", input, key)
+}
+
+// gateLine is the Bash line argv's words make, joined by one space, each
+// quoted as a shell reads it back to the same word (shellWord).
+func gateLine(argv []string) string {
 	words := make([]string, len(argv))
 	for i, w := range argv {
 		words[i] = shellWord(w)
 	}
-	input, _ := json.Marshal(struct {
-		Command string `json:"command"`
-	}{strings.Join(words, " ")})
-	return shape.Derive("Bash", input, key)
+	return strings.Join(words, " ")
 }
 
 // shellWord is w as it stands where every byte is one no shell treats
