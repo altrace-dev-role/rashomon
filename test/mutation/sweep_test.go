@@ -1893,8 +1893,11 @@ func TestSweepJobRunsTheREC34RowsBesidePerfGates(t *testing.T) {
 	}
 }
 
-// The workflow's matrix and the --shard each job passes name the same count,
-// or a shard is never run.
+// The workflow's matrix, the job's name, the --shard its step passes and the
+// count its comment gives all name the same number of shards. A matrix longer
+// than the --shard count runs a shard that is not part of the sweep; a shorter
+// one leaves a shard never run, and the sweep passes without it; a name that
+// lags the matrix puts a shard on the checks list that does not exist.
 func TestSweepJobRunsEveryShard(t *testing.T) {
 	root := moduleRoot(t)
 	doc := readFile(t, filepath.Join(root, ".github", "workflows", "ci.yaml"))
@@ -1915,9 +1918,23 @@ func TestSweepJobRunsEveryShard(t *testing.T) {
 			t.Fatalf("matrix shard %d is %q, want %d", n, f, n)
 		}
 	}
-	want := "--shard ${{ matrix.shard }}/" + strconv.Itoa(n)
+	count := strconv.Itoa(n)
+	want := "--shard ${{ matrix.shard }}/" + count
 	if !strings.Contains(job, "sweep.py --strict "+want) {
 		t.Errorf("the sweep step does not run `sweep.py --strict %s`", want)
+	}
+	if name := "\n    name: Mutation sweep (shard ${{ matrix.shard }}/" + count + ")\n"; !strings.Contains(job, name) {
+		t.Errorf("the sweep job's name does not say %s shards, the matrix's count: want the line %q", count, strings.TrimSpace(name))
+	}
+	// The comment over the job is the lines of "  #" that end where the job
+	// key begins; it gives the count and the arithmetic that chose it.
+	var comment []string
+	lines := strings.Split(doc[:i], "\n")
+	for k := len(lines) - 1; k >= 0 && strings.HasPrefix(lines[k], "  #"); k-- {
+		comment = append(comment, lines[k])
+	}
+	if says := "(sweep.py --shard K/" + count + ")"; !strings.Contains(strings.Join(comment, "\n"), says) {
+		t.Errorf("the comment over the sweep job does not say %s: its shard count is not the matrix's", says)
 	}
 }
 
