@@ -152,22 +152,23 @@ func runnerOn(toks []token, i int, prog string, end int, list [][]string) (on, h
 // -1 where it is none. A reader that names the runner reads the row's own
 // words from the list by this index (runnerName), never the command's.
 func runnerRow(toks []token, i int, prog string, end int, list [][]string) (row int, hides bool) {
-	row, _, hides = runnerMatch(toks, i, prog, end, list)
+	row, _, hides, _ = runnerMatch(toks, i, prog, end, list)
 	return row, hides
 }
 
-// runnerMatch is runnerRow, and the token where the arguments after the
-// row's words start. The command's own words are matched first; where no row
-// is theirs, the program a launcher runs is (unwrapAt): `uv run --with pytest
-// pytest tests` is pytest's row, with tests its argument. A row matched
-// directly keeps its name, so `uv run pytest` is still that row. A refusal
-// of the direct row is final: `uv run pytest --collect-only` is no run
-// however it is unwrapped.
-func runnerMatch(toks []token, i int, prog string, end int, list [][]string) (row, args int, hides bool) {
+// runnerMatch is runnerRow, the token where the arguments after the row's
+// words start, and whole, the row read from the line's every word as the tool
+// reads them (buildToolRuns), not found at its front. The command's own
+// words are matched first; where no row is theirs, the program a launcher
+// runs is (unwrapAt): `uv run --with pytest pytest tests` is pytest's row,
+// with tests its argument. A row matched directly keeps its name, so `uv run
+// pytest` is still that row. A refusal of the direct row is final: `uv run
+// pytest --collect-only` is no run however it is unwrapped.
+func runnerMatch(toks []token, i int, prog string, end int, list [][]string) (row, args int, hides, whole bool) {
 	for n := 0; n <= maxUnwrap; n++ {
-		row, args, hides, refused := rowOf(toks, i, prog, end, list)
+		row, args, hides, refused, whole := rowOf(toks, i, prog, end, list)
 		if row >= 0 || refused {
-			return row, args, hides
+			return row, args, hides, whole
 		}
 		at, name, ok := unwrapAt(toks, i, prog, end)
 		if !ok {
@@ -175,13 +176,14 @@ func runnerMatch(toks []token, i int, prog string, end int, list [][]string) (ro
 		}
 		i, prog = at, name
 	}
-	return -1, end, false
+	return -1, end, false, false
 }
 
 // rowOf matches the command's own words, from the program at i, against
 // list: the row, where its arguments start, whether a hiding flag stands on
-// it, and refused, a row matched and refused by notARun.
-func rowOf(toks []token, i int, prog string, end int, list [][]string) (row, args int, hides, refused bool) {
+// it, refused, a row matched and refused by notARun, and whole, the row
+// matched by buildToolRuns' reading of every word rather than at the front.
+func rowOf(toks []token, i int, prog string, end int, list [][]string) (row, args int, hides, refused, whole bool) {
 next:
 	for n, c := range list {
 		if c[0] != prog {
@@ -189,9 +191,18 @@ next:
 		}
 		from := i + 1
 		hides = false
+		whole = false
 		for !rowAt(toks, from, end, c) {
 			if from >= end || !leadingFlag(toks, from, prog) {
-				continue next
+				// Maven and Gradle take their words in any order: the line
+				// is the row's where it reads so as the tool reads it
+				// (buildToolRuns), and every word after the program is
+				// then an argument, read below for refusals and hiding
+				// flags as any row's are.
+				if whole = buildToolRuns(toks, i, prog, end, c); !whole {
+					continue next
+				}
+				break
 			}
 			hides = hides || hidingFlag(toks[from].text, prog)
 			from++
@@ -200,9 +211,12 @@ next:
 			}
 		}
 		at := from + len(c) - 1
+		if whole {
+			at = i + 1
+		}
 		args := toks[at:end]
 		if refusesRun(refusalsOf(c), toks[:i], args) {
-			return -1, end, false, true
+			return -1, end, false, true, false
 		}
 		for k, t := range args {
 			// Maven's -D may stand apart from its property (mavenWord).
@@ -212,9 +226,9 @@ next:
 			}
 			hides = hides || hidingFlag(w, prog)
 		}
-		return n, at, hides, false
+		return n, at, hides, false, whole
 	}
-	return -1, end, false, false
+	return -1, end, false, false, false
 }
 
 // rowAt reports whether row c's words after its program are the tokens from
