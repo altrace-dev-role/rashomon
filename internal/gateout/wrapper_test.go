@@ -68,6 +68,12 @@ func TestWR1_AWrapperIsReadByTheRunnerThatSignedIt(t *testing.T) {
 		// "Tests" is indented.
 		{"vitest-pass.stdout", "summary_pass", "vitest"},
 		{"vitest-fail.stdout", "summary_fail", "vitest"},
+		// node --test --test-reporter=tap, node v22.19.0, stdout: TAP with node's
+		// count lines, which its duration line signs.
+		{"node-tap-pass.stdout", "summary_pass", "node"},
+		// python3 -m unittest test_u with test_x failing, Python 3.12.8, stderr:
+		// "FAIL: test_x (...)", "FAILED (failures=1)".
+		{"unittest-fail.stderr", "summary_fail", "unittest"},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			want(t, Classify("test", Wrapper, wr1Fixture(t, tc.file)), tc.kind, tc.parser, nil)
@@ -78,17 +84,12 @@ func TestWR1_AWrapperIsReadByTheRunnerThatSignedIt(t *testing.T) {
 // TestWR1_AnOutputNoRunnerSignedIsNoRun: output with no runner's signature,
 // read as a wrapper's, names no run (no_summary under Wrapper), and a
 // delegate's own marker is no runner's. Each is a line some row's pass or
-// fail pattern would take without its signature: TAP's "ok 1 - adds" is go's
-// `^ok\s`. Break: let an unsigned row, or a delegate's marker, read a
-// wrapper's output.
+// fail pattern would take without its signature: cargo's "error: test failed"
+// is its fail pattern, and a bats stream's "ok 1 - adds" (a control in
+// norun_test.go) is go's `^ok\s`. Break: let an unsigned row, or a delegate's
+// marker, read a wrapper's output.
 func TestWR1_AnOutputNoRunnerSignedIsNoRun(t *testing.T) {
 	for _, file := range []string{
-		// node --test --test-reporter=tap, node v22.19.0, stdout: TAP, as
-		// bats prints it ("ok 1 - adds").
-		"node-tap-pass.stdout",
-		// python3 -m unittest test_u with test_x failing, Python 3.12.8,
-		// stderr: "FAIL: test_x (...)", "FAILED (failures=1)".
-		"unittest-fail.stderr",
 		// make test over a recipe that exits 2, GNU Make 3.81, stderr:
 		// "make: *** [test] Error 2".
 		"make-fail.stderr",
@@ -110,10 +111,10 @@ func TestWR1_AnOutputNoRunnerSignedIsNoRun(t *testing.T) {
 
 // TestWR1_ADelegateCountsARunnerOnlyWhereItSigned (D3): make's and npm's
 // output is read by a signed runner as before, while TAP's "ok 1 - adds",
-// which today read as go's pass, is no run of go's; a delegate's own marker
-// and an unsigned row (jest, which has no recorded signature here) count as
-// they did. Break: count go's `^ok\s` in a delegate's output go never
-// signed.
+// which once read as go's pass, is no run of go's (the stream is node's, which
+// its duration line signs); a delegate's own marker and an unsigned row (jest,
+// which has no recorded signature here) count as they did. Break: count go's
+// `^ok\s` in a delegate's output go never signed.
 func TestWR1_ADelegateCountsARunnerOnlyWhereItSigned(t *testing.T) {
 	for _, tc := range []struct {
 		program, file, kind, parser string
@@ -123,7 +124,9 @@ func TestWR1_ADelegateCountsARunnerOnlyWhereItSigned(t *testing.T) {
 		{"npm", "vitest-pass.stdout", "summary_pass", "vitest"},
 		{"npm", "vitest-fail.stdout", "summary_fail", "vitest"},
 		{"make", "pytest-q-fail.stdout", "summary_fail", "pytest"},
-		{"make", "node-tap-pass.stdout", "no_summary", "make"},
+		// TAP's "ok 1 - adds" is no run of go's: the stream is node's, signed by
+		// its duration line, and read by node's row.
+		{"make", "node-tap-pass.stdout", "summary_pass", "node"},
 		{"make", "make-fail.stderr", "summary_fail", "make"},
 	} {
 		t.Run(tc.program+"/"+tc.file, func(t *testing.T) {

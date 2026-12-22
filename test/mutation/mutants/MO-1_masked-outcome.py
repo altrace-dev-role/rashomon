@@ -42,8 +42,42 @@ m("MO-1 a fail line steers where its table has a summary form", V,
   "\t\treturn gateout.FailLineDecides(r.Program)\n", "\t\t_ = gateout.FailLineDecides\n\t\treturn true\n",
   "TestMO1_AMaskedRunTakesItsOutcomeFromItsOutput")
 m("MO-1 an empty run is not read", V,
-  "\tcase outSummaryFail, outEmptyRun:\n", "\tcase outSummaryFail:\n",
+  "\tcase outEmptyRun:\n\t\treturn !tailedPerUnit(r, rulesVersion)\n", "\tcase outEmptyRun:\n\t\treturn false\n",
   "TestMO1_AMaskedRunTakesItsOutcomeFromItsOutput")
+
+# The tail of a per-unit runner (go test, cargo test) holds the last units'
+# lines, so its empty_run is one unit's and does not decide the run, from rules
+# 25. Each condition of tailedPerUnit is held by a control row.
+m("MO-1 a tail of a per-unit runner reads its empty run", V,
+  "\t\treturn !tailedPerUnit(r, rulesVersion)\n", "\t\treturn true\n",
+  "TestMO1_ATailOfAPerUnitRunnerKeepsItsEmptyRunMasked")
+m("MO-1 the per-unit tail rule reaches back before its version", V,
+  "\treturn rulesVersion >= shape.PerUnitTailRulesVersion && gateout.PerUnit(r.Program) &&\n", "\treturn gateout.PerUnit(r.Program) &&\n",
+  "TestMO1_ThePerUnitTailRuleIsNarrow")
+m("MO-1 the per-unit tail rule reaches every runner", V,
+  " && gateout.PerUnit(r.Program) &&\n", " &&\n",
+  "TestMO1_ThePerUnitTailRuleIsNarrow")
+m("MO-1 the per-unit tail rule reaches every stage", V,
+  "shape.MaskedByOf(r.MaskedByBits.stage()) == \"tail\"\n", "true\n",
+  "TestMO1_ThePerUnitTailRuleIsNarrow")
+m("MO-1 PerUnit leaves go out", "internal/gateout/tables.go",
+  '{program: "go", perUnit: true, pass:', '{program: "go", pass:',
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 PerUnit leaves cargo out", "internal/gateout/tables.go",
+  '{program: "cargo", perUnit: true, pass:', '{program: "cargo", pass:',
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 PerUnit names pytest", "internal/gateout/tables.go",
+  '{program: "pytest", pass:', '{program: "pytest", perUnit: true, pass:',
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 PerUnit reads no mark", "internal/gateout/tables.go",
+  "\treturn row != nil && row.perUnit\n", "\treturn row != nil\n",
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 PerUnit reads a program no row names", "internal/gateout/tables.go",
+  "\treturn row != nil && row.perUnit\n", "\treturn row.perUnit\n",
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 the per-unit tail rule starts one version late", "internal/shape/masked_name.go",
+  "const PerUnitTailRulesVersion = 25\n", "const PerUnitTailRulesVersion = 26\n",
+  "TestMO1_RulesVersionIsFourteen")
 m("MO-1 the run ref carries no provenance", V,
   "\t\tref.OutcomeFrom = SourceOutput\n", "\t\tref.OutcomeFrom = SourceExit\n",
   "TestMO1_AMaskedRunTakesItsOutcomeFromItsOutput|TestMO1_ADerivedGreenGoesStale")
@@ -161,3 +195,182 @@ m("MO-1 a piped red runner does not step at PostToolUse", "internal/hook/steerst
 m("MO-1 the landed call is never read for a red output", "internal/hook/post.go",
   "\tp.landedRed = redRead(&rec)\n", "",
   "TestPR_APipedRedRunnerStepsAtPostToolUse|TestRS1_AWrappedRedRaisesRegressionLocation")
+
+# node's test runner and unittest (gateout's tables): a run that ran no test
+# reads empty_run by the runner's own lines, a failed one reads summary_fail,
+# and unittest has no pass line (Python 3.9 to 3.11 end a zero-test run with
+# OK). A row's ran lines say tests ran and carry no verdict: they stand against
+# an empty line anywhere in the output, as a pass line does, and are no pass.
+# Each pattern of the two rows is held by the test that reads it.
+UT = "TestMO1_UnittestIsReadByItsVerdictLines"
+UR = "TestMO1_ARanLineStandsAgainstAnEmptyOne"
+UH = "TestMO1_UnittestIsReadThroughATailAndOnStderr"
+NT = "TestMO1_NodeTestIsReadByItsCountLines"
+NC = "TestMO1_ANodeCountLineSaysWhatRan"
+NS = "TestMO1_ANodeRowReadsAnotherOutputOnlyWhereItSigned"
+NH = "TestMO1_NodeTestIsReadThroughNpm"
+SF = "TestMO1_EveryRunnerHasASummaryForm"
+G = "internal/gateout/gateout.go"
+
+m("MO-1 unittest's zero-count line is no empty run", T,
+  r'empty: compile(`^Ran 0 tests in \d+(\.\d+)?s$`, `^NO TESTS RAN$`),', r'empty: compile(`^NO TESTS RAN$`),',
+  UT + "|" + UH)
+m("MO-1 unittest's NO TESTS RAN line is no empty run", T,
+  r'`^Ran 0 tests in \d+(\.\d+)?s$`, `^NO TESTS RAN$`)', r'`^Ran 0 tests in \d+(\.\d+)?s$`)',
+  UR)
+m("MO-1 unittest's zero-count line is unanchored at its end", T,
+  r'compile(`^Ran 0 tests in \d+(\.\d+)?s$`,', r'compile(`^Ran 0 tests in \d+(\.\d+)?s`,',
+  UR)
+m("MO-1 unittest's NO TESTS RAN line is unanchored", T,
+  r'`^NO TESTS RAN$`', r'`NO TESTS RAN`',
+  UR)
+m("MO-1 unittest's ran line is dropped", T,
+  r'ran:        compile(`^Ran [1-9]\d* tests? in \d+(\.\d+)?s$`),', "",
+  UR)
+m("MO-1 unittest's ran line wants tests, never test", T,
+  r'`^Ran [1-9]\d* tests? in', r'`^Ran [1-9]\d* tests in',
+  UR)
+m("MO-1 unittest's ran line stops at one digit", T,
+  r'`^Ran [1-9]\d* tests?', r'`^Ran [1-9] tests?',
+  UR)
+m("MO-1 unittest gains a pass line", T,
+  r'{program: "unittest", fail:', r'{program: "unittest", pass: compile(`^OK`), fail:',
+  UT + "|" + SF)
+m("MO-1 unittest's verdict line is dropped", T,
+  r'{program: "unittest", fail: compile(`^FAILED \(`), empty:', r'{program: "unittest", empty:',
+  UT + "|" + UH + "|" + SF)
+m("MO-1 unittest's verdict line is unanchored", T,
+  r'fail: compile(`^FAILED \(`)', r'fail: compile(`FAILED \(`)',
+  UR)
+m("MO-1 unittest's signature is dropped", T,
+  r'sig:        compile(`^Ran \d+ tests? in \d+(\.\d+)?s$`),', "",
+  UT)
+
+m("MO-1 node's pass line is dropped", T,
+  r'{program: "node", pass: compile(`^[#\x{2139}] pass [1-9]\d*$`), fail:', r'{program: "node", fail:',
+  NT + "|" + NC + "|" + NH + "|" + SF)
+m("MO-1 node's empty line is dropped", T,
+  r'empty: compile(`^[#\x{2139}] pass 0$`),', "",
+  NT + "|" + NC + "|" + NH)
+m("MO-1 node's fail line reads a count of zero", T,
+  r'fail: compile(`^[#\x{2139}] fail [1-9]\d*$`', r'fail: compile(`^[#\x{2139}] fail \d+$`',
+  NT + "|" + NC)
+m("MO-1 node's cancelled line is dropped", T,
+  r', `^[#\x{2139}] cancelled [1-9]\d*$`)', r')',
+  NC)
+m("MO-1 node's cancelled line reads a count of zero", T,
+  r'cancelled [1-9]\d*$`', r'cancelled \d+$`',
+  NC)
+m("MO-1 node's pass line has no spec marker", T,
+  r'pass: compile(`^[#\x{2139}] pass [1-9]\d*$`)', r'pass: compile(`^# pass [1-9]\d*$`)',
+  NT + "|" + NC)
+m("MO-1 node's pass line has no TAP marker", T,
+  r'pass: compile(`^[#\x{2139}] pass [1-9]\d*$`)', r'pass: compile(`^\x{2139} pass [1-9]\d*$`)',
+  NT + "|" + NC)
+m("MO-1 node's empty line has no spec marker", T,
+  r'empty: compile(`^[#\x{2139}] pass 0$`)', r'empty: compile(`^# pass 0$`)',
+  NT + "|" + NC + "|" + NH)
+m("MO-1 node's fail line has no spec marker", T,
+  r'fail: compile(`^[#\x{2139}] fail [1-9]\d*$`', r'fail: compile(`^# fail [1-9]\d*$`',
+  NT + "|" + NC)
+m("MO-1 node is signed by its tests line", T,
+  r'sig:   compile(`^[#\x{2139}] duration_ms \d+(\.\d+)?$`)', r'sig:   compile(`^[#\x{2139}] tests \d+$`)',
+  NS)
+m("MO-1 node's signature is dropped", T,
+  r'sig:   compile(`^[#\x{2139}] duration_ms \d+(\.\d+)?$`)},', r'},',
+  NS)
+
+# Neither row prints one result per package: a tail keeps the last lines of a
+# run whose count lines are the run's own, so its empty_run decides.
+m("MO-1 PerUnit names unittest", T,
+  '{program: "unittest", fail:', '{program: "unittest", perUnit: true, fail:',
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit|" + UH)
+m("MO-1 PerUnit names node", T,
+  '{program: "node", pass:', '{program: "node", perUnit: true, pass:',
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+
+# classify: a ran line stands against an empty one, wherever it is in the output.
+m("MO-1 a ran line does not stand against an empty one", G,
+  "if empty && !ran {", "_ = ran\n\tif empty {",
+  UR)
+m("MO-1 a ran line is not read from the output", G,
+  '\t\tcase "ran":\n\t\t\tran = true\n', "",
+  UR)
+m("MO-1 a row's ran lines are not matched", G,
+  '\tif matches(row.ran, line) {\n\t\treturn row.program, "ran"\n\t}\n', "",
+  UR)
+
+# A run whose output says no test ran and whose exit failed is an empty run only
+# where the exit is its runner's own for that (gateout.NoTestExit), from rules
+# 25. The rule is a bit decided at newRun (exitDeniesEmpty) and read by emptyRun.
+NE = "TestMO1_AFailedExitBesideAnEmptyRunIsAFailureUnlessItIsTheRunnersOwn"
+ND = "TestMO1_ExitDeniesEmptyReadsEveryConditionOfItsRun"
+NW = "TestMO1_AWrappedRunKeepsItsEmptyRunWhateverItsExit"
+NB = "TestMO1_TheEmptyDeniedBitReadsApartFromTheStageAndTheOtherBits"
+NX = "TestMO1_NoTestExitNamesTheRowsThatExitOnTheirOwn"
+VC = "internal/verify/classify.go"
+m("MO-1 an empty run beside a denied exit is an empty run", V,
+  " && (r.Wrapped || !r.MaskedByBits.emptyDenied())\n", "\n",
+  NE)
+m("MO-1 a wrapped run reads the denial of its exit", V,
+  "(r.Wrapped || !r.MaskedByBits.emptyDenied())", "!r.MaskedByBits.emptyDenied()",
+  NW)
+m("MO-1 the exit denial reaches back before its version", VC,
+  "\tif rulesVersion < shape.NoTestExitRulesVersion || g.Outcome != store.ExecFailed ||\n", "\tif g.Outcome != store.ExecFailed ||\n",
+  NE + "|" + ND)
+m("MO-1 the exit denial reaches a run that did not fail", VC,
+  " || g.Outcome != store.ExecFailed ||\n", " ||\n",
+  NE + "|" + ND)
+m("MO-1 the exit denial reads a failure with no exit code", VC,
+  "\t\tg.ExitCode == nil || *g.ExitCode == 0 ||", "\t\t*g.ExitCode == 0 ||",
+  ND)
+m("MO-1 the exit denial reads a failure with exit 0", VC,
+  " || *g.ExitCode == 0 || g.Output == nil", " || g.Output == nil",
+  ND)
+m("MO-1 the exit denial reads a run with no output", VC,
+  " || g.Output == nil || g.Output.Kind != outEmptyRun {\n", " || g.Output.Kind != outEmptyRun {\n",
+  ND)
+m("MO-1 the exit denial reads an output that is no empty run", VC,
+  " || g.Output.Kind != outEmptyRun {\n", " {\n",
+  ND)
+m("MO-1 every failed exit is denied", VC,
+  "\treturn gateout.NoTestExit(g.Program) != *g.ExitCode\n", "\treturn true\n",
+  NE + "|" + ND)
+m("MO-1 no failed exit is denied", VC,
+  "\treturn gateout.NoTestExit(g.Program) != *g.ExitCode\n", "\treturn false\n",
+  NE + "|" + ND)
+m("MO-1 the exit denial denies the runner's own exit", VC,
+  "\treturn gateout.NoTestExit(g.Program) != *g.ExitCode\n", "\treturn gateout.NoTestExit(g.Program) == *g.ExitCode\n",
+  NE + "|" + ND)
+m("MO-1 newRun never sets the denial", VC,
+  "\tif exitDeniesEmpty(&g, e.RulesVersion) {\n\t\tg.MaskedByBits.b |= emptyDeniedBit\n\t}\n", "",
+  NE)
+m("MO-1 the stage keeps the denial bit", VC,
+  " | stoppedBit | emptyDeniedBit)\n", " | stoppedBit)\n",
+  NB)
+m("MO-1 the denial bit is the stopped bit", VC,
+  "const emptyDeniedBit uint8 = 1 << 4\n", "const emptyDeniedBit uint8 = 1 << 5\n",
+  NB)
+m("MO-1 the denial reads the stopped bit", VC,
+  "func (m maskedBits) emptyDenied() bool { return m.b&emptyDeniedBit != 0 }", "func (m maskedBits) emptyDenied() bool { return m.b&stoppedBit != 0 }",
+  NB + "|" + NE)
+m("MO-1 the exit rule starts one version late", "internal/shape/masked_name.go",
+  "const NoTestExitRulesVersion = 25\n", "const NoTestExitRulesVersion = 26\n",
+  "TestMO1_RulesVersionIsFourteen")
+
+# The exit a runner gives for a run that ran no test is the row's own mark.
+m("MO-1 pytest has no exit of its own", T,
+  "\t\t\t\tnoTestExit:    5},\n", "\t\t\t\t},\n",
+  NX + "|" + NE)
+m("MO-1 unittest has no exit of its own", T,
+  "\t\t\t\tnoTestExit: 5},\n", "\t\t\t\t},\n",
+  NX + "|" + NE)
+m("MO-1 go gives an exit of its own", T,
+  '{program: "go", perUnit: true, pass:', '{program: "go", perUnit: true, noTestExit: 5, pass:',
+  NX + "|" + NE)
+m("MO-1 NoTestExit reads a program no row names", T,
+  "\tif row == nil {\n\t\treturn 0\n\t}\n\treturn row.noTestExit\n", "\treturn row.noTestExit\n",
+  NX)
+m("MO-1 NoTestExit reads no mark", T,
+  "\treturn row.noTestExit\n}\n", "\treturn 5\n}\n",
+  NX)

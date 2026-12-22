@@ -1,0 +1,35 @@
+package gateout
+
+import "testing"
+
+// TestMO1_NoTestExitNamesTheRowsThatExitOnTheirOwn: NoTestExit reads the
+// noTestExit mark of a row, and a row added with no mark has none, so a new
+// row would take that reading with no one deciding it. This test makes the
+// decision: every row of tables() is named here with the exit its runner gives
+// on its own for a run that ran no test, 0 for none, and a row it does not name
+// fails. A program no row names has none. The mark is in the table's digest, so
+// moving one with no new RulesVersion fails TestGO10_TablesPinned as well.
+// Break: drop the mark from pytest or unittest, mark another row, or read a
+// program no row names.
+func TestMO1_NoTestExitNamesTheRowsThatExitOnTheirOwn(t *testing.T) {
+	want := map[string]int{
+		"pytest": 5, "unittest": 5,
+		"go": 0, "cargo": 0, "jest": 0, "vitest": 0, "node": 0,
+		"make": 0, "npm": 0, "yarn": 0, "pnpm": 0, "tox": 0, "nox": 0,
+	}
+	for _, row := range tables() {
+		w, named := want[row.program]
+		if !named {
+			t.Errorf("row %q is not named here: decide whether its runner exits on its own for a run that ran no test", row.program)
+			continue
+		}
+		if got := NoTestExit(row.program); got != w {
+			t.Errorf("NoTestExit(%q) = %d, want %d", row.program, got, w)
+		}
+	}
+	for _, program := range []string{"", "python3", "mvn", "Pytest"} {
+		if got := NoTestExit(program); got != 0 {
+			t.Errorf("NoTestExit(%q) = %d, want 0 for a program no row names", program, got)
+		}
+	}
+}

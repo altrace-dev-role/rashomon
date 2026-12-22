@@ -258,7 +258,8 @@ func statusHidden(r *gateRun) bool {
 // rules know the word (version 11 or later), the call ended ok and was not
 // backgrounded, and gate_output is one of the words that decides --
 // summary_pass (not for a delegate program, make or npm, whose output holds
-// every step's lines: gateout.Delegated), summary_fail, empty_run, or fail_line where the runner's table
+// every step's lines: gateout.Delegated), summary_fail, empty_run (not through
+// a tail of a per-unit runner from version 25: tailedPerUnit), or fail_line where the runner's table
 // has no summary form of its own (gateout.FailLineDecides). A fail_line beside
 // a table that has a summary is a substring a pipe kept, not the runner's
 // verdict, so it does not decide: the run stays masked. Every other word
@@ -275,22 +276,40 @@ func readsOutput(r *gateRun, rulesVersion int) bool {
 		// it is red, and stays masked where it looks green (may understate,
 		// never overstate).
 		return !gateout.Delegated(r.Program)
-	case outSummaryFail, outEmptyRun:
+	case outSummaryFail:
 		return true
+	case outEmptyRun:
+		return !tailedPerUnit(r, rulesVersion)
 	case outFailLine:
 		return gateout.FailLineDecides(r.Program)
 	}
 	return false
 }
 
+// tailedPerUnit reports a run of a per-unit runner (gateout.PerUnit) whose
+// status a `tail` hid, on a record whose rules know the word (version 25 or
+// later): the window holds the last units' lines, so a no-test line in it is
+// one unit's and not the run's, and the run stays masked. A `tee` or a bare
+// `cat` passes the whole output on, so its empty_run is still read, and a
+// summary_fail is read through a tail as before.
+func tailedPerUnit(r *gateRun, rulesVersion int) bool {
+	return rulesVersion >= shape.PerUnitTailRulesVersion && gateout.PerUnit(r.Program) &&
+		shape.MaskedByOf(r.MaskedByBits.stage()) == "tail"
+}
+
 // emptyRun: the run's output says no test ran (2.2.4 step 5, "visible ok ->
-// absent on empty_run"), whatever its exit: pytest's 5 is empty_run by the
-// exit map and arrives failed, so the row sits above lastFailed (D46). It
-// verified nothing, so it is no green and writes after it are not writes
-// after a green. A nil Output is not an empty run; the kind is the
-// classifier's to get right (2.2p).
+// absent on empty_run"), whatever its exit but a failure's of its own: pytest's
+// 5 arrives failed with the output's empty_run, so the row sits above
+// lastFailed (D46). From version 25 a failed exit that is not the runner's own
+// for a run that ran no test (exitDeniesEmpty: pytest's 4 after a usage error,
+// a make's 2 over a run that printed "no tests ran") is a failure beside that
+// output, so the run is no empty run and falls to the failure rows. A wrapped
+// run keeps its output's reading: its exit is the wrapper's, and the gate read
+// the output for the run. It verified nothing, so it is no green and writes
+// after it are not writes after a green. A nil Output is not an empty run; the
+// kind is the classifier's to get right (2.2p).
 func emptyRun(r *gateRun) bool {
-	return r.Output != nil && r.Output.Kind == outEmptyRun
+	return r.Output != nil && r.Output.Kind == outEmptyRun && (r.Wrapped || !r.MaskedByBits.emptyDenied())
 }
 
 // failed: the run failed by its exit or said so in its output. An interrupt

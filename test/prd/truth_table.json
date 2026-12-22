@@ -163,7 +163,7 @@
       ],
       "missing": [
         "the pass read from the last summary line under the pipeline commands that drop it (head, grep, wc, sort, cut) and under any stage no list names: only tail, tee and cat read the summary, and the rest stay masked_inconclusive (VER-6 to VER-10)",
-        "a masked run on a runner no gateout table names (python3 -m unittest, bun test) read from its output: it stays masked_unattributable"
+        "a masked run on a runner no gateout table names (bun test) read from its output: it stays masked_unattributable; a masked unittest run that passed stays masked_no_success_line, because its OK line is no pass line"
       ],
       "planned_pr": "",
       "session_proof": "",
