@@ -189,7 +189,11 @@ const (
 // line stands after the last result line, so a total a tail or a timeout cut
 // is no verdict; and a build failure line is a failure only where the line
 // itself is the runner's run, so in a script's output it leaves the pass
-// unproven; that table's pin is the one that moves, and every other digest
+// unproven, wherever it stands, before or after the end line; and a Gradle
+// line for an Android variant's unit test task (testDebugUnitTest) leaves the
+// run unproven in every output, since the module's bare test task prints a
+// line of its own and runs no test, so a module with no unit test would read
+// as a pass; that table's pin is the one that moves, and every other digest
 // repeats version 26's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without

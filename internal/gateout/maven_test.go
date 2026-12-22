@@ -143,6 +143,7 @@ func TestMO1_AMavenLineIsReadWhole(t *testing.T) {
 		{"text before a failed goal", "mvn", "x [ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project b: Compilation failure\n", "no_summary", "mvn"},
 		{"text before the end line", "mvn", "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\nx [INFO] BUILD SUCCESS\n", "no_summary", "mvn"},
 		{"text after the end line", "mvn", "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS x\n", "no_summary", "mvn"},
+		{"the end line under ERROR", "mvn", "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[ERROR] BUILD SUCCESS\n", "no_summary", "mvn"},
 		{"no tests after the end line", "mvn", "[INFO] No tests to run.\n[INFO] BUILD SUCCESS\n[INFO] No tests to run.\n", "no_summary", "mvn"},
 		{"a failure under WARNING is no pass", "mvn", "[WARNING] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n", "no_summary", "mvn"},
 		{"an error under INFO is no pass", "mvn", "[INFO] Tests run: 3, Failures: 0, Errors: 1, Skipped: 0\n[INFO] BUILD SUCCESS\n", "no_summary", "mvn"},
@@ -173,6 +174,15 @@ func TestMO1_AMavenLineIsReadWhole(t *testing.T) {
 		{"make: tests are skipped", "make", "[INFO] Tests are skipped.\n[INFO] BUILD SUCCESS\n", "no_summary", "make"},
 		{"make: a total, then a build failure", "make", "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[ERROR] BUILD FAILURE\n", "no_summary", "make"},
 		{"make: a total, then a failed goal", "make", "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-deploy-plugin:3.1.1:deploy (default-deploy) on project app: Failed to deploy artifacts\n", "no_summary", "make"},
+		{"a total, the end line, then a build failure", "mvn", "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n[ERROR] BUILD FAILURE\n", "summary_fail", "mvn"},
+		{"wrapper: a total, the end line, then a build failure", Wrapper, "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n[ERROR] BUILD FAILURE\n", "no_summary", "mvn"},
+		{"wrapper: a build failure, then a total and the end line", Wrapper, "[ERROR] BUILD FAILURE\n[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n", "no_summary", "mvn"},
+		{"wrapper: a total, the end line, then a failed goal", Wrapper, "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-deploy-plugin:3.1.1:deploy (default-deploy) on project app: Failed to deploy artifacts\n", "no_summary", "mvn"},
+		{"wrapper: no tests, the end line, then a build failure", Wrapper, "[INFO] No tests to run.\n[INFO] BUILD SUCCESS\n[ERROR] BUILD FAILURE\n", "no_summary", "mvn"},
+		{"wrapper: a failing total and a build failure", Wrapper, "[ERROR] Tests run: 5, Failures: 1, Errors: 0, Skipped: 0\n[ERROR] BUILD FAILURE\n", "summary_fail", "mvn"},
+		{"make: a total, the end line, then a build failure", "make", "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n[ERROR] BUILD FAILURE\n", "no_summary", "make"},
+		{"make: a build failure, then a total and the end line", "make", "[ERROR] BUILD FAILURE\n[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n", "no_summary", "make"},
+		{"make: a failing total and a build failure", "make", "[ERROR] Tests run: 5, Failures: 1, Errors: 0, Skipped: 0\n[ERROR] BUILD FAILURE\n", "summary_fail", "mvn"},
 		{"the empty word names no row", "", "[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0\n", "unattributable", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -223,16 +233,29 @@ func TestMO1_EndLineRowsFitTheirTrack(t *testing.T) {
 	}
 }
 
+// TestMO1_ARowThatMarksARunHasEndLines: a failure line of a script's output
+// (directFail) and an unproven line leave a run unproven by a mark in the place
+// of their row (endTrack.note), and a row with no end lines has no place, so
+// the mark would be dropped and its pass read as before. Break: give a row such
+// lines and no end line.
+func TestMO1_ARowThatMarksARunHasEndLines(t *testing.T) {
+	for _, row := range tables() {
+		if (len(row.directFail) != 0 || len(row.unproven) != 0) && len(row.ends) == 0 {
+			t.Errorf("%s has failure or unproven lines and no end lines: its mark has no place", row.program)
+		}
+	}
+}
+
 // TestMO1_ARowPastTheTrackReadsNothing: a row whose place is past the array
 // records nothing, so none of its results is ever read as a pass and the array
 // is not indexed past its end. Break: drop the bound, or record the result.
 func TestMO1_ARowPastTheTrackReadsNothing(t *testing.T) {
 	var track endTrack
-	for _, result := range []string{"pass", "empty", "ended"} {
+	for _, result := range []string{"pass", "empty", "ended", "unproven"} {
 		track.note(maxEnded, "x", result, 1)
 	}
 	for i, g := range track {
-		if g.program != "" || g.pass || g.empty || g.result != 0 || g.end != 0 {
+		if g.program != "" || g.pass || g.empty || g.unproven || g.result != 0 || g.end != 0 {
 			t.Errorf("place %d holds %+v after a row past the array", i, g)
 		}
 	}

@@ -518,15 +518,15 @@ m("MO-1 end lines: a script's output is read as the run's own", G, 'matchRow(lin
   ML + "|" + GL)
 m('MO-1 end lines: an end line is read as nothing', G, 'if matches(row.ends, line) {', 'if false && matches(row.ends, line) {',
   MV + "|" + ML + "|" + GV + "|" + GL)
-m('MO-1 end lines: no result is held', G, 'if result == "pass" || result == "empty" || result == "ended" {', 'if false {',
+m('MO-1 end lines: no result is held', G, 'if result == "pass" || result == "empty" || result == "ended" || result == "unproven" {', 'if false {',
   ML + "|" + GL)
-m('MO-1 end lines: a pass is not held', G, 'if result == "pass" || result == "empty" || result == "ended" {', 'if result == "empty" || result == "ended" {',
+m('MO-1 end lines: a pass is not held', G, 'if result == "pass" || result == "empty" || result == "ended" || result == "unproven" {', 'if result == "empty" || result == "ended" || result == "unproven" {',
   ML + "|" + GL)
-m('MO-1 end lines: an empty line is not held', G, 'if result == "pass" || result == "empty" || result == "ended" {', 'if result == "pass" || result == "ended" {',
+m('MO-1 end lines: an empty line is not held', G, 'if result == "pass" || result == "empty" || result == "ended" || result == "unproven" {', 'if result == "pass" || result == "ended" || result == "unproven" {',
   ML + "|" + GL)
 m('MO-1 end lines: the first row has no place', G, 'if slot := endSlot(parser); slot >= 0 {', 'if slot := endSlot(parser); slot > 0 {',
   ML)
-m('MO-1 end lines: any end line closes the run', E, 'if g.end <= g.result {', 'if g.end == 0 {',
+m('MO-1 end lines: any end line closes the run', E, 'g.unproven || g.end <= g.result {', 'g.unproven || g.end == 0 {',
   ML + "|" + GL)
 m('MO-1 end lines: a held pass is not counted', E, 'if g.pass {', 'if false && g.pass {',
   MV + "|" + ML + "|" + GV + "|" + GL)
@@ -544,6 +544,30 @@ m('MO-1 end lines: the first empty line stands', E, 'g.empty, g.result = true, n
   ML)
 m('MO-1 end lines: the first end stands', E, 'g.end = n', 'if g.end == 0 {\n\t\t\tg.end = n\n\t\t}',
   ML + "|" + GL)
+
+# The unproven mark: a script's build failure and an Android variant's unit test task leave a pass unproven.
+m('MO-1 unproven: an unproven line is not held', G, 'if result == "pass" || result == "empty" || result == "ended" || result == "unproven" {', 'if result == "pass" || result == "empty" || result == "ended" {',
+  ML + "|" + GL)
+m("MO-1 unproven: a row's own unproven lines are not read", G, 'if matches(row.unproven, line) || !direct && matches(row.directFail, line) {', 'if !direct && matches(row.directFail, line) {',
+  GL)
+m("MO-1 unproven: a script's build failure is no mark", G, 'if matches(row.unproven, line) || !direct && matches(row.directFail, line) {', 'if matches(row.unproven, line) || false && !direct && matches(row.directFail, line) {',
+  ML + "|" + GL)
+m('MO-1 unproven: a marked run is closed all the same', E, 'if g.unproven || g.end <= g.result {', 'if g.end <= g.result {',
+  ML + "|" + GL)
+m('MO-1 unproven: the mark is set only after the end line', E, 'g.unproven = true', 'g.unproven = g.end > 0',
+  ML + "|" + GL)
+m('MO-1 gradle: the variant test task is no unproven line', T, '\t\t\t\tunproven:   compile(`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Z-]+)?$`),\n', '',
+  GL)
+m('MO-1 gradle: unproven line unanchored at the front', T, '`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Z-]+)?$`', '`> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Z-]+)?$`',
+  GL)
+m('MO-1 gradle: unproven line unanchored at the end', T, '`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Z-]+)?$`', '`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Z-]+)?`',
+  GL)
+m('MO-1 gradle: unproven line reads no project', T, '`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Z-]+)?$`', '`^> Task :test[A-Z]\\w*UnitTest( [A-Z-]+)?$`',
+  GL)
+m('MO-1 gradle: unproven line reads no status word', T, '`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Z-]+)?$`', '`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest$`',
+  GL)
+m('MO-1 gradle: unproven line reads a status of lower case', T, '`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Z-]+)?$`', '`^> Task :(\\S+:)?test[A-Z]\\w*UnitTest( [A-Za-z-]+)?$`',
+  GL)
 m('MO-1 gradle: drop the alias', T, '\t\t\t{program: "gradle", alias: "gradlew", perUnit: true,\n', '\t\t\t{program: "gradle", perUnit: true,\n',
   GV + "|" + GL + "|" + PF + "|" + GA + "|" + GH)
 m('MO-1 gradle is no per-unit runner', T, '\t\t\t{program: "gradle", alias: "gradlew", perUnit: true,\n', '\t\t\t{program: "gradle", alias: "gradlew",\n',
@@ -600,8 +624,8 @@ m('MO-1 gradle: end line unanchored at the end', T, '`^BUILD SUCCESSFUL in (\\d+
   GL)
 m('MO-1 gradle: end line reads no time', T, '`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`', '`^BUILD SUCCESSFUL`',
   GL)
-m('MO-1 gradle: end line reads a build failure', T, '`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`', '`^BUILD (SUCCESSFUL|FAILED) in (\\d+[a-z]+ ?)+$`',
-  GL)
+# (No row for a Gradle end line that reads a build failure: since the unproven mark it adds only
+# 'BUILD FAILED in T', directFail's own pattern, which matchRow reads before the end line on every route.)
 m('MO-1 gradle: signature: build line added', T, 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'sig: compile(`^BUILD (SUCCESSFUL|FAILED) in (\\d+[a-z]+ ?)+$`,\n\t\t\t\t\t`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`',
   GV + "|" + GL)
 m('MO-1 gradle: signature: a success line added', T, 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'sig: compile(`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`,\n\t\t\t\t\t`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`',

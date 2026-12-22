@@ -137,7 +137,7 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 		// line stands after the last of them (endTrack). Held, they record no
 		// stated time (Stated.passing): statedWords names go and pytest, and
 		// neither has end lines.
-		if result == "pass" || result == "empty" || result == "ended" {
+		if result == "pass" || result == "empty" || result == "ended" || result == "unproven" {
 			if slot := endSlot(parser); slot >= 0 {
 				ends.note(slot, parser, result, n)
 				result = ""
@@ -259,8 +259,11 @@ func matchLine(line []byte, row *table) (string, string) {
 
 // matchRow is row's result for line, with pass as the row's pass lines: its
 // empty lines first, then fail (and directFail, where direct says the output
-// is the run's own and no delegate's or wrapper's), then failLine, then tally,
-// then pass, then ran, then ends. An end line's result is "ended".
+// is the run's own and no delegate's or wrapper's), then failLine, then the
+// lines that leave a run unproven (unproven, and directFail where the output is
+// no run's own: there the line fails nothing and the row's pass is not proven),
+// then tally, then pass, then ran, then ends. An end line's result is "ended",
+// and an unproven line's "unproven".
 func matchRow(line []byte, row *table, pass []*regexp.Regexp, direct bool) (string, string) {
 	if matches(row.empty, line) {
 		return row.program, "empty"
@@ -270,6 +273,9 @@ func matchRow(line []byte, row *table, pass []*regexp.Regexp, direct bool) (stri
 	}
 	if matches(row.failLine, line) {
 		return row.program, "fail_line"
+	}
+	if matches(row.unproven, line) || !direct && matches(row.directFail, line) {
+		return row.program, "unproven"
 	}
 	if result := tallied(row.tally, line); result != "" {
 		return row.program, result
