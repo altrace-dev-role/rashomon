@@ -282,6 +282,15 @@ type listReading struct {
 	err  error
 	// py is keptPython(cmd), read once (pyDone).
 	py, pyDone bool
+	// written: a runner's words keep every word, its verdict flags among
+	// them (verdictDrop), as every rules version before
+	// VerdictFlagsRulesVersion kept them: the reading DeriveWritten makes a
+	// second time. Set where the reading is made, never by a walk.
+	written bool
+	// dropped: a walk of this reading left a verdict flag out of a runner's
+	// words, so its runner digest may differ from the words as written
+	// (DeriveWritten). Beside the other bits, in their word of padding.
+	dropped bool
 }
 
 // keptLines is how many lines a set keeps besides the call's own: the first

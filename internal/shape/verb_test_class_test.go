@@ -287,6 +287,20 @@ func TestTestClassRefusesWhatDoesNotRunTests(t *testing.T) {
 		{"go test -c=true ./pkg", VerbPackage},
 		{"PYTEST_ADDOPTS=--co pytest", VerbExecute},
 
+		// npm, yarn, pnpm and bun: a word with which a test script's likely
+		// runner runs no test (scriptNotARun), before a -- or past it. The
+		// first seven each read as a passing test run on 1.2.1.
+		{"npm test -v", VerbPackage},
+		{"npm run test -v", VerbPackage},
+		{"npm test -- -v", VerbPackage}, // also an accepted under-claim: where the script is pytest or go test, -v is verbose and the tests run
+		{"npm test -- --listTests", VerbPackage},
+		{"npm run test -- --listTests", VerbPackage},
+		{"yarn test -v", VerbPackage},
+		{"yarn test --listTests", VerbPackage},
+		{"npm test --listTests", VerbPackage}, // an accepted under-claim: npm keeps the word, and the tests run
+		{"pnpm test -v", VerbPackage},
+		{"bun test -v", VerbExecute},
+
 		// A wrapped runner is refused on its own runner's list.
 		{"./gradlew test --dry-run", VerbExecute},
 		{"./gradlew test --continuous", VerbExecute},
@@ -320,6 +334,11 @@ func TestTestClassRefusesWhatDoesNotRunTests(t *testing.T) {
 		{"tox", VerbTest},
 		{"tox -p", VerbTest},
 		{"nox", VerbTest},
+		{"npm test", VerbTest},
+		{"npm test -- --run", VerbTest},
+		{"npm test -- a.test.ts", VerbTest},
+		{"npm test -- -w 2", VerbTest},
+		{"yarn test list", VerbTest},
 	} {
 		if got := verbOf(t, tc.cmd).VerbClass; got != tc.want {
 			t.Errorf("%q: verb class %q, want %q", tc.cmd, got, tc.want)

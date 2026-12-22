@@ -38,6 +38,7 @@ var runnerListPins = map[int]string{
 	25: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the runner lists are unchanged
 	26: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the runner lists are unchanged
 	27: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); the runner lists are unchanged
+	28: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); the runner lists are unchanged
 }
 
 // runnerListsDigest digests testCommands, then buildCommands: each row's
@@ -96,6 +97,7 @@ var writeTablePins = map[int]string{
 	25: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the in-place tables are unchanged
 	26: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the in-place tables are unchanged
 	27: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); the in-place tables are unchanged
+	28: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); the in-place tables are unchanged
 }
 
 // writeTablesDigest digests inPlaceEditors (each editor in sorted order, then
@@ -164,6 +166,7 @@ var matcherPins = map[int]string{
 	25: "73e1892dc3ba9cf04b8d2ceca044f3148e9da3f1c3f8dc2ecf085bc02798b120", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); no matcher field moves on a corpus line
 	26: "b0c4fb12f0f8e0701116722b25cb84276d120070197e53a041f8e86cb58c1fee", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); status_masked moves on one corpus line, `if [[ -d x ]]; then go test ./...; fi` (none to test)
 	27: "b0c4fb12f0f8e0701116722b25cb84276d120070197e53a041f8e86cb58c1fee", // RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); no matcher field moves on a corpus line, so the digest repeats version 26's
+	28: "b0c4fb12f0f8e0701116722b25cb84276d120070197e53a041f8e86cb58c1fee", // RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); no matcher field moves on a corpus line, so the digest repeats version 27's
 }
 
 // matcherCorpus is the lines matcherPins digests, a frozen copy: the lines
@@ -276,12 +279,14 @@ var flagTablePins = map[int]string{
 	25: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the flag tables and writer words are unchanged
 	26: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the flag tables and writer words are unchanged
 	27: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); the flag tables and writer words are unchanged
+	28: "cf19ae3c71be9b778d1dcd6e0412037270cc4fe473df2680b34ad418a8171060", // RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags), and notARun gains npm, yarn, pnpm and bun (scriptNotARun: `npm test -v`, `npm test -- --listTests`); the digest holds verdictFlags from 28 on, and the other flag tables and writer words are unchanged
 }
 
 // flagTablesDigest digests notARun (each runner in sorted order, then its
 // words), notARunAny, mavenSkipProperties, leadingFlags (each program in
 // sorted order, then its words), the writer words and printOnly, with
-// runnerListsDigest's separators.
+// runnerListsDigest's separators; and from version 28 verdictFlags, each
+// entry in the table's order: its work and letters, words, dashWords and stop.
 func flagTablesDigest() string {
 	var b strings.Builder
 	sorted := func(m map[string][]string) {
@@ -301,6 +306,13 @@ func flagTablesDigest() string {
 		b.WriteString(strings.Join(list, "\x1f"))
 		b.WriteByte('\x1d')
 	}
+	for _, l := range verdictFlags {
+		for _, list := range [][]string{{testCommandNames()[l.row], l.letters}, l.words, l.dashWords, l.stop} {
+			b.WriteString(strings.Join(list, "\x1f"))
+			b.WriteByte('\x1e')
+		}
+		b.WriteByte('\x1d')
+	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(sum[:])
 }
@@ -309,7 +321,8 @@ func flagTablesDigest() string {
 // words cannot change without a RulesVersion bump, or records written before
 // and after the change carry the same rules_version and read as decided by
 // the same tables. Break: add or drop a word of notARun, notARunAny,
-// leadingFlags or mayWrite's inline writers and leave RulesVersion as it was.
+// leadingFlags, mayWrite's inline writers or verdictFlags and leave
+// RulesVersion as it was.
 func TestRulesVersion_FlagTables(t *testing.T) {
 	got := flagTablesDigest()
 	want, ok := flagTablePins[RulesVersion]
@@ -360,6 +373,7 @@ var writeTargetPins = map[int]string{
 	25: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); what WrittenPaths names on the corpus is unchanged
 	26: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); what WrittenPaths names on the corpus is unchanged
 	27: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); what WrittenPaths names on the corpus is unchanged
+	28: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); what WrittenPaths names on the corpus is unchanged
 }
 
 // writeTargetCorpus is the lines writeTargetPins digests, a frozen copy of the
@@ -437,6 +451,7 @@ var maskedStagePins = map[int]string{
 	25: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); no runner name or masking stage moves
 	26: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); no runner name or masking stage moves
 	27: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); no runner name or masking stage moves
+	28: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); no runner name or masking stage moves
 }
 
 // maskedStageCorpus is the lines maskedStagePins digests, a frozen copy of the

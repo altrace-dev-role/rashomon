@@ -70,11 +70,30 @@ type gateRun struct {
 	MaskedByBits maskedBits
 	// ProjectID is the project the run's declaration names, as its place
 	// in the run's projectKeys plus one, 0 for none known (card
-	// STALE-COVER1): a learned family's root, the files it covers. A byte in
-	// the padding the flags leave, as RunnerID and MaskedByBits are, so the
-	// run costs no byte more (TestMO1_TheRunStructsDidNotGrow).
+	// STALE-COVER1): a learned family's root, the files it covers; read
+	// through project(). Its high bit, wordsWrittenBit, says the run's runner
+	// digest keeps every word as the line was written, the verdict flags
+	// among them (asRan's written); read through wordsWritten(). A
+	// byte in the padding the flags leave, as RunnerID and MaskedByBits are,
+	// so the run costs no byte more (TestMO1_TheRunStructsDidNotGrow).
 	ProjectID uint8
 }
+
+// wordsWrittenBit is ProjectID's high bit, above every project id
+// (maxProjectKeys): the run's runner digest keeps every word of its runner
+// as the line was written, as asRan reads it from the record the digest came
+// from: an execution before shape.VerdictFlagsRulesVersion, or a declaration
+// at any version. A gate's words are compared with it as written
+// (declaredGate.wordsOf).
+const wordsWrittenBit uint8 = 1 << 7
+
+// project is the run's ProjectID without wordsWrittenBit: its project's place
+// in the run's projectKeys plus one, 0 for none known.
+func (g *gateRun) project() uint8 { return g.ProjectID &^ wordsWrittenBit }
+
+// wordsWritten reports a run whose runner digest keeps every word as the
+// line was written (wordsWrittenBit).
+func (g *gateRun) wordsWritten() bool { return g.ProjectID&wordsWrittenBit != 0 }
 
 // maskedBits is one byte: the execution's masked_by as its place in the
 // binary's list (shape.MaskedByID) in the low four bits, in the high bit
@@ -377,12 +396,12 @@ func classifyWith(run *store.Run, picked map[string]*store.Execution) (runs []ga
 		if e == nil || d.ToolName != "Bash" {
 			continue
 		}
-		masked, runner, kind, schema := asRan(d, e)
+		masked, runner, kind, schema, written := asRan(d, e)
 		if !isGateRun(d, masked, runner) {
 			continue
 		}
-		g := newRun(d, e, masked, runner, ended[d.ToolUseID])
-		g.ProjectID = keys.id(d.Project)
+		g := newRun(d, e, masked, runner, written, ended[d.ToolUseID])
+		g.ProjectID |= keys.id(d.Project)
 		if e.ExecutedDigest != "" && e.ExecutedDigest != d.Shape.Digest {
 			g.Location = ""
 			rewritten = append(rewritten, d.Seq)
@@ -434,11 +453,19 @@ func execSeq(e *store.Execution) int64 {
 // line runs are built here, so both read the same end (card BG-OUTCOME phase
 // 1). Its location is the declaration's; the caller clears it where the line
 // was rewritten. The line's digest is lineRun's, not the run's (D209).
-func newRun(d *store.Declaration, e *store.Execution, masked, runner *string, end *store.OutcomeJoin) gateRun {
+// written is asRan's: the run's runner digest keeps every word as the line
+// was written, so the run carries wordsWrittenBit and a gate's words are
+// compared with it as written (declaredGate.wordsOf). It is set here, where
+// both builders pass, so neither can leave it out; classify adds the run's
+// project id beside it.
+func newRun(d *store.Declaration, e *store.Execution, masked, runner *string, written bool, end *store.OutcomeJoin) gateRun {
 	g := gateRun{
 		Seq: d.Seq, ExecSeq: e.Seq, ToolUseID: d.ToolUseID, AgentID: d.AgentID,
 		Runner: runner, Location: d.CWDDigest, Masked: masked,
 		Outcome: e.Outcome, ExitCode: e.ExitCode, Output: e.GateOutput, Backgrounded: e.Backgrounded,
+	}
+	if written {
+		g.ProjectID = wordsWrittenBit
 	}
 	ended := end != nil && g.Backgrounded
 	if ended {
@@ -546,12 +573,18 @@ func (g *gateRun) endedBy(end *store.OutcomeJoin) {
 // asRan is a Bash call's masking and runner as the line ran, the rule
 // report.MaskingAsRan applies: the execution's fields where it is at schema 4
 // or later and saw a tool_input (ExecutedDigest set), else the declaration's.
-// schema is the version of the record the fields came from.
-func asRan(d *store.Declaration, e *store.Execution) (masked, runner, kind *string, schema int) {
+// schema is the schema version of the record the fields came from. written
+// reports a runner digest that keeps every word of the runner as the line was
+// written, the verdict flags among them (wordsWrittenBit): an execution's
+// where its record's rules are below shape.VerdictFlagsRulesVersion, and a
+// declaration's at every version, since the pre hook writes the line's
+// digest as written (shape.DeriveDeclared). Each is read from the record the
+// digest came from, never from the other.
+func asRan(d *store.Declaration, e *store.Execution) (masked, runner, kind *string, schema int, written bool) {
 	if e.SchemaVersion >= 4 && e.ExecutedDigest != "" {
-		return e.StatusMasked, e.RunnerDigest, e.RunnerKind, e.SchemaVersion
+		return e.StatusMasked, e.RunnerDigest, e.RunnerKind, e.SchemaVersion, e.RulesVersion < shape.VerdictFlagsRulesVersion
 	}
-	return d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion
+	return d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion, true
 }
 
 // isGateRun: the line names a runner, hides one's status, or is class test --
@@ -575,7 +608,7 @@ func inferKinds(run *store.Run, picked map[string]*store.Execution, runs []gateR
 		if e == nil || d.ToolName != "Bash" {
 			continue
 		}
-		m, r, _, _ := asRan(d, e)
+		m, r, _, _, _ := asRan(d, e)
 		if r == nil {
 			continue
 		}
@@ -690,7 +723,7 @@ func wrapperRead(d *store.Declaration, x *store.Execution) bool {
 	if !gateout.RunnerRead(x.GateOutput) {
 		return false
 	}
-	masked, runner, _, _ := asRan(d, x)
+	masked, runner, _, _, _ := asRan(d, x)
 	return shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(d, x.GateOutput),
 		runner, masked, d.Shape.VerbClass)
 }

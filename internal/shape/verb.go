@@ -138,6 +138,10 @@ var notARun = map[string][]string{
 	"jest":    {"--listTests", "--showConfig", "--clearCache", "--init", "-v"},
 	"vitest":  {"watch", "dev", "list", "bench", "init", "-w", "-v"},
 	"mocha":   {"-w", "-V", "--dry-run", "--list-reporters", "--list-interfaces"},
+	"npm":     scriptNotARun,
+	"yarn":    scriptNotARun,
+	"pnpm":    scriptNotARun,
+	"bun":     scriptNotARun,
 	"rspec":   {"--dry-run", "--init", "-v"},
 	"phpunit": {"--list-*", "--generate-configuration", "--migrate-configuration", "--check-version"},
 	"ctest":   {"-N", "--show-only*"},
@@ -148,10 +152,6 @@ var notARun = map[string][]string{
 	"tox": {"-e*", "--env*", "-m", "-f", "-l", "-a", "--listenvs*", "--showconfig", "--help-ini", "--notest",
 		"--devenv*", "list", "l", "config", "c", "depends", "de", "quickstart", "q", "exec", "e", "devenv", "d"},
 	"nox": {"-s*", "--session*", "-e*", "-k*", "--keywords*", "-t*", "--tags*", "-l", "--list*", "--install-only"},
-}
-
-var pytestNotARun = []string{
-	"--collect-only", "--co", "-V", "--fixtures*", "--markers", "--setup-plan", "--setup-only", "--cache-show*",
 }
 
 // notARunAny is the spellings of help, version and watch mode that are

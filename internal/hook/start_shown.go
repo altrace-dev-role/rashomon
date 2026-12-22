@@ -10,7 +10,7 @@ import (
 
 // startShown reports that the hook sees where the line's runner would start,
 // the second half of start_shown (store.Declaration.StartShown; rulings 129
-// and 130), given d, shape.DeriveWithDirs's Dirs from the read Capture makes:
+// and 130), given d, shape.DeriveDeclared's Dirs from the read Capture makes:
 // no leading cd or pushd step, or every step read and each directory it leads
 // to one this user could enter now, just before the line runs (enterable).
 //

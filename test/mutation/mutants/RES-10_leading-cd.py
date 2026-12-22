@@ -16,8 +16,8 @@ m("RES-10 a line cut at the token bound gives up its leading cds", "internal/sha
 # Past the fold the start directory is unknown, and the shape says the line
 # was cut there; not saying so is the regression.
 m("RES-10 a line past the leading-cd fold is not reported as cut", "internal/shape/shape.go",
-  "\tcut := err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd\n",
-  "\tcut := err == errTokenBound || perr == errTokenBound\n", "TestRES10_DeriveSaysTheCdFoldWasCut")
+  "\tcut = err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd\n",
+  "\tcut = err == errTokenBound || perr == errTokenBound\n", "TestRES10_DeriveSaysTheCdFoldWasCut")
 
 # RES-10's cmd/rashomon sibling (RES-29) pins peak RSS on the hook end to
 # end; it cannot attribute that RSS to the fold alone. This pins the fold's

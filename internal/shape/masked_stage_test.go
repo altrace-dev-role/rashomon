@@ -65,11 +65,17 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // run as hiding the runner's status (runsAround), and moves no runner list or
 // write table. Twenty-seven adds Maven's and Gradle's rows to gateout's table
 // (mvn, also launched as mvnw; gradle, also launched as gradlew), whose pin
-// moves and no other does. The name keeps fourteen: the C8 mutant row selects
-// the test by it.
+// moves and no other does. Twenty-eight leaves out of a test runner's words
+// the flags that change no verdict (verdictFlags), and moves the flag-table
+// pin, which holds them from 28 on, and no other. The name keeps fourteen:
+// the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 27 {
-		t.Errorf("RulesVersion = %d, want 27 (Maven's and Gradle's test runs are read by their own rows)", RulesVersion)
+	if RulesVersion != 28 {
+		t.Errorf("RulesVersion = %d, want 28 (a test runner's words leave out the flags that change no verdict)", RulesVersion)
+	}
+	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
+		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",
+			VerdictFlagsRulesVersion, RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)

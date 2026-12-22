@@ -67,7 +67,7 @@ m("ST-2.4 the incomplete-recording classification skipped", VS,
 m("ST-2.4 a nil prompt id dereferenced", VS,
   'if d.PromptID != nil && *d.PromptID != "" && *d.PromptID == promptID', 'if *d.PromptID != "" && *d.PromptID == promptID',
   "TestVER67b_")
-m("ST-2.4 Observe skipped", VS, '\t\tv.Index.Observe(c.runs, pt.SessionID, now.UnixMilli())\n', '', "TestVER68_")
+m("ST-2.4 Observe skipped", VS, '\t\tv.Index.Observe(c.runs, aliasesOfAll(run, c.runs), pt.SessionID, now.UnixMilli())\n', '', "TestVER68_")
 m("ST-2.4 the checkpoint's claims dropped", VS, "\t\tv.Snap.Claims = recorded\n", '', "TestPG8b_")
 
 # The store seam and the point (R3, R9).
