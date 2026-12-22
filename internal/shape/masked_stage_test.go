@@ -46,11 +46,13 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // seventeen names no written file for an editor's value-taking option,
 // eighteen orders a call's parts, nineteen orders a wrapper's run against
 // what its line does after it, and twenty reads a tox or nox line for the
-// test gate by a runner's summary in its output. The name keeps fourteen:
-// the C8 mutant row selects the test by it.
+// test gate by a runner's summary in its output. Twenty-one reads a done word
+// after a "before" in a message's first clause as no claim (verify's accept),
+// and moves no table. The name keeps fourteen: the C8 mutant row selects the
+// test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 20 {
-		t.Errorf("RulesVersion = %d, want 20 (a tox or nox line counts on a runner's summary in its output)", RulesVersion)
+	if RulesVersion != 21 {
+		t.Errorf("RulesVersion = %d, want 21 (a done word after a \"before\" is no claim)", RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)
