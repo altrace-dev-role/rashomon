@@ -56,7 +56,9 @@ func (p *lineParser) wrapperAfterRun() *AfterRun {
 // shellLineAfterRun is the after_run of a line the masked parser refuses
 // (maskedRun) whose first launch (launchStage) is a shell running a line by
 // -c, `bash -c "pytest -q" && sed -i s/a/b/ src/a.py` (card -C ORDER of
-// 11-27): the parser does not look into a -c line
+// 11-27), or the same behind `timeout DURATION` or `time [-p]` (shellPast, as
+// the launch rule steps past them; `timeout 60 bash -c "pytest -q" && sed -i
+// s/a/b/ src/a.py`): the parser does not look into a -c line
 // (runsShellLine), so the line names no runner and its status_masked stays
 // null, but it launches, a runner's row may read its output, and what runs
 // past that launch ran after the run, as a wrapper's stages did (item 11a2,
@@ -91,10 +93,14 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	// launches reads it, so its first launch here is the line's.
 	py := depth == 0 && reading.python()
 	s, c, ok := launchStage(reading, toks, py)
-	if !ok || !shells[path.Base(c.Words[0])] {
+	if !ok {
 		return nil
 	}
-	if _, cline, _ := shellOperand(c.Words[1:]); !cline {
+	at, isShell := shellPast(c)
+	if !isShell {
+		return nil
+	}
+	if _, cline, _ := shellOperand(c.Words[at+1:]); !cline {
 		return nil
 	}
 	var inner *AfterRun
