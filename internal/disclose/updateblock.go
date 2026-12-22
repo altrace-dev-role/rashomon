@@ -145,6 +145,7 @@ var updateEntries = []UpdateEntry{
 	{Kind: KindFile, Key: "verify/passed/.*.json.tmp-*", First: 10, Class: UpdateOwnState, Cite: "ruling 79: the first-pass time file's temporary file"},
 	{Kind: KindFile, Key: "runs/<session>/notice-held-*", First: 20, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
 	{Kind: KindFile, Key: "runs/<session>/notice-knowledge-wrote", First: 20, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
+	{Kind: KindFile, Key: "runs/<session>/notice-no-start", First: 21, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
 	{Kind: KindFile, Key: "runs/<session>/notice-outside-*", First: 11, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
 }
 

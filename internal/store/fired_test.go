@@ -77,6 +77,55 @@ func TestSV1h_MarkFiredWritesOnceAndRefusesOtherNames(t *testing.T) {
 	}
 }
 
+// TestSV1h_FiredReadsTheMarkerAndWritesNothing: Fired is false, with no
+// error, for a session whose event has no marker, even one with no run
+// directory; true once MarkFired made it; ErrFiredEvent for a name outside
+// FiredEvents; and an error, not false, when the run directory cannot be
+// read (a caller that acts on absence acts on a certain absence). Asking
+// creates neither the run directory nor the marker. Break: Fired creates the
+// marker it looks for, and the second ask answers true.
+func TestSV1h_FiredReadsTheMarkerAndWritesNothing(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if got, err := s.Fired("s1", "SessionStart"); err != nil || got {
+			t.Fatalf("Fired with no run directory (ask %d) = %v, %v, want false and no error", i+1, got, err)
+		}
+	}
+	if _, err := os.Lstat(s.RunDir("s1")); !os.IsNotExist(err) {
+		t.Errorf("Fired created the run directory (%v)", err)
+	}
+
+	if err := s.MarkFired("s1", "Stop", time.UnixMilli(1_793_000_000_000)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Fired("s1", "SessionStart"); err != nil || got {
+		t.Errorf("Fired(SessionStart) with only fired-Stop = %v, %v, want false", got, err)
+	}
+	if got, err := s.Fired("s1", "Stop"); err != nil || !got {
+		t.Errorf("Fired(Stop) after MarkFired = %v, %v, want true", got, err)
+	}
+	if entries, err := os.ReadDir(s.RunDir("s1")); err != nil || len(entries) != 1 {
+		t.Errorf("run directory holds %d entries (%v), want only fired-Stop", len(entries), err)
+	}
+
+	for _, bad := range []string{"", "stop", "../x", "Notification"} {
+		if got, err := s.Fired("s1", bad); !errors.Is(err, ErrFiredEvent) || got {
+			t.Errorf("Fired(%q) = %v, %v, want false and ErrFiredEvent", bad, got, err)
+		}
+	}
+
+	// A file where the run directory should be: the marker's state is unknown.
+	if err := os.WriteFile(s.RunDir("s2"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Fired("s2", "SessionStart"); err == nil || got {
+		t.Errorf("Fired under a run path that is a file = %v, %v, want false and an error", got, err)
+	}
+}
+
 // TestSV1h_IsFiredFileNamesTheEightMarkersOnly: purge and the inventory
 // take a run file as a marker by this, so only the eight exact names pass.
 // Break: a prefix match, and a user's fired-notes.txt is purge's to delete.

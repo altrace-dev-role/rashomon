@@ -265,9 +265,15 @@ func standsFirst(st *store.Store, run *store.Run, p *pendingPayload, proj prompt
 // durable before the note prints (REC-34); a caller that already flushed
 // passes nil. A failed flush prints nothing. A notice's marker is taken
 // before the print and given back when nothing prints, on a failed flush or
-// a refused Output, so the next prompt says it.
+// a refused Output, so the next prompt says it. The line that the session's
+// start was not seen is the exception to the joining: it prints only on a
+// call that prints nothing else (the rule of internal/steer/notice.go), so
+// it never joins another line and waits for the next prompt.
 func printTurn(st *store.Store, stdout io.Writer, note steer.Output, c steer.Client, line string, tn turnNotes) error {
 	notices, taken := tn.take()
+	if notices == "" && line == "" && note == (steer.Output{}) && tn.takeNoStart() {
+		notices, taken = noStartNotice, append(taken, store.FileNoticeNoStart)
+	}
 	if note == (steer.Output{}) && line == "" && notices == "" {
 		return nil
 	}
@@ -311,6 +317,8 @@ const (
 // prompt's graph brief found it (pendingPayload.indexOverCap), and the
 // knowledge rows it held, each id once per session in its form (held,
 // changed) and the second form once (wrote). The zero value has none.
+// noStart is the one notice that is not joined (noStartDue): it prints only
+// on a prompt that prints nothing else, so due leaves it out and wants adds it.
 type turnNotes struct {
 	st            *store.Store
 	session       string
@@ -318,12 +326,14 @@ type turnNotes struct {
 	held, changed []string
 	knowRepo      string
 	wrote         bool
+	noStart       bool
 }
 
 // promptTurnNotes is the notices p's prompt may print: the index cap as the
-// preflight found it. The off arm withholds every hook print (armOff), this
-// line too, and takes no marker.
-func promptTurnNotes(st *store.Store, p *pendingPayload, root string) turnNotes {
+// preflight found it, and the line that the session's start was not seen
+// (noStartDue, which reads args for the invocation's origin). The off arm
+// withholds every hook print (armOff), these lines too, and takes no marker.
+func promptTurnNotes(st *store.Store, p *pendingPayload, root string, args []string) turnNotes {
 	if st == nil || p.SessionID == "" {
 		return turnNotes{}
 	}
@@ -332,12 +342,28 @@ func promptTurnNotes(st *store.Store, p *pendingPayload, root string) turnNotes 
 	if t.due() && armOff(root) {
 		return turnNotes{}
 	}
+	t.noStart = noStartDue(st, root, p.SessionID, args) && !armOff(root)
 	return t
 }
 
-// due reports whether t has a notice to try.
+// due reports whether t has a notice to try that may join another line.
 func (t turnNotes) due() bool {
 	return t.indexCap || len(t.held) > 0 || len(t.changed) > 0 || t.wrote
+}
+
+// wants reports whether t asks for a print on a call whose catch-up line is
+// line: a joined notice (due), or the no-start line when no catch-up line
+// speaks. A call whose catch-up line speaks leaves the no-start line, and its
+// marker, for the next prompt.
+func (t turnNotes) wants(line string) bool {
+	return t.due() || (t.noStart && line == "")
+}
+
+// takeNoStart takes the no-start line's marker, once per session, and reports
+// whether this call took it; the caller prints the line and gives the marker
+// back (giveBack) when nothing prints.
+func (t turnNotes) takeNoStart() bool {
+	return t.noStart && t.st.TakeNotice(t.session, store.FileNoticeNoStart)
 }
 
 // take takes the printed marker of each notice t has that the session has

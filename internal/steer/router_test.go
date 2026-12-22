@@ -293,7 +293,7 @@ func TestST_ClampsRecordTheirReason(t *testing.T) {
 		clause string // the words after the header that name the clamp (A5)
 	}{
 		{"steering off", func(c *Context) { c.SteerOff = true }, SuppressedBySteerOff, "notes to the agent are off. "},
-		{"no consent", func(c *Context) { c.Consent = false }, SuppressedByConsentMissing, "notes were not agreed to on this build's consent screen. "},
+		{"no consent", func(c *Context) { c.Consent = false }, SuppressedByConsentMissing, "no agreement to notes is on file. "},
 		{"no prompt", func(c *Context) { c.PromptID = nil }, SuppressedByBudgetPrompt, "this event came with no prompt id. "},
 		{"stop hook active", func(c *Context) { c.Event, c.StopHookActive = EventStop, true }, SuppressedByStopHookActive, "a stop hook is already continuing this turn. "},
 	} {

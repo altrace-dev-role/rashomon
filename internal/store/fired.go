@@ -72,6 +72,27 @@ func (s *Store) MarkFired(sessionID, event string, now time.Time) error {
 	return errors.Join(err, f.Close())
 }
 
+// Fired reports whether event's marker is in the session's run directory:
+// one stat, and never a write. A caller that acts on a marker's absence acts
+// on a certain absence, so a state it could not read is an error and not
+// false, and an event outside FiredEvents is ErrFiredEvent.
+func (s *Store) Fired(sessionID, event string) (bool, error) {
+	if !slices.Contains(firedEvents[:], event) {
+		return false, ErrFiredEvent
+	}
+	if err := s.opened(); err != nil {
+		return false, err
+	}
+	_, err := os.Lstat(filepath.Join(s.RunDir(sessionID), FileFiredPrefix+event))
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	}
+	return false, err
+}
+
 // RunActivity is what status reads of one run directory.
 type RunActivity struct {
 	// Calls is whether the run's records file exists and holds anything.

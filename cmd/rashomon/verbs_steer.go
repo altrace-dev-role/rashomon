@@ -443,7 +443,7 @@ var reasonMeaning = sync.OnceValue(func() map[steer.SuppressedBy]string {
 		steer.SuppressedByHostForeign:       "the call came from a host rashomon is not installed for",
 		steer.SuppressedBySteerOff:          "you turned the notes to your agent off (rashomon steer on turns them back on); nothing reached the agent",
 		steer.SuppressedByConfigUnreadable:  "config.json did not read, so the notes were off; nothing reached the agent (fix or delete the file, or run rashomon steer on --repair)",
-		steer.SuppressedByConsentMissing:    "the notes were not agreed to on this build's consent screen",
+		steer.SuppressedByConsentMissing:    "no agreement to notes was on file for this version",
 		steer.SuppressedByArmOff:            "this install's lab arm is off",
 		steer.SuppressedByDemoted:           "the pattern was held to a flag after it proved noisy",
 		steer.SuppressedByLockTimeout:       "the steer log was busy, so the note was dropped rather than said twice",
