@@ -1,0 +1,476 @@
+# Records what several test runners print for a few kinds of run: no tests,
+# some tests, all skipped or filtered out, and one failing. Read only: there is
+# no checkout, no secret and no artifact; each job prints the raw output of
+# every case between marker lines in its own log. For one reading, not for
+# merging.
+name: runner-output-probe
+on:
+  push:
+    branches: [runner-output-probe]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash --noprofile --norc {0}
+jobs:
+  maven:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: record what mvn prints
+        run: |
+          OUT="$RUNNER_TEMP/out"; W="$RUNNER_TEMP/w"; mkdir -p "$OUT" "$W"
+          echo "=== NOTE | each case runs with CI and GITHUB_ACTIONS unset, NO_COLOR=1, stdin from /dev/null, stdout and stderr in separate files"
+          subst() { sed "s/$2/$3/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+          rec() {
+            n=$1; shift; c=0
+            env -u CI -u GITHUB_ACTIONS NO_COLOR=1 "$@" >"$OUT/$n.out" 2>"$OUT/$n.err" </dev/null || c=$?
+            echo "=== CASE $n | exit $c | $*"
+            echo "--- stdout"; awk '{ print "| " $0 }' "$OUT/$n.out"
+            echo "--- stderr"; awk '{ print "| " $0 }' "$OUT/$n.err"
+            echo "=== END $n"
+          }
+          tools() {
+            echo "=== TOOLS | image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            for x in "$@"; do echo "--- $x"; sh -c "$x" 2>&1 | awk '{ print "| " $0 }'; done
+          }
+          tools 'mvn -v' 'java -version' 'echo JAVA_HOME=$JAVA_HOME'
+          proj() {
+            d="$W/$1"; mkdir -p "$d/src/main/java/p" "$d/src/test/java/p"
+            echo 'package p; public class M {}' > "$d/src/main/java/p/M.java"
+            cat > "$d/pom.xml" <<'POM'
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>probe</groupId>
+            <artifactId>ARTID</artifactId>
+            <version>1</version>
+            <properties>
+              <maven.compiler.release>17</maven.compiler.release>
+              <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+            </properties>
+            <dependencies>
+              <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>5.11.4</version>
+                <scope>test</scope>
+              </dependency>
+            </dependencies>
+            <build>
+              <plugins>
+                <plugin>
+                  <groupId>org.apache.maven.plugins</groupId>
+                  <artifactId>maven-surefire-plugin</artifactId>
+                  <version>3.5.2</version>
+                </plugin>
+              </plugins>
+            </build>
+          </project>
+          POM
+            subst "$d/pom.xml" ARTID "app-${1//\//-}"
+            t="$d/src/test/java/p/TTest.java"
+            case "$2" in
+              none) rmdir "$d/src/test/java/p" "$d/src/test/java" "$d/src/test" ;;
+              pass) printf 'package p;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass TTest {\n  @Test void a() { assertEquals(1, 1); }\n  @Test void b() { assertEquals(2, 2); }\n}\n' > "$t" ;;
+              skip) printf 'package p;\nimport org.junit.jupiter.api.Disabled;\nimport org.junit.jupiter.api.Test;\nclass TTest {\n  @Disabled @Test void a() { }\n  @Disabled @Test void b() { }\n}\n' > "$t" ;;
+              fail) printf 'package p;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass TTest {\n  @Test void a() { assertEquals(1, 1); }\n  @Test void b() { assertEquals(1, 2); }\n}\n' > "$t" ;;
+            esac
+          }
+          cs() { n=$1; k=$2; shift 2; proj "$n" "$k"; ( cd "$W/$n" && rec "$n" "$@" ); }
+          proj warm pass; ( cd "$W/warm" && mvn -B test >/dev/null 2>&1 )
+          cs m01_no_tests none mvn test
+          cs m02_pass pass mvn test
+          cs m03_all_disabled skip mvn test
+          cs m04_fail fail mvn test
+          cs m05_skip_tests_flag pass mvn test -DskipTests
+          cs m06_filter_matches_nothing pass mvn test -Dtest=NoSuch
+          cs m06b_filter_matches_nothing_may_fail_off pass mvn test -Dtest=NoSuch -Dsurefire.failIfNoSpecifiedTests=false
+          cs m07_quiet_pass pass mvn -q test
+          cs m08_quiet_fail fail mvn -q test
+          cs m09_failure_ignore fail mvn test -Dmaven.test.failure.ignore=true
+          cs m10_fail_piped_to_tail fail bash -c 'mvn test 2>&1 | tail -15'
+          cs m10b_pass_piped_to_tail pass bash -c 'mvn test 2>&1 | tail -15'
+          proj m11/a pass; proj m11/b none
+          cat > "$W/m11/pom.xml" <<'PP'
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>probe</groupId>
+            <artifactId>parent</artifactId>
+            <version>1</version>
+            <packaging>pom</packaging>
+            <modules>
+              <module>a</module>
+              <module>b</module>
+            </modules>
+          </project>
+          PP
+          ( cd "$W/m11" && rec m11_two_modules_one_without_tests mvn test )
+          ( cd "$W/m11" && rec m12_two_modules_piped_to_tail bash -c 'mvn test 2>&1 | tail -15' )
+  gradle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: record what gradle prints
+        run: |
+          OUT="$RUNNER_TEMP/out"; W="$RUNNER_TEMP/w"; mkdir -p "$OUT" "$W"
+          echo "=== NOTE | each case runs with CI and GITHUB_ACTIONS unset, NO_COLOR=1, stdin from /dev/null, stdout and stderr in separate files"
+          subst() { sed "s/$2/$3/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+          rec() {
+            n=$1; shift; c=0
+            env -u CI -u GITHUB_ACTIONS NO_COLOR=1 "$@" >"$OUT/$n.out" 2>"$OUT/$n.err" </dev/null || c=$?
+            echo "=== CASE $n | exit $c | $*"
+            echo "--- stdout"; awk '{ print "| " $0 }' "$OUT/$n.out"
+            echo "--- stderr"; awk '{ print "| " $0 }' "$OUT/$n.err"
+            echo "=== END $n"
+          }
+          tools() {
+            echo "=== TOOLS | image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            for x in "$@"; do echo "--- $x"; sh -c "$x" 2>&1 | awk '{ print "| " $0 }'; done
+          }
+          tools 'gradle -v' 'java -version'
+          gbuild() {
+            cat <<'GB'
+          plugins { id 'java' }
+          repositories { mavenCentral() }
+          dependencies {
+            testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+            testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+          }
+          test { useJUnitPlatform() }
+          GB
+          }
+          gtests() {
+            d=$1; mkdir -p "$d/src/main/java/p" "$d/src/test/java/p"
+            echo 'package p; public class M {}' > "$d/src/main/java/p/M.java"
+            t="$d/src/test/java/p/TTest.java"
+            case "$2" in
+              none) rmdir "$d/src/test/java/p" "$d/src/test/java" "$d/src/test" ;;
+              pass) printf 'package p;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass TTest {\n  @Test void a() { assertEquals(1, 1); }\n  @Test void b() { assertEquals(2, 2); }\n}\n' > "$t" ;;
+              skip) printf 'package p;\nimport org.junit.jupiter.api.Disabled;\nimport org.junit.jupiter.api.Test;\nclass TTest {\n  @Disabled @Test void a() { }\n  @Disabled @Test void b() { }\n}\n' > "$t" ;;
+              fail) printf 'package p;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass TTest {\n  @Test void a() { assertEquals(1, 1); }\n  @Test void b() { assertEquals(1, 2); }\n}\n' > "$t" ;;
+            esac
+          }
+          proj() {
+            d="$W/$1"; mkdir -p "$d"; gtests "$d" "$2"
+            echo "rootProject.name = '${1//\//-}'" > "$d/settings.gradle"
+            gbuild > "$d/build.gradle"
+          }
+          cs() { n=$1; k=$2; shift 2; proj "$n" "$k"; ( cd "$W/$n" && rec "$n" "$@" ); }
+          proj warm pass; ( cd "$W/warm" && gradle test >/dev/null 2>&1 )
+          cs g01_no_tests none gradle test
+          cs g02_pass pass gradle test
+          ( cd "$W/g02_pass" && rec g03_pass_again_unchanged gradle test )
+          cs g04_all_disabled skip gradle test
+          cs g05_fail fail gradle test
+          cs g06_exclude_test_task pass gradle build -x test
+          cs g07_quiet_pass pass gradle -q test
+          cs g08_quiet_fail fail gradle -q test
+          cs g09_fail_piped_to_tail fail bash -c 'gradle test 2>&1 | tail -15'
+          mkdir -p "$W/g10"
+          printf "rootProject.name = 'g10'\ninclude 'lib', 'app'\n" > "$W/g10/settings.gradle"
+          mkdir -p "$W/g10/lib" "$W/g10/app"
+          gtests "$W/g10/lib" pass; gtests "$W/g10/app" none
+          gbuild > "$W/g10/lib/build.gradle"; gbuild > "$W/g10/app/build.gradle"
+          ( cd "$W/g10" && rec g10_two_projects_one_without_tests gradle test )
+          ( cd "$W/g10" && rec g11_two_projects_piped_to_tail bash -c 'gradle test 2>&1 | tail -15' )
+  cargo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: record what cargo prints
+        run: |
+          OUT="$RUNNER_TEMP/out"; W="$RUNNER_TEMP/w"; mkdir -p "$OUT" "$W"
+          echo "=== NOTE | each case runs with CI and GITHUB_ACTIONS unset, NO_COLOR=1, stdin from /dev/null, stdout and stderr in separate files"
+          subst() { sed "s/$2/$3/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+          rec() {
+            n=$1; shift; c=0
+            env -u CI -u GITHUB_ACTIONS NO_COLOR=1 "$@" >"$OUT/$n.out" 2>"$OUT/$n.err" </dev/null || c=$?
+            echo "=== CASE $n | exit $c | $*"
+            echo "--- stdout"; awk '{ print "| " $0 }' "$OUT/$n.out"
+            echo "--- stderr"; awk '{ print "| " $0 }' "$OUT/$n.err"
+            echo "=== END $n"
+          }
+          tools() {
+            echo "=== TOOLS | image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            for x in "$@"; do echo "--- $x"; sh -c "$x" 2>&1 | awk '{ print "| " $0 }'; done
+          }
+          tools 'cargo -V' 'rustc -V'
+          cproj() {
+            d="$W/$1"; mkdir -p "$d/src" "$d/tests"
+            printf '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n' > "$d/Cargo.toml"
+            case "$2" in
+              none) echo 'pub fn f() -> i32 { 1 }' > "$d/src/lib.rs"; rmdir "$d/tests" ;;
+              pass) printf 'pub fn f() -> i32 { 1 }\n#[cfg(test)]\nmod t {\n    #[test]\n    fn a() { assert_eq!(super::f(), 1); }\n    #[test]\n    fn b() { assert_eq!(2, 2); }\n}\n' > "$d/src/lib.rs"; rmdir "$d/tests" ;;
+              ignored) printf 'pub fn f() -> i32 { 1 }\n#[cfg(test)]\nmod t {\n    #[test]\n    #[ignore]\n    fn a() { }\n    #[test]\n    #[ignore]\n    fn b() { }\n    #[test]\n    #[ignore]\n    fn c() { }\n}\n' > "$d/src/lib.rs"; rmdir "$d/tests" ;;
+              fail) printf 'pub fn f() -> i32 { 1 }\n#[cfg(test)]\nmod t {\n    #[test]\n    fn a() { assert_eq!(super::f(), 1); }\n    #[test]\n    fn b() { assert_eq!(1, 2); }\n}\n' > "$d/src/lib.rs"; rmdir "$d/tests" ;;
+              multi) printf 'pub fn f() -> i32 { 1 }\n#[cfg(test)]\nmod t {\n    #[test]\n    fn a() { assert_eq!(super::f(), 1); }\n}\n' > "$d/src/lib.rs"; printf '#[test]\nfn it() { assert_eq!(app::f(), 1); }\n' > "$d/tests/it.rs" ;;
+              multifail) printf 'pub fn f() -> i32 { 1 }\n#[cfg(test)]\nmod t {\n    #[test]\n    fn a() { assert_eq!(super::f(), 1); }\n}\n' > "$d/src/lib.rs"; printf '#[test]\nfn it() { assert_eq!(app::f(), 2); }\n' > "$d/tests/it.rs" ;;
+            esac
+          }
+          cs() { n=$1; k=$2; shift 2; cproj "$n" "$k"; ( cd "$W/$n" && rec "$n" "$@" ); }
+          cs c01_no_tests none cargo test
+          cs c02_pass pass cargo test
+          cs c03_pass_tail4 pass bash -c 'cargo test 2>&1 | tail -4'
+          cs c04_pass_tail3 pass bash -c 'cargo test 2>&1 | tail -3'
+          cs c05_all_ignored ignored cargo test
+          cs c06_filter_matches_nothing pass cargo test nosuch
+          cs c07_pass_doc_only pass cargo test --doc
+          cs c08_fail fail cargo test
+          cs c09_fail_tail4 fail bash -c 'cargo test 2>&1 | tail -4'
+          cs c10_three_targets_pass multi cargo test
+          cs c11_three_targets_pass_tail4 multi bash -c 'cargo test 2>&1 | tail -4'
+          cs c12_three_targets_one_fails multifail cargo test
+          cs c13_three_targets_one_fails_no_fail_fast multifail cargo test --no-fail-fast
+          cs c14_three_targets_one_fails_no_fail_fast_tail4 multifail bash -c 'cargo test --no-fail-fast 2>&1 | tail -4'
+          mkdir -p "$W/c15"
+          printf '[workspace]\nmembers = ["a", "b"]\nresolver = "2"\n' > "$W/c15/Cargo.toml"
+          cproj c15/a pass; cproj c15/b none
+          subst "$W/c15/a/Cargo.toml" 'name = "app"' 'name = "app-a"'; subst "$W/c15/b/Cargo.toml" 'name = "app"' 'name = "app-b"'
+          ( cd "$W/c15" && rec c15_workspace_one_crate_without_tests cargo test )
+          ( cd "$W/c15" && rec c16_workspace_tail4 bash -c 'cargo test 2>&1 | tail -4' )
+  node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: record what node:test, jest, vitest and mocha prints
+        run: |
+          OUT="$RUNNER_TEMP/out"; W="$RUNNER_TEMP/w"; mkdir -p "$OUT" "$W"
+          echo "=== NOTE | each case runs with CI and GITHUB_ACTIONS unset, NO_COLOR=1, stdin from /dev/null, stdout and stderr in separate files"
+          subst() { sed "s/$2/$3/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+          rec() {
+            n=$1; shift; c=0
+            env -u CI -u GITHUB_ACTIONS NO_COLOR=1 "$@" >"$OUT/$n.out" 2>"$OUT/$n.err" </dev/null || c=$?
+            echo "=== CASE $n | exit $c | $*"
+            echo "--- stdout"; awk '{ print "| " $0 }' "$OUT/$n.out"
+            echo "--- stderr"; awk '{ print "| " $0 }' "$OUT/$n.err"
+            echo "=== END $n"
+          }
+          tools() {
+            echo "=== TOOLS | image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            for x in "$@"; do echo "--- $x"; sh -c "$x" 2>&1 | awk '{ print "| " $0 }'; done
+          }
+          tools 'node -v' 'npm -v' 'git --version'
+          mkdir -p "$W/tools/cases" && cd "$W/tools" && echo '{"private":true}' > package.json
+          echo "=== INSTALL"; npm install --ignore-scripts --save-exact jest@29.7.0 vitest@2.1.8 mocha@10.8.2 2>&1 | tail -6 | awk '{ print "| " $0 }'
+          B="$W/tools/node_modules/.bin"
+          # every case directory sits under the install directory, so node finds node_modules by walking up
+          mk() { d="$W/tools/cases/$1"; mkdir -p "$d"; echo "$d"; }
+          # two more node majors from the release server, for the node:test cases
+          for v in 22 24; do
+            f=$(curl -fsSL "https://nodejs.org/dist/latest-v$v.x/SHASUMS256.txt" | awk '/linux-x64[.]tar[.]xz$/ { print $2 }')
+            mkdir -p "$W/node$v" && curl -fsSL "https://nodejs.org/dist/latest-v$v.x/$f" | tar -xJ -C "$W/node$v" --strip-components=1
+          done
+          tools "$W/node22/bin/node -v" "$W/node24/bin/node -v"
+          # node:test: three node builds, each with the default reporter and each named one
+          nt() {
+            d=$(mk "$1"); echo '{"name":"x","version":"1.0.0"}' > "$d/package.json"
+            case "$2" in
+              none) echo 'module.exports = 1;' > "$d/a.js" ;;
+              pass) printf "const t = require('node:test');\nt('a', () => {});\nt('b', () => {});\n" > "$d/a.test.js" ;;
+              skip) printf "const t = require('node:test');\nt.skip('a', () => {});\nt('b', { skip: true }, () => {});\n" > "$d/a.test.js" ;;
+              fail) printf "const t = require('node:test');\nt('a', () => {});\nt('bad', () => { throw new Error('x'); });\n" > "$d/a.test.js" ;;
+            esac
+            for nv in runner 22 24; do
+              if [ "$nv" = runner ]; then nb=node; lb=node_runner; else nb="$W/node$nv/bin/node"; lb="node$nv"; fi
+              for rep in default spec tap; do
+                a=""; if [ "$rep" != default ]; then a="--test-reporter=$rep"; fi
+                ( cd "$d" && rec "${1}_${lb}_$rep" "$nb" --test $a )
+              done
+            done
+          }
+          nt n01_no_test_file none; nt n02_pass pass; nt n03_all_skipped skip; nt n04_fail fail
+          # jest
+          jp() {
+            d=$(mk "$1"); echo '{"name":"x","version":"1.0.0"}' > "$d/package.json"
+            case "$2" in
+              none) echo 'module.exports = 1;' > "$d/a.js" ;;
+              pass) printf "test('a', () => { expect(1).toBe(1); });\ntest('b', () => { expect(2).toBe(2); });\n" > "$d/a.test.js" ;;
+              skip) printf "test.skip('a', () => {});\ntest.skip('b', () => {});\n" > "$d/a.test.js" ;;
+              mixed) printf "test('a', () => { expect(1).toBe(1); });\ntest.skip('b', () => {});\n" > "$d/a.test.js" ;;
+              fail) printf "test('a', () => { expect(1).toBe(1); });\ntest('b', () => { expect(1).toBe(2); });\n" > "$d/a.test.js" ;;
+              suitefail) printf "test('a', () => { expect(1).toBe(1); });\n" > "$d/a.test.js"; printf "throw new Error('load');\ntest('b', () => {});\n" > "$d/b.test.js" ;;
+            esac
+            echo "$d"
+          }
+          d=$(jp j01_no_tests none); ( cd "$d" && rec j01_no_tests "$B/jest" )
+          d=$(jp j02_no_tests_pass_with none); ( cd "$d" && rec j02_no_tests_pass_with "$B/jest" --passWithNoTests )
+          d=$(jp j03_pass pass); ( cd "$d" && rec j03_pass "$B/jest" && rec j03b_only_failures "$B/jest" --onlyFailures )
+          d=$(jp j04_all_skipped skip); ( cd "$d" && rec j04_all_skipped "$B/jest" )
+          d=$(jp j05_pass_and_skip mixed); ( cd "$d" && rec j05_pass_and_skip "$B/jest" )
+          d=$(jp j06_fail fail); ( cd "$d" && rec j06_fail "$B/jest" )
+          d=$(jp j07_suite_fails_to_load suitefail); ( cd "$d" && rec j07_suite_fails_to_load "$B/jest" )
+          d=$(jp j08_only_changed pass); ( cd "$d" && git init -q && git add -A && git -c user.name=p -c user.email=p@example.com commit -q -m i && rec j08_only_changed "$B/jest" --onlyChanged )
+          # vitest
+          vp() {
+            d=$(mk "$1"); echo '{"name":"x","version":"1.0.0","type":"module"}' > "$d/package.json"
+            case "$2" in
+              none) echo 'export default 1;' > "$d/a.mjs" ;;
+              pass) printf "import { test, expect } from 'vitest';\ntest('a', () => { expect(1).toBe(1); });\ntest('b', () => { expect(2).toBe(2); });\n" > "$d/a.test.mjs" ;;
+              skip) printf "import { test } from 'vitest';\ntest.skip('a', () => {});\ntest.skip('b', () => {});\n" > "$d/a.test.mjs" ;;
+              mixed) printf "import { test, expect } from 'vitest';\ntest('a', () => { expect(1).toBe(1); });\ntest.skip('b', () => {});\n" > "$d/a.test.mjs" ;;
+              fail) printf "import { test, expect } from 'vitest';\ntest('a', () => { expect(1).toBe(1); });\ntest('b', () => { expect(1).toBe(2); });\n" > "$d/a.test.mjs" ;;
+            esac
+            echo "$d"
+          }
+          d=$(vp v01_no_test_files none); ( cd "$d" && rec v01_no_test_files "$B/vitest" run )
+          d=$(vp v02_no_test_files_pass_with none); ( cd "$d" && rec v02_no_test_files_pass_with "$B/vitest" run --passWithNoTests )
+          d=$(vp v03_pass pass); ( cd "$d" && rec v03_pass "$B/vitest" run )
+          d=$(vp v04_all_skipped skip); ( cd "$d" && rec v04_all_skipped "$B/vitest" run )
+          d=$(vp v05_pass_and_skip mixed); ( cd "$d" && rec v05_pass_and_skip "$B/vitest" run )
+          d=$(vp v06_fail fail); ( cd "$d" && rec v06_fail "$B/vitest" run )
+          # mocha
+          mp() {
+            d=$(mk "$1"); echo '{"name":"x","version":"1.0.0"}' > "$d/package.json"
+            case "$2" in
+              none) ;;
+              empty) mkdir -p "$d/test"; printf "describe('s', () => {});\n" > "$d/test/a.js" ;;
+              pass) mkdir -p "$d/test"; printf "const assert = require('node:assert');\ndescribe('s', () => {\n  it('a', () => { assert.equal(1, 1); });\n  it('b', () => { assert.equal(2, 2); });\n});\n" > "$d/test/a.js" ;;
+              pending) mkdir -p "$d/test"; printf "describe('s', () => {\n  it.skip('a', () => {});\n  it('b');\n});\n" > "$d/test/a.js" ;;
+              mixed) mkdir -p "$d/test"; printf "const assert = require('node:assert');\ndescribe('s', () => {\n  it('a', () => { assert.equal(1, 1); });\n  it.skip('b', () => {});\n});\n" > "$d/test/a.js" ;;
+              fail) mkdir -p "$d/test"; printf "const assert = require('node:assert');\ndescribe('s', () => {\n  it('a', () => { assert.equal(1, 1); });\n  it('b', () => { assert.equal(1, 2); });\n});\n" > "$d/test/a.js" ;;
+            esac
+            echo "$d"
+          }
+          d=$(mp k01_no_spec_files none); ( cd "$d" && rec k01_no_spec_files "$B/mocha" )
+          d=$(mp k02_no_tests empty); ( cd "$d" && rec k02_no_tests "$B/mocha" )
+          d=$(mp k03_pass pass); ( cd "$d" && rec k03_pass "$B/mocha" )
+          d=$(mp k04_all_pending pending); ( cd "$d" && rec k04_all_pending "$B/mocha" )
+          d=$(mp k05_pass_and_pending mixed); ( cd "$d" && rec k05_pass_and_pending "$B/mocha" )
+          d=$(mp k06_fail fail); ( cd "$d" && rec k06_fail "$B/mocha" )
+  rspec:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: record what rspec prints
+        run: |
+          OUT="$RUNNER_TEMP/out"; W="$RUNNER_TEMP/w"; mkdir -p "$OUT" "$W"
+          echo "=== NOTE | each case runs with CI and GITHUB_ACTIONS unset, NO_COLOR=1, stdin from /dev/null, stdout and stderr in separate files"
+          subst() { sed "s/$2/$3/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+          rec() {
+            n=$1; shift; c=0
+            env -u CI -u GITHUB_ACTIONS NO_COLOR=1 "$@" >"$OUT/$n.out" 2>"$OUT/$n.err" </dev/null || c=$?
+            echo "=== CASE $n | exit $c | $*"
+            echo "--- stdout"; awk '{ print "| " $0 }' "$OUT/$n.out"
+            echo "--- stderr"; awk '{ print "| " $0 }' "$OUT/$n.err"
+            echo "=== END $n"
+          }
+          tools() {
+            echo "=== TOOLS | image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            for x in "$@"; do echo "--- $x"; sh -c "$x" 2>&1 | awk '{ print "| " $0 }'; done
+          }
+          tools 'ruby -v' 'gem -v'
+          echo "=== INSTALL"; gem install rspec -v 3.13.0 --no-document --user-install 2>&1 | tail -3 | awk '{ print "| " $0 }'
+          export PATH="$(ruby -e 'print Gem.user_dir')/bin:$PATH"
+          tools 'rspec --version'
+          rp() {
+            d="$W/$1"; mkdir -p "$d/spec"
+            case "$2" in
+              none) printf "RSpec.describe 'x' do\nend\n" > "$d/spec/a_spec.rb" ;;
+              pass) printf "RSpec.describe 'x' do\n  it('a') { expect(1).to eq(1) }\n  it('b') { expect(2).to eq(2) }\nend\n" > "$d/spec/a_spec.rb" ;;
+              pending) printf "RSpec.describe 'x' do\n  xit('a') { }\n  it('b') { skip 'later' }\nend\n" > "$d/spec/a_spec.rb" ;;
+              mixed) printf "RSpec.describe 'x' do\n  it('a') { expect(1).to eq(1) }\n  xit('b') { }\nend\n" > "$d/spec/a_spec.rb" ;;
+              fail) printf "RSpec.describe 'x' do\n  it('a') { expect(1).to eq(1) }\n  it('b') { expect(1).to eq(2) }\nend\n" > "$d/spec/a_spec.rb" ;;
+              loaderr) printf "raise 'boom'\nRSpec.describe 'x' do\n  it('a') { }\nend\n" > "$d/spec/a_spec.rb" ;;
+            esac
+          }
+          cs() { n=$1; k=$2; shift 2; rp "$n" "$k"; ( cd "$W/$n" && rec "$n" "$@" ); }
+          cs r01_no_examples none rspec
+          cs r02_pass pass rspec
+          cs r03_all_pending pending rspec
+          cs r04_pass_and_pending mixed rspec
+          cs r05_fail fail rspec
+          cs r06_fail_exit_code_zero fail rspec --failure-exit-code 0
+          cs r07_error_outside_examples loaderr rspec
+  dotnet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: record what dotnet test prints
+        run: |
+          OUT="$RUNNER_TEMP/out"; W="$RUNNER_TEMP/w"; mkdir -p "$OUT" "$W"
+          echo "=== NOTE | each case runs with CI and GITHUB_ACTIONS unset, NO_COLOR=1, stdin from /dev/null, stdout and stderr in separate files"
+          subst() { sed "s/$2/$3/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+          rec() {
+            n=$1; shift; c=0
+            env -u CI -u GITHUB_ACTIONS NO_COLOR=1 "$@" >"$OUT/$n.out" 2>"$OUT/$n.err" </dev/null || c=$?
+            echo "=== CASE $n | exit $c | $*"
+            echo "--- stdout"; awk '{ print "| " $0 }' "$OUT/$n.out"
+            echo "--- stderr"; awk '{ print "| " $0 }' "$OUT/$n.err"
+            echo "=== END $n"
+          }
+          tools() {
+            echo "=== TOOLS | image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            for x in "$@"; do echo "--- $x"; sh -c "$x" 2>&1 | awk '{ print "| " $0 }'; done
+          }
+          tools 'dotnet --version' 'dotnet --list-sdks' 'dotnet --list-runtimes'
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+          TFM="net$(dotnet --version | tail -n 1 | cut -d. -f1).0"
+          dp() {
+            d="$W/$1"; mkdir -p "$d"
+            cat > "$d/app.csproj" <<CS
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>$TFM</TargetFramework>
+              <IsPackable>false</IsPackable>
+              <ImplicitUsings>enable</ImplicitUsings>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+              <PackageReference Include="xunit" Version="2.9.2" />
+              <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+            </ItemGroup>
+          </Project>
+          CS
+            case "$2" in
+              none) printf 'public class T { public void NotATest() { } }\n' > "$d/T.cs" ;;
+              pass) printf 'using Xunit;\npublic class T {\n  [Fact] public void A() { Assert.Equal(1, 1); }\n  [Fact] public void B() { Assert.Equal(2, 2); }\n}\n' > "$d/T.cs" ;;
+              skip) printf 'using Xunit;\npublic class T {\n  [Fact(Skip = "x")] public void A() { }\n  [Fact(Skip = "x")] public void B() { }\n}\n' > "$d/T.cs" ;;
+              fail) printf 'using Xunit;\npublic class T {\n  [Fact] public void A() { Assert.Equal(1, 1); }\n  [Fact] public void B() { Assert.Equal(1, 2); }\n}\n' > "$d/T.cs" ;;
+            esac
+          }
+          cs() { n=$1; k=$2; shift 2; dp "$n" "$k"; ( cd "$W/$n" && rec "$n" "$@" ); }
+          dp warm pass; ( cd "$W/warm" && dotnet test >/dev/null 2>&1 )
+          cs d01_no_tests none dotnet test
+          cs d02_pass pass dotnet test
+          cs d03_all_skipped skip dotnet test
+          cs d04_fail fail dotnet test
+          cs d05_fail_piped_to_tail fail bash -c 'dotnet test 2>&1 | tail -8'
+  ctest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: record what ctest prints
+        run: |
+          OUT="$RUNNER_TEMP/out"; W="$RUNNER_TEMP/w"; mkdir -p "$OUT" "$W"
+          echo "=== NOTE | each case runs with CI and GITHUB_ACTIONS unset, NO_COLOR=1, stdin from /dev/null, stdout and stderr in separate files"
+          subst() { sed "s/$2/$3/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+          rec() {
+            n=$1; shift; c=0
+            env -u CI -u GITHUB_ACTIONS NO_COLOR=1 "$@" >"$OUT/$n.out" 2>"$OUT/$n.err" </dev/null || c=$?
+            echo "=== CASE $n | exit $c | $*"
+            echo "--- stdout"; awk '{ print "| " $0 }' "$OUT/$n.out"
+            echo "--- stderr"; awk '{ print "| " $0 }' "$OUT/$n.err"
+            echo "=== END $n"
+          }
+          tools() {
+            echo "=== TOOLS | image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            for x in "$@"; do echo "--- $x"; sh -c "$x" 2>&1 | awk '{ print "| " $0 }'; done
+          }
+          tools 'cmake --version' 'ctest --version'
+          tp() {
+            d="$W/$1"; mkdir -p "$d"
+            printf 'cmake_minimum_required(VERSION 3.20)\nproject(p NONE)\nenable_testing()\n' > "$d/CMakeLists.txt"
+            case "$2" in
+              none) ;;
+              pass) printf 'add_test(NAME ok1 COMMAND true)\nadd_test(NAME ok2 COMMAND true)\n' >> "$d/CMakeLists.txt" ;;
+              fail) printf 'add_test(NAME ok1 COMMAND true)\nadd_test(NAME bad COMMAND false)\n' >> "$d/CMakeLists.txt" ;;
+            esac
+            ( cd "$d" && cmake -S . -B b >/dev/null 2>&1 )
+          }
+          cs() { n=$1; k=$2; shift 2; tp "$n" "$k"; ( cd "$W/$n" && rec "$n" "$@" ); }
+          cs t01_no_tests none ctest --test-dir b
+          cs t02_no_tests_error_flag none ctest --test-dir b --no-tests=error
+          cs t03_pass pass ctest --test-dir b
+          cs t04_filter_matches_nothing pass ctest --test-dir b -R nosuch
+          cs t05_fail fail ctest --test-dir b
+          cs t06_fail_piped_to_tail fail bash -c 'ctest --test-dir b 2>&1 | tail -8'
