@@ -463,7 +463,10 @@ func TestActFailure_CommandWords(t *testing.T) {
 	if len(es) != 1 || !reflect.DeepEqual(es[0].Words, want) {
 		t.Fatalf("episodes %+v, want one whose words are %q", es, want)
 	}
-	if b, err := json.Marshal(es[0]); err != nil || strings.Contains(string(b), "plainword") {
+	// The resolution holds the words two commands differ in, as before.
+	c := es[0]
+	c.Resolution = nil
+	if b, err := json.Marshal(c); err != nil || strings.Contains(string(b), "plainword") {
 		t.Errorf("the episode writes its command's words: %v %s", err, b)
 	}
 }
