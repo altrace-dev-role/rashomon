@@ -31,6 +31,7 @@ var passListPins = map[int]string{
 	21: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the pass words are unchanged
 	22: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the pass words are unchanged
 	23: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the pass words are unchanged
+	26: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the pass words are unchanged
 }
 
 // TestRulesVersion_PassList: the pass words cannot change without a

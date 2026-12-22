@@ -52,11 +52,13 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // (verify's claim reader: a phrase that says no check ran, "done" before a verb
 // of looking, a hedge, "All set." alone), and moves no table. Twenty-three
 // reads a bare -D or --define and the next word as one Maven property
-// (mavenWord), and moves no table. The name keeps fourteen: the C8 mutant row
-// selects the test by it.
+// (mavenWord), and moves no table. Twenty-six reads a line on which a guard
+// can end it 0 before its runner has run as hiding the runner's status
+// (runsAround), and moves no runner list or write table. The name keeps
+// fourteen: the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 23 {
-		t.Errorf("RulesVersion = %d, want 23 (a bare -D or --define and the next word read as one Maven property)", RulesVersion)
+	if RulesVersion != 26 {
+		t.Errorf("RulesVersion = %d, want 26 (a line on which a guard can end it 0 before its runner has run reads as hiding the runner's status)", RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)
