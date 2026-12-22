@@ -19,7 +19,7 @@ func TestSTD1c_TheLineNamesASpecAnEditUnbound(t *testing.T) {
 	red := gateAt("go:test", "test", verify.Red, verify.FailedExit, 7, exitCode(1))
 	const sentence = "2 files edited; go exited 1 after the last edit (call 7)"
 	const report = "→ rashomon report --session sess-1"
-	const steered = "AutoSteer: 1 regression location given at the failure.\n"
+	const steered = "AutoSteer: 1 regression location given this session, at the failure.\n"
 	im := Impact{Delivered: []NoteRef{{Pattern: "regression-location", Event: "PostToolUseFailure"}}}
 	pair := func(name string) string {
 		return indent + name + " was edited after you trusted it, so it\n" +

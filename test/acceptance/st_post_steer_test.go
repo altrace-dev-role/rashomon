@@ -27,7 +27,7 @@ const stAgent = "AI_AGENT=claude-code_2-1-280_harness"
 // the session's first note shadowed at PostToolUseFailure: that event's floor
 // is 2.1.304 (P-TRU-1 2026-10-30), so 2.1.280 is older (card VERSION-GATE1).
 const stFailureNotice = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.280, PostToolUseFailure; " +
-	"delivery verified from 2.1.304): this version is older. " +
+	"notes confirmed to reach the agent from 2.1.304): this version is older. " +
 	"Shown once per session."
 
 // printsOnly reports that stdout is the hook's JSON with msg as its
@@ -263,7 +263,7 @@ func TestSTR43_RegressionLocationNamesWritesBetweenGreenAndRed(t *testing.T) {
 		gate, _ := slots["gate"].(string)
 		m, err := render.New(pattern.RegressionLocation, render.RegressionLocationBinding{
 			Gate: slot.Gate(gate), Minutes: 3, Exit: 1, Paths: slot.NewPathList([]slot.Path{slot.Path(paths[0])}, 0)})
-		want := "rashomon record: gate 'go' exited 0 earlier in this session (3 min ago) and exited 1 on this run. " +
+		want := "rashomon record: the check 'go' exited 0 earlier in this session (3 min ago) and exited 1 on this run. " +
 			"Files written between the two runs: 'internal/a.go'."
 		if err != nil || m.Text() != want {
 			t.Errorf("the line re-renders to %q (%v), want %q", m.Text(), err, want)
@@ -394,7 +394,7 @@ func TestST_NoConsentPrintsAFlagOnly(t *testing.T) {
 			}
 			msg, _ := out["systemMessage"].(string)
 			if _, model := out["hookSpecificOutput"]; model || len(out) != 1 ||
-				!strings.Contains(msg, "rashomon record: gate 'go' exited 0 earlier in this session (3 min ago)") {
+				!strings.Contains(msg, "rashomon record: the check 'go' exited 0 earlier in this session (3 min ago)") {
 				t.Errorf("stdout %q, want the systemMessage alone, carrying the note", res.stdout)
 			}
 			if l.str("level") != "flag" || l.str("state") != "delivered" || l.str("suppressed_by") != "consent_missing" {

@@ -84,7 +84,7 @@ var manifests = []string{"go.mod", "package.json", "pyproject.toml", "setup.py",
 
 // Fact is one line of the brief: its kind, its text and the file or record
 // the text was read from; Next, when not "", is a line under it, the
-// command the spec trust line names (D189).
+// command the spec line or the spec trust line names (D189).
 type Fact struct {
 	Kind, Text, Source string
 	Next               string
@@ -147,6 +147,7 @@ func Build(root, storeRoot string, report Pointer, sp *spec.Compiled, reg *lang.
 	packages := b.packagesFact(reg, found)
 	b.Facts = []Fact{instructions, build, testsFact(root, storeRoot, b.Index, sp), specFact(root, sp)}
 	if f, ok := trustFact(storeRoot, sp); ok {
+		b.Facts[len(b.Facts)-1].Next = "" // the trust line below carries the command
 		b.Facts = append(b.Facts, f)
 	}
 	b.Facts = append(b.Facts, taskFact(root, sp), packages)
@@ -526,11 +527,11 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 		}
 	}
 	if runners == 0 {
-		return newFact(KindTests, "no spec gate; no test runner in the index yet", source)
+		return newFact(KindTests, "no spec check; no test runner in the index yet", source)
 	}
-	// The line fits room(KindTests) while K and N have nine digits or fewer,
+	// The line fits room(KindTests) while K and N have 17 digits or fewer together,
 	// so Render never cuts it, and K comes first (card COUNTLINE1).
-	return newFact(KindTests, fmt.Sprintf("no spec gate; %d required of %s in the index",
+	return newFact(KindTests, fmt.Sprintf("no spec check; %d required of %s in the index",
 		required, count(runners, "test runner")), source)
 }
 
@@ -589,8 +590,9 @@ func count(n int, noun string) string {
 }
 
 // specFact names each spec file that applies with its trust, a trusted or
-// managed one with its digest's head, an untrusted one with the verb that
-// trusts it, and how many files discovery refused.
+// managed one with its digest's head, an untrusted one with what it holds
+// back (heldBack) and, under the line, the verb that trusts it (withTrustNext),
+// and how many files discovery refused.
 func specFact(root string, sp *spec.Compiled) Fact {
 	none := filepath.Join(root, ".claude", "rashomon", "spec.json")
 	const noneText = "none (.claude/rashomon/spec.json)"
@@ -598,10 +600,10 @@ func specFact(root string, sp *spec.Compiled) Fact {
 		return newFact(KindSpec, noneText, none)
 	}
 	var parts, paths []string
-	for _, s := range sp.Sources {
+	for i, s := range sp.Sources {
 		part := rel(root, s.Path) + " " + string(s.Trust)
 		if s.Trust == spec.Untrusted {
-			part += ": run rashomon spec trust"
+			part += untrustedText(sp, i, part)
 		} else {
 			part += " (" + s.Digest[:min(len(s.Digest), len("sha256:")+8)] + ")"
 		}
@@ -614,7 +616,7 @@ func specFact(root string, sp *spec.Compiled) Fact {
 	if n := len(sp.Errors); n > 0 {
 		text += " (" + count(n, "error") + ")"
 	}
-	return newFact(KindSpec, text, strings.Join(paths, ", "))
+	return withTrustNext(newFact(KindSpec, text, strings.Join(paths, ", ")), sp)
 }
 
 // trustFact is the spec trust line (D173): the bindings file under storeRoot
@@ -636,11 +638,7 @@ func trustFact(storeRoot string, sp *spec.Compiled) (Fact, bool) {
 		return Fact{}, false
 	}
 	f := newFact(KindSpecTrust, "bindings file unsigned; re-trust from a terminal:", filepath.Join(storeRoot, spec.TrustFile))
-	cmd, ok := self()
-	f.Next = cmd + " spec trust"
-	if !ok {
-		f.Next += unsafePath
-	}
+	f.Next = trustNext()
 	return f, true
 }
 

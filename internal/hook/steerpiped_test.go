@@ -48,7 +48,7 @@ func pipedAfterGreenEnv(t *testing.T, stdout string, env SteerEnv) []byte {
 // regression-location names the write between the green and the red.
 func TestPR_APipedRedRunnerStepsAtPostToolUse(t *testing.T) {
 	out := string(pipedAfterGreen(t, "FAILED a.py::t - assert 1\n1 failed, 2 passed in 0.12s\n"))
-	for _, want := range []string{"gate 'pytest' passed earlier", "the pipe hid the exit status", "'a.py'"} {
+	for _, want := range []string{"the check 'pytest' passed earlier", "the pipe hid the exit status", "'a.py'"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the note %q lacks %q", out, want)
 		}

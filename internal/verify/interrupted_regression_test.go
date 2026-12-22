@@ -77,7 +77,7 @@ func TestT88_TheNoteOfAnInterruptedRedSaysSoAndNamesNoExit(t *testing.T) {
 			g.ExitCode != nil || g.RedWrapped || g.Program != "go" {
 			t.Errorf("exit %d: gate fact = %+v", exit, *g)
 		}
-		const lead = "rashomon record: gate 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run, which was interrupted."
+		const lead = "rashomon record: the check 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run, which was interrupted."
 		view := viewAt(t, r, 8)
 		if len(view.Findings) != 1 || view.Dropped != 0 {
 			t.Fatalf("exit %d: SteerAt = %d findings, %d dropped; want 1, 0", exit, len(view.Findings), view.Dropped)

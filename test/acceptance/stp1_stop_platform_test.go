@@ -33,7 +33,7 @@ func TestSTP1_AFailureCountCarriesThePlatformLine(t *testing.T) {
 		{"Stop", lead + "1 recorded failure.\n" +
 			pad + "1 file edited; go test exited 1 after the last edit (call 4).\n" +
 			pad + "platform: go test ./a/... failed after the edit\n" +
-			pad + "AutoSteer: 1 callers note given after the call.\n" + pointer},
+			pad + "AutoSteer: 1 callers note given this session, after the call.\n" + pointer},
 		{"StopFailure", lead + "1 recorded failure.\n" + pointer},
 	} {
 		t.Run(tc.event, func(t *testing.T) {

@@ -35,8 +35,8 @@ func clause(im Impact) string {
 }
 
 // clauseAt is the clause's body at a level of detail: 0 names the one note's title,
-// its <when> and the resolving seqs, 1 drops the title and <when>, 2 drops "given", 3 drops
-// the seqs too.
+// its <when> and the resolving seqs, 1 drops the title and <when>, 2 drops "given
+// this session", 3 drops the seqs too.
 func clauseAt(im Impact, level int) string {
 	var parts []string
 	if n := len(im.Delivered); n > 0 {
@@ -84,31 +84,26 @@ func StateSentence(v verify.StopView) string {
 	return fitted(v, prefix)
 }
 
-// notesPart is the delivered count: with one note at level 0 its title, with
-// every note at one event that event's <when> (D78, D87), which the events
-// with no phrase (a session start) leave out.
+// notesPart is the delivered count, "given this session" at levels 0 and 1.
+// With one note at level 0 it names the note's title and its <when> (D78,
+// D87), which the events with no phrase (a session start) leave out; with
+// several it is the count alone, since a phrase and a title are singular.
 func notesPart(notes []NoteRef, level int) string {
 	n := len(notes)
 	if level >= 2 {
 		return strconv.Itoa(n) + " " + noun(n, "note", "notes")
 	}
-	s := strconv.Itoa(n) + " " + noun(n, "note", "notes") + " given"
-	if level == 1 {
+	s := strconv.Itoa(n) + " " + noun(n, "note", "notes") + " given this session"
+	if level == 1 || n > 1 {
 		return s
 	}
-	if n == 1 {
-		title := titles()[notes[0].Pattern]
-		if title == "" {
-			title = "note"
-		}
-		s = "1 " + title + " given"
+	title := titles()[notes[0].Pattern]
+	if title == "" {
+		title = "note"
 	}
-	same := true
-	for _, x := range notes {
-		same = same && x.Event == notes[0].Event
-	}
-	if when := whens()[notes[0].Event]; same && when != "" {
-		s += " " + when
+	s = "1 " + title + " given this session"
+	if when := whens()[notes[0].Event]; when != "" {
+		s += ", " + when
 	}
 	return s
 }

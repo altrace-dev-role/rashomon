@@ -88,7 +88,7 @@ func TestTB1b_TheModelGetsOnlyTheProvenLines(t *testing.T) {
 		if !strings.Contains(out.system, out.context) {
 			t.Errorf("%s: systemMessage %q does not mirror the agent's text %q", c.prompt, out.system, out.context)
 		}
-		if !strings.Contains(out.system, "no gate history for this project") {
+		if !strings.Contains(out.system, "no check history for this project") {
 			t.Errorf("%s: systemMessage %q, want the unknowns the person is told", c.prompt, out.system)
 		}
 		tb1Model(t, c.prompt, out.context)

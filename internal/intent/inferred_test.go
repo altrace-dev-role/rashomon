@@ -31,9 +31,9 @@ func TestInferred_NoSpecNoteListsTheInferredGateAndReachesTheAgent(t *testing.T)
 	if !ok {
 		t.Fatal("no finding")
 	}
-	want := "rashomon record: preflight for this request from the repository; the request text is not kept.\n" +
+	want := "rashomon record: what the repository holds for this request; the request text is not kept.\n" +
 		"paths named: 'internal/verify/stop.go'\n" +
-		"gates before done: 'go test' (inferred)"
+		"checks to run before done: 'go test' (inferred)"
 	if got := f.Message.Text(); got != want {
 		t.Errorf("note =\n%s\nwant\n%s", got, want)
 	}
@@ -51,7 +51,7 @@ func TestInferred_NoInferredCommandKeepsTheNoteAFlag(t *testing.T) {
 	if !ok {
 		t.Fatal("no finding")
 	}
-	if strings.Contains(f.Message.Text(), "gates before done") || f.MaxLevel != steer.LevelFlag {
+	if strings.Contains(f.Message.Text(), "checks to run before done") || f.MaxLevel != steer.LevelFlag {
 		t.Errorf("note = %q at %s, want no gates line, a flag", f.Message.Text(), f.MaxLevel)
 	}
 }
@@ -70,7 +70,7 @@ func TestInferred_ListedOnceASession(t *testing.T) {
 	if !ok {
 		t.Fatal("no finding for a request naming a new path")
 	}
-	if strings.Contains(f.Message.Text(), "gates before done") || f.MaxLevel != steer.LevelFlag {
+	if strings.Contains(f.Message.Text(), "checks to run before done") || f.MaxLevel != steer.LevelFlag {
 		t.Errorf("note = %q at %s, want the new path alone, a flag", f.Message.Text(), f.MaxLevel)
 	}
 }

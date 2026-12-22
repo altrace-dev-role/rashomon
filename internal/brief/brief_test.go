@@ -109,7 +109,7 @@ func TestBR1b_NothingIsGuessed(t *testing.T) {
 	want := map[string]string{
 		KindInstructions: "none (CLAUDE.md, .claude/CLAUDE.md, AGENTS.md, user CLAUDE.md)",
 		KindBuild:        "no manifest at the root (go.mod, package.json, ...)",
-		KindTests:        "no spec gate; no test runner in the index yet",
+		KindTests:        "no spec check; no test runner in the index yet",
 		KindSpec:         "none (.claude/rashomon/spec.json)",
 		KindTask:         "none (task/current.json)",
 		KindPackages:     "1 Python directory (walk)",
@@ -191,12 +191,18 @@ func TestBR1d_EveryLineNamesItsSource(t *testing.T) {
 }
 
 // TestBR1h_UntrustedSpecSaysSo: an untrusted repository spec's line says so
-// and names the verb that trusts it, and its gates are quoted as untrusted.
+// and what it holds back, with the verb that trusts it under the line, and its
+// gates are quoted as untrusted.
 func TestBR1h_UntrustedSpecSaysSo(t *testing.T) {
 	root := project(t, map[string]string{"go.mod": "module m\n"})
 	b := Build(root, "", Pointer{}, specAt(root, spec.Untrusted, "go", "test", "./..."), index.Wire())
-	if got, want := fact(t, b, KindSpec).Text, ".claude/rashomon/spec.json untrusted: run rashomon spec trust"; got != want {
-		t.Errorf("spec %q, want %q", got, want)
+	cmd, _ := self()
+	f := fact(t, b, KindSpec)
+	if want := ".claude/rashomon/spec.json untrusted: 1 check held back"; f.Text != want {
+		t.Errorf("spec %q, want %q", f.Text, want)
+	}
+	if want := cmd + " spec trust"; f.Next != want {
+		t.Errorf("spec next %q, want %q", f.Next, want)
 	}
 	if got := fact(t, b, KindTests).Text; !strings.HasSuffix(got, "(spec, untrusted)") {
 		t.Errorf("tests %q, want the gate marked untrusted", got)
@@ -232,7 +238,8 @@ func TestBR1j_TheVerifyLineNamesItsOriginsCommand(t *testing.T) {
 // (spec.ErrBindingsUnsigned), an untrusted repository spec gets the spec
 // trust line, right after the spec line, naming the file, and under it the
 // trust verb by this binary's path (D189), whole: the brief's line cap grows
-// by one, to ten, in this case only. A file that is not the bindings' shape
+// by one, to ten, in this case: the spec line then carries no command of its
+// own, the trust line holds it. A file that is not the bindings' shape
 // reads unsigned too, since the verb replaces it (D173b). A signed file, no
 // file, a file that cannot be read (a directory in its place), a managed spec
 // alone, no spec, and no store root (the working directory's file is not the

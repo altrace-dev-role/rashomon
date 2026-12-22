@@ -72,7 +72,7 @@ func TestMA1a_AMaskedRunIsSaidAtItsOwnPost(t *testing.T) {
 		if want := []int64{r.Declarations[1].Seq}; len(f.Evidence) != 1 || f.Evidence[0] != want[0] {
 			t.Errorf("evidence %v, want the masked run's declaration %v", f.Evidence, want)
 		}
-		const want = "rashomon record: gate 'go vet' ran in this call and the pipe to head hid its exit status; " +
+		const want = "rashomon record: the check 'go vet' ran in this call and the pipe to head hid its exit status; " +
 			"no outcome of this run is recorded."
 		if got := f.Message.Text(); got != want {
 			t.Errorf("note %q, want %q", got, want)

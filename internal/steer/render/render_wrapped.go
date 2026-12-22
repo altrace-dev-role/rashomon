@@ -69,34 +69,34 @@ type StaleEvidenceWrappedDegradedBinding struct {
 func templatesWrapped() map[templateKey]template {
 	return map[templateKey]template{
 		{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationWrappedBinding{})}: {
-			id: "regression-location-wrapped/v1",
-			format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run " +
+			id: "regression-location-wrapped/v2",
+			format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run " +
 				"(read from its output; it ran inside another command). Files written between the two runs: {paths}.",
 		},
 		{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationWrappedDegradedBinding{})}: {
-			id: "regression-location-wrapped-degraded/v1",
-			format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run " +
+			id: "regression-location-wrapped-degraded/v2",
+			format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run " +
 				"(read from its output; it ran inside another command). {count} file writes were recorded between the two runs.",
 		},
 		{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationWrappedGreenBinding{})}: {
-			id: "regression-location-wrapped-green/v1",
-			format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago; read from its output, it ran inside another command) " +
+			id: "regression-location-wrapped-green/v2",
+			format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago; read from its output, it ran inside another command) " +
 				"and exited {exit} on this run. Files written between the two runs: {paths}.",
 		},
 		{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationWrappedGreenDegradedBinding{})}: {
-			id: "regression-location-wrapped-green-degraded/v1",
-			format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago; read from its output, it ran inside another command) " +
+			id: "regression-location-wrapped-green-degraded/v2",
+			format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago; read from its output, it ran inside another command) " +
 				"and exited {exit} on this run. {count} file writes were recorded between the two runs.",
 		},
 		{pattern.StaleEvidence, reflect.TypeOf(StaleEvidenceWrappedBinding{})}: {
-			id: "stale-evidence-wrapped/v1",
-			format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago), read from its output as it ran inside another command; " +
-				"this call then wrote {paths}. No later run of the gate is recorded.",
+			id: "stale-evidence-wrapped/v2",
+			format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago), read from its output as it ran inside another command; " +
+				"this call then wrote {paths}. No later run of the check is recorded.",
 		},
 		{pattern.StaleEvidence, reflect.TypeOf(StaleEvidenceWrappedDegradedBinding{})}: {
-			id: "stale-evidence-wrapped-degraded/v1",
-			format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago), read from its output as it ran inside another command; " +
-				"this call then wrote {count} files. No later run of the gate is recorded.",
+			id: "stale-evidence-wrapped-degraded/v2",
+			format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago), read from its output as it ran inside another command; " +
+				"this call then wrote {count} files. No later run of the check is recorded.",
 		},
 	}
 }

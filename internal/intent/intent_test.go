@@ -114,11 +114,11 @@ func TestPF1_RequestNamingAPathGetsItsRulesAndGate(t *testing.T) {
 		t.Errorf("Resolve = verb %q, paths %q; want fix, the one named path", in.Verb, in.Paths)
 	}
 	got, aside := noteParts(t, "fix the nil check in internal/verify/stop.go before lunch", p, givenBrief(), nil)
-	want := "rashomon record: preflight for this request from the repository; the request text is not kept.\n" +
+	want := "rashomon record: what the repository holds for this request; the request text is not kept.\n" +
 		"paths named: 'internal/verify/stop.go'\n" +
 		"spec rules that apply: 'conv-errors' (trusted) 'errors are wrapped with the package name'; 'proof' (trusted) 'a done claim carries a test run'\n" +
-		"gates before done: 'go test' (trusted); 1 learned from earlier sessions"
-	if got != want || aside != "evidence for a done claim (inferred from the request): judgment_disclosed" {
+		"checks to run before done: 'go test' (trusted); 1 learned from earlier sessions"
+	if got != want || aside != "to back a done claim (inferred from the request): failures or gaps stated in the final message" {
 		t.Errorf("note =\n%s\naside\n%s\nwant\n%s\nand the evidence aside", got, aside, want)
 	}
 }
@@ -346,8 +346,8 @@ func TestPF1e_UntrustedSpecIsNamedNotQuoted(t *testing.T) {
 // as inferred, and every unknown.
 func TestPF1f_NothingInventedWithoutASource(t *testing.T) {
 	got, aside := noteParts(t, "fix the parser in internal/parse/lexer.go", projectOf(t.TempDir(), nil, nil), givenBrief(), nil)
-	want := "evidence for a done claim (inferred from the request): judgment_disclosed\n" +
-		"unknown: no spec found; no gate history for this project; no named path exists in the project"
+	want := "to back a done claim (inferred from the request): failures or gaps stated in the final message\n" +
+		"unknown: no spec found; no check history for this project; no named path exists in the project"
 	if got != "" || aside != want {
 		t.Errorf("note %q, aside =\n%s\nwant no note and\n%s", got, aside, want)
 	}
@@ -468,7 +468,7 @@ func TestPF1h_EvidenceKindsAreTheSpecs(t *testing.T) {
 	sp := specOf(root, spec.Trusted)
 	sp.Task = &spec.Task{ID: "t1", ExpectedEvidence: []string{"real_data_run", "cross_check"}}
 	text, aside := noteParts(t, "fix internal/verify/stop.go", projectOf(root, sp, indexOf()), givenBrief(), nil)
-	if !strings.Contains(aside, "evidence for a done claim (task file): real_data_run; cross_check") || strings.Contains(text, "real_data_run") {
+	if !strings.Contains(aside, "to back a done claim (task file): a run on real data; a cross-check run") || strings.Contains(text, "real_data_run") {
 		t.Errorf("note %q, aside %q; want the task file's evidence in the aside only", text, aside)
 	}
 }

@@ -32,7 +32,7 @@ func TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile(t *testing.T) {
 		{"CI first", map[string]string{"go.mod": "module m\n", ".github/workflows/ci.yml": workflow}, false,
 			`"go test -race ./..." (inferred from ci.yml; required)`, ".github/workflows/ci.yml"},
 		{"control: an untrusted spec gate wins", map[string]string{"go.mod": "module m\n"}, true, `"go test ./..." (spec, untrusted)`, ""},
-		{"control: nothing to infer", map[string]string{"main.go": "package main\n"}, false, "no spec gate; no test runner in the index yet", ""},
+		{"control: nothing to infer", map[string]string{"main.go": "package main\n"}, false, "no spec check; no test runner in the index yet", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := project(t, c.files)

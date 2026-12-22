@@ -30,7 +30,7 @@ func TestSUF1b_TheNoGateLineNamesUntrustedGatesWithinTheLine(t *testing.T) {
 		{"one", gates("unit"), "2 files edited; 'unit' does not count"},
 		{"two", gates("unit", "vet"), "2 files edited; 'unit' and 'vet' do not count"},
 		{"four", gates("a", "b", "c", "d"), "2 files edited; 'a', 'b', 'c' and 1 more do not count"},
-		{"a 48-byte id", gates(strings.Repeat("u", 48)), "2 files edited; the spec's gates do not count"},
+		{"a 48-byte id", gates(strings.Repeat("u", 48)), "2 files edited; the spec's checks do not count"},
 		{"a 24-rune id beside another", gates("unit-tests-of-the-module", "vet"), "2 files edited; 'unit-tests-of-the-module' and 'vet' do not count"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

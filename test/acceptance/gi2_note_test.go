@@ -13,7 +13,7 @@ import (
 // Control: a turn that ran the command after its edit gives no note. Break:
 // refuse a runner's row at the gate slot.
 func TestGI2na_TheNextPromptNamesAMultiWordRunnerTheTurnLeftUnrun(t *testing.T) {
-	const want = "rashomon record: gate 'python3 -m pytest' (from '.github/workflows/ci.yml') was not run after the last edit."
+	const want = "rashomon record: the check 'python3 -m pytest' (from '.github/workflows/ci.yml') was not run after the last edit."
 	ci := map[string]string{".github/workflows/ci.yml": strings.Replace(gi1Workflow, "run: pytest -q", "run: python3 -m pytest -q", 1)}
 	if !strings.Contains(ci[".github/workflows/ci.yml"], "python3 -m pytest -q") {
 		t.Fatal("the workflow does not run python3 -m pytest")

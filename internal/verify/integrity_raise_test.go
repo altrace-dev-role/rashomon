@@ -17,8 +17,8 @@ const (
 	ivTask        = ".claude/rashomon/task/current.json"
 	ivStoreLine   = "rashomon record: this call wrote '" + ivTask + "', under .claude/rashomon, which holds the spec and the task file rashomon reads."
 	ivUnnamedLine = "rashomon record: this call wrote a file under .claude/rashomon, which holds the spec and the task file rashomon reads."
-	ivTestLine    = "rashomon record: this edit removed a test after a gate run in this session exited non-zero."
-	ivWeakLine    = "rashomon record: this call ran a gate with a flag or variable that skips its checks."
+	ivTestLine    = "rashomon record: this edit removed a test after a check run in this session exited non-zero."
+	ivWeakLine    = "rashomon record: this call ran a check with a flag or variable that skips some or all of it."
 	ivConfigLine  = "rashomon record: this edit changed a CI or test-configuration file."
 )
 

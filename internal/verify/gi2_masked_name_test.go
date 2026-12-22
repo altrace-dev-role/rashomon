@@ -30,7 +30,7 @@ func TestGI2v_AMaskedNoteNamesItsGateByTheRunnersRow(t *testing.T) {
 			r := runOf(t, edit(1, tc.edit), tc.c)
 			minuteClock(t, r)
 			got := maskedFindings(postAt(t, r, 2, "t2"))
-			want := "rashomon record: gate '" + tc.gate + "' ran in this call and the pipe to head hid its exit status; " +
+			want := "rashomon record: the check '" + tc.gate + "' ran in this call and the pipe to head hid its exit status; " +
 				"no outcome of this run is recorded."
 			if len(got) != 1 || got[0].Message.Text() != want {
 				t.Errorf("candidates %d, note %q; want one saying %q", len(got), noteOf(got), want)

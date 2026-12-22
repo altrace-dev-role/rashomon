@@ -33,7 +33,7 @@ const stNow304 = "AI_AGENT=claude-code_2-1-304_harness"
 
 // ceNotice is the channel notice the next session prints, as 2.1.304.
 const ceNotice = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.304, PostToolUseFailure; " +
-	"delivery verified from 2.1.304): a transcript did not show a delivered note for this event. " +
+	"notes confirmed to reach the agent from 2.1.304): a transcript did not show a delivered note for this event. " +
 	"Shown once per session."
 
 var atStamp = regexp.MustCompile(`"at_unix_ms":(\d{13})`)

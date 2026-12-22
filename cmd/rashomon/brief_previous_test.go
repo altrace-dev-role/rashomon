@@ -72,7 +72,7 @@ func TestRP2t_StartupLineReplacesTheVerifyLine(t *testing.T) {
 	at := time.Date(2026, 10, 29, 16, 20, 0, 0, time.UTC)
 	seedPrevious(t, root, "earlier", baseline.Key(s.dir), at, false, `{"gate":"go","required":true,"state":"stale"}`)
 	got := message(t, s.start("startup"))
-	want := "\n  last session: 10-29 16:20, 1 gate not green; rashomon report --session last"
+	want := "\n  last session: 10-29 16:20, 1 check not green; rashomon report --session last"
 	if !strings.HasSuffix(got, want) || strings.Contains(got, "verify:") {
 		t.Errorf("startup brief %q; want it to end with %q and hold no verify line", got, want)
 	}

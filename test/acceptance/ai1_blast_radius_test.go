@@ -276,7 +276,7 @@ func TestAI1_AYieldedNoteComesWithTheNextEdit(t *testing.T) {
 	e.dghCall(dir, "toolu_g", "Bash", dghRun)
 	e.backdate("toolu_g", 120_000)
 	got := e.ai1Edit(dir, "toolu_e1", "a/a.go")
-	if !strings.Contains(got, "gate 'unit' exited 0 earlier in this session") {
+	if !strings.Contains(got, "the check 'unit' exited 0 earlier in this session") {
 		t.Fatalf("premise: the edit after the green run gave %q, want the stale-evidence note", got)
 	}
 	if got := e.ai1Edit(dir, "toolu_e2", "a/a.go"); got != ai1Note {

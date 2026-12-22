@@ -68,7 +68,7 @@ func TestRP2g_PreviousNamesTheProjectsLastSession(t *testing.T) {
 
 	got, sc, err := Previous(st, Query{Project: a, Skip: "cur"})
 	if err != nil || !sc.Found || got.SessionID != "s3" || got.PointSeq != 5 || got.NotGreen != 1 {
-		t.Errorf("Previous = %+v %+v err %v; want s3 at #5 with 1 gate not green", got, sc, err)
+		t.Errorf("Previous = %+v %+v err %v; want s3 at #5 with 1 check not green", got, sc, err)
 	}
 	if got, _, _ := Previous(st, Query{Project: a}); got.SessionID != "cur" {
 		t.Errorf("without a skip the current session is the newest: got %q", got.SessionID)
@@ -152,8 +152,8 @@ func TestRP2h_PreviousIsBounded(t *testing.T) {
 
 // TestRP2i_StartupLineFitsAndReasonsAreRight (card REPORT1b R1): every form
 // is at most 80 columns with its indent, under both pointers; a checkpoint
-// whose only non-green gate is stale reads as a gate not green, never red;
-// integrity unresolved with every gate green names it; no required gate names
+// whose only non-green gate is stale reads as a check not green, never red;
+// integrity unresolved with every gate green names it; no required check names
 // that; cut gates all stored non-green read "at least"; the pointer is on the
 // found forms and not on the none forms. Break: read red only, or drop the
 // width fallback.
@@ -166,13 +166,13 @@ func TestRP2i_StartupLineFitsAndReasonsAreRight(t *testing.T) {
 		want string
 	}{
 		{"green", ckpt{green: true, gates: gate("go", true, "green")}, "record green"},
-		{"stale", ckpt{gates: gate("go", true, "stale")}, "1 gate not green"},
-		{"two", ckpt{gates: gate("go", true, "red") + "," + gate("npm", true, "stale")}, "2 gates not green"},
+		{"stale", ckpt{gates: gate("go", true, "stale")}, "1 check not green"},
+		{"two", ckpt{gates: gate("go", true, "red") + "," + gate("npm", true, "stale")}, "2 checks not green"},
 		{"optional red", ckpt{unresolved: 1, gates: gate("go", false, "red") + "," + gate("npm", true, "green")}, "integrity unresolved"},
 		{"integrity cut", ckpt{integrityOmitted: 2, gates: gate("npm", true, "green")}, "integrity unresolved"},
-		{"no gate", ckpt{}, "no required gate"},
-		{"at least", ckpt{gatesOmitted: 3, gates: gate("go", true, "red") + "," + gate("npm", true, "red")}, "at least 2 gates not green"},
-		{"cut with a green", ckpt{gatesOmitted: 3, gates: gate("go", true, "red") + "," + gate("npm", true, "green")}, "1 gate not green"},
+		{"no gate", ckpt{}, "no required check"},
+		{"at least", ckpt{gatesOmitted: 3, gates: gate("go", true, "red") + "," + gate("npm", true, "red")}, "at least 2 checks not green"},
+		{"cut with a green", ckpt{gatesOmitted: 3, gates: gate("go", true, "red") + "," + gate("npm", true, "green")}, "1 check not green"},
 	}
 	for _, tc := range cases {
 		tc.c.project, tc.c.session, tc.c.ms, tc.c.seq = "/p", "s", at, 9
@@ -208,14 +208,14 @@ func TestRP2i_StartupLineFitsAndReasonsAreRight(t *testing.T) {
 }
 
 // TestRP2j_TheLineCarriesOneReason (card REPORT1b R1, RB12): two required
-// gates not green and integrity unresolved print only the gates, by
+// checks not green and integrity unresolved print only the checks, by
 // precedence, with no counts clause. Break: join the reasons.
 func TestRP2j_TheLineCarriesOneReason(t *testing.T) {
 	c := ckpt{project: "/p", ms: 1, seq: 1, unresolved: 1, gates: gate("go", true, "red") + "," + gate("npm", true, "red")}
 	p, _ := Decode([]byte(c.line()))
 	line := PreviousLine(p, Scan{Found: true}, "/rashomon:report last")
-	if !strings.Contains(line, ", 2 gates not green; ") || strings.Contains(line, "integrity") {
-		t.Errorf("%q: want only '2 gates not green'", line)
+	if !strings.Contains(line, ", 2 checks not green; ") || strings.Contains(line, "integrity") {
+		t.Errorf("%q: want only '2 checks not green'", line)
 	}
 }
 

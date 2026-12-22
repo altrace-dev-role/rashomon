@@ -156,12 +156,12 @@ func TestSTR43a_RegressionLocationTemplateIsTheArchivesText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "rashomon record: gate 'go test' exited 0 earlier in this session (6 min ago) and exited 1 on this run. " +
+	want := "rashomon record: the check 'go test' exited 0 earlier in this session (6 min ago) and exited 1 on this run. " +
 		"Files written between the two runs: 'internal/a.go', 'internal/b.go'."
 	if m.Text() != want {
 		t.Errorf("Text() = %q, want %q", m.Text(), want)
 	}
-	if m.Pattern() != pattern.RegressionLocation || m.Template() != "regression-location/v1" {
+	if m.Pattern() != pattern.RegressionLocation || m.Template() != "regression-location/v2" {
 		t.Errorf("Pattern, Template = %q, %q", m.Pattern(), m.Template())
 	}
 	var names []string
@@ -174,8 +174,8 @@ func TestSTR43a_RegressionLocationTemplateIsTheArchivesText(t *testing.T) {
 	if l, ok := m.Slots()[3].Value.(slot.PathList); !ok || l.More() != 0 || len(l.Paths()) != 2 {
 		t.Errorf("the paths slot = %#v, want the two listed paths and 0 more", m.Slots()[3].Value)
 	}
-	if Version != 2 {
-		t.Errorf("Version = %d, want 2 (the spec example's 1, then TOKEN-BUDGET1's task-preflight rows)", Version)
+	if Version != 3 {
+		t.Errorf("Version = %d, want 3 (the spec example's 1, TOKEN-BUDGET1's task-preflight rows, then the first-session words)", Version)
 	}
 }
 
@@ -189,12 +189,12 @@ func TestSTR43h_DegradedRowRenders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "rashomon record: gate 'go' exited 0 earlier in this session (3 min ago) and exited 1 on this run. " +
+	want := "rashomon record: the check 'go' exited 0 earlier in this session (3 min ago) and exited 1 on this run. " +
 		"2 file writes were recorded between the two runs."
 	if m.Text() != want {
 		t.Errorf("Text() = %q, want %q", m.Text(), want)
 	}
-	if m.Pattern() != pattern.RegressionLocation || m.Template() != "regression-location-degraded/v1" {
+	if m.Pattern() != pattern.RegressionLocation || m.Template() != "regression-location-degraded/v2" {
 		t.Errorf("Pattern, Template = %q, %q", m.Pattern(), m.Template())
 	}
 	var names []string

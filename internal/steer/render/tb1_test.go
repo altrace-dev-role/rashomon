@@ -19,7 +19,7 @@ import (
 // always sent. Break: send a line that lists nothing, or keep the header
 // alone as the model's text.
 func TestTB1_AModelLineIsSentOnlyWhenItNamesSomething(t *testing.T) {
-	const head = "rashomon record: preflight for this request from the repository; the request text is not kept."
+	const head = "rashomon record: what the repository holds for this request; the request text is not kept."
 	counts := preflightNone()
 	counts.Paths = slot.NewPathSet(nil, 0, 2)
 	counts.Rules = slot.NewRuleRefs(nil, 0, 1, 3)
@@ -47,7 +47,7 @@ func TestTB1_AModelLineIsSentOnlyWhenItNamesSomething(t *testing.T) {
 		}, "spec rules that apply: 'r1' (trusted)"},
 		{"a gate", func(b *TaskPreflightBinding) {
 			b.Gates = slot.NewGateRefs([]slot.GateRef{{Words: "go test", Trust: slot.NewEnum(slot.EnumTrust, "builtin")}}, 0, 2)
-		}, "gates before done: 'go test' (builtin); 2 learned from earlier sessions"},
+		}, "checks to run before done: 'go test' (builtin); 2 learned from earlier sessions"},
 	} {
 		b := counts
 		c.set(&b)
@@ -103,7 +103,7 @@ func TestTB1_TheModelTextHoldsNoEvidenceKindOrUnknown(t *testing.T) {
 			t.Fatalf("New(%T): %v", binding, err)
 		}
 		if strings.Contains(m.Text(), "judgment_disclosed") || strings.Contains(m.Text(), "\nunknown:") ||
-			!strings.Contains(m.Aside(), "judgment_disclosed; mechanism_stated") || !strings.Contains(m.Aside(), "unknown: no spec found") {
+			!strings.Contains(m.Aside(), "failures or gaps stated in the final message; how it works, stated in the task file") || !strings.Contains(m.Aside(), "unknown: no spec found") {
 			t.Errorf("%T: model %q, aside %q; want the evidence and the unknowns in the aside only", binding, m.Text(), m.Aside())
 		}
 	}

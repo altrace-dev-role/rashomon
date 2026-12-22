@@ -476,7 +476,7 @@ func meaning(r steerRow) string {
 	case steer.DeliveryFlagOnly:
 		return "shown to you only; the agent was not told"
 	case steer.DeliveryHoldout:
-		return "held out of the field holdout: neither you nor the agent was shown it"
+		return "held out of the comparison: neither you nor the agent was shown it"
 	}
 	return "no note was printed"
 }

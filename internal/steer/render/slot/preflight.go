@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
 // The preflight note's slot types (internal/intent): lists that may be empty
@@ -377,11 +379,23 @@ func (l EnumList) Validate() error {
 	return nil
 }
 
+// Text is what a line prints. The stored values stay the table's literals
+// (Values is what the steer line keeps and what ReadDelivered reads back); for
+// the evidence kinds the printed words are the person's, one phrase per kind
+// (spec.EvidenceKindText), and the "; " join stays because one phrase holds a
+// comma.
 func (l EnumList) Text() string {
 	if len(l.values) == 0 {
 		return "none"
 	}
-	return strings.Join(l.values, "; ")
+	if l.table != EnumEvidenceKinds {
+		return strings.Join(l.values, "; ")
+	}
+	words := make([]string, len(l.values))
+	for i, v := range l.values {
+		words[i] = spec.EvidenceKindText(v)
+	}
+	return strings.Join(words, "; ")
 }
 
 func (l EnumList) bind() (Value, error) { return checked(l, l.Validate()) }

@@ -154,6 +154,11 @@ type StopView struct {
 	// nil after a session write under the store root, when no trust holds
 	// for the rest of the session (hook.TrustRoot, D173).
 	Untrusted []UntrustedGate
+	// TrustCmd is the first word of the command that trusts a spec, as the
+	// person types it where this process runs as the plugin, whose binary is
+	// off PATH; "" or rashomon where it is on PATH. The Stop's caller fills it beside Unbound and
+	// Untrusted, the two lines that name the command (STOP-UNBOUND-FIRST).
+	TrustCmd string
 	// Platform is what StopInput.Platform read, the families Obligations'
 	// platform_impact rows were built from, in their order; its Families nil
 	// where nothing was read.

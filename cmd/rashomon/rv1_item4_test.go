@@ -31,7 +31,7 @@ import (
 // names and no rule, gate, symbol or lesson.
 
 // rv1Head is a later prompt's preflight header and the paths line it opens.
-const rv1Head = "rashomon record: preflight for this request from the repository; the request text is not kept.\npaths named: "
+const rv1Head = "rashomon record: what the repository holds for this request; the request text is not kept.\npaths named: "
 
 // rv1GraphHead opens the graph brief's model text.
 const rv1GraphHead = "rashomon record: the code this request touches"
@@ -303,7 +303,7 @@ func TestRV1_4b_RuleLineHoldsItsPlaceOverTheGraphBrief(t *testing.T) {
 		{"rules_0", rv1Spec(""), 0, 0, ""},
 		{"rules_1", rv1Spec("", rv1RuleSessions), 1, 0, "\nspec rules that apply: "},
 		{"rules_2", rv1Spec("", rv1RuleSessions, rv1RuleAuth), 2, 0, "\nspec rules that apply: "},
-		{"gates_1", rv1Spec(rv1Gate), 0, 1, "\ngates before done: "},
+		{"gates_1", rv1Spec(rv1Gate), 0, 1, "\nchecks to run before done: "},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			e := rv1Graphed(t, row.spec, nil)

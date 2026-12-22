@@ -50,7 +50,7 @@ var enumTables = map[EnumTable][]string{
 	EnumEvidenceKinds:  {"real_data_run", "hostile_input_run", "cross_check", "judgment_disclosed", "mechanism_stated"},
 	EnumEvidenceSource: {"task file", "inferred from the request"},
 	EnumPreflightUnknown: {
-		"no spec found", "spec present, untrusted", "spec unreadable", "no gate history for this project",
+		"no spec found", "spec present, untrusted", "spec unreadable", "no check history for this project",
 		"symbols not matched, no platform graph log", "request over 16 KiB, the rest not read",
 		"no named path exists in the project", "no go.mod, packages not counted",
 		"package walk capped, count is a lower bound",

@@ -218,7 +218,7 @@ func TestCE1b_AbsentShadowsNextSessionOnce(t *testing.T) {
 
 	next := *ctx
 	next.SessionID = "s2"
-	const why = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.280, PostToolUse; delivery verified from 2.1.280): " +
+	const why = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.280, PostToolUse; notes confirmed to reach the agent from 2.1.280): " +
 		"a transcript did not show a delivered note for this event. Shown once per session."
 	if out := Route(&next, []Finding{regressionNote(t, "go test", 5, "a", LevelNudge)}); out != (Output{SystemMessage: why}) {
 		t.Errorf("the next session's first note printed %+v, want only %q", out, why)

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -447,7 +448,7 @@ func checksText(cs []AutosteerCheck) string {
 	}
 	parts := make([]string, len(cs))
 	for i, c := range cs {
-		s := c.Kind + " " + c.State
+		s := spec.EvidenceKindText(c.Kind) + ": " + c.State
 		switch {
 		case c.State == "met" && c.Seq > 0:
 			s += " at #" + strconv.FormatInt(c.Seq, 10)

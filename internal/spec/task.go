@@ -33,6 +33,28 @@ const TaskFile = ".claude/rashomon/task/current.json"
 // and from the task itself.
 var EvidenceKinds = []string{"real_data_run", "hostile_input_run", "cross_check", "judgment_disclosed", "mechanism_stated"}
 
+// EvidenceKindText is the words a person reads for one of EvidenceKinds. The
+// kind names are stored data (task files, the obligation Kind, golden JSON), so
+// they are never renamed; every printed line that names a kind to a person,
+// the preflight's aside and the report's checks line, maps it through here. A
+// kind outside the list comes back as it was given, so an unknown name is shown
+// to the person and never hidden.
+func EvidenceKindText(kind string) string {
+	switch kind {
+	case "real_data_run":
+		return "a run on real data"
+	case "hostile_input_run":
+		return "a run on hostile input"
+	case "cross_check":
+		return "a cross-check run"
+	case "judgment_disclosed":
+		return "failures or gaps stated in the final message"
+	case "mechanism_stated":
+		return "how it works, stated in the task file"
+	}
+	return kind
+}
+
 // Task is one parsed task file.
 type Task struct {
 	ID               string

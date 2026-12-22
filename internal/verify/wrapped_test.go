@@ -257,19 +257,19 @@ func TestRS1_TheRowSaysWhereTheRunWasRead(t *testing.T) {
 		want  string
 	}{
 		{"wrapped red", GateFact{OutcomeFrom: OutcomeFromOutput, RedWrapped: true}, true,
-			"gate 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run " + inside + "." + between},
+			"the check 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run " + inside + "." + between},
 		{"wrapped red, no path", GateFact{OutcomeFrom: OutcomeFromOutput, RedWrapped: true}, false,
-			"gate 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run " + inside + "." + counted},
+			"the check 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run " + inside + "." + counted},
 		{"red by exit after a wrapped green", GateFact{ExitCode: &exit, GreenWrapped: true}, true,
-			"gate 'go' passed earlier in this session (6 min ago; read from its output, it ran inside another command) and exited 1 on this run." + between},
+			"the check 'go' passed earlier in this session (6 min ago; read from its output, it ran inside another command) and exited 1 on this run." + between},
 		{"red by exit after a wrapped green, no path", GateFact{ExitCode: &exit, GreenWrapped: true}, false,
-			"gate 'go' passed earlier in this session (6 min ago; read from its output, it ran inside another command) and exited 1 on this run." + counted},
+			"the check 'go' passed earlier in this session (6 min ago; read from its output, it ran inside another command) and exited 1 on this run." + counted},
 		{"control: piped red", GateFact{OutcomeFrom: OutcomeFromOutput}, true,
-			"gate 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run (read from its output; the pipe hid the exit status)." + between},
+			"the check 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run (read from its output; the pipe hid the exit status)." + between},
 		{"control: piped red after a wrapped green", GateFact{OutcomeFrom: OutcomeFromOutput, GreenWrapped: true}, true,
-			"gate 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run (read from its output; the pipe hid the exit status)." + between},
+			"the check 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run (read from its output; the pipe hid the exit status)." + between},
 		{"control: red by exit", GateFact{ExitCode: &exit}, true,
-			"gate 'go' exited 0 earlier in this session (6 min ago) and exited 1 on this run." + between},
+			"the check 'go' exited 0 earlier in this session (6 min ago) and exited 1 on this run." + between},
 	} {
 		f := fact(c.fact, c.named)
 		m := renderRegression(r, &declTimes{run: r}, Finding{Pattern: pattern.RegressionLocation, Gate: &f})
@@ -284,11 +284,11 @@ func TestRS1_TheRowSaysWhereTheRunWasRead(t *testing.T) {
 		want  string
 	}{
 		{"wrapped green", GateFact{OutcomeFrom: OutcomeFromOutput, GreenWrapped: true}, true,
-			"gate 'go' passed earlier in this session (1 min ago), read from its output as it ran inside another command; this call then wrote 'internal/a.go'. No later run of the gate is recorded."},
+			"the check 'go' passed earlier in this session (1 min ago), read from its output as it ran inside another command; this call then wrote 'internal/a.go'. No later run of the check is recorded."},
 		{"wrapped green, no path", GateFact{OutcomeFrom: OutcomeFromOutput, GreenWrapped: true}, false,
-			"gate 'go' passed earlier in this session (1 min ago), read from its output as it ran inside another command; this call then wrote 1 files. No later run of the gate is recorded."},
+			"the check 'go' passed earlier in this session (1 min ago), read from its output as it ran inside another command; this call then wrote 1 files. No later run of the check is recorded."},
 		{"control: piped green", GateFact{OutcomeFrom: OutcomeFromOutput}, true,
-			"gate 'go' passed earlier in this session (1 min ago), read from its output as the pipe hid the exit status; this call then wrote 'internal/a.go'. No later run of the gate is recorded."},
+			"the check 'go' passed earlier in this session (1 min ago), read from its output as the pipe hid the exit status; this call then wrote 'internal/a.go'. No later run of the check is recorded."},
 	} {
 		f := fact(c.fact, c.named)
 		m := renderStale(&declTimes{run: r}, Finding{Pattern: pattern.StaleEvidence, Gate: &f}, wrote)

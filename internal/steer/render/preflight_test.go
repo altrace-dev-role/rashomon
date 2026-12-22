@@ -27,7 +27,7 @@ func preflightNone() TaskPreflightBinding {
 // out when it lists nothing (TOKEN-BUDGET1). With nothing listed for the
 // model, its text is "" and the aside alone prints.
 func TestPF1r_PreflightRowsRenderUnderTheBriefingCheck(t *testing.T) {
-	const head = "rashomon record: preflight for this request from the repository; the request text is not kept."
+	const head = "rashomon record: what the repository holds for this request; the request text is not kept."
 	m, err := New(pattern.TaskPreflight, preflightNone())
 	if err != nil {
 		t.Fatalf("New(later row, nothing listed): %v", err)
@@ -35,8 +35,8 @@ func TestPF1r_PreflightRowsRenderUnderTheBriefingCheck(t *testing.T) {
 	if m.Text() != "" || m.Aside() != "unknown: no spec found" {
 		t.Errorf("later row with nothing listed = %q, aside %q; want no model text and the unknowns", m.Text(), m.Aside())
 	}
-	if m.Template() != "task-preflight/v2" {
-		t.Errorf("Template() = %q, want task-preflight/v2", m.Template())
+	if m.Template() != "task-preflight/v3" {
+		t.Errorf("Template() = %q, want task-preflight/v3", m.Template())
 	}
 
 	b := preflightNone()
@@ -49,7 +49,7 @@ func TestPF1r_PreflightRowsRenderUnderTheBriefingCheck(t *testing.T) {
 	if want := head + "\npaths named: 'a.go'"; m.Text() != want {
 		t.Errorf("later row = %q,\nwant %q", m.Text(), want)
 	}
-	if want := "evidence for a done claim (inferred from the request): judgment_disclosed\nunknown: no spec found"; m.Aside() != want {
+	if want := "to back a done claim (inferred from the request): failures or gaps stated in the final message\nunknown: no spec found"; m.Aside() != want {
 		t.Errorf("later row's aside = %q,\nwant %q", m.Aside(), want)
 	}
 
@@ -68,8 +68,8 @@ func TestPF1r_PreflightRowsRenderUnderTheBriefingCheck(t *testing.T) {
 		lines[0] != "project files: 'CLAUDE.md'; manifests: 'go.mod'; directories with Go files: 3" {
 		t.Errorf("first row = %q, aside %q; want the later row's text and three aside lines, the first the project line", m.Text(), m.Aside())
 	}
-	if m.Template() != "task-preflight-first/v2" {
-		t.Errorf("Template() = %q, want task-preflight-first/v2", m.Template())
+	if m.Template() != "task-preflight-first/v3" {
+		t.Errorf("Template() = %q, want task-preflight-first/v3", m.Template())
 	}
 }
 
@@ -112,7 +112,7 @@ func TestPF1r_PreflightRowsAreStatementsOfFact(t *testing.T) {
 	}
 	b := preflightNone()
 	b.Paths = slot.NewPathSet(long, 0, 0)
-	b.Unknown = slot.NewEnumList(slot.EnumPreflightUnknown, []string{"no spec found", "no gate history for this project",
+	b.Unknown = slot.NewEnumList(slot.EnumPreflightUnknown, []string{"no spec found", "no check history for this project",
 		"symbols not matched, no platform graph log", "request over 16 KiB, the rest not read"})
 	b.Rules = slot.NewRuleRefs([]slot.RuleRef{
 		{ID: "r1", Trust: slot.NewEnum(slot.EnumTrust, "trusted"), Why: slot.Approved(strings.Repeat("word ", 31) + "words")},

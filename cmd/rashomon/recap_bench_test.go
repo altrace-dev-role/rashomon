@@ -281,7 +281,7 @@ func benchRecapPreflight(b *testing.B, stopped bool) {
 		} `json:"hookSpecificOutput"`
 	}
 	if err := json.Unmarshal(stdout.lastWrite(), &out); err != nil ||
-		!strings.Contains(out.HookSpecificOutput.AdditionalContext, "\npaths named: 'internal/verify/stop.go'\ngates before done: 'go test' (inferred)") ||
+		!strings.Contains(out.HookSpecificOutput.AdditionalContext, "\npaths named: 'internal/verify/stop.go'\nchecks to run before done: 'go test' (inferred)") ||
 		!strings.Contains(out.SystemMessage, "rashomon told the agent: ") {
 		b.Fatalf("the catch-up sent the agent no preflight note: %s", stdout.lastWrite())
 	}

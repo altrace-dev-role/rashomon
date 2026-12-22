@@ -24,7 +24,7 @@ func titles() map[string]string {
 			string(pattern.SubtaskGate):        "task check",
 			string(pattern.RegressionLocation): "regression location",
 			string(pattern.ContinuityBriefing): "briefing",
-			string(pattern.TaskPreflight):      "preflight",
+			string(pattern.TaskPreflight):      "project note",
 			string(pattern.DeclaredFact):       "known fix",
 			string(pattern.LearnedFact):        "lesson",
 			string(pattern.PlatformRule):       "platform rule",
@@ -35,7 +35,7 @@ func titles() map[string]string {
 			string(pattern.SubagentClaim):      "subagent check",
 			string(pattern.ClaimVsRecord):      "record check",
 			string(pattern.MaskedStatus):       "hidden-status note",
-			string(pattern.StaleEvidence):      "stale-gate note",
+			string(pattern.StaleEvidence):      "stale-check note",
 			string(pattern.BlastRadius):        "callers note",
 			string(pattern.PlanCheck):          "plan check",
 		}

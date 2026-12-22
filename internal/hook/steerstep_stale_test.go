@@ -18,8 +18,8 @@ import (
 // snLine is stale-evidence's note for the fixture's edit of internal/a.go,
 // declared two minutes after its green go test (stFix.call moves the clock
 // a minute after each half of a call).
-const snLine = "rashomon record: gate 'go' exited 0 earlier in this session (2 min ago); this call then wrote 'internal/a.go'. " +
-	"No later run of the gate is recorded."
+const snLine = "rashomon record: the check 'go' exited 0 earlier in this session (2 min ago); this call then wrote 'internal/a.go'. " +
+	"No later run of the check is recorded."
 
 // snEnv is stEnv with consent current and the holdout off, so a nudge the
 // router passes is delivered whatever the session's draw.
@@ -281,7 +281,7 @@ func TestVG1j_ANewerClientDeliversTheNote(t *testing.T) {
 		{"claude-code_2-1-314_harness", true, ""},
 		{"claude-code_2-2-0_harness", true, ""},
 		{"claude-code_2-1-257_harness", false, "rashomon: a note was built and not sent to the agent (Claude Code 2.1.257, PostToolUse; " +
-			"delivery verified from 2.1.280): this version is older. Shown once per session."},
+			"notes confirmed to reach the agent from 2.1.280): this version is older. Shown once per session."},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
 			f := newSN(t)

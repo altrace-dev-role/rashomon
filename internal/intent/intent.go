@@ -202,7 +202,7 @@ const (
 	unknownNoSpec    = "no spec found"
 	unknownUntrusted = "spec present, untrusted"
 	unknownSpecError = "spec unreadable"
-	unknownNoHistory = "no gate history for this project"
+	unknownNoHistory = "no check history for this project"
 	unknownSymbols   = "symbols not matched, no platform graph log"
 	unknownCut       = "request over 16 KiB, the rest not read"
 	unknownNoPath    = "no named path exists in the project"

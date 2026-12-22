@@ -8,8 +8,8 @@ import (
 
 // dgLine is stale-evidence's note for a trusted spec's gate "unit": named by
 // its id, not its program (D222).
-const dgLine = "rashomon record: gate 'unit' exited 0 earlier in this session (2 min ago); this call then wrote 'internal/a.go'. " +
-	"No later run of the gate is recorded."
+const dgLine = "rashomon record: the check 'unit' exited 0 earlier in this session (2 min ago); this call then wrote 'internal/a.go'. " +
+	"No later run of the check is recorded."
 
 // dgFix is a fixture in a git project whose spec declares one required gate,
 // "unit", `go test ./...`, bound as trusted when bound, with no project index.

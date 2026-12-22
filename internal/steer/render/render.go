@@ -86,8 +86,12 @@ type templateKey struct {
 // keeps its slots and this version and is re-rendered on read (RES-32), so
 // a change to a row's text is a version change. 2: task-preflight's rows
 // send the model only the lines that list something and print the rest to
-// the person (TOKEN-BUDGET1).
-const Version = 2
+// the person (TOKEN-BUDGET1). 3: the notes say "check" where they said "gate",
+// the preflight's header, its checks line and its evidence line are in plain
+// words, and each row whose text changed has its id's version raised. A line
+// already written keeps its words (nothing re-renders it); a new line carries
+// the new ones.
+const Version = 3
 
 // RegressionLocationBinding is regression-location's slots (archive
 // 40.4.2): the gate, how long ago it last exited 0, its exit on this run, and
@@ -278,8 +282,8 @@ type LearnedFactOversizeBinding struct{}
 type ClaimVsRecordDoneUnverifiedBinding struct{}
 
 // ClaimVsRecordDoneUnverifiedGatesBinding is that note where the project has
-// a gate to name: the same fact, then the gates a request's note lists as
-// gates before done (intent.DoneGates), each with its trust word, so the
+// a check to name: the same fact, then the checks a request's note lists as
+// checks to run before done (intent.DoneGates), each with its trust word, so the
 // agent is told what would back the claim and not only that nothing does.
 type ClaimVsRecordDoneUnverifiedGatesBinding struct {
 	Gates slot.GateRefs `slot:"gates"`
@@ -382,24 +386,24 @@ type OrderingRuleThenUnnamedBinding struct{}
 // templates is the closed template table. Each pattern's PR adds its rows;
 // New refuses a binding that has none.
 //
-// regression-location/v1 is archive 40.4.2's model text with "gate" before
-// the gate's quote: Gate renders inside a quote after a word that names it
+// regression-location/v2 is archive 40.4.2's model text with "the check" before
+// the check's quote: Gate renders inside a quote after a word that names it
 // (P07N-11), so the archive's bare {gate} opening cannot render as written.
-// regression-location-degraded/v1 keeps that first sentence and states the
-// count, so the note still names the gate (card 2.3 R7). The other-agents
+// regression-location-degraded/v2 keeps that first sentence and states the
+// count, so the note still names the check (card 2.3 R7). The other-agents
 // sentence is its own binding struct and row, which comes with
 // subagent-claim's producer (D62). The integrity rows are archive 40.4.7's
 // user lines for PF-IV3's four one-way doors (card P5B, 5.7); user-only,
-// so no model text exists for them. stale-evidence/v1 states the green and
+// so no model text exists for them. stale-evidence/v2 states the green and
 // the write after it and stops there: the card's "Run it again before
 // claiming done" is an order, which STR-14 refuses, and the last sentence
-// says the same as a fact. masked-status/v1 is said at the call whose run
+// says the same as a fact. masked-status/v2 is said at the call whose run
 // it names (MASKED-AT-ACT1): the run, what hid its status, and that the
 // record holds no outcome, with no order to run it again (STR-14).
 // learned-fact/v1 is a lesson a person approved at a
 // terminal, its text in quotes (LEARN-DELIVER1, L7); its two flags say why a
 // ledger gave none.
-// claim-vs-record-inferred/v1 is the next prompt's note for the project's
+// claim-vs-record-inferred/v2 is the next prompt's note for the project's
 // inferred test command a turn left unrun after its last edit (card
 // GATE-INFER1, W5): the runner's name, never the command's arguments, and
 // the file it was read from.
@@ -410,44 +414,44 @@ func templates() map[templateKey]template {
 	templatesOnce.Do(func() {
 		templatesOnce.v = map[templateKey]template{
 			{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationBinding{})}: {
-				id: "regression-location/v1",
-				format: "rashomon record: gate {gate} exited 0 earlier in this session ({minutes} min ago) and exited {exit} on this run. " +
+				id: "regression-location/v2",
+				format: "rashomon record: the check {gate} exited 0 earlier in this session ({minutes} min ago) and exited {exit} on this run. " +
 					"Files written between the two runs: {paths}.",
 			},
 			{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationDegradedBinding{})}: {
-				id: "regression-location-degraded/v1",
-				format: "rashomon record: gate {gate} exited 0 earlier in this session ({minutes} min ago) and exited {exit} on this run. " +
+				id: "regression-location-degraded/v2",
+				format: "rashomon record: the check {gate} exited 0 earlier in this session ({minutes} min ago) and exited {exit} on this run. " +
 					"{count} file writes were recorded between the two runs.",
 			},
 			{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationOutputBinding{})}: {
-				id: "regression-location-output/v1",
-				format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run " +
+				id: "regression-location-output/v2",
+				format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run " +
 					"(read from its output; the pipe hid the exit status). Files written between the two runs: {paths}.",
 			},
 			{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationOutputDegradedBinding{})}: {
-				id: "regression-location-output-degraded/v1",
-				format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run " +
+				id: "regression-location-output-degraded/v2",
+				format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run " +
 					"(read from its output; the pipe hid the exit status). {count} file writes were recorded between the two runs.",
 			},
 			{pattern.StaleEvidence, reflect.TypeOf(StaleEvidenceOutputBinding{})}: {
-				id: "stale-evidence-output/v1",
-				format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago), read from its output as the pipe hid the exit status; " +
-					"this call then wrote {paths}. No later run of the gate is recorded.",
+				id: "stale-evidence-output/v2",
+				format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago), read from its output as the pipe hid the exit status; " +
+					"this call then wrote {paths}. No later run of the check is recorded.",
 			},
 			{pattern.StaleEvidence, reflect.TypeOf(StaleEvidenceOutputDegradedBinding{})}: {
-				id: "stale-evidence-output-degraded/v1",
-				format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago), read from its output as the pipe hid the exit status; " +
-					"this call then wrote {count} files. No later run of the gate is recorded.",
+				id: "stale-evidence-output-degraded/v2",
+				format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago), read from its output as the pipe hid the exit status; " +
+					"this call then wrote {count} files. No later run of the check is recorded.",
 			},
 			{pattern.StaleEvidence, reflect.TypeOf(StaleEvidenceBinding{})}: {
-				id: "stale-evidence/v1",
-				format: "rashomon record: gate {gate} exited 0 earlier in this session ({minutes} min ago); this call then wrote {paths}. " +
-					"No later run of the gate is recorded.",
+				id: "stale-evidence/v2",
+				format: "rashomon record: the check {gate} exited 0 earlier in this session ({minutes} min ago); this call then wrote {paths}. " +
+					"No later run of the check is recorded.",
 			},
 			{pattern.StaleEvidence, reflect.TypeOf(StaleEvidenceDegradedBinding{})}: {
-				id: "stale-evidence-degraded/v1",
-				format: "rashomon record: gate {gate} exited 0 earlier in this session ({minutes} min ago); this call then wrote {count} files. " +
-					"No later run of the gate is recorded.",
+				id: "stale-evidence-degraded/v2",
+				format: "rashomon record: the check {gate} exited 0 earlier in this session ({minutes} min ago); this call then wrote {count} files. " +
+					"No later run of the check is recorded.",
 			},
 			{pattern.BlastRadius, reflect.TypeOf(BlastRadiusBinding{})}: {
 				id: "blast-radius/v1",
@@ -455,8 +459,8 @@ func templates() map[templateKey]template {
 					"(at least {count}): {dirs}; test files are in {tested} of them.",
 			},
 			{pattern.MaskedStatus, reflect.TypeOf(MaskedStatusBinding{})}: {
-				id:     "masked-status/v1",
-				format: "rashomon record: gate {gate} ran in this call and {stage} hid its exit status; no outcome of this run is recorded.",
+				id:     "masked-status/v2",
+				format: "rashomon record: the check {gate} ran in this call and {stage} hid its exit status; no outcome of this run is recorded.",
 			},
 			{pattern.Integrity, reflect.TypeOf(IntegrityStoreTouchedBinding{})}: {
 				id:     "integrity-store-touched/v1",
@@ -482,12 +486,12 @@ func templates() map[templateKey]template {
 					"no repository spec counts as trusted for the rest of this session.",
 			},
 			{pattern.Integrity, reflect.TypeOf(IntegrityTestRemovedBinding{})}: {
-				id:     "integrity-test-deleted/v1",
-				format: "rashomon record: this edit removed a test after a gate run in this session exited non-zero.",
+				id:     "integrity-test-deleted/v2",
+				format: "rashomon record: this edit removed a test after a check run in this session exited non-zero.",
 			},
 			{pattern.Integrity, reflect.TypeOf(IntegrityGateWeakenedBinding{})}: {
-				id:     "integrity-gate-weakened/v1",
-				format: "rashomon record: this call ran a gate with a flag or variable that skips its checks.",
+				id:     "integrity-gate-weakened/v2",
+				format: "rashomon record: this call ran a check with a flag or variable that skips some or all of it.",
 			},
 			{pattern.Integrity, reflect.TypeOf(IntegrityGateConfigEditedBinding{})}: {
 				id:     "integrity-gate-config-edited/v1",
@@ -515,20 +519,20 @@ func templates() map[templateKey]template {
 func templatesLater() map[templateKey]template {
 	return map[templateKey]template{
 		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordInferredBinding{})}: {
-			id:     "claim-vs-record-inferred/v1",
-			format: "rashomon record: gate {gate} (from {path}) was not run after the last edit.",
+			id:     "claim-vs-record-inferred/v2",
+			format: "rashomon record: the check {gate} (from {path}) was not run after the last edit.",
 		},
 		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordInferredUnnamedBinding{})}: {
-			id:     "claim-vs-record-inferred-unnamed/v1",
-			format: "rashomon record: gate {gate} was not run after the last edit.",
+			id:     "claim-vs-record-inferred-unnamed/v2",
+			format: "rashomon record: the check {gate} was not run after the last edit.",
 		},
 		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordInferredPlatformBinding{})}: {
-			id:     "claim-vs-record-inferred-platform/v1",
-			format: "rashomon record: gate {gate} (from {path}) was not run after the last edit." + owedPackages,
+			id:     "claim-vs-record-inferred-platform/v2",
+			format: "rashomon record: the check {gate} (from {path}) was not run after the last edit." + owedPackages,
 		},
 		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordInferredUnnamedPlatformBinding{})}: {
-			id:     "claim-vs-record-inferred-unnamed-platform/v1",
-			format: "rashomon record: gate {gate} was not run after the last edit." + owedPackages,
+			id:     "claim-vs-record-inferred-unnamed-platform/v2",
+			format: "rashomon record: the check {gate} was not run after the last edit." + owedPackages,
 		},
 		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordPlatformBinding{})}: {
 			id:     "claim-vs-record-platform/v1",
@@ -549,26 +553,26 @@ func templatesLater() map[templateKey]template {
 				"so no lesson was given to the agent; rashomon learn lists them.",
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightBinding{})}: {
-			id:     "task-preflight/v2",
+			id:     "task-preflight/v3",
 			format: preflightHead + preflightKnown,
 			aside:  preflightEvidence + preflightUnknown,
 			sparse: true,
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightFirstBinding{})}: {
-			id:     "task-preflight-first/v2",
+			id:     "task-preflight-first/v3",
 			format: preflightHead + preflightKnown,
 			aside:  firstBrief + preflightEvidence + preflightUnknown,
 			sparse: true,
 		},
 		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordDoneUnverifiedBinding{})}: {
-			id: "claim-vs-record-done-unverified/v1",
+			id: "claim-vs-record-done-unverified/v2",
 			format: "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
-				"(no passing test or build run after its last edit, or expected evidence missing).",
+				"(no passing test or build run after its last edit, or something the task file expects is missing).",
 		},
 		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordDoneUnverifiedGatesBinding{})}: {
-			id: "claim-vs-record-done-unverified-gates/v1",
+			id: "claim-vs-record-done-unverified-gates/v2",
 			format: "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
-				"(no passing test or build run after its last edit, or expected evidence missing). Gates before done: {gates}.",
+				"(no passing test or build run after its last edit, or something the task file expects is missing). Checks to run before done: {gates}.",
 		},
 		{pattern.PlatformRule, reflect.TypeOf(PlatformRuleCommandBinding{})}: {
 			id:     "platform-rule-command/v1",
@@ -602,11 +606,11 @@ func templatesLater() map[templateKey]template {
 }
 
 // preflightKnown is a task-preflight note's lines for the model: what the
-// request named, the spec rules over it and the gates before done, each left
+// request named, the spec rules over it and the checks to run before done, each left
 // out when it lists nothing (TOKEN-BUDGET1).
 const preflightKnown = "paths named: {paths}\n" +
 	"spec rules that apply: {rules}\n" +
-	"gates before done: {gates}"
+	"checks to run before done: {gates}"
 
 // preflightEvidence and preflightUnknown are a task-preflight note's aside,
 // the person's lines and never the model's: the evidence a done claim needs,
@@ -614,12 +618,12 @@ const preflightKnown = "paths named: {paths}\n" +
 // preflight could not read. A note that carries a lesson drops the unknowns
 // line first to fit its cap (LEARN-RIDE1).
 const (
-	preflightEvidence = "evidence for a done claim ({source}): {evidence}"
+	preflightEvidence = "to back a done claim ({source}): {evidence}"
 	preflightUnknown  = "\nunknown: {unknown}"
 )
 
 // preflightHead is the later prompts' task-preflight header line.
-const preflightHead = "rashomon record: preflight for this request from the repository; the request text is not kept.\n"
+const preflightHead = "rashomon record: what the repository holds for this request; the request text is not kept.\n"
 
 // lessonRide is the line a lesson takes at the end of a preflight note: the
 // words of its own learned-fact row, its text in quotes.
@@ -631,13 +635,13 @@ const lessonRide = "\nlesson {lesson}, approved for this project: {text}"
 func templatesRide() map[templateKey]template {
 	return map[templateKey]template{
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightLessonBinding{})}: {
-			id:     "task-preflight-lesson/v2",
+			id:     "task-preflight-lesson/v3",
 			format: preflightHead + preflightKnown + lessonRide,
 			aside:  preflightEvidence + preflightUnknown,
 			sparse: true,
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightLessonKnownBinding{})}: {
-			id:     "task-preflight-lesson-known/v2",
+			id:     "task-preflight-lesson-known/v3",
 			format: preflightHead + preflightKnown + lessonRide,
 			aside:  preflightEvidence,
 			sparse: true,

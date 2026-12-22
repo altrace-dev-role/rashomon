@@ -9,8 +9,8 @@ import (
 
 // The lines these tests read in what the agent is sent.
 const (
-	inferredGoLine     = "\ngates before done: 'go test' (inferred)"
-	inferredPytestLine = "\ngates before done: 'pytest' (inferred)"
+	inferredGoLine     = "\nchecks to run before done: 'go test' (inferred)"
+	inferredPytestLine = "\nchecks to run before done: 'pytest' (inferred)"
 	toldTheAgent       = "rashomon told the agent"
 )
 
@@ -123,7 +123,7 @@ func TestInferredGate_ACommandInAnotherDirectoryStaysThePersons(t *testing.T) {
 		"go.mod":   inferredGoMod, "add.go": inferredGoFile,
 	})
 	out := e.prompt("s1", "p1", "fix the overflow in add.go")
-	if out.context != "" || strings.Contains(out.system, "gates before done") || strings.Contains(out.system, toldTheAgent) {
+	if out.context != "" || strings.Contains(out.system, "checks to run before done") || strings.Contains(out.system, toldTheAgent) {
 		t.Errorf("context %q, system %q; want nothing sent to the agent and no gates line", out.context, out.system)
 	}
 }
@@ -135,7 +135,7 @@ func TestInferredGate_ATrustedSpecsTestGateWins(t *testing.T) {
 	e, project := inferredRepo(t, map[string]string{"go.mod": inferredGoMod, "add.go": inferredGoFile})
 	cfBindSpecText(t, e.root, project, rv1Spec(rv1Gate))
 	out := e.prompt("s1", "p1", "fix the overflow in add.go")
-	if !strings.HasSuffix(out.context, "\ngates before done: 'go test' (trusted)") || strings.Contains(out.context+out.system, "(inferred)") {
+	if !strings.HasSuffix(out.context, "\nchecks to run before done: 'go test' (trusted)") || strings.Contains(out.context+out.system, "(inferred)") {
 		t.Errorf("the agent was sent %q, want the spec's gate alone, trusted", out.context)
 	}
 }
@@ -150,7 +150,7 @@ func TestInferredGate_ListedOnceASession(t *testing.T) {
 	}
 	e.call("s1", "p1", "tu1")
 	out := e.prompt("s1", "p2", "now look at sub.go")
-	if out.context != "" || strings.Contains(out.system, "gates before done") {
+	if out.context != "" || strings.Contains(out.system, "checks to run before done") {
 		t.Errorf("context %q, system %q; want nothing sent and no gates line the second time", out.context, out.system)
 	}
 }
@@ -184,7 +184,7 @@ func TestDoneNote_NamesTheGate(t *testing.T) {
 	e.vrFinishTurn("s1", "p1", "tu1", filepath.Join(project, "add.go"))
 	out := e.prompt("s1", "p2", "thanks")
 	want := "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
-		"(no passing test or build run after its last edit, or expected evidence missing). Gates before done: 'go test' (inferred)."
+		"(no passing test or build run after its last edit, or something the task file expects is missing). Checks to run before done: 'go test' (inferred)."
 	if out.context != want {
 		t.Errorf("the agent was sent\n%q\nwant\n%q", out.context, want)
 	}

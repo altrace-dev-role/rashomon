@@ -33,8 +33,8 @@ const pw1b3Line = "symbols named: 'CountRows' declared in 'a', direct callers 2 
 
 // pw1b3GateOnly is the note a prompt in pw1b3Files gets where no symbol is
 // proven: the inferred test command, and no path or symbol.
-const pw1b3GateOnly = "rashomon record: preflight for this request from the repository; the request text is not kept.\n" +
-	"gates before done: 'go test' (inferred)"
+const pw1b3GateOnly = "rashomon record: what the repository holds for this request; the request text is not kept.\n" +
+	"checks to run before done: 'go test' (inferred)"
 
 // TestPW1b3_APromptNamingASymbolGivesItsPackageAndDirectCallers: after a
 // sync, a prompt naming CountRows gives the model its package and its two
@@ -112,7 +112,7 @@ func TestPW1b3_TheNextPromptGivesTheModelTheOwedPackages(t *testing.T) {
 		stop string // what the Stop says, "" for no platform line
 		want string // the note's text, "" for none; a prefix with a gate
 	}{
-		{"with the gate's note", "", false, "platform: go test ./a/... not run since the edit", "rashomon record: gate "},
+		{"with the gate's note", "", false, "platform: go test ./a/... not run since the edit", "rashomon record: the check "},
 		{"alone", "go test ./a", true, "rashomon: 1 recorded failure.", "rashomon record: " + owed},
 		{"tested after the edit", "go test ./a/...", false, "", ""},
 	} {

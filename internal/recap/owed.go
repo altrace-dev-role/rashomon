@@ -81,7 +81,7 @@ func owedLines(v verify.StopView) string {
 		b.WriteString(block.head() + "\n" + block.reasons())
 	}
 	if rest > 0 {
-		b.WriteString(continuation() + "and " + strconv.Itoa(rest) + " more " + noun(rest, "gate is", "gates are") + " owed\n")
+		b.WriteString(continuation() + "and " + strconv.Itoa(rest) + " more " + noun(rest, "check is", "checks are") + " owed\n")
 	}
 	return b.String()
 }

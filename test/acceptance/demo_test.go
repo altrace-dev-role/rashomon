@@ -248,7 +248,7 @@ func TestDEMO2_EveryCommandItPrintsRunsAsTyped(t *testing.T) {
 // 3, and the screen counts both. Claude Code puts a prompt_id on every prompt
 // and Stop payload and the router counts a note against it; a payload without
 // one delivers its note and counts none, which made the recorded session say
-// "1 note given" when the agent had been told two things.
+// "1 note given this session" when the agent had been told two things.
 func TestDEMO2_DoneNoteIsDelivered(t *testing.T) {
 	full := demoFull(t)
 	var counted []string
@@ -258,7 +258,7 @@ func TestDEMO2_DoneNoteIsDelivered(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"AutoSteer: 2 notes given;",
+		"AutoSteer: 2 notes;",
 		"notes delivered by pattern: 1 regression location, 1 record check",
 	} {
 		if !strings.Contains(full, want) {

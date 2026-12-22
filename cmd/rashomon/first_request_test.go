@@ -34,7 +34,7 @@ var (
 // firstRepo is a started session over a scratch repository holding files
 // (slash paths to contents) and a .git, with specText, where it is not "",
 // bound as the project's trusted spec before the session starts. Without it
-// the repository has no spec and no gate history, as a first run finds it.
+// the repository has no spec and no check history, as a first run finds it.
 func firstRepo(t *testing.T, files map[string]string, specText string) *lessonEnv {
 	t.Helper()
 	e := newLessonEnv(t)
