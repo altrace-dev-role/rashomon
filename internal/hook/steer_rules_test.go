@@ -9,19 +9,22 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-dev-role/rashomon/internal/steer/render"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
 // Spec rules as a repository file declares them: no-force forbids a forced
 // git push, frozen-migrations protects db/migrations in every mode, and
-// no-go-test forbids go test outright.
+// no-go-test forbids go test outright. The two lines an untrusted rule prints
+// are flags, so each opens with the header that says the agent was not sent it
+// (A5).
 const (
 	srNoForce   = `{"id": "no-force", "kind": "forbid_command", "command": {"argv": ["git", "push"], "flags": ["--force", "-f"]}, "why": "history is shared", "hard_control": "branch protection"}`
 	srFrozen    = `{"id": "frozen-migrations", "kind": "protect_path", "paths": ["db/migrations/**"], "why": "applied migrations are immutable", "hard_control": "CODEOWNERS"}`
 	srNoGoTest  = `{"id": "no-go-test", "kind": "forbid_command", "command": {"argv": ["go", "test"]}, "why": "w", "hard_control": "h"}`
-	srForceLine = "rashomon record: this 'git' call matched spec rule no-force."
-	srPathLine  = "rashomon record: this call wrote 'db/migrations/001.sql', which spec rule frozen-migrations protects."
+	srForceLine = render.AsidePrefix + "rashomon record: this 'git' call matched spec rule no-force."
+	srPathLine  = render.AsidePrefix + "rashomon record: this call wrote 'db/migrations/001.sql', which spec rule frozen-migrations protects."
 )
 
 // srSpec is a spec of rules, one JSON object each.

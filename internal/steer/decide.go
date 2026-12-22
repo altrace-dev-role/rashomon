@@ -170,12 +170,55 @@ func noteTexts(text, aside string, briefing bool) (model, user string, refused *
 // flagText is a flag's user text: the rendered text itself, never the
 // mirror wrapper, which says the agent was told (card 2.2 R7, D50), with
 // the message's aside after it; over the cap it is withheld (output_gate).
-func flagText(text, aside string) (user string, refused *SuppressedBy) {
-	user = withAside(text, aside)
+//
+// Every line a person sees from a flag opens with render.AsidePrefix, the
+// words that say the agent was not sent it, so a flag's text line can no
+// longer pass for a delivered note's (A5). When a clamp made the flag, by
+// names it and its clause follows the header on the text line, or on the
+// aside's when the flag has no text. The header goes on the text's first
+// line only, as the mirror's wrapper does for a briefing; the aside keeps
+// its own. A flag with no text and no aside has no line, and no header.
+func flagText(text, aside string, by *SuppressedBy) (user string, refused *SuppressedBy) {
+	head := render.AsidePrefix + clampClause(by)
+	switch {
+	case text == "" && aside == "":
+		return "", nil
+	case text == "":
+		user = head + aside
+	case aside == "":
+		user = head + text
+	default:
+		user = head + text + "\n" + render.AsidePrefix + aside
+	}
 	if len(user) > store.MaxSteerTextBytes {
 		return "", reason(SuppressedByOutputGate)
 	}
 	return user, nil
+}
+
+// clampClause is the words after a flag's header that say which clamp made
+// it a flag, each ending in a period and one space so the note's own words
+// follow; "" for no clamp and for a reason that is none of the five clamps
+// (clampReason's), which prints the header alone. A switch in a function
+// rather than a table: a package-level map is built at init by every hook
+// call, and the hook binary has little init room left (RES-2).
+func clampClause(by *SuppressedBy) string {
+	if by == nil {
+		return ""
+	}
+	switch *by {
+	case SuppressedByConfigUnreadable:
+		return "config.json did not read, so notes are off. "
+	case SuppressedBySteerOff:
+		return "notes to the agent are off. "
+	case SuppressedByConsentMissing:
+		return "notes were not agreed to on this build's consent screen. "
+	case SuppressedByBudgetPrompt:
+		return "this event came with no prompt id. "
+	case SuppressedByStopHookActive:
+		return "a stop hook is already continuing this turn. "
+	}
+	return ""
 }
 
 // withAside is user with a message's aside, the lines the model is never
@@ -213,7 +256,7 @@ func (p *plan) recordTexts() {
 	if p.level == LevelNudge {
 		p.recModel, p.recUser, refused = noteTexts(p.f.Record.Text(), p.f.Record.Aside(), briefing(p.f.Pattern))
 	} else {
-		p.recUser, refused = flagText(p.f.Record.Text(), p.f.Record.Aside())
+		p.recUser, refused = flagText(p.f.Record.Text(), p.f.Record.Aside(), p.by)
 	}
 	if refused != nil {
 		p.suppress(*refused)
@@ -348,7 +391,7 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 			if p.level == LevelNudge {
 				p.model, p.user, refused = noteTexts(f.Message.Text(), f.Message.Aside(), briefing(f.Pattern))
 			} else {
-				p.user, refused = flagText(f.Message.Text(), f.Message.Aside())
+				p.user, refused = flagText(f.Message.Text(), f.Message.Aside(), p.by)
 			}
 			if refused != nil {
 				p.suppress(*refused)

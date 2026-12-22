@@ -414,6 +414,22 @@ func TestSTC1e2_UnverifiedChannelNamesBothCauses(t *testing.T) {
 	}
 }
 
+// TestSTC1e3_BudgetPromptNamesTheMissingPromptID: budget_prompt is logged only
+// for an event that came with no prompt id, where a missing budget counts as
+// spent; a prompt that used its notes up is budget_window. The flag a person
+// was shown for it says the first, and not that the prompt had its notes (A5).
+func TestSTC1e3_BudgetPromptNamesTheMissingPromptID(t *testing.T) {
+	for _, state := range []steer.LineState{steer.LineStateDelivered, steer.LineStateSuppressed} {
+		got := meaning(steerRow{State: string(state), SuppressedBy: string(steer.SuppressedByBudgetPrompt)})
+		if !strings.HasSuffix(got, ", because the event came with no prompt id") {
+			t.Errorf("a %s budget_prompt row reads %q, want it to end with the missing prompt id", state, got)
+		}
+		if strings.Contains(got, "three notes") {
+			t.Errorf("a %s budget_prompt row reads %q, which says the prompt had its notes", state, got)
+		}
+	}
+}
+
 func TestSTC1k_ReadVerbsWriteNothing(t *testing.T) {
 	st, _ := stcStore(t)
 	stcAppend(t, st, stcFixture...)
