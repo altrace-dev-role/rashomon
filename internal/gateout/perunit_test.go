@@ -13,6 +13,7 @@ func TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit(t *testing.T) {
 		"go": true, "cargo": true,
 		"jest": false, "vitest": false, "pytest": false,
 		"make": false, "npm": false, "yarn": false, "pnpm": false, "tox": false, "nox": false,
+		"unittest": false, "node": false,
 	}
 	for _, row := range tables() {
 		w, named := want[row.program]
@@ -24,7 +25,7 @@ func TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit(t *testing.T) {
 			t.Errorf("PerUnit(%q) = %v, want %v", row.program, got, w)
 		}
 	}
-	for _, program := range []string{"", "unittest", "python3", "mvn", "node", "Go"} {
+	for _, program := range []string{"", "python3", "mvn", "Go"} {
 		if PerUnit(program) {
 			t.Errorf("PerUnit(%q) = true, want false for a program no row names", program)
 		}

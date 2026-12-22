@@ -146,8 +146,12 @@ const (
 // the window holds the last package's or target's lines, so "no test files" in
 // it is one unit's and the run stays masked where before it read as ran no
 // test; a `tee` or a bare `cat` still reads it, and a record written under 24
-// or earlier is read as it was; no table and no corpus a pin below holds
-// changes, so version 25 repeats each digest of version 23 --
+// or earlier is read as it was; version 25 also adds node's test runner and
+// unittest to gateout's table, each read by its own count or verdict lines,
+// so a run of either that ran no test reads as an empty run where before no
+// row named it; that table's pin is the one that moves (gateout's tablePins),
+// and no other table and no corpus a pin below holds changes, so version 25
+// repeats each other digest of version 23 --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
