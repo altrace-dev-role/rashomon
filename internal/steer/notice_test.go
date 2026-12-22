@@ -15,7 +15,7 @@ var below = Client{Version: "2.1.279", Source: VersionSourceEnv, MirrorInBand: t
 
 // belowNotice is channelNotice's text for below on PostToolUse.
 const belowNotice = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.279, PostToolUse; " +
-	"delivery verified from 2.1.280): this version is older. Shown once per session."
+	"notes confirmed to reach the agent from 2.1.280): this version is older. Shown once per session."
 
 // TestVG1g_TheChannelNoticePrintsOncePerSession: the first note of a session
 // that unverified_channel shadows prints one user-only line, the channel
@@ -147,23 +147,23 @@ func TestVG1h_TheNoticeNamesVersionEventFloorAndWhy(t *testing.T) {
 		want    string
 	}{
 		{"below the floor", EventPostToolUse, at("2.1.279"), "cli",
-			"Claude Code 2.1.279, PostToolUse; delivery verified from 2.1.280): this version is older"},
+			"Claude Code 2.1.279, PostToolUse; notes confirmed to reach the agent from 2.1.280): this version is older"},
 		{"an excluded version", EventPostToolUse, at("2.1.300"), "cli",
-			"Claude Code 2.1.300, PostToolUse; delivery verified from 2.1.280): this version failed the delivery check"},
+			"Claude Code 2.1.300, PostToolUse; notes confirmed to reach the agent from 2.1.280): this version failed the delivery check"},
 		{"below the failure floor", EventPostToolUseFailure, at("2.1.280"), "cli",
-			"Claude Code 2.1.280, PostToolUseFailure; delivery verified from 2.1.304): this version is older"},
+			"Claude Code 2.1.280, PostToolUseFailure; notes confirmed to reach the agent from 2.1.304): this version is older"},
 		{"a closed event", EventSessionStart, at("2.1.314"), "cli",
-			"Claude Code 2.1.314, SessionStart; delivery verified on no version yet): notes on this event wait for a release that passes the delivery check"},
+			"Claude Code 2.1.314, SessionStart; notes confirmed to reach the agent on no version yet): notes on this event wait for a release that passes the delivery check"},
 		{"claude -p", EventPostToolUse, Client{Version: "2.1.314", Source: VersionSourceEnv}, "sdk",
-			"Claude Code 2.1.314, PostToolUse; delivery verified from 2.1.280): claude -p and SDK sessions receive no notes by design"},
+			"Claude Code 2.1.314, PostToolUse; notes confirmed to reach the agent from 2.1.280): claude -p and SDK sessions receive no notes by design"},
 		{"an unknown surface", EventPostToolUse, Client{Version: "2.1.314", Source: VersionSourceEnv}, "unknown",
-			"Claude Code 2.1.314, PostToolUse; delivery verified from 2.1.280): the session's surface could not be read, and notes go only where the user sees what the agent is told"},
+			"Claude Code 2.1.314, PostToolUse; notes confirmed to reach the agent from 2.1.280): the session's surface could not be read, and notes go only where the user sees what the agent is told"},
 		{"a subagent", EventPostToolUse, Client{Version: "2.1.314", Source: VersionSourceEnv, MirrorInBand: true, Subagent: true}, "cli",
-			"Claude Code 2.1.314, PostToolUse; delivery verified from 2.1.280): notes on a subagent's calls are not sent yet"},
+			"Claude Code 2.1.314, PostToolUse; notes confirmed to reach the agent from 2.1.280): notes on a subagent's calls are not sent yet"},
 		{"no version", EventPostToolUse, at(""), "cli",
-			"Claude Code, version unreadable, PostToolUse; delivery verified from 2.1.280): the version could not be read"},
+			"Claude Code, version unreadable, PostToolUse; notes confirmed to reach the agent from 2.1.280): the version could not be read"},
 		{"a malformed version is not printed", EventPostToolUse, at("2.1.\x1b[31m"), "cli",
-			"Claude Code, version unreadable, PostToolUse; delivery verified from 2.1.280): the version could not be read"},
+			"Claude Code, version unreadable, PostToolUse; notes confirmed to reach the agent from 2.1.280): the version could not be read"},
 	} {
 		if got, want := channelNotice(tc.event, tc.c, tc.surface, table), head+tc.want+tail; got != want {
 			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, want)

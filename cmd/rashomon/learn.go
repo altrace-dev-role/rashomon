@@ -187,8 +187,8 @@ func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
 	}
 	if _, err = fmt.Fprintf(stdout, "imported %d lessons at proposed, skipped %d; "+
 		"an approved lesson is sent with a prompt, at most one per prompt and each lesson once a session: "+
-		"as the last line of that prompt's preflight note when the prompt names a path the lesson names, "+
-		"and otherwise with the next prompt that carries no preflight note; `rashomon learn approve ID` approves one\n", added, skipped); err != nil {
+		"as the last line of that prompt's project note when the prompt names a path the lesson names, "+
+		"and otherwise with the next prompt that carries no project note; `rashomon learn approve ID` approves one\n", added, skipped); err != nil {
 		return err
 	}
 	// Import admits text approval refuses (2,048 bytes in any charset), so

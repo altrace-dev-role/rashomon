@@ -108,8 +108,8 @@ m("LRN-17 the consent screen drops the steering clamp", "internal/disclose/parag
   " If steering is off or you have not agreed to steering notes, it is shown to you and not sent.", "", "TestLRN17k_")
 m("LRN-17 the import line says a lesson reaches the agent with every prompt", C,
   "\"an approved lesson is sent with a prompt, at most one per prompt and each lesson once a session: \"+\n"
-  "\t\t\"as the last line of that prompt's preflight note when the prompt names a path the lesson names, \"+\n"
-  "\t\t\"and otherwise with the next prompt that carries no preflight note; ",
+  "\t\t\"as the last line of that prompt's project note when the prompt names a path the lesson names, \"+\n"
+  "\t\t\"and otherwise with the next prompt that carries no project note; ",
   "\"an approved lesson reaches the agent with your prompt; ", "TestLRN17k_")
 
 # LEARN-DX1 (#156 D2, D3): a stamp-0 approval approves again and the list

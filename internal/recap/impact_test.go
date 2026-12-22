@@ -113,7 +113,7 @@ func TestRP1_ClauseFitsAndDropsDetailNotCounts(t *testing.T) {
 		Findings:  []FindingRef{{State: FindingResolved, ResolvedBy: 41}},
 		Checks:    []CheckRef{{State: verify.ObligationMet}, {State: verify.ObligationMet}},
 	}
-	if got, want := ClauseBody(im), "3 notes given with your prompt; 1 finding, resolved at #41; checks 2 of 2 met"; got != want {
+	if got, want := ClauseBody(im), "3 notes given this session; 1 finding, resolved at #41; checks 2 of 2 met"; got != want {
 		t.Errorf("body %q, want %q", got, want)
 	}
 	if got, want := clause(im), "AutoSteer: 3 notes; 1 finding, resolved at #41; checks 2 of 2 met."; got != want {

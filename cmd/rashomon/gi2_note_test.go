@@ -16,7 +16,7 @@ import (
 func TestGI2n_TheNoteNamesAMultiWordRunner(t *testing.T) {
 	for _, gate := range []string{"python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
 		"uv run pytest", "poetry run pytest", "npm run test", "bundle exec rspec"} {
-		want := "rashomon record: gate '" + gate + "' (from 'pyproject.toml') was not run after the last edit."
+		want := "rashomon record: the check '" + gate + "' (from 'pyproject.toml') was not run after the last edit."
 		f, ok := owedFinding(recap.Owed{Seq: 1, Gate: gate, From: "pyproject.toml"}, 1, nil)
 		if !ok || f.Message.Text() != want {
 			t.Errorf("%s: %q (ok %v), want %q", gate, f.Message.Text(), ok, want)

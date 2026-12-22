@@ -17,7 +17,7 @@ import "github.com/altrace-dev-role/rashomon/internal/store"
 const surfaceSDK = "sdk"
 
 // holdoutNotice is NoticeHoldout's line.
-const holdoutNotice = "rashomon: this session is in the measurement holdout: its notes are built and logged, " +
+const holdoutNotice = "rashomon: this session is a comparison session: notes are built and logged, " +
 	"not sent to the agent. Shown once per session."
 
 // marker is the store's marker file for n.
@@ -82,9 +82,9 @@ func channelNotice(event Event, c Client, surface string, table map[channelKey]c
 	if !digitRuns(c.Version, '.') {
 		version = "Claude Code, version unreadable"
 	}
-	floor := "delivery verified from " + b.floor
+	floor := "notes confirmed to reach the agent from " + b.floor
 	if b.floor == "" {
-		floor = "delivery verified on no version yet"
+		floor = "notes confirmed to reach the agent on no version yet"
 	}
 	var why string
 	switch shutBy(outputKeys()[e], e, c, table) {

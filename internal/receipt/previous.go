@@ -348,16 +348,16 @@ func reason(p Last) string {
 	case p.RecordGreen:
 		return "record green"
 	case p.NotGreen > 0:
-		s := fmt.Sprintf("%d gates not green", p.NotGreen)
+		s := fmt.Sprintf("%d checks not green", p.NotGreen)
 		if p.NotGreen == 1 {
-			s = "1 gate not green"
+			s = "1 check not green"
 		}
 		if p.NotGreenAtLeast {
 			s = "at least " + s
 		}
 		return s
 	case p.NotVerified > 0:
-		// After the gates' count, which speaks of the same rows by gate.
+		// After the checks' count, which speaks of the same rows by check.
 		s := fmt.Sprintf("%d repositories not verified", p.NotVerified)
 		if p.NotVerified == 1 {
 			s = "1 repository not verified"
@@ -369,7 +369,7 @@ func reason(p Last) string {
 	case p.IntegrityUnresolved:
 		return "integrity unresolved"
 	case p.NoRequired:
-		return "no required gate"
+		return "no required check"
 	}
 	return "not green"
 }

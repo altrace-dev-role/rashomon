@@ -142,6 +142,9 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 	v := verify.EvaluateStop(run, idx, sp, pt, now, in)
 	v.Unbound = unboundSpecs(run, &v.Snap, sp, st.Root(), seq)
 	v.Untrusted = untrustedGates(run, sp, st.Root(), seq)
+	if len(v.Unbound) > 0 || len(v.Untrusted) > 0 {
+		v.TrustCmd = trustCommandWord() // read only where a line names the command
+	}
 	// The steer lines are already read; no ledger opens at Stop (learn.Open
 	// can write), so the lessons are not read here.
 	impact := recap.ImpactOf(v, lines, nil)

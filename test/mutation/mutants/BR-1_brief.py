@@ -31,7 +31,7 @@ m("BR-1 a settings install made from the plugin's binary is pointed at the plugi
   '\tif installArg(args) != "" {\n\t\treturn false\n\t}\n\tpresent, err := install.PluginFires(install.EventSessionStart)\n',
   "\tpresent, err := install.PluginFires(install.EventSessionStart)\n", "TestBR1i_")
 m("BR-1 an unsigned bindings file is not named", B,
-  "\tif f, ok := trustFact(storeRoot, sp); ok {\n\t\tb.Facts = append(b.Facts, f)\n\t}\n", "", "TestBR1k_")
+  "\tif f, ok := trustFact(storeRoot, sp); ok {\n\t\tb.Facts[len(b.Facts)-1].Next = \"\" // the trust line below carries the command\n\t\tb.Facts = append(b.Facts, f)\n\t}\n", "", "TestBR1k_")
 m("BR-1 any bindings read error reads unsigned", B,
   "!errors.Is(err, spec.ErrBindingsUnsigned) {", "err == nil {", "TestBR1k_")
 IMPORTS["BR-1 any bindings read error reads unsigned"] = (B, '\t"errors"\n', "")

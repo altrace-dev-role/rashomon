@@ -17,7 +17,7 @@ import (
 // the pipe's row text for them, or give a row an exit slot.
 func TestT88_InterruptedRowsSayTheCallWasInterrupted(t *testing.T) {
 	paths := slot.NewPathList([]slot.Path{"internal/a.go"}, 0)
-	const lead = "rashomon record: gate 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run, which was interrupted. "
+	const lead = "rashomon record: the check 'go' passed earlier in this session (6 min ago) and its output reports a failure on this run, which was interrupted. "
 	for _, c := range []struct {
 		name    string
 		binding any
@@ -27,11 +27,11 @@ func TestT88_InterruptedRowsSayTheCallWasInterrupted(t *testing.T) {
 	}{
 		{"regression with paths",
 			RegressionLocationInterruptedBinding{Gate: "go", Minutes: 6, Paths: paths},
-			"regression-location-interrupted/v1", []string{"gate", "minutes", "paths"},
+			"regression-location-interrupted/v2", []string{"gate", "minutes", "paths"},
 			lead + "Files written between the two runs: 'internal/a.go'."},
 		{"regression degraded",
 			RegressionLocationInterruptedDegradedBinding{Gate: "go", Minutes: 6, Count: 2},
-			"regression-location-interrupted-degraded/v1", []string{"gate", "minutes", "count"},
+			"regression-location-interrupted-degraded/v2", []string{"gate", "minutes", "count"},
 			lead + "2 file writes were recorded between the two runs."},
 	} {
 		m, err := New(pattern.RegressionLocation, c.binding)

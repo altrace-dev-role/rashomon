@@ -19,7 +19,7 @@ import (
 // at the act it was said nowhere.
 
 // maMaskedVet is the note call 3060 raises at its post.
-const maMaskedVet = "rashomon record: gate 'go vet' ran in this call and the pipe to head hid its exit status; " +
+const maMaskedVet = "rashomon record: the check 'go vet' ran in this call and the pipe to head hid its exit status; " +
 	"no outcome of this run is recorded."
 
 // maCall3060 is call 3060's command with its cd pointed at dir.

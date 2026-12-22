@@ -8,16 +8,16 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 )
 
-// nhrClause is the clause that ends every line listing the gates before done,
-// held here as a literal and not as the production constant: a change to the
-// words the agent reads must fail this test, not follow the code silently.
+// nhrClause is the clause that ends every line listing the checks to run before
+// done, held here as a literal and not as the production constant: a change to
+// the words the agent reads must fail this test, not follow the code silently.
 const nhrClause = "; a pipe without pipefail, a later command in the same call, or another way of running the same tests can hide the result"
 
 // nhrGatesPrefix opens the one line of a task-preflight note that lists gates.
-const nhrGatesPrefix = "gates before done: "
+const nhrGatesPrefix = "checks to run before done: "
 
-// nhrRow is one template row whose text lists the gates before done, built
-// from the same gates whatever its other slots hold.
+// nhrRow is one template row whose text lists the checks to run before done,
+// built from the same gates whatever its other slots hold.
 type nhrRow struct {
 	pat   pattern.ID
 	id    string
@@ -42,34 +42,34 @@ func nhrPreflightRows() []nhrRow {
 
 	tp := pattern.TaskPreflight
 	return []nhrRow{
-		{tp, "task-preflight/v3", func(g slot.GateRefs) any {
+		{tp, "task-preflight/v4", func(g slot.GateRefs) any {
 			return TaskPreflightBinding{Paths: paths, Rules: rules, Gates: g, Source: source, Evidence: evidence, Unknown: unknown}
 		}},
-		{tp, "task-preflight-first/v3", func(g slot.GateRefs) any {
+		{tp, "task-preflight-first/v4", func(g slot.GateRefs) any {
 			return TaskPreflightFirstBinding{Instructions: instructions, Manifests: manifests, GoDirs: 3,
 				Paths: paths, Rules: rules, Gates: g, Source: source, Evidence: evidence, Unknown: unknown}
 		}},
-		{tp, "task-preflight-lesson/v3", func(g slot.GateRefs) any {
+		{tp, "task-preflight-lesson/v4", func(g slot.GateRefs) any {
 			return TaskPreflightLessonBinding{Paths: paths, Rules: rules, Gates: g, Source: source, Evidence: evidence,
 				Unknown: unknown, Lesson: lesson, Text: text}
 		}},
-		{tp, "task-preflight-lesson-known/v3", func(g slot.GateRefs) any {
+		{tp, "task-preflight-lesson-known/v4", func(g slot.GateRefs) any {
 			return TaskPreflightLessonKnownBinding{Paths: paths, Rules: rules, Gates: g, Source: source, Evidence: evidence,
 				Lesson: lesson, Text: text}
 		}},
-		{tp, "task-preflight-symbols/v3", func(g slot.GateRefs) any {
+		{tp, "task-preflight-symbols/v4", func(g slot.GateRefs) any {
 			return TaskPreflightSymbolsBinding{Paths: paths, Rules: rules, Gates: g, Source: source, Evidence: evidence,
 				Symbols: symbols, Unknown: unknown}
 		}},
-		{tp, "task-preflight-symbols-known/v3", func(g slot.GateRefs) any {
+		{tp, "task-preflight-symbols-known/v4", func(g slot.GateRefs) any {
 			return TaskPreflightSymbolsKnownBinding{Paths: paths, Rules: rules, Gates: g, Source: source, Evidence: evidence,
 				Symbols: symbols}
 		}},
-		{tp, "task-preflight-symbols-lesson/v3", func(g slot.GateRefs) any {
+		{tp, "task-preflight-symbols-lesson/v4", func(g slot.GateRefs) any {
 			return TaskPreflightSymbolsLessonBinding{Paths: paths, Rules: rules, Gates: g, Source: source, Evidence: evidence,
 				Symbols: symbols, Lesson: lesson, Text: text}
 		}},
-		{tp, "task-preflight-first-symbols/v3", func(g slot.GateRefs) any {
+		{tp, "task-preflight-first-symbols/v4", func(g slot.GateRefs) any {
 			return TaskPreflightFirstSymbolsBinding{Instructions: instructions, Manifests: manifests, GoDirs: 3,
 				Paths: paths, Rules: rules, Gates: g, Source: source, Evidence: evidence, Symbols: symbols}
 		}},
@@ -162,7 +162,7 @@ func TestNHR1_ANoteThatListsNoGateLeavesTheClauseOut(t *testing.T) {
 				if err != nil {
 					t.Fatalf("New: %v", err)
 				}
-				if all := m.Text() + "\n" + m.Aside(); strings.Contains(all, "pipefail") || strings.Contains(all, "gates before done") {
+				if all := m.Text() + "\n" + m.Aside(); strings.Contains(all, "pipefail") || strings.Contains(all, "checks to run before done") {
 					t.Errorf("a note that lists no gate holds the gates line or the clause: %q, aside %q", m.Text(), m.Aside())
 				}
 			})
@@ -171,12 +171,12 @@ func TestNHR1_ANoteThatListsNoGateLeavesTheClauseOut(t *testing.T) {
 }
 
 // TestNHR1_TheDoneNoteEndsItsGatesSentenceWithTheClause: the done note that
-// names the gates before done ends that sentence with the same clause, before
+// names the checks to run before done ends that sentence with the same clause, before
 // its full stop, and the done note that names no gate carries no clause. The
 // two are separate rows, so a gate is what chooses the clause.
 func TestNHR1_TheDoneNoteEndsItsGatesSentenceWithTheClause(t *testing.T) {
 	const opening = "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
-		"(no passing test or build run after its last edit, or expected evidence missing)."
+		"(no passing test or build run after its last edit, or something the task file expects is missing)."
 
 	m, err := New(pattern.ClaimVsRecord, ClaimVsRecordDoneUnverifiedGatesBinding{
 		Gates: slot.NewGateRefs([]slot.GateRef{nhrGate()}, 0, 2),
@@ -184,11 +184,11 @@ func TestNHR1_TheDoneNoteEndsItsGatesSentenceWithTheClause(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New, with a gate: %v", err)
 	}
-	if want := opening + " Gates before done: 'go test' (builtin); 2 learned from earlier sessions" + nhrClause + "."; m.Text() != want {
+	if want := opening + " Checks to run before done: 'go test' (builtin); 2 learned from earlier sessions" + nhrClause + "."; m.Text() != want {
 		t.Errorf("done note with a gate =\n%q\nwant\n%q", m.Text(), want)
 	}
-	if m.Template() != "claim-vs-record-done-unverified-gates/v2" {
-		t.Errorf("Template() = %q, want claim-vs-record-done-unverified-gates/v2", m.Template())
+	if m.Template() != "claim-vs-record-done-unverified-gates/v3" {
+		t.Errorf("Template() = %q, want claim-vs-record-done-unverified-gates/v3", m.Template())
 	}
 
 	m, err = New(pattern.ClaimVsRecord, ClaimVsRecordDoneUnverifiedBinding{})
@@ -198,7 +198,7 @@ func TestNHR1_TheDoneNoteEndsItsGatesSentenceWithTheClause(t *testing.T) {
 	if m.Text() != opening || strings.Contains(m.Text(), "pipefail") {
 		t.Errorf("done note with no gate = %q, want the opening alone: %q", m.Text(), opening)
 	}
-	if m.Template() != "claim-vs-record-done-unverified/v1" {
-		t.Errorf("Template() = %q, want claim-vs-record-done-unverified/v1", m.Template())
+	if m.Template() != "claim-vs-record-done-unverified/v2" {
+		t.Errorf("Template() = %q, want claim-vs-record-done-unverified/v2", m.Template())
 	}
 }

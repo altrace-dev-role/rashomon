@@ -27,24 +27,24 @@ func TestMO1_ProvenanceRowsSayTheOutcomeWasReadFromOutput(t *testing.T) {
 	}{
 		{"regression with paths", pattern.RegressionLocation,
 			RegressionLocationOutputBinding{Gate: "pytest", Minutes: 6, Paths: paths},
-			"regression-location-output/v1", []string{"gate", "minutes", "paths"},
-			"rashomon record: gate 'pytest' passed earlier in this session (6 min ago) and its output reports a failure on this run " +
+			"regression-location-output/v2", []string{"gate", "minutes", "paths"},
+			"rashomon record: the check 'pytest' passed earlier in this session (6 min ago) and its output reports a failure on this run " +
 				"(read from its output; the pipe hid the exit status). Files written between the two runs: 'internal/a.py'."},
 		{"regression degraded", pattern.RegressionLocation,
 			RegressionLocationOutputDegradedBinding{Gate: "pytest", Minutes: 6, Count: 2},
-			"regression-location-output-degraded/v1", []string{"gate", "minutes", "count"},
-			"rashomon record: gate 'pytest' passed earlier in this session (6 min ago) and its output reports a failure on this run " +
+			"regression-location-output-degraded/v2", []string{"gate", "minutes", "count"},
+			"rashomon record: the check 'pytest' passed earlier in this session (6 min ago) and its output reports a failure on this run " +
 				"(read from its output; the pipe hid the exit status). 2 file writes were recorded between the two runs."},
 		{"stale with paths", pattern.StaleEvidence,
 			StaleEvidenceOutputBinding{Gate: "pytest", Minutes: 1, Paths: paths},
-			"stale-evidence-output/v1", []string{"gate", "minutes", "paths"},
-			"rashomon record: gate 'pytest' passed earlier in this session (1 min ago), read from its output as the pipe hid the exit status; " +
-				"this call then wrote 'internal/a.py'. No later run of the gate is recorded."},
+			"stale-evidence-output/v2", []string{"gate", "minutes", "paths"},
+			"rashomon record: the check 'pytest' passed earlier in this session (1 min ago), read from its output as the pipe hid the exit status; " +
+				"this call then wrote 'internal/a.py'. No later run of the check is recorded."},
 		{"stale degraded", pattern.StaleEvidence,
 			StaleEvidenceOutputDegradedBinding{Gate: "pytest", Minutes: 1, Count: 2},
-			"stale-evidence-output-degraded/v1", []string{"gate", "minutes", "count"},
-			"rashomon record: gate 'pytest' passed earlier in this session (1 min ago), read from its output as the pipe hid the exit status; " +
-				"this call then wrote 2 files. No later run of the gate is recorded."},
+			"stale-evidence-output-degraded/v2", []string{"gate", "minutes", "count"},
+			"rashomon record: the check 'pytest' passed earlier in this session (1 min ago), read from its output as the pipe hid the exit status; " +
+				"this call then wrote 2 files. No later run of the check is recorded."},
 	} {
 		m, err := New(c.pattern, c.binding)
 		if err != nil {

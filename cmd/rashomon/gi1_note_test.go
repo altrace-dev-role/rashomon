@@ -62,7 +62,7 @@ func TestGI1n_TheStopOwesTheNoteForADeclaredOrLearnedCommandLeftUnrun(t *testing
 // alone, or count a superseded line as given.
 func TestGI1n_TheNextPromptGetsItOncePerCheckpoint(t *testing.T) {
 	o := recap.Owed{Seq: 12, Gate: "pytest", From: ".github/workflows/ci.yml"}
-	const want = "rashomon record: gate 'pytest' (from '.github/workflows/ci.yml') was not run after the last edit."
+	const want = "rashomon record: the check 'pytest' (from '.github/workflows/ci.yml') was not run after the last edit."
 	line := func(key, state, by string) []byte {
 		return []byte(`{"pattern":"claim-vs-record","state":"` + state + `","suppressed_by":"` + by + `","key":"` + key + `"}`)
 	}
@@ -99,7 +99,7 @@ func TestGI1n_TheNextPromptGetsItOncePerCheckpoint(t *testing.T) {
 	}
 	refused := o
 	refused.From = "/etc/ci.yml"
-	if f, ok := owedFinding(refused, 14, nil); !ok || f.Message.Text() != "rashomon record: gate 'pytest' was not run after the last edit." {
+	if f, ok := owedFinding(refused, 14, nil); !ok || f.Message.Text() != "rashomon record: the check 'pytest' was not run after the last edit." {
 		t.Errorf("a refused file: %q, ok %v, want the runner's name alone", f.Message.Text(), ok)
 	}
 	for name, c := range map[string]recap.Owed{"no seq": {Gate: "pytest", From: "Makefile"}, "no runner's name": {Seq: 12, From: "Makefile"}} {

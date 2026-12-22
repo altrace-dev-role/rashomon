@@ -60,8 +60,8 @@ func TestRS1_AWrappedRedRaisesRegressionLocation(t *testing.T) {
 		e.wr1DeclaredCall(dir, "toolu_g", "go test ./...", wr1GoPass, "")
 		e.dghCall(dir, "toolu_e", "Edit", dghEdit(dir))
 		text := rs1Text(t, e.wr1DeclaredCall(dir, "toolu_r", "bash scripts/test.sh", wr1GoFail, ""))
-		if !strings.Contains(text, "gate 'go' passed earlier in this session") || !strings.Contains(text, ranInside) || strings.Contains(text, "pipe") {
-			t.Errorf("the red's post printed %q, want gate 'go' and %q, and no pipe", text, ranInside)
+		if !strings.Contains(text, "the check 'go' passed earlier in this session") || !strings.Contains(text, ranInside) || strings.Contains(text, "pipe") {
+			t.Errorf("the red's post printed %q, want the check 'go' and %q, and no pipe", text, ranInside)
 		}
 	})
 	for _, c := range []struct{ name, command, failErr string }{
@@ -106,8 +106,8 @@ func TestRS1_AWrappedGreenRaisesStaleEvidence(t *testing.T) {
 	e.wr1DeclaredCall(dir, "toolu_g", "make test", "go test ./...\n"+wr1GoPass, "")
 	e.backdate("toolu_g", 120_000)
 	text := rs1Text(t, e.dghCall(dir, "toolu_e", "Edit", dghEdit(dir)))
-	const want = "gate 'unit' passed earlier in this session (2 min ago), read from its output as it ran inside another command; " +
-		"this call then wrote 'internal/a.go'. No later run of the gate is recorded."
+	const want = "the check 'unit' passed earlier in this session (2 min ago), read from its output as it ran inside another command; " +
+		"this call then wrote 'internal/a.go'. No later run of the check is recorded."
 	if !strings.Contains(text, want) || strings.Contains(text, "pipe") {
 		t.Errorf("the edit's post printed %q, want %q", text, want)
 	}

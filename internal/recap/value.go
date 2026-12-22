@@ -102,7 +102,7 @@ func unboundLines(v verify.StopView) string {
 			name = s.Text()
 		}
 		b.WriteString(continuation() + name + " was edited after you trusted it, so it\n")
-		b.WriteString(continuation() + "no longer counts; review the edit, then run rashomon spec trust.\n")
+		b.WriteString(trustRun(v, "no longer counts; review the edit, then"))
 	}
 	return b.String()
 }
@@ -113,7 +113,7 @@ func unboundLines(v verify.StopView) string {
 // line below says why (ValueLine, or unboundLines for a spec the session
 // edited after a trust). At most k ids are named; short (fitted's last
 // resort past lineColumns), or an id the line cannot print, reads "the
-// spec's gates" instead.
+// spec's checks" instead.
 func notCounted(v verify.StopView, k int, short bool) string {
 	if len(v.Untrusted) == 0 {
 		return ""
@@ -130,7 +130,7 @@ func notCounted(v verify.StopView, k int, short bool) string {
 			names = append(names, p.Text())
 		}
 	}
-	s := "the spec's gates do not count"
+	s := "the spec's checks do not count"
 	switch {
 	case len(names) == 1:
 		s = names[0] + " does not count"
@@ -149,7 +149,7 @@ func notCounted(v verify.StopView, k int, short bool) string {
 // (EndParts.Untrusted).
 func untrustedLine(v verify.StopView) string {
 	if v.Summary.Row == verify.RowNoGate && untrustedOnly(v) {
-		return continuation() + "The spec is not trusted; review it, then run rashomon spec trust.\n"
+		return trustRun(v, "The spec is not trusted; review it, then")
 	}
 	return ""
 }

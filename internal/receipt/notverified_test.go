@@ -84,7 +84,7 @@ func TestS7_TheLastSessionLineCountsTheRepositoriesNotVerified(t *testing.T) {
 			"2 repositories not verified"},
 		{"the gates' count comes first", s7Line(false, s7Gate("go test", true, "stale", "writes_after_green", 3, 7, ""),
 			`[{"root":"/q","last_write_seq":4,"edited":true}]`, 0, "null", 0),
-			"1 gate not green"},
+			"1 check not green"},
 		{"before integrity", s7Line(false, goGreen, `[{"root":"/q","last_write_seq":4,"edited":true}]`, 0, "null", 1),
 			"1 repository not verified"},
 		{"no_consent adds nothing", s7Line(false, goGreen, `[]`, 0, `"no_consent"`, 0), "not green"},

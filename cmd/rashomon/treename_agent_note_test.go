@@ -37,7 +37,7 @@ func TestTREENAME1d_ASecretShapedIgnoredNameReachesNoAgentNote(t *testing.T) {
 	if !ok {
 		t.Fatal("no finding for the owed note: the row needs a note to the agent")
 	}
-	const text = "rashomon record: gate 'pytest' (from '.github/workflows/ci.yml') was not run after the last edit."
+	const text = "rashomon record: the check 'pytest' (from '.github/workflows/ci.yml') was not run after the last edit."
 	if got := finding.Message.Text(); got != text {
 		t.Errorf("the note's text %q, want %q", got, text)
 	}

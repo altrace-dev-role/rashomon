@@ -47,7 +47,7 @@ func TestOpening_ARequestNamingNothingGetsTheProjectsChecks(t *testing.T) {
 		t.Fatal("no finding")
 	}
 	lines := strings.Split(f.Message.Text(), "\n")
-	if len(lines) != 2 || lines[1] != "gates before done: 'go test' (inferred)"+gatesCaveat {
+	if len(lines) != 2 || lines[1] != "checks to run before done: 'go test' (inferred)"+gatesCaveat {
 		t.Errorf("note = %q, want its header and the checks line alone", f.Message.Text())
 	}
 	if f.MaxLevel != steer.LevelNudge {

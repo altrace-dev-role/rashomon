@@ -35,13 +35,13 @@ type RegressionLocationInterruptedDegradedBinding struct {
 func templatesInterrupted() map[templateKey]template {
 	return map[templateKey]template{
 		{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationInterruptedBinding{})}: {
-			id: "regression-location-interrupted/v1",
-			format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run, which was interrupted. " +
+			id: "regression-location-interrupted/v2",
+			format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run, which was interrupted. " +
 				"Files written between the two runs: {paths}.",
 		},
 		{pattern.RegressionLocation, reflect.TypeOf(RegressionLocationInterruptedDegradedBinding{})}: {
-			id: "regression-location-interrupted-degraded/v1",
-			format: "rashomon record: gate {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run, which was interrupted. " +
+			id: "regression-location-interrupted-degraded/v2",
+			format: "rashomon record: the check {gate} passed earlier in this session ({minutes} min ago) and its output reports a failure on this run, which was interrupted. " +
 				"{count} file writes were recorded between the two runs.",
 		},
 	}

@@ -120,7 +120,7 @@ var rpVerified = regexp.MustCompile(`verified - go( test)? passed after the last
 
 var rpGates = regexp.MustCompile(`    gates: go( test)? green at #`)
 
-var rpClause = regexp.MustCompile(`AutoSteer: 1 note given; 1 finding, resolved at #(\d+)\.`)
+var rpClause = regexp.MustCompile(`AutoSteer: 1 note given this session; 1 finding, resolved at #(\d+)\.`)
 
 func TestRP1_ClauseCountsDeliveredFindingsResolvedChecks(t *testing.T) {
 	e := newEnv(t)
@@ -153,7 +153,7 @@ func TestRP1b_ClausePrintsOnlyOnChange(t *testing.T) {
 	e.rpFinding(t, "prompt-3", 2)
 	e.rpGreen(t, "prompt-4")
 	third := e.mustSpeak(stopEvent("Stop", "Once more.", e.cwd))
-	if !strings.Contains(third, "AutoSteer: 2 notes given; 2 findings, 2 resolved") {
+	if !strings.Contains(third, "AutoSteer: 2 notes; 2 findings, 2 resolved") {
 		t.Errorf("the third Stop printed %q, want the clause with the new counts", third)
 	}
 }
@@ -208,7 +208,7 @@ func TestRP1d_ReportBlockMatchesTheClause(t *testing.T) {
 	if res.exitCode != 0 {
 		t.Fatalf("report: exit %d, %s", res.exitCode, res.stderr)
 	}
-	story := "    autosteer: 1 regression location given at the failure; 1 finding, resolved at #" + m[1] + "\n"
+	story := "    autosteer: 1 regression location given this session, at the failure; 1 finding, resolved at #" + m[1] + "\n"
 	block := "    findings: 1 regression location at #1 (go), resolved by #" + m[1] + " green\n"
 	for _, want := range []string{story, block, "    delivered: 1 note (1 regression location) at #1 with prompt prompt-1\n"} {
 		if !strings.Contains(res.stdout, want) {

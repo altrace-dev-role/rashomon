@@ -172,7 +172,7 @@ func TestDGH3_GreenThenEditWithNoIndexNotesStaleEvidence(t *testing.T) {
 	e, dir := dghEnv(t, true)
 	stdout, text := e.dghStale(dir)
 	t.Logf("post stdout: %s", stdout)
-	if !strings.Contains(text, "gate 'unit' exited 0 earlier in this session (2 min ago); this call then wrote 'internal/a.go'. No later run of the gate is recorded.") {
+	if !strings.Contains(text, "the check 'unit' exited 0 earlier in this session (2 min ago); this call then wrote 'internal/a.go'. No later run of the check is recorded.") {
 		t.Errorf("post stdout %q, want the stale-evidence note naming 'unit'", stdout)
 	}
 }

@@ -25,8 +25,8 @@ func TestDG2_ADeclaredGateStalesWithNoIndex(t *testing.T) {
 	recorded(t, r, 2, "go test ./...")
 	sp := dgSpec(spec.Trusted, dgGate("unit", "go", "test", "./..."))
 	got := staleFindings(dgStale(t, r, 3, sp))
-	want := "rashomon record: gate 'unit' exited 0 earlier in this session (1 min ago); this call then wrote 'internal/a.go'. " +
-		"No later run of the gate is recorded."
+	want := "rashomon record: the check 'unit' exited 0 earlier in this session (1 min ago); this call then wrote 'internal/a.go'. " +
+		"No later run of the check is recorded."
 	if len(got) != 1 || got[0].Message.Text() != want || got[0].Key != "spec:unit" {
 		t.Fatalf("the first edit after the green: %+v, want one finding keyed spec:unit saying %q", got, want)
 	}

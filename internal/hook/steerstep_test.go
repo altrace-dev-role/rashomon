@@ -153,7 +153,7 @@ func printsFlag(t *testing.T, b []byte) bool {
 	}
 	msg, _ := out["systemMessage"].(string)
 	_, model := out["hookSpecificOutput"]
-	return strings.Contains(msg, "rashomon record: gate 'go' exited 0 earlier in this session") && !model
+	return strings.Contains(msg, "rashomon record: the check 'go' exited 0 earlier in this session") && !model
 }
 
 // TestST_StepsIsTheTriggerTable: the step runs only on an execution that

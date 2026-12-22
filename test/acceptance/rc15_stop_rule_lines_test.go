@@ -85,7 +85,7 @@ func TestRC15g_TheStopNamesARuleInItsTurnAndWhereTheTurnSpeaks(t *testing.T) {
 	}{
 		{"Stop", regexp.MustCompile("^" + regexp.QuoteMeta(lead+"1 recorded failure.\n"+pad+"'unit' exited 1 in this turn (call ") +
 			"[0-9]+" + regexp.QuoteMeta("); 1 record finding(s) in this turn.\n"+pad+"spec rule no-fetch-all matched call ") +
-			"[0-9]+\n" + regexp.QuoteMeta(pad+"AutoSteer: 1 platform rule given after the call.\n"+pointer) + "$")},
+			"[0-9]+\n" + regexp.QuoteMeta(pad+"AutoSteer: 1 platform rule given this session, after the call.\n"+pointer) + "$")},
 		{"StopFailure", regexp.MustCompile("^" + regexp.QuoteMeta(lead+"1 recorded failure.\n"+pointer) + "$")},
 	} {
 		t.Run(tc.event, func(t *testing.T) {

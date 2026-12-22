@@ -25,17 +25,17 @@ func TestRS1_WrappedRowsSayTheRunRanInsideAnotherCommand(t *testing.T) {
 		slots   []string
 	}{
 		{pattern.RegressionLocation, RegressionLocationWrappedBinding{Gate: "go", Minutes: 6, Paths: paths},
-			"regression-location-wrapped/v1", []string{"gate", "minutes", "paths"}},
+			"regression-location-wrapped/v2", []string{"gate", "minutes", "paths"}},
 		{pattern.RegressionLocation, RegressionLocationWrappedDegradedBinding{Gate: "go", Minutes: 6, Count: 2},
-			"regression-location-wrapped-degraded/v1", []string{"gate", "minutes", "count"}},
+			"regression-location-wrapped-degraded/v2", []string{"gate", "minutes", "count"}},
 		{pattern.RegressionLocation, RegressionLocationWrappedGreenBinding{Gate: "go", Minutes: 6, Exit: 1, Paths: paths},
-			"regression-location-wrapped-green/v1", []string{"gate", "minutes", "exit", "paths"}},
+			"regression-location-wrapped-green/v2", []string{"gate", "minutes", "exit", "paths"}},
 		{pattern.RegressionLocation, RegressionLocationWrappedGreenDegradedBinding{Gate: "go", Minutes: 6, Exit: 1, Count: 2},
-			"regression-location-wrapped-green-degraded/v1", []string{"gate", "minutes", "exit", "count"}},
+			"regression-location-wrapped-green-degraded/v2", []string{"gate", "minutes", "exit", "count"}},
 		{pattern.StaleEvidence, StaleEvidenceWrappedBinding{Gate: "go", Minutes: 1, Paths: paths},
-			"stale-evidence-wrapped/v1", []string{"gate", "minutes", "paths"}},
+			"stale-evidence-wrapped/v2", []string{"gate", "minutes", "paths"}},
 		{pattern.StaleEvidence, StaleEvidenceWrappedDegradedBinding{Gate: "go", Minutes: 1, Count: 2},
-			"stale-evidence-wrapped-degraded/v1", []string{"gate", "minutes", "count"}},
+			"stale-evidence-wrapped-degraded/v2", []string{"gate", "minutes", "count"}},
 	} {
 		m, err := New(c.pattern, c.binding)
 		if err != nil {

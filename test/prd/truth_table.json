@@ -698,7 +698,7 @@
         },
         {
           "file": "internal/recap/value_test.go",
-          "symbol": "TestFUN15c_WidestClauseFitsEightyColumns"
+          "symbol": "TestFUN15c_PrintedClauseFitsEightyColumns"
         }
       ],
       "id": "PF-PG10",

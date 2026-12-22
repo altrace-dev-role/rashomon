@@ -32,7 +32,7 @@ func (e *env) gi1Note(dir, promptID string) (model, user string) {
 // command is a convention (go.mod) the index has not seen run, give no
 // note. Break: leave the turn end's note unwritten or the prompt unwired.
 func TestGI1na_TheNextPromptNamesTheDeclaredCommandTheTurnLeftUnrun(t *testing.T) {
-	const want = "rashomon record: gate 'pytest' (from '.github/workflows/ci.yml') was not run after the last edit."
+	const want = "rashomon record: the check 'pytest' (from '.github/workflows/ci.yml') was not run after the last edit."
 	ci := map[string]string{"go.mod": "module m\n", ".github/workflows/ci.yml": gi1Workflow}
 	t.Run("declared, not run", func(t *testing.T) {
 		e := newSteerEnv(t)
@@ -70,7 +70,7 @@ func TestGI1na_TheNextPromptNamesTheDeclaredCommandTheTurnLeftUnrun(t *testing.T
 // with no run gives its next prompt the note, the convention now backed by
 // a run (W3'). Break: require a declaration alone.
 func TestGI1na2_ALearnedCommandIsNamedInTheNextSession(t *testing.T) {
-	const want = "rashomon record: gate 'go test' (from 'go.mod') was not run after the last edit."
+	const want = "rashomon record: the check 'go test' (from 'go.mod') was not run after the last edit."
 	e := newSteerEnv(t)
 	dir := gi1Project(t, map[string]string{"go.mod": "module m\n"})
 	e.gi1Session(dir, "sess-gi1-one", "go test ./...")

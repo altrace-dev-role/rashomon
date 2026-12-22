@@ -19,7 +19,7 @@ func TestTB1_ANewEvidenceKindIsThePersonsAlone(t *testing.T) {
 	d := intent.Delivered{Paths: map[string]bool{"internal/a.go": true}, Evidence: map[string]bool{"judgment_disclosed": true}}
 	in := intent.Intent{Verb: intent.VerbDeploy, Named: true, Paths: []string{"internal/a.go"}, Evidence: []string{"mechanism_stated"}}
 	f, ok := intent.FindingKeyed(in, d, nil, 1, nil)
-	if !ok || f.Message.Text() != "" || !strings.Contains(f.Message.Aside(), "mechanism_stated") {
+	if !ok || f.Message.Text() != "" || !strings.Contains(f.Message.Aside(), "how it works, stated in the task file") {
 		t.Errorf("ok %v, model %q, aside %q; want a note with no model text and the new kind in the aside", ok, f.Message.Text(), f.Message.Aside())
 	}
 	in.Paths = append(in.Paths, "internal/b.go")

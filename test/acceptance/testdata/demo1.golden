@@ -17,7 +17,7 @@ session start
       rashomon brief: <tmp>/proj
         instructions: none (CLAUDE.md, .claude/CLAUDE.md, AGENTS.md, user CLAUDE.md)
         build: no manifest at the root (go.mod, package.json, ...)
-        tests: no spec gate; no test runner in the index yet
+        tests: no spec check; no test runner in the index yet
         spec: none (.claude/rashomon/spec.json)
         task: none (task/current.json)
         packages: not read (no Go or Python manifest at the root)
@@ -28,11 +28,11 @@ turn 1, prompt p1: "Add the discount to calc.go and run the tests."
   Bash go test ./... -> ok                    (silent)
   Edit calc.go                                (silent)
   Bash go test ./... -> exit 1
-      ※ rashomon told the agent: "rashomon record: gate 'go' exited 0 earlier in this session (0 min ago) and exited 1 on this run. Files written between the two runs: 'calc.go'."
+      ※ rashomon told the agent: "rashomon record: the check 'go' exited 0 earlier in this session (0 min ago) and exited 1 on this run. Files written between the two runs: 'calc.go'."
   Stop: "Added the discount to calc.go; go test exits 1 in TestDiscount."
       ※ rashomon: 1 recorded failure.
                   1 file edited; go test exited 1 after the last edit (call 7).
-                  AutoSteer: 1 note given; 1 finding, 1 not resolved.
+                  AutoSteer: 1 note given this session; 1 finding, 1 not resolved.
                   → rashomon report --session demo-1
 
 turn 2, prompt p2: "Fix it."
@@ -47,12 +47,12 @@ turn 2, prompt p2: "Fix it."
 
 turn 3, prompt p3: "Run the tests."
   UserPromptSubmit
-      ※ rashomon told the agent: "rashomon record: the previous turn ended with a claim of completion that the record does not back (no passing test or build run after its last edit, or expected evidence missing)."
+      ※ rashomon told the agent: "rashomon record: the previous turn ended with a claim of completion that the record does not back (no passing test or build run after its last edit, or something the task file expects is missing)."
   Edit util.go                                (silent)
   Bash go test ./... -> ok                    (silent)
   Stop: "go test passes after the util.go edit."
       ※ rashomon: verified - go test passed after the last edit.
-                  AutoSteer: 2 notes given; 2 findings, 1 resolved at #21.
+                  AutoSteer: 2 notes; 2 findings, 1 resolved at #21.
                   → rashomon report --session demo-1
 
 session end
@@ -72,7 +72,7 @@ session demo-1
     trust: coverage verified; no gaps; no skipped records; claims read at the last Stop only
     last Stop: verified - go test passed after the last edit (call 23)
     record: 7 executions; 1 failed call; 3 test runs (2 ok, 1 failed)
-    autosteer: 2 notes given; 2 findings, 1 resolved at #21
+    autosteer: 2 notes given this session; 2 findings, 1 resolved at #21
     gates: go test green at #21
     account: the final message uses none of the 43 failure words, and 1 call failed
     details below: the account, then the tables; the numbers are call seqs

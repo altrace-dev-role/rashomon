@@ -427,7 +427,7 @@ func TestLRN17c_OncePerSession(t *testing.T) {
 	held := heldOutSession(t, e.root, "s-once-held-")
 	t.Setenv(hook.EnvHoldout, "on")
 	e.start(held)
-	if out := e.prompt(held, "prompt-1", "continue please"); out.context != "" || !strings.Contains(out.system, "measurement holdout") || strings.Contains(out.stdout, "go-test-cwd") {
+	if out := e.prompt(held, "prompt-1", "continue please"); out.context != "" || !strings.Contains(out.system, "comparison session") || strings.Contains(out.stdout, "go-test-cwd") {
 		t.Fatalf("held-out session, prompt 1: stdout %q, want the holdout notice only: no lesson text to the model or the user", out.stdout)
 	}
 	if out := e.prompt(held, "prompt-2", "continue please"); strings.Contains(out.stdout, "go-test-cwd") {
@@ -763,7 +763,7 @@ func TestLRN17f_HeldOutSessionGivesTheUserOnly(t *testing.T) {
 	held := heldOutSession(t, e.root, "s-lrn17f-")
 	e.start(held)
 	out := e.prompt(held, "prompt-1", "continue please")
-	if out.context != "" || !strings.Contains(out.system, "measurement holdout") || strings.Contains(out.stdout, "go-test-cwd") {
+	if out.context != "" || !strings.Contains(out.system, "comparison session") || strings.Contains(out.stdout, "go-test-cwd") {
 		t.Errorf("held out: systemMessage %q, additionalContext %q; want the once-a-session holdout notice, nothing to the model", out.system, out.context)
 	}
 	got := e.lessonLines(held)

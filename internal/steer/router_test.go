@@ -215,7 +215,7 @@ func TestST_SubagentIsReadFromEitherSource(t *testing.T) {
 	ctx := routerContext(t)
 	ctx.AgentID = "agent-7"
 	want := Output{SystemMessage: "rashomon: a note was built and not sent to the agent (Claude Code 2.1.280, PostToolUse; " +
-		"delivery verified from 2.1.280): notes on a subagent's calls are not sent yet. Shown once per session."}
+		"notes confirmed to reach the agent from 2.1.280): notes on a subagent's calls are not sent yet. Shown once per session."}
 	if out := Route(ctx, []Finding{regressionNote(t, "go test", 5, "a", LevelNudge)}); out != want {
 		t.Errorf("a subagent's note printed %+v, want the channel notice alone", out)
 	}

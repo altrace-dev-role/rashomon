@@ -16,7 +16,7 @@ import (
 // once. The flag itself is the person's line at the Stop and is unchanged.
 
 const doneNote = "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
-	"(no passing test or build run after its last edit, or expected evidence missing)."
+	"(no passing test or build run after its last edit, or something the task file expects is missing)."
 
 // gatesCaveat is the clause that ends every gates line a note lists, as it
 // prints: what can hide a test's result, named for no runner and no language.
@@ -217,7 +217,7 @@ func TestDONE1f_TheNoteOutranksButDoesNotConsumeThePreflight(t *testing.T) {
 	e.ruleProject()
 	e.flaggedStop(t)
 	res, out := e.prompt(e.cwd, "fix the nil check in "+pf1bPath, "prompt-2")
-	if want := doneNote + " Gates before done: 'go test' (inferred)" + gatesCaveat + "."; res.exitCode != 0 || out.HookSpecificOutput.AdditionalContext != want {
+	if want := doneNote + " Checks to run before done: 'go test' (inferred)" + gatesCaveat + "."; res.exitCode != 0 || out.HookSpecificOutput.AdditionalContext != want {
 		t.Fatalf("prompt-2: additionalContext = %q (exit %d), want the done note alone, naming the inferred gate", out.HookSpecificOutput.AdditionalContext, res.exitCode)
 	}
 	_, out = e.prompt(e.cwd, "fix the nil check in "+pf1bPath, "prompt-3")

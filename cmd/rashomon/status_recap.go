@@ -24,7 +24,7 @@ func statusRecap(stdout io.Writer, root string) error {
 	case err != nil:
 		fmt.Fprintf(stdout, "recap: %s (state unreadable)\n", statusUnknown)
 	case !evaluated:
-		fmt.Fprintln(stdout, "recap: not evaluated (no Stop/StopFailure has completed here yet)")
+		fmt.Fprintln(stdout, "recap: not evaluated (no turn end recorded here yet)")
 	case !healthy:
 		fmt.Fprintf(stdout, "recap: evaluated, last at %s -- that run did not complete cleanly\n",
 			lastAt.UTC().Format(time.RFC3339))

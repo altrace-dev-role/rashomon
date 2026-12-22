@@ -46,7 +46,7 @@ func TestMA1h_HiddenRunIsTheAtTheActHint(t *testing.T) {
 // tail hid the exit and the output did not say how the run ended. No
 // regression-location, which needs a red.
 func TestMA1p_AnUnsummedPipedRunSaysItsStatusIsHidden(t *testing.T) {
-	const note = "gate 'pytest' ran in this call and the pipe to tail hid its exit status; no outcome of this run is recorded."
+	const note = "the check 'pytest' ran in this call and the pipe to tail hid its exit status; no outcome of this run is recorded."
 	for _, tc := range []struct{ name, stdout string }{
 		{"no summary", "collecting ...\n"},
 		{"empty stdout", ""},

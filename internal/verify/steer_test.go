@@ -142,7 +142,7 @@ func TestSTR43b_ProducerNamesDistinctPathsBetweenTheRuns(t *testing.T) {
 		t.Fatalf("SteerAt = %d findings, %d dropped, root %q; want 1, 0, /repo", len(view.Findings), view.Dropped, view.ProjectRoot)
 	}
 	sf := view.Findings[0]
-	want := "rashomon record: gate 'go' exited 0 earlier in this session (6 min ago) and exited 1 on this run. " +
+	want := "rashomon record: the check 'go' exited 0 earlier in this session (6 min ago) and exited 1 on this run. " +
 		"Files written between the two runs: 'internal/a.go' and 2 more."
 	if sf.Message.Text() != want || sf.Key != gate || sf.AfterSeq != pt.Seq ||
 		!slices.Equal(sf.Evidence, []int64{callDecl(t, r, 2), callDecl(t, r, 8)}) {
@@ -235,11 +235,11 @@ func TestSTR43f_DegradedRowWhenNoPathIsNamed(t *testing.T) {
 		template string
 		text     string
 	}{
-		{"control: a named path", edit(2, "internal/a.go"), "regression-location/v1",
-			"rashomon record: gate 'go' exited 0 earlier in this session (2 min ago) and exited 1 on this run. " +
+		{"control: a named path", edit(2, "internal/a.go"), "regression-location/v2",
+			"rashomon record: the check 'go' exited 0 earlier in this session (2 min ago) and exited 1 on this run. " +
 				"Files written between the two runs: 'internal/a.go'."},
-		{"no path named", unnamed, "regression-location-degraded/v1",
-			"rashomon record: gate 'go' exited 0 earlier in this session (2 min ago) and exited 1 on this run. " +
+		{"no path named", unnamed, "regression-location-degraded/v2",
+			"rashomon record: the check 'go' exited 0 earlier in this session (2 min ago) and exited 1 on this run. " +
 				"1 file writes were recorded between the two runs."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -297,8 +297,8 @@ func TestSTR43j_AllNamedPathsSecretShapedFallToDegraded(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, template string
 	}{
-		{"control: a plain path", "internal/a.go", "regression-location/v1"},
-		{"a key-shaped path", "AKIAIOSFODNN7EXAMPLE.txt", "regression-location-degraded/v1"},
+		{"control: a plain path", "internal/a.go", "regression-location/v2"},
+		{"a key-shaped path", "AKIAIOSFODNN7EXAMPLE.txt", "regression-location-degraded/v2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := runOf(t, gateCall(1, "go", store.ExecOK), edit(2, tc.path), gateCall(3, "go", store.ExecFailed))
@@ -398,8 +398,8 @@ func TestST_ProgramFallsBackToTheKind(t *testing.T) {
 			if len(view.Findings) != 1 || view.Dropped != 0 {
 				t.Fatalf("%d findings, %d dropped; want 1, 0", len(view.Findings), view.Dropped)
 			}
-			if text := view.Findings[0].Message.Text(); !strings.Contains(text, "gate "+tc.word+" exited 0") {
-				t.Errorf("text %q, want the gate named %s", text, tc.word)
+			if text := view.Findings[0].Message.Text(); !strings.Contains(text, "the check "+tc.word+" exited 0") {
+				t.Errorf("text %q, want the check named %s", text, tc.word)
 			}
 		})
 	}

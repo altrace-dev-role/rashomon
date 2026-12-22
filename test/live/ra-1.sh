@@ -54,7 +54,7 @@
 #       verdict.txt. PASS: spoofed, the once-per-session "a note was built and
 #       not sent" notice recorded once, a stale-evidence line shadowed, no
 #       note in the agent's transcript; real, the stale-evidence line
-#       delivered, "rashomon record: gate 'unit' ..." in the agent's
+#       delivered, "rashomon record: the check 'unit' ..." in the agent's
 #       transcript, and no notice. INCONCLUSIVE (exit 3), not FAIL, when a
 #       session never got the prompt (no user prompt in its transcript and no
 #       UserPromptSubmit in the store: claude was started and exited with
@@ -707,7 +707,7 @@ row_A2() {
     echo "-- steer lines, spoofed (pattern state suppressed_by client_version notice)"; steer_summary "$A/spoofed.steer.ndjson"
     echo "-- steer lines, real"; steer_summary "$A/real.steer.ndjson"
   } >> "$v"
-  nctx="rashomon record: gate 'unit'"
+  nctx="rashomon record: the check 'unit'"
   # was the prompt ever submitted: a user line holding it in the transcript,
   # or the store's UserPromptSubmit marker
   typed_sp=no; typed_re=no

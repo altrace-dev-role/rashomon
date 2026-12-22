@@ -76,8 +76,8 @@ func TestSN1_TheWriteAfterGreenRaisesOnce(t *testing.T) {
 		t.Fatalf("the first edit after the green: %d stale-evidence findings, want 1", len(got))
 	}
 	sf := got[0]
-	want := "rashomon record: gate 'go' exited 0 earlier in this session (1 min ago); this call then wrote 'internal/a.go'. " +
-		"No later run of the gate is recorded."
+	want := "rashomon record: the check 'go' exited 0 earlier in this session (1 min ago); this call then wrote 'internal/a.go'. " +
+		"No later run of the check is recorded."
 	if sf.Message.Text() != want || sf.Key != gate || sf.MaxLevel != steer.LevelNudge || sf.AfterSeq != pt.Seq ||
 		!slices.Equal(sf.Evidence, []int64{callDecl(t, r, 2)}) {
 		t.Errorf("finding: text %q, key %q, level %v, after %d, evidence %v; want %q, %q, nudge, %d, the green run's seq",
@@ -146,8 +146,8 @@ func TestSN1d_ForeignMoveIsNamedNotBlamed(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("this call: %d stale-evidence findings, want 1", len(got))
 	}
-	want := "rashomon record: gate 'go' exited 0 earlier in this session (1 min ago); this call then wrote 'internal/a.go'. " +
-		"No later run of the gate is recorded."
+	want := "rashomon record: the check 'go' exited 0 earlier in this session (1 min ago); this call then wrote 'internal/a.go'. " +
+		"No later run of the check is recorded."
 	if got[0].Message.Text() != want {
 		t.Errorf("text %q, want %q (the subagent's file is not this call's)", got[0].Message.Text(), want)
 	}

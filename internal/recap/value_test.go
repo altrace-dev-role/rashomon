@@ -206,11 +206,16 @@ func steerLine(t *testing.T, state, promptID, event, pat, modelText string) []by
 	return b
 }
 
-// TestFUN15_AutoSteerClauseCountsDeliveredNotes: the clause counts the
-// prompt's delivered notes, never a delivered flag (no model text), a
-// suppressed line, another prompt's line or a line with no prompt; one note
-// is named by its title and its event, several by their count; a
-// SessionStart note has no <when> (D78); no note, no clause (card 2.4 R8).
+// TestFUN15_AutoSteerClauseCountsDeliveredNotes: DeliveredNotes, which the
+// first half reads, is one prompt's delivered lines that carry a model text,
+// never a delivered flag (no model text), a suppressed line, another prompt's
+// line or a line with no prompt. The clause is read from Impact.Delivered,
+// which ImpactOf fills from every delivered line of the session that carries
+// a model text, whatever its prompt, a line seen twice counting once; so the
+// clause counts the session's notes, not one prompt's. One note is named by
+// its title and its event, several by their count alone; a SessionStart note
+// has no <when> (D78); a title and phrase that pass the line leave the count;
+// no note, no clause (card 2.4 R8).
 func TestFUN15_AutoSteerClauseCountsDeliveredNotes(t *testing.T) {
 	lines := [][]byte{
 		steerLine(t, "delivered", "p1", "PostToolUseFailure", "regression-location", "go test failed at call 7"),
@@ -236,12 +241,13 @@ func TestFUN15_AutoSteerClauseCountsDeliveredNotes(t *testing.T) {
 		im     Impact
 		clause string
 	}{
-		{"one note", Impact{Delivered: []NoteRef{ref("regression-location", "PostToolUseFailure")}}, "AutoSteer: 1 regression location given at the failure."},
-		{"two notes", Impact{Delivered: []NoteRef{ref("regression-location", "PostToolUseFailure"), ref("identical-retry", "PostToolUse")}}, "AutoSteer: 2 notes given."},
-		{"two notes at one event", Impact{Delivered: []NoteRef{ref("subtask-gate", "UserPromptSubmit"), ref("declared-fact", "UserPromptSubmit")}}, "AutoSteer: 2 notes given with your prompt."},
-		{"one note at the prompt", Impact{Delivered: []NoteRef{ref("subtask-gate", "UserPromptSubmit")}}, "AutoSteer: 1 task check given with your prompt."},
-		{"a lesson at the prompt (FD-10)", Impact{Delivered: []NoteRef{ref("learned-fact", "UserPromptSubmit")}}, "AutoSteer: 1 lesson given with your prompt."},
-		{"one note at session start", Impact{Delivered: []NoteRef{ref("continuity-briefing", "SessionStart")}}, "AutoSteer: 1 briefing given."},
+		{"one note", Impact{Delivered: []NoteRef{ref("regression-location", "PostToolUseFailure")}}, "AutoSteer: 1 regression location given this session, at the failure."},
+		{"two notes", Impact{Delivered: []NoteRef{ref("regression-location", "PostToolUseFailure"), ref("identical-retry", "PostToolUse")}}, "AutoSteer: 2 notes given this session."},
+		{"two notes at one event print no phrase", Impact{Delivered: []NoteRef{ref("subtask-gate", "UserPromptSubmit"), ref("declared-fact", "UserPromptSubmit")}}, "AutoSteer: 2 notes given this session."},
+		{"one note at the prompt", Impact{Delivered: []NoteRef{ref("subtask-gate", "UserPromptSubmit")}}, "AutoSteer: 1 task check given this session, with your prompt."},
+		{"a lesson at the prompt (FD-10)", Impact{Delivered: []NoteRef{ref("learned-fact", "UserPromptSubmit")}}, "AutoSteer: 1 lesson given this session, with your prompt."},
+		{"one note at session start", Impact{Delivered: []NoteRef{ref("continuity-briefing", "SessionStart")}}, "AutoSteer: 1 briefing given this session."},
+		{"one note whose title and phrase pass the line", Impact{Delivered: []NoteRef{ref("regression-location", "UserPromptSubmit")}}, "AutoSteer: 1 note given this session."},
 		{"no note", Impact{}, ""},
 	} {
 		if got, want := ValueLine(v, c.im, "sess-1", false), lineOf(sentence, c.clause); got != want {
@@ -250,19 +256,29 @@ func TestFUN15_AutoSteerClauseCountsDeliveredNotes(t *testing.T) {
 	}
 }
 
-// TestFUN15c_WidestClauseFitsEightyColumns: the clause has no rule for a
-// line over 80 columns in v0 (D89), so every title with every <when>, under
-// the continuation indent, is held to 80 here: a title or phrase that grows
-// past it fails this test rather than printing a wide line.
-func TestFUN15c_WidestClauseFitsEightyColumns(t *testing.T) {
+// TestFUN15c_PrintedClauseFitsEightyColumns: with "given this session" the
+// fullest form of one note passes 80 columns for some titles at some events,
+// so the clause prints the count alone for those (clause takes the fullest
+// form that fits). Every pattern at every event, under the continuation
+// indent, prints within 80 columns, either whole or as "1 note given this
+// session", and the count stands in only where the whole form does not fit.
+func TestFUN15c_PrintedClauseFitsEightyColumns(t *testing.T) {
 	if len(titles()) == 0 || len(whens()) == 0 {
 		t.Fatalf("%d titles and %d <when> phrases, want both tables filled", len(titles()), len(whens()))
 	}
-	for _, title := range titles() {
-		for _, when := range whens() {
-			clause := indent + "AutoSteer: 1 " + title + " given " + when + "."
-			if n := len([]rune(clause)); n > 80 {
-				t.Errorf("%q is %d columns, want at most 80", clause, n)
+	const count = "AutoSteer: 1 note given this session."
+	for pat, title := range titles() {
+		for event, when := range whens() {
+			got := clause(Impact{Delivered: []NoteRef{{Pattern: pat, Event: event}}})
+			whole := "AutoSteer: 1 " + title + " given this session, " + when + "."
+			if got != whole && got != count {
+				t.Errorf("%s at %s printed %q, want %q or %q", pat, event, got, whole, count)
+			}
+			if n := columns(indent + got); n > lineColumns {
+				t.Errorf("%s at %s printed %d columns, want at most %d: %q", pat, event, n, lineColumns, got)
+			}
+			if fits := columns(indent+whole) <= lineColumns; fits != (got == whole) {
+				t.Errorf("%s at %s: the whole form fits is %v and the clause printed %q", pat, event, fits, got)
 			}
 		}
 	}

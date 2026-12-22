@@ -125,7 +125,8 @@ func TestPF1s_EnumListIsClosedAndSaysNone(t *testing.T) {
 		want string
 	}{
 		{"empty", NewEnumList(EnumEvidenceKinds, nil), "none"},
-		{"kinds", NewEnumList(EnumEvidenceKinds, []string{"judgment_disclosed", "mechanism_stated"}), "judgment_disclosed; mechanism_stated"},
+		{"kinds", NewEnumList(EnumEvidenceKinds, []string{"judgment_disclosed", "mechanism_stated"}),
+			"failures or gaps stated in the final message; how it works, stated in the task file"},
 		{"unknown", NewEnumList(EnumPreflightUnknown, []string{"no spec found", "request over 16 KiB, the rest not read"}),
 			"no spec found; request over 16 KiB, the rest not read"},
 	} {
@@ -144,6 +145,28 @@ func TestPF1s_EnumListIsClosedAndSaysNone(t *testing.T) {
 	}
 }
 
+// TestD3_EvidenceKindsPrintAsWordsAndStoreAsNames: the evidence list a person
+// reads says each kind in words (spec.EvidenceKindText), in the list's order,
+// and what the steer line stores and ReadDelivered reads back is still the
+// table's literals, so no stored line changes with a printed word. The other
+// tables print their values as they are.
+func TestD3_EvidenceKindsPrintAsWordsAndStoreAsNames(t *testing.T) {
+	kinds := []string{"real_data_run", "hostile_input_run", "cross_check", "judgment_disclosed", "mechanism_stated"}
+	list := NewEnumList(EnumEvidenceKinds, kinds)
+	const want = "a run on real data; a run on hostile input; a cross-check run; " +
+		"failures or gaps stated in the final message; how it works, stated in the task file"
+	if got := bound(t, "five kinds", list); got != want {
+		t.Errorf("Text() = %q, want %q", got, want)
+	}
+	if !slices.Equal(list.Values(), kinds) {
+		t.Errorf("Values() = %q, want the stored kinds %q", list.Values(), kinds)
+	}
+	trust := NewEnumList(EnumTrust, []string{"trusted", "inferred"})
+	if got := bound(t, "trust", trust); got != "trusted; inferred" {
+		t.Errorf("a table with no display words printed %q, want its values as they are", got)
+	}
+}
+
 // TestPF1s_PreflightTablesHoldTheirValues pins the four preflight tables'
 // literal values: trust words a note may print (never "untrusted"; "inferred"
 // is the mark of the test command read from the project's files, no spec's
@@ -154,7 +177,7 @@ func TestPF1s_PreflightTablesHoldTheirValues(t *testing.T) {
 		EnumEvidenceKinds:  {"real_data_run", "hostile_input_run", "cross_check", "judgment_disclosed", "mechanism_stated"},
 		EnumEvidenceSource: {"task file", "inferred from the request"},
 		EnumPreflightUnknown: {
-			"no spec found", "spec present, untrusted", "spec unreadable", "no gate history for this project",
+			"no spec found", "spec present, untrusted", "spec unreadable", "no check history for this project",
 			"symbols not matched, no platform graph log", "request over 16 KiB, the rest not read",
 			"no named path exists in the project", "no go.mod, packages not counted",
 			"package walk capped, count is a lower bound",

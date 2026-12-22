@@ -217,7 +217,7 @@ func TestS1E_T33_TheRedRowsLongestNotRunClauseIsMeasured(t *testing.T) {
 			}
 			// The clause lives in the row. The owed block under it is not
 			// this clause: it caps at two repositories and says "and N more
-			// gates are owed", so the fold test reads the row alone.
+			// checks are owed", so the fold test reads the row alone.
 			if strings.Contains(row, " more ") || strings.Contains(row, "make test not run after the last edit") {
 				t.Errorf("a check is folded into a count, or the failure's own repository's is named: %q", row)
 			}
