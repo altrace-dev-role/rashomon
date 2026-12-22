@@ -344,8 +344,8 @@ m("TB gradle continuous mode is a test run", "internal/shape/verb.go",
   "\"gradle\":  {\"--dry-run\", \"-m\", \"-v\"},",
   "TestTestClassRefusesWhatDoesNotRunTests")
 m("TB mvn test -v is a test run", "internal/shape/verb.go",
-  "\t\"mvn\":     {\"-v\"},\n",
-  "\t\"mvn\":     {},\n",
+  "\t\"mvn\":     {\"-v\", \"-version\"},\n",
+  "\t\"mvn\":     {\"-version\"},\n",
   "TestTestClassRefusesWhatDoesNotRunTests")
 m("TB tox --notest is a test run", "internal/shape/verb.go",
   "\"--help-ini\", \"--notest\",",

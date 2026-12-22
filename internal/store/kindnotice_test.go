@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -159,6 +160,58 @@ func TestLANGREG1_RacingKindsNeverPassTheLimit(t *testing.T) {
 			t.Errorf("round %d: markers %d (read %v), own takes %d, other-kinds takes %d; want markers equal to own takes, at most 16, and one other-kinds take",
 				r, n, ok, own, other)
 		}
+	}
+}
+
+// TestLANGREG1_AKindTakePastTheLimitGivesItsMarkerBack: the second step of a
+// kind take (takeOwnKind) creates the kind's marker and counts the kinds
+// again; with 16 kind markers already on disk, the 17th kind's create makes
+// 17, so the marker is removed and the take returns the other-kinds marker,
+// and the 18th kind's take, with that one taken, returns nothing and leaves
+// no 18th marker. Break: drop the count after the create, or the removal of
+// a marker past the limit, and this fails.
+//
+// The race test (TestLANGREG1_RacingKindsNeverPassTheLimit) is not a reliable
+// judge of these two breaks, because its takes only overlap when the
+// scheduler lets them. This test builds the state by hand and runs no
+// goroutine, so it gives the same answer on every run. The 16 is written out
+// here and not read from kindNoticeLimit, as in the first test above.
+func TestLANGREG1_AKindTakePastTheLimitGivesItsMarkerBack(t *testing.T) {
+	s := kindStore(t)
+	for i := 0; i < 16; i++ {
+		key := fmt.Sprintf(".k%d", i)
+		if got := s.TakeKindNotice("s1", key); got != KindNoticeName(key) {
+			t.Fatalf("kind %d's take = %q, want its own marker %q", i, got, KindNoticeName(key))
+		}
+	}
+	over := KindNoticeName(".k16")
+	if got := s.takeOwnKind("s1", over); got != FileNoticeOtherKinds {
+		t.Errorf("the 17th kind's second step = %q, want %q", got, FileNoticeOtherKinds)
+	}
+	if n, ok := s.kindNotices("s1"); !ok || n != 16 {
+		t.Errorf("kind markers after the 17th kind's second step = %d (read %v), want 16", n, ok)
+	}
+	for i := 0; i < 16; i++ {
+		name := KindNoticeName(fmt.Sprintf(".k%d", i))
+		if _, err := os.Lstat(filepath.Join(s.RunDir("s1"), name)); err != nil {
+			t.Errorf("the marker of kind %d is gone: %v", i, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(s.RunDir("s1"), over)); err == nil {
+		t.Errorf("the 17th kind's marker %q is still there, want it given back", over)
+	}
+	if !s.NoticeTaken("s1", FileNoticeOtherKinds) {
+		t.Error("the other-kinds marker is not taken after the 17th kind's second step")
+	}
+	last := KindNoticeName(".k17")
+	if got := s.takeOwnKind("s1", last); got != "" {
+		t.Errorf("the 18th kind's second step = %q, want none: the other kinds are said once", got)
+	}
+	if _, err := os.Lstat(filepath.Join(s.RunDir("s1"), last)); err == nil {
+		t.Errorf("the 18th kind's marker %q is still there, want it given back", last)
+	}
+	if n, ok := s.kindNotices("s1"); !ok || n != 16 {
+		t.Errorf("kind markers after the 18th kind's second step = %d (read %v), want 16", n, ok)
 	}
 }
 

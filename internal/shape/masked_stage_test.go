@@ -52,10 +52,13 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // (verify's claim reader: a phrase that says no check ran, "done" before a verb
 // of looking, a hedge, "All set." alone), and moves no table. Twenty-three
 // reads a bare -D or --define and the next word as one Maven property
-// (mavenWord), and moves no table. Twenty-six reads a line on which a guard
-// can end it 0 before its runner has run as hiding the runner's status
-// (runsAround), and moves no runner list or write table. The name keeps
-// fourteen: the C8 mutant row selects the test by it.
+// (mavenWord), and moves no table. Twenty-four reads a Maven or Gradle line
+// word by word where the test row's words are not at its front
+// (buildToolRuns), and refuses mvn -version, which moves the flag tables.
+// Twenty-six reads a line on which a guard can end it 0 before its runner has
+// run as hiding the runner's status (runsAround), and moves no runner list or
+// write table. The name keeps fourteen: the C8 mutant row selects the test by
+// it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
 	if RulesVersion != 26 {
 		t.Errorf("RulesVersion = %d, want 26 (a line on which a guard can end it 0 before its runner has run reads as hiding the runner's status)", RulesVersion)

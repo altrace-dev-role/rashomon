@@ -143,7 +143,7 @@ func (p *lineParser) runner(c *simple, s, i, e int, prog string) (command, bool)
 		hide bool
 	)
 	for n := range runnerLists {
-		if r, a, h := runnerMatch(toks, ri, name, e, runnerLists[n].rows); r >= 0 {
+		if r, a, h, _ := runnerMatch(toks, ri, name, e, runnerLists[n].rows); r >= 0 {
 			l, row, args, hide = &runnerLists[n], r, a, h
 			break
 		}
