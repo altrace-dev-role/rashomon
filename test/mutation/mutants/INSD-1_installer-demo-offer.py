@@ -43,7 +43,7 @@ m('INSD-1 the short list offers demo after watch', 'install.sh',
 m('INSD-1 the long list leaves demo out', 'install.sh',
   '  if [ "$DEMO" = yes ]; then\n'
   '    say "    ${RASHOMON_CMD} demo"\n'
-  '    say "        # a recorded session where it catches a false claim; uses no tokens"\n'
+  '    say "        # a short example where it catches a false claim; uses no tokens"\n'
   '    say ""\n'
   '  fi\n',
   '', 'TestInstall_AReleaseWithDemoOffersIt')

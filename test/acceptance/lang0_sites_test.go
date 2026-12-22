@@ -111,7 +111,7 @@ var lang0Exempt = map[string]string{
 	// the test command, what the runner prints, the request and the replies)
 	// is this one declaration. The driver in demo_session.go and
 	// demo_replay.go names no language and builds from its fields.
-	"cmd/rashomon/demo_example.go:demoExample": "the recorded example's own words (file names, test command, replies): session data the demo replays, not a branch of behaviour; a second language's example is a second such declaration",
+	"cmd/rashomon/demo_example.go:demoExample": "the example's own words (file names, test command, replies): session data the demo replays, not a branch of behaviour; a second language's example is a second such declaration",
 }
 
 // The ledger, in three classes, each key a file and the top-level declaration

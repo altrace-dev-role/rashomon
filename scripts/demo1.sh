@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# demo1.sh BIN [--pace] -- one Claude Code session in three turns, replayed
+# demo1.sh BIN [--pace] -- one example session in three turns, replayed
 # through the hook lines `rashomon watch --yes` installs: each payload is piped
 # through `sh -c` into its installed line, from the project directory, as
 # Claude Code runs it (card DEMO1; D105, D107, D112). Per beat it prints a
@@ -193,7 +193,7 @@ finish() {
   beat "Stop: \"$2\"" "$(run Stop "$(stop "$2" "$1")")"
 }
 
-say "rashomon demo 1: one Claude Code session, three turns, each hook line run as installed."
+say "rashomon demo 1: one example session, three turns, each hook line run as installed."
 say "Masked: <tmp> is the run's scratch directory, <install> its install id, <generated> the report's clock; the binary prints as rashomon."
 say ""
 

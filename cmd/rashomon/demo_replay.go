@@ -12,7 +12,7 @@ import (
 )
 
 // The replay behind `rashomon demo` is scripts/demo1.sh ported into the
-// binary: one Claude Code session in three turns, each beat's payload handed
+// binary: one example session in three turns, each beat's payload handed
 // to the entry an installed hook line names, then the session's report.
 //
 // The script pipes each payload through `sh -c` into the installed line. This
@@ -34,7 +34,7 @@ const (
 
 	// The two header lines the script words differently: it spawns shells and
 	// writes a log, and this replay does neither.
-	demoHeader = "rashomon demo: one Claude Code session, three turns, each installed hook line replayed here."
+	demoHeader = "rashomon demo: one example session, three turns, each installed hook line replayed here."
 	demoSetup  = "setup: rashomon watch --yes (exit 0; its screen is left out here)"
 	demoMasked = "Masked: <tmp> is the run's scratch directory, <install> its install id, <generated> the report's clock; the binary prints as rashomon."
 )
@@ -100,7 +100,7 @@ func replayDemo(root string) (demoResult, error) {
 	case d.err != nil:
 		return demoResult{}, d.err
 	case d.catch == "":
-		return demoResult{}, fmt.Errorf("demo: the recorded session printed no line at the claim %q", d.ex.claim)
+		return demoResult{}, fmt.Errorf("demo: the example session printed no line at the claim %q", d.ex.claim)
 	}
 	return demoResult{full: d.out.String(), catch: d.catch}, nil
 }

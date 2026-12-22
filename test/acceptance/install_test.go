@@ -224,7 +224,7 @@ const (
 	helpWithDemo = `#!/bin/sh
 printf '%s\n' 'usage: rashomon <command>' \
   '  rashomon watch               install the recorders' \
-  '  rashomon demo [--full]       replay a recorded session in a scratch' \
+  '  rashomon demo [--full]       play a short example session in a scratch' \
   '                               directory and show the catch it makes' \
   '  rashomon report              read a session back'
 `
@@ -232,7 +232,7 @@ printf '%s\n' 'usage: rashomon <command>' \
 	// from the text, not from the status.
 	helpWithDemoOnStderr = `#!/bin/sh
 printf '%s\n' 'usage: rashomon <command>' \
-  '  rashomon demo [--full]       replay a recorded session in a scratch' >&2
+  '  rashomon demo [--full]       play a short example session in a scratch' >&2
 exit 2
 `
 	helpWithoutDemo = `#!/bin/sh
