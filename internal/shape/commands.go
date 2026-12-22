@@ -108,13 +108,13 @@ func assignmentsOnly(toks []token) bool {
 
 // commandOf is the command whose program is toks[p], its stage ending at e.
 func commandOf(toks []token, p, e int) Command {
-	c, _ := commandWords(toks, p, e)
+	c, _ := commandAndLast(toks, p, e)
 	return c
 }
 
-// commandWords is commandOf, with the index of the token of the command's
+// commandAndLast is commandOf, with the index of the token of the command's
 // last word, -1 where it has none: a redirection's word is not one.
-func commandWords(toks []token, p, e int) (c Command, last int) {
+func commandAndLast(toks []token, p, e int) (c Command, last int) {
 	last = -1
 	for j := p; j < e; j++ {
 		t := toks[j]
@@ -157,7 +157,7 @@ func commandWords(toks []token, p, e int) (c Command, last int) {
 func bracketTest(toks []token, p, e, next int) (c Command, after int, ok bool) {
 	switch {
 	case bareWord(toks[p], "["):
-		read, last := commandWords(toks, p, e)
+		read, last := commandAndLast(toks, p, e)
 		if last <= p || !bareWord(toks[last], "]") {
 			return Command{}, 0, false
 		}
