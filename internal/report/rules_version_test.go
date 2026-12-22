@@ -35,6 +35,7 @@ var passListPins = map[int]string{
 	25: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the pass words are unchanged
 	26: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the pass words are unchanged
 	27: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); the pass words are unchanged
+	28: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); the pass words are unchanged
 }
 
 // TestRulesVersion_PassList: the pass words cannot change without a

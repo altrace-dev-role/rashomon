@@ -73,6 +73,8 @@ m("VF-1 yarn's words are read past its --", S,
   "{work: \"yarn test\",\n", "{work: \"yarn test\", dashWords: []string{\"--run?\"},\n", "TestVF1b_")
 m("VF-1 pnpm's script words are not read", S,
   "{work: \"pnpm test\",\n", "{work: \"pnpm tests\",\n", "TestVF1a_")
+m("VF-1 a verdict list changes with no new RulesVersion", S,
+  "words: []string{\"--nologo\"}},", "words: []string{\"--nologo\", \"--blame\"}},", "TestRulesVersion_FlagTables")
 m("VF-1 a digest as written is read by 28's words", C,
   "\t\tif written {\n\t\t\tg.ProjectID |= wordsWrittenBit\n",
   "\t\tif written && false {\n\t\t\tg.ProjectID |= wordsWrittenBit\n", "TestVF2a_")
