@@ -130,3 +130,38 @@ func TestLA1_ARecordBeforeTheBitIsReadByItsProgram(t *testing.T) {
 		}
 	}
 }
+
+// TestBR29_ALaunchAfterABracketGuardIsRead: a launch after a guard written
+// [ ] or [[ ]] is read as after the same guard written test, where the walk
+// stopped at the bracket and named no launch after it before rules version 29.
+// A bracket the walk cannot read still ends it. Break: stop the launch walk at
+// a bare [ or [[.
+func TestBR29_ALaunchAfterABracketGuardIsRead(t *testing.T) {
+	for _, c := range []struct {
+		x, rest string
+		want    bool
+	}{
+		{"-d out", " || ./run-tests.sh", true},
+		{"-d out", " || mkdir out; ./run-tests.sh | tail -5", true},
+		{"-f go.mod", " && bash ./t.sh", true},
+		{"-d out", " && echo hi", false},
+		{"-d out", " || go test ./...", false},
+	} {
+		for _, guard := range []string{"test " + c.x, "[ " + c.x + " ]", "[[ " + c.x + " ]]"} {
+			line := guard + c.rest
+			if got := launches(&listReading{cmd: line}); got != c.want {
+				t.Errorf("launches(%q) = %v, want %v", line, got, c.want)
+			}
+			in, err := json.Marshal(map[string]string{"command": line})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := Derive("Bash", in, []byte("k")); s.Launch != c.want {
+				t.Errorf("Derive(%q).Launch = %v, want %v", line, s.Launch, c.want)
+			}
+		}
+	}
+	if line := "[ -d out || ./run-tests.sh"; launches(&listReading{cmd: line}) {
+		t.Errorf("launches(%q) = true: a [ with no ] ended the walk before the launch", line)
+	}
+}

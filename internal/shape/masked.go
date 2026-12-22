@@ -184,8 +184,12 @@ const (
 // behind a pipe, a `timeout DURATION` stood before the run, and the call
 // lasted until the limit or its length is not known (RunnerLimit, the post
 // hook's limitFired), so `timeout 60 go test ./... | tail -20` that ran into
-// its limit no longer reads as a pass of the run: a capture-side refusal that
-// adds no table word and moves no pin --
+// its limit no longer reads as a pass of the run; version 29 also reads a bare
+// `[` or `[[` that starts a command as the `test` it is (bracketTest) where the
+// command walk stopped at it before, so `[ -d out ] || ./run-tests.sh | tail
+// -5` names its launch and the stages after the guard are read: neither part
+// adds a table word or moves a corpus line, so version 29 repeats each digest
+// of the version below it --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -197,7 +201,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 26
+const RulesVersion = 29
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

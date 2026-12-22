@@ -38,6 +38,7 @@ var locationPins = map[int]string{
 	24: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the cwd rule is unchanged: Maven's -f and Gradle's -p are not read (R7, held)
 	25: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the cwd rule is unchanged
 	26: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the cwd rule is unchanged
+	29: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 29 reads a bare [ or [[ that starts a command as the test it is (bracketTest) and keeps the pass of a per-unit runner behind a time limit that may have fired as no_summary (RunnerLimit); no table or corpus field moves, so it repeats the digest of version 26
 }
 
 // locationCorpus is the (line, payload cwd) pairs locationPins digests, a

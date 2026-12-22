@@ -117,6 +117,7 @@ var tablePins = map[int]string{
 	24: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the tables are unchanged
 	25: "59f59dd1387792d19b1b69f4e5ad785bb7ca478418f7a94baf1d307aa793df3a", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit), marks go and cargo per-unit on their rows (table.perUnit), reads an empty_run beside a failed exit as a failure unless the exit is the runner's own no-test exit (table.noTestExit: pytest's and unittest's 5), and adds the unittest and node rows, with the ran lines a row may have, to the tables
 	26: "59f59dd1387792d19b1b69f4e5ad785bb7ca478418f7a94baf1d307aa793df3a", // shape.RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the tables are unchanged
+	29: "59f59dd1387792d19b1b69f4e5ad785bb7ca478418f7a94baf1d307aa793df3a", // shape.RulesVersion 29 reads a bare [ or [[ that starts a command as the test it is (bracketTest) and keeps the pass of a per-unit runner behind a time limit that may have fired as no_summary (RunnerLimit); no table or corpus field moves, so it repeats the digest of version 26
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
