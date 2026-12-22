@@ -308,8 +308,9 @@ func matchDelegatedLine(line []byte, counted uint32) (string, string) {
 		}
 		// A delegate row has only fail patterns: the delegate's own failure
 		// markers, which apply to a run of any delegate (make runs npm). A
-		// runner row's directFail lines are not read here: the output is not
-		// the runner's own.
+		// runner row's directFail lines fail nothing here, because the output
+		// is not the runner's own; they are read all the same and leave the
+		// row's run unproven (see matchRow).
 		parser, result := matchRow(line, candidate, pass, false)
 		if result != "" {
 			return parser, result
