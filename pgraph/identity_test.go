@@ -17,10 +17,11 @@ import (
 const idm = "example.test/id"
 
 // git runs git in dir with no user or system configuration, so the fixture
-// commits do not depend on the machine's settings.
+// commits do not depend on the machine's settings. The two -c settings stop
+// the background maintenance a commit would start in the repository.
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_TERMINAL_PROMPT=0",

@@ -101,7 +101,11 @@ func (r *receiptRepo) cmd(t *testing.T, stdin []byte, name string, args ...strin
 	return out
 }
 
-func (r *receiptRepo) git(t *testing.T, args ...string) string { return r.cmd(t, nil, "git", args...) }
+// git is cmd for git. The two -c settings stop the background maintenance a
+// commit would start in the repository.
+func (r *receiptRepo) git(t *testing.T, args ...string) string {
+	return r.cmd(t, nil, "git", append([]string{"-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)...)
+}
 
 // hook runs a hook body under sh with args, as git would run the file.
 func (r *receiptRepo) hook(t *testing.T, body string, args ...string) {

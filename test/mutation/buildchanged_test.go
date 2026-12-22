@@ -42,9 +42,12 @@ func buildchangedFixture(t *testing.T, baseRows string) (string, string) {
 	return dir, strings.TrimSpace(fixtureGit(t, dir, "rev-parse", "HEAD"))
 }
 
+// fixtureGit runs git in dir. The first two -c settings stop the background
+// maintenance a commit would start in the fixture.
 func fixtureGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+	cmd := exec.Command("git", append([]string{"-c", "gc.auto=0", "-c", "maintenance.auto=false",
+		"-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
 		"-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
