@@ -433,7 +433,7 @@ func steerExplain(stdout io.Writer) error {
 // every hook call, and only `steer explain` reads it (RES-2's init budget).
 var reasonMeaning = sync.OnceValue(func() map[steer.SuppressedBy]string {
 	return map[steer.SuppressedBy]string{
-		steer.SuppressedByBudgetPrompt:      "this prompt had already had its three notes",
+		steer.SuppressedByBudgetPrompt:      "the event came with no prompt id",
 		steer.SuppressedByBudgetPattern:     "this prompt had already been told the same thing",
 		steer.SuppressedByBudgetBatch:       "another note in the same call went first",
 		steer.SuppressedByBudgetWindow:      "the notes already given in the last 75 or so tool calls of this prompt left no slot for it",
