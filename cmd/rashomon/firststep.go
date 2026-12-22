@@ -12,7 +12,7 @@ import (
 // seventy lines hid the one command a newcomer was looking for.
 const shortUsage = `rashomon -- record what a Claude Code session asked to run
 
-  rashomon demo     see a recorded session caught; changes nothing of yours
+  rashomon demo     see an example false claim caught; changes nothing of yours
   rashomon watch    show what installing does, then install it after you type y
   rashomon report   show what a session asked to run, and what ran
   rashomon status   say what is installed and what the store holds

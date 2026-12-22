@@ -625,11 +625,21 @@ var brd4Cases = []brd4Case{
 		wantEvidence: []Evidence{EvTurnIDOnToolEvent},
 	},
 	{
-		name:         "foreign evidence still wins: Codex model beside the transcript shape",
-		raw:          `{"session_id":"s","hook_event_name":"PostToolUse","model":"gpt-5","transcript_path":"/x/projects/-w/` + sessionUUID + `.jsonl"}`,
+		name:         "foreign evidence still wins: Codex turn_id beside the transcript shape",
+		raw:          `{"session_id":"s","hook_event_name":"PostToolUse","turn_id":"t1","transcript_path":"/x/projects/-w/` + sessionUUID + `.jsonl"}`,
 		env:          Env{ProjectDir: "/work/p"},
 		wantID:       Codex,
-		wantEvidence: []Evidence{EvModelOffSessionStart},
+		wantEvidence: []Evidence{EvTurnIDOnToolEvent},
+	},
+	{
+		// model alone is no foreign marker once a Claude Code client sends it
+		// too: here it sits beside the transcript layout and
+		// CLAUDE_PROJECT_DIR, and the session reads as Claude Code.
+		name:         "model beside the transcript shape and CLAUDE_PROJECT_DIR does not stand the session down",
+		raw:          `{"session_id":"s","hook_event_name":"PostToolUse","model":"claude-opus-5-5","transcript_path":"/x/projects/-w/` + sessionUUID + `.jsonl"}`,
+		env:          Env{ProjectDir: "/work/p"},
+		wantID:       ClaudeCodePresumed,
+		wantEvidence: []Evidence{EvClaudeProjectDirEnv, EvClaudeTranscriptShape},
 	},
 	{
 		name:         "CLAUDE_PROJECT_DIR does not widen the step-3 override: an allowlisted entrypoint with no Claude transcript still loses to turn_id",
@@ -700,6 +710,112 @@ func TestBRD4_EachAdmittedSignalAloneYieldsTheClaudeFamily(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// modelCarryingEvents are the events a Claude Code client 2.1.345 or later
+// sends "model" (and "context_window") on, besides SessionStart
+// (code.claude.com/docs/en/hooks, "common input fields"). Before it, model off
+// SessionStart marked Codex, so a session was stood down unless it had both an
+// allowlisted entry point and a transcript under the config directory; nothing
+// was recorded, and only rashomon status said so.
+var modelCarryingEvents = []string{"PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "SubagentStop"}
+
+type modelCase struct {
+	name   string
+	extra  string // more top-level members, each led by a comma
+	env    Env
+	wantID ID
+}
+
+// modelCases send model the way that client does. Each row names the one Claude
+// Code signal it holds, so a break that drops that signal from the check turns
+// exactly its rows red; the last three hold none, or hold turn_id, and stay
+// Codex.
+var modelCases = []modelCase{
+	{
+		name:   "entry point claude-desktop-3p, transcript under the config dir",
+		extra:  `,"transcript_path":"/home/u/.claude/projects/p1/s.jsonl"`,
+		env:    Env{Entrypoint: "claude-desktop-3p", ConfigDir: claudeConfigDir},
+		wantID: ClaudeCodePresumed,
+	},
+	{
+		name:   "entry point ssh-remote, transcript under the config dir",
+		extra:  `,"transcript_path":"/home/u/.claude/projects/p1/s.jsonl"`,
+		env:    Env{Entrypoint: "ssh-remote", ConfigDir: claudeConfigDir},
+		wantID: ClaudeCodePresumed,
+	},
+	{
+		name:   "no entry point, transcript under the config dir",
+		extra:  `,"transcript_path":"/home/u/.claude/projects/p1/s.jsonl"`,
+		env:    Env{ConfigDir: claudeConfigDir},
+		wantID: ClaudeCodePresumed,
+	},
+	{
+		name:   "no entry point, the projects/<dir>/<uuid>.jsonl layout under another config dir",
+		extra:  `,"transcript_path":"/ci/state/projects/-work-p/` + sessionUUID + `.jsonl"`,
+		env:    Env{ConfigDir: claudeConfigDir},
+		wantID: ClaudeCodePresumed,
+	},
+	{
+		name:   "no entry point, no transcript, CLAUDE_PROJECT_DIR alone",
+		env:    Env{ProjectDir: "/work/p"},
+		wantID: ClaudeCodePresumed,
+	},
+	{
+		name:   "entry point cli, transcript under another config dir",
+		extra:  `,"transcript_path":"/other/.claude/projects/p1/s.jsonl"`,
+		env:    Env{Entrypoint: "cli", ConfigDir: claudeConfigDir},
+		wantID: ClaudeCode,
+	},
+	{
+		name:   "entry point cli, no transcript",
+		env:    Env{Entrypoint: "cli", ConfigDir: claudeConfigDir},
+		wantID: ClaudeCode,
+	},
+	{
+		name:   "no Claude Code signal at all is still Codex",
+		env:    Env{ConfigDir: claudeConfigDir},
+		wantID: Codex,
+	},
+	{
+		name:   "a Codex rollout transcript is no Claude Code signal",
+		extra:  `,"transcript_path":"/tmp/codex/rollout.jsonl"`,
+		env:    Env{ConfigDir: claudeConfigDir},
+		wantID: Codex,
+	},
+	{
+		name:   "turn_id beside every environment signal is still Codex",
+		extra:  `,"turn_id":"t1","transcript_path":"/tmp/codex/rollout.jsonl"`,
+		env:    Env{Entrypoint: "claude-desktop-3p", ConfigDir: claudeConfigDir, ProjectDir: "/work/p"},
+		wantID: Codex,
+	},
+}
+
+func TestBRD4_ModelBesideAClaudeSignalDoesNotStandASessionDown(t *testing.T) {
+	for _, event := range modelCarryingEvents {
+		for _, c := range modelCases {
+			t.Run(event+"/"+c.name, func(t *testing.T) {
+				raw := `{"session_id":"s","hook_event_name":"` + event + `","model":"claude-opus-5-5"` + c.extra + `}`
+				got := Detect(intake(t, raw), c.env)
+				if got.ID != c.wantID {
+					t.Fatalf("Detect() ID = %s (evidence %v), want %s", got.ID, got.Evidence, c.wantID)
+				}
+			})
+		}
+	}
+}
+
+// TestBRD4_ModelStaysRecordedAsEvidenceWhenItStandsNothingDown pins the line the
+// Detect doc states: the marker's evidence key is recorded whether or not the
+// marker decided anything, so a Claude Code identity that carried model says so.
+func TestBRD4_ModelStaysRecordedAsEvidenceWhenItStandsNothingDown(t *testing.T) {
+	raw := `{"session_id":"s","hook_event_name":"PreToolUse","model":"claude-opus-5-5"}`
+	got := Detect(intake(t, raw), Env{Entrypoint: "cli", ConfigDir: claudeConfigDir})
+	want := []Evidence{EvEntrypointEnv, EvModelOffSessionStart}
+	sort.Slice(want, func(i, j int) bool { return want[i] < want[j] })
+	if got.ID != ClaudeCode || !slices.Equal(got.Evidence, want) {
+		t.Fatalf("Detect() = {ID:%s Evidence:%v}, want {ID:%s Evidence:%v}", got.ID, got.Evidence, ClaudeCode, want)
 	}
 }
 

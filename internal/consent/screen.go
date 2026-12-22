@@ -62,7 +62,9 @@ type ScreenInput struct {
 	StoreExists bool
 	// Prior is the latest accepted consent on file, or nil for none. When
 	// its scope is below this build's, the screen opens with the CHANGED
-	// SINCE block.
+	// SINCE block and carries the update block (updateLines) from that
+	// scope: Screen puts it under the CHANGED SINCE block, Short ends with
+	// it.
 	Prior *Record
 }
 
@@ -91,6 +93,7 @@ func Screen(inv disclose.Inventory, in ScreenInput) ([]byte, error) {
 			"current": strconv.Itoa(inv.ScopeVersion),
 		}))
 		w.blank()
+		w.block(updateLines(inv, in))
 	}
 
 	w.line("1. HOOK ENTRIES")
@@ -190,6 +193,21 @@ func first(ps []disclose.Paragraph) (disclose.Paragraph, bool) {
 	return ps[0], true
 }
 
+// updateLines is the update block a person whose consent on file is for an
+// older scope is shown: disclose.UpdateLines from that scope, the lines the
+// plugin's upgrade notice prints, saying what this build keeps or reads
+// beyond the screen they agreed to. It is nil where there is no older
+// consent, so a first consent and one at this scope are shown none. It cuts
+// on the scope the CHANGED SINCE line names, in.Prior's. Short ends with it,
+// where it is on screen at the question; Screen has it under the CHANGED SINCE
+// block.
+func updateLines(inv disclose.Inventory, in ScreenInput) []string {
+	if in.Prior == nil || in.Prior.ScopeVersion >= inv.ScopeVersion {
+		return nil
+	}
+	return disclose.UpdateLines(in.Prior.ScopeVersion)
+}
+
 // fill replaces each {slot} in a variant template.
 func fill(tmpl string, slots map[string]string) string {
 	for k, v := range slots {
@@ -206,6 +224,23 @@ type screenWriter struct {
 }
 
 func (w *screenWriter) blank() { w.buf.WriteByte('\n') }
+
+// lines prints rows as they are. Each goes through line, so a row past Width
+// is an error as anywhere else.
+func (w *screenWriter) lines(rows []string) {
+	for _, r := range rows {
+		w.line(r)
+	}
+}
+
+// block prints rows and then a blank row, and nothing for no rows.
+func (w *screenWriter) block(rows []string) {
+	if len(rows) == 0 {
+		return
+	}
+	w.lines(rows)
+	w.blank()
+}
 
 func (w *screenWriter) line(s string) {
 	if n := utf8.RuneCountInString(s); n > Width && w.err == nil {

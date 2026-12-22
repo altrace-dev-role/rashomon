@@ -27,11 +27,12 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
-// flagNote is a flag's note text: its systemMessage with the aside cut off,
-// the text the model would have been sent had the note been a nudge.
+// flagNote is a flag's note text: its systemMessage with the aside cut off
+// and the not-sent header its first line opens with, the text the model would
+// have been sent had the note been a nudge.
 func flagNote(out promptOut) string {
 	text, _, _ := strings.Cut(out.system, "\n"+render.AsidePrefix)
-	return text
+	return strings.TrimPrefix(text, render.AsidePrefix)
 }
 
 // lessonEnv is the prompt path's fixture (LEARN-DELIVER1): a started store
