@@ -179,7 +179,22 @@ const (
 // stands; no table changes, and of the corpus lines a pin below holds one
 // moves, the matcher's
 // `if [[ -d x ]]; then go test ./...; fi`, so version 26 repeats each digest
-// of version 25 but the matcher's --
+// of version 25 but the matcher's; version 27
+// reads Maven's and Gradle's test runs by their own rows in gateout's table
+// (mvn, also launched as mvnw; gradle, also launched as gradlew): a total
+// line is read by its counts, so a module whose every test was skipped reads
+// as an empty run, and the failure lines, the ones -q and a tail keep too,
+// read as a failure; a row that names the line ending a good run (BUILD
+// SUCCESS, BUILD SUCCESSFUL in) reads a pass or an empty run only where that
+// line stands after the last result line, so a total a tail or a timeout cut
+// is no verdict; and a build failure line is a failure only where the line
+// itself is the runner's run, so in a script's output it leaves the pass
+// unproven, wherever it stands, before or after the end line; and a Gradle
+// line for an Android variant's unit test task (testDebugUnitTest) leaves the
+// run unproven in every output, since the module's bare test task prints a
+// line of its own and runs no test, so a module with no unit test would read
+// as a pass; that table's pin is the one that moves, and every other digest
+// repeats version 26's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -191,7 +206,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 26
+const RulesVersion = 27
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

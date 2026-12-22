@@ -6,6 +6,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
 // The gate key of a Maven or Gradle line whose test row is read whole
@@ -117,4 +118,69 @@ func TestJT2g_MatchExactIsUnchanged(t *testing.T) {
 	h := jtGate(t, "exact", []string{"mvn", "test"})
 	jtBinds(t, "exact mvn test", &h, true, "mvn test")
 	jtBinds(t, "exact mvn test", &h, false, "mvn test -q", "mvn clean verify")
+}
+
+// TestJT2h_AWrapperReadByMavensRowBindsOnlyAGateFoundAtItsFront: Maven's row
+// reads a wrapper's output, so a gate's program word decides which gate such
+// a read binds (readBy). A declared mvn test, found at its front, names the
+// row's word, as does ./mvnw test through the row's alias; a declared mvn
+// verify, read whole, names none, so a wrapper whose output Maven's row read
+// binds the first two and never the third, as no run of mvn test binds it
+// (TestJT2a_). Break: name the program of a line read whole.
+func TestJT2h_AWrapperReadByMavensRowBindsOnlyAGateFoundAtItsFront(t *testing.T) {
+	read := func(g *declaredGate) *lineRun {
+		return &lineRun{gateRun: gateRun{Seq: 4, Location: g.location, Outcome: store.ExecOK,
+			Output: &store.GateOutput{Kind: outSummaryPass, Parser: "mvn"}}, wrapper: true}
+	}
+	front := jtGate(t, "prefix", []string{"mvn", "test"})
+	wrapped := jtGate(t, "prefix", []string{"./mvnw", "test"})
+	whole := jtGate(t, "prefix", []string{"mvn", "verify"})
+	for _, c := range []struct {
+		name string
+		gate *declaredGate
+		want string
+	}{
+		{"mvn test", &front, "mvn"},
+		{"./mvnw test", &wrapped, "mvn"},
+		{"mvn verify", &whole, ""},
+	} {
+		if c.gate.program != c.want {
+			t.Errorf("%s: program %q, want %q", c.name, c.gate.program, c.want)
+		}
+		if got := c.gate.readBy(read(c.gate)); got != (c.want != "") {
+			t.Errorf("%s: a wrapper's output Maven's row read binds = %v, want %v", c.name, got, c.want != "")
+		}
+	}
+}
+
+// TestJT2i_AWrapperReadByGradlesRowBindsOnlyAGateFoundAtItsFront: Gradle's row
+// reads a wrapper's output as Maven's does (TestJT2h_). A declared gradle test,
+// found at its front, names the row's word, as does ./gradlew test through the
+// row's alias; a declared gradle build, read whole, names none, so a wrapper
+// whose output Gradle's row read binds the first two and never the third.
+// Break: name the program of a line read whole.
+func TestJT2i_AWrapperReadByGradlesRowBindsOnlyAGateFoundAtItsFront(t *testing.T) {
+	read := func(g *declaredGate) *lineRun {
+		return &lineRun{gateRun: gateRun{Seq: 4, Location: g.location, Outcome: store.ExecOK,
+			Output: &store.GateOutput{Kind: outSummaryPass, Parser: "gradle"}}, wrapper: true}
+	}
+	front := jtGate(t, "prefix", []string{"gradle", "test"})
+	wrapped := jtGate(t, "prefix", []string{"./gradlew", "test"})
+	whole := jtGate(t, "prefix", []string{"gradle", "build"})
+	for _, c := range []struct {
+		name string
+		gate *declaredGate
+		want string
+	}{
+		{"gradle test", &front, "gradle"},
+		{"./gradlew test", &wrapped, "gradle"},
+		{"gradle build", &whole, ""},
+	} {
+		if c.gate.program != c.want {
+			t.Errorf("%s: program %q, want %q", c.name, c.gate.program, c.want)
+		}
+		if got := c.gate.readBy(read(c.gate)); got != (c.want != "") {
+			t.Errorf("%s: a wrapper's output Gradle's row read binds = %v, want %v", c.name, got, c.want != "")
+		}
+	}
 }
