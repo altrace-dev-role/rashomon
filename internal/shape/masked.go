@@ -152,7 +152,22 @@ const (
 // no run (notARun), as `mvn -v` is; the flag-table pin moves with notARun,
 // and the matcher pin with three corpus lines that hide the tests' status on
 // a phase after test (`mvn -fn package`), a masked build before and a masked
-// test run now --
+// test run now; version 25 stops an empty_run
+// in the output of a per-unit runner (go test, cargo test) from deciding a
+// run whose status a `tail` hid (verify's tailedPerUnit, PerUnitTailRulesVersion):
+// the window holds the last package's or target's lines, so "no test files" in
+// it is one unit's and the run stays masked where before it read as ran no
+// test; a `tee` or a bare `cat` still reads it, and a record written under 24
+// or earlier is read as it was; version 25 also adds node's test runner and
+// unittest to gateout's table, each read by its own count or verdict lines,
+// so a run of either that ran no test reads as an empty run where before no
+// row named it; version 25 also reads an empty_run beside a failed exit as a
+// failure of the run unless the exit is the one the runner gives for a run that
+// ran no test (verify's exitDeniesEmpty, NoTestExitRulesVersion: pytest's 5), so
+// a usage error or a crash that printed "no tests ran" reads red where before
+// it read as a run that ran nothing; that table's pin is the one that moves
+// (gateout's tablePins), and no other table and no corpus a pin below holds
+// changes, so version 25 repeats each other digest of version 24 --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -164,7 +179,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 24
+const RulesVersion = 25
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

@@ -332,6 +332,77 @@ func TestMO1_GoAndCargoReadThroughTail(t *testing.T) {
 	}
 }
 
+// TestMO1_UnittestIsReadThroughATailAndOnStderr: python -m unittest prints on
+// stderr, so a run through `2>&1 | tail` and a bare run are read from the same
+// lines (the files under gateout's testdata/unittest are Python 3.9, 3.12 and
+// 3.14's). A failure is red through the tail. A run of no test, with Python
+// 3.9's OK or 3.12's NO TESTS RAN beside it, verified nothing and is absent.
+// A run that ran stays masked, since unittest has no pass line a pipe could
+// read as its verdict. Break: drop the unittest row, give it a pass line, or
+// let a count line stand for an empty run.
+func TestMO1_UnittestIsReadThroughATailAndOnStderr(t *testing.T) {
+	const (
+		failed  = "F.\n\nRan 2 tests in 0.001s\n\nFAILED (failures=1)\n"
+		none39  = "\nRan 0 tests in 0.000s\n\nOK\n"
+		none312 = "\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n"
+		passed  = "..\nRan 2 tests in 0.002s\n\nOK\n"
+		// unchecked is a word go1gFrom never returns: the case says nothing of
+		// where the outcome came from.
+		unchecked = "?"
+	)
+	for _, tc := range []struct {
+		name, out, kind string
+		state           verify.State
+		reason          verify.Reason
+		from            string
+	}{
+		{"failed", failed, "summary_fail", verify.Red, verify.FailedOutput, verify.OutcomeFromOutput},
+		{"no test, Python 3.9", none39, "empty_run", verify.Absent, verify.EmptyRun, unchecked},
+		{"no test, Python 3.12", none312, "empty_run", verify.Absent, verify.EmptyRun, unchecked},
+		{"ran", passed, "no_summary", verify.MaskedInconclusive, verify.MaskedNoSuccessLine, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, x := go1gGate(t, "python3 -m unittest 2>&1 | tail -5", tc.out)
+			wantGateOutput(t, x, tc.kind, "unittest", "")
+			if g.State != tc.state || g.Reason != tc.reason {
+				t.Errorf("through a tail: gate %s %s, want %s %s", g.State, g.Reason, tc.state, tc.reason)
+			}
+			if from := go1gFrom(g); tc.from != unchecked && from != tc.from {
+				t.Errorf("through a tail: outcome from %q, want %q", from, tc.from)
+			}
+			// The same lines on stderr of a bare run, beside a stdout that says
+			// nothing, are read as well.
+			wantGateOutput(t, go1Post(t, "PostToolUse", "python3 -m unittest", streams("test output\n", tc.out)), tc.kind, "unittest", "")
+		})
+	}
+}
+
+// TestMO1_NodeTestIsReadThroughNpm: node --test prints its count lines on
+// stdout, the same under the TAP reporter (node 22's default off a terminal)
+// and the spec reporter (node 24's, whose marker is U+2139). Read through npm,
+// a run is the node row's where its duration line signs it: a pass, a failed
+// test, or a run in which no test passed. Another TAP printer's count lines,
+// which carry no such line, are no node run. Break: drop the node row or its
+// signature, or read tape's lines as node's.
+func TestMO1_NodeTestIsReadThroughNpm(t *testing.T) {
+	const rest = "# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 31.708\n"
+	for _, tc := range []struct{ name, out, kind string }{
+		{"two passed", "TAP version 13\nok 1 - adds\nok 2 - subtracts\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n" + rest, "summary_pass"},
+		{"one failed", "TAP version 13\nok 1 - adds\nnot ok 2 - subtracts\n1..2\n# tests 2\n# suites 0\n# pass 1\n# fail 1\n" + rest, "summary_fail"},
+		{"no test", "TAP version 13\n1..0\n# tests 0\n# suites 0\n# pass 0\n# fail 0\n" + rest, "empty_run"},
+		{"no test, spec reporter", "\u2139 tests 0\n\u2139 suites 0\n\u2139 pass 0\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 9.1\n", "empty_run"},
+		{"another printer's count lines", "TAP version 13\n# tests 2\n# pass  2\n\n# ok\n", "no_summary"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parser := "node"
+			if tc.kind == "no_summary" {
+				parser = "npm"
+			}
+			wantGateOutput(t, go1Post(t, "PostToolUse", "npm test", streams(tc.out, "")), tc.kind, parser, "")
+		})
+	}
+}
+
 // TestGO1h_TheBufferIsClearedBeforeReturn: readOutput clears the buffer it
 // decoded into before it returns, so no later panic value or heap read finds
 // a byte of the output. Break: drop the clear, and the sentinel is still in

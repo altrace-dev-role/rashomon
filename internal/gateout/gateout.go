@@ -115,7 +115,7 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 		}
 	}
 
-	var pass, fail, failLine, empty bool
+	var pass, fail, failLine, empty, ran bool
 	var passParser, failParser, failLineParser, emptyParser string
 	var summaries summaryCounts // pytest's summary counts (item 7 R1)
 	for len(text) > 0 {
@@ -157,6 +157,8 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 				passParser = parser
 			}
 			facts.passing(parser, line)
+		case "ran":
+			ran = true
 		}
 	}
 
@@ -173,7 +175,9 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 		*counts = summaries.of(parser, "pass")
 		return store.GateOutput{Kind: "summary_pass", Parser: parser}
 	}
-	if empty {
+	// A line that says tests ran stands against an empty line as a pass line
+	// does (table.ran): the output then names no run that ran nothing.
+	if empty && !ran {
 		return store.GateOutput{Kind: "empty_run", Parser: fallback(emptyParser, program)}
 	}
 	if wrapper {
@@ -249,7 +253,7 @@ func matchLine(line []byte, row *table) (string, string) {
 }
 
 // matchRow is row's result for line, with pass as the row's pass lines: its
-// empty lines first, then fail, then failLine, then pass.
+// empty lines first, then fail, then failLine, then pass, then ran.
 func matchRow(line []byte, row *table, pass []*regexp.Regexp) (string, string) {
 	if matches(row.empty, line) {
 		return row.program, "empty"
@@ -262,6 +266,9 @@ func matchRow(line []byte, row *table, pass []*regexp.Regexp) (string, string) {
 	}
 	if matches(pass, line) {
 		return row.program, "pass"
+	}
+	if matches(row.ran, line) {
+		return row.program, "ran"
 	}
 	return "", ""
 }

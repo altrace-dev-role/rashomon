@@ -127,10 +127,10 @@ m("VER-1.3c the empty-run row ranks below failed", G,
 m("VER-1.3c an empty run reads green", G, '\t{lastEmptyRun, Absent, ', '\t{lastEmptyRun, Green, ', "TestVER13c_")
 m("VER-1.3c an empty run's reason is ok", G, EMPTY_ROW, '\t{lastEmptyRun, Absent, func(*fam) Reason { return OK }},\n', "TestVER13c_")
 m("VER-1.3c no output reads as an empty run", G,
-  '\treturn r.Output != nil && r.Output.Kind == outEmptyRun\n', '\treturn r.Output == nil || r.Output.Kind == outEmptyRun\n', "TestVER13c_")
+  '\treturn r.Output != nil && r.Output.Kind == outEmptyRun', '\treturn r.Output == nil || r.Output.Kind == outEmptyRun', "TestVER13c_")
 m("VER-1.3c no summary reads as an empty run", G,
-  '\treturn r.Output != nil && r.Output.Kind == outEmptyRun\n',
-  '\treturn r.Output != nil && (r.Output.Kind == outEmptyRun || r.Output.Kind == outNoSummary)\n', "TestVER13c_")
+  '\treturn r.Output != nil && r.Output.Kind == outEmptyRun',
+  '\treturn r.Output != nil && (r.Output.Kind == outEmptyRun || r.Output.Kind == outNoSummary)', "TestVER13c_")
 m("VER-1.3c an empty run is a green", G, ' && !masked(r) && !emptyRun(r) && !failed(r) && ', ' && !masked(r) && !failed(r) && ', "TestVER13c_")
 m("VER-1.3c a row above Stale has no term in green()", G,
   '\t{writtenSince, Stale, func(*fam) Reason { return WritesAfterGreen }},\n',
