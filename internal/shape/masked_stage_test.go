@@ -63,11 +63,15 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // unittest rows to gateout's table, whose pin moves and no other does.
 // Twenty-six reads a line on which a guard can end it 0 before its runner has
 // run as hiding the runner's status (runsAround), and moves no runner list or
-// write table. The name keeps fourteen: the C8 mutant row selects the test by
-// it.
+// write table. Twenty-nine refuses the pass of a per-unit runner, or of a
+// delegate, whose status a pipe hid behind a time limit that may have fired
+// (RunnerLimit, limitFired), refuses a delegate's pass that its own failure
+// marker denies (delegateReadsPass), and reads a bare [ or [[ as the test it
+// is (bracketTest), and moves no runner list or write table. The name keeps
+// fourteen: the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 26 {
-		t.Errorf("RulesVersion = %d, want 26 (a line on which a guard can end it 0 before its runner has run reads as hiding the runner's status)", RulesVersion)
+	if RulesVersion != 29 {
+		t.Errorf("RulesVersion = %d, want 29 (a pass behind a time limit that may have fired is refused, and a bare [ or [[ reads as the test it is)", RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)
