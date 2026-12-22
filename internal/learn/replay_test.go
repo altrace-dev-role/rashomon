@@ -159,7 +159,7 @@ func TestReplaySample_ScreensSecrets(t *testing.T) {
 	k := replayKey("a")
 	const secret = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
 	e := replayEp(k, 0, 1, nil)
-	e.Template = "bad token " + secret
+	e.Template = "bad value " + secret
 	rows := Replay([]ReplaySession{replaySess("s1", 0, e)}).Sample(5, 5)
 	if len(rows) != 1 || strings.Contains(rows[0].Text, secret) {
 		t.Errorf("rows = %+v", rows)
@@ -168,7 +168,9 @@ func TestReplaySample_ScreensSecrets(t *testing.T) {
 
 // TestReplayWrite_ScreensSecrets: the printed report screens a candidate's
 // text as Sample does. The secret sits in both places a candidate's text is
-// made of, the template and the words the passing run added.
+// made of: the words the passing run added, where maskWord masks it before
+// the screen, and the template, behind a word that names no secret, where
+// only the screen can find it.
 func TestReplayWrite_ScreensSecrets(t *testing.T) {
 	k := replayKey("a")
 	const secret = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -176,12 +178,12 @@ func TestReplayWrite_ScreensSecrets(t *testing.T) {
 	var ss []ReplaySession
 	for day, id := range []string{"s1", "s2", "s3"} {
 		e := replayEp(k, day, 1, res)
-		e.Template = "bad token " + secret
+		e.Template = "bad value " + secret
 		ss = append(ss, replaySess(id, day, e))
 	}
 	rep := Replay(ss)
-	if len(rep.Candidates) != 1 || strings.Count(rep.Candidates[0].Text, secret) != 2 {
-		t.Fatalf("candidates = %+v, want one whose text holds the secret twice", rep.Candidates)
+	if len(rep.Candidates) != 1 || strings.Count(rep.Candidates[0].Text, secret) != 1 {
+		t.Fatalf("candidates = %+v, want one whose text holds the secret once, in the template", rep.Candidates)
 	}
 	var out bytes.Buffer
 	if err := rep.Write(&out); err != nil {
@@ -190,7 +192,7 @@ func TestReplayWrite_ScreensSecrets(t *testing.T) {
 	if strings.Contains(out.String(), secret) {
 		t.Errorf("the report prints the secret:\n%s", out.String())
 	}
-	for _, want := range []string{"1 candidates pass the gate", "  1. tool a in the whole repository failed with", "the run that passed added"} {
+	for _, want := range []string{"1 candidates pass the gate", "  1. <*> <*> in the whole repository failed with", `the run that passed added "--token <*>"`} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in\n%s", want, out.String())
 		}
@@ -249,7 +251,7 @@ func TestReplayWrite_NamesEverySection(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"3 sessions read; 3 episodes", "act_failure", "1 keys: 0 seen in 1 session, 0 in 2 sessions, 1 in 3 or more",
-		"1 candidates pass the gate", "tool a in the whole repository failed with", "base rate: 2 of 2"} {
+		"1 candidates pass the gate", "<*> <*> in the whole repository failed with", "base rate: 2 of 2"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in\n%s", want, out.String())
 		}

@@ -130,7 +130,11 @@ func Replay(sessions []ReplaySession) ReplayReport {
 			if g.tmpl == "" {
 				g.tmpl = e.Template
 			}
-			text := EpisodeText(e.Key, e.Template, e.Resolution)
+			// The key's template is the first episode's, and a later
+			// episode's command may have typed a word of it: every
+			// episode's words are masked in it.
+			g.tmpl = hideCommand(g.tmpl, e.Words)
+			text := EpisodeText(e.Key, e.Template, e.Words, e.Resolution)
 			sum := sha256.Sum256([]byte(s.ID + "\x00" + fmt.Sprint(e.From) + "\x00" + text))
 			rep.episodes = append(rep.episodes, sampled{text: text, hash: hex.EncodeToString(sum[:])})
 		}
@@ -164,15 +168,22 @@ func Replay(sessions []ReplaySession) ReplayReport {
 		}
 		ev := Evidence{Episodes: g.n, Sessions: n, Days: len(g.days), Consistency: float64(best) / float64(g.n)}
 		if Candidate(ev) {
-			rep.Candidates = append(rep.Candidates, Proposal{Key: k, Evidence: ev, Text: EpisodeText(k, g.tmpl, g.first[bestSig])})
+			// g.tmpl holds every episode's words masked already.
+			rep.Candidates = append(rep.Candidates, Proposal{Key: k, Evidence: ev, Text: EpisodeText(k, g.tmpl, nil, g.first[bestSig])})
 		}
 	}
+	// Two keys can come to one text once their command words are masked;
+	// the key's own text, held in memory and never printed, then orders
+	// them, so one input gives one order.
 	sort.Slice(rep.Candidates, func(i, j int) bool {
 		a, b := rep.Candidates[i], rep.Candidates[j]
 		if a.Evidence.Episodes != b.Evidence.Episodes {
 			return a.Evidence.Episodes > b.Evidence.Episodes
 		}
-		return a.Text < b.Text
+		if a.Text != b.Text {
+			return a.Text < b.Text
+		}
+		return fmt.Sprint(a.Key) < fmt.Sprint(b.Key)
 	})
 	return rep
 }
@@ -216,10 +227,19 @@ func classWord(c trace.ActClass) string {
 }
 
 // EpisodeText is the statement of fact an episode, or a key's episodes, comes
-// to: the kind of act, where, what went wrong, and what the run that passed
-// had added. It is made of the key, the fingerprint's template and the
-// resolution alone, with no advice and no address to the reader.
-func EpisodeText(k episode.Key, template string, res *episode.Resolution) string {
+// to, as it may print: words are the failing command's (the Words field of
+// Episode), whose typed parts are masked in the template (hideCommand), and
+// the key, the template and the resolution print only what shown lets
+// through (replaymask.go).
+func EpisodeText(k episode.Key, template string, words []string, res *episode.Resolution) string {
+	return statement(shown(k, hideCommand(template, words), res))
+}
+
+// statement is the statement of fact itself: the kind of act, where, what
+// went wrong, and what the run that passed had added. It is made of the key,
+// the fingerprint's template and the resolution alone, with no advice and no
+// address to the reader.
+func statement(k episode.Key, template string, res *episode.Resolution) string {
 	act := classWord(k.Act.Class)
 	if k.Act.Program != "" {
 		act = strings.TrimSpace(k.Act.Program + " " + k.Act.Verb)
@@ -338,10 +358,17 @@ func hashOf(r LabelRow) string {
 	return string(sum[:])
 }
 
-// screened is text with anything secretshape finds in it redacted.
+// screened is text with anything secretshape finds in it redacted, cut at
+// its quotes first: Redact widens a match to the whitespace-delimited token
+// it sits in, which in a statement runs over the closing quote of the
+// template or of the added words, and the quote went with it. No quote
+// occurs inside either (replaymask.go), so each piece is a whole part.
 func screened(s string) string {
-	out, _ := secretshape.Redact(s)
-	return out
+	parts := strings.Split(s, `"`)
+	for i, p := range parts {
+		parts[i], _ = secretshape.Redact(p)
+	}
+	return strings.Join(parts, `"`)
 }
 
 // WriteLabels writes the header and the rows.
