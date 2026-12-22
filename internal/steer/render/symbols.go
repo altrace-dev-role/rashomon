@@ -76,25 +76,25 @@ const symbolsLine = "\nsymbols named: {symbols}"
 func templatesSymbols() map[templateKey]template {
 	return map[templateKey]template{
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightSymbolsBinding{})}: {
-			id:     "task-preflight-symbols/v2",
+			id:     "task-preflight-symbols/v3",
 			format: preflightHead + preflightKnown + symbolsLine,
 			aside:  preflightEvidence + preflightUnknown,
 			sparse: true,
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightSymbolsKnownBinding{})}: {
-			id:     "task-preflight-symbols-known/v2",
+			id:     "task-preflight-symbols-known/v3",
 			format: preflightHead + preflightKnown + symbolsLine,
 			aside:  preflightEvidence,
 			sparse: true,
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightSymbolsLessonBinding{})}: {
-			id:     "task-preflight-symbols-lesson/v2",
+			id:     "task-preflight-symbols-lesson/v3",
 			format: preflightHead + preflightKnown + symbolsLine + lessonRide,
 			aside:  preflightEvidence,
 			sparse: true,
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightFirstSymbolsBinding{})}: {
-			id:     "task-preflight-first-symbols/v2",
+			id:     "task-preflight-first-symbols/v3",
 			format: preflightHead + preflightKnown + symbolsLine,
 			aside:  firstBrief + preflightEvidence,
 			sparse: true,
