@@ -34,6 +34,7 @@ var runnerListPins = map[int]string{
 	21: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the runner lists are unchanged
 	22: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the runner lists are unchanged
 	23: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the runner lists are unchanged
+	24: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the runner lists are unchanged
 	26: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the runner lists are unchanged
 }
 
@@ -89,6 +90,7 @@ var writeTablePins = map[int]string{
 	21: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the in-place tables are unchanged
 	22: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the in-place tables are unchanged
 	23: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the in-place tables are unchanged
+	24: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the in-place tables are unchanged
 	26: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the in-place tables are unchanged
 }
 
@@ -154,7 +156,8 @@ var matcherPins = map[int]string{
 	21: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); no matcher field moves on a corpus line
 	22: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); no matcher field moves on a corpus line
 	23: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); no matcher field moves on a corpus line
-	// 26: no digest yet. RulesVersion 26 moves status_masked on one corpus line, `if [[ -d x ]]; then go test ./...; fi` (none to test, runsAround), so its pin is not 23's; read it from the first run of TestRulesVersion_Matchers, which prints it.
+	24: "73e1892dc3ba9cf04b8d2ceca044f3148e9da3f1c3f8dc2ecf085bc02798b120", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; `mvn -fn package` and the two -Dmaven.test.failure.ignore=true package lines move from a masked build to a masked test run
+	// 26: no digest yet. RulesVersion 26 moves status_masked on one corpus line, `if [[ -d x ]]; then go test ./...; fi` (none to test, runsAround), so its pin is not 24's; read it from the first run of TestRulesVersion_Matchers, which prints it.
 }
 
 // matcherCorpus is the lines matcherPins digests, a frozen copy: the lines
@@ -263,7 +266,8 @@ var flagTablePins = map[int]string{
 	21: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the flag tables and writer words are unchanged
 	22: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the flag tables and writer words are unchanged
 	23: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the flag tables and writer words are unchanged
-	26: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the flag tables and writer words are unchanged
+	24: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns); notARun gains mvn's -version, which Maven reads as --version
+	26: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the flag tables and writer words are unchanged
 }
 
 // flagTablesDigest digests notARun (each runner in sorted order, then its
@@ -344,6 +348,7 @@ var writeTargetPins = map[int]string{
 	21: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); what WrittenPaths names on the corpus is unchanged
 	22: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); what WrittenPaths names on the corpus is unchanged
 	23: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); what WrittenPaths names on the corpus is unchanged
+	24: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; what WrittenPaths names on the corpus is unchanged
 	26: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); what WrittenPaths names on the corpus is unchanged
 }
 
@@ -418,6 +423,7 @@ var maskedStagePins = map[int]string{
 	21: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); no runner name or masking stage moves
 	22: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); no runner name or masking stage moves
 	23: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); no runner name or masking stage moves
+	24: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the corpus has no Maven or Gradle line, so no runner name or masking stage moves
 	26: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); no runner name or masking stage moves
 }
 

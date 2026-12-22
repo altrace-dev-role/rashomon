@@ -148,7 +148,7 @@ func TestStatusMasked(t *testing.T) {
 		{"cat <<A <<B\nmake test | tail\nA\nmake test | tail\nB\ngit status", MaskedNone, "both bodies are skipped"},
 		{"echo ${HOME} <<EOF\nmake test | tail\nEOF\ngit status", "null", "a here-document after an expansion: its extent is not certain"},
 		{"mvn -q -DskipTests package 2>&1 | tail -30", MaskedBuild, "0/0: skipping the tests still builds"},
-		{"mvn -q package 2>&1 | tail -30", MaskedBuild, "0/0"},
+		{"mvn -q package 2>&1 | tail -30", MaskedTest, "0/0: package runs the test phase before it (RulesVersion 24)"},
 
 		// The shell Claude Code runs a line in on macOS is zsh, inside
 		// `zsh -c "... && eval '<line>' < /dev/null && ..."`, where errexit

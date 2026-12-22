@@ -54,7 +54,12 @@ func TestGB1e_RunnerKeyIsTheRowForWorkAndTheWordsForALauncher(t *testing.T) {
 		{"pytest", "python3 -m unittest", false},
 		{"make lint", "make build", false},
 		{"npm run lint", "npm run build", false},
-		{"mvn verify", "mvn package", false},
+		{"mvn compile", "mvn site", false},
+		// A Maven phase from test on, and a Gradle test, check or build
+		// task, is the test row read word by word (buildToolRuns,
+		// RulesVersion 24), so it keys as that row does.
+		{"mvn test", "mvn clean verify", true},
+		{"gradle test", "./gradlew clean build", true},
 		{"go test ./...", "go vet ./...", false},
 	} {
 		if got := keyOf(c.gate) == keyOf(c.run); got != c.same {
