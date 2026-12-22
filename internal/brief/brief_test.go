@@ -67,6 +67,21 @@ func fact(t *testing.T, b Brief, k string) Fact {
 	return Fact{}
 }
 
+// withoutNext is b with every fact's Next dropped, for a test that holds the
+// rest of the rendered brief to Width. Render prints a Next whole on purpose,
+// since a command cut short runs nothing, and a command that opens with this
+// binary's path is as long as the path. A test binary's path is short on Linux
+// (under /tmp) and long on macOS (a temporary directory under /var/folders),
+// so a Next can pass Width there. The first line and each fact's own line are
+// still rendered, and b is not changed.
+func withoutNext(b Brief) Brief {
+	b.Facts = slices.Clone(b.Facts)
+	for i := range b.Facts {
+		b.Facts[i].Next = ""
+	}
+	return b
+}
+
 // TestBR1_ThreeFactsOnARepoWithInstructionsAndATestCommand: a repository with
 // CLAUDE.md, go.mod and a trusted spec gate gets an instructions line naming
 // the file and its size, a build line naming go.mod and its module, and a

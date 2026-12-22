@@ -15,10 +15,11 @@ import (
 // names the file, the CI's before a manifest's, by its base name where the
 // path leaves the command no room (CUTCMD1), and says the Stop requires it
 // (REQLINE1), within the line's width, and its source is the file's whole
-// path. Controls: a spec's test gate at any trust wins, and a project with
-// nothing to infer keeps today's line (BR1o holds the index's count, which
-// prints only where nothing is inferred). Break: leave testsFact's fallback
-// unwired.
+// path. The width check leaves out a fact's Next, which Render prints whole
+// and which opens with this binary's path (withoutNext). Controls: a spec's
+// test gate at any trust wins, and a project with nothing to infer keeps
+// today's line (BR1o holds the index's count, which prints only where
+// nothing is inferred). Break: leave testsFact's fallback unwired.
 func TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile(t *testing.T) {
 	const workflow = "jobs:\n  test:\n    steps:\n      - run: go test -race ./...\n"
 	for _, c := range []struct {
@@ -48,7 +49,7 @@ func TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile(t *testing.T) {
 			if c.source != "" && f.Source != filepath.Join(root, filepath.FromSlash(c.source)) {
 				t.Errorf("source %q, want the file it was read from", f.Source)
 			}
-			for _, l := range strings.Split(Render(b), "\n") {
+			for _, l := range strings.Split(Render(withoutNext(b)), "\n") {
 				if utf8.RuneCountInString(l) > Width {
 					t.Errorf("line over %d columns: %q", Width, l)
 				}

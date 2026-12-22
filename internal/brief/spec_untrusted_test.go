@@ -231,7 +231,9 @@ func TestA7_AnUnsafeBinaryPathIsNotShownUnderTheSpecLine(t *testing.T) {
 // TestA7_TheLineStaysWithinTheWidth: Render holds every line to 80 columns,
 // and the spec line is sized so that it never needs the cut: whatever the
 // source counts, the rendered line ends whole, never in "...". The text is
-// kept whole in the fact.
+// kept whole in the fact. The width check leaves out a fact's Next, which
+// Render prints whole and whose command opens with this binary's path, long
+// on macOS (withoutNext); the spec line's own text keeps both checks.
 func TestA7_TheLineStaysWithinTheWidth(t *testing.T) {
 	root := project(t, map[string]string{"go.mod": "module m\n"})
 	for _, c := range []struct {
@@ -249,7 +251,7 @@ func TestA7_TheLineStaysWithinTheWidth(t *testing.T) {
 		if got := fact(t, b, KindSpec).Text; got != c.want {
 			t.Errorf("%d, %d, %d: spec line %q, want %q", c.rules, c.checks, c.facts, got, c.want)
 		}
-		for _, l := range strings.Split(Render(b), "\n") {
+		for _, l := range strings.Split(Render(withoutNext(b)), "\n") {
 			if utf8.RuneCountInString(l) > Width {
 				t.Errorf("%d, %d, %d: line over %d columns: %q", c.rules, c.checks, c.facts, Width, l)
 			}
