@@ -27,7 +27,6 @@ func TestWR1_AWrapperRunStartsWithAShellOrAScript(t *testing.T) {
 		{"sleep 5; cat job.log", false},
 		{"python3 tools/report.py", false},
 		{"./run-tests", false},
-		{"timeout 600 bash scripts/test.sh", false},
 		{"cat job.log", false},
 		{"go test ./...", false},
 		{"make test", false},
@@ -44,6 +43,23 @@ func TestWR1_AWrapperRunStartsWithAShellOrAScript(t *testing.T) {
 		// its first program, which on each of these lines says the same.
 		if got := WrapperRun("Bash", RecordedLaunch(s.Program, false, false), s.RunnerDigest, s.StatusMasked, s.VerbClass); got != c.want {
 			t.Errorf("%q (program %v) read as a record before the bit: wrapper %v, want %v", c.command, deref(s.Program), got, c.want)
+		}
+	}
+	// A script or a shell behind timeout is a wrapper's launch from rules
+	// version 29, by its launch bit alone: a record before the bit reads the
+	// first program, timeout, which is none. Break: read the program past a
+	// prefix where the bit is absent, or read no launch behind timeout.
+	for _, line := range []string{"timeout 600 bash scripts/test.sh", "timeout 600 ./scripts/test.sh"} {
+		in, err := json.Marshal(map[string]string{"command": line})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := Derive("Bash", in, []byte("k"))
+		if !WrapperRun("Bash", s.Launch, s.RunnerDigest, s.StatusMasked, s.VerbClass) {
+			t.Errorf("%q (program %v): not a wrapper's launch", line, deref(s.Program))
+		}
+		if WrapperRun("Bash", RecordedLaunch(s.Program, false, false), s.RunnerDigest, s.StatusMasked, s.VerbClass) {
+			t.Errorf("%q (program %v) read as a record before the bit: a wrapper", line, deref(s.Program))
 		}
 	}
 	if WrapperRun("Bash", RecordedLaunch(nil, false, false), nil, nil, VerbExecute) {

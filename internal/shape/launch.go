@@ -169,20 +169,27 @@ func PythonProgram(program string) bool {
 // word, a shell (shellLaunch), or tox or nox run for a named target
 // (targetLaunch), as the command's own program or as the one a launcher runs
 // (`uv run tox -e py312`, `python3 -m nox -s tests`; unwrappedIn, the step
-// the runner reader takes). Any other program is no launch, a shell behind
-// timeout, env or sudo included, as wrapperProgram reads them, and a script
-// or a shell behind a launcher (`uv run ./t.sh`): no run is guessed from a
-// program no rule names. A Python file is a launch too, but only where the
-// whole line is in view (pythonFile, keptPython), so the walkers of a call's
-// own line add it (launchesIn's py), and launch alone never does. c is a
-// command of line, in whose set the line a shell's -c runs is read
-// (listReading.of).
+// the runner reader takes), and behind `timeout DURATION` and `time [-p]`,
+// which hand the program's exit status on (prefixIn, the runner reader's
+// reading of the same two words: rules version 29). Any other program is no
+// launch: a script or a shell behind env, sudo, nohup, nice, exec or command,
+// behind a timeout with an option before its duration (-k, -s,
+// --preserve-status), or behind a launcher (`uv run ./t.sh`): no run is
+// guessed from a program no rule names. A Python file is a launch too, but
+// only where the whole line is in view (pythonFile, keptPython), so the
+// walkers of a call's own line add it (launchesIn's py), and launch alone
+// never does. c is a command of line, in whose set the line a shell's -c runs
+// is read (listReading.of).
 func launch(line *listReading, c Command, depth int) bool {
 	if len(c.Words) == 0 {
 		return false
 	}
-	prog, args := path.Base(c.Words[0]), c.Words[1:]
-	if at, name := unwrappedIn(c.word, 0, prog, len(c.Words)); wordsForProgram(targetLaunchers, name) != nil {
+	i, prog, ok := prefixIn(c.word, 0, path.Base(c.Words[0]), len(c.Words))
+	if !ok {
+		return false
+	}
+	args := c.Words[i+1:]
+	if at, name := unwrappedIn(c.word, i, prog, len(c.Words)); wordsForProgram(targetLaunchers, name) != nil {
 		prog, args = name, c.Words[at+1:]
 	}
 	switch {
@@ -213,6 +220,54 @@ func (c Command) word(k int) (string, bool) {
 var targetLaunchers = []programWords{
 	{"tox", []string{"-e*", "--env*", "-m", "-f"}},
 	{"nox", []string{"-s*", "--session*", "-e*", "-k*", "--keywords*", "-t*", "--tags*"}},
+}
+
+// prefixIn is runnerPrefix over a command's words, for the launch rule
+// (launch), which reads a Command and not tokens: word(k) gives the k-th
+// word's text and whether the shell takes it as written (Command.word), and
+// end is the number of words. It steps past `timeout DURATION`, then `time`
+// (`time -p`), each at most once and in that order, with runnerPrefix's
+// refusals: an option before the duration (-k, -s, --preserve-status) refuses,
+// and so does a prefix with no word after it that plainWord can name. It
+// returns the index and name of the word after them, or i and prog unchanged
+// where there is no prefix; ok is false where a prefix has no such word.
+//
+// The two readers differ only where a Command differs from its tokens, which
+// keep their quotes and their redirections: `timeout "60" ./t.sh` and
+// `timeout >/dev/null 60 ./t.sh` are read here and refused there, a script
+// behind them launching all the same, and a bracket or a brace in a word is an
+// expansion here (Command.Expands). One table of lines holds both readers
+// (TestLP1_BothReadersTakeTheSamePrefix), so a change to either shows.
+func prefixIn(word func(k int) (string, bool), i int, prog string, end int) (int, string, bool) {
+	text := func(k int) (string, bool) {
+		if k >= end {
+			return "", false
+		}
+		return word(k)
+	}
+	named := func(k int) bool {
+		w, plain := text(k)
+		return plain && plainWord(w)
+	}
+	if prog == "timeout" {
+		if d, plain := text(i + 1); !plain || !isDuration(d) || !named(i+2) {
+			return i, prog, false
+		}
+		w, _ := word(i + 2)
+		i, prog = i+2, path.Base(w)
+	}
+	if prog == "time" {
+		next := i + 1
+		if w, _ := text(next); w == "-p" && named(next) {
+			next++
+		}
+		if !named(next) {
+			return i, prog, false
+		}
+		w, _ := word(next)
+		i, prog = next, path.Base(w)
+	}
+	return i, prog, true
 }
 
 // targetLaunch reports a tox or nox line, given its arguments, that names a
@@ -300,30 +355,60 @@ func shellOperand(args []string) (at int, cline, runs bool) {
 	return len(args), cline, true
 }
 
+// shellPast is the index in c's words of the shell c runs, past `timeout
+// DURATION` and `time [-p]` as the launch rule steps past them (prefixIn): 0
+// for a shell with no prefix, and false where c names no shell there. A shell
+// behind a launcher or sudo (`uv run bash -c`, `sudo sh -c`), behind a
+// timeout with an option before its duration (`timeout -k 5 60 bash -c`), or
+// a prefix with no word after it is none, as none of them is a launch.
+//
+// The one reading of which word is the shell, for the readers of a shell's -c
+// line (shellLine, shellLineAfterRun). The masked parser refuses a line for a
+// -c anywhere after its program (runsShellLine), so `timeout 60 bash -c
+// 'pytest tests; sed -i s/a/b/ app/core.py'` reaches them, and each reads the
+// shell where the launch rule does: a reader that took the first word for the
+// shell would see `timeout`, read no -c line, and leave the edit after the
+// run unplaced.
+func shellPast(c Command) (int, bool) {
+	if len(c.Words) == 0 {
+		return 0, false
+	}
+	at, prog, ok := prefixIn(c.word, 0, path.Base(c.Words[0]), len(c.Words))
+	return at, ok && shells[prog]
+}
+
 // shellLine is the line a shell command c runs by -c (card -C ORDER of
-// 11-27): the first operand where a -c stands among the
-// shell's options (shellOperand), as the launch rule reads it. depth is that
-// of the line c stands in, 0 for a call's own. It is read only where the
-// shell runs, depth is under maxLaunchDepth, and the shell takes the word as
-// written (Command.word: no expansion, no escape), so its text is the line
-// the shell runs. False anywhere else, and that line is not looked into, as
-// no -c line was before the card. A shell behind a prefix or a launcher
-// (`sudo sh -c`, `uv run bash -c`) is no shell here, as it is no launch.
+// 11-27): the first operand where a -c stands among the shell's options
+// (shellOperand), as the launch rule reads it, past the shell's prefix
+// (shellPast): `timeout 60 bash -c 'line'` runs line as `bash -c 'line'`
+// does. depth is that of the line c stands in, 0 for a call's own. It is read
+// only where the shell runs, depth is under maxLaunchDepth, and the shell
+// takes the word as written (Command.word: no expansion, no escape), so its
+// text is the line the shell runs. False anywhere else, and that line is not
+// looked into, as no -c line was before the card. A shell behind a launcher or
+// sudo (`sudo sh -c`, `uv run bash -c`) is no shell here, as it is no launch.
 func shellLine(c Command, depth int) (string, bool) {
-	if depth >= maxLaunchDepth || len(c.Words) == 0 || !shells[path.Base(c.Words[0])] {
+	if depth >= maxLaunchDepth {
 		return "", false
 	}
-	first, cline, runs := shellOperand(c.Words[1:])
-	if !cline || !runs || first >= len(c.Words)-1 {
+	at, ok := shellPast(c)
+	if !ok {
 		return "", false
 	}
-	return c.word(first + 1)
+	args := c.Words[at+1:]
+	first, cline, runs := shellOperand(args)
+	if !cline || !runs || first >= len(args) {
+		return "", false
+	}
+	return c.word(at + 1 + first)
 }
 
 // shellLineAt is shellLine for the command whose program is toks[prog], read
-// to the end of its stage; a program that is no shell costs no Command.
+// to the end of its stage; a program that is neither a shell nor a prefix
+// (timeout, time) costs no Command.
 func shellLineAt(toks []token, prog, depth int) (string, bool) {
-	if word := toks[prog]; word.meta || !shells[path.Base(word.text)] {
+	word := toks[prog]
+	if name := path.Base(word.text); word.meta || !shells[name] && name != "timeout" && name != "time" {
 		return "", false
 	}
 	e, _ := stageEnd(toks, prog)

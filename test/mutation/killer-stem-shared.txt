@@ -48,6 +48,8 @@ SR1
 ST1
 ST4
 STR43
+# TL29: RL-29's time-limit rows (rules 29, part A) and DL-29's delegate rows (part A2) are one rule cut into two commits; each row names one full test function, and the two files mutate the same condition in post.go.
+TL29
 TRU12
 TRU23
 TRU28

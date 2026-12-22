@@ -462,8 +462,11 @@ var runInBackgroundKey = jsonscan.NewFoldKeySet("run_in_background")
 // The line's own program at i is not classed here, its class being the
 // line's, so a shell's -c there would hide what the line it runs writes:
 // that line, where the shell takes it as written (shellLine), is read as a
-// line of its own one level down (lineMayWrite, card -C ORDER). A later
-// stage's shell is no read or print program and already reads as may write.
+// line of its own one level down (lineMayWrite, card -C ORDER). The shell is
+// the one past `timeout DURATION` and `time [-p]` (shellPast), as the launch
+// rule reads it, so `timeout 60 bash -c 'sed -i s/a/b/ a.py'` is read as
+// `bash -c` is; a shell behind a launcher or sudo is not. A later stage's
+// shell is no read or print program and already reads as may write.
 func mayWrite(toks []token, i int) bool {
 	return mayWriteAt(toks, i, 0)
 }

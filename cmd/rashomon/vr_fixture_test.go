@@ -114,14 +114,25 @@ func (x *vrFx) vrPyIndex() {
 // failure event's error text, and, for a call Claude Code ran in the
 // background, the task id its PostToolUse response carries (as measured on
 // 2.1.280, a background launch always carries one; see backgroundedCall).
+//
+// Three fields are read by the bad-endings matrix and by no earlier row; left
+// at their zero values, a call sends the bytes it always sent. took is the
+// call's length, sent as duration_ms on either event (zero: none on a
+// PostToolUse and 1000 on a failure event). interrupt is the failure event's
+// is_interrupt, and it makes the call a failure event even with no error text.
+// exit, nonzero where fail is empty, makes the call a failure event whose error
+// text is "Exit code N" and then stdout, as the harness writes one.
 type vrCall struct {
-	tool   string
-	input  map[string]any
-	cwd    string
-	stdout string
-	fail   string
-	bgTask string
-	effect func() // what the call does to the disk, landed between the two hooks
+	tool      string
+	input     map[string]any
+	cwd       string
+	stdout    string
+	fail      string
+	bgTask    string
+	effect    func() // what the call does to the disk, landed between the two hooks
+	took      time.Duration
+	interrupt bool
+	exit      int
 }
 
 // run lands c in session at the fixed clock, one minute per hook event, as
@@ -155,15 +166,30 @@ func (x *vrFx) run(session string, c vrCall) {
 		c.effect()
 	}
 	x.now = x.now.Add(time.Minute)
+	failText := c.fail
+	if failText == "" && c.exit != 0 {
+		failText = fmt.Sprintf("Exit code %d\n%s", c.exit, c.stdout)
+	}
 	var post []byte
-	if c.fail != "" {
-		post = send(hook.FailureEvent, map[string]any{"error": c.fail, "is_interrupt": false, "duration_ms": 1000})
+	if failText != "" || c.interrupt {
+		more := map[string]any{"is_interrupt": c.interrupt, "duration_ms": 1000}
+		if failText != "" {
+			more["error"] = failText
+		}
+		if c.took > 0 {
+			more["duration_ms"] = c.took.Milliseconds()
+		}
+		post = send(hook.FailureEvent, more)
 	} else {
 		resp := map[string]any{"stdout": c.stdout, "stderr": "", "interrupted": false, "isImage": false}
 		if c.bgTask != "" {
 			resp["backgroundTaskId"] = c.bgTask
 		}
-		post = send("PostToolUse", map[string]any{"tool_response": resp})
+		more := map[string]any{"tool_response": resp}
+		if c.took > 0 {
+			more["duration_ms"] = c.took.Milliseconds()
+		}
+		post = send("PostToolUse", more)
 	}
 	if err := hook.NewPost(x.st, clock).Capture(strings.NewReader(string(post))); err != nil {
 		x.t.Fatalf("post %s: %v", id, err)
