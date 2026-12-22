@@ -43,6 +43,12 @@ func symbolsPath(root string) string { return filepath.Join(root, stateDir, symb
 // no symbols file: nothing to read as a Snapshot until `pgraph sync` runs.
 var ErrNotSynced = errors.New("platform: no pgraph sync with a symbols file under this root; run pgraph sync")
 
+// PgraphInstall is the line that puts pgraph on a machine that has none: the
+// step before the `pgraph sync` that ErrNotSynced names, for a reader of that
+// error to print. install.sh and docs/REFERENCE.md carry the same line, and
+// TestSETUP1_NS3 in cmd/rashomon reads both against this one.
+const PgraphInstall = "go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main"
+
 // ErrUnvouched is a log, digests or symbols file that is not the one the
 // walk file names, or a symbols file chained to other digests: another
 // sync's, read as nothing (errNotVouched by its exported name).

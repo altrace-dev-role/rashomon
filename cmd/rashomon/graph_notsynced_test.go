@@ -119,7 +119,7 @@ func TestSETUP1_W1_AGoTreeWithNoSyncLeavesNothingAndNamesTheLinesToType(t *testi
 	}
 	notSyncedNone(t, dir)
 	words := err.Error()
-	for _, want := range []string{pgraphInstall + "\n", "pgraph sync " + pathWord(dir) + "\n", typedName(os.Args[0]) + " graph index " + pathWord(dir)} {
+	for _, want := range []string{platform.PgraphInstall + "\n", "pgraph sync " + pathWord(dir) + "\n", typedName(os.Args[0]) + " graph index " + pathWord(dir)} {
 		if !strings.Contains(words, want) {
 			t.Errorf("the error reads:\n%s\nwant the line %q", words, want)
 		}
@@ -363,11 +363,11 @@ func TestSETUP1_NS1_TheWordsAreTheSyncAndTheIndexLineAsTyped(t *testing.T) {
 		{"pgraph beside", "/work/repo", "/home/me/.local/bin/rashomon", "/home/me/.local/bin/pgraph",
 			why + "Type these two lines, in this order:\n  /home/me/.local/bin/pgraph sync /work/repo\n  /home/me/.local/bin/rashomon graph index /work/repo"},
 		{"none beside", "/work/repo", "rashomon", "",
-			why + "pgraph is not beside rashomon. Type these three lines, in this order:\n  " + pgraphInstall + "\n  pgraph sync /work/repo\n  rashomon graph index /work/repo"},
+			why + "pgraph is not beside rashomon. Type these three lines, in this order:\n  " + platform.PgraphInstall + "\n  pgraph sync /work/repo\n  rashomon graph index /work/repo"},
 		{"a space", "/work/my repo", "rashomon", "/opt/my tools/pgraph",
 			why + "Type these two lines, in this order:\n  '/opt/my tools/pgraph' sync '/work/my repo'\n  rashomon graph index '/work/my repo'"},
 		{"a newline", "/work/a\nb", "rashomon", "",
-			why + "pgraph is not beside rashomon. Type these three lines, in this order:\n  " + pgraphInstall + "\n  pgraph sync \"/work/a\\nb\"\n  rashomon graph index \"/work/a\\nb\""},
+			why + "pgraph is not beside rashomon. Type these three lines, in this order:\n  " + platform.PgraphInstall + "\n  pgraph sync \"/work/a\\nb\"\n  rashomon graph index \"/work/a\\nb\""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := notSyncedWords(c.root, c.started, c.beside); got != c.want {
@@ -412,8 +412,8 @@ func TestSETUP1_NS3_TheInstallLineIsTheOneTheDocsCarry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(b), pgraphInstall) {
-			t.Errorf("%s does not carry %q", f, pgraphInstall)
+		if !strings.Contains(string(b), platform.PgraphInstall) {
+			t.Errorf("%s does not carry %q", f, platform.PgraphInstall)
 		}
 	}
 }

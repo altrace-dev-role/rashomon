@@ -10,10 +10,6 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/platform"
 )
 
-// pgraphInstall is the line install.sh and docs/REFERENCE.md carry to put
-// pgraph on a machine that has none; TestSETUP1_NS3 reads both.
-const pgraphInstall = "go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main"
-
 // executablePath is os.Executable: a variable so a test can name the binary.
 var executablePath = os.Executable
 
@@ -84,7 +80,7 @@ func notSyncedWords(root, started, beside string) string {
 		b.WriteString("  " + pathWord(beside) + " sync " + pathWord(root) + "\n")
 	} else {
 		b.WriteString("pgraph is not beside rashomon. Type these three lines, in this order:\n")
-		b.WriteString("  " + pgraphInstall + "\n")
+		b.WriteString("  " + platform.PgraphInstall + "\n")
 		b.WriteString("  pgraph sync " + pathWord(root) + "\n")
 	}
 	b.WriteString("  " + again)

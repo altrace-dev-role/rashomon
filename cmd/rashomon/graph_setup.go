@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -37,11 +36,15 @@ type setup struct {
 // name that index.ReadConfig refuses, it is ReadConfig's answer. When nothing
 // is there, index.Infer infers one: each unit is named with the manifest and
 // rule it came from, each path left out is named up to maxLeftNamed, and the
-// configuration is the one the file would hold, read the way any
-// configuration is (ReadConfig is a capped read and one unmarshal, so
-// unmarshalling the inferred bytes is what a read-back would give, not the
-// inferred Config, which fills two fields a read leaves empty). A unit-less
-// or over-cap inference is an error and nothing is written.
+// configuration is the one the file would hold, which is inf.Config: Infer
+// sets the service map and the knowledge list to an empty map and an empty
+// slice, not nil, and a read of the file's "{}" and "[]" gives the same, as
+// the units' module lists are empty or full, never nil. That a read of the
+// inferred bytes equals inf.Config is held by
+// TestInferredBytesReadAsTheInferredConfig in internal/graph/index; if it
+// ever did not, graphIndex would build a second time under the file's read,
+// and the index would still be the file's. A unit-less or over-cap
+// inference is an error and nothing is written.
 // The disk is written by graphWriteConfig, only after the index has been
 // built under this configuration, so an index that cannot be built leaves
 // nothing behind.
@@ -66,11 +69,7 @@ func graphConfig(root string, stdout io.Writer) (setup, error) {
 	if err != nil {
 		return setup{}, err
 	}
-	var read index.Config
-	if err := json.Unmarshal(inf.Bytes, &read); err != nil {
-		return setup{}, err
-	}
-	return setup{cfg: read, inf: &inf}, nil
+	return setup{cfg: inf.Config, inf: &inf}, nil
 }
 
 // graphWriteConfig writes what graphConfig inferred, once the index has been
