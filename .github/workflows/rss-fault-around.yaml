@@ -1,0 +1,398 @@
+# An instrument, not a gate. This file lives only on a draft pull request and
+# is not meant to merge. Nothing reads this job's result.
+#
+# Run 1 of this instrument (six machines, four measurements each) found:
+#   - the 64 KiB step between two CI runs' readings of one Linux memory row is
+#     the kernel's fault-around window; with a one-page window the step is gone;
+#   - a one-page window is not a fix: every row reads about 2 MiB lower, and
+#     the spread between machines more than doubles;
+#   - two measurements on ONE machine differ as much as two machines do, and
+#     every row of a measurement shifts together. The harness links the
+#     release binary again for each measurement.
+#
+# Run 2 asks: is the shift a property of how the freshly linked binary sits
+# in the page cache? A file's pages are held in folios (one page, or a run of
+# pages managed as one), and the sizes can differ from one link to the next
+# though the bytes are the same.
+#
+# Each machine measures the peak RSS rows thirteen times, in an order rotated
+# by machine number:
+#   plain    as CI does it (2)
+#   hist     as CI does it, and the binary's folio layout is printed (3)
+#   recache  after the link the binary is written back, dropped from the page
+#            cache and read in again from start to end (3)
+#   tmpfs    TMPDIR on a tmpfs mounted huge=never, so the binary (and the
+#            children's scratch files) sit in one-page folios (3)
+#   tmpfs1p  the same with a one-page fault-around window (2)
+#
+# The harness is not changed. Its "go build" is observed through a wrapper
+# standing at GOROOT/bin/go on the runner, and TMPDIR moves where it puts the
+# binary. Every reading goes to the job log on a line that starts with ARM.
+name: RSS fault-around instrument
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rss-fault-around:
+    name: "Instrument: peak RSS against the fault-around window, machine ${{ matrix.machine }} (gates nothing)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          # The same pin as the Perf gates jobs: the harness refuses any other
+          # toolchain.
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: go.sum
+
+      # What could differ between two machines of one runner image, printed so
+      # a difference in the readings can be set beside it.
+      - name: Machine facts
+        shell: bash
+        run: |
+          set -u
+          echo "FACT kernel $(uname -r)"
+          echo "FACT cpu $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //')"
+          echo "FACT cpus $(nproc)"
+          echo "FACT memory_kb $(awk '/MemTotal/ {print $2}' /proc/meminfo)"
+          echo "FACT thp $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
+          echo "FACT workspace_fs $(findmnt -n -o FSTYPE,SOURCE -T "$PWD")"
+          echo "FACT tmp_fs $(findmnt -n -o FSTYPE,SOURCE,OPTIONS -T "${TMPDIR:-/tmp}")"
+          for f in /sys/block/*/queue/read_ahead_kb; do
+            echo "FACT read_ahead_kb_$(echo "$f" | cut -d/ -f4) $(cat "$f")"
+          done
+          sudo sh -c 'mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug' || echo "FACT debugfs mount refused"
+          echo "FACT fault_around_bytes $(sudo cat /sys/kernel/debug/fault_around_bytes 2>&1)"
+          echo "FACT goroot $(go env GOROOT)"
+
+      - name: The probe and the go wrapper
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/arms"
+          cat > "$RUNNER_TEMP/folio_probe.py" <<'PROBE_END'
+          #!/usr/bin/env python3
+          # folio_probe.py MODE FILE: how one file sits in the page cache. Run as root.
+          #
+          # MODE hist     read the file's page-cache layout as it is and print it.
+          # MODE recache  first write the file back, drop it from the page cache and
+          #               read it in again from start to end, then print as hist does.
+          #
+          # Lines printed:
+          #   FOLIO ...  the file's sha256, its size, and a histogram of folio sizes
+          #              (a folio is the unit the kernel holds the page cache in: one
+          #              page, or a run of pages managed as one)
+          #   SEG ...    the same summary per loadable segment of the ELF file
+          #   PROBE ...  what ONE read fault maps: a fresh private mapping, one byte
+          #              touched, then the count of pages the kernel mapped for it
+          #   CACHE ...  (recache only) pages resident before, after the drop, after
+          #              the read
+          #
+          # It reads /proc/self/pagemap for each page's frame number and
+          # /proc/kpageflags for the frame's flags; both need root.
+          import collections
+          import ctypes
+          import hashlib
+          import os
+          import struct
+          import sys
+
+          PAGE = os.sysconf("SC_PAGE_SIZE")
+          PROT_READ, MAP_SHARED, MAP_PRIVATE = 1, 1, 2
+          HEAD, TAIL = 1 << 15, 1 << 16
+          FLAGS = {"dirty": 1 << 4, "writeback": 1 << 8, "reclaim": 1 << 9, "uptodate": 1 << 3, "active": 1 << 6}
+          PFN_MASK = (1 << 55) - 1
+          PRESENT = 1 << 63
+
+          libc = ctypes.CDLL(None, use_errno=True)
+          libc.mmap.restype = ctypes.c_void_p
+          libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+          libc.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+          libc.mincore.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p]
+
+
+          def map_file(fd, size, flags):
+              a = libc.mmap(None, size, PROT_READ, flags, fd, 0)
+              if a is None or a == ctypes.c_void_p(-1).value:
+                  raise OSError(ctypes.get_errno(), "mmap")
+              return a
+
+
+          def pagemap(addr, n):
+              with open("/proc/self/pagemap", "rb", buffering=0) as f:
+                  f.seek((addr // PAGE) * 8)
+                  raw = f.read(8 * n)
+              return struct.unpack(f"<{len(raw) // 8}Q", raw)
+
+
+          def resident(fd, size, npages):
+              a = map_file(fd, size, MAP_SHARED)
+              vec = ctypes.create_string_buffer(npages)
+              rc = libc.mincore(a, size, vec)
+              libc.munmap(a, size)
+              return -1 if rc != 0 else sum(1 for b in vec.raw if b & 1)
+
+
+          def touch(addr):
+              return ctypes.string_at(addr, 1)
+
+
+          def layout(fd, size, npages):
+              """Per page: (frame number, flags). Maps and touches every page."""
+              a = map_file(fd, size, MAP_SHARED)
+              for i in range(npages):
+                  touch(a + i * PAGE)
+              pm = pagemap(a, npages)
+              libc.munmap(a, size)
+              pfns = [e & PFN_MASK if e & PRESENT else 0 for e in pm]
+              flags = []
+              kf = os.open("/proc/kpageflags", os.O_RDONLY)
+              for p in pfns:
+                  raw = os.pread(kf, 8, p * 8) if p else b""
+                  flags.append(struct.unpack("<Q", raw)[0] if len(raw) == 8 else 0)
+              os.close(kf)
+              return pfns, flags
+
+
+          def folios(pfns, flags):
+              """[(first page index, pages)] in file order. A page with neither the
+              head nor the tail flag is a folio of one."""
+              out, i, n = [], 0, len(pfns)
+              while i < n:
+                  j = i + 1
+                  if flags[i] & (HEAD | TAIL):
+                      while j < n and flags[j] & TAIL and pfns[j] == pfns[j - 1] + 1:
+                          j += 1
+                  out.append((i, j - i))
+                  i = j
+              return out
+
+
+          def summary(fol, lo, hi):
+              """Folio pages inside [lo, hi): histogram, pages in folios over 1 and over 16 pages."""
+              hist, large, over16, biggest = collections.Counter(), 0, 0, 0
+              for start, n in fol:
+                  k = min(start + n, hi) - max(start, lo)
+                  if k <= 0:
+                      continue
+                  hist[n] += 1
+                  biggest = max(biggest, n)
+                  if n > 1:
+                      large += k
+                  if n > 16:
+                      over16 += k
+              h = ",".join(f"{k}:{v}" for k, v in sorted(hist.items()))
+              return f"folios={sum(hist.values())} large_pages={large} over16_pages={over16} largest={biggest} hist={h}"
+
+
+          def segments(path):
+              """Loadable segments of an ELF64 little-endian file: (flags text, offset, file size)."""
+              out = []
+              with open(path, "rb") as f:
+                  head = f.read(64)
+                  if head[:4] != b"\x7fELF" or head[4] != 2:
+                      return out
+                  phoff, = struct.unpack_from("<Q", head, 0x20)
+                  phentsize, phnum = struct.unpack_from("<HH", head, 0x36)
+                  for i in range(phnum):
+                      f.seek(phoff + i * phentsize)
+                      ptype, pflags, off, _, _, filesz = struct.unpack_from("<IIQQQQ", f.read(phentsize))
+                      if ptype == 1 and filesz:
+                          txt = ("r" if pflags & 4 else "-") + ("w" if pflags & 2 else "-") + ("x" if pflags & 1 else "-")
+                          out.append((txt, off, filesz))
+              return out
+
+
+          def probe(fd, size, npages, fol, label, start, n):
+              """One read fault in a fresh private mapping, in the middle of folio (start, n)."""
+              a = map_file(fd, size, MAP_PRIVATE)
+              t = start + n // 2
+              touch(a + t * PAGE)
+              pm = pagemap(a, npages)
+              libc.munmap(a, size)
+              got = [i for i, e in enumerate(pm) if e & PRESENT]
+              lo, hi = (min(got), max(got)) if got else (-1, -1)
+              print(f"PROBE {label} folio_pages={n} folio_first={start} touched={t} mapped_pages={len(got)} mapped_first={lo} mapped_last={hi} "
+                    f"window_first={t - t % 16} window_last={t - t % 16 + 15}")
+
+
+          def main():
+              mode, path = sys.argv[1], sys.argv[2]
+              fd = os.open(path, os.O_RDONLY)
+              size = os.fstat(fd).st_size
+              npages = (size + PAGE - 1) // PAGE
+              if mode == "recache":
+                  before = resident(fd, size, npages)
+                  wfd = os.open(path, os.O_RDWR)
+                  os.fsync(wfd)
+                  os.close(wfd)
+                  os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+                  dropped = resident(fd, size, npages)
+                  with open(path, "rb", buffering=0) as f:
+                      while f.read(1 << 20):
+                          pass
+                  again = resident(fd, size, npages)
+                  print(f"CACHE pages={npages} resident_before={before} resident_after_drop={dropped} resident_after_read={again}")
+              elif mode != "hist":
+                  sys.exit(f"mode is hist or recache, not {mode}")
+              digest = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      digest.update(chunk)
+              pfns, flags = layout(fd, size, npages)
+              if not any(pfns):
+                  print(f"FOLIO mode={mode} unreadable: no frame number for any of {npages} pages (not root?)")
+                  return
+              fol = folios(pfns, flags)
+              counts = " ".join(f"{k}={sum(1 for x in flags if x & bit)}" for k, bit in FLAGS.items())
+              print(f"FOLIO mode={mode} sha256={digest.hexdigest()[:16]} bytes={size} pages={npages} not_present={sum(1 for p in pfns if not p)} "
+                    f"{summary(fol, 0, npages)} {counts}")
+              for txt, off, filesz in segments(path):
+                  lo, hi = off // PAGE, (off + filesz + PAGE - 1) // PAGE
+                  print(f"SEG {txt} first_page={lo} pages={hi - lo} {summary(fol, lo, hi)}")
+              inside = [(s, n) for s, n in fol if s + n <= npages]
+              big = max(inside, key=lambda x: (x[1], -x[0]))
+              probe(fd, size, npages, fol, "largest", *big)
+              over = [x for x in inside if x[1] > 16]
+              if over and min(over, key=lambda x: (x[1], x[0])) != big:
+                  probe(fd, size, npages, fol, "smallest_over_16", *min(over, key=lambda x: (x[1], x[0])))
+              # A run of 48 or more one-page folios: touch its middle, where the window is all small folios.
+              run_start, run_len, best = None, 0, None
+              for s, n in fol:
+                  if n == 1:
+                      run_start = s if run_len == 0 else run_start
+                      run_len += 1
+                      if run_len >= 48 and best is None:
+                          best = (run_start + 16, 16)
+                  else:
+                      run_len = 0
+              if best:
+                  probe(fd, size, npages, fol, "one_page_folios", *best)
+              os.close(fd)
+
+
+          if __name__ == "__main__":
+              main()
+          PROBE_END
+          goroot=$(go env GOROOT)
+          mv "$goroot/bin/go" "$goroot/bin/go.real"
+          cat > "$goroot/bin/go" <<'WRAPPER_END'
+          #!/bin/bash
+          # Stands at GOROOT/bin/go on this throwaway machine; the real command is
+          # go.real beside it. go test puts GOROOT/bin first on a test's PATH, so the
+          # perf harness's own "go build -o <dir>/rashomon" comes through here. With
+          # RSS_SHIM_MODE unset or off, every call passes straight through.
+          real="$(dirname "$0")/go.real"
+          mode="${RSS_SHIM_MODE:-off}"
+          if [ "$mode" != off ] && [ "${1:-}" = build ]; then
+            out=""
+            prev=""
+            for a in "$@"; do
+              if [ "$prev" = "-o" ]; then out="$a"; fi
+              prev="$a"
+            done
+            case "$out" in
+              */rashomon)
+                "$real" "$@"
+                rc=$?
+                if [ "$rc" -eq 0 ]; then
+                  echo "SHIM saw the harness link $out" >> "$RSS_SHIM_LOG"
+                  sudo python3 -I "$RSS_PROBE" "$mode" "$out" >> "$RSS_SHIM_LOG" 2>&1 || echo "FOLIO probe_failed status=$?" >> "$RSS_SHIM_LOG"
+                fi
+                exit "$rc"
+                ;;
+            esac
+          fi
+          exec "$real" "$@"
+          WRAPPER_END
+          chmod 755 "$goroot/bin/go"
+          echo "FACT go_through_wrapper $(go version)"
+          echo "FACT goroot_through_wrapper $(go env GOROOT)"
+          python3 -I -m py_compile "$RUNNER_TEMP/folio_probe.py"
+          sudo python3 -I "$RUNNER_TEMP/folio_probe.py" hist "$goroot/bin/go.real" | sed 's/^/SELFTEST /'
+
+      - name: Thirteen arms
+        shell: bash
+        run: |
+          # The runner starts bash with -e and pipefail. An arm whose readings
+          # are over budget makes go test return nonzero, and that must not
+          # end the step: the status is printed, never returned.
+          set +e
+          set +o pipefail
+          set -u
+          knob=/sys/kernel/debug/fault_around_bytes
+          probe="$RUNNER_TEMP/folio_probe.py"
+          dflt="${TMPDIR:-/tmp}"
+          sudo mkdir -p /mnt/rss-tmpfs
+          sudo mount -t tmpfs -o huge=never,size=3g,mode=1777 tmpfs /mnt/rss-tmpfs || echo "FACT tmpfs mount refused"
+          echo "FACT tmpfs $(findmnt -n -o FSTYPE,OPTIONS /mnt/rss-tmpfs)"
+          mkdir -p /mnt/rss-tmpfs/t
+          # Compile everything once, so no arm pays for the first build. The
+          # harness links the release binary again in every invocation.
+          status=0
+          go test -tags perf ./test/perf -run '^$' -count=1 > "$RUNNER_TEMP/arms/warm.txt" 2>&1 || status=$?
+          echo "WARM go_test_status $status"
+          arm() {
+            name=$1
+            mode=$2
+            tmp=$3
+            want=$4
+            out="$RUNNER_TEMP/arms/$name.txt"
+            log="$RUNNER_TEMP/arms/$name.shim"
+            : > "$log"
+            status=0
+            if ! sudo sh -c "echo $want > $knob"; then
+              echo "ARM $name REFUSED could not write $want to $knob"
+              return 0
+            fi
+            echo "ARM $name fault_around_bytes $(sudo cat "$knob") mode $mode tmp $(findmnt -n -o FSTYPE -T "$tmp")"
+            TMPDIR="$tmp" RSS_SHIM_MODE="$mode" RSS_PROBE="$probe" RSS_SHIM_LOG="$log" \
+              go test -tags perf ./test/perf -run '^(TestRES28_MaxRSSFollowsThePayloadBudget|TestRES28b_EveryEntryStaysWithinItsRow)$' -count=1 -v > "$out" 2>&1 || status=$?
+            echo "ARM $name go_test_status $status"
+            sed -E "s/^/ARM $name /" "$log"
+            grep -E 'rss_test\.go:[0-9]+: [^ ]+: ([0-9.]+ MiB against|median peak RSS)' "$out" | sed -E "s/^ +//; s/^/ARM $name ROW /"
+            return 0
+          }
+          specs=(
+            "plain-1 off D 65536"
+            "hist-1 hist D 65536"
+            "recache-1 recache D 65536"
+            "tmpfs-1 hist T 65536"
+            "tmpfs1p-1 hist T 4096"
+            "hist-2 hist D 65536"
+            "recache-2 recache D 65536"
+            "tmpfs-2 hist T 65536"
+            "plain-2 off D 65536"
+            "hist-3 hist D 65536"
+            "recache-3 recache D 65536"
+            "tmpfs-3 hist T 65536"
+            "tmpfs1p-2 hist T 4096"
+          )
+          n=${#specs[@]}
+          off=$(( (${{ matrix.machine }} - 1) * 2 ))
+          for (( i = 0; i < n; i++ )); do
+            set -- ${specs[$(( (i + off) % n ))]}
+            if [ "$3" = T ]; then t=/mnt/rss-tmpfs/t; else t="$dflt"; fi
+            arm "$1" "$2" "$t" "$4"
+          done
+          sudo sh -c "echo 65536 > $knob" || echo "could not restore the default window"
+          exit 0
+
+      - name: Upload the raw output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: rss-instrument-machine-${{ matrix.machine }}
+          path: ${{ runner.temp }}/arms
+          retention-days: 14
