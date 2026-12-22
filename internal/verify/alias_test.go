@@ -290,3 +290,34 @@ func TestVF3h_ARewrittenLineHasNoAlias(t *testing.T) {
 		t.Errorf("index after a rewritten line %+v, want only the alias's entry", idx.Entries)
 	}
 }
+
+// TestVF4c_ARunTheReadingPicksHasNoAliasOfAnotherGroup: `pytest -q a | tail;
+// pytest a && make build` at 28 keys make build, the last run whose failure
+// reaches the line, which the reading picks; the words as written pick the
+// hidden `pytest -q a` instead. The index learned `pytest -q a` as written in
+// two sessions and requires it. make build's family has no alias, its row is
+// not required by that entry, and the Stop starts its entry at one session.
+// Break: digest the declaration's words as written from a group the reading
+// did not pick.
+func TestVF4c_ARunTheReadingPicksHasNoAliasOfAnotherGroup(t *testing.T) {
+	const line = "pytest -q a | tail; pytest a && make build"
+	now := stopNow.UnixMilli()
+	_, other := alKeys(t, "pytest", "-q", "a")
+	mb, _ := gateShape([]string{"make", "build"}, dgKey)
+	r := alRun(t, "s1", shape.VerdictFlagsRulesVersion, false, line)
+	if e := execOf(r, 2); mb.RunnerDigest == nil || e.RunnerDigest == nil || *e.RunnerDigest != *mb.RunnerDigest {
+		t.Fatalf("premise: %q ran a runner other than make build", line)
+	}
+	family := *mb.RunnerDigest + "@" + shape.CWDDigest(dgKey, "/repo")
+	if a := aliasesOfAll(r, classifiedOf(r).runs); len(a[family]) != 0 {
+		t.Errorf("make build's family has aliases %v, want none: its words leave nothing out", a[family])
+	}
+	idx := alIndex(alLearned(other, 2, now-40*alDay, now-alDay))
+	v := alStop(r, idx, "s1")
+	if g := alRow(t, v, family); g.Required {
+		t.Errorf("make build's row %+v is required by the entry `pytest -q a` has as written", g)
+	}
+	if e, ok := alEntry(idx, family); !ok || e.Sessions != 1 {
+		t.Errorf("after the Stop make build's entry is %+v (%v), want one session", e, ok)
+	}
+}

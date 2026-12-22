@@ -124,9 +124,9 @@ m("MS the runner digest runs to the end of the line", "internal/shape/masked_sim
 m("MS the runner digest is not keyed", "internal/shape/masked_eval.go",
   "\td := digest(key, \"\\x00runner\",", "\td := digest(nil, \"\\x00runner\",", SH)
 m("MS a runner whose failure reaches the line carries no runner digest or kind", "internal/shape/masked.go",
-  "\t\treturn &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach)\n", "\t\t_, _ = d, rk\n\t\treturn &none, nil, nil, nil, nil, p.afterRun(reach)\n", SH)
+  "\t\treturn &none, d, rk, p.runners[reach].name, nil, p.afterRun(reach), p.writtenDigest(reach, key, d)\n", "\t\t_, _ = d, rk\n\t\treturn &none, nil, nil, nil, nil, p.afterRun(reach), nil\n", SH)
 m("MS two hidden runners carry one's digest and kind", "internal/shape/masked.go",
-  "\t\tif len(hidden) > 1 {\n\t\t\t// No one later run follows up two runners.\n\t\t\treturn &k, nil, nil, nil, nil, nil\n\t\t}\n", "", SH)
+  "\t\tif len(hidden) > 1 {\n\t\t\t// No one later run follows up two runners.\n\t\t\treturn &k, nil, nil, nil, nil, nil, nil\n\t\t}\n", "", SH)
 m("MS a runner after a cd keeps its digest", "internal/shape/masked_eval.go",
   "\tif p.runners[g].displaced {\n\t\treturn nil\n\t}\n", "", SH + "|TestFoldKeepsRunnerIdentity")
 m("MS a folded leading cd displaces the runner", "internal/shape/masked_eval.go",

@@ -69,6 +69,21 @@ func (p *lineParser) runnerDigest(g int, key []byte) *string {
 	return &d
 }
 
+// writtenDigest is runner group g's digest as a record before
+// VerdictFlagsRulesVersion wrote it, d being its runnerDigest, never nil
+// here: the digest of its first run's words with none left out
+// (runnerGroup.written) where the reading left a verdict flag out of them,
+// and d itself where it left none out, the words being the same. Its callers
+// ask it only where d is set, so it is set exactly where the runner digest
+// is, and a line with no verdict flag digests nothing more.
+func (p *lineParser) writtenDigest(g int, key []byte, d *string) *string {
+	if p.runners[g].written == "" {
+		return d
+	}
+	w := digest(key, "\x00runner", p.runners[g].written)
+	return &w
+}
+
 // displace marks each runner that a cd, pushd or popd ran before on the
 // line, other than the leading cd steps the program search steps over, which
 // all start before after, the index past them where both readings step over

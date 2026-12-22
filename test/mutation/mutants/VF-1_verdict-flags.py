@@ -2,10 +2,13 @@
 # flag that changes no verdict, so `pytest -q` and `pytest` digest as one
 # runner, and keep every word that may change it; a run is compared with a
 # gate's words as its own record's rules version digested them, and an index
-# family of either digest is the gate's own. The declaration keeps its runner
-# as written at every version; a family learned as written is the run's
-# alias, which requires its row and seeds the new key's index entry.
+# family of either digest is the gate's own. The declaration is the current
+# reading's runner group, its digest of that group's first run as written; a
+# family learned as written is the run's alias, which requires its row and
+# seeds the new key's index entry.
 S = "internal/shape/verdict_flags.go"
+M = "internal/shape/masked.go"
+MS = "internal/shape/masked_simple.go"
 C = "internal/verify/classify.go"
 D = "internal/verify/declared.go"
 R = "internal/verify/required_beside.go"
@@ -57,10 +60,15 @@ m("VF-1 a declaration is read by its record's rules version", C,
   "\treturn d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion, d.RulesVersion < shape.VerdictFlagsRulesVersion\n",
   "TestVF2c_")
 m("VF-1 the declaration keeps the current reading's runner", SH,
-  "\tif dropped {\n", "\tif dropped && false {\n", "TestVF1f_|TestVF2c_")
-m("VF-1 the declaration keeps only the digest as written", SH,
-  "\t\ts.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = w.StatusMasked, w.RunnerDigest, w.RunnerKind, w.RunnerName, w.MaskedBy, w.AfterRun\n",
-  "\t\ts.RunnerDigest = w.RunnerDigest\n", "TestVF1f_")
+  "\ts.RunnerDigest = declared\n", "\t_ = declared\n", "TestVF1f_|TestVF2c_")
+m("VF-1 the declaration's after_run is the reading's as written", SH,
+  "\ts.RunnerDigest = declared\n",
+  "\ts.RunnerDigest = declared\n\tw, _, _, _, _ := deriveLine(toolName, toolInput, key, true)\n\ts.AfterRun = w.AfterRun\n",
+  "TestVF4b_")
+m("VF-1 the digest as written is another group's", M,
+  "p.writtenDigest(reach, key, d)", "p.writtenDigest(0, key, d)", "TestVF4c_")
+m("VF-1 a group keeps no words as written", MS,
+  "\t\tif len(drop) > 0 {\n\t\t\tp.runners[g].written", "\t\tif false {\n\t\t\tp.runners[g].written", "TestVF1f_")
 m("VF-1 the digest's read keeps no runner as written", T,
   "\t\t\t\trun.WrittenRunner[d.ToolUseID] = w\n", "", "TestVF3i_")
 m("VF-1 an alias names no location", A,
