@@ -116,6 +116,7 @@ var tablePins = map[int]string{
 	23: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the tables are unchanged
 	24: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the tables are unchanged
 	25: "59f59dd1387792d19b1b69f4e5ad785bb7ca478418f7a94baf1d307aa793df3a", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit), marks go and cargo per-unit on their rows (table.perUnit), reads an empty_run beside a failed exit as a failure unless the exit is the runner's own no-test exit (table.noTestExit: pytest's and unittest's 5), and adds the unittest and node rows, with the ran lines a row may have, to the tables
+	27: "cdf7332a4d059bedc6ed906e87c7aeae3e7704a37914d62c298b9cb023a4468d", // shape.RulesVersion 27 adds Maven's row to the tables (mvn, also launched as mvnw), with the alias a row may have and the tally lines it reads a count by
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -128,7 +129,7 @@ func TestGO10_TablesPinned(t *testing.T) {
 		t.Fatalf("table digest %s at RulesVersion %d, want %s: a table change takes a new RulesVersion and pin", got, shape.RulesVersion, pin)
 	}
 	for _, row := range tables() {
-		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran} {
+		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally} {
 			for _, pattern := range group {
 				if _, reason, _ := spec.CheckRegex(pattern.String()); reason != "" {
 					t.Errorf("%s pattern %q rejected: %s", row.program, pattern, reason)
@@ -269,6 +270,18 @@ func tableDigest() string {
 		if row.noTestExit != 0 {
 			fmt.Fprintf(h, "no_test_exit\x00%d\x00\x01", row.noTestExit)
 		}
+		// And the other word a runner is launched by, and the lines that count
+		// its tests.
+		if row.alias != "" {
+			fmt.Fprintf(h, "alias\x00%s\x00\x01", row.alias)
+		}
+		if len(row.tally) > 0 {
+			fmt.Fprint(h, "tally\x00")
+			for _, pattern := range row.tally {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
 	}
 	fmt.Fprintf(h, "max_scan_bytes\x00%d\x00", MaxScanBytes)
 	return hex.EncodeToString(h.Sum(nil))
@@ -340,11 +353,20 @@ func TestMO1_ProgramForNamesTheLaunchedRunner(t *testing.T) {
 		{"pytest", "pytest", "pytest"},
 		{"python3", "python3 -m unittest", "unittest"},
 		{"python", "python -m unittest", "unittest"},
+		// A row's alias is its project's own wrapper script. The word returned is
+		// the row's, so the record, a declared gate and the table name the runner
+		// by one word.
+		{"mvnw", "mvnw test", "mvn"},
+		{"", "mvnw test", "mvn"},
+		{"mvn", "mvn test", "mvn"},
 		// No table names this: the program stays, and Classify says
 		// unattributable for it as it did.
 		{"bun", "bun test", "bun"},
 		{"python3", "", "python3"},
 		{"python3", "something else", "python3"},
+		// A launch the line's runner list did not name keeps its word, which the
+		// alias still reads in Classify.
+		{"mvnw", "", "mvnw"},
 	} {
 		if got := ProgramFor(tc.program, tc.runner); got != tc.want {
 			t.Errorf("ProgramFor(%q, %q) = %q, want %q", tc.program, tc.runner, got, tc.want)
@@ -352,13 +374,15 @@ func TestMO1_ProgramForNamesTheLaunchedRunner(t *testing.T) {
 	}
 	want(t, Classify("test", ProgramFor("python3", "python3 -m pytest"), []byte("3 passed in 0.1s\n")), "summary_pass", "pytest", nil)
 	want(t, Classify("test", ProgramFor("python3", ""), []byte("3 passed in 0.1s\n")), "unattributable", "", nil)
+	want(t, Classify("test", ProgramFor("mvnw", "mvnw test"), []byte("[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n")), "summary_pass", "mvn", nil)
+	want(t, Classify("test", "mvnw", []byte("[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n")), "summary_pass", "mvn", nil)
 }
 
 // TestMO1_EveryRunnerHasASummaryForm: each table row that reads a run itself
 // has a fail pattern of its own, the runner's own verdict, so a fail line
 // alone (`--- FAIL`, a substring a pipe may keep out of a run that then
-// passed) decides for no row, and a pass pattern of its own unless noPassLine
-// says why it has none. A new row without a fail pattern must say so here, and
+// passed) decides for no row, and a pass pattern or a tally of its own unless
+// noPassLine says why it has none. A new row without a fail pattern must say so here, and
 // its readers then rest on its fail line.
 func TestMO1_EveryRunnerHasASummaryForm(t *testing.T) {
 	// noPassLine is the rows with no pass pattern, and why: an exact list, so a
@@ -377,8 +401,13 @@ func TestMO1_EveryRunnerHasASummaryForm(t *testing.T) {
 		if listed && len(row.pass) != 0 {
 			t.Errorf("%s is listed as having no pass line (%s) but has %d", row.program, reason, len(row.pass))
 		}
-		if !listed && len(row.pass) == 0 {
-			t.Errorf("%s has no pass pattern and no entry in noPassLine saying why", row.program)
+		// A row with a tally reads its pass by the count, and a pass pattern beside
+		// it would read the zero count the tally leaves out as a pass.
+		if !listed && len(row.pass) == 0 && len(row.tally) == 0 {
+			t.Errorf("%s has no pass pattern or tally and no entry in noPassLine saying why", row.program)
+		}
+		if len(row.tally) != 0 && len(row.pass) != 0 {
+			t.Errorf("%s has %d pass patterns beside its tally: a pass pattern reads a zero count as a pass", row.program, len(row.pass))
 		}
 		if FailLineDecides(row.program) {
 			t.Errorf("FailLineDecides(%q) is true, but its table has a summary form", row.program)

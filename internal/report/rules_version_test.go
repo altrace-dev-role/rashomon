@@ -33,6 +33,7 @@ var passListPins = map[int]string{
 	23: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the pass words are unchanged
 	24: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the pass words are unchanged
 	25: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the pass words are unchanged
+	27: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 27 adds Maven's row to gateout's table (mvn, also launched as mvnw); the pass words are unchanged
 }
 
 // TestRulesVersion_PassList: the pass words cannot change without a

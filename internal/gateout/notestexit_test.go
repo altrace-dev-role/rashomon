@@ -14,7 +14,7 @@ import "testing"
 func TestMO1_NoTestExitNamesTheRowsThatExitOnTheirOwn(t *testing.T) {
 	want := map[string]int{
 		"pytest": 5, "unittest": 5,
-		"go": 0, "cargo": 0, "jest": 0, "vitest": 0, "node": 0,
+		"go": 0, "cargo": 0, "jest": 0, "vitest": 0, "node": 0, "mvn": 0,
 		"make": 0, "npm": 0, "yarn": 0, "pnpm": 0, "tox": 0, "nox": 0,
 	}
 	for _, row := range tables() {
@@ -27,7 +27,7 @@ func TestMO1_NoTestExitNamesTheRowsThatExitOnTheirOwn(t *testing.T) {
 			t.Errorf("NoTestExit(%q) = %d, want %d", row.program, got, w)
 		}
 	}
-	for _, program := range []string{"", "python3", "mvn", "Pytest"} {
+	for _, program := range []string{"", "python3", "bazel", "Pytest"} {
 		if got := NoTestExit(program); got != 0 {
 			t.Errorf("NoTestExit(%q) = %d, want 0 for a program no row names", program, got)
 		}

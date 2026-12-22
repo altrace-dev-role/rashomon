@@ -167,7 +167,12 @@ const (
 // a usage error or a crash that printed "no tests ran" reads red where before
 // it read as a run that ran nothing; that table's pin is the one that moves
 // (gateout's tablePins), and no other table and no corpus a pin below holds
-// changes, so version 25 repeats each other digest of version 24 --
+// changes, so version 25 repeats each other digest of version 24; version 27
+// reads Maven's test run by its own row in gateout's table (mvn, also
+// launched as mvnw): its total line is read by its counts, so a module whose
+// every test was skipped reads as an empty run, and its failure lines, the
+// ones -q and a tail keep too, read as a failure; that table's pin is the one
+// that moves, and every other digest repeats version 25's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -179,7 +184,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 25
+const RulesVersion = 27
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

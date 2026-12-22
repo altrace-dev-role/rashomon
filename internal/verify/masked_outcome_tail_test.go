@@ -28,14 +28,22 @@ func tailedUnits(seq int64, prog, runnerName, by, kind string) call {
 }
 
 // TestMO1_ATailOfAPerUnitRunnerKeepsItsEmptyRunMasked: a per-unit runner
-// prints a result for each package or target, so a tail holds the last units'
-// lines, and "no test files" in it is one unit's. The run stays masked, with no
-// provenance, where a tail of a runner that prints one summary (pytest) reads
-// the run ran nothing. Break: let tailedPerUnit answer false, and the window
-// reads Absent again.
+// prints a result for each package, target or module, so a tail holds the last
+// units' lines, and "no test files" in it is one unit's. The run stays masked,
+// with no provenance, where a tail of a runner that prints one summary (pytest)
+// reads the run ran nothing. Maven is read by its table's word whichever way
+// the line launched it: the mvnw script's run is recorded with the parser the
+// row names, mvn, and verify takes the program from the runner's row, not from
+// the line's first word. Break: let tailedPerUnit answer false, drop the mark
+// from the Maven row, or drop its alias, and the window reads Absent again.
 func TestMO1_ATailOfAPerUnitRunnerKeepsItsEmptyRunMasked(t *testing.T) {
-	for _, tc := range []struct{ prog, name string }{{"go", "go test"}, {"cargo", "cargo test"}} {
-		g := one(t, statesAt(t, 2, tailedUnits(1, tc.prog, tc.name, "tail", "empty_run")))
+	for _, tc := range []struct{ prog, name, parser string }{
+		{"go", "go test", "go"}, {"cargo", "cargo test", "cargo"},
+		{"mvn", "mvn test", "mvn"}, {"mvnw", "mvnw test", "mvn"},
+	} {
+		c := tailedUnits(1, tc.prog, tc.name, "tail", "empty_run")
+		c.gateOutput.Parser = tc.parser
+		g := one(t, statesAt(t, 2, c))
 		wantState(t, g, MaskedInconclusive, MaskedNoSuccessLine)
 		if g.LastRun == nil || g.LastRun.OutcomeFrom != SourceExit {
 			t.Errorf("%s tail: run ref %+v, want no outcome_from", tc.prog, g.LastRun)
@@ -65,6 +73,9 @@ func TestMO1_ThePerUnitTailRuleIsNarrow(t *testing.T) {
 		{"go tail, summary_fail", tailedUnits(1, "go", "go test", "tail", "summary_fail"), Red, FailedOutput, SourceOutput},
 		{"go tail, no_summary", tailedUnits(1, "go", "go test", "tail", "no_summary"), MaskedInconclusive, MaskedNoSuccessLine, SourceExit},
 		{"go with nothing hidden", tailedUnits(1, "go", "go test", "", "empty_run"), Absent, EmptyRun, SourceExit},
+		{"mvn through tee", tailedUnits(1, "mvn", "mvn test", "tee", "empty_run"), Absent, EmptyRun, SourceOutput},
+		{"mvn tail, summary_pass", tailedUnits(1, "mvn", "mvn test", "tail", "summary_pass"), Green, OK, SourceOutput},
+		{"mvn tail, summary_fail", tailedUnits(1, "mvn", "mvn test", "tail", "summary_fail"), Red, FailedOutput, SourceOutput},
 		{"pytest tail", tailedPytest(1, "tail", "empty_run"), Absent, EmptyRun, SourceOutput},
 	} {
 		g := one(t, statesAt(t, 2, tc.c))
