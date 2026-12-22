@@ -189,9 +189,9 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	physical := baseline.Resolve(p.CWD)
 	var own string
 	// One read of the line serves the location and start_shown: the fold's
-	// steps (dirs.Leading) are what startShown enters. The declaration keeps
-	// its runner as written (shape.DeriveDeclared), read a second time only
-	// where the line holds a verdict flag.
+	// steps (dirs.Leading) are what startShown enters. The declaration's
+	// runner group is that read's, and only its runner digest's words are as
+	// written (shape.DeriveDeclared), taken from the same read.
 	derived, _, dirs := shape.DeriveDeclared(p.ToolName, p.ToolInput, h.st.Key())
 	decl.Shape, decl.CWDDigest, decl.LocationUnread, own = locateIn(h.st.Key(), derived, dirs, p.CWD, physical)
 	decl.StartShown = shape.StartShownApplies(decl.Shape.RunnerKind) && startShown(p.CWD, dirs)
@@ -368,8 +368,9 @@ func (h *Handler) Close(sig *Signals, captureErr error) {
 // Locate is a call's shape and its location, the cwd digest the hook
 // records: Capture's, and what a test that builds records the way the hook
 // does calls. One reading of the command, shape.DeriveDeclared, gives the
-// shape, its runner as written, and the leading cd steps, so the line is not
-// decoded and tokenized a second time for them. The location is one of three:
+// shape, its runner digest's words as written, and the leading cd steps, so
+// the line is not decoded and tokenized a second time for them. The location
+// is one of three:
 //
 //   - the leading steps LeadingDirectory reads, folded onto the payload's cwd
 //     (startDirectory), `~` expanded with the hook's own home;
@@ -641,7 +642,8 @@ func physicalDir(dir string) string {
 // call shape.LeadingDirectory on its own, was a second and a third reading
 // of a line Hosts then reads once more -- the budget this package derives
 // (RES-9) assumes three readings, not at least five; a line with a verdict
-// flag gets one more, for its runner as written (shape.DeriveDeclared).
+// flag gets none more, since shape.DeriveDeclared takes its runner digest's
+// words as written from the same reading.
 //
 // Past maxLeadingCd steps the directory is not known, and is returned empty,
 // which CWDDigest records as unknown: not the payload's cwd, which the cds

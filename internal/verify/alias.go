@@ -11,17 +11,18 @@ import (
 // runner as written, `pytest -q` at a location. From that version the
 // execution digests the same line as `pytest`, a key the index has not seen,
 // so a family the project already requires would read as new. The
-// declaration keeps its runner as written at every version
-// (shape.DeriveDeclared), and that key, where it differs from the run's own,
-// is the run's alias: evaluate requires a row whose alias the index
-// requires, and Observe starts a new family's entry from its aliases'
-// entries (ProjectIndex.Observe). Nothing is stored for it: the alias is read
-// from the run's own records.
+// declaration's runner digest is its group's first run with every word kept,
+// as every version wrote it (shape.DeriveDeclared), and that key, where it
+// differs from the run's own, is the run's alias: evaluate requires a row
+// whose alias the index requires, and Observe starts a new family's entry
+// from its aliases' entries (ProjectIndex.Observe). Nothing is stored for it:
+// the alias is read from the run's own records.
 
 // writtenRunner is d's runner digest as its line was written: the one
 // report.MaskingAsRan kept in run.WrittenRunner where it put the execution's
-// over it, else the declaration's own. nil where the line had none as
-// written; such a line has no alias, as it keyed no family before either.
+// over it, else the declaration's own. nil where the declaration has no
+// runner digest, a line another hook rewrote among them; such a line has no
+// alias, as its words as written keyed no family before either.
 func writtenRunner(run *store.Run, d *store.Declaration) *string {
 	if w, ok := run.WrittenRunner[d.ToolUseID]; ok {
 		return w

@@ -59,8 +59,9 @@ type Run struct {
 	// WrittenRunner maps a tool_use_id to its declaration's runner digest as
 	// the line was written (shape.DeriveDeclared), where report.MaskingAsRan
 	// put the execution's runner digest over a different one; a nil value is
-	// a line that had none as written. verify reads it to find the family a
-	// record before shape.VerdictFlagsRulesVersion learned. Set by
+	// a declaration with no runner digest, a line another hook rewrote among
+	// them. verify reads it to find the family a record before
+	// shape.VerdictFlagsRulesVersion learned. Set by
 	// report.MaskingAsRan, nil where it replaced no digest; held in memory
 	// only, never read from or written to a record.
 	WrittenRunner map[string]*string
