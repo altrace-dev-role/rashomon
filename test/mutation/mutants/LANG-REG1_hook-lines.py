@@ -91,16 +91,20 @@ m("LANG-REG1 the kind markers have no limit, the post", kindnotice,
   limit, nolimit,
   "^TestLANGREG1_AnUnclaimedKindIsSaidOncePerKindUpToSixteen$")
 
-# TestLANGREG1_RacingKindsNeverPassTheLimit. Break: drop the count after
-# the create, or the removal of a marker past the limit.
+# TestLANGREG1_AKindTakePastTheLimitGivesItsMarkerBack. Break: drop the
+# count after the create, or the removal of a marker past the limit. The
+# race test is not a reliable judge of either (its takes only overlap when
+# the scheduler lets them); this one builds the state and runs no goroutine.
+# The first break reads n < 0 and not "if false {": n would be unused, the
+# build would break, and a broken build is not a kill.
 m("LANG-REG1 a kind take does not count again after its create", kindnotice,
-  "\tif n, ok = s.kindNotices(sessionID); !ok || n > kindNoticeLimit {\n",
-  "\tif false {\n",
-  "^TestLANGREG1_RacingKindsNeverPassTheLimit$")
+  "\tif !ok || n > kindNoticeLimit {\n",
+  "\tif !ok || n < 0 {\n",
+  "^TestLANGREG1_AKindTakePastTheLimitGivesItsMarkerBack$")
 m("LANG-REG1 a kind take past the limit keeps its marker", kindnotice,
   "\t\ts.ReturnNotice(sessionID, name)\n\t\tif !ok {\n",
   "\t\tif !ok {\n",
-  "^TestLANGREG1_RacingKindsNeverPassTheLimit$")
+  "^TestLANGREG1_AKindTakePastTheLimitGivesItsMarkerBack$")
 
 # TestLANGREG1_AKindNoticeIsOncePerKindUpToSixteen. Break: take without
 # O_EXCL, drop the limit, or count the other-kinds marker among the kinds.
