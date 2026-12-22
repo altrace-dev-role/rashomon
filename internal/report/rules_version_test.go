@@ -30,6 +30,7 @@ var passListPins = map[int]string{
 	20: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 20 reads a tox or nox line for the test gate by a runner's summary in its output (1f1cc613); 15 to 19 were bumped with no pin row; the pass words are as at 14
 	21: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the pass words are unchanged
 	22: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the pass words are unchanged
+	23: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the pass words are unchanged
 }
 
 // TestRulesVersion_PassList: the pass words cannot change without a

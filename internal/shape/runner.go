@@ -204,8 +204,13 @@ next:
 		if refusesRun(refusalsOf(c), toks[:i], args) {
 			return -1, end, false, true
 		}
-		for _, t := range args {
-			hides = hides || hidingFlag(t.text, prog)
+		for k, t := range args {
+			// Maven's -D may stand apart from its property (mavenWord).
+			w := t.text
+			if prog == "mvn" || prog == "mvnw" {
+				w = mavenWord(args, k)
+			}
+			hides = hides || hidingFlag(w, prog)
 		}
 		return n, at, hides, false
 	}

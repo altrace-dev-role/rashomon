@@ -135,7 +135,12 @@ const (
 // believe", "it seems") makes what follows it in its clause no claim, so "I
 // think the tests pass" claims nothing, and "All set." alone is a done claim;
 // no table and no corpus a pin below holds contains the claim tables, so
-// version 22 repeats each digest of version 21 --
+// version 22 repeats each digest of version 21; version 23 reads a bare -D or
+// --define and the word after it as one Maven property, as Maven's parser
+// does (mavenWord), so `mvn test -D skipTests` skips the tests as
+// `-DskipTests` does and `mvn test -D maven.test.failure.ignore` hides their
+// status; no table changes and no corpus a pin below holds has a bare -D, so
+// version 23 repeats each digest of version 22 --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -147,7 +152,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 22
+const RulesVersion = 23
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {
