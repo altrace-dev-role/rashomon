@@ -55,5 +55,5 @@ m("SP29 the after-run reading takes the shell to be the first word", A,
 # `_ = at` (as B6_session-window.py does), or the build stops on "declared and
 # not used" before any test runs.
 m("SP29 the after-run reading counts the operands from the first word", A,
-  '\tif _, cline, _ := shellOperand(c.Words[at+1:]); !cline {',
-  '\t_ = at\n\tif _, cline, _ := shellOperand(c.Words[1:]); !cline {', SP1)
+  '\t_, cline, runs := shellOperand(c.Words[at+1:])',
+  '\t_ = at\n\t_, cline, runs := shellOperand(c.Words[1:])', SP1)

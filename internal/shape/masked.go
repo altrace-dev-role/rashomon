@@ -199,12 +199,18 @@ const (
 // behind a pipe, a `timeout DURATION` stood before the run, and the call
 // lasted until the limit or its length is not known (RunnerLimit, the post
 // hook's limitFired), so `timeout 60 go test ./... | tail -20` that ran into
-// its limit no longer reads as a pass of the run; version 29 also reads a bare
-// `[` or `[[` that starts a command as the `test` it is (bracketTest) where the
-// command walk stopped at it before, so `[ -d out ] || ./run-tests.sh | tail
-// -5` names its launch and the stages after the guard are read: neither part
-// adds a table word or moves a corpus line, so version 29 repeats each digest
-// of the version below it --
+// its limit no longer reads as a pass of the run; version 29 also reads the
+// output of a make, npm, yarn or pnpm line again under that delegate's own
+// failure markers, and keeps a pass behind a limit on such a line as no pass;
+// reads a bare `[` or `[[` that starts a command as the `test` it is
+// (bracketTest) where the command walk stopped at it before, so `[ -d out ] ||
+// ./run-tests.sh | tail -5` names its launch and the stages after the guard
+// are read; reads a script or a shell behind `timeout DURATION` or `time [-p]`
+// as a launch (prefixIn), and a shell's -c line behind them as the shell's own
+// (shellPast); and says nil of after_run only where nothing stands past the
+// run, and Unread where the walk cannot say (shellLineAfterRun, innerAfterRun,
+// runStage): none of these adds a table word or moves a corpus line, so
+// version 29 repeats each digest of the version below it --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -383,9 +389,10 @@ const maxRunnerGroups = 64
 // `eval`, `trap`, `exec`, or a shell's `-c`, whose line is not looked into --
 // it says nothing: null, never a kind and never "none". So does a line that
 // cannot be read to its end (tokenizeList, parseLine). Of such a line only
-// the after_run is said, and only where its first launch is a shell's -c
-// (shellLineAfterRun): the -c line is read for what runs past its run, never
-// for a status.
+// the after_run is said, and only where a stage launches or a runner list
+// names one (runStage, shellLineAfterRun): what runs past that first run is
+// read, a shell's -c line among it, never a status, and nil means that
+// nothing stands past the run (rules version 29).
 //
 // The leading cd steps the program search steps over, fold, its own reading
 // of them, are passed over here too, read or not, where this reading's steps
