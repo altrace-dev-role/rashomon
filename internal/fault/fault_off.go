@@ -11,6 +11,9 @@ func Fail(string) error { return nil }
 // Enabled reports whether fault injection is compiled in.
 func Enabled() bool { return false }
 
+// EnvKeys is empty in a released binary: no variable selects a fault.
+func EnvKeys() []string { return nil }
+
 // RecordSync, LockTaken and LockReleased are no-ops in a released binary:
 // the sync recorder exists only under the rashomonfault tag.
 func RecordSync(kind, path string) {}

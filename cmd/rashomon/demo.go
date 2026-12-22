@@ -1,11 +1,17 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"syscall"
+
+	"github.com/altrace-dev-role/rashomon/internal/fault"
 )
 
 // demoUsage is `rashomon demo`'s entry of the usage screen, which is also what
@@ -43,6 +49,37 @@ It shows you what installing would change first, and installs nothing
 until you type y.
 `
 
+// demoOwnsSignals is set while `rashomon demo` runs, and tells the watch it
+// replays not to take SIGINT, SIGHUP or SIGTERM (startSignalGate): the demo
+// answers them itself, by removing its scratch tree.
+var demoOwnsSignals atomic.Bool
+
+// demoSignals is where the demo's signals arrive. Nothing acts on one when it
+// arrives; the replay asks at each step (arrived) and stops at the first step
+// after it, so a signal never cuts a write in half.
+type demoSignals struct {
+	ch  chan os.Signal
+	got os.Signal
+}
+
+// arrived is the signal that came, or nil. The first one is kept, so asking
+// again after it answers the same.
+func (s *demoSignals) arrived() os.Signal {
+	if s.got == nil {
+		select {
+		case s.got = <-s.ch:
+		default:
+		}
+	}
+	return s.got
+}
+
+// demoInterrupt is the failure a signal makes of a replay: "demo: interrupt",
+// "demo: hangup" or "demo: terminated".
+type demoInterrupt struct{ sig os.Signal }
+
+func (e demoInterrupt) Error() string { return "demo: " + e.sig.String() }
+
 // cmdDemo is `rashomon demo [--full]`: the example session of scripts/demo1.sh
 // replayed inside this process, in a scratch tree that is removed afterward.
 // Nothing of the person's is read or written: the environment the replay runs
@@ -51,8 +88,11 @@ until you type y.
 //
 // A replay that fails prints nothing on stdout, whatever it got through: half a
 // replay is not a result. The scratch tree is removed on every path, a panic
-// included, and a failure to remove it is said only after the screen, which is
-// complete by then.
+// and a signal included, and a failure to remove it is said on every path too,
+// after the screen when there is one. SIGINT, SIGHUP and SIGTERM are the
+// demo's from before the scratch tree exists until it is gone: one stops the
+// replay at its next step, and the demo then removes the tree, says so and
+// exits 1 (main's exitFail; it has no status for a signal).
 func cmdDemo(args []string, stdout io.Writer) (err error) {
 	full := false
 	for _, a := range args {
@@ -70,16 +110,32 @@ func cmdDemo(args []string, stdout io.Writer) (err error) {
 	// here reaches 20 and the name is never tested (slot.highEntropy); the
 	// script's `mktemp -d rashomon-demo1.XXXXXX` has the dot for the same
 	// effect.
+	//
+	// The signals are taken before the scratch tree is made, so that no signal
+	// can land between the two with the process's default action, which would
+	// end it and leave the tree.
+	sigs := &demoSignals{ch: make(chan os.Signal, 1)}
+	signal.Notify(sigs.ch, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
+	demoOwnsSignals.Store(true)
+	defer func() {
+		demoOwnsSignals.Store(false)
+		signal.Stop(sigs.ch)
+	}()
 	root, err := os.MkdirTemp("", "rashomon-demo.")
 	if err != nil {
 		return fmt.Errorf("demo: cannot make a scratch directory: %w", err)
 	}
 	defer func() {
-		if rerr := os.RemoveAll(root); rerr != nil && err == nil {
-			err = fmt.Errorf("demo: cannot remove the scratch directory %s: %w", root, rerr)
+		rerr := os.RemoveAll(root)
+		var stopped demoInterrupt
+		switch {
+		case rerr != nil:
+			err = errors.Join(err, fmt.Errorf("demo: cannot remove the scratch directory %s: %w", root, rerr))
+		case errors.As(err, &stopped):
+			err = fmt.Errorf("%w; the scratch directory was removed", err)
 		}
 	}()
-	res, err := replayIn(root)
+	res, err := replayIn(root, sigs)
 	if err != nil {
 		return err
 	}
@@ -119,13 +175,13 @@ func typedName(started string) string {
 // environment back, so that the caller can remove root: a process cannot
 // remove the directory it is in on Windows, and nothing should be left
 // pointing into one that is about to go.
-func replayIn(root string) (demoResult, error) {
+func replayIn(root string, sigs *demoSignals) (demoResult, error) {
 	restore, err := sealDemoEnv(root)
 	if err != nil {
 		return demoResult{}, err
 	}
 	defer restore()
-	return replayDemo(root)
+	return replayDemo(root, sigs)
 }
 
 // sealDemoEnv is the script's `env -i` for a process that cannot start a fresh
@@ -147,7 +203,10 @@ func sealDemoEnv(root string) (restore func(), err error) {
 	}
 	saved := os.Environ()
 	var env []string
-	for _, k := range []string{"PATH", "TMPDIR", "TMP", "TEMP", "SYSTEMROOT", "SystemRoot"} {
+	// A build with fault injection keeps the variables that select a fault, so
+	// that a test can hold the replay at a point inside it; a released build
+	// keeps none (fault.EnvKeys).
+	for _, k := range append([]string{"PATH", "TMPDIR", "TMP", "TEMP", "SYSTEMROOT", "SystemRoot"}, fault.EnvKeys()...) {
 		if v, ok := os.LookupEnv(k); ok {
 			env = append(env, k, v)
 		}

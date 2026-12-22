@@ -68,12 +68,13 @@ type demoRun struct {
 	out                      strings.Builder
 	catch                    string
 	err                      error
+	sigs                     *demoSignals
 }
 
 // replayDemo runs the session in root, which sealDemo has made and is the
 // working directory of. It returns nothing on any failure: half a replay is
-// not a result.
-func replayDemo(root string) (demoResult, error) {
+// not a result, and a signal is a failure (demoRun.stop).
+func replayDemo(root string, sigs *demoSignals) (demoResult, error) {
 	exe, err := install.Executable()
 	if err != nil {
 		return demoResult{}, fmt.Errorf("demo: %w", err)
@@ -83,6 +84,7 @@ func replayDemo(root string) (demoResult, error) {
 		config:     filepath.Join(root, "config"),
 		transcript: filepath.Join(root, "transcripts", demoSessionID+".jsonl"),
 		ex:         demoExample(),
+		sigs:       sigs,
 	}
 	if err := os.WriteFile(d.transcript, nil, 0o600); err != nil {
 		return demoResult{}, fmt.Errorf("demo: %w", err)
@@ -96,6 +98,9 @@ func replayDemo(root string) (demoResult, error) {
 	}
 	d.session()
 	d.report()
+	// A signal during the last entry or the report has no step left to stop
+	// at; it still means the screen is not printed.
+	d.stop()
 	switch {
 	case d.err != nil:
 		return demoResult{}, d.err
@@ -109,6 +114,16 @@ func (d *demoRun) fail(err error) {
 	if d.err == nil {
 		d.err = err
 	}
+}
+
+// stop reports whether a signal has arrived, and makes it the replay's
+// failure when one has. The first failure wins, as with any other.
+func (d *demoRun) stop() bool {
+	s := d.sigs.arrived()
+	if s != nil {
+		d.fail(demoInterrupt{s})
+	}
+	return s != nil
 }
 
 // maskRun lists the replacements say applies, in the order the script applies
@@ -276,6 +291,10 @@ func (d *demoRun) demoInstalledLines(exe string) error {
 // result has no trailing newline, as a shell's command substitution leaves
 // none.
 func (d *demoRun) hook(event, payload string) string {
+	// No entry runs after a signal: the replay stops at its next step.
+	if d.stop() {
+		return ""
+	}
 	for _, h := range d.hooks {
 		if h.event != event {
 			continue
