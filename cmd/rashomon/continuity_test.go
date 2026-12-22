@@ -31,8 +31,11 @@ const (
 
 // standInRead replaces readAt with a pass that returns the fixed directives
 // above beside the last boundary of the test's own transcript
-// (directive.LastBoundary), and counts its calls, until the test ends. The
-// test transcripts carry no origin key, which the real pass refuses.
+// (directive.LastBoundary), which it also returns as the Cut, as the real
+// pass does for a client that wrote its row first (CMP1), and counts its
+// calls, until the test ends. The test transcripts carry no origin key, which
+// the real pass refuses; the CMP1 tests of continuity_cmp1_test.go read with
+// the real pass.
 func standInRead(t *testing.T) *int {
 	t.Helper()
 	calls := 0
@@ -48,7 +51,7 @@ func standInRead(t *testing.T) *int {
 			{Kind: directive.KindDirective, Said: saidFollowUp, Line: 2},
 			{Kind: directive.KindCorrection, Said: saidSame, Line: 3, Restates: 2},
 			{Kind: directive.KindDirective, Said: saidAfter, Line: 6},
-		}, Boundary: boundary, Found: found}, nil
+		}, Boundary: boundary, Found: found, Cut: boundary}, nil
 	}
 	t.Cleanup(func() { readAt = was })
 	return &calls
@@ -269,14 +272,17 @@ func TestCSL1_AClosedCompactRowPrintsNoBriefing(t *testing.T) {
 	}
 }
 
-// TestCSL1_NoBriefingWithoutABoundaryOrAQuote: a compact start whose
-// transcript holds no boundary, or whose pass returns nothing before the
-// boundary, prints nothing and logs no line; one whose transcript is missing
-// shows the person the unread line (P8 b) and sends the agent nothing; and a
-// start from any other source, on a transcript with a boundary, never calls
-// the pass (resume is the first prompt's, D-c). Break: brief on an empty
-// quote list, a missing boundary or another source, and this fails.
-func TestCSL1_NoBriefingWithoutABoundaryOrAQuote(t *testing.T) {
+// TestCSL1_NoBriefingWithoutAKeptRecordOrAQuote: a compact start whose
+// transcript holds no kept record, which the real pass reads as the file it
+// is, or whose pass returns nothing before the cut, prints nothing and logs
+// no line; one whose transcript is missing shows the person the unread line
+// (P8 b) and sends the agent nothing; and a start from any other source, on a
+// transcript with a boundary, never calls the pass (resume is the first
+// prompt's, D-c). A transcript with typed words and no boundary row is no
+// longer one of these: its compaction is briefed (CMP1, continuity_cmp1_test.go).
+// Break: brief on an empty quote list, a file with no kept record or another
+// source, and this fails.
+func TestCSL1_NoBriefingWithoutAKeptRecordOrAQuote(t *testing.T) {
 	e := newLessonEnv(t)
 	t.Setenv("AI_AGENT", "claude-code_2-1-316_harness")
 	calls := standInRead(t)
@@ -290,11 +296,15 @@ func TestCSL1_NoBriefingWithoutABoundaryOrAQuote(t *testing.T) {
 		}
 	}
 	none := filepath.Join(dir, "none.jsonl")
-	if err := os.WriteFile(none, []byte(`{"type":"user","uuid":"u1","message":{"role":"user","content":"one"}}`+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(none, []byte(`{"type":"summary","summary":"a title","leafUuid":"z1"}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if out := e.compactStart(session, none); len(out) != 0 {
-		t.Errorf("none.jsonl: printed %s, want nothing", out)
+	stoodIn := readAt
+	readAt = directive.ReadAt
+	noneOut := e.compactStart(session, none)
+	readAt = stoodIn
+	if len(noneOut) != 0 {
+		t.Errorf("none.jsonl: printed %s, want nothing", noneOut)
 	}
 	// A transcript the pass cannot open restores nothing, and the person is
 	// told so beside the lead, never the agent (P8 b, unreadLine).
@@ -304,7 +314,7 @@ func TestCSL1_NoBriefingWithoutABoundaryOrAQuote(t *testing.T) {
 	was := readAt
 	readAt = func(transcript string, capBytes int64) (directive.Reading, error) {
 		boundary, found, err := directive.LastBoundary(transcript, capBytes)
-		return directive.Reading{Boundary: boundary, Found: found}, err
+		return directive.Reading{Boundary: boundary, Found: found, Cut: boundary}, err
 	}
 	defer func() { readAt = was }()
 	if out := e.compactStart(session, compactTranscript(t, filepath.Join(dir, "s.jsonl"), "b-cmd-1")); len(out) != 0 {
