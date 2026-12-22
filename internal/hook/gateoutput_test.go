@@ -403,6 +403,53 @@ func TestMO1_NodeTestIsReadThroughNpm(t *testing.T) {
 	}
 }
 
+// TestMO1_RSpecIsReadThroughATail: rspec prints one summary for the run, so a
+// run of `bundle exec rspec 2>&1 | tail` is read from its count line as a bare
+// `rspec` is (the lines are RSpec 3.13.0's, as recorded under gateout's
+// testdata/rspec). A pass is green from the output, a failure and a spec file
+// that did not load are red, and a run of no example, or whose every example
+// is pending, verified nothing and is absent. Break: drop the rspec row, count
+// a pending example as a run, or read the count line that ends in "1 error
+// occurred outside of examples" as a run of no example.
+func TestMO1_RSpecIsReadThroughATail(t *testing.T) {
+	const (
+		passed  = "..\n\nFinished in 0.00218 seconds (files took 0.07349 seconds to load)\n2 examples, 0 failures\n\n"
+		failed  = ".F\n\nFinished in 0.01168 seconds (files took 0.07602 seconds to load)\n2 examples, 1 failure\n\nFailed examples:\n\nrspec ./spec/a_spec.rb:3 # x b\n\n"
+		broken  = "\nAn error occurred while loading ./spec/a_spec.rb.\nNo examples found.\n\n\nFinished in 0.00003 seconds (files took 0.05738 seconds to load)\n0 examples, 0 failures, 1 error occurred outside of examples\n\n"
+		none    = "No examples found.\n\n\nFinished in 0.00021 seconds (files took 0.07639 seconds to load)\n0 examples, 0 failures\n\n"
+		pending = "**\n\nPending: (Failures listed here are expected and do not affect your suite's status)\n\nFinished in 0.00182 seconds (files took 0.0748 seconds to load)\n2 examples, 0 failures, 2 pending\n\n"
+		// unchecked is a word go1gFrom never returns: the case says nothing of
+		// where the outcome came from.
+		unchecked = "?"
+	)
+	for _, tc := range []struct {
+		name, out, kind string
+		state           verify.State
+		reason          verify.Reason
+		from            string
+	}{
+		{"passed", passed, "summary_pass", verify.Green, verify.OK, verify.OutcomeFromOutput},
+		{"failed", failed, "summary_fail", verify.Red, verify.FailedOutput, verify.OutcomeFromOutput},
+		{"a spec file that does not load", broken, "summary_fail", verify.Red, verify.FailedOutput, verify.OutcomeFromOutput},
+		{"no example", none, "empty_run", verify.Absent, verify.EmptyRun, unchecked},
+		{"every example pending", pending, "empty_run", verify.Absent, verify.EmptyRun, unchecked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, cmd := range []string{"rspec", "bundle exec rspec"} {
+				wantGateOutput(t, go1Post(t, "PostToolUse", cmd, streams(tc.out, "")), tc.kind, "rspec", "")
+			}
+			g, x := go1gGate(t, "bundle exec rspec 2>&1 | tail -15", tc.out)
+			wantGateOutput(t, x, tc.kind, "rspec", "")
+			if g.State != tc.state || g.Reason != tc.reason {
+				t.Errorf("through a tail: gate %s %s, want %s %s", g.State, g.Reason, tc.state, tc.reason)
+			}
+			if from := go1gFrom(g); tc.from != unchecked && from != tc.from {
+				t.Errorf("through a tail: outcome from %q, want %q", from, tc.from)
+			}
+		})
+	}
+}
+
 // TestMO1_MavenIsReadThroughItsWrapperScript: a project's own mvnw script is
 // the Maven row's alias, so a post of `mvnw test` is read by the row's table
 // and names the row's word as its parser, as `mvn test` does. That holds for
