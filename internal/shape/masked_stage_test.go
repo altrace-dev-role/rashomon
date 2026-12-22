@@ -55,6 +55,12 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // (mavenWord), and moves no table. Twenty-four reads a Maven or Gradle line
 // word by word where the test row's words are not at its front
 // (buildToolRuns), and refuses mvn -version, which moves the flag tables.
+// Twenty-five stops an empty_run in the
+// output of a per-unit runner from deciding a run whose status a tail hid
+// (verify's tailedPerUnit), reads an empty_run beside a failed exit as a
+// failure unless the exit is the runner's own for a run that ran no test
+// (verify's exitDeniesEmpty, gateout.NoTestExit), and adds the node and
+// unittest rows to gateout's table, whose pin moves and no other does.
 // Twenty-six reads a line on which a guard can end it 0 before its runner has
 // run as hiding the runner's status (runsAround), and moves no runner list or
 // write table. The name keeps fourteen: the C8 mutant row selects the test by
@@ -65,6 +71,14 @@ func TestMO1_RulesVersionIsFourteen(t *testing.T) {
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)
+	}
+	if PerUnitTailRulesVersion != 25 || RulesVersion < PerUnitTailRulesVersion {
+		t.Errorf("PerUnitTailRulesVersion = %d, RulesVersion = %d, want 25 and at least 25: records at 24 or earlier read an empty_run through a tail as they did",
+			PerUnitTailRulesVersion, RulesVersion)
+	}
+	if NoTestExitRulesVersion != 25 || RulesVersion < NoTestExitRulesVersion {
+		t.Errorf("NoTestExitRulesVersion = %d, RulesVersion = %d, want 25 and at least 25: records at 24 or earlier read an empty_run beside a failed exit as they did",
+			NoTestExitRulesVersion, RulesVersion)
 	}
 }
 
