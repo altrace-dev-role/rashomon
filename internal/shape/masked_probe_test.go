@@ -111,7 +111,9 @@ func TestFF1_PrintedStatus(t *testing.T) {
 // run stands, as it did before PrintedStatus asked where a run stands. A 0
 // after a || is read here, where PrintedStatus leaves it unread, and a
 // non-zero after a piped guard is read: a non-zero it stopped reading would
-// move a call toward a pass.
+// move a call toward a pass. The guard of the || rows is test, because the
+// launch walk stops at a bare [ and names no launch after it, before this
+// change too.
 func TestFF1_LaunchPrintedStatusReadsAsBefore(t *testing.T) {
 	for _, tc := range []struct {
 		name, cmd, out string
@@ -119,8 +121,8 @@ func TestFF1_LaunchPrintedStatusReadsAsBefore(t *testing.T) {
 	}{
 		{"a 1 after a piped guard", `git diff --name-only | grep -q '\.md$' && ./run-tests.sh | tail -5; echo "EXIT: ${PIPESTATUS[0]}"`, "EXIT: 1\n", 1},
 		{"a 0 after a piped guard", `git diff --name-only | grep -q '\.md$' && ./run-tests.sh | tail -5; echo "EXIT: ${PIPESTATUS[0]}"`, "EXIT: 0\n", 0},
-		{"a 1 after ||", `[ -d out ] || ./run-tests.sh; echo "EXIT: $?"`, "EXIT: 1\n", 1},
-		{"a 0 after ||", `[ -d out ] || ./run-tests.sh; echo "EXIT: $?"`, "EXIT: 0\n", 0},
+		{"a 1 after ||", `test -d out || ./run-tests.sh; echo "EXIT: $?"`, "EXIT: 1\n", 1},
+		{"a 0 after ||", `test -d out || ./run-tests.sh; echo "EXIT: $?"`, "EXIT: 0\n", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in, _ := json.Marshal(map[string]string{"command": tc.cmd})

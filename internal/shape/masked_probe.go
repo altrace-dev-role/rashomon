@@ -84,7 +84,7 @@ func PrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code
 // `python3 run_tests.py; echo "EXIT: $?"`. It reads as PrintedStatus
 // reads a hidden runner's, with every command of the line that launches
 // standing as the one runner (launchGroup): each run of it a command of the
-// line's top-level list, alone or last after &&, its status printed by an
+// line's top-level list, alone or last of an and-or list, its status printed by an
 // echo right after it or through NAME=$?, the last run's status deciding. ok
 // is false wherever PrintedStatus's rules do not hold, on a line that names a
 // runner (PrintedStatus's own), on one with a shell's -c (not parsed), and on
