@@ -61,12 +61,15 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // failure unless the exit is the runner's own for a run that ran no test
 // (verify's exitDeniesEmpty, gateout.NoTestExit), and adds the node and
 // unittest rows to gateout's table, whose pin moves and no other does.
-// Twenty-seven adds Maven's row to that table (mvn, also launched as mvnw),
-// whose pin moves and no other does. The name keeps fourteen: the C8 mutant
-// row selects the test by it.
+// Twenty-six reads a line on which a guard can end it 0 before its runner has
+// run as hiding the runner's status (runsAround), and moves no runner list or
+// write table. Twenty-seven adds Maven's and Gradle's rows to gateout's table
+// (mvn, also launched as mvnw; gradle, also launched as gradlew), whose pin
+// moves and no other does. The name keeps fourteen: the C8 mutant row selects
+// the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
 	if RulesVersion != 27 {
-		t.Errorf("RulesVersion = %d, want 27 (Maven's test run is read by its own row)", RulesVersion)
+		t.Errorf("RulesVersion = %d, want 27 (Maven's and Gradle's test runs are read by their own rows)", RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)
