@@ -213,11 +213,19 @@ func TestOF1l_AFailureInTheRunnersWordsReadsRed(t *testing.T) {
 }
 
 // TestOF1m_ARunTheTableReadsAboveRedLeavesTodaysRow: a failed own run that a
-// row above red claims is no red: an empty run (absent), an exit under the
-// runner's own pass word (not known), and a run launched in the background.
-// The rebuilt row is the table's, so none of them turns the gate red; the
-// narrower run's green stands. Break: read an exit alone as red, or take the
-// rebuilt row's state whatever it is.
+// row above red claims is no red: an empty run that exited failed (absent),
+// and a run launched in the background (its launch record is ok, so the walk
+// stops at its result before the table is asked). The rebuilt row is the
+// table's, so neither turns the gate red; the narrower run's green stands.
+// The third row is not one of them: a bare runner whose exit failed under its
+// own pass line is a red the table does not question (exitIsRunners, ruling
+// 104: the exit is the runner's, as with pytest -q printing its pass line and
+// exiting 1), so the rebuilt row reads red and replaces the green. This row
+// first expected green, as for an exit the record questions; the table gives
+// red, and the rule takes the table's reading.
+// Break: take the rebuilt row's state whatever it is (the empty run reads
+// absent), or read the bare runner's exit as questioned (the third reads
+// green).
 func TestOF1m_ARunTheTableReadsAboveRedLeavesTodaysRow(t *testing.T) {
 	bg := ofRun(ofOwn, store.ExecOK)
 	bg.c.bg = true
@@ -226,7 +234,6 @@ func TestOF1m_ARunTheTableReadsAboveRedLeavesTodaysRow(t *testing.T) {
 		own  ofStep
 	}{
 		{"an empty run that exited failed", ofRunOut(ofOwn, store.ExecFailed, "empty_run")},
-		{"an exit under the runner's pass word", ofRunOut(ofOwn, store.ExecFailed, "summary_pass")},
 		{"a run in the background", bg},
 	} {
 		g, _, r := ofGate(t, 100, ofEdit("pkg/a.go"), tc.own, ofRun(ofNarrow, store.ExecOK))
@@ -234,6 +241,8 @@ func TestOF1m_ARunTheTableReadsAboveRedLeavesTodaysRow(t *testing.T) {
 			t.Errorf("%s: row %s %s with last run %+v, want green from the narrower run, call 3", tc.name, g.State, g.Reason, g.LastRun)
 		}
 	}
+	g, _, r := ofGate(t, 100, ofEdit("pkg/a.go"), ofRunOut(ofOwn, store.ExecFailed, "summary_pass"), ofRun(ofNarrow, store.ExecOK))
+	ofWant(t, g, r, Red, FailedExit, 2, false)
 }
 
 // TestOF1n_NoOwnRunIsNoCase: runs in other words alone, one and two of them,
