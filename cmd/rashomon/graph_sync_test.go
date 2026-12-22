@@ -6,12 +6,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/disclose"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/platform"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
@@ -582,4 +584,56 @@ func TestGSYNC_ABranchWithoutTheFileSwitchesTheGraphOffUntilItIsBack(t *testing.
 		t.Errorf("back on the first branch the index is at %q, %v; want %q", h.Rev.Commit, err, want)
 	}
 	firstRunHas(t, cfg, setupConfig)
+}
+
+// TestFIRSTRUN1_AFailedRunLeavesNothingAndTheRunAfterTheSyncWritesFileIndexAndRecord:
+// the Go module of the producer's own fixture at a git root, with no pgraph
+// sync, then with it. The first run ends with the missing sync and leaves the
+// root as it found it: no .rashomon folder, no configuration, no index, and no
+// first-run record, which the hook makes only for a configuration it finds.
+// The sync arrives, and the next run, the real builder over the real
+// fixture, ends with the configuration, the index and the record that the file
+// was written, as TestFIRSTRUN1_SyncWritesTheFileOnceAndRecordsIt has it for a
+// run that builds at once. Break: write the configuration before the build,
+// and the first run records a file that was never indexed.
+func TestFIRSTRUN1_AFailedRunLeavesNothingAndTheRunAfterTheSyncWritesFileIndexAndRecord(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "r")
+	shapesCopy(t, root, false)
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".git", "HEAD"), []byte(firstRunHeadA), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := graph.FirstRunRecord(t.TempDir(), root)
+	if err := os.MkdirAll(filepath.Dir(rec), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before := setupList(t, root)
+	if err := syncRoot(root, rec); !errors.Is(err, platform.ErrNotSynced) {
+		t.Fatalf("the first run: syncRoot = %T; want a build that fails for want of a pgraph sync", err)
+	}
+	if now := setupList(t, root); !slices.Equal(now, before) {
+		t.Errorf("after the failed run the root lists %v; want %v", now, before)
+	}
+	notSyncedNone(t, root)
+	firstRunHas(t, rec, "")
+	shapesSync(t, root)
+	if err := syncRoot(root, rec); err != nil {
+		t.Fatalf("the run after the sync: %v", err)
+	}
+	if _, err := os.Lstat(setupPath(root)); err != nil {
+		t.Errorf("the run after the sync wrote no configuration: %v", err)
+	}
+	if got := graph.FindIndex(root); got != root {
+		t.Errorf("the run after the sync indexed %q; want %q", got, root)
+	}
+	st, h, err := graph.LoadFile(root)
+	if err != nil {
+		t.Fatalf("no index after the run: %v", err)
+	}
+	if _, ok := st.Node("file:shape/shape.go", graph.RevCommit(h.Rev.Commit)); !ok {
+		t.Errorf("the index lacks shape/shape.go, a file the sync covers")
+	}
+	firstRunHas(t, rec, firstRunNew)
 }

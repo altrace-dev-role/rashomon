@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -34,13 +35,14 @@ const graphUsage = `  rashomon graph index [DIR]     build DIR/.rashomon/graph.j
                                the units' files through each language's
                                producer, the declared knowledge, and the rows
                                under DIR/.rashomon/knowledge/. When nothing is
-                               at DIR/.rashomon/graph.json, first write there,
-                               as a new file, the configuration inferred from
-                               the repository's manifest files; write nothing
-                               there when a file, a directory or a link is
-                               already at that name, when DIR/.rashomon is a
-                               link, when no unit is inferred, or when the
-                               configuration would be over 64 KiB
+                               at DIR/.rashomon/graph.json, write there once
+                               the index is built, as a new file, the
+                               configuration inferred from the repository's
+                               manifest files; write nothing there when a
+                               file, a directory or a link is already at that
+                               name, when DIR/.rashomon is a link, when no unit
+                               is inferred, when the configuration would be
+                               over 64 KiB, or when the index cannot be built
   rashomon graph brief --prompt TEXT [--tf|--idf|--lessons] [DIR]
                                print the brief the prompt hook would deliver
                                for TEXT from DIR, with its explanation; the
@@ -86,6 +88,19 @@ func cmdGraph(args []string, stdout io.Writer) error {
 	return fmt.Errorf("unknown graph command %q", args[0])
 }
 
+// graphIndex builds the index in memory first and writes after: the
+// configuration it inferred (graphWriteConfig), then the index. Whatever
+// fails before that, the reading of a configuration, the inference, the git
+// read or the build, leaves nothing new on disk: no ignore file, no
+// configuration, and from the plugin's sync hook no first-run record, as the
+// hook records only a configuration it finds. The configuration is written
+// before the index because an index with no configuration beside it is the
+// off switch (graphOff); so when the index then cannot be saved, the
+// configuration this run wrote is removed again (graphUnwrite), and only one
+// this run wrote. A configuration a racing writer put at the name between the
+// inference and the write is read, never overwritten, and the index is built
+// again under it, so the index and the configuration beside it are the same.
+// A build that fails for want of a pgraph sync is a notSyncedError.
 func graphIndex(args []string, stdout io.Writer) error {
 	dir := "."
 	if len(args) == 1 {
@@ -97,10 +112,11 @@ func graphIndex(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := graphConfig(root, stdout)
+	su, err := graphConfig(root, stdout)
 	if err != nil {
 		return err
 	}
+	cfg := su.cfg
 	start := time.Now()
 	commit, err := headCommit(root)
 	if err != nil {
@@ -108,10 +124,30 @@ func graphIndex(args []string, stdout io.Writer) error {
 	}
 	r, err := index.Build(root, commit, cfg)
 	if err != nil {
-		return err
+		return indexError(root, err)
+	}
+	wrote := false
+	unwrite := func(cause error) error {
+		if wrote {
+			return graphUnwrite(root, su.inf.Bytes, cause)
+		}
+		return cause
+	}
+	if su.inf != nil {
+		var read index.Config
+		read, wrote, err = graphWriteConfig(root, su.inf, stdout)
+		if err != nil {
+			return unwrite(err)
+		}
+		if !reflect.DeepEqual(read, cfg) {
+			cfg = read
+			if r, err = index.Build(root, commit, cfg); err != nil {
+				return unwrite(indexError(root, err))
+			}
+		}
 	}
 	if err := graph.SaveFile(root, r.Store, r.Header); err != nil {
-		return err
+		return unwrite(err)
 	}
 	rev := graph.RevCommit(r.Header.Rev.Commit)
 	for _, f := range r.Refused[:min(len(r.Refused), graph.MaxRefusedNamed)] {
