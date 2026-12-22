@@ -118,7 +118,8 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 	var pass, fail, failLine, empty, ran bool
 	var passParser, failParser, failLineParser, emptyParser string
 	var summaries summaryCounts // pytest's summary counts (item 7 R1)
-	for len(text) > 0 {
+	var ends endTrack           // the rows with end lines, by line number (table.ends)
+	for n := 1; len(text) > 0; n++ {
 		line := text
 		if i := bytes.IndexByte(text, '\n'); i >= 0 {
 			line, text = text[:i], text[i+1:]
@@ -132,35 +133,39 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 		if row == nil {
 			parser, result = matchDelegatedLine(line, counted)
 		}
+		// A row with end lines holds its pass and its empty lines until its end
+		// line stands after the last of them (endTrack). Held, they record no
+		// stated time (Stated.passing): statedWords names go and pytest, and
+		// neither has end lines.
+		if result == "pass" || result == "empty" || result == "ended" || result == "unproven" {
+			if slot := endSlot(parser); slot >= 0 {
+				ends.note(slot, parser, result, n)
+				result = ""
+			}
+		}
 		summaries.read(line, parser, result)
 		switch result {
 		case "empty":
-			empty = true
-			if emptyParser == "" {
-				emptyParser = parser
-			}
+			empty, emptyParser = true, fallback(emptyParser, parser)
 		case "fail":
-			fail = true
-			if failParser == "" {
-				failParser = parser
-			}
+			fail, failParser = true, fallback(failParser, parser)
 			facts.failing(parser, line)
 		case "fail_line":
-			failLine = true
-			if failLineParser == "" {
-				failLineParser = parser
-			}
+			failLine, failLineParser = true, fallback(failLineParser, parser)
 			facts.failing(parser, line)
 		case "pass":
-			pass = true
-			if passParser == "" {
-				passParser = parser
-			}
+			pass, passParser = true, fallback(passParser, parser)
 			facts.passing(parser, line)
 		case "ran":
 			ran = true
 		}
 	}
+
+	// What a row with end lines held counts where its end line stands after its
+	// last result line, and says nothing of the run where it does not.
+	heldPass, heldEmpty := ends.closed()
+	pass, passParser = pass || heldPass != "", fallback(passParser, heldPass)
+	empty, emptyParser = empty || heldEmpty != "", fallback(emptyParser, heldEmpty)
 
 	if fail {
 		parser := fallback(failParser, program)
@@ -249,26 +254,40 @@ func matchLine(line []byte, row *table) (string, string) {
 	if row == nil {
 		return "", ""
 	}
-	return matchRow(line, row, row.pass)
+	return matchRow(line, row, row.pass, true)
 }
 
 // matchRow is row's result for line, with pass as the row's pass lines: its
-// empty lines first, then fail, then failLine, then pass, then ran.
-func matchRow(line []byte, row *table, pass []*regexp.Regexp) (string, string) {
+// empty lines first, then fail (and directFail, where direct says the output
+// is the run's own and no delegate's or wrapper's), then failLine, then the
+// lines that leave a run unproven (unproven, and directFail where the output is
+// no run's own: there the line fails nothing and the row's pass is not proven),
+// then tally, then pass, then ran, then ends. An end line's result is "ended",
+// and an unproven line's "unproven".
+func matchRow(line []byte, row *table, pass []*regexp.Regexp, direct bool) (string, string) {
 	if matches(row.empty, line) {
 		return row.program, "empty"
 	}
-	if matches(row.fail, line) {
+	if matches(row.fail, line) || direct && matches(row.directFail, line) {
 		return row.program, "fail"
 	}
 	if matches(row.failLine, line) {
 		return row.program, "fail_line"
+	}
+	if matches(row.unproven, line) || !direct && matches(row.directFail, line) {
+		return row.program, "unproven"
+	}
+	if result := tallied(row.tally, line); result != "" {
+		return row.program, result
 	}
 	if matches(pass, line) {
 		return row.program, "pass"
 	}
 	if matches(row.ran, line) {
 		return row.program, "ran"
+	}
+	if matches(row.ends, line) {
+		return row.program, "ended"
 	}
 	return "", ""
 }
@@ -288,8 +307,11 @@ func matchDelegatedLine(line []byte, counted uint32) (string, string) {
 			pass = candidate.delegatedPass
 		}
 		// A delegate row has only fail patterns: the delegate's own failure
-		// markers, which apply to a run of any delegate (make runs npm).
-		parser, result := matchRow(line, candidate, pass)
+		// markers, which apply to a run of any delegate (make runs npm). A
+		// runner row's directFail lines fail nothing here, because the output
+		// is not the runner's own; they are read all the same and leave the
+		// row's run unproven (see matchRow).
+		parser, result := matchRow(line, candidate, pass, false)
 		if result != "" {
 			return parser, result
 		}

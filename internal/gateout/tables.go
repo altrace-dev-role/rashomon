@@ -51,6 +51,52 @@ type table struct {
 	// reads it as a failed run (NoTestExit). The mark is the row's own, as
 	// perUnit is, and is in the table's digest.
 	noTestExit int
+	// alias is the other word the runner is launched by, where it has one: the
+	// project's own wrapper script of the tool (mvnw for mvn). A run's runner
+	// name is the row of the runner list its line matched, "mvnw test" and not
+	// "mvn test", so a row found only by its program word is never reached by
+	// the wrapper's run (ProgramFor). The alias is the row's own mark, as
+	// perUnit is, and is in the table's digest; the row's output is parsed and
+	// recorded as program, never as alias.
+	alias string
+	// tally is lines that count the tests of a run: the first capture is the
+	// tests that ran and the second, if the pattern has one, how many of them
+	// were skipped (tallied). A count with a test that was not skipped is a
+	// pass, one whose every test was skipped is an empty run, and a count of
+	// none says nothing. A pattern cannot compare its own two numbers, so
+	// Maven's "Tests run: 2, ..., Skipped: 2", which is no pass, is told from
+	// its "Skipped: 0" here and not by a pattern. A row with tally lines has no
+	// pass lines, since a pass line would read the zero count tally leaves out.
+	tally []*regexp.Regexp
+	// directFail is fail lines that are the row's only where the output is the
+	// run's own: the call named the runner (mvn, mvnw, gradle, gradlew), so a
+	// line that ends the build badly stands in for the exit status a pipe hid.
+	// In a delegate's or a wrapper's output they are no fail lines: the script
+	// that ran the runner may have passed its tests and failed a step of its own
+	// (a deploy goal), and there such a line only leaves a pass unproven (ends).
+	// The lines of fail stay failures on every route. The group is in the table's
+	// digest only on a row that has it.
+	directFail []*regexp.Regexp
+	// ends is the lines that end a good run, anchored at both ends: Maven's
+	// "[INFO] BUILD SUCCESS", Gradle's "BUILD SUCCESSFUL in 1s". A row with them
+	// prints one result for each unit and its own end after the last (perUnit),
+	// so a result line, a pass or an empty line, is no word on the run until an
+	// end line stands after the row's last result line: a run cut by a tail, by
+	// a timeout or by a later module that did not compile is not a pass of the
+	// units that printed before the cut (endTrack). A row with none reads as it
+	// always has. The group is in the table's digest only on a row that has it.
+	ends []*regexp.Regexp
+	// unproven is lines that leave the row's pass and its empty run unproven on
+	// every route, wherever they stand, before or after the end line: Gradle's
+	// unit test task of an Android variant ("> Task :app:testDebugUnitTest
+	// NO-SOURCE"), after which the module prints the bare lifecycle line
+	// ("> Task :app:test"), a line that runs no test itself, so a module with no
+	// unit test at all prints what a pass prints. A line that fails stays a fail
+	// line: the failure lines are read before these. A directFail line of a
+	// script's or a delegate's output marks the row the same way (matchRow). The
+	// mark is the track's (endTrack.note). The group is in the table's digest only
+	// on a row that has it.
+	unproven []*regexp.Regexp
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -140,6 +186,81 @@ func tables() []table {
 			{program: "node", pass: compile(`^[#\x{2139}] pass [1-9]\d*$`), fail: compile(`^[#\x{2139}] fail [1-9]\d*$`, `^[#\x{2139}] cancelled [1-9]\d*$`),
 				empty: compile(`^[#\x{2139}] pass 0$`),
 				sig:   compile(`^[#\x{2139}] duration_ms \d+(\.\d+)?$`)},
+			// Maven prints a total line for each module that ran tests (surefire
+			// 3.5.2: "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0"),
+			// "[WARNING]" in its place where a test was skipped and "[ERROR]"
+			// where one failed, and "[INFO] No tests to run." for a module with
+			// none. The total is read by its counts (tally). A line for each test
+			// class ends with the time and the class ("-- in p.TTest"), so the end
+			// of the pattern keeps it out: a class can count a failure that a rerun
+			// then passes (rerunFailingTestsCount, exit 0), so only the total, which
+			// may end with ", Flakes: 1", says a test failed (surefire's Flakes
+			// ending is from memory, not recorded). One run prints a total for each
+			// module (perUnit), so a module's "No tests to run." beside another's
+			// total is no word on the run, and a result line is no word on it either
+			// until "[INFO] BUILD SUCCESS" stands after the last of them (ends): a
+			// run that a tail or a timeout cut after one module, or whose next module
+			// did not compile, printed a total that is not the run's. Where the output
+			// is the run's own (mvn, mvnw), "BUILD FAILURE" and a failed goal of any
+			// plugin are failures (directFail), since the exit a pipe hid is 1; in a
+			// script's or a delegate's output they are not, for the script may pass its
+			// tests and fail a goal of its own, and there they leave a pass unproven. A
+			// failing total and "There are test failures." fail on every route. The
+			// signature is what a run of tests prints, a total, the goal's failure line
+			// and "No tests to run.", never a build line, which any Maven run prints
+			// (./deploy.sh -DskipTests); "Tests are skipped." is no signature either, so
+			// a delegate whose only word is that reads none. A filter that matched no
+			// test fails the build and prints none of the total lines (-Dtest=NoSuch,
+			// exit 1): BUILD FAILURE reads it, so no row reads it as an empty run.
+			{program: "mvn", alias: "mvnw", perUnit: true,
+				empty: compile(`^\[INFO\] No tests to run\.$`, `^\[INFO\] Tests are skipped\.$`),
+				tally: compile(`^\[(?:INFO|WARNING)\] Tests run: (\d+), Failures: 0, Errors: 0, Skipped: (\d+)$`),
+				fail: compile(`^\[ERROR\] Tests run: \d+, Failures: [1-9]\d*, Errors: \d+, Skipped: \d+(?:, Flakes: \d+)?$`,
+					`^\[ERROR\] Tests run: \d+, Failures: \d+, Errors: [1-9]\d*, Skipped: \d+(?:, Flakes: \d+)?$`,
+					`^\[ERROR\] There are test failures\.$`, `^\[ERROR\] Failed to execute goal .* There are test failures\.$`),
+				directFail: compile(`^\[(?:INFO|ERROR)\] BUILD FAILURE$`, `^\[ERROR\] Failed to execute goal `),
+				ends:       compile(`^\[INFO\] BUILD SUCCESS$`),
+				sig: compile(`^\[(?:INFO|WARNING|ERROR)\] Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+$`,
+					`^\[ERROR\] Failed to execute goal .* There are test failures\.$`, `^\[INFO\] No tests to run\.$`)},
+			// Gradle prints a line for each task it runs, and the test task's line is
+			// its result: "> Task :test" for a run (":app:test" in a subproject),
+			// with UP-TO-DATE where its inputs have not changed since a run that
+			// passed, NO-SOURCE where the project has no test, and FAILED where a
+			// test failed. A pass prints nothing more, and -q prints no line for it,
+			// so a quiet pass is no read. From memory, not recorded: the bare line is
+			// also printed as a header where a long task first writes something, and
+			// "> Task :test FAILED" follows it, so no result line is a word on the run
+			// until "BUILD SUCCESSFUL in 1s" stands after the last of them (ends). A
+			// failed test also prints "N tests completed, M failed" and "There were
+			// failing tests." on stderr, the lines -q and a tail keep where the FAILED
+			// line goes. One run prints a line for each project (perUnit), so one
+			// project's NO-SOURCE beside another's pass is no word on the run. Where
+			// the output is the run's own (gradle, gradlew), "BUILD FAILED in 1s" is a
+			// failure (directFail): the exit a pipe hid is 1, and a project that did not
+			// compile fails the build while another's tests passed. In a script's or a
+			// delegate's output it is not one, and no build line is a signature: the
+			// test task's own line with any result, and the two failure lines, are,
+			// since ./gradlew assemble in a script is no test run. The build lines end
+			// with their time, which Ant's bare "BUILD SUCCESSFUL" does not. A run whose
+			// every test is disabled prints what a run that passed does, so it reads as
+			// one, and UP-TO-DATE after a run with ignoreFailures = true was not probed.
+			// A task that was skipped (SKIPPED) or restored from the build cache
+			// (FROM-CACHE) is unread, as is testClasses. An Android module prints a
+			// line for each variant's unit test task ("> Task :app:testDebugUnitTest
+			// NO-SOURCE") and then the bare lifecycle line, which runs no test
+			// itself (from memory, not recorded), so one such line anywhere leaves
+			// the pass and the empty run unproven (unproven); a variant's own failure
+			// is still read by the count line and "There were failing tests.".
+			{program: "gradle", alias: "gradlew", perUnit: true,
+				empty: compile(`^> Task :(\S+:)?test NO-SOURCE$`),
+				pass:  compile(`^> Task :(\S+:)?test( UP-TO-DATE)?$`),
+				fail: compile(`^> Task :(\S+:)?test FAILED$`, `^\d+ tests? completed, [1-9]\d* failed`,
+					`^> There were failing tests\.`),
+				directFail: compile(`^BUILD FAILED in (\d+[a-z]+ ?)+$`),
+				ends:       compile(`^BUILD SUCCESSFUL in (\d+[a-z]+ ?)+$`),
+				unproven:   compile(`^> Task :(\S+:)?test[A-Z]\w*UnitTest( [A-Z-]+)?$`),
+				sig: compile(`^> Task :(\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`,
+					`^\d+ tests? completed, [1-9]\d* failed(, \d+ skipped)?$`, `^> There were failing tests\. See the report at: \S+$`)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},
@@ -168,10 +289,13 @@ func compile(sources ...string) []*regexp.Regexp {
 	return patterns
 }
 
+// findProgram is the row whose word is program, or whose alias is (mvnw for
+// the mvn row). The empty word is no row's, so a row with no alias is not
+// found by it.
 func findProgram(program string) *table {
 	rows := tables()
 	for i := range rows {
-		if rows[i].program == program {
+		if rows[i].program == program || program != "" && rows[i].alias == program {
 			return &rows[i]
 		}
 	}
@@ -193,9 +317,11 @@ func matches(patterns []*regexp.Regexp, line []byte) bool {
 // "jest" for "npx jest" -- else program, the line's first word, which is what
 // the tables were keyed by before the line's runner was recorded. runner is
 // the shape's runner_name (a row of the binary's runner lists, never a word of
-// the command), so the word returned is a table's and not the line's. A
-// runner no table names, `bun test`, returns program as it was, and Classify
-// answers unattributable for it as before.
+// the command), so the word returned is a table's and not the line's: the
+// row's own word where the runner's word is its alias ("mvn" for "mvnw
+// test"), so the record, a declared gate and the table name the runner by one
+// word. A runner no table names, `bun test`, returns program as it was, and
+// Classify answers unattributable for it as before.
 func ProgramFor(program, runner string) string {
 	// The words are walked in place: strings.Fields would allocate a slice for
 	// every run that names a runner.
@@ -206,8 +332,11 @@ func ProgramFor(program, runner string) string {
 		} else {
 			rest = ""
 		}
-		if w != "" && findProgram(w) != nil {
-			return w
+		if w == "" {
+			continue
+		}
+		if row := findProgram(w); row != nil {
+			return row.program
 		}
 	}
 	return program
