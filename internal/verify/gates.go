@@ -91,7 +91,7 @@ func gateStates(runs []gateRun, writes []write, unnamed []int64, keys projectKey
 		if len(fr) == 0 {
 			continue
 		}
-		out = append(out, stateOf(k, kind, fr, writes, unnamed, keys.key(fr[len(fr)-1].ProjectID), at, pt))
+		out = append(out, stateOf(k, kind, fr, writes, unnamed, keys.key(fr[len(fr)-1].project()), at, pt))
 	}
 	slices.SortFunc(out, func(a, b GateState) int {
 		return cmp.Or(cmp.Compare(a.Gate, b.Gate), cmp.Compare(a.Family, b.Family))

@@ -153,12 +153,13 @@ func (p *lineParser) runner(c *simple, s, i, e int, prog string) (command, bool)
 	}
 	hides := hide
 	names := l.names()
-	work := p.workKey(l.kind, names[row], args, e)
+	drop := p.verdictDrop(l.kind, names[row], args, e)
+	work := p.workKey(l.kind, names[row], args, e, drop)
 	g, seen := p.groups[work]
 	if !seen {
 		g = len(p.runners)
 		p.groups[work] = g
-		p.runners = append(p.runners, runnerGroup{key: p.runnerWords(ri, e), kind: l.masked, list: l.kind, name: &names[row]})
+		p.runners = append(p.runners, runnerGroup{key: p.runnerWords(ri, e, drop), kind: l.masked, list: l.kind, name: &names[row]})
 	}
 	p.runners[g].starts = append(p.runners[g].starts, s)
 	p.runners[g].launches = append(p.runners[g].launches, toks[ri].text)

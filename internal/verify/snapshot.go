@@ -133,7 +133,9 @@ type RunRef struct {
 	Questioned RunResult `json:"-"`
 	// OtherArgs is set on a declared gate's last run where the run was bound
 	// at its runner with words none of the gate's argv has (`go test
-	// -count=1 ./...` for ["go","test","./..."]), so the Stop says it ran
+	// -race ./...` for ["go","test","./..."]; a verdict flag such as -count=1
+	// is no such word from shape.VerdictFlagsRulesVersion, as its runner's
+	// words leave it out), so the Stop says it ran
 	// with other arguments and never that the gate passed (GATE-BIND1, D-c).
 	// Absent everywhere else. The checkpoint keeps only the run's seq.
 	OtherArgs bool `json:"other_args,omitempty"`
