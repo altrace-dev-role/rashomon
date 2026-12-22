@@ -187,8 +187,10 @@ m("MD-1 no hedge is read", C, "\tmarkHedges(s.marks, s.words, s.clauses)\n", "",
 m("MD-1 a hedge leaves the word after it", C, "if from >= 0 && i >= from {", "if from >= 0 && i > from {", "TestMD1m_")
 m("MD-1 a clause that opens leaves the hedge standing", C,
   '\t\tif cs[i] == i || w == "but" {\n', '\t\tif w == "but" {\n', "TestMD1m_")
+# The comparison stays, on a word no text holds, so that w is still used in the
+# loop and the mutant builds; dropping it would leave w declared and not used.
 m("MD-1 but leaves the hedge standing", C,
-  '\t\tif cs[i] == i || w == "but" {\n', "\t\tif cs[i] == i {\n", "TestMD1m_")
+  '\t\tif cs[i] == i || w == "but" {\n', '\t\tif cs[i] == i || w == "butt" {\n', "TestMD1m_")
 m("MD-1 and ends a hedge", C,
   '\t\tif cs[i] == i || w == "but" {\n', '\t\tif cs[i] == i || w == "but" || w == "and" {\n', "TestMD1o_")
 m("MD-1 i think is no hedge", L,
