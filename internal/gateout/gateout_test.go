@@ -88,7 +88,8 @@ func TestGO9_CapBoundary(t *testing.T) {
 // decides with: each row's program word, its delegate flag and its pass, fail,
 // fail-line, empty and signature patterns, in row order (the order a delegated
 // run's lines are matched in), the ran lines of a row that has them, the
-// per-unit mark and the no-test exit of a row that has them, and the scan bound
+// per-unit mark and the no-test exit of a row that has them, the alias, tally,
+// direct-fail and end-line patterns of a row that has them, and the scan bound
 // MaxScanBytes.
 //
 // 10 is v1.2.0-alpha.1's tables (949d6aca; pin 21b4d3f8 before the bound
@@ -116,7 +117,7 @@ var tablePins = map[int]string{
 	23: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the tables are unchanged
 	24: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the tables are unchanged
 	25: "59f59dd1387792d19b1b69f4e5ad785bb7ca478418f7a94baf1d307aa793df3a", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit), marks go and cargo per-unit on their rows (table.perUnit), reads an empty_run beside a failed exit as a failure unless the exit is the runner's own no-test exit (table.noTestExit: pytest's and unittest's 5), and adds the unittest and node rows, with the ran lines a row may have, to the tables
-	27: "cdf7332a4d059bedc6ed906e87c7aeae3e7704a37914d62c298b9cb023a4468d", // shape.RulesVersion 27 adds Maven's row to the tables (mvn, also launched as mvnw), with the alias a row may have and the tally lines it reads a count by
+	27: "50c004d1167a6271c8756d93652e5a763bebd6fb0d15156cf50e00d19436b992", // shape.RulesVersion 27 adds Maven's row to the tables (mvn, also launched as mvnw), with the alias a row may have and the tally lines it reads a count by, and Gradle's row (gradle, also launched as gradlew), read by its test task's own line; a row may name the line that ends a good run (ends: BUILD SUCCESS, BUILD SUCCESSFUL in), and its results then read only where that line stands after the last of them, and may have fail lines that are its own only where the output is the run's own (directFail: BUILD FAILURE, a failed goal, BUILD FAILED in); a signature holds only lines a test run prints, and Maven's class-line fail forms end at the total's Skipped count
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -129,7 +130,7 @@ func TestGO10_TablesPinned(t *testing.T) {
 		t.Fatalf("table digest %s at RulesVersion %d, want %s: a table change takes a new RulesVersion and pin", got, shape.RulesVersion, pin)
 	}
 	for _, row := range tables() {
-		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally} {
+		for _, group := range [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends} {
 			for _, pattern := range group {
 				if _, reason, _ := spec.CheckRegex(pattern.String()); reason != "" {
 					t.Errorf("%s pattern %q rejected: %s", row.program, pattern, reason)
@@ -282,6 +283,22 @@ func tableDigest() string {
 			}
 			fmt.Fprint(h, "\x01")
 		}
+		// The fail lines a run's own output has and a script's has not, and the
+		// line that ends a good run, join a row's bytes the same way.
+		if len(row.directFail) > 0 {
+			fmt.Fprint(h, "direct_fail\x00")
+			for _, pattern := range row.directFail {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
+		if len(row.ends) > 0 {
+			fmt.Fprint(h, "ends\x00")
+			for _, pattern := range row.ends {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
 	}
 	fmt.Fprintf(h, "max_scan_bytes\x00%d\x00", MaxScanBytes)
 	return hex.EncodeToString(h.Sum(nil))
@@ -359,6 +376,9 @@ func TestMO1_ProgramForNamesTheLaunchedRunner(t *testing.T) {
 		{"mvnw", "mvnw test", "mvn"},
 		{"", "mvnw test", "mvn"},
 		{"mvn", "mvn test", "mvn"},
+		{"gradlew", "gradlew test", "gradle"},
+		{"", "gradlew test", "gradle"},
+		{"gradle", "gradle test", "gradle"},
 		// No table names this: the program stays, and Classify says
 		// unattributable for it as it did.
 		{"bun", "bun test", "bun"},
@@ -367,6 +387,7 @@ func TestMO1_ProgramForNamesTheLaunchedRunner(t *testing.T) {
 		// A launch the line's runner list did not name keeps its word, which the
 		// alias still reads in Classify.
 		{"mvnw", "", "mvnw"},
+		{"gradlew", "", "gradlew"},
 	} {
 		if got := ProgramFor(tc.program, tc.runner); got != tc.want {
 			t.Errorf("ProgramFor(%q, %q) = %q, want %q", tc.program, tc.runner, got, tc.want)
@@ -374,8 +395,12 @@ func TestMO1_ProgramForNamesTheLaunchedRunner(t *testing.T) {
 	}
 	want(t, Classify("test", ProgramFor("python3", "python3 -m pytest"), []byte("3 passed in 0.1s\n")), "summary_pass", "pytest", nil)
 	want(t, Classify("test", ProgramFor("python3", ""), []byte("3 passed in 0.1s\n")), "unattributable", "", nil)
-	want(t, Classify("test", ProgramFor("mvnw", "mvnw test"), []byte("[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n")), "summary_pass", "mvn", nil)
-	want(t, Classify("test", "mvnw", []byte("[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n")), "summary_pass", "mvn", nil)
+	// A run is a pass where its own end line stands after its last result, so
+	// each of these ends as the runner's does.
+	want(t, Classify("test", ProgramFor("mvnw", "mvnw test"), []byte("[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n")), "summary_pass", "mvn", nil)
+	want(t, Classify("test", "mvnw", []byte("[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n")), "summary_pass", "mvn", nil)
+	want(t, Classify("test", ProgramFor("gradlew", "gradlew test"), []byte("> Task :test\nBUILD SUCCESSFUL in 1s\n")), "summary_pass", "gradle", nil)
+	want(t, Classify("test", "gradlew", []byte("> Task :test\nBUILD SUCCESSFUL in 1s\n")), "summary_pass", "gradle", nil)
 }
 
 // TestMO1_EveryRunnerHasASummaryForm: each table row that reads a run itself

@@ -168,11 +168,17 @@ const (
 // it read as a run that ran nothing; that table's pin is the one that moves
 // (gateout's tablePins), and no other table and no corpus a pin below holds
 // changes, so version 25 repeats each other digest of version 24; version 27
-// reads Maven's test run by its own row in gateout's table (mvn, also
-// launched as mvnw): its total line is read by its counts, so a module whose
-// every test was skipped reads as an empty run, and its failure lines, the
-// ones -q and a tail keep too, read as a failure; that table's pin is the one
-// that moves, and every other digest repeats version 25's --
+// reads Maven's and Gradle's test runs by their own rows in gateout's table
+// (mvn, also launched as mvnw; gradle, also launched as gradlew): a total
+// line is read by its counts, so a module whose every test was skipped reads
+// as an empty run, and the failure lines, the ones -q and a tail keep too,
+// read as a failure; a row that names the line ending a good run (BUILD
+// SUCCESS, BUILD SUCCESSFUL in) reads a pass or an empty run only where that
+// line stands after the last result line, so a total a tail or a timeout cut
+// is no verdict; and a build failure line is a failure only where the line
+// itself is the runner's run, so in a script's output it leaves the pass
+// unproven; that table's pin is the one that moves, and every other digest
+// repeats version 25's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
