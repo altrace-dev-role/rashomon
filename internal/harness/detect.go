@@ -50,7 +50,9 @@ import (
 //     under Env.ConfigDir/projects/, none in the projects/<dir>/<uuid>.jsonl
 //     layout, and no Env.ProjectDir. turn_id, which Codex documents on every
 //     event in codexTurnIDEvents, and the Cursor markers keep the rule
-//     above, and the evidence key is still recorded.
+//     above. model's evidence key is recorded when step 3 or Codex is the
+//     answer, and not when step 4 is: a presumed identity names only the
+//     signals it was presumed on.
 //  3. Claude Code, positive: Env.Entrypoint is in the 2.1.280 allowlist.
 //     Surface comes from the entrypoint.
 //  4. Claude Code, presumed: no foreign marker (step 1 or 2 would otherwise
@@ -118,7 +120,8 @@ func Detect(p *hookio.Payload, env Env) Identity {
 	}
 	// model is no longer Codex's alone (see the function doc), so it stands a
 	// session down only when nothing else here says Claude Code. The evidence
-	// key above is recorded either way. The cheap tests come first: the
+	// key above reaches the identity only through step 3 or Codex; step 4
+	// returns its own signals and drops it. The cheap tests come first: the
 	// transcript layout check splits the path.
 	if modelMatch && (isAllowedEntrypoint || env.ProjectDir != "" || transcriptUnderClaude || hasClaudeTranscriptShape(transcriptPath)) {
 		modelMatch = false
