@@ -439,6 +439,25 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 			rec.GateOutput, rec.GateCounts = nil, nil
 			hiddenOK = false
 		}
+		// A line that hid its runner's status behind a time limit (`timeout
+		// 60 go test ./... | tail -20`) and whose output read as a pass of a
+		// per-unit runner (rules version 29). timeout's own 124 is lost
+		// behind the pipe, and a per-unit runner cut half way has printed
+		// "ok" for the packages it finished, so the pass may be those units'
+		// and not the run's. Where the call lasted until the limit, or its
+		// length is not known (limitFired), the read is kept as one that
+		// states no outcome: no_summary under the runner's word, no counts.
+		// After the not-run read, which a pass is never asked, and before
+		// the printed status, which replaces a read that states no outcome
+		// (keepsRead): a status the line printed after the cut says the
+		// limit did not fire. The tests that cost nothing come first, and
+		// the line is tokenized only for a pass of a per-unit runner.
+		if hiddenOK && out.Kind == "summary_pass" && gateout.PerUnit(out.Parser) {
+			if limit, ok := shape.RunnerLimit(pl.ToolName, pl.ToolInput); ok && limitFired(limit, pl.DurationMS) {
+				out = gateout.NoSummary(out.Parser)
+				rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
+			}
+		}
 		// A line that hid its runner's status and then printed it (`make
 		// check; echo "EXIT: $?"`): the printed status is the run's exit
 		// status (STATUS-PROBE). Only on a success event in the foreground: a
@@ -606,6 +625,18 @@ func positive(d *int64) *int64 {
 		return nil
 	}
 	return d
+}
+
+// limitFired reports a time limit of limitMS that may have stopped the run a
+// call held: the call lasted at least the limit, or its length is not known
+// (positive), so nothing says the limit held. A limit that fired always makes
+// the call at least that long, so the margin runs toward refusing: a call that
+// ended up to gateout.StatedMarginMS under its limit is refused as well, which
+// covers only the two clocks, each of which rounds to whole milliseconds. Not
+// longerThanCall's rule, which compares nothing where the length is not known.
+func limitFired(limitMS int64, duration *int64) bool {
+	took := positive(duration)
+	return took == nil || limitMS-gateout.StatedMarginMS <= *took
 }
 
 // longerThanCall reports a read that is no run of the call, by what its lines

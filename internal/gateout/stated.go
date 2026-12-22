@@ -36,6 +36,17 @@ func LongerThanCall(parser string) Output {
 	return Output{GateOutput: store.GateOutput{Kind: "unread", Parser: parser, Reason: &reason}}
 }
 
+// NoSummary is the gate_output of a call whose output a runner's row read as a
+// pass but whose pass the line cannot stand behind (rules version 29): the
+// limit the line put on its run fired, so the pass is of the units that
+// finished and not of the run, or a build target behind the runner failed in
+// words the runner's row does not read. no_summary under the runner's word,
+// with no Counts and no new reason, so the consent screen has nothing to add
+// and a reader that takes any empty hidden run reads it as such.
+func NoSummary(parser string) Output {
+	return Output{GateOutput: store.GateOutput{Kind: "no_summary", Parser: parser}}
+}
+
 // Longer reports out is LongerThanCall's.
 func Longer(out *store.GateOutput) bool {
 	return out != nil && out.Kind == "unread" && out.Reason != nil && *out.Reason == ReasonLongerThanCall
