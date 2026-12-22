@@ -99,7 +99,7 @@ const (
 	lineTestDigest     = "- keeps a digest of the test command read from your files, and up to three bits"
 	lineIgnoreFile     = "- writes .rashomon/.gitignore naming graph.jsonl, knowledge/ and temp files"
 	lineTrusted        = "- keeps the id, repository folder and files of each trusted .rashomon row"
-	lineLearnReadsKeep = "- learn reads transcripts, instruction files; keeps fixed failures and numbers"
+	lineLearnReadsKeep = "- learn reads transcripts, instruction files; keeps failures, lessons, numbers"
 	lineLearnModelStep = "- keeps up to 4 MiB of what a model step is asked and your agent answers"
 	lineLearnSources   = "- reads review, ticket and wiki text you put under sources/, up to 64 MiB"
 	lineLearnHooks     = "- keeps how many other hooks run for each event and a digest of each command"

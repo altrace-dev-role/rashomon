@@ -29,7 +29,7 @@ var updateBlockPins = map[int]string{
 	// stores. So that the block, a blank row and the question fit 24 rows
 	// with one to spare, the two 1.0 gaps of screen 20 share one line, and
 	// what a learn command reads and what it keeps share one.
-	22: "87f4564e5dbda6691aa6ad0730fea7aac9140aa501ebd0b906236c5ca3622b36",
+	22: "b9a66970555052071a02d9b2befe89ef07d9ad3328ad77602eba8061d621f66d",
 }
 
 func TestUPD1_TheBlockShownAtScreen9IsPinned(t *testing.T) {
