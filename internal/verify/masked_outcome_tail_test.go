@@ -31,15 +31,17 @@ func tailedUnits(seq int64, prog, runnerName, by, kind string) call {
 // prints a result for each package, target or module, so a tail holds the last
 // units' lines, and "no test files" in it is one unit's. The run stays masked,
 // with no provenance, where a tail of a runner that prints one summary (pytest)
-// reads the run ran nothing. Maven is read by its table's word whichever way
-// the line launched it: the mvnw script's run is recorded with the parser the
-// row names, mvn, and verify takes the program from the runner's row, not from
-// the line's first word. Break: let tailedPerUnit answer false, drop the mark
-// from the Maven row, or drop its alias, and the window reads Absent again.
+// reads the run ran nothing. Maven and Gradle are read by their tables' words
+// whichever way the line launched them: the mvnw and gradlew scripts' runs are
+// recorded with the parser the row names, mvn and gradle, and verify takes the
+// program from the runner's row, not from the line's first word. Break: let
+// tailedPerUnit answer false, drop the mark from the Maven or Gradle row, or
+// drop its alias, and the window reads Absent again.
 func TestMO1_ATailOfAPerUnitRunnerKeepsItsEmptyRunMasked(t *testing.T) {
 	for _, tc := range []struct{ prog, name, parser string }{
 		{"go", "go test", "go"}, {"cargo", "cargo test", "cargo"},
 		{"mvn", "mvn test", "mvn"}, {"mvnw", "mvnw test", "mvn"},
+		{"gradle", "gradle test", "gradle"}, {"gradlew", "gradlew test", "gradle"},
 	} {
 		c := tailedUnits(1, tc.prog, tc.name, "tail", "empty_run")
 		c.gateOutput.Parser = tc.parser
@@ -76,6 +78,9 @@ func TestMO1_ThePerUnitTailRuleIsNarrow(t *testing.T) {
 		{"mvn through tee", tailedUnits(1, "mvn", "mvn test", "tee", "empty_run"), Absent, EmptyRun, SourceOutput},
 		{"mvn tail, summary_pass", tailedUnits(1, "mvn", "mvn test", "tail", "summary_pass"), Green, OK, SourceOutput},
 		{"mvn tail, summary_fail", tailedUnits(1, "mvn", "mvn test", "tail", "summary_fail"), Red, FailedOutput, SourceOutput},
+		{"gradle through tee", tailedUnits(1, "gradle", "gradle test", "tee", "empty_run"), Absent, EmptyRun, SourceOutput},
+		{"gradle tail, summary_pass", tailedUnits(1, "gradle", "gradle test", "tail", "summary_pass"), Green, OK, SourceOutput},
+		{"gradle tail, summary_fail", tailedUnits(1, "gradle", "gradle test", "tail", "summary_fail"), Red, FailedOutput, SourceOutput},
 		{"pytest tail", tailedPytest(1, "tail", "empty_run"), Absent, EmptyRun, SourceOutput},
 	} {
 		g := one(t, statesAt(t, 2, tc.c))

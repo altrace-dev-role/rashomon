@@ -375,12 +375,16 @@ m("MO-1 NoTestExit reads no mark", T,
   "\treturn row.noTestExit\n}\n", "\treturn 5\n}\n",
   NX)
 
-# Maven: mvn test's own lines, the tally of a module's counts, and the project's
-# own wrapper script as the row's alias. The rows name the tests that read the
-# recorded runs, the hand-built lines and the wrapper's answers (gateout), the
-# post of the wrapper script (hook) and the tail rule of a per-unit runner
-# (verify). The generated rows come from a port of the classifier that ran each
-# of them against every case first.
+# Maven and Gradle: each runner's own lines, the tally of a Maven module's
+# counts, the end line a result waits for (BUILD SUCCESS, BUILD SUCCESSFUL in a
+# time), the failure lines only the runner's own output reads (directFail), the
+# signature a script's output needs, and the project's own wrapper script as the
+# row's alias. The rows name the tests that read the recorded runs, the hand-built
+# lines and the wrapper's answers (gateout), the post of the wrapper script (hook)
+# and the tail rule of a per-unit runner (verify). The generated rows come from a
+# port of the classifier that ran each of them against every case first: none was
+# left alive, and a row the port could not run (the alias, the per-unit mark, the
+# places of the track) names the test that reads it.
 Y = "internal/gateout/tally.go"
 MV = "TestMO1_MavenIsReadByItsRecordedRuns"
 ML = "TestMO1_AMavenLineIsReadWhole"
@@ -389,106 +393,257 @@ MH = "TestMO1_MavenIsReadThroughItsWrapperScript"
 PF = "TestMO1_ProgramForNamesTheLaunchedRunner"
 PU = "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit"
 VT = "TestMO1_ATailOfAPerUnitRunnerKeepsItsEmptyRunMasked"
+GV = "TestMO1_GradleIsReadByItsRecordedRuns"
+GL = "TestMO1_AGradleLineIsReadWhole"
+GA = "TestMO1_AGradleWrapperScriptAnswersAsItsRow"
+GH = "TestMO1_GradleIsReadThroughItsWrapperScript"
+EE = "TestMO1_EndLineRowsFitTheirTrack"
+EB = "TestMO1_ARowPastTheTrackReadsNothing"
+E = "internal/gateout/ends.go"
 
 m('MO-1 mvn: drop the alias', T,
   '\t\t\t{program: "mvn", alias: "mvnw", perUnit: true,\n', '\t\t\t{program: "mvn", perUnit: true,\n',
   MV + "|" + PF + "|" + MA + "|" + MH + "|" + VT)
-m('MO-1 mvn: no-test line one dropped', T,
-  '`^\\[INFO\\] No tests to run\\.$`, `^\\[INFO\\] Tests are skipped\\.$`', '`^\\[INFO\\] Tests are skipped\\.$`',
+m('MO-1 mvn: no-test line one dropped', T, '`^\\[INFO\\] No tests to run\\.$`, `^\\[INFO\\] Tests are skipped\\.$`', '`^\\[INFO\\] Tests are skipped\\.$`',
   MV + "|" + ML)
-m('MO-1 mvn: skipped line dropped', T,
-  '`^\\[INFO\\] No tests to run\\.$`, `^\\[INFO\\] Tests are skipped\\.$`', '`^\\[INFO\\] No tests to run\\.$`',
+m('MO-1 mvn: skipped line dropped', T, '`^\\[INFO\\] No tests to run\\.$`, `^\\[INFO\\] Tests are skipped\\.$`', '`^\\[INFO\\] No tests to run\\.$`',
   MV + "|" + ML)
-m('MO-1 mvn: no-test line unanchored at the front', T,
-  '`^\\[INFO\\] No tests to run\\.$`', '`\\[INFO\\] No tests to run\\.$`',
+m('MO-1 mvn: no-test line unanchored at the front', T, 'empty: compile(`^\\[INFO\\] No tests to run\\.$`', 'empty: compile(`\\[INFO\\] No tests to run\\.$`',
   ML)
-m('MO-1 mvn: no-test line unanchored at the end', T,
-  '`^\\[INFO\\] No tests to run\\.$`', '`^\\[INFO\\] No tests to run\\.`',
+m('MO-1 mvn: no-test line unanchored at the end', T, 'empty: compile(`^\\[INFO\\] No tests to run\\.$`', 'empty: compile(`^\\[INFO\\] No tests to run\\.`',
   ML)
-m('MO-1 mvn: skipped line unanchored at the end', T,
-  '`^\\[INFO\\] Tests are skipped\\.$`', '`^\\[INFO\\] Tests are skipped\\.`',
+m('MO-1 mvn: skipped line unanchored at the front', T, '`^\\[INFO\\] Tests are skipped\\.$`', '`\\[INFO\\] Tests are skipped\\.$`',
   ML)
-m('MO-1 mvn: tally unanchored at the front', T,
-  'tally: compile(`^\\[(?:INFO', 'tally: compile(`\\[(?:INFO',
+m('MO-1 mvn: skipped line unanchored at the end', T, '`^\\[INFO\\] Tests are skipped\\.$`', '`^\\[INFO\\] Tests are skipped\\.`',
   ML)
-m('MO-1 mvn: tally unanchored at the end', T,
-  'Skipped: (\\d+)$`),', 'Skipped: (\\d+)`),',
+m('MO-1 mvn: tally unanchored at the front', T, 'tally: compile(`^\\[(?:INFO', 'tally: compile(`\\[(?:INFO',
   ML)
-m('MO-1 mvn: tally does not read WARNING', T,
-  '`^\\[(?:INFO|WARNING)\\] Tests run: (\\d+),', '`^\\[(?:INFO)\\] Tests run: (\\d+),',
+m('MO-1 mvn: tally unanchored at the end', T, 'Skipped: (\\d+)$`),', 'Skipped: (\\d+)`),',
+  ML)
+m('MO-1 mvn: tally does not read WARNING', T, '`^\\[(?:INFO|WARNING)\\] Tests run: (\\d+),', '`^\\[(?:INFO)\\] Tests run: (\\d+),',
   MV + "|" + ML)
-m('MO-1 mvn: tally reads any failures count', T,
-  'Tests run: (\\d+), Failures: 0, Errors: 0, Skipped: (\\d+)$`', 'Tests run: (\\d+), Failures: \\d+, Errors: 0, Skipped: (\\d+)$`',
+m('MO-1 mvn: tally reads any failures count', T, 'Tests run: (\\d+), Failures: 0, Errors: 0, Skipped: (\\d+)$`', 'Tests run: (\\d+), Failures: \\d+, Errors: 0, Skipped: (\\d+)$`',
   ML)
-m('MO-1 mvn: tally reads any errors count', T,
-  'Failures: 0, Errors: 0, Skipped: (\\d+)$`', 'Failures: 0, Errors: \\d+, Skipped: (\\d+)$`',
+m('MO-1 mvn: tally reads any errors count', T, 'Failures: 0, Errors: 0, Skipped: (\\d+)$`', 'Failures: 0, Errors: \\d+, Skipped: (\\d+)$`',
   ML)
-m('MO-1 mvn: tally dropped', T,
-  '\t\t\t\ttally: compile(`^\\[(?:INFO|WARNING)\\] Tests run: (\\d+), Failures: 0, Errors: 0, Skipped: (\\d+)$`),\n', '',
+m('MO-1 mvn: tally dropped', T, '\t\t\t\ttally: compile(`^\\[(?:INFO|WARNING)\\] Tests run: (\\d+), Failures: 0, Errors: 0, Skipped: (\\d+)$`),\n', '',
   MV + "|" + ML)
-m('MO-1 mvn: first fail form reads any count', T,
-  '`^\\[ERROR\\] Tests run: \\d+, Failures: [1-9]`', '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+`',
+m('MO-1 mvn: first fail form reads any count', T, '`^\\[ERROR\\] Tests run: \\d+, Failures: [1-9]\\d*, Errors', '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors',
   ML)
-m('MO-1 mvn: second fail form reads any count', T,
-  '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]`', '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+`',
+m('MO-1 mvn: second fail form reads any count', T, '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]\\d*, Skipped', '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped',
   ML)
-m('MO-1 mvn: first fail form dropped', T,
-  '`^\\[ERROR\\] Tests run: \\d+, Failures: [1-9]`, `^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]`', '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]`',
+m('MO-1 mvn: first fail form dropped', T, '`^\\[ERROR\\] Tests run: \\d+, Failures: [1-9]\\d*, Errors: \\d+, Skipped: \\d+(?:, Flakes: \\d+)?$`,\n\t\t\t\t\t', '',
   ML)
-m('MO-1 mvn: second fail form dropped', T,
-  '`^\\[ERROR\\] Tests run: \\d+, Failures: [1-9]`, `^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]`,\n\t\t\t\t\t`^\\[ERROR\\] There are test failures\\.$`', '`^\\[ERROR\\] Tests run: \\d+, Failures: [1-9]`,\n\t\t\t\t\t`^\\[ERROR\\] There are test failures\\.$`',
+m('MO-1 mvn: second fail form dropped', T, '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]\\d*, Skipped: \\d+(?:, Flakes: \\d+)?$`,\n\t\t\t\t\t', '',
   ML)
-m('MO-1 mvn: failures line dropped', T,
-  '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]`,\n\t\t\t\t\t`^\\[ERROR\\] There are test failures\\.$`, `^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`),\n', '`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]`,\n\t\t\t\t\t`^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`),\n',
+m('MO-1 mvn: first fail form ends in no flakes', T, 'Failures: [1-9]\\d*, Errors: \\d+, Skipped: \\d+(?:, Flakes: \\d+)?$`', 'Failures: [1-9]\\d*, Errors: \\d+, Skipped: \\d+$`',
   ML)
-m('MO-1 mvn: goal failure line dropped from fail', T,
-  '`^\\[ERROR\\] There are test failures\\.$`, `^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`),\n\t\t\t\tsig:', '`^\\[ERROR\\] There are test failures\\.$`),\n\t\t\t\tsig:',
-  MV)
-m('MO-1 mvn: a build failure is a failed test', T,
-  '`^\\[ERROR\\] There are test failures\\.$`, `^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`),\n', '`^\\[ERROR\\] There are test failures\\.$`, `^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`, `^\\[ERROR\\] BUILD FAILURE$`),\n',
+m('MO-1 mvn: second fail form ends in no flakes', T, 'Errors: [1-9]\\d*, Skipped: \\d+(?:, Flakes: \\d+)?$`', 'Errors: [1-9]\\d*, Skipped: \\d+$`',
+  ML)
+m('MO-1 mvn: first fail form reads a class line', T, 'Failures: [1-9]\\d*, Errors: \\d+, Skipped: \\d+(?:, Flakes: \\d+)?$`', 'Failures: [1-9]\\d*, Errors: \\d+, Skipped: \\d+`',
+  ML)
+m('MO-1 mvn: second fail form reads a class line', T, 'Errors: [1-9]\\d*, Skipped: \\d+(?:, Flakes: \\d+)?$`', 'Errors: [1-9]\\d*, Skipped: \\d+`',
+  ML)
+m('MO-1 mvn: first fail form unanchored at the front', T, 'fail: compile(`^\\[ERROR\\] Tests run: \\d+, Failures: [1-9]', 'fail: compile(`\\[ERROR\\] Tests run: \\d+, Failures: [1-9]',
+  ML)
+m('MO-1 mvn: second fail form unanchored at the front', T, '\n\t\t\t\t\t`^\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]', '\n\t\t\t\t\t`\\[ERROR\\] Tests run: \\d+, Failures: \\d+, Errors: [1-9]',
+  ML)
+m('MO-1 mvn: failures line dropped', T, '`^\\[ERROR\\] There are test failures\\.$`, `^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`),\n\t\t\t\tdirectFail', '`^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`),\n\t\t\t\tdirectFail',
+  ML)
+m('MO-1 mvn: goal failure line dropped from fail', T, '`^\\[ERROR\\] There are test failures\\.$`, `^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`),\n\t\t\t\tdirectFail', '`^\\[ERROR\\] There are test failures\\.$`),\n\t\t\t\tdirectFail',
   MV + "|" + ML)
-m('MO-1 mvn: a build success is a pass', T,
-  '\t\t\t{program: "mvn", alias: "mvnw", perUnit: true,\n', '\t\t\t{program: "mvn", alias: "mvnw", perUnit: true, pass: compile(`^\\[INFO\\] BUILD SUCCESS$`),\n',
+m('MO-1 mvn: a build failure is a failed test', T, '`^\\[ERROR\\] There are test failures\\.$`, `^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`),\n\t\t\t\tdirectFail', '`^\\[ERROR\\] There are test failures\\.$`, `^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`, `^\\[ERROR\\] BUILD FAILURE$`),\n\t\t\t\tdirectFail',
+  ML)
+m('MO-1 mvn: a build success is a pass', T, '\t\t\t{program: "mvn", alias: "mvnw", perUnit: true,\n', '\t\t\t{program: "mvn", alias: "mvnw", perUnit: true, pass: compile(`^\\[INFO\\] BUILD SUCCESS$`),\n',
   MV + "|" + ML + "|" + SF)
-m('MO-1 mvn: signature: build line dropped', T,
-  '`^\\[(?:INFO|ERROR)\\] BUILD (?:SUCCESS|FAILURE)$`,\n\t\t\t\t\t`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`', '`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`',
+m('MO-1 mvn: the build failure is no direct failure', T, '\t\t\t\tdirectFail: compile(`^\\[(?:INFO|ERROR)\\] BUILD FAILURE$`, `^\\[ERROR\\] Failed to execute goal `),\n', '',
+  MV + "|" + ML + "|" + MH)
+m('MO-1 mvn: build failure under INFO only', T, '`^\\[(?:INFO|ERROR)\\] BUILD FAILURE$`', '`^\\[(?:INFO)\\] BUILD FAILURE$`',
+  ML)
+m('MO-1 mvn: build failure under ERROR only', T, '`^\\[(?:INFO|ERROR)\\] BUILD FAILURE$`', '`^\\[(?:ERROR)\\] BUILD FAILURE$`',
+  ML)
+m('MO-1 mvn: build failure unanchored at the front', T, '`^\\[(?:INFO|ERROR)\\] BUILD FAILURE$`', '`\\[(?:INFO|ERROR)\\] BUILD FAILURE$`',
+  ML)
+m('MO-1 mvn: build failure unanchored at the end', T, '`^\\[(?:INFO|ERROR)\\] BUILD FAILURE$`', '`^\\[(?:INFO|ERROR)\\] BUILD FAILURE`',
+  ML)
+m('MO-1 mvn: a failed goal is no direct failure', T, ', `^\\[ERROR\\] Failed to execute goal `),', '),',
+  ML)
+m('MO-1 mvn: a failed goal unanchored at the front', T, '`^\\[ERROR\\] Failed to execute goal `', '`\\[ERROR\\] Failed to execute goal `',
+  ML)
+m('MO-1 mvn: the end line is dropped', T, '\t\t\t\tends:       compile(`^\\[INFO\\] BUILD SUCCESS$`),\n', '',
+  ML + "|" + MH)
+m('MO-1 mvn: end line unanchored at the front', T, '`^\\[INFO\\] BUILD SUCCESS$`', '`\\[INFO\\] BUILD SUCCESS$`',
+  ML)
+m('MO-1 mvn: end line unanchored at the end', T, '`^\\[INFO\\] BUILD SUCCESS$`', '`^\\[INFO\\] BUILD SUCCESS`',
+  ML)
+m('MO-1 mvn: end line reads a build failure', T, '`^\\[INFO\\] BUILD SUCCESS$`', '`^\\[(?:INFO|ERROR)\\] BUILD (?:SUCCESS|FAILURE)$`',
+  ML)
+m('MO-1 mvn: signature: build line added', T, 'sig: compile(`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`', 'sig: compile(`^\\[(?:INFO|ERROR)\\] BUILD (?:SUCCESS|FAILURE)$`,\n\t\t\t\t\t`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`',
   MV + "|" + ML)
-m('MO-1 mvn: signature: build line is INFO only', T,
-  '`^\\[(?:INFO|ERROR)\\] BUILD (?:SUCCESS|FAILURE)$`', '`^\\[(?:INFO)\\] BUILD (?:SUCCESS|FAILURE)$`',
+m('MO-1 mvn: signature: a success line added', T, 'sig: compile(`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`', 'sig: compile(`^\\[INFO\\] BUILD SUCCESS$`,\n\t\t\t\t\t`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`',
   MV + "|" + ML)
-m('MO-1 mvn: signature: build line is SUCCESS only', T,
-  'BUILD (?:SUCCESS|FAILURE)$`', 'BUILD (?:SUCCESS)$`',
+m('MO-1 mvn: signature: skipped line added', T, 'sig: compile(`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`', 'sig: compile(`^\\[INFO\\] Tests are skipped\\.$`,\n\t\t\t\t\t`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`',
   MV + "|" + ML)
-m('MO-1 mvn: signature: total dropped', T,
-  '`^\\[(?:INFO|ERROR)\\] BUILD (?:SUCCESS|FAILURE)$`,\n\t\t\t\t\t`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`,\n\t\t\t\t\t`^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`)},\n', '`^\\[(?:INFO|ERROR)\\] BUILD (?:SUCCESS|FAILURE)$`,\n\t\t\t\t\t`^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`)},\n',
-  ML)
-m('MO-1 mvn: signature: total does not read ERROR', T,
-  '`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures', '`^\\[(?:INFO|WARNING)\\] Tests run: \\d+, Failures',
-  ML)
-m('MO-1 mvn: signature: total does not read WARNING', T,
-  '`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures', '`^\\[(?:INFO|ERROR)\\] Tests run: \\d+, Failures',
-  ML)
-m('MO-1 mvn: signature: goal failure dropped', T,
-  '`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`,\n\t\t\t\t\t`^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`)},\n', '`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`)},\n',
-  MV)
-m('MO-1 mvn: findProgram without the empty-word guard', T,
-  'rows[i].program == program || program != "" && rows[i].alias == program', 'rows[i].program == program || rows[i].alias == program',
-  ML + "|" + PU)
-m('MO-1 mvn: tally: every test skipped is no empty run', Y,
-  '\t\tcase skipped == tests:\n', '\t\tcase false && skipped == tests:\n',
+m('MO-1 mvn: signature: no-test line dropped', T, ', `^\\[INFO\\] No tests to run\\.$`)},', ')},',
   MV + "|" + ML)
-m('MO-1 mvn: tally: a zero count is read', Y,
-  'if !ok || tests == 0 {', 'if !ok {',
-  ML)
-m('MO-1 mvn: tally: more skipped than counted is read', Y,
-  'case !ok || skipped > tests:', 'case !ok:',
-  ML)
-m('MO-1 mvn: tally: a long count is read', Y,
-  'if len(digits) == 0 || len(digits) > 9 {', 'if len(digits) == 0 {',
-  ML)
-m('MO-1 mvn: matchRow reads no tally', G,
-  'if result := tallied(row.tally, line); result != "" {', 'if result := tallied(row.tally, line); false && result != "" {',
+m('MO-1 mvn: signature: total dropped', T, 'sig: compile(`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+$`,\n\t\t\t\t\t`', 'sig: compile(`',
   MV + "|" + ML)
+m('MO-1 mvn: signature: total does not read ERROR', T, '`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures', '`^\\[(?:INFO|WARNING)\\] Tests run: \\d+, Failures',
+  MV + "|" + ML)
+m('MO-1 mvn: signature: total does not read WARNING', T, '`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures', '`^\\[(?:INFO|ERROR)\\] Tests run: \\d+, Failures',
+  MV + "|" + ML)
+m('MO-1 mvn: signature: total does not read INFO', T, '`^\\[(?:INFO|WARNING|ERROR)\\] Tests run: \\d+, Failures', '`^\\[(?:WARNING|ERROR)\\] Tests run: \\d+, Failures',
+  MV + "|" + ML)
+m('MO-1 mvn: signature: goal failure dropped', T, '`^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`, `^\\[INFO\\] No tests to run\\.$`)},', '`^\\[INFO\\] No tests to run\\.$`)},',
+  MV + "|" + ML)
+m('MO-1 mvn: signature: goal failure unanchored at the front', T, '`^\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`, `^\\[INFO\\] No tests to run\\.$`)},', '`\\[ERROR\\] Failed to execute goal .* There are test failures\\.$`, `^\\[INFO\\] No tests to run\\.$`)},',
+  ML)
+m('MO-1 mvn: signature: no-test line unanchored at the front', T, ', `^\\[INFO\\] No tests to run\\.$`)},', ', `\\[INFO\\] No tests to run\\.$`)},',
+  ML)
+m('MO-1 mvn: findProgram without the empty-word guard', T, 'rows[i].program == program || program != "" && rows[i].alias == program', 'rows[i].program == program || rows[i].alias == program',
+  ML + "|" + GL + "|" + PU)
+m('MO-1 mvn: tally: every test skipped is no empty run', Y, '\t\tcase skipped == tests:\n', '\t\tcase false && skipped == tests:\n',
+  MV + "|" + ML)
+m('MO-1 mvn: tally: a zero count is read', Y, 'if !ok || tests == 0 {', 'if !ok {',
+  ML)
+m('MO-1 mvn: tally: more skipped than counted is read', Y, 'case !ok || skipped > tests:', 'case !ok:',
+  ML)
+m('MO-1 mvn: tally: a long count is read', Y, 'if len(digits) == 0 || len(digits) > 9 {', 'if len(digits) == 0 {',
+  ML)
+m('MO-1 mvn: matchRow reads no tally', G, 'if result := tallied(row.tally, line); result != "" {', 'if result := tallied(row.tally, line); false && result != "" {',
+  MV + "|" + ML)
+m("MO-1 end lines: the run's own output is read as a script's", G, 'return matchRow(line, row, row.pass, true)', 'return matchRow(line, row, row.pass, false)',
+  MV + "|" + ML + "|" + GL)
+m("MO-1 end lines: a script's output is read as the run's own", G, 'matchRow(line, candidate, pass, false)', 'matchRow(line, candidate, pass, true)',
+  ML + "|" + GL)
+m('MO-1 end lines: an end line is read as nothing', G, 'if matches(row.ends, line) {', 'if false && matches(row.ends, line) {',
+  MV + "|" + ML + "|" + GV + "|" + GL)
+m('MO-1 end lines: no result is held', G, 'if result == "pass" || result == "empty" || result == "ended" {', 'if false {',
+  ML + "|" + GL)
+m('MO-1 end lines: a pass is not held', G, 'if result == "pass" || result == "empty" || result == "ended" {', 'if result == "empty" || result == "ended" {',
+  ML + "|" + GL)
+m('MO-1 end lines: an empty line is not held', G, 'if result == "pass" || result == "empty" || result == "ended" {', 'if result == "pass" || result == "ended" {',
+  ML + "|" + GL)
+m('MO-1 end lines: the first row has no place', G, 'if slot := endSlot(parser); slot >= 0 {', 'if slot := endSlot(parser); slot > 0 {',
+  ML)
+m('MO-1 end lines: any end line closes the run', E, 'if g.end <= g.result {', 'if g.end == 0 {',
+  ML + "|" + GL)
+m('MO-1 end lines: a held pass is not counted', E, 'if g.pass {', 'if false && g.pass {',
+  MV + "|" + ML + "|" + GV + "|" + GL)
+m('MO-1 end lines: a held empty line is not counted', E, 'if g.empty {', 'if false && g.empty {',
+  MV + "|" + ML + "|" + GV + "|" + GL)
+m('MO-1 end lines: a held pass names no parser', G, 'fallback(passParser, heldPass)', 'fallback(passParser, program)',
+  MV + "|" + ML + "|" + GV + "|" + GL)
+m('MO-1 end lines: one place for every row', E, 'return slot', 'return 0',
+  ML)
+m('MO-1 end lines: a row past the track is indexed', E, '\tif slot >= len(t) {\n\t\treturn\n\t}\n', '',
+  EB)
+m('MO-1 end lines: the first pass stands', E, 'g.pass, g.result = true, n', 'g.pass = true\n\t\tif g.result == 0 {\n\t\t\tg.result = n\n\t\t}',
+  ML + "|" + GL)
+m('MO-1 end lines: the first empty line stands', E, 'g.empty, g.result = true, n', 'g.empty = true\n\t\tif g.result == 0 {\n\t\t\tg.result = n\n\t\t}',
+  ML)
+m('MO-1 end lines: the first end stands', E, 'g.end = n', 'if g.end == 0 {\n\t\t\tg.end = n\n\t\t}',
+  ML + "|" + GL)
+m('MO-1 gradle: drop the alias', T, '\t\t\t{program: "gradle", alias: "gradlew", perUnit: true,\n', '\t\t\t{program: "gradle", perUnit: true,\n',
+  GV + "|" + GL + "|" + PF + "|" + GA + "|" + GH)
+m('MO-1 gradle is no per-unit runner', T, '\t\t\t{program: "gradle", alias: "gradlew", perUnit: true,\n', '\t\t\t{program: "gradle", alias: "gradlew",\n',
+  PU + "|" + GA + "|" + VT)
+m('MO-1 gradle gives an exit of its own', T, '\t\t\t{program: "gradle", alias: "gradlew", perUnit: true,\n', '\t\t\t{program: "gradle", alias: "gradlew", perUnit: true, noTestExit: 5,\n',
+  NX + "|" + GA)
+m('MO-1 gradle: no-source line dropped', T, '\t\t\t\tempty: compile(`^> Task :(\\S+:)?test NO-SOURCE$`),\n', '',
+  GV + "|" + GL)
+m('MO-1 gradle: no-source line unanchored at the front', T, 'empty: compile(`^> Task :(\\S+:)?test NO-SOURCE$`', 'empty: compile(`> Task :(\\S+:)?test NO-SOURCE$`',
+  GL)
+m('MO-1 gradle: no-source line unanchored at the end', T, 'empty: compile(`^> Task :(\\S+:)?test NO-SOURCE$`', 'empty: compile(`^> Task :(\\S+:)?test NO-SOURCE`',
+  GL)
+m('MO-1 gradle: no-source line reads no project', T, 'empty: compile(`^> Task :(\\S+:)?test NO-SOURCE$`', 'empty: compile(`^> Task :test NO-SOURCE$`',
+  GL)
+m('MO-1 gradle: test line dropped from pass', T, '\t\t\t\tpass:  compile(`^> Task :(\\S+:)?test( UP-TO-DATE)?$`),\n', '',
+  GV + "|" + GL)
+m('MO-1 gradle: test line unanchored at the front', T, 'pass:  compile(`^> Task :(\\S+:)?test( UP-TO-DATE)?$`', 'pass:  compile(`> Task :(\\S+:)?test( UP-TO-DATE)?$`',
+  GL)
+m('MO-1 gradle: test line unanchored at the end', T, 'pass:  compile(`^> Task :(\\S+:)?test( UP-TO-DATE)?$`', 'pass:  compile(`^> Task :(\\S+:)?test( UP-TO-DATE)?`',
+  ML + "|" + GV + "|" + GL)
+m('MO-1 gradle: test line reads no project', T, 'pass:  compile(`^> Task :(\\S+:)?test( UP-TO-DATE)?$`', 'pass:  compile(`^> Task :test( UP-TO-DATE)?$`',
+  GV + "|" + GL)
+m('MO-1 gradle: up-to-date test line is no pass', T, 'pass:  compile(`^> Task :(\\S+:)?test( UP-TO-DATE)?$`', 'pass:  compile(`^> Task :(\\S+:)?test$`',
+  GV + "|" + GL)
+m('MO-1 gradle: test failed line dropped', T, 'fail: compile(`^> Task :(\\S+:)?test FAILED$`, ', 'fail: compile(',
+  GL)
+m('MO-1 gradle: test failed line unanchored at the front', T, '`^> Task :(\\S+:)?test FAILED$`', '`> Task :(\\S+:)?test FAILED$`',
+  GL)
+m('MO-1 gradle: test failed line unanchored at the end', T, '`^> Task :(\\S+:)?test FAILED$`', '`^> Task :(\\S+:)?test FAILED`',
+  GL)
+m('MO-1 gradle: failed count line dropped', T, ', `^\\d+ tests? completed, [1-9]\\d* failed`,', ',',
+  GL)
+m('MO-1 gradle: failed count line reads none failed', T, '`^\\d+ tests? completed, [1-9]\\d* failed`', '`^\\d+ tests? completed, \\d+ failed`',
+  GL)
+m('MO-1 gradle: failed count line unanchored at the front', T, '`^\\d+ tests? completed, [1-9]\\d* failed`', '`\\d+ tests? completed, [1-9]\\d* failed`',
+  GL)
+m('MO-1 gradle: failing tests line dropped', T, ',\n\t\t\t\t\t`^> There were failing tests\\.`', '',
+  GL)
+m('MO-1 gradle: failing tests line unanchored at the front', T, '`^> There were failing tests\\.`', '`> There were failing tests\\.`',
+  GL)
+m('MO-1 gradle: build failure is no direct failure', T, '\t\t\t\tdirectFail: compile(`^BUILD FAILED in (\\d+[a-z]+ ?)+$`),\n', '',
+  GL + "|" + GH)
+m('MO-1 gradle: build failure unanchored at the front', T, '`^BUILD FAILED in (\\d+[a-z]+ ?)+$`', '`BUILD FAILED in (\\d+[a-z]+ ?)+$`',
+  GL)
+m('MO-1 gradle: build failure unanchored at the end', T, '`^BUILD FAILED in (\\d+[a-z]+ ?)+$`', '`^BUILD FAILED in (\\d+[a-z]+ ?)+`',
+  GL)
+m('MO-1 gradle: build failure reads no time', T, '`^BUILD FAILED in (\\d+[a-z]+ ?)+$`', '`^BUILD FAILED`',
+  GL)
+m('MO-1 gradle: the end line is dropped', T, '\t\t\t\tends:       compile(`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`),\n', '',
+  GL + "|" + GH)
+m('MO-1 gradle: end line unanchored at the front', T, '`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`', '`BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`',
+  GL)
+m('MO-1 gradle: end line unanchored at the end', T, '`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`', '`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+`',
+  GL)
+m('MO-1 gradle: end line reads no time', T, '`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`', '`^BUILD SUCCESSFUL`',
+  GL)
+m('MO-1 gradle: end line reads a build failure', T, '`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`', '`^BUILD (SUCCESSFUL|FAILED) in (\\d+[a-z]+ ?)+$`',
+  GL)
+m('MO-1 gradle: signature: build line added', T, 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'sig: compile(`^BUILD (SUCCESSFUL|FAILED) in (\\d+[a-z]+ ?)+$`,\n\t\t\t\t\t`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`',
+  GV + "|" + GL)
+m('MO-1 gradle: signature: a success line added', T, 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'sig: compile(`^BUILD SUCCESSFUL in (\\d+[a-z]+ ?)+$`,\n\t\t\t\t\t`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`',
+  GV + "|" + GL)
+m('MO-1 gradle: signature: test line dropped', T, 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`,\n\t\t\t\t\t`', 'sig: compile(`',
+  GV + "|" + GL)
+m('MO-1 gradle: signature: test line unanchored at the front', T, 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'sig: compile(`> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`',
+  GL)
+m('MO-1 gradle: signature: test line unanchored at the end', T, 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?`',
+  GL)
+m('MO-1 gradle: signature: test line reads no project', T, 'sig: compile(`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'sig: compile(`^> Task :test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`',
+  GV + "|" + GL)
+m('MO-1 gradle: signature: bare test line dropped', T, 'test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)$`',
+  GV + "|" + GL)
+m('MO-1 gradle: signature: up-to-date dropped', T, 'test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'test( NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`',
+  GV + "|" + GL)
+m('MO-1 gradle: signature: no-source dropped', T, 'test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'test( UP-TO-DATE| FAILED| SKIPPED| FROM-CACHE)?$`',
+  GV + "|" + GL)
+m('MO-1 gradle: signature: failed dropped', T, 'test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'test( UP-TO-DATE| NO-SOURCE| SKIPPED| FROM-CACHE)?$`',
+  GL)
+m('MO-1 gradle: signature: skipped dropped', T, 'test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'test( UP-TO-DATE| NO-SOURCE| FAILED| FROM-CACHE)?$`',
+  GL)
+m('MO-1 gradle: signature: from-cache dropped', T, 'test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`', 'test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED)?$`',
+  GL)
+m('MO-1 gradle: signature: count line dropped', T, '`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`,\n\t\t\t\t\t`^\\d+ tests? completed, [1-9]\\d* failed(, \\d+ skipped)?$`, ', '`^> Task :(\\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`,\n\t\t\t\t\t',
+  GL)
+m('MO-1 gradle: signature: count line reads none failed', T, '`^\\d+ tests? completed, [1-9]\\d* failed(, \\d+ skipped)?$`', '`^\\d+ tests? completed, \\d+ failed(, \\d+ skipped)?$`',
+  GL)
+m('MO-1 gradle: signature: count line reads no skipped count', T, '`^\\d+ tests? completed, [1-9]\\d* failed(, \\d+ skipped)?$`', '`^\\d+ tests? completed, [1-9]\\d* failed$`',
+  GL)
+m('MO-1 gradle: signature: count line unanchored at the front', T, '`^\\d+ tests? completed, [1-9]\\d* failed(, \\d+ skipped)?$`', '`\\d+ tests? completed, [1-9]\\d* failed(, \\d+ skipped)?$`',
+  GL)
+m('MO-1 gradle: signature: failing tests line dropped', T, ', `^> There were failing tests\\. See the report at: \\S+$`)},', ')},',
+  GL)
+m('MO-1 gradle: signature: failing tests line unanchored at the front', T, '`^> There were failing tests\\. See the report at: \\S+$`', '`> There were failing tests\\. See the report at: \\S+$`',
+  GL)
+m('MO-1 end lines: the places are not counted up', E, 'slot++', '',
+  ML + "|" + EE)
+m('MO-1 end lines: the track has one place', E, 'const maxEnded = 4', 'const maxEnded = 1',
+  GV + "|" + GL + "|" + EE)
+m('MO-1 end lines: a row without end lines takes a place', E, 'if len(rows[i].ends) == 0 {', 'if false {',
+  EE)
 m("MO-1 ProgramFor answers with the word it was asked", T,
   "\t\tif row := findProgram(w); row != nil {\n\t\t\treturn row.program\n",
   "\t\tif row := findProgram(w); row != nil {\n\t\t\treturn w\n",

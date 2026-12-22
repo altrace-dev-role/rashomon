@@ -23,7 +23,7 @@ m("JT-2 an alias is judged by its gate's argv", D,  # an alias is judged on its 
 m("JT-2 a line read whole names its program", D,  # declared mvn verify, a wrapper read by mvn: not bound
   "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n\t\t\t\t}\n",
   "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t}\n\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n",
-  "TestJT2a_|TestJT2h_")
+  "TestJT2a_|TestJT2h_|TestJT2i_")
 m("JT-2 a line's own words do not bind it", D,  # declared mvn verify, run mvn verify: bound
   "\t\t\t\tg.words[*s.RunnerDigest] = true\n\t\t\t\t// A line whose test row is read whole",
   "\t\t\t\t// A line whose test row is read whole",
