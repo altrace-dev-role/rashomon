@@ -169,20 +169,27 @@ func PythonProgram(program string) bool {
 // word, a shell (shellLaunch), or tox or nox run for a named target
 // (targetLaunch), as the command's own program or as the one a launcher runs
 // (`uv run tox -e py312`, `python3 -m nox -s tests`; unwrappedIn, the step
-// the runner reader takes). Any other program is no launch, a shell behind
-// timeout, env or sudo included, as wrapperProgram reads them, and a script
-// or a shell behind a launcher (`uv run ./t.sh`): no run is guessed from a
-// program no rule names. A Python file is a launch too, but only where the
-// whole line is in view (pythonFile, keptPython), so the walkers of a call's
-// own line add it (launchesIn's py), and launch alone never does. c is a
-// command of line, in whose set the line a shell's -c runs is read
-// (listReading.of).
+// the runner reader takes), and behind `timeout DURATION` and `time [-p]`,
+// which hand the program's exit status on (prefixIn, the runner reader's
+// reading of the same two words: rules version 29). Any other program is no
+// launch: a script or a shell behind env, sudo, nohup, nice, exec or command,
+// behind a timeout with an option before its duration (-k, -s,
+// --preserve-status), or behind a launcher (`uv run ./t.sh`): no run is
+// guessed from a program no rule names. A Python file is a launch too, but
+// only where the whole line is in view (pythonFile, keptPython), so the
+// walkers of a call's own line add it (launchesIn's py), and launch alone
+// never does. c is a command of line, in whose set the line a shell's -c runs
+// is read (listReading.of).
 func launch(line *listReading, c Command, depth int) bool {
 	if len(c.Words) == 0 {
 		return false
 	}
-	prog, args := path.Base(c.Words[0]), c.Words[1:]
-	if at, name := unwrappedIn(c.word, 0, prog, len(c.Words)); wordsForProgram(targetLaunchers, name) != nil {
+	i, prog, ok := prefixIn(c.word, 0, path.Base(c.Words[0]), len(c.Words))
+	if !ok {
+		return false
+	}
+	args := c.Words[i+1:]
+	if at, name := unwrappedIn(c.word, i, prog, len(c.Words)); wordsForProgram(targetLaunchers, name) != nil {
 		prog, args = name, c.Words[at+1:]
 	}
 	switch {

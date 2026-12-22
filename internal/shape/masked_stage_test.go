@@ -66,9 +66,12 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // write table. Twenty-nine refuses the pass of a per-unit runner, or of a
 // delegate, whose status a pipe hid behind a time limit that may have fired
 // (RunnerLimit, limitFired), refuses a delegate's pass that its own failure
-// marker denies (delegateReadsPass), and reads a bare [ or [[ as the test it
-// is (bracketTest), and moves no runner list or write table. The name keeps
-// fourteen: the C8 mutant row selects the test by it.
+// marker denies (delegateReadsPass), reads a bare [ or [[ as the test it is
+// (bracketTest), reads a script or a shell behind timeout DURATION or time [-p]
+// as a launch (prefixIn), and refuses the pass of such a launch behind a time
+// limit that may have fired, where a pipe or a list hid its status
+// (LaunchLimit, launchLimitFired). It moves no runner list or write table. The
+// name keeps fourteen: the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
 	if RulesVersion != 29 {
 		t.Errorf("RulesVersion = %d, want 29 (a pass behind a time limit that may have fired is refused, and a bare [ or [[ reads as the test it is)", RulesVersion)

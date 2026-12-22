@@ -239,6 +239,17 @@ func launchPrintedFail(in *hookio.Payload, toolName string, toolInput json.RawMe
 	return ok && code != 0
 }
 
+// launchLimitFired reports a line that put a time limit on the script or shell
+// it launched (shape.LaunchLimit), whose exit status is not that launch's own
+// (a pipe's tail, a list's last item), and whose call lasted until the limit
+// or has no length (limitFired): the post hook then keeps a wrapper's pass
+// read as unread, no_summary (gateout.NoSummary). The command is read in
+// memory and dropped; only the bit leaves.
+func launchLimitFired(toolName string, toolInput json.RawMessage, duration *int64) bool {
+	limit, owns, ok := shape.LaunchLimit(toolName, toolInput)
+	return ok && !owns && limitFired(limit, duration)
+}
+
 // notRunOutput reports a success event's line whose runners the shell never
 // found (shape.NotRun), read from the response's stdout and stderr, each
 // decoded into a buffer local to this call, capped at gateout.MaxScanBytes

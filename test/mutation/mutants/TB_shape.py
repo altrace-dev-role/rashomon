@@ -523,8 +523,8 @@ m("TB a runner prefix is not stepped past", "internal/shape/verb.go",
   "\t_, _, ok := runnerPrefix(toks, i, prog)\n",
   "TestTestRunnerIsRecognised")
 m("TB time is not stepped past", "internal/shape/verb.go",
-  "\tif prog == \"time\" {\n",
-  "\tif false && prog == \"time\" {\n",
+  "\tif prog == \"time\" {\n\t\tnext := i + 1\n\t\tif next < len(toks)",
+  "\tif false && prog == \"time\" {\n\t\tnext := i + 1\n\t\tif next < len(toks)",
   "TestTestRunnerIsRecognised")
 m("TB timeout takes any word for its duration", "internal/shape/verb.go",
   "\t\tif !plain(i+1) || !isDuration(toks[i+1].text) || !word(i+2) {\n",
