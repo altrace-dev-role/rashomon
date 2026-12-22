@@ -85,10 +85,12 @@ func (g *guardEnv) run(t *testing.T, dir, name string, args ...string) (string, 
 	return out.String(), 0
 }
 
-// git runs git in dir; a non-zero exit fails the test.
+// git runs git in dir; a non-zero exit fails the test. The two -c settings
+// stop the background maintenance a commit would start in the repository.
 func (g *guardEnv) git(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	if out, code := g.run(t, dir, "git", args...); code != 0 {
+	full := append([]string{"-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)
+	if out, code := g.run(t, dir, "git", full...); code != 0 {
 		t.Fatalf("git %q: exit %d: %s", args, code, out)
 	}
 }

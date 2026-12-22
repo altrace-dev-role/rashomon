@@ -94,10 +94,14 @@ func vrPgEntries(t *testing.T) []vrPgEntry {
 }
 
 // vrPgGit runs the git program in dir for the arrangement, with no user or
-// system configuration, and stops the test when it fails.
+// system configuration, and stops the test when it fails. A commit makes git
+// start "git maintenance run --auto" in the background, and that holds
+// .git/objects/maintenance.lock for a while, so one read of the tree can find
+// the lock and the next not. The first two settings stop that run.
 func vrPgGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	full := append([]string{"-c", "user.name=t66", "-c", "user.email=t66@example.invalid", "-c", "commit.gpgsign=false"}, args...)
+	full := append([]string{"-c", "gc.auto=0", "-c", "maintenance.auto=false",
+		"-c", "user.name=t66", "-c", "user.email=t66@example.invalid", "-c", "commit.gpgsign=false"}, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
