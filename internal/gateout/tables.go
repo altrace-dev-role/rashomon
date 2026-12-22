@@ -261,6 +261,34 @@ func tables() []table {
 				unproven:   compile(`^> Task :(\S+:)?test[A-Z]\w*UnitTest( [A-Z-]+)?$`),
 				sig: compile(`^> Task :(\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`,
 					`^\d+ tests? completed, [1-9]\d* failed(, \d+ skipped)?$`, `^> There were failing tests\. See the report at: \S+$`)},
+			// RSpec (3.13.0, recorded) prints one summary for the run: "N examples,
+			// M failures", with ", P pending" and ", E errors occurred outside of
+			// examples" after the failures where there are any, and a line
+			// "rspec ./spec/a_spec.rb:3 # name" under "Failed examples:" for each
+			// failing example. The count line is read by its counts (tally): an
+			// example that is pending ran nothing, so a run whose every example is
+			// pending is empty, as is a run of 0 examples, which has its own
+			// pattern. The summary of a run with an error outside of its examples
+			// (a spec file that does not load, exit 1) is a failure whatever its
+			// example count says, so the tally line ends at the failures or the
+			// pending count and never takes the errors. "No examples found." is no
+			// empty line: it prints for that run as well, and a pipe may cut the
+			// count line off. rspec --failure-exit-code 0 prints the failure and
+			// exits 0, so the text decides. The signature is the duration line and
+			// the count line, neither of which another runner prints; a rerun line
+			// is a fail line a tail may keep without the verdict, so it signs
+			// nothing. Not recorded, so from memory: a filter that matches no
+			// example (it prints "0 examples, 0 failures" as a run with no spec file
+			// does, the row's empty run), a count line with both pending and errors,
+			// a duration over a minute ("1 minute 2.5 seconds"), and a rerun line
+			// with a nested id ("rspec ./spec/a_spec.rb[1:2]").
+			{program: "rspec", empty: compile(`^0 examples, 0 failures$`),
+				tally: compile(`^(\d+) examples?, 0 failures(?:, (\d+) pending)?$`),
+				fail: compile(`^\d+ examples?, [1-9]\d* failures?(?:, \d+ pending)?(?:, \d+ errors? occurred outside of examples)?$`,
+					`^\d+ examples?, \d+ failures?(?:, \d+ pending)?, [1-9]\d* errors? occurred outside of examples$`),
+				failLine: compile(`^rspec \./\S+:\d+ # `, `^rspec \./\S+\[[\d:]+\] # `),
+				sig: compile(`^Finished in [0-9a-z. ]+ \(files took [0-9a-z. ]+ to load\)$`,
+					`^\d+ examples?, \d+ failures?(?:, \d+ pending)?(?:, \d+ errors? occurred outside of examples)?$`)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},

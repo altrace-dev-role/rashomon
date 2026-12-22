@@ -1,0 +1,20 @@
+.F
+
+Failures:
+
+  1) x b
+     Failure/Error: it('b') { expect(1).to eq(2) }
+
+       expected: 2
+            got: 1
+
+       (compared using ==)
+     # ./spec/a_spec.rb:3:in `block (2 levels) in <top (required)>'
+
+Finished in 0.01168 seconds (files took 0.07602 seconds to load)
+2 examples, 1 failure
+
+Failed examples:
+
+rspec ./spec/a_spec.rb:3 # x b
+
