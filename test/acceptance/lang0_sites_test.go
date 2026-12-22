@@ -104,6 +104,14 @@ var lang0Exempt = map[string]string{
 	"internal/graph/graphtest/graphtest.go:Sym":       "test support: symbol ids in the fake resolver's language",
 	"internal/graph/graphtest/graphtest.go:Const":     "test support: symbol ids in the fake resolver's language",
 	"internal/graph/graphtest/synthetic.go:Synthetic": "test support: synthetic trees of the fake resolver's language",
+
+	// A director decision of 2026-12-21, open to the owner's veto (as the
+	// ledger's doc says of 2026-11-30): the example `rashomon demo` replays is
+	// one Go project, and every word of it that names Go (the two file names,
+	// the test command, what the runner prints, the request and the replies)
+	// is this one declaration. The driver in demo_session.go and
+	// demo_replay.go names no language and builds from its fields.
+	"cmd/rashomon/demo_example.go:demoExample": "the recorded example's own words (file names, test command, replies): session data the demo replays, not a branch of behaviour; a second language's example is a second such declaration",
 }
 
 // The ledger, in three classes, each key a file and the top-level declaration

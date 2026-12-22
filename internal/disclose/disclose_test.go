@@ -618,7 +618,14 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// OpenFile of the file `learn replay --label` writes, at the path the
 		// person names (the user's own path, as share.go's is; nothing under
 		// the store, so no inventory row and nothing for purge).
-		{"../cmd/rashomon", 13},
+		// Moved 2026-12-21 (the demo verb) to 15: demo_replay.go's os.WriteFile
+		// of the replay's stand-in transcript (replayDemo, which makes it empty)
+		// and demo_session.go's O_APPEND OpenFile of the same file (tx, one line
+		// per beat), transcripts/demo-1.jsonl under the root the verb makes with
+		// os.MkdirTemp and removes before it returns (nothing under the store,
+		// so no inventory row and nothing for purge;
+		// TestDEMO2_TouchesNothingOfTheirs holds it).
+		{"../cmd/rashomon", 15},
 		// graph: persist.go's index save (<repo>/.rashomon/graph.jsonl) and
 		// sessionlog.go's append open (<store>/graph/<16 hex>.jsonl).
 		// Moved 2026-12-05 (screen 20, rulings 53, 77 and 217 item 6) to 3:

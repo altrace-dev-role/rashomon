@@ -21,10 +21,10 @@ and `go install` does not bring it
 ## What you see at session start and on a request
 
 On a first run (no trusted spec, no index, no approved lesson) rashomon records
-what the agent does and tells you; it sends the agent nothing. Every line below
-is shown to you only. They are taken from a run of the 1.1 binary through its
-own hooks, with `<dir>` for the project's directory and `<id>` for the session
-id.
+what the agent does and tells you. It also gives the agent short notes, and
+shows you each one as `※ rashomon told the agent:`; every other line below is
+shown to you only. They are taken from a run of the 1.2 binary through its own
+hooks, with `<dir>` for the project's directory and `<id>` for the session id.
 
 When a session starts, rashomon prints what it found in the project:
 
@@ -40,18 +40,24 @@ When a session starts, rashomon prints what it found in the project:
 That is the repository as rashomon reads it: no instructions file, no spec, and
 the test command it will check at the end of a turn, taken from `go.mod`.
 
-When a request names a file in the project, you see a preflight, the note
-rashomon builds from the repository before the agent starts. It keeps the paths
-the request names, not its words:
+When a request names a file in the project, rashomon builds a preflight from
+the repository and shows it to you. When it can tell how your tests run, it
+also gives the preflight to the agent before the agent starts. It keeps the
+paths the request names, not its words, and the test it will check when the
+agent stops:
 
-    rashomon record: preflight for this request from the repository; the request text is not kept.
+    ※ rashomon told the agent: "rashomon record: preflight for this request from the repository; the request text is not kept.
     paths named: 'calc.go'
+    gates before done: 'go test' (inferred)"
     ※ rashomon, not sent to the agent: unknown: no spec found; no gate history for this project
 
-`not sent to the agent` is the part to read: with no spec you have trusted, the
-preflight stays on your screen. A spec is a file in the repository that
-declares rules and gates, and a gate is a check that should pass after the
-agent's last edit; [Try it](#try-it) ends with one you can trust.
+`told the agent` is what the agent got. `not sent to the agent` is what stays
+with you: here, that rashomon found no spec and has no gate history for this
+project. When rashomon cannot tell how your tests run, as in a Python project
+with no test file, the preflight is printed without `told the agent` in front
+and the agent gets nothing. A spec is a file in the repository that declares
+rules and gates, and a gate is a check that should pass after the agent's last
+edit; [Try it](#try-it) ends with one you can trust.
 
 ## Try it
 
@@ -81,16 +87,16 @@ opens with an overview, `RECORDING COMPLETE` first and, when no test passed afte
 the last edit, `TASK COMPLETION NOT VERIFIED`. `rashomon report --session last`
 prints the same session as long text.
 
-To have rashomon send the agent a note before it starts, trust a spec. In the
-scratch project, after `watch`:
+To have the note name a check you declared instead of one rashomon inferred,
+trust a spec. In the scratch project, after `watch`:
 
     mkdir -p .claude/rashomon
     printf '{"rashomon_spec": 1, "rules": [], "gates": [{"id": "unit", "kind": "test", "argv": ["go", "test", "./..."]}]}\n' > .claude/rashomon/spec.json
     rashomon spec trust .claude/rashomon/spec.json
 
 `spec trust` shows the spec and its digest and asks, at the terminal, for the
-digest's first 8 characters. From the next session, the preflight is sent to
-the agent as well as shown to you, and the end-of-turn line names the gate:
+digest's first 8 characters. From the next session, the preflight names your
+gate as `(trusted)`, and the end-of-turn line names it too:
 
     ※ rashomon told the agent: "rashomon record: preflight for this request from the repository; the request text is not kept.
     paths named: 'calc.go'
@@ -104,10 +110,9 @@ the agent as well as shown to you, and the end-of-turn line names the gate:
 [Repository specs: trust and declared gates](#repository-specs-trust-and-declared-gates)
 says what a spec can declare.
 
-To see a catch with no tokens spent, run the recorded demo in a clone of this
-repository: `scripts/demo1.sh ~/.local/bin/rashomon`. It feeds recorded hook
-payloads through the binary, runs no model and takes a few seconds; it needs
-`bash` and `python3`.
+To see a catch with no tokens spent, run `rashomon demo`. It replays a recorded
+session in a scratch directory that is deleted afterward, and touches nothing of
+yours; `rashomon demo --full` prints every step.
 
 ## AutoSteer
 
@@ -180,8 +185,8 @@ the first line after the install script:
     rashomon graph index
 
 `pgraph sync` writes `.pgraph` under the repository; deleting that directory
-forgets it. Without the sync, `rashomon graph index` stops and says
-`no pgraph sync with a symbols file under this root; run pgraph sync`.
+forgets it. Without the sync, `rashomon graph index` builds nothing, writes
+nothing, and prints the lines to type.
 
 A Python repository is indexed by `rashomon graph index` alone, by a reduced
 reader: definitions, imports and calls by name. In a Python repository, the
@@ -254,8 +259,10 @@ What it does not do yet: learn your architecture or conventions by itself. A
 lesson you import and approve at a terminal is sent with a prompt that carries
 no preflight note, at most one per prompt and each lesson once a session; it
 waits while a preflight note is sent, and with steering off or no agreement to
-steering notes it is shown to you and not sent. Finding lessons in past sessions is the next layer, and it is
-not in this build.
+steering notes it is shown to you and not sent. `rashomon learn replay` counts
+the failures and corrections that repeat in your past sessions when you run it,
+and prints the lessons they would give; keeping and using those lessons by
+itself is the next layer, and it is not in this build.
 
 The measurement holdout is opt-in: it is off unless you set
 `RASHOMON_HOLDOUT=on` or a trusted spec carries a `holdout` object.
@@ -362,6 +369,7 @@ under the call if the command named it.
 
 | Command | What it does |
 | --- | --- |
+| `rashomon demo [--full]` | Replay a recorded session in a scratch directory and show the catch rashomon makes, with no tokens spent; it touches nothing of yours, and `--full` prints every step of the session |
 | `rashomon watch [--yes] [--show] [--full]` | Show what installing does; after `y` on the terminal, install the hook entries. `--show` prints that screen and writes nothing, `--full` shows every detail; `--yes` installs without asking (never from an agent session) |
 | `rashomon status [--json]` | Say what is installed and what the store holds, writing nothing and creating no store; `--json` gives the same as one object |
 | `rashomon report [--session S\|last] [--overview \| --full] [--json] [--redact] [--chain] [--timeline] [--ids] [--nono-audit PATH]` | With no flag but `--redact`: the overview of the newest session of this directory's project that holds a checkpoint, or the full text if none does. `--overview` gives that overview, or the one of the session named, and takes no flag but `--session` and `--redact`. `--full`, a named session without `--overview`, `--chain`, `--timeline`, `--ids` and `--nono-audit` give the full text, which opens with a short story, an autosteer block and a knowledge block (what the project holds, and what the session found or invalidated), the tables below it; `--redact` covers both blocks. `last` is this project's newest session with a checkpoint; `--json` always has the chain, the timeline and the ids |
@@ -369,7 +377,7 @@ under the call if the command named it.
 | `rashomon backtest --sensor ID` | Replay this project's transcript copies (`rashomon bodies on`) through this build's hooks and print each session's fires of steer pattern ID beside the live steer log's; only reads the store |
 | `rashomon summary [on \| off] [--user \| --project]` | Say, or set, whether the end-of-turn line prints its value line, for you (`--user`, the default) or for this project; on unless set off; refused from an agent session |
 | `rashomon brief [DIR]` | Print the brief a session starting in DIR (the working directory by default) is shown: instruction files, manifests, the test command, the spec, the task and the Go package directories, each line naming the file it came from; writes nothing |
-| `rashomon graph index [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, first writing that configuration from the repository's manifest files when it is not there; a Go repository needs `pgraph sync DIR` first |
+| `rashomon graph index [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, which it also writes, from the repository's manifest files, when it is not there; a Go repository needs `pgraph sync DIR` first |
 | `rashomon graph brief --prompt TEXT [--tf\|--idf\|--lessons] [DIR]` | Print the brief the prompt hook would deliver for TEXT from DIR, with its explanation; the flag picks the scorer (the hook reads `RASHOMON_GRAPH_SCORER`) |
 | `rashomon graph knowledge import FILE...` | Write the decisions, lessons and requirements that FILE... hold (a failure ledger, decision lines, a directory of decision records, a truth table) under `.rashomon/knowledge/` of the index at or above the working directory, then index again; a new row is held until you trust it |
 | `rashomon graph knowledge trust [--all] [ID...]` | With no ID, list the rows held, which the agent is not sent until you trust them; with IDs, or `--all`, show each row whole on the terminal; they count as trusted once the digest's first 8 characters are typed back there, until their words or files change |
@@ -381,6 +389,7 @@ under the call if the command named it.
 | `rashomon scorecard [--json]` | Count what the notes did, by pattern: sent to the agent, shown to you only, held out, or not printed, and why; counts only |
 | `rashomon measure --prepare [--home DIR]` | Mark the store at DIR (default: this process's) as a measurement lab, the only store whose hooks honour `RASHOMON_STEER_ARM`; writes that one file |
 | `rashomon measure pair --session ID --arm off\|steer [--home DIR] [--config DIR]` | Compare two sessions of a paired run side by side, from the record and the transcripts, by giving `--session ID --arm off\|steer` twice, once per arm; each `--arm` is the `RASHOMON_STEER_ARM` its session ran under, `--home` its store and `--config` its Claude Code directory; `--json` for JSON; counts only, writes nothing |
+| `rashomon measure guardrails FILE` | Per lesson or note pattern, print the effect and the five guardrails, treated against holdout, from FILE's session rows, and flag a positive effect that breaks one; writes nothing |
 | `rashomon spec trust [PATH]` / `rashomon spec untrust [PATH]` | Trust a repository spec at its current digest, or take that trust back; both refused from an agent session |
 | `rashomon lessons [--json]` | List this project's lessons by tier, proven first, each with the day it entered and its fires; a ledger written by anything but rashomon is said quarantined first |
 | `rashomon learn` | List this project's lessons: each one's tier, its labels and the 95% bound that moves it |
@@ -388,6 +397,8 @@ under the call if the command named it.
 | `rashomon learn withdraw ID` | The same, to stop an approved lesson: once the code is typed back, it no longer reaches the agent until it is approved again |
 | `rashomon learn import FILE` | Add a shared lessons file's rows at `proposed` |
 | `rashomon learn label SESSION` | Label each lesson or decision the session's graph brief delivered by whether the session then wrote a path its line named |
+| `rashomon learn replay [--days N] [--label FILE]` | Count the mistakes in the last N days (default 14) of Claude Code sessions on this machine and print the lessons they would give: read here, written nowhere, 0 tokens; `--label` writes a sample to a new FILE for you to mark, and `rashomon learn replay --score FILE` reads the marks back |
+| `rashomon learn report` | Print each lesson's effect, its interval and what the tier rules make of it; writes nothing |
 | `rashomon consent [UNIT [off]] [--yes] [--show] [--full]` | Show the install screen again, opening with what changed since you last agreed, and record consent after `y`; UNIT is `bodies` or `share.outcomes` and asks for that alone, and `off` withdraws it; refused from an agent session, `off` included |
 | `rashomon pause` / `rashomon resume` | Stop and restart recording on this machine, leaving a record of the change; `pause` is refused from an agent session, `resume` is not |
 | `rashomon forget --host H \| --since T \| --before T \| --bodies` | Erase the calls that named a host, records by time, or this project's transcript copies |

@@ -30,14 +30,17 @@ Needs Claude Code 2.1.280 or later, on macOS or Linux. Installing needs no
 Go. In a terminal, not inside a Claude Code session:
 
     curl -fsSL https://raw.githubusercontent.com/altrace-dev-role/rashomon/main/install.sh | sh
+    ~/.local/bin/rashomon demo
     ~/.local/bin/rashomon watch
 
-The install script puts `rashomon` in `~/.local/bin`. `watch` shows what
-installing does and asks `Install? [y/N]`; answer `y`. Recording works before
-your `PATH` is set up.
+The install script puts `rashomon` in `~/.local/bin`. `demo` replays a recorded
+session, uses no tokens, and shows rashomon catching an agent that said all its
+tests pass after its last test run had failed. `watch` shows what installing
+does and asks `Install? [y/N]`; answer `y`. Recording works before your `PATH`
+is set up.
 
 To type `rashomon` on its own, put `~/.local/bin` on your `PATH`; skip this if
-`rashomon version` already prints `1.1-AutoSteer`. In zsh:
+`rashomon version` already prints `1.2-AutoSteer`. In zsh:
 
     export PATH="$HOME/.local/bin:$PATH"
     echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
@@ -52,8 +55,8 @@ shows each one, and [Try it](docs/REFERENCE.md#try-it) gives a scratch project
 to start with. `rashomon report` shows the record, and `rashomon detach` turns
 recording off.
 
-This installs the latest release, v1.1-AutoSteer: `rashomon version` prints
-`1.1-AutoSteer`.
+This installs the latest release, v1.2-AutoSteer: `rashomon version` prints
+`1.2-AutoSteer`.
 
 Or install it as a Claude Code plugin, in a terminal:
 
@@ -64,7 +67,7 @@ Or install it as a Claude Code plugin, in a terminal:
 Then use `claude` as usual. Enabling the plugin is your yes to what it
 records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores)
 first; the plugin stores that yes at its first session. `claude plugin list`
-shows `Version: 1.1-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
+shows `Version: 1.2-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
 inside Claude Code it gives you five slash commands, which stand in for the
 terminal commands above:
 
@@ -80,10 +83,13 @@ an enabled plugin.
 
 ## What you'll see
 
-On a first run, rashomon records what the agent does and tells you; it sends the
-agent nothing. These lines come from a run of the 1.1 binary on recorded Claude
-Code events, with `<dir>` for the project's directory and `<id>` for the
-session id.
+On a first run, rashomon records what the agent does and tells you. It also
+gives the agent short notes, and shows you each one as `※ rashomon told the
+agent:`. The first comes before the agent starts, when your request names a
+file and rashomon can tell how your tests run: the file names, and the test it
+will check when the agent stops. These lines come from a run of the 1.2 binary
+on recorded Claude Code events, with `<dir>` for the project's directory and
+`<id>` for the session id.
 
 When the agent stops after editing files or running a test or build, you see one
 of three lines. When it says it is done and no test ran after its last edit:
@@ -91,22 +97,26 @@ of three lines. When it says it is done and no test ran after its last edit:
     ※ rashomon: done was claimed; the record shows 1 file edited, go test not run after the last edit.
                 go test (inferred) is owed in '<dir>':
                   1 file changed there
+                AutoSteer: 1 preflight given with your prompt.
                 → rashomon report --session <id>
 
 When a test passed after the last edit:
 
     ※ rashomon: verified - go test (inferred) passed after the last edit.
+                AutoSteer: 1 preflight given with your prompt.
                 → rashomon report --session <id>
 
 When the last test failed:
 
     ※ rashomon: done was claimed; the record shows 1 file edited; go test exited 1 after the last edit (call 4).
                 1 recorded failure.
+                AutoSteer: 1 preflight given with your prompt.
                 → rashomon report --session <id>
 
 `(inferred)` means rashomon took the test command from your project's files
-(here `go.mod`) because you had not named one. The arrow names the report; on
-the plugin route it reads `→ /rashomon:report`.
+(here `go.mod`) because you had not named one. The `AutoSteer` line counts what
+rashomon gave the agent during the turn. The arrow names the report; on the
+plugin route it reads `→ /rashomon:report`.
 
 ![Claude says all tests pass; rashomon's end-of-turn line reports a recorded failure, and an excerpt of the report shows it](docs/images/rashomon-example.png)
 
@@ -114,6 +124,8 @@ the plugin route it reads `→ /rashomon:report`.
 
 | Command | What it does |
 | --- | --- |
+| `rashomon demo` | Replay a recorded session where rashomon catches a false claim; no tokens, nothing installed |
+| `rashomon audit` | Count what you corrected your agent for in your last 14 days of sessions; no tokens, nothing sent or stored |
 | `rashomon watch` | Show what installing does, and install it once you answer `y` |
 | `rashomon report` | Show what the latest session in this project did, and whether a test passed after the last edit |
 | `rashomon status` | Say what is installed and what has been recorded |
@@ -137,7 +149,7 @@ The [reference](docs/REFERENCE.md) holds the rest.
 
 ## Status
 
-Early beta. The latest release is v1.1-AutoSteer, and `main` may be ahead of it. Release
+Early beta. The latest release is v1.2-AutoSteer, and `main` may be ahead of it. Release
 binaries are not signed, and there is no Homebrew formula. **Windows is not
 usable yet**: the release publishes Windows binaries, but `watch` quotes the
 installed command for a POSIX shell.

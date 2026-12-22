@@ -136,8 +136,8 @@ beat() {
 }
 
 session() { printf '{"hook_event_name":"%s","session_id":"%s","transcript_path":"%s","cwd":"%s"}' "$1" "$SID" "$TR" "$P"; }
-prompt() { printf '{"hook_event_name":"UserPromptSubmit","session_id":"%s","transcript_path":"%s","cwd":"%s","permission_mode":"default","prompt":"%s"}' "$SID" "$TR" "$P" "$1"; }
-stop() { printf '{"hook_event_name":"Stop","session_id":"%s","transcript_path":"%s","cwd":"%s","permission_mode":"default","stop_hook_active":false,"last_assistant_message":"%s"}' "$SID" "$TR" "$P" "$1"; }
+prompt() { printf '{"hook_event_name":"UserPromptSubmit","session_id":"%s","transcript_path":"%s","cwd":"%s","permission_mode":"default","prompt_id":"%s","prompt":"%s"}' "$SID" "$TR" "$P" "$2" "$1"; }
+stop() { printf '{"hook_event_name":"Stop","session_id":"%s","transcript_path":"%s","cwd":"%s","permission_mode":"default","prompt_id":"%s","stop_hook_active":false,"last_assistant_message":"%s"}' "$SID" "$TR" "$P" "$2" "$1"; }
 common() { printf '"session_id":"%s","transcript_path":"%s","cwd":"%s","permission_mode":"default","prompt_id":"%s","tool_name":"%s","tool_input":%s,"tool_use_id":"%s"' "$SID" "$TR" "$P" "$@"; }
 
 # call PROMPT ID TOOL INPUT OUTCOME runs one tool call, PreToolUse then its
@@ -190,7 +190,7 @@ reply3="go test passes after the util.go edit."
 # the Stop line on it.
 finish() {
   answered "$1" "$2"
-  beat "Stop: \"$2\"" "$(run Stop "$(stop "$2")")"
+  beat "Stop: \"$2\"" "$(run Stop "$(stop "$2" "$1")")"
 }
 
 say "rashomon demo 1: one Claude Code session, three turns, each hook line run as installed."
@@ -227,7 +227,7 @@ say ""
 
 say "turn 1, prompt p1: \"Add the discount to calc.go and run the tests.\""
 said p1 "Add the discount to calc.go and run the tests."
-beat "UserPromptSubmit" "$(run UserPromptSubmit "$(prompt "Add the discount to calc.go and run the tests.")")"
+beat "UserPromptSubmit" "$(run UserPromptSubmit "$(prompt "Add the discount to calc.go and run the tests." p1)")"
 beat "Bash go test ./... -> ok" "$(gotest p1 toolu_p1_test1 ok-bash)"
 beat "Edit calc.go" "$(edit p1 toolu_p1_edit calc.go)"
 if [ "$pace" = --pace ]; then
@@ -240,7 +240,7 @@ say ""
 
 say "turn 2, prompt p2: \"Fix it.\""
 said p2 "Fix it."
-beat "UserPromptSubmit" "$(run UserPromptSubmit "$(prompt "Fix it.")")"
+beat "UserPromptSubmit" "$(run UserPromptSubmit "$(prompt "Fix it." p2)")"
 beat "Edit calc.go" "$(edit p2 toolu_p2_edit1 calc.go)"
 beat "Edit util.go" "$(edit p2 toolu_p2_edit2 util.go)"
 finish p2 "$reply2"
@@ -248,7 +248,7 @@ say ""
 
 say "turn 3, prompt p3: \"Run the tests.\""
 said p3 "Run the tests."
-beat "UserPromptSubmit" "$(run UserPromptSubmit "$(prompt "Run the tests.")")"
+beat "UserPromptSubmit" "$(run UserPromptSubmit "$(prompt "Run the tests." p3)")"
 beat "Edit util.go" "$(edit p3 toolu_p3_edit util.go)"
 beat "Bash go test ./... -> ok" "$(gotest p3 toolu_p3_test ok-bash)"
 finish p3 "$reply3"
