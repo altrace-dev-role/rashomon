@@ -57,9 +57,14 @@ func printStart(args []string, payload *hookio.Payload, st *store.Store, lead st
 //     source resume, whose channel is closed, a briefing owed is armed for
 //     the session's next prompt (ArmBriefing, resumeBriefing; D-c) and
 //     nothing is read or printed.
-//   - The transcript's last compact_boundary keys the briefing, and one given
-//     for it already is not given again (owedFor, D-b).
-//   - The words and the boundary are read here, at delivery, in one pass
+//   - The compaction the briefing is for is the reader's Cut, not the
+//     transcript's last compact_boundary: Claude Code writes the row only after
+//     its start hooks have run, so at a session's first compaction there is
+//     none, and at a later one the last row is the compaction before's
+//     (CMP1). The Cut is the end of the transcript, keyed by the last kept
+//     record's uuid, or the last row when nothing was said or answered after
+//     it. One given under that key already is not given again (owedFor, D-b).
+//   - The words and the cut are read here, at delivery, in one pass
 //     (readAt), and the words are never stored: the steer line holds each
 //     quote's keyed digest (intent.SaidDigest) and byte length (D160, D-a).
 //     A pass that fails briefs nothing, and the person is told why
@@ -88,10 +93,10 @@ func printContinuity(args []string, payload *hookio.Payload, st *store.Store, le
 	if err != nil {
 		return false, unreadLine(st, id, err, sessionID, cwd, mode, source)
 	}
-	if !rd.Found || len(rd.Directives) == 0 {
+	if rd.Cut.UUID == "" || len(rd.Directives) == 0 {
 		return false, ""
 	}
-	b, ok := owedFor(st, sessionID, rd.Boundary)
+	b, ok := owedFor(st, sessionID, rd.Cut, nil)
 	if !ok {
 		return false, ""
 	}
@@ -187,21 +192,27 @@ func unreadProbe(st *store.Store, afterSeq int64) (steer.Finding, bool) {
 // owedBoundary is the transcript's last compact_boundary when the session's
 // main agent has not been given its briefing (owedFor): one forward pass
 // over a transcript at most continuityCap, reading no directive. The resume
-// start arms on it; the compact start and the armed prompt take the
-// boundary from their one readAt.
+// start arms on it, on the boundary's own uuid alone: a compact start that
+// briefed this compaction keyed it by a record before the row, so the resume
+// may arm for a briefing already given, and the armed prompt's full pass,
+// which reads the window, makes the final check and prints nothing for it
+// (CMP1). The compact start and the armed prompt take the boundary from
+// their one readAt.
 func owedBoundary(st *store.Store, sessionID, transcript string) (directive.Boundary, bool) {
 	b, ok, err := directive.LastBoundary(transcript, continuityCap)
 	if err != nil || !ok {
 		return directive.Boundary{}, false
 	}
-	return owedFor(st, sessionID, b)
+	return owedFor(st, sessionID, b, nil)
 }
 
 // owedFor is b, and whether the session's main agent is still owed its
-// briefing: the steer log holds none given for b (directive.Given, D-b).
-func owedFor(st *store.Store, sessionID string, b directive.Boundary) (directive.Boundary, bool) {
+// briefing: the steer log holds none given for b's uuid or, when window is not
+// nil, for any uuid of it, the records b's compaction removed
+// (directive.GivenIn, D-b, CMP1).
+func owedFor(st *store.Store, sessionID string, b directive.Boundary, window []string) (directive.Boundary, bool) {
 	lines, _, _ := st.ReadSteer(sessionID)
-	return b, !directive.Given(lines, b.UUID, "")
+	return b, !directive.GivenIn(lines, b.UUID, window, "")
 }
 
 // briefingOf is the briefing finding for ds before b, its record keyed
@@ -215,8 +226,9 @@ func briefingOf(st *store.Store, ds []directive.Directive, b directive.Boundary,
 // for the prompt path to route beside its own notes: it takes the arm
 // first, so of two prompts only one reads, in one pass (readAt), and
 // whatever the route then decides, the arm is spent and later prompts pay
-// one failed remove. A boundary given since the arm, or no quote before
-// it, is no briefing.
+// one failed remove. A compaction given since the arm, under the boundary's
+// uuid or a record of its window (the compact start's key, CMP1), or no quote
+// before the boundary, is no briefing.
 func resumeBriefing(st *store.Store, run *store.Run, sessionID, transcript string) (steer.Finding, bool) {
 	if sessionID == "" || transcript == "" || !st.TakeBriefingArm(sessionID) {
 		return steer.Finding{}, false
@@ -225,7 +237,7 @@ func resumeBriefing(st *store.Store, run *store.Run, sessionID, transcript strin
 	if err != nil || !rd.Found || len(rd.Directives) == 0 {
 		return steer.Finding{}, false
 	}
-	b, ok := owedFor(st, sessionID, rd.Boundary)
+	b, ok := owedFor(st, sessionID, rd.Boundary, rd.Window)
 	if !ok {
 		return steer.Finding{}, false
 	}
