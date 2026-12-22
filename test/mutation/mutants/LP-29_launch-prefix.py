@@ -28,7 +28,6 @@
 #   could not be derived without running Go; it is the test the printed
 #   status's case carries too, and no hook test pins that one either.
 
-V = "internal/shape/verb.go"
 L = "internal/shape/launch.go"
 M = "internal/shape/masked_limit.go"
 P = "internal/shape/masked_probe.go"
@@ -43,31 +42,31 @@ PF = "TestLL1_APrintedFailingStatusSaysMoreThanTheLimit"
 BG = "TestLL1_ABackgroundedLaunchKeepsItsRead"
 
 # The prefix: which words are stepped past, and which lines refuse.
-m("LP29 the timeout prefix is not stepped past", V,
+m("LP29 the timeout prefix is not stepped past", L,
   '\tif prog == "timeout" {\n\t\tif d, plain := text(i + 1);',
   '\tif false && prog == "timeout" {\n\t\tif d, plain := text(i + 1);', LAUNCHES)
-m("LP29 any word is a duration", V,
+m("LP29 any word is a duration", L,
   '!plain || !isDuration(d) || !named(i+2)',
   '!plain || d == "" || !named(i+2)', BOTH)
-m("LP29 the time prefix is not stepped past", V,
+m("LP29 the time prefix is not stepped past", L,
   '\tif prog == "time" {\n\t\tnext := i + 1\n\t\tif w, _ := text(next);',
   '\tif false && prog == "time" {\n\t\tnext := i + 1\n\t\tif w, _ := text(next);', LAUNCHES)
-m("LP29 time is not read after a timeout", V,
+m("LP29 time is not read after a timeout", L,
   '\tif prog == "time" {\n\t\tnext := i + 1\n\t\tif w, _ := text(next);',
   '\tif prog == "time" && i == 0 {\n\t\tnext := i + 1\n\t\tif w, _ := text(next);', LAUNCHES)
-m("LP29 time -p is not read", V,
+m("LP29 time -p is not read", L,
   'w == "-p" && named(next)',
   'w == "-x" && named(next)', LAUNCHES)
-m("LP29 a word plainWord refuses names a program", V,
+m("LP29 a word plainWord refuses names a program", L,
   '\t\treturn plain && plainWord(w)\n',
   '\t\treturn plain && (plainWord(w) || w != "")\n', BOTH)
-m("LP29 the program after a timeout is one word early", V,
+m("LP29 the program after a timeout is one word early", L,
   '\t\ti, prog = i+2, path.Base(w)\n',
   '\t\ti, prog = i+1, path.Base(w)\n', BOTH)
-m("LP29 a refused timeout reads as no prefix", V,
+m("LP29 a refused timeout reads as no prefix", L,
   '\t\t\treturn i, prog, false\n\t\t}\n\t\tw, _ := word(i + 2)\n',
   '\t\t\treturn i, prog, true\n\t\t}\n\t\tw, _ := word(i + 2)\n', BOTH)
-m("LP29 a refused time reads as no prefix", V,
+m("LP29 a refused time reads as no prefix", L,
   '\t\tif !named(next) {\n\t\t\treturn i, prog, false\n\t\t}\n',
   '\t\tif !named(next) {\n\t\t\treturn i, prog, true\n\t\t}\n', BOTH)
 
