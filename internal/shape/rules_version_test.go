@@ -307,7 +307,7 @@ func flagTablesDigest() string {
 		b.WriteByte('\x1d')
 	}
 	for _, l := range verdictFlags {
-		for _, list := range [][]string{{l.work, l.letters}, l.words, l.dashWords, l.stop} {
+		for _, list := range [][]string{{testCommandNames()[l.row], l.letters}, l.words, l.dashWords, l.stop} {
 			b.WriteString(strings.Join(list, "\x1f"))
 			b.WriteByte('\x1e')
 		}

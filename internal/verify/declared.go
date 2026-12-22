@@ -319,8 +319,8 @@ func lineRuns(run *store.Run, picked map[string]*store.Execution) []lineRun {
 		if e == nil || d.ToolName != "Bash" {
 			continue
 		}
-		masked, runner, kind, _, _ := asRan(d, e)
-		g := newRun(d, e, masked, runner, ended[d.ToolUseID])
+		masked, runner, kind, _, written := asRan(d, e)
+		g := newRun(d, e, masked, runner, written, ended[d.ToolUseID])
 		// The recorded runner kind, as classify reads it, so a declared
 		// gate's run is judged by its line's kind where the kind decides
 		// (buildLonger). No family is named from it here: a declared gate

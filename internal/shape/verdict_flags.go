@@ -19,8 +19,9 @@ import (
 // write a file (--json with --outputFile, --junitxml). In doubt, out: an
 // unlisted flag stays a word, and the line reads as it did before 28.
 
-// verdictList is one runner's verdict flags: work, the name its row works as
-// (workName), and the flags.
+// verdictList is one runner's verdict flags: row, the testCommands row whose
+// words (testCommandNames) are the name its rows work as (workName), named by
+// its constant beside testCommands; and the flags.
 //
 // words are entries, each read by verdictEntry:
 //   - a plain entry is the word itself: `--verbose`;
@@ -43,7 +44,7 @@ import (
 // nil leaves nothing out past it, nor the `--`. stop is the words past which
 // nothing is left out (go's -args, past which the test binary reads).
 type verdictList struct {
-	work      string
+	row       int
 	words     []string
 	letters   string
 	dashWords []string
@@ -108,49 +109,51 @@ type verdictList struct {
 // theirs stays. A word npm, yarn or pnpm hands the script that is not on the
 // list (--coverage, --watch=false, --ci, --bail, a filter, a path) stays.
 var verdictFlags = [...]verdictList{
-	{work: "pytest", letters: "qvlx",
+	{row: testRowPytest, letters: "qvlx",
 		words: []string{"--quiet", "--verbose", "--showlocals", "--exitfirst", "--maxfail=#",
 			"--no-header", "--no-summary", "--tb=auto|long|short|line|native|no",
 			"--color=yes|no|auto", "--code-highlight=yes|no", "--durations=#", "-r[fEsxXpPaAwN]"}},
-	{work: "python3 -m unittest", letters: "vqf",
+	{row: testRowPython3Unittest, letters: "vqf",
 		words: []string{"--verbose", "--quiet", "--locals", "--failfast"}},
-	{work: "go test",
+	{row: testRowGoTest,
 		words: []string{"-v", "-json", "-count=1", "-failfast"},
 		stop:  []string{"-args", "--args"}},
-	{work: "cargo test", letters: "v",
+	{row: testRowCargoTest, letters: "v",
 		words:     []string{"-q", "--quiet", "--verbose", "--color=auto|always|never", "--no-fail-fast"},
 		dashWords: []string{"-q", "--quiet", "--show-output", "--color=auto|always|never", "--format=pretty|terse"}},
-	{work: "jest",
+	{row: testRowJest,
 		words: []string{"--verbose", "--silent", "--colors", "--noStackTrace", "--expand", "-e", "--useStderr",
 			"-b?", "--bail?", "--bail=#"}},
-	{work: "vitest",
+	{row: testRowVitest,
 		words: []string{"--silent?", "--color", "--no-color", "--reporter=default|verbose|dot|tap", "--bail?", "--bail=#"}},
-	{work: "mocha",
+	{row: testRowMocha,
 		words: []string{"-b", "--bail", "-c", "--color", "--colors", "--full-trace", "--inline-diffs"}},
-	{work: "rspec",
+	{row: testRowRspec,
 		words: []string{"--force-color", "--no-color", "-b", "--backtrace", "--fail-fast?", "--fail-fast=#"}},
-	{work: "ctest",
+	{row: testRowCtest,
 		words: []string{"-V", "-VV", "--verbose", "--extra-verbose", "-Q", "--quiet", "--output-on-failure",
 			"--stop-on-failure"}},
-	{work: "phpunit",
+	{row: testRowPhpunit,
 		words: []string{"--testdox", "--no-progress", "--stop-on-failure", "--stop-on-error",
 			"--colors=never|auto|always"}},
-	{work: "dotnet test",
+	{row: testRowDotnetTest,
 		words: []string{"--nologo"}},
-	{work: "npm test",
+	{row: testRowNpmTest,
 		words: []string{"-s", "--silent", "-q", "--quiet", "-d", "--verbose", "--dd", "--ddd",
 			"--loglevel=silent|error|warn|notice|http|info|verbose|silly"},
 		dashWords: []string{"--run?", "--silent?", "--verbose?", "--reporter=default|verbose|dot|tap"}},
-	{work: "yarn test",
+	{row: testRowYarnTest,
 		words: []string{"--run?", "--silent?", "--verbose?", "--reporter=default|verbose|dot|tap"}},
-	{work: "pnpm test",
+	{row: testRowPnpmTest,
 		words: []string{"--run?", "--silent?", "--verbose?", "--reporter=default|verbose|dot|tap"}},
 }
 
-// verdictListOf is the entry of verdictFlags for the rows that work as work.
+// verdictListOf is the entry of verdictFlags for the rows that work as work:
+// the one whose row's words are work.
 func verdictListOf(work string) (verdictList, bool) {
+	names := testCommandNames()
 	for i := range verdictFlags {
-		if verdictFlags[i].work == work {
+		if names[verdictFlags[i].row] == work {
 			return verdictFlags[i], true
 		}
 	}
@@ -252,7 +255,7 @@ func (p *lineParser) verdictDrop(list, name string, from, end int) []int {
 				break
 			}
 			dash, before = n, len(drop)
-			l = verdictList{work: l.work, words: l.dashWords}
+			l = verdictList{row: l.row, words: l.dashWords}
 			continue
 		}
 		if slices.Contains(l.stop, t.text) {

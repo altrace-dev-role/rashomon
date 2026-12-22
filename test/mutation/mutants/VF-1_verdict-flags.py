@@ -17,6 +17,7 @@ A = "internal/verify/alias.go"
 I = "internal/verify/index.go"
 T = "internal/report/timeline.go"
 V = "internal/shape/verb.go"
+RN = "internal/shape/runner.go"
 
 m("VF-1 the written reading leaves flags out", S,
   "\tif list != RunnerTest || p.reading != nil && p.reading.written {\n",
@@ -24,7 +25,7 @@ m("VF-1 the written reading leaves flags out", S,
 m("VF-1 the list is looked up by the row's own name", S,
   "\tl, ok := verdictListOf(workName(name))\n", "\tl, ok := verdictListOf(name)\n", "TestVF1a_")
 m("VF-1 nothing past cargo's -- is left out", S,
-  "\t\t\tl = verdictList{work: l.work, words: l.dashWords}\n\t\t\tcontinue\n", "\t\t\tbreak\n", "TestVF1a_")
+  "\t\t\tl = verdictList{row: l.row, words: l.dashWords}\n\t\t\tcontinue\n", "\t\t\tbreak\n", "TestVF1a_")
 m("VF-1 words past go's -args are left out", S,
   "\t\tif slices.Contains(l.stop, t.text) {\n", "\t\tif false && slices.Contains(l.stop, t.text) {\n", "TestVF1b_")
 m("VF-1 a flag's value is left out", S,
@@ -68,16 +69,18 @@ m("VF-1 npm's own words before its -- are not read", S,
 m("VF-1 npm's --run past its -- takes no value", S,
   "\t\tdashWords: []string{\"--run?\", \"--silent?\"", "\t\tdashWords: []string{\"--run\", \"--silent?\"", "TestVF1b_")
 m("VF-1 yarn's script words are not read", S,
-  "{work: \"yarn test\",\n", "{work: \"yarn tests\",\n", "TestVF1a_")
+  "{row: testRowYarnTest,\n", "{row: testRowNpmTest,\n", "TestVF1a_")
 m("VF-1 yarn's words are read past its --", S,
-  "{work: \"yarn test\",\n", "{work: \"yarn test\", dashWords: []string{\"--run?\"},\n", "TestVF1b_")
+  "{row: testRowYarnTest,\n", "{row: testRowYarnTest, dashWords: []string{\"--run?\"},\n", "TestVF1b_")
 m("VF-1 pnpm's script words are not read", S,
-  "{work: \"pnpm test\",\n", "{work: \"pnpm tests\",\n", "TestVF1a_")
+  "{row: testRowPnpmTest,\n", "{row: testRowNpmTest,\n", "TestVF1a_")
+m("VF-1 a row constant is one place off", RN,
+  "\ttestRowGoTest          = 9\n", "\ttestRowGoTest          = 10\n", "TestVF1g_")
 m("VF-1 a verdict list changes with no new RulesVersion", S,
   "words: []string{\"--nologo\"}},", "words: []string{\"--nologo\", \"--blame\"}},", "TestRulesVersion_FlagTables")
 m("VF-1 a digest as written is read by 28's words", C,
-  "\t\tif written {\n\t\t\tg.ProjectID |= wordsWrittenBit\n",
-  "\t\tif written && false {\n\t\t\tg.ProjectID |= wordsWrittenBit\n", "TestVF2a_")
+  "\tif written {\n\t\tg.ProjectID = wordsWrittenBit\n",
+  "\tif written && false {\n\t\tg.ProjectID = wordsWrittenBit\n", "TestVF2a_")
 m("VF-1 a declaration is read by its record's rules version", C,
   "\treturn d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion, true\n",
   "\treturn d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion, d.RulesVersion < shape.VerdictFlagsRulesVersion\n",
