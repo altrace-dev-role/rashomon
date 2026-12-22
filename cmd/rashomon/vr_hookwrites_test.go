@@ -94,7 +94,7 @@ var vrSteps = []vrStep{
 	{"SessionEnd", ""},
 }
 
-// vrLifeRepo is one of the three repositories: the file its Edit names, the
+// vrLifeRepo is one of the repositories: the file its Edit names, the
 // command its Bash call runs, and the session that lives in it.
 type vrLifeRepo struct {
 	name, slug, dir, file, command, session string
@@ -270,10 +270,13 @@ func vrInside(dir, p string) bool {
 
 // TestVR_T66_HookEntriesWriteOnlyUnderTheirOwnFolders: every path created,
 // changed or removed inside a repository is under .rashomon/ or .pgraph/, with
-// .git read as its own subtest; the repository with no manifest is left
-// byte-equal (rulings 78, 93 and 96). The arrangement holds that the hooks wrote
-// the graph in the Go and Python repositories, so the first two subtests were
-// measured against a real write and not against hooks that did nothing.
+// .git read as its own subtest; the repository with no manifest, and the Go
+// module no pgraph has synced, are left byte-equal (rulings 78, 93 and 96). The
+// arrangement holds that the hooks wrote the graph in the Go module that
+// pgraph has synced and in the Python repository, so the first two subtests
+// were measured against a real write and not against hooks that did nothing. A
+// Go module with no sync has no index to build, and the build comes before any
+// file, so the hooks write nothing there.
 func TestVR_T66_HookEntriesWriteOnlyUnderTheirOwnFolders(t *testing.T) {
 	e := newLessonEnv(t)
 	// run pins the garbage collector for a hook entry process; put it back.
@@ -282,14 +285,13 @@ func TestVR_T66_HookEntriesWriteOnlyUnderTheirOwnFolders(t *testing.T) {
 	t.Cleanup(func() { debug.SetGCPercent(prevGC); debug.SetMemoryLimit(prevMem) })
 
 	entries := vrHookEntries(t)
+	// The Go module that pgraph has synced is the producer's own fixture, files
+	// and .pgraph folder as pgraph wrote them, under the hand-made .git.
+	syncedGo := vrRepoTree(t, map[string]string{})
+	shapesCopy(t, syncedGo, true)
 	repos := []vrLifeRepo{
-		{name: "Go module", slug: "go-module", file: "a/a.go", command: "go test ./...", session: "t66-go",
-			dir: vrRepoTree(t, map[string]string{
-				"go.mod":      "module example.com/gorepo\n\ngo 1.22\n",
-				"main.go":     "package main\n\nfunc main() {}\n",
-				"a/a.go":      "package a\n\nfunc One() int { return 1 }\n",
-				"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestOne(t *testing.T) {\n\tif One() != 1 {\n\t\tt.Fatal(\"no\")\n\t}\n}\n",
-			})},
+		{name: "Go module", slug: "go-module", file: "app/app.go", command: "go test ./...", session: "t66-go-synced",
+			dir: syncedGo},
 		{name: "Python project", slug: "python-project", file: "app/core.py", command: "pytest", session: "t66-py",
 			dir: vrRepoTree(t, map[string]string{
 				"pyproject.toml":     "[project]\nname = \"demo\"\n",
@@ -297,6 +299,13 @@ func TestVR_T66_HookEntriesWriteOnlyUnderTheirOwnFolders(t *testing.T) {
 				"app/core.py":        "def add(a, b):\n    return a + b\n",
 				"tests/__init__.py":  "",
 				"tests/test_core.py": "from app.core import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n",
+			})},
+		{name: "Go module with no sync", slug: "go-module-no-sync", file: "a/a.go", command: "go test ./...", session: "t66-go-unsynced",
+			dir: vrRepoTree(t, map[string]string{
+				"go.mod":      "module example.com/gorepo\n\ngo 1.22\n",
+				"main.go":     "package main\n\nfunc main() {}\n",
+				"a/a.go":      "package a\n\nfunc One() int { return 1 }\n",
+				"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestOne(t *testing.T) {\n\tif One() != 1 {\n\t\tt.Fatal(\"no\")\n\t}\n}\n",
 			})},
 		{name: "repository with no manifest", slug: "no-manifest", file: "notes.txt", command: "cat notes.txt", session: "t66-bare",
 			dir: vrRepoTree(t, map[string]string{"notes.txt": "a few notes\n"})},
@@ -342,12 +351,14 @@ func TestVR_T66_HookEntriesWriteOnlyUnderTheirOwnFolders(t *testing.T) {
 		}
 	}
 	t.Logf("%d of %d hooks.json entries driven in each repository; %d pgraph entries are left to the pgraph part", driven, len(entries), left)
-	// What the hooks write differs by language. Run 19 measured the Go module
-	// with the config file only, since a Go module's graph is pgraph's, and the
-	// Python project with the config file and the graph file. A write of a hook
-	// must be measured in each of the two repositories, or the row would pass for
-	// nothing there.
-	wanted := [][]string{{index.ConfigFile}, {index.ConfigFile, graph.GraphFile}}
+	// What the hooks write is measured in each repository that has something to
+	// index: the Go module that pgraph has synced and the Python project each
+	// get the config file and the graph file, the config file first and the
+	// graph file after it. A Go module with no sync cannot be indexed, so it
+	// gets neither and is read as the repository with no manifest is. A write of
+	// a hook must be measured in each of the first two repositories, or the row
+	// would pass for nothing there.
+	wanted := [][]string{{index.ConfigFile, graph.GraphFile}, {index.ConfigFile, graph.GraphFile}}
 	for i, r := range repos[:2] {
 		for _, rel := range wanted[i] {
 			if _, ok := after[i][rel]; !ok {
@@ -366,10 +377,17 @@ func TestVR_T66_HookEntriesWriteOnlyUnderTheirOwnFolders(t *testing.T) {
 			}
 		})
 	}
-	t.Run("repository-with-no-manifest-is-byte-equal", func(t *testing.T) {
+	t.Run("go-module-with-no-sync-is-byte-equal", func(t *testing.T) {
 		for _, c := range changes[2] {
 			if !vrUnder(vrChangedPath(c), ".git") {
 				t.Errorf("the %s: %s, and the row says it is left byte-equal", repos[2].name, c)
+			}
+		}
+	})
+	t.Run("repository-with-no-manifest-is-byte-equal", func(t *testing.T) {
+		for _, c := range changes[3] {
+			if !vrUnder(vrChangedPath(c), ".git") {
+				t.Errorf("the %s: %s, and the row says it is left byte-equal", repos[3].name, c)
 			}
 		}
 	})

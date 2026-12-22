@@ -216,44 +216,45 @@ func TestVR_S20_HookSyncRemovesNothingThroughALinkedRashomon(t *testing.T) {
 	})
 }
 
-// TestVR_S20_AFreshRepositoryGetsTheRashomonIgnoreFile (FAILS today,
-// derived): row (iii). After the hook sync of a session start, a repository
-// the hook wrote graph.json in holds .rashomon/.gitignore with the three
-// lines, in order, unless the person had made one there; a .gitignore that was
-// there, at the root of the repository or in .rashomon, is unchanged byte for
-// byte, in size, mode and content. The arrangement fails the case where the
-// hook wrote no graph.json, so a repository the hook did nothing in is no
-// reading.
+// TestVR_S20_AFreshRepositoryGetsTheRashomonIgnoreFile (derived): row (iii).
+// After the hook sync of a session start, a repository the hook wrote
+// graph.json in holds .rashomon/.gitignore with the three lines, in order,
+// unless the person had made one there; a .gitignore that was there, at the
+// root of the repository or in .rashomon, is unchanged byte for byte, in
+// size, mode and content. The arrangement fails the case where the hook wrote
+// no graph.json, so a repository the hook did nothing in is no reading. The
+// Go cases are the Go module that pgraph has synced (shapesCopy with synced
+// true, the producer's own fixture): the index is built before any file is
+// written, so a Go module no pgraph has synced gets nothing written, and
+// TestVR_T66_HookEntriesWriteOnlyUnderTheirOwnFolders holds that case.
 func TestVR_S20_AFreshRepositoryGetsTheRashomonIgnoreFile(t *testing.T) {
 	e := vrT77Env(t)
 	entries := vrHookEntries(t)
 	want := []string{"graph.jsonl", "knowledge/", ".*.tmp-*"}
-	goModule := func() map[string]string {
-		return map[string]string{
-			"go.mod":      "module example.com/gorepo\n\ngo 1.22\n",
-			"main.go":     "package main\n\nfunc main() {}\n",
-			"a/a.go":      "package a\n\nfunc One() int { return 1 }\n",
-			"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestOne(t *testing.T) {\n\tif One() != 1 {\n\t\tt.Fatal(\"no\")\n\t}\n}\n",
-		}
-	}
 	cases := []struct {
 		name    string
-		files   func() map[string]string
+		files   func() map[string]string // nil: the synced Go module, the shapes fixture
 		earlier map[string]string
 		kept    string
 	}{
-		{"go-module-fresh", goModule, nil, ""},
-		{"go-module-with-a-gitignore-at-the-root", goModule, map[string]string{".gitignore": "bin/\n*.log\n"}, ".gitignore"},
-		{"go-module-with-a-gitignore-in-rashomon", goModule, map[string]string{".rashomon/.gitignore": "# kept by the person\nknowledge/\n"}, ".rashomon/.gitignore"},
+		{"go-module-fresh", nil, nil, ""},
+		{"go-module-with-a-gitignore-at-the-root", nil, map[string]string{".gitignore": "bin/\n*.log\n"}, ".gitignore"},
+		{"go-module-with-a-gitignore-in-rashomon", nil, map[string]string{".rashomon/.gitignore": "# kept by the person\nknowledge/\n"}, ".rashomon/.gitignore"},
 		{"python-project-fresh", vrT77PythonFiles, nil, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			files := c.files()
+			files := map[string]string{}
+			if c.files != nil {
+				files = c.files()
+			}
 			for rel, body := range c.earlier {
 				files[rel] = body
 			}
 			repo := vrRepoTree(t, files)
+			if c.files == nil {
+				shapesCopy(t, repo, true)
+			}
 			before := vrSnap(t, repo)
 			session := "s20-ign-" + c.name
 			vrS20Start(t, e, session, repo)
