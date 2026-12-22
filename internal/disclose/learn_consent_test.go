@@ -2,11 +2,13 @@ package disclose
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/seed"
 )
 
 // learnKept is each item of LEARNING.md section 10 that a learn command keeps:
@@ -108,12 +110,15 @@ func TestLearn21_TheNeverStoredLinesNameTheException(t *testing.T) {
 
 // TestLearn21_ARecordOfScope20SeesTheLearningLines: a store whose highest
 // screen on file is 20 is shown the block with exactly the lines of the
-// learning release, each within 80 columns and each once; one at 21 is shown
-// none. The plugin's notice is a notice, not a yes: the version a yes was
-// given at is below this build's, so consent asks again (ScopeCoveredBy).
+// learning release, then screen 22's two 1.2 wording gaps and its 1.0 one of
+// audit's read and --keep, each within 80 columns and each once; one at 21 is shown the
+// three gap lines alone. The
+// plugin's notice is a notice, not a yes: the version a yes was given at is
+// below this build's, so consent asks again (ScopeCoveredBy).
 func TestLearn21_ARecordOfScope20SeesTheLearningLines(t *testing.T) {
 	got := UpdateLines(20)
-	want := []string{UpdateHeader, lineLearnReads, lineLearnKeeps, lineLearnModelStep, lineLearnSources, lineLearnHooks}
+	want := []string{UpdateHeader, lineLearnReads, lineLearnKeeps, lineLearnModelStep, lineLearnSources, lineLearnHooks,
+		lineSetupAtPrompt, lineReplayProjects, lineAuditKeep}
 	if !slices.Equal(got, want) {
 		t.Errorf("a store on screen 20 is shown\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -122,7 +127,83 @@ func TestLearn21_ARecordOfScope20SeesTheLearningLines(t *testing.T) {
 			t.Errorf("%d columns: %q", n, l)
 		}
 	}
-	if UpdateLines(21) != nil {
-		t.Error("a store on screen 21 is shown a block")
+	if got, want := UpdateLines(21), []string{UpdateHeader, lineSetupAtPrompt, lineReplayProjects, lineAuditKeep}; !slices.Equal(got, want) {
+		t.Errorf("a store on screen 21 is shown\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+// TestGap22_TheLessonsParagraphNamesReplaysWiderRead (screen 22, a 1.2
+// wording gap): `rashomon learn replay` (cmd/rashomon/learn_replay.go,
+// replayRead) reads Claude Code's transcripts of every project on this
+// machine, so the paragraph that says what a learn command reads says so
+// beside "transcripts of this project". It also says that purge leaves the
+// text a person puts under sources/, which the same paragraph names, and
+// which purge lists as not written by rashomon (the 1.2 review, finding F2).
+// `rashomon audit` is not a learn command and has its own paragraph
+// (TestGap22_AuditHasAParagraphOfItsOwn). Break: the paragraph says only
+// "transcripts of this project", or leaves a reader to take "`rashomon purge`
+// removes it" for sources/ too.
+func TestGap22_TheLessonsParagraphNamesReplaysWiderRead(t *testing.T) {
+	inv, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range inv.Paragraphs {
+		if p.Owner == OwnerLearn && p.Cite == CiteSection4 && strings.HasPrefix(p.Text, "WHAT `rashomon learn` KEEPS.") {
+			for _, want := range []string{"(`rashomon learn replay` reads those of every project on this machine)",
+				"wiki text you put there and writes none, and `rashomon purge` leaves that text in place"} {
+				if !strings.Contains(p.Text, want) {
+					t.Errorf("the lessons paragraph does not say %q:\n%s", want, p.Text)
+				}
+			}
+			return
+		}
+	}
+	t.Fatal("the lessons section has no paragraph on what `rashomon learn` keeps")
+}
+
+// TestGap22_AuditHasAParagraphOfItsOwn (screen 22, a 1.0 wording gap):
+// `rashomon audit` (cmd/rashomon/audit.go, auditFold) reads, in memory,
+// Claude Code's transcripts of every project for the last 14 days (auditDays)
+// and prints a card of its own words (internal/seed/card.go); with --keep
+// (auditKeep), refused in an agent session, it keeps in <root>/seed.json,
+// within seed.KeptMaxBytes, the counts of the days before the install, for
+// the machine and up to 100 projects (keptProjects) keyed by baseline.Key, a
+// folder's path; the brief reads it back (historyFact), at a session's start
+// on the channel only the person reads (printBrief, systemMessage) and when
+// `rashomon brief` is typed (cmdBrief); and purge takes it
+// (topFiles). Since 1.0 no paragraph said so. Section 4 says it in a
+// paragraph of its own, after the paragraph on the approved lesson and
+// before the scorecard's. Break: a clause dropped or changed, the cap moved
+// in kept.go and not on the screen, or the paragraph moved.
+func TestGap22_AuditHasAParagraphOfItsOwn(t *testing.T) {
+	inv, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := inv.Paragraphs
+	for i, p := range ps {
+		if !strings.HasPrefix(p.Text, "WHAT `rashomon audit` READS AND KEEPS.") {
+			continue
+		}
+		if p.Owner != OwnerMeasure || p.Cite != CiteSection4 || i == 0 || i == len(ps)-1 ||
+			!strings.HasPrefix(ps[i-1].Text, "An approved lesson is sent with a prompt") ||
+			!strings.HasPrefix(ps[i+1].Text, "This build keeps no tally") {
+			t.Fatalf("the audit paragraph is %s/%s at %d, not in section 4 between the approved lesson and the scorecard", p.Owner, p.Cite, i)
+		}
+		for _, want := range []string{
+			"it reads, in memory, Claude Code's transcripts of every project on this machine for the last 14 days, or the days you give it,",
+			"never a word of a transcript",
+			"With --keep, which it refuses in an agent session, it reads as many days before rashomon was set up instead",
+			"in <root>/" + seed.KeptFile + ", up to " + strconv.Itoa(seed.KeptMaxBytes>>10) + " KiB: for the machine and for up to 100 projects, each named by its folder's path.",
+			"The block shown to you when a session starts, and `rashomon brief`, read that file back; the block is not shown to the agent.",
+			"rashomon sends none of it anywhere, and `rashomon purge` removes the file.",
+		} {
+			if !strings.Contains(p.Text, want) {
+				t.Errorf("the audit paragraph does not say %q:\n%s", want, p.Text)
+			}
+		}
+		return
+	}
+	t.Fatal("section 4 has no paragraph on what `rashomon audit` reads and keeps")
 }

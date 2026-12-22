@@ -184,8 +184,20 @@ import (
 // each value passes and that `rashomon purge` removes it; the never-stored
 // paragraph and the short screen's line name that as their one exception;
 // and an update of the plugin prints the lines of the update block for it.
+// 22 changes the words (the 1.2 review of 12-21, findings F1 and F2; nothing
+// more is read): the paragraph on where the test command is read says that
+// it is also read when a request names a file or a name from the code, or
+// follows a turn that claimed done with no check, as 1.2 did; the lessons
+// paragraph says that `rashomon learn replay` and `rashomon audit` read the
+// transcripts of every project on this machine, as 1.2 did (audit since
+// 1.0), names the before count `rashomon audit --keep` keeps in seed.json,
+// as 1.0 did, and says that `rashomon purge` leaves the text a person puts
+// under sources/; the inventory gains the rows of seed.json, its temporary
+// file and the install key's temporary file, all written since 1.0; and an
+// update of the plugin prints a line for each read and for seed.json
+// (rulings 133 and 159 set the practice).
 // Pinned by TRU-8.
-const ScopeVersion = 21
+const ScopeVersion = 22
 
 // ErrNotImplemented is returned by stubs that a later PR fills.
 var ErrNotImplemented = errors.New("disclose: not implemented in this build")
@@ -341,6 +353,8 @@ func Default() (Inventory, error) {
 			sessionContentFiles(),
 			clearFiles(),
 			firstRunFiles(),
+			seedKeptFiles(),
+			installKeyTempFiles(),
 		),
 		Paragraphs: defaultParagraphs(),
 		Units:      defaultUnits(),
