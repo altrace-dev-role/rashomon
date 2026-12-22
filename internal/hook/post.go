@@ -521,6 +521,16 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 		// line's own, and a backgrounded call's output is the launch's. A
 		// printed 0, a failing read and a line that names a runner are left
 		// as they are.
+		//
+		// A pass read on a line that put a time limit on its launch (`timeout
+		// 60 ./run-tests.sh | tail -20`) whose status is not the launch's own
+		// is kept unread too, no_summary under the runner's word (rules
+		// version 29): the pipe or the list's last command ended 0 whether the
+		// script passed or the limit cut it, and the summary may be the part
+		// the limit let through. Where the call lasted until the limit, or its
+		// length is not known (limitFired). A line that ends with the launch
+		// is its own status, and a success there is its 0. After the printed
+		// status, which says more.
 		if out, facts := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(out.Parser) {
 			switch {
 			case longerThanCall(facts, pl.DurationMS):
@@ -530,6 +540,9 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
 				launchPrintedFail(payload, pl.ToolName, pl.ToolInput, deadline, p.now):
 				out = gateout.PassAndPrintedFail(out.Parser)
+			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
+				launchLimitFired(pl.ToolName, pl.ToolInput, pl.DurationMS):
+				out = gateout.NoSummary(out.Parser)
 			}
 			rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
 		}
