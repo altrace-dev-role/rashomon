@@ -258,7 +258,8 @@ func statusHidden(r *gateRun) bool {
 // rules know the word (version 11 or later), the call ended ok and was not
 // backgrounded, and gate_output is one of the words that decides --
 // summary_pass (not for a delegate program, make or npm, whose output holds
-// every step's lines: gateout.Delegated), summary_fail, empty_run, or fail_line where the runner's table
+// every step's lines: gateout.Delegated), summary_fail, empty_run (not through
+// a tail of a per-unit runner from version 25: tailedPerUnit), or fail_line where the runner's table
 // has no summary form of its own (gateout.FailLineDecides). A fail_line beside
 // a table that has a summary is a substring a pipe kept, not the runner's
 // verdict, so it does not decide: the run stays masked. Every other word
@@ -275,12 +276,25 @@ func readsOutput(r *gateRun, rulesVersion int) bool {
 		// it is red, and stays masked where it looks green (may understate,
 		// never overstate).
 		return !gateout.Delegated(r.Program)
-	case outSummaryFail, outEmptyRun:
+	case outSummaryFail:
 		return true
+	case outEmptyRun:
+		return !tailedPerUnit(r, rulesVersion)
 	case outFailLine:
 		return gateout.FailLineDecides(r.Program)
 	}
 	return false
+}
+
+// tailedPerUnit reports a run of a per-unit runner (gateout.PerUnit) whose
+// status a `tail` hid, on a record whose rules know the word (version 25 or
+// later): the window holds the last units' lines, so a no-test line in it is
+// one unit's and not the run's, and the run stays masked. A `tee` or a bare
+// `cat` passes the whole output on, so its empty_run is still read, and a
+// summary_fail is read through a tail as before.
+func tailedPerUnit(r *gateRun, rulesVersion int) bool {
+	return rulesVersion >= shape.PerUnitTailRulesVersion && gateout.PerUnit(r.Program) &&
+		shape.MaskedByOf(r.MaskedByBits.stage()) == "tail"
 }
 
 // emptyRun: the run's output says no test ran (2.2.4 step 5, "visible ok ->

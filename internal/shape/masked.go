@@ -140,7 +140,14 @@ const (
 // does (mavenWord), so `mvn test -D skipTests` skips the tests as
 // `-DskipTests` does and `mvn test -D maven.test.failure.ignore` hides their
 // status; no table changes and no corpus a pin below holds has a bare -D, so
-// version 23 repeats each digest of version 22 --
+// version 23 repeats each digest of version 22; version 25 stops an empty_run
+// in the output of a per-unit runner (go test, cargo test) from deciding a
+// run whose status a `tail` hid (verify's tailedPerUnit, PerUnitTailRulesVersion):
+// the window holds the last package's or target's lines, so "no test files" in
+// it is one unit's and the run stays masked where before it read as ran no
+// test; a `tee` or a bare `cat` still reads it, and a record written under 24
+// or earlier is read as it was; no table and no corpus a pin below holds
+// changes, so version 25 repeats each digest of version 23 --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -152,7 +159,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 23
+const RulesVersion = 25
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

@@ -34,6 +34,7 @@ var runnerListPins = map[int]string{
 	21: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the runner lists are unchanged
 	22: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the runner lists are unchanged
 	23: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the runner lists are unchanged
+	25: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the runner lists are unchanged
 }
 
 // runnerListsDigest digests testCommands, then buildCommands: each row's
@@ -88,6 +89,7 @@ var writeTablePins = map[int]string{
 	21: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the in-place tables are unchanged
 	22: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the in-place tables are unchanged
 	23: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the in-place tables are unchanged
+	25: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the in-place tables are unchanged
 }
 
 // writeTablesDigest digests inPlaceEditors (each editor in sorted order, then
@@ -152,6 +154,7 @@ var matcherPins = map[int]string{
 	21: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); no matcher field moves on a corpus line
 	22: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); no matcher field moves on a corpus line
 	23: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); no matcher field moves on a corpus line
+	25: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); no matcher field moves on a corpus line
 }
 
 // matcherCorpus is the lines matcherPins digests, a frozen copy: the lines
@@ -260,6 +263,7 @@ var flagTablePins = map[int]string{
 	21: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the flag tables and writer words are unchanged
 	22: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the flag tables and writer words are unchanged
 	23: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the flag tables and writer words are unchanged
+	25: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the flag tables and writer words are unchanged
 }
 
 // flagTablesDigest digests notARun (each runner in sorted order, then its
@@ -340,6 +344,7 @@ var writeTargetPins = map[int]string{
 	21: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); what WrittenPaths names on the corpus is unchanged
 	22: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); what WrittenPaths names on the corpus is unchanged
 	23: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); what WrittenPaths names on the corpus is unchanged
+	25: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); what WrittenPaths names on the corpus is unchanged
 }
 
 // writeTargetCorpus is the lines writeTargetPins digests, a frozen copy of the
@@ -413,6 +418,7 @@ var maskedStagePins = map[int]string{
 	21: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); no runner name or masking stage moves
 	22: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); no runner name or masking stage moves
 	23: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); no runner name or masking stage moves
+	25: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); no runner name or masking stage moves
 }
 
 // maskedStageCorpus is the lines maskedStagePins digests, a frozen copy of the
