@@ -234,7 +234,7 @@ else
   say "Next:"
   if [ "$DEMO" = yes ]; then
     say "    ${RASHOMON_CMD} demo"
-    say "        # a recorded session where it catches a false claim; uses no tokens"
+    say "        # a short example where it catches a false claim; uses no tokens"
     say ""
   fi
   say "    ${RASHOMON_CMD} watch"
