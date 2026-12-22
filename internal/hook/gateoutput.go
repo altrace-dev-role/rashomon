@@ -106,6 +106,21 @@ func gateOutputStated(in *hookio.Payload, failure bool, kind, program string, de
 	return readOutputStated(in.Raw, src, failure, program, make([]byte, 0, min(n, gateout.MaxScanBytes)), stated)
 }
 
+// delegateReadsPass reports that the output, read under a delegate's own row
+// (program: make, npm, yarn, pnpm), is a pass. The wrapper read of a build
+// target counts only the rows a signature line signs, so a target that ran
+// its tests and then failed reads there as the tests' pass; the delegate's
+// read also counts every row with no signature, the delegate's own failure
+// marker among them (gateout.signedRows), and it counts everything the
+// wrapper read counts. A clean run reads summary_pass in both. A pass may not
+// rest on a read that did not happen: one that comes back unread, past the
+// budget or not decoded, is no pass, and neither is any kind but summary_pass.
+// The facts are not asked for: the kind is all this reads.
+func delegateReadsPass(in *hookio.Payload, failure bool, program string, deadline time.Time, now func() time.Time) bool {
+	out, _ := gateOutputStated(in, failure, shape.RunnerTest, program, deadline, now, false)
+	return out.Kind == "summary_pass"
+}
+
 // readOutput decodes each string span of src into buf, the second only where
 // the first gives no summary, and classifies what it decoded; a second that
 // gives no summary either leaves the first's words, which may name the runner

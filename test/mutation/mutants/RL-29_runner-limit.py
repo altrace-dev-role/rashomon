@@ -19,7 +19,7 @@ DUR = "TestDurationMS"
 
 # The hook: when the refusal fires.
 m("RL29 a pass of a runner that is not per-unit is refused", P,
-  '\t\tif hiddenOK && out.Kind == "summary_pass" && gateout.PerUnit(out.Parser) {\n',
+  '\t\tif hiddenOK && out.Kind == "summary_pass" && (delegate || gateout.PerUnit(out.Parser)) {\n',
   '\t\tif hiddenOK && out.Kind == "summary_pass" {\n',
   "TestTL29_APytestRunIsNotPerUnit")
 m("RL29 a call the margin under its limit is kept", P,

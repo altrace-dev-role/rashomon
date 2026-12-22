@@ -31,8 +31,17 @@ func TestRunnerLimit(t *testing.T) {
 		{"the smallest of two runs, the small one last", `timeout 600 go test ./... | tail -5; timeout 5 go test ./... | tail -5`, 5000, true},
 		{"the smallest of two runs, the small one first", `timeout 5 go test ./... | tail -5; timeout 600 go test ./... | tail -5`, 5000, true},
 		{"a run with no limit beside a limited one", `go test ./... | tail -5; timeout 7 go test ./... | tail -5`, 7000, true},
+		// A delegate is a runner group like any other: the limit stands before
+		// the program the walk names, whatever kind the target is.
+		{"npm test, a delegate", `timeout 60 npm test 2>&1 | tail`, 60000, true},
+		{"make test, a delegate", `timeout 30 make test 2>&1 | tail -5`, 30000, true},
+		{"make check, a build target", `timeout 60 make check 2>&1 | tail`, 60000, true},
 
 		{"no limit on the line", `go test ./... | tail -20`, 0, false},
+		// runnerPrefix reads past timeout and then time, in that order, and
+		// nothing before them: these name no runner, so no limit is read.
+		{"env before timeout names no runner", `env timeout 60 go test ./... | tail`, 0, false},
+		{"time before timeout names no runner", `time timeout 60 go test ./... | tail`, 0, false},
 		{"zero is no limit", `timeout 0 go test ./... | tail`, 0, false},
 		{"0s is no limit", `timeout 0s go test ./... | tail`, 0, false},
 		{"0.0 is no limit", `timeout 0.0 go test ./... | tail`, 0, false},
