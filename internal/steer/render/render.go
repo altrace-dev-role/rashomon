@@ -86,8 +86,10 @@ type templateKey struct {
 // keeps its slots and this version and is re-rendered on read (RES-32), so
 // a change to a row's text is a version change. 2: task-preflight's rows
 // send the model only the lines that list something and print the rest to
-// the person (TOKEN-BUDGET1).
-const Version = 2
+// the person (TOKEN-BUDGET1). 3: the gates line of task-preflight's rows and
+// the done note's gates sentence end with what can hide a test's result
+// (gatesCaveat).
+const Version = 3
 
 // RegressionLocationBinding is regression-location's slots (archive
 // 40.4.2): the gate, how long ago it last exited 0, its exit on this run, and
@@ -549,13 +551,13 @@ func templatesLater() map[templateKey]template {
 				"so no lesson was given to the agent; rashomon learn lists them.",
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightBinding{})}: {
-			id:     "task-preflight/v2",
+			id:     "task-preflight/v3",
 			format: preflightHead + preflightKnown,
 			aside:  preflightEvidence + preflightUnknown,
 			sparse: true,
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightFirstBinding{})}: {
-			id:     "task-preflight-first/v2",
+			id:     "task-preflight-first/v3",
 			format: preflightHead + preflightKnown,
 			aside:  firstBrief + preflightEvidence + preflightUnknown,
 			sparse: true,
@@ -566,9 +568,10 @@ func templatesLater() map[templateKey]template {
 				"(no passing test or build run after its last edit, or expected evidence missing).",
 		},
 		{pattern.ClaimVsRecord, reflect.TypeOf(ClaimVsRecordDoneUnverifiedGatesBinding{})}: {
-			id: "claim-vs-record-done-unverified-gates/v1",
+			id: "claim-vs-record-done-unverified-gates/v2",
 			format: "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
-				"(no passing test or build run after its last edit, or expected evidence missing). Gates before done: {gates}.",
+				"(no passing test or build run after its last edit, or expected evidence missing). Gates before done: {gates}" +
+				gatesCaveat + ".",
 		},
 		{pattern.PlatformRule, reflect.TypeOf(PlatformRuleCommandBinding{})}: {
 			id:     "platform-rule-command/v1",
@@ -606,7 +609,17 @@ func templatesLater() map[templateKey]template {
 // out when it lists nothing (TOKEN-BUDGET1).
 const preflightKnown = "paths named: {paths}\n" +
 	"spec rules that apply: {rules}\n" +
-	"gates before done: {gates}"
+	"gates before done: {gates}" + gatesCaveat
+
+// gatesCaveat ends every line that lists the gates before done: the
+// preflight's gates line and the done note's gates sentence. It states three
+// things that can hide the result of a test the agent ran: a pipe without
+// pipefail, a later command in the same call, and another way of running
+// the same tests than the one the project names. Each holds whatever the
+// runner, so the clause names no runner and no language (LANG-0). It is part
+// of the gates line, so a line that lists no gate is left out whole, the
+// clause with it.
+const gatesCaveat = "; a pipe without pipefail, a later command in the same call, or another way of running the same tests can hide the result"
 
 // preflightEvidence and preflightUnknown are a task-preflight note's aside,
 // the person's lines and never the model's: the evidence a done claim needs,
@@ -631,13 +644,13 @@ const lessonRide = "\nlesson {lesson}, approved for this project: {text}"
 func templatesRide() map[templateKey]template {
 	return map[templateKey]template{
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightLessonBinding{})}: {
-			id:     "task-preflight-lesson/v2",
+			id:     "task-preflight-lesson/v3",
 			format: preflightHead + preflightKnown + lessonRide,
 			aside:  preflightEvidence + preflightUnknown,
 			sparse: true,
 		},
 		{pattern.TaskPreflight, reflect.TypeOf(TaskPreflightLessonKnownBinding{})}: {
-			id:     "task-preflight-lesson-known/v2",
+			id:     "task-preflight-lesson-known/v3",
 			format: preflightHead + preflightKnown + lessonRide,
 			aside:  preflightEvidence,
 			sparse: true,
