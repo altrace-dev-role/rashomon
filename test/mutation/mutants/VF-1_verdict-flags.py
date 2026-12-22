@@ -52,6 +52,27 @@ m("VF-1 a chars entry admits none of its chars", S,
   "\t\treturn ok && strings.Trim(v, e[open+1:len(e)-1]) == \"\"\n", "TestVF1b_")
 m("VF-1 one listed letter makes a group a flag", S,
   "strings.Trim(rest, l.letters) == \"\", false\n", "strings.ContainsAny(rest, l.letters), false\n", "TestVF1b_")
+m("VF-1 a bare first -- stays", S,
+  "\tif dash >= 0 && len(drop)-before == len(ws)-dash-1 {\n",
+  "\tif false && dash >= 0 && len(drop)-before == len(ws)-dash-1 {\n", "TestVF1a_")
+m("VF-1 a first -- is left out with a word past it kept", S,
+  "\tif dash >= 0 && len(drop)-before == len(ws)-dash-1 {\n",
+  "\tif dash >= 0 && len(drop)-before >= 0 {\n", "TestVF1b_")
+m("VF-1 a first -- glued to its neighbour is left out", S,
+  "\t\tif !p.toks[j].glued && (j+1 == len(p.toks) || !p.toks[j+1].glued) {\n", "\t\tif true {\n", "TestVF1b_")
+m("VF-1 the words left out before a first -- count past it", S,
+  "\t\t\tdash, before = n, len(drop)\n", "\t\t\tdash, before = n, 0\n", "TestVF1a_")
+m("VF-1 npm's own words before its -- are not read", S,
+  "\t\twords: []string{\"-s\", \"--silent\", \"-q\", \"--quiet\", \"-d\", \"--verbose\", \"--dd\", \"--ddd\",\n",
+  "\t\twords: []string{\"-q\", \"--quiet\", \"-d\", \"--verbose\", \"--dd\", \"--ddd\",\n", "TestVF1a_")
+m("VF-1 npm's --run past its -- takes no value", S,
+  "\t\tdashWords: []string{\"--run?\", \"--silent?\"", "\t\tdashWords: []string{\"--run\", \"--silent?\"", "TestVF1b_")
+m("VF-1 yarn's script words are not read", S,
+  "{work: \"yarn test\",\n", "{work: \"yarn tests\",\n", "TestVF1a_")
+m("VF-1 yarn's words are read past its --", S,
+  "{work: \"yarn test\",\n", "{work: \"yarn test\", dashWords: []string{\"--run?\"},\n", "TestVF1b_")
+m("VF-1 pnpm's script words are not read", S,
+  "{work: \"pnpm test\",\n", "{work: \"pnpm tests\",\n", "TestVF1a_")
 m("VF-1 a digest as written is read by 28's words", C,
   "\t\tif written {\n\t\t\tg.ProjectID |= wordsWrittenBit\n",
   "\t\tif written && false {\n\t\t\tg.ProjectID |= wordsWrittenBit\n", "TestVF2a_")
