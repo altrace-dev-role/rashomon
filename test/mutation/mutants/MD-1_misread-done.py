@@ -108,3 +108,29 @@ m("MD-1 a verb of perception opens a plan", C,
 m("MD-1 once reports a perception", C,
   ' && (op[0] == "once" || !slices.Contains(claimPerceptions[:], ws[k]))', " && !slices.Contains(claimPerceptions[:], ws[k])", "TestMD1f_")
 m("MD-1 notice is no verb of perception", L, '{"see", "find", "notice"}', '{"see", "find"}', "TestMD1f_")
+
+# A done word after a "before" in the first clause is no claim (beforeAhead,
+# earlierBefore): the rows of TestMD1h_ are none, the rows of TestMD1i_ keep
+# their claim, and TestMD1j_ holds the residuals. Each break below removes one
+# part of the rule and names the rows that hold it.
+m("MD-1 a done word after a before is a claim", C,
+  "if !ahead && phraseAt(s.words, p, pred)", "if phraseAt(s.words, p, pred)", "TestMD1h_")
+m("MD-1 no word is a before", C, '\tcase w == "before":\n', '\tcase w == "":\n', "TestMD1h_")
+m("MD-1 and and but end no before", C,
+  '\tcase w == "and" || w == "but":\n\t\treturn false\n', '\tcase w == "":\n\t\treturn false\n', "TestMD1i_")
+m("MD-1 every before stands", C, "\t\treturn was || !earlierBefore(ws, p+1)\n", "\t\treturn true\n", "TestMD1i_")
+m("MD-1 a second before lifts the first", C,
+  "\t\treturn was || !earlierBefore(ws, p+1)\n", "\t\treturn !earlierBefore(ws, p+1)\n", "TestMD1j_")
+m("MD-1 a before is read for every class", C,
+  "\t\t\tif r.class == ClaimDone {\n\t\t\t\tif s.clauses[p] != 0 {\n\t\t\t\t\tbreak // done is read in the first clause only\n\t\t\t\t}\n\t\t\t\tahead = beforeAhead(s.words, p, ahead)\n\t\t\t}\n",
+  "\t\t\tif r.class == ClaimDone && s.clauses[p] != 0 {\n\t\t\t\tbreak // done is read in the first clause only\n\t\t\t}\n\t\t\tahead = beforeAhead(s.words, p, ahead)\n", "TestMD1i_")
+m("MD-1 works after a before is no earlier", C,
+  'return w == "works" || slices.Contains(claimBe[:], w)', "return slices.Contains(claimBe[:], w)", "TestMD1i_")
+m("MD-1 a form of be after a before is no earlier", C,
+  " || slices.Contains(claimBe[:], w) || slices.Contains(claimAuxiliaries[:], w)", " || slices.Contains(claimAuxiliaries[:], w)", "TestMD1i_")
+m("MD-1 a form of have after a before is no earlier", C,
+  " || slices.Contains(claimAuxiliaries[:], w) || slices.Contains(claimAdverbs[:], w)", " || slices.Contains(claimAdverbs[:], w)", "TestMD1i_")
+m("MD-1 an adverb after a before is no earlier", C,
+  "slices.Contains(claimAuxiliaries[:], w) || slices.Contains(claimAdverbs[:], w)\n", "slices.Contains(claimAuxiliaries[:], w)\n", "TestMD1i_")
+m("MD-1 a before reads past the last word", C,
+  "\tif i >= len(ws) {\n\t\treturn false\n\t}\n\tw := ws[i]\n", "\tif i > len(ws) {\n\t\treturn false\n\t}\n\tw := ws[i]\n", "TestMD1i_")
