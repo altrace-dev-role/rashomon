@@ -295,7 +295,9 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 		v.Index = &ProjectIndex{ProjectKey: in.ProjectKey}
 	}
 	if in.ProjectKey != "" {
-		v.Index.Observe(c.runs, pt.SessionID, now.UnixMilli())
+		// Every run of the session is observed, so its aliases are read over
+		// all of them, past the point too.
+		v.Index.Observe(c.runs, aliasesOfAll(run, c.runs), pt.SessionID, now.UnixMilli())
 	}
 	// Done is read where the window the flag reads holds a write a gate of
 	// its projects covers, or, on a turn with no gate of its own, one in a

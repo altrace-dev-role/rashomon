@@ -26,8 +26,8 @@ m("JT-2 a line read whole names its program", D,  # declared mvn verify, a wrapp
   "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t}\n\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n",
   "TestJT2a_|TestJT2h_|TestJT2i_")
 m("JT-2 a line's own words do not bind it", D,  # declared mvn verify, run mvn verify: bound
-  "\t\t\t\tg.words[*s.RunnerDigest] = true\n\t\t\t\t// A line whose test row is read whole",
-  "\t\t\t\t// A line whose test row is read whole",
+  "\t\t\t\tg.addWords(s.RunnerDigest, was)\n\t\t\t\t// A line whose test row is read whole",
+  "\t\t\t\t_ = was\n\t\t\t\t// A line whose test row is read whole",
   "TestJT2b_|TestJT2a_")
 m("JT-2 ReadWhole reads no line whole", B,  # declared mvn verify, run mvn test: not bound
   "\treturn whole\n", "\treturn whole && false\n",

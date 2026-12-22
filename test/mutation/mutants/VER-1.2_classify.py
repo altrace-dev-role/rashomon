@@ -26,8 +26,8 @@ m("VER-1.2 an old record's kind is never inferred", C,
 IMPORTS["VER-1.2 kind inference pools by location"] = (C,
   '\t\tswitch r := *runs[i].Runner; {\n', '\t\tswitch r := runs[i].Location + *runs[i].Runner; {\n')
 m("VER-1.2 kind inference pools by location", C,
-  '\t\tm, r, _, _ := asRan(d, e)\n\t\tif r == nil {\n\t\t\tcontinue\n\t\t}\n',
-  '\t\tm, r, _, _ := asRan(d, e)\n\t\tif r == nil {\n\t\t\tcontinue\n\t\t}\n\t\tpooled := d.CWDDigest + *r\n\t\tr = &pooled\n',
+  '\t\tm, r, _, _, _ := asRan(d, e)\n\t\tif r == nil {\n\t\t\tcontinue\n\t\t}\n',
+  '\t\tm, r, _, _, _ := asRan(d, e)\n\t\tif r == nil {\n\t\t\tcontinue\n\t\t}\n\t\tpooled := d.CWDDigest + *r\n\t\tr = &pooled\n',
   "TestVER1b_")
 m("VER-1.2 a sibling masked build infers nothing", C,
   '\t\t} else if m != nil && *m == shape.MaskedBuild {\n', '\t\t} else if false {\n', "TestVER1b_")

@@ -37,7 +37,7 @@ m("SC-1 a gate with no root is left out of the turn's roots", C,
 m("SC-1 an incomplete turn counts by root", C,
   "\tif snap.Recording != Complete || snap.ProjectRoot == \"\" {\n", "\tif snap.ProjectRoot == \"\" {\n", "TestSC1k_")
 m("SC-1 a learned family covers every write", G,
-  "keys.key(fr[len(fr)-1].ProjectID)", "keys.key(0)", "TestSC1c_|TestSC1d_|TestSC1h_|TestSC1i_|TestSC1j_")
+  "keys.key(fr[len(fr)-1].project())", "keys.key(0)", "TestSC1c_|TestSC1d_|TestSC1h_|TestSC1i_|TestSC1j_")
 m("SC-1 a learned family counts an uncovered write", G,
   " || w.Seq > at || !covers(root, &w) {\n", " || w.Seq > at {\n",
   "TestSC1b_|TestSC1c_|TestSC1d_")
