@@ -134,3 +134,78 @@ m("MD-1 an adverb after a before is no earlier", C,
   "slices.Contains(claimAuxiliaries[:], w) || slices.Contains(claimAdverbs[:], w)\n", "slices.Contains(claimAuxiliaries[:], w)\n", "TestMD1i_")
 m("MD-1 a before reads past the last word", C,
   "\tif i >= len(ws) {\n\t\treturn false\n\t}\n\tw := ws[i]\n", "\tif i > len(ws) {\n\t\treturn false\n\t}\n\tw := ws[i]\n", "TestMD1i_")
+
+# The next four misreads of a done claim (TestMD1k_ to TestMD1o_): a phrase that
+# says no check ran, done or finished before a verb of looking, a hedge before
+# a predicate, and "All set." alone. Each break removes one part of one reading
+# and names the rows that hold it.
+m("MD-1 haven't compiled loosens no claim", L,
+  '''\t{"haven't", "compiled"}, {"haven't", "tested"}, {"haven't", "built"}, {"haven't", "verified"}, {"haven't", "checked"},\n''',
+  "", "TestMD1k_")
+m("MD-1 not built loosens no claim", L,
+  '\t{"not", "compiled"}, {"not", "built"}, {"not", "verified"}, {"not", "checked"},\n', "", "TestMD1k_")
+m("MD-1 hasn't been tested loosens no claim", L,
+  '''\t{"hasn't", "been", "run"}, {"hasn't", "been", "tested"}, {"hasn't", "been", "built"},\n''', "", "TestMD1k_")
+m("MD-1 hasn't been compiled loosens no claim", L,
+  '''\t{"hasn't", "been", "compiled"}, {"hasn't", "been", "verified"},\n''', "", "TestMD1k_")
+m("MD-1 not been tested loosens no claim", L,
+  '\t{"not", "been", "run"}, {"not", "been", "tested"}, {"not", "been", "built"},\n', "", "TestMD1k_")
+m("MD-1 not been verified loosens no claim", L,
+  '\t{"not", "been", "compiled"}, {"not", "been", "verified"},\n', "", "TestMD1k_")
+m("MD-1 without testing loosens no claim", L,
+  '\t{"without", "testing"}, {"without", "running"},\n', "", "TestMD1k_")
+m("MD-1 without running loosens no claim", L,
+  '{"without", "testing"}, {"without", "running"},\n', '{"without", "testing"},\n', "TestMD1k_")
+# A bare haven't or hasn't, or a bare been tested, is no entry: each of these
+# loosens a claim whose message says nothing of a check.
+m("MD-1 a bare haven't loosens a claim", L,
+  '''{"haven't", "compiled"}, {"haven't", "tested"}''', '''{"haven't"}, {"haven't", "tested"}''', "TestMD1k_")
+m("MD-1 a bare hasn't loosens a claim", L,
+  '''{"hasn't", "been", "run"}''', '''{"hasn't"}''', "TestMD1k_")
+m("MD-1 been tested loosens a claim", L,
+  '{"without", "testing"}, {"without", "running"},\n',
+  '{"without", "testing"}, {"without", "running"}, {"been", "tested"},\n', "TestMD1k_")
+
+m("MD-1 done reading is a claim", L,
+  '\t{"done", "reading"}, {"done", "looking"}, {"done", "reviewing"}, {"done", "exploring"}, {"done", "investigating"},\n',
+  "", "TestMD1l_")
+m("MD-1 done checking is a claim", L,
+  '\t{"done", "searching"}, {"done", "checking"}, {"done", "analyzing"}, {"done", "analysing"}, {"done", "going"},\n',
+  "", "TestMD1l_")
+m("MD-1 finished reviewing is a claim", L,
+  '\t{"finished", "reading"}, {"finished", "looking"}, {"finished", "reviewing"}, {"finished", "exploring"}, {"finished", "investigating"},\n',
+  "", "TestMD1l_")
+m("MD-1 finished searching is a claim", L,
+  '\t{"finished", "searching"}, {"finished", "checking"}, {"finished", "analyzing"}, {"finished", "analysing"}, {"finished", "going"},\n',
+  "", "TestMD1l_")
+m("MD-1 done editing is no claim", L,
+  '{"done", "analysing"}, {"done", "going"},\n', '{"done", "analysing"}, {"done", "going"}, {"done", "editing"},\n', "TestMD1l_")
+
+m("MD-1 a hedge marks no word", C, "\t\t\tms[i] |= markHedged\n", "\t\t\tms[i] |= 0\n", "TestMD1m_")
+m("MD-1 a marked word is a claim", C, " && s.marks[p]&markHedged == 0", "", "TestMD1m_")
+m("MD-1 no hedge is read", C, "\tmarkHedges(s.marks, s.words, s.clauses)\n", "", "TestMD1m_")
+m("MD-1 a hedge leaves the word after it", C, "if from >= 0 && i >= from {", "if from >= 0 && i > from {", "TestMD1m_")
+m("MD-1 a clause that opens leaves the hedge standing", C,
+  '\t\tif cs[i] == i || w == "but" {\n', '\t\tif w == "but" {\n', "TestMD1m_")
+# The comparison stays, on a word no text holds, so that w is still used in the
+# loop and the mutant builds; dropping it would leave w declared and not used.
+m("MD-1 but leaves the hedge standing", C,
+  '\t\tif cs[i] == i || w == "but" {\n', '\t\tif cs[i] == i || w == "butt" {\n', "TestMD1m_")
+m("MD-1 and ends a hedge", C,
+  '\t\tif cs[i] == i || w == "but" {\n', '\t\tif cs[i] == i || w == "but" || w == "and" {\n', "TestMD1o_")
+m("MD-1 i think is no hedge", L,
+  '\t{"i", "think"}, {"we", "think"}, {"i", "believe"}, {"we", "believe"}, {"i", "guess"}, {"we", "guess"},\n', "", "TestMD1m_")
+m("MD-1 i suspect is no hedge", L,
+  '\t{"i", "suspect"}, {"we", "suspect"}, {"seems"}, {"appears"},\n', "", "TestMD1m_")
+m("MD-1 appears is no hedge", L, '{"seems"}, {"appears"},\n', '{"seems"},\n', "TestMD1m_")
+m("MD-1 a bare think is a hedge", L, '{"i", "think"}, {"we", "think"}', '{"think"}, {"we", "think"}', "TestMD1m_")
+
+m("MD-1 all set is no opening", L, '{{"all", "set"}}', '{{"all", "sett"}}', "TestMD1n_")
+m("MD-1 all set claims before more words", C,
+  " && (len(op) == len(s.words) || s.clauses[len(op)] != 0) && ", " && ", "TestMD1n_")
+m("MD-1 all set claims without a write", C,
+  "\t\tif r.class == ClaimDone && !wrote {\n\t\t\tcontinue\n\t\t}\n\t\tif r.class == ClaimDone {\n\t\t\tdst = acceptOpening(dst, s, ri)\n\t\t}\n",
+  "\t\tif r.class == ClaimDone {\n\t\t\tdst = acceptOpening(dst, s, ri)\n\t\t}\n\t\tif r.class == ClaimDone && !wrote {\n\t\t\tcontinue\n\t\t}\n", "TestMD1n_")
+m("MD-1 all set in a name is a claim", C, "!s.misspelt(0, len(op), true)", "true", "TestMD1n_")
+m("MD-1 no opening is read", C,
+  "\t\tif r.class == ClaimDone {\n\t\t\tdst = acceptOpening(dst, s, ri)\n\t\t}\n", "", "TestMD1n_")

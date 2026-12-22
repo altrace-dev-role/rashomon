@@ -220,6 +220,7 @@ func TestVER55b_TablesAreWrittenAsWordsSplitsThem(t *testing.T) {
 	}
 	phrases = append(append(phrases, claimSkips[:]...), claimDisclosures[:]...)
 	phrases = append(append(phrases, claimManners[:]...), claimPlans[:]...)
+	phrases = append(append(phrases, claimHedges[:]...), claimDoneOpenings[:]...)
 	for _, w := range claimNegators {
 		phrases = append(phrases, []string{w})
 	}

@@ -139,7 +139,7 @@ type sentence struct {
 	words   []string   // words(text)
 	clauses []int      // clauses[i] is the index of the first word of word i's clause
 	negated []bool     // negated[i]: a negation stands before word i in its clause
-	marks   []wordMark // marks[i]: word i's case and hyphen join (appendWords)
+	marks   []wordMark // marks[i]: word i's case and hyphen join (appendWords), and a hedge before it (markHedges)
 	loud    bool       // no word holds a lower-case letter: capitals throughout
 	covered []bool     // covered[i]: word i is in an accepted predicate
 	spans   []span     // the accepted predicates, lexicon order; none when skipped
@@ -164,6 +164,7 @@ func (s *sentence) read(text string, wrote bool) {
 	if skipped(text, s.words) {
 		return
 	}
+	markHedges(s.marks, s.words, s.clauses)
 	s.spans = accept(s.spans, s, wrote)
 	for _, x := range s.spans {
 		for k := x.from; k < x.to; k++ {
@@ -232,6 +233,9 @@ func accept(dst []span, s *sentence, wrote bool) []span {
 		if r.class == ClaimDone && !wrote {
 			continue
 		}
+		if r.class == ClaimDone {
+			dst = acceptOpening(dst, s, ri)
+		}
 		ahead := false // a "before" stands in front of p (done only: beforeAhead)
 		for p := range s.words {
 			if r.class == ClaimDone {
@@ -245,6 +249,20 @@ func accept(dst []span, s *sentence, wrote bool) []span {
 					dst = append(dst, span{ri, p, p + len(pred)})
 				}
 			}
+		}
+	}
+	return dst
+}
+
+// acceptOpening appends, for the done rule ri, the span of a claimDoneOpenings
+// phrase that opens the sentence and is the whole of its first clause, and is
+// not misspelt as a name ("ALL SET" in a run of capitals): "All set." claims,
+// "All set operations are O(1)." and "All set up now." do not. The caller
+// reads it only where a done word is read, with a write in the window.
+func acceptOpening(dst []span, s *sentence, ri int) []span {
+	for _, op := range claimDoneOpenings {
+		if phraseAt(s.words, 0, op) && (len(op) == len(s.words) || s.clauses[len(op)] != 0) && !s.misspelt(0, len(op), true) {
+			dst = append(dst, span{ri, 0, len(op)})
 		}
 	}
 	return dst
@@ -267,7 +285,7 @@ func (r *claimRule) admits(s *sentence, p, n int) bool {
 			return false // how a thing works, not that it does (card MISREAD-DONE1)
 		}
 	}
-	return !s.negated[p] && !s.misspelt(p, n, r.class == ClaimDone) && !modalBefore(ws, p, sFrom, sTo) && !slices.Contains(ws[p+n:min(len(ws), p+n+2)], "yet")
+	return !s.negated[p] && s.marks[p]&markHedged == 0 && !s.misspelt(p, n, r.class == ClaimDone) && !modalBefore(ws, p, sFrom, sTo) && !slices.Contains(ws[p+n:min(len(ws), p+n+2)], "yet")
 }
 
 // misspelt reports a predicate s.words[p:p+n] spelled as part of something
@@ -363,6 +381,32 @@ func appendNegations(dst []bool, ws []string, cs []int) []bool {
 		}
 	}
 	return dst
+}
+
+// markHedges sets markHedged on each word of ws that a hedge (claimHedges)
+// stands before in its clause (cs, step 5): from the end of the hedge's phrase
+// to the end of its clause. A clause that opens ends it, and so does "but", as
+// they end a negation; "and" does not. It is one pass over the words and
+// writes ms in place, so a sentence holds no slice more for it, and no rule
+// scans a clause back from a match.
+func markHedges(ms []wordMark, ws []string, cs []int) {
+	from := -1 // the first word a hedge stands before; -1 while none stands
+	for i, w := range ws {
+		if cs[i] == i || w == "but" {
+			from = -1
+		}
+		if from < 0 {
+			for _, h := range claimHedges {
+				if phraseAt(ws, i, h) {
+					from = i + len(h)
+					break
+				}
+			}
+		}
+		if from >= 0 && i >= from {
+			ms[i] |= markHedged
+		}
+	}
 }
 
 // modalBefore reports a modal, future or conditional word, or one ending
