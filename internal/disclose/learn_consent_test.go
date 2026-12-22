@@ -118,15 +118,15 @@ func TestLearn21_TheNeverStoredLinesNameTheException(t *testing.T) {
 
 // TestLearn21_ARecordOfScope20SeesTheLearningLines: a store whose highest
 // screen on file is 20 is shown the block with exactly the lines of the
-// learning release, then screen 22's two 1.2 wording gaps and its 1.0 one of
-// audit's read and --keep, each within 80 columns and each once; one at 21 is shown the
-// three gap lines alone. The
-// plugin's notice is a notice, not a yes: the version a yes was given at is
-// below this build's, so consent asks again (ScopeCoveredBy).
+// learning release, then the line screen 22's two 1.2 wording gaps share and
+// the line of its 1.0 one, audit's read and --keep, each within 80 columns
+// and each once; one at 21 is shown the two gap lines alone. The plugin's
+// notice is a notice, not a yes: the version a yes was given at is below
+// this build's, so consent asks again (ScopeCoveredBy).
 func TestLearn21_ARecordOfScope20SeesTheLearningLines(t *testing.T) {
 	got := UpdateLines(20)
-	want := []string{UpdateHeader, lineLearnReads, lineLearnKeeps, lineLearnModelStep, lineLearnSources, lineLearnHooks,
-		lineSetupAtPrompt, lineReplayProjects, lineAuditKeep}
+	want := []string{UpdateHeader, lineLearnReadsKeep, lineLearnModelStep, lineLearnSources, lineLearnHooks,
+		lineSetupAndReplay, lineAuditKeep}
 	if !slices.Equal(got, want) {
 		t.Errorf("a store on screen 20 is shown\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -135,7 +135,7 @@ func TestLearn21_ARecordOfScope20SeesTheLearningLines(t *testing.T) {
 			t.Errorf("%d columns: %q", n, l)
 		}
 	}
-	if got, want := UpdateLines(21), []string{UpdateHeader, lineSetupAtPrompt, lineReplayProjects, lineAuditKeep}; !slices.Equal(got, want) {
+	if got, want := UpdateLines(21), []string{UpdateHeader, lineSetupAndReplay, lineAuditKeep}; !slices.Equal(got, want) {
 		t.Errorf("a store on screen 21 is shown\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

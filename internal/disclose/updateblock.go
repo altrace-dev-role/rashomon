@@ -75,10 +75,15 @@ type UpdateEntry struct {
 }
 
 // The block's lines, in its order: line 1 first (ruling 52), the removal
-// line after it (ruling 217 item 9), ruling 57's lines 2 to 8, the lines of
-// rulings 134 and 159, then ruling 217 items 1 and 6 and ruling 240 item 4,
-// the learning release's lines (screen 21), and the two 1.2 wording gaps and
-// the 1.0 one of `rashomon audit --keep` (screen 22). Each fits 80 columns.
+// line after it (ruling 217 item 9), ruling 57's lines 2 to 8, the line of
+// ruling 134, the one line the two 1.0 gaps of rulings 133 and 159 share,
+// then ruling 217 items 1 and 6 and ruling 240 item 4, the learning
+// release's lines (screen 21), and the one line the two 1.2 wording gaps
+// share and the 1.0 one of `rashomon audit --keep` (screen 22). Each fits 80
+// columns. Screen 22 put two pairs of entries on one line each (the 1.0 gaps,
+// the 1.2 gaps) and the learning release's read and keep on one, so that the
+// whole block, a blank row and the question fit one 24-row terminal with a
+// row to spare (TestCSH1_AnOlderConsentIsShownWhatChangedUnderTheShortScreen).
 const (
 	lineRashomonFolder = "- writes a .rashomon folder, holding its graph, in a Git repository you work in"
 	lineRemovesIndex   = "- removes .rashomon/graph.jsonl where .rashomon/graph.json is gone"
@@ -90,18 +95,15 @@ const (
 	linePythonGraph    = "- reads .rashomon/graph.json in memory around an edit of a Python file"
 	lineParentFolder   = "- lists up to 256 entries of the folder above a repository, once, storing none"
 	lineStartShown     = "- keeps a bit: the hook saw where a build or check would start"
-	lineTypeChecks     = "- names type checks and build tool targets; 1.0 read them too"
-	lineReasonWord     = "- names the word kept for why a check's output was not read; 1.0 kept it too"
+	lineChecksAndWhy   = "- names type checks, build tool targets and why output went unread; 1.0 did too"
 	lineTestDigest     = "- keeps a digest of the test command read from your files, and up to three bits"
 	lineIgnoreFile     = "- writes .rashomon/.gitignore naming graph.jsonl, knowledge/ and temp files"
 	lineTrusted        = "- keeps the id, repository folder and files of each trusted .rashomon row"
-	lineLearnReads     = "- learn commands read Claude Code's transcripts and your instruction files"
-	lineLearnKeeps     = "- learn commands keep fixed failures, lessons and numbers under learn/"
+	lineLearnReadsKeep = "- learn reads transcripts, instruction files; keeps fixed failures and numbers"
 	lineLearnModelStep = "- keeps up to 4 MiB of what a model step is asked and your agent answers"
 	lineLearnSources   = "- reads review, ticket and wiki text you put under sources/, up to 64 MiB"
 	lineLearnHooks     = "- keeps how many other hooks run for each event and a digest of each command"
-	lineSetupAtPrompt  = "- reads your test setup files when you send a request; 1.2 did too"
-	lineReplayProjects = "- learn replay reads the transcripts of every project; 1.2 did too"
+	lineSetupAndReplay = "- reads test setup at a request; learn replay reads all transcripts; 1.2 did too"
 	lineAuditKeep      = "- audit reads them too, and --keep stores counts and folder paths; 1.0 did too"
 )
 
@@ -122,26 +124,26 @@ var updateEntries = []UpdateEntry{
 	{Kind: KindAct, Key: "graph-json-python-edit", First: 11, Class: UpdateLine, Line: linePythonGraph, Cite: "ruling 57"},
 	{Kind: KindAct, Key: "parent-folder-list", First: 13, Class: UpdateLine, Line: lineParentFolder, Cite: "ruling 57"},
 	{Kind: KindField, Key: "Declaration.start_shown", First: 20, Class: UpdateLine, Line: lineStartShown, Cite: "ruling 134"},
-	{Kind: KindAct, Key: "type-check-and-launcher-output", First: 20, Class: UpdateLine, Gap: true, Line: lineTypeChecks, Cite: "rulings 133 and 134"},
-	{Kind: KindAct, Key: "unread-reason-word", First: 20, Class: UpdateLine, Gap: true, Line: lineReasonWord, Cite: "ruling 159"},
+	{Kind: KindAct, Key: "type-check-and-launcher-output", First: 20, Class: UpdateLine, Gap: true, Line: lineChecksAndWhy, Cite: "rulings 133 and 134"},
+	{Kind: KindAct, Key: "unread-reason-word", First: 20, Class: UpdateLine, Gap: true, Line: lineChecksAndWhy, Cite: "ruling 159; screen 22 puts it on the line of the other 1.0 gap of screen 20"},
 	{Kind: KindField, Key: "Checkpoint.stop.inferred", First: 20, Class: UpdateLine, Line: lineTestDigest, Cite: "rulings 214 item 4 and 217 item 1"},
 	{Kind: KindField, Key: "Checkpoint.stop.indexed", First: 20, Class: UpdateLine, Line: lineTestDigest, Cite: "ruling 217 item 1: the index bit"},
 	{Kind: KindAct, Key: "ignore-file", First: 20, Class: UpdateLine, Line: lineIgnoreFile, Cite: "ruling 217 item 6"},
 	{Kind: KindFile, Key: "/knowledge-trust.json", First: 20, Class: UpdateLine, Line: lineTrusted, Cite: "ruling 240 item 4"},
 	{Kind: KindFile, Key: "/.knowledge-trust.json.tmp-*", First: 20, Class: UpdateLine, Line: lineTrusted, Cite: "ruling 240 item 4: the trust file's temporary file"},
 	{Kind: KindField, Key: "KnowBinding", First: 20, Class: UpdateLine, Line: lineTrusted, Cite: "ruling 240 item 4: a trusted row's binding, held in knowledge-trust.json"},
-	{Kind: KindAct, Key: "learn-reads", First: 21, Class: UpdateLine, Line: lineLearnReads, Cite: "screen 21: what a learn command reads"},
-	{Kind: KindFile, Key: "learn/*/episodes.ndjson", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
-	{Kind: KindFile, Key: "learn/*/effects.json", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
-	{Kind: KindFile, Key: "learn/*/marks.json", First: 21, Class: UpdateLine, Line: lineLearnKeeps, Cite: "screen 21"},
+	{Kind: KindAct, Key: "learn-reads", First: 21, Class: UpdateLine, Line: lineLearnReadsKeep, Cite: "screen 21: what a learn command reads"},
+	{Kind: KindFile, Key: "learn/*/episodes.ndjson", First: 21, Class: UpdateLine, Line: lineLearnReadsKeep, Cite: "screen 21: the fixed failures; screen 22 puts what learn keeps on the line of what it reads"},
+	{Kind: KindFile, Key: "learn/*/effects.json", First: 21, Class: UpdateLine, Line: lineLearnReadsKeep, Cite: "screen 21: numbers"},
+	{Kind: KindFile, Key: "learn/*/marks.json", First: 21, Class: UpdateLine, Line: lineLearnReadsKeep, Cite: "screen 21: numbers"},
 	{Kind: KindFile, Key: "learn/*/requests/*.json", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21"},
 	{Kind: KindFile, Key: "learn/*/responses/*.json", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21"},
 	{Kind: KindFile, Key: "learn/*/requests/.*.json.tmp-*", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21: a request's temporary file"},
 	{Kind: KindFile, Key: "learn/*/responses/.*.json.tmp-*", First: 21, Class: UpdateLine, Line: lineLearnModelStep, Cite: "screen 21: an answer's temporary file"},
 	{Kind: KindFile, Key: "sources/*/*", First: 21, Class: UpdateLine, Line: lineLearnSources, Cite: "screen 21"},
 	{Kind: KindAct, Key: "learn-hook-count", First: 21, Class: UpdateLine, Line: lineLearnHooks, Cite: "screen 21: the covariate, kept in the session's record"},
-	{Kind: KindAct, Key: "test-setup-at-prompt", First: 22, Class: UpdateLine, Gap: true, Line: lineSetupAtPrompt, Cite: "screen 22: a 1.2 wording gap, the read of the test setup at a request that names a path or a name from the code, or that follows an unchecked done (cmd/rashomon/preflight.go)"},
-	{Kind: KindAct, Key: "replay-every-project", First: 22, Class: UpdateLine, Gap: true, Line: lineReplayProjects, Cite: "screen 22: a 1.2 wording gap, the read of every project's transcripts by learn replay (cmd/rashomon/learn_replay.go)"},
+	{Kind: KindAct, Key: "test-setup-at-prompt", First: 22, Class: UpdateLine, Gap: true, Line: lineSetupAndReplay, Cite: "screen 22: a 1.2 wording gap, the read of the test setup at a request that names a path or a name from the code, or that follows an unchecked done (cmd/rashomon/preflight.go)"},
+	{Kind: KindAct, Key: "replay-every-project", First: 22, Class: UpdateLine, Gap: true, Line: lineSetupAndReplay, Cite: "screen 22: a 1.2 wording gap, the read of every project's transcripts by learn replay (cmd/rashomon/learn_replay.go); on the line of the other 1.2 gap"},
 	{Kind: KindAct, Key: "audit-keep", First: 22, Class: UpdateLine, Gap: true, Line: lineAuditKeep, Cite: "screen 22: a 1.0 wording gap, the read of every project's transcripts by `rashomon audit` (cmd/rashomon/audit.go, auditFold) and the before count its --keep keeps (auditKeep; internal/seed/kept.go)"},
 	{Kind: KindFile, Key: "/seed.json", First: 22, Class: UpdateLine, Line: lineAuditKeep, Cite: "screen 22: the audit-keep act's file, written since 1.0, with no row in the 1.0 tag's inventory, so the walk holds it new"},
 	{Kind: KindFile, Key: "/.seed.json.tmp-*", First: 22, Class: UpdateLine, Line: lineAuditKeep, Cite: "screen 22: the audit-keep act's temporary file, as seed.json"},
