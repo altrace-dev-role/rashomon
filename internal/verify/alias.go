@@ -30,6 +30,29 @@ func writtenRunner(run *store.Run, d *store.Declaration) *string {
 	return d.Shape.RunnerDigest
 }
 
+// aliasRequired is evaluate's read of a row its own family does not require:
+// it is required where one of its aliases is (aliasesOf), the family the
+// index learned before shape.VerdictFlagsRulesVersion under the runner as
+// written. The aliases are read once, and only where such a row is.
+type aliasRequired struct {
+	aliases map[string][]string
+	read    bool
+}
+
+// of reports whether idx requires, at nowMS, one of family's aliases among
+// run's runs at or before at, reading those aliases on its first call.
+func (r *aliasRequired) of(family string, idx *ProjectIndex, nowMS int64, run *store.Run, runs []gateRun, at int64) bool {
+	if !r.read {
+		r.aliases, r.read = aliasesOf(run, runs, at), true
+	}
+	for _, a := range r.aliases[family] {
+		if idx.Required(a, nowMS) {
+			return true
+		}
+	}
+	return false
+}
+
 // aliasesOfAll is aliasesOf over every run, past any point: the Stop's
 // Observe reads it, since every run of the session is observed. A call that
 // names no package, so the Stop's line can go whole and leave every import
