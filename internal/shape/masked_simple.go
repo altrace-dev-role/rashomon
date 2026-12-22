@@ -129,7 +129,9 @@ func runsShellLine(toks []token, ws []int, i int) bool {
 // the runs of the same work (workKey), and as hiding its result when a
 // hiding flag stands on it (runnerOn); any other command is returned as it
 // is. A group keeps the words of its first run as its key, which
-// runnerDigest digests, and the row of its first run as its name.
+// runnerDigest digests, and the row of its first run as its name; where that
+// run's verdict flags were left out of its key, it keeps its words with them
+// too (written), which writtenDigest digests.
 func (p *lineParser) runner(c *simple, s, i, e int, prog string) (command, bool) {
 	toks := p.toks
 	ri, name, ok := runnerPrefix(toks[:e], i, prog)
@@ -160,6 +162,9 @@ func (p *lineParser) runner(c *simple, s, i, e int, prog string) (command, bool)
 		g = len(p.runners)
 		p.groups[work] = g
 		p.runners = append(p.runners, runnerGroup{key: p.runnerWords(ri, e, drop), kind: l.masked, list: l.kind, name: &names[row]})
+		if len(drop) > 0 {
+			p.runners[g].written = p.runnerWords(ri, e, nil)
+		}
 	}
 	p.runners[g].starts = append(p.runners[g].starts, s)
 	p.runners[g].launches = append(p.runners[g].launches, toks[ri].text)

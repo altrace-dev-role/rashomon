@@ -142,14 +142,16 @@ func TestVF1d_DeriveWrittenKeepsEveryWord(t *testing.T) {
 	}
 }
 
-// TestVF1f_TheDeclarationKeepsItsRunnerAsWritten: DeriveDeclared is
+// TestVF1f_TheDeclarationKeepsItsRunnersWordsAsWritten: DeriveDeclared is
 // DeriveWithDirs where no word is left out. Where one is, its runner digest
-// is DeriveWritten's, its kind is set exactly where that digest is (D9), and
-// every other field, the cut and the dirs are the current reading's: `(pytest
-// -q x || pytest x) | tail` as written hides two runners, so the declaration
-// has neither digest nor kind, as 27 wrote it. Break: take only the digest
-// from the written reading, or leave the declaration the current one.
-func TestVF1f_TheDeclarationKeepsItsRunnerAsWritten(t *testing.T) {
+// is that of the words as written of the group the current reading picked,
+// and every other field, the group's kind, name, masking and after_run among
+// them, the cut and the dirs are the current reading's: `(pytest -q x ||
+// pytest x) | tail` has the digest `pytest -q x | tail` has as written, with
+// the reading's kind, name and masking, though as written it hides two
+// runners. Break: leave the declaration's digest the current one, or take
+// the group from the reading as written.
+func TestVF1f_TheDeclarationKeepsItsRunnersWordsAsWritten(t *testing.T) {
 	for _, line := range []string{"go test ./...", "cd app && pytest tests", "npm test -q"} {
 		in := bashInput(t, line)
 		s, cut, d := DeriveDeclared("Bash", in, benchKey)
@@ -158,29 +160,68 @@ func TestVF1f_TheDeclarationKeepsItsRunnerAsWritten(t *testing.T) {
 			t.Errorf("%q: with no word left out, DeriveDeclared is not DeriveWithDirs", line)
 		}
 	}
-	for _, line := range []string{"cd app && pytest tests -q", "(pytest -q x || pytest x) | tail"} {
-		in := bashInput(t, line)
+	for _, c := range []struct{ line, written string }{
+		{"cd app && pytest tests -q", "pytest tests -q"},
+		{"(pytest -q x || pytest x) | tail", "pytest -q x | tail"},
+	} {
+		in := bashInput(t, c.line)
 		s, cut, d := DeriveDeclared("Bash", in, benchKey)
 		ws, wcut, wd := DeriveWithDirs("Bash", in, benchKey)
-		_, was := DeriveWritten("Bash", in, benchKey)
-		if ws.RunnerDigest == nil || was != nil && *was == *ws.RunnerDigest {
-			t.Fatalf("premise: %q digests %v now and %v as written, want them apart", line, show(ws.RunnerDigest), show(was))
+		_, want := DeriveWritten("Bash", bashInput(t, c.written), benchKey)
+		if ws.RunnerDigest == nil || ws.RunnerKind == nil || want == nil || *want == *ws.RunnerDigest {
+			t.Fatalf("premise: %q digests %v now, %q %v as written: want both, apart", c.line, show(ws.RunnerDigest), c.written, show(want))
 		}
-		if (s.RunnerDigest == nil) != (was == nil) || was != nil && *s.RunnerDigest != *was {
-			t.Errorf("%q: declared runner digest %v, want the written %v", line, show(s.RunnerDigest), show(was))
-		}
-		if (s.RunnerKind == nil) != (s.RunnerDigest == nil) {
-			t.Errorf("%q: runner kind %v beside runner digest %v, want both or neither (D9)", line, show(s.RunnerKind), show(s.RunnerDigest))
+		if s.RunnerDigest == nil || *s.RunnerDigest != *want {
+			t.Errorf("%q: declared runner digest %v, want %q's as written %v", c.line, show(s.RunnerDigest), c.written, *want)
 		}
 		if cut != wcut || !reflect.DeepEqual(d, wd) {
-			t.Errorf("%q: the cut or the dirs are not the current reading's", line)
+			t.Errorf("%q: the cut or the dirs are not the current reading's", c.line)
 		}
-		for _, r := range []*Shape{&s, &ws} {
-			r.StatusMasked, r.RunnerDigest, r.RunnerKind, r.RunnerName, r.MaskedBy, r.AfterRun = nil, nil, nil, nil, nil, nil
-		}
+		s.RunnerDigest, ws.RunnerDigest = nil, nil
 		if !reflect.DeepEqual(s, ws) {
-			t.Errorf("%q: a field outside the runner group is not the current reading's", line)
+			t.Errorf("%q: a field other than the runner digest, the group's kind, name, masking or after_run among them, is not the current reading's", c.line)
 		}
+	}
+}
+
+// TestVF4a_TheDeclarationsGroupIsTheReadings: `pytest -q x 2>&1 | tail -3;
+// pytest x 2>&1 | tail -3; sed -i s/a/b/ src/a.py` is one runner to the
+// current reading, hidden, with the sed past it, and two hidden runners to
+// the words as written, which have no after_run; the declaration's after_run
+// is the reading's, so verify places the sed after the run, and its digest is
+// the one `pytest -q x` has as written. `pytest -q a | tail; pytest a && make
+// build` is picked by the reading at make build, whose words leave nothing
+// out, so the declaration's digest is the reading's own, never the one
+// `pytest -q a` has as written, which the words as written pick. Break: take
+// the after_run from the reading as written, or the digest as written from a
+// group the reading did not pick.
+func TestVF4a_TheDeclarationsGroupIsTheReadings(t *testing.T) {
+	const b1 = "pytest -q x 2>&1 | tail -3; pytest x 2>&1 | tail -3; sed -i s/a/b/ src/a.py"
+	in := bashInput(t, b1)
+	now := Derive("Bash", in, benchKey)
+	w, _, _, _, _ := deriveLine("Bash", in, benchKey, true)
+	if now.AfterRun == nil || now.RunnerDigest == nil || w.AfterRun != nil || w.RunnerDigest != nil {
+		t.Fatalf("premise: %q after_run %+v digest %v now, %+v %v as written: want one runner with the sed past it now, two hidden as written",
+			b1, now.AfterRun, show(now.RunnerDigest), w.AfterRun, show(w.RunnerDigest))
+	}
+	s, _, _ := DeriveDeclared("Bash", in, benchKey)
+	if !reflect.DeepEqual(s.AfterRun, now.AfterRun) {
+		t.Errorf("%q: the declaration's after_run is %+v, want the reading's %+v", b1, s.AfterRun, now.AfterRun)
+	}
+	_, want := DeriveWritten("Bash", bashInput(t, "pytest -q x"), benchKey)
+	if want == nil || s.RunnerDigest == nil || *s.RunnerDigest != *want {
+		t.Errorf("%q: declared runner digest %v, want `pytest -q x`'s as written %v", b1, show(s.RunnerDigest), show(want))
+	}
+
+	const b3 = "pytest -q a | tail; pytest a && make build"
+	in = bashInput(t, b3)
+	now = Derive("Bash", in, benchKey)
+	if now.RunnerDigest == nil || *now.RunnerDigest != vfDigest(t, "make build") {
+		t.Fatalf("premise: %q digests %v, want make build's: the reading picks the last run whose failure reaches the line", b3, show(now.RunnerDigest))
+	}
+	s, _, _ = DeriveDeclared("Bash", in, benchKey)
+	if s.RunnerDigest == nil || *s.RunnerDigest != *now.RunnerDigest {
+		t.Errorf("%q: declared runner digest %v, want the reading's own, make build's %v", b3, show(s.RunnerDigest), *now.RunnerDigest)
 	}
 }
 

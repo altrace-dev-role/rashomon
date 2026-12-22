@@ -237,7 +237,8 @@ type Dirs struct {
 // (pshaped, perr) is exactly LeadingDirectory's starting point, so a caller
 // that wants both does not tokenize the program search a second time just to
 // get what this function already held. The hook reads a declaration through
-// DeriveDeclared, the form of this that keeps the runner as written.
+// DeriveDeclared, the form of this whose runner digest is of the words as
+// written.
 func DeriveWithDirs(toolName string, toolInput json.RawMessage, key []byte) (s Shape, cut bool, d Dirs) {
 	return deriveCut(toolName, toolInput, key)
 }
@@ -253,52 +254,58 @@ func DeriveWithDirs(toolName string, toolInput json.RawMessage, key []byte) (s S
 // before 28 is compared with the gate's words as that run's version wrote
 // them.
 func DeriveWritten(toolName string, toolInput json.RawMessage, key []byte) (Shape, *string) {
-	s, _, _, dropped := deriveLine(toolName, toolInput, key, false)
+	s, _, _, dropped, _ := deriveLine(toolName, toolInput, key, false)
 	if !dropped {
 		return s, s.RunnerDigest
 	}
-	w, _, _, _ := deriveLine(toolName, toolInput, key, true)
+	w, _, _, _, _ := deriveLine(toolName, toolInput, key, true)
 	return s, w.RunnerDigest
 }
 
-// DeriveDeclared is DeriveWithDirs as the pre hook writes a declaration: the
-// runner group statusMasked sets (StatusMasked, RunnerDigest, RunnerKind,
-// RunnerName, MaskedBy, AfterRun) is the line's as written, every word of a
-// runner kept, the verdict flags among them, at every rules version; the
-// rest of the shape, the cut and the dirs are the current reading's. Where
-// the reading left no word out the line is read once, so a line with no
-// verdict flag costs what DeriveWithDirs does. Where it left one out, the
-// line is read a second time keeping every word (DeriveWritten's reading)
-// and the whole group is taken from that one, since the kind, the name, the
-// masking and what runs after go with the digest (D9, D229): `(pytest -q x
-// || pytest x) | tail` as written hides two runners, so its declaration has
-// no runner digest and no kind, as a record before VerdictFlagsRulesVersion
-// has. The execution keeps the current reading (Derive), so verify has both:
-// the execution's runner as it ran, and the declaration's as written, which
-// is what a family learned before VerdictFlagsRulesVersion is keyed by. The
-// hook's Capture and Locate both read a declaration's shape through this one
-// function, so no caller of theirs puts the current digest on a declaration.
+// DeriveDeclared is DeriveWithDirs as the pre hook writes a declaration, the
+// line read once: the whole shape, the cut and the dirs are the current
+// reading's, the runner group statusMasked picks with them (StatusMasked,
+// RunnerKind, RunnerName, MaskedBy, AfterRun, and whether there is a runner
+// digest at all), and only the runner digest's words are as written: the
+// first run of that same group with every word kept, the verdict flags among
+// them, as every rules version before VerdictFlagsRulesVersion digested it
+// (writtenDigest). Where no word was left out, that is the shape's own
+// digest, so a line with no verdict flag is DeriveWithDirs. The group is not
+// taken from the reading as written, since the two readings group a line's
+// runs apart where they differ only by a verdict flag, and the after_run, the
+// masking and the pick go with the grouping that the execution's reading
+// (Derive) has: `pytest -q x | tail; pytest x | tail; sed -i s/a/b/ f` as
+// written hides two runners and has no after_run, so the sed would stand
+// before the run its pass is read from; and `pytest -q a | tail; pytest a &&
+// make build` as written picks `pytest -q a`, where the reading picks `make
+// build`. `(pytest -q x || pytest x) | tail` has the digest of `pytest -q x`
+// on its declaration, with the reading's kind, name and masking. verify has
+// both: the execution's runner as it ran, and the declaration's words as
+// written, which is what a family learned before VerdictFlagsRulesVersion is
+// keyed by. The hook's Capture and Locate both read a declaration's shape
+// through this one function, so no caller of theirs puts the current digest
+// on a declaration.
 func DeriveDeclared(toolName string, toolInput json.RawMessage, key []byte) (Shape, bool, Dirs) {
-	s, cut, d, dropped := deriveLine(toolName, toolInput, key, false)
-	if dropped {
-		w, _, _, _ := deriveLine(toolName, toolInput, key, true)
-		s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = w.StatusMasked, w.RunnerDigest, w.RunnerKind, w.RunnerName, w.MaskedBy, w.AfterRun
-	}
+	s, cut, d, _, declared := deriveLine(toolName, toolInput, key, false)
+	s.RunnerDigest = declared
 	return s, cut, d
 }
 
 // deriveCut is DeriveCut and DeriveWithDirs's shared body: deriveLine at the
 // current rules.
 func deriveCut(toolName string, toolInput json.RawMessage, key []byte) (Shape, bool, Dirs) {
-	s, cut, d, _ := deriveLine(toolName, toolInput, key, false)
+	s, cut, d, _, _ := deriveLine(toolName, toolInput, key, false)
 	return s, cut, d
 }
 
-// deriveLine derives the shape, the cut and the dirs, and dropped, whether a
-// runner's words left a verdict flag out (listReading.dropped). written keeps
-// every word, as a record before VerdictFlagsRulesVersion did (DeriveWritten).
-func deriveLine(toolName string, toolInput json.RawMessage, key []byte, written bool) (Shape, bool, Dirs, bool) {
-	s := Shape{VerbClass: verbForTool(toolName)}
+// deriveLine derives the shape, the cut and the dirs; dropped, whether a
+// runner's words left a verdict flag out (listReading.dropped); and declared,
+// the shape's runner digest with the words of its group's first run as
+// written (statusMasked's written), nil exactly where the shape's is.
+// written keeps every word, as a record before VerdictFlagsRulesVersion did
+// (DeriveWritten).
+func deriveLine(toolName string, toolInput json.RawMessage, key []byte, written bool) (s Shape, cut bool, d Dirs, dropped bool, declared *string) {
+	s = Shape{VerbClass: verbForTool(toolName)}
 
 	// Only a shell tool's input carries a command line. An MCP tool or a
 	// custom tool may have a "command" field with any meaning at all, and
@@ -313,7 +320,7 @@ func deriveLine(toolName string, toolInput json.RawMessage, key []byte, written 
 	}
 	if !isShell {
 		s.Digest = canonicalDigest(key, toolName, toolInput)
-		return s, false, Dirs{}, false
+		return s, false, Dirs{}, false, nil
 	}
 
 	// A shell tool digests its command line and nothing else. Claude Code
@@ -385,16 +392,16 @@ func deriveLine(toolName string, toolInput json.RawMessage, key []byte, written 
 	if !ctl && len(dirs) == 0 {
 		unread = unreadFold(pshaped, uncertain)
 	}
-	d := Dirs{Leading: dirs, Unread: unread}
+	d = Dirs{Leading: dirs, Unread: unread}
 	if !ctl {
 		d.GitC, d.Later = pastLeadingRun(pshaped, len(dirs), perr)
 	}
-	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun = statusMasked(reading, key, pshaped[:leadingFold(pshaped, uncertain)])
+	s.StatusMasked, s.RunnerDigest, s.RunnerKind, s.RunnerName, s.MaskedBy, s.AfterRun, declared = statusMasked(reading, key, pshaped[:leadingFold(pshaped, uncertain)])
 	s.Launch = launches(reading)
 	s.PyLaunch = pyLaunches(reading)
 	s.Probe = probes(cmd)
-	cut := err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd
-	return s, cut, d, reading.dropped
+	cut = err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd
+	return s, cut, d, reading.dropped, declared
 }
 
 // controlByte reports a line holding a control byte, in which no word can be
