@@ -2,12 +2,15 @@ package gateout
 
 import "testing"
 
-// TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit: PerUnit is a set of
-// program words kept outside the digested table struct, so nothing in
-// TestGO10_TablesPinned would notice a row added without a decision. This
-// test makes one: every row of tables() is named here, per-unit or not, and a
-// row it does not name fails. A program no row names is not per-unit.
-// Break: add a program to PerUnit, or drop go or cargo from it, and a row turns.
+// TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit: PerUnit reads the
+// perUnit mark of a row, and a row added with no mark is not per-unit, so a new
+// row would take that reading with no one deciding it. This test makes the
+// decision: every row of tables() is named here, per-unit or not, and a row it
+// does not name fails. A program no row names is not per-unit. The mark is in
+// the table's digest, so moving one with no new RulesVersion fails
+// TestGO10_TablesPinned as well.
+// Break: mark a row that prints one result for the run, or drop the mark from
+// go or cargo, and a row turns.
 func TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit(t *testing.T) {
 	want := map[string]bool{
 		"go": true, "cargo": true,

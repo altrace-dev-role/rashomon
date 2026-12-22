@@ -37,6 +37,12 @@ type table struct {
 	// stay as loose there: a loose fail errs toward not verified.
 	delegatedPass []*regexp.Regexp
 	delegate      bool
+	// perUnit marks a runner that prints one result for each package or target
+	// it ran and none for the run (go test ./... a line for each package, cargo
+	// test a block for each target). It is written on the row it describes, and
+	// PerUnit reads it there, so a row added decides it where the row is
+	// written and no list of program words is kept beside the rows.
+	perUnit bool
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -89,7 +95,7 @@ const goPackageRest = `\s+\S+\s+(\(cached\)|\d+\.\d{3}s)(\s.*)?$`
 func tables() []table {
 	rowsOnce.Do(func() {
 		rowsOnce.v = []table{
-			{program: "go", pass: compile(`^ok\s`), fail: compile(`^FAIL\s`, `^FAIL$`), failLine: compile(`^--- FAIL`), empty: compile(`\[no test files\]`, `\[no tests to run\]`),
+			{program: "go", perUnit: true, pass: compile(`^ok\s`), fail: compile(`^FAIL\s`, `^FAIL$`), failLine: compile(`^--- FAIL`), empty: compile(`\[no test files\]`, `\[no tests to run\]`),
 				sig:           compile(`^(ok|FAIL)`+goPackageRest, `^FAIL\s+\S+ \[(build|setup) failed\]$`, `^\?\s+\S+\s+\[no test files\]$`, `^--- (FAIL|PASS|SKIP): \S+ \(\d+(\.\d+)?s\)$`),
 				delegatedPass: compile(`^ok` + goPackageRest)},
 			{program: "jest", pass: compile(`^Tests:.*\d+ passed`), fail: compile(`^Tests:.*\d+ failed`)},
@@ -98,7 +104,7 @@ func tables() []table {
 			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`),
 				sig:           compile(`^=+ test session starts =+$`, `^=+ `+pytestSummary+` =+$`, `^=+ no tests ran in \d+(\.\d+)?s =+$`, `^`+pytestSummary+`$`, `^no tests ran in \d+(\.\d+)?s$`),
 				delegatedPass: compile(`^`+pytestPassed+`$`, `^=+ `+pytestPassed+` =+$`)},
-			{program: "cargo", pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
+			{program: "cargo", perUnit: true, pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
 				sig: compile(`^test result: (ok|FAILED)\. \d+ passed; \d+ failed; `)},
 			// unittest has no pass line. Its verdict line, OK, ends a run of
 			// zero tests too on Python 3.9 to 3.11 ("Ran 0 tests in 0.000s", a
@@ -212,11 +218,14 @@ func Delegated(program string) bool {
 // cargo test a block for each target): a window that holds only the last lines
 // of its output, a `tail`, holds the last units' results. A no-test line in
 // that window is one unit's, and the units above it that ran are cut off, so
-// it cannot say the run ran nothing. The word is kept out of the table struct
-// so that a table's digest stays a function of its patterns alone, and out of
-// a map so that nothing is built at init (RES-2).
+// it cannot say the run ran nothing. The mark is the row's own (table.perUnit),
+// written on the row it describes, so a row added decides it where the row is
+// written and no second list of program words is kept beside the rows. It is
+// in the table's digest: it decides what a tail's empty run means, so a change
+// of it takes a new RulesVersion as every table change does.
 func PerUnit(program string) bool {
-	return program == "go" || program == "cargo"
+	row := findProgram(program)
+	return row != nil && row.perUnit
 }
 
 // Runner reports whether program is a runner row's word, a parser a wrapper's
