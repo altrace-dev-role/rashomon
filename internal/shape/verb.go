@@ -348,6 +348,54 @@ func runnerPrefix(toks []token, i int, prog string) (int, string, bool) {
 	return i, prog, true
 }
 
+// prefixIn is runnerPrefix over a command's words, for the launch rule
+// (launch), which reads a Command and not tokens: word(k) gives the k-th
+// word's text and whether the shell takes it as written (Command.word), and
+// end is the number of words. It steps past `timeout DURATION`, then `time`
+// (`time -p`), each at most once and in that order, with runnerPrefix's
+// refusals: an option before the duration (-k, -s, --preserve-status) refuses,
+// and so does a prefix with no word after it that plainWord can name. It
+// returns the index and name of the word after them, or i and prog unchanged
+// where there is no prefix; ok is false where a prefix has no such word.
+//
+// The two readers differ only where a Command differs from its tokens, which
+// keep their quotes and their redirections: `timeout "60" ./t.sh` and
+// `timeout >/dev/null 60 ./t.sh` are read here and refused there, a script
+// behind them launching all the same, and a bracket or a brace in a word is an
+// expansion here (Command.Expands). One table of lines holds both readers
+// (TestLP1_BothReadersTakeTheSamePrefix), so a change to either shows.
+func prefixIn(word func(k int) (string, bool), i int, prog string, end int) (int, string, bool) {
+	text := func(k int) (string, bool) {
+		if k >= end {
+			return "", false
+		}
+		return word(k)
+	}
+	named := func(k int) bool {
+		w, plain := text(k)
+		return plain && plainWord(w)
+	}
+	if prog == "timeout" {
+		if d, plain := text(i + 1); !plain || !isDuration(d) || !named(i+2) {
+			return i, prog, false
+		}
+		w, _ := word(i + 2)
+		i, prog = i+2, path.Base(w)
+	}
+	if prog == "time" {
+		next := i + 1
+		if w, _ := text(next); w == "-p" && named(next) {
+			next++
+		}
+		if !named(next) {
+			return i, prog, false
+		}
+		w, _ := word(next)
+		i, prog = next, path.Base(w)
+	}
+	return i, prog, true
+}
+
 // isDuration reports a timeout(1) duration: digits, an optional fraction, and
 // an optional unit.
 func isDuration(w string) bool {
@@ -462,8 +510,11 @@ var runInBackgroundKey = jsonscan.NewFoldKeySet("run_in_background")
 // The line's own program at i is not classed here, its class being the
 // line's, so a shell's -c there would hide what the line it runs writes:
 // that line, where the shell takes it as written (shellLine), is read as a
-// line of its own one level down (lineMayWrite, card -C ORDER). A later
-// stage's shell is no read or print program and already reads as may write.
+// line of its own one level down (lineMayWrite, card -C ORDER). The shell is
+// the one past `timeout DURATION` and `time [-p]` (shellPast), as the launch
+// rule reads it, so `timeout 60 bash -c 'sed -i s/a/b/ a.py'` is read as
+// `bash -c` is; a shell behind a launcher or sudo is not. A later stage's
+// shell is no read or print program and already reads as may write.
 func mayWrite(toks []token, i int) bool {
 	return mayWriteAt(toks, i, 0)
 }
