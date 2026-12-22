@@ -225,7 +225,7 @@ m("MO-1 unittest's NO TESTS RAN line is unanchored", T,
   r'`^NO TESTS RAN$`', r'`NO TESTS RAN`',
   UR)
 m("MO-1 unittest's ran line is dropped", T,
-  r'ran: compile(`^Ran [1-9]\d* tests? in \d+(\.\d+)?s$`),', "",
+  r'ran:        compile(`^Ran [1-9]\d* tests? in \d+(\.\d+)?s$`),', "",
   UR)
 m("MO-1 unittest's ran line wants tests, never test", T,
   r'`^Ran [1-9]\d* tests? in', r'`^Ran [1-9]\d* tests in',
@@ -243,7 +243,7 @@ m("MO-1 unittest's verdict line is unanchored", T,
   r'fail: compile(`^FAILED \(`)', r'fail: compile(`FAILED \(`)',
   UR)
 m("MO-1 unittest's signature is dropped", T,
-  r'sig: compile(`^Ran \d+ tests? in \d+(\.\d+)?s$`)},', r'},',
+  r'sig:        compile(`^Ran \d+ tests? in \d+(\.\d+)?s$`),', "",
   UT)
 
 m("MO-1 node's pass line is dropped", T,
@@ -299,3 +299,78 @@ m("MO-1 a ran line is not read from the output", G,
 m("MO-1 a row's ran lines are not matched", G,
   '\tif matches(row.ran, line) {\n\t\treturn row.program, "ran"\n\t}\n', "",
   UR)
+
+# A run whose output says no test ran and whose exit failed is an empty run only
+# where the exit is its runner's own for that (gateout.NoTestExit), from rules
+# 25. The rule is a bit decided at newRun (exitDeniesEmpty) and read by emptyRun.
+NE = "TestMO1_AFailedExitBesideAnEmptyRunIsAFailureUnlessItIsTheRunnersOwn"
+ND = "TestMO1_ExitDeniesEmptyReadsEveryConditionOfItsRun"
+NW = "TestMO1_AWrappedRunKeepsItsEmptyRunWhateverItsExit"
+NB = "TestMO1_TheEmptyDeniedBitReadsApartFromTheStageAndTheOtherBits"
+NX = "TestMO1_NoTestExitNamesTheRowsThatExitOnTheirOwn"
+VC = "internal/verify/classify.go"
+m("MO-1 an empty run beside a denied exit is an empty run", V,
+  " && (r.Wrapped || !r.MaskedByBits.emptyDenied())\n", "\n",
+  NE)
+m("MO-1 a wrapped run reads the denial of its exit", V,
+  "(r.Wrapped || !r.MaskedByBits.emptyDenied())", "!r.MaskedByBits.emptyDenied()",
+  NW)
+m("MO-1 the exit denial reaches back before its version", VC,
+  "\tif rulesVersion < shape.NoTestExitRulesVersion || g.Outcome != store.ExecFailed ||\n", "\tif g.Outcome != store.ExecFailed ||\n",
+  NE + "|" + ND)
+m("MO-1 the exit denial reaches a run that did not fail", VC,
+  " || g.Outcome != store.ExecFailed ||\n", " ||\n",
+  NE + "|" + ND)
+m("MO-1 the exit denial reads a failure with no exit code", VC,
+  "\t\tg.ExitCode == nil || *g.ExitCode == 0 ||", "\t\t*g.ExitCode == 0 ||",
+  ND)
+m("MO-1 the exit denial reads a failure with exit 0", VC,
+  " || *g.ExitCode == 0 || g.Output == nil", " || g.Output == nil",
+  ND)
+m("MO-1 the exit denial reads a run with no output", VC,
+  " || g.Output == nil || g.Output.Kind != outEmptyRun {\n", " || g.Output.Kind != outEmptyRun {\n",
+  ND)
+m("MO-1 the exit denial reads an output that is no empty run", VC,
+  " || g.Output.Kind != outEmptyRun {\n", " {\n",
+  ND)
+m("MO-1 every failed exit is denied", VC,
+  "\treturn gateout.NoTestExit(g.Program) != *g.ExitCode\n", "\treturn true\n",
+  NE + "|" + ND)
+m("MO-1 no failed exit is denied", VC,
+  "\treturn gateout.NoTestExit(g.Program) != *g.ExitCode\n", "\treturn false\n",
+  NE + "|" + ND)
+m("MO-1 the exit denial denies the runner's own exit", VC,
+  "\treturn gateout.NoTestExit(g.Program) != *g.ExitCode\n", "\treturn gateout.NoTestExit(g.Program) == *g.ExitCode\n",
+  NE + "|" + ND)
+m("MO-1 newRun never sets the denial", VC,
+  "\tif exitDeniesEmpty(&g, e.RulesVersion) {\n\t\tg.MaskedByBits.b |= emptyDeniedBit\n\t}\n", "",
+  NE)
+m("MO-1 the stage keeps the denial bit", VC,
+  " | stoppedBit | emptyDeniedBit)\n", " | stoppedBit)\n",
+  NB)
+m("MO-1 the denial bit is the stopped bit", VC,
+  "const emptyDeniedBit uint8 = 1 << 4\n", "const emptyDeniedBit uint8 = 1 << 5\n",
+  NB)
+m("MO-1 the denial reads the stopped bit", VC,
+  "func (m maskedBits) emptyDenied() bool { return m.b&emptyDeniedBit != 0 }", "func (m maskedBits) emptyDenied() bool { return m.b&stoppedBit != 0 }",
+  NB + "|" + NE)
+m("MO-1 the exit rule starts one version late", "internal/shape/masked_name.go",
+  "const NoTestExitRulesVersion = 25\n", "const NoTestExitRulesVersion = 26\n",
+  "TestMO1_RulesVersionIsFourteen")
+
+# The exit a runner gives for a run that ran no test is the row's own mark.
+m("MO-1 pytest has no exit of its own", T,
+  "\t\t\t\tnoTestExit:    5},\n", "\t\t\t\t},\n",
+  NX + "|" + NE)
+m("MO-1 unittest has no exit of its own", T,
+  "\t\t\t\tnoTestExit: 5},\n", "\t\t\t\t},\n",
+  NX + "|" + NE)
+m("MO-1 go gives an exit of its own", T,
+  '{program: "go", perUnit: true, pass:', '{program: "go", perUnit: true, noTestExit: 5, pass:',
+  NX + "|" + NE)
+m("MO-1 NoTestExit reads a program no row names", T,
+  "\tif row == nil {\n\t\treturn 0\n\t}\n\treturn row.noTestExit\n", "\treturn row.noTestExit\n",
+  NX)
+m("MO-1 NoTestExit reads no mark", T,
+  "\treturn row.noTestExit\n}\n", "\treturn 5\n}\n",
+  NX)

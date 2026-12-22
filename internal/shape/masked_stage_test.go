@@ -54,9 +54,11 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // reads a bare -D or --define and the next word as one Maven property
 // (mavenWord), and moves no table. Twenty-five stops an empty_run in the
 // output of a per-unit runner from deciding a run whose status a tail hid
-// (verify's tailedPerUnit), and adds the node and unittest rows to gateout's
-// table, whose pin moves and no other does. The name keeps fourteen: the C8
-// mutant row selects the test by it.
+// (verify's tailedPerUnit), reads an empty_run beside a failed exit as a
+// failure unless the exit is the runner's own for a run that ran no test
+// (verify's exitDeniesEmpty, gateout.NoTestExit), and adds the node and
+// unittest rows to gateout's table, whose pin moves and no other does. The
+// name keeps fourteen: the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
 	if RulesVersion != 25 {
 		t.Errorf("RulesVersion = %d, want 25 (an empty_run through a tail of a per-unit runner no longer decides the run)", RulesVersion)
@@ -67,6 +69,10 @@ func TestMO1_RulesVersionIsFourteen(t *testing.T) {
 	if PerUnitTailRulesVersion != 25 || RulesVersion < PerUnitTailRulesVersion {
 		t.Errorf("PerUnitTailRulesVersion = %d, RulesVersion = %d, want 25 and at least 25: records at 24 or earlier read an empty_run through a tail as they did",
 			PerUnitTailRulesVersion, RulesVersion)
+	}
+	if NoTestExitRulesVersion != 25 || RulesVersion < NoTestExitRulesVersion {
+		t.Errorf("NoTestExitRulesVersion = %d, RulesVersion = %d, want 25 and at least 25: records at 24 or earlier read an empty_run beside a failed exit as they did",
+			NoTestExitRulesVersion, RulesVersion)
 	}
 }
 
