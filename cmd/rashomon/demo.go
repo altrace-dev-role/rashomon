@@ -10,7 +10,7 @@ import (
 
 // demoUsage is `rashomon demo`'s entry of the usage screen, which is also what
 // `rashomon demo --help` prints.
-const demoUsage = `  rashomon demo [--full]       replay a recorded session in a scratch
+const demoUsage = `  rashomon demo [--full]       play a short example session in a scratch
                                directory and show the catch it makes;
                                touches nothing of yours. --full prints
                                every step of the session
@@ -24,7 +24,7 @@ const demoUsage = `  rashomon demo [--full]       replay a recorded session in a
 // started by (typedName), so that the command is one that works as typed.
 // Nothing on it is a command that needs the scratch store, which is gone by
 // the time it is read.
-const demoScreen = `rashomon demo: a recorded Claude Code session, replayed in a scratch
+const demoScreen = `rashomon demo: a short example session we wrote, played in a scratch
 directory that is deleted afterward. It touches nothing of yours.
 
 The agent finished its turn and said:
@@ -43,7 +43,7 @@ It shows you what installing would change first, and installs nothing
 until you type y.
 `
 
-// cmdDemo is `rashomon demo [--full]`: the recorded session of scripts/demo1.sh
+// cmdDemo is `rashomon demo [--full]`: the example session of scripts/demo1.sh
 // replayed inside this process, in a scratch tree that is removed afterward.
 // Nothing of the person's is read or written: the environment the replay runs
 // in is sealed to the scratch tree (sealDemoEnv), and TestDEMO2_TouchesNothingOfTheirs
