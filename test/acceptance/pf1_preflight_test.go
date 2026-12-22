@@ -70,7 +70,7 @@ func TestPF1d_PromptWordsNeverLand(t *testing.T) {
 	// The sentinel scan below reads stdout whole, both channels.
 	const named = "'internal/verify/stop.go'"
 	sent := out.HookSpecificOutput.AdditionalContext
-	if !strings.Contains(sent, named) || !strings.HasSuffix(sent, "\nchecks to run before done: 'go test' (inferred)") || !strings.Contains(out.SystemMessage, named) {
+	if !strings.Contains(sent, named) || !strings.HasSuffix(sent, "\nchecks to run before done: 'go test' (inferred)"+gatesCaveat) || !strings.Contains(out.SystemMessage, named) {
 		t.Errorf("the note is not one sent to the model naming the matched file and the inferred gate: %s", res.stdout)
 	}
 

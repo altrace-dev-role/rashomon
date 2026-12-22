@@ -14,8 +14,8 @@ m("REL-1 the dry run publishes nothing it can check", ".github/workflows/ci.yaml
 
 # The release body is a fixed header until the notes are set by hand: no
 # changelog, and one short header with no template action and no footer.
-_HEADER = ('  header: "This is an early beta release of rashomon. The notes for this version are added to this page'
-           ' once the release build has finished. The README in the repository has the install steps."\n')
+_HEADER = ('  header: "This is an early beta release of rashomon.'
+           ' The README in the repository has the install steps."\n')
 m("REL-1 the release body lists every commit", ".goreleaser.yml",
   '  disable: "true"\n', '  disable: "false"\n', "TestREL1e_")
 m("REL-1 the release has no header", ".goreleaser.yml",

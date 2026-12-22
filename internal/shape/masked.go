@@ -122,7 +122,20 @@ const (
 // run_tests.py` has its launch bit, its output is read for a runner's
 // signature as a script's is, its printed status is read as a script's is,
 // and what it does past that file is its after_run, where before none of it
-// was --
+// was; version 21 reads a done word after a "before" in a message's first
+// clause as no claim (verify's accept, beforeAhead), so "pytest has to run
+// before this is done" claims nothing where before it claimed done, while
+// "the page that was slow before now works" still does; no table and no
+// corpus a pin below holds contains the claim tables, so version 21 repeats
+// each digest of version 20; version 22 reads four more misreads of a done
+// claim (verify's claim reader): a phrase that says no check ran ("I haven't
+// compiled or tested it", "it has not been tested", "without testing")
+// loosens the claim as "didn't run" did, "done" or "finished" before a verb of
+// looking ("I'm done reading the code") is no claim, a hedge ("I think", "we
+// believe", "it seems") makes what follows it in its clause no claim, so "I
+// think the tests pass" claims nothing, and "All set." alone is a done claim;
+// no table and no corpus a pin below holds contains the claim tables, so
+// version 22 repeats each digest of version 21 --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -134,7 +147,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 20
+const RulesVersion = 22
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

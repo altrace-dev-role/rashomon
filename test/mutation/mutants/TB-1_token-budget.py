@@ -54,6 +54,14 @@ m("TB-1 the brief is sent", R,
   "\t\t\tformat: preflightHead + preflightKnown,\n\t\t\taside:  firstBrief + preflightEvidence + preflightUnknown,\n",
   "\t\t\tformat: preflightHead + firstBrief + preflightKnown,\n\t\t\taside:  preflightEvidence + preflightUnknown,\n",
   "TestPF1i_FirstPromptCarriesTheBrief")
+# The gates clause (what can hide a test's result) ends the gates line of the
+# preflight note and the gates sentence of the done note.
+m("TB-1 the preflight gates line is sent without its clause", R,
+  "\t\"checks to run before done: {gates}\" + gatesCaveat\n", "\t\"checks to run before done: {gates}\"\n",
+  "TestNHR1_TheGatesLineEndsWithTheClause")
+m("TB-1 the done note's gates sentence is sent without its clause", R,
+  "\t\t\t\tgatesCaveat + \".\",\n", "\t\t\t\t\".\",\n",
+  "TestNHR1_TheDoneNoteEndsItsGatesSentenceWithTheClause")
 
 # The router: a note with nothing for the model prints its aside alone as a
 # flag; a note's or a flag's aside follows its text in the person's line.

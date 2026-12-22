@@ -57,10 +57,15 @@ func TestLearnReplay_ReportsFromSyntheticTranscripts(t *testing.T) {
 	if err := cmdLearnReplay(nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"act_failure", "1 candidates pass the gate", "tool run widgets in the whole repository failed with", "base rate:"} {
+	for _, want := range []string{"act_failure", "1 candidates pass the gate", "<*> run <*> in the whole repository failed with", "base rate:"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in\n%s", want, out.String())
 		}
+	}
+	// The command's own words that no list knows are masked: the report
+	// prints no word the person typed but the runner's.
+	if strings.Contains(out.String(), "widgets") {
+		t.Errorf("the report prints a typed word:\n%s", out.String())
 	}
 }
 
@@ -106,6 +111,63 @@ func TestLearnReplay_LabelRefusedInAnAgentSession(t *testing.T) {
 	}
 	if err := cmdLearnReplay(nil, &bytes.Buffer{}); err != nil {
 		t.Errorf("the plain report is refused: %v", err)
+	}
+}
+
+// TestLR1a_TheScoreCommandIsPasteableForAnyLabelFileName holds the one line a
+// person copies out of a --label run: it must name the file as a shell reads
+// it, so a name with a space or an apostrophe is quoted, and a plain name is
+// left bare. The line above it only reports what was written, so it names the
+// file as given. Each expectation is built by hand, not by the quoting
+// function the command calls.
+func TestLR1a_TheScoreCommandIsPasteableForAnyLabelFileName(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dir  string // joined under a fresh temp dir; empty means the working directory
+		file string
+		want func(path string) string // the name as the pasted line must hold it
+	}{
+		{"a space in the directory", "my labels", "labels.ndjson", func(p string) string { return "'" + p + "'" }},
+		{"an apostrophe in the directory", "it's", "labels.ndjson", func(p string) string { return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'" }},
+		{"a plain name in the working directory", "", "labels.ndjson", func(p string) string { return p }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			replayHome(t)
+			base := t.TempDir()
+			file := tc.file
+			if tc.dir != "" {
+				file = filepath.Join(base, tc.dir, tc.file)
+				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				t.Chdir(base)
+			}
+			var out bytes.Buffer
+			if err := cmdLearnReplay([]string{"--label", file}, &out); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(file); err != nil {
+				t.Fatalf("the label file was not written: %v", err)
+			}
+			lines := strings.Split(out.String(), "\n")
+			wantScore := "  rashomon learn replay --score " + tc.want(file)
+			var gotScore, gotWrote string
+			for _, l := range lines {
+				switch {
+				case strings.HasPrefix(l, "  rashomon learn replay --score "):
+					gotScore = l
+				case strings.HasPrefix(l, "wrote "):
+					gotWrote = l
+				}
+			}
+			if gotScore != wantScore {
+				t.Errorf("score line = %q, want %q", gotScore, wantScore)
+			}
+			if !strings.HasSuffix(gotWrote, " rows to "+file) {
+				t.Errorf("wrote line = %q, want it to end with the name as given, %q", gotWrote, " rows to "+file)
+			}
+		})
 	}
 }
 

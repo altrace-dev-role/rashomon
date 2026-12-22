@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/settings"
@@ -74,7 +75,10 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 	if err := writeLabelFile(o.label, rows); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "wrote %d rows to %s\nfill in each \"mark\" with yes or no, then run\n  rashomon learn replay --score %s\n", len(rows), o.label, o.label)
+	// The second line is a command the person pastes into a shell, so the
+	// name is quoted as a shell reads it; the first is only a report of what
+	// was written and names the file as given.
+	_, err = fmt.Fprintf(stdout, "wrote %d rows to %s\nfill in each \"mark\" with yes or no, then run\n  rashomon learn replay --score %s\n", len(rows), o.label, install.ShellQuote(o.label))
 	return err
 }
 

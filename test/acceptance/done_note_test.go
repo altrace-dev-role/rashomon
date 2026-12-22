@@ -18,6 +18,10 @@ import (
 const doneNote = "rashomon record: the previous turn ended with a claim of completion that the record does not back " +
 	"(no passing test or build run after its last edit, or something the task file expects is missing)."
 
+// gatesCaveat is the clause that ends every gates line a note lists, as it
+// prints: what can hide a test's result, named for no runner and no language.
+const gatesCaveat = "; a pipe without pipefail, a later command in the same call, or another way of running the same tests can hide the result"
+
 // flaggedStop is a turn that ran a green test and then edited two files, and
 // a Stop whose final message claims the tests pass: the done flag fires.
 func (e *env) flaggedStop(t *testing.T) {
@@ -213,7 +217,7 @@ func TestDONE1f_TheNoteOutranksButDoesNotConsumeThePreflight(t *testing.T) {
 	e.ruleProject()
 	e.flaggedStop(t)
 	res, out := e.prompt(e.cwd, "fix the nil check in "+pf1bPath, "prompt-2")
-	if want := doneNote + " Checks to run before done: 'go test' (inferred)."; res.exitCode != 0 || out.HookSpecificOutput.AdditionalContext != want {
+	if want := doneNote + " Checks to run before done: 'go test' (inferred)" + gatesCaveat + "."; res.exitCode != 0 || out.HookSpecificOutput.AdditionalContext != want {
 		t.Fatalf("prompt-2: additionalContext = %q (exit %d), want the done note alone, naming the inferred gate", out.HookSpecificOutput.AdditionalContext, res.exitCode)
 	}
 	_, out = e.prompt(e.cwd, "fix the nil check in "+pf1bPath, "prompt-3")

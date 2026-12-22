@@ -212,17 +212,179 @@ func TestInstall_AFailedCopyLeavesNothingStaged(t *testing.T) {
 	}
 }
 
+// The rashomon that the installer places, as stand-ins that print a usage
+// screen. install.sh runs the one it placed, once, with --help, and offers
+// `rashomon demo` only when a row of that text is the verb: indented, the
+// program's name, then `demo` ending the row or followed by a space. They
+// print with the printf builtin, so they run on the wget-only PATH too, whose
+// tool list is fixed. helpWithoutDemo says "demo" in a sentence on purpose:
+// a detector that looked for the word anywhere would offer a command the
+// binary does not have.
+const (
+	helpWithDemo = `#!/bin/sh
+printf '%s\n' 'usage: rashomon <command>' \
+  '  rashomon watch               install the recorders' \
+  '  rashomon demo [--full]       play a short example session in a scratch' \
+  '                               directory and show the catch it makes' \
+  '  rashomon report              read a session back'
+`
+	// Go's flag package prints usage to stderr and exits 2. The answer is read
+	// from the text, not from the status.
+	helpWithDemoOnStderr = `#!/bin/sh
+printf '%s\n' 'usage: rashomon <command>' \
+  '  rashomon demo [--full]       play a short example session in a scratch' >&2
+exit 2
+`
+	helpWithoutDemo = `#!/bin/sh
+printf '%s\n' 'usage: rashomon <command>' \
+  '  rashomon watch               install the recorders' \
+  '  rashomon status              what is recorded, not a demo' \
+  '  rashomon report              read a session back'
+`
+	// A binary that will not run (the wrong architecture, a block by the
+	// system) prints nothing and exits non-zero.
+	helpNothingExit1 = "#!/bin/sh\nexit 1\n"
+)
+
+// TestInstall_AReleaseWithDemoOffersIt: when the rashomon the installer placed
+// lists `rashomon demo` in its own usage text, both of the installer's closing
+// lists offer it, once, ahead of `rashomon watch`: the short list used when the
+// install directory is on PATH, and the longer one that spells the binary's
+// full path when it is not. The offer is read from the text whatever the status
+// and whichever stream the usage went to. Break: never offer it, or offer it
+// after watch.
+func TestInstall_AReleaseWithDemoOffersIt(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" || runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		t.Skip("install.sh installs on macOS and Linux, amd64 and arm64")
+	}
+	for _, c := range []struct{ name, body string }{
+		{"usage on stdout", helpWithDemo},
+		{"usage on stderr, exit 2", helpWithDemoOnStderr},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			on, off := installersWithRashomon(t, "0.0.5", c.body)
+			for _, r := range []struct {
+				list string
+				run  installRun
+			}{{"install directory on PATH", on}, {"install directory off PATH", off}} {
+				verbs := nextVerbs(r.run.out)
+				demo, watch := slices.Index(verbs, "demo"), slices.Index(verbs, "watch")
+				switch {
+				case demo < 0:
+					t.Errorf("%s: the installer does not offer rashomon demo:\n%s", r.list, r.run.out)
+				case watch < 0 || demo > watch:
+					t.Errorf("%s: rashomon demo is not offered ahead of rashomon watch (commands %v):\n%s",
+						r.list, verbs, r.run.out)
+				case slices.Index(verbs[demo+1:], "demo") >= 0:
+					t.Errorf("%s: rashomon demo is offered twice (commands %v):\n%s", r.list, verbs, r.run.out)
+				}
+			}
+		})
+	}
+}
+
+// TestInstall_AnOlderReleaseWithoutDemoOffersNothing: RASHOMON_VERSION can name
+// a release from before `rashomon demo`, and the install.sh everyone fetches is
+// the one on main, so it must not print a command the binary it placed does not
+// have. A usage text with no demo row, and a binary that prints nothing and
+// exits 1, both leave the lists as they were and the install succeeds. Break:
+// offer demo always, or let the check's failure stop the install.
+func TestInstall_AnOlderReleaseWithoutDemoOffersNothing(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" || runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		t.Skip("install.sh installs on macOS and Linux, amd64 and arm64")
+	}
+	for _, c := range []struct{ name, body string }{
+		{"usage lists no demo", helpWithoutDemo},
+		{"binary prints nothing and exits 1", helpNothingExit1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			on, off := installersWithRashomon(t, "0.0.6", c.body)
+			for _, r := range []struct {
+				list string
+				run  installRun
+			}{{"install directory on PATH", on}, {"install directory off PATH", off}} {
+				verbs := nextVerbs(r.run.out)
+				if slices.Contains(verbs, "demo") || strings.Contains(r.run.out, "rashomon demo") {
+					t.Errorf("%s: the installer offers rashomon demo although the binary has no such command:\n%s",
+						r.list, r.run.out)
+				}
+				if !slices.Contains(verbs, "watch") {
+					t.Errorf("%s: the closing list lost rashomon watch (commands %v):\n%s", r.list, verbs, r.run.out)
+				}
+			}
+		})
+	}
+}
+
+// installersWithRashomon installs, twice, a release whose rashomon is the
+// script body: once with the install directory on PATH, which ends in the short
+// list of commands, and once with it off PATH, which ends in the longer list
+// that spells the binary's full path. Both installs must succeed and leave
+// rashomon alone in the install directory, so the --help run wrote nothing
+// there. It returns the two runs.
+func installersWithRashomon(t *testing.T, version, body string) (onPath, offPath installRun) {
+	t.Helper()
+	release, _, _ := installReleaseWith(t, version, map[string]int64{"rashomon": 0o755},
+		map[string]string{"rashomon": body})
+	shims := t.TempDir()
+	writeShim(t, shims, "curl", curlShim)
+	rest := shims + string(os.PathListSeparator) + os.Getenv("PATH")
+
+	dir := filepath.Join(t.TempDir(), "bin")
+	onPath, err := installerInto(t, release, version, dir+string(os.PathListSeparator)+rest, dir)
+	if err != nil {
+		t.Fatalf("install.sh failed with its directory on PATH: %v\n%s", err, onPath.out)
+	}
+	offPath = runInstaller(t, release, version, rest)
+	for _, run := range []installRun{onPath, offPath} {
+		if !slices.Equal(run.placed, []string{"rashomon"}) {
+			t.Errorf("install dir holds %v, want only rashomon:\n%s", run.placed, run.out)
+		}
+	}
+	return onPath, offPath
+}
+
+// nextVerbs lists, in order, the verb of every line of the installer's output
+// that is a rashomon command: indented four spaces, with the program as its
+// first word, as a bare name or as a full path, quoted or not. A comment under
+// a command is indented further, and a line about anything else (claude, the
+// PATH lines) does not name the program.
+func nextVerbs(out string) []string {
+	var verbs []string
+	for _, l := range strings.Split(out, "\n") {
+		if !strings.HasPrefix(l, "    ") || strings.HasPrefix(l, "     ") {
+			continue
+		}
+		if f := strings.Fields(l); len(f) >= 2 && path.Base(strings.Trim(f[0], `"`)) == "rashomon" {
+			verbs = append(verbs, f[1])
+		}
+	}
+	return verbs
+}
+
 // installRelease writes a release of version for this machine into a new
 // directory: the CLI's archive holding members (name to file mode), a proxy
 // archive the installer must never ask for, and checksums.txt naming both.
 func installRelease(t *testing.T, version string, members map[string]int64) (release, cli, proxy string) {
+	t.Helper()
+	return installReleaseWith(t, version, members, nil)
+}
+
+// installReleaseWith is installRelease with the CLI archive's members given
+// bodies of their own, by member name; a member with no entry holds the
+// default script, which prints nothing and exits 0.
+func installReleaseWith(t *testing.T, version string, members map[string]int64, bodies map[string]string) (release, cli, proxy string) {
 	t.Helper()
 	release = t.TempDir()
 	cli = fmt.Sprintf("rashomon_%s_%s_%s.tar.gz", version, runtime.GOOS, runtime.GOARCH)
 	proxy = fmt.Sprintf("altrace_%s_%s_%s.tar.gz", version, runtime.GOOS, runtime.GOARCH)
 	var sums strings.Builder
 	for name, files := range map[string]map[string]int64{cli: members, proxy: {"altrace": 0o755}} {
-		sum := writeArchive(t, filepath.Join(release, name), files)
+		var own map[string]string
+		if name == cli {
+			own = bodies
+		}
+		sum := writeArchiveBodies(t, filepath.Join(release, name), files, own)
 		fmt.Fprintf(&sums, "%s  %s\n", sum, name)
 	}
 	if err := os.WriteFile(filepath.Join(release, "checksums.txt"), []byte(sums.String()), 0o600); err != nil {
@@ -332,8 +494,14 @@ func runInstaller(t *testing.T, release, version, pathEnv string) installRun {
 // empty version leaves RASHOMON_VERSION unset, the path a stranger takes.
 func installer(t *testing.T, release, version, pathEnv string) (installRun, error) {
 	t.Helper()
+	return installerInto(t, release, version, pathEnv, filepath.Join(t.TempDir(), "bin"))
+}
+
+// installerInto is installer with the install directory chosen by the caller,
+// for a test that must put that directory on PATH before the run.
+func installerInto(t *testing.T, release, version, pathEnv, installDir string) (installRun, error) {
+	t.Helper()
 	log := filepath.Join(t.TempDir(), "requests.log")
-	installDir := filepath.Join(t.TempDir(), "bin")
 
 	cmd := exec.Command("sh", filepath.Join(moduleRoot, "install.sh"))
 	cmd.Env = append(os.Environ(),
@@ -426,14 +594,24 @@ func writeShim(t *testing.T, dir, name, body string) {
 // release's checksums.txt lists it.
 func writeArchive(t *testing.T, dest string, members map[string]int64) string {
 	t.Helper()
+	return writeArchiveBodies(t, dest, members, nil)
+}
+
+// writeArchiveBodies is writeArchive with a body of its own for each member
+// that bodies names. A member it does not name holds the default script.
+func writeArchiveBodies(t *testing.T, dest string, members map[string]int64, bodies map[string]string) string {
+	t.Helper()
 	f, err := os.Create(dest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
-	body := []byte("#!/bin/sh\nexit 0\n")
 	for _, name := range slices.Sorted(maps.Keys(members)) {
+		body := []byte("#!/bin/sh\nexit 0\n")
+		if own, ok := bodies[name]; ok {
+			body = []byte(own)
+		}
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: members[name], Size: int64(len(body))}); err != nil {
 			t.Fatal(err)
 		}

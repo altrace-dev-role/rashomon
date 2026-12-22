@@ -124,10 +124,11 @@ m("CSL-1 a briefing whose key was delivered is given again", DC,
   "\t\tcase have.keys[p.key]:\n\t\t\tp.suppress(SuppressedByBudgetPattern)\n\t\tcase false:\n",
   "TestCSL1_TheBriefingIsDirectOutsideThePromptBudget")
 m("CSL-1 another compaction's briefing counts as given", G,
-  "\t\t\ttext(b, out[gkKey]) != key || text(b, out[gkAgent]) != agent {\n", "\t\t\ttext(b, out[gkAgent]) != agent {\n",
+  "\t\tif k := text(b, out[gkKey]); k != key && !slices.Contains(window, k) {\n",
+  "\t\tif k := text(b, out[gkKey]); false && k != key && !slices.Contains(window, k) {\n",
   "TestCSL1_GivenIsOneBriefingPerSessionAgentAndCompaction")
 m("CSL-1 a subagent's briefing counts as the main agent's", G,
-  "\t\t\ttext(b, out[gkKey]) != key || text(b, out[gkAgent]) != agent {\n", "\t\t\ttext(b, out[gkKey]) != key {\n",
+  "\t\t\ttext(b, out[gkAgent]) != agent {\n", "\t\t\tfalse && text(b, out[gkAgent]) != agent {\n",
   "TestCSL1_GivenIsOneBriefingPerSessionAgentAndCompaction")
 m("CSL-1 another pattern's line counts as given", G,
   " || text(b, out[gkPattern]) != string(pattern.ContinuityBriefing) ||\n",
@@ -142,9 +143,9 @@ m("CSL-1 an arm-off briefing is given again", G,
   " || false && text(b, out[gkSuppressedBy]) == string(steer.SuppressedByArmOff) {\n",
   "TestCSL1_GivenIsOneBriefingPerSessionAgentAndCompaction")
 m("CSL-1 the briefing at every start source", C,
-  "source != \"compact\" && source != \"resume\" || ", "false || ", "TestCSL1_NoBriefingWithoutABoundaryOrAQuote")
+  "source != \"compact\" && source != \"resume\" || ", "false || ", "TestCSL1_NoBriefingWithoutAKeptRecordOrAQuote")
 m("CSL-1 a briefing given twice for one compaction", C,
-  "\treturn b, !directive.Given(lines, b.UUID, \"\")\n", "\t_ = lines\n\treturn b, true\n",
+  "\treturn b, !directive.GivenIn(lines, b.UUID, window, \"\")\n", "\t_ = lines\n\treturn b, true\n",
   "TestCSL1_OneBriefingPerCompaction|TestCSL1_AResumeArmsOnlyAnOwedBoundary")
 m("CSL-1 the briefing's mirror drops the lead", C,
   "\t\tout.SystemMessage = lead + \"\\n\" + out.SystemMessage\n", "", "TestCSL1_TheLeadOpensTheBriefingsMirror")

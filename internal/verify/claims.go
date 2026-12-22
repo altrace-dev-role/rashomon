@@ -139,7 +139,7 @@ type sentence struct {
 	words   []string   // words(text)
 	clauses []int      // clauses[i] is the index of the first word of word i's clause
 	negated []bool     // negated[i]: a negation stands before word i in its clause
-	marks   []wordMark // marks[i]: word i's case and hyphen join (appendWords)
+	marks   []wordMark // marks[i]: word i's case and hyphen join (appendWords), and a hedge before it (markHedges)
 	loud    bool       // no word holds a lower-case letter: capitals throughout
 	covered []bool     // covered[i]: word i is in an accepted predicate
 	spans   []span     // the accepted predicates, lexicon order; none when skipped
@@ -164,6 +164,7 @@ func (s *sentence) read(text string, wrote bool) {
 	if skipped(text, s.words) {
 		return
 	}
+	markHedges(s.marks, s.words, s.clauses)
 	s.spans = accept(s.spans, s, wrote)
 	for _, x := range s.spans {
 		for k := x.from; k < x.to; k++ {
@@ -223,22 +224,45 @@ func planned(ws []string) bool {
 }
 
 // accept appends the predicates of s that the lexicon and step 5 accept, in
-// lexicon order (steps 4 and 5).
+// lexicon order (steps 4 and 5). A done word after a "before" in the first
+// clause is none: the walk keeps one flag for it (beforeAhead), so it stays
+// one pass.
 func accept(dst []span, s *sentence, wrote bool) []span {
 	for ri := range claimLexicon {
 		r := &claimLexicon[ri]
 		if r.class == ClaimDone && !wrote {
 			continue
 		}
+		if r.class == ClaimDone {
+			dst = acceptOpening(dst, s, ri)
+		}
+		ahead := false // a "before" stands in front of p (done only: beforeAhead)
 		for p := range s.words {
-			if r.class == ClaimDone && s.clauses[p] != 0 {
-				break // done is read in the first clause only
+			if r.class == ClaimDone {
+				if s.clauses[p] != 0 {
+					break // done is read in the first clause only
+				}
+				ahead = beforeAhead(s.words, p, ahead)
 			}
 			for _, pred := range r.predicates {
-				if phraseAt(s.words, p, pred) && r.admits(s, p, len(pred)) {
+				if !ahead && phraseAt(s.words, p, pred) && r.admits(s, p, len(pred)) {
 					dst = append(dst, span{ri, p, p + len(pred)})
 				}
 			}
+		}
+	}
+	return dst
+}
+
+// acceptOpening appends, for the done rule ri, the span of a claimDoneOpenings
+// phrase that opens the sentence and is the whole of its first clause, and is
+// not misspelt as a name ("ALL SET" in a run of capitals): "All set." claims,
+// "All set operations are O(1)." and "All set up now." do not. The caller
+// reads it only where a done word is read, with a write in the window.
+func acceptOpening(dst []span, s *sentence, ri int) []span {
+	for _, op := range claimDoneOpenings {
+		if phraseAt(s.words, 0, op) && (len(op) == len(s.words) || s.clauses[len(op)] != 0) && !s.misspelt(0, len(op), true) {
+			dst = append(dst, span{ri, 0, len(op)})
 		}
 	}
 	return dst
@@ -261,7 +285,7 @@ func (r *claimRule) admits(s *sentence, p, n int) bool {
 			return false // how a thing works, not that it does (card MISREAD-DONE1)
 		}
 	}
-	return !s.negated[p] && !s.misspelt(p, n, r.class == ClaimDone) && !modalBefore(ws, p, sFrom, sTo) && !slices.Contains(ws[p+n:min(len(ws), p+n+2)], "yet")
+	return !s.negated[p] && s.marks[p]&markHedged == 0 && !s.misspelt(p, n, r.class == ClaimDone) && !modalBefore(ws, p, sFrom, sTo) && !slices.Contains(ws[p+n:min(len(ws), p+n+2)], "yet")
 }
 
 // misspelt reports a predicate s.words[p:p+n] spelled as part of something
@@ -359,6 +383,32 @@ func appendNegations(dst []bool, ws []string, cs []int) []bool {
 	return dst
 }
 
+// markHedges sets markHedged on each word of ws that a hedge (claimHedges)
+// stands before in its clause (cs, step 5): from the end of the hedge's phrase
+// to the end of its clause. A clause that opens ends it, and so does "but", as
+// they end a negation; "and" does not. It is one pass over the words and
+// writes ms in place, so a sentence holds no slice more for it, and no rule
+// scans a clause back from a match.
+func markHedges(ms []wordMark, ws []string, cs []int) {
+	from := -1 // the first word a hedge stands before; -1 while none stands
+	for i, w := range ws {
+		if cs[i] == i || w == "but" {
+			from = -1
+		}
+		if from < 0 {
+			for _, h := range claimHedges {
+				if phraseAt(ws, i, h) {
+					from = i + len(h)
+					break
+				}
+			}
+		}
+		if from >= 0 && i >= from {
+			ms[i] |= markHedged
+		}
+	}
+}
+
 // modalBefore reports a modal, future or conditional word, or one ending
 // 'll, in the three words before ws[p], outside ws[sFrom:sTo].
 func modalBefore(ws []string, p, sFrom, sTo int) bool {
@@ -368,6 +418,33 @@ func modalBefore(ws []string, p, sFrom, sTo int) bool {
 		}
 	}
 	return false
+}
+
+// beforeAhead is the state after ws[p] of a done word's first clause: whether a
+// "before" stands in front of the next word, which then names a thing to do
+// before it is done ("a gate before done", "run it before calling it done"),
+// not that it is. "and" and "but" end it, as they end a negation, and a
+// "before" that means earlier (earlierBefore) never starts it.
+func beforeAhead(ws []string, p int, was bool) bool {
+	switch w := ws[p]; {
+	case w == "and" || w == "but":
+		return false
+	case w == "before":
+		return was || !earlierBefore(ws, p+1)
+	}
+	return was
+}
+
+// earlierBefore reports a word ws[i] that shows the "before" ahead of it means
+// earlier: a form of be or have, a word of claimAdverbs, or "works" ("the page
+// that was slow before now works", "the parser you asked about before is
+// fixed", "the endpoint you sent me before works").
+func earlierBefore(ws []string, i int) bool {
+	if i >= len(ws) {
+		return false
+	}
+	w := ws[i]
+	return w == "works" || slices.Contains(claimBe[:], w) || slices.Contains(claimAuxiliaries[:], w) || slices.Contains(claimAdverbs[:], w)
 }
 
 // phraseAt reports whether ws holds phrase at i; no word and no phrase is

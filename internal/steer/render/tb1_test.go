@@ -47,7 +47,7 @@ func TestTB1_AModelLineIsSentOnlyWhenItNamesSomething(t *testing.T) {
 		}, "spec rules that apply: 'r1' (trusted)"},
 		{"a gate", func(b *TaskPreflightBinding) {
 			b.Gates = slot.NewGateRefs([]slot.GateRef{{Words: "go test", Trust: slot.NewEnum(slot.EnumTrust, "builtin")}}, 0, 2)
-		}, "checks to run before done: 'go test' (builtin); 2 learned from earlier sessions"},
+		}, "checks to run before done: 'go test' (builtin); 2 learned from earlier sessions" + gatesCaveat},
 	} {
 		b := counts
 		c.set(&b)

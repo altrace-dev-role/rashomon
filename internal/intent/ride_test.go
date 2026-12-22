@@ -34,7 +34,7 @@ func TestLRN17r_ALessonRidesInsideTheNotesCap(t *testing.T) {
 	plain := plainNote(t, in, nil)
 
 	f, ok, rode := intent.FindingRiding(in, intent.Delivered{}, nil, 3, nil, ride)
-	if !ok || !rode || f.Message.Text() != plain+line || f.Message.Template() != "task-preflight-lesson/v3" || f.Key != "note" || f.AfterSeq != 3 {
+	if !ok || !rode || f.Message.Text() != plain+line || f.Message.Template() != "task-preflight-lesson/v4" || f.Key != "note" || f.AfterSeq != 3 {
 		t.Errorf("ride: ok %v rode %v key %q template %q\n%s\nwant the note, then the lesson's line", ok, rode, f.Key, f.Message.Template(), f.Message.Text())
 	}
 
@@ -145,7 +145,7 @@ func TestLRN17r_TheUnknownsLineGoesFirst(t *testing.T) {
 	}
 	f, ok, rode := intent.FindingRiding(in, intent.Delivered{}, nil, 0, nil, ride)
 	want := plain + line
-	if !ok || !rode || f.Message.Text() != want || f.Message.Aside() != "" || f.Message.Template() != "task-preflight-lesson-known/v3" {
+	if !ok || !rode || f.Message.Text() != want || f.Message.Aside() != "" || f.Message.Template() != "task-preflight-lesson-known/v4" {
 		t.Errorf("ok %v rode %v template %q\n%s\naside %q\nwant\n%s", ok, rode, f.Message.Template(), f.Message.Text(), f.Message.Aside(), want)
 	}
 }

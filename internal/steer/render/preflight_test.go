@@ -35,8 +35,8 @@ func TestPF1r_PreflightRowsRenderUnderTheBriefingCheck(t *testing.T) {
 	if m.Text() != "" || m.Aside() != "unknown: no spec found" {
 		t.Errorf("later row with nothing listed = %q, aside %q; want no model text and the unknowns", m.Text(), m.Aside())
 	}
-	if m.Template() != "task-preflight/v3" {
-		t.Errorf("Template() = %q, want task-preflight/v3", m.Template())
+	if m.Template() != "task-preflight/v4" {
+		t.Errorf("Template() = %q, want task-preflight/v4", m.Template())
 	}
 
 	b := preflightNone()
@@ -68,8 +68,8 @@ func TestPF1r_PreflightRowsRenderUnderTheBriefingCheck(t *testing.T) {
 		lines[0] != "project files: 'CLAUDE.md'; manifests: 'go.mod'; directories with Go files: 3" {
 		t.Errorf("first row = %q, aside %q; want the later row's text and three aside lines, the first the project line", m.Text(), m.Aside())
 	}
-	if m.Template() != "task-preflight-first/v3" {
-		t.Errorf("Template() = %q, want task-preflight-first/v3", m.Template())
+	if m.Template() != "task-preflight-first/v4" {
+		t.Errorf("Template() = %q, want task-preflight-first/v4", m.Template())
 	}
 }
 

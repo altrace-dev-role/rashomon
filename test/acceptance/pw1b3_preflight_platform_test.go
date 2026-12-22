@@ -34,7 +34,7 @@ const pw1b3Line = "symbols named: 'CountRows' declared in 'a', direct callers 2 
 // pw1b3GateOnly is the note a prompt in pw1b3Files gets where no symbol is
 // proven: the inferred test command, and no path or symbol.
 const pw1b3GateOnly = "rashomon record: what the repository holds for this request; the request text is not kept.\n" +
-	"checks to run before done: 'go test' (inferred)"
+	"checks to run before done: 'go test' (inferred)" + gatesCaveat
 
 // TestPW1b3_APromptNamingASymbolGivesItsPackageAndDirectCallers: after a
 // sync, a prompt naming CountRows gives the model its package and its two

@@ -14,6 +14,9 @@
 #             --skip-checksum and no fallback path that installs unverified
 #             bytes. A tool whose product is "say what you actually observed"
 #             does not get to guess about its own payload.
+#   IT WILL   run the rashomon it placed once, with --help, to see whether that
+#             release has `rashomon demo`; that prints the usage text and
+#             writes nothing. Without the verb, no demo line is printed.
 #   IT WILL NOT use sudo, write outside the install directory, edit your shell
 #             profile, or touch your Claude Code configuration. Installing
 #             rashomon records nothing; only running `rashomon watch` yourself
@@ -183,8 +186,21 @@ case ":${PATH}:" in
   *)                    ON_PATH=no ;;
 esac
 
+# `rashomon demo` is offered only when the rashomon just placed lists the verb
+# in its own usage text. This script is the one on main, and RASHOMON_VERSION
+# can name an older release, so it must never print a command the installed
+# binary does not have. A binary that does not run (the wrong architecture, a
+# block by the system) or that exits non-zero prints no demo line, and the
+# install has still succeeded: the answer is read from the text alone.
+DEMO=no
+HELP=$("$INSTALL_DIR/rashomon" --help </dev/null 2>&1) || true
+if printf '%s\n' "$HELP" | grep -q -E '^ +rashomon demo( |$)'; then DEMO=yes; fi
+
 if [ "$ON_PATH" = yes ]; then
   say "Next:"
+  if [ "$DEMO" = yes ]; then
+    say "    rashomon demo           # see it catch a false claim; uses no tokens"
+  fi
   say "    rashomon watch          # install the recorders into your Claude Code settings"
   say "    claude                  # work normally"
   say "    rashomon report         # read the session back"
@@ -216,6 +232,11 @@ else
   esac
 
   say "Next:"
+  if [ "$DEMO" = yes ]; then
+    say "    ${RASHOMON_CMD} demo"
+    say "        # a short example where it catches a false claim; uses no tokens"
+    say ""
+  fi
   say "    ${RASHOMON_CMD} watch"
   say "        # installs the recorders into your Claude Code settings, if you say yes"
   say ""

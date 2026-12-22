@@ -79,7 +79,7 @@ func BenchmarkCompact(b *testing.B) {
 				{Kind: directive.KindCorrection, Said: "keep the release notes in the same commit", Line: 3, Restates: 2},
 				{Kind: directive.KindDirective, Said: "every row card names its killer test", Line: 4},
 				{Kind: directive.KindDirective, Said: "the slot carries named tests and rows only", Line: 5},
-			}, Boundary: boundary, Found: found}, nil
+			}, Boundary: boundary, Found: found, Cut: boundary}, nil
 		}
 		defer func() { readAt = was }()
 		st, err := store.Open(root)

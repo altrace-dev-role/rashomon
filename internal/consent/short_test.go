@@ -40,10 +40,13 @@ func renderShort(t *testing.T, in ScreenInput) string {
 // TestCSH1_TheShortScreenFitsOneTerminal (CONSENT-SHORT1): the screen a yes
 // is asked under is one default terminal, 24 rows of at most 80 columns,
 // for a 40-character home with and without the CHANGED SINCE line, and
-// stays within 80 columns with paths long enough to need cutting. On main
-// it is the five sections, 146 lines (B260). Break: let a paragraph or a
-// command join the screen past the ceiling, or raise MaxShortLines, and this
-// fails.
+// stays within 80 columns with paths long enough to need cutting. The rows
+// are counted from the screen's first to its command table's last, ahead of
+// the update block an older consent is shown after it
+// (TestCSH1_AnOlderConsentIsShownWhatChanged...). On main it is the five
+// sections, 146 lines (B260). Break: let a paragraph
+// or a command join the screen past the ceiling, or raise MaxShortLines, and
+// this fails.
 func TestCSH1_TheShortScreenFitsOneTerminal(t *testing.T) {
 	if MaxShortLines != 24 {
 		t.Errorf("MaxShortLines is %d; the ceiling is a default terminal's 24 rows", MaxShortLines)
@@ -56,8 +59,9 @@ func TestCSH1_TheShortScreenFitsOneTerminal(t *testing.T) {
 			in.Prior = prior
 			screen := renderShort(t, in)
 			lines := strings.Split(strings.TrimSuffix(screen, "\n"), "\n")
-			if len(lines) > MaxShortLines {
-				t.Errorf("the screen is %d lines, past the ceiling of %d:\n%s", len(lines), MaxShortLines, screen)
+			rows, _ := splitShort(t, screen, prior)
+			if len(rows) > MaxShortLines {
+				t.Errorf("the screen is %d rows from its first, past the ceiling of %d:\n%s", len(rows), MaxShortLines, screen)
 			}
 			for i, l := range lines {
 				if n := utf8.RuneCountInString(l); n > Width {
