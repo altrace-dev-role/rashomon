@@ -118,7 +118,7 @@ var tablePins = map[int]string{
 	24: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the tables are unchanged
 	25: "59f59dd1387792d19b1b69f4e5ad785bb7ca478418f7a94baf1d307aa793df3a", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit), marks go and cargo per-unit on their rows (table.perUnit), reads an empty_run beside a failed exit as a failure unless the exit is the runner's own no-test exit (table.noTestExit: pytest's and unittest's 5), and adds the unittest and node rows, with the ran lines a row may have, to the tables
 	26: "59f59dd1387792d19b1b69f4e5ad785bb7ca478418f7a94baf1d307aa793df3a", // shape.RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the tables are unchanged
-	27: "50c004d1167a6271c8756d93652e5a763bebd6fb0d15156cf50e00d19436b992", // shape.RulesVersion 27 adds Maven's row to the tables (mvn, also launched as mvnw), with the alias a row may have and the tally lines it reads a count by, and Gradle's row (gradle, also launched as gradlew), read by its test task's own line; a row may name the line that ends a good run (ends: BUILD SUCCESS, BUILD SUCCESSFUL in), and its results then read only where that line stands after the last of them, and may have fail lines that are its own only where the output is the run's own (directFail: BUILD FAILURE, a failed goal, BUILD FAILED in); a signature holds only lines a test run prints, and Maven's class-line fail forms end at the total's Skipped count
+	27: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 27 adds Maven's row to the tables (mvn, also launched as mvnw), with the alias a row may have and the tally lines it reads a count by, and Gradle's row (gradle, also launched as gradlew), read by its test task's own line; a row may name the line that ends a good run (ends: BUILD SUCCESS, BUILD SUCCESSFUL in), and its results then read only where that line stands after the last of them, and may have fail lines that are its own only where the output is the run's own (directFail: BUILD FAILURE, a failed goal, BUILD FAILED in); a signature holds only lines a test run prints, and Maven's class-line fail forms end at the total's Skipped count; a row may name lines that leave its run unproven wherever they stand (unproven: Gradle's unit test task of an Android variant), and a directFail line in a script's or a delegate's output leaves its row's pass and empty run unproven in the same way
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -284,8 +284,9 @@ func tableDigest() string {
 			}
 			fmt.Fprint(h, "\x01")
 		}
-		// The fail lines a run's own output has and a script's has not, and the
-		// line that ends a good run, join a row's bytes the same way.
+		// The fail lines a run's own output has and a script's has not, the line
+		// that ends a good run and the lines that leave a run unproven join a
+		// row's bytes the same way.
 		if len(row.directFail) > 0 {
 			fmt.Fprint(h, "direct_fail\x00")
 			for _, pattern := range row.directFail {
@@ -296,6 +297,13 @@ func tableDigest() string {
 		if len(row.ends) > 0 {
 			fmt.Fprint(h, "ends\x00")
 			for _, pattern := range row.ends {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
+		if len(row.unproven) > 0 {
+			fmt.Fprint(h, "unproven\x00")
+			for _, pattern := range row.unproven {
 				fmt.Fprintf(h, "%s\x00", pattern.String())
 			}
 			fmt.Fprint(h, "\x01")

@@ -29,16 +29,20 @@ func endSlot(program string) int {
 // count only where its end line stands after its last result line, so a run
 // that printed a result and was then cut, or went on to another unit, is no
 // pass. Each row has its own place: a script that runs one runner and then
-// another must not let the second's end line close the first's run.
+// another must not let the second's end line close the first's run. A row that
+// printed a line that leaves its run unproven ("unproven": a failure line of a
+// script's output, a task that hides a pass) is marked once, wherever the line
+// stands, and then closes nothing.
 type endTrack [maxEnded]struct {
 	program     string
 	result, end int
 	pass, empty bool
+	unproven    bool
 }
 
-// note records one line of the row in slot: result is "pass", "empty" or
-// "ended", and n the line's number. A slot past the track records nothing, so
-// that row never reads a pass: it fails closed.
+// note records one line of the row in slot: result is "pass", "empty",
+// "unproven" or "ended", and n the line's number. A slot past the track
+// records nothing, so that row never reads a pass: it fails closed.
 func (t *endTrack) note(slot int, program, result string, n int) {
 	if slot >= len(t) {
 		return
@@ -50,6 +54,8 @@ func (t *endTrack) note(slot int, program, result string, n int) {
 		g.pass, g.result = true, n
 	case "empty":
 		g.empty, g.result = true, n
+	case "unproven":
+		g.unproven = true
 	default:
 		g.end = n
 	}
@@ -58,11 +64,12 @@ func (t *endTrack) note(slot int, program, result string, n int) {
 // closed names, for the pass lines and for the empty lines the track holds,
 // the first row (in table order) whose end line stands after its last result
 // line, and is "" where no row has one. A row whose end line is missing, or
-// stands before its last result line, says nothing of the run.
+// stands before its last result line, or that is marked unproven, says nothing
+// of the run.
 func (t *endTrack) closed() (pass, empty string) {
 	for i := range t {
 		g := &t[i]
-		if g.end <= g.result {
+		if g.unproven || g.end <= g.result {
 			continue
 		}
 		if g.pass {

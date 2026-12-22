@@ -86,6 +86,17 @@ type table struct {
 	// units that printed before the cut (endTrack). A row with none reads as it
 	// always has. The group is in the table's digest only on a row that has it.
 	ends []*regexp.Regexp
+	// unproven is lines that leave the row's pass and its empty run unproven on
+	// every route, wherever they stand, before or after the end line: Gradle's
+	// unit test task of an Android variant ("> Task :app:testDebugUnitTest
+	// NO-SOURCE"), after which the module prints the bare lifecycle line
+	// ("> Task :app:test"), a line that runs no test itself, so a module with no
+	// unit test at all prints what a pass prints. A line that fails stays a fail
+	// line: the failure lines are read before these. A directFail line of a
+	// script's or a delegate's output marks the row the same way (matchRow). The
+	// mark is the track's (endTrack.note). The group is in the table's digest only
+	// on a row that has it.
+	unproven []*regexp.Regexp
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -234,8 +245,12 @@ func tables() []table {
 			// every test is disabled prints what a run that passed does, so it reads as
 			// one, and UP-TO-DATE after a run with ignoreFailures = true was not probed.
 			// A task that was skipped (SKIPPED) or restored from the build cache
-			// (FROM-CACHE) is unread, as is one that only starts with test
-			// (testClasses, a variant's unit test task).
+			// (FROM-CACHE) is unread, as is testClasses. An Android module prints a
+			// line for each variant's unit test task ("> Task :app:testDebugUnitTest
+			// NO-SOURCE") and then the bare lifecycle line, which runs no test
+			// itself (from memory, not recorded), so one such line anywhere leaves
+			// the pass and the empty run unproven (unproven); a variant's own failure
+			// is still read by the count line and "There were failing tests.".
 			{program: "gradle", alias: "gradlew", perUnit: true,
 				empty: compile(`^> Task :(\S+:)?test NO-SOURCE$`),
 				pass:  compile(`^> Task :(\S+:)?test( UP-TO-DATE)?$`),
@@ -243,6 +258,7 @@ func tables() []table {
 					`^> There were failing tests\.`),
 				directFail: compile(`^BUILD FAILED in (\d+[a-z]+ ?)+$`),
 				ends:       compile(`^BUILD SUCCESSFUL in (\d+[a-z]+ ?)+$`),
+				unproven:   compile(`^> Task :(\S+:)?test[A-Z]\w*UnitTest( [A-Z-]+)?$`),
 				sig: compile(`^> Task :(\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`,
 					`^\d+ tests? completed, [1-9]\d* failed(, \d+ skipped)?$`, `^> There were failing tests\. See the report at: \S+$`)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
