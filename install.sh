@@ -199,7 +199,7 @@ if printf '%s\n' "$HELP" | grep -q -E '^ +rashomon demo( |$)'; then DEMO=yes; fi
 if [ "$ON_PATH" = yes ]; then
   say "Next:"
   if [ "$DEMO" = yes ]; then
-    say "    rashomon demo           # see a catch in a recorded session; no tokens"
+    say "    rashomon demo           # see it catch a false claim; uses no tokens"
   fi
   say "    rashomon watch          # install the recorders into your Claude Code settings"
   say "    claude                  # work normally"
@@ -234,7 +234,7 @@ else
   say "Next:"
   if [ "$DEMO" = yes ]; then
     say "    ${RASHOMON_CMD} demo"
-    say "        # replays a recorded session and shows a catch; uses no tokens"
+    say "        # a recorded session where it catches a false claim; uses no tokens"
     say ""
   fi
   say "    ${RASHOMON_CMD} watch"

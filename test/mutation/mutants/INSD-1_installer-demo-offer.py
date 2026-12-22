@@ -28,13 +28,13 @@ m('INSD-1 a help run that exits non-zero stops the install', 'install.sh',
 m('INSD-1 the short list offers demo after watch', 'install.sh',
   '  say "Next:"\n'
   '  if [ "$DEMO" = yes ]; then\n'
-  '    say "    rashomon demo           # see a catch in a recorded session; no tokens"\n'
+  '    say "    rashomon demo           # see it catch a false claim; uses no tokens"\n'
   '  fi\n'
   '  say "    rashomon watch          # install the recorders into your Claude Code settings"\n',
   '  say "Next:"\n'
   '  say "    rashomon watch          # install the recorders into your Claude Code settings"\n'
   '  if [ "$DEMO" = yes ]; then\n'
-  '    say "    rashomon demo           # see a catch in a recorded session; no tokens"\n'
+  '    say "    rashomon demo           # see it catch a false claim; uses no tokens"\n'
   '  fi\n',
   'TestInstall_AReleaseWithDemoOffersIt')
 
@@ -43,7 +43,7 @@ m('INSD-1 the short list offers demo after watch', 'install.sh',
 m('INSD-1 the long list leaves demo out', 'install.sh',
   '  if [ "$DEMO" = yes ]; then\n'
   '    say "    ${RASHOMON_CMD} demo"\n'
-  '    say "        # replays a recorded session and shows a catch; uses no tokens"\n'
+  '    say "        # a recorded session where it catches a false claim; uses no tokens"\n'
   '    say ""\n'
   '  fi\n',
   '', 'TestInstall_AReleaseWithDemoOffersIt')
