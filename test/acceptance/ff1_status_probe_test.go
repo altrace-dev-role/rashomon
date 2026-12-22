@@ -58,6 +58,10 @@ func TestFF1_APrintedFailureIsTheRunsOutcome(t *testing.T) {
 			"cc -o calc calc.c\n./calc_test\nFAIL: add(2, 2) = 5, want 4\nmake: *** [check] Error 1\nEXIT: 2\n", "make failed in this turn (call 1)"},
 		{"make integration > /tmp/integ.log 2>&1; echo \"EXIT=$?\"; tail -30 /tmp/integ.log",
 			"EXIT=2\n./integration_test\nFAIL: store round trip\nmake: *** [integration] Error 1\n", "make failed in this turn (call 1)"},
+		// A non-zero printed after || is the run's own or its guard's, and the
+		// run did not pass either way, so it is read where a 0 would not be.
+		{`! [ -d build ] || make check 2>&1; echo "EXIT: $?"`,
+			"make: *** [check] Error 1\nEXIT: 2\n", "make failed in this turn (call 1)"},
 	} {
 		t.Run(tc.cmd, func(t *testing.T) {
 			s := newTBSession(t)
@@ -94,7 +98,11 @@ func TestFF1_APrintedFailureIsTheRunsOutcome(t *testing.T) {
 // and the masked sentence stands, part 2 of the end line on the line under
 // the done flag: make's masked run leaves the false claim on no pass (card
 // ENDLINE1). Break: read a status the probe did not prove, and the sentence
-// goes; drop the flag, and the line does not open with it.
+// goes; drop the flag, and the line does not open with it. The last two rows
+// print a 0 that a skipped run leaves as well: the first skips make where
+// build is absent, the guard's ! making it 0 and || reading that as a pass;
+// the second skips make where grep finds no match, and the array then holds
+// the first stage of the guard's pipe, git's 0, in the place make's would be.
 func TestFF1_NoProvenStatusLeavesTheRunMasked(t *testing.T) {
 	for _, tc := range []struct{ name, cmd, out string }{
 		{"output cut off before the echo", "make check 2>&1; echo \"EXIT: $?\"",
@@ -108,6 +116,10 @@ func TestFF1_NoProvenStatusLeavesTheRunMasked(t *testing.T) {
 			"./integration_test\nEXIT=2\nmake: *** [integration] Error 1\nEXIT=0\n"},
 		{"single quotes print the words, not the status", "make check 2>&1; echo 'EXIT: $?'",
 			"make: *** [check] Error 1\nEXIT: 2\nEXIT: $?\n"},
+		{"a 0 after a negated guard and ||, the run skipped when the guard is open",
+			`! [ -d build ] || make check; echo "EXIT: $?"`, "EXIT: 0\n"},
+		{"a 0 through the array after a piped guard, the run skipped when the guard fails",
+			`git diff --name-only | grep -q '\.md$' && make check 2>&1 | tail -5; echo "EXIT: ${PIPESTATUS[0]}"`, "EXIT: 0\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTBSession(t)

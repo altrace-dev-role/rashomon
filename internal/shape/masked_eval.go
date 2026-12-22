@@ -112,6 +112,11 @@ type evalState struct {
 	// exited: an exit, or errexit, ended the line (or its subshell). lost:
 	// the run cannot go on, a status it branches on not being known.
 	exited, lost bool
+	// either: the status is the last command's, which may have failed: a
+	// choice the path walk (runsAround) makes where the status is first read
+	// (settle). Only that walk sets it, and a command that the next one
+	// overwrites is never read, so it never costs a choice.
+	either bool
 }
 
 func (st *evalState) copy() *evalState {
@@ -130,6 +135,14 @@ type evaluator struct {
 	fail   bool
 	zsh    bool // errexit never fires, as in zsh under Claude Code's wrapper
 	ran    bool
+
+	// choose, vec and used belong to the path walk (runsAround), which lets a
+	// command that may fail fail: vec is the choices it was given, in the
+	// order the walk reads them (a read past its end is 0, success), and used
+	// is how many it read (settle).
+	choose bool
+	vec    []bool
+	used   int
 }
 
 // runShells runs the line with runner group g failing and then passing, as
@@ -181,6 +194,7 @@ func (ev *evaluator) list(st *evalState, l list, noErr bool) {
 			// Its status is no one's: the line goes on with 0.
 			ev.andOr(st.copy(), it.ao, true)
 			st.status = 0
+			st.either = false
 			continue
 		}
 		ev.andOr(st, it.ao, noErr)
@@ -190,6 +204,7 @@ func (ev *evaluator) list(st *evalState, l list, noErr bool) {
 func (ev *evaluator) andOr(st *evalState, ao andOr, noErr bool) {
 	for k, pl := range ao.pipes {
 		if k > 0 {
+			ev.settle(st)
 			if st.status < 0 {
 				st.lost = true
 				return
@@ -204,6 +219,9 @@ func (ev *evaluator) andOr(st *evalState, ao andOr, noErr bool) {
 		ev.pipeline(st, pl, ignored)
 		if st.exited || st.lost {
 			return
+		}
+		if st.errexit && !ignored && !ev.zsh {
+			ev.settle(st)
 		}
 		if st.errexit && !ignored && !ev.zsh && st.status != 0 {
 			if st.status < 0 {
@@ -233,6 +251,10 @@ func (ev *evaluator) pipeline(st *evalState, pl pipeline, noErr bool) {
 				st.lost = true
 				return
 			}
+			if st.pipefail || n == len(pl.stages)-1 {
+				// Only a stage whose status the pipeline reads is a choice.
+				ev.settle(sub)
+			}
 			statuses[n] = sub.status
 		}
 		s := statuses[len(statuses)-1]
@@ -250,6 +272,10 @@ func (ev *evaluator) pipeline(st *evalState, pl pipeline, noErr bool) {
 			}
 		}
 		st.status = s
+		st.either = false
+	}
+	if pl.neg {
+		ev.settle(st)
 	}
 	if pl.neg && st.status >= 0 {
 		if st.status == 0 {
@@ -264,6 +290,10 @@ func (ev *evaluator) command(st *evalState, c command, noErr bool) {
 	switch c := c.(type) {
 	case *simple:
 		ev.simple(st, c)
+		// A command the line runs that may fail leaves a status the path walk
+		// may take as failed: any but a recognised runner, an assignment, a
+		// set, an exit, a true or a false, whose status the run knows.
+		st.either = ev.choose && (c.op == opOther || c.op == opCd)
 	case *subshell:
 		sub := st.copy()
 		ev.list(sub, c.body, noErr)
@@ -271,6 +301,7 @@ func (ev *evaluator) command(st *evalState, c command, noErr bool) {
 			st.lost = true
 			return
 		}
+		st.either = sub.either
 		st.status = sub.status
 	case *group:
 		ev.list(st, c.body, noErr)
@@ -280,6 +311,7 @@ func (ev *evaluator) command(st *evalState, c command, noErr bool) {
 			if st.exited || st.lost {
 				return
 			}
+			ev.settle(st)
 			if st.status < 0 {
 				st.lost = true
 				return
@@ -300,6 +332,7 @@ func (ev *evaluator) command(st *evalState, c command, noErr bool) {
 			return
 		}
 		st.status = 0
+		st.either = false
 	}
 }
 
@@ -353,6 +386,7 @@ func (ev *evaluator) value(st *evalState, v value) int {
 	case valLiteral:
 		return v.n
 	case valStatus:
+		ev.settle(st)
 		return st.status
 	case valVar:
 		if n, ok := st.vars[v.name]; ok {

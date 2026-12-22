@@ -4,9 +4,11 @@
 # found at its front keys its runner's row, as before. Each break drops one
 # condition; the comment names the row that kills it. Every replacement
 # builds: each local a row stops reading is still read, and a named result
-# is never an unused local. The program condition has no row: no gateout
-# table names Maven or Gradle, so runnerProgram is "" for them either way
-# (an equivalent mutant until the no-test card adds those rows).
+# is never an unused local. The program condition is read through Maven's
+# and Gradle's rows: runnerProgram is mvn or gradle for a line found at its
+# front and none for one read whole, or a wrapper's output that row read
+# would bind a declared mvn verify or gradle build (readBy; TestJT2h_ is
+# Maven's row, TestJT2i_ Gradle's).
 D = "internal/verify/declared.go"
 B = "internal/shape/buildtool.go"
 R = "internal/shape/runner.go"
@@ -19,6 +21,10 @@ m("JT-2 no line keys its runner", D,  # declared mvn test, run mvn clean verify:
 m("JT-2 an alias is judged by its gate's argv", D,  # an alias is judged on its own line
   "\t\t\t\tif !shape.ReadWhole(gateLine(argv)) {\n", "\t\t\t\tif !shape.ReadWhole(gateLine(d.Gate.Argv)) {\n",
   "TestJT2f_")
+m("JT-2 a line read whole names its program", D,  # declared mvn verify, a wrapper read by mvn: not bound
+  "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n\t\t\t\t}\n",
+  "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t}\n\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n",
+  "TestJT2a_|TestJT2h_|TestJT2i_")
 m("JT-2 a line's own words do not bind it", D,  # declared mvn verify, run mvn verify: bound
   "\t\t\t\tg.addWords(s.RunnerDigest, was)\n\t\t\t\t// A line whose test row is read whole",
   "\t\t\t\t_ = was\n\t\t\t\t// A line whose test row is read whole",
