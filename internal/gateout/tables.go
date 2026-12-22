@@ -43,6 +43,14 @@ type table struct {
 	// PerUnit reads it there, so a row added decides it where the row is
 	// written and no list of program words is kept beside the rows.
 	perUnit bool
+	// noTestExit is the exit status the runner gives on its own for a run in
+	// which it ran no test: pytest's 5, and unittest's from Python 3.12 (its
+	// "NO TESTS RAN"), 0 for a row that has none. A run whose output says no
+	// test ran and whose exit is some other failure did not stop at the
+	// runner's no-test exit, so its failure is not the empty run's: verify
+	// reads it as a failed run (NoTestExit). The mark is the row's own, as
+	// perUnit is, and is in the table's digest.
+	noTestExit int
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -103,7 +111,8 @@ func tables() []table {
 				sig: compile(`^\s*Test Files\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`, `^\s*Tests\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`)},
 			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`),
 				sig:           compile(`^=+ test session starts =+$`, `^=+ `+pytestSummary+` =+$`, `^=+ no tests ran in \d+(\.\d+)?s =+$`, `^`+pytestSummary+`$`, `^no tests ran in \d+(\.\d+)?s$`),
-				delegatedPass: compile(`^`+pytestPassed+`$`, `^=+ `+pytestPassed+` =+$`)},
+				delegatedPass: compile(`^`+pytestPassed+`$`, `^=+ `+pytestPassed+` =+$`),
+				noTestExit:    5},
 			{program: "cargo", perUnit: true, pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
 				sig: compile(`^test result: (ok|FAILED)\. \d+ passed; \d+ failed; `)},
 			// unittest has no pass line. Its verdict line, OK, ends a run of
@@ -116,8 +125,9 @@ func tables() []table {
 			// The skipped form ("OK (skipped=2)", with "Ran 2 tests") is a run
 			// that ran: the count of skipped tests is not on its count line.
 			{program: "unittest", fail: compile(`^FAILED \(`), empty: compile(`^Ran 0 tests in \d+(\.\d+)?s$`, `^NO TESTS RAN$`),
-				ran: compile(`^Ran [1-9]\d* tests? in \d+(\.\d+)?s$`),
-				sig: compile(`^Ran \d+ tests? in \d+(\.\d+)?s$`)},
+				ran:        compile(`^Ran [1-9]\d* tests? in \d+(\.\d+)?s$`),
+				sig:        compile(`^Ran \d+ tests? in \d+(\.\d+)?s$`),
+				noTestExit: 5},
 			// node's test runner (node --test) prints one set of count lines for
 			// the whole run, tests, suites, pass, fail, cancelled, skipped, todo
 			// and duration_ms, behind "# " in TAP (the default off a terminal
@@ -226,6 +236,21 @@ func Delegated(program string) bool {
 func PerUnit(program string) bool {
 	row := findProgram(program)
 	return row != nil && row.perUnit
+}
+
+// NoTestExit is the exit status program's runner gives on its own for a run
+// in which it ran no test (pytest's 5): 0 for a row that has none and for a
+// program no row names. A run whose output says no test ran and whose exit is
+// another failure, a usage error or a crash, failed for that reason, and a
+// reader that takes the run's outcome reads the failure and not the empty run.
+// It is the row's own mark (table.noTestExit) and is in the table's digest, so
+// a change of it takes a new RulesVersion as every table change does.
+func NoTestExit(program string) int {
+	row := findProgram(program)
+	if row == nil {
+		return 0
+	}
+	return row.noTestExit
 }
 
 // Runner reports whether program is a runner row's word, a parser a wrapper's

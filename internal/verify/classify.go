@@ -77,11 +77,13 @@ type gateRun struct {
 }
 
 // maskedBits is one byte: the execution's masked_by as its place in the
-// binary's list (shape.MaskedByID) in the low five bits, in the high bit
+// binary's list (shape.MaskedByID) in the low four bits, in the high bit
 // whether the line's exit is the runner's own (exitIsRunners), in the bit
 // below it whether the record does not show where the line's runner would
-// start (startHidden), and in the bit below that whether something other
-// than the program ended the run (stopped). A struct and not a named uint8, so no
+// start (startHidden), in the bit below that whether something other
+// than the program ended the run (stopped), and in the bit below that whether
+// the run failed by an exit that is not its runner's own for a run that ran no
+// test (emptyDenied). A struct and not a named uint8, so no
 // conversion compiles on it: a reader reaches the stage only through
 // stage(), never the byte with the bits in it.
 type maskedBits struct{ b uint8 }
@@ -97,14 +99,26 @@ const startHiddenBit uint8 = 1 << 6
 // (rows T83 and T86, rulings 137 and 140).
 const stoppedBit uint8 = 1 << 5
 
+// emptyDeniedBit is the bit below stoppedBit, also above every stage id: the
+// stage id has nine words and needs four bits, and the build stops below if it
+// ever needs five. It says the run's output reads empty_run and its exit failed
+// by a status its runner does not give for a run that ran no test, so
+// emptyRun does not read the run as one that ran nothing (exitDeniesEmpty,
+// shape.NoTestExitRulesVersion). A bit and not a field, since gateRun is held
+// at its size (TestMO1_TheRunStructsDidNotGrow).
+const emptyDeniedBit uint8 = 1 << 4
+
 // The build stops here if a stage id could reach any bit: the constant
 // is negative, and a negative constant does not convert to uint.
 const _ = uint(int(runnersExitBit) - 1 - shape.MaskedByIDMax)
 const _ = uint(int(startHiddenBit) - 1 - shape.MaskedByIDMax)
 const _ = uint(int(stoppedBit) - 1 - shape.MaskedByIDMax)
+const _ = uint(int(emptyDeniedBit) - 1 - shape.MaskedByIDMax)
 
 // stage is the run's masked_by id, 0 where the record has none.
-func (m maskedBits) stage() uint8 { return m.b &^ (runnersExitBit | startHiddenBit | stoppedBit) }
+func (m maskedBits) stage() uint8 {
+	return m.b &^ (runnersExitBit | startHiddenBit | stoppedBit | emptyDeniedBit)
+}
 
 // stopped: the harness, a person, a timeout wrapper or a signal ended the
 // run, not its program on its own (stopsRun), so resultOf reads a failure on
@@ -119,6 +133,11 @@ func (m maskedBits) runnersExit() bool { return m.b&runnersExitBit != 0 }
 // start (startHides), so resultOf reads a failed exit on it as not known
 // unless the runner's own words say it failed.
 func (m maskedBits) startHidden() bool { return m.b&startHiddenBit != 0 }
+
+// emptyDenied: the run's output says no test ran and its exit failed by a
+// status other than the runner's own for such a run (exitDeniesEmpty), so
+// emptyRun does not read it as an empty run and the run is a failure.
+func (m maskedBits) emptyDenied() bool { return m.b&emptyDeniedBit != 0 }
 
 // exitIsRunners reports that the call d declared and e ran failed by its
 // runner's own exit, so resultOf never questions it (ruling 104, the
@@ -454,9 +473,31 @@ func newRun(d *store.Declaration, e *store.Execution, masked, runner *string, en
 		g.MaskedByBits.b |= stoppedBit
 	}
 	g.Program = gateout.ProgramFor(g.Program, shape.RunnerNameOf(g.RunnerID))
+	if exitDeniesEmpty(&g, e.RulesVersion) {
+		g.MaskedByBits.b |= emptyDeniedBit
+	}
 	g.FromOutput = readsOutput(&g, e.RulesVersion)
 	g.FromPrinted = readsPrinted(&g, e.RulesVersion)
 	return g
+}
+
+// exitDeniesEmpty reports a run, as judged (g, after endedBy and ProgramFor),
+// that failed by a non-zero exit and whose output says no test ran, where the
+// exit is not the one its runner gives on its own for a run that ran no test
+// (gateout.NoTestExit: pytest's and unittest's 5), on a record whose rules
+// know the word (version 25 or later). Such a run failed for another reason, a
+// usage error, an interrupt or a crash, with "no tests ran" beside it, so
+// emptyRun does not read it as a run that ran nothing and it falls to the
+// failure rows as any failed run does. A runner with no exit of its own (go,
+// make, a program no row names) has none to match, 0 never equals a failed
+// exit, and its failed run is denied. A failure with no exit code, or a run that
+// did not fail, is not denied: no exit says the output is beside a failure.
+func exitDeniesEmpty(g *gateRun, rulesVersion int) bool {
+	if rulesVersion < shape.NoTestExitRulesVersion || g.Outcome != store.ExecFailed ||
+		g.ExitCode == nil || *g.ExitCode == 0 || g.Output == nil || g.Output.Kind != outEmptyRun {
+		return false
+	}
+	return gateout.NoTestExit(g.Program) != *g.ExitCode
 }
 
 // stopsRun reports a run, as judged (g, after endedBy; ended where a

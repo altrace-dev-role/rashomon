@@ -298,13 +298,18 @@ func tailedPerUnit(r *gateRun, rulesVersion int) bool {
 }
 
 // emptyRun: the run's output says no test ran (2.2.4 step 5, "visible ok ->
-// absent on empty_run"), whatever its exit: pytest's 5 is empty_run by the
-// exit map and arrives failed, so the row sits above lastFailed (D46). It
-// verified nothing, so it is no green and writes after it are not writes
-// after a green. A nil Output is not an empty run; the kind is the
-// classifier's to get right (2.2p).
+// absent on empty_run"), whatever its exit but a failure's of its own: pytest's
+// 5 arrives failed with the output's empty_run, so the row sits above
+// lastFailed (D46). From version 25 a failed exit that is not the runner's own
+// for a run that ran no test (exitDeniesEmpty: pytest's 4 after a usage error,
+// a make's 2 over a run that printed "no tests ran") is a failure beside that
+// output, so the run is no empty run and falls to the failure rows. A wrapped
+// run keeps its output's reading: its exit is the wrapper's, and the gate read
+// the output for the run. It verified nothing, so it is no green and writes
+// after it are not writes after a green. A nil Output is not an empty run; the
+// kind is the classifier's to get right (2.2p).
 func emptyRun(r *gateRun) bool {
-	return r.Output != nil && r.Output.Kind == outEmptyRun
+	return r.Output != nil && r.Output.Kind == outEmptyRun && (r.Wrapped || !r.MaskedByBits.emptyDenied())
 }
 
 // failed: the run failed by its exit or said so in its output. An interrupt

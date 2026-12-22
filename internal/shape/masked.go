@@ -149,9 +149,13 @@ const (
 // or earlier is read as it was; version 25 also adds node's test runner and
 // unittest to gateout's table, each read by its own count or verdict lines,
 // so a run of either that ran no test reads as an empty run where before no
-// row named it; that table's pin is the one that moves (gateout's tablePins),
-// and no other table and no corpus a pin below holds changes, so version 25
-// repeats each other digest of version 23 --
+// row named it; version 25 also reads an empty_run beside a failed exit as a
+// failure of the run unless the exit is the one the runner gives for a run that
+// ran no test (verify's exitDeniesEmpty, NoTestExitRulesVersion: pytest's 5), so
+// a usage error or a crash that printed "no tests ran" reads red where before
+// it read as a run that ran nothing; that table's pin is the one that moves
+// (gateout's tablePins), and no other table and no corpus a pin below holds
+// changes, so version 25 repeats each other digest of version 23 --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
