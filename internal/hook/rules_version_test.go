@@ -32,6 +32,7 @@ var locationPins = map[int]string{
 	13: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 13 reads a later echo or date stage as one that prints (printOnly, card F2c); the cwd rule is unchanged
 	14: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 14 reads ruff check's --fix and --fix-only as writing in place (inPlaceEditors, RH-11); the cwd rule is unchanged
 	20: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 20 reads a tox or nox line for the test gate by a runner's summary in its output (1f1cc613); 15 to 19 were bumped with no pin row; the cwd rule is as at 14
+	21: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the cwd rule is unchanged
 }
 
 // locationCorpus is the (line, payload cwd) pairs locationPins digests, a
