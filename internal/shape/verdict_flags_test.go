@@ -298,26 +298,28 @@ func vfSamples(t *testing.T, e string) []string {
 // list a work twice or under a name no row works as, or list a refusal.
 func TestVF1e_TheTableIsWellFormed(t *testing.T) {
 	seen := map[string]bool{}
+	names := testCommandNames()
 	for _, l := range verdictFlags {
-		if seen[l.work] {
-			t.Errorf("work %q is listed twice", l.work)
+		work := names[l.row]
+		if seen[work] {
+			t.Errorf("work %q is listed twice", work)
 		}
-		seen[l.work] = true
+		seen[work] = true
 		var rows [][]string
 		for _, row := range testCommands {
-			if workName(strings.Join(row, " ")) == l.work {
+			if workName(strings.Join(row, " ")) == work {
 				rows = append(rows, row)
 			}
 		}
 		if len(rows) == 0 {
-			t.Errorf("work %q is no testCommands row's work (workName)", l.work)
+			t.Errorf("work %q is no testCommands row's work (workName)", work)
 			continue
 		}
 		var samples []string
 		for _, e := range append(slices.Clone(l.words), l.dashWords...) {
 			for _, w := range vfSamples(t, e) {
 				if !verdictEntry(w, e) {
-					t.Errorf("%s: sample %q is not read as entry %q", l.work, w, e)
+					t.Errorf("%s: sample %q is not read as entry %q", work, w, e)
 				}
 				samples = append(samples, w)
 			}
@@ -329,9 +331,32 @@ func TestVF1e_TheTableIsWellFormed(t *testing.T) {
 			refusals := notARun[refusalsOf(row)]
 			for _, w := range samples {
 				if onList(w, refusals) || onList(w, notARunAny) {
-					t.Errorf("%s: %q is a refusal of row %q, and a verdict flag", l.work, w, strings.Join(row, " "))
+					t.Errorf("%s: %q is a refusal of row %q, and a verdict flag", work, w, strings.Join(row, " "))
 				}
 			}
+		}
+	}
+}
+
+// TestVF1g_EachRowConstantNamesItsRow: each constant beside testCommands
+// that verdictFlags names a row by is the index of the row whose words it is
+// named for, so a row added or moved before it cannot hand one runner's
+// verdict flags to another. Break: add a row to testCommands before one of
+// them, or set a constant one place off.
+func TestVF1g_EachRowConstantNamesItsRow(t *testing.T) {
+	names := testCommandNames()
+	for _, c := range []struct {
+		row   int
+		words string
+	}{
+		{testRowPytest, "pytest"}, {testRowJest, "jest"}, {testRowVitest, "vitest"}, {testRowMocha, "mocha"},
+		{testRowRspec, "rspec"}, {testRowPhpunit, "phpunit"}, {testRowCtest, "ctest"},
+		{testRowGoTest, "go test"}, {testRowCargoTest, "cargo test"}, {testRowNpmTest, "npm test"},
+		{testRowYarnTest, "yarn test"}, {testRowPnpmTest, "pnpm test"}, {testRowDotnetTest, "dotnet test"},
+		{testRowPython3Unittest, "python3 -m unittest"},
+	} {
+		if c.row < 0 || c.row >= len(names) || names[c.row] != c.words {
+			t.Errorf("the constant for %q is %d, which is no row holding those words", c.words, c.row)
 		}
 	}
 }

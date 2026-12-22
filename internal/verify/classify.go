@@ -400,11 +400,8 @@ func classifyWith(run *store.Run, picked map[string]*store.Execution) (runs []ga
 		if !isGateRun(d, masked, runner) {
 			continue
 		}
-		g := newRun(d, e, masked, runner, ended[d.ToolUseID])
-		g.ProjectID = keys.id(d.Project)
-		if written {
-			g.ProjectID |= wordsWrittenBit
-		}
+		g := newRun(d, e, masked, runner, written, ended[d.ToolUseID])
+		g.ProjectID |= keys.id(d.Project)
 		if e.ExecutedDigest != "" && e.ExecutedDigest != d.Shape.Digest {
 			g.Location = ""
 			rewritten = append(rewritten, d.Seq)
@@ -456,11 +453,19 @@ func execSeq(e *store.Execution) int64 {
 // line runs are built here, so both read the same end (card BG-OUTCOME phase
 // 1). Its location is the declaration's; the caller clears it where the line
 // was rewritten. The line's digest is lineRun's, not the run's (D209).
-func newRun(d *store.Declaration, e *store.Execution, masked, runner *string, end *store.OutcomeJoin) gateRun {
+// written is asRan's: the run's runner digest keeps every word as the line
+// was written, so the run carries wordsWrittenBit and a gate's words are
+// compared with it as written (declaredGate.wordsOf). It is set here, where
+// both builders pass, so neither can leave it out; classify adds the run's
+// project id beside it.
+func newRun(d *store.Declaration, e *store.Execution, masked, runner *string, written bool, end *store.OutcomeJoin) gateRun {
 	g := gateRun{
 		Seq: d.Seq, ExecSeq: e.Seq, ToolUseID: d.ToolUseID, AgentID: d.AgentID,
 		Runner: runner, Location: d.CWDDigest, Masked: masked,
 		Outcome: e.Outcome, ExitCode: e.ExitCode, Output: e.GateOutput, Backgrounded: e.Backgrounded,
+	}
+	if written {
+		g.ProjectID = wordsWrittenBit
 	}
 	ended := end != nil && g.Backgrounded
 	if ended {
