@@ -2859,7 +2859,7 @@
           ]
         },
         "verify_version": {
-          "description": "The fold's version (verify.Version): 2 from card STALE-COVER1, when a gate began to count only the writes it covers, so one record reads to other states under 1 and 2.",
+          "description": "The fold's version (verify.Version): 2 from card STALE-COVER1, when a gate began to count only the writes it covers, so one record reads to other states under 1 and 2. 3 from the own-command-failed card, when a declared gate whose own command failed began to read red beside a later pass in other words, so one record reads to other states under 2 and 3.",
           "type": "integer"
         },
         "rules_version": {
