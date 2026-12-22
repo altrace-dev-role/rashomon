@@ -7,7 +7,7 @@ m("PF-1 the intent keeps every named token as a path", "internal/intent/intent.g
 m("PF-1 the delivered set is ignored", "internal/intent/note.go",
   "\tfirst := !d.BriefGiven && b.has()\n", "\td = Delivered{}\n\tfirst := !d.BriefGiven && b.has()\n", "TestPF1b_")
 m("PF-1 a request naming nothing gets a note", "internal/intent/note.go",
-  "\tif !first && (!in.Named || !fresh && !in.Truncated) {\n", "\tif !first && !fresh && !in.Truncated {\n",
+  "\tif !first && !standing && (!in.Named || !fresh && !in.Truncated) {\n", "\tif !first && !standing && !fresh && !in.Truncated {\n",
   "TestPF1c_AmbiguousPromptGetsNothingNew")
 m("PF-1 the note never steps down to fit", "internal/intent/note.go",
   "\tfor step := range 3 {\n", "\tfor step := range 1 {\n", "TestPF1g_")
@@ -55,6 +55,6 @@ m("PF-1 the screen still says a prompt's text is not examined", "internal/disclo
 m("PF-1 task-preflight ranks below learned-fact", "internal/steer/pattern/pattern.go",
   "\t\t\tTaskPreflight:      72,\n", "\t\t\tTaskPreflight:      20,\n", "TestPF1p_|TestPriority_StepEightValues")
 m("PF-1 the steer environment is built before the Names guard", "cmd/rashomon/preflight.go",
-  "\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n\t\treturn steer.Output{}, steer.Client{}\n\t}\n\tenv := steerEnv(id, now, st.Root())\n",
-  "\tenv := steerEnv(id, now, st.Root())\n\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n\t\treturn steer.Output{}, steer.Client{}\n\t}\n",
+  "\tstanding := false\n\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n\t\tif !standsFirst(st, run, p, proj, specOf) {\n\t\t\treturn steer.Output{}, steer.Client{}\n\t\t}\n\t\tstanding = true\n\t}\n\tenv := steerEnv(id, now, st.Root())\n",
+  "\tenv := steerEnv(id, now, st.Root())\n\tstanding := false\n\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n\t\tif !standsFirst(st, run, p, proj, specOf) {\n\t\t\treturn steer.Output{}, steer.Client{}\n\t\t}\n\t\tstanding = true\n\t}\n",
   "TestPF1v_")

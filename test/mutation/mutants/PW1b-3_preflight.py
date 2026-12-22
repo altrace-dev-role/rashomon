@@ -78,7 +78,7 @@ m("PW1b-3 one package reads as many", SL,
 m("PW1b-3 the counted form names the symbols", SL,
   "\treturn SymbolFacts{more: len(s.items) + s.more, counted: true}\n", "\treturn s\n", "TestPW1b3_SymbolFacts")
 m("PW1b-3 the prompt reads no graph", PF,
-  "\n\t\t\tSymbols: promptSymbols(root), Inferred: inferred})", "\n\t\t\tInferred: inferred})", "TestPW1b3_APromptNaming")
+  "\n\t\t\tSymbols: promptSymbols(root), Inferred: inferred, Opening: standing})", "\n\t\t\tInferred: inferred, Opening: standing})", "TestPW1b3_APromptNaming")
 m("PW1b-3 the owed packages are not carried", GN,
   "o.Seq, o.Packages = v.Snap.Point.Seq, pkgs", "o.Seq, o.Packages = v.Snap.Point.Seq, nil", "TestPW1b3_TheNextPrompt")
 m("PW1b-3 the owed packages never ride the gate's note", GN,
