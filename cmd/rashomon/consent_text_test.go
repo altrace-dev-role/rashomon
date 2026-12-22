@@ -31,7 +31,7 @@ var bareCommand = regexp.MustCompile(`(?:^|[^.])rashomon ([a-z][a-z.-]*)`)
 var proseAfterRashomon = map[string]bool{
 	"adds": true, "also": true, "binary": true, "copy": true, "could": true, "does": true, "gave": true, "is": true,
 	"itself": true, "keeps": true, "never": true, "reads": true, "record": true, "records": true,
-	"sends": true, "told": true,
+	"sends": true, "told": true, "was": true,
 }
 
 // TestTRU2c_ScreenAndWatchNameOnlyCommandsMainDispatches: every command the

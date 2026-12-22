@@ -88,6 +88,15 @@ var scopeTextPins = map[int]string{
 	// never-stored paragraph and the short screen's line have that one
 	// exception.
 	21: "d6141c3d669e34578d9daf24ec486e793b9d7b00e09d938e52a00bbae79fa265",
+	// 22 names the reads 1.2 made that screen 21 did not: the test setup
+	// read when a request names a file or a name from the code or follows a
+	// turn which claimed done with no check, and the read of every project's
+	// transcripts by learn replay; gives audit a paragraph of its own, as 1.0
+	// did it: its read of every project, the count its --keep keeps in
+	// seed.json, and the block at a session's start and `rashomon brief`
+	// that read it back; and says that purge leaves the text a person puts
+	// under sources/.
+	22: "dda4820305b1dfcb76be18c333b3e76a3fb82881ee47d8af576b7628d7eaa8b9",
 }
 
 // scopeTextDigest is the sha256 of every screen paragraph and unit

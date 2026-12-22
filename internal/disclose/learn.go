@@ -87,7 +87,7 @@ func learnFiles() []FileRule {
 			Purpose:    "review, ticket and wiki text of the project that a person or a program of theirs places under sources/<project>, at any depth, for a learn command to read; rashomon reads these files and never writes them; at most 64 MiB",
 			Holds:      "what the person placed there",
 			NeverHolds: "anything rashomon wrote",
-			RemovedBy:  "purge",
+			RemovedBy:  "the person who placed it; purge leaves it, listed as not written by rashomon",
 			Owner:      "learn",
 		},
 		{

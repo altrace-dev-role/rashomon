@@ -23,6 +23,13 @@ var updateBlockPins = map[int]string{
 	// 21 adds the learning release's lines: what a learn command reads and
 	// keeps, the model step's folders, sources, and the count of other hooks.
 	21: "207bcd7a6487fa74842c297daf486466b5806d36d565000838865121ca6f4b0a",
+	// 22 adds one line for the two 1.2 wording gaps, the test setup read when
+	// a request is sent and the read of every project by learn replay, and
+	// one for the 1.0 one: audit's read of every project and what its --keep
+	// stores. So that the block, a blank row and the question fit 24 rows
+	// with one to spare, the two 1.0 gaps of screen 20 share one line, and
+	// what a learn command reads and what it keeps share one.
+	22: "b9a66970555052071a02d9b2befe89ef07d9ad3328ad77602eba8061d621f66d",
 }
 
 func TestUPD1_TheBlockShownAtScreen9IsPinned(t *testing.T) {
