@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// `rashomon demo` replays the recorded example from the binary alone, in a
+// `rashomon demo` plays the example from the binary alone, in a
 // scratch directory, and prints the catch (built from scripts/demo1.sh). These tests hold what a person who types it is promised:
 // the replay is the one the script makes through real shells, nothing of
 // theirs is touched, the screen is short, and every command it prints works
@@ -22,7 +22,7 @@ import (
 // log file, false of a replay inside one process, which has neither. Every
 // other line is the script's, byte for byte, which is the whole claim.
 const (
-	demoHeader = "rashomon demo: one Claude Code session, three turns, each installed hook line replayed here."
+	demoHeader = "rashomon demo: one example session, three turns, each installed hook line replayed here."
 	demoSetup  = "setup: rashomon watch --yes (exit 0; its screen is left out here)"
 )
 
@@ -247,7 +247,7 @@ func TestDEMO2_EveryCommandItPrintsRunsAsTyped(t *testing.T) {
 // regression in turn 1 and at the next prompt after the claim of done in turn
 // 3, and the screen counts both. Claude Code puts a prompt_id on every prompt
 // and Stop payload and the router counts a note against it; a payload without
-// one delivers its note and counts none, which made the recorded session say
+// one delivers its note and counts none, which made the example session say
 // "1 note given" when the agent had been told two things.
 func TestDEMO2_DoneNoteIsDelivered(t *testing.T) {
 	full := demoFull(t)
@@ -263,6 +263,40 @@ func TestDEMO2_DoneNoteIsDelivered(t *testing.T) {
 	} {
 		if !strings.Contains(full, want) {
 			t.Errorf("rashomon demo --full has no %q; the lines that count notes:\n%s", want, strings.Join(counted, "\n"))
+		}
+	}
+}
+
+// TestDEMO2_NothingCallsTheExampleRecorded: the session `rashomon demo` plays is
+// an example written by hand (cmd/rashomon/demo_example.go); only the line
+// rashomon prints at its claim is real output. So no text a person reads on the
+// way to it, or in it, says the session was recorded: the bare screen, the full
+// usage, the demo's short screen, what --full prints and the installer's own
+// words. "A recorded failure" stays, since that is what the record holds.
+// Break: put "a recorded Claude Code session" back on the short screen.
+func TestDEMO2_NothingCallsTheExampleRecorded(t *testing.T) {
+	bare := newEnv(t).run("", nil)
+	help := newEnv(t).run("", nil, "--help")
+	short, _ := demoVerb(t, newEnv(t), nil)
+	install, err := os.ReadFile(filepath.Join(moduleRoot, "install.sh"))
+	if err != nil {
+		t.Fatalf("install.sh: %v", err)
+	}
+	for _, c := range []struct{ name, text string }{
+		{"rashomon", bare.stdout + bare.stderr},
+		{"rashomon --help", help.stdout + help.stderr},
+		{"rashomon demo", short.stdout + short.stderr},
+		{"rashomon demo --full", demoFull(t)},
+		{"install.sh", string(install)},
+	} {
+		if c.text == "" {
+			t.Fatalf("%s printed nothing, so this row would pass on any words", c.name)
+		}
+		text := strings.ToLower(c.text)
+		for _, bad := range []string{"recorded session", "recorded claude code session"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s says %q, but the session is an example we wrote, not a recording", c.name, bad)
+			}
 		}
 	}
 }

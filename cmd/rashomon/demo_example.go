@@ -1,6 +1,6 @@
 package main
 
-// The recorded example's own words. The session `rashomon demo` replays is one
+// The example's own words, written by hand. The session `rashomon demo` plays is one
 // Go project: a test run that goes red, and a claim that outruns it. Every word
 // of it that names that language (the two file names, the test command, what
 // the runner prints, the request and the replies) is in demoExample and nowhere
@@ -26,7 +26,7 @@ type demoWords struct {
 	reply1, claim, reply3 string
 }
 
-// demoExample returns the words of the recorded session.
+// demoExample returns the words of the example session.
 func demoExample() demoWords {
 	return demoWords{
 		fileA:   "calc.go",
