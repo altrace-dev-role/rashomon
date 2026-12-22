@@ -17,11 +17,19 @@ import (
 
 const specNoteSpec = `{"rashomon_spec": 1, "rules": [{"id": "no-force", "kind": "forbid_command", "command": {"argv": ["git", "push"], "flags": ["--force"]}, "why": "w", "hard_control": "h"}]}`
 
+// specNoteEarlierCall is the tool_use_id of the call a later prompt follows:
+// benchToolUseID's neighbour, so the call is one of its own.
+const specNoteEarlierCall = "toolu_010000000000000000000001"
+
 // specNoteTurn runs a UserPromptSubmit catch-up for prompt in a .git project
 // with no spec, then makes a spec appear and runs the turn's forced push post
 // (the same prompt id), and returns the post's stdout. It is the end to end of D210's note: the prompt's one discovery
-// writes the note, and the turn's rules-only post honours it.
-func specNoteTurn(t *testing.T, prompt string, sessionID string) (post string) {
+// writes the note, and the turn's rules-only post honours it. With later, one
+// call is recorded in the session before the prompt, under another turn's
+// prompt id and its own tool_use_id, so the session's last seq is not 0 and
+// the prompt is not its first request: standsFirst turns it away at its first
+// guard and files nothing.
+func specNoteTurn(t *testing.T, prompt string, sessionID string, later bool) (post string) {
 	t.Helper()
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	t.Setenv("RASHOMON_MANAGED_SETTINGS_PATH", filepath.Join(t.TempDir(), "managed-settings.json"))
@@ -33,6 +41,18 @@ func specNoteTurn(t *testing.T, prompt string, sessionID string) (post string) {
 	project := filepath.Join(base, "project")
 	if err := os.MkdirAll(filepath.Join(project, ".git"), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	if later {
+		head := newBenchHead("PreToolUse")
+		head.CWD = project
+		call := benchJSON(t, benchToolPayload{
+			benchHead: head, PromptID: payload.PromptID(1), ToolName: "Bash",
+			ToolInput: json.RawMessage(`{"command":"ls"}`), ToolUseID: specNoteEarlierCall,
+		})
+		var hookErr bytes.Buffer
+		if code := cmdHook([]string{install.Marker, installID}, bytes.NewReader(call), &hookErr); code != exitOK {
+			t.Fatalf("hook for the earlier call: exit %d, stderr %q", code, hookErr.String())
+		}
 	}
 	prompts, err := json.Marshal(map[string]any{
 		"session_id": sessionID, "hook_event_name": "UserPromptSubmit", "transcript_path": "/tmp/t.jsonl",
@@ -72,17 +92,27 @@ func specNoteTurn(t *testing.T, prompt string, sessionID string) (post string) {
 // the prompt is the narrowing the note accepts: its rule is raised at the
 // Stop, not at the call. Break: write the note only for a prompt that names a
 // path, or discover twice.
+//
+// The two rows that name nothing hold two different writers of the note. A
+// typed first request, before any recorded call, with nothing to give is
+// filed by standsFirst itself, so the first-prompt row holds standsFirst's own
+// note and passes whether or not noteTurnSpec runs. A later request is turned
+// away by standsFirst's first guard (the run's last seq is not 0) and files
+// nothing: only noteTurnSpec can note it, so only the later-prompt row fails
+// when that call is taken out (no note, the post discovers the spec that
+// appeared, and its rule is raised).
 func TestSR1af_EveryPromptNotesItsTurnsNoSpec(t *testing.T) {
 	for _, c := range []struct {
 		name, prompt, session string
-		noted                 bool
+		later, noted          bool
 	}{
-		{"a prompt naming nothing", "Now add a test for a key that is too long.", benchSessionID, true},
-		{"a prompt naming a path", "fix internal/verify/stop.go", benchSessionID, true},
-		{"no session", "Now add a test for a key that is too long.", "", false},
+		{"a first prompt naming nothing", "Now add a test for a key that is too long.", benchSessionID, false, true},
+		{"a later prompt naming nothing", "Now add a test for a key that is too long.", benchSessionID, true, true},
+		{"a prompt naming a path", "fix internal/verify/stop.go", benchSessionID, false, true},
+		{"no session", "Now add a test for a key that is too long.", "", false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			post := specNoteTurn(t, c.prompt, c.session)
+			post := specNoteTurn(t, c.prompt, c.session, c.later)
 			raised := strings.Contains(post, "no-force")
 			if raised == c.noted {
 				t.Errorf("the post printed %q; the rule raised = %v, want %v", post, raised, !c.noted)
