@@ -35,7 +35,13 @@ type signalGate struct {
 
 func startSignalGate(stderr io.Writer) *signalGate {
 	g := &signalGate{ch: make(chan os.Signal, 2), done: make(chan struct{}), stderr: stderr}
-	signal.Notify(g.ch, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
+	// Under `rashomon demo` the signals are the demo's (demoOwnsSignals). The
+	// watch it replays writes only the scratch files the demo removes, and
+	// this gate's exit would skip that removal, or a signal it kept would put
+	// watch's screen into the demo's error.
+	if !demoOwnsSignals.Load() {
+		signal.Notify(g.ch, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
+	}
 	// A loop that panics hands the signals back to their default action
 	// rather than leaving them caught with nothing reading them, which
 	// would make watch deaf to ^C for the rest of its run.

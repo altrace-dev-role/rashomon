@@ -60,6 +60,11 @@ var ErrInjected = errors.New("fault: injected failure")
 // Enabled reports whether fault injection is compiled in.
 func Enabled() bool { return true }
 
+// EnvKeys are the variables that select a fault and mark a hang: what an
+// environment cleared for a replay keeps (rashomon demo's sealDemoEnv), so
+// that a test can hold the replay at a point inside it.
+func EnvKeys() []string { return []string{EnvVar, HangMarkerEnvVar} }
+
 // sink defeats the dead-store elimination that would otherwise let the compiler
 // drop a nil dereference whose result is never read.
 //
