@@ -20,9 +20,21 @@ const PrintedStatusRulesVersion = 12
 //
 //   - The line hides exactly one runner's status (statusMasked's reading, on
 //     the same parse), no hiding flag stands on it, and every run of it is a
-//     command of the line's top-level list, alone or last after &&, so that
-//     the status the next command reads is the runner's whenever it ran and
-//     some earlier command's non-zero status when it did not.
+//     command of the line's top-level list, alone or last of an and-or list.
+//   - A printed non-zero status is read wherever the run stands: it is the
+//     runner's, or the status of a guard that kept the runner from running,
+//     and the run did not pass either way. A printed 0 is read only where a
+//     skipped runner could not have left it (zeroReads): for a run alone in
+//     its list item, always; right after ||, never, in any form, as the shell
+//     skips the runner exactly when what stands before it ended 0; last after
+//     &&, through $? or NAME=$?, always, as a skipped runner leaves the
+//     non-zero status of the list; and last after &&, through
+//     ${PIPESTATUS[n]} or ${pipestatus[n]}, only where every pipeline before
+//     it in the list is one plain command (plainGuards). The array is that of
+//     the last pipeline that ran, and a skipped runner leaves its guard's: a
+//     guard that is a pipe can hold a 0 in its first place, ! leaves the
+//     status it negates, zsh's [[ ]] and an assignment alone leave the array
+//     as it was, and a compound command is not looked into.
 //   - A run's status is printed by an `echo` with no redirection (a flag
 //     is a word of the template, which echo does not print): as $? or ${PIPESTATUS[n]} (bash, from 0) or
 //     ${pipestatus[n]} (zsh, from 1) in the command right after the run, the
@@ -63,7 +75,7 @@ func PrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code
 	if !ok || len(lines) == 0 {
 		return 0, false
 	}
-	return readPrinted(lines, last, out)
+	return readPrinted(lines, last, out, true)
 }
 
 // LaunchPrintedStatus is the exit status a line that names no runner printed
@@ -72,7 +84,7 @@ func PrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code
 // `python3 run_tests.py; echo "EXIT: $?"`. It reads as PrintedStatus
 // reads a hidden runner's, with every command of the line that launches
 // standing as the one runner (launchGroup): each run of it a command of the
-// line's top-level list, alone or last after &&, its status printed by an
+// line's top-level list, alone or last of an and-or list, its status printed by an
 // echo right after it or through NAME=$?, the last run's status deciding. ok
 // is false wherever PrintedStatus's rules do not hold, on a line that names a
 // runner (PrintedStatus's own), on one with a shell's -c (not parsed), and on
@@ -82,7 +94,10 @@ func PrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code
 // status (gateout.PassAndPrintedFail), so a status it does not read leaves
 // the read as the same line with no echo leaves it, and no reading of it
 // moves a call toward a pass. Only that bit leaves the call; neither the
-// digits nor any word of the line is kept.
+// digits nor any word of the line is kept. A printed 0 is read wherever the
+// run stands, as before PrintedStatus asked where it stands (zeroReads): a 0
+// it read or left unread moves no call, and a non-zero it stopped reading
+// would move one toward a pass.
 func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte) (code int, ok bool) {
 	if verbForTool(toolName) != VerbExecute {
 		return 0, false
@@ -113,7 +128,7 @@ func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte)
 	if !ok || len(lines) == 0 {
 		return 0, false
 	}
-	return readPrinted(lines, last, out)
+	return readPrinted(lines, last, out, false)
 }
 
 // launchGroup adds one runner group to a parsed line that names no runner
@@ -166,10 +181,12 @@ func StatusHidden(masked *string) bool {
 // probeLine is one echo's output line as a template: lits[0], a status, lits[1],
 // ..., lits[n]. runs[k] is the run of the runner whose status the k-th hole
 // prints, in line order from 0, or -1 for another command's status, whose
-// digits are matched and not read.
+// digits are matched and not read. zero[k] says that a 0 printed in the k-th
+// hole is its run's own, where the run stands (zeroReads.reads).
 type probeLine struct {
 	lits []string
 	runs []int
+	zero []bool
 }
 
 // printedLines walks the line's top-level list for the runs of runner group g
@@ -183,13 +200,16 @@ func (p *lineParser) printedLines(body list, g int) (lines []probeLine, last int
 		prev, stage, stages = -1, 0, 0
 		vars                = map[string]int{}
 	)
+	// zeros[r] is where run r stands, for what a 0 printed for it proves.
+	zeros := make([]zeroReads, 0, len(p.runners[g].starts))
 	for _, it := range body.items {
-		k, n, holds, ok := p.runIn(it, g)
+		k, n, z, holds, ok := p.runIn(it, g)
 		if !ok {
 			return nil, 0, false
 		}
 		if holds {
 			prev, stage, stages = runs, k, n
+			zeros = append(zeros, z)
 			runs++
 			continue
 		}
@@ -209,7 +229,7 @@ func (p *lineParser) printedLines(body list, g int) (lines []probeLine, last int
 				vars[name] = run
 			}
 		case c.op == opOther:
-			if l, ok := p.echoTemplate(c, run, rStage, rStages, vars); ok {
+			if l, ok := p.echoTemplate(c, run, rStage, rStages, vars, zeros); ok {
 				lines = append(lines, l)
 			}
 		}
@@ -221,13 +241,15 @@ func (p *lineParser) printedLines(body list, g int) (lines []probeLine, last int
 }
 
 // runIn reports whether the list item runs group g, and where it does, the
-// runner's stage in the item's last pipeline and that pipeline's length. ok
-// is false where g runs in the item anywhere but as a stage of its last
-// pipeline, unnegated and in the foreground, or with a hiding flag on it. An
-// and-or list before that pipeline takes no rule of its own here: maskedRun
-// already refuses a line whose runner a || before it can skip, as the three
-// || rows of TestFF1_PrintedStatus pin.
-func (p *lineParser) runIn(it listItem, g int) (stage, stages int, holds, ok bool) {
+// runner's stage in the item's last pipeline, that pipeline's length and where
+// a 0 printed for the run is the runner's own (zeroReads). ok is false where g
+// runs in the item anywhere but as a stage of its last pipeline, unnegated and
+// in the foreground, or with a hiding flag on it. An and-or list before that
+// pipeline does not refuse the run: maskedRun reads a runner that a || before
+// it can skip as one that ran, on the walk where every guard passes, so
+// `! [ -d node_modules ] || npm test` reaches here. What stands before the
+// pipeline decides only what a printed 0 is worth, as zeroReadsOf says.
+func (p *lineParser) runIn(it listItem, g int) (stage, stages int, z zeroReads, holds, ok bool) {
 	pipes := it.ao.pipes
 	for i, pl := range pipes {
 		for k, c := range pl.stages {
@@ -236,12 +258,82 @@ func (p *lineParser) runIn(it listItem, g int) (stage, stages int, holds, ok boo
 			}
 			s, isSimple := c.(*simple)
 			if !isSimple || s.hides || it.bg || pl.neg || i != len(pipes)-1 || holds {
-				return 0, 0, false, false
+				return 0, 0, zeroReads{}, false, false
 			}
 			stage, stages, holds = k, len(pl.stages), true
 		}
 	}
-	return stage, stages, holds, true
+	if holds {
+		z = p.zeroReadsOf(it.ao)
+	}
+	return stage, stages, z, holds, true
+}
+
+// zeroReads says which readings of a run's status make a 0 printed for it the
+// runner's own, by where the run stands in its and-or list: status is $? and
+// NAME=$?, array is ${PIPESTATUS[n]} and ${pipestatus[n]}. A printed non-zero
+// needs neither: it says the run did not pass wherever it stands.
+type zeroReads struct{ status, array bool }
+
+// reads reports whether a 0 read through the array (array) or through $? is
+// the runner's own.
+func (z zeroReads) reads(array bool) bool {
+	if array {
+		return z.array
+	}
+	return z.status
+}
+
+// zeroReadsOf is where a 0 printed for the run that ends the and-or list ao is
+// the runner's own, as the shell leaves the runner skipped:
+//   - alone in the list: it always ran, and both readings are its own;
+//   - after ||: the shell skips the runner exactly when what stands before it
+//     ended 0, which is the status a skipped runner leaves, so no reading of a
+//     0 is the runner's;
+//   - after &&: a skipped runner leaves the non-zero status of the list, so $?
+//     is the runner's; the array is that of the last pipeline that ran, and
+//     only where every pipeline before the runner is one plain command is a
+//     skipped runner's place in it the guard's own non-zero (plainGuards).
+func (p *lineParser) zeroReadsOf(ao andOr) zeroReads {
+	n := len(ao.pipes)
+	switch {
+	case n == 1:
+		return zeroReads{status: true, array: true}
+	case ao.ops[n-2] == "||":
+		return zeroReads{}
+	}
+	return zeroReads{status: true, array: p.plainGuards(ao.pipes[:n-1])}
+}
+
+// plainGuards reports that every pipeline of pipes is one plain command: one
+// stage, not negated, a simple command, and neither [[ ]] nor an assignment
+// alone. A command that is plain sets the array to its own status, so a
+// runner it skipped finds its non-zero where the runner's own would be. Any
+// other can leave a 0 there that is not its status: a pipe's first stage, the
+// status a ! negates, the array as it was after zsh's [[ ]] or after a failing
+// assignment, a compound command's last pipeline. export, declare and the
+// like are plain: a failing one sets the array too.
+func (p *lineParser) plainGuards(pipes []pipeline) bool {
+	for _, pl := range pipes {
+		if pl.neg || len(pl.stages) != 1 {
+			return false
+		}
+		s, ok := pl.stages[0].(*simple)
+		if !ok || p.word(s.start, "[[") || p.bareAssignment(s) {
+			return false
+		}
+	}
+	return true
+}
+
+// bareAssignment reports that c is assignments only (`X=1`), not export or
+// declare with an assignment among its words.
+func (p *lineParser) bareAssignment(c *simple) bool {
+	if c.op != opAssign {
+		return false
+	}
+	ws := p.words(c.start, c.end)
+	return len(ws) > 0 && isShellAssignment(p.toks[ws[0]])
 }
 
 // soleSimple is the item's command where the item is one simple command in
@@ -274,9 +366,10 @@ func (p *lineParser) namedOnce(name string) bool {
 
 // echoTemplate is the output line of c where c is an echo whose words are a
 // template PrintedStatus reads (see there): run, its runner's stage and its
-// pipe's stages, and vars say which run each status it prints is. ok is false
-// for any other command, and for an echo none of whose statuses is a run's.
-func (p *lineParser) echoTemplate(c *simple, run, stage, stages int, vars map[string]int) (probeLine, bool) {
+// pipe's stages, and vars say which run each status it prints is, and zeros
+// where each run so far stands. ok is false for any other command, and for an
+// echo none of whose statuses is a run's.
+func (p *lineParser) echoTemplate(c *simple, run, stage, stages int, vars map[string]int, zeros []zeroReads) (probeLine, bool) {
 	ws := p.words(c.start, c.end)
 	if len(ws) < 2 || len(ws) != c.end-c.start {
 		return probeLine{}, false
@@ -315,7 +408,9 @@ func (p *lineParser) echoTemplate(c *simple, run, stage, stages int, vars map[st
 				// whose digits no reading can split.
 				return probeLine{}, false
 			}
+			// run and vars name only runs seen so far, so r is -1 or in zeros.
 			l.runs = append(l.runs, r)
+			l.zero = append(l.zero, r >= 0 && zeros[r].reads(isArrayRef(w[i:])))
 			l.lits = append(l.lits, "")
 			bound = bound || r >= 0
 			w = w[i+size:]
@@ -336,7 +431,7 @@ func statusRef(w string, run, stage, stages int, vars map[string]int) (int, int)
 			return run, 2
 		}
 		return -1, 2
-	case strings.HasPrefix(w, "${PIPESTATUS[") || strings.HasPrefix(w, "${pipestatus["):
+	case isArrayRef(w):
 		from := 0
 		if w[2] == 'p' {
 			from = 1 // zsh counts from 1
@@ -374,13 +469,22 @@ func statusRef(w string, run, stage, stages int, vars map[string]int) (int, int)
 	return 0, 0
 }
 
+// isArrayRef reports a reference to the status array of the last pipeline that
+// opens w: ${PIPESTATUS[ (bash) or ${pipestatus[ (zsh).
+func isArrayRef(w string) bool {
+	return strings.HasPrefix(w, "${PIPESTATUS[") || strings.HasPrefix(w, "${pipestatus[")
+}
+
 // readPrinted reads the status of run last from out with the templates of
 // lines (PrintedStatus). Each line of out is matched against each template;
 // a run read with two different values reads nothing, nor does a last run
-// never read.
-func readPrinted(lines []probeLine, last int, out []byte) (int, bool) {
+// never read. Where proveZero is set, a 0 is read only when some hole that
+// printed it proves the 0 is the run's own (probeLine.zero): the last run
+// decides, and an earlier run's 0 that proves nothing does not stop it. A
+// non-zero is read without proof.
+func readPrinted(lines []probeLine, last int, out []byte, proveZero bool) (int, bool) {
 	vals := map[int]int{}
-	conflict := false
+	conflict, proved := false, false
 	for len(out) > 0 {
 		line := out
 		if i := bytes.IndexByte(out, '\n'); i >= 0 {
@@ -401,11 +505,12 @@ func readPrinted(lines []probeLine, last int, out []byte) (int, bool) {
 					conflict = true
 				}
 				vals[r] = got[h]
+				proved = proved || r == last && got[h] == 0 && l.zero[h]
 			}
 		}
 	}
 	v, seen := vals[last]
-	if conflict || !seen {
+	if conflict || !seen || proveZero && v == 0 && !proved {
 		return 0, false
 	}
 	return v, true

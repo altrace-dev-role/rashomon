@@ -109,13 +109,16 @@ type Shape struct {
 
 	// StatusMasked says whether a recognised build or test runner on a shell
 	// line has an exit status the line does not return (see statusMasked):
-	// the line exits 0 when the runner fails, or the same either way.
+	// the line exits 0 when the runner fails, or the same either way, or (from
+	// rules version 26) a command before the runner can fail and the line then
+	// ends 0, or at an end that is not known, with the runner not run.
 	// MaskedTest for `make test 2>&1 | tail -40` or `make test &`,
 	// MaskedBuild for `make release; ls dist`, MaskedNone for a line read to
-	// its end on which every runner's failure is the line's, or which has no
-	// runner. The call's own outcome is recorded as it was; this says that,
-	// for the runner, an ok outcome is not a pass. A closed word, decided
-	// against fixed lists whose words are compared and dropped.
+	// its end on which every runner's failure is the line's and no path that
+	// ends 0 leaves the runner out, or which has no runner. The call's own
+	// outcome is recorded as it was; this says that, for the runner, an ok
+	// outcome is not a pass. A closed word, decided against fixed lists whose
+	// words are compared and dropped.
 	//
 	// Null on a tool that is not a shell, on a line that could not be read
 	// to its end or on which the parser is not sure the runner's status

@@ -167,7 +167,19 @@ const (
 // a usage error or a crash that printed "no tests ran" reads red where before
 // it read as a run that ran nothing; that table's pin is the one that moves
 // (gateout's tablePins), and no other table and no corpus a pin below holds
-// changes, so version 25 repeats each other digest of version 24 --
+// changes, so version 25 repeats each other digest of version 24; version 26
+// reads a line on which a guard can end it 0 before its runner has run
+// (runsAround) as one that hides the runner's status, so
+// `[ -f package.json ] || exit 0; npm test` and `if [ -f package.json ]; then
+// npm test; fi` read as test where before they read as none; a printed exit
+// status 0 (PrintedStatus) is the runner's only where a skipped runner could
+// not have left it, never after ||, and after && through the status array
+// only past plain commands, so `! [ -d node_modules ] || npm test; echo
+// "EXIT: $?"` is no pass, while a printed non-zero is read wherever the run
+// stands; no table changes, and of the corpus lines a pin below holds one
+// moves, the matcher's
+// `if [[ -d x ]]; then go test ./...; fi`, so version 26 repeats each digest
+// of version 25 but the matcher's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -179,7 +191,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 25
+const RulesVersion = 26
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {
@@ -326,9 +338,17 @@ const maxRunnerGroups = 64
 //     `make test 2>&1 | tail -40`, `go test ./...; echo $?`, `npm test ||
 //     true`, `if make test; then echo ok; fi`, `! make test`, and `make test
 //     &`, whose status is no one's.
-//   - The line exits non-zero when the runner fails and 0 when it passes:
-//     MaskedNone -- `make test && echo ok`, `make test || exit 1`, `set -o
-//     pipefail; make test | tail`, `set -euo pipefail; make test | tail`.
+//   - The line exits non-zero when the runner fails and 0 when it passes,
+//     and exits non-zero on every path that never runs it: MaskedNone --
+//     `make test && echo ok`, `make test || exit 1`, `set -o pipefail; make
+//     test | tail`, `set -euo pipefail; make test | tail`, `cd app && make
+//     test`.
+//   - The line exits 0 on a path that never runs the runner, a guard that
+//     skips it: the kind is reported, the pass is not the runner's --
+//     `[ -f package.json ] || exit 0; npm test`, `if [ -f package.json ]; then
+//     npm test; fi`. Every command the line runs that may fail, a test, a cd
+//     or any program but a recognised runner, is taken as failing on some
+//     path (runsAround), at most pathBudget walks of the line in all.
 //
 // Where it is not sure the runner's status reaches the line's -- a word it
 // cannot read, a status the abstract run cannot tell (a test of $?, `wait`
@@ -421,6 +441,7 @@ func maskedRun(reading *listReading, fold []token) (p *lineParser, body list, hi
 	p.displace(agreedFold(toks, fold))
 
 	reach = -1
+	walks := 0
 	for g := range p.runners {
 		f, pass, ran := p.runShells(body, g)
 		if f < 0 || pass < 0 || !ran {
@@ -428,6 +449,13 @@ func maskedRun(reading *listReading, fold []token) (p *lineParser, body list, hi
 			return nil, list{}, nil, -1, false
 		}
 		if f == 0 || f == pass {
+			hidden = append(hidden, g)
+			continue
+		}
+		if p.runsAround(body, g, &walks) {
+			// The runner's failure reaches the line's exit where it runs, and
+			// the line exits 0 on a path where a guard skipped it: a pass is
+			// not its pass. A group already hidden above costs no walk.
 			hidden = append(hidden, g)
 			continue
 		}
