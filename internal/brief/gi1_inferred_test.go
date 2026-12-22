@@ -2,6 +2,7 @@ package brief
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -16,7 +17,8 @@ import (
 // path leaves the command no room (CUTCMD1), and says the Stop requires it
 // (REQLINE1), within the line's width, and its source is the file's whole
 // path. The width check leaves out a fact's Next, which Render prints whole
-// and which opens with this binary's path (withoutNext). Controls: a spec's
+// and which opens with this binary's path (withoutNext); the rendered brief
+// holds the tests line itself, uncut. Controls: a spec's
 // test gate at any trust wins, and a project with nothing to infer keeps
 // today's line (BR1o holds the index's count, which prints only where
 // nothing is inferred). Break: leave testsFact's fallback unwired.
@@ -49,10 +51,16 @@ func TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile(t *testing.T) {
 			if c.source != "" && f.Source != filepath.Join(root, filepath.FromSlash(c.source)) {
 				t.Errorf("source %q, want the file it was read from", f.Source)
 			}
-			for _, l := range strings.Split(Render(withoutNext(b)), "\n") {
+			lines := strings.Split(Render(withoutNext(b)), "\n")
+			for _, l := range lines {
 				if utf8.RuneCountInString(l) > Width {
 					t.Errorf("line over %d columns: %q", Width, l)
 				}
+			}
+			// A line cut at Width is exactly Width long and ends in "...", so
+			// the check above cannot see a cut text line; this one does.
+			if own := "  " + KindTests + ": " + f.Text; !slices.Contains(lines, own) {
+				t.Errorf("the rendered brief does not hold the tests line whole: %q", own)
 			}
 		})
 	}
