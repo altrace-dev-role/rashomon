@@ -154,7 +154,7 @@ var matcherPins = map[int]string{
 	21: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); no matcher field moves on a corpus line
 	22: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); no matcher field moves on a corpus line
 	23: "287971f971e93b09a7f1cd5f2a2cf7368d907bd9d4b788eaa5e625668d689a30", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); no matcher field moves on a corpus line
-	24: "0000000000000000000000000000000000000000000000000000000000000000", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; `mvn -fn package` and the two -Dmaven.test.failure.ignore=true package lines move from a masked build to a masked test run
+	24: "73e1892dc3ba9cf04b8d2ceca044f3148e9da3f1c3f8dc2ecf085bc02798b120", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; `mvn -fn package` and the two -Dmaven.test.failure.ignore=true package lines move from a masked build to a masked test run
 }
 
 // matcherCorpus is the lines matcherPins digests, a frozen copy: the lines
@@ -263,7 +263,7 @@ var flagTablePins = map[int]string{
 	21: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the flag tables and writer words are unchanged
 	22: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the flag tables and writer words are unchanged
 	23: "526577e11c1e601bd81093d9d3275385e2c5147cc68ba08eb49d3866e9bbd899", // RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the flag tables and writer words are unchanged
-	24: "0000000000000000000000000000000000000000000000000000000000000000", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns); notARun gains mvn's -version, which Maven reads as --version
+	24: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns); notARun gains mvn's -version, which Maven reads as --version
 }
 
 // flagTablesDigest digests notARun (each runner in sorted order, then its
