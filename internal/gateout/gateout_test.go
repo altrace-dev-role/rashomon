@@ -87,8 +87,8 @@ func TestGO9_CapBoundary(t *testing.T) {
 // no pin for the tables it ships. The digest covers every list Classify
 // decides with: each row's program word, its delegate flag and its pass, fail,
 // fail-line, empty and signature patterns, in row order (the order a delegated
-// run's lines are matched in), the ran lines of a row that has them, and the
-// scan bound MaxScanBytes.
+// run's lines are matched in), the ran lines of a row that has them, the
+// per-unit mark of a row that has it, and the scan bound MaxScanBytes.
 //
 // 10 is v1.2.0-alpha.1's tables (949d6aca; pin 21b4d3f8 before the bound
 // joined the digest, 10c0ad3b before the signatures did). 11 is #149's
@@ -113,7 +113,7 @@ var tablePins = map[int]string{
 	21: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the tables are unchanged
 	22: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the tables are unchanged
 	23: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the tables are unchanged
-	25: "f743cf6cdad11f741c164b3ceb8ae4139c721da1e9ea824e9b24b51e6498c38f", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit), and adds the unittest and node rows, with the ran lines a row may have, to the tables
+	25: "ae3f85be25a57bee6e08286e667692fff33f081647bb51673ea7df9ae4da3eca", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit), marks go and cargo per-unit on their rows (table.perUnit), and adds the unittest and node rows, with the ran lines a row may have, to the tables
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -257,6 +257,11 @@ func tableDigest() string {
 				fmt.Fprintf(h, "%s\x00", pattern.String())
 			}
 			fmt.Fprint(h, "\x01")
+		}
+		// The per-unit mark joins a row's bytes the same way: only on a row that
+		// has it, so every other row's bytes are as they were.
+		if row.perUnit {
+			fmt.Fprint(h, "per_unit\x00\x01")
 		}
 	}
 	fmt.Fprintf(h, "max_scan_bytes\x00%d\x00", MaxScanBytes)

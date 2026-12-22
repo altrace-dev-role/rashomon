@@ -60,11 +60,20 @@ m("MO-1 the per-unit tail rule reaches every runner", V,
 m("MO-1 the per-unit tail rule reaches every stage", V,
   "shape.MaskedByOf(r.MaskedByBits.stage()) == \"tail\"\n", "true\n",
   "TestMO1_ThePerUnitTailRuleIsNarrow")
+m("MO-1 PerUnit leaves go out", "internal/gateout/tables.go",
+  '{program: "go", perUnit: true, pass:', '{program: "go", pass:',
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
 m("MO-1 PerUnit leaves cargo out", "internal/gateout/tables.go",
-  "program == \"go\" || program == \"cargo\"\n", "program == \"go\"\n",
+  '{program: "cargo", perUnit: true, pass:', '{program: "cargo", pass:',
   "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
 m("MO-1 PerUnit names pytest", "internal/gateout/tables.go",
-  "program == \"go\" || program == \"cargo\"\n", "program == \"go\" || program == \"cargo\" || program == \"pytest\"\n",
+  '{program: "pytest", pass:', '{program: "pytest", perUnit: true, pass:',
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 PerUnit reads no mark", "internal/gateout/tables.go",
+  "\treturn row != nil && row.perUnit\n", "\treturn row != nil\n",
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 PerUnit reads a program no row names", "internal/gateout/tables.go",
+  "\treturn row != nil && row.perUnit\n", "\treturn row.perUnit\n",
   "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
 m("MO-1 the per-unit tail rule starts one version late", "internal/shape/masked_name.go",
   "const PerUnitTailRulesVersion = 25\n", "const PerUnitTailRulesVersion = 26\n",
@@ -274,10 +283,10 @@ m("MO-1 node's signature is dropped", T,
 # Neither row prints one result per package: a tail keeps the last lines of a
 # run whose count lines are the run's own, so its empty_run decides.
 m("MO-1 PerUnit names unittest", T,
-  "program == \"go\" || program == \"cargo\"\n", "program == \"go\" || program == \"cargo\" || program == \"unittest\"\n",
+  '{program: "unittest", fail:', '{program: "unittest", perUnit: true, fail:',
   "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit|" + UH)
 m("MO-1 PerUnit names node", T,
-  "program == \"go\" || program == \"cargo\"\n", "program == \"go\" || program == \"cargo\" || program == \"node\"\n",
+  '{program: "node", pass:', '{program: "node", perUnit: true, pass:',
   "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
 
 # classify: a ran line stands against an empty one, wherever it is in the output.
