@@ -73,7 +73,8 @@ func openFor(ev Event, c Client) bool {
 }
 
 // assertPrinted checks that b is o rendered for event: each model-visible
-// field under its own key, and no hookSpecificOutput when o carries none.
+// field under its own key, a Stop's continue under additionalContext, and no
+// hookSpecificOutput when o carries none.
 func assertPrinted(t *testing.T, event string, o Output, b []byte) {
 	t.Helper()
 	var got map[string]any
@@ -84,7 +85,7 @@ func assertPrinted(t *testing.T, event string, o Output, b []byte) {
 		t.Errorf("%s: systemMessage = %v, want %q", event, got["systemMessage"], o.SystemMessage)
 	}
 	hso, has := got["hookSpecificOutput"].(map[string]any)
-	if o.AdditionalContext == "" && o.Decision == nil {
+	if o.AdditionalContext == "" && o.Decision == nil && o.StopContinue == "" {
 		if _, present := got["hookSpecificOutput"]; present {
 			t.Errorf("%s: hookSpecificOutput present with nothing hook-specific to say: %s", event, b)
 		}
@@ -95,6 +96,9 @@ func assertPrinted(t *testing.T, event string, o Output, b []byte) {
 	}
 	if o.AdditionalContext != "" && hso["additionalContext"] != o.AdditionalContext {
 		t.Errorf("%s: additionalContext = %v, want %q", event, hso["additionalContext"], o.AdditionalContext)
+	}
+	if o.StopContinue != "" && hso["additionalContext"] != o.StopContinue {
+		t.Errorf("%s: additionalContext = %v, want the continue %q", event, hso["additionalContext"], o.StopContinue)
 	}
 	if o.Decision != nil && (hso["permissionDecision"] != "deny" || hso["permissionDecisionReason"] != o.Decision.Reason) {
 		t.Errorf("%s: permissionDecision %v, reason %v; want deny, %q", event, hso["permissionDecision"],
@@ -118,6 +122,7 @@ func TestST4_PostToolUseContextAllowedOnlyWhenTheChannelIsVerified(t *testing.T)
 	version := func(v string) Client { return with(func(c *Client) { c.Version = v }) }
 	ctx := Output{SystemMessage: `※ rashomon told the agent: "run the gate"`, AdditionalContext: "run the gate"}
 	decision := Output{Decision: &PreDecision{Reason: "denied: frozen path"}}
+	cont := Output{SystemMessage: `※ rashomon told the agent: "run the gate"`, StopContinue: "run the gate"}
 	for _, tc := range []struct {
 		name  string
 		event Event
@@ -152,6 +157,9 @@ func TestST4_PostToolUseContextAllowedOnlyWhenTheChannelIsVerified(t *testing.T)
 		{"SessionStart on a far newer version", EventSessionStart, version("99.0.0"), nil, ctx, ErrUnverifiedChannel},
 		{"UserPromptSubmit is exempt", EventUserPromptSubmit, Client{}, nil, ctx, nil},
 		{"Stop takes no AdditionalContext", EventStop, verifiedClient, nil, ctx, ErrAdditionalContextWrongEvent},
+		{"a Stop's continue, never probed", EventStop, verifiedClient, nil, cont, ErrUnverifiedChannel},
+		{"a Stop's continue where the table lists the version", EventStop, verifiedClient, tableVerifying("2.1.280"), cont, nil},
+		{"a Stop's continue below the table's floor", EventStop, version("2.1.279"), tableVerifying("2.1.280"), cont, ErrUnverifiedChannel},
 		{"a systemMessage alone is never gated", EventPostToolUse, Client{}, nil, Output{SystemMessage: "just a note"}, nil},
 		{"a PreToolUse decision under the zero Client", EventPreToolUse, Client{}, nil, decision, ErrUnverifiedChannel},
 		{"a PreToolUse decision on 2.1.280, never probed", EventPreToolUse, verifiedClient, nil, decision, ErrUnverifiedChannel},
