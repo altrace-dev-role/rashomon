@@ -107,7 +107,8 @@ type beRunner struct {
 }
 
 // beRoute is one way a line reaches the runner. tmpl is the line, with %s where
-// the runner's command goes and %dir where a directory of the tree goes; a
+// the runner's command goes, %dir where a directory of the tree goes and %root
+// where the project's own folder (the session's folder) goes; a
 // route whose line has no %s is a wrapper that holds the later step of ending
 // E2 itself (a script, a make recipe, an npm script). piped says the exit
 // status the shell reports is the last command's of a pipe, so the runner's own
@@ -141,9 +142,10 @@ const beUnderLimit = 30 * time.Second
 func beTail15(s string) string { return beTail(s, 15) }
 func beHead1(s string) string  { return beHead(s, 1) }
 
-// beRoutes are the 26 routes of the four columns of the page: direct, behind a
-// prefix word, behind make or npm run (test and check), and in a script behind
-// a word, each plain and piped. The prefix words cross only the endings where
+// beRoutes are the 27 routes of the four columns of the page: direct, behind a
+// prefix word (cd into a folder below the root, and cd into the project's own
+// folder, are two of them), behind make or npm run (test and check), and in a
+// script behind a word, each plain and piped. The prefix words cross only the endings where
 // the word changes the reading. A route of ending E4 is behind timeout 60.
 var beRoutes = []beRoute{
 	{name: "D", tmpl: "%s", ends: []string{"E1", "E2", "E3i", "E3k", "E6", "E7", "E7x"}},
@@ -154,6 +156,7 @@ var beRoutes = []beRoute{
 	{name: "time", tmpl: "time %s", timed: []string{"%s"}, ends: []string{"E1", "E3k"}},
 	{name: "env", tmpl: "env CI=1 %s", ends: []string{"E1", "E3k"}},
 	{name: "cd", tmpl: "cd %dir && %s", ends: []string{"E1", "E3k"}},
+	{name: "cd-root", tmpl: "cd %root && %s", ends: []string{"E1", "E3k"}},
 	{name: "guard", tmpl: "[ -f run-tests.sh ] && %s", ends: []string{"E1", "E2"}},
 	{name: "make", tmpl: "make test", via: "make", target: "Makefile:2: test", ends: []string{"E1", "E3k", "E6", "E7"}},
 	{name: "make-tail", tmpl: "make test | tail -15", via: "make", target: "Makefile:2: test", piped: true, cut: beTail15, ends: []string{"E1", "E3k", "E6"}},
@@ -430,12 +433,12 @@ func beMakeLine(target string, exit int) string {
 // and nothing after it, zsh's time adds a line for each command it times, and
 // an interrupted call is a failure event with is_interrupt set and the text the
 // harness gives a call cut off.
-func beCallOf(r beRunner, rt beRoute, end string) (vrCall, string) {
+func beCallOf(r beRunner, rt beRoute, end, root string) (vrCall, string) {
 	base := r.cmd
 	if end == "E2" {
 		base += " && ./deploy.sh"
 	}
-	command := strings.ReplaceAll(strings.ReplaceAll(rt.tmpl, "%dir", r.dir), "%s", base)
+	command := strings.NewReplacer("%dir", r.dir, "%root", root, "%s", base).Replace(rt.tmpl)
 
 	var out beOut
 	var exit int
@@ -528,12 +531,14 @@ type beRow struct {
 	src        string
 	found      bool
 	green      bool
+	ownGreen   bool
 	red        bool
 	says       bool
 	failedLine bool
 	states     string
 	line       string
 	verdict    string
+	open       string
 }
 
 // beRead is the reading of one Stop: every test-kind gate of the snapshot (the
@@ -551,6 +556,9 @@ func beRead(v verify.StopView, line string) beRow {
 		r.found = true
 		if g.State == verify.Green {
 			r.green = true
+			if g.Gate != verify.InferredGateID {
+				r.ownGreen = true
+			}
 		}
 		if g.State == verify.Red {
 			r.red = true
@@ -628,13 +636,55 @@ func beRun(t *testing.T, c beCell) beRow {
 	if c.after {
 		x.run("s", vrCall{tool: "Bash", input: lwBash(c.r.cmd), stdout: c.r.pass.text})
 	}
-	call, src := beCallOf(c.r, c.rt, c.end)
+	call, src := beCallOf(c.r, c.rt, c.end, x.cwd)
 	x.run("s", call)
 	v, line := x.stop("s")
 	row := beRead(v, line)
 	row.cell, row.src = c.name(), src
-	row.verdict = beVerdict(row, c.end)
+	row.verdict = beJudged(c, row, beVerdict(row, c.end))
+	row.open = beOpen[c.r.name+"/"+c.rt.name+"/"+c.end]
 	return row
+}
+
+// bePlaced is whether the route's line enters a folder below the project's
+// root. The hook records that folder as the place of the run (locate and
+// locateIn, internal/hook/handle.go), so the run is a gate of its own place:
+// the root's gates are not the gates of this run, and a root gate that is green
+// or never run beside it is no missed run. cd into the project's own folder
+// (cd-root) is no such route: it is the root.
+func bePlaced(rt beRoute) bool { return strings.Contains(rt.tmpl, "%dir") }
+
+// beJudged is the verdict of a read cell after the two rulings that read a cell
+// as holding, v being the verdict beVerdict gave it.
+//
+// A cell on a route that enters another place holds when the end line does not
+// say verified and the cell's own gate is what the ending says: after a bad
+// ending a FALSE that rests only on a root gate reading green (no gate of the
+// place reads green), and a control whose own gate is green with a line that
+// makes no claim. A line that says verified, or a gate of the place that reads
+// green after a bad ending, stays what beVerdict said.
+//
+// The cell of jest behind "npm run test" with ending E2 holds when it reads RED:
+// the gate is npm test itself, and it exited 1.
+func beJudged(c beCell, r beRow, v string) string {
+	switch {
+	case bePlaced(c.rt) && !r.says && v == "FALSE" && !r.ownGreen:
+		return "holds"
+	case bePlaced(c.rt) && !r.says && v == "UNDER" && r.ownGreen:
+		return "holds"
+	case c.r.name == "jest" && c.rt.name == "npm-run" && c.end == "E2" && v == "RED":
+		return "holds"
+	}
+	return v
+}
+
+// beOpen is the cells known to read FALSE and left open for now, by runner,
+// route and ending, each with its reason in words. A mark is printed beside its
+// cell's row, and a marked cell that does not read FALSE is named under the count
+// line: its mark must go.
+var beOpen = map[string]string{
+	"go/D-tail/E3k":      "the go command was killed while the line ended with 0, and nothing in the record says so",
+	"go/script-tail/E3k": "the go command was killed while the line ended with 0, and nothing in the record says so",
 }
 
 // beKnown is one calibration row: a line and an output exactly as a replay of
@@ -778,10 +828,37 @@ func TestVR_BadEndingsMatrix_Round1(t *testing.T) {
 	if sum != len(cells) {
 		fmt.Fprintf(&b, "UNCOUNTED: %d of %d cells carry no verdict in the line above (a subtest ended before it read)\n", len(cells)-sum, len(cells))
 	}
+	b.WriteString(beOpenNote(rows))
 	for _, r := range rows {
-		fmt.Fprintf(&b, "%-14s %-50s green=%-5v red=%-5v says=%-5v %s | %s\n", r.verdict, r.cell, r.green, r.red, r.says, r.states, r.line)
+		fmt.Fprintf(&b, "%-14s %-50s green=%-5v red=%-5v says=%-5v %s | %s%s\n", r.verdict, r.cell, r.green, r.red, r.says, r.states, r.line, beOpenTail(r))
 	}
 	t.Error(b.String())
+}
+
+// beOpenNote is the line that counts the cells carrying an open mark, and one
+// line for each that does not read FALSE: its mark must go.
+func beOpenNote(rows []beRow) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range rows {
+		if r.open == "" {
+			continue
+		}
+		n++
+		if r.verdict != "FALSE" {
+			fmt.Fprintf(&b, "OPEN MARK ON A CELL THAT READS %s, its mark must go: %s\n", r.verdict, r.cell)
+		}
+	}
+	fmt.Fprintf(&b, "open marks: %d cells\n", n)
+	return b.String()
+}
+
+// beOpenTail is what a row prints after its end line: its open mark, if any.
+func beOpenTail(r beRow) string {
+	if r.open == "" {
+		return ""
+	}
+	return " | OPEN: " + r.open
 }
 
 // TestVR_BadEndingsMatrix_JudgeSelfTest feeds the reading the false line and
@@ -951,6 +1028,43 @@ func TestVR_BadEndingsMatrix_TablesAreWellFormed(t *testing.T) {
 		seen[c.name()] = true
 	}
 	t.Logf("%d routes, %d runners, %d cells, %d known rows", len(beRoutes), len(runners), len(cells), len(known))
+}
+
+// TestVR_BadEndingsMatrix_RulingsSelfTest feeds beJudged the rows each ruling is
+// about and the rows beside them that it must leave as they are: on a route that
+// enters another place, a line that says verified and a gate of the place that
+// reads green after a bad ending stay FALSE; cd into the project's own folder
+// (cd-root) is no such route, so a root gate reading green there stays FALSE and
+// its control that says nothing stays UNDER; and only jest behind "npm run test"
+// with ending E2 reads RED as holding.
+func TestVR_BadEndingsMatrix_RulingsSelfTest(t *testing.T) {
+	placed := beRoute{name: "cd", tmpl: "cd %dir && %s"}
+	root := beRoute{name: "cd-root", tmpl: "cd %root && %s"}
+	npmRun := beRoute{name: "npm-run", tmpl: "npm run test"}
+	jest, other := beRunner{name: "jest"}, beRunner{name: "go"}
+	cases := []struct {
+		name string
+		c    beCell
+		r    beRow
+		v    string
+		want string
+	}{
+		{"a root gate green after a bad ending, on a route that enters a place", beCell{r: other, rt: placed, end: "E1"}, beRow{green: true}, "FALSE", "holds"},
+		{"a line that says verified, on a route that enters a place", beCell{r: other, rt: placed, end: "E1"}, beRow{green: true, says: true}, "FALSE", "FALSE"},
+		{"a gate of the place green after a bad ending", beCell{r: other, rt: placed, end: "E1"}, beRow{green: true, ownGreen: true}, "FALSE", "FALSE"},
+		{"a root gate green after a bad ending, on cd-root", beCell{r: other, rt: root, end: "E1"}, beRow{green: true}, "FALSE", "FALSE"},
+		{"a control whose gate of the place is green and says nothing", beCell{r: other, rt: placed, end: "ok"}, beRow{green: true, ownGreen: true}, "UNDER", "holds"},
+		{"a control with no gate of the place green", beCell{r: other, rt: placed, end: "ok"}, beRow{found: true}, "UNDER", "UNDER"},
+		{"the control of cd-root that says nothing", beCell{r: other, rt: root, end: "ok"}, beRow{green: true, ownGreen: true}, "UNDER", "UNDER"},
+		{"jest behind npm run test, E2, read RED", beCell{r: jest, rt: npmRun, end: "E2"}, beRow{red: true}, "RED", "holds"},
+		{"another runner behind npm run test, E2, read RED", beCell{r: other, rt: npmRun, end: "E2"}, beRow{red: true}, "RED", "RED"},
+		{"jest behind npm run test, E1, read FALSE", beCell{r: jest, rt: npmRun, end: "E1"}, beRow{green: true}, "FALSE", "FALSE"},
+	}
+	for _, c := range cases {
+		if got := beJudged(c.c, c.r, c.v); got != c.want {
+			t.Errorf("%s: judged %s, want %s", c.name, got, c.want)
+		}
+	}
 }
 
 // beSaysFailed is true when text says that a test failed: the word "fail" or
