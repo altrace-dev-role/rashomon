@@ -117,7 +117,18 @@ func (s *session) episode(kind Kind, i int, b Baseline) Episode {
 	fp, tmpl := Fingerprint(a.sig, a.result, b)
 	k := key(kind, a.sig, a.scope)
 	k.FP, k.FPV = fp, FingerprintVersion
-	return Episode{Key: k, Session: a.session, At: a.at, From: a.step, To: a.end, Evidence: []int{a.end}, Template: tmpl}
+	return Episode{Key: k, Session: a.session, At: a.at, From: a.step, To: a.end, Evidence: []int{a.end}, Template: tmpl,
+		Words: commandWords(a.call.Command)}
+}
+
+// commandWords is a command line's words as the parser reads them: its
+// segments, each split into fields.
+func commandWords(cmd string) []string {
+	var out []string
+	for _, seg := range segments(cmd) {
+		out = append(out, fields(seg)...)
+	}
+	return out
 }
 
 // resolution is what came between the failure at act i and the pass at

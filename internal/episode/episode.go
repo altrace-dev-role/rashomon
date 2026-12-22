@@ -89,6 +89,11 @@ type Episode struct {
 	// Template is the masked line the fingerprint was taken of. It is made
 	// of the output's own words and is never part of the key.
 	Template string
+	// Words are the failing command's words, split as the parser splits
+	// them (segments, then fields), empty for an act with no command. They
+	// are held in memory only, for the replay to mask in the template what
+	// the command typed, and are never written.
+	Words []string `json:"-"`
 	// Resolution is what resolved the mistake, nil when nothing did in the
 	// session.
 	Resolution *Resolution

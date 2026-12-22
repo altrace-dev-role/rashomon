@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -447,6 +448,23 @@ func TestActFailure_ResolutionWords(t *testing.T) {
 	if len(es) != 1 || es[0].Resolution == nil ||
 		!reflect.DeepEqual(es[0].Resolution.Added, []string{"--safe"}) || !reflect.DeepEqual(es[0].Resolution.Removed, []string{"--fast"}) {
 		t.Errorf("resolution %+v", es)
+	}
+}
+
+// TestActFailure_CommandWords: an act failure holds its command's words as
+// the parser splits them, a list operator and quotes included, and they are
+// never written.
+func TestActFailure_CommandWords(t *testing.T) {
+	s := newSession("/w")
+	s.exec("tool run -p plainword&other 'two words'", "run failed: the login was refused", false)
+	s.exec("tool run -p other", "run finished", true)
+	es := only(t, Detect(s.steps, Options{}), ActFailure)
+	want := []string{"tool", "run", "-p", "plainword", "other", "two words"}
+	if len(es) != 1 || !reflect.DeepEqual(es[0].Words, want) {
+		t.Fatalf("episodes %+v, want one whose words are %q", es, want)
+	}
+	if b, err := json.Marshal(es[0]); err != nil || strings.Contains(string(b), "plainword") {
+		t.Errorf("the episode writes its command's words: %v %s", err, b)
 	}
 }
 
