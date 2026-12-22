@@ -16,9 +16,12 @@ import (
 // names the lists a build decides with; VERIFY carries no second one.
 // PracticeVersion is 1 by the spec (2.2.8). Version is 2 from card
 // STALE-COVER1, when a gate began to count only the writes it covers: one
-// record reads to other states under 1 and 2.
+// record reads to other states under 1 and 2. It is 3 from the
+// own-command-failed card, when a declared gate whose own command failed
+// began to read Red beside a later pass in other words (ownRed): one record
+// reads to other states under 2 and 3.
 const (
-	Version         = 2
+	Version         = 3
 	RulesVersion    = shape.RulesVersion
 	PracticeVersion = 1
 )

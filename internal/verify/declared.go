@@ -427,7 +427,9 @@ func nameOf(name *string) string {
 // runner with words none of the gate's argv has, so no line says the gate
 // passed of a run that was not the gate's own (GATE-BIND1, D-c); a wrapped
 // run carries Wrapped instead. root is the project it is placed in, whose
-// files it covers (STALE-COVER1).
+// files it covers (STALE-COVER1). A pass in other words after the gate's own
+// command failed, with nothing since that could have fixed it, does not make
+// the row Green: ownRed reads the row of the runs up to the failed one.
 //
 // unread is the last wrapper call at the point the gate bound nothing of, nil
 // with none. Where it follows the last edit the state counts and the gate
@@ -445,6 +447,7 @@ func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unna
 	var s GateState
 	if len(fr) > 0 {
 		s = stateOf(familyKey{runner: g.id}, g.kind, fr, writes, unnamed, root, at, pt)
+		s = g.ownRed(s, fr, writes, unnamed, root, at, pt)
 	} else {
 		s = absentState(writes, unnamed, root, at)
 	}
