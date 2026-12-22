@@ -20,8 +20,8 @@ m("JT-2 an alias is judged by its gate's argv", D,  # an alias is judged on its 
   "\t\t\t\tif !shape.ReadWhole(gateLine(argv)) {\n", "\t\t\t\tif !shape.ReadWhole(gateLine(d.Gate.Argv)) {\n",
   "TestJT2f_")
 m("JT-2 a line's own words do not bind it", D,  # declared mvn verify, run mvn verify: bound
-  "\t\t\t\tg.words[*s.RunnerDigest] = true\n\t\t\t\t// A line whose test row is read whole",
-  "\t\t\t\t// A line whose test row is read whole",
+  "\t\t\t\tg.addWords(s.RunnerDigest, was)\n\t\t\t\t// A line whose test row is read whole",
+  "\t\t\t\t_ = was\n\t\t\t\t// A line whose test row is read whole",
   "TestJT2b_|TestJT2a_")
 m("JT-2 ReadWhole reads no line whole", B,  # declared mvn verify, run mvn test: not bound
   "\treturn whole\n", "\treturn whole && false\n",

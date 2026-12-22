@@ -70,11 +70,29 @@ type gateRun struct {
 	MaskedByBits maskedBits
 	// ProjectID is the project the run's declaration names, as its place
 	// in the run's projectKeys plus one, 0 for none known (card
-	// STALE-COVER1): a learned family's root, the files it covers. A byte in
-	// the padding the flags leave, as RunnerID and MaskedByBits are, so the
-	// run costs no byte more (TestMO1_TheRunStructsDidNotGrow).
+	// STALE-COVER1): a learned family's root, the files it covers; read
+	// through project(). Its high bit, wordsBeforeBit, says the run's runner
+	// digest was written before shape.VerdictFlagsRulesVersion, so it digests
+	// every word, the verdict flags among them; read through wordsBefore(). A
+	// byte in the padding the flags leave, as RunnerID and MaskedByBits are,
+	// so the run costs no byte more (TestMO1_TheRunStructsDidNotGrow).
 	ProjectID uint8
 }
+
+// wordsBeforeBit is ProjectID's high bit, above every project id
+// (maxProjectKeys): the run's runner digest is one its record wrote before
+// shape.VerdictFlagsRulesVersion, read by the rules version of the record
+// asRan read the digest from. A gate's words are compared with it as such a
+// record wrote them (declaredGate.wordsOf).
+const wordsBeforeBit uint8 = 1 << 7
+
+// project is the run's ProjectID without wordsBeforeBit: its project's place
+// in the run's projectKeys plus one, 0 for none known.
+func (g *gateRun) project() uint8 { return g.ProjectID &^ wordsBeforeBit }
+
+// wordsBefore reports a run whose runner digest its record wrote before
+// shape.VerdictFlagsRulesVersion (wordsBeforeBit).
+func (g *gateRun) wordsBefore() bool { return g.ProjectID&wordsBeforeBit != 0 }
 
 // maskedBits is one byte: the execution's masked_by as its place in the
 // binary's list (shape.MaskedByID) in the low four bits, in the high bit
@@ -377,12 +395,15 @@ func classifyWith(run *store.Run, picked map[string]*store.Execution) (runs []ga
 		if e == nil || d.ToolName != "Bash" {
 			continue
 		}
-		masked, runner, kind, schema := asRan(d, e)
+		masked, runner, kind, schema, rules := asRan(d, e)
 		if !isGateRun(d, masked, runner) {
 			continue
 		}
 		g := newRun(d, e, masked, runner, ended[d.ToolUseID])
 		g.ProjectID = keys.id(d.Project)
+		if rules < shape.VerdictFlagsRulesVersion {
+			g.ProjectID |= wordsBeforeBit
+		}
 		if e.ExecutedDigest != "" && e.ExecutedDigest != d.Shape.Digest {
 			g.Location = ""
 			rewritten = append(rewritten, d.Seq)
@@ -546,12 +567,15 @@ func (g *gateRun) endedBy(end *store.OutcomeJoin) {
 // asRan is a Bash call's masking and runner as the line ran, the rule
 // report.MaskingAsRan applies: the execution's fields where it is at schema 4
 // or later and saw a tool_input (ExecutedDigest set), else the declaration's.
-// schema is the version of the record the fields came from.
-func asRan(d *store.Declaration, e *store.Execution) (masked, runner, kind *string, schema int) {
+// schema and rules are the schema and rules versions of the record the fields
+// came from: the runner digest's words are the ones that record's rules
+// digested (shape.VerdictFlagsRulesVersion), so its version is read from the
+// same record, never from the other.
+func asRan(d *store.Declaration, e *store.Execution) (masked, runner, kind *string, schema, rules int) {
 	if e.SchemaVersion >= 4 && e.ExecutedDigest != "" {
-		return e.StatusMasked, e.RunnerDigest, e.RunnerKind, e.SchemaVersion
+		return e.StatusMasked, e.RunnerDigest, e.RunnerKind, e.SchemaVersion, e.RulesVersion
 	}
-	return d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion
+	return d.Shape.StatusMasked, d.Shape.RunnerDigest, d.Shape.RunnerKind, d.SchemaVersion, d.RulesVersion
 }
 
 // isGateRun: the line names a runner, hides one's status, or is class test --
@@ -575,7 +599,7 @@ func inferKinds(run *store.Run, picked map[string]*store.Execution, runs []gateR
 		if e == nil || d.ToolName != "Bash" {
 			continue
 		}
-		m, r, _, _ := asRan(d, e)
+		m, r, _, _, _ := asRan(d, e)
 		if r == nil {
 			continue
 		}
@@ -690,7 +714,7 @@ func wrapperRead(d *store.Declaration, x *store.Execution) bool {
 	if !gateout.RunnerRead(x.GateOutput) {
 		return false
 	}
-	masked, runner, _, _ := asRan(d, x)
+	masked, runner, _, _, _ := asRan(d, x)
 	return shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(d, x.GateOutput),
 		runner, masked, d.Shape.VerbClass)
 }

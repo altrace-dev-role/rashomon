@@ -1,0 +1,225 @@
+package shape
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The verdict flags (verdict_flags.go, VerdictFlagsRulesVersion): a test
+// runner's words leave out a flag that changes no verdict, so `pytest -q` and
+// `pytest` digest as one runner, and keep every other word.
+
+// vfDigest is the runner digest of the Bash line line under benchKey; the
+// test fails where the line has none.
+func vfDigest(t *testing.T, line string) string {
+	t.Helper()
+	s := Derive("Bash", bashInput(t, line), benchKey)
+	if s.RunnerDigest == nil {
+		t.Fatalf("premise: %q has no runner digest", line)
+	}
+	return *s.RunnerDigest
+}
+
+// TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords: each line digests
+// as its twin without the verdict flags: alone, grouped, after or before an
+// argument, with a value, under another spelling of the same work, past
+// cargo's first -- (libtest's words), and hidden by a pipe. A -- is never
+// left out, and for a runner with no words past it (pytest) nothing past it
+// is either. Break: look the list up by the row's own name, not its work
+// (python3 -m pytest, uv run pytest), or read past cargo's -- with cargo's
+// words.
+func TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords(t *testing.T) {
+	for _, c := range [][2]string{
+		{"pytest -q", "pytest"},
+		{"pytest -v tests", "pytest tests"},
+		{"pytest tests -q", "pytest tests"},
+		{"pytest -qx tests", "pytest tests"},
+		{"pytest -rA", "pytest"},
+		{"pytest --maxfail=2 --tb=short", "pytest"},
+		{"python3 -m pytest -q", "python3 -m pytest"},
+		{"uv run pytest -q x", "uv run pytest x"},
+		{"python3 -m unittest -v", "python3 -m unittest"},
+		{"go test -v ./...", "go test ./..."},
+		{"go test -count=1 -v ./...", "go test ./..."},
+		{"cargo test -q", "cargo test"},
+		{"cargo test -- -q", "cargo test --"},
+		{"cargo test -q -- --show-output", "cargo test --"},
+		{"jest --bail", "jest"},
+		{"jest --bail -e", "jest"},
+		{"npx jest --verbose", "npx jest"},
+		{"ctest --output-on-failure", "ctest"},
+		{"dotnet test --nologo", "dotnet test"},
+		{"pytest -q | tail -5", "pytest | tail -5"},
+		{"pytest -q -- -v", "pytest -- -v"},
+	} {
+		if got, want := vfDigest(t, c[0]), vfDigest(t, c[1]); got != want {
+			t.Errorf("%q digests apart from %q: a flag that changes no verdict was kept", c[0], c[1])
+		}
+	}
+}
+
+// TestVF1b_AWordThatMayChangeTheVerdictIsKept: each line digests apart from
+// its twin, the word that differs kept: an unlisted letter in a group (-s);
+// a word a flag before it may take as its value (go's -run, ctest's -R);
+// anything past go's -args, even after a plain word, or past pytest's --; an
+// optional value that is no flag (jest --bail tests/); a yargs boolean's
+// value (mocha --bail false); a quoted word; a word the next token is glued
+// to; an empty or unlisted value; a lone -r; and a runner with no list (npm
+// test, mvn test). Break: drop any of verdictDrop's or verdictWord's guards,
+// or read a number, a value or a letter group as anything wider.
+func TestVF1b_AWordThatMayChangeTheVerdictIsKept(t *testing.T) {
+	for _, c := range [][2]string{
+		{"pytest -xvs", "pytest"},
+		{"go test -run -v ./...", "go test -run ./..."},
+		{"ctest -R -V", "ctest -R"},
+		{"go test ./... -args -v", "go test ./... -args"},
+		{"go test ./... -args x -v", "go test ./... -args x"},
+		{"pytest -- -v", "pytest --"},
+		{"jest --bail tests/", "jest tests/"},
+		{"mocha --bail false", "mocha false"},
+		{`pytest "-q"`, "pytest"},
+		{"pytest tests -q;echo", "pytest tests;echo"},
+		{"pytest --maxfail=", "pytest"},
+		{"pytest -r tests", "pytest tests"},
+		{"pytest --tb=bogus", "pytest"},
+		{"npm test -q", "npm test"},
+		{"mvn test -q", "mvn test"},
+	} {
+		if got, other := vfDigest(t, c[0]), vfDigest(t, c[1]); got == other {
+			t.Errorf("%q digests as %q: a word that may change the verdict was left out", c[0], c[1])
+		}
+	}
+}
+
+// TestVF1c_RunsThatDifferByVerdictFlagsAreOneRunner: `pytest -q x` and
+// `pytest x` in one line are one runner, whose status the tail hides, as
+// `pytest x | tail` is; DeriveWritten's reading, which keeps every word, has
+// two runners hidden and so no runner digest, as a record before 28 has.
+// Break: group by the words with the flags in, or let the written reading
+// leave them out.
+func TestVF1c_RunsThatDifferByVerdictFlagsAreOneRunner(t *testing.T) {
+	const line = "(pytest -q x || pytest x) | tail"
+	if got, want := vfDigest(t, line), vfDigest(t, "pytest x | tail"); got != want {
+		t.Errorf("%q is not the one runner `pytest x | tail` is", line)
+	}
+	if _, was := DeriveWritten("Bash", bashInput(t, line), benchKey); was != nil {
+		t.Errorf("%q as written: runner digest %v, want none (two runners hidden)", line, *was)
+	}
+}
+
+// TestVF1d_DeriveWrittenKeepsEveryWord: DeriveWritten's shape is Derive's;
+// where no word is left out its second digest is the shape's own, and where
+// one is it is the digest of the words as written: `pytest tests -q`'s is
+// the one `pytest tests -q;echo` has, whose -q the glued ; keeps. Break: let
+// the written reading leave flags out, or never mark a reading that did.
+func TestVF1d_DeriveWrittenKeepsEveryWord(t *testing.T) {
+	for _, line := range []string{"go test ./...", "make test 2>&1 | tail", "pytest tests", "npm test -q"} {
+		in := bashInput(t, line)
+		s, was := DeriveWritten("Bash", in, benchKey)
+		if !reflect.DeepEqual(s, Derive("Bash", in, benchKey)) {
+			t.Errorf("%q: DeriveWritten's shape is not Derive's", line)
+		}
+		if was == nil || s.RunnerDigest == nil || *was != *s.RunnerDigest {
+			t.Errorf("%q: written digest %v, want the shape's own %v", line, show(was), show(s.RunnerDigest))
+		}
+	}
+	const line = "pytest tests -q"
+	in := bashInput(t, line)
+	s, was := DeriveWritten("Bash", in, benchKey)
+	if !reflect.DeepEqual(s, Derive("Bash", in, benchKey)) {
+		t.Errorf("%q: DeriveWritten's shape is not Derive's", line)
+	}
+	if was == nil || s.RunnerDigest == nil || *was == *s.RunnerDigest {
+		t.Fatalf("%q: written digest %v, shape's %v: want both, apart", line, show(was), show(s.RunnerDigest))
+	}
+	if *s.RunnerDigest != vfDigest(t, "pytest tests") {
+		t.Errorf("%q: the shape's digest is not `pytest tests`'s", line)
+	}
+	if *was != vfDigest(t, "pytest tests -q;echo") {
+		t.Errorf("%q: the written digest is not the one the words as written have", line)
+	}
+}
+
+// vfSamples is the words entry e of a verdictList's words admits, one per
+// form: a plain entry its word (an optional one without its ?), `prefix#` the
+// prefix and 1, an entry holding `|` its part to = and each value, and
+// `prefix[chars]` the prefix and each char. The test fails on an entry whose
+// form is broken: a | with no = before it, or a ] with no [.
+func vfSamples(t *testing.T, e string) []string {
+	t.Helper()
+	switch {
+	case strings.HasSuffix(e, "#"):
+		return []string{strings.TrimSuffix(e, "#") + "1"}
+	case strings.Contains(e, "|"):
+		at := strings.IndexByte(e, '=')
+		if at < 0 || at > strings.IndexByte(e, '|') {
+			t.Errorf("entry %q holds | with no = before it", e)
+			return nil
+		}
+		var out []string
+		for _, v := range strings.Split(e[at+1:], "|") {
+			out = append(out, e[:at+1]+v)
+		}
+		return out
+	case strings.HasSuffix(e, "]"):
+		open := strings.IndexByte(e, '[')
+		if open < 0 {
+			t.Errorf("entry %q ends in ] with no [", e)
+			return nil
+		}
+		var out []string
+		for _, c := range e[open+1 : len(e)-1] {
+			out = append(out, e[:open]+string(c))
+		}
+		return out
+	}
+	return []string{strings.TrimSuffix(e, "?")}
+}
+
+// TestVF1e_TheTableIsWellFormed: each work is listed once and is the work of
+// a testCommands row (workName); each entry's form is whole and admits its
+// own samples (verdictEntry); and no sample, nor any letter as a flag of its
+// own, is a refusal (notARun of each row of the work, notARunAny): a word
+// that makes a line no run must never be left out of a run's words. Break:
+// list a work twice or under a name no row works as, or list a refusal.
+func TestVF1e_TheTableIsWellFormed(t *testing.T) {
+	seen := map[string]bool{}
+	for _, l := range verdictFlags {
+		if seen[l.work] {
+			t.Errorf("work %q is listed twice", l.work)
+		}
+		seen[l.work] = true
+		var rows [][]string
+		for _, row := range testCommands {
+			if workName(strings.Join(row, " ")) == l.work {
+				rows = append(rows, row)
+			}
+		}
+		if len(rows) == 0 {
+			t.Errorf("work %q is no testCommands row's work (workName)", l.work)
+			continue
+		}
+		var samples []string
+		for _, e := range append(slices.Clone(l.words), l.dashWords...) {
+			for _, w := range vfSamples(t, e) {
+				if !verdictEntry(w, e) {
+					t.Errorf("%s: sample %q is not read as entry %q", l.work, w, e)
+				}
+				samples = append(samples, w)
+			}
+		}
+		for _, c := range l.letters {
+			samples = append(samples, "-"+string(c))
+		}
+		for _, row := range rows {
+			refusals := notARun[refusalsOf(row)]
+			for _, w := range samples {
+				if onList(w, refusals) || onList(w, notARunAny) {
+					t.Errorf("%s: %q is a refusal of row %q, and a verdict flag", l.work, w, strings.Join(row, " "))
+				}
+			}
+		}
+	}
+}

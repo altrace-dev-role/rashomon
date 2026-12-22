@@ -60,8 +60,8 @@ m("GI-1 the inferred gate is named by its kind", S,
   "\tif name != \"\" && programs[InferredGateID] == \"\" {\n",
   "\tif false && name != \"\" && programs[InferredGateID] == \"\" {\n", "TestGI1v_AnInferredGateNobodyRanIsAbsent|TestGI1a_")
 m("GI-1 the inferred line derived twice", D,
-  "\ts := lineShape(inf.Argv, key)\n\tif k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok {\n",
-  "\ts := lineShape(inf.Argv, key)\n\t_ = lineShape(inf.Argv, key)\n\tif k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok {\n", "TestIB1_")
+  "\ts, was := gateShape(inf.Argv, key)\n\tif k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok {\n",
+  "\ts, was := gateShape(inf.Argv, key)\n\t_ = lineShape(inf.Argv, key)\n\tif k, ok := shape.RunnerKey(nameOf(s.RunnerName), s.RunnerDigest); ok {\n", "TestIB1_")
 m("GI-1 the row named from no derivation", E,
   "\t\tc.inferred = name\n", "\t\tc.inferred = \"\"\n\t\t_ = name\n", "TestGI1v_AnInferredGateNobodyRanIsAbsent|TestIB1_")
 m("GI-1 the inferred gate's rows read unknown", O,
