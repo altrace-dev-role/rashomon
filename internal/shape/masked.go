@@ -140,7 +140,19 @@ const (
 // does (mavenWord), so `mvn test -D skipTests` skips the tests as
 // `-DskipTests` does and `mvn test -D maven.test.failure.ignore` hides their
 // status; no table changes and no corpus a pin below holds has a bare -D, so
-// version 23 repeats each digest of version 22; version 25 stops an empty_run
+// version 23 repeats each digest of version 22; version 24 reads a Maven or
+// Gradle line whose test row's words are not at its front word by word, as
+// the tool reads it (buildToolRuns): a Maven phase from test on (`mvn clean
+// verify`) or a Gradle test, check or build task, by name or as a project
+// path (`./gradlew :app:test`), runs the tests, the word after an option that
+// takes a value is that value (`mvn -P test compile` runs none), a plugin's
+// goal (`mvn surefire:test`) runs none, a Gradle line that leaves out test or
+// check with -x runs none, and every word after the program is then read for
+// refusals and hiding flags as a row's arguments are; and `mvn -version` is
+// no run (notARun), as `mvn -v` is; the flag-table pin moves with notARun,
+// and the matcher pin with three corpus lines that hide the tests' status on
+// a phase after test (`mvn -fn package`), a masked build before and a masked
+// test run now; version 25 stops an empty_run
 // in the output of a per-unit runner (go test, cargo test) from deciding a
 // run whose status a `tail` hid (verify's tailedPerUnit, PerUnitTailRulesVersion):
 // the window holds the last package's or target's lines, so "no test files" in
@@ -155,7 +167,7 @@ const (
 // a usage error or a crash that printed "no tests ran" reads red where before
 // it read as a run that ran nothing; that table's pin is the one that moves
 // (gateout's tablePins), and no other table and no corpus a pin below holds
-// changes, so version 25 repeats each other digest of version 23 --
+// changes, so version 25 repeats each other digest of version 24 --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines

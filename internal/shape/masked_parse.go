@@ -325,7 +325,13 @@ func (p *lineParser) simpleEnd(s int) (int, bool) {
 // words returns the indices of the tokens of the command [s, e) that are
 // neither a redirection, its target nor an fd written against it.
 func (p *lineParser) words(s, e int) []int {
-	toks := p.toks
+	return argWords(p.toks, s, e)
+}
+
+// argWords is words over toks, for a reader that holds no lineParser: the
+// Maven and Gradle reader (buildToolRuns) reads a command's words through it,
+// so the two cannot disagree on which tokens are a redirection's.
+func argWords(toks []token, s, e int) []int {
 	var out []int
 	for j := s; j < e; j++ {
 		t := toks[j]
