@@ -1,0 +1,15 @@
+> Task :app:compileTestJava NO-SOURCE
+> Task :app:processTestResources NO-SOURCE
+> Task :app:testClasses UP-TO-DATE
+> Task :app:test NO-SOURCE
+> Task :lib:compileJava UP-TO-DATE
+> Task :lib:processResources NO-SOURCE
+> Task :lib:classes UP-TO-DATE
+> Task :lib:compileTestJava UP-TO-DATE
+> Task :lib:processTestResources NO-SOURCE
+> Task :lib:testClasses UP-TO-DATE
+> Task :lib:test UP-TO-DATE
+
+BUILD SUCCESSFUL in 546ms
+4 actionable tasks: 4 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.3/userguide/configuration_cache_enabling.html

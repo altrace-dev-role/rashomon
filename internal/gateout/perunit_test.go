@@ -13,7 +13,7 @@ import "testing"
 // go or cargo, and a row turns.
 func TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit(t *testing.T) {
 	want := map[string]bool{
-		"go": true, "cargo": true,
+		"go": true, "cargo": true, "mvn": true, "gradle": true,
 		"jest": false, "vitest": false, "pytest": false,
 		"make": false, "npm": false, "yarn": false, "pnpm": false, "tox": false, "nox": false,
 		"unittest": false, "node": false,
@@ -28,7 +28,7 @@ func TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit(t *testing.T) {
 			t.Errorf("PerUnit(%q) = %v, want %v", row.program, got, w)
 		}
 	}
-	for _, program := range []string{"", "python3", "mvn", "Go"} {
+	for _, program := range []string{"", "python3", "bazel", "Go"} {
 		if PerUnit(program) {
 			t.Errorf("PerUnit(%q) = true, want false for a program no row names", program)
 		}
