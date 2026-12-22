@@ -45,9 +45,11 @@ func sp29Edit(t *testing.T, dir string) func() {
 // alone in the call, while the call also changed internal/b.go, a file no tool
 // of the session names. The Stop line does not say verified, whether the shell
 // stands alone or behind timeout 60 or time, and it is the same line in the
-// three: the pass was read, and the edit followed it. Break: read the shell
-// as the first word of the call in any reader of its -c line, so the edit
-// stands before the run and the pass counts.
+// three: the pass was read, and the edit followed it. The call states its
+// length, 900 ms, as every call of a real session does: where none is stated a
+// limit may have fired and the pass is not read (the test below). Break: read
+// the shell as the first word of the call in any reader of its -c line, so the
+// edit stands before the run and the pass counts.
 func TestSP29_AnEditPastTheRunInTheSameCallIsNotVerified(t *testing.T) {
 	var bare string
 	for _, p := range sp29Prefixes {
@@ -58,6 +60,7 @@ func TestSP29_AnEditPastTheRunInTheSameCallIsNotVerified(t *testing.T) {
 				command: p.words + "bash -c 'go test ./...; sed -i s/a/b/ internal/a.go'",
 				stdout:  wr1GoPass,
 				during:  sp29Edit(t, dir),
+				ms:      900,
 			})
 			if !strings.Contains(line, "go test (inferred)") {
 				t.Errorf("Stop line %q, want it to name the go test gate", line)
@@ -71,6 +74,30 @@ func TestSP29_AnEditPastTheRunInTheSameCallIsNotVerified(t *testing.T) {
 				t.Errorf("Stop line %q, want %q as without the prefix", line, bare)
 			}
 		})
+	}
+}
+
+// TestSP29_ALimitedShellWithNoLengthIsNotAPass: the first test's call behind
+// timeout 60, with no length stated. The parser refuses a line that runs a
+// shell's -c line (runsShellLine), so the limit is read as 60 s on a launch
+// that does not own its status, and a call whose length is not stated may have
+// lasted until the limit (limitFired): the pass of its run is kept as no
+// summary. The Stop line does not say verified, and says the wrapper's result
+// is not in the record. Break: read a call of unknown length as one the limit
+// did not reach.
+func TestSP29_ALimitedShellWithNoLengthIsNotAPass(t *testing.T) {
+	e := newSteerEnv(t)
+	dir := gi1Project(t, map[string]string{"go.mod": "module m\n"})
+	line, _ := e.wr1Session(dir, "sess-sp29-c", wr1Call{
+		command: "timeout 60 bash -c 'go test ./...; sed -i s/a/b/ internal/a.go'",
+		stdout:  wr1GoPass,
+		during:  sp29Edit(t, dir),
+	})
+	if strings.Contains(line, "verified - ") {
+		t.Errorf("Stop line %q, want no verified: the limit may have fired", line)
+	}
+	if !strings.Contains(line, "its result is not in the record") {
+		t.Errorf("Stop line %q, want it to say the wrapper's result is not in the record", line)
 	}
 }
 
