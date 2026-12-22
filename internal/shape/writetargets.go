@@ -226,7 +226,11 @@ func (w *targetWalk) stage(s, e int) {
 	line, read := "", false
 	if at >= 0 {
 		// A shell's -c line, read before any unwrapping, as the launch rule
-		// reads a shell (shellLine): a shell behind a launcher is not read.
+		// reads a shell (shellLine): past `timeout DURATION` and `time [-p]`,
+		// so the stage's program may be the prefix; a shell behind a launcher
+		// or sudo is not read. The prefix's own stage runs as any program that
+		// is no editor does (programWrites), and names no operand, so the line
+		// is what it writes by.
 		line, read = shellLineAt(toks, at, w.depth)
 		// A launcher's program is the stage's (unwrapAt), so `uv run ruff
 		// format a.py` and `python3 -m black a.py` name a.py as `ruff format

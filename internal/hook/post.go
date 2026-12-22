@@ -407,6 +407,11 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 		// and the read is kept unread, interrupt_trace (tracedInterrupt).
 		delegate := gateout.Delegated(program)
 		interrupted := rec.Outcome == store.ExecInterrupted
+		// A success event in the foreground whose line hid its runner's
+		// status: the call's exit says nothing of the run's, so a read of a
+		// pass is asked what the hidden status may have cost it, by the
+		// delegate's own rows (below) and by a time limit (after them).
+		hiddenOK := pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked)
 		out, facts := gateOutputStated(payload, failure, kind, program, deadline, p.now, delegate || interrupted)
 		switch {
 		case delegate && gateout.Runner(out.Parser) && longerThanCall(facts, pl.DurationMS):
@@ -421,12 +426,19 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 					w = gateout.LongerThanCall(w.Parser)
 				case tracedInterrupt(w, wf, interrupted):
 					w = gateout.InterruptTrace(w.Parser)
+				case hiddenOK && w.Kind == "summary_pass" && !delegateReadsPass(payload, failure, program, deadline, p.now):
+					// The wrapper read signs a pass by a runner's lines alone, and
+					// the target's own marker (`make: *** [check] Error 1`) is no
+					// runner's: a target that ran its tests and then failed, behind
+					// a pipe, reads as that pass (rules version 29). The delegate's
+					// own read counts its marker as well, and a pass stands only
+					// where that read is a pass too.
+					w = gateout.NoSummary(w.Parser)
 				}
 				out = w
 			}
 		}
 		rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
-		hiddenOK := pl.HookEventName != FailureEvent && !rec.Backgrounded && shape.StatusHidden(s.StatusMasked)
 		// A line that hid its runner's status and whose shell found none of
 		// its runners (`python -m pytest | tail` with no python, which ends
 		// 0 and prints only that): no runner ran, so the call is kept as one
@@ -438,6 +450,29 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 			rec.StatusMasked, rec.RunnerDigest, rec.RunnerKind, rec.RunnerName, rec.MaskedBy = &none, nil, nil, nil, nil
 			rec.GateOutput, rec.GateCounts = nil, nil
 			hiddenOK = false
+		}
+		// A line that hid its runner's status behind a time limit (`timeout
+		// 60 go test ./... | tail -20`) and whose output read as a pass of a
+		// per-unit runner, or of any runner where the line names a delegate
+		// (`timeout 60 npm test 2>&1 | tail`, whose script ran pytest and
+		// then a step the limit cut: pytest's pass is a step's, and npm
+		// prints nothing of the step) (rules version 29). timeout's own 124
+		// is lost behind the pipe, and a per-unit runner cut half way has
+		// printed "ok" for the packages it finished, so the pass may be those
+		// units' and not the run's. Where the call lasted until the limit, or
+		// its length is not known (limitFired), the read is kept as one that
+		// states no outcome: no_summary under the runner's word, no counts.
+		// After the not-run read, which a pass is never asked, and before
+		// the printed status, which replaces a read that states no outcome
+		// (keepsRead): a status the line printed after the cut says the
+		// limit did not fire. The tests that cost nothing come first, and
+		// the line is tokenized only for a pass of a per-unit runner or of
+		// a delegate's.
+		if hiddenOK && out.Kind == "summary_pass" && (delegate || gateout.PerUnit(out.Parser)) {
+			if limit, ok := shape.RunnerLimit(pl.ToolName, pl.ToolInput); ok && limitFired(limit, pl.DurationMS) {
+				out = gateout.NoSummary(out.Parser)
+				rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
+			}
 		}
 		// A line that hid its runner's status and then printed it (`make
 		// check; echo "EXIT: $?"`): the printed status is the run's exit
@@ -486,6 +521,16 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 		// line's own, and a backgrounded call's output is the launch's. A
 		// printed 0, a failing read and a line that names a runner are left
 		// as they are.
+		//
+		// A pass read on a line that put a time limit on its launch (`timeout
+		// 60 ./run-tests.sh | tail -20`) whose status is not the launch's own
+		// is kept unread too, no_summary under the runner's word (rules
+		// version 29): the pipe or the list's last command ended 0 whether the
+		// script passed or the limit cut it, and the summary may be the part
+		// the limit let through. Where the call lasted until the limit, or its
+		// length is not known (limitFired). A line that ends with the launch
+		// is its own status, and a success there is its 0. After the printed
+		// status, which says more.
 		if out, facts := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(out.Parser) {
 			switch {
 			case longerThanCall(facts, pl.DurationMS):
@@ -495,6 +540,9 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
 				launchPrintedFail(payload, pl.ToolName, pl.ToolInput, deadline, p.now):
 				out = gateout.PassAndPrintedFail(out.Parser)
+			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
+				launchLimitFired(pl.ToolName, pl.ToolInput, pl.DurationMS):
+				out = gateout.NoSummary(out.Parser)
 			}
 			rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
 		}
@@ -606,6 +654,18 @@ func positive(d *int64) *int64 {
 		return nil
 	}
 	return d
+}
+
+// limitFired reports a time limit of limitMS that may have stopped the run a
+// call held: the call lasted at least the limit, or its length is not known
+// (positive), so nothing says the limit held. A limit that fired always makes
+// the call at least that long, so the margin runs toward refusing: a call that
+// ended up to gateout.StatedMarginMS under its limit is refused as well, which
+// covers only the two clocks, each of which rounds to whole milliseconds. Not
+// longerThanCall's rule, which compares nothing where the length is not known.
+func limitFired(limitMS int64, duration *int64) bool {
+	took := positive(duration)
+	return took == nil || limitMS-gateout.StatedMarginMS <= *took
 }
 
 // longerThanCall reports a read that is no run of the call, by what its lines

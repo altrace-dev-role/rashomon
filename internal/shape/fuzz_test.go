@@ -48,6 +48,11 @@ func shapeSeeds() []string {
 		// trailing dots, which host.Canonical once reduced to one. Beside
 		// them, the command-argument form of a host with '!' in it.
 		"&git@pusmaiECRET\x9b", " git@\xa0", " cuhttps://cret-token..", "ssh h.example.com!x",
+		// Inputs the CI fuzz command found for FuzzCommands: "[ ]" is the
+		// program test with no argument, four word bytes from three, and each
+		// further one brings a separator byte, so "[ ];[ ]" holds eight from
+		// seven.
+		"[ ]", "[ ];[ ]",
 	)
 }
 
@@ -281,9 +286,12 @@ func FuzzCommands(f *testing.F) {
 
 // checkShellLine: the hook path's two readers of an agent's shell line.
 // Commands gives each command its program first, a mark for every word, a
-// program the shell does not expand, and no more commands or word bytes than
-// the line holds, the same way twice. CommandLine gives back the line the
-// Bash tool's input carries, within its cap.
+// program the shell does not expand, no more commands than the line has bytes
+// and no more word bytes than it has plus one, the same way twice. The one
+// byte is the bracket test: "[ ]" reads as the program test with no argument,
+// so three bytes give four word bytes. A second one needs a separator byte
+// before it, so no line gains more than that one. CommandLine gives back the
+// line the Bash tool's input carries, within its cap.
 func checkShellLine(t *testing.T, line string, limit int) {
 	t.Helper()
 	cmds, ok := Commands(line)
@@ -296,7 +304,7 @@ func checkShellLine(t *testing.T, line string, limit int) {
 			words += len(w)
 		}
 	}
-	if len(cmds) > len(line) || words > len(line) {
+	if len(cmds) > len(line) || words > len(line)+1 {
 		t.Fatalf("Commands(%q) gave %d commands of %d word bytes from %d bytes", line, len(cmds), words, len(line))
 	}
 	if again, ok2 := Commands(line); ok2 != ok || !reflect.DeepEqual(again, cmds) {

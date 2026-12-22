@@ -22,9 +22,12 @@ import (
 // does one WrittenPaths reads as writing nothing. A line whose program the
 // walk cannot name reads Unread wherever a stage runs after the runner.
 //
-// A line whose first launch is a shell's -c is read past that launch, and
-// the -c line's own stages past its run count too, read as that line alone
-// would be, one level down (shellLineAfterRun, card -C ORDER).
+// A line the parser refuses is read from its first run (runStage), and where
+// that is a shell's -c, the -c line's own stages past its run count too, read
+// as that line alone would be, one level down (shellLineAfterRun, card -C
+// ORDER). A nil AfterRun means that nothing stands past the run, and nothing
+// else: where the stages past it are not all read, or the text a shell runs
+// is not, it is Unread (rules version 29).
 //
 // A count and two bits: no word of the line leaves the package through it.
 type AfterRun struct {
@@ -44,40 +47,57 @@ func (p *lineParser) afterRun(g int) *AfterRun {
 // runner's row may read (item 11a2); nil where no command launches or no
 // stage runs after that pipeline. The first launch and not the last: the
 // row may be any launch's output, so each stage past the first may have
-// run after the run the row read.
+// run after the run the row read. Where that launch is a shell reading its
+// standard input (readsStdin), a here-document or a pipe feeds it, and what it
+// runs is text no word of the line names: Unread, joined with the stages past
+// its pipeline (rules version 29).
 func (p *lineParser) wrapperAfterRun() *AfterRun {
-	s, _, ok := launchStage(p.reading, p.toks, p.py)
+	s, c, ok := launchStage(p.reading, p.toks, p.py)
 	if !ok {
 		return nil
 	}
-	return p.afterRunFrom(s)
+	after := p.afterRunFrom(s)
+	if readsStdin(c) {
+		return joinAfter(&AfterRun{Unread: true}, after)
+	}
+	return after
 }
 
 // shellLineAfterRun is the after_run of a line the masked parser refuses
-// (maskedRun) whose first launch (launchStage) is a shell running a line by
-// -c, `bash -c "pytest -q" && sed -i s/a/b/ src/a.py` (card -C ORDER of
-// 11-27): the parser does not look into a -c line
-// (runsShellLine), so the line names no runner and its status_masked stays
-// null, but it launches, a runner's row may read its output, and what runs
-// past that launch ran after the run, as a wrapper's stages did (item 11a2,
-// wrapperAfterRun). depth is the line's own, 0 for a call's line.
+// (maskedRun), read from its first run (runStage): the first stage that
+// launches (launchStage) or that a runner list names, as lineParser.runner
+// reads one. `bash -c "pytest -q" && sed -i s/a/b/ src/a.py` (card -C ORDER of
+// 11-27) and the same behind `timeout DURATION` or `time [-p]` (shellPast, as
+// the launch rule steps past them) are the first of them: the parser does not
+// look into a -c line (runsShellLine), so the line names no runner and its
+// status_masked stays null, but it launches, a runner's row may read its
+// output, and what runs past that launch ran after the run, as a wrapper's
+// stages did (item 11a2, wrapperAfterRun). depth is the line's own, 0 for a
+// call's line.
 //
-// Where the -c line is read (shellLine) and runs something past its own run
-// (lineAfterRun), every stage past the shell's stage came after the run too,
-// a pipe's included, and the counts add (joinAfter): the -c line's targets
-// stand after the stage's own in written_paths (shellLineTargets), so
-// they and the targets of the stages past it are the list's last entries
-// together.
-// Elsewhere it is read past the launch's pipeline, as wrapperAfterRun reads.
+// Where the first run is a shell's -c line that is read (shellLine) and runs
+// something past its own run (lineAfterRun), every stage past the shell's
+// stage came after the run too, a pipe's included, and the counts add
+// (joinAfter): the -c line's targets stand after the stage's own in
+// written_paths (shellLineTargets), so they and the targets of the stages past
+// it are the list's last entries together. Elsewhere it is read past the run's
+// pipeline, as wrapperAfterRun reads.
 //
-// Nil, the reading before the card, where the line cannot be read, where
-// its first launch is no shell's -c, and where a stage past the launch
-// launches, names a runner, or is one the parser or the launch reading
-// refuses (another -c among them): that stage may hold the run a row read,
-// and the line does not say which, so nothing is placed after a run on it.
-// The line is the reading's, the one the parser that refused it read
-// (listReading), and the -c line is read in its set, once for the launch
-// rule and this walk both (listReading.of).
+// Nil only where nothing stands past the run: where the line cannot be read,
+// where no stage launches or is a runner's, and where the stages past the run
+// run nothing (closerOnly: the `done` or `fi` that ends a compound command
+// does not stand past a run). Where the stages past the run are not all read
+// (quietTail: a launch, a runner, or a stage the parser or the launch reading
+// refuses, another -c among them), that stage may hold the run a row read and
+// the line does not say which: Unread, with no count, as nothing is counted
+// there. So is the first run's own text where it is not read (innerAfterRun):
+// a -c line the shell expands or the depth or the reading refuses, and a shell
+// that reads its standard input. A run inside the text of eval or trap at the
+// head of the line stays unread: a named limit. Before rules version 29 these
+// read nil, which verify read as nothing past the run (card -C ORDER, item
+// 11a2). The line is the reading's, the one the parser that refused it read
+// (listReading), and the -c line is read in its set, once for the launch rule
+// and this walk both (listReading.of).
 func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	cmd := reading.cmd
 	if controlByte(cmd) {
@@ -90,26 +110,134 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	// A Python file launches on a call's own line only (keptPython), as
 	// launches reads it, so its first launch here is the line's.
 	py := depth == 0 && reading.python()
-	s, c, ok := launchStage(reading, toks, py)
-	if !ok || !shells[path.Base(c.Words[0])] {
+	s, c, ok := runStage(reading, toks, py)
+	if !ok {
 		return nil
 	}
-	if _, cline, _ := shellOperand(c.Words[1:]); !cline {
-		return nil
-	}
-	var inner *AfterRun
-	if line, ok := shellLine(c, depth); ok {
-		inner = lineAfterRun(reading.of(line), depth+1)
-	}
+	inner := innerAfterRun(reading, c, depth)
 	from := pipelineEnd(toks, s)
 	if inner != nil {
 		_, from = stageEnd(toks, s)
 	}
+	from = pastClosers(toks, from)
 	if from < len(toks) && !quietTail(reading, toks[from:], py) {
-		return nil
+		return joinAfter(inner, &AfterRun{Unread: true})
 	}
 	p := &lineParser{toks: toks, depth: depth, reading: reading}
 	return joinAfter(inner, p.afterRunPast(from))
+}
+
+// runStage is launchStage widened by the stages a runner list names: the
+// stage of toks's first command that launches (launch, and with py a Python
+// file) or that lineParser.runner would mark as a run (onRunnerList), and that
+// command; false where no command read before the reading stops does either.
+// A run that stands before the first launch (`trap "echo bye" EXIT; go test
+// ./...; cp a b; ./deploy.sh`) is the run a row may have read, and what stands
+// past it ran after it. toks are line's, whose set a shell's -c line is read
+// in (launch).
+func runStage(line *listReading, toks []token, py bool) (stage int, c Command, ok bool) {
+	stage = -1
+	eachCommand(toks, true, func(d Command, s int) bool {
+		if launch(line, d, 0) || py && pythonFile(d) || onRunnerList(toks, s) {
+			stage, c = s, d
+			return true
+		}
+		return false
+	})
+	return stage, c, stage >= 0
+}
+
+// onRunnerList reports the command of the stage that starts at toks[s] whose
+// program lineParser.runner would mark as a run of a test, build or check
+// runner: the program past the shell's reserved words, past `timeout
+// DURATION` and `time [-p]` (runnerPrefix), on a row of a runner list
+// (runnerMatch). The calls the parser makes, over tokens it has not parsed.
+func onRunnerList(toks []token, s int) bool {
+	e, _ := stageEnd(toks, s)
+	b := s
+	for b < e && !toks[b].meta && toks[b].quotedAt < 0 && reservedWord(toks[b].text) {
+		b++
+	}
+	if b >= e {
+		return false
+	}
+	k, ok := programToken(toks[b:e], false)
+	if !ok {
+		return false
+	}
+	i := b + k
+	ri, name, ok := runnerPrefix(toks[:e], i, path.Base(toks[i].text))
+	if !ok {
+		return false
+	}
+	for n := range runnerLists {
+		if r, _, _, _ := runnerMatch(toks, ri, name, e, runnerLists[n].rows); r >= 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// innerAfterRun is what the command c, the first run of a line read in
+// reading at depth, runs past its own run, where c is a shell. A shell's -c
+// line is read as lineAfterRun reads one (shellLine, in the reading's set);
+// where it is not read -- a word the shell expands, a depth or an operand
+// shellLine refuses, a line the reading cannot take -- it is Unread, and so is
+// a shell that reads its standard input (readsStdin), whose text no word of
+// the line names. Nil where c is no shell, a shell on a file, or a shell
+// whose -c line runs nothing past its own run.
+func innerAfterRun(reading *listReading, c Command, depth int) *AfterRun {
+	at, isShell := shellPast(c)
+	if !isShell {
+		return nil
+	}
+	_, cline, runs := shellOperand(c.Words[at+1:])
+	if !runs {
+		return nil
+	}
+	if !cline {
+		if readsStdin(c) {
+			return &AfterRun{Unread: true}
+		}
+		return nil
+	}
+	line, ok := shellLine(c, depth)
+	if !ok || controlByte(line) {
+		return &AfterRun{Unread: true}
+	}
+	inner := reading.of(line)
+	if _, err := inner.tokens(); err != nil {
+		return &AfterRun{Unread: true}
+	}
+	return lineAfterRun(inner, depth+1)
+}
+
+// readsStdin reports a shell, read past its prefix (shellPast), that runs no
+// -c line and names no file: its commands come from its standard input, a
+// here-document or a pipe (`bash <<'E'`, `printf '...' | bash`, `sh -`, `sh
+// -s`), which shellLaunch reads as a launch.
+func readsStdin(c Command) bool {
+	at, ok := shellPast(c)
+	if !ok {
+		return false
+	}
+	args := c.Words[at+1:]
+	first, cline, runs := shellOperand(args)
+	return runs && !cline && (first >= len(args) || args[first] == "-")
+}
+
+// pastClosers is the index of the first stage from the stage at from on that
+// is not a closer alone (closerOnly), len(toks) where none stands: the `done`
+// or `fi` that ends a compound command a run stands in runs nothing past it.
+func pastClosers(toks []token, from int) int {
+	for from < len(toks) {
+		e, next := stageEnd(toks, from)
+		if !closerOnly(toks, from, e) {
+			break
+		}
+		from = next
+	}
+	return from
 }
 
 // lineAfterRun is what a line a shell's -c runs does past its own run, read
@@ -117,8 +245,9 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 // status it hides, else past the last runner whose status reaches it, else
 // past its first launch (wrapperAfterRun), and where the parser refuses it,
 // as shellLineAfterRun reads a line one level further down. Nil where no
-// stage runs past that run, where two runners hide theirs, and where the
-// line is not read. No digest is asked for: the -c line's runner is kept
+// stage runs past that run; Unread where two runners hide theirs, as no one
+// run is the one a row read and what stands past either is not placed (rules
+// version 29, where it was nil). No digest is asked for: the -c line's runner is kept
 // nowhere, so where its words digest is no question here. The line is the
 // reading's, in the set of the line whose -c runs it (listReading.of).
 func lineAfterRun(reading *listReading, depth int) *AfterRun {
@@ -131,7 +260,7 @@ func lineAfterRun(reading *listReading, depth int) *AfterRun {
 	case len(hidden) == 1:
 		return p.afterRun(hidden[0])
 	case len(hidden) > 1:
-		return nil
+		return &AfterRun{Unread: true}
 	case reach >= 0:
 		return p.afterRun(reach)
 	}

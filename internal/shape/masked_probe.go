@@ -120,7 +120,7 @@ func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte)
 	if !ok || len(p.runners) != 0 {
 		return 0, false
 	}
-	g, ok := p.launchGroup()
+	g, ok := p.launchGroup(false)
 	if !ok {
 		return 0, false
 	}
@@ -139,13 +139,23 @@ func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte)
 // command launches, or where a stage that launches holds no simple command
 // of the parse (one the parser read as something else). A launch nested in
 // a compound or a loop is marked too, so printedLines, which reads runs on
-// the top-level list only, refuses the line rather than miss one.
-func (p *lineParser) launchGroup() (int, bool) {
+// the top-level list only, refuses the line rather than miss one. With
+// limited the group is only the launches behind a time limit (launchLimitOf),
+// no Python file among them, the runs whose status ownsStatus asks for
+// (LaunchLimit).
+func (p *lineParser) launchGroup(limited bool) (int, bool) {
 	g := len(p.runners)
 	group := runnerGroup{last: -1}
 	found := true
 	eachCommand(p.toks, true, func(c Command, s int) bool {
-		if !launch(p.reading, c, 0) && !(p.py && pythonFile(c)) {
+		runs := launch(p.reading, c, 0)
+		if limited {
+			_, behind := launchLimitOf(c)
+			runs = runs && behind
+		} else {
+			runs = runs || p.py && pythonFile(c)
+		}
+		if !runs {
 			return false
 		}
 		e, _ := stageEnd(p.toks, s)
@@ -267,6 +277,27 @@ func (p *lineParser) runIn(it listItem, g int) (stage, stages int, z zeroReads, 
 		z = p.zeroReadsOf(it.ao)
 	}
 	return stage, stages, z, holds, true
+}
+
+// ownsStatus reports that the line's exit status is the status of group g's
+// run: the line has one run of g, and it is the last stage of the last
+// pipeline of the last item of the list, unnegated and in the foreground
+// (runIn), so what stands before it in its and-or list or its list decides
+// only whether it ran. Any other place a run of g stands, a second run of g
+// anywhere among them, or a run in a compound command, is a status something
+// else may set, and reads as false (LaunchLimit).
+func (p *lineParser) ownsStatus(body list, g int) bool {
+	last, runs := len(body.items)-1, 0
+	for k, it := range body.items {
+		stage, stages, _, holds, ok := p.runIn(it, g)
+		if !ok || holds && (k != last || stage != stages-1) {
+			return false
+		}
+		if holds {
+			runs++
+		}
+	}
+	return runs == 1
 }
 
 // zeroReads says which readings of a run's status make a 0 printed for it the
