@@ -14,7 +14,6 @@ D = "internal/verify/declared.go"
 R = "internal/verify/required_beside.go"
 SH = "internal/shape/shape.go"
 A = "internal/verify/alias.go"
-E = "internal/verify/evaluate.go"
 I = "internal/verify/index.go"
 T = "internal/report/timeline.go"
 V = "internal/shape/verb.go"
@@ -97,8 +96,8 @@ m("VF-1 the digest's read keeps no runner as written", T,
   "\t\t\t\trun.WrittenRunner[d.ToolUseID] = w\n", "", "TestVF3i_")
 m("VF-1 an alias names no location", A,
   '*w+"@"+r.Location', '*w+"@"', "TestVF3a_")
-m("VF-1 an alias the index requires does not require the row", E,
-  "\t\t\tif idx.Required(a, nowMS) {\n", "\t\t\tif false && idx.Required(a, nowMS) {\n", "TestVF3a_")
+m("VF-1 an alias the index requires does not require the row", A,
+  "\t\tif idx.Required(a, nowMS) {\n", "\t\tif false && idx.Required(a, nowMS) {\n", "TestVF3a_")
 m("VF-1 a session across the bump counts twice", I,
   "\t\t\t\tif o.LastSession != sessionID {\n", "\t\t\t\tif true {\n", "TestVF3b_")
 m("VF-1 the last alias read wins", I,

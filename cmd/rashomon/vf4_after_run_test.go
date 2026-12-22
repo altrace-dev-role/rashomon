@@ -68,6 +68,18 @@ func (x *vrFx) vf4Family() string {
 	return *e.RunnerDigest + "@" + d.CWDDigest
 }
 
+// vf4Inferred is the inferred gate's row of gates, and whether there is one.
+// A session with no command established and no index has no row of the run's
+// family; the inferred gate is the row the run's pass and the sed move.
+func vf4Inferred(gates []verify.GateState) (verify.GateState, bool) {
+	for _, g := range gates {
+		if g.Gate == verify.InferredGateID {
+			return g, true
+		}
+	}
+	return verify.GateState{}, false
+}
+
 // TestVF4b_ATestPassBeforeAnEditOnItsLineIsNotVerified: row D2, B1 through
 // the real hooks and the Stop. One call runs pytest twice, the two runs apart
 // only by -q, then edits app/core.py with sed; both runs print a pass. As
@@ -80,12 +92,12 @@ func (x *vrFx) vf4Family() string {
 func TestVF4b_ATestPassBeforeAnEditOnItsLineIsNotVerified(t *testing.T) {
 	t.Run("edit-after-the-runs", func(t *testing.T) {
 		x := vf4Land(t, vf4Runs+"; sed -i s/a/b/ app/core.py")
-		family := x.vf4Family()
+		x.vf4Family()
 		v, line := x.stop("s")
 		x.show("s", v, line)
-		g, ok := aliasRow(v.Snap.Gates, family)
+		g, ok := vf4Inferred(v.Snap.Gates)
 		if !ok {
-			t.Fatalf("premise: no gate row of the run's family %s", family)
+			t.Fatalf("premise: no %s row: %+v", verify.InferredGateID, v.Snap.Gates)
 		}
 		if g.State == verify.Green || g.WritesSinceGreen < 1 {
 			t.Errorf("the run's row is %v with %d writes since green, want the sed after the green run counted", g.State, g.WritesSinceGreen)
@@ -96,10 +108,10 @@ func TestVF4b_ATestPassBeforeAnEditOnItsLineIsNotVerified(t *testing.T) {
 	})
 	t.Run("control-edit-before-the-runs", func(t *testing.T) {
 		x := vf4Land(t, "sed -i s/a/b/ app/core.py; "+vf4Runs)
-		family := x.vf4Family()
+		x.vf4Family()
 		v, line := x.stop("s")
 		x.show("s", v, line)
-		g, ok := aliasRow(v.Snap.Gates, family)
+		g, ok := vf4Inferred(v.Snap.Gates)
 		if !ok || g.State != verify.Green || g.WritesSinceGreen != 0 {
 			t.Errorf("the run's row %+v (%v), want it green with no write since: the sed came before the tests", g, ok)
 		}
