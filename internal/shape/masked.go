@@ -198,11 +198,13 @@ const (
 // flags that change no verdict (verdictFlags, VerdictFlagsRulesVersion), so
 // `pytest -q` and `pytest` are one runner, as `npm test --silent` and `npm
 // test` are, and a first `--` every word past which is left out goes with
-// them (`cargo test -- -q` is `cargo test`); a declaration's runner digest is
-// its words as written (DeriveDeclared), and verify requires a run whose
-// family was learned under that key before 28 (its alias); the flag-table
-// pin moves, as it holds verdictFlags from 28 on, and every other digest
-// repeats version 27's --
+// them (`cargo test -- -q` is `cargo test`); npm, yarn, pnpm and bun refuse a
+// line with a word with which the runners a test script most likely starts
+// run no test (scriptNotARun: `npm test -v`, `npm test -- --listTests`); a
+// declaration's runner digest is its words as written (DeriveDeclared), and
+// verify requires a run whose family was learned under that key before 28
+// (its alias); the flag-table pin moves, as it holds verdictFlags from 28 on
+// and notARun, and every other digest repeats version 27's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines

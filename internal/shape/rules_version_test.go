@@ -279,7 +279,7 @@ var flagTablePins = map[int]string{
 	25: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit); the flag tables and writer words are unchanged
 	26: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 26 reads a line on which a guard can end it 0 before its runner has run as hiding the runner's status (runsAround); the flag tables and writer words are unchanged
 	27: "ad081cf6c75197f11fc00d8f664df8b8266906a13db9d5ee5509e69867ee2ac0", // RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); the flag tables and writer words are unchanged
-	28: "8b3bedde6643293dca52ed2d5577a2735a474552ba5a6587cf61fd6a01e88404", // RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); the digest holds verdictFlags from 28 on, and the other flag tables and writer words are unchanged
+	28: "cf19ae3c71be9b778d1dcd6e0412037270cc4fe473df2680b34ad418a8171060", // RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags), and notARun gains npm, yarn, pnpm and bun (scriptNotARun: `npm test -v`, `npm test -- --listTests`); the digest holds verdictFlags from 28 on, and the other flag tables and writer words are unchanged
 }
 
 // flagTablesDigest digests notARun (each runner in sorted order, then its
