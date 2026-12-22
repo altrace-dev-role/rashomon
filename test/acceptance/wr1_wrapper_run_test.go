@@ -20,10 +20,14 @@ import (
 // PreToolUse and its post, as the call's own work on the project's files: a
 // call whose line edits a file moves it, and the check by file state (rule 9)
 // reads a call that moved none as one whose stages past its run changed
-// nothing.
+// nothing. ms, where over 0, is the call's duration_ms in its post: a limit
+// that a call's length is compared with (timeout 60) needs one, and zero
+// sends none, so a row that sets none sends the bytes it sent before the
+// field.
 type wr1Call struct {
 	command, stdout, stderr, failErr string
 	during                           func()
+	ms                               int
 }
 
 // wr1Session runs one session of the project in dir: its SessionStart
@@ -61,6 +65,9 @@ func (e *env) wr1Session(dir, session string, calls ...wr1Call) (string, string)
 			extra["error"], extra["is_interrupt"], extra["tool_response"] = c.failErr, false, c.failErr
 		} else {
 			extra["tool_response"] = map[string]any{"stdout": c.stdout, "stderr": c.stderr, "interrupted": false}
+		}
+		if c.ms > 0 {
+			extra["duration_ms"] = c.ms
 		}
 		if res := e.post(stPayload(e.t, event, id, "Bash", input, extra), envs...); res.exitCode != 0 {
 			e.t.Fatalf("post %s: exit %d, stderr %q", id, res.exitCode, res.stderr)
