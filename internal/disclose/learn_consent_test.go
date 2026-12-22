@@ -33,7 +33,9 @@ var learnKept = []struct {
 // learning release keeps is named on the full screen with its cap, in the one
 // paragraph that says where it is kept, that nothing is sent anywhere by
 // rashomon, that each value is checked for a secret first and that purge
-// removes it; and the inventory describes it, removed by purge.
+// removes it; and the inventory describes it, removed by purge, all but the
+// text a person puts under sources/, which purge leaves (the 1.2 review of
+// 12-21, finding F2).
 func TestLearn21_EveryKeptItemIsNamedOnTheScreenAndInTheInventory(t *testing.T) {
 	inv, err := Default()
 	if err != nil {
@@ -67,8 +69,14 @@ func TestLearn21_EveryKeptItemIsNamedOnTheScreenAndInTheInventory(t *testing.T) 
 				continue
 			}
 			found = true
-			if !strings.Contains(r.RemovedBy, "purge") || r.Owner != "learn" {
-				t.Errorf("%s: its row is removed by %q, owner %q; want purge, learn", k.item, r.RemovedBy, r.Owner)
+			want := "purge"
+			wrong := !strings.Contains(r.RemovedBy, want) || strings.Contains(r.RemovedBy, "purge leaves")
+			if k.base == learn.DirSources {
+				want = "purge leaves it"
+				wrong = !strings.Contains(r.RemovedBy, want)
+			}
+			if wrong || r.Owner != "learn" {
+				t.Errorf("%s: its row is removed by %q, owner %q; want %q, learn", k.item, r.RemovedBy, r.Owner, want)
 			}
 			if k.cap != "" && !strings.Contains(r.Purpose, "at most "+strings.TrimPrefix(strings.TrimSuffix(k.cap, " each"), "up to ")) {
 				t.Errorf("%s: its purpose %q does not say its cap %q", k.item, r.Purpose, k.cap)

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,7 +71,9 @@ func TestPurge_RemovesPromptTextFromSessionLog(t *testing.T) {
 // through graphBrief; the session log through OpenSessionLog; seed.json
 // through seed.WriteKept), and every row of disclose's file inventory
 // materialised, has nothing purge calls foreign. A row a new writer adds
-// with no purge owner fails here. Witness: the prompt claims a unit, so at
+// with no purge owner fails here. The sources/ row is the one exception and
+// is checked the other way: no writer of rashomon's makes it, and purge must
+// call it foreign. Witness: the prompt claims a unit, so at
 // least one unit brief is on disk (W-M2.3 hook half, D8; a not-known
 // prompt writes none and the guard would not reach that writer).
 func TestPurge_EveryWriterFileIsOwned(t *testing.T) {
@@ -121,17 +124,21 @@ func TestPurge_EveryWriterFileIsOwned(t *testing.T) {
 			rel = r.Base + "/" + r.Pattern
 		}
 		rel = strings.ReplaceAll(rel, "<session>", "sess1")
+		if r.Base == learn.DirSources {
+			// The one row rashomon reads and never writes: the review,
+			// ticket and wiki text a person places there. Purge names the
+			// folder as not written by rashomon and keeps the root with it
+			// (the 1.2 review of 12-21, finding F2).
+			one := placeRowFile(t, rel, fills[0])
+			p, err := purge.Build(one, nil, "")
+			if src := filepath.Join(one, learn.DirSources); err != nil || p.RemoveRoot || !slices.Contains(p.Foreign, src) {
+				t.Errorf("inventory row %q is the person's: purge must name %s as not written by rashomon and keep the root: RemoveRoot %v, Foreign %q, err %v", path.Clean(rel), src, p.RemoveRoot, p.Foreign, err)
+			}
+			continue
+		}
 		owned := false
 		for _, fill := range fills {
-			one := t.TempDir()
-			writeAnchors(t, one)
-			name := filepath.Join(one, filepath.FromSlash(strings.ReplaceAll(rel, "*", fill)))
-			if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			one := placeRowFile(t, rel, fill)
 			if p, err := purge.Build(one, nil, ""); err == nil && p.RemoveRoot && len(p.Foreign) == 0 {
 				owned = true
 				break
@@ -141,6 +148,23 @@ func TestPurge_EveryWriterFileIsOwned(t *testing.T) {
 			t.Errorf("inventory row %q is written by a store writer and purge calls every name it can make foreign", path.Clean(rel))
 		}
 	}
+}
+
+// placeRowFile makes a store in a new folder, with purge's anchors, holding
+// the one file an inventory row's pattern names with each "*" as fill, and
+// returns the store's root.
+func placeRowFile(t *testing.T, rel, fill string) string {
+	t.Helper()
+	one := t.TempDir()
+	writeAnchors(t, one)
+	name := filepath.Join(one, filepath.FromSlash(strings.ReplaceAll(rel, "*", fill)))
+	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return one
 }
 
 func assertOwned(t *testing.T, root string) {
