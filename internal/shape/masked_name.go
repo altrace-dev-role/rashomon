@@ -63,6 +63,15 @@ const MaskedByIDMax = len(stageNames)
 // reader that takes an outcome from the output asks this of it first.
 const OutputOutcomeRulesVersion = 11
 
+// PerUnitTailRulesVersion is the first RulesVersion at which a `tail` that
+// hid a per-unit runner's status (go test, cargo test: gateout.PerUnit) no
+// longer lets an empty_run in its output decide the run. The window holds the
+// last package's or target's lines, not the run's, so "no test files" in it
+// is one unit's. A reader that takes an outcome from the output asks this of
+// the record first, and a record written under an earlier version reads as it
+// did.
+const PerUnitTailRulesVersion = 25
+
 // RunnerNames is the vocabulary of runner_name: the words of every row of the
 // runner lists, in the order runnerLists reads them, for the store check that holds a record's runner_name to
 // the binary's own words.

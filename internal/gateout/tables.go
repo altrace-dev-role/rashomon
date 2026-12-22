@@ -172,6 +172,18 @@ func Delegated(program string) bool {
 	return row != nil && row.delegate
 }
 
+// PerUnit reports whether program prints one result for each package or
+// target it ran and none for the run (go test ./... a line for each package,
+// cargo test a block for each target): a window that holds only the last lines
+// of its output, a `tail`, holds the last units' results. A no-test line in
+// that window is one unit's, and the units above it that ran are cut off, so
+// it cannot say the run ran nothing. The word is kept out of the table struct
+// so that a table's digest stays a function of its patterns alone, and out of
+// a map so that nothing is built at init (RES-2).
+func PerUnit(program string) bool {
+	return program == "go" || program == "cargo"
+}
+
 // Runner reports whether program is a runner row's word, a parser a wrapper's
 // output can be read by: not a delegate's, not Wrapper, not "".
 func Runner(program string) bool {

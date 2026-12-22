@@ -52,14 +52,20 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // (verify's claim reader: a phrase that says no check ran, "done" before a verb
 // of looking, a hedge, "All set." alone), and moves no table. Twenty-three
 // reads a bare -D or --define and the next word as one Maven property
-// (mavenWord), and moves no table. The name keeps fourteen: the C8 mutant row
-// selects the test by it.
+// (mavenWord), and moves no table. Twenty-five stops an empty_run in the
+// output of a per-unit runner from deciding a run whose status a tail hid
+// (verify's tailedPerUnit), and moves no table. The name keeps fourteen: the
+// C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 23 {
-		t.Errorf("RulesVersion = %d, want 23 (a bare -D or --define and the next word read as one Maven property)", RulesVersion)
+	if RulesVersion != 25 {
+		t.Errorf("RulesVersion = %d, want 25 (an empty_run through a tail of a per-unit runner no longer decides the run)", RulesVersion)
 	}
 	if OutputOutcomeRulesVersion != 11 {
 		t.Errorf("OutputOutcomeRulesVersion = %d, want 11: records written at 11 already carry masked_by", OutputOutcomeRulesVersion)
+	}
+	if PerUnitTailRulesVersion != 25 || RulesVersion < PerUnitTailRulesVersion {
+		t.Errorf("PerUnitTailRulesVersion = %d, RulesVersion = %d, want 25 and at least 25: records at 24 or earlier read an empty_run through a tail as they did",
+			PerUnitTailRulesVersion, RulesVersion)
 	}
 }
 

@@ -42,8 +42,33 @@ m("MO-1 a fail line steers where its table has a summary form", V,
   "\t\treturn gateout.FailLineDecides(r.Program)\n", "\t\t_ = gateout.FailLineDecides\n\t\treturn true\n",
   "TestMO1_AMaskedRunTakesItsOutcomeFromItsOutput")
 m("MO-1 an empty run is not read", V,
-  "\tcase outSummaryFail, outEmptyRun:\n", "\tcase outSummaryFail:\n",
+  "\tcase outEmptyRun:\n\t\treturn !tailedPerUnit(r, rulesVersion)\n", "\tcase outEmptyRun:\n\t\treturn false\n",
   "TestMO1_AMaskedRunTakesItsOutcomeFromItsOutput")
+
+# The tail of a per-unit runner (go test, cargo test) holds the last units'
+# lines, so its empty_run is one unit's and does not decide the run, from rules
+# 25. Each condition of tailedPerUnit is held by a control row.
+m("MO-1 a tail of a per-unit runner reads its empty run", V,
+  "\t\treturn !tailedPerUnit(r, rulesVersion)\n", "\t\treturn true\n",
+  "TestMO1_ATailOfAPerUnitRunnerKeepsItsEmptyRunMasked")
+m("MO-1 the per-unit tail rule reaches back before its version", V,
+  "\treturn rulesVersion >= shape.PerUnitTailRulesVersion && gateout.PerUnit(r.Program) &&\n", "\treturn gateout.PerUnit(r.Program) &&\n",
+  "TestMO1_ThePerUnitTailRuleIsNarrow")
+m("MO-1 the per-unit tail rule reaches every runner", V,
+  " && gateout.PerUnit(r.Program) &&\n", " &&\n",
+  "TestMO1_ThePerUnitTailRuleIsNarrow")
+m("MO-1 the per-unit tail rule reaches every stage", V,
+  "shape.MaskedByOf(r.MaskedByBits.stage()) == \"tail\"\n", "true\n",
+  "TestMO1_ThePerUnitTailRuleIsNarrow")
+m("MO-1 PerUnit leaves cargo out", "internal/gateout/tables.go",
+  "program == \"go\" || program == \"cargo\"\n", "program == \"go\"\n",
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 PerUnit names pytest", "internal/gateout/tables.go",
+  "program == \"go\" || program == \"cargo\"\n", "program == \"go\" || program == \"cargo\" || program == \"pytest\"\n",
+  "TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit")
+m("MO-1 the per-unit tail rule starts one version late", "internal/shape/masked_name.go",
+  "const PerUnitTailRulesVersion = 25\n", "const PerUnitTailRulesVersion = 26\n",
+  "TestMO1_RulesVersionIsFourteen")
 m("MO-1 the run ref carries no provenance", V,
   "\t\tref.OutcomeFrom = SourceOutput\n", "\t\tref.OutcomeFrom = SourceExit\n",
   "TestMO1_AMaskedRunTakesItsOutcomeFromItsOutput|TestMO1_ADerivedGreenGoesStale")
