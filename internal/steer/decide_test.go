@@ -88,7 +88,7 @@ var clampClauses = []struct {
 }{
 	{SuppressedByConfigUnreadable, "config.json did not read, so notes are off. "},
 	{SuppressedBySteerOff, "notes to the agent are off. "},
-	{SuppressedByConsentMissing, "notes were not agreed to on this build's consent screen. "},
+	{SuppressedByConsentMissing, "no agreement to notes is on file. "},
 	{SuppressedByBudgetPrompt, "this event came with no prompt id. "},
 	{SuppressedByStopHookActive, "a stop hook is already continuing this turn. "},
 }

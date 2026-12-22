@@ -283,7 +283,7 @@ func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var notes turnNotes
 	unchecked := false
 	if pending {
-		note, client, unchecked, notes = promptNotes(st, run, &pp, root, d, id, now)
+		note, client, unchecked, notes = promptNotes(st, run, &pp, root, d, id, now, args)
 		// A prompt taken into the running turn (a peer message, a task
 		// notification, text typed while busy) fires UserPromptSubmit with
 		// that turn's prompt_id: the newest turn has not ended, and its own
@@ -342,7 +342,7 @@ func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	} else if pending {
 		line = recap.PreviousTurn(line)
 	}
-	if note != (steer.Output{}) || notes.due() {
+	if note != (steer.Output{}) || notes.wants(line) {
 		return printTurn(nil, stdout, note, client, line, notes)
 	}
 	if line == "" {
@@ -377,8 +377,10 @@ func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 // it would name as the wrong one. The flagged evidence counts as delivered
 // only where the note printed is the done note (recap.NoteDelivered). The
 // turn's once-per-session notices (promptTurnNotes) are read last: they read
-// the index-over-cap flag the preflight note sets.
-func promptNotes(st *store.Store, run *store.Run, pp *pendingPayload, root string, d *digest.Digest, id harness.Identity, now time.Time) (steer.Output, steer.Client, bool, turnNotes) {
+// the index-over-cap flag the preflight note sets, and args (the invocation's
+// own, which say whether it is the plugin's entry) for the line that the
+// session's start was not seen.
+func promptNotes(st *store.Store, run *store.Run, pp *pendingPayload, root string, d *digest.Digest, id harness.Identity, now time.Time, args []string) (steer.Output, steer.Client, bool, turnNotes) {
 	unchecked, owed, flagged := recap.Turn(root, d.SessionID, d.PromptID)
 	pp.owed = owed
 	pp.framed, _ = harness.Framed(string(pp.Prompt), pp.PromptCut)
@@ -388,7 +390,7 @@ func promptNotes(st *store.Store, run *store.Run, pp *pendingPayload, root strin
 		recap.NoteDelivered(root, d.SessionID)
 	}
 	noteTurnSpec(st, run, pp)
-	return note, client, unchecked, promptTurnNotes(st, pp, root)
+	return note, client, unchecked, promptTurnNotes(st, pp, root, args)
 }
 
 // recapFromPlugin reports whether this recap runs as the plugin's entry.

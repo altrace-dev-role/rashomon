@@ -13,7 +13,8 @@ import (
 // loses one prints the line once more, and nothing else. The Stop's coverage
 // notice, and the line that says it has cleared, keep markers of the same
 // kind (FileNoticeCoverage, FileNoticeCoverageClear), as does the prompt's
-// line that the repository index is over its size cap (FileNoticeIndexCap).
+// line that the repository index is over its size cap (FileNoticeIndexCap),
+// and its line that the session's start was not seen (FileNoticeNoStart).
 // The post's line that no reader here claims a kind
 // of file keeps one marker per kind and one for the kinds past its limit
 // (kindnotice.go: IsKindNoticeFile, FileNoticeOtherKinds), and its line that
@@ -35,7 +36,7 @@ func isNotice(name string) bool {
 		FileNoticeOtherKinds, FileNoticeKnowWrote:
 		return true
 	}
-	if IsOutsideNoticeFile(name) || IsHeldNoticeFile(name) {
+	if name == FileNoticeNoStart || IsOutsideNoticeFile(name) || IsHeldNoticeFile(name) {
 		return true
 	}
 	return IsKindNoticeFile(name) || IsUnindexedNoticeFile(name) || IsUnreadNoticeFile(name) || IsLastIndexNoticeFile(name)
