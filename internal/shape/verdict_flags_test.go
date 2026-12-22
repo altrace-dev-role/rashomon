@@ -25,11 +25,14 @@ func vfDigest(t *testing.T, line string) string {
 // TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords: each line digests
 // as its twin without the verdict flags: alone, grouped, after or before an
 // argument, with a value, under another spelling of the same work, past
-// cargo's first -- (libtest's words), and hidden by a pipe. A -- is never
-// left out, and for a runner with no words past it (pytest) nothing past it
-// is either. Break: look the list up by the row's own name, not its work
-// (python3 -m pytest, uv run pytest), or read past cargo's -- with cargo's
-// words.
+// cargo's or npm's first -- (libtest's or the script's words), and hidden by
+// a pipe; npm's own words before its --, and yarn's and pnpm's script words
+// with none. That first -- is left out too where every word past it is, so
+// `npm test --` is `npm test`; for a runner with no words past it (pytest)
+// neither it nor anything past it is. Break: look the list up by the row's
+// own name, not its work (python3 -m pytest, uv run pytest), read past
+// cargo's -- with cargo's words, keep a bare first --, or count the words
+// left out before it as past it.
 func TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords(t *testing.T) {
 	for _, c := range [][2]string{
 		{"pytest -q", "pytest"},
@@ -44,8 +47,19 @@ func TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords(t *testing.T) {
 		{"go test -v ./...", "go test ./..."},
 		{"go test -count=1 -v ./...", "go test ./..."},
 		{"cargo test -q", "cargo test"},
-		{"cargo test -- -q", "cargo test --"},
-		{"cargo test -q -- --show-output", "cargo test --"},
+		{"cargo test -- -q", "cargo test"},
+		{"cargo test -q -- --show-output", "cargo test"},
+		{"cargo test --", "cargo test"},
+		{"npm test --silent", "npm test"},
+		{"npm run test --silent", "npm run test"},
+		{"npm t -s --loglevel=warn", "npm t"},
+		{"npm test --", "npm test"},
+		{"npm test --silent --", "npm test"},
+		{"npm test -- --reporter=dot", "npm test"},
+		{"npm test -- --run", "npm test"},
+		{"npm test -- --run --silent", "npm test"},
+		{"yarn test --run", "yarn test"},
+		{"pnpm test --reporter=dot --silent", "pnpm test"},
 		{"jest --bail", "jest"},
 		{"jest --bail -e", "jest"},
 		{"npx jest --verbose", "npx jest"},
@@ -66,9 +80,13 @@ func TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords(t *testing.T) {
 // anything past go's -args, even after a plain word, or past pytest's --; an
 // optional value that is no flag (jest --bail tests/); a yargs boolean's
 // value (mocha --bail false); a quoted word; a word the next token is glued
-// to; an empty or unlisted value; a lone -r; and a runner with no list (npm
-// test, mvn test). Break: drop any of verdictDrop's or verdictWord's guards,
-// or read a number, a value or a letter group as anything wider.
+// to; an empty or unlisted value; a lone -r; a runner with no list (bun
+// test, mvn test); a word npm, yarn or pnpm hands the script that is not on
+// the list, -dd, which npm's page does not name, and anything past yarn's
+// --; and a first -- with a word past it kept, with a second -- past it, or
+// with the next token glued to it. Break: drop any of verdictDrop's or
+// verdictWord's guards, read a number, a value or a letter group as anything
+// wider, or leave a first -- out with a word past it kept.
 func TestVF1b_AWordThatMayChangeTheVerdictIsKept(t *testing.T) {
 	for _, c := range [][2]string{
 		{"pytest -xvs", "pytest"},
@@ -84,8 +102,19 @@ func TestVF1b_AWordThatMayChangeTheVerdictIsKept(t *testing.T) {
 		{"pytest --maxfail=", "pytest"},
 		{"pytest -r tests", "pytest tests"},
 		{"pytest --tb=bogus", "pytest"},
-		{"npm test -q", "npm test"},
+		{"bun test --silent", "bun test"},
 		{"mvn test -q", "mvn test"},
+		{"npm test -- a.test.ts", "npm test"},
+		{"npm test -- --run a.test.ts", "npm test"},
+		{"npm test -- --run a.test.ts", "npm test -- a.test.ts"},
+		{"npm test -- a.test.ts", "npm test a.test.ts"},
+		{"npm test -- --coverage", "npm test"},
+		{"npm test -dd", "npm test"},
+		{"yarn test --watch=false", "yarn test"},
+		{"pnpm test --ci", "pnpm test"},
+		{"yarn test -- --run", "yarn test"},
+		{"cargo test -- -q --", "cargo test"},
+		{"npm test --;echo", "npm test;echo"},
 	} {
 		if got, other := vfDigest(t, c[0]), vfDigest(t, c[1]); got == other {
 			t.Errorf("%q digests as %q: a word that may change the verdict was left out", c[0], c[1])
@@ -115,7 +144,7 @@ func TestVF1c_RunsThatDifferByVerdictFlagsAreOneRunner(t *testing.T) {
 // the one `pytest tests -q;echo` has, whose -q the glued ; keeps. Break: let
 // the written reading leave flags out, or never mark a reading that did.
 func TestVF1d_DeriveWrittenKeepsEveryWord(t *testing.T) {
-	for _, line := range []string{"go test ./...", "make test 2>&1 | tail", "pytest tests", "npm test -q"} {
+	for _, line := range []string{"go test ./...", "make test 2>&1 | tail", "pytest tests", "mvn test -q"} {
 		in := bashInput(t, line)
 		s, was := DeriveWritten("Bash", in, benchKey)
 		if !reflect.DeepEqual(s, Derive("Bash", in, benchKey)) {
@@ -152,7 +181,7 @@ func TestVF1d_DeriveWrittenKeepsEveryWord(t *testing.T) {
 // runners. Break: leave the declaration's digest the current one, or take
 // the group from the reading as written.
 func TestVF1f_TheDeclarationKeepsItsRunnersWordsAsWritten(t *testing.T) {
-	for _, line := range []string{"go test ./...", "cd app && pytest tests", "npm test -q"} {
+	for _, line := range []string{"go test ./...", "cd app && pytest tests", "mvn test -q"} {
 		in := bashInput(t, line)
 		s, cut, d := DeriveDeclared("Bash", in, benchKey)
 		ws, wcut, wd := DeriveWithDirs("Bash", in, benchKey)

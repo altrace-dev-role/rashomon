@@ -39,9 +39,9 @@ import (
 // them only when every letter after its `-` is listed, so one unlisted letter
 // keeps the whole word (`-xvs`). dashWords are the words, read as words are,
 // left out past the first `--` and before a second, for a runner that hands
-// what follows to another parser (cargo to libtest); nil leaves nothing out
-// past it. stop is the words past which nothing is left out (go's -args,
-// past which the test binary reads).
+// what follows to another parser (cargo to libtest, npm to the test script);
+// nil leaves nothing out past it, nor the `--`. stop is the words past which
+// nothing is left out (go's -args, past which the test binary reads).
 type verdictList struct {
 	work      string
 	words     []string
@@ -82,12 +82,31 @@ type verdictList struct {
 //   - phpunit 11.5's `--help`: --testdox, --no-progress, --stop-on-failure,
 //     --stop-on-error, --colors <flag> with never, auto or always.
 //   - dotnet test's reference: --nologo.
+//   - npm's config reference: -s --silent, -q --quiet, -d, --verbose, --dd,
+//     --ddd and --loglevel with each of its eight values, "What level of logs
+//     to report"; -v is --version, and -dd is not on the page. npm run's
+//     reference: "Use -- to pass --prefixed flags and options which would
+//     otherwise be parsed by npm", so before the first -- these are npm's own.
+//     npm 10.9.3 handed its test script no word for any of them, nor for a
+//     bare --, and kept the script's exit status (run 2026-12-22). Past the
+//     --, the words are the test script's, whose runner is not known:
+//     --run? and --reporter= with a built-in name are vitest's (--run
+//     "Disable watch mode", and with no terminal vitest runs once anyway),
+//     --verbose? is jest's, and --silent? is both's.
+//   - yarn's run reference: "You can pass additional arguments to your script
+//     by passing them after the script name", and `yarn test` "is also a
+//     shortcut for `yarn run test`"; pnpm's: "Options listed after the
+//     script's name are passed to the executed script", and `pnpm test` is
+//     "Equivalent to `pnpm run test`". So the script's four words stand there
+//     with no --, and as neither page says what a -- does, nothing past one is
+//     read.
 //
-// npm, yarn, pnpm and bun's test, make, tox, nox, composer, rake, mix and
-// bazel have none: what they run is a script or a target the project writes,
-// and its own flags are not theirs. mvn, mvnw, gradle and gradlew have none
-// in 28: none of their flags was read from their references for it, so in
-// doubt every word of theirs stays.
+// make, tox, nox, composer, rake, mix and bazel have none: what they run is a
+// script or a target the project writes, and its own flags are not theirs.
+// bun's test, mvn, mvnw, gradle and gradlew have none in 28: none of their
+// flags was read from their references for it, so in doubt every word of
+// theirs stays. A word npm, yarn or pnpm hands the script that is not on the
+// list (--coverage, --watch=false, --ci, --bail, a filter, a path) stays.
 var verdictFlags = [...]verdictList{
 	{work: "pytest", letters: "qvlx",
 		words: []string{"--quiet", "--verbose", "--showlocals", "--exitfirst", "--maxfail=#",
@@ -118,6 +137,14 @@ var verdictFlags = [...]verdictList{
 			"--colors=never|auto|always"}},
 	{work: "dotnet test",
 		words: []string{"--nologo"}},
+	{work: "npm test",
+		words: []string{"-s", "--silent", "-q", "--quiet", "-d", "--verbose", "--dd", "--ddd",
+			"--loglevel=silent|error|warn|notice|http|info|verbose|silly"},
+		dashWords: []string{"--run?", "--silent?", "--verbose?", "--reporter=default|verbose|dot|tap"}},
+	{work: "yarn test",
+		words: []string{"--run?", "--silent?", "--verbose?", "--reporter=default|verbose|dot|tap"}},
+	{work: "pnpm test",
+		words: []string{"--run?", "--silent?", "--verbose?", "--reporter=default|verbose|dot|tap"}},
 }
 
 // verdictListOf is the entry of verdictFlags for the rows that work as work.
@@ -196,6 +223,12 @@ func (l *verdictList) listed(word string) (on, optional bool) {
 //     read past a first `--` that is a literal word and to a second; and no
 //     stop word does.
 //
+// That first `--` is itself left out where every word past it is, and
+// neither it nor the token after it is glued to its neighbour: the parser
+// past it is handed no word, as with no `--` at all, so `npm test --` and
+// `cargo test -- -q` are `npm test` and `cargo test`. Where a word past it
+// stays (`npm test -- a.test.ts`), so does the `--`.
+//
 // A result that leaves a word out marks the reading (dropped), so that
 // DeriveWritten knows the words as written may digest apart.
 func (p *lineParser) verdictDrop(list, name string, from, end int) []int {
@@ -209,7 +242,8 @@ func (p *lineParser) verdictDrop(list, name string, from, end int) []int {
 	ws := p.words(from, end)
 	var drop []int
 	dashes := 0
-	free := true // the word before is no flag waiting for its value
+	dash, before := -1, 0 // the first --'s place in ws, and the words left out before it
+	free := true          // the word before is no flag waiting for its value
 	for n, j := range ws {
 		t := p.toks[j]
 		if !t.meta && t.text == "--" {
@@ -217,6 +251,7 @@ func (p *lineParser) verdictDrop(list, name string, from, end int) []int {
 			if l.dashWords == nil || dashes > 1 || !free || !literalWord(p.toks, j) {
 				break
 			}
+			dash, before = n, len(drop)
 			l = verdictList{work: l.work, words: l.dashWords}
 			continue
 		}
@@ -228,6 +263,12 @@ func (p *lineParser) verdictDrop(list, name string, from, end int) []int {
 			continue
 		}
 		free = !strings.HasPrefix(t.text, "-") || strings.Contains(t.text, "=")
+	}
+	if dash >= 0 && len(drop)-before == len(ws)-dash-1 {
+		j := ws[dash]
+		if !p.toks[j].glued && (j+1 == len(p.toks) || !p.toks[j+1].glued) {
+			drop = append(drop, j)
+		}
 	}
 	if len(drop) > 0 && p.reading != nil {
 		p.reading.dropped = true
