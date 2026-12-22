@@ -189,9 +189,18 @@ next:
 		}
 		from := i + 1
 		hides = false
+		whole := false
 		for !rowAt(toks, from, end, c) {
 			if from >= end || !leadingFlag(toks, from, prog) {
-				continue next
+				// Maven and Gradle take their words in any order: the line
+				// is the row's where it reads so as the tool reads it
+				// (buildToolRuns), and every word after the program is
+				// then an argument, read below for refusals and hiding
+				// flags as any row's are.
+				if whole = buildToolRuns(toks, i, prog, end, c); !whole {
+					continue next
+				}
+				break
 			}
 			hides = hides || hidingFlag(toks[from].text, prog)
 			from++
@@ -200,6 +209,9 @@ next:
 			}
 		}
 		at := from + len(c) - 1
+		if whole {
+			at = i + 1
+		}
 		args := toks[at:end]
 		if refusesRun(refusalsOf(c), toks[:i], args) {
 			return -1, end, false, true
