@@ -206,12 +206,16 @@ func steerLine(t *testing.T, state, promptID, event, pat, modelText string) []by
 	return b
 }
 
-// TestFUN15_AutoSteerClauseCountsDeliveredNotes: the clause counts the
-// prompt's delivered notes, never a delivered flag (no model text), a
-// suppressed line, another prompt's line or a line with no prompt; one note
-// is named by its title and its event, several by their count alone; a
-// SessionStart note has no <when> (D78); a title and phrase that pass the line
-// leave the count; no note, no clause (card 2.4 R8).
+// TestFUN15_AutoSteerClauseCountsDeliveredNotes: DeliveredNotes, which the
+// first half reads, is one prompt's delivered lines that carry a model text,
+// never a delivered flag (no model text), a suppressed line, another prompt's
+// line or a line with no prompt. The clause is read from Impact.Delivered,
+// which ImpactOf fills from every delivered line of the session that carries
+// a model text, whatever its prompt, a line seen twice counting once; so the
+// clause counts the session's notes, not one prompt's. One note is named by
+// its title and its event, several by their count alone; a SessionStart note
+// has no <when> (D78); a title and phrase that pass the line leave the count;
+// no note, no clause (card 2.4 R8).
 func TestFUN15_AutoSteerClauseCountsDeliveredNotes(t *testing.T) {
 	lines := [][]byte{
 		steerLine(t, "delivered", "p1", "PostToolUseFailure", "regression-location", "go test failed at call 7"),
