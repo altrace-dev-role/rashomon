@@ -57,10 +57,15 @@ func TestLearnReplay_ReportsFromSyntheticTranscripts(t *testing.T) {
 	if err := cmdLearnReplay(nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"act_failure", "1 candidates pass the gate", "tool run widgets in the whole repository failed with", "base rate:"} {
+	for _, want := range []string{"act_failure", "1 candidates pass the gate", "<*> run <*> in the whole repository failed with", "base rate:"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in\n%s", want, out.String())
 		}
+	}
+	// The command's own words that no list knows are masked: the report
+	// prints no word the person typed but the runner's.
+	if strings.Contains(out.String(), "widgets") {
+		t.Errorf("the report prints a typed word:\n%s", out.String())
 	}
 }
 
