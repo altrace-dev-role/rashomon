@@ -179,7 +179,13 @@ const (
 // stands; no table changes, and of the corpus lines a pin below holds one
 // moves, the matcher's
 // `if [[ -d x ]]; then go test ./...; fi`, so version 26 repeats each digest
-// of version 25 but the matcher's --
+// of version 25 but the matcher's; version 29 keeps the pass of a per-unit
+// runner (go test, cargo test) as no_summary where the line hid its status
+// behind a pipe, a `timeout DURATION` stood before the run, and the call
+// lasted until the limit or its length is not known (RunnerLimit, the post
+// hook's limitFired), so `timeout 60 go test ./... | tail -20` that ran into
+// its limit no longer reads as a pass of the run: a capture-side refusal that
+// adds no table word and moves no pin --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
