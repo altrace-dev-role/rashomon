@@ -45,18 +45,22 @@ func of1Stop(t *testing.T, doc string, calls ...of1Call) string {
 	return got
 }
 
-// of1Red fails t unless got is the red line: opened by the done flag, with the
-// turn's one recorded failure under it, and no word that the gate was
-// verified or passed.
+// of1Red fails t unless got is the red line: opened by the done flag, which
+// states that 'unit' exited 1 after the last edit, with the turn's one recorded
+// failure under it, and no word that the gate was verified or passed. No width
+// is asked: the done flag's first line prints whole, 107 columns here, as the
+// red line does in 1.2 (TestGB1d asks none), so gb1Columns would fail it.
 func of1Red(t *testing.T, got string) {
 	t.Helper()
 	if !strings.HasPrefix(got, doneFlagLead) || !endPart(got, "1 recorded failure.") {
 		t.Errorf("Stop line %q, want it opened by the done flag with the turn's one recorded failure", got)
 	}
+	if !strings.Contains(got, "'unit' exited 1 after the last edit") {
+		t.Errorf("Stop line %q, want it to state that 'unit' exited 1 after the last edit", got)
+	}
 	if strings.Contains(got, "verified") || strings.Contains(got, "other arguments and passed") {
 		t.Errorf("Stop line %q says the gate was verified or passed, want the failed run of its own command to stand", got)
 	}
-	gb1Columns(t, got)
 }
 
 const of1Go = `["go", "test", "./..."]`
