@@ -116,3 +116,29 @@ test/perf/budgets.json a9d061fc6282ea20 benchmark provenance prose the re-anchor
 test/perf/budgets.json 12e46697121e5de2 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json a81c9d0d14723de8 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json b317580543e9bdd4 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
+internal/gateout/testdata/maven/all-disabled.txt 80f66ef2089f53c0 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/all-disabled.txt ea33c19a24dcca3f a line of Maven's own output that names the test provider surefire detected: a class name; it holds no credential and no account value
+internal/gateout/testdata/maven/fail-tail.txt 8ca8802f72d07b8a Maven's own failure line for the test goal, with the plugin's coordinates: identifiers; it holds no credential and no account value
+internal/gateout/testdata/maven/fail-tail.txt 8eb5bb5cc83fcdff Maven's own failure line that links its public help page for a failed goal; it holds no credential and no account value
+internal/gateout/testdata/maven/fail.txt f3521d92da754e18 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/fail.txt 72c6e115671f41c1 a line of Maven's own output that names the test provider surefire detected: a class name; it holds no credential and no account value
+internal/gateout/testdata/maven/fail.txt ebc76736b518d8fb Maven's own failure line for the test goal, with the plugin's coordinates: identifiers; it holds no credential and no account value
+internal/gateout/testdata/maven/fail.txt f159b2600a3187e3 Maven's own failure line that links its public help page for a failed goal; it holds no credential and no account value
+internal/gateout/testdata/maven/failure-ignored.txt a00d63cb2008cb40 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/failure-ignored.txt ecb108f059a3d252 a line of Maven's own output that names the test provider surefire detected: a class name; it holds no credential and no account value
+internal/gateout/testdata/maven/filter-matches-nothing-failure-off.txt 68a70b9143fdac22 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/filter-matches-nothing.txt 656626921ba60950 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/filter-matches-nothing.txt 346554f56261b52f Maven's own failure line for the test goal, with the plugin's coordinates: identifiers; it holds no credential and no account value
+internal/gateout/testdata/maven/filter-matches-nothing.txt eaf9cd8a7fd039c5 Maven's own failure line that links its public help page for a failed goal; it holds no credential and no account value
+internal/gateout/testdata/maven/no-tests.txt 2e387b8e5a4ade7a a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/pass.txt fc0bc260b426dc42 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/pass.txt 9265838936815ac6 a line of Maven's own output that names the test provider surefire detected: a class name; it holds no credential and no account value
+internal/gateout/testdata/maven/quiet-fail.txt 15d55221f6a9150f Maven's own failure line for the test goal, with the plugin's coordinates: identifiers; it holds no credential and no account value
+internal/gateout/testdata/maven/quiet-fail.txt 11f43413d3f13ba4 Maven's own failure line that links its public help page for a failed goal; it holds no credential and no account value
+internal/gateout/testdata/maven/skip-tests-flag.txt d1bbd0a11dce43f5 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/two-modules-one-without-tests.txt 28c57c2f182db7f3 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+internal/gateout/testdata/maven/two-modules-one-without-tests.txt 371e3a14dcb1941c a line of Maven's own output that names the test provider surefire detected: a class name; it holds no credential and no account value
+internal/gateout/testdata/maven/two-modules-one-without-tests.txt 047c2911ac20b149 a line of Maven's own output that names the compiler plugin's execution id: an identifier; it holds no credential and no account value
+test/tools/hygiene/reviewed.txt 9fe926498ad64975 a Maven fixture's entry in this file: its path, which the entropy test reads as one value; it holds no credential and no account value
+test/tools/hygiene/reviewed.txt cccacdadcd624cca a Maven fixture's entry in this file: its path, which the entropy test reads as one value; it holds no credential and no account value
+test/tools/hygiene/reviewed.txt 1d4c509275f948e7 a Maven fixture's entry in this file: its path, which the entropy test reads as one value; it holds no credential and no account value
