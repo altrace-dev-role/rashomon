@@ -178,7 +178,7 @@ func TestTestRunnerIsRecognised(t *testing.T) {
 		{"npx mocha", VerbTest, "npx unwraps to mocha's own row"},
 		{"uv run python -m pytest", VerbTest, "uv run unwraps to python -m pytest's row"},
 		{"bundle exec rake test", VerbPackage, ""},
-		{"./gradlew build", VerbExecute, ""},
+		{"./gradlew build", VerbTest, "build depends on check, which depends on test (RulesVersion 24)"},
 		{"timeout 120 go test ./... 2>&1 | tail -20", VerbExecute, "a prefix does not lift the pipe refusal"},
 		{"npx jest | tee out", VerbPackage, ""},
 		{"echo go test", VerbExecute, "an argument that looks like a runner is an argument"},
@@ -396,14 +396,16 @@ func TestTestClassRefusesWhatDoesNotRunTests(t *testing.T) {
 		{"mvn test -fn", VerbExecute, MaskedTest, RunnerTest},
 		{"mvn --fail-never test", VerbExecute, MaskedTest, RunnerTest},
 		{"mvn test --fail-never", VerbExecute, MaskedTest, RunnerTest},
-		{"mvn -fn package", VerbExecute, MaskedBuild, RunnerBuild},
+		// package runs the test phase before it (RulesVersion 24), so a
+		// hiding flag on it hides the tests' status.
+		{"mvn -fn package", VerbExecute, MaskedTest, RunnerTest},
 		{"npm --if-present test", VerbPackage, MaskedTest, RunnerTest},
 		{"npm test --if-present", VerbPackage, MaskedTest, RunnerTest},
 		{"mvn test -Dmaven.test.failure.ignore", VerbExecute, MaskedTest, RunnerTest},
 		{"mvn -Dmaven.test.failure.ignore test", VerbExecute, MaskedTest, RunnerTest},
 		{"mvn -Dmaven.test.failure.ignore=true test", VerbExecute, MaskedTest, RunnerTest},
-		{"mvn -Dmaven.test.failure.ignore=true package", VerbExecute, MaskedBuild, RunnerBuild},
-		{"mvn package -Dmaven.test.failure.ignore=true", VerbExecute, MaskedBuild, RunnerBuild},
+		{"mvn -Dmaven.test.failure.ignore=true package", VerbExecute, MaskedTest, RunnerTest},
+		{"mvn package -Dmaven.test.failure.ignore=true", VerbExecute, MaskedTest, RunnerTest},
 		// A false value hides nothing: Maven reads only true as true, so
 		// `=1` runs the tests as `=false` does.
 		{"mvn test -Dmaven.test.failure.ignore=false", VerbTest, MaskedNone, RunnerTest},
