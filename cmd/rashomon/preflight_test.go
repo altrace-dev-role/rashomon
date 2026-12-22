@@ -112,6 +112,11 @@ func TestPF1u_APromptWithNoSessionDoesNotPanic(t *testing.T) {
 // before any read and before the steer environment is built, so the
 // catch-up's preflight costs it what Names costs and nothing more (the
 // project read is recapTurn's, readPromptProject, measured on its own).
+// The one request that goes on is a typed first request with a check or a
+// rule for every request to give (standsFirst), which first_request_test.go
+// covers; here the store is nil, so that decision is out before it reads
+// anything, and what a later request pays is pinned by that file's
+// after-a-call row and by BenchmarkRecapPending.
 // Break: build the environment ahead of the guard (harness.Caps' map,
 // specDirs, the Getenv reads) and every catch-up pays for it.
 func TestPF1v_ARequestNamingNothingBuildsNoSteerEnv(t *testing.T) {

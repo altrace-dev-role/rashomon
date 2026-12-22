@@ -18,9 +18,11 @@ const (
 // Finding is the request's task-preflight finding, or false when the
 // request has nothing new to say. The first note of a session carries the
 // brief when b has anything in it, whatever the request names. Otherwise a
-// request that named no path and no identifier gets none, and one that did
-// gets a note only when a path, rule, gate, symbol or evidence kind is new
-// to the session or the request was cut. The model is sent only the lines
+// request that named no path and no identifier gets none, unless it opens the
+// session (Intent.Opening) and a rule that covers every request or a gate is
+// new to it: the note then lists those and no path. A request that did name
+// something gets a note only when a path, rule, gate, symbol or evidence kind
+// is new to the session or the request was cut. The model is sent only the lines
 // that list something; the brief, the evidence and the unknowns print to the
 // person (TOKEN-BUDGET1). Paths and rules given earlier are counted; a
 // spec's gates and the evidence print in full, and the inferred gate
@@ -90,9 +92,11 @@ func FindingRiding(in Intent, d Delivered, b *Brief, afterSeq int64, digest func
 	// later note that lists only the paths its request named, beside a gate
 	// it was given, in every project with no spec (card RV1, item 4).
 	var gates []Gate
+	gateNew := false
 	for _, g := range in.Gates {
 		given := d.Gates[g.Words]
 		fresh = fresh || !given
+		gateNew = gateNew || !given
 		if !given || g.Trust != verify.SourceInferred {
 			gates = append(gates, g)
 		}
@@ -100,7 +104,12 @@ func FindingRiding(in Intent, d Delivered, b *Brief, afterSeq int64, digest func
 	for _, k := range in.Evidence {
 		fresh = fresh || !d.Evidence[k]
 	}
-	if !first && (!in.Named || !fresh && !in.Truncated) {
+	// A request that names nothing and opens the session is told what applies
+	// to every request, a rule or a gate new to it, and only that: evidence, an
+	// unknown or a cut request never make a note of their own, so a project with
+	// no check and no such rule still says nothing.
+	standing := in.Opening && (len(rules) > 0 || gateNew)
+	if !first && !standing && (!in.Named || !fresh && !in.Truncated) {
 		return steer.Finding{}, false, false
 	}
 

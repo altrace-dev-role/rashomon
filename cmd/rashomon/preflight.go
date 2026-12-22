@@ -98,7 +98,10 @@ type promptProject struct {
 // identifier, with no lesson to give, nothing owed and no graph under its
 // cwd, stops after that one index lookup (none for a fire that holds only
 // host frames), before any other read and before the steer environment is
-// built.
+// built, unless it is the typed first request of its session, before any
+// recorded call, and the project has a check or a rule for every request to
+// give (standsFirst): that request goes on and is told those and no path. With
+// nothing of that to give it stops as before.
 // proj is the caller's read (readPromptProject). A session's first prompt
 // finds its run empty, so the note decides at after_seq 0, which CheckOn
 // admits at UserPromptSubmit and SessionStart only. The first prompt after
@@ -137,8 +140,12 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 		p.indexOverCap = gb.OverCap
 		p.knowHeld, p.knowChanged, p.knowRepo, p.knowWrote = gb.Held, gb.Changed, gb.KnowRepo, gb.Unbound
 	}
+	standing := false
 	if !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {
-		return steer.Output{}, steer.Client{}
+		if !standsFirst(st, run, p, proj, specOf) {
+			return steer.Output{}, steer.Client{}
+		}
+		standing = true
 	}
 	env := steerEnv(id, now, st.Root())
 	sp := specOf()
@@ -159,7 +166,7 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 	}
 	graphFound, graphNote := graphFinding(gb, keyGraph, run.LastSeq(), digest)
 	graphNote = graphNote && graphed
-	if named {
+	if named || standing {
 		var idx *verify.ProjectIndex
 		if proj.key != "" {
 			idx, _ = verify.ReadIndex(verify.IndexPath(st.Root(), proj.key))
@@ -180,7 +187,7 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 			inferred = inferredName(proj.key, sp, st.Key(), &p.manifests)
 		}
 		resolved := intent.Resolve(p.Prompt, p.PromptCut, intent.Project{Root: root, Cwd: cwd, Spec: sp, Index: idx, NowMS: env.Now.UnixMilli(),
-			Symbols: promptSymbols(root), Inferred: inferred})
+			Symbols: promptSymbols(root), Inferred: inferred, Opening: standing})
 		in = &resolved
 	}
 	found := promptFindings(in, proj.lessons, lines, run.LastSeq(), digest)
@@ -219,6 +226,36 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 		return steer.Output{}, steer.Client{}
 	}
 	return steer.Route(&ctx, found), ctx.Client
+}
+
+// standsFirst reports whether a request that names nothing, with nothing else
+// for the model to be told, still has a note: it is typed, the session has
+// recorded no call yet, and the project has something that applies to every
+// request, a trusted rule that covers all of them or a check (a spec's, else
+// the one read from the project's files). It decides before the steer
+// environment, the steer log and the record scope are read, and a later
+// request is turned away by the run's last seq with no read at all. Its one
+// spec discovery serves the note that follows; where there is nothing to give
+// it files the turn's no-spec note itself (hook.NoteSpecFound), so the
+// catch-up's noteTurnSpec makes no second discovery. A prompt with no run, no
+// session or no cwd is turned away first, as noteTurnSpec turns it away: it has
+// no project to read and files nothing.
+func standsFirst(st *store.Store, run *store.Run, p *pendingPayload, proj promptProject, specOf func() *spec.Compiled) bool {
+	// The scan of the run's records is the one guard that costs more than a
+	// compare, so it is the last.
+	if p.framed || run == nil || st == nil || p.SessionID == "" || p.CWD == "" || run.LastSeq() != 0 {
+		return false
+	}
+	sp := specOf()
+	in := intent.Resolve(p.Prompt, p.PromptCut, intent.Project{Spec: sp, Opening: true,
+		Inferred: inferredName(proj.key, sp, st.Key(), &p.manifests)})
+	if len(in.Rules) > 0 || len(in.Gates) > 0 {
+		return true
+	}
+	projectDir, managedDir := specDirs()
+	hook.NoteSpecFound(st, p.SessionID, p.PromptID, p.CWD, projectDir, managedDir, sp)
+	p.specNoted = true
+	return false
 }
 
 // printTurn prints the catch-up's one stdout object: the preflight note's
