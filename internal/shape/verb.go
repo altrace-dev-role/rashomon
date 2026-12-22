@@ -170,10 +170,11 @@ var notARunAny = []string{"-h", "-help", "--help", "--version", "--watch", "--wa
 // seen.
 func refusesRun(runner string, before, args []token) bool {
 	// mvn's build row is refused as mvn is, but for the test-skip
-	// properties: skipping the tests still builds (refusalsOf).
+	// properties: skipping the tests still builds (refusalsOf). A property
+	// is read as Maven reads it, with -D apart from its name (mavenWord).
 	list := notARun[strings.TrimSuffix(runner, " build")]
-	for _, t := range args {
-		if onList(t.text, list) || onList(t.text, notARunAny) || runner == "mvn" && mavenSkip(t.text) {
+	for k, t := range args {
+		if onList(t.text, list) || onList(t.text, notARunAny) || runner == "mvn" && mavenSkip(mavenWord(args, k)) {
 			return true
 		}
 	}
@@ -250,6 +251,20 @@ func mavenSkip(word string) bool {
 		}
 	}
 	return false
+}
+
+// mavenWord is the argument at k as Maven reads it: a bare -D or --define
+// takes the next word as its value, as Maven's command-line parser does, so
+// `-D skipTests` is joined into the one word `-DskipTests`; any other word is
+// itself. The next word is joined whatever it is: the joined word matches a
+// property (mavenSkip, hidingWord) only where that word is the property's
+// name. `--define=p` is not read.
+func mavenWord(args []token, k int) string {
+	t := args[k].text
+	if (t == "-D" || t == "--define") && k+1 < len(args) {
+		return "-D" + args[k+1].text
+	}
+	return t
 }
 
 // mavenTrue reports word as the Maven property p set true: `-Dp` alone, or
