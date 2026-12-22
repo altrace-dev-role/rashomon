@@ -114,6 +114,7 @@ var tablePins = map[int]string{
 	21: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 21 reads a done word after a "before" as no claim (verify's accept, beforeAhead); the tables are unchanged
 	22: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 22 reads four more misreads of a done claim as no claim or a loose one (verify's claim reader); the tables are unchanged
 	23: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 23 reads a bare -D or --define and the next word as one Maven property (mavenWord); the tables are unchanged
+	24: "bea68e0cd570062b7ea4724228f582ae8d1b141d5a4bcee817563086017c2257", // shape.RulesVersion 24 reads a Maven or Gradle line word by word where the test row's words are not at its front (buildToolRuns) and refuses mvn -version; the tables are unchanged
 	25: "59f59dd1387792d19b1b69f4e5ad785bb7ca478418f7a94baf1d307aa793df3a", // shape.RulesVersion 25 stops an empty_run read through a tail of a per-unit runner from deciding the run (verify's tailedPerUnit), marks go and cargo per-unit on their rows (table.perUnit), reads an empty_run beside a failed exit as a failure unless the exit is the runner's own no-test exit (table.noTestExit: pytest's and unittest's 5), and adds the unittest and node rows, with the ran lines a row may have, to the tables
 }
 

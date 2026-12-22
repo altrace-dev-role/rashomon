@@ -52,7 +52,10 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // (verify's claim reader: a phrase that says no check ran, "done" before a verb
 // of looking, a hedge, "All set." alone), and moves no table. Twenty-three
 // reads a bare -D or --define and the next word as one Maven property
-// (mavenWord), and moves no table. Twenty-five stops an empty_run in the
+// (mavenWord), and moves no table. Twenty-four reads a Maven or Gradle line
+// word by word where the test row's words are not at its front
+// (buildToolRuns), and refuses mvn -version, which moves the flag tables.
+// Twenty-five stops an empty_run in the
 // output of a per-unit runner from deciding a run whose status a tail hid
 // (verify's tailedPerUnit), reads an empty_run beside a failed exit as a
 // failure unless the exit is the runner's own for a run that ran no test
