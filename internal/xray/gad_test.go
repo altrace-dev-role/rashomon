@@ -3,6 +3,7 @@ package xray
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -127,10 +128,53 @@ func dom(t *testing.T, page []byte) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, chrome, "--headless", "--disable-gpu", "--virtual-time-budget=4000", "--dump-dom", "file://"+file).Output()
+	doc, err := domOf(out, err)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	return pageScripts.ReplaceAllString(string(out), "")
+	return pageScripts.ReplaceAllString(doc, "")
+}
+
+// domOf is the document a browser wrote, given how it left. One that wrote
+// the whole document and then left with an error has still rendered the page,
+// and the page is what these tests read. Chrome 159 was seen to do it on
+// macOS: the document, then "Teardown watchdog expired" ten seconds later and
+// status 2, on every page. A document cut short is not read, however the
+// browser left. External review page tests hold the
+// same function for the same reason; a test file cannot be shared across the
+// two modules.
+func domOf(out []byte, err error) (string, error) {
+	whole := strings.HasSuffix(strings.TrimSpace(string(out)), "</html>")
+	if err != nil && !whole {
+		return "", err
+	}
+	if !whole {
+		return "", errors.New("the browser left cleanly and wrote no whole document")
+	}
+	return string(out), nil
+}
+
+func TestDomOf_AWholeDocumentIsReadHoweverTheBrowserLeft(t *testing.T) {
+	whole, left := "<html><body>x</body></html>\n", errors.New("exit status 2")
+	for _, c := range []struct {
+		name, out string
+		err       error
+		want      string
+	}{
+		{"whole, and a clean exit", whole, nil, whole},
+		{"whole, then an error", whole, left, whole},
+		{"cut short, and an error", "<html><body>x", left, ""},
+		{"nothing, and an error", "", left, ""},
+		{"cut short, and a clean exit", "<html><body>x", nil, ""},
+	} {
+		got, err := domOf([]byte(c.out), c.err)
+		if got != c.want || (err != nil) != (c.want == "") {
+			t.Errorf("%s: domOf = %q, %v; want %q and an error only with no document", c.name, got, err, c.want)
+		}
+	}
+	if _, err := domOf([]byte("<html>"), left); err != left {
+		t.Errorf("a document cut short reports %v, not the browser's own error", err)
+	}
 }
 
 // every checks that the elements opening with re exist and are all marked kind.
