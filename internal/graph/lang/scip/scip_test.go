@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/figure"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 )
 
@@ -16,6 +18,7 @@ var _ interface {
 	lang.Resolver
 	lang.Versioned
 	lang.Named
+	lang.Stated
 } = Resolver{}
 
 const wantUses = `api:func:src/store.open calls api:class:src/store.Store proven argc=1 line=10
@@ -130,6 +133,45 @@ func TestExtract_AFileNewerThanTheIndex(t *testing.T) {
 				t.Errorf("%s: %s of the edited file is proven", c.name, n.ID)
 			}
 		}
+	}
+}
+
+// TestUses_ACountOverAnIndex (PF-PL7, PF-PL11): over files an index
+// describes as they stand, both counts of a function's and a type's uses
+// are known. Once one of the files has changed, a count is at least what
+// the others hold, and that file is the one gap, counted once.
+func TestUses_ACountOverAnIndex(t *testing.T) {
+	const store = "packages/api/src/store.ts"
+	impact := func(body map[string]string, name string) engine.Blast {
+		root, files := fixture(t, fixtureDocs(), body)
+		recs, refused := extract(t, root, files)
+		s := graph.NewStore()
+		for _, r := range recs {
+			if r.Node != nil {
+				s.AssertNode(*r.Node)
+			} else {
+				s.AssertEdge(*r.Edge)
+			}
+		}
+		b, err := engine.Impact(s, graph.Header{Refused: len(refused), RefusedFiles: refused}, rev, name,
+			engine.ImpactOptions{Uses: Resolver{}.Uses(), Bound: engine.Bound{Depth: 3, Nodes: 9}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	// The function run, the file it is in, and the function page and its
+	// file in another package.
+	known := figure.Figure{Proven: 4, Inclusive: 4, ProvenKnown: true, InclusiveKnown: true}
+	if b := impact(nil, "src/store.open"); b.FanIn != known || len(b.Gaps) != 0 {
+		t.Errorf("open: FanIn %+v Gaps %+v, want %+v and none", b.FanIn, b.Gaps, known)
+	}
+	if b := impact(nil, "src/store.Store"); b.FanIn.Inclusive == 0 || !b.FanIn.InclusiveKnown || b.FanIn.Truncated {
+		t.Errorf("the class: FanIn %+v, want its uses, all of them", b.FanIn)
+	}
+	b := impact(map[string]string{store: "// note\n" + storeTS}, "src/store.open")
+	if b.FanIn.Inclusive != 4 || !b.FanIn.Truncated || len(b.Gaps) != 1 || b.Gaps[0].Why != engine.Refused || b.Gaps[0].Files != 1 {
+		t.Errorf("one file changed: FanIn %+v Gaps %+v, want at least 4 and the one file refused", b.FanIn, b.Gaps)
 	}
 }
 
