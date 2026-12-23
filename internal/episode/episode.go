@@ -38,6 +38,13 @@ const (
 	// RetryLoop: the identical call was made again after an identical
 	// failure, at least twice in a row.
 	RetryLoop Kind = "retry_loop"
+	// HistoryRevert, ReviewFinding and Incident are the kinds a team-history
+	// source gives (LEARNING.md section 3.2): a commit that a later commit
+	// reverted, a review comment that asked for a change, and a bug ticket
+	// that names paths or a commit. No session detector emits them.
+	HistoryRevert Kind = "history_revert"
+	ReviewFinding Kind = "review_finding"
+	Incident      Kind = "incident"
 )
 
 // KeyVersion is the version of Key's fields and of how they are derived.
