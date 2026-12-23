@@ -11,6 +11,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 )
@@ -64,6 +65,8 @@ type Frame struct {
 	Units []string `json:"units,omitempty"`
 	// Failed is set on a command or edit that did not succeed.
 	Failed bool `json:"failed,omitempty"`
+	// Tested is set on a test run that passed.
+	Tested bool `json:"tested,omitempty"`
 }
 
 // View is the page's data.
@@ -122,17 +125,19 @@ func actOf(c trace.ActClass) string {
 // session is longer than the page holds.
 func frames(steps []trace.Step, root string, d Deps) []Frame {
 	var out []Frame
-	at := map[string]int{} // call id to frame
+	at := map[string]int{}     // call id to frame
+	tests := map[string]bool{} // ids of the calls that run tests
 	for _, s := range steps {
 		switch {
 		case s.Result != nil:
-			if i, ok := at[s.Result.CallID]; ok && s.Result.Failed {
-				out[i].Failed = true
+			if i, ok := at[s.Result.CallID]; ok {
+				out[i].Failed = out[i].Failed || s.Result.Failed
+				out[i].Tested = tests[s.Result.CallID] && !out[i].Failed
 			}
 		case s.Kind == trace.Said && s.Origin == trace.OriginPerson && !s.Markup && !s.Sidechain:
 			out = append(out, Frame{GAD: KindA, Act: "say", Text: pagetext.Clean(s.Text, 160)})
 		case s.Call != nil && actOf(s.Call.Class) != "":
-			at[s.Call.ID] = len(out)
+			at[s.Call.ID], tests[s.Call.ID] = len(out), testRun(s.Call)
 			out = append(out, frameOf(s.Call, root, d))
 		}
 	}
@@ -140,6 +145,14 @@ func frames(steps []trace.Step, root string, d Deps) []Frame {
 		out = out[len(out)-maxFrames:]
 	}
 	return out
+}
+
+// testRun says whether the call's exit status will be that of a test run: a
+// runner the verifier knows, not hidden behind a pipe and not left running.
+// The agent's payload is handed to internal/shape unread, which speaks its
+// words.
+func testRun(c *trace.CallStep) bool {
+	return c.Class == trace.ActExec && shape.Derive(c.Tool, c.Input, nil).VerbClass == shape.VerbTest && !shape.AskedBackground(c.Input)
 }
 
 func frameOf(c *trace.CallStep, root string, d Deps) Frame {
