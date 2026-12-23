@@ -111,7 +111,10 @@ func TestRH7c_OnlyLearnImportAddsALesson(t *testing.T) {
 	if want := []string{"internal/learn/ledger.go Import"}; !slices.Equal(writes, want) {
 		t.Errorf("a ledger's lesson list is written at %q; want only %q", writes, want)
 	}
-	if want := []string{"cmd/rashomon/learn.go importLessons"}; !slices.Equal(imports, want) {
+	// learn import is a person's file; the miner (learning PR 5) proposes what
+	// its episodes make a candidate of. Both come in at proposed, whatever
+	// they name, and neither moves a tier.
+	if want := []string{"cmd/rashomon/learn.go importLessons", "internal/learn/mine.go propose"}; !slices.Equal(imports, want) {
 		t.Errorf("a method named Import is reached at %q; want only %q", imports, want)
 	}
 	// The replay benchmark reads the gate and writes no ledger.
