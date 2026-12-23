@@ -28,6 +28,12 @@ func rendered(t *testing.T, hash string) string {
 // renderedOf is rendered over episodes.
 func renderedOf(t *testing.T, episodes []Episode, hash string) string {
 	t.Helper()
+	return driven(t, episodes, hash, "")
+}
+
+// driven is renderedOf after js has used the page as a person would.
+func driven(t *testing.T, episodes []Episode, hash, js string) string {
+	t.Helper()
 	chrome := os.Getenv("ALTRACE_CHROME")
 	if chrome == "" {
 		chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -38,6 +44,9 @@ func renderedOf(t *testing.T, episodes []Episode, hash string) string {
 	b, err := Page(episodes, false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if js != "" {
+		b = []byte(strings.Replace(string(b), "</body>", "<script>"+js+"</script></body>", 1))
 	}
 	file := filepath.Join(t.TempDir(), "studio.html")
 	if err := os.WriteFile(file, b, 0o600); err != nil {
