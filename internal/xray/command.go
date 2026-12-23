@@ -1,6 +1,7 @@
 package xray
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
+	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 )
 
 type dirList []string
@@ -23,10 +25,10 @@ type options struct {
 	dirs                           dirList
 }
 
-func parse(args []string, stderr io.Writer) (options, error) {
+func parse(args []string) (options, error) {
 	var o options
 	fs := flag.NewFlagSet("xray", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+	fs.SetOutput(io.Discard) // the error says it, and the usage is the caller's
 	fs.StringVar(&o.root, "root", ".", "repository whose sessions to read")
 	fs.StringVar(&o.graphRoot, "graph-root", "", "directory holding the graph index (default: root)")
 	fs.StringVar(&o.out, "out", "rashomon-xray.html", "page to write")
@@ -35,6 +37,9 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	fs.Var(&o.dirs, "transcripts", "a transcript folder to read instead of the repository's own (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return o, err
+	}
+	if fs.NArg() > 0 {
+		return o, fmt.Errorf("unknown argument %q", fs.Arg(0))
 	}
 	var err error
 	if o.root, err = filepath.Abs(o.root); err != nil {
@@ -65,33 +70,18 @@ func (o options) transcripts() ([]File, error) {
 	return out, nil
 }
 
-// Command runs `xray` and returns the exit code.
-func Command(args []string, stdout, stderr io.Writer) int {
-	o, err := parse(args, stderr)
-	if err != nil {
-		return 2
-	}
-	if err := run(o, stdout, stderr); err != nil {
-		fmt.Fprintf(stderr, "xray: %v\n", err)
-		return 1
-	}
-	return 0
-}
-
-func run(o options, stdout, stderr io.Writer) error {
-	start := time.Now()
-	files, err := o.transcripts()
-	if err != nil {
-		if len(files) == 0 {
-			return err
-		}
-		fmt.Fprintf(stderr, "xray: some sessions could not be looked for: %v\n", err)
-	}
-	g, err := LoadGraph(o.graphRoot)
+// Run is `rashomon xray`: it writes the pages and prints one line on stdout.
+// What it could not look at and went on without is said on stderr.
+func Run(args []string, stdout, stderr io.Writer) error {
+	o, err := parse(args)
 	if err != nil {
 		return err
 	}
-	ss, unread := LoadSessions(files)
+	start := time.Now()
+	ss, unread, g, err := o.load(stderr)
+	if err != nil {
+		return err
+	}
 	m := BuildModel(o.root, ss, unread, g, time.Now(), o.sample)
 	if o.explorer != "" {
 		if err := writeExplorer(o, ss, g, &m); err != nil {
@@ -107,6 +97,42 @@ func run(o options, stdout, stderr io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(stdout, summary(m, o.out))
+	return nil
+}
+
+// load reads the sessions and the graph a page is made from.
+func (o options) load(stderr io.Writer) (ss []Session, unread int, g Graph, err error) {
+	files, err := o.transcripts()
+	if err != nil {
+		if len(files) == 0 {
+			return nil, 0, g, err
+		}
+		fmt.Fprintf(stderr, "xray: some sessions could not be looked for: %v\n", err)
+	}
+	if g, err = LoadGraph(o.graphRoot); err != nil {
+		return nil, 0, g, err
+	}
+	ss, unread = LoadSessions(files)
+	return ss, unread, g, nil
+}
+
+// View is `rashomon graph view`: the graph page alone, of the project at
+// root, written to out. A project with no graph to draw is an error that says
+// why, and nothing is written.
+func View(root, out string, stdout, stderr io.Writer) error {
+	o := options{root: root, graphRoot: root, out: out, explorer: filepath.Base(out)}
+	ss, _, g, err := o.load(stderr)
+	if err != nil {
+		return err
+	}
+	if g.Store == nil {
+		return errors.New(g.From)
+	}
+	m := Model{Name: pagetext.Clean(filepath.Base(root), 60)}
+	if err := writeExplorer(o, ss, g, &m); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Drew the graph of %s (%s). Open %s\n", m.Name, g.From, out)
 	return nil
 }
 

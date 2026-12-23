@@ -212,8 +212,8 @@ func TestNoSessionIsNoFailure(t *testing.T) {
 	root := project(t, map[string]string{"go.mod": "module sample\n", "a.go": "package sample\n"})
 	out := filepath.Join(t.TempDir(), "x.html")
 	var stdout, stderr bytes.Buffer
-	if code := Command([]string{"--root", root, "--out", out}, &stdout, &stderr); code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr.String())
+	if err := Run([]string{"--root", root, "--out", out}, &stdout, &stderr); err != nil {
+		t.Fatalf("%v: %s", err, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "No coding agent's session was found") {
 		t.Errorf("said %q", stdout.String())
