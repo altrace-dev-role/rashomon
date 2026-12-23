@@ -130,6 +130,9 @@ var res5Dirs = []string{
 // once, where the repository has an index. It decodes no payload and no
 // tool_input span.
 //
+// cmd/rashomon.toldIn reads the time and the project of a steer log's lines for
+// wrap end, a verb no hook entry reaches.
+//
 // The rows with a file name are the MCP server's (`rashomon mcp`). It is a
 // process of its own that a client starts and no hook entry reaches, and what
 // it decodes is its client's messages, each at most mcpMaxMessage bytes. The file
@@ -143,7 +146,7 @@ var res5Allowed = map[string]bool{"internal/shape.canonical": true, "internal/ve
 	"internal/hook.knowDecodeOne": true,
 	"cmd/rashomon.demoHookText":   true, "cmd/rashomon.demoInstalledLines": true,
 	"internal/learn.screenValues": true, "internal/graph/index.ReadWorkspace": true,
-	"internal/graph/lexicon.Read": true,
+	"internal/graph/lexicon.Read": true, "cmd/rashomon.toldIn": true,
 	"cmd/rashomon/mcp.go.answer": true, "cmd/rashomon/mcp.go.dispatch": true, "cmd/rashomon/mcp.go.dispatchLegacy": true,
 	"cmd/rashomon/mcp.go.mcpCheckMeta": true, "cmd/rashomon/mcp.go.named": true,
 	"cmd/rashomon/mcp_tools.go.call": true, "cmd/rashomon/mcp_tools.go.mcpArgs": true}

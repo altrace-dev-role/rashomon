@@ -1,0 +1,165 @@
+package main
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/rootio"
+	"github.com/altrace-dev-role/rashomon/internal/safe"
+	"github.com/altrace-dev-role/rashomon/internal/wrap"
+)
+
+// errBroken is a staged change that breaks a rule: the one error that ends
+// `wrap pre-commit` with status 1.
+type errBroken int
+
+func (n errBroken) Error() string {
+	return "the staged change breaks " + counted(int(n), "rule")
+}
+
+// wrapCommit judges the staged change on stdin. The hook it stands in stops a
+// commit on status 1, so nothing but a broken rule is an error here: a check
+// that could not be made says so on stderr and stops nobody's commit, a panic
+// among them.
+func wrapCommit(stdin io.Reader, stdout, stderr io.Writer) error {
+	err := safe.Guard(func() error { return checkStaged(stdin, stdout, stderr) })
+	var broken errBroken
+	if err == nil || errors.As(err, &broken) {
+		return err
+	}
+	fmt.Fprintln(stderr, "rashomon: the staged change was not checked:", err)
+	return nil
+}
+
+func checkStaged(stdin io.Reader, stdout, stderr io.Writer) error {
+	o, withheld, err := wrapOptions("commit-" + strings.ToLower(rand.Text()))
+	if err != nil {
+		return err
+	}
+	if withheld != "" {
+		fmt.Fprintln(stderr, "rashomon:", withheld)
+	}
+	rep, err := wrap.PreCommitCheck(o, stdin)
+	if err != nil {
+		return err
+	}
+	rows := map[string]bool{}
+	for _, b := range rep.Broken() {
+		rows[b.Row] = true
+	}
+	if len(rows) == 0 {
+		fmt.Fprintf(stdout, "rashomon: %s staged, no rule broken\n", counted(len(rep.Changes), "file"))
+		return nil
+	}
+	if err := wrapPrint(stdout, o.Root, rep, nil, "Whether an agent had been told of these rules is not read here. "+
+		"Which rules you trust is read from rashomon's own store, which a program run as you can write."); err != nil {
+		return err
+	}
+	return errBroken(len(rows))
+}
+
+// maxHookFile caps the git hook that is edited.
+const maxHookFile = 1 << 20
+
+// commitHook is `wrap pre-commit --hook`: the one git hook the person names,
+// with the check put in or taken out. It is never looked for: where git reads
+// its hooks is the person's setting. program is the path the check is run by.
+func commitHook(args []string, program func() (string, error), stdout io.Writer) error {
+	file, enforce, remove := "", false, false
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--hook" && i+1 < len(args) && args[i+1] != "":
+			i++
+			file = args[i]
+		case args[i] == "--enforce":
+			enforce = true
+		case args[i] == "--remove":
+			remove = true
+		default:
+			return fmt.Errorf("unknown argument %q", args[i])
+		}
+	}
+	switch {
+	case file == "":
+		return errors.New("--hook needs the git hook's file, such as .git/hooks/pre-commit")
+	case enforce && remove:
+		return errors.New("--enforce is for adding the check, not for --remove")
+	}
+	mode, text := os.FileMode(0o755), ""
+	fi, err := os.Lstat(file)
+	if err == nil {
+		b, err := regfile.ReadNoLink(file, maxHookFile)
+		if err != nil {
+			return err
+		}
+		mode, text = fi.Mode().Perm(), string(b)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if remove {
+		return dropCommitHook(file, text, mode, stdout)
+	}
+	exe, err := program()
+	if err != nil {
+		return err
+	}
+	now, err := wrap.AddPreCommit(text, exe, enforce)
+	if err != nil {
+		return fmt.Errorf("%s was left as it was: %w; a hook the check can go in starts with a line such as #!/bin/sh", shown(file), err)
+	}
+	if err := writeHook(file, now, mode); err != nil {
+		return err
+	}
+	does := "prints which rules a commit breaks and stops none; --enforce stops one that breaks a rule"
+	if enforce {
+		does = "stops a commit that breaks a rule"
+	}
+	fmt.Fprintf(stdout, "%s now checks each commit first: it %s\n", shown(file), does)
+	if mode&0o111 == 0 {
+		fmt.Fprintf(stdout, "git runs no hook that is not executable, and this one is not: chmod +x %s\n", shellWord(file))
+	}
+	return nil
+}
+
+// dropCommitHook takes the check out, and the file with it when nothing else
+// was in it.
+func dropCommitHook(file, text string, mode os.FileMode, stdout io.Writer) error {
+	now, err := wrap.RemovePreCommit(text)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%s was left as it was: %w", shown(file), err)
+	case now == text:
+		fmt.Fprintf(stdout, "%s holds no check of rashomon's; it was left as it was\n", shown(file))
+		return nil
+	case now == "":
+		if err := os.Remove(file); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "removed %s, which held the check alone\n", shown(file))
+		return nil
+	}
+	if err := writeHook(file, now, mode); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "took the check out of %s\n", shown(file))
+	return nil
+}
+
+func writeHook(file, text string, mode os.FileMode) error {
+	dir, err := os.OpenRoot(filepath.Dir(file))
+	if err != nil {
+		return err
+	}
+	defer dir.Close() //nolint:errcheck // nothing is written through it
+	return rootio.ReplaceFile(dir, filepath.Base(file), mode, maxHookFile, func(w io.Writer) error {
+		_, err := io.WriteString(w, text)
+		return err
+	})
+}
