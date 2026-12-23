@@ -38,18 +38,31 @@ type input struct {
 	Bundle   exporters.Bundle `json:"bundle"`
 }
 
+// Held is the rule as the project's knowledge of itself.
+type Held struct {
+	GAD gad.Kind `json:"gad"`
+	compiler.Rule
+}
+
+// Observed is what GitHub and CI recorded happening: the commit, the check
+// that failed on it and the person's fix.
+type Observed struct {
+	GAD gad.Kind `json:"gad"`
+	exporters.Correction
+}
+
 // Episode is one inbox entry with everything the screen shows.
 type Episode struct {
-	ID         string               `json:"id"`
-	Given      []gad.Exposure       `json:"given"`
-	Correction exporters.Correction `json:"correction"`
-	Rule       compiler.Rule        `json:"rule"`
-	Provenance compiler.Provenance  `json:"provenance"`
-	Findings   []string             `json:"findings"`
-	Artifacts  []compiler.Artifact  `json:"artifacts"`
-	Replay     Replay               `json:"replay"`
-	Verdicts   string               `json:"verdicts"`
-	Skipped    []exporters.Skipped  `json:"skipped"`
+	ID         string              `json:"id"`
+	Given      []gad.Exposure      `json:"given"`
+	Correction Observed            `json:"correction"`
+	Rule       Held                `json:"rule"`
+	Provenance compiler.Provenance `json:"provenance"`
+	Findings   []string            `json:"findings"`
+	Artifacts  []compiler.Artifact `json:"artifacts"`
+	Replay     Replay              `json:"replay"`
+	Verdicts   string              `json:"verdicts"`
+	Skipped    []exporters.Skipped `json:"skipped"`
 }
 
 // sealed is the episode's exposures with their digests, each checked.
@@ -97,7 +110,7 @@ func build(in input) (Episode, error) {
 			skipped = append(skipped, s)
 		}
 	}
-	return Episode{ID: in.ID, Given: given, Correction: c, Rule: in.Rule, Provenance: p, Findings: in.Findings,
+	return Episode{ID: in.ID, Given: given, Correction: Observed{GAD: gad.KindD, Correction: c}, Rule: Held{GAD: gad.KindG, Rule: in.Rule}, Provenance: p, Findings: in.Findings,
 		Artifacts: arts, Replay: rp, Verdicts: in.Verdicts, Skipped: skipped}, nil
 }
 

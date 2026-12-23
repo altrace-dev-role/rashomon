@@ -78,7 +78,7 @@ func Handler(episodes []Episode, out string) http.Handler {
 				http.Error(w, "the guard blocks a change the repository's check accepted", http.StatusConflict)
 				return
 			}
-			files, err := compiler.Approve(out, e.Rule, e.Provenance)
+			files, err := compiler.Approve(out, e.Rule.Rule, e.Provenance)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return

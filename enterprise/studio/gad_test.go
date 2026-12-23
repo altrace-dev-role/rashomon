@@ -73,3 +73,32 @@ func TestPageKeepsWhatTheAgentHadApartFromWhatItDid(t *testing.T) {
 		}
 	}
 }
+
+// The episode's data is read without its page too, so each record in it says
+// which kind it is.
+func TestTheEpisodeDataSaysWhichKindEachRecordIs(t *testing.T) {
+	episodes, err := Sample()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(episodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type kind struct{ GAD, Slug, Repo string }
+	var got []struct {
+		Rule, Correction kind
+		Given            []kind
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range got {
+		if e.Rule.GAD != "G" || e.Correction.GAD != "D" || len(e.Given) == 0 || e.Given[0].GAD != "A" {
+			t.Errorf("rule %q, correction %q, given %+v, want G, D and A", e.Rule.GAD, e.Correction.GAD, e.Given)
+		}
+		if e.Rule.Slug == "" || e.Correction.Repo == "" {
+			t.Error("the record lost its own fields when the kind was added")
+		}
+	}
+}
