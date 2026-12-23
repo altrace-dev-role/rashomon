@@ -13,7 +13,10 @@ import "github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 // claim by the records the request names (W-M1.41b) those records in
 // both forms, as a knowledge line holds its id; a code line its role word
 // (slot.RoleReuse, slot.RoleConsumer) or none; a not-known line (W-M1.38)
-// its kind alone.
+// its kind alone. A contract line holds its providers under writers and
+// its users under readers, as a table line holds its ends, and its lessons;
+// the contract's own name is rendered and not recorded, so the line adds
+// no key and writes no more of a repository's names than a table line.
 type graphLineJSON struct {
 	Calls        []string        `json:"calls"`
 	Clause       string          `json:"clause"`
@@ -87,6 +90,9 @@ func graphLineForm(l slot.GraphLine) graphLineJSON {
 		t, _ := l.Table()
 		out.Table = string(t.Table)
 		out.Writers, out.Readers, out.Lessons = identStrings(t.Writers), identStrings(t.Readers), idStrings(t.Lessons)
+	case l.Kind() == slot.KindContract:
+		c, _ := l.Contract()
+		out.Writers, out.Readers, out.Lessons = identStrings(c.Providers), identStrings(c.Users), idStrings(c.Lessons)
 	case l.Kind() == slot.KindNotKnown:
 	case l.Kind() != "":
 		k, _ := l.Knowledge()

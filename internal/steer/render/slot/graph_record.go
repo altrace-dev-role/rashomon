@@ -37,6 +37,9 @@ func (l GraphLine) Record(digest func(string) string) GraphLine {
 		m.Writers += len(t.Writers)
 		m.Readers += len(t.Readers)
 		out.table = &TableFact{Lessons: slices.Clone(t.Lessons)}
+	case l.contract != nil:
+		out.more = m
+		return l.recordContract(out)
 	case l.know != nil:
 		k := *l.know
 		if k.Path != "" {
@@ -92,6 +95,8 @@ func (l GraphLine) validateKeyed() error {
 			return errors.New("slot: keyed graph line holds a table or a name")
 		}
 		return validIDs(t.Lessons)
+	case l.contract != nil:
+		return l.contract.validateRecord()
 	case l.know != nil:
 		k := *l.know
 		if k.Path != "" || k.Source != "" {

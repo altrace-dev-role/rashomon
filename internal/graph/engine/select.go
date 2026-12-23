@@ -145,6 +145,8 @@ func anchors(key graph.ID, score float64, cur graph.ID, curScore float64) bool {
 // dropRepeatedHubs gives a table line's slot to the best writer or reader
 // line not yet within the budget, when there is one: the table's name is
 // on every such line already, and a line names a path the agent can open.
+// A contract line keeps its slot: no file line names the contract, so its
+// line is the only one that says who else provides or uses it.
 func dropRepeatedHubs(g Reader, rev graph.Rev, groups map[graph.ID]*Line, order []graph.ID) []graph.ID {
 	out := slices.Clone(order)
 	for i := 0; i < len(out) && i < MaxLines; i++ {
@@ -179,11 +181,14 @@ func position(g Reader, rev graph.Rev, id graph.ID, order []graph.ID) int {
 }
 
 // lineKey is the line a candidate belongs to: a symbol's declaring file,
-// a file or table itself.
+// a file or table itself, a contract itself where the brief has a line for
+// its kind (contractLine).
 func lineKey(g Reader, rev graph.Rev, c Candidate) (graph.ID, bool) {
 	switch c.Kind {
 	case "file", "table":
 		return c.ID, true
+	case "contract":
+		return c.ID, contractLine(c.ID)
 	case "sym":
 		for _, e := range g.In(c.ID, rev, graph.Declares) {
 			return e.Src, true

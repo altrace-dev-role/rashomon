@@ -15,6 +15,9 @@ func rebuilt(l GraphLine) GraphLine {
 	if f, ok := l.Table(); ok {
 		return NewTableLine(f)
 	}
+	if f, ok := l.Contract(); ok {
+		return NewContractLine(f)
+	}
 	if f, ok := l.Knowledge(); ok {
 		return NewKnowledgeLine(f)
 	}
@@ -67,6 +70,8 @@ func TestGraphLine_WithMoreRebindsToTheSameLine(t *testing.T) {
 		{"code with an item its check refuses", NewCodeLine(CodeFact{Path: "a.go", Names: []Ident{"ok", "not ok"}}), true},
 		{"table over every cap", NewTableLine(TableFact{Table: "public.sessions", Writers: names(4), Readers: names(5),
 			Lessons: ids(4, "les:T")}), true},
+		{"contract over every cap", NewContractLine(ContractFact{Kind: ContractEvent, Name: "invoice.paid", Providers: names(4),
+			Users: append(names(4), Elsewhere("org/web", "src/on.listen")), Lessons: ids(4, "les:C")}), true},
 		{"knowledge, nothing to cut", NewKnowledgeLine(inc212()), false},
 		{"unit over every cap", NewUnitLine(UnitFact{Path: "internal/steer", Basis: BasisNamed, Names: names(5),
 			Consumers: []RelPath{"a/x.go", "b/y.go", "c/z.go", "d/w.go"}, Lessons: ids(4, "dec:D")}), true},

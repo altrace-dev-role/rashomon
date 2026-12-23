@@ -41,6 +41,8 @@ func stored(l Line) Line {
 		fresh = slot.NewCodeLine(f)
 	} else if f, ok := s.Table(); ok {
 		fresh = slot.NewTableLine(f)
+	} else if f, ok := s.Contract(); ok {
+		fresh = slot.NewContractLine(f)
 	} else if f, ok := s.Knowledge(); ok {
 		fresh = slot.NewKnowledgeLine(f)
 	} else if f, ok := s.Unit(); ok {

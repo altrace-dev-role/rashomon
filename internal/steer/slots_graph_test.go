@@ -140,3 +140,60 @@ func boundGraph(t *testing.T, l slot.GraphLine) slot.GraphLine {
 	}
 	return v.(slot.GraphLine)
 }
+
+// TestCONTRACT1_TheSteerLineRecordsItsEndsAndNotItsName: a contract
+// line's slot is the table line's shape and no new key: its kind,
+// its providers under writers and its users under readers, and its
+// lessons. The contract's own name is in the rendered sentence and in no
+// key of the record, and the record form (record scope v4) holds each end
+// as a count and no name at all. It is no graph kind and states no
+// requirement.
+func TestCONTRACT1_TheSteerLineRecordsItsEndsAndNotItsName(t *testing.T) {
+	c := slot.NewContractLine(slot.ContractFact{Kind: slot.ContractEvent, Name: "invoice.paid",
+		Providers: []slot.Ident{"src/events.publishInvoicePaid"},
+		Users:     []slot.Ident{slot.Elsewhere("org/notifications-service", "src/listen.listen")},
+		Lessons:   []slot.KnowledgeID{"les:INC-9"}})
+	if slices.Contains(GraphKinds(), Kind(slot.KindContract)) {
+		t.Error("the contract line is a graph kind")
+	}
+	if preds, ok := Compliance(Kind(slot.KindContract)); ok {
+		t.Errorf("the contract line has compliance predicates %v", preds)
+	}
+	counts := func(writers, readers int) string {
+		return `"counts":{"calls":0,"consts":0,"consumers":0,"imports":0,"lessons":0,"names":0,"readers":` + string(rune('0'+readers)) +
+			`,"reads":0,"records":0,"writers":` + string(rune('0'+writers)) + `,"writes":0},`
+	}
+	digest := func(string) string { return strings.Repeat("0", 64) }
+	for _, form := range []struct {
+		name, want, text string
+		line             slot.GraphLine
+	}{
+		{"text", `{"calls":[],"clause":"","consumers":[],` + counts(0, 0) +
+			`"digest":"","id":"","imports":[],"kind":"contract","lessons":["les:INC-9"],"names":[],"path":"",` +
+			`"readers":["org/notifications-service#src/listen.listen"],"reads":[],"records":[],"role":"","source":"","source_digest":"","table":"",` +
+			`"writers":["src/events.publishInvoicePaid"],"writes":[]}`,
+			"event 'invoice.paid' is published by 'src/events.publishInvoicePaid'; is subscribed to by 'src/listen.listen' in repo 'org/notifications-service'; INC-9 applies", c},
+		{"record", `{"calls":[],"clause":"","consumers":[],` + counts(1, 1) +
+			`"digest":"","id":"","imports":[],"kind":"contract","lessons":["les:INC-9"],"names":[],"path":"",` +
+			`"readers":[],"reads":[],"records":[],"role":"","source":"","source_digest":"","table":"","writers":[],"writes":[]}`,
+			"an event on record is published by 1 publishers; is subscribed to by 1 subscribers; INC-9 applies", boundGraph(t, c).Record(digest)},
+	} {
+		m, err := render.New(pattern.TaskPreflight, render.NewGraphBinding("C1", 1, 2, []slot.GraphLine{form.line}))
+		if err != nil {
+			t.Fatalf("%s form: %v", form.name, err)
+		}
+		got, err := slotsOf(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got["line1"]) != form.want {
+			t.Errorf("%s form line1 = %s\nwant %s", form.name, got["line1"], form.want)
+		}
+		if strings.Contains(string(got["line1"]), "invoice.paid") {
+			t.Errorf("%s form records the contract's name: %s", form.name, got["line1"])
+		}
+		if lines := strings.Split(m.Text(), "\n"); len(lines) != 2 || lines[1] != form.text {
+			t.Errorf("%s form text %q", form.name, lines)
+		}
+	}
+}
