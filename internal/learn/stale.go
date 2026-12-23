@@ -53,7 +53,7 @@ func (l *Ledger) current() error {
 	if l.held() != l.base {
 		return ErrStale
 	}
-	next := &Ledger{root: l.root, dir: l.dir, project: l.project, tallies: map[string]Tally{}}
+	next := l.fresh()
 	if err := next.take(files, sum); err != nil {
 		return err
 	}

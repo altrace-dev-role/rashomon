@@ -50,6 +50,7 @@ func Owns(name string, inProject bool) bool {
 	files := []string{FileKey}
 	if inProject {
 		files = append(slices.Clone(stateFiles), FileSum, FileEpisodes, FileEffects, FileMarks)
+		files = append(files, FileLock)
 	}
 	for _, f := range files {
 		if name == f || strings.HasPrefix(name, "."+f+".tmp-") {
@@ -137,15 +138,23 @@ type Ledger struct {
 	// readOnly is set by OpenReadOnly: Save refuses, so a ledger a report
 	// holds cannot be written even by a caller that mutates it.
 	readOnly bool
+	// Unsigned is how many rows this Open left out of labels.ndjson: a tail
+	// that no save had signed, cut from the file by Open and left where it
+	// is by OpenReadOnly (lock.go). 0 for a state that checked as read.
+	Unsigned int
 	// seen is the stamp of the state on disk as this ledger read it or last
 	// wrote it, and base the lessons it held then (stale.go).
 	seen, base string
 }
 
 // Open reads project's ledger under root and checks its manifest. A state
-// that does not match it, or has none, is quarantined at once and written
-// back so (fail closed): every lesson returns to proposed, to be approved
-// again, and active.json holds none. No state at all is an empty ledger.
+// that does not match it, or has none, is quarantined and written back so
+// (fail closed): every lesson returns to proposed, to be approved again,
+// and active.json holds none. One mismatch is not a write to the state:
+// rows at the end of labels.ndjson that no save signed, which a label
+// command stopped before its save leaves. Those are cut and counted
+// (Unsigned), and nothing is quarantined (settle). No state at all is an
+// empty ledger.
 func Open(root, project string, now time.Time) (*Ledger, error) {
 	return openAt(root, project, now, true)
 }
@@ -153,9 +162,11 @@ func Open(root, project string, now time.Time) (*Ledger, error) {
 // OpenReadOnly is Open that never writes: a state that does not check is
 // read as quarantined in memory (Quarantined true, every lesson proposed,
 // QuarantinedAt zero, since no quarantine was recorded) and left on disk as
-// it is. A report reads the ledger this way (card REPORT1b): a question must
-// not change the learning state, and the next learn verb that opens it still
-// finds the mismatch and records the quarantine itself.
+// it is, and one that checks but for rows no save signed is read without
+// those rows (signed). A report reads the ledger this way (card REPORT1b):
+// a question must not change the learning state, and the next learn verb
+// that opens it still finds the mismatch, and cuts the rows or records the
+// quarantine itself.
 func OpenReadOnly(root, project string) (*Ledger, error) {
 	return openAt(root, project, time.Time{}, false)
 }
@@ -179,10 +190,9 @@ func openAt(root, project string, now time.Time, write bool) (*Ledger, error) {
 		return l, nil
 	}
 	if !write {
-		return l, nil
+		return l.signed(files, sum)
 	}
-	l.file.QuarantinedAtUnixMS = now.UnixMilli()
-	return l, l.Save()
+	return l.settle(now)
 }
 
 // take makes one read of the state what l holds; l is a ledger that holds
@@ -447,13 +457,19 @@ func (l *Ledger) Withdraw(id string) error {
 	return nil
 }
 
-// AppendLabel appends one label row and saves: LABEL-WRITER1's entry.
+// AppendLabel appends one label row and saves, under the ledger's lock:
+// LABEL-WRITER1's entry.
 func (l *Ledger) AppendLabel(lb Label) error {
 	// Before labels.ndjson is opened: the row would land unsigned, Save would
 	// then refuse, and the next Open would quarantine every lesson.
 	if l.readOnly {
 		return ErrReadOnly
 	}
+	release, err := l.lock()
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := l.current(); err != nil {
 		return err
 	}
@@ -481,10 +497,17 @@ func (l *Ledger) AppendLabel(lb Label) error {
 // oldest demoted rows first; still over, nothing is written. A ledger opened
 // with OpenReadOnly returns ErrReadOnly and writes nothing, and so does one
 // whose state on disk is no longer the one it read or last wrote (ErrStale).
+// The compare and the write are under the ledger's lock, so no other
+// command's save lands between the two.
 func (l *Ledger) Save() error {
 	if l.readOnly {
 		return ErrReadOnly
 	}
+	release, err := l.lock()
+	if err != nil {
+		return err
+	}
+	defer release()
 	files, sum, err := l.readState()
 	if err != nil {
 		return err
@@ -497,7 +520,9 @@ func (l *Ledger) Save() error {
 
 // write is Save past its two refusals, and what an append ends on: the
 // append has just brought the ledger up to the disk (current) and added its
-// own rows, so the disk differs from seen by those rows.
+// own rows, so the disk differs from seen by those rows. Its caller holds
+// the lock. A file that already holds its bytes is left as it is
+// (unchanged), and the manifest is replaced last.
 func (l *Ledger) write() error {
 	active, err := l.activeBytes()
 	if err != nil {
@@ -516,6 +541,9 @@ func (l *Ledger) write() error {
 		return err
 	}
 	for name, b := range map[string][]byte{FileLessons: append(lessons, '\n'), FileActive: active} {
+		if unchanged(filepath.Join(l.dir, name), b) {
+			continue
+		}
 		if err := store.ReplaceFile(filepath.Join(l.dir, name), b); err != nil {
 			return err
 		}
