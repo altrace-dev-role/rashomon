@@ -44,8 +44,10 @@ type Directive struct {
 // scheduled prompt and not a tool result), with each correction's Restates
 // naming the directive it says again. A transcript over capBytes is not read.
 // It reads through jsonscan and decodes nothing (RES-5), and keeps nothing.
-// Its body is ReadAt; until the start reads through ReadAt, Read returns
-// none, and the briefing says nothing.
+// Its body is ReadAt, whose error it returns: the pass, the walk and the
+// clause pass. The boundary and the cut are ReadAt's alone to give, and a
+// start reads through ReadAt, so that it reads a transcript once.
 func Read(transcriptPath string, capBytes int64) ([]Directive, error) {
-	return nil, nil
+	r, err := ReadAt(transcriptPath, capBytes)
+	return r.Directives, err
 }
