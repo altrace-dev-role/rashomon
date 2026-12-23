@@ -94,3 +94,5 @@ m("LW1-L a path outside the repository is read as one inside", V,
   "\t\tif rel, err := filepath.Rel(root, p); err == nil {\n", ROOTS)
 m("LW1-L a directory with no index is read for rows", V,
   "\tif root == \"\" {\n\t\treturn leaveRows{}, errNoIndexToLabelBy\n", "\tif false && root == \"\" {\n\t\treturn leaveRows{}, errNoIndexToLabelBy\n", NOROWS)
+m("LW1-L a row's targets are read against no repository", V,
+  "knowledge.LeaveUnchanged(r, h.Repo)", "knowledge.LeaveUnchanged(r, h.Repo[:0])", ROOTS)
