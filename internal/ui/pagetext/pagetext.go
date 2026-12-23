@@ -6,7 +6,9 @@ package pagetext
 import (
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
@@ -42,12 +44,33 @@ func Relative(root, p string) (string, bool) {
 	return filepath.ToSlash(r), true
 }
 
+// nameEnd is what a user name in a path cannot hold, inside encoded JSON.
+const nameEnd = "[^-/\\s\"'`\\\\:;,()<>|=*{}$]"
+
+// homes finds a person's name in a home directory, written as a path or as the
+// folder name an agent derives from one. The patterns read encoded JSON, where
+// a line break is a backslash and a letter.
+var homes = sync.OnceValues(func() (*regexp.Regexp, *regexp.Regexp) {
+	// "/home/" after a host name is part of a web address, not a directory.
+	path := `/Users/(?:-|` + nameEnd + `)+|(^|[^A-Za-z0-9.]|\\[nrt]|-[A-Za-z])/home/(?:-|` + nameEnd + `)+`
+	slug := `(^|[^A-Za-z0-9-]|\\[nrt])-(?:Users|home)-` + nameEnd + `+`
+	return regexp.MustCompile(path), regexp.MustCompile(slug)
+})
+
+// noHomes is b with every home directory written as "~".
+func noHomes(b []byte) []byte {
+	path, slug := homes()
+	return slug.ReplaceAll(path.ReplaceAll(b, []byte("${1}~")), []byte("${1}-~"))
+}
+
 // Fill is page with v in place of DataMark, as JSON. The encoder escapes
 // every angle bracket, so no word in v can close the element that holds it.
+// A page is made to be shared, so no home directory is written into it; this
+// is the one door every word goes through.
 func Fill(page string, v any) ([]byte, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
-	return []byte(strings.Replace(page, DataMark, string(b), 1)), nil
+	return []byte(strings.Replace(page, DataMark, string(noHomes(b)), 1)), nil
 }
