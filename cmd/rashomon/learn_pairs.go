@@ -23,8 +23,9 @@ var errNoTranscript = errors.New("the session's record names no transcript")
 // closes (learn.PairRows), and prints each row, and each pair it made no
 // row for with why. A session whose lines gave no lesson at a trigger
 // prints nothing. It runs at a terminal after the session, as labelSession
-// does: no hook path opens the ledger (RES-5), which takes no lock. It
-// returns how many rows it wrote, which the sweep counts (labelClosed).
+// does: no hook path opens the ledger (RES-5), which locks its writes and
+// nothing else (learn.FileLock). It returns how many rows it wrote, which
+// the sweep counts (labelClosed).
 //
 // The steps are read from the session's transcript in memory, as learn mine
 // reads one, and none of its words are kept: a row holds ids, seqs, an arm

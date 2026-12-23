@@ -12,12 +12,21 @@ import "fmt"
 // (indexLabels).
 //
 // The state is saved once, after the last row, and also when a later row
-// could not be written (the file's cap): a row left on disk unsigned would
-// quarantine every lesson at the next Open.
+// could not be written (the file's cap), so no row this call wrote is left
+// unsigned. The lock is held from the read of the state to that save; no
+// rows is no write, and takes none.
 func (l *Ledger) AppendLabelV3(rows ...LabelV3) error {
 	if l.readOnly {
 		return ErrReadOnly
 	}
+	if len(rows) == 0 {
+		return nil
+	}
+	release, err := l.lock()
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := l.current(); err != nil {
 		return err
 	}
