@@ -27,10 +27,11 @@ import (
 func TestNL1_AnAfterRunOfNilMeansNothingStandsPastTheRun(t *testing.T) {
 	// A tail that is not quiet is Unread and counted as well: the count is what
 	// places the edit where call_state is null (a walk missing, a folder
-	// skipped), as verify reads an Unread only beside "moved". eval, trap and
-	// xargs name no target, so they stay Unread with no count; an expanded -c
-	// line and a shell on its input are the same, a named limit where
-	// call_state is null.
+	// skipped), as verify reads an Unread only beside "moved". eval and trap
+	// name no target, so they stay Unread with no count; an expanded -c line
+	// and a shell on its input are the same, a named limit where call_state
+	// is null. xargs is no limit: it is a word that may write (inlineWriters),
+	// so its stage is Unnamed as well, which verify counts with no call_state.
 	unread := &AfterRun{Unread: true}
 	counted := &AfterRun{Paths: 1, Unread: true}
 	for _, c := range []struct {
@@ -40,7 +41,8 @@ func TestNL1_AnAfterRunOfNilMeansNothingStandsPastTheRun(t *testing.T) {
 		{"a: a launch, then a shell's -c line", `./run-tests.sh && bash -c 'cp b/b.go a/a.go'`, counted},
 		{"a: a launch, then eval", `./run-tests.sh && eval "cp b/b.go a/a.go"`, unread},
 		{"a: a launch, then trap", `./run-tests.sh && trap "cp b/b.go a/a.go" EXIT`, unread},
-		{"a: a launch, then xargs sh -c", `./run-tests.sh; echo a/a.go | xargs -n1 sh -c 'cp b/b.go "$0"'`, unread},
+		{"a: a launch, then xargs sh -c", `./run-tests.sh; echo a/a.go | xargs -n1 sh -c 'cp b/b.go "$0"'`,
+			&AfterRun{Unnamed: true, Unread: true}},
 		{"a: a shell on a file with -c after it", `bash run-tests.sh -c conf && cp b/b.go a/a.go`, &AfterRun{Paths: 1}},
 		{"a: a loop's run, then a launch", `for p in a b; do go test ./$p; done; ./run-tests.sh; cp b/b.go a/a.go`, counted},
 		{"b: a -c line the shell expands", `bash -c "cd $PWD && go test ./... && cp b/b.go a/a.go"`, unread},
