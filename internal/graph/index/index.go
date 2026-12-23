@@ -160,11 +160,17 @@ type Skipped struct{ Dot, NodeModules, PyCache int }
 // file or is over baseline.MaxGitFileBytes) is the error: no index is keyed
 // under no id, or under the path form a later build would not give.
 func Build(root, commit string, c Config) (Result, error) {
-	ps, err := producers(c)
+	return provenOnly().index(root, commit, c, found{})
+}
+
+// index is Build by m: without the directories f says a search for units
+// did not go into, and with what else it left out among Result.Left.
+func (m reading) index(root, commit string, c Config, f found) (Result, error) {
+	ps, err := producers(c, m.resolver)
 	if err != nil {
 		return Result{}, err
 	}
-	w, err := claimed(root, ps)
+	w, err := claimed(root, ps, f.unopened)
 	if err != nil {
 		return Result{}, err
 	}
@@ -182,7 +188,7 @@ func Build(root, commit string, c Config) (Result, error) {
 	wrote := map[string]string{}
 	var refused []graph.Refusal
 	for i, p := range ps {
-		recs, err := p.res.Extract(root, w.files[i], rev)
+		recs, err := m.extract(p.res, root, w.files[i], rev)
 		var rf graph.Refusals
 		switch {
 		case errors.As(err, &rf):
@@ -205,7 +211,7 @@ func Build(root, commit string, c Config) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	w.left = append(w.left, apart...)
+	w.left = append(append(w.left, apart...), f.loose...)
 	slices.SortFunc(w.left, func(a, b graph.LeftDir) int { return strings.Compare(a.Path, b.Path) })
 	sort.SliceStable(refused, func(a, b int) bool { return refused[a].Path < refused[b].Path })
 	h := graph.Header{Schema: graph.Schema, Repo: rid, Rev: graph.HeaderRev{Commit: commit}, Producers: wrote,
@@ -223,7 +229,7 @@ type producer struct {
 // producers is the resolver per language the configuration declares, in
 // order of first appearance; a unit with no lang, or a lang no resolver is
 // wired for, is an error naming it.
-func producers(c Config) ([]producer, error) {
+func producers(c Config, resolver func(string, Config) (lang.Resolver, error)) ([]producer, error) {
 	var out []producer
 	at := map[string]int{}
 	for _, u := range c.Units {
@@ -232,7 +238,7 @@ func producers(c Config) ([]producer, error) {
 		}
 		i, seen := at[u.Lang]
 		if !seen {
-			res, err := resolverFor(u.Lang, c)
+			res, err := resolver(u.Lang, c)
 			if err != nil {
 				return nil, err
 			}
@@ -363,12 +369,12 @@ type walked struct {
 
 // claimed is Build's walk of root for ps. It skips the directories skipDir
 // names and counts them (Skipped), then leaves out each directory a
-// producer's resolver leaves out (lang.Leaver) and names it; a directory
-// below either is not walked. claims.producer picks a file's producer: the
+// producer's resolver leaves out (lang.Leaver), or unopened does, and names
+// it; a directory below either is not walked. claims.producer picks a file's producer: the
 // one rule UnitOf files a single path by, though UnitOf asks no Leaver.
-func claimed(root string, ps []producer) (walked, error) {
+func claimed(root string, ps []producer, unopened notOpened) (walked, error) {
 	cl := claimsOf(ps)
-	leavers := cl.reg.Leavers()
+	leavers := append(cl.reg.Leavers(), unopened)
 	w := walked{files: make([][]string, len(ps))}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -478,7 +484,7 @@ func skipDir(name string) bool {
 // without loading the graph; the error is the configuration's, as
 // Build's would be.
 func UnitOf(c Config) (func(root, rel string) (graph.ID, bool), error) {
-	ps, err := producers(c)
+	ps, err := producers(c, resolverFor)
 	if err != nil {
 		return nil, err
 	}

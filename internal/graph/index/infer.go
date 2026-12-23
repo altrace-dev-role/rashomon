@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -50,14 +49,46 @@ type InferredUnit struct {
 // until it fits (giveWay); one over it still is an error naming the cap.
 func Infer(root string) (Inferred, error) {
 	reg := Wire()
-	files, left, err := inferWalk(root, reg.Leavers())
+	files, left, err := walkFiles(root, reg.Leavers(), 0)
 	inf := Inferred{Left: left}
 	if err != nil {
 		return inf, err
 	}
+	units, loose, manifests := unitsOf(reg, files)
+	inf.Units, inf.Left = units, append(inf.Left, loose...)
+	for _, u := range units {
+		inf.Config.Units = append(inf.Config.Units, u.declared())
+	}
+	b := encodeConfig(inf.Config.Units)
+	if len(b) > MaxConfigBytes {
+		giveWay(&inf)
+		b = encodeConfig(inf.Config.Units)
+	}
+	slices.SortFunc(inf.Left, func(a, b lang.Left) int {
+		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Why, b.Why))
+	})
+	if len(inf.Units) == 0 {
+		return inf, noUnit(manifests)
+	}
+	if len(b) > MaxConfigBytes {
+		return inf, fmt.Errorf("%s: inferred %w", ConfigFile, &regfile.OverCapError{Size: int64(len(b)), Max: MaxConfigBytes})
+	}
+	inf.Config.ServiceMap = map[string]string{}
+	inf.Config.Knowledge = []Knowledge{}
+	inf.Bytes = b
+	return inf, nil
+}
+
+// declared is u as a configuration declares it.
+func (u InferredUnit) declared() Unit {
+	return Unit{Path: u.Path, ModRoot: u.ModRoot, Modules: u.Modules, Lang: u.Lang}
+}
+
+// unitsOf is the units each inferrer of reg finds in files, in reg's order,
+// each path one left out, and the manifests they looked for.
+func unitsOf(reg *lang.Registry, files []string) (units []InferredUnit, left []lang.Left, manifests []string) {
 	infs := reg.Inferrers()
 	dirs := manifestDirs(files, infs)
-	var manifests []string
 	for k, i := range infs {
 		l := i.(lang.Resolver).Lang()
 		manifests = append(manifests, i.Manifests()...)
@@ -69,70 +100,74 @@ func Infer(root string) (Inferred, error) {
 		}
 		for _, u := range got.Units {
 			if !nameable(u) {
-				inf.Left = append(inf.Left, lang.Left{Path: u.Path, Why: "a name that is not UTF-8, which the file cannot hold"})
+				left = append(left, lang.Left{Path: u.Path, Why: "a name that is not UTF-8, which the file cannot hold"})
 				continue
 			}
-			inf.Units = append(inf.Units, InferredUnit{Lang: l, Unit: u})
-			inf.Config.Units = append(inf.Config.Units, Unit{Path: u.Path, ModRoot: u.ModRoot, Modules: u.Modules, Lang: l})
+			units = append(units, InferredUnit{Lang: l, Unit: u})
 		}
-		inf.Left = append(inf.Left, got.Left...)
+		left = append(left, got.Left...)
 	}
-	b := encodeConfig(inf.Config.Units)
-	if len(b) > MaxConfigBytes {
-		giveWay(&inf)
-		b = encodeConfig(inf.Config.Units)
-	}
-	slices.SortFunc(inf.Left, func(a, b lang.Left) int {
-		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Why, b.Why))
-	})
-	if len(inf.Units) == 0 {
-		return inf, fmt.Errorf("%w: no unit inferred from %s", ErrNoConfig, strings.Join(manifests, ", "))
-	}
-	if len(b) > MaxConfigBytes {
-		return inf, fmt.Errorf("%s: inferred %w", ConfigFile, &regfile.OverCapError{Size: int64(len(b)), Max: MaxConfigBytes})
-	}
-	inf.Config.ServiceMap = map[string]string{}
-	inf.Config.Knowledge = []Knowledge{}
-	inf.Bytes = b
-	return inf, nil
+	return units, left, manifests
 }
 
-// inferWalk is every regular file under root, as sorted slash paths
+// walkFiles is every regular file under root, as sorted slash paths
 // relative to it: a link is listed as no file, so no rule takes a manifest
 // that is a link. It skips what Build's walk skips by name, and leaves out
 // and names each directory below root holding a configuration of its own,
-// then each that one of leavers leaves out, with that rule's reason.
-func inferWalk(root string, leavers []lang.Leaver) ([]string, []lang.Left, error) {
+// then each that one of leavers leaves out, with that rule's reason. It
+// goes a level at a time, and once it has seen most files and directories
+// (0 is no bound) it opens no directory more, and leaves out and names each
+// it did not open.
+func walkFiles(root string, leavers []lang.Leaver, most int) ([]string, []lang.Left, error) {
 	var files []string
 	var left []lang.Left
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	seen := 0
+	for level := []string{"."}; len(level) > 0; {
+		var next []string
+		for i, dir := range level {
+			if most > 0 && seen >= most {
+				why := fmt.Sprintf("not looked in: the search for projects ends after %d files and directories", most)
+				for _, d := range slices.Concat(level[i:], next) {
+					left = append(left, lang.Left{Path: d, Why: why})
+				}
+				next = nil
+				break
+			}
+			in, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+			if err != nil {
+				return files, left, err
+			}
+			seen += len(in)
+			for _, d := range in {
+				rel := path.Join(dir, d.Name())
+				switch {
+				case !d.IsDir():
+					if d.Type().IsRegular() {
+						files = append(files, rel)
+					}
+				case skipDir(d.Name()):
+				default:
+					if why, ok := apart(root, rel, leavers); ok {
+						left = append(left, lang.Left{Path: rel, Why: why})
+						continue
+					}
+					next = append(next, rel)
+				}
+			}
 		}
-		rel, _ := filepath.Rel(root, p)
-		rel = filepath.ToSlash(rel)
-		switch {
-		case !d.IsDir():
-			if d.Type().IsRegular() {
-				files = append(files, rel)
-			}
-		case rel == ".":
-		case skipDir(d.Name()):
-			return filepath.SkipDir
-		default:
-			if _, err := os.Lstat(filepath.Join(p, filepath.FromSlash(ConfigFile))); err == nil {
-				left = append(left, lang.Left{Path: rel, Why: "holds its own " + ConfigFile + ", another index's root"})
-				return filepath.SkipDir
-			}
-			if why, ok := leftOut(leavers, root, rel); ok {
-				left = append(left, lang.Left{Path: rel, Why: why})
-				return filepath.SkipDir
-			}
-		}
-		return nil
-	})
+		level = next
+	}
 	slices.Sort(files)
-	return files, left, err
+	return files, left, nil
+}
+
+// apart is why the directory rel is no part of root's projects: it holds a
+// configuration of its own, or one of leavers leaves it out.
+func apart(root, rel string, leavers []lang.Leaver) (string, bool) {
+	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel), filepath.FromSlash(ConfigFile))); err == nil {
+		return "holds its own " + ConfigFile + ", another index's root", true
+	}
+	return leftOut(leavers, root, rel)
 }
 
 // manifestDirs is, for each of infs in order, the directory of each of
