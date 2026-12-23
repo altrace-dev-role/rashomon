@@ -1,16 +1,18 @@
 # RH-7: two counts no code produces are no longer printed as measurements.
-# The report's lessons line says that no lesson miner exists in place of a
-# proposed count of 0, and names learn import where some were proposed; a
+# The report's lessons line says that none is proposed, and by which two
+# verbs one would be, in place of a proposed count of 0, and names learn
+# import and learn mine where some were proposed (it said "no lesson miner
+# exists" until wave 3A, eight commits after the miner); a
 # backtest refuses, before the store is read, a pattern its replay never
 # fires, and names the five it measures. The lessons rows are killed by a
-# subtest of TestRH7_LessonsLineNamesNoMiner, the backtest rows by one of
+# subtest of TestRH7_LessonsLineNamesWhoProposes, the backtest rows by one of
 # TestRH7b_BacktestRefusesPatternNoReplayFires.
 #
 # RH-7c, the follow-up card: a reserved pattern is refused in its own words,
 # and so is stale-evidence, since a replay's scratch store holds no project
 # index and no trusted or managed spec; the usage names the five a replay can
-# fire; and TestRH7c_OnlyLearnImportAddsALesson guards the words "no lesson
-# miner exists". Its rows sit in this file and not one of their own because
+# fire; and TestRH7c_OnlyImportAndTheMinerAddALesson guards the words that
+# name who proposes. Its rows sit in this file and not one of their own because
 # TestRH7b_ and TestRH7c_ share the killer stem RH7 (killer_stem_problems).
 # The three lesson-guard rows change no behaviour, so only the guard kills
 # them: one row for each list it checks (list writes, Import callers,
@@ -27,15 +29,15 @@ G = "internal/learn/ledger.go"
 CL = "cmd/rashomon/learn.go"
 PL = "TestRH7_"
 PB = "TestRH7b_"
-PG = "TestRH7c_OnlyLearnImportAddsALesson"
+PG = "TestRH7c_OnlyImportAndTheMinerAddALesson"
 RR = "internal/verify/rules_raise.go"
 SM = "internal/verify/steer_masked.go"
 SD = "internal/hook/specdiscover.go"
 F = "TestRH7c_ReplayFixtures"
-m("RH-7 the lessons line never names learn import", L,
+m("RH-7 the lessons line never names who proposed", L,
   "\tif a.Lessons.Proposed > 0 {\n",
   "\tif false && a.Lessons.Proposed > 0 {\n", PL)
-m("RH-7 the lessons line prints 0 proposed by learn import", L,
+m("RH-7 the lessons line prints 0 proposed", L,
   "\tif a.Lessons.Proposed > 0 {\n",
   "\tif a.Lessons.Proposed >= 0 {\n", PL)
 m("RH-7 a backtest refuses a pattern its replay fires", B,
