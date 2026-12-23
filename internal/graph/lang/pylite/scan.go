@@ -532,10 +532,11 @@ func readArgs(text string) []arg {
 		var g arg
 		if eqs := assignEqs(a); len(eqs) > 0 {
 			if kw := strings.TrimSpace(a[:eqs[0]]); pats().bare.MatchString(kw) {
-				g.kw, a = kw, strings.TrimSpace(a[eqs[0]+1:])
+				g.kw, a = strings.Clone(kw), strings.TrimSpace(a[eqs[0]+1:])
 			}
 		}
 		g.val, g.ref = argValue(a)
+		g.ref = strings.Clone(g.ref)
 		out = append(out, g)
 	}
 	return out
@@ -559,37 +560,6 @@ func argValue(a string) (valKind, string) {
 		return valOther, ""
 	}
 	return valCtor, name
-}
-
-// group is the text inside the bracket at lines[i][open], across lines,
-// with the index of the closing line and the column of the close on it.
-func group(lines []string, i, open int) (text string, end, closeAt int, ok bool) {
-	depth := 0
-	var b strings.Builder
-	for j := i; j < len(lines); j++ {
-		line := lines[j]
-		start := 0
-		if j == i {
-			start = open
-		}
-		for k := start; k < len(line); k++ {
-			switch line[k] {
-			case '(', '[', '{':
-				depth++
-				if depth == 1 {
-					continue
-				}
-			case ')', ']', '}':
-				depth--
-				if depth == 0 {
-					return b.String(), j, k, true
-				}
-			}
-			b.WriteByte(line[k])
-		}
-		b.WriteByte(' ')
-	}
-	return "", 0, 0, false
 }
 
 // splitTop splits text on commas at bracket depth zero that no lambda holds.

@@ -403,7 +403,7 @@ func (w *srcRecords) put(e graph.Edge) {
 }
 
 // records is every record of the source: the packages with their files and
-// what each declares, then the edges by key.
+// what each declares, then the edges by key, then the contracts by file.
 func (s *source) records() []graph.Record {
 	w := &srcRecords{rev: s.rev, seen: map[string]bool{}}
 	found, behind := s.matchInterfaces()
@@ -424,7 +424,13 @@ func (s *source) records() []graph.Record {
 		}
 	}
 	slices.SortStableFunc(w.edges, func(a, b graph.Record) int { return strings.Compare(a.Edge.Key(), b.Edge.Key()) })
-	return append(w.nodes, w.edges...)
+	out := append(w.nodes, w.edges...)
+	for _, p := range s.sorted() {
+		for _, f := range p.files {
+			out = append(out, contractRecs(s.fset, f.syntax, f.rel, s.rev)...)
+		}
+	}
+	return out
 }
 
 // symbols writes what f declares, and of each the calls it makes, those it

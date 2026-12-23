@@ -269,7 +269,7 @@ func TestLANGREG1_ACapWordsNameGuessesAClass(t *testing.T) {
 func TestLANGREG1_TheReaderIsPyliteThree(t *testing.T) {
 	rel := "services/auth/auth/use.py"
 	n, ok := nodeOf(scopeOverlay(t, rel, capWordsSrc), graph.FileID(rel))
-	if !ok || n.Prov.Extractor != "pylite" || n.Prov.Version != "11" {
-		t.Errorf("file node %v, reader %s/%s; want pylite/11", ok, n.Prov.Extractor, n.Prov.Version)
+	if !ok || n.Prov.Extractor != "pylite" || n.Prov.Version != "12" {
+		t.Errorf("file node %v, reader %s/%s; want pylite/12", ok, n.Prov.Extractor, n.Prov.Version)
 	}
 }

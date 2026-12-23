@@ -5,7 +5,8 @@
 // argument or a string literal into a record: a signature names its
 // parameters only, and a constant is its name and its line. The inside of
 // every string and every comment is blanked before any line is read
-// (blank.go), so what a string or a comment holds reaches no record. It
+// (blank.go), so what a string or a comment holds reaches no record but a
+// table's name (sqltable.go) and a contract's path or topic (contracts.go). It
 // resolves a callee to a symbol only when the name is defined in the same
 // module or imported from a module in a known unit, or is a method of a
 // class a file it read declares, called on a local every binding of which
@@ -95,10 +96,15 @@ const Name = "Python"
 // DELETE in capitals, the plain name right after FROM, JOIN, INSERT's INTO
 // or UPDATE is a table the def around the string, or its file, writes
 // (after INSERT's INTO, UPDATE or DELETE's FROM) or reads. No other word of
-// a string is kept. An index the tenth version wrote lacks those edges.
+// a string is kept. An index the tenth version wrote lacks those edges. The
+// twelfth version reads contracts (contracts.go): the path of a route a
+// decorator serves or a client's call requests, and the topic of an event
+// published or taken, each a literal that is a call's whole first argument;
+// it also refuses a file whose brackets nest deeper than maxBrackets. An
+// index the eleventh version wrote lacks those edges.
 const (
 	provExtractor = "pylite"
-	provVersion   = "11"
+	provVersion   = "12"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:
@@ -390,6 +396,7 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 		case !ok:
 			continue
 		}
+		s.contracts = contracts(string(b))
 		kept = append(kept, s)
 	}
 	// The second pass: every file read is in the table before any file's
@@ -399,8 +406,10 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 	// of __init__ (inject), before a self attribute set to one is followed.
 	t.inject(kept)
 	var out []graph.Record
+	bases := contractBases(kept)
 	for _, s := range kept {
 		out = append(out, r.write(s, t, rev, 1.0, 0.9, 0.5, true)...)
+		out = append(out, contractRecords(s, bases, rev)...)
 	}
 	if len(refused) > 0 {
 		return out, refusedError{refused: refused, causes: causes}
@@ -492,7 +501,9 @@ func (Resolver) OverlayCarried() graph.Carried {
 // Uses is what this reader says of uses: the calls it can name, none of
 // them proven, and the tables. A call names no callee where the callee is a
 // value's method, so a count is of the calls it can name. The references it
-// writes are those of an import alone and are not stated. An edited file's
+// writes are those of an import alone and are not stated, and neither are the
+// contracts, whose clients and routers it knows by name alone: with some
+// unread, a count of a route's callers is no count. An edited file's
 // calls are read again and its tables are not.
 func (Resolver) Uses() []lang.Uses {
 	return []lang.Uses{{Extractor: provExtractor, Carried: graph.Carried{graph.Calls, graph.Reads, graph.Writes},
@@ -558,15 +569,17 @@ func (f fileScan) resolveRelative(mod string, init bool) {
 
 // scanned is one file as read reads it: its path, its unit, its module, its
 // scan with relative imports resolved, the digest of its bytes as written,
-// and the tables its SQL strings name (sqlTables). No other byte of the
-// file is kept.
+// the tables its SQL strings name (sqlTables) and, where Extract reads it,
+// the contracts its strings name (contracts). No other byte of the file is
+// kept.
 type scanned struct {
-	rel    string
-	u      Unit
-	mod    string
-	f      fileScan
-	digest string
-	tables []tableRef
+	rel       string
+	u         Unit
+	mod       string
+	f         fileScan
+	digest    string
+	tables    []tableRef
+	contracts []contractRef
 }
 
 // read is the first half of the one parser behind Extract and Overlay: it
@@ -722,10 +735,16 @@ func (r Resolver) symIn(from Unit, mod, attr string) (graph.ID, bool) {
 	return graph.SymID(Lang, up, kind, mod+"."+attr), true
 }
 
+// maxBrackets is how deep CPython's tokenizer lets brackets nest (MAXLEVEL):
+// a file past it is no program.
+const maxBrackets = 200
+
 // balanced is nil when brackets balance over src outside string literals,
 // and otherwise the parse refusal: a closer with no opener at the line it
 // is on, or, at the end of the file, the outermost opener still open at
-// the line it opened (the last line depth rose from zero).
+// the line it opened (the last line depth rose from zero). Brackets that
+// nest deeper than maxBrackets are refused at the line that does: each call
+// is read to its close, so the depth is how often one byte is read.
 func balanced(src string) error {
 	depth, line, opened := 0, 1, 0
 	var quote byte
@@ -754,7 +773,9 @@ func balanced(src string) error {
 			if depth == 0 {
 				opened = line
 			}
-			depth++
+			if depth++; depth > maxBrackets {
+				return parseError{line: line, why: "brackets nest deeper than Python reads"}
+			}
 		case c == ')' || c == ']' || c == '}':
 			depth--
 			if depth < 0 {

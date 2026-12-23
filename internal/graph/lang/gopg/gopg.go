@@ -12,6 +12,7 @@ import (
 	"go/token"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,17 +70,18 @@ func (Resolver) Unit(_, rel string) (graph.ID, bool) {
 // Extract reads the pgraph sync under root (platform.ReadSnapshot) and
 // returns its records at rev. With files non-empty, only those files, the
 // symbols placed in them and the edges between kept symbols are returned.
-// The kept files' Imports edges come last (imports): pgraph records no
+// The kept files' Imports edges come after those (imports): pgraph records no
 // import, so they are read from the files' import clauses with the
-// overlay's mapping. Without a sync the error wraps platform.ErrNotSynced
-// and names the remedy, pgraph sync.
+// overlay's mapping; the contracts the files' literals name (contracts.go)
+// are read from the files too, and come after them. Without a sync the error
+// wraps platform.ErrNotSynced and names the remedy, pgraph sync.
 func (Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.Record, error) {
 	s, err := platform.ReadSnapshot(context.Background(), root)
 	if err != nil {
 		return nil, fmt.Errorf("gopg: %w", err)
 	}
 	m := newMapper(s, files, rev)
-	return append(m.records(), m.imports(root)...), nil
+	return slices.Concat(m.records(), m.imports(root), m.contracts(root)), nil
 }
 
 // imports is the Imports edges of every kept file the sync holds, its import
