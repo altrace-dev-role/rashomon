@@ -29,7 +29,11 @@ const learnUsage = `  rashomon learn                 list this project's lessons
   rashomon learn import FILE     add a shared lessons file's rows at proposed
   rashomon learn label SESSION   label each lesson or decision the session's
                                graph brief delivered by whether the session
-                               then wrote a path its line named
+                               then wrote a path its line named, and each
+                               lesson given at its trigger by whether the
+                               mistake came back after it: that part reads
+                               the session's transcript and keeps no word
+                               of it
   rashomon learn replay [--days N] [--label FILE]
                                count the mistakes in the last N days of
                                Claude Code sessions and the lessons they would
@@ -110,7 +114,11 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return labelSession(l, st, rest[0], time.Now(), stdout)
+		now := time.Now()
+		if err := labelSession(l, st, rest[0], now, stdout); err != nil {
+			return err
+		}
+		return labelPairs(l, st, rest[0], now, stdout)
 	case "withdraw":
 		return withdrawLesson(l, rest[0], stdout)
 	}
