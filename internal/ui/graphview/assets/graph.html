@@ -154,7 +154,8 @@ for (const p of placed) {
 
 s("circle", { r: 62, fill: "#1a1d22", stroke: "#e76624", "stroke-width": 2 }, g.core);
 const coreBig = s("text", { "text-anchor": "middle", y: 2, "font-size": 30, "font-weight": 700 }, g.core, "0");
-const coreSmall = s("text", { "text-anchor": "middle", y: 22, "font-size": 11 }, g.core, "unverified edits");
+s("text", { "text-anchor": "middle", y: 20, "font-size": 11 }, g.core, "edits since a");
+s("text", { "text-anchor": "middle", y: 34, "font-size": 11 }, g.core, "test passed");
 
 /* side panel */
 const side = $("side");
@@ -164,13 +165,13 @@ h("h2", "", "Now", side);
 const stats = h("div", "", undefined, side);
 const statEls = {};
 for (const [k, label, gad] of [["edited", "Units edited", "A"], ["risk", "Units that depend on those edits", "G"],
-  ["open", "Edits with no passing command since", "A"]]) {
+  ["open", "Edits since the last passing test run", "A"]]) {
   const row = h("div", "stat", undefined, stats);
   row.setAttribute("data-gad", gad);
   h("span", "", label, row);
   statEls[k] = h("b", "", "0", row);
 }
-h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted.", side);
+h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered.", side);
 h("h2", "", "Selected", side);
 const picked = h("div", "", "Point at a unit or a decision.", side);
 h("h2", "", `Applies here (${notes.length} of ${V.allNotes} recorded)`, side);
@@ -241,7 +242,7 @@ function show(i, live) {
   for (let k = 0; k < i; k++) {
     const f = frames[k];
     if (f.act === "edit" && !f.failed) { (f.units || []).forEach(u => { edited.add(u); openUnits.add(u); }); open++; }
-    else if (f.act === "run" && !f.failed) { open = 0; openUnits.clear(); }
+    else if (f.tested) { open = 0; openUnits.clear(); }
     else if (f.act === "read" || f.act === "search") (f.units || []).forEach(u => read.add(u));
   }
   const risk = new Set();
