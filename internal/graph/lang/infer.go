@@ -91,6 +91,9 @@ const (
 	// LeftEnvironment is a directory a language's tool installed packages
 	// into: its files are other projects' modules, not this one's source.
 	LeftEnvironment = "an environment a tool installed packages into"
+	// LeftBuildOutput is a directory a build wrote: what it holds is made
+	// from the project's source.
+	LeftBuildOutput = "a directory a build wrote"
 	// LeftNameTaken is a unit that yields whose top-level module another
 	// unit already owns: the index holds one owner for each module name.
 	LeftNameTaken = "a module name another unit already owns"
