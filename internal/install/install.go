@@ -493,15 +493,18 @@ func RemoveIf(doc *settings.Document, match func(installID string) bool, force b
 // whether ours does, so neither costs this.
 func Present(doc *settings.Document, installID, event string) (bool, error) {
 	entries, err := doc.HookEntries(event)
-	if err != nil {
-		return false, err
-	}
+	return err == nil && PresentIn(entries, installID, event), err
+}
+
+// PresentIn is Present over the event's own entries, for a caller that read
+// those and no document (settings.LoadHookEntries).
+func PresentIn(entries []json.RawMessage, installID, event string) bool {
 	for _, e := range entries {
 		if Owner(e, event) == installID && coverageIntact(e, event) == "" {
-			return true, nil
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
 
 // ForeignOwners lists the install ids other than ours that claim an entry
