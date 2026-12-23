@@ -387,8 +387,8 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 	// one -- a script, a shell, or a launcher's build target (`make check`,
 	// `npm run test:unit`), whose output a build kind never reads -- is read
 	// the same way for a runner's signature, and its words are kept only
-	// where a runner's row read it (WRAPPER-RUN1). Every other call's output
-	// is never read, and its gate_output stays null.
+	// where a runner's row read it (WRAPPER-RUN1). Any other Bash call's is
+	// read for a failing summary alone (readOtherRun).
 	failure, deadline := pl.HookEventName == FailureEvent, start.Add(gateOutputBudget)
 	if shape.GateRun(s.RunnerDigest, s.StatusMasked, s.VerbClass) {
 		kind, program := gateKind(s), programOf(s)
@@ -546,7 +546,36 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 			}
 			rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
 		}
+	} else if pl.ToolName == "Bash" && !rec.Backgrounded {
+		p.readOtherRun(rec, payload, pl, deadline)
 	}
+}
+
+// readOtherRun is readGateOutput's read of a call whose line names no runner
+// and launches nothing a list of ours knows (env CI=1 go test, docker exec, a
+// git hook; rules version 31). It keeps a runner's failing summary and nothing
+// else: a pass in words nobody can read is no gate's pass, and a read refused
+// or not done says nothing of a run this line does not claim. So the words of
+// a line can cost a pass and never give one. A line that only shows text is
+// not read, since an old log is not a run (shape.ShowsText).
+//
+// The order is the cost: a scan of the raw bytes, which most calls end at,
+// then the line's words, then the output decoded.
+func (p *Post) readOtherRun(rec *store.Execution, payload *hookio.Payload, pl *PostPayload, deadline time.Time) {
+	failure := pl.HookEventName == FailureEvent
+	span := payload.Spans[hookio.ToolResponse]
+	if failure {
+		span = payload.Spans[hookio.Error]
+	}
+	if !gateout.MayHoldFailure(span.Raw(payload.Raw)) || shape.ShowsText(pl.ToolName, pl.ToolInput) {
+		return
+	}
+	out, facts := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true)
+	if out.Kind != "summary_fail" || !gateout.Runner(out.Parser) || longerThanCall(facts, pl.DurationMS) ||
+		tracedInterrupt(out, facts, rec.Outcome == store.ExecInterrupted) {
+		return
+	}
+	rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
 }
 
 // redRead reports a call whose output read red, the call the steer step
@@ -593,8 +622,7 @@ func hiddenRun(rec *store.Execution) bool {
 //
 // It reads two presence bits on spans, true when a key carries anything but
 // null or false, and the task id is never copied. stdout and stderr are not
-// touched here: the one reader of those is gateOutput, for a gate run or a
-// wrapper (WRAPPER-RUN1) only. A response that is not an object is a
+// touched here: gateOutput is the one reader of those (readGateOutput). A response that is not an object is a
 // foreground call: the flag is set only on evidence.
 func backgroundedCall(in *hookio.Payload) bool {
 	var bits [2]jsonscan.Span

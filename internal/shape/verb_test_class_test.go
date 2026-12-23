@@ -263,6 +263,7 @@ func TestTestClassRefusesWhatDoesNotRunTests(t *testing.T) {
 		{"rspec --dry-run", VerbExecute},
 		{"phpunit --list-tests", VerbExecute},
 		{"ctest -N", VerbExecute},
+		{"ctest --print-labels", VerbExecute},
 		{"ctest --show-only=json-v1", VerbExecute},
 		{"dotnet test --list-tests", VerbExecute},
 		{"mvn test -DskipTests", VerbExecute},

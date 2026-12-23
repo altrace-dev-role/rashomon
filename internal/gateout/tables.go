@@ -15,6 +15,13 @@ type table struct {
 	// runner ran in it (WRAPPER-RUN1). A row with none counts in a delegate's
 	// output as it did before signatures, and never in a wrapper's.
 	sig []*regexp.Regexp
+	// failSig is signature lines of a failing run alone, for a row with no sig:
+	// jest's count line where a test failed. In a wrapper's output it signs the
+	// row as sig does, so the failure is read there and a passing run still
+	// signs nothing. It is no sig, since a row with one counts in a delegate's
+	// output only where it is signed, and npm test's passing jest would then be
+	// no read. The group is in the table's digest only on a row that has it.
+	failSig []*regexp.Regexp
 	// ran is lines that say tests ran and carry no verdict: unittest's "Ran 5
 	// tests in 0.1s", printed by a run that failed as by one that passed. A
 	// line like it is no pass line, since a pipe may keep it without the verdict
@@ -165,7 +172,8 @@ func tables() []table {
 			{program: "go", perUnit: true, pass: compile(`^ok\s`), fail: compile(`^FAIL\s`, `^FAIL$`), failLine: compile(`^--- FAIL`), empty: compile(`\[no test files\]`, `\[no tests to run\]`),
 				sig:           compile(`^(ok|FAIL)`+goPackageRest, `^FAIL\s+\S+ \[(build|setup) failed\]$`, `^\?\s+\S+\s+\[no test files\]$`, `^--- (FAIL|PASS|SKIP): \S+ \(\d+(\.\d+)?s\)$`),
 				delegatedPass: compile(`^ok` + goPackageRest)},
-			{program: "jest", pass: compile(`^Tests:.*\d+ passed`), fail: compile(`^Tests:.*\d+ failed`)},
+			{program: "jest", pass: compile(`^Tests:.*\d+ passed`), fail: compile(`^Tests:.*\d+ failed`),
+				failSig: compile(`^Tests:\s+(\d+ \w+, )*[1-9]\d* failed, (\d+ \w+, )*\d+ total$`)},
 			{program: "vitest", pass: compile(`^\s*Tests\s+.*\d+ passed`), fail: compile(`^\s*Tests\s+.*\d+ failed`),
 				sig: compile(`^\s*Test Files\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`, `^\s*Tests\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`)},
 			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`),

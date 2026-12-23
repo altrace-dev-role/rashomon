@@ -144,7 +144,7 @@ var notARun = map[string][]string{
 	"bun":     scriptNotARun,
 	"rspec":   {"--dry-run", "--init", "-v"},
 	"phpunit": {"--list-*", "--generate-configuration", "--migrate-configuration", "--check-version"},
-	"ctest":   {"-N", "--show-only*"},
+	"ctest":   {"-N", "--show-only*", "--print-labels"},
 	"dotnet":  {"--list-tests", "-t"},
 	"mvn":     {"-v", "-version"},
 	"gradle":  {"--dry-run", "-m", "-v", "-t", "--continuous"},
