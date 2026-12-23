@@ -564,7 +564,14 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// responses/); learnFiles in the inventory, purge's learn tree.
 		// Moved 2026-12-18 (consent 21) back to 4: AppendRow's open went to
 		// regfile.OpenAppend, which refuses a named pipe at the open.
-		{"learn", 4},
+		// Moved 2026-12-23 (pull request 415, with no screen) to 5:
+		// rankfile.go's replaceRank, a rootio.ReplaceFile of the brief
+		// ranker's five numbers, <repo>/.rashomon/rank.json or the path the
+		// person names with --weights, which only `rashomon learn brief-fit`
+		// writes. A repository file, as graph/lexicon's is: nothing under the
+		// store, so no inventory row and nothing for purge
+		// (TestRank12_TheStoreKeepsNoWeights).
+		{"learn", 5},
 		// Pinned 2026-10-29 (SPEC-TRUST1): spec writes no file (VER-37f,
 		// the standard library alone), and internal/hook/specdiscover.go's
 		// WriteSpecBindings is hook's one, a store.ReplaceFile of
