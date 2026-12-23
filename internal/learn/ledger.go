@@ -84,6 +84,9 @@ type Lesson struct {
 	// Key only at its trigger.
 	Key  *episode.Key `json:"key,omitempty"`
 	Mode string       `json:"mode,omitempty"`
+	// TextSource is "model" for text a response reworded (Ingest), absent for
+	// the template's own.
+	TextSource string `json:"text_source,omitempty"`
 }
 
 // AwaitsApproval reports whether a person has yet to approve the lesson for
