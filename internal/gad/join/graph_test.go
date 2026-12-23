@@ -157,3 +157,23 @@ func TestGraph_ANameTwoRowsShareIsNeither(t *testing.T) {
 		t.Error("the empty name resolved")
 	}
 }
+
+// What a reader asks of a path: the rows of one kind of following that cover
+// it, by a pattern or by what they apply to.
+func TestGraph_Covering(t *testing.T) {
+	g := NewGraph("github.com/x/y", "")
+	g.AddSpec(compiled(
+		rule("kept", spec.ProtectPath, 0, func(r *spec.Rule) { r.Paths = []string{"ledger/"} }),
+		rule("code", spec.ForbidCode, 0, func(r *spec.Rule) { r.Paths = []string{"ledger/"} }),
+		rule("still", spec.Decision, 0, func(r *spec.Rule) {
+			r.Predicate, r.AppliesTo = spec.PredicatePathsUntouched, []string{"g:github.com/x/y#unit:go:ledger", "g:github.com/o/z#file:ledger/b"}
+		})))
+	for rel, want := range map[string][]string{"ledger/a": {"rule:kept", "rule:still"}, "ledger/x/a": {"rule:kept"}, "a": nil} {
+		if got := g.Covering(rel, gad.FollowLeave); !reflect.DeepEqual(got, want) {
+			t.Errorf("Covering(%q) = %q, want %q", rel, got, want)
+		}
+	}
+	if got := known(t, g, "rule:still").Paths; !reflect.DeepEqual(got, []string{"ledger"}) {
+		t.Errorf("a decision's row names %q, want the unit's folder", got)
+	}
+}

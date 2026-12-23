@@ -28,6 +28,7 @@ type Lines struct {
 type head struct {
 	Type         string                     `json:"type"`
 	SteerID      string                     `json:"steer_id"`
+	AtUnixMS     int64                      `json:"at_unix_ms"`
 	AgentID      *string                    `json:"agent_id"`
 	Pattern      string                     `json:"pattern"`
 	Key          string                     `json:"key"`
@@ -42,8 +43,11 @@ type head struct {
 
 // Told reads a session's steer log: an exposure for each row each line named,
 // what became of the line, and what the transcript showed of it. key is the
-// install's, for each line's digest; with none the digests are empty.
-func (g *Graph) Told(log [][]byte, key []byte) Lines {
+// install's, for each line's digest; with none the digests are empty. A line is
+// placed by the hook record's seq it was decided after. Events another recorder
+// numbered (internal/wrap) are another count, so their caller gives seqAt
+// (Stream.SeqAt) and each line is placed by its time instead.
+func (g *Graph) Told(log [][]byte, key []byte, seqAt func(ms int64) int64) Lines {
 	var out Lines
 	seen := map[string]gad.Seen{}
 	for _, b := range log {
@@ -57,6 +61,9 @@ func (g *Graph) Told(log [][]byte, key []byte) Lines {
 			seen[h.SteerID] = seenOf(h.Evidence)
 		case steer.LineType:
 			e := gad.Exposure{SteerID: h.SteerID, Digest: digest(key, b), Channel: h.Channel, Seq: h.AfterSeq}
+			if seqAt != nil {
+				e.Seq = seqAt(h.AtUnixMS)
+			}
 			e.State, e.SuppressedBy = stateOf(h)
 			if h.AgentID != nil {
 				e.Actor = *h.AgentID

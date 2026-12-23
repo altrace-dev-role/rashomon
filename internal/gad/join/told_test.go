@@ -74,7 +74,7 @@ func TestTold_WhereALineNamesARow(t *testing.T) {
 		{"another pattern's key is not a row", func(l *steer.Line) { l.Pattern, l.Key, l.Slots = string(pattern.PlatformRule), "l1", nil }, nil},
 	}
 	for _, c := range cases {
-		got := ruled().Told([][]byte{line(t, c.set)}, nil)
+		got := ruled().Told([][]byte{line(t, c.set)}, nil, nil)
 		var ids []string
 		for _, e := range got.Told {
 			ids = append(ids, e.Row)
@@ -92,7 +92,7 @@ func TestTold_ANameWithNoRowIsReported(t *testing.T) {
 	log := [][]byte{line(t, func(l *steer.Line) {
 		l.Slots["rules"] = json.RawMessage(`{"ids":["spec:gone","spec:ledger","spec:gone"]}`)
 	}), []byte(`{"type":"steer",`), []byte(`{"type":"steer_evidence","steer_id":"st9","evidence":"seen"}`)}
-	got := ruled().Told(log, nil)
+	got := ruled().Told(log, nil, nil)
 	if len(got.Told) != 1 || !reflect.DeepEqual(got.Unplaced, []string{"spec:gone"}) || got.Unread != 1 {
 		t.Errorf("told %+v, unplaced %v, unread %d", got.Told, got.Unplaced, got.Unread)
 	}
@@ -129,7 +129,7 @@ func TestTold_StateOfALine(t *testing.T) {
 		{"a delivery word this build does not know", func(l *steer.Line) { l.Delivery = ptr(steer.Delivery("new")) }, gad.Unconfirmed, ""},
 	}
 	for _, c := range cases {
-		got := ruled().Told([][]byte{line(t, c.set)}, nil).Told
+		got := ruled().Told([][]byte{line(t, c.set)}, nil, nil).Told
 		if len(got) != 1 {
 			t.Errorf("%s: %d exposures", c.name, len(got))
 			continue
@@ -148,20 +148,33 @@ func TestTold_EvidenceActorAndDigest(t *testing.T) {
 	for word, want := range map[string]gad.Seen{"seen": gad.SeenThere, "absent": gad.SeenAbsent, "unreadable": gad.SeenUnknown, "new": gad.NotChecked} {
 		// The evidence is read wherever it is in the log.
 		for _, log := range [][][]byte{{a, ev(word)}, {ev(word), a}} {
-			got := ruled().Told(log, []byte("key")).Told
+			got := ruled().Told(log, []byte("key"), nil).Told
 			if len(got) != 1 || got[0].Seen != want || got[0].Actor != "sub1" || got[0].Seq != 3 || got[0].SteerID != "st1" ||
 				got[0].Channel != "user_prompt_submit" {
 				t.Errorf("%s: %+v", word, got)
 			}
 		}
 	}
-	d1 := ruled().Told([][]byte{a}, []byte("key")).Told
-	d2 := ruled().Told([][]byte{a}, []byte("other")).Told
-	d3 := ruled().Told([][]byte{a}, nil).Told
+	d1 := ruled().Told([][]byte{a}, []byte("key"), nil).Told
+	d2 := ruled().Told([][]byte{a}, []byte("other"), nil).Told
+	d3 := ruled().Told([][]byte{a}, nil, nil).Told
 	if len(d1) != 1 || len(d2) != 1 || len(d3) != 1 {
 		t.Fatal("no exposure")
 	}
 	if len(d1[0].Digest) != 64 || d1[0].Digest == d2[0].Digest || d3[0].Digest != "" {
 		t.Errorf("digests %q %q %q: want keyed, and none without a key", d1[0].Digest, d2[0].Digest, d3[0].Digest)
+	}
+}
+
+// Another recorder's events are another count, so its caller places a line by
+// the clock.
+func TestTold_PlacedByTime(t *testing.T) {
+	l := line(t, func(l *steer.Line) { l.AfterSeq, l.AtUnixMS = 40, 1700 })
+	at := func(ms int64) int64 { return ms / 100 }
+	if got := ruled().Told([][]byte{l}, nil, nil).Told; len(got) != 1 || got[0].Seq != 40 {
+		t.Errorf("by the record's seq: %+v", got)
+	}
+	if got := ruled().Told([][]byte{l}, nil, at).Told; len(got) != 1 || got[0].Seq != 17 {
+		t.Errorf("by its time: %+v", got)
 	}
 }

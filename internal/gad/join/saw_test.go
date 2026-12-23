@@ -152,7 +152,7 @@ func TestJoin_ToldOrNotDecidesTheBucket(t *testing.T) {
 		want gad.Bucket
 	}{{[][]byte{line(t, nil)}, gad.Defiance}, {nil, gad.DeliveryGap}} {
 		g := ruled()
-		s := gad.Session{ID: "s1", Known: g.Known(), Told: g.Told(c.log, []byte("k")).Told, Saw: g.Rules(broke, 9)}
+		s := gad.Session{ID: "s1", Known: g.Known(), Told: g.Told(c.log, []byte("k"), nil).Told, Saw: g.Rules(broke, 9)}
 		r := gad.Judge([]gad.Session{s}, gad.Options{})
 		if len(r.Groups) != 1 || r.Groups[0].Bucket != c.want || r.Groups[0].Key != "rule:ledger" {
 			t.Errorf("groups = %+v, want one %s", r.Groups, c.want)
