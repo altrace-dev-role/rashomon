@@ -107,9 +107,12 @@ func TestCodexHook_DecodesEachPayload(t *testing.T) {
 // unknown. Codex's own error text for a patch is the one failure it states.
 func TestCodexHook_ALandedCallHasNoVerdict(t *testing.T) {
 	post := func(tool, response string) *payload.Result {
-		_, b := decode(t, "PostToolUse", `{`+common+`,"tool_name":"`+tool+`","tool_use_id":"c1","tool_input":{"command":"make"},"tool_response":`+response+`}`)
+		e, b := decode(t, "PostToolUse", `{`+common+`,"tool_name":"`+tool+`","tool_use_id":"c1","tool_input":{"command":"make"},"tool_response":`+response+`}`)
 		if b.Call == nil || b.Call.Tool != tool || b.Result == nil {
 			t.Fatalf("body = %+v; want the call and its result", b)
+		}
+		if want := b.Result.Kind(); e.Kind != want {
+			t.Errorf("%s %s is a %s, want %s", tool, response, e.Kind, want)
 		}
 		return b.Result
 	}

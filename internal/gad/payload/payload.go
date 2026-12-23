@@ -102,6 +102,32 @@ type Result struct {
 	Output string `json:"output,omitempty"`
 }
 
+// Kind is the act event a result makes: failed when the source says the call
+// failed, landed otherwise. A call that ended with no verdict landed.
+func (r Result) Kind() events.Kind {
+	if r.Outcome == Failed {
+		return events.ActFailed
+	}
+	return events.ActLanded
+}
+
+// ErrHook reports a hook payload an adapter cannot place: not an object, with
+// no session, or another event's than the command line it arrived on.
+var ErrHook = errors.New("payload: hook input")
+
+// EventName is the event a hook payload is of: the installed command line's
+// word, or the payload's own when the line gives none. The two must agree when
+// both are there.
+func EventName(line, named string) (string, error) {
+	switch {
+	case line == "":
+		return named, nil
+	case named != "" && named != line:
+		return "", fmt.Errorf("%w: a %s payload on the %s command", ErrHook, named, line)
+	}
+	return line, nil
+}
+
 // ErrVocabulary reports a kind and form outside the canonical vocabulary.
 var ErrVocabulary = errors.New("payload: not a canonical event")
 
