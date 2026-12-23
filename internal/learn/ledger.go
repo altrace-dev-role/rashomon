@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
@@ -76,6 +77,13 @@ type Lesson struct {
 	// 0 for never. A quarantine sends the tier back to proposed and keeps it,
 	// so "approved now" reads the tier as well.
 	ApprovedUnixMS int64 `json:"approved_unix_ms,omitempty"`
+	// Key is the key of the episodes the lesson was mined from, and Mode when
+	// the lesson is delivered at it (ModePreventive, or ModeCorrective): the
+	// two things Trigger reads (section 5.2). A lesson with no Key, one
+	// imported as plain text, is given by the prompt path alone; one with a
+	// Key only at its trigger.
+	Key  *episode.Key `json:"key,omitempty"`
+	Mode string       `json:"mode,omitempty"`
 }
 
 // AwaitsApproval reports whether a person has yet to approve the lesson for
@@ -346,7 +354,8 @@ func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err err
 			skipped++
 			continue
 		}
-		l.file.Lessons = append(l.file.Lessons, Lesson{ID: ls.ID, Tier: TierProposed, Text: ls.Text, SinceUnixMS: now.UnixMilli()})
+		l.file.Lessons = append(l.file.Lessons, Lesson{ID: ls.ID, Tier: TierProposed, Text: ls.Text, SinceUnixMS: now.UnixMilli(),
+			Key: keyOf(ls), Mode: modeOf(ls)})
 		added++
 	}
 	return added, skipped, nil

@@ -123,3 +123,48 @@ func text(b []byte, sp jsonscan.Span) string {
 	}
 	return s
 }
+
+// TailBytes is how much of a transcript's end LastBoundaryTail reads, whatever
+// its size.
+const TailBytes = 64 << 10
+
+// LastBoundaryTail is the last compact_boundary record within the final
+// TailBytes of the transcript: one bounded read at the end, never the whole
+// file, so the hook path pays the same for a transcript of any size. A
+// compaction older than the tail is not seen, and false says none was. The
+// first line of a tail that starts mid-file is cut and passed over. Its Line
+// is 0, the tail not being counted from the file's start.
+func LastBoundaryTail(path string) (Boundary, bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Boundary{}, false, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return Boundary{}, false, err
+	}
+	off := max(fi.Size()-TailBytes, 0)
+	buf := make([]byte, min(fi.Size(), TailBytes))
+	n, err := f.ReadAt(buf, off)
+	if err != nil && err != io.EOF {
+		return Boundary{}, false, err
+	}
+	buf = buf[:n]
+	if off > 0 {
+		i := bytes.IndexByte(buf, '\n')
+		if i < 0 {
+			return Boundary{}, false, nil
+		}
+		buf = buf[i+1:]
+	}
+	for len(buf) > 0 {
+		end := bytes.LastIndexByte(bytes.TrimSuffix(buf, []byte{'\n'}), '\n')
+		line := bytes.TrimSuffix(buf[end+1:], []byte{'\n'})
+		if id, ok := boundaryUUID(line); ok {
+			return Boundary{UUID: id}, true, nil
+		}
+		buf = buf[:end+1]
+	}
+	return Boundary{}, false, nil
+}
