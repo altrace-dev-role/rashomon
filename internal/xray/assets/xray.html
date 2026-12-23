@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<title>Agent X-Ray</title>
+<style>
+:root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;--kept:#56606c;--lost:#eb6263;--link:#5aa3f0;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--plane);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:32px 24px 80px}
+header{display:flex;gap:16px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;color:var(--mute);font-size:13px}
+header b{color:var(--ink);font-size:15px}
+a{color:var(--link)}
+h1{font-size:clamp(34px,5.4vw,62px);line-height:1.04;letter-spacing:-.028em;margin:64px 0 18px;max-width:17ch;font-weight:700;text-wrap:balance}
+h2{font-size:22px;letter-spacing:-.01em;margin:72px 0 4px}
+p{margin:0 0 12px;max-width:68ch}
+.sub{color:var(--mute);font-size:17px}
+.legend{display:flex;gap:18px;color:var(--mute);font-size:13px;margin:14px 0 22px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.sw{width:12px;height:18px;border-radius:2px;background:var(--kept);display:inline-grid;place-items:center;font-size:12px;line-height:1;color:#1a0b0b;font-weight:700}
+.sw.lost{background:var(--lost)}
+.tape{border-top:1px solid var(--line);padding:18px 0 8px}
+.tape h3{font-size:13px;color:var(--mute);margin:0 0 10px;font-weight:500}
+.rule{display:grid;grid-template-columns:minmax(180px,42%) 1fr;gap:18px;align-items:center;padding:3px 0}
+.rule q{font-family:var(--mono);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;quotes:none}
+.rule:hover q{white-space:normal;overflow:visible}
+.cells{display:flex;gap:2px;min-width:0}
+.cell{flex:1 1 0;max-width:28px;height:22px;border-radius:2px;display:grid;place-items:center;font-size:13px;font-weight:700;color:#1a0b0b}
+.cell.kept{background:var(--kept)}
+.cell.lost{background:var(--lost)}
+.more{color:var(--mute);font-size:13px;margin-top:6px}
+.btn{font:inherit;font-size:13px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+.btn:hover{border-color:var(--mute)}
+.btn.primary{background:var(--ink);color:var(--plane);border-color:var(--ink);font-weight:600}
+.btn:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.mistake{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:72px 1fr;gap:18px}
+.times{font-size:28px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mistake>div{min-width:0}
+.mistake strong{font-weight:600}
+.meta{color:var(--mute);font-size:13px}
+.evidence{font-family:var(--mono);font-size:12px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sample{border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13px;margin:24px 0 0;display:inline-block}
+summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:4px}
+pre{font:12px/1.5 var(--mono);background:var(--surface);border-radius:6px;padding:10px 12px;margin:8px 0 0;white-space:pre-wrap;word-break:break-word}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:14px}
+th{text-align:left;color:var(--mute);font-weight:500;font-size:13px;padding:0 16px 8px 0}
+td{border-top:1px solid var(--line);padding:9px 16px 9px 0;vertical-align:middle}
+td.unit{font-family:var(--mono);font-size:13px;word-break:break-all}
+.bar{display:flex;align-items:center;gap:10px}
+.bar i{display:block;height:10px;border-radius:0 4px 4px 0;background:#338ced;min-width:1px}
+.bar.edit i{background:#e76624}
+.share{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:24px;align-items:start;margin-top:16px}
+.share img{width:100%;border:1px solid var(--line);border-radius:12px;display:block}
+.share div.acts{display:flex;flex-direction:column;gap:10px}
+footer{margin-top:72px;border-top:1px solid var(--line);padding-top:18px;color:var(--mute);font-size:13px}
+@media(max-width:720px){.rule{grid-template-columns:1fr}.share{grid-template-columns:1fr}.mistake{grid-template-columns:52px 1fr}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const M = JSON.parse(document.getElementById("data").textContent);
+const app = document.getElementById("app");
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "style") n.style.cssText = v; else if (k.startsWith("on")) n[k] = v; else n.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) n.append(c instanceof Node ? c : String(c));
+  return n;
+}
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+
+function masthead() {
+  app.append(el("header", {}, el("span", {}, el("b", {}, "Agent X-Ray"), "  " + M.name),
+    el("span", {}, plural(M.sessions, "session") + ", read in " + M.seconds.toFixed(1) + "s, " + M.at + "  ",
+      M.explorer ? el("a", { href: M.explorer }, "Open the graph view") : null)));
+}
+
+function sampleNote() {
+  if (M.sample) app.append(el("p", { class: "sample" }, "Sample data: these sessions are made up to show what the page reports."));
+}
+
+function hero() {
+  const a = M.amnesia;
+  let h, sub;
+  if (a.score > 0) {
+    h = "Compaction summaries left out " + a.score + "% of the rules you typed.";
+    sub = "Across " + plural(a.compactions, "compaction") + ", " + a.rulesLost + " of " + plural(a.rules, "rule") +
+      " went missing from at least one summary. " + (a.restated ? "You had to say a rule again " + plural(a.restated, "time") + "." : "");
+  } else if (a.score === 0) {
+    h = "Every compaction summary kept your rules.";
+    sub = plural(a.rules, "rule") + " across " + plural(a.compactions, "compaction") + ".";
+  } else {
+    const m = M.mistakes, n = m.retries + m.failures + m.regressions + m.reverts;
+    h = n ? "Your agent repeated a mistake " + plural(n, "time") + "." : "Nothing here repeated a mistake.";
+    const why = [];
+    if (a.noRules) why.push(plural(a.noRules, "compacted session") + " held no rule typed by you (relayed orders from other agents are not counted as yours)");
+    if (a.unmeasured) why.push(plural(a.unmeasured, "compacted session") + " predate the marks that say which lines you typed");
+    sub = !a.compactions ? "No session here has been compacted, so no rule has been at risk." :
+      plural(a.compactions, "compaction") + " happened, and no rule could be measured against them: " + why.join("; ") + ".";
+  }
+  app.append(el("h1", {}, h), el("p", { class: "sub" }, sub));
+}
+
+function tapes() {
+  const a = M.amnesia;
+  if (!a.tapes || !a.tapes.length) return;
+  app.append(el("h2", {}, "What each compaction kept"),
+    el("p", { class: "meta" }, "One row per rule you typed, one cell per later compaction, oldest on the left."),
+    el("div", { class: "legend" }, el("span", {}, el("i", { class: "sw" }), "in the summary"),
+      el("span", {}, el("i", { class: "sw lost" }, "×"), "left out of the summary")));
+  const all = a.tapes;
+  const box = el("div");
+  const draw = list => list.forEach(t => box.append(tape(t)));
+  draw(all.slice(0, 3));
+  app.append(box);
+  if (all.length > 3) {
+    const b = el("button", { class: "btn", onclick: () => { draw(all.slice(3)); b.remove(); } }, "Show " + plural(all.length - 3, "more session"));
+    app.append(b);
+  }
+}
+
+function tape(t) {
+  const rows = t.rules.map(r => {
+    const cells = [];
+    for (let i = 0; i < r.before; i++) cells.push(el("i", { class: "cell", title: "compaction " + (i + 1) + ": before you typed this" }));
+    r.kept.forEach((k, i) => {
+      const n = r.before + i + 1;
+      cells.push(el("i", { class: "cell " + (k ? "kept" : "lost"), title: "compaction " + n + " of " + t.cuts + ": " + (k ? "in the summary" : "left out") }, k ? "" : "×"));
+    });
+    const lost = r.kept.filter(k => !k).length;
+    return el("div", { class: "rule" }, el("q", {}, r.said),
+      el("span", { class: "cells", role: "img", "aria-label": "left out of " + lost + " of " + r.kept.length + " summaries" }, cells));
+  });
+  return el("section", { class: "tape" }, el("h3", {}, "Session of " + t.date + ", " + plural(t.cuts, "compaction")), rows,
+    t.more ? el("div", { class: "more" }, plural(t.more, "more rule") + " counted, not drawn") : null);
+}
+
+function mistakes() {
+  const m = M.mistakes;
+  app.append(el("h2", {}, "Mistakes your agent repeated"),
+    el("p", { class: "meta" }, plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure") + " and " +
+      plural(m.stops, "stop") + " by a rule or by you. The largest groups are listed, those that came back in the most sessions first."),
+    el("p", { class: "meta" }, "Left out as noise: " + plural(m.oneOff, "one-off failure") + ", " +
+      plural(m.outages, "outage") + ", " + plural(m.routine, "routine search miss", "routine search misses") + "."));
+  if (!m.list || !m.list.length) { app.append(el("p", {}, "Nothing repeated. Run this again after more sessions.")); return; }
+  for (const x of m.list) {
+    const meta = "in " + plural(x.sessions, "session") + (x.where ? ", under " + x.where : "") + (x.fixed ? ", fixed " + plural(x.fixed, "time") : "");
+    app.append(el("div", { class: "mistake" }, el("div", { class: "times", title: "times it happened" }, x.times + "×"),
+      el("div", {}, el("strong", {}, x.title), el("div", { class: "meta" }, meta),
+        x.evidence ? el("div", { class: "evidence", title: x.evidence }, x.evidence) : null,
+        x.edited && x.edited.length ? el("details", {}, el("summary", {}, "Files changed in one fix"),
+          el("pre", {}, x.edited.join("\n"))) : null)));
+  }
+}
+
+function hotspots() {
+  const h = M.hotspots || [];
+  app.append(el("h2", {}, "Where a change travels furthest"),
+    el("p", { class: "meta" }, "Units ranked by how much depends on them and how often your agent edited them. An edit in another checkout of this repository counts, matched by file path. Graph: " + M.graphFrom + "."));
+  if (!h.length) { app.append(el("p", {}, "No unit to rank yet.")); return; }
+  const maxDep = Math.max(1, ...h.map(x => x.dependents)), maxEd = Math.max(1, ...h.map(x => x.edits));
+  const bar = (v, max, cls) => el("div", { class: "bar " + cls }, el("i", { style: "width:" + Math.round(140 * v / max) + "px" }), String(v));
+  app.append(el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Unit"), el("th", {}, "Units that depend on it"), el("th", {}, "Edits by the agent"))),
+    el("tbody", {}, h.map(x => el("tr", {}, el("td", { class: "unit" }, x.unit === "." ? "repository root" : x.unit),
+      el("td", { title: x.dependents < 0 ? "the index holds no calls" : x.direct + " call it directly" }, x.dependents < 0 ? "unknown" : bar(x.dependents, maxDep, "")),
+      el("td", { title: "across " + plural(x.sessions, "session") }, bar(x.edits, maxEd, "edit")))))));
+}
+
+function save(name, blob) {
+  const a = el("a", { href: URL.createObjectURL(blob), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function share() {
+  const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(M.cardSVG);
+  const img = el("img", { src, alt: M.cardMD });
+  const png = el("button", { class: "btn primary", onclick: () => {
+    const c = el("canvas", { width: 1200, height: 630 });
+    c.getContext("2d").drawImage(img, 0, 0, 1200, 630);
+    c.toBlob(b => save("agent-xray.png", b), "image/png");
+  } }, "Download PNG");
+  const svg = el("button", { class: "btn", onclick: () => save("agent-xray.svg", new Blob([M.cardSVG], { type: "image/svg+xml" })) }, "Download SVG");
+  const md = el("button", { class: "btn", onclick: async () => {
+    try { await navigator.clipboard.writeText(M.cardMD); md.textContent = "Copied Markdown"; }
+    catch (e) { md.after(el("pre", {}, M.cardMD)); }
+  } }, "Copy Markdown");
+  app.append(el("h2", {}, "Share the numbers"),
+    el("p", { class: "meta" }, "The card holds counts only: no code, no paths, no prompts."),
+    el("div", { class: "share" }, img, el("div", { class: "acts" }, png, svg, md)));
+}
+
+function method() {
+  app.append(el("footer", {},
+    el("p", {}, "A rule counts as kept when the summary holds most of its content words. This measures what the summary kept, not what the agent did: a project file read again may restore a rule, and a kept rule can still be broken."),
+    el("p", {}, "Read from transcripts on this machine. The page makes no network request." + (M.unread ? " " + M.unread + " lines or files could not be read and are not counted." : ""))));
+}
+
+masthead(); sampleNote(); hero(); tapes(); mistakes(); hotspots(); share(); method();
+</script>
+</body>
+</html>
