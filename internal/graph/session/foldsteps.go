@@ -12,12 +12,20 @@ import (
 // a hook-written summary (OriginUnknown) is never an intent, so it never
 // becomes the root, and a compaction is no step the fold reads, so the root
 // is carried across it by being the first. StatedAt is the step's place in
-// the input, from 1. Every string is an id or a digest, never the words.
+// the input, from 1: a place among steps, where the record fold's StatedAt
+// is a record seq, so a frontier of this fold is never one Catch continues.
+// Every string is an id or a digest, never the words.
+//
+// digest is the keyed digest of the person's words (intent.SaidDigest under
+// the install key), as directive.Briefing takes it. The fold hashes no words
+// itself: a typed line is short and low in entropy, and a plain hash of one
+// is reversed by guessing the line (D160). With no digest an intent has its
+// id and its place and no Digest.
 //
 // The trace carries no standing instruction, no plan item, no decision, no
 // check and no lesson, so the Frontier fields for those stay empty here and
 // are not guessed.
-func FoldSteps(steps []trace.Step) Frontier {
+func FoldSteps(steps []trace.Step, digest func(string) string) Frontier {
 	f := newFrontier("")
 	for i, s := range steps {
 		if f.Session == "" {
@@ -26,13 +34,11 @@ func FoldSteps(steps []trace.Step) Frontier {
 		if !isIntent(s) {
 			continue
 		}
-		n := len(f.Intents)
-		f.Intents = append(f.Intents, IntentRef{
-			ID:       string(graph.PromptNodeID(f.Session, n+1)),
-			Digest:   graph.ContentDigest([]byte(s.Text)),
-			StatedAt: int64(i + 1),
-			Status:   ReqOpen,
-		})
+		in := IntentRef{ID: string(graph.PromptNodeID(f.Session, len(f.Intents)+1)), StatedAt: int64(i + 1), Status: ReqOpen}
+		if digest != nil {
+			in.Digest = digest(s.Text)
+		}
+		f.Intents = append(f.Intents, in)
 	}
 	return canon(f)
 }
