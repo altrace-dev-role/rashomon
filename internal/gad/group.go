@@ -125,7 +125,7 @@ func nextGap(c Cause) Next {
 		return NextRedeliver
 	case CauseSuppressed, CauseUserOnly:
 		return NextReviewBudget
-	case CauseLate:
+	case CauseLate, CauseUnordered:
 		return NextDeliverSooner
 	case CauseNotSeen, CauseShadow, CauseUnconfirmed:
 		return NextFixChannel

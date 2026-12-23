@@ -183,6 +183,37 @@ func TestJudge_BucketAndCause(t *testing.T) {
 	}
 }
 
+// A reader that saw only that a break was there by a seq, and not when it was
+// made, can say a line came first only when the line came before all the time it
+// can have been made in.
+func TestJudge_ABreakWithNoExactTime(t *testing.T) {
+	for _, c := range []struct {
+		told   int64
+		bucket Bucket
+		cause  Cause
+		next   Next
+	}{
+		{1, Defiance, CauseNone, NextCompileCheck},
+		{2, Defiance, CauseNone, NextCompileCheck},
+		{3, DeliveryGap, CauseUnordered, NextDeliverSooner},
+		{8, DeliveryGap, CauseUnordered, NextDeliverSooner},
+		{9, DeliveryGap, CauseLate, NextDeliverSooner},
+	} {
+		s := Session{Known: []Knowledge{know(FollowLeave)}, Told: []Exposure{told(c.told)},
+			Saw: []Observation{sawWith(saw(9, Broken), func(o *Observation) { o.Since = 2 })}}
+		g, f := only(t, Judge(one(s), Options{}))
+		if f.Bucket != c.bucket || f.Cause != c.cause || g.Next != c.next {
+			t.Errorf("told at %d: %s %q %q, want %s %q %q", c.told, f.Bucket, f.Cause, g.Next, c.bucket, c.cause, c.next)
+		}
+		if f.A[0].Counted != (c.bucket == Defiance) || f.A[0].Why != c.cause {
+			t.Errorf("told at %d: the line reads counted %v, %q", c.told, f.A[0].Counted, f.A[0].Why)
+		}
+	}
+	if w := causeWords(CauseUnordered); w == string(CauseUnordered) {
+		t.Errorf("no words for %q", w)
+	}
+}
+
 // AC-X.1: the three record kinds stay in three fields, and each carries its own
 // identity: the row and its revision, the line and its digest, the reading and
 // its predicate.
