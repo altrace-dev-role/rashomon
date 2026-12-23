@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
@@ -117,8 +116,13 @@ type episodeRow struct {
 	Removed  []string    `json:"removed,omitempty"`
 }
 
+// newEpisodeRow is the row kept for e. The template is kept with what e's
+// command typed masked in it (hideCommand): the command's words are in memory
+// only while the transcript is read, and a row is all a later run has to make
+// a lesson's text of. The id is of the template as it was read, so one episode
+// has one id whatever the lists mask.
 func newEpisodeRow(session string, e episode.Episode) episodeRow {
-	r := episodeRow{Session: session, Key: e.Key, Template: e.Template}
+	r := episodeRow{Session: session, Key: e.Key, Template: hideCommand(e.Template, e.Words)}
 	if !e.At.IsZero() {
 		r.AtUnix = e.At.Unix()
 	}
@@ -469,6 +473,7 @@ func readEpisodeRows(path string) ([]episodeRow, error) {
 func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time) error {
 	byID := map[string]*ReplaySession{}
 	var order []string
+	shared := sharedTemplates(rows)
 	for _, r := range rows {
 		s := byID[r.Session]
 		if s == nil {
@@ -477,6 +482,7 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time) error
 			order = append(order, r.Session)
 		}
 		e := r.episode()
+		e.Template = shared[r.Key]
 		if !e.At.IsZero() && (s.Start.IsZero() || e.At.Before(s.Start)) {
 			s.Start = e.At
 		}
@@ -514,27 +520,6 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time) error
 		return nil
 	}
 	return l.Save()
-}
-
-// lessonID names a mined lesson by what its key says and five letters of the
-// key's digest: letters, because a lesson id is checked for the shape of a
-// secret and a run of hex digits fails that check.
-func lessonID(k episode.Key, sum []byte) string {
-	words := strings.FieldsFunc(strings.ToLower(k.Act.Program+" "+k.Act.Verb), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
-	})
-	if len(words) == 0 {
-		words = []string{string(k.Kind)}
-	}
-	name := strings.Join(words, "-")
-	if len(name) > 40 {
-		name = name[:40]
-	}
-	letters := make([]byte, 5)
-	for i := range letters {
-		letters[i] = 'a' + sum[i]%26
-	}
-	return "mined-" + name + "-" + string(letters)
 }
 
 // Write prints what a run did, each line within 80 columns.

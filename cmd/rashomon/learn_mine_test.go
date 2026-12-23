@@ -57,7 +57,7 @@ func TestLearnMine_ProposesFromThisProjectsSessionsOnly(t *testing.T) {
 		}
 	}
 	code, list, errOut := learnRun(t)
-	if code != 0 || !strings.Contains(list, "mined-tool-run-widgets-") || !strings.Contains(list, " proposed: 0 fires") {
+	if code != 0 || !strings.Contains(list, "mined-run.") || !strings.Contains(list, " proposed: 0 fires") {
 		t.Errorf("learn: exit %d, stdout %q, stderr %q", code, list, errOut)
 	}
 	out.Reset()
