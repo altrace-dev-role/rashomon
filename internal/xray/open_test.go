@@ -29,6 +29,10 @@ func TestTheGraphPageClearsItsEditCountOnlyOnAPassingTest(t *testing.T) {
 		if got := count.FindStringSubmatch(html); len(got) != 2 || got[1] != want {
 			t.Errorf("count %v, want %s", got, want)
 		}
+		// A test behind a wrapper is not seen, so the count has a direction.
+		if !strings.Contains(html, "so the count can be high") {
+			t.Error("the page does not say which way the count is wrong")
+		}
 		if strings.Contains(html, "unverified") {
 			t.Error("the page says edits are unverified or not, which it does not read")
 		}
