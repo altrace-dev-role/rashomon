@@ -23,7 +23,13 @@ import (
 // run as often as one likes. It runs at a terminal after the session, as
 // approve does; no hook path opens the ledger (RES-5, learn's package
 // comment).
-func labelSession(l *learn.Ledger, st *store.Store, sessionID string, now time.Time, stdout io.Writer) error {
+//
+// Which way a record is followed is its row's to say (leave, the
+// repository's rows that say to leave paths unchanged): such a record is
+// judged on what the session left, so a session that obeyed it is not
+// refuted for writing elsewhere. Where the rows cannot be read no graph
+// record is labeled and the line says why; the next run labels them.
+func labelSession(l *learn.Ledger, st *store.Store, leave func() (leaveRows, error), sessionID string, now time.Time, stdout io.Writer) error {
 	lines, _, err := st.ReadSteer(sessionID)
 	if err != nil {
 		return err
@@ -32,13 +38,19 @@ func labelSession(l *learn.Ledger, st *store.Store, sessionID string, now time.T
 	if err != nil {
 		return err
 	}
-	written := writtenPaths(st.Key(), run.Declarations)
 	given := learn.GivenGraph(lines)
 	if len(given) == 0 {
 		_, err = fmt.Fprintf(stdout, "session %s: no graph line delivered a lesson or decision; nothing to label\n", sessionID)
 		return err
 	}
+	lr, err := leave()
+	if err != nil {
+		_, err = fmt.Fprintf(stdout, "session %s: no graph record labeled: %v; a record's row says whether following it is changing a path or leaving it\n", sessionID, err)
+		return err
+	}
+	written := writtenPaths(st.Key(), lr.roots, run.Declarations)
 	for _, g := range given {
+		g = lr.mark(g)
 		id := learn.FoldID(g.ID)
 		if l.Labeled(id, sessionID) {
 			fmt.Fprintf(stdout, "%s: labeled by this session already\n", id)
@@ -60,11 +72,13 @@ func labelSession(l *learn.Ledger, st *store.Store, sessionID string, now time.T
 // call's cwd with forward slashes, as the brief names a path from the
 // hook's cwd, keyed as the path and as its keyed digest, each with the seq
 // of its last write, so learn.Judge counts only the writes after a record
-// was given. A relative path as written is taken from that cwd first. At
-// record scope v4 the declaration withholds the path and nothing is
-// written: no label, not a wrong one.
-func writtenPaths(key []byte, decls []store.Declaration) learn.Written {
-	w := learn.Written{Keys: map[string]int64{}, Paths: map[string]int64{}}
+// was given. A relative path as written is taken from that cwd first. A
+// path under one of roots, the repository's root in the forms a path may
+// hold it in, is also kept relative to it (learn.Written.Root). At record
+// scope v4 the declaration withholds the path and nothing is written: no
+// label, not a wrong one.
+func writtenPaths(key []byte, roots []string, decls []store.Declaration) learn.Written {
+	w := learn.Written{Keys: map[string]int64{}, Paths: map[string]int64{}, Root: map[string]int64{}}
 	for i := range decls {
 		d := &decls[i]
 		if d.ToolName == "Bash" || d.Shape.VerbClass != shape.VerbWrite || d.FilePath == nil || d.CWD == nil {
@@ -83,6 +97,9 @@ func writtenPaths(key []byte, decls []store.Declaration) learn.Written {
 			w.Keys[k] = max(w.Keys[k], d.Seq)
 		}
 		w.Paths[rel] = max(w.Paths[rel], d.Seq)
+		if under, ok := underRoot(roots, p); ok {
+			w.Root[under] = max(w.Root[under], d.Seq)
+		}
 	}
 	return w
 }

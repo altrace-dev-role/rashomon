@@ -115,7 +115,7 @@ func cmdLearn(args []string, stdout io.Writer) error {
 			return err
 		}
 		now := time.Now()
-		if err := labelSession(l, st, rest[0], now, stdout); err != nil {
+		if err := labelSession(l, st, workingLeaveRows(), rest[0], now, stdout); err != nil {
 			return err
 		}
 		return labelPairs(l, st, rest[0], now, stdout)
