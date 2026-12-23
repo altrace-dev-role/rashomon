@@ -11,7 +11,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/altrace-dev-role/rashomon?style=flat-square)](https://github.com/altrace-dev-role/rashomon/commits/main)
 [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/7FCX5wb2tG)
 
-[Get Started](#get-started) · [AutoSteer](docs/REFERENCE.md#autosteer) · [Index your repository](docs/REFERENCE.md#index-your-repository) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-dev-role/rashomon/issues)
+[Get Started](#get-started) · [Read with no setup](#read-a-repository-with-no-setup) · [AutoSteer](docs/REFERENCE.md#autosteer) · [Index your repository](docs/REFERENCE.md#index-your-repository) · [Other agents](#other-agents) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-dev-role/rashomon/issues)
 
 </div>
 
@@ -120,13 +120,59 @@ on the plugin route it reads `→ /rashomon:report`.
 
 ![Claude says all tests pass; rashomon's end-of-turn line reports a recorded failure, and an excerpt of the report shows it](docs/images/rashomon-example.png)
 
+## Read a repository with no setup
+
+Three commands read a repository as it stands, with no `watch`, no consent on
+file and no store:
+
+    rashomon xray
+    rashomon graph view
+    rashomon graph impact NAME
+
+`xray` reads the sessions your coding agents (Claude Code, Codex, Cursor and
+Antigravity) left on this machine for the repository in the working directory,
+and its code, and writes `rashomon-xray.html`: what was known, what the agent
+was told and did not follow, and what it was never told, with
+`rashomon-graph.html` beside it. `graph view` writes `rashomon-graph.html`
+alone, and `graph impact` prints who depends on one symbol, contract or table
+in up to 3 steps, keeping proven uses apart from possible ones. Each writes a
+file or prints to the terminal and opens nothing.
+
+To brief the agent from your repository's dependency graph on each request and
+check edits against it, run `rashomon graph index` once (`pgraph sync .` first
+in a Go repository). The index reads Go, Python, and the declarations, imports
+and string literals (routes, requests, events and tables) of TypeScript and
+JavaScript, Rust, Java, PHP, Ruby, and C and C++, plus calls from an
+`index.scip` file when a compiler's indexer wrote one, and cross-repository
+tables, events and routes declared in `.rashomon/workspace.json`; see
+[Index your repository](docs/REFERENCE.md#index-your-repository).
+
+## Other agents
+
+`rashomon watch` installs into Claude Code and records its sessions. Three
+commands reach other coding agents:
+
+- `rashomon watch --agent all` answers the hooks of Codex, Cursor and
+  Antigravity (`gemini`) with the project brief, what the index holds for a
+  prompt and the rules an edit met, without recording their sessions.
+- `rashomon mcp` serves the project brief, dependency impact, plan rule checks
+  and the audit card as a read-only Model Context Protocol server over stdin
+  and stdout, opening no socket.
+- `rashomon wrap --print-shell` prints a shell wrapper (and
+  `rashomon wrap pre-commit` judges a staged change) for a command or agent
+  with no hooks.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `rashomon demo` | Play a short example where rashomon catches a false claim; no tokens, nothing installed |
+| `rashomon xray` | Read the sessions your coding agents left for this repository and its code, and write `rashomon-xray.html` and `rashomon-graph.html`; no setup |
 | `rashomon audit` | Count what you corrected your agent for in your last 14 days of sessions; no tokens, nothing sent or stored |
-| `rashomon watch` | Show what installing does, and install it once you answer `y` |
+| `rashomon watch` | Show what installing does, and install it once you answer `y` (`--agent all` answers Codex, Cursor and Antigravity hooks) |
+| `rashomon graph index` / `rashomon graph view` | Index this repository's dependency graph, or write `rashomon-graph.html` with no setup |
+| `rashomon mcp` | Serve the project brief, impact, plan checks and audit card over stdin and stdout as a local MCP server |
+| `rashomon wrap` | Print a shell wrapper (`--print-shell`) or judge a staged change (`pre-commit`) for an agent with no hooks |
 | `rashomon report` | Show what the latest session in this project did, and whether a test passed after the last edit |
 | `rashomon status` | Say what is installed and what has been recorded |
 | `rashomon steer off` / `rashomon steer on` | Turn the notes rashomon gives your agent off or on; recording goes on either way |
@@ -143,7 +189,7 @@ The [full table](docs/REFERENCE.md#commands) has every command and flag, and
 The [reference](docs/REFERENCE.md) holds the rest.
 
 - Set up: [Install with `go install`](docs/REFERENCE.md#install-with-go-install) · [What you see at session start and on a request](docs/REFERENCE.md#what-you-see-at-session-start-and-on-a-request) · [Try it](docs/REFERENCE.md#try-it)
-- Beyond the basics: [AutoSteer](docs/REFERENCE.md#autosteer) · [Index your repository](docs/REFERENCE.md#index-your-repository)
+- Beyond the basics: [AutoSteer](docs/REFERENCE.md#autosteer) · [Index your repository](docs/REFERENCE.md#index-your-repository) · [Read a repository with no setup](docs/REFERENCE.md#read-a-repository-with-no-setup) · [Other agents](docs/REFERENCE.md#other-agents)
 - How it works: [How the notes reach the agent, and when they do not](docs/REFERENCE.md#how-the-notes-reach-the-agent-and-when-they-do-not) · [Rules and checks a repository can declare](docs/REFERENCE.md#repository-specs-trust-and-declared-gates) · [What a disagreement looks like](docs/REFERENCE.md#what-a-disagreement-looks-like)
 - Reference: [Common questions](docs/REFERENCE.md#common-questions) · [Inside a sandbox](docs/REFERENCE.md#inside-a-sandbox) · [Every command, with its flags](docs/REFERENCE.md#commands)
 
