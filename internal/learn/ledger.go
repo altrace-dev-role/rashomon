@@ -49,7 +49,7 @@ var stateFiles = []string{FileLessons, FileLabels, FileActive}
 func Owns(name string, inProject bool) bool {
 	files := []string{FileKey}
 	if inProject {
-		files = append(slices.Clone(stateFiles), FileSum, FileEpisodes, FileEffects, FileMarks)
+		files = append(slices.Clone(stateFiles), FileSum, FileEpisodes, FileEffects, FileMarks, FileRank)
 	}
 	for _, f := range files {
 		if name == f || strings.HasPrefix(name, "."+f+".tmp-") {
