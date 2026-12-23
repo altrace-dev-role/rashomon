@@ -210,15 +210,16 @@ func verdictLine(line []byte) bool {
 
 // signedRows is the set of rows, as bits by index, whose lines count in a
 // delegate's or, with wrapper, a wrapper's output: each runner row with a
-// signature line in text; for a delegate, also every row with no signature,
-// its own markers among them, as before signatures (WRAPPER-RUN1, D3). One
-// pass, which ends once every signed row is found.
+// signature line in text, for a wrapper a failing run's own among them
+// (table.failSig); for a delegate, also every row with no signature, its own
+// markers among them, as before signatures (WRAPPER-RUN1, D3). One pass,
+// which ends once every signed row is found.
 func signedRows(text []byte, wrapper bool) (counted uint32) {
 	rows := tables()
 	var open uint32
 	for i := range rows {
 		switch {
-		case len(rows[i].sig) > 0:
+		case len(rows[i].sig) > 0, wrapper && len(rows[i].failSig) > 0:
 			open |= 1 << i
 		case !wrapper:
 			counted |= 1 << i
@@ -235,7 +236,7 @@ func signedRows(text []byte, wrapper bool) (counted uint32) {
 			if open&(1<<i) == 0 {
 				continue
 			}
-			if matches(rows[i].sig, line) {
+			if matches(rows[i].sig, line) || wrapper && matches(rows[i].failSig, line) {
 				counted, open = counted|1<<i, open&^(1<<i)
 			}
 		}

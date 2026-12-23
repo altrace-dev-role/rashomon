@@ -18,7 +18,8 @@ import (
 // wrapper's call bound by its runner's read (WrapRead), or one the gate may
 // have run in that bound nothing of it (WrapUnread, or WrapBackground where
 // that call was launched in the background, WrapLonger or WrapPrintedFail
-// where the gate's runner's row read a summary the call's line refuses);
+// where the gate's runner's row read a summary the call's line refuses,
+// WrapDoubt where a test run failed in it);
 // ok is false for any other last run, whose sentence is the row's own.
 func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 	switch wrap(g) {
@@ -32,6 +33,10 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 			return t.subject(g) + " unknown: only call " + seqOf(g) + "'s exit status was read", true
 		}
 		return t.subject(g) + " unknown: call " + seqOf(g) + "'s output names no run", true
+	case verify.WrapDoubt:
+		// A test run failed in a call the gate, a delegate's, does not bind:
+		// never that the gate failed, since its steps are not in the record.
+		return t.subject(g) + " not verified: a later test run failed (call " + seqOf(g) + ")", true
 	case verify.WrapLonger:
 		// The gate's runner's row read a summary in the call's output whose
 		// lines state a run longer than the call took: an earlier run's log,
@@ -136,11 +141,15 @@ func stoppedEnd(g *verify.GateState) (end, words string) {
 }
 
 // ranIn is the call a wrapped run was read in, as a line names it: "tox" or
-// "nox" for a call of either (RunRef.Wrapper), else "a wrapper" (item 11b
-// words, the PM's point 1).
+// "nox" for a call of either (RunRef.Wrapper), "another command" for a line no
+// list of ours reads (RunRef.Other), else "a wrapper" (item 11b words, the
+// PM's point 1).
 func ranIn(g *verify.GateState) string {
 	if g.LastRun != nil && g.LastRun.Wrapper != 0 {
 		return g.LastRun.Wrapper.String()
+	}
+	if g.LastRun != nil && g.LastRun.Other {
+		return "another command"
 	}
 	return "a wrapper"
 }

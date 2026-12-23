@@ -4,9 +4,11 @@ var pytestNotARun = []string{
 	"--collect-only", "--co", "-V", "--fixtures*", "--markers", "--setup-plan", "--setup-only", "--cache-show*",
 }
 
-// scriptNotARun is shared by npm, yarn, pnpm and bun, whose test row runs the
-// package's test script, a runner the line does not name: the words with
-// which the runners a script most likely starts run no test. -v and -V show
+// scriptNotARun is shared by npm, yarn, pnpm and bun. npm's, yarn's and
+// pnpm's test rows run the package's test script, a runner the line does not
+// name: the words with which the runners a script most likely starts run no
+// test. bun's test row runs bun's own runner, not the script (that is `bun run
+// test`), and takes the same list; its -v was not measured. -v and -V show
 // a version; --listTests, --showConfig, --clearCache and --init are jest's,
 // --dry-run, --list-reporters and --list-interfaces mocha's, and all but
 // --list are on jest's, vitest's or mocha's own entry in notARun. On the published

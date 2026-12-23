@@ -77,11 +77,14 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // behind a time limit that may have fired, where a pipe or a list hid its
 // status (LaunchLimit, launchLimitFired). It moves no runner list or write
 // table. Thirty adds CTest's row to gateout's table, whose pin moves and no
-// other does. The name keeps fourteen: the C8 mutant row selects the test by
-// it.
+// other does. Thirty-one reads any other Bash call's output for a runner's
+// failing summary unless its line only shows text (ShowsText), and moves
+// gateout's table pin (jest's failSig) and the flag-table pin (ctest's
+// --print-labels). The name keeps fourteen: the C8 mutant row selects the
+// test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 30 {
-		t.Errorf("RulesVersion = %d, want 30 (gateout reads CTest's runs by a row of their own)", RulesVersion)
+	if RulesVersion != 31 {
+		t.Errorf("RulesVersion = %d, want 31 (a failing summary is read in any words but those that only show text)", RulesVersion)
 	}
 	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
 		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",

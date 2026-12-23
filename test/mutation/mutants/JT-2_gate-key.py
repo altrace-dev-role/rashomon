@@ -22,8 +22,8 @@ m("JT-2 an alias is judged by its gate's argv", D,  # an alias is judged on its 
   "\t\t\t\tif !shape.ReadWhole(gateLine(argv)) {\n", "\t\t\t\tif !shape.ReadWhole(gateLine(d.Gate.Argv)) {\n",
   "TestJT2f_")
 m("JT-2 a line read whole names its program", D,  # declared mvn verify, a wrapper read by mvn: not bound
-  "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n\t\t\t\t}\n",
-  "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t}\n\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n",
+  "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n",
+  "\t\t\t\t\tg.runners[k] = true\n\t\t\t\t}\n\t\t\t\tg.program = cmp.Or(g.program, runnerProgram(s))\n\t\t\t\tif false {\n",
   "TestJT2a_|TestJT2h_|TestJT2i_")
 m("JT-2 a line's own words do not bind it", D,  # declared mvn verify, run mvn verify: bound
   "\t\t\t\tg.addWords(s.RunnerDigest, was)\n\t\t\t\t// A line whose test row is read whole",

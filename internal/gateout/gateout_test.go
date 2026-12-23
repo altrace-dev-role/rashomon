@@ -123,6 +123,7 @@ var tablePins = map[int]string{
 	28: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); gateout's tables are unchanged
 	29: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 29 reads a bare [ or [[ that starts a command as the test it is (bracketTest) and keeps the pass of a per-unit runner behind a time limit that may have fired as no_summary (RunnerLimit); no table or corpus field moves, so it repeats the digest of version 27
 	30: "6c5255d5c72e29d8e050428754b2e8d822d9e800e6ac6f329f695a09b5569c06", // shape.RulesVersion 30 adds CTest's row to gateout's tables (ctest), read by the count line of its summary with the tests it skipped counted from the block that follows it (skipList)
+	31: "30477b24b25576828e5feca7c9f331f32d3d3168c4f435be4b8eca487c1e89c3", // shape.RulesVersion 31 adds jest's failing count line as a signature read in a wrapper's output alone (failSig)
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -140,7 +141,7 @@ func TestGO10_TablesPinned(t *testing.T) {
 	// once). The count of the table struct's pattern fields is the check on the
 	// list: a group added to table and not listed fails here.
 	patternGroups := func(row table) [][]*regexp.Regexp {
-		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven, row.skipList}
+		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven, row.skipList, row.failSig}
 	}
 	rowType, groupType := reflect.TypeOf(table{}), reflect.TypeOf([]*regexp.Regexp(nil))
 	fields := 0
@@ -335,6 +336,14 @@ func tableDigest() string {
 		if len(row.skipList) > 0 {
 			fmt.Fprint(h, "skip_list\x00")
 			for _, pattern := range row.skipList {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
+		// And the signature a failing run alone prints.
+		if len(row.failSig) > 0 {
+			fmt.Fprint(h, "fail_sig\x00")
+			for _, pattern := range row.failSig {
 				fmt.Fprintf(h, "%s\x00", pattern.String())
 			}
 			fmt.Fprint(h, "\x01")

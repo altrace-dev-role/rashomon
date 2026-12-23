@@ -22,10 +22,10 @@ REP = "internal/report/testbending.go"
 m("WR-1 a wrapper's output counts the rows with no signature", G,
   "\t\tcase !wrapper:\n", "\t\tdefault:\n", "TestWR1_AnOutputNoRunnerSignedIsNoRun")
 m("WR-1 every runner row reads as signed", G,
-  "\t\t\tif matches(rows[i].sig, line) {\n", "\t\t\tif matches(rows[i].sig, line) || true {\n",
+  "\t\t\tif matches(rows[i].sig, line) || ", "\t\t\tif true || matches(rows[i].sig, line) || ",
   "TestWR1_AnOutputNoRunnerSignedIsNoRun|TestWR1_ADelegateCountsARunnerOnlyWhereItSigned")
 m("WR-1 a delegate counts a runner it never signed (D3)", G,
-  "\t\tcase len(rows[i].sig) > 0:\n", "\t\tcase wrapper && len(rows[i].sig) > 0:\n",
+  "\t\tcase len(rows[i].sig) > 0, ", "\t\tcase wrapper && len(rows[i].sig) > 0, ",
   "TestWR1_ADelegateCountsARunnerOnlyWhereItSigned")
 m("WR-1 vitest's indented summary is not read", T,
   r"pass: compile(`^\s*Tests\s+.*\d+ passed`)", r"pass: compile(`^Tests\s+.*\d+ passed`)",

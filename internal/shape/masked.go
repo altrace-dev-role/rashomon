@@ -224,7 +224,14 @@ const (
 // CTest's runs by a row of their own in gateout's table (ctest): its count line,
 // with the tests it skipped counted from the block that follows it (skipList),
 // so a run whose every test was skipped reads as an empty run; that table's pin
-// is the one that moves, and every other digest repeats version 29's --
+// is the one that moves, and every other digest repeats version 29's; version 31
+// reads the output of any other Bash call for a runner's failing summary,
+// unless every command of its line only shows text (ShowsText, pinned by
+// showsTextPins from 31 on), so a failure in words no list reads (env CI=1 go
+// test, docker exec) takes a pass away and a pass in them gives none; jest's
+// failing count line signs its row there (gateout's failSig), and
+// --print-labels is a word that runs no test (notARun): the flag-table pin and
+// gateout's table pin move, and every other digest repeats version 30's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -237,7 +244,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 30
+const RulesVersion = 31
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

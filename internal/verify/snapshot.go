@@ -156,6 +156,10 @@ type RunRef struct {
 	// a word, and a target form's runner_name stays absent. One byte in the
 	// padding the words above leave.
 	Wrapper RunnerWord `json:"-"`
+	// Other marks a WrapRead run read in words no list of ours reads (env
+	// CI=1 go test, docker exec; gateout.OtherRun), so the line says "another
+	// command" and never "a wrapper". In memory only, as Wrapper is.
+	Other bool `json:"-"`
 }
 
 // PassedInFailedCall reports a run read from a wrapper's output (WrapRead)
@@ -202,15 +206,20 @@ const (
 	// status, not 0 (gateout.ReasonPassAndPrintedFail): the gate's line names
 	// the call and says both. Held in memory only, as WrapLonger is.
 	WrapPrintedFail
+	// WrapDoubt is WrapUnread for a delegate's gate (npm test, make test)
+	// after whose pass, or after the last edit where it has not run since, a
+	// test run failed in a call it does not bind: the line names the call and
+	// never says the gate failed. Held in memory only, as WrapLonger is.
+	WrapDoubt
 )
 
-// String is the wrapped word: "read", "unread" (WrapUnread, WrapLonger and
-// WrapPrintedFail), "background", or "" for none.
+// String is the wrapped word: "read", "unread" (WrapUnread, WrapLonger,
+// WrapPrintedFail and WrapDoubt), "background", or "" for none.
 func (w WrapWord) String() string {
 	switch w {
 	case WrapRead:
 		return "read"
-	case WrapUnread, WrapLonger, WrapPrintedFail:
+	case WrapUnread, WrapLonger, WrapPrintedFail, WrapDoubt:
 		return "unread"
 	case WrapBackground:
 		return "background"
