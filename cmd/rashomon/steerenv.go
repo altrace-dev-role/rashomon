@@ -17,6 +17,9 @@ import (
 //     mirror is what Caps says that pair verifies.
 //   - AI_AGENT carries the client's version (steer.ClientVersion reads it).
 //   - CI set to anything is an unattended run.
+//   - RASHOMON_STEER_HEADLESS (hook.EnvSteerHeadless) set to "1", or
+//     config.json's steer_headless, is the person's opt-in to notes in a
+//     session nobody watches (headlessOptIn).
 //   - RASHOMON_HOLDOUT (hook.EnvHoldout) set to "on" draws the field holdout
 //     where no spec's holdout object sets it, which is off by default, and
 //     "off" skips the draw: the operator's two switches (card 2.5).
@@ -35,12 +38,14 @@ import (
 func steerEnv(id harness.Identity, now time.Time, root string) hook.SteerEnv {
 	projectDir, managedDir := specDirs()
 	arm := operatorArm(root)
+	headless := headlessOptIn(id, root)
 	return hook.SteerEnv{
 		HarnessID:    string(id.ID),
 		Surface:      string(id.Surface),
-		MirrorInBand: harness.Cap(id.ID, id.Surface, harness.CapMirrorInBand) == harness.Yes,
+		MirrorInBand: mirrorRead(id, headless),
 		AIAgent:      os.Getenv("AI_AGENT"),
 		CI:           os.Getenv("CI") != "",
+		Headless:     headless,
 		HoldoutOff:   hook.HoldoutOff(os.Getenv(hook.EnvHoldout)),
 		HoldoutOn:    hook.HoldoutOn(os.Getenv(hook.EnvHoldout)),
 		Arm:          arm,
@@ -52,6 +57,38 @@ func steerEnv(id harness.Identity, now time.Time, root string) hook.SteerEnv {
 		Blast:        blastPort(),
 		Plan:         planPort(),
 	}
+}
+
+// headlessOptIn is whether the person asked for notes in this session, one
+// nobody watches: the SDK surface (claude -p, an Agent SDK program) or a run
+// under CI. Any other session is answered no before config.json is opened, so
+// it pays nothing. A config.json that does not read is no opt-in, and it
+// clamps every note besides (hook.Post's steerOff).
+func headlessOptIn(id harness.Identity, root string) bool {
+	if id.Surface != harness.SurfaceSDK && os.Getenv("CI") == "" {
+		return false
+	}
+	if hook.SteerHeadless(os.Getenv(hook.EnvSteerHeadless)) {
+		return true
+	}
+	c, err := store.ReadConfig(root)
+	return err == nil && c.SteerHeadlessOn()
+}
+
+// mirrorRead is whether the in-band mirror stands for this session: where
+// harness.Cap verifies it, and on the SDK surface under the opt-in. There the
+// mirror's one gap is that nobody may read it, which the opt-in accepts; the
+// note itself reaches the model, since P-TRU-1 sets each event's floor on a
+// claude -p run (test/live/p-tru-1.sh). A surface that could not be read stays
+// closed, and so does a harness Cap answers no for.
+func mirrorRead(id harness.Identity, headless bool) bool {
+	switch harness.Cap(id.ID, id.Surface, harness.CapMirrorInBand) {
+	case harness.Yes:
+		return true
+	case harness.Unverified:
+		return headless && id.Surface == harness.SurfaceSDK
+	}
+	return false
 }
 
 // operatorArm is the operator's forced arm as the store at root lets it

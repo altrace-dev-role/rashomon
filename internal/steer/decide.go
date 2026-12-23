@@ -401,8 +401,8 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 		case p.level == LevelNudge && !ContextAllowed(string(ctx.Event), c),
 			p.level == LevelStop && !ContinueAllowed(string(ctx.Event), c):
 			p.suppress(SuppressedByUnverifiedChannel)
-		case toAgent(p.level) && attendance == AttendanceUnattended:
-			p.suppress(SuppressedByNoMirror) // ED-9: the mirror has no reader (D51)
+		case toAgent(p.level) && attendance == AttendanceUnattended && !ctx.Headless:
+			p.suppress(SuppressedByNoMirror) // ED-9: the mirror has no reader (D51), and no opt-in waives one
 		}
 		claimed[p.key] = true
 		if p.decide {

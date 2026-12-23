@@ -33,11 +33,12 @@ func maCall3060(t *testing.T, dir string) string {
 }
 
 // maBash runs one Bash call through the binary, hook then PostToolUse, with
-// stdout as its output, and returns the post's stdout.
-func (e *env) maBash(id, command, stdout string) string {
+// stdout as its output, and returns the post's stdout. extraEnv follows the
+// steer defaults and wins.
+func (e *env) maBash(id, command, stdout string, extraEnv ...string) string {
 	e.t.Helper()
 	input := map[string]any{"command": command}
-	envs := []string{stAgent, "CI="}
+	envs := append([]string{stAgent, "CI="}, extraEnv...)
 	if res := e.hook(stPayload(e.t, "PreToolUse", id, "Bash", input, nil), envs...); res.exitCode != 0 || res.stdout != "" {
 		e.t.Fatalf("hook %s: exit %d, stdout %q, stderr %q", id, res.exitCode, res.stdout, res.stderr)
 	}

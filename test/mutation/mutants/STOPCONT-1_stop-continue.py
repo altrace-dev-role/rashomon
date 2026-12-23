@@ -55,7 +55,7 @@ m("STOPCONT-1 a relative path names the binary", "internal/steer/render/slot/sel
 m("STOPCONT-1 an absent continue_untested reads as off", "internal/store/config.go",
   "return c.ContinueUntested == nil || *c.ContinueUntested }", "return c.ContinueUntested != nil && *c.ContinueUntested }",
   "TestStopContinue_TheSwitchIsOnUntilAPersonSetsItOff")
-m("STOPCONT-1 continue_untested is kept as an unknown key", "internal/store/config.go", '"edit_marks", "continue_untested"}', '"edit_marks"}',
+m("STOPCONT-1 continue_untested is kept as an unknown key", "internal/store/config.go", '"edit_marks", "continue_untested",', '"edit_marks",',
   "TestStopContinue_TheSwitchIsOnUntilAPersonSetsItOff")
 m("STOPCONT-1 the Stop does not ask for the continue", "internal/hook/promptcontext.go",
   "ctx.ContinueAtStop, ctx.StopHookActive = true, c.HookActive", "ctx.StopHookActive = c.HookActive",

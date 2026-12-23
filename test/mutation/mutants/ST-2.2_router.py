@@ -32,7 +32,7 @@ m("ST-2.2 an unverified channel delivers", D,
   '\t\tcase p.level == LevelNudge && !ContextAllowed(string(ctx.Event), c),\n',
   '\t\tcase false,\n', "TestTRU12b_")
 m("ST-2.2 an unattended note delivers", D,
-  '\t\tcase toAgent(p.level) && attendance == AttendanceUnattended:\n', '\t\tcase false:\n', "TestED9_")
+  '\t\tcase toAgent(p.level) && attendance == AttendanceUnattended && !ctx.Headless:\n', '\t\tcase false:\n', "TestED9_")
 m("ST-2.2 Subagent read from the Client only", R,
   '\tc.Subagent = c.Subagent || ctx.AgentID != ""\n', '', "TestST_SubagentIsReadFromEitherSource")
 m("ST-2.2 a LevelOff finding written", D,
