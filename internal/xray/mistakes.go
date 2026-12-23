@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
@@ -33,7 +34,11 @@ type Mistake struct {
 
 // Mistakes is the repeated mistakes and what the noise filter left out.
 type Mistakes struct {
-	List []Mistake `json:"list"`
+	// GAD is D, what happened. It is read from session output, so Verified
+	// stays false until an independent check result is read.
+	GAD      graphview.Kind `json:"gad"`
+	Verified bool           `json:"verified"`
+	List     []Mistake      `json:"list"`
 	// Totals by kind, over the repeated mistakes, every one of them.
 	Retries     int `json:"retries"`
 	Failures    int `json:"failures"`
@@ -81,7 +86,7 @@ func tail(s string) string {
 // FindMistakes groups every session's episodes by key and keeps the mistakes
 // made more than once.
 func FindMistakes(ss []Session) Mistakes {
-	var m Mistakes
+	m := Mistakes{GAD: graphview.KindD}
 	groups := map[episode.Key]*group{}
 	var order []episode.Key
 	for i := range ss {

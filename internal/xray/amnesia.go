@@ -8,6 +8,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 
 	"github.com/altrace-dev-role/rashomon/internal/directive"
+	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
 )
 
 // carriedShare is the share of a rule's content words a summary must hold for
@@ -65,13 +66,15 @@ type Tape struct {
 
 // Amnesia is the compaction record across sessions.
 type Amnesia struct {
-	Compactions int `json:"compactions"`
-	Rules       int `json:"rules"`      // rules measured at one compaction or more
-	RulesLost   int `json:"rulesLost"`  // rules left out of at least one summary
-	Checks      int `json:"checks"`     // (rule, compaction) pairs
-	Dropped     int `json:"dropped"`    // pairs where the summary left the rule out
-	Restated    int `json:"restated"`   // times the person said a rule again
-	Unmeasured  int `json:"unmeasured"` // sessions with a compaction whose rules cannot be read
+	// GAD is A: what stayed in front of the agent after a compaction.
+	GAD         graphview.Kind `json:"gad"`
+	Compactions int            `json:"compactions"`
+	Rules       int            `json:"rules"`      // rules measured at one compaction or more
+	RulesLost   int            `json:"rulesLost"`  // rules left out of at least one summary
+	Checks      int            `json:"checks"`     // (rule, compaction) pairs
+	Dropped     int            `json:"dropped"`    // pairs where the summary left the rule out
+	Restated    int            `json:"restated"`   // times the person said a rule again
+	Unmeasured  int            `json:"unmeasured"` // sessions with a compaction whose rules cannot be read
 	// NoRules counts compacted sessions with no rule typed by the person:
 	// work driven by other agents, or prompts that stated none.
 	NoRules int `json:"noRules"`
@@ -86,7 +89,7 @@ type Amnesia struct {
 // not what the agent did: a rule a summary leaves out may still be re-read
 // from a project file, and a rule it keeps may still be broken.
 func MeasureAmnesia(ss []Session) Amnesia {
-	var a Amnesia
+	a := Amnesia{GAD: graphview.KindA}
 	for i := range ss {
 		s := &ss[i]
 		if len(s.Cuts) == 0 {

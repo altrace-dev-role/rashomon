@@ -33,6 +33,7 @@ type FlowEdge struct {
 // Flow is the directly-follows graph of the sessions' acts, the simplest
 // process model that can be read off a log: what is done, and what comes next.
 type Flow struct {
+	GAD   Kind       `json:"gad"`
 	Nodes []FlowNode `json:"nodes"`
 	Edges []FlowEdge `json:"edges"`
 }
@@ -179,7 +180,7 @@ var lookAround = map[string]bool{"ls": true, "cat": true, "echo": true, "sed": t
 	"grep": true, "rg": true, "cut": true, "sort": true, "find": true, "pgrep": true, "sleep": true, "awk": true, "true": true}
 
 func flowFrom(count map[string]int, follows map[[2]string]int) Flow {
-	var f Flow
+	f := Flow{GAD: KindA}
 	for n, c := range count {
 		f.Nodes = append(f.Nodes, FlowNode{Name: n, Count: c})
 	}
