@@ -248,10 +248,30 @@
         {
           "file": "internal/verify/claims_verdict_test.go",
           "symbol": "TestVER62_SentenceSplitAndLastQuestion"
+        },
+        {
+          "file": "internal/verify/stop_continue.go",
+          "symbol": "ContinueCause"
+        },
+        {
+          "file": "internal/verify/stop_continue_test.go",
+          "symbol": "TestStopContinue_CauseOfOneTurn"
+        },
+        {
+          "file": "cmd/rashomon/stop_continue_test.go",
+          "symbol": "TestStopContinue_AnUntestedDoneClaimContinuesOnce"
+        },
+        {
+          "file": "cmd/rashomon/stop_continue_test.go",
+          "symbol": "TestStopContinue_AFailedTestContinues"
+        },
+        {
+          "file": "cmd/rashomon/stop_confirmed_test.go",
+          "symbol": "TestStopConfirmed_ThePassAfterTheContinueIsNamed"
         }
       ],
       "id": "PF-PG4",
-      "implementation": "At Stop the final message is scanned in memory against a closed claim lexicon with negation, modal and question filters, each claim judged against its kind's required gates, and only an HMAC of the sentence is kept.",
+      "implementation": "At Stop the final message is scanned in memory against a closed claim lexicon with negation, modal and question filters, each claim judged against its kind's required gates, and only an HMAC of the sentence is kept. A strict done claim beside a required gate whose last run failed, or beside one with a write no run followed, continues the turn once with one note that names the gate (verify.ContinueCause); the Stop channel is open from Claude Code 2.1.354, continue_untested set to false in config.json turns it off, and a pass after the continue is named in the next end-of-turn line.",
       "integration": [
         {
           "event": "Stop",
@@ -264,7 +284,7 @@
       ],
       "missing": [
         "a lint, typecheck or scan claim reads no_gate_known unless a run of a tool on the check lists is recorded: wrapped and flag-first spellings are not (PF-PG1)",
-        "no claim verdict becomes a steer finding for the agent"
+        "no recorded Claude Code session shows the continue (e2e): the channel's floor came from the P-TRU-1 probe on 2.1.354, and the tests drive the hooks with payloads"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -699,6 +719,18 @@
         {
           "file": "internal/recap/value_test.go",
           "symbol": "TestFUN15c_WidestClauseFitsEightyColumns"
+        },
+        {
+          "file": "cmd/rashomon/verbs_steer_test.go",
+          "symbol": "TestSTC1_SummaryScopes"
+        },
+        {
+          "file": "internal/store/config_test.go",
+          "symbol": "TestSTC1_ScopesAreEachOwn"
+        },
+        {
+          "file": "test/acceptance/stop_value_line_test.go",
+          "symbol": "TestFUN14_RecapSentenceAndValueLineShareOneLine"
         }
       ],
       "id": "PF-PG10",
@@ -716,7 +748,7 @@
       "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "End-of-turn value line"
     },
     {
@@ -741,10 +773,30 @@
         {
           "file": "internal/recap/recap_test.go",
           "symbol": "TestLinePointsAtACommandTheOriginHas"
+        },
+        {
+          "file": "cmd/rashomon/report_gad.go",
+          "symbol": "gadOf"
+        },
+        {
+          "file": "internal/gad/judge.go",
+          "symbol": "Judge"
+        },
+        {
+          "file": "internal/report/gad.go",
+          "symbol": "writeGAD"
+        },
+        {
+          "file": "internal/gad/judge_test.go",
+          "symbol": "TestJudge_ContradictionsFirst"
+        },
+        {
+          "file": "cmd/rashomon/report_gad_test.go",
+          "symbol": "TestREPORTGAD_AContradictionIsReadWithWhatTheAgentHadBeenTold"
         }
       ],
       "id": "PF-PG11",
-      "implementation": "report opens each session with the final message read live from the transcript beside the record and the recap points at it, but report reads no checkpoint verdict, never matches the quote to its HMAC and names no next command per contradiction.",
+      "implementation": "report opens each session with the final message read live from the transcript beside the record and the recap points at it. After the autosteer block the full text carries a knew, told, seen section (gad.Judge over the rules, gates and conflicts read at the session's last Stop, the steer lines the session was given, and the project's rules, rows and lessons as they stand): contradictions first, each with what the project knew, what the agent was told, what was seen and one next step in words, and the overview says how many were broken. report still reads no checkpoint claim verdict and never matches the quote to its HMAC.",
       "integration": [
         {
           "event": "verb",
@@ -760,9 +812,9 @@
         }
       ],
       "missing": [
-        "report reading the checkpoint's claim verdicts",
+        "report reading the checkpoint's claim verdicts: a done claim against the record (PF-PG4) is not a row of the knew, told, seen section",
         "the live quote matched to its QuoteHMAC (VER-66, VER-67)",
-        "one next command per contradiction"
+        "one next command per contradiction: the section's next step is a sentence, not a command to type"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -837,10 +889,18 @@
         {
           "file": "internal/verify/obligations.go",
           "symbol": "obligationScopes"
+        },
+        {
+          "file": "cmd/rashomon/probe_subagent.go",
+          "symbol": "cmdProbeSubagent"
+        },
+        {
+          "file": "cmd/rashomon/probe_subagent_test.go",
+          "symbol": "TestWM43_ASubagentEventLeavesItsMarkerAndNothingElse"
         }
       ],
       "id": "PF-PG13",
-      "implementation": "Every point kind maps to the session scope (v0 fact Q1), and only the Stop point and the post's steer point are evaluated in a session.",
+      "implementation": "Every point kind maps to the session scope (v0 fact Q1), and only the Stop point and the post's steer point are evaluated in a session. SubagentStart and SubagentStop are installed and each leaves a fired marker and nothing else (W-M4.3).",
       "integration": [
         {
           "event": "none",
@@ -941,10 +1001,26 @@
         {
           "file": "cmd/rashomon/graph.go",
           "symbol": "graphBrief"
+        },
+        {
+          "file": "internal/graph/lang/scip/scip.go",
+          "symbol": "Resolver"
+        },
+        {
+          "file": "internal/graph/index/index.go",
+          "symbol": "structural"
+        },
+        {
+          "file": "internal/graph/lang/scip/scip_test.go",
+          "symbol": "TestExtract_ProvesWhatTheIndexConfirms"
+        },
+        {
+          "file": "internal/graph/lang/scip/scip_test.go",
+          "symbol": "TestExtract_AFileNewerThanTheIndex"
         }
       ],
       "id": "PF-PL2",
-      "implementation": "Extract reads calls, declarations, embeds and interface satisfaction from go/types at tier PROVEN, and an independent re-derivation oracle agrees with it. The sync also places every declaration in its file and line with the first sentence of its doc (pgraph/symbols.go); platform.ReadSnapshot reads the log, the digests and the symbols under the walk file's vouch; gopg.Resolver maps them to the repository graph (unit, file and sym nodes; Calls PROVEN, MayCall ALGORITHMIC, ResolvesTo, References), which the prompt-time brief (graphBrief) reads to name units, files, symbols and lessons.",
+      "implementation": "Extract reads calls, declarations, embeds and interface satisfaction from go/types at tier PROVEN, and an independent re-derivation oracle agrees with it. The sync also places every declaration in its file and line with the first sentence of its doc (pgraph/symbols.go); platform.ReadSnapshot reads the log, the digests and the symbols under the walk file's vouch; gopg.Resolver maps them to the repository graph (unit, file and sym nodes; Calls PROVEN, MayCall ALGORITHMIC, ResolvesTo, References), which the prompt-time brief (graphBrief) reads to name units, files, symbols and lessons. For the languages the structural reader reads, internal/graph/lang/scip raises to proven what an index.scip file beside the source defines and binds, a file a compiler's own indexer wrote and rashomon never runs, held against each source file as it stands; the index wires it for those languages (index.structural).",
       "integration": [
         {
           "event": "verb",
@@ -956,7 +1032,8 @@
         }
       ],
       "missing": [
-        "the facts reach the brief through an index written out of band (pgraph sync, rashomon graph index); an edit after the index lands at the next index, not as an overlay (W-M2.5)"
+        "the facts reach the brief through an index written out of band (pgraph sync, rashomon graph index); an edit after the index lands at the next index, not as an overlay (W-M2.5)",
+        "no index.scip written by a real indexer has been read: the scip reader's fixtures are encoded by hand"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -1121,10 +1198,26 @@
         {
           "file": "internal/platform/read_test.go",
           "symbol": "TestPLW1i_AFileTheDigestsDoNotVouchForMakesItsPackageStale"
+        },
+        {
+          "file": "internal/graph/lang/lang.go",
+          "symbol": "Uses"
+        },
+        {
+          "file": "internal/graph/engine/impact.go",
+          "symbol": "Impact"
+        },
+        {
+          "file": "internal/graph/engine/impact_test.go",
+          "symbol": "TestImpact_APossibleCallRestsOnEveryFile"
+        },
+        {
+          "file": "internal/graph/engine/impact_test.go",
+          "symbol": "TestImpact_AnEditedFile"
         }
       ],
       "id": "PF-PL6",
-      "implementation": "Staleness detection exists, not invalidation: pgraph sync writes the sha256 of every Go file it read beside the log, and the ledger verb withholds a package's hash where a file the digests list for it reads otherwise now; every sync still re-extracts both tiers whole, and no timing is published.",
+      "implementation": "Two speeds are read and neither is written. pgraph sync writes the sha256 of every Go file it read beside the log, and the ledger verb withholds a package's hash where a file the digests list for it reads otherwise now. engine.Impact holds a proven call out of date with the one file it is in, and a possible call with every file of its language (lang.Uses.Whole), so after an edit the count that takes in possible calls reads unknown where the proven count still stands. Every sync and every index still re-extracts both tiers whole, and no timing is published.",
       "integration": [
         {
           "event": "verb",
@@ -1133,6 +1226,10 @@
         {
           "event": "verb",
           "handler": "cmd/rashomon/report_ledger.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/graph_views.go"
         }
       ],
       "missing": [
@@ -1142,7 +1239,7 @@
       ],
       "planned_pr": "",
       "session_proof": "",
-      "status": "none",
+      "status": "partial",
       "title": "Two-speed invalidation"
     },
     {
@@ -1158,23 +1255,63 @@
         {
           "file": "internal/platform/callers.go",
           "symbol": "Callers"
+        },
+        {
+          "file": "internal/graph/engine/impact.go",
+          "symbol": "Impact"
+        },
+        {
+          "file": "internal/figure/figure.go",
+          "symbol": "Figure"
+        },
+        {
+          "file": "internal/platform/figures.go",
+          "symbol": "Figures"
+        },
+        {
+          "file": "cmd/rashomon/graph_views.go",
+          "symbol": "graphImpact"
+        },
+        {
+          "file": "internal/graph/engine/impact_test.go",
+          "symbol": "TestImpact_TwoCountsOfEachFigure"
+        },
+        {
+          "file": "internal/graph/engine/impact_test.go",
+          "symbol": "TestImpact_TheWalkIsBounded"
+        },
+        {
+          "file": "internal/platform/figures_test.go",
+          "symbol": "TestPL7_FanInIsTheOraclesTwoIntegersOnTheDispatchLog"
+        },
+        {
+          "file": "cmd/rashomon/graph_views_test.go",
+          "symbol": "TestGraphImpact_FiguresInWords"
+        },
+        {
+          "file": "cmd/rashomon/mcp_test.go",
+          "symbol": "TestMCP_ImpactNamesWhoCallsAndImports"
         }
       ],
       "id": "PF-PL7",
-      "implementation": "pgraph's package doc names blast radius as a later slice. internal/platform/callers.go holds a package-level PROVEN callers read (Locate, Callers) behind the prompt note's direct-caller count; no fan-in, fan-out or reverse-reachability count exists, and the two numbers are slice T1's task (docs/autosteer/PLAN.md section 7).",
+      "implementation": "engine.Impact gives one symbol, contract or table its fan-in, its fan-out and a reach bounded at 3 steps and 200 nodes, each as two counts that are never added: the proven one, and the one that takes in possible and algorithmic uses (figure.Figure). `rashomon graph impact` prints them in words, from the saved index or, with none, from the source as it reads now, and the MCP tool autosteer_impact names who calls and imports a file or symbol. internal/platform's Figures computes the same three figures over the pgraph log, and its package-level callers read (Locate, Callers) is behind the prompt note's direct-caller count.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "verb",
+          "handler": "cmd/rashomon/graph_views.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/mcp_impact.go"
         }
       ],
       "missing": [
-        "a reverse-reachability query over the live log, reported as two numbers, PROVEN-only and ALGORITHMIC-inclusive",
-        "the package-level read counts the direct callers of one symbol in one package, not reachability"
+        "calls are read for Go and Python: for the six other languages the index reads, a proven count is unknown unless an index.scip beside the source supplies the calls",
+        "the bound's depth of 3 and 200 nodes are placeholders no measurement has set, and platform.Figures is called by no command"
       ],
       "planned_pr": "",
       "session_proof": "",
-      "status": "none",
+      "status": "built",
       "title": "Blast radius"
     },
     {
@@ -1223,10 +1360,30 @@
         {
           "file": "test/acceptance/h156_platform_wire_test.go",
           "symbol": "TestH156_ASyncedPackageOwesItsTestUntilAGoTestNamesIt"
+        },
+        {
+          "file": "internal/graph/engine/impact.go",
+          "symbol": "Impact"
+        },
+        {
+          "file": "internal/graph/engine/impactcover.go",
+          "symbol": "resolveName"
+        },
+        {
+          "file": "internal/graph/engine/impactcover.go",
+          "symbol": "NameRefused"
+        },
+        {
+          "file": "internal/graph/engine/impact_test.go",
+          "symbol": "TestImpact_ANameIsOneNodeOrRefused"
+        },
+        {
+          "file": "cmd/rashomon/graph_views_test.go",
+          "symbol": "TestGraphImpact_ANameIsNeverGuessed"
         }
       ],
       "id": "PF-PL8",
-      "implementation": "`rashomon report --ledger` replays the last Stop with internal/platform's Read of the log pgraph sync writes at the project root (the Stop hook itself reads none); the session's written .go files resolve to packages, and the ledger owes one platform_impact row per package against a go test gate the project declares or its CI names: met where the last go test after the package's last write names it by a line the record's whole-line digest matches and is green, unmet where that run is red and names the package alone, open where none ran, unknown with no log, no test file, a run that might have tested it with other words, or an unnamed write after it; one unknown row on a log it cannot read whole. No strict identifier resolution exists.",
+      "implementation": "`rashomon report --ledger` replays the last Stop with internal/platform's Read of the log pgraph sync writes at the project root (the Stop hook itself reads none); the session's written .go files resolve to packages, and the ledger owes one platform_impact row per package against a go test gate the project declares or its CI names: met where the last go test after the package's last write names it by a line the record's whole-line digest matches and is green, unmet where that run is red and names the package alone, open where none ran, unknown with no log, no test file, a run that might have tested it with other words, or an unnamed write after it; one unknown row on a log it cannot read whole. Over the repository graph, engine.Impact resolves a name strictly: its id, its qualified name in its file's unit, or that after the unit's path; any other name is refused with the nodes it may have meant, the first ten by id and a count of the rest (NameRefused), through `rashomon graph impact` and the MCP tool autosteer_impact.",
       "integration": [
         {
           "event": "verb",
@@ -1235,10 +1392,18 @@
         {
           "event": "verb",
           "handler": "pgraph/cmd/pgraph/main.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/graph_views.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/mcp_impact.go"
         }
       ],
       "missing": [
-        "strict identifier resolution: an exact id, an exact qualified name, or a refusal naming every candidate",
+        "the platform read behind the ledger's rows (internal/platform) resolves no identifier strictly; the strict resolution is the repository graph's, and its refusal names the first ten candidates and counts the rest, not every one",
         "no line at Stop: the Stop reads no platform graph, and only `rashomon report --ledger` shows a row",
         "the record holds no run's words (the hook records no command): a run covers a package only where its whole line is one of the go test lines that name it, bare or with one common flag, so an env prefix, an export, a wrapper, a cd or a pipe ahead of it reads unknown",
         "per-package outcome: a red go test over many packages does not say which failed, so it reads unknown for each",
@@ -1336,24 +1501,51 @@
         {
           "file": "test/acceptance/h156_platform_wire_test.go",
           "symbol": "TestH156c_NoLogOrACorruptOneIsUnknown"
+        },
+        {
+          "file": "internal/figure/figure.go",
+          "symbol": "Figure"
+        },
+        {
+          "file": "internal/graph/engine/impact.go",
+          "symbol": "Impact"
+        },
+        {
+          "file": "internal/graph/engine/impact_test.go",
+          "symbol": "TestImpact_AZeroIsKnownOnlyWhereEveryFileWasRead"
+        },
+        {
+          "file": "cmd/rashomon/graph_views_test.go",
+          "symbol": "TestGraphImpact_SaysUnknownAndNeverZero"
+        },
+        {
+          "file": "cmd/rashomon/mcp_test.go",
+          "symbol": "TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead"
         }
       ],
       "id": "PF-PL11",
-      "implementation": "No reflection or cgo fan-in exists. The ledger verb reads a written Go package unknown when there is no pgraph log, rather than owing it nothing, but a write the record cannot name owes no row.",
+      "implementation": "A figure is never a zero that was not read. engine.Impact gives each count with whether it is known (figure.Figure): where a file that can hold a use was not read for it, or its reader proves nothing, a count of zero is unknown and a count above zero is at least that, and the files are named (Gaps). `rashomon graph impact` prints unknown and never 0, the MCP tool says a file's callers are not known and names the files, and the ledger verb reads a written Go package unknown when there is no pgraph log. No reflection or cgo boundary is detected: a call made through either is in no count and marks none unknown.",
       "integration": [
         {
           "event": "verb",
           "handler": "cmd/rashomon/report_ledger.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/graph_views.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/mcp_impact.go"
         }
       ],
       "missing": [
-        "fan-in itself (PF-PL7)",
         "a reflection and cgo call-boundary detector",
         "an unnamed write owes no platform row"
       ],
       "planned_pr": "",
       "session_proof": "",
-      "status": "none",
+      "status": "partial",
       "title": "Unknown, never zero"
     },
     {
@@ -1423,7 +1615,7 @@
       "e2e_verified": false,
       "evidence": [],
       "id": "PF-PL14",
-      "implementation": "No demo exists, and the PRD's status for the row is proposed.",
+      "implementation": "Nothing is built to this row, and the PRD's status for it is proposed. Two verbs stand near it and are not it: `rashomon graph view` writes a page that draws the repository graph's projects and what uses what, with no process graph beside it, and `rashomon demo` plays a recorded example session.",
       "integration": [
         {
           "event": "none",
@@ -1431,7 +1623,8 @@
         }
       ],
       "missing": [
-        "a design: the row is proposed"
+        "a design: the row is proposed",
+        "a process graph for the structure to stand beside"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -1468,21 +1661,49 @@
         {
           "file": "internal/learn/learn_test.go",
           "symbol": "TestP6_LabelRowIsLabelWriter1sContract"
+        },
+        {
+          "file": "cmd/rashomon/learn_label.go",
+          "symbol": "labelSession"
+        },
+        {
+          "file": "cmd/rashomon/learn_pairs.go",
+          "symbol": "labelPairs"
+        },
+        {
+          "file": "internal/learn/pairs.go",
+          "symbol": "PairRows"
+        },
+        {
+          "file": "internal/learn/given_test.go",
+          "symbol": "TestLW1_GivenGraphReadsTheDeliveredLinesAndJudgeLabelsThem"
+        },
+        {
+          "file": "cmd/rashomon/learn_pairs_test.go",
+          "symbol": "TestROW8_LearnLabelWritesThePairsRows"
+        },
+        {
+          "file": "cmd/rashomon/learn_closed_test.go",
+          "symbol": "TestLC2_LearnLabelClosedLabelsEachClosedSessionAndLeavesAnOpenOne"
         }
       ],
       "id": "PF-HD1",
-      "implementation": "Every steer line is kept in the session's steer log under the store caps with its holdout arm and label rule, but no label and no outcome is written.",
+      "implementation": "Every steer line is kept in the session's steer log under the store caps with its holdout arm and label rule. Labels are written when a person runs `rashomon learn label SESSION` or `rashomon learn label --closed` at a terminal: one row for each knowledge record the session's graph brief delivered, judged on the session's writes after it (learn.Judge), and one for each lesson given or withheld at its trigger, judged on whether the mistake came back and carrying the pair's arm (learn.PairRows). No hook writes a label, and a line that is neither kind has no outcome.",
       "integration": [
         {
           "event": "PostToolUse",
           "handler": "internal/hook/steerstep.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_label.go"
         }
       ],
       "missing": [
-        "LABEL-WRITER1: AppendLabel has no runtime caller",
-        "an outcome per line"
+        "no hook writes a label: a session is labeled only when a person runs learn label, since no hook path opens the ledger (RES-5)",
+        "an outcome per line: a graph record's line and a triggered lesson's line are labeled; a gate, rule or preflight note has none"
       ],
-      "planned_pr": "",
+      "planned_pr": "#413",
       "session_proof": "",
       "status": "partial",
       "title": "History from day one"
@@ -1509,21 +1730,53 @@
         {
           "file": "internal/learn/ledger_test.go",
           "symbol": "TestP6_LabelsMoveAnApprovedLesson"
+        },
+        {
+          "file": "internal/learn/trigger.go",
+          "symbol": "HeldBack"
+        },
+        {
+          "file": "internal/learn/effects.go",
+          "symbol": "EffectOf"
+        },
+        {
+          "file": "internal/learn/effects.go",
+          "symbol": "Decide"
+        },
+        {
+          "file": "cmd/rashomon/learn_report.go",
+          "symbol": "learnReport"
+        },
+        {
+          "file": "internal/learn/trigger_test.go",
+          "symbol": "TestLRNT_ArmIsAFunctionOfThePairAndTheTier"
+        },
+        {
+          "file": "internal/learn/effects_test.go",
+          "symbol": "TestEffectsDifferenceIsHoldoutMinusTreated"
+        },
+        {
+          "file": "internal/learn/effects_test.go",
+          "symbol": "TestEffectsDecideFollowsSection83"
         }
       ],
       "id": "PF-HD2",
-      "implementation": "A lesson's tier moves only by the Wilson 95% bound over its confirmed and refuted labels with soft, auto-reactivating demotion, but nothing compares a lesson against the holdout and labels have no producer.",
+      "implementation": "A lesson with a key is given under a per-pair arm (learn.HeldBack: half of a probation lesson's sessions and one in ten of a proven one's get no note), `rashomon learn label` writes each closed pair's row, and `rashomon learn report` computes each lesson's effect, the holdout's recurrence rate minus the treated one's, with a cluster bootstrap interval and what section 8.3's rule makes of it (learn.EffectOf, Bootstrap, Decide). The report writes nothing: a lesson's tier still moves only by the Wilson 95% bound over its confirmed and refuted labels, with soft, auto-reactivating demotion, and a pair's row moves no tally.",
       "integration": [
         {
           "event": "verb",
           "handler": "cmd/rashomon/learn.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_report.go"
         }
       ],
       "missing": [
-        "LABEL-WRITER1",
-        "a per-lesson holdout comparison: the bound reads labels, not a treatment-versus-holdout difference"
+        "the effect moves no tier: learn report prints section 8.3's decision and nothing applies it, so no lesson is kept or demoted on a holdout comparison",
+        "no effect has been measured: an interval needs pairs from at least eight developers (learn.MinDevelopers)"
       ],
-      "planned_pr": "",
+      "planned_pr": "#413",
       "session_proof": "",
       "status": "partial",
       "title": "Lessons are hypotheses"
@@ -1536,28 +1789,69 @@
           "symbol": "Candidate"
         },
         {
-          "file": "internal/disclose/paragraphs.go",
-          "symbol": "defaultParagraphs"
-        },
-        {
           "file": "internal/learn/learn_test.go",
           "symbol": "TestP6_CandidateGate"
+        },
+        {
+          "file": "internal/episode/detect.go",
+          "symbol": "failures"
+        },
+        {
+          "file": "internal/episode/external.go",
+          "symbol": "Split"
+        },
+        {
+          "file": "internal/learn/mine.go",
+          "symbol": "Mine"
+        },
+        {
+          "file": "cmd/rashomon/learn_mine.go",
+          "symbol": "cmdLearnMine"
+        },
+        {
+          "file": "internal/episode/episode_test.go",
+          "symbol": "TestPython_ImportErrorResolvedByInstall"
+        },
+        {
+          "file": "internal/episode/episode_test.go",
+          "symbol": "TestDetect_NoEpisodeForAOneOffOrASubagent"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_ProposesACandidateOnceAndOnlyProposes"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_AppendedRecordsAreReadFromTheMark"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_AFailureBeforeTheMarkAndItsFixAfterIsFound"
+        },
+        {
+          "file": "cmd/rashomon/learn_mine_test.go",
+          "symbol": "TestLearnMine_ProposesFromThisProjectsSessionsOnly"
+        },
+        {
+          "file": "cmd/rashomon/learn_mine_test.go",
+          "symbol": "TestLearnMine_RefusedInAnAgentSessionAndKeepsNothing"
         }
       ],
       "id": "PF-HD3",
-      "implementation": "No episode miner exists; learn.Candidate takes the counts one would report, and the consent screen says this build learns nothing by itself.",
+      "implementation": "internal/episode finds a session's mistakes as pure functions of its steps, in five kinds (a failed act run again, a check that passed and then failed after edits, a correction by the person, an edit put back, an identical call retried after an identical failure), each with what resolved it where something did, and names no agent, language or runner. `rashomon learn mine` reads this project's Claude Code transcripts from where its last run stopped (a mark per transcript and a bounded look-back before it), with no model and no connection, keeps each episode once under a digest of its row with the command's words masked, and adds the lessons the candidate floors pass at proposed; it is refused in an agent session. A subagent's steps and an external tool's failure are not counted as the agent's mistakes.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_mine.go"
         }
       ],
       "missing": [
-        "the episode miner (LRN-1 to LRN-10)"
+        "no test holds the row's done-when, that a rebuild from scratch equals incremental mining: a transcript is read from its mark with a look-back of at most 200 lines, and an episode's id keeps it from being kept twice",
+        "the miner reads Claude Code's transcripts alone: a Codex, Cursor or Antigravity session is read by xray and not mined"
       ],
-      "planned_pr": "",
+      "planned_pr": "#411",
       "session_proof": "",
-      "status": "none",
+      "status": "partial",
       "title": "Episode mining"
     },
     {
@@ -1566,23 +1860,58 @@
         {
           "file": "internal/learn/ledger.go",
           "symbol": "Import"
+        },
+        {
+          "file": "internal/learn/replaymask.go",
+          "symbol": "hideCommand"
+        },
+        {
+          "file": "internal/learn/minemask.go",
+          "symbol": "sharedTemplates"
+        },
+        {
+          "file": "internal/learn/minemask.go",
+          "symbol": "lessonID"
+        },
+        {
+          "file": "internal/learn/wording.go",
+          "symbol": "Ingest"
+        },
+        {
+          "file": "internal/learn/mine_mask_test.go",
+          "symbol": "TestMine_ALessonTextMasksWhatAnyEpisodeTyped"
+        },
+        {
+          "file": "internal/learn/mine_mask_test.go",
+          "symbol": "TestMine_ALessonIDHoldsNoWordTheTextMasks"
+        },
+        {
+          "file": "internal/learn/import_secret_test.go",
+          "symbol": "TestSTR11b_ImportRefusesASecretShapedLessonID"
+        },
+        {
+          "file": "cmd/rashomon/learn_propose_test.go",
+          "symbol": "TestLearnWording_IngestRefusesBadTextByRowNeverByText"
         }
       ],
       "id": "PF-HD4",
-      "implementation": "No typed delta, refusal list or masker pass exists, and Import takes a lesson's text as given.",
+      "implementation": "The masker half is built and the typed half is not. A mined lesson's text is its key's shared template with every word any of its episodes' commands typed masked (hideCommand, sharedTemplates), its id holds no word the text masks, Import refuses a text or an id that is secret-shaped, and a text reworded through `rashomon learn propose` and `rashomon learn ingest` passes the same checks before it replaces the template, still at proposed. A lesson is keyed by one of five episode kinds (act_failure, check_regression, correction, self_revert, retry_loop), not by the PRD's five delta kinds, and no closed refusal list exists.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_mine.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_propose.go"
         }
       ],
       "missing": [
-        "the five learnable delta kinds and the seven refusals (LRN-4, LRN-5, LRN-18, LRN-35)",
-        "the masker on lesson text"
+        "the five learnable delta kinds and the seven refusals (LRN-4, LRN-5, LRN-18, LRN-35): what resolved an episode is kept as the words the passing run added and removed, with no type"
       ],
-      "planned_pr": "",
+      "planned_pr": "#411",
       "session_proof": "",
-      "status": "none",
+      "status": "partial",
       "title": "Typed deltas and refusals"
     },
     {
@@ -1615,21 +1944,41 @@
         {
           "file": "cmd/rashomon/learn_test.go",
           "symbol": "TestP6_LearnImportThenApproveAtTheTerminal"
+        },
+        {
+          "file": "internal/learn/mine.go",
+          "symbol": "propose"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_ProposesACandidateOnceAndOnlyProposes"
+        },
+        {
+          "file": "internal/learn/lock_test.go",
+          "symbol": "TestLOCK1_ARowNoSaveSignedIsCutAndQuarantinesNothing"
+        },
+        {
+          "file": "internal/learn/lock_test.go",
+          "symbol": "TestLOCK1_AWriteToASignedPartStillQuarantines"
         }
       ],
       "id": "PF-HD5",
-      "implementation": "The candidate floors are one function, a lesson is approved only by a one-time code typed back at the terminal, and an outside write to the learning state quarantines every lesson to proposed, and an approved lesson reaches the agent with a prompt, but no miner nominates a candidate.",
+      "implementation": "The candidate floors are one function (learn.Candidate: 3 episodes, 3 sessions, 2 days, consistency 0.75, no contradiction), `rashomon learn mine` nominates through it and adds each candidate at proposed, a lesson is approved only by a one-time code typed back at the terminal, and an outside write to the learning state quarantines every lesson to proposed; label rows a stopped learn command left after the last signed save are cut and named instead, and quarantine nothing. An approved lesson reaches the agent with a prompt or at its trigger (PF-HD6).",
       "integration": [
         {
           "event": "verb",
           "handler": "cmd/rashomon/learn.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_mine.go"
         }
       ],
       "missing": [
-        "the miner (PF-HD3)",
-        "a mismatch is seen at the next prompt (no delivery, one flag) and the quarantine is written only when a learn verb opens the ledger; the key is readable by an agent with the user's rights"
+        "a mismatch is seen at the next prompt (no delivery, one flag) and the quarantine is written only when a learn verb opens the ledger; the key is readable by an agent with the user's rights",
+        "no contradiction is counted: the miner leaves Evidence.Contradictions at zero, so that floor always holds"
       ],
-      "planned_pr": "",
+      "planned_pr": "#411",
       "session_proof": "",
       "status": "partial",
       "title": "Fact lifecycle with human approval"
@@ -1664,22 +2013,63 @@
         {
           "file": "cmd/rashomon/recap_learn_test.go",
           "symbol": "TestLRN17m_SupersededAtPromptNArrivesAtNPlus1"
+        },
+        {
+          "file": "cmd/rashomon/learn_deliver.go",
+          "symbol": "learnJoin"
+        },
+        {
+          "file": "internal/learn/trigger.go",
+          "symbol": "Trigger"
+        },
+        {
+          "file": "internal/learn/trigger.go",
+          "symbol": "Delivery"
+        },
+        {
+          "file": "internal/learn/trigger_test.go",
+          "symbol": "TestLRNT_CorrectiveFiresAtTheFirstMatchingFailureOnly"
+        },
+        {
+          "file": "internal/learn/trigger_test.go",
+          "symbol": "TestLRNT_PromptPathLeavesAKeyedLessonToItsTrigger"
+        },
+        {
+          "file": "cmd/rashomon/learn_deliver_test.go",
+          "symbol": "TestLRNT_ATriggerGivesTheNoteOnceASessionAndTheHeldArmGetsNone"
+        },
+        {
+          "file": "cmd/rashomon/learn_deliver_test.go",
+          "symbol": "TestLRNT_ACorrectiveLessonWaitsForItsFailure"
+        },
+        {
+          "file": "cmd/rashomon/learn_deliver_test.go",
+          "symbol": "TestLRNT_ACompactionGivesTheLessonAgainInTheSameArm"
         }
       ],
       "id": "PF-HD6",
-      "implementation": "recap pending reads active.json at each prompt, checked against its manifest and never written, and gives the first approved lesson not yet given in the session, proven-tier lessons first and, when the project holds more than three lessons, only one whose text names a path from the prompt, as a learned-fact note through the router, below the request's preflight note; a state that does not check gives the user one flag a session. The PRD's trigger is the first matching failure, and no session has run it yet.",
+      "implementation": "Two paths. recap pending reads active.json at each prompt, checked against its manifest and never written, and gives the first approved lesson without a key not yet given in the session, proven-tier lessons first and, when the project holds more than three lessons, only one whose text names a path from the prompt, as a learned-fact note through the router, below the request's preflight note. The post gives a lesson with a key at its trigger (learnJoin): a corrective one at the first failure that matches its key and a preventive one at a call of its key's kind, one lesson a call, each once a session and again after a compaction, under the pair's arm. A state that does not check gives the user one flag a session and no lesson.",
       "integration": [
         {
           "event": "UserPromptSubmit",
           "handler": "cmd/rashomon/recap_turn.go"
+        },
+        {
+          "event": "PostToolUse",
+          "handler": "cmd/rashomon/learn_deliver.go"
+        },
+        {
+          "event": "PostToolUseFailure",
+          "handler": "cmd/rashomon/learn_deliver.go"
         }
       ],
       "missing": [
-        "the PRD's failure-time trigger (LEARN-DELIVER2): lessons carry no failure key and no handler delivers one at PostToolUseFailure, whose channel is probed (floor 2.1.304, #147)",
-        "LABEL-WRITER1: no label is written, so no lesson is ever demoted and the one demotion rule has nothing to act on",
-        "the pack kind (PF-HD7)"
+        "a mined lesson is preventive: no miner or verb makes a corrective one, which only an imported row can be",
+        "the one demotion rule acts on labels a person's learn label run wrote: no hook writes one (PF-HD1)",
+        "the pack kind (PF-HD7)",
+        "no recorded session shows a trigger delivery (e2e)"
       ],
-      "planned_pr": "",
+      "planned_pr": "#413",
       "session_proof": "",
       "status": "partial",
       "title": "Delivery of learned facts"
@@ -1720,21 +2110,59 @@
     },
     {
       "e2e_verified": false,
-      "evidence": [],
+      "evidence": [
+        {
+          "file": "internal/seed/seed.go",
+          "symbol": "Summary"
+        },
+        {
+          "file": "cmd/rashomon/audit.go",
+          "symbol": "cmdAudit"
+        },
+        {
+          "file": "internal/episode/detect.go",
+          "symbol": "corrections"
+        },
+        {
+          "file": "cmd/rashomon/learn_sources.go",
+          "symbol": "cmdLearnSources"
+        },
+        {
+          "file": "internal/seed/seed_test.go",
+          "symbol": "TestSEED1a_EachCorrectionIsCountedOnceAndControlsAreNot"
+        },
+        {
+          "file": "internal/episode/episode_test.go",
+          "symbol": "TestCorrection_OnlyThePersonSpendsTheCredit"
+        },
+        {
+          "file": "internal/learn/sources_test.go",
+          "symbol": "TestSources_RecurrenceKnownAnswers"
+        }
+      ],
       "id": "PF-HD8",
-      "implementation": "No correction counting or draft spec-rule suggestion exists, and prompt_class stays off.",
+      "implementation": "Corrections are counted when a person asks for them, and are never shown to the agent. `rashomon audit` folds the Claude Code transcripts on disk into one count per kind of correction (interrupted, rejected, blocked, pushed back, failed again) and prints a card, and --keep keeps the before count. `rashomon learn replay` and `rashomon learn mine` count correction episodes by key: the person stopped the agent or refused a call, or a rule of theirs refused one. `rashomon learn sources` counts on how many other pull requests a review finding is raised again. No count is surfaced as a draft spec-rule suggestion, and prompt_class stays off.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "verb",
+          "handler": "cmd/rashomon/audit.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_replay.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_sources.go"
         }
       ],
       "missing": [
-        "a correction miner (LRN-23 to LRN-25; D-REC-3 open)"
+        "the count surfaced as a draft spec-rule suggestion (LRN-23 to LRN-25; D-REC-3 open)",
+        "learn replay and learn mine read no correction made in words: episode.Options.Pushback is set by no command, and audit reads its own word list"
       ],
-      "planned_pr": "",
+      "planned_pr": "#414",
       "session_proof": "",
-      "status": "none",
+      "status": "partial",
       "title": "Human-correction counts"
     },
     {
@@ -1921,10 +2349,18 @@
         {
           "file": "internal/learn/learn.go",
           "symbol": "Next"
+        },
+        {
+          "file": "internal/learn/effects.go",
+          "symbol": "Decide"
+        },
+        {
+          "file": "internal/learn/effects_test.go",
+          "symbol": "TestEffectsDecideFollowsSection83"
         }
       ],
       "id": "PF-HD14",
-      "implementation": "No holdout-comparison record exists; a tier rises by the bound alone, and approval can return a quarantined lesson at proven from its old tally.",
+      "implementation": "No raise carries a holdout-comparison record. `rashomon learn report` computes each lesson's holdout-minus-treated effect, its interval and the decision section 8.3 gives it (learn.Decide), and writes nothing; a tier still rises by the Wilson bound over its labels alone, and approval can return a quarantined lesson at proven from its old tally.",
       "integration": [
         {
           "event": "none",
@@ -1932,9 +2368,9 @@
         }
       ],
       "missing": [
-        "the holdout-comparison record and its check on every raise (P10)"
+        "the holdout-comparison record and its check on every raise (P10): learn.Decide's verdict is printed and applied by nothing"
       ],
-      "planned_pr": "",
+      "planned_pr": "#413",
       "session_proof": "",
       "status": "none",
       "title": "Relax only through a holdout"
@@ -1943,24 +2379,48 @@
       "e2e_verified": false,
       "evidence": [
         {
-          "file": "cmd/rashomon/backtest.go",
-          "symbol": "cmdBacktest"
+          "file": "cmd/rashomon/learn_replay.go",
+          "symbol": "cmdLearnReplay"
+        },
+        {
+          "file": "internal/learn/replay.go",
+          "symbol": "Replay"
+        },
+        {
+          "file": "internal/learn/replay_test.go",
+          "symbol": "TestReplay_GateBoundary"
+        },
+        {
+          "file": "internal/learn/replay_test.go",
+          "symbol": "TestReplayLabels_RoundTripThroughScore"
+        },
+        {
+          "file": "cmd/rashomon/learn_replay_test.go",
+          "symbol": "TestLearnReplay_ReportsFromSyntheticTranscripts"
+        },
+        {
+          "file": "cmd/rashomon/learn_replay_test.go",
+          "symbol": "TestLearnReplay_LabelThenScore"
         }
       ],
       "id": "PF-HD15",
-      "implementation": "No correction miner and no E1 arm exist; backtest replays one steer pattern's fires and is not Slice 0.",
+      "implementation": "`rashomon learn replay` is the operator-run, read-only miner: it reads the last N days of Claude Code transcripts in memory with no store opened, counts the episodes by kind (corrections among them), the keys by the sessions they were seen in, the candidates the floors pass and the base rate of recurrence, and keeps nothing; --label writes a blind sample to a file the person names, and --score reads the marks back as a precision with its interval. The effect arm is the per-pair holdout of a lesson with a key (learn.HeldBack), read by `rashomon learn report`. Lessons carry their words through the masker (PF-HD4).",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_replay.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_report.go"
         }
       ],
       "missing": [
-        "the Slice 0 miner (#84 plan, step 5)"
+        "the done-when's second half: the holdout has scored no lesson. learn report computes an effect from label rows, and an interval needs pairs from at least eight developers (learn.MinDevelopers)"
       ],
-      "planned_pr": "",
+      "planned_pr": "#411",
       "session_proof": "",
-      "status": "none",
+      "status": "partial",
       "title": "Slice 0 and E1"
     },
     {
@@ -1977,10 +2437,26 @@
         {
           "file": "internal/purge/learn_test.go",
           "symbol": "TestP6_PurgeLeavesNoLearnerFile"
+        },
+        {
+          "file": "internal/learn/mine.go",
+          "symbol": "Mine"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_ReadsTranscriptsWithoutChangingThem"
+        },
+        {
+          "file": "internal/learn/mine_mask_test.go",
+          "symbol": "TestMine_ALessonTextMasksWhatAnyEpisodeTyped"
+        },
+        {
+          "file": "cmd/rashomon/learn_mine_test.go",
+          "symbol": "TestLearnMine_ProposesFromThisProjectsSessionsOnly"
         }
       ],
       "id": "PF-HD16",
-      "implementation": "The learner is its own package with its own store, key and purge, neither hook nor store imports it, and recap's prompt path reads only its active.json, but it reads no content.",
+      "implementation": "The learner is its own package with its own store, key, lock and purge, and neither hook nor store imports it: the hook paths reach it from cmd alone, and read only its active.json (recap's prompt path and the post's trigger path). It reads content: `rashomon learn mine` and `rashomon learn replay` read Claude Code's transcripts, the commands and their failures, in memory, and what mine keeps of an episode is its key and a template with the command's words masked.",
       "integration": [
         {
           "event": "verb",
@@ -1988,41 +2464,69 @@
         },
         {
           "event": "verb",
+          "handler": "cmd/rashomon/learn_mine.go"
+        },
+        {
+          "event": "verb",
           "handler": "cmd/rashomon/purge.go"
         }
       ],
       "missing": [
-        "the content-reading miner (PF-HD3, PF-HD15)"
+        "it reads Claude Code's transcripts where they lie, not the store's body copies (rashomon bodies on), and no other agent's sessions"
       ],
-      "planned_pr": "",
+      "planned_pr": "#411",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "The learner reads content"
     },
     {
       "e2e_verified": false,
       "evidence": [
         {
-          "file": "internal/disclose/paragraphs.go",
-          "symbol": "defaultParagraphs"
+          "file": "cmd/rashomon/learn_mine.go",
+          "symbol": "cmdLearnMine"
+        },
+        {
+          "file": "internal/learn/mine.go",
+          "symbol": "Mine"
+        },
+        {
+          "file": "cmd/rashomon/audit.go",
+          "symbol": "auditKeep"
+        },
+        {
+          "file": "cmd/rashomon/learn_mine_test.go",
+          "symbol": "TestLearnMine_ProposesFromThisProjectsSessionsOnly"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_ProposesACandidateOnceAndOnlyProposes"
+        },
+        {
+          "file": "internal/seed/kept_test.go",
+          "symbol": "TestSEED2a_TheKeptCountIsBoundedPerProjectAndRoundTrips"
         }
       ],
       "id": "PF-HD17",
-      "implementation": "No seed command reads the transcripts on disk, and the consent screen no longer names a session-start transcript read.",
+      "implementation": "`rashomon learn mine` is the seed command: typed by a person and run by no hook, it reads the Claude Code transcripts already on disk for this project (the last N days, from where its last run stopped), keeps each mistake as an episode row (a key, counts and a template with the command's words masked) in the project's learning state, and adds the candidates the floors pass at proposed, where approval at a terminal applies unchanged. A mined episode is no label row, so it counts for no lesson's effect: only a session in which an approved lesson's trigger fired has an arm. `rashomon audit --keep` keeps the before count of corrections from the same transcripts.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_mine.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/audit.go"
         }
       ],
       "missing": [
-        "the seed command over audit's read path and Slice 0 (N14)"
+        "what is kept is the miner's episode row, not PF-HD4's typed deltas and refusals"
       ],
-      "planned_pr": "",
+      "planned_pr": "#411",
       "session_proof": "",
-      "status": "none",
+      "status": "partial",
       "title": "Seed from existing sessions"
     }
   ],
-  "tree": "acb1c0d588bc40d0c217f95a853ddc273c1b005e"
+  "tree": "560ed34b1cab5774acb0b2eae2a14b5a7aa63bc5"
 }
