@@ -54,6 +54,24 @@ func TestROW8_APairsFirstRowIsItsTrigger(t *testing.T) {
 	if rows, _ := PairRows(lessons, nil, s); len(rows) != 1 || rows[0].Arm != ArmTreated {
 		t.Errorf("a given note: %+v, want the treated arm", rows)
 	}
+	// A given note is never read as the lab arm's, whatever the session's
+	// draw: s3 is in no tier's holdout share, where a line that was held
+	// back could only be the lab arm's.
+	s.ID = "s3"
+	for _, tier := range []Tier{TierProbation, TierProven} {
+		if HeldBack(Lesson{ID: pairLesson, Tier: tier}, s.ID) {
+			t.Fatalf("premise: the draw of %s holds in %s at %s", pairLesson, s.ID, tier)
+		}
+	}
+	if rows, left := PairRows(lessons, nil, s); len(rows) != 1 || rows[0].Arm != ArmTreated || len(left) != 0 {
+		t.Errorf("a given note in a session of no holdout draw: rows %+v, left %+v; want one treated row", rows, left)
+	}
+	// A step the record keeps no seq of takes the seq of the nearest step
+	// before it that has one, so the row's own seq is still the record's.
+	s.Seqs[3] = 0
+	if rows, _ := PairRows(lessons, nil, s); len(rows) != 1 || rows[0].Seq != 20 {
+		t.Errorf("the last step has no seq: %+v, want one row at seq 20", rows)
+	}
 	// A lesson with no key is the prompt path's and makes no pair; neither
 	// does a key that names no lesson of the ledger.
 	s.Shown = []Shown{{Key: "plain", AfterSeq: 11}, {Key: UncheckedKey, AfterSeq: 11}, {Key: "gone", AfterSeq: 11}}

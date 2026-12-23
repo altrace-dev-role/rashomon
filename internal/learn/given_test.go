@@ -151,6 +151,8 @@ func TestLW1_ALeaveUnchangedRecordIsJudgedByWhatWasLeft(t *testing.T) {
 		{"nothing written after it", leave, written(map[string]int64{"keep/p.go": 5, "other.py": 10}), steer.LabelUnresolved, "wrote no file after"},
 		{"a record that names nothing to leave", Given{ID: "dec:D2", AfterSeq: 10, Leave: true}, written(map[string]int64{"other.py": 12}), steer.LabelUnresolved, "names no path to leave unchanged"},
 		{"a pattern alone is something to leave", Given{ID: "dec:D3", AfterSeq: 10, Leave: true, Patterns: []string{"keep/*.go"}}, written(map[string]int64{"other.py": 12}), steer.LabelConfirmed, "none the record says to leave unchanged"},
+		{"a unit alone is something to leave", Given{ID: "dec:D4", AfterSeq: 10, Leave: true, Units: []string{"/internal/verify"}}, written(map[string]int64{"other.py": 12}), steer.LabelConfirmed, "none the record says to leave unchanged"},
+		{"a named path alone is something to leave", Given{ID: "dec:D5", AfterSeq: 10, Leave: true, Paths: []string{"keep/p.go"}}, written(map[string]int64{"other.py": 12}), steer.LabelConfirmed, "none the record says to leave unchanged"},
 		{"a path outside the root is under no pattern", leave, Written{Keys: map[string]int64{"../scratch/keep/q.go": 12}, Paths: map[string]int64{"../scratch/keep/q.go": 12}, Root: map[string]int64{}}, steer.LabelConfirmed, "wrote 1 path(s) after"},
 	} {
 		got, basis := Judge(c.g, c.w)
