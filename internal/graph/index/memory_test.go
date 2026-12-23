@@ -196,6 +196,20 @@ func TestS18_AConfigurationIsTheAnswerWhereThereIsOne(t *testing.T) {
 	}
 }
 
+// TestS18_AFileOfNoProjectIsNamed (S18): source that no manifest is over is
+// in no unit, and what the index left out names where it is, so its absence
+// is not read as there being none.
+func TestS18_AFileOfNoProjectIsNamed(t *testing.T) {
+	root := wireRoot(t, map[string]string{"go.mod": "module example.com/m\n", "a.go": "package m\n", "scripts/run.rb": "def go\nend\n"})
+	r, err := everyReader().build(root, "c1")
+	if err != nil || r.Files != 1 {
+		t.Fatalf("%d files read, %v; want a.go alone", r.Files, err)
+	}
+	if len(r.Left) != 1 || !strings.HasPrefix(r.Left[0].Path, "scripts") || !strings.Contains(r.Left[0].Why, lang.LeftNoProject) || r.Header.LeftOut != 1 {
+		t.Errorf("left out %+v, the header says %d; want scripts, for want of a project", r.Left, r.Header.LeftOut)
+	}
+}
+
 // TestS18_WhatIsNotLookedAtIsNamed (S18): past its bound the walk goes no
 // further, and since it goes a level at a time what is near the root is
 // found first, however much one directory before it in the alphabet holds.

@@ -110,6 +110,7 @@ func TestExtract_AFileNewerThanTheIndex(t *testing.T) {
 		{"a line put before", "// note\n" + storeTS},
 		{"a declaration put after", storeTS + "export function late() {}\n"},
 		{"a name changed", strings.Replace(storeTS, "size()", "sizes()", 1)},
+		{"a name changed for one as long", strings.Replace(storeTS, "size()", "made()", 1)},
 		{"a name made longer at its end", strings.Replace(storeTS, "new Store(", "new Stores(", 1)},
 	} {
 		root, files := fixture(t, fixtureDocs(), map[string]string{store: c.body})
@@ -132,6 +133,9 @@ func TestExtract_AFileNewerThanTheIndex(t *testing.T) {
 		for _, r := range recs {
 			if n := r.Node; n != nil && strings.Contains(string(n.ID), "src/store") && n.Tier == graph.Proven {
 				t.Errorf("%s: %s of the edited file is proven", c.name, n.ID)
+			}
+			if e := r.Edge; e != nil && (e.Pred == graph.Calls || e.Pred == graph.MayCall || e.Pred == graph.References) && strings.Contains(string(e.Src), "src/store") {
+				t.Errorf("%s: %s is a use read out of the edited file", c.name, e.Key())
 			}
 		}
 	}
@@ -268,7 +272,7 @@ func TestExtract_AnIndexInAPackage(t *testing.T) {
 	delete(docs, "packages/web/src/page.ts")
 	root, files := fixture(t, docs, nil)
 	out := page
-	out.path = "../../outside.ts"
+	out.path = "../api/src/use.ts"
 	own := encodeIndex(t, map[string]docSpec{"src/page.ts": page, "x": out})
 	if err := os.WriteFile(filepath.Join(root, "packages/web", Sidecar), own, 0o600); err != nil {
 		t.Fatal(err)

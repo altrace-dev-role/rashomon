@@ -116,8 +116,10 @@ func TestEnrich_ARequestIsCutToTheCodeMostUsed(t *testing.T) {
 // TestEnrich_AnAnswerIsHeldToTheCode (AD16): a proposal is a row only where
 // each word it gives is in an item it names, that item was in the request,
 // and the code still reads as the request had it. A row names the model,
-// what it was asked and the evidence; a proposal that is none is refused
-// by its place, in words that are not the model's.
+// what it was asked and the evidence, which is of the code itself and not
+// of what was sent of it, so a row from an item sent without its secret
+// stands; a proposal that is none is refused by its place, in words that
+// are not the model's.
 func TestEnrich_AnAnswerIsHeldToTheCode(t *testing.T) {
 	g := told(t)
 	req := NewRequest(g, c1, Options{})
@@ -161,6 +163,16 @@ func TestEnrich_AnAnswerIsHeldToTheCode(t *testing.T) {
 	}
 	if terms, stale, err := lexicon.Load(root, g, c1); err != nil || stale != 0 || len(terms["cleanup"]) != 4 {
 		t.Errorf("loaded %v, %d stale, %v; want both rows' words", terms, stale, err)
+	}
+
+	const rotate graph.ID = "sym:py:jobs:func:jobs.keys.rotate"
+	from := Proposal{Term: "renew", ExpandsTo: []string{"weekly"}, Conf: 1, From: []graph.ID{rotate}}
+	entries, refused, err = Ingest(req, Answer{Schema: 1, Model: "m", Entries: []Proposal{from}}, g, c1)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("a row from an item sent without its secret: %v, %v", refused, err)
+	}
+	if now, stale := lexicon.Current(entries, g, c1); len(now) != 1 || stale != 0 {
+		t.Errorf("that row is stale over the code it was made from: %+v", entries[0].Prov)
 	}
 
 	n, _ := g.Node(purge, c1)

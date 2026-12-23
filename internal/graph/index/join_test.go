@@ -268,23 +268,30 @@ func buildBoth(t *testing.T, workspace string) Result {
 // TestBuild_JoinsATableUnderADeclaredDatabase (AC-M6.3, B2): Build runs the
 // join. Two repositories that both name a table users share nothing until a
 // database they are both in is declared; then the writer in api is an end
-// of web's table.
+// of web's table, and is not certain though api's own index holds it so.
 func TestBuild_JoinsATableUnderADeclaredDatabase(t *testing.T) {
 	rev := graph.RevCommit("w1")
 	own := "sym:py:app:func:app.store.get reads"
-	sameLines(t, "users, one database declared", ends(buildBoth(t, declaring(dbMain)).Store, rev, "tbl:users", graph.Reads, graph.Writes),
-		[]string{"g:" + apiRID + "#sym:py:app:func:app.store.add writes", own})
+	joined := buildBoth(t, declaring(dbMain)).Store
+	writer := graph.GlobalID(apiRID, "sym:py:app:func:app.store.add")
+	sameLines(t, "users, one database declared", ends(joined, rev, "tbl:users", graph.Reads, graph.Writes),
+		[]string{string(writer) + " writes", own})
+	mine, _ := joined.Edge("sym:py:app:func:app.store.get", graph.Reads, "tbl:users", rev)
+	if e, ok := joined.Edge(writer, graph.Writes, "tbl:users", rev); !ok || !mine.Certain || e.Certain || e.Conf >= graph.CertainConf {
+		t.Errorf("the writer's edge is certain %v at %v and this repository's own %v; want only the own", e.Certain, e.Conf, mine.Certain)
+	}
 	sameLines(t, "users, no workspace", ends(buildBoth(t, "").Store, rev, "tbl:users", graph.Reads, graph.Writes), []string{own})
 	sameLines(t, "users, no database declared", ends(buildBoth(t, declaring(compAPI)).Store, rev, "tbl:users", graph.Reads, graph.Writes), []string{own})
 }
 
 // TestJoin_Twice: joining a joined store changes nothing, and a joined
 // sibling hands on none of the ends it took from this repository, so the
-// two can be indexed in any order and any number of times.
+// two can be indexed in any order and any number of times. An end the
+// sibling no longer has goes at the next join.
 func TestJoin_Twice(t *testing.T) {
 	dir := twoRepos(t, declaring(compAPI+","+dbMain))
-	api := readTS(t, dir, "api", "a1", "svc/routes.ts", apiTS)
-	web := readTS(t, dir, "web", "w1", "app/client.ts", webTS)
+	api := readTS(t, dir, "api", "a1", "svc/routes.ts", apiTS+"export function add() {\n  db.query('INSERT INTO users (id) VALUES (1)')\n}\n")
+	web := readTS(t, dir, "web", "w1", "app/client.ts", webTS+"export function get() {\n  db.query('SELECT id FROM users')\n}\n")
 	saved(t, dir, "api", apiRID, "a1", api)
 	saved(t, dir, "web", webRID, "w1", web)
 	rev := joinWeb(t, dir, web)
@@ -296,9 +303,21 @@ func TestJoin_Twice(t *testing.T) {
 	if _, err := joinWorkspace(api, filepath.Join(dir, "api"), apiRID, graph.RevCommit("a1")); err != nil {
 		t.Fatal(err)
 	}
+	sameLines(t, "the table in the sibling, which had none of its own ends back", ends(api, graph.RevCommit("a1"), "tbl:users"),
+		[]string{"g:" + webRID + "#sym:ts:app:func:client.get reads", "sym:ts:svc:func:routes.add writes"})
 	saved(t, dir, "api", apiRID, "a1", api)
 	joinWeb(t, dir, web)
 	sameLines(t, "joined again after the sibling was", records(web, rev), once)
+	saved(t, dir, "api", apiRID, "a2", readTS(t, dir, "api", "a2", "svc/routes.ts", "router.get('/v1/me', me)\n"))
+	joinWeb(t, dir, web)
+	sameLines(t, "joined after the sibling stopped serving the route", ends(web, rev, theRoute),
+		[]string{"sym:ts:app:func:client.enter consumes"})
+	if n, ok := web.Node(theRoute, rev); !ok || n.Status != graph.Unresolved {
+		t.Errorf("the route nothing serves any more = %+v, %v; want unresolved", n, ok)
+	}
+	if n, ok := web.Node(graph.GlobalID(apiRID, "file:svc/routes.ts"), rev); ok {
+		t.Errorf("the node of an end that is gone is still there: %+v", n)
+	}
 }
 
 // TestJoin_ASiblingNotReadIsNamed: a listed repository with no index, or

@@ -263,6 +263,39 @@ func TestSource_EachModuleNamesItsOwnPackages(t *testing.T) {
 	}
 }
 
+// TestSource_AModulePathHeldTwiceIsNeithers (S18): where two directories
+// say they are one module, as a fork beside its original does, which of
+// them another module's import ends in is no fact of the source, so it ends
+// in neither; a file of one of the two still ends in its own.
+func TestSource_AModulePathHeldTwiceIsNeithers(t *testing.T) {
+	const use = "import \"example.com/lib/kit\"\n\nvar _ = kit.Go\n"
+	_, edges, err := inProcess(t, plant(t, map[string]string{
+		"svc/go.mod":   "module example.com/svc\n",
+		"svc/main.go":  "package main\n\n" + use,
+		"a/go.mod":     "module example.com/lib\n",
+		"a/use.go":     "package lib\n\n" + use,
+		"a/kit/kit.go": "package kit\n\nfunc Go() {}\n",
+		"b/go.mod":     "module example.com/lib\n",
+		"b/use.go":     "package lib\n\n" + use,
+		"b/kit/kit.go": "package kit\n\nfunc Go() {}\n",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		file, unit graph.ID
+		want       bool
+	}{
+		{"file:svc/main.go", "unit:go:a/kit", false}, {"file:svc/main.go", "unit:go:b/kit", false},
+		{"file:a/use.go", "unit:go:a/kit", true}, {"file:a/use.go", "unit:go:b/kit", false},
+		{"file:b/use.go", "unit:go:a/kit", false}, {"file:b/use.go", "unit:go:b/kit", true},
+	} {
+		if _, ok := edges[key(c.file, graph.Imports, c.unit)]; ok != c.want {
+			t.Errorf("%s imports %s: %v; want %v", c.file, c.unit, ok, c.want)
+		}
+	}
+}
+
 // TestSource_ReadsWhatPgraphLoads (S18): a test file, a file under
 // testdata, vendor or a directory starting with _, and an init function,
 // which no call can name, are in no sync and in no reading of the source;
