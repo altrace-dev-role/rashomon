@@ -1,7 +1,6 @@
 package xray
 
 import (
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -10,16 +9,11 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-dev-role/rashomon/internal/xray/outage"
 )
 
 // shown bounds the mistakes the page lists; the counts cover every one.
 const shown = 12
-
-// infra matches the words of an outage: a failure the agent did not cause and
-// no rule could prevent.
-var infra = regexp.MustCompile(`(?i)(connection (refused|reset|timed out)|timed? ?out after|i/o timeout|ETIMEDOUT|ECONNRESET|` +
-	`temporary failure in name resolution|could not resolve host|rate.?limit|too many requests|` +
-	`\b(502|503|504) |service unavailable|no space left|overloaded|network is unreachable|memory pressure)`)
 
 // routine are programs whose nonzero exit is an answer ("no match", "the
 // files differ"), not a mistake.
@@ -63,8 +57,8 @@ func noise(e *episode.Episode, steps []trace.Step, m *Mistakes) bool {
 	if k.Kind == episode.Correction {
 		return false
 	}
-	if infra.MatchString(e.Template) || slices.ContainsFunc(e.Evidence, func(i int) bool {
-		return i < len(steps) && steps[i].Result != nil && infra.MatchString(tail(steps[i].Result.Text))
+	if outage.Match(e.Template) != "" || slices.ContainsFunc(e.Evidence, func(i int) bool {
+		return i < len(steps) && steps[i].Result != nil && outage.Match(tail(steps[i].Result.Text)) != ""
 	}) {
 		m.Outages++
 		return true
