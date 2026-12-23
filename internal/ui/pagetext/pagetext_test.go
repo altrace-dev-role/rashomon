@@ -54,3 +54,22 @@ func TestFillWritesNoHomeDirectoryName(t *testing.T) {
 		}
 	}
 }
+
+// A summary cut mid-word reads as a different word. A single long token has no
+// space to go back to, and is cut where the bound falls.
+func TestCleanCutsBetweenWords(t *testing.T) {
+	for name, c := range map[string]struct {
+		in   string
+		max  int
+		want string
+	}{
+		"mid-word":                  {"call ForgetBodies now", 12, "call…"},
+		"a space at the bound":      {"call ForgetBodies now", 17, "call ForgetBodies…"},
+		"one long token":            {"internal/graphview/view.go", 10, "internal/g…"},
+		"a long token after a word": {"at internal/graphview/view.go", 14, "at internal/gr…"},
+	} {
+		if got := Clean(c.in, c.max); got != c.want {
+			t.Errorf("%s: Clean(%q, %d) = %q, want %q", name, c.in, c.max, got, c.want)
+		}
+	}
+}
