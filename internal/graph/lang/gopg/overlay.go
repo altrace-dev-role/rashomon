@@ -104,9 +104,11 @@ func (r Resolver) OverlayCarried() graph.Carried {
 // references are not among them, since the facts hold those of an embedded
 // type alone, nor is any contract. An edited file's extractor states none:
 // it reads declarations and imports, so the calls of that file are the
-// sync's and may be gone.
+// sync's and may be gone. The reader of the source (ExtractInProcess) states
+// the calls it can name, none of them proven.
 func (Resolver) Uses() []lang.Uses {
-	return []lang.Uses{{Extractor: prov.Extractor, Carried: graph.Carried{graph.Calls, graph.MayCall}, Whole: graph.Carried{graph.MayCall}, Proves: true}}
+	return []lang.Uses{{Extractor: prov.Extractor, Carried: graph.Carried{graph.Calls, graph.MayCall}, Whole: graph.Carried{graph.MayCall}, Proves: true},
+		{Extractor: srcProv.Extractor, Carried: graph.Carried{graph.Calls}}}
 }
 
 // mapsImports is whether the resolver's ImportMap can map an import.
