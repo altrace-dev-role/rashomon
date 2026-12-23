@@ -1,0 +1,179 @@
+package codex
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/trace"
+)
+
+// webSearch is the name a web search call is given: its record has none.
+const webSearch = "web_search"
+
+// ActClass is the class of a call by Codex's tool name, as a rollout spells it
+// and as a hook does (Bash). A switch, not a map: a package-level map is built
+// in every hook process (RES-2).
+func ActClass(name string) trace.ActClass {
+	if strings.HasPrefix(name, "mcp__") {
+		return trace.ActExternal
+	}
+	switch name {
+	case "Bash", "exec_command", "shell_command", "shell":
+		return trace.ActExec
+	case "write_stdin":
+		return trace.ActExecControl
+	case "apply_patch":
+		return trace.ActEdit
+	case "view_image", "read_file":
+		return trace.ActRead
+	case "grep_files", "list_dir":
+		return trace.ActSearch
+	case webSearch:
+		return trace.ActFetch
+	case "spawn_agent":
+		return trace.ActDelegate
+	case "request_user_input":
+		return trace.ActAsk
+	}
+	return trace.ActOther
+}
+
+// input is the part of a Codex tool's input the content fields read. Command is
+// a string, or the argument list older versions send.
+type input struct {
+	Cmd      string          `json:"cmd"`
+	Command  json.RawMessage `json:"command"`
+	Path     string          `json:"path"`
+	FilePath string          `json:"file_path"`
+	DirPath  string          `json:"dir_path"`
+}
+
+// Fill sets a call's Command, Paths and Changes from its input; an input that
+// does not parse leaves them empty. An external tool's input is that tool's own
+// and is not read.
+func Fill(c *trace.CallStep) {
+	if c.Class == trace.ActExternal {
+		return
+	}
+	if c.Tool == "apply_patch" {
+		c.Paths, c.Changes = patched(patchText(c.Input))
+		return
+	}
+	var in input
+	if json.Unmarshal(c.Input, &in) != nil {
+		return
+	}
+	if c.Class == trace.ActExec {
+		c.Command = in.Cmd
+		if c.Command == "" {
+			c.Command = commandLine(in.Command)
+		}
+	}
+	for _, p := range []string{in.Path, in.FilePath, in.DirPath} {
+		if p != "" {
+			c.Paths = append(c.Paths, p)
+		}
+	}
+}
+
+// commandLine is a command as one line: the string it is, the script a shell is
+// given, or the argument list joined, each argument with a blank or a quote in
+// it quoted.
+func commandLine(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var args []string
+	if json.Unmarshal(raw, &args) != nil {
+		return ""
+	}
+	if len(args) == 3 && (args[1] == "-lc" || args[1] == "-c") {
+		return args[2]
+	}
+	for i, a := range args {
+		if a == "" || strings.ContainsAny(a, " \t\n'\"") {
+			args[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+		}
+	}
+	return strings.Join(args, " ")
+}
+
+// patchText is the patch in an apply_patch input: the text itself, as a rollout
+// keeps it, or under "command", as a hook sends it.
+func patchText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var in struct {
+		Command string `json:"command"`
+	}
+	if json.Unmarshal(raw, &in) != nil {
+		return ""
+	}
+	return in.Command
+}
+
+// patched reads the files a patch names and what it changes in each. A renamed
+// file is named by both its names, and its changes are the new one's. A deleted
+// file has no change: the patch does not say what was in it.
+func patched(patch string) (paths []string, changes []trace.Change) {
+	name := func(p string) string {
+		p = strings.TrimSpace(p)
+		if p != "" && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+		return p
+	}
+	var file string
+	var hunk *trace.Change
+	flush := func() {
+		if hunk != nil && (hunk.Old != "" || hunk.New != "") {
+			changes = append(changes, *hunk)
+		}
+		hunk = nil
+	}
+	for line := range strings.Lines(patch) {
+		body := strings.TrimRight(line, "\r\n")
+		if directive, ok := strings.CutPrefix(body, "*** "); ok {
+			flush()
+			verb, arg, _ := strings.Cut(directive, ": ")
+			switch verb {
+			case "Add File", "Update File", "Move to":
+				file = name(arg)
+				hunk = &trace.Change{Path: file}
+			case "Delete File":
+				name(arg)
+				file = ""
+			case "End Patch":
+				file = ""
+			}
+			continue
+		}
+		if file == "" {
+			continue
+		}
+		if strings.HasPrefix(body, "@@") || hunk == nil {
+			flush()
+			hunk = &trace.Change{Path: file}
+			if strings.HasPrefix(body, "@@") {
+				continue
+			}
+		}
+		text := body
+		if text != "" {
+			text = text[1:]
+		}
+		text += "\n"
+		if !strings.HasPrefix(body, "+") {
+			hunk.Old += text
+		}
+		if !strings.HasPrefix(body, "-") {
+			hunk.New += text
+		}
+	}
+	flush()
+	return paths, changes
+}

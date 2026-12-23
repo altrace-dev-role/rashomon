@@ -1,0 +1,139 @@
+package wrap
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// ErrDiff reports a staged diff that is not in the form StagedDiff asks for.
+var ErrDiff = errors.New("wrap: staged diff")
+
+// StagedDiff is git's arguments for the staged change in the form
+// PreCommitCheck reads: a raw record of each path, then the patches in the same
+// order. Every setting of the person's that changes how a diff prints is
+// overridden.
+func StagedDiff() []string {
+	return []string{"diff", "--cached", "--raw", "--patch", "-z", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv",
+		"--no-color", "--full-index", "--submodule=short"}
+}
+
+// gitLink and gitModule are the modes git gives an entry that is not a file:
+// its patch holds a link's target or a commit's name, which no code rule reads.
+const (
+	gitLink   = "120000"
+	gitModule = "160000"
+)
+
+// staged reads the output of git with StagedDiff's arguments.
+func (w *watch) staged(data []byte) ([]Change, error) {
+	bad := func(format string, a ...any) ([]Change, error) {
+		return nil, fmt.Errorf("%w: "+format, append([]any{ErrDiff}, a...)...)
+	}
+	var cs []Change
+	// owner is the record each patch is of. A path that turned from a file to a
+	// link is one record and two patches: git splits it into a deletion and a
+	// creation.
+	var owner []int
+	var code [][2]bool // by record, whether each side is a file with content
+	for len(data) > 0 && data[0] == ':' {
+		h, rest, ok := bytes.Cut(data, []byte{0})
+		p, rest, named := bytes.Cut(rest, []byte{0})
+		f := strings.Fields(string(h[1:]))
+		if !ok || !named || len(f) != 5 || !within(string(p)) {
+			return bad("record %d is not one path's", len(cs)+1)
+		}
+		op, n := Modified, 1
+		switch f[4] {
+		case "A":
+			op = Created
+		case "D":
+			op = Deleted
+		case "M":
+		case "T":
+			n = 2
+		default:
+			return bad("record %d has status %q", len(cs)+1, f[4])
+		}
+		for range n {
+			owner = append(owner, len(cs))
+		}
+		file := func(mode string) bool { return mode != gitLink && mode != gitModule }
+		cs, code, data = append(cs, Change{Path: string(p), Op: op}), append(code, [2]bool{file(f[0]), file(f[1])}), rest
+	}
+	if len(data) == 0 && len(cs) == 0 {
+		return nil, nil
+	}
+	if len(cs) == 0 || len(data) == 0 || data[0] != 0 {
+		return bad("no list of paths before the patches")
+	}
+	ps, ok := patches(string(data[1:]))
+	if !ok || len(ps) != len(owner) {
+		return bad("%d patches for %d paths", len(ps), len(cs))
+	}
+	net := make([]map[string]int, len(cs))
+	for i, p := range ps {
+		c := owner[i]
+		cs[c].unread = cs[c].unread || p.binary && cs[c].Op != Deleted
+		for _, h := range p.hunks {
+			if code[c][0] {
+				net[c] = tally(net[c], w.hits(cs[c].Path, []byte(h.removed)), -1)
+			}
+			if code[c][1] {
+				net[c] = tally(net[c], w.hits(cs[c].Path, []byte(h.added)), 1)
+			}
+		}
+	}
+	for i := range cs {
+		cs[i].added = more(nil, net[i])
+	}
+	return cs, nil
+}
+
+func tally(sum, n map[string]int, sign int) map[string]int {
+	for r, k := range n {
+		if sum == nil {
+			sum = map[string]int{}
+		}
+		sum[r] += sign * k
+	}
+	return sum
+}
+
+// patch is one file's part of a diff.
+type patch struct {
+	binary bool
+	hunks  []hunk
+}
+
+// hunk is the lines one hunk takes out and puts in.
+type hunk struct{ removed, added string }
+
+// patches splits a diff into its files' parts, false when a line comes before
+// the first header. A line of a hunk opens with one of "+-\ ", so no content is
+// taken for a header.
+func patches(text string) (out []patch, ok bool) {
+	inHunk := false
+	for l := range strings.Lines(text) {
+		if strings.HasPrefix(l, "diff --git ") {
+			out, inHunk = append(out, patch{}), false
+			continue
+		}
+		if len(out) == 0 {
+			return nil, false
+		}
+		p := &out[len(out)-1]
+		switch {
+		case strings.HasPrefix(l, "@@ "):
+			p.hunks, inHunk = append(p.hunks, hunk{}), true
+		case !inHunk:
+			p.binary = p.binary || strings.HasPrefix(l, "Binary files ")
+		case l[0] == '+':
+			p.hunks[len(p.hunks)-1].added += l[1:]
+		case l[0] == '-':
+			p.hunks[len(p.hunks)-1].removed += l[1:]
+		}
+	}
+	return out, true
+}
