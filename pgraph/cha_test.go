@@ -195,6 +195,70 @@ func Measure(s Sizer) int { return s.Size() }
 	}
 }
 
+// An interface's method taken as a value is dispatch that the function
+// writing the value owns (cha@v2). Proven writes the method expression
+// Reader.Read into a struct, and kit.Run calls the field: the interface call
+// is made by a thunk the compiler writes, and who calls a func value is not a
+// fact this tier publishes, so the edge sits on Proven, where the program
+// says Read is reached this way, and never on kit.Run. Bound writes the
+// method value r.Read and Call calls a func value of that signature; Direct
+// calls the method expression where it writes it; held is written outside any
+// function and belongs to the package. cha@v1 credited kit.Run and Call, which
+// write no interface call, and gave Proven, Bound and the package nothing:
+// the repository's own index.provenOnly was the first to show it. The oracle
+// rederives the same eight edges from the syntax.
+func TestPL3_AMethodTakenAsAValueIsItsWritersDispatch(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.test/val\n\ngo 1.25.0\n")
+	write("p.go", `package p
+
+type Reader interface{ Read(n int) int }
+
+type File struct{}
+
+func (File) Read(n int) int { return n }
+
+type Pipe struct{}
+
+func (*Pipe) Read(n int) int { return n + 1 }
+
+type kit struct{ read func(Reader, int) int }
+
+func Proven() kit { return kit{read: Reader.Read} }
+
+func (k kit) Run(r Reader) int { return k.read(r, 1) }
+
+func Bound(r Reader) func(int) int { return r.Read }
+
+func Call(f func(int) int) int { return f(2) }
+
+func Direct(r Reader) int { return Reader.Read(r, 3) }
+
+var held = Reader.Read
+`)
+	p := loadDepsT(t, dir)
+	got := dispatchOf(t, p)
+	const gp = "example.test/val"
+	var want []Triple
+	for _, from := range []string{"func:" + gp + ".Proven", "func:" + gp + ".Bound", "func:" + gp + ".Direct", "pkg:" + gp} {
+		for _, to := range []string{"File", "Pipe"} {
+			want = append(want, Triple{from, MayCall, "method:" + gp + "." + to + ".Read"})
+		}
+	}
+	diffTriples(t, got, want)
+	for _, x := range got {
+		if x.Subject == "method:"+gp+".kit.Run" || x.Subject == "func:"+gp+".Call" {
+			t.Errorf("an edge from a function that only calls a func value: %v", x)
+		}
+	}
+	diffTriples(t, onlyRootCallers(p, got), rederiveDispatch(t, p))
+}
+
 // A Program without dependency bodies must not answer: every call made inside
 // a dependency would be silently absent, which reads as a graph that says
 // nothing calls through them.
@@ -376,7 +440,7 @@ func TestPL3_FactsAreAlgorithmicNeverProven(t *testing.T) {
 			}
 		case Algorithmic:
 			algo++
-			if f.Triple().Predicate != MayCall || f.Extractor() != "cha@v1" || f.Commit() != "c1" || f.Config() != prog.Config().String() {
+			if f.Triple().Predicate != MayCall || f.Extractor() != "cha@v2" || f.Commit() != "c1" || f.Config() != prog.Config().String() {
 				t.Errorf("ALGORITHMIC fact %v from %s", f.Triple(), f.Extractor())
 			}
 		default:

@@ -4,10 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"go/types"
+	"slices"
 	"sort"
+	"strings"
 
 	"golang.org/x/tools/go/callgraph"
 	"golang.org/x/tools/go/callgraph/cha"
+	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/ssa/ssautil"
 )
 
@@ -15,7 +18,10 @@ import (
 // same program takes a new version: v1 added the facts whose caller is a
 // dependency function (the bodies of dependencies are part of the program), so
 // the next SyncCHA of a v0 log tombstones its facts and asserts the v1 ones.
-const CHAVersion = "v1"
+// v2 credits the dispatch of an interface method taken as a value (x.M with
+// no call, or I.M) to the function that wrote the value; v1 credited every
+// function that calls a func value of that signature.
+const CHAVersion = "v2"
 
 func chaProducer() Producer {
 	p, err := newProducer("cha", CHAVersion, Algorithmic)
@@ -60,6 +66,13 @@ func SyncCHA(l *Log, p *Program, commit string) (Delta, error) {
 //     wrapper. For a call site inside a dependency the caller is the
 //     dependency's exported entry point that statically reaches it, in the
 //     same id vocabulary (func:sort.Sort); see callersOf for the rule and why.
+//   - An interface's method taken as a value (x.M with no call, or the method
+//     expression I.M) is compiled to a bound-method wrapper or a thunk, which
+//     makes the interface call when the value is called. Who calls a func
+//     value is CHA's every-function-of-that-signature answer, which is not
+//     published (below), so the wrapper's dispatch is credited to the
+//     function that wrote the value: the one place the program says the
+//     method is reached this way, and one the syntax alone shows.
 //   - Targets are concrete methods declared in the scanned packages. Abstract
 //     methods (an interface's own) are not targets, and neither is any
 //     implementer outside the scan root, which would drown the graph in every
@@ -108,7 +121,7 @@ func Dispatch(p *Program) ([]Triple, error) {
 	for _, pkg := range p.pkgs {
 		roots[pkg.PkgPath] = true
 	}
-	c := &callAttributor{nm: nm, roots: roots, memo: map[*callgraph.Node][]string{}}
+	c := &callAttributor{nm: nm, roots: roots, cg: cg, memo: map[*callgraph.Node][]string{}}
 	var out []Triple
 	for fn, node := range cg.Nodes {
 		if fn == nil {
@@ -142,7 +155,42 @@ func Dispatch(p *Program) ([]Triple, error) {
 type callAttributor struct {
 	nm    *namer
 	roots map[string]bool
+	cg    *callgraph.Graph
 	memo  map[*callgraph.Node][]string
+	wrote map[*ssa.Function][]*callgraph.Node // writers' index, built on first use
+}
+
+// valueWrapper reports a function the compiler wrote for a method taken as a
+// value: a thunk (the method expression I.M) or a bound-method wrapper (x.M).
+func valueWrapper(fn *ssa.Function) bool {
+	return strings.HasPrefix(fn.Synthetic, "thunk for ") || strings.HasPrefix(fn.Synthetic, "bound method wrapper for ")
+}
+
+// writers is the functions whose bodies hold fn, a value wrapper, as an
+// operand: where the method value or expression is written. The index is over
+// every function of the program and is built on first use, since most
+// programs take no interface method as a value whose target is scanned code.
+func (c *callAttributor) writers(fn *ssa.Function) []*callgraph.Node {
+	if c.wrote == nil {
+		c.wrote = map[*ssa.Function][]*callgraph.Node{}
+		var ops []*ssa.Value
+		for f, n := range c.cg.Nodes {
+			if f == nil {
+				continue
+			}
+			for _, b := range f.Blocks {
+				for _, in := range b.Instrs {
+					ops = in.Operands(ops[:0])
+					for _, op := range ops {
+						if w, ok := (*op).(*ssa.Function); ok && valueWrapper(w) && !slices.Contains(c.wrote[w], n) {
+							c.wrote[w] = append(c.wrote[w], n)
+						}
+					}
+				}
+			}
+		}
+	}
+	return c.wrote[fn]
 }
 
 func (c *callAttributor) callers(n *callgraph.Node) []string {
@@ -158,6 +206,11 @@ func (c *callAttributor) callers(n *callgraph.Node) []string {
 // the node itself unless it is a closure (its outermost parent) or compiler-
 // written (a wrapper or thunk), which hands its calls to its own callers,
 // transitively. seen guards against cycles through wrappers.
+//
+// A wrapper written for a method taken as a value (valueWrapper) has no
+// caller that can be named: it is reached through a func value, and CHA's
+// answer for that is every function calling a func value of its signature.
+// Its calls go to its writers, the functions that hold it as an operand.
 //
 // Inside a dependency the same hand-over applies one step further. A call
 // site in an unexported dependency function (sort's insertionSort calls Less,
@@ -214,6 +267,12 @@ func (c *callAttributor) callersOf(n *callgraph.Node, seen map[*callgraph.Node]b
 	}
 	seen[n] = true
 	var out []string
+	if valueWrapper(fn) {
+		for _, w := range c.writers(fn) {
+			out = append(out, c.callersOf(w, seen, static)...)
+		}
+		return out
+	}
 	callers := 0
 	for _, in := range n.In {
 		if static && (in.Site == nil || in.Site.Common().StaticCallee() == nil) {
