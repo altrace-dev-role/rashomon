@@ -51,6 +51,8 @@ p{margin:0 0 12px;max-width:68ch}
 .meta{color:var(--mute);font-size:13px}
 .evidence{font-family:var(--mono);font-size:12px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .sample{border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13px;margin:24px 0 0;display:inline-block}
+.masked{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:.85em;line-height:1.35;color:var(--mute);background:var(--surface)}
+.unknown{color:var(--mute);opacity:.55}
 summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:4px}
 pre{font:12px/1.5 var(--mono);background:var(--surface);border-radius:6px;padding:10px 12px;margin:8px 0 0;white-space:pre-wrap;word-break:break-word}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:14px}
@@ -83,6 +85,12 @@ function el(tag, props, ...kids) {
   return n;
 }
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+
+// "<*>" marks a value the mask left out. Each is drawn as one, where the raw
+// mark would read as a broken page.
+const MASK = "<*>";
+const masked = s => s.split(MASK).flatMap((part, i) =>
+  i ? [el("span", { class: "masked", title: "a value left out of this line" }, "value"), part] : [part]);
 
 function masthead() {
   app.append(el("header", {}, el("span", {}, el("b", {}, "Agent X-Ray"), "  " + M.name),
@@ -181,8 +189,8 @@ function mistakes() {
   for (const x of m.list) {
     const meta = "in " + plural(x.sessions, "session") + (x.where ? ", under " + x.where : "") + (x.fixed ? ", fixed " + plural(x.fixed, "time") : "");
     sec.append(el("div", { class: "mistake" }, el("div", { class: "times", title: "times it happened" }, x.times + "×"),
-      el("div", {}, el("strong", {}, x.title), el("div", { class: "meta" }, meta),
-        x.evidence ? el("div", { class: "evidence", title: x.evidence }, x.evidence) : null,
+      el("div", {}, el("strong", {}, masked(x.title)), el("div", { class: "meta" }, meta),
+        x.evidence ? el("div", { class: "evidence", title: x.evidence.replaceAll(MASK, "[value]") }, masked(x.evidence)) : null,
         x.edited && x.edited.length ? el("details", {}, el("summary", {}, "Files changed in one fix"),
           el("pre", {}, x.edited.join("\n"))) : null)));
   }
@@ -190,15 +198,19 @@ function mistakes() {
 
 function hotspots() {
   const h = M.hotspots || [];
-  app.append(el("h2", {}, "Where a change travels furthest"),
-    el("p", { class: "meta" }, "Units ranked by how much depends on them and how often your agent edited them. An edit in another checkout of this repository counts, matched by file path. Graph: " + M.graphFrom + "."));
+  // With no calls in the index no count of dependents is known, and the rank
+  // is by edits alone.
+  const blind = h.length > 0 && h.every(x => x.G.dependents < 0);
+  app.append(el("h2", {}, blind ? "Where your agent edited most" : "Where a change travels furthest"),
+    el("p", { class: "meta" }, "Units ranked by " + (blind ? "" : "how much depends on them and ") + "how often your agent edited them. An edit in another checkout of this repository counts, matched by file path. Graph: " + M.graphFrom + "."));
+  if (blind) app.append(el("p", { class: "meta" }, "A dash under dependents means unknown, not zero: the index holds no calls for this project."));
   if (!h.length) { app.append(el("p", {}, "No unit to rank yet.")); return; }
   const maxDep = Math.max(1, ...h.map(x => x.G.dependents)), maxEd = Math.max(1, ...h.map(x => x.A.edits));
   const bar = (v, max, cls) => el("div", { class: "bar " + cls }, el("i", { style: "width:" + Math.round(140 * v / max) + "px" }), String(v));
   app.append(el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Unit"), el("th", {}, "Units that depend on it"), el("th", {}, "Edits by the agent"))),
     el("tbody", {}, h.map(x => el("tr", {}, el("td", { class: "unit" }, x.unit === "." ? "repository root" : x.unit),
       el("td", { class: "dependents", "data-gad": "G", title: x.G.dependents < 0 ? "the index holds no calls" : x.G.direct + " call it directly" },
-        x.G.dependents < 0 ? "unknown" : bar(x.G.dependents, maxDep, "")),
+        x.G.dependents < 0 ? el("span", { class: "unknown", "aria-label": "unknown" }, "\u2013") : bar(x.G.dependents, maxDep, "")),
       el("td", { class: "edits", "data-gad": "A", title: "across " + plural(x.A.sessions, "session") }, bar(x.A.edits, maxEd, "edit")))))));
 }
 
@@ -228,7 +240,7 @@ function share() {
 
 function method() {
   app.append(el("footer", {},
-    el("p", {}, "A rule counts as kept when the summary holds most of its content words. This measures what the summary kept, not what the agent did: a project file read again may restore a rule, and a kept rule can still be broken."),
+    M.amnesia.checks ? el("p", {}, "A rule counts as kept when the summary holds most of its content words. This measures what the summary kept, not what the agent did: a project file read again may restore a rule, and a kept rule can still be broken.") : null,
     el("p", {}, "Read from transcripts on this machine. The page makes no network request." + (M.unread ? " " + M.unread + " lines or files could not be read and are not counted." : ""))));
 }
 
