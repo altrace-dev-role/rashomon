@@ -277,7 +277,7 @@ func (j *joined) why(e Exposure, actor string, o Observation) Cause {
 		return CauseOtherAgent
 	case e.Seq >= o.Seq:
 		return CauseLate
-	case o.Since != 0 && e.Seq > o.Since:
+	case o.Since != 0 && e.Seq >= o.Since:
 		return CauseUnordered
 	case e.Seen == SeenAbsent:
 		return CauseNotSeen

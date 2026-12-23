@@ -185,7 +185,8 @@ func TestJudge_BucketAndCause(t *testing.T) {
 
 // A reader that saw only that a break was there by a seq, and not when it was
 // made, can say a line came first only when the line came before all the time it
-// can have been made in.
+// can have been made in. A line at Since is not one: it was given after that
+// event and before the next, and so was all that is known of the break.
 func TestJudge_ABreakWithNoExactTime(t *testing.T) {
 	for _, c := range []struct {
 		told   int64
@@ -194,7 +195,7 @@ func TestJudge_ABreakWithNoExactTime(t *testing.T) {
 		next   Next
 	}{
 		{1, Defiance, CauseNone, NextCompileCheck},
-		{2, Defiance, CauseNone, NextCompileCheck},
+		{2, DeliveryGap, CauseUnordered, NextDeliverSooner},
 		{3, DeliveryGap, CauseUnordered, NextDeliverSooner},
 		{8, DeliveryGap, CauseUnordered, NextDeliverSooner},
 		{9, DeliveryGap, CauseLate, NextDeliverSooner},
