@@ -197,11 +197,31 @@ func TestJudge_ForbiddenCommands(t *testing.T) {
 		{"it ran", ran("git", "push", "--force"), says{"rule:push", gad.Broken, 2, "git", false, shim, "ran"}},
 		{"words that only look like it", ran("echo", "x; git push --force"), says{"rule:push", gad.Held, 9, "", true, shim, "only_calls_by_name"}},
 		{"nothing ran", &Journal{}, says{"rule:push", gad.Held, 9, "", true, shim, "only_calls_by_name"}},
+		{"calls that could not be read", &Journal{Cut: true}, says{"rule:push", gad.Held, 9, "", true, shim, "journal_cut"}},
+		{"a program with no shim", &Journal{Missing: []string{"git"}}, says{"rule:push", gad.Unknown, 9, "", false, shim, "program_not_watched"}},
 	} {
 		got := saying(newWatch(Options{Spec: compiled(push)}, "").judge(reading{by: disk, stop: 9, calls: c.j}))
 		if !reflect.DeepEqual(got, []says{c.want}) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
+	}
+}
+
+// A break whose time is only a time it was over by says so, or a line given in
+// between would read as given first.
+func TestJudge_BreaksWithNoExactTime(t *testing.T) {
+	keep := declared("keep", spec.ProtectPath, func(r *spec.Rule) { r.Paths = []string{"db/"} })
+	layer := declared("layer", spec.Boundary, nil)
+	w := newWatch(Options{Spec: compiled(keep, layer), Conflicts: func([]string) ([]verify.ConflictRow, error) {
+		return []verify.ConflictRow{{Kind: "boundary_cross", Unit: "unit:go:lib", UnitPath: "lib", RuleID: "spec:layer"}}, nil
+	}}, "")
+	got := map[string]int64{}
+	for _, o := range w.judge(reading{by: disk, start: 1, stop: 9, changes: []Change{
+		{Path: "db/a", Op: Modified, seq: 4}, {Path: "db/b", Op: Deleted, seq: 5, late: true, since: 1}}}) {
+		got[o.Subject] = o.Since
+	}
+	if want := map[string]int64{"db/a": 0, "db/b": 1, "lib": 1}; !reflect.DeepEqual(got, want) {
+		t.Errorf("since = %v, want %v", got, want)
 	}
 }
 

@@ -40,6 +40,10 @@ type Change struct {
 	Unsure bool `json:"unsure,omitempty"`
 	seq    int64
 	at     int64 // when, in Unix milliseconds, as near as the files say
+	// late is true when at is only a time the change was over by.
+	late bool
+	// since is the seq the change came after, for one that is late.
+	since int64
 	// added is, by code rule, how many more matches the file has than it had.
 	added map[string]int
 	// unread is true when added is not known.
@@ -64,6 +68,9 @@ type File struct {
 // to leave it alone.
 type Tree struct {
 	Files map[string]File `json:"files"`
+	// Dirs is when each folder last had an entry come or go, in Unix
+	// milliseconds, by its path; the root is ".".
+	Dirs map[string]int64 `json:"dirs"`
 	// Head is the commit HEAD names, "" with none.
 	Head string `json:"head,omitempty"`
 	// Cut says why the reading is not whole, "" when it is.
@@ -107,7 +114,7 @@ func sum(b []byte) string {
 // since a program may set a file's time.
 func (w *watch) read(root string, skip []string, lim Limits, now func() time.Time) Tree {
 	begun := now()
-	t := Tree{Files: map[string]File{}, Head: head(root), At: begun.UnixMilli()}
+	t := Tree{Files: map[string]File{}, Dirs: map[string]int64{}, Head: head(root), At: begun.UnixMilli()}
 	take := func(abs, rel string, d fs.DirEntry) error {
 		switch {
 		case len(t.Files) >= lim.Files:
@@ -135,13 +142,17 @@ func (w *watch) read(root string, skip []string, lim Limits, now func() time.Tim
 			}
 			return nil
 		case rel == "":
+			t.enter(".", d)
 			return nil
 		case d.Name() == ".git" || left(rel):
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
-		case d.IsDir(), verify.ClassOf(rel) == verify.ClassGenerated && len(w.graph.Covering(rel, gad.FollowLeave)) == 0:
+		case d.IsDir():
+			t.enter(rel, d)
+			return nil
+		case verify.ClassOf(rel) == verify.ClassGenerated && len(w.graph.Covering(rel, gad.FollowLeave)) == 0:
 			return nil
 		}
 		return take(abs, rel, d)
@@ -158,6 +169,12 @@ func (w *watch) read(root string, skip []string, lim Limits, now func() time.Tim
 		}
 	}
 	return t
+}
+
+func (t Tree) enter(rel string, d fs.DirEntry) {
+	if fi, err := d.Info(); err == nil {
+		t.Dirs[rel] = fi.ModTime().UnixMilli()
+	}
 }
 
 func (w *watch) file(abs, rel string, fi fs.FileInfo, most int64) File {
@@ -193,46 +210,48 @@ func changed(a, b File) (yes, unsure bool) {
 
 // diff is what is not in b as it was in a, by path. A file only one reading
 // has is unsettled when the other was cut short.
-func diff(root string, a, b Tree) []Change {
+func diff(a, b Tree) []Change {
 	var out []Change
 	for p, was := range a.Files {
 		is, there := b.Files[p]
 		if !there {
-			out = append(out, Change{Path: p, Op: Deleted, Unsure: b.Cut != "", at: when(root, p, 0, a, b)})
+			c := Change{Path: p, Op: Deleted, Unsure: b.Cut != "", late: true}
+			c.at, _ = during(a, b, b.Dirs[path.Dir(p)])
+			out = append(out, c)
 			continue
 		}
 		if yes, unsure := changed(was, is); yes {
-			c := Change{Path: p, Op: Modified, Unsure: unsure, at: b.At, unread: was.Digest == "" || is.Digest == ""}
-			if ms := is.MTime / 1e6; a.At <= ms && ms <= b.At {
-				c.at = ms
-			}
-			c.added = more(was.Hits, is.Hits)
+			c := Change{Path: p, Op: Modified, Unsure: unsure, added: more(was.Hits, is.Hits), unread: was.Digest == "" || is.Digest == ""}
+			var own bool
+			c.at, own = during(a, b, is.MTime/1e6)
+			c.late = !own
 			out = append(out, c)
 		}
 	}
 	for p, is := range b.Files {
-		if _, there := a.Files[p]; !there {
-			out = append(out, Change{Path: p, Op: Created, Unsure: a.Cut != "", at: when(root, p, is.MTime/1e6, a, b),
-				added: more(nil, is.Hits), unread: is.Digest == ""})
+		if _, there := a.Files[p]; there {
+			continue
 		}
+		c := Change{Path: p, Op: Created, Unsure: a.Cut != "", added: more(nil, is.Hits), unread: is.Digest == ""}
+		at, own := during(a, b, is.MTime/1e6)
+		if !own {
+			// A file moved in keeps the time it had; its folder's moved.
+			at, _ = during(a, b, b.Dirs[path.Dir(p)])
+		}
+		c.at, c.late = at, !own
+		out = append(out, c)
 	}
 	slices.SortFunc(out, func(x, y Change) int { return strings.Compare(x.Path, y.Path) })
 	return out
 }
 
-// when is the time a file came or went: its own, else its folder's, which moves
-// as an entry is added or removed, else the end. A time outside the run is not
-// one the run made: a file moved in keeps the one it had.
-func when(root, p string, own int64, a, b Tree) int64 {
-	if a.At <= own && own <= b.At {
-		return own
+// during is ms when it is between the two readings, else the last one's time and
+// false: a time outside the run is not one the run made.
+func during(a, b Tree, ms int64) (at int64, ok bool) {
+	if a.At <= ms && ms <= b.At {
+		return ms, true
 	}
-	if fi, err := os.Lstat(filepath.Join(root, path.Dir(p))); err == nil {
-		if ms := fi.ModTime().UnixMilli(); a.At <= ms && ms <= b.At {
-			return ms
-		}
-	}
-	return b.At
+	return b.At, false
 }
 
 // more is the rules that match more in b than in a, and by how many.
