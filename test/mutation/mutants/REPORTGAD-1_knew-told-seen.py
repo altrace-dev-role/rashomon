@@ -33,3 +33,26 @@ m("REPORTGAD-1 nothing to judge reads as nothing broken", RP,
 m("REPORTGAD-1 --redact keeps a rule's words", RP,
   "word(k.Source), word(k.Claim)", "word(k.Source), k.Claim",
   "TestRedact_EveryDeclaredHostFieldIsDigested")
+# The text names a learned gate by its family (labelGAD): the two hashes of
+# its key depend on where the project sits, and a text that printed them
+# differed between two replays of one session. Each row leaves the hashes in
+# one place the text prints them, takes a rule's own words for a key, or
+# labels the report the JSON is made from.
+LB = "TestGADText_ALearnedGateIsNamedByItsFamily"
+m("REPORTGAD-1 the text prints a learned gate's hashes", RP,
+  "_ = labelGAD(r).Text(&t)", "_ = r.Text(&t)", LB)
+m("REPORTGAD-1 a group is named by a learned gate's whole key", RP,
+  "\t\tg.Key = row(g.Key)\n", "", LB)
+m("REPORTGAD-1 a learned gate's claim keeps its hashes", RP,
+  "k.ID, k.Claim = row(k.ID), gateLabel(k.Claim)", "k.ID = row(k.ID)", LB)
+m("REPORTGAD-1 a row given is named by a learned gate's whole key", RP,
+  "k.ID, k.Claim = row(k.ID), gateLabel(k.Claim)", "k.Claim = gateLabel(k.Claim)", LB)
+m("REPORTGAD-1 what was seen of a learned gate keeps its hashes", RP,
+  "f.D[i].Subject = gateLabel(f.D[i].Subject)", "_ = gateLabel(f.D[i].Subject)", LB)
+m("REPORTGAD-1 a rule's own words are cut like a gate's key", RP,
+  "\t\tif k.Kind == \"gate\" {", "\t\tif true || k.Kind == \"gate\" {", LB)
+m("REPORTGAD-1 what a rule was seen on is cut like a gate's key", RP,
+  "if f.D[i].Kind == gad.ObsGate {", "if true || f.D[i].Kind == gad.ObsGate {", LB)
+m("REPORTGAD-1 labelling the text cuts the keys of the report the JSON is made from", RP,
+  "\t\t\tf.D = slices.Clone(f.D)\n", "", LB)
+
