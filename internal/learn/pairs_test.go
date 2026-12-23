@@ -3,6 +3,7 @@ package learn
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -108,7 +109,18 @@ func TestROW8_ARowIsAppendedOnlyWhereTheLabelMovesOrThePairCloses(t *testing.T) 
 // do not hold, one of a session that ran with every note withheld, and one
 // whose key's kind has no rule get no row, and each is named with its
 // reason, so a count of pairs never drops one in silence.
+//
+// The lab arm's line and a pair's own held-back line are written alike
+// (suppressed arm_off, arm off), so the session's arm is read from what a
+// pair's arm cannot have written: a held-back line of a lesson with no pair,
+// and one of a pair whose draw is in no tier's holdout share.
 func TestROW8_APairThatCannotBeLabeledIsNamed(t *testing.T) {
+	const labSession = "s3"
+	for _, tier := range []Tier{TierProbation, TierProven} {
+		if HeldBack(Lesson{ID: pairLesson, Tier: tier}, labSession) || !HeldBack(Lesson{ID: pairLesson, Tier: TierProbation}, "s1") {
+			t.Fatalf("premise: the draw of %s holds in %s at %s, or does not in s1", pairLesson, labSession, tier)
+		}
+	}
 	for name, c := range map[string]struct {
 		edit func(*PairSession, []Lesson)
 		why  string
@@ -116,6 +128,10 @@ func TestROW8_APairThatCannotBeLabeledIsNamed(t *testing.T) {
 		"the trigger's seq is in no step": {func(s *PairSession, _ []Lesson) { s.Shown[0].AfterSeq = 99 }, WhyUnplaced},
 		"the line has no seq":             {func(s *PairSession, _ []Lesson) { s.Shown[0].AfterSeq = 0; s.Seqs[0] = 0 }, WhyUnplaced},
 		"the steer arm was off":           {func(s *PairSession, _ []Lesson) { s.Shown[0].SteerOff = true }, WhySteerOff},
+		"the pair's draw is no holdout's, so the lab arm withheld its line": {func(s *PairSession, _ []Lesson) { s.ID = labSession }, WhySteerOff},
+		"the lab arm withheld a lesson that has no pair": {func(s *PairSession, _ []Lesson) {
+			s.Shown = append(s.Shown, Shown{Key: "plain", AfterSeq: 21, Held: true})
+		}, WhySteerOff},
 		"the kind has no rule": {func(_ *PairSession, ls []Lesson) {
 			ls[0].Key = &episode.Key{V: episode.KeyVersion, Kind: "learn_test_no_rule"}
 		}, WhyNoRule},
@@ -134,6 +150,11 @@ func TestROW8_APairThatCannotBeLabeledIsNamed(t *testing.T) {
 // shown at a trigger, in file order, with the seq its decision saw. A line
 // the budget withheld leaves the lesson armed and is not one; nor is a line
 // of another pattern, or one with no after_seq to place it by.
+//
+// A line a pair's arm withheld carries arm off, as the router writes it
+// (steer's lineOf), in a session whose other lines carry the arm it ran in:
+// it is held back, and it does not say the session's own arm was off. Any
+// other line that carries arm off does, for every lesson of the session.
 func TestROW8_ShownAtReadsTheLinesOfATrigger(t *testing.T) {
 	line := func(pat, key, state, by, arm string, seq any) []byte {
 		m := map[string]any{"pattern": pat, "key": key, "state": state, "suppressed_by": nil, "arm": arm, "delivery": "delivered"}
@@ -146,18 +167,28 @@ func TestROW8_ShownAtReadsTheLinesOfATrigger(t *testing.T) {
 		b, _ := json.Marshal(m)
 		return b
 	}
-	got := ShownAt([][]byte{
+	lines := [][]byte{
 		line("learned-fact", "l1", "delivered", "", "live", 7),
-		line("learned-fact", "l2", "suppressed", "arm_off", "live", 9),
+		line("learned-fact", "l2", "suppressed", "arm_off", "off", 9),
 		line("learned-fact", "l3", "suppressed", "budget_window", "live", 11),
 		line("task-preflight", "l4", "delivered", "", "live", 12),
 		line("learned-fact", "l5", "delivered", "", "live", nil),
 		line("learned-fact", "l1#0f3c2a9e1b77", "suppressed", "arm_off", "off", 40),
 		[]byte("not json"),
-	})
-	want := []Shown{{Key: "l1", AfterSeq: 7}, {Key: "l2", AfterSeq: 9, Held: true}, {Key: "l1#0f3c2a9e1b77", AfterSeq: 40, Held: true, SteerOff: true}}
-	if !reflect.DeepEqual(got, want) {
+	}
+	want := []Shown{{Key: "l1", AfterSeq: 7}, {Key: "l2", AfterSeq: 9, Held: true}, {Key: "l1#0f3c2a9e1b77", AfterSeq: 40, Held: true}}
+	if got := ShownAt(lines); !reflect.DeepEqual(got, want) {
 		t.Errorf("ShownAt = %+v\nwant %+v", got, want)
+	}
+	for name, lab := range map[string][]byte{
+		"a note of another pattern the lab arm withheld": line("task-preflight", "l6", "suppressed", "arm_off", "off", 50),
+		"a lesson's line the budget withheld, arm off":   line("learned-fact", "l7", "suppressed", "budget_window", "off", 51),
+		"a line no arm withheld, in a call of arm off":   line("gate-regressed", "l8", "candidate", "", "off", nil),
+	} {
+		got := ShownAt(append(slices.Clone(lines), lab))
+		if len(got) != len(want) || slices.ContainsFunc(got, func(sh Shown) bool { return !sh.SteerOff }) {
+			t.Errorf("%s: ShownAt = %+v; want the same %d lines, each of a session whose steer arm was off", name, got, len(want))
+		}
 	}
 }
 
