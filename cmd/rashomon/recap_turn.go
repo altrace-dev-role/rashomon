@@ -57,10 +57,13 @@ type recapPayload struct {
 	// see recapHostGuard's doc.
 	Harness harnessSignal
 	OK      bool
-	// CWD keys the project index the Stop view reads and writes, and
-	// StopHookActive is carried unread (readFinalMessage's fields).
+	// CWD keys the project index the Stop view reads and writes.
+	// StopHookActive and PermissionMode are the continue's: a turn a Stop
+	// hook already continued, and one nobody watches, is not continued
+	// (continueOnce). All three are readFinalMessage's fields.
 	CWD            string
 	StopHookActive bool
+	PermissionMode string
 	// StopPromptID is a Stop's or StopFailure's prompt_id, the prompt whose
 	// turn the event ends, which the digest builds; "" where the payload
 	// names none, and on the catch-up's read, whose prompt_id is the new
@@ -104,8 +107,9 @@ func readPayload(in io.Reader, timeout time.Duration, withPrompt bool) pendingPa
 		}
 		p := pendingPayload{
 			recapPayload: recapPayload{SessionID: fm.SessionID, LastAssistantMessage: fm.Message, LastMessageTail: fm.Tail,
-				Harness: fm.Harness, OK: true, CWD: fm.CWD, StopHookActive: fm.StopHookActive},
-			Prompt: fm.Prompt, PromptCut: fm.PromptCut, PromptID: fm.PromptID, PermissionMode: fm.PermissionMode,
+				Harness: fm.Harness, OK: true, CWD: fm.CWD, StopHookActive: fm.StopHookActive,
+				PermissionMode: fm.PermissionMode},
+			Prompt: fm.Prompt, PromptCut: fm.PromptCut, PromptID: fm.PromptID,
 		}
 		if !withPrompt {
 			p.StopPromptID = fm.PromptID
@@ -172,6 +176,12 @@ func markLive(st *store.Store, root, event, sessionID string, prompt []byte, now
 // for status where it could be (recap.RecordFailure), or is the failure to
 // record it; cmdRecap drops both.
 func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	return recapTurnWith(liveStopRouter(), args, stdin, stdout, stderr)
+}
+
+// recapTurnWith is recapTurn with the router the Stop's continue goes through
+// (stopRouter), which a test stands in for.
+func recapTurnWith(router stopRouter, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	hook.IgnoreBrokenPipe()
 	fault.Inject(fault.PointRecapStart)
 
@@ -315,6 +325,8 @@ func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	// alone, naming no rule (tech 2.2.11 condition 4).
 	fromPlugin := recapFromPlugin(args)
 	line, wantSpeak, clause, shownDone, digest := stop.endLine(d, fromPlugin)
+	// Routed before the barrier, so its steer line is durable before stdout.
+	cont := stop.continueOnce(router, st, payload, d.PromptID, id, now, fromPlugin)
 	// The barrier before stdout (REC-34), and before Claim (D93): a line
 	// printed over a checkpoint that is not durable would claim what the
 	// record may not hold, so a failed Flush prints nothing, and it leaves
@@ -325,26 +337,38 @@ func recapTurn(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err := st.Flush(); err != nil {
 		return err
 	}
-	// Claim's own error is intentionally ignored: recap.json is
-	// bookkeeping, not evidence, and a failure to persist it must cost at
-	// most a future duplicate or a stale health timestamp, never a
-	// missing line and never a hook error (see Claim's doc).
-	speak, _ := recap.ClaimStop(root, d.SessionID, d.PromptID, now, wantSpeak, clause, stop.owed, stopMarks(shownDone, digest, !pending && stop.stops, stop.backed()), d.Declarations.Recorded > 0)
-	stop.noticeSaid(st, d.SessionID, speak)
 	// The channel-evidence read, at a Stop only: the checkpoint is durable
 	// (the flush above returned), and the defer runs on every return below,
 	// after the line has printed.
 	if !pending && payload.Harness.HookEventName == install.EventStop {
 		defer checkEvidence(st, payload.SessionID, payload.Harness.TranscriptPath)
 	}
+	if cont.out.StopContinue != "" {
+		// The turn goes on, so its end line waits for the Stop that ends it.
+		_ = recap.ClaimContinue(root, d.SessionID, d.PromptID, now, stop.owed, d.Declarations.Recorded > 0)
+		return cont.print(router, stdout)
+	}
+	// Claim's own error is intentionally ignored: recap.json is
+	// bookkeeping, not evidence, and a failure to persist it must cost at
+	// most a future duplicate or a stale health timestamp, never a
+	// missing line and never a hook error (see Claim's doc).
+	speak, _ := recap.ClaimStop(root, d.SessionID, d.PromptID, now, wantSpeak, clause, stop.owed, stopMarks(shownDone, digest, !pending && stop.stops, stop.backed()), d.Declarations.Recorded > 0)
+	stop.noticeSaid(st, d.SessionID, speak)
 	if !speak {
 		line = ""
 	} else if pending {
 		line = recap.PreviousTurn(line)
 	}
+	line = cont.after(line)
 	if note != (steer.Output{}) || notes.wants(line) {
 		return printTurn(nil, stdout, note, client, line, notes)
 	}
+	return printLine(root, line, stdout)
+}
+
+// printLine prints a turn's end line for the person, and nothing where there
+// is no line or the measurement arm is off.
+func printLine(root, line string, stdout io.Writer) error {
 	if line == "" {
 		return nil
 	}

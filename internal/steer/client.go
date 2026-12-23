@@ -263,12 +263,12 @@ func allowed(event string, c Client, table map[channelKey]channelBasis) bool {
 	return ok && keys.context && verified(keys, event, c, table)
 }
 
-// continueAllowed reports whether StopContinue prints on event for c: the
+// ContinueAllowed reports whether StopContinue prints on event for c: the
 // row carries it and its channel is verified for c, as ContextAllowed is for
 // AdditionalContext, over the same table. A Stop's continue is text for the
 // agent, so it waits for a probe as a note does: while the table holds no
 // floor for Stop it is allowed on no version.
-func continueAllowed(event string, c Client) bool {
+func ContinueAllowed(event string, c Client) bool {
 	keys, ok := outputKeys()[event]
 	return ok && keys.stopContinue && verified(keys, event, c, mirrorVerifiedOn())
 }

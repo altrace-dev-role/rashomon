@@ -91,6 +91,8 @@ func TestSlotsOf_EverySlotTypeHasARow(t *testing.T) {
 		"Ident":       slot.Ident("public.sessions"),
 		"KnowledgeID": slot.KnowledgeID("les:INC-212"),
 		"Revision":    slot.Revision("C1+ov16"),
+		// By name: by its path it is refused (TestSelf_ALineHoldsNoPath).
+		"Self": slot.SelfName,
 		"GraphLine": slot.NewTableLine(slot.TableFact{Table: "public.sessions", Writers: []slot.Ident{"purge.run"},
 			Lessons: []slot.KnowledgeID{"les:INC-212"}}),
 	}
@@ -110,6 +112,7 @@ func TestSlotsOf_EverySlotTypeHasARow(t *testing.T) {
 		"Ident":       `"public.sessions"`,
 		"KnowledgeID": `"les:INC-212"`,
 		"Revision":    `"C1+ov16"`,
+		"Self":        `"rashomon"`,
 		"GraphLine": `{"calls":[],"clause":"","consumers":[],"counts":{"calls":0,"consts":0,"consumers":0,"imports":0,"lessons":0,"names":0,"readers":0,"reads":0,"records":0,"writers":0,"writes":0},` +
 			`"digest":"","id":"","imports":[],"kind":"table","lessons":["les:INC-212"],"names":[],"path":"","readers":[],"reads":[],"records":[],"role":"","source":"","source_digest":"","table":"public.sessions","writers":["purge.run"],"writes":[]}`,
 	}
@@ -153,6 +156,15 @@ func TestSlotsOf_EverySlotTypeHasARow(t *testing.T) {
 	}
 	if _, err := slotsFrom([]render.Slot{{Name: "s", Value: nil}}); err == nil {
 		t.Error("a nil slot value was written")
+	}
+}
+
+// TestSelf_ALineHoldsNoPath: the binary's path names the person's home
+// folder, so a line that would hold it is refused whole; the finding's Record
+// carries the command by name.
+func TestSelf_ALineHoldsNoPath(t *testing.T) {
+	if got, err := slotsFrom([]render.Slot{{Name: "s", Value: slot.Self("/Users/jo/bin/rashomon")}}); !errors.Is(err, errSlot) {
+		t.Errorf("slots %v, error %v, want errSlot", got, err)
 	}
 }
 
