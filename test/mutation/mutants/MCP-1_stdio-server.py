@@ -12,6 +12,7 @@ BAD = "TestMCP_ABadMessageIsAnsweredAndTheServerGoesOn"
 MEETS = "TestMCP_ConflictsNamesEachRuleAPlanMeets"
 UNREAD = "TestMCP_ConflictsSaysWhatItDidNotRead"
 WHO = "TestMCP_ImpactNamesWhoCallsAndImports"
+NOTREAD = "TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead"
 BEHIND = "TestMCP_ImpactSaysWhenTheIndexIsBehind"
 LINE = "TestMCP_EachCallLeavesOneExposureLine"
 NONE = "TestMCP_NoStoreAndAPauseRecordNothing"
@@ -41,6 +42,10 @@ m("MCP-1 the brief says nothing of an empty index answer", T,
 m("MCP-1 a file's own callers are listed", I,
   "return !slices.Contains(files, v.fileOf(id)) }", "return len(files) > 0 }", WHO)
 m("MCP-1 a possible caller is a certain one", I, "v.sources(syms, graph.MayCall,", "v.sources(syms, graph.Calls,", WHO)
+m("MCP-1 calls nobody read are none", I, "\tif len(sure) == 0 && len(gaps) > 0 {\n", "\tif false {\n", NOTREAD)
+m("MCP-1 the files not read for calls are not named", I, "\tfor _, gap := range gaps {\n", "\tfor _, gap := range gaps[:0] {\n", NOTREAD)
+m("MCP-1 a file read for calls is a gap", "internal/graph/engine/impactcover.go",
+  "\t\tgaps, _ := c.gaps(need{l, graph.Calls})\n", "\t\tgaps, _ := c.gaps(need{l, graph.Imports})\n", WHO)
 m("MCP-1 HEAD past the index is not said", I, "head != noCommit && head != commit {", "head == commit {", BEHIND)
 m("MCP-1 a changed file is not said", I,
   "graph.ContentDigest(now) != n.Attrs[\"digest\"]:", "graph.ContentDigest(now) == \"\":", BEHIND)

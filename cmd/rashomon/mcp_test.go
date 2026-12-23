@@ -98,6 +98,9 @@ func mcpFx(t *testing.T) string {
 	p.s.AssertEdge(graph.Edge{Src: hook, Pred: graph.Calls, Dst: foo, Rev: p.rev})
 	p.s.AssertEdge(graph.Edge{Src: hook, Pred: graph.MayCall, Dst: own, Rev: p.rev})
 	p.s.AssertEdge(graph.Edge{Src: "file:internal/hookio/h.go", Pred: graph.Imports, Dst: "unit:go:internal/graph", Rev: p.rev})
+	for _, f := range []graph.ID{"file:internal/graph/g.go", "file:internal/hookio/h.go"} {
+		p.s.AssertNode(graph.Node{ID: f, Kind: "file", Rev: p.rev, Prov: graph.Prov{Extractor: "pgraph"}})
+	}
 	if err := graph.SaveFile(p.root, p.s, graph.Header{Repo: p.rid, Rev: graph.HeaderRev{Commit: "c1"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +336,7 @@ func TestMCP_ImpactNamesWhoCallsAndImports(t *testing.T) {
 		!strings.Contains(sym, "T.Do, internal/graph/g.go:8") || !strings.Contains(sym, "HookIt, internal/hookio/h.go") {
 		t.Errorf("symbol: %v\n%s", isErr, sym)
 	}
-	if may, _ := mcpText(t, root, "autosteer_impact", map[string]any{"target": "T.Do"}); !strings.Contains(may, "called by: none in the index") ||
+	if may, _ := mcpText(t, root, "autosteer_impact", map[string]any{"target": "T.Do"}); !strings.Contains(may, "called by: none in the index") || strings.Contains(may, "not read") ||
 		!strings.Contains(may, "may be called by 1 (not certain):") {
 		t.Errorf("a possible caller:\n%s", may)
 	}
@@ -352,6 +355,20 @@ func TestMCP_ImpactNamesWhoCallsAndImports(t *testing.T) {
 	}
 	if got, isErr := mcpText(t, t.TempDir(), "autosteer_impact", map[string]any{"target": "FooBar"}); !isErr || !strings.Contains(got, "rashomon graph index") {
 		t.Errorf("no index: %v %q", isErr, got)
+	}
+}
+
+// TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead: the index reads what a
+// TypeScript file declares and not what it calls, so who calls its function
+// is not known, and the files are named. Break: answer "none in the index",
+// and the agent deletes a function that has a caller.
+func TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead(t *testing.T) {
+	_, dir := agentHome(t)
+	for _, target := range []string{"loadIndex", "src/graph/load.ts"} {
+		got, isErr := mcpText(t, dir, "autosteer_impact", map[string]any{"target": target})
+		if isErr || !strings.Contains(got, "called by: not known\n") || strings.Contains(got, "called by: none") || !strings.Contains(got, "(calls): src/") {
+			t.Errorf("%s: %v\n%s", target, isErr, got)
+		}
 	}
 }
 

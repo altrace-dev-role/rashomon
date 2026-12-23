@@ -163,6 +163,30 @@ func (c coverage) gaps(n need) ([]Gap, bool) {
 	return out, proves
 }
 
+// CallGaps is the files that can hold a call of one of ids, by the language
+// each is of, and were not read for calls: with one, a list of callers is of
+// those that were read, and an empty list is no answer. uses is what each
+// extractor states (index.Resolvers.Uses).
+func CallGaps(g *graph.Store, h graph.Header, rev graph.Rev, ids []graph.ID, uses []lang.Uses) []Gap {
+	var langs []string
+	for _, id := range ids {
+		if l := symbolLang(id); l != "" && !slices.Contains(langs, l) {
+			langs = append(langs, l)
+		}
+	}
+	slices.Sort(langs)
+	c := coverOf(g, h, rev, uses)
+	var out []Gap
+	for _, l := range langs {
+		gaps, _ := c.gaps(need{l, graph.Calls})
+		for _, gap := range gaps {
+			gap.Pred = graph.Calls
+			out = append(out, gap)
+		}
+	}
+	return out
+}
+
 // whole is the gaps of n where a reader of its language says that a use of
 // its kind rests on every file of the language, and none where none does.
 func (c coverage) whole(n need) []Gap {
