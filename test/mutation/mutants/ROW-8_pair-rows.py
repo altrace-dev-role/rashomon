@@ -26,6 +26,8 @@ NAMED = "TestROW8_APairThatCannotBeLabeledIsNamed"
 SHOWN = "TestROW8_ShownAtReadsTheLinesOfATrigger"
 CLOSES = "TestROW8_ASessionClosesAtItsEndOrAfterADayIdle"
 CMD = "TestROW8_LearnLabelWritesThePairsRows"
+STEPS = "TestROW8_APairsStepsAreTheMainAgentsTranscript"
+SEQS = "TestROW8_AStepsSeqIsTheFirstTheRecordHoldsOfItsCall"
 
 # The tally, and the word-by-word check of a version 1 row.
 m("ROW-8 a pair's row is counted as a fire", L,
@@ -155,3 +157,16 @@ m("ROW-8 a recorded end closes no session", CP,
   "\t\t\tended = max(ended, c.RecordedAtMS)\n", "\t\t\tended = 0 * max(ended, c.RecordedAtMS)\n", CMD)
 m("ROW-8 the verb appends no row of a pair", CP,
   "\tif err := l.AppendLabelV3(rows...); err != nil {\n", "\tif err := l.AppendLabelV3(); err != nil {\n", CMD)
+
+# What the verb reads a pair from: the main agent's transcript, the first
+# seq the record holds of a call, and no seq past the ones a session has.
+m("ROW-8 a session with fewer seqs than steps is read past them", P,
+  "\tfor i = min(i, len(s.Seqs)-1); i >= 0; i-- {\n", "\tfor ; i >= 0; i-- {\n", FIRST)
+m("ROW-8 a subagent's transcript is the session's", CP,
+  "d.AgentID == nil && d.TranscriptPath != \"\"", "d.TranscriptPath != \"\"", STEPS)
+m("ROW-8 a record that names no transcript is opened at no path", CP,
+  "\tif path == \"\" {\n\t\treturn nil, errNoTranscript\n", "\tif false && path == \"\" {\n\t\treturn nil, errNoTranscript\n", STEPS)
+m("ROW-8 a call's seq is its last declaration's", CP,
+  "d.ToolUseID != \"\" && declared[d.ToolUseID] == 0 {", "d.ToolUseID != \"\" {", SEQS)
+m("ROW-8 a result's seq is its last execution's", CP,
+  "x.Seq != nil && executed[x.ToolUseID] == 0 {", "x.Seq != nil {", SEQS)
