@@ -128,8 +128,13 @@ func (s *Store) ForgetTablesWith(names func(toolUseID string) []string) { s.tabl
 
 // dropTables removes from the run folder dir the tables of each call forget
 // removed (ForgetTablesWith); a name IsTreeStateFile refuses, and a missing
-// file, remove nothing.
+// file, remove nothing. The run's failed scripts go whole with any call
+// forget removed: their file names a script by its line's digest, not by its
+// call, so which entries were the call's is not known.
 func (s *Store) dropTables(dir string, doomed map[string]bool) {
+	if len(doomed) > 0 {
+		_ = os.Remove(filepath.Join(dir, FileFailedScripts))
+	}
 	if s.tableNames == nil {
 		return
 	}

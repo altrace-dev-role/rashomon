@@ -178,6 +178,43 @@ func TestGI1_DeclaredOnlyWhereTheProjectSaysSo(t *testing.T) {
 	}
 }
 
+// TestGI1_NodeTestIsRead: a CI step that runs node --test names it, word for
+// word with its arguments, and node on a script names nothing. A package.json
+// whose test script is node --test names the package manager's own command,
+// as it does for every test script: that is the line the agent runs, and a
+// gate keyed node --test would not be bound by it. Each is declared. Break:
+// drop the row, or cut it to its first word.
+func TestGI1_NodeTestIsRead(t *testing.T) {
+	const wf = ".github/workflows/ci.yml"
+	const script = `{"scripts":{"test":"node --test"}}`
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		argv  string // "" for none
+		from  string
+	}{
+		{"a CI step", map[string]string{wf: "steps:\n  - run: node --test\n"}, "node --test", wf},
+		{"a CI step with a path", map[string]string{wf: "steps:\n  - run: node --test test/pay.test.js\n"}, "node --test test/pay.test.js", wf},
+		{"a CI step over the test script", map[string]string{wf: "steps:\n  - run: node --test\n", "package.json": script}, "node --test", wf},
+		{"a test script", map[string]string{"package.json": script}, "npm test", "package.json"},
+		{"a test script under pnpm", map[string]string{"package.json": script, "pnpm-lock.yaml": ""}, "pnpm test", "package.json"},
+		{"decoy: node on a script", map[string]string{wf: "steps:\n  - run: node app.js\n"}, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := Infer(project(t, tc.files))
+			if tc.argv == "" {
+				if ok {
+					t.Errorf("Infer = %q from %s, want none", got.Argv, got.From)
+				}
+				return
+			}
+			if !ok || strings.Join(got.Argv, " ") != tc.argv || got.From != tc.from || !got.Declared {
+				t.Errorf("Infer = %+v (ok %v), want %q from %q, declared", got, ok, tc.argv, tc.from)
+			}
+		})
+	}
+}
+
 // TestGI1_CILinesReadByAClosedGrammar (GATE-INFER1, manager 01:5x): the
 // common real forms of a CI test line name the command the project runs --
 // a leading cd as its directory, quoted arguments as words, a trailing

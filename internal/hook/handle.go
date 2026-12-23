@@ -96,6 +96,9 @@ type Handler struct {
 	// labelRecovered is set when fileLabel recovered a panic. The label
 	// then reads unknown, and Close names the panic in the coverage record.
 	labelRecovered bool
+	// promptID, agentID and permissionMode are the payload's, kept for the
+	// note a push or a pull request command may carry (SteerContext).
+	promptID, agentID, permissionMode string
 }
 
 // Writer is the version of the binary writing the records, stamped on every
@@ -165,6 +168,7 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	h.withheld = len(p.SessionID) > store.MaxIDBytes
 	h.toolUseID = store.CapID(p.ToolUseID)
 	h.cwd = p.CWD
+	h.promptID, h.agentID, h.permissionMode = p.PromptID, p.AgentID, p.PermissionMode
 
 	fault.Inject(fault.PointHookParsed)
 

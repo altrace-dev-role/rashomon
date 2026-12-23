@@ -38,13 +38,15 @@ func tableVerifying(v string) map[channelKey]channelBasis {
 // mirrorVerifiedOn, so the two are checked against each other: the floors
 // live P-TRU-1 runs set (PostToolUse 2026-10-23 on 2.1.280, PostToolUseFailure
 // 2026-10-30 on 2.1.304, SessionStart at compact 2026-11-02 on 2.1.280 and
-// 2.1.316), and no exclusion. A canary run that sets a floor or excludes a
-// version changes both.
+// 2.1.316, Stop 2026-12-22 and PreToolUse 2026-12-23 on 2.1.354), and no
+// exclusion. A canary run that sets a floor or excludes a version changes
+// both.
 var probedFloors = map[channelKey]channelBasis{
 	{event: string(EventPostToolUse)}:                     {floor: "2.1.280"},
 	{event: string(EventPostToolUseFailure)}:              {floor: "2.1.304"},
 	{event: string(EventSessionStart), source: "compact"}: {floor: "2.1.280"},
 	{event: string(EventStop)}:                            {floor: "2.1.354"},
+	{event: string(EventPreToolUse)}:                      {floor: "2.1.354"},
 }
 
 // openFor is whether probedFloors verifies c on ev, written without
@@ -163,7 +165,10 @@ func TestST4_PostToolUseContextAllowedOnlyWhenTheChannelIsVerified(t *testing.T)
 		{"a Stop's continue below the table's floor", EventStop, version("2.1.279"), tableVerifying("2.1.280"), cont, ErrUnverifiedChannel},
 		{"a systemMessage alone is never gated", EventPostToolUse, Client{}, nil, Output{SystemMessage: "just a note"}, nil},
 		{"a PreToolUse decision under the zero Client", EventPreToolUse, Client{}, nil, decision, ErrUnverifiedChannel},
-		{"a PreToolUse decision on 2.1.280, never probed", EventPreToolUse, verifiedClient, nil, decision, ErrUnverifiedChannel},
+		{"a PreToolUse decision below the floor", EventPreToolUse, verifiedClient, nil, decision, ErrUnverifiedChannel},
+		{"a PreToolUse note one below its floor", EventPreToolUse, version("2.1.353"), nil, ctx, ErrUnverifiedChannel},
+		{"a PreToolUse note on its floor", EventPreToolUse, version("2.1.354"), nil, ctx, nil},
+		{"a PreToolUse systemMessage alone, on its floor", EventPreToolUse, version("2.1.354"), nil, Output{SystemMessage: "just a note"}, ErrDecisionRequired},
 		{"a PreToolUse decision where the table lists the version", EventPreToolUse, verifiedClient, tableVerifying("2.1.280"), decision, nil},
 		{"a table without the row reads gated", EventPostToolUse, verifiedClient, map[channelKey]channelBasis{}, ctx, ErrUnverifiedChannel},
 	} {
@@ -213,6 +218,7 @@ func TestTRU12_UnknownClientVersionShipsInShadow(t *testing.T) {
 		{Version: "2.1.280", Source: VersionSourceEnv, MirrorInBand: true, Subagent: true},
 		{Version: "2.1.281", Source: VersionSourceEnv, MirrorInBand: true},
 		{Version: "2.1.314", Source: VersionSourceEnv, MirrorInBand: true},
+		{Version: "2.1.354", Source: VersionSourceEnv, MirrorInBand: true},
 		{Version: "2.1.257", Source: VersionSourceEnv, MirrorInBand: true},
 		{Version: "2.1.279", Source: VersionSourceEnv, MirrorInBand: true},
 		{Version: "2.2.0", Source: VersionSourceEnv, MirrorInBand: true},
@@ -407,7 +413,7 @@ func TestVG1b_FloorAndExclusionPerEvent(t *testing.T) {
 // TestVG1c_TheCompiledTableIsTheProbedOne: mirrorVerifiedOn is probedFloors
 // exactly on every gated row, so a floor or an exclusion moves only with this
 // file; SessionStart with no source or at startup, resume, clear or a source
-// never probed, SubagentStart, PostToolBatch and PreToolUse stay closed with
+// never probed, SubagentStart and PostToolBatch stay closed with
 // no exclusion, on any version; every floor and exclusion is a version
 // ClientVersion could return, and every exclusion is at or above its floor,
 // since one below it excludes nothing.
@@ -444,7 +450,6 @@ func TestVG1c_TheCompiledTableIsTheProbedOne(t *testing.T) {
 		{event: string(EventSessionStart), source: "fork"},
 		{event: string(EventSubagentStart)},
 		{event: string(EventPostToolBatch)},
-		{event: string(EventPreToolUse)},
 	} {
 		if b := table[k]; b.floor != "" || len(b.excluded) != 0 {
 			t.Errorf("%+v: %+v, want closed with no exclusion", k, b)

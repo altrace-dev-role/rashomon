@@ -58,7 +58,7 @@ func (e *lessonEnv) declare(session, transcript, useID string) {
 		PromptID:  "prompt-1", ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"` + trigCmd + `"}`), ToolUseID: useID,
 	})
 	var stderr bytes.Buffer
-	if code := cmdHook([]string{install.Marker, e.installID}, bytes.NewReader(in), &stderr); code != exitOK {
+	if code := preEntry([]string{install.Marker, e.installID}, bytes.NewReader(in), &stderr); code != exitOK {
 		e.t.Fatalf("hook %s: exit %d, stderr %q", useID, code, stderr.String())
 	}
 }

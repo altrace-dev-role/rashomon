@@ -236,13 +236,14 @@ func noArgs(args []string, stdout io.Writer, cmd func(io.Writer) error) func() e
 // honestly is decline to claim coverage it does not have, which is what the
 // coverage record is for.
 //
-// Nothing is written to stdout on this path. Claude Code parses hook stdout as
-// control output, so anything printed there is a second way to affect a
-// decision this program has no business affecting.
+// One thing is written to stdout on this path, after the record is durable: a
+// note before a push or a pull request command (preToolSteer). Claude Code
+// parses hook stdout as control output, so the note carries context alone and
+// never a decision, and every other call prints nothing.
 //
 // checkPaused runs before anything else in the body, including openForHook:
 // see its own comment for why the order is load-bearing (Part 2, H-81).
-func cmdHook(args []string, stdin io.Reader, stderr io.Writer) int {
+func cmdHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// The WHOLE body, not just Capture and Close. The prologue -- signal
 	// watching, opening the store, reading the install id -- was outside the
 	// barrier, and a panic there exits 2, which blocks the user's tool call:
@@ -276,8 +277,8 @@ func cmdHook(args []string, stdin io.Reader, stderr io.Writer) int {
 		h := newHandler(st, hid)
 		// Group commit (REC-34): the appends below are ordered with barriers
 		// inside their locks, and Flush is the one full sync, after the last
-		// of them and outside every lock. Nothing is printed on this path, so
-		// it is also before stdout.
+		// of them and outside every lock. It is also before stdout, which
+		// preToolSteer alone writes, after its own line is durable.
 		st.DeferDurability()
 		// payload, when non-nil, is the exact *hookio.Payload claudeHostGuard
 		// already built from stdin: handing it straight to CapturePayload
@@ -298,7 +299,7 @@ func cmdHook(args []string, stdin io.Reader, stderr io.Writer) int {
 			fmt.Fprintln(stderr, flushLostLine)
 		}
 		markFired(st, sessionOf(payload), "PreToolUse")
-		return nil
+		return preToolSteer(stdout, payload, h, st, hid, captureErr)
 	})
 }
 

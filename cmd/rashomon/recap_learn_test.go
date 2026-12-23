@@ -87,7 +87,7 @@ func (e *lessonEnv) call(sessionID, promptID, toolUseID string) {
 		PromptID:  promptID, ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"ls"}`), ToolUseID: toolUseID,
 	})
 	var stderr bytes.Buffer
-	if code := cmdHook([]string{install.Marker, e.installID}, bytes.NewReader(in), &stderr); code != exitOK {
+	if code := preEntry([]string{install.Marker, e.installID}, bytes.NewReader(in), &stderr); code != exitOK {
 		e.t.Fatalf("hook %s: exit %d, stderr %q", toolUseID, code, stderr.String())
 	}
 }

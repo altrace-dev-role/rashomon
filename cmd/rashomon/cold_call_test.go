@@ -40,8 +40,8 @@ func TestColdCall(t *testing.T) {
 		entry   func([]string, io.Reader, io.Writer) int
 		payload func(testing.TB) []byte
 	}{
-		{"hook.bash_short", cmdHook, benchBashShortPre},
-		{"hook.edit_50k", cmdHook, benchEdit50kPre},
+		{"hook.bash_short", preEntry, benchBashShortPre},
+		{"hook.edit_50k", preEntry, benchEdit50kPre},
 		{"post.bash_short", postEntry, benchBashShortPost},
 		{"post.edit_314k", postEntry, benchEdit314kPost},
 	} {

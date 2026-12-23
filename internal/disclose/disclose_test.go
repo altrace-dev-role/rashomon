@@ -139,6 +139,9 @@ func TestTRU23_EveryWrittenPathIsInTheInventory(t *testing.T) {
 	if err := s.ArmBriefing(sessionID); err != nil {
 		t.Fatalf("ArmBriefing: %v", err)
 	}
+	if err := store.WriteFailedScripts(root, sessionID, []byte("[]")); err != nil {
+		t.Fatalf("WriteFailedScripts: %v", err)
+	}
 	if err := s.MarkFired(sessionID, "Stop", time.Now()); err != nil {
 		t.Fatalf("MarkFired: %v", err)
 	}
@@ -526,7 +529,11 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// foreground test or build line leaves (tree-state-* in the
 		// inventory; purge's run files and run temp prefixes, purge.go:81
 		// and :364).
-		{"store", 41},
+		// Moved 2026-12-23 (identical-retry) to 42: failedscripts.go's
+		// WriteFailedScripts CreateTemp, runs/<session>/failed-scripts.json
+		// (failedScriptFiles in the inventory; purge's run files and run
+		// temp prefixes).
+		{"store", 42},
 		// Pinned 2026-08: internal/recap/state.go's writeState, one
 		// os.WriteFile.
 		{"recap", 1},

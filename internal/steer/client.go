@@ -138,12 +138,13 @@ func mirrorVerifiedOn() map[channelKey]channelBasis {
 			// arms all passed (p-tru-1-Stop-{continue,tool,control}-20261223T044402Z.log
 			// under /tmp/rk-probe-g).
 			{event: string(EventStop)}: {floor: "2.1.354"},
+			// P-TRU-1, 2026-12-23, on 2.1.354: PreToolUse carried both halves of
+			// a note (/tmp/rk-probe-g/p-tru-1-PreToolUse-20261223T224312Z.log).
+			// A decision's reason is unprobed, and decide builds none.
+			{event: string(EventPreToolUse)}: {floor: "2.1.354"},
 			// Not probed; closed until test/live/p-tru-1.sh runs on them (:2019).
 			{event: string(EventPostToolBatch)}: {},
 			{event: string(EventSubagentStart)}: {},
-			// permissionDecisionReason (G3); nonce A only, since the row has no
-			// additionalContext slot for nonce B; not probed.
-			{event: string(EventPreToolUse)}: {},
 		}
 		closeRefused(mirrorVerifiedOnOnce.v)
 	})

@@ -670,7 +670,7 @@ func runSegmentFiles() []FileRule {
 			RemovedBy:  "the steer step; size-cap eviction; purge",
 			Owner:      "store",
 		},
-	}, append(treeStateFiles(runSegment), append(noticeFiles(runSegment), specNoneFiles(runSegment)...)...)...)
+	}, slices.Concat(treeStateFiles(runSegment), noticeFiles(runSegment), specNoneFiles(runSegment), failedScriptFiles(runSegment))...)
 }
 
 // indexFiles is the inventory's rows for the project index the Stop hook's

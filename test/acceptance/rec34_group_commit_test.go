@@ -70,10 +70,10 @@ func (e *env) runFiles(sessionID string) (records, coverage, spill int) {
 // the paused path are the contrast: they never defer, and keep a full sync
 // per append. Observed through the rashomonfault sync recorder (REC-34).
 //
-// "Before stdout" holds vacuously on this base: neither hook nor post writes
-// to stdout at all (cmdHook and cmdPost are not even handed it), so the
-// assertion here is that stdout stays empty. The STEER output PR, which makes
-// post print, has to prove the order again against a process that prints.
+// "Before stdout" holds vacuously for these calls: hook and post print only a
+// steer note, and none of these raises one, so the assertion here is that
+// stdout stays empty. A step that prints has to prove the order against a
+// process that prints.
 func TestREC34_GroupCommitFlushesBeforeExit(t *testing.T) {
 	e := newEnv(t)
 	e.watched(testSession)

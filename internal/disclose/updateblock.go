@@ -150,6 +150,8 @@ var updateEntries = []UpdateEntry{
 	{Kind: KindFile, Key: "runs/<session>/notice-no-start", First: 21, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
 	{Kind: KindFile, Key: "runs/<session>/notice-outside-*", First: 11, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
 	{Kind: KindFile, Key: "learn/*/.lock", First: 21, Class: UpdateOwnState, Cite: "ruling 56's class: an empty file kept for the lock a learn command takes on it, holding nothing; as the temporary files of a learn write, it is there for the write and says nothing of a session"},
+	{Kind: KindFile, Key: "runs/<session>/failed-scripts.json", First: 21, Class: UpdateOwnState, Cite: "no ruling yet and no screen words: screen 21 names no script of a command, so only the inventory's row says this file holds one; the next screen's words are owed"},
+	{Kind: KindFile, Key: "runs/<session>/.failed-scripts-*", First: 21, Class: UpdateOwnState, Cite: "the failed scripts' temporary file, as the row above"},
 }
 
 // UpdateEntries is a copy of the update block's table, in its order.

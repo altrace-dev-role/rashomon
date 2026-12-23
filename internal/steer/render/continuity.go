@@ -9,7 +9,7 @@ import (
 
 // The continuity briefing's bindings (COMPACT-SLOT1; tech 4.2.4 :1255,
 // STR-46): at SessionStart after a compaction, the person's standing words
-// from before it, newest first, one quote a line, five lines at most under
+// from before it, newest first, one quote a line, eight lines at most under
 // the header (maxBriefingLines). Earlier counts the quotes the lines had no
 // room for and Withheld the words the line law refused, so the header says
 // what the lines leave out. One binding per line count keeps every line feed
@@ -50,6 +50,39 @@ type (
 		Said4    slot.Said  `slot:"said4"`
 		Said5    slot.Said  `slot:"said5"`
 	}
+	ContinuitySaid6Binding struct {
+		Earlier  slot.Count `slot:"earlier"`
+		Withheld slot.Count `slot:"withheld"`
+		Said1    slot.Said  `slot:"said1"`
+		Said2    slot.Said  `slot:"said2"`
+		Said3    slot.Said  `slot:"said3"`
+		Said4    slot.Said  `slot:"said4"`
+		Said5    slot.Said  `slot:"said5"`
+		Said6    slot.Said  `slot:"said6"`
+	}
+	ContinuitySaid7Binding struct {
+		Earlier  slot.Count `slot:"earlier"`
+		Withheld slot.Count `slot:"withheld"`
+		Said1    slot.Said  `slot:"said1"`
+		Said2    slot.Said  `slot:"said2"`
+		Said3    slot.Said  `slot:"said3"`
+		Said4    slot.Said  `slot:"said4"`
+		Said5    slot.Said  `slot:"said5"`
+		Said6    slot.Said  `slot:"said6"`
+		Said7    slot.Said  `slot:"said7"`
+	}
+	ContinuitySaid8Binding struct {
+		Earlier  slot.Count `slot:"earlier"`
+		Withheld slot.Count `slot:"withheld"`
+		Said1    slot.Said  `slot:"said1"`
+		Said2    slot.Said  `slot:"said2"`
+		Said3    slot.Said  `slot:"said3"`
+		Said4    slot.Said  `slot:"said4"`
+		Said5    slot.Said  `slot:"said5"`
+		Said6    slot.Said  `slot:"said6"`
+		Said7    slot.Said  `slot:"said7"`
+		Said8    slot.Said  `slot:"said8"`
+	}
 )
 
 // continuityHead is the briefing's header line: where the words come from,
@@ -79,6 +112,18 @@ func templatesContinuity() map[templateKey]template {
 		{pattern.ContinuityBriefing, reflect.TypeOf(ContinuitySaid5Binding{})}: {
 			id:     "continuity-briefing-said-5/v1",
 			format: continuityHead + "\n{said1}\n{said2}\n{said3}\n{said4}\n{said5}",
+		},
+		{pattern.ContinuityBriefing, reflect.TypeOf(ContinuitySaid6Binding{})}: {
+			id:     "continuity-briefing-said-6/v1",
+			format: continuityHead + "\n{said1}\n{said2}\n{said3}\n{said4}\n{said5}\n{said6}",
+		},
+		{pattern.ContinuityBriefing, reflect.TypeOf(ContinuitySaid7Binding{})}: {
+			id:     "continuity-briefing-said-7/v1",
+			format: continuityHead + "\n{said1}\n{said2}\n{said3}\n{said4}\n{said5}\n{said6}\n{said7}",
+		},
+		{pattern.ContinuityBriefing, reflect.TypeOf(ContinuitySaid8Binding{})}: {
+			id:     "continuity-briefing-said-8/v1",
+			format: continuityHead + "\n{said1}\n{said2}\n{said3}\n{said4}\n{said5}\n{said6}\n{said7}\n{said8}",
 		},
 	}
 }

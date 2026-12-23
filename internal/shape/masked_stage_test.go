@@ -81,11 +81,12 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // failing summary unless its line only shows text (ShowsText), and moves
 // gateout's table pin (jest's failSig) and the flag-table pin (ctest's
 // --print-labels). Thirty-two names pest, php artisan test and swift test, and
-// moves the runner-list pin, the flag-table pin and gateout's. The name keeps
+// moves the runner-list pin, the flag-table pin and gateout's. Thirty-three
+// names node --test, and moves the runner-list pin alone. The name keeps
 // fourteen: the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 32 {
-		t.Errorf("RulesVersion = %d, want 32 (pest, php artisan test and swift test are test runs, read by rows of their own)", RulesVersion)
+	if RulesVersion != 33 {
+		t.Errorf("RulesVersion = %d, want 33 (node --test is a test run)", RulesVersion)
 	}
 	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
 		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",

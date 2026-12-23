@@ -131,13 +131,13 @@ func TestOutput_Marshal_StopContinueIsAdditionalContextOnStop(t *testing.T) {
 // the code's own table, so the two are checked against each other.
 type stdoutRow struct {
 	context      bool // the AdditionalContext field
-	decision     bool // permissionDecision with its reason, required for any output
+	decision     bool // permissionDecision with its reason, never beside context; a systemMessage alone is refused
 	stopContinue bool // additionalContext built from StopContinue
 	gated        bool // context, decision or continue prints only for a verified client
 }
 
 var wantStdout = map[Event]stdoutRow{
-	"PreToolUse":         {decision: true, gated: true},
+	"PreToolUse":         {context: true, decision: true, gated: true},
 	"PostToolUse":        {context: true, gated: true},
 	"PostToolUseFailure": {context: true, gated: true},
 	"PostToolBatch":      {context: true, gated: true},

@@ -31,9 +31,10 @@ const MaxMessageBytes = 1200
 // "briefing 1,600").
 const MaxBriefingMessageBytes = 1600
 
-// maxBriefingLines is a briefing's header and at most five lines (archive
-// 40.4.3: "then at most 5 lines").
-const maxBriefingLines = 6
+// maxBriefingLines is a briefing's header and at most eight lines, raised
+// from archive 40.4.3's five with the continuity briefing's quotes
+// (directive.MaxLines); the byte cap is unchanged.
+const maxBriefingLines = 9
 
 // Mirror validates modelText and wraps it for user-facing display, byte
 // for byte, or returns the error that kept it from wrapping unchecked

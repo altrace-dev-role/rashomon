@@ -79,7 +79,7 @@ var commands = [][]string{
 	{"go", "test"},
 	{"pytest"}, {"python", "-m", "pytest"}, {"python3", "-m", "pytest"},
 	{"npm", "test"}, {"npm", "run", "test"}, {"yarn", "test"}, {"pnpm", "test"},
-	{"jest"}, {"npx", "jest"}, {"vitest"}, {"npx", "vitest"},
+	{"jest"}, {"npx", "jest"}, {"vitest"}, {"npx", "vitest"}, {"node", "--test"},
 	{"mvn", "test"}, {"./mvnw", "test"}, {"gradle", "test"}, {"./gradlew", "test"},
 	{"ctest"}, {"make", "test"},
 	{"dotnet", "test"},

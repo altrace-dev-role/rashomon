@@ -127,7 +127,7 @@ func TestROOT1_QuotableIsTheIntentThenTheDirectives(t *testing.T) {
 
 // TestROOT1_TheBriefingSaysTheIntentLastAndNeverDropsIt: the intent stated
 // before the compaction is the briefing's last line, under the newest
-// directives, since it is the oldest words; the lines dropped to fit the five
+// directives, since it is the oldest words; the lines dropped to fit the eight
 // and the byte cap are never it; alone it is a briefing. One stated after the
 // compaction is not said. One the line law refuses is counted withheld. A
 // directive typed in the intent's own words has no line of its own, and a
@@ -137,24 +137,26 @@ func TestROOT1_QuotableIsTheIntentThenTheDirectives(t *testing.T) {
 func TestROOT1_TheBriefingSaysTheIntentLastAndNeverDropsIt(t *testing.T) {
 	intent := Directive{Kind: KindIntent, Said: rootAsk, Line: 1}
 	b := Boundary{UUID: "b", Line: 100}
-	seven := []Directive{intent}
-	for i, n := range []string{"one", "two", "three", "four", "five", "six", "seven"} {
-		seven = append(seven, Directive{Kind: KindDirective, Said: "standing directive " + n, Line: i + 2})
+	ten := []Directive{intent}
+	for i, n := range []string{"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"} {
+		ten = append(ten, Directive{Kind: KindDirective, Said: "standing directive " + n, Line: i + 2})
 	}
-	f, ok := Briefing(seven, b, testDigest, 1)
-	want := head(3, 0) + "\n'standing directive seven'\n'standing directive six'\n'standing directive five'\n" +
+	f, ok := Briefing(ten, b, testDigest, 1)
+	want := head(3, 0) + "\n'standing directive ten'\n'standing directive nine'\n'standing directive eight'\n" +
+		"'standing directive seven'\n'standing directive six'\n'standing directive five'\n" +
 		"'standing directive four'\n'" + rootAsk + "'"
 	if !ok || f.Message.Text() != want {
-		t.Errorf("an intent under seven directives reads\n%s\nwant\n%s", f.Message.Text(), want)
+		t.Errorf("an intent under ten directives reads\n%s\nwant\n%s", f.Message.Text(), want)
 	}
-	rec := head(3, 0) + "\na quote of 24 bytes\na quote of 22 bytes\na quote of 23 bytes\na quote of 23 bytes" +
+	rec := head(3, 0) + "\na quote of 22 bytes\na quote of 23 bytes\na quote of 24 bytes\na quote of 24 bytes" +
+		"\na quote of 22 bytes\na quote of 23 bytes\na quote of 23 bytes" +
 		fmt.Sprintf("\na quote of %d bytes", len(rootAsk))
 	if ok && f.Record.Text() != rec {
 		t.Errorf("its record reads\n%s\nwant\n%s", f.Record.Text(), rec)
 	}
 	for _, s := range f.Record.Slots() {
-		if v, isSaid := s.Value.(slot.Said); isSaid && s.Name == "said5" && (!v.Keyed() || v.Digest() != testDigest(rootAsk)) {
-			t.Errorf("record slot said5 holds %+v; want the intent's keyed digest", v)
+		if v, isSaid := s.Value.(slot.Said); isSaid && s.Name == "said8" && (!v.Keyed() || v.Digest() != testDigest(rootAsk)) {
+			t.Errorf("record slot said8 holds %+v; want the intent's keyed digest", v)
 		}
 	}
 

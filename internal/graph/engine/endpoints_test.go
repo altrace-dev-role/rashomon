@@ -34,6 +34,11 @@ func TestEndpoints_Order(t *testing.T) {
 		{"every mark, in the order given",
 			[]slot.Ident{"Test/a.run", "tests/b.run", "x/test/c.run", "x/tests/d.run", "e_test.x", "f.test.x", "g_spec.x", "h.spec.x", "latest/z.run", "b.run", "a.run"},
 			[]slot.Ident{"latest/z.run", "b.run", "a.run", "Test/a.run", "tests/b.run", "x/test/c.run", "x/tests/d.run", "e_test.x", "f.test.x", "g_spec.x", "h.spec.x"}},
+		{"every dotted mark, in the order given",
+			[]slot.Ident{"test.pay.run", "Tests.pay.run", "app.test_pay.run", "app.tests.pay.run", notify("tests.pay.run"),
+				"latest.pay.run", "app.contests.run", "app.latest_pay.run", "app.testing.run"},
+			[]slot.Ident{"latest.pay.run", "app.contests.run", "app.latest_pay.run", "app.testing.run",
+				notify("tests.pay.run"), "test.pay.run", "Tests.pay.run", "app.test_pay.run", "app.tests.pay.run"}},
 	} {
 		in := slices.Clone(c.ids)
 		if got := orderEndpoints(in); !slices.Equal(got, c.out) {

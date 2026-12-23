@@ -434,7 +434,7 @@ func BenchmarkRunHook(b *testing.B) {
 		name    string
 		payload func(testing.TB) []byte
 	}{{"bash_short", benchBashShortPre}, {"edit_50k", benchEdit50kPre}} {
-		b.Run(c.name, func(b *testing.B) { benchToolCalls(b, cmdHook, c.payload(b), true) })
+		b.Run(c.name, func(b *testing.B) { benchToolCalls(b, preEntry, c.payload(b), true) })
 	}
 }
 
@@ -470,7 +470,13 @@ func BenchmarkRunPost(b *testing.B) {
 	b.Run("conflict_check", func(b *testing.B) { benchConflictPost(b, true) })
 }
 
-// postEntry is cmdPost with its stdout discarded, in the entry shape cmdHook
+// preEntry is cmdHook with its stdout discarded: what it prints is a git push
+// or gh pr create note's, which the callers of this one do not read.
+func preEntry(args []string, stdin io.Reader, stderr io.Writer) int {
+	return cmdHook(args, stdin, io.Discard, stderr)
+}
+
+// postEntry is cmdPost with its stdout discarded, in the entry shape preEntry
 // has: what the post prints is the steer step's, which these measures do not
 // read. Both calls run the rules step's spec discovery, from a cwd two
 // levels under a .git root with no spec, and stop there: neither names a

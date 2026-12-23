@@ -345,7 +345,7 @@ func (p *Post) judge(env SteerEnv) (steer.Context, verify.SteerView, bool) {
 	// is not read (STALE-NOINDEX1). A lost arm reads no run either way, and
 	// still goes on to the call's rules.
 	tookIndexless := indexless && p.st.TakeStaleArm(p.sessionID)
-	readRun := stepped || tookIndexless && specFileAt(p.cwd, key, env.ProjectDir, env.ManagedDir)
+	readRun := stepped || p.failedBash() || tookIndexless && specFileAt(p.cwd, key, env.ProjectDir, env.ManagedDir)
 	if p.landedStore {
 		p.st.ClearNoSpec(p.sessionID)
 	}
@@ -383,8 +383,16 @@ func (p *Post) judge(env SteerEnv) (steer.Context, verify.SteerView, bool) {
 	// call's own Project, which may be another repository's (PROJECT-RESOLVE1).
 	view := verify.SteerAt(run, idx, p.sp, p.st.Key(), key, pt, env.Now, p.event, p.toolUseID)
 	view.Findings = append(view.Findings, rules.Findings...)
+	if f, ok := p.retry(run); ok {
+		view.Findings = append(view.Findings, f)
+	}
 	view.Dropped += rules.Dropped
 	view.Hits, view.AfterHits, view.ThenChecks = rules.Hits, rules.AfterHits, rules.ThenChecks
+	if !stepped && p.failedBash() && len(view.Findings) == 0 && len(view.Hits) == 0 && len(view.AfterHits) == 0 {
+		// A failed line read only for a retry, which raised nothing: no Route
+		// and no sync, as before that read.
+		return steer.Context{}, verify.SteerView{ThenChecks: view.ThenChecks}, false
+	}
 	return p.contextOf(env, view), view, true
 }
 

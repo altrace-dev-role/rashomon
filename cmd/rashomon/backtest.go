@@ -23,7 +23,8 @@ const backtestUsage = `  rashomon backtest --sensor ID  replay this project's tr
                                beside the live steer log's; the store is
                                only read. ID is a pattern a replay can
                                fire: regression-location, platform-rule,
-                               integrity, ordering-rule or masked-status
+                               integrity, identical-retry, ordering-rule
+                               or masked-status
 
 `
 

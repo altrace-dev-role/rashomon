@@ -127,8 +127,9 @@ func rh7cProject(t *testing.T, doc string) (st *store.Store, project, dir string
 // backtest --sensor ID` as a person runs it: a forced push under a
 // forbid_command rule (platform-rule), an edit under a protect_path rule
 // (integrity), a push with no go test before it under an order rule
-// (ordering-rule), and a piped pytest whose output holds no summary after a
-// green and a write (masked-status). The fifth fixture is the pattern a
+// (ordering-rule), a piped pytest whose output holds no summary after a
+// green and a write (masked-status), and one command line that failed twice
+// (identical-retry). The last fixture is the pattern a
 // backtest refuses (TestRH7b_): a declared required gate, green, then an
 // edit, which fires stale-evidence live under a trusted spec (internal/hook
 // TestDG2d_), replayed: the replay judges the gate and the write, so the red
@@ -155,6 +156,13 @@ func TestRH7c_ReplayFixtures(t *testing.T) {
 				rh7cBash("toolu_g", "pytest -q", "3 passed in 0.12s\n"),
 				rh7cEdit("toolu_e", filepath.Join(project, "a.py")),
 				rh7cBash("toolu_m", "pytest -q | tail -5", "collecting ...\n"),
+			}
+		}},
+		{pattern.IdenticalRetry, "", func(project string) []rh7cCall {
+			return []rh7cCall{
+				rh7cRed("toolu_f1", "checkapi --strict"),
+				rh7cEdit("toolu_e", filepath.Join(project, "a.txt")),
+				rh7cRed("toolu_f2", "checkapi --strict"),
 			}
 		}},
 	} {

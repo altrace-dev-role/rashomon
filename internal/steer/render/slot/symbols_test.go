@@ -82,3 +82,31 @@ func TestPW1b3_SymbolFactsKeepLongNames(t *testing.T) {
 		}
 	}
 }
+
+// TestPW1b3_SymbolFactsKeepShortReceivers: a method whose receiver is one to
+// four letters (T, DB) is given where its own name reads as words, though the
+// receiver does not; the receiver excuses nothing else: a token stays refused
+// behind it, the deny list is still read first, and a receiver with a digit,
+// or of five letters in one case, is no short one. Break: pass over any
+// receiver, or let a short one excuse the method.
+func TestPW1b3_SymbolFactsKeepShortReceivers(t *testing.T) {
+	check := func(name string) error {
+		return NewSymbolFacts([]SymbolFact{{Name: name, Dir: "a"}}, 0).Validate()
+	}
+	if name := "T.MarkFlagsRequiredTogether"; !highEntropy(name) {
+		t.Errorf("the premise: highEntropy(%q) = false", name)
+	}
+	for _, name := range []string{"T.MarkFlagsRequiredTogether", "DB.ValidateRequiredConnectionFlags", "db.MarkFlagsRequiredTogether", "HTTP.MarkFlagsRequiredTogether"} {
+		if err := check(name); err != nil {
+			t.Errorf("%s: %v, want it kept", name, err)
+		}
+	}
+	for _, name := range []string{
+		"AKIAIOSFODNN7EXAMPLEZQ", "T.AKIAIOSFODNN7EXAMPLEZQ", "T.aB3dE5fG7hJ9kL1mN3pQ5r", "a1.aB3dE5fG7hJ9kL1mN3pQ5r",
+		"a1.MarkFlagsRequiredTogether", "HTTPS.MarkFlagsRequiredTogether",
+	} {
+		if err := check(name); !errors.Is(err, ErrSecretShaped) {
+			t.Errorf("%s: %v, want ErrSecretShaped", name, err)
+		}
+	}
+}

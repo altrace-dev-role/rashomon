@@ -69,7 +69,7 @@ m("PHP-1 pest is no test run", RN, '\t{"pest"}, {"php", "artisan", "test"}', '\t
 m("PHP-1 any artisan command is a test run", RN, '{"php", "artisan", "test"}', '{"php", "artisan"}', NR + "|TestTestRunnerIsRecognised")
 m("PHP-1 pest's lists run the tests", V, '\t"pest":    {"--list-*", ', '\t"pest":    {', NR)
 m("PHP-1 artisan's lists run the tests", V, '\t"php":     {"--list-*", ', '\t"php":     {', NR)
-m("PHP-1 swift's lists run the tests", V, '\t"swift": {"list", "last", "-l", "--list-tests", ', '\t"swift": {"last", ', NR)
+m("PHP-1 swift's lists run the tests", V, '\t"swift":   {"list", "last", "-l", "--list-tests", ', '\t"swift":   {"last", ', NR)
 m("PHP-1 pest's filter changes no verdict", F, 'words: []string{"--bail", "--compact", ', 'words: []string{"--filter=adds|x", "--bail", "--compact", ', OF)
 m("PHP-1 artisan's filter changes no verdict", F, 'words: []string{"--compact", "--profile", "--ansi"', 'words: []string{"--filter=adds|x", "--compact", "--profile", "--ansi"', OF)
 m("PHP-1 pest has no flags that change no verdict", F, '\t{row: testRowPest,\n\t\twords: []string{"--bail", "--compact", ', '\t{row: testRowPest,\n\t\twords: []string{"--bail", ', OF)

@@ -80,23 +80,93 @@ func TestCSL1_TheBriefingQuotesWhatTheLastCompactionRemoved(t *testing.T) {
 	}
 }
 
-// TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest: five lines at
-// most, the newest five, the rest counted as earlier; a briefing over its
+// TestCSL1_SixInvariantsAndTheOpeningIntentAllRender: a session that states
+// six standing invariants after its opening intent, and is compacted, has all
+// seven quoted, the invariants newest first and the intent last, with nothing
+// counted as earlier; and the record holds the seven as seven keyed digests.
+// Break: cap the quotes under seven, or give a line count no template.
+func TestCSL1_SixInvariantsAndTheOpeningIntentAllRender(t *testing.T) {
+	intent := Directive{Kind: KindIntent, Said: "build the billing export and keep the ledger exact", Line: 1}
+	invariants := []string{
+		"never store an amount as a float",
+		"always write the audit row before the payment row",
+		"keep every timestamp in UTC",
+		"do not touch the legacy importer",
+		"run the ledger tests before every commit",
+		"no new dependency without my word",
+	}
+	ds := []Directive{intent}
+	want, rec := "", ""
+	for i, said := range invariants {
+		ds = append(ds, Directive{Kind: KindDirective, Said: said, Line: 10 * (i + 1)})
+		want = "\n'" + said + "'" + want
+		rec = fmt.Sprintf("\na quote of %d bytes", len(said)) + rec
+	}
+	want = head(0, 0) + want + "\n'" + intent.Said + "'"
+	rec = head(0, 0) + rec + fmt.Sprintf("\na quote of %d bytes", len(intent.Said))
+	f, ok := Briefing(ds, Boundary{UUID: "b-5", Line: 100}, testDigest, 1)
+	if !ok || f.Message.Text() != want {
+		t.Fatalf("six invariants and an intent read\n%s\nwant\n%s", f.Message.Text(), want)
+	}
+	if f.Record.Text() != rec {
+		t.Errorf("the record reads\n%s\nwant\n%s", f.Record.Text(), rec)
+	}
+	digests := map[string]bool{}
+	for _, s := range f.Record.Slots() {
+		if v, isSaid := s.Value.(slot.Said); isSaid && v.Keyed() {
+			digests[v.Digest()] = true
+		}
+	}
+	for _, d := range ds {
+		if !digests[testDigest(d.Said)] {
+			t.Errorf("the record holds no digest of %q", d.Said)
+		}
+	}
+}
+
+// TestCSL1_EveryLineCountHasItsTemplate: each count of quotes from one to
+// MaxLines renders that many lines under the header, in order and with none
+// counted as earlier, and one more than MaxLines counts one. Break: bind a
+// quote to another's slot, or leave a count without a template, so that the
+// briefing falls back to fewer lines.
+func TestCSL1_EveryLineCountHasItsTemplate(t *testing.T) {
+	if MaxLines != 8 {
+		t.Fatalf("MaxLines = %d, want 8", MaxLines)
+	}
+	for n := 1; n <= MaxLines+1; n++ {
+		var ds []Directive
+		for i := 1; i <= n; i++ {
+			ds = append(ds, Directive{Kind: KindDirective, Said: fmt.Sprintf("standing directive %d", i), Line: i})
+		}
+		want := head(max(0, n-MaxLines), 0)
+		for i := n; i > max(0, n-MaxLines); i-- {
+			want += fmt.Sprintf("\n'standing directive %d'", i)
+		}
+		f, ok := Briefing(ds, Boundary{UUID: "b", Line: 100}, testDigest, 1)
+		if !ok || f.Message.Text() != want {
+			t.Errorf("%d directives read\n%s\nwant\n%s", n, f.Message.Text(), want)
+		}
+	}
+}
+
+// TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest: eight lines at
+// most, the newest eight, the rest counted as earlier; a briefing over its
 // byte cap drops its oldest lines whole, never cuts a quote; words the line
 // law refuses are counted as withheld, and a correction whose restated words
 // it refuses stands alone. Break: keep the oldest, cut a quote to fit, or
 // drop a refused quote without counting it, and this fails.
 func TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest(t *testing.T) {
-	names := []string{"one", "two", "three", "four", "five", "six", "seven"}
-	var seven []Directive
+	names := []string{"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+	var ten []Directive
 	for i, n := range names {
-		seven = append(seven, Directive{Kind: KindDirective, Said: "standing directive " + n, Line: i + 1})
+		ten = append(ten, Directive{Kind: KindDirective, Said: "standing directive " + n, Line: i + 1})
 	}
-	f, ok := Briefing(seven, Boundary{UUID: "b", Line: 100}, testDigest, 1)
-	want := head(2, 0) + "\n'standing directive seven'\n'standing directive six'\n'standing directive five'\n" +
+	f, ok := Briefing(ten, Boundary{UUID: "b", Line: 100}, testDigest, 1)
+	want := head(2, 0) + "\n'standing directive ten'\n'standing directive nine'\n'standing directive eight'\n" +
+		"'standing directive seven'\n'standing directive six'\n'standing directive five'\n" +
 		"'standing directive four'\n'standing directive three'"
 	if !ok || f.Message.Text() != want {
-		t.Errorf("seven directives read\n%s\nwant\n%s", f.Message.Text(), want)
+		t.Errorf("ten directives read\n%s\nwant\n%s", f.Message.Text(), want)
 	}
 
 	var long []Directive

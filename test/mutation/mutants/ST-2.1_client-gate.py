@@ -28,8 +28,12 @@ m("ST-2.1 PostToolUseFailure given PostToolUse's floor without its own probe", C
 m("ST-2.1 Stop's floor dropped", C,
   '\t\t\t{event: string(EventStop)}: {floor: "2.1.354"},\n', '\t\t\t{event: string(EventStop)}: {},\n',
   "TestVG1c_|TestStopContinue_TheStopChannelOpensAtTheProbedFloor")
-m("ST-2.1 PreToolUse given a floor without a probe", C,
-  '\t{event: string(EventPreToolUse)}: {},\n', '\t{event: string(EventPreToolUse)}: {floor: "2.1.280"},\n', "TestST4_")
+m("ST-2.1 PreToolUse's floor dropped", C,
+  '\t\t\t{event: string(EventPreToolUse)}: {floor: "2.1.354"},\n', '\t\t\t{event: string(EventPreToolUse)}: {},\n',
+  "TestVG1c_|TestST_PreToolUseDeliversANoteAtItsFloor")
+m("ST-2.1 PreToolUse given PostToolUse's floor without its own probe", C,
+  '\t\t\t{event: string(EventPreToolUse)}: {floor: "2.1.354"},\n',
+  '\t\t\t{event: string(EventPreToolUse)}: {floor: "2.1.280"},\n', "TestST4_")
 # SessionStart's rows are per source (COMPACT-SLOT1): resume's probe failed
 # the user's half on 2.1.280 and 2.1.316, so a floor there has no probe.
 m("ST-2.1 SessionStart at resume given a floor without a passing probe", C,

@@ -101,13 +101,13 @@ func TestFD2a_NoSecondGoroutineOnTheCallPath(t *testing.T) {
 		setup func(k int)
 		run   func(k int)
 	}{
-		{"PreToolUse bash_short", nil, func(k int) { call("pre", cmdHook, hookIn.next(k)) }},
-		{"PostToolUse bash_short", func(k int) { call("pre", cmdHook, hookIn.next(10+k)) },
+		{"PreToolUse bash_short", nil, func(k int) { call("pre", preEntry, hookIn.next(k)) }},
+		{"PostToolUse bash_short", func(k int) { call("pre", preEntry, hookIn.next(10+k)) },
 			func(k int) { call("post", postEntry, postIn.next(10+k)) }},
-		{"PostToolUseFailure go test", func(k int) { call("failure pre", cmdHook, failurePre.next(20+k)) },
+		{"PostToolUseFailure go test", func(k int) { call("failure pre", preEntry, failurePre.next(20+k)) },
 			func(k int) { call("failure", postEntry, failure.next(20+k)) }},
 		{"store write, pre and post", nil, func(k int) {
-			call("store pre", cmdHook, storePre.next(30+k))
+			call("store pre", preEntry, storePre.next(30+k))
 			out.Reset()
 			call("store post", post, storePost.next(30+k))
 		}},
@@ -160,7 +160,7 @@ func TestFD2c_InputIsCappedBeforeParse(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		entry func([]string, io.Reader, io.Writer) int
-	}{{"PreToolUse", cmdHook}, {"PostToolUse", postEntry}} {
+	}{{"PreToolUse", preEntry}, {"PostToolUse", postEntry}} {
 		r := &repeatReader{prefix: `{"session_id":"`, c: 'a', n: -1}
 		var stderr bytes.Buffer
 		if code := c.entry(args, r, &stderr); code != exitOK {

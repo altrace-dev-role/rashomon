@@ -327,16 +327,39 @@ func identifierShaped(s string) bool {
 	return upper && 5*lower >= 3*len(s)
 }
 
+// maxReceiver is the longest receiver shortReceiver passes over.
+const maxReceiver = 4
+
+// shortReceiver reports a method's receiver of one to maxReceiver ASCII
+// letters: T, DB, HTTP. It is too short to hold a token, and too short, or in
+// one case, to read as camelCase words.
+func shortReceiver(s string) bool {
+	if len(s) == 0 || len(s) > maxReceiver {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isLetter(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // symbolHighEntropy is the entropy test for a declared symbol's name (F, T
 // or T.M): highEntropy, but a name whose every dotted part reads as
 // camelCase words (identifierShaped) is a name, not a token. highEntropy
 // has no such exemption for a whole run, and refuses an ordinary long name
-// such as MarkFlagsRequiredTogether.
+// such as MarkFlagsRequiredTogether. A method's receiver too short to read as
+// words (T, DB: shortReceiver) is passed over, and the method alone decides.
 func symbolHighEntropy(name string) bool {
 	if len(name) < entropyMinRun {
 		return false
 	}
-	for _, part := range strings.Split(name, ".") {
+	parts := strings.Split(name, ".")
+	if len(parts) == 2 && shortReceiver(parts[0]) {
+		parts = parts[1:]
+	}
+	for _, part := range parts {
 		if !identifierShaped(part) {
 			return highEntropy(name)
 		}

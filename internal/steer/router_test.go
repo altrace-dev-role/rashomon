@@ -355,16 +355,79 @@ func TestST_ArmOffLogsAndPrintsNothing(t *testing.T) {
 	}
 }
 
-// TestST_PreToolUsePrintsNothing: PreToolUse's systemMessage needs a
-// Decision, and v0 issues none, so every finding is no_channel.
-func TestST_PreToolUsePrintsNothing(t *testing.T) {
+// preToolContext is routerContext at PreToolUse on version v.
+func preToolContext(t *testing.T, v string) *Context {
+	t.Helper()
 	ctx := routerContext(t)
 	ctx.Event = EventPreToolUse
+	ctx.Client.Version = v
+	return ctx
+}
+
+// TestST_PreToolUsePrintsNothingBelowItsFloor: on 2.1.280, below the floor
+// P-TRU-1 set for PreToolUse, a note is shadowed unverified_channel and a
+// flag is no_channel, since the event prints no systemMessage alone. The
+// once-per-session channel notice is a systemMessage alone, so it does not
+// print here, and its marker is given back for a later event.
+func TestST_PreToolUsePrintsNothingBelowItsFloor(t *testing.T) {
+	ctx := preToolContext(t, "2.1.280")
 	if out := Route(ctx, []Finding{regressionNote(t, "go test", 5, "a", LevelNudge), regressionNote(t, "go vet", 6, "f", LevelFlag)}); out != (Output{}) {
-		t.Errorf("PreToolUse printed %+v", out)
+		t.Errorf("PreToolUse below its floor printed %+v", out)
 	}
-	for _, l := range lastLines(t, ctx, 2) {
-		wantLine(t, l, LineStateSuppressed, SuppressedByNoChannel, DeliveryShadow)
+	lines := lastLines(t, ctx, 2)
+	wantLine(t, lines[0], LineStateSuppressed, SuppressedByUnverifiedChannel, DeliveryShadow)
+	wantLine(t, lines[1], LineStateSuppressed, SuppressedByNoChannel, DeliveryShadow)
+	if ctx.Store.NoticeTaken(ctx.SessionID, store.FileNoticeChannel) {
+		t.Error("the channel notice's marker is taken at an event that cannot print it")
+	}
+}
+
+// TestST_PreToolUseDeliversANoteAtItsFloor: at 2.1.354 a note goes to the
+// agent as additionalContext with its mirror as the systemMessage, and no
+// decision is made of it.
+func TestST_PreToolUseDeliversANoteAtItsFloor(t *testing.T) {
+	ctx := preToolContext(t, "2.1.354")
+	f := regressionNote(t, "go test", 5, "a", LevelNudge)
+	out := Route(ctx, []Finding{f})
+	mirror, err := render.Mirror(f.Message.Text())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != (Output{AdditionalContext: f.Message.Text(), SystemMessage: mirror}) {
+		t.Errorf("Output = %+v, want the note and its mirror alone", out)
+	}
+	if b, err := out.MarshalFor(string(EventPreToolUse), ctx.Client); err != nil || len(b) == 0 {
+		t.Errorf("MarshalFor = (%s, %v), want the note printed", b, err)
+	}
+	wantLine(t, lastLines(t, ctx, 1)[0], LineStateDelivered, "", DeliveryDelivered)
+}
+
+// TestST_PreToolUseNeverSoftensADecision: a deny or ask finding with no
+// project stop setting is not turned into a note, and neither is a flag,
+// whether the finding is one or the consent clamp made it one: each is
+// no_channel at the floor, where a note would print.
+func TestST_PreToolUseNeverSoftensADecision(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		level   Level
+		form    StopForm
+		consent bool
+	}{
+		{"deny", LevelStop, StopFormDeny, true},
+		{"ask", LevelStop, StopFormAsk, true},
+		{"flag", LevelFlag, StopFormNone, true},
+		{"a note clamped to a flag", LevelNudge, StopFormNone, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := preToolContext(t, "2.1.354")
+			ctx.Consent = tc.consent
+			f := regressionNote(t, "go test", 5, "a", tc.level)
+			f.StopForm = tc.form
+			if out := Route(ctx, []Finding{f}); out != (Output{}) {
+				t.Errorf("printed %+v, want nothing", out)
+			}
+			wantLine(t, lastLines(t, ctx, 1)[0], LineStateSuppressed, SuppressedByNoChannel, DeliveryShadow)
+		})
 	}
 }
 

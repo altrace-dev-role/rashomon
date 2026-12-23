@@ -76,7 +76,7 @@ func (f *rv5fTurn) call(id, tool string, input, response map[string]any) {
 	}
 	args := []string{install.Marker, f.installID}
 	var stderr bytes.Buffer
-	if code := cmdHook(args, bytes.NewReader(body("PreToolUse", nil)), &stderr); code != exitOK {
+	if code := preEntry(args, bytes.NewReader(body("PreToolUse", nil)), &stderr); code != exitOK {
 		f.t.Fatalf("%s pre: exit %d, stderr %q", tool, code, stderr.String())
 	}
 	if code := cmdPost(args, bytes.NewReader(body("PostToolUse", out)), io.Discard, &stderr); code != exitOK {

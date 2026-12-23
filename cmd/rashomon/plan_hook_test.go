@@ -123,7 +123,7 @@ func (s *planSession) call(post bool, tool, useID string, input map[string]any) 
 	if post {
 		code = cmdPost(args, bytes.NewReader(body), &out, &errOut)
 	} else {
-		code = cmdHook(args, bytes.NewReader(body), &errOut)
+		code = cmdHook(args, bytes.NewReader(body), &out, &errOut)
 	}
 	if code != exitOK || errOut.Len() != 0 {
 		s.t.Fatalf("%s %s exited %d, stderr %q", event, tool, code, errOut.String())

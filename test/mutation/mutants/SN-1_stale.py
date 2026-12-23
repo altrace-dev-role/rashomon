@@ -42,8 +42,8 @@ m("SN-1 the spec walks from a key that is not the project's", H,
 # STALE-NOINDEX1: an index-less armed write reads the run only where a spec
 # file is (specFileAt, an Lstat per discovery candidate).
 m("SN-1 an index-less arm reads the run with no spec file", H,
-  "readRun := stepped || tookIndexless && specFileAt(p.cwd, key, env.ProjectDir, env.ManagedDir)\n",
-  "readRun := stepped || tookIndexless\n", "TestSN1j_AnArmedWriteWithNoIndexAndNoSpecReadsNoRun")
+  "readRun := stepped || p.failedBash() || tookIndexless && specFileAt(p.cwd, key, env.ProjectDir, env.ManagedDir)\n",
+  "readRun := stepped || p.failedBash() || tookIndexless\n", "TestSN1j_AnArmedWriteWithNoIndexAndNoSpecReadsNoRun")
 m("SN-1 a spec file is never seen", "internal/hook/specdiscover.go",
   "\t\treturn err == nil || !errors.Is(err, fs.ErrNotExist)\n", "\t\treturn (err == nil || !errors.Is(err, fs.ErrNotExist)) && false\n",
   "TestSN1j2_|TestDG2d_")

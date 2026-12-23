@@ -230,11 +230,12 @@ func userOnly(f Finding) bool {
 // nothing to say.
 type Output struct {
 	// SystemMessage becomes the top-level "systemMessage" key, when
-	// non-empty. On PreToolUse it may only accompany a Decision.
+	// non-empty. On PreToolUse it may only accompany a Decision or an
+	// AdditionalContext.
 	SystemMessage string
 	// AdditionalContext becomes hookSpecificOutput.additionalContext, when
-	// non-empty, on PostToolBatch, SessionStart, SubagentStart and
-	// UserPromptSubmit only; on any other event it is a Marshal error.
+	// non-empty, on the events whose row allows it (outputKeys); on any other
+	// event, and beside a Decision, it is a Marshal error.
 	AdditionalContext string
 	// Decision is PreToolUse-only: non-nil on any other event is a
 	// Marshal error.
@@ -257,13 +258,16 @@ var ErrStopContinueWrongEvent = errors.New("steer: StopContinue is Stop-only")
 
 // ErrAdditionalContextWrongEvent is returned by Marshal when
 // Output.AdditionalContext is set on an event whose row does not allow it,
-// Stop included: Stop's additionalContext comes only from StopContinue.
+// Stop included: Stop's additionalContext comes only from StopContinue. It
+// is returned too for one set beside a Decision: a PreToolUse output is a
+// note or a decision, never both.
 var ErrAdditionalContextWrongEvent = errors.New("steer: AdditionalContext on an event that does not allow it")
 
 // ErrDecisionRequired is returned by Marshal for PreToolUse output that
-// carries no Decision (tech 4.2.1: "nothing or one deny/ask object"; G6:
-// never "PreToolUse output without a project `stop`").
-var ErrDecisionRequired = errors.New("steer: PreToolUse output without a decision")
+// carries neither a Decision nor an AdditionalContext: a systemMessage alone.
+// A note to the agent is the one output besides a deny or ask object (tech
+// 4.2.1), since the P-TRU-1 run that set the row's floor.
+var ErrDecisionRequired = errors.New("steer: PreToolUse output without a decision or a note")
 
 // ErrInvalidUTF8 is returned by Marshal when a string field is not valid
 // UTF-8, which encoding/json would otherwise print as U+FFFD.
@@ -278,13 +282,13 @@ var ErrUnverifiedChannel = errors.New("steer: model-visible output on a channel 
 
 // eventKeys is one event's row of Marshal's key table: which optional keys
 // the event may print. systemMessage is allowed on every event (on
-// PreToolUse only beside a decision); hookEventName goes with any
+// PreToolUse only beside a decision or a note); hookEventName goes with any
 // hookSpecificOutput key.
 type eventKeys struct {
 	// context: the AdditionalContext field may be set.
 	context bool
-	// decision: the output is one deny or ask object, so Decision may be
-	// set and any output without one is refused.
+	// decision: Decision may be set, and a systemMessage alone is refused.
+	// On a row that allows context too, an output holds one of the two.
 	decision bool
 	// stopContinue: StopContinue may be set; it is the event's only source
 	// of additionalContext.
@@ -305,7 +309,7 @@ type eventKeys struct {
 func outputKeys() map[string]eventKeys {
 	outputKeysOnce.Do(func() {
 		outputKeysOnce.v = map[string]eventKeys{
-			string(EventPreToolUse):         {decision: true},
+			string(EventPreToolUse):         {context: true, decision: true},
 			string(EventPostToolUse):        {context: true},
 			string(EventPostToolUseFailure): {context: true},
 			string(EventPostToolBatch):      {context: true},
@@ -386,7 +390,7 @@ func (o Output) marshalFor(event string, c Client, table map[channelKey]channelB
 	if o.SystemMessage == "" && o.AdditionalContext == "" && o.Decision == nil && o.StopContinue == "" {
 		return nil, nil
 	}
-	if keys.decision && o.Decision == nil {
+	if keys.decision && o.Decision == nil && o.AdditionalContext == "" {
 		return nil, fmt.Errorf("%w: got %q", ErrDecisionRequired, event)
 	}
 	if err := o.checkUTF8(); err != nil {
@@ -444,6 +448,9 @@ func (o Output) check(event string, keys eventKeys) error {
 	}
 	if o.AdditionalContext != "" && !keys.context {
 		return fmt.Errorf("%w: got %q", ErrAdditionalContextWrongEvent, event)
+	}
+	if keys.context && keys.decision && o.AdditionalContext != "" && o.Decision != nil {
+		return fmt.Errorf("%w: beside a decision on %q", ErrAdditionalContextWrongEvent, event)
 	}
 	return nil
 }

@@ -421,15 +421,15 @@ func TestSTR12b_LineFeedOnlyBetweenBriefingLines(t *testing.T) {
 		MessagePrefix + "header\n\n- a.",
 		MessagePrefix + "header\n- a.\n",
 		"\n" + MessagePrefix + "header",
-		MessagePrefix + "header" + strings.Repeat("\n- a.", 6),
+		MessagePrefix + "header" + strings.Repeat("\n- a.", 9),
 		MessagePrefix + "header\r\n- a.",
 	} {
 		if err := ValidateBriefing(bad); err == nil {
 			t.Errorf("ValidateBriefing(%q) = nil", bad)
 		}
 	}
-	if err := ValidateBriefing(MessagePrefix + "header" + strings.Repeat("\n- a.", 5)); err != nil {
-		t.Errorf("a header and five lines: %v", err)
+	if err := ValidateBriefing(MessagePrefix + "header" + strings.Repeat("\n- a.", 8)); err != nil {
+		t.Errorf("a header and eight lines: %v", err)
 	}
 }
 

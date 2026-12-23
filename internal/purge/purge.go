@@ -80,9 +80,9 @@ var runFiles = []string{store.FileRecords, store.FileSpill, store.FileCoverage, 
 	store.FileNoticeHoldout, store.FileNoticeCoverage, store.FileNoticeCoverageClear, store.FileNoticeIndexCap,
 	store.FileNoticeNoStart, fold.FileName, fold.MidFileName,
 	store.FileBriefingArmed, store.FileOverlayBytes, store.FileOverlayFull, store.FileNoticeOtherKinds,
-	store.FileNoticeKnowWrote}
+	store.FileNoticeKnowWrote, store.FileFailedScripts}
 
-var runTempPrefixes = []string{fold.TempPrefix, store.TreeStateTempPrefix}
+var runTempPrefixes = []string{fold.TempPrefix, store.TreeStateTempPrefix, store.FailedScriptsTempPrefix}
 
 // tempPrefixes are the names of an anchor's, consent.json's, record_scope's,
 // steer_disclosure's, session_content's, harnesses.json's,
