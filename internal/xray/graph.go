@@ -22,11 +22,15 @@ type Graph struct {
 	From string
 }
 
+// noIndex says what would give the page an index. With none saved, only Python
+// resolves from the files alone; Go needs the package list pgraph sync writes.
+const noIndex = "no index (only Python is indexed on the spot; Go needs pgraph sync and a saved index)"
+
 // LoadGraph reads root's saved index, or builds one in memory when there is
 // none. It writes nothing. A graph that cannot be built is not an error: the
 // page says it has none.
 func LoadGraph(root string) (Graph, error) {
-	g := Graph{From: "no index: nothing here says what depends on what"}
+	g := Graph{From: noIndex}
 	rows, err := knowledge.ReadDir(root)
 	if err != nil {
 		return g, err

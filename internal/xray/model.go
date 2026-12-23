@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 )
 
@@ -26,12 +27,20 @@ type Model struct {
 	Mistakes Mistakes  `json:"mistakes"`
 	Hotspots []Hotspot `json:"hotspots"`
 	Card     Card      `json:"card"`
+	Known    Known     `json:"known"`
 	CardSVG  string    `json:"cardSVG"`
 	CardMD   string    `json:"cardMD"`
 	// Explorer is the file name of the graph page written beside this one.
 	Explorer string `json:"explorer"`
 	// Sample is set when the sessions are made up, to show the page.
 	Sample bool `json:"sample"`
+}
+
+// Known is what the project side holds, the G of the page's G, A and D
+// columns. Holding it says nothing about what an agent was shown.
+type Known struct {
+	Units int `json:"units"` // units in the index, 0 with no index
+	Notes int `json:"notes"` // recorded decisions and lessons
 }
 
 // LoadSessions reads the transcripts, a few at a time, oldest first. A file
@@ -72,6 +81,7 @@ func BuildModel(name string, ss []Session, unread int, g Graph, now time.Time, s
 		Name: pagetext.Clean(filepath.Base(name), 60), At: now.Format("January 2, 2006 15:04"), Sessions: len(ss), Unread: unread,
 		From: g.From, Sample: sample, Amnesia: MeasureAmnesia(ss), Mistakes: FindMistakes(ss), Hotspots: FindHotspots(g.Store, g.Rev, ss),
 	}
+	m.Known = Known{Units: len(graphview.DepsOf(g.Store, g.Rev).Units), Notes: len(g.Rows)}
 	m.Card = CardOf(m.Sessions, m.Amnesia, m.Mistakes)
 	m.Card.Sample = sample
 	m.CardSVG, m.CardMD = m.Card.SVG(), m.Card.Markdown()

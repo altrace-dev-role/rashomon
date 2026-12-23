@@ -22,6 +22,14 @@ p{margin:0 0 12px;max-width:68ch}
 .legend span{display:inline-flex;align-items:center;gap:7px}
 .sw{width:12px;height:18px;border-radius:2px;background:var(--kept);display:inline-grid;place-items:center;font-size:12px;line-height:1;color:#1a0b0b;font-weight:700}
 .sw.lost{background:var(--lost)}
+.layers3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:36px 0 12px}
+.layer{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.layer .head{display:flex;gap:9px;align-items:center;color:var(--mute);font-size:13px}
+.tag{width:19px;height:19px;border-radius:5px;display:inline-grid;place-items:center;font-size:11px;color:var(--plane)}
+.tag.G{background:#199e70}.tag.A{background:#c98500}.tag.D{background:#3987e5}
+.layer strong{display:block;font-size:26px;letter-spacing:-.015em;margin:8px 0 4px}
+.layer p{margin:0}
+@media(max-width:720px){.layers3{grid-template-columns:1fr}}
 .tape{border-top:1px solid var(--line);padding:18px 0 8px}
 .tape h3{font-size:13px;color:var(--mute);margin:0 0 10px;font-weight:500}
 .rule{display:grid;grid-template-columns:minmax(180px,42%) 1fr;gap:18px;align-items:center;padding:3px 0}
@@ -106,6 +114,24 @@ function hero() {
       plural(a.compactions, "compaction") + " happened, and no rule could be measured against them: " + why.join("; ") + ".";
   }
   app.append(el("h1", {}, h), el("p", { class: "sub" }, sub));
+}
+
+// Three columns, never merged: what the project holds (G), what stayed in
+// front of the agent (A), and what its sessions show happening (D).
+function layers() {
+  const a = M.amnesia, m = M.mistakes, k = M.known;
+  const col = (letter, title, big, said) => el("div", { class: "layer" },
+    el("div", { class: "head" }, el("b", { class: "tag " + letter }, letter), title),
+    el("strong", {}, big), el("p", { class: "meta" }, said));
+  app.append(el("div", { class: "layers3" },
+    col("G", "What the project holds", k.units ? plural(k.units, "unit") : "No index",
+      plural(k.notes, "recorded decision or lesson", "recorded decisions and lessons") + ". " +
+      (k.units ? "Holding it does not mean the agent saw it." : "Graph: " + M.graphFrom + ".")),
+    col("A", "What stayed in front of the agent", a.checks ? a.dropped + " of " + a.checks : "Not measured",
+      a.checks ? "rule checks left out of a compaction summary." : "No rule typed by you could be measured against a compaction."),
+    col("D", "What the sessions show happening", plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure"),
+      plural(m.stops, "stop") + ". Read from session output, not verified independently.")),
+    el("p", { class: "meta" }, "These are counts, not causes: a transcript cannot show that a rule was in front of the agent when it failed."));
 }
 
 function tapes() {
@@ -203,7 +229,7 @@ function method() {
     el("p", {}, "Read from transcripts on this machine. The page makes no network request." + (M.unread ? " " + M.unread + " lines or files could not be read and are not counted." : ""))));
 }
 
-masthead(); sampleNote(); hero(); tapes(); mistakes(); hotspots(); share(); method();
+masthead(); sampleNote(); hero(); layers(); tapes(); mistakes(); hotspots(); share(); method();
 </script>
 </body>
 </html>

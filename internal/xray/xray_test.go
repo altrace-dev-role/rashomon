@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
@@ -196,4 +197,55 @@ func TestTheHeadlineNamesWhatThePercentageCounts(t *testing.T) {
 	if !strings.Contains(said, "80% of the time") {
 		t.Errorf("the score is worded as something else:\n%s", said)
 	}
+}
+
+// The G column says what the project holds: the units of its index and the
+// decisions and lessons recorded beside it.
+func TestTheModelCountsWhatTheProjectHolds(t *testing.T) {
+	root := project(t, map[string]string{
+		"pyproject.toml":  "[project]\nname = \"sample\"\n",
+		"api/__init__.py": "",
+		"api/core.py":     "def get():\n    pass\n",
+		"web/__init__.py": "",
+		"web/page.py":     "from api.core import get\n\ndef show():\n    get()\n",
+	})
+	g, err := LoadGraph(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Rows = append(g.Rows, knowledge.Row{}, knowledge.Row{})
+	m := BuildModel(root, nil, 0, g, time.Now(), false)
+	if m.Known.Units < 2 || m.Known.Notes != 2 {
+		t.Errorf("holds %d units and %d notes, want at least 2 units and 2 notes", m.Known.Units, m.Known.Notes)
+	}
+}
+
+// A Go repository with no saved index and no platform sync cannot be indexed
+// on the spot. The page has to say what would, not only that there is none.
+func TestAPageWithNoIndexSaysWhatIsMissing(t *testing.T) {
+	g, err := LoadGraph(project(t, map[string]string{
+		"go.mod":     "module sample\n\ngo 1.22\n",
+		"api/api.go": "package api\n\nfunc Get() {}\n",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Store != nil || !strings.Contains(g.From, "pgraph sync") {
+		t.Errorf("store %v, from %q", g.Store != nil, g.From)
+	}
+}
+
+func project(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, body := range files {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
 }
