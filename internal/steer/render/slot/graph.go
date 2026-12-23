@@ -154,7 +154,8 @@ type CodeFact struct {
 	Lessons []KnowledgeID
 }
 
-// TableFact is a table of the brief with the code that writes and reads it.
+// TableFact is a table of the brief with the code that writes and reads it,
+// some of it another repository's (Elsewhere).
 type TableFact struct {
 	Table   Ident
 	Writers []Ident
@@ -395,7 +396,7 @@ func (f TableFact) validate() error {
 	if err := f.Table.Validate(); err != nil {
 		return err
 	}
-	if err := validIdents(slices.Concat(f.Writers, f.Readers)); err != nil {
+	if err := validUsers(slices.Concat(f.Writers, f.Readers)); err != nil {
 		return err
 	}
 	return validIDs(f.Lessons)
@@ -481,8 +482,8 @@ func (l GraphLine) bind() (Value, error) {
 		if err := t.Table.Validate(); err != nil {
 			return nil, err
 		}
-		t.Writers, m.Writers = keptIdents(t.Writers, m.Writers, maxLineIdents)
-		t.Readers, m.Readers = keptIdents(t.Readers, m.Readers, maxLineIdents)
+		t.Writers, m.Writers = keptNames(t.Writers, m.Writers, maxLineIdents, Ident.validateUser)
+		t.Readers, m.Readers = keptNames(t.Readers, m.Readers, maxLineIdents, Ident.validateUser)
 		t.Lessons, m.Lessons = keptIDs(t.Lessons, m.Lessons)
 		return GraphLine{table: &t, more: m}, nil
 	}
@@ -512,9 +513,15 @@ func (l GraphLine) bind() (Value, error) {
 }
 
 func keptIdents(items []Ident, more, cap int) ([]Ident, int) {
+	return keptNames(items, more, cap, Ident.Validate)
+}
+
+// keptNames is the items check passes, at most cap, and more with those left
+// out counted in.
+func keptNames(items []Ident, more, cap int, check func(Ident) error) ([]Ident, int) {
 	kept := make([]Ident, 0, len(items))
 	for _, it := range items {
-		if it.Validate() != nil {
+		if check(it) != nil {
 			more++
 			continue
 		}

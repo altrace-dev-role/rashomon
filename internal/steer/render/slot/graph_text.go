@@ -80,10 +80,10 @@ func (l GraphLine) tableText() string {
 		head = "a table on record"
 	}
 	var parts []string
-	if p := phrase("is written by", identTexts(t.Writers), m.Writers, "writers"); p != "" {
+	if p := phrase("is written by", userTexts(t.Writers), m.Writers, "writers"); p != "" {
 		parts = append(parts, p)
 	}
-	if p := phrase("is read by", identTexts(t.Readers), m.Readers, "readers"); p != "" {
+	if p := phrase("is read by", userTexts(t.Readers), m.Readers, "readers"); p != "" {
 		parts = append(parts, p)
 	}
 	if p := applies(t.Lessons, m.Lessons); p != "" {

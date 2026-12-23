@@ -2,6 +2,7 @@ package engine
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -58,26 +59,48 @@ func TestForeign_IsOutside(t *testing.T) {
 	}
 }
 
-// TestForeign_ATableLineCountsItAndNamesNone: the brief prints identifiers
-// alone, and a global id is not one, so a table line counts a reader of
-// another repository among those it does not list and never prints its name
-// as this repository's.
-func TestForeign_ATableLineCountsItAndNamesNone(t *testing.T) {
+// TestForeign_ATableLineNamesItInItsRepository: a table line names a reader
+// of another repository by its name there and the repository's, less the
+// host, apart from this repository's own; and one of a repository with no
+// origin, whose id is a digest, is counted among those the line does not
+// name. Breaks: name it as this repository's, print the global id or the
+// host, or drop one with no name uncounted.
+func TestForeign_ATableLineNamesItInItsRepository(t *testing.T) {
 	const table = graph.ID("tbl:public.sessions")
-	sp := graphtest.New(t)
-	rev := graph.RevCommit(graphtest.Commit)
-	text := func() string {
-		t.Helper()
-		bound, err := slot.Bind(lineFact(sp.Store, rev, Line{Key: table}, nil, func(p string) string { return p }))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return bound.(slot.GraphLine).Text()
-	}
-	before := text()
-	addForeign(sp.Store, rev, table)
-	after := text()
-	if after != before+" and 1 more" {
-		t.Errorf("the table line with a foreign reader:\n%s\nwithout:\n%s", after, before)
+	for _, c := range []struct{ name, rid, local, want string }{
+		{"a symbol", "host.example/org/api", "sym:py:app:func:app.session_expiry_override", "'app.session_expiry_override' in repo 'org/api'"},
+		{"a file", "host.example/org/api", "file:db/purge.sql", "'db/purge.sql' in repo 'org/api'"},
+		{"a group above the owner", "host.example/group/org/api", "sym:py:app:func:app.run", "'app.run' in repo 'org/api'"},
+		{"no owner", "host.example/api", "sym:py:app:func:app.run", "'app.run' in repo 'api'"},
+		{"no origin", "path:" + strings.Repeat("0a", 32), "sym:py:app:func:app.run", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sp := graphtest.New(t)
+			rev := graph.RevCommit(graphtest.Commit)
+			users := func() ([]slot.Ident, slot.Counts, string) {
+				t.Helper()
+				bound, err := slot.Bind(lineFact(sp.Store, rev, Line{Key: table}, nil, func(p string) string { return p }))
+				if err != nil {
+					t.Fatal(err)
+				}
+				l := bound.(slot.GraphLine)
+				f, _ := l.Table()
+				return f.Readers, l.More(), l.Text()
+			}
+			readers, more, _ := users()
+			id := graph.GlobalID(c.rid, graph.ID(c.local))
+			sp.Store.AssertNode(graph.Node{ID: id, Kind: "foreign", Tier: graph.Algorithmic, Conf: 0.7, Rev: rev, Attrs: map[string]string{"repo": c.rid}})
+			sp.Store.AssertEdge(graph.Edge{Src: id, Pred: graph.Reads, Dst: table, Tier: graph.Algorithmic, Conf: 0.7, Rev: rev})
+			after, moreAfter, text := users()
+			if c.want == "" {
+				if len(after) != len(readers) || moreAfter.Readers != more.Readers+1 || strings.Contains(text, "0a0a") {
+					t.Errorf("a reader with no repository name: %d readers named and %d more, before %d and %d:\n%s", len(after), moreAfter.Readers, len(readers), more.Readers, text)
+				}
+				return
+			}
+			if len(after) != len(readers)+1 || moreAfter != more || !strings.Contains(text, c.want) || strings.Contains(text, "host.example") {
+				t.Errorf("the table line reads:\n%s\nwant it to name %s", text, c.want)
+			}
+		})
 	}
 }
