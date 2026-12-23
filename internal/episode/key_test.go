@@ -396,10 +396,12 @@ func TestNoEcosystemWords(t *testing.T) {
 	}
 }
 
-// replayImporters are the only packages whose non-test code imports this one:
-// the replay benchmark's pure core and its command (learning PR 3), neither
-// of which a hook reaches.
-var replayImporters = []string{"internal/learn", "cmd/rashomon"}
+// replayImporters are the only packages whose non-test code imports this one,
+// none of which a hook reaches: the replay benchmark's pure core and its
+// command (learning PR 3), and what reads a finished session for a page a
+// person asked for, `rashomon xray` and the join under `rashomon report` and
+// `rashomon wrap`.
+var replayImporters = []string{"internal/learn", "cmd/rashomon", "internal/gad/join", "internal/xray"}
 
 // TestNothingImportsEpisode: no package's non-test code imports this one but
 // replayImporters, so it reaches no hook.
