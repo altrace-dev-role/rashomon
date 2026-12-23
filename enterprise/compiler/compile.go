@@ -130,6 +130,9 @@ func Compile(r Rule, p Provenance) ([]Artifact, error) {
 		{Name: "Agent skill", Path: ".claude/skills/" + r.Slug + "/SKILL.md", Kind: gad.KindG, Body: Skill(r, p)},
 	}
 	if policy := Cedar(r); policy != "" {
+		if err := ValidCedar(policy); err != nil {
+			return nil, refuse("%w", err)
+		}
 		out = append(out, Artifact{Name: "Cedar policy", Path: ".altrace/policies/" + r.Slug + ".cedar", Kind: gad.KindD, Body: policy})
 	}
 	return out, nil
