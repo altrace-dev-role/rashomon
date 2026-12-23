@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
@@ -25,6 +27,7 @@ const (
 // impactView is the index as one impact call reads it.
 type impactView struct {
 	s    *graph.Store
+	hdr  graph.Header
 	rev  graph.Rev
 	root string
 	rel  func(string) string // a root-relative path as the caller opens it
@@ -56,7 +59,7 @@ func (m *mcpServer) impact(raw json.RawMessage) (mcpAnswer, error) {
 	if err != nil {
 		return a, err
 	}
-	v := impactView{s: s, rev: graph.RevCommit(h.Rev.Commit), root: root, rel: relTo(abs, root)}
+	v := impactView{s: s, hdr: h, rev: graph.RevCommit(h.Rev.Commit), root: root, rel: relTo(abs, root)}
 	var b strings.Builder
 	files, ok := v.path(&b, abs, target)
 	if !ok {
@@ -156,10 +159,20 @@ func (v impactView) symbols(b *strings.Builder, name string) ([]string, bool) {
 	return files, len(found) > 0
 }
 
-// callers lists who calls any of syms, and apart from them who may.
+// callers lists who calls any of syms, and apart from them who may. Files
+// that can hold a call and were not read for one are named, and with them no
+// caller found is "not known": an agent takes "none" as leave to delete.
 func (v impactView) callers(b *strings.Builder, syms []graph.ID, keep func(graph.ID) bool) {
 	sure := v.sources(syms, graph.Calls, keep)
-	v.list(b, "called by", "", sure)
+	gaps := engine.CallGaps(v.s, v.hdr, v.rev, syms, index.Wire().Uses())
+	if len(sure) == 0 && len(gaps) > 0 {
+		b.WriteString("called by: not known\n")
+	} else {
+		v.list(b, "called by", "", sure)
+	}
+	for _, gap := range gaps {
+		fmt.Fprintf(b, "  not read, so a caller there is not listed: %s\n", gapWords(gap))
+	}
 	may := v.sources(syms, graph.MayCall, func(id graph.ID) bool { return keep(id) && !slices.Contains(sure, id) })
 	if len(may) > 0 {
 		v.list(b, "may be called by", " (not certain)", may)

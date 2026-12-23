@@ -109,7 +109,6 @@ func oneDir(verb string, dirs []string) (string, error) {
 // from: the saved index at or above dir, or, with none, the source read now.
 type readGraph struct {
 	impactView
-	hdr  graph.Header
 	from string
 }
 
@@ -120,7 +119,7 @@ func graphAt(dir string) (readGraph, error) {
 		if err != nil {
 			return readGraph{}, err
 		}
-		return readGraph{impactView{s, graph.RevCommit(h.Rev.Commit), root, relTo(dir, root)}, h,
+		return readGraph{impactView{s, h, graph.RevCommit(h.Rev.Commit), root, relTo(dir, root)},
 			"the index at commit " + shown(h.Rev.Commit)}, nil
 	}
 	root, ok := briefRoot(dir)
@@ -135,7 +134,7 @@ func graphAt(dir string) (readGraph, error) {
 	if err != nil {
 		return readGraph{}, err
 	}
-	return readGraph{impactView{r.Store, graph.RevCommit(commit), root, relTo(dir, root)}, r.Header,
+	return readGraph{impactView{r.Store, r.Header, graph.RevCommit(commit), root, relTo(dir, root)},
 		"the source as it reads now, with no saved index"}, nil
 }
 
