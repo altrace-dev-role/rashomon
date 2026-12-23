@@ -75,8 +75,10 @@ var res5Dirs = []string{
 // MaxConfigBytes (64 KiB) before the decoder sees it. A hook reaches it
 // through index.Wire's Python step, which runs when a Python file is first
 // claimed under a root; the registry keeps the step's result by root, so a
-// hook process reads the file at most once per root (LANG-REG1). It decodes
-// no payload and no tool_input span.
+// hook process reads the file at most once per root (LANG-REG1); and through
+// hook.unlisted, once per session and language, for the line that says why an
+// edit's language has no records. It decodes no payload and no tool_input
+// span.
 // verify.ReadPassed reads a project's passed file (card PYGATE1), which the
 // Stop writes beside the index and the checkpoints: the same ground as
 // ReadCheckpoints, a file rashomon wrote under the store root, read through

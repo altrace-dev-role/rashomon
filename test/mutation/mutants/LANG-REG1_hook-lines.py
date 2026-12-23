@@ -182,6 +182,22 @@ m("LANG-REG1 an unindexed edit goes on to its reader's overlay", overlay,
   stops, goeson,
   "^TestUnindexedLanguage_IsSaidOncePerSessionAndLanguage$")
 
+# TestUnindexedLanguage_AnOmittedLanguageIsSaidToBeUnlisted. Break: send the
+# person to run the index for a language the configuration omits, or read an
+# empty list, a missing file or a listed language as an omission.
+m("LANG-REG1 an omitted language is told to run the index", kindline,
+  "\tif unlisted(g.root, g.unindexed) {\n", "\tif false && unlisted(g.root, g.unindexed) {\n",
+  "^TestUnindexedLanguage_AnOmittedLanguageIsSaidToBeUnlisted$")
+m("LANG-REG1 a configuration listing nothing omits the language", kindline,
+  "\treturn err == nil && len(c.Units) > 0 && !slices", "\treturn err == nil && !slices",
+  "^TestUnindexedLanguage_AnOmittedLanguageIsSaidToBeUnlisted$")
+m("LANG-REG1 a missing configuration omits the language", kindline,
+  "\treturn err == nil && len(c.Units) > 0 && !slices", "\treturn err != nil || len(c.Units) > 0 && !slices",
+  "^TestUnindexedLanguage_AnOmittedLanguageIsSaidToBeUnlisted$")
+m("LANG-REG1 a listed language is said to be omitted", kindline,
+  "func(u index.Unit) bool { return u.Lang == l })", "func(u index.Unit) bool { return false && u.Lang == l })",
+  "^TestUnindexedLanguage_AnOmittedLanguageIsSaidToBeUnlisted$")
+
 # TestUnindexedLanguage_AnUnprintableKindNamesTheLanguage. Break: print the
 # key raw.
 m("LANG-REG1 the unindexed line prints an unprintable key raw", kindline,

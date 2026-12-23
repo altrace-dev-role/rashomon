@@ -17,7 +17,7 @@ m("WDEBT-6 a unit with no lang is accepted", I,
   "\t\tif u.Lang == \"\" {\n\t\t\treturn nil, fmt.Errorf(\"graph: unit %q declares no lang\", u.Path)\n\t\t}\n", "",
   "TestBuild_UnitLangRequired")
 m("WDEBT-6 a unit of an unknown lang resolves as Python", I,
-  "\treturn nil, fmt.Errorf(\"graph: unit lang %q is not %s or %s\", name, gopg.Lang, pylite.Lang)\n",
+  "\treturn nil, fmt.Errorf(\"graph: unit lang %q is none of %s\", name, strings.Join(Wire().Langs(), \", \"))\n",
   "\treturn python(c), nil\n",
   "TestBuild_UnitLangRequired")
 m("WDEBT-6 a dot directory is walked", I,

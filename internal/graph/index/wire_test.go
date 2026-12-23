@@ -49,9 +49,10 @@ func wireRefused(t *testing.T) string {
 }
 
 // TestWire_RegistersGoThenPython: the hook's registry reads go, then
-// py, the order the disclosed line names them in.
+// py, then each language only the structural reader covers, the order the
+// disclosed line names them in. Python is read once, by pylite.
 func TestWire_RegistersGoThenPython(t *testing.T) {
-	if got, want := Wire().Langs(), []string{gopg.Lang, pylite.Lang}; !slices.Equal(got, want) {
+	if got, want := Wire().Langs(), []string{gopg.Lang, pylite.Lang, "ts", "rust", "java", "php", "ruby", "cpp"}; !slices.Equal(got, want) {
 		t.Errorf("Wire().Langs() = %v, want %v", got, want)
 	}
 }

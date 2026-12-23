@@ -386,16 +386,16 @@ func TestLANGREG1_AGoEditIsByteEqual(t *testing.T) {
 }
 
 // The lines the session discloses: a file kind no reader here claims
-// (lrSayTS, and lrSaySH for .sh, the line being keyed by extension), a
+// (lrSayKT, and lrSaySH for .sh, the line being keyed by extension), a
 // language the index holds no records of (lrSayPy), and a configuration
 // that was not read (lrSayUnread, which keeps its <file>, <reason> and
-// <ext> to be filled). The readers lrSayTS and lrSaySH name, Go and
-// Python, are this build's registry (index.Wire) in its order, each by its
+// <ext> to be filled). The readers lrSayKT and lrSaySH name are
+// this build's registry (index.Wire) in its order, each by its
 // printed name, which the line is composed from and never holds as a
 // constant.
 const (
-	lrSayTS     = "rashomon: no reader here for .ts files, so edits to them carry no unit, caller or conflict facts this session (readers here: Go, Python)."
-	lrSaySH     = "rashomon: no reader here for .sh files, so edits to them carry no unit, caller or conflict facts this session (readers here: Go, Python)."
+	lrSayKT     = "rashomon: no reader here for .kt files, so edits to them carry no unit, caller or conflict facts this session (readers here: Go, Python, TypeScript/JavaScript, Rust, Java, PHP, Ruby, C/C++)."
+	lrSaySH     = "rashomon: no reader here for .sh files, so edits to them carry no unit, caller or conflict facts this session (readers here: Go, Python, TypeScript/JavaScript, Rust, Java, PHP, Ruby, C/C++)."
 	lrSayPy     = "rashomon: the index here holds no Python records written by this version of the Python reader, so edits to .py files carry no unit, caller or conflict facts until rashomon graph index runs."
 	lrSayUnread = "rashomon: <file> was not read (<reason>), so edits to <ext> files carry no unit, caller or conflict facts this session."
 )
@@ -451,24 +451,24 @@ func lrGroup(t *testing.T, log string, file graph.ID, kind string) (map[string]s
 // TestLANGREG1_AnUnclaimedKindSaysSoOnce: in the indexed py-unit
 // project, an edit of a file that no reader here claims and the kinds table
 // does not list says so, once in the session for its extension, naming the
-// readers of this build's registry: two .ts files edited three times print
-// the .ts line once, and a .sh file prints a line of its own. Base: no line.
-// Break: key the line by the file, and the second .ts file prints it again;
+// readers of this build's registry: two .kt files edited three times print
+// the .kt line once, and a .sh file prints a line of its own. Base: no line.
+// Break: key the line by the file, and the second .kt file prints it again;
 // print it once per session, and the .sh file prints none.
 func TestLANGREG1_AnUnclaimedKindSaysSoOnce(t *testing.T) {
 	e := newSteerEnv(t)
 	dir, _ := e.lrProject()
-	ai1Write(t, dir, "web/app.ts", "export const a = 1;\n")
-	ai1Write(t, dir, "web/util.ts", "export const u = 2;\n")
+	ai1Write(t, dir, "web/app.kt", "export const a = 1;\n")
+	ai1Write(t, dir, "web/util.kt", "export const u = 2;\n")
 	ai1Write(t, dir, "run.sh", "echo run\n")
 	var said strings.Builder
 	for _, c := range []struct{ id, file, old string }{
-		{"toolu_t1", "web/app.ts", "export"}, {"toolu_t2", "web/util.ts", "export"},
-		{"toolu_t3", "web/app.ts", "const"}, {"toolu_t4", "run.sh", "echo"},
+		{"toolu_t1", "web/app.kt", "export"}, {"toolu_t2", "web/util.kt", "export"},
+		{"toolu_t3", "web/app.kt", "const"}, {"toolu_t4", "run.sh", "echo"},
 	} {
 		said.WriteString(e.lrSaid(dir, c.id, c.file, c.old))
 	}
-	lrOnce(t, said.String(), lrSayTS)
+	lrOnce(t, said.String(), lrSayKT)
 	lrOnce(t, said.String(), lrSaySH)
 }
 
@@ -480,14 +480,14 @@ func TestLANGREG1_AnUnclaimedKindSaysSoOnce(t *testing.T) {
 func TestLANGREG1_TheKindLineIsForThePersonAlone(t *testing.T) {
 	e := newSteerEnv(t)
 	dir, _ := e.lrProject()
-	ai1Write(t, dir, "web/app.ts", "export const a = 1;\n")
-	post := e.lrEdit(dir, "toolu_c1", "web/app.ts", "export")
+	ai1Write(t, dir, "web/app.kt", "export const a = 1;\n")
+	post := e.lrEdit(dir, "toolu_c1", "web/app.kt", "export")
 	var out map[string]any
 	if err := json.Unmarshal([]byte(post), &out); err != nil {
 		t.Fatalf("the post printed %q, not one JSON object: %v", post, err)
 	}
-	if msg, _ := out["systemMessage"].(string); msg != lrSayTS || len(out) != 1 {
-		t.Errorf("the post printed %q; want one object whose only key is systemMessage, equal to %q", post, lrSayTS)
+	if msg, _ := out["systemMessage"].(string); msg != lrSayKT || len(out) != 1 {
+		t.Errorf("the post printed %q; want one object whose only key is systemMessage, equal to %q", post, lrSayKT)
 	}
 }
 

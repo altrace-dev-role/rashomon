@@ -1,12 +1,14 @@
 package hook
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/fault"
+	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -71,6 +73,29 @@ const otherKindsWhat = "some other kinds of file"
 func unindexedLine(name, what string) string {
 	return "rashomon: the index here holds no " + name + " records written by this version of the " + name +
 		" reader, so edits to " + what + " carry no unit, caller or conflict facts until rashomon graph index runs."
+}
+
+// The unlisted language's line takes the unindexed line's place, under the
+// same marker, where the root's configuration lists projects and none in the
+// language (unlisted): the index reads the projects the configuration lists
+// and no other, so running it again changes nothing for the file, and a line
+// that sends the person to run it sends them round a loop.
+
+// unlistedLine is the line for name, the printed name of the language no
+// listed project is in, and what, the files whose edits carry no facts.
+func unlistedLine(name, what string) string {
+	return "rashomon: " + index.ConfigFile + " lists the projects indexed here and no " + name + " one, so edits to " + what +
+		" carry no unit, caller or conflict facts; list one there, then run rashomon graph index."
+}
+
+// unlisted reports whether root's configuration lists projects and none in
+// the language l. No configuration, one that does not read, and one that
+// lists nothing are not that: the index infers the projects of the first and
+// says what is wrong with the others when it runs. takeUnindexedLine alone
+// asks, once per session and language, after the marker is taken.
+func unlisted(root, l string) bool {
+	c, err := index.ReadConfig(root)
+	return err == nil && len(c.Units) > 0 && !slices.ContainsFunc(c.Units, func(u index.Unit) bool { return u.Lang == l })
 }
 
 // The unread configuration's line: an edit the overlay writer stopped at
@@ -196,15 +221,20 @@ func (p *Post) takeKindLine(arm steer.Arm) (line, marker string) {
 }
 
 // takeUnindexedLine is takeKindLine for a gate the writer stopped for its
-// language: the language's line and its marker, or "" and "" when the
-// session has had it or the marker could not be made.
+// language: the language's line, the unlisted one where the configuration
+// omits it, and its marker, or "" and "" when the session has had it or the
+// marker could not be made.
 func (p *Post) takeUnindexedLine(g keptGate) (line, marker string) {
 	marker = store.UnindexedNoticeName(g.unindexed)
 	if !p.st.TakeNotice(p.sessionID, marker) {
 		return "", ""
 	}
 	name := g.reg.Name(g.unindexed)
-	return unindexedLine(name, kindWhat(g.rel, name)), marker
+	what := kindWhat(g.rel, name)
+	if unlisted(g.root, g.unindexed) {
+		return unlistedLine(name, what), marker
+	}
+	return unindexedLine(name, what), marker
 }
 
 // takeUnreadLine is takeKindLine for a gate the writer stopped at a refused
