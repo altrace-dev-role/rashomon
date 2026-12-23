@@ -1,0 +1,251 @@
+package xray
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
+)
+
+const sampleRoot = "/work/sample-orders"
+
+func sample(t *testing.T) []Session {
+	t.Helper()
+	paths, err := Transcripts(filepath.Join("testdata", "sample"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss, unread := LoadSessions(paths)
+	if len(ss) != 2 || unread != 0 {
+		t.Fatalf("read %d sessions, %d unread, want 2 and 0", len(ss), unread)
+	}
+	return ss
+}
+
+// The card is made to be posted. A field that can hold a word could one day
+// hold a word from a transcript, so the type has none.
+func TestCardFieldsCanHoldNoWords(t *testing.T) {
+	typ := reflect.TypeOf(Card{})
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		if k := f.Type.Kind(); k != reflect.Int && k != reflect.Bool {
+			t.Errorf("Card.%s is a %s; only numbers and flags may be posted", f.Name, k)
+		}
+	}
+}
+
+// Nothing the sessions say reaches the card: not a rule, a command, a path or
+// an error line.
+func TestCardHoldsNoWordFromTheSessions(t *testing.T) {
+	m := BuildModel(sampleRoot, sample(t), 0, Graph{}, time.Now(), false)
+	card := m.CardSVG + m.CardMD
+	for _, word := range []string{"migrations", "contract-test", "billing", "total_cents", "dependency", "sample-orders"} {
+		if strings.Contains(card, word) {
+			t.Errorf("the card holds %q", word)
+		}
+		if b, _ := json.Marshal(m); !bytes.Contains(b, []byte(word)) {
+			t.Errorf("premise: the model does not hold %q", word)
+		}
+	}
+}
+
+// A card made from made-up sessions says so wherever it can be copied from.
+func TestASampleCardSaysSo(t *testing.T) {
+	m := BuildModel(sampleRoot, sample(t), 0, Graph{}, time.Now(), true)
+	for name, s := range map[string]string{"image": m.CardSVG, "text": m.CardMD} {
+		if !strings.Contains(s, "SAMPLE DATA") || strings.Contains(s, "my own machine") {
+			t.Errorf("the %s card passes as a measurement: %s", name, s)
+		}
+	}
+}
+
+func TestAmnesiaCountsWhatEachLaterSummaryLeftOut(t *testing.T) {
+	a := MeasureAmnesia(sample(t))
+	got := [6]int{a.Compactions, a.Rules, a.RulesLost, a.Checks, a.Dropped, a.Score}
+	if want := [6]int{5, 8, 8, 20, 16, 80}; got != want {
+		t.Fatalf("compactions, rules, lost, checks, dropped, score = %v, want %v", got, want)
+	}
+	rows := map[string]TapeRule{}
+	for _, tape := range a.Tapes {
+		if tape.Cuts == 3 {
+			for _, r := range tape.Rules {
+				rows[r.Said] = r
+			}
+		}
+	}
+	// Typed after the first compaction: that summary could not have held it.
+	late := rows["Never touch the migrations folder."]
+	if late.Before != 1 || !slices.Equal(late.Kept, []bool{false, false}) {
+		t.Errorf("the late rule: before %d, kept %v", late.Before, late.Kept)
+	}
+	kept := rows["Never edit the generated client by hand."]
+	if kept.Before != 0 || !slices.Equal(kept.Kept, []bool{true, true, false}) {
+		t.Errorf("the carried rule: before %d, kept %v", kept.Before, kept.Kept)
+	}
+}
+
+func TestMistakesLeaveOutOutagesRoutineExitsAndOneOffs(t *testing.T) {
+	ep := func(program, template string) episode.Episode {
+		return episode.Episode{Template: template,
+			Key: episode.Key{Kind: episode.ActFailure, Act: episode.ActSig{Class: trace.ActExec, Program: program}}}
+	}
+	eps := []episode.Episode{
+		ep("make", "assertion failed"), ep("fetcher", "connection refused"), ep("grep", "exit status 1"), ep("once", "boom"),
+	}
+	twice := []Session{{Path: "a", Episodes: eps}, {Path: "b", Episodes: eps[:3]}}
+	m := FindMistakes(twice)
+	if len(m.List) != 1 || m.List[0].Times != 2 || m.List[0].Sessions != 2 {
+		t.Fatalf("listed %+v, want only the repeated make failure", m.List)
+	}
+	if m.Outages != 2 || m.Routine != 2 || m.OneOff != 1 || m.Failures != 2 {
+		t.Errorf("outages %d, routine %d, one-off %d, failures %d, want 2, 2, 1, 2", m.Outages, m.Routine, m.OneOff, m.Failures)
+	}
+}
+
+func TestDiscoverConfirmsTheFolderByTheRecordedDirectory(t *testing.T) {
+	home := t.TempDir()
+	for folder, cwd := range map[string]string{"-w-app": "/w/app", "-w-app-api": "/w/app/api", "-w-app-old": "/w/app-old"} {
+		dir := filepath.Join(home, ".claude", "projects", folder)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		line, _ := json.Marshal(map[string]string{"cwd": cwd})
+		if err := os.WriteFile(filepath.Join(dir, "s.jsonl"), line, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Discover(home, "/w/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || strings.Contains(strings.Join(got, " "), "-w-app-old") {
+		t.Errorf("Discover = %v, want the sessions of /w/app and below only", got)
+	}
+}
+
+// Agents work in linked worktrees, which sit beside the repository and not
+// under it, so their folder names share nothing with its own.
+func TestDiscoverReadsTheSessionsOfLinkedWorktrees(t *testing.T) {
+	home, base := t.TempDir(), t.TempDir()
+	root, linked := filepath.Join(base, "app"), filepath.Join(base, "wt", "feature")
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, ".git", "worktrees", "feature", "gitdir"), filepath.Join(linked, ".git")+"\n")
+	for name, cwd := range map[string]string{"main": root, "linked": linked, "other": filepath.Join(base, "wt", "not-ours")} {
+		line, _ := json.Marshal(map[string]string{"cwd": cwd})
+		write(filepath.Join(home, ".claude", "projects", encodeProject(cwd), name+".jsonl"), string(line))
+	}
+	got, err := Discover(home, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range got {
+		names = append(names, filepath.Base(p))
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"linked.jsonl", "main.jsonl"}) {
+		t.Errorf("Discover = %v, want the repository's sessions and its worktree's", names)
+	}
+}
+
+// These four window properties cannot be declared over. A page script that
+// tries does not run at all, and the page is blank.
+func TestPageScriptsDeclareNoReservedName(t *testing.T) {
+	reserved := regexp.MustCompile(`(?m)^(?:const|let|var|function|class)\s+(window|document|location|top)\b`)
+	pages, err := filepath.Glob("../*/assets/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, _ := filepath.Glob("../ui/*/assets/*.html")
+	pages = append(pages, nested...)
+	if len(pages) != 2 {
+		t.Fatalf("found %d pages, want 2: %v", len(pages), pages)
+	}
+	for _, p := range pages {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, hit := range reserved.FindAllStringSubmatch(string(b), -1) {
+			t.Errorf("%s declares %q at top level", p, hit[1])
+		}
+	}
+}
+
+// Score is a share of (rule, compaction) checks, not of rules: 16 of 20 checks
+// can be every one of 8 rules.
+func TestTheHeadlineNamesWhatThePercentageCounts(t *testing.T) {
+	said := Card{Score: 80, Checks: 20, Dropped: 16, Sessions: 2}.Markdown()
+	if !strings.Contains(said, "80% of the time") {
+		t.Errorf("the score is worded as something else:\n%s", said)
+	}
+}
+
+// The G column says what the project holds: the units of its index and the
+// decisions and lessons recorded beside it.
+func TestTheModelCountsWhatTheProjectHolds(t *testing.T) {
+	root := project(t, map[string]string{
+		"pyproject.toml":  "[project]\nname = \"sample\"\n",
+		"api/__init__.py": "",
+		"api/core.py":     "def get():\n    pass\n",
+		"web/__init__.py": "",
+		"web/page.py":     "from api.core import get\n\ndef show():\n    get()\n",
+	})
+	g, err := LoadGraph(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Rows = append(g.Rows, knowledge.Row{}, knowledge.Row{})
+	m := BuildModel(root, nil, 0, g, time.Now(), false)
+	if m.Known.Units < 2 || m.Known.Notes != 2 {
+		t.Errorf("holds %d units and %d notes, want at least 2 units and 2 notes", m.Known.Units, m.Known.Notes)
+	}
+}
+
+// A Go repository with no saved index and no platform sync cannot be indexed
+// on the spot. The page has to say what would, not only that there is none.
+func TestAPageWithNoIndexSaysWhatIsMissing(t *testing.T) {
+	g, err := LoadGraph(project(t, map[string]string{
+		"go.mod":     "module sample\n\ngo 1.22\n",
+		"api/api.go": "package api\n\nfunc Get() {}\n",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Store != nil || !strings.Contains(g.From, "pgraph sync") {
+		t.Errorf("store %v, from %q", g.Store != nil, g.From)
+	}
+}
+
+func project(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, body := range files {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}

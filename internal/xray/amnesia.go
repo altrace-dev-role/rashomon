@@ -1,0 +1,185 @@
+package xray
+
+import (
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
+
+	"github.com/altrace-dev-role/rashomon/internal/directive"
+	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
+)
+
+// carriedShare is the share of a rule's content words a summary must hold for
+// the rule to count as carried.
+const carriedShare = 0.6
+
+// minTerms is the fewest content words a rule needs to be measured: with one,
+// a single common word would decide it.
+const minTerms = 2
+
+// tapeRules bounds the rules one session's tape shows.
+const tapeRules = 14
+
+var stopWords = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields("a an and any are as at be been but by can do does dont for from had has have i if in is it its " +
+		"just me my no not of on or our should so than that the them then there these they this to too up us was we " +
+		"will with you your never always ever must please also only make sure all every when") {
+		m[w] = true
+	}
+	return m
+}()
+
+// terms are the content words of s: lower case, apostrophes dropped, the
+// function words and words under three letters left out.
+func terms(s string) map[string]bool {
+	s = strings.NewReplacer("'", "", "’", "").Replace(strings.ToLower(s))
+	m := map[string]bool{}
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len(w) >= 3 && !stopWords[w] {
+			m[w] = true
+		}
+	}
+	return m
+}
+
+// TapeRule is one rule the person typed and what each later compaction did
+// with it, in order: true for carried into the summary.
+type TapeRule struct {
+	Said string `json:"said"`
+	// Before is how many of the session's compactions came before the rule
+	// was typed, so the tape starts in the right column.
+	Before int    `json:"before"`
+	Kept   []bool `json:"kept"`
+}
+
+// Tape is one session's rules across its compactions.
+type Tape struct {
+	Date  string     `json:"date"`
+	Cuts  int        `json:"cuts"`
+	Rules []TapeRule `json:"rules"`
+	// More is how many measured rules the tape leaves out; they still count.
+	More int `json:"more"`
+}
+
+// Amnesia is the compaction record across sessions.
+type Amnesia struct {
+	// GAD is A: what stayed in front of the agent after a compaction.
+	GAD         graphview.Kind `json:"gad"`
+	Compactions int            `json:"compactions"`
+	Rules       int            `json:"rules"`      // rules measured at one compaction or more
+	RulesLost   int            `json:"rulesLost"`  // rules left out of at least one summary
+	Checks      int            `json:"checks"`     // (rule, compaction) pairs
+	Dropped     int            `json:"dropped"`    // pairs where the summary left the rule out
+	Restated    int            `json:"restated"`   // times the person said a rule again
+	Unmeasured  int            `json:"unmeasured"` // sessions with a compaction whose rules cannot be read
+	// NoRules counts compacted sessions with no rule typed by the person:
+	// work driven by other agents, or prompts that stated none.
+	NoRules int `json:"noRules"`
+	// Score is Dropped over Checks as a percentage, -1 when nothing was
+	// measured.
+	Score int    `json:"score"`
+	Tapes []Tape `json:"tapes"`
+}
+
+// MeasureAmnesia reads every session's rules against the compaction summaries
+// written after them. It measures what a summary kept of the person's words,
+// not what the agent did: a rule a summary leaves out may still be re-read
+// from a project file, and a rule it keeps may still be broken.
+func MeasureAmnesia(ss []Session) Amnesia {
+	a := Amnesia{GAD: graphview.KindA}
+	for i := range ss {
+		s := &ss[i]
+		if len(s.Cuts) == 0 {
+			continue
+		}
+		a.Compactions += len(s.Cuts)
+		if s.NoMarks {
+			a.Unmeasured++
+			continue
+		}
+		t := tapeOf(s, &a)
+		if len(t.Rules) > 0 {
+			a.Tapes = append(a.Tapes, t)
+		} else {
+			a.NoRules++
+		}
+	}
+	a.Score = -1
+	if a.Checks > 0 {
+		a.Score = (a.Dropped*100 + a.Checks/2) / a.Checks
+	}
+	sort.SliceStable(a.Tapes, func(i, j int) bool { return lost(a.Tapes[i]) > lost(a.Tapes[j]) })
+	return a
+}
+
+func lost(t Tape) int {
+	n := 0
+	for _, r := range t.Rules {
+		for _, k := range r.Kept {
+			if !k {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func tapeOf(s *Session, a *Amnesia) Tape {
+	t := Tape{Date: s.Start.Format("Jan 2"), Cuts: len(s.Cuts)}
+	summaries := make([]map[string]bool, len(s.Cuts))
+	for i, c := range s.Cuts {
+		summaries[i] = terms(c.Text)
+	}
+	for _, d := range s.Rules {
+		if d.Kind == directive.KindCorrection {
+			a.Restated++
+		}
+		r, ok := checkRule(d, s.Cuts, summaries)
+		if !ok {
+			continue
+		}
+		a.Rules++
+		a.Checks += len(r.Kept)
+		dropped := 0
+		for _, k := range r.Kept {
+			if !k {
+				dropped++
+			}
+		}
+		a.Dropped += dropped
+		if dropped > 0 {
+			a.RulesLost++
+		}
+		t.Rules = append(t.Rules, r)
+	}
+	sort.SliceStable(t.Rules, func(i, j int) bool { return lost(Tape{Rules: t.Rules[i : i+1]}) > lost(Tape{Rules: t.Rules[j : j+1]}) })
+	if len(t.Rules) > tapeRules {
+		t.More, t.Rules = len(t.Rules)-tapeRules, t.Rules[:tapeRules]
+	}
+	return t
+}
+
+func checkRule(d directive.Directive, cuts []Cut, summaries []map[string]bool) (TapeRule, bool) {
+	want := terms(d.Said)
+	if len(want) < minTerms {
+		return TapeRule{}, false
+	}
+	r := TapeRule{Said: pagetext.Clean(d.Said, 180)}
+	for i, c := range cuts {
+		if c.Line <= d.Line {
+			r.Before++
+			continue
+		}
+		have := 0
+		for w := range want {
+			if summaries[i][w] {
+				have++
+			}
+		}
+		r.Kept = append(r.Kept, float64(have) >= carriedShare*float64(len(want)))
+	}
+	return r, len(r.Kept) > 0
+}

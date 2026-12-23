@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Session graph view</title>
+<style>
+:root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;
+  --platform:#338ced;--session:#e76624;--process:#00a888;--know:#d9d6cc;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--plane);color:var(--ink);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  display:grid;grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) 340px;grid-template-areas:"top top" "field side" "bar side";overflow:hidden}
+header{grid-area:top;display:flex;gap:20px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:15px;margin:0;font-weight:600}
+header .from{color:var(--mute)}
+.layers{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
+.layers label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.gad{font-size:10px;line-height:15px;padding:0 5px;border-radius:4px;color:var(--plane);font-weight:700}
+.gad[data-gad="G"]{background:#199e70}.gad[data-gad="A"]{background:#c98500}.gad[data-gad="D"]{background:#3987e5}
+.gad-note{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.key{width:10px;height:10px;display:inline-block;border-radius:50%}
+.key.know{border-radius:1px;transform:rotate(45deg);background:var(--know)}
+#field{grid-area:field;width:100%;height:100%;min-height:0;display:block}
+/* a click picks a node; it must not also select the words around it */
+#field,#flow{user-select:none;-webkit-user-select:none}
+aside{grid-area:side;border-left:1px solid var(--line);padding:18px;overflow:auto;min-height:0}
+aside h2{font-size:13px;margin:22px 0 8px;color:var(--mute);font-weight:500}
+aside h2:first-child{margin-top:0}
+.intent{font-size:15px;line-height:1.45}
+.stat{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:7px 0;font-variant-numeric:tabular-nums}
+.stat b{font-size:15px}
+.caveat{font-size:11px;color:var(--mute);margin-top:6px}
+.note{border-top:1px solid var(--line);padding:9px 0}
+.note .id{font-family:var(--mono);font-size:11px;color:var(--mute)}
+.note.on{background:var(--surface);margin:0 -8px;padding:9px 8px}
+.path{font-family:var(--mono);word-break:break-all}
+#bar{grid-area:bar;border-top:1px solid var(--line);padding:10px 20px 14px}
+#flow{width:100%;height:118px;display:block}
+.replay{display:flex;gap:12px;align-items:center}
+.replay button{font:inherit;font-weight:600;background:var(--ink);color:var(--plane);border:0;border-radius:7px;padding:6px 16px;cursor:pointer;min-width:74px}
+.replay .track{flex:1;position:relative}
+.replay input{width:100%;accent-color:var(--session)}
+#marks{position:absolute;left:8px;right:8px;top:-5px;height:8px;pointer-events:none}
+#marks i{position:absolute;width:2px;height:8px;margin-left:-1px;background:var(--process)}
+.step{cursor:pointer;outline:none}
+.step:focus-visible circle,.step.on circle{stroke:var(--ink);stroke-width:3}
+.step.on text{font-weight:700}
+aside h2 .all{float:right;font:inherit;font-size:12px;background:none;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:1px 8px;cursor:pointer}
+.jump{display:block;width:100%;text-align:left;font:12px var(--mono);color:var(--mute);background:none;border:0;border-top:1px solid var(--line);padding:5px 0;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jump:hover{color:var(--ink)}
+#now{font-family:var(--mono);font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:20px;margin-top:4px}
+#now.failed{color:#eb6263}
+svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.node{cursor:pointer;outline:none}
+.node:focus-visible circle,.node:focus-visible rect{stroke:var(--ink);stroke-width:3}
+.node text{font-size:15px;fill:var(--mute)}
+.node.lit text,.node.hot text{fill:var(--ink)}
+.dim{opacity:.14}
+.ring{fill:none;stroke:var(--line)}
+.ringname{font-size:14px;fill:#5d636c}
+.risk{fill:none;stroke:var(--session);stroke-width:1.5;stroke-dasharray:3 3}
+.pulse{fill:none;stroke:var(--session);stroke-width:2;opacity:0;pointer-events:none}
+.pulse.go{animation:pulse .7s ease-out}
+@keyframes pulse{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(3.2)}}
+@media (prefers-reduced-motion:reduce){.pulse.go{animation:none}}
+@media (max-width:860px){body{display:block;overflow:auto}#field{height:80vh}aside{border-left:0}}
+</style>
+</head>
+<body>
+<header><h1 id="name"></h1><span class="from" id="from"></span><div class="layers" id="layers"></div></header>
+<svg id="field" viewBox="-600 -575 1200 1150" role="img" aria-label="Units around the session, with the decisions that apply to them"></svg>
+<aside id="side"></aside>
+<div id="bar">
+  <svg id="flow" data-gad="A" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Order of work: which act follows which"></svg>
+  <div class="replay"><button id="play" type="button">Replay</button><div class="track"><div id="marks"></div><input id="scrub" type="range" min="0" aria-label="Position in the session"></div></div>
+  <div id="now"></div>
+</div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const V = JSON.parse(document.getElementById("data").textContent);
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+function s(tag, attrs, parent, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text !== undefined) n.textContent = text;
+  if (parent) parent.append(n);
+  return n;
+}
+function h(tag, cls, text, parent) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  if (parent) parent.append(n);
+  return n;
+}
+const units = V.units || [], notes = V.notes || [], frames = V.frames || [];
+const byPath = new Map(units.map(u => [u.path, u]));
+const RADIUS = { edited: 150, dependency: 245, read: 245, dependent: 340 };
+const NOTE_R = 450;
+const short = p => p === "." ? "(root)" : p.split("/").slice(-2).join("/").replace(/^internal\//, "");
+const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+// A wedge at 12 o'clock is left to the ring captions, so no label runs
+// through them: units and decisions are set round the rest of the circle.
+const WEDGE = .25, TURN = Math.PI * 2, FIRST = -Math.PI / 2 + WEDGE, SPAN = TURN - 2 * WEDGE;
+const angle = new Map(units.map((u, i) => [u.path, FIRST + (i + .5) / Math.max(1, units.length) * SPAN]));
+// a brought into the arc; one inside the wedge goes to its nearer edge
+function inArc(a) {
+  const t = ((a - FIRST) % TURN + TURN) % TURN;
+  return FIRST + (t <= SPAN ? t : t - SPAN < TURN - t ? SPAN : 0);
+}
+
+const field = $("field");
+// Each group of the drawing is one kind: what the project knows (G), or the
+// session's own record (A).
+const layer = (name, gad) => s("g", { "data-layer": name, "data-gad": gad }, field);
+const g = { rings: s("g", {}, field), calls: layer("platform", "G"), ties: layer("knowledge", "G"),
+  spokes: layer("session", "A"), units: layer("platform", "G"), notes: layer("knowledge", "G"), core: layer("session", "A") };
+for (const [r, name] of [[150, "edited"], [245, "read or called"], [340, "depends on an edit"], [NOTE_R, "decisions and lessons"]]) {
+  s("circle", { class: "ring", r }, g.rings);
+  s("text", { class: "ringname", x: 0, y: -r - 5, "text-anchor": "middle" }, g.rings, name);
+}
+
+const unitEls = new Map(), callEls = [], spokeEls = new Map(), tieEls = [];
+for (const u of units) {
+  const a = angle.get(u.path), [x, y] = at(a, RADIUS[u.role]);
+  u.x = x; u.y = y;
+}
+for (const u of units) for (const c of u.calls || []) {
+  const d = byPath.get(c);
+  if (!d) continue;
+  const p = s("path", { d: `M${u.x},${u.y} Q${(u.x + d.x) * .22},${(u.y + d.y) * .22} ${d.x},${d.y}`, fill: "none", stroke: "#338ced", "stroke-opacity": .16 }, g.calls);
+  callEls.push({ el: p, a: u.path, b: c });
+}
+for (const u of units) {
+  spokeEls.set(u.path, s("line", { x1: 0, y1: 0, x2: u.x, y2: u.y, stroke: "#e76624", "stroke-opacity": 0 }, g.spokes));
+  const n = s("g", { class: "node", tabindex: 0, transform: `translate(${u.x},${u.y})`, "aria-label": u.path }, g.units);
+  const risk = s("circle", { class: "risk", r: 13, visibility: "hidden" }, n);
+  const pulse = s("circle", { class: "pulse", r: 8 }, n);
+  const size = 4 + Math.min(8, Math.sqrt(u.callers) * 2);
+  const dot = s("circle", { r: size, fill: "#121417", stroke: "#338ced", "stroke-width": 2 }, n);
+  let deg = angle.get(u.path) * 180 / Math.PI;
+  const left = Math.cos(angle.get(u.path)) < 0;
+  s("text", { transform: `rotate(${left ? deg + 180 : deg})`, x: left ? -(size + 7) : size + 7, y: 4, "text-anchor": left ? "end" : "start" }, n, short(u.path));
+  s("title", {}, n, u.path);
+  unitEls.set(u.path, { n, dot, risk, pulse });
+}
+
+// notes sit at the mean angle of their units, then are pushed apart.
+const placed = notes.map(n => {
+  let x = 0, y = 0;
+  for (const u of n.units) { const a = angle.get(u); if (a !== undefined) { x += Math.cos(a); y += Math.sin(a); } }
+  return { n, a: inArc(Math.atan2(y, x)) };
+}).sort((p, q) => p.a - q.a);
+// Pushed apart forwards, then back from the far end of the arc, so a crowd
+// just before the wedge spreads backwards instead of running into it.
+const gap = SPAN / Math.max(44, placed.length);
+for (let i = 0; i < placed.length; i++) placed[i].a = Math.max(placed[i].a, i ? placed[i - 1].a + gap : FIRST);
+for (let i = placed.length - 1; i >= 0; i--) placed[i].a = Math.min(placed[i].a, i < placed.length - 1 ? placed[i + 1].a - gap : FIRST + SPAN);
+const noteEls = new Map();
+for (const p of placed) {
+  const [x, y] = at(p.a, NOTE_R);
+  for (const u of p.n.units) {
+    const d = byPath.get(u);
+    if (d) tieEls.push({ el: s("path", { d: `M${x},${y} L${d.x},${d.y}`, stroke: "#d9d6cc", "stroke-opacity": .09 }, g.ties), note: p.n.id, unit: u });
+  }
+  const e = s("g", { class: "node", tabindex: 0, transform: `translate(${x},${y})`, "aria-label": p.n.id + " " + p.n.title }, g.notes);
+  s("rect", { x: -6, y: -6, width: 12, height: 12, transform: "rotate(45)", fill: p.n.kind === "lesson" ? "#d9d6cc" : "#121417", stroke: "#d9d6cc", "stroke-width": 1.5 }, e);
+  const left = Math.cos(p.a) < 0, deg = p.a * 180 / Math.PI;
+  s("text", { transform: `rotate(${left ? deg + 180 : deg})`, x: left ? -13 : 13, y: 4, "text-anchor": left ? "end" : "start" }, e, p.n.id);
+  s("title", {}, e, p.n.title);
+  noteEls.set(p.n.id, e);
+}
+
+s("circle", { r: 86, fill: "#1a1d22", stroke: "#e76624", "stroke-width": 2 }, g.core);
+const coreBig = s("text", { "text-anchor": "middle", y: -4, "font-size": 44, "font-weight": 700 }, g.core, "0");
+s("text", { "text-anchor": "middle", y: 26, "font-size": 18 }, g.core, "edits since a");
+s("text", { "text-anchor": "middle", y: 48, "font-size": 18 }, g.core, "test passed");
+
+/* side panel */
+const side = $("side");
+h("h2", "", "You asked for", side);
+h("div", "intent", V.intent || "No typed request in this session.", side).setAttribute("data-gad", "A");
+h("h2", "", "Now", side);
+const stats = h("div", "", undefined, side);
+const statEls = {};
+for (const [k, label, gad] of [["edited", "Units edited", "A"], ["risk", "Units that depend on those edits", "G"],
+  ["open", "Edits since the last passing test run", "A"]]) {
+  const row = h("div", "stat", undefined, stats);
+  row.setAttribute("data-gad", gad);
+  h("span", "", label, row);
+  statEls[k] = h("b", "", "0", row);
+}
+h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered. A test run through a wrapper script or a pipe is not seen, so the count can be high.", side);
+h("h2", "", "Selected", side);
+const picked = h("div", "", "Point at a unit or a decision.", side);
+const APPLIES = `Applies here (${notes.length} of ${V.allNotes} recorded)`, HINT = "Point at a unit or a decision. Click one, or a step below, to keep it.";
+const appliesHead = h("h2", "", undefined, side);
+const appliesText = h("span", "", APPLIES, appliesHead);
+const showAll = h("button", "all", "Show all", appliesHead);
+showAll.type = "button"; showAll.hidden = true;
+const noneHere = h("div", "caveat", "None of the decisions or lessons shown applies to this unit.", side);
+noneHere.hidden = true;
+picked.textContent = HINT;
+const noteRows = new Map();
+for (const n of notes) {
+  const d = h("div", "note", undefined, side);
+  d.setAttribute("data-gad", n.gad);
+  h("div", "id", `${n.id}  ${n.kind}${n.status ? ", " + n.status : ""}`, d);
+  h("div", "", n.title, d);
+  d.onmouseenter = () => focusNote(n);
+  d.onmouseleave = clearFocus;
+  noteRows.set(n.id, d);
+}
+
+/* focus */
+function dimAll(keepUnits, keepNotes) {
+  for (const [p, e] of unitEls) e.n.classList.toggle("dim", !keepUnits.has(p));
+  for (const [id, e] of noteEls) e.classList.toggle("dim", !keepNotes.has(id));
+}
+function clearFocus() {
+  for (const e of unitEls.values()) e.n.classList.remove("dim", "lit");
+  for (const e of noteEls.values()) e.classList.remove("dim", "lit");
+  for (const c of callEls) c.el.setAttribute("stroke-opacity", .16);
+  for (const t of tieEls) t.el.setAttribute("stroke-opacity", .09);
+  for (const d of noteRows.values()) d.classList.remove("on");
+  // What was clicked stays in view once the pointer has moved on.
+  if (chosen && chosen.unit) focusUnit(chosen.unit);
+  if (chosen && chosen.step) focusStep(chosen.step);
+}
+let chosen = null; // {unit} or {step}, as last clicked
+function select(what) {
+  chosen = what;
+  const unit = what && what.unit, step = what && what.step;
+  let k = 0;
+  for (const n of notes) {
+    const on = !unit || n.units.includes(unit.path);
+    noteRows.get(n.id).hidden = !on;
+    if (on) k++;
+  }
+  appliesText.textContent = unit ? `Applies to ${short(unit.path)} (${k} of ${notes.length} shown)` : APPLIES;
+  noneHere.hidden = !unit || k > 0;
+  showAll.hidden = !what;
+  marks(step);
+  clearFocus();
+  if (!what) picked.textContent = HINT;
+}
+showAll.onclick = () => select(null);
+// the places in the replayed session where this step of the work happened
+const placesOf = step => frames.flatMap((f, i) => f.step === step.name ? [i] : []);
+function marks(step) {
+  $("marks").textContent = "";
+  for (const i of step ? placesOf(step) : []) h("i", "", undefined, $("marks")).style.left = 100 * (i + 1) / frames.length + "%";
+  for (const [name, n] of stepEls) n.classList.toggle("on", !!step && step.name === name);
+}
+function focusStep(step) {
+  const found = placesOf(step), touched = new Set(found.flatMap(i => frames[i].units || []));
+  if (touched.size) dimAll(touched, new Set());
+  picked.textContent = "";
+  h("div", "path", step.name, picked);
+  h("div", "", `${step.count} runs across the sessions read; back-to-back repeats count once.`, picked);
+  h("div", "", found.length ? `${found.length} steps in the session replayed here${found.length > 5 ? ", the last five" : ""}:` : "No step in the session replayed here.", picked);
+  for (const i of found.slice(-5)) {
+    // every agent command starts with a cd, which would push the command itself off the row
+    const b = h("button", "jump", `step ${i + 1}: ${frames[i].text.replace(/^cd \S+ && /, "")}`, picked);
+    b.type = "button";
+    b.onclick = () => { stop(); scrub.value = i + 1; show(i + 1, true); };
+  }
+}
+function focusUnit(u) {
+  const keep = new Set([u.path, ...(u.calls || [])]);
+  for (const o of units) if ((o.calls || []).includes(u.path)) keep.add(o.path);
+  const kn = new Set(notes.filter(n => n.units.includes(u.path)).map(n => n.id));
+  dimAll(keep, kn);
+  unitEls.get(u.path).n.classList.add("lit");
+  for (const c of callEls) c.el.setAttribute("stroke-opacity", c.a === u.path || c.b === u.path ? .85 : .03);
+  for (const t of tieEls) t.el.setAttribute("stroke-opacity", t.unit === u.path ? .7 : .02);
+  for (const id of kn) noteRows.get(id).classList.add("on");
+  picked.textContent = "";
+  h("div", "path", u.path, picked);
+  h("div", "", (u.reach < 0 ? "Dependents unknown: the index holds no calls." : `${u.callers} units call it directly, ${u.reach} depend on it in all.`), picked);
+  h("div", "", `${kn.size} decisions or lessons apply.`, picked);
+}
+function focusNote(n) {
+  dimAll(new Set(n.units), new Set([n.id]));
+  noteEls.get(n.id).classList.add("lit");
+  for (const t of tieEls) t.el.setAttribute("stroke-opacity", t.note === n.id ? .8 : .02);
+  noteRows.get(n.id).classList.add("on");
+  picked.textContent = "";
+  h("div", "path", n.id, picked);
+  h("div", "", n.title, picked);
+}
+// a node answers a click and, when it has the focus, Enter or space
+function pressable(node, act) {
+  node.setAttribute("role", "button");
+  node.onclick = act;
+  node.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } };
+}
+for (const u of units) {
+  const e = unitEls.get(u.path).n;
+  e.onmouseenter = e.onfocus = () => focusUnit(u);
+  e.onmouseleave = e.onblur = clearFocus;
+  pressable(e, () => select({ unit: u }));
+}
+for (const n of notes) {
+  const e = noteEls.get(n.id);
+  e.onmouseenter = e.onfocus = () => focusNote(n);
+  e.onmouseleave = e.onblur = clearFocus;
+}
+
+/* replay: the state after the first i frames */
+const scrub = $("scrub");
+scrub.max = frames.length;
+function show(i, live) {
+  const edited = new Set(), read = new Set();
+  let open = 0;
+  const openUnits = new Set();
+  for (let k = 0; k < i; k++) {
+    const f = frames[k];
+    if (f.act === "edit" && !f.failed) { (f.units || []).forEach(u => { edited.add(u); openUnits.add(u); }); open++; }
+    else if (f.tested) { open = 0; openUnits.clear(); }
+    else if (f.act === "read" || f.act === "search") (f.units || []).forEach(u => read.add(u));
+  }
+  const risk = new Set();
+  const queue = [...edited];
+  while (queue.length) {
+    const t = queue.shift();
+    for (const u of units) if ((u.calls || []).includes(t) && !risk.has(u.path) && !edited.has(u.path)) { risk.add(u.path); queue.push(u.path); }
+  }
+  for (const [p, e] of unitEls) {
+    const isEdit = edited.has(p), isRead = read.has(p);
+    e.dot.setAttribute("fill", isEdit ? "#e76624" : isRead ? "#338ced" : "#121417");
+    e.dot.setAttribute("stroke", isEdit ? "#e76624" : "#338ced");
+    e.risk.setAttribute("visibility", risk.has(p) ? "visible" : "hidden");
+    e.n.classList.toggle("hot", isEdit || risk.has(p));
+    spokeEls.get(p).setAttribute("stroke-opacity", openUnits.has(p) ? .75 : isEdit ? .22 : 0);
+  }
+  coreBig.textContent = open;
+  statEls.edited.textContent = edited.size;
+  statEls.risk.textContent = risk.size;
+  statEls.open.textContent = open;
+  const f = frames[i - 1], now = $("now");
+  now.textContent = f ? `${i} of ${frames.length}   ${f.act === "say" ? "you" : f.act}   ${f.text}${f.failed ? "   (failed)" : ""}` : "Start of the session";
+  now.classList.toggle("failed", !!(f && f.failed));
+  if (live && f) for (const u of f.units || []) {
+    const e = unitEls.get(u);
+    if (!e) continue;
+    e.pulse.classList.remove("go");
+    void e.pulse.getBoundingClientRect();
+    e.pulse.classList.add("go");
+  }
+}
+let timer = 0;
+function stop() { clearInterval(timer); timer = 0; $("play").textContent = "Replay"; }
+$("play").onclick = () => {
+  if (timer) return stop();
+  if (+scrub.value >= frames.length) scrub.value = 0;
+  $("play").textContent = "Pause";
+  timer = setInterval(() => {
+    scrub.value = +scrub.value + 1;
+    show(+scrub.value, true);
+    if (+scrub.value >= frames.length) stop();
+  }, Math.max(60, Math.min(450, 30000 / Math.max(1, frames.length))));
+};
+scrub.oninput = () => { stop(); show(+scrub.value, true); };
+
+/* the order of work, a directly-follows graph */
+const flow = $("flow"), F = V.flow || {}, fnodes = F.nodes || [];
+const fx = new Map(fnodes.map((n, i) => [n.name, 60 + i * (980 / Math.max(1, fnodes.length - 1))]));
+const top_ = Math.max(1, ...(F.edges || []).map(e => e.count));
+for (const e of F.edges || []) {
+  const a = fx.get(e.from), b = fx.get(e.to), up = a < b;
+  const bend = Math.min(48, 14 + Math.abs(b - a) * .09);
+  const p = s("path", { d: `M${a},66 Q${(a + b) / 2},${up ? 66 - bend * 1.6 : 66 + bend} ${b},66`, fill: "none", stroke: "#00a888",
+    "stroke-width": 1 + 4 * e.count / top_, "stroke-opacity": .2 + .55 * e.count / top_ }, flow);
+  s("title", {}, p, `${e.from} then ${e.to}: ${e.count} times`);
+}
+const stepEls = new Map();
+for (const n of fnodes) {
+  const x = fx.get(n.name);
+  const e = s("g", { class: "step", tabindex: 0, "aria-label": `${n.name}, ${n.count} runs` }, flow);
+  s("rect", { x: x - 30, y: 54, width: 60, height: 54, fill: "transparent" }, e);
+  s("circle", { cx: x, cy: 66, r: 6, fill: "#00a888" }, e);
+  s("text", { x, y: 88, "text-anchor": "middle", "font-size": 12 }, e, n.name);
+  s("text", { x, y: 102, "text-anchor": "middle", "font-size": 10, fill: "#8d939c" }, e, n.count + "×");
+  pressable(e, () => select({ step: n }));
+  stepEls.set(n.name, e);
+}
+s("text", { x: 0, y: 12, "font-size": 11 }, flow, "Order of work across sessions: arcs above run left to right, arcs below run back");
+
+/* header and layer switches */
+$("name").textContent = V.name;
+$("from").textContent = `${units.length} of ${V.allUnits} units, ${V.graphFrom}`;
+// Each layer says which of G, A and D it shows. A session's own record is A,
+// what it saw and did; D needs independent observation, and none is read here.
+const holds = { G: "G: what the project's graph holds, seen by an agent or not", A: "A: what a session saw or acted on" };
+for (const [key, label, color, gad] of [["platform", "Platform", "#338ced", "G"], ["process", "Process", "#00a888", "A"],
+  ["knowledge", "Knowledge", "know", "G"], ["session", "Session", "#e76624", "A"]]) {
+  const l = h("label", "", undefined, $("layers"));
+  const c = h("input", "", undefined, l);
+  c.type = "checkbox"; c.checked = true;
+  const k = h("span", "key" + (color === "know" ? " know" : ""), undefined, l);
+  if (color !== "know") k.style.background = color;
+  l.append(label);
+  const b = h("b", "gad", gad, l);
+  b.title = holds[gad];
+  b.setAttribute("data-gad", gad);
+  c.onchange = () => {
+    const v = c.checked ? "visible" : "hidden";
+    if (key === "process") flow.style.visibility = v;
+    else for (const n of field.querySelectorAll(`[data-layer="${key}"]`)) n.style.visibility = v;
+  };
+}
+if (!V.observed.read) {
+  const note = h("span", "gad-note", undefined, $("layers"));
+  note.setAttribute("data-gad", "D");
+  h("b", "gad", "D", note).setAttribute("data-gad", "D");
+  note.append("no independent check results are read");
+}
+scrub.value = frames.length;
+show(frames.length, false);
+</script>
+</body>
+</html>

@@ -31,11 +31,6 @@ var corePackages = []string{
 	"internal/gad", "internal/wrap", "internal/xray", "internal/ui",
 }
 
-// unlanded are the core packages the tree may not hold yet. A package of
-// corePackages that is not among them and holds no file is one the tripwire
-// lost, by a rename or a move.
-var unlanded = []string{"internal/xray", "internal/ui"}
-
 // adapters are the directories where one agent's words belong, by name: a
 // new agent's adapter joins the list on purpose, and until it does, a key in
 // it is a key in the core. internal/hookio is the first agent's own, so it
@@ -163,7 +158,7 @@ func TestCore_NoAgentKeys(t *testing.T) {
 	checked := 0
 	for _, pkg := range corePackages {
 		checked += sc.files[pkg]
-		if sc.files[pkg] == 0 && !slices.Contains(unlanded, pkg) {
+		if sc.files[pkg] == 0 { // a rename or a move
 			t.Errorf("no file of %s was checked; the tripwire lost the package", pkg)
 		}
 	}

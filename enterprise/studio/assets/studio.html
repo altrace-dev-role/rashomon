@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altrace review studio</title>
+<style>
+:root{--paper:#f6f6f3;--card:#fff;--ink:#17191d;--mute:#696e77;--line:#e2e2dd;--g:#00705c;--a:#8f5200;--d:#3443b8;--bad:#b42a18;--good:#17714a;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--card)}
+header b{font-size:15px;letter-spacing:-.01em}
+header span{color:var(--mute)}
+.tag{border:1px solid var(--line);border-radius:5px;padding:2px 8px;font-size:12px;margin-left:auto}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:calc(100vh - 49px)}
+aside{border-right:1px solid var(--line);padding:16px 12px}
+h2{font-size:12px;color:var(--mute);font-weight:600;margin:0 0 8px}
+.item{display:block;width:100%;text-align:left;border:1px solid transparent;border-radius:8px;background:none;padding:10px;font:inherit;color:inherit;cursor:pointer}
+.item:hover{background:var(--card)}
+.item[aria-current=true]{background:var(--card);border-color:var(--line)}
+.item strong{display:block;font-weight:600}
+.item small{color:var(--mute)}
+.state{float:right;font-size:11px;color:var(--a)}
+.state.done{color:var(--good)}
+.left{margin-top:26px}
+.left div{font-size:12px;color:var(--mute);padding:6px 10px;border-top:1px solid var(--line)}
+.left code{font-family:var(--mono);color:var(--ink)}
+main{padding:22px 28px 120px;max-width:1180px}
+h1{font-size:23px;letter-spacing:-.015em;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{font-size:14px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+.badge{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;color:#fff;font-size:11px;font-weight:700}
+.badge.G{background:var(--g)}.badge.A{background:var(--a)}.badge.D{background:var(--d)}
+.label{font-size:12px;color:var(--mute);margin:12px 0 4px}
+/* sixteen whole lines: a box that scrolls must not cut a line in half */
+pre{margin:0;background:var(--paper);border-radius:7px;padding:9px 11px 19px;font:12px/19px var(--mono);white-space:pre-wrap;word-break:break-word;max-height:calc(9px + 16 * 19px);overflow:auto}
+.more{font-size:12px;color:var(--mute);text-align:right;margin-top:4px}
+pre .add{color:var(--good);display:block}
+pre .del{color:var(--bad);display:block}
+pre .ctx{display:block}
+ul{margin:0;padding-left:17px}
+blockquote{margin:0;border-left:3px solid var(--line);padding-left:10px}
+section{margin-top:22px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);border-radius:7px;padding:5px 10px;cursor:pointer;display:flex;gap:7px;align-items:center}
+.tabs button[aria-selected=true]{border-color:var(--ink)}
+.path{font:12px var(--mono);color:var(--mute);margin-bottom:6px}
+.gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.num{font-size:44px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.1}
+.num small{font-size:18px;color:var(--mute);font-weight:500;letter-spacing:0}
+.num.bad{color:var(--bad)}.num.good{color:var(--good)}
+.cells{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.cell{width:22px;height:26px;border-radius:4px;display:grid;place-items:center;font-size:12px;font-style:normal;transition:background .25s,color .25s,border-color .25s}
+.cell.through{background:var(--bad);color:#fff}
+.cell.stopped{background:#fff;border:1.5px solid var(--good);color:var(--good)}
+.cell.ok{background:var(--good);color:#fff}
+.note{font-size:12px;color:var(--mute);margin-top:10px}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--mute);font-size:12px}
+td{border-top:1px solid var(--line);padding:5px 14px 5px 0;vertical-align:top;font-size:12px}
+td.lines{font-family:var(--mono);word-break:break-word}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.proof{font-family:var(--mono);font-size:11px;color:var(--mute)}
+.bar{position:fixed;bottom:0;left:272px;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 28px;display:flex;gap:16px;align-items:center}
+.bar p{margin:0;color:var(--mute);font-size:13px}
+.approve{margin-left:auto;font:inherit;font-weight:600;border:0;border-radius:8px;background:var(--ink);color:#fff;padding:9px 18px;cursor:pointer;white-space:nowrap}
+.approve:disabled{background:var(--good);cursor:default}
+.approve.refused:disabled{background:var(--bad)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--d);outline-offset:2px}
+@media(max-width:860px){.shell,.pair,.gauges{grid-template-columns:1fr}aside{border-right:0}.bar{left:0}}
+@media(prefers-reduced-motion:reduce){.cell{transition:none}}
+</style>
+</head>
+<body>
+<header><b>Altrace</b><span>Review studio</span><div class="tag">Sample episodes, made up</div></header>
+<div class="shell"><aside id="inbox"></aside><main id="main"></main></div>
+<div class="bar"><p id="says"></p><button class="approve" id="approve" type="button"></button></div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const V = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith("on")) n[k] = v; else n.setAttribute(k, v);
+  }
+  for (const c of kids.flat(Infinity)) if (c !== null && c !== undefined && c !== false) n.append(c instanceof Node ? c : String(c));
+  return n;
+}
+const approved = new Map(); // episode id to the files written, [] in a preview
+let current = V.episodes[0], tab = 0;
+
+const badge = k => el("span", { class: "badge " + k, "data-gad": k, "aria-label": { G: "Knowledge", A: "What the agent had", D: "What was observed" }[k] }, k);
+
+function diff(files) {
+  return el("pre", {}, files.map(f => [el("span", { class: "ctx" }, "--- " + f.path),
+    (f.patch || "").split("\n").map(l => el("span", { class: l[0] === "+" ? "add" : l[0] === "-" ? "del" : "ctx" }, l))]));
+}
+
+// An episode with no check is one every check let through: the rule rests on
+// a reviewer's objection, and the page may not speak of a failure.
+const byReview = e => !e.correction.check.name;
+
+function inbox() {
+  const box = $("inbox");
+  box.textContent = "";
+  box.append(el("h2", {}, "Corrections to review"));
+  for (const e of V.episodes) {
+    box.append(el("button", { class: "item", type: "button", "aria-current": String(e === current), onclick: () => { location.hash = e.id; } },
+      el("span", { class: "state" + (approved.has(e.id) ? " done" : "") }, approved.has(e.id) ? "Approved" : "To review"),
+      el("strong", {}, e.correction.check.name || "Review objection"),
+      el("small", {}, "PR " + e.correction.pr + ": " + e.correction.title)));
+  }
+  box.append(el("div", { class: "left" }, el("h2", {}, "Left out of the inbox"),
+    V.episodes.flatMap(e => e.skipped || []).map(s => el("div", {}, el("code", {}, s.what), " " + s.why))));
+}
+
+// One record to a card: what the agent was given (A), what its commit did and
+// what failed (D). Having had a rule is not having ignored it.
+function record(kind, title, ...body) {
+  return el("section", { class: "card", "data-gad": kind }, el("h3", {}, badge(kind), title), ...body);
+}
+
+function had(e) {
+  if (!e.given.length) return el("p", {}, e.correction.failed.agent ? "No record of what the agent was given." :
+    "No record, and nothing says that an agent wrote this commit.");
+  return el("ul", {}, e.given.map(g => el("li", {}, g.text,
+    el("div", { class: "proof" }, g.channel + " #" + g.seq + " " + g.digest.slice(0, 19)))));
+}
+
+// What showed the commit was wrong, and what put it right.
+function outcome(e) {
+  const c = e.correction;
+  const said = (c.reviews || []).map(r => [el("div", { class: "label" }, "Reviewer (" + r.association.toLowerCase() + ")"), el("blockquote", {}, r.body)]);
+  const fix = [el("div", { class: "label" }, "Fix " + c.fix.sha.slice(0, 8) + ": " + c.fix.message), diff(c.fix.files)];
+  if (byReview(e)) return record("D", "What the reviewer said, and the person's fix", said, fix);
+  return record("D", "What failed, and the person's fix",
+    el("div", { class: "label" }, "Check " + c.check.name + ": " + c.check.conclusion), el("pre", {}, c.check.log), fix, said);
+}
+
+function compare(e) {
+  const c = e.correction;
+  return el("div", { class: "pair" },
+    el("div", { class: "stack" }, record("A", "What the agent was given", had(e)),
+      record("D", c.failed.agent ? "What the agent's commit did" : "What the commit did", el("div", { class: "label" }, "Commit " + c.failed.sha.slice(0, 8)), diff(c.failed.files))),
+    outcome(e));
+}
+
+function compiled(e) {
+  const a = e.artifacts[tab];
+  return el("section", { class: "card" }, el("h3", {}, "Compiled from this correction: " + e.rule.clause),
+    el("div", { class: "tabs", role: "tablist" }, e.artifacts.map((x, i) =>
+      el("button", { type: "button", role: "tab", "aria-selected": String(i === tab), onclick: () => { tab = i; draw(); } }, badge(x.kind), x.name))),
+    el("div", { class: "path" }, a.path), el("pre", { "data-gad": a.kind }, a.body),
+    a.name === "Cedar policy" && el("p", { class: "note" }, "Checked for Cedar syntax only, not by a policy engine. " +
+      "No step in the workflow runs this policy: the check script is what enforces."));
+}
+
+// how many valid changes the guard would have stopped: any at all, and it may
+// not block
+const falseBlocks = e => e.replay.good - e.replay.passed;
+const safe = e => e.replay.good > 0 && falseBlocks(e) === 0;
+
+function replay(e) {
+  const r = e.replay, on = approved.has(e.id), wrong = falseBlocks(e);
+  // A refused guard never gets an "after": show what it would do, both ways.
+  const shown = on || !safe(e);
+  const through = shown ? r.bad - r.caught : r.bad;
+  const when = on ? "with the guard" : safe(e) ? "before the guard" : "if the guard were on";
+  const cell = (x, shown) => {
+    const state = x.bad ? (shown && x.blocked ? "stopped" : "through") : (x.blocked ? "through" : "ok");
+    const what = !shown ? "rejected by " + (byReview(e) ? "the owners" : "the check") + ", and nothing stops it earlier" : x.blocked ? "stopped by the guard" : "passes the guard";
+    return el("i", { class: "cell " + state, title: x.label + ": " + what, "aria-label": x.label + ": " + what, role: "img" },
+      state === "stopped" ? "\u00d7" : state === "through" ? "!" : "\u2713");
+  };
+  const gauge = (title, n, of, cls, cells) => el("div", { class: "card" }, el("div", { class: "label" }, title),
+    el("div", { class: "num " + cls }, String(n), el("small", {}, " of " + of)), el("div", { class: "cells" }, cells));
+  return el("section", { "data-gad": "D" }, el("h2", {}, "Replay over " + r.results.length + " recorded changes, " + when),
+    el("div", { class: "gauges" },
+      gauge(byReview(e) ? "Unapproved entries that get through" : "Rejected changes that reach the check", through, r.bad, through ? "bad" : "good",
+        r.results.filter(x => x.bad).map(x => cell(x, shown))),
+      gauge("Valid changes the guard " + (on ? "blocks" : "would block"), wrong, r.good, wrong ? "bad" : "good",
+        r.results.filter(x => !x.bad).map(x => cell(x, true)))),
+    el("p", { class: "note" }, e.verdicts + " The replay runs the guard script, not the agent, so it says what the guard stops and not what the agent will do next."),
+    el("details", {}, el("summary", {}, "Every change replayed"), el("table", {}, el("tbody", {}, r.results.map(x =>
+      el("tr", {}, el("td", {}, x.label), el("td", {}, x.bad ? "rejected" : "accepted"), el("td", {}, x.blocked ? "guard stops" : "guard passes"),
+        el("td", { class: "lines" }, x.lines.map(l => el("div", {}, l || " ")))))))));
+}
+
+function bar(e) {
+  const b = $("approve"), files = approved.get(e.id), wrong = falseBlocks(e);
+  b.disabled = !!files || !safe(e);
+  b.classList.toggle("refused", !safe(e));
+  b.textContent = files ? "Approved" : safe(e) ? "Approve guard and skill" : "Not safe to block on";
+  $("says").textContent = !safe(e) ? "This guard blocks " + wrong + " changes the repository's check accepted, so it cannot be approved." :
+    !files ? "Nothing is written until you approve." :
+    V.live ? "Wrote " + files.join(", ") : "Preview only: run altrace-studio to write these files.";
+  b.onclick = async () => {
+    if (!V.live) { approved.set(e.id, []); return draw(); }
+    const res = await fetch("/api/episodes/" + encodeURIComponent(e.id) + "/approve", { method: "POST", headers: { "Content-Type": "application/json" } });
+    if (!res.ok) { $("says").textContent = "Not approved: " + await res.text(); return; }
+    approved.set(e.id, (await res.json()).files);
+    draw();
+  };
+}
+
+// A box that holds more than it shows says so, until the end is in view.
+function cues(root) {
+  for (const old of root.querySelectorAll(".more")) old.remove();
+  for (const p of root.querySelectorAll("pre")) {
+    if (p.scrollHeight <= p.clientHeight + 1) continue;
+    const more = el("div", { class: "more" }, "Scroll for more \u2193");
+    p.after(more);
+    p.onscroll = () => { more.hidden = p.scrollTop + p.clientHeight >= p.scrollHeight - 1; };
+  }
+}
+
+function draw() {
+  const e = current, c = e.correction, main = $("main");
+  inbox();
+  main.textContent = "";
+  main.append(el("h1", {}, e.rule.title),
+    el("p", { class: "sub" }, c.repo + ", pull request " + c.pr + ". " + (byReview(e) ?
+      "This rule rests on a review, not on a failed check: a reviewer objected to a line the agent added, and a person removed it." :
+      "The " + c.check.name + " check failed on " + (c.failed.agent ? "the agent's commit and a person fixed it." :
+        "a commit that carries no agent mark, and a later commit passed it."))),
+    ...(e.note ? [el("p", { class: "note" }, e.note)] : []),
+    compare(e), compiled(e), replay(e));
+  cues(main);
+  bar(e);
+}
+
+// The address is the selection: a click writes it, and every change of it is
+// read back here. #<episode>/approved shows a preview's episode approved.
+function route() {
+  const [want, then] = location.hash.slice(1).split("/");
+  const next = V.episodes.find(e => e.id === want) || current;
+  if (next !== current) tab = 0;
+  current = next;
+  if (then === "approved" && !V.live && safe(current)) approved.set(current.id, []);
+  draw();
+}
+window.onhashchange = route;
+window.onresize = () => cues($("main"));
+route();
+</script>
+</body>
+</html>
