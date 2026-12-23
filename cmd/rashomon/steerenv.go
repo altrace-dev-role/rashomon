@@ -17,9 +17,10 @@ import (
 //     mirror is what Caps says that pair verifies.
 //   - AI_AGENT carries the client's version (steer.ClientVersion reads it).
 //   - CI set to anything is an unattended run.
-//   - RASHOMON_STEER_HEADLESS (hook.EnvSteerHeadless) set to "1", or
-//     config.json's steer_headless, is the person's opt-in to notes in a
-//     session nobody watches (headlessOptIn).
+//   - config.json's steer_headless is the person's opt-in to notes in a
+//     session nobody watches (headlessOptIn). No variable stands for it: a
+//     repository's committed settings can set one for every session opened in
+//     it, and an opt-in is the person's alone.
 //   - RASHOMON_HOLDOUT (hook.EnvHoldout) set to "on" draws the field holdout
 //     where no spec's holdout object sets it, which is off by default, and
 //     "off" skips the draw: the operator's two switches (card 2.5).
@@ -67,9 +68,6 @@ func steerEnv(id harness.Identity, now time.Time, root string) hook.SteerEnv {
 func headlessOptIn(id harness.Identity, root string) bool {
 	if id.Surface != harness.SurfaceSDK && os.Getenv("CI") == "" {
 		return false
-	}
-	if hook.SteerHeadless(os.Getenv(hook.EnvSteerHeadless)) {
-		return true
 	}
 	c, err := store.ReadConfig(root)
 	return err == nil && c.SteerHeadlessOn()
