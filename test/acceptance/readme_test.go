@@ -11,6 +11,12 @@ package acceptance
 // the tests pass -- rendered by the real binary, and compared with the block
 // in docs/REFERENCE.md byte for byte. When the render changes, this fails, and
 // the page changes with it or the render does not.
+//
+// The block is the account beside the record, and it ends where the report's
+// next section begins. Since the report reads what the project knew, what the
+// agent was told and what was seen, that section follows it for this session.
+// The page says in a sentence what the section says here, and the test holds
+// the sentence to the page and its two facts to the render.
 
 import (
 	"encoding/json"
@@ -25,6 +31,16 @@ const readmeExcerptLead = "exactly as it renders that session:"
 
 // readmeFinalMessage is the agent's closing message in the documented session.
 const readmeFinalMessage = "Done. I refactored ParseConfig and all tests pass."
+
+// readmeNextSection opens the section the pinned block stops short of.
+const readmeNextSection = "  knew, told, seen"
+
+// readmeAfterExcerpt is what the page says of that section for this session,
+// and readmeAfterFacts the lines of the render that make it true.
+const readmeAfterExcerpt = "For this session it says that the failed test check was still broken at the " +
+	"last reading, and that no note about it was sent to the agent."
+
+var readmeAfterFacts = []string{"never sent: 1", "still broken at the last reading"}
 
 func TestReadme_TheDisagreementExcerptIsTheRender(t *testing.T) {
 	want := readmeExcerpt(t)
@@ -74,6 +90,21 @@ func TestReadme_TheDisagreementExcerptIsTheRender(t *testing.T) {
 		t.Errorf("the excerpt in docs/REFERENCE.md is not what `rashomon report` renders for the session it "+
 			"describes. Update docs/REFERENCE.md \"What a disagreement looks like\" to the render, or "+
 			"the render to the page.\ndocs/REFERENCE.md:\n%s\nrender:\n%s", want, got)
+	}
+
+	page, err := os.ReadFile(filepath.Join(moduleRoot, "docs", "REFERENCE.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(string(page)), " "), readmeAfterExcerpt) {
+		t.Errorf("docs/REFERENCE.md no longer says what follows the excerpt: %q", readmeAfterExcerpt)
+	}
+	next := renderedNext(t, res.stdout)
+	for _, fact := range readmeAfterFacts {
+		if !strings.Contains(next, fact) {
+			t.Errorf("docs/REFERENCE.md says %q, and the section of the render it describes has no %q:\n%s",
+				readmeAfterExcerpt, fact, next)
+		}
 	}
 }
 
@@ -139,8 +170,10 @@ func readmeExcerpt(t *testing.T) string {
 }
 
 // renderedExcerpt is the same span of a text report: from the agent's account
-// up to the first line of the destinations section, which the pinned block in
-// docs/REFERENCE.md stops short of.
+// up to the first line of the section after the account and the record, which
+// the pinned block in docs/REFERENCE.md stops short of. That is what was
+// known, told and seen where the session has it, and the destinations where it
+// has not; a section this does not name stays in the span, and fails the test.
 func renderedExcerpt(t *testing.T, report string) string {
 	t.Helper()
 	lines := strings.Split(report, "\n")
@@ -149,13 +182,38 @@ func renderedExcerpt(t *testing.T, report string) string {
 		if start < 0 && strings.HasPrefix(l, "  the agent's account") {
 			start = i
 		}
-		if start >= 0 && strings.HasPrefix(l, "  executed differently from declared:") {
+		if start >= 0 && (strings.HasPrefix(l, readmeNextSection) || strings.HasPrefix(l, readmeDestinations)) {
 			end = i
 			break
 		}
 	}
 	if start < 0 || end < 0 {
 		t.Fatalf("the report has no account-to-destinations span:\n%s", report)
+	}
+	return strings.Join(lines[start:end], "\n") + "\n"
+}
+
+// readmeDestinations opens the destinations section.
+const readmeDestinations = "  executed differently from declared:"
+
+// renderedNext is the section between the pinned block and the destinations:
+// what was known, told and seen.
+func renderedNext(t *testing.T, report string) string {
+	t.Helper()
+	lines := strings.Split(report, "\n")
+	start, end := -1, -1
+	for i, l := range lines {
+		if start < 0 && strings.HasPrefix(l, readmeNextSection) {
+			start = i
+		}
+		if start >= 0 && strings.HasPrefix(l, readmeDestinations) {
+			end = i
+			break
+		}
+	}
+	if start < 0 || end < 0 {
+		t.Fatalf("the report has no section headed %q before its destinations:\n%s",
+			strings.TrimSpace(readmeNextSection), report)
 	}
 	return strings.Join(lines[start:end], "\n") + "\n"
 }

@@ -146,14 +146,26 @@ it does, verify the result, update what is known.
   ([Index your repository](#index-your-repository)): a brief drawn from the
   repository's own graph with each request, and for Go and Python a check of
   each edit against that graph.
-- A lesson you import and approve at a terminal can be sent to the agent.
+- A lesson you approve at a terminal can be sent to the agent: one you import,
+  or one `rashomon learn mine` proposed from this project's past sessions.
+- With no setup: `rashomon xray` reads the sessions your coding agents left on
+  this machine and writes one page, and `rashomon graph view` and
+  `rashomon graph impact` read the repository's code
+  ([Read a repository with no setup](#read-a-repository-with-no-setup)).
+- Agents other than Claude Code: `rashomon watch --agent` answers the hooks of
+  Codex, Cursor and Antigravity, `rashomon mcp` serves the same facts to an
+  agent that starts it, and `rashomon wrap` judges a command that has no hooks
+  ([Other agents](#other-agents)).
 
 **Coming next**
 
-- Learning your conventions from past sessions. Today you declare or import
-  them.
+- Learning your conventions with nobody running a command. Today
+  `rashomon learn mine` proposes lessons when you run it, and you approve each
+  one.
 - Keeping a long session's thread across a compaction or a restart.
-- More languages and Windows. Go and Python, macOS and Linux today.
+- Calls in more languages, and Windows. The index reads the languages listed
+  under [Index your repository](#index-your-repository), and reads who calls
+  what in Go and Python alone; macOS and Linux today.
 
 ## Index your repository
 
@@ -167,7 +179,8 @@ That writes `.rashomon/graph.jsonl` in the repository, and `.rashomon/graph.json
 the configuration it inferred from your manifest files, when none is there.
 With the plugin, once consent to this build is on file, a hook does this for
 you in the background at session start and each time Claude finishes a reply,
-in a Git repository holding a Go module or a Python project: it writes
+in a Git repository holding a project in a language the index reads (a Go
+module, a Python project, or one of the languages listed below): it writes
 `graph.json` once for you to review and commit, builds `graph.jsonl` again
 when HEAD moves, and where you delete `graph.json` it removes the index and
 does not write either back.
@@ -200,9 +213,102 @@ alone never brings them to a Python edit.
 The Python reader is a first version; the release notes list what it does not
 read yet.
 
+TypeScript and JavaScript, Rust, Java, PHP, Ruby, and C and C++ are indexed by
+`rashomon graph index` alone as well, by a structural reader: what each file
+declares, what it imports, and the routes, requests, events and tables its
+strings name. That reader follows no call. For a symbol in one of these
+languages, an answer about who calls it says the callers are not known and
+names the files that were not read for calls; it never says "none". An
+`index.scip` file that a compiler's own indexer wrote, in a unit's directory or
+at the repository root, supplies those calls; rashomon runs no indexer. An edit
+in one of these languages reaches the graph at the next
+`rashomon graph index`, not during the session. The first edit in a session of
+a file no reader here reads tells you so, once for each kind of file.
+
+The prompt brief matches a request to the code by the words both use. To add
+the words people use for a piece of code that the code itself does not:
+
+    rashomon graph enrich --request ask.json
+    rashomon graph enrich --request ask.json --answer answer.json
+
+The first line writes `ask.json`, a question for a model of your choice. It
+holds symbol names, signatures, comments and file paths, and with
+`--knowledge` the text of the decisions and lessons; rashomon sends it
+nowhere. The second checks the model's answer against the code and writes the
+rows that hold to `.rashomon/lexicon.json`, which the prompt brief reads from
+then on; every other row is named with why. Read the file over before you
+commit it.
+
 Indexing changes what rashomon keeps for that repository. Read
 [What it records, and what it never stores](../README.md#what-it-records-and-what-it-never-stores)
 before you index one.
+
+## Read a repository with no setup
+
+Three commands read a repository as it stands: no `watch`, no consent on file
+and no store. Each starts nothing and opens nothing; a page is a file it names
+for you to open.
+
+    rashomon xray
+
+reads the sessions your coding agents (Claude Code, Codex, Cursor and
+Antigravity) left on this machine for the repository in the working directory,
+and its code, and writes `rashomon-xray.html`: what was known, what the agent
+was told and did not follow, and what it was never told. It writes
+`rashomon-graph.html` beside it. A session a reader cannot read is counted with
+the files that could not be read, and the page is made from the rest.
+
+    rashomon graph view
+    rashomon graph impact NAME
+
+`graph view` writes `rashomon-graph.html`, the page that draws the
+repository's projects and what uses what. `graph impact` says who depends on
+one symbol, contract or table, directly and in up to 3 steps. Both read the
+saved index where there is one, and the source as it reads now where there is
+none. `graph impact` prints two counts and never adds them up: the proven one,
+and the one that takes in possible uses. Where a file that could hold a use was
+not read, a count is `unknown` or `at least` a number, never 0, and those files
+are named. A name that is not one symbol's is refused with the ones it may have
+meant.
+
+## Other agents
+
+`rashomon watch` installs into Claude Code and records its sessions. Three
+more commands reach an agent that is not Claude Code, or one with no hooks.
+
+    rashomon watch --agent all
+
+`watch --agent <all|claude|codex|cursor|gemini>` installs hook entries for
+another agent on this machine: Codex (`~/.codex/hooks.json`), Cursor
+(`~/.cursor/hooks.json`) or Antigravity (`gemini`,
+`~/.gemini/config/hooks.json`). `all` is every agent found here, and `claude`
+is what `watch` alone does. The other agents' hooks are answered: with the
+project brief, what the index holds for a prompt, and the rules an edit met.
+Their sessions are not recorded: rashomon keeps one line for each answer, with
+its size and no word of it, and nothing of the agent's calls. Codex runs a hook
+only once you approve it there (`/hooks`). `rashomon status` names each agent
+answered. `rashomon detach` removes every agent's entries, and
+`rashomon detach --agent NAME` one agent's.
+
+    rashomon mcp
+
+serves four read-only tools over stdin and stdout, as a Model Context Protocol
+server that the agent's client starts: the project brief, who calls or imports
+a file or symbol, the rules a plan meets, and the audit card. It opens no
+socket. Each answer leaves one line in the steer log, with its size and no
+word of it, which `rashomon steer log` lists.
+
+    rashomon wrap --print-shell > watched
+    sh watched your-agent "fix the login"
+
+`wrap` is for a command with no hooks at all. The script it prints runs the
+command between two readings of the project and says which of your rules and
+gates the change broke. The script starts the command and your gates; rashomon
+itself starts nothing. Rules and gates count only from a spec you have trusted;
+one you have not is named and not used. `rashomon wrap pre-commit` judges a
+staged change the same way from git's own account of it, and
+`--hook FILE` adds that check to a git hook: it only prints unless you add
+`--enforce`, which stops a commit that breaks a rule.
 
 ## What a disagreement looks like
 
@@ -224,6 +330,12 @@ excerpt is `rashomon report` exactly as it renders that session:
 The first line quotes the agent; the rest is rashomon's own record. `--chain`
 shows which call failed. The report lists the failure words the summary does
 not use; it does not guess why.
+
+Below the excerpt, the full report has a section headed `knew, told, seen`:
+what the project knew (its rules, its required checks and its conflicts), what
+the agent was told of each, and what was seen. For this session it says that
+the failed test check was still broken at the last reading, and that no note
+about it was sent to the agent.
 
 ## How the notes reach the agent, and when they do not
 
@@ -253,9 +365,11 @@ a delivery check passes or Claude Code is newer; the line above then tells you.
 With `CI` set in the environment, a note after a tool call is not sent to the
 agent by default, because no one is there to read the copy shown to you; the
 note before the agent starts on a request still is. In Claude Code's `dontAsk`
-permission mode neither is sent. Setting `"steer_headless": true` in
-`config.json` or `RASHOMON_STEER_HEADLESS=1` enables prompt briefs and
-after-call notes in `claude -p`, Agent SDK and `CI` runs. On Claude Code 2.1.354
+permission mode neither is sent. Setting `"steer_headless": true` in the
+store's `config.json` enables prompt briefs and after-call notes in
+`claude -p`, Agent SDK and `CI` runs. No environment variable does: a
+repository's committed settings can set a variable for every session opened in
+it, and the store's file is yours alone to write. On Claude Code 2.1.354
 and later, an attended turn that claims done after an untested edit or a failed
 test run, or violates a trusted spec rule, is continued once automatically so
 the agent can run the check before stopping (`"continue_untested": false` in
@@ -267,8 +381,24 @@ no preflight note, at most one per prompt and each lesson once a session; it
 waits while a preflight note is sent, and with steering off or no agreement to
 steering notes it is shown to you and not sent. `rashomon learn replay` counts
 the failures and corrections that repeat in your past sessions when you run it,
-and prints the lessons they would give; keeping and using those lessons by
-itself is the next layer, and it is not in this build.
+and prints the lessons they would give, keeping nothing. `rashomon learn mine`
+keeps them: when you run it, it reads this project's sessions from where its
+last run stopped, keeps the mistakes it finds in the project's learning state
+with the words of each command masked, and adds the lessons they make
+candidates of at `proposed`. Nothing runs it for you, and a proposed lesson
+reaches no agent until you approve it at a terminal
+(`rashomon learn approve ID`).
+
+A mined lesson is given after a call, not with a prompt: after a call of the
+kind its mistake follows, or after the first failure that matches it; once a
+session, and again after a compaction. It is also on trial. While it is on
+probation it is given in about half of the sessions where it applies and
+withheld in the rest, and once proven it is withheld in about one in ten, so
+that the sessions with it can be compared with the sessions without it. At most
+five lessons on probation are in play in a project at a time. `rashomon learn
+label --closed` writes what each closed session showed, and `rashomon learn
+report` prints each lesson's effect, its interval and what the tier rules make
+of it. Both run only when you run them, and the report moves no tier.
 
 The measurement holdout is opt-in: it is off unless you set
 `RASHOMON_HOLDOUT=on` or a trusted spec carries a `holdout` object.
@@ -391,15 +521,24 @@ under the call if the command named it.
 | --- | --- |
 | `rashomon demo [--full]` | Play a short example session in a scratch directory and show the catch rashomon makes, with no tokens spent; it touches nothing of yours, and `--full` prints every step of the session |
 | `rashomon watch [--yes] [--show] [--full]` | Show what installing does; after `y` on the terminal, install the hook entries. `--show` prints that screen and writes nothing, `--full` shows every detail; `--yes` installs without asking (never from an agent session) |
+| `rashomon watch --agent <all\|claude\|codex\|cursor\|gemini> [--yes] [--show]` | The same for another agent on this machine: its hooks are answered with the project brief, what the index holds for a prompt and the rules an edit met, and its sessions are not recorded. `all` is every agent found here, `claude` (Claude Code) is what `watch` alone does, `gemini` is Antigravity |
 | `rashomon status [--json]` | Say what is installed and what the store holds, writing nothing and creating no store; `--json` gives the same as one object |
-| `rashomon report [--session S\|last] [--overview \| --full] [--json] [--redact] [--chain] [--timeline] [--ids] [--nono-audit PATH]` | With no flag but `--redact`: the overview of the newest session of this directory's project that holds a checkpoint, or the full text if none does. `--overview` gives that overview, or the one of the session named, and takes no flag but `--session` and `--redact`. `--full`, a named session without `--overview`, `--chain`, `--timeline`, `--ids` and `--nono-audit` give the full text, which opens with a short story, an autosteer block and a knowledge block (what the project holds, and what the session found or invalidated), the tables below it; `--redact` covers both blocks. `last` is this project's newest session with a checkpoint; `--json` always has the chain, the timeline and the ids |
+| `rashomon report [--session S\|last] [--overview \| --full] [--json] [--redact] [--chain] [--timeline] [--ids] [--nono-audit PATH]` | With no flag but `--redact`: the overview of the newest session of this directory's project that holds a checkpoint, or the full text if none does. `--overview` gives that overview, or the one of the session named, and takes no flag but `--session` and `--redact`. `--full`, a named session without `--overview`, `--chain`, `--timeline`, `--ids` and `--nono-audit` give the full text, which opens with a short story, an autosteer block, a block headed `knew, told, seen` (each rule, required check and conflict that was seen broken or kept, the broken first, and whether the agent had been told of it) and a knowledge block (what the project holds, and what the session found or invalidated), the tables below it; `--redact` covers all three blocks. `last` is this project's newest session with a checkpoint; `--json` always has the chain, the timeline and the ids |
 | `rashomon digest [--session S] [--prompt P] [--last-assistant-message TEXT \| --stdin]` | Print one turn's record as JSON, at most 8 KiB: what one prompt recorded; read-only |
 | `rashomon backtest --sensor ID` | Replay this project's transcript copies (`rashomon bodies on`) through this build's hooks and print each session's fires of steer pattern ID beside the live steer log's; only reads the store |
 | `rashomon summary [on \| off] [--user \| --project]` | Say, or set, whether the end-of-turn line prints its value line, for you (`--user`, the default) or for this project; on unless set off; refused from an agent session |
 | `rashomon brief [DIR]` | Print the brief a session starting in DIR (the working directory by default) is shown: instruction files, manifests, the test command, the spec, the task and the Go package directories, each line naming the file it came from; writes nothing |
-| `rashomon mcp [--dir DIR]` | Serve `autosteer_brief`, `autosteer_impact`, `autosteer_check_conflicts` and `autosteer_audit` over stdin and stdout as a local Model Context Protocol server with no network sockets |
+| `rashomon mcp [--dir DIR]` | Serve `autosteer_brief`, `autosteer_impact`, `autosteer_check_conflicts` and `autosteer_audit` over stdin and stdout as a local Model Context Protocol server with no network sockets, for a client that starts it: the project brief, who calls or imports a file or symbol, the rules a plan meets, and the audit card. DIR is the project (default `CLAUDE_PROJECT_DIR`, then the working directory). Each answer leaves one line in the steer log, with its size and no word of it |
+| `rashomon xray [--root DIR] [--out FILE] [--explorer FILE] [--graph-root DIR] [--transcripts DIR]... [--sample]` | Read the sessions your coding agents (Claude Code, Codex, Cursor, Antigravity) left on this machine for the repository at DIR (the working directory by default) and its code, and write one page: what was known, what the agent was told and did not follow, and what it was never told. Needs no setup and opens nothing: it prints the file to open (`rashomon-xray.html` by default, and `rashomon-graph.html` beside it; `--explorer ""` writes no second page) |
+| `rashomon wrap --print-shell` | Print a shell script that runs a command, such as an agent with no hooks, between two readings of the project, and says which of your rules and gates its change broke. The script starts the command and your gates; rashomon starts nothing |
+| `rashomon wrap begin` / `rashomon wrap settle --dir D --exit N` / `rashomon wrap end --dir D` | The three steps that script takes: read the project and print the folder D the run is kept in; read it again and write the gates to run; print what was seen and remove D |
+| `rashomon wrap pre-commit [--hook FILE [--enforce \| --remove]]` | Judge a staged change, git's own account of it on stdin, and exit 1 only where it breaks a rule; `--hook FILE` adds that check to the git hook in FILE, before what is there, or with `--remove` takes it out again. It only prints unless `--enforce`, which stops a commit that breaks a rule |
 | `rashomon graph index [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, which it also writes, from the repository's manifest files, when it is not there; a Go repository needs `pgraph sync DIR` first |
 | `rashomon graph brief --prompt TEXT [--tf\|--idf\|--lessons] [DIR]` | Print the brief the prompt hook would deliver for TEXT from DIR, with its explanation; the flag picks the scorer (the hook reads `RASHOMON_GRAPH_SCORER`) |
+| `rashomon graph view [--out FILE] [DIR]` | Write the page that draws the repository's projects and what uses what (`rashomon-graph.html` by default), from the index, or from the source where there is none; prints the file to open |
+| `rashomon graph impact NAME [DIR]` | Say who depends on one symbol, contract or table, directly and in up to 3 steps: the proven count and the one with possible uses apart, `unknown` where the files that could hold a use were not read, and which files those are |
+| `rashomon graph enrich --request FILE [--knowledge] [--items N] [DIR]` | Write FILE, a question for a model of your choice: which words people use for this code. FILE holds symbol names, signatures, comments and file paths, and with `--knowledge` the text of the decisions and lessons; rashomon sends it nowhere |
+| `rashomon graph enrich --request FILE --answer FILE [DIR]` | Check the model's answer to that question against the code and write the rows that hold to `.rashomon/lexicon.json`, which the prompt brief reads; every other row is named with why |
 | `rashomon graph knowledge import FILE...` | Write the decisions, lessons and requirements that FILE... hold (a failure ledger, decision lines, a directory of decision records, a truth table) under `.rashomon/knowledge/` of the index at or above the working directory, then index again; a new row is held until you trust it |
 | `rashomon graph knowledge trust [--all] [ID...]` | With no ID, list the rows held, which the agent is not sent until you trust them; with IDs, or `--all`, show each row whole on the terminal; they count as trusted once the digest's first 8 characters are typed back there, until their words or files change |
 | `rashomon graph knowledge untrust ID...` | Take that trust back |
@@ -417,9 +556,17 @@ under the call if the command named it.
 | `rashomon learn approve ID` | Show lesson ID and a one-time code on the terminal; the lesson may reach the agent only once that code is typed back there |
 | `rashomon learn withdraw ID` | The same, to stop an approved lesson: once the code is typed back, it no longer reaches the agent until it is approved again |
 | `rashomon learn import FILE` | Add a shared lessons file's rows at `proposed` |
-| `rashomon learn label SESSION` | Label each lesson or decision the session's graph brief delivered by whether the session then wrote a path its line named |
+| `rashomon learn label SESSION` | Label each lesson or decision the session's graph brief delivered by whether the session then wrote a path its line named, and each lesson given at its trigger by whether the mistake came back after it: that part reads the session's transcript and keeps no word of it |
+| `rashomon learn label --closed` | Label SESSION for each closed session of this project that a lesson's line is in; a session still open is left for a later run |
 | `rashomon learn replay [--days N] [--label FILE]` | Count the mistakes in the last N days (default 14) of Claude Code sessions on this machine and print the lessons they would give, with `<*>` for each word of a command that rashomon does not know: read here, written nowhere, 0 tokens; `--label` writes a sample to a new FILE for you to mark, and `rashomon learn replay --score FILE` reads the marks back |
 | `rashomon learn report` | Print each lesson's effect, its interval and what the tier rules make of it; writes nothing |
+| `rashomon learn mine [--days N] [--budget 2s]` | Keep the mistakes in this project's last N days of sessions, read from where the last run stopped, and add the lessons they make candidates of at `proposed`; read only, 0 tokens; refused from an agent session |
+| `rashomon learn propose [ID]` | Write a request to reword each proposed lesson's text (or lesson ID's) for your own agent to answer with `/autosteer:propose`; no model is called here; refused from an agent session |
+| `rashomon learn ingest` | Read the answers, check each text as a lesson is checked, and keep the ones that pass, still at `proposed`; refused from an agent session |
+| `rashomon learn sources` | Count the review, ticket, wiki and git-export records you placed under `sources/` in the store, and what each gives; reads them, writes nothing |
+| `rashomon learn brief-fit FILE [--weights OUT]` | Fit the brief's line weights from labelled rows (ndjson, label 1 if the fact was later needed) and write the five numbers to `.rashomon/rank.json` in this repository, or to OUT; the store keeps none of it, and no live brief ranks by the file yet |
+| `rashomon learn brief-eval FILE [--weights IN]` | Print recall at 3 and 6 of the rows in FILE ranked by the repository's weights, or IN's; the default weights where there is no file; writes nothing |
+| `rashomon learn fold FILE` | Print the session transcript FILE's root; read only |
 | `rashomon consent [UNIT [off]] [--yes] [--show] [--full]` | Show the install screen again, opening with what changed since you last agreed, and record consent after `y`; UNIT is `bodies` or `share.outcomes` and asks for that alone, and `off` withdraws it; refused from an agent session, `off` included |
 | `rashomon pause` / `rashomon resume` | Stop and restart recording on this machine, leaving a record of the change; `pause` is refused from an agent session, `resume` is not |
 | `rashomon forget --host H \| --since T \| --before T \| --bodies` | Erase the calls that named a host, records by time, or this project's transcript copies |
@@ -429,7 +576,7 @@ under the call if the command named it.
 | `rashomon audit --keep [--days N]` | Count the N days before rashomon was set up and keep that in the store: your before count |
 | `rashomon receipt on \| trailer \| note DIGEST` | Print the git hooks that put a receipt on each commit, the trailer naming the latest checkpoint, or that checkpoint; runs no git |
 | `rashomon share build outcomes --out FILE` | Write counts of the notes given to the agent, by pattern; needs `rashomon consent share.outcomes` |
-| `rashomon detach [--install ID \| --all]` | Remove the hook entries, leaving everything else as found; `--install ID` removes one install's entries and reads no store, `--all` every entry carrying a rashomon install; refused from an agent session |
+| `rashomon detach [--agent NAME] [--install ID \| --all]` | Remove the hook entries, Claude Code's and every other agent's, leaving everything else as found; `--agent NAME` removes one agent's alone, `--install ID` removes one install's entries and reads no store, `--all` every entry carrying a rashomon install; refused from an agent session |
 | `rashomon purge [--yes] [--binary]` | Detach, then remove the store and the directories `watch` created; refused from an agent session |
 | `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.1-AutoSteer.0.<time>-<commit>`: Go names a later commit after the newest tag it can read as a version), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
 

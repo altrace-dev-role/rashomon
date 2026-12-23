@@ -19,6 +19,21 @@ m("the render drifts from the README excerpt", "internal/report/text.go",
   "\tfmt.Fprintln(b, \"    (these calls do not appear in the main transcript)\")",
   "\tfmt.Fprintln(b, \"    (these calls are not in the main transcript)\")",
   "TestReadme_")
+# The excerpt stops where the next section starts, and the page says in one
+# sentence what that section holds for the session. The sentence is held to the
+# page, and its facts to the render.
+m("the page drops what follows the excerpt", "docs/REFERENCE.md",
+  "the failed test check was still broken at the last reading, and that no note\n",
+  "the failed test check was repaired by the last reading, and that no note\n",
+  "TestReadme_")
+m("the section after the excerpt no longer says still broken", "internal/gad/text.go",
+  "\t\treturn \"still broken at the last reading\"",
+  "\t\treturn \"broken at the last reading\"",
+  "TestReadme_")
+m("the excerpt runs on into the next section", "test/acceptance/readme_test.go",
+  "(strings.HasPrefix(l, readmeNextSection) || strings.HasPrefix(l, readmeDestinations)) {",
+  "(false && strings.HasPrefix(l, readmeNextSection) || strings.HasPrefix(l, readmeDestinations)) {",
+  "TestReadme_")
 # The usage screen offers no command the binary does not have. env went with
 # the proxy era; advertising it again would send a reader to an error.
 m("usage advertises the removed env command", "cmd/rashomon/main.go",
