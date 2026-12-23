@@ -300,6 +300,7 @@ type plan struct {
 	recModel, recUser string
 	decide            bool // still to be decided by the budget passes
 	holdout           bool // held out: neither side got the note
+	armOff            bool // withheld by the finding's own arm (Finding.ArmOff)
 	// direct: an own-channel pattern on its own event (ownChannel), the
 	// continuity briefing at SessionStart, which tech 4.2.5 puts outside the
 	// prompt budget: "1 briefing per SessionStart or SubagentStart".
@@ -404,6 +405,7 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 	}
 
 	note, flag := charge(plans, have)
+	note, flag = pairOff(plans, note, flag)
 	if arm == ArmOff {
 		note, flag = armOff(plans)
 	}
@@ -450,6 +452,30 @@ func armOff(plans []plan) (note, flag int) {
 		}
 	}
 	return -1, -1
+}
+
+// pairOff withholds a note whose finding says its own arm is off
+// (Finding.ArmOff), after charge has spent the budget on it, so the line
+// is what armOff writes for the whole call: suppressed arm_off, counted by
+// the window as a delivered note is, and the arms get the same later notes
+// (LEARNING.md 6.1). Only a note is withheld; the index that printed is
+// given back when it was this one.
+func pairOff(plans []plan, note, flag int) (int, int) {
+	for i := range plans {
+		p := &plans[i]
+		if !p.f.ArmOff || p.state != LineStateDelivered || p.level != LevelNudge {
+			continue
+		}
+		p.suppress(SuppressedByArmOff)
+		p.armOff = true
+		if note == i {
+			note = -1
+		}
+		if flag == i {
+			flag = -1
+		}
+	}
+	return note, flag
 }
 
 // charge is the budget's two passes over the plans still to decide, in rank
@@ -509,6 +535,9 @@ func charge(plans []plan, have counts) (note, flag int) {
 // client's version and the event's row of the probed-version table (basis),
 // the reason a note did or did not reach the agent.
 func lineOf(ctx *Context, arm Arm, attendance Attendance, version string, basis channelBasis, p *plan, id string) *Line {
+	if p.armOff {
+		arm = ArmOff
+	}
 	l := &Line{
 		Type: LineType, V: LineVersion, ID: id, SteerID: id, AtUnixMS: ctx.NowUnixMS,
 		SessionID: ctx.SessionID, Project: ctx.Project,

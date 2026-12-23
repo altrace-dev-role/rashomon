@@ -135,6 +135,25 @@ func actInScope(k Key, a *act) bool { return a != nil && a.sig == k.Act && inSco
 
 func editInScope(k Key, a *act) bool { return a != nil && a.edits() && inScope(a.paths, k.Scope) }
 
+// FailureMatch is whether s is the answer to a failed act (not a refusal,
+// which is a correction's) of the kind k names, in k's scope, and, when k
+// carries a fingerprint of the failure, with that fingerprint under the
+// current rule (a key of another FPV never matches). It is the corrective
+// mode's trigger (section 4.4): the first failure matching the key. The
+// fingerprint is taken with no baseline, the first-run rule, which is all a
+// single call at a hook has.
+func FailureMatch(k Key, s StepView) bool {
+	a := s.resulted()
+	if a == nil || !a.failed() || !actInScope(k, a) {
+		return false
+	}
+	if k.FP == "" {
+		return true
+	}
+	fp, _ := Fingerprint(a.sig, a.result, nil)
+	return k.FPV == FingerprintVersion && fp == k.FP
+}
+
 // Kinds registered by other packages (a kind that reads a richer source
 // registers with the package that holds its detector's input). The table is
 // built by the first Register, so a binary that registers none pays nothing

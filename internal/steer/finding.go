@@ -98,6 +98,12 @@ type Finding struct {
 	// Unit is the global id of the unit the finding is about (g:<rid>#unit:
 	// <lang>:<dir>), "" when the claim has no unit.
 	Unit string
+	// ArmOff is the finding's own arm, drawn by its producer for the pair it
+	// belongs to (learn.HeldBack): the router decides and charges the note as
+	// for any other, then withholds it, writing the line suppressed arm_off,
+	// so the arm that got it and the arm that did not spend one budget. Only
+	// a note is withheld; the call's arm (Context.Arm) is a separate switch.
+	ArmOff bool
 }
 
 // OutcomeFromOutputSummary is the one OutcomeFrom word a Finding carries:
