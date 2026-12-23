@@ -76,10 +76,12 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // time [-p] as a launch (prefixIn), and refuses the pass of such a launch
 // behind a time limit that may have fired, where a pipe or a list hid its
 // status (LaunchLimit, launchLimitFired). It moves no runner list or write
-// table. The name keeps fourteen: the C8 mutant row selects the test by it.
+// table. Thirty adds CTest's row to gateout's table, whose pin moves and no
+// other does. The name keeps fourteen: the C8 mutant row selects the test by
+// it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 29 {
-		t.Errorf("RulesVersion = %d, want 29 (a pass behind a time limit that may have fired is refused, and a bare [ or [[ reads as the test it is)", RulesVersion)
+	if RulesVersion != 30 {
+		t.Errorf("RulesVersion = %d, want 30 (gateout reads CTest's runs by a row of their own)", RulesVersion)
 	}
 	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
 		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",

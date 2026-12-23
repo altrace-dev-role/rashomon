@@ -97,6 +97,19 @@ type table struct {
 	// mark is the track's (endTrack.note). The group is in the table's digest only
 	// on a row that has it.
 	unproven []*regexp.Regexp
+	// skipList is the two patterns that find the tests a run skipped where the
+	// count line does not say: first the heading of a block of the lines after
+	// the count line, then one entry of it, a test that was skipped. ctest's count
+	// line ("100% tests passed out of 2") counts a skipped test among those it ran
+	// and gives no skipped count, and the block "The following tests did not run:"
+	// lists each test it did not run one to a line, a disabled test as well, which
+	// the count line leaves out. Only a line that matches the entry pattern counts,
+	// so that count of skipped is the tally's second number for a row that has no
+	// capture for it (tallied, skippedListed). A pattern cannot compare a number on
+	// one line with the lines below it, which is why the block is read by a function
+	// and not by a pattern. The group is in the table's digest only on a row that
+	// has it.
+	skipList []*regexp.Regexp
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -261,6 +274,44 @@ func tables() []table {
 				unproven:   compile(`^> Task :(\S+:)?test[A-Z]\w*UnitTest( [A-Z-]+)?$`),
 				sig: compile(`^> Task :(\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`,
 					`^\d+ tests? completed, [1-9]\d* failed(, \d+ skipped)?$`, `^> There were failing tests\. See the report at: \S+$`)},
+			// CTest (CMake 3.31.6 and 4.4.3, recorded) prints one summary for the run,
+			// and its count line has two forms: "100% tests passed, 0 tests failed out
+			// of 2" through 3.31 and "100% tests passed out of 2" in 4.4, with "50% tests
+			// passed, 1 tests failed out of 2" for a run with a failure in both. The
+			// count is read by its number (tally), and the tests a run skipped are
+			// read from the block that follows it ("The following tests did not run:",
+			// then a tab, an index, a dash, the test and "(Skipped)"), where a count of
+			// as many skipped as tests is an empty run, fewer is a pass, and more says
+			// nothing (skipList). A skipped test is in the count line's total and a
+			// disabled one is in neither the total nor the passed (cmCTestMultiProcessHandler.cxx,
+			// CMake 3.31.6 and 4.0.0, read, not run), and the block lists both kinds,
+			// which is why only an entry that ends "(Skipped)" counts. A run whose every
+			// test is disabled prints "No tests were found!!!" on stderr and no count
+			// line (recorded, exit 0). That line is not the row's empty line alone: with
+			// --no-tests=error the same line is followed by "Errors while running CTest"
+			// and exit 8 (recorded), so the failure lines outrank it as any fail line
+			// outranks an empty one (classify). A failing run prints the count with the
+			// failed tests under "The following tests FAILED:", and "Errors while
+			// running CTest" on stderr, and the last two are the lines `2>&1 | tail -8`
+			// keeps where the count line is cut (recorded), so each of them is a fail
+			// line. The signature is the project line, the time line and the two forms
+			// of the count, none of which another runner prints. Not recorded, so from
+			// memory: an entry of the block that ends in another reason than "(Skipped)"
+			// and "(Disabled)", the index of the entry padded to three places (so an entry
+			// from the tenth has fewer spaces before it), a failing count with its
+			// percent rounded down to 99, and a "Label Time Summary:" block between the
+			// count line and the total time, which is why the heading is looked for to
+			// the next count line and not in a fixed number of lines. Known gap, not
+			// closed: a pipe that cuts the output inside the block after the count line
+			// (`| head`) leaves fewer entries than were printed, and a count with fewer
+			// skipped than tests reads as a pass.
+			{program: "ctest", empty: compile(`^No tests were found!!!$`),
+				tally:    compile(`^100% tests passed(?:, 0 tests failed)? out of (\d+)$`),
+				skipList: compile(`^The following tests did not run:$`, `^\t *\d+ - .+ \(Skipped\)$`),
+				fail: compile(`^\d+% tests passed, [1-9]\d* tests failed out of \d+$`, `^The following tests FAILED:$`,
+					`^Errors while running CTest$`),
+				sig: compile(`^Test project .+$`, `^Total Test time \(real\) = +\d+\.\d\d sec$`,
+					`^100% tests passed(?:, 0 tests failed)? out of \d+$`, `^\d+% tests passed, \d+ tests failed out of \d+$`)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},

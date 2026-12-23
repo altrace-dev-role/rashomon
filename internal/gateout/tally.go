@@ -1,7 +1,5 @@
 package gateout
 
-import "regexp"
-
 // tallied is the result of line read as one of a row's tally lines
 // (table.tally): a line that counts the tests of a run, the first capture of
 // its pattern the tests that ran and the second, where it has one, how many of
@@ -15,8 +13,12 @@ import "regexp"
 // the pattern finds them and this reads them. A line is matched first without
 // allocating, and only a match is read again for its captures: most lines of a
 // run's output match no tally line.
-func tallied(patterns []*regexp.Regexp, line []byte) string {
-	for _, pattern := range patterns {
+//
+// A row with a skipList (ctest) has no skipped count on its tally line: rest,
+// the output after line, holds the block that lists the skipped tests, and the
+// count is the entries read there (skippedListed).
+func tallied(row *table, line, rest []byte) string {
+	for _, pattern := range row.tally {
 		if !pattern.Match(line) {
 			continue
 		}
@@ -26,6 +28,9 @@ func tallied(patterns []*regexp.Regexp, line []byte) string {
 			return ""
 		}
 		skipped, ok := tallyCount(line, at, 2)
+		if len(row.skipList) > 0 {
+			skipped, ok = skippedListed(row, rest), true
+		}
 		switch {
 		case !ok || skipped > tests:
 			return ""

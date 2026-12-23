@@ -1,0 +1,6 @@
+Internal ctest changing into directory: ~/work/_temp/w/t02_no_tests_error_flag/b
+Test project ~/work/_temp/w/t02_no_tests_error_flag/b
+No tests were found!!!
+Errors while running CTest
+Output from these tests are in: ~/work/_temp/w/t02_no_tests_error_flag/b/Testing/Temporary/LastTest.log
+Use "--rerun-failed --output-on-failure" to re-run the failed cases verbosely.
