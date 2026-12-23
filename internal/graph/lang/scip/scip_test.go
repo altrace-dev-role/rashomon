@@ -12,6 +12,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang/treesit"
 )
 
 var _ interface {
@@ -60,7 +61,7 @@ func TestExtract_ProvesWhatTheIndexConfirms(t *testing.T) {
 	}
 	for _, r := range recs {
 		switch {
-		case r.Node != nil && (r.Node.Tier != graph.Proven || r.Node.Conf != 1 || r.Node.Prov.Extractor+"/"+r.Node.Prov.Version != Resolver{}.Producer()):
+		case r.Node != nil && (r.Node.Tier != graph.Proven || r.Node.Conf != 1 || r.Node.Prov.Extractor != provExtractor || r.Node.Prov.Version != provVersion):
 			t.Errorf("node %s is %s at %v by %v, want proven by the index", r.Node.ID, r.Node.Tier, r.Node.Conf, r.Node.Prov)
 		case r.Edge != nil && (r.Edge.Pred == graph.Declares || r.Edge.Pred == graph.Contains) && r.Edge.Tier != graph.Proven:
 			t.Errorf("edge %s is %s, want proven", r.Edge.Key(), r.Edge.Tier)
@@ -343,6 +344,19 @@ func TestDescriptors_Spelling(t *testing.T) {
 		}
 		if g := strings.Join(got, " "); ok != (c.want != "") || ok && g != c.want {
 			t.Errorf("%q: %q %v, want %q", c.symbol, g, ok, c.want)
+		}
+	}
+}
+
+// TestProducer_ChangesWithEitherReader: the string names this package's
+// version and treesit's, since the records hold both, so an index an older
+// version of either wrote reads as an older reader's. Break: state this
+// package's alone.
+func TestProducer_ChangesWithEitherReader(t *testing.T) {
+	got := Resolver{}.Producer()
+	for _, want := range []string{provExtractor + "/" + provVersion, treesit.Resolver{}.Producer()} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Producer = %q; want it to name %q", got, want)
 		}
 	}
 }

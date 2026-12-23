@@ -190,7 +190,7 @@ func Build(root, commit string, c Config) (Result, error) {
 		case err != nil:
 			return Result{}, err
 		}
-		if v, ok := producerOf(recs); ok {
+		if v, ok := producerOf(p.res, recs); ok {
 			wrote[p.res.Lang()] = v
 		}
 		apply(s, recs)
@@ -508,8 +508,11 @@ func under(rel string, paths []string) bool {
 	return false
 }
 
-// producerOf is extractor/version from the first record with provenance.
-func producerOf(recs []graph.Record) (string, bool) {
+// producerOf is the producer the header names for res where recs, what it
+// wrote, holds a record with provenance: the string res states
+// (lang.Versioned), the one a hook compares, or for a reader that states
+// none, extractor/version from the first such record.
+func producerOf(res lang.Resolver, recs []graph.Record) (string, bool) {
 	for _, r := range recs {
 		var p graph.Prov
 		switch {
@@ -519,6 +522,9 @@ func producerOf(recs []graph.Record) (string, bool) {
 			p = r.Edge.Prov
 		}
 		if p.Extractor != "" {
+			if v, ok := res.(lang.Versioned); ok {
+				return v.Producer(), true
+			}
 			return p.Extractor + "/" + p.Version, true
 		}
 	}

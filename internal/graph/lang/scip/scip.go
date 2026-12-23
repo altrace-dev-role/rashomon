@@ -45,8 +45,8 @@ const maxSidecarBytes = 128 << 20
 // maxSourceBytes bounds one source file read, as treesit bounds it.
 const maxSourceBytes = 1 << 20
 
-// The provenance of what this package writes, and the string Producer
-// states.
+// The provenance of what this package writes, and its half of the string
+// Producer states.
 const (
 	provExtractor = "scip"
 	provVersion   = "1"
@@ -61,8 +61,12 @@ const staleReason = "changed since " + Sidecar + " was written: read by its stru
 type Resolver struct{ treesit.Resolver }
 
 // Producer is the string this version of the reader writes into an index
-// header as the producer of its records (lang.Versioned).
-func (Resolver) Producer() string { return provExtractor + "/" + provVersion }
+// header as the producer of its records (lang.Versioned): this package's
+// and treesit's, since the records hold both, so a new version of either
+// makes the index an older reader's.
+func (r Resolver) Producer() string {
+	return provExtractor + "/" + provVersion + "+" + r.Resolver.Producer()
+}
 
 // Uses is treesit's, for a file no index describes as it stands, and for
 // one an index does, what treesit says of it and every use of a symbol the
