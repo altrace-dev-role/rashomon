@@ -1,0 +1,112 @@
+package treesit
+
+import "strings"
+
+// cond is a conditional this place is in: the first token of the branch
+// being read, and whether a branch before it was read.
+type cond struct {
+	from  int
+	later bool
+}
+
+// directive reads a line of the preprocessor with the lines it continues
+// on: an include is an import. Of a conditional each branch is read that
+// stands alone (whole), but none of an "#if 0". Where one does not, only the
+// first is, so that a bracket two branches share is counted once.
+func (l *lexer) directive() {
+	e := lineEnd(l.src, l.i)
+	for e < len(l.src) && strings.HasSuffix(strings.TrimRight(l.src[l.i:e], "\r"), "\\") {
+		e = lineEnd(l.src, e+1)
+	}
+	name, rest := cutWord(strings.TrimLeft(l.src[l.i+1:e], " \t"))
+	line := l.line
+	l.to(e)
+	switch name {
+	case "include":
+		if spec := included(rest); spec != "" {
+			l.imports = append(l.imports, Import{Spec: spec, Line: line})
+		}
+	case "if", "ifdef", "ifndef":
+		value, _, _ := strings.Cut(rest, "/") // before a comment
+		if name != "if" || strings.TrimSpace(value) != "0" || l.skipBranch(true) {
+			l.conds = append(l.conds, cond{from: len(l.t)})
+		}
+	case "else", "elif":
+		if l.endBranch() {
+			l.conds[len(l.conds)-1] = cond{from: len(l.t), later: true}
+		} else {
+			l.conds = l.conds[:max(0, len(l.conds)-1)]
+			l.skipBranch(false)
+		}
+	case "endif":
+		l.endBranch()
+		l.conds = l.conds[:max(0, len(l.conds)-1)]
+	}
+}
+
+// endBranch ends the branch being read, and takes back what a later one
+// gave where it does not stand alone. It reports whether the branch after
+// it may be read.
+func (l *lexer) endBranch() bool {
+	n := len(l.conds) - 1
+	if n < 0 {
+		return false
+	}
+	c := l.conds[n]
+	if l.whole(c.from) {
+		return true
+	}
+	if c.later {
+		l.t = l.t[:c.from]
+	}
+	return c.later
+}
+
+// whole reports whether the tokens from index from stand alone: they start
+// where a declaration or a statement may, end where one does, and pair
+// their brackets among themselves.
+func (l *lexer) whole(from int) bool {
+	last := len(l.t) - 1
+	return last < from || (from == 0 || l.names(from-1, ";", "{", "}", ":")) && l.names(last, ";", "}") && pairs(l.t[from:]) == nil
+}
+
+// skipBranch skips the lines of a conditional's branch that is not read, up
+// to the branch after it where next, else to the conditional's end. It
+// reports whether it stopped at a branch.
+func (l *lexer) skipBranch(next bool) bool {
+	for depth := 0; l.i < len(l.src); {
+		l.to(lineEnd(l.src, l.i) + 1)
+		text := strings.TrimLeft(l.src[l.i:lineEnd(l.src, l.i)], " \t")
+		if !strings.HasPrefix(text, "#") {
+			continue
+		}
+		name, _ := cutWord(strings.TrimLeft(text[1:], " \t"))
+		switch {
+		case strings.HasPrefix(name, "if"):
+			depth++
+		case name == "endif" && depth > 0:
+			depth--
+		case name == "endif", next && depth == 0 && (name == "else" || name == "elif"):
+			l.to(lineEnd(l.src, l.i))
+			return name != "endif"
+		}
+	}
+	return false
+}
+
+// included is what an include names: a path in quotes as it is, one in
+// angle brackets with them, "" for neither.
+func included(rest string) string {
+	rest = strings.TrimSpace(rest)
+	if strings.HasPrefix(rest, "<") {
+		if k := strings.IndexByte(rest, '>'); k > 0 {
+			return rest[:k+1]
+		}
+	}
+	if strings.HasPrefix(rest, `"`) {
+		if k := strings.IndexByte(rest[1:], '"'); k > 0 {
+			return rest[1 : k+1]
+		}
+	}
+	return ""
+}
