@@ -3,8 +3,8 @@ package disclose
 import "github.com/altrace-dev-role/rashomon/internal/learn"
 
 // learnFiles is the inventory's rows for the lesson ledger (card P6): the
-// learner's key, each project's state files and manifest, and the temporary
-// files their writes leave. Like bodiesFiles, they sit apart from
+// learner's key, each project's state files and manifest, the lock a write
+// of them takes, and the temporary files their writes leave. Like bodiesFiles, they sit apart from
 // defaultFiles for Law 10.
 func learnFiles() []FileRule {
 	project := func(name, purpose, holds, never string) FileRule {
@@ -31,8 +31,10 @@ func learnFiles() []FileRule {
 		project(learn.FileActive, "the approved lessons recap gives the agent with a prompt, under 64 KiB",
 			"each approved lesson's id, tier, text, when it entered and when it was approved, and whether the lessons are quarantined",
 			"a lesson no person approved"),
-		project(learn.FileSum, "tamper evidence, not secrecy: an HMAC over the three files above, so a write rashomon did not make is detected and sends every lesson back to proposed, unless the writer can also read the store key (the same limit as spec trust)",
+		project(learn.FileSum, "tamper evidence, not secrecy: an HMAC over the three files above, so a write rashomon did not make is detected and sends every lesson back to proposed, unless the writer can also read the store key (the same limit as spec trust); label rows a stopped command left after the last signed save are dropped and named instead",
 			"one hex digest", "anything about a call, a session or a lesson"),
+		project(learn.FileLock, "the lock a learn command takes while it changes this project's lessons, so two commands at two terminals change them one after the other; its content is never read",
+			"nothing (zero bytes)", "anything about a call, a session or a lesson"),
 		project(learn.FileEpisodes, "the failures found in the project's Claude Code transcripts and what fixed each, written when you run a learn command that reads them; at most 16 MiB, and a row that would pass it is not written",
 			"per episode: its keys, the session and the places in it, the failed command with its values masked, the words and paths of the fix and the fix's diff, cut at 8 KiB",
 			"a prompt, the agent's messages, a tool's whole output or a value shaped like a secret"),

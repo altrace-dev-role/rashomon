@@ -275,9 +275,15 @@ func TestEffectsLedgerExposesItsV3RowsAndSkipsTheRest(t *testing.T) {
 	if err := appendLine(filepath.Join(l.dir, FileLabels), old+"\n"+string(v3)+"\nnot json\n"); err != nil {
 		t.Fatal(err)
 	}
+	if err := l.write(); err != nil { // signs the rows put there by hand: rows no save signed are not the ledger's (lock.go)
+		t.Fatal(err)
+	}
 	ro, err := OpenReadOnly(root, project)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if ro.Quarantined || ro.Unsigned != 0 {
+		t.Fatalf("premise: the signed state read as quarantined (%v) or with %d row(s) left out", ro.Quarantined, ro.Unsigned)
 	}
 	rows := ro.LabelRows()
 	if len(rows) != 1 || rows[0].SessionID != "s1" || rows[0].Arm != ArmTreated {

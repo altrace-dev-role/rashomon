@@ -16,7 +16,8 @@ import (
 // TestTRU23_EveryWrittenPathIsInTheInventory never reaches it. Here a lesson
 // is imported, approved and labelled, the temporary files a crash in each
 // write leaves are put beside them, and every file under learn/ is
-// described by Default().Files (card P6).
+// described by Default().Files (card P6). The lock those writes took is one
+// of them: it is there after the first save, empty, and has a row of its own.
 func TestTRU23_LearnPathsAreInTheInventory(t *testing.T) {
 	const project = "work_proj-0123456789ab"
 	root := t.TempDir()
@@ -35,7 +36,7 @@ func TestTRU23_LearnPathsAreInTheInventory(t *testing.T) {
 	}
 	dir := filepath.Join(learn.DirLearn, project)
 	written := []string{filepath.Join(learn.DirLearn, learn.FileKey)}
-	for _, name := range []string{learn.FileLessons, learn.FileLabels, learn.FileActive, learn.FileSum} {
+	for _, name := range []string{learn.FileLessons, learn.FileLabels, learn.FileActive, learn.FileSum, learn.FileLock} {
 		written = append(written, filepath.Join(dir, name))
 	}
 	crashed := []string{filepath.Join(learn.DirLearn, "."+learn.FileKey+".tmp-1")}
@@ -73,5 +74,36 @@ func TestTRU23_LearnPathsAreInTheInventory(t *testing.T) {
 	})
 	if err != nil || n != len(written)+len(crashed) {
 		t.Errorf("walked %d files (%v), want %d", n, err, len(written)+len(crashed))
+	}
+}
+
+// TestLOCK1_TheInventorySaysWhatAnUnsignedRowComesTo: a label row a stopped
+// command left after the last signed save is dropped and named, and
+// quarantines nothing (learn's settle). The manifest's row says so beside
+// the rule it is the exception to, and the lock's row says the file is
+// empty and that purge removes it.
+func TestLOCK1_TheInventorySaysWhatAnUnsignedRowComesTo(t *testing.T) {
+	inv, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sum, lock *FileRule
+	for i, f := range inv.Files {
+		switch {
+		case f.Base == learn.DirLearn && f.Pattern == "*/"+learn.FileSum:
+			sum = &inv.Files[i]
+		case f.Base == learn.DirLearn && f.Pattern == "*/"+learn.FileLock:
+			lock = &inv.Files[i]
+		}
+	}
+	if sum == nil || lock == nil {
+		t.Fatalf("the inventory holds state.sum's row: %v, the lock's row: %v", sum != nil, lock != nil)
+	}
+	if !strings.Contains(sum.Purpose, "sends every lesson back to proposed") ||
+		!strings.Contains(sum.Purpose, "label rows a stopped command left after the last signed save are dropped and named") {
+		t.Errorf("state.sum's purpose %q does not say a row after the last signed save is dropped", sum.Purpose)
+	}
+	if lock.Holds != "nothing (zero bytes)" || lock.RemovedBy != "purge" || lock.Mode != "0600" || lock.Owner != "learn" {
+		t.Errorf("the lock's row is %+v; want an empty 0600 file of learn's that purge removes", *lock)
 	}
 }

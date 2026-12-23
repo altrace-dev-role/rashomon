@@ -41,7 +41,7 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	l, err := openLedger()
+	l, err := openLedgerSaying(stdout)
 	if errors.Is(err, store.ErrNoStore) {
 		_, err = fmt.Fprintln(stdout, "nothing has been recorded here, so there is nothing to mine into")
 		return err

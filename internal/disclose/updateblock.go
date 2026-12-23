@@ -149,6 +149,7 @@ var updateEntries = []UpdateEntry{
 	{Kind: KindFile, Key: "runs/<session>/notice-knowledge-wrote", First: 20, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
 	{Kind: KindFile, Key: "runs/<session>/notice-no-start", First: 21, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
 	{Kind: KindFile, Key: "runs/<session>/notice-outside-*", First: 11, Class: UpdateOwnState, Cite: "ruling 56's class: a marker that a line printed, holding nothing"},
+	{Kind: KindFile, Key: "learn/*/.lock", First: 21, Class: UpdateOwnState, Cite: "ruling 56's class: an empty file kept for the lock a learn command takes on it, holding nothing; as the temporary files of a learn write, it is there for the write and says nothing of a session"},
 }
 
 // UpdateEntries is a copy of the update block's table, in its order.
