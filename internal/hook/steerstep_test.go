@@ -330,13 +330,3 @@ func TestST_OverCapIdMatchesItsRun(t *testing.T) {
 		t.Errorf("%d steer lines, want 1", len(lines))
 	}
 }
-
-// TestHeadless_TheVariableIsOneExactly: only "1" is the opt-in. Break: read
-// any value that is set, and RASHOMON_STEER_HEADLESS=0 turns the notes on.
-func TestHeadless_TheVariableIsOneExactly(t *testing.T) {
-	for v, want := range map[string]bool{"1": true, "": false, "0": false, "true": false, "on": false, " 1": false, "11": false} {
-		if got := SteerHeadless(v); got != want {
-			t.Errorf("SteerHeadless(%q) = %v, want %v", v, got, want)
-		}
-	}
-}

@@ -37,8 +37,7 @@ const SteerReadBudget = 10 * time.Millisecond
 // SteerArm reads it (cmd lets it count on a lab store only). Level is
 // EnvSteerLevel as SteerLevel reads it (cmd reads it under a forced arm
 // only). Headless is the person's opt-in to notes in a session nobody watches,
-// EnvSteerHeadless or config.json's steer_headless, which cmd reads only where
-// the session is one. ProjectDir is CLAUDE_PROJECT_DIR and ManagedDir the
+// config.json's steer_headless, which cmd reads only where the session is one. ProjectDir is CLAUDE_PROJECT_DIR and ManagedDir the
 // managed-settings directory (settings.ManagedDir), DiscoverSpec's two
 // inputs beside the call's cwd (card 3.1 (c)).
 type SteerEnv struct {
@@ -652,18 +651,6 @@ func SteerLevel(v string) steer.Pair {
 		return steer.Pair{}
 	}
 	return p
-}
-
-// EnvSteerHeadless names the person's opt-in to notes in a session nobody
-// watches: claude -p, an Agent SDK program, or a run under CI. It is one run's
-// form of config.json's steer_headless, and either one is enough.
-const EnvSteerHeadless = "RASHOMON_STEER_HEADLESS"
-
-// SteerHeadless reads EnvSteerHeadless's value: true for "1" exactly. Any
-// other value, "true" and "on" among them, is ignored, with no error and no
-// log.
-func SteerHeadless(v string) bool {
-	return v == "1"
 }
 
 // heldOut is the session's draw into the field holdout (card 2.5, D109):

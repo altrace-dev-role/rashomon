@@ -8,8 +8,11 @@ import (
 )
 
 const (
-	hlPrint   = "CLAUDE_CODE_ENTRYPOINT=sdk-cli"
-	hlOptIn   = "RASHOMON_STEER_HEADLESS=1"
+	hlPrint    = "CLAUDE_CODE_ENTRYPOINT=sdk-cli"
+	hlConfigOn = `{"steer_headless":true}`
+	// hlVar once stood for the config key. A repository's committed settings
+	// can set a variable, so nothing reads it.
+	hlVar     = "RASHOMON_STEER_HEADLESS=1"
 	hlProgram = "CLAUDE_AGENT_SDK_VERSION=0.3.316"
 	// hlNotice is the one line a claude -p session prints today in place of
 	// its first note.
@@ -29,11 +32,11 @@ type hlCase struct {
 func hlCases() []hlCase {
 	return []hlCase{
 		{"claude -p", []string{hlPrint}, "", false},
-		{"claude -p, the variable", []string{hlPrint, hlOptIn}, "", true},
-		{"claude -p, the config", []string{hlPrint}, `{"steer_headless":true}`, true},
-		{"claude -p, the variable is 0", []string{hlPrint, "RASHOMON_STEER_HEADLESS=0"}, "", false},
-		{"claude -p under CI, the variable", []string{hlPrint, "CI=true", hlOptIn}, "", true},
-		{"claude -p, the variable, steer off", []string{hlPrint, hlOptIn}, `{"steer_user":"off"}`, false},
+		{"claude -p, the config", []string{hlPrint}, hlConfigOn, true},
+		{"claude -p, the variable alone", []string{hlPrint, hlVar}, "", false},
+		{"claude -p, the config says false, the variable 1", []string{hlPrint, hlVar}, `{"steer_headless":false}`, false},
+		{"claude -p under CI, the config", []string{hlPrint, "CI=true"}, hlConfigOn, true},
+		{"claude -p, the config, steer off", []string{hlPrint}, `{"steer_headless":true,"steer_user":"off"}`, false},
 	}
 }
 
@@ -106,7 +109,12 @@ func TestHeadless_ThePostsNoteFollowsTheOptIn(t *testing.T) {
 		if out := newSteerEnv(t).hlMasked("CI=true"); out != "" {
 			t.Errorf("no opt-in: the post printed %q, want nothing", out)
 		}
-		if out := newSteerEnv(t).hlMasked("CI=true", hlOptIn); !strings.Contains(out, `"additionalContext"`) {
+		if out := newSteerEnv(t).hlMasked("CI=true", hlVar); out != "" {
+			t.Errorf("the variable alone: the post printed %q, want nothing", out)
+		}
+		e := newSteerEnv(t)
+		e.hlConfig(hlConfigOn)
+		if out := e.hlMasked("CI=true"); !strings.Contains(out, `"additionalContext"`) {
 			t.Errorf("the opt-in: the post printed %q, want a note for the agent", out)
 		}
 	})
@@ -118,7 +126,8 @@ func TestHeadless_ThePostsNoteFollowsTheOptIn(t *testing.T) {
 // read the opt-in before the consent answer.
 func TestHeadless_TheOptInRecordsNoProgramThePersonDeclined(t *testing.T) {
 	e := newSteerEnv(t)
-	if out := e.hlMasked(hlPrint, hlProgram, hlOptIn); out != "" {
+	e.hlConfig(hlConfigOn)
+	if out := e.hlMasked(hlPrint, hlProgram); out != "" {
 		t.Errorf("the program's post printed %q, want nothing", out)
 	}
 	for _, r := range e.read(testSession, "records.ndjson") {
