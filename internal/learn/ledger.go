@@ -438,7 +438,8 @@ func (l *Ledger) AppendLabel(lb Label) error {
 	if err != nil {
 		return err
 	}
-	if err := AppendRow(l.root, l.project, FileLabels, b); err != nil {
+	words := func([]byte) error { return screenWords(lb.LessonID, lb.SessionID, string(lb.Label), lb.Basis) }
+	if err := appendRow(l.root, l.project, FileLabels, b, words); err != nil {
 		return err
 	}
 	t := l.tallies[lb.LessonID]
