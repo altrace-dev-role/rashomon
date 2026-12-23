@@ -122,6 +122,7 @@ var tablePins = map[int]string{
 	27: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 27 adds Maven's row to the tables (mvn, also launched as mvnw), with the alias a row may have and the tally lines it reads a count by, and Gradle's row (gradle, also launched as gradlew), read by its test task's own line; a row may name the line that ends a good run (ends: BUILD SUCCESS, BUILD SUCCESSFUL in), and its results then read only where that line stands after the last of them, and may have fail lines that are its own only where the output is the run's own (directFail: BUILD FAILURE, a failed goal, BUILD FAILED in); a signature holds only lines a test run prints, and Maven's class-line fail forms end at the total's Skipped count; a row may name lines that leave its run unproven wherever they stand (unproven: Gradle's unit test task of an Android variant), and a directFail line in a script's or a delegate's output leaves its row's pass and empty run unproven in the same way
 	28: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); gateout's tables are unchanged
 	29: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 29 reads a bare [ or [[ that starts a command as the test it is (bracketTest) and keeps the pass of a per-unit runner behind a time limit that may have fired as no_summary (RunnerLimit); no table or corpus field moves, so it repeats the digest of version 27
+	30: "6c5255d5c72e29d8e050428754b2e8d822d9e800e6ac6f329f695a09b5569c06", // shape.RulesVersion 30 adds CTest's row to gateout's tables (ctest), read by the count line of its summary with the tests it skipped counted from the block that follows it (skipList)
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -139,7 +140,7 @@ func TestGO10_TablesPinned(t *testing.T) {
 	// once). The count of the table struct's pattern fields is the check on the
 	// list: a group added to table and not listed fails here.
 	patternGroups := func(row table) [][]*regexp.Regexp {
-		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven}
+		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven, row.skipList}
 	}
 	rowType, groupType := reflect.TypeOf(table{}), reflect.TypeOf([]*regexp.Regexp(nil))
 	fields := 0
@@ -325,6 +326,15 @@ func tableDigest() string {
 		if len(row.unproven) > 0 {
 			fmt.Fprint(h, "unproven\x00")
 			for _, pattern := range row.unproven {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
+		// The heading and the entry of the block that lists the skipped tests join
+		// a row's bytes the same way.
+		if len(row.skipList) > 0 {
+			fmt.Fprint(h, "skip_list\x00")
+			for _, pattern := range row.skipList {
 				fmt.Fprintf(h, "%s\x00", pattern.String())
 			}
 			fmt.Fprint(h, "\x01")
