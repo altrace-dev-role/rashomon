@@ -5,15 +5,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
 )
 
 // The count of edits not yet followed by a test is kept by the graph page's own
 // script, so it is read from the page a browser builds.
 func TestTheGraphPageClearsItsEditCountOnlyOnAPassingTest(t *testing.T) {
-	edit := graphview.Frame{GAD: graphview.KindA, Act: "edit", Text: "a.py"}
-	listing := graphview.Frame{GAD: graphview.KindA, Act: "run", Text: "ls"}
-	test := graphview.Frame{GAD: graphview.KindA, Act: "run", Text: "pytest", Tested: true}
+	edit := graphview.Frame{GAD: gad.KindA, Act: "edit", Text: "a.py"}
+	listing := graphview.Frame{GAD: gad.KindA, Act: "run", Text: "ls"}
+	test := graphview.Frame{GAD: gad.KindA, Act: "run", Text: "pytest", Tested: true}
 	count := regexp.MustCompile(`Edits since the last passing test run</span><b>(\d+)</b>`)
 	for want, frames := range map[string][]graphview.Frame{
 		"2": {edit, listing, edit},

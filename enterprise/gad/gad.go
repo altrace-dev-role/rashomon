@@ -7,19 +7,20 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 )
 
-// Kind says which of the three records a value belongs to.
-type Kind string
+// Kind and its three letters are the core's own (internal/gad), so a page here
+// and a report there mean the same thing by a letter.
+type Kind = gad.Kind
 
+// The three records: what the project knows, what the agent was given, and
+// what was independently observed.
 const (
-	// KindG is project intelligence: what the project knows.
-	KindG Kind = "G"
-	// KindA is the agent's side: what it was exposed to, or demonstrably
-	// acted upon.
-	KindA Kind = "A"
-	// KindD is what was independently observed.
-	KindD Kind = "D"
+	KindG = gad.KindG
+	KindA = gad.KindA
+	KindD = gad.KindD
 )
 
 // Exposure is one thing an agent was given, with what is needed to check the

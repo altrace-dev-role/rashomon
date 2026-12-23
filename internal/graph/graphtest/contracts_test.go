@@ -48,10 +48,9 @@ var tables = []string{"internal/trace/readers"}
 // owedImports are the imports of an adapter a core file still holds, each
 // "<file> <adapter>" with the change that takes it out. One whose file no
 // longer holds it fails the test, so no row outlives its import; a file the
-// tree does not hold is one that has not landed.
-var owedImports = map[string]string{
-	"internal/xray/session.go internal/trace/claudecode": "a table of trace readers, so xray names no agent (spec S4 of the 2026-12 sprint)",
-}
+// tree does not hold is one that has not landed. None is owed: what a core
+// package needs of every agent it reads from a table (tables).
+var owedImports = map[string]string{}
 
 // coreScan is what the tripwire found under one root: the files read of each
 // core package, each place an agent's word stands in the core, and the

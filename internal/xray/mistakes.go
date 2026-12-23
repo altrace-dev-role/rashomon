@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
@@ -36,9 +36,9 @@ type Mistake struct {
 type Mistakes struct {
 	// GAD is D, what happened. It is read from session output, so Verified
 	// stays false until an independent check result is read.
-	GAD      graphview.Kind `json:"gad"`
-	Verified bool           `json:"verified"`
-	List     []Mistake      `json:"list"`
+	GAD      gad.Kind  `json:"gad"`
+	Verified bool      `json:"verified"`
+	List     []Mistake `json:"list"`
 	// Totals by kind, over the repeated mistakes, every one of them.
 	Retries     int `json:"retries"`
 	Failures    int `json:"failures"`
@@ -48,7 +48,11 @@ type Mistakes struct {
 	// What the filter left out.
 	OneOff  int `json:"oneOff"`
 	Outages int `json:"outages"`
-	Routine int `json:"routine"`
+	// External are the failures of tools an external server provides
+	// (episode.Split), read for no outage's words: the split has already said
+	// that they are not known to be the agent's.
+	External int `json:"external"`
+	Routine  int `json:"routine"`
 }
 
 type group struct {
@@ -86,11 +90,12 @@ func tail(s string) string {
 // FindMistakes groups every session's episodes by key and keeps the mistakes
 // made more than once.
 func FindMistakes(ss []Session) Mistakes {
-	m := Mistakes{GAD: graphview.KindD}
+	m := Mistakes{GAD: gad.KindD}
 	groups := map[episode.Key]*group{}
 	var order []episode.Key
 	for i := range ss {
 		s := &ss[i]
+		m.External += len(s.External)
 		for j := range s.Episodes {
 			e := &s.Episodes[j]
 			if noise(e, s.Steps, &m) {

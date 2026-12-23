@@ -1,42 +1,36 @@
 package xray
 
 import (
-	"bytes"
-	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/linescan"
-	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-dev-role/rashomon/internal/trace/readers"
 )
 
-// cwdScanLines is how far into a transcript the working directory is looked
-// for before the file is passed over.
-const cwdScanLines = 200
-
-// encodeProject is the folder name Claude Code keeps a directory's
-// transcripts under: every byte that is not a letter or a digit is a dash.
-func encodeProject(dir string) string {
-	return strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
-			return r
-		}
-		return '-'
-	}, dir)
+// File is one session file, what reads it and the checkout it belongs to.
+type File struct {
+	Path   string
+	Reader readers.Reader
+	// Root is the checkout the session was tied to, "" for a file named by the
+	// person. A session that records its own directory keeps its own.
+	Root string
 }
 
-// checkouts is root and the linked worktrees git records under it. Only a main
+// checkouts is root and the linked worktrees git records under it, each also
+// with its links resolved, since an agent may record either. Only a main
 // checkout has the record; from inside a linked worktree, root stands alone.
 func checkouts(root string) []string {
 	out := []string{root}
 	record := filepath.Join(root, ".git", "worktrees")
-	es, err := os.ReadDir(record)
-	if err != nil {
-		return out
-	}
+	es, _ := os.ReadDir(record) // no record: root alone
 	for _, e := range es {
 		b, err := os.ReadFile(filepath.Join(record, e.Name(), "gitdir"))
 		if err != nil {
@@ -48,86 +42,163 @@ func checkouts(root string) []string {
 		}
 		out = append(out, filepath.Dir(p))
 	}
+	for _, p := range slices.Clone(out) {
+		if r, err := filepath.EvalSymlinks(p); err == nil && !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
 	return out
 }
 
-// named reports whether folder could hold the sessions of one of the roots.
-func named(folder string, roots []string) bool {
-	return slices.ContainsFunc(roots, func(r string) bool {
-		enc := encodeProject(r)
-		return folder == enc || strings.HasPrefix(folder, enc+"-")
-	})
-}
-
-// Discover lists the transcripts under home/.claude/projects whose session
-// started in root, in one of its worktrees, or below either. The folder name
-// is lossy (a dash may have been a slash), so a folder that matches by name is
-// confirmed by the working directory the transcript records.
-func Discover(home, root string) ([]string, error) {
-	base := filepath.Join(home, ".claude", "projects")
-	dirs, err := os.ReadDir(base)
-	if err != nil {
-		return nil, err
-	}
+// Discover lists the sessions under home, of every agent there is a reader
+// for, that belong to root, to one of its worktrees, or to a directory below
+// either. The error is of folders that could not be looked in; the sessions of
+// the others are returned with it.
+func Discover(home, root string) ([]File, error) {
 	roots := checkouts(root)
-	var out []string
-	for _, d := range dirs {
-		if !d.IsDir() || !named(d.Name(), roots) {
-			continue
-		}
-		files, err := Transcripts(filepath.Join(base, d.Name()))
+	var files []File
+	var own []bool // the agent's own folder for a root holds the file
+	var errs []error
+	for _, r := range readers.All() {
+		paths, err := r.Sessions(home)
 		if err != nil {
-			return nil, err
+			errs = append(errs, err)
 		}
-		for _, f := range files {
-			cwd := firstCwd(f)
-			if slices.ContainsFunc(roots, func(r string) bool { return under(cwd, r) }) {
-				out = append(out, f)
+		for _, p := range paths {
+			mine, could := false, false
+			for _, dir := range roots {
+				o, b := r.Named(home, p, dir)
+				mine, could = mine || o, could || o || b
+			}
+			if could {
+				files, own = append(files, File{Path: p, Reader: r}), append(own, mine)
 			}
 		}
 	}
-	return out, nil
+	each(len(files), func(i int) { files[i].Root = homeOf(files[i], roots, own[i]) })
+	return slices.DeleteFunc(files, func(f File) bool { return f.Root == "" }), errors.Join(errs...)
 }
 
-// Transcripts lists the session transcripts directly in dir, in name order.
-func Transcripts(dir string) ([]string, error) {
+// each runs do for 0 to n-1, a few at a time, and returns when all are done.
+func each(n int, do func(i int)) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, min(parallel, runtime.NumCPU()))
+	for i := range n {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			do(i)
+		}()
+	}
+	wg.Wait()
+}
+
+// homeOf is which of roots f's session belongs to, "" for none. The directory
+// the session records decides: a folder's name is lossy (a dash may have been
+// a slash). A file that records no directory belongs where a path one of its
+// calls names is, or else where the agent's own folder says.
+func homeOf(f File, roots []string, own bool) string {
+	in := func(p string) string {
+		if i := slices.IndexFunc(roots, func(r string) bool { return under(p, r) }); i >= 0 {
+			return roots[i]
+		}
+		return ""
+	}
+	cwd, touched := "", ""
+	err := head(f.Path, f.Reader, func(st trace.Step) bool {
+		cwd = st.Cwd
+		if st.Call != nil && touched == "" {
+			for _, p := range named(st.Call) {
+				if touched = in(p); touched != "" {
+					break
+				}
+			}
+		}
+		return cwd != "" || touched != ""
+	})
+	switch {
+	case err != nil:
+		return ""
+	case cwd != "":
+		return in(cwd)
+	case touched == "" && own:
+		return roots[0]
+	}
+	return touched
+}
+
+// named is every path a call names or changes.
+func named(c *trace.CallStep) []string {
+	out := slices.Clone(c.Paths)
+	for _, ch := range c.Changes {
+		out = append(out, ch.Path)
+	}
+	return out
+}
+
+// head hands the steps of the file at path to enough until it says so.
+func head(path string, r readers.Reader, enough func(trace.Step) bool) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close() //nolint:errcheck // read only
+	done := false
+	_, err = r.Read(until{f, &done}, func(st trace.Step) {
+		if !done {
+			done = enough(st)
+		}
+	})
+	return err
+}
+
+// until is r up to the read after done is set, so a reader that knows no way
+// to stop early stops.
+type until struct {
+	r    io.Reader
+	done *bool
+}
+
+func (u until) Read(p []byte) (int, error) {
+	if *u.done {
+		return 0, io.EOF
+	}
+	return u.r.Read(p)
+}
+
+// Transcripts lists the session files directly in dir, in name order, each
+// with the reader of the agent whose steps it holds.
+func Transcripts(dir string) ([]File, error) {
 	es, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []File
 	for _, e := range es {
 		if e.Type().IsRegular() && filepath.Ext(e.Name()) == ".jsonl" {
-			out = append(out, filepath.Join(dir, e.Name()))
+			p := filepath.Join(dir, e.Name())
+			out = append(out, File{Path: p, Reader: readerOf(p)})
 		}
 	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
+}
+
+// readerOf is the reader that finds a step in the file at path, the first
+// agent's when none does: the file then reads as one that holds no session.
+func readerOf(path string) readers.Reader {
+	all := readers.All()
+	for _, r := range all {
+		found := false
+		if head(path, r, func(trace.Step) bool { found = true; return true }) == nil && found {
+			return r
+		}
+	}
+	return all[0]
 }
 
 func under(p, root string) bool {
 	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
-}
-
-// firstCwd is the first working directory path records, "" when none is found
-// near its top.
-func firstCwd(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close() //nolint:errcheck // read only
-	sc := linescan.New(f, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
-	for n := 0; n < cwdScanLines && sc.Scan(); n++ {
-		if !bytes.Contains(sc.Bytes(), []byte(`"cwd"`)) {
-			continue
-		}
-		var l struct {
-			Cwd string `json:"cwd"`
-		}
-		if json.Unmarshal(sc.Bytes(), &l) == nil && l.Cwd != "" {
-			return l.Cwd
-		}
-	}
-	return ""
 }

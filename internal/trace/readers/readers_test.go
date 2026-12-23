@@ -172,3 +172,31 @@ func TestReaders_NamesAreTheHooks(t *testing.T) {
 		t.Errorf("agents = %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
 	}
 }
+
+// TestReaders_AFolderNamesTheDirectoryItIsFor: an agent that keeps a
+// directory's sessions in a folder named for it names the folder of dir its
+// own, and one of a directory below dir as one that could be. An agent whose
+// folders say nothing could hold either.
+func TestReaders_AFolderNamesTheDirectoryItIsFor(t *testing.T) {
+	type answer struct{ own, below bool }
+	at := map[string][3]string{
+		"claude-code": {".claude/projects/-w-app/s.jsonl", ".claude/projects/-w-app-api/s.jsonl", ".claude/projects/-w-apple/s.jsonl"},
+		"cursor":      {".cursor/projects/w-app/agent-transcripts/s.jsonl", ".cursor/projects/w-app-api/agent-transcripts/s.jsonl", ".cursor/projects/w-apple/agent-transcripts/s.jsonl"},
+		"codex":       {".codex/sessions/2026/12/22/rollout-1.jsonl", ".codex/sessions/2026/12/22/rollout-1.jsonl", ".codex/sessions/2026/12/22/rollout-1.jsonl"},
+		"gemini":      {".gemini/antigravity/brain/0d/x", ".gemini/antigravity/brain/0d/x", ".gemini/antigravity/brain/0d/x"},
+	}
+	named := [3]answer{{own: true}, {below: true}, {}}
+	silent := [3]answer{{below: true}, {below: true}, {below: true}}
+	for _, r := range All() {
+		want := silent
+		if r.folder != nil {
+			want = named
+		}
+		for i, file := range at[r.Agent] {
+			own, below := r.Named("/h", filepath.Join("/h", file), "/w/app")
+			if got := (answer{own, below}); got != want[i] {
+				t.Errorf("%s: %s of /w/app is %+v, want %+v", r.Agent, file, got, want[i])
+			}
+		}
+	}
+}

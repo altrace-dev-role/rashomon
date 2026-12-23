@@ -5,26 +5,20 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
-	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/linescan"
 	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
-
-// Summary is one compaction summary: the line of the transcript it is on,
-// counted from 1, when it was written and its words.
-type Summary struct {
-	Line int
-	At   time.Time
-	Text string
-}
 
 var summaryMark = []byte(`"isCompactSummary":true`)
 
-// Summaries reads the compaction summaries of a transcript, in file order.
-func Summaries(r io.Reader) ([]Summary, error) {
+// Compactions reads the compactions of a transcript, in file order. Claude Code
+// writes a boundary record and then the summary for one compaction; the
+// summary is the one read.
+func Compactions(r io.Reader) ([]trace.Compaction, error) {
 	sc := linescan.New(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
-	var out []Summary
+	var out []trace.Compaction
 	for n := 1; sc.Scan(); n++ {
 		if !bytes.Contains(sc.Bytes(), summaryMark) {
 			continue
@@ -33,7 +27,7 @@ func Summaries(r io.Reader) ([]Summary, error) {
 		if json.Unmarshal(sc.Bytes(), &l) != nil || !l.IsCompactSummary {
 			continue
 		}
-		out = append(out, Summary{Line: n, At: stamp(l.Timestamp), Text: words(l.Message.Content)})
+		out = append(out, trace.Compaction{Line: n, At: stamp(l.Timestamp), Text: words(l.Message.Content)})
 	}
 	return out, sc.Err()
 }

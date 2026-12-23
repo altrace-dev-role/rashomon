@@ -3,6 +3,7 @@ package xray
 import (
 	"sort"
 
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
@@ -20,18 +21,19 @@ type Hotspot struct {
 
 // Reach is what the index knows depends on a unit.
 type Reach struct {
-	GAD graphview.Kind `json:"gad"`
+	GAD gad.Kind `json:"gad"`
 	// Dependents is how many units call into this one, directly or through
-	// others; -1 when the index holds no calls, which is unknown, not zero.
+	// others; -1 when the index holds no call or import in the unit's
+	// language, which is unknown, not zero.
 	Dependents int `json:"dependents"`
 	Direct     int `json:"direct"`
 }
 
 // Touched is what the sessions show the agent doing to a unit.
 type Touched struct {
-	GAD      graphview.Kind `json:"gad"`
-	Edits    int            `json:"edits"`
-	Sessions int            `json:"sessions"`
+	GAD      gad.Kind `json:"gad"`
+	Edits    int      `json:"edits"`
+	Sessions int      `json:"sessions"`
 }
 
 // edits is how often each unit was edited, in this checkout or another, and in
@@ -77,9 +79,9 @@ func FindHotspots(g *graph.Store, rev graph.Rev, ss []Session) []Hotspot {
 	var out []Hotspot
 	for u := range all {
 		h := Hotspot{Unit: pagetext.Clean(u, 80),
-			G: Reach{GAD: graphview.KindG, Dependents: -1},
-			A: Touched{GAD: graphview.KindA, Edits: count[u], Sessions: len(in[u])}}
-		if len(d.Callers) > 0 {
+			G: Reach{GAD: gad.KindG, Dependents: -1},
+			A: Touched{GAD: gad.KindA, Edits: count[u], Sessions: len(in[u])}}
+		if d.Known(u) {
 			h.G.Dependents, h.G.Direct = len(d.Reach(u)), len(d.Callers[u])
 		}
 		if h.A.Edits > 0 || h.G.Dependents > 0 {

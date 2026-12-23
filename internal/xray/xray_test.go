@@ -3,7 +3,9 @@ package xray
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -21,11 +23,11 @@ const sampleRoot = "/work/sample-orders"
 
 func sample(t *testing.T) []Session {
 	t.Helper()
-	paths, err := Transcripts(filepath.Join("testdata", "sample"))
+	files, err := Transcripts(filepath.Join("testdata", "sample"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ss, unread := LoadSessions(paths)
+	ss, unread := LoadSessions(files)
 	if len(ss) != 2 || unread != 0 {
 		t.Fatalf("read %d sessions, %d unread, want 2 and 0", len(ss), unread)
 	}
@@ -119,15 +121,11 @@ func TestDiscoverConfirmsTheFolderByTheRecordedDirectory(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		line, _ := json.Marshal(map[string]string{"cwd": cwd})
-		if err := os.WriteFile(filepath.Join(dir, "s.jsonl"), line, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "s.jsonl"), fmt.Appendf(nil, claudeOf, cwd), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := Discover(home, "/w/app")
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := found(t, home, "/w/app")
 	if len(got) != 2 || strings.Contains(strings.Join(got, " "), "-w-app-old") {
 		t.Errorf("Discover = %v, want the sessions of /w/app and below only", got)
 	}
@@ -149,16 +147,11 @@ func TestDiscoverReadsTheSessionsOfLinkedWorktrees(t *testing.T) {
 	}
 	write(filepath.Join(root, ".git", "worktrees", "feature", "gitdir"), filepath.Join(linked, ".git")+"\n")
 	for name, cwd := range map[string]string{"main": root, "linked": linked, "other": filepath.Join(base, "wt", "not-ours")} {
-		line, _ := json.Marshal(map[string]string{"cwd": cwd})
-		write(filepath.Join(home, ".claude", "projects", encodeProject(cwd), name+".jsonl"), string(line))
+		write(filepath.Join(home, ".claude", "projects", dashes(cwd), name+".jsonl"), fmt.Sprintf(claudeOf, cwd))
 	}
-	got, err := Discover(home, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, p := range got {
-		names = append(names, filepath.Base(p))
+	names := found(t, home, root)
+	for i := range names {
+		names[i] = path.Base(names[i])
 	}
 	slices.Sort(names)
 	if !slices.Equal(names, []string{"linked.jsonl", "main.jsonl"}) {
@@ -220,17 +213,37 @@ func TestTheModelCountsWhatTheProjectHolds(t *testing.T) {
 	}
 }
 
-// A Go repository with no saved index and no platform sync cannot be indexed
-// on the spot. The page has to say what would, not only that there is none.
-func TestAPageWithNoIndexSaysWhatIsMissing(t *testing.T) {
-	g, err := LoadGraph(project(t, map[string]string{
+// A repository nobody has indexed or synced is read from its files on the spot,
+// Go among them, and the page says that what it then shows is not proven.
+func TestAGoRepositoryWithNoIndexIsReadFromItsSource(t *testing.T) {
+	root := project(t, map[string]string{
 		"go.mod":     "module sample\n\ngo 1.22\n",
 		"api/api.go": "package api\n\nfunc Get() {}\n",
-	}))
+		"web/web.go": "package web\n\nimport \"sample/api\"\n\nfunc Show() { api.Get() }\n",
+	})
+	g, err := LoadGraph(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.Store != nil || !strings.Contains(g.From, "pgraph sync") {
+	if g.Store == nil || !strings.Contains(g.From, "nothing in it is proven") {
+		t.Fatalf("store %v, from %q; want a graph said to be unproven", g.Store != nil, g.From)
+	}
+	for _, h := range FindHotspots(g.Store, g.Rev, nil) {
+		if h.Unit == "api" && h.G.Dependents == 1 {
+			return
+		}
+	}
+	t.Error("api is not shown with the one unit that calls it")
+}
+
+// A folder with no project in it has no index to build. The page has to say
+// what is missing, not only that there is none.
+func TestAPageWithNoIndexSaysWhatIsMissing(t *testing.T) {
+	g, err := LoadGraph(project(t, map[string]string{"notes.txt": "x\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Store != nil || !strings.Contains(g.From, "no project file") {
 		t.Errorf("store %v, from %q", g.Store != nil, g.From)
 	}
 }

@@ -19,6 +19,23 @@ type Deps struct {
 	Callees map[string]map[string]bool
 	Units   map[string]bool
 	Files   map[string]bool
+	langs   map[string]string // the language of each unit
+	linked  map[string]bool   // the languages some call or import is recorded in
+}
+
+// Known is whether the graph can say what depends on u: it holds a call or an
+// import in u's language. A language it holds none of has a reader that
+// records none, so nothing depending on u is unknown there, not zero.
+func (d Deps) Known(u string) bool { return d.linked[d.langs[u]] }
+
+// langOf is the language in a unit's or a symbol's id, "" for another node's.
+func langOf(id graph.ID) string {
+	kind, rest, _ := strings.Cut(string(id), ":")
+	if kind != "unit" && kind != "sym" {
+		return ""
+	}
+	l, _, _ := strings.Cut(rest, ":")
+	return l
 }
 
 // UnitOfID is the unit path a node id lies in, and false for an id that names
@@ -46,13 +63,17 @@ func UnitOfID(id graph.ID) (string, bool) {
 
 // DepsOf reads g at rev. A nil graph knows no unit.
 func DepsOf(g *graph.Store, rev graph.Rev) Deps {
-	d := Deps{Callers: map[string]map[string]bool{}, Callees: map[string]map[string]bool{}, Units: map[string]bool{}, Files: map[string]bool{}}
+	d := Deps{Callers: map[string]map[string]bool{}, Callees: map[string]map[string]bool{}, Units: map[string]bool{}, Files: map[string]bool{},
+		langs: map[string]string{}, linked: map[string]bool{}}
 	if g == nil {
 		return d
 	}
 	for _, n := range g.Nodes(rev) {
 		if u, ok := UnitOfID(n.ID); ok {
 			d.Units[u] = true
+			if l := langOf(n.ID); l != "" {
+				d.langs[u] = l
+			}
 		}
 		if rel, ok := strings.CutPrefix(string(n.ID), "file:"); ok {
 			d.Files[rel] = true
@@ -68,6 +89,9 @@ func DepsOf(g *graph.Store, rev graph.Rev) Deps {
 		to, b := UnitOfID(e.Dst)
 		if !a || !b || from == to {
 			continue
+		}
+		if l := langOf(e.Dst); l != "" {
+			d.linked[l] = true
 		}
 		add(d.Callers, to, from)
 		add(d.Callees, from, to)
