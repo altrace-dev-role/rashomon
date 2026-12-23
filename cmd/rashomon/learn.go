@@ -58,7 +58,7 @@ const learnUsage = `  rashomon learn                 list this project's lessons
                                days of sessions, read from where the last run
                                stopped, and add the lessons they make
                                candidates of at proposed; read only, 0 tokens
-` + learnSourcesUsage + `  rashomon learn fold FILE       print the session transcript FILE's root
+` + learnSourcesUsage + learnBriefUsage + `  rashomon learn fold FILE       print the session transcript FILE's root
                                (read only)
 
 `
@@ -98,6 +98,12 @@ func cmdLearn(args []string, stdout io.Writer) error {
 	}
 	if verb == "fold" && len(rest) == 1 {
 		return learnFold(rest[0], foldKey, stdout)
+	}
+	if verb == "brief-fit" {
+		return cmdLearnBriefFit(rest, stdout)
+	}
+	if verb == "brief-eval" {
+		return cmdLearnBriefEval(rest, stdout)
 	}
 	if verb != "approve" && verb != "withdraw" && verb != "import" && verb != "label" {
 		return fmt.Errorf("unknown argument %q", verb)

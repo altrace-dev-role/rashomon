@@ -31,7 +31,7 @@ const (
 	purgeIfEmpty   = " (if empty)"
 	// purgeRepoStays is what is a repository's and not this machine's: purge
 	// knows no list of them, so it names the files and not their paths.
-	purgeRepoStays = "  the .rashomon folder of each repository (graph.json, graph.jsonl, lexicon.json and what you wrote there) -- the repository's own; remove it there if it is not wanted"
+	purgeRepoStays = "  the .rashomon folder of each repository (graph.json, graph.jsonl, lexicon.json, rank.json and what you wrote there) -- the repository's own; remove it there if it is not wanted"
 	purgePrompt    = "Remove all of this? [y/N] "
 )
 
