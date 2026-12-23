@@ -83,13 +83,19 @@ func (c Card) SVG() string {
 		`font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">` +
 		`<rect width="1200" height="630" fill="#121417"/>`)
 	c.strip(&b)
-	fmt.Fprintf(&b, `<text x="64" y="300" font-size="190" font-weight="700" letter-spacing="-6" fill="#f2f1ec">%s</text>`, big)
-	fmt.Fprintf(&b, `<text x="72" y="368" font-size="40" fill="#f2f1ec">%s</text>`, rest)
-	fmt.Fprintf(&b, `<text x="72" y="416" font-size="24" fill="#8d939c">%d sessions, %s</text>`, c.Sessions, c.origin())
+	// With no strip to sit under, the text moves up into its room, and the
+	// counts part of the way, so no one gap holds all the space.
+	up, upTiles := 0, 0
+	if c.Checks == 0 {
+		up, upTiles = 66, 25
+	}
+	fmt.Fprintf(&b, `<text x="64" y="%d" font-size="190" font-weight="700" letter-spacing="-6" fill="#f2f1ec">%s</text>`, 300-up, big)
+	fmt.Fprintf(&b, `<text x="72" y="%d" font-size="40" fill="#f2f1ec">%s</text>`, 368-up, rest)
+	fmt.Fprintf(&b, `<text x="72" y="%d" font-size="24" fill="#8d939c">%d sessions, %s</text>`, 416-up, c.Sessions, c.origin())
 	for i, t := range c.tiles() {
 		x := 72 + i*272
-		fmt.Fprintf(&b, `<text x="%d" y="525" font-size="52" font-weight="700" fill="#f2f1ec">%s</text>`, x, t[0])
-		fmt.Fprintf(&b, `<text x="%d" y="558" font-size="20" fill="#8d939c">%s</text>`, x, t[1])
+		fmt.Fprintf(&b, `<text x="%d" y="%d" font-size="52" font-weight="700" fill="#f2f1ec">%s</text>`, x, 525-upTiles, t[0])
+		fmt.Fprintf(&b, `<text x="%d" y="%d" font-size="20" fill="#8d939c">%s</text>`, x, 558-upTiles, t[1])
 	}
 	b.WriteString(`<text x="1128" y="600" text-anchor="end" font-size="20" fill="#8d939c">rashomon xray</text></svg>`)
 	return b.String()
