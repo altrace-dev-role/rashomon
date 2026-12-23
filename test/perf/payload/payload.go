@@ -168,6 +168,17 @@ func Prompt(prompt string) []byte {
 	}{head("UserPromptSubmit"), prompt})
 }
 
+// SubagentStop is the subagent marker's payload, the longer of its two
+// events'.
+func SubagentStop() []byte {
+	return must(struct {
+		envelope
+		AgentID   string `json:"agent_id"`
+		AgentType string `json:"agent_type"`
+		Last      string `json:"last_assistant_message"`
+	}{head("SubagentStop"), "agent-1", "Explore", FinalMessage})
+}
+
 // SessionStart and SessionEnd are the probe payloads.
 func SessionStart() []byte {
 	return must(struct {

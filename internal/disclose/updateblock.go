@@ -140,6 +140,7 @@ var updateEntries = []UpdateEntry{
 	{Kind: KindField, Key: "Checkpoint.written_omitted", First: 19, Class: UpdateCovered, Cite: `rulings 181 and 183 item 4 (words table A8); "the project root, the file an edit names and the files a shell line may write, in the clear"`},
 	{Kind: KindField, Key: "Checkpoint.written_unknown", First: 19, Class: UpdateCovered, Cite: `rulings 181 and 183 item 4 (words table A8); "the project root, the file an edit names and the files a shell line may write, in the clear"`},
 	{Kind: KindField, Key: "Config.edit_marks", First: 19, Class: UpdateCovered, Cite: `a switch the person sets by hand; screen 5's "Your on and off switches (config.json)"`},
+	{Kind: KindField, Key: "Config.continue_untested", First: 21, Class: UpdateCovered, Cite: `a switch the person sets by hand; screen 5's "Your on and off switches (config.json)"`},
 	{Kind: KindField, Key: "Passed.first_pass_unix_ms", First: 10, Class: UpdateOwnState, Cite: "ruling 79: the first-pass time file"},
 	{Kind: KindFile, Key: "verify/passed/*.json", First: 10, Class: UpdateOwnState, Cite: "ruling 79: the first-pass time file"},
 	{Kind: KindFile, Key: "verify/passed/.*.json.tmp-*", First: 10, Class: UpdateOwnState, Cite: "ruling 79: the first-pass time file's temporary file"},

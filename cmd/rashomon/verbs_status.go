@@ -27,9 +27,10 @@ const statusWindow = 7 * 24 * time.Hour
 // eventSince is, for an event Claude Code added after the oldest version the
 // consent screen supports (2.1.280), the version that added it; an event with
 // no entry exists on every supported version, so a missing marker for it is
-// never a version. None of the eight is newer than the floor (PreToolUse and
+// never a version. None of the ten is newer than the floor (PreToolUse and
 // PostToolUse are the original two, PostToolUseFailure was measured on
-// 2.1.258), so the table is empty; an event added to install.Events() later
+// 2.1.258, and the two subagent events never read as missing, firedRule), so
+// the table is empty; an event added to install.Events() later
 // that needs a newer Claude Code adds its row here.
 var eventSince = map[string]string{}
 
@@ -303,8 +304,8 @@ func sessionsWithCalls(st *store.Store, now time.Time) (newest *statusRun, windo
 
 // firedRule is when a session with tool calls fires event: SessionEnd and
 // Stop are judged over the sessions before the newest, which may still be
-// open or mid-turn, and the two failure events fire only on what onlyWhen
-// names, so a count of 0 for them is never "not firing".
+// open or mid-turn, and the failure and subagent events fire only on what
+// onlyWhen names, so a count of 0 for them is never "not firing".
 func firedRule(event string) (earlierOnly bool, onlyWhen string) {
 	switch event {
 	case "SessionEnd", "Stop":
@@ -313,6 +314,10 @@ func firedRule(event string) (earlierOnly bool, onlyWhen string) {
 		return false, "a tool call fails"
 	case "StopFailure":
 		return false, "a turn ends in an API error"
+	case "SubagentStart":
+		return false, "Claude starts a subagent"
+	case "SubagentStop":
+		return false, "a subagent finishes"
 	}
 	return false, ""
 }

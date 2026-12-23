@@ -23,6 +23,7 @@ const FileFiredPrefix = "fired-"
 var firedEvents = [...]string{
 	"PreToolUse", "PostToolUse", "PostToolUseFailure", "SessionStart",
 	"SessionEnd", "Stop", "StopFailure", "UserPromptSubmit",
+	"SubagentStart", "SubagentStop",
 }
 
 // FiredEvents returns the events a marker may name, in install order, as a
