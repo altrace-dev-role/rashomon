@@ -149,6 +149,36 @@ func TestPost_JoinRoutesWithinThreeNotes(t *testing.T) {
 	}
 }
 
+// TestPost_APlanNoteTakesTheWindowsLastSlot (W-M2.3, W-M2.6): two units' first
+// writes and an accepted plan under one prompt are three notes, the plan's in
+// the slot the repeat reserve kept for another kind; the next unit's brief is
+// then held by the full window, with nothing printed. Break: charge the plan
+// note nowhere, and a fourth note fits.
+func TestPost_APlanNoteTakesTheWindowsLastSlot(t *testing.T) {
+	f := newPlanFix(t, store.RecordScopeV5)
+	brief := func(u string) string {
+		p := f.call("toolu_w"+u, "Edit", map[string]any{"file_path": filepath.Join(f.cwd, u, u+".go"), "old_string": "1", "new_string": "2"}, 0)
+		env := f.env
+		env.Join = []steer.Finding{joinStandIn(t, p, "unitbrief:g:r#unit:go:"+u+"@0123456789ab")}
+		return string(p.Steer(env))
+	}
+	for _, u := range []string{"a", "b"} {
+		if out := brief(u); !strings.Contains(out, briefWords) {
+			t.Fatalf("unit %s's first write printed %q, want its brief", u, out)
+		}
+	}
+	if out := string(f.exit("toolu_wplan")); !strings.Contains(out, planPath) {
+		t.Errorf("the accepted plan printed %q, want its note as the third", out)
+	}
+	if out := brief("c"); out != "" {
+		t.Errorf("a fourth note was printed: %q", out)
+	}
+	l := joinLine(t, f.stFix, pattern.TaskPreflight)
+	if l == nil || l.SuppressedBy == nil || *l.SuppressedBy != steer.SuppressedByBudgetWindow {
+		t.Errorf("the fourth's line %+v, want held by the full window", l)
+	}
+}
+
 // TestPost_JoinWithheldWhereNoOneReads (card D6): a joined unit brief passes
 // the gate blast and the plan check pass (Post.join). Where its note could
 // reach no one (steering off, a config that does not read, no consent, no

@@ -102,7 +102,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "post":
 		return cmdPost(rest, stdin, stdout, stderr)
 	case "probe":
-		return cmdProbe(rest, stdin, stdout, stderr)
+		return probeEntry(rest, stdin, stdout, stderr)
 	case "recap":
 		// Not under guarded(): guarded exits 1 and writes to stderr on error,
 		// which a hook renders as a visible "hook error" -- fine for a command
@@ -211,7 +211,7 @@ func guardedHook(stderr io.Writer, fn func() error) int {
 //
 // watch, pause, resume, status and version once ignored whatever followed
 // them, so the first thing a person types to learn what one does ran it:
-// `watch --help` wrote eight hook entries and minted a store, `pause --help`
+// `watch --help` wrote every hook entry and minted a store, `pause --help`
 // paused recording, `resume --help` lifted the pause. A command does not act
 // on an argument it does not understand. detach, report, digest, forget and
 // spend already refused an unknown argument, and this is the same refusal in
@@ -323,7 +323,7 @@ func cmdProbe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			phase = args[0]
 		}
 		if phase != store.PhaseStart && phase != store.PhaseEnd {
-			fmt.Fprintln(stderr, "rashomon: probe expects start or end")
+			fmt.Fprintln(stderr, "rashomon: probe expects start, end or subagent")
 			return nil
 		}
 
@@ -1188,16 +1188,7 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `rashomon -- record what a Claude Code session asked to run
 
 usage:
-  rashomon watch [--yes] [--show] [--full]
-                               show what installing does, then, after y on
-                               the terminal, install the PreToolUse,
-                               PostToolUse and PostToolUseFailure recorders,
-                               the SessionStart/SessionEnd liveness probe, the
-                               Stop/StopFailure exception-only recap, and its
-                               UserPromptSubmit catch-up; --show prints that
-                               screen, --full every detail, writing nothing;
-                               --yes installs unasked (never from an agent)
-  rashomon detach                remove them, leaving everything else as found
+`+watchUsage+`  rashomon detach                remove them, leaving everything else as found
   rashomon detach --install <id> remove one install's entries, reading no store
   rashomon detach --all          remove every entry carrying a rashomon install
                                marker, whatever its id

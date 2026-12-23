@@ -67,8 +67,10 @@ var overLimit = map[string]int{
 // (pluginLocations is in pluginlocations.go).
 // firstScreens, merged onto that: main.go 875 to 874, run's bare-command
 // screen and the answer to `COMMAND --help` now one call into firststep.go.
+// W-M4.3: main.go 874 to 865, usage's watch entry to watchUsage beside
+// hookUsage.
 var filesOverLimit = map[string]int{
-	"cmd/rashomon/main.go":    874,
+	"cmd/rashomon/main.go":    865,
 	"internal/store/store.go": 547,
 	"cmd/rashomon/watch.go":   526,
 }

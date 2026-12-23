@@ -58,6 +58,14 @@ const (
 	// only if no recap reached it. It must never block: exit 2 here would
 	// erase the user's prompt, and the recap command cannot produce one.
 	EventUserPromptSubmit = "UserPromptSubmit"
+	// EventSubagentStart and EventSubagentStop mark that the session ran
+	// subagents (W-M4.3): two events sharing one subcommand, for the reason
+	// PostToolUseFailure shares `post`. The entry prints nothing and records
+	// nothing but its fired marker. A compaction, a resume and a clear need no
+	// entry of their own: each is a SessionStart whose source names it, and
+	// the SessionStart entry carries no matcher.
+	EventSubagentStart = "SubagentStart"
+	EventSubagentStop  = "SubagentStop"
 )
 
 // Events returns the events we install into, in the order they are
@@ -75,6 +83,8 @@ func Events() []string {
 		EventStop,
 		EventStopFailure,
 		EventUserPromptSubmit,
+		EventSubagentStart,
+		EventSubagentStop,
 	}
 }
 
@@ -82,7 +92,8 @@ func Events() []string {
 // events match on tool name; the session events match on source or reason, and
 // omitting the matcher is the documented way to match every one of those. Stop
 // and StopFailure are neither: Claude Code documents no matcher for either, so
-// they fall through to false alongside the session events.
+// they fall through to false alongside the session events. The subagent events
+// match on agent type, and the entry wants every type.
 func hasMatcher(event string) bool {
 	return event == EventPreToolUse ||
 		event == EventPostToolUse ||
@@ -172,6 +183,8 @@ func subcommand(event string) string {
 		return "recap"
 	case EventUserPromptSubmit:
 		return "recap pending"
+	case EventSubagentStart, EventSubagentStop:
+		return "probe subagent"
 	}
 	return ""
 }
@@ -572,13 +585,15 @@ func matcherFires(event string, m *string) bool {
 // matcherCapable reports whether event has any matcher concept at all --
 // broader than hasMatcher, which answers only whether WATCH's own installed
 // entry carries a literal one. The session events match on source or reason
-// (hasMatcher's doc), so a literal "*" there is match-all exactly as it is
+// and the subagent events on agent type (hasMatcher's doc), so a literal "*"
+// there is match-all exactly as it is
 // on the tool events, even though watch installs them with no matcher field
 // to begin with. Before this distinction existed, a hand-written "*" on
 // SessionStart or SessionEnd read as narrowing, the same false
 // "unverified" a narrowed matcher is supposed to mean.
 func matcherCapable(event string) bool {
-	return hasMatcher(event) || event == EventSessionStart || event == EventSessionEnd
+	return hasMatcher(event) || event == EventSessionStart || event == EventSessionEnd ||
+		event == EventSubagentStart || event == EventSubagentStop
 }
 
 // coverageIntact reports why a matcher group containing one of our command

@@ -127,7 +127,7 @@ func TestRES2b_ParseInitTraceSumsAndFailsClosed(t *testing.T) {
 // names (a recap row on the session its own benchmark reads, probe end on a
 // started session), and a run counts only when it left the evidence of its
 // work: a record for hook and post, one clean coverage record of its own
-// phase for probe, and the line naming the session for recap. A row the
+// phase for probe, a fired marker alone for probe subagent, and the line naming the session for recap. A row the
 // harness has no check for fails rather than passing unchecked.
 func TestRES28l_SeedAndWorkDone(t *testing.T) {
 	entry := func(bench string, command ...string) budget.Entry {
@@ -142,6 +142,7 @@ func TestRES28l_SeedAndWorkDone(t *testing.T) {
 		{entry("BenchmarkRecapPending/10", "recap", "pending"), Seed{Calls: 10}, false},
 		{entry("", "probe", "end"), Seed{ProbeStart: true}, false},
 		{entry("", "probe", "start"), Seed{}, false},
+		{entry("", "probe", "subagent"), Seed{}, false},
 		{entry("BenchmarkRunHook/bash_short", "hook"), Seed{}, false},
 		{entry("", "recap"), Seed{}, true},
 		{entry("BenchmarkRecap/many", "recap"), Seed{}, true},
@@ -177,6 +178,11 @@ func TestRES28l_SeedAndWorkDone(t *testing.T) {
 		{"probe wrote nothing", []string{"probe", "start"}, Added{}, false},
 		{"probe wrote two", []string{"probe", "start"}, Added{Coverage: [][]byte{cov("start", ""), cov("start", "")}}, false},
 		{"probe wrote garbage", []string{"probe", "start"}, Added{Coverage: [][]byte{[]byte("{")}}, false},
+		{"subagent marked", []string{"probe", "subagent"}, Added{Marks: 1}, true},
+		{"subagent marked nothing", []string{"probe", "subagent"}, Added{}, false},
+		{"subagent marked twice", []string{"probe", "subagent"}, Added{Marks: 2}, false},
+		{"subagent wrote a record", []string{"probe", "subagent"}, Added{Marks: 1, Records: 1}, false},
+		{"subagent wrote coverage", []string{"probe", "subagent"}, Added{Marks: 1, Coverage: [][]byte{cov("start", "")}}, false},
 		{"recap spoke", []string{"recap"}, Added{Stdout: line}, true},
 		{"recap silent", []string{"recap", "pending"}, Added{}, false},
 		{"recap about another session", []string{"recap"}, Added{Stdout: []byte(`{"systemMessage":"rashomon report --session other"}`)}, false},

@@ -242,7 +242,7 @@ func TestSV1b_StatusCountsPerEvent(t *testing.T) {
 		svRun{"s-c", true, time.Hour, []string{"PreToolUse", "PostToolUse", "SessionStart", "UserPromptSubmit", "StopFailure"}},
 		svRun{"s-week", true, 8 * 24 * time.Hour, store.FiredEvents()},
 		svRun{"s-nocalls", false, 0, []string{"SessionStart", "SessionEnd"}})
-	got := svBlock(t, svStatus(t), "events: ", 8)
+	got := svBlock(t, svStatus(t), "events: ", len(install.Events()))
 	want := []string{
 		"events: newest session s-c; 3 sessions with tool calls in the last 7 days",
 		"  PreToolUse: fired in the newest session; 3 of 3 sessions",
@@ -253,6 +253,8 @@ func TestSV1b_StatusCountsPerEvent(t *testing.T) {
 		"  Stop: not in the newest session; 2 of 2 earlier sessions",
 		"  StopFailure: fired in the newest session; 1 of 3 sessions (fires only when a turn ends in an API error)",
 		"  UserPromptSubmit: fired in the newest session; 3 of 3 sessions",
+		"  SubagentStart: not in the newest session; 0 of 3 sessions (fires only when Claude starts a subagent)",
+		"  SubagentStop: not in the newest session; 0 of 3 sessions (fires only when a subagent finishes)",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("events block:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -314,6 +316,9 @@ func TestSV1i_EachEntryMarksItsEvent(t *testing.T) {
 		cmdRecap(marker, bytes.NewReader(turn("Stop", session)), &out, &errOut)
 		cmdRecap(marker, bytes.NewReader(turn("StopFailure", session)), &out, &errOut)
 		cmdRecap(append([]string{"pending"}, marker...), bytes.NewReader(turn("UserPromptSubmit", session)), &out, &errOut)
+		for _, event := range []string{"SubagentStart", "SubagentStop"} {
+			probeEntry(append([]string{"subagent"}, marker...), bytes.NewReader(subagentPayload(t, event, session)), &out, &errOut)
+		}
 		cmdProbe(append([]string{"end"}, marker...), bytes.NewReader(turn("SessionEnd", session)), &out, &errOut)
 	}
 	drive(benchSessionID)

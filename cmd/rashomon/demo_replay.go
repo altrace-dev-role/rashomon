@@ -218,7 +218,7 @@ func demoHookText(raw string) string {
 	return text
 }
 
-// setup is watch --yes and the reading of what it installed: the eight lines,
+// setup is watch --yes and the reading of what it installed: the ten lines,
 // one per event, printed as the person would find them in settings.json.
 func (d *demoRun) setup(exe string) error {
 	var screen, errs bytes.Buffer
@@ -229,7 +229,7 @@ func (d *demoRun) setup(exe string) error {
 	if err := d.demoInstalledLines(exe); err != nil {
 		return err
 	}
-	d.say("setup: the eight lines it installed in settings.json, one per event:")
+	d.say("setup: the ten lines it installed in settings.json, one per event:")
 	for _, h := range d.hooks {
 		d.say(fmt.Sprintf("  %-20s%s", h.event, h.cmd))
 	}

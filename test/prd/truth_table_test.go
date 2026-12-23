@@ -85,8 +85,8 @@ func prdIDs() []string {
 
 // events is what an integration may name: the events the installer writes,
 // read from install.Events so the set follows the installer, and "verb" and
-// "none". SubagentStop and PreCompact are not installed, so no row reaches
-// a session through them.
+// "none". PreCompact is not installed, so no row reaches a session through
+// it.
 func events() map[string]bool {
 	ev := map[string]bool{"verb": true, "none": true}
 	for _, e := range install.Events() {
@@ -353,7 +353,7 @@ func TestPRD1b_EachCheckNamesItsRow(t *testing.T) {
 		{"an unknown status", "PF-PG2: status: ", func(tb *table) { tb.Rows[1].Status = "done" }},
 		{"a partial row with no evidence", "PF-PG2: evidence: ", func(tb *table) { tb.Rows[1].Status = "partial" }},
 		{"an event the installer does not write", "PF-PG1: integration: ",
-			func(tb *table) { tb.Rows[0].Integration[0].Event = "SubagentStop" }},
+			func(tb *table) { tb.Rows[0].Integration[0].Event = "PreCompact" }},
 		{"an absent handler", "PF-PG1: integration: ",
 			func(tb *table) { tb.Rows[0].Integration[0].Handler = "no/such/handler.go" }},
 		{"verified with no proof", "PF-PG1: e2e: ", func(tb *table) { tb.Rows[0].E2EVerified = true }},
