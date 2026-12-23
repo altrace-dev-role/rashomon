@@ -71,7 +71,7 @@ type Counts struct {
 // line costs the scanner's window and the capped captures whatever its
 // length (RES-5: no line is decoded whole).
 func ReadTyped(path string, capBytes int64) ([]Typed, Counts, error) {
-	ts, _, c, err := readPass(path, capBytes)
+	ts, _, c, err := readPass(path, capBytes, nil)
 	return ts, c, err
 }
 
@@ -119,7 +119,12 @@ type Reading struct {
 // counts and no directive; with any other error it holds the counts read
 // before it, and no boundary.
 func ReadAt(path string, capBytes int64) (Reading, error) {
-	ts, e, c, err := readPass(path, capBytes)
+	return readingOf(readPass(path, capBytes, nil))
+}
+
+// readingOf is the Reading of one pass's results: ReadAt's, and
+// ReadAtHeadless's (headless.go).
+func readingOf(ts []Typed, e passEnd, c Counts, err error) (Reading, error) {
 	r := Reading{Boundary: e.last, Found: e.last.UUID != "", Cut: e.cut, Window: e.window, Counts: c}
 	if err != nil {
 		return r, err
@@ -133,8 +138,9 @@ func ReadAt(path string, capBytes int64) (Reading, error) {
 
 // readPass is ReadTyped's pass and walk, with the last compact_boundary the
 // pass kept and the cut and window that follow from where the file ends
-// (passEnd).
-func readPass(path string, capBytes int64) ([]Typed, passEnd, Counts, error) {
+// (passEnd). sdk is nil, or the paths of a headless pass (sdkPaths), which
+// alone may read a transcript with no origin key (promoted).
+func readPass(path string, capBytes int64, sdk []jsonscan.Path) ([]Typed, passEnd, Counts, error) {
 	var c Counts
 	f, err := os.Open(path)
 	if err != nil {
@@ -148,7 +154,7 @@ func readPass(path string, capBytes int64) ([]Typed, passEnd, Counts, error) {
 	if fi.Size() > capBytes {
 		return nil, passEnd{}, c, ErrTooLarge
 	}
-	var p pass
+	p := pass{sdk: sdk}
 	br := bufio.NewReaderSize(f, 64<<10)
 	var end int // one past the last line read, counted as every line is
 	for n := 1; ; n++ {
@@ -168,7 +174,7 @@ func readPass(path string, capBytes int64) ([]Typed, passEnd, Counts, error) {
 			return nil, passEnd{}, c, err
 		}
 	}
-	if p.users > 0 && p.origins == 0 {
+	if p.users > 0 && p.origins == 0 && !p.promoted() {
 		return nil, passEnd{last: p.last}, c, ErrNoMark
 	}
 	ts := p.walk(&c)
@@ -183,6 +189,7 @@ type kept struct {
 	boundary     bool // a compact_boundary record
 	agent        bool // an assistant record, for the delivered-copy guard
 	typed        byte // 0, or typedUser (4.1 a) or typedQueued (4.1 b)
+	sdk          bool // a caller's prompt a headless pass set aside (headless.go)
 	over         bool // the typed text ran past maxTypedText and is not held
 	dup          bool // a uuid the file holds twice, marked by walk
 	text         string
@@ -206,6 +213,8 @@ type pass struct {
 	// bounds is the index in kept of every compact_boundary record, in file
 	// order, for the cut and the window (CMP1).
 	bounds []int
+	// sdk is nil, or the paths a headless pass reads each line by (sdkPaths).
+	sdk []jsonscan.Path
 }
 
 // line reads line n, whose first byte br holds, through one StreamOne over a
@@ -215,7 +224,7 @@ type pass struct {
 func (p *pass) line(br *bufio.Reader, n int, c *Counts) error {
 	p.f.reset()
 	lr := lineReader{br: br, max: report.TranscriptMaxLine}
-	_, serr := jsonscan.StreamOne(&lr, typedPaths[:], p.f.take)
+	_, serr := jsonscan.StreamOne(&lr, p.paths(), p.f.take)
 	if lr.err != nil && lr.err != io.EOF {
 		return lr.err
 	}
@@ -270,6 +279,8 @@ func (p *pass) keep(n int) {
 		if text, ok, over := f.prompt.result(); ok {
 			k.typed, k.text, k.over = typedQueued, text, over
 		}
+	case typ == "user" && f.sdk:
+		p.setAside(&k)
 	}
 	p.kept = append(p.kept, k)
 }
@@ -430,14 +441,14 @@ type facts struct {
 	typ, subtype, uuid, parent         []byte
 	originKind, attType, attOriginKind []byte
 	isMeta, isSidechain, isCompact     bool
-	attIsMeta, origin                  bool
+	attIsMeta, origin, sdk             bool
 	content, prompt                    body
 }
 
 func (f *facts) reset() {
 	f.typ, f.subtype, f.uuid, f.parent = f.typ[:0], f.subtype[:0], f.uuid[:0], f.parent[:0]
 	f.originKind, f.attType, f.attOriginKind = f.originKind[:0], f.attType[:0], f.attOriginKind[:0]
-	f.isMeta, f.isSidechain, f.isCompact, f.attIsMeta, f.origin = false, false, false, false, false
+	f.isMeta, f.isSidechain, f.isCompact, f.attIsMeta, f.origin, f.sdk = false, false, false, false, false, false
 	f.content.reset()
 	f.prompt.reset()
 }
@@ -488,6 +499,8 @@ func (f *facts) take(path int, v []byte, truncated bool) bool {
 	case pPromptPartText:
 		f.prompt.partText = append(f.prompt.partText[:0], v...)
 		f.prompt.partOver = truncated
+	case pPromptSource:
+		f.sdk = string(v) == promptSourceSDK
 	}
 	return true
 }

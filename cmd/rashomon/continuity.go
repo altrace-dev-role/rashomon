@@ -30,6 +30,20 @@ const continuityCap = 256 << 20
 // pass refuses (directive.ErrNoMark).
 var readAt = directive.ReadAt
 
+// readerFor is the pass this session's start or prompt reads its transcript
+// with: readAt, and under the person's opt-in to a session nobody watches
+// (headlessOptIn, the Headless of steerEnv) directive.ReadAtHeadless, which
+// reads a claude -p or Agent SDK transcript by its caller's prompts. Such a
+// client writes no origin key, so readAt answers it directive.ErrNoMark and
+// a compaction there restored nothing. Without the opt-in the pass and its
+// answer are readAt's, unchanged.
+func readerFor(id harness.Identity, st *store.Store) func(string, int64) (directive.Reading, error) {
+	if headlessOptIn(id, st.Root()) {
+		return directive.ReadAtHeadless
+	}
+	return readAt
+}
+
 // printStart is probe start's one write to stdout: the continuity briefing
 // at a compaction (printContinuity), else the project brief (printBrief),
 // its lead joined by the line that says why a compaction restored nothing,
@@ -89,7 +103,7 @@ func printContinuity(args []string, payload *hookio.Payload, st *store.Store, le
 		_ = st.ArmBriefing(sessionID) // a failed arm is a briefing not given, as before D-c
 		return false, ""
 	}
-	rd, err := readAt(transcript, continuityCap)
+	rd, err := readerFor(id, st)(transcript, continuityCap)
 	if err != nil {
 		return false, unreadLine(st, id, err, sessionID, cwd, mode, source)
 	}
@@ -230,11 +244,11 @@ func briefingOf(st *store.Store, ds []directive.Directive, b directive.Boundary,
 // one failed remove. A compaction given since the arm, under the boundary's
 // uuid or a record of its window (the compact start's key, CMP1), or no quote
 // before the boundary, is no briefing.
-func resumeBriefing(st *store.Store, run *store.Run, sessionID, transcript string) (steer.Finding, bool) {
+func resumeBriefing(st *store.Store, run *store.Run, id harness.Identity, sessionID, transcript string) (steer.Finding, bool) {
 	if sessionID == "" || transcript == "" || !st.TakeBriefingArm(sessionID) {
 		return steer.Finding{}, false
 	}
-	rd, err := readAt(transcript, continuityCap)
+	rd, err := readerFor(id, st)(transcript, continuityCap)
 	ds := rd.Quotable()
 	if err != nil || !rd.Found || len(ds) == 0 {
 		return steer.Finding{}, false

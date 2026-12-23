@@ -112,7 +112,7 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 	}
 	named := !p.framed && intent.Names(p.Prompt, p.PromptCut)
 	done := p.unverified
-	brief, briefed := resumeBriefing(st, run, p.SessionID, p.Harness.TranscriptPath)
+	brief, briefed := resumeBriefing(st, run, id, p.SessionID, p.Harness.TranscriptPath)
 	storeRoot := ""
 	if st != nil {
 		storeRoot = st.Root()
