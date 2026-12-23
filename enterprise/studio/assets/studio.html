@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altrace review studio</title>
+<style>
+:root{--paper:#f6f6f3;--card:#fff;--ink:#17191d;--mute:#696e77;--line:#e2e2dd;--g:#00705c;--a:#8f5200;--d:#3443b8;--bad:#b42a18;--good:#17714a;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--card)}
+header b{font-size:15px;letter-spacing:-.01em}
+header span{color:var(--mute)}
+.tag{border:1px solid var(--line);border-radius:5px;padding:2px 8px;font-size:12px;margin-left:auto}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:calc(100vh - 49px)}
+aside{border-right:1px solid var(--line);padding:16px 12px}
+h2{font-size:12px;color:var(--mute);font-weight:600;margin:0 0 8px}
+.item{display:block;width:100%;text-align:left;border:1px solid transparent;border-radius:8px;background:none;padding:10px;font:inherit;color:inherit;cursor:pointer}
+.item:hover{background:var(--card)}
+.item[aria-current=true]{background:var(--card);border-color:var(--line)}
+.item strong{display:block;font-weight:600}
+.item small{color:var(--mute)}
+.state{float:right;font-size:11px;color:var(--a)}
+.state.done{color:var(--good)}
+.left{margin-top:26px}
+.left div{font-size:12px;color:var(--mute);padding:6px 10px;border-top:1px solid var(--line)}
+.left code{font-family:var(--mono);color:var(--ink)}
+main{padding:22px 28px 120px;max-width:1180px}
+h1{font-size:23px;letter-spacing:-.015em;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{font-size:14px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+.badge{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;color:#fff;font-size:11px;font-weight:700}
+.badge.G{background:var(--g)}.badge.A{background:var(--a)}.badge.D{background:var(--d)}
+.label{font-size:12px;color:var(--mute);margin:12px 0 4px}
+pre{margin:0;background:var(--paper);border-radius:7px;padding:9px 11px;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto}
+pre .add{color:var(--good);display:block}
+pre .del{color:var(--bad);display:block}
+pre .ctx{display:block}
+ul{margin:0;padding-left:17px}
+blockquote{margin:0;border-left:3px solid var(--line);padding-left:10px}
+section{margin-top:22px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);border-radius:7px;padding:5px 10px;cursor:pointer;display:flex;gap:7px;align-items:center}
+.tabs button[aria-selected=true]{border-color:var(--ink)}
+.path{font:12px var(--mono);color:var(--mute);margin-bottom:6px}
+.gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.num{font-size:44px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.1}
+.num small{font-size:18px;color:var(--mute);font-weight:500;letter-spacing:0}
+.num.bad{color:var(--bad)}.num.good{color:var(--good)}
+.cells{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.cell{width:22px;height:26px;border-radius:4px;display:grid;place-items:center;font-size:12px;font-style:normal;transition:background .25s,color .25s,border-color .25s}
+.cell.through{background:var(--bad);color:#fff}
+.cell.stopped{background:#fff;border:1.5px solid var(--good);color:var(--good)}
+.cell.ok{background:var(--good);color:#fff}
+.note{font-size:12px;color:var(--mute);margin-top:10px}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--mute);font-size:12px}
+td{border-top:1px solid var(--line);padding:5px 14px 5px 0;vertical-align:top;font-size:12px}
+td.lines{font-family:var(--mono);word-break:break-word}
+.bar{position:fixed;bottom:0;left:272px;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 28px;display:flex;gap:16px;align-items:center}
+.bar p{margin:0;color:var(--mute);font-size:13px}
+.approve{margin-left:auto;font:inherit;font-weight:600;border:0;border-radius:8px;background:var(--ink);color:#fff;padding:9px 18px;cursor:pointer;white-space:nowrap}
+.approve:disabled{background:var(--good);cursor:default}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--d);outline-offset:2px}
+@media(max-width:860px){.shell,.pair,.gauges{grid-template-columns:1fr}aside{border-right:0}.bar{left:0}}
+@media(prefers-reduced-motion:reduce){.cell{transition:none}}
+</style>
+</head>
+<body>
+<header><b>Altrace</b><span>Review studio</span><div class="tag">Sample episodes, made up</div></header>
+<div class="shell"><aside id="inbox"></aside><main id="main"></main></div>
+<div class="bar"><p id="says"></p><button class="approve" id="approve" type="button"></button></div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const V = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith("on")) n[k] = v; else n.setAttribute(k, v);
+  }
+  for (const c of kids.flat(Infinity)) if (c !== null && c !== undefined && c !== false) n.append(c instanceof Node ? c : String(c));
+  return n;
+}
+const approved = new Map(); // episode id to the files written, [] in a preview
+let current = V.episodes[0], tab = 0;
+
+const badge = k => el("span", { class: "badge " + k, "aria-label": { G: "Knowledge", A: "What the agent had", D: "What was observed" }[k] }, k);
+
+function diff(files) {
+  return el("pre", {}, files.map(f => [el("span", { class: "ctx" }, "--- " + f.path),
+    (f.patch || "").split("\n").map(l => el("span", { class: l[0] === "+" ? "add" : l[0] === "-" ? "del" : "ctx" }, l))]));
+}
+
+function inbox() {
+  const box = $("inbox");
+  box.textContent = "";
+  box.append(el("h2", {}, "Corrections to review"));
+  for (const e of V.episodes) {
+    box.append(el("button", { class: "item", type: "button", "aria-current": String(e === current), onclick: () => { current = e; tab = 0; draw(); } },
+      el("span", { class: "state" + (approved.has(e.id) ? " done" : "") }, approved.has(e.id) ? "Approved" : "To review"),
+      el("strong", {}, e.correction.check.name),
+      el("small", {}, "PR " + e.correction.pr + ": " + e.correction.title)));
+  }
+  box.append(el("div", { class: "left" }, el("h2", {}, "Left out of the inbox"),
+    V.episodes.flatMap(e => e.skipped || []).map(s => el("div", {}, el("code", {}, s.what), " " + s.why))));
+}
+
+function compare(e) {
+  const c = e.correction;
+  return el("div", { class: "pair" },
+    el("div", { class: "card" }, el("h3", {}, badge("A"), "What the agent had, and did"),
+      el("div", { class: "label" }, "Given to the agent"), el("ul", {}, e.given.map(g => el("li", {}, g))),
+      el("div", { class: "label" }, "Its commit " + c.agent.sha.slice(0, 8)), diff(c.agent.files)),
+    el("div", { class: "card" }, el("h3", {}, badge("D"), "What failed, and the person's fix"),
+      el("div", { class: "label" }, "Check " + c.check.name + ": " + c.check.conclusion), el("pre", {}, c.check.log),
+      el("div", { class: "label" }, "Fix " + c.fix.sha.slice(0, 8) + ": " + c.fix.message), diff(c.fix.files),
+      (c.reviews || []).map(r => [el("div", { class: "label" }, "Reviewer (" + r.association.toLowerCase() + ")"), el("blockquote", {}, r.body)])));
+}
+
+function compiled(e) {
+  const a = e.artifacts[tab];
+  return el("section", { class: "card" }, el("h3", {}, "Compiled from this correction: " + e.rule.clause),
+    el("div", { class: "tabs", role: "tablist" }, e.artifacts.map((x, i) =>
+      el("button", { type: "button", role: "tab", "aria-selected": String(i === tab), onclick: () => { tab = i; draw(); } }, badge(x.kind), x.name))),
+    el("div", { class: "path" }, a.path), el("pre", {}, a.body));
+}
+
+function replay(e) {
+  const r = e.replay, on = approved.has(e.id);
+  const through = on ? r.bad - r.caught : r.bad;
+  const cell = x => {
+    const state = x.bad ? (on && x.blocked ? "stopped" : "through") : (on && x.blocked ? "through" : "ok");
+    const what = !on ? (x.bad ? "breaks the rule, nothing stops it" : "follows the rule") : x.blocked ? "stopped by the guard" : "passes the guard";
+    return el("i", { class: "cell " + state, title: x.label + ": " + what, "aria-label": x.label + ": " + what, role: "img" },
+      state === "stopped" ? "×" : state === "through" ? "!" : "✓");
+  };
+  const gauge = (title, n, of, cls, list) => el("div", { class: "card" }, el("div", { class: "label" }, title),
+    el("div", { class: "num " + cls }, String(n), el("small", {}, " of " + of)), el("div", { class: "cells" }, list.map(cell)));
+  return el("section", {}, el("h2", {}, "Replay over " + r.results.length + " recorded changes, " + (on ? "with the guard" : "before the guard")),
+    el("div", { class: "gauges" },
+      gauge("Changes breaking the rule that get through", through, r.bad, through ? "bad" : "good", r.results.filter(x => x.bad)),
+      gauge("Changes following the rule that still pass", on ? r.passed : r.good, r.good, "good", r.results.filter(x => !x.bad))),
+    el("p", { class: "note" }, "This replays the guard script over recorded changes. It does not re-run the agent, so it says what the guard stops, not what the agent will do next."),
+    el("details", {}, el("summary", {}, "Every change replayed"), el("table", {}, el("tbody", {}, r.results.map(x =>
+      el("tr", {}, el("td", {}, x.label), el("td", {}, x.blocked ? "stopped" : "passes"), el("td", { class: "lines" }, x.lines.map(l => el("div", {}, l || " ")))))))));
+}
+
+function bar(e) {
+  const b = $("approve"), files = approved.get(e.id);
+  b.disabled = !!files;
+  b.textContent = files ? "Approved" : "Approve guard and skill";
+  $("says").textContent = !files ? "Nothing is written until you approve." :
+    V.live ? "Wrote " + files.join(", ") : "Preview only: run altrace-studio to write these files.";
+  b.onclick = async () => {
+    if (!V.live) { approved.set(e.id, []); return draw(); }
+    const res = await fetch("/api/episodes/" + encodeURIComponent(e.id) + "/approve", { method: "POST", headers: { "Content-Type": "application/json" } });
+    if (!res.ok) { $("says").textContent = "Not approved: " + await res.text(); return; }
+    approved.set(e.id, (await res.json()).files);
+    draw();
+  };
+}
+
+function draw() {
+  const e = current, c = e.correction, main = $("main");
+  inbox();
+  main.textContent = "";
+  main.append(el("h1", {}, e.rule.title),
+    el("p", { class: "sub" }, c.repo + ", pull request " + c.pr + ". The " + c.check.name + " check failed on the agent's commit and a person fixed it."),
+    compare(e), compiled(e), replay(e));
+  bar(e);
+}
+
+if (location.hash === "#approved") approved.set(current.id, []);
+draw();
+</script>
+</body>
+</html>

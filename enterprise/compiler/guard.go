@@ -1,0 +1,138 @@
+package compiler
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+const exactScript = `#!/bin/sh
+# %s
+# From %s pull request %d, fixed in %s.
+#
+# usage: %s.sh <list> <findings>
+# Every line of <list> that is not blank or a comment must be, whole, one line
+# of <findings>. Exit 0: it is. Exit 1: it is not. Exit 2: nothing to check by.
+set -eu
+list=${1:?usage: list findings}
+found=${2:?usage: list findings}
+[ -f "$list" ] || exit 0
+[ -r "$found" ] || { echo "cannot read $found" >&2; exit 2; }
+status=0
+n=0
+while IFS= read -r line || [ -n "$line" ]; do
+  n=$((n + 1))
+  case $line in
+  '' | '#'*) continue ;;
+  esac
+  if ! grep -Fxq -e "$line" -- "$found"; then
+    printf '%%s:%%s: not a whole line of the current findings: %%s\n' "$list" "$n" "$line" >&2
+    status=1
+  fi
+done <"$list"
+exit "$status"
+`
+
+const protectedScript = `#!/bin/sh
+# %s
+# From %s pull request %d, fixed in %s.
+#
+# usage: %s.sh <changed>
+# <changed> holds one changed path a line. Exit 1: a protected one is in it.
+set -eu
+changed=${1:?usage: changed}
+[ -r "$changed" ] || { echo "cannot read $changed" >&2; exit 2; }
+status=0
+while IFS= read -r line || [ -n "$line" ]; do
+  case $line in
+  %s)
+    printf '%%s: protected, not to be edited by hand\n' "$line" >&2
+    status=1
+    ;;
+  esac
+done <"$changed"
+exit "$status"
+`
+
+// patterns is the case arm matching each path and what is under it.
+func patterns(paths []string) string {
+	var out []string
+	for _, p := range paths {
+		p = strings.TrimSuffix(p, "/")
+		out = append(out, quote(p), quote(p+"/")+"*")
+	}
+	return strings.Join(out, " | ")
+}
+
+// Script is the check itself.
+func Script(r Rule, p Provenance) string {
+	if r.Shape == Protected {
+		return fmt.Sprintf(protectedScript, r.Title, p.Repo, p.PR, p.Commit, r.Slug, patterns(r.Paths))
+	}
+	return fmt.Sprintf(exactScript, r.Title, p.Repo, p.PR, p.Commit, r.Slug)
+}
+
+// Action is the workflow that runs the check on every pull request. A command
+// that fails and prints nothing fails the job: an empty list of findings must
+// not come from a tool that never ran.
+func Action(r Rule) string {
+	steps := ""
+	script := ".altrace/guards/" + r.Slug + ".sh"
+	if r.Shape == Protected {
+		steps = `      - name: List what the pull request changes
+        run: git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" > "$RUNNER_TEMP/changed.txt"
+      - name: Check
+        run: |
+          sh ` + script + ` "$RUNNER_TEMP/changed.txt"
+`
+	} else {
+		var words []string
+		for _, a := range r.Command {
+			words = append(words, quote(a))
+		}
+		steps = fmt.Sprintf(`      # Install %s before this step.
+      - name: List the current findings
+        run: |
+          %s > "$RUNNER_TEMP/findings.txt" || test -s "$RUNNER_TEMP/findings.txt"
+      - name: Check
+        run: |
+          sh %s %s "$RUNNER_TEMP/findings.txt"
+`, r.Command[0], strings.Join(words, " "), script, quote(r.File))
+	}
+	return "name: " + strconv.Quote("guard: "+r.Slug) + `
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+` + steps
+}
+
+// Cedar is the policy that denies the write itself, for a host that asks a
+// policy engine before a tool runs. Only a rule about paths has one: a rule
+// about a file's contents cannot be decided from the request.
+func Cedar(r Rule) string {
+	if r.Shape != Protected {
+		return ""
+	}
+	var when []string
+	for _, p := range r.Paths {
+		p = strings.TrimSuffix(p, "/")
+		when = append(when, "resource.path == "+strconv.Quote(p), "resource.path like "+strconv.Quote(p+"/*"))
+	}
+	return fmt.Sprintf(`// %s
+forbid (
+  principal is Agent,
+  action == Action::"write_file",
+  resource is File
+)
+when {
+  %s
+};
+`, r.Title, strings.Join(when, " ||\n  "))
+}
