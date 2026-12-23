@@ -1,7 +1,9 @@
 package recap
 
 import (
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/gateout"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -71,6 +73,43 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 		return t.subject(g) + " unknown: background call " + seqOf(g) + " may have run it", true
 	}
 	return "", false
+}
+
+// declareLines is the two lines under a state line, or a done flag's, that
+// left the turn's checks open over a script no gate reads (issue 383, ask
+// 4): how to make that call count. The call is the one the unknown row names
+// (WrapUnread), or on the no-gate row the last launched after the last edit
+// (StopView.Launched). The line does not know that the call ran a test, so
+// it says "if". "" on every other row; where the call's printed status was
+// read, since its line says that; and where the project has a spec that
+// declares a gate, trusted or not: its owner knows the file, and an
+// untrusted or an edited one has its own line.
+func declareLines(v verify.StopView) string {
+	if pendingLine(v) {
+		v = *v.PendingView
+	}
+	if len(v.Untrusted) > 0 || len(v.Unbound) > 0 || slices.ContainsFunc(v.Snap.Gates, func(g verify.GateState) bool {
+		return strings.HasPrefix(g.Gate, specPrefix)
+	}) {
+		return ""
+	}
+	call := ""
+	switch v.Summary.Row {
+	case verify.RowNoGate:
+		if v.Launched > 0 {
+			call = strconv.FormatInt(v.Launched, 10)
+		}
+	case verify.RowUnknown:
+		t := turnGates(v)
+		if g := t.first(verify.Unknown); g != nil && wrap(g) == verify.WrapUnread && !printedStatus(g.LastRun) {
+			call = seqOf(g)
+		}
+	}
+	if call == "" {
+		return ""
+	}
+	return continuation() + "If call " + call + " runs your tests, declare it as a gate in\n" +
+		continuation() + ".claude/rashomon/spec.json, then run rashomon spec trust.\n"
 }
 
 // longerThanCall is the refusal's sentence: g's last call's lines state a run
