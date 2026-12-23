@@ -25,8 +25,8 @@ p{margin:0 0 12px;max-width:68ch}
 .layers3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:36px 0 12px}
 .layer{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .layer .head{display:flex;gap:9px;align-items:center;color:var(--mute);font-size:13px}
-.tag{width:19px;height:19px;border-radius:5px;display:inline-grid;place-items:center;font-size:11px;color:var(--plane)}
-.tag.G{background:#199e70}.tag.A{background:#c98500}.tag.D{background:#3987e5}
+.badge{width:19px;height:19px;border-radius:5px;display:inline-grid;place-items:center;font-size:11px;color:var(--plane)}
+.badge.G{background:#199e70}.badge.A{background:#c98500}.badge.D{background:#3987e5}
 .layer strong{display:block;font-size:26px;letter-spacing:-.015em;margin:8px 0 4px}
 .layer p{margin:0}
 @media(max-width:720px){.layers3{grid-template-columns:1fr}}
@@ -120,8 +120,8 @@ function hero() {
 // front of the agent (A), and what its sessions show happening (D).
 function layers() {
   const a = M.amnesia, m = M.mistakes, k = M.known;
-  const col = (letter, title, big, said) => el("div", { class: "layer" },
-    el("div", { class: "head" }, el("b", { class: "tag " + letter }, letter), title),
+  const col = (letter, title, big, said) => el("div", { class: "layer", "data-gad": letter },
+    el("div", { class: "head" }, el("b", { class: "badge " + letter }, letter), title),
     el("strong", {}, big), el("p", { class: "meta" }, said));
   app.append(el("div", { class: "layers3" },
     col("G", "What the project holds", k.units ? plural(k.units, "unit") : "No index",
@@ -137,18 +137,19 @@ function layers() {
 function tapes() {
   const a = M.amnesia;
   if (!a.tapes || !a.tapes.length) return;
-  app.append(el("h2", {}, "What each compaction kept"),
+  const sec = el("section", { "data-gad": "A" }, el("h2", {}, "What each compaction kept"),
     el("p", { class: "meta" }, "One row per rule you typed, one cell per later compaction, oldest on the left."),
     el("div", { class: "legend" }, el("span", {}, el("i", { class: "sw" }), "in the summary"),
       el("span", {}, el("i", { class: "sw lost" }, "×"), "left out of the summary")));
   const all = a.tapes;
+  app.append(sec);
   const box = el("div");
   const draw = list => list.forEach(t => box.append(tape(t)));
   draw(all.slice(0, 3));
-  app.append(box);
+  sec.append(box);
   if (all.length > 3) {
     const b = el("button", { class: "btn", onclick: () => { draw(all.slice(3)); b.remove(); } }, "Show " + plural(all.length - 3, "more session"));
-    app.append(b);
+    sec.append(b);
   }
 }
 
@@ -170,15 +171,16 @@ function tape(t) {
 
 function mistakes() {
   const m = M.mistakes;
-  app.append(el("h2", {}, "Mistakes your agent repeated"),
+  const sec = el("section", { "data-gad": "D" }, el("h2", {}, "Mistakes your agent repeated"),
     el("p", { class: "meta" }, plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure") + " and " +
       plural(m.stops, "stop") + " by a rule or by you. The largest groups are listed, those that came back in the most sessions first."),
     el("p", { class: "meta" }, "Left out as noise: " + plural(m.oneOff, "one-off failure") + ", " +
       plural(m.outages, "outage") + ", " + plural(m.routine, "routine search miss", "routine search misses") + "."));
-  if (!m.list || !m.list.length) { app.append(el("p", {}, "Nothing repeated. Run this again after more sessions.")); return; }
+  app.append(sec);
+  if (!m.list || !m.list.length) { sec.append(el("p", {}, "Nothing repeated. Run this again after more sessions.")); return; }
   for (const x of m.list) {
     const meta = "in " + plural(x.sessions, "session") + (x.where ? ", under " + x.where : "") + (x.fixed ? ", fixed " + plural(x.fixed, "time") : "");
-    app.append(el("div", { class: "mistake" }, el("div", { class: "times", title: "times it happened" }, x.times + "×"),
+    sec.append(el("div", { class: "mistake" }, el("div", { class: "times", title: "times it happened" }, x.times + "×"),
       el("div", {}, el("strong", {}, x.title), el("div", { class: "meta" }, meta),
         x.evidence ? el("div", { class: "evidence", title: x.evidence }, x.evidence) : null,
         x.edited && x.edited.length ? el("details", {}, el("summary", {}, "Files changed in one fix"),
@@ -191,12 +193,13 @@ function hotspots() {
   app.append(el("h2", {}, "Where a change travels furthest"),
     el("p", { class: "meta" }, "Units ranked by how much depends on them and how often your agent edited them. An edit in another checkout of this repository counts, matched by file path. Graph: " + M.graphFrom + "."));
   if (!h.length) { app.append(el("p", {}, "No unit to rank yet.")); return; }
-  const maxDep = Math.max(1, ...h.map(x => x.dependents)), maxEd = Math.max(1, ...h.map(x => x.edits));
+  const maxDep = Math.max(1, ...h.map(x => x.G.dependents)), maxEd = Math.max(1, ...h.map(x => x.A.edits));
   const bar = (v, max, cls) => el("div", { class: "bar " + cls }, el("i", { style: "width:" + Math.round(140 * v / max) + "px" }), String(v));
   app.append(el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Unit"), el("th", {}, "Units that depend on it"), el("th", {}, "Edits by the agent"))),
     el("tbody", {}, h.map(x => el("tr", {}, el("td", { class: "unit" }, x.unit === "." ? "repository root" : x.unit),
-      el("td", { title: x.dependents < 0 ? "the index holds no calls" : x.direct + " call it directly" }, x.dependents < 0 ? "unknown" : bar(x.dependents, maxDep, "")),
-      el("td", { title: "across " + plural(x.sessions, "session") }, bar(x.edits, maxEd, "edit")))))));
+      el("td", { class: "dependents", "data-gad": "G", title: x.G.dependents < 0 ? "the index holds no calls" : x.G.direct + " call it directly" },
+        x.G.dependents < 0 ? "unknown" : bar(x.G.dependents, maxDep, "")),
+      el("td", { class: "edits", "data-gad": "A", title: "across " + plural(x.A.sessions, "session") }, bar(x.A.edits, maxEd, "edit")))))));
 }
 
 function save(name, blob) {

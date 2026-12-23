@@ -39,8 +39,9 @@ type Model struct {
 // Known is what the project side holds, the G of the page's G, A and D
 // columns. Holding it says nothing about what an agent was shown.
 type Known struct {
-	Units int `json:"units"` // units in the index, 0 with no index
-	Notes int `json:"notes"` // recorded decisions and lessons
+	GAD   graphview.Kind `json:"gad"`
+	Units int            `json:"units"` // units in the index, 0 with no index
+	Notes int            `json:"notes"` // recorded decisions and lessons
 }
 
 // LoadSessions reads the transcripts, a few at a time, oldest first. A file
@@ -81,7 +82,7 @@ func BuildModel(name string, ss []Session, unread int, g Graph, now time.Time, s
 		Name: pagetext.Clean(filepath.Base(name), 60), At: now.Format("January 2, 2006 15:04"), Sessions: len(ss), Unread: unread,
 		From: g.From, Sample: sample, Amnesia: MeasureAmnesia(ss), Mistakes: FindMistakes(ss), Hotspots: FindHotspots(g.Store, g.Rev, ss),
 	}
-	m.Known = Known{Units: len(graphview.DepsOf(g.Store, g.Rev).Units), Notes: len(g.Rows)}
+	m.Known = Known{GAD: graphview.KindG, Units: len(graphview.DepsOf(g.Store, g.Rev).Units), Notes: len(g.Rows)}
 	m.Card = CardOf(m.Sessions, m.Amnesia, m.Mistakes)
 	m.Card.Sample = sample
 	m.CardSVG, m.CardMD = m.Card.SVG(), m.Card.Markdown()

@@ -11,15 +11,27 @@ import (
 const shownHotspots = 10
 
 // Hotspot is a unit of code, what depends on it and how often the agent
-// edited it.
+// edited it. The two come from different records and are kept apart.
 type Hotspot struct {
-	Unit string `json:"unit"`
+	Unit string  `json:"unit"`
+	G    Reach   `json:"G"`
+	A    Touched `json:"A"`
+}
+
+// Reach is what the index knows depends on a unit.
+type Reach struct {
+	GAD graphview.Kind `json:"gad"`
 	// Dependents is how many units call into this one, directly or through
 	// others; -1 when the index holds no calls, which is unknown, not zero.
 	Dependents int `json:"dependents"`
 	Direct     int `json:"direct"`
-	Edits      int `json:"edits"`
-	Sessions   int `json:"sessions"`
+}
+
+// Touched is what the sessions show the agent doing to a unit.
+type Touched struct {
+	GAD      graphview.Kind `json:"gad"`
+	Edits    int            `json:"edits"`
+	Sessions int            `json:"sessions"`
 }
 
 // edits is how often each unit was edited, in this checkout or another, and in
@@ -64,15 +76,17 @@ func FindHotspots(g *graph.Store, rev graph.Rev, ss []Session) []Hotspot {
 	}
 	var out []Hotspot
 	for u := range all {
-		h := Hotspot{Unit: pagetext.Clean(u, 80), Dependents: -1, Edits: count[u], Sessions: len(in[u])}
+		h := Hotspot{Unit: pagetext.Clean(u, 80),
+			G: Reach{GAD: graphview.KindG, Dependents: -1},
+			A: Touched{GAD: graphview.KindA, Edits: count[u], Sessions: len(in[u])}}
 		if len(d.Callers) > 0 {
-			h.Dependents, h.Direct = len(d.Reach(u)), len(d.Callers[u])
+			h.G.Dependents, h.G.Direct = len(d.Reach(u)), len(d.Callers[u])
 		}
-		if h.Edits > 0 || h.Dependents > 0 {
+		if h.A.Edits > 0 || h.G.Dependents > 0 {
 			out = append(out, h)
 		}
 	}
-	score := func(h Hotspot) int { return (max(h.Dependents, 0) + 1) * (h.Edits + 1) }
+	score := func(h Hotspot) int { return (max(h.G.Dependents, 0) + 1) * (h.A.Edits + 1) }
 	sort.Slice(out, func(i, j int) bool {
 		if a, b := score(out[i]), score(out[j]); a != b {
 			return a > b

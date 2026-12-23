@@ -61,7 +61,7 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 <svg id="field" viewBox="-600 -575 1200 1150" role="img" aria-label="Units around the session, with the decisions that apply to them"></svg>
 <aside id="side"></aside>
 <div id="bar">
-  <svg id="flow" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Order of work: which act follows which"></svg>
+  <svg id="flow" data-gad="A" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Order of work: which act follows which"></svg>
   <div class="replay"><button id="play" type="button">Replay</button><input id="scrub" type="range" min="0" aria-label="Position in the session"></div>
   <div id="now"></div>
 </div>
@@ -94,9 +94,11 @@ const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
 const angle = new Map(units.map((u, i) => [u.path, (i / Math.max(1, units.length)) * Math.PI * 2 - Math.PI / 2]));
 
 const field = $("field");
-const g = { rings: s("g", {}, field), calls: s("g", { "data-layer": "platform" }, field), ties: s("g", { "data-layer": "knowledge" }, field),
-  spokes: s("g", { "data-layer": "session" }, field), units: s("g", { "data-layer": "platform" }, field),
-  notes: s("g", { "data-layer": "knowledge" }, field), core: s("g", { "data-layer": "session" }, field) };
+// Each group of the drawing is one kind: what the project knows (G), or the
+// session's own record (A).
+const layer = (name, gad) => s("g", { "data-layer": name, "data-gad": gad }, field);
+const g = { rings: s("g", {}, field), calls: layer("platform", "G"), ties: layer("knowledge", "G"),
+  spokes: layer("session", "A"), units: layer("platform", "G"), notes: layer("knowledge", "G"), core: layer("session", "A") };
 for (const [r, name] of [[150, "edited"], [245, "read or called"], [340, "depends on an edit"], [NOTE_R, "decisions and lessons"]]) {
   s("circle", { class: "ring", r }, g.rings);
   s("text", { class: "ringname", x: 4, y: -r - 5 }, g.rings, name);
@@ -157,12 +159,14 @@ const coreSmall = s("text", { "text-anchor": "middle", y: 22, "font-size": 11 },
 /* side panel */
 const side = $("side");
 h("h2", "", "You asked for", side);
-h("div", "intent", V.intent || "No typed request in this session.", side);
+h("div", "intent", V.intent || "No typed request in this session.", side).setAttribute("data-gad", "A");
 h("h2", "", "Now", side);
 const stats = h("div", "", undefined, side);
 const statEls = {};
-for (const [k, label] of [["edited", "Units edited"], ["risk", "Units that depend on those edits"], ["open", "Edits with no passing command since"]]) {
+for (const [k, label, gad] of [["edited", "Units edited", "A"], ["risk", "Units that depend on those edits", "G"],
+  ["open", "Edits with no passing command since", "A"]]) {
   const row = h("div", "stat", undefined, stats);
+  row.setAttribute("data-gad", gad);
   h("span", "", label, row);
   statEls[k] = h("b", "", "0", row);
 }
@@ -173,6 +177,7 @@ h("h2", "", `Applies here (${notes.length} of ${V.allNotes} recorded)`, side);
 const noteRows = new Map();
 for (const n of notes) {
   const d = h("div", "note", undefined, side);
+  d.setAttribute("data-gad", n.gad);
   h("div", "id", `${n.id}  ${n.kind}${n.status ? ", " + n.status : ""}`, d);
   h("div", "", n.title, d);
   d.onmouseenter = () => focusNote(n);
@@ -315,14 +320,16 @@ for (const [key, label, color, gad] of [["platform", "Platform", "#338ced", "G"]
   const k = h("span", "key" + (color === "know" ? " know" : ""), undefined, l);
   if (color !== "know") k.style.background = color;
   l.append(label);
-  h("b", "gad", gad, l).title = holds[gad];
+  const b = h("b", "gad", gad, l);
+  b.title = holds[gad];
+  b.setAttribute("data-gad", gad);
   c.onchange = () => {
     const v = c.checked ? "visible" : "hidden";
     if (key === "process") flow.style.visibility = v;
     else for (const n of field.querySelectorAll(`[data-layer="${key}"]`)) n.style.visibility = v;
   };
 }
-h("span", "gad-note", "D: no independent check results are read", $("layers"));
+if (!V.observed.read) h("span", "gad-note", "D: no independent check results are read", $("layers")).setAttribute("data-gad", "D");
 scrub.value = frames.length;
 show(frames.length, false);
 </script>
