@@ -63,6 +63,9 @@ type Frame struct {
 	Act   string   `json:"act"` // "read", "edit", "run", "search", "say"
 	Text  string   `json:"text"`
 	Units []string `json:"units,omitempty"`
+	// Step is the act's name in the order-of-work graph, "" when it is not in
+	// it.
+	Step string `json:"step,omitempty"`
 	// Failed is set on a command or edit that did not succeed.
 	Failed bool `json:"failed,omitempty"`
 	// Tested is set on a test run that passed.
@@ -138,7 +141,11 @@ func frames(steps []trace.Step, root string, d Deps) []Frame {
 			out = append(out, Frame{GAD: KindA, Act: "say", Text: pagetext.Clean(s.Text, 160)})
 		case s.Call != nil && actOf(s.Call.Class) != "":
 			at[s.Call.ID], tests[s.Call.ID] = len(out), testRun(s.Call)
-			out = append(out, frameOf(s.Call, root, d))
+			f := frameOf(s.Call, root, d)
+			if !s.Sidechain {
+				f.Step = name(s.Call)
+			}
+			out = append(out, f)
 		}
 	}
 	if len(out) > maxFrames {
@@ -259,6 +266,19 @@ func units(roles map[string]string, d Deps) []Unit {
 	return out
 }
 
+// whole is clause, marked as cut when the row's text runs on from it: an
+// import shortens a long clause at a space and leaves no mark of having done
+// so.
+func whole(clause, text string) string {
+	fold := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	c := fold(clause)
+	rest, starts := strings.CutPrefix(fold(text), c)
+	if c == "" || !starts || rest == "" || strings.HasPrefix(rest, ".") || strings.ContainsAny(c[len(c)-1:], ".!?") {
+		return clause
+	}
+	return clause + " …"
+}
+
 // notes are the rows that apply to a shown unit, those on an edited unit
 // first. A row's applies_to holds global ids, "g:<repository>#<local id>".
 func notes(rows []knowledge.Row, roles map[string]string, d Deps) []Note {
@@ -289,7 +309,7 @@ func notes(rows []knowledge.Row, roles map[string]string, d Deps) []Note {
 		if title == "" {
 			title = r.Title
 		}
-		n := Note{GAD: KindG, ID: pagetext.Clean(r.ID, 40), Kind: r.Kind, Title: pagetext.Clean(title, 220), Status: r.Status, Units: on}
+		n := Note{GAD: KindG, ID: pagetext.Clean(r.ID, 40), Kind: r.Kind, Title: pagetext.Clean(whole(title, r.Text), 220), Status: r.Status, Units: on}
 		if edited {
 			first = append(first, n)
 		} else {
