@@ -154,8 +154,9 @@ func TestLC1_AnAppendOverAChangedLedgerDropsNoUnsavedChange(t *testing.T) {
 
 // TestLC1_AnAppendDoesNotSignAWriteItDidNotMake: a row put into
 // labels.ndjson by hand after the label command read the ledger is not
-// signed by that command's save. The append refuses, its own row is not
-// written, and the next read still finds the write and quarantines.
+// signed by that command's save. The append refuses and its own row is not
+// written. The next read finds a row no save signed and cuts it: the row
+// counts for nothing, and no lesson is quarantined for it (lock.go).
 func TestLC1_AnAppendDoesNotSignAWriteItDidNotMake(t *testing.T) {
 	const forged = `{"lesson_id":"npm-ci","session_id":"x","label":"confirmed"}` + "\n"
 	for name, c := range lc1Appends {
@@ -172,8 +173,13 @@ func TestLC1_AnAppendDoesNotSignAWriteItDidNotMake(t *testing.T) {
 			if b, _ := os.ReadFile(path); string(b) != forged {
 				t.Errorf("labels.ndjson holds %q, want the one row written by hand", b)
 			}
-			if l := open(t, root, t1); !l.Quarantined {
-				t.Error("the row written by hand was signed: the next read is not quarantined")
+			l := open(t, root, t1)
+			if l.Quarantined || l.Unsigned != 1 || l.Tally("npm-ci") != (Tally{}) {
+				t.Errorf("the next read: quarantined %v, Unsigned %d, tally %+v; want the row cut and counted for nothing",
+					l.Quarantined, l.Unsigned, l.Tally("npm-ci"))
+			}
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("labels.ndjson is still there (%v): the state signed none", err)
 			}
 		})
 	}

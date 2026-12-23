@@ -105,7 +105,7 @@ func cmdLearn(args []string, stdout io.Writer) error {
 	if len(rest) != 1 {
 		return fmt.Errorf("learn %s needs one argument", verb)
 	}
-	l, err := openLedger()
+	l, err := openLedgerSaying(stdout)
 	if err != nil {
 		return err
 	}
@@ -150,6 +150,20 @@ func openLedger() (*learn.Ledger, error) {
 	return learn.Open(st.Root(), dir, time.Now())
 }
 
+// openLedgerSaying is openLedger for a verb that prints. Where the ledger
+// was opened with rows at the end of its labels that no save had signed,
+// which Open cut (learn.Ledger.Unsigned), it says so, once: a label command
+// was stopped before its save, or something else wrote there. The rows
+// count for nothing and no lesson was quarantined for them.
+func openLedgerSaying(stdout io.Writer) (*learn.Ledger, error) {
+	l, err := openLedger()
+	if err == nil && l.Unsigned > 0 {
+		_, err = fmt.Fprintf(stdout, "%d label row(s) at the end of the ledger were signed by no save and were dropped; "+
+			"no lesson was quarantined. A label command was stopped before it saved, or something else wrote there.\n", l.Unsigned)
+	}
+	return l, err
+}
+
 // openLedgerReadOnly is openLedger through learn.OpenReadOnly: a listing
 // must not rewrite the ledger a mismatch would quarantine.
 func openLedgerReadOnly() (*learn.Ledger, error) {
@@ -165,7 +179,7 @@ func openLedgerReadOnly() (*learn.Ledger, error) {
 }
 
 func listLessons(stdout io.Writer) error {
-	l, err := openLedger()
+	l, err := openLedgerSaying(stdout)
 	if errors.Is(err, store.ErrNoStore) {
 		_, err = fmt.Fprintln(stdout, "no lessons: nothing has been recorded here")
 		return err
