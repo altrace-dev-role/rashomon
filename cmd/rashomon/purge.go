@@ -29,6 +29,9 @@ const (
 	// holds that file, so they stay too. install.json and install.key still go.
 	purgeRootStays = "kept, with every directory above the files listed above, because of those files"
 	purgeIfEmpty   = " (if empty)"
+	// purgeRepoStays is what is a repository's and not this machine's: purge
+	// knows no list of them, so it names the files and not their paths.
+	purgeRepoStays = "  the .rashomon folder of each repository (graph.json, graph.jsonl, lexicon.json and what you wrote there) -- the repository's own; remove it there if it is not wanted"
 	purgePrompt    = "Remove all of this? [y/N] "
 )
 
@@ -313,6 +316,7 @@ func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
 	for _, d := range t.refusedDirs {
 		fmt.Fprintf(w, "  %s -- install.json names it, but it is not a directory watch creates; if it is yours to remove: %s\n", d, removeCommand(d, emptyDir))
 	}
+	fmt.Fprintln(w, purgeRepoStays)
 	if !withBinary {
 		if t.binary != "" {
 			fmt.Fprintf(w, "  %s -- the binary, kept without --binary; remove it with: %s\n", t.binary, removeCommand(t.binary, file))

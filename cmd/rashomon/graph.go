@@ -18,6 +18,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lexicon"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
@@ -72,7 +73,7 @@ const graphUsage = `  rashomon graph index [DIR]     build DIR/.rashomon/graph.j
 // cmdGraph is the repository graph's person-typed entry (graphUsage).
 func cmdGraph(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("graph takes index, brief or knowledge")
+		return errors.New("graph takes index, brief, knowledge, view, impact or enrich")
 	}
 	if strings.HasPrefix(args[0], "-") {
 		return fmt.Errorf("unknown argument %q", args[0])
@@ -84,6 +85,12 @@ func cmdGraph(args []string, stdout io.Writer) error {
 		return graphBriefCmd(args[1:], stdout)
 	case "knowledge":
 		return graphKnowledge(args[1:], stdout)
+	case "view":
+		return graphView(args[1:], stdout)
+	case "impact":
+		return graphImpact(args[1:], stdout)
+	case "enrich":
+		return graphEnrich(args[1:], stdout)
 	}
 	return fmt.Errorf("unknown graph command %q", args[0])
 }
@@ -348,9 +355,12 @@ func graphBriefCmd(args []string, stdout io.Writer) error {
 	loaded := time.Since(start)
 	opt.Rel = relTo(cwd, root)
 	opt.Refused = h.Refused
+	terms, stale, lexErr := lexicon.Load(root, s, rev)
+	opt.Lexicon = terms
 	b := engine.Build(s, rev, prompt, opt)
 	fmt.Fprintf(stdout, "load: %d record(s) in %s; pipeline: %s\n\n", h.Records, loaded, b.Elapsed)
 	fmt.Fprintln(stdout, b.Explain())
+	lexiconLine(stdout, stale, lexErr)
 	if n := len(kh.Held) + len(kh.Changed); n > 0 {
 		fmt.Fprintf(stdout, "held: %d row(s) of .rashomon not trusted, so not in this brief; rashomon graph knowledge trust lists them\n", n)
 	}
@@ -492,6 +502,7 @@ func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, c
 	opt.Rel = relTo(cwd, root)
 	opt.PromptCut = cut
 	opt.Refused = h.Refused
+	opt.Lexicon, _, _ = lexicon.Load(root, s, rev) // one that does not read adds no word; graph brief says so
 	b := engine.Build(s, rev, string(prompt), opt)
 	v5 := storeRoot != "" && scopeOf != nil && scopeOf() == store.RecordScopeV5
 	writeGraphEvidence(storeRoot, sessionID, promptID, b, v5)

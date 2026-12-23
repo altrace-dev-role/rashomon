@@ -399,10 +399,11 @@ func TestSETUP1_M1b_ARacingWriterIsReadNotOverwritten(t *testing.T) {
 // (rulings 53, 77 and 217 item 6) rootio.CreateFile has a second caller,
 // internal/graph/ignore.go's ensureIgnore, the .rashomon/.gitignore create,
 // reached through EnsureIgnore from graphWriteConfig alone and through
-// EnsureIgnoreBeside from SaveFile and knowledge's WriteFile alone; SaveFile
-// is called from graph.go alone (graphIndex), and knowledge.Import, the
-// one caller of that WriteFile, from graph.go alone (graphKnowledge): the
-// same two paths, the person-typed verb and the gated hook.
+// EnsureIgnoreBeside from SaveFile, knowledge's WriteFile and lexicon's Write
+// alone; SaveFile is called from graph.go alone (graphIndex), knowledge.Import,
+// the one caller of that WriteFile, from graph.go alone (graphKnowledge), and
+// lexicon.Write from graph_enrich.go alone (`graph enrich --ingest`): the same
+// two paths, a verb a person types and the gated hook.
 func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 	repo := filepath.Join("..", "..")
 	callers := map[string][]string{}
@@ -422,7 +423,7 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 					continue
 				}
 				for _, name := range []string{"CreateFile(", "graphConfig(", "graphWriteConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph(", "cmdGraphSync(", "graphSync(", "syncRoot(",
-					"EnsureIgnore(", "EnsureIgnoreBeside(", "SaveFile(", "knowledge.Import("} {
+					"EnsureIgnore(", "EnsureIgnoreBeside(", "SaveFile(", "knowledge.Import(", "lexicon.Write("} {
 					if strings.Contains(line, name) && !strings.HasPrefix(rel, "internal/rootio/") && !slices.Contains(callers[name], rel) {
 						callers[name] = append(callers[name], rel)
 					}
@@ -437,9 +438,10 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 	want := map[string][]string{
 		"CreateFile(":         {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go"},
 		"EnsureIgnore(":       {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go"},
-		"EnsureIgnoreBeside(": {"internal/graph/ignore.go", "internal/graph/knowledge/schema.go", "internal/graph/persist.go"},
+		"EnsureIgnoreBeside(": {"internal/graph/ignore.go", "internal/graph/knowledge/schema.go", "internal/graph/lexicon/lexicon.go", "internal/graph/persist.go"},
 		"SaveFile(":           {"cmd/rashomon/graph.go", "internal/graph/persist.go"},
 		"knowledge.Import(":   {"cmd/rashomon/graph.go"},
+		"lexicon.Write(":      {"cmd/rashomon/graph_enrich.go"},
 		"graphConfig(":        {"cmd/rashomon/graph.go", "cmd/rashomon/graph_setup.go"},
 		"graphWriteConfig(":   {"cmd/rashomon/graph.go", "cmd/rashomon/graph_setup.go"},
 		"graphIndex(":         {"cmd/rashomon/graph.go", "cmd/rashomon/graph_sync.go"},

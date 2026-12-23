@@ -1,0 +1,261 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/figure"
+	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
+	"github.com/altrace-dev-role/rashomon/internal/graph/enrich"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lexicon"
+)
+
+// webFiles is a project of one unit that needs no producer of its own: two
+// files, the one symbol purgeSessions, and two symbols named run.
+var webFiles = map[string]string{
+	"web/package.json":  `{"name":"web"}`,
+	"web/src/store.ts":  "/** purgeSessions removes the sessions past their time. */\nexport function purgeSessions(n: number): number { return n }\nexport function run() { return 1 }\n",
+	"web/src/app.ts":    "import { purgeSessions } from './store'\nexport function render(n: number) { return purgeSessions(n) }\nexport function run() { return render(1) }\n",
+	"web/src/README.md": "none\n",
+}
+
+// webProject is webFiles on disk, indexed when it is asked for.
+func webProject(t *testing.T, dir string, indexed bool) {
+	t.Helper()
+	putFiles(t, dir, webFiles)
+	if indexed {
+		if err := graphIndex([]string{dir}, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// said is what a command line prints and its exit code, through run as main
+// calls it.
+func said(t *testing.T, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
+	var out, errs bytes.Buffer
+	code = run(args, strings.NewReader(""), &out, &errs)
+	return out.String(), errs.String(), code
+}
+
+func has(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
+}
+
+// A count that was not read is unknown, in the two figures apart, and the
+// files that could have held a use are named once, though two counts rest on
+// them. With no index the source is read, and nothing is written.
+func TestGraphImpact_SaysUnknownAndNeverZero(t *testing.T) {
+	dir := t.TempDir()
+	webProject(t, dir, false)
+	out, errs, code := said(t, "graph", "impact", "purgeSessions", dir)
+	if code != exitOK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	has(t, out, "src/store.purgeSessions (func), ", "from the source as it reads now, with no saved index")
+	if left, _ := filepath.Glob(filepath.Join(dir, ".rashomon", "*")); len(left) > 0 {
+		t.Errorf("an answer wrote %v", left)
+	}
+
+	webProject(t, dir, true)
+	out, errs, code = said(t, "graph", "impact", "purgeSessions", dir)
+	if code != exitOK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	has(t, out, "used directly by: unknown proven, unknown with possible uses\n",
+		"not read, so a use there is in no count:\n  2 files of a kind whose reader reads no such use (calls): web/src/app.ts, web/src/store.ts\nfrom the index")
+	if strings.Contains(out, " 0 ") {
+		t.Errorf("a count that was not read is a zero:\n%s", out)
+	}
+}
+
+func TestGraphImpact_FiguresInWords(t *testing.T) {
+	for want, f := range map[string]figure.Figure{
+		"0 proven, 2 with possible uses":                   {Inclusive: 2, ProvenKnown: true, InclusiveKnown: true},
+		"at least 3 proven, at least 4 with possible uses": {Proven: 3, Inclusive: 4, ProvenKnown: true, InclusiveKnown: true, Truncated: true},
+		"1 proven, unknown with possible uses":             {Proven: 1, ProvenKnown: true},
+		"unknown proven, unknown with possible uses":       {Truncated: true},
+	} {
+		if got := figureWords(f); got != want {
+			t.Errorf("figureWords(%+v) = %q, want %q", f, got, want)
+		}
+	}
+	for want, g := range map[string]engine.Gap{
+		"1 file the reader refused (calls): a.x":                                          {Pred: graph.Calls, Why: engine.Refused, Files: 1, Named: []string{"a.x"}},
+		"7 files edited since the index (calls): a.x, b.x, 5 more":                        {Pred: graph.Calls, Why: engine.Edited, Files: 7, Named: []string{"a.x", "b.x"}},
+		"0 files of a kind whose reader reads no such use (calls)":                        {Pred: graph.Calls, Why: engine.Unread},
+		"1 repository of the workspace, whose index was not read (calls): ../b":           {Pred: graph.Calls, Why: engine.Apart, Files: 1, Named: []string{"../b"}},
+		"2 repositories of the workspace, whose index was not read (calls): ../b, 1 more": {Pred: graph.Calls, Why: engine.Apart, Files: 2, Named: []string{"../b"}},
+	} {
+		if got := gapWords(g); got != want {
+			t.Errorf("gapWords(%+v) = %q, want %q", g, got, want)
+		}
+	}
+}
+
+// A person types the last part of a name. It is taken where the graph has one
+// symbol of it, and refused with each it may be where it has more, where the
+// part before it is another's, and for a file's path.
+func TestGraphImpact_ANameIsNeverGuessed(t *testing.T) {
+	dir := t.TempDir()
+	webProject(t, dir, true)
+	t.Chdir(filepath.Join(dir, "web"))
+	const one, two = "\n  sym:ts:web:func:src/app.run, src/app.ts:3", "\n  sym:ts:web:func:src/store.run, src/store.ts:3"
+	for name, wants := range map[string][]string{
+		"run":                 {"run is not the name of one symbol", one, two},
+		"other.purgeSessions": {"other.purgeSessions is not the name of one symbol", "\n  sym:ts:web:func:src/store.purgeSessions, src/store.ts:2"},
+		"src/app.ts":          {"src/app.ts is not the name of one symbol", "\n  sym:ts:web:func:src/app.render, src/app.ts:2", one},
+		"Nope":                {"no symbol, contract or table is named Nope in the index"},
+		"--depth":             {`unknown argument "--depth"`},
+	} {
+		out, errs, code := said(t, "graph", "impact", name)
+		if code != exitFail || out != "" {
+			t.Errorf("%s: exit %d, printed %q", name, code, out)
+		}
+		has(t, errs, wants...)
+	}
+	if out, errs, code := said(t, "graph", "impact", "src/store.run"); code != exitOK || !strings.HasPrefix(out, "src/store.run (func), src/store.ts:3\n") {
+		t.Errorf("a whole name: exit %d, %q %q", code, out, errs)
+	}
+}
+
+// graph view and xray each write a page a person opens, with no index, no
+// session and no setup, and say which file it is.
+func TestPages_NeedNoSetup(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	webProject(t, dir, false)
+	t.Chdir(dir)
+	for _, c := range []struct {
+		args        []string
+		page, wants string
+	}{
+		{[]string{"graph", "view"}, "rashomon-graph.html", "Open rashomon-graph.html"},
+		{[]string{"graph", "view", "--out", "g.html"}, "g.html", "Open g.html"},
+		{[]string{"xray"}, "rashomon-xray.html", "Open rashomon-xray.html"},
+	} {
+		out, errs, code := said(t, c.args...)
+		if code != exitOK {
+			t.Fatalf("%v: exit %d: %s", c.args, code, errs)
+		}
+		has(t, out, c.wants)
+		page, err := os.ReadFile(c.page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		has(t, string(page), "<title>")
+	}
+	if left, _ := filepath.Glob(filepath.Join(".rashomon", "*")); len(left) > 0 {
+		t.Errorf("a page wrote %v", left)
+	}
+	for _, args := range [][]string{{"xray", "--bogus"}, {"xray", "here"}, {"graph", "view", "--bogus"}, {"graph", "view", "a", "b"}} {
+		if _, errs, code := said(t, args...); code != exitFail || errs == "" {
+			t.Errorf("%v: exit %d, said %q", args, code, errs)
+		}
+	}
+}
+
+// The lexicon a model's answer gives is one the prompt brief reads: a request
+// in a word the code does not use names the code. A row the code does not bear
+// out is named and left out, and an answer with none that holds changes
+// nothing.
+func TestGraphEnrich_TheAnswerReachesTheBrief(t *testing.T) {
+	e := newLessonEnv(t)
+	webProject(t, e.cwd, true)
+	t.Chdir(e.cwd)
+	const ask = "make the cleanup respect the per organisation timeout override"
+	e.start("s1")
+	if out := e.prompt("s1", "p1", ask); strings.Contains(out.context, "purgeSessions") {
+		t.Fatalf("the brief names the code with no lexicon:\n%s", out.context)
+	}
+
+	req, ans := filepath.Join(t.TempDir(), "req.json"), filepath.Join(t.TempDir(), "ans.json")
+	out, errs, code := said(t, "graph", "enrich", "--request", req)
+	if code != exitOK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	has(t, out, "symbol names, signatures, comments and file paths)", "rashomon sends it nowhere")
+	if _, errs, code := said(t, "graph", "enrich", "--request", req); code != exitFail || !strings.Contains(errs, "exists") {
+		t.Errorf("a request was written over one that is out: exit %d, %q", code, errs)
+	}
+
+	answer := func(rows ...enrich.Proposal) {
+		t.Helper()
+		b, err := json.Marshal(enrich.Answer{Schema: enrich.Schema, Model: "m", Entries: rows})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFileAt(t, ans, string(b))
+	}
+	from := []graph.ID{"sym:ts:web:func:src/store.purgeSessions"}
+	bad := enrich.Proposal{Term: "zap", ExpandsTo: []string{"nowhere"}, Conf: 0.9, From: from}
+	answer(enrich.Proposal{Term: "cleanup", ExpandsTo: []string{"purge"}, Conf: 0.8, From: from}, bad)
+	if out, errs, code = said(t, "graph", "enrich", "--request", req, "--answer", ans); code != exitOK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	has(t, out, "row 2 is left out: ", ": 1 row. The prompt brief reads it")
+	file := filepath.Join(e.cwd, filepath.FromSlash(lexicon.File))
+	wrote, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer(bad)
+	if _, errs, code = said(t, "graph", "enrich", "--request", req, "--answer", ans); code != exitFail || !strings.Contains(errs, "left as it was") {
+		t.Errorf("an answer with no row that holds: exit %d, %q", code, errs)
+	}
+	if now, _ := os.ReadFile(file); !bytes.Equal(now, wrote) {
+		t.Errorf("the lexicon changed to\n%s", now)
+	}
+
+	has(t, e.prompt("s1", "p2", ask).context, "'web/src/store.ts' declares 'purgeSessions'")
+	if out, _, _ = said(t, "graph", "brief", "--prompt", ask); !strings.Contains(out, "lexicon: cleanup -> purg\n") {
+		t.Errorf("graph brief does not say what the lexicon added:\n%s", out)
+	}
+	writeFileAt(t, file, "{")
+	if out, _, code = said(t, "graph", "brief", "--prompt", ask); code != exitOK || !strings.Contains(out, "lexicon: not used, it does not read: ") {
+		t.Errorf("a lexicon that does not read: exit %d\n%s", code, out)
+	}
+}
+
+func TestGraphEnrich_RefusesWhatItCannotDo(t *testing.T) {
+	dir, bare := t.TempDir(), t.TempDir()
+	webProject(t, dir, true)
+	t.Chdir(dir)
+	req := filepath.Join(t.TempDir(), "r.json")
+	for want, args := range map[string][]string{
+		"no index at":                       {"--request", req, bare},
+		"graph enrich needs --request FILE": {"--answer", "a"},
+		"--items needs a number of items":   {"--request", req, "--items", "0"},
+		"are for writing a request":         {"--request", req, "--answer", "a", "--knowledge"},
+		`unknown argument "--send"`:         {"--request", req, "--send"},
+		"takes at most one DIR":             {"--request", req, "a", "b"},
+	} {
+		_, errs, code := said(t, append([]string{"graph", "enrich"}, args...)...)
+		if code != exitFail || !strings.Contains(errs, want) {
+			t.Errorf("%v: exit %d, %q; want %q", args, code, errs, want)
+		}
+	}
+	if _, err := os.Stat(req); err == nil {
+		t.Error("a refused request left a file")
+	}
+}
+
+// Every verb a person can type is one the usage screen names.
+func TestUsage_NamesTheGraphVerbsAndXray(t *testing.T) {
+	out, _, _ := said(t, "help")
+	has(t, out, "\n  rashomon xray [", "\n  rashomon graph view [", "\n  rashomon graph impact NAME", "\n  rashomon graph enrich --request FILE")
+	out, _, _ = said(t, "xray", "--help")
+	has(t, out, "rashomon xray [--root DIR]")
+}

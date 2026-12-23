@@ -16,7 +16,7 @@ import (
 var res5Dirs = []string{
 	"internal/hook", "internal/shape", "internal/verify", "internal/steer",
 	"internal/harness", "internal/learn", "cmd/rashomon", "internal/intent", "internal/receipt",
-	"internal/directive", "internal/graph/index",
+	"internal/directive", "internal/graph/index", "internal/graph/lexicon",
 }
 
 // res5Allowed are the decodes a hook path may still make, named by package
@@ -123,6 +123,13 @@ var res5Dirs = []string{
 // regfile.Open), as ReadConfig does. Only the join of an index build calls it,
 // so `rashomon graph index` and the background sync do, and no hook entry.
 //
+// internal/graph/lexicon.Read reads a repository's .rashomon/lexicon.json, a
+// file rashomon graph enrich writes and a person commits: opened through
+// regfile.ReadCapped, so a named pipe at the path is a miss, never a wait, and
+// refused over MaxFileBytes before the decoder sees it. A prompt hook reads it
+// once, where the repository has an index. It decodes no payload and no
+// tool_input span.
+//
 // The rows with a file name are the MCP server's (`rashomon mcp`). It is a
 // process of its own that a client starts and no hook entry reaches, and what
 // it decodes is its client's messages, each at most mcpMaxMessage bytes. The file
@@ -136,6 +143,7 @@ var res5Allowed = map[string]bool{"internal/shape.canonical": true, "internal/ve
 	"internal/hook.knowDecodeOne": true,
 	"cmd/rashomon.demoHookText":   true, "cmd/rashomon.demoInstalledLines": true,
 	"internal/learn.screenValues": true, "internal/graph/index.ReadWorkspace": true,
+	"internal/graph/lexicon.Read": true,
 	"cmd/rashomon/mcp.go.answer": true, "cmd/rashomon/mcp.go.dispatch": true, "cmd/rashomon/mcp.go.dispatchLegacy": true,
 	"cmd/rashomon/mcp.go.mcpCheckMeta": true, "cmd/rashomon/mcp.go.named": true,
 	"cmd/rashomon/mcp_tools.go.call": true, "cmd/rashomon/mcp_tools.go.mcpArgs": true}

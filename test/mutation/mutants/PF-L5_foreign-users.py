@@ -27,6 +27,6 @@ m("PF-L5 the repository's name may hold any byte", E,
   "\tif err := charset(\"repository name\", repo, repoNameRE); err != nil {\n",
   "\tif err := charset(\"repository name\", repo, repoNameRE); false && err != nil {\n", ONLY)
 m("PF-L5 a foreign name prints as one of this repository's", E,
-  "\t\treturn quoted(name) + \" in repo \" + quoted(repo)\n", "\t\treturn quoted(name)\n", ONLY)
+  "\t\treturn quoted(name) + \" in repo \" + quoted(repo)\n", "\t\t_ = repo\n\t\treturn quoted(name)\n", ONLY)
 m("PF-L5 a code line names another repository's code", G,
   "\treturn keptNames(items, more, cap, Ident.Validate)\n", "\treturn keptNames(items, more, cap, Ident.validateUser)\n", ONLY)
