@@ -28,25 +28,26 @@ import (
 // repository's rows that say to leave paths unchanged): such a record is
 // judged on what the session left, so a session that obeyed it is not
 // refuted for writing elsewhere. Where the rows cannot be read no graph
-// record is labeled and the line says why; the next run labels them.
-func labelSession(l *learn.Ledger, st *store.Store, leave func() (leaveRows, error), sessionID string, now time.Time, stdout io.Writer) error {
+// record is labeled and the line says why; the next run labels them. It
+// returns how many rows it wrote, which the sweep counts (labelClosed).
+func labelSession(l *learn.Ledger, st *store.Store, leave func() (leaveRows, error), sessionID string, now time.Time, stdout io.Writer) (wrote int, err error) {
 	lines, _, err := st.ReadSteer(sessionID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	run, err := st.ReadRun(sessionID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	given := learn.GivenGraph(lines)
 	if len(given) == 0 {
 		_, err = fmt.Fprintf(stdout, "session %s: no graph line delivered a lesson or decision; nothing to label\n", sessionID)
-		return err
+		return 0, err
 	}
 	lr, err := leave()
 	if err != nil {
 		_, err = fmt.Fprintf(stdout, "session %s: no graph record labeled: %v; a record's row says whether following it is changing a path or leaving it\n", sessionID, err)
-		return err
+		return 0, err
 	}
 	written := writtenPaths(st.Key(), lr.roots, run.Declarations)
 	for _, g := range given {
@@ -62,9 +63,10 @@ func labelSession(l *learn.Ledger, st *store.Store, leave func() (leaveRows, err
 			fmt.Fprintf(stdout, "%s: not labeled: %v\n", id, err)
 			continue
 		}
+		wrote++
 		fmt.Fprintf(stdout, "%s: %s (%s); %d path(s) written after it was given, %d named by its lines\n", id, label, basis, written.After(g.AfterSeq), len(g.Paths))
 	}
-	return nil
+	return wrote, nil
 }
 
 // writtenPaths is the paths the session's file-tool writes name (verify's

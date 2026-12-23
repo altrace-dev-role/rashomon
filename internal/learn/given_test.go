@@ -1,6 +1,8 @@
 package learn
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,4 +213,34 @@ func TestLW1_TheLedgerKeepsWhichSessionLabeledAndTheLastRow(t *testing.T) {
 		t.Fatalf("reopen: %v quarantined %v", err, re.Quarantined)
 	}
 	check(re, "reopened")
+}
+
+// TestLC2_OfProjectKeepsTheLinesThatNameTheProject: a steer line names its
+// project (steer.Line.Project, the key every layer shares). OfProject keeps
+// the lines of one project, in order, read from lines the writer's own type
+// made: not a line of a project whose path only starts the same, not a line
+// with no project, and not a line that is no JSON object.
+func TestLC2_OfProjectKeepsTheLinesThatNameTheProject(t *testing.T) {
+	line := func(id, project string) []byte {
+		b, err := json.Marshal(steer.Line{Type: "steer", ID: id, Project: project})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	lines := [][]byte{line("a", "/w/app"), line("b", "/w/app2"), line("c", ""), []byte(`{"project":`), []byte(`{"project":7}`), line("d", "/w/app")}
+	var got []string
+	for _, b := range OfProject(lines, "/w/app") {
+		var ln steer.Line
+		if json.Unmarshal(b, &ln) != nil {
+			ln.ID = "(a line that does not read)"
+		}
+		got = append(got, ln.ID)
+	}
+	if want := []string{"a", "d"}; !slices.Equal(got, want) {
+		t.Errorf("OfProject kept the lines %q, want %q", got, want)
+	}
+	if got := OfProject(lines, ""); len(got) != 0 {
+		t.Errorf("no project named: %d lines kept, want none", len(got))
+	}
 }

@@ -34,6 +34,9 @@ const learnUsage = `  rashomon learn                 list this project's lessons
                                mistake came back after it: that part reads
                                the session's transcript and keeps no word
                                of it
+  rashomon learn label --closed  label SESSION for each closed session of
+                               this project that a lesson's line is in; a
+                               session still open is left for a later run
   rashomon learn replay [--days N] [--label FILE]
                                count the mistakes in the last N days of
                                Claude Code sessions and the lessons they would
@@ -115,10 +118,18 @@ func cmdLearn(args []string, stdout io.Writer) error {
 			return err
 		}
 		now := time.Now()
-		if err := labelSession(l, st, workingLeaveRows(), rest[0], now, stdout); err != nil {
+		if rest[0] == "--closed" {
+			project, _, err := bodiesProject()
+			if err != nil {
+				return err
+			}
+			return labelClosed(l, st, project, now, stdout)
+		}
+		if _, err := labelSession(l, st, workingLeaveRows(), rest[0], now, stdout); err != nil {
 			return err
 		}
-		return labelPairs(l, st, rest[0], now, stdout)
+		_, err = labelPairs(l, st, rest[0], now, stdout)
+		return err
 	case "withdraw":
 		return withdrawLesson(l, rest[0], stdout)
 	}
