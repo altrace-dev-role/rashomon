@@ -52,6 +52,3 @@ m("XRAY-1 an agent's folder is any whose name begins the same", RD,
 m("XRAY-1 Codex's event of a compaction is a second one", "internal/trace/codex/compaction.go",
   "|| rec.Type != \"compacted\" {", "|| rec.Type != \"compacted\" && rec.Type != \"event_msg\" {",
   "TestCodexCompactions")
-m("GAD-1 a second package says what G, A and D are", "enterprise/gad/gad.go",
-  "\tKindD = gad.KindD\n", "\tKindD = Kind(\"D\")\n",
-  "TestGAD_OneVocabulary")

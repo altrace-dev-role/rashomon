@@ -143,13 +143,13 @@ func moduleJobProblems(doc, dir string) []string {
 	return probs
 }
 
-// TestMOD1_EachModuleUnderTheRootHasACIJobOfItsOwn: enterprise/ and pgraph/
-// are the two today, and each has one job that formats, vets and tests it in
-// its own directory. A third module fails here until it has one too.
+// TestMOD1_EachModuleUnderTheRootHasACIJobOfItsOwn: pgraph/ is the nested
+// module today and has one job that formats, vets and tests it in its own
+// directory. Another module added under the root fails here until it has one too.
 func TestMOD1_EachModuleUnderTheRootHasACIJobOfItsOwn(t *testing.T) {
 	doc := ciWorkflow(t)
 	mods := nestedModules(t, moduleRoot(t))
-	for _, want := range []string{"enterprise", "pgraph"} {
+	for _, want := range []string{"pgraph"} {
 		if !slices.Contains(mods, want) {
 			t.Errorf("the walk found no module in %s (found %q): it would pass with nothing checked", want, mods)
 		}
