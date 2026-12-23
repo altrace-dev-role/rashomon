@@ -59,6 +59,9 @@ m("GAD-1 a name two rows share is the first one's", GAD + "join/graph.go",
 m("GAD-1 a compaction reported three times is lost to twice", GAD + "join/stream.go",
   "e.Form == events.Clear || payload.Counts(e) {", "e.Form == events.Clear || e.Form == events.Compact && b.Phase != payload.PhaseBefore {",
   "TestStream_OneCompactionIsOneLoss")
+m("GAD-1 what an agent was given is printed as what the graph knew", GAD + "text.go",
+  "p.line(\"     %s  %s\", KindA, s)", "p.line(\"     %s  %s\", KindG, s)",
+  "TestText_EachLineSaysWhichRecordItIsOf")
 m("GAD-1 every report of a compaction counts", "internal/events/payload/payload.go",
   "return err == nil && b.Phase == PhaseOnce", "return err == nil || b.Phase == PhaseOnce",
   "TestPayload_CountsACompactionOnce")

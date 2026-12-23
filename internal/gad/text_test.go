@@ -151,3 +151,17 @@ func TestJSON_RoundTripsWithNoNullList(t *testing.T) {
 		t.Errorf("want g null for the blindspot and no null list\n%s", b.String())
 	}
 }
+
+// TestText_EachLineSaysWhichRecordItIsOf: a page and this text call the three
+// records by the same letters, so a row reads the same wherever it is shown.
+func TestText_EachLineSaysWhichRecordItIsOf(t *testing.T) {
+	if got := []Kind{KindG, KindA, KindD}; !reflect.DeepEqual(got, []Kind{"G", "A", "D"}) {
+		t.Fatalf("the kinds are %q, want G, A and D", got)
+	}
+	got := render(t, Judge(one(Session{Known: []Knowledge{know(FollowLeave)}, Told: []Exposure{told(3)}, Saw: []Observation{saw(5, Broken)}}), Options{}))
+	for _, want := range []string{"\n   G  DECLARED rule", "\n     A  st3 on", "\n     D  broken at"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no line %q in\n%s", want, got)
+		}
+	}
+}
