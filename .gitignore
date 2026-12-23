@@ -40,3 +40,11 @@ coverage.html
 # Rows `rashomon graph knowledge import` writes from sources outside git
 # (docs-out ledgers and notes); hand-written knowledge stays in graph.json.
 /.rashomon/knowledge/
+
+# The ignore file the graph's writers keep beside what they write
+# (graph.EnsureIgnoreBeside). A hook installed on this checkout writes it at a
+# turn's end, and here the two rules above already say what it says, so it is
+# not committed and a hook never leaves `git status --porcelain` with a line.
+# git reads the file where it lies whether or not it is tracked, so its own
+# rule for a write's temporary file (.*.tmp-*) still holds.
+/.rashomon/.gitignore
