@@ -284,10 +284,8 @@ func TestStopContinue_AFullNoteWindowHoldsTheContinue(t *testing.T) {
 	wantLine(t, l, LineStateSuppressed, SuppressedByBudgetWindow, DeliverySuppressedBudget)
 }
 
-// openStop opens the compiled table's Stop row at floor for one test. No live
-// probe has run on Stop, so the compiled row is closed (mirrorVerifiedOn), and
-// each test that needs a continue delivered opens the row for itself, as hold
-// does for heldAtFlag.
+// openStop overrides the compiled table's Stop row at floor for one test, so
+// tests built around verifiedClient (2.1.280) can exercise a lower floor too.
 func openStop(t *testing.T, floor string) {
 	t.Helper()
 	table := mirrorVerifiedOn()
@@ -303,33 +301,40 @@ func openStop(t *testing.T, floor string) {
 	})
 }
 
-// stopClosedNotice and stopBelowNotice are channelNotice's texts on Stop: for
-// the verified client while no version is verified, and for a client below a
-// floor of 2.1.280.
+// stopCompiledBelowNotice and stopBelowNotice are channelNotice's texts on Stop:
+// for verifiedClient (2.1.280) below the compiled 2.1.354 Stop floor, and for
+// a client below an overridden floor of 2.1.280.
 const (
-	stopClosedNotice = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.280, Stop; " +
-		"delivery verified on no version yet): notes on this event wait for a release that passes the delivery check. Shown once per session."
+	stopCompiledBelowNotice = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.280, Stop; " +
+		"delivery verified from 2.1.354): this version is older. Shown once per session."
 	stopBelowNotice = "rashomon: a note was built and not sent to the agent (Claude Code 2.1.279, Stop; " +
 		"delivery verified from 2.1.280): this version is older. Shown once per session."
 )
 
-// TestStopContinue_TheStopChannelIsClosedUntilAProbeOpensIt: a continue is
-// text for the agent, and its channel is gated by the table a note's is. No
-// live probe has shown a Stop's continue delivered, so as compiled the row
-// is closed and on every client, the verified one too, a continue ships in
-// shadow: nothing for the agent, the channel notice alone on the session's
-// first such call, and a line suppressed unverified_channel. Break: gate a
-// note's channel only, so a turn is continued on a channel no probe has shown.
-func TestStopContinue_TheStopChannelIsClosedUntilAProbeOpensIt(t *testing.T) {
+// TestStopContinue_TheStopChannelOpensAtTheProbedFloor: a continue is text for
+// the agent, and its channel is gated by the compiled table's Stop floor
+// (2.1.354, probed by P-TRU-1). At or above the compiled floor a continue is
+// delivered out of the box; below it, a continue ships in shadow.
+func TestStopContinue_TheStopChannelOpensAtTheProbedFloor(t *testing.T) {
 	ctx := routerContext(t)
 	ctx.Event = EventStop
 	ctx.ContinueAtStop = true
+	ctx.Client = Client{Version: "2.1.354", Source: VersionSourceEnv, MirrorInBand: true}
 	f := regressionNote(t, "go test", 5, "a", LevelStop)
 	f.StopForm = StopFormStopContinue
-	if out := Route(ctx, []Finding{f}); out != (Output{SystemMessage: stopClosedNotice}) {
-		t.Errorf("the Stop printed %+v on a closed channel, want the channel notice alone", out)
+	out := Route(ctx, []Finding{f})
+	if out.StopContinue != f.Message.Text() {
+		t.Errorf("at the compiled floor 2.1.354 StopContinue = %q, want %q", out.StopContinue, f.Message.Text())
 	}
-	l := lastLines(t, ctx, 1)[0]
+	wantLine(t, lastLines(t, ctx, 1)[0], LineStateDelivered, "", DeliveryDelivered)
+
+	older := routerContext(t)
+	older.Event = EventStop
+	older.ContinueAtStop = true
+	if got := Route(older, []Finding{f}); got != (Output{SystemMessage: stopCompiledBelowNotice}) {
+		t.Errorf("the Stop printed %+v below the compiled floor, want the channel notice alone", got)
+	}
+	l := lastLines(t, older, 1)[0]
 	if l.Level != "stop" {
 		t.Errorf("level %q, want stop", l.Level)
 	}

@@ -28,13 +28,13 @@ responses, file contents or other argument values).
    Never install from a `go run` path — `watch` refuses temporary build
    directories because the installed hook entry records the absolute path.
 
-2. Run `$RASHOMON watch`. It writes eight hook entries (PreToolUse,
-   PostToolUse, PostToolUseFailure, SessionStart, SessionEnd, Stop,
-   StopFailure, UserPromptSubmit) into `~/.claude/settings.json` and prints an install id plus
+2. Run `$RASHOMON watch`. It writes ten hook entries (PreToolUse,
+   PostToolUse, PostToolUseFailure, SessionStart, SessionEnd, SubagentStart,
+   SubagentStop, Stop, StopFailure, UserPromptSubmit) into `~/.claude/settings.json` and prints an install id plus
    the exact `detach --install <id>` line that undoes it. Quote that undo
    line back to the user verbatim.
 
-3. Run `$RASHOMON status` and show the result, so the user sees the eight
+3. Run `$RASHOMON status` and show the result, so the user sees the ten
    entries as present and where the store lives.
 
 4. Tell the user, briefly, and say the SCOPE first — it is the part they are
