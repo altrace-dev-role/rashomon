@@ -63,7 +63,10 @@ func TestALongFileSaysThereIsMoreAndCutsNoLine(t *testing.T) {
 func TestTheOwnerEpisodeShowsItsPolicyAndSaysNothingRunsIt(t *testing.T) {
 	dom := driven(t, sampled(t), "#owner-approves",
 		`[...document.querySelectorAll("[role=tab]")].find(b => b.textContent.includes("Cedar policy"))?.click();`)
-	for _, want := range []string{"forbid (", "permit (", `Action::"merge"`, "No step in the workflow runs this policy"} {
+	if strings.Contains(dom, "permit (") {
+		t.Error("the page shows a permit: the owner's policy only forbids")
+	}
+	for _, want := range []string{"forbid (", `Action::"merge"`, "No step in the workflow runs this policy"} {
 		if !strings.Contains(dom, want) {
 			t.Errorf("rendered page has no %q", want)
 		}

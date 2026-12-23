@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -184,7 +185,10 @@ func TestAnOwnerRulesPolicyIsOnTheMergeNotTheWrite(t *testing.T) {
 	if err := ValidCedar(policy.Body); err != nil {
 		t.Error(err)
 	}
-	for _, want := range []string{"permit (", "forbid (", `Action::"merge"`, "unless", `"` + approvals + `"`,
+	if n := strings.Count(policy.Body, "@id("); n != 1 || regexp.MustCompile(`(?m)^\s*permit\b`).MatchString(policy.Body) {
+		t.Errorf("%d policies, want one forbid and no permit: a permit adds to what the host already allows\n%s", n, policy.Body)
+	}
+	for _, want := range []string{"forbid (", `Action::"merge"`, "unless", `"` + approvals + `"`,
 		`["sample-owner", "second-owner"]`, "not been run by a policy engine"} {
 		if !strings.Contains(policy.Body, want) {
 			t.Errorf("no %q in\n%s", want, policy.Body)

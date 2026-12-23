@@ -59,20 +59,9 @@ const approvalPolicy = `// %[1]s
 // resource.adds_entries_to, the files a pull request adds entries to (comments
 // and blank lines are not entries), and context.head_approvers, the logins, in
 // lower case, whose approval stands on its head commit.
-
-// This grants the merge of such a pull request. Delete it if your own policies
-// already permit merges, and keep the forbid.
-@id("%[2]s-owner-approved")
-permit (
-  principal,
-  action == Action::"merge",
-  resource is PullRequest
-)
-when {
-  resource.adds_entries_to.contains(%[3]s) &&
-  context.head_approvers.containsAny([%[4]s])
-};
-
+//
+// This only forbids. It grants no merge to anyone: who may merge is for the
+// policies you already have, and an owner's approval lifts this one alone.
 @id("%[2]s-unapproved")
 forbid (
   principal,
@@ -88,7 +77,9 @@ unless {
 `
 
 // ownerPolicy is the separation of duties: an entry merges only with an
-// owner's approval. GitHub logins differ by case only in how they are written,
+// owner's approval. It is one forbid and no permit: permits add up across a
+// host's policy files, so a permit here could let through a merge that the
+// host's own policies refuse. GitHub logins differ by case only in how they are written,
 // and Cedar compares strings exactly, so both sides are lower case.
 func ownerPolicy(r Rule) string {
 	owners := make([]string, len(r.Approvers))
