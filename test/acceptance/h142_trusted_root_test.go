@@ -16,7 +16,7 @@ import (
 // The compiler holds that only while nothing else makes one. This test fails
 // the day a function or a method outside the two named makers returns a
 // TrustedRoot, or the type gains an exported field. Who may call NoRun, the
-// one maker that takes a raw root, is TestH142_NoRunHasOneProductionCaller.
+// one maker that takes a raw root, is TestH142_NoRunHasItsNamedCallersAlone.
 func TestH142_TrustedRootHasTwoMakers(t *testing.T) {
 	dir := filepath.Join(moduleRoot, "internal", "hook")
 	ents, err := os.ReadDir(dir)
@@ -84,17 +84,23 @@ func returnsTrustedRoot(r *ast.FieldList) bool {
 
 // noRunCallers is where a production call to hook.NoRun is sound: the brief
 // is user-only and prints at a run's first record, so no write by the session
-// it describes can have happened (printBrief and cmdBrief). Add a file here
-// only with that argument written down.
+// it describes can have happened (printBrief and cmdBrief). `rashomon mcp`
+// is bound to no session, since no client names one, and its answers stand
+// on nothing but what the agent could read with the verbs in a shell: a
+// session that forged a binding would add its own rule ids to its own
+// answer, or hide a rule from itself alone. No verdict, note or report reads
+// that trust from the server. Add a file here only with that argument
+// written down.
 var noRunCallers = map[string]bool{
-	"cmd/rashomon/brief.go": true,
+	"cmd/rashomon/brief.go":     true,
+	"cmd/rashomon/mcp_tools.go": true,
 }
 
 // H-142 (SPEC-TRUST2): NoRun is itself a raw-root maker, and the maker test
 // above cannot see its callers. This one parses every non-test .go file in
 // the module and fails on a call to NoRun, qualified or not, outside
 // noRunCallers.
-func TestH142_NoRunHasOneProductionCaller(t *testing.T) {
+func TestH142_NoRunHasItsNamedCallersAlone(t *testing.T) {
 	fset := token.NewFileSet()
 	var calls int
 	err := filepath.WalkDir(moduleRoot, func(path string, d os.DirEntry, err error) error {
@@ -142,7 +148,7 @@ func TestH142_NoRunHasOneProductionCaller(t *testing.T) {
 			if !noRunCallers[rel] {
 				t.Errorf("%s: production call to NoRun; NoRun hands DiscoverSpec the store root "+
 					"unchecked, which is sound only where no session write can have happened "+
-					"(the brief, at a run's first record); a caller that reads a session's own "+
+					"(the brief, at a run's first record) or no session is known (the MCP server); a caller that reads a session's own "+
 					"record uses hook.TrustRoot", fset.Position(c.Pos()))
 			}
 			return true
