@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
 // `rashomon learn label --closed`, end to end: sessions the real hook and
@@ -93,6 +96,40 @@ func TestLC2_LearnLabelClosedLabelsEachClosedSessionAndLeavesAnOpenOne(t *testin
 	}
 	if l := e.readLedger(); l.Lessons()[0].Tier != learn.TierProbation {
 		t.Errorf("the sweep moved the lesson to %s", l.Lessons()[0].Tier)
+	}
+}
+
+// TestLC2_LearnLabelClosedNamesASessionItCouldNotReadAndGoesOn: a session
+// whose steer log does not read, and one whose record does not, are each
+// named with why and counted, and the sweep goes on: a closed session that
+// reads is still labeled. A directory where a log is read from is a read
+// that fails on every platform, and for root too, since the store opens the
+// path and reads it.
+func TestLC2_LearnLabelClosedNamesASessionItCouldNotReadAndGoesOn(t *testing.T) {
+	e := trigEnv(t)
+	e.keyedLesson(learn.ModeCorrective, trigKey)
+	e.end("s-done", e.trigSession("s-done"))
+	e.trigSession("s-records")
+	runs := filepath.Join(e.root, store.DirRuns)
+	records := filepath.Join(runs, "s-records", store.FileRecords)
+	if err := os.Remove(records); err != nil {
+		t.Fatalf("premise: the session's record is not at %s: %v", records, err)
+	}
+	for _, dir := range []string{records, filepath.Join(runs, "s-steer", store.FileSteer)} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(e.cwd)
+
+	out := sweepClosed(t)
+	for _, want := range []string{"run s-records: not read:", "run s-steer: not read:", "2 session(s) could not be read", "1 labeled,"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the sweep did not print %q:\n%s", want, out)
+		}
+	}
+	if got, want := e.pairSessions(), map[string]bool{"s-done": true}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the pair rows are of %v, want %v: the session that reads, labeled though two do not\n%s", got, want, out)
 	}
 }
 
