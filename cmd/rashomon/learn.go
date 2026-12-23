@@ -39,6 +39,11 @@ const learnUsage = `  rashomon learn                 list this project's lessons
                                marks back
   rashomon learn report          read-only: each lesson's effect, its interval
                                and what the tier rules make of it
+  rashomon learn mine [--days N] [--budget 2s]
+                               keep the mistakes in this project's last N
+                               days of sessions, read from where the last run
+                               stopped, and add the lessons they make
+                               candidates of at proposed; read only, 0 tokens
 
 `
 
@@ -62,6 +67,9 @@ func cmdLearn(args []string, stdout io.Writer) error {
 			return errors.New("learn report takes no argument")
 		}
 		return learnReport(stdout)
+	}
+	if verb == "mine" {
+		return cmdLearnMine(rest, stdout)
 	}
 	if verb != "approve" && verb != "withdraw" && verb != "import" && verb != "label" {
 		return fmt.Errorf("unknown argument %q", verb)
