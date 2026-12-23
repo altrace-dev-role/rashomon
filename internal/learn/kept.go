@@ -1,8 +1,11 @@
 package learn
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -108,19 +111,89 @@ func screenWords(words ...string) error {
 	return nil
 }
 
+// screenValues is screen for a row that is one JSON value, which an episode
+// row is: every string in it, a value at any depth and a field's name
+// alike, is checked by itself (screenWords), so each word a person typed
+// (a template, an added or a removed word, a directory) meets the check a
+// note's words meet, and the punctuation between two values is no part of
+// either. The line check read `"tigerlily"},"scope"` as one run and refused
+// the row for it: of 1,520 real episode rows it refused 381 for no typed
+// word of theirs (O1). No rule of the check needs two values at once: a
+// secret-named key counts with the `=` or `:` after it, and in a line of
+// JSON a quote stands between a name and its colon.
+//
+// One value is not read: the row's own id, where the row opens with it as
+// the miner writes it (cutRowID). It is this package's digest, and a digest
+// read alone is a random run by the check's own measure, so reading it
+// would refuse every row. A number is digits, a sign, a point and an
+// exponent, and is not read either. A row that is not one JSON value has
+// no values to read and is checked as the line it is.
+func screenValues(row []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(cutRowID(row)))
+	var words []string
+	for depth := 0; ; {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) && depth == 0 {
+			break
+		}
+		if err != nil {
+			return screen(row)
+		}
+		switch v := tok.(type) {
+		case json.Delim:
+			if v == '{' || v == '[' {
+				depth++
+			} else {
+				depth--
+			}
+		case string:
+			words = append(words, v)
+		}
+		if depth == 0 && dec.More() {
+			return screen(row)
+		}
+	}
+	return screenWords(words...)
+}
+
+// rowIDHead and rowIDLen are how an episode row opens (episodeRow's first
+// field, newEpisodeRow's id): the name, and the hex of 16 bytes of a sha256.
+const (
+	rowIDHead = `{"id":"`
+	rowIDLen  = 32
+)
+
+// cutRowID is row with its id emptied, where row opens with an id of the
+// miner's form: rowIDHead, rowIDLen lower-case hex digits and the closing
+// quote. Any other row is row itself, and an id of any other form, or one
+// that is not the row's first field, is read as every value is.
+func cutRowID(row []byte) []byte {
+	rest, ok := bytes.CutPrefix(row, []byte(rowIDHead))
+	if !ok || len(rest) <= rowIDLen || rest[rowIDLen] != '"' {
+		return row
+	}
+	for _, c := range rest[:rowIDLen] {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return row
+		}
+	}
+	return append([]byte(rowIDHead), rest[rowIDLen:]...)
+}
+
 // AppendRow appends one line to a file of a project's learning state that
 // grows by rows (episodes.ndjson, labels.ndjson), the one way later writers of
 // those files write them. The row is one line of text, checked for the shape
-// of a secret before it is written, and refused with ErrOverCap where the file
-// would pass its cap. The file and its folder are made 0600 and 0700.
+// of a secret before it is written, value by value where it is JSON
+// (screenValues), and refused with ErrOverCap where the file would pass its
+// cap. The file and its folder are made 0600 and 0700.
 func AppendRow(root, project, name string, row []byte) error {
-	return appendRow(root, project, name, row, screen)
+	return appendRow(root, project, name, row, screenValues)
 }
 
-// appendRow is AppendRow with the row's secret check given: screen, which
-// reads the line as it is written, or the check of a writer that knows the
-// row's words and reads each one (screenWords). Every row is checked by one
-// of the two.
+// appendRow is AppendRow with the row's secret check given: screenValues,
+// which reads each value of the line, or the check of a writer that knows
+// the row's words and reads each one (screenWords). Every row is checked by
+// one of the two.
 func appendRow(root, project, name string, row []byte, check func([]byte) error) error {
 	if err := projectElement(project); err != nil {
 		return err

@@ -2,14 +2,18 @@ package learn
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
 // A key shaped like an AWS access key id, which the secret check refuses.
@@ -55,6 +59,99 @@ func TestKept_AppendRowRefusesASecretShapedRow(t *testing.T) {
 			t.Errorf("%s was written", name)
 		}
 	}
+}
+
+// TestKept_AppendRowChecksARowsValuesOneByOne (O1, fix a): an episode row is
+// checked value by value, as a label row is (F10), and not as the line of
+// JSON it is written as. A line has no space in it, so the line check read
+// a word with the punctuation beside it as one run: the miner's own row
+// for `tool tigerlily` was refused for "tigerlily"},"scope" and for no
+// word of it. Every word a person typed is still checked, by the same
+// check, wherever the row holds it, and so is a field's name; a row that
+// is no JSON is checked as the line it is.
+func TestKept_AppendRowChecksARowsValuesOneByOne(t *testing.T) {
+	var steps []trace.Step
+	run(&steps, "tool tigerlily", false)
+	run(&steps, "tool tigerlily", true)
+	es := episode.Detect(steps, episode.Options{})
+	if len(es) != 1 {
+		t.Fatalf("episodes %+v, want the one of the failed and repeated command", es)
+	}
+	row := newEpisodeRow("4b1f0c2e-9a7d-4e3b-8c21-5d6f7a8b9c0d", es[0])
+	line := func(r episodeRow) []byte {
+		t.Helper()
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	clean := line(row)
+	if !secretshape.Secretish(string(clean)) {
+		t.Fatalf("the row's line does not read as a secret, so its being kept shows nothing:\n%s", clean)
+	}
+	root := t.TempDir()
+	if err := AppendRow(root, project, FileEpisodes, clean); err != nil {
+		t.Fatalf("a row no value of which is secret-shaped was refused: %v\n%s", err, clean)
+	}
+	kept := func() string {
+		t.Helper()
+		b, err := os.ReadFile(keptPath(root, FileEpisodes))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if kept() != string(clean)+"\n" {
+		t.Fatalf("episodes.ndjson holds %q, want the row", kept())
+	}
+
+	refused := func(name string, b []byte) {
+		t.Helper()
+		err := AppendRow(root, project, FileEpisodes, b)
+		if !errors.Is(err, slot.ErrSecretShaped) {
+			t.Errorf("%s: err %v, want slot.ErrSecretShaped\n%s", name, err, b)
+		}
+		if err != nil && strings.Contains(err.Error(), secretValue) {
+			t.Errorf("%s: the refusal %q holds the value", name, err)
+		}
+		if kept() != string(clean)+"\n" {
+			t.Errorf("%s: the row was written", name)
+		}
+	}
+	for name, with := range map[string]func(r *episodeRow){
+		"the template":          func(r *episodeRow) { r.Template = "curl -u me " + secretValue },
+		"an added word":         func(r *episodeRow) { r.Added = []string{"--region", secretValue} },
+		"a removed word":        func(r *episodeRow) { r.Removed = []string{secretValue, "--dry-run"} },
+		"the session":           func(r *episodeRow) { r.Session = secretValue },
+		"the scope's directory": func(r *episodeRow) { r.Key.Scope.Dir = "deploy/" + secretValue },
+		"the act's verb":        func(r *episodeRow) { r.Key.Act.Verb = secretValue },
+		"the fingerprint":       func(r *episodeRow) { r.Key.FP = secretValue },
+	} {
+		r := row
+		with(&r)
+		refused(name, line(r))
+	}
+	refused("a field's name", []byte(`{"id":"a","`+secretValue+`":1}`))
+	// The one value not read is the id the row opens with, in the miner's
+	// form: 32 lower-case hex digits. An id of another form, a second id,
+	// and an id that is not the first field are read as any value is.
+	if id := row.ID; len(id) != 32 || !secretshape.Secretish(id) {
+		t.Fatalf("the row's id %q is not the digest that reads as a random run, so its being let through shows nothing", id)
+	}
+	hex40 := strings.Repeat("a1b2c3d4e5", 4)
+	if !secretshape.Secretish(hex40) {
+		t.Fatalf("%q does not read as a secret", hex40)
+	}
+	refused("an id longer than the miner's", []byte(`{"id":"`+hex40+`"}`))
+	refused("an id with a letter no digest holds", []byte(`{"id":"`+strings.ToUpper(row.ID)+`"}`))
+	refused("a second id", []byte(`{"id":"`+row.ID+`","id":"`+secretValue+`"}`))
+	refused("an id that is not the first field", []byte(`{"session":"s","id":"`+row.ID+`"}`))
+	refused("the miner's id as another field's value", []byte(`{"id":"`+row.ID+`","session":"`+row.ID+`"}`))
+	refused("a value three objects down", []byte(`{"a":{"b":[{"c":["x","`+secretValue+`"]}]}}`))
+	// What is no JSON has no values to read, and is checked as before.
+	refused("a line that is no JSON", append(append([]byte{}, clean...), " and more"...))
+	refused("a second value after the first", append(append([]byte{}, clean...), clean...))
 }
 
 // TestKept_AppendRowHoldsTheCap: a row that would take the file past its cap
