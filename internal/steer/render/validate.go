@@ -31,9 +31,15 @@ const MaxMessageBytes = 1200
 // "briefing 1,600").
 const MaxBriefingMessageBytes = 1600
 
-// maxBriefingLines is a briefing's header and at most five lines (archive
-// 40.4.3: "then at most 5 lines").
-const maxBriefingLines = 6
+// maxBriefingLines is a multi-line note's header and at most five lines
+// (archive 40.4.3: "then at most 5 lines"), and maxContinuityLines the
+// continuity briefing's header and at most eight: a person who opens a
+// session with six standing rules and a goal has seven lines to keep, and
+// the byte cap, not the count, is what bounds the note.
+const (
+	maxBriefingLines   = 6
+	maxContinuityLines = 9
+)
 
 // Mirror validates modelText and wraps it for user-facing display, byte
 // for byte, or returns the error that kept it from wrapping unchecked
@@ -47,13 +53,14 @@ func Mirror(modelText string) (string, error) {
 	return MirrorPrefix + modelText + MirrorSuffix, nil
 }
 
-// MirrorBriefing is Mirror for a continuity briefing, the one multi-line
-// note: it runs ValidateBriefing instead of Validate and wraps the whole
-// briefing, line feeds included, in the one quote, so the mirror spans the
-// briefing's lines byte for byte (archive 40.3.8). ValidateBriefing checks
-// each line as Validate does, double quote included.
+// MirrorBriefing is Mirror for the two multi-line notes, the continuity
+// briefing and the preflight: it runs ValidateContinuity instead of Validate
+// and wraps the whole note, line feeds included, in the one quote, so the
+// mirror spans its lines byte for byte (archive 40.3.8). ValidateContinuity
+// checks each line as Validate does, double quote included, and holds the
+// larger of the two line counts: New has held a preflight to its own.
 func MirrorBriefing(modelText string) (string, error) {
-	if err := ValidateBriefing(modelText); err != nil {
+	if err := ValidateContinuity(modelText); err != nil {
 		return "", err
 	}
 	return MirrorPrefix + modelText + MirrorSuffix, nil
@@ -86,13 +93,19 @@ func Validate(s string) error {
 	return checkLine(s)
 }
 
-// ValidateBriefing checks a continuity briefing, the only multi-line note
-// (G4: "A briefing, the only multi-line note, is split at its template's
+// ValidateBriefing checks a multi-line note (G4: "A briefing, the only multi-line note, is split at its template's
 // line feeds and each line checked separately; a line feed anywhere else is
 // refused"): it starts with MessagePrefix, is at most
 // MaxBriefingMessageBytes, holds at most maxBriefingLines lines, uses a line
 // feed only between two non-empty lines, and every line passes checkLine.
-func ValidateBriefing(s string) error {
+func ValidateBriefing(s string) error { return validateLines(s, maxBriefingLines) }
+
+// ValidateContinuity is ValidateBriefing for the continuity briefing, which
+// may hold maxContinuityLines lines under the same byte cap.
+func ValidateContinuity(s string) error { return validateLines(s, maxContinuityLines) }
+
+// validateLines is both checks, with most the lines the note may hold.
+func validateLines(s string, most int) error {
 	if !strings.HasPrefix(s, MessagePrefix) {
 		return fmt.Errorf("render: briefing does not start with %q", MessagePrefix)
 	}
@@ -100,8 +113,8 @@ func ValidateBriefing(s string) error {
 		return fmt.Errorf("render: briefing is %d bytes, want at most %d", len(s), MaxBriefingMessageBytes)
 	}
 	lines := strings.Split(s, "\n")
-	if len(lines) > maxBriefingLines {
-		return fmt.Errorf("render: briefing has %d lines, want at most %d", len(lines), maxBriefingLines)
+	if len(lines) > most {
+		return fmt.Errorf("render: briefing has %d lines, want at most %d", len(lines), most)
 	}
 	for _, line := range lines {
 		if line == "" {

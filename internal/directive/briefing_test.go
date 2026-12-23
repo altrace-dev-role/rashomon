@@ -80,23 +80,24 @@ func TestCSL1_TheBriefingQuotesWhatTheLastCompactionRemoved(t *testing.T) {
 	}
 }
 
-// TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest: five lines at
-// most, the newest five, the rest counted as earlier; a briefing over its
+// TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest: eight lines at
+// most, the newest eight, the rest counted as earlier; a briefing over its
 // byte cap drops its oldest lines whole, never cuts a quote; words the line
 // law refuses are counted as withheld, and a correction whose restated words
 // it refuses stands alone. Break: keep the oldest, cut a quote to fit, or
 // drop a refused quote without counting it, and this fails.
 func TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest(t *testing.T) {
-	names := []string{"one", "two", "three", "four", "five", "six", "seven"}
-	var seven []Directive
+	names := []string{"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+	var ten []Directive
 	for i, n := range names {
-		seven = append(seven, Directive{Kind: KindDirective, Said: "standing directive " + n, Line: i + 1})
+		ten = append(ten, Directive{Kind: KindDirective, Said: "standing directive " + n, Line: i + 1})
 	}
-	f, ok := Briefing(seven, Boundary{UUID: "b", Line: 100}, testDigest, 1)
-	want := head(2, 0) + "\n'standing directive seven'\n'standing directive six'\n'standing directive five'\n" +
+	f, ok := Briefing(ten, Boundary{UUID: "b", Line: 100}, testDigest, 1)
+	want := head(2, 0) + "\n'standing directive ten'\n'standing directive nine'\n'standing directive eight'\n" +
+		"'standing directive seven'\n'standing directive six'\n'standing directive five'\n" +
 		"'standing directive four'\n'standing directive three'"
 	if !ok || f.Message.Text() != want {
-		t.Errorf("seven directives read\n%s\nwant\n%s", f.Message.Text(), want)
+		t.Errorf("ten directives read\n%s\nwant\n%s", f.Message.Text(), want)
 	}
 
 	var long []Directive
@@ -124,6 +125,27 @@ func TestCSL1_TheBriefingKeepsTheNewestWholeAndCountsTheRest(t *testing.T) {
 	want = head(0, 1) + "\n'keep the split, i said'\n'keep the split'"
 	if !ok || f.Message.Text() != want {
 		t.Errorf("a refused quote reads\n%s\nwant\n%s", f.Message.Text(), want)
+	}
+}
+
+// TestCSL2_EveryCountUpToEightIsQuoted: from one directive to eight, each is
+// a line of its own, in the note and in its record, and the ninth is counted
+// as earlier. Break: drop a count's binding or hold fewer lines, and this
+// fails.
+func TestCSL2_EveryCountUpToEightIsQuoted(t *testing.T) {
+	var ds []Directive
+	for n := 1; n <= 9; n++ {
+		ds = append(ds, Directive{Kind: KindDirective, Said: fmt.Sprintf("keep rule %d", n), Line: n})
+		f, ok := Briefing(ds, Boundary{UUID: "b", Line: 100}, testDigest, 1)
+		shown := min(n, 8)
+		want, rec := head(n-shown, 0), head(n-shown, 0)
+		for i := n; i > n-shown; i-- {
+			want += fmt.Sprintf("\n'keep rule %d'", i)
+			rec += "\na quote of 11 bytes"
+		}
+		if !ok || f.Message.Text() != want || f.Record.Text() != rec {
+			t.Errorf("%d directives read\n%s\nrecorded\n%s\nwant\n%s", n, f.Message.Text(), f.Record.Text(), want)
+		}
 	}
 }
 

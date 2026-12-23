@@ -326,7 +326,7 @@ func TestMirror_RunsValidateAndRefusesADoubleQuote(t *testing.T) {
 // TestSTR9c_BriefingMirrorSpansItsLines: a continuity briefing, the only
 // multi-line note, is mirrored too, byte for byte, its lines inside the one
 // quote (archive 40.3.8: "a briefing's mirror spans the briefing's lines").
-// MirrorBriefing runs ValidateBriefing, so it takes the line feeds and the
+// MirrorBriefing runs ValidateContinuity, so it takes the line feeds and the
 // 1,600-byte cap Mirror refuses, and still refuses a double quote or an
 // empty line; Mirror stays single-line.
 func TestSTR9c_BriefingMirrorSpansItsLines(t *testing.T) {

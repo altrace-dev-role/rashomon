@@ -687,9 +687,9 @@ var (
 
 // New fills p's template for binding's type, runs every slot check (a
 // listed path that fails the deny list or the entropy test is left out of
-// the list instead) and the whole-string check -- ValidateBriefing for
-// the two multi-line notes, continuity-briefing and task-preflight, Validate
-// for every other pattern -- and returns the Message, or the zero Message
+// the list instead) and the whole-string check -- ValidateContinuity and
+// ValidateBriefing for the two multi-line notes, continuity-briefing and
+// task-preflight, Validate for every other pattern -- and returns the Message, or the zero Message
 // and an error.
 func New(p pattern.ID, binding any) (Message, error) {
 	return newMessage(templates(), p, binding)
@@ -708,7 +708,10 @@ func newMessage(table map[templateKey]template, p pattern.ID, binding any) (Mess
 		return Message{}, err
 	}
 	check := Validate
-	if p == pattern.ContinuityBriefing || p == pattern.TaskPreflight {
+	switch p {
+	case pattern.ContinuityBriefing:
+		check = ValidateContinuity
+	case pattern.TaskPreflight:
 		check = ValidateBriefing
 	}
 	if tmpl.sparse || tmpl.aside != "" {

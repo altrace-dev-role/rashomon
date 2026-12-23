@@ -10,14 +10,16 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 )
 
-// MaxLines is the most quotes the briefing holds under its header: the
-// spec's five lines (tech 4.2.4 :1255), each one directive, a correction
-// with the words it restates.
-const MaxLines = 5
+// MaxLines is the most quotes the briefing holds under its header, each one
+// directive, a correction with the words it restates. The spec's five (tech
+// 4.2.4 :1255) dropped the two oldest of six rules typed in one prompt beside
+// a goal, at every compaction after it; eight holds them, and the byte cap
+// still bounds the note.
+const MaxLines = 8
 
 // Briefing is the continuity briefing at the compaction b: every directive in
 // ds on a line before b, so lost to it, quoted newest first (quotesBefore).
-// It keeps the newest whole and drops the oldest whole, five lines at most
+// It keeps the newest whole and drops the oldest whole, MaxLines at most
 // and inside the briefing cap, the header counting what it dropped as
 // earlier and the words the line law refused as withheld. The person's
 // intent in ds (KindIntent), stated before b, is the last line, the oldest
@@ -130,8 +132,14 @@ func binding(qs []quote, earlier, withheld int, digest func(string) string) any 
 		return render.ContinuitySaid3Binding{Earlier: e, Withheld: w, Said1: s[0], Said2: s[1], Said3: s[2]}
 	case 4:
 		return render.ContinuitySaid4Binding{Earlier: e, Withheld: w, Said1: s[0], Said2: s[1], Said3: s[2], Said4: s[3]}
+	case 5:
+		return render.ContinuitySaid5Binding{Earlier: e, Withheld: w, Said1: s[0], Said2: s[1], Said3: s[2], Said4: s[3], Said5: s[4]}
+	case 6:
+		return render.ContinuitySaid6Binding{Earlier: e, Withheld: w, Said1: s[0], Said2: s[1], Said3: s[2], Said4: s[3], Said5: s[4], Said6: s[5]}
+	case 7:
+		return render.ContinuitySaid7Binding{Earlier: e, Withheld: w, Said1: s[0], Said2: s[1], Said3: s[2], Said4: s[3], Said5: s[4], Said6: s[5], Said7: s[6]}
 	}
-	return render.ContinuitySaid5Binding{Earlier: e, Withheld: w, Said1: s[0], Said2: s[1], Said3: s[2], Said4: s[3], Said5: s[4]}
+	return render.ContinuitySaid8Binding{Earlier: e, Withheld: w, Said1: s[0], Said2: s[1], Said3: s[2], Said4: s[3], Said5: s[4], Said6: s[5], Said7: s[6], Said8: s[7]}
 }
 
 // keyed is q's record form.
