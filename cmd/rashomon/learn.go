@@ -51,7 +51,9 @@ const learnUsage = `  rashomon learn                 list this project's lessons
                                days of sessions, read from where the last run
                                stopped, and add the lessons they make
                                candidates of at proposed; read only, 0 tokens
-` + learnSourcesUsage + `
+` + learnSourcesUsage + `  rashomon learn fold FILE       print the session transcript FILE's root
+                               (read only)
+
 `
 
 // learnTerminal opens the terminal the one-time code is shown and typed on;
@@ -86,6 +88,9 @@ func cmdLearn(args []string, stdout io.Writer) error {
 	}
 	if verb == "sources" && len(rest) == 0 {
 		return cmdLearnSources(stdout)
+	}
+	if verb == "fold" && len(rest) == 1 {
+		return learnFold(rest[0], stdout)
 	}
 	if verb != "approve" && verb != "withdraw" && verb != "import" && verb != "label" {
 		return fmt.Errorf("unknown argument %q", verb)
