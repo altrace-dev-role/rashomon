@@ -625,7 +625,23 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// os.MkdirTemp and removes before it returns (nothing under the store,
 		// so no inventory row and nothing for purge;
 		// TestDEMO2_TouchesNothingOfTheirs holds it).
-		{"../cmd/rashomon", 15},
+		// Moved 2026-12-22 (wave 2) to 17: graph_enrich.go's O_EXCL OpenFile of
+		// the request `graph enrich --request` writes, and wrap_commit.go's
+		// rootio.ReplaceFile of the git hook `wrap pre-commit --hook --enforce`
+		// adds a check to and --remove takes it out of. Each is the path the
+		// person names, as learn_replay.go's is (nothing under the store, so no
+		// inventory row and nothing for purge).
+		{"../cmd/rashomon", 17},
+		// Pinned 2026-12-22 (wave 2), each with nothing under the store.
+		// xray: command.go's two os.WriteFile, the page at the path the person
+		// names or the default where they run it, and its explorer beside it. wrap: run.go's ReplaceFile of
+		// a run's state and shim.go's os.WriteFile of its command shims, in the
+		// temporary folder `wrap begin` makes and `wrap end` removes.
+		// graph/lexicon: lexicon.go's ReplaceFile of <repo>/.rashomon/
+		// lexicon.json, which only `graph enrich --answer` writes.
+		{"xray", 2},
+		{"wrap", 2},
+		{"graph/lexicon", 1},
 		// graph: persist.go's index save (<repo>/.rashomon/graph.jsonl) and
 		// sessionlog.go's append open (<store>/graph/<16 hex>.jsonl).
 		// Moved 2026-12-05 (screen 20, rulings 53, 77 and 217 item 6) to 3:
