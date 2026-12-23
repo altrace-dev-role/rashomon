@@ -3,6 +3,7 @@ package xray
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-dev-role/rashomon/internal/trace/readers"
 )
 
 // dashes is the folder name an agent makes of a directory.
@@ -220,5 +222,26 @@ func TestNoSessionIsNoFailure(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestASessionThatBreaksAReaderCostsThatSession: a reader that panics on one
+// file leaves the others read and the file counted as unread. Break: start the
+// worker with a go statement, and one odd transcript ends the command.
+func TestASessionThatBreaksAReaderCostsThatSession(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := os.WriteFile(p, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reads := func(fn func(func(trace.Step))) File {
+		return File{Path: p, Reader: readers.Reader{Agent: "a", Read: func(_ io.Reader, each func(trace.Step)) (int, error) {
+			fn(each)
+			return 0, nil
+		}}}
+	}
+	one := func(each func(trace.Step)) { each(trace.Step{Kind: trace.Said, Text: "go"}) }
+	ss, unread := LoadSessions([]File{reads(one), reads(func(func(trace.Step)) { panic("odd") }), reads(one)})
+	if len(ss) != 2 || unread != 1 {
+		t.Errorf("%d sessions read and %d unread, want 2 and 1", len(ss), unread)
 	}
 }

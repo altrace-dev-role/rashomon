@@ -19,6 +19,12 @@ m("XRAY-1 a linked worktree's sessions are not the repository's", X + "discover.
 m("XRAY-1 every transcript named by hand is the first agent's", X + "discover.go",
   "func(trace.Step) bool { found = true; return true }) == nil && found {", "func(trace.Step) bool { found = true; return true }) == nil && (found || true) {",
   "TestAFolderOfTranscriptsIsReadByWhatEachHolds")
+m("XRAY-1 a reader's panic is no error of its session", X + "discover.go",
+  "}, func(err error) { errs[i] = err })", "}, func(error) {})",
+  "TestASessionThatBreaksAReaderCostsThatSession")
+m("XRAY-1 a session that did not read is not counted", X + "model.go",
+  "\t\t\tunread++\n", "",
+  "TestASessionThatBreaksAReaderCostsThatSession")
 m("XRAY-1 a resumed session's compactions are counted again", X + "amnesia.go",
   "if !c.At.IsZero() && seen[k] {", "if false && seen[k] {",
   "TestACompactionIsCountedOnce")
