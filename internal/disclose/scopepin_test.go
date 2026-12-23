@@ -83,11 +83,11 @@ var scopeTextPins = map[int]string{
 	20: "2f91efa177a4b17b806b5986c6d8d705500048f5f2e9fdab9ede3bb8f5a7fb03",
 	// 21 names what a learn command reads and keeps: the failures and their
 	// fixes, the lessons, labels with the leakage flag, numbers, mining
-	// marks, the model step's requests and responses, sources and the count
-	// of other hooks; the secret check, the caps and purge; and says the
+	// marks, the brief ranker's weights, the model step's requests and
+	// responses, sources and the count of other hooks; the secret check, the caps and purge; and says the
 	// never-stored paragraph and the short screen's line have that one
 	// exception.
-	21: "d6141c3d669e34578d9daf24ec486e793b9d7b00e09d938e52a00bbae79fa265",
+	21: "0746d3772886b72acad1c67dc6d9f647b06f8d0c8dd0da91e9be2876546807bb",
 }
 
 // scopeTextDigest is the sha256 of every screen paragraph and unit

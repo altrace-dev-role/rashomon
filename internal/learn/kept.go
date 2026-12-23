@@ -20,7 +20,7 @@ import (
 // What learning keeps beside the ledger's files, and its caps: LEARNING.md
 // section 10 is the table, and the consent screen and the inventory name every
 // row of it. DirLearn/<project>/ holds episodes.ndjson, effects.json,
-// marks.json, requests/ and responses/; DirSources/<project>/ holds the
+// marks.json, rank.json, requests/ and responses/; DirSources/<project>/ holds the
 // review, ticket and wiki text a person places there, which the source
 // readers will read and this package never writes.
 const (
@@ -64,6 +64,8 @@ func keptCap(rel string) (limit int64, appended bool, folder string, ok bool) {
 		return CapEffects, false, "", true
 	case dir == "" && name == FileMarks:
 		return CapMarks, false, "", true
+	case dir == "" && name == FileRank:
+		return CapRank, false, "", true
 	case (dir == DirRequests+"/" || dir == DirResponses+"/") && strings.HasSuffix(name, ".json") && idForm(strings.TrimSuffix(name, ".json")):
 		return CapModelStep, false, strings.TrimSuffix(dir, "/"), true
 	}
