@@ -47,6 +47,13 @@ func TestExtract_OneDeclarationPerSymbol(t *testing.T) {
 		"file:a.cpp declares sym:cpp:.:method:a.A.run", "file:a.cpp declares sym:cpp:.:mod:a",
 		"file:a.h declares sym:cpp:.:class:a.A", "file:a.h declares sym:cpp:.:func:a.only", "file:a.h declares sym:cpp:.:mod:a",
 	})
+	inline := extract(t, "cpp", []string{"."}, map[string]string{
+		"c.h":   "int twice(int x) { return 2 * x; }\n",
+		"c.cpp": "#include \"c.h\"\nint twice(int x);\n",
+	})
+	eq(t, "a body in the header", edges(inline, graph.Declares), []string{
+		"file:c.cpp declares sym:cpp:.:mod:c", "file:c.h declares sym:cpp:.:func:c.twice", "file:c.h declares sym:cpp:.:mod:c",
+	})
 	ts := extract(t, "ts", []string{"."}, map[string]string{
 		"b.js": "function f() { db.query('SELECT a FROM carts') }\n", "b.ts": "function f() {}\n", "b.d.ts": "declare function f(): void;\n",
 	})

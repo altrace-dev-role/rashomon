@@ -181,6 +181,7 @@ func TestLexicon_AFileThatDoesNotReadIsTheError(t *testing.T) {
 		"no words":              {part(`["purge"]`, `[]`), "row 2"},
 		"a fourth word":         {part(`["purge"]`, `["a1","b1","c1","d1"]`), "row 2"},
 		"two words as one":      {part(`["purge"]`, `["purge rows"]`), "row 2"},
+		"a word none reads":     {part(`["purge"]`, `["the"]`), "row 2"},
 		"a word in capitals":    {part(`["purge"]`, `["Purge"]`), "row 2"},
 		"no evidence":           {part(`["x sym:a"]`, `[]`), "row 2"},
 		"sure of nothing":       {part(`0.5`, `0`), "row 2"},
