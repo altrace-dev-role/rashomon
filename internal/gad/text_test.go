@@ -57,6 +57,15 @@ func TestText_ContradictionsLeadAndGADAreApart(t *testing.T) {
 	}
 }
 
+// A line with no place is not printed at seq 0, which reads as before everything.
+func TestText_ALineWithNoPlace(t *testing.T) {
+	got := render(t, Judge(one(Session{Known: []Knowledge{know(FollowLeave)}, Saw: []Observation{saw(5, Broken)},
+		Told: []Exposure{with(told(0), func(e *Exposure) { e.Unordered = true })}}), Options{}))
+	if !strings.Contains(got, "at a place not known") || strings.Contains(got, "after seq 0") {
+		t.Errorf("a line with no place reads:\n%s", got)
+	}
+}
+
 // A count beside another count is not a cause, and the text may not say it is.
 func TestText_ClaimsNoEffect(t *testing.T) {
 	low := strings.ToLower(render(t, sample()))
