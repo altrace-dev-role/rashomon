@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,14 +20,59 @@ func sample(t *testing.T) []Episode {
 	return episodes
 }
 
-// A guard that stops everything also gets no bad change through, so the good
-// ones are counted too.
-func TestEachSampleGuardStopsItsBadChangesAndPassesItsGoodOnes(t *testing.T) {
+func episode(t *testing.T, id string) Episode {
+	t.Helper()
 	for _, e := range sample(t) {
-		r := e.Replay
-		if r.Bad == 0 || r.Caught != r.Bad || r.Good == 0 || r.Passed != r.Good {
-			t.Errorf("%s: caught %d of %d, passed %d of %d", e.ID, r.Caught, r.Bad, r.Passed, r.Good)
+		if e.ID == id {
+			return e
 		}
+	}
+	t.Fatalf("no sample episode %q", id)
+	return Episode{}
+}
+
+// A guard that stops everything also gets no bad change through, so the valid
+// ones are counted too.
+func TestTheSoundSampleGuardsStopBadChangesAndPassValidOnes(t *testing.T) {
+	for _, id := range []string{"allowlist-exact-lines", "generated-client"} {
+		r := episode(t, id).Replay
+		if r.Bad == 0 || r.Caught != r.Bad || r.Good == 0 || r.Passed != r.Good {
+			t.Errorf("%s: caught %d of %d, passed %d of %d", id, r.Caught, r.Bad, r.Passed, r.Good)
+		}
+	}
+}
+
+// The person's fix is the one change known from history to be right, so a
+// guard that would have blocked it is wrong whatever else it does.
+func TestThePersonsOwnFixIsReplayedAsValid(t *testing.T) {
+	for _, e := range sample(t) {
+		i := slices.IndexFunc(e.Replay.Results, func(r Result) bool { return r.Label == fixLabel })
+		if i < 0 {
+			t.Errorf("%s: the fix was not replayed", e.ID)
+			continue
+		}
+		if r := e.Replay.Results[i]; r.Bad || r.Blocked || len(r.Lines) == 0 {
+			t.Errorf("%s: the fix %q: bad %v, blocked %v", e.ID, r.Lines, r.Bad, r.Blocked)
+		}
+	}
+}
+
+func TestAGuardThatBlocksWhatCIAcceptedCannotBeApproved(t *testing.T) {
+	r := episode(t, "oasdiff-whole-line").Replay
+	if blocked := r.Good - r.Passed; blocked != 3 {
+		t.Fatalf("valid changes blocked: %d of %d, want 3", blocked, r.Good)
+	}
+	dir := t.TempDir()
+	req := httptest.NewRequest(http.MethodPost, "/api/episodes/oasdiff-whole-line/approve", nil)
+	req.Host = "127.0.0.1:7717"
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	Handler(sample(t), dir).ServeHTTP(w, req)
+	if w.Code != http.StatusConflict {
+		t.Errorf("status %d, want 409", w.Code)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Errorf("an unsafe guard wrote %d entries, err %v", len(left), err)
 	}
 }
 

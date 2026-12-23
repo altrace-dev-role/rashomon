@@ -64,6 +64,7 @@ td.lines{font-family:var(--mono);word-break:break-word}
 .bar p{margin:0;color:var(--mute);font-size:13px}
 .approve{margin-left:auto;font:inherit;font-weight:600;border:0;border-radius:8px;background:var(--ink);color:#fff;padding:9px 18px;cursor:pointer;white-space:nowrap}
 .approve:disabled{background:var(--good);cursor:default}
+.approve.refused:disabled{background:var(--bad)}
 button:focus-visible,summary:focus-visible{outline:2px solid var(--d);outline-offset:2px}
 @media(max-width:860px){.shell,.pair,.gauges{grid-template-columns:1fr}aside{border-right:0}.bar{left:0}}
 @media(prefers-reduced-motion:reduce){.cell{transition:none}}
@@ -130,31 +131,44 @@ function compiled(e) {
     el("div", { class: "path" }, a.path), el("pre", {}, a.body));
 }
 
+// how many valid changes the guard would have stopped: any at all, and it may
+// not block
+const falseBlocks = e => e.replay.good - e.replay.passed;
+const safe = e => e.replay.good > 0 && falseBlocks(e) === 0;
+
 function replay(e) {
-  const r = e.replay, on = approved.has(e.id);
-  const through = on ? r.bad - r.caught : r.bad;
-  const cell = x => {
-    const state = x.bad ? (on && x.blocked ? "stopped" : "through") : (on && x.blocked ? "through" : "ok");
-    const what = !on ? (x.bad ? "breaks the rule, nothing stops it" : "follows the rule") : x.blocked ? "stopped by the guard" : "passes the guard";
+  const r = e.replay, on = approved.has(e.id), wrong = falseBlocks(e);
+  // A refused guard never gets an "after": show what it would do, both ways.
+  const shown = on || !safe(e);
+  const through = shown ? r.bad - r.caught : r.bad;
+  const when = on ? "with the guard" : safe(e) ? "before the guard" : "if the guard were on";
+  const cell = (x, shown) => {
+    const state = x.bad ? (shown && x.blocked ? "stopped" : "through") : (x.blocked ? "through" : "ok");
+    const what = !shown ? "rejected by the check, and nothing stops it earlier" : x.blocked ? "stopped by the guard" : "passes the guard";
     return el("i", { class: "cell " + state, title: x.label + ": " + what, "aria-label": x.label + ": " + what, role: "img" },
-      state === "stopped" ? "×" : state === "through" ? "!" : "✓");
+      state === "stopped" ? "\u00d7" : state === "through" ? "!" : "\u2713");
   };
-  const gauge = (title, n, of, cls, list) => el("div", { class: "card" }, el("div", { class: "label" }, title),
-    el("div", { class: "num " + cls }, String(n), el("small", {}, " of " + of)), el("div", { class: "cells" }, list.map(cell)));
-  return el("section", {}, el("h2", {}, "Replay over " + r.results.length + " recorded changes, " + (on ? "with the guard" : "before the guard")),
+  const gauge = (title, n, of, cls, cells) => el("div", { class: "card" }, el("div", { class: "label" }, title),
+    el("div", { class: "num " + cls }, String(n), el("small", {}, " of " + of)), el("div", { class: "cells" }, cells));
+  return el("section", {}, el("h2", {}, "Replay over " + r.results.length + " recorded changes, " + when),
     el("div", { class: "gauges" },
-      gauge("Changes breaking the rule that get through", through, r.bad, through ? "bad" : "good", r.results.filter(x => x.bad)),
-      gauge("Changes following the rule that still pass", on ? r.passed : r.good, r.good, "good", r.results.filter(x => !x.bad))),
-    el("p", { class: "note" }, "This replays the guard script over recorded changes. It does not re-run the agent, so it says what the guard stops, not what the agent will do next."),
+      gauge("Rejected changes that reach the check", through, r.bad, through ? "bad" : "good",
+        r.results.filter(x => x.bad).map(x => cell(x, shown))),
+      gauge("Valid changes the guard " + (on ? "blocks" : "would block"), wrong, r.good, wrong ? "bad" : "good",
+        r.results.filter(x => !x.bad).map(x => cell(x, true)))),
+    el("p", { class: "note" }, e.verdicts + " The replay runs the guard script, not the agent, so it says what the guard stops and not what the agent will do next."),
     el("details", {}, el("summary", {}, "Every change replayed"), el("table", {}, el("tbody", {}, r.results.map(x =>
-      el("tr", {}, el("td", {}, x.label), el("td", {}, x.blocked ? "stopped" : "passes"), el("td", { class: "lines" }, x.lines.map(l => el("div", {}, l || " ")))))))));
+      el("tr", {}, el("td", {}, x.label), el("td", {}, x.bad ? "rejected" : "accepted"), el("td", {}, x.blocked ? "guard stops" : "guard passes"),
+        el("td", { class: "lines" }, x.lines.map(l => el("div", {}, l || " ")))))))));
 }
 
 function bar(e) {
-  const b = $("approve"), files = approved.get(e.id);
-  b.disabled = !!files;
-  b.textContent = files ? "Approved" : "Approve guard and skill";
-  $("says").textContent = !files ? "Nothing is written until you approve." :
+  const b = $("approve"), files = approved.get(e.id), wrong = falseBlocks(e);
+  b.disabled = !!files || !safe(e);
+  b.classList.toggle("refused", !safe(e));
+  b.textContent = files ? "Approved" : safe(e) ? "Approve guard and skill" : "Not safe to block on";
+  $("says").textContent = !safe(e) ? "This guard blocks " + wrong + " changes the repository's check accepted, so it cannot be approved." :
+    !files ? "Nothing is written until you approve." :
     V.live ? "Wrote " + files.join(", ") : "Preview only: run altrace-studio to write these files.";
   b.onclick = async () => {
     if (!V.live) { approved.set(e.id, []); return draw(); }
@@ -175,7 +189,10 @@ function draw() {
   bar(e);
 }
 
-if (location.hash === "#approved") approved.set(current.id, []);
+// #<episode> opens on that episode; #<episode>/approved shows it approved
+const [want, then] = location.hash.slice(1).split("/");
+current = V.episodes.find(e => e.id === want) || current;
+if (then === "approved" && safe(current)) approved.set(current.id, []);
 draw();
 </script>
 </body>

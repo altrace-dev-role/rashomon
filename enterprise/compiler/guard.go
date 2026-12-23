@@ -38,11 +38,12 @@ const protectedScript = `#!/bin/sh
 # From %s pull request %d, fixed in %s.
 #
 # usage: %s.sh <changed>
-# <changed> holds one changed path a line. Exit 1: a protected one is in it.
+# <changed> holds one changed path a line. Exit 1: a protected one is in it
+# and nothing that generates it is.
 set -eu
 changed=${1:?usage: changed}
 [ -r "$changed" ] || { echo "cannot read $changed" >&2; exit 2; }
-status=0
+%sstatus=0
 while IFS= read -r line || [ -n "$line" ]; do
   case $line in
   %s)
@@ -64,10 +65,22 @@ func patterns(paths []string) string {
 	return strings.Join(out, " | ")
 }
 
+// regenerated is the lines that pass a change which touches a source.
+func regenerated(sources []string) string {
+	if len(sources) == 0 {
+		return ""
+	}
+	match := ""
+	for _, s := range sources {
+		match += " -e " + quote(s)
+	}
+	return "grep -Fxq" + match + ` -- "$changed" && exit 0` + "\n"
+}
+
 // Script is the check itself.
 func Script(r Rule, p Provenance) string {
 	if r.Shape == Protected {
-		return fmt.Sprintf(protectedScript, r.Title, p.Repo, p.PR, p.Commit, r.Slug, patterns(r.Paths))
+		return fmt.Sprintf(protectedScript, r.Title, p.Repo, p.PR, p.Commit, r.Slug, regenerated(r.Sources), patterns(r.Paths))
 	}
 	return fmt.Sprintf(exactScript, r.Title, p.Repo, p.PR, p.Commit, r.Slug)
 }

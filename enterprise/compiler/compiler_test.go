@@ -98,3 +98,33 @@ func TestApproveWritesTheGuardTheSkillAndAnApprovedRow(t *testing.T) {
 		}
 	}
 }
+
+func verdict(t *testing.T, r Rule, changed ...string) bool {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range map[string]string{"g.sh": Script(r, prov()), "changed": strings.Join(changed, "\n") + "\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("sh", "g.sh", "changed")
+	cmd.Dir = dir
+	return cmd.Run() == nil
+}
+
+// A regeneration changes the generated files. A guard on the paths alone would
+// refuse the very fix it was learned from.
+func TestAGeneratedPathMayChangeWithItsSource(t *testing.T) {
+	r := protected("gen/client")
+	r.Sources = []string{"api/openapi.yaml"}
+	if !verdict(t, r, "api/openapi.yaml", "gen/client/a.ts") {
+		t.Error("a regeneration was refused")
+	}
+	if verdict(t, r, "gen/client/a.ts", "api/openapi.yaml.bak") {
+		t.Error("an edit without the source passed")
+	}
+	r.Sources = []string{hostile}
+	if _, err := Compile(r, prov()); !errors.Is(err, ErrRule) {
+		t.Errorf("a hostile source compiled, err %v", err)
+	}
+}

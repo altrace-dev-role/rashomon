@@ -32,6 +32,9 @@ type Rule struct {
 	File    string   `json:"file,omitempty"`
 	Command []string `json:"command,omitempty"`
 	Paths   []string `json:"paths,omitempty"`
+	// Sources are what generates the protected paths: a change to one of them
+	// is how those paths are meant to change.
+	Sources []string `json:"sources,omitempty"`
 }
 
 // Provenance is where the rule came from.
@@ -95,7 +98,7 @@ func (r Rule) Check(p Provenance) error {
 		if len(r.Paths) == 0 {
 			return refuse("a protected rule names its paths")
 		}
-		for _, path := range r.Paths {
+		for _, path := range slices.Concat(r.Paths, r.Sources) {
 			if err := checkPath(path); err != nil {
 				return err
 			}

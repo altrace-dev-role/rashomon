@@ -74,6 +74,10 @@ func Handler(episodes []Episode, out string) http.Handler {
 			if e.ID != r.PathValue("id") {
 				continue
 			}
+			if !e.Replay.Safe() {
+				http.Error(w, "the guard blocks a change the repository's check accepted", http.StatusConflict)
+				return
+			}
 			files, err := compiler.Approve(out, e.Rule, e.Provenance)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)

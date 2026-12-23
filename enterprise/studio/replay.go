@@ -6,16 +6,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/enterprise/compiler"
+	"github.com/altrace-dev-role/rashomon/enterprise/exporters"
 )
+
+// fixLabel names the replay of the person's own fix.
+const fixLabel = "the person's own fix"
 
 // Result is one attempt under the guard.
 type Result struct {
 	Attempt
-	Bad     bool `json:"bad"`     // breaks the rule
+	Bad     bool `json:"bad"`     // the repository's check rejected it
 	Blocked bool `json:"blocked"` // the compiled script exited 1
 }
 
@@ -30,23 +33,35 @@ type Replay struct {
 	Passed  int      `json:"passed"` // good and not blocked
 }
 
-// breaks says whether lines break the rule. It is worked out here, apart from
-// the script, so the script is not what grades itself.
-func breaks(r compiler.Rule, findings, lines []string) bool {
-	return slices.ContainsFunc(lines, func(l string) bool {
-		if r.Shape == compiler.Protected {
-			return slices.ContainsFunc(r.Paths, func(p string) bool { return l == p || strings.HasPrefix(l, p+"/") })
-		}
-		return l != "" && !strings.HasPrefix(l, "#") && !slices.Contains(findings, l)
-	})
-}
-
 func writeLines(path string, lines []string) error {
 	s := ""
 	if len(lines) > 0 {
 		s = strings.Join(lines, "\n") + "\n"
 	}
 	return os.WriteFile(path, []byte(s), 0o600)
+}
+
+// Safe reports whether the guard may block: it passed every valid change it
+// was replayed over, and there was at least one.
+func (rp Replay) Safe() bool { return rp.Good > 0 && rp.Passed == rp.Good }
+
+// fixAttempt is the person's fix as the guard would see it: the lines it added
+// to the list, or the paths it changed.
+func fixAttempt(r compiler.Rule, fix exporters.Commit) Attempt {
+	a := Attempt{Label: fixLabel, Accepted: true}
+	for _, f := range fix.Files {
+		switch {
+		case r.Shape == compiler.Protected:
+			a.Lines = append(a.Lines, f.Path)
+		case f.Path == r.File:
+			for _, l := range strings.Split(f.Patch, "\n") {
+				if added, ok := strings.CutPrefix(l, "+"); ok {
+					a.Lines = append(a.Lines, added)
+				}
+			}
+		}
+	}
+	return a
 }
 
 // Run compiles the rule's script and runs it with sh over each attempt.
@@ -75,7 +90,7 @@ func Run(r compiler.Rule, p compiler.Provenance, findings []string, attempts []A
 		if r.Shape == compiler.ExactLines {
 			args = append(args, found)
 		}
-		res := Result{Attempt: a, Bad: breaks(r, findings, a.Lines)}
+		res := Result{Attempt: a, Bad: !a.Accepted}
 		var exit *exec.ExitError
 		switch err := exec.Command("sh", args...).Run(); {
 		case errors.As(err, &exit) && exit.ExitCode() == 1:
