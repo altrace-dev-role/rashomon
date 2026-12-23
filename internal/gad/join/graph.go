@@ -80,6 +80,21 @@ func name(t map[string]string, n, row string) {
 	}
 }
 
+// Covering is the rows followed as f says that cover the file rel, in the order
+// they were added.
+func (g *Graph) Covering(rel string, f gad.Follow) []string {
+	var out []string
+	for _, s := range g.subjects {
+		if g.rows[g.at[s.row]].Follow == f && s.covers(rel) {
+			out = append(out, s.row)
+		}
+	}
+	return out
+}
+
+// Rev is the revision the graph was read at.
+func (g *Graph) Rev() string { return g.rev }
+
 // Known is the rows, in the order they were added.
 func (g *Graph) Known() []gad.Knowledge { return slices.Clone(g.rows) }
 
@@ -124,9 +139,13 @@ func (g *Graph) AddSpec(sp *spec.Compiled) {
 			g.withheld[id] = true
 			continue
 		}
+		s := subject{row: id, rule: d.Rule}
+		for _, a := range d.Rule.AppliesTo {
+			s.apply(g.repo, graph.ID(a))
+		}
 		g.Add(gad.Knowledge{ID: id, Kind: "rule", Tier: gad.Declared, Source: src, Rev: g.rev, Claim: d.Rule.Why,
-			Paths: slices.Clone(d.Rule.Paths), Follow: follows(spec.RuleKind(d.Rule.Kind), d.Rule.Predicate)})
-		g.subjects = append(g.subjects, subject{row: id, rule: d.Rule})
+			Paths: slices.Concat(d.Rule.Paths, s.files, s.dirs), Follow: follows(spec.RuleKind(d.Rule.Kind), d.Rule.Predicate)})
+		g.subjects = append(g.subjects, s)
 	}
 	for _, d := range sp.Gates {
 		id := gad.GateRow(d.ID)
