@@ -72,8 +72,14 @@ func TestImpact_OverWhatTheWiredReadersWrite(t *testing.T) {
 	edited := graph.RevOverlay("c1", 1)
 	r.Store.ApplyOverlay("file:app/app.go", src, recs, edited, gopg.Resolver{}.OverlayCarried())
 	b := impactOf(t, r.Store, r.Header, edited, "shape.Sum", uses)
-	if b.FanIn != (figure.Figure{}) || len(b.Direct) != 1 || !b.Direct[0].Stale || len(b.Gaps) != 1 || b.Gaps[0].Why != engine.Edited {
+	if b.FanIn != (figure.Figure{}) || len(b.Direct) != 1 || !b.Direct[0].Stale ||
+		len(b.Gaps) != 2 || b.Gaps[0].Pred != graph.Calls || b.Gaps[1].Pred != graph.MayCall || b.Gaps[0].Why != engine.Edited || b.Gaps[1].Why != engine.Edited {
 		t.Errorf("with the caller's file edited: FanIn %+v Direct %+v Gaps %+v", b.FanIn, b.Direct, b.Gaps)
+	}
+	// Sum is in a file no edit touched: its one proven call stands, and
+	// what it may call rests on every Go file (PF-PL6).
+	if want := (figure.Figure{Proven: 1, ProvenKnown: true}); b.FanOut != want {
+		t.Errorf("with another file edited: FanOut %+v, want %+v", b.FanOut, want)
 	}
 }
 
@@ -88,6 +94,9 @@ func TestImpact_EveryReaderStatesItsUses(t *testing.T) {
 	stated := map[string]bool{}
 	for _, u := range Wire().Uses() {
 		stated[u.Extractor] = true
+		if u.Carried.Has(graph.MayCall) && !u.Whole.Has(graph.MayCall) {
+			t.Errorf("%q writes possible calls and does not say they rest on every file", u.Extractor)
+		}
 	}
 	seen := map[string]bool{}
 	for _, n := range r.Store.Nodes(graph.RevCommit("c1")) {

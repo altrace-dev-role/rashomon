@@ -14,13 +14,16 @@ import (
 // The readers of these tests, by what each states of its records: "types"
 // reads and proves every use and the contracts, "calls" proves calls and
 // reads nothing else, "loose" reads calls it cannot prove and reads them
-// again in an edited file, "names" reads contracts and no call. "mute"
-// states nothing.
+// again in an edited file, "again" is "calls" with that, "names" reads
+// contracts and no call. "mute" states nothing. A possible call rests on
+// every file of the language.
 func impactUses() []lang.Uses {
 	joints := graph.Carried{graph.Exposes, graph.Consumes, graph.Publishes, graph.Subscribes, graph.Reads, graph.Writes}
+	whole := graph.Carried{graph.MayCall}
 	return []lang.Uses{
-		{Extractor: "types", Proves: true, Carried: append(graph.Carried{graph.Calls, graph.MayCall, graph.References}, joints...)},
-		{Extractor: "calls", Proves: true, Carried: graph.Carried{graph.Calls, graph.MayCall}},
+		{Extractor: "types", Proves: true, Whole: whole, Carried: append(graph.Carried{graph.Calls, graph.MayCall, graph.References}, joints...)},
+		{Extractor: "calls", Proves: true, Whole: whole, Carried: graph.Carried{graph.Calls, graph.MayCall}},
+		{Extractor: "again", Proves: true, Whole: whole, Carried: graph.Carried{graph.Calls, graph.MayCall}, Edited: graph.Carried{graph.Calls}},
 		{Extractor: "loose", Carried: graph.Carried{graph.Calls}, Edited: graph.Carried{graph.Calls}},
 		{Extractor: "names", Carried: joints},
 	}
@@ -102,6 +105,20 @@ func wantFigure(t *testing.T, what string, got, want figure.Figure) {
 	}
 }
 
+// wantTwoGaps checks that gaps is files for one cause twice: once for the
+// calls, which are read a file at a time, and once for the possible ones,
+// which rest on every file (PF-PL6).
+func wantTwoGaps(t *testing.T, gaps []Gap, why Cause, files int) {
+	t.Helper()
+	ok := len(gaps) == 2 && gaps[0].Pred == graph.Calls && gaps[1].Pred == graph.MayCall
+	for _, g := range gaps {
+		ok = ok && g.Why == why && g.Files == files
+	}
+	if !ok {
+		t.Errorf("Gaps = %+v, want the calls and the possible calls of %d, %q", gaps, files, why)
+	}
+}
+
 func directIDs(b Blast) []graph.ID {
 	var out []graph.ID
 	for _, d := range b.Direct {
@@ -179,8 +196,10 @@ func TestImpact_AZeroIsKnownOnlyWhereEveryFileWasRead(t *testing.T) {
 			wantFigure(t, "Reach of it", zero.Reach, c.zero)
 			wantFigure(t, "FanIn of one with a caller", found.FanIn, c.found)
 			wantFigure(t, "Reach of it", found.Reach, c.found)
-			if c.why == "" && len(zero.Gaps) != 0 || c.why != "" && (len(zero.Gaps) != 1 || zero.Gaps[0].Why != c.why || zero.Gaps[0].Files != 1) {
-				t.Errorf("Gaps = %+v, want %q", zero.Gaps, c.why)
+			if c.why != "" {
+				wantTwoGaps(t, zero.Gaps, c.why, 1)
+			} else if len(zero.Gaps) != 0 {
+				t.Errorf("Gaps = %+v, want none", zero.Gaps)
 			}
 		})
 	}
@@ -202,21 +221,24 @@ func TestImpact_ARefusedFileIsOneGap(t *testing.T) {
 	}
 }
 
+// edit reads the file at path again, after an edit that leaves what it
+// declares, by an extractor that carries carried, with recs beside that.
+func (b *impactGraph) edit(path, extractor string, carried graph.Carried, recs ...graph.Record) {
+	b.rev = graph.RevOverlay("c1", 1)
+	file := graph.FileID(path)
+	recs = append(recs, graph.Record{Node: &graph.Node{ID: file, Kind: "file", Conf: 0.8, Tier: graph.Algorithmic, Prov: graph.Prov{Extractor: extractor}}})
+	for _, e := range b.s.Out(file, graph.RevCommit("c1"), graph.Declares) {
+		n, _ := b.s.Node(e.Dst, graph.RevCommit("c1"))
+		recs = append(recs, graph.Record{Node: &n}, graph.Record{Edge: &e})
+	}
+	b.s.ApplyOverlay(file, []byte("edited"), recs, b.rev, carried)
+}
+
 // TestImpact_AnEditedFile: a call the index read in a file edited since may
 // be gone, so its caller is listed and not counted, and the count is at
 // least what the other files hold. A reader that reads calls again in the
 // edited file leaves nothing unread.
 func TestImpact_AnEditedFile(t *testing.T) {
-	edit := func(b *impactGraph, path, extractor string, carried graph.Carried, recs ...graph.Record) {
-		b.rev = graph.RevOverlay("c1", 1)
-		file := graph.FileID(path)
-		recs = append(recs, graph.Record{Node: &graph.Node{ID: file, Kind: "file", Conf: 0.8, Tier: graph.Algorithmic, Prov: graph.Prov{Extractor: extractor}}})
-		for _, e := range b.s.Out(file, graph.RevCommit("c1"), graph.Declares) {
-			n, _ := b.s.Node(e.Dst, graph.RevCommit("c1"))
-			recs = append(recs, graph.Record{Node: &n}, graph.Record{Edge: &e})
-		}
-		b.s.ApplyOverlay(file, []byte("edited"), recs, b.rev, carried)
-	}
 	t.Run("the calls are not read again", func(t *testing.T) {
 		b := newImpactGraph(t)
 		f := b.file("app/core/f.x", "calls", "f", "g")
@@ -225,17 +247,20 @@ func TestImpact_AnEditedFile(t *testing.T) {
 		b.edge(a, graph.Calls, f, graph.Proven)
 		b.edge(other, graph.Calls, f, graph.Proven)
 		b.edge(a, graph.Calls, graph.SymID("x", "app/core", "func", "g"), graph.Proven)
-		edit(b, "app/core/a.x", "calls", graph.Carried{graph.Declares})
+		b.edit("app/core/a.x", "calls", graph.Carried{graph.Declares})
 		got, only := b.impact("f"), b.impact("g")
 		wantFigure(t, "FanIn with a caller elsewhere", got.FanIn, atLeast(1, 1))
 		wantFigure(t, "FanIn with its one caller edited", only.FanIn, figure.Figure{})
 		wantFigure(t, "FanOut of a function in the edited file", b.impact("a").FanOut, figure.Figure{})
-		wantFigure(t, "FanOut of one in another", b.impact("other").FanOut, exact(1, 1))
+		// Its proven calls stand. What it may call does not: the edited
+		// file can hold a type that adds to it.
+		wantFigure(t, "FanOut of one in another", b.impact("other").FanOut, figure.Figure{Proven: 1, ProvenKnown: true})
 		if len(only.Direct) != 1 || only.Direct[0].ID != a || !only.Direct[0].Stale {
 			t.Errorf("Direct = %+v, want the edited caller, stale", only.Direct)
 		}
-		if len(only.Gaps) != 1 || only.Gaps[0].Why != Edited || !slices.Equal(only.Gaps[0].Named, []string{"app/core/a.x"}) {
-			t.Errorf("Gaps = %+v", only.Gaps)
+		wantTwoGaps(t, only.Gaps, Edited, 1)
+		if !slices.Equal(only.Gaps[0].Named, []string{"app/core/a.x"}) {
+			t.Errorf("Gaps = %+v, want a.x named", only.Gaps)
 		}
 	})
 	t.Run("the calls are read again", func(t *testing.T) {
@@ -246,11 +271,73 @@ func TestImpact_AnEditedFile(t *testing.T) {
 		b.edge(a, graph.Calls, f, graph.Algorithmic)
 		// The index refused the file, and the edit reads it.
 		b.h.Refused, b.h.RefusedFiles = 1, []graph.Refusal{{Path: "app/core/a.x", Reason: "no"}}
-		edit(b, "app/core/a.x", "loose", graph.Carried{graph.Declares, graph.Calls},
+		b.edit("app/core/a.x", "loose", graph.Carried{graph.Declares, graph.Calls},
 			graph.Record{Edge: &graph.Edge{Src: a, Pred: graph.Calls, Dst: g, Tier: graph.Algorithmic, Conf: 0.7}})
 		wantFigure(t, "FanIn of the function the edit calls", b.impact("g").FanIn, figure.Figure{Inclusive: 1, InclusiveKnown: true})
 		wantFigure(t, "FanIn of the one it no longer calls", b.impact("f").FanIn, figure.Figure{InclusiveKnown: true})
 	})
+}
+
+// TestImpact_APossibleCallRestsOnEveryFile (PF-PL6): a proven call stands
+// while the file it is in does, and a possible one while every file of the
+// language does. With one file of it changed, or never read, a count that
+// takes in the possible calls is unknown where the proven one is whole; a
+// possible call read before an edit is listed and not counted. Another
+// language's edit changes neither.
+func TestImpact_APossibleCallRestsOnEveryFile(t *testing.T) {
+	provenOnly := figure.Figure{Proven: 1, ProvenKnown: true}
+	for _, c := range []struct {
+		name, reader string
+		change       func(b *impactGraph)
+		// The figures of a, which calls f and may call m, and of those two.
+		out, called, possible figure.Figure
+		stale                 bool
+		why                   Cause
+	}{
+		{"nothing changed", "calls", func(*impactGraph) {}, exact(1, 2), exact(1, 1), exact(0, 1), false, ""},
+		{"another file edited", "calls", func(b *impactGraph) { b.edit("app/core/z.x", "calls", graph.Carried{graph.Declares}) },
+			provenOnly, atLeast(1, 1), figure.Figure{}, true, Edited},
+		{"another file edited and its calls read again", "again", func(b *impactGraph) { b.edit("app/core/z.x", "again", graph.Carried{graph.Declares, graph.Calls}) },
+			provenOnly, provenOnly, figure.Figure{ProvenKnown: true}, true, Edited},
+		{"another file refused", "calls", func(b *impactGraph) {
+			b.h.Refused, b.h.RefusedFiles = 1, []graph.Refusal{{Path: "app/core/z.x", Reason: "no"}}
+		}, provenOnly, atLeast(1, 1), figure.Figure{Inclusive: 1, InclusiveKnown: true, Truncated: true}, false, Refused},
+		{"a file of another language edited", "calls", func(b *impactGraph) { b.edit("web/z.y", "calls", graph.Carried{graph.Declares}) },
+			exact(1, 2), exact(1, 1), exact(0, 1), false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newImpactGraph(t)
+			f, m := b.file("app/core/f.x", c.reader, "f"), b.file("app/core/m.x", c.reader, "m")
+			a := b.file("app/core/a.x", c.reader, "a")
+			b.file("app/core/z.x", c.reader, "z")
+			b.file("web/z.y", c.reader)
+			b.sym("web/z.y", "y", "func", "z")
+			b.edge(a, graph.Calls, f, graph.Proven)
+			b.edge(a, graph.MayCall, m, graph.Algorithmic)
+			c.change(b)
+			from, called, possible := b.impact("a"), b.impact("f"), b.impact("m")
+			wantFigure(t, "FanOut of the caller", from.FanOut, c.out)
+			wantFigure(t, "FanIn of what it calls", called.FanIn, c.called)
+			wantFigure(t, "FanIn of what it may call", possible.FanIn, c.possible)
+			wantFigure(t, "Reach of what it calls", called.Reach, c.called)
+			wantFigure(t, "Reach of what it may call", possible.Reach, c.possible)
+			if len(called.Direct) != 1 || called.Direct[0].Stale {
+				t.Errorf("the caller of what it calls = %+v, want it counted", called.Direct)
+			}
+			if len(possible.Direct) != 1 || possible.Direct[0].ID != a || possible.Direct[0].Stale != c.stale {
+				t.Errorf("the caller of what it may call = %+v, want stale %v", possible.Direct, c.stale)
+			}
+			var named []Gap
+			for _, g := range from.Gaps {
+				if g.Pred == graph.MayCall {
+					named = append(named, g)
+				}
+			}
+			if c.why == "" && len(named) != 0 || c.why != "" && (len(named) != 1 || named[0].Why != c.why || !slices.Equal(named[0].Named, []string{"app/core/z.x"})) {
+				t.Errorf("Gaps of the possible calls = %+v, want z.x, %q", from.Gaps, c.why)
+			}
+		})
+	}
 }
 
 // TestImpact_AReaderThatProvesNothing: its proven count is unknown, never a

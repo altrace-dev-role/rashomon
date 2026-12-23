@@ -66,11 +66,12 @@ func (Resolver) Producer() string { return provExtractor + "/" + provVersion }
 
 // Uses is treesit's, for a file no index describes as it stands, and for
 // one an index does, what treesit says of it and every use of a symbol the
-// index binds: calls, proven, the calls a dispatch may make, and references.
+// index binds: calls, proven, the calls a dispatch may make, which rest on
+// every implementer the index names, and references.
 func (r Resolver) Uses() []lang.Uses {
 	out := r.Resolver.Uses()
 	bound := graph.Carried{graph.Calls, graph.MayCall, graph.References}
-	return append(out, lang.Uses{Extractor: provExtractor, Carried: append(bound, out[0].Carried...), Proves: true})
+	return append(out, lang.Uses{Extractor: provExtractor, Carried: append(bound, out[0].Carried...), Whole: graph.Carried{graph.MayCall}, Proves: true})
 }
 
 // Extract is treesit's records of files, each one an index confirms made

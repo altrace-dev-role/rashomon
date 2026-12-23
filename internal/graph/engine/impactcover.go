@@ -54,6 +54,7 @@ type coverage struct {
 type coveredFile struct {
 	path    string
 	carried graph.Carried
+	whole   graph.Carried
 	proves  bool
 	edited  bool
 	refused bool
@@ -92,7 +93,7 @@ func coverOf(g *graph.Store, h graph.Header, rev graph.Rev, uses []lang.Uses) co
 			continue
 		}
 		u := stated[n.Prov.Extractor]
-		f := coveredFile{path: p, carried: u.Carried, proves: u.Proves, refused: refused[p]}
+		f := coveredFile{path: p, carried: u.Carried, whole: u.Whole, proves: u.Proves, refused: refused[p]}
 		if n.Rev.Kind == graph.RevKindOverlay {
 			f.carried, f.edited, f.refused = u.Edited, true, false
 		}
@@ -160,6 +161,18 @@ func (c coverage) gaps(n need) ([]Gap, bool) {
 		out = append(out, Gap{Why: Unread})
 	}
 	return out, proves
+}
+
+// whole is the gaps of n where a reader of its language says that a use of
+// its kind rests on every file of the language, and none where none does.
+func (c coverage) whole(n need) []Gap {
+	for _, f := range c.files {
+		if f.whole.Has(n.pred) && c.ends[n.lang][path.Ext(f.path)] {
+			gaps, _ := c.gaps(n)
+			return gaps
+		}
+	}
+	return nil
 }
 
 // NameRefused is Impact's answer to a name that is not one node's

@@ -173,6 +173,11 @@ func TestUses_ACountOverAnIndex(t *testing.T) {
 	if b.FanIn.Inclusive != 4 || !b.FanIn.Truncated || len(b.Gaps) != 1 || b.Gaps[0].Why != engine.Refused || b.Gaps[0].Files != 1 {
 		t.Errorf("one file changed: FanIn %+v Gaps %+v, want at least 4 and the one file refused", b.FanIn, b.Gaps)
 	}
+	for _, u := range (Resolver{}).Uses() {
+		if u.Carried.Has(graph.MayCall) != u.Whole.Has(graph.MayCall) {
+			t.Errorf("%q: possible calls rest on every implementer the index names, and Uses says otherwise", u.Extractor)
+		}
+	}
 }
 
 // TestExtract_ContentTheIndexKept: where the index holds the file's text,
