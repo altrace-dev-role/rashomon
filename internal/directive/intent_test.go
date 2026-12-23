@@ -208,4 +208,20 @@ func TestROOT1_TheBriefingSaysTheIntentLastAndNeverDropsIt(t *testing.T) {
 			t.Errorf("%s: a briefing %q", name, f.Message.Text())
 		}
 	}
+
+	// intentBefore itself: what it hands on holds no intent, the one stated
+	// after the compaction included, and a directive is held back as the
+	// intent's own words only on the intent's line.
+	keep := Directive{Kind: KindDirective, Said: "keep the split", Line: 4}
+	in, rest := intentBefore([]Directive{{Kind: KindIntent, Said: rootAsk, Line: 150}, keep}, b.Line)
+	if in.Said != "" || !slices.Equal(rest, []Directive{keep}) {
+		t.Errorf("an intent after the compaction: intent %+v, rest %+v; want none and %+v alone", in, rest, keep)
+	}
+	later := Directive{Kind: KindDirective, Said: "always run vet before merges", Line: 7}
+	in, rest = intentBefore([]Directive{
+		{Kind: KindIntent, Said: "always run vet before merges. Fix the login test.", Line: 1}, later,
+	}, b.Line)
+	if in.Line != 1 || !slices.Equal(rest, []Directive{later}) {
+		t.Errorf("the intent's words typed again on a later line: intent %+v, rest %+v; want line 1 and %+v kept", in, rest, later)
+	}
 }

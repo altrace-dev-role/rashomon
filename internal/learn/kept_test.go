@@ -152,6 +152,9 @@ func TestKept_AppendRowChecksARowsValuesOneByOne(t *testing.T) {
 	// What is no JSON has no values to read, and is checked as before.
 	refused("a line that is no JSON", append(append([]byte{}, clean...), " and more"...))
 	refused("a second value after the first", append(append([]byte{}, clean...), clean...))
+	// The row twice over is refused for its second id too. A second value no
+	// word of which reads as a secret is refused for being a second value.
+	refused("a second value with no word of a secret", append(append([]byte{}, clean...), `{"a":"b"}`...))
 	refused("a line cut short", clean[:len(clean)-1])
 }
 
