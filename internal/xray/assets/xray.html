@@ -106,7 +106,7 @@ function hero() {
     sub = plural(a.rules, "rule") + " across " + plural(a.compactions, "compaction") + ".";
   } else {
     const m = M.mistakes, n = m.retries + m.failures + m.regressions + m.reverts;
-    h = n ? "Your agent repeated a mistake " + plural(n, "time") + "." : "Nothing here repeated a mistake.";
+    h = n ? n + " of your agent's failures happened more than once." : "No failure here happened more than once.";
     const why = [];
     if (a.noRules) why.push(plural(a.noRules, "compacted session") + " held no rule typed by you (relayed orders from other agents are not counted as yours)");
     if (a.unmeasured) why.push(plural(a.unmeasured, "compacted session") + " predate the marks that say which lines you typed");

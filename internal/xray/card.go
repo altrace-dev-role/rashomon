@@ -48,7 +48,7 @@ func (c Card) headline() (string, string) {
 		return "0%", "of the time, a compaction summary left my rule out"
 	}
 	n := c.Retries + c.Failures + c.Regressions + c.Reverts
-	return strconv.Itoa(n), "times my coding agent repeated a mistake"
+	return strconv.Itoa(n), "of my coding agent's failures happened more than once"
 }
 
 // tiles is up to four counts beside the headline: those that happened, in
