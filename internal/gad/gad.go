@@ -223,8 +223,8 @@ type Observation struct {
 	Verdict   Verdict `json:"verdict"`
 	Seq       int64   `json:"seq"`
 	// Since is the seq after which it happened when Seq is only the latest it
-	// can have: 0 when it happened at Seq. A line given between the two is not
-	// known to have come first.
+	// can have: 0 when it happened at Seq. A line given at Since or later came
+	// after that event too, so it is not known to have come first.
 	Since   int64  `json:"since,omitempty"`
 	Rev     string `json:"rev,omitempty"`
 	Subject string `json:"subject,omitempty"`
