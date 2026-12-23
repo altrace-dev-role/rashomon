@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/events"
-	"github.com/altrace-dev-role/rashomon/internal/gad/payload"
+	"github.com/altrace-dev-role/rashomon/internal/events/payload"
 	"github.com/altrace-dev-role/rashomon/internal/install"
 )
 

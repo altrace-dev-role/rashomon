@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/gad/hookset"
 	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-dev-role/rashomon/internal/install/hookset"
 )
 
 // owner is the key our hooks sit under. The agent's file has a key per tool, each

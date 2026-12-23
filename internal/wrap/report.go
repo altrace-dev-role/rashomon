@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/events"
+	"github.com/altrace-dev-role/rashomon/internal/events/payload"
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/gad/join"
-	"github.com/altrace-dev-role/rashomon/internal/gad/payload"
 )
 
 // Moment is one reading of the project, by what names it.
