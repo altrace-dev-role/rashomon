@@ -168,7 +168,7 @@ func writeLabels(t *testing.T, l *Ledger, id string, confirmed, refuted int) {
 	}
 	l.tallies = tallies(b)
 	l.retier()
-	if err := l.Save(); err != nil {
+	if err := l.write(); err != nil { // the writer's own save: Save refuses rows it did not append
 		t.Fatal(err)
 	}
 }

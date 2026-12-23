@@ -106,7 +106,7 @@ m("RP-2 a cut baseline walk prints the plain line", "internal/report/text_knowle
 
 # A read-only ledger cannot save (RP2zk; review of PR 171).
 m("RP-2 OpenReadOnly's ledger is not marked read-only", L, "tallies: map[string]Tally{}, readOnly: !write}", "tallies: map[string]Tally{}, readOnly: false}", "TestRP2zk_")
-m("RP-2 Save ignores the read-only flag", L, "\tif l.readOnly {\n\t\treturn ErrReadOnly\n\t}\n\tactive, err := l.activeBytes()", "\tactive, err := l.activeBytes()", "TestRP2zk_")
+m("RP-2 Save ignores the read-only flag", L, "\tif l.readOnly {\n\t\treturn ErrReadOnly\n\t}\n\tfiles, sum, err := l.readState()", "\tfiles, sum, err := l.readState()", "TestRP2zk_")
 m("RP-2 AppendLabel ignores the read-only flag", L,
   "\t// then refuse, and the next Open would quarantine every lesson.\n\tif l.readOnly {\n\t\treturn ErrReadOnly\n\t}\n",
   "\t// then refuse, and the next Open would quarantine every lesson.\n", "TestRP2zk_AReadOnlyLedgerCannotAppendALabel")
