@@ -56,6 +56,12 @@ m("GAD-1 a knowledge row nobody approved is ground truth", GAD + "join/graph.go"
 m("GAD-1 a name two rows share is the first one's", GAD + "join/graph.go",
   "\t\trow = \"\"\n", "\t\trow = have\n",
   "TestGraph_ANameTwoRowsShareIsNeither")
+m("GAD-1 a compaction reported three times is lost to twice", GAD + "join/stream.go",
+  "e.Form == events.Clear || payload.Counts(e) {", "e.Form == events.Clear || e.Form == events.Compact && b.Phase != payload.PhaseBefore {",
+  "TestStream_OneCompactionIsOneLoss")
+m("GAD-1 every report of a compaction counts", "internal/events/payload/payload.go",
+  "return err == nil && b.Phase == PhaseOnce", "return err == nil || b.Phase == PhaseOnce",
+  "TestPayload_CountsACompactionOnce")
 HOOKSET = "internal/install/hookset/"
 m("GAD-1 a removal takes another install's hooks", HOOKSET + "hookset.go",
   "if s.Owner(e, event) != spec.InstallID || spec.InstallID == \"\" {", "if s.Owner(e, event) == \"\" {",

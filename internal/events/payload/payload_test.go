@@ -134,3 +134,31 @@ func TestPayload_EventName(t *testing.T) {
 		t.Errorf("a B payload on the A command = %v, want ErrHook", err)
 	}
 }
+
+// TestPayload_CountsACompactionOnce: of the reports an agent makes of one
+// compaction, the one with no phase counts. Another boundary is no compaction,
+// and an event whose body does not read is not known to be one.
+func TestPayload_CountsACompactionOnce(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		kind    events.Kind
+		form    string
+		payload string
+		want    bool
+	}{
+		{"the one report an agent makes", events.Boundary, events.Compact, "", true},
+		{"a report with words and no phase", events.Boundary, events.Compact, `{"reason":"auto"}`, true},
+		{"about to run", events.Boundary, events.Compact, `{"phase":"before"}`, false},
+		{"ran, and told again after", events.Boundary, events.Compact, `{"phase":"after"}`, false},
+		{"a phase nobody defined", events.Boundary, events.Compact, `{"phase":"during"}`, false},
+		{"a body that does not read", events.Boundary, events.Compact, `[`, false},
+		{"a clear", events.Boundary, events.Clear, "", false},
+		{"a resume", events.Boundary, events.Resume, "", false},
+		{"a stop", events.Stop, "", "", false},
+		{"no boundary at all", events.ActLanded, events.Compact, "", false},
+	} {
+		if got := Counts(events.Event{Kind: c.kind, Form: c.form, Payload: []byte(c.payload)}); got != c.want {
+			t.Errorf("%s: Counts = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

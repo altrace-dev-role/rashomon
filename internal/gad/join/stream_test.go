@@ -8,6 +8,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/events/payload"
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/hookio/codex"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
@@ -84,9 +85,8 @@ func TestStream_LossesAsksAndTimes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A compaction about to run may still not run; its two later reports are
-	// one loss each, and a second at the same place loses nothing more.
-	want := []gad.Loss{{Seq: 3, Form: events.Compact}, {Seq: 4, Form: events.Compact, Actor: "sub1"}, {Seq: 5, Form: events.Clear}}
+	// A compaction is lost to once, at the one report of it that counts.
+	want := []gad.Loss{{Seq: 4, Form: events.Compact, Actor: "sub1"}, {Seq: 5, Form: events.Clear}}
 	if !reflect.DeepEqual(got.Losses, want) || !reflect.DeepEqual(got.Asks, []int64{7}) {
 		t.Errorf("losses %+v, asks %v", got.Losses, got.Asks)
 	}
@@ -97,5 +97,31 @@ func TestStream_LossesAsksAndTimes(t *testing.T) {
 	}
 	if _, err := pathed().Stream([]events.Event{{Kind: events.Stop, Payload: []byte(`[`)}}, "/r"); err == nil {
 		t.Error("a payload that is no body gave no error")
+	}
+}
+
+// TestStream_OneCompactionIsOneLoss: an agent that reports a compaction three
+// times and one that reports it once have each lost what they were told once,
+// at the report after which the agent goes on.
+func TestStream_OneCompactionIsOneLoss(t *testing.T) {
+	const from = `{"session_id":"s1","cwd":"/r",`
+	var three []events.Event
+	for i, h := range [][2]string{{"PreCompact", `"trigger":"auto"}`}, {"PostCompact", `"trigger":"auto"}`}, {"SessionStart", `"source":"compact"}`}} {
+		e, ok, err := codex.Decode(h[0], []byte(from+h[1]))
+		if err != nil || !ok || e.Kind != events.Boundary || e.Form != events.Compact {
+			t.Fatalf("%s = %+v, %v, %v; want a compact boundary", h[0], e, ok, err)
+		}
+		e.Seq = int64(i + 1)
+		three = append(three, e)
+	}
+	once := []events.Event{ev(t, 3, events.Boundary, events.Compact, payload.Body{Cwd: "/r"})}
+	for name, evs := range map[string][]events.Event{"three reports": three, "one report": once} {
+		got, err := pathed().Stream(evs, "/r")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []gad.Loss{{Seq: 3, Form: events.Compact}}; !reflect.DeepEqual(got.Losses, want) {
+			t.Errorf("%s: losses %+v, want %+v", name, got.Losses, want)
+		}
 	}
 }
