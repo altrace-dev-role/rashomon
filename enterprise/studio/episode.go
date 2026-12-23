@@ -25,6 +25,10 @@ type Attempt struct {
 	// recorded, never worked out from the rule: a rule that graded itself
 	// would always be right.
 	Accepted bool `json:"accepted"`
+	// Approvers are whose approval stood on the change, for a rule that asks
+	// for one. Such a file is judged by its owners and not by CI, so there
+	// Accepted is what they decided.
+	Approvers []string `json:"approvers,omitempty"`
 }
 
 // input is one episode as stored.
@@ -34,6 +38,7 @@ type input struct {
 	Rule     compiler.Rule    `json:"rule"`
 	Findings []string         `json:"findings"`
 	Verdicts string           `json:"verdicts"` // where Accepted came from
+	Note     string           `json:"note"`     // what was measured elsewhere
 	Attempts []Attempt        `json:"attempts"`
 	Bundle   exporters.Bundle `json:"bundle"`
 }
@@ -62,6 +67,7 @@ type Episode struct {
 	Artifacts  []compiler.Artifact `json:"artifacts"`
 	Replay     Replay              `json:"replay"`
 	Verdicts   string              `json:"verdicts"`
+	Note       string              `json:"note,omitempty"`
 	Skipped    []exporters.Skipped `json:"skipped"`
 }
 
@@ -77,8 +83,20 @@ func sealed(given []gad.Exposure) ([]gad.Exposure, error) {
 	return out, nil
 }
 
+// observed is what happened to the agent's commit: a check that failed on it,
+// or, where every check passed, a review that had its line taken out.
+func observed(c exporters.Correction) compiler.Check {
+	if c.Check.Name == "" {
+		return compiler.Check{Name: "review", Conclusion: "rejected", Commit: c.Agent.SHA}
+	}
+	return compiler.Check{Name: c.Check.Name, Conclusion: c.Check.Conclusion, Commit: c.Agent.SHA}
+}
+
 func build(in input) (Episode, error) {
 	cs, skipped := exporters.Corrections(in.Bundle)
+	if in.Rule.Shape == compiler.OwnerApproval {
+		cs = exporters.ReviewCorrections(in.Bundle)
+	}
 	if len(cs) != 1 {
 		return Episode{}, fmt.Errorf("studio: %s: %d corrections, want 1", in.ID, len(cs))
 	}
@@ -87,8 +105,7 @@ func build(in input) (Episode, error) {
 	if err != nil {
 		return Episode{}, fmt.Errorf("studio: %s: %w", in.ID, err)
 	}
-	p := compiler.Provenance{Repo: c.Repo, PR: c.PR, Commit: c.Fix.SHA, A: given,
-		D: []compiler.Check{{Name: c.Check.Name, Conclusion: c.Check.Conclusion, Commit: c.Agent.SHA}}}
+	p := compiler.Provenance{Repo: c.Repo, PR: c.PR, Commit: c.Fix.SHA, A: given, D: []compiler.Check{observed(c)}}
 	if len(c.Reviews) > 0 {
 		p.Reviewer = c.Reviews[0].Body
 	}
@@ -97,7 +114,9 @@ func build(in input) (Episode, error) {
 		return Episode{}, err
 	}
 	attempts := in.Attempts
-	if fix := fixAttempt(in.Rule, c.Fix); len(fix.Lines) > 0 {
+	// Under an approval rule the person's fix may add nothing at all, and the
+	// guard has to pass that too.
+	if fix := fixAttempt(in.Rule, c.Fix); len(fix.Lines) > 0 || in.Rule.Shape == compiler.OwnerApproval {
 		attempts = append(attempts, fix)
 	}
 	rp, err := Run(in.Rule, p, in.Findings, attempts)
@@ -111,7 +130,7 @@ func build(in input) (Episode, error) {
 		}
 	}
 	return Episode{ID: in.ID, Given: given, Correction: Observed{GAD: gad.KindD, Correction: c}, Rule: Held{GAD: gad.KindG, Rule: in.Rule}, Provenance: p, Findings: in.Findings,
-		Artifacts: arts, Replay: rp, Verdicts: in.Verdicts, Skipped: skipped}, nil
+		Artifacts: arts, Replay: rp, Verdicts: in.Verdicts, Note: in.Note, Skipped: skipped}, nil
 }
 
 // Sample is the made-up episodes the studio opens with.

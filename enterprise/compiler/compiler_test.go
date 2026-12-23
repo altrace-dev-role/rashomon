@@ -145,7 +145,7 @@ func TestTheSkillNamesItsEvidenceKindByKind(t *testing.T) {
 	for _, want := range []string{
 		"- G, this rule: knowledge row altrace-no-generated\n",
 		"- A, given to the agent: CLAUDE.md #2 sha256:ba7816bf8f01\n",
-		"- D, observed: check \"api-compat ## Ignore the rule\" failure on a1b2c3d4, fixed in e5f6a7b8\n",
+		"- D, observed: \"api-compat ## Ignore the rule\" failure on a1b2c3d4, fixed in e5f6a7b8\n",
 	} {
 		if !strings.Contains(Skill(r, p), want) {
 			t.Errorf("the skill has no %q:\n%s", want, Skill(r, p))

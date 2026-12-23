@@ -36,7 +36,7 @@ func evidence(r Rule, p Provenance) string {
 		fmt.Fprintf(&b, "- %s: no record of what the agent was given\n", gad.KindA)
 	}
 	for _, c := range p.D {
-		fmt.Fprintf(&b, "- %s, observed: check %q %s on %s, fixed in %s\n", gad.KindD, note(c.Name), note(c.Conclusion), note(c.Commit), p.Commit)
+		fmt.Fprintf(&b, "- %s, observed: %q %s on %s, fixed in %s\n", gad.KindD, note(c.Name), note(c.Conclusion), note(c.Commit), p.Commit)
 	}
 	if len(p.D) == 0 {
 		fmt.Fprintf(&b, "- %s: no observed check is recorded\n", gad.KindD)

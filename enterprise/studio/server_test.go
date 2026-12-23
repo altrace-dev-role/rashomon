@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/enterprise/compiler"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 )
 
@@ -51,7 +52,7 @@ func TestThePersonsOwnFixIsReplayedAsValid(t *testing.T) {
 			t.Errorf("%s: the fix was not replayed", e.ID)
 			continue
 		}
-		if r := e.Replay.Results[i]; r.Bad || r.Blocked || len(r.Lines) == 0 {
+		if r := e.Replay.Results[i]; r.Bad || r.Blocked || (len(r.Lines) == 0 && e.Rule.Shape != compiler.OwnerApproval) {
 			t.Errorf("%s: the fix %q: bad %v, blocked %v", e.ID, r.Lines, r.Bad, r.Blocked)
 		}
 	}

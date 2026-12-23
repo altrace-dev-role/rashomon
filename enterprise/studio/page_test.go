@@ -73,3 +73,22 @@ func TestPageShowsBothSidesOfARefusedGuard(t *testing.T) {
 		}
 	}
 }
+
+// Every check passed on this one. The page may not say that one failed.
+func TestPageShowsAnEpisodeNoCheckCaughtAsAReview(t *testing.T) {
+	dom := rendered(t, "#owner-approves")
+	for _, want := range []string{
+		"Review objection", "not on a failed check", "What the reviewer said, and the person's fix",
+		"Unapproved entries that get through", "2<small> of 2</small>", "rejected by the owners",
+		"18 of 18", "not disobedience",
+	} {
+		if !strings.Contains(dom, want) {
+			t.Errorf("rendered page has no %q", want)
+		}
+	}
+	for _, not := range []string{"What failed", "check failed on the agent", "rejected by the check", "Check : "} {
+		if strings.Contains(dom, not) {
+			t.Errorf("rendered page says %q", not)
+		}
+	}
+}

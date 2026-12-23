@@ -99,6 +99,10 @@ function diff(files) {
     (f.patch || "").split("\n").map(l => el("span", { class: l[0] === "+" ? "add" : l[0] === "-" ? "del" : "ctx" }, l))]));
 }
 
+// An episode with no check is one every check let through: the rule rests on
+// a reviewer's objection, and the page may not speak of a failure.
+const byReview = e => !e.correction.check.name;
+
 function inbox() {
   const box = $("inbox");
   box.textContent = "";
@@ -106,7 +110,7 @@ function inbox() {
   for (const e of V.episodes) {
     box.append(el("button", { class: "item", type: "button", "aria-current": String(e === current), onclick: () => { current = e; tab = 0; draw(); } },
       el("span", { class: "state" + (approved.has(e.id) ? " done" : "") }, approved.has(e.id) ? "Approved" : "To review"),
-      el("strong", {}, e.correction.check.name),
+      el("strong", {}, e.correction.check.name || "Review objection"),
       el("small", {}, "PR " + e.correction.pr + ": " + e.correction.title)));
   }
   box.append(el("div", { class: "left" }, el("h2", {}, "Left out of the inbox"),
@@ -125,15 +129,22 @@ function had(e) {
     el("div", { class: "proof" }, g.channel + " #" + g.seq + " " + g.digest.slice(0, 19)))));
 }
 
+// What showed the commit was wrong, and what put it right.
+function outcome(e) {
+  const c = e.correction;
+  const said = (c.reviews || []).map(r => [el("div", { class: "label" }, "Reviewer (" + r.association.toLowerCase() + ")"), el("blockquote", {}, r.body)]);
+  const fix = [el("div", { class: "label" }, "Fix " + c.fix.sha.slice(0, 8) + ": " + c.fix.message), diff(c.fix.files)];
+  if (byReview(e)) return record("D", "What the reviewer said, and the person's fix", said, fix);
+  return record("D", "What failed, and the person's fix",
+    el("div", { class: "label" }, "Check " + c.check.name + ": " + c.check.conclusion), el("pre", {}, c.check.log), fix, said);
+}
+
 function compare(e) {
   const c = e.correction;
   return el("div", { class: "pair" },
     el("div", { class: "stack" }, record("A", "What the agent was given", had(e)),
       record("D", "What the agent's commit did", el("div", { class: "label" }, "Commit " + c.agent.sha.slice(0, 8)), diff(c.agent.files))),
-    record("D", "What failed, and the person's fix",
-      el("div", { class: "label" }, "Check " + c.check.name + ": " + c.check.conclusion), el("pre", {}, c.check.log),
-      el("div", { class: "label" }, "Fix " + c.fix.sha.slice(0, 8) + ": " + c.fix.message), diff(c.fix.files),
-      (c.reviews || []).map(r => [el("div", { class: "label" }, "Reviewer (" + r.association.toLowerCase() + ")"), el("blockquote", {}, r.body)])));
+    outcome(e));
 }
 
 function compiled(e) {
@@ -157,7 +168,7 @@ function replay(e) {
   const when = on ? "with the guard" : safe(e) ? "before the guard" : "if the guard were on";
   const cell = (x, shown) => {
     const state = x.bad ? (shown && x.blocked ? "stopped" : "through") : (x.blocked ? "through" : "ok");
-    const what = !shown ? "rejected by the check, and nothing stops it earlier" : x.blocked ? "stopped by the guard" : "passes the guard";
+    const what = !shown ? "rejected by " + (byReview(e) ? "the owners" : "the check") + ", and nothing stops it earlier" : x.blocked ? "stopped by the guard" : "passes the guard";
     return el("i", { class: "cell " + state, title: x.label + ": " + what, "aria-label": x.label + ": " + what, role: "img" },
       state === "stopped" ? "\u00d7" : state === "through" ? "!" : "\u2713");
   };
@@ -165,7 +176,7 @@ function replay(e) {
     el("div", { class: "num " + cls }, String(n), el("small", {}, " of " + of)), el("div", { class: "cells" }, cells));
   return el("section", { "data-gad": "D" }, el("h2", {}, "Replay over " + r.results.length + " recorded changes, " + when),
     el("div", { class: "gauges" },
-      gauge("Rejected changes that reach the check", through, r.bad, through ? "bad" : "good",
+      gauge(byReview(e) ? "Unapproved entries that get through" : "Rejected changes that reach the check", through, r.bad, through ? "bad" : "good",
         r.results.filter(x => x.bad).map(x => cell(x, shown))),
       gauge("Valid changes the guard " + (on ? "blocks" : "would block"), wrong, r.good, wrong ? "bad" : "good",
         r.results.filter(x => !x.bad).map(x => cell(x, true)))),
@@ -197,7 +208,10 @@ function draw() {
   inbox();
   main.textContent = "";
   main.append(el("h1", {}, e.rule.title),
-    el("p", { class: "sub" }, c.repo + ", pull request " + c.pr + ". The " + c.check.name + " check failed on the agent's commit and a person fixed it."),
+    el("p", { class: "sub" }, c.repo + ", pull request " + c.pr + ". " + (byReview(e) ?
+      "This rule rests on a review, not on a failed check: a reviewer objected to a line the agent added, and a person removed it." :
+      "The " + c.check.name + " check failed on the agent's commit and a person fixed it.")),
+    e.note && el("p", { class: "note" }, e.note),
     compare(e), compiled(e), replay(e));
   bar(e);
 }

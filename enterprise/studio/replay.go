@@ -48,7 +48,7 @@ func (rp Replay) Safe() bool { return rp.Good > 0 && rp.Passed == rp.Good }
 // fixAttempt is the person's fix as the guard would see it: the lines it added
 // to the list, or the paths it changed.
 func fixAttempt(r compiler.Rule, fix exporters.Commit) Attempt {
-	a := Attempt{Label: fixLabel, Accepted: true}
+	a := Attempt{Label: fixLabel, Accepted: true, Lines: []string{}}
 	for _, f := range fix.Files {
 		switch {
 		case r.Shape == compiler.Protected:
@@ -87,7 +87,13 @@ func Run(r compiler.Rule, p compiler.Provenance, findings []string, attempts []A
 			return out, err
 		}
 		args := []string{script, list}
-		if r.Shape == compiler.ExactLines {
+		switch r.Shape {
+		case compiler.ExactLines:
+			args = append(args, found)
+		case compiler.OwnerApproval:
+			if err := writeLines(found, a.Approvers); err != nil {
+				return out, err
+			}
 			args = append(args, found)
 		}
 		res := Result{Attempt: a, Bad: !a.Accepted}
