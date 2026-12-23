@@ -46,7 +46,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	return o, nil
 }
 
-func (o options) transcripts() ([]string, error) {
+func (o options) transcripts() ([]File, error) {
 	if len(o.dirs) == 0 {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -54,7 +54,7 @@ func (o options) transcripts() ([]string, error) {
 		}
 		return Discover(home, o.root)
 	}
-	var out []string
+	var out []File
 	for _, d := range o.dirs {
 		files, err := Transcripts(d)
 		if err != nil {
@@ -71,27 +71,27 @@ func Command(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
-	if err := run(o, stdout); err != nil {
+	if err := run(o, stdout, stderr); err != nil {
 		fmt.Fprintf(stderr, "xray: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-func run(o options, stdout io.Writer) error {
+func run(o options, stdout, stderr io.Writer) error {
 	start := time.Now()
-	paths, err := o.transcripts()
+	files, err := o.transcripts()
 	if err != nil {
-		return err
-	}
-	if len(paths) == 0 {
-		return fmt.Errorf("no sessions found for %s", o.root)
+		if len(files) == 0 {
+			return err
+		}
+		fmt.Fprintf(stderr, "xray: some sessions could not be looked for: %v\n", err)
 	}
 	g, err := LoadGraph(o.graphRoot)
 	if err != nil {
 		return err
 	}
-	ss, unread := LoadSessions(paths)
+	ss, unread := LoadSessions(files)
 	m := BuildModel(o.root, ss, unread, g, time.Now(), o.sample)
 	if o.explorer != "" {
 		if err := writeExplorer(o, ss, g, &m); err != nil {
@@ -106,8 +106,25 @@ func run(o options, stdout io.Writer) error {
 	if err := os.WriteFile(o.out, html, 0o600); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Read %d sessions in %.1fs. Open %s\n", len(ss), m.Seconds, o.out)
+	fmt.Fprintln(stdout, summary(m, o.out))
 	return nil
+}
+
+// summary is the one line a person reads before the page: whose sessions were
+// read, and with none, that the page shows the code alone.
+func summary(m Model, out string) string {
+	if m.Sessions == 0 {
+		return fmt.Sprintf("No coding agent's session was found for %s, so the page shows the code alone. Open %s", m.Name, out)
+	}
+	by := make([]string, len(m.Agents))
+	for i, a := range m.Agents {
+		by[i] = fmt.Sprintf("%s %d", a.Name, a.Sessions)
+	}
+	s := "s"
+	if m.Sessions == 1 {
+		s = ""
+	}
+	return fmt.Sprintf("Read %d session%s (%s) in %.1fs. Open %s", m.Sessions, s, strings.Join(by, ", "), m.Seconds, out)
 }
 
 // writeExplorer writes the graph page, which replays the session with the

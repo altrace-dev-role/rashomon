@@ -70,6 +70,17 @@ type Step struct {
 	Result *ResultStep // set on a Result step
 }
 
+// Compaction is one time an agent's context was replaced by a summary of it, as
+// its session file tells it. An adapter gives one for each, however many
+// records of the file report it.
+type Compaction struct {
+	// Line is the line of the file the summary is on, counted from 1.
+	Line int
+	At   time.Time
+	// Text is the summary's words, "" when the file does not hold them.
+	Text string
+}
+
 // ActClass is what kind of act a call is, in words no agent owns. The adapter
 // maps its agent's tool names onto these.
 type ActClass uint8

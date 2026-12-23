@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
@@ -30,26 +31,70 @@ type Reader struct {
 	// changed, and returns how many lines it stepped over as too long. A file may
 	// name no session and no directory: those fields of a step are then "".
 	Read func(r io.Reader, fn func(trace.Step)) (skipped int, err error)
+	// Compactions reads the compactions of a session file, one for each. It is
+	// nil for an agent whose file marks none, which is not to say it had none.
+	Compactions func(r io.Reader) ([]trace.Compaction, error)
 
 	// files are the patterns, below a root, of the files that are each one
 	// session. A root holds other files too: a second copy of a session, a
 	// subagent's record, a repository the agent worked in.
 	files []string
+	// folder is the name of the folder under a root that the sessions of a
+	// directory are in, nil for an agent whose folders do not say. A dash in it
+	// may have been a slash, so two directories can share one.
+	folder func(dir string) string
 }
 
 // All is every agent there is a reader for, a fresh slice each call.
 func All() []Reader {
 	return []Reader{
-		{Agent: "claude-code", Roots: under(".claude/projects"), Read: claudecode.ReadContent, files: []string{"*/*.jsonl"}},
-		{Agent: "codex", Roots: under(".codex/sessions"), Read: codex.ReadContent, files: []string{"*/*/*/rollout-*.jsonl"}},
+		{Agent: "claude-code", Roots: under(".claude/projects"), Read: claudecode.ReadContent, files: []string{"*/*.jsonl"},
+			Compactions: claudecode.Compactions, folder: dashed},
+		{Agent: "codex", Roots: under(".codex/sessions"), Read: codex.ReadContent, files: []string{"*/*/*/rollout-*.jsonl"},
+			Compactions: codex.Compactions},
 		// The flat form is the older one.
 		{Agent: "cursor", Roots: under(".cursor/projects"), Read: cursor.ReadContent,
-			files: []string{"*/agent-transcripts/*.jsonl", "*/agent-transcripts/*/*.jsonl"}},
+			files:  []string{"*/agent-transcripts/*.jsonl", "*/agent-transcripts/*/*.jsonl"},
+			folder: func(dir string) string { return strings.TrimLeft(dashed(dir), "-") }},
 		// Beside each transcript_full.jsonl is a transcript.jsonl of the same
 		// conversation.
 		{Agent: "gemini", Roots: under(".gemini/antigravity/brain", ".gemini/antigravity-cli/brain", ".gemini/antigravity-ide/brain"),
 			Read: gemini.ReadContent, files: []string{"*/.system_generated/logs/transcript_full.jsonl"}},
 	}
+}
+
+// dashed is dir with a dash for every byte that is not a letter or a digit.
+func dashed(dir string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, dir)
+}
+
+// place is the folder file is in below the first of the agent's roots that
+// holds it, "" for a file of none.
+func (r Reader) place(home, file string) string {
+	for _, root := range r.Roots(home) {
+		if rel, ok := strings.CutPrefix(file, root+string(filepath.Separator)); ok {
+			first, _, _ := strings.Cut(rel, string(filepath.Separator))
+			return first
+		}
+	}
+	return ""
+}
+
+// Named reports whether the folder of file, one of Sessions', is the one the
+// agent keeps dir's own sessions in, and could hold a session of a directory
+// below dir. An agent whose folders say nothing could hold either and names
+// neither. It opens no file.
+func (r Reader) Named(home, file, dir string) (own, below bool) {
+	if r.folder == nil {
+		return false, true
+	}
+	name, at := r.folder(dir), r.place(home, file)
+	return at == name, strings.HasPrefix(at, name+"-")
 }
 
 // under is the folders rel below a home.

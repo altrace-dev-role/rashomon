@@ -6,15 +6,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
 )
 
 // busy is a map as full as the page allows, with the decisions crowded onto
 // the last units, just before 12 o'clock. Half apply to the first unit too.
 func busy() graphview.View {
-	v := graphview.View{Name: "busy", AllUnits: 56, AllNotes: 28, Observed: graphview.Observed{GAD: graphview.KindD}}
+	v := graphview.View{Name: "busy", AllUnits: 56, AllNotes: 28, Observed: graphview.Observed{GAD: gad.KindD}}
 	for i := range 56 {
-		v.Units = append(v.Units, graphview.Unit{GAD: graphview.KindG, Path: fmt.Sprintf("internal/unit%02d", i),
+		v.Units = append(v.Units, graphview.Unit{GAD: gad.KindG, Path: fmt.Sprintf("internal/unit%02d", i),
 			Role: []string{"edited", "read", "dependent"}[i%3], Reach: -1})
 	}
 	for i := range 28 {
@@ -22,13 +23,13 @@ func busy() graphview.View {
 		if i%2 == 0 {
 			on = []string{"internal/unit00"}
 		}
-		v.Notes = append(v.Notes, graphview.Note{GAD: graphview.KindG, ID: fmt.Sprintf("D%d", 60+i), Kind: "decision", Title: "a decision", Units: on})
+		v.Notes = append(v.Notes, graphview.Note{GAD: gad.KindG, ID: fmt.Sprintf("D%d", 60+i), Kind: "decision", Title: "a decision", Units: on})
 	}
 	for _, s := range []string{"edit", "make check", "edit", "git status", "edit"} {
-		v.Frames = append(v.Frames, graphview.Frame{GAD: graphview.KindA, Act: "run", Text: s + " here", Step: s, Units: []string{"internal/unit00"}})
+		v.Frames = append(v.Frames, graphview.Frame{GAD: gad.KindA, Act: "run", Text: s + " here", Step: s, Units: []string{"internal/unit00"}})
 	}
 	v.Frames[0].Text = "cd /tmp/worktrees/one && edit here"
-	v.Flow = graphview.Flow{GAD: graphview.KindA, Nodes: []graphview.FlowNode{{Name: "edit", Count: 9}, {Name: "make check", Count: 2}},
+	v.Flow = graphview.Flow{GAD: gad.KindA, Nodes: []graphview.FlowNode{{Name: "edit", Count: 9}, {Name: "make check", Count: 2}},
 		Edges: []graphview.FlowEdge{{From: "edit", To: "make check", Count: 2}}}
 	return v
 }

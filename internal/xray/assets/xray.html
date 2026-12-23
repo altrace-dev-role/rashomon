@@ -92,9 +92,15 @@ const MASK = "<*>";
 const masked = s => s.split(MASK).flatMap((part, i) =>
   i ? [el("span", { class: "masked", title: "a value left out of this line" }, "value"), part] : [part]);
 
+// Whose sessions these are, named only when some agent's were found.
+function who() {
+  const as = M.agents || [];
+  return as.length ? " (" + as.map(a => a.name + " " + a.sessions).join(", ") + ")" : "";
+}
+
 function masthead() {
   app.append(el("header", {}, el("span", {}, el("b", {}, "Agent X-Ray"), "  " + M.name),
-    el("span", {}, plural(M.sessions, "session") + ", read in " + M.seconds.toFixed(1) + "s, " + M.at + "  ",
+    el("span", {}, plural(M.sessions, "session") + who() + ", read in " + M.seconds.toFixed(1) + "s, " + M.at + "  ",
       M.explorer ? el("a", { href: M.explorer }, "Open the graph view") : null)));
 }
 
@@ -105,7 +111,10 @@ function sampleNote() {
 function hero() {
   const a = M.amnesia;
   let h, sub;
-  if (a.score > 0) {
+  if (!M.sessions) {
+    h = "No coding agent's session was found here.";
+    sub = "This page shows the code alone. Run it again after an agent has worked in this project.";
+  } else if (a.score > 0) {
     h = a.score + "% of the time, a compaction summary left out a rule you typed.";
     sub = "Across " + plural(a.compactions, "compaction") + ", " + a.rulesLost + " of " + plural(a.rules, "rule") +
       " went missing from at least one summary. Counted by your words, so a paraphrase counts as left out. " + (a.restated ? "You had to say a rule again " + plural(a.restated, "time") + "." : "");
@@ -183,9 +192,10 @@ function mistakes() {
     el("p", { class: "meta" }, plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure") + " and " +
       plural(m.stops, "stop") + " by a rule or by you. The largest groups are listed, those that came back in the most sessions first."),
     el("p", { class: "meta" }, "Left out as noise: " + plural(m.oneOff, "one-off failure") + ", " +
-      plural(m.outages, "outage") + ", " + plural(m.routine, "routine search miss", "routine search misses") + "."));
+      plural(m.outages, "outage") + ", " + plural(m.routine, "routine search miss", "routine search misses") + ", " +
+      plural(m.external || 0, "failure") + " of a tool an external server provides."));
   app.append(sec);
-  if (!m.list || !m.list.length) { sec.append(el("p", {}, "Nothing repeated. Run this again after more sessions.")); return; }
+  if (!m.list || !m.list.length) { sec.append(el("p", {}, M.sessions ? "Nothing repeated. Run this again after more sessions." : "No session to read yet.")); return; }
   for (const x of m.list) {
     const meta = "in " + plural(x.sessions, "session") + (x.where ? ", under " + x.where : "") + (x.fixed ? ", fixed " + plural(x.fixed, "time") : "");
     sec.append(el("div", { class: "mistake" }, el("div", { class: "times", title: "times it happened" }, x.times + "×"),
@@ -203,7 +213,7 @@ function hotspots() {
   const blind = h.length > 0 && h.every(x => x.G.dependents < 0);
   app.append(el("h2", {}, blind ? "Where your agent edited most" : "Where a change travels furthest"),
     el("p", { class: "meta" }, "Units ranked by " + (blind ? "" : "how much depends on them and ") + "how often your agent edited them. An edit in another checkout of this repository counts, matched by file path. Graph: " + M.graphFrom + "."));
-  if (blind) app.append(el("p", { class: "meta" }, "A dash under dependents means unknown, not zero: the index holds no calls for this project."));
+  if (h.some(x => x.G.dependents < 0)) app.append(el("p", { class: "meta" }, "A dash under dependents means unknown, not zero: the index holds no calls " + (blind ? "for this project." : "in that unit's language.")));
   if (!h.length) { app.append(el("p", {}, "No unit to rank yet.")); return; }
   const maxDep = Math.max(1, ...h.map(x => x.G.dependents)), maxEd = Math.max(1, ...h.map(x => x.A.edits));
   const bar = (v, max, cls) => el("div", { class: "bar " + cls }, el("i", { style: "width:" + Math.round(140 * v / max) + "px" }), String(v));

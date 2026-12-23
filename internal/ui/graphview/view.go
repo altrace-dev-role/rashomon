@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
@@ -38,8 +39,8 @@ type Input struct {
 
 // Unit is one unit of code on the page.
 type Unit struct {
-	GAD  Kind   `json:"gad"`
-	Path string `json:"path"`
+	GAD  gad.Kind `json:"gad"`
+	Path string   `json:"path"`
 	// Role is "edited", "read", "dependent" or "dependency".
 	Role    string   `json:"role"`
 	Callers int      `json:"callers"`
@@ -49,7 +50,7 @@ type Unit struct {
 
 // Note is one decision or lesson that applies to a shown unit.
 type Note struct {
-	GAD    Kind     `json:"gad"`
+	GAD    gad.Kind `json:"gad"`
 	ID     string   `json:"id"`
 	Kind   string   `json:"kind"`
 	Title  string   `json:"title"`
@@ -59,7 +60,7 @@ type Note struct {
 
 // Frame is one act of the replayed session.
 type Frame struct {
-	GAD   Kind     `json:"gad"`
+	GAD   gad.Kind `json:"gad"`
 	Act   string   `json:"act"` // "read", "edit", "run", "search", "say"
 	Text  string   `json:"text"`
 	Units []string `json:"units,omitempty"`
@@ -91,7 +92,7 @@ type View struct {
 // Build selects what the session's work makes relevant.
 func Build(in Input) View {
 	d := DepsOf(in.Store, in.Rev)
-	v := View{Name: pagetext.Clean(in.Name, 60), From: in.From, Intent: intent(in.Steps), AllUnits: len(d.Units), AllNotes: len(in.Rows), Observed: Observed{GAD: KindD}}
+	v := View{Name: pagetext.Clean(in.Name, 60), From: in.From, Intent: intent(in.Steps), AllUnits: len(d.Units), AllNotes: len(in.Rows), Observed: Observed{GAD: gad.KindD}}
 	v.Frames = frames(in.Steps, in.Root, d)
 	roles := selectUnits(v.Frames, d)
 	v.Units = units(roles, d)
@@ -138,7 +139,7 @@ func frames(steps []trace.Step, root string, d Deps) []Frame {
 				out[i].Tested = tests[s.Result.CallID] && !out[i].Failed
 			}
 		case s.Kind == trace.Said && s.Origin == trace.OriginPerson && !s.Markup && !s.Sidechain:
-			out = append(out, Frame{GAD: KindA, Act: "say", Text: pagetext.Clean(s.Text, 160)})
+			out = append(out, Frame{GAD: gad.KindA, Act: "say", Text: pagetext.Clean(s.Text, 160)})
 		case s.Call != nil && actOf(s.Call.Class) != "":
 			at[s.Call.ID], tests[s.Call.ID] = len(out), testRun(s.Call)
 			f := frameOf(s.Call, root, d)
@@ -163,7 +164,7 @@ func testRun(c *trace.CallStep) bool {
 }
 
 func frameOf(c *trace.CallStep, root string, d Deps) Frame {
-	f := Frame{GAD: KindA, Act: actOf(c.Class), Text: pagetext.Clean(c.Command, 160)}
+	f := Frame{GAD: gad.KindA, Act: actOf(c.Class), Text: pagetext.Clean(c.Command, 160)}
 	paths := slices.Clone(c.Paths)
 	for _, ch := range c.Changes {
 		paths = append(paths, ch.Path)
@@ -251,7 +252,7 @@ func sorted(m map[string]bool) []string {
 func units(roles map[string]string, d Deps) []Unit {
 	var out []Unit
 	for u, role := range roles {
-		n := Unit{GAD: KindG, Path: u, Role: role, Callers: len(d.Callers[u]), Reach: -1}
+		n := Unit{GAD: gad.KindG, Path: u, Role: role, Callers: len(d.Callers[u]), Reach: -1}
 		if len(d.Callers) > 0 {
 			n.Reach = len(d.Reach(u))
 		}
@@ -309,7 +310,7 @@ func notes(rows []knowledge.Row, roles map[string]string, d Deps) []Note {
 		if title == "" {
 			title = r.Title
 		}
-		n := Note{GAD: KindG, ID: pagetext.Clean(r.ID, 40), Kind: r.Kind, Title: pagetext.Clean(whole(title, r.Text), 220), Status: r.Status, Units: on}
+		n := Note{GAD: gad.KindG, ID: pagetext.Clean(r.ID, 40), Kind: r.Kind, Title: pagetext.Clean(whole(title, r.Text), 220), Status: r.Status, Units: on}
 		if edited {
 			first = append(first, n)
 		} else {

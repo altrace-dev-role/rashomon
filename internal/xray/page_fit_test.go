@@ -67,6 +67,26 @@ func TestUnknownDependentsAreSaidOnce(t *testing.T) {
 	if !strings.Contains(html, "Where a change travels furthest") || strings.Contains(html, "unknown, not zero") {
 		t.Error("known counts are presented as unknown")
 	}
+	html = rendered(t, Model{Hotspots: []Hotspot{spot("a", 4), spot("r", -1)}})
+	if !strings.Contains(html, "no calls in that unit's language") || !strings.Contains(html, "travels furthest") {
+		t.Error("one unit's unknown count is not said, or is said of the whole project")
+	}
+}
+
+// The page says whose sessions it read, what it left out of the agent's
+// mistakes, and with no session that it shows the code alone.
+func TestThePageSaysWhoseSessionsItRead(t *testing.T) {
+	m := Model{Sessions: 3, Agents: []Agent{{"codex", 2}, {"gemini", 1}}, Amnesia: Amnesia{Score: -1}, Mistakes: Mistakes{External: 4}}
+	html := rendered(t, m)
+	for _, want := range []string{"3 sessions (codex 2, gemini 1)", "4 failures of a tool an external server provides"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+	if none := rendered(t, Model{Amnesia: Amnesia{Score: -1}}); !strings.Contains(none, "This page shows the code alone.") ||
+		strings.Contains(none, "No failure here happened more than once.") {
+		t.Error("a page with no session reads as one with no mistake")
+	}
 }
 
 // <*> is the mask's mark for a value it left out. On a page it reads as a fault.

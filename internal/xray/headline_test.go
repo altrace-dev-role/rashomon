@@ -12,7 +12,7 @@ func TestTheRepeatCountIsNotCalledOneMistake(t *testing.T) {
 	if want := "of my coding agent's failures happened more than once"; big != "29" || line != want {
 		t.Errorf("card headline %q %q, want 29 %q", big, line, want)
 	}
-	m := Model{Amnesia: Amnesia{Score: -1}, Mistakes: Mistakes{Failures: 29}}
+	m := Model{Sessions: 2, Amnesia: Amnesia{Score: -1}, Mistakes: Mistakes{Failures: 29}}
 	b, err := Render(m)
 	if err != nil {
 		t.Fatal(err)

@@ -3,12 +3,14 @@ package xray
 import (
 	"sort"
 	"strings"
+	"sync"
+	"time"
 	"unicode"
 
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 
 	"github.com/altrace-dev-role/rashomon/internal/directive"
-	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 )
 
 // carriedShare is the share of a rule's content words a summary must hold for
@@ -22,7 +24,7 @@ const minTerms = 2
 // tapeRules bounds the rules one session's tape shows.
 const tapeRules = 14
 
-var stopWords = func() map[string]bool {
+var stopWords = sync.OnceValue(func() map[string]bool {
 	m := map[string]bool{}
 	for _, w := range strings.Fields("a an and any are as at be been but by can do does dont for from had has have i if in is it its " +
 		"just me my no not of on or our should so than that the them then there these they this to too up us was we " +
@@ -30,7 +32,7 @@ var stopWords = func() map[string]bool {
 		m[w] = true
 	}
 	return m
-}()
+})
 
 // terms are the content words of s: lower case, apostrophes dropped, the
 // function words and words under three letters left out.
@@ -38,7 +40,7 @@ func terms(s string) map[string]bool {
 	s = strings.NewReplacer("'", "", "’", "").Replace(strings.ToLower(s))
 	m := map[string]bool{}
 	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if len(w) >= 3 && !stopWords[w] {
+		if len(w) >= 3 && !stopWords()[w] {
 			m[w] = true
 		}
 	}
@@ -67,14 +69,14 @@ type Tape struct {
 // Amnesia is the compaction record across sessions.
 type Amnesia struct {
 	// GAD is A: what stayed in front of the agent after a compaction.
-	GAD         graphview.Kind `json:"gad"`
-	Compactions int            `json:"compactions"`
-	Rules       int            `json:"rules"`      // rules measured at one compaction or more
-	RulesLost   int            `json:"rulesLost"`  // rules left out of at least one summary
-	Checks      int            `json:"checks"`     // (rule, compaction) pairs
-	Dropped     int            `json:"dropped"`    // pairs where the summary left the rule out
-	Restated    int            `json:"restated"`   // times the person said a rule again
-	Unmeasured  int            `json:"unmeasured"` // sessions with a compaction whose rules cannot be read
+	GAD         gad.Kind `json:"gad"`
+	Compactions int      `json:"compactions"`
+	Rules       int      `json:"rules"`      // rules measured at one compaction or more
+	RulesLost   int      `json:"rulesLost"`  // rules left out of at least one summary
+	Checks      int      `json:"checks"`     // (rule, compaction) pairs
+	Dropped     int      `json:"dropped"`    // pairs where the summary left the rule out
+	Restated    int      `json:"restated"`   // times the person said a rule again
+	Unmeasured  int      `json:"unmeasured"` // sessions with a compaction whose rules cannot be read
 	// NoRules counts compacted sessions with no rule typed by the person:
 	// work driven by other agents, or prompts that stated none.
 	NoRules int `json:"noRules"`
@@ -89,9 +91,15 @@ type Amnesia struct {
 // not what the agent did: a rule a summary leaves out may still be re-read
 // from a project file, and a rule it keeps may still be broken.
 func MeasureAmnesia(ss []Session) Amnesia {
-	a := Amnesia{GAD: graphview.KindA}
+	a := Amnesia{GAD: gad.KindA}
+	seen := map[mark]bool{}
 	for i := range ss {
 		s := &ss[i]
+		cuts := fresh(s.Cuts, seen)
+		if len(cuts) != len(s.Cuts) {
+			c := *s
+			c.Cuts, s = cuts, &c
+		}
 		if len(s.Cuts) == 0 {
 			continue
 		}
@@ -113,6 +121,29 @@ func MeasureAmnesia(ss []Session) Amnesia {
 	}
 	sort.SliceStable(a.Tapes, func(i, j int) bool { return lost(a.Tapes[i]) > lost(a.Tapes[j]) })
 	return a
+}
+
+// mark tells one compaction from another across files.
+type mark struct {
+	at   time.Time
+	text string
+}
+
+// fresh is the cuts no earlier session had. A resumed or forked session's file
+// repeats its parent's records, its compactions among them, and one compaction
+// is one however many files hold it. A cut with no stamp cannot be told from
+// another by it, and is kept.
+func fresh(cuts []Cut, seen map[mark]bool) []Cut {
+	var out []Cut
+	for _, c := range cuts {
+		k := mark{c.At, c.Text}
+		if !c.At.IsZero() && seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, c)
+	}
+	return out
 }
 
 func lost(t Tape) int {
