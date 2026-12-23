@@ -155,7 +155,7 @@ func (j *joined) judge(s subject, obs []Observation) []Finding {
 			out[cur].D = append(out[cur].D, o)
 			continue
 		}
-		f := j.place(s, o.Seq)
+		f := j.place(s, o)
 		cur = slices.IndexFunc(out, func(x Finding) bool { return x.Bucket == f.Bucket && x.Cause == f.Cause })
 		if cur < 0 {
 			cur = len(out)
@@ -181,7 +181,7 @@ func (j *joined) judge(s subject, obs []Observation) []Finding {
 // quiet is the finding of readings with no break among them.
 func (j *joined) quiet(s subject, obs []Observation) Finding {
 	end := obs[len(obs)-1]
-	f := j.place(s, end.Seq)
+	f := j.place(s, end)
 	f.D = obs
 	switch {
 	case end.verdict() != Held:
@@ -194,20 +194,20 @@ func (j *joined) quiet(s subject, obs []Observation) Finding {
 	return f
 }
 
-// place reads G and A as they stood at seq at, for a break there.
-func (j *joined) place(s subject, at int64) Finding {
+// place reads G and A as they stood when o happened.
+func (j *joined) place(s subject, o Observation) Finding {
 	f := Finding{Session: j.s.ID, Agent: j.s.Agent, Actor: s.actor, Bucket: Blindspot, A: []ExposureRead{}}
 	if s.row == "" {
 		f.Cause = CauseNoRow
 		return f
 	}
 	g := j.known[s.row]
-	cause, told := j.read(&f, g, s, at)
+	cause, told := j.read(&f, g, s, o)
 	switch {
 	case g == nil:
 		f.Cause = CauseUnindexed
 		return f
-	case g.Since != 0 && at <= g.Since:
+	case g.Since != 0 && o.Seq <= g.Since:
 		f.Cause = CauseLearnedLater
 		return f
 	}
@@ -222,10 +222,10 @@ func (j *joined) place(s subject, at int64) Finding {
 }
 
 // read fills f's lines and says whether one of them was in front of the actor
-// at seq at, and if none was, why. A holdout is the reason whenever there is
-// one, since it is the session's. After it comes the last line meant for this
-// actor before at, then a line another agent got, then one that came too late.
-func (j *joined) read(f *Finding, g *Knowledge, s subject, at int64) (cause Cause, told bool) {
+// when o happened, and if none was, why. A holdout is the reason whenever there
+// is one, since it is the session's. After it comes the last line meant for this
+// actor before o, then a line another agent got, then one that came too late.
+func (j *joined) read(f *Finding, g *Knowledge, s subject, o Observation) (cause Cause, told bool) {
 	cause = CauseNever
 	rank := 0
 	take := func(c Cause, r int) {
@@ -234,9 +234,9 @@ func (j *joined) read(f *Finding, g *Knowledge, s subject, at int64) (cause Caus
 		}
 	}
 	for _, e := range j.told[s.row] {
-		why := j.why(e, s.actor, at)
+		why := j.why(e, s.actor, o)
 		f.A = append(f.A, ExposureRead{Exposure: e, Counted: why == CauseNone, Why: why, Used: j.used(g, e)})
-		before := e.Seq < at
+		before := e.Seq < o.Seq
 		switch {
 		case why == CauseNone:
 			told = true
@@ -256,9 +256,9 @@ func (j *joined) read(f *Finding, g *Knowledge, s subject, at int64) (cause Caus
 	return cause, told
 }
 
-// why is the reason e was not in front of actor at seq at, CauseNone when it
-// was.
-func (j *joined) why(e Exposure, actor string, at int64) Cause {
+// why is the reason e was not in front of actor when o happened, CauseNone when
+// it was.
+func (j *joined) why(e Exposure, actor string, o Observation) Cause {
 	switch e.State {
 	case Delivered:
 	case HeldOut:
@@ -275,12 +275,14 @@ func (j *joined) why(e Exposure, actor string, at int64) Cause {
 	switch {
 	case e.Actor != actor:
 		return CauseOtherAgent
-	case e.Seq >= at:
+	case e.Seq >= o.Seq:
 		return CauseLate
+	case o.Since != 0 && e.Seq > o.Since:
+		return CauseUnordered
 	case e.Seen == SeenAbsent:
 		return CauseNotSeen
 	}
-	if l, ok := j.lost(e); ok && l.Seq < at {
+	if l, ok := j.lost(e); ok && l.Seq < o.Seq {
 		if l.Form == events.Clear {
 			return CauseCleared
 		}

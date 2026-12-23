@@ -229,6 +229,8 @@ func causeWords(c Cause) string {
 		return "another agent of the session was told"
 	case CauseLate:
 		return "told only after"
+	case CauseUnordered:
+		return "told, and not known to be before"
 	case CauseNever:
 		return "never sent"
 	case CauseNoRow:

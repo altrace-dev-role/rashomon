@@ -48,6 +48,7 @@ const (
 	CauseUnconfirmed Cause = "delivery_unconfirmed"
 	CauseOtherAgent  Cause = "told_another_agent"
 	CauseLate        Cause = "told_after"
+	CauseUnordered   Cause = "told_order_not_known"
 	CauseNever       Cause = "never_sent"
 	// The blindspot's.
 	CauseNoRow        Cause = "no_row"
