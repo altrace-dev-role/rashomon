@@ -138,13 +138,9 @@ type Options struct {
 // must carry content (an adapter's content reader): without commands, paths
 // and outputs every command is one kind of act and every scope is empty. A
 // line the adapter stepped over is not in steps; its caller reports the count.
+// A failure of an external tool is no mistake of the agent's and is not
+// among them (Key.External); Split returns those too.
 func Detect(steps []trace.Step, o Options) []Episode {
-	s := view(steps, o.Root)
-	var out []Episode
-	out = append(out, failures(s, o.Baseline)...)
-	out = append(out, corrections(s, o.Pushback)...)
-	out = append(out, reverts(s)...)
-	out = append(out, loops(s, o.Baseline)...)
-	sortEpisodes(out)
-	return out
+	own, _ := Split(steps, o)
+	return own
 }

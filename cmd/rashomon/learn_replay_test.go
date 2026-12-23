@@ -181,3 +181,57 @@ func TestLearnReplay_Arguments(t *testing.T) {
 		t.Errorf("%+v %v", o, err)
 	}
 }
+
+// replayExternalTranscript is a session in which an external server's tool
+// failed and another server's tool was then called, on the given day.
+func replayExternalTranscript(session string, at time.Time) string {
+	rec := func(typ string, off int, body string) string {
+		return fmt.Sprintf(`{"type":%q,"sessionId":%q,"timestamp":%q,"cwd":"/w","message":{"content":%s}}`+"\n",
+			typ, session, at.Add(time.Duration(off)*time.Second).Format(time.RFC3339), body)
+	}
+	call := func(id, name string) string {
+		return `[{"type":"tool_use","id":"` + id + `","name":"` + name + `","input":{"q":"a"}}]`
+	}
+	res := func(id, out string, bad bool) string {
+		return fmt.Sprintf(`[{"type":"tool_result","tool_use_id":%q,"is_error":%t,"content":%q}]`, id, bad, out)
+	}
+	return rec("assistant", 1, call("c1", "mcp__notes__search")) + rec("user", 2, res("c1", "The remote service did not answer this request", true)) +
+		rec("assistant", 3, call("c2", "mcp__tracker__get")) + rec("user", 4, res("c2", "ticket 7: open", false))
+}
+
+// TestLearnReplay_CountsExternalFailuresApart: three sessions on three days
+// in which an external server's tool failed. The key of such a call names no
+// tool, so the call to another server's tool read as the same kind of act
+// run again, and the failures passed the gate as a candidate (measured on
+// 2026-12-22: the first and third of 22 candidates, 65 and 26 episodes). The
+// report counts them apart and makes no candidate of them.
+func TestLearnReplay_CountsExternalFailuresApart(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	t.Setenv(selfguard.EnvClaudeCode, "")
+	proj := filepath.Join(dir, "projects", "-w")
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for i, h := range []int{1, 26, 50} {
+		name := fmt.Sprintf("x%d", i)
+		if err := os.WriteFile(filepath.Join(proj, name+".jsonl"), []byte(replayExternalTranscript(name, now.Add(-time.Duration(h)*time.Hour))), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := cmdLearnReplay(nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"3 sessions read; 0 episodes", "0 candidates pass the gate",
+		"3 failures of external tools in 3 sessions are counted apart",
+		`  3 in 3 sessions: "The remote service did not answer this request"`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "an external tool call") {
+		t.Errorf("the report makes a candidate of an external tool's failure:\n%s", out.String())
+	}
+}
