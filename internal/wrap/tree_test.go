@@ -112,7 +112,7 @@ func TestTree_WhatChanged(t *testing.T) {
 			if a.Cut+b.Cut != "" || len(a.Files) == 0 {
 				t.Fatalf("cut %q %q, %d files", a.Cut, b.Cut, len(a.Files))
 			}
-			if got := ops(diff(root, a, b)); !reflect.DeepEqual(got, c.want) {
+			if got := ops(diff(a, b)); !reflect.DeepEqual(got, c.want) {
 				t.Errorf("changes = %+v\nwant      %+v", got, c.want)
 			}
 			if same := a.Digest() == b.Digest(); same != (len(c.want) == 0) || a.Digest() == "" {
@@ -148,7 +148,7 @@ func TestTree_NotReadWhole(t *testing.T) {
 			a := w.read(root, []string{".git"}, lim, time.Now)
 			c.do(root)
 			b := w.read(root, []string{".git"}, lim, time.Now)
-			if got := ops(diff(root, a, b)); !reflect.DeepEqual(got, c.want) {
+			if got := ops(diff(a, b)); !reflect.DeepEqual(got, c.want) {
 				t.Errorf("changes = %+v\nwant      %+v", got, c.want)
 			}
 			if got := gaps(a, b); !reflect.DeepEqual(got, c.gaps) {
@@ -172,12 +172,44 @@ func TestTree_CutShort(t *testing.T) {
 	}
 	put(t, root, "a", "2")
 	now := w.read(root, []string{".git"}, Limits{}.orDefault(), time.Now)
-	got := ops(diff(root, few, now))
+	got := ops(diff(few, now))
 	if !reflect.DeepEqual(got, want(Change{Path: "a", Op: Modified}, Change{Path: "c", Op: Created, Unsure: true}, Change{Path: "d", Op: Created, Unsure: true})) {
 		t.Errorf("from a short reading: %+v", got)
 	}
-	if got := ops(diff(root, whole, few)); !reflect.DeepEqual(got, want(Change{Path: "c", Op: Deleted, Unsure: true}, Change{Path: "d", Op: Deleted, Unsure: true})) {
+	if got := ops(diff(whole, few)); !reflect.DeepEqual(got, want(Change{Path: "c", Op: Deleted, Unsure: true}, Change{Path: "d", Op: Deleted, Unsure: true})) {
 		t.Errorf("to a short reading: %+v", got)
+	}
+}
+
+// A file's own time is when it was last written. Where there is none in the
+// run's window, or the file is gone, what is known is a time it was over by.
+func TestTree_WhenAChangeCame(t *testing.T) {
+	const ms = int64(1e6)
+	at := func(t int64) File { return File{Digest: sum([]byte{byte(t)}), MTime: t * ms} }
+	a := Tree{At: 100, Files: map[string]File{"written": at(5), "backdated": at(6), "gone": at(7), "d/gone": at(8), "e/gone": at(9)},
+		Dirs: map[string]int64{".": 1, "d": 2, "e": 3}}
+	b := Tree{At: 200, Files: map[string]File{"written": at(150), "backdated": at(4), "new": at(160), "d/moved": at(50), "e/moved": at(51)},
+		Dirs: map[string]int64{".": 170, "d": 180, "e": 90}}
+	type when struct {
+		at   int64
+		late bool
+	}
+	got := map[string]when{}
+	for _, c := range diff(a, b) {
+		got[c.Path] = when{c.at, c.late}
+	}
+	if want := map[string]when{"written": {150, false}, "new": {160, false}, "backdated": {200, true}, "gone": {170, true},
+		"d/gone": {180, true}, "d/moved": {180, true}, "e/gone": {200, true}, "e/moved": {200, true}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("times = %+v\nwant    %+v", got, want)
+	}
+	root := project(t, map[string]string{"sub/x": "1"})
+	dirs := newWatch(Options{Root: root}, "").read(root, nil, Limits{}.orDefault(), time.Now).Dirs
+	for _, d := range []string{".", "sub"} {
+		fi, err := os.Stat(filepath.Join(root, d))
+		must(t, err)
+		if dirs[d] != fi.ModTime().UnixMilli() {
+			t.Errorf("the folder %q reads as changed at %d, want %d", d, dirs[d], fi.ModTime().UnixMilli())
+		}
 	}
 }
 

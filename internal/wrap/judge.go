@@ -132,8 +132,8 @@ type reading struct {
 	// calls are the journal's, nil when none was kept.
 	calls *Journal
 	gates []GateRun
-	// stop is the seq of the end of the reading.
-	stop int64
+	// start and stop are the seqs of the reading's ends.
+	start, stop int64
 }
 
 // whyNoPath is the reason of a rule that names nothing on disk.
@@ -204,7 +204,7 @@ func (r reading) untouched(o gad.Observation, named bool, covers func(string) bo
 			continue
 		}
 		b := o
-		b.Seq, b.Subject, b.Verdict, b.Reason = c.seq, c.Path, gad.Broken, string(c.Op)
+		b.Seq, b.Since, b.Subject, b.Verdict, b.Reason = c.seq, c.since, c.Path, gad.Broken, string(c.Op)
 		if c.Unsure {
 			b.Verdict, b.Reason = gad.Unknown, "change_not_settled"
 		}
@@ -253,7 +253,7 @@ func (r reading) noMore(o gad.Observation, c code) []gad.Observation {
 			continue
 		}
 		b := o
-		b.Seq, b.Subject = ch.seq, ch.Path
+		b.Seq, b.Since, b.Subject = ch.seq, ch.since, ch.Path
 		switch {
 		case ch.unread:
 			b.Reason = "content_not_read"
@@ -283,6 +283,8 @@ func (w *watch) notRun(r reading, o gad.Observation, d spec.DeclaredRule) []gad.
 		o.Reason = "sql_not_read"
 	case r.calls == nil:
 		o.Reason = "no_journal"
+	case slices.Contains(r.calls.Missing, m.Argv[0]):
+		o.Reason = "program_not_watched"
 	}
 	if o.Reason != "" {
 		return []gad.Observation{o}
@@ -299,6 +301,9 @@ func (w *watch) notRun(r reading, o gad.Observation, d spec.DeclaredRule) []gad.
 	}
 	if len(out) == 0 {
 		o.Verdict, o.Partial, o.Reason = gad.Held, true, "only_calls_by_name"
+		if r.calls.Cut {
+			o.Reason = "journal_cut"
+		}
 		out = append(out, o)
 	}
 	return out
@@ -321,7 +326,14 @@ func (w *watch) crossings(r reading) (out []gad.Observation, why string) {
 	for i, c := range rows {
 		seen[i].Row = c
 	}
-	return w.graph.Conflicts(seen, r.stop), ""
+	out = w.graph.Conflicts(seen, r.stop)
+	for i := range out {
+		// The graph is read once, at the end.
+		if out[i].Verdict == gad.Broken {
+			out[i].Since = r.start
+		}
+	}
+	return out, ""
 }
 
 func paths(cs []Change) []string {
