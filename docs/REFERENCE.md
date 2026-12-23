@@ -239,6 +239,31 @@ rows that hold to `.rashomon/lexicon.json`, which the prompt brief reads from
 then on; every other row is named with why. Read the file over before you
 commit it.
 
+The prompt brief can also name what another repository does with a table, an
+event or a route this one shares with it. Declare the repositories in
+`.rashomon/workspace.json`, in the directory that holds the checkouts or in one
+of them:
+
+    {"schema": 1,
+     "repos": [
+       {"origin": "https://host.example/org/billing.git", "path": "billing"},
+       {"origin": "https://host.example/org/notify.git", "path": "notify"}],
+     "service_map": {
+       "broker:main": {"in": [{"repo": "host.example/org/billing"},
+                              {"repo": "host.example/org/notify"}]}}}
+
+A repository is named by its origin with the scheme, the user and a trailing
+`.git` dropped. A scope in `service_map` is `db:NAME` for a database or
+`broker:NAME` for a broker, each listing every repository whose code uses it,
+or `comp:NAME` for a component that serves routes, listing the one place that
+serves it, with `bases` for the names and hosts its callers build its address
+from. Index each repository, the one you work in last. From then on a request
+that touches a shared table, event or route is told who else reads or writes
+the table, publishes or subscribes to the event, or exposes or consumes the
+route, each named with its repository. A file that does not read, or that
+could join the wrong ends, is an error that names it, never a join left out in
+silence.
+
 Indexing changes what rashomon keeps for that repository. Read
 [What it records, and what it never stores](../README.md#what-it-records-and-what-it-never-stores)
 before you index one.

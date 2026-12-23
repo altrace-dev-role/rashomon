@@ -468,3 +468,43 @@ func TestGraphBrief_StoresEachUnitsBriefWhenConsented(t *testing.T) {
 		t.Errorf("the session directory holds %v, want the %d unit briefs", names, len(want))
 	}
 }
+
+// TestCONTRACT1_AStoredLineKeepsItsContract: a stored unit-brief line
+// holds a contract fact under its own field, as it holds a table's, and
+// builds it again through the fact's constructor with its counts, so a
+// brief that holds a contract line is one the file can keep: the line read
+// back renders the sentence that was stored. Break: leave the contract out
+// of the stored line, and it holds no fact.
+func TestCONTRACT1_AStoredLineKeepsItsContract(t *testing.T) {
+	bound, err := slot.Bind(slot.NewContractLine(slot.ContractFact{Kind: slot.ContractEvent, Name: "invoice.paid",
+		Providers: []slot.Ident{"a.send", "b.send", "c.send", "d.send"},
+		Users:     []slot.Ident{slot.Elsewhere("org/notifications-service", "src/listen.listen")}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = graph.ID("contract:event:broker:main:invoice.paid")
+	data, err := json.Marshal(unitBriefLineOf(engine.Line{Key: key, Slot: bound.(slot.GraphLine)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"contract":{"Kind":"event","Name":"invoice.paid"`) {
+		t.Errorf("the stored line: %s", data)
+	}
+	var back unitBriefLine
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	s, n := back.slot()
+	if n != 1 || back.Key != key {
+		t.Fatalf("the line read back holds %d facts under %q", n, back.Key)
+	}
+	again, err := slot.Bind(s.WithMore(back.More))
+	if err != nil || again.Text() != bound.Text() || !strings.Contains(again.Text(), "and 1 more") {
+		t.Errorf("read back\n got %q (%v)\nwant %q", again, err, bound.Text())
+	}
+	both := back
+	both.Table = &slot.TableFact{Table: "t"}
+	if _, n := both.slot(); n != 2 {
+		t.Errorf("a line with a contract and a table holds %d facts, want 2", n)
+	}
+}

@@ -100,8 +100,9 @@ func Rank(g Reader, nb Neighborhood, seeds []Seed, outside func(graph.ID) bool) 
 }
 
 // knowledgeOf is the knowledge applying to id: directly, or to a table id
-// reads or writes (a lesson on a table concerns its writers and readers;
-// a lesson on a function does not pass to its callers).
+// reads or writes, or to a contract id provides or uses (a lesson on a
+// table concerns its writers and readers, one on a contract its providers
+// and users; a lesson on a function does not pass to its callers).
 func knowledgeOf(g Reader, id graph.ID, rev graph.Rev) []graph.ID {
 	seen := map[graph.ID]bool{}
 	var out []graph.ID
@@ -114,7 +115,7 @@ func knowledgeOf(g Reader, id graph.ID, rev graph.Rev) []graph.ID {
 		}
 	}
 	add(id)
-	for _, e := range g.Out(id, rev, graph.Reads, graph.Writes) {
+	for _, e := range g.Out(id, rev, append(contractEnds(), graph.Reads, graph.Writes)...) {
 		add(e.Dst)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })

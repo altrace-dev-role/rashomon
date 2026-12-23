@@ -11,6 +11,7 @@ import (
 // lineFact is the line's facts as the slot holds them, read from the graph
 // (GRAPH-SLOT1): a file's declarations, constants, calls, tables and
 // imports with the records that apply; a table's writers and readers; a
+// contract's providers and users; a
 // lesson's or decision's id, the path it anchors to, its clause and its
 // source; for the not-known line, the kinds withheld and nothing of the
 // graph. rel maps a graph path to the brief's form.
@@ -28,6 +29,9 @@ func lineFact(g Reader, rev graph.Rev, l Line, byID map[graph.ID]Candidate, rel 
 	}
 	if strings.HasPrefix(string(l.Key), "tbl:") {
 		return slot.NewTableLine(tableFact(g, rev, l, byID))
+	}
+	if isContract(l.Key) {
+		return slot.NewContractLine(contractFact(g, rev, l, byID))
 	}
 	return slot.NewCodeLine(codeFact(g, rev, l, byID, rel))
 }

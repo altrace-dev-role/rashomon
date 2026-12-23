@@ -201,17 +201,19 @@ const (
 	maxLineCols    = 3
 )
 
-// GraphLine is one line of the brief: a code, table, knowledge, unit or
-// not-known fact, or nothing, which a sparse template leaves out. Build
-// one with NewCodeLine, NewTableLine, NewKnowledgeLine, NewUnitLine or
-// NewNotKnownLine; Record is its record form.
+// GraphLine is one line of the brief: a code, table, contract, knowledge,
+// unit or not-known fact, or nothing, which a sparse template leaves out.
+// Build one with NewCodeLine, NewTableLine, NewContractLine,
+// NewKnowledgeLine, NewUnitLine or NewNotKnownLine; Record is its record
+// form.
 type GraphLine struct {
-	code    *CodeFact
-	table   *TableFact
-	know    *KnowledgeFact
-	unit    *UnitFact
-	unknown *NotKnownFact
-	more    Counts
+	code     *CodeFact
+	table    *TableFact
+	contract *ContractFact
+	know     *KnowledgeFact
+	unit     *UnitFact
+	unknown  *NotKnownFact
+	more     Counts
 	// The record form (record scope v4): the path's and the source's keyed
 	// digests and every list as its count.
 	keyed        bool
@@ -252,14 +254,16 @@ func (l GraphLine) Knowledge() (KnowledgeFact, bool) {
 	return *l.know, true
 }
 
-// Kind is the line's kind: code, table, unit, not-known, the knowledge
-// kind, or "" for an empty line.
+// Kind is the line's kind: code, table, contract, unit, not-known, the
+// knowledge kind, or "" for an empty line.
 func (l GraphLine) Kind() string {
 	switch {
 	case l.code != nil:
 		return "code"
 	case l.table != nil:
 		return "table"
+	case l.contract != nil:
+		return KindContract
 	case l.know != nil:
 		return l.know.Kind
 	case l.unit != nil:
@@ -291,7 +295,7 @@ func (l GraphLine) SourceDigest() string { return l.sourceDigest }
 
 // Lists reports a line that stands for anything.
 func (l GraphLine) Lists() bool {
-	return l.code != nil || l.table != nil || l.know != nil || l.unit != nil || l.unknown != nil
+	return l.code != nil || l.table != nil || l.contract != nil || l.know != nil || l.unit != nil || l.unknown != nil
 }
 
 // Validate checks the line as it is: at most one fact, every item passing
@@ -311,6 +315,8 @@ func (l GraphLine) Validate() error {
 		return l.code.validate()
 	case l.table != nil:
 		return l.table.validate()
+	case l.contract != nil:
+		return l.contract.validate()
 	case l.know != nil:
 		return l.know.validate()
 	case l.unit != nil:
@@ -328,7 +334,7 @@ func (m Counts) validate() error {
 // oneFact refuses a line holding two facts.
 func (l GraphLine) oneFact() error {
 	n := 0
-	for _, set := range []bool{l.code != nil, l.table != nil, l.know != nil, l.unit != nil, l.unknown != nil} {
+	for _, set := range []bool{l.code != nil, l.table != nil, l.contract != nil, l.know != nil, l.unit != nil, l.unknown != nil} {
 		if set {
 			n++
 		}
@@ -449,6 +455,8 @@ func (l GraphLine) bind() (Value, error) {
 	switch {
 	case l.unit != nil:
 		return l.bindUnit()
+	case l.contract != nil:
+		return l.bindContract()
 	case l.unknown != nil:
 		u := NotKnownFact{Unknown: slices.Clone(l.unknown.Unknown)}
 		if err := u.validate(); err != nil {

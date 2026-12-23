@@ -20,6 +20,8 @@ func (l GraphLine) Text() string {
 		return l.codeText()
 	case l.table != nil:
 		return l.tableText()
+	case l.contract != nil:
+		return l.contractText()
 	case l.know != nil:
 		return l.knowText()
 	case l.unit != nil:

@@ -78,6 +78,7 @@ type unitBriefLine struct {
 	Key       graph.ID            `json:"key"`
 	Code      *slot.CodeFact      `json:"code,omitempty"`
 	Table     *slot.TableFact     `json:"table,omitempty"`
+	Contract  *slot.ContractFact  `json:"contract,omitempty"`
 	Knowledge *slot.KnowledgeFact `json:"knowledge,omitempty"`
 	Unit      *slot.UnitFact      `json:"unit,omitempty"`
 	NotKnown  *slot.NotKnownFact  `json:"not_known,omitempty"`
@@ -103,6 +104,9 @@ func unitBriefLineOf(l engine.Line) unitBriefLine {
 	if f, ok := l.Slot.Table(); ok {
 		out.Table = &f
 	}
+	if f, ok := l.Slot.Contract(); ok {
+		out.Contract = &f
+	}
 	if f, ok := l.Slot.Knowledge(); ok {
 		out.Knowledge = &f
 	}
@@ -126,6 +130,9 @@ func (l unitBriefLine) slot() (slot.GraphLine, int) {
 	}
 	if l.Table != nil {
 		out, n = slot.NewTableLine(*l.Table), n+1
+	}
+	if l.Contract != nil {
+		out, n = slot.NewContractLine(*l.Contract), n+1
 	}
 	if l.Knowledge != nil {
 		out, n = slot.NewKnowledgeLine(*l.Knowledge), n+1
