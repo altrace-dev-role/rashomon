@@ -178,3 +178,56 @@ func TestLC1_AnAppendDoesNotSignAWriteItDidNotMake(t *testing.T) {
 		})
 	}
 }
+
+// TestLC1_AnAppendSavesWhatItsLedgerHoldsUnsaved: where the disk has not
+// changed, an append saves the change its ledger holds (a withdrawal made
+// just before it, with no Save between), as it did before the check: the
+// refusal is for a change on both sides, not for an unsaved one.
+func TestLC1_AnAppendSavesWhatItsLedgerHoldsUnsaved(t *testing.T) {
+	for name, c := range lc1Appends {
+		t.Run(name, func(t *testing.T) {
+			root := lc1Root(t)
+			held := open(t, root, t1)
+			if err := held.Withdraw("go-test-cwd"); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.write(held); err != nil {
+				t.Fatalf("an append by a ledger with an unsaved change, the disk as it was read: %v", err)
+			}
+			l := open(t, root, t1)
+			if got, want := tiers(l), "go-test-cwd=proposed npm-ci=probation"; l.Quarantined || got != want {
+				t.Errorf("after the append the ledger reads %q (quarantined %v), want %q", got, l.Quarantined, want)
+			}
+			if !l.Labeled("npm-ci", c.session) {
+				t.Error("the row was not kept")
+			}
+		})
+	}
+}
+
+// TestLC1_ASaveDoesNotSignOverAManifestItDidNotWrite: the manifest is part
+// of what a ledger read. One replaced by hand since, over the same three
+// files, is a write this package did not make: Save refuses and leaves it,
+// and the next read finds it and quarantines, where a save would have
+// signed the state again and left no trace.
+func TestLC1_ASaveDoesNotSignOverAManifestItDidNotWrite(t *testing.T) {
+	root := lc1Root(t)
+	held := open(t, root, t1)
+	path := filepath.Join(held.dir, FileSum)
+	const forged = "0000000000000000000000000000000000000000000000000000000000000000\n"
+	if err := os.WriteFile(path, []byte(forged), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := held.Withdraw("go-test-cwd"); err != nil {
+		t.Fatal(err)
+	}
+	if err := held.Save(); !errors.Is(err, ErrStale) {
+		t.Errorf("Save over a manifest written by hand: %v, want ErrStale", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != forged {
+		t.Errorf("the manifest holds %q, want the one written by hand", b)
+	}
+	if l := open(t, root, t1); !l.Quarantined {
+		t.Error("the manifest written by hand was signed over: the next read is not quarantined")
+	}
+}

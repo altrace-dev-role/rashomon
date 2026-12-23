@@ -118,6 +118,36 @@ func TestLW1_LearnLabelDoesNotRefuteAnObeyedLeaveUnchangedRecord(t *testing.T) {
 	}
 }
 
+// TestLW1_AWrittenPathIsReadUnderEitherFormOfTheRoot: a session's cwd is
+// often the repository's root with its links resolved (/private/tmp for
+// /tmp), and the index may be found under the other form. The rows hold the
+// root in both, so a written path is read relative to the repository
+// whichever form it was written under, and a path outside it under neither.
+func TestLW1_AWrittenPathIsReadUnderEitherFormOfTheRoot(t *testing.T) {
+	project := cfProject(t)
+	row := kindDecisionRow(spec.PredicatePathsUntouched, "keep/*.go", string(graph.GlobalID(planRID, graph.FileID(cfKeep))))
+	if _, err := knowledge.WriteFile(project, "d", []knowledge.Row{*row}); err != nil {
+		t.Fatal(err)
+	}
+	indexRows(t, project, []knowledge.Row{*row})
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(project, link); err != nil {
+		t.Skipf("no link can be made here: %v", err)
+	}
+	lr, err := readLeaveRows(link)
+	if err != nil || len(lr.byID) != 1 {
+		t.Fatalf("the rows read through the link: %d row(s), %v; want the one decision", len(lr.byID), err)
+	}
+	for _, root := range []string{link, project} {
+		if rel, ok := underRoot(lr.roots, filepath.Join(root, "keep", "q.go")); !ok || rel != "keep/q.go" {
+			t.Errorf("a path written under %s: %q (%v), want keep/q.go", root, rel, ok)
+		}
+	}
+	if rel, ok := underRoot(lr.roots, filepath.Join(filepath.Dir(link), "elsewhere", "q.go")); ok {
+		t.Errorf("a path outside the repository was read as %q", rel)
+	}
+}
+
 // TestLW1_LearnLabelLabelsNoGraphRecordWithoutItsRows: which way a record
 // is followed is read from its row, so where the repository's rows do not
 // read, no graph record is labeled, the line says why, and the run after

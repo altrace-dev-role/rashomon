@@ -162,4 +162,11 @@ func TestLC2_LearnLabelClosedLabelsAGraphRecordOnceItsSessionIsClosed(t *testing
 	if lb, ok := last(); !ok || lb.Label != steer.LabelConfirmed || lb.SessionID != benchSessionID {
 		t.Errorf("after the session's end the record's label is %+v (%v), want confirmed for the session\n%s", lb, ok, out)
 	}
+	if !strings.Contains(out, "session "+benchSessionID) || !strings.Contains(out, "1 labeled,") {
+		t.Errorf("the sweep that labeled the record does not print the session and count it labeled:\n%s", out)
+	}
+	out = sweepClosed(t)
+	if strings.Contains(out, "session "+benchSessionID) || !strings.Contains(out, "1 labeled before") {
+		t.Errorf("a sweep after the record was labeled printed %q; want no line for the session, and it counted as labeled before", out)
+	}
 }

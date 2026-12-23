@@ -152,6 +152,7 @@ func TestKept_AppendRowChecksARowsValuesOneByOne(t *testing.T) {
 	// What is no JSON has no values to read, and is checked as before.
 	refused("a line that is no JSON", append(append([]byte{}, clean...), " and more"...))
 	refused("a second value after the first", append(append([]byte{}, clean...), clean...))
+	refused("a line cut short", clean[:len(clean)-1])
 }
 
 // TestKept_AppendRowHoldsTheCap: a row that would take the file past its cap
