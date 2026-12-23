@@ -137,6 +137,9 @@ type Ledger struct {
 	// readOnly is set by OpenReadOnly: Save refuses, so a ledger a report
 	// holds cannot be written even by a caller that mutates it.
 	readOnly bool
+	// seen is the stamp of the state on disk as this ledger read it or last
+	// wrote it, and base the lessons it held then (stale.go).
+	seen, base string
 }
 
 // Open reads project's ledger under root and checks its manifest. A state
@@ -165,17 +168,41 @@ func openAt(root, project string, now time.Time, write bool) (*Ledger, error) {
 	}
 	l := &Ledger{root: root, project: project, dir: filepath.Join(root, DirLearn, project), tallies: map[string]Tally{}, readOnly: !write}
 	files, sum, err := l.readState()
-	if err != nil || (files == nil && sum == nil) {
+	if err != nil {
 		l.file.Schema = SchemaLessons
 		return l, err
 	}
-	key, err := os.ReadFile(filepath.Join(root, DirLearn, FileKey))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := l.take(files, sum); err != nil {
 		return nil, err
+	}
+	if !l.Quarantined {
+		return l, nil
+	}
+	if !write {
+		return l, nil
+	}
+	l.file.QuarantinedAtUnixMS = now.UnixMilli()
+	return l, l.Save()
+}
+
+// take makes one read of the state what l holds; l is a ledger that holds
+// nothing yet (Open's, or the one a label append reads the disk into,
+// stale.go). The manifest is checked, a state that does not match it is held
+// quarantined, every lesson proposed, and one that matches is retiered by
+// its labels. No state at all is an empty ledger.
+func (l *Ledger) take(files map[string][]byte, sum []byte) error {
+	defer l.note(files, sum)
+	l.file.Schema = SchemaLessons
+	if files == nil && sum == nil {
+		return nil
+	}
+	key, err := os.ReadFile(filepath.Join(l.root, DirLearn, FileKey))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 	l.Quarantined = len(key) == 0 || !hmac.Equal(sum, []byte(sign(key, files)))
 	if b := files[FileLessons]; b != nil && decode(b, &l.file) != nil && !l.Quarantined {
-		return nil, fmt.Errorf("learn: %s does not parse", FileLessons)
+		return fmt.Errorf("learn: %s does not parse", FileLessons)
 	}
 	l.file.Schema = SchemaLessons
 	l.tallies = tallies(files[FileLabels])
@@ -183,16 +210,12 @@ func openAt(root, project string, now time.Time, write bool) (*Ledger, error) {
 	l.rows = v3Rows(files[FileLabels])
 	if !l.Quarantined {
 		l.retier()
-		return l, nil
+		return nil
 	}
 	for i := range l.file.Lessons {
 		l.file.Lessons[i].Tier = TierProposed
 	}
-	if !write {
-		return l, nil
-	}
-	l.file.QuarantinedAtUnixMS = now.UnixMilli()
-	return l, l.Save()
+	return nil
 }
 
 // projectElement refuses a project name that is not one path element.
@@ -431,6 +454,9 @@ func (l *Ledger) AppendLabel(lb Label) error {
 	if l.readOnly {
 		return ErrReadOnly
 	}
+	if err := l.current(); err != nil {
+		return err
+	}
 	if l.index(lb.LessonID) < 0 || !slices.Contains(steer.AllLabels(), lb.Label) {
 		return fmt.Errorf("learn: label %q for lesson %q is not one this ledger takes", lb.Label, lb.LessonID)
 	}
@@ -447,17 +473,32 @@ func (l *Ledger) AppendLabel(lb Label) error {
 	l.tallies[lb.LessonID] = t
 	l.labels.add(lb)
 	l.retier()
-	return l.Save()
+	return l.write()
 }
 
 // Save writes lessons.json and active.json, each whole or not at all, and
 // signs the three state files. active.json past ActiveMaxBytes drops its
 // oldest demoted rows first; still over, nothing is written. A ledger opened
-// with OpenReadOnly returns ErrReadOnly and writes nothing.
+// with OpenReadOnly returns ErrReadOnly and writes nothing, and so does one
+// whose state on disk is no longer the one it read or last wrote (ErrStale).
 func (l *Ledger) Save() error {
 	if l.readOnly {
 		return ErrReadOnly
 	}
+	files, sum, err := l.readState()
+	if err != nil {
+		return err
+	}
+	if stamp(files, sum) != l.seen {
+		return ErrStale
+	}
+	return l.write()
+}
+
+// write is Save past its two refusals, and what an append ends on: the
+// append has just brought the ledger up to the disk (current) and added its
+// own rows, so the disk differs from seen by those rows.
+func (l *Ledger) write() error {
 	active, err := l.activeBytes()
 	if err != nil {
 		return err
@@ -483,7 +524,12 @@ func (l *Ledger) Save() error {
 	if err != nil {
 		return err
 	}
-	return store.ReplaceFile(filepath.Join(l.dir, FileSum), []byte(sign(key, files)+"\n"))
+	sum := sign(key, files)
+	if err := store.ReplaceFile(filepath.Join(l.dir, FileSum), []byte(sum+"\n")); err != nil {
+		return err
+	}
+	l.note(files, []byte(sum))
+	return nil
 }
 
 // activeBytes is active.json: every approved lesson, in order, under the cap.

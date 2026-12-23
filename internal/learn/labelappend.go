@@ -18,6 +18,9 @@ func (l *Ledger) AppendLabelV3(rows ...LabelV3) error {
 	if l.readOnly {
 		return ErrReadOnly
 	}
+	if err := l.current(); err != nil {
+		return err
+	}
 	lines := make([][]byte, len(rows))
 	for i, r := range rows {
 		if l.index(r.LessonID) < 0 {
@@ -49,7 +52,7 @@ func (l *Ledger) AppendLabelV3(rows ...LabelV3) error {
 	if wrote == 0 {
 		return failed
 	}
-	if err := l.Save(); err != nil {
+	if err := l.write(); err != nil {
 		return err
 	}
 	return failed

@@ -38,7 +38,7 @@ func TestROW8_APairsRowsMoveNoTier(t *testing.T) {
 	if err := appendLine(filepath.Join(l.dir, FileLabels), rows); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Save(); err != nil {
+	if err := l.write(); err != nil { // signs the rows put there by hand, as Save does not
 		t.Fatal(err)
 	}
 	l = open(t, root, t1)

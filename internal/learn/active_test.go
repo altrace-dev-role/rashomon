@@ -157,7 +157,7 @@ func TestLRN17l_OverCapSaysSizeNotSignature(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(l.dir, FileLabels), labels, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := l.Save(); err != nil { // signs the padded labels file
+			if err := l.write(); err != nil { // signs the padded labels file, as Save does not
 				t.Fatal(err)
 			}
 			if l = open(t, root, t1); l.Quarantined {
