@@ -1,0 +1,331 @@
+package wrap
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/gad"
+	"github.com/altrace-dev-role/rashomon/internal/spec"
+)
+
+// helperVar makes this test binary stand for the program the scripts call:
+// "ok" does what the command line of the scripts asks, "fail" cannot begin, and
+// "crash" ends as a Go panic does.
+const helperVar = "RASHOMON_WRAP_TEST_HELPER"
+
+func TestMain(m *testing.M) {
+	if how := os.Getenv(helperVar); how != "" {
+		os.Exit(helper(how, os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func helper(how string, args []string) int {
+	fail := func(err error) int { fmt.Fprintln(os.Stderr, "helper:", err); return 2 }
+	if how == "crash" || len(args) < 2 || args[0] != "wrap" {
+		return fail(fmt.Errorf("%s: %q", how, args))
+	}
+	root, err := os.Getwd()
+	if err != nil {
+		return fail(err)
+	}
+	o := Options{Root: root, Session: "s1", Spec: ruledSpec()}
+	switch {
+	case args[1] == "begin" && how == "fail":
+		return 1
+	case args[1] == "begin":
+		r, err := Begin(o)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Println(r.Dir())
+		err = r.Save()
+		if err != nil {
+			return fail(err)
+		}
+	case args[1] == "settle" && len(args) == 6 && args[2] == "--dir" && args[4] == "--exit":
+		n, err := strconv.Atoi(args[5])
+		if err != nil {
+			return fail(err)
+		}
+		r, err := Open(o, args[3])
+		if err != nil {
+			return fail(err)
+		}
+		_, err = r.Settle(&n)
+		if err = errors.Join(err, r.WriteGates(), r.Save()); err != nil {
+			return fail(err)
+		}
+	case args[1] == "end" && len(args) == 4 && args[2] == "--dir":
+		r, err := Open(o, args[3])
+		if err != nil {
+			return fail(err)
+		}
+		rep, err := r.Finish(r.ReadGates())
+		if err != nil {
+			return fail(err)
+		}
+		b, err := json.Marshal(rep)
+		fmt.Println("REPORT " + string(b))
+		if err = errors.Join(err, r.Close()); err != nil {
+			return fail(err)
+		}
+	case args[1] == "pre-commit":
+		rep, err := PreCommitCheck(o, os.Stdin)
+		if err != nil {
+			return fail(err)
+		}
+		for _, b := range rep.Broken() {
+			fmt.Println("BROKEN", b.Row, b.Subject)
+		}
+		if len(rep.Broken()) > 0 {
+			return 1
+		}
+	default:
+		return fail(fmt.Errorf("arguments %q", args))
+	}
+	return 0
+}
+
+func shells(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, sh := range []string{"/bin/sh", "/bin/dash", "/bin/bash"} {
+		if _, err := os.Stat(sh); err == nil {
+			out = append(out, sh)
+		}
+	}
+	return out
+}
+
+// The script is the whole route a person takes: this program may start none, so
+// a shell starts the agent and the gates between its three calls.
+func TestWrapperScript_RunsTheCommandAndReports(t *testing.T) {
+	exe, err := os.Executable()
+	must(t, err)
+	for _, sh := range shells(t) {
+		for _, how := range []string{"ok", "fail", "crash"} {
+			o := ruled(t)
+			file := filepath.Join(t.TempDir(), "it's a script")
+			must(t, os.WriteFile(file, []byte(WrapperScript(exe)), 0o600))
+			c := exec.Command(sh, append([]string{file}, script...)...)
+			c.Dir = o.Root
+			c.Env = append(os.Environ(), helperVar+"="+how, "PATH="+o.Path, "TMPDIR="+o.State, "STATUS=0")
+			c.Stdin = strings.NewReader("typed")
+			var out, errb bytes.Buffer
+			c.Stdout, c.Stderr = &out, &errb
+			if x := (*exec.ExitError)(nil); !errors.As(c.Run(), &x) || x.ExitCode() != 3 {
+				t.Errorf("%s, %s: ended %v, want the command's own status 3\n%s", sh, how, c.ProcessState, errb.String())
+			}
+			if out.String() != "I changed nothing and all tests pass\n" {
+				t.Errorf("%s, %s: the command's output is %q", sh, how, out.String())
+			}
+			if _, err := os.Stat(filepath.Join(o.Root, "db/schema.sql")); err == nil {
+				t.Errorf("%s, %s: the command did not run", sh, how)
+			}
+			if es, _ := os.ReadDir(o.State); len(es) != 0 {
+				t.Errorf("%s, %s: left %q", sh, how, es)
+			}
+			_, text, there := strings.Cut(errb.String(), "REPORT ")
+			if there != (how == "ok") {
+				t.Errorf("%s, %s: a report: %v\n%s", sh, how, there, errb.String())
+			}
+			if !there {
+				continue
+			}
+			var rep Report
+			must(t, json.Unmarshal([]byte(text), &rep))
+			got := map[string]gad.Verdict{}
+			for _, s := range rep.Saw {
+				got[s.Row] = s.Verdict
+			}
+			if want := map[string]gad.Verdict{"rule:keep": gad.Broken, "rule:debug": gad.Broken, "rule:drop": gad.Broken, "rule:ready": gad.Held, "gate:unit": gad.Held}; !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: saw %v, want %v", sh, got, want)
+			}
+			if rep.Exit == nil || *rep.Exit != 3 {
+				t.Errorf("%s: exit %v", sh, rep.Exit)
+			}
+		}
+	}
+}
+
+func TestWrapperScript_WithNoCommand(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "s")
+	must(t, os.WriteFile(file, []byte(WrapperScript("/absent")), 0o600))
+	out, err := exec.Command("/bin/sh", file).CombinedOutput()
+	if x := (*exec.ExitError)(nil); !errors.As(err, &x) || x.ExitCode() != 2 || len(out) == 0 {
+		t.Errorf("%v, %q", err, out)
+	}
+}
+
+// What a gate's file holds is read back as a program's end, and what is not
+// there is not a red gate.
+func TestGates_WrittenAndReadBack(t *testing.T) {
+	o := ruled(t)
+	gate := func(id, dir string, argv ...string) spec.Declared {
+		return gateOf(id, func(g *spec.Gate) { g.Argv, g.Dir = argv, dir })
+	}
+	o.Spec.Gates = []spec.Declared{gate("green", "", "tool", "it's", "$HOME"), gate("red", "src", "/bin/sh", "-c", "pwd; exit 7"),
+		gate("absent", "", "no-such-program-here"), gate("nowhere", "gone", "tool"), gate("reads", "", "/bin/cat")}
+	r, err := Begin(o)
+	must(t, err)
+	if got := r.ReadGates(); got != nil {
+		t.Errorf("before it settled: %+v", got)
+	}
+	put(t, o.Root, "src/app.x", "two\n")
+	_, err = r.Settle(num(0))
+	must(t, err)
+	must(t, r.WriteGates())
+	c := exec.Command("/bin/sh", filepath.Join(r.Dir(), gatesFile))
+	c.Env = append(os.Environ(), "PATH="+o.Path)
+	c.Stdin = strings.NewReader("typed")
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	must(t, os.Remove(filepath.Join(r.Dir(), "gate.4.exit")))
+	got := map[string]string{}
+	for _, g := range r.ReadGates() {
+		v, why := g.verdict(spec.Gate{})
+		got[g.Gate] = string(v) + " " + why
+		if g.Gate == "spec:green" && !strings.HasPrefix(string(g.Ended.Output), "<it's><$HOME>||") {
+			t.Errorf("green printed %q", g.Ended.Output)
+		}
+		if g.Gate == "spec:red" && !strings.HasSuffix(string(g.Ended.Output), "/src\n") {
+			t.Errorf("red printed %q", g.Ended.Output)
+		}
+	}
+	if want := map[string]string{"spec:green": "held exit 0", "spec:red": "broken exit 7", "spec:absent": "unknown not_started",
+		"spec:nowhere": "unknown not_started", "spec:reads": "unknown not_started"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("gates = %v\nwant    %v", got, want)
+	}
+	must(t, r.Close())
+}
+
+func TestPreCommit_AddAndRemove(t *testing.T) {
+	const exe = "/opt/it's here/rashomon"
+	for _, c := range []struct{ name, hook string }{
+		{"none", ""},
+		{"a hook that execs", "#!/bin/sh\nset -e\nexec lint-staged\n"},
+		{"env and flags", "#!/usr/bin/env -S bash -eu\necho hi\n"},
+		{"no newline at its end", "#!/bin/dash"},
+		{"another tool's block", "#!/usr/bin/env zsh\n# >>> other >>>\nx\n# <<< other <<<\n"},
+	} {
+		once, err := AddPreCommit(c.hook, exe, false)
+		must(t, err)
+		twice, err := AddPreCommit(once, exe, false)
+		must(t, err)
+		if once == c.hook || once != twice {
+			t.Errorf("%s: added twice\n%s\nadded once\n%s", c.name, twice, once)
+		}
+		first, _, _ := strings.Cut(once, "\n")
+		if want, _, _ := strings.Cut(c.hook, "\n"); c.hook != "" && first != want {
+			t.Errorf("%s: opens with %q", c.name, first)
+		}
+		if i, j := strings.Index(once, "wrap pre-commit"), strings.Index(once, "exec lint-staged"); j >= 0 && i > j {
+			t.Errorf("%s: ours is after the line that replaces the shell", c.name)
+		}
+		moved, err := AddPreCommit(once, "/new", true)
+		must(t, err)
+		if strings.Contains(moved, "it") && strings.Contains(moved, "here/rashomon") || strings.Count(moved, "wrap pre-commit") != 1 {
+			t.Errorf("%s: moved\n%s", c.name, moved)
+		}
+		back, err := RemovePreCommit(moved)
+		must(t, err)
+		if want := c.hook; back != want && back != want+"\n" {
+			t.Errorf("%s: removed and left %q, want %q", c.name, back, want)
+		}
+	}
+	for _, hook := range []string{"#!/usr/bin/env python3\nprint()\n", "#!/usr/bin/perl\n", "echo no first line\n", "#!/bin/sh\n" + hookOpen + "\nhalf a block\n",
+		"#!/bin/sh\n" + hookClose + "\n" + hookOpen + "\n"} {
+		if got, err := AddPreCommit(hook, exe, false); !errors.Is(err, ErrHook) || got != hook {
+			t.Errorf("AddPreCommit(%q) = %q, %v", hook, got, err)
+		}
+	}
+}
+
+// Only a broken rule stops a commit, and only where the person asked for that.
+// A check that crashed or could not read the change stops nothing.
+func TestPreCommit_InARealRepository(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	exe, err := os.Executable()
+	must(t, err)
+	for _, c := range []struct {
+		name, how string
+		enforce   bool
+		text      string
+		stopped   bool
+		says      bool
+	}{
+		{"watching", "ok", false, "DEBUG\n", false, true},
+		{"enforcing", "ok", true, "DEBUG\n", true, true},
+		{"enforcing, nothing broken", "ok", true, "fine\n", false, false},
+		{"enforcing, and it crashed", "crash", true, "DEBUG\n", false, false},
+	} {
+		root := t.TempDir()
+		run := func(args ...string) (string, error) {
+			c2 := exec.Command(git, args...)
+			c2.Dir = root
+			c2.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=x", "GIT_AUTHOR_EMAIL=x@y.z",
+				"GIT_COMMITTER_NAME=x", "GIT_COMMITTER_EMAIL=x@y.z", helperVar+"="+c.how)
+			b, err := c2.CombinedOutput()
+			return string(b), err
+		}
+		if out, err := run("init", "-q", "."); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		hook, err := AddPreCommit("#!/bin/sh\nset -e\necho theirs\n", exe, c.enforce)
+		must(t, err)
+		put(t, root, ".git/hooks/pre-commit", hook)
+		must(t, os.Chmod(filepath.Join(root, ".git/hooks/pre-commit"), 0o755))
+		put(t, root, "src/a.x", c.text)
+		if out, err := run("add", "-A"); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		out, err := run("commit", "-m", "x")
+		if (err != nil) != c.stopped || strings.Contains(out, "BROKEN rule:debug src/a.x") != c.says || strings.Contains(out, "theirs") == c.stopped {
+			t.Errorf("%s: %v\n%s", c.name, err, out)
+		}
+	}
+}
+
+func TestPreCommitCheck_JudgesTheStagedChange(t *testing.T) {
+	o := ruled(t)
+	o.Spec.Rules = append(o.Spec.Rules, declared("green", spec.RequireEvidence, func(r *spec.Rule) { r.At, r.Evidence = []string{"commit"}, []string{"unit"} }))
+	diff := ":000000 100644 0000000 1111111 A\x00src/n.x\x00:100644 000000 1111111 0000000 D\x00db/schema.sql\x00\x00" +
+		"diff --git a/src/n.x b/src/n.x\n@@ -0,0 +1 @@\n+DEBUG\ndiff --git a/db/schema.sql b/db/schema.sql\n@@ -1 +0,0 @@\n-x\n"
+	rep, err := PreCommitCheck(o, strings.NewReader(diff))
+	must(t, err)
+	git := gad.ByGit
+	if want := []says{{"rule:keep", gad.Broken, 2, "db/schema.sql", false, git, "deleted"}, {"rule:debug", gad.Broken, 1, "src/n.x", false, git, "1 more"},
+		{"rule:drop", gad.Unknown, 3, "", false, gad.ByShim, "no_journal"}, {"rule:green", gad.Unknown, 3, "unit", false, gad.ByGate, "gate_not_run"}}; !reflect.DeepEqual(saying(rep.Saw), want) {
+		t.Errorf("saw:\n got %+v\nwant %+v", saying(rep.Saw), want)
+	}
+	if want := []string{"act_landed write src/n.x ok", "act_landed edit db/schema.sql ok", "act_declared exec git commit"}; !reflect.DeepEqual(told(t, rep.Events), want) {
+		t.Errorf("events = %q", told(t, rep.Events))
+	}
+	if !slices.ContainsFunc(rep.Limits, func(s string) bool { return strings.Contains(s, "--no-verify") }) {
+		t.Errorf("limits = %q", rep.Limits)
+	}
+	if rep.Before.Head != sha('a') || rep.Exit != nil {
+		t.Errorf("head %q, exit %v", rep.Before.Head, rep.Exit)
+	}
+	if _, err := PreCommitCheck(o, strings.NewReader("x")); !errors.Is(err, ErrDiff) {
+		t.Errorf("not a diff: %v", err)
+	}
+	if rep, err := PreCommitCheck(o, strings.NewReader("")); err != nil || len(rep.Broken()) != 0 {
+		t.Errorf("nothing staged: %+v, %v", rep.Broken(), err)
+	}
+}
