@@ -44,7 +44,11 @@ type ImpactOptions struct {
 // can hold a use was not read for it (Gaps), a count above zero is at least
 // that, and Truncated is set, and a count of zero is unknown. A use in a
 // file edited since may be gone, so its dependent is in Direct, Stale, and
-// in no count. Truncated is also set where the reach stopped on its bound,
+// in no count. A possible call rests on every file of its language, since a
+// type in any of them can add one, so an edit of one puts them all out of
+// date, and the proven calls of that file alone (PF-PL6): where the proven
+// count is whole and the possible calls are not, Inclusive is unknown and
+// Proven stands. Truncated is also set where the reach stopped on its bound,
 // or at another repository, whose own dependents are in its own index.
 //
 // A contract or a table calls nothing, so its FanOut is unknown, and no
@@ -80,7 +84,8 @@ func Impact(g *graph.Store, h graph.Header, rev graph.Rev, name string, opt Impa
 	if err != nil {
 		return Blast{}, err
 	}
-	w := &blastWalk{g: g, rev: rev, cover: coverOf(g, h, rev, opt.Uses), deps: map[graph.ID][]Dependent{}, gaps: map[string]Gap{}}
+	w := &blastWalk{g: g, rev: rev, cover: coverOf(g, h, rev, opt.Uses), deps: map[graph.ID][]Dependent{},
+		possible: map[string][]Gap{}, gaps: map[string]Gap{}}
 	b := Blast{Target: id, Rev: rev, Direct: w.dependents(id)}
 	joint := userPred(id) != ""
 
@@ -116,14 +121,16 @@ func count(yes bool) int {
 	return 0
 }
 
-// blastWalk is one Impact read: the dependents of each node it came to and
-// each gap a figure of it rests on.
+// blastWalk is one Impact read: the dependents of each node it came to, the
+// gaps in the possible calls of each language it came to, and each gap a
+// figure of it rests on.
 type blastWalk struct {
-	g     *graph.Store
-	rev   graph.Rev
-	cover coverage
-	deps  map[graph.ID][]Dependent
-	gaps  map[string]Gap
+	g        *graph.Store
+	rev      graph.Rev
+	cover    coverage
+	deps     map[graph.ID][]Dependent
+	possible map[string][]Gap
+	gaps     map[string]Gap
 }
 
 // userPred is the predicate a contract's or a table's users are joined to
@@ -185,10 +192,25 @@ func (w *blastWalk) provides(id graph.ID) []graph.Edge {
 
 // stale reports whether e was read before the file it is from was last
 // edited: an overlay writes again, or retracts, every edge it reads, so one
-// of the commit left in an edited file is one the overlay does not read.
+// of the commit left in an edited file is one the overlay does not read. A
+// possible call is stale once any file it rests on was edited.
 func (w *blastWalk) stale(e graph.Edge) bool {
+	if e.Pred == graph.MayCall && slices.ContainsFunc(w.possibleGaps(symbolLang(e.Dst)), func(g Gap) bool { return g.Why == Edited }) {
+		return true
+	}
 	file, ok := w.g.Node(declaring(w.g, w.rev, e.Src), w.rev)
 	return ok && file.Rev.Kind == graph.RevKindOverlay && e.Rev.Kind == graph.RevKindCommit
+}
+
+// possibleGaps is the gaps in the reading of a language's possible calls,
+// where they rest on every file of it.
+func (w *blastWalk) possibleGaps(of string) []Gap {
+	gaps, ok := w.possible[of]
+	if !ok {
+		gaps = w.cover.whole(need{of, graph.MayCall})
+		w.possible[of] = gaps
+	}
+	return gaps
 }
 
 // need is one kind of use, in the files of one language or, for "", in
@@ -276,7 +298,7 @@ func (w *blastWalk) fanOut(id graph.ID) figure.Figure {
 	if why != "" {
 		w.note(graph.Calls, Gap{Why: why, Files: 1, Named: []string{f.path}})
 	}
-	return figureOf(proven, len(calls), why != "", why != "" || !f.proves, false)
+	return w.withPossible(figureOf(proven, len(calls), why != "", why != "" || !f.proves, false), []need{{symbolLang(id), graph.Calls}})
 }
 
 // figure is the figure of two counts that rest on needs. unproven is set
@@ -291,7 +313,27 @@ func (w *blastWalk) figure(proven, inclusive int, needs []need, unproven, cut bo
 		blind = blind || len(gaps) > 0
 		unproven = unproven || n.lang != "" && (len(gaps) > 0 || !proves)
 	}
-	return figureOf(proven, inclusive, blind, unproven, cut)
+	return w.withPossible(figureOf(proven, inclusive, blind, unproven, cut), needs)
+}
+
+// withPossible is f, a figure that rests on needs, with its second count
+// unknown where the possible calls of a language it counts the calls of were
+// not read whole. A figure that is already the least it can be is left as
+// one: what it counts was read and still stands.
+func (w *blastWalk) withPossible(f figure.Figure, needs []need) figure.Figure {
+	if f.Truncated || !f.InclusiveKnown {
+		return f
+	}
+	for _, n := range needs {
+		if n.pred != graph.Calls {
+			continue
+		}
+		for _, g := range w.possibleGaps(n.lang) {
+			w.note(graph.MayCall, g)
+			f.Inclusive, f.InclusiveKnown = 0, false
+		}
+	}
+	return f
 }
 
 // figureOf is the two counts as a figure: blind is set where a file that

@@ -95,8 +95,12 @@ type BareRoot interface {
 // a table is used. Carried is the use predicates it writes for each such
 // place it can read in a file it indexed: a predicate it writes for some
 // kinds of use alone is not among them. Edited is the ones it writes again
-// for one edited file in a hook (OverlayCarried). Proves is whether its
-// calls are proven where its reading decides them. A count of the edges of
+// for one edited file in a hook (OverlayCarried). Whole is the ones of
+// Carried that rest on every file of the language at once, not on the file
+// an edge is from: which method a call may reach is one, since a type in any
+// file can add it. An edit anywhere puts those out of date until the next
+// whole reading, and the others in the edited file alone (PF-PL6). Proves is
+// whether its calls are proven where its reading decides them. A count of the edges of
 // a predicate is a count of the uses only over files whose extractor
 // carries it, so an extractor that states nothing carries nothing: a zero
 // under it is unknown, never a zero (PF-PL11).
@@ -104,6 +108,7 @@ type Uses struct {
 	Extractor string
 	Carried   graph.Carried
 	Edited    graph.Carried
+	Whole     graph.Carried
 	Proves    bool
 }
 
