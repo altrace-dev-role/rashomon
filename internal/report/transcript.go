@@ -31,7 +31,8 @@ const (
 // deniedPrefix is the text Claude Code writes when the USER refuses a tool
 // call, and the only thing that separates a denial from an ordinary failure.
 //
-// There is no structured signal. A denial and a failed command both arrive as a
+// Before toolDenialKind (2.1.280; collectIDs reads it) there is no structured
+// signal. A denial and a failed command both arrive as a
 // tool_result with is_error true; the difference is this sentence, and it is
 // matched as a PREFIX because the three variants seen in real transcripts share
 // only their opening. Measured across 1,858 transcripts: 14 denials, three
@@ -108,6 +109,13 @@ func isDenial(isError bool, text string) bool {
 	if strings.HasPrefix(text, "Permission to use ") && strings.Contains(text, " has been denied") {
 		return true
 	}
+	// A command holding a construct Claude Code cannot check is refused with a
+	// sentence that opens with the construct's name, which varies, so the clause
+	// after it is matched. A command that ran and failed opens with its exit
+	// code, and may have printed the clause.
+	if strings.Contains(text, " in this command can't be checked before it runs") && !strings.HasPrefix(text, "Exit code ") {
+		return true
+	}
 	// Auto mode blocks a call it cannot classify when its classifier model is
 	// unreachable. The sentence opens with that model's id, which varies, so it
 	// is anchored on the "claude-" id prefix and the fixed clause after it.
@@ -121,12 +129,16 @@ func isDenial(isError bool, text string) bool {
 // read as executed-but-unrecorded, and so turned a healthy session unverified
 // the moment anything was refused. Measured across 703 real transcripts: the
 // auto mode classifier's refusal, a hook or policy refusal, and the `-p`
-// approval refusal each open exactly as written here.
+// approval refusal each open exactly as written here. The three after them are
+// Claude Code 2.1.354's refusals of a command it will not split or parse.
 var deniedPrefixes = []string{
 	deniedPrefix,
 	"Permission for this action was denied by the Claude Code auto mode classifier.",
 	"Permission for this action has been denied.",
 	"This command requires approval",
+	"This Bash command contains multiple operations. The following part",
+	"This command changes directory before running a version-control command",
+	"Parser skipped input between top-level statements",
 	readDeniedPrefix,
 	pathDeniedPrefix,
 }
@@ -196,7 +208,8 @@ func NewTranscriptSet() *TranscriptSet {
 // step's (internal/report/gather).
 //
 // It reads five fields from each content block -- type, id, tool_use_id,
-// is_error and content -- and nothing else. Content is read to classify the
+// is_error and content -- and the line's toolDenialKind, and nothing else.
+// Content is read to classify the
 // result and is never retained. A line that does not parse is skipped, not
 // fatal: the transcript is Claude Code's file and its shape is not this
 // program's to enforce. A line longer than TranscriptMaxLine is stepped over
@@ -219,7 +232,10 @@ func collectIDs(r io.Reader, into, results, denied, unhooked map[string]bool) (i
 	sc := linescan.New(r, TranscriptInitialBuffer, TranscriptMaxLine)
 	for sc.Scan() {
 		var line struct {
-			Message struct {
+			// DenialKind is Claude Code's own word that the call was refused
+			// (2.1.280), whatever the result's text says.
+			DenialKind string `json:"toolDenialKind"`
+			Message    struct {
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
@@ -245,7 +261,7 @@ func collectIDs(r io.Reader, into, results, denied, unhooked map[string]bool) (i
 				if b.IsError && strings.HasPrefix(text, toolUseErrorTag) {
 					unhooked[b.ToolUseID] = true
 				}
-				if isDenial(b.IsError, text) {
+				if b.IsError && line.DenialKind != "" || isDenial(b.IsError, text) {
 					denied[b.ToolUseID] = true
 					continue
 				}

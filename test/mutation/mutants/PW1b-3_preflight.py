@@ -73,6 +73,15 @@ m("PW1b-3 a refused symbol is rendered", SL,
   "\t\tif it.check() != nil {\n\t\t\tmore++\n\t\t\tcontinue\n\t\t}\n", "", "TestPW1b3_SymbolFacts")
 m("PW1b-3 a symbol's name is not screened", SL,
   "\tif err := denied(\"symbol\", f.Name); err != nil {\n\t\treturn err\n\t}\n", "", "TestPW1b3_SymbolFacts")
+m("PW1b-3 a symbol of the root package is left out", SL,
+  "\tif f.Dir == \".\" {\n", "\tif false && f.Dir == \".\" {\n", "TestPW1b3_SymbolFacts")
+m("PW1b-3 a long name of words is a token", SL,
+  "\tif symbolHighEntropy(f.Name) {\n", "\tif highEntropy(f.Name) {\n", "TestPW1b3_SymbolFactsKeepLongNames")
+m("PW1b-3 a symbol's name skips the entropy test", SL,
+  "\tif symbolHighEntropy(f.Name) {\n", "\tif false && symbolHighEntropy(f.Name) {\n", "TestPW1b3_SymbolFactsKeepLongNames")
+m("PW1b-3 one part that reads as words excuses the rest", "internal/steer/render/slot/secret.go",
+  "\t\tif !identifierShaped(part) {\n\t\t\treturn highEntropy(name)\n\t\t}\n\t}\n\treturn false\n",
+  "\t\tif identifierShaped(part) {\n\t\t\treturn false\n\t\t}\n\t}\n\treturn highEntropy(name)\n","TestPW1b3_SymbolFactsKeepLongNames")
 m("PW1b-3 one package reads as many", SL,
   "\tif f.Packages == 1 {\n", "\tif false {\n", "TestPW1b3_SymbolFacts")
 m("PW1b-3 the counted form names the symbols", SL,

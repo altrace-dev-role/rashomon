@@ -44,6 +44,26 @@ m("CONTRACT-1 a contract's line is named by its whole id", E + "contract.go",
 m("CONTRACT-1 the joined brief loses the other repository's end", E + "contract.go",
   "\t\t\tf.Users = appendIdent(f.Users, user(e.Src))", "\t\t\tf.Users = appendIdent(f.Users, qualified(e.Src))", "TestCONTRACT1_TheJoinedBrief")
 
+# The order a hub's line names its ends in, a table's as a contract's: the
+# line says the first few, so the order decides which are said.
+N = E + "endpoints.go"
+ORDER = "TestEndpoints_Order"
+HUBS = "TestEndpoints_BothHubsTakeTheOrder"
+m("CONTRACT-1 a test is named before the code", N,
+  "\treturn append(byRepoInTurn(code), byRepoInTurn(tests)...)\n", "\treturn append(byRepoInTurn(tests), byRepoInTurn(code)...)\n", ORDER)
+m("CONTRACT-1 a repository's name marks a test", N,
+  "strings.Cut(s, \"#\"); ok {", "strings.Cut(s, \"#\"); false && ok {", ORDER)
+m("CONTRACT-1 the repositories come as the graph gives them", N,
+  "\tslices.Sort(repos)\n", "\tslices.Sort(repos[:0])\n", ORDER)
+m("CONTRACT-1 this repository's ends come first", N,
+  "\tgroups = append(groups, local)\n", "\tgroups = append([][]slot.Ident{local}, groups...)\n", ORDER)
+for a, b, end in (("f.Providers", "f.Users", "providers"), ("f.Users", "f.Providers", "users")):
+    m("CONTRACT-1 a contract's " + end + " keep the graph's order", E + "contract.go",
+      "\tf.Providers, f.Users = orderEndpoints(f.Providers), orderEndpoints(f.Users)\n", "\t" + b + " = orderEndpoints(" + b + ")\n", HUBS)
+for a, b, end in (("f.Writers", "f.Readers", "writers"), ("f.Readers", "f.Writers", "readers")):
+    m("CONTRACT-1 a table's " + end + " keep the graph's order", E + "facts.go",
+      "\tf.Writers, f.Readers = orderEndpoints(f.Writers), orderEndpoints(f.Readers)\n", "\t" + b + " = orderEndpoints(" + b + ")\n", HUBS)
+
 m("CONTRACT-1 a line of any contract kind binds", C,
   "func ContractKind(kind string) bool { return kind == ContractEvent || kind == ContractHTTP }",
   "func ContractKind(kind string) bool { return true }", "TestCONTRACT1_BindLeavesOut")

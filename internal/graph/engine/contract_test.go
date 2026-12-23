@@ -185,7 +185,7 @@ func TestCONTRACT1_ALineNamesItsEndsInTheirRepositories(t *testing.T) {
 		return v.Text()
 	}
 	want := "event 'invoice.paid' is published by 'src/events.publishInvoicePaid'; " +
-		"is subscribed to by 'test/events.test.ts', 'src/listen.listen' in repo 'org/notifications-service'; INC-9 applies"
+		"is subscribed to by 'src/listen.listen' in repo 'org/notifications-service', 'test/events.test.ts'; INC-9 applies"
 	if got := text(ctPaid); got != want {
 		t.Errorf("the event's line\n got %q\nwant %q", got, want)
 	}

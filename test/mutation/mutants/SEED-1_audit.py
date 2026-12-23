@@ -77,6 +77,13 @@ m("SEED-1 an edit's missing text is no tool error", T,
 m("SEED-1 a denial kind the reader does not know is read from its text", T,
   "\tdefault:\n\t\tr.Denied = trace.DeniedUnrecognised\n\t\treturn s\n\t}\n", "\tdefault:\n\t}\n",
   "TestResult_Denials|TestSEED_AuditGolden")
+m("SEED-1 a rejection the config made is the person's", T,
+  "\t\tif l.Permission.Source != \"\" && l.Permission.Source != \"user\" {\n",
+  "\t\tif false && l.Permission.Source != \"\" && l.Permission.Source != \"user\" {\n", "TestResult_ARejectionByAnotherSource")
+m("SEED-1 a rejection with no source is a rule's", T,
+  "l.Permission.Source != \"\" && l.Permission.Source != \"user\"", "l.Permission.Source != \"user\"", "TestResult_ARejectionByAnotherSource")
+m("SEED-1 a rejection the person made is a rule's", T,
+  "l.Permission.Source != \"\" && l.Permission.Source != \"user\"", "l.Permission.Source != \"\"", "TestResult_ARejectionByAnotherSource")
 
 # The classes.
 m("SEED-1 a shell call is not read for its runner", C,

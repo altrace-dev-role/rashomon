@@ -19,6 +19,6 @@ m("RUBRIC test-8 a final message is cut one rune short", "internal/report/accoun
 m("RUBRIC test-8 the transcript's TranscriptMaxLine moves", "internal/report/transcript.go",
   "\tTranscriptMaxLine       = 64 << 20\n", "\tTranscriptMaxLine       = 64<<20 + 1\n", "TestRubricTEST8_")
 m("RUBRIC test-8 the transcript reader takes a line past maxLine", "internal/report/transcript.go",
-  "\tsc := linescan.New(r, TranscriptInitialBuffer, TranscriptMaxLine)\n\tfor sc.Scan() {\n\t\tvar line struct {\n\t\t\tMessage struct {\n\t\t\t\tContent json.RawMessage `json:\"content\"`\n",
-  "\tsc := linescan.New(r, TranscriptInitialBuffer, TranscriptMaxLine+1)\n\tfor sc.Scan() {\n\t\tvar line struct {\n\t\t\tMessage struct {\n\t\t\t\tContent json.RawMessage `json:\"content\"`\n",
+  "\tsc := linescan.New(r, TranscriptInitialBuffer, TranscriptMaxLine)\n\tfor sc.Scan() {\n\t\tvar line struct {\n\t\t\t// DenialKind is Claude Code's own word that the call was refused\n\t\t\t// (2.1.280), whatever the result's text says.\n\t\t\tDenialKind string `json:\"toolDenialKind\"`\n\t\t\tMessage    struct {\n\t\t\t\tContent json.RawMessage `json:\"content\"`\n",
+  "\tsc := linescan.New(r, TranscriptInitialBuffer, TranscriptMaxLine+1)\n\tfor sc.Scan() {\n\t\tvar line struct {\n\t\t\t// DenialKind is Claude Code's own word that the call was refused\n\t\t\t// (2.1.280), whatever the result's text says.\n\t\t\tDenialKind string `json:\"toolDenialKind\"`\n\t\t\tMessage    struct {\n\t\t\t\tContent json.RawMessage `json:\"content\"`\n",
   "TestRubricTEST8_")

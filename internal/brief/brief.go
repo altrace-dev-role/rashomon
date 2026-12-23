@@ -27,7 +27,6 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/gateinfer"
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/seed"
@@ -145,7 +144,7 @@ func Build(root, storeRoot string, report Pointer, sp *spec.Compiled, reg *lang.
 	instructions := b.instructionsFact()
 	build, found := b.buildFact(reg)
 	packages := b.packagesFact(reg, found)
-	b.Facts = []Fact{instructions, build, testsFact(root, storeRoot, b.Index, sp), specFact(root, sp)}
+	b.Facts = []Fact{instructions, build, testsFact(root, storeRoot, b.Index, sp, reg), specFact(root, sp)}
 	if f, ok := trustFact(storeRoot, sp); ok {
 		b.Facts = append(b.Facts, f)
 	}
@@ -481,7 +480,7 @@ func module(path string) string {
 // condition (the Stop's inferredGate, card REQLINE1); with none of those,
 // how many of the test-kind families the project index has seen are
 // required, of how many (B2: the index counts runs, not greens).
-func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compiled) Fact {
+func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compiled, reg *lang.Registry) Fact {
 	if sp != nil {
 		var tests []spec.Declared
 		for _, d := range sp.Gates {
@@ -503,7 +502,7 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 			return newFact(KindTests, strconv.Quote(argv)+tail, source)
 		}
 	}
-	if in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {
+	if in, ok := gateinfer.Infer(root, reg.TestNames()...); ok {
 		more, own := beside(root, storeRoot, idx, in)
 		notYet := in.FromNames && !own && (storeRoot == "" || !verify.HasPassed(verify.PassedPath(storeRoot, root)))
 		return newFact(KindTests, inferredText(in, notYet, more), filepath.Join(root, filepath.FromSlash(in.From)))

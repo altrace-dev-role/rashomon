@@ -29,6 +29,12 @@ type line struct {
 	// "permission-rule" when a hook or a settings rule refused it. A record
 	// without it is read from the result's text (report.UserRejected).
 	DenialKind string `json:"toolDenialKind"`
+	// Permission is who decided the call. Claude Code writes "user-rejected"
+	// for some refusals no person made; the source then names another than
+	// "user", such as "config". A record without it is the person's.
+	Permission struct {
+		Source string `json:"source"`
+	} `json:"permissionDecision"`
 	// Origin marks who wrote a user record (originKind). Versions before
 	// the field write none.
 	Origin origin `json:"origin"`
@@ -288,6 +294,9 @@ func result(l *line, base trace.Step, b *block, content bool) trace.Step {
 	switch l.DenialKind {
 	case "user-rejected":
 		r.Denied = trace.DeniedByPerson
+		if l.Permission.Source != "" && l.Permission.Source != "user" {
+			r.Denied = trace.DeniedByRule
+		}
 		return s
 	case "permission-rule":
 		r.Denied = trace.DeniedByRule

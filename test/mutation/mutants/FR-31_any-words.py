@@ -39,6 +39,14 @@ m("FR-31 an interruption's trace is a failure", P,
 m("FR-31 a substitution shows text", S, " || writesIn(toks, 0, len(toks)).substitution", "", RUNS)
 m("FR-31 find -exec shows text", S, '"find": {"-exec", "-ok"}', '"find": {}', RUNS)
 m("FR-31 awk's system shows text", S, 'strings.Contains(arg, "system") || ', "", RUNS)
+AWK = "TestFR31_AwksAlternationIsNoPipe"
+m("FR-31 awk's alternation is a pipe", S, "\t\tcase c == '/' && opens:\n", "\t\tcase false && c == '/' && opens:\n", AWK)
+m("FR-31 awk's pipe shows text", S, "\t\tcase c == '|':\n\t\t\treturn true\n", "\t\tcase c == '|':\n\t\t\topens = false\n", AWK)
+m("FR-31 awk's division opens a regex", S, "\t\tcase c == '/' && opens:\n", "\t\tcase c == '/' && (opens || true):\n", AWK)
+m("FR-31 awk's string is read through as a regex", S, "\t\tcase '\"', '\\n':\n", "\t\tcase '\\n':\n", AWK)
+m("FR-31 awk's regex runs past its line", S, "\t\tcase '\"', '\\n':\n", "\t\tcase '\"':\n", AWK)
+m("FR-31 awk's comment ends in an escaped newline", S, "i < len(s) && s[i] == '\\n' {", "false && i < len(s) && s[i] == '\\n' {", AWK)
+m("FR-31 awk's bracket ends at its first ]", S, 'end < 0 || strings.ContainsAny(s[from:from+1+end], "/\\"\\\\[\\n")', "end < 0", AWK)
 m("FR-31 git -c shows text", S, '\t\tcase strings.HasPrefix(args[0], "-"):\n\t\t\treturn ""\n', '\t\tcase strings.HasPrefix(args[0], "-"):\n\t\t\targs = args[1:]\n', RUNS)
 
 # verify: the red, the doubt, and what neither touches.
