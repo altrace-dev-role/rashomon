@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -103,6 +105,49 @@ func (t Tree) Digest() string {
 		h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// MarshalJSON writes each name as a quoted word of ASCII. JSON holds no name
+// that is not UTF-8, and one that came back changed would read as a deletion
+// and a creation.
+func (t Tree) MarshalJSON() ([]byte, error) {
+	type plain Tree
+	t.Files, t.Dirs = quoted(t.Files), quoted(t.Dirs)
+	return json.Marshal(plain(t))
+}
+
+// UnmarshalJSON reads what MarshalJSON writes, and no other form of name.
+func (t *Tree) UnmarshalJSON(b []byte) error {
+	type plain Tree
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	var bad, worse error
+	p.Files, bad = unquoted(p.Files)
+	p.Dirs, worse = unquoted(p.Dirs)
+	*t = Tree(p)
+	return errors.Join(bad, worse)
+}
+
+func quoted[V any](m map[string]V) map[string]V {
+	out := make(map[string]V, len(m))
+	for k, v := range m {
+		out[strconv.QuoteToASCII(k)] = v
+	}
+	return out
+}
+
+func unquoted[V any](m map[string]V) (map[string]V, error) {
+	out := make(map[string]V, len(m))
+	for k, v := range m {
+		name, err := strconv.Unquote(k)
+		if err != nil {
+			return nil, fmt.Errorf("wrap: the name %q: %w", k, err)
+		}
+		out[name] = v
+	}
+	return out, nil
 }
 
 func sum(b []byte) string {

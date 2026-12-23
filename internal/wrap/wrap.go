@@ -45,12 +45,26 @@ type Options struct {
 	Skip []string
 	// Lang is the language of a file, by its root-relative path. Without it a
 	// rule that names languages is undecided.
-	Lang func(rel string) (name string, ok bool)
-	// Conflicts reads the graph's conflicts of the changed files. Without it
-	// the rules only the graph can judge are undecided.
-	Conflicts func(changed []string) ([]verify.ConflictRow, error)
+	Lang func(rel string) (name string, ok bool) `json:"-"`
+	// Conflicts reads the graph's conflicts that the change to these files
+	// made: one that was there before is not the run's, and the caller is the
+	// only one that can tell. Without it the rules only the graph can judge are
+	// undecided.
+	Conflicts func(changed []string) ([]verify.ConflictRow, error) `json:"-"`
 	Limits    Limits
-	Now       func() time.Time
+	Now       func() time.Time `json:"-"`
+	// State is the folder a run's own folder is made in, "" for the system's
+	// temporary one.
+	State string
+	// Path is the PATH the run gets after the shims, "" for this process's.
+	Path string
+}
+
+func (o Options) now() func() time.Time {
+	if o.Now == nil {
+		return time.Now
+	}
+	return o.Now
 }
 
 // Limits bound a reading of the tree. A zero field is its default.
