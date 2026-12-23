@@ -1,6 +1,7 @@
 package learn
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"slices"
@@ -142,10 +143,7 @@ func OnTrial(a Active) []Lesson {
 		}
 	}
 	slices.SortStableFunc(probation, func(x, y Lesson) int {
-		if x.ApprovedUnixMS != y.ApprovedUnixMS {
-			return int(x.ApprovedUnixMS - y.ApprovedUnixMS)
-		}
-		return strings.Compare(x.ID, y.ID)
+		return cmp.Or(cmp.Compare(x.ApprovedUnixMS, y.ApprovedUnixMS), strings.Compare(x.ID, y.ID))
 	})
 	return append(proven, probation[:min(len(probation), MaxProbation)]...)
 }
