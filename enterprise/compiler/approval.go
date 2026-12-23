@@ -5,18 +5,19 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // safeLogin is a GitHub user name. It ends up quoted in shell, and nothing
 // outside this alphabet is let through.
-var safeLogin = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
+var safeLogin = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`) })
 
 func (r Rule) checkOwners() error {
 	if len(r.Approvers) == 0 {
 		return refuse("an owner-approval rule names who may approve")
 	}
 	for _, a := range r.Approvers {
-		if !safeLogin.MatchString(a) {
+		if !safeLogin().MatchString(a) {
 			return refuse("approver %q", a)
 		}
 	}

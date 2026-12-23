@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
@@ -70,7 +71,7 @@ var wrappers = []string{"do", "then", "else", "time", "timeout", "env", "sudo", 
 
 // heredoc captures the word that closes the document a line opens. Three
 // angle brackets feed one word, not a document.
-var heredoc = regexp.MustCompile(`(?:^|[^<])<<-?\s*["']?([A-Za-z_]\w*)`)
+var heredoc = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(?:^|[^<])<<-?\s*["']?([A-Za-z_]\w*)`) })
 
 // commandsOnly is cmd without the bodies of the documents it feeds to its
 // programs, whose lines are data and not commands.
@@ -84,7 +85,7 @@ func commandsOnly(cmd string) string {
 			}
 			continue
 		}
-		if m := heredoc.FindStringSubmatch(line); m != nil {
+		if m := heredoc().FindStringSubmatch(line); m != nil {
 			until = m[1]
 		}
 		out = append(out, line)

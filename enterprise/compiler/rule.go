@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/altrace-dev-role/rashomon/enterprise/gad"
@@ -71,10 +72,10 @@ var ErrRule = errors.New("compiler: rule refused")
 // request can be named anything, so only this alphabet is let through, and
 // everything written is quoted besides.
 var (
-	safePath = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_./-]*$`)
-	safeSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-	safeRepo = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){2}$`)
-	safeSHA  = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+	safePath = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_./-]*$`) })
+	safeSlug = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`) })
+	safeRepo = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){2}$`) })
+	safeSHA  = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[0-9a-f]{7,64}$`) })
 )
 
 func refuse(why string, v ...any) error {
@@ -82,7 +83,7 @@ func refuse(why string, v ...any) error {
 }
 
 func checkPath(p string) error {
-	if !safePath.MatchString(p) || slices.Contains(strings.Split(p, "/"), "..") {
+	if !safePath().MatchString(p) || slices.Contains(strings.Split(p, "/"), "..") {
 		return refuse("path %q", p)
 	}
 	return nil
@@ -95,16 +96,16 @@ func oneLine(s string) bool {
 // Check refuses a rule that cannot be written safely.
 func (r Rule) Check(p Provenance) error {
 	switch {
-	case !safeSlug.MatchString(r.Slug):
+	case !safeSlug().MatchString(r.Slug):
 		return refuse("slug %q", r.Slug)
 	case !oneLine(r.Title) || !oneLine(r.Clause):
 		return refuse("title and clause are one line each")
-	case !safeRepo.MatchString(p.Repo) || p.PR <= 0 || !safeSHA.MatchString(p.Commit):
+	case !safeRepo().MatchString(p.Repo) || p.PR <= 0 || !safeSHA().MatchString(p.Commit):
 		return refuse("provenance")
 	}
 	switch r.Shape {
 	case ExactLines:
-		if len(r.Command) == 0 || !safePath.MatchString(r.Command[0]) {
+		if len(r.Command) == 0 || !safePath().MatchString(r.Command[0]) {
 			return refuse("an exact-lines rule names the command that prints the lines")
 		}
 		for _, a := range r.Command {

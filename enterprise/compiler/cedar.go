@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // This is a structural check of Cedar's policy syntax: effect, scope and the
@@ -15,7 +16,9 @@ import (
 // ErrCedar is text that does not parse as a policy.
 var ErrCedar = errors.New("compiler: not a Cedar policy")
 
-var cedarToken = regexp.MustCompile(`^(?:\s+|//[^\n]*|"(?:[^"\\\n]|\\.)*"|[A-Za-z_][A-Za-z0-9_]*|[0-9]+|::|==|!=|<=|>=|&&|\|\||[()\[\]{},;.<>!+\-*@:])`)
+var cedarToken = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^(?:\s+|//[^\n]*|"(?:[^"\\\n]|\\.)*"|[A-Za-z_][A-Za-z0-9_]*|[0-9]+|::|==|!=|<=|>=|&&|\|\||[()\[\]{},;.<>!+\-*@:])`)
+})
 
 // cedarDepth bounds how far one expression nests.
 const cedarDepth = 200
@@ -30,7 +33,7 @@ type cedar struct {
 func ValidCedar(text string) error {
 	p := &cedar{}
 	for text != "" {
-		t := cedarToken.FindString(text)
+		t := cedarToken().FindString(text)
 		if t == "" {
 			return fmt.Errorf("%w: cannot read %.20q", ErrCedar, text)
 		}
