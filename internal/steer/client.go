@@ -134,6 +134,10 @@ func mirrorVerifiedOn() map[channelKey]channelBasis {
 			{event: string(EventSessionStart), source: "startup"}: {},
 			{event: string(EventSessionStart), source: "resume"}:  {},
 			{event: string(EventSessionStart), source: "clear"}:   {},
+			// P-TRU-1, 2026-12-22, on 2.1.354: Stop continue, tool and control
+			// arms all passed (p-tru-1-Stop-{continue,tool,control}-20261223T044402Z.log
+			// under /tmp/rk-probe-g).
+			{event: string(EventStop)}: {floor: "2.1.354"},
 			// Not probed; closed until test/live/p-tru-1.sh runs on them (:2019).
 			{event: string(EventPostToolBatch)}: {},
 			{event: string(EventSubagentStart)}: {},
@@ -266,8 +270,7 @@ func allowed(event string, c Client, table map[channelKey]channelBasis) bool {
 // ContinueAllowed reports whether StopContinue prints on event for c: the
 // row carries it and its channel is verified for c, as ContextAllowed is for
 // AdditionalContext, over the same table. A Stop's continue is text for the
-// agent, so it waits for a probe as a note does: while the table holds no
-// floor for Stop it is allowed on no version.
+// agent, so it is gated by Stop's probed version floor in mirrorVerifiedOn.
 func ContinueAllowed(event string, c Client) bool {
 	keys, ok := outputKeys()[event]
 	return ok && keys.stopContinue && verified(keys, event, c, mirrorVerifiedOn())

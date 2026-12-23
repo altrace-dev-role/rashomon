@@ -251,9 +251,15 @@ only the Claude Code version, and stops sending notes for that hook event until
 a delivery check passes or Claude Code is newer; the line above then tells you.
 
 With `CI` set in the environment, a note after a tool call is not sent to the
-agent, because no one is there to read the copy shown to you; the note before
-the agent starts on a request still is. In Claude Code's `dontAsk` permission
-mode neither is sent. The end-of-turn check still prints in both.
+agent by default, because no one is there to read the copy shown to you; the
+note before the agent starts on a request still is. In Claude Code's `dontAsk`
+permission mode neither is sent. Setting `"steer_headless": true` in
+`config.json` or `RASHOMON_STEER_HEADLESS=1` enables prompt briefs and
+after-call notes in `claude -p`, Agent SDK and `CI` runs. On Claude Code 2.1.354
+and later, an attended turn that claims done after an untested edit or a failed
+test run, or violates a trusted spec rule, is continued once automatically so
+the agent can run the check before stopping (`"continue_untested": false` in
+`config.json` turns that off). The end-of-turn check still prints in all modes.
 
 What it does not do yet: learn your architecture or conventions by itself. A
 lesson you import and approve at a terminal is sent with a prompt that carries
@@ -391,6 +397,7 @@ under the call if the command named it.
 | `rashomon backtest --sensor ID` | Replay this project's transcript copies (`rashomon bodies on`) through this build's hooks and print each session's fires of steer pattern ID beside the live steer log's; only reads the store |
 | `rashomon summary [on \| off] [--user \| --project]` | Say, or set, whether the end-of-turn line prints its value line, for you (`--user`, the default) or for this project; on unless set off; refused from an agent session |
 | `rashomon brief [DIR]` | Print the brief a session starting in DIR (the working directory by default) is shown: instruction files, manifests, the test command, the spec, the task and the Go package directories, each line naming the file it came from; writes nothing |
+| `rashomon mcp [--dir DIR]` | Serve `autosteer_brief`, `autosteer_impact`, `autosteer_check_conflicts` and `autosteer_audit` over stdin and stdout as a local Model Context Protocol server with no network sockets |
 | `rashomon graph index [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, which it also writes, from the repository's manifest files, when it is not there; a Go repository needs `pgraph sync DIR` first |
 | `rashomon graph brief --prompt TEXT [--tf\|--idf\|--lessons] [DIR]` | Print the brief the prompt hook would deliver for TEXT from DIR, with its explanation; the flag picks the scorer (the hook reads `RASHOMON_GRAPH_SCORER`) |
 | `rashomon graph knowledge import FILE...` | Write the decisions, lessons and requirements that FILE... hold (a failure ledger, decision lines, a directory of decision records, a truth table) under `.rashomon/knowledge/` of the index at or above the working directory, then index again; a new row is held until you trust it |

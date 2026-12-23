@@ -44,6 +44,7 @@ var probedFloors = map[channelKey]channelBasis{
 	{event: string(EventPostToolUse)}:                     {floor: "2.1.280"},
 	{event: string(EventPostToolUseFailure)}:              {floor: "2.1.304"},
 	{event: string(EventSessionStart), source: "compact"}: {floor: "2.1.280"},
+	{event: string(EventStop)}:                            {floor: "2.1.354"},
 }
 
 // openFor is whether probedFloors verifies c on ev, written without
@@ -427,7 +428,7 @@ func TestVG1c_TheCompiledTableIsTheProbedOne(t *testing.T) {
 	}
 	for k := range rows {
 		keys := outputKeys()[k.event]
-		if keys.exempt || !keys.context && !keys.decision {
+		if keys.exempt || !keys.context && !keys.decision && !keys.stopContinue {
 			continue
 		}
 		got, want := table[k], probedFloors[k]

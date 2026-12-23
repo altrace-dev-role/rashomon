@@ -49,10 +49,11 @@ var untestedReasons = [...]Reason{NeverRunAfterWrite, WritesAfterGreen, RedThenW
 // come first, a failed one before an untested one, then the first violated
 // rule a note can name. The claim is a strict one, so it stands beside no disclosure, in a
 // message that does not end by asking the person something; the rule needs
-// none. An incomplete record gives no cause. inferredNamed is whether the
-// project names its inferred test command itself (InferredGate.Declared):
-// one read by convention alone counts once the index has seen it run.
-func (v *StopView) ContinueCause(inferredNamed bool) ContinueCause {
+// none. An incomplete record gives no cause. Zero-config first-run inferred
+// test commands also continue once on an untested strict done claim (an empty
+// test run clears untestedReasons, so a repository with no tests is never
+// held again).
+func (v *StopView) ContinueCause(_ bool) ContinueCause {
 	if v.Snap.Recording != Complete {
 		return ContinueCause{}
 	}
@@ -61,7 +62,7 @@ func (v *StopView) ContinueCause(inferredNamed bool) ContinueCause {
 		for _, read := range [...]func(*GateState) (ContinueCause, bool){v.failedCause, v.untestedCause} {
 			for i := range v.Snap.Gates {
 				g := &v.Snap.Gates[i]
-				if !slices.Contains(claimed, SlotID(g.Gate)) || g.Gate == InferredGateID && !inferredNamed && g.Trust != trustBuiltin {
+				if !slices.Contains(claimed, SlotID(g.Gate)) {
 					continue
 				}
 				c, ok := read(g)
