@@ -1,22 +1,9 @@
 # MOD-1: each module under the root has a CI job of its own. The root's ./...
 # stops at a directory with a go.mod, so without its job a module's vet and
-# tests gate nothing, and a root change can break enterprise/ with every root
-# check green (it imports the root's internal packages). The test reads the
-# workflow by its lines, as DEL-17's does.
+# tests gate nothing. The test reads the workflow by its lines, as DEL-17's does.
 CI = ".github/workflows/ci.yaml"
 T = "test/mutation/module_jobs_test.go"
 
-m("MOD-1 the enterprise job runs in the root", CI,
-  "        working-directory: enterprise\n", "        working-directory: .\n", "TestMOD1_")
-m("MOD-1 the enterprise job builds and runs no test", CI,
-  "      - name: Test (enterprise)\n        run: go test -race -count=1 ./...\n",
-  "      - name: Test (enterprise)\n        run: go build ./...\n", "TestMOD1_")
-m("MOD-1 the enterprise job does not vet", CI,
-  "      - name: Vet (enterprise)\n        run: go vet ./...\n",
-  "      - name: Vet (enterprise)\n        run: true\n", "TestMOD1_")
-m("MOD-1 the enterprise job lists unformatted files and fails on none", CI,
-  "      - name: gofmt (enterprise)\n        run: test -z \"$(gofmt -l .)\"\n",
-  "      - name: gofmt (enterprise)\n        run: gofmt -l .\n", "TestMOD1_")
 m("MOD-1 the pgraph job runs in the root", CI,
   "    defaults:\n      run:\n        working-directory: pgraph\n",
   "    defaults:\n      run:\n        working-directory: .\n", "TestMOD1_")

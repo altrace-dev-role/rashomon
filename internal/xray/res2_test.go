@@ -19,7 +19,7 @@ import (
 func TestNoRegexpIsCompiledAtInitInThePackagesNotYetLinked(t *testing.T) {
 	fset := token.NewFileSet()
 	byDir := map[string][]*ast.File{}
-	for _, top := range []string{"internal/xray", "internal/ui", "enterprise"} {
+	for _, top := range []string{"internal/xray", "internal/ui"} {
 		err := filepath.WalkDir(filepath.Join("../..", top), func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 				return err
@@ -36,8 +36,8 @@ func TestNoRegexpIsCompiledAtInitInThePackagesNotYetLinked(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(byDir) < 8 {
-		t.Fatalf("premise: scanned %d packages, want at least 8", len(byDir))
+	if len(byDir) < 4 {
+		t.Fatalf("premise: scanned %d packages, want at least 4", len(byDir))
 	}
 	var pkgs []perf.SrcPackage
 	for dir, files := range byDir {

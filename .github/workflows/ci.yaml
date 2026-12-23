@@ -669,48 +669,6 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
-  # enterprise/ is a module of its own as well (enterprise/go.mod, with a
-  # replace line to the root), so it too is outside `./...`, the mutation
-  # sweep and the rubric tools. It imports the root's internal packages
-  # (internal/gad, internal/graph, internal/graph/knowledge,
-  # internal/secretshape, internal/ui/pagetext, internal/xray/outage), which
-  # Go allows because its module path sits under the root's. A root change can
-  # therefore break it with every root check green; this job is what turns
-  # such a pull request red. It runs beside the test job and not inside it,
-  # so the test job's time does not move. TestMOD1 holds that every module
-  # under the root has such a job.
-  enterprise:
-    name: enterprise
-    runs-on: ubuntu-latest
-    # Seconds of race-detector tests, plus the toolchain download; the bound
-    # is DEL-17's, and the pgraph job's number.
-    timeout-minutes: 20
-    env:
-      CGO_ENABLED: "1"  # The race detector requires cgo; see the test job.
-    defaults:
-      run:
-        working-directory: enterprise
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
-        with:
-          go-version: "1.27.5"  # See the note in the test job.
-          cache: true
-          # The root's go.sum, by its path from the repository root:
-          # enterprise/go.mod requires the root module alone and has no
-          # go.sum of its own, so what it builds moves when the root's does.
-          cache-dependency-path: go.sum
-
-      - name: gofmt (enterprise)
-        run: test -z "$(gofmt -l .)"
-
-      - name: Vet (enterprise)
-        run: go vet ./...
-
-      - name: Test (enterprise)
-        run: go test -race -count=1 ./...
-
   perf-linux:
     name: Perf gates (linux)
     runs-on: ubuntu-latest

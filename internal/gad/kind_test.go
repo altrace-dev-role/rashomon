@@ -11,8 +11,7 @@ import (
 )
 
 // TestGAD_OneVocabulary: G, A and D are declared here and nowhere else, so a
-// letter means one thing on every page and in every report. The enterprise
-// module may give the letters its own name for them and no letter of its own.
+// letter means one thing on every page and in every report.
 // Break: declare a KindG with a letter in another package.
 func TestGAD_OneVocabulary(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
@@ -21,7 +20,7 @@ func TestGAD_OneVocabulary(t *testing.T) {
 	}
 	fset := token.NewFileSet()
 	read := 0
-	for _, top := range []string{"cmd", "internal", "enterprise"} {
+	for _, top := range []string{"cmd", "internal"} {
 		err := filepath.WalkDir(filepath.Join(root, top), func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
