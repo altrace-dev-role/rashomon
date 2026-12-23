@@ -22,7 +22,9 @@ import (
 // the line's delivery key (DeliveryKey), the record seq of the call the
 // trigger fired at (the line's after_seq), whether an arm withheld the note
 // (suppressed_by arm_off), and whether the session's own steer arm was off,
-// the lab arm that withholds every note.
+// the lab arm that withholds every note. The last is the session's, the
+// same on each of its lines (ShownAt), and is not read from the line alone:
+// a line a pair's arm withheld is written as the lab arm writes one.
 type Shown struct {
 	Key      string
 	AfterSeq int64
@@ -96,15 +98,26 @@ const (
 // line the budget withheld left the lesson armed and is not one. A line with
 // no after_seq places no trigger and is left out. Lines are located with
 // jsonscan, never decoded (RES-5).
+//
+// SteerOff is set on every line when the session ran in the lab arm. The
+// router writes the arm of the call on each line, and arm off on a line a
+// pair's own arm withheld (steer's lineOf), so that line says nothing of the
+// session: any other line that carries arm off does. PairRows reads the
+// rest, from the draw of each held-back line (labHeld).
 func ShownAt(lines [][]byte) []Shown {
 	var out []Shown
 	var sp [skCount]jsonscan.Span
+	lab := false
 	for _, b := range lines {
-		if jsonscan.Top(b, shownKeys(), sp[:]) != nil || spanText(b, sp[skPattern]) != string(pattern.LearnedFact) {
+		if jsonscan.Top(b, shownKeys(), sp[:]) != nil {
 			continue
 		}
-		held := spanText(b, sp[skSuppressedBy]) == string(steer.SuppressedByArmOff)
-		if !held && spanText(b, sp[skState]) != string(steer.LineStateDelivered) {
+		fact := spanText(b, sp[skPattern]) == string(pattern.LearnedFact)
+		held := fact && spanText(b, sp[skSuppressedBy]) == string(steer.SuppressedByArmOff)
+		if !held && spanText(b, sp[skArm]) == string(steer.ArmOff) {
+			lab = true
+		}
+		if !fact || !held && spanText(b, sp[skState]) != string(steer.LineStateDelivered) {
 			continue
 		}
 		key := spanText(b, sp[skKey])
@@ -112,9 +125,29 @@ func ShownAt(lines [][]byte) []Shown {
 		if !ok || key == "" {
 			continue
 		}
-		out = append(out, Shown{Key: key, AfterSeq: seq, Held: held, SteerOff: spanText(b, sp[skArm]) == string(steer.ArmOff)})
+		out = append(out, Shown{Key: key, AfterSeq: seq, Held: held})
+	}
+	for i := range out {
+		out[i].SteerOff = lab
 	}
 	return out
+}
+
+// labHeld is whether sh is a line the lab arm withheld, which no pair's own
+// arm can have: a held-back line of a lesson with no key, which has no pair
+// and so no arm, or of a pair whose draw (HeldBack) is in the holdout share
+// of no tier a lesson is given at. The tier a lesson had at its trigger is
+// not kept and a session is labeled after it, so the draw is asked at each
+// tier: a pair's own held-back line is never taken for the lab arm's.
+func labHeld(lessons []Lesson, sh Shown, session string) bool {
+	if !sh.Held {
+		return false
+	}
+	id := BaseID(sh.Key)
+	if i := slices.IndexFunc(lessons, func(ls Lesson) bool { return ls.ID == id }); i >= 0 && lessons[i].Key == nil {
+		return true
+	}
+	return !HeldBack(Lesson{ID: id, Tier: TierProbation}, session) && !HeldBack(Lesson{ID: id, Tier: TierProven}, session)
 }
 
 // PairRows is the rows to append for the session s, given the ledger's
@@ -133,7 +166,9 @@ func ShownAt(lines [][]byte) []Shown {
 // withheld the note, treated otherwise, and it is not read again from a
 // later line. A session whose own steer arm was off gave no note of any
 // kind, so its pairs would differ from the treated ones in more than the
-// lesson (section 6.1), and they get no row.
+// lesson (section 6.1), and none of them gets a row: the session is one a
+// line says ran in the lab arm (Shown.SteerOff), or one in which the lab arm
+// withheld a lesson (labHeld).
 //
 // Every seq of a row is the record's, the order the steer lines are in:
 // trigger_seq and given are the lines' after_seq, evidence_seq is the seq of
@@ -149,9 +184,14 @@ func PairRows(lessons []Lesson, rows []LabelV3, s PairSession) (out []LabelV3, l
 		}
 		lines[id] = append(lines[id], sh)
 	}
+	lab := slices.ContainsFunc(s.Shown, func(sh Shown) bool { return sh.SteerOff || labHeld(lessons, sh, s.ID) })
 	for _, id := range ids {
 		i := slices.IndexFunc(lessons, func(ls Lesson) bool { return ls.ID == id })
 		if i < 0 || lessons[i].Key == nil {
+			continue
+		}
+		if lab {
+			left = append(left, Unlabeled{LessonID: id, Why: WhySteerOff})
 			continue
 		}
 		row, why := s.pairRow(lessons[i], lines[id], rows)
@@ -168,9 +208,6 @@ func PairRows(lessons []Lesson, rows []LabelV3, s PairSession) (out []LabelV3, l
 // pairRow is the row to append for the pair of ls, whose lines in s are
 // lines: the zero row for none, and why when the pair cannot be labeled.
 func (s PairSession) pairRow(ls Lesson, lines []Shown, rows []LabelV3) (row LabelV3, why string) {
-	if slices.ContainsFunc(lines, func(sh Shown) bool { return sh.SteerOff }) {
-		return row, WhySteerOff
-	}
 	first := slices.MinFunc(lines, func(a, b Shown) int { return cmp.Compare(a.AfterSeq, b.AfterSeq) })
 	trigger := slices.Index(s.Seqs, first.AfterSeq)
 	if first.AfterSeq <= 0 || trigger < 0 || trigger >= len(s.Steps) {
