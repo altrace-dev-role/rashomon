@@ -2,6 +2,7 @@ package studio
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,11 +55,52 @@ func driven(t *testing.T, episodes []Episode, hash, js string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	dom, err := exec.CommandContext(ctx, chrome, "--headless", "--disable-gpu", "--virtual-time-budget=4000", "--dump-dom", "file://"+file+hash).Output()
+	out, err := exec.CommandContext(ctx, chrome, "--headless", "--disable-gpu", "--virtual-time-budget=4000", "--dump-dom", "file://"+file+hash).Output()
+	dom, err := domOf(out, err)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	return scripts.ReplaceAllString(string(dom), "")
+	return scripts.ReplaceAllString(dom, "")
+}
+
+// domOf is the document a browser wrote, given how it left. One that wrote
+// the whole document and then left with an error has still rendered the page,
+// and the page is what these tests read. Chrome 159 was seen to do it on
+// macOS: the document, then "Teardown watchdog expired" ten seconds later and
+// status 2, on every page. A document cut short is not read, however the
+// browser left.
+func domOf(out []byte, err error) (string, error) {
+	whole := strings.HasSuffix(strings.TrimSpace(string(out)), "</html>")
+	if err != nil && !whole {
+		return "", err
+	}
+	if !whole {
+		return "", errors.New("the browser left cleanly and wrote no whole document")
+	}
+	return string(out), nil
+}
+
+func TestDomOf_AWholeDocumentIsReadHoweverTheBrowserLeft(t *testing.T) {
+	whole, left := "<html><body>x</body></html>\n", errors.New("exit status 2")
+	for _, c := range []struct {
+		name, out string
+		err       error
+		want      string
+	}{
+		{"whole, and a clean exit", whole, nil, whole},
+		{"whole, then an error", whole, left, whole},
+		{"cut short, and an error", "<html><body>x", left, ""},
+		{"nothing, and an error", "", left, ""},
+		{"cut short, and a clean exit", "<html><body>x", nil, ""},
+	} {
+		got, err := domOf([]byte(c.out), c.err)
+		if got != c.want || (err != nil) != (c.want == "") {
+			t.Errorf("%s: domOf = %q, %v; want %q and an error only with no document", c.name, got, err, c.want)
+		}
+	}
+	if _, err := domOf([]byte("<html>"), left); err != left {
+		t.Errorf("a document cut short reports %v, not the browser's own error", err)
+	}
 }
 
 func TestPageShowsDiffLinesAndReviewerAsElements(t *testing.T) {
