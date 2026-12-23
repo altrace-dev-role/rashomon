@@ -17,6 +17,8 @@ header h1{font-size:15px;margin:0;font-weight:600}
 header .from{color:var(--mute)}
 .layers{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
 .layers label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.gad{font-size:10px;line-height:14px;padding:0 4px;border:1px solid currentColor;border-radius:4px;opacity:.6}
+.gad-note{font-size:12px;opacity:.6}
 .key{width:10px;height:10px;display:inline-block;border-radius:50%}
 .key.know{border-radius:1px;transform:rotate(45deg);background:var(--know)}
 #field{grid-area:field;width:100%;height:100%;min-height:0;display:block}
@@ -302,19 +304,25 @@ s("text", { x: 0, y: 12, "font-size": 11 }, flow, "Order of work across sessions
 /* header and layer switches */
 $("name").textContent = V.name;
 $("from").textContent = `${units.length} of ${V.allUnits} units, ${V.graphFrom}`;
-for (const [key, label, color] of [["platform", "Platform", "#338ced"], ["process", "Process", "#00a888"], ["knowledge", "Knowledge", "know"], ["session", "Session", "#e76624"]]) {
+// Each layer says which of G, A and D it shows. A session's own record is A,
+// what it saw and did; D needs independent observation, and none is read here.
+const holds = { G: "G: what the project's graph holds, seen by an agent or not", A: "A: what a session saw or acted on" };
+for (const [key, label, color, gad] of [["platform", "Platform", "#338ced", "G"], ["process", "Process", "#00a888", "A"],
+  ["knowledge", "Knowledge", "know", "G"], ["session", "Session", "#e76624", "A"]]) {
   const l = h("label", "", undefined, $("layers"));
   const c = h("input", "", undefined, l);
   c.type = "checkbox"; c.checked = true;
   const k = h("span", "key" + (color === "know" ? " know" : ""), undefined, l);
   if (color !== "know") k.style.background = color;
   l.append(label);
+  h("b", "gad", gad, l).title = holds[gad];
   c.onchange = () => {
     const v = c.checked ? "visible" : "hidden";
     if (key === "process") flow.style.visibility = v;
     else for (const n of field.querySelectorAll(`[data-layer="${key}"]`)) n.style.visibility = v;
   };
 }
+h("span", "gad-note", "D: no independent check results are read", $("layers"));
 scrub.value = frames.length;
 show(frames.length, false);
 </script>
