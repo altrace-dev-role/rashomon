@@ -34,7 +34,7 @@ var corePackages = []string{
 // unlanded are the core packages the tree may not hold yet. A package of
 // corePackages that is not among them and holds no file is one the tripwire
 // lost, by a rename or a move.
-var unlanded = []string{"internal/gad", "internal/wrap", "internal/xray", "internal/ui"}
+var unlanded = []string{"internal/xray", "internal/ui"}
 
 // adapters are the directories where one agent's words belong, by name: a
 // new agent's adapter joins the list on purpose, and until it does, a key in
@@ -44,6 +44,11 @@ var adapters = []string{
 	"internal/trace/claudecode", "internal/trace/codex", "internal/trace/cursor", "internal/trace/gemini",
 	"internal/hookio", "internal/hookio/codex", "internal/hookio/cursor", "internal/hookio/gemini",
 }
+
+// tables are the core packages whose one job is to list every adapter, so a
+// caller of theirs names no agent. A table may import adapters and is read for
+// an agent's keys like any other core package.
+var tables = []string{"internal/trace/readers"}
 
 // owedImports are the imports of an adapter a core file still holds, each
 // "<file> <adapter>" with the change that takes it out. One whose file no
@@ -111,7 +116,7 @@ func (sc *coreScan) file(fset *token.FileSet, rel string, af *ast.File) {
 	for _, im := range af.Imports {
 		path, _ := strconv.Unquote(im.Path.Value)
 		for _, a := range adapters {
-			if !strings.HasSuffix(path, "/"+a) {
+			if !strings.HasSuffix(path, "/"+a) || slices.Contains(tables, filepath.ToSlash(filepath.Dir(rel))) {
 				continue
 			}
 			if _, ok := owedImports[rel+" "+a]; ok {
@@ -176,8 +181,9 @@ func TestCore_NoAgentKeys(t *testing.T) {
 // TestCore_AKeyBelowACorePackageIsCaught: the tripwire over a tree with a key
 // planted in a directory of each core package, in an adapter no list names
 // and in each adapter that one does. Every planted key of the core is a
-// site, the unnamed adapter's too, and none of a named adapter's is; a core
-// package the tree does not hold is no error.
+// site, the unnamed adapter's too, and none of a named adapter's is; a table
+// may import an adapter and still hold no key; a core package the tree does
+// not hold is no error.
 func TestCore_AKeyBelowACorePackageIsCaught(t *testing.T) {
 	root := t.TempDir()
 	plant := func(dir, body string) {
@@ -206,6 +212,10 @@ func TestCore_AKeyBelowACorePackageIsCaught(t *testing.T) {
 	}
 	plant("internal/gad/payload", `import _ "example.com/m/internal/hookio/codex"`)
 	want = append(want, "internal/gad/payload/x.go imports the agent adapter internal/hookio/codex")
+	for _, tb := range tables {
+		plant(tb, `import _ "example.com/m/internal/trace/codex"`+"\n\n"+key)
+		want = append(want, tb+`/x.go:5 holds the agent key "tool_input"`)
+	}
 
 	sc, err := scanCore(root)
 	if err != nil {
