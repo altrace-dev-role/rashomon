@@ -91,6 +91,41 @@ type BareRoot interface {
 	Bare(names []string, other bool) bool
 }
 
+// Uses is what one extractor's records say of where a symbol, a contract or
+// a table is used. Carried is the use predicates it writes for each such
+// place it can read in a file it indexed: a predicate it writes for some
+// kinds of use alone is not among them. Edited is the ones it writes again
+// for one edited file in a hook (OverlayCarried). Proves is whether its
+// calls are proven where its reading decides them. A count of the edges of
+// a predicate is a count of the uses only over files whose extractor
+// carries it, so an extractor that states nothing carries nothing: a zero
+// under it is unknown, never a zero (PF-PL11).
+type Uses struct {
+	Extractor string
+	Carried   graph.Carried
+	Edited    graph.Carried
+	Proves    bool
+}
+
+// Stated is a Resolver that states the Uses of each extractor it writes a
+// file's node under. A resolver that states none has every count of its
+// language's uses unknown.
+type Stated interface {
+	Uses() []Uses
+}
+
+// Uses is what the registered resolvers state of their extractors
+// (Stated), in the order they were registered.
+func (g *Registry) Uses() []Uses {
+	var out []Uses
+	for _, e := range g.es {
+		if s, ok := e.r.(Stated); ok {
+			out = append(out, s.Uses()...)
+		}
+	}
+	return out
+}
+
 // UnwalkedMarkers is every marker the registered resolvers name
 // (Unwalked), each once, in the order they were registered.
 func (g *Registry) UnwalkedMarkers() []string {

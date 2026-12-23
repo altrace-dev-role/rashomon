@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/rootio"
 )
 
@@ -169,6 +170,18 @@ func (r Resolver) OverlayCarried() graph.Carried {
 		return graph.Carried{graph.Declares}
 	}
 	return graph.Carried{graph.Declares, graph.Imports}
+}
+
+// Uses is what the text of a file says of uses: the contracts and tables
+// its literals name. It holds no call and no reference, so who uses a
+// symbol is unknown under this reader alone.
+func (Resolver) Uses() []lang.Uses {
+	return []lang.Uses{{Extractor: provExtractor, Carried: contractPreds()}}
+}
+
+// contractPreds is the predicates a contract or a table is written under.
+func contractPreds() graph.Carried {
+	return graph.Carried{graph.Exposes, graph.Consumes, graph.Publishes, graph.Subscribes, graph.Reads, graph.Writes}
 }
 
 // ModulesUnder is the Modules of a hook under root: a regular file of the

@@ -30,6 +30,7 @@ import (
 	"slices"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang/treesit"
 	"github.com/altrace-dev-role/rashomon/internal/rootio"
 )
@@ -62,6 +63,15 @@ type Resolver struct{ treesit.Resolver }
 // Producer is the string this version of the reader writes into an index
 // header as the producer of its records (lang.Versioned).
 func (Resolver) Producer() string { return provExtractor + "/" + provVersion }
+
+// Uses is treesit's, for a file no index describes as it stands, and for
+// one an index does, what treesit says of it and every use of a symbol the
+// index binds: calls, proven, the calls a dispatch may make, and references.
+func (r Resolver) Uses() []lang.Uses {
+	out := r.Resolver.Uses()
+	bound := graph.Carried{graph.Calls, graph.MayCall, graph.References}
+	return append(out, lang.Uses{Extractor: provExtractor, Carried: append(bound, out[0].Carried...), Proves: true})
+}
 
 // Extract is treesit's records of files, each one an index confirms made
 // proven, and with them the uses the index binds. An index that cannot be
