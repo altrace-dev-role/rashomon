@@ -63,6 +63,9 @@ type stopTurn struct {
 	sp    *spec.Compiled
 	key   string
 	named bool
+	// continuedAt is the record seq at which an earlier Stop continued this
+	// turn, 0 where none did (continuedSince).
+	continuedAt int64
 }
 
 // stopView evaluates the turn at the Stop point (card 2.4 R3) over run, the
@@ -342,7 +345,7 @@ func summaryOn(root, project string) bool {
 // turn does not speak; there, at StopFailure, the line is the problem
 // sentences alone (tech 2.2.11 condition 4).
 func (s stopTurn) endLine(d *digest.Digest, fromPlugin bool) (line string, ok bool, clause, shown, evidence string) {
-	p := recap.EndParts{Digest: d, Notice: s.notice, View: s.view, Summary: s.summary, Speaks: s.speaks, Stands: s.stands}
+	p := recap.EndParts{Digest: d, Notice: s.notice, View: s.view, Summary: s.summary, Speaks: s.speaks, Stands: s.stands, ContinuedAt: s.continuedAt}
 	var fp string
 	p.Impact, fp = s.clauseImpact()
 	evidence = p.Fill(s.doneShown)

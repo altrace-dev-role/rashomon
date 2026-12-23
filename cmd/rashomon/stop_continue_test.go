@@ -141,7 +141,7 @@ func TestStopContinue_AnUntestedDoneClaimContinuesOnce(t *testing.T) {
 		then func(e *continueEnv)
 		want string
 	}{
-		{"then the test ran and passed", func(e *continueEnv) { e.goTest("p1", "t2", 0) }, ""},
+		{"then the test ran and passed", func(e *continueEnv) { e.goTest("p1", "t2", 0) }, "Confirmed: continued once, then go test (inferred) passed (call 5)."},
 		{"then nothing ran", func(*continueEnv) {}, "not run after the last edit"},
 		{"then the test failed", func(e *continueEnv) { e.goTest("p1", "t2", 1) }, "go test exited 1 after the last edit"},
 	} {
@@ -159,7 +159,7 @@ func TestStopContinue_AnUntestedDoneClaimContinuesOnce(t *testing.T) {
 			if len(e.routed) != 1 {
 				t.Errorf("the second Stop routed: %d calls", len(e.routed))
 			}
-			if c.want != "" && !strings.Contains(second, c.want) || strings.Contains(second, "continue Stop") {
+			if !strings.Contains(second, c.want) || strings.Contains(second, "continue Stop") {
 				t.Errorf("second Stop printed %q, want an end line with %q", second, c.want)
 			}
 			if third := e.stop("p1", "Done.", true); third != "" {

@@ -41,6 +41,13 @@ type EndParts struct {
 	// StateOwed is the owed lines under part 3: valueOwed.
 	StateOwed string
 
+	// ContinuedAt is the record seq at which a Stop continued this turn
+	// (ContinuedAt), 0 where none did or a cause to continue still stands,
+	// and Confirmed the line that a check has passed since (confirmedLine),
+	// printed under part 3 only.
+	ContinuedAt int64
+	Confirmed   string
+
 	// GitIgnored is the git-ignored lines, printed under part 1 or part 3.
 	GitIgnored string
 
@@ -75,7 +82,8 @@ type EndParts struct {
 // EndLine is the end line over p (card ENDLINE1). Each part that is present
 // starts a line, and the first takes the prefix: the flag's sentence (part
 // 1) with its owed lines, the problem sentences (part 2), the state sentence
-// (part 3, only without part 1 and with the switch on) with its owed lines;
+// (part 3, only without part 1 and with the switch on) with its owed lines
+// and, on a turn a Stop continued, the check that has passed since;
 // with none of the three, the rule line's head (R1). Then the riders in the
 // value line's order, each where R3 lets it print: the git-ignored, declare
 // and unbound lines under part 1 or 3, the untrusted-spec line under part 3,
@@ -140,7 +148,7 @@ func (p *EndParts) Fill(shown string) (evidence string) {
 	if p.State = fitted(v, prefix); p.State == "" {
 		return evidence
 	}
-	p.Declare = declareLines(v)
+	p.Declare, p.Confirmed = declareLines(v), confirmedLine(v, p.ContinuedAt)
 	p.StateOwed, p.GitIgnored, p.Unbound, p.Untrusted = valueOwed(v), ignoredLine(v), unboundLines(v), untrustedLine(v)
 	return evidence
 }
@@ -158,7 +166,7 @@ func (p EndParts) compose(sentences, state, tail string, fromPlugin bool) (line 
 		b.WriteString(endLead(b.Len()) + sentences + ".\n")
 	}
 	if state != "" {
-		b.WriteString(endLead(b.Len()) + state + ".\n" + p.StateOwed)
+		b.WriteString(endLead(b.Len()) + state + ".\n" + p.StateOwed + p.Confirmed)
 	}
 	if b.Len() == 0 {
 		head := ruleHead(len(v.Violations), len(liveConflicts(v)))

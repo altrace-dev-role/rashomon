@@ -324,6 +324,7 @@ func recapTurnWith(router stopRouter, args []string, stdin io.Reader, stdout, st
 	// platform graph (stopView), and there EndLine prints the sentences
 	// alone, naming no rule (tech 2.2.11 condition 4).
 	fromPlugin := recapFromPlugin(args)
+	stop.continuedAt = stop.continuedSince(root, payload, d.PromptID)
 	line, wantSpeak, clause, shownDone, digest := stop.endLine(d, fromPlugin)
 	// Routed before the barrier, so its steer line is durable before stdout.
 	cont := stop.continueOnce(router, st, payload, d.PromptID, id, now, fromPlugin)
@@ -345,7 +346,7 @@ func recapTurnWith(router stopRouter, args []string, stdin io.Reader, stdout, st
 	}
 	if cont.out.StopContinue != "" {
 		// The turn goes on, so its end line waits for the Stop that ends it.
-		_ = recap.ClaimContinue(root, d.SessionID, d.PromptID, now, stop.owed, d.Declarations.Recorded > 0)
+		_ = recap.ClaimContinue(root, d.SessionID, d.PromptID, now, stop.view.Snap.Point.Seq, stop.owed, d.Declarations.Recorded > 0)
 		return cont.print(router, stdout)
 	}
 	// Claim's own error is intentionally ignored: recap.json is
