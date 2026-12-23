@@ -66,6 +66,12 @@ type Context struct {
 	// Attendance is who is at the keyboard (tech 4.2.8); "" reads as
 	// attended, the spec's default.
 	Attendance Attendance
+	// Headless is the person's opt-in to notes in a session nobody watches
+	// (store.Config.SteerHeadless or hook.EnvSteerHeadless): an unattended
+	// call's note is then sent, though its mirror has no reader (ED-9). The
+	// line still says unattended. It lifts no other clamp and opens no
+	// channel, which is Client's to say.
+	Headless bool
 	// StopHookActive is the Stop payload's stop_hook_active: a Stop hook
 	// already continued this turn.
 	StopHookActive bool

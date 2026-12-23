@@ -246,6 +246,8 @@ func TestST_SteerEnvBecomesTheContext(t *testing.T) {
 		{"the base", func(*Post, *SteerEnv, *verify.SteerView) {}, func(*steer.Context) {}},
 		{"CI", func(_ *Post, env *SteerEnv, _ *verify.SteerView) { env.CI = true },
 			func(c *steer.Context) { c.Attendance = steer.AttendanceUnattended }},
+		{"CI under the headless opt-in", func(_ *Post, env *SteerEnv, _ *verify.SteerView) { env.CI, env.Headless = true, true },
+			func(c *steer.Context) { c.Attendance, c.Headless = steer.AttendanceUnattended, true }},
 		{"dontAsk", func(p *Post, _ *SteerEnv, _ *verify.SteerView) { p.permissionMode = "dontAsk" },
 			func(c *steer.Context) { c.Attendance = steer.AttendanceUnattended }},
 		{"bypassPermissions", func(p *Post, _ *SteerEnv, _ *verify.SteerView) { p.permissionMode = "bypassPermissions" },
@@ -326,5 +328,15 @@ func TestST_OverCapIdMatchesItsRun(t *testing.T) {
 	}
 	if lines := steerLines(t, f.st); len(lines) != 1 {
 		t.Errorf("%d steer lines, want 1", len(lines))
+	}
+}
+
+// TestHeadless_TheVariableIsOneExactly: only "1" is the opt-in. Break: read
+// any value that is set, and RASHOMON_STEER_HEADLESS=0 turns the notes on.
+func TestHeadless_TheVariableIsOneExactly(t *testing.T) {
+	for v, want := range map[string]bool{"1": true, "": false, "0": false, "true": false, "on": false, " 1": false, "11": false} {
+		if got := SteerHeadless(v); got != want {
+			t.Errorf("SteerHeadless(%q) = %v, want %v", v, got, want)
+		}
 	}
 }

@@ -24,6 +24,7 @@ func TestContext_FieldsAreTheRouterInputs(t *testing.T) {
 		"NewID func() string", "Consent bool", "SteerOff bool", "ConfigUnreadable bool", "Arm Arm",
 		"LevelOverride Pair", // the held pair a lab arm lets keep its level (W-M3.4)
 		"Attendance Attendance",
+		"Headless bool", // the person's opt-in to notes nobody watches: it passes over ED-9's clamp alone
 		"StopHookActive bool",
 		"ContinueAtStop bool", // the caller's stop setting: a turn that ends with its test not run is continued once
 		"Holdout bool",        // the hook's draw (card 2.5, D109)

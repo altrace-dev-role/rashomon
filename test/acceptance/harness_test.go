@@ -170,6 +170,12 @@ func (e *env) environ(extra ...string) []string {
 		if name == "CLAUDE_AGENT_SDK_VERSION" {
 			continue
 		}
+		// RASHOMON_STEER_HEADLESS is a person's own opt-in, and a machine
+		// that sets it would send the notes the default rows say are kept.
+		// Tests that want it set it.
+		if name == "RASHOMON_STEER_HEADLESS" {
+			continue
+		}
 		base = append(base, kv)
 	}
 	base = append(base,
