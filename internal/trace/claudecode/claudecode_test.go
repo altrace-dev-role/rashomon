@@ -217,6 +217,27 @@ func TestResult_Denials(t *testing.T) {
 	}
 }
 
+// TestResult_ARejectionByAnotherSource: a "user-rejected" refusal is the
+// person's unless the record's permission decision names another source; with
+// none named it stays the person's. Break: read the denial kind alone, or
+// take a missing source for a rule.
+func TestResult_ARejectionByAnotherSource(t *testing.T) {
+	for _, c := range []struct {
+		name, decision string
+		want           trace.Denial
+	}{
+		{"config", `,"permissionDecision":{"source":"config"}`, trace.DeniedByRule},
+		{"user", `,"permissionDecision":{"source":"user"}`, trace.DeniedByPerson},
+		{"no source", `,"permissionDecision":{}`, trace.DeniedByPerson},
+		{"no decision", "", trace.DeniedByPerson},
+	} {
+		got := steps(t, `{"type":"user","toolDenialKind":"user-rejected"`+c.decision+`,"message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":true,"content":"refused"}]}}`+"\n")
+		if r := got[len(got)-1].Result; r == nil || !r.Failed || r.Denied != c.want {
+			t.Errorf("%s: result %+v, want denied %v", c.name, r, c.want)
+		}
+	}
+}
+
 func quote(s string) string {
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 	return `"` + r.Replace(s) + `"`

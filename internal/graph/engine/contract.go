@@ -32,8 +32,8 @@ func contractLine(id graph.ID) bool {
 }
 
 // contractFact is a contract line's facts: its kind and its name as its id
-// holds them under whatever scope, who provides it, who uses it, and the
-// knowledge that applies to it.
+// holds them under whatever scope, who provides it, who uses it, each in
+// orderEndpoints' order, and the knowledge that applies to it.
 func contractFact(g Reader, rev graph.Rev, l Line, byID map[graph.ID]Candidate) slot.ContractFact {
 	name, _ := nodeName(l.Key, "")
 	f := slot.ContractFact{Kind: contractKind(l.Key), Name: slot.ContractName(name)}
@@ -44,6 +44,7 @@ func contractFact(g Reader, rev graph.Rev, l Line, byID map[graph.ID]Candidate) 
 			f.Users = appendIdent(f.Users, user(e.Src))
 		}
 	}
+	f.Providers, f.Users = orderEndpoints(f.Providers), orderEndpoints(f.Users)
 	for _, m := range l.Members {
 		f.Lessons = appendKnowledge(f.Lessons, byID[m].Knowledge)
 	}

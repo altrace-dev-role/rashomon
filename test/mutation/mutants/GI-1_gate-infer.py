@@ -77,7 +77,13 @@ m("GI-1 the label pushes the line past 80 columns", VG,
 
 # brief and cmd: the wiring.
 m("GI-1 the brief never infers", B,
-  "\tif in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); ok {\n", "\tif in, ok := gateinfer.Infer(root, index.Wire().TestNames()...); false && ok {\n", "TestGI1b_")
+  "\tif in, ok := gateinfer.Infer(root, reg.TestNames()...); ok {\n", "\tif in, ok := gateinfer.Infer(root, reg.TestNames()...); false && ok {\n", "TestGI1b_")
+m("GI-1 the brief infers by a registry of its own", B,
+  "gateinfer.Infer(root, reg.TestNames()...)", "gateinfer.Infer(root, index.Wire().TestNames()...)",
+  "TestGI1b_TheTestsLineReadsTheCallersRegistry")
+IMPORTS["GI-1 the brief infers by a registry of its own"] = (
+  B, "\t\"github.com/altrace-dev-role/rashomon/internal/graph/lang\"\n",
+  "\t\"github.com/altrace-dev-role/rashomon/internal/graph/index\"\n\t\"github.com/altrace-dev-role/rashomon/internal/graph/lang\"\n")
 m("GI-1 a spec test gate does not win", C,
   "if root == \"\" || sp != nil && slices.ContainsFunc(sp.Gates", "if root == \"\" || false && sp != nil && slices.ContainsFunc(sp.Gates",
   "TestGI1c_")

@@ -103,8 +103,8 @@ func codeFact(g Reader, rev graph.Rev, l Line, byID map[graph.ID]Candidate, rel 
 	return f
 }
 
-// tableFact is a table line's facts: who writes it, who reads it, and the
-// knowledge that applies to it.
+// tableFact is a table line's facts: who writes it, who reads it, each in
+// orderEndpoints' order, and the knowledge that applies to it.
 func tableFact(g Reader, rev graph.Rev, l Line, byID map[graph.ID]Candidate) slot.TableFact {
 	f := slot.TableFact{Table: slot.Ident(strings.TrimPrefix(string(l.Key), "tbl:"))}
 	for _, e := range g.In(l.Key, rev, graph.Writes, graph.Reads) {
@@ -114,6 +114,7 @@ func tableFact(g Reader, rev graph.Rev, l Line, byID map[graph.ID]Candidate) slo
 			f.Readers = appendIdent(f.Readers, user(e.Src))
 		}
 	}
+	f.Writers, f.Readers = orderEndpoints(f.Writers), orderEndpoints(f.Readers)
 	for _, m := range l.Members {
 		f.Lessons = appendKnowledge(f.Lessons, byID[m].Knowledge)
 	}

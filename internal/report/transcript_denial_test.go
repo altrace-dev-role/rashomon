@@ -264,6 +264,83 @@ func TestTranscript_RefusalsOutsideThePromptAreDenials(t *testing.T) {
 	}
 }
 
+// uncheckedCommandRefusals are Claude Code 2.1.354's refusals of a Bash
+// command it will not split, parse or check, by their fixed words.
+var uncheckedCommandRefusals = map[string]string{
+	"multiple operations": "This Bash command contains multiple operations. The following part requires approval: rm -f x",
+	"cd before git":       "This command changes directory before running a version-control command, which needs approval.",
+	"parser":              "Parser skipped input between top-level statements",
+	"unchecked construct": "Brace expansion in this command can't be checked before it runs",
+}
+
+// TestTranscript_ResultClassReadsUncheckedCommandRefusals: each of them is a
+// denial in an error result, by ResultClass and by TranscriptIDs, and none
+// where the result is no error or is a failed command's that printed the
+// words: that call ran. Break: drop one of the wordings, or either guard.
+func TestTranscript_ResultClassReadsUncheckedCommandRefusals(t *testing.T) {
+	for name, text := range uncheckedCommandRefusals {
+		for _, c := range []struct {
+			why     string
+			isError bool
+			content string
+			want    bool
+		}{
+			{"refused", true, text, true},
+			{"not an error", false, text, false},
+			{"a failed command printed it", true, "Exit code 1\n" + text, false},
+		} {
+			raw, err := json.Marshal(c.content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, denied, unhooked := ResultClass(c.isError, raw); got != c.content || denied != c.want || unhooked {
+				t.Errorf("%s, %s: text %q denied %v unhooked %v, want denied %v", name, c.why, got, denied, unhooked, c.want)
+			}
+			path := writeTranscriptBlocks(t, []blk{
+				{Type: "tool_result", ToolUseID: "toolu_x", IsError: c.isError, Content: c.content},
+			})
+			_, results, denied, _, _, _, err := transcriptIDsAt(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if denied["toolu_x"] != c.want || results["toolu_x"] == c.want {
+				t.Errorf("%s, %s: denied %v result %v, want denied %v", name, c.why, denied["toolu_x"], results["toolu_x"], c.want)
+			}
+		}
+	}
+}
+
+// TestTranscript_TheDenialKindIsADenial: a line that carries toolDenialKind
+// holds a refused call whatever its text says, "Brace expansion" alone among
+// them, and still only where the result is an error; an empty kind says
+// nothing. Break: read the text alone, or the kind without is_error.
+func TestTranscript_TheDenialKindIsADenial(t *testing.T) {
+	for _, c := range []struct {
+		name, kind, content string
+		isError, want       bool
+	}{
+		{"a construct's name alone", "user-rejected", "Brace expansion", true, true},
+		{"any words", "user-rejected", "no", true, true},
+		{"a rule", "permission-rule", "hook said no", true, true},
+		{"not an error", "user-rejected", "Brace expansion", false, false},
+		{"no kind", "", "Brace expansion", true, false},
+	} {
+		line, err := json.Marshal(map[string]any{"type": "user", "toolDenialKind": c.kind, "message": map[string]any{
+			"role": "user", "content": []blk{{Type: "tool_result", ToolUseID: "toolu_x", IsError: c.isError, Content: c.content}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := NewTranscriptSet()
+		if err := TranscriptIDs(strings.NewReader(string(line)+"\n"), set); err != nil {
+			t.Fatal(err)
+		}
+		if set.Denied["toolu_x"] != c.want || set.Results["toolu_x"] == c.want {
+			t.Errorf("%s: denied %v result %v, want denied %v", c.name, set.Denied["toolu_x"], set.Results["toolu_x"], c.want)
+		}
+	}
+}
+
 // TestTranscript_OnlyThePathRefusalIsUnhooked: a refusal by a deny rule on the
 // path -- the tool's own rule, or a Read rule under an Edit or Write -- comes
 // wrapped in tool_use_error before PreToolUse, so the report must not ask the

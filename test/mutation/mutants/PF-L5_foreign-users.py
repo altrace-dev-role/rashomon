@@ -20,7 +20,25 @@ m("PF-L5 a repository with no origin is named by nothing", F,
 m("PF-L5 a file of another repository is not named", E,
   "\treturn Path(name).Validate()\n", "\treturn Ident(name).Validate()\n", NAMES)
 m("PF-L5 the repository's name is not screened for a secret", E,
-  "\tif err := screened(\"repository name\", repo); err != nil {\n", "\tif err := screened(\"repository name\", repo); false && err != nil {\n", ONLY)
+  "\tif err := screenRepo(repo); err != nil {\n", "\tif err := screenRepo(repo); false && err != nil {\n", ONLY)
+m("PF-L5 the repository's name skips the deny list", E,
+  "\tif err := denied(\"repository name\", repo); err != nil {\n",
+  "\tif err := denied(\"repository name\", repo); false && err != nil {\n", ONLY)
+m("PF-L5 the repository's name is entropy-checked across '/'", E,
+  "\tfor _, seg := range strings.Split(repo, \"/\") {\n",
+  "\tfor _, seg := range []string{repo} {\n", "TestElsewhere_MultiSegmentRepoNamesAndLocalPaths")
+m("PF-L5 a long single repo word skips entropy", E,
+  "\t\tif len(p) < 2 || len(p) >= entropyMinRun {\n",
+  "\t\tif len(p) < 2 {\n", "TestElsewhere_MultiSegmentRepoNamesAndLocalPaths")
+m("PF-L5 mixed-case hyphenated repo words skip entropy", E,
+  "\t\t\tif p[i] < 'a' || p[i] > 'z' {\n",
+  "\t\t\tif p[i] < 'A' || p[i] > 'z' {\n", "TestElsewhere_MultiSegmentRepoNamesAndLocalPaths")
+m("PF-L5 doubled hyphens pass as repo words", E,
+  "if len(parts) < 2 || len(strings.Join(parts, \"\"))+len(parts)-1 != len(seg) {",
+  "if len(parts) < 2 {", "TestElsewhere_MultiSegmentRepoNamesAndLocalPaths")
+m("PF-L5 a path-shaped user of this repository is refused", E,
+  "\t\treturn Path(i).Validate()\n\t}\n\tif err := charset",
+  "\t\treturn i.Validate()\n\t}\n\tif err := charset", "TestElsewhere_MultiSegmentRepoNamesAndLocalPaths")
 m("PF-L5 the repository's name may be a host", E,
   "\tif err := RefuseHosts(repo); err != nil {\n", "\tif err := RefuseHosts(repo); false && err != nil {\n", ONLY)
 m("PF-L5 the repository's name may hold any byte", E,

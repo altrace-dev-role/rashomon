@@ -7,8 +7,24 @@ import (
 	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
+
+// TestGI1b_TheTestsLineReadsTheCallersRegistry: the rules that find a test
+// command by the names of a project's files are those of the registry Build
+// is given, so a registry with none infers nothing from a root whose only
+// sign is a test file, and the wired one names its command. Break: have
+// testsFact wire a registry of its own.
+func TestGI1b_TheTestsLineReadsTheCallersRegistry(t *testing.T) {
+	root := project(t, map[string]string{"test_app.py": "def test_x(): pass\n"})
+	if f := fact(t, Build(root, "", Pointer{}, nil, index.Wire()), KindTests); !strings.HasPrefix(f.Text, `"python3 -m pytest"`) {
+		t.Errorf("the premise: the wired registry's tests line is %q", f.Text)
+	}
+	if f := fact(t, Build(root, "", Pointer{}, nil, &lang.Registry{}), KindTests); f.Text != "no spec gate; no test runner in the index yet" {
+		t.Errorf("an empty registry's tests line is %q", f.Text)
+	}
+}
 
 // TestGI1b_TheTestsLineNamesTheInferredCommandAndItsFile: with no spec test
 // gate and no index, the tests line quotes the command gateinfer read,

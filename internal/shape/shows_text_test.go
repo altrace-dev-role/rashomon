@@ -67,6 +67,50 @@ func TestFR31_ALineThatMayRunSomething(t *testing.T) {
 	}
 }
 
+// TestFR31_AwksAlternationIsNoPipe: a | inside a regex of an awk program
+// starts nothing, so the line only shows text; a | anywhere else, or after a
+// / that may divide, or in a regex whose end is in doubt, may run something.
+// Break: refuse every |, or take any two slashes for a regex.
+func TestFR31_AwksAlternationIsNoPipe(t *testing.T) {
+	for _, line := range []string{
+		`awk '/FAIL|PASS/' log.txt`,
+		`awk '$1 ~ /a|b/ && !/c|d/ {print $2}' log.txt`,
+		`awk '/a/ {n++} /b|c/ {m++} END {print n, m}' log.txt`,
+		`awk '{gsub(/x\/y|z{1,3}/, "-"); print}' log.txt`,
+		`awk '/[^]0-9]|ok/' /var/log/x.log`,
+		`awk '{print $1 / $2}' /tmp/x`,
+	} {
+		if !ShowsText("Bash", showsTextInput(t, line)) {
+			t.Errorf("%q reads as a line that may run something, want one that only shows text", line)
+		}
+	}
+	for _, line := range []string{
+		`awk 'BEGIN {"go test" | getline}'`,
+		`awk '{"go test" |& getline x}'`,
+		`awk '{print | "sh"}' x`,
+		`awk '/a|b/ {print | "sh"}' x`,
+		`awk '/unclosed|foo' x`,
+		`awk '{print a / b; print | "sh"}' x`,
+		`awk '$1 / $2 | "sh"' x`,
+		// A pipe to a program named by a variable, between two slashes.
+		`awk -v c=sh '{x = a / b; print | c; y = d / e}' x`,
+		`awk -v c=sh '{print "; /"; print | c; print "; /"}' x`,
+		// A bracket expression whose / one awk takes for the close.
+		`awk -v c=sh '/[/,]x,/ {print | c} /z/' x`,
+		`awk -v c=sh '/[\]/,]x,/ {print | c} /z/' x`,
+		`awk -v c=sh '/[[:space:]/,]x,/ {print | c} /z/' x`,
+		// A / in a comment.
+		"awk -v c=sh '{x = 1 # (/\nprint | c # /\n}' x",
+		"awk -v c=sh '{x = 1 # (/ \\\nprint | c # /\n}' x",
+		`awk '/a|b/ {system("go test")}' x`,
+		`awk '/a|b/ {@f()}' x`,
+	} {
+		if ShowsText("Bash", showsTextInput(t, line)) {
+			t.Errorf("%q reads as a line that only shows text, want one that may run something", line)
+		}
+	}
+}
+
 // showsTextPins is, per RulesVersion from 31 on, the sha256 of the lists
 // ShowsText reads (showsTextDigest). A bump adds a pin; a pin is never edited.
 var showsTextPins = map[int]string{

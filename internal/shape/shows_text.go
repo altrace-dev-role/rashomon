@@ -156,16 +156,81 @@ func gitSubcommand(args []string) string {
 }
 
 // awkShowsText reports an awk whose words hold nothing that starts a program:
-// no system, getline or pipe, no program file (-f), whose text is not on the
-// line, and no gawk @ (an indirect call or an extension).
+// no system, getline or pipe (a | that is a regex's alternation is none), no
+// program file (-f), whose text is not on the line, and no gawk @ (an indirect
+// call or an extension).
 func awkShowsText(args []string) bool {
 	for _, arg := range args {
-		if strings.HasPrefix(arg, "-f") || strings.HasPrefix(arg, "--") || strings.ContainsAny(arg, "|@") ||
+		if strings.HasPrefix(arg, "-f") || strings.HasPrefix(arg, "--") || strings.ContainsRune(arg, '@') || awkPipeOutsideRegex(arg) ||
 			strings.Contains(arg, "system") || strings.Contains(arg, "getline") {
 			return false
 		}
 	}
 	return true
+}
+
+// awkPipeOutsideRegex reports a | in s that may be a pipe: any but one inside
+// a /regex/. A / opens a regex only where no operand can stand before it, at
+// the start or after one of awkRegexAfter, blanks aside; after anything else
+// it may be a division, and the | past it a pipe. A regex awkRegexEnd cannot
+// vouch for is a doubt too.
+func awkPipeOutsideRegex(s string) bool {
+	if !strings.ContainsRune(s, '|') {
+		return false
+	}
+	const awkRegexAfter = "(,;!~{}=&"
+	opens := true
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '|':
+			return true
+		case c == '/' && opens:
+			n := awkRegexEnd(s[i+1:])
+			if n < 0 {
+				return true
+			}
+			i += n + 1
+			opens = false
+		case c != ' ' && c != '\t' && c != '\n':
+			opens = strings.IndexByte(awkRegexAfter, c) >= 0
+		}
+	}
+	return false
+}
+
+// awkRegexEnd is the index in s, the text past a regex's opening /, of the /
+// that closes it, and -1 at every doubt: no close; a newline, which no regex
+// holds; a quote, since a / inside a string would run on past the string's
+// end into the program; a bracket expression that holds a /, which some awks
+// take for the close and some do not, or a \ or a [, which move its end.
+func awkRegexEnd(s string) int {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '/':
+			return i
+		case '"', '\n':
+			return -1
+		case '\\':
+			if i++; i < len(s) && s[i] == '\n' {
+				return -1
+			}
+		case '[':
+			from := i + 1
+			if from < len(s) && s[from] == '^' {
+				from++
+			}
+			// A ] that comes first is one of the characters.
+			end := -1
+			if from < len(s) {
+				end = strings.IndexByte(s[from+1:], ']')
+			}
+			if end < 0 || strings.ContainsAny(s[from:from+1+end], "/\"\\[\n") {
+				return -1
+			}
+			i = from + 1 + end
+		}
+	}
+	return -1
 }
 
 // sedShowsText reports a sed whose every script is read whole by sedCommandsShowText:

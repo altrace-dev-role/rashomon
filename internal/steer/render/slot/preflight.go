@@ -405,8 +405,10 @@ type SymbolFact struct {
 var symbolNameRE = &lazyRegexp{pattern: `^[A-Za-z_][A-Za-z0-9_]{0,63}(\.[A-Za-z_][A-Za-z0-9_]{0,63})?$`}
 
 // check is the fact's every rule: a Go identifier, or two joined by a dot,
-// screened like a path; Dir a Path; counts in range, and packages only
-// where there are callers, never more of them. The fan-in is held to its
+// screened like a path, but that words are no token (symbolHighEntropy); Dir
+// a Path, or "." for the package at the root, which Path itself refuses;
+// counts in range, and packages only where there are callers, never more of
+// them. The fan-in is held to its
 // range alone, not to the direct callers: the two are read by different
 // rules, and a fact left out for a mismatch would cost the line its symbol.
 func (f SymbolFact) check() error {
@@ -416,7 +418,7 @@ func (f SymbolFact) check() error {
 	if err := denied("symbol", f.Name); err != nil {
 		return err
 	}
-	if len(f.Name) >= entropyMinRun && highEntropy(f.Name) {
+	if symbolHighEntropy(f.Name) {
 		return fmt.Errorf("%w: a symbol fails the entropy test", ErrSecretShaped)
 	}
 	if err := inRange("callers", f.Callers, 0, maxCount); err != nil {
@@ -427,6 +429,9 @@ func (f SymbolFact) check() error {
 	}
 	if err := inRange("proven or possible callers", f.Inclusive, 0, maxCount); err != nil {
 		return err
+	}
+	if f.Dir == "." {
+		return nil
 	}
 	return f.Dir.Validate()
 }

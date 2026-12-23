@@ -1,6 +1,9 @@
 package slot
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // A table line names the code that writes and reads the table, and some of
 // it is another repository's of the workspace, which the index joined to the
@@ -24,16 +27,20 @@ func (i Ident) elsewhere() (repo, name string, ok bool) { return strings.Cut(str
 
 // validateUser is Validate for a table line's writer or reader. The
 // repository's name passes the secret screens and names no host, as a
-// knowledge id does; the name there is an Ident or a Path.
+// knowledge id does; the name there, or this repository's, is an Ident or a
+// Path.
 func (i Ident) validateUser() error {
 	repo, name, ok := i.elsewhere()
 	if !ok {
-		return i.Validate()
+		if i.Validate() == nil {
+			return nil
+		}
+		return Path(i).Validate()
 	}
 	if err := charset("repository name", repo, repoNameRE); err != nil {
 		return err
 	}
-	if err := screened("repository name", repo); err != nil {
+	if err := screenRepo(repo); err != nil {
 		return err
 	}
 	if err := RefuseHosts(repo); err != nil {
@@ -43,6 +50,41 @@ func (i Ident) validateUser() error {
 		return nil
 	}
 	return Path(name).Validate()
+}
+
+// screenRepo screens a repository's name (one or two '/' segments): the deny
+// list over the whole name, and the entropy test over each segment that is not
+// lower-case words joined by '-' or '_'. Screening "owner/repo" as one run
+// joins two short names across '/' past entropyMinRun and refuses ordinary
+// names such as "org/analytics-service".
+func screenRepo(repo string) error {
+	if err := denied("repository name", repo); err != nil {
+		return err
+	}
+	for _, seg := range strings.Split(repo, "/") {
+		if !repoWords(seg) && highEntropy(seg) {
+			return fmt.Errorf("%w: repository name fails the entropy test", ErrSecretShaped)
+		}
+	}
+	return nil
+}
+
+func repoWords(seg string) bool {
+	parts := strings.FieldsFunc(seg, func(r rune) bool { return r == '-' || r == '_' })
+	if len(parts) < 2 || len(strings.Join(parts, ""))+len(parts)-1 != len(seg) {
+		return false
+	}
+	for _, p := range parts {
+		if len(p) < 2 || len(p) >= entropyMinRun {
+			return false
+		}
+		for i := 0; i < len(p); i++ {
+			if p[i] < 'a' || p[i] > 'z' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // userText is Text for a table line's writer or reader.

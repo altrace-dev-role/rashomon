@@ -326,3 +326,20 @@ func identifierShaped(s string) bool {
 	}
 	return upper && 5*lower >= 3*len(s)
 }
+
+// symbolHighEntropy is the entropy test for a declared symbol's name (F, T
+// or T.M): highEntropy, but a name whose every dotted part reads as
+// camelCase words (identifierShaped) is a name, not a token. highEntropy
+// has no such exemption for a whole run, and refuses an ordinary long name
+// such as MarkFlagsRequiredTogether.
+func symbolHighEntropy(name string) bool {
+	if len(name) < entropyMinRun {
+		return false
+	}
+	for _, part := range strings.Split(name, ".") {
+		if !identifierShaped(part) {
+			return highEntropy(name)
+		}
+	}
+	return false
+}
