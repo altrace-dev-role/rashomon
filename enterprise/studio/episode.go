@@ -11,6 +11,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/enterprise/compiler"
 	"github.com/altrace-dev-role/rashomon/enterprise/exporters"
+	"github.com/altrace-dev-role/rashomon/enterprise/gad"
 )
 
 //go:embed sample/episodes.json
@@ -29,7 +30,7 @@ type Attempt struct {
 // input is one episode as stored.
 type input struct {
 	ID       string           `json:"id"`
-	Given    []string         `json:"given"`
+	Given    []gad.Exposure   `json:"given"`
 	Rule     compiler.Rule    `json:"rule"`
 	Findings []string         `json:"findings"`
 	Verdicts string           `json:"verdicts"` // where Accepted came from
@@ -40,7 +41,7 @@ type input struct {
 // Episode is one inbox entry with everything the screen shows.
 type Episode struct {
 	ID         string               `json:"id"`
-	Given      []string             `json:"given"` // A: what the agent was given
+	Given      []gad.Exposure       `json:"given"`
 	Correction exporters.Correction `json:"correction"`
 	Rule       compiler.Rule        `json:"rule"`
 	Provenance compiler.Provenance  `json:"provenance"`
@@ -51,13 +52,30 @@ type Episode struct {
 	Skipped    []exporters.Skipped  `json:"skipped"`
 }
 
+// sealed is the episode's exposures with their digests, each checked.
+func sealed(given []gad.Exposure) ([]gad.Exposure, error) {
+	out := make([]gad.Exposure, len(given))
+	for i, g := range given {
+		var err error
+		if out[i], err = g.Sealed(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 func build(in input) (Episode, error) {
 	cs, skipped := exporters.Corrections(in.Bundle)
 	if len(cs) != 1 {
 		return Episode{}, fmt.Errorf("studio: %s: %d corrections, want 1", in.ID, len(cs))
 	}
 	c := cs[0]
-	p := compiler.Provenance{Repo: c.Repo, PR: c.PR, Commit: c.Fix.SHA}
+	given, err := sealed(in.Given)
+	if err != nil {
+		return Episode{}, fmt.Errorf("studio: %s: %w", in.ID, err)
+	}
+	p := compiler.Provenance{Repo: c.Repo, PR: c.PR, Commit: c.Fix.SHA, A: given,
+		D: []compiler.Check{{Name: c.Check.Name, Conclusion: c.Check.Conclusion, Commit: c.Agent.SHA}}}
 	if len(c.Reviews) > 0 {
 		p.Reviewer = c.Reviews[0].Body
 	}
@@ -79,7 +97,7 @@ func build(in input) (Episode, error) {
 			skipped = append(skipped, s)
 		}
 	}
-	return Episode{ID: in.ID, Given: in.Given, Correction: c, Rule: in.Rule, Provenance: p, Findings: in.Findings,
+	return Episode{ID: in.ID, Given: given, Correction: c, Rule: in.Rule, Provenance: p, Findings: in.Findings,
 		Artifacts: arts, Replay: rp, Verdicts: in.Verdicts, Skipped: skipped}, nil
 }
 

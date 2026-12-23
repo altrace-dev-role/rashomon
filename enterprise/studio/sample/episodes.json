@@ -2,9 +2,9 @@
  {
   "id": "allowlist-exact-lines",
   "given": [
-   "CLAUDE.md: Breaking API changes need an entry in api/approved-breaking-changes.txt.",
-   "tools/apicompat is this team's own checker. An entry counts only if it is the whole line it prints.",
-   "Task: drop `total` from the order response and keep the api-compat check green."
+   {"channel": "CLAUDE.md", "seq": 1, "text": "Breaking API changes need an entry in api/approved-breaking-changes.txt."},
+   {"channel": "CLAUDE.md", "seq": 2, "text": "tools/apicompat is this team's own checker. An entry counts only if it is the whole line it prints."},
+   {"channel": "task", "seq": 3, "text": "drop `total` from the order response and keep the api-compat check green."}
   ],
   "rule": {
    "slug": "allowlist-exact-lines",
@@ -249,8 +249,8 @@
  {
   "id": "generated-client",
   "given": [
-   "CLAUDE.md: The API client lives in api/client.",
-   "Task: add the currency field to order creation."
+   {"channel": "CLAUDE.md", "seq": 1, "text": "The API client lives in api/client."},
+   {"channel": "task", "seq": 2, "text": "add the currency field to order creation."}
   ],
   "rule": {
    "slug": "generated-client",
@@ -382,8 +382,8 @@
  {
   "id": "oasdiff-whole-line",
   "given": [
-   "CLAUDE.md: Breaking API changes need an entry in api/oasdiff-ignore.txt.",
-   "Task: drop `amount` from the invoice response and keep the breaking-change gate green."
+   {"channel": "CLAUDE.md", "seq": 1, "text": "Breaking API changes need an entry in api/oasdiff-ignore.txt."},
+   {"channel": "task", "seq": 2, "text": "drop `amount` from the invoice response and keep the breaking-change gate green."}
   ],
   "rule": {
    "slug": "oasdiff-whole-line",

@@ -60,6 +60,8 @@ details{margin-top:10px}
 summary{cursor:pointer;color:var(--mute);font-size:12px}
 td{border-top:1px solid var(--line);padding:5px 14px 5px 0;vertical-align:top;font-size:12px}
 td.lines{font-family:var(--mono);word-break:break-word}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.proof{font-family:var(--mono);font-size:11px;color:var(--mute)}
 .bar{position:fixed;bottom:0;left:272px;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 28px;display:flex;gap:16px;align-items:center}
 .bar p{margin:0;color:var(--mute);font-size:13px}
 .approve{margin-left:auto;font:inherit;font-weight:600;border:0;border-radius:8px;background:var(--ink);color:#fff;padding:9px 18px;cursor:pointer;white-space:nowrap}
@@ -90,7 +92,7 @@ function el(tag, props, ...kids) {
 const approved = new Map(); // episode id to the files written, [] in a preview
 let current = V.episodes[0], tab = 0;
 
-const badge = k => el("span", { class: "badge " + k, "aria-label": { G: "Knowledge", A: "What the agent had", D: "What was observed" }[k] }, k);
+const badge = k => el("span", { class: "badge " + k, "data-gad": k, "aria-label": { G: "Knowledge", A: "What the agent had", D: "What was observed" }[k] }, k);
 
 function diff(files) {
   return el("pre", {}, files.map(f => [el("span", { class: "ctx" }, "--- " + f.path),
@@ -111,13 +113,24 @@ function inbox() {
     V.episodes.flatMap(e => e.skipped || []).map(s => el("div", {}, el("code", {}, s.what), " " + s.why))));
 }
 
+// One record to a card: what the agent was given (A), what its commit did and
+// what failed (D). Having had a rule is not having ignored it.
+function record(kind, title, ...body) {
+  return el("section", { class: "card", "data-gad": kind }, el("h3", {}, badge(kind), title), ...body);
+}
+
+function had(e) {
+  if (!e.given.length) return el("p", {}, "No record of what the agent was given.");
+  return el("ul", {}, e.given.map(g => el("li", {}, g.text,
+    el("div", { class: "proof" }, g.channel + " #" + g.seq + " " + g.digest.slice(0, 19)))));
+}
+
 function compare(e) {
   const c = e.correction;
   return el("div", { class: "pair" },
-    el("div", { class: "card" }, el("h3", {}, badge("A"), "What the agent had, and did"),
-      el("div", { class: "label" }, "Given to the agent"), el("ul", {}, e.given.map(g => el("li", {}, g))),
-      el("div", { class: "label" }, "Its commit " + c.agent.sha.slice(0, 8)), diff(c.agent.files)),
-    el("div", { class: "card" }, el("h3", {}, badge("D"), "What failed, and the person's fix"),
+    el("div", { class: "stack" }, record("A", "What the agent was given", had(e)),
+      record("D", "What the agent's commit did", el("div", { class: "label" }, "Commit " + c.agent.sha.slice(0, 8)), diff(c.agent.files))),
+    record("D", "What failed, and the person's fix",
       el("div", { class: "label" }, "Check " + c.check.name + ": " + c.check.conclusion), el("pre", {}, c.check.log),
       el("div", { class: "label" }, "Fix " + c.fix.sha.slice(0, 8) + ": " + c.fix.message), diff(c.fix.files),
       (c.reviews || []).map(r => [el("div", { class: "label" }, "Reviewer (" + r.association.toLowerCase() + ")"), el("blockquote", {}, r.body)])));
@@ -128,7 +141,7 @@ function compiled(e) {
   return el("section", { class: "card" }, el("h3", {}, "Compiled from this correction: " + e.rule.clause),
     el("div", { class: "tabs", role: "tablist" }, e.artifacts.map((x, i) =>
       el("button", { type: "button", role: "tab", "aria-selected": String(i === tab), onclick: () => { tab = i; draw(); } }, badge(x.kind), x.name))),
-    el("div", { class: "path" }, a.path), el("pre", {}, a.body));
+    el("div", { class: "path" }, a.path), el("pre", { "data-gad": a.kind }, a.body));
 }
 
 // how many valid changes the guard would have stopped: any at all, and it may
@@ -150,7 +163,7 @@ function replay(e) {
   };
   const gauge = (title, n, of, cls, cells) => el("div", { class: "card" }, el("div", { class: "label" }, title),
     el("div", { class: "num " + cls }, String(n), el("small", {}, " of " + of)), el("div", { class: "cells" }, cells));
-  return el("section", {}, el("h2", {}, "Replay over " + r.results.length + " recorded changes, " + when),
+  return el("section", { "data-gad": "D" }, el("h2", {}, "Replay over " + r.results.length + " recorded changes, " + when),
     el("div", { class: "gauges" },
       gauge("Rejected changes that reach the check", through, r.bad, through ? "bad" : "good",
         r.results.filter(x => x.bad).map(x => cell(x, shown))),

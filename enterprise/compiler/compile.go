@@ -10,17 +10,38 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/altrace-dev-role/rashomon/enterprise/gad"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 )
 
-// Artifact is one file the compiler writes. Kind is "G" for what the agent is
-// told and "D" for what is checked against what it did.
+// Artifact is one file the compiler writes. A skill carries knowledge (G); a
+// check and a policy are run against what happens (D).
 type Artifact struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-	Kind string `json:"kind"`
-	Body string `json:"body"`
+	Name string   `json:"name"`
+	Path string   `json:"path"`
+	Kind gad.Kind `json:"kind"`
+	Body string   `json:"body"`
+}
+
+// evidence lists what a rule rests on, one kind to a line. An absent record is
+// stated, so that it is not taken for an empty one.
+func evidence(r Rule, p Provenance) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "- %s, this rule: knowledge row altrace-%s\n", gad.KindG, r.Slug)
+	for _, e := range p.A {
+		fmt.Fprintf(&b, "- %s, given to the agent: %s #%d %.19s\n", gad.KindA, note(e.Channel), e.Seq, e.Digest)
+	}
+	if len(p.A) == 0 {
+		fmt.Fprintf(&b, "- %s: no record of what the agent was given\n", gad.KindA)
+	}
+	for _, c := range p.D {
+		fmt.Fprintf(&b, "- %s, observed: check %q %s on %s, fixed in %s\n", gad.KindD, note(c.Name), note(c.Conclusion), note(c.Commit), p.Commit)
+	}
+	if len(p.D) == 0 {
+		fmt.Fprintf(&b, "- %s: no observed check is recorded\n", gad.KindD)
+	}
+	return b.String()
 }
 
 // note is the reviewer's words as quoted evidence: one line, bounded, so a
@@ -73,8 +94,11 @@ Applies to: %s
 Pull request %d of %s, fixed by a person in %s. The reviewer wrote:
 
 > %s
-`, r.Slug, strconv.Quote("Use before editing "+strings.Join(targets(r), ", ")+". "+r.Clause), r.Title,
-		strings.Join(targets(r), ", "), r.Clause, how, p.PR, p.Repo, p.Commit, note(p.Reviewer))
+
+## Evidence
+
+%s`, r.Slug, strconv.Quote("Use before editing "+strings.Join(targets(r), ", ")+". "+r.Clause), r.Title,
+		strings.Join(targets(r), ", "), r.Clause, how, p.PR, p.Repo, p.Commit, note(p.Reviewer), evidence(r, p))
 }
 
 // Row is the rule as a knowledge row, a candidate until a person approves it.
@@ -101,12 +125,12 @@ func Compile(r Rule, p Provenance) ([]Artifact, error) {
 		return nil, err
 	}
 	out := []Artifact{
-		{Name: "Check script", Path: ".altrace/guards/" + r.Slug + ".sh", Kind: "D", Body: Script(r, p)},
-		{Name: "GitHub Action", Path: ".github/workflows/guard-" + r.Slug + ".yml", Kind: "D", Body: Action(r)},
-		{Name: "Agent skill", Path: ".claude/skills/" + r.Slug + "/SKILL.md", Kind: "G", Body: Skill(r, p)},
+		{Name: "Check script", Path: ".altrace/guards/" + r.Slug + ".sh", Kind: gad.KindD, Body: Script(r, p)},
+		{Name: "GitHub Action", Path: ".github/workflows/guard-" + r.Slug + ".yml", Kind: gad.KindD, Body: Action(r)},
+		{Name: "Agent skill", Path: ".claude/skills/" + r.Slug + "/SKILL.md", Kind: gad.KindG, Body: Skill(r, p)},
 	}
 	if policy := Cedar(r); policy != "" {
-		out = append(out, Artifact{Name: "Cedar policy", Path: ".altrace/policies/" + r.Slug + ".cedar", Kind: "D", Body: policy})
+		out = append(out, Artifact{Name: "Cedar policy", Path: ".altrace/policies/" + r.Slug + ".cedar", Kind: gad.KindD, Body: policy})
 	}
 	return out, nil
 }

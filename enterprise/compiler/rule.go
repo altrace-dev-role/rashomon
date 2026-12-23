@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/altrace-dev-role/rashomon/enterprise/gad"
 )
 
 // The rule shapes that can be checked from files alone.
@@ -43,6 +45,17 @@ type Provenance struct {
 	PR       int    `json:"pr"`
 	Commit   string `json:"commit"` // the person's fix
 	Reviewer string `json:"note"`   // what the reviewer wrote
+	// What the rule rests on besides itself, kind by kind. A is empty when
+	// there is no record of what the agent was given.
+	A []gad.Exposure `json:"A,omitempty"`
+	D []Check        `json:"D,omitempty"`
+}
+
+// Check is a result observed outside the agent, on the commit it was run on.
+type Check struct {
+	Name       string `json:"name"`
+	Conclusion string `json:"conclusion"`
+	Commit     string `json:"commit"`
 }
 
 // ErrRule is a rule the compiler will not write.
