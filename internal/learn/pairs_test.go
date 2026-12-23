@@ -72,6 +72,13 @@ func TestROW8_APairsFirstRowIsItsTrigger(t *testing.T) {
 	if rows, _ := PairRows(lessons, nil, s); len(rows) != 1 || rows[0].Seq != 20 {
 		t.Errorf("the last step has no seq: %+v, want one row at seq 20", rows)
 	}
+	// A session that holds fewer seqs than steps is read to the last seq it
+	// holds, and not past it.
+	short := s
+	short.Seqs = s.Seqs[:3]
+	if rows, _ := PairRows(lessons, nil, short); len(rows) != 1 || rows[0].Seq != 20 {
+		t.Errorf("one seq fewer than the steps: %+v, want one row at seq 20", rows)
+	}
 	// A lesson with no key is the prompt path's and makes no pair; neither
 	// does a key that names no lesson of the ledger.
 	s.Shown = []Shown{{Key: "plain", AfterSeq: 11}, {Key: UncheckedKey, AfterSeq: 11}, {Key: "gone", AfterSeq: 11}}

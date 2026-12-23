@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
 // The pair writer behind `rashomon learn label SESSION`, end to end (row 8
@@ -219,5 +222,62 @@ func TestROW8_LearnLabelWritesThePairsRows(t *testing.T) {
 		if ls := l.Lessons(); len(ls) != 1 || ls[0].Tier != learn.TierProbation || l.Tally(trigID).Fires != 0 {
 			t.Errorf("held %v: the pair's rows moved the lesson: %+v, tally %+v", held, ls, l.Tally(trigID))
 		}
+	}
+}
+
+// TestROW8_APairsStepsAreTheMainAgentsTranscript: the steps a pair is labeled
+// over are read from the transcript the main agent's newest declaration
+// names. A subagent's declaration names a transcript of its own and is
+// passed over, the newest of the record included: a lesson's trigger fires
+// at the main agent's calls only. A record that names no transcript of the
+// main agent's says so, and opens nothing.
+func TestROW8_APairsStepsAreTheMainAgentsTranscript(t *testing.T) {
+	main := pairTranscript(t, "s-main")
+	sub := filepath.Join(t.TempDir(), "sub.jsonl")
+	call := `{"type":"assistant","sessionId":"s-main","cwd":"/w","message":{"content":[{"type":"text","text":"Looking."},` +
+		`{"type":"tool_use","id":"toolu_9","name":"Bash","input":{"command":"go version"}}]}}` + "\n"
+	if err := os.WriteFile(sub, []byte(call), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	of := func(ds ...store.Declaration) ([]trace.Step, error) { return pairSteps(&store.Run{Declarations: ds}) }
+	want, err := of(store.Declaration{TranscriptPath: main})
+	other, oerr := of(store.Declaration{TranscriptPath: sub})
+	if err != nil || oerr != nil || len(other) == 0 || len(want) <= len(other) {
+		t.Fatalf("premise: the two transcripts read as %d and %d steps (%v, %v); want the main agent's the longer", len(want), len(other), err, oerr)
+	}
+	agent := "agent-1"
+	got, err := of(store.Declaration{TranscriptPath: main}, store.Declaration{AgentID: &agent, TranscriptPath: sub})
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("a subagent's declaration is the newest: %d steps (%v), want the main agent's %d", len(got), err, len(want))
+	}
+	for name, ds := range map[string][]store.Declaration{
+		"no declaration":               nil,
+		"a subagent's alone":           {{AgentID: &agent, TranscriptPath: sub}},
+		"one that names no transcript": {{}},
+	} {
+		if steps, err := of(ds...); !errors.Is(err, errNoTranscript) || steps != nil {
+			t.Errorf("%s: %d steps, err %v; want none and errNoTranscript", name, len(steps), err)
+		}
+	}
+}
+
+// TestROW8_AStepsSeqIsTheFirstTheRecordHoldsOfItsCall: a hook that fired
+// twice for one call leaves two records of it. A step's seq is the first
+// one's, for a call and for a result, so a pair's trigger is placed where
+// the record first held it; a step the record holds nothing of has 0.
+func TestROW8_AStepsSeqIsTheFirstTheRecordHoldsOfItsCall(t *testing.T) {
+	seq := func(n int64) *int64 { return &n }
+	run := &store.Run{
+		Declarations: []store.Declaration{{ToolUseID: "t1", Seq: 4}, {ToolUseID: "t1", Seq: 9}},
+		Executions:   []store.Execution{{ToolUseID: "t1", Seq: seq(5)}, {ToolUseID: "t1", Seq: seq(12)}},
+	}
+	steps := []trace.Step{
+		{Kind: trace.Call, Call: &trace.CallStep{ID: "t1"}},
+		{Kind: trace.Result, Result: &trace.ResultStep{CallID: "t1"}},
+		{Kind: trace.Text, Text: "words"},
+		{Kind: trace.Call, Call: &trace.CallStep{ID: "t2"}},
+	}
+	if got, want := pairSeqs(run, steps), []int64{4, 5, 0, 0}; !slices.Equal(got, want) {
+		t.Errorf("the seqs of a call the record holds twice: %v, want %v", got, want)
 	}
 }

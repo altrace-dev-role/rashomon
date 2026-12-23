@@ -150,12 +150,25 @@ func TestLW1_AWrittenPathIsReadUnderEitherFormOfTheRoot(t *testing.T) {
 
 // TestLW1_LearnLabelLabelsNoGraphRecordWithoutItsRows: which way a record
 // is followed is read from its row, so where the repository's rows do not
-// read, no graph record is labeled, the line says why, and the run after
-// they read again labels it. A row written then would be the change rule's
-// guess, and the session is labeled once.
+// read, or no index is there to read them by, no graph record is labeled,
+// the line says why, and the run after they read again labels it. A row
+// written then would be the change rule's guess, and the session is labeled
+// once.
 func TestLW1_LearnLabelLabelsNoGraphRecordWithoutItsRows(t *testing.T) {
 	s := leaveSession(t)
 	s.declareLand("toolu_w1", cfGraph, kindGraphFunc)
+	// No index at or above the working directory: there is nothing to read
+	// the rows by, and the line says that, not what a read of no path says.
+	index := filepath.Join(s.project, filepath.FromSlash(graph.GraphFile))
+	if err := os.Rename(index, index+".away"); err != nil {
+		t.Fatalf("premise: the index is not at %s: %v", index, err)
+	}
+	if out, last, ok := s.labelOf(); ok || !strings.Contains(out, "no graph record labeled: "+errNoIndexToLabelBy.Error()) {
+		t.Errorf("no index: a row %+v (%v) was written, or the line does not say there is no index\n%s", last, ok, out)
+	}
+	if err := os.Rename(index+".away", index); err != nil {
+		t.Fatal(err)
+	}
 	rows := filepath.Join(s.project, filepath.FromSlash(knowledge.Dir), "d.json")
 	good, err := os.ReadFile(rows)
 	if err != nil {
