@@ -32,8 +32,9 @@ const approvalScript = `#!/bin/sh
 # whose approval stands on its head commit. Exit 1: an entry was added and no
 # owner approved it. Exit 2: nothing to check by.
 set -eu
-added=${1:?usage: added approvers}
-approvers=${2:?usage: added approvers}
+[ -n "${1-}" ] && [ -n "${2-}" ] || { echo "usage: added approvers" >&2; exit 2; }
+added=$1
+approvers=$2
 [ -r "$added" ] || { echo "cannot read $added" >&2; exit 2; }
 [ -r "$approvers" ] || { echo "cannot read $approvers" >&2; exit 2; }
 grep -Eqv '^[[:space:]]*(#|$)' -- "$added" || exit 0

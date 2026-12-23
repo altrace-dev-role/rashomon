@@ -14,8 +14,9 @@ const exactScript = `#!/bin/sh
 # Every line of <list> that is not blank or a comment must be, whole, one line
 # of <findings>. Exit 0: it is. Exit 1: it is not. Exit 2: nothing to check by.
 set -eu
-list=${1:?usage: list findings}
-found=${2:?usage: list findings}
+[ -n "${1-}" ] && [ -n "${2-}" ] || { echo "usage: list findings" >&2; exit 2; }
+list=$1
+found=$2
 [ -f "$list" ] || exit 0
 [ -r "$found" ] || { echo "cannot read $found" >&2; exit 2; }
 status=0
@@ -41,7 +42,8 @@ const protectedScript = `#!/bin/sh
 # <changed> holds one changed path a line. Exit 1: a protected one is in it
 # and nothing that generates it is.
 set -eu
-changed=${1:?usage: changed}
+[ -n "${1-}" ] || { echo "usage: changed" >&2; exit 2; }
+changed=$1
 [ -r "$changed" ] || { echo "cannot read $changed" >&2; exit 2; }
 %sstatus=0
 while IFS= read -r line || [ -n "$line" ]; do
