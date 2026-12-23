@@ -1,6 +1,7 @@
 package pagetext
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -21,6 +22,35 @@ func TestRelativeKeepsToTheRoot(t *testing.T) {
 		got, ok := Relative("/r", p)
 		if ok != (want != "") || ok && got != want {
 			t.Errorf("Relative(%q) = %q, %v, want %q", p, got, ok, want)
+		}
+	}
+}
+
+// A page is made to be shared, and a home directory names its owner: written
+// as a path, or in the folder names an agent derives from one.
+func TestFillWritesNoHomeDirectoryName(t *testing.T) {
+	for said, want := range map[string]string{
+		"cd /Users/ada/src/app && make":            "cd ~/src/app && make",
+		"--dir=/home/ada":                          "--dir=~",
+		"cc -I/Users/ada/inc -I/home/ada/inc":      "cc -I~/inc -I~/inc",
+		"first\n/Users/ada/notes":                  "first\n~/notes",
+		"next\n/home/ada/notes":                    "next\n~/notes",
+		"file:///Users/ada/x:/home/ada/y":          "file://~/x:~/y",
+		"~/.claude/projects/-Users-ada-src-app/s":  "~/.claude/projects/-~-src-app/s",
+		"ls projects/*-home-ada-*":                 "ls projects/*-~-*",
+		"see https://example.com/home/page":        "see https://example.com/home/page",
+		"branch fix-home-page, flag --home-dir up": "branch fix-home-page, flag --home-dir up",
+	} {
+		b, err := Fill(DataMark, said)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatalf("%q: the page's data no longer parses: %v", said, err)
+		}
+		if got != want {
+			t.Errorf("Fill(%q) = %q, want %q", said, got, want)
 		}
 	}
 }
