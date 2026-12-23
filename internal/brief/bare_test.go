@@ -14,7 +14,7 @@ import (
 // not-read line, as does a root holding a manifest of a language the brief
 // does not count (BRIEF-BARE).
 func TestBRIEFBARE_ABareRootCountsItsPythonDirectories(t *testing.T) {
-	const notRead = "not read (no Go or Python manifest at the root)"
+	const notRead = "not read (no manifest at the root in a language read here)"
 	for _, c := range []struct {
 		name  string
 		files map[string]string
@@ -24,7 +24,7 @@ func TestBRIEFBARE_ABareRootCountsItsPythonDirectories(t *testing.T) {
 		{"a Makefile alone", map[string]string{"Makefile": "all:\n", "app.py": ""}, "1 Python directory (walk)"},
 		{"a virtual environment", map[string]string{"app.py": "", "venv/pyvenv.cfg": "", "venv/lib/site.py": ""}, "1 Python directory (walk)"},
 		{"no .py file", map[string]string{"notes.txt": "", "lib/x.rs": "fn x() {}\n"}, notRead},
-		{"package.json at the root", map[string]string{"package.json": "{}\n", "app.py": ""}, notRead},
+		{"package.json at the root", map[string]string{"package.json": "{}\n", "app.py": ""}, "0 TypeScript/JavaScript directories (walk)"},
 	} {
 		b := Build(project(t, c.files), "", Pointer{}, nil, index.Wire())
 		if got := fact(t, b, KindPackages).Text; got != c.want {

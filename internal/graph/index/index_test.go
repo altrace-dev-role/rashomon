@@ -98,9 +98,9 @@ func TestBuild_UnitLangRequired(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `"py"`) || !strings.Contains(err.Error(), "lang") {
 		t.Errorf("no lang: err = %v; want one naming the unit and lang", err)
 	}
-	_, err = Build(root, "c1", Config{Units: []Unit{{Path: ".", Lang: "rust"}}})
-	if err == nil || !strings.Contains(err.Error(), "rust") {
-		t.Errorf("unknown lang: err = %v; want one naming rust", err)
+	_, err = Build(root, "c1", Config{Units: []Unit{{Path: ".", Lang: "cobol"}}})
+	if err == nil || !strings.Contains(err.Error(), "cobol") {
+		t.Errorf("unknown lang: err = %v; want one naming cobol", err)
 	}
 }
 

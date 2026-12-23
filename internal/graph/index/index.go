@@ -21,6 +21,8 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang/scip"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang/treesit"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
@@ -260,7 +262,37 @@ func resolverFor(name string, c Config) (lang.Resolver, error) {
 	case pylite.Lang:
 		return python(c), nil
 	}
-	return nil, fmt.Errorf("graph: unit lang %q is not %s or %s", name, gopg.Lang, pylite.Lang)
+	if slices.Contains(treesit.Langs(), name) {
+		return structural(name, c), nil
+	}
+	return nil, fmt.Errorf("graph: unit lang %q is none of %s", name, strings.Join(Wire().Langs(), ", "))
+}
+
+// structural is the resolver of a language with no reader of its own: the
+// structural reader over the units the configuration declares in it, and
+// what an indexer's file beside the source proves (package scip).
+func structural(name string, c Config) scip.Resolver {
+	r := treesit.Resolver{Of: name}
+	for _, u := range c.Units {
+		if u.Lang == name {
+			r.Units = append(r.Units, u.Path)
+		}
+	}
+	return scip.Resolver{Resolver: r}
+}
+
+// configured is the configuration a hook's reader is made from under root:
+// none where the root has no configuration file (fs.ErrNotExist), and the
+// *lang.Refusal naming the file where it is refused.
+func configured(root string) (Config, error) {
+	c, err := ReadConfig(root)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return Config{}, nil
+	case err != nil:
+		return Config{}, refusal(ConfigFile, fmt.Errorf("%s: %w", ConfigFile, err))
+	}
+	return c, nil
 }
 
 // python is the Python resolver the configuration's Python units declare:
@@ -286,7 +318,8 @@ func python(c Config) pylite.Resolver {
 }
 
 // Wire is the registry a hook reads a file through (LANG-REG1): each
-// language this build reads, go then py, with the step that reads its
+// language this build reads, go, then py, then each language only the
+// structural reader covers (treesit.Langs), with the step that reads its
 // configuration under a root, run once per root on the first Claim of a
 // path there. Go's step is the import map an overlay maps imports by: the
 // root go.mod's module path (gopg.ReadModulePath, one read of that one
@@ -306,7 +339,10 @@ func python(c Config) pylite.Resolver {
 // no py producer, or one other than the string pylite states
 // (lang.Versioned), a hook builds no overlay of a .py file and reads no
 // configuration, and says so. Go is not, so a Go edit under an index with
-// no go records is read as it was before. Build still wires through resolverFor.
+// no go records is read as it was before. The languages after Python are
+// registered as it is: indexed, and configured from the same file by the
+// rule Build's resolver is made by (structural), with the disk checks a hook
+// asks in place of Build's file list. Build still wires through resolverFor.
 func Wire() *lang.Registry {
 	var reg lang.Registry
 	reg.RegisterConfigured(gopg.Resolver{}, func(root string) (lang.Resolver, error) {
@@ -320,17 +356,28 @@ func Wire() *lang.Registry {
 		return gopg.Resolver{Imports: &gopg.ImportMap{Module: mod, IsDir: gopg.DirUnder(root)}}, nil
 	})
 	reg.RegisterIndexed(pylite.Resolver{}, func(root string) (lang.Resolver, error) {
-		c, err := ReadConfig(root)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			return python(Config{}), nil
-		case err != nil:
-			return nil, refusal(ConfigFile, fmt.Errorf("%s: %w", ConfigFile, err))
+		c, err := configured(root)
+		if err != nil {
+			return nil, err
 		}
 		res := python(c)
 		res.IsModule = pylite.ModuleUnder(root, res)
 		return res, nil
 	})
+	for _, name := range treesit.Langs() {
+		if slices.Contains(reg.Langs(), name) {
+			continue // it has a reader of its own, registered above
+		}
+		reg.RegisterIndexed(structural(name, Config{}), func(root string) (lang.Resolver, error) {
+			c, err := configured(root)
+			if err != nil {
+				return nil, err
+			}
+			res := structural(name, c)
+			res.Modules, res.Names = res.ModulesUnder(root), res.NamesUnder(root)
+			return res, nil
+		})
+	}
 	return &reg
 }
 

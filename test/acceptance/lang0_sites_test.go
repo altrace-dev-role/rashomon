@@ -56,20 +56,37 @@ var lang0Rows = map[string]lang0Row{
 		manifest: []string{"pyproject.toml", "setup.cfg", "requirements.txt", "Pipfile"},
 		tool:     []string{"python", "python3", "pytest", "pip", "pip3"},
 	},
+	// treesit reads seven languages; Python's words are pylite's row. The
+	// words c and h are left out of bare, and make and node out of tool:
+	// each is a flag, an English word or a word of the graph as often as it
+	// is a language's.
+	"treesit": {
+		suffix: []string{".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".java", ".php", ".rb",
+			".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"},
+		bare: []string{"ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "rs", "rust", "java", "php", "rb", "ruby",
+			"cc", "cpp", "cxx", "hh", "hpp", "hxx"},
+		manifest: []string{"package.json", "tsconfig.json", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts",
+			"composer.json", "Gemfile", "CMakeLists.txt", "meson.build"},
+		tool: []string{"npm", "npx", "pnpm", "yarn", "bun", "deno", "tsc", "jest", "vitest", "cargo", "rustc", "java", "javac",
+			"mvn", "gradle", "php", "composer", "phpunit", "ruby", "bundle", "rake", "rspec", "gcc", "g++", "clang", "clang++",
+			"cmake", "ctest", "meson", "ninja"},
+	},
+	"scip": {manifest: []string{"index.scip"}},
 }
 
 // lang0OtherSuffixes are the source suffixes of languages with no resolver:
 // the suffix shape is all that watches them (the limit above).
 var lang0OtherSuffixes = []string{
-	".java", ".kt", ".kts", ".cs", ".swift", ".scala", ".rb", ".ex", ".exs", ".cc", ".cpp",
-	".rs", ".ts", ".tsx", ".js", ".jsx", ".php",
+	".kt", ".kts", ".cs", ".swift", ".scala", ".ex", ".exs",
 }
 
 const lang0Pkg = "github.com/altrace-dev-role/rashomon/internal/graph/lang/"
 
 // lang0Wirings are the wiring functions of the index, keyed as the ledger
-// keys a function: Wire, the registry a hook reads a file through, and
-// resolverFor, the resolver Build wires for a unit's language. Every language
+// keys a function: Wire, the registry a hook reads a file through,
+// resolverFor, the resolver Build wires for a unit's language, and
+// structural, the resolver both take for a language with no reader of its
+// own. Every language
 // package one of them names must have a row in lang0Rows, so a language
 // cannot join either without joining this ratchet. Each must be found and
 // hold its exempt row. The change that has Build read through Wire removes
@@ -77,6 +94,7 @@ const lang0Pkg = "github.com/altrace-dev-role/rashomon/internal/graph/lang/"
 var lang0Wirings = []string{
 	"internal/graph/index/index.go:Wire",
 	"internal/graph/index/index.go:resolverFor",
+	"internal/graph/index/index.go:structural",
 }
 
 // lang0ExemptDirs are the places LANG-0 allows outright, each with its reason.
@@ -96,8 +114,9 @@ const lang0Act = "move the line into the package of a registered language under 
 var lang0Exempt = map[string]string{
 	"internal/graph/index/index.go:Wire":              "a wiring function: the registry a hook reads a file through",
 	"internal/graph/index/index.go:resolverFor":       "a wiring function: the resolver Build wires for a unit's language, until Build reads through Wire",
+	"internal/graph/index/index.go:structural":        "a wiring function: builds the scip resolver, over treesit's, for resolverFor and Wire and nothing else",
 	"internal/graph/index/index.go:python":            "builds the pylite resolver for resolverFor and Wire and nothing else",
-	"internal/graph/index/index.go:import":            "the gopg and pylite imports of resolverFor and Wire",
+	"internal/graph/index/index.go:import":            "the gopg, pylite, scip and treesit imports of resolverFor, structural and Wire",
 	"internal/graph/graphtest/graphtest.go:import":    "test support: graph tests build their fake resolver from pylite",
 	"internal/graph/graphtest/graphtest.go:Resolver":  "test support: the fake resolver graph tests register",
 	"internal/graph/graphtest/graphtest.go:Specimen":  "test support: the fake resolver's fixture type",
@@ -126,6 +145,13 @@ var lang0Exempt = map[string]string{
 // moving the line. The platform interface that moves the Go and Python
 // twins together is owed, and lands before a card that registers a third
 // language or would need a new row.
+//
+// The registration raise is the owner's integration order of 2026-12-22,
+// which registers the structural readers' languages (treesit, scip) ahead of
+// that interface, still owed. The languages' words count from their
+// registration on, so lines that had long named them, in tables of commands
+// and files, are counted for the first time: 94 lines before it, 177 after,
+// none of them written for it.
 
 // lang0Finding are the sites where the hook path and the commands name Go in
 // place of asking the registry. LANG-REG1 routes each through the wiring
@@ -146,7 +172,7 @@ var lang0SingleLanguage = map[string]int{
 	"internal/brief/brief.go:Brief.buildFact":      1,
 	"internal/brief/brief.go:Brief.packagesFact":   1,
 	"internal/recap/platform.go:platformLine":      2,
-	"internal/shape/verb.go:refusesRun":            1,
+	"internal/shape/verb.go:refusesRun":            2,
 	"internal/shape/writetargets.go:ruleOf":        1,
 	"internal/verify/pathclass.go:isTestName":      1,
 	"internal/verify/platform.go:goTestKey":        1,
@@ -165,6 +191,12 @@ var lang0SingleLanguage = map[string]int{
 	"internal/verify/platform_py.go:pyCoverLines":    1, // cba2a777
 	"internal/verify/platform_py.go:pyPlatformPaths": 1, // cba2a777
 	"internal/verify/platform_py.go:pytestKey":       1, // cba2a777
+
+	// The registration raise (see the ledger's doc).
+	"internal/gateinfer/gateinfer.go:Infer":     5,
+	"internal/shape/buildtool.go:buildToolRuns": 2,
+	"internal/shape/runner.go:rowOf":            1,
+	"internal/shape/verb.go:refusalsOf":         5,
 }
 
 // lang0Tables are tables that list several languages as data (a table built
@@ -172,22 +204,22 @@ var lang0SingleLanguage = map[string]int{
 // move to one home package.
 var lang0Tables = map[string]int{
 	"internal/brief/brief.go:manifests":                2,
-	"internal/gateinfer/gateinfer.go:commands":         2,
-	"internal/gateinfer/gateinfer.go:manifests":        8, // d1729b01
-	"internal/gateout/tables.go:tables":                2,
-	"internal/intent/scan.go:extensions":               2,
-	"internal/report/families.go:families":             3,
-	"internal/report/timeline.go:subcommandPrograms":   3,
+	"internal/gateinfer/gateinfer.go:commands":         9,
+	"internal/gateinfer/gateinfer.go:manifests":        14, // d1729b01
+	"internal/gateout/tables.go:tables":                11, // 7a41607e, ctest
+	"internal/intent/scan.go:extensions":               3,
+	"internal/report/families.go:families":             5,
+	"internal/report/timeline.go:subcommandPrograms":   6,
 	"internal/shape/label.go:labelTable":               8,
-	"internal/shape/masked.go:buildCommands":           1,
-	"internal/shape/masked.go:lintCommands":            1,
-	"internal/shape/masked.go:typecheckCommands":       1,
-	"internal/shape/masked_name.go:sameWork":           3,
-	"internal/shape/runner.go:leadingFlags":            2,
-	"internal/shape/runner.go:testCommands":            5,
-	"internal/shape/verb.go:inPlaceEditors":            2,
-	"internal/shape/verb.go:notARun":                   4,
-	"internal/shape/verb.go:programVerb":               2,
+	"internal/shape/masked.go:buildCommands":           4,
+	"internal/shape/masked.go:lintCommands":            3,
+	"internal/shape/masked.go:typecheckCommands":       3,
+	"internal/shape/masked_name.go:sameWork":           6,
+	"internal/shape/runner.go:leadingFlags":            7,
+	"internal/shape/runner.go:testCommands":            11, // 9c9d363f, php artisan test
+	"internal/shape/verb.go:inPlaceEditors":            3,
+	"internal/shape/verb.go:notARun":                   17, // 9c9d363f, php
+	"internal/shape/verb.go:programVerb":               4,
 	"internal/verify/pathclass.go:camelTestExtensions": 1,
 	"internal/verify/pathclass.go:configBasenames":     2,
 	"internal/verify/pathclass.go:generatedSuffixes":   1,
@@ -197,7 +229,12 @@ var lang0Tables = map[string]int{
 	"internal/gateinfer/gateinfer.go:late":    1, // d1729b01
 	"internal/gateout/stated.go:statedTables": 2, // adc83308, 6fb6180b
 	"internal/gateout/stated.go:statedWords":  1, // adc83308
-	"internal/shape/unwrap.go:launchers":      2, // a326021c
+	"internal/shape/unwrap.go:launchers":      3, // a326021c
+
+	// The registration raise (see the ledger's doc).
+	"internal/shape/masked.go:launcherRows":    1,
+	"internal/shape/masked.go:scanCommands":    1,
+	"internal/verify/claimlex.go:claimLexicon": 1,
 }
 
 // lang0Shape names the shape a string literal's value matches, or "".

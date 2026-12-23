@@ -310,10 +310,14 @@ func otherAt(reg *lang.Registry, l string, names []string) bool {
 
 // notRead is the packages line of a root that holds no manifest of the
 // languages named names and that no language takes as a bare root holding
-// its files.
+// its files. Over two names it lists none: the line has no room for them,
+// and cut short it would not say what was looked for.
 func notRead(root string, names []string) Fact {
 	what := "manifest"
-	if len(names) > 0 {
+	switch {
+	case len(names) > 2:
+		return newFact(KindPackages, "not read (no manifest at the root in a language read here)", root)
+	case len(names) > 0:
 		what = either(names) + " manifest"
 	}
 	return newFact(KindPackages, "not read (no "+what+" at the root)", root)

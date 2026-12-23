@@ -48,7 +48,7 @@ func TestBR1n_APipeNamedGoModDoesNotHangTheBrief(t *testing.T) {
 	select {
 	case b := <-done:
 		if len(b.Manifests) != 0 || b.Module != "" || !strings.HasPrefix(fact(t, b, KindBuild).Text, "no manifest") ||
-			fact(t, b, KindPackages).Text != "not read (no Go or Python manifest at the root)" {
+			fact(t, b, KindPackages).Text != "not read (no manifest at the root in a language read here)" {
 			t.Errorf("a pipe named go.mod: manifests %q, module %q, build %q, packages %q; want none read",
 				b.Manifests, b.Module, fact(t, b, KindBuild).Text, fact(t, b, KindPackages).Text)
 		}

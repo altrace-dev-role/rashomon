@@ -179,7 +179,7 @@ m("LANG-REG1 the Go step gives no import map where there is a module", wire,
 # language the index holds no records of stops at its line, before any
 # configuration is read, so the removed branch is never reached from there.
 m("LANG-REG1 a missing Python configuration reads as not read", wire,
-  "\t\tcase errors.Is(err, fs.ErrNotExist):\n\t\t\treturn python(Config{}), nil\n", "",
+  "\tcase errors.Is(err, fs.ErrNotExist):\n\t\treturn Config{}, nil\n", "",
   "^TestWire_NoConfigurationIsNoPythonUnit$")
 
 # TestWire_AGoModLinkLoopIsAFailedRead. Break: read a link loop as a file
