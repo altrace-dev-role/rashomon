@@ -35,7 +35,9 @@ const steerUsage = `  rashomon steer [off|on] [--user|--project]
   rashomon steer log [--all] [--json]
                                the last 20 decisions (--all: every one): when,
                                session, event, pattern, level, state, reason,
-                               delivery; never a note's text
+                               delivery; never a note's text. An answer the
+                               agent asked ` + "`rashomon mcp`" + ` for is listed too,
+                               as event mcp_call and the tool's name
 
 `
 
@@ -290,12 +292,15 @@ func vocab[T ~string](all []T) []string {
 }
 
 // rowOf is a decoded line as the verbs show it. A line's null reason and
-// delivery read as "-".
+// delivery read as "-". An MCP server's exposure line has its own event and
+// a tool where a note's line has a pattern.
 func rowOf(l steer.Line) steerRow {
 	r := steerRow{AtUnixMS: l.AtUnixMS, Session: safeText(l.SessionID), SuppressedBy: "-", Delivery: "-"}
-	r.Event = closed(l.Event, vocab(steer.AllEvents()))
-	r.Pattern = "?"
-	if pattern.Valid(pattern.ID(l.Pattern)) {
+	r.Event, r.Pattern = closed(l.Event, vocab(steer.AllEvents())), "?"
+	switch {
+	case l.Event == string(steer.EventMCPCall):
+		r.Event, r.Pattern = l.Event, closed(l.Pattern, steer.ExposureTools())
+	case pattern.Valid(pattern.ID(l.Pattern)):
 		r.Pattern = l.Pattern
 	}
 	levels := make([]string, 0, 4)
@@ -313,10 +318,11 @@ func rowOf(l steer.Line) steerRow {
 	return r
 }
 
-// steerRows is every steer line of every run in the store, oldest first, and
-// how many lines could not be read.
-func steerRows(st *store.Store) (rows []steerRow, skipped int, err error) {
-	runs, err := st.Runs()
+// steerRows is every steer line of the runs that runsOf lists, oldest first,
+// and how many lines could not be read: the sessions' runs (Store.Runs) for a
+// reader of what the router decided, every run (allRuns) for the log.
+func steerRows(st *store.Store, runsOf func(*store.Store) ([]string, error)) (rows []steerRow, skipped int, err error) {
+	runs, err := runsOf(st)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -343,9 +349,19 @@ func steerRows(st *store.Store) (rows []steerRow, skipped int, err error) {
 	return rows, skipped, nil
 }
 
+// allRuns is the sessions' runs and the MCP servers'.
+func allRuns(st *store.Store) ([]string, error) {
+	runs, err := st.Runs()
+	if err != nil {
+		return nil, err
+	}
+	servers, err := st.ServerRuns()
+	return append(runs, servers...), err
+}
+
 // readSteerRows opens the store for a read and returns its rows, ok false
 // after saying there is no store.
-func readSteerRows(stdout io.Writer) (rows []steerRow, skipped int, ok bool, err error) {
+func readSteerRows(stdout io.Writer, runsOf func(*store.Store) ([]string, error)) (rows []steerRow, skipped int, ok bool, err error) {
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) {
 		_, err = fmt.Fprintln(stdout, nothingDecidedHere)
@@ -354,7 +370,7 @@ func readSteerRows(stdout io.Writer) (rows []steerRow, skipped int, ok bool, err
 	if err != nil {
 		return nil, 0, false, err
 	}
-	rows, skipped, err = steerRows(st)
+	rows, skipped, err = steerRows(st, runsOf)
 	return rows, skipped, err == nil, err
 }
 
@@ -374,7 +390,7 @@ func steerLog(stdout io.Writer, args []string) error {
 			return fmt.Errorf("unknown argument %q", a)
 		}
 	}
-	rows, skipped, ok, err := readSteerRows(stdout)
+	rows, skipped, ok, err := readSteerRows(stdout, allRuns)
 	if !ok {
 		return err
 	}
@@ -410,7 +426,7 @@ func steerExplain(stdout io.Writer) error {
 			fmt.Fprintln(stdout, unreadableLine(st.Root(), err))
 		}
 	}
-	rows, _, ok, err := readSteerRows(stdout)
+	rows, _, ok, err := readSteerRows(stdout, (*store.Store).Runs)
 	if !ok {
 		return err
 	}

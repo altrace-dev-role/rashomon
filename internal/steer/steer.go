@@ -77,22 +77,25 @@ const (
 	ChannelSubagentStart    Channel = "subagent_start"
 	ChannelStop             Channel = "stop"
 	ChannelPostModelSwitch  Channel = "post_model_switch"
+	// ChannelMCP is no hook phase: the answer to a tool the agent called on
+	// `rashomon mcp` (NewExposure). No Finding is produced for it.
+	ChannelMCP Channel = "mcp"
 )
 
-// AllChannels returns the eight channels in the order tech 4.2.3 lists
-// them.
+// AllChannels returns the nine channels: the eight hook phases in the order
+// tech 4.2.3 lists them, then the MCP server's.
 func AllChannels() []Channel {
 	return []Channel{
 		ChannelPreToolUse, ChannelPostToolUse, ChannelPostToolBatch,
 		ChannelUserPromptSubmit, ChannelSessionStart, ChannelSubagentStart,
-		ChannelStop, ChannelPostModelSwitch,
+		ChannelStop, ChannelPostModelSwitch, ChannelMCP,
 	}
 }
 
 // Event is a hook event STEER may print on, spelled the way Claude Code's
 // own hookEventName does -- PascalCase -- because Output.Marshal's event
 // parameter and the ndjson "event" key are wire values this program does
-// not control the spelling of. There are nine: the eight moments Channel
+// not control the spelling of. There are nine: the eight hook phases Channel
 // names, plus PostToolUseFailure, which has no channel of its own in tech
 // 4.2.3's list; `post` serves it beside PostToolUse (tech 4.2.1). See
 // Channel's comment for why the two vocabularies are kept separate.
@@ -109,6 +112,11 @@ const (
 	EventStop               Event = "Stop"
 	EventPostModelSwitch    Event = "PostModelSwitch"
 )
+
+// EventMCPCall is an exposure line's event: a tools/call the MCP server
+// answered. It is no hook event, so AllEvents, the events Output.Marshal may
+// print on, does not list it.
+const EventMCPCall Event = "mcp_call"
 
 // AllEvents returns the nine events: AllChannels' order, with
 // PostToolUseFailure after PostToolUse. The two lists do not zip.
