@@ -22,6 +22,9 @@ var failingLines = map[string][]string{
 		"[ERROR] There are test failures.", "[ERROR] Failed to execute goal x: There are test failures."},
 	"gradle": {"> Task :test FAILED", "2 tests completed, 1 failed", "> There were failing tests. See the report at: file:///r"},
 	"ctest":  {"50% tests passed, 1 tests failed out of 2", "The following tests FAILED:", "Errors while running CTest"},
+	"pest":   {"  Tests:    1 failed, 1 passed (2 assertions)", `{"tool":"pest","result":"failed","tests":2,`},
+	"swift": {"\t Executed 2 tests, with 1 failure (0 unexpected) in 0.0 (0.0) seconds",
+		"\u2718 Test run with 3 tests in 1 suite failed after 0.001 seconds with 1 issue.", "error: Exited with unexpected signal code 4"},
 }
 
 // TestFR31_EveryFailingLineHoldsANeedle: every fail pattern of every runner

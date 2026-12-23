@@ -1,13 +1,19 @@
 package gateout
 
+import (
+	"bytes"
+	"regexp"
+)
+
 // tallied is the result of line read as one of a row's tally lines
 // (table.tally): a line that counts the tests of a run, the first capture of
-// its pattern the tests that ran and the second, where it has one, how many of
-// them were skipped. "pass" is a count with at least one test that was not
-// skipped, "empty" is a count whose every test was, and "" is a line that is no
-// tally line and a count that says nothing: none counted, more skipped than
-// counted, or a number past nine digits. Such a count is no pass, so a run
-// whose only count is one reads as no_summary, which no reader trusts.
+// its pattern the tests that ran and each one after it, where it has any, how
+// many of them were skipped, or checked nothing for another reason. "pass" is a
+// count with at least one test that was not skipped, "empty" is a count whose
+// every test was, and "" is a line that is no tally line and a count that says
+// nothing: none counted, more skipped than counted, or a number past nine
+// digits. Such a count is no pass, so a run whose only count is one reads as
+// no_summary, which no reader trusts.
 //
 // A pattern cannot compare its own two numbers (RE2 has no backreference), so
 // the pattern finds them and this reads them. A line is matched first without
@@ -16,8 +22,13 @@ package gateout
 //
 // A row with a skipList (ctest) has no skipped count on its tally line: rest,
 // the output after line, holds the block that lists the skipped tests, and the
-// count is the entries read there (skippedListed).
+// count is the entries read there (skippedListed). A row with a total (swift)
+// has no tally line: line is the run's heading and the count is on the line
+// after it (totalled).
 func tallied(row *table, line, rest []byte) string {
+	if len(row.total) > 0 && row.total[0].Match(line) {
+		return totalled(row.total[1], rest)
+	}
 	for _, pattern := range row.tally {
 		if !pattern.Match(line) {
 			continue
@@ -27,7 +38,7 @@ func tallied(row *table, line, rest []byte) string {
 		if !ok || tests == 0 {
 			return ""
 		}
-		skipped, ok := tallyCount(line, at, 2)
+		skipped, ok := uncheckedCount(line, at)
 		if len(row.skipList) > 0 {
 			skipped, ok = skippedListed(row, rest), true
 		}
@@ -40,6 +51,46 @@ func tallied(row *table, line, rest []byte) string {
 		return "pass"
 	}
 	return ""
+}
+
+// totalled is the result of a run whose heading (table.total) has been read:
+// rest is the output after it, and its first line is the run's count or the
+// heading says nothing. Unlike a tally line's, a count of no test is an empty
+// run: it is the whole run's, and no other line of the runner says it ran none.
+func totalled(count *regexp.Regexp, rest []byte) string {
+	line := rest
+	if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+		line = rest[:i]
+	}
+	at := count.FindSubmatchIndex(line)
+	if at == nil {
+		return ""
+	}
+	tests, ok := tallyCount(line, at, 1)
+	skipped, known := uncheckedCount(line, at)
+	switch {
+	case !ok || !known || skipped > tests:
+		return ""
+	case skipped == tests:
+		return "empty"
+	}
+	return "pass"
+}
+
+// uncheckedCount is the sum of the captures after the first in line, at being
+// the submatch indices of its match: the tests of the run that checked nothing,
+// which a runner may count under more words than one (skipped, incomplete). It is
+// no count (false) where one of them is none.
+func uncheckedCount(line []byte, at []int) (int, bool) {
+	sum := 0
+	for n := 2; 2*n < len(at); n++ {
+		count, ok := tallyCount(line, at, n)
+		if !ok {
+			return 0, false
+		}
+		sum += count
+	}
+	return sum, true
 }
 
 // tallyCount is the number the n-th capture holds in line, at being the

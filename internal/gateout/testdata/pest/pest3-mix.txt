@@ -1,0 +1,8 @@
+
+   WARN  Tests\mix\ATest
+  ✓ adds                                                                 0.01s  
+  - later → not yet                                                      0.01s  
+
+  Tests:    1 skipped, 1 passed (1 assertions)
+  Duration: 0.08s
+

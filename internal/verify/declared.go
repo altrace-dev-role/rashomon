@@ -192,7 +192,7 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 // the name the Stop's line gives the gate (inferredGate, W4). The row is the
 // binary's own words (shape.RunnerNames), so no word of the project's files is
 // in it, whatever a CI line put after its command. "" for no gate or no key,
-// and for a command no runner row names (swift test, flutter test, dart
+// and for a command no runner row names (zig test, flutter test, dart
 // test): such a gate binds a run by its exact line, so a name alone would be
 // a command that can never clear it. A run of the row with any arguments, at
 // the gate's location, binds the gate (matches). It is read from the two

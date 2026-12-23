@@ -1,0 +1,18 @@
+
+  [39;41;1m FAIL [39;49;22m[39m Tests\err\ATest[39m
+  [31;1m⨯[39;22m[90m [39m[90mthrows[39m[90m                                                              [39m [90m0.01s[39m  
+  [31m────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\err\ATest[22m [90m>[39m throws                         [41;1m RuntimeException [49;22m  
+[39;1m  x[39;22m
+
+  at [32mtests/err/ATest.php[39m:[32m2[39m
+      1▕ <?php
+  ➜   2▕ test("throws", function () { throw new RuntimeException("x"); });
+      3▕
+
+  [33m1   [39m[39;1mtests/err/ATest.php[39;22m:[39;1m2[39;22m
+
+
+  [90mTests:[39m    [31;1m1 failed[39;22m[90m (0 assertions)[39m
+  [90mDuration:[39m [39m0.08s[39m
+

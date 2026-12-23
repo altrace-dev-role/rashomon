@@ -1,0 +1,1 @@
+{"tool":"phpunit","result":"failed","tests":1,"passed":0,"assertions":0,"duration_ms":4,"errors":1,"error_details":[{"test":"Tests\\Err\\ATest::test_throws","file":"~/tests/Err/ATest.php","line":5,"message":"x"}]}

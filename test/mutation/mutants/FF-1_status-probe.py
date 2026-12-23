@@ -63,7 +63,7 @@ m("FF-1 a launch's printed 0 asks for proof", S,
   "TestFF1_LaunchPrintedStatusReadsAsBefore")
 
 m("FF-1 the rules version stays at 11 when a printed status is read", "internal/shape/masked.go",
-  "const RulesVersion = 31\n", "const RulesVersion = 11\n", "TestFF1_PrintedStatusRulesVersion")
+  "const RulesVersion = 32\n", "const RulesVersion = 11\n", "TestFF1_PrintedStatusRulesVersion")
 
 # The lexer's literal dollars.
 T = "internal/shape/tokenize.go"

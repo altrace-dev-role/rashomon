@@ -1,0 +1,12 @@
+
+  [41;1m ParseError [49;22m
+
+[39;1m  Unclosed '(' on line 2[39;22m
+
+  at [32mtests/bad/ATest.php[39m:[32m3[39m
+      1▕ <?php
+      2▕ test("x", 
+  ➜   3▕
+
+
+

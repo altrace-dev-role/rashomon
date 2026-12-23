@@ -1,6 +1,8 @@
 package hook
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/verify"
@@ -59,6 +61,48 @@ func TestMO1_CtestIsReadThroughATail(t *testing.T) {
 			}
 			if from := go1gFrom(g); tc.from != unchecked && from != tc.from {
 				t.Errorf("through a tail: outcome from %q, want %q", from, tc.from)
+			}
+		})
+	}
+}
+
+// TestPHP1_PestAndSwiftAreReadThroughATail: the runs Pest, php artisan test and
+// swift test print, piped into a tail that hides the exit, are read from the
+// summary the tail keeps. The output of each is its recorded file under gateout's
+// testdata. A run in which no test checked anything is absent, whatever word its
+// own summary gives it: Laravel's line of JSON says "passed" for a run whose one
+// test is incomplete. swift test prints a total for each of its two libraries and
+// none for the run, so an empty total a tail kept decides nothing. Break: drop a
+// row from the runner list or from the tables, or the alias artisan, or the mark
+// that says swift prints a result for each part.
+func TestPHP1_PestAndSwiftAreReadThroughATail(t *testing.T) {
+	for _, tc := range []struct {
+		cmd, file, kind, parser string
+		state                   verify.State
+		reason                  verify.Reason
+	}{
+		{"php artisan test", "pest/artisan-pass", "summary_pass", "pest", verify.Green, verify.OK},
+		{"php artisan test", "pest/artisan-fail", "summary_fail", "pest", verify.Red, verify.FailedOutput},
+		{"php artisan test", "pest/artisan-none", "empty_run", "pest", verify.Absent, verify.EmptyRun},
+		{"php artisan test", "pest/artisan-agent-pass", "summary_pass", "pest", verify.Green, verify.OK},
+		{"php artisan test", "pest/artisan-agent-fail", "summary_fail", "pest", verify.Red, verify.FailedOutput},
+		{"php artisan test", "pest/artisan-agent-inc", "empty_run", "pest", verify.Absent, verify.EmptyRun},
+		{"vendor/bin/pest", "pest/pest3-pass", "summary_pass", "pest", verify.Green, verify.OK},
+		{"./vendor/bin/pest", "pest/pest4-fail", "summary_fail", "pest", verify.Red, verify.FailedOutput},
+		{"pest", "pest/pest4-skip", "empty_run", "pest", verify.Absent, verify.EmptyRun},
+		{"swift test", "swift/pass", "summary_pass", "swift", verify.Green, verify.OK},
+		{"swift test", "swift/fail", "summary_fail", "swift", verify.Red, verify.FailedOutput},
+		{"swift test", "swift/none", "empty_run", "swift", verify.MaskedInconclusive, verify.MaskedNoSuccessLine},
+	} {
+		t.Run(tc.cmd+"/"+tc.file, func(t *testing.T) {
+			out, err := os.ReadFile(filepath.Join("..", "gateout", "testdata", tc.file+".txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			g, x := go1gGate(t, tc.cmd+" 2>&1 | tail -40", string(out))
+			wantGateOutput(t, x, tc.kind, tc.parser, "")
+			if g.State != tc.state || g.Reason != tc.reason {
+				t.Errorf("through a tail: gate %s %s, want %s %s", g.State, g.Reason, tc.state, tc.reason)
 			}
 		})
 	}
