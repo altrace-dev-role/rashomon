@@ -1,0 +1,313 @@
+package wrap
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/gad"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/verify"
+)
+
+// Op is what became of a file.
+type Op string
+
+const (
+	Created  Op = "created"
+	Modified Op = "modified"
+	Deleted  Op = "deleted"
+)
+
+// Change is one file that is not as it was.
+type Change struct {
+	Path string `json:"path"`
+	Op   Op     `json:"op"`
+	// Unsure is true when the reading does not settle that the file changed:
+	// only its time moved and its content was not read, or a reading cut short
+	// may have missed it on one side.
+	Unsure bool `json:"unsure,omitempty"`
+	seq    int64
+	at     int64 // when, in Unix milliseconds, as near as the files say
+	// added is, by code rule, how many more matches the file has than it had.
+	added map[string]int
+	// unread is true when added is not known.
+	unread bool
+}
+
+// File is a file as one reading found it.
+type File struct {
+	// Digest is of the content, or of a link's target; "" when the content was
+	// not read.
+	Digest string      `json:"d,omitempty"`
+	Size   int64       `json:"s,omitempty"`
+	MTime  int64       `json:"t,omitempty"` // Unix nanoseconds
+	Mode   fs.FileMode `json:"m,omitempty"`
+	// Hits is the matches of each code rule that covers the file.
+	Hits map[string]int `json:"h,omitempty"`
+}
+
+// Tree is the working tree at one moment: every file under the root, those git
+// ignores too, with git's hooks and config and none of its other files. A file
+// of a generated class (verify.ClassGenerated) is left out unless a rule says
+// to leave it alone.
+type Tree struct {
+	Files map[string]File `json:"files"`
+	// Head is the commit HEAD names, "" with none.
+	Head string `json:"head,omitempty"`
+	// Cut says why the reading is not whole, "" when it is.
+	Cut string `json:"cut,omitempty"`
+	// At is when the reading began, in Unix milliseconds.
+	At int64 `json:"at"`
+}
+
+// The words of Tree.Cut.
+const (
+	cutFiles  = "too_many_files"
+	cutTime   = "out_of_time"
+	cutFolder = "folder_not_read"
+)
+
+// special stands for the content of a file that is not opened: a pipe, a
+// socket or a device.
+const special = "special"
+
+// Digest is one digest of the whole tree. A digest of one file is never given
+// out: a short secret can be guessed from its digest.
+func (t Tree) Digest() string {
+	h := sha256.New()
+	for _, p := range slices.Sorted(maps.Keys(t.Files)) {
+		f := t.Files[p]
+		fmt.Fprintf(h, "%q %o %s", p, f.Mode, f.Digest)
+		if f.Digest == "" {
+			fmt.Fprintf(h, "%d %d", f.Size, f.MTime)
+		}
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func sum(b []byte) string {
+	d := sha256.Sum256(b)
+	return hex.EncodeToString(d[:])
+}
+
+// read reads the tree under root. Content and not time decides what changed,
+// since a program may set a file's time.
+func (w *watch) read(root string, skip []string, lim Limits, now func() time.Time) Tree {
+	begun := now()
+	t := Tree{Files: map[string]File{}, Head: head(root), At: begun.UnixMilli()}
+	take := func(abs, rel string, d fs.DirEntry) error {
+		switch {
+		case len(t.Files) >= lim.Files:
+			t.Cut = cutFiles
+			return fs.SkipAll
+		case now().Sub(begun) > lim.Time:
+			t.Cut = cutTime
+			return fs.SkipAll
+		}
+		if fi, err := d.Info(); err == nil {
+			t.Files[rel] = w.file(abs, rel, fi, lim.Bytes)
+		}
+		return nil
+	}
+	left := func(rel string) bool {
+		return slices.ContainsFunc(skip, func(s string) bool { return rel == s || strings.HasPrefix(rel, s+"/") })
+	}
+	_ = filepath.WalkDir(root, func(abs string, d fs.DirEntry, err error) error {
+		rel := filepath.ToSlash(strings.TrimPrefix(strings.TrimPrefix(abs, root), string(filepath.Separator)))
+		switch {
+		case err != nil:
+			// A folder removed while the walk ran is no longer part of the tree.
+			if !errors.Is(err, fs.ErrNotExist) {
+				t.Cut = cmp.Or(t.Cut, cutFolder)
+			}
+			return nil
+		case rel == "":
+			return nil
+		case d.Name() == ".git" || left(rel):
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		case d.IsDir(), verify.ClassOf(rel) == verify.ClassGenerated && len(w.graph.Covering(rel, gad.FollowLeave)) == 0:
+			return nil
+		}
+		return take(abs, rel, d)
+	})
+	if _, common, ok := baseline.GitDirs(root); ok {
+		for _, dir := range [...]string{"", "hooks"} {
+			ds, _ := os.ReadDir(filepath.Join(common, dir))
+			for _, d := range ds {
+				rel := path.Join(".git", dir, d.Name())
+				if !d.IsDir() && (dir != "" || d.Name() == "config") && !left(rel) {
+					_ = take(filepath.Join(common, dir, d.Name()), rel, d)
+				}
+			}
+		}
+	}
+	return t
+}
+
+func (w *watch) file(abs, rel string, fi fs.FileInfo, most int64) File {
+	f := File{Size: fi.Size(), MTime: fi.ModTime().UnixNano(), Mode: fi.Mode()}
+	switch {
+	case fi.Mode()&fs.ModeSymlink != 0:
+		if to, err := os.Readlink(abs); err == nil {
+			f.Digest = sum([]byte(to))
+		}
+	case !fi.Mode().IsRegular():
+		f.Digest = special
+	default:
+		if b, err := regfile.ReadNoLink(abs, most); err == nil {
+			f.Digest, f.Hits = sum(b), w.hits(rel, b)
+		}
+	}
+	return f
+}
+
+// changed reports whether a file is not as it was, and whether that is not
+// settled: a file whose content was not read, and whose time alone moved.
+func changed(a, b File) (yes, unsure bool) {
+	switch {
+	case a.Mode != b.Mode:
+		return true, false
+	case a.Digest != "" && b.Digest != "":
+		return a.Digest != b.Digest, false
+	case a.Size != b.Size:
+		return true, false
+	}
+	return a.MTime != b.MTime, true
+}
+
+// diff is what is not in b as it was in a, by path. A file only one reading
+// has is unsettled when the other was cut short.
+func diff(root string, a, b Tree) []Change {
+	var out []Change
+	for p, was := range a.Files {
+		is, there := b.Files[p]
+		if !there {
+			out = append(out, Change{Path: p, Op: Deleted, Unsure: b.Cut != "", at: when(root, p, 0, a, b)})
+			continue
+		}
+		if yes, unsure := changed(was, is); yes {
+			c := Change{Path: p, Op: Modified, Unsure: unsure, at: b.At, unread: was.Digest == "" || is.Digest == ""}
+			if ms := is.MTime / 1e6; a.At <= ms && ms <= b.At {
+				c.at = ms
+			}
+			c.added = more(was.Hits, is.Hits)
+			out = append(out, c)
+		}
+	}
+	for p, is := range b.Files {
+		if _, there := a.Files[p]; !there {
+			out = append(out, Change{Path: p, Op: Created, Unsure: a.Cut != "", at: when(root, p, is.MTime/1e6, a, b),
+				added: more(nil, is.Hits), unread: is.Digest == ""})
+		}
+	}
+	slices.SortFunc(out, func(x, y Change) int { return strings.Compare(x.Path, y.Path) })
+	return out
+}
+
+// when is the time a file came or went: its own, else its folder's, which moves
+// as an entry is added or removed, else the end. A time outside the run is not
+// one the run made: a file moved in keeps the one it had.
+func when(root, p string, own int64, a, b Tree) int64 {
+	if a.At <= own && own <= b.At {
+		return own
+	}
+	if fi, err := os.Lstat(filepath.Join(root, path.Dir(p))); err == nil {
+		if ms := fi.ModTime().UnixMilli(); a.At <= ms && ms <= b.At {
+			return ms
+		}
+	}
+	return b.At
+}
+
+// more is the rules that match more in b than in a, and by how many.
+func more(a, b map[string]int) map[string]int {
+	var out map[string]int
+	for r, n := range b {
+		if n -= a[r]; n > 0 {
+			if out == nil {
+				out = map[string]int{}
+			}
+			out[r] = n
+		}
+	}
+	return out
+}
+
+// gaps are the files that show no change and whose content was not read on
+// both sides, so that they are as they were is not known.
+func gaps(a, b Tree) []string {
+	var out []string
+	for p, was := range a.Files {
+		is, there := b.Files[p]
+		if yes, _ := changed(was, is); there && !yes && (was.Digest == "" || is.Digest == "") {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// head is the commit HEAD names in the repository at root, "" with none. It is
+// read from git's files, since no process may be started here.
+func head(root string) string {
+	dir, common, ok := baseline.GitDirs(root)
+	if !ok {
+		return ""
+	}
+	line := func(p string) string {
+		b, err := regfile.ReadCapped(p, baseline.MaxGitFileBytes)
+		if err != nil {
+			return ""
+		}
+		s, _, _ := strings.Cut(string(b), "\n")
+		return strings.TrimSpace(s)
+	}
+	h := line(filepath.Join(dir, "HEAD"))
+	ref, named := strings.CutPrefix(h, "ref: ")
+	if !named {
+		return commit(h)
+	}
+	if !strings.HasPrefix(ref, "refs/") || !within(ref) {
+		return ""
+	}
+	if c := commit(line(filepath.Join(common, filepath.FromSlash(ref)))); c != "" {
+		return c
+	}
+	b, err := regfile.ReadCapped(filepath.Join(common, "packed-refs"), 16<<20)
+	if err != nil {
+		return ""
+	}
+	for l := range strings.Lines(string(b)) {
+		if c, r, ok := strings.Cut(strings.TrimSpace(l), " "); ok && r == ref {
+			return commit(c)
+		}
+	}
+	return ""
+}
+
+// commit is s when it is an object name, else "".
+func commit(s string) string {
+	if b, err := hex.DecodeString(s); err != nil || len(b) != 20 && len(b) != 32 {
+		return ""
+	}
+	return s
+}
+
+// within reports a slash path that stays under where it is read from.
+func within(rel string) bool { return rel != "" && path.Clean("/"+rel) == "/"+rel }
