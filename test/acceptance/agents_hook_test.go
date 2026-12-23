@@ -17,6 +17,12 @@ func TestAgentHooks_WhatWatchInstallsAnswers(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the installed line is run by sh here")
 	}
+	// A runner sets CI, and under CI an agent's hook says nothing without
+	// the opt-in to a session nobody watches (notesOff): the brief this test
+	// reads would be withheld. The commands below run with this process's
+	// environment, so CI is cleared here, as the other tests of a note pass
+	// "CI=" to theirs.
+	t.Setenv("CI", "")
 	e := newEnv(t)
 	e.cwd = t.TempDir()
 	if err := os.WriteFile(filepath.Join(e.cwd, "go.mod"), []byte("module here\n"), 0o600); err != nil {
