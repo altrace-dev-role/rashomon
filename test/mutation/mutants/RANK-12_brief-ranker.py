@@ -123,3 +123,17 @@ m("RANK-12 brief-eval does not say which weights it ranked by", C,
   "\tfmt.Fprintln(stdout, from)\n", "\t_ = from\n", VERBS)
 m("RANK-12 brief-eval says the default is the repository's file", C,
   "\tif err != nil || kept {\n", "\tif err != nil || !kept {\n", VERBS)
+# The weights file is one more thing the product creates under .rashomon, and
+# the path to its writer is pinned with the others: the verb a person types
+# reaches it, and the hook's sync does not (TestSETUP1_A5).
+A5 = "TestSETUP1_A5_OneHookPathReachesCreateFile"
+S = "cmd/rashomon/graph_sync.go"
+IMPORTS["RANK-12 the hook's sync writes the weights too"] = (S,
+  '\t"github.com/altrace-dev-role/rashomon/internal/hookio"\n',
+  '\t"github.com/altrace-dev-role/rashomon/internal/hookio"\n\t"github.com/altrace-dev-role/rashomon/internal/learn"\n')
+m("RANK-12 the hook's sync writes the weights too", S,
+  "func syncRoot(root, rec string) error {\n",
+  "func syncRoot(root, rec string) error {\n\t_, _ = learn.WriteRankWeights(root, learn.RankWeights{})\n", A5)
+m("RANK-12 a read-only verb writes the weights", C,
+  "\tw, kept, err := learn.LoadRankWeights(root)\n",
+  "\t_, _ = learn.WriteRankWeights(root, learn.RankWeights{})\n\tw, kept, err := learn.LoadRankWeights(root)\n", VERBS)
