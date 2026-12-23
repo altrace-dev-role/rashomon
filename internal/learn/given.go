@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
@@ -205,3 +206,33 @@ func (w Written) under(patterns []string, seq int64) bool {
 // charset has no upper case (idForm), so les:INC-212 is the ledger's
 // les:inc-212, folded at the ledger's door and nowhere else.
 func FoldID(id string) string { return strings.ToLower(id) }
+
+// OfProject returns the lines of a steer log that name project, in order:
+// the key every layer shares, which the hook writes on each line
+// (steer.Line.Project). The store holds every project's sessions, so a
+// reader that walks them for one ledger takes only that project's lines
+// (the sweep of `rashomon learn label --closed`). A line that names no
+// project, or is not read, is no project's; "" names none.
+func OfProject(lines [][]byte, project string) [][]byte {
+	var out [][]byte
+	var sp [1]jsonscan.Span
+	for _, b := range lines {
+		if project == "" || jsonscan.Top(b, projectKeys(), sp[:]) != nil || spanText(b, sp[0]) != project {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+// projectKeys is the KeySet OfProject reads a line with, built on its first
+// call and never at init (RES-2), as deliveredKeys is.
+func projectKeys() *jsonscan.KeySet {
+	projectKeysOnce.Do(func() { projectKeysOnce.v = jsonscan.NewKeySet("project") })
+	return projectKeysOnce.v
+}
+
+var projectKeysOnce struct {
+	sync.Once
+	v *jsonscan.KeySet
+}

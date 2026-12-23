@@ -23,35 +23,36 @@ var errNoTranscript = errors.New("the session's record names no transcript")
 // closes (learn.PairRows), and prints each row, and each pair it made no
 // row for with why. A session whose lines gave no lesson at a trigger
 // prints nothing. It runs at a terminal after the session, as labelSession
-// does: no hook path opens the ledger (RES-5), which takes no lock.
+// does: no hook path opens the ledger (RES-5), which takes no lock. It
+// returns how many rows it wrote, which the sweep counts (labelClosed).
 //
 // The steps are read from the session's transcript in memory, as learn mine
 // reads one, and none of its words are kept: a row holds ids, seqs, an arm
 // and a label. A transcript that is gone or cannot be read labels nothing
 // and says so: no row, not a wrong one.
-func labelPairs(l *learn.Ledger, st *store.Store, sessionID string, now time.Time, stdout io.Writer) error {
+func labelPairs(l *learn.Ledger, st *store.Store, sessionID string, now time.Time, stdout io.Writer) (wrote int, err error) {
 	lines, _, err := st.ReadSteer(sessionID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	shown := learn.ShownAt(lines)
 	if len(shown) == 0 {
-		return nil
+		return 0, nil
 	}
 	run, err := st.ReadRun(sessionID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	steps, err := pairSteps(run)
 	if err != nil {
 		_, err = fmt.Fprintf(stdout, "session %s: %d line(s) gave a lesson at its trigger and none was labeled: %v\n", sessionID, len(shown), err)
-		return err
+		return 0, err
 	}
 	s := learn.PairSession{ID: sessionID, Shown: shown, Steps: steps, Seqs: pairSeqs(run, steps),
 		Closed: pairClosed(run, steps, now), AtUnixMS: now.UnixMilli()}
 	rows, left := learn.PairRows(l.Lessons(), l.LabelRows(), s)
 	if err := l.AppendLabelV3(rows...); err != nil {
-		return fmt.Errorf("learn label: the rows of session %s's pairs: %w", sessionID, err)
+		return 0, fmt.Errorf("learn label: the rows of session %s's pairs: %w", sessionID, err)
 	}
 	for _, r := range rows {
 		closed := "the session is open"
@@ -64,7 +65,7 @@ func labelPairs(l *learn.Ledger, st *store.Store, sessionID string, now time.Tim
 	for _, u := range left {
 		fmt.Fprintf(stdout, "%s: not labeled: %s\n", u.LessonID, u.Why)
 	}
-	return nil
+	return len(rows), nil
 }
 
 // pairSteps reads the session's steps, with their content, from the
