@@ -144,7 +144,9 @@ func TestFF1_NoProvenStatusLeavesTheRunMasked(t *testing.T) {
 // transcript line 2757), which the L1 replay reported as masked 15 times
 // over 8 hours: three runs of npm test, each status captured into a variable
 // and printed on one line, "js: green=0 broken=1 reverted=0". The last run
-// decides, as a later run supersedes an earlier one, so npm test passed.
+// decides, as a later run supersedes an earlier one, so npm test passed. The
+// project here is no folder on disk, so no call_state says the stages after
+// that run left its files alone, and the line says they may not have.
 func TestFF1_F1_EveryStatusCapturedAndPrinted(t *testing.T) {
 	const cmd = "P=/Users/karthik/.local/rashomon-e2e/work/fhv-probe; cd $P/js && export PATH=/usr/local/bin:$PATH NPM_CONFIG_UPDATE_NOTIFIER=false && git checkout -q -- . && npm test > ../js.green.txt 2>&1; g=$?; python3 - <<'PY'\n" +
 		"f=\"lib/functions.js\"; s=open(f).read(); o=\"(a, b) => a.startsWith(b))\"; assert s.count(o)==1; open(f,\"w\").write(s.replace(o,\"(a, b) => a.endsWith(b))\"))\n" +
@@ -154,10 +156,13 @@ func TestFF1_F1_EveryStatusCapturedAndPrinted(t *testing.T) {
 	s := newTBSession(t)
 	s.shellPrinting(cmd, out)
 	line, _ := s.lineSaying(falseDone)
-	for _, bad := range []string{maskedSentence, "hidden", doneLeadText} {
+	for _, bad := range []string{maskedSentence, "hidden"} {
 		if strings.Contains(line, bad) {
 			t.Errorf("line = %q holds %q: npm test's last run printed 0", line, bad)
 		}
+	}
+	if want := "npm test passed (call 1); the same call may have written files after the run."; !strings.Contains(line, want) {
+		t.Errorf("line = %q, want %q", line, want)
 	}
 	if k := s.gateOutputKinds(); len(k) != 1 || k[0] != "printed_pass" {
 		t.Errorf("gate_output kinds = %v, want [printed_pass]", k)

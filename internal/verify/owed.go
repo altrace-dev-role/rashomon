@@ -104,7 +104,7 @@ func rootFiles(counted classified, window map[int64]bool, root string) []string 
 // call" is true of every call, "Bash command" only of Bash's.
 func rootCalls(run *store.Run, counted classified, window map[int64]bool, root string, owner map[int64]int64) (calls, tools []int64) {
 	held := map[int64]bool{}
-	for _, seq := range counted.unnamed {
+	for _, seq := range edits(run, counted.unnamed) {
 		if window[seq] {
 			held[callOf(seq, owner)] = true
 		}

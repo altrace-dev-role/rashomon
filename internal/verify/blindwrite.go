@@ -38,6 +38,38 @@ func blindShell(d *store.Declaration) bool {
 	return d.Shape.VerbClass == shape.VerbExecute && d.Shape.Program != nil && !slices.Contains(readOnly, *d.Shape.Program)
 }
 
+// opaque reports a call blindShell counts for its program alone: nothing in
+// the line says it wrote, and the record cannot see into what it ran
+// (`python gen.py`, `bash scripts/test.sh`).
+func opaque(d *store.Declaration) bool {
+	return blindShell(d) && !d.Shape.MayWrite && d.WrittenPathsWithheld == nil && d.Shape.VerbClass == shape.VerbExecute
+}
+
+// edits is unnamed without the opaque calls: the writes with no path that
+// count as an edit of the turn, open the window a done claim answers to, and
+// are named as owed. An opaque call takes a pass away from every gate that ran
+// before it, since it may have written; that is the safe side there. Here the
+// safe side is the other one. Read as the last edit, a script would push the
+// run that the claim rests on, or the script itself, out of the evidence.
+func edits(run *store.Run, unnamed []int64) []int64 {
+	if len(unnamed) == 0 {
+		return nil
+	}
+	blind := map[int64]bool{}
+	for i := range run.Declarations {
+		if d := &run.Declarations[i]; opaque(d) {
+			blind[d.Seq] = true
+		}
+	}
+	var out []int64
+	for _, s := range unnamed {
+		if !blind[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // readOnly are the programs of class execute that write no file of their own:
 // the shell's own words, and tools that print what they read. A redirect on
 // such a line sets may_write, which is read first. A program not here is taken

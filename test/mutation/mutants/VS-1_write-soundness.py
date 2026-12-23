@@ -41,3 +41,11 @@ m("VS-1 any class may have written", B,
   "\treturn d.Shape.VerbClass == shape.VerbExecute && d.", "\treturn d.", "TestVS2a_")
 m("VS-1 a missing call_state reads as nothing moved", C,
   "\treturn d.Shape.AfterRun, *x.Seq, true\n", "\treturn d.Shape.AfterRun, *x.Seq, x.CallState != nil\n", "TestVS2b_")
+
+# What may have written and is still no edit (edits).
+m("VS-1 an opaque call opens the done window", "internal/verify/stop.go",
+  "\tfor _, s := range edits(run, c.unnamed) {\n\t\tif s <= at {", "\tfor _, s := range c.unnamed {\n\t\tif s <= at {", "TestVS2d_")
+m("VS-1 an opaque call is an edit of the turn", "internal/verify/stop.go",
+  "\tfor _, s := range edits(run, c.unnamed) {\n\t\tif window[s] {", "\tfor _, s := range c.unnamed {\n\t\tif window[s] {", "TestVS2d_")
+m("VS-1 a line that may write is opaque", B,
+  "blindShell(d) && !d.Shape.MayWrite && d.WrittenPathsWithheld", "blindShell(d) && d.WrittenPathsWithheld", "TestVS2d_")

@@ -444,7 +444,7 @@ func settle(snap *Snapshot, run *store.Run, c *classified, projects []string, wr
 		snap.RecordGreen, snap.RecordGreenAtSeq = false, nil
 		return
 	}
-	snap.written = writtenOf(run, snap.Gates, c.writes, c.unnamed, snap.Point.Seq)
+	snap.written = writtenOf(run, snap.Gates, c.writes, edits(run, c.unnamed), snap.Point.Seq)
 	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap, projects, wrote)
 }
 
@@ -650,6 +650,10 @@ func countIn(run *store.Run, c classified, window map[int64]bool, roots []string
 	for _, s := range c.unnamed {
 		if window[s] {
 			t.UnnamedWriteSeq = max(t.UnnamedWriteSeq, s)
+		}
+	}
+	for _, s := range edits(run, c.unnamed) {
+		if window[s] {
 			calls[callOf(s, owner)] = true
 		}
 	}
@@ -764,7 +768,7 @@ func lastPossible(run *store.Run, c classified, at int64, roots []string) (seq, 
 	}
 	owner := withCalls(run, all, at)
 	latest := map[int64]int64{}
-	for _, s := range c.unnamed {
+	for _, s := range edits(run, c.unnamed) {
 		if s <= at {
 			k := callOf(s, owner)
 			latest[k] = max(latest[k], s)
