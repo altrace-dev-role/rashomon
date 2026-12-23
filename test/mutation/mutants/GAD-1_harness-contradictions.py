@@ -56,13 +56,14 @@ m("GAD-1 a knowledge row nobody approved is ground truth", GAD + "join/graph.go"
 m("GAD-1 a name two rows share is the first one's", GAD + "join/graph.go",
   "\t\trow = \"\"\n", "\t\trow = have\n",
   "TestGraph_ANameTwoRowsShareIsNeither")
-m("GAD-1 a removal takes another install's hooks", GAD + "hookset/hookset.go",
+HOOKSET = "internal/install/hookset/"
+m("GAD-1 a removal takes another install's hooks", HOOKSET + "hookset.go",
   "if s.Owner(e, event) != spec.InstallID || spec.InstallID == \"\" {", "if s.Owner(e, event) == \"\" {",
   "TestHookset_ApplyRefreshesAndCollapses")
-m("GAD-1 a hook the person edited is overwritten", GAD + "hookset/hookset.go",
+m("GAD-1 a hook the person edited is overwritten", HOOKSET + "hookset.go",
   "e, err := s.Entry(event, command)\n\treturn err != nil || !same(e, entry)", "_, err := s.Entry(event, command)\n\treturn err != nil",
   "TestHookset_AnEditedEntryIsRefused")
-m("GAD-1 a file that changed under an install is not read again", GAD + "hookset/hookset.go",
+m("GAD-1 a file that changed under an install is not read again", HOOKSET + "hookset.go",
   "|| try == updateTries {", "|| try > 0 {",
   "TestHookset_UpdateWritesOnlyAChange")
 CODEX, CURSOR, GEMINI = "internal/hookio/codex/", "internal/hookio/cursor/", "internal/hookio/gemini/"

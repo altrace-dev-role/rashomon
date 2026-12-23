@@ -5,8 +5,8 @@ import (
 	"io"
 
 	"github.com/altrace-dev-role/rashomon/internal/events"
+	"github.com/altrace-dev-role/rashomon/internal/events/payload"
 	"github.com/altrace-dev-role/rashomon/internal/gad"
-	"github.com/altrace-dev-role/rashomon/internal/gad/payload"
 )
 
 // maxDiff bounds the staged diff read.
