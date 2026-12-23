@@ -90,9 +90,9 @@ function hero() {
   const a = M.amnesia;
   let h, sub;
   if (a.score > 0) {
-    h = "Compaction summaries left out " + a.score + "% of the rules you typed.";
+    h = a.score + "% of the time, a compaction summary left out a rule you typed.";
     sub = "Across " + plural(a.compactions, "compaction") + ", " + a.rulesLost + " of " + plural(a.rules, "rule") +
-      " went missing from at least one summary. " + (a.restated ? "You had to say a rule again " + plural(a.restated, "time") + "." : "");
+      " went missing from at least one summary. Counted by your words, so a paraphrase counts as left out. " + (a.restated ? "You had to say a rule again " + plural(a.restated, "time") + "." : "");
   } else if (a.score === 0) {
     h = "Every compaction summary kept your rules.";
     sub = plural(a.rules, "rule") + " across " + plural(a.compactions, "compaction") + ".";
