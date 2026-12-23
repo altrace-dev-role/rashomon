@@ -109,3 +109,28 @@ func TestPayload_AReplyAsksForOneThing(t *testing.T) {
 		}
 	}
 }
+
+// TestPayload_AnActEndsAsTheSourceSays: only a call the source calls failed is a
+// failed act; no verdict is not a failure, and is not a success either.
+func TestPayload_AnActEndsAsTheSourceSays(t *testing.T) {
+	for o, want := range map[Outcome]events.Kind{
+		Failed: events.ActFailed, Succeeded: events.ActLanded, Unknown: events.ActLanded, "": events.ActLanded,
+	} {
+		if got := (Result{Outcome: o}).Kind(); got != want {
+			t.Errorf("a result %q makes %q, want %q", o, got, want)
+		}
+	}
+}
+
+// TestPayload_EventName: the command line names the event, the payload may, and
+// a payload that arrived on another event's command is refused.
+func TestPayload_EventName(t *testing.T) {
+	for _, c := range []struct{ line, named, want string }{{"A", "", "A"}, {"", "A", "A"}, {"A", "A", "A"}, {"", "", ""}} {
+		if got, err := EventName(c.line, c.named); got != c.want || err != nil {
+			t.Errorf("EventName(%q, %q) = %q, %v; want %q", c.line, c.named, got, err, c.want)
+		}
+	}
+	if _, err := EventName("A", "B"); !errors.Is(err, ErrHook) {
+		t.Errorf("a B payload on the A command = %v, want ErrHook", err)
+	}
+}

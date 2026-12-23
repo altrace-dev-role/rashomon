@@ -7,7 +7,6 @@ package codex
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/altrace-dev-role/rashomon/internal/events"
@@ -81,33 +80,31 @@ type native struct {
 	ToolResponse    json.RawMessage `json:"tool_response"`
 }
 
-// ErrPayload reports a payload Decode cannot place: not an object, no session,
-// or another event's than the command line it arrived on.
-var ErrPayload = errors.New("codex: hook payload")
-
 // Decode reads one hook payload into its canonical event. event is the one the
 // installed command names; "" takes the payload's own word. ok is false, with no
-// error, for an event this adapter does not map. The event's seq, time and
+// error, for an event this adapter does not map. A landed act whose result says
+// it failed is a failed act. The event's seq, time and
 // repository are the recorder's to set.
 func Decode(event string, raw []byte) (e events.Event, ok bool, err error) {
 	var in native
 	if err := json.Unmarshal(raw, &in); err != nil {
-		return events.Event{}, false, fmt.Errorf("%w: %v", ErrPayload, err)
+		return events.Event{}, false, fmt.Errorf("%w: %v", payload.ErrHook, err)
 	}
-	if event == "" {
-		event = in.Event
-	}
-	if in.Event != "" && in.Event != event {
-		return events.Event{}, false, fmt.Errorf("%w: a %s payload on the %s command", ErrPayload, in.Event, event)
+	if event, err = payload.EventName(event, in.Event); err != nil {
+		return events.Event{}, false, err
 	}
 	kind, form, ok := EventKind(event, in.Source)
 	if !ok {
 		return events.Event{}, false, nil
 	}
 	if in.SessionID == "" {
-		return events.Event{}, false, fmt.Errorf("%w: %s names no session", ErrPayload, event)
+		return events.Event{}, false, fmt.Errorf("%w: %s names no session", payload.ErrHook, event)
 	}
-	e, err = payload.Event(events.Agent{Name: Name}, kind, form, in.SessionID, body(event, &in))
+	b := body(event, &in)
+	if b.Result != nil {
+		kind = b.Result.Kind()
+	}
+	e, err = payload.Event(events.Agent{Name: Name}, kind, form, in.SessionID, b)
 	return e, err == nil, err
 }
 
