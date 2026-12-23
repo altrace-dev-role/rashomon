@@ -231,7 +231,12 @@ const (
 // test, docker exec) takes a pass away and a pass in them gives none; jest's
 // failing count line signs its row there (gateout's failSig), and
 // --print-labels is a word that runs no test (notARun): the flag-table pin and
-// gateout's table pin move, and every other digest repeats version 30's --
+// gateout's table pin move, and every other digest repeats version 30's;
+// version 32 names pest, php artisan test and swift test as test runs, each with
+// the words that run no test (notARun) and those that change no verdict
+// (verdictFlags), and gateout reads Pest's and artisan's output by one row and
+// swift test's by another: the runner-list pin, the flag-table pin and gateout's
+// table pin move, and every other digest repeats version 31's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -244,7 +249,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 31
+const RulesVersion = 32
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

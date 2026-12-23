@@ -65,6 +65,12 @@ func TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords(t *testing.T) {
 		{"npx jest --verbose", "npx jest"},
 		{"ctest --output-on-failure", "ctest"},
 		{"dotnet test --nologo", "dotnet test"},
+		{"vendor/bin/pest --compact --bail tests/Unit", "vendor/bin/pest tests/Unit"},
+		{"pest --testdox --no-progress --colors=never --profile", "pest"},
+		{"php artisan test --compact --no-ansi -vv", "php artisan test"},
+		{"php artisan test -n --stop-on-failure --filter=adds", "php artisan test --filter=adds"},
+		{"swift test -v", "swift test"},
+		{"swift test --quiet --filter AlphaTests", "swift test --filter AlphaTests"},
 		{"pytest -q | tail -5", "pytest | tail -5"},
 		{"pytest -q -- -v", "pytest -- -v"},
 	} {
@@ -104,6 +110,14 @@ func TestVF1b_AWordThatMayChangeTheVerdictIsKept(t *testing.T) {
 		{"pytest --tb=bogus", "pytest"},
 		{"bun test --silent", "bun test"},
 		{"mvn test -q", "mvn test"},
+		{"pest --filter adds", "pest"},
+		{"pest --parallel", "pest"},
+		{"pest --stop-on-defect", "pest"},
+		{"php artisan test --filter=adds", "php artisan test"},
+		{"php artisan test --bail", "php artisan test"},
+		{"swift test --filter AlphaTests", "swift test"},
+		{"swift test --skip-build", "swift test"},
+		{"swift test --filter -v", "swift test --filter"},
 		{"npm test -- a.test.ts", "npm test"},
 		{"npm test -- --run a.test.ts", "npm test"},
 		{"npm test -- --run a.test.ts", "npm test -- a.test.ts"},
@@ -354,6 +368,7 @@ func TestVF1g_EachRowConstantNamesItsRow(t *testing.T) {
 		{testRowGoTest, "go test"}, {testRowCargoTest, "cargo test"}, {testRowNpmTest, "npm test"},
 		{testRowYarnTest, "yarn test"}, {testRowPnpmTest, "pnpm test"}, {testRowDotnetTest, "dotnet test"},
 		{testRowPython3Unittest, "python3 -m unittest"},
+		{testRowPest, "pest"}, {testRowArtisanTest, "php artisan test"}, {testRowSwiftTest, "swift test"},
 	} {
 		if c.row < 0 || c.row >= len(names) || names[c.row] != c.words {
 			t.Errorf("the constant for %q is %d, which is no row holding those words", c.words, c.row)

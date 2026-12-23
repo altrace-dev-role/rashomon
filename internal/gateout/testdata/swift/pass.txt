@@ -1,0 +1,13 @@
+Test Suite 'All tests' started at 2026-12-22 18:48:17.610
+Test Suite 'tpPackageTests.xctest' started at 2026-12-22 18:48:17.613
+Test Suite 'AlphaTests' started at 2026-12-22 18:48:17.613
+Test Case 'AlphaTests.testAdds' started at 2026-12-22 18:48:17.613
+Test Case 'AlphaTests.testAdds' passed (0.001 seconds)
+Test Case 'AlphaTests.testMore' started at 2026-12-22 18:48:17.614
+Test Case 'AlphaTests.testMore' passed (0.0 seconds)
+Test Suite 'AlphaTests' passed at 2026-12-22 18:48:17.614
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'tpPackageTests.xctest' passed at 2026-12-22 18:48:17.614
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'All tests' passed at 2026-12-22 18:48:17.614
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds

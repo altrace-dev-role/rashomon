@@ -71,6 +71,7 @@ func TestFR31_ALineThatMayRunSomething(t *testing.T) {
 // ShowsText reads (showsTextDigest). A bump adds a pin; a pin is never edited.
 var showsTextPins = map[int]string{
 	31: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
+	32: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
 }
 
 func showsTextDigest() string {

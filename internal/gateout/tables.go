@@ -67,10 +67,10 @@ type table struct {
 	// recorded as program, never as alias.
 	alias string
 	// tally is lines that count the tests of a run: the first capture is the
-	// tests that ran and the second, if the pattern has one, how many of them
-	// were skipped (tallied). A count with a test that was not skipped is a
-	// pass, one whose every test was skipped is an empty run, and a count of
-	// none says nothing. A pattern cannot compare its own two numbers, so
+	// tests that ran and each one after it, if the pattern has any, how many of
+	// them were skipped or checked nothing for another reason (tallied). A count
+	// with a test that was not skipped is a pass, one whose every test was
+	// skipped is an empty run, and a count of none says nothing. A pattern cannot compare its own two numbers, so
 	// Maven's "Tests run: 2, ..., Skipped: 2", which is no pass, is told from
 	// its "Skipped: 0" here and not by a pattern. A row with tally lines has no
 	// pass lines, since a pass line would read the zero count tally leaves out.
@@ -117,6 +117,14 @@ type table struct {
 	// and not by a pattern. The group is in the table's digest only on a row that
 	// has it.
 	skipList []*regexp.Regexp
+	// total is the two patterns that find a run's own count where every part of
+	// the run prints one like it: the heading of the whole run, then the count,
+	// read only on the line after that heading (totalled). XCTest prints "Test
+	// Suite 'AlphaTests' passed at ..." and a count for each suite and "Test Suite
+	// 'All tests' passed at ..." and a count for the run, so the count alone does
+	// not say whose it is. The group is in the table's digest only on a row that
+	// has it.
+	total []*regexp.Regexp
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -320,6 +328,15 @@ func tables() []table {
 					`^Errors while running CTest$`),
 				sig: compile(`^Test project .+$`, `^Total Test time \(real\) = +\d+\.\d\d sec$`,
 					`^100% tests passed(?:, 0 tests failed)? out of \d+$`, `^\d+% tests passed, \d+ tests failed out of \d+$`)},
+			// Pest and php artisan test: one summary in two forms (pest.go).
+			{program: "pest", alias: "artisan", empty: compile(pestNone, pestNoneRisky, pestNoTests, paoNone),
+				fail:  compile(pestFailed, paoTool+`"failed"`),
+				tally: compile(pestPassed, paoUnasserted, paoCounts),
+				sig:   compile(pestRecap, paoTool+`"(?:passed|failed)","tests":\d+,`), noTestExit: 1},
+			// swift test: a total for each of the two libraries it runs (swift.go).
+			{program: "swift", perUnit: true, total: compile(swiftTotal, swiftCount),
+				fail: compile(swiftFailed, swiftRunFailed, swiftRunCrashed),
+				ran:  compile(swiftRunTested), sig: compile(swiftSuite, swiftExecuted, swiftRun)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},

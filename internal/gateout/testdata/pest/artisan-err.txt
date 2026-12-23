@@ -1,0 +1,22 @@
+
+  [39;41;1m FAIL [39;49;22m[39m Tests\Err\ATest[39m
+  [31;1m⨯[39;22m[90m [39m[90mthrows[39m
+  [31m────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Err\ATest[22m [90m>[39m throws                         [41;1m RuntimeException [49;22m  
+[39;1m  x[39;22m
+
+  at [32mtests/Err/ATest.php[39m:[32m5[39m
+      1▕ <?php
+      2▕ namespace Tests\Err;
+      3▕ use PHPUnit\Framework\TestCase;
+      4▕ class ATest extends TestCase {
+  ➜   5▕ public function test_throws(): void { throw new \RuntimeException("x"); }
+      6▕ }
+      7▕
+
+  [33m1   [39m[39;1mtests/Err/ATest.php[39;22m:[39;1m5[39;22m
+
+
+  [90mTests:[39m    [31;1m1 failed[39;22m[90m (0 assertions)[39m
+  [90mDuration:[39m [39m0.12s[39m
+

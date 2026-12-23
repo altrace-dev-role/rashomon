@@ -82,6 +82,18 @@ type verdictList struct {
 //     --output-on-failure, --stop-on-failure.
 //   - phpunit 11.5's `--help`: --testdox, --no-progress, --stop-on-failure,
 //     --stop-on-error, --colors <flag> with never, auto or always.
+//   - pest 3.8 and 4.7's `--help`: --bail, --compact, --testdox, --no-progress,
+//     --stop-on-failure, --stop-on-error, --profile, --colors=<flag> with
+//     never, auto or always. --stop-on-defect is out (it stops at a warning, on
+//     which the run ends green), and so are --parallel and -p, and --ci, with
+//     which a test marked only no longer narrows the run.
+//   - Laravel 13's `php artisan test --help`: --compact, --profile, --ansi,
+//     --no-ansi, --without-tty, -n --no-interaction, -v -vv -vvv --verbose, and
+//     the two stops it hands to its runner, --stop-on-failure and
+//     --stop-on-error. --bail is out: PHPUnit, one of the two runners, rejects
+//     it.
+//   - Swift 5.10's `swift test --help`: -v --verbose, --very-verbose --vv, -q
+//     --quiet.
 //   - dotnet test's reference: --nologo.
 //   - npm's config reference: -s --silent, -q --quiet, -d, --verbose, --dd,
 //     --ddd and --loglevel with each of its eight values, "What level of logs
@@ -136,6 +148,14 @@ var verdictFlags = [...]verdictList{
 	{row: testRowPhpunit,
 		words: []string{"--testdox", "--no-progress", "--stop-on-failure", "--stop-on-error",
 			"--colors=never|auto|always"}},
+	{row: testRowPest,
+		words: []string{"--bail", "--compact", "--testdox", "--no-progress", "--stop-on-failure", "--stop-on-error",
+			"--profile", "--colors=never|auto|always"}},
+	{row: testRowArtisanTest,
+		words: []string{"--compact", "--profile", "--ansi", "--no-ansi", "--without-tty", "-n", "--no-interaction",
+			"-v", "-vv", "-vvv", "--verbose", "--stop-on-failure", "--stop-on-error"}},
+	{row: testRowSwiftTest,
+		words: []string{"-v", "--verbose", "--very-verbose", "--vv", "-q", "--quiet"}},
 	{row: testRowDotnetTest,
 		words: []string{"--nologo"}},
 	{row: testRowNpmTest,
