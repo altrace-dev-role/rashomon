@@ -32,6 +32,8 @@ func verbNamed(name string) func(args []string, stdout io.Writer) error {
 		return cmdDemo
 	case "xray":
 		return cmdXray
+	case "wrap":
+		return cmdWrap
 	case "mcp":
 		return cmdMCP
 	}
@@ -53,6 +55,7 @@ const verbUsage = lessonsUsage +
 	auditUsage +
 	mcpUsage +
 	xrayUsage +
+	wrapUsage +
 	demoUsage
 
 const lessonsUsage = `  rashomon lessons [--json]      list this project's lessons by tier, proven
