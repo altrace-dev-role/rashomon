@@ -115,7 +115,11 @@ func (p *printer) finding(f *Finding) {
 	}
 	p.line("   session %s", who)
 	for _, a := range f.A {
-		s := fmt.Sprintf("%s on %s after seq %d, %s", clean(a.SteerID), clean(a.Channel), a.Seq, stateWords(a))
+		place := fmt.Sprintf("after seq %d", a.Seq)
+		if a.Unordered {
+			place = "at a place not known"
+		}
+		s := fmt.Sprintf("%s on %s %s, %s", clean(a.SteerID), clean(a.Channel), place, stateWords(a))
 		if a.Used != UsedUnknown {
 			s += "; " + usedWords(a.Used)
 		}

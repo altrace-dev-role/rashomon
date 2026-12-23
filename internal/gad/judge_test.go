@@ -215,6 +215,20 @@ func TestJudge_ABreakWithNoExactTime(t *testing.T) {
 	}
 }
 
+// A line with no place in the record is no proof the agent was told before the
+// break, and none that it came late; nor do the acts after it say it was used.
+func TestJudge_ALineWithNoPlace(t *testing.T) {
+	s := Session{Known: []Knowledge{know(FollowChange)}, Acts: []Act{{Seq: 2, Touches: []Touch{{Row: row, How: Wrote}}}},
+		Told: []Exposure{with(told(0), func(e *Exposure) { e.Unordered = true })}, Saw: []Observation{saw(5, Broken)}}
+	_, f := only(t, Judge(one(s), Options{}))
+	if f.Bucket != DeliveryGap || f.Cause != CauseUnordered || f.A[0].Counted {
+		t.Errorf("%s %q, counted %v; want %s %q, not counted", f.Bucket, f.Cause, f.A[0].Counted, DeliveryGap, CauseUnordered)
+	}
+	if f.A[0].Used != UsedUnknown {
+		t.Errorf("used %q: the acts after a line with no place are not known", f.A[0].Used)
+	}
+}
+
 // AC-X.1: the three record kinds stay in three fields, and each carries its own
 // identity: the row and its revision, the line and its digest, the reading and
 // its predicate.

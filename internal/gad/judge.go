@@ -275,6 +275,8 @@ func (j *joined) why(e Exposure, actor string, o Observation) Cause {
 	switch {
 	case e.Actor != actor:
 		return CauseOtherAgent
+	case e.Unordered:
+		return CauseUnordered
 	case e.Seq >= o.Seq:
 		return CauseLate
 	case o.Since != 0 && e.Seq >= o.Since:
@@ -310,7 +312,7 @@ func (j *joined) lost(e Exposure) (Loss, bool) {
 // it was lost. An act list with gaps can show that something was done and never
 // that it was not.
 func (j *joined) used(g *Knowledge, e Exposure) Used {
-	if g == nil || e.State != Delivered {
+	if g == nil || e.State != Delivered || e.Unordered {
 		return UsedUnknown
 	}
 	end, cut := j.lost(e)

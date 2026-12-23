@@ -129,7 +129,10 @@ type Exposure struct {
 	Channel string `json:"channel"`
 	// Seq is the last record seq the line's decision had seen: what has a
 	// greater seq came after the line.
-	Seq          int64  `json:"seq"`
+	Seq int64 `json:"seq"`
+	// Unordered is true for a line with no place in the session's record: it was
+	// given, before or after what is not known, and its Seq is 0.
+	Unordered    bool   `json:"unordered,omitempty"`
 	State        State  `json:"state"`
 	SuppressedBy string `json:"suppressed_by,omitempty"`
 	Seen         Seen   `json:"seen,omitempty"`

@@ -68,6 +68,10 @@ func TestTold_WhereALineNamesARow(t *testing.T) {
 		{"a gate slot", slots("gate", `"make check"`), []string{"gate:unit"}},
 		{"a lesson that rode the preflight", slots("lesson", `"l1"`), []string{"l1"}},
 		{"a learned fact's key", func(l *steer.Line) { l.Pattern, l.Key, l.Slots = string(pattern.LearnedFact), "l1", nil }, []string{"l1"}},
+		{"a lesson given again after a compaction", func(l *steer.Line) {
+			l.Pattern, l.Key, l.Slots = string(pattern.LearnedFact), "l1#0f3c2a9e1b77", nil
+		}, []string{"l1"}},
+		{"the rules a tool's answer named", slots("rule_ids", `["spec:ledger","ledger"]`, "answer_bytes", `40`), []string{"rule:ledger"}},
 		{"the unchecked flag names none", func(l *steer.Line) {
 			l.Pattern, l.Key, l.Slots = string(pattern.LearnedFact), learn.UncheckedKey, nil
 		}, nil},
@@ -176,5 +180,27 @@ func TestTold_PlacedByTime(t *testing.T) {
 	}
 	if got := ruled().Told([][]byte{l}, nil, at).Told; len(got) != 1 || got[0].Seq != 17 {
 		t.Errorf("by its time: %+v", got)
+	}
+}
+
+// A tool's answer is written by the server, which sees no hook: its after_seq is
+// 0 and says nothing. It is placed by the clock, and with none it has no place,
+// since a line that reads as before everything puts every break on the agent.
+func TestTold_AToolsAnswerHasNoSeqOfItsOwn(t *testing.T) {
+	l := line(t, func(l *steer.Line) {
+		l.Pattern, l.Key, l.Channel, l.Event = "autosteer_brief", "autosteer_brief", "mcp", "mcp_call"
+		l.AfterSeq, l.AtUnixMS = 0, 1700
+		l.Slots = map[string]json.RawMessage{"rule_ids": json.RawMessage(`["ledger"]`)}
+	})
+	got := ruled().Told([][]byte{l}, nil, nil).Told
+	if len(got) != 1 || !got[0].Unordered || got[0].State != gad.Delivered || got[0].Channel != "mcp" {
+		t.Errorf("with no clock: %+v, want one delivered line with no place", got)
+	}
+	got = ruled().Told([][]byte{l}, nil, func(ms int64) int64 { return ms / 100 }).Told
+	if len(got) != 1 || got[0].Unordered || got[0].Seq != 17 {
+		t.Errorf("by its time: %+v, want seq 17", got)
+	}
+	if got := ruled().Told([][]byte{line(t, nil)}, nil, nil).Told; len(got) != 1 || got[0].Unordered || got[0].Seq != 3 {
+		t.Errorf("a hook's line: %+v, want its own seq", got)
 	}
 }

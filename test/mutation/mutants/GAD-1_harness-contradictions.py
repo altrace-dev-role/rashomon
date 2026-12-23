@@ -32,6 +32,24 @@ m("GAD-1 what was withheld on purpose is listed among the rest", GAD + "group.go
 m("GAD-1 a line is placed by another recorder's count", GAD + "join/told.go",
   "e.Seq = seqAt(h.AtUnixMS)", "_ = seqAt(h.AtUnixMS)",
   "TestTold_PlacedByTime")
+m("GAD-1 a line with no place is told before every break", GAD + "judge.go",
+  "case e.Unordered:", "case false:",
+  "TestJudge_ALineWithNoPlace")
+m("GAD-1 the acts after a line with no place show it was used", GAD + "judge.go",
+  "e.State != Delivered || e.Unordered {", "e.State != Delivered {",
+  "TestJudge_ALineWithNoPlace")
+m("GAD-1 a line with no place is printed at seq 0", GAD + "text.go",
+  "if a.Unordered {", "if false {",
+  "TestText_ALineWithNoPlace")
+m("GAD-1 a tool's answer is given before everything", GAD + "join/told.go",
+  "case h.Channel == toolChannel:", "case false:",
+  "TestTold_AToolsAnswerHasNoSeqOfItsOwn")
+m("GAD-1 the rules a tool's answer named were never told", GAD + "join/told.go",
+  'slot[[]string](h, "rule_ids")', 'slot[[]string](h, "rules")',
+  "TestTold_WhereALineNamesARow")
+m("GAD-1 a lesson given again after a compaction is no lesson", GAD + "join/told.go",
+  "strings.Cut(h.Key, againMark)", 'strings.Cut(h.Key, "\\x00")',
+  "TestTold_WhereALineNamesARow")
 m("GAD-1 a knowledge row nobody approved is ground truth", GAD + "join/graph.go",
   "ok && r.Status == knowledge.StatusApproved {", "ok {",
   "TestGraph_KnowledgeRows")

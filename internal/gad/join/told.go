@@ -6,12 +6,21 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 )
+
+// toolChannel is the channel of an answer the MCP server gave to a call. The
+// server sees no hook, so such a line's after_seq is 0 and says nothing.
+const toolChannel = "mcp"
+
+// againMark parts a lesson's id from the mark of the compaction it was given
+// again after, in a learned fact's key. No id holds one.
+const againMark = "#"
 
 // Lines is what a session's steer log says was given: A.
 type Lines struct {
@@ -46,7 +55,9 @@ type head struct {
 // install's, for each line's digest; with none the digests are empty. A line is
 // placed by the hook record's seq it was decided after. Events another recorder
 // numbered (internal/wrap) are another count, so their caller gives seqAt
-// (Stream.SeqAt) and each line is placed by its time instead.
+// (Stream.SeqAt) and each line is placed by its time instead. The MCP server
+// files its answers under a run of its own: read that log with a seqAt too, or
+// its lines have no place (Exposure.Unordered).
 func (g *Graph) Told(log [][]byte, key []byte, seqAt func(ms int64) int64) Lines {
 	var out Lines
 	seen := map[string]gad.Seen{}
@@ -61,8 +72,11 @@ func (g *Graph) Told(log [][]byte, key []byte, seqAt func(ms int64) int64) Lines
 			seen[h.SteerID] = seenOf(h.Evidence)
 		case steer.LineType:
 			e := gad.Exposure{SteerID: h.SteerID, Digest: digest(key, b), Channel: h.Channel, Seq: h.AfterSeq}
-			if seqAt != nil {
+			switch {
+			case seqAt != nil:
 				e.Seq = seqAt(h.AtUnixMS)
+			case h.Channel == toolChannel:
+				e.Seq, e.Unordered = 0, true
 			}
 			e.State, e.SuppressedBy = stateOf(h)
 			if h.AgentID != nil {
@@ -169,13 +183,17 @@ func (g *Graph) named(h head) (rows, lost []string) {
 	}
 	gate := func(n string) (string, bool) { row := g.gates[learn.FoldID(n)]; return row, row != "" }
 	if h.Pattern == string(pattern.LearnedFact) && h.Key != learn.UncheckedKey {
-		place(h.Key, g.Resolve)
+		id, _, _ := strings.Cut(h.Key, againMark)
+		place(id, g.Resolve)
 	}
 	place(slot[string](h, "rule_id"), g.rule)
 	place(slot[string](h, "rule"), g.rule)
 	place(slot[string](h, "lesson"), g.Resolve)
 	place(slot[string](h, "gate"), gate)
 	for _, id := range slot[struct{ IDs []string }](h, "rules").IDs {
+		place(id, g.rule)
+	}
+	for _, id := range slot[[]string](h, "rule_ids") {
 		place(id, g.rule)
 	}
 	for _, w := range slot[struct{ Gates []string }](h, "gates").Gates {
