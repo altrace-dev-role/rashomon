@@ -274,13 +274,21 @@ func digestHex(b []byte) string {
 	return hex.EncodeToString(d[:])
 }
 
-// tallies counts labels.ndjson by lesson; a line that does not parse is
-// not a fire.
+// tallies counts labels.ndjson by lesson: the rows of learned-fact/1, each
+// one fire. A line that does not parse is not a fire, and neither is a row
+// of a later version. A version 3 row is a pair's label so far (LEARNING.md
+// section 7.2): a pair writes one each time its label moves up, and a pair
+// of the holdout arm writes them for a lesson that was not shown, so none
+// moves a tier here. The effects reader takes those rows (LabelRows).
 func tallies(b []byte) map[string]Tally {
 	out := map[string]Tally{}
 	for line := range bytes.SplitSeq(b, []byte("\n")) {
-		var lb Label
-		if decode(line, &lb) != nil || lb.LessonID == "" {
+		var lb struct {
+			V        int         `json:"v"`
+			LessonID string      `json:"lesson_id"`
+			Label    steer.Label `json:"label"`
+		}
+		if decode(line, &lb) != nil || lb.LessonID == "" || lb.V > 1 {
 			continue
 		}
 		t := out[lb.LessonID]
