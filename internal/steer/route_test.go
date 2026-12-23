@@ -25,7 +25,8 @@ func TestContext_FieldsAreTheRouterInputs(t *testing.T) {
 		"LevelOverride Pair", // the held pair a lab arm lets keep its level (W-M3.4)
 		"Attendance Attendance",
 		"StopHookActive bool",
-		"Holdout bool", // the hook's draw (card 2.5, D109)
+		"ContinueAtStop bool", // the caller's stop setting: a turn that ends with its test not run is continued once
+		"Holdout bool",        // the hook's draw (card 2.5, D109)
 	}
 	typ := reflect.TypeOf(Context{})
 	var got []string

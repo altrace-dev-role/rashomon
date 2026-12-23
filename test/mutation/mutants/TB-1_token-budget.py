@@ -68,7 +68,7 @@ m("TB-1 the done note's gates sentence is sent without its clause", R,
 D = "internal/steer/decide.go"
 
 m("TB-1 a note with no model text stays a nudge", D,
-  "\t\tif p.level == LevelNudge && f.Message.Text() == \"\" {\n", "\t\tif false {\n", "TestTB1_ANoteWithNothing")
+  "\t\tif toAgent(p.level) && f.Message.Text() == \"\" {\n", "\t\tif false {\n", "TestTB1_ANoteWithNothing")
 m("TB-1 an aside alone is refused", D,
   "\t\tcase f.Message.Text() == \"\" && f.Message.Aside() == \"\" || slotErr != nil:\n",
   "\t\tcase f.Message.Text() == \"\" || slotErr != nil:\n", "TestTB1_ANoteWithNothing")

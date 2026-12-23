@@ -86,10 +86,12 @@ func TestOutput_Marshal_StopContinueWrongEvent(t *testing.T) {
 // TestOutput_Marshal_StopContinueIsAdditionalContextOnStop pins the Stop
 // continuation's wire form (tech 4.2.3): additionalContext under
 // hookEventName "Stop", and never a top-level decision, continue or a key
-// of this package's own.
+// of this package's own. The form is read through a table that verifies the
+// row: under Marshal's zero Client a continue is refused
+// (TestSTR3_OutputKeysAreAnAllowlist's second pass).
 func TestOutput_Marshal_StopContinueIsAdditionalContextOnStop(t *testing.T) {
 	o := Output{SystemMessage: "sys", StopContinue: "one more turn"}
-	b, err := o.Marshal(string(EventStop))
+	b, err := o.marshalFor(string(EventStop), verifiedClient, tableVerifying(verifiedClient.Version))
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -131,7 +133,7 @@ type stdoutRow struct {
 	context      bool // the AdditionalContext field
 	decision     bool // permissionDecision with its reason, required for any output
 	stopContinue bool // additionalContext built from StopContinue
-	gated        bool // context or decision prints only for a verified client
+	gated        bool // context, decision or continue prints only for a verified client
 }
 
 var wantStdout = map[Event]stdoutRow{
@@ -142,7 +144,7 @@ var wantStdout = map[Event]stdoutRow{
 	"UserPromptSubmit":   {context: true},
 	"SessionStart":       {context: true, gated: true},
 	"SubagentStart":      {context: true, gated: true},
-	"Stop":               {stopContinue: true},
+	"Stop":               {stopContinue: true, gated: true},
 	"PostModelSwitch":    {},
 }
 
@@ -210,6 +212,10 @@ func TestSTR3_OutputKeysAreAnAllowlist(t *testing.T) {
 		if row.decision {
 			zero(Output{Decision: &PreDecision{Reason: "r"}})
 			zero(Output{SystemMessage: "mirror", Decision: &PreDecision{Ask: true, Reason: "r"}})
+		}
+		if row.stopContinue {
+			zero(Output{StopContinue: "c"})
+			zero(Output{SystemMessage: "mirror", StopContinue: "c"})
 		}
 		if !row.decision {
 			if b, err := (Output{SystemMessage: "sys"}).Marshal(e); err != nil {

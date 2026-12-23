@@ -32,7 +32,7 @@ m("ST-2.5 held-out line keeps the derived delivery", D,
 
 # The eligible set (R3): a delivered note only.
 m("ST-2.5 holdout predicate widened to flags", D,
-  "\treturn p.state == LineStateDelivered && p.level == LevelNudge\n",
+  "\treturn p.state == LineStateDelivered && toAgent(p.level)\n",
   "\treturn p.state == LineStateDelivered\n", C)
 
 # The draw (R1d): made on every call under the on switch, at the default share.

@@ -69,6 +69,11 @@ type Context struct {
 	// StopHookActive is the Stop payload's stop_hook_active: false until
 	// the payload reader carries it.
 	StopHookActive bool
+	// ContinueAtStop is the caller asking that a stop finding whose form is
+	// stop_continue continue the turn at a Stop. False, the zero value, keeps
+	// every stop a note, so only a call that sets it can continue a turn; it
+	// lifts no other clamp, StopHookActive's least of all.
+	ContinueAtStop bool
 	// Holdout is the session's draw into the field holdout (card 2.5, D109),
 	// made by the hook under the store's key: the call's note goes to neither
 	// side, and the session's first prints the holdout notice. The router

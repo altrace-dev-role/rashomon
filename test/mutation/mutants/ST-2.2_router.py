@@ -19,7 +19,7 @@ m("ST-2.2 the after_seq tie dropped", D,
 
 # Clamps, the event's channel, the arm and attendance (R3, R4, R12).
 m("ST-2.2 a stop finding keeps stop without a project stop", D,
-  '\t\t\tlevel = LevelNudge // stop needs a project stop setting, and no config exists (STR-20)\n', '', "TestR2_")
+  '\t\t\tlevel = LevelNudge // every other stop needs a project stop setting, and no config exists (STR-20)\n', '', "TestR2_")
 m("ST-2.2 the consent clamp dropped", D,
   '\tcase !ctx.Consent:\n\t\treturn reason(SuppressedByConsentMissing)\n', '', "TestST_ClampsRecordTheirReason")
 m("ST-2.2 a note on Stop is not a flag", D,
@@ -29,10 +29,10 @@ m("ST-2.2 PreToolUse prints", D,
 m("ST-2.2 arm off prints the Output", D,
   '\tif arm == ArmOff {\n\t\tnote, flag = armOff(plans)\n\t}\n', '', "TestST_ArmOffLogsAndPrintsNothing")
 m("ST-2.2 an unverified channel delivers", D,
-  '\t\tcase p.level == LevelNudge && !ContextAllowed(string(ctx.Event), c):\n\t\t\tp.suppress(SuppressedByUnverifiedChannel)\n',
-  '', "TestTRU12b_")
+  '\t\tcase p.level == LevelNudge && !ContextAllowed(string(ctx.Event), c),\n',
+  '\t\tcase false,\n', "TestTRU12b_")
 m("ST-2.2 an unattended note delivers", D,
-  '\t\tcase p.level == LevelNudge && attendance == AttendanceUnattended:\n', '\t\tcase false:\n', "TestED9_")
+  '\t\tcase toAgent(p.level) && attendance == AttendanceUnattended:\n', '\t\tcase false:\n', "TestED9_")
 m("ST-2.2 Subagent read from the Client only", R,
   '\tc.Subagent = c.Subagent || ctx.AgentID != ""\n', '', "TestST_SubagentIsReadFromEitherSource")
 m("ST-2.2 a LevelOff finding written", D,
