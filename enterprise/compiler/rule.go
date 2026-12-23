@@ -21,6 +21,9 @@ const (
 	ExactLines = "exact_lines"
 	// Protected: the agent does not edit these paths by hand.
 	Protected = "protected"
+	// OwnerApproval: an entry added to a file counts only with the approval
+	// of one of its owners.
+	OwnerApproval = "owner_approval"
 )
 
 // Rule is what the approver chose to enforce. Command is run in CI, so it
@@ -37,6 +40,9 @@ type Rule struct {
 	// Sources are what generates the protected paths: a change to one of them
 	// is how those paths are meant to change.
 	Sources []string `json:"sources,omitempty"`
+	// Approvers are the logins that may approve an entry in File. Like
+	// Command, they come from the approver's configuration.
+	Approvers []string `json:"approvers,omitempty"`
 }
 
 // Provenance is where the rule came from.
@@ -117,6 +123,8 @@ func (r Rule) Check(p Provenance) error {
 			}
 		}
 		return nil
+	case OwnerApproval:
+		return r.checkOwners()
 	}
 	return refuse("shape %q", r.Shape)
 }

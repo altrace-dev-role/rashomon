@@ -79,6 +79,9 @@ func regenerated(sources []string) string {
 
 // Script is the check itself.
 func Script(r Rule, p Provenance) string {
+	if r.Shape == OwnerApproval {
+		return ownerScript(r, p)
+	}
 	if r.Shape == Protected {
 		return fmt.Sprintf(protectedScript, r.Title, p.Repo, p.PR, p.Commit, r.Slug, regenerated(r.Sources), patterns(r.Paths))
 	}
@@ -89,6 +92,9 @@ func Script(r Rule, p Provenance) string {
 // that fails and prints nothing fails the job: an empty list of findings must
 // not come from a tool that never ran.
 func Action(r Rule) string {
+	if r.Shape == OwnerApproval {
+		return ownerAction(r)
+	}
 	steps := ""
 	script := ".altrace/guards/" + r.Slug + ".sh"
 	if r.Shape == Protected {

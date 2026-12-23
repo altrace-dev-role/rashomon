@@ -64,13 +64,17 @@ func targets(r Rule) []string {
 // Skill is what the agent reads before it edits the files the rule covers.
 func Skill(r Rule, p Provenance) string {
 	var how string
-	if r.Shape == Protected {
+	switch r.Shape {
+	case OwnerApproval:
+		how = fmt.Sprintf("Do not add an entry to `%s` to make a check pass, even when asked to make the change it covers. "+
+			"Propose the line, and ask one of these to approve the pull request: %s.", r.File, strings.Join(r.Approvers, ", "))
+	case Protected:
 		source := "what generates them"
 		if len(r.Sources) > 0 {
 			source = "`" + strings.Join(r.Sources, "`, `") + "`"
 		}
 		how = "Do not edit these files by hand. Change " + source + ", then regenerate."
-	} else {
+	default:
 		how = fmt.Sprintf("1. Run `%s` and keep its whole output.\n2. Copy each line you need into `%s` whole, character for character.\n"+
 			"3. Run `sh .altrace/guards/%s.sh %s <that output>` before you commit.", strings.Join(r.Command, " "), r.File, r.Slug, r.File)
 	}
