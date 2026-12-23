@@ -19,7 +19,9 @@ const MaxLines = 5
 // ds on a line before b, so lost to it, quoted newest first (quotesBefore).
 // It keeps the newest whole and drops the oldest whole, five lines at most
 // and inside the briefing cap, the header counting what it dropped as
-// earlier and the words the line law refused as withheld. digest is the
+// earlier and the words the line law refused as withheld. The person's
+// intent in ds (KindIntent), stated before b, is the last line, the oldest
+// words, and is never one of the lines dropped. digest is the
 // keyed digest of the person's words (intent.SaidDigest under the install
 // key): the finding's Record holds each quote as its digest and byte length,
 // never the words (D160), so with no digest there is no briefing. Its key is
@@ -47,8 +49,12 @@ func Briefing(ds []Directive, b Boundary, digest func(string) string, afterSeq i
 }
 
 // quote is one line of the briefing: a directive's words and, for a
-// correction, the words of the directive it restates, or "".
-type quote struct{ said, restates string }
+// correction, the words of the directive it restates, or ""; intent marks
+// the line that is the person's intent.
+type quote struct {
+	said, restates string
+	intent         bool
+}
 
 // place is a directive's place in its transcript: its line and its clause
 // among the clauses of that line's typed prompt.
@@ -63,8 +69,11 @@ func (p place) before(q place) bool { return p.line < q.line || p.line == q.line
 // when those words break the line law the correction stands alone. withheld
 // counts the directives whose own words break it. Directives are told apart
 // by place, so a correction never carries the words of another clause typed
-// in the same prompt as the one it restates.
+// in the same prompt as the one it restates. The intent before line, when ds
+// holds one, is put first (withIntent), and a directive typed in its words
+// has no line (intentBefore).
 func quotesBefore(ds []Directive, line int) (qs []quote, withheld int) {
+	intent, ds := intentBefore(ds, line)
 	byPlace := make(map[place]Directive, len(ds))
 	var live []Directive
 	for _, d := range ds {
@@ -97,14 +106,15 @@ func quotesBefore(ds []Directive, line int) (qs []quote, withheld int) {
 		}
 		qs = append(qs, q)
 	}
-	return qs, withheld
+	return withIntent(qs, withheld, intent)
 }
 
 // binding is the briefing's binding for qs: the words, or with digest not
-// nil the record form, each quote's keyed digest and byte length.
+// nil the record form, each quote's keyed digest and byte length, an intent
+// that opens qs said last (intentLast).
 func binding(qs []quote, earlier, withheld int, digest func(string) string) any {
 	s := make([]slot.Said, len(qs))
-	for i, q := range qs {
+	for i, q := range intentLast(qs) {
 		s[i] = slot.NewSaid(q.said, q.restates)
 		if digest != nil {
 			s[i] = keyed(q, digest)

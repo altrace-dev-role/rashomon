@@ -8,10 +8,12 @@
 // nothing written.
 package directive
 
-// The kinds of directive Read returns.
+// The kinds of directive Read returns, and KindIntent, the kind of a
+// Reading's Intent, which is no standing directive and which Read leaves out.
 const (
 	KindDirective  = "directive"
 	KindCorrection = "correction"
+	KindIntent     = "intent"
 )
 
 // Directive is one standing directive of the person's in a transcript.
@@ -45,8 +47,9 @@ type Directive struct {
 // naming the directive it says again. A transcript over capBytes is not read.
 // It reads through jsonscan and decodes nothing (RES-5), and keeps nothing.
 // Its body is ReadAt, whose error it returns: the pass, the walk and the
-// clause pass. The boundary and the cut are ReadAt's alone to give, and a
-// start reads through ReadAt, so that it reads a transcript once.
+// clause pass. The person's intent, the boundary and the cut are ReadAt's
+// alone to give, and a start reads through ReadAt, so that it reads a
+// transcript once.
 func Read(transcriptPath string, capBytes int64) ([]Directive, error) {
 	r, err := ReadAt(transcriptPath, capBytes)
 	return r.Directives, err

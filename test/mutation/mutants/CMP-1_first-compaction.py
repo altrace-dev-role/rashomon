@@ -14,7 +14,7 @@ G = "internal/directive/given.go"
 C = "cmd/rashomon/continuity.go"
 
 m("CMP-1 the compact start needs a row again", C,
-  "\tif rd.Cut.UUID == \"\" || len(rd.Directives) == 0 {\n", "\tif !rd.Found || len(rd.Directives) == 0 {\n",
+  "\tif rd.Cut.UUID == \"\" || len(ds) == 0 {\n", "\tif !rd.Found || len(ds) == 0 {\n",
   "TestCMP1_AFirstCompactionBriefsBeforeItsRowExists")
 m("CMP-1 the compact start counts the compaction before's briefing as given", C,
   "\tb, ok := owedFor(st, sessionID, rd.Cut, nil)\n", "\tb, ok := owedFor(st, sessionID, rd.Cut, rd.Window)\n",
