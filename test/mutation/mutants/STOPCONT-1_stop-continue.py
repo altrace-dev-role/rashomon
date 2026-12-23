@@ -17,11 +17,7 @@ m("STOPCONT-1 an incomplete record continues", V, "\tif v.Snap.Recording != Comp
   "TestStopContinue_ARuleViolationNeedsNoClaim")
 m("STOPCONT-1 a message that ends on a question continues", V, "\tif !v.Scan.LastIsQuestion {\n", "\tif true {\n", CAUSE)
 m("STOPCONT-1 a claim beside its disclosure continues", V, "\t\tif c.Strict {\n", "\t\tif true {\n", CAUSE)
-m("STOPCONT-1 a gate nobody claimed continues", V, "if !slices.Contains(claimed, SlotID(g.Gate)) || g.Gate", "if claimed == nil && false || g.Gate", CAUSE)
-m("STOPCONT-1 a convention's command never seen to run continues", V,
-  "g.Gate == InferredGateID && !inferredNamed && g.Trust != trustBuiltin", "false && !inferredNamed", CAUSE)
-m("STOPCONT-1 a test command the project names does not continue", V, "&& !inferredNamed && g.Trust", "&& g.Trust", CAUSE)
-m("STOPCONT-1 a learned project's test command does not continue", V, " && g.Trust != trustBuiltin", "", CAUSE)
+m("STOPCONT-1 a gate nobody claimed continues", V, "if !slices.Contains(claimed, SlotID(g.Gate)) {", "if claimed == nil && false {", CAUSE)
 m("STOPCONT-1 an untested gate is told before a failed one", V, "{v.failedCause, v.untestedCause}", "{v.untestedCause, v.failedCause}", CAUSE)
 m("STOPCONT-1 a rule the note cannot name continues", V, "if ruleSlot(r.Rule).Validate() == nil && len(r.Seqs) > 0 {", "if len(r.Seqs) > 0 {",
   "TestStopContinue_ARuleTheNoteCannotNameIsPassedOver")

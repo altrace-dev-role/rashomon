@@ -16,8 +16,8 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
-// The Stop's continue, through recapTurnWith: no client version has the
-// Stop channel open yet, so the router's three functions are stood in for and
+// The Stop's continue, through recapTurnWith: the router's three functions are
+// stood in for to isolate recapTurnWith from client-version floors while
 // everything else is the binary's own.
 
 // continueEnv is a started machine whose project has a go.mod and a CI file
@@ -275,13 +275,19 @@ func TestStopContinue_TheStopsPermissionModeIsRead(t *testing.T) {
 	}
 }
 
-// TestStopContinue_TheLiveRouterIsShutAtStop: the production router's Stop
-// channel is open on no version, so recapTurn prints today's line; a floor
-// for Stop is a release's change, after a probe.
-func TestStopContinue_TheLiveRouterIsShutAtStop(t *testing.T) {
+// TestStopContinue_TheLiveRouterOpensAtTheProbedFloor: the production router's
+// Stop channel is open at and above the P-TRU-1 probed floor (2.1.354) and
+// shut below it.
+func TestStopContinue_TheLiveRouterOpensAtTheProbedFloor(t *testing.T) {
 	r := liveStopRouter()
-	if r.route == nil || r.marshal == nil || r.allowed("Stop", steer.Client{Version: "2.1.340", Source: steer.VersionSourceEnv, MirrorInBand: true}) {
-		t.Error("the live router is missing a function or its Stop channel is open")
+	if r.route == nil || r.marshal == nil {
+		t.Fatal("the live router is missing a function")
+	}
+	if !r.allowed("Stop", steer.Client{Version: "2.1.354", Source: steer.VersionSourceEnv, MirrorInBand: true}) {
+		t.Error("the live router's Stop channel is shut at the probed floor 2.1.354")
+	}
+	if r.allowed("Stop", steer.Client{Version: "2.1.340", Source: steer.VersionSourceEnv, MirrorInBand: true}) {
+		t.Error("the live router's Stop channel is open below the probed floor 2.1.354")
 	}
 }
 

@@ -14,8 +14,8 @@ import (
 
 // stopRouter is what the Stop's continue asks of the router: whether the
 // Stop channel is open for a client, the routing, and the output's bytes. The
-// three go together because each reads the compiled channel table, which has
-// no floor for Stop yet; a test stands in for all three.
+// three go together because each reads the compiled channel table; a test
+// stands in for all three when isolating recapTurnWith from the client floor.
 type stopRouter struct {
 	allowed func(event string, c steer.Client) bool
 	route   func(ctx *steer.Context, found []steer.Finding) steer.Output
