@@ -3,6 +3,7 @@ package learn
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"strconv"
 	"testing"
 
@@ -119,6 +120,28 @@ func TestLRNT_AtMostFiveOnProbationInAStableOrder(t *testing.T) {
 	}
 	if again := OnTrial(a); lessonIDs(again) != lessonIDs(got) {
 		t.Error("the order is not stable")
+	}
+}
+
+// The stamps are a signed file's numbers, so the order must hold at any of
+// them: a difference of two of them need not fit the type it is taken in.
+func TestLRNT_ProbationOrderHoldsWhereASubtractionWraps(t *testing.T) {
+	k := episode.Key{V: episode.KeyVersion, Kind: episode.ActFailure}
+	for _, c := range []struct {
+		name         string
+		early, later int64
+	}{
+		{"the least stamp and a small one", math.MinInt64, 1},
+		{"a negative stamp and the greatest", -2, math.MaxInt64},
+		{"either end", math.MinInt64, math.MaxInt64},
+	} {
+		a := Active{Lessons: []Lesson{
+			{ID: "later", Tier: TierProbation, ApprovedUnixMS: c.later, Key: &k},
+			{ID: "early", Tier: TierProbation, ApprovedUnixMS: c.early, Key: &k},
+		}}
+		if got, want := lessonIDs(OnTrial(a)), "early=probation later=probation"; got != want {
+			t.Errorf("%s: on trial %s, want %s", c.name, got, want)
+		}
 	}
 }
 
