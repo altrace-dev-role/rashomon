@@ -55,7 +55,7 @@ func TestBands_TheCalibrationBandsEachCellAsRuled(t *testing.T) {
 			t.Errorf("tally %d of %d: %s, want %s", c.t.right, c.t.judged, got, c.want)
 		}
 	}
-	if c := calibration[[2]string{RoleUnit, BasisNone}]; c != (tally{7, 55}) || calibrated(RoleUnit, BasisNone) != BandWithheld {
+	if c := calibrationOf(RoleUnit, BasisNone); c != (tally{7, 55}) || calibrated(RoleUnit, BasisNone) != BandWithheld {
 		t.Errorf("the brief with no unit claim: %d of %d, %s", c.right, c.judged, calibrated(RoleUnit, BasisNone))
 	}
 	if b := calibrated(RoleUnit, "guessed"); b != BandWithheld {

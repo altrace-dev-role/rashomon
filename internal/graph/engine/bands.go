@@ -55,23 +55,26 @@ func (t tally) band() string {
 // under a named unit, 94 of 195 pooled). BasisNone is the brief with no
 // unit claim whose lines the judge reads by the first line's unit (W-M1.38's
 // "no roles unit"): the same reading's fallback row, 7 of the 55 such briefs.
-var calibration = map[[2]string]tally{
-	{RoleUnit, BasisNamed}:         {71, 75},
-	{RoleUnit, BasisUnitName}:      {57, 81},
-	{RoleUnit, BasisCoverage}:      {56, 105},
-	{RoleUnit, BasisNone}:          {7, 55},
-	{RoleTarget, BasisNamed}:       {36, 37},
-	{RoleTarget, BasisUnitName}:    {21, 64},
-	{RoleTarget, BasisCoverage}:    {37, 94},
-	{RoleReuse, BasisNamed}:        {0, 6},
-	{RoleReuse, BasisUnitName}:     {1, 8},
-	{RoleReuse, BasisCoverage}:     {2, 17},
-	{RoleConsumer, BasisNamed}:     {69, 73},
-	{RoleConsumer, BasisUnitName}:  {62, 76},
-	{RoleConsumer, BasisCoverage}:  {60, 103},
-	{RoleKnowledge, BasisNamed}:    {105, 111},
-	{RoleKnowledge, BasisUnitName}: {57, 92},
-	{RoleKnowledge, BasisCoverage}: {75, 156},
+var calibration = [...]struct {
+	kind, basis string
+	tally
+}{
+	{RoleUnit, BasisNamed, tally{71, 75}},
+	{RoleUnit, BasisUnitName, tally{57, 81}},
+	{RoleUnit, BasisCoverage, tally{56, 105}},
+	{RoleUnit, BasisNone, tally{7, 55}},
+	{RoleTarget, BasisNamed, tally{36, 37}},
+	{RoleTarget, BasisUnitName, tally{21, 64}},
+	{RoleTarget, BasisCoverage, tally{37, 94}},
+	{RoleReuse, BasisNamed, tally{0, 6}},
+	{RoleReuse, BasisUnitName, tally{1, 8}},
+	{RoleReuse, BasisCoverage, tally{2, 17}},
+	{RoleConsumer, BasisNamed, tally{69, 73}},
+	{RoleConsumer, BasisUnitName, tally{62, 76}},
+	{RoleConsumer, BasisCoverage, tally{60, 103}},
+	{RoleKnowledge, BasisNamed, tally{105, 111}},
+	{RoleKnowledge, BasisUnitName, tally{57, 92}},
+	{RoleKnowledge, BasisCoverage, tally{75, 156}},
 }
 
 // bandFunc is the band of a cell: a line of kind under a unit claimed on
@@ -81,7 +84,20 @@ type bandFunc func(kind, basis string) string
 // calibrated is calibration's band for a cell; a cell it lacks states
 // nothing.
 func calibrated(kind, basis string) string {
-	return calibration[[2]string{kind, basis}].band()
+	return calibrationOf(kind, basis).band()
+}
+
+// calibrationOf is calibration's tally for a cell, the zero tally for a cell
+// it lacks. The table is an array the linker lays out and is read by a walk
+// of its 16 cells: as a map it was built at every start of the binary, about
+// 1.9 KB of init heap, for a brief that reads it a few times (RES-2).
+func calibrationOf(kind, basis string) tally {
+	for i := range calibration {
+		if c := &calibration[i]; c.kind == kind && c.basis == basis {
+			return c.tally
+		}
+	}
+	return tally{}
 }
 
 // lower is the less certain of two bands.

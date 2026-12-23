@@ -143,13 +143,13 @@ m("TL the interrupted count is not printed", "internal/report/timeline_text.go",
 m("TL the interleave caveat is not printed", "internal/report/timeline_text.go",
   "\tif n.Subagents > 0 {\n\t\tfmt.Fprintln(b, \"    calls from agents running at once", "\tif false {\n\t\tfmt.Fprintln(b, \"    calls from agents running at once", "TestTimeline_")
 m("TL command is dropped from the wrapper list", "internal/report/timeline.go",
-  "\t\"exec\": true, \"command\": true,\n", "\t\"exec\": true,\n", "TestTimeline_")
+  "\t\"exec\", \"command\",\n", "\t\"exec\",\n", "TestTimeline_")
 m("TL python.exe is the program", "internal/report/timeline.go",
   "\tbase := strings.TrimSuffix(p, \".exe\")", "\tbase := p", "TestTimeline_")
 m("TL pythonw is the program", "internal/report/timeline.go",
-  "\treturn subcommandPrograms[base] || subcommandPrograms[strings.TrimSuffix(base, \"w\")]", "\treturn subcommandPrograms[base]", "TestTimeline_")
+  "\treturn listedProgram(base) || listedProgram(strings.TrimSuffix(base, \"w\"))", "\treturn listedProgram(base)", "TestTimeline_")
 m("TL any name ending in w is its base", "internal/report/timeline.go",
-  "\treturn subcommandPrograms[base] || subcommandPrograms[strings.TrimSuffix(base, \"w\")]", "\treturn subcommandPrograms[base] || subcommandPrograms[strings.TrimRight(base, \"w\")] || strings.HasSuffix(base, \"w\")", "TestTimeline_")
+  "\treturn listedProgram(base) || listedProgram(strings.TrimSuffix(base, \"w\"))", "\treturn listedProgram(base) || listedProgram(strings.TrimRight(base, \"w\")) || strings.HasSuffix(base, \"w\")", "TestTimeline_")
 m("TL the effective digest is read from the highest-seq record, not the outcome's", "internal/report/timeline.go",
   "\t\t\tdigest:    effectiveDigest(d.Shape.Digest, rec),\n", "\t\t\tdigest:    effectiveDigest(d.Shape.Digest, outcomeRecord(executed[d.ToolUseID][max(len(executed[d.ToolUseID])-1, 0):])),\n", "TestTimeline_")
 m("TL an undeclared call's exit code is read from its first record", "internal/report/timeline.go",
@@ -165,11 +165,11 @@ m("TL the interrupted count is printed when there is none", "internal/report/tim
 m("TL the interleave caveat is printed with no subagent", "internal/report/timeline_text.go",
   "\tif n.Subagents > 0 {\n\t\tfmt.Fprintln(b, \"    calls from agents running at once", "\tif true {\n\t\tfmt.Fprintln(b, \"    calls from agents running at once", "TestTimeline_")
 m("TL sudo ls follows up a failed sudo systemctl", "internal/report/timeline.go",
-  "\t\"sudo\": true, \"doas\": true, \"su\": true, \"runuser\": true, \"chroot\": true, \"ssh\": true,\n", "", "TestTimeline_")
+  "\t\"sudo\", \"doas\", \"su\", \"runuser\", \"chroot\", \"ssh\",\n", "", "TestTimeline_")
 m("TL a versioned interpreter is the program", "internal/report/timeline.go",
   "\tif i := strings.IndexAny(base, \"0123456789\"); i >= 0 {\n\t\tbase = base[:i]\n\t}\n", "", "TestTimeline_")
 m("TL any name with a digit is a versioned interpreter", "internal/report/timeline.go",
-  "\treturn subcommandPrograms[base] || subcommandPrograms[strings.TrimSuffix(base, \"w\")]", "\treturn base != p", "TestTimeline_")
+  "\treturn listedProgram(base) || listedProgram(strings.TrimSuffix(base, \"w\"))", "\treturn base != p", "TestTimeline_")
 
 # #36 review round 2.
 m("TL a rewritten success counts as the same program", "internal/report/timeline.go",

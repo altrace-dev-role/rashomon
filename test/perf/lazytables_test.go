@@ -11,7 +11,9 @@ import (
 // (D123), report's and spend's among them for the margin (no hook, post,
 // probe or recap path reads them): each is a getter over a zero-initialised
 // struct{ sync.Once; v T } holder named <getter>Once, so the table is built
-// by the first process that reads it and by no other.
+// by the first process that reads it and by no other. graphview's heredoc is
+// the same shape over a compiled pattern: sync.OnceValue made its result at
+// init, on every start of the binary.
 var lazyGetters = map[string][]string{
 	"internal/directive":     {"boundaryKeys", "givenKeys"},
 	"internal/intent":        {"classWords", "lineKeys"},
@@ -22,18 +24,23 @@ var lazyGetters = map[string][]string{
 	"internal/steer/pattern": {"kinds", "priority"},
 	"internal/steer/render":  {"templates"},
 	"internal/store":         {"runKindNames"},
+	"internal/ui/graphview":  {"heredoc"},
 	"internal/verify":        {"markerTable", "obligationScopes", "integrityKinds", "claimKinds", "reasonState"},
 }
 
 // staticWordSets are the membership tables PERF-INIT1 made slices of
 // constants, which the compiler lays out in the binary with no code run at
 // init; baseline's and report's are on no hook, post, probe or recap path.
+// report's subcommandPrograms and graphview's lookAround were maps built at
+// every start until the macOS runner read init over its line (run
+// 51409302263, 70,464 bytes against 67,344).
 var staticWordSets = map[string][]string{
-	"internal/baseline": {"ubiquitous"},
-	"internal/intent":   {"extensions"},
-	"internal/recap":    {"prefixWords"},
-	"internal/report":   {"clientPlaneHosts", "inputCompletedByHarness"},
-	"internal/spec":     {"EvidenceKinds"},
+	"internal/baseline":     {"ubiquitous"},
+	"internal/intent":       {"extensions"},
+	"internal/recap":        {"prefixWords"},
+	"internal/report":       {"clientPlaneHosts", "inputCompletedByHarness", "subcommandPrograms"},
+	"internal/spec":         {"EvidenceKinds"},
+	"internal/ui/graphview": {"lookAround"},
 	"internal/verify": {"noWrite", "generatedSegments", "generatedRootSegments", "ciSegments", "ciBasenames",
 		"testSegments", "camelTestExtensions", "docsRootSegments", "docsExtensions", "docsBasenames",
 		"configExtensions", "configBasenames"},
