@@ -207,3 +207,31 @@ m("GAD-1 wrap: a staged change over the bound is judged in part", WRAP + "commit
 m("GAD-1 wrap: a commit is checked in a root nobody resolved", WRAP + "commit.go",
   "root, err := rootOf(o.Root)", "root, err := o.Root, error(nil)",
   "TestPreCommitCheck_RefusesWhatItCannotRead")
+m("GAD-1 wrap: a report keeps a command as it was typed", WRAP + "report.go",
+  "evs, err := masked(rec.evs, rd.calls)", "evs, err := masked(rec.evs, nil)",
+  "TestReport_HoldsNoSecret")
+m("GAD-1 wrap: the acts are read from the masked commands", WRAP + "report.go",
+  "\ts, err := w.graph.Stream(rec.evs, rec.o.Root)\n", "\trec.evs, _ = masked(rec.evs, rd.calls)\n\ts, err := w.graph.Stream(rec.evs, rec.o.Root)\n",
+  "TestReport_JudgesWhatWasRun")
+m("GAD-1 wrap: the rules are judged by the masked commands", WRAP + "report.go",
+  "\to, saw := rec.o, w.judge(rd)\n",
+  "\tfor i := range rd.calls.Calls {\n\t\trd.calls.Calls[i].Argv = maskWords(rd.calls.Calls[i].Argv)\n\t}\n\to, saw := rec.o, w.judge(rd)\n",
+  "TestReport_JudgesWhatWasRun")
+m("GAD-1 wrap: the word after a secret's flag is kept", WRAP + "mask.go",
+  "if i > 0 && secretFlag(words[i-1]) {", "if false {",
+  "TestMaskWords")
+m("GAD-1 wrap: a flag with its value hides the next word too", WRAP + "mask.go",
+  "&& value == \"\" && namesSecret(name)", "&& (value == \"\" || value != \"\") && namesSecret(name)",
+  "TestMaskWords")
+m("GAD-1 wrap: a flag in a script hides nothing", WRAP + "mask.go",
+  "if !secretFlag(line[field:i]) {", "if !secretFlag(line[field:field]) {",
+  "TestMaskWords")
+m("GAD-1 wrap: a secret's name with dashes is no name", WRAP + "mask.go",
+  "strings.ReplaceAll(s, \"-\", \"_\")", "s",
+  "TestMaskWords")
+m("GAD-1 wrap: a script's line that runs on is kept", WRAP + "mask.go",
+  "on = named && strings.HasSuffix(line, \"\\\\\")", "on = named && false",
+  "TestMaskWords")
+m("GAD-1 wrap: a key before a secret's name is kept", WRAP + "mask.go",
+  "masked, _ = secretshape.Redact(line[:i])", "masked = line[:i]",
+  "TestMaskWords")

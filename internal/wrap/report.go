@@ -22,9 +22,10 @@ type Moment struct {
 	At     int64  `json:"at"` // Unix milliseconds
 }
 
-// Report is what an observer saw of one run or one commit. Its events hold
-// whole command lines, and a command line may hold a secret: what of them is
-// kept is the caller's decision.
+// Report is what an observer saw of one run or one commit. It is made to be
+// kept, so what looks like a secret in a command that was run is masked in it
+// (maskWords); the rules were judged by the command as it was run. What the
+// project's own spec says, a gate's command among it, is as the spec has it.
 type Report struct {
 	V       int          `json:"v"`
 	Session string       `json:"session"`
@@ -104,8 +105,13 @@ func (w *watch) report(rec record, rd reading) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	o := rec.o
-	rep := Report{V: Version, Session: o.Session, Agent: o.Agent, Repo: o.Repo, Changes: rd.changes, Events: rec.evs, Saw: w.judge(rd), graph: w.graph, stream: s}
+	o, saw := rec.o, w.judge(rd)
+	// After the stream and the judging, which read what was run.
+	evs, err := masked(rec.evs, rd.calls)
+	if err != nil {
+		return Report{}, err
+	}
+	rep := Report{V: Version, Session: o.Session, Agent: o.Agent, Repo: o.Repo, Changes: rd.changes, Events: evs, Saw: saw, graph: w.graph, stream: s}
 	// After the judging, which adds the rows only the graph's conflicts name.
 	rep.Known = w.graph.Known()
 	return rep, nil
@@ -201,6 +207,9 @@ func (r *Run) limits(rd reading, rep Report) []string {
 		"Commands are seen by name. One started by its full path, or by a program that sets its own PATH, is not.",
 		"The agent ran as the same user as this observer, so one that set out to could have altered what was written down.",
 		"Generated files are left out unless a rule protects them, and so are git's own but for its hooks and config.",
+	}
+	if len(rd.calls.Calls) > 0 {
+		out = append(out, "What looks like a secret in a command is masked. One that nothing beside it names, such as a password after a short flag, may still be there.")
 	}
 	if len(rd.calls.Missing) > 0 {
 		out = append(out, "These programs were not watched, since none was found on the PATH: "+strings.Join(rd.calls.Missing, ", ")+".")
