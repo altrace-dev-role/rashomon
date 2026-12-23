@@ -1,0 +1,286 @@
+// Package graphview draws the four graphs around one session as a single
+// offline page: the units it touched and what depends on them, the decisions
+// and lessons that apply there, the order the agent works in, and the session
+// itself, replayed step by step.
+package graphview
+
+import (
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
+)
+
+// The page's bounds: past these it stops being readable.
+const (
+	maxUnits     = 56
+	maxKnowledge = 28
+	maxFrames    = 600
+)
+
+// Input is what a view is built from. Steps is the session replayed; History
+// is every session, for the order of work.
+type Input struct {
+	Name    string
+	Store   *graph.Store
+	Rev     graph.Rev
+	Rows    []knowledge.Row
+	From    string
+	Steps   []trace.Step
+	Root    string
+	History [][]trace.Step
+}
+
+// Unit is one unit of code on the page.
+type Unit struct {
+	Path string `json:"path"`
+	// Role is "edited", "read", "dependent" or "dependency".
+	Role    string   `json:"role"`
+	Callers int      `json:"callers"`
+	Reach   int      `json:"reach"` // -1: the index holds no calls
+	Calls   []string `json:"calls"` // other shown units it calls
+}
+
+// Note is one decision or lesson that applies to a shown unit.
+type Note struct {
+	ID     string   `json:"id"`
+	Kind   string   `json:"kind"`
+	Title  string   `json:"title"`
+	Status string   `json:"status"`
+	Units  []string `json:"units"`
+}
+
+// Frame is one act of the replayed session.
+type Frame struct {
+	Act   string   `json:"act"` // "read", "edit", "run", "search", "say"
+	Text  string   `json:"text"`
+	Units []string `json:"units,omitempty"`
+	// Failed is set on a command or edit that did not succeed.
+	Failed bool `json:"failed,omitempty"`
+}
+
+// View is the page's data.
+type View struct {
+	Name   string  `json:"name"`
+	From   string  `json:"graphFrom"`
+	Intent string  `json:"intent"`
+	Units  []Unit  `json:"units"`
+	Notes  []Note  `json:"notes"`
+	Frames []Frame `json:"frames"`
+	Flow   Flow    `json:"flow"`
+	// Totals in the index, of which the page shows a part.
+	AllUnits int `json:"allUnits"`
+	AllNotes int `json:"allNotes"`
+}
+
+// Build selects what the session's work makes relevant.
+func Build(in Input) View {
+	d := DepsOf(in.Store, in.Rev)
+	v := View{Name: pagetext.Clean(in.Name, 60), From: in.From, Intent: intent(in.Steps), AllUnits: len(d.Units), AllNotes: len(in.Rows)}
+	v.Frames = frames(in.Steps, in.Root, d)
+	roles := selectUnits(v.Frames, d)
+	v.Units = units(roles, d)
+	v.Notes = notes(in.Rows, roles, d)
+	v.Flow = FlowOf(in.History)
+	return v
+}
+
+// intent is the first words the person typed in the session.
+func intent(steps []trace.Step) string {
+	for _, s := range steps {
+		if s.Kind == trace.Said && s.Origin == trace.OriginPerson && !s.Markup {
+			return pagetext.Clean(s.Text, 220)
+		}
+	}
+	return ""
+}
+
+func actOf(c trace.ActClass) string {
+	switch c {
+	case trace.ActRead:
+		return "read"
+	case trace.ActEdit, trace.ActWrite:
+		return "edit"
+	case trace.ActExec:
+		return "run"
+	case trace.ActSearch:
+		return "search"
+	}
+	return ""
+}
+
+// frames turns the session's calls into the replay, the newest kept when the
+// session is longer than the page holds.
+func frames(steps []trace.Step, root string, d Deps) []Frame {
+	var out []Frame
+	at := map[string]int{} // call id to frame
+	for _, s := range steps {
+		switch {
+		case s.Result != nil:
+			if i, ok := at[s.Result.CallID]; ok && s.Result.Failed {
+				out[i].Failed = true
+			}
+		case s.Kind == trace.Said && s.Origin == trace.OriginPerson && !s.Markup && !s.Sidechain:
+			out = append(out, Frame{Act: "say", Text: pagetext.Clean(s.Text, 160)})
+		case s.Call != nil && actOf(s.Call.Class) != "":
+			at[s.Call.ID] = len(out)
+			out = append(out, frameOf(s.Call, root, d))
+		}
+	}
+	if len(out) > maxFrames {
+		out = out[len(out)-maxFrames:]
+	}
+	return out
+}
+
+func frameOf(c *trace.CallStep, root string, d Deps) Frame {
+	f := Frame{Act: actOf(c.Class), Text: pagetext.Clean(c.Command, 160)}
+	paths := slices.Clone(c.Paths)
+	for _, ch := range c.Changes {
+		paths = append(paths, ch.Path)
+	}
+	for _, p := range paths {
+		rel, ok := d.Place(root, p)
+		if !ok {
+			continue
+		}
+		if f.Text == "" {
+			f.Text = pagetext.Clean(rel, 120)
+		}
+		u := rel
+		if !d.Units[rel] {
+			u = d.UnitFor(rel)
+		}
+		// A word of a command that names no unit the index knows is no
+		// place on the map.
+		if (f.Act == "edit" || d.Units[u]) && !slices.Contains(f.Units, pagetext.Clean(u, 80)) {
+			f.Units = append(f.Units, pagetext.Clean(u, 80))
+		}
+	}
+	return f
+}
+
+// selectUnits gives each unit worth showing its role: what the session edited
+// and read, then what depends on the edits, then what the edits call.
+func selectUnits(frames []Frame, d Deps) map[string]string {
+	roles := map[string]string{}
+	set := func(u, role string) {
+		if _, ok := roles[u]; !ok && len(roles) < maxUnits {
+			roles[u] = role
+		}
+	}
+	for _, act := range []string{"edit", "read"} {
+		role := map[string]string{"edit": "edited", "read": "read"}[act]
+		for _, f := range frames {
+			if f.Act == act {
+				for _, u := range f.Units {
+					set(u, role)
+				}
+			}
+		}
+	}
+	for _, u := range byRole(roles, "edited") {
+		for _, c := range sorted(d.Callers[u]) {
+			set(c, "dependent")
+		}
+	}
+	for _, u := range byRole(roles, "edited") {
+		for _, c := range sorted(d.Callees[u]) {
+			set(c, "dependency")
+		}
+	}
+	if len(roles) == 0 { // no session to centre on: the most depended-on units
+		all := sorted(d.Units)
+		sort.SliceStable(all, func(i, j int) bool { return len(d.Callers[all[i]]) > len(d.Callers[all[j]]) })
+		for _, u := range all {
+			set(u, "dependent")
+		}
+	}
+	return roles
+}
+
+func byRole(roles map[string]string, role string) []string {
+	var out []string
+	for u, r := range roles {
+		if r == role {
+			out = append(out, u)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func sorted(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func units(roles map[string]string, d Deps) []Unit {
+	var out []Unit
+	for u, role := range roles {
+		n := Unit{Path: u, Role: role, Callers: len(d.Callers[u]), Reach: -1}
+		if len(d.Callers) > 0 {
+			n.Reach = len(d.Reach(u))
+		}
+		for _, c := range sorted(d.Callees[u]) {
+			if _, shown := roles[c]; shown {
+				n.Calls = append(n.Calls, c)
+			}
+		}
+		out = append(out, n)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out
+}
+
+// notes are the rows that apply to a shown unit, those on an edited unit
+// first. A row's applies_to holds global ids, "g:<repository>#<local id>".
+func notes(rows []knowledge.Row, roles map[string]string, d Deps) []Note {
+	var first, rest []Note
+	for _, r := range rows {
+		var on []string
+		edited := false
+		for _, a := range r.AppliesTo {
+			if _, local, ok := strings.Cut(a, "#"); ok {
+				a = local
+			}
+			u, ok := UnitOfID(graph.ID(a))
+			if !ok {
+				continue
+			}
+			if !d.Units[u] {
+				u = d.UnitFor(u + "/x")
+			}
+			if role, shown := roles[u]; shown && !slices.Contains(on, u) {
+				on = append(on, u)
+				edited = edited || role == "edited"
+			}
+		}
+		if len(on) == 0 {
+			continue
+		}
+		title := r.Clause
+		if title == "" {
+			title = r.Title
+		}
+		n := Note{ID: pagetext.Clean(r.ID, 40), Kind: r.Kind, Title: pagetext.Clean(title, 220), Status: r.Status, Units: on}
+		if edited {
+			first = append(first, n)
+		} else {
+			rest = append(rest, n)
+		}
+	}
+	out := append(first, rest...)
+	if len(out) > maxKnowledge {
+		out = out[:maxKnowledge]
+	}
+	return out
+}
