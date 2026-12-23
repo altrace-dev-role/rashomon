@@ -53,6 +53,51 @@ func ownerScript(r Rule, p Provenance) string {
 	return fmt.Sprintf(approvalScript, r.Title, p.Repo, p.PR, p.Commit, r.Slug, r.File, owners, quote(said))
 }
 
+const approvalPolicy = `// %[1]s
+// Checked for Cedar syntax only: this has not been run by a policy engine, and
+// the check script is what enforces. A host that runs it supplies
+// resource.adds_entries_to, the files a pull request adds entries to (comments
+// and blank lines are not entries), and context.head_approvers, the logins, in
+// lower case, whose approval stands on its head commit.
+
+// This grants the merge of such a pull request. Delete it if your own policies
+// already permit merges, and keep the forbid.
+@id("%[2]s-owner-approved")
+permit (
+  principal,
+  action == Action::"merge",
+  resource is PullRequest
+)
+when {
+  resource.adds_entries_to.contains(%[3]s) &&
+  context.head_approvers.containsAny([%[4]s])
+};
+
+@id("%[2]s-unapproved")
+forbid (
+  principal,
+  action == Action::"merge",
+  resource is PullRequest
+)
+when {
+  resource.adds_entries_to.contains(%[3]s)
+}
+unless {
+  context.head_approvers.containsAny([%[4]s])
+};
+`
+
+// ownerPolicy is the separation of duties: an entry merges only with an
+// owner's approval. GitHub logins differ by case only in how they are written,
+// and Cedar compares strings exactly, so both sides are lower case.
+func ownerPolicy(r Rule) string {
+	owners := make([]string, len(r.Approvers))
+	for i, a := range r.Approvers {
+		owners[i] = strconv.Quote(strings.ToLower(a))
+	}
+	return fmt.Sprintf(approvalPolicy, r.Title, r.Slug, strconv.Quote(r.File), strings.Join(owners, ", "))
+}
+
 // ownerAction is the workflow. Every value from the event reaches the shell as
 // a variable, never as text in the script, and each command that can fail
 // writes a file first, so a failure stops the job instead of leaving an empty

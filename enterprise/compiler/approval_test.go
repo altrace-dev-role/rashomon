@@ -148,9 +148,6 @@ func TestAnOwnerRuleNamesItsOwners(t *testing.T) {
 	var all string
 	for _, a := range arts {
 		all += a.Body
-		if a.Name == "Cedar policy" {
-			t.Error("a rule about a file's contents got a path policy")
-		}
 	}
 	for _, want := range []string{"sample-owner", "second-owner", "pull_request_review", "pull-requests: read", approvals} {
 		if !strings.Contains(all, want) {
@@ -163,5 +160,37 @@ func TestAnOwnerRuleNamesItsOwners(t *testing.T) {
 		if _, err := Compile(r, prov()); !errors.Is(err, ErrRule) {
 			t.Errorf("%s: compiled, err %v", name, err)
 		}
+	}
+}
+
+// The rule is about who approved, so its policy is on the merge. A policy on
+// the write would stop every edit of the file, approved or not.
+func TestAnOwnerRulesPolicyIsOnTheMergeNotTheWrite(t *testing.T) {
+	r := ownerRule()
+	r.Approvers = []string{"Sample-Owner", "second-owner"}
+	arts, err := Compile(r, prov())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var policy Artifact
+	for _, a := range arts {
+		if a.Name == "Cedar policy" {
+			policy = a
+		}
+	}
+	if policy.Path != ".altrace/policies/owner-approves.cedar" {
+		t.Fatalf("policy path %q", policy.Path)
+	}
+	if err := ValidCedar(policy.Body); err != nil {
+		t.Error(err)
+	}
+	for _, want := range []string{"permit (", "forbid (", `Action::"merge"`, "unless", `"` + approvals + `"`,
+		`["sample-owner", "second-owner"]`, "not been run by a policy engine"} {
+		if !strings.Contains(policy.Body, want) {
+			t.Errorf("no %q in\n%s", want, policy.Body)
+		}
+	}
+	if strings.Contains(policy.Body, "write_file") {
+		t.Error("the policy forbids writing the file")
 	}
 }

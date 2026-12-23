@@ -134,10 +134,13 @@ jobs:
 ` + steps
 }
 
-// Cedar is the policy that denies the write itself, for a host that asks a
-// policy engine before a tool runs. Only a rule about paths has one: a rule
-// about a file's contents cannot be decided from the request.
+// Cedar is the rule as a policy, for a host that asks a policy engine. A rule
+// about paths denies the write itself; an owner rule decides the merge. A rule
+// about a file's contents has none: no request says enough to decide it.
 func Cedar(r Rule) string {
+	if r.Shape == OwnerApproval {
+		return ownerPolicy(r)
+	}
 	if r.Shape != Protected {
 		return ""
 	}
