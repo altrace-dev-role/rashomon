@@ -111,13 +111,32 @@ var res5Dirs = []string{
 // struct, a key it does not name dropped, not refused. Only the demo verb
 // calls either, and no hook entry does. Both names start with demo so that a
 // row cannot cover another function of the same plain name in cmd/rashomon.
+//
+// learn.screenValues reads the values of an episode row this process has just
+// built, before the row is appended. AppendRow calls it, and only the miner
+// calls AppendRow, under `rashomon learn mine`; no hook entry does.
+//
+// internal/graph/index.ReadWorkspace reads .rashomon/workspace.json, a file a
+// person writes, through readCapped (MaxConfigBytes, 64 KiB, opened by
+// regfile.Open), as ReadConfig does. Only the join of an index build calls it,
+// so `rashomon graph index` and the background sync do, and no hook entry.
+//
+// The rows with a file name are the MCP server's (`rashomon mcp`). It is a
+// process of its own that a client starts and no hook entry reaches, and what
+// it decodes is its client's messages, each at most mcpMaxMessage bytes. The file
+// is in the row because its functions have plain names, and a row for "call"
+// alone would cover a hook's.
 var res5Allowed = map[string]bool{"internal/shape.canonical": true, "internal/verify.ReadIndex": true,
 	"internal/verify.ReadCheckpoints": true, "internal/learn.decode": true, "internal/learn.decodeActive": true,
 	"cmd/rashomon.steerRows": true, "internal/receipt.decodeHead": true, "cmd/rashomon.decodeUnitBrief": true,
 	"cmd/rashomon.readConflictBaseHead": true, "cmd/rashomon.readConflictBase": true,
 	"internal/graph/index.ReadConfig": true, "internal/verify.ReadPassed": true,
 	"internal/hook.knowDecodeOne": true,
-	"cmd/rashomon.demoHookText":   true, "cmd/rashomon.demoInstalledLines": true}
+	"cmd/rashomon.demoHookText":   true, "cmd/rashomon.demoInstalledLines": true,
+	"internal/learn.screenValues": true, "internal/graph/index.ReadWorkspace": true,
+	"cmd/rashomon/mcp.go.answer": true, "cmd/rashomon/mcp.go.dispatch": true, "cmd/rashomon/mcp.go.dispatchLegacy": true,
+	"cmd/rashomon/mcp.go.mcpCheckMeta": true, "cmd/rashomon/mcp.go.named": true,
+	"cmd/rashomon/mcp_tools.go.call": true, "cmd/rashomon/mcp_tools.go.mcpArgs": true}
 
 // TestRES5_PayloadScannedOnce: each hook process reads its payload once, in
 // hookio.Intake or IntakeStream, and locates fields rather than decoding
@@ -147,7 +166,7 @@ func TestRES5_PayloadScannedOnce(t *testing.T) {
 			}
 			scanned++
 			for _, d := range decodesIn(t, f) {
-				if !res5Allowed[filepath.ToSlash(filepath.Dir(rel))+"."+d.fn] {
+				if !res5Allowed[filepath.ToSlash(filepath.Dir(rel))+"."+d.fn] && !res5Allowed[filepath.ToSlash(rel)+"."+d.fn] {
 					t.Errorf("%s:%d: %s in %s decodes JSON on a hook path; read spans from hookio instead", rel, d.line, d.call, d.fn)
 				}
 			}
