@@ -35,8 +35,8 @@ m("RQ-1 the override lifts the flag-only event's clamp", D,
   "\t\tif p.level == LevelNudge && rule == ruleFlagOnly && ctx.LevelOverride == (Pair{}) {\n",
   "TestRule2_OverrideKeepsEveryOtherClamp")
 m("RQ-1 the override lifts the empty message's clamp", D,
-  "\t\tif p.level == LevelNudge && f.Message.Text() == \"\" {\n",
-  "\t\tif p.level == LevelNudge && f.Message.Text() == \"\" && ctx.LevelOverride == (Pair{}) {\n",
+  "\t\tif toAgent(p.level) && f.Message.Text() == \"\" {\n",
+  "\t\tif toAgent(p.level) && f.Message.Text() == \"\" && ctx.LevelOverride == (Pair{}) {\n",
   "TestRule2_OverrideKeepsEveryOtherClamp")
 # The switch: SteerLevel gives a pair only when it is held, contextOf carries
 # it to the router, and cmd reads the variable where a forced arm counts.

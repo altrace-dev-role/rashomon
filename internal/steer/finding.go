@@ -264,8 +264,8 @@ var ErrDecisionRequired = errors.New("steer: PreToolUse output without a decisio
 var ErrInvalidUTF8 = errors.New("steer: output string is not valid UTF-8")
 
 // ErrUnverifiedChannel is returned by MarshalFor, and so by Marshal, for
-// AdditionalContext or a Decision on a row whose channel no live probe has
-// verified for the Client (tech spec :2019; G3). It is a row the router
+// AdditionalContext, a Decision or a StopContinue on a row whose channel no
+// live probe has verified for the Client (tech spec :2019; G3). It is a row the router
 // ships in shadow with suppressed_by unverified_channel, not a malformed
 // Output, so it stays distinct from the wrong-event errors.
 var ErrUnverifiedChannel = errors.New("steer: model-visible output on a channel not verified for this client")
@@ -285,7 +285,7 @@ type eventKeys struct {
 	stopContinue bool
 	// exempt: the row's model-visible field needs no probed version (tech
 	// spec :2019: UserPromptSubmit's mirror is the shipped catch-up). Every
-	// other context or decision row is gated by mirrorVerifiedOn.
+	// other context, decision or continue row is gated by mirrorVerifiedOn.
 	exempt bool
 }
 
@@ -346,8 +346,8 @@ var outputKeysOnce struct {
 // SystemMessage is. A string that is not valid UTF-8 is refused.
 //
 // Marshal is MarshalFor under the zero Client, an unknown version: it
-// refuses AdditionalContext and a Decision on every gated row with
-// ErrUnverifiedChannel, so no caller of it reaches a channel no probe
+// refuses AdditionalContext, a Decision and a StopContinue on every gated
+// row with ErrUnverifiedChannel, so no caller of it reaches a channel no probe
 // verified. It does not apply output rule G2's 2,048-byte cap or G3's
 // mirror-text check: those are the output gate's (tech 7.2.5).
 func (o Output) Marshal(event string) ([]byte, error) {
@@ -355,7 +355,8 @@ func (o Output) Marshal(event string) ([]byte, error) {
 }
 
 // MarshalFor is Marshal for the client c: AdditionalContext on a context
-// row, or a Decision on a decision row, prints only where the row is exempt
+// row, a Decision on a decision row, or a StopContinue on Stop's row, prints
+// only where the row is exempt
 // or c's version is verified for it under mirrorVerifiedOn (at or above the
 // row's floor, not excluded) with the mirror verified and on the main agent;
 // otherwise the Output is refused whole with
@@ -390,6 +391,9 @@ func (o Output) marshalFor(event string, c Client, table map[channelKey]channelB
 	}
 	if o.Decision != nil && !verified(keys, event, c, table) {
 		return nil, fmt.Errorf("%w: a decision on %q", ErrUnverifiedChannel, event)
+	}
+	if o.StopContinue != "" && !verified(keys, event, c, table) {
+		return nil, fmt.Errorf("%w: a continue on %q", ErrUnverifiedChannel, event)
 	}
 
 	top := make(map[string]any, 2)
