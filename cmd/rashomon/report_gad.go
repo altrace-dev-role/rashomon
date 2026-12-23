@@ -1,0 +1,85 @@
+package main
+
+import (
+	"path/filepath"
+	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/gad"
+	"github.com/altrace-dev-role/rashomon/internal/gad/join"
+	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/hook"
+	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-dev-role/rashomon/internal/trace/readers"
+)
+
+// gadRev is the revision of every row of the report's G: the spec, the
+// knowledge rows and the lessons are read as they stand when it is made.
+const gadRev = "the report's time"
+
+// gadOf reads one session's G, A and D and judges them: the rules, gates and
+// rows the project holds now (G), the session's steer lines (A), and each
+// rule's verdict, gate's state and conflict at r's Stop (D), the replay the
+// autosteer block reads, so the two cannot disagree on a gate. nil when the
+// records did not read. It writes nothing.
+func gadOf(st *store.Store, sessionID string, r stopReplay) *gad.Report {
+	run := r.Run
+	root := r.View.Snap.ProjectRoot
+	stop := r.View.Snap.Point.Seq
+	repo := ""
+	if at := graph.FindIndex(root); root != "" && at != "" {
+		repo, _ = baseline.RepoID(at)
+	}
+	g := join.NewGraph(repo, gadRev)
+	g.AddSpec(r.Spec)
+	trust := func() *hook.KnowBindings { b, _ := hook.ReadKnowBindings(st.Root()); return b }
+	if n, _, ok := planIndex(root, trust); ok {
+		g.AddRows(n.Rows)
+	}
+	s := g.Record(run, root, r.View.Snap.SpecVerdicts, cutsOf(run))
+	if l, err := learn.OpenReadOnly(st.Root(), strings.TrimSuffix(baseline.FileName(root), baseline.FileExt)); err == nil {
+		g.AddLessons(l.Lessons(), s.SeqAt)
+	}
+	saw := g.Rules(r.View.Snap.SpecVerdicts, stop)
+	saw = append(saw, g.Gates(r.View.Snap.Gates, stop)...)
+	saw = append(saw, g.Conflicts(conflictsSeen(run, stop), stop)...)
+	lines, _, _ := st.ReadSteer(sessionID)
+	told := g.Told(lines, st.Key(), nil)
+	known := g.Known() // after Gates and Conflicts, which add the rows only they name
+	for i := range known {
+		known[i].Source = strings.Replace(known[i].Source, root+string(filepath.Separator), "", 1)
+	}
+	rep := gad.Judge([]gad.Session{{ID: sessionID, Repo: repo, Rev: gadRev, Known: known, Told: told.Told,
+		Losses: s.Losses, Acts: s.Acts, ActsCut: s.Short, Saw: saw}}, gad.Options{})
+	return &rep
+}
+
+// cutsOf is the compactions the session's own file shows, nil when it cannot
+// be read or its agent marks none. The file is the main agent's: the first a
+// call outside a subagent named.
+func cutsOf(run *store.Run) []trace.Compaction {
+	for _, d := range run.Declarations {
+		if d.AgentID != nil || d.TranscriptPath == "" {
+			continue
+		}
+		for _, r := range readers.All() {
+			if r.Compactions == nil {
+				continue
+			}
+			f, err := regfile.Open(d.TranscriptPath)
+			if err != nil {
+				return nil
+			}
+			cuts, err := r.Compactions(f)
+			_ = f.Close()
+			if err == nil && len(cuts) > 0 {
+				return cuts
+			}
+		}
+		return nil
+	}
+	return nil
+}

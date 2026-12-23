@@ -111,7 +111,11 @@ func attachImpact(st *store.Store, rep *report.Report, sessionID string) {
 	}
 	for i := range rep.Sessions {
 		if rep.Sessions[i].SessionID == sessionID {
-			rep.Sessions[i].Autosteer = autosteerOf(st, sessionID)
+			a, r, ok := autosteerAt(st, sessionID)
+			rep.Sessions[i].Autosteer = a
+			if ok {
+				rep.Sessions[i].GAD = gadOf(st, sessionID, r)
+			}
 		}
 	}
 }
@@ -132,9 +136,16 @@ func attachImpact(st *store.Store, rep *report.Report, sessionID string) {
 // writes, reads as before, now, and says so (report.StopFromOlder). With no
 // checkpoint there is no Stop to name.
 func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
+	a, _, _ := autosteerAt(st, sessionID)
+	return a
+}
+
+// autosteerAt is autosteerOf with the replay its counts were read from, ok
+// false when none read.
+func autosteerAt(st *store.Store, sessionID string) (*report.Autosteer, stopReplay, bool) {
 	r, err := replay(st, sessionID, nil, true, true)
 	if err != nil {
-		return nil
+		return nil, r, false
 	}
 	a := &report.Autosteer{Gates: []report.AutosteerGate{}, Delivered: []report.AutosteerNote{},
 		Findings: []report.AutosteerFinding{}, Checks: []report.AutosteerCheck{}, Unknown: []report.AutosteerUnknown{}}
@@ -144,7 +155,7 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	// says so. A directory that cannot be read counts 0 and says nothing.
 	a.HeldRows, _ = st.HeldNotices(sessionID)
 	if r.Checkpoint == nil {
-		return a
+		return a, r, true
 	}
 	// The Stop's stored record, read before the unrebuilt path below swaps r
 	// for the replay read now: what it does not show verified, and whether
@@ -154,7 +165,7 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	if r.Kept {
 		now, err := replay(st, sessionID, nil, true, false)
 		if err != nil {
-			return nil
+			return nil, r, false
 		}
 		readNow = recap.StateSentence(now.View)
 		if from = stopFrom(r); from == report.StopFromUnrebuilt {
@@ -224,7 +235,7 @@ func autosteerOf(st *store.Store, sessionID string) *report.Autosteer {
 	for _, u := range im.Unknown {
 		a.Unknown = append(a.Unknown, report.AutosteerUnknown{Kind: u.Kind, Seq: u.Seq})
 	}
-	return a
+	return a, r, true
 }
 
 // reposOf is the box's repositories (commit 2b): verify.NotVerifiedOf over

@@ -134,6 +134,7 @@ func writeSession(b *bytes.Buffer, sess Session, cfg textOptions) {
 	}
 	writeTestRuns(b, sess.TestRuns, sess.SessionID)
 	writeAutosteer(b, sess.Autosteer)
+	writeGAD(b, sess.GAD)
 	writeKnowledge(b, sess.Knowledge)
 	writeDestinations(b, sess.Destinations, cfg.ids)
 	writeFamilies(b, sess.Families)

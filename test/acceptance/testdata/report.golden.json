@@ -313,7 +313,53 @@
         "strict_claims_not_green": null,
         "claims_omitted": 0
       },
-      "knowledge": null
+      "knowledge": null,
+      "gad": {
+        "v": 1,
+        "sessions": 1,
+        "observations": 0,
+        "k": 5,
+        "totals": [
+          {
+            "bucket": "defiance",
+            "groups": 0,
+            "findings": 0,
+            "observations": 0
+          },
+          {
+            "bucket": "delivery_gap",
+            "groups": 0,
+            "findings": 0,
+            "observations": 0
+          },
+          {
+            "bucket": "blindspot",
+            "groups": 0,
+            "findings": 0,
+            "observations": 0
+          },
+          {
+            "bucket": "compliance",
+            "groups": 0,
+            "findings": 0,
+            "observations": 0
+          },
+          {
+            "bucket": "unsteered",
+            "groups": 0,
+            "findings": 0,
+            "observations": 0
+          },
+          {
+            "bucket": "undecided",
+            "groups": 0,
+            "findings": 0,
+            "observations": 0
+          }
+        ],
+        "groups": [],
+        "rows": []
+      }
     }
   ]
 }

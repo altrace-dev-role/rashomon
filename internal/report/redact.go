@@ -151,6 +151,7 @@ func Redact(rep *Report, key []byte) *Report {
 		s.Autosteer = redactAutosteer(sess.Autosteer, key)
 		s.Nono = redactNono(sess.Nono, key)
 		s.Knowledge = redactKnowledge(sess.Knowledge, key)
+		s.GAD = redactGAD(sess.GAD, key)
 
 		out.Sessions[i] = s
 	}

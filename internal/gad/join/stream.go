@@ -18,7 +18,14 @@ type Stream struct {
 	Losses []gad.Loss
 	Acts   []gad.Act
 	Asks   []int64
-	times  []stamp
+	// Short is true when Acts is known to be missing some (Graph.Record).
+	Short bool
+	times []stamp
+}
+
+// sortTimes puts the times in order, which SeqAt reads them in.
+func (s *Stream) sortTimes() {
+	slices.SortStableFunc(s.times, func(a, b stamp) int { return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.seq, b.seq)) })
 }
 
 // stamp is an event's time and seq.
@@ -68,7 +75,7 @@ func (g *Graph) Stream(evs []events.Event, root string) (Stream, error) {
 		}
 	}
 	s.Acts = acts.acts
-	slices.SortStableFunc(s.times, func(a, b stamp) int { return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.seq, b.seq)) })
+	s.sortTimes()
 	return s, nil
 }
 

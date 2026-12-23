@@ -28,6 +28,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/nono"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -357,6 +358,12 @@ type Session struct {
 	// session with no checkpoint has nothing to fold. A key added in report
 	// version 2, which a new key does not bump (the rule above).
 	Knowledge *Knowledge `json:"knowledge"`
+
+	// GAD reads what the project knew (G), what the agent was told (A) and what
+	// was seen (D) beside each other, contradictions first: each rule, gate and
+	// conflict as the session's last Stop judged it. Null when the report did
+	// not read it, as for Autosteer. A key added in report version 2.
+	GAD *gad.Report `json:"gad"`
 }
 
 // CurrentReportVersion is ReportVersion's value on every report this binary

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -32,6 +33,7 @@ type lwFixture struct {
 	st  *store.Store
 	cwd string
 	now time.Time
+	log string // the session's file, "" for one that is not there
 }
 
 func newLW(t *testing.T) *lwFixture {
@@ -104,7 +106,7 @@ func (f *lwFixture) landIn(session, id, tool string, pre, post map[string]any) {
 			input = post
 		}
 		b, err := json.Marshal(map[string]any{"session_id": session, "tool_use_id": id, "prompt_id": "p1",
-			"transcript_path": "/tmp/t.jsonl", "permission_mode": "default", "tool_name": tool, "cwd": f.cwd,
+			"transcript_path": cmp.Or(f.log, "/tmp/t.jsonl"), "permission_mode": "default", "tool_name": tool, "cwd": f.cwd,
 			"hook_event_name": event, "tool_input": input, "tool_response": map[string]any{"stdout": ""}})
 		if err != nil {
 			f.t.Fatal(err)

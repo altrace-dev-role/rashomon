@@ -73,6 +73,9 @@ type stopReplay struct {
 	Checkpoint *verify.Checkpoint
 	Spec       *spec.Compiled
 
+	// Run is the session's records the view was read from.
+	Run *store.Run
+
 	// Turn is the window the replay's turn rows were read over:
 	// verify.TurnWindow at the point for the prompt id the replay passed (the
 	// checkpoint's, "" with none), so the verb can name a turn row's family.
@@ -145,7 +148,7 @@ func replay(st *store.Store, sessionID string, platform func(string, []string) v
 		}
 	}
 	in.Conflicts = conflictsSeen(run, pt.Seq)
-	r := stopReplay{Checkpoint: cp, Kept: keep && cp != nil && cp.Stop != nil}
+	r := stopReplay{Checkpoint: cp, Run: run, Kept: keep && cp != nil && cp.Stop != nil}
 	if r.Kept && atStop {
 		// The Stop's own readings, non-nil for a checkpoint that holds the
 		// pins: no file is read.
