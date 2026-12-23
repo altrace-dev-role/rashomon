@@ -26,11 +26,12 @@ func TestLevel_StringAndOrdering(t *testing.T) {
 // Channel list; Claude Code's hook event names), so a renamed constant fails
 // here instead of moving its expected value with it. PostToolUseFailure is an
 // event with no channel of its own: `post` serves it beside PostToolUse
-// (tech 4.2.1). "mcp" is a channel with no hook event: the server's answers.
+// (tech 4.2.1). "mcp" and "agent_hook" are channels with no hook event of the
+// first agent: the server's answers, and those another agent's hook carried.
 func TestChannelsAndEvents(t *testing.T) {
 	wantCh := []Channel{
 		"pre_tool_use", "post_tool_use", "post_tool_batch", "user_prompt_submit",
-		"session_start", "subagent_start", "stop", "post_model_switch", "mcp",
+		"session_start", "subagent_start", "stop", "post_model_switch", "mcp", "agent_hook",
 	}
 	if got := AllChannels(); !slices.Equal(got, wantCh) {
 		t.Errorf("AllChannels() = %q, want %q", got, wantCh)
@@ -44,6 +45,9 @@ func TestChannelsAndEvents(t *testing.T) {
 	}
 	if EventMCPCall != "mcp_call" || slices.Contains(AllEvents(), EventMCPCall) {
 		t.Errorf("EventMCPCall %q: want mcp_call, and no hook event", EventMCPCall)
+	}
+	if EventAgentHook != "agent_hook" || slices.Contains(AllEvents(), EventAgentHook) {
+		t.Errorf("EventAgentHook %q: want agent_hook, and no event a note prints on", EventAgentHook)
 	}
 }
 

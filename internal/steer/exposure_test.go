@@ -22,6 +22,10 @@ func TestNewExposure_IsDeliveredOrWithheldAndHoldsNoText(t *testing.T) {
 	if l.Pattern != ToolImpact || l.Channel != ChannelMCP || l.Event != string(EventMCPCall) || l.ID == "" || l.ID == NewExposure(e).ID {
 		t.Errorf("the line is not one call's own: %+v", l)
 	}
+	e.Pushed = true
+	if l = NewExposure(e); l.Channel != ChannelAgentHook || l.Event != string(EventAgentHook) || l.Kind != "agent_hook" || l.Surface != "agent_hook" || l.Pattern != ToolImpact {
+		t.Errorf("an answer nobody asked for reads as one a tool call got: %+v", l)
+	}
 	e.Withheld, e.Arm = true, ArmOff
 	l = NewExposure(e)
 	if l.State != LineStateSuppressed || l.SuppressedBy == nil || *l.SuppressedBy != SuppressedByArmOff || l.Delivery == nil || *l.Delivery != DeliveryShadow {

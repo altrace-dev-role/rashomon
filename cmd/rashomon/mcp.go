@@ -97,11 +97,13 @@ func mcpDir(args []string) (string, error) {
 }
 
 // mcpServer is one server process: the directory it serves, the run its
-// exposure lines go to, and the client as it last named itself.
+// exposure lines go to, and the client as it last named itself. With pushed it is
+// another agent's hook, whose answers nobody asked for (answerAgent).
 type mcpServer struct {
 	dir, run string
 	client   mcpClient
 	now      func() time.Time
+	pushed   bool
 }
 
 // mcpClient is a client's own name and version, unverified.

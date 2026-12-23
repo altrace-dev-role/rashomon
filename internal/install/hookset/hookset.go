@@ -181,8 +181,8 @@ func (s Set) Missing(doc *settings.Document, spec install.Spec) ([]string, error
 // Remove takes out the entries of one install and returns how many. An event
 // left with none loses its key, so an install and a removal give back the file
 // there was. An entry of ours that someone edited stops it with
-// install.ErrModified.
-func (s Set) Remove(doc *settings.Document, spec install.Spec) (int, error) {
+// install.ErrModified, unless force says to take it as it stands.
+func (s Set) Remove(doc *settings.Document, spec install.Spec, force bool) (int, error) {
 	total := 0
 	for _, event := range s.Events {
 		entries, err := doc.HookEntries(event)
@@ -195,7 +195,7 @@ func (s Set) Remove(doc *settings.Document, spec install.Spec) (int, error) {
 				out = append(out, e)
 				continue
 			}
-			if s.edited(e, event) {
+			if !force && s.edited(e, event) {
 				return total, s.modified(event)
 			}
 		}
@@ -280,12 +280,12 @@ func (s Set) MissingFrom(data []byte, spec install.Spec) ([]string, error) {
 }
 
 // RemoveFrom is data without this install's entries, and how many there were.
-func (s Set) RemoveFrom(data []byte, spec install.Spec) ([]byte, int, error) {
+func (s Set) RemoveFrom(data []byte, spec install.Spec, force bool) ([]byte, int, error) {
 	doc, err := settings.Parse(data)
 	if err != nil {
 		return nil, 0, err
 	}
-	n, err := s.Remove(doc, spec)
+	n, err := s.Remove(doc, spec, force)
 	if err != nil {
 		return nil, 0, err
 	}

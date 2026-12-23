@@ -99,7 +99,7 @@ func TestHookset_ApplyKeepsWhatIsThere(t *testing.T) {
 	if changed, err := set().Apply(again, specA); changed || err != nil {
 		t.Errorf("a second Apply = %v, %v; want no change", changed, err)
 	}
-	if n, err := set().Remove(again, specA); n != 2 || err != nil {
+	if n, err := set().Remove(again, specA, false); n != 2 || err != nil {
 		t.Errorf("Remove = %d, %v; want 2", n, err)
 	}
 	if got := string(again.Bytes()); got != theirs {
@@ -127,7 +127,7 @@ func TestHookset_ApplyRefreshesAndCollapses(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("stop runs %q\nwant       %q", got, want)
 	}
-	if n, err := s.Remove(doc, specA); n != 2 || err != nil {
+	if n, err := s.Remove(doc, specA, false); n != 2 || err != nil {
 		t.Errorf("Remove = %d, %v; want our two events and not the other install's", n, err)
 	}
 	if left, _ := doc.HookEntries("stop"); len(left) != 1 || s.Owner(left[0], "stop") != idB {
@@ -147,7 +147,7 @@ func TestHookset_AnEditedEntryIsRefused(t *testing.T) {
 	if _, err := s.Apply(doc, specA); !errors.As(err, &mod) || mod.Event != "start" {
 		t.Errorf("Apply over an edited entry = %v, want ErrModified naming start", err)
 	}
-	if _, err := s.Remove(doc, specA); !errors.As(err, &mod) {
+	if _, err := s.Remove(doc, specA, false); !errors.As(err, &mod) {
 		t.Errorf("Remove of an edited entry = %v, want ErrModified", err)
 	}
 	if string(doc.Bytes()) != before {
@@ -160,6 +160,9 @@ func TestHookset_AnEditedEntryIsRefused(t *testing.T) {
 	fresh := parse(t, "{}")
 	if _, err := s.Apply(fresh, specA); err != nil {
 		t.Fatal(err)
+	}
+	if n, err := s.Remove(doc, specA, true); n != 1 || err != nil || strings.Contains(string(doc.Bytes()), specA.InstallID) {
+		t.Errorf("a forced Remove of an edited entry = %d, %v: %s", n, err, doc.Bytes())
 	}
 	if missing, err := s.Missing(fresh, specA); len(missing) != 0 || err != nil {
 		t.Errorf("Missing after an install = %q, %v; want none", missing, err)

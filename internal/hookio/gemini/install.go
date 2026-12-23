@@ -3,7 +3,6 @@ package gemini
 import (
 	"encoding/json"
 	"path/filepath"
-	"slices"
 
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/install/hookset"
@@ -23,36 +22,21 @@ type command struct {
 	Timeout int    `json:"timeout"`
 }
 
-type group struct {
-	Matcher string    `json:"matcher"`
-	Hooks   []command `json:"hooks"`
-}
-
 func entries() hookset.Set {
-	return hookset.Set{Agent: Name, Events: Events(), Entry: entry, Commands: commands}
+	return hookset.Set{Agent: Name, Events: Installed(), Entry: entry, Commands: commands}
 }
 
 func entry(event, line string) (json.RawMessage, error) {
 	c := command{Type: "command", Command: line, Timeout: install.TimeoutFor(event)}
-	if event == "PreToolUse" || event == "PostToolUse" {
-		return json.MarshalIndent(group{Matcher: install.Matcher, Hooks: []command{c}}, "      ", "  ")
-	}
 	return json.MarshalIndent(c, "      ", "  ")
 }
 
 func commands(raw json.RawMessage) []string {
-	var e struct {
-		command
-		Hooks []command `json:"hooks"`
-	}
+	var e command
 	if json.Unmarshal(raw, &e) != nil {
 		return nil
 	}
-	out := []string{e.Command}
-	for _, h := range e.Hooks {
-		out = append(out, h.Command)
-	}
-	return out
+	return []string{e.Command}
 }
 
 // ours is our key's object as the hooks of a document of its own.
@@ -117,20 +101,21 @@ func Missing(data []byte, spec install.Spec) ([]string, error) {
 			return nil, err
 		}
 		if found && string(on) == "false" {
-			return slices.Clone(Events()), nil
+			return Installed(), nil
 		}
 	}
 	return entries().MissingFrom(doc, spec)
 }
 
 // Remove is data without this install's entries, and how many there were. Our key
-// goes with the last of them.
-func Remove(data []byte, spec install.Spec) ([]byte, int, error) {
+// goes with the last of them. One the person edited is refused, or goes too with
+// force.
+func Remove(data []byte, spec install.Spec, force bool) ([]byte, int, error) {
 	doc, ok, err := ours(data)
 	if err != nil || !ok {
 		return data, 0, err
 	}
-	doc, n, err := entries().RemoveFrom(doc, spec)
+	doc, n, err := entries().RemoveFrom(doc, spec, force)
 	if err != nil || n == 0 {
 		return data, 0, err
 	}

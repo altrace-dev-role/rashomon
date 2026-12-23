@@ -121,6 +121,7 @@ func cmdStatus(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	statusAgents(stdout, installID)
 	// Named here so a user sees it without running report, and in the SAME
 	// words report uses (duplicate_declarations): a settings install and an
 	// enabled plugin can share one machine during the migration window Part 1's

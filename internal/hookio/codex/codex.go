@@ -18,10 +18,17 @@ import (
 // Name is the agent's name, in the installed command and on its events.
 const Name = "codex"
 
-// Events are the hooks installed, in install order.
+// Events are the hooks this adapter reads.
 func Events() []string {
 	return []string{"SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
 		"PreCompact", "PostCompact", "SubagentStart", "SubagentStop", "Stop"}
+}
+
+// Installed are the hooks an install writes, in order: those whose reply can
+// carry what this program has to say. Codex asks the person to approve each hook,
+// and a hook with nothing to answer would start a process at every call for it.
+func Installed() []string {
+	return []string{"SessionStart", "SubagentStart", "UserPromptSubmit", "PostToolUse"}
 }
 
 // EventKind maps a hook event and, for SessionStart, its source to the canonical

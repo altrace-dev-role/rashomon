@@ -115,11 +115,11 @@ type env struct {
 	// storeFailf, when set, takes the end-of-test check's reports in place
 	// of the test's Errorf, so the check's own test can feed it a break.
 	storeFailf func(format string, args ...any)
-	// fakeHome, when set, is the HOME (and on Windows the USERPROFILE) every
-	// invocation sees. Most tests leave it empty: they name the store and
-	// the configuration directory outright and nothing they run reads HOME.
-	// purge does, to refuse a root that is HOME or encloses it, so its tests
-	// set this and never let the binary see the real one.
+	// fakeHome is the HOME (and on Windows the USERPROFILE) every invocation
+	// sees, a directory of the test's own. It is never the real one: watch,
+	// detach and purge write the hook files of the other agents, which are
+	// found from HOME alone, and a test that ran them there would edit the
+	// files of the person who runs the suite.
 	fakeHome string
 }
 
@@ -128,7 +128,7 @@ type env struct {
 // so it runs before they are removed.
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, home: t.TempDir(), configDir: t.TempDir(), cwd: t.TempDir()}
+	e := &env{t: t, home: t.TempDir(), configDir: t.TempDir(), cwd: t.TempDir(), fakeHome: t.TempDir()}
 	t.Cleanup(e.checkStore)
 	return e
 }
@@ -187,9 +187,10 @@ func (e *env) environ(extra ...string) []string {
 		// base, which wins (os/exec: "the last value ... is used").
 		"CLAUDE_CODE_ENTRYPOINT=cli",
 	)
-	if e.fakeHome != "" {
-		base = append(base, "HOME="+e.fakeHome, "USERPROFILE="+e.fakeHome)
+	if e.fakeHome == "" {
+		e.t.Fatal("an environment with no home of its own would run in the real one")
 	}
+	base = append(base, "HOME="+e.fakeHome, "USERPROFILE="+e.fakeHome, "CODEX_HOME=")
 	return append(base, extra...)
 }
 

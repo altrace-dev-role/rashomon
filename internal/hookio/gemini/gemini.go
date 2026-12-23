@@ -24,10 +24,14 @@ import (
 // Name is the agent's name, in the installed command and on its events.
 const Name = "gemini"
 
-// Events are the hooks installed, in install order.
+// Events are the hooks this adapter reads.
 func Events() []string {
 	return []string{"SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"}
 }
+
+// Installed are the hooks an install writes, in order: those whose reply can
+// carry what this program has to say.
+func Installed() []string { return []string{"SessionStart", "PreInvocation"} }
 
 // native is the part of a hook payload the adapter reads.
 type native struct {

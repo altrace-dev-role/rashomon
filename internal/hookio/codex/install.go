@@ -19,21 +19,15 @@ type group struct {
 	Hooks   []command `json:"hooks"`
 }
 
-// sessionEndTimeout is the most seconds Codex gives a SessionEnd hook.
-const sessionEndTimeout = 3
-
 func entries() hookset.Set {
-	return hookset.Set{Agent: Name, Events: Events(), Entry: entry, Commands: commands}
+	return hookset.Set{Agent: Name, Events: Installed(), Entry: entry, Commands: commands}
 }
 
 func entry(event, line string) (json.RawMessage, error) {
 	g := group{Hooks: []command{{Type: "command", Command: line, Timeout: install.TimeoutFor(event)}}}
-	switch event {
-	case "SessionEnd":
-		g.Hooks[0].Timeout = sessionEndTimeout
-	case "PreToolUse", "PostToolUse":
-		all := install.Matcher
-		g.Matcher = &all
+	if event == "PostToolUse" {
+		patch := "apply_patch" // the one tool whose hook names the files it changed
+		g.Matcher = &patch
 	}
 	return json.MarshalIndent(g, "      ", "  ")
 }
@@ -69,9 +63,10 @@ func Missing(data []byte, spec install.Spec) ([]string, error) {
 	return entries().MissingFrom(data, spec)
 }
 
-// Remove is data without this install's entries, and how many there were.
-func Remove(data []byte, spec install.Spec) ([]byte, int, error) {
-	return entries().RemoveFrom(data, spec)
+// Remove is data without this install's entries, and how many there were. One the
+// person edited is refused, or goes too with force.
+func Remove(data []byte, spec install.Spec, force bool) ([]byte, int, error) {
+	return entries().RemoveFrom(data, spec, force)
 }
 
 // UserPath is the hook file of every session of the person whose home directory

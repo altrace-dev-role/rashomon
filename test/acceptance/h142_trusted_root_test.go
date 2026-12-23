@@ -89,7 +89,10 @@ func returnsTrustedRoot(r *ast.FieldList) bool {
 // on nothing but what the agent could read with the verbs in a shell: a
 // session that forged a binding would add its own rule ids to its own
 // answer, or hide a rule from itself alone. No verdict, note or report reads
-// that trust from the server. rashomon wrap reads it before the command it
+// that trust from the server. The hooks of an agent that is not recorded
+// (rashomon hook --agent) are answered by the same function, and the same
+// argument holds: such a session has no run to look in, and what it forged
+// would change its own answers alone. rashomon wrap reads it before the command it
 // observes is started, so no write by that run can have happened, and keeps
 // the rules it read then for the verdict; its commit check is of no session,
 // and says that what the person trusts is read from a store that a program run

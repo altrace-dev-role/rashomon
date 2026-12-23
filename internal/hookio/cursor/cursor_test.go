@@ -219,10 +219,10 @@ func config(t *testing.T) file {
 // requires and one entry per event, none of which blocks an act when it fails.
 func TestCursorHook_ConfigIsWhatCursorReads(t *testing.T) {
 	f := config(t)
-	if f.Version != 1 || len(f.Hooks) != len(Events()) || len(Events()) == 0 {
-		t.Fatalf("version %d, %d events; want 1 and %d", f.Version, len(f.Hooks), len(Events()))
+	if f.Version != 1 || len(f.Hooks) != len(Installed()) || len(Installed()) == 0 {
+		t.Fatalf("version %d, %d events; want 1 and %d", f.Version, len(f.Hooks), len(Installed()))
 	}
-	for _, e := range Events() {
+	for _, e := range Installed() {
 		h := f.Hooks[e]
 		if len(h) != 1 {
 			t.Errorf("%s: %+v, want one entry", e, h)
@@ -237,30 +237,25 @@ func TestCursorHook_ConfigIsWhatCursorReads(t *testing.T) {
 	}
 }
 
-// TestCursorHook_EachActIsReportedOnce: Cursor runs a hook of the tool's own kind
-// and a generic one for the same call. The matchers installed leave one hook to
-// declare each act and at most one to land it, and every act that changes a file
-// or runs a command has both.
-func TestCursorHook_EachActIsReportedOnce(t *testing.T) {
+// TestCursorHook_OnlyAnEditIsAnswered: Cursor runs the hook after every tool, and
+// the one installed is for the tools that change a file, each of which it reads
+// as an edit; every event installed can carry a note.
+func TestCursorHook_OnlyAnEditIsAnswered(t *testing.T) {
 	f := config(t)
-	own := map[string][2]string{ // the hooks of a tool's own kind: before, after
-		"Shell": {"beforeShellExecution"}, "Read": {"beforeReadFile"}, "MCP:Write": {"beforeMCPExecution"},
-		"Write": {"", "afterFileEdit"}, "StrReplace": {"", "afterFileEdit"}, "Delete": {}, "Task": {},
+	for _, e := range Installed() {
+		if out, err := Render(e, payload.Reply{Context: "note"}); err != nil || len(out) == 0 {
+			t.Errorf("%s is installed and can say nothing: %v", e, err)
+		}
 	}
-	for tool, special := range own {
-		for side, generic := range []string{"preToolUse", "postToolUse"} {
-			n := 0
-			if special[side] != "" && len(f.Hooks[special[side]]) == 1 {
-				n++
-			}
-			for _, h := range f.Hooks[generic] {
-				if h.Matcher == "" || h.Matcher == "*" || regexp.MustCompile(h.Matcher).MatchString(tool) {
-					n++
-				}
-			}
-			if want := 1; n != want && !(tool == "Read" && side == 1 && n == 0) {
-				t.Errorf("%s: %d hooks report side %d of a call, want %d", tool, n, side, want)
-			}
+	h := f.Hooks["postToolUse"]
+	if len(h) != 1 {
+		t.Fatalf("postToolUse: %+v, want one entry", h)
+	}
+	takes := regexp.MustCompile(h[0].Matcher)
+	for tool, want := range map[string]bool{"Write": true, "StrReplace": true, "EditNotebook": true, "Delete": true,
+		"Shell": false, "Read": false, "Task": false, "MCP:Write": false} {
+		if got := takes.MatchString(tool); got != want {
+			t.Errorf("%s runs the hook: %v, want %v", tool, got, want)
 		}
 	}
 }
@@ -281,16 +276,16 @@ func TestCursorHook_InstallKeepsTheirHooks(t *testing.T) {
 	if missing, err := Missing(out, spec); len(missing) != 0 || err != nil {
 		t.Errorf("Missing after an install = %q, %v", missing, err)
 	}
-	if missing, err := Missing([]byte(theirs), spec); len(missing) != len(Events()) || len(missing) == 0 || err != nil {
+	if missing, err := Missing([]byte(theirs), spec); len(missing) != len(Installed()) || len(missing) == 0 || err != nil {
 		t.Errorf("Missing before one = %q, %v; want every event", missing, err)
 	}
-	if back, n, err := Remove(out, spec); string(back) != theirs || n != len(Events()) || err != nil {
+	if back, n, err := Remove(out, spec, false); string(back) != theirs || n != len(Installed()) || err != nil {
 		t.Errorf("Remove = %d, %v\n%s\nwant the file as it was", n, err, back)
 	}
 	const bare = "{\n  \"hooks\": {}\n}\n"
 	out, _, err = Apply([]byte(bare), spec)
 	var f file
-	if err != nil || json.Unmarshal(out, &f) != nil || f.Version != 1 || len(f.Hooks) != len(Events()) {
+	if err != nil || json.Unmarshal(out, &f) != nil || f.Version != 1 || len(f.Hooks) != len(Installed()) {
 		t.Errorf("Apply to a file with no version = %v\n%s", err, out)
 	}
 	if _, _, err := Apply([]byte(`{"version":2,"hooks":{}}`), spec); !errors.Is(err, ErrVersion) || ErrVersion == nil {

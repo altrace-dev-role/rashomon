@@ -1,6 +1,7 @@
 package join
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -195,6 +196,10 @@ func TestTold_AToolsAnswerHasNoSeqOfItsOwn(t *testing.T) {
 	got := ruled().Told([][]byte{l}, nil, nil).Told
 	if len(got) != 1 || !got[0].Unordered || got[0].State != gad.Delivered || got[0].Channel != "mcp" {
 		t.Errorf("with no clock: %+v, want one delivered line with no place", got)
+	}
+	pushed := bytes.ReplaceAll(l, []byte(`"channel":"mcp"`), []byte(`"channel":"agent_hook"`))
+	if got := ruled().Told([][]byte{pushed}, nil, nil).Told; len(got) != 1 || !got[0].Unordered || got[0].Channel != "agent_hook" {
+		t.Errorf("another agent's hook, with no clock: %+v, want one line with no place", got)
 	}
 	got = ruled().Told([][]byte{l}, nil, func(ms int64) int64 { return ms / 100 }).Told
 	if len(got) != 1 || got[0].Unordered || got[0].Seq != 17 {

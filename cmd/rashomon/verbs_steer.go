@@ -37,7 +37,9 @@ const steerUsage = `  rashomon steer [off|on] [--user|--project]
                                session, event, pattern, level, state, reason,
                                delivery; never a note's text. An answer the
                                agent asked ` + "`rashomon mcp`" + ` for is listed too,
-                               as event mcp_call and the tool's name
+                               as event mcp_call and the tool's name, and one
+                               another agent's hook was given (watch --agent)
+                               as agent_hook
 
 `
 
@@ -292,13 +294,13 @@ func vocab[T ~string](all []T) []string {
 }
 
 // rowOf is a decoded line as the verbs show it. A line's null reason and
-// delivery read as "-". An MCP server's exposure line has its own event and
-// a tool where a note's line has a pattern.
+// delivery read as "-". An exposure line, of the MCP server or of another
+// agent's hook, has its own event and a tool where a note's line has a pattern.
 func rowOf(l steer.Line) steerRow {
 	r := steerRow{AtUnixMS: l.AtUnixMS, Session: safeText(l.SessionID), SuppressedBy: "-", Delivery: "-"}
 	r.Event, r.Pattern = closed(l.Event, vocab(steer.AllEvents())), "?"
 	switch {
-	case l.Event == string(steer.EventMCPCall):
+	case l.Event == string(steer.EventMCPCall), l.Event == string(steer.EventAgentHook):
 		r.Event, r.Pattern = l.Event, closed(l.Pattern, steer.ExposureTools())
 	case pattern.Valid(pattern.ID(l.Pattern)):
 		r.Pattern = l.Pattern

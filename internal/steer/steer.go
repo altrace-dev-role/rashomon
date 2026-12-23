@@ -80,15 +80,19 @@ const (
 	// ChannelMCP is no hook phase: the answer to a tool the agent called on
 	// `rashomon mcp` (NewExposure). No Finding is produced for it.
 	ChannelMCP Channel = "mcp"
+	// ChannelAgentHook is an answer of the same tools given unasked, in the
+	// reply to a hook of an agent whose sessions are not recorded here
+	// (`rashomon hook --agent`, NewExposure). No Finding is produced for it.
+	ChannelAgentHook Channel = "agent_hook"
 )
 
-// AllChannels returns the nine channels: the eight hook phases in the order
-// tech 4.2.3 lists them, then the MCP server's.
+// AllChannels returns the ten channels: the eight hook phases in the order
+// tech 4.2.3 lists them, then the two an exposure line has.
 func AllChannels() []Channel {
 	return []Channel{
 		ChannelPreToolUse, ChannelPostToolUse, ChannelPostToolBatch,
 		ChannelUserPromptSubmit, ChannelSessionStart, ChannelSubagentStart,
-		ChannelStop, ChannelPostModelSwitch, ChannelMCP,
+		ChannelStop, ChannelPostModelSwitch, ChannelMCP, ChannelAgentHook,
 	}
 }
 
@@ -117,6 +121,11 @@ const (
 // answered. It is no hook event, so AllEvents, the events Output.Marshal may
 // print on, does not list it.
 const EventMCPCall Event = "mcp_call"
+
+// EventAgentHook is the event of an exposure line on ChannelAgentHook: another
+// agent's hook was answered with what a tool would have said. AllEvents leaves
+// it out for the reason it leaves out EventMCPCall.
+const EventAgentHook Event = "agent_hook"
 
 // AllEvents returns the nine events: AllChannels' order, with
 // PostToolUseFailure after PostToolUse. The two lists do not zip.
