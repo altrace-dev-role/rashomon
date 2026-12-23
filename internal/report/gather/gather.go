@@ -227,7 +227,7 @@ func runNames(st *store.Store, sessionID string, byDir map[string][]store.Gap) (
 	}
 	var evicted []string
 	for dir := range byDir {
-		if !seen[dir] {
+		if !seen[dir] && !store.IsServerRun(dir) { // no session, evicted or not (store.Runs)
 			evicted = append(evicted, dir)
 		}
 	}

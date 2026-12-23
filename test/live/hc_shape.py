@@ -16,6 +16,7 @@ canary in what it writes.
     hooks STREAM            the hook_response events of a stream-json run
     hc1 .. hc6, fm11 .. fm13   one check's summary; see each function
     ptru1 STREAM TRANSCRIPT EVENT CTX SM FIRED   p-tru-1.sh's verdict on one event
+    ptru1stop STREAM TRANSCRIPT ARM CTX SM FIRED SEEN   its verdict on one arm of Stop
 
 Run it with python3 -I, as the script does: it reads nothing from the
 environment but the two variables named below, and imports nothing local.
@@ -117,6 +118,7 @@ def record(log, tag):
             "case": case_of(ti.get("command")) if isinstance(ti, dict) else None,
             "error": error_shape(p.get("error"), os.environ.get("HC_MARKER", "")),
             "is_interrupt": p["is_interrupt"] if isinstance(p.get("is_interrupt"), bool) else None,
+            "stop_hook_active": p["stop_hook_active"] if isinstance(p.get("stop_hook_active"), bool) else None,
         })
     except Exception as e:  # noqa: BLE001 -- a hook that raises is a hook that failed out loud
         rec.update({"event": "record-failed", "error_class": type(e).__name__})
@@ -539,9 +541,98 @@ def ptru1(stream, transcript, event, ctx, sm, fired):
     return 0 if ok else 1
 
 
+STOP_ARMS = ("continue", "tool", "control")
+PARTS = {"system", "user", "assistant"}
+
+
+def carriers(recs, token):
+    """The top-level types, each from a closed list, of the records that carry
+    token. A hook's own events on a stream (subtype hook_response and the like)
+    are left out: they hold what the hook printed, whoever was given it."""
+    return {closed(r.get("type"), PARTS) for r in recs or []
+            if not str(r.get("subtype")).startswith("hook_") and token in json.dumps(r)}
+
+
+def ptru1stop(stream, transcript, arm, ctx, sm, fired, seen):
+    """P-TRU-1 on Stop (test/live/p-tru-1.sh), one arm in a session of its own.
+    The hook printed on the session's first Stop only: ctx as additionalContext
+    with sm as systemMessage (continue, tool), or sm alone (control). continue
+    and tool pass when ctx is in a hook_additional_context attachment for Stop
+    in the transcript, sm is in a system/informational event on the stream, and
+    exactly two Stops fired: the turn went on once and ended at a Stop that
+    printed nothing. tool is inconclusive when no command ran between the two.
+    control passes when exactly one Stop fired. What the second Stop's payload
+    read is printed and is outside the verdict, and so is where else ctx shows.
+    A hook_success attachment keeps the hook's output whoever was given it, so
+    it is no other attachment here; it says the transcript held what the hook
+    printed. 0 pass, 1 fail, 3 when the run says nothing of the channel."""
+    events = jsonl(stream) or []
+    hook_ran = os.path.exists(fired)
+    print("  the hook ran: " + yn(hook_ran))
+    calls = [r for r in jsonl(seen) or [] if r.get("event") in ("Stop", "PostToolUse")]
+    at = [i for i, r in enumerate(calls) if r["event"] == "Stop"]
+    if arm not in STOP_ARMS or not hook_ran or not at:
+        print("  verdict: inconclusive: no login, or the model did not run the command")
+        return 3
+    hooks(stream)
+    stops = [calls[i] for i in at]
+    first, second = stops[0], stops[1] if len(stops) > 1 else None
+    print("  Stops: a second fired: %s; a third: %s" % (yn(second is not None), yn(len(stops) > 2)))
+    keys = first.get("keys") or []
+    print("  the first Stop's payload has prompt_id: %s; background_tasks: %s" % (yn("prompt_id" in keys), yn("background_tasks" in keys)))
+    info = [e.get("content") for e in events if e.get("type") == "system" and e.get("subtype") == "informational"]
+    shown = sm in " ".join(c for c in info if isinstance(c, str))
+    print("  stream system/informational events: %d; systemMessage in one: %s" % (len(info), yn(shown)))
+    if arm == "control":
+        once = len(stops) == 1
+        print("  verdict: " + ("pass" if once else "fail"))
+        return 0 if once else 1
+    between = second is not None and at[1] - at[0] > 1
+    active = same = "unknown"
+    if second is not None:
+        active = yn(second.get("stop_hook_active") is True)
+        if first.get("prompt") is not None and second.get("prompt") is not None:
+            same = yn(first["prompt"] == second["prompt"])
+    print("  a command ran between the first Stop and the second: " + (yn(between) if second is not None else "unknown"))
+    print("  stop_hook_active true in the first Stop's payload: %s; in the second's: %s" % (
+        yn(first.get("stop_hook_active") is True), active))
+    print("  the second Stop under the first's prompt id: " + same)
+    recs = jsonl(transcript)
+    given = echoed = other = noted = False
+    for r in recs or []:
+        a = r.get("attachment")
+        if not isinstance(a, dict):
+            continue
+        blob = json.dumps(a)
+        if a.get("type") == "hook_system_message" and a.get("hookEvent") == "Stop" and sm in blob:
+            noted = True
+        if ctx in blob:
+            if a.get("type") == "hook_additional_context" and a.get("hookEvent") == "Stop":
+                given = True
+            elif a.get("type") == "hook_success":
+                echoed = True
+            else:
+                other = True
+    print("  transcript %s; additionalContext in a hook_additional_context attachment for Stop: %s; in another attachment: %s" % (
+        "found" if recs is not None else "not found", yn(given), yn(other)))
+    in_t, in_s = carriers(recs, ctx), carriers(events, ctx)
+    print("  outside the verdict: additionalContext in the transcript's user records %s, assistant records %s; on the "
+          "stream in a system event %s, a user event %s, an assistant event %s" % (
+              yn("user" in in_t), yn("assistant" in in_t), yn("system" in in_s), yn("user" in in_s), yn("assistant" in in_s)))
+    print("  outside the verdict: the hook's output record (hook_success) holds additionalContext: %s; systemMessage in a "
+          "hook_system_message attachment for Stop: %s" % (yn(echoed), yn(noted)))
+    went_on_once = len(stops) == 2
+    passed = given and shown and went_on_once
+    if passed and arm == "tool" and not between:
+        print("  verdict: inconclusive: no login, or the model did not run the command")
+        return 3
+    print("  verdict: " + ("pass" if passed else "fail"))
+    return 0 if passed else 1
+
+
 COMMANDS = {"record": (record, 2), "hooks": (hooks, 1), "hc1": (hc1, 6), "hc2": (hc2, 1), "hc3": (hc3, 1),
             "hc5": (hc5, 4), "hc6": (hc6, 7), "fm11": (fm11, 3), "fm12": (fm12, 1), "fm13": (fm13, 1),
-            "ptru1": (ptru1, 6)}
+            "ptru1": (ptru1, 6), "ptru1stop": (ptru1stop, 7)}
 
 
 def main(argv):

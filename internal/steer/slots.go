@@ -99,6 +99,12 @@ func slotsFrom(slots []render.Slot) (map[string]json.RawMessage, error) {
 			err = putJSON(put, s.Name, string(v))
 		case slot.Revision:
 			err = putJSON(put, s.Name, string(v))
+		case slot.Self:
+			if v.ByPath() {
+				err = fmt.Errorf("%w: %q holds the binary's path", errSlot, s.Name)
+			} else {
+				err = putJSON(put, s.Name, string(v))
+			}
 		case slot.GraphLine:
 			err = putJSON(put, s.Name, graphLineForm(v))
 		default:

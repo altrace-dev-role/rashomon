@@ -13,8 +13,8 @@ import "testing"
 // program no row names.
 func TestMO1_NoTestExitNamesTheRowsThatExitOnTheirOwn(t *testing.T) {
 	want := map[string]int{
-		"pytest": 5, "unittest": 5,
-		"go": 0, "cargo": 0, "jest": 0, "vitest": 0, "node": 0, "mvn": 0, "gradle": 0,
+		"pytest": 5, "unittest": 5, "pest": 1,
+		"go": 0, "cargo": 0, "jest": 0, "vitest": 0, "node": 0, "mvn": 0, "gradle": 0, "ctest": 0, "swift": 0,
 		"make": 0, "npm": 0, "yarn": 0, "pnpm": 0, "tox": 0, "nox": 0,
 	}
 	for _, row := range tables() {

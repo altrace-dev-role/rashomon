@@ -66,9 +66,20 @@ type Context struct {
 	// Attendance is who is at the keyboard (tech 4.2.8); "" reads as
 	// attended, the spec's default.
 	Attendance Attendance
-	// StopHookActive is the Stop payload's stop_hook_active: false until
-	// the payload reader carries it.
+	// Headless is the person's opt-in to notes in a session nobody watches
+	// (store.Config.SteerHeadless or hook.EnvSteerHeadless): an unattended
+	// call's note is then sent, though its mirror has no reader (ED-9). The
+	// line still says unattended. It lifts no other clamp and opens no
+	// channel, which is Client's to say.
+	Headless bool
+	// StopHookActive is the Stop payload's stop_hook_active: a Stop hook
+	// already continued this turn.
 	StopHookActive bool
+	// ContinueAtStop is the caller asking that a stop finding whose form is
+	// stop_continue continue the turn at a Stop. False, the zero value, keeps
+	// every stop a note, so only a call that sets it can continue a turn; it
+	// lifts no other clamp, StopHookActive's least of all.
+	ContinueAtStop bool
 	// Holdout is the session's draw into the field holdout (card 2.5, D109),
 	// made by the hook under the store's key: the call's note goes to neither
 	// side, and the session's first prints the holdout notice. The router

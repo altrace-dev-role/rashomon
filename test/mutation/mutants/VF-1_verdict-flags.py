@@ -120,3 +120,6 @@ m("VF-1 an index family is owned by 28's words alone", R,
   "(g.words[runner] || g.written[runner])", "g.words[runner]", "TestVF2b_")
 m("VF-1 an npm line that runs no test is a run", V,
   "\t\"npm\":     scriptNotARun,\n", "", "TestTestClassRefusesWhatDoesNotRunTests|TestVF5_")
+m("VF-1 swift's skip-build changes no verdict", S,
+  '"--very-verbose", "--vv", ',
+  '"--very-verbose", "--vv", "--skip-build", ', "TestVF1b_")

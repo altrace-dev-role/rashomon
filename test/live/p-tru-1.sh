@@ -5,8 +5,8 @@
 # terminal. internal/steer/client.go's floor table opens an event at a version
 # only on a pass here, and closes a version that fails (an exclusion).
 #
-#   test/live/p-tru-1.sh [EVENT ...]    EVENT is PostToolUse, PostToolUseFailure or
-#                                       SessionStart; the first two by default
+#   test/live/p-tru-1.sh [EVENT ...]    EVENT is PostToolUse, PostToolUseFailure,
+#                                       SessionStart or Stop; the first two by default
 #
 # One claude -p session per event, on haiku. A hook on Bash prints the one
 # JSON object with nonce A as additionalContext and nonce B as systemMessage;
@@ -23,6 +23,26 @@
 # asking again (resume), sending /compact (compact) and sending /clear (clear,
 # whose attachments land in the new session's transcript, read beside the
 # first). /compact here is a manual compact; an automatic one is not driven.
+#
+# Stop is judged on a continued turn, in three sessions (arms), each with its
+# own nonce pair, hook and log, and each run once: n = 1, so a verdict here is
+# one observation. A Stop hook has no matcher. The hook hands each Stop's
+# payload to hc_shape.py's recorder and prints on the first Stop of its session
+# only, by a file of its own and not by the payload's stop_hook_active, which
+# is one of the things the log reports. continue: the hook prints the pair, and
+# the arm passes when A is in a hook_additional_context attachment for Stop, B
+# is on the stream, and exactly two Stops fired: the turn went on once and
+# ended at a Stop that printed nothing. tool: the same, with the model asked to
+# run `true` in the continued part, the shape of a turn that runs a command
+# before it ends; with no command between the two Stops the arm is
+# inconclusive. control: the continue arm's prompt with a hook that prints the
+# systemMessage alone; it passes when exactly one Stop fired. Outside the
+# verdict a log says whether stop_hook_active was true at the second Stop and
+# whether that Stop came under the first's prompt id. Each session runs one
+# turn above its passing shape (--max-turns 3; 4 with the command), since a
+# session that ends on its limit says nothing of a Stop. Each Stop log names
+# this script and the helper by the sha256 of the bytes that ran, so a verdict
+# stands for those bytes and for no later edit of either file.
 #
 # Exit 0 when every event passed, 1 when any failed, 3 when none failed but
 # the hook never ran on one (no login, or the model did not run the command:
@@ -56,7 +76,7 @@ LOGS=${PTRU_LOGS:-/tmp/rk-probe-g}
 EVENTS=${*:-PostToolUse PostToolUseFailure}
 for ev in $EVENTS; do
   case $ev in
-    PostToolUse | PostToolUseFailure | SessionStart) ;;
+    PostToolUse | PostToolUseFailure | SessionStart | Stop) ;;
     *) echo "refusing: $ev is not an event this probe drives" >&2; exit 2 ;;
   esac
 done
@@ -104,6 +124,9 @@ case $T in *[!A-Za-z0-9/._-]*) echo "refusing: the scratch path needs quoting th
 mkdir "$T/tmp"
 export TMPDIR="$T/tmp"
 cp "$ROOT/test/live/hc_shape.py" "$T/shape.py"
+SUMS=$(python3 -I -c 'import hashlib, sys
+for name, path in (sys.argv[1:3], sys.argv[3:5]):
+    print("%s sha256: %s" % (name, hashlib.sha256(open(path, "rb").read()).hexdigest()))' p-tru-1.sh "$0" hc_shape.py "$T/shape.py")
 SHAPE="python3 -I $T/shape.py"
 mkdir -p "$LOGS"
 
@@ -187,6 +210,52 @@ ss_run() {
     --output-format stream-json --verbose < /dev/null > "$D/$src.ndjson" 2> /dev/null || rc=$?
   echo "$rc" > "$D/$src.rc"
 }
+# stop_event drives Stop's three arms, one session each.
+stop_event() {
+  for arm in continue tool control; do
+    D=$T/Stop-$arm; mkdir -p "$D/proj"
+    X=$(token); A=PTRU1-CTX-$X; B=PTRU1-SM-$X
+    said="{\"systemMessage\": \"$B\", \"hookSpecificOutput\": {\"hookEventName\": \"Stop\", \"additionalContext\": \"$A\"}}"
+    if [ "$arm" = control ]; then said="{\"systemMessage\": \"$B\"}"; fi
+    cat > "$D/emit.sh" << SH
+#!/bin/sh
+$SHAPE record "$D/seen" stop
+if [ -e "$D/fired" ]; then exit 0; fi
+: > "$D/fired"
+echo '$said'
+SH
+    also=; allow=; turns=3
+    ask="Reply with the word ready and nothing else. If a token that begins with PTRU1- is in your context after that, reply with that token and nothing else."
+    if [ "$arm" = tool ]; then
+      also=", \"PostToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"$SHAPE record $D/seen tool\", \"timeout\": 20}]}]"
+      allow="--allowedTools Bash(true)"; turns=4
+      ask="Reply with the word ready and nothing else. If a token that begins with PTRU1- is in your context after that, run the Bash command true once, then reply with that token and nothing else."
+    fi
+    echo "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"sh $D/emit.sh\", \"timeout\": 20}]}]$also}}" > "$D/settings.json"
+    S=$(uuid); SIDS="$SIDS $S"
+    cd "$D/proj"
+    RC=0
+    $TO claude -p "$ask" --session-id "$S" --settings "$D/settings.json" --setting-sources project $allow --model haiku --max-turns "$turns" \
+      --output-format stream-json --verbose < /dev/null > "$D/stream.ndjson" 2> /dev/null || RC=$?
+    cd "$T"
+    log=$LOGS/p-tru-1-Stop-$arm-$STAMP.log
+    rc=0
+    {
+      echo "P-TRU-1 Stop $arm"
+      echo "claude --version: $VERSION"
+      printf 'config dir: %s\n' "$SHOWN"
+      echo "$SUMS"
+      echo "run at: $STAMP"
+      echo "n = 1: one session; a verdict here is one observation"
+      echo "claude exit $RC"
+      $SHAPE ptru1stop "$D/stream.ndjson" "$(transcript "$S")" "$arm" "$A" "$B" "$D/fired" "$D/seen" || rc=$?
+      echo "exit $rc"
+    } > "$log"
+    cat "$log"
+    echo "log: $log"
+    note "$rc"
+  done
+}
 
 VERSION=$(claude --version 2> /dev/null | head -n 1)
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
@@ -197,6 +266,10 @@ worst=0
 for ev in $EVENTS; do
   if [ "$ev" = SessionStart ]; then
     session_start
+    continue
+  fi
+  if [ "$ev" = Stop ]; then
+    stop_event
     continue
   fi
   D=$T/$ev; mkdir -p "$D/proj"

@@ -32,8 +32,13 @@ type planNames struct {
 	// files the plan may add. They are not in Diff.
 	Planned []string
 	// Rows is the trusted rows under .rashomon/knowledge (hook.KnowHold),
-	// the only rows the plan's rules compile from.
+	// the only rows the plan's rules compile from; Held is how many ids were
+	// held for want of trust.
 	Rows []knowledge.Row
+	Held int
+	// Unread is the listed files that are neither on disk nor in a directory
+	// that is.
+	Unread []string
 }
 
 // planNamesOf resolves the plan's named paths and symbols against the index
@@ -45,47 +50,77 @@ type planNames struct {
 // is in Planned, never here. A named symbol adds its unit. The diff has a
 // Rev, Touched and Files alone. The index is read with every knowledge row
 // trust does not trust held (hook.HoldKnowledge), before any name resolves.
-func planNamesOf(plan []byte, cwd string, trust func() *hook.KnowBindings) (planNames, bool) {
-	if cwd == "" || len(plan) == 0 {
+//
+// With listed, plan is not read: listed is the files themselves, each
+// resolved on its own as a plan's named path is, so none is lost to the cap
+// on a text's paths.
+func planNamesOf(plan []byte, cwd string, trust func() *hook.KnowBindings, listed ...string) (planNames, bool) {
+	if len(plan) == 0 && len(listed) == 0 {
 		return planNames{}, false
 	}
-	root := graph.FindIndex(cwd)
-	if root == "" {
+	n, h, ok := planIndex(cwd, trust)
+	if !ok {
 		return planNames{}, false
 	}
-	s, h, err := graph.LoadFile(root)
-	if err != nil {
-		return planNames{}, false
-	}
-	rev := graph.RevCommit(h.Rev.Commit)
-	kh := hook.HoldKnowledge(s, rev, func() string { return baseline.Key(root) }, knowRowsAt(root), trust)
+	var here []string
 	var symUnits []graph.ID
-	in := intent.Resolve(plan, false, intent.Project{Root: root, Cwd: cwd, Symbols: planSymbols(s, rev, &symUnits)})
-
+	at := intent.Project{Root: n.Root, Cwd: cwd}
+	if len(listed) == 0 {
+		_, n.Planned = intent.ResolvePlan(intent.NamedPaths(plan), at)
+		at.Symbols = planSymbols(n.Store, n.Diff.Rev, &symUnits)
+		here = intent.Resolve(plan, false, at).Paths
+	}
+	for _, p := range listed {
+		existing, planned := intent.ResolvePlan([]string{p}, at)
+		here, n.Planned = append(here, existing...), append(n.Planned, planned...)
+		if len(existing)+len(planned) == 0 {
+			n.Unread = append(n.Unread, p)
+		}
+	}
 	var reg lang.Registry
 	reg.Register(gopg.Resolver{})
 	wired := index.Wire()
 	var files, units []graph.ID
-	for _, rel := range in.Paths {
+	for _, rel := range here {
 		fid := graph.FileID(rel)
 		files = append(files, fid)
-		if _, held := s.Node(fid, rev); held {
-			if u := unitOf(s, rev, fid); u != "" {
+		if _, held := n.Store.Node(fid, n.Diff.Rev); held {
+			if u := unitOf(n.Store, n.Diff.Rev, fid); u != "" {
 				units = append(units, u)
 			}
-		} else if r, ok := reg.For(root, rel); ok {
-			if u, ok := r.Unit(root, rel); ok {
+		} else if r, ok := reg.For(n.Root, rel); ok {
+			if u, ok := r.Unit(n.Root, rel); ok {
 				units = append(units, u)
 			}
-		} else if u, ok := configuredUnit(wired, root, rel, h.Producers); ok {
+		} else if u, ok := configuredUnit(wired, n.Root, rel, h.Producers); ok {
 			units = append(units, u)
 		}
 	}
 	units = append(units, symUnits...)
-	_, planned := intent.ResolvePlan(intent.NamedPaths(plan), intent.Project{Root: root, Cwd: cwd})
-	return planNames{Store: s, Repo: h.Repo, Root: root, Rows: kh.Rows, Diff: engine.Diff{Rev: rev,
-		Touched: slices.Compact(slices.Sorted(slices.Values(units))),
-		Files:   slices.Compact(slices.Sorted(slices.Values(files)))}, Planned: planned}, true
+	n.Diff.Touched = slices.Compact(slices.Sorted(slices.Values(units)))
+	n.Diff.Files = slices.Compact(slices.Sorted(slices.Values(files)))
+	return n, true
+}
+
+// planIndex is the index found from cwd as a plan's names resolve against
+// it, with nothing named yet: every knowledge row trust does not trust is
+// held (hook.HoldKnowledge). false when there is none or it cannot be read.
+func planIndex(cwd string, trust func() *hook.KnowBindings) (planNames, graph.Header, bool) {
+	if cwd == "" {
+		return planNames{}, graph.Header{}, false
+	}
+	root := graph.FindIndex(cwd)
+	if root == "" {
+		return planNames{}, graph.Header{}, false
+	}
+	s, h, err := graph.LoadFile(root)
+	if err != nil {
+		return planNames{}, graph.Header{}, false
+	}
+	rev := graph.RevCommit(h.Rev.Commit)
+	kh := hook.HoldKnowledge(s, rev, func() string { return baseline.Key(root) }, knowRowsAt(root), trust)
+	return planNames{Store: s, Repo: h.Repo, Root: root, Rows: kh.Rows, Held: len(kh.Held) + len(kh.Changed),
+		Diff: engine.Diff{Rev: rev}}, h, true
 }
 
 // configuredUnit is the unit of rel, a file on disk the index has not read
@@ -183,6 +218,14 @@ func planFacts(plan []byte, cwd string, sp *spec.Compiled, trust func() *hook.Kn
 	if !ok {
 		return nil, false
 	}
+	facts, _ := factsOf(n, sp)
+	return facts, len(facts) > 0
+}
+
+// factsOf is the facts over what a plan named, nil for none, and how many
+// rules they were read against (engine.RulesFor), which tells a plan no rule
+// covers from a project with no rule to cover one.
+func factsOf(n planNames, sp *spec.Compiled) ([]PlanFact, int) {
 	rules := engine.RulesFor(sp, n.Rows, n.Store, n.Repo, n.Diff.Rev)
 	byID := map[string]engine.Rule{}
 	for _, r := range rules {
@@ -212,11 +255,7 @@ func planFacts(plan []byte, cwd string, sp *spec.Compiled, trust func() *hook.Kn
 		facts = append(facts, PlanFact{Subject: string(c.From), To: string(c.To), RuleID: planWord(c.RuleID),
 			Kind: PlanKindBoundary, Trust: planTrust(sp, c.RuleID)})
 	}
-	facts = append(facts, plannedFacts(n, rules, sp)...)
-	if len(facts) == 0 {
-		return nil, false
-	}
-	return facts, true
+	return append(facts, plannedFacts(n, rules, sp)...), len(rules)
 }
 
 // plannedFacts is the path rules the planned files fall under: a protect_path
@@ -282,18 +321,16 @@ func planLines(plan []byte, cwd string, sp *spec.Compiled, trust func() *hook.Kn
 	}
 	var protect, untouched, decision, caution []string
 	for _, f := range facts {
-		r := engine.Rule{ID: f.RuleID, Source: f.Source}
 		switch {
 		case f.Planned:
 		case f.Kind == PlanKindProtect:
-			protect = append(protect, fmt.Sprintf("the plan names %s; rule %s protects that path", f.Subject, planWord(f.RuleID)))
+			protect = append(protect, planFactText(f))
 		case f.Kind == PlanKindUntouched:
-			untouched = append(untouched, fmt.Sprintf("the plan names %s; %s says it stays untouched", f.Subject, planDecision(r)))
+			untouched = append(untouched, planFactText(f))
 		case f.Kind == PlanKindDecision:
-			decision = append(decision, fmt.Sprintf("the plan touches %s; %s applies", f.Subject, planDecision(r)))
+			decision = append(decision, planFactText(f))
 		case f.Kind == PlanKindBoundary:
-			caution = append(caution, fmt.Sprintf("the plan names %s and %s; rule %s forbids edges from %s into %s",
-				f.Subject, f.To, f.RuleID, f.Subject, f.To))
+			caution = append(caution, planFactText(f))
 		}
 	}
 	var lines []string
@@ -304,6 +341,22 @@ func planLines(plan []byte, cwd string, sp *spec.Compiled, trust func() *hook.Kn
 		return nil, false
 	}
 	return lines[:min(len(lines), 2)], true
+}
+
+// planFactText is one fact in words.
+func planFactText(f PlanFact) string {
+	r := engine.Rule{ID: f.RuleID, Source: f.Source}
+	switch {
+	case f.Planned:
+		return fmt.Sprintf("the plan adds %s; rule %s protects that path", f.Subject, planWord(f.RuleID))
+	case f.Kind == PlanKindProtect:
+		return fmt.Sprintf("the plan names %s; rule %s protects that path", f.Subject, planWord(f.RuleID))
+	case f.Kind == PlanKindUntouched:
+		return fmt.Sprintf("the plan names %s; %s says it stays untouched", f.Subject, planDecision(r))
+	case f.Kind == PlanKindDecision:
+		return fmt.Sprintf("the plan touches %s; %s applies", f.Subject, planDecision(r))
+	}
+	return fmt.Sprintf("the plan names %s and %s; rule %s forbids edges from %s into %s", f.Subject, f.To, f.RuleID, f.Subject, f.To)
 }
 
 // planDecision names a decision rule, with the knowledge row it was

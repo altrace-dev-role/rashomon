@@ -208,13 +208,13 @@ for event, groups in hooks.items():
         print("cmd_%s=%s" % (event, shlex.quote(cmds[0])))
 PY
 )"
-events="PreToolUse PostToolUse PostToolUseFailure SessionStart SessionEnd Stop StopFailure UserPromptSubmit"
+events="PreToolUse PostToolUse PostToolUseFailure SessionStart SessionEnd Stop StopFailure UserPromptSubmit SubagentStart SubagentStop"
 for e in $events; do
   eval "c=\${cmd_$e:-}"
   [ -n "$c" ] || { echo "demo1: no installed line for $e" >&2; exit 1; }
 done
 ID=${cmd_PreToolUse##* --install }
-say "setup: the eight lines it installed in settings.json, one per event:"
+say "setup: the ten lines it installed in settings.json, one per event:"
 for e in $events; do
   eval "c=\${cmd_$e}"
   say "$(printf '  %-20s%s' "$e" "$c")"

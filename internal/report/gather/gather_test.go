@@ -290,3 +290,21 @@ func TestTranscript_WorkflowSubagentTranscriptsAreRead(t *testing.T) {
 		}
 	}
 }
+
+// TestRunNames_AnEvictedServerRunIsNoSession: a gap that names an MCP
+// server's run adds no session to the report, a gap that names a session's
+// still does, and --session naming the server's run is obeyed.
+func TestRunNames_AnEvictedServerRunIsNoSession(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := store.NewServerRun()
+	got, err := runNames(st, "", map[string][]store.Gap{server: {{}}, "s1": {{}}})
+	if err != nil || len(got) != 1 || got[0] != "s1" {
+		t.Errorf("runNames %q (%v), want s1 alone", got, err)
+	}
+	if got, err := runNames(st, server, nil); err != nil || len(got) != 1 || got[0] != server {
+		t.Errorf("by name: %q (%v)", got, err)
+	}
+}

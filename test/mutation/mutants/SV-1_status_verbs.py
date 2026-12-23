@@ -36,7 +36,7 @@ m("SV-1 MarkFired rewrites the marker on every fire", "internal/store/fired.go",
   "TestSV1h_MarkFiredWritesOnceAndRefusesOtherNames")
 m("SV-1 IsFiredFile matches the prefix alone", "internal/store/fired.go",
   "\treturn ok && slices.Contains(firedEvents[:], event)\n", "\t_ = event\n\treturn ok\n",
-  "TestSV1h_IsFiredFileNamesTheEightMarkersOnly")
+  "TestSV1h_IsFiredFileNamesTheTenMarkersOnly")
 m("SV-1 purge leaves the fired markers", "internal/purge/purge.go",
   "\tif slices.Contains(runFiles, name) || store.IsFiredFile(name) || store.IsBlastReadFile(name) || store.IsTreeStateFile(name) {\n",
   "\tif slices.Contains(runFiles, name) || store.IsBlastReadFile(name) || store.IsTreeStateFile(name) {\n",

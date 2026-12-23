@@ -76,10 +76,16 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // time [-p] as a launch (prefixIn), and refuses the pass of such a launch
 // behind a time limit that may have fired, where a pipe or a list hid its
 // status (LaunchLimit, launchLimitFired). It moves no runner list or write
-// table. The name keeps fourteen: the C8 mutant row selects the test by it.
+// table. Thirty adds CTest's row to gateout's table, whose pin moves and no
+// other does. Thirty-one reads any other Bash call's output for a runner's
+// failing summary unless its line only shows text (ShowsText), and moves
+// gateout's table pin (jest's failSig) and the flag-table pin (ctest's
+// --print-labels). Thirty-two names pest, php artisan test and swift test, and
+// moves the runner-list pin, the flag-table pin and gateout's. The name keeps
+// fourteen: the C8 mutant row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 29 {
-		t.Errorf("RulesVersion = %d, want 29 (a pass behind a time limit that may have fired is refused, and a bare [ or [[ reads as the test it is)", RulesVersion)
+	if RulesVersion != 32 {
+		t.Errorf("RulesVersion = %d, want 32 (pest, php artisan test and swift test are test runs, read by rows of their own)", RulesVersion)
 	}
 	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
 		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",

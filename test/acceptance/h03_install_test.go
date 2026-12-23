@@ -35,10 +35,11 @@ func TestH3_InstalledEntryReadBackInFull(t *testing.T) {
 	}
 	// Guard the premise: an empty Events slice would make the loop above
 	// accept nothing and pass anyway on a settings file with no entries.
-	// Eight: the five recorder entries, Stop and StopFailure for the recap
-	// (Part 4), and UserPromptSubmit for its catch-up.
-	if len(allowed) < 8 {
-		t.Fatalf("install.Events() lists %d events; watch installs eight", len(allowed))
+	// Ten: the five recorder entries, Stop and StopFailure for the recap
+	// (Part 4), UserPromptSubmit for its catch-up, and the two subagent
+	// events (W-M4.3).
+	if len(allowed) < 10 {
+		t.Fatalf("install.Events() lists %d events; watch installs ten", len(allowed))
 	}
 	groups := ours(sf.Hooks["PreToolUse"])
 	if len(groups) != 1 {

@@ -1,0 +1,13 @@
+Internal ctest changing into directory: ~/work/_temp/w/t09_pass_and_skip/b
+Test project ~/work/_temp/w/t09_pass_and_skip/b
+    Start 1: ok1
+1/2 Test #1: ok1 ..............................   Passed    0.00 sec
+    Start 2: s1
+2/2 Test #2: s1 ...............................***Skipped   0.00 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.00 sec
+
+The following tests did not run:
+	  2 - s1 (Skipped)

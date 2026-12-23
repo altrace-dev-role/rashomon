@@ -1,0 +1,7 @@
+
+  [30;43;1m WARN [39;49;22m[39m Tests\Inc\ATest[39m
+  [33;1m…[39;22m[90m [39m[90mhalf[39m[90m [39m[33m→ x[39m
+
+  [90mTests:[39m    [33;1m1 incomplete[39;22m[90m (0 assertions)[39m
+  [90mDuration:[39m [39m0.13s[39m
+

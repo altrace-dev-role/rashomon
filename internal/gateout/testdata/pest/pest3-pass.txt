@@ -1,0 +1,8 @@
+
+   PASS  Tests\pass\ATest
+  ✓ adds                                                                 0.02s  
+  ✓ adds more
+
+  Tests:    2 passed (2 assertions)
+  Duration: 0.20s
+

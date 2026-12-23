@@ -13,6 +13,9 @@ const hookUsage = `invoked by Claude Code, never by hand:
                                at startup and clear, one line at resume
   rashomon probe end [--install ID]
                                handle SessionEnd
+  rashomon probe subagent [--install ID]
+                               handle SubagentStart / SubagentStop: mark that
+                               the event ran in the session, and nothing else
   rashomon recap [--install ID]  handle Stop / StopFailure: print an
                                exception-only line on stdout as a
                                systemMessage when a turn has something worth
@@ -26,4 +29,20 @@ const hookUsage = `invoked by Claude Code, never by hand:
 
 --install names the install whose entry is running. An entry belonging to
 another install stands down: it records nothing in this environment.
+`
+
+// watchUsage is the usage screen's first entry. It names every event watch
+// installs, so it grows with them; it stands here because main.go may only
+// shrink (Law 10).
+const watchUsage = `  rashomon watch [--yes] [--show] [--full]
+                               show what installing does, then, after y on
+                               the terminal, install the PreToolUse,
+                               PostToolUse and PostToolUseFailure recorders,
+                               the SessionStart/SessionEnd liveness probe, the
+                               Stop/StopFailure exception-only recap, its
+                               UserPromptSubmit catch-up, and the
+                               SubagentStart/SubagentStop marker; --show
+                               prints that screen, --full every detail,
+                               writing nothing; --yes installs unasked (never
+                               from an agent)
 `

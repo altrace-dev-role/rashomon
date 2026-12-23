@@ -23,7 +23,7 @@ func TestSTC1n_AnEvidenceLineIsNotAnUnreadableOne(t *testing.T) {
 	if err := st.AppendSteer("s1", func(io.ReaderAt) ([]store.SteerLine, error) { return []store.SteerLine{ev}, nil }); err != nil {
 		t.Fatal(err)
 	}
-	rows, skipped, err := steerRows(st)
+	rows, skipped, err := steerRows(st, (*store.Store).Runs)
 	if err != nil {
 		t.Fatal(err)
 	}

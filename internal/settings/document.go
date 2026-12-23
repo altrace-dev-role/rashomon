@@ -61,6 +61,22 @@ const maxFileBytes = 64 << 10
 // neither, and refusing to install on such a machine would be refusing the
 // first user.
 func Load(path string) (*Document, error) {
+	data, err := readSettings(path)
+	if err != nil {
+		return nil, err
+	}
+	if data == nil {
+		return &Document{}, nil
+	}
+	// data is the read's own buffer, which nothing else holds, so the
+	// document takes it rather than copying it: ParseNamed's copy was the
+	// size of the settings file again.
+	return parseOwned(path, data)
+}
+
+// readSettings is the bytes of the settings file at path, nil for an absent
+// one: the read Load and LoadHookEntries share.
+func readSettings(path string) ([]byte, error) {
 	fault.Inject(fault.PointSettingsLoad)
 	// Fail is the one injection that returns instead of panicking: what it
 	// exercises is the caller's retry, which a panic would never let run.
@@ -92,15 +108,12 @@ func Load(path string) (*Document, error) {
 		if _, err := writeTarget(path); err != nil {
 			return nil, err
 		}
-		return &Document{}, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	// data is the read's own buffer, which nothing else holds, so the
-	// document takes it rather than copying it: ParseNamed's copy, on every
-	// hook call's Load, was the size of the settings file again.
-	return parseOwned(path, data)
+	return data, nil
 }
 
 // Parse builds a Document from bytes that have no file name. Its errors say

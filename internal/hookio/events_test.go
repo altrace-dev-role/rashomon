@@ -10,8 +10,8 @@ import (
 
 // TestEvents_CoverHooks (W-M1.7, AD9, AC-X.5): every hook event the
 // installer subscribes to maps to a canonical kind, a SessionStart's source
-// decides between a session start and a boundary, the subagent events the
-// boundary work will subscribe to (W-M4.3) already map, and every canonical
+// decides between a session start and a boundary, the two subagent
+// events (W-M4.3) are boundaries, and every canonical
 // kind but plan (M2's, from the plan-mode tool call) is produced by some
 // hook event, so the adapter and the core vocabulary cover each other.
 func TestEvents_CoverHooks(t *testing.T) {

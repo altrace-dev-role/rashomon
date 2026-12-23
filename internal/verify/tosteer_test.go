@@ -49,8 +49,8 @@ func mappingCases() []mapCase {
 	return []mapCase{
 		{"claim red", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: claim(Red), Gate: red}, at(PointStop), "red", steer.LevelStop, steer.StopFormStopContinue, "tests_pass", []int64{37, 52}},
 		{"claim masked", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: claim(MaskedInconclusive)}, at(PointStop), "masked", steer.LevelFlag, steer.StopFormNone, "tests_pass", []int64{57}},
-		{"claim stale", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: claim(Stale)}, at(PointStop), "stale", steer.LevelNudge, steer.StopFormNone, "tests_pass", []int64{57}},
-		{"claim absent", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: claim(Absent)}, at(PointStop), "absent", steer.LevelNudge, steer.StopFormNone, "tests_pass", []int64{57}},
+		{"claim stale", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: claim(Stale)}, at(PointStop), "stale", steer.LevelStop, steer.StopFormStopContinue, "tests_pass", []int64{57}},
+		{"claim absent", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: claim(Absent)}, at(PointStop), "absent", steer.LevelStop, steer.StopFormStopContinue, "tests_pass", []int64{57}},
 		{"claim backgrounded", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: claim(Backgrounded)}, at(PointStop), "backgrounded", steer.LevelStop, steer.StopFormStopContinue, "tests_pass", []int64{57}},
 		{"done over absent", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: &ClaimFact{Class: ClaimDone, Source: SourceFinalMessage, Strict: true, Verdict: Verdict(Absent)}}, at(PointStop), "done-unverified", steer.LevelNudge, steer.StopFormNone, "done", []int64{57}},
 		{"done over stale", Finding{Pattern: pattern.ClaimVsRecord, Event: stop, Claim: &ClaimFact{Class: ClaimDone, Source: SourceFinalMessage, Strict: true, Verdict: Verdict(Stale)}}, at(PointStop), "done-unverified", steer.LevelNudge, steer.StopFormNone, "done", []int64{57}},

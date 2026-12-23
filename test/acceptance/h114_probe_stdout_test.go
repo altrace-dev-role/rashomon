@@ -111,7 +111,7 @@ func TestH114_AnUnknownPhaseSaysSoOnStderrOnly(t *testing.T) {
 		if res.stdout != "" {
 			t.Errorf("%v wrote %q to stdout", args, res.stdout)
 		}
-		if !strings.Contains(res.stderr, "probe expects start or end") {
+		if !strings.Contains(res.stderr, "probe expects start, end or subagent") {
 			t.Errorf("%v: stderr %q, want the refusal", args, res.stderr)
 		}
 	}

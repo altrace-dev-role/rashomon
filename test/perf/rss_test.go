@@ -450,10 +450,21 @@ func added(before, after map[string][][]byte) [][]byte {
 	return out
 }
 
+// subagentMarks is the fired markers of the two subagent events in the store.
+func (r rig) subagentMarks(t *testing.T) []string {
+	t.Helper()
+	marks, err := filepath.Glob(filepath.Join(r.home, store.DirRuns, "*", store.FileFiredPrefix+"Subagent*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return marks
+}
+
 // medianRSS runs command runs times on mk's payloads and returns the median
 // peak RSS. Every run must pass runs.go's WorkDone on what it added to the
 // store and printed; recap.json is removed before each, so each recap is the
-// turn's first, as the recap benchmarks do.
+// turn's first, as the recap benchmarks do, and so is a subagent event's
+// marker, so each run is the one that writes it.
 //
 // attributable is false, with why from the reaper (RES-28s), the moment any
 // run's reading cannot be told apart from the reaper's own (peakrss.
@@ -467,6 +478,11 @@ func (r rig) medianRSS(t *testing.T, command []string, mk func(i int) []byte) (m
 		if err := os.Remove(filepath.Join(r.home, "recap.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal(err)
 		}
+		for _, m := range r.subagentMarks(t) {
+			if err := os.Remove(m); err != nil {
+				t.Fatal(err)
+			}
+		}
 		in := mk(i)
 		recs, cov := r.lines(t, store.FileRecords), r.lines(t, store.FileCoverage)
 		rss, stdout, stderr, err := runOnce(t, in, r.env, r.args(command)...)
@@ -476,7 +492,8 @@ func (r rig) medianRSS(t *testing.T, command []string, mk func(i int) []byte) (m
 		if err != nil {
 			t.Fatalf("rashomon %s: %v\n%s", strings.Join(command, " "), err, stderr)
 		}
-		a := Added{Records: len(added(recs, r.lines(t, store.FileRecords))), Coverage: added(cov, r.lines(t, store.FileCoverage)), Stdout: stdout}
+		a := Added{Records: len(added(recs, r.lines(t, store.FileRecords))), Coverage: added(cov, r.lines(t, store.FileCoverage)),
+			Marks: len(r.subagentMarks(t)), Stdout: stdout}
 		if err := WorkDone(command, payload.Session, a); err != nil {
 			t.Fatalf("run %d of %s did not do its work: %v", i, strings.Join(command, " "), err)
 		}
@@ -1124,6 +1141,8 @@ func entryPayload(t *testing.T, e budget.Entry) func(i int) []byte {
 			p = payload.Prompt("continue")
 		case "session_start":
 			p = payload.SessionStart()
+		case "subagent":
+			p = payload.SubagentStop()
 		case "session_end":
 			p = payload.SessionEnd()
 		default:

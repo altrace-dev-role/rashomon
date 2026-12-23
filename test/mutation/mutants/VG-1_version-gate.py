@@ -89,3 +89,59 @@ m("VG-1 a tool event's session reads the configuration's settings", P,
   "TestVG1n_")
 m("VG-1 a SessionStart log names no configuration", P, '      echo "config dir: $SHOWN"\n', "", "TestVG1n_")
 m("VG-1 a tool event's log names no configuration", P, '\n    echo "config dir: $SHOWN"\n', "\n", "TestVG1n_")
+
+# Stop on a continued turn, in three arms of one session each: the hook prints
+# on its session's first Stop only, an arm passes on both halves and exactly
+# two Stops (the tool arm with a command between them), the control on exactly
+# one, and what the second Stop's payload read is reported.
+m("VG-1 the Stop hook prints at every Stop", P, 'if [ -e "$D/fired" ]; then exit 0; fi\n', "", "TestVG1n_")
+m("VG-1 the control's hook prints additionalContext", P,
+  '    if [ "$arm" = control ]; then said="{\\"systemMessage\\": \\"$B\\"}"; fi\n', "", "TestVG1n_")
+m("VG-1 the tool arm's session allows no command", P, '      allow="--allowedTools Bash(true)"; turns=4\n', "      turns=4\n",
+  "TestVG1n_")
+m("VG-1 a Stop session reads the configuration's settings", P,
+  '--settings "$D/settings.json" --setting-sources project $allow', '--settings "$D/settings.json" $allow', "TestVG1n_")
+m("VG-1 a Stop log names no configuration", P, "      printf 'config dir: %s\\n' \"$SHOWN\"\n", "", "TestVG1n_")
+m("VG-1 a Stop log does not say it is one observation", P,
+  '      echo "n = 1: one session; a verdict here is one observation"\n', "", "TestVG1n_")
+m("VG-1 a Stop hook that never ran reads as a failure", HS,
+  "    if arm not in STOP_ARMS or not hook_ran or not at:\n", "    if False:\n", "TestVG1n_")
+m("VG-1 a Stop arm passes with no second Stop", HS, "    went_on_once = len(stops) == 2\n", "    went_on_once = True\n",
+  "TestVG1n_")
+m("VG-1 a Stop arm passes on additionalContext alone", HS,
+  "    passed = given and shown and went_on_once\n", "    passed = given and went_on_once\n", "TestVG1n_")
+m("VG-1 a Stop arm passes on systemMessage alone", HS,
+  "    passed = given and shown and went_on_once\n", "    passed = shown and went_on_once\n", "TestVG1n_")
+m("VG-1 the Stop verdict reads another event's attachment", HS,
+  'if a.get("type") == "hook_additional_context" and a.get("hookEvent") == "Stop":',
+  'if a.get("type") == "hook_additional_context":', "TestVG1n_")
+m("VG-1 the Stop verdict reads an attachment of any type", HS,
+  'if a.get("type") == "hook_additional_context" and a.get("hookEvent") == "Stop":', 'if a.get("hookEvent") == "Stop":',
+  "TestVG1n_")
+m("VG-1 the control passes after its turn went on", HS, "        once = len(stops) == 1\n", "        once = True\n", "TestVG1n_")
+m("VG-1 the tool arm passes with no command run", HS,
+  '    if passed and arm == "tool" and not between:\n', "    if False:\n", "TestVG1n_")
+m("VG-1 the recorder drops stop_hook_active", HS,
+  '"stop_hook_active": p["stop_hook_active"] if isinstance(p.get("stop_hook_active"), bool) else None,',
+  '"stop_hook_active": None,', "TestVG1n_")
+m("VG-1 the tool arm's session gets the continue arm's turns", P, '      allow="--allowedTools Bash(true)"; turns=4\n',
+  '      allow="--allowedTools Bash(true)"; turns=3\n', "TestVG1n_")
+m("VG-1 a second Stop reads as a command run", HS,
+  "    between = second is not None and at[1] - at[0] > 1\n", "    between = second is not None\n", "TestVG1n_")
+m("VG-1 the second Stop always reads as continuing", HS,
+  '        active = yn(second.get("stop_hook_active") is True)\n', '        active = "yes"\n', "TestVG1n_")
+m("VG-1 the second Stop always reads as under the first's prompt id", HS,
+  '            same = yn(first["prompt"] == second["prompt"])\n', '            same = "yes"\n', "TestVG1n_")
+m("VG-1 a Stop log reads every payload key as present", HS,
+  '(yn("prompt_id" in keys), yn("background_tasks" in keys))', "(yn(True), yn(True))", "TestVG1n_")
+m("VG-1 the hook's own output record reads as another attachment", HS,
+  '            elif a.get("type") == "hook_success":\n                echoed = True\n', "", "TestVG1n_")
+m("VG-1 a Stop log never finds the systemMessage attachment", HS,
+  '        if a.get("type") == "hook_system_message" and a.get("hookEvent") == "Stop" and sm in blob:\n', "        if False:\n",
+  "TestVG1n_")
+m("VG-1 a hook's own event on the stream reads as a system part", HS,
+  '            if not str(r.get("subtype")).startswith("hook_") and token in json.dumps(r)}',
+  "            if token in json.dumps(r)}", "TestVG1n_")
+m("VG-1 a Stop log does not name the bytes that ran", P, '      echo "$SUMS"\n', "", "TestVG1n_")
+m("VG-1 a Stop log names the helper by the script's bytes", P,
+  'p-tru-1.sh "$0" hc_shape.py "$T/shape.py")', 'p-tru-1.sh "$0" hc_shape.py "$0")', "TestVG1n_")

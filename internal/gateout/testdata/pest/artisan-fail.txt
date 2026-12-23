@@ -1,0 +1,23 @@
+
+  [39;41;1m FAIL [39;49;22m[39m Tests\Fail\ATest[39m
+  [32;1m✓[39;22m[90m [39m[90madds[39m
+  [31;1m⨯[39;22m[90m [39m[90mbreaks[39m
+  [31m────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Fail\ATest[22m [90m>[39m breaks                                            
+[39;1m  Failed asserting that 2 is identical to 1.[39;22m
+
+  at [32mtests/Fail/ATest.php[39m:[32m5[39m
+      1▕ <?php
+      2▕ namespace Tests\Fail;
+      3▕ use PHPUnit\Framework\TestCase;
+      4▕ class ATest extends TestCase {
+  ➜   5▕ public function test_adds(): void { $this->assertSame(2, 1 + 1); } public function test_breaks(): void { $this->assertSame(1, 2); }
+      6▕ }
+      7▕
+
+  [33m1   [39m[39;1mtests/Fail/ATest.php[39;22m:[39;1m5[39;22m
+
+
+  [90mTests:[39m    [31;1m1 failed[39;22m[90m,[39m[39m [39m[32;1m1 passed[39;22m[90m (2 assertions)[39m
+  [90mDuration:[39m [39m0.22s[39m
+

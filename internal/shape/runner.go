@@ -52,6 +52,8 @@ var testCommands = [][]string{
 	{"npx", "jest"}, {"npx", "vitest"}, {"uv", "run", "pytest"}, {"poetry", "run", "pytest"},
 	{"bundle", "exec", "rspec"},
 	{"rake", "test"}, {"composer", "test"}, {"mix", "test"}, {"bazel", "test"},
+
+	{"pest"}, {"php", "artisan", "test"}, {"swift", "test"},
 }
 
 // The rows of testCommands that a table names by place (verdictFlags), each
@@ -73,6 +75,9 @@ const (
 	testRowPnpmTest        = 15
 	testRowDotnetTest      = 17
 	testRowPython3Unittest = 26
+	testRowPest            = 36
+	testRowArtisanTest     = 37
+	testRowSwiftTest       = 38
 )
 
 // leadingFlags are, per program, the flags that may stand between the program

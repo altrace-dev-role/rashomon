@@ -60,12 +60,24 @@ type Config struct {
 	// (EditMarksSwitchedOff). It is set by hand in config.json; no verb
 	// writes it.
 	EditMarks string `json:"edit_marks,omitempty"`
+	// ContinueUntested is whether a Stop may continue the turn once on what
+	// the record says of it: a done claim over an untested change or a failed
+	// test, or a call that matched a rule of the spec. nil is on. It is set
+	// by hand in config.json; no verb writes it, and `rashomon steer off`
+	// stops the continue with every other note.
+	ContinueUntested *bool `json:"continue_untested,omitempty"`
+	// SteerHeadless is whether a session nobody watches, claude -p, an Agent
+	// SDK program or a run under CI, gets the notes an attended one gets. nil
+	// is off. It is set by hand in config.json; no verb writes it, and it
+	// lifts no other switch: `rashomon steer off` and a missing consent still
+	// stop every note.
+	SteerHeadless *bool `json:"steer_headless,omitempty"`
 
 	extra map[string]json.RawMessage
 }
 
 // configKeys are the keys Config names, which extra never holds.
-var configKeys = []string{"summary", "summary_projects", "steer_user", "steer_projects", "edit_marks"}
+var configKeys = []string{"summary", "summary_projects", "steer_user", "steer_projects", "edit_marks", "continue_untested", "steer_headless"}
 
 // SummaryOn is the summary switch for the user's account, with its default
 // applied: on unless the file says false.
@@ -104,6 +116,14 @@ func (c Config) EditMarksOn() bool { return c.EditMarks == SwitchOn }
 // switch, so it is not this. A config that does not read is neither
 // (ReadConfig's error).
 func (c Config) EditMarksSwitchedOff() bool { return steerSwitchOff(c.EditMarks) }
+
+// ContinueUntestedOn reports the Stop's continue switch, with its default
+// applied: on unless the file says false.
+func (c Config) ContinueUntestedOn() bool { return c.ContinueUntested == nil || *c.ContinueUntested }
+
+// SteerHeadlessOn reports the headless switch, with its default applied: off
+// unless the file says true.
+func (c Config) SteerHeadlessOn() bool { return c.SteerHeadless != nil && *c.SteerHeadless }
 
 // WithheldSwitchedOff is the reason a *_withheld key gives for a field a
 // switch of config.json turned off (record_v5.go: switched_off).

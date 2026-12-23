@@ -165,3 +165,60 @@ func TestSTC1_AbsentConfigIsOneLstat(t *testing.T) {
 		t.Errorf("a read created %d entries", len(es))
 	}
 }
+
+// TestStopContinue_TheSwitchIsOnUntilAPersonSetsItOff: continue_untested is on
+// where config.json has no such key, off at false, and is kept by a write that
+// changes another switch. Break: read an absent key as off, or leave the key
+// out of Config's names so a write keeps its old value beside the new one.
+func TestStopContinue_TheSwitchIsOnUntilAPersonSetsItOff(t *testing.T) {
+	root := t.TempDir()
+	c, err := ReadConfig(root)
+	if err != nil || !c.ContinueUntestedOn() {
+		t.Fatalf("no config.json: on = %v, err %v; want on", c.ContinueUntestedOn(), err)
+	}
+	if err := os.WriteFile(filepath.Join(root, FileConfig), []byte(`{"continue_untested":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UpdateConfig(root, func(c *Config) { c.SteerUser = SwitchOff }); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = ReadConfig(root); err != nil || c.ContinueUntestedOn() {
+		t.Errorf("continue_untested false: on = %v, err %v; want off", c.ContinueUntestedOn(), err)
+	}
+	if len(c.extra) != 0 {
+		t.Errorf("extra keys %v; want continue_untested read as a key of its own", c.extra)
+	}
+}
+
+// TestHeadless_TheSwitchIsOffUntilAPersonSetsItOn: steer_headless is off where
+// config.json has no such key and at false, on at true, and is kept by a write
+// that changes another switch. Break: read an absent key as on, or leave the
+// key out of Config's names.
+func TestHeadless_TheSwitchIsOffUntilAPersonSetsItOn(t *testing.T) {
+	root := t.TempDir()
+	if c, err := ReadConfig(root); err != nil || c.SteerHeadlessOn() {
+		t.Fatalf("no config.json: on = %v, err %v; want off", c.SteerHeadlessOn(), err)
+	}
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{`{}`, false},
+		{`{"steer_headless":false}`, false},
+		{`{"steer_headless":true}`, true},
+	} {
+		if err := os.WriteFile(filepath.Join(root, FileConfig), []byte(tc.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := UpdateConfig(root, func(c *Config) { c.SteerUser = SwitchOff }); err != nil {
+			t.Fatal(err)
+		}
+		c, err := ReadConfig(root)
+		if err != nil || c.SteerHeadlessOn() != tc.want {
+			t.Errorf("%s: on = %v, err %v; want %v", tc.body, c.SteerHeadlessOn(), err, tc.want)
+		}
+		if len(c.extra) != 0 {
+			t.Errorf("%s: extra keys %v; want steer_headless read as a key of its own", tc.body, c.extra)
+		}
+	}
+}

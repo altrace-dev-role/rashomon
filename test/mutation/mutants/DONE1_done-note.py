@@ -61,7 +61,7 @@ m("DONE1 a taken Stop taken again", R,
 m("DONE1 the take reads another session's flag", R,
   "\tflagged := s.Unverified[sessionID]\n", "\tflagged := \"\"\n\tfor _, v := range s.Unverified {\n\t\tflagged = v\n\t}\n", "TestDONE1g_")
 m("DONE1 the unverified map not capped", R,
-  "[]map[string]string{s.Spoken, s.Checked, s.Shown, s.Unverified, s.Noted}", "[]map[string]string{s.Spoken, s.Checked, s.Shown}", "TestDONE1i_")
+  "[]map[string]string{s.Spoken, s.Checked, s.Shown, s.Unverified, s.Noted, s.Continued}", "[]map[string]string{s.Spoken, s.Checked, s.Shown, s.Continued}", "TestDONE1i_")
 
 # Step 1b: the note and the flag once per evidence (verify.DoneEvidence, a
 # digest of what the flag judged). A Stop over the evidence whose note already

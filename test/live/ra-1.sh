@@ -132,7 +132,7 @@
 #       confirm what the capture missed). A later session's "last session:"
 #       line is reported, not judged. Saves A15/brief.verb.txt, verdict.txt.
 #   A16 `rashomon status` shows hooks fired vs installed (STATUS-VERBS1a):
-#       status --json read right after session one: every one of the eight
+#       status --json read right after session one: every one of the ten
 #       events installed, none flagged not firing, and PreToolUse,
 #       PostToolUse, SessionStart, UserPromptSubmit and Stop fired in the
 #       newest session (SessionEnd is reported, not judged: it is session
@@ -1168,14 +1168,14 @@ for e in d.get("events") or []:
   ev=$A/events.txt
   chk "$v" "status --json: the newest session is session one" "$(yn rx "^session $S1\$" "$ev")" yes
   chk "$v" "status --json: blocks status could not read" "$(grep -a '^unknown ' "$ev" | cut -d' ' -f2)" 0
-  for e in PreToolUse PostToolUse PostToolUseFailure SessionStart SessionEnd Stop StopFailure UserPromptSubmit; do
+  for e in PreToolUse PostToolUse PostToolUseFailure SessionStart SessionEnd Stop StopFailure UserPromptSubmit SubagentStart SubagentStop; do
     chk "$v" "$e is installed" "$(yn rx "^$e installed=yes " "$ev")" yes
     chk "$v" "$e is not flagged as not firing" "$(yn rx "^$e .* notfiring=no " "$ev")" yes
   done
   for e in PreToolUse PostToolUse SessionStart UserPromptSubmit Stop; do
     chk "$v" "$e fired in the newest session" "$(yn rx "^$e installed=[a-z]+ newest=yes " "$ev")" yes
   done
-  echo "reported, not judged: SessionEnd fired in the newest session: $(yn rx '^SessionEnd installed=[a-z]+ newest=yes ' "$ev") (it is the exit's; PostToolUseFailure and StopFailure fire only on a failure)" >> "$v"
+  echo "reported, not judged: SessionEnd fired in the newest session: $(yn rx '^SessionEnd installed=[a-z]+ newest=yes ' "$ev") (it is the exit's; PostToolUseFailure and StopFailure fire only on a failure, the two subagent events only with a subagent)" >> "$v"
   finish A16 "$v"
 }
 

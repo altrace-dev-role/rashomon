@@ -496,17 +496,13 @@ func templates() map[templateKey]template {
 				format: "rashomon record: this edit changed a CI or test-configuration file.",
 			},
 		}
-		maps.Copy(templatesOnce.v, templatesLater())
-		maps.Copy(templatesOnce.v, templatesRide())
-		maps.Copy(templatesOnce.v, templatesWrapped())
-		maps.Copy(templatesOnce.v, templatesInterrupted())
-		maps.Copy(templatesOnce.v, templatesSymbols())
-		maps.Copy(templatesOnce.v, templatesGraph())
-		maps.Copy(templatesOnce.v, templatesUnitBrief())
-		maps.Copy(templatesOnce.v, templatesPlanCheck())
-		maps.Copy(templatesOnce.v, templatesConflict())
-		maps.Copy(templatesOnce.v, templatesContinuity())
-		maps.Copy(templatesOnce.v, templatesBlastCallers())
+		for _, rows := range [...]func() map[templateKey]template{
+			templatesLater, templatesRide, templatesWrapped, templatesInterrupted, templatesSymbols,
+			templatesGraph, templatesUnitBrief, templatesPlanCheck, templatesConflict, templatesContinuity,
+			templatesBlastCallers, templatesContinue,
+		} {
+			maps.Copy(templatesOnce.v, rows())
+		}
 	})
 	return templatesOnce.v
 }

@@ -1,0 +1,3 @@
+Internal ctest changing into directory: ~/work/_temp/w/t04_filter_matches_nothing/b
+Test project ~/work/_temp/w/t04_filter_matches_nothing/b
+No tests were found!!!
