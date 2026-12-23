@@ -1,0 +1,157 @@
+package xray
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
+)
+
+const sampleRoot = "/work/sample-orders"
+
+func sample(t *testing.T) []Session {
+	t.Helper()
+	paths, err := Transcripts(filepath.Join("testdata", "sample"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss, unread := LoadSessions(paths)
+	if len(ss) != 2 || unread != 0 {
+		t.Fatalf("read %d sessions, %d unread, want 2 and 0", len(ss), unread)
+	}
+	return ss
+}
+
+// The card is made to be posted. A field that can hold a word could one day
+// hold a word from a transcript, so the type has none.
+func TestCardFieldsCanHoldNoWords(t *testing.T) {
+	typ := reflect.TypeOf(Card{})
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		if k := f.Type.Kind(); k != reflect.Int && k != reflect.Bool {
+			t.Errorf("Card.%s is a %s; only numbers and flags may be posted", f.Name, k)
+		}
+	}
+}
+
+// Nothing the sessions say reaches the card: not a rule, a command, a path or
+// an error line.
+func TestCardHoldsNoWordFromTheSessions(t *testing.T) {
+	m := BuildModel(sampleRoot, sample(t), 0, Graph{}, time.Now(), false)
+	card := m.CardSVG + m.CardMD
+	for _, word := range []string{"migrations", "contract-test", "billing", "total_cents", "dependency", "sample-orders"} {
+		if strings.Contains(card, word) {
+			t.Errorf("the card holds %q", word)
+		}
+		if b, _ := json.Marshal(m); !bytes.Contains(b, []byte(word)) {
+			t.Errorf("premise: the model does not hold %q", word)
+		}
+	}
+}
+
+// A card made from made-up sessions says so wherever it can be copied from.
+func TestASampleCardSaysSo(t *testing.T) {
+	m := BuildModel(sampleRoot, sample(t), 0, Graph{}, time.Now(), true)
+	for name, s := range map[string]string{"image": m.CardSVG, "text": m.CardMD} {
+		if !strings.Contains(s, "SAMPLE DATA") || strings.Contains(s, "my own machine") {
+			t.Errorf("the %s card passes as a measurement: %s", name, s)
+		}
+	}
+}
+
+func TestAmnesiaCountsWhatEachLaterSummaryLeftOut(t *testing.T) {
+	a := MeasureAmnesia(sample(t))
+	got := [6]int{a.Compactions, a.Rules, a.RulesLost, a.Checks, a.Dropped, a.Score}
+	if want := [6]int{5, 8, 8, 20, 16, 80}; got != want {
+		t.Fatalf("compactions, rules, lost, checks, dropped, score = %v, want %v", got, want)
+	}
+	rows := map[string]TapeRule{}
+	for _, tape := range a.Tapes {
+		if tape.Cuts == 3 {
+			for _, r := range tape.Rules {
+				rows[r.Said] = r
+			}
+		}
+	}
+	// Typed after the first compaction: that summary could not have held it.
+	late := rows["Never touch the migrations folder."]
+	if late.Before != 1 || !slices.Equal(late.Kept, []bool{false, false}) {
+		t.Errorf("the late rule: before %d, kept %v", late.Before, late.Kept)
+	}
+	kept := rows["Never edit the generated client by hand."]
+	if kept.Before != 0 || !slices.Equal(kept.Kept, []bool{true, true, false}) {
+		t.Errorf("the carried rule: before %d, kept %v", kept.Before, kept.Kept)
+	}
+}
+
+func TestMistakesLeaveOutOutagesRoutineExitsAndOneOffs(t *testing.T) {
+	ep := func(program, template string) episode.Episode {
+		return episode.Episode{Template: template,
+			Key: episode.Key{Kind: episode.ActFailure, Act: episode.ActSig{Class: trace.ActExec, Program: program}}}
+	}
+	eps := []episode.Episode{
+		ep("make", "assertion failed"), ep("fetcher", "connection refused"), ep("grep", "exit status 1"), ep("once", "boom"),
+	}
+	twice := []Session{{Path: "a", Episodes: eps}, {Path: "b", Episodes: eps[:3]}}
+	m := FindMistakes(twice)
+	if len(m.List) != 1 || m.List[0].Times != 2 || m.List[0].Sessions != 2 {
+		t.Fatalf("listed %+v, want only the repeated make failure", m.List)
+	}
+	if m.Outages != 2 || m.Routine != 2 || m.OneOff != 1 || m.Failures != 2 {
+		t.Errorf("outages %d, routine %d, one-off %d, failures %d, want 2, 2, 1, 2", m.Outages, m.Routine, m.OneOff, m.Failures)
+	}
+}
+
+func TestDiscoverConfirmsTheFolderByTheRecordedDirectory(t *testing.T) {
+	home := t.TempDir()
+	for folder, cwd := range map[string]string{"-w-app": "/w/app", "-w-app-api": "/w/app/api", "-w-app-old": "/w/app-old"} {
+		dir := filepath.Join(home, ".claude", "projects", folder)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		line, _ := json.Marshal(map[string]string{"cwd": cwd})
+		if err := os.WriteFile(filepath.Join(dir, "s.jsonl"), line, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Discover(home, "/w/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || strings.Contains(strings.Join(got, " "), "-w-app-old") {
+		t.Errorf("Discover = %v, want the sessions of /w/app and below only", got)
+	}
+}
+
+// These four window properties cannot be declared over. A page script that
+// tries does not run at all, and the page is blank.
+func TestPageScriptsDeclareNoReservedName(t *testing.T) {
+	reserved := regexp.MustCompile(`(?m)^(?:const|let|var|function|class)\s+(window|document|location|top)\b`)
+	pages, err := filepath.Glob("../*/assets/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, _ := filepath.Glob("../ui/*/assets/*.html")
+	pages = append(pages, nested...)
+	if len(pages) != 2 {
+		t.Fatalf("found %d pages, want 2: %v", len(pages), pages)
+	}
+	for _, p := range pages {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, hit := range reserved.FindAllStringSubmatch(string(b), -1) {
+			t.Errorf("%s declares %q at top level", p, hit[1])
+		}
+	}
+}
