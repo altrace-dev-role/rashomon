@@ -1,6 +1,7 @@
 package report
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -63,23 +64,25 @@ const (
 // same-command tier is still offered, because an identical digest is an
 // identical line whatever the program. A closed list and a short one: a
 // program missing from it gets the weak tier, which the text renders as no
-// more than "same program".
-var subcommandPrograms = map[string]bool{
-	"git": true, "gh": true, "go": true, "cargo": true, "make": true,
-	"npm": true, "npx": true, "pnpm": true, "yarn": true, "bun": true, "deno": true,
-	"pip": true, "pip3": true, "uv": true, "poetry": true,
-	"docker": true, "podman": true, "kubectl": true, "helm": true, "terraform": true,
-	"aws": true, "gcloud": true, "az": true, "dotnet": true, "mvn": true, "gradle": true,
-	"brew": true, "apt": true, "apt-get": true, "systemctl": true,
-	"python": true, "python3": true, "node": true, "nodejs": true, "ruby": true, "perl": true,
-	"bash": true, "sh": true, "zsh": true,
-	"pipx": true, "uvx": true, "bunx": true, "pnpx": true, "bundle": true, "pipenv": true,
-	"conda": true, "nix": true, "direnv": true, "mise": true,
-	"sudo": true, "doas": true, "su": true, "runuser": true, "chroot": true, "ssh": true,
-	"env": true, "timeout": true, "gtimeout": true, "time": true, "gtime": true, "nohup": true,
-	"nice": true, "ionice": true, "setsid": true, "flock": true, "strace": true, "parallel": true,
-	"xargs": true, "watch": true, "stdbuf": true, "unbuffer": true, "xvfb-run": true,
-	"exec": true, "command": true,
+// more than "same program". It is a slice of string constants, which the
+// linker lays out: as a map it was built at every start of the binary, about
+// 3.4 KB of init heap that no hook reads (RES-2, TestRES2f).
+var subcommandPrograms = []string{
+	"git", "gh", "go", "cargo", "make",
+	"npm", "npx", "pnpm", "yarn", "bun", "deno",
+	"pip", "pip3", "uv", "poetry",
+	"docker", "podman", "kubectl", "helm", "terraform",
+	"aws", "gcloud", "az", "dotnet", "mvn", "gradle",
+	"brew", "apt", "apt-get", "systemctl",
+	"python", "python3", "node", "nodejs", "ruby", "perl",
+	"bash", "sh", "zsh",
+	"pipx", "uvx", "bunx", "pnpx", "bundle", "pipenv",
+	"conda", "nix", "direnv", "mise",
+	"sudo", "doas", "su", "runuser", "chroot", "ssh",
+	"env", "timeout", "gtimeout", "time", "gtime", "nohup",
+	"nice", "ionice", "setsid", "flock", "strace", "parallel",
+	"xargs", "watch", "stdbuf", "unbuffer", "xvfb-run",
+	"exec", "command",
 }
 
 // subcommandProgram says whether a program is in subcommandPrograms, directly
@@ -88,15 +91,18 @@ var subcommandPrograms = map[string]bool{
 // up with a trailing .exe dropped and cut at its first digit, and then with
 // one trailing w dropped as well.
 func subcommandProgram(p string) bool {
-	if subcommandPrograms[p] {
+	if listedProgram(p) {
 		return true
 	}
 	base := strings.TrimSuffix(p, ".exe")
 	if i := strings.IndexAny(base, "0123456789"); i >= 0 {
 		base = base[:i]
 	}
-	return subcommandPrograms[base] || subcommandPrograms[strings.TrimSuffix(base, "w")]
+	return listedProgram(base) || listedProgram(strings.TrimSuffix(base, "w"))
 }
+
+// listedProgram says whether p is one of subcommandPrograms, as it stands.
+func listedProgram(p string) bool { return slices.Contains(subcommandPrograms, p) }
 
 // sameProgramTier says whether a failure of this program is followed up by a
 // success of the same program as well as of the same command: not when the

@@ -71,8 +71,17 @@ var preamble = []string{"cd", "export", "set", "source", "for", "do", "done", "i
 var wrappers = []string{"do", "then", "else", "time", "timeout", "env", "sudo", "nice", "nohup"}
 
 // heredoc captures the word that closes the document a line opens. Three
-// angle brackets feed one word, not a document.
-var heredoc = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(?:^|[^<])<<-?\s*["']?([A-Za-z_]\w*)`) })
+// angle brackets feed one word, not a document. It is compiled by the first
+// call and not by sync.OnceValue, whose result is itself made at init.
+func heredoc() *regexp.Regexp {
+	heredocOnce.Do(func() { heredocOnce.re = regexp.MustCompile(`(?:^|[^<])<<-?\s*["']?([A-Za-z_]\w*)`) })
+	return heredocOnce.re
+}
+
+var heredocOnce struct {
+	sync.Once
+	re *regexp.Regexp
+}
 
 // commandsOnly is cmd without the bodies of the documents it feeds to its
 // programs, whose lines are data and not commands.
@@ -132,7 +141,7 @@ func commandName(cmd string) string {
 			continue
 		}
 		n := plain(path.Base(words[0]))
-		if n == "" || lookAround[n] {
+		if n == "" || slices.Contains(lookAround, n) {
 			continue
 		}
 		if len(words) > 1 && plain(words[1]) != "" && !strings.ContainsAny(words[1], "/.") {
@@ -178,8 +187,8 @@ func FlowOf(history [][]trace.Step) Flow {
 
 // lookAround are the programs an agent looks around with; they are left out so
 // the order of the work itself shows.
-var lookAround = map[string]bool{"ls": true, "cat": true, "echo": true, "sed": true, "head": true, "tail": true, "wc": true, "printf": true,
-	"grep": true, "rg": true, "cut": true, "sort": true, "find": true, "pgrep": true, "sleep": true, "awk": true, "true": true}
+var lookAround = []string{"ls", "cat", "echo", "sed", "head", "tail", "wc", "printf",
+	"grep", "rg", "cut", "sort", "find", "pgrep", "sleep", "awk", "true"}
 
 func flowFrom(count map[string]int, follows map[[2]string]int) Flow {
 	f := Flow{GAD: gad.KindA}
