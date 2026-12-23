@@ -128,7 +128,7 @@ func tapeOf(s *Session, a *Amnesia) Tape {
 	t := Tape{Date: s.Start.Format("Jan 2"), Cuts: len(s.Cuts)}
 	summaries := make([]map[string]bool, len(s.Cuts))
 	for i, c := range s.Cuts {
-		summaries[i] = terms(c.Summary)
+		summaries[i] = terms(c.Text)
 	}
 	for _, d := range s.Rules {
 		if d.Kind == directive.KindCorrection {
