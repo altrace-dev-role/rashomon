@@ -78,7 +78,9 @@ type ProposeResult struct {
 // Propose writes a request for each proposed lesson that has episodes kept
 // (episodes.ndjson), or for the one named by id, which must be proposed and
 // have some. Only ReplaceKept writes, so each request passed the secret check
-// and the folder's cap.
+// and the folder's cap. That check reads a secret by its shape or by the name
+// before it, and a plain word typed on a command line has neither, so what a
+// request says of an episode is masked first (replaymask.go).
 func Propose(l *Ledger, id string) (ProposeResult, error) {
 	res := ProposeResult{Requests: filepath.Join(l.dir, DirRequests), Responses: filepath.Join(l.dir, DirResponses)}
 	if l.readOnly {
@@ -102,6 +104,7 @@ func Propose(l *Ledger, id string) (ProposeResult, error) {
 		return res, err
 	}
 	byLesson := map[string][]episodeRow{}
+	shared := sharedTemplates(rows)
 	for _, r := range rows {
 		key, err := json.Marshal(r.Key)
 		if err != nil {
@@ -125,8 +128,11 @@ func Propose(l *Ledger, id string) (ProposeResult, error) {
 			Rules: requestRules, MaxBytes: store.MaxSteerTextBytes,
 			ResponseTo: DirResponses + "/" + ls.ID + ".json", EpisodeKept: len(eps),
 		}
+		// A model reads the request, so an episode is given as the replay
+		// would print it: the template every row of its key prints, and the
+		// words a run added or removed as the lists let them through.
 		for _, r := range eps[:min(len(eps), requestEpisodes)] {
-			req.Episodes = append(req.Episodes, requestEpisode{Template: r.Template, Added: r.Added, Removed: r.Removed})
+			req.Episodes = append(req.Episodes, requestEpisode{Template: shared[r.Key], Added: maskAdded(r.Added), Removed: maskAdded(r.Removed)})
 		}
 		b, err := json.MarshalIndent(req, "", " ")
 		if err != nil {

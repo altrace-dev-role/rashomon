@@ -25,19 +25,25 @@ import (
 // mineTyped is a transcript of one session in which cmd failed with errLine
 // and was run again, the first record at the given time.
 func mineTyped(session string, at time.Time, cmd, errLine string) string {
+	return mineFixed(session, at, cmd, cmd, errLine)
+}
+
+// mineFixed is a transcript of one session in which failCmd failed with
+// errLine and passCmd, the same kind of act, then passed.
+func mineFixed(session string, at time.Time, failCmd, passCmd, errLine string) string {
 	rec := func(typ string, off int, body string) string {
 		return fmt.Sprintf(`{"type":%q,"sessionId":%q,"timestamp":%q,"cwd":"/w","message":{"content":%s}}`+"\n",
 			typ, session, at.Add(time.Duration(off)*time.Second).Format(time.RFC3339), body)
 	}
-	call := func(id string) string {
+	call := func(id, cmd string) string {
 		in, _ := json.Marshal(map[string]string{"command": cmd})
 		return `[{"type":"tool_use","id":"` + id + `","name":"Bash","input":` + string(in) + `}]`
 	}
 	res := func(id, out string, bad bool) string {
 		return fmt.Sprintf(`[{"type":"tool_result","tool_use_id":%q,"is_error":%t,"content":%q}]`, id, bad, out)
 	}
-	return rec("assistant", 1, call("c1")) + rec("user", 2, res("c1", errLine, true)) +
-		rec("assistant", 3, call("c2")) + rec("user", 4, res("c2", "all done", false))
+	return rec("assistant", 1, call("c1", failCmd)) + rec("user", 2, res("c1", errLine, true)) +
+		rec("assistant", 3, call("c2", passCmd)) + rec("user", 4, res("c2", "all done", false))
 }
 
 // mineTypedDir writes one session a day, session i running cmds[i], every
