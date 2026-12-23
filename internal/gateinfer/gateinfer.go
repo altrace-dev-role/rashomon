@@ -88,6 +88,7 @@ var commands = [][]string{
 	{"cargo", "test"},
 	{"swift", "test"},
 	{"flutter", "test"}, {"dart", "test"},
+	{"node", "--test"},
 }
 
 // late is the closed table's rows for Python's other test tools (parity

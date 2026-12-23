@@ -54,6 +54,8 @@ var testCommands = [][]string{
 	{"rake", "test"}, {"composer", "test"}, {"mix", "test"}, {"bazel", "test"},
 
 	{"pest"}, {"php", "artisan", "test"}, {"swift", "test"},
+
+	{"node", "--test"},
 }
 
 // The rows of testCommands that a table names by place (verdictFlags), each

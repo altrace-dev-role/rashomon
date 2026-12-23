@@ -207,6 +207,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 		}
 		if len(dgs) > 0 {
 			snap.Gates = withDeclared(snap.Gates, dgs, cands, runs, writes, unnamed, snap.ProjectRoot, at, &pt)
+			yieldInferred(snap.Gates, dgs, idx)
 		}
 	}
 	if !learned {

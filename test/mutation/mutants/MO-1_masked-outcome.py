@@ -150,8 +150,14 @@ m("MO-1 pnpm's failure marker is dropped", T,
 m("MO-1 a delegate row's markers are not matched", "internal/gateout/gateout.go",
   "\t\tcandidate := &rows[i]\n", "\t\tcandidate := &rows[i]\n\t\tif candidate.delegate {\n\t\t\tcontinue\n\t\t}\n", D)
 m("MO-1 a delegated run's summary_pass is read", V,
-  "\t\treturn !gateout.Delegated(r.Program)\n", "\t\treturn true\n",
+  "\t\treturn !gateout.Delegated(r.Program) && (", "\t\treturn (",
   "TestMO1_ADelegatedRunIsReadOnlyWhereItIsRed")
+m("MO-1 a tail of a per-unit runner reads its pass", V,
+  "(gateout.WholeRun(r.Program) || !tailedPerUnit(r, rulesVersion))", "(true || !tailedPerUnit(r, rulesVersion))",
+  "TestMO1_ThePerUnitTailRuleIsNarrow")
+m("MO-1 a pass an end line proves is masked by a tail", V,
+  "(gateout.WholeRun(r.Program) || !tailedPerUnit(r, rulesVersion))", "!tailedPerUnit(r, rulesVersion)",
+  "TestMO1_ThePerUnitTailRuleIsNarrow")
 # The break leaves account.go's other uses of gateout (the printed-status
 # kinds, FALSE-FIRE1), so the import stays and no IMPORTS entry drops it.
 m("MO-1 a delegated summary_pass is a summary read", R,

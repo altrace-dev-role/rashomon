@@ -116,6 +116,7 @@ func TestFR31_AwksAlternationIsNoPipe(t *testing.T) {
 var showsTextPins = map[int]string{
 	31: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
 	32: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
+	33: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
 }
 
 func showsTextDigest() string {

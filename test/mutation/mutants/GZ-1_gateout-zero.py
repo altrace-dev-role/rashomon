@@ -22,8 +22,8 @@ m("GZ-1 the banner fail form is dropped", T,
 # The tables are pinned per shape.RulesVersion (gateout_test.go tablePins): a
 # table change with no new version fails, and so does a bump with no pin.
 m("GZ-1 a table changes with no new RulesVersion", T,
-  "pass: compile(`^test result: ok`)", "pass: compile(`^test result: ok\\b`)",
+  "empty: compile(`^test result: ok\\. 0 passed`)", "empty: compile(`^test result: ok\\. 0 passed\\b`)",
   "TestGO10_TablesPinned")
 m("GZ-1 RulesVersion moves with no table pin", "internal/shape/masked.go",
-  "const RulesVersion = 32\n", "const RulesVersion = 33\n",
+  "const RulesVersion = 33\n", "const RulesVersion = 34\n",
   "TestGO10_TablesPinned")

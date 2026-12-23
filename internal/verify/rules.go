@@ -463,8 +463,8 @@ func foldIn(vals []string, s string) bool {
 // target may create, modify or delete. A write the record cannot name, a
 // Bash target holding a glob, a Bash line whose targets were not all read,
 // and a mode the record cannot tell are undecided; an MCP call is no write
-// a path rule reads. A path outside the project matches nothing; a symlink
-// is matched by the name written, not the file it reaches. rels is
+// a path rule reads. A path outside the project matches nothing, and one that
+// climbs out of its call's directory by ".." is undecided; a symlink is matched by the name written, not the file it reaches. rels is
 // projectRels(c.writes), cleaned once for every rule.
 func protectOver(r *spec.Rule, c *classified, rels []projectRel, at int64) ruleRead {
 	var out ruleRead
@@ -486,6 +486,9 @@ func protectOver(r *spec.Rule, c *classified, rels []projectRel, at int64) ruleR
 		rel, inside := rels[i].rel, rels[i].inside
 		switch {
 		case !inside:
+			// A path that still climbs once cleaned (settled) is one the record
+			// cannot place against the project.
+			out.undecided = out.undecided || climbs(*w.Path)
 		case w.Tool == "Bash" && strings.ContainsAny(rel, "*?[{"):
 			out.undecided = true
 		case !protects(r, rel):

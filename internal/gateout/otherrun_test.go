@@ -12,8 +12,8 @@ import (
 // output can be read by, in the order the row lists them.
 var failingLines = map[string][]string{
 	"go":       {"FAIL\tm\t0.004s", "FAIL"},
-	"jest":     {"Tests:       1 failed, 3 passed, 4 total"},
-	"vitest":   {"      Tests  1 failed | 2 passed (3)"},
+	"jest":     {"Tests:       1 failed, 3 passed, 4 total", "Test Suites: 1 failed, 1 passed, 2 total"},
+	"vitest":   {"      Tests  1 failed | 2 passed (3)", " Test Files  1 failed | 1 passed (2)"},
 	"pytest":   {"1 failed, 2 passed in 0.02s", "=== 1 error in 0.02s ===", "Fatal Python error: Segmentation fault", "Killed"},
 	"cargo":    {"test result: FAILED. 1 passed; 1 failed; 0 ignored", "error: test failed, to rerun pass `--lib`", "error: 1 target failed:"},
 	"unittest": {"FAILED (failures=1)"},

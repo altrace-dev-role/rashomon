@@ -19,7 +19,7 @@ import (
 const gateOutputBudget = 50 * time.Millisecond
 
 // streamKeys are the keys of a Bash tool_response that hold its output, in the
-// order they are read: stderr only when stdout gives no summary.
+// order they are read: both, unless stdout already says the run failed.
 var streamKeys = jsonscan.NewKeySet("stdout", "stderr")
 
 // The reasons a gate run's output is unread (store.GateOutput.Reason), the
@@ -68,8 +68,8 @@ func programOf(s *shape.Shape) string {
 // that decided them (gateout.Output). A build kind, or a test kind whose
 // program no table knows, is decided without reading anything. Otherwise the
 // text is a failure event's error after its first line, which is the exit
-// code's (exitCode), or else the response's stdout, then its stderr where
-// stdout gives no summary (cargo prints its summary there). Both decode into
+// code's (exitCode), or else the response's stdout and its stderr, the worse
+// of what the two say (worse; jest prints its summary there). Both decode into
 // one buffer local to this call, sized by the spans and capped at
 // gateout.MaxScanBytes, so a response of any size costs at most that much:
 // past the cap the output is unread, too_large. A capture already past
@@ -121,10 +121,11 @@ func delegateReadsPass(in *hookio.Payload, failure bool, program string, deadlin
 	return out.Kind == "summary_pass"
 }
 
-// readOutput decodes each string span of src into buf, the second only where
-// the first gives no summary, and classifies what it decoded; a second that
-// gives no summary either leaves the first's words, which may name the runner
-// a wrapper's stdout was signed by (WRAPPER-RUN1). Every byte of
+// readOutput decodes each string span of src into buf, the second unless the
+// first says the run failed, classifies each, and keeps the worse of the two
+// (worse): a pass on stdout does not outrank a failure on stderr. A second
+// stream that cannot be read leaves the output unread, whatever the first
+// said, since a failure may stand in it. Every byte of
 // buf is cleared before it returns, so neither a panic value nor a later read
 // of the heap finds the output; buf is never held past this call.
 //
@@ -148,8 +149,8 @@ func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, program st
 	out := gateout.Classify(shape.RunnerTest, program, nil)
 	var facts gateout.Stated
 	for i, s := range src {
-		if i > 0 && out.Kind != "no_summary" {
-			break
+		if i > 0 && out.Kind == "summary_fail" {
+			break // nothing the second stream says is worse
 		}
 		if s.Kind != jsonscan.String {
 			continue
@@ -172,7 +173,7 @@ func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, program st
 		} else {
 			next = gateout.Classify(shape.RunnerTest, program, text)
 		}
-		if i == 0 || next.Kind != "no_summary" {
+		if i == 0 || worse(&next, &out) {
 			out, facts = next, nextFacts
 		}
 	}

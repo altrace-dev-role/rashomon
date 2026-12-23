@@ -29,15 +29,15 @@ m("VER-2.2p pytest fail pattern removed", "internal/gateout/tables.go",
 m("VER-2.2p pytest empty pattern removed", "internal/gateout/tables.go",
   "empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`)", "empty: compile(`^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`)", "TestGO4_")
 m("VER-2.2p Jest pass pattern removed", "internal/gateout/tables.go",
-  "pass: compile(`^Tests:.*\\d+ passed`)", "pass: nil", "TestGO5_|TestGO7_")
+  "pass: compile(`^Tests:.*\\b[1-9]\\d* passed`)", "pass: nil", "TestGO5_|TestGO7_")
 m("VER-2.2p Jest fail pattern removed", "internal/gateout/tables.go",
-  "fail: compile(`^Tests:.*\\d+ failed`)", "fail: nil", "TestGO5_")
+  "fail: compile(`^Tests:.*\\b[1-9]\\d* failed`, ", "fail: compile(", "TestGO5_")
 m("VER-2.2p Vitest pass pattern removed", "internal/gateout/tables.go",
-  "pass: compile(`^\\s*Tests\\s+.*\\d+ passed`)", "pass: nil", "TestGO7_")
+  "pass: compile(`^\\s*Tests\\s+.*\\b[1-9]\\d* passed`)", "pass: nil", "TestGO7_")
 m("VER-2.2p Vitest fail pattern removed", "internal/gateout/tables.go",
-  "fail: compile(`^\\s*Tests\\s+.*\\d+ failed`)", "fail: nil", "TestGO7_")
+  "fail: compile(`^\\s*Tests\\s+.*\\b[1-9]\\d* failed`, ", "fail: compile(", "TestGO7_")
 m("VER-2.2p Cargo pass pattern removed", "internal/gateout/tables.go",
-  "pass: compile(`^test result: ok`)", "pass: nil", "TestGO6_")
+  "pass: compile(`^test result: ok\\. [1-9]\\d* passed`)", "pass: nil", "TestGO6_")
 m("VER-2.2p Cargo fail pattern removed", "internal/gateout/tables.go",
   "fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \\d+ targets? failed`)", "fail: nil", "TestGO6_")
 
@@ -48,13 +48,13 @@ m("VER-2.2p pytest pass and fail exchanged", "internal/gateout/tables.go",
   "pass: compile(`^(\\d+ \\w+, )*\\d+ passed(, [^=]*)? in \\d`, `^=+ .*\\d+ passed.* in \\d[\\d.]*s.* =+$`), fail: compile(`^(\\d+ \\w+, )*[1-9]\\d* (failed|errors?)(, [^=]*)? in \\d`, `^=+ .*[1-9]\\d* (failed|errors?).* in \\d[\\d.]*s.* =+$`, `Fatal Python error`, `^Killed`)",
   "pass: compile(`^(\\d+ \\w+, )*[1-9]\\d* (failed|errors?)(, [^=]*)? in \\d`, `^=+ .*[1-9]\\d* (failed|errors?).* in \\d[\\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), fail: compile(`^(\\d+ \\w+, )*\\d+ passed(, [^=]*)? in \\d`, `^=+ .*\\d+ passed.* in \\d[\\d.]*s.* =+$`)", "TestGO4_")
 m("VER-2.2p Jest pass and fail exchanged", "internal/gateout/tables.go",
-  "pass: compile(`^Tests:.*\\d+ passed`), fail: compile(`^Tests:.*\\d+ failed`)",
-  "pass: compile(`^Tests:.*\\d+ failed`), fail: compile(`^Tests:.*\\d+ passed`)", "TestGO5_")
+  "pass: compile(`^Tests:.*\\b[1-9]\\d* passed`), fail: compile(`^Tests:.*\\b[1-9]\\d* failed`, ",
+  "pass: compile(`^Tests:.*\\b[1-9]\\d* failed`), fail: compile(`^Tests:.*\\b[1-9]\\d* passed`, ", "TestGO5_")
 m("VER-2.2p Vitest pass and fail exchanged", "internal/gateout/tables.go",
-  "pass: compile(`^\\s*Tests\\s+.*\\d+ passed`), fail: compile(`^\\s*Tests\\s+.*\\d+ failed`)",
-  "pass: compile(`^\\s*Tests\\s+.*\\d+ failed`), fail: compile(`^\\s*Tests\\s+.*\\d+ passed`)", "TestGO7_")
+  "pass: compile(`^\\s*Tests\\s+.*\\b[1-9]\\d* passed`), fail: compile(`^\\s*Tests\\s+.*\\b[1-9]\\d* failed`, ",
+  "pass: compile(`^\\s*Tests\\s+.*\\b[1-9]\\d* failed`), fail: compile(`^\\s*Tests\\s+.*\\b[1-9]\\d* passed`, ", "TestGO7_")
 m("VER-2.2p Cargo pass and fail exchanged", "internal/gateout/tables.go",
-  "pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \\d+ targets? failed`)",
+  "pass: compile(`^test result: ok\\. [1-9]\\d* passed`), empty: compile(`^test result: ok\\. 0 passed`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \\d+ targets? failed`)",
   "pass: compile(`^test result: FAILED`, `^error: test failed`, `^error: \\d+ targets? failed`), fail: compile(`^test result: ok`)", "TestGO6_")
 
 m("VER-2.2p size cap removed", "internal/gateout/gateout.go",

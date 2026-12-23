@@ -236,7 +236,12 @@ const (
 // the words that run no test (notARun) and those that change no verdict
 // (verdictFlags), and gateout reads Pest's and artisan's output by one row and
 // swift test's by another: the runner-list pin, the flag-table pin and gateout's
-// table pin move, and every other digest repeats version 31's --
+// table pin move, and every other digest repeats version 31's; version 33
+// names node --test as a test run, and gateout reads a failed suite or test
+// file of jest and vitest as a failure where every counted test passed, and
+// cargo's result line by its count, so a run whose every block passed 0 tests
+// is an empty run: the runner-list pin and gateout's table pin move, and every
+// other digest repeats version 32's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -249,7 +254,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 32
+const RulesVersion = 33
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

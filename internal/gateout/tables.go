@@ -180,15 +180,21 @@ func tables() []table {
 			{program: "go", perUnit: true, pass: compile(`^ok\s`), fail: compile(`^FAIL\s`, `^FAIL$`), failLine: compile(`^--- FAIL`), empty: compile(`\[no test files\]`, `\[no tests to run\]`),
 				sig:           compile(`^(ok|FAIL)`+goPackageRest, `^FAIL\s+\S+ \[(build|setup) failed\]$`, `^\?\s+\S+\s+\[no test files\]$`, `^--- (FAIL|PASS|SKIP): \S+ \(\d+(\.\d+)?s\)$`),
 				delegatedPass: compile(`^ok` + goPackageRest)},
-			{program: "jest", pass: compile(`^Tests:.*\d+ passed`), fail: compile(`^Tests:.*\d+ failed`),
-				failSig: compile(`^Tests:\s+(\d+ \w+, )*[1-9]\d* failed, (\d+ \w+, )*\d+ total$`)},
-			{program: "vitest", pass: compile(`^\s*Tests\s+.*\d+ passed`), fail: compile(`^\s*Tests\s+.*\d+ failed`),
+			// jest and vitest count tests and the files that hold them apart. A
+			// file that did not load ran none of its tests, so "Tests: 3 passed"
+			// stands under "Test Suites: 1 failed, 1 passed": the file count is a
+			// fail line of its own, and a count of 0 is neither word.
+			{program: "jest", pass: compile(`^Tests:.*\b[1-9]\d* passed`), fail: compile(`^Tests:.*\b[1-9]\d* failed`, `^Test Suites:.*\b[1-9]\d* failed`),
+				failSig: compile(`^Tests:\s+(\d+ \w+, )*[1-9]\d* failed, (\d+ \w+, )*\d+ total$`, `^Test Suites:\s+(\d+ \w+, )*[1-9]\d* failed, (\d+ \w+, )*\d+ (of \d+ )?total$`)},
+			{program: "vitest", pass: compile(`^\s*Tests\s+.*\b[1-9]\d* passed`), fail: compile(`^\s*Tests\s+.*\b[1-9]\d* failed`, `^\s*Test Files\s+.*\b[1-9]\d* failed`),
 				sig: compile(`^\s*Test Files\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`, `^\s*Tests\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`)},
 			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`),
 				sig:           compile(`^=+ test session starts =+$`, `^=+ `+pytestSummary+` =+$`, `^=+ no tests ran in \d+(\.\d+)?s =+$`, `^`+pytestSummary+`$`, `^no tests ran in \d+(\.\d+)?s$`),
 				delegatedPass: compile(`^`+pytestPassed+`$`, `^=+ `+pytestPassed+` =+$`),
 				noTestExit:    5},
-			{program: "cargo", perUnit: true, pass: compile(`^test result: ok`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
+			// cargo prints "test result: ok. 0 passed" for a target with no test
+			// (every crate's doc tests, often), so ok is a pass only with a count.
+			{program: "cargo", perUnit: true, pass: compile(`^test result: ok\. [1-9]\d* passed`), empty: compile(`^test result: ok\. 0 passed`), fail: compile(`^test result: FAILED`, `^error: test failed`, `^error: \d+ targets? failed`),
 				sig: compile(`^test result: (ok|FAILED)\. \d+ passed; \d+ failed; `)},
 			// unittest has no pass line. Its verdict line, OK, ends a run of
 			// zero tests too on Python 3.9 to 3.11 ("Ran 0 tests in 0.000s", a
@@ -441,6 +447,15 @@ func Delegated(program string) bool {
 func PerUnit(program string) bool {
 	row := findProgram(program)
 	return row != nil && row.perUnit
+}
+
+// WholeRun reports whether program's row reads a pass only beside the
+// runner's own word on the whole run: its end line (table.ends) or its total
+// (table.total). A pass of such a per-unit runner is the run's even where a
+// `tail` cut the units above it; go test and cargo test print no such word.
+func WholeRun(program string) bool {
+	row := findProgram(program)
+	return row != nil && (len(row.ends) > 0 || len(row.total) > 0)
 }
 
 // NoTestExit is the exit status program's runner gives on its own for a run

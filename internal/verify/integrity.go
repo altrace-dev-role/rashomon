@@ -301,8 +301,8 @@ func namedWithheld(d *store.Declaration) bool {
 // writesUnnamed reports a call that may have written a path the record cannot
 // name, the calls appendWrites lists as unnamed: an MCP call, a file tool's
 // write with no file_path, a shell call whose written list is not complete,
-// and a may-write with no list (D173c). appendWrites and this read the same
-// four cases, and a test holds them to it.
+// and one that names none and may have written (blindShell, D173c).
+// appendWrites and this read the same four cases, and a test holds them to it.
 func writesUnnamed(d *store.Declaration) bool {
 	file, shell := writeTargets(d)
 	switch {
@@ -313,7 +313,7 @@ func writesUnnamed(d *store.Declaration) bool {
 	case len(shell) > 0:
 		return d.WrittenPathsComplete == nil || !*d.WrittenPathsComplete
 	}
-	return d.Shape.MayWrite
+	return blindShell(d)
 }
 
 // marksByCall is the edit marks of each file-tool call (one whose declaration

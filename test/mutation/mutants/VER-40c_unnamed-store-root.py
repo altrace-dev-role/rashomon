@@ -19,4 +19,4 @@ m("VER-40c an explicit incomplete list is read as complete", I,
   "TestST1x_|TestST1y_")
 m("VER-40c a list that is not complete is not unnamed", I,
   "\t\treturn d.WrittenPathsComplete == nil || !*d.WrittenPathsComplete\n", "\t\treturn false\n", "TestST1x_|TestST1y_")
-m("VER-40c a may-write with no list is not unnamed", I, "\treturn d.Shape.MayWrite\n}", "\treturn false\n}", "TestST1x_|TestST1y_")
+m("VER-40c a may-write with no list is not unnamed", I, "\treturn blindShell(d)\n}", "\treturn false\n}", "TestST1x_|TestST1y_")

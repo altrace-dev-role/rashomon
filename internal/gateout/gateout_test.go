@@ -125,6 +125,7 @@ var tablePins = map[int]string{
 	30: "6c5255d5c72e29d8e050428754b2e8d822d9e800e6ac6f329f695a09b5569c06", // shape.RulesVersion 30 adds CTest's row to gateout's tables (ctest), read by the count line of its summary with the tests it skipped counted from the block that follows it (skipList)
 	31: "30477b24b25576828e5feca7c9f331f32d3d3168c4f435be4b8eca487c1e89c3", // shape.RulesVersion 31 adds jest's failing count line as a signature read in a wrapper's output alone (failSig)
 	32: "24c0f4f2efa72f8796d0bb9066d5d9d62fc76741d0ca6133c78e28ecdc02ddd9", // shape.RulesVersion 32 reads Pest's and php artisan test's runs by one row and swift test's by another (total)
+	33: "a3b46042439c083a223a21481ea9965360b6612bcf7de78322b9814694a20b6d", // shape.RulesVersion 33 reads a failed suite or test file of jest and vitest as a failure, and cargo's result line by its count
 }
 
 func TestGO10_TablesPinned(t *testing.T) {

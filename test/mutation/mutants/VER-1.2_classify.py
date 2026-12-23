@@ -63,10 +63,10 @@ m("VER-1.2 separators are not normalised", C,
   'func slashed(s string) string { return s }', "TestVER7_")
 IMPORTS["VER-1.2 relativise reads the filesystem"] = (C, '\t"sort"\n', '\t"os"\n\t"sort"\n')
 m("VER-1.2 relativise reads the filesystem", C,
-  '\tp := slashed(filePath)\n',
-  '\tp := slashed(filePath)\n\tif _, err := os.Stat(filePath); err != nil {\n\t\treturn p\n\t}\n', "TestVER7_")
+  '\tp := settled(slashed(filePath), project, cwd)\n',
+  '\tp := settled(slashed(filePath), project, cwd)\n\tif _, err := os.Stat(filePath); err != nil {\n\t\treturn p\n\t}\n', "TestVER7_")
 m("VER-1.2 a leading ./ is kept", C,
-  '\tfor strings.HasPrefix(p, "./") {\n\t\tp = p[2:]\n\t}\n', '', "TestVER7_")
+  '\tp := settled(slashed(filePath), project, cwd)\n', '\tp := slashed(filePath)\n', "TestVER7_")
 m("VER-1.2 a prefix need not end at a separator", C,
   " || p[len(dir)] != '/'", '', "TestVER7_")
 m("VER-1.2 the root is a prefix", C,

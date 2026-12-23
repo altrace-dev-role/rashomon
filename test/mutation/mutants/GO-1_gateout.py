@@ -13,7 +13,7 @@ m("GO-1 every call's output is read", P,
   "TestGO1c_NonGateCallHasNoGateOutput")
 m("GO-1 the buffer is not cleared", G, "\tdefer clear(buf[:cap(buf)])\n", "", "TestGO1h_TheBufferIsClearedBeforeReturn")
 m("GO-1 stderr is never read", G,
-  "\t\tif i > 0 && out.Kind != \"no_summary\" {\n", "\t\tif i > 0 {\n", "TestGO1b_SummaryPassWhereTheRunnerAllowsIt")
+  "\t\tif i > 0 && out.Kind == \"summary_fail\" {\n", "\t\tif i > 0 {\n", "TestGO1b_SummaryPassWhereTheRunnerAllowsIt")
 m("GO-1 a failure message is read from line one", G,
   "_, text, _ = bytes.Cut(text, []byte{'\\n'})", "_, _, _ = bytes.Cut(text, []byte{'\\n'})",
   "TestGO1e_FailureEventReadsErrorAfterLineOne")

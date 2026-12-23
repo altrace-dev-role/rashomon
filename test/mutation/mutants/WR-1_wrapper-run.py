@@ -28,7 +28,7 @@ m("WR-1 a delegate counts a runner it never signed (D3)", G,
   "\t\tcase len(rows[i].sig) > 0, ", "\t\tcase wrapper && len(rows[i].sig) > 0, ",
   "TestWR1_ADelegateCountsARunnerOnlyWhereItSigned")
 m("WR-1 vitest's indented summary is not read", T,
-  r"pass: compile(`^\s*Tests\s+.*\d+ passed`)", r"pass: compile(`^Tests\s+.*\d+ passed`)",
+  r"pass: compile(`^\s*Tests\s+.*\b[1-9]\d* passed`)", r"pass: compile(`^Tests\s+.*\b[1-9]\d* passed`)",
   "TestWR1_AWrapperIsReadByTheRunnerThatSignedIt")
 m("WR-1 a signed run with no outcome names the wrapper", G,
   "\tif wrapper {\n\t\t// A runner signed the output", "\tif false {\n\t\t// A runner signed the output",
@@ -46,7 +46,7 @@ m("WR-1 a launcher's build target is never read", P,
   "if false && kind == shape.RunnerBuild && delegate {",
   "TestWR1_AWrapperCallKeepsOnlyARunnersRead")
 m("WR-1 an empty stderr overwrites stdout's signed read", O,
-  "i == 0 || next.Kind != \"no_summary\" {", "true {",
+  "i == 0 || worse(&next, &out) {", "true {",
   "TestWR1_AWrapperCallKeepsOnlyARunnersRead")
 m("WR-1 the consent screen keeps a wrapper's word unnamed", "internal/disclose/paragraphs.go",
   "or another command whose output holds a line a test runner prints about its run, ", "",

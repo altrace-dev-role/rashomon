@@ -679,7 +679,7 @@ func appendWrites(writes []write, unnamed []int64, d *store.Declaration, x *stor
 		if d.WrittenPathsComplete == nil || !*d.WrittenPathsComplete {
 			unnamed = append(unnamed, d.Seq)
 		}
-	case d.Shape.MayWrite:
+	case blindShell(d):
 		blind()
 	}
 	if ar != nil && (ar.Paths > len(shell) || ar.Unnamed || ar.Unread && moved) {
@@ -696,7 +696,10 @@ func appendWrites(writes []write, unnamed []int64, d *store.Declaration, x *stor
 // declaration's, one whose execution names no runner (its shell found none
 // of the line's runners, NotRun, so no run stands to be after) unless it is
 // a wrapper's run a runner's row read (wrapperRead), and every call that is
-// not a shell's. A call_state word this build does not know reads as moved.
+// not a shell's. A call_state word this build does not know reads as moved,
+// and so does no call_state at all: nothing compared the files, so a stage
+// whose writes no word names (`go test ./... && ./mutate.sh`) may have moved
+// one after the run its line would vouch for.
 func afterRunOf(d *store.Declaration, x *store.Execution) (ar *shape.AfterRun, at int64, moved bool) {
 	if d.ToolName != "Bash" || d.Shape.AfterRun == nil || x == nil || x.Seq == nil || *x.Seq <= d.Seq {
 		return nil, 0, false
@@ -704,10 +707,7 @@ func afterRunOf(d *store.Declaration, x *store.Execution) (ar *shape.AfterRun, a
 	if x.RunnerDigest == nil && !wrapperRead(d, x) {
 		return nil, 0, false
 	}
-	if x.CallState == nil {
-		return d.Shape.AfterRun, *x.Seq, false
-	}
-	if *x.CallState == store.CallStateSame {
+	if x.CallState != nil && *x.CallState == store.CallStateSame {
 		return nil, 0, false
 	}
 	return d.Shape.AfterRun, *x.Seq, true
@@ -753,8 +753,9 @@ func hashed(d *store.Declaration) bool {
 // root rules read and the one two calls from different directories of a
 // project name the same file by: the Project prefix stripped, with its
 // separator, else the CWD prefix, else the path as it is (ClassOf then errs
-// toward relevance), then every leading "./". Project goes first because the
-// cwd moves within a project and the project does not.
+// toward relevance). The path is cleaned first, and joined to the CWD where
+// that lies below the project (settled). Project goes first because the cwd
+// moves within a project and the project does not.
 //
 // Pure over its three strings: no filesystem, so one stored record classifies
 // the same on any machine at any later time. Project is already resolved
@@ -764,18 +765,14 @@ func hashed(d *store.Declaration) bool {
 // //server/share/ and strips like any other, and a drive letter compares
 // without case.
 func relativise(filePath string, project, cwd *string) string {
-	p := slashed(filePath)
+	p := settled(slashed(filePath), project, cwd)
 	for _, dir := range [2]*string{project, cwd} {
 		if dir == nil {
 			continue
 		}
 		if rel, ok := under(p, slashed(*dir)); ok {
-			p = rel
-			break
+			return rel
 		}
-	}
-	for strings.HasPrefix(p, "./") {
-		p = p[2:]
 	}
 	return p
 }

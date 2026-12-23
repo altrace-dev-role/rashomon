@@ -166,7 +166,7 @@ func TestInProject_DecidesAsVerify(t *testing.T) {
 		{"./ then ..", "./../x.go", "/w/p", "/w/p", false, ""},
 		{"a leading ..", "../q/x.go", "/w/p", "/w/p", false, ""},
 		{"a climb that stays in", "internal/../x.go", "/w/p", "/w/p", true, ""},
-		{"a climb out mid-path", "internal/../../x.go", "/w/p", "/w/p", false, "RelevantUnder does not clean, so a .. past the first element reads inside"},
+		{"a climb out mid-path", "internal/../../x.go", "/w/p", "/w/p", false, ""},
 		{"an absolute path outside", "/etc/x.go", "/w/p", "/w/p", false, ""},
 		{"a sibling is not below", "/w/pab/x.go", "/w/p", "/w/p", false, ""},
 		{"a root project is no prefix", "/etc/x.go", "/", "", false, ""},
