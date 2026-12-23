@@ -65,6 +65,19 @@ m("GAD-1 what an agent was given is printed as what the graph knew", GAD + "text
 m("GAD-1 every report of a compaction counts", "internal/events/payload/payload.go",
   "return err == nil && b.Phase == PhaseOnce", "return err == nil || b.Phase == PhaseOnce",
   "TestPayload_CountsACompactionOnce")
+READERS = "internal/trace/readers/readers.go"
+m("GAD-1 readers: an agent's sessions are looked for nowhere", READERS,
+  "Roots: under(\".codex/sessions\")", "Roots: under()",
+  "TestReaders_TwoAgentsInOneHome")
+m("GAD-1 readers: a session is read without what its calls ran", READERS,
+  "Read: claudecode.ReadContent", "Read: claudecode.Read",
+  "TestReaders_TwoAgentsInOneHome")
+m("GAD-1 readers: a second copy of a session is a session", READERS,
+  "logs/transcript_full.jsonl\"", "logs/transcript*.jsonl\"",
+  "TestReaders_ASessionIsListedOnce")
+m("GAD-1 readers: sessions that could not be looked for are none", READERS,
+  "errs = append(errs, err)", "_ = err",
+  "TestReaders_AFolderThatDoesNotOpenIsSaid")
 HOOKSET = "internal/install/hookset/"
 m("GAD-1 a removal takes another install's hooks", HOOKSET + "hookset.go",
   "if s.Owner(e, event) != spec.InstallID || spec.InstallID == \"\" {", "if s.Owner(e, event) == \"\" {",
