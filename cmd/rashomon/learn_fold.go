@@ -16,8 +16,8 @@ var foldRead = claudecode.ReadContent
 
 // foldKey is the install key a root's digest is keyed under, and whether
 // this machine has one: the key of the store that is there, never of one
-// made to have a key. A test replaces it.
-var foldKey = func() ([]byte, bool) {
+// made to have a key.
+func foldKey() ([]byte, bool) {
 	st, err := openStoreForRead()
 	if err != nil {
 		return nil, false
@@ -31,8 +31,11 @@ var foldKey = func() ([]byte, bool) {
 // (intent.SaidDigest), the digest a briefing's steer line holds for a quote,
 // never a plain hash of them (D160). On a machine with no store there is no
 // key, and it prints the id alone and says why. It writes nothing and
-// delivers nothing.
-func learnFold(path string, stdout io.Writer) error {
+// delivers nothing. The key's source is an argument (foldKey is the verb's),
+// not a package variable a test replaces: a variable holding a function
+// that opens the store puts everything the store reaches in the process's
+// initialisers as RES-2 reads them.
+func learnFold(path string, key func() ([]byte, bool), stdout io.Writer) error {
 	f, err := regfile.Open(path)
 	if err != nil {
 		return err
@@ -43,8 +46,8 @@ func learnFold(path string, stdout io.Writer) error {
 		return err
 	}
 	var digest func(string) string
-	if key, ok := foldKey(); ok {
-		digest = func(w string) string { return intent.SaidDigest(key, w) }
+	if k, ok := key(); ok {
+		digest = func(w string) string { return intent.SaidDigest(k, w) }
 	}
 	fr := session.FoldSteps(steps, digest)
 	switch {

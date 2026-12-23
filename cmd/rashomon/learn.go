@@ -97,7 +97,7 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		return cmdLearnSources(stdout)
 	}
 	if verb == "fold" && len(rest) == 1 {
-		return learnFold(rest[0], stdout)
+		return learnFold(rest[0], foldKey, stdout)
 	}
 	if verb != "approve" && verb != "withdraw" && verb != "import" && verb != "label" {
 		return fmt.Errorf("unknown argument %q", verb)
