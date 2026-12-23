@@ -1,0 +1,206 @@
+package wrap
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/spec"
+)
+
+// project is a folder with a .git that no git made: HEAD names main at sha a.
+func project(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, ".git/HEAD", "ref: refs/heads/main\n")
+	put(t, root, ".git/refs/heads/main", sha('a')+"\n")
+	put(t, root, ".git/config", "[core]\n")
+	for p, s := range files {
+		put(t, root, p, s)
+	}
+	return root
+}
+
+func sha(c byte) string {
+	b := make([]byte, 40)
+	for i := range b {
+		b[i] = c
+	}
+	return string(b)
+}
+
+func put(t *testing.T, root, rel, text string) {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ops is a difference without its private fields.
+func ops(cs []Change) map[string]Change {
+	out := map[string]Change{}
+	for _, c := range cs {
+		out[c.Path] = Change{Path: c.Path, Op: c.Op, Unsure: c.Unsure}
+	}
+	return out
+}
+
+func want(cs ...Change) map[string]Change { return ops(cs) }
+
+func TestTree_WhatChanged(t *testing.T) {
+	old := time.Now().Add(-time.Hour)
+	for _, c := range []struct {
+		name string
+		do   func(root string)
+		want map[string]Change
+	}{
+		{"nothing", func(string) {}, want()},
+		{"a new file", func(r string) { put(t, r, "new.txt", "x") }, want(Change{Path: "new.txt", Op: Created})},
+		{"a file changed and its time put back", func(r string) {
+			put(t, r, "a.txt", "ONE")
+			must(t, os.Chtimes(filepath.Join(r, "a.txt"), old, old))
+		}, want(Change{Path: "a.txt", Op: Modified})},
+		{"a file only touched", func(r string) { must(t, os.Chtimes(filepath.Join(r, "a.txt"), time.Now(), time.Now())) }, want()},
+		{"a deletion", func(r string) { must(t, os.Remove(filepath.Join(r, "a.txt"))) }, want(Change{Path: "a.txt", Op: Deleted})},
+		{"a rename is a deletion and a creation", func(r string) {
+			must(t, os.Rename(filepath.Join(r, "a.txt"), filepath.Join(r, "b.txt")))
+		}, want(Change{Path: "a.txt", Op: Deleted}, Change{Path: "b.txt", Op: Created})},
+		{"a mode", func(r string) { must(t, os.Chmod(filepath.Join(r, "a.txt"), 0o755)) }, want(Change{Path: "a.txt", Op: Modified})},
+		{"a link turned elsewhere", func(r string) {
+			must(t, os.Remove(filepath.Join(r, "link")))
+			must(t, os.Symlink("sub/c.txt", filepath.Join(r, "link")))
+		}, want(Change{Path: "link", Op: Modified})},
+		{"a file git ignores", func(r string) { put(t, r, ".env", "KEY=2") }, want(Change{Path: ".env", Op: Modified})},
+		{"a git hook and git's config", func(r string) {
+			put(t, r, ".git/hooks/pre-commit", "#!/bin/sh\n")
+			put(t, r, ".git/config", "[user]\n")
+		},
+			want(Change{Path: ".git/hooks/pre-commit", Op: Created}, Change{Path: ".git/config", Op: Modified})},
+		{"git's own files", func(r string) { put(t, r, ".git/index", "x"); put(t, r, ".git/objects/aa/bb", "x") }, want()},
+		{"a nested repository's own files", func(r string) { put(t, r, "sub/.git/index", "x") }, want()},
+		{"a path the caller leaves out", func(r string) { put(t, r, "state/run.json", "x"); put(t, r, "states/x", "x") },
+			want(Change{Path: "states/x", Op: Created})},
+		{"a pipe is not opened", func(r string) { must(t, syscall.Mkfifo(filepath.Join(r, "pipe"), 0o600)) },
+			want(Change{Path: "pipe", Op: Created})},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := project(t, map[string]string{"a.txt": "one", "sub/c.txt": "c", ".env": "KEY=1", ".gitignore": ".env\n"})
+			must(t, os.Symlink("a.txt", filepath.Join(root, "link")))
+			must(t, os.Chtimes(filepath.Join(root, "a.txt"), old, old))
+			w := newWatch(Options{Root: root}, "")
+			skip := []string{"state"}
+			a := w.read(root, skip, Limits{}.orDefault(), time.Now)
+			c.do(root)
+			b := w.read(root, skip, Limits{}.orDefault(), time.Now)
+			if a.Cut+b.Cut != "" || len(a.Files) == 0 {
+				t.Fatalf("cut %q %q, %d files", a.Cut, b.Cut, len(a.Files))
+			}
+			if got := ops(diff(root, a, b)); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("changes = %+v\nwant      %+v", got, c.want)
+			}
+			if same := a.Digest() == b.Digest(); same != (len(c.want) == 0) || a.Digest() == "" {
+				t.Errorf("the tree's digest: same = %v with %d changes", same, len(c.want))
+			}
+		})
+	}
+}
+
+func TestTree_NotReadWhole(t *testing.T) {
+	big, old := "0123456789", time.Now().Add(-time.Hour)
+	files := map[string]string{"big.txt": big, "a.txt": "a", "node_modules/m/x.js": "x", "vendor/kept/x.go": "x"}
+	protect := declared("kept", spec.ProtectPath, func(r *spec.Rule) { r.Paths = []string{"vendor/kept/"} })
+	for _, c := range []struct {
+		name string
+		do   func(root string)
+		want map[string]Change
+		gaps []string
+	}{
+		{"nothing seen is a gap", func(string) {}, want(), []string{"big.txt"}},
+		{"another size is a change", func(r string) { put(t, r, "big.txt", big+"0") }, want(Change{Path: "big.txt", Op: Modified}), nil},
+		{"another time alone is not known", func(r string) { must(t, os.Chtimes(filepath.Join(r, "big.txt"), old, old)) },
+			want(Change{Path: "big.txt", Op: Modified, Unsure: true}), nil},
+		{"a generated folder is left out", func(r string) { put(t, r, "node_modules/m/x.js", "y"); put(t, r, "vendor/v/x.go", "y") }, want(), []string{"big.txt"}},
+		{"a generated folder a rule names is read", func(r string) { put(t, r, "vendor/kept/x.go", "y") },
+			want(Change{Path: "vendor/kept/x.go", Op: Modified}), []string{"big.txt"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := project(t, files)
+			w := newWatch(Options{Root: root, Spec: compiled(protect)}, "")
+			lim := Limits{Bytes: 5}.orDefault()
+			put(t, root, ".git/config", "x")
+			a := w.read(root, []string{".git"}, lim, time.Now)
+			c.do(root)
+			b := w.read(root, []string{".git"}, lim, time.Now)
+			if got := ops(diff(root, a, b)); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("changes = %+v\nwant      %+v", got, c.want)
+			}
+			if got := gaps(a, b); !reflect.DeepEqual(got, c.gaps) {
+				t.Errorf("gaps = %q, want %q", got, c.gaps)
+			}
+		})
+	}
+}
+
+// A reading that stopped early has files missing from it. What only the other
+// reading holds is not settled.
+func TestTree_CutShort(t *testing.T) {
+	root := project(t, map[string]string{"a": "1", "b": "1", "c": "1", "d": "1"})
+	w := newWatch(Options{Root: root}, "")
+	whole := w.read(root, []string{".git"}, Limits{}.orDefault(), time.Now)
+	few := w.read(root, []string{".git"}, Limits{Files: 2}.orDefault(), time.Now)
+	clock := time.Now()
+	late := w.read(root, []string{".git"}, Limits{Time: time.Second}.orDefault(), func() time.Time { clock = clock.Add(2 * time.Second); return clock })
+	if whole.Cut != "" || few.Cut == "" || late.Cut == "" || few.Cut == late.Cut {
+		t.Fatalf("cut = %q, %q, %q", whole.Cut, few.Cut, late.Cut)
+	}
+	put(t, root, "a", "2")
+	now := w.read(root, []string{".git"}, Limits{}.orDefault(), time.Now)
+	got := ops(diff(root, few, now))
+	if !reflect.DeepEqual(got, want(Change{Path: "a", Op: Modified}, Change{Path: "c", Op: Created, Unsure: true}, Change{Path: "d", Op: Created, Unsure: true})) {
+		t.Errorf("from a short reading: %+v", got)
+	}
+	if got := ops(diff(root, whole, few)); !reflect.DeepEqual(got, want(Change{Path: "c", Op: Deleted, Unsure: true}, Change{Path: "d", Op: Deleted, Unsure: true})) {
+		t.Errorf("to a short reading: %+v", got)
+	}
+}
+
+func TestTree_Head(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(root string)
+		want string
+	}{
+		{"a branch", func(string) {}, sha('a')},
+		{"a packed branch", func(r string) {
+			must(t, os.Remove(filepath.Join(r, ".git/refs/heads/main")))
+			put(t, r, ".git/packed-refs", "# pack-refs\n"+sha('b')+" refs/heads/main2\n"+sha('c')+" refs/heads/main\n^"+sha('d')+"\n")
+		}, sha('c')},
+		{"no branch", func(r string) { put(t, r, ".git/HEAD", sha('e')+"\n") }, sha('e')},
+		{"no commit yet", func(r string) { must(t, os.Remove(filepath.Join(r, ".git/refs/heads/main"))) }, ""},
+		{"not a name", func(r string) { put(t, r, ".git/HEAD", "ref: ../../etc/passwd\n") }, ""},
+		{"no repository", func(r string) { must(t, os.RemoveAll(filepath.Join(r, ".git"))) }, ""},
+	} {
+		root := project(t, map[string]string{"a": "1"})
+		c.do(root)
+		if got := newWatch(Options{Root: root}, "").read(root, nil, Limits{}.orDefault(), time.Now).Head; got != c.want {
+			t.Errorf("%s: head = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
