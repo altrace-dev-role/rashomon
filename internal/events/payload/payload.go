@@ -58,6 +58,22 @@ const (
 	PhaseAfter Phase = "after"
 )
 
+// Counts reports whether e is the one report of a compaction that a count reads,
+// so an agent that reports a compaction three times has had one, as has an agent
+// that reports it once. It is the only rule for this: what counts compactions,
+// or acts on one, asks here and never reads the form alone.
+//
+// It reads e and nothing before it. An agent whose installed hooks send the
+// reports with a phase and not the one without has compactions this does not
+// count. A body that does not read is not known to be a report that counts.
+func Counts(e events.Event) bool {
+	if e.Kind != events.Boundary || e.Form != events.Compact {
+		return false
+	}
+	b, err := Of(e)
+	return err == nil && b.Phase == PhaseOnce
+}
+
 // Call is a tool call, in the words of trace.CallStep.
 type Call struct {
 	ID    string `json:"id,omitempty"`

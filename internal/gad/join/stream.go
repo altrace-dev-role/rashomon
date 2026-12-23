@@ -55,8 +55,7 @@ func (g *Graph) Stream(evs []events.Event, root string) (Stream, error) {
 		s.times = append(s.times, stamp{e.At, e.Seq})
 		switch e.Kind {
 		case events.Boundary:
-			// A compaction about to run may still not run.
-			if e.Form == events.Clear || e.Form == events.Compact && b.Phase != payload.PhaseBefore {
+			if e.Form == events.Clear || payload.Counts(e) {
 				s.Losses = append(s.Losses, gad.Loss{Seq: e.Seq, Form: e.Form, Actor: b.Subagent})
 			}
 		case events.Stop:
