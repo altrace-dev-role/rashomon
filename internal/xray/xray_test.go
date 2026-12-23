@@ -132,6 +132,39 @@ func TestDiscoverConfirmsTheFolderByTheRecordedDirectory(t *testing.T) {
 	}
 }
 
+// Agents work in linked worktrees, which sit beside the repository and not
+// under it, so their folder names share nothing with its own.
+func TestDiscoverReadsTheSessionsOfLinkedWorktrees(t *testing.T) {
+	home, base := t.TempDir(), t.TempDir()
+	root, linked := filepath.Join(base, "app"), filepath.Join(base, "wt", "feature")
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, ".git", "worktrees", "feature", "gitdir"), filepath.Join(linked, ".git")+"\n")
+	for name, cwd := range map[string]string{"main": root, "linked": linked, "other": filepath.Join(base, "wt", "not-ours")} {
+		line, _ := json.Marshal(map[string]string{"cwd": cwd})
+		write(filepath.Join(home, ".claude", "projects", encodeProject(cwd), name+".jsonl"), string(line))
+	}
+	got, err := Discover(home, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range got {
+		names = append(names, filepath.Base(p))
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"linked.jsonl", "main.jsonl"}) {
+		t.Errorf("Discover = %v, want the repository's sessions and its worktree's", names)
+	}
+}
+
 // These four window properties cannot be declared over. A page script that
 // tries does not run at all, and the page is blank.
 func TestPageScriptsDeclareNoReservedName(t *testing.T) {
@@ -153,5 +186,14 @@ func TestPageScriptsDeclareNoReservedName(t *testing.T) {
 		for _, hit := range reserved.FindAllStringSubmatch(string(b), -1) {
 			t.Errorf("%s declares %q at top level", p, hit[1])
 		}
+	}
+}
+
+// Score is a share of (rule, compaction) checks, not of rules: 16 of 20 checks
+// can be every one of 8 rules.
+func TestTheHeadlineNamesWhatThePercentageCounts(t *testing.T) {
+	said := Card{Score: 80, Checks: 20, Dropped: 16, Sessions: 2}.Markdown()
+	if !strings.Contains(said, "80% of the time") {
+		t.Errorf("the score is worded as something else:\n%s", said)
 	}
 }

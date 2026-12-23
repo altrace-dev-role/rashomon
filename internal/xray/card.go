@@ -43,9 +43,9 @@ func CardOf(sessions int, a Amnesia, m Mistakes) Card {
 func (c Card) headline() (string, string) {
 	switch {
 	case c.Score > 0:
-		return strconv.Itoa(c.Score) + "%", "of my rules were missing from compaction summaries"
+		return strconv.Itoa(c.Score) + "%", "of the time, a compaction summary left my rule out"
 	case c.Score == 0:
-		return "0%", "of my rules were missing from compaction summaries"
+		return "0%", "of the time, a compaction summary left my rule out"
 	}
 	n := c.Retries + c.Failures + c.Regressions + c.Reverts
 	return strconv.Itoa(n), "times my coding agent repeated a mistake"
