@@ -465,11 +465,13 @@ func checksText(cs []AutosteerCheck) string {
 // session, or not read when the report opened no ledger. The ledger is opened
 // read-only, so one that does not check is named, not quarantined.
 //
-// No code proposes a lesson from a session: learn.Candidate, the gate a miner
-// would feed, has no caller, and every lesson comes in by `rashomon learn
-// import` (Ledger.Import). So a proposed count of 0 is no measurement, and the
-// line says that no lesson miner exists in its place; a count above 0 names
-// learn import as where those lessons came from.
+// A lesson comes in at proposed by two ways, and each runs only when a person
+// runs it: `rashomon learn import`, a person's file (Ledger.Import), and
+// `rashomon learn mine`, which proposes what this project's past sessions
+// make a candidate of. So a proposed count of 0 does not say either looked,
+// and the line says none is proposed and names the two in place of a zero; a
+// count above 0 names them as where those lessons came from. Until the miner
+// (4172f0ac) the line said that no lesson miner exists, and went on saying it.
 func lessonsText(a *Autosteer) string {
 	if a.Lessons == nil {
 		return "not read here"
@@ -477,9 +479,9 @@ func lessonsText(a *Autosteer) string {
 	if a.Lessons.Unchecked {
 		return fmt.Sprintf("the ledger did not check, so all %d read proposed (this project)", a.Lessons.Proposed)
 	}
-	s := fmt.Sprintf("%d approved, %d demoted (this project); no lesson miner exists", a.Lessons.Approved, a.Lessons.Demoted)
+	s := fmt.Sprintf("%d approved, %d demoted (this project); none proposed by learn import or learn mine", a.Lessons.Approved, a.Lessons.Demoted)
 	if a.Lessons.Proposed > 0 {
-		s = fmt.Sprintf("%d approved, %d proposed by learn import, %d demoted (this project)", a.Lessons.Approved, a.Lessons.Proposed, a.Lessons.Demoted)
+		s = fmt.Sprintf("%d approved, %d proposed by learn import or learn mine, %d demoted (this project)", a.Lessons.Approved, a.Lessons.Proposed, a.Lessons.Demoted)
 	}
 	// The overview's reader (lessonsSent): distinct learned lessons, or the
 	// notes that carried one where a note names none, so the two forms agree.

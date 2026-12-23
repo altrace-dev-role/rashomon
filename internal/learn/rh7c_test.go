@@ -16,8 +16,9 @@ import (
 // learnPath is this package's import path, as other packages import it.
 const learnPath = "github.com/altrace-dev-role/rashomon/internal/learn"
 
-// TestRH7c_OnlyLearnImportAddsALesson is a screen for the report's words "no
-// lesson miner exists", not a proof of them. It parses every non-test Go
+// TestRH7c_OnlyImportAndTheMinerAddALesson is a screen for the report's words
+// "proposed by learn import or learn mine", not a proof of them. It parses
+// every non-test Go
 // file under cmd and internal and fails on three shapes only:
 //   - an assignment whose target is a ledger's lesson list (x.file.Lessons),
 //     one row of it (x.file.Lessons[i]) or, in this package, the whole
@@ -38,7 +39,7 @@ const learnPath = "github.com/altrace-dev-role/rashomon/internal/learn"
 // ledger (the ledger reads such a file as unsigned and quarantined, and the
 // report says the ledger is unchecked); reflection; and a package that
 // shadows a package name with a variable.
-func TestRH7c_OnlyLearnImportAddsALesson(t *testing.T) {
+func TestRH7c_OnlyImportAndTheMinerAddALesson(t *testing.T) {
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()
 	var files int
