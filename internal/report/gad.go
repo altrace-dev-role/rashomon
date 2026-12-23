@@ -21,7 +21,7 @@ func writeGAD(b *bytes.Buffer, r *gad.Report) {
 		return
 	}
 	var t bytes.Buffer
-	_ = r.Text(&t) // a buffer takes every write
+	_ = labelGAD(r).Text(&t) // a buffer takes every write
 	fmt.Fprintf(b, "  knew, told, seen (what the project knew, what the agent was told, what was seen)\n")
 	for _, l := range strings.Split(strings.TrimRight(t.String(), "\n"), "\n") {
 		if l != "" {
@@ -29,6 +29,55 @@ func writeGAD(b *bytes.Buffer, r *gad.Report) {
 		}
 		b.WriteString(l + "\n")
 	}
+}
+
+// labelGAD is r as the text prints it: a learned gate under its family's name
+// (gateLabel), in each place the text prints its key: a group's name, the
+// row's id and claim, and what was seen of it. The two hashes of the key
+// depend on where the project sits on this machine, so the same session read
+// in two places printed two texts, and the demo's two replays stopped
+// agreeing; the JSON keeps the key whole. Every slice and pointer a label
+// changes is rebuilt, for the reason redactLinks gives.
+func labelGAD(r *gad.Report) *gad.Report {
+	row := func(id string) string {
+		if rest, ok := strings.CutPrefix(id, "gate:"); ok {
+			return "gate:" + gateLabel(rest)
+		}
+		return id
+	}
+	know := func(k gad.Knowledge) gad.Knowledge {
+		if k.Kind == "gate" {
+			k.ID, k.Claim = row(k.ID), gateLabel(k.Claim)
+		}
+		return k
+	}
+	out := *r
+	out.Groups = make([]gad.Group, 0, len(r.Groups))
+	for _, g := range r.Groups {
+		g.Key = row(g.Key)
+		fs := make([]gad.Finding, 0, len(g.Findings))
+		for _, f := range g.Findings {
+			if f.G != nil {
+				k := know(*f.G)
+				f.G = &k
+			}
+			f.D = slices.Clone(f.D)
+			for i := range f.D {
+				if f.D[i].Kind == gad.ObsGate {
+					f.D[i].Subject = gateLabel(f.D[i].Subject)
+				}
+			}
+			fs = append(fs, f)
+		}
+		g.Findings = fs
+		out.Groups = append(out.Groups, g)
+	}
+	out.Rows = make([]gad.Row, 0, len(r.Rows))
+	for _, x := range r.Rows {
+		x.G = know(x.G)
+		out.Rows = append(out.Rows, x)
+	}
+	return &out
 }
 
 // ovGAD is the overview's line on the contradictions, "" where none was seen
