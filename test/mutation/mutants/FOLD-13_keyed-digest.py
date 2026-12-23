@@ -17,12 +17,15 @@ m("FOLD-13 with no digest the fold writes a plain hash", F,
   "\t\tif digest != nil {\n\t\t\tin.Digest = digest(s.Text)\n\t\t}\n",
   "\t\tif digest != nil {\n\t\t\tin.Digest = digest(s.Text)\n\t\t} else {\n\t\t\tin.Digest = graph.ContentDigest([]byte(s.Text))\n\t\t}\n", KEYED)
 m("FOLD-13 the verb keys the digest under nothing", V,
-  "\t\tdigest = func(w string) string { return intent.SaidDigest(key, w) }\n",
-  "\t\tdigest = func(w string) string { return intent.SaidDigest(key[:0], w) }\n", VERB)
+  "\t\tdigest = func(w string) string { return intent.SaidDigest(k, w) }\n",
+  "\t\tdigest = func(w string) string { return intent.SaidDigest(k[:0], w) }\n", VERB)
 m("FOLD-13 the verb prints a digest where there is no key", V,
-  "\tif key, ok := foldKey(); ok {\n", "\tif key, ok := foldKey(); ok || true {\n", VERB)
+  "\tif k, ok := key(); ok {\n", "\tif k, ok := key(); ok || true {\n", VERB)
 m("FOLD-13 the verb does not say why a root has no digest", V,
   "\tcase fr.Intents[0].Digest == \"\":\n", "\tcase false && fr.Intents[0].Digest == \"\":\n", VERB)
 m("FOLD-13 the verb has a key on a machine with no store", V,
   "\tif err != nil {\n\t\treturn nil, false\n\t}\n\treturn st.Key(), true\n",
   "\tif err != nil {\n\t\treturn nil, true\n\t}\n\treturn st.Key(), true\n", KEY)
+m("FOLD-13 the verb is not handed the store's key", "cmd/rashomon/learn.go",
+  "\t\treturn learnFold(rest[0], foldKey, stdout)\n",
+  "\t\treturn learnFold(rest[0], func() ([]byte, bool) { return nil, false }, stdout)\n", KEY)

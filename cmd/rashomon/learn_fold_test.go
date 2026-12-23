@@ -52,12 +52,9 @@ func TestFold13_TheVerbPrintsAKeyedDigestOrNone(t *testing.T) {
 	p := foldTranscript(t, "tigerlily")
 	plain := graph.ContentDigest([]byte("tigerlily"))
 	key := []byte("an install key of thirty-two byt")
-	was := foldKey
-	t.Cleanup(func() { foldKey = was })
 
-	foldKey = func() ([]byte, bool) { return key, true }
 	var out bytes.Buffer
-	if err := cmdLearn([]string{"fold", p}, &out); err != nil {
+	if err := learnFold(p, func() ([]byte, bool) { return key, true }, &out); err != nil {
 		t.Fatal(err)
 	}
 	if want := intent.SaidDigest(key, "tigerlily"); !strings.Contains(out.String(), "root: prompt:") ||
@@ -65,9 +62,8 @@ func TestFold13_TheVerbPrintsAKeyedDigestOrNone(t *testing.T) {
 		t.Errorf("with a key the verb printed %q; want the root with the keyed digest %s and no plain hash", out.String(), want)
 	}
 
-	foldKey = func() ([]byte, bool) { return nil, false }
 	out.Reset()
-	if err := cmdLearn([]string{"fold", p}, &out); err != nil {
+	if err := learnFold(p, func() ([]byte, bool) { return nil, false }, &out); err != nil {
 		t.Fatal(err)
 	}
 	first := strings.SplitN(out.String(), "\n", 2)[0]
@@ -80,7 +76,7 @@ func TestFold13_TheVerbPrintsAKeyedDigestOrNone(t *testing.T) {
 // TestFold13_TheVerbsKeyIsTheStoresOrNone: the key `learn fold` digests
 // under is the store's own, and a machine with no store gives none: the verb
 // makes no store to get one. Break: mint a key, or read one from anywhere
-// but the store, and this fails.
+// but the store, or hand the verb another key, and this fails.
 func TestFold13_TheVerbsKeyIsTheStoresOrNone(t *testing.T) {
 	empty := t.TempDir()
 	t.Setenv("RASHOMON_HOME", empty)
@@ -98,5 +94,12 @@ func TestFold13_TheVerbsKeyIsTheStoresOrNone(t *testing.T) {
 	}
 	if key, ok := foldKey(); !ok || !bytes.Equal(key, st.Key()) || len(key) == 0 {
 		t.Errorf("with a store foldKey = %d bytes, %v; want the store's key", len(key), ok)
+	}
+	var out bytes.Buffer
+	if err := cmdLearn([]string{"fold", foldTranscript(t, "tigerlily")}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := intent.SaidDigest(st.Key(), "tigerlily"); !strings.Contains(out.String(), " "+want+"\n") {
+		t.Errorf("with a store the verb printed %q; want the digest under its key, %s", out.String(), want)
 	}
 }
