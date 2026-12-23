@@ -32,7 +32,7 @@ func TestAnEpisodeNoCheckCaughtRestsOnTheReview(t *testing.T) {
 	if e.Correction.Check.Name != "" || len(e.Correction.Reviews) == 0 {
 		t.Fatalf("premise: check %q, %d reviews", e.Correction.Check.Name, len(e.Correction.Reviews))
 	}
-	want := compiler.Check{Name: "review", Conclusion: "rejected", Commit: e.Correction.Agent.SHA}
+	want := compiler.Check{Name: "review", Conclusion: "rejected", Commit: e.Correction.Failed.SHA}
 	if d := e.Provenance.D; len(d) != 1 || d[0] != want {
 		t.Errorf("observed %+v, want %+v", d, want)
 	}

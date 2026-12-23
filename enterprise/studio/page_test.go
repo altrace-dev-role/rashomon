@@ -18,16 +18,22 @@ var scripts = regexp.MustCompile(`(?s)<script\b.*?</script>`)
 // as shown.
 func rendered(t *testing.T, hash string) string {
 	t.Helper()
+	episodes, err := Sample()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return renderedOf(t, episodes, hash)
+}
+
+// renderedOf is rendered over episodes.
+func renderedOf(t *testing.T, episodes []Episode, hash string) string {
+	t.Helper()
 	chrome := os.Getenv("ALTRACE_CHROME")
 	if chrome == "" {
 		chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 	}
 	if _, err := os.Stat(chrome); err != nil {
 		t.Skipf("no browser to render with: %v", err)
-	}
-	episodes, err := Sample()
-	if err != nil {
-		t.Fatal(err)
 	}
 	b, err := Page(episodes, false)
 	if err != nil {
@@ -87,6 +93,28 @@ func TestPageShowsAnEpisodeNoCheckCaughtAsAReview(t *testing.T) {
 		}
 	}
 	for _, not := range []string{"What failed", "check failed on the agent", "rejected by the check", "Check : "} {
+		if strings.Contains(dom, not) {
+			t.Errorf("rendered page says %q", not)
+		}
+	}
+}
+
+// A commit nothing marks as an agent's is not called one.
+func TestPageDoesNotCallAnUnmarkedCommitTheAgents(t *testing.T) {
+	episodes, err := Sample()
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := *episodes[0].Correction.Failed
+	failed.Agent = false
+	episodes[0].Correction.Failed = &failed
+	dom := renderedOf(t, episodes[:1], "")
+	for _, want := range []string{"What the commit did", "a commit that carries no agent mark"} {
+		if !strings.Contains(dom, want) {
+			t.Errorf("rendered page has no %q", want)
+		}
+	}
+	for _, not := range []string{"the agent's commit", "the agent added"} {
 		if strings.Contains(dom, not) {
 			t.Errorf("rendered page says %q", not)
 		}

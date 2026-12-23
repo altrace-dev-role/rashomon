@@ -124,7 +124,8 @@ function record(kind, title, ...body) {
 }
 
 function had(e) {
-  if (!e.given.length) return el("p", {}, "No record of what the agent was given.");
+  if (!e.given.length) return el("p", {}, e.correction.failed.agent ? "No record of what the agent was given." :
+    "No record, and nothing says that an agent wrote this commit.");
   return el("ul", {}, e.given.map(g => el("li", {}, g.text,
     el("div", { class: "proof" }, g.channel + " #" + g.seq + " " + g.digest.slice(0, 19)))));
 }
@@ -143,7 +144,7 @@ function compare(e) {
   const c = e.correction;
   return el("div", { class: "pair" },
     el("div", { class: "stack" }, record("A", "What the agent was given", had(e)),
-      record("D", "What the agent's commit did", el("div", { class: "label" }, "Commit " + c.agent.sha.slice(0, 8)), diff(c.agent.files))),
+      record("D", c.failed.agent ? "What the agent's commit did" : "What the commit did", el("div", { class: "label" }, "Commit " + c.failed.sha.slice(0, 8)), diff(c.failed.files))),
     outcome(e));
 }
 
@@ -210,7 +211,8 @@ function draw() {
   main.append(el("h1", {}, e.rule.title),
     el("p", { class: "sub" }, c.repo + ", pull request " + c.pr + ". " + (byReview(e) ?
       "This rule rests on a review, not on a failed check: a reviewer objected to a line the agent added, and a person removed it." :
-      "The " + c.check.name + " check failed on the agent's commit and a person fixed it.")),
+      "The " + c.check.name + " check failed on " + (c.failed.agent ? "the agent's commit and a person fixed it." :
+        "a commit that carries no agent mark, and a later commit passed it."))),
     e.note && el("p", { class: "note" }, e.note),
     compare(e), compiled(e), replay(e));
   bar(e);

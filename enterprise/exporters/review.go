@@ -68,7 +68,7 @@ func ReviewCorrections(b Bundle) []Correction {
 		if !ok {
 			i = len(out)
 			seen[pair] = i
-			out = append(out, Correction{Repo: b.Repo, PR: b.PR, Title: b.Title, Agent: agent, Fix: *fix})
+			out = append(out, Correction{Repo: b.Repo, PR: b.PR, Title: b.Title, Failed: agent, Fix: *fix})
 		}
 		out[i].Reviews = append(out[i].Reviews, r)
 	}

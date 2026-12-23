@@ -29,7 +29,7 @@ func TestAnAgentsLineAReviewerHadRemovedIsACorrection(t *testing.T) {
 	if len(cs) != 1 {
 		t.Fatalf("%d corrections, want one for the two comments: %+v", len(cs), cs)
 	}
-	if c := cs[0]; c.Agent == nil || c.Agent.SHA != "a1b2c3d4" || c.Fix.SHA != "e5f6a7b8" || len(c.Reviews) != 2 || c.Check.Name != "" || c.PR != 9 {
+	if c := cs[0]; c.Failed == nil || c.Failed.SHA != "a1b2c3d4" || c.Fix.SHA != "e5f6a7b8" || len(c.Reviews) != 2 || c.Check.Name != "" || c.PR != 9 {
 		t.Errorf("correction %+v", c)
 	}
 }

@@ -53,14 +53,14 @@ type File struct {
 	Patch string `json:"patch"`
 }
 
-// Correction is a check that failed on an agent's commit and the person's
-// commit that came after it.
+// Correction is a commit that did not stand and the person's commit that put
+// it right. Failed.Agent says whether that commit carried an agent's mark.
 type Correction struct {
 	Repo    string    `json:"repo"`
 	PR      int       `json:"pr"`
 	Title   string    `json:"title"`
 	Check   Check     `json:"check"`
-	Agent   *Commit   `json:"agent"`
+	Failed  *Commit   `json:"failed"`
 	Fix     Commit    `json:"fix"`
 	Reviews []Comment `json:"reviews"`
 }
@@ -91,8 +91,40 @@ func clip(s string, max int) string {
 	return s
 }
 
-// Corrections pairs each real failed check with the agent commit it ran on
-// and the first commit by a person after it.
+// passed says whether the check of that name succeeded on the commit.
+func passed(checks []Check, name, sha string) bool {
+	return slices.ContainsFunc(checks, func(k Check) bool {
+		return k.Name == name && k.HeadSHA == sha && k.Conclusion == "success"
+	})
+}
+
+// pair finds the commit k failed on and the first commit by a person after it
+// that can be called its fix. Where the failed commit carries an agent's mark,
+// a person following it is enough. Where it carries none, a later commit may be
+// about anything, so it is the fix only if the same check passed on it. why is
+// "" when the two were found.
+func pair(b Bundle, k Check) (failed *Commit, fix Commit, why string) {
+	for _, m := range b.Commits {
+		if m.SHA == k.HeadSHA {
+			failed = &m
+		}
+	}
+	if failed == nil {
+		return nil, fix, "its commit is not one of the pull request's"
+	}
+	for _, m := range b.Commits {
+		if !m.Agent && m.At.After(k.At) && (failed.Agent || passed(b.Checks, k.Name, m.SHA)) {
+			return failed, m, ""
+		}
+	}
+	if failed.Agent {
+		return nil, fix, "no commit by a person follows the agent's"
+	}
+	return nil, fix, "no agent mark, and no later commit by a person passed it"
+}
+
+// Corrections pairs each real failed check with the commit it ran on and the
+// person's commit that fixed it.
 func Corrections(b Bundle) ([]Correction, []Skipped) {
 	var out []Correction
 	var skipped []Skipped
@@ -103,20 +135,12 @@ func Corrections(b Bundle) ([]Correction, []Skipped) {
 			}
 			continue
 		}
-		c := Correction{Repo: b.Repo, PR: b.PR, Title: b.Title, Check: k}
-		var fixed bool
-		for _, m := range b.Commits {
-			switch {
-			case m.SHA == k.HeadSHA && m.Agent:
-				c.Agent = &m
-			case !m.Agent && m.At.After(k.At) && !fixed:
-				c.Fix, fixed = m, true
-			}
-		}
-		if c.Agent == nil || !fixed {
-			skipped = append(skipped, Skipped{What: k.Name, Why: "no agent commit followed by a person's fix"})
+		failed, fix, why := pair(b, k)
+		if why != "" {
+			skipped = append(skipped, Skipped{What: k.Name, Why: why})
 			continue
 		}
+		c := Correction{Repo: b.Repo, PR: b.PR, Title: b.Title, Check: k, Failed: failed, Fix: fix}
 		for _, r := range b.Comments {
 			if trusted(r) && slices.Contains(paths(c.Fix), r.Path) {
 				c.Reviews = append(c.Reviews, r)

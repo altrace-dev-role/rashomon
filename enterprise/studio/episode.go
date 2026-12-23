@@ -87,9 +87,9 @@ func sealed(given []gad.Exposure) ([]gad.Exposure, error) {
 // or, where every check passed, a review that had its line taken out.
 func observed(c exporters.Correction) compiler.Check {
 	if c.Check.Name == "" {
-		return compiler.Check{Name: "review", Conclusion: "rejected", Commit: c.Agent.SHA}
+		return compiler.Check{Name: "review", Conclusion: "rejected", Commit: c.Failed.SHA}
 	}
-	return compiler.Check{Name: c.Check.Name, Conclusion: c.Check.Conclusion, Commit: c.Agent.SHA}
+	return compiler.Check{Name: c.Check.Name, Conclusion: c.Check.Conclusion, Commit: c.Failed.SHA}
 }
 
 func build(in input) (Episode, error) {
