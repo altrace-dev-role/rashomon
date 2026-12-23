@@ -42,7 +42,7 @@ func DoneFlagWith(v verify.StopView, im Impact, sessionID string, fromPlugin boo
 	if !ok {
 		return "", false
 	}
-	head := prefix + s + "\n" + owedLines(v) + ignoredLine(v) + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
+	head := prefix + s + "\n" + owedLines(v) + ignoredLine(v) + declareLines(v) + ruleLines(v) + unboundLines(v) + platformLines(v, fromPlugin)
 	tail := pointer(sessionID, fromPlugin)
 	if c := clause(im); c != "" {
 		tail = continuation() + c + "\n" + tail

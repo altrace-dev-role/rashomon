@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 )
@@ -104,8 +105,16 @@ func (r *Run) LastSeq() int64 {
 	return last
 }
 
-// Runs lists run directory names, oldest first by modification time.
+// Runs lists the run directory names of sessions, oldest first by
+// modification time. An MCP server's run is no session and is left out
+// (ServerRuns), so no reader of sessions meets one.
 func (s *Store) Runs() ([]string, error) {
+	names, err := s.runDirs()
+	return slices.DeleteFunc(names, IsServerRun), err
+}
+
+// runDirs is every directory under runs/, oldest first by modification time.
+func (s *Store) runDirs() ([]string, error) {
 	entries, err := os.ReadDir(filepath.Join(s.root, DirRuns))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

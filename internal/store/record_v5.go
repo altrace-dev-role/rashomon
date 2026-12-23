@@ -133,8 +133,11 @@ type ExecutionV5 struct {
 	HeadAfter *GitState `json:"head_after"`
 	// GateOutput is VERIFY's classification of a gate-family call's output
 	// (2.2.3, 2.2.10): the kind, the parser and, for unread, the reason. The
-	// post hook reads the output of a call shape.GateRun names, bounded, and
-	// keeps these words alone; every other call's is null.
+	// post hook reads, bounded, the output of a call shape.GateRun names, of a
+	// wrapper's (shape.WrapperRun), whose words it keeps where a runner's row
+	// read it, and of any other Bash call that does more than show text,
+	// whose words it keeps only for a runner's failing summary. It keeps
+	// these words alone; every other call's is null.
 	GateOutput *GateOutput `json:"gate_output"`
 	// CredMech names the credential mechanism a call used (a profile, a
 	// role, an env var name, a vault path; never a value), read by

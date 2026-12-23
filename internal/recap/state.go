@@ -102,18 +102,32 @@ type state struct {
 	// evidence, so a later Stop over the same evidence says neither again.
 	// Three 16-hex-digit digests, no content. Nil until a Stop flags one.
 	DoneEvidence map[string]DoneMarks `json:"done_evidence"`
+	// Continued maps a session id to the prompt id of a turn its Stop just
+	// continued (ClaimContinue): the one turn that ends twice, so the Stop
+	// that ends it may print a line though Spoken holds its prompt. That Stop
+	// uses the mark, whatever it prints, and a Stop of a later prompt drops
+	// it. A prompt id and no content. Nil until a Stop continues a turn.
+	Continued map[string]string `json:"continued,omitempty"`
+	// ContinuedAt maps the same session id to the record seq that Stop stood
+	// at, so the Stop that ends the turn can tell a check that passed since
+	// from one that passed before (ContinuedAt). Set and dropped with the
+	// mark. A seq and no content.
+	ContinuedAt map[string]int64 `json:"continued_at,omitempty"`
 }
 
 // DoneMarks are a session's done-flag digests (verify.DoneEvidence): the
 // last flagged Stop's, the one whose flag the person's line last printed,
 // and the one whose note last reached the agent. "" for none. Backed is a
 // Stop's fact and never stored: its done claim was read and the record
-// backs it (DoneBacked).
+// backs it (DoneBacked). Continued is one too, the Stop continued its turn
+// (ClaimContinue), and At the record seq it stood at.
 type DoneMarks struct {
 	Flagged   string `json:"flagged,omitempty"`
 	Shown     string `json:"shown,omitempty"`
 	Delivered string `json:"delivered,omitempty"`
 	Backed    bool   `json:"-"`
+	Continued bool   `json:"-"`
+	At        int64  `json:"-"`
 }
 
 func newState() state {
@@ -202,9 +216,10 @@ func readState(path string) (state, error) {
 // current is the session this write claims for, "" for none; the cap never
 // drops it (capSessions).
 func writeState(path string, s state, current string) error {
-	for _, m := range []map[string]string{s.Spoken, s.Checked, s.Shown, s.Unverified, s.Noted} {
+	for _, m := range []map[string]string{s.Spoken, s.Checked, s.Shown, s.Unverified, s.Noted, s.Continued} {
 		capSessions(m, current)
 	}
+	capSessions(s.ContinuedAt, current)
 	capSessions(s.Owed, current)
 	capSessions(s.DoneEvidence, current)
 	removeStaleTemps(filepath.Dir(path))
@@ -352,9 +367,10 @@ func ClaimStop(root, sessionID, promptID string, now time.Time, wantSpeak bool, 
 	}
 
 	speak = wantSpeak
-	if wantSpeak && sessionID != "" && promptID != "" && s.Spoken[sessionID] == promptID {
+	if wantSpeak && sessionID != "" && promptID != "" && s.Spoken[sessionID] == promptID && s.Continued[sessionID] != promptID {
 		speak = false
 	}
+	s.markContinued(sessionID, promptID, done)
 	s.LastEvaluatedAtUnixMS = now.UnixMilli()
 	s.Healthy = true
 	if speak && sessionID != "" && promptID != "" {
@@ -400,6 +416,38 @@ func ClaimStop(root, sessionID, promptID string, now time.Time, wantSpeak bool, 
 		delete(s.Owed, sessionID)
 	}
 	return speak, writeState(path, s, sessionID)
+}
+
+// ClaimContinue is ClaimStop for the Stop that continues its turn: what it
+// printed counts as the turn's line, and the mark lets the Stop that ends the
+// turn print one more (state.Continued). at is the record seq the Stop stood
+// at, kept beside the mark (ContinuedAt). It flags nothing for the next
+// prompt's done note, since the agent has just been told: the Stop that ends
+// the turn flags the claim if it still stands.
+func ClaimContinue(root, sessionID, promptID string, now time.Time, at int64, owed Owed, declared bool) error {
+	_, err := ClaimStop(root, sessionID, promptID, now, true, "", owed, DoneMarks{Continued: true, At: at}, declared)
+	return err
+}
+
+// markContinued sets the session's continued turn to promptID where this Stop
+// continued it, and drops the mark at any other Stop: the one that ends the
+// turn has used it, and another prompt's Stop says that one never came.
+func (s *state) markContinued(sessionID, promptID string, done DoneMarks) {
+	if !done.Continued {
+		delete(s.Continued, sessionID)
+		delete(s.ContinuedAt, sessionID)
+		return
+	}
+	if sessionID == "" || promptID == "" {
+		return
+	}
+	if s.Continued == nil {
+		s.Continued = map[string]string{}
+	}
+	if s.ContinuedAt == nil {
+		s.ContinuedAt = map[string]int64{}
+	}
+	s.Continued[sessionID], s.ContinuedAt[sessionID] = promptID, done.At
 }
 
 // TakeUnverified reports whether sessionID's last flagged Stop has not been

@@ -849,7 +849,7 @@
       ],
       "missing": [
         "turn, subtask, commit, push and PR windows and their evaluation points",
-        "SubagentStop and PreCompact are not installed"
+        "SubagentStop leaves a fired marker and opens no window; PreCompact is not installed"
       ],
       "planned_pr": "",
       "session_proof": "",

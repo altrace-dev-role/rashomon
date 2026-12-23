@@ -22,10 +22,9 @@ import (
 // catch-up reads: the new prompt, in a buffer clearPrompt zeroes.
 type pendingPayload struct {
 	recapPayload
-	Prompt         []byte
-	PromptCut      bool
-	PromptID       string
-	PermissionMode string
+	Prompt    []byte
+	PromptCut bool
+	PromptID  string
 	// specNoted is set by preflightNote when its discovery made the turn's
 	// no-spec note (hook.NoteSpecFound), so noteTurnSpec makes no second one.
 	specNoted bool

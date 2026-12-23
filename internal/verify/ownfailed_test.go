@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -50,6 +51,13 @@ func ofRunOut(line, outcome, kind string) ofStep {
 // step, and its declaration is declOf(r, n).
 func ofGate(t *testing.T, at int64, steps ...ofStep) (GateState, StopView, *store.Run) {
 	t.Helper()
+	return ofGateOf(t, goTestAll, 0, at, steps...)
+}
+
+// ofGateOf is ofGate for another inferred gate, its records as the hooks write
+// them at rules (vfRun).
+func ofGateOf(t *testing.T, inferred *InferredGate, rules int, at int64, steps ...ofStep) (GateState, StopView, *store.Run) {
+	t.Helper()
 	calls := make([]call, len(steps))
 	for i, s := range steps {
 		s.c.seq = int64(i + 1)
@@ -58,11 +66,11 @@ func ofGate(t *testing.T, at int64, steps ...ofStep) (GateState, StopView, *stor
 	r := runOf(t, calls...)
 	for i, s := range steps {
 		if s.line != "" {
-			named(t, r, int64(i+1), s.line)
+			vfRun(t, r, int64(i+1), s.line, rules)
 		}
 	}
 	ranIn(r, "/repo", "")
-	v := EvaluateStop(inPrompt(r, "p1"), nil, nil, dgPoint(at), time.Time{}, StopInput{PromptID: "p1", Key: dgKey, ProjectKey: "/repo", Inferred: goTestAll})
+	v := EvaluateStop(inPrompt(r, "p1"), nil, nil, dgPoint(at), time.Time{}, StopInput{PromptID: "p1", Key: dgKey, ProjectKey: "/repo", Inferred: inferred})
 	g, ok := gateNamed(v.Snap.Gates, InferredGateID)
 	if !ok {
 		t.Fatalf("rows %+v, want the inferred row %s", v.Snap.Gates, InferredGateID)
@@ -271,5 +279,33 @@ func TestOF1p_AnUnnamedWriteBeforeTheFailureIsNoWriteAfterIt(t *testing.T) {
 func TestOF1o_TheVerifyVersionIsThree(t *testing.T) {
 	if Version != 3 {
 		t.Errorf("Version %d, want 3: a gate whose own command failed began to read red beside a later pass in other words", Version)
+	}
+}
+
+// TestPHP1_AFilteredRunIsPartOfTheGate: a run with --filter runs part of the
+// tests, so its pass is marked as other words and does not clear a failure of
+// the gate's own command, where a flag that changes only what is printed leaves
+// the run the gate's own. For php artisan test, Pest and swift test. Break: list
+// --filter among the flags that change no verdict (verdictFlags), or leave the
+// runner off that list.
+func TestPHP1_AFilteredRunIsPartOfTheGate(t *testing.T) {
+	for _, tc := range []struct {
+		argv            []string
+		filter, printed string
+	}{
+		{[]string{"php", "artisan", "test"}, " --filter=adds", " --compact"},
+		{[]string{"vendor/bin/pest"}, " --filter=adds", " --compact"},
+		{[]string{"swift", "test"}, " --filter Alpha", " --quiet"},
+	} {
+		own := strings.Join(tc.argv, " ")
+		t.Run(own, func(t *testing.T) {
+			gate := &InferredGate{Argv: tc.argv}
+			g, _, r := ofGateOf(t, gate, shape.RulesVersion, 100, ofEdit("pkg/a.go"), ofRun(own+tc.filter, store.ExecOK))
+			ofWant(t, g, r, Green, OK, 2, true)
+			g, _, r = ofGateOf(t, gate, shape.RulesVersion, 100, ofEdit("pkg/a.go"), ofRun(own, store.ExecFailed), ofRun(own+tc.filter, store.ExecOK))
+			ofWant(t, g, r, Red, FailedExit, 2, false)
+			g, _, r = ofGateOf(t, gate, shape.RulesVersion, 100, ofEdit("pkg/a.go"), ofRun(own, store.ExecFailed), ofRun(own+tc.printed, store.ExecOK))
+			ofWant(t, g, r, Green, OK, 3, false)
+		})
 	}
 }

@@ -1,7 +1,9 @@
 package recap
 
 import (
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/gateout"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -18,7 +20,8 @@ import (
 // wrapper's call bound by its runner's read (WrapRead), or one the gate may
 // have run in that bound nothing of it (WrapUnread, or WrapBackground where
 // that call was launched in the background, WrapLonger or WrapPrintedFail
-// where the gate's runner's row read a summary the call's line refuses);
+// where the gate's runner's row read a summary the call's line refuses,
+// WrapDoubt where a test run failed in it);
 // ok is false for any other last run, whose sentence is the row's own.
 func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 	switch wrap(g) {
@@ -32,6 +35,10 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 			return t.subject(g) + " unknown: only call " + seqOf(g) + "'s exit status was read", true
 		}
 		return t.subject(g) + " unknown: call " + seqOf(g) + "'s output names no run", true
+	case verify.WrapDoubt:
+		// A test run failed in a call the gate, a delegate's, does not bind:
+		// never that the gate failed, since its steps are not in the record.
+		return t.subject(g) + " not verified: a later test run failed (call " + seqOf(g) + ")", true
 	case verify.WrapLonger:
 		// The gate's runner's row read a summary in the call's output whose
 		// lines state a run longer than the call took: an earlier run's log,
@@ -66,6 +73,43 @@ func unknownWrapped(t gateSet, g *verify.GateState) (s string, ok bool) {
 		return t.subject(g) + " unknown: background call " + seqOf(g) + " may have run it", true
 	}
 	return "", false
+}
+
+// declareLines is the two lines under a state line, or a done flag's, that
+// left the turn's checks open over a script no gate reads (issue 383, ask
+// 4): how to make that call count. The call is the one the unknown row names
+// (WrapUnread), or on the no-gate row the last launched after the last edit
+// (StopView.Launched). The line does not know that the call ran a test, so
+// it says "if". "" on every other row; where the call's printed status was
+// read, since its line says that; and where the project has a spec that
+// declares a gate, trusted or not: its owner knows the file, and an
+// untrusted or an edited one has its own line.
+func declareLines(v verify.StopView) string {
+	if pendingLine(v) {
+		v = *v.PendingView
+	}
+	if len(v.Untrusted) > 0 || len(v.Unbound) > 0 || slices.ContainsFunc(v.Snap.Gates, func(g verify.GateState) bool {
+		return strings.HasPrefix(g.Gate, specPrefix)
+	}) {
+		return ""
+	}
+	call := ""
+	switch v.Summary.Row {
+	case verify.RowNoGate:
+		if v.Launched > 0 {
+			call = strconv.FormatInt(v.Launched, 10)
+		}
+	case verify.RowUnknown:
+		t := turnGates(v)
+		if g := t.first(verify.Unknown); g != nil && wrap(g) == verify.WrapUnread && !printedStatus(g.LastRun) {
+			call = seqOf(g)
+		}
+	}
+	if call == "" {
+		return ""
+	}
+	return continuation() + "If call " + call + " runs your tests, declare it as a gate in\n" +
+		continuation() + ".claude/rashomon/spec.json, then run rashomon spec trust.\n"
 }
 
 // longerThanCall is the refusal's sentence: g's last call's lines state a run
@@ -136,11 +180,15 @@ func stoppedEnd(g *verify.GateState) (end, words string) {
 }
 
 // ranIn is the call a wrapped run was read in, as a line names it: "tox" or
-// "nox" for a call of either (RunRef.Wrapper), else "a wrapper" (item 11b
-// words, the PM's point 1).
+// "nox" for a call of either (RunRef.Wrapper), "another command" for a line no
+// list of ours reads (RunRef.Other), else "a wrapper" (item 11b words, the
+// PM's point 1).
 func ranIn(g *verify.GateState) string {
 	if g.LastRun != nil && g.LastRun.Wrapper != 0 {
 		return g.LastRun.Wrapper.String()
+	}
+	if g.LastRun != nil && g.LastRun.Other {
+		return "another command"
 	}
 	return "a wrapper"
 }

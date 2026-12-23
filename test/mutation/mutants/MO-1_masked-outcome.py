@@ -510,11 +510,11 @@ m('MO-1 mvn: tally: more skipped than counted is read', Y, 'case !ok || skipped 
   ML)
 m('MO-1 mvn: tally: a long count is read', Y, 'if len(digits) == 0 || len(digits) > 9 {', 'if len(digits) == 0 {',
   ML)
-m('MO-1 mvn: matchRow reads no tally', G, 'if result := tallied(row.tally, line); result != "" {', 'if result := tallied(row.tally, line); false && result != "" {',
+m('MO-1 mvn: matchRow reads no tally', G, 'if result := tallied(row, line, rest); result != "" {', 'if result := tallied(row, line, rest); false && result != "" {',
   MV + "|" + ML)
-m("MO-1 end lines: the run's own output is read as a script's", G, 'return matchRow(line, row, row.pass, true)', 'return matchRow(line, row, row.pass, false)',
+m("MO-1 end lines: the run's own output is read as a script's", G, 'return matchRow(line, rest, row, row.pass, true)', 'return matchRow(line, rest, row, row.pass, false)',
   MV + "|" + ML + "|" + GL)
-m("MO-1 end lines: a script's output is read as the run's own", G, 'matchRow(line, candidate, pass, false)', 'matchRow(line, candidate, pass, true)',
+m("MO-1 end lines: a script's output is read as the run's own", G, 'matchRow(line, rest, candidate, pass, false)', 'matchRow(line, rest, candidate, pass, true)',
   ML + "|" + GL)
 m('MO-1 end lines: an end line is read as nothing', G, 'if matches(row.ends, line) {', 'if false && matches(row.ends, line) {',
   MV + "|" + ML + "|" + GV + "|" + GL)
@@ -678,3 +678,48 @@ m("MO-1 mvn is no per-unit runner", T,
 m("MO-1 mvn gives an exit of its own", T,
   '\t\t\t{program: "mvn", alias: "mvnw", perUnit: true,\n', '\t\t\t{program: "mvn", alias: "mvnw", perUnit: true, noTestExit: 5,\n',
   NX + "|" + MA)
+
+# CTest: the row counts the tests a run skipped from the block that follows its
+# count line (table.skipList, skippedListed), so the plumbing that hands a line
+# the output after it, the two patterns of the list, and the two stops of the
+# read are each held by the test that reads that part.
+CV = "TestMO1_CtestIsReadByItsCountLine"
+CS = "TestMO1_ACtestSkippedListSaysWhatDidNotRun"
+CC = "TestMO1_ACtestCountLineSaysWhatRan"
+CG = "internal/gateout/skiplist.go"
+m("MO-1 ctest: the output after a line is not handed to a run's own row", G,
+  'parser, result := matchLine(line, text, row)', 'parser, result := matchLine(line, nil, row)',
+  CV)
+m("MO-1 ctest: the output after a line is not handed to a delegated row", G,
+  'parser, result = matchDelegatedLine(line, text, counted)', 'parser, result = matchDelegatedLine(line, nil, counted)',
+  CV)
+m("MO-1 ctest: the skip list is not read", Y,
+  'if len(row.skipList) > 0 {', 'if false && len(row.skipList) > 0 {',
+  CV + "|" + CS)
+m("MO-1 ctest: a disabled test counts as skipped", T,
+  '\\(Skipped\\)$`', '\\((?:Skipped|Disabled)\\)$`',
+  CS)
+m("MO-1 ctest: an entry has two spaces before its index", T,
+  '`^\\t *\\d+ - .+ \\(Skipped\\)$`', '`^\\t  \\d+ - .+ \\(Skipped\\)$`',
+  CS)
+m("MO-1 ctest: the search for the heading runs past the next count line", CG,
+  'case !listed && (matches(row.tally, line) || matches(row.fail, line)):', 'case !listed && false && (matches(row.tally, line) || matches(row.fail, line)):',
+  CS)
+m("MO-1 ctest: the block runs on past a line that is no entry's", CG,
+  "case len(line) == 0 || line[0] != '\\t':", "case false && (len(line) == 0 || line[0] != '\\t'):",
+  CS)
+m("MO-1 ctest: the short count line is no count", T,
+  '`^100% tests passed(?:, 0 tests failed)? out of (\\d+)$`', '`^100% tests passed, 0 tests failed out of (\\d+)$`',
+  CV)
+m("MO-1 ctest: no tests found is no empty line", T,
+  'empty: compile(`^No tests were found!!!$`)', 'empty: compile(`^No tests were found!!!X$`)',
+  CV + "|" + CC)
+m("MO-1 ctest: the error line is no fail line", T,
+  '`^Errors while running CTest$`', '`^Errors while running CTestX$`',
+  CV + "|" + CC)
+m("MO-1 ctest: the heading of the failed block is no fail line", T,
+  '`^The following tests FAILED:$`', '`^The following tests FAILEDX:$`',
+  CC)
+m("MO-1 ctest: the project line signs nothing", T,
+  '`^Test project .+$`, ', '',
+  CV)

@@ -1,0 +1,1 @@
+{"tool":"pest","raw":["ParseError","Unclosed '(' on line 2","at tests/Bad/ATest.php:3","1 <?php","2 test(\"x\",","3"]}

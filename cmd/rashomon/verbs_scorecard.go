@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
 // scorecardUsage is the usage screen's lines for the scorecard verb.
@@ -84,7 +85,7 @@ func cmdScorecard(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rows, skipped, ok, err := readSteerRows(stdout)
+	rows, skipped, ok, err := readSteerRows(stdout, (*store.Store).Runs)
 	if !ok {
 		return err
 	}

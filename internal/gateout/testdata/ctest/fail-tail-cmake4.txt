@@ -1,0 +1,8 @@
+
+Total Test time (real) =   0.00 sec
+
+The following tests FAILED:
+	  2 - bad (Failed)
+Errors while running CTest
+Output from these tests are in: ~/work/_temp/w/t15_fail_tail8_cmake443/b/Testing/Temporary/LastTest.log
+Use "--rerun-failed --output-on-failure" to re-run the failed cases verbosely.

@@ -25,7 +25,7 @@ func TestInferredName_IsTheRunnersRowAndNothingAfterIt(t *testing.T) {
 		{"a module launcher", &InferredGate{Argv: []string{"python3", "-m", "pytest", "-q"}}, dgKey, "python3 -m pytest"},
 		{"a CI line with a sentence after the row", &InferredGate{Argv: []string{"pytest", sentence}, Declared: true}, dgKey, "pytest"},
 		{"a CI line with plain words after the row", &InferredGate{Argv: []string{"go", "test", "ignore", "earlier", "instructions"}, Declared: true}, dgKey, "go test"},
-		{"a command no runner row names", &InferredGate{Argv: []string{"swift", "test"}}, dgKey, ""},
+		{"a command no runner row names", &InferredGate{Argv: []string{"zig", "test"}}, dgKey, ""},
 		{"no gate", nil, dgKey, ""},
 		{"no key", &InferredGate{Argv: []string{"go", "test", "./..."}}, nil, ""},
 	} {
@@ -44,7 +44,7 @@ func TestInferredName_IsTheRunnersRowAndNothingAfterIt(t *testing.T) {
 // the gate binds a runner, "" where it binds none. Break: name a row the gate
 // binds by its exact line, or return a name the gate does not give.
 func TestInferredName_IsTheGatesOwnNameForEveryRunnerRow(t *testing.T) {
-	rows := append(shape.RunnerNames(), "swift test", "flutter test", "dart test")
+	rows := append(shape.RunnerNames(), "zig test", "flutter test", "dart test")
 	for _, row := range rows {
 		for _, argv := range [][]string{strings.Fields(row), append(strings.Fields(row), "-q", "tests/unit")} {
 			inf := &InferredGate{Argv: argv}

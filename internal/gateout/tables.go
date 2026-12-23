@@ -15,6 +15,13 @@ type table struct {
 	// runner ran in it (WRAPPER-RUN1). A row with none counts in a delegate's
 	// output as it did before signatures, and never in a wrapper's.
 	sig []*regexp.Regexp
+	// failSig is signature lines of a failing run alone, for a row with no sig:
+	// jest's count line where a test failed. In a wrapper's output it signs the
+	// row as sig does, so the failure is read there and a passing run still
+	// signs nothing. It is no sig, since a row with one counts in a delegate's
+	// output only where it is signed, and npm test's passing jest would then be
+	// no read. The group is in the table's digest only on a row that has it.
+	failSig []*regexp.Regexp
 	// ran is lines that say tests ran and carry no verdict: unittest's "Ran 5
 	// tests in 0.1s", printed by a run that failed as by one that passed. A
 	// line like it is no pass line, since a pipe may keep it without the verdict
@@ -60,10 +67,10 @@ type table struct {
 	// recorded as program, never as alias.
 	alias string
 	// tally is lines that count the tests of a run: the first capture is the
-	// tests that ran and the second, if the pattern has one, how many of them
-	// were skipped (tallied). A count with a test that was not skipped is a
-	// pass, one whose every test was skipped is an empty run, and a count of
-	// none says nothing. A pattern cannot compare its own two numbers, so
+	// tests that ran and each one after it, if the pattern has any, how many of
+	// them were skipped or checked nothing for another reason (tallied). A count
+	// with a test that was not skipped is a pass, one whose every test was
+	// skipped is an empty run, and a count of none says nothing. A pattern cannot compare its own two numbers, so
 	// Maven's "Tests run: 2, ..., Skipped: 2", which is no pass, is told from
 	// its "Skipped: 0" here and not by a pattern. A row with tally lines has no
 	// pass lines, since a pass line would read the zero count tally leaves out.
@@ -97,6 +104,27 @@ type table struct {
 	// mark is the track's (endTrack.note). The group is in the table's digest only
 	// on a row that has it.
 	unproven []*regexp.Regexp
+	// skipList is the two patterns that find the tests a run skipped where the
+	// count line does not say: first the heading of a block of the lines after
+	// the count line, then one entry of it, a test that was skipped. ctest's count
+	// line ("100% tests passed out of 2") counts a skipped test among those it ran
+	// and gives no skipped count, and the block "The following tests did not run:"
+	// lists each test it did not run one to a line, a disabled test as well, which
+	// the count line leaves out. Only a line that matches the entry pattern counts,
+	// so that count of skipped is the tally's second number for a row that has no
+	// capture for it (tallied, skippedListed). A pattern cannot compare a number on
+	// one line with the lines below it, which is why the block is read by a function
+	// and not by a pattern. The group is in the table's digest only on a row that
+	// has it.
+	skipList []*regexp.Regexp
+	// total is the two patterns that find a run's own count where every part of
+	// the run prints one like it: the heading of the whole run, then the count,
+	// read only on the line after that heading (totalled). XCTest prints "Test
+	// Suite 'AlphaTests' passed at ..." and a count for each suite and "Test Suite
+	// 'All tests' passed at ..." and a count for the run, so the count alone does
+	// not say whose it is. The group is in the table's digest only on a row that
+	// has it.
+	total []*regexp.Regexp
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -152,7 +180,8 @@ func tables() []table {
 			{program: "go", perUnit: true, pass: compile(`^ok\s`), fail: compile(`^FAIL\s`, `^FAIL$`), failLine: compile(`^--- FAIL`), empty: compile(`\[no test files\]`, `\[no tests to run\]`),
 				sig:           compile(`^(ok|FAIL)`+goPackageRest, `^FAIL\s+\S+ \[(build|setup) failed\]$`, `^\?\s+\S+\s+\[no test files\]$`, `^--- (FAIL|PASS|SKIP): \S+ \(\d+(\.\d+)?s\)$`),
 				delegatedPass: compile(`^ok` + goPackageRest)},
-			{program: "jest", pass: compile(`^Tests:.*\d+ passed`), fail: compile(`^Tests:.*\d+ failed`)},
+			{program: "jest", pass: compile(`^Tests:.*\d+ passed`), fail: compile(`^Tests:.*\d+ failed`),
+				failSig: compile(`^Tests:\s+(\d+ \w+, )*[1-9]\d* failed, (\d+ \w+, )*\d+ total$`)},
 			{program: "vitest", pass: compile(`^\s*Tests\s+.*\d+ passed`), fail: compile(`^\s*Tests\s+.*\d+ failed`),
 				sig: compile(`^\s*Test Files\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`, `^\s*Tests\s+(\d+ \w+ \| )*\d+ \w+ \(\d+\)$`)},
 			{program: "pytest", pass: compile(`^(\d+ \w+, )*\d+ passed(, [^=]*)? in \d`, `^=+ .*\d+ passed.* in \d[\d.]*s.* =+$`), fail: compile(`^(\d+ \w+, )*[1-9]\d* (failed|errors?)(, [^=]*)? in \d`, `^=+ .*[1-9]\d* (failed|errors?).* in \d[\d.]*s.* =+$`, `Fatal Python error`, `^Killed`), empty: compile(`no tests ran`, `^`+pytestUnchecked+`$`, `^=+ `+pytestUnchecked+` =+$`),
@@ -261,6 +290,53 @@ func tables() []table {
 				unproven:   compile(`^> Task :(\S+:)?test[A-Z]\w*UnitTest( [A-Z-]+)?$`),
 				sig: compile(`^> Task :(\S+:)?test( UP-TO-DATE| NO-SOURCE| FAILED| SKIPPED| FROM-CACHE)?$`,
 					`^\d+ tests? completed, [1-9]\d* failed(, \d+ skipped)?$`, `^> There were failing tests\. See the report at: \S+$`)},
+			// CTest (CMake 3.31.6 and 4.4.3, recorded) prints one summary for the run,
+			// and its count line has two forms: "100% tests passed, 0 tests failed out
+			// of 2" through 3.31 and "100% tests passed out of 2" in 4.4, with "50% tests
+			// passed, 1 tests failed out of 2" for a run with a failure in both. The
+			// count is read by its number (tally), and the tests a run skipped are
+			// read from the block that follows it ("The following tests did not run:",
+			// then a tab, an index, a dash, the test and "(Skipped)"), where a count of
+			// as many skipped as tests is an empty run, fewer is a pass, and more says
+			// nothing (skipList). A skipped test is in the count line's total and a
+			// disabled one is in neither the total nor the passed (cmCTestMultiProcessHandler.cxx,
+			// CMake 3.31.6 and 4.0.0, read, not run), and the block lists both kinds,
+			// which is why only an entry that ends "(Skipped)" counts. A run whose every
+			// test is disabled prints "No tests were found!!!" on stderr and no count
+			// line (recorded, exit 0). That line is not the row's empty line alone: with
+			// --no-tests=error the same line is followed by "Errors while running CTest"
+			// and exit 8 (recorded), so the failure lines outrank it as any fail line
+			// outranks an empty one (classify). A failing run prints the count with the
+			// failed tests under "The following tests FAILED:", and "Errors while
+			// running CTest" on stderr, and the last two are the lines `2>&1 | tail -8`
+			// keeps where the count line is cut (recorded), so each of them is a fail
+			// line. The signature is the project line, the time line and the two forms
+			// of the count, none of which another runner prints. Not recorded, so from
+			// memory: an entry of the block that ends in another reason than "(Skipped)"
+			// and "(Disabled)", the index of the entry padded to three places (so an entry
+			// from the tenth has fewer spaces before it), a failing count with its
+			// percent rounded down to 99, and a "Label Time Summary:" block between the
+			// count line and the total time, which is why the heading is looked for to
+			// the next count line and not in a fixed number of lines. Known gap, not
+			// closed: a pipe that cuts the output inside the block after the count line
+			// (`| head`) leaves fewer entries than were printed, and a count with fewer
+			// skipped than tests reads as a pass.
+			{program: "ctest", empty: compile(`^No tests were found!!!$`),
+				tally:    compile(`^100% tests passed(?:, 0 tests failed)? out of (\d+)$`),
+				skipList: compile(`^The following tests did not run:$`, `^\t *\d+ - .+ \(Skipped\)$`),
+				fail: compile(`^\d+% tests passed, [1-9]\d* tests failed out of \d+$`, `^The following tests FAILED:$`,
+					`^Errors while running CTest$`),
+				sig: compile(`^Test project .+$`, `^Total Test time \(real\) = +\d+\.\d\d sec$`,
+					`^100% tests passed(?:, 0 tests failed)? out of \d+$`, `^\d+% tests passed, \d+ tests failed out of \d+$`)},
+			// Pest and php artisan test: one summary in two forms (pest.go).
+			{program: "pest", alias: "artisan", empty: compile(pestNone, pestNoneRisky, pestNoTests, paoNone),
+				fail:  compile(pestFailed, paoTool+`"failed"`),
+				tally: compile(pestPassed, paoUnasserted, paoCounts),
+				sig:   compile(pestRecap, paoTool+`"(?:passed|failed)","tests":\d+,`), noTestExit: 1},
+			// swift test: a total for each of the two libraries it runs (swift.go).
+			{program: "swift", perUnit: true, total: compile(swiftTotal, swiftCount),
+				fail: compile(swiftFailed, swiftRunFailed, swiftRunCrashed),
+				ran:  compile(swiftRunTested), sig: compile(swiftSuite, swiftExecuted, swiftRun)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},

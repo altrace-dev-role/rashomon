@@ -1,0 +1,1 @@
+{"tool":"pest","result":"failed","tests":2,"passed":1,"assertions":2,"duration_ms":353,"failed":1,"failures":[{"test":"P\\Tests\\Fail\\ATest::__pest_evaluable_breaks","file":"~/tests/Fail/ATest.php","line":3,"message":"Failed asserting that 1 is identical to 2."}]}

@@ -59,19 +59,21 @@ type finalMessage struct {
 	// CWD is the payload's cwd, the directory the project index is keyed on
 	// (baseline.Key; card 2.4 R10); "" when absent or over cwdBytes.
 	CWD string
-	// StopHookActive is the payload's stop_hook_active. It is carried, not
-	// read, in v0 (card 2.4 R11, D77).
+	// StopHookActive is the payload's stop_hook_active (card 2.4 R11, D77):
+	// a Stop hook already continued this turn, so this Stop does not.
 	StopHookActive bool
+	// PermissionMode is the payload's permission_mode, read with the harness
+	// paths; "" when absent or over permissionModeBytes.
+	PermissionMode string
 	// PromptID is the payload's prompt_id, read with the harness paths: a
 	// Stop's names the prompt whose turn it ends, the catch-up's the new
 	// prompt; "" when absent or over sessionIDBytes.
 	PromptID string
-	// Prompt, PromptCut and PermissionMode are read only with withPrompt: the
-	// new prompt's head in a buffer of its own, never the streamer's, so
-	// clearPrompt can zero it.
-	Prompt         []byte
-	PromptCut      bool
-	PermissionMode string
+	// Prompt and PromptCut are read only with withPrompt: the new prompt's
+	// head in a buffer of its own, never the streamer's, so clearPrompt can
+	// zero it.
+	Prompt    []byte
+	PromptCut bool
 }
 
 // harnessSignal is the slice of a Stop payload internal/harness.Detect
@@ -134,18 +136,17 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // paths, so H1's recap entry point gets what internal/harness.Detect reads
 // from the same single stream pass that reads the message -- recap has no
 // second read of stdin to spend on it (see cmd/rashomon's recapHostGuard) --
-// and the Stop view's cwd and stop_hook_active (card 2.4 R11), and
-// prompt_id. digest --stdin's call passes false: it has no installed-for to
-// stand down against, no Stop view and no turn to name. cwd and prompt_id are
-// read as the three string fields are, so either one not a string is no
-// payload. stop_hook_active is a boolean, so
+// and the Stop view's cwd and stop_hook_active (card 2.4 R11), prompt_id
+// and permission_mode. digest --stdin's call passes false: it has no installed-for to
+// stand down against, no Stop view and no turn to name. cwd, prompt_id and
+// permission_mode are read as the three string fields are, so any of them
+// not a string is no payload. stop_hook_active is a boolean, so
 // its path takes any value (a String path would refuse the whole payload on
 // it, stream.go's ErrNotString) and only the literal true reads as set; a
-// string "true" reads as set too, which the field's v0 use, none, cannot
-// tell apart.
+// string "true" reads as set too, and then the turn is not continued, the
+// safe side.
 //
-// withPrompt adds the UserPromptSubmit catch-up's paths: the prompt and the
-// permission mode. Only `recap pending` passes it, so no other read ever
+// withPrompt adds the UserPromptSubmit catch-up's path, the prompt. Only `recap pending` passes it, so no other read ever
 // holds a prompt.
 func readFinalMessage(in io.Reader, withSession, withHarness, withPrompt bool) (finalMessage, bool) {
 	var fm finalMessage
@@ -171,6 +172,7 @@ func readFinalMessage(in io.Reader, withSession, withHarness, withPrompt bool) (
 			jsonscan.Path{Elems: []string{"cwd"}, Max: cwdBytes, Mode: jsonscan.CaptureHead, String: true, Fold: true},
 			jsonscan.Path{Elems: []string{"stop_hook_active"}, Max: stopHookActiveBytes, Mode: jsonscan.CaptureHead, Fold: true},
 			jsonscan.Path{Elems: []string{"prompt_id"}, Max: sessionIDBytes, Mode: jsonscan.CaptureHead, String: true, Fold: true},
+			jsonscan.Path{Elems: []string{"permission_mode"}, Max: permissionModeBytes, Mode: jsonscan.CaptureHead, String: true, Fold: true},
 		)
 	}
 	promptAt := -1
@@ -178,7 +180,6 @@ func readFinalMessage(in io.Reader, withSession, withHarness, withPrompt bool) (
 		promptAt = len(paths)
 		paths = append(paths,
 			jsonscan.Path{Elems: []string{"prompt"}, Max: intent.MaxPromptBytes, Mode: jsonscan.CaptureHead, String: true, Fold: true},
-			jsonscan.Path{Elems: []string{"permission_mode"}, Max: permissionModeBytes, Mode: jsonscan.CaptureHead, String: true, Fold: true},
 		)
 	}
 	cut := false
@@ -186,7 +187,7 @@ func readFinalMessage(in io.Reader, withSession, withHarness, withPrompt bool) (
 	// The head is passed before the tail of the same value (path order).
 	err := hookio.IntakeStream(cr, paths, func(i int, v []byte, truncated bool) bool {
 		if promptAt >= 0 && i >= promptAt {
-			fm.readPrompt(i-promptAt, v, truncated)
+			fm.readPrompt(v, truncated)
 			return true
 		}
 		switch i {
@@ -230,6 +231,11 @@ func readFinalMessage(in io.Reader, withSession, withHarness, withPrompt bool) (
 			if !truncated {
 				fm.PromptID = string(v)
 			}
+		case 14:
+			fm.PermissionMode = ""
+			if !truncated {
+				fm.PermissionMode = string(v)
+			}
 		}
 		return true
 	})
@@ -240,18 +246,9 @@ func readFinalMessage(in io.Reader, withSession, withHarness, withPrompt bool) (
 	return fm, true
 }
 
-// readPrompt takes the k-th withPrompt path's value. The prompt is copied
-// out of v, which aliases the streamer's buffers; a mode over its cap is
-// none, as an over-long session_id is.
-func (fm *finalMessage) readPrompt(k int, v []byte, truncated bool) {
-	switch k {
-	case 0:
-		clear(fm.Prompt)
-		fm.Prompt, fm.PromptCut = append(make([]byte, 0, len(v)), v...), truncated
-	case 1:
-		fm.PermissionMode = ""
-		if !truncated {
-			fm.PermissionMode = string(v)
-		}
-	}
+// readPrompt takes the withPrompt path's value, copied out of v, which
+// aliases the streamer's buffers.
+func (fm *finalMessage) readPrompt(v []byte, truncated bool) {
+	clear(fm.Prompt)
+	fm.Prompt, fm.PromptCut = append(make([]byte, 0, len(v)), v...), truncated
 }

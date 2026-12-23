@@ -41,6 +41,9 @@ var locationPins = map[int]string{
 	27: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 27 reads Maven's and Gradle's test runs by their own rows in gateout's table (mvn, also launched as mvnw; gradle, also launched as gradlew); the cwd rule is unchanged
 	28: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); the cwd rule is unchanged
 	29: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 29 reads a bare [ or [[ that starts a command as the test it is (bracketTest) and keeps the pass of a per-unit runner behind a time limit that may have fired as no_summary (RunnerLimit); no table or corpus field moves, so it repeats the digest of version 27
+	30: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 30 adds CTest's row to gateout's tables (ctest), read by the count line of its summary with the tests it skipped counted from the block that follows it (skipList); it repeats the digest of version 29
+	31: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 31 reads any other Bash call's output for a runner's failing summary (gateout.OtherRun), unless its line only shows text (ShowsText); it repeats the digest of version 30
+	32: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 32 reads Pest's and php artisan test's runs by one row and swift test's by another (gateout's pest and swift); it repeats the digest of version 31
 }
 
 // locationCorpus is the (line, payload cwd) pairs locationPins digests, a

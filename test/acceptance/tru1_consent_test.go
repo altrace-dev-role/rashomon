@@ -176,6 +176,7 @@ func (e *env) watchOnPTY(extraEnv ...string) *ptySession {
 var allEvents = []string{
 	"PreToolUse", "PostToolUse", "PostToolUseFailure", "SessionStart",
 	"SessionEnd", "Stop", "StopFailure", "UserPromptSubmit",
+	"SubagentStart", "SubagentStop",
 }
 
 const seededSettings = "{\n  \"model\": \"opus\"\n}\n"

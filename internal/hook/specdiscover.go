@@ -62,7 +62,7 @@ func discoverSpecAt(cwd, key, projectDir, managedDir string, root TrustedRoot) *
 // outside this package cannot set it: TrustRoot and NoRun are the only
 // makers (H-142 pins that). The type does not stop a caller passing a raw
 // store path through NoRun; what pins that is who may call it, an allowlist
-// of one production file (H-142, cmd/rashomon/brief.go). Every other caller
+// of production files (H-142: the brief and the MCP server). Every other caller
 // says which run's store writes it checked, through TrustRoot (D217).
 type TrustedRoot struct{ root string }
 

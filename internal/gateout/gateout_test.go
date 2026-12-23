@@ -122,6 +122,9 @@ var tablePins = map[int]string{
 	27: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 27 adds Maven's row to the tables (mvn, also launched as mvnw), with the alias a row may have and the tally lines it reads a count by, and Gradle's row (gradle, also launched as gradlew), read by its test task's own line; a row may name the line that ends a good run (ends: BUILD SUCCESS, BUILD SUCCESSFUL in), and its results then read only where that line stands after the last of them, and may have fail lines that are its own only where the output is the run's own (directFail: BUILD FAILURE, a failed goal, BUILD FAILED in); a signature holds only lines a test run prints, and Maven's class-line fail forms end at the total's Skipped count; a row may name lines that leave its run unproven wherever they stand (unproven: Gradle's unit test task of an Android variant), and a directFail line in a script's or a delegate's output leaves its row's pass and empty run unproven in the same way
 	28: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 28 leaves out of a test runner's words the flags that change no verdict (verdictFlags); gateout's tables are unchanged
 	29: "04153e8e35ccbe55584356423d49843dc4a02354a6e50948f597fe01b058213f", // shape.RulesVersion 29 reads a bare [ or [[ that starts a command as the test it is (bracketTest) and keeps the pass of a per-unit runner behind a time limit that may have fired as no_summary (RunnerLimit); no table or corpus field moves, so it repeats the digest of version 27
+	30: "6c5255d5c72e29d8e050428754b2e8d822d9e800e6ac6f329f695a09b5569c06", // shape.RulesVersion 30 adds CTest's row to gateout's tables (ctest), read by the count line of its summary with the tests it skipped counted from the block that follows it (skipList)
+	31: "30477b24b25576828e5feca7c9f331f32d3d3168c4f435be4b8eca487c1e89c3", // shape.RulesVersion 31 adds jest's failing count line as a signature read in a wrapper's output alone (failSig)
+	32: "24c0f4f2efa72f8796d0bb9066d5d9d62fc76741d0ca6133c78e28ecdc02ddd9", // shape.RulesVersion 32 reads Pest's and php artisan test's runs by one row and swift test's by another (total)
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -139,7 +142,7 @@ func TestGO10_TablesPinned(t *testing.T) {
 	// once). The count of the table struct's pattern fields is the check on the
 	// list: a group added to table and not listed fails here.
 	patternGroups := func(row table) [][]*regexp.Regexp {
-		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven}
+		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven, row.skipList, row.failSig, row.total}
 	}
 	rowType, groupType := reflect.TypeOf(table{}), reflect.TypeOf([]*regexp.Regexp(nil))
 	fields := 0
@@ -329,6 +332,31 @@ func tableDigest() string {
 			}
 			fmt.Fprint(h, "\x01")
 		}
+		// The heading and the entry of the block that lists the skipped tests join
+		// a row's bytes the same way.
+		if len(row.skipList) > 0 {
+			fmt.Fprint(h, "skip_list\x00")
+			for _, pattern := range row.skipList {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
+		// And the signature a failing run alone prints.
+		if len(row.failSig) > 0 {
+			fmt.Fprint(h, "fail_sig\x00")
+			for _, pattern := range row.failSig {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
+		// And the heading and the count of a run whose every part prints one.
+		if len(row.total) > 0 {
+			fmt.Fprint(h, "total\x00")
+			for _, pattern := range row.total {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
 	}
 	fmt.Fprintf(h, "max_scan_bytes\x00%d\x00", MaxScanBytes)
 	return hex.EncodeToString(h.Sum(nil))
@@ -456,13 +484,14 @@ func TestMO1_EveryRunnerHasASummaryForm(t *testing.T) {
 		if listed && len(row.pass) != 0 {
 			t.Errorf("%s is listed as having no pass line (%s) but has %d", row.program, reason, len(row.pass))
 		}
-		// A row with a tally reads its pass by the count, and a pass pattern beside
-		// it would read the zero count the tally leaves out as a pass.
-		if !listed && len(row.pass) == 0 && len(row.tally) == 0 {
-			t.Errorf("%s has no pass pattern or tally and no entry in noPassLine saying why", row.program)
+		// A row with a tally or a total reads its pass by the count, and a pass
+		// pattern beside it would read the zero count they leave out as a pass.
+		counted := len(row.tally) != 0 || len(row.total) != 0
+		if !listed && len(row.pass) == 0 && !counted {
+			t.Errorf("%s has no pass pattern, tally or total and no entry in noPassLine saying why", row.program)
 		}
-		if len(row.tally) != 0 && len(row.pass) != 0 {
-			t.Errorf("%s has %d pass patterns beside its tally: a pass pattern reads a zero count as a pass", row.program, len(row.pass))
+		if counted && len(row.pass) != 0 {
+			t.Errorf("%s has %d pass patterns beside its count: a pass pattern reads a zero count as a pass", row.program, len(row.pass))
 		}
 		if FailLineDecides(row.program) {
 			t.Errorf("FailLineDecides(%q) is true, but its table has a summary form", row.program)

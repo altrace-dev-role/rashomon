@@ -1,0 +1,15 @@
+Test project ~/work/_temp/w/t14_fail_cmake443/b
+    Start 1: ok1
+1/2 Test #1: ok1 ..............................   Passed    0.00 sec
+    Start 2: bad
+2/2 Test #2: bad ..............................***Failed    0.00 sec
+
+50% tests passed, 1 tests failed out of 2
+
+Total Test time (real) =   0.00 sec
+
+The following tests FAILED:
+	  2 - bad (Failed)
+Errors while running CTest
+Output from these tests are in: ~/work/_temp/w/t14_fail_cmake443/b/Testing/Temporary/LastTest.log
+Use "--rerun-failed --output-on-failure" to re-run the failed cases verbosely.

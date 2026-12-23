@@ -41,6 +41,29 @@ func StartContextAt(st *store.Store, sp *spec.Compiled, sessionID, cwd, project,
 	return p.contextOf(env, verify.SteerView{ProjectRoot: project})
 }
 
+// StopCall is what a Stop's payload gives its Route context: the session and
+// the prompt whose turn ends, the cwd the switches are read for, the project
+// its line is filed under ("" at record scope v4), the permission mode, and
+// stop_hook_active, true where a Stop hook already continued this turn.
+type StopCall struct {
+	SessionID, PromptID, CWD, Project, PermissionMode string
+	HookActive                                        bool
+}
+
+// StopContextAt is Route's context for the one finding a Stop routes, the
+// continue: PromptContextAt's for the prompt whose turn ends, with the
+// caller's ask that a stop_continue finding continue it
+// (steer.Context.ContinueAtStop). It attends as a post does (attendanceOf):
+// the person's line is the mirror of what the agent is told, and under CI or
+// dontAsk nobody reads it.
+func StopContextAt(st *store.Store, sp *spec.Compiled, c StopCall, env SteerEnv) steer.Context {
+	p := &Post{st: st, sp: sp, sessionID: c.SessionID, promptID: c.PromptID, permissionMode: c.PermissionMode, cwd: c.CWD,
+		event: string(steer.EventStop)}
+	ctx := p.contextOf(env, verify.SteerView{ProjectRoot: c.Project})
+	ctx.ContinueAtStop, ctx.StopHookActive = true, c.HookActive
+	return ctx
+}
+
 // PromptRecordScope is the record scope the prompt path files its line
 // under: the marker the post path reads (recordScope), v4 when it is absent
 // or unreadable, so an unknown scope withholds.

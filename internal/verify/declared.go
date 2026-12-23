@@ -49,10 +49,12 @@ const (
 // where every argv is read whole (mvn verify), which binds by its words only.
 // pending marks the inferred gate while InferredGate.Pending (card PYGATE1);
 // the inferred gate's row, pending or not, says whether a pass at the point
-// was its own (ownGreen).
+// was its own (ownGreen). delegate marks a gate whose argv, matched at its
+// runner, names a delegate (make test, npm test): it has no program, and a
+// failing test run in another call is a doubt of it (doubtedBy).
 type declaredGate struct {
 	id, kind, source, trust        string
-	required, pending              bool
+	required, pending, delegate    bool
 	runners, words, written, lines map[string]bool
 	location, program              string
 }
@@ -128,6 +130,7 @@ func declaredGates(sp *spec.Compiled, key []byte, root string) []declaredGate {
 				if !shape.ReadWhole(gateLine(argv)) {
 					g.runners[k] = true
 					g.program = cmp.Or(g.program, runnerProgram(s))
+					g.delegate = g.delegate || delegates(s)
 				}
 			} else {
 				g.lines[s.Digest] = true
@@ -146,6 +149,11 @@ func runnerProgram(s shape.Shape) string {
 		return p
 	}
 	return ""
+}
+
+// delegates reports s's runner a delegate's row: make test, npm test.
+func delegates(s shape.Shape) bool {
+	return gateout.Delegated(gateout.ProgramFor("", nameOf(s.RunnerName)))
 }
 
 // inferredGate is inf as the gate InferredGateID (card GATE-INFER1, W1):
@@ -173,7 +181,7 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 		g.runners[k] = true
 		g.addWords(s.RunnerDigest, was)
 		sameWords(&g, inf.Argv, nameOf(s.RunnerName), k, key)
-		g.program = runnerProgram(s)
+		g.program, g.delegate = runnerProgram(s), delegates(s)
 	} else {
 		g.lines[s.Digest] = true
 	}
@@ -184,7 +192,7 @@ func inferredGate(inf *InferredGate, key []byte, root string) (g declaredGate, n
 // the name the Stop's line gives the gate (inferredGate, W4). The row is the
 // binary's own words (shape.RunnerNames), so no word of the project's files is
 // in it, whatever a CI line put after its command. "" for no gate or no key,
-// and for a command no runner row names (swift test, flutter test, dart
+// and for a command no runner row names (zig test, flutter test, dart
 // test): such a gate binds a run by its exact line, so a name alone would be
 // a command that can never clear it. A run of the row with any arguments, at
 // the gate's location, binds the gate (matches). It is read from the two
@@ -331,10 +339,13 @@ func lineRuns(run *store.Run, picked map[string]*store.Execution) []lineRun {
 		if e.ExecutedDigest != "" && e.ExecutedDigest != d.Shape.Digest {
 			g.Location = ""
 		}
-		wrapper := shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(d, e.GateOutput),
+		other := gateout.OtherRun(d, e, runner, masked)
+		wrapper := other || shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(d, e.GateOutput),
 			runner, masked, d.Shape.VerbClass) ||
 			isGateRun(d, masked, runner) && gateout.Delegated(g.Program)
-		out = append(out, lineRun{gateRun: g, digest: cmp.Or(e.ExecutedDigest, d.Shape.Digest), wrapper: wrapper, background: e.Backgrounded})
+		c := lineRun{gateRun: g, digest: cmp.Or(e.ExecutedDigest, d.Shape.Digest), wrapper: wrapper, background: e.Backgrounded}
+		c.readLater(other, e)
+		out = append(out, c)
 	}
 	return out
 }
@@ -346,15 +357,19 @@ func lineRuns(run *store.Run, picked map[string]*store.Execution) []lineRun {
 // which every evaluation builds for every gate run (D209: a field there grew
 // every run by a string and every runs slice with it, as D173d's raw did).
 // wrapper: the line may have run a gate it does not name, and the post hook
-// read its output for one (shape.WrapperRun, or a delegate's run: make, npm).
+// read its output for one (shape.WrapperRun, a delegate's run: make, npm, or
+// a failing run in words no list reads: gateout.OtherRun, which other marks).
 // background: the call was launched in the background (its execution's
 // backgrounded, before any end joined it), so its post saw no output at all
-// (BG-OUTCOME phase 2a); in the padding wrapper leaves.
+// (BG-OUTCOME phase 2a); in the padding wrapper leaves. failedRun: a runner's
+// failing summary was read in it (readLater).
 type lineRun struct {
 	gateRun
 	digest     string
 	wrapper    bool
 	background bool
+	other      bool
+	failedRun  bool
 }
 
 // matches: the run is where the gate binds it, never at another location,
@@ -420,8 +435,11 @@ func (g *declaredGate) printedFailBy(r *lineRun) bool {
 // a read (a plain tox or nox); a wrapper's line keeps only a read a runner's
 // row signed, so there an output not read and one read and unsigned leave
 // the same record, and both read as no candidate.
+//
+// A call in other words (lineRun.other) is none: its output was read, as the
+// failing run of the runner that signed it, and names no other gate.
 func unreadCandidate(c *lineRun) bool {
-	if !c.wrapper {
+	if !c.wrapper || c.other {
 		return false
 	}
 	if p := filepath.Base(c.Program); p == "tox" || p == "nox" {
@@ -509,7 +527,10 @@ func nameOf(name *string) string {
 // the line says the summary's run is not the call's; one whose pass that row
 // read under a failing printed status (printedFailBy) is marked
 // WrapPrintedFail, so the line says both; any other gate reads it as unread.
-func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) GateState {
+//
+// doubt is the last failing test run at the point that a delegate's gate did
+// not bind (doubtedBy), nil with none; it is read first, since it says more.
+func (g *declaredGate) state(fr []gateRun, unread, doubt *lineRun, writes []write, unnamed []int64, root string, at int64, pt *Point) GateState {
 	var s GateState
 	if len(fr) > 0 {
 		s = stateOf(familyKey{runner: g.id}, g.kind, fr, writes, unnamed, root, at, pt)
@@ -525,6 +546,7 @@ func (g *declaredGate) state(fr []gateRun, unread *lineRun, writes []write, unna
 			}
 		}
 	}
+	s.doubt(doubt)
 	if unread != nil && (s.State == Absent || s.State == Stale) && s.LastWrite != nil && unread.Seq > s.LastWrite.Seq {
 		s.State, s.Reason, s.LastRun = Unknown, OutcomeUnknown, runRef(&unread.gateRun)
 		s.LastRun.Wrapped = WrapUnread
@@ -598,7 +620,7 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 	matched := map[int64]bool{}
 	for i := range dgs {
 		var fr []gateRun
-		var unread *lineRun
+		var unread, doubt *lineRun
 		for j := range cands {
 			c := &cands[j]
 			if s, _ := landed(c.gateRun); s > at {
@@ -613,15 +635,19 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 					continue
 				}
 			default:
-				if unreadCandidate(c) && (unread == nil || c.Seq > unread.Seq) {
-					unread = c
+				if unreadCandidate(c) {
+					unread = later(unread, c)
+				}
+				if dgs[i].doubtedBy(c) {
+					doubt = later(doubt, c)
 				}
 				continue
 			}
 			matched[c.Seq] = true
 		}
 		slices.SortFunc(fr, func(a, b gateRun) int { return cmp.Compare(a.Seq, b.Seq) })
-		row := dgs[i].state(fr, unread, writes, unnamed, root, at, pt)
+		row := dgs[i].state(fr, unread, doubt, writes, unnamed, root, at, pt)
+		row.markOther(cands)
 		row.ran = len(fr) > 0
 		row.watched = watchOf(fr, at)
 		if dgs[i].id == InferredGateID {

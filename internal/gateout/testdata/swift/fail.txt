@@ -1,0 +1,21 @@
+Test Suite 'All tests' started at 2026-12-22 18:48:17.620
+Test Suite 'tpPackageTests.xctest' started at 2026-12-22 18:48:17.622
+Test Suite 'AlphaTests' started at 2026-12-22 18:48:17.622
+Test Case 'AlphaTests.testAdds' started at 2026-12-22 18:48:17.622
+Test Case 'AlphaTests.testAdds' passed (0.0 seconds)
+Test Case 'AlphaTests.testMore' started at 2026-12-22 18:48:17.622
+Test Case 'AlphaTests.testMore' passed (0.0 seconds)
+Test Suite 'AlphaTests' passed at 2026-12-22 18:48:17.622
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'FailTests' started at 2026-12-22 18:48:17.622
+Test Case 'FailTests.testAdds' started at 2026-12-22 18:48:17.622
+Test Case 'FailTests.testAdds' passed (0.0 seconds)
+Test Case 'FailTests.testBreaks' started at 2026-12-22 18:48:17.622
+~/Tests/tpTests/T.swift:14: error: FailTests.testBreaks : XCTAssertEqual failed: ("1") is not equal to ("2") - 
+Test Case 'FailTests.testBreaks' failed (0.001 seconds)
+Test Suite 'FailTests' failed at 2026-12-22 18:48:17.623
+	 Executed 2 tests, with 1 failure (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'tpPackageTests.xctest' failed at 2026-12-22 18:48:17.623
+	 Executed 4 tests, with 1 failure (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'All tests' failed at 2026-12-22 18:48:17.623
+	 Executed 4 tests, with 1 failure (0 unexpected) in 0.001 (0.001) seconds

@@ -10,4 +10,4 @@ m("H-142 an exported field is added", "internal/hook/specdiscover.go",
   "TestH142_TrustedRootHasTwoMakers")
 m("H-142 laststop discovery takes NoRun in place of TrustRoot", "cmd/rashomon/laststop.go",
   "hook.TrustRoot(run, st.Root(), pt.Seq)", "hook.NoRun(st.Root())",
-  "TestH142_NoRunHasOneProductionCaller")
+  "TestH142_NoRunHasItsNamedCallersAlone")

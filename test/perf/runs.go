@@ -43,10 +43,12 @@ func SeedFor(e budget.Entry) (Seed, error) {
 }
 
 // Added is what one run of an entry left behind: the records.ndjson lines it
-// added, the coverage.ndjson lines it added, and what it printed.
+// added, the coverage.ndjson lines it added, the subagent events' fired
+// markers it left, and what it printed.
 type Added struct {
 	Records  int
 	Coverage [][]byte
+	Marks    int
 	Stdout   []byte
 }
 
@@ -54,7 +56,8 @@ type Added struct {
 // budgets, so a figure measured on an early return (no store, a refused
 // payload, the entry-absent path) cannot pass as the entry's cost. hook and
 // post must add a record; probe exactly one coverage record of its own
-// phase for session with no gap reason; recap the line naming session (the
+// phase for session with no gap reason, but for probe subagent, which leaves
+// one fired marker and no record; recap the line naming session (the
 // harness removes recap.json before each run, so every run is the turn's
 // first). An entry with no check here fails.
 func WorkDone(command []string, session string, a Added) error {
@@ -68,6 +71,12 @@ func WorkDone(command []string, session string, a Added) error {
 		}
 		return nil
 	case "probe":
+		if len(command) > 1 && command[1] == "subagent" {
+			if a.Marks != 1 || a.Records != 0 || len(a.Coverage) != 0 {
+				return fmt.Errorf("probe subagent left %d markers, %d records and %d coverage records, want 1, 0 and 0", a.Marks, a.Records, len(a.Coverage))
+			}
+			return nil
+		}
 		return probeDone(command, session, a.Coverage)
 	case "recap":
 		var out struct {

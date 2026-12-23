@@ -11,6 +11,6 @@ m("errors-4 reading a dangling link returns an empty file", "internal/settings/w
   "\tdata, err = os.ReadFile(path)",
   "TestRubricERRORS4_")
 m("errors-4 Load reads a dangling link as an absent file", "internal/settings/document.go",
-  "\t\tif _, err := writeTarget(path); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\treturn &Document{}, nil\n",
-  "\t\treturn &Document{}, nil\n",
+  "\t\tif _, err := writeTarget(path); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\treturn nil, nil\n",
+  "\t\treturn nil, nil\n",
   "TestRubricERRORS4_")

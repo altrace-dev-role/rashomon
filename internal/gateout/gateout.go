@@ -129,9 +129,9 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 		if facts != nil && !facts.Verdict {
 			facts.Verdict = verdictLine(line)
 		}
-		parser, result := matchLine(line, row)
+		parser, result := matchLine(line, text, row)
 		if row == nil {
-			parser, result = matchDelegatedLine(line, counted)
+			parser, result = matchDelegatedLine(line, text, counted)
 		}
 		// A row with end lines holds its pass and its empty lines until its end
 		// line stands after the last of them (endTrack). Held, they record no
@@ -210,15 +210,16 @@ func verdictLine(line []byte) bool {
 
 // signedRows is the set of rows, as bits by index, whose lines count in a
 // delegate's or, with wrapper, a wrapper's output: each runner row with a
-// signature line in text; for a delegate, also every row with no signature,
-// its own markers among them, as before signatures (WRAPPER-RUN1, D3). One
-// pass, which ends once every signed row is found.
+// signature line in text, for a wrapper a failing run's own among them
+// (table.failSig); for a delegate, also every row with no signature, its own
+// markers among them, as before signatures (WRAPPER-RUN1, D3). One pass,
+// which ends once every signed row is found.
 func signedRows(text []byte, wrapper bool) (counted uint32) {
 	rows := tables()
 	var open uint32
 	for i := range rows {
 		switch {
-		case len(rows[i].sig) > 0:
+		case len(rows[i].sig) > 0, wrapper && len(rows[i].failSig) > 0:
 			open |= 1 << i
 		case !wrapper:
 			counted |= 1 << i
@@ -235,7 +236,7 @@ func signedRows(text []byte, wrapper bool) (counted uint32) {
 			if open&(1<<i) == 0 {
 				continue
 			}
-			if matches(rows[i].sig, line) {
+			if matches(rows[i].sig, line) || wrapper && matches(rows[i].failSig, line) {
 				counted, open = counted|1<<i, open&^(1<<i)
 			}
 		}
@@ -250,11 +251,14 @@ func fallback(parser, program string) string {
 	return program
 }
 
-func matchLine(line []byte, row *table) (string, string) {
+// matchLine is row's result for line, where rest is the output after it: the
+// loop that calls it has cut line off the front of its text already, so what it
+// passes is the lines the one that follows reads ahead (matchRow).
+func matchLine(line, rest []byte, row *table) (string, string) {
 	if row == nil {
 		return "", ""
 	}
-	return matchRow(line, row, row.pass, true)
+	return matchRow(line, rest, row, row.pass, true)
 }
 
 // matchRow is row's result for line, with pass as the row's pass lines: its
@@ -263,8 +267,10 @@ func matchLine(line []byte, row *table) (string, string) {
 // lines that leave a run unproven (unproven, and directFail where the output is
 // no run's own: there the line fails nothing and the row's pass is not proven),
 // then tally, then pass, then ran, then ends. An end line's result is "ended",
-// and an unproven line's "unproven".
-func matchRow(line []byte, row *table, pass []*regexp.Regexp, direct bool) (string, string) {
+// and an unproven line's "unproven". rest is the output after line, which only
+// a tally line reads (tallied): a row's count of skipped tests may stand in
+// lines below its count line.
+func matchRow(line, rest []byte, row *table, pass []*regexp.Regexp, direct bool) (string, string) {
 	if matches(row.empty, line) {
 		return row.program, "empty"
 	}
@@ -277,7 +283,7 @@ func matchRow(line []byte, row *table, pass []*regexp.Regexp, direct bool) (stri
 	if matches(row.unproven, line) || !direct && matches(row.directFail, line) {
 		return row.program, "unproven"
 	}
-	if result := tallied(row.tally, line); result != "" {
+	if result := tallied(row, line, rest); result != "" {
 		return row.program, result
 	}
 	if matches(pass, line) {
@@ -293,9 +299,9 @@ func matchRow(line []byte, row *table, pass []*regexp.Regexp, direct bool) (stri
 }
 
 // matchDelegatedLine is the first row of counted (signedRows) that matches
-// line, and its result. A row's pass there is its delegatedPass lines where
-// it has them, else its pass lines.
-func matchDelegatedLine(line []byte, counted uint32) (string, string) {
+// line, and its result; rest is the output after line (matchRow). A row's pass
+// there is its delegatedPass lines where it has them, else its pass lines.
+func matchDelegatedLine(line, rest []byte, counted uint32) (string, string) {
 	rows := tables()
 	for i := range rows {
 		if counted&(1<<i) == 0 {
@@ -311,7 +317,7 @@ func matchDelegatedLine(line []byte, counted uint32) (string, string) {
 		// runner row's directFail lines fail nothing here, because the output
 		// is not the runner's own; they are read all the same and leave the
 		// row's run unproven (see matchRow).
-		parser, result := matchRow(line, candidate, pass, false)
+		parser, result := matchRow(line, rest, candidate, pass, false)
 		if result != "" {
 			return parser, result
 		}

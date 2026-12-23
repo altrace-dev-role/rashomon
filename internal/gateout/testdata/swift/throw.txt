@@ -1,0 +1,12 @@
+Test Suite 'All tests' started at 2026-12-22 18:48:17.627
+Test Suite 'tpPackageTests.xctest' started at 2026-12-22 18:48:17.628
+Test Suite 'ThrowTests' started at 2026-12-22 18:48:17.628
+Test Case 'ThrowTests.testThrows' started at 2026-12-22 18:48:17.628
+<EXPR>:0: error: ThrowTests.testThrows : threw error "Boom()"
+Test Case 'ThrowTests.testThrows' failed (0.001 seconds)
+Test Suite 'ThrowTests' failed at 2026-12-22 18:48:17.629
+	 Executed 1 test, with 1 failure (1 unexpected) in 0.001 (0.001) seconds
+Test Suite 'tpPackageTests.xctest' failed at 2026-12-22 18:48:17.629
+	 Executed 1 test, with 1 failure (1 unexpected) in 0.001 (0.001) seconds
+Test Suite 'All tests' failed at 2026-12-22 18:48:17.629
+	 Executed 1 test, with 1 failure (1 unexpected) in 0.001 (0.001) seconds

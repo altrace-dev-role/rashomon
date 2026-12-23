@@ -421,7 +421,8 @@ func buildTestRuns(run *store.Run, executed map[string][]store.Execution, denied
 }
 
 // countWrapped counts d in out where it is a wrapped run (TestRuns.Wrapped):
-// a call shape.WrapperRun names, whose outcome record's gate_output a runner's
+// a call shape.WrapperRun names, or a failing run in words no list reads
+// (gateout.OtherRun), whose outcome record's gate_output a runner's
 // row read, summary_fail or summary_pass on a call that ended ok. A summary_fail
 // also counts on a call that failed, and on one a signal ended (testOutcome
 // reads that as failed, row T88).
@@ -429,7 +430,8 @@ func countWrapped(out *TestRuns, d store.Declaration, executed map[string][]stor
 	rec := outcomeRecord(executed[d.ToolUseID])
 	if rec == nil || rec.GateOutput == nil || !gateout.Runner(rec.GateOutput.Parser) ||
 		!shape.WrapperRun(d.ToolName, gateout.WrapperLaunch(&d, rec.GateOutput),
-			d.Shape.RunnerDigest, d.Shape.StatusMasked, d.Shape.VerbClass) {
+			d.Shape.RunnerDigest, d.Shape.StatusMasked, d.Shape.VerbClass) &&
+			!gateout.OtherRun(&d, rec, d.Shape.RunnerDigest, d.Shape.StatusMasked) {
 		return
 	}
 	switch o := testOutcome(d, executed, denied); {

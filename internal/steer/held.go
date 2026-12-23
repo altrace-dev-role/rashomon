@@ -23,10 +23,11 @@ func HeldAtFlag(p Pair) bool {
 
 // heldLevel is f's level after the hold: a nudge of a held pair that the
 // context's override does not name is a flag, with no reason, so its line
-// is a flag finding's. Every other level is unchanged, and so is every
-// other clamp, which decide applies after this one.
+// is a flag finding's, and so is the one stop decide keeps (continuesAtStop),
+// whose text is the agent's too. Every other level is unchanged, and so is
+// every other clamp, which decide applies after this one.
 func heldLevel(ctx *Context, f Finding, level Level) Level {
-	if level != LevelNudge {
+	if !toAgent(level) {
 		return level
 	}
 	if p := (Pair{Pattern: f.Pattern, Kind: f.Kind}); HeldAtFlag(p) && ctx.LevelOverride != p {

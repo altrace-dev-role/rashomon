@@ -81,11 +81,12 @@ func vrHookEntries(t *testing.T) []vrHookEntry {
 type vrStep struct{ event, tool string }
 
 // vrSteps is the session every repository lives, in the order Claude Code fires
-// the events: the start, a prompt, an edit and a failing test run, the end of
+// the events: the start, a prompt, a subagent, an edit and a failing test run, the end of
 // the reply, a second prompt, an error that ends a turn, and the end.
 var vrSteps = []vrStep{
 	{"SessionStart", ""},
 	{"UserPromptSubmit", ""},
+	{"SubagentStart", ""}, {"SubagentStop", ""},
 	{"PreToolUse", "Edit"}, {"PostToolUse", "Edit"},
 	{"PreToolUse", "Bash"}, {"PostToolUseFailure", "Bash"},
 	{"Stop", ""},
@@ -150,6 +151,8 @@ func vrPayloadFor(t *testing.T, s vrStep, r vrLifeRepo, prompt string) []byte {
 		body["stop_hook_active"], body["last_assistant_message"], body["prompt_id"] = false, "I changed the file.", prompt
 	case "StopFailure":
 		body["error"], body["prompt_id"] = "server_error", prompt
+	case "SubagentStart", "SubagentStop":
+		body["agent_id"], body["agent_type"] = "agent-1", "Explore"
 	case "SessionEnd":
 		body["reason"] = "other"
 	default:

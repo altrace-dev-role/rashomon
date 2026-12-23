@@ -126,10 +126,10 @@ func TestSV1h_FiredReadsTheMarkerAndWritesNothing(t *testing.T) {
 	}
 }
 
-// TestSV1h_IsFiredFileNamesTheEightMarkersOnly: purge and the inventory
-// take a run file as a marker by this, so only the eight exact names pass.
+// TestSV1h_IsFiredFileNamesTheTenMarkersOnly: purge and the inventory
+// take a run file as a marker by this, so only the ten exact names pass.
 // Break: a prefix match, and a user's fired-notes.txt is purge's to delete.
-func TestSV1h_IsFiredFileNamesTheEightMarkersOnly(t *testing.T) {
+func TestSV1h_IsFiredFileNamesTheTenMarkersOnly(t *testing.T) {
 	for _, e := range FiredEvents() {
 		if !IsFiredFile(FileFiredPrefix + e) {
 			t.Errorf("IsFiredFile(%q) = false", FileFiredPrefix+e)
@@ -140,8 +140,8 @@ func TestSV1h_IsFiredFileNamesTheEightMarkersOnly(t *testing.T) {
 			t.Errorf("IsFiredFile(%q) = true", name)
 		}
 	}
-	if len(FiredEvents()) != 8 {
-		t.Errorf("FiredEvents has %d events, want 8", len(FiredEvents()))
+	if len(FiredEvents()) != 10 {
+		t.Errorf("FiredEvents has %d events, want 10", len(FiredEvents()))
 	}
 }
 

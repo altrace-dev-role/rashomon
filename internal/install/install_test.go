@@ -415,6 +415,10 @@ func TestCoverageIntact_MatcherEquivalenceAndExtraHooksDoNotCostCoverage(t *test
 		{EventSessionStart, ptr(""), true},
 		{EventSessionStart, ptr(Matcher), true},
 		{EventSessionStart, ptr("startup"), false},
+		{EventSubagentStart, nil, true},
+		{EventSubagentStart, ptr(Matcher), true},
+		{EventSubagentStop, ptr(Matcher), true},
+		{EventSubagentStop, ptr("Explore"), false},
 	} {
 		if got := matcherFires(tc.event, tc.m); got != tc.want {
 			name := "nil"
