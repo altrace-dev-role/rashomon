@@ -102,7 +102,9 @@ func (p *lineParser) wrapperAfterRun() *AfterRun {
 // refuses, and a shell that reads its standard input, Unread with no count, as
 // no word of the line names what it writes. A run inside the text of eval or
 // trap at the head of the line stays unread: a named limit, as do eval, trap,
-// xargs, an expanded -c line and a shell on its input where call_state is null.
+// an expanded -c line and a shell on its input where call_state is null. A
+// stage of xargs is no limit: it is a word that may write (inlineWriters), so
+// it is Unnamed, which verify counts with no call_state.
 // Before rules version 29 these read nil, which verify read as nothing past
 // the run (card -C ORDER, item 11a2). The line is the reading's, the one the
 // parser that refused it read (listReading), and the -c line is read in its
