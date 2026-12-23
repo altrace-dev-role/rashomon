@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/install"
@@ -57,16 +58,14 @@ type Resolution struct {
 // Every failure that lasts resolves to "unknown". That is a real answer and a
 // worse one than either present value, which is the point: a handler that
 // cannot read its own configuration must not claim to know it. A failure that
-// does not last is a different thing and is retried; see loadSettings.
+// does not last is a different thing and is retried; see loadEntries.
 func Resolve(st *store.Store, sessionID, event string) Resolution {
 	res := Resolution{HookEntry: store.EntryUnknown, Probe: store.ProbeUnknown}
 
 	settingsOK, settingsPresent := false, false
 	if path, err := settings.UserPath(); err == nil {
-		if doc, err := loadSettings(path); err == nil {
-			if present, err := install.Present(doc, st.InstallID(), event); err == nil {
-				settingsOK, settingsPresent = true, present
-			}
+		if entries, err := loadEntries(path, event); err == nil {
+			settingsOK, settingsPresent = true, install.PresentIn(entries, st.InstallID(), event)
 		}
 	}
 	pluginOK, pluginPresent := false, false
@@ -99,13 +98,16 @@ func Resolve(st *store.Store, sessionID, event string) Resolution {
 	return res
 }
 
-// How far loadSettings goes before it gives up.
+// How far loadEntries goes before it gives up.
 const (
 	settingsAttempts   = 3
 	settingsRetryPause = 3 * time.Millisecond
 )
 
-// loadSettings reads the settings document, retrying a read that failed.
+// loadEntries reads one event's entries from the settings file, retrying a
+// read that failed. It reads no more than those: every tool call makes this
+// read, and a document of the whole file cost each of them for every entry
+// installed on any other event.
 //
 // Claude Code and other tools rewrite this file during normal use, and a
 // rewrite that is not atomic shows up here, for the instant it lasts, as a
@@ -117,13 +119,13 @@ const (
 // unreadable has to reach "unknown" rather than hold the hook open, and the
 // first attempt is not preceded by a wait, so a healthy read pays nothing for
 // this.
-func loadSettings(path string) (*settings.Document, error) {
-	doc, err := settings.Load(path)
+func loadEntries(path, event string) ([]json.RawMessage, error) {
+	entries, err := settings.LoadHookEntries(path, event)
 	for attempt := 1; err != nil && attempt < settingsAttempts; attempt++ {
 		time.Sleep(settingsRetryPause)
-		doc, err = settings.Load(path)
+		entries, err = settings.LoadHookEntries(path, event)
 	}
-	return doc, err
+	return entries, err
 }
 
 // entryEvent is the installed entry whose state a phase's coverage record
