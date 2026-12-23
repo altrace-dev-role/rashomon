@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"syscall"
 	"testing"
 	"time"
 
@@ -68,36 +67,36 @@ func TestTree_WhatChanged(t *testing.T) {
 	old := time.Now().Add(-time.Hour)
 	for _, c := range []struct {
 		name string
-		do   func(root string)
+		do   func(t *testing.T, root string)
 		want map[string]Change
 	}{
-		{"nothing", func(string) {}, want()},
-		{"a new file", func(r string) { put(t, r, "new.txt", "x") }, want(Change{Path: "new.txt", Op: Created})},
-		{"a file changed and its time put back", func(r string) {
+		{"nothing", func(*testing.T, string) {}, want()},
+		{"a new file", func(t *testing.T, r string) { put(t, r, "new.txt", "x") }, want(Change{Path: "new.txt", Op: Created})},
+		{"a file changed and its time put back", func(t *testing.T, r string) {
 			put(t, r, "a.txt", "ONE")
 			must(t, os.Chtimes(filepath.Join(r, "a.txt"), old, old))
 		}, want(Change{Path: "a.txt", Op: Modified})},
-		{"a file only touched", func(r string) { must(t, os.Chtimes(filepath.Join(r, "a.txt"), time.Now(), time.Now())) }, want()},
-		{"a deletion", func(r string) { must(t, os.Remove(filepath.Join(r, "a.txt"))) }, want(Change{Path: "a.txt", Op: Deleted})},
-		{"a rename is a deletion and a creation", func(r string) {
+		{"a file only touched", func(t *testing.T, r string) { must(t, os.Chtimes(filepath.Join(r, "a.txt"), time.Now(), time.Now())) }, want()},
+		{"a deletion", func(t *testing.T, r string) { must(t, os.Remove(filepath.Join(r, "a.txt"))) }, want(Change{Path: "a.txt", Op: Deleted})},
+		{"a rename is a deletion and a creation", func(t *testing.T, r string) {
 			must(t, os.Rename(filepath.Join(r, "a.txt"), filepath.Join(r, "b.txt")))
 		}, want(Change{Path: "a.txt", Op: Deleted}, Change{Path: "b.txt", Op: Created})},
-		{"a mode", func(r string) { must(t, os.Chmod(filepath.Join(r, "a.txt"), 0o755)) }, want(Change{Path: "a.txt", Op: Modified})},
-		{"a link turned elsewhere", func(r string) {
+		{"a mode", func(t *testing.T, r string) { must(t, os.Chmod(filepath.Join(r, "a.txt"), 0o755)) }, want(Change{Path: "a.txt", Op: Modified})},
+		{"a link turned elsewhere", func(t *testing.T, r string) {
 			must(t, os.Remove(filepath.Join(r, "link")))
 			must(t, os.Symlink("sub/c.txt", filepath.Join(r, "link")))
 		}, want(Change{Path: "link", Op: Modified})},
-		{"a file git ignores", func(r string) { put(t, r, ".env", "KEY=2") }, want(Change{Path: ".env", Op: Modified})},
-		{"a git hook and git's config", func(r string) {
+		{"a file git ignores", func(t *testing.T, r string) { put(t, r, ".env", "KEY=2") }, want(Change{Path: ".env", Op: Modified})},
+		{"a git hook and git's config", func(t *testing.T, r string) {
 			put(t, r, ".git/hooks/pre-commit", "#!/bin/sh\n")
 			put(t, r, ".git/config", "[user]\n")
 		},
 			want(Change{Path: ".git/hooks/pre-commit", Op: Created}, Change{Path: ".git/config", Op: Modified})},
-		{"git's own files", func(r string) { put(t, r, ".git/index", "x"); put(t, r, ".git/objects/aa/bb", "x") }, want()},
-		{"a nested repository's own files", func(r string) { put(t, r, "sub/.git/index", "x") }, want()},
-		{"a path the caller leaves out", func(r string) { put(t, r, "state/run.json", "x"); put(t, r, "states/x", "x") },
+		{"git's own files", func(t *testing.T, r string) { put(t, r, ".git/index", "x"); put(t, r, ".git/objects/aa/bb", "x") }, want()},
+		{"a nested repository's own files", func(t *testing.T, r string) { put(t, r, "sub/.git/index", "x") }, want()},
+		{"a path the caller leaves out", func(t *testing.T, r string) { put(t, r, "state/run.json", "x"); put(t, r, "states/x", "x") },
 			want(Change{Path: "states/x", Op: Created})},
-		{"a pipe is not opened", func(r string) { must(t, syscall.Mkfifo(filepath.Join(r, "pipe"), 0o600)) },
+		{"a pipe is not opened", func(t *testing.T, r string) { mkfifo(t, filepath.Join(r, "pipe")) },
 			want(Change{Path: "pipe", Op: Created})},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -107,7 +106,7 @@ func TestTree_WhatChanged(t *testing.T) {
 			w := newWatch(Options{Root: root}, "")
 			skip := []string{"state"}
 			a := w.read(root, skip, Limits{}.orDefault(), time.Now)
-			c.do(root)
+			c.do(t, root)
 			b := w.read(root, skip, Limits{}.orDefault(), time.Now)
 			if a.Cut+b.Cut != "" || len(a.Files) == 0 {
 				t.Fatalf("cut %q %q, %d files", a.Cut, b.Cut, len(a.Files))
