@@ -22,7 +22,7 @@ func TestStopContinue_TheSecondStopOfAContinuedTurnMaySpeak(t *testing.T) {
 	}
 	cont := func(t *testing.T, root, prompt string) {
 		t.Helper()
-		if err := ClaimContinue(root, "s1", prompt, now, Owed{}, true); err != nil {
+		if err := ClaimContinue(root, "s1", prompt, now, 7, Owed{}, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,8 +56,8 @@ func TestStopContinue_TheSecondStopOfAContinuedTurnMaySpeak(t *testing.T) {
 					t.Errorf("Stop %d after: speak = %v, want %v", i+1, got[i], c.want[i])
 				}
 			}
-			if s, err := readState(statePath(root)); err != nil || len(s.Continued) != 0 {
-				t.Errorf("continued = %v (err %v); want the mark used", s.Continued, err)
+			if s, err := readState(statePath(root)); err != nil || len(s.Continued) != 0 || len(s.ContinuedAt) != 0 {
+				t.Errorf("continued = %v at %v (err %v); want the mark used", s.Continued, s.ContinuedAt, err)
 			}
 		})
 	}
@@ -70,7 +70,7 @@ func TestStopContinue_TheSecondStopOfAContinuedTurnMaySpeak(t *testing.T) {
 func TestStopContinue_AContinueLeavesTheNextPromptNothingOfItsClaim(t *testing.T) {
 	root := t.TempDir()
 	markInstalled(t, root)
-	if err := ClaimContinue(root, "s1", "p1", time.Now(), Owed{Seq: 4, Gate: "go test"}, true); err != nil {
+	if err := ClaimContinue(root, "s1", "p1", time.Now(), 7, Owed{Seq: 4, Gate: "go test"}, true); err != nil {
 		t.Fatal(err)
 	}
 	pending, owed, flagged := Turn(root, "s1", "p1")
@@ -82,10 +82,39 @@ func TestStopContinue_AContinueLeavesTheNextPromptNothingOfItsClaim(t *testing.T
 // TestStopContinue_WithNoStoreNothingIsWritten: as for every other claim.
 func TestStopContinue_WithNoStoreNothingIsWritten(t *testing.T) {
 	root := t.TempDir()
-	if err := ClaimContinue(root, "s1", "p1", time.Now(), Owed{}, true); err != nil {
+	if err := ClaimContinue(root, "s1", "p1", time.Now(), 7, Owed{}, true); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := readState(statePath(root)); err != nil || s.LastEvaluatedAtUnixMS != 0 {
 		t.Errorf("state %+v (err %v) with no store", s, err)
+	}
+}
+
+// TestStopConfirmed_TheContinuedStopsSeqIsTheTurns (S17): the Stop that ends
+// a continued turn reads where the first one stood, for that session's prompt
+// alone, until a Stop uses the mark. Break: answer for another prompt, or
+// keep the seq after its mark is dropped.
+func TestStopConfirmed_TheContinuedStopsSeqIsTheTurns(t *testing.T) {
+	root := t.TempDir()
+	if got := ContinuedAt(root, "s1", "p1"); got != 0 {
+		t.Errorf("no store: seq %d, want 0", got)
+	}
+	markInstalled(t, root)
+	if err := ClaimContinue(root, "s1", "p1", time.Now(), 7, Owed{}, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		session, prompt string
+		want            int64
+	}{{"s1", "p1", 7}, {"s1", "p2", 0}, {"s2", "p1", 0}, {"s1", "", 0}, {"", "", 0}} {
+		if got := ContinuedAt(root, c.session, c.prompt); got != c.want {
+			t.Errorf("ContinuedAt(%q, %q) = %d, want %d", c.session, c.prompt, got, c.want)
+		}
+	}
+	if _, err := ClaimStop(root, "s1", "p1", time.Now(), true, "", Owed{}, DoneMarks{}, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := ContinuedAt(root, "s1", "p1"); got != 0 {
+		t.Errorf("after the Stop that ended the turn: seq %d, want 0", got)
 	}
 }

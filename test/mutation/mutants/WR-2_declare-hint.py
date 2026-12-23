@@ -28,4 +28,4 @@ m("WR-2 a pending gate's line has no lines", W, "\tif pendingLine(v) {\n\t\tv = 
 m("WR-2 the value line drops the lines", R, "untrustedLine(v) + declareLines(v)", "untrustedLine(v)", LINES)
 m("WR-2 the done flag drops the lines", D, " + declareLines(v)", "", LINES)
 m("WR-2 the end line's flag drops the lines", E, "ignoredLine(dv), declareLines(dv), ", 'ignoredLine(dv), "", ', LINES)
-m("WR-2 the end line's state drops the lines", E, "\tp.Declare = declareLines(v)\n", "", LINES)
+m("WR-2 the end line's state drops the lines", E, "p.Declare, p.Confirmed = declareLines(v), ", 'p.Declare, p.Confirmed = "", ', LINES)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/harness"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
+	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -70,6 +71,18 @@ func (s stopTurn) continueOnce(r stopRouter, st *store.Store, p recapPayload, pr
 		return continued{}
 	}
 	return continued{out: r.route(&ctx, []steer.Finding{f}), client: ctx.Client}
+}
+
+// continuedSince is the record seq at which an earlier Stop continued this
+// turn, for the end line's confirmation (recap.EndParts.ContinuedAt): 0 at a
+// Stop the payload does not mark active, which reads no file for it, on a
+// turn this binary did not continue, and where the record still gives a
+// cause to continue, the first one or another, which the end line reports.
+func (s stopTurn) continuedSince(root string, p recapPayload, promptID string) int64 {
+	if !s.stops || !p.StopHookActive || s.view.ContinueCause(s.named).Kind != "" {
+		return 0
+	}
+	return recap.ContinuedAt(root, p.SessionID, promptID)
 }
 
 // print writes the continue. The router withheld any channel the client

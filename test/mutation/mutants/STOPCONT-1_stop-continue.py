@@ -81,7 +81,7 @@ m("STOPCONT-1 a path that cannot be printed is told", C, "err == nil && self.Val
   "TestStopContinue_TheAsideNamesABinaryThePersonHas")
 m("STOPCONT-1 a continue prints the end line", T, '\tif cont.out.StopContinue != "" {\n', "\tif false {\n", ONCE)
 m("STOPCONT-1 a continue leaves no mark", T,
-  "\t\t_ = recap.ClaimContinue(root, d.SessionID, d.PromptID, now, stop.owed, d.Declarations.Recorded > 0)\n",
+  "\t\t_ = recap.ClaimContinue(root, d.SessionID, d.PromptID, now, stop.view.Snap.Point.Seq, stop.owed, d.Declarations.Recorded > 0)\n",
   "\t\t_, _ = recap.ClaimStop(root, d.SessionID, d.PromptID, now, true, \"\", stop.owed, recap.DoneMarks{}, d.Declarations.Recorded > 0)\n", ONCE)
 m("STOPCONT-1 what the router told the person is dropped", T, "\tline = cont.after(line)\n", "", "TestStopContinue_WhatTheRouterHoldsBackLeavesTheLine")
 m("STOPCONT-1 the payload's permission mode is dropped", "cmd/rashomon/intake.go",
