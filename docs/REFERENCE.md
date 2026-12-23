@@ -392,7 +392,10 @@ agent by default, because no one is there to read the copy shown to you; the
 note before the agent starts on a request still is. In Claude Code's `dontAsk`
 permission mode neither is sent. Setting `"steer_headless": true` in the
 store's `config.json` enables prompt briefs and after-call notes in
-`claude -p`, Agent SDK and `CI` runs. No environment variable does: a
+`claude -p`, Agent SDK and `CI` runs, and in a `claude -p` or Agent SDK run
+the briefing after a compaction that quotes your earlier instructions: there
+your instructions are the prompts the calling program gave, which is how such
+a session's transcript marks them. No environment variable does: a
 repository's committed settings can set a variable for every session opened in
 it, and the store's file is yours alone to write. On Claude Code 2.1.354
 and later, an attended turn that claims done after an untested edit or a failed
