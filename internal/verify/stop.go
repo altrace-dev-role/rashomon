@@ -217,6 +217,12 @@ type StopView struct {
 	// reads it beside Index, which such a replay does not read. The replay
 	// sets it; false everywhere else.
 	Indexed bool
+	// Launched is the call of the last script or shell launched after the
+	// session's last relevant edit, where the turn's row, or its done
+	// window's, is the no-gate row (lastLaunch): no gate can count what ran
+	// in it, so recap names how to declare it. 0 for none, and on any other
+	// row, whose gate names the call it may have run in (RunRef.Wrapped).
+	Launched int64
 }
 
 // UntrustedGate is a gate a spec declares while the spec reads untrusted:
@@ -263,6 +269,9 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 		w.earlierCall = turn.earlierCall
 		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w), TurnFirstSeq: turn.FirstSeq,
 			Owed: owedGates(run, counted, &snap, spanWindow(run, w.FirstSeq, pt.Seq), pt.Seq)}
+	}
+	if snap.Recording == Complete && (v.Summary.Row == RowNoGate || v.Done != nil && v.Done.Summary.Row == RowNoGate) {
+		v.Launched = lastLaunch(run, counted.writes, pt.Seq)
 	}
 	inferredProgram(v.Programs, c.inferred)
 	v.FirstPass = c.pendingPassed

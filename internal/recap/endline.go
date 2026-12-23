@@ -47,6 +47,10 @@ type EndParts struct {
 	// Untrusted is the untrusted-spec line, printed under part 3 only.
 	Untrusted string
 
+	// Declare is how to make a script's run count (declareLines), printed
+	// under part 1 or part 3.
+	Declare string
+
 	// Unbound is the unbound lines (unboundLines), printed under part 1 or
 	// part 3.
 	Unbound string
@@ -73,8 +77,8 @@ type EndParts struct {
 // 1) with its owed lines, the problem sentences (part 2), the state sentence
 // (part 3, only without part 1 and with the switch on) with its owed lines;
 // with none of the three, the rule line's head (R1). Then the riders in the
-// value line's order, each where R3 lets it print: the git-ignored lines and
-// the unbound lines under part 1 or 3, the untrusted-spec line under part 3,
+// value line's order, each where R3 lets it print: the git-ignored, declare
+// and unbound lines under part 1 or 3, the untrusted-spec line under part 3,
 // the rule, platform and conflict lines under any part; then the counts
 // (part 5, switch on), then the pointer. The riders and the counts never
 // open a line (R5), so the turns that speak are 1.0's. Nothing is said
@@ -126,7 +130,7 @@ func (p *EndParts) Fill(shown string) (evidence string) {
 		evidence = verify.DoneEvidence(v)
 		if evidence != shown {
 			p.Flag, p.FlagOwed, p.View = s, owedLines(dv), dv
-			p.GitIgnored, p.Unbound = ignoredLine(dv), unboundLines(dv)
+			p.GitIgnored, p.Declare, p.Unbound = ignoredLine(dv), declareLines(dv), unboundLines(dv)
 			return evidence
 		}
 	}
@@ -136,6 +140,7 @@ func (p *EndParts) Fill(shown string) (evidence string) {
 	if p.State = fitted(v, prefix); p.State == "" {
 		return evidence
 	}
+	p.Declare = declareLines(v)
 	p.StateOwed, p.GitIgnored, p.Unbound, p.Untrusted = valueOwed(v), ignoredLine(v), unboundLines(v), untrustedLine(v)
 	return evidence
 }
@@ -168,6 +173,9 @@ func (p EndParts) compose(sentences, state, tail string, fromPlugin bool) (line 
 	}
 	if state != "" {
 		b.WriteString(p.Untrusted)
+	}
+	if holds {
+		b.WriteString(p.Declare)
 	}
 	b.WriteString(ruleLines(v))
 	if holds {
