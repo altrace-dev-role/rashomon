@@ -39,6 +39,13 @@ const learnUsage = `  rashomon learn                 list this project's lessons
                                marks back
   rashomon learn report          read-only: each lesson's effect, its interval
                                and what the tier rules make of it
+  rashomon learn propose [ID]    write a request to reword each proposed
+                               lesson's text (or lesson ID's) for your own
+                               agent to answer with /autosteer:propose;
+                               no model is called here
+  rashomon learn ingest          read the answers, check each text as a lesson
+                               is checked, and keep the ones that pass, still
+                               at proposed
   rashomon learn mine [--days N] [--budget 2s]
                                keep the mistakes in this project's last N
                                days of sessions, read from where the last run
@@ -70,6 +77,12 @@ func cmdLearn(args []string, stdout io.Writer) error {
 	}
 	if verb == "mine" {
 		return cmdLearnMine(rest, stdout)
+	}
+	if verb == "propose" {
+		return cmdLearnPropose(rest, stdout)
+	}
+	if verb == "ingest" {
+		return cmdLearnIngest(rest, stdout)
 	}
 	if verb != "approve" && verb != "withdraw" && verb != "import" && verb != "label" {
 		return fmt.Errorf("unknown argument %q", verb)
