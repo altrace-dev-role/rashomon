@@ -56,6 +56,13 @@ type stopTurn struct {
 	// printed for the session (recap.StopShown): the end line prints the
 	// flag again only over other evidence (endLine).
 	doneShown string
+	// sp, key and named are what the turn was judged against, for the
+	// continue's routing (continueOnce): the discovered spec, the project's
+	// key, and whether the project names its inferred test command itself
+	// (verify.InferredGate.Declared).
+	sp    *spec.Compiled
+	key   string
+	named bool
 }
 
 // stopView evaluates the turn at the Stop point (card 2.4 R3) over run, the
@@ -176,7 +183,8 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 	shown, doneShown := recap.StopShown(st.Root(), p.SessionID)
 	return stopTurn{view: v, notes: notes, impact: impact, shown: shown, doneShown: doneShown,
 		stops: event == install.EventStop, summary: summaryOn(st.Root(), key), speaks: event == install.EventStop || pending,
-		notice: notice, marker: marker, stands: stands, owed: owedNote(v, in.Inferred)}, nil
+		notice: notice, marker: marker, stands: stands, owed: owedNote(v, in.Inferred),
+		sp: sp, key: key, named: in.Inferred != nil && in.Inferred.Declared}, nil
 }
 
 // coverageNotice is the Stop's coverage notice and the marker that says it

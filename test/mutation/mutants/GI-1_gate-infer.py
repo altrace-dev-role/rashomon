@@ -132,7 +132,7 @@ m("GI-1 a refused file drops the note", N,
 m("GI-1 a seq past the decision's is noted", N,
   "if o.Seq <= 0 || o.Seq > afterSeq {", "if o.Seq <= 0 {", "TestGI1n_TheNextPrompt")
 m("GI-1 the Stop owes nothing", R,
-  ", owed: owedNote(v, in.Inferred)}", "}", "TestGI1na_")
+  ", owed: owedNote(v, in.Inferred),\n", ",\n", "TestGI1na_")
 m("GI-1 the prompt reads nothing owed", T,
   "\tpp.owed = owed\n", "\t_ = owed\n", "TestGI1na_")
 m("GI-1 the prompt stops before the owed note", P,

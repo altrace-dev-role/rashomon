@@ -102,18 +102,26 @@ type state struct {
 	// evidence, so a later Stop over the same evidence says neither again.
 	// Three 16-hex-digit digests, no content. Nil until a Stop flags one.
 	DoneEvidence map[string]DoneMarks `json:"done_evidence"`
+	// Continued maps a session id to the prompt id of a turn its Stop just
+	// continued (ClaimContinue): the one turn that ends twice, so the Stop
+	// that ends it may print a line though Spoken holds its prompt. That Stop
+	// uses the mark, whatever it prints, and a Stop of a later prompt drops
+	// it. A prompt id and no content. Nil until a Stop continues a turn.
+	Continued map[string]string `json:"continued,omitempty"`
 }
 
 // DoneMarks are a session's done-flag digests (verify.DoneEvidence): the
 // last flagged Stop's, the one whose flag the person's line last printed,
 // and the one whose note last reached the agent. "" for none. Backed is a
 // Stop's fact and never stored: its done claim was read and the record
-// backs it (DoneBacked).
+// backs it (DoneBacked). Continued is one too: the Stop continued its turn
+// (ClaimContinue).
 type DoneMarks struct {
 	Flagged   string `json:"flagged,omitempty"`
 	Shown     string `json:"shown,omitempty"`
 	Delivered string `json:"delivered,omitempty"`
 	Backed    bool   `json:"-"`
+	Continued bool   `json:"-"`
 }
 
 func newState() state {
@@ -202,7 +210,7 @@ func readState(path string) (state, error) {
 // current is the session this write claims for, "" for none; the cap never
 // drops it (capSessions).
 func writeState(path string, s state, current string) error {
-	for _, m := range []map[string]string{s.Spoken, s.Checked, s.Shown, s.Unverified, s.Noted} {
+	for _, m := range []map[string]string{s.Spoken, s.Checked, s.Shown, s.Unverified, s.Noted, s.Continued} {
 		capSessions(m, current)
 	}
 	capSessions(s.Owed, current)
@@ -352,9 +360,10 @@ func ClaimStop(root, sessionID, promptID string, now time.Time, wantSpeak bool, 
 	}
 
 	speak = wantSpeak
-	if wantSpeak && sessionID != "" && promptID != "" && s.Spoken[sessionID] == promptID {
+	if wantSpeak && sessionID != "" && promptID != "" && s.Spoken[sessionID] == promptID && s.Continued[sessionID] != promptID {
 		speak = false
 	}
+	s.markContinued(sessionID, promptID, done.Continued)
 	s.LastEvaluatedAtUnixMS = now.UnixMilli()
 	s.Healthy = true
 	if speak && sessionID != "" && promptID != "" {
@@ -400,6 +409,33 @@ func ClaimStop(root, sessionID, promptID string, now time.Time, wantSpeak bool, 
 		delete(s.Owed, sessionID)
 	}
 	return speak, writeState(path, s, sessionID)
+}
+
+// ClaimContinue is ClaimStop for the Stop that continues its turn: what it
+// printed counts as the turn's line, and the mark lets the Stop that ends the
+// turn print one more (state.Continued). It flags nothing for the next
+// prompt's done note, since the agent has just been told: the Stop that ends
+// the turn flags the claim if it still stands.
+func ClaimContinue(root, sessionID, promptID string, now time.Time, owed Owed, declared bool) error {
+	_, err := ClaimStop(root, sessionID, promptID, now, true, "", owed, DoneMarks{Continued: true}, declared)
+	return err
+}
+
+// markContinued sets the session's continued turn to promptID where this Stop
+// continued it, and drops the mark at any other Stop: the one that ends the
+// turn has used it, and another prompt's Stop says that one never came.
+func (s *state) markContinued(sessionID, promptID string, continued bool) {
+	if !continued {
+		delete(s.Continued, sessionID)
+		return
+	}
+	if sessionID == "" || promptID == "" {
+		return
+	}
+	if s.Continued == nil {
+		s.Continued = map[string]string{}
+	}
+	s.Continued[sessionID] = promptID
 }
 
 // TakeUnverified reports whether sessionID's last flagged Stop has not been

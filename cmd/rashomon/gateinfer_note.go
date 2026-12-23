@@ -18,8 +18,8 @@ import (
 // GATE-INFER1, W5): the inferred gate's row absent or stale after a write
 // it counts, in a turn that wrote, where the project declares the command
 // (inf.Declared) or the index has seen a test run (inf.Learned). A Stop
-// reaches the model only by continuing the turn, which the card rules out
-// for absence (tosteer_card.go), so the next prompt carries the fact. A
+// reaches the model only by continuing the turn, which it does once and only
+// beside a done claim (continueOnce), so the next prompt carries the fact. A
 // convention alone stays the user's line. The changed Go packages the
 // Stop's platform read owes a go test ride with it, or alone where no gate
 // is owed (PW1b-ON-230 step 3, ARCH-INLINE1 item 3): the Stop names them to

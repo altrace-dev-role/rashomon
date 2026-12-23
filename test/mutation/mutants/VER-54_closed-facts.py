@@ -69,7 +69,7 @@ m("VER-54 a code rule may name no file", "internal/verify/tosteer.go",
   "\t\treturn r.Path != nil && r.Program == nil && r.Gate == nil\n", "\t\treturn r.Program == nil && r.Gate == nil\n", "TestVER54k_")
 # Round 2 (P07N-13 partial; P07N-1/-3 readings): the closed vocabularies
 # that decide visibility, kind and key are refused outside their lists; the
-# absence kinds of claim-vs-record never continue the turn (tech 2.2.9); a
+# done-unverified kind of claim-vs-record never continues the turn; a
 # masked verdict never crosses as silent-failure (ED-3); a rewritten input
 # caps a rule at flag (40.4.6, 40.4.10).
 m("VER-54 a rule's unknown trust maps as trusted", "internal/verify/tosteer_vocab.go",
@@ -102,8 +102,8 @@ m("VER-54 the gate beside a claim may be in any state", "internal/verify/tosteer
   "\treturn f.Claim != nil && g.State == State(f.Claim.Verdict)\n", "\treturn f.Claim != nil\n", "TestVER54l_")
 m("VER-54 a masked verdict crosses as silent-failure", "internal/verify/tosteer.go",
   " && f.Claim.UnrecoveredFailures > 0 && k != \"masked\":\n", " && f.Claim.UnrecoveredFailures > 0:\n", "TestVER54e_")
-m("VER-54 the absence kinds continue the turn", "internal/verify/tosteer_card.go",
-  "\t\tcase \"red\", \"backgrounded\", \"silent-failure\":\n",
+m("VER-54 a done claim over no one gate continues the turn", "internal/verify/tosteer_card.go",
+  "\t\tcase \"red\", \"backgrounded\", \"silent-failure\", \"stale\", \"absent\":\n",
   "\t\tcase \"red\", \"backgrounded\", \"silent-failure\", \"stale\", \"absent\", \"done-unverified\":\n", "TestVER54e_")
 m("VER-54 a rewritten input is not capped at flag", "internal/verify/tosteer_card.go",
   " || f.Rule.Rewritten)\n", " || false)\n", "TestVER54e_")

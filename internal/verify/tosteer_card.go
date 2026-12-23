@@ -33,15 +33,13 @@ var (
 //
 //   - claim-vs-record, raised at Stop: a flag there and a note on the next
 //     prompt; red, backgrounded and silent-failure also continue the turn
-//     once at a project `stop` level (tech 2.2.9: "continuation only at a
-//     project `stop` level"), so stop with stop_continue; stale, absent and
-//     done-unverified are a flag at Stop and the fact on the next prompt
-//     with no continuation (tech 2.2.9; archive 20.2.10, "(no extra turn)"
-//     and "Why absence findings at Stop are deferred"), so nudge; the
-//     masked kind stays in the user's Stop line (ED-3), so flag. Archive
-//     40.4.14's Level row reads as if every next-prompt kind may continue at
-//     a project stop; where the two conflict, the tech table, the narrower
-//     ceiling, applies (ED-2's open question on absence continuations).
+//     once (tech 2.2.9), and so do stale and absent, a gate with no run
+//     after the last edit, which the owner's word on StopContinue adds to
+//     that row (2026-12-22): so stop with stop_continue. done-unverified,
+//     which names no one gate, stays a flag at Stop and the fact on the next
+//     prompt (archive 20.2.10, "(no extra turn)"), so nudge; the masked kind
+//     stays in the user's Stop line (ED-3), so flag. The level is a ceiling:
+//     which Stops continue is ContinueCause's to say.
 //   - subtask-gate: a candidate nudge at PostToolUse of the completion or
 //     boundary call; deny on PreToolUse of the TaskUpdate (40.4.1: "Stop:
 //     PreToolUse(TaskUpdate) `permissionDecision: deny`"), so only a
@@ -55,9 +53,10 @@ var (
 //   - masked-status: nudge at the PostToolUse of the run whose line hid its
 //     status (card MASKED-AT-ACT1); no stop form.
 //   - platform-rule: nudge at PostToolUse, no stop form (40.4.6;
-//     4.2.12: "`stop` with no stop form is `nudge`").
+//     4.2.12: "`stop` with no stop form is `nudge`"); at Stop the turn that
+//     holds the call continues once (StopContinue).
 //   - ordering-rule: nudge after the call; ask on PreToolUse of the Bash
-//     call (40.4.10; STR-68).
+//     call (40.4.10; STR-68); at Stop as platform-rule.
 //   - integrity and subagent-claim: user flags at release (2.2.9's table);
 //     integrity at either post event, whatever the call's outcome (D135;
 //     card P5B).
@@ -89,7 +88,7 @@ func cardCeiling(id pattern.ID, kind steer.Kind, event string, task bool) (ceili
 		switch kind {
 		case "masked":
 			return flag, true
-		case "red", "backgrounded", "silent-failure":
+		case "red", "backgrounded", "silent-failure", "stale", "absent":
 			return ceiling{steer.LevelStop, steer.StopFormStopContinue}, true
 		}
 		return nudge, true
@@ -105,6 +104,8 @@ func cardCeiling(id pattern.ID, kind steer.Kind, event string, task bool) (ceili
 		return nudge, true
 	case id == pattern.MaskedStatus && event == post:
 		return nudge, true
+	case (id == pattern.PlatformRule || id == pattern.OrderingRule) && event == string(steer.EventStop):
+		return ceiling{steer.LevelStop, steer.StopFormStopContinue}, true
 	case id == pattern.PlatformRule && event == post:
 		return nudge, true
 	case id == pattern.OrderingRule && event == post:

@@ -382,8 +382,8 @@ func TestST1x_ThePromptsNoteReadsTheStoreWriteBeforeTrusting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := pendingPayload{recapPayload: recapPayload{SessionID: session, CWD: base}, Prompt: []byte(prompt),
-			PromptID: promptID, PermissionMode: "default"}
+		p := pendingPayload{recapPayload: recapPayload{SessionID: session, CWD: base, PermissionMode: "default"},
+			Prompt: []byte(prompt), PromptID: promptID}
 		id := harness.Identity{ID: harness.ClaudeCode, Surface: harness.SurfaceCLI}
 		out, _ := preflightNote(st, run, &p, promptProject{}, id, now)
 		if err := st.Flush(); err != nil {

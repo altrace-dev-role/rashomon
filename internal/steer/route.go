@@ -66,8 +66,8 @@ type Context struct {
 	// Attendance is who is at the keyboard (tech 4.2.8); "" reads as
 	// attended, the spec's default.
 	Attendance Attendance
-	// StopHookActive is the Stop payload's stop_hook_active: false until
-	// the payload reader carries it.
+	// StopHookActive is the Stop payload's stop_hook_active: a Stop hook
+	// already continued this turn.
 	StopHookActive bool
 	// ContinueAtStop is the caller asking that a stop finding whose form is
 	// stop_continue continue the turn at a Stop. False, the zero value, keeps
