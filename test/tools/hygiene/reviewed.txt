@@ -103,7 +103,6 @@ test/perf/budgets.json 8b568c95bf9942f5 benchmark provenance prose the re-anchor
 test/perf/budgets.json 6dd0e8d1bfaca45d benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json 9292af96d9d0bdc9 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json 6d493c54400046b1 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
-test/perf/budgets.json 4d6a34731f93d313 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json a733fd518c4e974c benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json b09aeade7863d743 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json a2d12cb3c9ce0b18 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
@@ -168,3 +167,7 @@ internal/gateout/testdata/pest/pest4-parfail.txt 47b800daecce5037 a line of the 
 internal/gateout/testdata/pest/pest4-risky.txt ae6638ab58d3c1e5 pest's result header for the throwaway project's test class, with the colour sequences the reader must take; no credential and no account value
 internal/gateout/testdata/pest/pest4-risky.txt e16d90c225904f69 pest's line for a risky test with the colour sequences the reader must take: prose; no credential and no account value
 internal/gateout/testdata/pest/pest4-skip.txt f55ac7dd18007b30 pest's summary line with the colour sequences the reader must take: a count of tests and assertions; no credential and no account value
+test/perf/budgets.json 2e5a744436532726 the linux/amd64 provenance prose: the re-anchor tool's sentences and one written by hand for the probe.subagent row (run, job, the nine readings): it holds no credential and no account value
+test/perf/budgets.json 7881772731d75971 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
+test/perf/budgets.json 36953dd4d058498c benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
+test/perf/budgets.json d659c7494c2de70c benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
