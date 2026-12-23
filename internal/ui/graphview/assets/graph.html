@@ -171,7 +171,7 @@ for (const [k, label, gad] of [["edited", "Units edited", "A"], ["risk", "Units 
   h("span", "", label, row);
   statEls[k] = h("b", "", "0", row);
 }
-h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered.", side);
+h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered. A test run through a wrapper script or a pipe is not seen, so the count can be high.", side);
 h("h2", "", "Selected", side);
 const picked = h("div", "", "Point at a unit or a decision.", side);
 h("h2", "", `Applies here (${notes.length} of ${V.allNotes} recorded)`, side);
