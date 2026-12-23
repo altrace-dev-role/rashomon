@@ -98,7 +98,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	switch args[0] {
 	case "hook":
-		return cmdHook(rest, stdin, stderr)
+		return hookEntry(rest, stdin, stdout, stderr)
 	case "post":
 		return cmdPost(rest, stdin, stdout, stderr)
 	case "probe":
@@ -112,11 +112,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdRecap(rest, stdin, stdout, stderr)
 
 	case "watch":
-		return guarded(stderr, func() error { return cmdWatch(rest, stdout) })
+		return guarded(stderr, func() error { return cmdWatchAgents(rest, stdout) })
 	case "consent":
 		return guarded(stderr, func() error { return cmdConsent(rest, stdout) })
 	case "detach":
-		return guarded(stderr, func() error { return cmdDetach(rest, stdout) })
+		return guarded(stderr, func() error { return cmdDetachAgents(rest, stdout) })
 	case "purge":
 		return guarded(stderr, func() error { return cmdPurge(rest, stdout) })
 	case "pause":
@@ -1188,7 +1188,7 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `rashomon -- record what a Claude Code session asked to run
 
 usage:
-`+watchUsage+`  rashomon detach                remove them, leaving everything else as found
+`+watchUsage+`  rashomon detach [--agent NAME] remove them, leaving everything else as found
   rashomon detach --install <id> remove one install's entries, reading no store
   rashomon detach --all          remove every entry carrying a rashomon install
                                marker, whatever its id

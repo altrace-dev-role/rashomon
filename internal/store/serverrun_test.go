@@ -29,6 +29,10 @@ func TestServerRun_IsASessionToNobody(t *testing.T) {
 	if !IsServerRun(id) || id == NewServerRun() || st.DirName(id) != id {
 		t.Fatalf("id %q: IsServerRun %v, directory %q", id, IsServerRun(id), st.DirName(id))
 	}
+	of := st.AgentRun("codex", "s1")
+	if !IsServerRun(of) || of != st.AgentRun("codex", "s1") || of == st.AgentRun("codex", "s2") || of == st.AgentRun("cursor", "s1") {
+		t.Fatalf("an agent's session files under %q, not under one id of its own", of)
+	}
 	near := []string{"mcp-notes", id[:len(id)-1], id + "0", "mcp-" + "G" + id[5:], "x" + id}
 	for _, run := range append([]string{id}, near...) {
 		if err := st.AppendSteer(run, func(io.ReaderAt) ([]SteerLine, error) { return []SteerLine{serverLine{"steer"}}, nil }); err != nil {

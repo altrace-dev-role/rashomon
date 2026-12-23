@@ -45,7 +45,7 @@ m("MCP-1 HEAD past the index is not said", I, "head != noCommit && head != commi
 m("MCP-1 a changed file is not said", I,
   "graph.ContentDigest(now) != n.Attrs[\"digest\"]:", "graph.ContentDigest(now) == \"\":", BEHIND)
 m("MCP-1 the off arm is answered", E, "\t\ta.text, a.isErr = mcpArmOffText, true\n", "", OFF)
-m("MCP-1 a paused machine records", E, "\tif pausedNow() {\n", "\tif false {\n", NONE)
+m("MCP-1 a paused machine records", E, "\tif !pausedNow() {\n", "\tif true {\n", NONE)
 m("MCP-1 a client's own words are kept", E, "\t\t\tb[i] = '_'\n", "\t\t\tb[i] = c\n", LINE)
 m("MCP-1 the rules an answer named are not kept", E, "\tif ids = slices.Compact(ids); len(ids) > 0 {\n", "\tif false {\n", LINE)
 m("MCP-1 the session readers meet a server's run", "internal/store/read.go",

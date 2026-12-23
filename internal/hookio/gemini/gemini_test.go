@@ -137,37 +137,29 @@ type handler struct {
 }
 
 // TestGeminiHook_ConfigIsWhatAntigravityReads: everything sits under one key of
-// ours; the tool events are groups with a matcher and the rest are handlers.
+// ours, one handler for each event that can carry a note.
 func TestGeminiHook_ConfigIsWhatAntigravityReads(t *testing.T) {
 	raw, err := HooksConfig(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var f map[string]map[string][]struct {
-		handler
-		Matcher *string
-		Hooks   []handler
-	}
+	var f map[string]map[string][]handler
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatalf("%v in %s", err, raw)
 	}
-	if len(f) != 1 || len(f["rashomon"]) != len(Events()) || len(Events()) == 0 {
-		t.Fatalf("file = %+v, want one key with %d events", f, len(Events()))
+	if len(f) != 1 || len(f["rashomon"]) != len(Installed()) || len(Installed()) == 0 {
+		t.Fatalf("file = %+v, want one key with %d events", f, len(Installed()))
 	}
-	for _, e := range Events() {
+	for _, e := range Installed() {
 		g := f["rashomon"][e]
 		if len(g) != 1 {
 			t.Errorf("%s: %+v, want one entry", e, g)
 			continue
 		}
-		h := g[0].handler
-		if e == "PreToolUse" || e == "PostToolUse" {
-			if g[0].Matcher == nil || *g[0].Matcher != "*" || len(g[0].Hooks) != 1 || h != (handler{}) {
-				t.Errorf("%s: %+v, want a group with a matcher", e, g[0])
-				continue
-			}
-			h = g[0].Hooks[0]
+		if out, err := Render(e, payload.Reply{Context: "note"}); err != nil || len(out) == 0 {
+			t.Errorf("%s is installed and can say nothing: %v", e, err)
 		}
+		h := g[0]
 		if want := "/opt/rashomon hook --agent gemini --event " + e + " --install " + spec.InstallID; h.Command != want || h.Type != "command" || h.Timeout < 1 || h.Timeout > 10 {
 			t.Errorf("%s: %+v, want %q", e, h, want)
 		}
@@ -194,18 +186,25 @@ func TestGeminiHook_InstallKeepsTheirHooks(t *testing.T) {
 	if missing, err := Missing(out, spec); len(missing) != 0 || err != nil {
 		t.Errorf("Missing after an install = %q, %v", missing, err)
 	}
-	if missing, err := Missing([]byte(theirs), spec); len(missing) != len(Events()) || len(missing) == 0 || err != nil {
+	if missing, err := Missing([]byte(theirs), spec); len(missing) != len(Installed()) || len(missing) == 0 || err != nil {
 		t.Errorf("Missing before one = %q, %v; want every event", missing, err)
 	}
-	if back, n, err := Remove(out, spec); string(back) != theirs || n != len(Events()) || err != nil {
+	if back, n, err := Remove(out, spec, false); string(back) != theirs || n != len(Installed()) || err != nil {
 		t.Errorf("Remove = %d, %v\n%s\nwant the file as it was", n, err, back)
 	}
-	if back, n, err := Remove([]byte(theirs), spec); string(back) != theirs || n != 0 || err != nil {
+	if back, n, err := Remove([]byte(theirs), spec, false); string(back) != theirs || n != 0 || err != nil {
 		t.Errorf("Remove with nothing of ours = %d, %v\n%s", n, err, back)
 	}
 	var modified *install.ErrModified
-	if _, _, err := Apply([]byte(strings.Replace(string(out), `"timeout": `, `"timeout": 9`, 1)), spec); !errors.As(err, &modified) {
+	edited := []byte(strings.Replace(string(out), `"timeout": `, `"timeout": 9`, 1))
+	if _, _, err := Apply(edited, spec); !errors.As(err, &modified) {
 		t.Errorf("Apply over an edited entry = %v, want ErrModified", err)
+	}
+	if _, _, err := Remove(edited, spec, false); !errors.As(err, &modified) {
+		t.Errorf("Remove of an edited entry = %v, want ErrModified", err)
+	}
+	if back, n, err := Remove(edited, spec, true); string(back) != theirs || n != len(Installed()) || err != nil {
+		t.Errorf("a forced Remove = %d, %v\n%s\nwant the file as it was", n, err, back)
 	}
 	if _, _, err := Apply([]byte(`{"rashomon":[]}`), spec); err == nil {
 		t.Error("Apply wrote into a key that is not an object")
@@ -219,7 +218,7 @@ func TestGeminiHook_TheirSwitchIsKept(t *testing.T) {
 	if err != nil || !strings.Contains(string(out), `"enabled": false`) {
 		t.Fatalf("Apply = %v\n%s", err, out)
 	}
-	if missing, err := Missing(out, spec); len(missing) != len(Events()) || len(missing) == 0 || err != nil {
+	if missing, err := Missing(out, spec); len(missing) != len(Installed()) || len(missing) == 0 || err != nil {
 		t.Errorf("Missing with the hooks off = %q, %v; want every event", missing, err)
 	}
 }

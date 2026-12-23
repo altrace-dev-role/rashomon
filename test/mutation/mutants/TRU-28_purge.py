@@ -45,7 +45,7 @@ m("TRU-28 --binary leaves the binary", "cmd/rashomon/purge.go",
   "\tif on {\n\t\treturn \"\"\n\t}\n",
   "TestTRU28_")
 m("TRU-28 purge skips its detach", "cmd/rashomon/purge.go",
-  "\tif err := cmdDetach([]string{\"--install\", t.rec.InstallID}, stdout); err != nil {\n",
+  "\tif err := cmdDetachAgents([]string{\"--install\", t.rec.InstallID}, stdout); err != nil {\n",
   "\tif err := error(nil); err != nil {\n",
   "TestTRU28_")
 m("TRU-28 watch does not record the configuration directory it creates", "cmd/rashomon/watch.go",

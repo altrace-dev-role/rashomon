@@ -195,8 +195,8 @@ func TestCodexHook_RendersOnlyWhatTheEventCarries(t *testing.T) {
 var spec = install.Spec{Executable: "/opt/rashomon", InstallID: "0123456789abcdef0123456789abcdef"}
 
 // TestCodexHook_ConfigIsWhatCodexReads: a fresh file has one group per event
-// with one command and a timeout in seconds, the session end within the three
-// Codex allows, and a matcher on the tool hooks alone.
+// that can carry a note, with one command and a timeout in seconds, and a matcher
+// for the tool that changes files on the one hook of a tool.
 func TestCodexHook_ConfigIsWhatCodexReads(t *testing.T) {
 	raw, err := HooksConfig(spec)
 	if err != nil {
@@ -214,10 +214,13 @@ func TestCodexHook_ConfigIsWhatCodexReads(t *testing.T) {
 	if err := json.Unmarshal(raw, &file); err != nil {
 		t.Fatalf("%v in %s", err, raw)
 	}
-	if len(file.Hooks) != len(Events()) || len(Events()) == 0 {
-		t.Fatalf("%d events in the file, want %d", len(file.Hooks), len(Events()))
+	if len(file.Hooks) != len(Installed()) || len(Installed()) == 0 {
+		t.Fatalf("%d events in the file, want %d", len(file.Hooks), len(Installed()))
 	}
-	for _, e := range Events() {
+	for _, e := range Installed() {
+		if out, err := Render(e, payload.Reply{Context: "note"}); err != nil || len(out) == 0 {
+			t.Errorf("%s is installed and can say nothing: %v", e, err)
+		}
 		g := file.Hooks[e]
 		if len(g) != 1 || len(g[0].Hooks) != 1 {
 			t.Errorf("%s: %+v, want one group of one hook", e, g)
@@ -227,10 +230,10 @@ func TestCodexHook_ConfigIsWhatCodexReads(t *testing.T) {
 		if want := "/opt/rashomon hook --agent codex --event " + e + " --install " + spec.InstallID; h.Type != "command" || h.Command != want {
 			t.Errorf("%s runs %q (%s), want %q", e, h.Command, h.Type, want)
 		}
-		if h.Timeout < 1 || h.Timeout > 10 || e == "SessionEnd" && h.Timeout > 3 {
+		if h.Timeout < 1 || h.Timeout > 10 {
 			t.Errorf("%s: timeout %d", e, h.Timeout)
 		}
-		if tool := e == "PreToolUse" || e == "PostToolUse"; (g[0].Matcher != nil) != tool || tool && *g[0].Matcher != "*" {
+		if tool := e == "PostToolUse"; (g[0].Matcher != nil) != tool || tool && *g[0].Matcher != "apply_patch" {
 			t.Errorf("%s: matcher %v", e, g[0].Matcher)
 		}
 	}
@@ -251,13 +254,13 @@ func TestCodexHook_InstallKeepsTheirHooks(t *testing.T) {
 	if missing, err := Missing(out, spec); len(missing) != 0 || err != nil {
 		t.Errorf("Missing after an install = %q, %v", missing, err)
 	}
-	if missing, err := Missing([]byte(theirs), spec); len(missing) != len(Events()) || len(missing) == 0 || err != nil {
+	if missing, err := Missing([]byte(theirs), spec); len(missing) != len(Installed()) || len(missing) == 0 || err != nil {
 		t.Errorf("Missing before one = %q, %v; want every event", missing, err)
 	}
-	if back, n, err := Remove(out, spec); string(back) != theirs || n != len(Events()) || err != nil {
+	if back, n, err := Remove(out, spec, false); string(back) != theirs || n != len(Installed()) || err != nil {
 		t.Errorf("Remove = %d, %v\n%s\nwant the file as it was", n, err, back)
 	}
-	if back, n, err := Remove([]byte(theirs), spec); string(back) != theirs || n != 0 || err != nil {
+	if back, n, err := Remove([]byte(theirs), spec, false); string(back) != theirs || n != 0 || err != nil {
 		t.Errorf("Remove with nothing of ours = %d, %v\n%s", n, err, back)
 	}
 	if _, _, err := Apply([]byte(`{"hooks":[]}`), spec); err == nil {

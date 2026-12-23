@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -167,16 +168,16 @@ func (m *mcpServer) brief(raw json.RawMessage) (mcpAnswer, error) {
 	if err != nil {
 		storeRoot = ""
 	}
-	text := brief.Render(buildBrief(abs, root, storeRoot, brief.Pointer{}))
+	b := buildBrief(abs, root, storeRoot, brief.Pointer{})
+	if m.pushed {
+		// That line names the session's record, and this session has none.
+		b.Facts = slices.DeleteFunc(b.Facts, func(f brief.Fact) bool { return f.Kind == brief.KindVerify })
+	}
+	text := brief.Render(b)
 	if strings.TrimSpace(in.Prompt) == "" {
 		return mcpAnswer{text: text, dir: abs}, nil
 	}
-	prompt := []byte(in.Prompt)
-	cut := len(prompt) > intent.MaxPromptBytes
-	if cut {
-		prompt = prompt[:intent.MaxPromptBytes]
-	}
-	ib, ok := graphBriefWith("", abs, "", "", prompt, cut, nil, nil, func() (*hook.KnowBindings, bool) { return mcpBindings(), true })
+	ib, ok := taskBrief(abs, in.Prompt)
 	switch {
 	case ok:
 		text += "\n\n" + ib.Text()
@@ -189,6 +190,17 @@ func (m *mcpServer) brief(raw json.RawMessage) (mcpAnswer, error) {
 		text += fmt.Sprintf("\n%s of the repository's .rashomon folder are left out: the person has not trusted them", counted(n, "row"))
 	}
 	return mcpAnswer{text: text, dir: abs}, nil
+}
+
+// taskBrief is what the index found from dir holds for a prompt, false for
+// nothing. It names no session and no scope, so graphBriefWith writes no file.
+func taskBrief(dir, text string) (indexBrief, bool) {
+	prompt := []byte(text)
+	cut := len(prompt) > intent.MaxPromptBytes
+	if cut {
+		prompt = prompt[:intent.MaxPromptBytes]
+	}
+	return graphBriefWith("", dir, "", "", prompt, cut, nil, nil, func() (*hook.KnowBindings, bool) { return mcpBindings(), true })
 }
 
 // audit is `rashomon audit --days`: the card, never --keep.
@@ -255,6 +267,17 @@ func (m *mcpServer) conflicts(raw json.RawMessage) (mcpAnswer, error) {
 	if len(n.Diff.Files)+len(n.Diff.Touched)+len(n.Planned) == 0 {
 		return a, errors.New("nothing named there is a file or symbol of this repository, so nothing was checked")
 	}
+	sp := specHere(abs)
+	facts, rules := factsOf(n, sp)
+	for _, f := range facts {
+		a.ruleIDs = append(a.ruleIDs, f.RuleID)
+	}
+	a.text = conflictsText(n, sp, facts, rules, unread)
+	return a, nil
+}
+
+// specHere is the specs that govern dir, as the person trusts them.
+func specHere(dir string) *spec.Compiled {
 	storeRoot, err := store.DefaultRoot()
 	if err != nil {
 		storeRoot = ""
@@ -262,13 +285,24 @@ func (m *mcpServer) conflicts(raw json.RawMessage) (mcpAnswer, error) {
 	projectDir, managedDir := specDirs()
 	// NoRun: no client names its session, so there is no run to check for a
 	// store write (H-142 holds the argument that this is sound here).
-	sp := hook.DiscoverSpec(abs, projectDir, managedDir, hook.NoRun(storeRoot))
-	facts, rules := factsOf(n, sp)
-	for _, f := range facts {
-		a.ruleIDs = append(a.ruleIDs, f.RuleID)
+	return hook.DiscoverSpec(dir, projectDir, managedDir, hook.NoRun(storeRoot))
+}
+
+// hasRules reports whether dir's project has a rule conflicts could find an
+// edit to meet: a path or boundary rule the person trusts, or a row of the
+// .rashomon folder. It reads no index, which is what conflicts spends its time on.
+func hasRules(dir string) bool {
+	root := graph.FindIndex(dir)
+	if root == "" {
+		return false
 	}
-	a.text = conflictsText(n, sp, facts, rules, unread)
-	return a, nil
+	if sp := specHere(dir); sp != nil && slices.ContainsFunc(sp.Rules, func(d spec.DeclaredRule) bool {
+		k := spec.RuleKind(d.Rule.Kind)
+		return (k == spec.Boundary || k == spec.ProtectPath) && engine.RuleTrust(sp.TrustOf(d.Source))
+	}) {
+		return true
+	}
+	return len(knowRowsAt(root)()) > 0
 }
 
 // withheldRules is how many path and boundary rules of the project's spec no

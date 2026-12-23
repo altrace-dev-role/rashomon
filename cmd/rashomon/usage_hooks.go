@@ -6,6 +6,11 @@ package main
 // person runs grow (card 4.1b); the screen it prints is unchanged.
 const hookUsage = `invoked by Claude Code, never by hand:
   rashomon hook [--install ID]   handle one PreToolUse invocation
+  rashomon hook --agent NAME --event EVENT [--install ID]
+                               answer one hook of Codex, Cursor or Antigravity
+                               (gemini) with what rashomon mcp would say;
+                               records nothing of the call, never exits
+                               non-zero
   rashomon post [--install ID]   handle one PostToolUse invocation
   rashomon probe start [--install ID]
                                handle SessionStart: print the project brief
@@ -45,4 +50,12 @@ const watchUsage = `  rashomon watch [--yes] [--show] [--full]
                                prints that screen, --full every detail,
                                writing nothing; --yes installs unasked (never
                                from an agent)
+  rashomon watch --agent <all|claude|codex|cursor|gemini> [--yes] [--show]
+                               the same for another agent on this machine:
+                               its hooks are answered with the project brief,
+                               what the index holds for a prompt and the
+                               rules an edit met, and its sessions are not
+                               recorded; all is every agent found here,
+                               claude (Claude Code) is what watch alone does,
+                               gemini is Antigravity
 `

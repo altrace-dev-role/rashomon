@@ -14,9 +14,10 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 )
 
-// toolChannel is the channel of an answer the MCP server gave to a call. The
-// server sees no hook, so such a line's after_seq is 0 and says nothing.
-const toolChannel = "mcp"
+// unplaced reports a channel whose lines no hook record numbered: an answer the
+// MCP server gave to a call, or one another agent's hook carried. Such a line's
+// after_seq is 0 and says nothing.
+func unplaced(channel string) bool { return channel == "mcp" || channel == "agent_hook" }
 
 // againMark parts a lesson's id from the mark of the compaction it was given
 // again after, in a learned fact's key. No id holds one.
@@ -75,7 +76,7 @@ func (g *Graph) Told(log [][]byte, key []byte, seqAt func(ms int64) int64) Lines
 			switch {
 			case seqAt != nil:
 				e.Seq = seqAt(h.AtUnixMS)
-			case h.Channel == toolChannel:
+			case unplaced(h.Channel):
 				e.Seq, e.Unordered = 0, true
 			}
 			e.State, e.SuppressedBy = stateOf(h)

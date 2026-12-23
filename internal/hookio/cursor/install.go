@@ -24,29 +24,19 @@ type hook struct {
 }
 
 func entries() hookset.Set {
-	return hookset.Set{Agent: Name, Events: Events(), Entry: entry, Commands: commands}
+	return hookset.Set{Agent: Name, Events: Installed(), Entry: entry, Commands: commands}
 }
 
-// matcher leaves one hook to report each call. A command, a read and an external
-// tool are declared by the hook of their own kind and an edit lands in
-// afterFileEdit, so the generic hooks take only the tools that have none. A
-// read's landing is not taken: its output is the file.
+// matcher keeps the hook that runs after any tool to those that change a file.
 func matcher(event string) string {
-	switch event {
-	case "preToolUse":
-		return "^(Write|StrReplace|EditNotebook|Delete|Task)$"
-	case "postToolUse":
-		return "^(Shell|Delete|Task|MCP:.*)$"
+	if event == "postToolUse" {
+		return "^(Write|StrReplace|EditNotebook|Delete)$"
 	}
 	return ""
 }
 
 func entry(event, line string) (json.RawMessage, error) {
-	h := hook{Command: line, Timeout: install.Timeout, Matcher: matcher(event)}
-	if event == "stop" || event == "beforeSubmitPrompt" {
-		h.Timeout = install.RecapTimeout
-	}
-	return json.MarshalIndent(h, "      ", "  ")
+	return json.MarshalIndent(hook{Command: line, Timeout: install.Timeout, Matcher: matcher(event)}, "      ", "  ")
 }
 
 func commands(raw json.RawMessage) []string {
@@ -88,10 +78,11 @@ func Missing(data []byte, spec install.Spec) ([]string, error) {
 	return entries().MissingFrom(data, spec)
 }
 
-// Remove is data without this install's entries, and how many there were. The
-// version stays: whoever wrote it, the file needs it.
-func Remove(data []byte, spec install.Spec) ([]byte, int, error) {
-	return entries().RemoveFrom(data, spec)
+// Remove is data without this install's entries, and how many there were. One the
+// person edited is refused, or goes too with force. The version stays: whoever
+// wrote it, the file needs it.
+func Remove(data []byte, spec install.Spec, force bool) ([]byte, int, error) {
+	return entries().RemoveFrom(data, spec, force)
 }
 
 // UserPath is the hook file of every session of the person whose home directory

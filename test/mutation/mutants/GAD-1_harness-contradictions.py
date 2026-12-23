@@ -42,7 +42,7 @@ m("GAD-1 a line with no place is printed at seq 0", GAD + "text.go",
   "if a.Unordered {", "if false {",
   "TestText_ALineWithNoPlace")
 m("GAD-1 a tool's answer is given before everything", GAD + "join/told.go",
-  "case h.Channel == toolChannel:", "case false:",
+  "case unplaced(h.Channel):", "case false && unplaced(h.Channel):",
   "TestTold_AToolsAnswerHasNoSeqOfItsOwn")
 m("GAD-1 the rules a tool's answer named were never told", GAD + "join/told.go",
   'slot[[]string](h, "rule_ids")', 'slot[[]string](h, "rules")',

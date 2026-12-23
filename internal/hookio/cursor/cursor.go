@@ -23,13 +23,19 @@ import (
 // Name is the agent's name, in the installed command and on its events.
 const Name = "cursor"
 
-// Events are the hooks installed, in install order. Cursor reports one call
-// through several hooks; which of them an entry takes is matcher's to say.
+// Events are the hooks this adapter reads. Cursor reports one call through
+// several of them.
 func Events() []string {
 	return []string{"sessionStart", "sessionEnd", "beforeSubmitPrompt", "beforeReadFile", "beforeShellExecution",
 		"beforeMCPExecution", "preToolUse", "afterFileEdit", "postToolUse", "postToolUseFailure",
 		"preCompact", "subagentStart", "subagentStop", "stop"}
 }
+
+// Installed are the hooks an install writes, in order: those whose reply can
+// carry what this program has to say. The hook of a prompt's text is not one,
+// and the hook of a file edited takes no reply, so an edit is read from the
+// generic hook that follows it.
+func Installed() []string { return []string{"sessionStart", "postToolUse"} }
 
 // EventKind maps a hook event and, for stop, the status it carries to the
 // canonical kind and form. preCompact is the only word of a compaction Cursor

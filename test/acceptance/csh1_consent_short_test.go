@@ -40,7 +40,7 @@ func homeEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { os.RemoveAll(base) }) //nolint:errcheck // a test's scratch
 	home := filepath.Join(base, strings.Repeat("h", max(1, 40-len(base)-1)))
-	e := &env{t: t, home: filepath.Join(home, ".local", "state", "rashomon"), configDir: filepath.Join(home, ".claude"), cwd: t.TempDir()}
+	e := &env{t: t, home: filepath.Join(home, ".local", "state", "rashomon"), configDir: filepath.Join(home, ".claude"), cwd: t.TempDir(), fakeHome: home}
 	for _, d := range []string{e.home, e.configDir} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)

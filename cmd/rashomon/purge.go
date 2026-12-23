@@ -93,7 +93,7 @@ func cmdPurge(args []string, stdout io.Writer) error {
 		}
 	}
 
-	if err := cmdDetach([]string{"--install", t.rec.InstallID}, stdout); err != nil {
+	if err := cmdDetachAgents([]string{"--install", t.rec.InstallID}, stdout); err != nil {
 		return fmt.Errorf("detach: %w; nothing was removed", err)
 	}
 	fault.Inject(fault.PointPurgeAfterDetach)
@@ -298,6 +298,9 @@ func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
 	fmt.Fprintln(w, purgeLeavesHeader)
 	if !t.settingsGoes {
 		fmt.Fprintf(w, "  %s -- kept; only rashomon's entries are taken out of it\n", t.settingsPath)
+	}
+	for _, a := range agentFilesOf(t.rec.InstallID) {
+		fmt.Fprintf(w, "  %s -- kept if it holds anything else; rashomon's entries are taken out of it\n", a.file)
 	}
 	for _, f := range p.Foreign {
 		info, err := os.Lstat(f)

@@ -1,7 +1,9 @@
 package store
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"slices"
 	"strings"
@@ -30,9 +32,19 @@ func IsServerRun(name string) bool {
 	return ok && len(id) == 32 && strings.Trim(id, "0123456789abcdef") == ""
 }
 
-// ServerRuns lists the run directories of MCP server processes, oldest first
-// by modification time: the ones Runs leaves out. Only a reader of steer
-// logs has anything to read in one.
+// AgentRun is the id a session of another agent files its exposure lines under
+// (`rashomon hook --agent`): NewServerRun's form, since such a session has no
+// call recorded either, and the same one at each hook of the session, which is a
+// process of its own. It is keyed, so the agent's own session id is not in it.
+func (s *Store) AgentRun(agent, session string) string {
+	m := hmac.New(sha256.New, s.key)
+	m.Write([]byte("\x00agent session\x00" + agent + "\x00" + session))
+	return serverRunPrefix + hex.EncodeToString(m.Sum(nil)[:16])
+}
+
+// ServerRuns lists the run directories of MCP server processes and of other
+// agents' sessions, oldest first by modification time: the ones Runs leaves
+// out. Only a reader of steer logs has anything to read in one.
 func (s *Store) ServerRuns() ([]string, error) {
 	names, err := s.runDirs()
 	return slices.DeleteFunc(names, func(n string) bool { return !IsServerRun(n) }), err
