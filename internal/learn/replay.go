@@ -27,6 +27,10 @@ type ReplaySession struct {
 	ID       string
 	Start    time.Time
 	Episodes []episode.Episode
+	// External are the failures of external tools the detectors kept apart
+	// (episode.Split). An episode in Episodes whose key is one (a row kept
+	// before the rule) is counted with them.
+	External []episode.Episode
 }
 
 // KindCount is how many episodes of one kind the sessions held.
@@ -58,6 +62,8 @@ type ReplayReport struct {
 	// pair in the last session has no later session to recur in and is not
 	// counted, so the rate is not pulled down by the window's edge.
 	Occurred, Recurred int
+	// External is what was counted apart from all of the above.
+	External ExternalCount
 
 	episodes []sampled
 }
@@ -93,6 +99,8 @@ type group struct {
 // label or mark exists yet to contradict a key, which the miner's marks
 // bring. Consistency is the share of a key's episodes that agree on what
 // resolved them, an episode nothing resolved agreeing with others like it.
+// A failure of an external tool is in no count but External and makes no
+// candidate, whichever list of its session holds it.
 func Replay(sessions []ReplaySession) ReplayReport {
 	ordered := append([]ReplaySession(nil), sessions...)
 	sort.SliceStable(ordered, func(i, j int) bool {
@@ -105,8 +113,16 @@ func Replay(sessions []ReplaySession) ReplayReport {
 	rep := ReplayReport{Sessions: len(ordered)}
 	kinds := map[episode.Kind]int{}
 	groups := map[episode.Key]*group{}
+	var apart externalFold
 	for i, s := range ordered {
+		for _, e := range s.External {
+			apart.add(i, e)
+		}
 		for _, e := range s.Episodes {
+			if e.Key.External() {
+				apart.add(i, e)
+				continue
+			}
 			kinds[e.Key.Kind]++
 			g := groups[e.Key]
 			if g == nil {
@@ -143,7 +159,7 @@ func Replay(sessions []ReplaySession) ReplayReport {
 		rep.Kinds = append(rep.Kinds, KindCount{k, n})
 	}
 	sort.Slice(rep.Kinds, func(i, j int) bool { return rep.Kinds[i].Kind < rep.Kinds[j].Kind })
-	rep.Keys = len(groups)
+	rep.Keys, rep.External = len(groups), apart.count()
 	for k, g := range groups {
 		n := len(g.sessions)
 		rep.Seen[min(n, 3)-1]++
@@ -299,6 +315,7 @@ func (r ReplayReport) Write(w io.Writer) error {
 	} else {
 		fmt.Fprintln(bw, "base rate: none; no key occurred in a session with a later one")
 	}
+	r.External.write(bw)
 	return bw.Flush()
 }
 

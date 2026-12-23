@@ -170,7 +170,8 @@ func replayRead(now time.Time, days int) (sessions []learn.ReplaySession, notes 
 			continue
 		}
 		skipped += n
-		s := learn.ReplaySession{ID: f.Session, Episodes: episode.Detect(steps, episode.Options{Baseline: base})}
+		own, external := episode.Split(steps, episode.Options{Baseline: base})
+		s := learn.ReplaySession{ID: f.Session, Episodes: own, External: external}
 		for _, st := range steps {
 			if !st.At.IsZero() {
 				s.Start = st.At
