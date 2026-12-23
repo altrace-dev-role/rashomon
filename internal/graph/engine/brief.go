@@ -40,6 +40,9 @@ type Brief struct {
 	Elapsed time.Duration
 	// Refused is Options.Refused, the files the index refused.
 	Refused int
+	// Expanded is the words Options.Lexicon added to the request's own for
+	// Seeds and Rows; Tokens, Weights and Roles hold none of them.
+	Expanded []Expansion
 }
 
 // Options selects the scorer and the path form. IDF weights each prompt
@@ -54,10 +57,10 @@ type Options struct {
 	// Lessons is the ablation arm (buildLessons): knowledge nodes matched
 	// by the prompt's words alone, no traversal, no rank.
 	Lessons bool
-	// Lexicon is reserved for the proposer layer (AD16, Part B1): a term's
-	// expansions, written out of hook by `rashomon graph enrich` and read
-	// here as data. Build reads none of it until AC-P1 adopts it
-	// (TestOptions_LexiconIsReserved).
+	// Lexicon is words of the code by a term a request may use for them
+	// (AD16): what a proposer said, read here as data (graph/lexicon). It
+	// widens which related code Build looks at (corpus.expand) and says
+	// nothing of what the request names; nil adds nothing.
 	Lexicon map[string][]string
 	// bands is the band of each cell (bands.go), calibration's when nil; a
 	// test of how the roles become lines sets one that states every cell.
@@ -126,6 +129,10 @@ func Build(g *graph.Store, rev graph.Rev, prompt string, opt Options) Brief {
 	b.Roles.Unnamed = opt.unit()(c, b.Roles, req)
 	if rule, why := noTask(b.Roles, b.Tokens); rule != "" {
 		return b.unsent(rule, why, start)
+	}
+	// After the roles: what the lexicon adds says nothing of them.
+	if b.Expanded = c.expand(b.Tokens, opt.Lexicon); len(b.Expanded) > 0 {
+		b.Seeds, b.Rows = c.widen(b.Tokens, b.Weights, b.Expanded)
 	}
 	ids := make([]graph.ID, len(b.Seeds))
 	for i, s := range b.Seeds {
@@ -422,6 +429,7 @@ func (b Brief) Evidence() string {
 func (b Brief) tables(hits bool) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "rev: %s  elapsed: %s\n", b.Rev, b.Elapsed)
+	sb.WriteString(b.lexicon(hits))
 	fmt.Fprintf(&sb, "\nscope (%d scored, %d seeds; floor %.2f, max %d):\n", len(b.Rows), len(b.Seeds), SeedFloor, MaxSeeds)
 	for _, r := range b.Rows {
 		mark := " "

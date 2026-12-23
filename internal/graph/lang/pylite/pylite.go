@@ -34,6 +34,7 @@ import (
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/rootio"
 )
 
@@ -486,6 +487,16 @@ func (r Resolver) Overlay(rel string, content []byte, base graph.Rev, seq int64)
 // index-time structure and is not among them.
 func (Resolver) OverlayCarried() graph.Carried {
 	return graph.Carried{graph.Declares, graph.Imports, graph.Calls, graph.References}
+}
+
+// Uses is what this reader says of uses: the calls it can name, none of
+// them proven, and the tables. A call names no callee where the callee is a
+// value's method, so a count is of the calls it can name. The references it
+// writes are those of an import alone and are not stated. An edited file's
+// calls are read again and its tables are not.
+func (Resolver) Uses() []lang.Uses {
+	return []lang.Uses{{Extractor: provExtractor, Carried: graph.Carried{graph.Calls, graph.Reads, graph.Writes},
+		Edited: graph.Carried{graph.Calls}}}
 }
 
 // module is rel's dotted module name within its unit.
