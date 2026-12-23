@@ -37,6 +37,17 @@ type Resolver interface {
 	OverlayCarried() graph.Carried
 }
 
+// InProcess is a Resolver whose Extract reads what a tool of the language
+// wrote beforehand, and that can also read the source itself, with no tool
+// run: ExtractInProcess is Extract where the tool wrote something, and where
+// it wrote nothing the records a parse of files alone gives, none of them
+// proven. What the tool wrote and does not read is the error Extract gives.
+// An index kept in memory asks it (index.BuildInMemory); one that is written
+// asks Extract, so a person is told to run the tool and never handed less.
+type InProcess interface {
+	ExtractInProcess(root string, files []string, rev graph.Rev) ([]graph.Record, error)
+}
+
 // Versioned is a Resolver that states the producer of the records it
 // writes, the string index.Build names for its language among an index
 // header's producers: its extractor and version, joined by a slash. A
