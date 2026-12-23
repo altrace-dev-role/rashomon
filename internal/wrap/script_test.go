@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -327,5 +329,50 @@ func TestPreCommitCheck_JudgesTheStagedChange(t *testing.T) {
 	}
 	if rep, err := PreCommitCheck(o, strings.NewReader("")); err != nil || len(rep.Broken()) != 0 {
 		t.Errorf("nothing staged: %+v, %v", rep.Broken(), err)
+	}
+}
+
+// The wrapper runs the script when it is there. With no gate to run, one that
+// is there was put there by the agent.
+func TestGates_NoneToRunLeavesNoScript(t *testing.T) {
+	r, err := Begin(ruled(t))
+	must(t, err)
+	due, err := r.Settle(num(0))
+	must(t, err)
+	if len(due) != 0 {
+		t.Fatalf("due %+v", due)
+	}
+	must(t, r.WriteGates())
+	put(t, r.Dir(), gatesFile, "echo planted\n")
+	must(t, r.WriteGates())
+	if _, err := os.Lstat(filepath.Join(r.Dir(), gatesFile)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the planted script is still there: %v", err)
+	}
+	must(t, r.Close())
+}
+
+// endless is a line with no end.
+type endless struct{}
+
+func (endless) Read(b []byte) (int, error) {
+	for i := range b {
+		b[i] = 'x'
+	}
+	return len(b), nil
+}
+
+// A change too large to read whole is refused and not judged by its first part.
+func TestPreCommitCheck_RefusesWhatItCannotRead(t *testing.T) {
+	o := ruled(t)
+	const top = ":000000 100644 0000000 1111111 A\x00src/n.x\x00\x00diff --git a/src/n.x b/src/n.x\n@@ -0,0 +1 @@\n+"
+	if _, err := PreCommitCheck(o, strings.NewReader(top+"x\n")); err != nil {
+		t.Fatalf("a small change: %v", err)
+	}
+	if _, err := PreCommitCheck(o, io.MultiReader(strings.NewReader(top), io.LimitReader(endless{}, maxDiff))); !errors.Is(err, ErrDiff) {
+		t.Errorf("over the bound: %v", err)
+	}
+	o.Root = "."
+	if _, err := PreCommitCheck(o, strings.NewReader("")); !errors.Is(err, ErrRoot) {
+		t.Errorf("a root that is not absolute: %v", err)
 	}
 }

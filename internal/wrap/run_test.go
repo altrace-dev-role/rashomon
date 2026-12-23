@@ -189,7 +189,7 @@ func TestWrapRun_NothingChanged(t *testing.T) {
 func TestWrapRun_AProgramThatDoesNotStart(t *testing.T) {
 	o := ruled(t)
 	no := errors.New("no such program")
-	rep, err := WrapRun(o, []string{"absent"}, func(Program) (Ended, error) { return Ended{}, no })
+	rep, err := WrapRun(o, []string{"absent"}, func(Program) (Ended, error) { return Ended{Exit: num(0)}, no })
 	if !errors.Is(err, no) || rep.V != Version || rep.Exit != nil || len(rep.Changes) != 0 {
 		t.Errorf("%+v, %v", rep, err)
 	}
@@ -422,7 +422,16 @@ func TestOpen_RefusesWhatIsNotARun(t *testing.T) {
 	}
 	var s map[string]any
 	must(t, json.Unmarshal(b, &s))
-	s["V"] = Version + 1
+	// One that names its own path is still not a folder Begin names so.
+	own := filepath.Join(o.State, "own")
+	s["Dir"] = own
+	named, err := json.Marshal(s)
+	must(t, err)
+	put(t, own, stateFile, string(named))
+	if _, err := Open(o, own); !errors.Is(err, ErrState) {
+		t.Errorf("a folder of another name: %v", err)
+	}
+	s["Dir"], s["V"] = r.Dir(), Version+1
 	b, err = json.Marshal(s)
 	must(t, err)
 	put(t, r.Dir(), stateFile, string(b))
@@ -440,7 +449,10 @@ func TestRun_ItsOwnFolderIsNotAChange(t *testing.T) {
 	rep, err := WrapRun(o, []string{"x"}, func(Program) (Ended, error) {
 		es, err := os.ReadDir(o.State)
 		must(t, err)
-		made = len(es)
+		if made = len(es); made == 1 {
+			// As a shim does, so the folder is not what it was at the start.
+			put(t, filepath.Join(o.State, es[0].Name(), callDir), callPre+"1", "/w\x00tool\x00list\x00")
+		}
 		return Ended{Exit: num(0)}, nil
 	})
 	must(t, err)
@@ -561,6 +573,55 @@ func TestRun_TimesStayInTheRun(t *testing.T) {
 	})
 	must(t, err)
 	if got := told(t, rep.Events); len(got) != 5 || !strings.Contains(got[1], "drop") {
+		t.Errorf("events %q", got)
+	}
+}
+
+// A gate that was asked for and not run, and a call that was written down and
+// not read, are each said: silence would read as a green gate and as no call.
+func TestReport_LimitsNameWhatIsNotThere(t *testing.T) {
+	const gate, call = "were not run: unit.", "written down could not be read"
+	for _, lacks := range []bool{false, true} {
+		o := ruled(t)
+		r, err := Begin(o)
+		must(t, err)
+		put(t, o.Root, "src/app.x", "two\n")
+		gates := []GateRun{{Gate: "spec:unit", Ended: Ended{Exit: num(0)}}}
+		if lacks {
+			gates = nil
+			put(t, filepath.Join(r.Dir(), callDir), callPre+"half", "/w\x00tool")
+		}
+		_, err = r.Settle(num(0))
+		must(t, err)
+		rep, err := r.Finish(gates)
+		must(t, err)
+		must(t, r.Close())
+		all := strings.Join(rep.Limits, "\n")
+		if strings.Contains(all, gate) != lacks || strings.Contains(all, call) != lacks {
+			t.Errorf("lacks both %v: limits %q", lacks, rep.Limits)
+		}
+	}
+}
+
+// The second reading is stamped no earlier than the first, whatever the system
+// says the hour is, so the events stay in order.
+func TestSettle_IsStampedAfterBegin(t *testing.T) {
+	const first, second = 5_000_000, 1_000_000
+	o := ruled(t)
+	ms := int64(first)
+	o.Now = func() time.Time { return time.UnixMilli(ms) }
+	r, err := Begin(o)
+	must(t, err)
+	ms = second
+	_, err = r.Settle(nil)
+	must(t, err)
+	rep, err := r.Finish(nil)
+	must(t, err)
+	must(t, r.Close())
+	if rep.Before.At != first || rep.After.At != first {
+		t.Errorf("stamped %d and %d", rep.Before.At, rep.After.At)
+	}
+	if got := told(t, rep.Events); len(got) != 3 {
 		t.Errorf("events %q", got)
 	}
 }
