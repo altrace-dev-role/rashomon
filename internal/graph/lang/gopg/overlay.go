@@ -7,6 +7,7 @@ import (
 	"path"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 )
 
 // overlayConf is the confidence of every overlay record: a parse of one
@@ -96,6 +97,18 @@ func (r Resolver) OverlayCarried() graph.Carried {
 		return graph.Carried{graph.Declares, graph.Imports}
 	}
 	return graph.Carried{graph.Declares}
+}
+
+// Uses is what the sync's facts say of uses: the calls, proven, and the
+// calls a dispatch may make, which rest on the types of every file. A type's
+// references are not among them, since the facts hold those of an embedded
+// type alone, nor is any contract. An edited file's extractor states none:
+// it reads declarations and imports, so the calls of that file are the
+// sync's and may be gone. The reader of the source (ExtractInProcess) states
+// the calls it can name, none of them proven.
+func (Resolver) Uses() []lang.Uses {
+	return []lang.Uses{{Extractor: prov.Extractor, Carried: graph.Carried{graph.Calls, graph.MayCall}, Whole: graph.Carried{graph.MayCall}, Proves: true},
+		{Extractor: srcProv.Extractor, Carried: graph.Carried{graph.Calls}}}
 }
 
 // mapsImports is whether the resolver's ImportMap can map an import.

@@ -273,6 +273,9 @@ func scan(g *graph.Store, rev graph.Rev) corpus {
 		if graph.IsSessionKind(n.Kind) {
 			continue // a session's words are not the code's corpus (W-M2.11, non-interference)
 		}
+		if _, _, foreign := graph.SplitGlobal(n.ID); foreign {
+			continue // another repository's code is reached through what it joins, never by its words
+		}
 		f := FieldsOf(n)
 		c.index[n.ID] = len(c.nodes)
 		u, uid := unitOf(g, rev, n)
@@ -361,7 +364,8 @@ func (c corpus) weights(toks []string, idf bool) map[string]float64 {
 
 // Scope scores every code node at rev against the prompt and returns the seeds
 // (at most MaxSeeds, each at or over SeedFloor), every row that scored,
-// and the weight each prompt token carried.
+// and the weight each prompt token carried. It reads the prompt's own words
+// and not Options.Lexicon, which Build adds (corpus.widen).
 func Scope(g *graph.Store, rev graph.Rev, prompt string, opt Options) ([]Seed, []ScopeRow, map[string]float64) {
 	return scan(g, rev).scope(prompt, opt)
 }
@@ -369,6 +373,13 @@ func Scope(g *graph.Store, rev graph.Rev, prompt string, opt Options) ([]Seed, [
 func (c corpus) scope(prompt string, opt Options) ([]Seed, []ScopeRow, map[string]float64) {
 	toks := uniq(Tokens(prompt))
 	weights := c.weights(toks, opt.IDF)
+	seeds, rows := c.score(toks, weights)
+	return seeds, rows, weights
+}
+
+// score is every node that scores against toks at weights, best first, and
+// the seeds among them.
+func (c corpus) score(toks []string, weights map[string]float64) ([]Seed, []ScopeRow) {
 	weight := func(t string) float64 { return weights[t] }
 	var rows []ScopeRow
 	for i, n := range c.nodes {
@@ -391,7 +402,7 @@ func (c corpus) scope(prompt string, opt Options) ([]Seed, []ScopeRow, map[strin
 		rows[i].Seed = true
 		seeds = append(seeds, Seed{ID: rows[i].ID, Score: rows[i].Score, Hits: rows[i].Hits})
 	}
-	return seeds, rows, weights
+	return seeds, rows
 }
 
 func uniq(ts []string) []string {

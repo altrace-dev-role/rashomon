@@ -37,6 +37,17 @@ type Resolver interface {
 	OverlayCarried() graph.Carried
 }
 
+// InProcess is a Resolver whose Extract reads what a tool of the language
+// wrote beforehand, and that can also read the source itself, with no tool
+// run: ExtractInProcess is Extract where the tool wrote something, and where
+// it wrote nothing the records a parse of files alone gives, none of them
+// proven. What the tool wrote and does not read is the error Extract gives.
+// An index kept in memory asks it (index.BuildInMemory); one that is written
+// asks Extract, so a person is told to run the tool and never handed less.
+type InProcess interface {
+	ExtractInProcess(root string, files []string, rev graph.Rev) ([]graph.Record, error)
+}
+
 // Versioned is a Resolver that states the producer of the records it
 // writes, the string index.Build names for its language among an index
 // header's producers: its extractor and version, joined by a slash. A
@@ -89,6 +100,46 @@ type Unwalked interface {
 // brief and the index read one rule (BRIEF-BARE).
 type BareRoot interface {
 	Bare(names []string, other bool) bool
+}
+
+// Uses is what one extractor's records say of where a symbol, a contract or
+// a table is used. Carried is the use predicates it writes for each such
+// place it can read in a file it indexed: a predicate it writes for some
+// kinds of use alone is not among them. Edited is the ones it writes again
+// for one edited file in a hook (OverlayCarried). Whole is the ones of
+// Carried that rest on every file of the language at once, not on the file
+// an edge is from: which method a call may reach is one, since a type in any
+// file can add it. An edit anywhere puts those out of date until the next
+// whole reading, and the others in the edited file alone (PF-PL6). Proves is
+// whether its calls are proven where its reading decides them. A count of the edges of
+// a predicate is a count of the uses only over files whose extractor
+// carries it, so an extractor that states nothing carries nothing: a zero
+// under it is unknown, never a zero (PF-PL11).
+type Uses struct {
+	Extractor string
+	Carried   graph.Carried
+	Edited    graph.Carried
+	Whole     graph.Carried
+	Proves    bool
+}
+
+// Stated is a Resolver that states the Uses of each extractor it writes a
+// file's node under. A resolver that states none has every count of its
+// language's uses unknown.
+type Stated interface {
+	Uses() []Uses
+}
+
+// Uses is what the registered resolvers state of their extractors
+// (Stated), in the order they were registered.
+func (g *Registry) Uses() []Uses {
+	var out []Uses
+	for _, e := range g.es {
+		if s, ok := e.r.(Stated); ok {
+			out = append(out, s.Uses()...)
+		}
+	}
+	return out
 }
 
 // UnwalkedMarkers is every marker the registered resolvers name

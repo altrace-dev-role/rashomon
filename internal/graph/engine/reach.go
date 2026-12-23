@@ -19,11 +19,15 @@ const ReachBonus = 0.5
 // directory, under rel, the index path as that directory sees it: a file
 // by its path, a symbol by its declaring file, a table by any writer or
 // reader. A path outside begins with "../" once made relative; with the
-// index root as the working directory nothing is outside.
+// index root as the working directory nothing of this repository is
+// outside, and a node of another repository's (a global id) always is.
 func Outside(g Reader, rev graph.Rev, rel func(string) string) func(graph.ID) bool {
 	var outside func(id graph.ID) bool
 	outside = func(id graph.ID) bool {
 		s := string(id)
+		if _, _, foreign := graph.SplitGlobal(id); foreign {
+			return true
+		}
 		switch {
 		case strings.HasPrefix(s, "file:"):
 			return strings.HasPrefix(rel(strings.TrimPrefix(s, "file:")), "../")
