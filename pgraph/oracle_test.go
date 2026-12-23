@@ -237,7 +237,10 @@ func callerResolver(pkg *packages.Package, nm *namer) func(token.Pos) string {
 }
 
 // rederiveDispatch computes the may-call facts without SSA or go/callgraph:
-// for every call on an interface method found in the syntax, the targets are
+// for every selector in the syntax that names an interface's method, whether
+// it is called there (x.M()), taken as a value (x.M) or written as a method
+// expression (I.M), the function that holds the selector is the caller and
+// the targets are
 // the methods that the method set of each concrete named type of the scanned
 // packages (or of its pointer) selects, when the type satisfies the interface.
 // A method promoted from an embedded interface selects an abstract method,
@@ -302,22 +305,10 @@ func rederiveDispatch(t *testing.T, p *Program) []Triple {
 	var out []Triple
 	for _, pkg := range p.pkgs {
 		callerAt := callerResolver(pkg, nm)
-		inspector.New(pkg.Syntax).Preorder([]ast.Node{(*ast.CallExpr)(nil)}, func(n ast.Node) {
-			call := n.(*ast.CallExpr)
-			fun := call.Fun
-			for {
-				pe, ok := fun.(*ast.ParenExpr)
-				if !ok {
-					break
-				}
-				fun = pe.X
-			}
-			se, ok := fun.(*ast.SelectorExpr)
-			if !ok {
-				return
-			}
+		inspector.New(pkg.Syntax).Preorder([]ast.Node{(*ast.SelectorExpr)(nil)}, func(n ast.Node) {
+			se := n.(*ast.SelectorExpr)
 			sel := pkg.TypesInfo.Selections[se]
-			if sel == nil || sel.Kind() != types.MethodVal {
+			if sel == nil || sel.Kind() != types.MethodVal && sel.Kind() != types.MethodExpr {
 				return
 			}
 			// The type that owns the method after walking the embedded path.
@@ -335,7 +326,7 @@ func rederiveDispatch(t *testing.T, p *Program) []Triple {
 			m := sel.Obj().(*types.Func)
 			for _, f := range targets(query{typ.Underlying().(*types.Interface), m}, map[query]bool{}) {
 				if f.Pkg() != nil && roots[f.Pkg().Path()] {
-					out = append(out, Triple{callerAt(call.Pos()), MayCall, nm.id(f.Origin())})
+					out = append(out, Triple{callerAt(se.Pos()), MayCall, nm.id(f.Origin())})
 				}
 			}
 		})

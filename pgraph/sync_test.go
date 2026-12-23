@@ -251,7 +251,7 @@ func TestPL5_OldExtractorFactsAreTombstonedOnSync(t *testing.T) {
 
 // The same migration for the second tier: the facts of cha@v0, which could not
 // see a call made inside a dependency, are tombstoned by the next SyncCHA and
-// the cha@v1 ones asserted, and no PROVEN fact is touched.
+// the cha@v2 ones asserted, and no PROVEN fact is touched.
 func TestPL5_OldDispatchFactsAreTombstonedOnSyncCHA(t *testing.T) {
 	prog := loadDepsT(t, dispatchRoot)
 	var l Log
@@ -259,7 +259,7 @@ func TestPL5_OldDispatchFactsAreTombstonedOnSyncCHA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A fact v1 does not derive (Total calls Area, not Name), so it must go.
+	// A fact no version since derives (Total calls Area, not Name), so it must go.
 	old := Triple{"func:" + dm + "/app.Total", MayCall, "method:" + dm + "/extra.Dog.Name"}
 	if _, err := l.Reconcile(v0, prog.Config().String(), "c0", []Triple{old}); err != nil {
 		t.Fatal(err)
@@ -281,7 +281,7 @@ func TestPL5_OldDispatchFactsAreTombstonedOnSyncCHA(t *testing.T) {
 	for _, f := range l.Live() {
 		switch f.Tier() {
 		case Algorithmic:
-			if f.Extractor() != "cha@v1" {
+			if f.Extractor() != "cha@v2" {
 				t.Errorf("live ALGORITHMIC fact from %s", f.Extractor())
 			}
 		case Proven:
