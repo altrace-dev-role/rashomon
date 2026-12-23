@@ -19,6 +19,16 @@ import (
 	"strings"
 )
 
+// Kind says which of the three records a value is of, in the letter every
+// report and page prints. It is declared here and nowhere else.
+type Kind string
+
+const (
+	KindG Kind = "G" // what the graph knew: Knowledge
+	KindA Kind = "A" // what the agent was given: Exposure
+	KindD Kind = "D" // what was independently observed: Observation
+)
+
 // Tier is how a row of G came to be known, in capitals as a report prints it.
 type Tier string
 

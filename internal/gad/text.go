@@ -31,7 +31,7 @@ func (r Report) JSON(w io.Writer) error {
 func (r Report) Text(w io.Writer) error {
 	p := &printer{w: bufio.NewWriter(w)}
 	p.line("G/A/D report: %s, %s.", count(r.Sessions, "session"), count(r.Observations, "observation"))
-	p.line("G is what the graph knew, A what the agent was given, D what was observed.")
+	p.line("%s is what the graph knew, %s what the agent was given, %s what was observed.", KindG, KindA, KindD)
 	if r.Observations == 0 {
 		p.line("")
 		p.line("No observation to judge. G and A alone say nothing of what was done.")
@@ -96,7 +96,7 @@ func (p *printer) group(n int, g *Group, most int) {
 }
 
 func (p *printer) row(k *Knowledge) {
-	p.line("   G  %s %s, %s at %s", clean(string(k.Tier)), clean(k.Kind), clean(k.Source), clean(k.Rev))
+	p.line("   %s  %s %s, %s at %s", KindG, clean(string(k.Tier)), clean(k.Kind), clean(k.Source), clean(k.Rev))
 	if k.Claim != "" {
 		p.line("      \"%s\"", clean(k.Claim))
 	}
@@ -123,7 +123,7 @@ func (p *printer) finding(f *Finding) {
 		if a.Used != UsedUnknown {
 			s += "; " + usedWords(a.Used)
 		}
-		p.line("     A  %s", s)
+		p.line("     %s  %s", KindA, s)
 	}
 	for _, o := range f.D {
 		s := fmt.Sprintf("%s at seq %d: %s", clean(string(o.Verdict)), o.Seq, clean(o.Predicate))
@@ -137,7 +137,7 @@ func (p *printer) finding(f *Finding) {
 		if o.Reason != "" {
 			s += " (" + clean(o.Reason) + ")"
 		}
-		p.line("     D  %s", s)
+		p.line("     %s  %s", KindD, s)
 	}
 }
 
