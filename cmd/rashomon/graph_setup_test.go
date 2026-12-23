@@ -403,7 +403,12 @@ func TestSETUP1_M1b_ARacingWriterIsReadNotOverwritten(t *testing.T) {
 // alone; SaveFile is called from graph.go alone (graphIndex), knowledge.Import,
 // the one caller of that WriteFile, from graph.go alone (graphKnowledge), and
 // lexicon.Write from graph_enrich.go alone (`graph enrich --ingest`): the same
-// two paths, a verb a person types and the gated hook.
+// two paths, a verb a person types and the gated hook. Since the brief's
+// weights are kept in the repository (.rashomon/rank.json, RANK-12),
+// EnsureIgnoreBeside has a fifth caller, learn's WriteRankWeights in
+// rankfile.go, called from learn_brief.go alone (cmdLearnBriefFit), and that
+// from learn.go alone (cmdLearn's `brief-fit`): a verb a person types, which
+// no hook runs.
 func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 	repo := filepath.Join("..", "..")
 	callers := map[string][]string{}
@@ -423,7 +428,8 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 					continue
 				}
 				for _, name := range []string{"CreateFile(", "graphConfig(", "graphWriteConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph(", "cmdGraphSync(", "graphSync(", "syncRoot(",
-					"EnsureIgnore(", "EnsureIgnoreBeside(", "SaveFile(", "knowledge.Import(", "lexicon.Write("} {
+					"EnsureIgnore(", "EnsureIgnoreBeside(", "SaveFile(", "knowledge.Import(", "lexicon.Write(",
+					"WriteRankWeights(", "cmdLearnBriefFit("} {
 					if strings.Contains(line, name) && !strings.HasPrefix(rel, "internal/rootio/") && !slices.Contains(callers[name], rel) {
 						callers[name] = append(callers[name], rel)
 					}
@@ -438,7 +444,9 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 	want := map[string][]string{
 		"CreateFile(":         {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go"},
 		"EnsureIgnore(":       {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go"},
-		"EnsureIgnoreBeside(": {"internal/graph/ignore.go", "internal/graph/knowledge/schema.go", "internal/graph/lexicon/lexicon.go", "internal/graph/persist.go"},
+		"EnsureIgnoreBeside(": {"internal/graph/ignore.go", "internal/graph/knowledge/schema.go", "internal/graph/lexicon/lexicon.go", "internal/graph/persist.go", "internal/learn/rankfile.go"},
+		"WriteRankWeights(":   {"cmd/rashomon/learn_brief.go", "internal/learn/rankfile.go"},
+		"cmdLearnBriefFit(":   {"cmd/rashomon/learn.go", "cmd/rashomon/learn_brief.go"},
 		"SaveFile(":           {"cmd/rashomon/graph.go", "internal/graph/persist.go"},
 		"knowledge.Import(":   {"cmd/rashomon/graph.go"},
 		"lexicon.Write(":      {"cmd/rashomon/graph_enrich.go"},
