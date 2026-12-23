@@ -1,0 +1,56 @@
+package learn
+
+import "fmt"
+
+// AppendLabelV3 appends the rows of pairs (LEARNING.md section 7.3) and
+// saves, so they are signed with the state: the entry of the pair writer
+// (row 8 of section 16), as AppendLabel is LABEL-WRITER1's. Each row is one
+// Line writes, of a lesson this ledger holds, with no secret-shaped word;
+// one row that is not refuses them all, before anything is written. The
+// rows move no tally and no tier (tallies). LabelRows holds them from now,
+// and the index reads them as it does once the file is read again
+// (indexLabels).
+//
+// The state is saved once, after the last row, and also when a later row
+// could not be written (the file's cap): a row left on disk unsigned would
+// quarantine every lesson at the next Open.
+func (l *Ledger) AppendLabelV3(rows ...LabelV3) error {
+	if l.readOnly {
+		return ErrReadOnly
+	}
+	lines := make([][]byte, len(rows))
+	for i, r := range rows {
+		if l.index(r.LessonID) < 0 {
+			return fmt.Errorf("learn: this ledger holds no lesson %q; no row was written", r.LessonID)
+		}
+		b, err := r.Line()
+		if err != nil {
+			return err
+		}
+		if err := screenWords(r.LessonID, r.SessionID, string(r.Label), r.Rule, r.Arm, r.Mode); err != nil {
+			return err
+		}
+		lines[i] = b
+	}
+	checked := func([]byte) error { return nil }
+	wrote := 0
+	var failed error
+	for i, r := range rows {
+		if failed = appendRow(l.root, l.project, FileLabels, lines[i], checked); failed != nil {
+			break
+		}
+		if r.Given == nil {
+			r.Given = []int64{}
+		}
+		l.rows = append(l.rows, r)
+		l.labels.add(Label{LessonID: r.LessonID, SessionID: r.SessionID, AtUnixMS: r.AtUnixMS, Label: r.Label})
+		wrote++
+	}
+	if wrote == 0 {
+		return failed
+	}
+	if err := l.Save(); err != nil {
+		return err
+	}
+	return failed
+}
