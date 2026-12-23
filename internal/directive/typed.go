@@ -80,6 +80,11 @@ type Reading struct {
 	// Directives is every directive that stands at the end of the live
 	// chain, in line order (4.5, 4.6).
 	Directives []Directive
+	// Intent is what the person first asked for (intentOf), of kind
+	// KindIntent; the zero Directive when the pass found none, or when the
+	// walk ended anywhere but at a root (Counts.End), where the first typed
+	// line on the chain is not known to be the session's first.
+	Intent Directive
 	// Boundary is the last compact_boundary record in file order among the
 	// records the pass keeps (4.0), its Line counted as LastBoundary counts.
 	Boundary Boundary
@@ -106,7 +111,8 @@ type Reading struct {
 
 // ReadAt is the reader whole in one pass over the transcript at path
 // (CTX-COMPACT1 4.0 to 4.7, addendum 3): ReadTyped's pass and walk, the
-// clause pass over the typed lines it returns (standingOf), and the last
+// clause pass over the typed lines it returns (standingOf), the person's
+// intent among them (intentOf), and the last
 // compact_boundary, the compact start's cut and the last compaction's window
 // from the same pass, so no start and no prompt reads a transcript twice. Its
 // error is ReadTyped's. With ErrNoMark the Reading holds the boundary and the
@@ -119,6 +125,9 @@ func ReadAt(path string, capBytes int64) (Reading, error) {
 		return r, err
 	}
 	r.Directives = standingOf(ts)
+	if c.End == EndRoot {
+		r.Intent, _ = intentOf(ts)
+	}
 	return r, nil
 }
 

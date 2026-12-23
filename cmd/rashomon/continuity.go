@@ -93,7 +93,8 @@ func printContinuity(args []string, payload *hookio.Payload, st *store.Store, le
 	if err != nil {
 		return false, unreadLine(st, id, err, sessionID, cwd, mode, source)
 	}
-	if rd.Cut.UUID == "" || len(rd.Directives) == 0 {
+	ds := rd.Quotable()
+	if rd.Cut.UUID == "" || len(ds) == 0 {
 		return false, ""
 	}
 	b, ok := owedFor(st, sessionID, rd.Cut, nil)
@@ -104,7 +105,7 @@ func printContinuity(args []string, payload *hookio.Payload, st *store.Store, le
 	if err != nil {
 		return false, ""
 	}
-	f, ok := briefingOf(st, rd.Directives, b, run.LastSeq())
+	f, ok := briefingOf(st, ds, b, run.LastSeq())
 	if !ok {
 		return false, ""
 	}
@@ -234,12 +235,13 @@ func resumeBriefing(st *store.Store, run *store.Run, sessionID, transcript strin
 		return steer.Finding{}, false
 	}
 	rd, err := readAt(transcript, continuityCap)
-	if err != nil || !rd.Found || len(rd.Directives) == 0 {
+	ds := rd.Quotable()
+	if err != nil || !rd.Found || len(ds) == 0 {
 		return steer.Finding{}, false
 	}
 	b, ok := owedFor(st, sessionID, rd.Boundary, rd.Window)
 	if !ok {
 		return steer.Finding{}, false
 	}
-	return briefingOf(st, rd.Directives, b, run.LastSeq())
+	return briefingOf(st, ds, b, run.LastSeq())
 }
