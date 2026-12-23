@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -137,6 +138,14 @@ func TestLW1_AWrittenPathIsReadUnderEitherFormOfTheRoot(t *testing.T) {
 	lr, err := readLeaveRows(link)
 	if err != nil || len(lr.byID) != 1 {
 		t.Fatalf("the rows read through the link: %d row(s), %v; want the one decision", len(lr.byID), err)
+	}
+	// The row's file is this repository's: a target is read against the id
+	// in the index's header, so the row leaves the file it applies to as
+	// well as what its pattern covers.
+	for id, l := range lr.byID {
+		if want := []string{"keep/*.go", "/" + cfKeep}; !slices.Equal(l.Patterns, want) {
+			t.Errorf("%s leaves %q, want %q: its pattern and the file it applies to", id, l.Patterns, want)
+		}
 	}
 	for _, root := range []string{link, project} {
 		if rel, ok := underRoot(lr.roots, filepath.Join(root, "keep", "q.go")); !ok || rel != "keep/q.go" {
