@@ -18,7 +18,8 @@ import (
 const DataMark = "__DATA__"
 
 // Clean is s fit for a page: secrets redacted, control characters and runs of
-// space folded to one space, cut to max bytes on a rune boundary.
+// space folded to one space, cut to max bytes between words, or inside one
+// too long to leave out.
 func Clean(s string, max int) string {
 	s, _ = secretshape.Redact(s)
 	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f }), " ")
@@ -27,6 +28,11 @@ func Clean(s string, max int) string {
 	}
 	for max > 0 && !utf8.RuneStart(s[max]) {
 		max--
+	}
+	// Inside a word, go back to the space before it, unless that would leave
+	// under a quarter of what fits.
+	if i := strings.LastIndexByte(s[:max], ' '); s[max] != ' ' && i >= max/4 && i > 0 {
+		max = i
 	}
 	return s[:max] + "…"
 }
