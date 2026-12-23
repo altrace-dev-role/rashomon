@@ -100,24 +100,76 @@ var hostBearing = map[string]bool{
 	// path are the two names it holds (true, above). The rest are session
 	// ids, gate names, lesson ids and tiers, trust words, digests, the
 	// closed sentences of a change and its source, and the fixed facts line.
-	"knowledge.baseline.session_id":                    false,
-	"knowledge.discovered[].from":                      false,
-	"knowledge.discovered[].source":                    false,
-	"knowledge.discovered[].to":                        false,
-	"knowledge.discovered[].what":                      false,
-	"knowledge.gate_states[].gate":                     true,
-	"knowledge.gate_states[].last_from":                false,
-	"knowledge.gate_states[].last_to":                  false,
-	"knowledge.invalidated[].from":                     false,
-	"knowledge.invalidated[].source":                   false,
-	"knowledge.invalidated[].to":                       false,
-	"knowledge.invalidated[].what":                     false,
-	"knowledge.retained.facts":                         false,
-	"knowledge.retained.lessons[].id":                  false,
-	"knowledge.retained.lessons[].tier":                false,
-	"knowledge.retained.spec_at_last_stop.compiled":    false,
-	"knowledge.retained.spec_at_last_stop.trust":       false,
-	"knowledge.retained.specs[].file_digest":           false,
+	"knowledge.baseline.session_id":                 false,
+	"knowledge.discovered[].from":                   false,
+	"knowledge.discovered[].source":                 false,
+	"knowledge.discovered[].to":                     false,
+	"knowledge.discovered[].what":                   false,
+	"knowledge.gate_states[].gate":                  true,
+	"knowledge.gate_states[].last_from":             false,
+	"knowledge.gate_states[].last_to":               false,
+	"knowledge.invalidated[].from":                  false,
+	"knowledge.invalidated[].source":                false,
+	"knowledge.invalidated[].to":                    false,
+	"knowledge.invalidated[].what":                  false,
+	"knowledge.retained.facts":                      false,
+	"knowledge.retained.lessons[].id":               false,
+	"knowledge.retained.lessons[].tier":             false,
+	"knowledge.retained.spec_at_last_stop.compiled": false,
+	"knowledge.retained.spec_at_last_stop.trust":    false,
+	"knowledge.retained.specs[].file_digest":        false,
+	// The G, A and D section: what a row, a rule or a gate is called and about
+	// is a person's word or a path (true). The rest are closed words, seqs, line
+	// ids, keyed digests and the last Stop's session. A reason here is a rule's
+	// verdict or a gate's state.
+	"gad.groups[].bucket":                              false,
+	"gad.groups[].key":                                 true,
+	"gad.groups[].next":                                false,
+	"gad.groups[].causes[].cause":                      false,
+	"gad.groups[].findings[].session":                  false,
+	"gad.groups[].findings[].agent":                    false,
+	"gad.groups[].findings[].actor":                    false,
+	"gad.groups[].findings[].bucket":                   false,
+	"gad.groups[].findings[].cause":                    false,
+	"gad.groups[].findings[].recovery.state":           false,
+	"gad.groups[].findings[].g.claim":                  true,
+	"gad.groups[].findings[].g.follow":                 false,
+	"gad.groups[].findings[].g.id":                     true,
+	"gad.groups[].findings[].g.kind":                   false,
+	"gad.groups[].findings[].g.paths[]":                true,
+	"gad.groups[].findings[].g.rev":                    false,
+	"gad.groups[].findings[].g.source":                 true,
+	"gad.groups[].findings[].g.tier":                   false,
+	"gad.groups[].findings[].a[].row":                  true,
+	"gad.groups[].findings[].a[].steer_id":             false,
+	"gad.groups[].findings[].a[].digest":               false,
+	"gad.groups[].findings[].a[].channel":              false,
+	"gad.groups[].findings[].a[].state":                false,
+	"gad.groups[].findings[].a[].suppressed_by":        false,
+	"gad.groups[].findings[].a[].seen":                 false,
+	"gad.groups[].findings[].a[].actor":                false,
+	"gad.groups[].findings[].a[].why":                  false,
+	"gad.groups[].findings[].a[].used":                 false,
+	"gad.groups[].findings[].d[].row":                  true,
+	"gad.groups[].findings[].d[].signature":            true,
+	"gad.groups[].findings[].d[].kind":                 false,
+	"gad.groups[].findings[].d[].verdict":              false,
+	"gad.groups[].findings[].d[].rev":                  false,
+	"gad.groups[].findings[].d[].subject":              true,
+	"gad.groups[].findings[].d[].predicate":            false,
+	"gad.groups[].findings[].d[].by":                   false,
+	"gad.groups[].findings[].d[].reason":               false,
+	"gad.groups[].findings[].d[].actor":                false,
+	"gad.rows[].g.claim":                               true,
+	"gad.rows[].g.follow":                              false,
+	"gad.rows[].g.id":                                  true,
+	"gad.rows[].g.kind":                                false,
+	"gad.rows[].g.paths[]":                             true,
+	"gad.rows[].g.rev":                                 false,
+	"gad.rows[].g.source":                              true,
+	"gad.rows[].g.tier":                                false,
+	"gad.rows[].used[].used":                           false,
+	"gad.totals[].bucket":                              false,
 	"account.text":                                     false,
 	"chains.dropped[].outcome":                         false,
 	"chains.dropped[].outcomes[]":                      false,
@@ -272,7 +324,7 @@ func TestRedact_EveryDeclaredHostFieldIsDigested(t *testing.T) {
 // walkStringPaths records the JSON path of every string and []string reachable
 // from t.
 func walkStringPaths(t reflect.Type, prefix string, out map[string]bool, depth int) {
-	if depth > 8 {
+	if depth > 12 {
 		return
 	}
 	switch t.Kind() {
@@ -376,7 +428,7 @@ func TestRedact_EnumerationDescendsIntoEmbeddedStructs(t *testing.T) {
 
 // plantAt writes host into each declared host-bearing field.
 func plantAt(v reflect.Value, prefix, host string, n *int, depth int) {
-	if depth > 8 {
+	if depth > 12 {
 		return
 	}
 	switch v.Kind() {

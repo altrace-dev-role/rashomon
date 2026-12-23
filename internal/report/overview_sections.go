@@ -305,6 +305,10 @@ func (v *ovView) evidence(rep *Report, s *Session) {
 		v.line(v.paint(ovBlue, cmd+" "+e[0]))
 		v.line("    " + e[1])
 	}
+	if g := ovGAD(s.GAD); g != "" {
+		v.blank()
+		v.para(g)
+	}
 	v.blank()
 	v.para("Recording integrity: " + strings.Join(ovIntegrity(s), " · ") + ".")
 	if rep.Redacted {

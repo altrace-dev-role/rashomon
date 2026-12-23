@@ -8,7 +8,7 @@ m("XRAY-1 a session's own directory does not decide whose it is", X + "discover.
   "\tcase cwd != \"\":\n\t\treturn in(cwd)\n", "",
   "TestTheSessionsOfEveryAgentAreRead")
 m("XRAY-1 a path a session touched ties it to nothing", X + "discover.go",
-  "if touched = in(p); touched != \"\" {", "if touched = in(p); false {",
+  "if touched = in(p); touched != \"\" {", "if _ = in(p); touched != \"\" {",
   "TestTheSessionsOfEveryAgentAreRead")
 m("XRAY-1 an agent's own folder for a repository says nothing", X + "discover.go",
   "case touched == \"\" && own:", "case false && own:",
@@ -17,7 +17,7 @@ m("XRAY-1 a linked worktree's sessions are not the repository's", X + "discover.
   "out = append(out, filepath.Dir(p))", "_ = filepath.Dir(p)",
   "TestDiscoverReadsTheSessionsOfLinkedWorktrees")
 m("XRAY-1 every transcript named by hand is the first agent's", X + "discover.go",
-  "func(trace.Step) bool { found = true; return true }) == nil && found {", "func(trace.Step) bool { found = true; return true }) == nil {",
+  "func(trace.Step) bool { found = true; return true }) == nil && found {", "func(trace.Step) bool { found = true; return true }) == nil && (found || true) {",
   "TestAFolderOfTranscriptsIsReadByWhatEachHolds")
 m("XRAY-1 a resumed session's compactions are counted again", X + "amnesia.go",
   "if !c.At.IsZero() && seen[k] {", "if false && seen[k] {",
