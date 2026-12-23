@@ -36,10 +36,10 @@ func TestLW1_GivenGraphReadsTheDeliveredLinesAndJudgeLabelsThem(t *testing.T) {
 		want  steer.Label
 		basis string
 	}{
-		{Written{map[string]int64{"d-purge": 4, "d-x": 4}, map[string]int64{"purge.py": 4, "x.py": 4}}, given[0], steer.LabelConfirmed, "wrote a path the record's line named"},
-		{Written{map[string]int64{"d-x": 4, "x.py": 4, "d-y": 5, "y.py": 5}, map[string]int64{"x.py": 4, "y.py": 5}}, given[0], steer.LabelRefuted, "wrote 2 path(s) after the record was given and none"},
-		{Written{map[string]int64{}, map[string]int64{}}, given[0], steer.LabelUnresolved, "wrote no file"},
-		{Written{map[string]int64{"d-x": 4}, map[string]int64{"x.py": 4}}, given[1], steer.LabelUnresolved, "named no path"},
+		{Written{Keys: map[string]int64{"d-purge": 4, "d-x": 4}, Paths: map[string]int64{"purge.py": 4, "x.py": 4}}, given[0], steer.LabelConfirmed, "wrote a path the record's line named"},
+		{Written{Keys: map[string]int64{"d-x": 4, "x.py": 4, "d-y": 5, "y.py": 5}, Paths: map[string]int64{"x.py": 4, "y.py": 5}}, given[0], steer.LabelRefuted, "wrote 2 path(s) after the record was given and none"},
+		{Written{Keys: map[string]int64{}, Paths: map[string]int64{}}, given[0], steer.LabelUnresolved, "wrote no file"},
+		{Written{Keys: map[string]int64{"d-x": 4}, Paths: map[string]int64{"x.py": 4}}, given[1], steer.LabelUnresolved, "named no path"},
 	} {
 		if got, basis := Judge(c.g, c.w); got != c.want || !strings.Contains(basis, c.basis) {
 			t.Errorf("Judge(%s, %v) = %s %q, want %s containing %q", c.g.ID, c.w, got, basis, c.want, c.basis)
@@ -113,6 +113,61 @@ func TestLW1_AWriteBeforeTheLineConfirmsNothing(t *testing.T) {
 		if got, basis := Judge(g, c.w); got != c.want || !strings.Contains(basis, c.basis) {
 			t.Errorf("Judge(after 10, %v) = %s %q, want %s containing %q", c.w.Keys, got, basis, c.want, c.basis)
 		}
+	}
+}
+
+// TestLW1_ALeaveUnchangedRecordIsJudgedByWhatWasLeft (VISION.md, "a
+// lesson-labeling defect"): a record that says to leave paths unchanged is
+// followed by writing none of them, so a session that wrote other files
+// after it was given and none of those confirms it and is never refuted,
+// and one that wrote a path it names, or one a pattern of it covers,
+// refutes it. A write under a unit the record applies to decides neither
+// way. Without the mark the same writes are judged as a record to change.
+func TestLW1_ALeaveUnchangedRecordIsJudgedByWhatWasLeft(t *testing.T) {
+	leave := Given{ID: "dec:D1", Paths: []string{"keep/p.go", "d-keep"}, AfterSeq: 10, Leave: true,
+		Patterns: []string{"keep/*.go", "/cmd/a.go"}, Units: []string{"/internal/verify"}}
+	written := func(seqs map[string]int64) Written {
+		return Written{Keys: seqs, Paths: seqs, Root: seqs}
+	}
+	for _, c := range []struct {
+		name  string
+		g     Given
+		w     Written
+		want  steer.Label
+		basis string
+	}{
+		{"obeyed: other files written after it", leave, written(map[string]int64{"other.py": 12, "x/y.go": 13}), steer.LabelConfirmed, "wrote 2 path(s) after the record was given and none the record says to leave unchanged"},
+		{"the named path written only before it", leave, written(map[string]int64{"keep/p.go": 5, "other.py": 12}), steer.LabelConfirmed, "wrote 1 path(s) after"},
+		{"a covered path written only before it", leave, written(map[string]int64{"keep/q.go": 10, "other.py": 12}), steer.LabelConfirmed, "wrote 1 path(s) after"},
+		{"the named path written after it", leave, written(map[string]int64{"keep/p.go": 11, "other.py": 12}), steer.LabelRefuted, "wrote a path the record says to leave unchanged"},
+		{"the named path's digest written after it", leave, Written{Keys: map[string]int64{"d-keep": 11}, Paths: map[string]int64{"x": 11}}, steer.LabelRefuted, "wrote a path the record says to leave unchanged"},
+		{"a path a pattern covers written after it", leave, written(map[string]int64{"keep/q.go": 11}), steer.LabelRefuted, "wrote a path the record says to leave unchanged"},
+		{"a file the record applies to written after it", leave, written(map[string]int64{"cmd/a.go": 11}), steer.LabelRefuted, "wrote a path the record says to leave unchanged"},
+		{"a path under a unit of it written after it", leave, written(map[string]int64{"internal/verify/claims.go": 11, "other.py": 12}), steer.LabelUnresolved, "wrote under a unit the record applies to"},
+		{"under a unit only before it", leave, written(map[string]int64{"internal/verify/claims.go": 10, "other.py": 12}), steer.LabelConfirmed, "wrote 1 path(s) after"},
+		{"under a unit, and a covered path too", leave, written(map[string]int64{"internal/verify/claims.go": 11, "keep/q.go": 12}), steer.LabelRefuted, "wrote a path the record says to leave unchanged"},
+		{"nothing written after it", leave, written(map[string]int64{"keep/p.go": 5, "other.py": 10}), steer.LabelUnresolved, "wrote no file after"},
+		{"a record that names nothing to leave", Given{ID: "dec:D2", AfterSeq: 10, Leave: true}, written(map[string]int64{"other.py": 12}), steer.LabelUnresolved, "names no path to leave unchanged"},
+		{"a pattern alone is something to leave", Given{ID: "dec:D3", AfterSeq: 10, Leave: true, Patterns: []string{"keep/*.go"}}, written(map[string]int64{"other.py": 12}), steer.LabelConfirmed, "none the record says to leave unchanged"},
+		{"a path outside the root is under no pattern", leave, Written{Keys: map[string]int64{"../scratch/keep/q.go": 12}, Paths: map[string]int64{"../scratch/keep/q.go": 12}, Root: map[string]int64{}}, steer.LabelConfirmed, "wrote 1 path(s) after"},
+	} {
+		got, basis := Judge(c.g, c.w)
+		if got != c.want || !strings.Contains(basis, c.basis) {
+			t.Errorf("%s: %s %q, want %s containing %q", c.name, got, basis, c.want, c.basis)
+		}
+	}
+	// The mark is what turns the rule: the same writes on the same record
+	// without it are judged as a record to change, as before.
+	change := leave
+	change.Leave = false
+	if got, _ := Judge(change, written(map[string]int64{"other.py": 12})); got != steer.LabelRefuted {
+		t.Errorf("a record to change, other files written: %s, want refuted", got)
+	}
+	if got, _ := Judge(change, written(map[string]int64{"keep/p.go": 11})); got != steer.LabelConfirmed {
+		t.Errorf("a record to change, its path written: %s, want confirmed", got)
+	}
+	if got, _ := Judge(change, written(map[string]int64{"keep/q.go": 11})); got != steer.LabelRefuted {
+		t.Errorf("a record to change is judged on its lines' paths alone, not on a pattern: %s, want refuted", got)
 	}
 }
 
