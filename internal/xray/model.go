@@ -72,8 +72,10 @@ type Known struct {
 // that cannot be read is counted, never dropped in silence.
 func LoadSessions(files []File) (ss []Session, unread int) {
 	res := make([]Session, len(files))
-	errs := make([]error, len(files))
-	each(len(files), func(i int) { res[i], errs[i] = LoadSession(files[i]) })
+	errs := each(len(files), func(i int) (err error) {
+		res[i], err = LoadSession(files[i])
+		return err
+	})
 	for i := range res {
 		if errs[i] != nil {
 			unread++

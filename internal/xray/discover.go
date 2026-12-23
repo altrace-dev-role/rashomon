@@ -9,8 +9,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 
+	"github.com/altrace-dev-role/rashomon/internal/safe"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/trace/readers"
 )
@@ -75,24 +75,30 @@ func Discover(home, root string) ([]File, error) {
 			}
 		}
 	}
-	each(len(files), func(i int) { files[i].Root = homeOf(files[i], roots, own[i]) })
+	errs = append(errs, each(len(files), func(i int) error {
+		files[i].Root = homeOf(files[i], roots, own[i])
+		return nil
+	})...)
 	return slices.DeleteFunc(files, func(f File) bool { return f.Root == "" }), errors.Join(errs...)
 }
 
-// each runs do for 0 to n-1, a few at a time, and returns when all are done.
-func each(n int, do func(i int)) {
-	var wg sync.WaitGroup
+// each runs do for 0 to n-1, a few at a time, and returns the error of each
+// when all are done. A panic in one is its error: a session file a reader
+// falls over on costs that session and not the page.
+func each(n int, do func(i int) error) []error {
+	errs, done := make([]error, n), make([]<-chan struct{}, n)
 	slots := make(chan struct{}, min(parallel, runtime.NumCPU()))
 	for i := range n {
-		wg.Add(1)
 		slots <- struct{}{}
-		go func() {
-			defer wg.Done()
+		done[i] = safe.Go(func() {
 			defer func() { <-slots }()
-			do(i)
-		}()
+			errs[i] = do(i)
+		}, func(err error) { errs[i] = err })
 	}
-	wg.Wait()
+	for _, d := range done {
+		<-d
+	}
+	return errs
 }
 
 // homeOf is which of roots f's session belongs to, "" for none. The directory
