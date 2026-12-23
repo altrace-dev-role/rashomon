@@ -92,3 +92,5 @@ m("LW1-L a path written under the resolved root is in no repository", V,
 m("LW1-L a path outside the repository is read as one inside", V,
   "\t\tif rel, err := filepath.Rel(root, p); err == nil && filepath.IsLocal(rel) {\n",
   "\t\tif rel, err := filepath.Rel(root, p); err == nil {\n", ROOTS)
+m("LW1-L a directory with no index is read for rows", V,
+  "\tif root == \"\" {\n\t\treturn leaveRows{}, errNoIndexToLabelBy\n", "\tif false && root == \"\" {\n\t\treturn leaveRows{}, errNoIndexToLabelBy\n", NOROWS)

@@ -13,6 +13,7 @@ EACH = "TestLC2_LearnLabelClosedLabelsEachClosedSessionAndLeavesAnOpenOne"
 OURS = "TestLC2_LearnLabelClosedLabelsOnlyThisProjectsSessions"
 GRAPH = "TestLC2_LearnLabelClosedLabelsAGraphRecordOnceItsSessionIsClosed"
 LINES = "TestLC2_OfProjectKeepsTheLinesThatNameTheProject"
+UNREAD = "TestLC2_LearnLabelClosedNamesASessionItCouldNotReadAndGoesOn"
 
 # The verb.
 m("LC-2 --closed is read as a session id", N,
@@ -49,3 +50,15 @@ m("LC-2 OfProject keeps a line of another project", G,
 m("LC-2 OfProject with no project keeps the lines that name none", G,
   "\t\tif project == \"\" || jsonscan.Top(b, projectKeys(), sp[:]) != nil || spanText(b, sp[0]) != project {\n",
   "\t\tif jsonscan.Top(b, projectKeys(), sp[:]) != nil || spanText(b, sp[0]) != project {\n", LINES)
+m("LC-2 OfProject reads the project of no line", G,
+  "jsonscan.Top(b, projectKeys(), sp[:]) != nil || spanText(b, sp[0]) != project {",
+  "(false && jsonscan.Top(b, projectKeys(), sp[:]) != nil) || spanText(b, sp[0]) != project {", LINES)
+
+# A session the sweep could not read is named, counted, and not the end of
+# the sweep.
+m("LC-2 a steer log that did not read is passed over unnamed", C,
+  "\tlines, _, err := st.ReadSteer(name)\n\tif err != nil {\n", "\tlines, _, err := st.ReadSteer(name)\n\tif false && err != nil {\n", UNREAD)
+m("LC-2 a record that did not read is labeled", C,
+  "\trun, err := st.ReadRunDir(name)\n\tif err != nil {\n", "\trun, err := st.ReadRunDir(name)\n\tif false && err != nil {\n", UNREAD)
+m("LC-2 the sweep does not say how many sessions it could not read", C,
+  "\tif c.unread > 0 {\n", "\tif false && c.unread > 0 {\n", UNREAD)
