@@ -91,12 +91,37 @@ func screen(content []byte) error {
 	return nil
 }
 
+// screenWords is screen for a row whose words its writer knows: each is
+// checked by itself, and the error names none. A label row is checked so,
+// and not as the line it is written as. A line of JSON has no space in it,
+// so screen reads the whole row as one word, and a stamp in milliseconds
+// beside the name of the next field scores as a random run: one row of
+// learned-fact/1 in three and four of version 3 in five were refused for
+// that alone, none for a word of its own. A label row holds ids, seqs, an
+// arm and a sentence of this package's, and no word a person typed.
+func screenWords(words ...string) error {
+	for _, w := range words {
+		if secretshape.Secretish(w) {
+			return fmt.Errorf("%w: a word of the row is secret-shaped; nothing was written", slot.ErrSecretShaped)
+		}
+	}
+	return nil
+}
+
 // AppendRow appends one line to a file of a project's learning state that
 // grows by rows (episodes.ndjson, labels.ndjson), the one way later writers of
 // those files write them. The row is one line of text, checked for the shape
 // of a secret before it is written, and refused with ErrOverCap where the file
 // would pass its cap. The file and its folder are made 0600 and 0700.
 func AppendRow(root, project, name string, row []byte) error {
+	return appendRow(root, project, name, row, screen)
+}
+
+// appendRow is AppendRow with the row's secret check given: screen, which
+// reads the line as it is written, or the check of a writer that knows the
+// row's words and reads each one (screenWords). Every row is checked by one
+// of the two.
+func appendRow(root, project, name string, row []byte, check func([]byte) error) error {
 	if err := projectElement(project); err != nil {
 		return err
 	}
@@ -107,7 +132,7 @@ func AppendRow(root, project, name string, row []byte) error {
 	if len(row) == 0 || strings.ContainsAny(string(row), "\r\n") {
 		return fmt.Errorf("learn: a row is one line of text, not %d bytes with a line break or none", len(row))
 	}
-	if err := screen(row); err != nil {
+	if err := check(row); err != nil {
 		return err
 	}
 	dir := filepath.Join(root, DirLearn, project)
