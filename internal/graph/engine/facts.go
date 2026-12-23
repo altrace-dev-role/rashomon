@@ -105,9 +105,9 @@ func tableFact(g Reader, rev graph.Rev, l Line, byID map[graph.ID]Candidate) slo
 	f := slot.TableFact{Table: slot.Ident(strings.TrimPrefix(string(l.Key), "tbl:"))}
 	for _, e := range g.In(l.Key, rev, graph.Writes, graph.Reads) {
 		if e.Pred == graph.Writes {
-			f.Writers = appendIdent(f.Writers, qualified(e.Src))
+			f.Writers = appendIdent(f.Writers, user(e.Src))
 		} else {
-			f.Readers = appendIdent(f.Readers, qualified(e.Src))
+			f.Readers = appendIdent(f.Readers, user(e.Src))
 		}
 	}
 	for _, m := range l.Members {
@@ -192,6 +192,24 @@ func appendKnowledge(ids []slot.KnowledgeID, add []graph.ID) []slot.KnowledgeID 
 		}
 	}
 	return ids
+}
+
+// user is how a table line names the code at id: its own name, and for
+// another repository's code (index.ForeignKind) that name in that
+// repository, whose name is its id less the host, the last two segments of
+// it. A repository with no origin has a digest for an id and no name, so its
+// code keeps the global id, which the slot counts and does not print.
+func user(id graph.ID) string {
+	rid, local, ok := graph.SplitGlobal(id)
+	if !ok {
+		return qualified(id)
+	}
+	_, repo, _ := strings.Cut(rid, "/")
+	if repo == "" {
+		return string(id)
+	}
+	parts := strings.Split(repo, "/")
+	return string(slot.Elsewhere(strings.Join(parts[max(0, len(parts)-2):], "/"), qualified(local)))
 }
 
 // qualified is a symbol's dotted name, a file's path, a table's name.
