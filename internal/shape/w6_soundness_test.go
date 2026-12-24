@@ -26,6 +26,7 @@ func TestW6_PerlAndSedScriptMayWriteAfterRun(t *testing.T) {
 		{"go test ./... && perl -V:osname", false},
 		{"go test ./... && sed 's/x/y/w out.go' in.go", true},
 		{"go test ./... && sed -n '1,5p' in.go", false},
+		{"go test ./... && cp bad.go main.go || go test ./...", false},
 	}
 	for _, tc := range cases {
 		s := deriveBash(tc.cmd)
@@ -33,6 +34,18 @@ func TestW6_PerlAndSedScriptMayWriteAfterRun(t *testing.T) {
 		if got != tc.unread {
 			t.Errorf("%q: AfterRun=%+v (unread=%v), want unread=%v", tc.cmd, s.AfterRun, got, tc.unread)
 		}
+	}
+	// Repeated runner with intervening write still records AfterRun.
+	if s := deriveBash("go test ./... && cp bad.go main.go || go test ./..."); s.AfterRun == nil || s.AfterRun.Paths < 1 {
+		t.Errorf("intervening write in repeated runner: AfterRun=%+v, want Paths>=1", s.AfterRun)
+	}
+	// Repeated runner whose second stage itself writes (redirect) still records AfterRun.
+	if s := deriveBash("go test ./... && go test ./... > out.txt"); s.AfterRun == nil || s.AfterRun.Paths < 1 {
+		t.Errorf("redirect on repeated runner: AfterRun=%+v, want Paths>=1", s.AfterRun)
+	}
+	// Control: edit before two quiet repeated pytest runs has nil AfterRun.
+	if s := deriveBash("sed -i s/a/b/ app/core.py; pytest -q tests 2>&1 | tail -3; pytest tests 2>&1 | tail -3"); s.AfterRun != nil {
+		t.Errorf("edit before two quiet pytest runs: AfterRun=%+v, want nil", s.AfterRun)
 	}
 }
 

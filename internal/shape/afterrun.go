@@ -42,11 +42,12 @@ type AfterRun struct {
 
 // afterRun reads p's line past runner group g's first start when the group
 // appears more than once (so a skipped retry cannot hide an earlier post-run
-// write), otherwise past its last start; nil where no stage runs after that
-// runner's pipeline.
+// write), skipping later occurrences of the same runner group when they carry
+// no write words; otherwise past its last start; nil where no stage runs after
+// that runner's pipeline.
 func (p *lineParser) afterRun(g int) *AfterRun {
 	if len(p.runners[g].starts) > 1 {
-		return p.afterRunFrom(p.runners[g].starts[0])
+		return p.afterRunPast(pipelineEnd(p.toks, p.runners[g].starts[0]), p.runners[g].starts[1:])
 	}
 	return p.afterRunFrom(p.runners[g].last)
 }
@@ -139,7 +140,7 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	}
 	from = pastClosers(toks, from)
 	p := &lineParser{toks: toks, depth: depth, reading: reading}
-	after := p.afterRunPast(from)
+	after := p.afterRunPast(from, nil)
 	if from < len(toks) && !quietTail(reading, toks[from:], py) {
 		after = joinAfter(after, &AfterRun{Unread: true})
 	}
@@ -338,7 +339,7 @@ func joinAfter(inner, outer *AfterRun) *AfterRun {
 // afterRunFrom reads p's line past the pipeline of the stage that holds
 // token start; nil where no stage runs after it.
 func (p *lineParser) afterRunFrom(start int) *AfterRun {
-	return p.afterRunPast(pipelineEnd(p.toks, start))
+	return p.afterRunPast(pipelineEnd(p.toks, start), nil)
 }
 
 // pipelineEnd is the index the first stage past the pipeline of the stage
@@ -357,8 +358,11 @@ func pipelineEnd(toks []token, start int) int {
 
 // afterRunPast reads p's line from the stage that starts at token end on,
 // with the line's target walk at p's depth; nil where none of those stages
-// runs anything.
-func (p *lineParser) afterRunPast(end int) *AfterRun {
+// runs anything. ownStarts holds later stage indices that belong to the same
+// runner group as the first run (afterRun): a later quiet repeat of that
+// runner itself is not a post-run write, while any intervening stage or any
+// stage with write words is still read.
+func (p *lineParser) afterRunPast(end int, ownStarts []int) *AfterRun {
 	toks := p.toks
 	if end >= len(toks) {
 		return nil
@@ -377,6 +381,10 @@ func (p *lineParser) afterRunPast(end int) *AfterRun {
 			if w != nil {
 				w.stage(s, e)
 			}
+			s = next
+			continue
+		}
+		if slices.Contains(ownStarts, s) && !stageMayWrite(toks, s, e) {
 			s = next
 			continue
 		}
