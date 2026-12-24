@@ -349,11 +349,15 @@ func (w *blastWalk) fanOut(id graph.ID) figure.Figure {
 	if !ok {
 		return w.figure(proven, len(calls), []need{{symbolLang(id), graph.Calls}}, false, false)
 	}
-	why := f.missing(graph.Calls)
-	if why != "" {
+	causes := f.boundaries(graph.Calls)
+	if why := f.missing(graph.Calls); why != "" {
+		causes = append(causes, why)
+	}
+	for _, why := range causes {
 		w.note(graph.Calls, Gap{Why: why, Files: 1, Named: []string{f.path}})
 	}
-	return w.withPossible(figureOf(proven, len(calls), why != "", why != "" || !f.proves, false), []need{{symbolLang(id), graph.Calls}})
+	blind := len(causes) > 0
+	return w.withPossible(figureOf(proven, len(calls), blind, blind || !f.proves, false), []need{{symbolLang(id), graph.Calls}})
 }
 
 // figure is the figure of two counts that rest on needs. unproven is set

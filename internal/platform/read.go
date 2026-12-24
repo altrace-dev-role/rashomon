@@ -35,7 +35,9 @@ const maxDirEntries = 4096
 // no such package; each such family also says whether its directory holds
 // a test file. Ahead of those three, a package with a written file that no
 // build configuration of the log compiles is FactsUntracked, held by the log
-// or not, and names those files (buildcfg.go, PF-PL12). A log that cannot be
+// or not, and names those files (buildcfg.go, PF-PL12); after it, one whose
+// own code calls through package reflect, or that holds a file importing "C",
+// is FactsBoundary, held or not (boundary.go, PF-PL11). A log that cannot be
 // read whole, or is no regular file, is LogUnreadable, and one held past the crash guard (or RunView.Deadline)
 // LogTimedOut, each with no family: never a partial answer. A path that is
 // no .go file, or in no package, names none, and so does every path when
@@ -72,6 +74,7 @@ func Read(run RunView) verify.PlatformRead {
 	hashes := map[string]string{}
 	var dg *digests
 	var cfgs []buildConfig
+	seen := &configCounts{}
 	if run.LogPath != "" {
 		var paths []string
 		for _, pkg := range pkgs {
@@ -87,7 +90,6 @@ func Read(run RunView) verify.PlatformRead {
 		// checked against the one walk file read, so a sync that renames
 		// either between the reads makes the pair read unknown.
 		vouched, verr := readVouch(run.Root)
-		seen := &configCounts{}
 		fams, err := impactVouched(ctx, run.Root, run.LogPath, paths, MaxLogBytes, vouched.log, seen)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -120,10 +122,13 @@ func Read(run RunView) verify.PlatformRead {
 		if out.Log == verify.LogRead {
 			f.Tests = hasTests(run.Root, l.dir)
 			f.UntrackedFiles = untracked(run.Root, written[pkg], cfgs)
+			f.Boundary, f.BoundaryFiles = packageBoundary(run.Root, l.dir, seen.within(pkg))
 			h, held := hashes[pkg]
 			switch {
 			case len(f.UntrackedFiles) > 0:
 				f.Facts = verify.FactsUntracked
+			case f.Boundary != "":
+				f.Facts = verify.FactsBoundary
 			case !held:
 				f.Facts = verify.FactsNew
 			case fresh(run.Root, dg, pkg, written[pkg], &hashed):

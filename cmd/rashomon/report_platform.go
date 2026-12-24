@@ -22,7 +22,7 @@ import (
 // reads: the log, its digests, the go.mod files from each written file's
 // directory up to the root, every file the digests list for a written
 // package, the written Go files, and each written package's directory
-// listing (for a test file). It writes nothing: pgraph is a command of its
+// listing (for a test file) and the Go files in it (for an import of "C"). It writes nothing: pgraph is a command of its
 // own that a person runs, and this binary starts no process (H-17).
 func platformRead(root string, written []string) verify.PlatformRead {
 	return platformReadWithin(root, written, 0)
@@ -44,17 +44,28 @@ func stopPlatformRead(root string, written []string) verify.PlatformRead {
 const promptPlatformGuard = 2 * time.Second
 
 // promptSymbols is intent's Project.Symbols for a prompt resolved against
-// root (PW1b-ON-230 step 3): platform.Symbols of the pair the walk file
-// vouches for under root, under promptPlatformGuard. What it reads, a person
-// running pgraph reads: the walk file, the log, the digests, and every file
-// the digests list for the packages its answer rests on. It writes nothing.
+// root (PW1b-ON-230 step 3): platform.Figures of the pair the walk file
+// vouches for under root, under promptPlatformGuard and the zero Bound, which
+// walks no reach and so holds the named symbols' records alone. What it
+// reads, a person running pgraph reads: the walk file, the log, the digests,
+// the links file where there is one, every file the digests list for the
+// packages its answer rests on, and the Go files beside them for an import of
+// "C". It writes nothing.
+//
+// Callers is the PROVEN count and FanIn both. A symbol whose proven count is
+// not known is left out, since the note would print its 0 as a count: one
+// that rests on a package edited since the sync, and one no proven call
+// reaches where a call the log cannot follow may (PF-PL11).
 func promptSymbols(root string) func(names []string) []intent.Symbol {
 	return func(names []string) []intent.Symbol {
 		ctx, cancel := context.WithTimeout(context.Background(), promptPlatformGuard)
 		defer cancel()
 		var out []intent.Symbol
-		for _, s := range platform.Symbols(ctx, root, names) {
-			out = append(out, intent.Symbol{Name: s.Name, Dir: s.Dir, Callers: s.Callers, Packages: s.CallerPackages})
+		for _, s := range platform.Figures(ctx, root, names, platform.Bound{}) {
+			if !s.FanIn.ProvenKnown {
+				continue
+			}
+			out = append(out, intent.Symbol{Name: s.Name, Dir: s.Dir, Callers: s.FanIn.Proven, Packages: s.CallerPackages, FanIn: s.FanIn})
 		}
 		return out
 	}
@@ -70,9 +81,10 @@ func platformReadWithin(root string, written []string, guard time.Duration) veri
 
 // platformWarning is the ledger's warning under platformHeader for each
 // package with a written file no tracked build configuration compiles
-// (PF-PL12), every one of them, in the Stop's own words; "" for none.
+// (PF-PL12), and for each with a call the log cannot follow (PF-PL11), every
+// one of them, in the Stop's own words; "" for none.
 func platformWarning(read verify.PlatformRead) string {
-	return recap.UntrackedLines(read, "", 0)
+	return recap.UntrackedLines(read, "", 0) + recap.BoundaryLines(read, "", 0)
 }
 
 // platformHeader is the ledger's line on the pgraph log, true to what the

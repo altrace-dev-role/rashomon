@@ -357,6 +357,8 @@ func gapWords(g engine.Gap) string {
 		engine.Edited:  "edited since the index",
 		engine.Unread:  "of a kind whose reader reads no such use",
 		engine.Apart:   "of the workspace, whose index was not read",
+		engine.Reflect: "with a call through reflection, which no reader follows",
+		engine.Cgo:     "of a package with a file that imports C, which was not read",
 	}[g.Why]
 	n := counted(g.Files, "file")
 	if g.Why == engine.Apart {

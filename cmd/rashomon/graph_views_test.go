@@ -165,6 +165,8 @@ func TestGraphImpact_FiguresInWords(t *testing.T) {
 		"0 files of a kind whose reader reads no such use (calls)":                        {Pred: graph.Calls, Why: engine.Unread},
 		"1 repository of the workspace, whose index was not read (calls): ../b":           {Pred: graph.Calls, Why: engine.Apart, Files: 1, Named: []string{"../b"}},
 		"2 repositories of the workspace, whose index was not read (calls): ../b, 1 more": {Pred: graph.Calls, Why: engine.Apart, Files: 2, Named: []string{"../b"}},
+		"1 file with a call through reflection, which no reader follows (calls): a.x":     {Pred: graph.Calls, Why: engine.Reflect, Files: 1, Named: []string{"a.x"}},
+		"1 file of a package with a file that imports C, which was not read (calls): a.x": {Pred: graph.Calls, Why: engine.Cgo, Files: 1, Named: []string{"a.x"}},
 	} {
 		if got := gapWords(g); got != want {
 			t.Errorf("gapWords(%+v) = %q, want %q", g, got, want)

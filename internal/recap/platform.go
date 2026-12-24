@@ -16,8 +16,8 @@ const maxPlatformLines = 2
 // owes a go test (PW1b-ON-230 step 2, WED-SLICE row 2): open, no go test
 // after the edit, or unmet, a red one that named the package alone. A met
 // or unknown row prints nothing: unknown is the ledger's to explain, but for
-// a package with a file in no tracked build, which UntrackedLines warns of
-// after these. At most maxPlatformLines, then one line counting the rest. The rows pair with
+// a package with a file in no tracked build, or with a call boundary, which
+// UntrackedLines and BoundaryLines warn of after these. At most maxPlatformLines, then one line counting the rest. The rows pair with
 // v.Platform.Families in order (StopView.Platform); the unreadable log's
 // row and the cap's row have no family and print nothing. It is the
 // systemMessage, the person's channel: no line here reaches the model; the
@@ -31,7 +31,7 @@ func platformLines(v verify.StopView, fromPlugin bool) string {
 		}
 		lines = append(lines, platformLine(o.f, what))
 	}
-	warning := UntrackedLines(v.Platform, continuation(), maxPlatformLines)
+	warning := UntrackedLines(v.Platform, continuation(), maxPlatformLines) + BoundaryLines(v.Platform, continuation(), maxPlatformLines)
 	if len(lines) == 0 {
 		return warning
 	}
@@ -119,6 +119,53 @@ func trackedLine(configs []string, margin string) string {
 		all = all[:room-3] + "..."
 	}
 	return lead + "\n" + margin + "    " + all + "\n"
+}
+
+// BoundaryLines is the warning for read's packages with a call the platform
+// graph cannot follow (PF-PL11), each line led by margin and at most
+// lineColumns wide: a line for each such package, for at most most of them (0
+// for all) and then one counting the rest, and last that their obligations
+// read unknown. "" where there is no such package. The Stop's lines and the
+// ledger verb both print it, as they do UntrackedLines.
+func BoundaryLines(read verify.PlatformRead, margin string, most int) string {
+	var b strings.Builder
+	n := 0
+	for _, f := range read.Families {
+		if f.Facts != verify.FactsBoundary {
+			continue
+		}
+		if n++; most == 0 || n <= most {
+			b.WriteString(boundaryLine(f, margin))
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	if most > 0 && n > most {
+		b.WriteString(margin + "platform: warning: and " + strconv.Itoa(n-most) + " more with calls not followed\n")
+	}
+	return b.String() + margin + "  obligations read unknown past a call boundary\n"
+}
+
+// boundaryLine names f's folder, the project's root as "the root package",
+// and why its calls are not followed. Its name wraps and is cut as
+// untrackedLine's is, and one folderWhy refuses is not printed.
+func boundaryLine(f verify.PlatformFamily, margin string) string {
+	name, why := f.Dir, " calls through "+strings.ReplaceAll(f.Boundary, ",", " and ")
+	switch {
+	case name == "." || name == "":
+		name = "the root package"
+	case folderWhy(name) != "":
+		name = "a package whose name is left out"
+	}
+	one := margin + "platform: warning: " + name + why
+	if columns(one) <= lineColumns {
+		return one + "\n"
+	}
+	if room := lineColumns - columns(margin+"  "); len(name) > room {
+		name = "..." + name[len(name)-room+3:]
+	}
+	return margin + "platform: warning:" + why + ":\n" + margin + "  " + name + "\n"
 }
 
 // PlatformLines is platformLines for a caller outside this package:

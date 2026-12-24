@@ -16,12 +16,16 @@ type Cause string
 // The causes: the reader of the file refused it, or read it as it was
 // before it changed; the file was edited and its uses not read again; its
 // reader reads no such use; the repository is another of the workspace, and
-// its index was not read.
+// its index was not read. The last two are call boundaries (PF-PL11): the file
+// was read, and calls through package reflect, or stands for a package with a
+// file that imports "C", so a call made there may be in no record.
 const (
 	Refused Cause = "refused"
 	Edited  Cause = "edited"
 	Unread  Cause = "unread"
 	Apart   Cause = "apart"
+	Reflect Cause = "reflect"
+	Cgo     Cause = "cgo"
 )
 
 // Gap is the files, or for Apart the repositories, that can hold a use of
@@ -51,14 +55,32 @@ type coverage struct {
 	ends map[string]map[string]bool
 }
 
-// coveredFile is one file and what its extractor reads of it.
+// coveredFile is one file and what its extractor reads of it. boundary is its
+// node's attribute of that name, "" for none.
 type coveredFile struct {
-	path    string
-	carried graph.Carried
-	whole   graph.Carried
-	proves  bool
-	edited  bool
-	refused bool
+	path     string
+	carried  graph.Carried
+	whole    graph.Carried
+	proves   bool
+	edited   bool
+	refused  bool
+	boundary string
+}
+
+// boundaries is why a use of pred may be past the file though it was read:
+// each call boundary it has, for calls alone, since reflect and cgo hide no
+// other use, and none for a kind this package does not name.
+func (f coveredFile) boundaries(pred graph.Pred) []Cause {
+	if pred != graph.Calls || f.boundary == "" {
+		return nil
+	}
+	var out []Cause
+	for _, kind := range strings.Split(f.boundary, ",") {
+		if why := Cause(kind); why == Reflect || why == Cgo {
+			out = append(out, why)
+		}
+	}
+	return out
 }
 
 // missing is why the file was not read for pred, "" where it was. A file
@@ -106,7 +128,7 @@ func coverOf(g *graph.Store, h graph.Header, rev graph.Rev, uses []lang.Uses) co
 		if !ok {
 			u = stated[useKey{n.Prov.Extractor, ""}]
 		}
-		f := coveredFile{path: p, carried: u.Carried, whole: u.Whole, proves: u.Proves, refused: refused[p]}
+		f := coveredFile{path: p, carried: u.Carried, whole: u.Whole, proves: u.Proves, refused: refused[p], boundary: n.Attrs["boundary"]}
 		if n.Rev.Kind == graph.RevKindOverlay {
 			f.carried, f.edited, f.refused = u.Edited, true, false
 		}
@@ -152,6 +174,9 @@ func (c coverage) gaps(n need) ([]Gap, bool) {
 		if why := f.missing(n.pred); why != "" {
 			missing[why] = append(missing[why], f.path)
 		}
+		for _, why := range f.boundaries(n.pred) {
+			missing[why] = append(missing[why], f.path)
+		}
 	}
 	if n.lang == "" {
 		unnamed[Apart] = c.h.LeftOut - len(c.h.LeftOutDirs)
@@ -162,7 +187,7 @@ func (c coverage) gaps(n need) ([]Gap, bool) {
 		}
 	}
 	var out []Gap
-	for _, why := range []Cause{Refused, Edited, Unread, Apart} {
+	for _, why := range []Cause{Refused, Edited, Unread, Apart, Reflect, Cgo} {
 		named := missing[why]
 		if len(named)+max(unnamed[why], 0) == 0 {
 			continue

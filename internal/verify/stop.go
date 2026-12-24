@@ -341,13 +341,7 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	groups := conflictGroups(in.Conflicts)
 	v.Obligations = ledgerOf(snap, &c, v.Expected, groups...)
 	v.Conflicts = unmetConflictRows(groups)
-	if written := platformPaths(in.Platform, snap.ProjectRoot, c.writes, pt.Seq); len(written) > 0 {
-		v.Platform = in.Platform(snap.ProjectRoot, written)
-		v.Obligations = append(v.Obligations, platformObligations(snap, &c, run, in.Key, v.Platform)...)
-	}
-	if written := pyPlatformPaths(in.PyPlatform, snap.ProjectRoot, c.writes, pt.Seq); len(written) > 0 {
-		pyPlatform(&v, snap, &c, run, in.Key, in.PyPlatform(snap.ProjectRoot, written))
-	}
+	evaluateStopPlatform(&v, snap, &c, run, in, pt.Seq)
 	v.Obligations = append(v.Obligations, producedObligations(pointScope(snap), &snap, in.Produced)...)
 	turnRows, cut := turnObligations(snap, &c, run, in.PromptID, in.Root, in.UnitOf)
 	v.Obligations, v.UnitRowsCut = append(v.Obligations, turnRows...), cut

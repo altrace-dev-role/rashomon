@@ -1,0 +1,168 @@
+package platform
+
+import (
+	"bytes"
+	"go/parser"
+	"go/token"
+	"maps"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
+)
+
+// The call boundaries (PF-PL11): the two places past which the log cannot
+// follow a call, so a count of none there is unknown and never a zero.
+//
+//   - reflect: a call package reflect makes, or finds by name. The log holds
+//     the call into reflect and not the function that runs.
+//   - cgo: a file that imports "C". Every sync has cgo off, so nothing such a
+//     file declares or calls is in the log.
+//
+// Both are lower bounds, as pgraph's own are (pgraph/boundary.go): a reflect
+// method taken as a value and called later is no calls fact, and a file over
+// maxSourceBytes, or one that cannot be read, is passed.
+
+// The boundary kinds, pgraph's words for them.
+const (
+	BoundaryReflect = "reflect"
+	BoundaryCgo     = "cgo"
+)
+
+// IsReflectCallTarget reports whether id, a pgraph id, names a function of
+// package reflect that calls, makes or finds a function the caller's source
+// does not name: pgraph's own seven (pgraph/boundary.go), which this module
+// never imports. Reading a type or a field calls nothing and is none.
+func IsReflectCallTarget(id string) bool { return isReflectTargetBytes([]byte(id)) }
+
+// isReflectTargetBytes is IsReflectCallTarget on a record's object in place.
+// The conversion a switch compares allocates nothing.
+func isReflectTargetBytes(object []byte) bool {
+	switch string(object) {
+	case "method:reflect.Value.Call", "method:reflect.Value.CallSlice",
+		"method:reflect.Value.MethodByName", "method:reflect.Value.Method",
+		"method:reflect.Type.MethodByName", "method:reflect.Type.Method",
+		"func:reflect.MakeFunc":
+		return true
+	}
+	return false
+}
+
+// noteBoundary counts one record where it is a call into reflect, by the
+// symbol that makes it. The map is nil until the first, so a log with none
+// costs a decode nothing. A model-proposed call is no evidence, as in every
+// other count. A nil receiver counts none.
+func (c *configCounts) noteBoundary(subject, pred, object, tier []byte, assert bool) {
+	if c == nil || string(pred) != predCalls || !isReflectTargetBytes(object) || string(tier) == tierProposed {
+		return
+	}
+	if c.reflectLive == nil {
+		c.reflectLive = map[string]int{}
+	}
+	if assert {
+		c.reflectLive[string(subject)]++
+	} else {
+		c.reflectLive[string(subject)]--
+	}
+}
+
+// reflectSubjects is the symbols with a live call into reflect, sorted.
+func (c *configCounts) reflectSubjects() []string {
+	if c == nil {
+		return nil
+	}
+	var out []string
+	for _, subject := range slices.Sorted(maps.Keys(c.reflectLive)) {
+		if c.reflectLive[subject] > 0 {
+			out = append(out, subject)
+		}
+	}
+	return out
+}
+
+// hasReflect reports a live call into reflect anywhere in the log.
+func (c *configCounts) hasReflect() bool { return len(c.reflectSubjects()) > 0 }
+
+// within is c's reflect calls that pkg's own code makes. A path that is
+// another's prefix up to a dot (gopkg.in/yaml, gopkg.in/yaml.v3) takes the
+// other's too, which reads one more package unknown and never one fewer.
+func (c *configCounts) within(pkg string) *configCounts {
+	out := &configCounts{}
+	for _, subject := range c.reflectSubjects() {
+		_, rest, _ := strings.Cut(subject, ":")
+		if rest != pkg && !strings.HasPrefix(rest, pkg+".") {
+			continue
+		}
+		if out.reflectLive == nil {
+			out.reflectLive = map[string]int{}
+		}
+		out.reflectLive[subject] = c.reflectLive[subject]
+	}
+	return out
+}
+
+// hasCgoImport reports whether the Go file at rel under root imports "C". A
+// file that does not parse past its imports is judged by those it has, and
+// one that does not hold the quoted name is not parsed.
+func hasCgoImport(root, rel string) bool {
+	b, err := regfile.ReadCapped(filepath.Join(root, filepath.FromSlash(rel)), maxSourceBytes)
+	if err != nil || !bytes.Contains(b, []byte(`"C"`)) && !bytes.Contains(b, []byte("`C`")) {
+		return false
+	}
+	file, _ := parser.ParseFile(token.NewFileSet(), path.Base(rel), b, parser.ImportsOnly|parser.SkipObjectResolution)
+	if file == nil {
+		return false
+	}
+	for _, im := range file.Imports {
+		if im.Path.Value == `"C"` || im.Path.Value == "`C`" {
+			return true
+		}
+	}
+	return false
+}
+
+// dirHasCgo is the Go files of the directory dir under root that import "C",
+// relative to root and sorted, among its first maxDirEntries entries. A
+// _test.go file, and one the go tool puts in no build by its name, is passed.
+func dirHasCgo(root, dir string) []string {
+	d, err := regfile.OpenDir(filepath.Join(root, filepath.FromSlash(dir)))
+	if err != nil {
+		return nil
+	}
+	defer d.Close()
+	es, _ := d.ReadDir(maxDirEntries)
+	var out []string
+	for _, e := range es {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name[0] == '_' || name[0] == '.' {
+			continue
+		}
+		if rel := path.Join(dir, name); hasCgoImport(root, rel) {
+			out = append(out, rel)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// CgoFiles is dirHasCgo for the producer of the repository graph, which marks
+// the same boundary on its own records (internal/graph/lang/gopg).
+func CgoFiles(root, dir string) []string { return dirHasCgo(root, dir) }
+
+// packageBoundary is the kinds of boundary the package in dir has, joined by
+// a comma and "" for none, and the files that make the cgo one; a fact names
+// no file, so the reflect one has none. seen is whose reflect calls count:
+// the whole log's for a figure of a symbol, since a reflect call anywhere can
+// run it, and the package's own (within) for the row the package owes.
+func packageBoundary(root, dir string, seen *configCounts) (kind string, files []string) {
+	var kinds []string
+	if seen.hasReflect() {
+		kinds = append(kinds, BoundaryReflect)
+	}
+	if files = dirHasCgo(root, dir); len(files) > 0 {
+		kinds = append(kinds, BoundaryCgo)
+	}
+	return strings.Join(kinds, ","), files
+}

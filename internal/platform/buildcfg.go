@@ -19,7 +19,7 @@ import (
 //
 // The rules are the go tool's (go/build: matchFile, goodOSArchFile, matchTag).
 // Two are not read. A file that imports "C" is out of every build with cgo
-// off, and is not reported here. A go1.N release tag reads satisfied, since
+// off, and is not reported here but as a call boundary (boundary.go). A go1.N release tag reads satisfied, since
 // the log does not record the toolchain it was made with.
 
 // maxHeaderBytes bounds what is read of one written file for its constraint
@@ -29,10 +29,13 @@ const maxHeaderBytes = 64 << 10
 // configCounts counts the live facts of each build configuration a log
 // names, whatever package they are of. A fact is asserted only while it is
 // not live and retracted only while it is (pgraph/log.go Log), so a count is
-// above zero exactly where the configuration has a live fact.
+// above zero exactly where the configuration has a live fact. reflectLive
+// counts the live calls into package reflect by the symbol that makes them,
+// nil until there is one (boundary.go).
 type configCounts struct {
-	byName map[string]*configCount
-	last   *configCount
+	byName      map[string]*configCount
+	last        *configCount
+	reflectLive map[string]int
 }
 
 type configCount struct {

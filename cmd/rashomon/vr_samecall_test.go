@@ -48,11 +48,13 @@ func (x *vrFx) sameCall(session, command, rel, body, stdout, fail string) {
 	x.run(session, vrCall{tool: "Bash", input: lwBash(command), stdout: stdout, fail: fail, effect: x.appends(rel, body)})
 }
 
-// vrFolderRows is every platform_impact row of the ledger, in any state.
+// vrFolderRows is every folder platform_impact row of the ledger, in any state,
+// excluding the session's unnamed-write row (PlatformUnnamed).
 func vrFolderRows(v verify.StopView) []verify.Obligation {
+	unnamed := verify.ObligationID(verify.ScopeSession, verify.PlatformImpact, verify.PlatformUnnamed)
 	var out []verify.Obligation
 	for _, o := range v.Obligations {
-		if o.Kind == verify.PlatformImpact {
+		if o.Kind == verify.PlatformImpact && o.ID != unnamed {
 			out = append(out, o)
 		}
 	}
