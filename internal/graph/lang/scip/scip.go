@@ -75,7 +75,8 @@ func (r Resolver) Producer() string {
 func (r Resolver) Uses() []lang.Uses {
 	out := r.Resolver.Uses()
 	bound := graph.Carried{graph.Calls, graph.MayCall, graph.References}
-	return append(out, lang.Uses{Extractor: provExtractor, Lang: out[0].Lang, Carried: append(bound, out[0].Carried...), Whole: graph.Carried{graph.MayCall}, Proves: true})
+	return append(out, lang.Uses{Extractor: provExtractor, Lang: out[0].Lang, Suffixes: slices.Clone(out[0].Suffixes),
+		Carried: append(bound, out[0].Carried...), Whole: graph.Carried{graph.MayCall}, Proves: true})
 }
 
 // Extract is treesit's records of files, each one an index confirms made

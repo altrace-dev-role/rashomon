@@ -85,15 +85,25 @@ func TestImpact_OverWhatTheWiredReadersWrite(t *testing.T) {
 
 // TestImpact_EveryReaderStatesItsUses: each extractor a wired reader writes
 // a file's node under at the index is one the registry states the uses of,
-// or every count of its language would read unknown and none would say why.
+// or every count of its language would read unknown and none would say why;
+// and each statement names its language and the endings its resolver claims.
 func TestImpact_EveryReaderStatesItsUses(t *testing.T) {
 	r, err := Build(shapes(t), "c1", Config{Units: []Unit{{Path: ".", Lang: gopg.Lang}, {Path: "py", ModRoot: "py", Lang: pylite.Lang}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	stated := map[string]bool{}
-	for _, u := range Wire().Uses() {
+	reg := Wire()
+	for _, u := range reg.Uses() {
 		stated[u.Extractor] = true
+		if u.Lang == "" || len(u.Suffixes) == 0 {
+			t.Errorf("%q states language %q and endings %q; want both, or a language whose every file is refused has no gap", u.Extractor, u.Lang, u.Suffixes)
+		}
+		for _, s := range u.Suffixes {
+			if by, ok := reg.For("", "x"+s); !ok || by.Lang() != u.Lang {
+				t.Errorf("%q states %q as an ending of %q, whose resolver does not claim it", u.Extractor, s, u.Lang)
+			}
+		}
 		if u.Carried.Has(graph.MayCall) && !u.Whole.Has(graph.MayCall) {
 			t.Errorf("%q writes possible calls and does not say they rest on every file", u.Extractor)
 		}

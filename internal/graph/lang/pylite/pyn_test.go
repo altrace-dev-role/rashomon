@@ -47,8 +47,9 @@ def load(key):
 // TestPYN_TheReaderWritesOnlyTheseAttributeKeys: the attribute keys the
 // reader writes, by record (a node by its kind and a sym by its symkind, an
 // edge by its predicate), through Extract and through Overlay, are exactly
-// this list: a hash, a module name, kind words, parameter names and numbers,
-// a table's name, and no other key that holds source text; of the fixture's
+// this list: a hash, a module name, the reader's own language, kind words,
+// parameter names and numbers, a table's name, and no other key that holds
+// source text; of the fixture's
 // two SQL strings, a table node holds the name alone and a reads or writes
 // edge the line alone, with no cols key. Break: add a key to any record, as
 // the reader of pylite/2 did with value on a constant, kw.NAME on a call and
@@ -93,7 +94,7 @@ func TestPYN_TheReaderWritesOnlyTheseAttributeKeys(t *testing.T) {
 		}
 	}
 	want := map[string]string{
-		"node file":       "digest,module",
+		"node file":       "digest,lang,module",
 		"node sym const":  "line,symkind",
 		"node sym func":   "arity_max,arity_min,end,line,sig,symkind",
 		"node sym method": "arity_max,arity_min,end,line,sig,symkind",

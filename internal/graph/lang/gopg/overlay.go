@@ -107,8 +107,9 @@ func (r Resolver) OverlayCarried() graph.Carried {
 // sync's and may be gone. The reader of the source (ExtractInProcess) states
 // the calls it can name, none of them proven.
 func (Resolver) Uses() []lang.Uses {
-	return []lang.Uses{{Extractor: prov.Extractor, Carried: graph.Carried{graph.Calls, graph.MayCall}, Whole: graph.Carried{graph.MayCall}, Proves: true},
-		{Extractor: srcProv.Extractor, Carried: graph.Carried{graph.Calls}}}
+	return []lang.Uses{{Extractor: prov.Extractor, Lang: Lang, Suffixes: []string{".go"},
+		Carried: graph.Carried{graph.Calls, graph.MayCall}, Whole: graph.Carried{graph.MayCall}, Proves: true},
+		{Extractor: srcProv.Extractor, Lang: Lang, Suffixes: []string{".go"}, Carried: graph.Carried{graph.Calls}}}
 }
 
 // mapsImports is whether the resolver's ImportMap can map an import.

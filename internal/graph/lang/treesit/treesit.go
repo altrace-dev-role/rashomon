@@ -193,11 +193,14 @@ func (r Resolver) OverlayCarried() graph.Carried {
 // reference, and of any other language no call, so who uses a symbol there
 // is unknown under this reader alone.
 func (r Resolver) Uses() []lang.Uses {
-	carried := contractPreds()
+	u := lang.Uses{Extractor: provExtractor, Lang: r.Of, Carried: contractPreds()}
 	if sp := specOf(r.Of); sp != nil && sp.calls != nil {
-		carried = append(carried, graph.Calls)
+		u.Carried = append(u.Carried, graph.Calls)
 	}
-	return []lang.Uses{{Extractor: provExtractor, Lang: r.Of, Carried: carried}}
+	if sp := specOf(r.Of); sp != nil {
+		u.Suffixes = slices.Clone(sp.suffixes)
+	}
+	return []lang.Uses{u}
 }
 
 // contractPreds is the predicates a contract or a table is written under.

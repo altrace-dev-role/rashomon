@@ -59,11 +59,21 @@ func (w *lexWalk) line(f *fileScan, lines []string, i, indent int, caller string
 }
 
 // statement reads the bindings and the calls of the statement at lines[i]
-// into the innermost scope open.
+// into the innermost scope open, and is the last line read. A call that spans
+// lines ends the reading of its first line, so the reading goes on after its
+// close, on the line it closes on, until no call there spans lines. The lines
+// between are the call's arguments, whose own calls are not read.
 func (w *lexWalk) statement(f *fileScan, lines []string, i int, caller string) int {
 	binds, calls := len(f.binds), len(f.calls)
 	readBinds(f, lines, i, caller, false)
-	end, _ := readCalls(f, lines, i, 0, caller)
+	end, from := i, 0
+	for {
+		next, after := readCalls(f, lines, end, from, caller)
+		if next == end {
+			break
+		}
+		end, from = next, after
+	}
 	for k := i + 1; k <= end; k++ {
 		c, _, _ := strings.Cut(lines[k], "#")
 		readInner(f, c, k, caller, false)

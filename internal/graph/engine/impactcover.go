@@ -44,9 +44,10 @@ type coverage struct {
 	h     graph.Header
 	files map[graph.ID]coveredFile
 	// ends is the endings of each language's files: a file is of a language
-	// where its ending is one of a file that says so or that declares a
-	// symbol of it. A file that declares nothing, and a refused one, which
-	// has no node, are told by their ending alone.
+	// where its ending is one the language's reader states (lang.Uses), or
+	// one of a file that says so or that declares a symbol of it. A file
+	// that declares nothing, and a refused one, which has no node, are told
+	// by their ending alone.
 	ends map[string]map[string]bool
 }
 
@@ -76,24 +77,32 @@ func (f coveredFile) missing(pred graph.Pred) Cause {
 }
 
 // coverOf is the coverage of g at rev under header h, by what uses states
-// of each file's extractor.
+// of each file's extractor. A file whose node names no language, as an older
+// reader wrote it, is of that of the first symbol it declares.
 func coverOf(g *graph.Store, h graph.Header, rev graph.Rev, uses []lang.Uses) coverage {
 	type useKey struct{ extractor, lang string }
 	stated := map[useKey]lang.Uses{}
+	c := coverage{h: h, files: map[graph.ID]coveredFile{}, ends: map[string]map[string]bool{}}
 	for _, u := range uses {
 		stated[useKey{u.Extractor, u.Lang}] = u
+		for _, s := range u.Suffixes {
+			c.of(u.Lang, "x"+s)
+		}
 	}
 	refused := map[string]bool{}
 	for _, r := range h.RefusedFiles {
 		refused[r.Path] = true
 	}
-	c := coverage{h: h, files: map[graph.ID]coveredFile{}, ends: map[string]map[string]bool{}}
 	for _, n := range g.Nodes(rev) {
 		p, ok := strings.CutPrefix(string(n.ID), "file:")
 		if !ok {
 			continue
 		}
-		u, ok := stated[useKey{n.Prov.Extractor, n.Attrs["lang"]}]
+		fileLang, declared := n.Attrs["lang"], g.Out(n.ID, rev, graph.Declares)
+		if fileLang == "" && len(declared) > 0 {
+			fileLang = symbolLang(declared[0].Dst)
+		}
+		u, ok := stated[useKey{n.Prov.Extractor, fileLang}]
 		if !ok {
 			u = stated[useKey{n.Prov.Extractor, ""}]
 		}
@@ -102,8 +111,8 @@ func coverOf(g *graph.Store, h graph.Header, rev graph.Rev, uses []lang.Uses) co
 			f.carried, f.edited, f.refused = u.Edited, true, false
 		}
 		c.files[n.ID] = f
-		c.of(n.Attrs["lang"], p)
-		for _, e := range g.Out(n.ID, rev, graph.Declares) {
+		c.of(fileLang, p)
+		for _, e := range declared {
 			c.of(symbolLang(e.Dst), p)
 		}
 	}
@@ -123,7 +132,7 @@ func (c coverage) of(name, p string) {
 
 // gaps is the files that can hold a use n names and were not read for it,
 // by cause, and whether the calls of every file that can are proven. A
-// language with no file read is a gap of none.
+// language with no file read, and none refused, is a gap of no file.
 func (c coverage) gaps(n need) ([]Gap, bool) {
 	missing := map[Cause][]string{}
 	unnamed := map[Cause]int{Refused: c.h.Refused - len(c.h.RefusedFiles)}

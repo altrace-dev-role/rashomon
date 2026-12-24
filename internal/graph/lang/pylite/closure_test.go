@@ -3,6 +3,7 @@ package pylite_test
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -270,6 +271,50 @@ func TestClosure_AHeaderIsReadPastADefaultThatSpansLines(t *testing.T) {
 		}
 		if got := callsFrom(b.recs, pyrSym("func", "outer")); len(got) != 3 {
 			t.Errorf("%s: outer calls %v; want three", b.how, got)
+		}
+	}
+}
+
+// TestClosure_ACallAfterAMultiLineCallIsRead: what stands after the close of
+// a call that spans lines is read too, on the line it closes on, each call
+// once and at its own line, and on from there where a call after it spans
+// lines itself. A call on a line between, inside the arguments, is still not
+// read. Break: read the first line's calls alone, or start again at the first
+// column of the line a call closes on.
+func TestClosure_ACallAfterAMultiLineCallIsRead(t *testing.T) {
+	const defs = "def first(x):\n    return x\n\n\ndef second(x):\n    return x\n\n\ndef third():\n    return 1\n\n\n"
+	for _, c := range []struct {
+		name, body string
+		want       []string // each call's name and its line, the def's being 0
+	}{
+		{"after an operator", "    return first(\n        1\n    ) + third()\n", []string{"first 1", "third 3"}},
+		{"after a semicolon", "    first(\n        1\n    ); third()\n", []string{"first 1", "third 3"}},
+		{"a chain over lines", "    return first(\n        1\n    ) + second(\n        2\n    ) + third()\n",
+			[]string{"first 1", "second 3", "third 5"}},
+		{"the statement after a chain", "    first(\n        1\n    ) + second(\n        2\n    )\n    third()\n",
+			[]string{"first 1", "second 3", "third 6"}},
+		{"inside the arguments", "    first(1,\n        third()\n    )\n", []string{"first 1"}},
+		{"inside the arguments that close the call", "    first(\n        third()) + second(2)\n", []string{"first 1", "second 2"}},
+	} {
+		at, err := strconv.Atoi(lineOf(t, defs+"def outer():\n", "def outer"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range pyrBoth(t, "r/lib/m.py", defs+"def outer():\n"+c.body) {
+			var got []string
+			for _, r := range b.recs {
+				if r.Edge == nil || r.Edge.Src != pyrSym("func", "outer") || r.Edge.Pred != graph.Calls {
+					continue
+				}
+				line, err := strconv.Atoi(r.Edge.Attrs["line"])
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, strings.TrimPrefix(string(r.Edge.Dst), string(pyrSym("func", "")))+" "+strconv.Itoa(line-at))
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("%s: %s: outer calls %q; want %q", b.how, c.name, got, c.want)
+			}
 		}
 	}
 }
