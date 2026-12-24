@@ -31,6 +31,13 @@
 // root reads as ".", the home directory as "~" and the Go root as $GOROOT. The
 // summary keeps the tier names PROVEN and ALGORITHMIC, the words the PRD gives
 // people for them (PF-PL4).
+//
+//	pgraph eval [-timeout d] [-labels path] <corpus>
+//
+// scores the dispatch facts of one Go module against hand-written labels
+// (corpus/labels.tsv unless -labels names another file), prints their
+// precision and recall, and writes nothing (PF-PL13, eval.go). Its figure is
+// one line, longer than 80 columns, so that it can be quoted whole.
 package main
 
 import (
@@ -65,7 +72,8 @@ func main() {
 
 const usage = "usage: pgraph sync [-timeout d] [-cha-debounce d] [-timings] <root>\n" +
 	"writes <root>/.pgraph, its graph and file digests; deleting it forgets them\n" +
-	"       pgraph sync -hook [the same flags]: the same, as a Claude Code hook\n"
+	"       pgraph sync -hook [the same flags]: the same, as a Claude Code hook\n" +
+	"       pgraph eval [-timeout d] [-labels path] <corpus>: score CHA on a corpus\n"
 
 // columns is the width every line pgraph prints is fitted to.
 const columns = 80
@@ -83,11 +91,20 @@ var errLocked = errors.New("another sync of this root is still running; nothing 
 
 // run is the command: 0 on a sync written, 1 on a sync that failed and wrote
 // nothing, 2 on a usage error. With -hook it is 0 whatever happens (hookEnd).
+// An eval's statuses are runEval's.
 func run(args []string, stdout, stderr io.Writer) (code int) {
 	if hookCall(args) {
 		defer hookEnd(&code, stderr)
 	}
-	if len(args) == 0 || args[0] != "sync" {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	switch args[0] {
+	case "sync": // the rest of this function
+	case "eval":
+		return runEval(args[1:], stdout, stderr)
+	default:
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
