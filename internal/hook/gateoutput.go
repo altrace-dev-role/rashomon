@@ -110,7 +110,7 @@ func gateOutputStated(in *hookio.Payload, failure bool, kind, program string, de
 			n += int(s.Len)
 		}
 	}
-	return readOutputStated(in.Raw, src, failure, kind, program, make([]byte, 0, min(n, gateout.MaxScanBytes)), stated)
+	return readOutputStated(in.Raw, src, failure, kind, program, make([]byte, 0, min(n, gateout.MaxScanBytes)), stated, deadline, now)
 }
 
 // delegateReadsPass reports that the output, read under a delegate's own row
@@ -142,16 +142,24 @@ func delegateReadsPass(in *hookio.Payload, failure bool, program string, deadlin
 // byte of which decodes to three, outgrows them -- an output that does not
 // decode as text.
 func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, kind, program string, buf []byte) gateout.Output {
-	out, _ := readOutputStated(raw, src, failure, kind, program, buf, false)
+	out, _ := readOutputStated(raw, src, failure, kind, program, buf, false, time.Time{}, nil)
 	return out
 }
 
 // readOutputStated is readOutput's read and, where stated is set, what the
 // lines of the text that gave its words state of their run's time
-// (gateout.ClassifyStated), read before buf is cleared, so the facts are of
-// the same bytes the words are and no byte outlives the call. The zero Stated
-// for an unread output or where stated is not set.
-func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, kind, program string, buf []byte, stated bool) (gateout.Output, gateout.Stated) {
+// (gateout.ClassifyStatedWithin), read before buf is cleared, so the facts are
+// of the same bytes the words are and no byte outlives the call. The zero
+// Stated for an unread output or where stated is not set.
+//
+// deadline and now are the capture's budget (gateOutputBudget), which the
+// scan itself is held to (gateout.ClassifyWithin): gateOutputStated asks the
+// clock before the read, and a megabyte no row matches, which a wrapper's or a
+// delegate's read takes to every row, went on for as long as it took. A
+// stream whose read the budget ended leaves the output unread, budget,
+// whatever the other said, as one that cannot be read does: a failure may
+// stand in it. A nil now holds the read to no time (readOutput).
+func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, kind, program string, buf []byte, stated bool, deadline time.Time, now func() time.Time) (gateout.Output, gateout.Stated) {
 	defer clear(buf[:cap(buf)])
 	out := gateout.Classify(kind, program, nil)
 	var facts gateout.Stated
@@ -176,9 +184,12 @@ func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, kind, prog
 		var next gateout.Output
 		var nextFacts gateout.Stated
 		if stated {
-			next, nextFacts = gateout.ClassifyStated(kind, program, text)
+			next, nextFacts = gateout.ClassifyStatedWithin(kind, program, text, deadline, now)
 		} else {
-			next = gateout.Classify(kind, program, text)
+			next = gateout.ClassifyWithin(kind, program, text, deadline, now)
+		}
+		if next.Kind == "unread" && next.Reason != nil && *next.Reason == unreadBudget {
+			return next, gateout.Stated{}
 		}
 		if i == 0 || worse(&next, &out) {
 			out, facts = next, nextFacts

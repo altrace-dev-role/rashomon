@@ -413,7 +413,7 @@ func (a *AfterRun) read(w *targetWalk, s, e int) bool {
 	}
 	toks := w.toks
 	words := stageMayWrite(toks, s, e)
-	name, ok := afterProgram(toks, s, e)
+	at, name, ok := afterProgram(toks, s, e)
 	n, complete := len(w.targets), w.complete
 	w.complete = true
 	w.stage(s, e)
@@ -430,20 +430,25 @@ func (a *AfterRun) read(w *targetWalk, s, e int) bool {
 			a.Unread = true
 		}
 	}
-	if ok && scriptMayWrite(toks, s, e, name) {
-		a.Unread = true
+	if ok {
+		// The program a launcher runs is the stage's, as the target walk reads
+		// it (targetWalk.stage): `uv run perl -e unlink` is perl's text, and
+		// read under the launcher's name it was never asked of (RT6-1b M1).
+		if at, name = unwrapped(toks, at, name, e); scriptMayWrite(toks, at, e, name) {
+			a.Unread = true
+		}
 	}
 	return true
 }
 
-// afterProgram is the program a stage past the runner runs: the first word
-// programToken names, past a leading then, do, else, elif or `!`, which are
-// the shell's and name no program.
-func afterProgram(toks []token, s, e int) (string, bool) {
+// afterProgram is the program a stage past the runner runs, its token and
+// its name: the first word programToken names, past a leading then, do,
+// else, elif or `!`, which are the shell's and name no program.
+func afterProgram(toks []token, s, e int) (int, string, bool) {
 	for s < e {
 		k, ok := programToken(toks[s:e], false)
 		if !ok {
-			return "", false
+			return 0, "", false
 		}
 		name := path.Base(toks[s+k].text)
 		switch name {
@@ -451,9 +456,9 @@ func afterProgram(toks []token, s, e int) (string, bool) {
 			s += k + 1
 			continue
 		}
-		return name, true
+		return s + k, name, true
 	}
-	return "", false
+	return 0, "", false
 }
 
 // closerOnly reports a stage of nothing but the words that close a compound
@@ -481,6 +486,14 @@ func closerOnly(toks []token, s, e int) bool {
 // (readsOrPrints), true, false or `:`, or a git subcommand that leaves the
 // work tree as it is (gitKeeps). Git's own hooks are not read: a commit's
 // pre-commit hook that rewrites a file reads as writing nothing.
+//
+// The stage is read to its end, past the subcommand: diff, log and show
+// write their output to the file --output names (`git diff --output=src/a.py`,
+// `git log -p --output src/a.py`), so that word anywhere in the stage is a
+// write, and read only up to the subcommand it was never reached (RT6-1b H3).
+// Any word that starts --out counts: whether git takes a shortened --output
+// (--outp=) was not measured, and --output-indicator-new and its kin, which
+// write nothing, read as a write with it: the over-claim.
 func keepsTree(toks []token, s, e int, name string) bool {
 	switch {
 	case readsOrPrints(name), name == "true", name == "false", name == ":":
@@ -488,25 +501,23 @@ func keepsTree(toks []token, s, e int, name string) bool {
 	case name != "git":
 		return false
 	}
-	seen := false
+	seen, kept := false, false
 	for j := s; j < e; j++ {
 		t := toks[j]
-		if t.meta {
-			continue
-		}
-		if !seen {
-			seen = path.Base(t.text) == "git"
-			continue
-		}
 		switch {
-		case strings.HasPrefix(t.text, "--output"):
+		case t.meta:
+		case !seen:
+			seen = path.Base(t.text) == "git"
+		case strings.HasPrefix(t.text, "--out"):
 			return false
-		case strings.HasPrefix(t.text, "-"):
-			continue
+		case kept, strings.HasPrefix(t.text, "-"):
+		case !onExact(t.text, gitKeeps):
+			return false
+		default:
+			kept = true
 		}
-		return onExact(t.text, gitKeeps)
 	}
-	return false
+	return kept
 }
 
 // gitKeeps are the git subcommands that write only inside .git, which the

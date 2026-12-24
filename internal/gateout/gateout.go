@@ -80,10 +80,11 @@ func Classify(kind, program string, text []byte) Output {
 // far said. A caller that checks its deadline only before the read (the
 // hook's gateOutputBudget) is not held to it by a megabyte of lines no row
 // matches, which a delegate's or a wrapper's read takes every row to twice.
-// With the deadline never reached it is Classify.
+// With the deadline never reached it is Classify, and so it is with a nil now:
+// a caller with no clock holds the scan to no time.
 func ClassifyWithin(kind, program string, text []byte, deadline time.Time, now func() time.Time) Output {
 	var out Output
-	out.GateOutput = classifyWithin(kind, program, text, nil, &out.Counts, &budget{deadline: deadline, now: now})
+	out.GateOutput = classifyWithin(kind, program, text, nil, &out.Counts, within(deadline, now))
 	return out
 }
 
@@ -91,12 +92,38 @@ func ClassifyWithin(kind, program string, text []byte, deadline time.Time, now f
 // nil where the scan has none. The clock is asked once for each budgetStride
 // bytes a scan has matched lines of (over), so that a megabyte of short lines
 // asks it a few hundred times and a megabyte in one line once for each row
-// that reads it; spent stays set from the first answer past the deadline.
+// that reads it; spent stays set from the first answer past the deadline. The
+// stride alone would never ask of an output under it, however slow its read
+// was, so each pass also asks once at its end, whatever it matched (late).
 type budget struct {
 	deadline time.Time
 	now      func() time.Time
 	read     int // bytes matched since the clock was last asked
 	spent    bool
+}
+
+// within is the budget of a scan held to deadline by now's clock, nil, which
+// is no budget, where the caller has no clock.
+func within(deadline time.Time, now func() time.Time) *budget {
+	if now == nil {
+		return nil
+	}
+	return &budget{deadline: deadline, now: now}
+}
+
+// late asks the clock, whatever has been matched since it was last asked, and
+// reports the deadline passed: the question a pass ends on. over asks only at
+// each stride, so a pass that ended inside one was never held to its time
+// (RT6-1b H1: `over(0)` past the signature pass asked nothing).
+func (b *budget) late() bool {
+	if b == nil {
+		return false
+	}
+	if !b.spent {
+		b.read = 0
+		b.spent = b.now().After(b.deadline)
+	}
+	return b.spent
 }
 
 // budgetStride is how many bytes a scan matches between two readings of the
@@ -176,13 +203,14 @@ func scan(kind, program string, row *table, text []byte, facts *Stated, counts *
 		return store.GateOutput{Kind: "unattributable"}
 	}
 	// The rows a delegated line may match, by index (signedRows), found
-	// within the scan's budget.
-	signedRows := b.signedRows
+	// within the scan's budget, as each line is then matched within it
+	// (matchDelegatedLine).
+	signedRows, matchDelegatedLine := b.signedRows, b.matchDelegatedLine
 	var counted uint64
 	if wrapper || row.delegate {
 		row = nil
 		counted = signedRows(text, kind, wrapper)
-		if b.over(0) {
+		if b.late() {
 			return unreadBudget()
 		}
 		if wrapper && counted == 0 {
@@ -237,6 +265,11 @@ func scan(kind, program string, row *table, text []byte, facts *Stated, counts *
 		case "ran":
 			ran = true
 		}
+	}
+	// The read's own end: a last line whose rows ran the budget out
+	// (matchDelegatedLine) was not read, and no pass rests on it.
+	if b.late() {
+		return unreadBudget()
 	}
 
 	// What a row with end lines held counts where its end line stands after its
@@ -388,11 +421,20 @@ func matchRow(line, rest []byte, row *table, pass []*regexp.Regexp, direct bool)
 // matchDelegatedLine is the first row of counted (signedRows) that matches
 // line, and its result; rest is the output after line (matchRow). A row's pass
 // there is its delegatedPass lines where it has them, else its pass lines.
-func matchDelegatedLine(line, rest []byte, counted uint64) (string, string) {
+// Each row's read of the line is counted against the scan's budget (b, nil
+// for none: over), as signedRows counts its own: the scan's loop counts a
+// line once, and here every counted row matches it, so a megabyte no row
+// matches cost the rows' number of times the bytes the budget had counted.
+// Past the budget the line reads as nothing, and scan, which asks the budget
+// before its next line and at its end, keeps nothing of the read.
+func (b *budget) matchDelegatedLine(line, rest []byte, counted uint64) (string, string) {
 	rows := tables()
 	for i := range rows {
 		if counted&(1<<i) == 0 {
 			continue
+		}
+		if b.over(len(line) + 1) {
+			return "", ""
 		}
 		candidate := &rows[i]
 		pass := candidate.pass
