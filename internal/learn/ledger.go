@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
@@ -359,9 +360,9 @@ func byAge(a, b Lesson) int {
 	return cmp.Or(cmp.Compare(a.SinceUnixMS, b.SinceUnixMS), strings.Compare(a.ID, b.ID))
 }
 
-// Import adds the lessons of a shared file (the lessons.json shape) at
-// proposed, whatever tier each names (PF-HD5: a shared lesson is approved
-// here or not at all). A row whose id is taken, malformed or whose text is
+// Import adds the lessons of a shared file (the lessons.json shape, or a team
+// pack that is good at now: teamPackLessons) at proposed, whatever tier each
+// names (PF-HD5: a shared lesson is approved here or not at all). A row whose id is taken, malformed or whose text is
 // empty or over store.MaxSteerTextBytes is skipped. A row whose id is
 // secret-shaped (the screens a lesson id runs when it renders: a deny-list
 // shape, a high-entropy run) refuses the whole file with slot.ErrSecretShaped
@@ -378,7 +379,11 @@ func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err err
 		return 0, 0, err
 	}
 	var in lessonsFile
-	if err := decode(b, &in); err != nil {
+	if knowledge.IsTeamPack(b) {
+		if in.Lessons, err = teamPackLessons(b, now); err != nil {
+			return 0, 0, err
+		}
+	} else if err := decode(b, &in); err != nil {
 		return 0, 0, fmt.Errorf("learn: the import file is not a lessons file: %w", err)
 	}
 	for i, ls := range in.Lessons {

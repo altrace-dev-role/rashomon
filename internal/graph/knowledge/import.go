@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -85,10 +86,10 @@ func importOne(root, src string, idx *resolver, rid string) (SourceReport, error
 			sr.Clauses++
 		}
 		r.Clause = c
-		var dropped int
-		r.AppliesTo, dropped = idx.resolve(r.Title+" "+r.Text, rid)
+		named, dropped := idx.resolve(r.Title+" "+r.Text, rid)
 		refs, missed := idx.resolveRefs(r.Evidence, rid)
-		r.AppliesTo = union(r.AppliesTo, refs)
+		// A team pack's row comes with the targets its approver saw.
+		r.AppliesTo = union(r.AppliesTo, union(named, refs))
 		sr.Resolved += len(r.AppliesTo)
 		sr.Dropped += dropped + missed
 		// The title is a lesson's failure and any row's fallback line, so it
@@ -104,10 +105,12 @@ func importOne(root, src string, idx *resolver, rid string) (SourceReport, error
 	return sr, err
 }
 
-// parse reads src by its shape: a directory is decision records; a JSON
-// object with a rows list is a truth table; a file with at least one
-// ledger row is a ledger; any other file holds decision lines (a prose
-// line that starts with a row id does not make a ledger).
+// parse reads src by its shape: a directory is decision records; a file
+// named or shaped as a team pack is one, or an error, and keeps the source
+// each of its rows names; a JSON object with a rows list is a truth table; a
+// file with at least one ledger row is a ledger; any other file holds
+// decision lines (a prose line that starts with a row id does not make a
+// ledger).
 func parse(src string) ([]Row, int, error) {
 	info, err := os.Stat(src)
 	if err != nil {
@@ -120,8 +123,12 @@ func parse(src string) ([]Row, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	sum := sha256.Sum256(b)
 	file := filepath.Base(src)
+	if file == TeamPackFile || IsTeamPack(b) {
+		rows, err := ParseTeamPack(b, time.Now())
+		return rows, 0, err
+	}
+	sum := sha256.Sum256(b)
 	rows, unparsed := ParseLedger(file, b)
 	if len(rows) == 0 {
 		if tt, ok := ParseTruthTable(file, b); ok {
