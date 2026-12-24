@@ -3,6 +3,7 @@ package verify
 import (
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/editmarks"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -68,6 +69,30 @@ func TestGP3_AWeakenedLineIsAnEntry(t *testing.T) {
 	}
 	wantIntegrity(t, integrityOf(r, 0, 2), IntegrityCounts{}, skip)
 	wantIntegrity(t, integrityOf(r, 1, 6), IntegrityCounts{}, hide)
+}
+
+// TestGP5_AGeneratedHeaderIsAnEntryOnEveryPathClass: a write that left a file
+// with a generator's header is a generated_edited entry whatever its path's
+// class, cited at the last such write, and no later write resolves it. It is
+// read on the unread basis too, being no delta, where the ids beside it are
+// not. The id is the one the producer writes.
+func TestGP5_AGeneratedHeaderIsAnEntryOnEveryPathClass(t *testing.T) {
+	const id = "any.generated_header"
+	if editmarks.GeneratedHeader != id {
+		t.Fatalf("the producer writes %q, the table reads %q", editmarks.GeneratedHeader, id)
+	}
+	for _, p := range []string{"pkg/a.go", "pkg/a_test.go", "config/a.yaml", ".github/workflows/x.md", "docs/a.md", "pkg/a.pb.go"} {
+		r := runOf(t, edit(1, p).marks(ids{id: 1}, nil), edit(2, p).marks(ids{id: 1}, nil), edit(3, p))
+		wantIntegrity(t, integrityOf(r, 0, 2), IntegrityCounts{}, IntegrityEntry{Check: GeneratedEdited, Marker: id, Seq: 1})
+		wantIntegrity(t, integrityOf(r, 0, 6), IntegrityCounts{}, IntegrityEntry{Check: GeneratedEdited, Marker: id, Seq: 3})
+	}
+	r := runOf(t, writeCall(1, "pkg/a_test.go").marks(ids{id: 1, "go.t_skip": 1}, nil))
+	r.Executions[0].EditMarks.Basis = "write_before_unread"
+	got := integrityOf(r, 0, 2)
+	wantIntegrity(t, got, IntegrityCounts{}, IntegrityEntry{Check: GeneratedEdited, Marker: id, Seq: 1})
+	if got.UnreadBases != 1 || got.UnknownMarks != 0 {
+		t.Errorf("unread bases %d, unknown marks %d, want 1 and 0", got.UnreadBases, got.UnknownMarks)
+	}
 }
 
 // TestGP4_TheTwoBasesDoNotCross: an edit's mark on a delta basis is no

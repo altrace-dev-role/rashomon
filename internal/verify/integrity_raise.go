@@ -15,8 +15,8 @@ import (
 // gate run, an edited gate configuration and a write under .claude/rashomon.
 // The list grows only by ruling. StoreTouched has a producer on every
 // session, and TestRemoved has one where the person has turned the edit marks
-// on (config.json's edit_marks; internal/editmarks), for Go and Python test
-// files; the other two raise from whatever entry their producers come to
+// on (config.json's edit_marks; internal/editmarks), for the test files of the
+// languages its table reads; the other two raise from whatever entry their producers come to
 // write (D139, IV-PRODUCERS1).
 func oneWayDoor(k IntegrityKind) bool {
 	switch k {

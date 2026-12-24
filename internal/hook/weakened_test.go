@@ -23,7 +23,7 @@ func TestWGH1_ABashLineThatWeakensAGateIsMarkedWhateverTheSwitch(t *testing.T) {
 			}
 			x := postedEdit(t, st, "PostToolUse", "Bash", weakLine(line))
 			if x.EditMarks == nil || !maps.Equal(x.EditMarks.Added, map[string]int{id: 1}) || len(x.EditMarks.Removed) != 0 ||
-				x.EditMarks.Basis != "gate_weakened" || x.EditMarks.Version != 1 || x.EditMarksWithheld != nil {
+				x.EditMarks.Basis != "gate_weakened" || x.EditMarks.Version != 2 || x.EditMarksWithheld != nil {
 				t.Errorf("switch %q, %q: marks %+v, withheld %v; want %s once on gate_weakened", v, line, x.EditMarks, x.EditMarksWithheld, id)
 			}
 		}

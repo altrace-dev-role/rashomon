@@ -62,8 +62,8 @@ func openMarksOn(t *testing.T) *store.Store {
 func TestEM_PostWritesTheEditMarksOfAnEdit(t *testing.T) {
 	x := postedEdit(t, openMarksOn(t), "PostToolUse", "Edit", skipEdit())
 	if x.EditMarks == nil || !maps.Equal(x.EditMarks.Added, map[string]int{"go.t_skip": 1}) || len(x.EditMarks.Removed) != 0 ||
-		x.EditMarks.Basis != "edit_delta" || x.EditMarks.Version != 1 || x.EditMarksWithheld != nil {
-		t.Errorf("Edit: marks %+v, withheld %v; want go.t_skip added once on edit_delta, version 1", x.EditMarks, x.EditMarksWithheld)
+		x.EditMarks.Basis != "edit_delta" || x.EditMarks.Version != 2 || x.EditMarksWithheld != nil {
+		t.Errorf("Edit: marks %+v, withheld %v; want go.t_skip added once on edit_delta, version 2", x.EditMarks, x.EditMarksWithheld)
 	}
 	x = postedEdit(t, openMarksOn(t), "PostToolUse", "MultiEdit", map[string]any{"file_path": "pkg/calc_test.go", "edits": []map[string]string{
 		{"old_string": "\tt.Errorf(\"a\")\n", "new_string": ""},
@@ -86,7 +86,9 @@ func TestEM_PostWritesNoMarksWhereThereAreNone(t *testing.T) {
 		"a failure event":   {FailureEvent, "Edit", skipEdit()},
 		"an edit with none": {"PostToolUse", "Edit", map[string]string{"file_path": "pkg/calc_test.go", "old_string": "a\n", "new_string": "b\n"}},
 		"a source file":     {"PostToolUse", "Edit", map[string]string{"file_path": "pkg/calc.go", "old_string": "a\n", "new_string": "\tt.Skip()\n"}},
-		"a Write":           {"PostToolUse", "Write", map[string]string{"file_path": "pkg/calc_test.go", "content": "\tt.Skip()\n"}},
+		"a failed Write":    {FailureEvent, "Write", map[string]string{"file_path": "pkg/calc_test.go", "content": "\tt.Skip()\n"}},
+		"a Write with none": {"PostToolUse", "Write", map[string]string{"file_path": "pkg/calc_test.go", "content": "a\n"}},
+		"a Read":            {"PostToolUse", "Read", map[string]string{"file_path": "pkg/calc_test.go"}},
 		"a Bash call":       {"PostToolUse", "Bash", map[string]string{"command": "echo t.Skip()"}},
 	} {
 		x := postedEdit(t, openMarksOn(t), c.event, c.tool, c.input)

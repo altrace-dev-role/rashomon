@@ -247,6 +247,10 @@ func (h *Handler) capture(payload *hookio.Payload) error {
 	// before the gate below withholds the paths: the bit is kept at every
 	// scope, so the trust drop reads it where the paths are not recorded.
 	decl.StoreNamed = rootNamed(p.ToolInput, h.st.Root())
+	// What the file a Write replaces counts for each edit mark, where the
+	// person turned the marks on (marksBefore; PF-PG12): counts and no text,
+	// kept at every scope as the execution's marks are.
+	decl.EditMarksBefore, decl.EditMarksBeforeWithheld = marksBefore(h.st, p.ToolName, p.CWD, declared)
 	// The record-scope gate, after every field is filled and before the
 	// caps: a content field the consent on file does not cover is left out
 	// and reads no_consent (store.GateDeclaration), never oversize. The

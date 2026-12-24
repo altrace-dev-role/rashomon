@@ -59,7 +59,13 @@ m("VER-1.8 the entry cites the first adverse write", I,
 m("VER-1.8 a skip net of zero is unresolved", I, "\t\treturn d > 0\n", "\t\treturn d >= 0\n", "TestINT3_")
 m("VER-1.8 a test count that did not move is unresolved", I, "\treturn d < 0\n}\n", "\treturn d <= 0\n}\n", "TestINT11_")
 m("VER-1.8 a suppression is adverse when it goes down", I,
-  "\tif c == markSkip || c == markSuppression {\n", "\tif c == markSkip {\n", "TestINT7_")
+  "\tif c == markSkip || c == markSuppression || c == markGenerated {\n", "\tif c == markSkip || c == markGenerated {\n", "TestINT7_")
+m("VER-1.8 a generated header is adverse when it goes down", I,
+  "\tif c == markSkip || c == markSuppression || c == markGenerated {\n", "\tif c == markSkip || c == markSuppression {\n", "TestGP5_")
+m("VER-1.8 a generated header counts on source and test paths alone", I,
+  "\tif c == markGenerated {\n\t\treturn true\n\t}\n", "\tif c == markGenerated {\n\t\treturn p == ClassSource || p == ClassTest\n\t}\n", "TestGP5_")
+m("VER-1.8 a generated header on an unread basis is dropped", I,
+  "\t\t\tif n := em.Added[generatedHeader]; n > 0 {\n", "\t\t\tif n := em.Added[generatedHeader]; false && n > 0 {\n", "TestGP5_")
 m("VER-1.8 an id in Added and Removed moves twice", I,
   "\t\t\tif _, both := em.Added[id]; !both {\n", "\t\t\tif true {\n", "TestINT9_")
 m("VER-1.8 Added is not netted against Removed", I,

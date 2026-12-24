@@ -1,14 +1,15 @@
-// Package editmarks computes the edit marks of an Edit or a MultiEdit
-// (store.EditMarks, basis edit_delta): for each id of a fixed table, how many
-// more lines of the new text than of the old text are one of its markers.
-// The integrity checks of internal/verify read them (test_removed,
-// skip_added, assertions_removed).
+// Package editmarks computes the edit marks of an Edit, a MultiEdit or a Write
+// (store.EditMarks): for each id of a fixed table, how many more lines of the
+// new text than of the old one are one of its markers. The integrity checks of
+// internal/verify read them (test_removed, skip_added, assertions_removed,
+// suppression_added), and generated_edited reads the one id that is no row of
+// the table (GeneratedHeader).
 //
-// A mark holds ids from the table and counts, and never a byte of the edit:
-// the only strings in it are the table's ids and the basis, and a count is a
-// number of lines. The producer reads old_string and new_string in place in
-// the tool input, decoding no more of a line than its first bytes, and it
-// allocates only for an edit that moves an id.
+// A mark holds ids and counts, and never a byte of the edit: the only strings
+// in it are the ids and the basis, and a count is a number of lines. The
+// producer reads the text in place in the tool input, through a window of
+// fixed size however long the line, and it allocates only for an edit that
+// moves an id.
 package editmarks
 
 import (
@@ -30,6 +31,7 @@ func inputKeys() *jsonscan.KeySet {
 	keysOnce.Do(func() {
 		keysOnce.input = jsonscan.NewKeySet("file_path", "edits", "old_string", "new_string")
 		keysOnce.edit = jsonscan.NewKeySet("old_string", "new_string")
+		keysOnce.write = jsonscan.NewKeySet("file_path", "content")
 	})
 	return keysOnce.input
 }
@@ -40,11 +42,17 @@ func editKeys() *jsonscan.KeySet {
 	return keysOnce.edit
 }
 
-// keysOnce holds the two key sets, built on the first call and never at init
+// writeKeys is the key set of a Write's input.
+func writeKeys() *jsonscan.KeySet {
+	inputKeys()
+	return keysOnce.write
+}
+
+// keysOnce holds the three key sets, built on the first call and never at init
 // (RES-2).
 var keysOnce struct {
 	sync.Once
-	input, edit *jsonscan.KeySet
+	input, edit, write *jsonscan.KeySet
 }
 
 // The slots of inputKeys' spans.
@@ -56,15 +64,17 @@ const (
 )
 
 // Of is the marks of one Edit or MultiEdit call whose tool_input is input,
-// nil for any other tool, for a file that is not a test-like path in Go or
-// Python, for an input it cannot read, and for an edit that moves no id. An
-// id's mark is the net of its lines over all the edits: Added where the new
+// nil for any other tool (a Write's are OfWrite's), for a file in no language
+// of the table, for an input it cannot read, and for an edit that moves no id.
+// An id's mark is the net of its lines over all the edits: Added where the new
 // text has more of them, Removed where it has fewer, so a line that is the
 // same on both sides moves nothing.
 //
-// The path filter is cheap and generous (a path naming test, spec or e2e):
-// the fold's own path class decides what counts, so a source file this keeps
-// is read and then ignored there, and no test path is dropped here.
+// A suppression is read in every such file, and a test definition, a skip and
+// an assertion only in a test-like one. That filter is cheap and generous (a
+// path naming test, spec or e2e): the fold's own path class decides what
+// counts, so a source file this keeps is read and then ignored there, and no
+// test path is dropped here.
 //
 // input must be valid JSON, as a hook payload's tool_input is once its
 // payload has been read. A replace_all edit counts one occurrence: how many
@@ -101,15 +111,90 @@ func Of(tool string, input []byte) *store.EditMarks {
 	return marksOf(&net)
 }
 
-// marksOf is net as a mark, nil where every id nets zero.
-func marksOf(net *[len(table)]int) *store.EditMarks {
+// OfWrite is the marks of a Write whose tool_input is input: the content's
+// lines against before, the counts of the file it replaced (Count), empty for
+// a file that was not there. A nil before is a file nobody read: the mark then
+// holds the content's whole counts, on the basis that says so. nil where the
+// content is not a string, the file is in no language of the table, or no id
+// moves.
+func OfWrite(input []byte, before map[string]int) *store.EditMarks {
+	var top [2]jsonscan.Span
+	if jsonscan.Field(input, jsonscan.ValueSpan(input), writeKeys(), top[:]) != nil || top[1].Kind != jsonscan.String {
+		return nil
+	}
+	l, ok := langOf(top[0], input)
+	if !ok {
+		return nil
+	}
+	var net [len(table)]int
+	scan(body(input, top[1]), l, 1, &net)
+	basis := BasisWriteUnread
+	if before != nil {
+		basis = BasisWrite
+		for i := range table {
+			net[i] -= before[table[i].id]
+		}
+	}
+	return basisMarks(&net, basis)
+}
+
+// Reads reports whether path is a file in a language of the table.
+func Reads(path string) bool {
+	_, ok := fileOf([]byte(path))
+	return ok
+}
+
+// Count is how many lines of content, the bytes of the file at path, count
+// for each id of the table, without the ids no line does. Never nil.
+func Count(path string, content []byte) map[string]int {
+	counts := map[string]int{}
+	l, ok := fileOf([]byte(path))
+	if !ok {
+		return counts
+	}
+	var net [len(table)]int
+	s := newLineScan(l, 1, &net)
+	for _, c := range content {
+		if c == '\n' {
+			s.end()
+		} else {
+			s.put(c)
+		}
+	}
+	s.end()
+	for i, n := range net {
+		if n > 0 {
+			counts[table[i].id] = n
+		}
+	}
+	return counts
+}
+
+// Generated reports whether head, the first bytes of a file, holds one of the
+// phrases generators write in their headers.
+func Generated(head []byte) bool {
+	text := string(head)
+	for _, h := range [...]string{"Code generated", "DO NOT EDIT", "@generated", "AUTO-GENERATED", "Generated by",
+		"This file is automatically generated"} {
+		if strings.Contains(text, h) {
+			return true
+		}
+	}
+	return false
+}
+
+// marksOf is net as an edit's mark, nil where every id nets zero.
+func marksOf(net *[len(table)]int) *store.EditMarks { return basisMarks(net, Basis) }
+
+// basisMarks is marksOf on a named basis.
+func basisMarks(net *[len(table)]int, basis string) *store.EditMarks {
 	var m *store.EditMarks
 	for i, n := range net {
 		if n == 0 {
 			continue
 		}
 		if m == nil {
-			m = &store.EditMarks{Added: map[string]int{}, Removed: map[string]int{}, Basis: Basis, Version: Version}
+			m = &store.EditMarks{Added: map[string]int{}, Removed: map[string]int{}, Basis: basis, Version: Version}
 		}
 		if n > 0 {
 			m.Added[table[i].id] = n
@@ -123,7 +208,7 @@ func marksOf(net *[len(table)]int) *store.EditMarks {
 // pair subtracts the lines of the old text from net and adds those of the new
 // one; an absent or null value reads as empty, and one that is neither that
 // nor a string is an edit no tool makes, which pair leaves unread (false).
-func pair(in []byte, from, to jsonscan.Span, l lang, net *[len(table)]int) bool {
+func pair(in []byte, from, to jsonscan.Span, l file, net *[len(table)]int) bool {
 	for _, s := range [2]jsonscan.Span{from, to} {
 		if k := s.Kind; k != jsonscan.Absent && k != jsonscan.Null && k != jsonscan.String {
 			return false
@@ -146,18 +231,27 @@ func body(in []byte, s jsonscan.Span) []byte {
 	return raw[1 : len(raw)-1]
 }
 
-// langOf is the language of the path span's file by its extension, and false
-// for a path that is not a test-like Go or Python path.
-func langOf(path jsonscan.Span, in []byte) (lang, bool) {
-	p := body(in, path)
+// file is what a path says of how its lines are read: its language, and
+// whether the ids that count at a line's head are read in it.
+type file struct {
+	lang  lang
+	heads bool
+}
+
+// langOf is fileOf the path the span holds.
+func langOf(path jsonscan.Span, in []byte) (file, bool) { return fileOf(body(in, path)) }
+
+// fileOf is the file at path p by its extension, and false for one in no
+// language of the table. Heads are read in a test-like path alone.
+func fileOf(p []byte) (file, bool) {
 	l := glang.MarkedOf(p)
 	if l == glang.NotMarked {
-		return 0, false
+		return file{}, false
 	}
 	if !containsFold(p, "test") && !containsFold(p, "spec") && !containsFold(p, "e2e") {
-		return 0, false
+		return file{lang: l}, true
 	}
-	return l, true
+	return file{lang: l, heads: true}, true
 }
 
 // containsFold reports whether b holds the lower case word w, in any case.
@@ -170,22 +264,28 @@ func containsFold(b []byte, w string) bool {
 	return false
 }
 
-// lineScan reads the lines of one raw JSON string body, keeping each line's
-// head: the first headBytes decoded bytes after its blanks.
+// lineScan reads the lines of one text, keeping each line's head, the first
+// headBytes decoded bytes after its blanks, and a window that passes over the
+// whole of it (wide).
 type lineScan struct {
-	l    lang
+	l    file
 	sign int
 	net  *[len(table)]int
 	head [headBytes]byte
 	n    int
 	lead bool // still in the line's leading blanks
+	wide wide
+}
+
+func newLineScan(l file, sign int, net *[len(table)]int) lineScan {
+	return lineScan{l: l, sign: sign, net: net, lead: true, wide: wide{first: firstBytes(l.lang)}}
 }
 
 // scan adds sign to the net of the id of each line of raw that is a marker of
-// language l. raw is the JSON-escaped body of a string: "\n" ends a line and
-// the other escapes are decoded into the head.
-func scan(raw []byte, l lang, sign int, net *[len(table)]int) {
-	s := lineScan{l: l, sign: sign, net: net, lead: true}
+// file l. raw is the JSON-escaped body of a string: "\n" ends a line and the
+// other escapes are decoded.
+func scan(raw []byte, l file, sign int, net *[len(table)]int) {
+	s := newLineScan(l, sign, net)
 	for i := 0; i < len(raw); i++ {
 		c := raw[i]
 		if c != '\\' || i+1 == len(raw) {
@@ -252,8 +352,9 @@ func hex4(raw []byte, i int) (rune, bool) {
 	return r, true
 }
 
-// put adds one decoded byte to the current line's head.
+// put adds one decoded byte to the current line.
 func (s *lineScan) put(c byte) {
+	s.putWide(c)
 	if s.lead {
 		if c == ' ' || c == '\t' {
 			return
@@ -266,31 +367,33 @@ func (s *lineScan) put(c byte) {
 	}
 }
 
-// end closes the current line, counting it where its head is a marker.
+// end closes the current line, counting it where its head is a marker and
+// where it holds a suppression.
 func (s *lineScan) end() {
-	if s.n > 0 {
+	if s.l.heads && s.n > 0 {
 		s.match(s.head[:s.n])
 	}
 	s.n, s.lead = 0, true
+	s.endWide()
 }
 
-// match counts line, a head, once, for the first id it is a marker of.
+// match counts line, a head, once for each id it is a marker of.
 func (s *lineScan) match(line []byte) {
 	for i := range table {
 		r := &table[i]
-		if r.lang != s.l {
+		if r.lang != s.l.lang {
 			continue
 		}
 		for _, p := range r.prefixes {
 			if len(line) >= len(p) && string(line[:len(p)]) == p && bounded(r.bound, p, line[len(p):]) {
 				s.net[i] += s.sign
-				return
+				break
 			}
 		}
 	}
 }
 
-// bounded reports whether rest, what follows the prefix p of a line, satisfies
+// bounded reports whether rest, what follows the prefix or word p, satisfies
 // b. A word boundary is asked only of a prefix that ends in an identifier
 // byte: after "pytest.skip(" anything may follow.
 func bounded(b boundary, p string, rest []byte) bool {
@@ -302,6 +405,14 @@ func bounded(b boundary, p string, rest []byte) bool {
 			return false
 		}
 		return !(len(rest) >= len("Main(") && string(rest[:len("Main(")]) == "Main(")
+	case boundCall:
+		if len(rest) > 0 && identByte(rest[0]) {
+			return false
+		}
+		for len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t') {
+			rest = rest[1:]
+		}
+		return len(rest) == 0 || !strings.ContainsRune("=.,+-*/|&?:", rune(rest[0]))
 	}
 	return true
 }

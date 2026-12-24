@@ -55,8 +55,8 @@ const (
 	// MaxEditMarkIDs and MaxEditMarkIDBytes cap an execution's edit_marks:
 	// 16 ids in each of added and removed, of at most 32 bytes each, and
 	// MaxEditMarkBasisBytes the basis word. The ids are a closed table's
-	// (internal/editmarks) and the table holds 8, so a mark over a cap is a
-	// writer that left its table, and it is withheld whole.
+	// (internal/editmarks), and no language reads more than 16 of them, so a
+	// mark over a cap is a writer that left its table, and it is withheld whole.
 	MaxEditMarkIDs        = 16
 	MaxEditMarkIDBytes    = 32
 	MaxEditMarkBasisBytes = 32
@@ -146,8 +146,9 @@ var ErrRecordDegraded = errors.New("store: record was over MaxRecordBytes and wa
 // The bound covers the fields a writer fills today. Some payload-derived
 // schema 5 fields have no cap yet because every writer leaves them null:
 // marker spans and a cut beside a null command, head_after's branch, a
-// target's source and dropped lists, harness_id, declared_via and the keys
-// of edit_marks_before. A change that fills one caps it here and counts it
+// target's source and dropped lists, harness_id and declared_via. The keys of
+// edit_marks_before are a closed table's, at most 16 of 32 bytes, and are in
+// fixedRecordBytes. A change that fills one caps it here and counts it
 // above; until it does, a record made long by one is refused whole
 // (ErrRecordOversize), not degraded. An execution's edit_marks is filled and
 // capped (editMarksBytes).

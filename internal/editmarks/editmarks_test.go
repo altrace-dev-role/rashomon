@@ -144,7 +144,7 @@ func TestEM5_AMultiEditSumsItsEdits(t *testing.T) {
 	want(t, got, nil, ids{"go.assert": 1, "go.test_def": 1})
 }
 
-// Only a test-like path in a language of the table is read; the fold decides
+// A skip is read only at a test-like path in its own language; the fold decides
 // the class, so this is the cheap filter and may say yes too often, never no
 // to a test path.
 func TestEM6_OnlyTestPathsInTheTableLanguages(t *testing.T) {
@@ -177,17 +177,29 @@ func TestEM7_EscapesAndLongLines(t *testing.T) {
 
 // Every id the table mints is a closed one: lower case words and dots, short.
 func TestEM8_TheTableIsClosedAndVersioned(t *testing.T) {
-	if Version != 1 {
-		t.Errorf("Version = %d, want 1", Version)
+	if Version != 2 {
+		t.Errorf("Version = %d, want 2", Version)
 	}
-	seen := map[string]bool{}
+	// wide's hit set holds a bit a row, so a table over 64 rows needs another.
+	if len(table) != 35 {
+		t.Errorf("the table holds %d rows, want 35", len(table))
+	}
+	seen, suppressions := map[string]bool{}, 0
 	for _, r := range table {
 		if seen[r.id] {
 			t.Errorf("id %s is in the table twice", r.id)
 		}
 		seen[r.id] = true
-		if len(r.prefixes) == 0 {
-			t.Errorf("row %s has no prefixes", r.id)
+		if (len(r.prefixes) == 0) == (len(r.words) == 0) {
+			t.Errorf("row %s has %d prefixes and %d words, want one kind", r.id, len(r.prefixes), len(r.words))
+		}
+		if len(r.words) > 0 {
+			suppressions++
+		}
+		for _, w := range r.words {
+			if len(w) >= wideAhead {
+				t.Errorf("row %s: word %q does not fit the %d bytes a window leaves for the next", r.id, w, wideAhead)
+			}
 		}
 		for _, p := range r.prefixes {
 			if len(p) >= headBytes {
@@ -195,13 +207,24 @@ func TestEM8_TheTableIsClosedAndVersioned(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"go.test_def", "go.t_skip", "go.assert", "py.test_def", "py.pytest_skip", "py.unittest_skip", "py.xfail", "py.assert"} {
+	if suppressions != 12 {
+		t.Errorf("%d rows are read along the whole line, want the 12 suppressions", suppressions)
+	}
+	// The fold's own ids (verify's markerTable) but the generated header's.
+	for _, id := range []string{
+		"go.t_skip", "py.pytest_skip", "py.unittest_skip", "py.xfail", "js.it_skip", "js.xit", "js.only", "rust.ignore",
+		"jvm.disabled", "ruby.skip", "php.skip",
+		"py.nosec", "py.noqa", "py.type_ignore", "py.pylint_disable", "go.nolint", "js.eslint_disable", "ts.ts_ignore",
+		"ts.ts_expect_error", "rust.allow", "jvm.suppress_warnings", "any.nosemgrep", "any.gitleaks_allow",
+		"go.test_def", "py.test_def", "js.test_def", "rust.test_def", "jvm.test_def", "ruby.test_def", "php.test_def", "dotnet.test_def",
+		"go.assert", "py.assert", "js.assert", "rust.assert",
+	} {
 		if !seen[id] {
 			t.Errorf("table lacks %s", id)
 		}
 	}
 	// The unminted ids of the other languages stay unminted (issue 207 Q4).
-	for _, id := range []string{"jvm.assert", "ruby.assert", "php.assert", "dotnet.assert", "js.assert", "rust.assert"} {
+	for _, id := range []string{"jvm.assert", "ruby.assert", "php.assert", "dotnet.assert", GeneratedHeader} {
 		if seen[id] {
 			t.Errorf("table mints %s, which this card leaves unminted", id)
 		}

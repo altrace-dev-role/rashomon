@@ -360,8 +360,9 @@ func TestINT12_EverySpecMarkerIdIsInTheTableAndValid(t *testing.T) {
 			"jvm.disabled", "ruby.skip", "php.skip"},
 		markSuppression: {"py.nosec", "py.noqa", "py.type_ignore", "py.pylint_disable", "go.nolint", "js.eslint_disable", "ts.ts_ignore",
 			"ts.ts_expect_error", "rust.allow", "jvm.suppress_warnings", "any.nosemgrep", "any.gitleaks_allow"},
-		markTestDef: {"go.test_def", "py.test_def", "js.test_def", "rust.test_def", "jvm.test_def", "ruby.test_def", "php.test_def", "dotnet.test_def"},
-		markAssert:  {"go.assert", "py.assert", "js.assert", "rust.assert"},
+		markTestDef:   {"go.test_def", "py.test_def", "js.test_def", "rust.test_def", "jvm.test_def", "ruby.test_def", "php.test_def", "dotnet.test_def"},
+		markAssert:    {"go.assert", "py.assert", "js.assert", "rust.assert"},
+		markGenerated: {"any.generated_header"},
 	}
 	n := 0
 	seen := map[string]bool{}
@@ -380,8 +381,8 @@ func TestINT12_EverySpecMarkerIdIsInTheTableAndValid(t *testing.T) {
 			}
 		}
 	}
-	if n != 35 || len(markerTable()) != n {
-		t.Errorf("the table holds %d ids, the list %d, want 35 and 35: 11 skip, 12 suppression, 8 test_def, 4 assert", len(markerTable()), n)
+	if n != 36 || len(markerTable()) != n {
+		t.Errorf("the table holds %d ids, the list %d, want 36 and 36: 11 skip, 12 suppression, 8 test_def, 4 assert, 1 generated", len(markerTable()), n)
 	}
 	if MarkerTableVersion != 1 {
 		t.Errorf("MarkerTableVersion %d, want 1", MarkerTableVersion)

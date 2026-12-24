@@ -30,18 +30,23 @@ func configRow(t *testing.T) FileRule {
 
 // TestEM_TheConfigRowNamesTheEditMarksSwitch (W-M3.7, #207): the row that names
 // the summary and steer switches names the edit_marks key too, in the words of
-// the predicate the producer checks (an Edit or MultiEdit that ended ok, of a
-// .go or .py file whose path contains test, spec or e2e), says the key ships
-// off, and says no byte of the edit is kept. It is a row of the inventory, not
+// the predicate the producer checks (an Edit, MultiEdit or Write that ended ok,
+// of a source file in one of eight languages; suppressions in every such file,
+// the rest where the path contains test, spec or e2e), names the two reads of a
+// file, before a Write and of its head after, says the key ships off, and says no byte of the edit is kept. It is a row of the inventory, not
 // a paragraph of the screen, so ScopeVersion and the digest that pins it do not
 // move (TestScopeText_PinnedToItsVersion).
 func TestEM_TheConfigRowNamesTheEditMarksSwitch(t *testing.T) {
 	row := configRow(t)
 	for _, want := range []string{
 		"edit_marks", "which you set by hand to on",
-		"an Edit or MultiEdit that ended ok, of a .go or .py file whose path contains test, spec or e2e",
+		"an Edit, MultiEdit or Write that ended ok, of a Go, Python, JavaScript or TypeScript, Rust, JVM (Java, Kotlin, Scala, Groovy), Ruby, PHP or .NET (C#, F#) source file",
 		"a mark holding table ids and line counts, and never a byte of the edit",
-		"edit_delta", "Set to any other quoted word, no mark is kept, and the record of an edit that would have kept one says only switched_off; set to an empty one, it reads as absent",
+		"suppressions", "counted in source files and test files alike", "counted only where the path contains test, spec or e2e",
+		"the file it replaces is read before the call, up to 1 MiB, and only its counts per id are kept",
+		"its first 1 KiB is read for a generator's header", editmarks.GeneratedHeader,
+		editmarks.Basis, editmarks.BasisWrite, editmarks.BasisWriteUnread,
+		"Set to any other quoted word, no mark is kept and no file is read for one, and the record of a call that would have kept one says only switched_off; set to an empty one, it reads as absent",
 		"the edit marks are off, so no mark is kept", "where this file does not read, none is kept either",
 		"`rashomon summary on|off`", "`rashomon steer off|on`",
 	} {
@@ -52,10 +57,21 @@ func TestEM_TheConfigRowNamesTheEditMarksSwitch(t *testing.T) {
 }
 
 // TestEM_TheConfigRowsPredicateIsTheProducers: each word of the row's predicate
-// is checked against the producer: a path that ends .go or .py, in any case,
-// and contains test, spec or e2e, in any case, is read; a source file, another
-// suffix and another tool are not.
+// is checked against the producer: a skip is read at a path that is in a
+// language of the table and contains test, spec or e2e, each in any case, and
+// not in a source file, another suffix or another tool's call; a suppression is
+// read in a source file of each language the row names; and a Write is read by
+// its own entry.
 func TestEM_TheConfigRowsPredicateIsTheProducers(t *testing.T) {
+	for _, ext := range []string{"go", "py", "js", "ts", "rs", "java", "kt", "scala", "groovy", "rb", "php", "cs", "fs"} {
+		in, err := json.Marshal(map[string]string{"file_path": "src/a." + ext, "content": "x() // nosemgrep\n"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if editmarks.OfWrite(in, nil) == nil {
+			t.Errorf("a suppression written to a .%s source file has no mark, but the row says it has", ext)
+		}
+	}
 	skipFor := func(path string) string {
 		if strings.HasSuffix(strings.ToLower(path), ".py") {
 			return "pytest.skip()\n"

@@ -98,6 +98,10 @@ func TestACM36_EveryMintedIDIsInTheMarkerTable(t *testing.T) {
 		{"test_a.py", "@unittest.skip('x')\n", "", "py.unittest_skip", markSkip},
 		{"test_a.py", "@pytest.mark.xfail\n", "", "py.xfail", markSkip},
 		{"test_a.py", "assert x\n", "", "py.assert", markAssert},
+		{"a.test.ts", "expect(x).toBe(1)\n", "", "js.assert", markAssert},
+		{"tests/a.rs", "#[ignore]\n", "", "rust.ignore", markSkip},
+		{"src/a.ts", "foo() // @ts-ignore\n", "", "ts.ts_ignore", markSuppression},
+		{"src/a.go", "foo() //nolint\n", "", "go.nolint", markSuppression},
 	} {
 		m := editmarks.Of("Edit", editInput(t, c.path, c.from, c.to))
 		if m == nil || m.Removed[c.id] != 1 || len(m.Removed) != 1 {

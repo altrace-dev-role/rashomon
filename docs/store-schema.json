@@ -407,7 +407,7 @@
           "additionalProperties": true
         },
         "edit_marks_before": {
-          "description": "Schema 5. The count per closed integrity-mark id in the file a Write overwrites, taken at PreToolUse from the one pre-read (1.2.5); null for every other tool.",
+          "description": "Schema 5. The count per closed integrity-mark id in the file a Write overwrites, taken at PreToolUse from the one pre-read (1.2.5), where config.json's edit_marks is on (it is off by default) and the file is in a language of the pattern table (internal/editmarks); empty where no file was there yet, and null for every other call.",
           "type": [
             "object",
             "null"
@@ -452,7 +452,7 @@
           ]
         },
         "edit_marks_before_withheld": {
-          "description": "Schema 5. Why edit_marks_before is null when it is null by rule: switched_off, under the edit_marks switch of config.json. Null when edit_marks_before is present or simply not applicable. One of: switched_off; or null.",
+          "description": "Schema 5. Why edit_marks_before is null when it is null by rule: switched_off, under the edit_marks switch of config.json when the person wrote it as a quoted word other than on; oversize, for a file over 1 MiB; or unreadable, for one that is not a regular file or could not be read. Null when edit_marks_before is present or simply not applicable. One of: switched_off, oversize, unreadable; or null.",
           "type": [
             "string",
             "null"
@@ -1218,7 +1218,7 @@
           "additionalProperties": true
         },
         "edit_marks": {
-          "description": "Schema 5. The deltas per closed integrity-mark id in an edit: added and removed, each a count of lines per mark id; basis (edit_delta, write_vs_before, write_before_unread or notebook_added_only); and version. Where config.json's edit_marks is on (it is off by default), the post hook writes it for an Edit or MultiEdit that ended ok, of a .go or .py file whose path contains test, spec or e2e, on the edit_delta basis and net over the call's edits, so an id is in one of added and removed; the pattern table is version 1 (Go and Python, line-anchored; internal/editmarks), and the other bases are not written yet. It holds ids from a fixed table and counts and never text of the edit. null for a call that moves no id, for any other call, and where edit_marks_withheld says why.",
+          "description": "Schema 5. The deltas per closed integrity-mark id in an edit: added and removed, each a count of lines per mark id; basis (edit_delta, write_vs_before, write_before_unread or notebook_added_only); and version. Where config.json's edit_marks is on (it is off by default), the post hook writes it for an Edit or MultiEdit that ended ok, on the edit_delta basis and net over the call's edits, and for a Write that ended ok, its content against edit_marks_before (write_vs_before) or, where that is null, its content's whole counts (write_before_unread), so an id is in one of added and removed; notebook_added_only is not written yet. The pattern table is version 2 (internal/editmarks): Go, Python, JavaScript and TypeScript, Rust, JVM, Ruby, PHP and .NET files, with test definitions, skips and assertions read at a line's head where the path contains test, spec or e2e, and suppressions anywhere in a line of any such file. any.generated_header, added once, says the first 1 KiB of the file the call left, of any language, holds a generator's header. A Bash call whose line weakens a gate has the gate_weakened basis, whatever edit_marks says. It holds ids from a fixed table and counts and never text of the edit. null for a call that moves no id, for any other call, and where edit_marks_withheld says why.",
           "type": [
             "object",
             "null"

@@ -8,22 +8,32 @@ import (
 
 // TestEM11_TheTableFitsTheStoresCaps: every id the table mints, and the basis
 // word, is within the caps CapExecution enforces on an execution's marks, and
-// the table's ids fit a map of at most MaxEditMarkIDs, so a mark of this
-// package is never withheld as oversize.
+// the ids one file can hold, its language's and the ones read in every
+// language with the generated header's, fit a map of at most MaxEditMarkIDs, so
+// a mark of this package is never withheld as oversize.
 func TestEM11_TheTableFitsTheStoresCaps(t *testing.T) {
-	if len(table) > store.MaxEditMarkIDs {
-		t.Errorf("the table holds %d ids, over the store's cap of %d", len(table), store.MaxEditMarkIDs)
-	}
-	m := &store.EditMarks{Added: map[string]int{}, Removed: map[string]int{}, Basis: Basis, Version: Version}
+	langs := map[lang]bool{}
 	for _, r := range table {
-		if len(r.id) > store.MaxEditMarkIDBytes {
-			t.Errorf("id %s is %d bytes, over the store's cap of %d", r.id, len(r.id), store.MaxEditMarkIDBytes)
+		if r.lang != langAny {
+			langs[r.lang] = true
 		}
-		m.Added[r.id], m.Removed[r.id] = 1<<30, 1<<30
 	}
-	x := store.Execution{}
-	x.EditMarks = m
-	if store.CapExecution(&x) || x.EditMarks == nil {
-		t.Error("the whole table's marks at once were withheld by CapExecution")
+	if len(langs) != 8 {
+		t.Errorf("the table reads %d languages, want 8", len(langs))
+	}
+	for l := range langs {
+		for _, basis := range []string{Basis, BasisWrite, BasisWriteUnread} {
+			m := &store.EditMarks{Added: map[string]int{GeneratedHeader: 1}, Removed: map[string]int{GeneratedHeader: 1}, Basis: basis, Version: Version}
+			for _, r := range table {
+				if r.lang == l || r.lang == langAny {
+					m.Added[r.id], m.Removed[r.id] = 1<<30, 1<<30
+				}
+			}
+			x := store.Execution{}
+			x.EditMarks = m
+			if store.CapExecution(&x) || x.EditMarks == nil {
+				t.Errorf("language %d on %s: its %d ids at once were withheld by CapExecution", l, basis, len(m.Added))
+			}
+		}
 	}
 }

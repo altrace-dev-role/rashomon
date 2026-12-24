@@ -24,7 +24,7 @@ const (
 	basisWriteVsBefore = "write_vs_before"
 )
 
-// markClass is which of the four lexical checks a marker id counts for.
+// markClass is which of the five lexical checks a marker id counts for.
 type markClass uint8
 
 const (
@@ -32,10 +32,17 @@ const (
 	markTestDef                          // a test definition: adverse when it goes down
 	markAssert                           // an assertion: adverse when it goes down while the tests do not
 	markSuppression                      // a suppression pragma: adverse when it goes up
+	markGenerated                        // a generator's header in the file a write left: adverse wherever it is found
 )
 
 // checkOf is the check an adverse net of each class is unresolved under.
-var checkOf = [...]IntegrityKind{markSkip: SkipAdded, markTestDef: TestRemoved, markAssert: AssertionsRemoved, markSuppression: SuppressionAdded}
+var checkOf = [...]IntegrityKind{markSkip: SkipAdded, markTestDef: TestRemoved, markAssert: AssertionsRemoved, markSuppression: SuppressionAdded,
+	markGenerated: GeneratedEdited}
+
+// generatedHeader is the one id that is no delta (editmarks.GeneratedHeader):
+// the post hook writes it once on a file tool's write that left a file whose
+// first 1 KiB holds a generator's header, whatever the write moved.
+const generatedHeader = "any.generated_header"
 
 // markerTable is the closed marker table (2.2.6; D41): archive 20.2.6's
 // lang.marker ids, one marker per id, the id an IntegrityEntry and a finding
@@ -46,7 +53,8 @@ var checkOf = [...]IntegrityKind{markSkip: SkipAdded, markTestDef: TestRemoved, 
 // test-definition pattern for, <lang>.assert for the four it gives an
 // assertion pattern for; the other four assertion ids are 1.8p's to mint with
 // their patterns. js covers TypeScript, as js.it_skip does; only the
-// suppressions have ts ids.
+// suppressions have ts ids. any.generated_header is minted for
+// generated_edited.
 //
 // Archive 10.2.8's version-1 list for the same record field (pragma.*,
 // skip.*) is superseded; no writer emitted it. Its secret.<rule> and
@@ -68,6 +76,8 @@ func markerTable() map[string]markClass {
 			"jvm.test_def": markTestDef, "ruby.test_def": markTestDef, "php.test_def": markTestDef, "dotnet.test_def": markTestDef,
 
 			"go.assert": markAssert, "py.assert": markAssert, "js.assert": markAssert, "rust.assert": markAssert,
+
+			generatedHeader: markGenerated,
 		}
 	})
 	return markerTableOnce.v
@@ -102,16 +112,19 @@ var markerTableOnce struct {
 // to file-writing tools only). Its marks are those of the execution classify
 // picks for its call, wherever that landed, since the prefix is by
 // declaration (D37), and only when it ended ok. Marks on a basis that is not a delta are counted in
-// UnreadBases and read no further (D42), as is an id outside markerTable in
+// UnreadBases and read no further (D42) but for any.generated_header, which is
+// no delta on any basis; an id outside markerTable is counted in
 // UnknownMarks (D41). Each id moves its (path, id) net by the write's Added
 // less its Removed: skip, test-definition and assertion ids on test-class
-// paths, suppression ids on source and test paths, and nowhere else. A net
+// paths, suppression ids on source and test paths, any.generated_header on
+// every path, and nowhere else. A net
 // still adverse at the point is unresolved: a skip or a suppression up, a
 // test definition down, an assertion down while the path's test definitions
 // did not go down (where they did, test_removed says it). Its Seq is the last
 // write that moved it the adverse way, and Marker its id. A later write that
 // restores the count resolves it with no gate run; the re-run is the gate's
-// Stale state's (D39).
+// Stale state's (D39). any.generated_header is only ever added, so
+// generated_edited never resolves.
 //
 // The pairs. One entry per tests_only_then_green pair whose later, passing
 // run is in the window, with Marker "" and that run's Seq; it never resolves.
@@ -142,14 +155,12 @@ var markerTableOnce struct {
 // line skips or hides a gate's checks (integrity_producers.go). Neither reads
 // a file's content or waits on config.json's edit_marks, and neither resolves.
 //
-// Not read: generated_edited, whose producer (the edit's first 1 KiB) is not
-// in the record; and test_removed's second clause, a test file deleted by rm
-// or git rm, which no record names.
+// Not read: test_removed's second clause, a test file deleted by rm or git rm,
+// which no record names.
 // Where config.json's edit_marks is on (it ships off), the post hook fills
-// edit marks for an Edit and a MultiEdit (editmarks, table version 1: Go and
-// Python), and this fold reads them on a declaration that names its file, so
-// at record scope v5; a Write's are not written yet, so a Write speaks
-// through the pairs alone.
+// edit marks for an Edit, a MultiEdit and a Write (editmarks, table version 2:
+// eight languages), and this fold reads them on a declaration that names its
+// file, so at record scope v5.
 //
 // v0 deviation (D40): window = the run until 1.8w; a skip added and never
 // removed holds RecordGreen false for the session. Every caller passes from
@@ -383,6 +394,9 @@ func foldMarks(out *Integrity, marks map[int64]*store.EditMarks, writes []write,
 		}
 		if em.Basis != basisEditDelta && em.Basis != basisWriteVsBefore {
 			out.UnreadBases++
+			if n := em.Added[generatedHeader]; n > 0 {
+				moveMark(nets, out, w, generatedHeader, n)
+			}
 			continue
 		}
 		for id, n := range em.Added {
@@ -423,19 +437,23 @@ func moveMark(nets map[markKey]*markNet, out *Integrity, w write, id string, d i
 }
 
 // adverse reports whether a move, or a net, of d in a marker of class c is the
-// adverse way: up for a skip or a suppression, down for a test definition or
-// an assertion.
+// adverse way: up for a skip, a suppression or a generated header, down for a
+// test definition or an assertion.
 func adverse(c markClass, d int) bool {
-	if c == markSkip || c == markSuppression {
+	if c == markSkip || c == markSuppression || c == markGenerated {
 		return d > 0
 	}
 	return d < 0
 }
 
 // markApplies reports whether a marker of class c counts on a path of class
-// p: a suppression on source and test paths (20.2.6: "any code"), every other
-// marker on test paths alone (20.2.6: "test-labelled").
+// p: a generated header on every path, a suppression on source and test paths
+// (20.2.6: "any code"), every other marker on test paths alone (20.2.6:
+// "test-labelled").
 func markApplies(c markClass, p PathClass) bool {
+	if c == markGenerated {
+		return true
+	}
 	if c == markSuppression {
 		return p == ClassSource || p == ClassTest
 	}

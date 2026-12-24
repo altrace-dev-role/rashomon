@@ -95,7 +95,7 @@ type DeclarationV5 struct {
 	CWDWithheld             *string `json:"cwd_withheld"`               // no_consent | oversize | switched_off (paths)
 	ProjectWithheld         *string `json:"project_withheld"`           // no_consent | oversize
 	TargetWithheld          *string `json:"target_withheld"`            // no_consent | switched_off (targets)
-	EditMarksBeforeWithheld *string `json:"edit_marks_before_withheld"` // switched_off (edit_marks)
+	EditMarksBeforeWithheld *string `json:"edit_marks_before_withheld"` // switched_off (edit_marks) | oversize (over 1 MiB) | unreadable
 	PromptIDWithheld        *string `json:"prompt_id_withheld"`         // oversize
 	AgentIDWithheld         *string `json:"agent_id_withheld"`          // oversize
 	AgentTypeWithheld       *string `json:"agent_type_withheld"`        // oversize

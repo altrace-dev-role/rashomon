@@ -44,7 +44,7 @@ m("EDIT-MARKS a mark carries the old text in its basis", E,
   "	return marksOf(&net)\n}",
   "	mk := marksOf(&net)\n	if mk != nil {\n		mk.Basis += string(body(input, top[keyOld]))\n	}\n	return mk\n}", "TestEM9_")
 m("EDIT-MARKS the post never fills the marks", "internal/hook/post.go",
-  "	fillEditMarks(&rec, p.st, pl.HookEventName, pl.ToolName, pl.ToolInput)\n", "", "TestEM_PostWritesTheEditMarksOfAnEdit")
+  "	fillEditMarks(&rec, p.st, pl.HookEventName, pl.ToolName, pl.CWD, pl.ToolInput)\n", "", "TestEM_PostWritesTheEditMarksOfAnEdit")
 m("EDIT-MARKS a failure event has marks", H, "	if event == FailureEvent || len(input) == 0 {", "	if len(input) == 0 {", "TestEM_PostWritesNoMarksWhereThereAreNone")
 m("EDIT-MARKS the switch is read the wrong way round", H, "	case cfg.EditMarksOn():", "	case !cfg.EditMarksOn():",
   "TestEM_OnlyTheKeyAtOnKeepsTheMarks|TestEM_TheDefaultWritesNoMarks")
@@ -64,6 +64,39 @@ m("EDIT-MARKS a switch the person set says nothing", "internal/store/config.go",
   "func (c Config) EditMarksSwitchedOff() bool { return steerSwitchOff(c.EditMarks) }",
   "func (c Config) EditMarksSwitchedOff() bool { return false }",
   "TestEM_ConfigEditMarksSwitch|TestEM_OnlyTheKeyAtOnKeepsTheMarks")
+# Version 2 (PF-PG12 part B): a suppression past the head and in a source file,
+# a Write against the file it replaced, and the generated header.
+W = "internal/editmarks/wide.go"
+m("EDIT-MARKS a suppression past the first window is not read", W,
+  "	s.search(wideBytes - wideAhead)\n", "", "TestEM13_")
+m("EDIT-MARKS a word cut by the window's end is lost", W,
+  "	w.from = wideBack\n", "	w.from = wideBack + wideAhead\n", "TestEM13_")
+m("EDIT-MARKS a line counts a suppression twice", W,
+  "				s.wide.hit |= 1 << k\n", "", "TestEM12_")
+m("EDIT-MARKS a suppression needs no comment before it", W,
+  "&& opened(r.open, before) &&", "&& (true || opened(r.open, before)) &&", "TestEM12_")
+m("EDIT-MARKS a name that a call would skip is a skip", E,
+  '		return len(rest) == 0 || !strings.ContainsRune("=.,+-*/|&?:", rune(rest[0]))\n',
+  '		return len(rest) == 0 || !strings.ContainsRune("", rune(rest[0]))\n', "TestEM15_")
+m("EDIT-MARKS a Write is not read against the file it replaced", E,
+  "			net[i] -= before[table[i].id]\n", "			net[i] -= 0 * before[table[i].id]\n", "TestEM14_|TestEM_AWriteIsReadAgainstTheFileItReplaced")
+m("EDIT-MARKS a Write over an unread file claims a delta", E,
+  "	basis := BasisWriteUnread\n", "	basis := BasisWrite\n", "TestEM14_|TestEM_AWriteOverAFileNobodyCountedSaysSo")
+m("EDIT-MARKS a Write's file is not read before it", "internal/hook/handle.go",
+  "marksBefore(h.st, p.ToolName, p.CWD, declared)\n", "marksBefore(h.st, \"\", p.CWD, declared)\n",
+  "TestEM_AWriteIsReadAgainstTheFileItReplaced")
+m("EDIT-MARKS a Write reads another call's counts", H,
+  " && d.ToolUseID == toolUseID {\n", " {\n", "TestEM_AWriteReadsItsOwnDeclaration")
+m("EDIT-MARKS a file that is not there yet is an unread one", H,
+  "	case errors.Is(err, fs.ErrNotExist):\n", "	case false && errors.Is(err, fs.ErrNotExist):\n", "TestEM_AWriteOfANewFile")
+m("EDIT-MARKS a file over the cap is only unreadable", H,
+  "	case errors.Is(err, regfile.ErrOverCap):\n", "	case false && errors.Is(err, regfile.ErrOverCap):\n",
+  "TestEM_AWriteOverAFileNobodyCountedSaysSo")
+m("EDIT-MARKS a generated header is not looked for", H,
+  "	return err == nil && editmarks.Generated(head)\n", "	return false && err == nil && editmarks.Generated(head)\n",
+  "TestEM_AGeneratedFilesHeaderIsMarked")
+m("EDIT-MARKS a generated header is looked for past 1 KiB", H,
+  "	generatedHeadBytes = 1024\n", "	generatedHeadBytes = 4096\n", "TestEM_AGeneratedFilesHeaderIsMarked")
 # The join the fold needs: the declaration's file_path, which only record scope
 # v5 keeps. A hook that wrote the mark on a declaration without it would pass
 # every unit test above and say nothing on a real session.
