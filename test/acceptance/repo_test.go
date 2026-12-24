@@ -77,6 +77,7 @@ func TestStoreSchemaMatchesTheAllowlists(t *testing.T) {
 		{"unitbrief_miss", unitBriefMissKeys},
 		{"conflict_check", conflictCheckKeys},
 		{"outcome_join", outcomeJoinKeys},
+		{"instructions", instructionsKeys},
 		{"verify", checkpointKeys},
 	} {
 		t.Run(c.def, func(t *testing.T) {
@@ -163,8 +164,9 @@ var reasonVocabularyPaths = map[string]bool{
 // codes: why an execution's command was stored (differs |
 // declaration_not_in_tail), which no writer fills yet, and why a gate's
 // output went unread, which the post hook fills (card GATEOUT-WIRE1) from
-// three of its four words, verify_off having no producer.
-// Each is published as a nullable string with no enum, so the schema states
+// three of its four words, verify_off having no producer; and why a file of
+// instructions loaded, the harness's own word (PF-HD9).
+// Each is published as a string with no enum, so the schema states
 // no vocabulary the code could disagree with, and the tripwire passes over
 // it only while that holds: the change that adds the enum adds the
 // comparison and moves the path to reasonVocabularyPaths. A reserved path the
@@ -172,6 +174,7 @@ var reasonVocabularyPaths = map[string]bool{
 var reservedReasonPaths = map[string]bool{
 	"/$defs/execution/properties/executed_command_reason": true,
 	"/$defs/gate_output/properties/reason":                true,
+	"/$defs/instructions/properties/load_reason":          true,
 }
 
 // reasonVocabularyMismatches returns, sorted, the reason-named paths in schema

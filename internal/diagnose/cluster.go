@@ -44,6 +44,7 @@ type incident struct {
 	at           time.Time
 	step         int
 	calls        []int // the failed calls, indexes into s.calls
+	turned       []int // the call a person's own line turned back, which did not fail
 	resolved     bool
 	installed    bool // its fix installed something
 	missing      bool // the program could not be run at all
@@ -101,8 +102,15 @@ func (s *session) readEpisodes(x *xray.Session, w window) {
 				continue
 			}
 		}
-		if len(in.calls) > 0 {
-			c := &s.calls[in.calls[0]]
+		// An interrupt's or a pushback's evidence is the person's line; the act
+		// it is about is the step the episode starts at.
+		if in.kind == kindCorrection && len(in.calls) == 0 && e.From < len(x.Steps) {
+			if j := s.callAt(&x.Steps[e.From], e.From); j >= 0 {
+				in.turned = []int{j}
+			}
+		}
+		if about := in.about(); len(about) > 0 {
+			c := &s.calls[about[0]]
 			in.command, in.paths = c.command, c.paths
 			if len(c.runs) > 0 {
 				in.runner = c.runs[len(c.runs)-1]
@@ -117,6 +125,16 @@ func (s *session) readEpisodes(x *xray.Session, w window) {
 		s.incidents = append(s.incidents, in)
 	}
 	s.foldLoops()
+}
+
+// about is the calls a drafted rule is tried on: the failed ones or, where a
+// person's line turned back a call that did not fail, that call. Only the
+// failed ones are counted as waste (Cluster.calls).
+func (in *incident) about() []int {
+	if len(in.calls) > 0 {
+		return in.calls
+	}
+	return in.turned
 }
 
 // callAt is the call a step is or answers, -1 for none kept.

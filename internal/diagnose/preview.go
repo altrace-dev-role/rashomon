@@ -98,7 +98,7 @@ func (c *Cluster) boundary(ss []*session, reason string) {
 	c.Basis.Holds = "a rule that refuses it"
 	for _, r := range c.rules() {
 		pv := preview(c, ss, func(in *incident) bool {
-			return slices.ContainsFunc(in.calls, func(i int) bool { return ruleStops(r, in.s, &in.s.calls[i]) })
+			return slices.ContainsFunc(in.about(), func(i int) bool { return ruleStops(r, in.s, &in.s.calls[i]) })
 		}, func(s *session) bool {
 			return slices.ContainsFunc(s.calls, func(k call) bool { return ruleStops(r, s, &k) })
 		})
@@ -214,7 +214,7 @@ func ruleStops(r *spec.Rule, s *session, c *call) bool {
 func preview(c *Cluster, ss []*session, catches func(*incident) bool, stops func(*session) bool) *Preview {
 	pv := &Preview{}
 	for _, in := range c.members {
-		if len(in.calls) > 0 && catches(in) {
+		if len(in.about()) > 0 && catches(in) {
 			pv.MatchedFailures++
 		}
 	}

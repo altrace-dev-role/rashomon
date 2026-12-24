@@ -1,6 +1,9 @@
 package spec
 
-import "strings"
+import (
+	"io/fs"
+	"strings"
+)
 
 // The predicates a decision rule may name in Predicate. Data only: Parse
 // checks Predicate's shape, not membership; the check against this list
@@ -68,6 +71,36 @@ func (r *reader) clause(n *node) string {
 	}
 	return ""
 }
+
+// MaxDocuments caps a rule's documented_in.
+const MaxDocuments = 16
+
+// documents reads a rule's documented_in: at most MaxDocuments paths below the
+// project root, each clean, with forward slashes and no "..".
+func (r *reader) documents(n *node) []string {
+	if n.kind == kArray && len(n.vals) > MaxDocuments {
+		r.fail(ReasonTooMany, MaxDocuments)
+		return nil
+	}
+	return list(r, n, func(n *node) string {
+		s := r.text(n, 0)
+		if r.err == nil && (!fs.ValidPath(s) || s == "." || strings.ContainsFunc(s, outsideDocument)) {
+			r.fail(ReasonDocument, 0)
+			return ""
+		}
+		return s
+	})
+}
+
+// outsideDocument reports a character a documented_in path may not hold.
+func outsideDocument(c rune) bool {
+	alnum := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+	return !alnum && !strings.ContainsRune("/._- ", c)
+}
+
+// ValidID reports whether s has the form of an id: at most MaxIDBytes of
+// [a-z0-9._-], the first a letter or a digit.
+func ValidID(s string) bool { return idString(s) }
 
 // outsideClause reports a character the note's slot for a clause refuses
 // (slot.Approved).

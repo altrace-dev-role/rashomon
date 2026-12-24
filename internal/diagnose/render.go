@@ -50,6 +50,9 @@ func Text(w io.Writer, r Report) error {
 		fmt.Fprintf(b, "Corrections: %s, %s, %s, %s; a call refused more than once can draft a boundary_policy rule, which --out-pack DIR writes\n",
 			plural(c.Interrupted, "interrupt"), plural(c.Rejected, "refusal"), plural(c.Blocked, "rule block"), plural(c.PushedBack, "pushback"))
 	}
+	if r.CorrectionDrafts > 0 {
+		fmt.Fprintf(b, "  %s below from what you corrected\n", plural(r.CorrectionDrafts, "rule draft"))
+	}
 	if len(r.Clusters) == 0 {
 		fmt.Fprintln(b, "\nNo mistake was made twice.")
 		return b.Flush()

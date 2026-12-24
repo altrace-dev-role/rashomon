@@ -14,11 +14,15 @@ import (
 // SubagentStart and SubagentStop (W-M4.3).
 const probeSubagent = "subagent"
 
-// probeEntry is the probe command: the subagent word goes to its own handler,
-// and every other argument, an unknown one included, to cmdProbe.
+// probeEntry is the probe command: the subagent and instructions words go to
+// their own handlers, and every other argument, an unknown one included, to
+// cmdProbe.
 func probeEntry(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == probeSubagent {
 		return cmdProbeSubagent(args, stdin, stderr)
+	}
+	if len(args) > 0 && args[0] == probeInstructions {
+		return cmdProbeInstructions(args, stdin, stderr)
 	}
 	return cmdProbe(args, stdin, stdout, stderr)
 }

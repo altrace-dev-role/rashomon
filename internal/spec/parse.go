@@ -149,7 +149,7 @@ var (
 	targetKinds = []string{"aws_account", "aws_region", "endpoint_host", "kube_context", "gcp_project", "azure_subscription"}
 	supplyKinds = []string{"real_data_run", "hostile_input_run", "cross_check"}
 	gateKeys    = []string{"id", "kind", "argv", "match", "aliases", "dir", "applies_to", "required", "partial_flags", "success_line", "failure_line", "empty_run_line", "exit_codes", "supplies"}
-	ruleKeys    = []string{"id", "kind", "why", "hard_control", "alternative", "pattern", "languages", "paths", "exclude_paths", "command", "modes", "at", "before", "evidence", "then", "after", "after_gate", "same_run_key", "invalidated_by", "from", "to", "predicate", "applies_to", "source", "gate", "clause"}
+	ruleKeys    = []string{"id", "kind", "why", "hard_control", "alternative", "pattern", "languages", "paths", "exclude_paths", "command", "modes", "at", "before", "evidence", "then", "after", "after_gate", "same_run_key", "invalidated_by", "from", "to", "predicate", "applies_to", "source", "gate", "clause", "documented_in"}
 	commandKeys = []string{"argv", "flags", "require_flags", "flag_values", "sql"}
 	factKeys    = []string{"id", "kind", "programs", "target", "classes", "value", "mechanism", "why"}
 	targetKeys  = []string{"kind", "id"}
@@ -493,6 +493,7 @@ func (r *reader) rule(n *node, seen map[string]struct{}) (x Rule) {
 	x.SameRunKey = field(r, f, "same_run_key", false, r.words)
 	x.InvalidatedBy = field(r, f, "invalidated_by", false, r.words)
 	r.ruleRefs(f, &x)
+	x.DocumentedIn = field(r, f, "documented_in", false, r.documents)
 	if x.Kind == "protect_path" && x.Modes == nil {
 		x.Modes = slices.Clone(pathModes)
 	}

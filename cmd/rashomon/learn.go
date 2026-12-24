@@ -70,7 +70,7 @@ const learnUsage = `  rashomon learn                 list this project's lessons
                                candidates of at proposed; read only, 0 tokens;
                                --agent reads claude-code (the default), codex,
                                cursor, gemini or all
-` + learnSourcesUsage + learnBriefUsage + `  rashomon learn fold FILE       print the session transcript FILE's root
+` + learnSourcesUsage + learnBriefUsage + learnRulesUsage + `  rashomon learn fold FILE       print the session transcript FILE's root
                                (read only)
 
 `
@@ -95,6 +95,12 @@ func cmdLearn(args []string, stdout io.Writer) error {
 	}
 	if verb == "report" {
 		return cmdLearnReport(rest, stdout)
+	}
+	if verb == "corrections" {
+		return cmdLearnCorrections(rest, stdout)
+	}
+	if verb == "efficacy" {
+		return cmdLearnEfficacy(rest, stdout)
 	}
 	if verb == "mine" {
 		return cmdLearnMine(rest, stdout)

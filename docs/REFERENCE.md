@@ -498,6 +498,10 @@ names fails.
 
 The agent is given the clause only once you trust the file.
 
+Any rule may carry `documented_in`, a list of at most 16 files below the project
+root that state it to the agent, such as `["CLAUDE.md"]`. It changes no verdict;
+`rashomon learn efficacy` reads it.
+
 A gate is a check that should pass after the last edit. Add one beside the rules,
 `"gates": [{"id": "unit", "kind": "test", "argv": ["go", "test", "./..."]}]`, and
 trust the file again. The note then lists `gates before done: 'go test' (trusted)`,
@@ -641,6 +645,8 @@ under the call if the command named it.
 | `rashomon learn label --closed` | Label SESSION for each closed session of this project that a lesson's line is in; a session still open is left for a later run |
 | `rashomon learn replay [--days N] [--label FILE]` | Count the mistakes in the last N days (default 14) of Claude Code sessions on this machine and print the lessons they would give, with `<*>` for each word of a command that rashomon does not know: read here, written nowhere, 0 tokens; `--label` writes a sample to a new FILE for you to mark, and `rashomon learn replay --score FILE` reads the marks back |
 | `rashomon learn report [--apply]` | Print each lesson's effect, its interval and what the tier rules make of it; writes nothing. `--apply` makes the tier moves those rules name, once you type back a one-time code shown on the terminal, and keeps the verdicts in `effects.json`; refused while learning is off |
+| `rashomon learn corrections [--draft] [--json]` | Count the acts you stopped, refused or turned back in the sessions `learn mine` has read, and draft a `forbid_command` or `protect_path` rule for each one corrected in 3 sessions on 2 days; `--draft` prints the drafts as a spec file for you to read and add; writes nothing, and gives the agent nothing |
+| `rashomon learn efficacy [--since DUR] [--json]` | For each rule a file of instructions states, by a `<!-- rashomon:RULE_ID -->` marker in it or by `documented_in` in the spec, say whether that file was loaded when a call broke the rule; `unknown` unless this project's sessions recorded their loads, which needs an `InstructionsLoaded` hook that `watch` does not install and agreement to record paths; writes nothing |
 | `rashomon learn mine [--days N] [--budget 2s] [--agent NAME]` | Keep the mistakes in this project's last N days of sessions, read from where the last run stopped, and add the lessons they make candidates of at `proposed`; `--agent` says whose sessions: `claude-code` (the default), `codex`, `cursor`, `gemini` or `all`; read only, 0 tokens; refused from an agent session |
 | `rashomon learn propose [ID]` | Write a request to reword each proposed lesson's text (or lesson ID's) for your own agent to answer with `/autosteer:propose`; no model is called here; refused from an agent session |
 | `rashomon learn ingest` | Read the answers, check each text as a lesson is checked, and keep the ones that pass, still at `proposed`; refused from an agent session |
