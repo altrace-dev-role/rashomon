@@ -1,5 +1,7 @@
 package learn
 
+import "math"
+
 // The guardrails of LEARNING.md section 11: per session, treatment against
 // holdout, a lesson or note pattern must not make the session worse than the
 // margin of each row. They are pure functions of per-session rows; nothing
@@ -43,8 +45,9 @@ type Session struct {
 type GuardSpec struct {
 	Name string
 	// Margin is the largest harm allowed. Harm is the holdout rate minus
-	// the treated one for a rate, the relative increase for a ratio, and
-	// the treated mean minus the holdout one otherwise.
+	// the treated one for a rate, the relative increase for a ratio (+Inf
+	// for an increase from a holdout mean of zero), and the treated mean
+	// minus the holdout one otherwise.
 	Margin float64
 	// Rate: the value is 0 or 1, harm is a drop. Ratio: harm is the
 	// treated mean over the holdout mean, minus one.
@@ -140,7 +143,11 @@ func guardClusters(rows []Session, sp GuardSpec) []gcluster {
 }
 
 // harmOf is the spec's harm over clusters pooled; ok is false when an arm
-// has no session, or a ratio's holdout mean is zero.
+// has no session. A ratio whose holdout mean is zero has no quotient, and
+// both arms were still measured: the harm is 0 where the treated mean is
+// zero too, and +Inf where it is not, a rise from nothing that is past every
+// margin. So that row reads breached, and never "not measured" (GuardNone),
+// which would hide the one regression a ratio cannot put a number on.
 func (sp GuardSpec) harmOf(cs []gcluster) (harm, h, t float64, ok bool) {
 	var hs, ts side
 	for _, c := range cs {
@@ -154,8 +161,11 @@ func (sp GuardSpec) harmOf(cs []gcluster) (harm, h, t float64, ok bool) {
 	case sp.Rate:
 		return h - t, h, t, true
 	case sp.Ratio:
-		if h == 0 {
-			return 0, h, t, false
+		switch {
+		case h == 0 && t > 0:
+			return math.Inf(1), h, t, true
+		case h == 0:
+			return 0, h, t, true
 		}
 		return t/h - 1, h, t, true
 	}

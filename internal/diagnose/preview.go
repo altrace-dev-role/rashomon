@@ -187,7 +187,7 @@ func (c *Cluster) argvs() [][]string {
 	if len(common) == 0 {
 		return nil
 	}
-	wide := min(len(common), 1+len(strings.Fields(in.verb)))
+	wide := min(len(common), 1+in.verbWords)
 	if wide == len(common) {
 		return [][]string{common}
 	}

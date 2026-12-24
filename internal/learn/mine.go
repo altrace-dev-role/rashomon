@@ -5,12 +5,10 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -88,8 +86,10 @@ type MineResult struct {
 	// Unread those that could not be opened.
 	Files, Read, Unchanged, Restarted, Deferred, Unread int
 	// Episodes counts the new episodes kept and Known those already kept;
-	// Refused counts episodes not kept for being secret-shaped.
-	Episodes, Known, Refused int
+	// Refused counts episodes not kept for being secret-shaped. Resolved
+	// counts those kept by an earlier run with no resolution whose row now
+	// holds the one a later part of the transcript showed.
+	Episodes, Known, Refused, Resolved int
 	// RefusedDeltas counts the new episodes kept whose resolution was typed
 	// as a refusal: they are kept and make no lesson.
 	RefusedDeltas int
@@ -126,54 +126,6 @@ type marksFile struct {
 
 const marksSchema = "rashomon.learn.marks/1"
 
-// episodeRow is one line of episodes.ndjson. ID is a digest of what the row
-// holds, so a transcript read again does not keep an episode twice.
-type episodeRow struct {
-	ID       string      `json:"id"`
-	Session  string      `json:"session"`
-	AtUnix   int64       `json:"at_unix,omitempty"`
-	Key      episode.Key `json:"key"`
-	Template string      `json:"template,omitempty"`
-	Added    []string    `json:"added,omitempty"`
-	Removed  []string    `json:"removed,omitempty"`
-	// Delta is what resolved the episode, typed (ClassifyEpisode): absent on a
-	// row kept before it was, and no part of ID.
-	Delta *episode.Delta `json:"delta,omitempty"`
-}
-
-// newEpisodeRow is the row kept for e. The template is kept with what e's
-// command typed masked in it (hideCommand): the command's words are in memory
-// only while the transcript is read, and a row is all a later run has to make
-// a lesson's text of. The id is of the template as it was read, so one episode
-// has one id whatever the lists mask.
-func newEpisodeRow(session string, e episode.Episode) episodeRow {
-	r := episodeRow{Session: session, Key: e.Key, Template: hideCommand(e.Template, e.Words)}
-	if !e.At.IsZero() {
-		r.AtUnix = e.At.Unix()
-	}
-	if e.Resolution != nil {
-		r.Added, r.Removed = e.Resolution.Added, e.Resolution.Removed
-		r.Delta = ClassifyEpisode(e, "")
-	}
-	key, _ := json.Marshal(e.Key)
-	sum := sha256.Sum256([]byte(session + "\x00" + fmt.Sprint(r.AtUnix) + "\x00" + string(key) + "\x00" + e.Template))
-	r.ID = hex.EncodeToString(sum[:16])
-	return r
-}
-
-func (r episodeRow) episode() episode.Episode {
-	e := episode.Episode{Key: r.Key, Session: r.Session, Template: r.Template}
-	if r.AtUnix != 0 {
-		e.At = time.Unix(r.AtUnix, 0).UTC()
-	}
-	// A rerun that passed with nothing changed resolved nothing to state.
-	typed := r.Delta != nil && r.Delta.Kind != episode.DeltaTransient
-	if len(r.Added) > 0 || len(r.Removed) > 0 || typed {
-		e.Resolution = &episode.Resolution{Added: r.Added, Removed: r.Removed, Delta: r.Delta}
-	}
-	return e
-}
-
 // Mine reads what the sources hold past their marks, keeps the episodes found,
 // moves the marks, and adds to l, at proposed, each lesson the episodes kept
 // make a candidate of; it saves l when it added any. The ledger must be one
@@ -204,9 +156,9 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 	if err != nil {
 		return m.res, err
 	}
-	m.rows, m.kept = rows, make(map[string]struct{}, len(rows))
-	for _, r := range rows {
-		m.kept[r.ID] = struct{}{}
+	m.rows, m.kept = rows, make(map[string]int, len(rows))
+	for i, r := range rows {
+		m.kept[r.ID] = i
 	}
 	m.res.Files = len(sources)
 	seen := make(map[string]struct{}, len(sources))
@@ -271,8 +223,8 @@ type miner struct {
 	now   func() time.Time
 	began time.Time
 	res   MineResult
-	// kept holds the ids of the episodes kept, rows the rows themselves.
-	kept map[string]struct{}
+	// rows are the episodes kept, and kept where each one's id is in them.
+	kept map[string]int
 	rows []episodeRow
 	base episode.Baseline
 	// next are the marks to write. spent is set when the episode file is
@@ -377,45 +329,13 @@ func (m *miner) readTail(f *os.File, cur *mark, read func(io.Reader, func(trace.
 	return steps, pre
 }
 
-// keep appends the new rows to episodes.ndjson. fit is false when the file
-// reached its cap: the transcript keeps its old mark and no later one is read.
-func (m *miner) keep(fresh []episodeRow) (fit bool, err error) {
-	for _, r := range fresh {
-		if _, dup := m.kept[r.ID]; dup {
-			m.res.Known++
-			continue
-		}
-		b, err := json.Marshal(r)
-		if err != nil {
-			return false, err
-		}
-		err = AppendRow(m.l.root, m.l.project, FileEpisodes, b)
-		switch {
-		case errors.Is(err, slot.ErrSecretShaped):
-			m.res.Refused++
-			continue
-		case errors.Is(err, ErrOverCap):
-			m.res.OverCap, m.spent = true, true
-			return false, nil
-		case err != nil:
-			return false, err
-		}
-		m.kept[r.ID] = struct{}{}
-		m.rows = append(m.rows, r)
-		m.res.Episodes++
-		if r.Delta != nil && r.Delta.Refusal != "" {
-			m.res.RefusedDeltas++
-		}
-	}
-	return true, nil
-}
-
 // fileRows is the rows of the episodes found in one transcript's new steps.
 //
 // The first pre steps are look-back, read before the mark: an episode that
 // ends inside them and has no resolution was found, and kept, by the run
 // that read them. One that has a resolution may have got it from the new
-// steps, so it is offered again; its id says whether it is already kept.
+// steps, so it is offered again; its id says whether it is already kept, and
+// the row kept says whether it holds that resolution yet (miner.keep).
 func fileRows(src MineSource, steps []trace.Step, pre int, o episode.Options) []episodeRow {
 	if len(steps) == pre {
 		return nil
@@ -472,28 +392,6 @@ func lookbackSteps(f *os.File, offset int64, read func(io.Reader, func(trace.Ste
 	var steps []trace.Step
 	read(bytes.NewReader(buf[cut:]), func(s trace.Step) { steps = append(steps, s) }) //nolint:errcheck // a bad line is skipped
 	return steps
-}
-
-// readEpisodeRows reads episodes.ndjson; a line that is not a row is skipped.
-func readEpisodeRows(path string) ([]episodeRow, error) {
-	f, err := regfile.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close() //nolint:errcheck // read-only
-	var rows []episodeRow
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
-	for sc.Scan() {
-		var r episodeRow
-		if decode(sc.Bytes(), &r) == nil && r.ID != "" {
-			rows = append(rows, r)
-		}
-	}
-	return rows, sc.Err()
 }
 
 // propose adds to the ledger, at proposed, a lesson for each key the episodes
@@ -566,6 +464,9 @@ func (r MineResult) Write(w io.Writer) error {
 		fmt.Fprintf(bw, "%d not read to the end: the budget was spent; the next run goes on\n", r.Deferred)
 	}
 	fmt.Fprintf(bw, "%d new episodes kept, %d already kept\n", r.Episodes, r.Known)
+	if r.Resolved > 0 {
+		fmt.Fprintf(bw, "%d kept before were resolved since; their rows now hold the fix\n", r.Resolved)
+	}
 	if r.RefusedDeltas > 0 {
 		fmt.Fprintf(bw, "%d of the new ones were resolved by a change no lesson may carry\n", r.RefusedDeltas)
 	}
