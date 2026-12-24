@@ -293,7 +293,8 @@ saved index where there is one, and the source as it reads now where there is
 none. `graph impact` prints two counts and never adds them up: the proven one,
 and the one that takes in possible uses. Where a file that could hold a use was
 not read, a count is `unknown` or `at least` a number, never 0, and those files
-are named. A name that is not one symbol's is refused with the ones it may have
+are named. The files that import the symbol's module are listed apart and are in
+no count: an import is not a call. A name that is not one symbol's is refused with the ones it may have
 meant.
 
 ## Other agents
@@ -616,7 +617,7 @@ under the call if the command named it.
 | `rashomon learn propose [ID]` | Write a request to reword each proposed lesson's text (or lesson ID's) for your own agent to answer with `/autosteer:propose`; no model is called here; refused from an agent session |
 | `rashomon learn ingest` | Read the answers, check each text as a lesson is checked, and keep the ones that pass, still at `proposed`; refused from an agent session |
 | `rashomon learn sources` | Count the review, ticket, wiki and git-export records you placed under `sources/` in the store, and what each gives; reads them, writes nothing |
-| `rashomon learn brief-fit FILE [--weights OUT]` | Fit the brief's line weights from labelled rows (ndjson, label 1 if the fact was later needed) and write the five numbers to `.rashomon/rank.json` in this repository, or to OUT; the store keeps none of it, and no live brief ranks by the file yet |
+| `rashomon learn brief-fit FILE [--weights OUT]` | Fit the brief's line weights from labelled rows (ndjson, label 1 if the fact was later needed) and write the five numbers to `.rashomon/rank.json` in this repository, or to OUT; the store keeps none of it. The prompt brief orders its related lines by the repository's file; without one, or with one that does not read, it uses its own order, and `rashomon graph brief` says which |
 | `rashomon learn brief-eval FILE [--weights IN]` | Print recall at 3 and 6 of the rows in FILE ranked by the repository's weights, or IN's; the default weights where there is no file; writes nothing |
 | `rashomon learn fold FILE` | Print the session transcript FILE's root; read only |
 | `rashomon consent [UNIT [off]] [--yes] [--show] [--full]` | Show the install screen again, opening with what changed since you last agreed, and record consent after `y`; UNIT is `bodies` or `share.outcomes` and asks for that alone, and `off` withdraws it; refused from an agent session, `off` included |

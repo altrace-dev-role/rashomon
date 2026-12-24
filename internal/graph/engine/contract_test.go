@@ -211,7 +211,7 @@ func TestCONTRACT1_ALineNamesItsEndsInTheirRepositories(t *testing.T) {
 func TestCONTRACT1_TheBriefDeliversTheLine(t *testing.T) {
 	f := newContractFx()
 	nb := Traverse(f.s, []graph.ID{f.publish}, Depth, fxC1)
-	cands := Rank(f.s, nb, []Seed{{ID: f.publish, Score: 1}}, Outside(f.s, fxC1, same))
+	cands := Rank(f.s, nb, []ScopeRow{{ID: f.publish, Score: 1}}, Outside(f.s, fxC1, same), nil)
 	var event Candidate
 	for _, c := range cands {
 		if c.ID == ctPaid {

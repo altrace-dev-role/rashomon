@@ -120,8 +120,47 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 			return 0
 		}
 	}
+	if isColdModCache(err) {
+		fmt.Fprint(stderr, coldCacheHint())
+		return 1
+	}
 	fmt.Fprint(stderr, fitted(sanitize(err.Error(), fl.Arg(0), root)))
 	return 1
+}
+
+// coldCache is what the go tool says of a module that is not in the module
+// cache, under the GOPROXY=off every load runs with (pgraph.LoaderEnv).
+const coldCache = "module lookup disabled by GOPROXY=off"
+
+// isColdModCache is whether err is a load that wanted a module the module
+// cache does not hold. A LoadError's text shows its first five messages, and
+// the packages that import the missing module can fill all five, so every
+// message is asked and not the text alone.
+func isColdModCache(err error) bool {
+	if err == nil {
+		return false
+	}
+	var le *pgraph.LoadError
+	if errors.As(err, &le) {
+		for _, m := range le.Messages {
+			if strings.Contains(m, coldCache) {
+				return true
+			}
+		}
+	}
+	return strings.Contains(err.Error(), coldCache)
+}
+
+// coldCacheHint is what a person reads for a cold module cache, in place of
+// the loader's list of imports that did not resolve: fixed words, no path,
+// and the two commands on lines of their own so each can be copied whole.
+func coldCacheHint() string {
+	indent := strings.Repeat(" ", len("pgraph: "))
+	return fitted("the Go module cache does not hold every module this code requires, "+
+		"and a sync never uses the network, so nothing was written. At the root, run "+
+		"these two (the first beside any nested go.mod too):") +
+		indent + "go mod download\n" +
+		indent + "pgraph sync .\n"
 }
 
 // report is a sync's two lines.

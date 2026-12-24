@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -99,10 +100,12 @@ func notSyncedBlock(t *testing.T, root string) string {
 // folder, so no ignore file and no configuration, and no line says a file was
 // written or is to be committed. The error says why in plain words and gives
 // the lines to type, as typed: the install line where no pgraph sits beside
-// the binary, the sync of this root, and this same graph index again. Break:
-// write the configuration before the build, or print the build's own words.
+// the binary or on PATH, the sync of this root, and this same graph index
+// again. Break: write the configuration before the build, or print the
+// build's own words.
 func TestSETUP1_W1_AGoTreeWithNoSyncLeavesNothingAndNamesTheLinesToType(t *testing.T) {
 	notSyncedExe(t, false)
+	t.Setenv("PATH", "")
 	dir := setupTree(t, notSyncedGoTree)
 	was := setupList(t, dir)
 	out, err := setupRun(dir)
@@ -400,6 +403,61 @@ func TestSETUP1_NS2_PgraphBesideIsAFileNextToTheBinary(t *testing.T) {
 	executablePath = func() (string, error) { return "", errors.New("no place") }
 	if got := pgraphBeside(); got != "" {
 		t.Errorf("pgraphBeside = %q with the binary's place unread; want none", got)
+	}
+}
+
+// TestSETUP1_NS4_PgraphOnPathGivesTwoLines: with no pgraph beside the binary
+// and one on PATH, the error gives two lines, the sync by the bare name the
+// shell finds it by and the same graph index again, and no install line. The
+// one beside the binary is named before it. A file that may not be run, a
+// directory of the name and a relative directory of PATH are none. Break: look
+// beside the binary alone, and a person who has pgraph is told to install it.
+func TestSETUP1_NS4_PgraphOnPathGivesTwoLines(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the mode bits this test sets are not there")
+	}
+	_, beside := notSyncedExe(t, false)
+	at := func(mode os.FileMode) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, pgraphName()), []byte("x"), mode); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	runs, plain, folder := at(0o755), at(0o644), t.TempDir()
+	if err := os.Mkdir(filepath.Join(folder, pgraphName()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := func(dirs ...string) { t.Setenv("PATH", strings.Join(dirs, string(filepath.ListSeparator))) }
+
+	path(t.TempDir(), folder, plain, "", runs)
+	if got, want := pgraphOnPath(), filepath.Join(runs, pgraphName()); got != want {
+		t.Errorf("pgraphOnPath = %q; want %q", got, want)
+	}
+	err := &notSyncedError{root: "/work/repo", err: platform.ErrNotSynced}
+	want := "Go code is read through pgraph, and pgraph has not synced this repository, so no index was built.\n" +
+		"Type these two lines, in this order:\n  pgraph sync /work/repo\n  " + typedName(os.Args[0]) + " graph index /work/repo"
+	if got := err.Error(); got != want {
+		t.Errorf("the words are:\n%s\nwant:\n%s", got, want)
+	}
+
+	path(folder, plain)
+	if got := pgraphFound(); got != "" {
+		t.Errorf("pgraphFound = %q with nothing on PATH that runs; want none", got)
+	}
+	t.Chdir(filepath.Dir(runs))
+	path(filepath.Base(runs))
+	if got := pgraphOnPath(); got != "" {
+		t.Errorf("pgraphOnPath = %q in a relative directory of PATH; want none", got)
+	}
+
+	path(runs)
+	if err := os.WriteFile(beside, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := pgraphFound(); got != beside {
+		t.Errorf("pgraphFound = %q; want the one beside the binary, %q", got, beside)
 	}
 }
 

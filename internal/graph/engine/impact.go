@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -60,8 +61,11 @@ type Blast struct {
 	FanOut figure.Figure
 	Reach  figure.Figure
 	Direct []Dependent // by id
-	Repos  []string    // each other repository the reach is in, sorted
-	Gaps   []Gap
+	// Importers is who imports the target's module (importers), in no count
+	// above: an import says a file can use the target, not that it does.
+	Importers []Dependent
+	Repos     []string // each other repository the reach is in, sorted
+	Gaps      []Gap
 }
 
 // Dependent is one direct dependent: the edge that makes it one, the
@@ -86,7 +90,7 @@ func Impact(g *graph.Store, h graph.Header, rev graph.Rev, name string, opt Impa
 	}
 	w := &blastWalk{g: g, rev: rev, cover: coverOf(g, h, rev, opt.Uses), deps: map[graph.ID][]Dependent{},
 		possible: map[string][]Gap{}, gaps: map[string]Gap{}}
-	b := Blast{Target: id, Rev: rev, Direct: w.dependents(id)}
+	b := Blast{Target: id, Rev: rev, Direct: w.dependents(id), Importers: w.importers(id)}
 	joint := userPred(id) != ""
 
 	var proven, inclusive int
@@ -180,6 +184,53 @@ func (w *blastWalk) dependents(id graph.ID) []Dependent {
 		out = append(out, found[id])
 	}
 	w.deps[id] = out
+	return out
+}
+
+// isModule is whether id is a module's, by the id alone (graph.SymID): a file
+// declares its module and an import ends at it, but no node carries it.
+func isModule(id graph.ID) bool {
+	parts := strings.SplitN(string(id), ":", 5)
+	return len(parts) == 5 && parts[0] == "sym" && parts[3] == "mod"
+}
+
+// importers is who imports what holds id, each once, production before
+// documentation before tests and then by id: the importers of its declaring
+// file, of each module that file declares and of the unit it is in, for a
+// reader joins an import to whichever of the three its language names. The
+// file itself is none, nor is an inferred import. Via is what is imported. A
+// node no file declares, such as a contract or a table, has none.
+func (w *blastWalk) importers(id graph.ID) []Dependent {
+	file := declaring(w.g, w.rev, id)
+	if !strings.HasPrefix(string(file), "file:") {
+		return nil
+	}
+	held := []graph.ID{file}
+	for _, e := range w.g.Out(file, w.rev, graph.Declares) {
+		if isModule(e.Dst) {
+			held = append(held, e.Dst)
+		}
+	}
+	if _, unit := unitOf(w.g, w.rev, graph.Node{ID: file}); unit != "" {
+		held = append(held, unit)
+	}
+	found := map[graph.ID]Dependent{}
+	for _, t := range held {
+		for _, e := range w.g.In(t, w.rev, graph.Imports) {
+			from := declaring(w.g, w.rev, e.Src)
+			if from == file || e.Tier == graph.Inferred {
+				continue
+			}
+			d := Dependent{ID: e.Src, Pred: e.Pred, Via: t, File: from, Proven: e.Tier == graph.Proven, Stale: w.stale(e)}
+			if was, ok := found[e.Src]; !ok || was.Stale && !d.Stale {
+				found[e.Src] = d
+			}
+		}
+	}
+	out := slices.Collect(maps.Values(found))
+	slices.SortFunc(out, func(a, b Dependent) int {
+		return cmp.Or(cmp.Compare(nodeRole(w.g, w.rev, a.ID), nodeRole(w.g, w.rev, b.ID)), cmp.Compare(a.ID, b.ID))
+	})
 	return out
 }
 

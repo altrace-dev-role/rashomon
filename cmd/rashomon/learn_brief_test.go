@@ -79,7 +79,7 @@ func TestRank12_BriefFitWritesTheRepositorysWeightsAndEvalReadsThem(t *testing.T
 	if code != 0 || !strings.Contains(out, "fitted 12 rows; wrote the weights to "+rank+"\n") {
 		t.Fatalf("fit: exit %d, out %q, stderr %q", code, out, errOut)
 	}
-	for _, want := range []string{"closeness ", "authority ", "five numbers and no text", "no live brief ranks by it yet", "yours to read over and commit"} {
+	for _, want := range []string{"closeness ", "authority ", "five numbers and no text", "the prompt brief orders its related lines by it from now on", "yours to read over and commit"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("fit's output lacks %q:\n%s", want, out)
 		}
@@ -156,7 +156,53 @@ func TestRank12_TheWeightsGoWhereTheIndexIsElseTheGitRoot(t *testing.T) {
 	}
 }
 
-// TestRank12_WeightsFlagNamesTheFile: --weights OUT sends the fit's numbers
+// TestBRRANK1_ABriefRanksByTheRepositorysWeights: the typed brief and the
+// prompt's both score by .rashomon/rank.json where the repository keeps one,
+// and the typed one says so; with none it says nothing, and one that does not
+// read ranks nothing, costs no brief and is named. The weights are all zero,
+// so every score they make is zero, which the shipped sum never is for a
+// seed. Break: read no file on either path.
+func TestBRRANK1_ABriefRanksByTheRepositorysWeights(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	noStore(t)
+	dir := t.TempDir()
+	webProject(t, dir, true)
+	const ask = "fix purgeSessions in the web store."
+	rank := filepath.Join(dir, filepath.FromSlash(learn.FileRank))
+	// best is the best score of the prompt's brief.
+	best := func() float64 {
+		t.Helper()
+		gb, _ := graphBrief("", dir, "s1", "p1", []byte(ask))
+		if len(gb.Candidates) == 0 {
+			t.Fatal("the prompt's brief has no candidate")
+		}
+		return gb.Candidates[0].Score
+	}
+	typed := func() string {
+		t.Helper()
+		out, errs, code := said(t, "graph", "brief", "--prompt", ask, dir)
+		if code != exitOK {
+			t.Fatalf("graph brief: exit %d: %s", code, errs)
+		}
+		return out
+	}
+
+	if out := typed(); strings.Contains(out, "rank weights:") || best() <= 0 {
+		t.Errorf("with no weights file: best score %v, printed\n%s", best(), out)
+	}
+	writeFileAt(t, rank, `{"v":1,"w":[0,0,0,0,0]}`)
+	has(t, typed(), "rank weights: .rashomon/rank.json orders the related lines\n")
+	if got := best(); got != 0 {
+		t.Errorf("under weights of zero the prompt's best score is %v, want 0", got)
+	}
+	writeFileAt(t, rank, "{")
+	has(t, typed(), "rank weights: not used, .rashomon/rank.json does not read: ", "\nbrief:\n")
+	if best() <= 0 {
+		t.Error("a weights file that does not read took the shipped ranking with it")
+	}
+}
+
+// TestRank12_WeightsFlagNamesTheFile:--weights OUT sends the fit's numbers
 // to the file the person names and leaves the repository as it was;
 // --weights IN ranks by that file, and one that is not there is an error.
 // A verb refuses what it does not know.
@@ -168,7 +214,7 @@ func TestRank12_WeightsFlagNamesTheFile(t *testing.T) {
 
 	code, out, errOut := learnRun(t, "brief-fit", "--weights", named, file)
 	if code != 0 || !strings.Contains(out, "fitted 12 rows; wrote the weights to "+named+"\n") ||
-		!strings.Contains(out, "rashomon learn brief-eval FILE --weights "+named+" scores it") {
+		!strings.Contains(out, "rashomon learn brief-eval FILE --weights "+named+" scores it") || strings.Contains(out, "from now on") {
 		t.Fatalf("fit --weights: exit %d, out %q, stderr %q", code, out, errOut)
 	}
 	if w, err := learn.ReadRankWeights(named); err != nil || w == learn.DefaultRankWeights() {

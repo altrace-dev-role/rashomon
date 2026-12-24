@@ -357,10 +357,15 @@ func graphBriefCmd(args []string, stdout io.Writer) error {
 	opt.Refused = h.Refused
 	terms, stale, lexErr := lexicon.Load(root, s, rev)
 	opt.Lexicon = terms
+	var rankErr error
+	opt.RankWeights, rankErr = liveRankWeights(root)
 	b := engine.Build(s, rev, prompt, opt)
 	fmt.Fprintf(stdout, "load: %d record(s) in %s; pipeline: %s\n\n", h.Records, loaded, b.Elapsed)
 	fmt.Fprintln(stdout, b.Explain())
 	lexiconLine(stdout, stale, lexErr)
+	if !opt.Lessons {
+		rankLine(stdout, opt.RankWeights != nil, rankErr)
+	}
 	if n := len(kh.Held) + len(kh.Changed); n > 0 {
 		fmt.Fprintf(stdout, "held: %d row(s) of .rashomon not trusted, so not in this brief; rashomon graph knowledge trust lists them\n", n)
 	}
@@ -451,6 +456,7 @@ func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, c
 	opt.PromptCut = cut
 	opt.Refused = h.Refused
 	opt.Lexicon, _, _ = lexicon.Load(root, s, rev) // one that does not read adds no word; graph brief says so
+	opt.RankWeights, _ = liveRankWeights(root)     // weights that do not read rank nothing; graph brief says so
 	b := engine.Build(s, rev, string(prompt), opt)
 	v5 := storeRoot != "" && scopeOf != nil && scopeOf() == store.RecordScopeV5
 	writeGraphEvidence(storeRoot, sessionID, promptID, b, v5)

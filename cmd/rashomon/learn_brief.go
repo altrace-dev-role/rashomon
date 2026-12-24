@@ -98,10 +98,10 @@ func cmdLearnBriefFit(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	next := "it is the repository's, yours to read over and commit; rashomon learn brief-eval FILE scores it"
+	next := "the prompt brief orders its related lines by it from now on; it is the repository's, yours to read over and commit; rashomon learn brief-eval FILE scores it"
 	if out != "" {
 		err = learn.WriteRankWeightsTo(out, w)
-		next = "rashomon learn brief-eval FILE --weights " + shown(out) + " scores it"
+		next = "no brief reads it there, only " + learn.FileRank + "; rashomon learn brief-eval FILE --weights " + shown(out) + " scores it"
 	} else {
 		var root string
 		if root, err = rankRoot(); err == nil {
@@ -114,7 +114,7 @@ func cmdLearnBriefFit(args []string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "fitted %d rows; wrote the weights to %s\n", len(rows), shown(out))
 	fmt.Fprintf(stdout, "closeness %.3f freshness %.3f evidence %.3f\n", w[0], w[1], w[2])
 	fmt.Fprintf(stdout, "authority %.3f usefulness %.3f\n", w[3], w[4])
-	fmt.Fprintf(stdout, "the file holds five numbers and no text, and no live brief ranks by it yet; %s\n", next)
+	fmt.Fprintf(stdout, "the file holds five numbers and no text; %s\n", next)
 	return nil
 }
 
@@ -135,6 +135,31 @@ func briefWeights(named string) (learn.RankWeights, string, error) {
 		return w, "weights: " + learn.FileRank + " of " + shown(root), err
 	}
 	return w, "weights: the default; no " + learn.FileRank + " in " + shown(root) + " (rashomon learn brief-fit FILE writes one)", nil
+}
+
+// liveRankWeights is the weights the repository at root keeps, for a brief to
+// rank its related lines by (engine.Options.RankWeights): nil with no file,
+// so the engine's own sum ranks and not the default weights, which nobody
+// fitted here; nil and the error for a file that does not read, so a brief
+// is never lost to one.
+func liveRankWeights(root string) (*[learn.RankFeatures]float64, error) {
+	kept, found, err := learn.LoadRankWeights(root)
+	if err != nil || !found {
+		return nil, err
+	}
+	w := [learn.RankFeatures]float64(kept)
+	return &w, nil
+}
+
+// rankLine says what graph brief ranked its related lines by where the
+// repository keeps weights, and nothing where it keeps none.
+func rankLine(stdout io.Writer, used bool, err error) {
+	switch {
+	case err != nil:
+		fmt.Fprintf(stdout, "rank weights: not used, %s does not read: %v\n", learn.FileRank, err)
+	case used:
+		fmt.Fprintf(stdout, "rank weights: %s orders the related lines\n", learn.FileRank)
+	}
 }
 
 // cmdLearnBriefEval is `rashomon learn brief-eval FILE [--weights IN]`: it

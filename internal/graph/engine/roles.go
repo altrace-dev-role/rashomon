@@ -411,11 +411,12 @@ func (c corpus) named(target []string) map[string]bool {
 // covers the phrase to the wrapper's callers (the consumer role, at most
 // MaxConsumers), and the files outside the unit that call or reference
 // any symbol of it (the unit line's list: a possible call through an
-// interface is no "consumed by"), the consumer role's first. When no file
-// reaches a target symbol the first file calling the unit takes the
-// role: the non-local consumer is the unit's caller, the target's when
-// there is one. Within each, a file with knowledge on it comes first,
-// then one outside the working directory (card GRAPH-REACH1: what the
+// interface is no "consumed by"), the consumer role's first within each path
+// role. When no file reaches a target symbol the first file calling the unit
+// takes the role: the non-local consumer is the unit's caller, the target's
+// when there is one. Within each, production comes before documentation and
+// that before tests, whatever else is known of them (pathRole); then a file
+// with knowledge on it, then one outside the working directory (card GRAPH-REACH1: what the
 // agent cannot open by name), then the one the prompt's words reach by
 // its scope score, then more consuming symbols, then the path.
 func consumers(g Reader, c corpus, r Roles, rows []ScopeRow, outside func(graph.ID) bool) ([]RoleFile, []graph.ID) {
@@ -463,6 +464,9 @@ func consumers(g Reader, c corpus, r Roles, rows []ScopeRow, outside func(graph.
 	rank := func(ids []graph.ID) {
 		sort.SliceStable(ids, func(i, j int) bool {
 			a, b := found[ids[i]], found[ids[j]]
+			if ra, rb := fileRole(a.File), fileRole(b.File); ra != rb {
+				return ra < rb
+			}
 			if ka, kb := hasKnowledge(g, c.rev, a), hasKnowledge(g, c.rev, b); ka != kb {
 				return ka
 			}
@@ -505,7 +509,9 @@ func consumers(g Reader, c corpus, r Roles, rows []ScopeRow, outside func(graph.
 	for _, rf := range role {
 		unit = append(unit, rf.File)
 	}
-	return role, append(unit, rest...)
+	unit = append(unit, rest...)
+	sort.SliceStable(unit, func(i, j int) bool { return fileRole(unit[i]) < fileRole(unit[j]) })
+	return role, unit
 }
 
 // wraps is whether a symbol's name covers every named target token: a

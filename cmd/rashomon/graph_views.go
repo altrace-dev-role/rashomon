@@ -254,6 +254,7 @@ func (g readGraph) impactText(b engine.Blast) []byte {
 	if more := len(b.Direct) - impactDirect; more > 0 {
 		fmt.Fprintf(&w, "  and %d more\n", more)
 	}
+	g.importerLines(&w, b)
 	gaps := slices.DeleteFunc(slices.Clone(b.Gaps), func(a engine.Gap) bool {
 		return slices.ContainsFunc(b.Gaps, func(of engine.Gap) bool { return partOf(a, of) })
 	})
@@ -265,6 +266,30 @@ func (g readGraph) impactText(b engine.Blast) []byte {
 	}
 	fmt.Fprintf(&w, "from %s\n", g.from)
 	return w.Bytes()
+}
+
+// importerLines is who imports the target's module, apart from who uses the
+// target: an import is no call, so its file is in no count above and the head
+// says so. Nothing is printed for none, since the files not read for imports
+// are not known here.
+func (g readGraph) importerLines(w *bytes.Buffer, b engine.Blast) {
+	if len(b.Importers) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "module imported by %s (imports of %s; call sites not proven):\n", counted(len(b.Importers), "file"), shown(g.rel(g.fileOf(b.Target))))
+	for _, d := range b.Importers[:min(len(b.Importers), impactDirect)] {
+		name := g.place(d.ID)
+		if d.File == "" {
+			name = nodeWords(d.ID)
+		}
+		if d.Stale {
+			name += "; edited since the index, so the import may be gone"
+		}
+		fmt.Fprintf(w, "  %s\n", name)
+	}
+	if more := len(b.Importers) - impactDirect; more > 0 {
+		fmt.Fprintf(w, "  and %d more importers\n", more)
+	}
 }
 
 // nodeWords is a node's name as a person says it, with the repository of one

@@ -62,21 +62,11 @@ func byRepoInTurn(ids []slot.Ident) []slot.Ident {
 }
 
 // testEndpoint reports an endpoint whose path, in whichever repository, is a
-// test's by the common marks: a test directory, or a test or spec suffix
-// before the file's extension.
+// test's by the marks pathRole reads.
 func testEndpoint(id slot.Ident) bool {
 	s := string(id)
 	if _, name, ok := strings.Cut(s, "#"); ok {
 		s = name
 	}
-	s = strings.ToLower(s)
-	if strings.HasPrefix(s, "test/") || strings.HasPrefix(s, "tests/") {
-		return true
-	}
-	for _, mark := range [...]string{"/test/", "/tests/", "_test.", ".test.", "_spec.", ".spec."} {
-		if strings.Contains(s, mark) {
-			return true
-		}
-	}
-	return false
+	return pathRole(s) == roleTest
 }
