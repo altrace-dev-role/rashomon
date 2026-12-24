@@ -26,7 +26,7 @@ func TestPL11_BoundaryPackageOwesUnknownRow(t *testing.T) {
 	}{
 		{"no boundary, run green", FactsNew, true, []plwRun{green}, ObligationMet, false},
 		{"run green", FactsBoundary, true, []plwRun{green}, ObligationUnknown, false},
-		{"run red alone", FactsBoundary, true, []plwRun{red}, ObligationUnknown, true},
+		{"run red alone", FactsBoundary, true, []plwRun{red}, ObligationUnmet, true},
 		{"not run", FactsBoundary, true, nil, ObligationUnknown, true},
 		{"no test file, run green", FactsBoundary, false, []plwRun{green}, ObligationUnknown, false},
 	} {

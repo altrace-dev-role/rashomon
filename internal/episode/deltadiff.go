@@ -329,6 +329,7 @@ func trustAnchor(c change) bool {
 // weakens is a change that makes a check say less, whatever it is of.
 func weakens(c change) bool {
 	name := squeezed(strings.Join(c.names(), " "))
+	val := squeezed(c.value)
 	switch {
 	case c.kind == changeOther:
 		for _, seg := range strings.Split(c.value, " ; ") {
@@ -341,9 +342,25 @@ func weakens(c change) bool {
 		return false
 	case c.op == OpRemove:
 		return holds(name, "race", "strict", "werror", "cover", "failon", "frozen", "locked")
+	case c.kind == changeEnv:
+		if holds(name, "husky") && (val == "0" || val == "false" || val == "off") {
+			return true
+		}
+		if holds(val, "skiptest", "skipchecks", "skipverify", "noverify", "ignoreerrors", "testskip") {
+			return true
+		}
 	}
 	return holds(name, "noverify", "skip", "ignore", "nofail", "nocheck", "nolint", "nostrict", "allowfail", "exitzero",
 		"passwithno", "continueonerror", "legacypeer", "disable", "force", "warnonly", "updatesnapshot", "unsafe", "nohooks")
+}
+
+// shortWeakens catches program-specific short flags that weaken or bypass
+// checks without falsely flagging flags such as `make -f Makefile` or `make -n`.
+func shortWeakens(prog string, c change) bool {
+	if c.kind != changeFlag || c.op == OpRemove {
+		return false
+	}
+	return prog == "git" && (c.name == "-n" || c.name == "-f")
 }
 
 // narrows is a change to a test's call that may have it run other tests, or

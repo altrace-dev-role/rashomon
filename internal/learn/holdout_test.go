@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 )
 
@@ -253,5 +254,53 @@ func TestHD2_ReadEffectsRefusesWhatItDoesNotKnow(t *testing.T) {
 	}
 	if _, ok, err := ReadEffects(root, project); ok || err != nil {
 		t.Errorf("no effects.json: %v, %v; want none and no error", ok, err)
+	}
+}
+
+func TestP14_HoldoutTaintAndEfficacyRegressions(t *testing.T) {
+	// H2/M6: Withdrawing a proven keyed lesson clears Holdout so re-approval starts at probation.
+	root := t.TempDir()
+	l := keyedLedger(t, root)
+	if _, err := ApplyEffects(l, devs("npm-ci", "r", 9, 6, 2), t1); err != nil {
+		t.Fatal(err)
+	}
+	if lessonOf(t, l, "npm-ci").Tier != TierProven {
+		t.Fatalf("expected proven before withdraw, got %s", lessonOf(t, l, "npm-ci").Tier)
+	}
+	if err := l.Withdraw("npm-ci"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Approve("npm-ci", t1.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if ls := lessonOf(t, l, "npm-ci"); ls.Tier != TierProbation || ls.Holdout != nil {
+		t.Errorf("after withdraw+approve: tier=%s holdout=%+v; want probation and nil", ls.Tier, ls.Holdout)
+	}
+
+	// H3/M1: Pack rows and legacy mined- lessons fail closed as tainted until scrubbed.
+	for _, ls := range []Lesson{
+		{ID: "pack-abc", Source: SourcePack},
+		{ID: "mined-123"},
+	} {
+		if !ls.IsTainted() {
+			t.Errorf("%+v: IsTainted()=false, want true", ls)
+		}
+		ls.TaintScrubbed = true
+		if ls.IsTainted() {
+			t.Errorf("%+v scrubbed: IsTainted()=true, want false", ls)
+		}
+	}
+
+	// M7: protect_path rules convert no_recorded_violation to unknown.
+	rep := EfficacyReport{Rules: []RuleEfficacy{
+		{RuleID: "no-secrets", Verdict: VerdictNone},
+		{RuleID: "no-force", Verdict: VerdictNone},
+	}}
+	MarkUnobservable(&rep, []spec.Rule{
+		{ID: "no-secrets", Kind: string(spec.ProtectPath)},
+		{ID: "no-force", Kind: string(spec.ForbidCommand)},
+	})
+	if rep.Rules[0].Verdict != VerdictUnknown || rep.Rules[1].Verdict != VerdictNone {
+		t.Errorf("MarkUnobservable got %+v, want [unknown, no_recorded_violation]", rep.Rules)
 	}
 }

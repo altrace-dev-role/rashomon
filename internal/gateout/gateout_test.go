@@ -128,7 +128,7 @@ var tablePins = map[int]string{
 	33: "a3b46042439c083a223a21481ea9965360b6612bcf7de78322b9814694a20b6d", // shape.RulesVersion 33 reads a failed suite or test file of jest and vitest as a failure, and cargo's result line by its count
 	34: "88b07bf17ee4071f391e3f88156495f42852793c65c10dcfa65c11031150fd0f", // shape.RulesVersion 34 reads bun test's runs by bun's own row and bun run's, a script's, as a delegate's (bun run)
 	35: "0389f342cf7d4c43d0532d9c176aaeeea3500a02370bc138a4b82aae0dd5e403", // shape.RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper, reads seven check runners by rows of their own (kind), and unittest's count with the verdict under it (verdict)
-	36: "ae6b787e226f6134660dd72b99d2a46f04b12f1d96107ccf454d62db2d084702", // shape.RulesVersion 36 reads dotnet test's runs by a row of their own (dotnet), by the summary line it prints for each test assembly
+	36: "f45bffa828006688f326ec5ba5e8302b46cab8a7da67fba7a67b3b5dacb049e4", // shape.RulesVersion 36 reads dotnet test's runs by a row of their own (dotnet), by the summary line it prints for each test assembly and testcase-filter empty runs
 }
 
 func TestGO10_TablesPinned(t *testing.T) {

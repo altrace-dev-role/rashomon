@@ -18,7 +18,7 @@ const (
 	dotnetFail = `^Failed!\s+-\s+Failed:\s+[1-9]\d*,\s+Passed:\s+\d+,\s+Skipped:\s+\d+,\s+Total:\s+\d+,\s+Duration:`
 	dotnetRunF = `^Test Run (?:Failed|Aborted)\.$`
 	dotnetZero = `^(?:Passed|Skipped)!\s+-\s+Failed:\s+0,\s+Passed:\s+0,\s+Skipped:\s+\d+,\s+Total:\s+\d+,\s+Duration:`
-	dotnetNoAv = `^No test is available in `
+	dotnetNoAv = `^No test (?:is available in |matches the given testcase filter )`
 	dotnetTot0 = `^Total tests:\s+0$`
 	dotnetSig  = `^(?:Passed|Failed|Skipped)!\s+-\s+Failed:\s+\d+,\s+Passed:\s+\d+,\s+Skipped:\s+\d+,\s+Total:\s+\d+,\s+Duration: .+$`
 )

@@ -88,19 +88,24 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 		return nil
 	}
 	hook := recordHook
-	// A links file that cannot be read whole renames nothing.
-	links, _ := ReadLinks(root)
-	movedTo := renamed(links, names)
-	// A reach needs the callers of callers, and keep sees a record's subject
-	// and object and never its predicate, so a walk holds the whole live set.
-	// With no walk the answer is the named symbols' own records, and a hook's
-	// memory follows their degree and not the log.
-	var keep func(subject, object []byte) bool
-	if bound.Depth <= 0 || bound.Nodes <= 0 {
-		keep = keepNamedEither(names, slices.Concat(slices.Collect(maps.Values(movedTo))...)...)
-	}
-	seen := &configCounts{}
-	live, err := inWorker(ctx, func() (map[fact]struct{}, error) {
+	var (
+		movedTo map[string][]string
+		seen    = &configCounts{}
+		live    map[fact]struct{}
+	)
+	live, err = inWorker(ctx, func() (map[fact]struct{}, error) {
+		// A links file that cannot be read whole renames nothing; read it
+		// inside the worker so it is bounded by ctx (L2).
+		links, _ := ReadLinks(root)
+		movedTo = renamed(links, names)
+		// A reach needs the callers of callers, and keep sees a record's subject
+		// and object and never its predicate, so a walk holds the whole live set.
+		// With no walk the answer is the named symbols' own records, and a hook's
+		// memory follows their degree and not the log.
+		var keep func(subject, object []byte) bool
+		if bound.Depth <= 0 || bound.Nodes <= 0 {
+			keep = keepNamedEither(names, slices.Concat(slices.Collect(maps.Values(movedTo))...)...)
+		}
 		return readLogSeen(ctx, LogPath(root), MaxLogBytes, vouched.log, hook, keep, seen)
 	})
 	if err != nil {

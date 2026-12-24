@@ -55,7 +55,9 @@ func hasUnnamedPlatformWrite(run *store.Run, c *classified, root string, at int6
 	for _, seq := range c.unnamed {
 		if d := calls[callOf(seq, owner)]; seq <= at && d != nil && coversCall(root, d) {
 			ar := d.Shape.AfterRun
-			if d.WrittenPathsWithheld != nil || (ar != nil && (ar.Unnamed || ar.Paths > len(d.WrittenPaths))) {
+			partlyNamed := d.ToolName == "Bash" && !d.Shape.MayWrite && len(d.WrittenPaths) > 0 &&
+				d.WrittenPathsComplete != nil && !*d.WrittenPathsComplete && !opaque(d)
+			if d.WrittenPathsWithheld != nil || partlyNamed || (ar != nil && (ar.Unnamed || ar.Paths > len(d.WrittenPaths))) {
 				return true
 			}
 		}

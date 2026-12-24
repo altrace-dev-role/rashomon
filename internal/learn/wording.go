@@ -254,9 +254,9 @@ func (l *Ledger) takeResponse(path, id string, res *IngestResult) (string, error
 	}
 	row := &l.file.Lessons[i]
 	row.Text, row.TextSource = text, textSourceModel
-	// Tainted stays: the writer read the tool's output. What a person cleared
-	// and promoted was the old text.
-	row.TaintScrubbed, row.Scope = false, ""
+	// Tainted stays: the writer read the tool's output. What a person cleared,
+	// promoted, and measured was the old text (H2).
+	row.TaintScrubbed, row.Scope, row.Holdout = false, "", nil
 	res.Applied = append(res.Applied, id)
 	return "", nil
 }

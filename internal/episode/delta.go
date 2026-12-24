@@ -209,14 +209,20 @@ func classify(e Episode, root string, h DeltaHooks) Delta {
 	if piped {
 		return Delta{Refusal: RefusalPipeToShell}
 	}
+	prog := ""
+	if len(passed.words) > 0 {
+		prog = path.Base(passed.words[0])
+	}
 	test := changed && (e.Key.Kind == CheckRegression || h.tests(failed.words) || h.tests(passed.words))
 	for _, rule := range []struct {
 		refusal Refusal
 		hit     func(change) bool
 	}{
 		{RefusalCredential, h.credential},
-		{RefusalTrustAnchor, trustAnchor},
-		{RefusalWeakening, func(c change) bool { return weakens(c) || test && narrows(c) }},
+		{RefusalTrustAnchor, func(c change) bool {
+			return trustAnchor(c) || (prog == "curl" && c.kind == changeFlag && c.name == "-k")
+		}},
+		{RefusalWeakening, func(c change) bool { return weakens(c) || shortWeakens(prog, c) || test && narrows(c) }},
 		{RefusalIdentity, identity},
 		{RefusalTarget, func(c change) bool { return changed && target(c) }},
 		{RefusalHost, host},

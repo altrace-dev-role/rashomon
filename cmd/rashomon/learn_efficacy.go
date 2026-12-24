@@ -36,14 +36,16 @@ func cmdLearnEfficacy(args []string, stdout io.Writer) error {
 		configDir = "" // the user's own file is then left out
 	}
 	files := learn.ScanRuleMarkers(project, configDir)
+	var specRules []spec.Rule
 	if sp := specHere(cwd); sp != nil {
-		rules := make([]spec.Rule, len(sp.Rules))
+		specRules = make([]spec.Rule, len(sp.Rules))
 		for i, d := range sp.Rules {
-			rules[i] = d.Rule
+			specRules[i] = d.Rule
 		}
-		learn.AddDocumented(files, project, rules)
+		learn.AddDocumented(files, project, specRules)
 	}
 	rep := learn.EvaluateEfficacy(runs, files, since)
+	learn.MarkUnobservable(&rep, specRules)
 	if asJSON {
 		return writeIndented(stdout, rep)
 	}

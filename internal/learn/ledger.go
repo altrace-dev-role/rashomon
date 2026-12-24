@@ -244,6 +244,8 @@ func (l *Ledger) take(files map[string][]byte, sum []byte) error {
 		l.file.Lessons[i].Holdout = nil // a state that does not check vouches for no verdict
 		// Nor for a promotion, or a person's word that a text is clear.
 		l.file.Lessons[i].Scope, l.file.Lessons[i].TaintScrubbed = "", false
+		// Fail closed on taint when the manifest failed verification.
+		l.file.Lessons[i].Tainted = true
 	}
 	return nil
 }
@@ -469,6 +471,9 @@ func (l *Ledger) Approve(id string, now time.Time) error {
 	if l.file.QuarantinedAtUnixMS > 0 {
 		l.resetEvidence(i, now)
 	}
+	if l.file.Lessons[i].Holdout.demotes() {
+		l.resetEvidence(i, now)
+	}
 	ls := l.file.Lessons[i]
 	ls.Tier = TierProbation
 	l.file.Lessons[i].Tier = tierOf(ls, l.tallies[id])
@@ -491,6 +496,13 @@ func (l *Ledger) Withdraw(id string) error {
 	}
 	l.file.Lessons[i].Tier = TierProposed
 	l.file.Lessons[i].ApprovedUnixMS = 0
+	// Clearing the holdout verdict ensures re-approval after withdrawal or
+	// rewording cannot inherit the prior text's proven/demoted verdict (H2/M6).
+	if l.file.Lessons[i].Holdout.demotes() {
+		l.resetEvidence(i, time.Now())
+	} else {
+		l.file.Lessons[i].Holdout = nil
+	}
 	return nil
 }
 

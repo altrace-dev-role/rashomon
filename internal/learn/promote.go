@@ -3,6 +3,7 @@ package learn
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
@@ -43,9 +44,11 @@ func (ls Lesson) EffectiveScope() ScopeTier {
 	return ls.Scope
 }
 
-// IsTainted is whether ls's text came from tool output and no person has
-// cleared it.
-func (ls Lesson) IsTainted() bool { return ls.Tainted && !ls.TaintScrubbed }
+// IsTainted is whether ls's text came from tool output, another party's team
+// pack, or a pre-upgrade mined lesson, and no person has cleared it (H3/M1).
+func (ls Lesson) IsTainted() bool {
+	return (ls.Tainted || ls.Source == SourcePack || strings.HasPrefix(ls.ID, "mined-")) && !ls.TaintScrubbed
+}
 
 // nextScope is the one tier a lesson at s may move to, "" for none.
 func nextScope(s ScopeTier) ScopeTier {

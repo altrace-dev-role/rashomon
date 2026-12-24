@@ -240,7 +240,11 @@ func platformObligations(snap Snapshot, c *classified, run *store.Run, key []byt
 			state, ev = ObligationUnknown, []int64{}
 		}
 		if f.Facts == FactsBoundary {
-			state, ev = ObligationUnknown, []int64{}
+			// A call boundary blocks a proven pass (met) and open, never a real
+			// failing test run on the package itself (unmet) (M4).
+			if state != ObligationUnmet {
+				state, ev = ObligationUnknown, []int64{}
+			}
 		}
 		o := platformRow(scope, f.Family(), state)
 		o.Evidence, o.NoPassSince = ev, noPass

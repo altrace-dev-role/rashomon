@@ -168,7 +168,7 @@ func GitVerb(words []string) string {
 	}
 	for i := 1; i < len(words); i++ {
 		switch w := words[i]; {
-		case w == "-C" || w == "-c":
+		case w == "-C" || w == "-c" || w == "--git-dir" || w == "--work-tree" || w == "--namespace" || w == "--exec-path" || w == "--super-prefix":
 			i++ // its value
 		case !strings.HasPrefix(w, "-"):
 			return w

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // CheckEnvPathRender is whether `varName=dir` may be shown as a suggestion
@@ -32,6 +33,9 @@ func CheckEnvPathRender(varName, dir, repoRoot string) error {
 		return fmt.Errorf("%w: it is a link or no directory", errEnvPath)
 	case perm&0o022 != 0:
 		return fmt.Errorf("%w: others can write to it", errEnvPath)
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Uid != uint32(os.Getuid()) {
+		return fmt.Errorf("%w: it is owned by another user", errEnvPath)
 	}
 	// Links above it are followed from here on: /tmp is one on some systems.
 	at, err := filepath.EvalSymlinks(dir)

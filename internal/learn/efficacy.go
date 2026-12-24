@@ -182,6 +182,22 @@ func EvaluateEfficacy(runs []*store.Run, ruleFiles map[string][]string, since ti
 	return rep
 }
 
+// MarkUnobservable converts no_recorded_violation verdicts to unknown for
+// rule kinds that emit no rule_hit record (such as protect_path) (M7).
+func MarkUnobservable(rep *EfficacyReport, rules []spec.Rule) {
+	unobs := map[string]bool{}
+	for _, r := range rules {
+		if r.Kind == string(spec.ProtectPath) {
+			unobs[r.ID] = true
+		}
+	}
+	for i := range rep.Rules {
+		if unobs[rep.Rules[i].RuleID] && rep.Rules[i].Verdict == VerdictNone {
+			rep.Rules[i].Verdict = VerdictUnknown
+		}
+	}
+}
+
 // verdictOf is a rule's one verdict: what some violation shows for certain
 // first, and none recorded only where every session's record could show it.
 func verdictOf(r RuleEfficacy, withLoads int) string {

@@ -152,3 +152,31 @@ func TestDelta_ACommandThatDidNotChange(t *testing.T) {
 		t.Errorf("an episode nothing resolved: %+v, want none", got)
 	}
 }
+
+func TestP14_ShortFlagsAndEnvValuesRefused(t *testing.T) {
+	for _, c := range []struct {
+		name, fail, pass string
+		want             Refusal
+	}{
+		{"git commit -n", "git commit -m msg", "git commit -n -m msg", RefusalWeakening},
+		{"git push -f", "git push origin main", "git push -f origin main", RefusalWeakening},
+		{"curl -k", "curl https://h.example/a", "curl -k https://h.example/a", RefusalTrustAnchor},
+		{"HUSKY=0", "git commit -m msg", "HUSKY=0 git commit -m msg", RefusalWeakening},
+		{"MAVEN_OPTS skipTests", "mvn test", "MAVEN_OPTS=-DskipTests mvn test", RefusalWeakening},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := Episode{Key: Key{Kind: ActFailure}, Resolution: &Resolution{FailedCmd: c.fail, PassedCmd: c.pass}}
+			got := ClassifyDelta(e, "", testHooks)
+			if got == nil || got.Refusal != c.want {
+				t.Errorf("%s: got %+v, want refusal %q", c.name, got, c.want)
+			}
+		})
+	}
+	// make -f custom.mk build and make -n build must NOT be falsely refused as weakening.
+	for _, pass := range []string{"make -f custom.mk build", "make -n build"} {
+		e := Episode{Key: Key{Kind: ActFailure}, Resolution: &Resolution{FailedCmd: "make build", PassedCmd: pass}}
+		if got := ClassifyDelta(e, "", testHooks); got != nil && got.Refusal == RefusalWeakening {
+			t.Errorf("%s falsely refused as weakening: %+v", pass, got)
+		}
+	}
+}
