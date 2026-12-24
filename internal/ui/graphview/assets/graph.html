@@ -58,6 +58,7 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 .node text{font-size:15px;fill:var(--mute)}
 .node.lit text,.node.hot text{fill:var(--ink)}
 .dim{opacity:.14}
+@media (prefers-reduced-motion:no-preference){.node{transition:opacity .15s ease-out}}
 .ring{fill:none;stroke:var(--line)}
 .ringname{font-size:14px;fill:#5d636c}
 .risk{fill:none;stroke:var(--session);stroke-width:1.5;stroke-dasharray:3 3}
@@ -85,8 +86,8 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 <body>
 <header><h1 id="name"></h1><span class="from" id="from"></span><div class="layers" id="layers"></div></header>
 <svg id="field" viewBox="-600 -575 1200 1150" role="img" aria-label="Units around the session, with the decisions that apply to them"></svg>
-<div class="tools" id="find"><input id="seek" type="search" list="names" placeholder="Find a unit or decision" aria-label="Find a unit or decision" autocomplete="off"><datalist id="names"></datalist><output id="missed"></output></div>
-<div class="tools" id="zoom"><button id="nearer" type="button" aria-label="Zoom in">+</button><button id="farther" type="button" aria-label="Zoom out">-</button><button id="whole" type="button">Reset</button><output id="scale"></output></div>
+<div class="tools" id="find"><input id="seek" type="search" list="names" placeholder="Find a unit or decision (/)" aria-keyshortcuts="/" aria-label="Find a unit or decision" autocomplete="off"><datalist id="names"></datalist><output id="missed"></output></div>
+<div class="tools" id="zoom"><button id="nearer" type="button" aria-label="Zoom in">+</button><button id="farther" type="button" aria-label="Zoom out">-</button><button id="whole" type="button">Reset</button><button id="export" type="button" title="Save the part in view as rashomon-graph.svg">Export SVG</button><output id="scale"></output></div>
 <aside id="side"></aside>
 <div id="bar">
   <svg id="flow" data-gad="A" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Order of work: which act follows which"></svg>
@@ -399,6 +400,12 @@ document.addEventListener("keydown", e => {
     scrub.value = +scrub.value + (e.key === "ArrowLeft" ? -1 : 1); // the range keeps it in bounds
     show(+scrub.value, true);
   }
+  if (e.key === "/") {
+    e.preventDefault();
+    $("seek").focus();
+    $("seek").select();
+  }
+  if (e.key === "Escape") select(null);
 });
 
 /* zoom, pan and find: the drawing stays as it was laid out, and only the part
@@ -408,9 +415,10 @@ document.addEventListener("keydown", e => {
   const calm = matchMedia("(prefers-reduced-motion:reduce)");
   let seen = HOME, aim = HOME, moving = 0; // what is in view, and what it is on its way to
   const put = v => { seen = v; field.setAttribute("viewBox", v.join(" ")); };
+  const fit = w => Math.min(HOME[2], Math.max(HOME[2] / NEAREST, w));
   // the view w wide with its top left at x,y, kept inside the drawing
   const frame = (x, y, w) => {
-    w = Math.min(HOME[2], Math.max(HOME[2] / NEAREST, w));
+    w = fit(w);
     const tall = w * HOME[3] / HOME[2], keep = (v, i, size) => Math.min(HOME[i] + HOME[i + 2] - size, Math.max(HOME[i], v));
     return [keep(x, 0, w), keep(y, 1, tall), w, tall];
   };
@@ -431,7 +439,7 @@ document.addEventListener("keydown", e => {
     };
     moving = requestAnimationFrame(tick);
   };
-  const centre = (x, y, w) => go(frame(x - w / 2, y - w * HOME[3] / HOME[2] / 2, w));
+  const centre = (x, y, w, now) => go(frame(x - w / 2, y - w * HOME[3] / HOME[2] / 2, w), now);
   const by = f => centre(aim[0] + aim[2] / 2, aim[1] + aim[3] / 2, aim[2] * f);
   $("nearer").onclick = () => by(1 / 1.5);
   $("farther").onclick = () => by(1.5);
@@ -455,6 +463,42 @@ document.addEventListener("keydown", e => {
   });
   for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => { drag = null; field.classList.remove("held"); });
   field.addEventListener("click", e => { if (dragged && e.detail) e.stopPropagation(); dragged = false; }, true);
+
+  // The wheel, or a pinch (which comes as a wheel with ctrl), zooms about the
+  // pointer: what is under it stays there. At either end of the zoom a plain
+  // wheel is left to the page, which scrolls when the window is narrow.
+  field.addEventListener("wheel", e => {
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1; // lines, pages or pixels
+    const turn = e.deltaY * unit * (e.ctrlKey ? .01 : .002);
+    const w = fit(aim[2] * Math.exp(Math.max(-.4, Math.min(.4, turn))));
+    if (w === aim[2] && !e.ctrlKey) return;
+    e.preventDefault();
+    if (w === aim[2] || drag) return;
+    const box = field.getBoundingClientRect(), per = Math.max(seen[2] / box.width, seen[3] / box.height);
+    const dx = (e.clientX - box.left - box.width / 2) * per, dy = (e.clientY - box.top - box.height / 2) * per;
+    const shift = 1 - w / seen[2];
+    centre(seen[0] + seen[2] / 2 + dx * shift, seen[1] + seen[3] / 2 + dy * shift, w, true);
+  }, { passive: false });
+
+  // The part in view, as a file of its own. The page's style sheet does not go
+  // with it, so each shape takes along the look it has here.
+  const LOOK = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity", "visibility", "font-family", "font-size", "font-weight"];
+  $("export").onclick = () => {
+    const copy = field.cloneNode(true), from = field.querySelectorAll("*");
+    copy.querySelectorAll("*").forEach((n, i) => {
+      const css = getComputedStyle(from[i]);
+      for (const p of LOOK) n.setAttribute(p, css.getPropertyValue(p));
+    });
+    for (const n of copy.querySelectorAll(".pulse")) n.remove();
+    const [x, y, width, height] = aim;
+    for (const [k, v] of Object.entries({ viewBox: aim.join(" "), width: HOME[2], height: HOME[3] })) copy.setAttribute(k, v);
+    copy.prepend(s("rect", { x, y, width, height, fill: getComputedStyle(document.body).backgroundColor }));
+    const a = h("a");
+    a.href = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
+    a.download = "rashomon-graph.svg";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
 
   // Find goes to a name typed whole or picked from the list, and with Enter to
   // the first that begins with, or else holds, what is typed.
