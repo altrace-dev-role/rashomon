@@ -2,12 +2,14 @@ package xray
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/directive"
 	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
@@ -36,14 +38,21 @@ type Session struct {
 	Skipped int
 }
 
-// LoadSession reads one transcript.
+// LoadSession reads one transcript. The path was found some time ago
+// (Discover), and what stands at it now is opened as head opened it: without
+// waiting, and read only when the descriptor opened is a regular file's, so a
+// named pipe put there since cannot hold the page and a device is not read.
 func LoadSession(file File) (Session, error) {
 	s := Session{Path: file.Path, Agent: file.Reader.Agent}
-	f, err := os.Open(file.Path)
+	f, err := regfile.Open(file.Path)
 	if err != nil {
 		return s, err
 	}
 	defer f.Close() //nolint:errcheck // read only
+	opened, err := f.Stat()
+	if err != nil {
+		return s, err
+	}
 	s.Skipped, err = file.Reader.Read(f, func(st trace.Step) {
 		if s.Root == "" {
 			s.Root = st.Cwd
@@ -70,6 +79,13 @@ func LoadSession(file File) (Session, error) {
 	s.Episodes, s.External = episode.Split(s.Steps, episode.Options{Root: s.Root, Pushback: episode.DefaultPushback})
 	if len(s.Cuts) == 0 {
 		return s, nil // rules matter here only where a compaction could lose one
+	}
+	// The rules are read by path, a second open. They are read only while
+	// the path still names the file the steps came from, by the descriptor's
+	// own stat: the rules of one file are not set against the compactions of
+	// another.
+	if now, err := os.Stat(file.Path); err != nil || !os.SameFile(opened, now) {
+		return s, fmt.Errorf("%s: the file changed while it was read", file.Path)
 	}
 	r, err := directive.ReadAt(file.Path, directiveCap)
 	if errors.Is(err, directive.ErrNoMark) {

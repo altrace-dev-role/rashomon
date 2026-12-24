@@ -82,7 +82,7 @@ type demoInterrupt struct{ sig os.Signal }
 
 func (e demoInterrupt) Error() string { return "demo: " + e.sig.String() }
 
-// cmdDemo is `rashomon demo [--full]`: the example session of scripts/demo1.sh
+// cmdDemo is `rashomon demo [--full | --page DIR]`: the example session of scripts/demo1.sh
 // replayed inside this process, in a scratch tree that is removed afterward.
 // Nothing of the person's is read or written: the environment the replay runs
 // in is sealed to the scratch tree (sealDemoEnv), and TestDEMO2_TouchesNothingOfTheirs
@@ -134,19 +134,12 @@ func cmdDemo(args []string, stdout io.Writer) (err error) {
 			err = fmt.Errorf("%w; the scratch directory was removed", err)
 		}
 	}()
-	res, err := replayIn(root, sigs)
+	res, pages, err := replayIn(root, pageDir, sigs)
 	if err != nil {
 		return err
 	}
 	if pageDir != "" {
-		if err := seedDemoProject(filepath.Join(root, "proj"), demoExample()); err != nil {
-			return err
-		}
-		msg, err := writeDemoPages(root, pageDir)
-		if err != nil {
-			return err
-		}
-		_, err = io.WriteString(stdout, msg)
+		_, err = io.WriteString(stdout, pages)
 		return err
 	}
 	if full {
@@ -185,13 +178,25 @@ func typedName(started string) string {
 // environment back, so that the caller can remove root: a process cannot
 // remove the directory it is in on Windows, and nothing should be left
 // pointing into one that is about to go.
-func replayIn(root string, sigs *demoSignals) (demoResult, error) {
+//
+// With a pageDir the pages of --page are made here too, before the
+// environment is put back, and what the verb then prints of them is
+// returned: the code that makes them asks for a home directory, and the one
+// it is answered with is the scratch tree's, as every answer the replay got
+// was. A signal stops the pages as it stops the replay (demoPages).
+func replayIn(root, pageDir string, sigs *demoSignals) (res demoResult, pages string, err error) {
 	restore, err := sealDemoEnv(root)
 	if err != nil {
-		return demoResult{}, err
+		return demoResult{}, "", err
 	}
 	defer restore()
-	return replayDemo(root, sigs)
+	if res, err = replayDemo(root, sigs); err != nil || pageDir == "" {
+		return res, "", err
+	}
+	if pages, err = demoPages(root, pageDir, sigs); err != nil {
+		return demoResult{}, "", err
+	}
+	return res, pages, nil
 }
 
 // sealDemoEnv is the script's `env -i` for a process that cannot start a fresh

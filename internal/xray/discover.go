@@ -25,21 +25,35 @@ type File struct {
 	Root string
 }
 
+// gitFileCap bounds a worktree's .git file and the record that names it:
+// each holds one path.
+const gitFileCap = 1 << 16
+
 // checkouts is root and the linked worktrees git records under it, each also
 // with its links resolved, since an agent may record either. Only a main
 // checkout has the record; from inside a linked worktree, root stands alone.
+//
+// A record alone adds no worktree: it is a line in a file, and a line can
+// name any directory, the person's home or the file system's root among
+// them, whose every session would then be read as this project's. The
+// directory is a worktree of root when its own .git file names the record
+// back (pointsBack), which is the pair git itself writes.
 func checkouts(root string) []string {
 	out := []string{root}
 	record := filepath.Join(root, ".git", "worktrees")
 	es, _ := os.ReadDir(record) // no record: root alone
 	for _, e := range es {
-		b, err := os.ReadFile(filepath.Join(record, e.Name(), "gitdir"))
+		admin := filepath.Join(record, e.Name())
+		b, err := regfile.ReadCapped(filepath.Join(admin, "gitdir"), gitFileCap)
 		if err != nil {
 			continue
 		}
 		p := strings.TrimSpace(string(b))
 		if !filepath.IsAbs(p) {
-			p = filepath.Join(record, e.Name(), p)
+			p = filepath.Join(admin, p)
+		}
+		if filepath.Base(p) != ".git" || !pointsBack(p, admin) {
+			continue
 		}
 		out = append(out, filepath.Dir(p))
 	}
@@ -49,6 +63,32 @@ func checkouts(root string) []string {
 		}
 	}
 	return out
+}
+
+// pointsBack says whether gitFile, a worktree's .git, is a file whose
+// "gitdir:" line names admin, the directory under .git/worktrees that
+// recorded it. A path it holds that is not absolute is from the worktree's
+// own directory, as git reads it. The two are one directory when they are
+// spelled the same or resolve to the same.
+func pointsBack(gitFile, admin string) bool {
+	b, err := regfile.ReadCapped(gitFile, gitFileCap)
+	if err != nil {
+		return false
+	}
+	line, _, _ := strings.Cut(string(b), "\n")
+	to, ok := strings.CutPrefix(line, "gitdir:")
+	if to = strings.TrimSpace(to); !ok || to == "" {
+		return false
+	}
+	if !filepath.IsAbs(to) {
+		to = filepath.Join(filepath.Dir(gitFile), to)
+	}
+	if filepath.Clean(to) == filepath.Clean(admin) {
+		return true
+	}
+	named, nerr := filepath.EvalSymlinks(to)
+	recorded, rerr := filepath.EvalSymlinks(admin)
+	return nerr == nil && rerr == nil && named == recorded
 }
 
 // Discover lists the sessions under home, of every agent there is a reader

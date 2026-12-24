@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <title>Agent X-Ray</title>
 <style>
 :root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;--kept:#56606c;--lost:#eb6263;--link:#5aa3f0;--done:#199e70;
@@ -230,8 +230,10 @@ function layers() {
       (k.units ? "Holding it does not mean the agent saw it." : "Graph: " + M.graphFrom + ".")),
     col("A", "What stayed in front of the agent", a.checks ? a.dropped + " of " + a.checks : "Not measured",
       a.checks ? "rule checks left out of a compaction summary." : "No rule typed by you could be measured against a compaction."),
-    col("D", "What the sessions show happening", plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure"),
-      plural(m.stops, "stop") + ". Read from session output, not verified independently.")),
+    // With no session read, nothing is known of what happened: a zero here
+    // would read as an agent that made no mistake.
+    col("D", "What the sessions show happening", M.sessions > 0 ? plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure") : "Not measured",
+      M.sessions > 0 ? plural(m.stops, "stop") + ". Read from session output, not verified independently." : "No session was read, so nothing is known of what happened.")),
     el("p", { class: "meta" }, "These are counts, not causes: a transcript cannot show that a rule was in front of the agent when it failed."));
 }
 
@@ -376,6 +378,13 @@ function shareScorecardMD() {
 
 let scorecardBtn = null;
 function share() {
+  // With no session read there is no number to share: a card of zeros would
+  // be posted as a measurement.
+  if (!(M.sessions > 0)) {
+    app.append(el("h2", { id: "share" }, "Share the numbers"),
+      el("p", { class: "meta" }, "Not measured: no session was read, so there is no card to share."));
+    return;
+  }
   const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(M.cardSVG);
   const img = el("img", { src, alt: M.cardMD });
   const png = el("button", { class: "btn primary", onclick: () => {
@@ -402,7 +411,7 @@ function shortcutBar() {
   if (hasFilter) items.push(el("span", {}, el("kbd", {}, "/"), "filter"));
   items.push(
     el("span", {}, el("kbd", {}, "t"), "toggle theme"),
-    el("span", {}, el("kbd", {}, "c"), "copy scorecard"),
+    scorecardBtn ? el("span", {}, el("kbd", {}, "c"), "copy scorecard") : null,
     el("span", {}, el("kbd", {}, "?"), "toggle shortcuts"),
     el("span", {}, el("kbd", {}, "Esc"), hasFilter ? "clear filter / close" : "close")
   );

@@ -141,6 +141,46 @@ func TestDEMO2_TouchesNothingOfTheirs(t *testing.T) {
 	for _, f := range left {
 		t.Errorf("rashomon demo left %s in TMPDIR", filepath.Join(tmp, f.Name()))
 	}
+
+	// --page writes two files, into the directory the person names and
+	// nowhere else: the pages are made while the environment is still the
+	// scratch tree's, so the code that makes them is answered with the scratch
+	// home and reads nothing of the person's. Neither page names a directory
+	// of theirs.
+	pageDir := filepath.Join(t.TempDir(), "pages")
+	res, tmp = demoVerb(t, e, []string{"CLAUDECODE=1"}, "--page", pageDir)
+	if res.exitCode != 0 || res.stderr != "" {
+		t.Fatalf("rashomon demo --page: exit %d, stderr %q\nstdout:\n%s", res.exitCode, res.stderr, res.stdout)
+	}
+	for i, d := range dirs {
+		if !reflect.DeepEqual(walkStore(t, d), before[i]) {
+			t.Errorf("rashomon demo --page changed %s", d)
+		}
+	}
+	if left, err = os.ReadDir(tmp); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range left {
+		t.Errorf("rashomon demo --page left %s in TMPDIR", filepath.Join(tmp, f.Name()))
+	}
+	wrote, err := os.ReadDir(pageDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wrote) != 2 || wrote[0].Name() != "rashomon-graph.html" || wrote[1].Name() != "rashomon-xray.html" {
+		t.Errorf("rashomon demo --page wrote %d files into the directory named, want the two pages: %v", len(wrote), wrote)
+	}
+	for _, f := range wrote {
+		page, err := os.ReadFile(filepath.Join(pageDir, f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, theirs := range []string{e.fakeHome, e.home, e.configDir, e.cwd, tmp} {
+			if strings.Contains(string(page), theirs) {
+				t.Errorf("%s names %s, a directory of the person's", f.Name(), theirs)
+			}
+		}
+	}
 }
 
 // TestDEMO2_ScratchFailureIsSaidAndWritesNothing: with no directory to make

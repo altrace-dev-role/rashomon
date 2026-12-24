@@ -146,6 +146,7 @@ func TestDiscoverReadsTheSessionsOfLinkedWorktrees(t *testing.T) {
 		}
 	}
 	write(filepath.Join(root, ".git", "worktrees", "feature", "gitdir"), filepath.Join(linked, ".git")+"\n")
+	write(filepath.Join(linked, ".git"), "gitdir: "+filepath.Join(root, ".git", "worktrees", "feature")+"\n")
 	for name, cwd := range map[string]string{"main": root, "linked": linked, "other": filepath.Join(base, "wt", "not-ours")} {
 		write(filepath.Join(home, ".claude", "projects", dashes(cwd), name+".jsonl"), fmt.Sprintf(claudeOf, cwd))
 	}
