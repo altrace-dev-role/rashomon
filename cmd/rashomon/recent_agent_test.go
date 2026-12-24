@@ -58,6 +58,7 @@ func TestSG2_ARecentCallRefusesTheGuardedCommands(t *testing.T) {
 		{[]string{"summary", "off"}, "summary off --user", "written"},
 		{[]string{"bodies", "on"}, "bodies on", "written"},
 		{[]string{"audit", "--keep"}, "audit --keep", "kept"},
+		{[]string{"learn", "off"}, "learn off --user", "written"},
 		{[]string{"learn", "mine"}, "learn mine", "written"},
 		{[]string{"learn", "propose"}, "learn propose", "written"},
 		{[]string{"learn", "ingest"}, "learn ingest", "changed"},
@@ -153,7 +154,7 @@ func TestSG2_EveryGuardHasItsSecondCheck(t *testing.T) {
 			total += checks
 		}
 	}
-	if total != 20 {
-		t.Errorf("found %d second checks, want the 20 guards TestAGRF1 counts", total)
+	if total != 21 {
+		t.Errorf("found %d second checks, want the 21 guards TestAGRF1 counts", total)
 	}
 }

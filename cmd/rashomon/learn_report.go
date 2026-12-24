@@ -30,7 +30,7 @@ func learnReport(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(stdout, quarantineLine(l.QuarantinedAt()))
+	fmt.Fprint(stdout, learnOffNote()+quarantineLine(l.QuarantinedAt()))
 	tiers := map[string]learn.Tier{}
 	for _, ls := range l.Lessons() {
 		tiers[ls.ID] = ls.Tier

@@ -142,6 +142,8 @@ var updateEntries = []UpdateEntry{
 	{Kind: KindField, Key: "Config.edit_marks", First: 19, Class: UpdateCovered, Cite: `a switch the person sets by hand; screen 5's "Your on and off switches (config.json)"`},
 	{Kind: KindField, Key: "Config.continue_untested", First: 21, Class: UpdateCovered, Cite: `a switch the person sets by hand; screen 5's "Your on and off switches (config.json)"`},
 	{Kind: KindField, Key: "Config.steer_headless", First: 21, Class: UpdateCovered, Cite: `a switch the person sets by hand; screen 5's "Your on and off switches (config.json)"`},
+	{Kind: KindField, Key: "Config.learn_user", First: 21, Class: UpdateCovered, Cite: `a switch the person sets with learn off and on; screen 5's "Your on and off switches (config.json)"`},
+	{Kind: KindField, Key: "Config.learn_projects", First: 21, Class: UpdateCovered, Cite: `a switch the person sets with learn off and on; screen 5's "Your on and off switches (config.json)", and for a project's switch the project's directory`},
 	{Kind: KindField, Key: "Passed.first_pass_unix_ms", First: 10, Class: UpdateOwnState, Cite: "ruling 79: the first-pass time file"},
 	{Kind: KindFile, Key: "verify/passed/*.json", First: 10, Class: UpdateOwnState, Cite: "ruling 79: the first-pass time file"},
 	{Kind: KindFile, Key: "verify/passed/.*.json.tmp-*", First: 10, Class: UpdateOwnState, Cite: "ruling 79: the first-pass time file's temporary file"},

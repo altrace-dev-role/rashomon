@@ -15,10 +15,10 @@ import (
 
 const (
 	// FileConfig is the settings file a person's switches live in, beside the
-	// anchors under the store root (`rashomon summary on|off` and `rashomon
-	// steer off|on` write it). Absent, every switch is at its default, which
-	// for the summary and for the notes is on (FUN-16, D71) and for the edit
-	// marks is off.
+	// anchors under the store root (`rashomon summary on|off`, `rashomon steer
+	// off|on` and `rashomon learn off|on` write it). Absent, every switch is
+	// at its default, which for the summary, the notes and the learner is on
+	// (FUN-16, D71) and for the edit marks is off.
 	FileConfig = "config.json"
 	// FileConfigLock is the sidecar UpdateConfig locks: a file kept for the
 	// lock alone, never config.json itself, which is replaced by rename under
@@ -52,6 +52,12 @@ type Config struct {
 	// SteerProjects holds SwitchOff for each project (baseline.Key) whose
 	// notes are off.
 	SteerProjects map[string]string `json:"steer_projects,omitempty"`
+	// LearnUser is SwitchOff when the user has turned the learner off for
+	// every project; "" is on.
+	LearnUser string `json:"learn_user,omitempty"`
+	// LearnProjects holds SwitchOff for each project (baseline.Key) whose
+	// learner is off.
+	LearnProjects map[string]string `json:"learn_projects,omitempty"`
 	// EditMarks is SwitchOn when the user has turned the edit marks on: the
 	// post hook then writes an edit's marks on its execution. It is the one
 	// switch that is off by default: absent, or any value but "on", writes
@@ -77,7 +83,7 @@ type Config struct {
 }
 
 // configKeys are the keys Config names, which extra never holds.
-var configKeys = []string{"summary", "summary_projects", "steer_user", "steer_projects", "edit_marks", "continue_untested", "steer_headless"}
+var configKeys = []string{"summary", "summary_projects", "steer_user", "steer_projects", "learn_user", "learn_projects", "edit_marks", "continue_untested", "steer_headless"}
 
 // SummaryOn is the summary switch for the user's account, with its default
 // applied: on unless the file says false.
@@ -102,6 +108,16 @@ func (c Config) SteerOffUser() bool { return steerSwitchOff(c.SteerUser) }
 // project's own.
 func (c Config) SteerOffFor(project string) bool {
 	return c.SteerOffUser() || steerSwitchOff(c.SteerProjects[project])
+}
+
+// LearnOffUser reports the user's learn switch off, read as a steer switch is
+// (steerSwitchOff): any value set that is not exactly "on" is off.
+func (c Config) LearnOffUser() bool { return steerSwitchOff(c.LearnUser) }
+
+// LearnOffFor reports the learner off for project: the user's switch or the
+// project's own.
+func (c Config) LearnOffFor(project string) bool {
+	return c.LearnOffUser() || steerSwitchOff(c.LearnProjects[project])
 }
 
 // EditMarksOn reports the edit-marks switch on. It is on only where the key is

@@ -33,6 +33,9 @@ func cmdLearnPropose(args []string, stdout io.Writer) error {
 	if len(args) == 1 {
 		id = args[0]
 	}
+	if err := refuseLearnOff(); err != nil {
+		return err
+	}
 	l, err := openLedgerSaying(stdout)
 	if errors.Is(err, store.ErrNoStore) {
 		_, err = fmt.Fprintln(stdout, "nothing has been recorded here, so there is nothing to propose")
@@ -76,6 +79,9 @@ func cmdLearnIngest(args []string, stdout io.Writer) error {
 	}
 	if len(args) != 0 {
 		return errors.New("learn ingest takes no argument")
+	}
+	if err := refuseLearnOff(); err != nil {
+		return err
 	}
 	l, err := openLedgerSaying(stdout)
 	if errors.Is(err, store.ErrNoStore) {

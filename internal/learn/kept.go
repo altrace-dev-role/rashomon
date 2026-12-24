@@ -46,6 +46,13 @@ const (
 	CapModelStep   = 4 << 20
 	CapSources     = 64 << 20
 	EpisodeDiffMax = 8 << 10
+
+	// CapProjectLearn is the most one project's folder under learn/ holds in
+	// all, and CapTotalLearn the most every project's does (HD10). Each file's
+	// own cap still holds; a write takes the least room of the three
+	// (learnRoom). sources/ is the person's and is counted in neither.
+	CapProjectLearn = 16 << 20
+	CapTotalLearn   = 64 << 20
 )
 
 // ErrOverCap is a write's refusal: the file (or the folder) would pass its
@@ -88,6 +95,57 @@ func OwnsModelStep(name string) bool {
 		return cut && idForm(base)
 	}
 	return strings.HasSuffix(name, ".json") && idForm(strings.TrimSuffix(name, ".json"))
+}
+
+// projectLearnBytes is the size of the regular files kept for project, its
+// requests/ and responses/ included.
+func projectLearnBytes(root, project string) (int64, error) {
+	return treeBytes(filepath.Join(root, DirLearn, project))
+}
+
+// totalLearnBytes is the size of the regular files kept under learn/, every
+// project's.
+func totalLearnBytes(root string) (int64, error) {
+	return treeBytes(filepath.Join(root, DirLearn))
+}
+
+// treeBytes is the size of the regular files under dir. What is not there, or
+// goes while it is walked (a replacement's temporary file), holds none.
+func treeBytes(dir string) (int64, error) {
+	var n int64
+	err := filepath.WalkDir(dir, func(_ string, e fs.DirEntry, err error) error {
+		if err == nil && e.Type().IsRegular() {
+			var info fs.FileInfo
+			if info, err = e.Info(); err == nil {
+				n += info.Size()
+			}
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	})
+	return n, err
+}
+
+// learnRoom is the most bytes the file at path, one of project's, may hold
+// under CapProjectLearn and CapTotalLearn: what the other files leave. The
+// file's own bytes are not counted against it, so a replacement is charged
+// once. It is negative where the others alone are past a cap.
+func learnRoom(root, project, path string) (int64, error) {
+	inProject, err := projectLearnBytes(root, project)
+	if err != nil {
+		return 0, err
+	}
+	inAll, err := totalLearnBytes(root)
+	if err != nil {
+		return 0, err
+	}
+	room := min(CapProjectLearn-inProject, CapTotalLearn-inAll)
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+		room += info.Size()
+	}
+	return room, nil
 }
 
 // screen refuses content that is secret-shaped (the check every note runs,
@@ -190,8 +248,9 @@ func cutRowID(row []byte) []byte {
 // those files write them. The row is one line of text, checked for the shape
 // of a secret before it is written, value by value where it is JSON
 // (screenValues), and refused with ErrOverCap where the file would pass its
-// cap; labels.ndjson then drops its oldest rows instead (trimLabels). The file
-// and its folder are made 0600 and 0700.
+// cap or the learner one of its own (learnRoom); labels.ndjson then drops its
+// oldest rows instead (trimLabels), and is refused only where the row alone
+// does not fit. The file and its folder are made 0600 and 0700.
 func AppendRow(root, project, name string, row []byte) error {
 	return appendRow(root, project, name, row, screenValues)
 }
@@ -215,10 +274,18 @@ func appendRow(root, project, name string, row []byte, check func([]byte) error)
 		return err
 	}
 	dir := filepath.Join(root, DirLearn, project)
+	path := filepath.Join(dir, name)
+	room, err := learnRoom(root, project, path)
+	if err != nil {
+		return err
+	}
+	if int64(len(row))+1 > room {
+		return ErrOverCap // before the open, which would leave an empty file no save signed
+	}
+	limit = min(limit, room)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	path := filepath.Join(dir, name)
 	f, err := regfile.OpenAppend(path)
 	if err != nil {
 		return err
@@ -234,7 +301,7 @@ func appendRow(root, project, name string, row []byte, check func([]byte) error)
 		err = cerr
 	}
 	if name == FileLabels && errors.Is(err, ErrOverCap) {
-		_, err = trimLabelFile(path, row)
+		_, err = trimLabelFile(path, row, int(min(labelsKept, limit)))
 	}
 	return err
 }
@@ -248,17 +315,20 @@ const labelsKept = CapLabels / 4 * 3
 const labelsReadMax = 64 << 20
 
 // trimLabelFile replaces the label file at path with what trimLabels keeps of
-// it and then row, nil for none, and returns how many rows went. The caller
-// holds the ledger's lock and signs the state after, as every append does.
-func trimLabelFile(path string, row []byte) (dropped int, err error) {
-	if len(row) >= labelsKept {
+// it and then row, nil for none, in keep bytes, and returns how many rows
+// went. keep is labelsKept, or the learner caps' room where that is less: all
+// of that room, since a quarter given up there is one the project's episodes
+// would take, and the labels would shrink at each trim. The caller holds the
+// ledger's lock and signs the state after, as every append does.
+func trimLabelFile(path string, row []byte, keep int) (dropped int, err error) {
+	if len(row) >= keep {
 		return 0, ErrOverCap
 	}
 	b, err := regfile.ReadCapped(path, labelsReadMax)
 	if err != nil {
 		return 0, err
 	}
-	b, dropped = trimLabels(b, labelsKept-len(row)-1)
+	b, dropped = trimLabels(b, keep-len(row)-1)
 	if row != nil {
 		b = append(append(b, row...), '\n')
 	}
@@ -355,7 +425,7 @@ func (l *Ledger) boundLabels() (dropped int, err error) {
 	if err := l.current(); err != nil {
 		return 0, err
 	}
-	if dropped, err = trimLabelFile(path, nil); err != nil {
+	if dropped, err = trimLabelFile(path, nil, labelsKept); err != nil {
 		return 0, err
 	}
 	b, err := regfile.ReadCapped(path, CapLabels)
@@ -379,8 +449,9 @@ func putWhole(path string, content []byte) error {
 // written in one piece (effects.json, marks.json, and a file in requests/ or
 // responses/), whole or not at all, after the same secret check and under the
 // file's cap; for a model-step file the cap is that of the folder, the other
-// files in it counted. rel is the name within the project's directory
-// ("effects.json", "requests/<lesson>.json").
+// files in it counted. The learner caps hold too, the bytes of the file it
+// replaces given back (learnRoom). rel is the name within the project's
+// directory ("effects.json", "requests/<lesson>.json").
 func ReplaceKept(root, project, rel string, content []byte) error {
 	if err := projectElement(project); err != nil {
 		return err
@@ -402,6 +473,13 @@ func ReplaceKept(root, project, rel string, content []byte) error {
 		total += held
 	}
 	if total > limit {
+		return ErrOverCap
+	}
+	room, err := learnRoom(root, project, path)
+	if err != nil {
+		return err
+	}
+	if int64(len(content)) > room {
 		return ErrOverCap
 	}
 	return putWhole(path, content)

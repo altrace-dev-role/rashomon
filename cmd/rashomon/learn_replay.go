@@ -64,6 +64,9 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if _, err := io.WriteString(stdout, learnOffNote()); err != nil {
+		return err
+	}
 	rep := learn.Replay(sessions)
 	if err := rep.Write(stdout); err != nil {
 		return err

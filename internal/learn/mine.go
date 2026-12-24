@@ -93,8 +93,9 @@ type MineResult struct {
 	// oldest ones; LabelsCut the old label rows dropped to bring labels.ndjson
 	// back under its cap (boundLabels).
 	Forgotten, LabelsCut int
-	// OverCap is true when episodes.ndjson reached its cap: the files that
-	// did not fit keep their old marks and are read again.
+	// OverCap is true when episodes.ndjson or marks.json reached its cap or
+	// the learner's: the files that did not fit keep their old marks and are
+	// read again.
 	OverCap bool
 	// Candidates pass the gate over every episode kept; Proposed were added
 	// to the ledger, Present were there already, and Barred were refused for
@@ -215,9 +216,12 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 			m.next = append(m.next, k)
 		}
 	}
-	if m.res.Unmarked, m.res.Forgotten, err = writeMarks(l, m.next, oldBytes); err != nil {
+	if m.res.Unmarked, m.res.Forgotten, err = writeMarks(l, m.next, oldBytes); err != nil && !errors.Is(err, ErrOverCap) {
 		return m.res, err
 	}
+	// No room for the marks under the learner caps: the old ones stand, what
+	// was read is read again and known by its ids, and the run still proposes.
+	m.res.OverCap = m.res.OverCap || err != nil
 	return m.res, propose(l, m.rows, &m.res, m.now())
 }
 
@@ -559,7 +563,7 @@ func (r MineResult) Write(w io.Writer) error {
 		fmt.Fprintf(bw, "%d old label rows dropped: the label file had passed its cap\n", r.LabelsCut)
 	}
 	if r.OverCap {
-		fmt.Fprintln(bw, "the episode file is full; `rashomon purge` makes room")
+		fmt.Fprintln(bw, "the learning files are at a size cap; `rashomon purge` makes room")
 	}
 	fmt.Fprintf(bw, "%d candidates pass the gate: %d new lessons at proposed, %d there already\n",
 		r.Candidates, r.Proposed, r.Present)

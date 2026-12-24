@@ -37,7 +37,8 @@ const maxLearnCommand = 8 << 10
 // no lessons pays), a note that would reach no one, a project with no
 // active.json, then the match in memory over at most learn.MaxProbation
 // probation rows and the proven ones. Only a call that fires a lesson reads
-// the session's steer log and the transcript's compaction mark. One lesson
+// config.json, whose learn switch off gives none (learnOff), then the
+// session's steer log and the transcript's compaction mark. One lesson
 // at most is given for a call, proven before probation, the order OnTrial
 // gives; a lesson that fires and was given in this epoch (learn.Armed) is
 // passed over for the next.
@@ -72,7 +73,7 @@ func learnJoin(st *store.Store, p *hook.Post, env hook.SteerEnv, transcript stri
 			fired = append(fired, ls)
 		}
 	}
-	if len(fired) == 0 {
+	if len(fired) == 0 || learnOff(root, proj) {
 		return nil
 	}
 	lines, _, _ := st.ReadSteer(c.Session)
