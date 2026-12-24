@@ -282,8 +282,8 @@ func newLineScan(l file, sign int, net *[len(table)]int) lineScan {
 }
 
 // scan adds sign to the net of the id of each line of raw that is a marker of
-// file l. raw is the JSON-escaped body of a string: "\n" ends a line and the
-// other escapes are decoded.
+// file l. raw is the JSON-escaped body of a string: "\n" ends a line, in
+// that spelling or as "\u000a", and the other escapes are decoded.
 func scan(raw []byte, l file, sign int, net *[len(table)]int) {
 	s := newLineScan(l, sign, net)
 	for i := 0; i < len(raw); i++ {
@@ -311,9 +311,12 @@ func scan(raw []byte, l file, sign int, net *[len(table)]int) {
 				break
 			}
 			i += 4
-			if r < utf8Self {
+			switch {
+			case r == '\n': // "\u000a" ends a line as "\n" does
+				s.end()
+			case r < utf8Self:
 				s.put(byte(r))
-			} else {
+			default:
 				s.put(nonASCII)
 			}
 		default: // \" \\ \/

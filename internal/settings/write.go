@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/altrace-dev-role/rashomon/internal/fault"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // ErrChanged reports that the file changed between being read and being
@@ -83,7 +84,7 @@ func Write(path string, original, data []byte) error {
 		return err
 	}
 
-	current, err := os.ReadFile(path)
+	current, err := readCurrent(path, original)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -138,12 +139,33 @@ func danglingLink(path string, cause error) error {
 		"not writing it -- restore the target, or replace the link with a file", path, target, cause)
 }
 
+// maxStateBytes bounds the file ReadState hands back to be edited. It is not
+// Load's maxFileBytes: detach and the agent files' writers read through
+// ReadState without Load, and a settings file that grew past 64 KiB after
+// watch wrote its entry must still be one detach can take the entry out of.
+// 16 MiB is 256 times that cap, a bound on the read and no judgement of the
+// file (an estimate; no file near it has been seen).
+const maxStateBytes = 16 << 20
+
+// readCurrent is the file's bytes now, for Write's and Remove's comparison
+// with original. It is regfile's read (W8-A4): a named pipe or a device at
+// path is refused at the open where os.ReadFile waited on it, and no more
+// than a byte past original's length is read, since a file longer than
+// original has changed whatever the rest of it holds.
+func readCurrent(path string, original []byte) ([]byte, error) {
+	current, err := regfile.ReadCapped(path, int64(len(original)))
+	if errors.Is(err, regfile.ErrOverCap) {
+		return nil, ErrChanged
+	}
+	return current, err
+}
+
 // Remove deletes the file, under the same rule as Write: if it no longer holds
 // original, nothing is removed and ErrChanged is returned. It is how detach
 // returns a file watch created to not existing, which is the only way to
 // restore the bytes of a file that had none.
 func Remove(path string, original []byte) error {
-	current, err := os.ReadFile(path)
+	current, err := readCurrent(path, original)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -174,7 +196,7 @@ func ReadState(path string) (data []byte, existed bool, err error) {
 	if _, err := writeTarget(path); err != nil {
 		return nil, false, err
 	}
-	data, err = os.ReadFile(path)
+	data, err = regfile.ReadCapped(path, maxStateBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}

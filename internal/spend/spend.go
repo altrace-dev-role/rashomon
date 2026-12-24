@@ -21,6 +21,7 @@ package spend
 
 import (
 	"encoding/json"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -758,6 +759,11 @@ func (s *Summary) buildSavings() {
 // "<synthetic>" local error) sent nothing, so it refreshed no cache; taking
 // it as the previous request would reset the gap and hide the cold write
 // right after it.
+//
+// The gap is kept in the milliseconds the stamps are in (gapMS). As a
+// time.Duration it was multiplied into nanoseconds, which a gap past 292
+// years overflows: a stamp that far ahead read as a negative gap, and the
+// write after it as warm (W8-A4).
 func coldWrites(sc *Scan) map[*Response]Tokens {
 	type stream struct {
 		file     int
@@ -786,12 +792,12 @@ func coldWrites(sc *Scan) map[*Response]Tokens {
 				continue
 			}
 			short := max(0, cached-cur.CacheRead)
-			gap := time.Duration(rs[i].StartMS-rs[i-1].StartMS) * time.Millisecond
+			gap := gapMS(rs[i-1].StartMS, rs[i].StartMS)
 			var w Tokens
-			if gap > ttl5m {
+			if gap > ttl5m.Milliseconds() {
 				w.CacheWrite5m = min(cur.CacheWrite5m, short)
 			}
-			if gap > ttl1h {
+			if gap > ttl1h.Milliseconds() {
 				w.CacheWrite1h = min(cur.CacheWrite1h, short-w.CacheWrite5m)
 			}
 			if w.CacheWrite5m+w.CacheWrite1h > 0 {
@@ -800,4 +806,14 @@ func coldWrites(sc *Scan) map[*Response]Tokens {
 		}
 	}
 	return out
+}
+
+// gapMS is the milliseconds from prev to cur, two stamps of one stream in
+// its order, so cur is no earlier. A difference past an int64 wraps to a
+// negative; that is the longest gap there is and is returned as one.
+func gapMS(prev, cur int64) int64 {
+	if gap := cur - prev; gap >= 0 || cur < prev {
+		return gap
+	}
+	return math.MaxInt64
 }

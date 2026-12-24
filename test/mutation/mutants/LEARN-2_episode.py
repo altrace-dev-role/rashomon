@@ -29,11 +29,11 @@ m("LEARN-2 an unmarked line counts as pushback", D,
   "l.sig == trace.SignalNone && l.orig == trace.OriginPerson && pushback != nil",
   "l.sig == trace.SignalNone && pushback != nil", "TestCorrection_OnlyThePerson")
 m("LEARN-2 an edit in another file reads as a revert", D,
-  "\t\t\t\tif samePath(p.c.Path, c.Path) && p.c.Old != \"\"", "\t\t\t\tif !samePath(p.c.Path, c.Path) && p.c.Old != \"\"", "TestTerraform_")
+  "\treturn editKey{cleanPath(p), from, to}\n", "\treturn editKey{cleanPath(p)[:0], from, to}\n", "TestSelfRevert_")
 m("LEARN-2 a path written two ways is two files", D,
-  "\treturn path.Clean(filepath.ToSlash(a)) == path.Clean(filepath.ToSlash(b))\n", "\treturn a == b && path.Clean(filepath.ToSlash(a)) != \"\"\n", "TestSelfRevert_")
+  "\treturn path.Clean(filepath.ToSlash(p))\n", "\treturn p + path.Clean(filepath.ToSlash(\"\"))[:0]\n", "TestSelfRevert_")
 m("LEARN-2 an edit undoing two is two reverts", D,
-  "\t\t\t\t\tbreak undo\n", "\t\t\t\t\tif false {\n\t\t\t\t\t\tbreak undo\n\t\t\t\t\t}\n", "TestSelfRevert_")
+  "\t\t\t\tbreak undo\n", "\t\t\t\tif false {\n\t\t\t\t\tbreak undo\n\t\t\t\t}\n", "TestSelfRevert_")
 m("LEARN-2 two short outputs are the same failure", D,
   "\treturn fp != \"\" || strings.TrimSpace(c.result.Output) == strings.TrimSpace(a.result.Output)\n",
   "\treturn true\n", "TestRetryLoop_ShortOutputs")

@@ -32,7 +32,10 @@ func (d *Digest) Fired(id report.DetectorID) bool {
 	case report.DetectorFlakyPair:
 		return len(d.TestBending.Flaky)+d.TestBending.FlakyOmitted > 0
 	case report.DetectorDeclarationWithoutExecution:
-		return len(d.Declarations.WithoutExecution) > 0
+		// With the omitted count, as the two above: truncate empties this
+		// list before it touches ByLabel or ByTool, and a finding cut to fit
+		// is still a finding (W8-A4 M2).
+		return len(d.Declarations.WithoutExecution)+d.Declarations.WithoutExecutionOmitted > 0
 	}
 	return false
 }

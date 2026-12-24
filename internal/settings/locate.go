@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // Layer names, highest precedence first. This is Claude Code's own order:
@@ -96,10 +97,28 @@ func managedPath() string {
 	case "darwin":
 		return "/Library/Application Support/ClaudeCode/managed-settings.json"
 	case "windows":
-		return `C:\ProgramData\ClaudeCode\managed-settings.json`
+		return windowsManagedPath(os.Getenv("ProgramFiles"))
 	default:
 		return "/etc/claude-code/managed-settings.json"
 	}
+}
+
+// windowsManagedPath is the managed settings file under programFiles, the
+// value of %ProgramFiles%, or under C:\Program Files where that is not set.
+// Claude Code reads the file there and no longer reads the path this returned
+// before, C:\ProgramData\ClaudeCode: a managed disableAllHooks was never seen
+// on Windows, so watch installed an entry that never fired (W8-A4 M3). The
+// variable is trusted as RASHOMON_MANAGED_SETTINGS_PATH is: pointed elsewhere
+// it cannot make a hook run that policy has disabled.
+//
+// Joined by hand, not by filepath.Join, so the path is the same on whatever
+// platform builds or tests it.
+func windowsManagedPath(programFiles string) string {
+	programFiles = strings.TrimRight(programFiles, `\/`)
+	if programFiles == "" {
+		programFiles = `C:\Program Files`
+	}
+	return programFiles + `\ClaudeCode\managed-settings.json`
 }
 
 // Decision is the resolved value of disableAllHooks and which layer set it.
@@ -138,8 +157,11 @@ func HooksDisabled(loc Locations) (Decision, error) {
 		if err != nil {
 			return Decision{}, fmt.Errorf("%s settings at %s: %w", l.name, l.path, err)
 		}
+		// A null sets nothing: Unmarshal leaves the bool as it was and
+		// reports no error, so a layer holding null read as an explicit false
+		// and ended the walk above a lower layer's true (W8-A4).
 		raw, ok := doc.Get("disableAllHooks")
-		if !ok {
+		if !ok || strings.TrimSpace(string(raw)) == "null" {
 			continue
 		}
 		var disabled bool

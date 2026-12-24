@@ -236,10 +236,26 @@ func (s *session) under(dir, p string) (string, bool) {
 	if strings.HasPrefix(p, "~") {
 		return "", false
 	}
-	if p != "" && !path.IsAbs(p) {
+	if p != "" && !isAbsPath(p) {
 		p = path.Join(filepath.ToSlash(dir), p)
 	}
 	return rel(s.root, p)
+}
+
+// isAbsPath is whether p names a place from a filesystem's root, whichever
+// platform wrote it: a POSIX path (/a, and so //server/share), a Windows
+// drive path (C:/a or C:\a) or a UNC path (\\server\share). path.IsAbs knows
+// the first alone, so a drive path read as relative and inside the root:
+// scopes and lesson keys then carried it whole, the user's name with it, and
+// the under-root checks misfired (W8-A4 M4). Both separators are read, since
+// filepath.ToSlash turns a backslash only where the program runs on Windows
+// and a session may have been written there and read elsewhere.
+func isAbsPath(p string) bool {
+	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\\`) {
+		return true
+	}
+	drive := len(p) >= 3 && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z')
+	return drive && p[1] == ':' && (p[2] == '/' || p[2] == '\\')
 }
 
 // rel is p relative to root; a relative p is relative to root already. A
@@ -249,7 +265,7 @@ func rel(root, p string) (string, bool) {
 		return "", false
 	}
 	p = filepath.ToSlash(p)
-	if !path.IsAbs(p) {
+	if !isAbsPath(p) {
 		c := path.Clean(p)
 		return c, !outside(c)
 	}

@@ -201,6 +201,65 @@ func TestRel(t *testing.T) {
 	}
 }
 
+// TestW8A4_ADrivePathIsAbsolute (W8-A4 M4): a Windows drive path is from a
+// filesystem's root, as a POSIX path is. path.IsAbs knows the POSIX form
+// alone, so C:/Users/<name>/proj/a.go read as a relative path inside the
+// root and went whole into scopes and lesson keys, the user's name with it.
+// One helper answers for all five readers: rel and under place a drive path
+// by the root or leave it out, a cd to one goes there, and a change that
+// names one holds on one machine. Break: answer with path.IsAbs at any of
+// them.
+func TestW8A4_ADrivePathIsAbsolute(t *testing.T) {
+	for p, want := range map[string]bool{
+		"/a": true, "//server/share/a": true, "C:/a": true, "c:/a": true, `C:\a`: true, `\\server\share\a`: true,
+		"": false, "a": false, "a/b": false, "./a": false, "../a": false, "C:": false, "C:a": false,
+		"ab:/c": false, "1:/a": false, "~/a": false, `\a`: false, "a:b/c": false,
+	} {
+		if got := isAbsPath(p); got != want {
+			t.Errorf("isAbsPath(%q) = %v, want %v", p, got, want)
+		}
+	}
+
+	const root = "C:/Users/k/proj"
+	for _, c := range []struct {
+		root, p, want string
+		ok            bool
+	}{
+		{root, "C:/Users/k/proj/a.go", "a.go", true},
+		{root, "C:/Users/k/proj/sub/../b.go", "b.go", true},
+		{root, "C:/Users/k/other/a.go", "", false},
+		{root, "sub/a.go", "sub/a.go", true},
+		{"/w", "C:/Users/k/proj/a.go", "", false},
+		{"", "C:/Users/k/proj/a.go", "", false},
+	} {
+		if got, ok := rel(c.root, c.p); got != c.want || ok != c.ok {
+			t.Errorf("rel(%q, %q) = %q, %v; want %q, %v", c.root, c.p, got, ok, c.want, c.ok)
+		}
+	}
+	// A backslashed drive path is only turned where the program runs on
+	// Windows; elsewhere it is left out, never kept whole as a relative one.
+	if got, ok := rel(root, `C:\Users\k\proj\a.go`); ok && got != "a.go" {
+		t.Errorf(`rel of a backslashed drive path = %q, true; want it placed or left out`, got)
+	}
+
+	s := &session{root: root}
+	if got, ok := s.under("sub", "C:/Users/k/proj/a.go"); got != "a.go" || !ok {
+		t.Errorf("under(sub, a drive path) = %q, %v; want a.go, true: the directory is not joined before it", got, ok)
+	}
+	if got := moved("sub", []string{"C:/Users/k/proj"}); got != root {
+		t.Errorf("moved(sub, cd to a drive path) = %q, want %q", got, root)
+	}
+	if got := pathWords("cd sub && cd C:/Users/k/proj && tool x/y.txt", ""); len(got) != 1 || got[0] != (cmdPath{word: "x/y.txt", dir: root}) {
+		t.Errorf("a cd to a drive path after a relative one: %+v, want x/y.txt read in %q", got, root)
+	}
+	if !host(change{kind: changeArg, value: "C:/Users/k/data"}) {
+		t.Error("a change to a drive path is not read as holding on one machine")
+	}
+	if host(change{kind: changeArg, value: "pkg/data"}) {
+		t.Error("premise: a change to a relative path is read as holding on one machine")
+	}
+}
+
 // TestFingerprint_StableAcrossWhatVaries: the same failure with other
 // numbers, paths, quoted names and ids keys alike; another failure does not;
 // the digest is pinned, so a change to the rule shows here and needs a new

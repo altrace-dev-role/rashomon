@@ -25,9 +25,9 @@
 // writes its table and every digest byte for byte as before the section was
 // added.
 //
-// Fail closed: a walk past its deadline, over MaxFiles, over MaxSkipped, or
-// that cannot list the project folder or read a file directly in it is not a
-// table, and the caller reads unknown, which is the record's reading alone. A
+// Fail closed: a walk past its deadline, over MaxFiles, over MaxSkipped, with
+// a folder of over MaxDirEntries entries, or that cannot list the project
+// folder or read a file directly in it is not a table, and the caller reads unknown, which is the record's reading alone. A
 // folder under it that cannot be read is skipped whole and counted
 // (Walked.Skipped): none of its files is listed, and a table that skipped a
 // folder keeps the skipped folders' keys and says so in its layout and its
@@ -47,15 +47,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"errors"
 	"hash"
-	"io/fs"
 	"os"
-	pathpkg "path"
 	"path/filepath"
 	"slices"
-	"strings"
-	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -239,109 +234,6 @@ func (f Filter) skipDir(path, rel, name string) bool {
 		}
 	}
 	return false
-}
-
-var errStop = errors.New("treestate: stop")
-
-// Walk lists the files under root that f keeps, by their path relative to
-// root with forward slashes, and reports whether it is a table: false past
-// deadline, over MaxFiles, for a root that is not an absolute folder, for a
-// filter with no Listed, where the root cannot be listed or a file directly
-// in it cannot be read, and over MaxSkipped skipped folders. It follows no
-// link: a link is not a regular file, and a linked folder is not entered.
-// The files f sets aside (Filter.Aside) are the rows of Walked.Aside, the
-// rest those of Table; MaxFiles counts both.
-//
-// A folder under root that cannot be read is skipped whole and counted in
-// Skipped: one whose listing fails, and one in which a listed file's
-// metadata cannot be read (a folder listed but not searched), where the
-// walk ends that folder's listing there. None of its files is listed, so
-// two walks of one unreadable folder list the same files. The walk is
-// depth-first in name order, so the rows and the skipped folders already
-// taken under a folder skipped this way are the tails of their lists, and
-// they are dropped with it: one unreadable folder counts once, whatever the
-// order of the names in it. A folder or file gone when it is read is not
-// there now, and is not counted.
-func Walk(root string, key []byte, f Filter, deadline time.Time, now func() time.Time) (Walked, bool) {
-	if root == "" || !filepath.IsAbs(root) || f.Listed == nil {
-		return Walked{}, false
-	}
-	if info, err := os.Lstat(root); err != nil || !info.IsDir() {
-		return Walked{}, false
-	}
-	mac := domainMAC(key, pathDomain)
-	var entries []walkEntry
-	var skipped []walkFolder
-	skip := func(rel string) {
-		under := rel + "/"
-		for len(entries) > 0 && strings.HasPrefix(entries[len(entries)-1].rel, under) {
-			entries = entries[:len(entries)-1]
-		}
-		for len(skipped) > 0 && strings.HasPrefix(skipped[len(skipped)-1].rel, under) {
-			skipped = skipped[:len(skipped)-1]
-		}
-		skipped = append(skipped, walkFolder{keyed(mac, rel), rel})
-	}
-	seen, ok := 0, true
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if seen++; seen&255 == 0 && now().After(deadline) {
-			ok = false
-			return errStop
-		}
-		if path == root {
-			if err != nil {
-				ok = false
-				return errStop
-			}
-			return nil
-		}
-		rel, rerr := filepath.Rel(root, path)
-		if rerr != nil {
-			ok = false
-			return errStop
-		}
-		rel = filepath.ToSlash(rel)
-		if err != nil {
-			// WalkDir's second call for a folder whose listing failed: the
-			// entries read before the failure are not walked.
-			if !errors.Is(err, fs.ErrNotExist) {
-				skip(rel)
-			}
-			return filepath.SkipDir
-		}
-		if d.IsDir() {
-			if f.skipDir(path, rel, d.Name()) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() || !f.Listed(rel) {
-			return nil
-		}
-		if len(entries) == MaxFiles {
-			ok = false
-			return errStop
-		}
-		info, err := d.Info()
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil // removed during the walk: not there now
-		}
-		if err != nil {
-			dir := pathpkg.Dir(rel)
-			if dir == "." {
-				ok = false // the root itself is never a skipped folder
-				return errStop
-			}
-			skip(dir)
-			return filepath.SkipDir // on a file: ends its folder's listing
-		}
-		entries = append(entries, walkEntry{row: Row{keyed(mac, rel), info.Size(), info.ModTime().UnixNano()}, rel: rel})
-		return nil
-	})
-	if !ok || err != nil || len(skipped) > MaxSkipped {
-		return Walked{}, false
-	}
-	return walkedFrom(entries, skipped, f.Aside, deadline, now)
 }
 
 // Encode is w's table under h, the form a table file holds: where w skipped

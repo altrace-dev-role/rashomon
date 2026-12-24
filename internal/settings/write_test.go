@@ -2,11 +2,14 @@ package settings
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // symlinkTo makes link point at target, skipping where symlinks need a
@@ -108,6 +111,45 @@ func TestRubricERRORS4_WorkingSymlinkIsWrittenThrough(t *testing.T) {
 	assertStillALink(t, link, target)
 	if got, err := os.ReadFile(target); err != nil || !bytes.Equal(got, want) {
 		t.Errorf("target holds %q (%v), want %q", got, err, want)
+	}
+}
+
+// TestW8A4_AFileThatGrewIsChangedNotRead (W8-A4): Write and Remove read the
+// file again only as far as a byte past what the caller read, and a file
+// longer than that is ErrChanged, as one that differs inside that length is;
+// neither touches it. ReadState refuses a file over maxStateBytes by its
+// size, with an error of the over-cap class, and reads one of just that
+// size. Break: return the capped read's own error from readCurrent, or read
+// with no cap in ReadState.
+func TestW8A4_AFileThatGrewIsChangedNotRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	original := []byte("{}\n")
+	for _, now := range []string{"{}\n\n", "{ }", strings.Repeat(" ", 1<<20)} {
+		if err := os.WriteFile(path, []byte(now), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Write(path, original, []byte("{\"hooks\": {}}\n")); !errors.Is(err, ErrChanged) {
+			t.Errorf("Write over a file of %d bytes read as %d = %v, want ErrChanged", len(now), len(original), err)
+		}
+		if err := Remove(path, original); !errors.Is(err, ErrChanged) {
+			t.Errorf("Remove of a file of %d bytes read as %d = %v, want ErrChanged", len(now), len(original), err)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != now {
+			t.Errorf("the file of %d bytes was touched (%v)", len(now), err)
+		}
+	}
+
+	if err := os.Truncate(path, maxStateBytes); err != nil {
+		t.Fatal(err)
+	}
+	if data, existed, err := ReadState(path); err != nil || !existed || len(data) != maxStateBytes {
+		t.Errorf("ReadState at the bound = %d bytes, existed %v, %v; want it read whole", len(data), existed, err)
+	}
+	if err := os.Truncate(path, maxStateBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if data, _, err := ReadState(path); !errors.Is(err, regfile.ErrOverCap) || data != nil {
+		t.Errorf("ReadState a byte over the bound = %d bytes, %v; want an over-cap refusal and no bytes", len(data), err)
 	}
 }
 

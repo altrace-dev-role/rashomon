@@ -9,21 +9,29 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 )
 
 //go:generate go run ../../scripts/budgetsgen
 
-// Decode reads raw as a Budgets, refusing any field the schema does not
-// name: a misspelled key (case_budget for case_budgets, say) would otherwise
-// decode as a silent zero rather than the override it was meant to be. Every
-// reader of test/perf/budgets.json goes through this, so a schema change
-// only has to be taught here once.
+// Decode reads raw as a Budgets, one JSON value and nothing after it but
+// blanks, refusing any field the schema does not name: a misspelled key
+// (case_budget for case_budgets, say) would otherwise decode as a silent
+// zero rather than the override it was meant to be. Every reader of
+// test/perf/budgets.json goes through this, so a schema change only has to
+// be taught here once.
 func Decode(raw []byte) (Budgets, error) {
 	var b Budgets
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&b); err != nil {
 		return Budgets{}, err
+	}
+	// One value and no more: a Decoder stops at the end of the first, so a
+	// second object after it -- two files joined, a merge left half done --
+	// was never read and its budgets were dropped without a word (W8-A4).
+	if _, err := dec.Token(); err != io.EOF {
+		return Budgets{}, errors.New("budget: more than one JSON value")
 	}
 	return b, nil
 }

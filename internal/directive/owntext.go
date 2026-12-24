@@ -16,6 +16,7 @@ import "strings"
 // the quote and out of the class tests (senseOf).
 func ownText(s string) []string {
 	var out []string
+	var gt gtScan
 	start := 0
 	for i := 0; i < len(s); {
 		switch {
@@ -30,7 +31,7 @@ func ownText(s string) []string {
 				i++
 			}
 		case s[i] == '<' && i+1 < len(s) && isLetter(s[i+1]):
-			end, ok := pastTag(s, i)
+			end, ok := pastTag(s, i, &gt)
 			if !ok {
 				i++
 				continue
@@ -91,7 +92,8 @@ func lineEnd(s string, i int) int {
 // its closing tag, past the tag itself when it closes itself, or the end of
 // s when no closing tag follows. false when s at i is no opening tag: a
 // name that is not ended by a space, a slash or ">", or no ">" on its line.
-func pastTag(s string, i int) (int, bool) {
+// g is the pass's memory of where that ">" or the line's end is (gtScan).
+func pastTag(s string, i int, g *gtScan) (int, bool) {
 	j := i + 1
 	for j < len(s) && isNameByte(s[j]) {
 		j++
@@ -100,11 +102,11 @@ func pastTag(s string, i int) (int, bool) {
 	if j >= len(s) || !tagEnds(s, j) {
 		return 0, false
 	}
-	gt := strings.IndexAny(s[j:], ">\n")
-	if gt < 0 || s[j+gt] != '>' {
+	gt := g.next(s, j)
+	if gt == len(s) || s[gt] != '>' {
 		return 0, false
 	}
-	end := j + gt + 1
+	end := gt + 1
 	if s[end-2] == '/' {
 		return end, true
 	}
@@ -134,6 +136,27 @@ func pastTag(s string, i int) (int, bool) {
 			return len(s), true
 		}
 	}
+}
+
+// gtScan is where the first ">" or line feed of one ownText pass's text is,
+// kept from one pastTag to the next: it is at past-1 for every place from
+// from up to it, and len(s) stands for none. Each "<name " with no ">" on
+// its line asked anew and read to the line's end, so a line of n of them
+// was read n times over (W8-A4); with the answer kept, a pass reads each
+// byte for it once. The zero value holds no answer.
+type gtScan struct{ from, past int }
+
+// next is the place of the first ">" or line feed of s at or after j, and
+// len(s) when there is none.
+func (g *gtScan) next(s string, j int) int {
+	if j < g.from || j >= g.past {
+		k := strings.IndexAny(s[j:], ">\n")
+		if k < 0 {
+			k = len(s) - j
+		}
+		g.from, g.past = j, j+k+1
+	}
+	return g.past - 1
 }
 
 // tagEnds reports whether a tag's name ends at k: s ends there, or a space,
