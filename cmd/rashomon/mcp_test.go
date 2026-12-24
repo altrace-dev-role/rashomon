@@ -359,10 +359,10 @@ func TestMCP_ImpactNamesWhoCallsAndImports(t *testing.T) {
 	}
 }
 
-// TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead: TypeScript now lists its
-// algorithmic callers with no unread warning; a language whose reader reads
-// declarations and not calls (PHP) still reports called by: not known, never
-// none, and names the unread files.
+// TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead: TypeScript and PHP list
+// their algorithmic callers with no unread warning; where a file of the
+// language was refused, a symbol no other file calls is called by: not known,
+// never none, and the refused file is named.
 func TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead(t *testing.T) {
 	_, dir := agentHome(t)
 	for _, target := range []string{"loadIndex", "src/graph/load.ts"} {
@@ -371,19 +371,39 @@ func TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead(t *testing.T) {
 			t.Errorf("%s: %v\n%s", target, isErr, got)
 		}
 	}
-	php := resolvedOr(t.TempDir())
-	putFiles(t, php, map[string]string{
-		"composer.json": `{"name": "acme/web"}`,
-		"src/Load.php":  "<?php\nfunction loadIndex() { return 1; }\n",
-		"src/Main.php":  "<?php\nrequire 'Load.php';\nloadIndex();\n",
-	})
-	if err := graphIndex([]string{php}, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	for _, target := range []string{"loadIndex", "src/Load.php"} {
-		got, isErr := mcpText(t, php, "autosteer_impact", map[string]any{"target": target})
-		if isErr || !strings.Contains(got, "called by: not known\n") || strings.Contains(got, "called by: none") || !strings.Contains(got, "(calls): src/") {
-			t.Errorf("php %s: %v\n%s", target, isErr, got)
+	for _, c := range []struct {
+		name, rel, text string // the second file, beside the one that declares loadIndex
+		want, not       []string
+	}{
+		{"a caller that was read", "src/Main.php", "<?php\nrequire 'Load.php';\nloadIndex();\n",
+			[]string{"called by 1:\n  src/Main.php\n"}, []string{"not read", "not known"}},
+		{"a file that was refused", "src/Broken.php", "<?php function f( {",
+			[]string{"called by: not known\n", "(calls): src/Broken.php\n"}, []string{"called by: none"}},
+	} {
+		php := resolvedOr(t.TempDir())
+		putFiles(t, php, map[string]string{
+			"composer.json": `{"name": "acme/web"}`,
+			"src/Load.php":  "<?php\nfunction loadIndex() { return 1; }\n",
+			c.rel:           c.text,
+		})
+		if err := graphIndex([]string{php}, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		for _, target := range []string{"loadIndex", "src/Load.php"} {
+			got, isErr := mcpText(t, php, "autosteer_impact", map[string]any{"target": target})
+			if isErr {
+				t.Errorf("php, %s, %s: an error: %s", c.name, target, got)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("php, %s, %s: no %q in\n%s", c.name, target, w, got)
+				}
+			}
+			for _, n := range c.not {
+				if strings.Contains(got, n) {
+					t.Errorf("php, %s, %s: %q in\n%s", c.name, target, n, got)
+				}
+			}
 		}
 	}
 }
