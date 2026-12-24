@@ -29,7 +29,30 @@ func TestRedact_NoPathLeavesAnyPartOfItself(t *testing.T) {
 		"(/opt/acme/bin/tool)":                                      "([path])",
 		`C:\Users\alice\acme`:                                       "[path]",
 		"mail alice@acme.example.com now":                           "mail [email] now",
-		"db/migrations/** and https://git.example.com/a/b":          "db/migrations/** and https://git.example.com/a/b",
+		"db/migrations/** and https://git.example.com/a/b":          "db/migrations/** and [url]",
+	} {
+		if got := r.text(in); got != want {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+	// RT6-4 M6: a path with a blank in it, quoted or escaped, goes to its end;
+	// a path against a flag's name goes though no sign stands before it; and a
+	// link goes with its host and path, which name an owner as a folder does.
+	// Break each by its line of text: the quoted and escaped rows by reach and
+	// pathRest, the glued row by gluedPath, the link rows by link.
+	for in, want := range map[string]string{
+		`cat "/Users/alice/My Documents/acme/plan.txt"`:                       `cat "[path]"`,
+		`cat /Users/alice/My\ Documents/acme/plan.txt now`:                    "cat [path] now",
+		`ls '/opt/acme tools/bin' /opt/other\ tools/bin x`:                    "ls '[path]' [path] x",
+		`see "../acme notes/x" and ../other\ notes/y`:                         `see "[path]" and [path]`,
+		`open "/Users/alice/github.com/acme/secret/my notes/a.txt": denied`:   `open "my notes/a.txt": denied`,
+		"cc -I/opt/acme/include -L/usr/local/acme/lib -lz":                    "cc -I[path] -L[path] -lz",
+		"cc -isystem/opt/acme/sdk --sysroot=/opt/acme/root":                   "cc -isystem[path] --sysroot=[path]",
+		"clone https://git.acme.corp/team/payments.git then stop":             "clone [url] then stop",
+		"fetch ssh://deploy@git.acme.corp:2222/team/payments (again)":         "fetch [url] (again)",
+		"remote git@git.acme.corp:team/payments.git":                          "remote [url]",
+		"https://git.acme.corp/Users/alice/github.com/acme/secret/x and done": "[url] and done",
+		"a/b and -x and 3/4 of them":                                          "a/b and -x and 3/4 of them",
 	} {
 		if got := r.text(in); got != want {
 			t.Errorf("%q\n got %q\nwant %q", in, got, want)

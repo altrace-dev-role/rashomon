@@ -143,9 +143,9 @@ func TestEpisodeRows_ALaterResolvedRowStandsWhereTheFirstDid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The resolved row is first, where the open one stood; the open row written
-	// after it is a line of a file this miner never writes, and is left as read.
-	if len(rows) != 3 || rows[0].ID != kept.ID || !rows[0].resolved() || rows[1].ID != other.ID || rows[2].resolved() {
+	// The resolved row is first, where the open one stood; the duplicate open
+	// row written after it is dropped rather than counted twice (M3).
+	if len(rows) != 2 || rows[0].ID != kept.ID || !rows[0].resolved() || rows[1].ID != other.ID {
 		t.Errorf("rows read: %+v", rows)
 	}
 }

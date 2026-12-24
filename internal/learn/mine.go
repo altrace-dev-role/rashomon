@@ -152,13 +152,8 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 		return m.res, err
 	}
 	oldMarks, oldBytes := readMarks(filepath.Join(l.root, DirLearn, l.project, FileMarks))
-	rows, err := readEpisodeRows(filepath.Join(l.root, DirLearn, l.project, FileEpisodes))
-	if err != nil {
+	if err := m.load(); err != nil {
 		return m.res, err
-	}
-	m.rows, m.kept = rows, make(map[string]int, len(rows))
-	for i, r := range rows {
-		m.kept[r.ID] = i
 	}
 	m.res.Files = len(sources)
 	seen := make(map[string]struct{}, len(sources))
@@ -223,9 +218,11 @@ type miner struct {
 	now   func() time.Time
 	began time.Time
 	res   MineResult
-	// rows are the episodes kept, and kept where each one's id is in them.
+	// rows are the episodes kept, and kept where each one's id is in them;
+	// size is episodes.ndjson's as this run read it or last left it (keep).
 	kept map[string]int
 	rows []episodeRow
+	size int64
 	base episode.Baseline
 	// next are the marks to write. spent is set when the episode file is
 	// full, started once a chunk has been read.
@@ -336,20 +333,27 @@ func (m *miner) readTail(f *os.File, cur *mark, read func(io.Reader, func(trace.
 // that read them. One that has a resolution may have got it from the new
 // steps, so it is offered again; its id says whether it is already kept, and
 // the row kept says whether it holds that resolution yet (miner.keep).
+//
+// Every episode found is counted under its row's id, the look-back's too, so
+// that the second of two that come to one id is told from the first (nthID).
 func fileRows(src MineSource, steps []trace.Step, pre int, o episode.Options) []episodeRow {
 	if len(steps) == pre {
 		return nil
 	}
 	var out []episodeRow
+	found := map[string]int{}
 	for _, e := range episode.Detect(steps, o) {
-		if e.To < pre && e.Resolution == nil {
-			continue
-		}
 		session := e.Session
 		if session == "" {
 			session = src.Session
 		}
-		out = append(out, newEpisodeRow(session, e))
+		r := newEpisodeRow(session, e)
+		found[r.ID]++
+		r.ID = nthID(r.ID, found[r.ID])
+		if e.To < pre && e.Resolution == nil {
+			continue
+		}
+		out = append(out, r)
 	}
 	o.Baseline.Learn(steps, "")
 	return out
@@ -396,31 +400,12 @@ func lookbackSteps(f *os.File, offset int64, read func(io.Reader, func(trace.Ste
 
 // propose adds to the ledger, at proposed, a lesson for each key the episodes
 // kept make a candidate of. A lesson's id is a digest of its key, so a key
-// proposed before is Present, whatever tier it has reached since.
+// proposed before is Present, whatever tier it has reached since: the lesson
+// under the id has to hold the key (minedID).
 func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time, modeOpt string) error {
 	mode := cmp.Or(modeOpt, ModePreventive)
-	byID := map[string]*ReplaySession{}
-	var order []string
 	shared := sharedTemplates(rows)
-	for _, r := range rows {
-		s := byID[r.Session]
-		if s == nil {
-			s = &ReplaySession{ID: r.Session}
-			byID[r.Session] = s
-			order = append(order, r.Session)
-		}
-		e := r.episode()
-		e.Template = shared[r.Key]
-		if !e.At.IsZero() && (s.Start.IsZero() || e.At.Before(s.Start)) {
-			s.Start = e.At
-		}
-		s.Episodes = append(s.Episodes, e)
-	}
-	sessions := make([]ReplaySession, 0, len(order))
-	for _, id := range order {
-		sessions = append(sessions, *byID[id])
-	}
-	cands := Replay(sessions).Candidates
+	cands := rowCandidates(rows, shared)
 	res.Candidates = len(cands)
 	for _, c := range cands {
 		key, err := json.Marshal(c.Key)
@@ -428,8 +413,13 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time, modeO
 			return err
 		}
 		sum := sha256.Sum256(key)
+		id, present := l.minedID(c.Key, sum[:])
+		if present {
+			res.Present++
+			continue
+		}
 		// The template is a line a tool printed, so a text made of one is tainted.
-		in, err := json.Marshal(lessonsFile{Schema: l.file.Schema, Lessons: []Lesson{{ID: lessonID(c.Key, sum[:]), Text: c.Text, Key: &c.Key, Mode: mode, Delta: c.Delta,
+		in, err := json.Marshal(lessonsFile{Schema: l.file.Schema, Lessons: []Lesson{{ID: id, Text: c.Text, Key: &c.Key, Mode: mode, Delta: c.Delta,
 			Tainted: shared[c.Key] != ""}}})
 		if err != nil {
 			return err
