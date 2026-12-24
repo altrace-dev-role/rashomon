@@ -53,11 +53,13 @@ const learnUsage = `  rashomon learn                 list this project's lessons
   rashomon learn ingest          read the answers, check each text as a lesson
                                is checked, and keep the ones that pass, still
                                at proposed
-  rashomon learn mine [--days N] [--budget 2s]
+  rashomon learn mine [--days N] [--budget 2s] [--agent NAME]
                                keep the mistakes in this project's last N
                                days of sessions, read from where the last run
                                stopped, and add the lessons they make
-                               candidates of at proposed; read only, 0 tokens
+                               candidates of at proposed; read only, 0 tokens;
+                               --agent reads claude-code (the default), codex,
+                               cursor, gemini or all
 ` + learnSourcesUsage + learnBriefUsage + `  rashomon learn fold FILE       print the session transcript FILE's root
                                (read only)
 

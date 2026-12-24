@@ -206,6 +206,7 @@ func Run(o Options) (Report, error) {
 			cmp.Compare(b.WastedNanos, a.WastedNanos), cmp.Compare(b.Episodes, a.Episodes), cmp.Compare(a.ID, b.ID))
 	})
 	scrub(&rep, scrubber{all: o.Redact, project: p.root, home: o.HomeDir})
+	attachDrafts(&rep)
 	return rep, nil
 }
 

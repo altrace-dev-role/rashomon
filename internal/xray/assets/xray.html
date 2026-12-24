@@ -66,7 +66,29 @@ td.unit{font-family:var(--mono);font-size:13px;word-break:break-all}
 .share img{width:100%;border:1px solid var(--line);border-radius:12px;display:block}
 .share div.acts{display:flex;flex-direction:column;gap:10px}
 footer{margin-top:72px;border-top:1px solid var(--line);padding-top:18px;color:var(--mute);font-size:13px}
-@media(max-width:720px){.rule{grid-template-columns:1fr}.share{grid-template-columns:1fr}.mistake{grid-template-columns:52px 1fr}}
+/* the section pills and the filter stay in reach down the page */
+nav.jump{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:32px -12px 0;padding:10px 12px;background:var(--plane);border-bottom:1px solid var(--line)}
+.pill{color:var(--mute);text-decoration:none;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:4px 12px}
+.pill:hover{color:var(--ink);border-color:var(--mute)}
+.find{margin-left:auto;display:flex;gap:10px;align-items:center;min-width:0}
+.find input{font:inherit;font-size:13px;width:240px;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
+.find input::placeholder{color:var(--mute)}
+.find input:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+.find output{color:var(--mute);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+[id]{scroll-margin-top:72px}
+[hidden]{display:none!important}
+.command{display:flex;gap:10px;align-items:center;margin:14px 0 18px;max-width:100%}
+.command code{font:12px/1.5 var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 12px;overflow-x:auto;white-space:nowrap;min-width:0}
+.command .btn{flex:none;min-width:84px;padding:6px 14px}
+.command .btn.done{border-color:#199e70}
+.offpage{position:fixed;top:0;left:-9999px}
+.btn,.pill{transition:border-color .12s,color .12s}
+.mistake:hover{background:var(--surface);box-shadow:-12px 0 var(--surface),12px 0 var(--surface)}
+tbody tr:hover{background:var(--surface)}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+@media(prefers-reduced-motion:reduce){.btn,.pill{transition:none}}
+@media(max-width:720px){.rule{grid-template-columns:1fr}.share{grid-template-columns:1fr}.mistake{grid-template-columns:52px 1fr}
+  main{padding:24px 16px 64px}h1{margin-top:40px}h2{margin-top:56px}.find{margin-left:0;flex:1 1 100%}.find input{flex:1;width:auto}[id]{scroll-margin-top:112px}}
 </style>
 </head>
 <body>
@@ -91,6 +113,35 @@ const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 const MASK = "<*>";
 const masked = s => s.split(MASK).flatMap((part, i) =>
   i ? [el("span", { class: "masked", title: "a value left out of this line" }, "value"), part] : [part]);
+
+// A page opened from a file may be refused the clipboard. The older way is
+// tried then, and false means neither worked.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* the older way, below */ }
+  const t = el("textarea", { class: "offpage", readonly: "" }, text);
+  document.body.append(t);
+  t.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { /* ok stays false */ }
+  t.remove();
+  return ok;
+}
+
+// A command to run, with a button that copies it. Where nothing can be copied
+// the words are selected, so the person's own copy key takes them.
+function command(line) {
+  const code = el("code", {}, line);
+  let back = 0;
+  const b = el("button", { class: "btn", type: "button", "aria-live": "polite", onclick: async () => {
+    const ok = await copyText(line);
+    if (!ok) getSelection().selectAllChildren(code);
+    b.textContent = ok ? "Copied" : "Selected";
+    b.classList.toggle("done", ok);
+    clearTimeout(back);
+    back = setTimeout(() => { b.textContent = "Copy"; b.classList.remove("done"); }, 1600);
+  } }, "Copy");
+  return el("div", { class: "command" }, code, b);
+}
 
 // Whose sessions these are, named only when some agent's were found.
 function who() {
@@ -151,10 +202,38 @@ function layers() {
     el("p", { class: "meta" }, "These are counts, not causes: a transcript cannot show that a rule was in front of the agent when it failed."));
 }
 
+function jump() {
+  const pill = (to, text) => el("a", { class: "pill", href: "#" + to }, text);
+  const cut = M.amnesia.tapes && M.amnesia.tapes.length;
+  app.append(el("nav", { class: "jump", "aria-label": "Sections" }, cut ? pill("compactions", "Compactions") : null,
+    pill("mistakes", "Mistakes"), pill("units", "Units"), pill("share", "Share"), el("div", { class: "find" })));
+}
+
+// The filter hides each repeated mistake and each unit that lacks one of the
+// words typed. A unit is matched by its name alone, not by its counts.
+function finder() {
+  const words = n => (n.querySelector("td.unit") || n.lastElementChild).textContent.toLowerCase();
+  const rows = [...app.querySelectorAll(".mistake, tbody tr")].map(n => ({ n, said: words(n) }));
+  if (rows.length < 2) return;
+  const count = el("output", {});
+  const run = () => {
+    const want = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const r of rows) {
+      r.n.hidden = !want.every(w => r.said.includes(w));
+      if (!r.n.hidden) shown++;
+    }
+    count.textContent = want.length ? shown + " of " + plural(rows.length, "row") : "";
+  };
+  const q = el("input", { type: "search", placeholder: "Filter mistakes and units", "aria-label": "Filter mistakes and units", oninput: run,
+    onkeydown: e => { if (e.key === "Escape") { q.value = ""; run(); } } });
+  app.querySelector(".find").append(count, q);
+}
+
 function tapes() {
   const a = M.amnesia;
   if (!a.tapes || !a.tapes.length) return;
-  const sec = el("section", { "data-gad": "A" }, el("h2", {}, "What each compaction kept"),
+  const sec = el("section", { id: "compactions", "data-gad": "A" }, el("h2", {}, "What each compaction kept"),
     el("p", { class: "meta" }, "One row per rule you typed, one cell per later compaction, oldest on the left."),
     el("div", { class: "legend" }, el("span", {}, el("i", { class: "sw" }), "in the summary"),
       el("span", {}, el("i", { class: "sw lost" }, "×"), "left out of the summary")));
@@ -188,7 +267,7 @@ function tape(t) {
 
 function mistakes() {
   const m = M.mistakes;
-  const sec = el("section", { "data-gad": "D" }, el("h2", {}, "Mistakes your agent repeated"),
+  const sec = el("section", { id: "mistakes", "data-gad": "D" }, el("h2", {}, "Mistakes your agent repeated"),
     el("p", { class: "meta" }, plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure") + " and " +
       plural(m.stops, "stop") + " by a rule or by you. The largest groups are listed, those that came back in the most sessions first."),
     el("p", { class: "meta" }, "Left out as noise: " + plural(m.oneOff, "one-off failure") + ", " +
@@ -196,6 +275,8 @@ function mistakes() {
       plural(m.external || 0, "failure") + " of a tool an external server provides."));
   app.append(sec);
   if (!m.list || !m.list.length) { sec.append(el("p", {}, M.sessions ? "Nothing repeated. Run this again after more sessions." : "No session to read yet.")); return; }
+  sec.append(el("p", { class: "meta" }, "Draft gates, rules and lessons from your sessions. Nothing in the pack applies until you move it into place."),
+    command("rashomon diagnose --out-pack ./pack"));
   for (const x of m.list) {
     const meta = "in " + plural(x.sessions, "session") + (x.where ? ", under " + x.where : "") + (x.fixed ? ", fixed " + plural(x.fixed, "time") : "");
     sec.append(el("div", { class: "mistake" }, el("div", { class: "times", title: "times it happened" }, x.times + "×"),
@@ -211,7 +292,7 @@ function hotspots() {
   // With no calls in the index no count of dependents is known, and the rank
   // is by edits alone.
   const blind = h.length > 0 && h.every(x => x.G.dependents < 0);
-  app.append(el("h2", {}, blind ? "Where your agent edited most" : "Where a change travels furthest"),
+  app.append(el("h2", { id: "units" }, blind ? "Where your agent edited most" : "Where a change travels furthest"),
     el("p", { class: "meta" }, "Units ranked by " + (blind ? "" : "how much depends on them and ") + "how often your agent edited them. An edit in another checkout of this repository counts, matched by file path. Graph: " + M.graphFrom + "."));
   if (h.some(x => x.G.dependents < 0)) app.append(el("p", { class: "meta" }, "A dash under dependents means unknown, not zero: the index holds no calls " + (blind ? "for this project." : "in that unit's language.")));
   if (!h.length) { app.append(el("p", {}, "No unit to rank yet.")); return; }
@@ -221,7 +302,9 @@ function hotspots() {
     el("tbody", {}, h.map(x => el("tr", {}, el("td", { class: "unit" }, x.unit === "." ? "repository root" : x.unit),
       el("td", { class: "dependents", "data-gad": "G", title: x.G.dependents < 0 ? "the index holds no calls" : x.G.direct + " call it directly" },
         x.G.dependents < 0 ? el("span", { class: "unknown", "aria-label": "unknown" }, "\u2013") : bar(x.G.dependents, maxDep, "")),
-      el("td", { class: "edits", "data-gad": "A", title: "across " + plural(x.A.sessions, "session") }, bar(x.A.edits, maxEd, "edit")))))));
+      el("td", { class: "edits", "data-gad": "A", title: "across " + plural(x.A.sessions, "session") }, bar(x.A.edits, maxEd, "edit")))))),
+    el("p", { class: "meta", style: "margin-top:18px" }, "See who depends on one thing before you change it. NAME is a symbol, a contract or a table in the unit, not the unit's folder."),
+    command("rashomon graph impact NAME"));
 }
 
 function save(name, blob) {
@@ -243,7 +326,7 @@ function share() {
     try { await navigator.clipboard.writeText(M.cardMD); md.textContent = "Copied Markdown"; }
     catch (e) { md.after(el("pre", {}, M.cardMD)); }
   } }, "Copy Markdown");
-  app.append(el("h2", {}, "Share the numbers"),
+  app.append(el("h2", { id: "share" }, "Share the numbers"),
     el("p", { class: "meta" }, "The card holds counts only: no code, no paths, no prompts."),
     el("div", { class: "share" }, img, el("div", { class: "acts" }, png, svg, md)));
 }
@@ -254,7 +337,7 @@ function method() {
     el("p", {}, "Read from transcripts on this machine. The page makes no network request." + (M.unread ? " " + M.unread + " lines or files could not be read and are not counted." : ""))));
 }
 
-masthead(); sampleNote(); hero(); layers(); tapes(); mistakes(); hotspots(); share(); method();
+masthead(); sampleNote(); hero(); layers(); jump(); tapes(); mistakes(); hotspots(); share(); method(); finder();
 </script>
 </body>
 </html>

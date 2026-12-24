@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
+	"github.com/altrace-dev-role/rashomon/internal/trace/codex"
 )
 
 // mineSession is a transcript of one session in which a command failed and
@@ -58,6 +59,74 @@ func mineRun(t *testing.T, root string, src []MineSource, o MineOptions) MineRes
 		t.Fatal(err)
 	}
 	return res
+}
+
+// rolloutSession is mineSession as another agent keeps it: the session is
+// named on the first line alone.
+func rolloutSession(session string, at time.Time) string {
+	rec := func(typ string, off int, payload string) string {
+		return fmt.Sprintf(`{"timestamp":%q,"type":%q,"payload":%s}`+"\n", at.Add(time.Duration(off)*time.Second).Format(time.RFC3339), typ, payload)
+	}
+	call := func(id string) string {
+		return `{"type":"function_call","name":"exec_command","call_id":"` + id + `","arguments":"{\"cmd\":\"tool run widgets\"}"}`
+	}
+	res := func(id string, exit int, out string) string {
+		return fmt.Sprintf(`{"type":"function_call_output","call_id":%q,"output":%q}`, id, fmt.Sprintf("Exit code: %d\nOutput:\n%s", exit, out))
+	}
+	return rec("session_meta", 0, fmt.Sprintf(`{"id":%q,"cwd":"/w"}`, session)) +
+		rec("response_item", 1, call("c1")) + rec("response_item", 2, res("c1", 1, "Error: no such widget in the registry")) +
+		rec("response_item", 3, call("c2")) + rec("response_item", 4, res("c2", 0, "all widgets ran"))
+}
+
+// TestMine_EachSourceIsReadByItsOwnReader: one run over two agents' files
+// reads each by its own reader, with none in the options, and the mistake the
+// two share is one candidate. Break: read every source by one reader, and the
+// other agent's episodes are gone.
+func TestMine_EachSourceIsReadByItsOwnReader(t *testing.T) {
+	root, src := t.TempDir(), mineDir(t, 3)
+	p := src[2].Path
+	if err := os.WriteFile(p, []byte(rolloutSession("s2", replayT0.AddDate(0, 0, 2))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src[0].Read, src[1].Read, src[2].Read = claudecode.ReadContent, claudecode.ReadContent, codex.ReadContent
+	res, err := Mine(open(t, root, t0), src, MineOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Read != 3 || res.Episodes != 3 || res.Candidates != 1 || res.Proposed != 1 {
+		t.Fatalf("two agents' sessions: %+v", res)
+	}
+	// The options' reader is for a source that brings none.
+	src[0].Read, src[1].Read = nil, nil
+	if res = mineRun(t, t.TempDir(), src, MineOptions{}); res.Episodes != 3 || res.Proposed != 1 {
+		t.Errorf("with the options' reader for two of them: %+v", res)
+	}
+	// Control: the options' reader finds nothing in the other agent's file.
+	src[2].Read = nil
+	if res = mineRun(t, t.TempDir(), src, MineOptions{}); res.Episodes != 2 {
+		t.Errorf("control: %+v", res)
+	}
+}
+
+// The look-back before a mark is read by the source's own reader too.
+func TestMine_TheLookBackIsReadByTheSourcesOwnReader(t *testing.T) {
+	root, src := t.TempDir(), mineDir(t, 1)
+	src[0].Read = codex.ReadContent
+	whole := rolloutSession("s0", replayT0)
+	lines := strings.SplitAfter(whole, "\n")
+	cut := len(strings.Join(lines[:3], "")) // after the failure, before its fix
+	for _, c := range []struct {
+		text     string
+		episodes int
+	}{{whole[:cut], 0}, {whole, 1}} {
+		if err := os.WriteFile(src[0].Path, []byte(c.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		res, err := Mine(open(t, root, t0), src, MineOptions{})
+		if err != nil || res.Read != 1 || res.Restarted != 0 || res.Episodes != c.episodes {
+			t.Fatalf("%d bytes: %+v, %v; want %d episodes", len(c.text), res, err, c.episodes)
+		}
+	}
 }
 
 func lineCount(t *testing.T, path string) int {
@@ -327,7 +396,11 @@ func TestMine_AFailureBeforeTheMarkAndItsFixAfterIsFound(t *testing.T) {
 }
 
 func TestMine_NeedsATranscriptReader(t *testing.T) {
-	if _, err := Mine(open(t, t.TempDir(), t0), nil, MineOptions{}); !errors.Is(err, ErrNoReader) {
-		t.Errorf("err = %v", err)
+	src := mineDir(t, 2)
+	src[0].Read = claudecode.ReadContent
+	for name, sources := range map[string][]MineSource{"no source": nil, "one source without": src} {
+		if _, err := Mine(open(t, t.TempDir(), t0), sources, MineOptions{}); !errors.Is(err, ErrNoReader) {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }
