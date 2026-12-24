@@ -2,6 +2,7 @@ package hook
 
 import (
 	"github.com/altrace-dev-role/rashomon/internal/editmarks"
+	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -22,8 +23,15 @@ import (
 // config that does not read says nothing either: no switch was read, so
 // neither on nor switched off can be told, and the marks stay off (as the
 // steer notes do).
+//
+// A Bash call's marks are gateMarks', written whatever the switch says: they
+// come from the command line alone, and no content of a file is read.
 func fillEditMarks(rec *store.Execution, st *store.Store, event, tool string, input []byte) {
 	if event == FailureEvent || len(input) == 0 {
+		return
+	}
+	if tool == "Bash" {
+		rec.EditMarks = gateMarks(tool, input)
 		return
 	}
 	marks := editmarks.Of(tool, input)
@@ -41,4 +49,15 @@ func fillEditMarks(rec *store.Execution, st *store.Store, event, tool string, in
 		reason := store.WithheldSwitchedOff
 		rec.EditMarksWithheld = &reason
 	}
+}
+
+// gateMarks is the mark of a Bash call whose line weakens a gate: the one id
+// shape.WeakenedGate names, counted once, on the gate_weakened basis; nil for
+// any other line. It holds a constant and never a byte of the line.
+func gateMarks(tool string, input []byte) *store.EditMarks {
+	id := shape.WeakenedGate(tool, input)
+	if id == "" {
+		return nil
+	}
+	return &store.EditMarks{Added: map[string]int{id: 1}, Removed: map[string]int{}, Basis: shape.GateWeakenedBasis, Version: editmarks.Version}
 }

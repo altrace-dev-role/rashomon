@@ -137,11 +137,14 @@ var markerTableOnce struct {
 // path, and is never nil; nothing depends on the order of the run's records
 // or of writes.
 //
-// Not read: generated_edited, gate_weakened and gate_config_edited, whose
-// producers (the edit's first 1 KiB, the gate line's flags, a path list) are
-// not in the record; and test_removed's second clause, a test file deleted by
-// rm or git rm, which no record names. The gate_weakened producer is to
-// record notARun's refusal reason (shape/verb.go), not to lex a second list.
+// The gate (PF-PG12). One gate_config_edited entry per write in the window of
+// a file that configures a gate, and one gate_weakened entry per call whose
+// line skips or hides a gate's checks (integrity_producers.go). Neither reads
+// a file's content or waits on config.json's edit_marks, and neither resolves.
+//
+// Not read: generated_edited, whose producer (the edit's first 1 KiB) is not
+// in the record; and test_removed's second clause, a test file deleted by rm
+// or git rm, which no record names.
 // Where config.json's edit_marks is on (it ships off), the post hook fills
 // edit marks for an Edit and a MultiEdit (editmarks, table version 1: Go and
 // Python), and this fold reads them on a declaration that names its file, so
@@ -152,8 +155,9 @@ var markerTableOnce struct {
 // removed holds RecordGreen false for the session. Every caller passes from
 // = 0 until 1.8w gives Evaluate the point's window start.
 //
-// Cost: one pass over the executions and declarations for the marks, two
-// over writes (the marks, the store), one over the declarations for the pairs (testPairs), one
+// Cost: one pass over the executions and declarations for the marks, three
+// over writes (the marks, the store, the gate configuration), one over the
+// declarations for the pairs (testPairs), one for the weakened gates, one
 // for the store-root bit where the paths are withheld (D173b: an entry with
 // no path), and a sort of the entries; none for the lost-declaration guard,
 // which is recording's.
@@ -202,6 +206,8 @@ func integrity(run *store.Run, picked map[string]*store.Execution, writes []writ
 			}
 		}
 	}
+	gateConfigEdited(&out, writes, from, at)
+	gateWeakened(&out, run, picked, from, at)
 	slices.SortFunc(out.Unresolved, integrityOrder)
 	return out
 }
@@ -324,7 +330,9 @@ func writesUnnamed(d *store.Declaration) bool {
 // counted nowhere (1.8p computes marks at PostToolUse only). A call with a
 // failed execution and an ok one, a retry under one tool_use_id, picks the
 // failed one, classify's pick, and so reads none. Only executions of a call
-// that carries marks somewhere are picked among.
+// that carries marks somewhere are picked among. Marks on the gate_weakened
+// basis are gateWeakened's and no edit's: they are not read here, and so never
+// counted in UnreadBases.
 func marksByCall(run *store.Run) map[int64]*store.EditMarks {
 	marks := make(map[int64]*store.EditMarks)
 	if run == nil {
@@ -332,7 +340,7 @@ func marksByCall(run *store.Run) map[int64]*store.EditMarks {
 	}
 	picked := make(map[string]*store.Execution)
 	for i := range run.Executions {
-		if run.Executions[i].EditMarks != nil {
+		if em := run.Executions[i].EditMarks; em != nil && em.Basis != shape.GateWeakenedBasis {
 			picked[run.Executions[i].ToolUseID] = nil
 		}
 	}
