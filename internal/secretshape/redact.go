@@ -152,7 +152,9 @@ func redactLine(s string) (string, int) {
 // checks (slot/path.go checkSecret), so that an OCI blob path or a
 // content-addressed store path is kept, a path whose words the slash would
 // otherwise join into one high-entropy run is kept, and the same hex run
-// anywhere else is redacted.
+// anywhere else is redacted. A standard base64 value holds slashes of its own
+// and can have no segment that long, so the token is asked about whole too,
+// by a question a path does not answer (slashedKey).
 func secretToken(tok string) bool {
 	if tok == "" {
 		return false
@@ -170,7 +172,38 @@ func secretToken(tok string) bool {
 		}
 		parent = seg
 	}
+	return slashedKey(tok)
+}
+
+// slashedKey reports a run of the base64 alphabet in tok that its slashes cut
+// into segments each too short to be tested alone. The run is high-entropy
+// whole, and half of it or more is in segments no path's word looks like:
+// upper case, lower case and a digit together, and not camelCase words
+// (identifierShaped). The second half is what keeps a path: joined, the words
+// of src/main/java/OAuth2Client read as random as a key does.
+func slashedKey(tok string) bool {
+	start := 0
+	for i := 0; i <= len(tok); i++ {
+		if i < len(tok) && (isAlnum(tok[i]) || tok[i] == '/' || tok[i] == '+') {
+			continue
+		}
+		if run := tok[start:i]; len(run) >= entropyMinRun && 2*unwordly(run) >= len(run) && runHighEntropy(run) {
+			return true
+		}
+		start = i + 1
+	}
 	return false
+}
+
+// unwordly is how many bytes of run are in segments that read as no word.
+func unwordly(run string) int {
+	n := 0
+	for seg := range strings.SplitSeq(run, "/") {
+		if mixedClasses(seg) && !identifierShaped(seg) {
+			n += len(seg)
+		}
+	}
+	return n
 }
 
 // anySecretToken reports a whitespace-delimited token of s that secretToken
@@ -430,9 +463,13 @@ func keySpans(lower string) [][]int {
 // over the value after it on the same line: past blanks, to the closing
 // quote of a quoted value, or one byte into a bare one, which widening then
 // takes to the end of its token. Without it the match widened to the token
-// holding the `:` alone, and `password: hunter2` kept hunter2.
+// holding the `:` alone, and `password: hunter2` kept hunter2. The second
+// byte of a `:=` or a `=>` is the operator's and not the value's first.
 func valueEnd(line string, end int) int {
 	i := end
+	if op := line[end-1:]; strings.HasPrefix(op, ":=") || strings.HasPrefix(op, "=>") {
+		i++
+	}
 	for i < len(line) && isRE2Space(line[i]) {
 		i++
 	}

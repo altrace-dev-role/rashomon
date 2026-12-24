@@ -56,8 +56,33 @@ const redactDomain = "redact\x00"
 // digest plus its last octet. Doing it properly needs the PSL, which is a
 // dependency and a data file that goes stale; the last label is honest about
 // what it is and never reveals more than a true PSL lookup would.
+//
+// A value with a separator in it is no hostname, and what follows its last
+// dot is then a path's tail and not a suffix (github.com/org/secret), so none
+// is kept. A path goes to redactPath, which keeps none whatever it holds.
 func redactHost(h string, key []byte) string {
-	if h == "" {
+	digest := redactPath(h, key)
+	if h == "" || len(key) == 0 || strings.ContainsAny(h, `/\`) {
+		return digest
+	}
+
+	// A bracketed IPv6 literal has no meaningful suffix to keep, and its last
+	// hextet is not one -- it is part of the address.
+	if strings.HasPrefix(h, "[") {
+		return digest + ".ipv6"
+	}
+	if i := strings.LastIndex(h, "."); i >= 0 && i < len(h)-1 {
+		return digest + h[i:]
+	}
+	// A single-label host (localhost, an internal short name) has no suffix.
+	return digest
+}
+
+// redactPath renders a file's or a project's path as a digest and nothing
+// more: a directory's name can hold a dot (/Users/a/github.com/org/secret,
+// .github/workflows/x), so no part of a path is a suffix that is safe to keep.
+func redactPath(p string, key []byte) string {
+	if p == "" {
 		return ""
 	}
 	// No key means no store, which means no hosts -- so this is unreachable in
@@ -72,19 +97,8 @@ func redactHost(h string, key []byte) string {
 	// serves both, so without separation a shared report would carry a token
 	// that can be tested directly against a store's gap records.
 	mac.Write([]byte(redactDomain))
-	mac.Write([]byte(h))
-	digest := hex.EncodeToString(mac.Sum(nil))[:redactedHostLen]
-
-	// A bracketed IPv6 literal has no meaningful suffix to keep, and its last
-	// hextet is not one -- it is part of the address.
-	if strings.HasPrefix(h, "[") {
-		return digest + ".ipv6"
-	}
-	if i := strings.LastIndex(h, "."); i >= 0 && i < len(h)-1 {
-		return digest + h[i:]
-	}
-	// A single-label host (localhost, an internal short name) has no suffix.
-	return digest
+	mac.Write([]byte(p))
+	return hex.EncodeToString(mac.Sum(nil))[:redactedHostLen]
 }
 
 // redactList redacts a list of hostnames, preserving order.
@@ -143,7 +157,7 @@ func Redact(rep *Report, key []byte) *Report {
 		// customer's name.
 		ts := make([]Transcript, len(sess.Transcripts))
 		for j, t := range sess.Transcripts {
-			t.Path = redactHost(t.Path, key)
+			t.Path = redactPath(t.Path, key)
 			ts[j] = t
 		}
 		s.Transcripts = ts
@@ -182,7 +196,7 @@ func redactChains(c Chains, key []byte) Chains {
 	}
 	for _, chain := range c.Prompts {
 		ch := chain
-		ch.TranscriptPath = redactHost(chain.TranscriptPath, key)
+		ch.TranscriptPath = redactPath(chain.TranscriptPath, key)
 		ch.Links = redactLinks(chain.Links, key)
 		out.Prompts = append(out.Prompts, ch)
 	}
@@ -252,14 +266,14 @@ func redactKnowledge(k *Knowledge, key []byte) *Knowledge {
 		return nil
 	}
 	out := *k
-	out.Project = redactHost(k.Project, key)
+	out.Project = redactPath(k.Project, key)
 	if k.Baseline != nil {
 		bl := *k.Baseline
 		out.Baseline = &bl
 	}
 	out.Retained.Specs = make([]SpecHeld, 0, len(k.Retained.Specs))
 	for _, sp := range k.Retained.Specs {
-		sp.Path = redactHost(sp.Path, key)
+		sp.Path = redactPath(sp.Path, key)
 		out.Retained.Specs = append(out.Retained.Specs, sp)
 	}
 	if k.Retained.SpecAtLastStop != nil {

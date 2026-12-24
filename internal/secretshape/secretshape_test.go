@@ -760,6 +760,68 @@ func TestRedactIsFastEnoughForTheHook(t *testing.T) {
 	}
 }
 
+// TestCRIT5_ABase64KeyIsScreenedWhole: a base64 value whose slashes leave no
+// segment of 20 characters is redacted, on fixed values and on random ones,
+// and a path is kept however many of its words hold both letter cases or a
+// digit. Break: ask only each segment, and the fixed values print; ask only
+// the entropy of the whole, and the paths go.
+func TestCRIT5_ABase64KeyIsScreenedWhole(t *testing.T) {
+	for _, s := range []string{
+		"q8Zr4LmP0xT7vK2n/W9yB3cHd5fGj1sE/uQ6aRkX0oTzNe4M=",
+		"Zx3/Kq9Lm2Pw7Rt/Vb5Nc8Yd1/Hf6Jg0Sa4Uo",
+		`{"value":"q8Zr4LmP0xT7vK2n/W9yB3cHd5fGj1sE/uQ6aRkX0oTzNe4M="}`,
+	} {
+		if out, n := Redact(s); out != Redacted || n != 1 {
+			t.Errorf("Redact(%q) = (%q, %d), want it redacted whole", s, out, n)
+		}
+	}
+	for _, p := range []string{
+		"src/main/java/com/example/OAuth2Client/UserServiceImpl2/RefreshTokenExpiry",
+		"internal/steer/render/slot/graph.go", "Library/Caches/Homebrew/downloads/Python3/Frameworks",
+		"docs/Mpeg4Video/JwtKeys", // random enough whole: only its words keep it
+		"services/K8s/ClusterRoleBinding/v1Beta2/IngressController", "github.com/Azure/go-autorest/V14/ToDo",
+		"https://docs.example.com/en/latest/Guides/HTTP2/ServerPush",
+	} {
+		if out, n := Redact(p); out != p || n != 0 {
+			t.Errorf("Redact(%q) = (%q, %d), want it kept", p, out, n)
+		}
+	}
+	r := rand.New(rand.NewPCG(5, 31))
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	hit, slashed := 0, 0
+	for slashed < factSamples {
+		s := randomString(r, alphabet, 44)
+		if !strings.Contains(s, "/") {
+			continue
+		}
+		slashed++
+		if Secretish(s) {
+			hit++
+		}
+	}
+	if share := float64(hit) / float64(slashed); share < 0.98 {
+		t.Errorf("random 44-character base64 with a slash: %.4f redacted, want at least 0.98", share)
+	}
+}
+
+// TestCRIT5_AnAssignmentsValueGoesWithItsKey: the value after a two-byte
+// operator is redacted with the key, quoted or bare, and what follows it on
+// the line is kept.
+func TestCRIT5_AnAssignmentsValueGoesWithItsKey(t *testing.T) {
+	for in, want := range map[string]string{
+		`password := "hunter2"`:                Redacted,
+		`	apiKey := "hunter2 and more" // set`: "\t" + Redacted + " // set",
+		`password := hunter2`:                  Redacted,
+		`password:="hunter2 and more"; next()`: Redacted + " next()",
+		`"password" => "hunter2 and more", x`:  Redacted + " x",
+		`token => 'hunter2'`:                   Redacted,
+	} {
+		if out, n := Redact(in); out != want || n != 1 {
+			t.Errorf("Redact(%q) = (%q, %d), want (%q, 1)", in, out, n, want)
+		}
+	}
+}
+
 // TestSecretNamedIsTheKeyRule: SecretNamed answers for a bare member name
 // exactly what denyRE's last rule answers for that name followed by `=`, on
 // the key corpus and the shapes a structured payload carries, so a reader

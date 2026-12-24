@@ -81,7 +81,9 @@ type stopTurn struct {
 // still speaks (D76): the record is derivable from the run. Any other append
 // error is returned, and recapTurn prints nothing. An index read or write
 // error is not: the index is bookkeeping, and the prior a missing one falls
-// back to, every learned gate required, is the safe side (D74).
+// back to, every learned gate required, is the safe side (D74). An index that
+// is there and did not read is left as it is: what this turn saw is one
+// session of it, and written over the file it would be the whole of it.
 //
 // read is the read of the project's test command the call's prompt note
 // made, where it made one (manifestRead): the view builds its inferred gate
@@ -118,10 +120,11 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 
 	var path string
 	var idx *verify.ProjectIndex
+	var unread error // nil where there is no index yet
 	key := baseline.Key(p.CWD)
 	if key != "" {
 		path = verify.IndexPath(st.Root(), key)
-		idx, _ = verify.ReadIndex(path)
+		idx, unread = verify.ReadIndex(path)
 	}
 	lines, _, _ := st.ReadSteer(p.SessionID)
 	notes := recap.DeliveredNotes(lines, d.PromptID)
@@ -167,7 +170,7 @@ func stopView(st *store.Store, run *store.Run, d *digest.Digest, p recapPayload,
 			// dropped.
 			noteCheckpoint(st.Root(), key, p.SessionID, cp.PointSeq, cp.RecordedAtUnixMS)
 		}
-		if path != "" {
+		if path != "" && unread == nil {
 			_, _ = verify.WriteIndex(path, v.Index)
 		}
 		if g := in.Inferred; g != nil && firstOpen && ((g.Pending && v.FirstPass) || (!g.Pending && joinedPass(&v.Snap))) && key != "" {

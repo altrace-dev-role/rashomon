@@ -130,13 +130,13 @@ func RedactWhy(v *WhyView, key []byte) *WhyView {
 	}
 	out := *v
 	out.Redacted = true
-	out.Project = redactHost(v.Project, key)
+	out.Project = redactPath(v.Project, key)
 	out.ModelText, out.UserText = "", ""
 	out.Slots = make([]WhySlot, 0, len(v.Slots))
 	for _, s := range v.Slots {
 		switch {
 		case s.Name == "path":
-			s.Value = redactHost(s.Value, key)
+			s.Value = redactPath(s.Value, key)
 		case s.Name == "gate":
 			// The gate slot is a program word or a spec gate's bare id.
 			s.Value = redactWord(s.Value, key)
