@@ -21,6 +21,7 @@ func readJava(r *reader) error {
 			r.f.Package = name
 		} else if name != "" {
 			r.f.Imports = append(r.f.Imports, Import{Spec: name, Line: line})
+			r.bindJava(name, r.is(at+1, "static"))
 		}
 		i = end
 	}
