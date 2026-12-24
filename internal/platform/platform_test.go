@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -237,7 +237,7 @@ func TestPLW1w_ReadNamesEachWrittenPackagesFamily(t *testing.T) {
 		{Package: "example.com/m/c", Dir: "c", ModuleDir: ".", Facts: verify.FactsNew},
 		{Package: "example.com/s/q", Dir: "sub/q", ModuleDir: "sub", Facts: verify.FactsNew},
 	}
-	if got.Log != verify.LogRead || !slices.Equal(got.Families, want) {
+	if got.Log != verify.LogRead || !reflect.DeepEqual(got.Families, want) {
 		t.Errorf("Read = %+v\nwant %+v", got, want)
 	}
 	for _, run := range []RunView{{Root: root, LogPath: lp}, {Root: root, WrittenPaths: []string{"README.md", "a/testdata/x.go"}, LogPath: lp}} {

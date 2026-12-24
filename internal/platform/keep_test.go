@@ -63,7 +63,7 @@ func bySubjectOf(live map[fact]struct{}) map[string][]fact {
 // match a path without its dot (ab's facts held for a), and this fails.
 func TestPW1b2_KeepGivesTheWholeLogsFamilies(t *testing.T) {
 	log := keepLog(tierProven)
-	whole, err := decode(context.Background(), strings.NewReader(log), nil, nil)
+	whole, err := decode(context.Background(), strings.NewReader(log), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestPW1b2_KeepGivesTheWholeLogsFamilies(t *testing.T) {
 		"example.com/m/ab": {"func:example.com/m/ab.G", "pkg:example.com/m/ab"},
 	}
 	for p, subjects := range want {
-		kept, err := decode(context.Background(), strings.NewReader(log), nil, keepFor([]string{p}))
+		kept, err := decode(context.Background(), strings.NewReader(log), nil, keepFor([]string{p}), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +95,7 @@ func TestPW1b2_KeepGivesTheWholeLogsFamilies(t *testing.T) {
 // whatever the read wants. Break: test keep before the record's grammar.
 func TestPW1b2_ARefusalUnderADroppedSubjectStillRefuses(t *testing.T) {
 	log := keepLog("PROVENISH")
-	if live, err := decode(context.Background(), strings.NewReader(log), nil, keepFor([]string{"example.com/m/a"})); err == nil {
+	if live, err := decode(context.Background(), strings.NewReader(log), nil, keepFor([]string{"example.com/m/a"}), nil); err == nil {
 		t.Errorf("a bad tier under example.com/m/ab, read for example.com/m/a: %d facts, no error", len(live))
 	}
 }
@@ -109,7 +109,7 @@ func TestPW1b2_ARefusalUnderADroppedSubjectStillRefuses(t *testing.T) {
 func TestPW1b3_KeepSeesTheObject(t *testing.T) {
 	const f = "func:example.com/m/a.F"
 	live, err := decode(context.Background(), strings.NewReader(keepLog(tierProven)), nil,
-		func(_, object []byte) bool { return string(object) == f })
+		func(_, object []byte) bool { return string(object) == f }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestPW1b2_ADroppedRecordAllocatesNothing(t *testing.T) {
 	allocs := func(n int) float64 {
 		b := synthLog(t, n)
 		return allocsNoGC(5, func() {
-			if _, err := decode(context.Background(), bytes.NewReader(b), nil, none); err != nil {
+			if _, err := decode(context.Background(), bytes.NewReader(b), nil, none, &configCounts{}); err != nil {
 				t.Fatal(err)
 			}
 		})

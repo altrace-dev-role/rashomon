@@ -33,8 +33,10 @@ const maxDirEntries = 4096
 // FactsKnown and its Hash where the sync's digests vouch for its files
 // (fresh), FactsStale where they do not, and FactsNew where the log holds
 // no such package; each such family also says whether its directory holds
-// a test file. A log that cannot be read whole, or is no regular file, is
-// LogUnreadable, and one held past the crash guard (or RunView.Deadline)
+// a test file. Ahead of those three, a package with a written file that no
+// build configuration of the log compiles is FactsUntracked, held by the log
+// or not, and names those files (buildcfg.go, PF-PL12). A log that cannot be
+// read whole, or is no regular file, is LogUnreadable, and one held past the crash guard (or RunView.Deadline)
 // LogTimedOut, each with no family: never a partial answer. A path that is
 // no .go file, or in no package, names none, and so does every path when
 // Root is "": a relative path would be read against the process's
@@ -69,6 +71,7 @@ func Read(run RunView) verify.PlatformRead {
 	}
 	hashes := map[string]string{}
 	var dg *digests
+	var cfgs []buildConfig
 	if run.LogPath != "" {
 		var paths []string
 		for _, pkg := range pkgs {
@@ -84,7 +87,8 @@ func Read(run RunView) verify.PlatformRead {
 		// checked against the one walk file read, so a sync that renames
 		// either between the reads makes the pair read unknown.
 		vouched, verr := readVouch(run.Root)
-		fams, err := impactVouched(ctx, run.Root, run.LogPath, paths, MaxLogBytes, vouched.log)
+		seen := &configCounts{}
+		fams, err := impactVouched(ctx, run.Root, run.LogPath, paths, MaxLogBytes, vouched.log, seen)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 		case errors.Is(err, context.DeadlineExceeded):
@@ -103,6 +107,10 @@ func Read(run RunView) verify.PlatformRead {
 			if vouched.on && (err != nil || dg.sum != vouched.digests) {
 				return verify.PlatformRead{Log: verify.LogUnreadable, Families: []verify.PlatformFamily{}}
 			}
+			cfgs = seen.tracked()
+			for _, c := range cfgs {
+				out.TrackedConfigs = append(out.TrackedConfigs, c.name)
+			}
 		}
 	}
 	hashed := 0
@@ -111,8 +119,11 @@ func Read(run RunView) verify.PlatformRead {
 		f := verify.PlatformFamily{Package: pkg, Dir: l.dir, ModuleDir: l.modDir, Facts: verify.FactsUnknown}
 		if out.Log == verify.LogRead {
 			f.Tests = hasTests(run.Root, l.dir)
+			f.UntrackedFiles = untracked(run.Root, written[pkg], cfgs)
 			h, held := hashes[pkg]
 			switch {
+			case len(f.UntrackedFiles) > 0:
+				f.Facts = verify.FactsUntracked
 			case !held:
 				f.Facts = verify.FactsNew
 			case fresh(run.Root, dg, pkg, written[pkg], &hashed):

@@ -6,6 +6,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/intent"
 	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
@@ -65,6 +66,13 @@ func platformReadWithin(root string, written []string, guard time.Duration) veri
 		run.LogPath = platform.LogPath(root)
 	}
 	return platform.Read(run)
+}
+
+// platformWarning is the ledger's warning under platformHeader for each
+// package with a written file no tracked build configuration compiles
+// (PF-PL12), every one of them, in the Stop's own words; "" for none.
+func platformWarning(read verify.PlatformRead) string {
+	return recap.UntrackedLines(read, "", 0)
 }
 
 // platformHeader is the ledger's line on the pgraph log, true to what the

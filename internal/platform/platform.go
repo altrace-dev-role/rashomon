@@ -76,15 +76,17 @@ func Impact(ctx context.Context, root, logPath string, paths []string) ([]Family
 }
 
 func impactWithin(ctx context.Context, root, logPath string, paths []string, limit int64) ([]Family, error) {
-	return impactVouched(ctx, root, logPath, paths, limit, "")
+	return impactVouched(ctx, root, logPath, paths, limit, "", nil)
 }
 
 // impactVouched is impactWithin where want, when not "", is the sha256 the
 // walk file names for the log: a log that hashes otherwise, read from the
-// same open file as it is decoded, is errNotVouched.
-func impactVouched(ctx context.Context, root, logPath string, paths []string, limit int64, want string) ([]Family, error) {
+// same open file as it is decoded, is errNotVouched. seen, when not nil,
+// counts the log's build configurations (decode); the worker writes it, so
+// the caller reads it only where the error is not ctx's.
+func impactVouched(ctx context.Context, root, logPath string, paths []string, limit int64, want string, seen *configCounts) ([]Family, error) {
 	hook := recordHook
-	return inWorker(ctx, func() ([]Family, error) { return impact(ctx, root, logPath, paths, limit, want, hook) })
+	return inWorker(ctx, func() ([]Family, error) { return impact(ctx, root, logPath, paths, limit, want, hook, seen) })
 }
 
 // inWorker runs f in a worker (safe.Go: a panic in it is an error, never the
@@ -111,7 +113,7 @@ func inWorker[T any](ctx context.Context, f func() (T, error)) (T, error) {
 
 // impact resolves paths to packages, then decodes the log, at most limit
 // bytes, and builds each wanted package's family from its live facts.
-func impact(ctx context.Context, root, logPath string, paths []string, limit int64, want string, hook func()) ([]Family, error) {
+func impact(ctx context.Context, root, logPath string, paths []string, limit int64, want string, hook func(), seen *configCounts) ([]Family, error) {
 	mods := map[string]goMod{}
 	var wanted []string
 	for _, p := range paths {
@@ -122,7 +124,7 @@ func impact(ctx context.Context, root, logPath string, paths []string, limit int
 	slices.Sort(wanted)
 	wanted = slices.Compact(wanted)
 
-	live, err := readLog(ctx, logPath, limit, want, hook, keepFor(wanted))
+	live, err := readLogSeen(ctx, logPath, limit, want, hook, keepFor(wanted), seen)
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +147,12 @@ func impact(ctx context.Context, root, logPath string, paths []string, limit int
 // file names for the log: a log that hashes otherwise, read from the same
 // open file as it is decoded, is errNotVouched.
 func readLog(ctx context.Context, logPath string, limit int64, want string, hook func(), keep func(subject, object []byte) bool) (map[fact]struct{}, error) {
+	return readLogSeen(ctx, logPath, limit, want, hook, keep, nil)
+}
+
+// readLogSeen is readLog that counts the log's build configurations in seen
+// where it is not nil.
+func readLogSeen(ctx context.Context, logPath string, limit int64, want string, hook func(), keep func(subject, object []byte) bool, seen *configCounts) (map[fact]struct{}, error) {
 	f, err := regfile.Open(logPath)
 	if err != nil {
 		return nil, err
@@ -158,7 +166,7 @@ func readLog(ctx context.Context, logPath string, limit int64, want string, hook
 		return nil, ErrOverCap
 	}
 	h := sha256.New()
-	live, err := decode(ctx, io.TeeReader(f, h), hook, keep)
+	live, err := decode(ctx, io.TeeReader(f, h), hook, keep, seen)
 	if err != nil {
 		return nil, err
 	}

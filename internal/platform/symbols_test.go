@@ -230,7 +230,7 @@ func TestPW1b3_ADroppedRecordCostsTheNameMatchNothing(t *testing.T) {
 	allocs := func(n int) float64 {
 		b := synthLog(t, n)
 		return allocsNoGC(5, func() {
-			if _, err := decode(context.Background(), bytes.NewReader(b), nil, keep); err != nil {
+			if _, err := decode(context.Background(), bytes.NewReader(b), nil, keep, nil); err != nil {
 				t.Fatal(err)
 			}
 		})

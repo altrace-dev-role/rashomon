@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -416,7 +417,7 @@ func TestPLW1p_PlatformRowShapeAndGate(t *testing.T) {
 	if len(rows) != 1 || rows[0].ID != want.ID || rows[0].Scope != want.Scope || rows[0].Source != want.Source || rows[0].State != want.State {
 		t.Errorf("row %+v, want %+v", rows, want)
 	}
-	if !slices.Equal(v.Platform.Families, pkgFamily.Families) {
+	if !reflect.DeepEqual(v.Platform.Families, pkgFamily.Families) {
 		t.Errorf("view's platform %+v, want the read", v.Platform)
 	}
 	convention := &InferredGate{Argv: []string{"go", "test", "./..."}}

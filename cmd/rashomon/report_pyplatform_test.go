@@ -2,7 +2,7 @@ package main
 
 import (
 	"path/filepath"
-	"slices"
+	"reflect"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -65,7 +65,7 @@ func TestROW6_PyPlatformReadFamilies(t *testing.T) {
 			[]verify.PlatformFamily{row6Family("src/app", "src/app", ".")}},
 	} {
 		got := pyPlatformRead(filepath.Join(row6Index(t, c.config), c.sub), c.written)
-		if !slices.Equal(got, c.want) {
+		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}

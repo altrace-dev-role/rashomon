@@ -2,6 +2,7 @@ package verify
 
 import (
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -211,7 +212,7 @@ func TestROW6_PythonRowsGate(t *testing.T) {
 			}
 			py := c.f
 			py.Lang = PlatformPython
-			if !slices.Equal(v.Platform.Families, []PlatformFamily{py}) || fs[0].Lang != "" {
+			if !reflect.DeepEqual(v.Platform.Families, []PlatformFamily{py}) || fs[0].Lang != "" {
 				t.Errorf("view's families %+v, read's %+v: want the read's with Lang py, the read's unwritten", v.Platform.Families, fs)
 			}
 		})
@@ -308,7 +309,7 @@ func TestROW6_PythonRowsComeBeforeGos(t *testing.T) {
 			for _, o := range platformRows(v) {
 				ids = append(ids, o.ID)
 			}
-			if !slices.Equal(ids, c.ids) || !slices.Equal(v.Platform.Families, c.fams) {
+			if !slices.Equal(ids, c.ids) || !reflect.DeepEqual(v.Platform.Families, c.fams) {
 				t.Errorf("rows %q, families %+v, want %q and %+v", ids, v.Platform.Families, c.ids, c.fams)
 			}
 		})

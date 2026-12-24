@@ -34,14 +34,16 @@ import (
 //   - unknown, with no evidence, where there is no log, no go test gate, no
 //     test file in the package, a run after the write that might have tested
 //     it with words the record cannot show, a write the record cannot name
-//     after the cover, or a covering run whose outcome is not known; and
+//     after the cover, a covering run whose outcome is not known, or a
+//     written file no tracked build configuration compiles (PF-PL12); and
 //   - one unknown row with no family where the log could not be read whole,
 //     and one more for the packages past the read's cap.
 //
 // The verdict does not rest on the log's facts: a package the log holds, one
 // whose files changed since the sync (stale, its hash withheld) and one the
-// log does not hold (new) are judged alike. The log's facts name the family,
-// so a package whose facts change owes a new row.
+// log does not hold (new) are judged alike; a file outside every build
+// configuration the log tracks is the one exception. The log's facts name
+// the family, so a package whose facts change owes a new row.
 
 // SourcePlatform is the Source of every platform_impact row.
 const SourcePlatform = "platform"
@@ -74,8 +76,13 @@ const (
 	// digests cannot be read; no Hash.
 	FactsStale FactsState = "stale"
 	// FactsNew: the log was read and holds no such package (one created
-	// after the sync, or built only under another configuration).
+	// after the sync).
 	FactsNew FactsState = "new"
+	// FactsUntracked: the session wrote a file of the package that no build
+	// configuration the log tracks compiles (PF-PL12), whether or not the log
+	// holds the package; no Hash. Its row is always unknown: a go test run
+	// under a tracked configuration never built that file.
+	FactsUntracked FactsState = "untracked_config"
 	// FactsUnknown: there is no log.
 	FactsUnknown FactsState = "unknown"
 )
@@ -89,13 +96,16 @@ const (
 // file is in Dir now: a package with none is never met, since a run that
 // names it tests nothing of it (N2). Lang is "" for a Go package and
 // PlatformPython for a Python unit (platform_py.go), whose fields read
-// otherwise there.
+// otherwise there. UntrackedFiles is the written files no tracked build
+// configuration compiles, project-relative and sorted, set only where Facts
+// is FactsUntracked.
 type PlatformFamily struct {
 	Package, Dir, ModuleDir string
 	Facts                   FactsState
 	Hash                    string
 	Tests                   bool
 	Lang                    string
+	UntrackedFiles          []string
 }
 
 // Family is the string a row's id digests: the package and its hash, or the
@@ -115,10 +125,14 @@ const PlatformMore = "more"
 // PlatformRead is what internal/platform read: the log's state, one family
 // per package up to its cap, sorted by Package, never nil (none where the
 // log was unreadable or timed out), and how many packages the cap left out.
+// TrackedConfigs is the build configurations the log holds facts under, in
+// pgraph's spelling (goos/goarch/cgo=0/tags=a,b), sorted; none where the log
+// was not read or names one that is not in that spelling.
 type PlatformRead struct {
-	Log      LogState
-	Families []PlatformFamily
-	More     int
+	Log            LogState
+	Families       []PlatformFamily
+	More           int
+	TrackedConfigs []string
 }
 
 // platformPaths is every relevant named write's path at or before at that is
@@ -187,7 +201,10 @@ func writeTouches(root string, w write, f PlatformFamily) bool {
 // read, in its order; key is the install key the hook digested every run's
 // line and location under, run the record their whole-line digests are read
 // from. An incomplete record reaches here with no family: evaluate
-// classifies no write of one, so platformPaths gives none.
+// classifies no write of one, so platformPaths gives none. A package with a
+// written file outside every tracked build configuration (FactsUntracked)
+// owes its row too, unknown whatever ran: no run is evidence for it. It keeps
+// noPass, so the next prompt still hears that no go test passed since.
 func platformObligations(snap Snapshot, c *classified, run *store.Run, key []byte, read PlatformRead) []Obligation {
 	scope := cmp.Or(obligationScopes()[snap.Point.Kind], ScopeSession)
 	if read.Log == LogUnreadable || read.Log == LogTimedOut {
@@ -200,6 +217,9 @@ func platformObligations(snap Snapshot, c *classified, run *store.Run, key []byt
 		state, ev, noPass := ObligationUnknown, []int64{}, false
 		if f.Facts != FactsUnknown && gate && f.Tests {
 			state, ev, noPass = p.judge(f)
+		}
+		if f.Facts == FactsUntracked {
+			state, ev = ObligationUnknown, []int64{}
 		}
 		o := platformRow(scope, f.Family(), state)
 		o.Evidence, o.NoPassSince = ev, noPass

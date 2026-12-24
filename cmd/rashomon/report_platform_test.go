@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-dev-role/rashomon/internal/recap"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
@@ -125,6 +126,30 @@ func TestPLW1t_TheLedgerHeaderSaysWhatWasRead(t *testing.T) {
 	f.stop()
 	if o := f.out(); plwRow(t, o) != nil || strings.Contains(o.all, "platform:") {
 		t.Errorf("no Go write: %q, want no platform row and no header", o.all)
+	}
+}
+
+// TestPL12g_TheLedgerWarnsOfAnUntrackedFile (PF-PL12): the log tracks linux
+// alone and the session writes a windows file. After a green go test of the
+// package the ledger still owes its row, unknown under untracked_config, and
+// warns under the platform header with the file and the tracked
+// configuration; the Stop's lines warn too. Break: drop the ledger's warning,
+// and the row reads unknown with no reason given.
+func TestPL12g_TheLedgerWarnsOfAnUntrackedFile(t *testing.T) {
+	f := plwProject(t, true)
+	f.file("pkg/a_windows.go", "package pkg\n")
+	f.land("toolu_e", "Edit", lwEdit(filepath.Join(f.cwd, "pkg", "a_windows.go")), nil)
+	f.land("toolu_g", "Bash", lwBash("go test ./pkg"), nil)
+	const named = "platform: warning: pkg/a_windows.go is in no tracked build\n"
+	if got := recap.PlatformLines(f.stop(), false); !strings.Contains(got, named) {
+		t.Errorf("the Stop's platform lines %q, want the warning", got)
+	}
+	o := f.out()
+	if row := plwRow(t, o); row == nil || row[4] != string(verify.ObligationUnknown) || row[6] != "example.com/m/pkg@untracked_config" {
+		t.Errorf("row %q, want unknown for example.com/m/pkg@untracked_config", row)
+	}
+	if want := "Go files\n" + named + "  obligations read unknown; tracked: linux/amd64/cgo=0/tags=\n"; !strings.Contains(o.all, want) {
+		t.Errorf("ledger %q, want %q under the platform header", o.all, want)
 	}
 }
 
