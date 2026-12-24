@@ -21,6 +21,29 @@ const UncheckedKey = "#unchecked"
 // given whatever the prompt names (L4).
 const pickAll = 3
 
+// SourceLocal and SourcePack are learned-fact's two kinds (pattern.Kinds): a
+// lesson of this project, and one a team pack brought.
+const (
+	SourceLocal = "local"
+	SourcePack  = "pack"
+)
+
+// DeliveryKind is the kind ls's finding is logged under.
+func (ls Lesson) DeliveryKind() string {
+	if ls.Source == SourcePack {
+		return SourcePack
+	}
+	return SourceLocal
+}
+
+// sourceOf is the source an imported row keeps: a pack's, else none.
+func sourceOf(ls Lesson) string {
+	if ls.Source != SourcePack {
+		return ""
+	}
+	return ls.Source
+}
+
 // Message is ls's learned-fact note: its id, and its text in quotes, through
 // the renderer's slot checks and the host screen (slot.RefuseHosts).
 // Approval and delivery both call it, so a person approves only text that

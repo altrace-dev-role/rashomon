@@ -193,7 +193,7 @@ func Delivery(ls Lesson, epoch, session string, afterSeq int64) (steer.Finding, 
 	if err != nil {
 		return steer.Finding{}, false
 	}
-	f := steer.Finding{Pattern: pattern.LearnedFact, Kind: "local", StopForm: steer.StopFormNone, AfterSeq: afterSeq,
+	f := steer.Finding{Pattern: pattern.LearnedFact, Kind: steer.Kind(ls.DeliveryKind()), StopForm: steer.StopFormNone, AfterSeq: afterSeq,
 		Key: DeliveryKey(ls.ID, epoch), MaxLevel: steer.LevelNudge, Message: m, ArmOff: HeldBack(ls, session)}
 	if p, ok := pattern.Priority(pattern.LearnedFact); ok {
 		f.Priority = p

@@ -28,7 +28,7 @@ func teamPackLessons(b []byte, now time.Time) ([]Lesson, error) {
 		if slot.RefuseHosts(text) != nil {
 			return nil, fmt.Errorf("learn: team pack row %d: the text names a host or an address, so nothing was imported", i+1)
 		}
-		out = append(out, Lesson{ID: packLessonID(r.ID), Text: text})
+		out = append(out, Lesson{ID: packLessonID(r.ID), Text: text, Source: SourcePack})
 	}
 	return out, nil
 }
