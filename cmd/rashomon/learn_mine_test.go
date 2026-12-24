@@ -206,6 +206,19 @@ func TestLearnMine_AgentReadsWhoseSessionsAreAskedFor(t *testing.T) {
 	}
 }
 
+// TestLearnMine_SwitchingAgentsPreservesMarks: a run for one agent leaves the
+// marks of another's transcripts, so going back to the first reads nothing.
+// Break: keep the marks of the run's own transcripts alone. The files are
+// under /tmp/rmine (mineHome): a path in t.TempDir's can read as a secret, and
+// its mark is then not kept.
+func TestLearnMine_SwitchingAgentsPreservesMarks(t *testing.T) {
+	agentsMineHome(t)
+	has(t, mined(t, "--agent", "claude-code"), "3 transcripts: 3 read", "3 new episodes kept")
+	has(t, mined(t, "--agent", "codex"), "1 transcripts: 1 read", "1 new episodes kept")
+	has(t, mined(t, "--agent", "claude-code"), "3 transcripts: 0 read, 3 with nothing new", "0 new episodes kept, 0 already kept")
+	has(t, mined(t, "--agent", "codex"), "1 transcripts: 0 read, 1 with nothing new", "0 new episodes kept, 0 already kept")
+}
+
 // With CLAUDE_CONFIG_DIR unset, all finds Claude Code's under the home folder.
 func TestLearnMine_AllFindsClaudeCodeUnderTheHomeFolder(t *testing.T) {
 	agentsMineHome(t)

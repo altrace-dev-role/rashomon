@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -392,6 +394,185 @@ func TestMine_AFailureBeforeTheMarkAndItsFixAfterIsFound(t *testing.T) {
 	}
 	if n := lineCount(t, filepath.Join(root, DirLearn, project, FileEpisodes)); n != 3 {
 		t.Errorf("episodes.ndjson holds %d rows, want 3", n)
+	}
+}
+
+// TestMine_WriteMarksPreservesOtherSourcesMarks: a run given some of the
+// transcripts leaves the marks of the others, so a run given those again
+// reads nothing. Break: write the marks of this run's sources alone.
+func TestMine_WriteMarksPreservesOtherSourcesMarks(t *testing.T) {
+	root, src := t.TempDir(), mineDir(t, 4)
+	a, b := src[:2], src[2:]
+	for _, part := range [][]MineSource{a, b} {
+		if res := mineRun(t, root, part, MineOptions{}); res.Read != len(part) || res.Unmarked != 0 {
+			t.Fatalf("premise: a first run over %d transcripts: %+v", len(part), res)
+		}
+	}
+	if res := mineRun(t, root, a, MineOptions{}); res.Unchanged != len(a) || res.Read != 0 || res.Episodes != 0 {
+		t.Errorf("the first transcripts again: %+v, want %d with nothing new", res, len(a))
+	}
+	if marks, _ := readMarks(keptPath(root, FileMarks)); len(marks) != len(src) {
+		t.Errorf("%d marks kept, want %d", len(marks), len(src))
+	}
+	// A transcript the run was given and could not open loses its mark still.
+	if err := os.Remove(a[0].Path); err != nil {
+		t.Fatal(err)
+	}
+	if res := mineRun(t, root, a, MineOptions{}); res.Unread != 1 {
+		t.Fatalf("premise: %+v", res)
+	}
+	if marks, _ := readMarks(keptPath(root, FileMarks)); len(marks) != len(src)-1 {
+		t.Errorf("%d marks kept once a transcript is gone, want %d", len(marks), len(src)-1)
+	}
+}
+
+// TestMine_AnotherAgentsOldMarkMovesNoTranscript: which transcripts were
+// forgotten is told from the marks of the run's own sources. Break: take the
+// oldest of every mark kept, and the forgotten one is read first.
+func TestMine_AnotherAgentsOldMarkMovesNoTranscript(t *testing.T) {
+	src := mineDir(t, 3) // forgotten, marked, new
+	for i, s := range src {
+		at := replayT0.AddDate(0, 0, i)
+		if err := os.Chtimes(s.Path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	passes := func(marks map[string]mark) (out [2][]string) {
+		for i, pass := range forgottenLast(src, marks) {
+			for _, s := range pass {
+				out[i] = append(out[i], s.Path)
+			}
+		}
+		return out
+	}
+	marks := map[string]mark{src[1].Path: {Path: src[1].Path, MTimeUnix: replayT0.AddDate(0, 0, 1).Unix()}}
+	want := [2][]string{{src[1].Path, src[2].Path}, {src[0].Path}}
+	if got := passes(marks); !reflect.DeepEqual(got, want) {
+		t.Fatalf("premise: passes %v, want %v", got, want)
+	}
+	other := mark{Path: "/other/agent.jsonl", MTimeUnix: replayT0.AddDate(-1, 0, 0).Unix()}
+	marks[other.Path] = other
+	if got := passes(marks); !reflect.DeepEqual(got, want) {
+		t.Errorf("beside another agent's old mark: passes %v, want %v", got, want)
+	}
+	// With no mark of its own, a run reads its transcripts in the order given.
+	want = [2][]string{{src[0].Path, src[1].Path, src[2].Path}, nil}
+	if got := passes(map[string]mark{other.Path: other}); !reflect.DeepEqual(got, want) {
+		t.Errorf("another agent's mark alone: passes %v, want %v", got, want)
+	}
+}
+
+// mineFill is n bytes, 32 KiB or more, of whole transcript lines in which the
+// agent only speaks.
+func mineFill(session string, at time.Time, n int) string {
+	const size, tail = 32 << 10, `"}]}}` + "\n"
+	head := fmt.Sprintf(`{"type":"assistant","sessionId":%q,"timestamp":%q,"cwd":"/w","message":{"content":[{"type":"text","text":"`,
+		session, at.Format(time.RFC3339))
+	var b strings.Builder
+	for n > 0 {
+		k := size
+		if n < 2*size {
+			k = n
+		}
+		b.WriteString(head + strings.Repeat("x", k-len(head)-len(tail)) + tail)
+		n -= k
+	}
+	return b.String()
+}
+
+// minedState is what mining into root came to: the episodes kept and the
+// lessons proposed, each by id, a lesson without its times.
+func minedState(t *testing.T, root string) ([]episodeRow, []Lesson) {
+	t.Helper()
+	rows, err := readEpisodeRows(keptPath(root, FileEpisodes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.SortFunc(rows, func(a, b episodeRow) int { return strings.Compare(a.ID, b.ID) })
+	var lessons []Lesson
+	for _, l := range open(t, root, t0).Lessons() {
+		lessons = append(lessons, Lesson{ID: l.ID, Text: l.Text, Key: l.Key})
+	}
+	slices.SortFunc(lessons, func(a, b Lesson) int { return strings.Compare(a.ID, b.ID) })
+	return rows, lessons
+}
+
+// TestMine_IncrementalEqualsFromScratch: transcripts of two agents mined as
+// they grow keep the episodes, and propose the lesson, that one run over the
+// finished files does. A failure is parted from its fix at the end of a file,
+// before a line still being written, and where the budget stopped a run after
+// one chunk; the last transcript is one that run never came to.
+//
+// Each failure here is one failed run. An act that failed twice before the
+// mark is kept then with no resolution, and its id, which holds none, keeps
+// the row a later run finds the fix for from replacing it.
+func TestMine_IncrementalEqualsFromScratch(t *testing.T) {
+	const errLine, failCmd, passCmd = "Error: no such widget in the registry", "tool run widgets", "tool run widgets --all"
+	src := mineDir(t, 4)
+	src[0].Read, src[1].Read, src[2].Read, src[3].Read = claudecode.ReadContent, codex.ReadContent, claudecode.ReadContent, codex.ReadContent
+	day := func(i int) time.Time { return replayT0.AddDate(0, 0, i) }
+	claude := func(i int) string { return mineFixed(src[i].Session, day(i), failCmd, passCmd, errLine) }
+	rollout := func(i int) string {
+		s := rolloutSession(src[i].Session, day(i))
+		at := strings.LastIndex(s, failCmd)
+		return s[:at] + passCmd + s[at+len(failCmd):]
+	}
+	head := func(s string, lines int) string { return strings.Join(strings.SplitAfter(s, "\n")[:lines], "") }
+	write := func(i int, text string) {
+		t.Helper()
+		if err := os.WriteFile(src[i].Path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first chunk of the third transcript ends with its failure.
+	big := claude(2)
+	big = mineFill(src[2].Session, day(2), mineChunk-len(head(big, 2))) + big
+	whole := []string{claude(0), rollout(1), big, rollout(3)}
+
+	rootA := t.TempDir()
+	step := func(name string, sources []MineSource, o MineOptions, read, unchanged, deferred, episodes int) {
+		t.Helper()
+		res := mineRun(t, rootA, sources, o)
+		if res.Read != read || res.Unchanged != unchanged || res.Deferred != deferred || res.Episodes != episodes || res.Restarted != 0 {
+			t.Fatalf("premise: %s: %+v", name, res)
+		}
+	}
+	markAt := func(i, want int) {
+		t.Helper()
+		if marks, _ := readMarks(keptPath(rootA, FileMarks)); marks[src[i].Path].Offset != int64(want) {
+			t.Fatalf("premise: transcript %d is marked at %d, want %d", i, marks[src[i].Path].Offset, want)
+		}
+	}
+	write(0, head(whole[0], 2))
+	cut := len(head(whole[1], 3))
+	write(1, whole[1][:cut+40])
+	step("two failures, half a line after one", src[:2], MineOptions{}, 2, 0, 0, 0)
+	markAt(1, cut)
+	write(0, whole[0])
+	write(1, whole[1])
+	step("their fixes", src[:2], MineOptions{}, 2, 0, 0, 2)
+	write(2, whole[2])
+	write(3, whole[3])
+	clock := replayT0
+	tick := func() time.Time { clock = clock.Add(3 * time.Second); return clock }
+	step("a budget of one chunk", src, MineOptions{Budget: 2 * time.Second, Now: tick}, 1, 2, 2, 0)
+	markAt(2, mineChunk)
+	step("the rest", src, MineOptions{}, 2, 2, 0, 2)
+
+	rootB := t.TempDir()
+	if res := mineRun(t, rootB, src, MineOptions{}); res.Read != 4 || res.Episodes != 4 || res.Proposed != 1 {
+		t.Fatalf("premise: one run over the finished files: %+v", res)
+	}
+	rowsA, lessonsA := minedState(t, rootA)
+	rowsB, lessonsB := minedState(t, rootB)
+	if len(rowsB) != 4 || !slices.Equal(rowsB[0].Added, []string{"--all"}) || len(lessonsB) != 1 || lessonsB[0].Key == nil {
+		t.Fatalf("premise: from scratch, rows %+v, lessons %+v", rowsB, lessonsB)
+	}
+	if !reflect.DeepEqual(rowsA, rowsB) {
+		t.Errorf("episodes differ:\nas they grew  %+v\nfrom scratch  %+v", rowsA, rowsB)
+	}
+	if !reflect.DeepEqual(lessonsA, lessonsB) {
+		t.Errorf("lessons differ:\nas they grew  %+v\nfrom scratch  %+v", lessonsA, lessonsB)
 	}
 }
 

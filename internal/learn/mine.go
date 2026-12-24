@@ -192,6 +192,10 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 		m.kept[r.ID] = struct{}{}
 	}
 	m.res.Files = len(sources)
+	seen := make(map[string]struct{}, len(sources))
+	for _, src := range sources {
+		seen[src.Path] = struct{}{}
+	}
 	for _, pass := range forgottenLast(sources, oldMarks) {
 		m.base = episode.Baseline{}
 		for _, src := range pass {
@@ -201,6 +205,13 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 			}
 		}
 	}
+	// A transcript this run was not given, another agent's or one outside its
+	// window, keeps its mark: a later run given it goes on from there.
+	for path, k := range oldMarks {
+		if _, given := seen[path]; !given {
+			m.next = append(m.next, k)
+		}
+	}
 	if m.res.Unmarked, m.res.Forgotten, err = writeMarks(l, m.next, oldBytes); err != nil {
 		return m.res, err
 	}
@@ -208,18 +219,22 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 }
 
 // forgottenLast is sources in two passes, each in the order given: those with
-// a mark or written no earlier than the oldest mark, then the rest, whose
-// marks did not fit (writeMarks). Read first, as the oldest are, those would
-// spend the budget of every run before it reached a new transcript.
+// a mark or written no earlier than the oldest mark among them, then the rest,
+// whose marks did not fit (writeMarks). Read first, as the oldest are, those
+// would spend the budget of every run before it reached a new transcript. The
+// mark of a transcript not in sources, another agent's, says nothing of which
+// of these were forgotten and is not counted.
 func forgottenLast(sources []MineSource, marks map[string]mark) [2][]MineSource {
 	oldest := int64(math.MaxInt64)
-	for _, k := range marks {
-		oldest = min(oldest, k.MTimeUnix)
+	for _, src := range sources {
+		if k, had := marks[src.Path]; had {
+			oldest = min(oldest, k.MTimeUnix)
+		}
 	}
 	var passes [2][]MineSource
 	for _, src := range sources {
 		at := 0
-		if _, had := marks[src.Path]; !had && len(marks) > 0 {
+		if _, had := marks[src.Path]; !had && oldest < math.MaxInt64 {
 			if info, err := os.Stat(src.Path); err == nil && info.ModTime().Unix() < oldest {
 				at = 1
 			}
@@ -455,11 +470,12 @@ func readMarks(path string) (map[string]mark, []byte) {
 	return m, b
 }
 
-// writeMarks keeps exactly the marks of the sources this run was given, in
-// path order, and writes nothing when they are the bytes already there. A
-// mark whose path is secret-shaped (a name with a long run of letters and
-// digits) is not kept, as nothing kept may be: that transcript is read from
-// its beginning each run, which costs time and no episode, and is counted.
+// writeMarks keeps the marks it is given, those of this run's sources and those
+// kept before of transcripts the run was not given (Mine), in path order, and
+// writes nothing when they are the bytes already there. A mark whose path is
+// secret-shaped (a name with a long run of letters and digits) is not kept, as
+// nothing kept may be: that transcript is read from its beginning each run,
+// which costs time and no episode, and is counted.
 //
 // Marks past the file's cap are not kept either, the oldest transcripts'
 // first: a refusal here ended every run before it proposed a lesson (H-V4).

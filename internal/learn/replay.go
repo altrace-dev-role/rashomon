@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -95,10 +96,34 @@ type group struct {
 	tmpl  string
 }
 
-// Replay folds sessions into a report. Contradictions are always zero: no
-// label or mark exists yet to contradict a key, which the miner's marks
-// bring. Consistency is the share of a key's episodes that agree on what
-// resolved them, an episode nothing resolved agreeing with others like it.
+// contradictions is how many pairs of a key's resolutions, one for each
+// signature, invert each other: a word one of them added, the other removed.
+func contradictions(first map[string]*episode.Resolution) int {
+	var rs []*episode.Resolution
+	for _, r := range first {
+		if r != nil {
+			rs = append(rs, r)
+		}
+	}
+	meet := func(added, removed []string) bool {
+		return slices.ContainsFunc(added, func(w string) bool { return slices.Contains(removed, w) })
+	}
+	n := 0
+	for i, a := range rs {
+		for _, b := range rs[i+1:] {
+			if meet(a.Added, b.Removed) || meet(b.Added, a.Removed) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// Replay folds sessions into a report. Contradictions are the pairs of a key's
+// resolutions that invert each other, and one of them keeps the key from being
+// a candidate however many of its episodes agree. Consistency is the share of a
+// key's episodes that agree on what resolved them, an episode nothing resolved
+// agreeing with others like it.
 // A failure of an external tool is in no count but External and makes no
 // candidate, whichever list of its session holds it.
 func Replay(sessions []ReplaySession) ReplayReport {
@@ -182,7 +207,7 @@ func Replay(sessions []ReplaySession) ReplayReport {
 				best, bestSig = c, sig
 			}
 		}
-		ev := Evidence{Episodes: g.n, Sessions: n, Days: len(g.days), Consistency: float64(best) / float64(g.n)}
+		ev := Evidence{Episodes: g.n, Sessions: n, Days: len(g.days), Consistency: float64(best) / float64(g.n), Contradictions: contradictions(g.first)}
 		if Candidate(ev) {
 			// g.tmpl holds every episode's words masked already.
 			rep.Candidates = append(rep.Candidates, Proposal{Key: k, Evidence: ev, Text: EpisodeText(k, g.tmpl, nil, g.first[bestSig])})

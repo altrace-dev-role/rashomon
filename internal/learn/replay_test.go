@@ -115,6 +115,55 @@ func TestReplay_ConsistencyIsAgreementOnTheResolution(t *testing.T) {
 	}
 }
 
+// TestReplay_ResolutionsThatInvertEachOtherMakeNoCandidate: a word one
+// episode's fix added and another's removed is a contradiction, and one is
+// enough to hold the key back where the consistency alone would pass it.
+// Break: leave Contradictions out of the Evidence.
+func TestReplay_ResolutionsThatInvertEachOtherMakeNoCandidate(t *testing.T) {
+	res := func(added, removed string) *episode.Resolution {
+		return &episode.Resolution{Added: strings.Fields(added), Removed: strings.Fields(removed)}
+	}
+	for _, c := range []struct {
+		name       string
+		fix, other *episode.Resolution
+		want       int
+	}{
+		{"a swap and its reverse", res("--fast", "--slow"), res("--slow", "--fast"), 1},
+		{"the other removes what the fix added", res("--fast", ""), res("", "--fast"), 1},
+		{"the other adds what the fix removed", res("", "--fast"), res("--fast", ""), 1},
+		{"one word of several", res("--all --fast", ""), res("--quiet", "--dry --fast"), 1},
+		{"other words", res("--fast", "--slow"), res("--quiet", "--loud"), 0},
+		{"both add the word", res("--fast", ""), res("--fast --all", ""), 0},
+		{"both remove the word", res("", "--slow"), res("--all", "--slow"), 0},
+		{"nothing resolved the other", res("--fast", "--slow"), nil, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			first := map[string]*episode.Resolution{resolutionSig(c.fix): c.fix, resolutionSig(c.other): c.other}
+			if got := contradictions(first); got != c.want {
+				t.Errorf("%d contradictions, want %d", got, c.want)
+			}
+			// Three of four agree, so the consistency passes either way.
+			k := replayKey("a")
+			var ss []ReplaySession
+			for i, r := range []*episode.Resolution{c.fix, c.fix, c.fix, c.other} {
+				ss = append(ss, replaySess("s"+string(rune('a'+i)), i, replayEp(k, i, 1, r)))
+			}
+			got := Replay(ss).Candidates
+			if len(got) != 1-c.want {
+				t.Fatalf("%d candidates, want %d: %+v", len(got), 1-c.want, got)
+			}
+			if c.want == 0 && (got[0].Evidence.Contradictions != 0 || got[0].Evidence.Consistency != 0.75) {
+				t.Errorf("evidence = %+v", got[0].Evidence)
+			}
+		})
+	}
+	// Each pair counts once: a with b and a with c, and not b with c.
+	three := map[string]*episode.Resolution{"a": res("--fast", ""), "b": res("", "--fast"), "c": res("--all", "--fast"), "": nil}
+	if got := contradictions(three); got != 2 {
+		t.Errorf("%d contradictions among three resolutions, want 2", got)
+	}
+}
+
 func TestReplay_DeterministicInAnyOrder(t *testing.T) {
 	k := replayKey("a")
 	ss := []ReplaySession{
