@@ -34,8 +34,13 @@ const (
 	// The caps, in bytes. CapModelStep is the most requests/ holds in all, and
 	// the same for responses/. EpisodeDiffMax is the most of a resolution's
 	// diff an episode row keeps.
+	//
+	// CapLabels is no more than the prompt path hashes (StateMaxBytes): a label
+	// file past that turned every approved lesson off, and with no lesson given
+	// no label was written to bring it back (H-V4). A row that would pass it
+	// trims the oldest rows (trimLabels) and is written.
 	CapEpisodes    = 16 << 20
-	CapLabels      = 16 << 20
+	CapLabels      = StateMaxBytes
 	CapEffects     = 1 << 20
 	CapMarks       = 256 << 10
 	CapModelStep   = 4 << 20
@@ -185,7 +190,8 @@ func cutRowID(row []byte) []byte {
 // those files write them. The row is one line of text, checked for the shape
 // of a secret before it is written, value by value where it is JSON
 // (screenValues), and refused with ErrOverCap where the file would pass its
-// cap. The file and its folder are made 0600 and 0700.
+// cap; labels.ndjson then drops its oldest rows instead (trimLabels). The file
+// and its folder are made 0600 and 0700.
 func AppendRow(root, project, name string, row []byte) error {
 	return appendRow(root, project, name, row, screenValues)
 }
@@ -212,7 +218,8 @@ func appendRow(root, project, name string, row []byte, check func([]byte) error)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	f, err := regfile.OpenAppend(filepath.Join(dir, name))
+	path := filepath.Join(dir, name)
+	f, err := regfile.OpenAppend(path)
 	if err != nil {
 		return err
 	}
@@ -226,7 +233,146 @@ func appendRow(root, project, name string, row []byte, check func([]byte) error)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	if name == FileLabels && errors.Is(err, ErrOverCap) {
+		_, err = trimLabelFile(path, row)
+	}
 	return err
+}
+
+// labelsKept is the most a trim leaves in labels.ndjson: a quarter under the
+// cap, so the next rows are appends and not a trim each.
+const labelsKept = CapLabels / 4 * 3
+
+// labelsReadMax bounds the read of a label file to trim: four times the 16 MiB
+// a build before CapLabels came down could write.
+const labelsReadMax = 64 << 20
+
+// trimLabelFile replaces the label file at path with what trimLabels keeps of
+// it and then row, nil for none, and returns how many rows went. The caller
+// holds the ledger's lock and signs the state after, as every append does.
+func trimLabelFile(path string, row []byte) (dropped int, err error) {
+	if len(row) >= labelsKept {
+		return 0, ErrOverCap
+	}
+	b, err := regfile.ReadCapped(path, labelsReadMax)
+	if err != nil {
+		return 0, err
+	}
+	b, dropped = trimLabels(b, labelsKept-len(row)-1)
+	if row != nil {
+		b = append(append(b, row...), '\n')
+	}
+	return dropped, putWhole(path, b)
+}
+
+// trimLabels is the rows of labels.ndjson that fit in limit bytes, in file
+// order, and how many lines it left out. What goes first is what no reader
+// reads: a line that is no row, and a pair's version 3 row that a later one
+// stands for (latestRow, Observations). Then the oldest rows go, but not the
+// newest MinProven of a lesson: of its fires, which its tier is read from
+// (tallies), and of its pairs, each counted apart. Those go, oldest first,
+// only where nothing else is left.
+func trimLabels(b []byte, limit int) (out []byte, dropped int) {
+	type pair struct{ lesson, session string }
+	type group struct {
+		lesson string
+		pairs  bool
+	}
+	var lines [][]byte
+	var groups []group
+	latest := map[pair]int{}
+	ranks := map[pair]int{}
+	size := 0
+	drop := func(i int) {
+		size -= len(lines[i]) + 1
+		lines[i] = nil
+		dropped++
+	}
+	for line := range bytes.SplitSeq(b, []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		var r LabelV3
+		if decode(line, &r) != nil || r.LessonID == "" {
+			dropped++
+			continue
+		}
+		at := len(lines)
+		lines, groups = append(lines, line), append(groups, group{r.LessonID, r.V == 3})
+		size += len(line) + 1
+		if r.V != 3 {
+			continue
+		}
+		p := pair{r.LessonID, r.SessionID}
+		old, seen := latest[p]
+		if seen && rank(r.Label) < ranks[p] {
+			drop(at)
+			continue
+		}
+		if seen {
+			drop(old)
+		}
+		latest[p], ranks[p] = at, rank(r.Label)
+	}
+	newest := map[group]int{}
+	held := make([]bool, len(lines))
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i] != nil {
+			held[i] = newest[groups[i]] < MinProven
+			newest[groups[i]]++
+		}
+	}
+	for _, spare := range []bool{true, false} {
+		for i := 0; i < len(lines) && size > limit; i++ {
+			if lines[i] != nil && !(spare && held[i]) {
+				drop(i)
+			}
+		}
+	}
+	out = make([]byte, 0, size)
+	for _, line := range lines {
+		if line != nil {
+			out = append(append(out, line...), '\n')
+		}
+	}
+	return out, dropped
+}
+
+// boundLabels trims a label file a build before this one let past CapLabels,
+// and signs it. An append does the same (appendRow), but a file already past
+// the cap gives no lesson, so no lesson fires and no append comes: the miner,
+// which a person runs, is what brings such a ledger back.
+func (l *Ledger) boundLabels() (dropped int, err error) {
+	path := filepath.Join(l.dir, FileLabels)
+	if info, err := os.Lstat(path); err != nil || info.Size() <= CapLabels {
+		return 0, nil // no labels, or none to trim
+	}
+	release, err := l.lock()
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+	if err := l.current(); err != nil {
+		return 0, err
+	}
+	if dropped, err = trimLabelFile(path, nil); err != nil {
+		return 0, err
+	}
+	b, err := regfile.ReadCapped(path, CapLabels)
+	if err != nil {
+		return dropped, err
+	}
+	l.tallies, l.labels, l.rows = tallies(b), indexLabels(b), v3Rows(b)
+	l.retier()
+	return dropped, l.write()
+}
+
+// putWhole replaces the file at path, whole or not at all, making its folder.
+func putWhole(path string, content []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return store.ReplaceFile(path, content)
 }
 
 // ReplaceKept replaces a whole file of a project's learning state that is
@@ -258,10 +404,7 @@ func ReplaceKept(root, project, rel string, content []byte) error {
 	if total > limit {
 		return ErrOverCap
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return store.ReplaceFile(path, content)
+	return putWhole(path, content)
 }
 
 // folderBytes is the size of the regular files in dir but the one named

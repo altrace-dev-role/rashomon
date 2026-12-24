@@ -261,7 +261,7 @@ func TestMine_AnUnreadableTranscriptIsCounted(t *testing.T) {
 func TestMine_ResultLinesFitEightyColumns(t *testing.T) {
 	var b bytes.Buffer
 	r := MineResult{Files: 9, Read: 3, Unchanged: 5, Unread: 1, Restarted: 2, Deferred: 4, Episodes: 7, Known: 8,
-		Refused: 1, Skipped: 2, Unmarked: 1, OverCap: true, Candidates: 3, Proposed: 2, Present: 1, Barred: 1}
+		Refused: 1, Skipped: 2, Unmarked: 1, Forgotten: 12345, LabelsCut: 12345, OverCap: true, Candidates: 3, Proposed: 2, Present: 1, Barred: 1}
 	if err := r.Write(&b); err != nil {
 		t.Fatal(err)
 	}

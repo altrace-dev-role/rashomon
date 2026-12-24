@@ -3,6 +3,7 @@ package learn
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -79,6 +82,10 @@ type MineResult struct {
 	// Skipped counts records too long to read; Unmarked the transcripts
 	// whose mark was not kept (writeMarks).
 	Skipped, Unmarked int
+	// Forgotten counts the transcripts whose mark did not fit marks.json, the
+	// oldest ones; LabelsCut the old label rows dropped to bring labels.ndjson
+	// back under its cap (boundLabels).
+	Forgotten, LabelsCut int
 	// OverCap is true when episodes.ndjson reached its cap: the files that
 	// did not fit keep their old marks and are read again.
 	OverCap bool
@@ -163,6 +170,10 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 		m.now = time.Now
 	}
 	m.began = m.now()
+	var err error
+	if m.res.LabelsCut, err = l.boundLabels(); err != nil {
+		return m.res, err
+	}
 	oldMarks, oldBytes := readMarks(filepath.Join(l.root, DirLearn, l.project, FileMarks))
 	rows, err := readEpisodeRows(filepath.Join(l.root, DirLearn, l.project, FileEpisodes))
 	if err != nil {
@@ -173,18 +184,41 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 		m.kept[r.ID] = struct{}{}
 	}
 	m.res.Files = len(sources)
-	m.base = episode.Baseline{}
-	for _, src := range sources {
-		old, had := oldMarks[src.Path]
-		if err := m.source(src, old, had); err != nil {
-			return m.res, err
+	for _, pass := range forgottenLast(sources, oldMarks) {
+		m.base = episode.Baseline{}
+		for _, src := range pass {
+			old, had := oldMarks[src.Path]
+			if err := m.source(src, old, had); err != nil {
+				return m.res, err
+			}
 		}
 	}
-	var err2 error
-	if m.res.Unmarked, err2 = writeMarks(l, m.next, oldBytes); err2 != nil {
-		return m.res, err2
+	if m.res.Unmarked, m.res.Forgotten, err = writeMarks(l, m.next, oldBytes); err != nil {
+		return m.res, err
 	}
 	return m.res, propose(l, m.rows, &m.res, m.now())
+}
+
+// forgottenLast is sources in two passes, each in the order given: those with
+// a mark or written no earlier than the oldest mark, then the rest, whose
+// marks did not fit (writeMarks). Read first, as the oldest are, those would
+// spend the budget of every run before it reached a new transcript.
+func forgottenLast(sources []MineSource, marks map[string]mark) [2][]MineSource {
+	oldest := int64(math.MaxInt64)
+	for _, k := range marks {
+		oldest = min(oldest, k.MTimeUnix)
+	}
+	var passes [2][]MineSource
+	for _, src := range sources {
+		at := 0
+		if _, had := marks[src.Path]; !had && len(marks) > 0 {
+			if info, err := os.Stat(src.Path); err == nil && info.ModTime().Unix() < oldest {
+				at = 1
+			}
+		}
+		passes[at] = append(passes[at], src)
+	}
+	return passes
 }
 
 // miner is one run's state.
@@ -415,7 +449,12 @@ func readMarks(path string) (map[string]mark, []byte) {
 // mark whose path is secret-shaped (a name with a long run of letters and
 // digits) is not kept, as nothing kept may be: that transcript is read from
 // its beginning each run, which costs time and no episode, and is counted.
-func writeMarks(l *Ledger, marks []mark, old []byte) (dropped int, err error) {
+//
+// Marks past the file's cap are not kept either, the oldest transcripts'
+// first: a refusal here ended every run before it proposed a lesson (H-V4).
+// forgotten counts them; such a transcript is read again from its beginning,
+// and its episodes are known by their ids.
+func writeMarks(l *Ledger, marks []mark, old []byte) (dropped, forgotten int, err error) {
 	sort.Slice(marks, func(i, j int) bool { return marks[i].Path < marks[j].Path })
 	kept := []mark{}
 	for _, m := range marks {
@@ -425,24 +464,46 @@ func writeMarks(l *Ledger, marks []mark, old []byte) (dropped int, err error) {
 		}
 		kept = append(kept, m)
 	}
-	// One member to a line: the screen reads a line at a time, so the marks
-	// pass together if they pass one by one.
-	b, err := json.MarshalIndent(marksFile{Schema: marksSchema, Marks: kept}, "", " ")
+	fit, b, err := fitMarks(kept)
 	if err != nil {
-		return dropped, err
+		return dropped, 0, err
 	}
-	b = append(b, '\n')
+	forgotten = len(kept) - fit
 	if bytes.Equal(b, old) {
-		return dropped, nil
+		return dropped, forgotten, nil
 	}
 	err = ReplaceKept(l.root, l.project, FileMarks, b)
 	if errors.Is(err, slot.ErrSecretShaped) {
 		// Marks that pass one by one can still read as a secret together: keep
 		// none, which only costs the next run its reading again.
 		b, _ = json.Marshal(marksFile{Schema: marksSchema, Marks: []mark{}})
-		return dropped + len(kept), ReplaceKept(l.root, l.project, FileMarks, append(b, '\n'))
+		return dropped + fit, forgotten, ReplaceKept(l.root, l.project, FileMarks, append(b, '\n'))
 	}
-	return dropped, err
+	return dropped, forgotten, err
+}
+
+// fitMarks is marks.json holding as many of marks as fit CapMarks, the most
+// recently written transcripts' first, in path order, and how many that is.
+func fitMarks(marks []mark) (fit int, b []byte, err error) {
+	encode := func(ms []mark) ([]byte, error) {
+		// One member to a line: the screen reads a line at a time, so the marks
+		// pass together if they pass one by one.
+		b, err := json.MarshalIndent(marksFile{Schema: marksSchema, Marks: ms}, "", " ")
+		return append(b, '\n'), err
+	}
+	if b, err = encode(marks); err != nil || len(b) <= CapMarks {
+		return len(marks), b, err
+	}
+	newest := slices.Clone(marks)
+	slices.SortStableFunc(newest, func(a, b mark) int { return cmp.Compare(b.MTimeUnix, a.MTimeUnix) })
+	fit = sort.Search(len(newest), func(n int) bool {
+		b, err := encode(newest[:n+1])
+		return err != nil || len(b) > CapMarks
+	})
+	newest = newest[:fit]
+	slices.SortFunc(newest, func(a, b mark) int { return cmp.Compare(a.Path, b.Path) })
+	b, err = encode(newest)
+	return fit, b, err
 }
 
 // readEpisodeRows reads episodes.ndjson; a line that is not a row is skipped.
@@ -542,6 +603,12 @@ func (r MineResult) Write(w io.Writer) error {
 	}
 	if r.Unmarked > 0 {
 		fmt.Fprintf(bw, "%d transcripts have a name that looks like a secret and are\nread from the start each run\n", r.Unmarked)
+	}
+	if r.Forgotten > 0 {
+		fmt.Fprintf(bw, "%d older transcripts do not fit the list of what was read and are\nread from the start each run\n", r.Forgotten)
+	}
+	if r.LabelsCut > 0 {
+		fmt.Fprintf(bw, "%d old label rows dropped: the label file had passed its cap\n", r.LabelsCut)
 	}
 	if r.OverCap {
 		fmt.Fprintln(bw, "the episode file is full; `rashomon purge` makes room")
