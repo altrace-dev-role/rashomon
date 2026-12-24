@@ -41,6 +41,15 @@ func parse(args []string) (options, error) {
 	if fs.NArg() > 0 {
 		return o, fmt.Errorf("unknown argument %q", fs.Arg(0))
 	}
+	// The graph page is written beside --out and linked from it by name, so
+	// its name is a file's and never a path: one with a separator could be
+	// written anywhere, and the link to it would point somewhere else.
+	if strings.ContainsAny(o.explorer, `/\`) {
+		return o, fmt.Errorf("--explorer %q is a path: give a file name, which is written beside --out", o.explorer)
+	}
+	if o.explorer != "" && o.explorer == filepath.Base(o.out) {
+		return o, fmt.Errorf("--explorer %q would overwrite --out; give a distinct file name", o.explorer)
+	}
 	var err error
 	if o.root, err = filepath.Abs(o.root); err != nil {
 		return o, err
@@ -83,8 +92,14 @@ func Run(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	m := BuildModel(o.root, ss, unread, g, time.Now(), o.sample)
-	if o.explorer != "" {
-		if err := writeExplorer(o, ss, g, &m); err != nil {
+	// With no graph there is nothing for the graph page to draw: an empty
+	// page is not written, and this page does not link to one.
+	switch {
+	case o.explorer == "":
+	case g.Store == nil:
+		fmt.Fprintf(stderr, "xray: no graph page was written (%s)\n", g.From)
+	default:
+		if err := writeExplorer(o, ss, g, &m, filepath.Base(o.out)); err != nil {
 			return err
 		}
 	}
@@ -129,7 +144,7 @@ func View(root, out string, stdout, stderr io.Writer) error {
 		return errors.New(g.From)
 	}
 	m := Model{Name: pagetext.Clean(filepath.Base(root), 60)}
-	if err := writeExplorer(o, ss, g, &m); err != nil {
+	if err := writeExplorer(o, ss, g, &m, ""); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Drew the graph of %s (%s). Open %s\n", m.Name, g.From, out)
@@ -154,9 +169,11 @@ func summary(m Model, out string) string {
 }
 
 // writeExplorer writes the graph page, which replays the session with the
-// most edits, the latest of them on a tie.
-func writeExplorer(o options, ss []Session, g Graph, m *Model) error {
-	in := graphview.Input{Name: m.Name, Store: g.Store, Rev: g.Rev, Rows: g.Rows, From: g.From}
+// most edits, the latest of them on a tie. back is the file name of the X-Ray
+// page written beside it, which the graph page links back to, "" when the
+// graph page is written alone.
+func writeExplorer(o options, ss []Session, g Graph, m *Model, back string) error {
+	in := graphview.Input{Name: m.Name, Store: g.Store, Rev: g.Rev, Rows: g.Rows, From: g.From, Sample: m.Sample, Back: back}
 	best := 0
 	for _, s := range ss {
 		if n := editCount(s); n > 0 && n >= best {

@@ -35,6 +35,11 @@ type Input struct {
 	Steps   []trace.Step
 	Root    string
 	History [][]trace.Step
+	// Sample is set when the sessions are made up, to show the page.
+	Sample bool
+	// Back is the file name of the X-Ray page written beside this one, ""
+	// when there is none.
+	Back string
 }
 
 // Unit is one unit of code on the page.
@@ -87,18 +92,58 @@ type View struct {
 	// Totals in the index, of which the page shows a part.
 	AllUnits int `json:"allUnits"`
 	AllNotes int `json:"allNotes"`
+	// Unreplayed are the steps of the order of work that the replay never
+	// holds, each with what the agent does at one (unreplayed).
+	Unreplayed map[string]string `json:"unreplayed"`
+	// Sample is set when the sessions are made up, so the page says so.
+	Sample bool `json:"sample"`
+	// Back is the file name of the X-Ray page beside this one, which the page
+	// links back to, "" when it was written alone.
+	Back string `json:"back"`
 }
 
 // Build selects what the session's work makes relevant.
 func Build(in Input) View {
 	d := DepsOf(in.Store, in.Rev)
-	v := View{Name: pagetext.Clean(in.Name, 60), From: in.From, Intent: intent(in.Steps), AllUnits: len(d.Units), AllNotes: len(in.Rows), Observed: Observed{GAD: gad.KindD}}
+	v := View{Name: pagetext.Clean(in.Name, 60), From: in.From, Intent: intent(in.Steps), AllUnits: len(d.Units), AllNotes: len(in.Rows), Observed: Observed{GAD: gad.KindD},
+		Sample: in.Sample, Back: in.Back}
 	v.Frames = frames(in.Steps, in.Root, d)
 	roles := selectUnits(v.Frames, d)
 	v.Units = units(roles, d)
 	v.Notes = notes(in.Rows, roles, d)
 	v.Flow = FlowOf(in.History)
+	v.Unreplayed = unreplayed(v.Flow)
 	return v
+}
+
+// asides are the classes of act that the order of work counts and the replay
+// leaves out, each with what the agent does at one. The replay is of the acts
+// that touch the code (actOf): handing work to another agent, asking the
+// person and planning touch none of it, so they have no frame, and a person
+// who picks one of them in the order of work is told that it is counted there
+// and why no step of the replay is one.
+func asides() map[trace.ActClass]string {
+	return map[trace.ActClass]string{
+		trace.ActDelegate: "the agent hands work to a subagent",
+		trace.ActAsk:      "the agent stops to ask you a question",
+		trace.ActPlan:     "the agent writes a plan before it acts",
+	}
+}
+
+// unreplayed is the steps of f that no frame of a replay can be, by the name
+// the order of work gives each.
+func unreplayed(f Flow) map[string]string {
+	out := map[string]string{}
+	for class, means := range asides() {
+		if actOf(class) != "" {
+			continue // a class the replay holds is no aside
+		}
+		n := name(&trace.CallStep{Class: class})
+		if slices.ContainsFunc(f.Nodes, func(node FlowNode) bool { return node.Name == n }) {
+			out[n] = means
+		}
+	}
+	return out
 }
 
 // intent is the first words the person typed in the session.

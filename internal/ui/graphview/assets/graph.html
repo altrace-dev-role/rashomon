@@ -15,6 +15,10 @@ body{background:var(--plane);color:var(--ink);font:13px/1.5 -apple-system,BlinkM
 header{grid-area:top;display:flex;gap:20px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 header h1{font-size:15px;margin:0;font-weight:600}
 header .from{color:var(--mute)}
+#back{color:var(--mute);text-decoration:none;white-space:nowrap}
+#back:hover,#back:focus-visible{color:var(--ink)}
+#back:focus-visible{outline:2px solid var(--platform);outline-offset:2px}
+#sample{border:1px solid var(--line);border-radius:6px;padding:1px 8px;font-size:12px;white-space:nowrap;cursor:help}
 .layers{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
 .layers label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 .gad{font-size:10px;line-height:15px;padding:0 5px;border-radius:4px;color:var(--plane);font-weight:700}
@@ -47,6 +51,7 @@ aside h2:first-child{margin-top:0}
 .step{cursor:pointer;outline:none}
 .step:focus-visible circle,.step.on circle{stroke:var(--ink);stroke-width:3}
 .step.on text{font-weight:700}
+.step.aside text{fill:var(--mute)}
 aside h2 .all{float:right;font:inherit;font-size:12px;background:none;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:1px 8px;cursor:pointer}
 .jump{display:block;width:100%;text-align:left;font:12px var(--mono);color:var(--mute);background:none;border:0;border-top:1px solid var(--line);padding:5px 0;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jump:hover{color:var(--ink)}
@@ -88,7 +93,7 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 </style>
 </head>
 <body>
-<header><h1 id="name"></h1><span class="from" id="from"></span><div class="layers" id="layers"></div></header>
+<header><a id="back" hidden>← Agent X-Ray</a><h1 id="name"></h1><span id="sample" hidden title="These sessions are made up to show what the page reports.">Sample data</span><span class="from" id="from"></span><div class="layers" id="layers"></div></header>
 <svg id="field" viewBox="-600 -575 1200 1150" role="img" aria-label="Units around the session, with the decisions that apply to them"></svg>
 <div class="tools" id="find"><input id="seek" type="search" list="names" placeholder="Find a unit or decision (/)" aria-keyshortcuts="/" aria-label="Find a unit or decision" autocomplete="off"><datalist id="names"></datalist><output id="missed"></output></div>
 <div class="tools" id="zoom"><button id="nearer" type="button" aria-label="Zoom in">+</button><button id="farther" type="button" aria-label="Zoom out">-</button><button id="whole" type="button">Reset</button><button id="export" type="button" title="Save the part in view as rashomon-graph.svg">Export SVG</button><output id="scale"></output></div>
@@ -127,6 +132,9 @@ function h(tag, cls, text, parent) {
   return n;
 }
 const units = V.units || [], notes = V.notes || [], frames = V.frames || [];
+// The steps of the order of work that are never a step of the replay, each
+// with what the agent does at one.
+const ASIDES = new Map(Object.entries(V.unreplayed || {}));
 const byPath = new Map(units.map(u => [u.path, u]));
 const RADIUS = { edited: 150, dependency: 245, read: 245, dependent: 340 };
 const NOTE_R = 450;
@@ -294,7 +302,12 @@ function focusStep(step) {
   picked.textContent = "";
   h("div", "path", step.name, picked);
   h("div", "", `${step.count} runs across the sessions read; back-to-back repeats count once.`, picked);
-  h("div", "", found.length ? `${found.length} steps in the session replayed here${found.length > 5 ? ", the last five" : ""}:` : "No step in the session replayed here.", picked);
+  // A step the replay never holds says so, and why: it is not a step the
+  // replayed session happened to lack.
+  const aside = ASIDES.get(step.name);
+  h("div", "", aside ? `Not part of the replay: here ${aside}. The replay shows reads, searches, edits and commands, the acts that touch the code. This step is counted in the order of work only.`
+    : found.length ? `${found.length} steps in the session replayed here${found.length > 5 ? ", the last five" : ""}:`
+    : "The session replayed here has no step of this kind. The count is from the other sessions read.", picked);
   for (const i of found.slice(-5)) {
     // every agent command starts with a cd, which would push the command itself off the row
     const b = h("button", "jump", `step ${i + 1}: ${frames[i].text.replace(/^cd \S+ && /, "")}`, picked);
@@ -569,18 +582,26 @@ for (const e of F.edges || []) {
 const stepEls = new Map();
 for (const n of fnodes) {
   const x = fx.get(n.name);
-  const e = s("g", { class: "step", tabindex: 0, "aria-label": `${n.name}, ${n.count} runs` }, flow);
+  // A step the replay never holds is drawn hollow, and says so.
+  const aside = ASIDES.get(n.name);
+  const e = s("g", { class: aside ? "step aside" : "step", tabindex: 0, "aria-label": `${n.name}, ${n.count} runs${aside ? ", counted here and not replayed" : ""}` }, flow);
   s("rect", { x: x - 30, y: 54, width: 60, height: 54, fill: "transparent" }, e);
-  s("circle", { cx: x, cy: 66, r: 6, fill: "#00a888" }, e);
+  s("circle", aside ? { cx: x, cy: 66, r: 5, fill: "#121417", stroke: "#00a888", "stroke-width": 2 } : { cx: x, cy: 66, r: 6, fill: "#00a888" }, e);
+  if (aside) s("title", {}, e, `${n.name}: ${aside}. Counted in the order of work, not a step of the replay.`);
   s("text", { x, y: 88, "text-anchor": "middle", "font-size": 12 }, e, n.name);
   s("text", { x, y: 102, "text-anchor": "middle", "font-size": 10, fill: "#8d939c" }, e, n.count + "×");
   pressable(e, () => select(chosen && chosen.step && chosen.step.name === n.name ? null : { step: n }));
   stepEls.set(n.name, e);
 }
-s("text", { x: 0, y: 12, "font-size": 11 }, flow, "Order of work across sessions: arcs above run left to right, arcs below run back");
+s("text", { x: 0, y: 12, "font-size": 11 }, flow, "Order of work across sessions: arcs above run left to right, arcs below run back" +
+  (ASIDES.size ? "; a hollow step is counted here and not replayed" : ""));
 
 /* header and layer switches */
 $("name").textContent = V.name;
+// The way back to the X-Ray page this one was written beside, and a badge on
+// a page whose sessions are made up.
+if (V.back) { $("back").href = "./" + encodeURIComponent(V.back); $("back").hidden = false; }
+if (V.sample) $("sample").hidden = false;
 $("from").textContent = `${units.length} of ${V.allUnits} units, ${V.graphFrom}`;
 // Each layer says which of G, A and D it shows. A session's own record is A,
 // what it saw and did; D needs independent observation, and none is read here.
