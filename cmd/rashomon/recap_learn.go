@@ -99,6 +99,7 @@ func lessonFinding(a learn.Active, afterSeq int64, given map[string]bool, paths 
 	if !ok {
 		return steer.Finding{}, false
 	}
+	f.Kind = steer.Kind(ls.DeliveryKind())
 	f.Key, f.MaxLevel, f.Message = ls.ID, steer.LevelNudge, m
 	return f, true
 }

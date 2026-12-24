@@ -140,7 +140,7 @@ func TestHD10_LearnOffRefusesWhatWritesAndLeavesWhatReads(t *testing.T) {
 	} {
 		lswConfig(t, st.Root(), c.raw)
 		before := treeState(t, st.Root())
-		for _, args := range [][]string{{"mine"}, {"import", file}, {"label", "s1"}, {"label", "--closed"}, {"propose"}, {"ingest"}} {
+		for _, args := range [][]string{{"mine"}, {"import", file}, {"label", "s1"}, {"label", "--closed"}, {"propose"}, {"ingest"}, {"promote", "npm-ci", "--to", "repository"}} {
 			if code, out, errOut := learnRun(t, args...); code != exitFail || out != "" || !strings.Contains(errOut, c.says) {
 				t.Errorf("%s switch, learn %q: exit %d, stdout %q, stderr %q; want refused with %q", name, args, code, out, errOut, c.says)
 			}

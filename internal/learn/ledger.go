@@ -95,6 +95,14 @@ type Lesson struct {
 	ResetAtUnixMS int64 `json:"reset_at_unix_ms,omitempty"`
 	// Holdout is the comparison that last moved the lesson, nil for none.
 	Holdout *HoldoutVerdict `json:"holdout,omitempty"`
+	// Source is SourcePack for a lesson of a team pack, absent for any other.
+	Source string `json:"source,omitempty"`
+	// Scope is how far the lesson was promoted, absent for ScopePersonal.
+	Scope ScopeTier `json:"scope,omitempty"`
+	// Tainted is that the text came from what a tool printed, TaintScrubbed that
+	// a person has since read that text and let it cross a tier (Promote).
+	Tainted       bool `json:"tainted,omitempty"`
+	TaintScrubbed bool `json:"taint_scrubbed,omitempty"`
 }
 
 // AwaitsApproval reports whether a person has yet to approve the lesson for
@@ -234,6 +242,8 @@ func (l *Ledger) take(files map[string][]byte, sum []byte) error {
 	}
 	for i := range l.file.Lessons {
 		l.file.Lessons[i].Holdout = nil // a state that does not check vouches for no verdict
+		// Nor for a promotion, or a person's word that a text is clear.
+		l.file.Lessons[i].Scope, l.file.Lessons[i].TaintScrubbed = "", false
 	}
 	return nil
 }
@@ -382,7 +392,9 @@ func byAge(a, b Lesson) int {
 // whole file the same way: an id is model-visible and unquoted, and the
 // error names the row, not the id. A row whose text is secret-shaped
 // (secretshape, the check every kept value passes) refuses the whole file the
-// same way, the error naming the row and never the text. The caller saves.
+// same way, the error naming the row and never the text. A row keeps its taint
+// and never its claim that a person cleared it, nor its scope: both were
+// decided on another machine. The caller saves.
 func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err error) {
 	b, err := io.ReadAll(io.LimitReader(r, 1<<20))
 	if err != nil {
@@ -413,7 +425,8 @@ func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err err
 			continue
 		}
 		l.file.Lessons = append(l.file.Lessons, Lesson{ID: ls.ID, Tier: TierProposed, Text: ls.Text, SinceUnixMS: now.UnixMilli(),
-			Key: keyOf(ls), Mode: modeOf(ls), Delta: deltaOf(ls)})
+			Key: keyOf(ls), Mode: modeOf(ls), Delta: deltaOf(ls),
+			Source: sourceOf(ls), Tainted: ls.Tainted, TaintScrubbed: false})
 		added++
 	}
 	return added, skipped, nil
