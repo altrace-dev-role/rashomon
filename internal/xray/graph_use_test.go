@@ -89,7 +89,7 @@ func TestPickingAUnitListsWhatAppliesToItUntilShowAll(t *testing.T) {
 const unit = one('[aria-label="internal/unit55"]');
 click(unit); leave(unit);
 say("picked", listed()); say("panel", one("aside").textContent.includes("14 of 28 shown"));
-click(all("aside button").find(b => b.textContent === "Show all"));
+click(all("aside button").find(b => b.textContent === "Clear"));
 say("after", listed());`),
 		`before="28"`, `picked="14"`, `panel="true"`, `after="28"`)
 }
@@ -103,7 +103,7 @@ say("row", all("aside button").find(b => b.textContent.startsWith("step 1"))?.te
 const jump = all("aside button").find(b => b.textContent.startsWith("step 3"));
 if (jump) click(jump);
 say("at", one("#scrub").value);
-click(all("aside button").find(b => b.textContent === "Show all") || document.body);
+click(all("aside button").find(b => b.textContent === "Clear") || document.body);
 say("cleared", all("#marks i").length);`),
 		`marks="3"`, `panel="true"`, `row="true"`, `at="3"`, `cleared="0"`)
 }

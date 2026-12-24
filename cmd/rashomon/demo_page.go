@@ -12,6 +12,15 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/xray"
 )
 
+// The kinds of beat a written session has (demoStep.kind).
+const (
+	demoStepSay     = "say"     // the person types text
+	demoStepEdit    = "edit"    // the agent edits the file text names
+	demoStepPass    = "pass"    // the agent runs the tests, and they pass
+	demoStepFail    = "fail"    // the agent runs the tests, and they fail
+	demoStepCompact = "compact" // the client compacts; text is its summary
+)
+
 // demoArgs parses `rashomon demo [--full | --page DIR]`. It resolves --page's
 // directory before sealDemoEnv changes the working directory.
 func demoArgs(args []string) (full bool, pageDir string, err error) {
@@ -47,35 +56,46 @@ func demoArgs(args []string) (full bool, pageDir string, err error) {
 	return full, pageDir, nil
 }
 
-// seedDemoProject writes the minimal Go example project into proj so
-// xray.LoadGraph builds a real structure graph beside the example session's
-// process graph (PF-PL14).
+// seedDemoProject writes the example project into proj, so that xray.LoadGraph
+// builds a real structure graph beside the example sessions' process graph
+// (PF-PL14): the two files the replayed session edits, and the packages that
+// call one another around them.
 func seedDemoProject(proj string, ex demoWords) error {
-	files := map[string]string{
-		ex.manifest: ex.manifestBody,
-		ex.fileA:    ex.bodyA,
-		ex.fileB:    ex.bodyB,
-	}
-	for rel, body := range files {
-		if err := os.WriteFile(filepath.Join(proj, rel), []byte(body), 0o600); err != nil {
+	files := append([]demoFile{{ex.manifest, ex.manifestBody}, {ex.fileA, ex.bodyA}, {ex.fileB, ex.bodyB}}, ex.more...)
+	for _, f := range files {
+		path := filepath.Join(proj, filepath.FromSlash(f.path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return fmt.Errorf("demo: %w", err)
+		}
+		if err := os.WriteFile(path, []byte(f.body), 0o600); err != nil {
 			return fmt.Errorf("demo: %w", err)
 		}
 	}
 	return nil
 }
 
-// writeDemoPages writes rashomon-xray.html and rashomon-graph.html for the
-// sealed example session into pageDir (PF-PL14). Nothing of the caller's is
-// read; the output files are created exclusively inside pageDir.
+// writeDemoPages writes rashomon-xray.html and rashomon-graph.html into
+// pageDir (PF-PL14), from the replayed example session and the two written
+// ones beside it. Nothing of the caller's is read; the output files are
+// created exclusively inside pageDir.
 func writeDemoPages(root, pageDir string) (string, error) {
+	ex := demoExample()
+	proj, err := nameDemoProject(root, ex)
+	if err != nil {
+		return "", err
+	}
+	transcripts := filepath.Join(root, "transcripts")
+	if err := writeDemoSessions(transcripts, proj, ex); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(pageDir, 0o755); err != nil {
 		return "", fmt.Errorf("demo: %w", err)
 	}
 	xrayOut := filepath.Join(pageDir, "rashomon-xray.html")
 	var buf bytes.Buffer
-	err := xray.Run([]string{
-		"--root", filepath.Join(root, "proj"),
-		"--transcripts", filepath.Join(root, "transcripts"),
+	err = xray.Run([]string{
+		"--root", proj,
+		"--transcripts", transcripts,
 		"--sample",
 		"--out", xrayOut,
 		"--explorer", "rashomon-graph.html",
@@ -84,7 +104,118 @@ func writeDemoPages(root, pageDir string) (string, error) {
 		return "", fmt.Errorf("demo: %w", err)
 	}
 	graphOut := filepath.Join(pageDir, "rashomon-graph.html")
+	if _, err := os.Stat(graphOut); err != nil {
+		return "", fmt.Errorf("demo: the graph page was not written: %w", err)
+	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "Wrote example X-Ray and graph pages (sample data, offline):\n  %s\n  %s\n", xrayOut, graphOut)
+	fmt.Fprintf(&out, "Wrote example X-Ray and graph pages (sample data, offline):\n  %s\n  %s\nOpen the first in a browser; each links to the other.\n", xrayOut, graphOut)
 	return out.String(), nil
+}
+
+// nameDemoProject gives the replay's project directory the example's own name,
+// which is the name the pages show, and returns where it now is. The replay
+// is over by now and nothing stands in the directory. The replayed session's
+// transcript names the old place on every line, so it is rewritten to name the
+// new one: a session is counted as the project's by the directory it names.
+func nameDemoProject(root string, ex demoWords) (string, error) {
+	old, named := filepath.Join(root, "proj"), filepath.Join(root, ex.project)
+	if err := os.Rename(old, named); err != nil {
+		return "", fmt.Errorf("demo: %w", err)
+	}
+	transcript := filepath.Join(root, "transcripts", demoSessionID+".jsonl")
+	body, err := os.ReadFile(transcript)
+	if err != nil {
+		return "", fmt.Errorf("demo: %w", err)
+	}
+	// The transcript holds the path as a JSON string holds it (jstr), which on
+	// Windows doubles its backslashes.
+	body = bytes.ReplaceAll(body, []byte(inJSON(old)), []byte(inJSON(named)))
+	if err := os.WriteFile(transcript, body, 0o600); err != nil {
+		return "", fmt.Errorf("demo: %w", err)
+	}
+	return named, nil
+}
+
+// inJSON is s as it stands inside a JSON string, without the quotes.
+func inJSON(s string) string {
+	q := jstr(s)
+	return q[1 : len(q)-1]
+}
+
+// writeDemoSessions writes the example's written sessions into dir, one
+// transcript each, as sessions that worked in proj.
+func writeDemoSessions(dir, proj string, ex demoWords) error {
+	for _, s := range ex.extra {
+		body, err := demoTranscript(s, proj, ex)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, s.id+".jsonl"), []byte(body), 0o600); err != nil {
+			return fmt.Errorf("demo: %w", err)
+		}
+	}
+	return nil
+}
+
+// demoPen writes one session's transcript, a line at a time, as Claude Code
+// writes one: each line names the line before it, and the minute it is
+// stamped with is its number.
+type demoPen struct {
+	out          strings.Builder
+	id, day, cwd string
+	n            int
+}
+
+// line appends one record. rest is its own fields; root is set on a record
+// that starts a chain, as a compaction's boundary does.
+func (p *demoPen) line(kind string, root bool, rest string) {
+	parent := "null"
+	if p.n > 0 && !root {
+		parent = fmt.Sprintf(`"%s-%d"`, p.id, p.n)
+	}
+	p.n++
+	fmt.Fprintf(&p.out, `{"type":"%s","uuid":"%s-%d","parentUuid":%s,"timestamp":"%sT%02d:%02d:00.000Z","cwd":%s,"sessionId":"%s",%s}`+"\n",
+		kind, p.id, p.n, parent, p.day, 9+p.n/60, p.n%60, jstr(p.cwd), p.id, rest)
+}
+
+// say is a line the person typed, marked as theirs.
+func (p *demoPen) say(text string) {
+	p.line("user", false, `"origin":{"kind":"human"},"message":{"role":"user","content":`+jstr(text)+`}`)
+}
+
+// call is one tool call and its result. result is a JSON string fragment, as
+// the example's runner output is (demoWords.testOK).
+func (p *demoPen) call(tool, input, result string, failed bool) {
+	id := fmt.Sprintf("%s-c%d", p.id, p.n+1)
+	p.line("assistant", false, `"message":{"role":"assistant","content":[{"type":"tool_use","id":"`+id+`","name":"`+tool+`","input":`+input+`}]}`)
+	p.line("user", false, fmt.Sprintf(`"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"%s","content":"%s","is_error":%t}]}`, id, result, failed))
+}
+
+// compact is a compaction: the boundary, then the summary that is all the
+// agent keeps of the lines before it.
+func (p *demoPen) compact(summary string) {
+	p.line("system", true, `"subtype":"compact_boundary","content":"Conversation compacted"`)
+	p.line("user", false, `"isCompactSummary":true,"message":{"role":"user","content":`+jstr(summary)+`}`)
+}
+
+// demoTranscript is the transcript of one written session that worked in proj.
+func demoTranscript(s demoExtra, proj string, ex demoWords) (string, error) {
+	p := &demoPen{id: s.id, day: s.day, cwd: proj}
+	for _, st := range s.steps {
+		switch st.kind {
+		case demoStepSay:
+			p.say(st.text)
+		case demoStepEdit:
+			p.call("Edit", `{"file_path":`+jstr(proj+"/"+st.text)+`,"old_string":"a","new_string":"b"}`, "The file has been updated successfully.", false)
+		case demoStepPass:
+			p.call("Bash", `{"command":`+jstr(ex.testCmd)+`}`, ex.testOK, false)
+		case demoStepFail:
+			p.call("Bash", `{"command":`+jstr(ex.testCmd)+`}`, ex.testRed, true)
+		case demoStepCompact:
+			p.compact(st.text)
+		default:
+			return "", fmt.Errorf("demo: the example session %s has a step of no known kind %q", s.id, st.kind)
+		}
+	}
+	return p.out.String(), nil
 }
