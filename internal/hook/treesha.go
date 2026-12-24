@@ -27,31 +27,24 @@ const MaxHashBytes = 1 << 20
 // the read stops one byte past the cap. hs is the state reused across the
 // files of a tree; nil makes one once the file is open.
 func fileSHA256(path string, hs *hasher) (*string, error) {
-	f, err := regfile.Open(path)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, regfile.ErrNotRegular) {
+	f, err := regfile.OpenCapped(path, MaxHashBytes)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, regfile.ErrNotRegular) || errors.Is(err, regfile.ErrOverCap) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() || fi.Size() > MaxHashBytes {
-		return nil, nil
-	}
 	if hs == nil {
 		hs = newHasher()
 	}
 	hs.h.Reset()
-	n, err := io.CopyBuffer(hs.h, io.LimitReader(f, MaxHashBytes+1), hs.buf)
+	_, err = io.CopyBuffer(hs.h, f, hs.buf)
+	if errors.Is(err, regfile.ErrOverCap) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
-	}
-	if n > MaxHashBytes {
-		return nil, nil
 	}
 	sum := hex.EncodeToString(hs.h.Sum(hs.sum[:0]))
 	return &sum, nil
