@@ -103,7 +103,14 @@ func CursorValid(path string, c Cursor) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if c.Offset < 0 || c.Offset > info.Size() || info.Size() < c.SizeSeen {
+	// SizeSeen is the file's size when Offset was reached, so it is never
+	// under Offset, and never negative: a cursor that says otherwise was not
+	// written by a fold, and its SizeSeen cannot stand for the shrink check
+	// below -- a negative one passed it for any file (W8-A4).
+	if c.Offset < 0 || c.SizeSeen < 0 || c.Offset > c.SizeSeen {
+		return false, nil
+	}
+	if c.Offset > info.Size() || info.Size() < c.SizeSeen {
 		return false, nil
 	}
 

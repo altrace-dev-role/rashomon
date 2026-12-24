@@ -5,10 +5,10 @@ import (
 	"bytes"
 	"errors"
 	"io"
-	"os"
 	"sync"
 
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // Boundary is a compaction's mark in a transcript: the uuid of its
@@ -28,21 +28,15 @@ const maxBoundaryLine = 64 << 10
 
 // LastBoundary is the transcript's last compact_boundary record, read forward
 // once with every line counted, so its Line is the number Read's directives
-// are numbered in. A transcript over capBytes is not read (ErrTooLarge), and
-// false says it holds none.
+// are numbered in. A transcript over capBytes is not read past the cap
+// (ErrTooLarge), what is not a regular file is not read at all (openCapped),
+// and false says it holds none.
 func LastBoundary(path string, capBytes int64) (Boundary, bool, error) {
-	f, err := os.Open(path)
+	f, err := openCapped(path, capBytes)
 	if err != nil {
 		return Boundary{}, false, err
 	}
 	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return Boundary{}, false, err
-	}
-	if fi.Size() > capBytes {
-		return Boundary{}, false, ErrTooLarge
-	}
 	r := bufio.NewReaderSize(f, maxBoundaryLine)
 	var last Boundary
 	found := false
@@ -135,7 +129,9 @@ const TailBytes = 64 << 10
 // first line of a tail that starts mid-file is cut and passed over. Its Line
 // is 0, the tail not being counted from the file's start.
 func LastBoundaryTail(path string) (Boundary, bool, error) {
-	f, err := os.Open(path)
+	// A regular file alone, opened without waiting: a named pipe at the
+	// path held os.Open, and with it the hook (W8-A4).
+	f, err := regfile.Open(path)
 	if err != nil {
 		return Boundary{}, false, err
 	}

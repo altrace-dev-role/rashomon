@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"errors"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
@@ -142,18 +141,11 @@ func readingOf(ts []Typed, e passEnd, c Counts, err error) (Reading, error) {
 // alone may read a transcript with no origin key (promoted).
 func readPass(path string, capBytes int64, sdk []jsonscan.Path) ([]Typed, passEnd, Counts, error) {
 	var c Counts
-	f, err := os.Open(path)
+	f, err := openCapped(path, capBytes)
 	if err != nil {
 		return nil, passEnd{}, c, err
 	}
 	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, passEnd{}, c, err
-	}
-	if fi.Size() > capBytes {
-		return nil, passEnd{}, c, ErrTooLarge
-	}
 	p := pass{sdk: sdk}
 	br := bufio.NewReaderSize(f, 64<<10)
 	var end int // one past the last line read, counted as every line is

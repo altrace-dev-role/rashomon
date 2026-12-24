@@ -284,13 +284,15 @@ func (s *session) correction(a *act, detail string, at int) Episode {
 // earlier edit's in the same file (it puts back the old text in place of the
 // new). An edit that undoes several earlier ones is one episode, at the
 // latest of them.
+//
+// Cost: one look-up a change. prior holds the latest act that made each
+// change, found by its file and its two texts, and an edit asks for its own
+// change the other way round. Comparing every change with every one before
+// it, each with two cleanings of a path, was quadratic in a session's edits
+// (W8-A4).
 func reverts(s *session) []Episode {
 	var out []Episode
-	type done struct {
-		act int
-		c   trace.Change
-	}
-	var prior []done
+	prior := map[editKey]int{}
 	for i := range s.acts {
 		a := &s.acts[i]
 		if a.side || !a.passed() || a.sig.Class != trace.ActEdit {
@@ -298,21 +300,29 @@ func reverts(s *session) []Episode {
 		}
 	undo:
 		for _, c := range a.call.Changes {
-			for j := len(prior) - 1; j >= 0; j-- {
-				p := prior[j]
-				if samePath(p.c.Path, c.Path) && p.c.Old != "" && p.c.Old == c.New && p.c.New == c.Old {
-					k := key(SelfRevert, a.sig, a.scope)
-					out = append(out, Episode{Key: k, Session: a.session, At: a.at,
-						From: s.acts[p.act].step, To: a.end, Evidence: []int{a.step}})
-					break undo
-				}
+			// The edit undone took nothing away where c.New is empty: it
+			// added text, and taking that out again is not read as a revert.
+			if p, ok := prior[editKeyOf(c.Path, c.New, c.Old)]; ok && c.New != "" {
+				k := key(SelfRevert, a.sig, a.scope)
+				out = append(out, Episode{Key: k, Session: a.session, At: a.at,
+					From: s.acts[p].step, To: a.end, Evidence: []int{a.step}})
+				break undo
 			}
 		}
 		for _, c := range a.call.Changes {
-			prior = append(prior, done{i, c})
+			prior[editKeyOf(c.Path, c.Old, c.New)] = i
 		}
 	}
 	return out
+}
+
+// editKey is one change of an edit as reverts finds it: the file, and the
+// text it took out and put in.
+type editKey struct{ file, from, to string }
+
+// editKeyOf is the key of a change to the file an agent wrote as p.
+func editKeyOf(p, from, to string) editKey {
+	return editKey{cleanPath(p), from, to}
 }
 
 // loops finds RetryLoop episodes: the identical call made again after it
@@ -357,9 +367,10 @@ func sameFailure(a, c *act, fp string, b Baseline) bool {
 	return fp != "" || strings.TrimSpace(c.result.Output) == strings.TrimSpace(a.result.Output)
 }
 
-// samePath is whether two paths an agent wrote name the same file.
-func samePath(a, b string) bool {
-	return path.Clean(filepath.ToSlash(a)) == path.Clean(filepath.ToSlash(b))
+// cleanPath is a path an agent wrote in the one spelling two paths that name
+// the same file share.
+func cleanPath(p string) string {
+	return path.Clean(filepath.ToSlash(p))
 }
 
 func sortEpisodes(es []Episode) {

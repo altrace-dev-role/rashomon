@@ -146,6 +146,29 @@ func TestLineFiresOnRecordedFailureNamingTheCount(t *testing.T) {
 	}
 }
 
+// TestW8A4_LineCountsDeclarationsTruncationCut (W8-A4 M2): the digest's cap
+// empties WithoutExecution before the tool inventories, and the sentence
+// counted the list alone, so a turn whose list was cut said nothing (the
+// detector did not fire) or would have said 0. It counts what is left plus
+// what was omitted. Break: count len(WithoutExecution) alone in sentence.
+func TestW8A4_LineCountsDeclarationsTruncationCut(t *testing.T) {
+	d := cleanDigest()
+	d.Truncated = true
+	d.Declarations.WithoutExecution = []digest.Unexecuted{{ToolUseID: "toolu_1", PermissionMode: "default"}}
+	d.Declarations.WithoutExecutionOmitted = 2
+	line, ok := Line(d, d.SessionID, true)
+	if !ok || !strings.Contains(line, "3 declarations without recorded execution") {
+		t.Errorf("line = %q (spoke %v), want it to count the 1 kept and the 2 omitted", line, ok)
+	}
+
+	d.Declarations.WithoutExecution = []digest.Unexecuted{}
+	d.Declarations.WithoutExecutionOmitted = 1
+	line, ok = Line(d, d.SessionID, true)
+	if !ok || !strings.Contains(line, "1 declaration without recorded execution") {
+		t.Errorf("line = %q (spoke %v), want the one declaration truncation cut", line, ok)
+	}
+}
+
 func TestLineSecondLineIndentMatchesThePrefix(t *testing.T) {
 	d := cleanDigest()
 	d.Truncated = true

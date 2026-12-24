@@ -186,7 +186,9 @@ func problemSentences(d *digest.Digest, notice string) string {
 		first, len(tb.Flaky)+tb.FlakyOmitted); ok && d.Fired(report.DetectorFlakyPair) {
 		sentences = append(sentences, s)
 	}
-	if n := len(d.Declarations.WithoutExecution); d.Fired(report.DetectorDeclarationWithoutExecution) {
+	// The count is what the turn held, not what truncate left of the list: the
+	// sum Fired asks, so the sentence never says 0 for a finding that fired.
+	if n := len(d.Declarations.WithoutExecution) + d.Declarations.WithoutExecutionOmitted; d.Fired(report.DetectorDeclarationWithoutExecution) {
 		sentences = append(sentences, fmt.Sprintf("%d declaration%s without recorded execution", n, plural(n)))
 	}
 

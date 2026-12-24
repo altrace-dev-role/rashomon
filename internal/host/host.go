@@ -39,7 +39,8 @@ const maxName = 253
 // The transformations, and why each one is needed rather than defensive:
 //
 //   - lower-cased, because DNS is case-insensitive and every source spells it
-//     however it likes;
+//     however it likes -- the ASCII letters only (lowerASCII), so no other
+//     rune folds into one;
 //   - port stripped, because pypi.org:443 and pypi.org are one destination and
 //     a network record carries the port while a tool call usually does not;
 //   - userinfo REJECTED outright rather than stripped (see below);
@@ -125,7 +126,7 @@ func canonical(raw string, foldNumeric bool) (string, bool) {
 		h = stripPort(h)
 	}
 
-	h = strings.ToLower(strings.TrimSpace(h))
+	h = lowerASCII(strings.TrimSpace(h))
 	// Exactly one trailing dot, and only when something precedes it: "." alone
 	// is not a hostname and must not reduce to the empty string quietly. A
 	// second is an empty label, which no hostname has, and accepting what is
@@ -141,6 +142,28 @@ func canonical(raw string, foldNumeric bool) (string, bool) {
 		return "", false
 	}
 	return address(h, foldNumeric)
+}
+
+// lowerASCII is s with the bytes A to Z in lower case and every other byte
+// as it was. DNS folds those 26 letters and nothing else (RFC 4343), and
+// strings.ToLower folds more: U+212A, the Kelvin sign, to "k", and U+0130,
+// the dotted capital I, to "i", so a name spelled with either came back as
+// the ASCII name it is not -- "pypİ.org" as "pypi.org" -- and compared
+// equal to a host that was never named (W8-A4). A name already in lower
+// case is returned as it is, with no copy.
+func lowerASCII(s string) string {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c >= 'A' && c <= 'Z' {
+			b := []byte(s)
+			for ; i < len(b); i++ {
+				if c := b[i]; c >= 'A' && c <= 'Z' {
+					b[i] = c + ('a' - 'A')
+				}
+			}
+			return string(b)
+		}
+	}
+	return s
 }
 
 // address writes an IP literal h in its one spelling (see Canonical) and
@@ -380,10 +403,12 @@ func stripPort(h string) string {
 // path or query that survived parsing, control bytes, a bracketed form that
 // is not closed, and more than maxName bytes.
 //
-// Non-ASCII names pass through lower-cased rather than being converted to
+// Non-ASCII names pass through, their ASCII letters lower-cased and every
+// other rune as it was written (lowerASCII), rather than being converted to
 // punycode, because IDNA-to-ASCII is not implemented: it needs
 // golang.org/x/net/idna, a new module dependency this package has not taken.
-// So a Unicode name and its xn-- spelling compare unequal: bücher.example
+// So two cases of one Unicode name compare unequal, BÜCHER.example and
+// bücher.example, and so do a Unicode name and its xn-- spelling: bücher.example
 // named in one call and xn--bcher-kva.example in another are two hosts to
 // the baseline, and a sandbox record, which carries the xn-- form a client
 // resolved, does not match the Unicode name a command line held. Every such

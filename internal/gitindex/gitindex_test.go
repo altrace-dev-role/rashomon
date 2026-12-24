@@ -176,7 +176,9 @@ func TestParseForms(t *testing.T) {
 		{name: "c.txt", mode: 0o100644, high: 0x3000},
 	}
 	intent := []ixEntry{{name: "new.go", mode: 0o100644, high: 0x4000, ext: 0x2000}}
-	long := strings.Repeat("n", 5000)
+	// maxPathV4 bytes: over the 0xFFF the length field can say, and the
+	// longest name versions 2 and 3 may hold (TestW8A4_ANameV2HoldsIsBounded).
+	long := strings.Repeat("n", maxPathV4)
 	withTree := indexBody(2, sha1.Size, regular("a"))
 	withTree = append(withTree, "TREE"...)
 	withTree = binary.BigEndian.AppendUint32(withTree, 4)
@@ -194,7 +196,7 @@ func TestParseForms(t *testing.T) {
 		{"version 4 prefixes", seal(indexBody(4, sha1.Size, regular("dir/a", "dir/b", "dir/sub/c", "e"))), 4, "sha1", 4, []string{"dir/a", "dir/b", "dir/sub/c", "e"}},
 		{"sha256", seal256(indexBody(2, sha256.Size, regular("a", "b"))), 2, "sha256", 2, []string{"a", "b"}},
 		{"stages 1 to 3", seal(indexBody(2, sha1.Size, staged)), 2, "sha1", 3, []string{"c.txt"}},
-		{"name of 5000 bytes", seal(indexBody(2, sha1.Size, regular(long))), 2, "sha1", 1, []string{long}},
+		{"name of 4096 bytes", seal(indexBody(2, sha1.Size, regular(long))), 2, "sha1", 1, []string{long}},
 		{"optional extension", seal(withTree), 2, "sha1", 1, []string{"a"}},
 		{"no entries", seal(indexBody(2, sha1.Size, nil)), 2, "sha1", 0, nil},
 	}

@@ -321,7 +321,7 @@ func pathWords(cmd, dir string) []cmdPath {
 			if to == "" || strings.HasPrefix(to, "~") || strings.ContainsAny(to, "$`") {
 				return out
 			}
-			if path.IsAbs(filepath.ToSlash(to)) {
+			if isAbsPath(filepath.ToSlash(to)) {
 				dir = to
 			} else {
 				dir = path.Join(filepath.ToSlash(dir), filepath.ToSlash(to))

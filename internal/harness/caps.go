@@ -81,8 +81,11 @@ func Cap(id ID, s Surface, c Capability) CapState {
 
 // blindOf returns the capability names Caps(id, s) holds as other than Yes,
 // read one at a time with Cap so no table is built for them (PERF-EDGE1),
-// sorted. allCapabilities is already in a fixed order, so the result is
-// sorted without an extra pass.
+// sorted by name as Identity.Blind says. allCapabilities is in a fixed order
+// that is not the names' order -- declaration_before_run leads it, deny ends
+// it -- so the names are sorted here: taken in the table's order, a harness
+// blind to every capability had a Blind that was not sorted (W8-A4). Nothing
+// blind is nothing to sort, and costs nothing.
 func blindOf(id ID, s Surface) []string {
 	var blind []string
 	for _, c := range allCapabilities {
@@ -90,5 +93,6 @@ func blindOf(id ID, s Surface) []string {
 			blind = append(blind, string(c))
 		}
 	}
+	slices.Sort(blind)
 	return blind
 }

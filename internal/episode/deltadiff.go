@@ -81,7 +81,7 @@ func moved(dir string, words []string) string {
 	if i < 0 || strings.HasPrefix(words[i], "~") || strings.ContainsAny(words[i], "$`") {
 		return unknownDir
 	}
-	if to := filepath.ToSlash(words[i]); path.IsAbs(to) {
+	if to := filepath.ToSlash(words[i]); isAbsPath(to) {
 		return to
 	}
 	return path.Join(dir, filepath.ToSlash(words[i]))
@@ -448,7 +448,7 @@ func host(c change) bool {
 		if strings.Contains(v, "://") || strings.Contains(v, "localhost") {
 			return true
 		}
-		if c.kind != changeEnv && c.kind != changeOther && (path.IsAbs(v) || strings.HasPrefix(v, "~") || outside(v)) {
+		if c.kind != changeEnv && c.kind != changeOther && (isAbsPath(v) || strings.HasPrefix(v, "~") || outside(v)) {
 			return true
 		}
 	}

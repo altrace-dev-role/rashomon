@@ -38,7 +38,9 @@ const (
 // together. Its entries say how much of the name before they keep, so a file
 // under MaxSize can name terabytes: a name of a megabyte, then an entry of 63
 // bytes for each copy of it. Versions 2 and 3 hold every byte of a name in
-// the file, which MaxSize bounds.
+// the file, so MaxSize bounds their names together; one name of theirs is
+// held to maxPathV4 as well, since MaxSize alone let a single entry carry 30
+// MiB of '/' into the segment check (W8-A4 M1).
 const (
 	maxPathV4  = 4096
 	maxPathsV4 = 64 << 20
@@ -325,6 +327,11 @@ func readEntry(data []byte, off, end, rawsz, version int, prev []byte) (entry, s
 		if nul < 0 {
 			return entry{}, "name not terminated"
 		}
+		// The same bound as version 4's (W8-A4 M1): a name is one path, and
+		// MaxSize alone let one entry hold 30 MiB of it.
+		if nul > maxPathV4 {
+			return entry{}, fmt.Sprintf("name over %d bytes", maxPathV4)
+		}
 		name = data[nameAt : nameAt+nul]
 		// "1-8 nul bytes as necessary to pad the entry to a multiple of eight
 		// bytes while keeping the name NUL-terminated."
@@ -378,11 +385,16 @@ func varint(data []byte, at, end int) (uint64, int, bool) {
 	return val, at, true
 }
 
+// cleanName walks name a segment at a time and allocates nothing: a split
+// made one slice header for every '/' before the first empty segment was
+// refused, 24 times the name's bytes for a name of slashes (W8-A4 M1).
 func cleanName(name []byte) bool {
-	if len(name) == 0 {
-		return false
-	}
-	for _, seg := range bytes.Split(name, []byte("/")) {
+	for rest, more := name, true; more; {
+		seg := rest
+		cut := bytes.IndexByte(rest, '/')
+		if more = cut >= 0; more {
+			seg, rest = rest[:cut], rest[cut+1:]
+		}
 		switch string(seg) {
 		case "", ".", "..", ".git":
 			return false

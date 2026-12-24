@@ -569,6 +569,59 @@ func TestSelfRevert_OneEpisodePerRevertingEdit(t *testing.T) {
 	}
 }
 
+// TestSelfRevert_AnEditOfTwoChangesIsOneEpisode: one edit whose two changes
+// each undo an earlier edit is one episode, from the edit its first change
+// undoes; an edit in another file with the same texts, and one that takes
+// out text an earlier edit only added, undo nothing. Break: go on to the
+// next change after the first that undoes one.
+func TestSelfRevert_AnEditOfTwoChangesIsOneEpisode(t *testing.T) {
+	s := newSession("/w")
+	f1 := s.edit("/w/a.go", "A", "B")
+	s.edit("/w/b.go", "C", "D")
+	id := s.call(trace.CallStep{Tool: "edit", Class: trace.ActEdit, Paths: []string{"/w/a.go", "/w/b.go"},
+		Changes: []trace.Change{{Path: "/w/a.go", Old: "B", New: "A"}, {Path: "/w/b.go", Old: "D", New: "C"}}})
+	end := s.result(id, trace.ResultStep{Output: "ok"})
+	es := only(t, Detect(s.steps, Options{}), SelfRevert)
+	if len(es) != 1 || es[0].From != f1-1 || es[0].To != end {
+		t.Errorf("reverts %+v: want one, from the edit at %d to %d", es, f1-1, end)
+	}
+
+	s = newSession("/w")
+	s.edit("/w/a.go", "A", "B")
+	s.edit("/w/b.go", "B", "A")
+	s.edit("/w/c.go", "", "new text")
+	s.edit("/w/c.go", "new text", "")
+	if es := only(t, Detect(s.steps, Options{}), SelfRevert); len(es) != 0 {
+		t.Errorf("another file's edit, or an addition taken out, read as a revert: %+v", es)
+	}
+}
+
+// TestW8A4_RevertsCostOneLookUpAChange (W8-A4): reverts compared every
+// change with every one before it, cleaning two paths each time: 20,000
+// passed edits were 200 million comparisons, tens of seconds. It finds an
+// edit's inverse by its file and texts in a map, and the last edit here still
+// finds the one it undoes, 19,999 edits back. The bound is a hundred times
+// what the look-ups take on the slowest runner seen, and a hundredth of the
+// quadratic walk. Break: walk prior for every change.
+func TestW8A4_RevertsCostOneLookUpAChange(t *testing.T) {
+	const n = 20000
+	s := newSession("/w")
+	first := s.edit("/w/a.go", "start", "changed")
+	for i := 1; i < n; i++ {
+		s.edit("/w/pkg/f"+strconv.Itoa(i%500)+".go", "old "+strconv.Itoa(i), "new "+strconv.Itoa(i))
+	}
+	last := s.edit("/w/./a.go", "changed", "start")
+	v := view(s.steps, "/w")
+	began := time.Now()
+	es := reverts(v)
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("reverts over %d edits took %v, want under 2s", n+1, took)
+	}
+	if len(es) != 1 || es[0].From != first-1 || es[0].To != last {
+		t.Errorf("reverts %+v: want one, from the edit at %d to %d", es, first-1, last)
+	}
+}
+
 // TestRetryLoop_ShortOutputsAndSubagents: failures too short to fingerprint
 // are the same failure only when their outputs are the same, and a subagent's
 // act ends a run.

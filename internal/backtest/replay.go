@@ -3,6 +3,7 @@ package backtest
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"time"
@@ -77,7 +78,13 @@ func Replay(session, scope string, calls []Call) ([]Fire, error) {
 		h := hook.New(st, func() time.Time { return c.At })
 		st.DeferDurability()
 		h.Close(sig, h.CapturePayload(pre))
-		if err := h.Flush(); err != nil || !c.Done {
+		// A failed flush ends the replay: the call's records may not be in
+		// the scratch store, and fires counted without them would read as
+		// this build's answer when they are a write error's (W8-A4).
+		if err := h.Flush(); err != nil {
+			return nil, fmt.Errorf("backtest: flush before %s: %w", c.ToolUseID, err)
+		}
+		if !c.Done {
 			continue
 		}
 		event, more := "PostToolUse", map[string]any{"tool_response": json.RawMessage(nonEmpty(c.Response))}
@@ -92,9 +99,10 @@ func Replay(session, scope string, calls []Call) ([]Fire, error) {
 		p := hook.NewPost(st, func() time.Time { return c.DoneAt })
 		st.DeferDurability()
 		p.Close(sig, p.CapturePayload(post))
-		if err := p.Flush(); err == nil {
-			p.Steer(hook.SteerEnv{HoldoutOff: true, Now: c.DoneAt})
+		if err := p.Flush(); err != nil {
+			return nil, fmt.Errorf("backtest: flush after %s: %w", c.ToolUseID, err)
 		}
+		p.Steer(hook.SteerEnv{HoldoutOff: true, Now: c.DoneAt})
 	}
 	return Fires(st, session)
 }

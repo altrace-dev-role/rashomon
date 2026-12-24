@@ -224,10 +224,11 @@ func entryKind(path string, e fs.DirEntry) int {
 	return kindOther
 }
 
-// subagentFiles lists every agent-*.jsonl under dir, at any depth, and the
-// folders under it that could not be read. A missing directory is the common
-// case, a session with no subagents. A folder that cannot be read is skipped
-// and listed, so the rest of the walk -- and of spend -- goes on.
+// subagentFiles lists every agent-*.jsonl under dir that is a regular file,
+// at any depth, and the folders and links under it that could not be read. A
+// missing directory is the common case, a session with no subagents. A
+// folder that cannot be read is skipped and listed, so the rest of the walk
+// -- and of spend -- goes on.
 func subagentFiles(dir string) (out, unreadable []string) {
 	// The walk function returns only nil or SkipDir, so WalkDir has no error to
 	// return: every folder it could not read is in unreadable instead.
@@ -246,8 +247,19 @@ func subagentFiles(dir string) (out, unreadable []string) {
 			return nil
 		}
 		// Match fails only on a malformed pattern, and this one is a constant.
-		if ok, _ := filepath.Match("agent-*.jsonl", d.Name()); ok {
+		if ok, _ := filepath.Match("agent-*.jsonl", d.Name()); !ok {
+			return nil
+		}
+		// Only a regular file is a transcript, as among the main ones
+		// (entryKind): a named pipe of that name was listed and then opened,
+		// and the read of it waited on a writer that never came (W8-A4). A
+		// link is followed, and one whose target cannot be reached is listed
+		// as unreadable, not passed over.
+		switch entryKind(p, d) {
+		case kindFile:
 			out = append(out, p)
+		case kindUnreadable:
+			unreadable = append(unreadable, p)
 		}
 		return nil
 	})

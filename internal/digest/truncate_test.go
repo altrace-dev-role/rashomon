@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/report"
 )
 
 func emptyDeclarations() Declarations {
@@ -131,6 +133,39 @@ func TestTruncate_OrderIsFixedAndDocumented(t *testing.T) {
 	}
 	if d.Declarations.ByToolOmitted != 0 || d.Declarations.ByLabelOmitted != 0 {
 		t.Error("by_tool/by_label were touched although dropped alone was enough to fit the ceiling")
+	}
+}
+
+// TestW8A4_TruncationDoesNotSilenceDeclarationWithoutExecution (W8-A4 M2):
+// truncate empties WithoutExecution before it touches ByLabel or ByTool, so a
+// turn wide in tools lost its one unexecuted declaration to the cap and the
+// detector, which asked the list's length alone, stopped firing on a finding
+// the turn held. The omitted count keeps it, as it does for the two
+// test-bending lists. Break: ask len(WithoutExecution) > 0 alone in Fired.
+func TestW8A4_TruncationDoesNotSilenceDeclarationWithoutExecution(t *testing.T) {
+	d := &Digest{Declarations: emptyDeclarations()}
+	d.Declarations.WithoutExecution = append(d.Declarations.WithoutExecution,
+		Unexecuted{ToolUseID: "toolu_denied", PermissionMode: "default"})
+	for i := 0; i < 400; i++ {
+		d.Declarations.ByTool[fmt.Sprintf("mcp__server_%04d__a_tool_named_at_length", i)] = 1
+	}
+	if !d.Fired(report.DetectorDeclarationWithoutExecution) {
+		t.Fatal("premise: the detector fires before truncation")
+	}
+
+	truncate(d)
+
+	if !d.Truncated || len(d.Declarations.WithoutExecution) != 0 || d.Declarations.WithoutExecutionOmitted != 1 {
+		t.Fatalf("premise: truncation cut the one entry; truncated %v, kept %d, omitted %d",
+			d.Truncated, len(d.Declarations.WithoutExecution), d.Declarations.WithoutExecutionOmitted)
+	}
+	if !d.Fired(report.DetectorDeclarationWithoutExecution) {
+		t.Error("the detector went silent once truncation cut its only entry")
+	}
+	// The twin: a turn that held none does not fire for being truncated.
+	none := &Digest{Declarations: emptyDeclarations(), Truncated: true}
+	if none.Fired(report.DetectorDeclarationWithoutExecution) {
+		t.Error("the detector fired on a truncated digest that held no unexecuted declaration")
 	}
 }
 
