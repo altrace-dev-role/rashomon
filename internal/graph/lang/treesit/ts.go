@@ -30,6 +30,10 @@ func (r *reader) importsTS() {
 
 // blockTS reads the statements from i to end.
 func (r *reader) blockTS(i, end int, scope string) {
+	if !r.nest(i) {
+		return
+	}
+	defer r.unnest()
 	for i < end {
 		i = max(i+1, r.statementTS(i, end, scope))
 	}
@@ -384,6 +388,10 @@ func (r *reader) memberTS(from, end int, scope string) int {
 
 // typeEndTS is the token after the type at i.
 func (r *reader) typeEndTS(i int) int {
+	if !r.nest(i) {
+		return i
+	}
+	defer r.unnest()
 	for {
 		i = r.after(i, "|", "&", "keyof", "typeof", "readonly", "unique", "infer", "asserts", "new", "abstract", "-")
 		if i >= len(r.t) {

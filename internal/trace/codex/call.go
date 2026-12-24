@@ -128,12 +128,18 @@ func patched(patch string) (paths []string, changes []trace.Change) {
 		return p
 	}
 	var file string
-	var hunk *trace.Change
+	// The hunk being read: whether there is one, and its two sides. A string
+	// grown by += is copied for every line, so a patch of a few megabytes, all
+	// one hunk, would hold the hook for minutes.
+	var hunk bool
+	var before, after strings.Builder
 	flush := func() {
-		if hunk != nil && (hunk.Old != "" || hunk.New != "") {
-			changes = append(changes, *hunk)
+		if hunk && before.Len()+after.Len() > 0 {
+			changes = append(changes, trace.Change{Path: file, Old: before.String(), New: after.String()})
 		}
-		hunk = nil
+		hunk = false
+		before.Reset()
+		after.Reset()
 	}
 	for line := range strings.Lines(patch) {
 		body := strings.TrimRight(line, "\r\n")
@@ -143,7 +149,7 @@ func patched(patch string) (paths []string, changes []trace.Change) {
 			switch verb {
 			case "Add File", "Update File", "Move to":
 				file = name(arg)
-				hunk = &trace.Change{Path: file}
+				hunk = true
 			case "Delete File":
 				name(arg)
 				file = ""
@@ -155,9 +161,9 @@ func patched(patch string) (paths []string, changes []trace.Change) {
 		if file == "" {
 			continue
 		}
-		if strings.HasPrefix(body, "@@") || hunk == nil {
+		if strings.HasPrefix(body, "@@") || !hunk {
 			flush()
-			hunk = &trace.Change{Path: file}
+			hunk = true
 			if strings.HasPrefix(body, "@@") {
 				continue
 			}
@@ -166,12 +172,13 @@ func patched(patch string) (paths []string, changes []trace.Change) {
 		if text != "" {
 			text = text[1:]
 		}
-		text += "\n"
 		if !strings.HasPrefix(body, "+") {
-			hunk.Old += text
+			before.WriteString(text)
+			before.WriteByte('\n')
 		}
 		if !strings.HasPrefix(body, "-") {
-			hunk.New += text
+			after.WriteString(text)
+			after.WriteByte('\n')
 		}
 	}
 	flush()

@@ -1,5 +1,7 @@
 package treesit
 
+import "strings"
+
 // readRust reads a Rust file.
 func readRust(r *reader) error {
 	r.itemsRust(0, len(r.t), "", false)
@@ -9,6 +11,10 @@ func readRust(r *reader) error {
 // itemsRust reads the items from i to end. member is whether they are those
 // of a type: an impl's or a trait's.
 func (r *reader) itemsRust(i, end int, scope string, member bool) {
+	if !r.nest(i) {
+		return
+	}
+	defer r.unnest()
 	for i < end {
 		i = max(i+1, r.itemRust(i, end, scope, member))
 	}
@@ -104,6 +110,10 @@ func (r *reader) macroRust(i, end int) int {
 // useRust reads one tree of a use from i to end, prefix the path before it:
 // a path to each name it brings in, a glob's with its star.
 func (r *reader) useRust(i, end int, prefix string) {
+	if !r.nest(i) {
+		return
+	}
+	defer r.unnest()
 	line := 0
 	spec := prefix
 	for ; i < end; i++ {
@@ -117,7 +127,7 @@ func (r *reader) useRust(i, end int, prefix string) {
 			i = end
 			continue
 		case r.is(i, "self") && prefix != "" && spec == prefix:
-			spec = prefix[:len(prefix)-len("::")]
+			spec = strings.TrimSuffix(prefix, "::") // use a{self}, which rustc refuses, has none
 		default:
 			spec += r.text(i)
 		}

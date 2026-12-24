@@ -334,6 +334,7 @@ func vrPgInside(changes []string, folder string) []string {
 // against hooks that did nothing.
 func TestVR_T66_PgraphEntriesWriteOnlyUnderPgraph(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	consented(t)
 	entries := vrPgEntries(t)
 	mine := 0
 	for _, en := range entries {

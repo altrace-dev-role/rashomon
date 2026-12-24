@@ -49,8 +49,8 @@ func Calls(rel string, content []byte) map[int]int {
 		return nil
 	}
 	src := string(content)
-	t, _ := lex(sp, src, !strings.HasSuffix(rel, "ts"))
-	if pairs(t) != nil {
+	t, _, err := lex(sp, src, !strings.HasSuffix(rel, "ts"))
+	if err != nil || pairs(t) != nil {
 		return nil
 	}
 	r := &reader{sp: sp, src: src, t: t}

@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/pgraph"
@@ -25,10 +28,77 @@ const (
 	walkHeader = "pgraph-walk v0"
 )
 
+// maxPayload is the most of a hook's payload that is read: a Stop's carries
+// the reply it follows.
+const maxPayload = 8 << 20
+
+// The two files under rashomon's store root the hook asks before it writes:
+// the consent on file, and the mark `rashomon pause` leaves. Their names are
+// store.FileConsent and store.FileRecordingPaused, spelled again here since
+// pgraph imports nothing of rashomon's.
+const (
+	consentFile = "consent.json"
+	pauseFile   = "pause"
+)
+
+// hookAllowed is whether the person has agreed to rashomon here and has not
+// paused it: consent.json is in the store and the pause mark is not, as
+// `rashomon graph sync -hook` asks before it writes the other graph. A mark
+// that cannot be looked for reads as there. With the plugin, consent.json is
+// written by the recorder's own first hook call, so an install syncs from
+// its first reply on with nothing for the person to do. A person's own
+// pgraph sync asks neither: the command is the consent.
+func hookAllowed() bool {
+	root := storeRoot()
+	if root == "" {
+		return false
+	}
+	if _, err := os.Lstat(filepath.Join(root, pauseFile)); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(root, consentFile))
+	return err == nil
+}
+
+// storeRoot is rashomon's store root (store.DefaultRoot's rule), "" where
+// there is no home directory to find it under.
+func storeRoot() string {
+	if v := os.Getenv("RASHOMON_HOME"); v != "" {
+		return v
+	}
+	if v := os.Getenv("XDG_STATE_HOME"); v != "" {
+		return filepath.Join(v, "rashomon")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".local", "state", "rashomon")
+}
+
+// hookCall is whether args ask for the hook, read before they are parsed:
+// arguments that do not parse must not end a hook with a usage error's 2.
+func hookCall(args []string) bool {
+	return slices.Contains(args, "-hook") || slices.Contains(args, "--hook")
+}
+
+// hookEnd ends a hook, deferred: whatever happened, a panic included, its
+// status is 0. Claude Code reads 2 from a Stop hook as an order to keep the
+// agent working, and 2 is what a Go program that panics exits with. It holds
+// for a panic of this goroutine; a stack overflow and an out-of-memory end
+// the program past any recover, so what a repository can make deep or large
+// is bounded where it is read.
+func hookEnd(code *int, stderr io.Writer) {
+	if recover() != nil {
+		fmt.Fprintln(stderr, "pgraph: not synced (internal error); run pgraph sync <root> for the detail")
+	}
+	*code = 0
+}
+
 // hookStart is where the hook looks for the project: the cwd of the call in
 // Claude Code's payload on in, where rashomon's recorder keys the session's
 // project from (baseline.KeyOf), else CLAUDE_PROJECT_DIR, else the working
-// directory. At most 1 MiB of the payload is read, and a terminal is not
+// directory. At most maxPayload of the payload is read, and a terminal is not
 // read at all, so a person who types the command is not left waiting.
 func hookStart(in io.Reader) string {
 	if f, ok := in.(*os.File); ok {
@@ -40,7 +110,7 @@ func hookStart(in io.Reader) string {
 		var p struct {
 			CWD string `json:"cwd"`
 		}
-		b, _ := io.ReadAll(io.LimitReader(in, 1<<20))
+		b, _ := io.ReadAll(io.LimitReader(in, maxPayload))
 		if json.Unmarshal(b, &p) == nil && p.CWD != "" {
 			return p.CWD
 		}

@@ -66,7 +66,7 @@ func (l *lexer) element() bool {
 	was := *l
 	l.put(other, "", l.i+1, false)
 	depth := l.tag()
-	for depth > 0 && l.i < len(l.src) {
+	for depth > 0 && l.i < len(l.src) && l.deep == 0 {
 		switch l.src[l.i] {
 		case '<':
 			l.to(l.i + 1)
@@ -76,6 +76,9 @@ func (l *lexer) element() bool {
 		default:
 			l.to(l.i + 1)
 		}
+	}
+	if l.deep > 0 {
+		return true // the file is refused, and nothing after this place is read
 	}
 	if depth > 0 {
 		*l = was
@@ -104,7 +107,7 @@ func (l *lexer) tag() int {
 		adds = -1
 		l.to(l.i + 1)
 	}
-	for l.i < len(l.src) {
+	for l.i < len(l.src) && l.deep == 0 {
 		switch c := l.src[l.i]; {
 		case c == '>':
 			l.to(l.i + 1)
@@ -129,6 +132,10 @@ func (l *lexer) tag() int {
 
 // braced reads the braces at this place and the code in them.
 func (l *lexer) braced() {
+	if !l.enter(l.line) {
+		return
+	}
+	defer l.unnest()
 	k := len(l.t)
 	l.put(punct, "{", l.i+1, false)
 	for depth := 0; ; {
@@ -140,7 +147,7 @@ func (l *lexer) braced() {
 				depth--
 			}
 		}
-		if depth <= 0 || l.i >= len(l.src) {
+		if depth <= 0 || l.i >= len(l.src) || l.deep > 0 {
 			return
 		}
 		l.step()

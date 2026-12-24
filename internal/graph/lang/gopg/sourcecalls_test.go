@@ -131,6 +131,7 @@ func TestSource_CallsEndAtTheirDeclaration(t *testing.T) {
 		{"a function a field holds", "func F(e *Engine) { e.fn() }", ""},
 		{"a builtin and a conversion", "func F(x any) { _ = Hook(x); _ = len(\"\") }", ""},
 		{"a value of no known type", "func F(x any) { x.Fire() }", ""},
+		{"a constant past the values it repeats", "const (\n\tone = 1\n\ttwo, three\n)\n\nfunc F() { two.id(); three.id() }", ""},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			nodes, edges, err := inProcess(t, plant(t, callTree(row.body)))

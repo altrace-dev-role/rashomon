@@ -14,6 +14,10 @@ func readCpp(r *reader) error {
 // blockCpp reads the declarations from i to end; class is the name of the
 // class they are of, "" outside one.
 func (r *reader) blockCpp(i, end int, scope, class string) {
+	if !r.nest(i) {
+		return
+	}
+	defer r.unnest()
 	for i < end {
 		i = max(i+1, r.declarationCpp(i, end, scope, class))
 	}

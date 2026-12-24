@@ -114,10 +114,25 @@ type hunk struct{ removed, added string }
 // the first header. A line of a hunk opens with one of "+-\ ", so no content is
 // taken for a header.
 func patches(text string) (out []patch, ok bool) {
+	// The two sides of the hunk being read, kept at its end: a string grown by
+	// += is copied for every line, so one staged file of a few megabytes would
+	// hold the commit for minutes.
 	inHunk := false
+	var removed, added strings.Builder
+	end := func() {
+		if !inHunk {
+			return
+		}
+		p := &out[len(out)-1]
+		p.hunks = append(p.hunks, hunk{removed: removed.String(), added: added.String()})
+		removed.Reset()
+		added.Reset()
+		inHunk = false
+	}
 	for l := range strings.Lines(text) {
 		if strings.HasPrefix(l, "diff --git ") {
-			out, inHunk = append(out, patch{}), false
+			end()
+			out = append(out, patch{})
 			continue
 		}
 		if len(out) == 0 {
@@ -126,14 +141,16 @@ func patches(text string) (out []patch, ok bool) {
 		p := &out[len(out)-1]
 		switch {
 		case strings.HasPrefix(l, "@@ "):
-			p.hunks, inHunk = append(p.hunks, hunk{}), true
+			end()
+			inHunk = true
 		case !inHunk:
 			p.binary = p.binary || strings.HasPrefix(l, "Binary files ")
 		case l[0] == '+':
-			p.hunks[len(p.hunks)-1].added += l[1:]
+			added.WriteString(l[1:])
 		case l[0] == '-':
-			p.hunks[len(p.hunks)-1].removed += l[1:]
+			removed.WriteString(l[1:])
 		}
 	}
+	end()
 	return out, true
 }
