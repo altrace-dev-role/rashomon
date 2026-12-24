@@ -203,15 +203,18 @@ func declaredLine(t *testing.T, at time.Time) []byte {
 // TestSG2_OnlyADeclarationCounts: another kind of record that holds the same
 // keys is not a call the agent declared.
 func TestSG2_OnlyADeclarationCounts(t *testing.T) {
-	root, now := t.TempDir(), time.Now()
+	now := time.Now()
 	line := string(declaredLine(t, now))
-	other := strings.Replace(line, `"type":"declaration"`, `"type":"execution"`, 1)
-	if other == line {
-		t.Fatalf("premise: the writer's line names no declaration: %s", line)
-	}
-	rawRecords(t, root, other)
-	if got := RecentDeclarationSignal(root, "pause", now); got != "" {
-		t.Errorf("an execution: signal %q", got)
+	for _, kind := range []string{"execution", "terminal"} {
+		root := t.TempDir()
+		other := strings.Replace(line, `"type":"declaration"`, `"type":"`+kind+`"`, 1)
+		if other == line {
+			t.Fatalf("premise: the writer's line names no declaration: %s", line)
+		}
+		rawRecords(t, root, other)
+		if got := RecentDeclarationSignal(root, "pause", now); got != "" {
+			t.Errorf("a %s record: signal %q", kind, got)
+		}
 	}
 }
 

@@ -558,6 +558,14 @@
         {
           "file": "test/acceptance/srs1_spec_edit_test.go",
           "symbol": "TestSRS1m_AProtectPathViolationIsNamedAtStop"
+        },
+        {
+          "file": "internal/verify/rules_code.go",
+          "symbol": "codeWrites"
+        },
+        {
+          "file": "internal/verify/rules_order.go",
+          "symbol": "codeOver"
         }
       ],
       "id": "PF-PG8",
@@ -793,10 +801,26 @@
         {
           "file": "cmd/rashomon/report_gad_test.go",
           "symbol": "TestREPORTGAD_AContradictionIsReadWithWhatTheAgentHadBeenTold"
+        },
+        {
+          "file": "internal/gad/join/claims.go",
+          "symbol": "Claims"
+        },
+        {
+          "file": "internal/gad/join/claims.go",
+          "symbol": "ClaimRow"
+        },
+        {
+          "file": "internal/verify/claims.go",
+          "symbol": "MatchQuote"
+        },
+        {
+          "file": "internal/report/gad.go",
+          "symbol": "NextCommand"
         }
       ],
       "id": "PF-PG11",
-      "implementation": "report opens each session with the final message read live from the transcript beside the record and the recap points at it. After the autosteer block the full text carries a knew, told, seen section (gad.Judge over the rules, gates and conflicts read at the session's last Stop, the steer lines the session was given, and the project's rules, rows and lessons as they stand): contradictions first, each with what the project knew, what the agent was told, what was seen and one next step in words, and the overview says how many were broken. report still reads no checkpoint claim verdict and never matches the quote to its HMAC.",
+      "implementation": "report opens each session with the final message read live from the transcript beside the record and the recap points at it. After the autosteer block the full text carries a knew, told, seen section (gad.Judge over the rules, gates, conflicts and checkpoint claim verdicts joined via join.Graph.Claims, the steer lines the session was given, and the project's rules, rows and lessons as they stand): contradictions first, each with what the project knew, what the agent was told, what was seen and one runnable next command via report.NextCommand, with the live quote matched to its QuoteHMAC via verify.MatchQuote (capped at 400 bytes).",
       "integration": [
         {
           "event": "verb",
@@ -811,14 +835,10 @@
           "handler": "cmd/rashomon/recap_stop.go"
         }
       ],
-      "missing": [
-        "report reading the checkpoint's claim verdicts: a done claim against the record (PF-PG4) is not a row of the knew, told, seen section",
-        "the live quote matched to its QuoteHMAC (VER-66, VER-67)",
-        "one next command per contradiction: the section's next step is a sentence, not a command to type"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Contradiction-first report"
     },
     {
@@ -1835,6 +1855,14 @@
         {
           "file": "cmd/rashomon/learn_mine_test.go",
           "symbol": "TestLearnMine_RefusedInAnAgentSessionAndKeepsNothing"
+        },
+        {
+          "file": "internal/selfguard/selfguard.go",
+          "symbol": "RecentDeclarationSignal"
+        },
+        {
+          "file": "cmd/rashomon/recent_agent.go",
+          "symbol": "refuseRecent"
         }
       ],
       "id": "PF-HD3",
@@ -2528,5 +2556,5 @@
       "title": "Seed from existing sessions"
     }
   ],
-  "tree": "560ed34b1cab5774acb0b2eae2a14b5a7aa63bc5"
+  "tree": "f9536bb81e7bbcf073247dabfde94e1592de3035"
 }

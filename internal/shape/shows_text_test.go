@@ -60,7 +60,7 @@ func TestFR31_ALineThatMayRunSomething(t *testing.T) {
 		"find . -name go.mod -execdir go test ./... ';'", "find . -exec go test ';'", "find . -okdir go test ';'", "rg --pre ./run x", "sort --compress-program=./run x",
 		"sed '1e go test ./...' x", "sed 's/x/go test/e' x", "sed -n '/a/e go test' x", "sed -f run.sed x", "sed -i s/a/b/ x", "sed 'w out' x", "sed", "sed 's/a' x", "sed '/a' x",
 		"awk 'BEGIN {system(\"go test\")}'", "awk 'BEGIN {\"go test\" | getline}'", "awk '{\"go test\" |& getline x}'", "awk '{print | \"sh\"}' x", "awk -f run.awk x", "awk '@load \"x\"'", "gawk --file run.awk x",
-		"git commit -m x", "git push", "git -c core.pager=./run log", "git config alias.x '!go test'", "git stash pop", "git worktree add x", "git stash", "git bisect run go test ./...", "git grep -O./run x", "git x", "git",
+		"git commit -m x", "git push", "git -c core.pager=./run log", "git -ccore.pager=./run log", "git config alias.x '!go test'", "git stash pop", "git worktree add x", "git stash", "git bisect run go test ./...", "git grep -O./run x", "git x", "git",
 		"gh codespace ssh", "gh my-extension", "docker exec app go test", "kubectl exec pod -- go test", "kubectl",
 		// One of two bodies expands, and a here-string's substitution runs.
 		"cat <<'A' <<B\n$x\nA\n$(go test ./...)\nB", "cat <<< \"$(go test ./...)\"", "cat <<'E'\nx\nE\ngo test ./...", "bash <<'E'\ngo test ./...\nE",

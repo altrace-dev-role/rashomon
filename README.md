@@ -2,7 +2,7 @@
 
 # rashomon
 
-**Know what your coding agent actually did, and brief it before it starts.**
+**Know what your coding agent actually did, and brief it before it edits.**
 
 [![GitHub stars](https://img.shields.io/github/stars/altrace-dev-role/rashomon?style=flat-square&logo=github)](https://github.com/altrace-dev-role/rashomon/stargazers)
 [![Forks](https://img.shields.io/github/forks/altrace-dev-role/rashomon?style=flat-square)](https://github.com/altrace-dev-role/rashomon/forks)
@@ -11,52 +11,36 @@
 [![Last commit](https://img.shields.io/github/last-commit/altrace-dev-role/rashomon?style=flat-square)](https://github.com/altrace-dev-role/rashomon/commits/main)
 [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/7FCX5wb2tG)
 
-[Get Started](#get-started) · [Read with no setup](#read-a-repository-with-no-setup) · [AutoSteer](docs/REFERENCE.md#autosteer) · [Index your repository](docs/REFERENCE.md#index-your-repository) · [Other agents](#other-agents) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-dev-role/rashomon/issues)
+[Get Started](#get-started) · [Zero-setup X-ray & graph](#read-a-repository-with-no-setup) · [AutoSteer](docs/REFERENCE.md#autosteer) · [Index your repository](docs/REFERENCE.md#index-your-repository) · [Other agents](#other-agents) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-dev-role/rashomon/issues)
 
 </div>
 
 **Your coding agent says done. rashomon checks.**
 
-An agent can say it is done before a test has run, and you find out in review or
-in CI. rashomon records what the agent ran and tells you, in one line when it
-stops, whether a test or build passed after its last edit.
+Coding agents finish edits and claim tests pass when a check never ran, failed behind a pipe, or missed a caller across the repository. rashomon records what the agent actually executed, verifies claims against its own ground truth (including content-free `forbid_code` checks on file edits), and briefs the agent with production-first dependency context before it starts.
 
-It never blocks the agent. The record is a folder on your machine, and
-rashomon makes no network connection.
+It never blocks the agent. The record stays on your machine, and rashomon makes zero network connections.
 
 ## Get started
 
-Needs Claude Code 2.1.280 or later, on macOS or Linux. Installing needs no
-Go. In a terminal, not inside a Claude Code session:
+Needs Claude Code 2.1.280 or later, on macOS or Linux. Installing needs no Go. In a terminal, not inside a Claude Code session:
 
     curl -fsSL https://raw.githubusercontent.com/altrace-dev-role/rashomon/main/install.sh | sh
     ~/.local/bin/rashomon demo
     ~/.local/bin/rashomon watch
 
-The install script puts `rashomon` in `~/.local/bin`. `demo` plays a short
-example we wrote, in which the agent says all its tests pass after its last test
-run had failed, and shows what rashomon says; it uses no tokens. `watch` shows
-what installing does and asks `Install? [y/N]`; answer `y`. Recording works
-before your `PATH` is set up.
+The install script puts `rashomon` in `~/.local/bin`. `demo` replays a short example where the agent claims all tests pass after its last run failed, and shows what rashomon prints — zero tokens, nothing installed. `watch` shows what installing does and asks `Install? [y/N]`; answer `y`. Recording works before your `PATH` is set up.
 
-To type `rashomon` on its own, put `~/.local/bin` on your `PATH`; skip this if
-`rashomon version` already prints `1.2.1-AutoSteer`. In zsh:
+To type `rashomon` on its own, put `~/.local/bin` on your `PATH`; skip this if `rashomon version` already prints `1.2.1-AutoSteer`. In zsh:
 
     export PATH="$HOME/.local/bin:$PATH"
     echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 
-The first line is for this terminal, the second keeps it for the next ones. In
-bash, append the same export line to `~/.bash_profile` on macOS or to `~/.bashrc`
-on Linux; in fish, run `fish_add_path "$HOME/.local/bin"`.
+The first line is for this terminal, the second keeps it for the next ones. In bash, append the same export line to `~/.bash_profile` on macOS or to `~/.bashrc` on Linux; in fish, run `fish_add_path "$HOME/.local/bin"`.
 
-Then run `claude` in a repository that has a test, and look for a line that
-starts `※ rashomon:` when the agent stops. [What you'll see](#what-youll-see)
-shows each one, and [Try it](docs/REFERENCE.md#try-it) gives a scratch project
-to start with. `rashomon report` shows the record, and `rashomon detach` turns
-recording off.
+Then run `claude` in a repository that has a test, and look for a line that starts `※ rashomon:` when the agent stops. [What you'll see](#what-youll-see) shows each one, and [Try it](docs/REFERENCE.md#try-it) gives a scratch project to start with. `rashomon report` shows the record, and `rashomon detach` turns recording off.
 
-This installs the latest release, v1.2.1-AutoSteer: `rashomon version` prints
-`1.2.1-AutoSteer`.
+This installs the latest release, v1.2.1-AutoSteer: `rashomon version` prints `1.2.1-AutoSteer`.
 
 Or install it as a Claude Code plugin, in a terminal:
 
@@ -64,12 +48,7 @@ Or install it as a Claude Code plugin, in a terminal:
     claude plugin install rashomon@rashomon
     claude plugin enable rashomon@rashomon
 
-Then use `claude` as usual. Enabling the plugin is your yes to what it
-records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores)
-first; the plugin stores that yes at its first session. `claude plugin list`
-shows `Version: 1.2.1-AutoSteer`. The plugin puts no `rashomon` on your `PATH`;
-inside Claude Code it gives you five slash commands, which stand in for the
-terminal commands above:
+Then use `claude` as usual. Enabling the plugin is your yes to what it records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores) first; the plugin stores that yes at its first session. `claude plugin list` shows `Version: 1.2.1-AutoSteer`. The plugin puts no `rashomon` on your `PATH`; inside Claude Code it gives you five slash commands, which stand in for the terminal commands above:
 
 - `/rashomon:watch` starts recording.
 - `/rashomon:report` renders the report, as `rashomon report` does.
@@ -77,22 +56,13 @@ terminal commands above:
 - `/rashomon:stop` stops recording and keeps what was recorded.
 - `/rashomon:forget` erases recorded activity: a host, or a time window.
 
-The rest of the [Commands](#commands) table is terminal commands, and the
-plugin does not put them on your `PATH`. Use one route: `watch` refuses beside
-an enabled plugin.
+The rest of the [Commands](#commands) table is terminal commands, and the plugin does not put them on your `PATH`. Use one route: `watch` refuses beside an enabled plugin.
 
 ## What you'll see
 
-On a first run, rashomon records what the agent does and tells you. It also
-gives the agent short notes, and shows you each one as `※ rashomon told the
-agent:`. The first comes before the agent starts, when your request names a
-file and rashomon can tell how your tests run: the file names, and the test it
-will check when the agent stops. These lines are what
-rashomon prints for example events we wrote in Claude Code's format, with
-`<dir>` for the project's directory and `<id>` for the session id.
+On a first run, rashomon records what the agent does and tells you. It also gives the agent short notes, and shows you each one as `※ rashomon told the agent:`. The first comes before the agent starts, when your request names a file and rashomon can tell how your tests run: the file names, and the test it will check when the agent stops. These lines are what rashomon prints for example events we wrote in Claude Code's format, with `<dir>` for the project's directory and `<id>` for the session id.
 
-When the agent stops after editing files or running a test or build, you see one
-of three lines. When it says it is done and no test ran after its last edit:
+When the agent stops after editing files or running a test or build, you see one of three lines. When it says it is done and no test ran after its last edit:
 
     ※ rashomon: done was claimed; the record shows 1 file edited, go test not run after the last edit.
                 go test (inferred) is owed in '<dir>':
@@ -113,67 +83,58 @@ When the last test failed:
                 AutoSteer: 1 preflight given with your prompt.
                 → rashomon report --session <id>
 
-`(inferred)` means rashomon took the test command from your project's files
-(here `go.mod`) because you had not named one. The `AutoSteer` line counts what
-rashomon has given the agent in the session so far. The arrow names the report;
-on the plugin route it reads `→ /rashomon:report`.
+`(inferred)` means rashomon took the test command from your project's files (here `go.mod`) because you had not named one. The `AutoSteer` line counts what rashomon has given the agent in the session so far. The arrow names the report; on the plugin route it reads `→ /rashomon:report`.
 
 ![Claude says all tests pass; rashomon's end-of-turn line reports a recorded failure, and an excerpt of the report shows it](docs/images/rashomon-example.png)
 
 ## Read a repository with no setup
 
-Three commands read a repository as it stands, with no `watch`, no consent on
-file and no store:
+Three commands inspect any repository immediately — no `watch`, no consent file, and no store:
 
     rashomon xray
     rashomon graph view
     rashomon graph impact NAME
 
-`xray` reads the sessions your coding agents (Claude Code, Codex, Cursor and
-Antigravity) left on this machine for the repository in the working directory,
-and its code, and writes `rashomon-xray.html`: what was known, what the agent
-was told and did not follow, and what it was never told, with
-`rashomon-graph.html` beside it. `graph view` writes `rashomon-graph.html`
-alone, and `graph impact` prints who depends on one symbol, contract or table
-in up to 3 steps, keeping proven uses apart from possible ones. Each writes a
-file or prints to the terminal and opens nothing.
+- **`rashomon xray`** reads the local sessions your coding agents (Claude Code, Codex, Cursor, and Antigravity) left for the current repository alongside its code, and writes an interactive, self-contained **`rashomon-xray.html`** (filter controls, sticky pills, copy-ready CLI commands) showing what was known, what the agent was told and missed, and what it was never told — plus `rashomon-graph.html` beside it.
+- **`rashomon graph view`** writes **`rashomon-graph.html`** with zoom/pan/reset, node search, and 1x/2x/4x timeline replay (`Space` and arrow keys).
+- **`rashomon graph impact NAME`** traces direct and 3-hop dependents of a symbol, contract, or table, separating proven uses from possible ones and naming unread files instead of ever guessing `0`.
 
-To brief the agent from your repository's dependency graph on each request and
-check edits against it, run `rashomon graph index` once (`pgraph sync .` first
-in a Go repository). The index reads Go, Python, and the declarations, imports
-and string literals (routes, requests, events and tables) of TypeScript and
-JavaScript, Rust, Java, PHP, Ruby, and C and C++, plus calls from an
-`index.scip` file when a compiler's indexer wrote one, and cross-repository
-tables, events and routes declared in `.rashomon/workspace.json`; see
-[Index your repository](docs/REFERENCE.md#index-your-repository).
+To brief agents from your repository's dependency graph on every request (with production-first ranking that prioritizes runtime code over test fixtures and docs) and check edits against it, run `rashomon graph index` once (`pgraph sync .` first in a Go repository).
+
+**Polyglot indexing & real OSS speed (measured locally):**
+
+| Repository | Language | Index time | Extracted call & route edges |
+| --- | --- | --- | --- |
+| `spf13/cobra` (`7e34714`) | Go (`pgraph`) | `24ms` | `557` proven calls, `3` algorithmic `may_call` |
+| `serde-rs/json` (`fb0e084`) | Rust | `59ms` | `864` algorithmic calls (`from_str`: 6 direct, 7 in 3 steps) |
+| `pallets/click` (`656c391`) | Python | `155ms` | `1,915` algorithmic calls (incl. closures & `-> Class` annotations) |
+| `honojs/hono` (`602ee77`) | TypeScript | `213ms` | `1,367` algorithmic calls, `54` consumes, `526` exposes (`4` prod / `522` test/bench) |
+
+Java, PHP, Ruby, and C/C++ get structural declarations, imports, routes, events, and tables out of the box (reporting `unknown` for calls unless an `index.scip` file supplies them; any file covered by `index.scip` is deduplicated automatically). Add `.rashomon/workspace.json` to join shared tables, events, and HTTP routes across repositories. See [Index your repository](docs/REFERENCE.md#index-your-repository).
 
 ## Other agents
 
-`rashomon watch` installs into Claude Code and records its sessions. Three
-commands reach other coding agents:
+`rashomon watch` installs into Claude Code and records its sessions. Four commands extend AutoSteer across the rest of your stack:
 
-- `rashomon watch --agent all` answers the hooks of Codex, Cursor and
-  Antigravity (`gemini`) with the project brief, what the index holds for a
-  prompt and the rules an edit met, without recording their sessions.
-- `rashomon mcp` serves the project brief, dependency impact, plan rule checks
-  and the audit card as a read-only Model Context Protocol server over stdin
-  and stdout, opening no socket.
-- `rashomon wrap --print-shell` prints a shell wrapper (and
-  `rashomon wrap pre-commit` judges a staged change) for a command or agent
-  with no hooks.
+- **`rashomon watch --agent all`** answers the hooks of Codex, Cursor, and Antigravity (`gemini`) with the project brief, graph context for each prompt, and the rules an edit met — without recording their sessions.
+- **`rashomon learn mine --agent all`** mines repeated mistakes and corrections from local sessions across Claude Code, Codex, Cursor, and Antigravity (0 tokens; proposed lessons require terminal approval).
+- **`rashomon mcp`** serves the project brief, dependency impact, plan conflict checks, and audit card as a read-only local Model Context Protocol server over stdin/stdout (no sockets).
+- **`rashomon wrap --print-shell`** prints a shell wrapper (and `rashomon wrap pre-commit` judges a staged change) for any agent or CLI with no hooks.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `rashomon demo` | Play a short example where rashomon catches a false claim; no tokens, nothing installed |
-| `rashomon xray` | Read the sessions your coding agents left for this repository and its code, and write `rashomon-xray.html` and `rashomon-graph.html`; no setup |
+| `rashomon xray` | Read local agent sessions (Claude Code, Codex, Cursor, Antigravity) and code into interactive `rashomon-xray.html` and `rashomon-graph.html`; no setup |
+| `rashomon diagnose` | Summarize repeated failures and missed gates into JSON or draft packs (`--out-pack`) for review; 0 tokens |
 | `rashomon audit` | Count what you corrected your agent for in your last 14 days of sessions; no tokens, nothing sent or stored |
-| `rashomon watch` | Show what installing does, and install it once you answer `y` (`--agent all` answers Codex, Cursor and Antigravity hooks) |
-| `rashomon graph index` / `rashomon graph view` | Index this repository's dependency graph, or write `rashomon-graph.html` with no setup |
-| `rashomon mcp` | Serve the project brief, impact, plan checks and audit card over stdin and stdout as a local MCP server |
+| `rashomon watch` | Show what installing does, and install it once you answer `y` (`--agent all` answers Codex, Cursor, and Antigravity hooks) |
+| `rashomon graph index` / `rashomon graph view` / `rashomon graph impact` | Index the polyglot dependency graph, write interactive `rashomon-graph.html`, or trace 3-hop impact |
+| `rashomon learn mine` | Mine repeated mistakes from local sessions (`--agent all\|claude-code\|codex\|cursor\|gemini`); 0 tokens, proposed until approved |
+| `rashomon mcp` | Serve the project brief, impact, plan checks, and audit card over stdin/stdout as a local MCP server |
 | `rashomon wrap` | Print a shell wrapper (`--print-shell`) or judge a staged change (`pre-commit`) for an agent with no hooks |
-| `rashomon report` | Show what the latest session in this project did, and whether a test passed after the last edit |
+| `rashomon report` | Show what the latest session did, `knew, told, seen` contradictions, and whether a test passed after the last edit |
 | `rashomon status` | Say what is installed and what has been recorded |
 | `rashomon steer off` / `rashomon steer on` | Turn the notes rashomon gives your agent off or on; recording goes on either way |
 | `rashomon detach` | Turn recording off by removing what `watch` installed; the record stays |
@@ -181,8 +142,7 @@ commands reach other coding agents:
 | `rashomon purge` | Do what `detach` does, and delete the record too |
 | `rashomon version` | Print the version |
 
-The [full table](docs/REFERENCE.md#commands) has every command and flag, and
-`rashomon --help` lists them in the terminal.
+The [full table](docs/REFERENCE.md#commands) has every command and flag, and `rashomon --help` lists them in the terminal.
 
 ## More
 
@@ -195,17 +155,11 @@ The [reference](docs/REFERENCE.md) holds the rest.
 
 ## Status
 
-Early beta. The latest release is v1.2.1-AutoSteer, and `main` may be ahead of it. Release
-binaries are not signed, and there is no Homebrew formula. **Windows is not
-usable yet**: the release publishes Windows binaries, but `watch` quotes the
-installed command for a POSIX shell.
+Early beta. The latest release is v1.2.1-AutoSteer, and `main` may be ahead of it. Release binaries are not signed, and there is no Homebrew formula. **Windows is not usable yet**: the release publishes Windows binaries, but `watch` quotes the installed command for a POSIX shell.
 
 ## Contributing
 
-Issues and pull requests are welcome; `main` changes only through a pull
-request with CI green. Report security issues through
-[private vulnerability reporting](https://github.com/altrace-dev-role/rashomon/security/advisories/new),
-not a public issue; see [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome; `main` changes only through a pull request with CI green. Report security issues through [private vulnerability reporting](https://github.com/altrace-dev-role/rashomon/security/advisories/new), not a public issue; see [SECURITY.md](SECURITY.md).
 
 ## License
 

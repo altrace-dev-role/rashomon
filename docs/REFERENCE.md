@@ -163,9 +163,9 @@ it does, verify the result, update what is known.
   `rashomon learn mine` proposes lessons when you run it, and you approve each
   one.
 - Keeping a long session's thread across a compaction or a restart.
-- Calls in more languages, and Windows. The index reads the languages listed
-  under [Index your repository](#index-your-repository), and reads who calls
-  what in Go and Python alone; macOS and Linux today.
+- Calls in Java, PHP, Ruby, and C/C++, and Windows. The index reads Go,
+  Python, TypeScript/JavaScript, and Rust calls natively (plus `index.scip`
+  when present); macOS and Linux today.
 
 ## Index your repository
 
@@ -214,13 +214,16 @@ The Python reader is a first version; the release notes list what it does not
 read yet.
 
 TypeScript and JavaScript, Rust, Java, PHP, Ruby, and C and C++ are indexed by
-`rashomon graph index` alone as well, by a structural reader: what each file
-declares, what it imports, and the routes, requests, events and tables its
-strings name. That reader follows no call. For a symbol in one of these
-languages, an answer about who calls it says the callers are not known and
-names the files that were not read for calls; it never says "none". An
-`index.scip` file that a compiler's own indexer wrote, in a unit's directory or
-at the repository root, supplies those calls; rashomon runs no indexer. An edit
+`rashomon graph index` alone as well. TypeScript/JavaScript and Rust extract
+bounded lexical and import-resolved algorithmic call edges natively, and an
+`index.scip` file written by a compiler's own indexer (in a unit's directory or
+at the repository root) supplies compiler-grade calls and supersedes native
+call edges for any file it covers. Java, PHP, Ruby, and C and C++ use a
+structural reader: what each file declares, what it imports, and the routes,
+requests, events and tables its strings name, without following calls; for a
+symbol in one of those languages without `index.scip`, an answer about who calls
+it says the callers are not known and names the files that were not read for
+calls; it never says "none". rashomon runs no indexer. An edit
 in one of these languages reaches the graph at the next
 `rashomon graph index`, not during the session. The first edit in a session of
 a file no reader here reads tells you so, once for each kind of file.
@@ -583,6 +586,7 @@ under the call if the command named it.
 | `rashomon brief [DIR]` | Print the brief a session starting in DIR (the working directory by default) is shown: instruction files, manifests, the test command, the spec, the task and the Go package directories, each line naming the file it came from; writes nothing |
 | `rashomon mcp [--dir DIR]` | Serve `autosteer_brief`, `autosteer_impact`, `autosteer_check_conflicts` and `autosteer_audit` over stdin and stdout as a local Model Context Protocol server with no network sockets, for a client that starts it: the project brief, who calls or imports a file or symbol, the rules a plan meets, and the audit card. DIR is the project (default `CLAUDE_PROJECT_DIR`, then the working directory). Each answer leaves one line in the steer log, with its size and no word of it |
 | `rashomon xray [--root DIR] [--out FILE] [--explorer FILE] [--graph-root DIR] [--transcripts DIR]... [--sample]` | Read the sessions your coding agents (Claude Code, Codex, Cursor, Antigravity) left on this machine for the repository at DIR (the working directory by default) and its code, and write one page: what was known, what the agent was told and did not follow, and what it was never told. Needs no setup and opens nothing: it prints the file to open (`rashomon-xray.html` by default, and `rashomon-graph.html` beside it; `--explorer ""` writes no second page) |
+| `rashomon diagnose [--days N] [--project DIR] [--json] [--redact] [--out-pack DIR]` | Summarize repeated failures, missed gates, and draft rules or gates from this project's sessions (`--json` for structured output, `--redact` to scrub text, `--out-pack` to write candidate files; refused from an agent session when writing a pack); 0 tokens, no network |
 | `rashomon wrap --print-shell` | Print a shell script that runs a command, such as an agent with no hooks, between two readings of the project, and says which of your rules and gates its change broke. The script starts the command and your gates; rashomon starts nothing |
 | `rashomon wrap begin` / `rashomon wrap settle --dir D --exit N` / `rashomon wrap end --dir D` | The three steps that script takes: read the project and print the folder D the run is kept in; read it again and write the gates to run; print what was seen and remove D |
 | `rashomon wrap pre-commit [--hook FILE [--enforce \| --remove]]` | Judge a staged change, git's own account of it on stdin, and exit 1 only where it breaks a rule; `--hook FILE` adds that check to the git hook in FILE, before what is there, or with `--remove` takes it out again. It only prints unless `--enforce`, which stops a commit that breaks a rule |
