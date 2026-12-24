@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
 // everyForm is the report in every form that leaves the package: the --json,
@@ -107,6 +109,111 @@ func TestMask_AnErrorThatRepeatsATypedWordShowsNoneOfIt(t *testing.T) {
 			if strings.Contains(text, secret) {
 				t.Errorf("%s holds %q:\n%s", form, secret, text)
 			}
+		}
+	}
+}
+
+// TestMask_ARefusedCommandsTypedWordIsInNoRuleOrID (RT6-4 C1, H4): a command
+// refused twice shares every word it has, so the rule drafted from it, and the
+// id made of the rule's words, held a password typed into it. The draft ends
+// before the first word the allow list hides and before the word after a flag
+// a secret or a login follows, and where only the program is left there is no
+// draft. Break: leave common as it is in argvs (drop the printable cut), and
+// the first row drafts `mysql --password=hunter2pass db` under an id that
+// spells the password, in the --json, the text and both files of the pack.
+func TestMask_ARefusedCommandsTypedWordIsInNoRuleOrID(t *testing.T) {
+	for _, tc := range []struct{ cmd, word, argv string }{
+		{"mysql --password=hunter2pass db", "hunter2pass", ""},
+		{"mysql -phunter2pass db", "hunter2pass", ""},
+		{"mysql -p hunter2pass db", "hunter2pass", "mysql -p"},
+		// No clean session ran the program, so the wide form stops none and stands.
+		{"deploy push --token tr0ub4dor9x shop", "tr0ub4dor9x", "deploy push"},
+		{"deploy push -u correcthorse shop", "correcthorse", "deploy push"},
+	} {
+		w := newWorld(t)
+		w.session(refused(tc.cmd))
+		w.session(refused(tc.cmd))
+		rep := w.report()
+		c := only(t, rep)
+		if c.Bucket != BoundaryPolicy {
+			t.Fatalf("%s: premise: bucket %s, want a boundary", tc.cmd, c.Bucket)
+		}
+		got := ""
+		if c.Rule != nil && c.Rule.Command != nil {
+			got = join(c.Rule.Command.Argv)
+		}
+		if got != tc.argv {
+			t.Errorf("%s: the rule forbids %q, want %q", tc.cmd, got, tc.argv)
+		}
+		if c.Rule != nil && (strings.Contains(c.Rule.ID, tc.word) || strings.Contains(c.Rule.ID, "<")) {
+			t.Errorf("%s: the rule's id %q is made of a word that may not print", tc.cmd, c.Rule.ID)
+		}
+		if tc.argv == "" && !strings.Contains(c.Action, "name no one command or path") {
+			t.Errorf("%s: with no draft the action is %q", tc.cmd, c.Action)
+		}
+		for form, text := range everyForm(t, rep) {
+			if strings.Contains(text, tc.word) {
+				t.Errorf("%s: %s holds the typed word %q:\n%s", tc.cmd, form, tc.word, text)
+			}
+		}
+	}
+}
+
+// TestRuleID_IsOfTheRulesWordsAndPassesTheSecretScreen: a drafted rule's id is
+// made of the words the rule holds, and reads as no secret to the screen every
+// string of a report passes. Joined to the cluster's hex digits by a dash, a
+// short id (no-4982e45a4adb-deploy-push) measured as random and was replaced
+// whole, and then the pack's spec did not parse. Break: join with a dash in
+// ruleID, and the first row is refused by the screen.
+func TestRuleID_IsOfTheRulesWordsAndPassesTheSecretScreen(t *testing.T) {
+	const cluster = "4982e45a4adb"
+	for words, want := range map[string]string{
+		"deploy push":                        "no-4982e45a4adb.deploy-push",
+		"git push --force":                   "no-4982e45a4adb.git-push-force",
+		"mysql -p":                           "no-4982e45a4adb.mysql-p",
+		"deploy push /srv/acme/other":        "no-4982e45a4adb.deploy-push",
+		"/srv/acme":                          "no-4982e45a4adb",
+		"terraform destroy -auto-approve x1": "no-4982e45a4adb.terraform-destroy-auto-approve-x", // cut at an id's 48 bytes
+	} {
+		id := ruleID(cluster, strings.Fields(words))
+		if id != want {
+			t.Errorf("ruleID(%q) = %q, want %q", words, id, want)
+		}
+		if got := (scrubber{}).text(id); got != id || !spec.ValidID(id) {
+			t.Errorf("ruleID(%q) = %q: the screen makes it %q, valid %v", words, id, got, spec.ValidID(id))
+		}
+	}
+	// A word the screen refuses costs the id that word, and never the draft.
+	id := ruleID(cluster, []string{"deploy", "AKIAIOSFODNN7EXAMPLE"})
+	if id != "no-4982e45a4adb.deploy" || (scrubber{}).text(id) != id {
+		t.Errorf("an id with a key in its words: %q", id)
+	}
+}
+
+// TestPrintable_EndsBeforeTheFirstWordThatMayNotPrint is the cut by itself:
+// which words of a refused command a rule may hold. The program stays whatever
+// it is called, and a path from a root stays unless a secret's flag stands
+// before it.
+func TestPrintable_EndsBeforeTheFirstWordThatMayNotPrint(t *testing.T) {
+	for in, want := range map[string]string{
+		"git push --force origin main":        "git push --force",
+		"mysql --password=hunter2pass db":     "mysql",
+		"mysql -phunter2pass":                 "mysql",
+		"mysql -p server":                     "mysql -p",
+		"mysql --user admin --password s3cr3": "mysql --user",
+		"curl -u alice:hunter2pass":           "curl -u",
+		"deploy push --token release.txt":     "deploy push --token",
+		"deploy push --api-key /srv/acme/key": "deploy push --api-key",
+		"deploy push /srv/acme/other":         "deploy push /srv/acme/other",
+		"deploy push ~/acme ../other ./here":  "deploy push ~/acme ../other ./here",
+		"deploy push alice:pw@/srv/acme":      "deploy push",
+		"deploy push /srv/alice:hunter2pass":  "deploy push",
+		"flyctl deploy":                       "flyctl deploy",
+		"flyctl":                              "flyctl",
+		"terraform destroy -auto-approve":     "terraform destroy -auto-approve",
+	} {
+		if got := join(printable(strings.Fields(in))); got != want {
+			t.Errorf("printable(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

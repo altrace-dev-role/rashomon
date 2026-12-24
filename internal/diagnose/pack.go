@@ -121,7 +121,7 @@ func matched(r *spec.Rule) []string {
 // would match nothing, and one that holds nothing is worse than none.
 func gone(words []string) bool {
 	return slices.ContainsFunc(words, func(w string) bool {
-		return strings.Contains(w, gonePath) || strings.Contains(w, goneEmail) || strings.Contains(w, secretshape.Redacted)
+		return strings.Contains(w, gonePath) || strings.Contains(w, goneEmail) || strings.Contains(w, goneLink) || strings.Contains(w, secretshape.Redacted)
 	})
 }
 

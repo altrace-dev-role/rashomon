@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
@@ -123,7 +125,7 @@ func (c *Cluster) boundary(ss []*session, reason string) {
 func (c *Cluster) rules() []*spec.Rule {
 	in := c.members[0]
 	made := func(kind string, words []string) *spec.Rule {
-		return &spec.Rule{ID: slug("no-"+c.ID, words), Kind: kind,
+		return &spec.Rule{ID: ruleID(c.ID, words), Kind: kind,
 			Why:         line("Refused or undone "+plural(c.Episodes, "time")+" in "+plural(c.Sessions, "session")+": "+c.Title+".", spec.MaxWhyRunes),
 			HardControl: "Ask the person before doing this, and wait for the answer.",
 			Alternative: "Stop and ask first."}
@@ -160,7 +162,12 @@ func (c *Cluster) rules() []*spec.Rule {
 }
 
 // argvs are the refused commands' common words, widest first: the program and
-// its verb, then every word they share.
+// its verb, then every word they share that may print (printable). A rule's
+// words go where the report goes, and its id is made of them (slug), so a word
+// a person typed as a value is in neither: `mysql --password=WORD db` refused
+// twice shares every word, and the rule drafted of it would have held WORD.
+// Where the cut leaves the program alone there is no draft: a rule that
+// refuses the program whatever it is asked is not what was refused.
 func (c *Cluster) argvs() [][]string {
 	in := c.members[0]
 	var common []string
@@ -187,11 +194,59 @@ func (c *Cluster) argvs() [][]string {
 	if len(common) == 0 {
 		return nil
 	}
+	if kept := printable(common); len(kept) < len(common) {
+		if len(kept) < 2 {
+			return nil
+		}
+		common = kept
+	}
 	wide := min(len(common), 1+in.verbWords)
 	if wide == len(common) {
 		return [][]string{common}
 	}
 	return [][]string{common[:wide], common}
+}
+
+// printable is the leading words of a command that a drafted rule may hold,
+// by the allow list a lesson's text prints by (learn.ShownWords): it ends
+// before the first word that list hides, whole or in part (a word no list
+// knows, --name=VALUE, -xVALUE), and before the word after a flag that names
+// a secret or is one a login is typed after (credentialFlag), whatever that
+// word's shape. The program's own name stays, as it does in a cluster's title
+// (incident.act), and so does a path written from a root (rooted): a refusal
+// of a command aimed at a folder is of that folder, and --redact takes a
+// path out by its shape, which it cannot do for a password.
+func printable(words []string) []string {
+	shown := learn.ShownWords(words)
+	for i := 1; i < len(words); i++ {
+		if credentialFlag(words[i-1]) || shown[i] != words[i] && !rooted(words[i]) {
+			return words[:i]
+		}
+	}
+	return words
+}
+
+// credentialFlag is a flag whose next word is a secret or a login: one that
+// names a secret (learn.SecretFlag), and the short and long flags the clients
+// of databases and of remote hosts read a user or a password after. The
+// short ones name other things to other programs (a port, a folder made with
+// its parents), and the word after them is cut all the same: a rule one word
+// wider is narrowed by its preview, and a password in one is not.
+func credentialFlag(w string) bool {
+	switch w {
+	case "-p", "-u", "--user", "--username", "--login":
+		return true
+	}
+	return learn.SecretFlag(w)
+}
+
+// rooted is a word written as a path from a root: the file system's, the
+// home folder's, this folder or the one above. A word that holds a sign no
+// such path needs (a login's '@' and ':', an assignment, a quote) is none,
+// and nor is one shaped like a secret.
+func rooted(w string) bool {
+	from := strings.HasPrefix(w, "/") || strings.HasPrefix(w, "~/") || strings.HasPrefix(w, "./") || strings.HasPrefix(w, "../")
+	return from && !strings.ContainsAny(w, "@:=\"'`\\ \t") && !secretshape.Secretish(w)
 }
 
 // ruleStops is whether the rule refuses a call, read by the evaluator the
@@ -228,6 +283,32 @@ func preview(c *Cluster, ss []*session, catches func(*incident) bool, stops func
 		}
 	}
 	return pv
+}
+
+// ruleID names a drafted rule: no-, the cluster's id, a dot, and the rule's
+// words as slug writes them. The words are the ones the rule holds, so an id
+// spells nothing its rule does not (argvs).
+//
+// The dot keeps the id from reading as a secret. Every string of a report
+// passes the secret screen (scrubber.text), which measures a run of 20
+// characters or more and ends a run at a dot. The cluster's id is twelve hex
+// digits: joined to two short words by a dash (no-4982e45a4adb-deploy-push)
+// the run measured as random, the id was replaced whole, and the pack's spec
+// no longer parsed. After a dot the digits are a run too short to measure and
+// the words are measured as words. An id the screen still refuses loses its
+// last word until it passes, as a mined lesson's does (learn's lessonID), and
+// is the cluster's id alone at the least: a word the screen refuses costs the
+// id that word and never the draft.
+func ruleID(cluster string, words []string) string {
+	head := "no-" + cluster
+	for n := len(words); n > 0; n-- {
+		name := strings.TrimLeft(slug("", words[:n]), "-")
+		name = strings.TrimRight(name[:min(len(name), max(spec.MaxIDBytes-len(head)-1, 0))], "-")
+		if id := head + "." + name; name != "" && !secretshape.Secretish(id) {
+			return id
+		}
+	}
+	return head
 }
 
 // slug is an id of a spec's form: lower case, digits and dashes, at most

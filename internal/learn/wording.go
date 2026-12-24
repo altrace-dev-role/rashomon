@@ -1,7 +1,6 @@
 package learn
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
@@ -104,19 +104,23 @@ func Propose(l *Ledger, id string) (ProposeResult, error) {
 	if err != nil {
 		return res, err
 	}
-	byLesson := map[string][]episodeRow{}
+	// A lesson's episodes are the rows of its key. Found by the id a key comes
+	// to, they were also given to any row that carried that id, and a shared
+	// file's row can carry any id.
+	byKey := map[episode.Key][]episodeRow{}
 	shared := sharedTemplates(rows)
 	for _, r := range rows {
-		key, err := json.Marshal(r.Key)
-		if err != nil {
-			return res, err
-		}
-		sum := sha256.Sum256(key)
-		lid := lessonID(r.Key, sum[:])
-		byLesson[lid] = append(byLesson[lid], r)
+		byKey[r.Key] = append(byKey[r.Key], r)
+	}
+	stated := map[episode.Key]string{}
+	for _, c := range rowCandidates(rows, shared) {
+		stated[c.Key] = c.Text
 	}
 	for _, ls := range want {
-		eps := byLesson[ls.ID]
+		var eps []episodeRow
+		if ls.Key != nil {
+			eps = byKey[*ls.Key]
+		}
 		if len(eps) == 0 {
 			if id != "" {
 				return res, fmt.Errorf("learn: lesson %q has no episodes kept, so there is nothing to ask about", id)
@@ -125,7 +129,7 @@ func Propose(l *Ledger, id string) (ProposeResult, error) {
 			continue
 		}
 		req := requestFile{
-			Schema: requestSchema, Lesson: ls.ID, Template: ls.Text,
+			Schema: requestSchema, Lesson: ls.ID, Template: requestTemplate(ls, stated, shared),
 			Rules: requestRules, MaxBytes: store.MaxSteerTextBytes,
 			ResponseTo: DirResponses + "/" + ls.ID + ".json", EpisodeKept: len(eps),
 		}
@@ -151,6 +155,24 @@ func Propose(l *Ledger, id string) (ProposeResult, error) {
 		}
 	}
 	return res, nil
+}
+
+// requestTemplate is the text a request gives as the lesson's own. A model
+// reads the request, so for a lesson whose text no person has cleared
+// (IsTainted: a tool printed it, a shared file or a pack brought it, an agent
+// reworded it) the text is made again here, of the lesson's key and the rows
+// kept under it: the statement the miner makes of them (stated), or, where
+// the rows no longer make a candidate, what the key and its template alone
+// say. The row's own text is then in no request, whatever was written in it
+// somewhere else. ls holds a key: Propose asks only for a lesson with rows.
+func requestTemplate(ls Lesson, stated, shared map[episode.Key]string) string {
+	if !ls.IsTainted() {
+		return ls.Text
+	}
+	if text, ok := stated[*ls.Key]; ok {
+		return text
+	}
+	return EpisodeText(*ls.Key, shared[*ls.Key], nil, nil)
 }
 
 // IngestRefusal is one response that was not taken: the lesson it names (the

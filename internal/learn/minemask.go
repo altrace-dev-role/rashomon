@@ -51,6 +51,29 @@ func keepShared(a, b string) string {
 	return strings.Join(fold(ws), " ")
 }
 
+// minedID is the id key k's lesson has in l, or the one it is added under, and
+// whether it is there already. An id says so only of a lesson that holds the
+// same key. lessonID keeps five letters of the key's digest, so two keys whose
+// words print the same can come to one id, and a row a shared file brought
+// can carry any id it likes: read as this key's lesson, either one stood in
+// for it, and the key's own lesson was never proposed. Where the id is held
+// by a lesson of another key, or of none, the next five letters of the digest
+// name this one. sum is the SHA-256 of the key, six ids' worth; a key whose
+// six are all another's is not added, which no ledger comes to by chance.
+func (l *Ledger) minedID(k episode.Key, sum []byte) (id string, present bool) {
+	for ; len(sum) >= 5; sum = sum[5:] {
+		id = lessonID(k, sum)
+		i := l.index(id)
+		if i < 0 {
+			return id, false
+		}
+		if held := l.file.Lessons[i].Key; held != nil && *held == k {
+			return id, true
+		}
+	}
+	return id, true
+}
+
 // lessonID names a mined lesson: mined-, the words of its key that print, a
 // dot, and five letters of the key's digest (sum).
 //
@@ -68,6 +91,9 @@ func keepShared(a, b string) string {
 // by a command, read as a secret and were never proposed. The id is the
 // longest one of these words that passes every check an id runs, so a word
 // the checks refuse costs the id its last words and never the lesson.
+//
+// sum is at least five bytes; minedID gives it the digest from a later byte
+// on where the first five are another key's.
 func lessonID(k episode.Key, sum []byte) string {
 	notWord := func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }
 	words := strings.FieldsFunc(strings.ToLower(maskProgram(k.Act.Program)+" "+maskVerb(k.Act.Verb)), notWord)

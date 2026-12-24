@@ -25,7 +25,10 @@ func TestLRN25_AnInterruptInThreeSessionsDraftsARule(t *testing.T) {
 		want string
 	}{
 		{"a folder", edited("web/page.txt"), "web/**"},
-		{"a command", ran("make seed", "ok"), "make seed"},
+		// A verb the lists know: a rule holds no word that may not print
+		// (printable, RT6-4 C1), so `make seed` would leave the program alone
+		// and draft nothing.
+		{"a command", ran("make generate", "ok"), "make generate"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := newWorld(t)

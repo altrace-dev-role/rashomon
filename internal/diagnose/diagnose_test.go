@@ -260,7 +260,9 @@ func TestRoute_ARefusedCommandIsABoundary(t *testing.T) {
 	if c.Bucket != BoundaryPolicy || c.Rule == nil || c.Rule.Kind != "forbid_command" {
 		t.Fatalf("%+v, rule %+v", c, c.Rule)
 	}
-	if got := join(c.Rule.Command.Argv); got != "git push --force origin main" {
+	// The remote and the branch are words no list knows, and a rule holds none
+	// of those (printable, RT6-4 C1): the draft ends at the flag.
+	if got := join(c.Rule.Command.Argv); got != "git push --force" {
 		t.Errorf("the rule forbids %q: a clean session pushed, so the wide form stops it", got)
 	}
 	if *c.Preview != (Preview{MatchedFailures: 2, FalseBlocks: 0, CleanSessions: 1}) {
