@@ -108,7 +108,8 @@ type Snapshot struct {
 // otherwise, or a symbols file whose digests line is not the digests file's
 // sha256, is ErrUnvouched, so a sync that renames between the reads is
 // read as nothing. A file this package cannot read whole (another header, a
-// torn or malformed line, over its cap) is its error. The decode runs in a
+// torn or malformed line, over its cap) is its error, and so is a digests or
+// a symbols file that names a path outside the root. The decode runs in a
 // worker that looks at ctx (inWorker); ctx's error is returned as soon as
 // ctx is done. Any error is an empty Snapshot: never a partial answer.
 func ReadSnapshot(ctx context.Context, root string) (Snapshot, error) {
@@ -138,6 +139,11 @@ func snapshot(ctx context.Context, root string, v vouch, hook func()) (Snapshot,
 	}
 	if dg.sum != v.digests {
 		return Snapshot{}, errNotVouched
+	}
+	// A Snapshot's paths are read as files and directories of the root: one
+	// that leaves it (../sibling/a.go) would make a unit of another tree.
+	if bad := dg.outside(); bad != "" {
+		return Snapshot{}, fmt.Errorf("platform: the digests name %q, no path inside the root", bad)
 	}
 	places, err := readSymbols(symbolsPath(root), v.symbols, dg.sum)
 	if err != nil {
@@ -190,9 +196,9 @@ func readSymbols(p, want, digestsSum string) ([]Place, error) {
 // line that is not "digests" and a sha256, a chain to other digests than
 // digestsSum (errNotVouched), a line over maxSymbolsLine, a torn last line,
 // a row that is not five tab-separated fields with a non-empty id and
-// package and a count for its line, a field over the field cap, and a row
-// out of id order, so a Place is never read from a file this package cannot
-// read whole.
+// package and a count for its line, a field over the field cap, a file that
+// is no path inside the root (inTree), and a row out of id order, so a Place
+// is never read from a file this package cannot read whole.
 func parseSymbols(r io.Reader, digestsSum string) ([]Place, error) {
 	br := bufio.NewReaderSize(r, maxSymbolsLine+1)
 	header, err := readLine(br)
@@ -227,6 +233,9 @@ func parseSymbols(r io.Reader, digestsSum string) ([]Place, error) {
 			if len(s) > maxFieldBytes {
 				return nil, fmt.Errorf("platform: symbols line %d: field %d is over %d bytes", n, i+1, maxFieldBytes)
 			}
+		}
+		if f[2] != "" && !inTree(f[2]) {
+			return nil, fmt.Errorf("platform: symbols line %d: %q is no path inside the root", n, f[2])
 		}
 		ln, err := strconv.Atoi(f[3])
 		if err != nil || ln < 0 {

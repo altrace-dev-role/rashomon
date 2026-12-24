@@ -140,11 +140,23 @@ type patternSet struct {
 
 var patterns patternSet
 
+// pyName is the pattern of a name a def or a class declares: a letter of any
+// script or an underscore, then letters, digits and underscores (nameRune).
+// pyTypeParams is the pattern of the type parameters that may follow it, a
+// bracket in them one deep (T: list[int]), with the white space after.
+const (
+	pyName       = `[\p{L}_][\p{L}\p{Nd}_]*`
+	pyTypeParams = `(?:\[(?:[^\[\]]|\[[^\[\]]*\])*\]\s*)?`
+)
+
 // pats is the built pattern set.
 func pats() *patternSet {
 	patterns.once.Do(func() {
-		patterns.def = regexp.MustCompile(`^(\s*)(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-		patterns.class = regexp.MustCompile(`^(\s*)class\s+([A-Za-z_][A-Za-z0-9_]*)\s*[(:]`)
+		// A def's or a class's name is any letters Python takes for one, and
+		// its type parameters (PEP 695: def first[T](xs), class Box[T]:) stand
+		// between the name and what the pattern ends at, on the name's line.
+		patterns.def = regexp.MustCompile(`^(\s*)(?:async\s+)?def\s+(` + pyName + `)\s*` + pyTypeParams + `\(`)
+		patterns.class = regexp.MustCompile(`^(\s*)class\s+(` + pyName + `)\s*` + pyTypeParams + `[(:]`)
 		patterns.cnst = regexp.MustCompile(`^([A-Z_][A-Z0-9_]*)\s*(?::[^=]+)?=\s*(.+?)\s*$`)
 		patterns.call = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_.]*)\s*\(`)
 		patterns.from = regexp.MustCompile(`^from\s+(\.+(?:[A-Za-z_][A-Za-z0-9_.]*)?|[A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+)$`)
@@ -226,9 +238,12 @@ func scan(src string) (fileScan, error) {
 				return fileScan{}, err
 			}
 			d.class = outer
-			f.defs = append(f.defs, d)
 			cur, curIndent, walk = d.key(), len(m[1]), lexWalk{until: stmtEnd(lines, i)}
-			i = end
+			if i, err = walk.inline(&f, lines, end, d.body, cur); err != nil {
+				return fileScan{}, err
+			}
+			d.end = max(d.end, i+1)
+			f.defs = append(f.defs, d)
 			continue
 		}
 		if m := pats().class.FindStringSubmatch(line); m != nil {

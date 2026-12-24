@@ -174,6 +174,34 @@ func beside(p string) bool {
 	return rest != ".." && !strings.HasPrefix(rest, "../") || path.Clean(p) == ".."
 }
 
+// held reports whether the checkout a workspace in dir lists at the slash
+// path p is where beside lets that path lead once every link on the way is
+// followed: in dir, or, for a path one level up, in the directory above it.
+// The file is one a commit can write, and so is a link beside it, so a path
+// that is a link to another directory, or whose index is one, names a
+// repository the workspace does not hold, and no index is read on its word.
+// A path that leads nowhere is held: there is nothing there to read.
+func held(dir, p string) bool {
+	at := filepath.Join(dir, filepath.FromSlash(p))
+	real, err := filepath.EvalSymlinks(filepath.Join(at, filepath.FromSlash(graph.GraphFile)))
+	if errors.Is(err, fs.ErrNotExist) {
+		real, err = filepath.EvalSymlinks(at)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	in := dir
+	if c := path.Clean(p); c == ".." || strings.HasPrefix(c, "../") {
+		in = filepath.Dir(dir)
+	}
+	in, inErr := filepath.EvalSymlinks(in)
+	if err != nil || inErr != nil {
+		return false
+	}
+	rel, err := filepath.Rel(in, real)
+	return err == nil && filepath.IsLocal(rel)
+}
+
 // known is the id a repository has now, for one it may have had.
 func (w *Workspace) known(rid string) string {
 	if now, ok := w.Aliases[rid]; ok {

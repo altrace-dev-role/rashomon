@@ -232,9 +232,25 @@ func (t *table) class(from fileRef, name string) (string, bool) {
 	return t.find(from, name, func(k string) bool { return t.classes[k] != nil })
 }
 
+// maxNameDots is how many dots a name looked up in the table may hold. Each
+// one is one more prefix of the name to try, as long as the name, so a name
+// of a file's length would cost its square; no name people write nears it,
+// and a longer one is in no table.
+const maxNameDots = 64
+
+// maxOrder is how many classes past a class its method order is made for.
+// Each class of a chain of bases merges the order of the one before it, so a
+// chain of a file's length would cost its cube. A longer order is cut there
+// and open: what is past the cut is not known, and no lookup passes it.
+const maxOrder = 64
+
 // find is class for whatever is kept by such keys, has saying which are
-// there: a class, or a def by what it returns.
+// there: a class, or a def by what it returns. A name of more than
+// maxNameDots dots is none.
 func (t *table) find(from fileRef, name string, has func(key string) bool) (string, bool) {
+	if strings.Count(name, ".") > maxNameDots {
+		return "", false
+	}
 	if k := classKey(from.unit.Path, from.mod+"."+name); has(k) {
 		return k, true
 	}
@@ -376,7 +392,8 @@ type seq struct {
 // the first head, in the order of seqs, that is in no seq's tail, and drops
 // it from the head of each seq. It stops when that head is opaque, or when
 // an open seq may hold it in the part that is not known (certain), as the
-// true merge could then take it later.
+// true merge could then take it later, or at maxOrder classes, whatever is
+// left to merge.
 func merge(seqs []seq) ([]string, bool, bool) {
 	var out []string
 	for {
@@ -389,6 +406,9 @@ func merge(seqs []seq) ([]string, bool, bool) {
 		seqs = live
 		if len(seqs) == 0 {
 			return out, false, true
+		}
+		if len(out) >= maxOrder {
+			return out, true, true
 		}
 		h := ""
 		for _, s := range seqs {

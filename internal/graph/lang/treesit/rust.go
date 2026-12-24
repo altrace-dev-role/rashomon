@@ -57,8 +57,17 @@ func (r *reader) itemRust(from, end int, scope string, member bool) int {
 			return r.t[open].pair + 1
 		}
 	}
-	if r.is(i+1, "!") {
-		return r.macroRust(i+2, end)
+	// A macro is named by a path as well as by a name (diesel::table!): the
+	// mark is looked for after the path's last name.
+	m := i
+	if r.is(m, "::") {
+		m++
+	}
+	for r.isWord(m) && r.is(m+1, "::") && r.isWord(m+2) {
+		m += 2
+	}
+	if r.is(m+1, "!") {
+		return r.macroRust(m+2, end)
 	}
 	return r.through(i, end)
 }

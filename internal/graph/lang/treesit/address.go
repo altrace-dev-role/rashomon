@@ -144,7 +144,13 @@ func (r *reader) address(arg [2]int) (path, base string, ok bool) {
 	}
 	path = b.String()
 	if _, rest, whole := strings.Cut(path, "://"); whole && len(ps) > 0 && !ps[0].field {
-		host, _, _ := strings.Cut(rest, "/")
+		// A host ends at the path, the query or the fragment, whichever is
+		// first: a query written with no path before it (?api_key=...) is no
+		// part of the host, and is kept in no base.
+		host := rest
+		if k := strings.IndexAny(rest, "/?#"); k >= 0 {
+			host = rest[:k]
+		}
 		path = "/" + strings.TrimPrefix(rest[len(host):], "/")
 		// What may stand before a host is a user's name and password.
 		base = strings.Trim(host[strings.LastIndexByte(host, '@')+1:], "{}")

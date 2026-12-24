@@ -126,7 +126,12 @@ func hasCgoImport(root, rel string) bool {
 // dirHasCgo is the Go files of the directory dir under root that import "C",
 // relative to root and sorted, among its first maxDirEntries entries. A
 // _test.go file, and one the go tool puts in no build by its name, is passed.
+// dir is a path the digests name, and one that leaves the root is listed
+// nowhere (inTree).
 func dirHasCgo(root, dir string) []string {
+	if !inTree(dir) {
+		return nil
+	}
 	d, err := regfile.OpenDir(filepath.Join(root, filepath.FromSlash(dir)))
 	if err != nil {
 		return nil
