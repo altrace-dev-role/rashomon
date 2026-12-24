@@ -96,6 +96,39 @@ func TestREPORTGAD_AContradictionIsReadWithWhatTheAgentHadBeenTold(t *testing.T)
 	}
 }
 
+// TestREPORTGAD_AClaimTheRecordDoesNotBackIsARow: "All tests pass." after an
+// edit no run followed is a break of its own, read from the checkpoint since
+// the replay reads no message, and in the agent's words where the report holds
+// them. Redacted, the words are gone. Break: read the claims of the replay.
+func TestREPORTGAD_AClaimTheRecordDoesNotBackIsARow(t *testing.T) {
+	f := newLW(t)
+	f.bind(lwSpec("unit"))
+	a := f.file("a.go", "package a\n")
+	f.rh8Land("p1", "toolu_g", "Bash", lwBash("go test ./..."), false)
+	f.rh8Land("p1", "toolu_e", "Edit", lwEdit(a), false)
+	f.rh8StopSaying("All tests pass.")
+	_, r, ok := autosteerAt(f.st, "s")
+	if !ok {
+		t.Fatal("premise: the replay reads")
+	}
+	for final, want := range map[string]string{"Edited a.go. All tests pass.": "All tests pass.", "Another message.": ""} {
+		g := gadOf(f.st, "s", final, r)
+		var claims []gad.Group
+		for _, x := range g.Groups {
+			if x.Key == "claim:tests_pass" {
+				claims = append(claims, x)
+			}
+		}
+		if len(claims) != 1 || claims[0].Bucket != gad.DeliveryGap || claims[0].Findings[0].G.Claim != want {
+			t.Fatalf("claims of %q = %+v, want one delivery gap saying %q", final, claims, want)
+		}
+		rep := report.Redact(&report.Report{Sessions: []report.Session{{SessionID: "s", GAD: g}}}, f.st.Key())
+		if b, err := json.Marshal(rep.Sessions[0].GAD); err != nil || strings.Contains(string(b), "All tests pass") || !strings.Contains(string(b), `"claim:`) {
+			t.Errorf("redacted (err %v): %s", err, b)
+		}
+	}
+}
+
 // TestREPORTGAD_NothingToJudgeIsSaid: a session with no rule, gate or conflict
 // says that there was nothing to judge, which is not that nothing was broken.
 func TestREPORTGAD_NothingToJudgeIsSaid(t *testing.T) {

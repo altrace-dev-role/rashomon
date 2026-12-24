@@ -3,6 +3,7 @@ package join
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/gad"
@@ -85,9 +86,24 @@ func (g *Graph) Gates(gs []verify.GateState, stop int64) []gad.Observation {
 			g.Add(gad.Knowledge{ID: row, Kind: "gate", Tier: gateTier(s.Source), Source: "gate index (" + s.Source + ")", Rev: g.rev,
 				Claim: s.Gate, Follow: gad.FollowRun})
 		}
+		g.nameGate(s, row)
 		out = append(out, o)
 	}
 	return out
+}
+
+// nameGate gives row the names a steer line may call the gate s by: its whole
+// id, the runner its last run named, and that runner's program alone. Two
+// gates of one program make the program nobody's (name).
+func (g *Graph) nameGate(s verify.GateState, row string) {
+	name(g.gates, s.Gate, row)
+	if s.LastRun == nil {
+		return
+	}
+	runner := s.LastRun.RunnerName.String()
+	program, _, _ := strings.Cut(runner, " ")
+	name(g.gates, runner, row)
+	name(g.gates, program, row)
 }
 
 // gateTier is how a gate of source came to be known.

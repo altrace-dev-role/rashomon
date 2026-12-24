@@ -153,6 +153,7 @@ type writtenCall struct {
 func (p *Post) Steer(env SteerEnv) []byte {
 	p.armStale()
 	ctx, view, ok := p.judge(env)
+	p.keepCodeChecks(env.Now)
 	draft, blasted := p.blast(env, &ctx, ok)
 	if blasted {
 		view.Findings, ok = append(view.Findings, draft.f), true
@@ -233,8 +234,8 @@ func unheard(ctx steer.Context) bool {
 	return ctx.SteerOff || ctx.ConfigUnreadable || !ctx.Consent || ctx.PromptID == nil
 }
 
-// keepHits appends each forbid_command rule the call matched to the run as a
-// spec_event rule_hit (card SPEC-RULES-STOP1), and each order rule whose After
+// keepHits appends each forbid_command rule the call matched, and each
+// forbid_code rule it added a match of, to the run as a spec_event rule_hit (card SPEC-RULES-STOP1), and each order rule whose After
 // pattern it matched as an after_hit (#216 ruling 1), and each order rule's
 // verdict on the line as a then_check (card ORDER-LIVE1), at either post
 // event and whatever Route then decides: the steer switch, the arm, the holdout,
@@ -253,6 +254,17 @@ func (p *Post) keepHits(hits []verify.RuleHit, after []verify.AfterHit, checks [
 	}
 	for _, c := range checks {
 		_ = p.st.AppendRecord(p.sessionID, store.NewThenCheck(p.sessionID, c.RuleID, c.SourceDigest, p.landedSeq, c.Then, now.UnixMilli()))
+	}
+}
+
+// keepCodeChecks appends each forbid_code rule the call was read against and
+// added no match of as a spec_event code_checked (card EDITMARKS-WIRE1),
+// whatever the call raised, as the then_checks are kept: under the call's
+// next Flush, or none where nothing prints. One that does not land reads as a
+// write whose content was not read, never as a hit and never clear.
+func (p *Post) keepCodeChecks(now time.Time) {
+	for _, h := range p.codeChecks {
+		_ = p.st.AppendRecord(p.sessionID, store.NewCodeChecked(p.sessionID, p.event, h.RuleID, h.SourceDigest, p.landedSeq, now.UnixMilli()))
 	}
 }
 
@@ -370,6 +382,7 @@ func (p *Post) judge(env SteerEnv) (steer.Context, verify.SteerView, bool) {
 		StoreRoot: root}
 	rules := verify.RulesAtCall(p.sp, p.ruleCall(run), pt, p.event)
 	rules.Findings = p.firstFacts(rules.Findings)
+	p.codeChecks = rules.CodeChecks
 	if run == nil {
 		if len(rules.Findings) == 0 && len(rules.Hits) == 0 && len(rules.AfterHits) == 0 {
 			return steer.Context{}, verify.SteerView{ThenChecks: rules.ThenChecks}, false
@@ -447,7 +460,9 @@ func boundSource(sp *spec.Compiled, root string) bool {
 // declared, and a file tool's path, with the project key baseline.Key of the
 // cwd, where a protect_path rule is. That key can differ from the Project
 // the call's declaration records, which an absolute file path can move
-// (store.DeclarationV5).
+// (store.DeclarationV5). At record scope v5 alone, where a forbid_code rule is
+// declared, an Edit, MultiEdit or Write also carries its path and its input,
+// which verify reads in memory and no record holds (card EDITMARKS-WIRE1).
 //
 // An order rule reads the run at a call that touches it: a Bash call whose
 // line may run the rule's then or its after (verify.OrderTouches), the Then
@@ -479,6 +494,9 @@ func (p *Post) ruleCall(run *store.Run) verify.RuleCall {
 			c.Run = run
 		}
 	}
+	if p.scopeV5 && codeRuleDeclared(p.sp) && fileTool(p.toolName) {
+		path, c.Input = true, p.toolInput
+	}
 	if path {
 		if fp := shape.DeclaredPath(p.toolName, p.toolInput); fp != nil {
 			c.FilePath, c.Project = *fp, baseline.Key(p.cwd)
@@ -489,16 +507,28 @@ func (p *Post) ruleCall(run *store.Run) verify.RuleCall {
 
 // declaresOrder reports an order rule among sp's own, the kind that reads
 // the run at a post.
-func declaresOrder(sp *spec.Compiled) bool {
+func declaresOrder(sp *spec.Compiled) bool { return declaresKind(sp, spec.Order) }
+
+// codeRuleDeclared reports a forbid_code rule among sp's own, the kind that
+// reads a file tool's input.
+func codeRuleDeclared(sp *spec.Compiled) bool { return declaresKind(sp, spec.ForbidCode) }
+
+func declaresKind(sp *spec.Compiled, kind spec.RuleKind) bool {
 	if sp == nil {
 		return false
 	}
 	for i := range sp.Rules {
-		if sp.Rules[i].Source != spec.SourceImplied && spec.RuleKind(sp.Rules[i].Rule.Kind) == spec.Order {
+		if sp.Rules[i].Source != spec.SourceImplied && spec.RuleKind(sp.Rules[i].Rule.Kind) == kind {
 			return true
 		}
 	}
 	return false
+}
+
+// fileTool reports the tools whose input holds the text they write as a
+// forbid_code rule reads it. A NotebookEdit's cell source is not read.
+func fileTool(name string) bool {
+	return name == "Edit" || name == "MultiEdit" || name == "Write"
 }
 
 // ruleReads reports whether sp declares a rule that reads a call's line

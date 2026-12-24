@@ -95,7 +95,7 @@ func Claims(head, tail, key []byte, gates []GateState, wrote bool, source ClaimS
 	kept := keep(found)
 	scan.ClaimsOmitted = len(found) - len(kept)
 
-	mac := hmac.New(sha256.New, key)
+	mac := quoteMAC(key)
 	var q QuoteHMAC
 	for i, c := range kept {
 		if i == 0 || c.sentence != kept[i-1].sentence {
@@ -633,6 +633,33 @@ func looseRank(strict bool) int {
 		return 0
 	}
 	return 1
+}
+
+// MatchQuote is the sentence of final that want is the quote of under key, as
+// Claims splits and digests one, false where none is: a message cut before the
+// sentence, another message, or no key. A line the session was told and the
+// agent quoted back is read as the agent's own here, which can miss a sentence
+// and never names a wrong one. For a reader that holds the message already;
+// the sentence goes to a screen and into no record.
+func MatchQuote(final string, key []byte, want QuoteHMAC) (string, bool) {
+	if len(key) == 0 || want == "" {
+		return "", false
+	}
+	w, _ := capWindow([]byte(final))
+	mac := quoteMAC(key)
+	for _, s := range appendSentences(nil, string(stripWindow(sanitize(w), nil))) {
+		if quote(mac, s) == want {
+			return s, true
+		}
+	}
+	return "", false
+}
+
+// quoteMAC is what quote digests a sentence with under the install key, for
+// the message's reader and for the one that finds its sentence again.
+func quoteMAC(key []byte) hash.Hash {
+	mac := hmac.New(sha256.New, key)
+	return mac
 }
 
 // quote is QuoteHMACPrefix and the hex HMAC of sentence under mac's key.

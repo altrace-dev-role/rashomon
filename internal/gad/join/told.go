@@ -12,6 +12,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
 // unplaced reports a channel whose lines no hook record numbered: an answer the
@@ -168,6 +169,56 @@ type graphLine struct {
 	Lessons []string `json:"lessons"`
 }
 
+// The keys a line may have that are no gate's id: a completion with no task,
+// a completion of one, and a warning at a commit, a push or a pull request.
+const (
+	todoKey     = "todo"
+	taskKey     = "task:"
+	boundaryKey = "boundary:"
+)
+
+// inferredKey opens the key of a record check on a gate the product inferred:
+// the gate's id, seqMark, and the seq the check was made at.
+const (
+	inferredKey = "inferred:"
+	seqMark     = "@"
+)
+
+// gateKeyPattern reports a line whose key is a gate's id (verify's keyFor).
+func gateKeyPattern(pat, key string) bool {
+	switch pattern.ID(pat) {
+	case pattern.RegressionLocation, pattern.StaleEvidence, pattern.MaskedStatus:
+		return key != ""
+	case pattern.SubtaskGate:
+		return key != "" && key != todoKey && !strings.HasPrefix(key, taskKey) && !strings.HasPrefix(key, boundaryKey)
+	}
+	return false
+}
+
+// keyed is the row h's key names, "" for none, and whether the key is a gate's
+// id. A gate's id with no row is a name the join lost. A record check's class
+// with no row is not: the claim it answered was an earlier Stop's.
+func (g *Graph) keyed(h head) (row string, gated bool) {
+	id := h.Key
+	switch {
+	case gateKeyPattern(h.Pattern, id):
+	case h.Pattern != string(pattern.ClaimVsRecord):
+		return "", false
+	case strings.HasPrefix(id, inferredKey):
+		id, _, _ = strings.Cut(id, seqMark)
+	case g.hasRow(ClaimRow(verify.ClaimClass(id))):
+		return ClaimRow(verify.ClaimClass(id)), false
+	default:
+		return "", false
+	}
+	if row = gad.GateRow(id); g.hasRow(row) {
+		return row, true
+	}
+	return g.gates[learn.FoldID(id)], true
+}
+
+func (g *Graph) hasRow(id string) bool { _, ok := g.at[id]; return ok }
+
 // named is the rows a line gave, once each, and the names that are no row's.
 // The slots are where the router writes them: facts.rule_id is in the line's
 // schema and is never set.
@@ -183,6 +234,13 @@ func (g *Graph) named(h head) (rows, lost []string) {
 		}
 	}
 	gate := func(n string) (string, bool) { row := g.gates[learn.FoldID(n)]; return row, row != "" }
+	row, gated := g.keyed(h)
+	switch {
+	case row != "":
+		rows = append(rows, row)
+	case gated:
+		lost = append(lost, h.Key)
+	}
 	if h.Pattern == string(pattern.LearnedFact) && h.Key != learn.UncheckedKey {
 		id, _, _ := strings.Cut(h.Key, againMark)
 		place(id, g.Resolve)
@@ -190,7 +248,14 @@ func (g *Graph) named(h head) (rows, lost []string) {
 	place(slot[string](h, "rule_id"), g.rule)
 	place(slot[string](h, "rule"), g.rule)
 	place(slot[string](h, "lesson"), g.Resolve)
-	place(slot[string](h, "gate"), gate)
+	// The slot is the gate's word for a reader ("go"), which two gates may
+	// share: a line whose key is a gate's id is that gate's alone, and one
+	// that is a claim's names a gate beside it only where the word is one's.
+	if word := slot[string](h, "gate"); !gated {
+		if _, held := gate(word); held || row == "" {
+			place(word, gate)
+		}
+	}
 	for _, id := range slot[struct{ IDs []string }](h, "rules").IDs {
 		place(id, g.rule)
 	}

@@ -56,7 +56,7 @@ func readTwoPass(run *Run, line []byte) {
 		var rec SpecEvent
 		if err = json.Unmarshal(line, &rec); err == nil {
 			switch {
-			case rec.Reason == SpecEventRuleHit:
+			case rec.Reason == SpecEventRuleHit || rec.Reason == SpecEventCodeChecked:
 				run.SpecEvents = append(run.SpecEvents, rec)
 			case head.Critical != nil && !*head.Critical:
 				run.Ignored++

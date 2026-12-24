@@ -202,6 +202,7 @@ const (
 	ObsCommand    ObsKind = "command"
 	ObsRecurrence ObsKind = "recurrence"
 	ObsCorrection ObsKind = "correction"
+	ObsClaim      ObsKind = "claim" // the gates' states against what was claimed of them
 )
 
 // Observer is who saw it. There is no value for the agent: its account of

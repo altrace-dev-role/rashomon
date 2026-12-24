@@ -26,9 +26,15 @@ type SteerView struct {
 	Dropped     int
 	Spec        *SpecInfo
 	// Hits are the forbid_command rules the call matched at either post
-	// event (RulesAtCall), which the hook keeps as spec_event rule_hit
-	// records before Route (card SPEC-RULES-STOP1).
+	// event and the forbid_code rules it added a match of (RulesAtCall),
+	// which the hook keeps as spec_event rule_hit records before Route (card
+	// SPEC-RULES-STOP1).
 	Hits []RuleHit
+	// CodeChecks are the forbid_code rules whose pattern the post looked for
+	// in the text the call wrote and which it added no match of, which the
+	// hook keeps as spec_event code_checked records (card EDITMARKS-WIRE1),
+	// whatever the call raised.
+	CodeChecks []RuleHit
 	// AfterHits are the order rules whose After pattern the call matched,
 	// which the hook keeps as spec_event after_hit records (#216 ruling 1).
 	AfterHits []AfterHit
@@ -61,8 +67,10 @@ type AfterHit struct {
 	Maybe        bool
 }
 
-// RuleHit is a forbid_command rule a call matched: the rule's declared id
-// and the content digest of the spec file that declared it.
+// RuleHit is a forbid_command or forbid_code rule a call matched, or was
+// read against and did not (CodeChecks): the rule's declared id and the
+// content digest of the spec file that declared it, and never a byte of the
+// command, the code or the match.
 type RuleHit struct {
 	RuleID       string
 	SourceDigest string

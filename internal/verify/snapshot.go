@@ -636,8 +636,8 @@ type RuleVerdict struct {
 }
 
 // ReasonContentNotRead is the reason a forbid_code verdict is undecided:
-// the record holds no edit content to match the pattern against (EditMarks'
-// pre-read, EDITMARKS-WIRE1), so the kind never reads violated.
+// a write its paths match was read against its pattern by no post (codeOver,
+// card EDITMARKS-WIRE1), and the record holds no edit content to read now.
 const ReasonContentNotRead = "content not read"
 
 // CheckpointRuleVerdict is a rule verdict as the checkpoint keeps it

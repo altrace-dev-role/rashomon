@@ -91,6 +91,9 @@ func (p *printer) group(n int, g *Group, most int) {
 	}
 	if s := nextWords(g.Next); s != "" {
 		p.line("   Next: %s", s)
+		if g.Command != "" {
+			p.line("         %s", clean(g.Command))
+		}
 	}
 	p.line("")
 }

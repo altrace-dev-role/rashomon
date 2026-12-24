@@ -12,16 +12,22 @@ import (
 // ruleVerdicts classified: the Bash lines (ruleLines) and the writes.
 
 // codeOver is a forbid_code rule over the writes at or before at. The record
-// holds no edit content yet (EditMarks' pre-read, EDITMARKS-WIRE1; card
-// SPEC-RULES1), so a write the rule's paths match, or that may be one, is
-// undecided with reason ReasonContentNotRead and the rule is never
-// violated; with no such write it holds. A rule with no pattern or no paths
-// is undecided, as a missing field is.
-func codeOver(r *spec.Rule, c *classified, rels []projectRel, at int64) ruleRead {
+// holds no edit content, only what the posts found in it (codeSeenAt, card
+// EDITMARKS-WIRE1): a recorded hit is a violation at its call, whatever else
+// went unread; a write the rule's paths match that a post read and found
+// clean holds; any other such write, or one that may be (a Bash target, a
+// store at record scope v4, an input over the cap), is undecided with reason
+// ReasonContentNotRead. With no such write the rule holds. A rule with no
+// pattern or no paths is undecided, as a missing field is.
+func codeOver(r *spec.Rule, c *classified, rels []projectRel, at int64, seen codeSeen) ruleRead {
 	if r.Pattern == "" || len(r.Paths) == 0 {
 		return ruleRead{undecided: true}
 	}
+	if len(seen.hits) > 0 {
+		return ruleRead{seqs: seen.hits}
+	}
 	w := protectOver(&spec.Rule{Paths: r.Paths, ExcludePaths: r.ExcludePaths}, c, rels, at)
+	w.seqs = seen.unread(w.seqs)
 	if len(w.seqs) == 0 && !w.undecided {
 		return ruleRead{}
 	}

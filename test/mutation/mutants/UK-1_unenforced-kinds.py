@@ -39,7 +39,7 @@ m("UK-1 symbol_present fires at an overlay revision", "internal/graph/engine/dec
   "\t\tif _, ok := g.Node(n.ID, d.Rev); !ok {\n",
   LIM)
 m("UK-1 the Stop judges no forbid_code rule", V,
-  "\t\t\tr = codeOver(&dr.Rule, c, rels, at)\n",
+  "\t\t\tr = codeOver(&dr.Rule, c, rels, at, codeSeenAt(run, dr.ID, sourceDigest(sp, dr.Source), at))\n",
   "\t\t\tcontinue\n",
   ENF)
 m("UK-1 the Stop judges no require_evidence rule", V,

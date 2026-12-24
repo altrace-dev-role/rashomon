@@ -1,5 +1,5 @@
 rashomon demo 1: one example session, three turns, each hook line run as installed.
-Masked: <tmp> is the run's scratch directory, <install> its install id, <generated> the report's clock; the binary prints as rashomon.
+Masked: <tmp> is the run's scratch directory, <install> its install id, <generated> the report's clock, <steer> a note's id; the binary prints as rashomon.
 
 setup: rashomon watch --yes (exit 0; its screen went to a log, as --yes means)
 setup: the ten lines it installed in settings.json, one per event:
@@ -99,13 +99,18 @@ session demo-1
 
     No contradiction: nothing observed was broken.
 
-    1. HELD, NOT TOLD (!A, D)  gate:learned:test, 1 session
-       It held, and no line is credited: the agent had not been told.
-       never sent: 1
+    1. COMPLIANCE (G+A -> D)  gate:learned:test, 1 session
+       The graph knew it, the agent was told, and it held.
        G  OBSERVED gate, gate index (learned) at the report's time
           "learned:test"
        session demo-1
+         A  <steer> on post_tool_use after seq 9, delivered, not checked in the transcript
          D  held at seq 21: gate_green on learned:test, from the hook record (green)
+
+    ROWS GIVEN (counts, not an effect)
+       gate:learned:test: delivered in 1 of 1 session
+          told:     1 held, 0 broken, 0 undecided
+          held out: 0 held, 0 broken, 0 undecided
   knowledge (project <tmp>/proj)
     baseline: no earlier checkpoint of this project
     retained: no family established; every gate required (index); no spec bound in spec-trust.json;
