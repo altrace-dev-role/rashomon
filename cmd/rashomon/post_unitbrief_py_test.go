@@ -101,7 +101,7 @@ func (s *planSession) editPy(useID, rel string) string {
 // and one miss.
 func TestPost_UnitBriefOfAPyUnitDeliversOnceAtTheFirstEdit(t *testing.T) {
 	s := ubPySession(t, pylite.Resolver{}.Producer())
-	digest, err := unitBriefDigest(s.storePyBrief("c1"))
+	digest, err := unitBriefDigest(s.storePyBrief(planCommit))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestPost_UnitBriefOfAPyUnitDeliversOnceAtTheFirstEdit(t *testing.T) {
 func TestUnitBrief_PyUnitMissIsCounted(t *testing.T) {
 	for _, c := range []struct{ name, reason, rev string }{
 		{"absent", store.UnitBriefAbsent, ""},
-		{"stale", store.UnitBriefStale, "c0"},
+		{"stale", store.UnitBriefStale, planStale},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := ubPySession(t, pylite.Resolver{}.Producer())
@@ -193,7 +193,7 @@ func TestUnitBrief_PyEditInNoIndexedUnitIsNeitherSaidNorCounted(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := ubPySession(t, c.producer)
-			s.storePyBrief("c1")
+			s.storePyBrief(planCommit)
 			out := s.editPy("toolu_ubpy_1", c.rel)
 			said, lines, misses := strings.Contains(out, ubPostTitle), len(s.briefLines()), len(s.misses())
 			if c.said {

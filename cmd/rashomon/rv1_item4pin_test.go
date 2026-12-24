@@ -127,7 +127,7 @@ func TestRV1_4pin_AFramedFireUnderATypedTurnReplacesNothing(t *testing.T) {
 	typedTurn := func() *planSession {
 		s := ubPostSession(t, store.RecordScopeV5)
 		s.prompt(ask)
-		s.writeBrief("c1")
+		s.writeBrief(planCommit)
 		return s
 	}
 

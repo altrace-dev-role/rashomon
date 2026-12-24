@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -28,6 +29,11 @@ const MaxGitFileBytes = 1 << 20
 // .git, or a .git file that is no gitdir: pointer. RepoID's path form and
 // headCommit's C1 are for it alone, never for a refused read.
 var ErrNotRepository = errors.New("not a git repository")
+
+// ErrGitPointer is what GitDirsErr's error matches for a .git or commondir
+// file that names a place git would not have written (networkPath,
+// climbsAstray).
+var ErrGitPointer = errors.New("names a place git does not keep a repository")
 
 // RepoID is the repository's identity across machines and checkouts (HD11,
 // PLAN B2): the normalized url (NormalizeOrigin) of the git remote named
@@ -99,6 +105,11 @@ func GitDirs(root string) (gitDir, commonDir string, ok bool) {
 // or a path through a regular file) gives the git directory as the common
 // one. A refused commondir is never that fall back, which would read the
 // worktree's own config, another file.
+//
+// What either file names is refused too where it is a network share
+// (ErrGitPointer: opening one signs in to the host it names, and both files
+// come with a clone), and where a relative gitdir: climbs out of root to what
+// is no git directory by its name (climbsAstray).
 func GitDirsErr(root string) (gitDir, commonDir string, err error) {
 	if root == "" {
 		return "", "", ErrNotRepository
@@ -120,6 +131,9 @@ func GitDirsErr(root string) (gitDir, commonDir string, err error) {
 		if !ok {
 			return "", "", ErrNotRepository
 		}
+		if networkPath(rest) || climbsAstray(rest) {
+			return "", "", fmt.Errorf("%s: %w", dir, ErrGitPointer)
+		}
 		dir = rest
 		if !filepath.IsAbs(dir) {
 			dir = filepath.Join(root, dir)
@@ -129,6 +143,9 @@ func GitDirsErr(root string) (gitDir, commonDir string, err error) {
 	switch b, err := readGitFile(filepath.Join(dir, "commondir")); {
 	case err == nil:
 		common = strings.TrimSpace(string(b))
+		if networkPath(common) {
+			return "", "", fmt.Errorf("%s: %w", filepath.Join(dir, "commondir"), ErrGitPointer)
+		}
 		if !filepath.IsAbs(common) {
 			common = filepath.Join(dir, common)
 		}
@@ -136,6 +153,31 @@ func GitDirsErr(root string) (gitDir, commonDir string, err error) {
 		return "", "", err
 	}
 	return dir, common, nil
+}
+
+// networkPath reports a path that names a host on Windows, a UNC or a device
+// path: two separators first, in either spelling. Git writes none on any
+// platform, so it is refused on every one.
+func networkPath(p string) bool {
+	return len(p) > 1 && strings.ContainsRune(`/\`, rune(p[0])) && strings.ContainsRune(`/\`, rune(p[1]))
+}
+
+// climbsAstray reports a relative pointer that leaves the directory its .git
+// file is in for a place that is no git directory's by its name. Git writes
+// two that leave it: a submodule's (../.git/modules/x) and a worktree's with
+// relative paths (../main/.git/worktrees/x, or worktrees/x of a bare
+// repository of any name). Each has an element that says so.
+func climbsAstray(p string) bool {
+	p = filepath.ToSlash(p)
+	if filepath.IsAbs(p) || filepath.IsLocal(filepath.FromSlash(p)) {
+		return false
+	}
+	for e := range strings.SplitSeq(path.Clean(p), "/") {
+		if strings.HasSuffix(e, ".git") || e == "worktrees" || e == "modules" {
+			return false
+		}
+	}
+	return true
 }
 
 // absent reports an error that says the path names no file: not found, or

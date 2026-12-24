@@ -61,9 +61,9 @@ m("FR-1 RepoIDErr gives the path form for a refused read", B,
   "\turl, ok, err := originURL(key)\n\tif err != nil {\n\t\treturn \"\", true, err\n\t}\n",
   "\turl, ok, _ := originURL(key)\n",
   "^TestKeptGoEdit_RefusedGitConfigCapturesNothing$")
-m("FR-1 headCommit gives C1 for a refused read", G,
-  "\t\treturn \"\", err\n\t}\n\thead, err := os.ReadFile(filepath.Join(gitDir, \"HEAD\"))\n",
-  "\t\treturn \"C1\", nil\n\t}\n\thead, err := os.ReadFile(filepath.Join(gitDir, \"HEAD\"))\n",
+m("FR-1 headCommit gives C1 for a refused read", "cmd/rashomon/headcommit.go",
+  "\t\treturn \"\", err\n\t}\n\thead, err := regfile.ReadCapped(filepath.Join(gitDir, \"HEAD\"), maxRefBytes)\n",
+  "\t\treturn \"C1\", nil\n\t}\n\thead, err := regfile.ReadCapped(filepath.Join(gitDir, \"HEAD\"), maxRefBytes)\n",
   "^TestHeadCommit_RefusalIsAnErrorNotC1$")
 m("FR-1 graph index keys the repository node under the path form", "internal/graph/index/index.go",
   "\trid, ephemeral, err := baseline.RepoIDErr(root)\n\tif err != nil {\n\t\treturn Result{}, err\n\t}\n",

@@ -16,6 +16,9 @@ import (
 const (
 	apiRID = "host.example/org/api"
 	webRID = "host.example/org/web"
+	// webCommit is the commit web is read at, in a hash's shape: a brief
+	// names its commit in a slot that takes nothing else.
+	webCommit = "b1b1b1b"
 )
 
 // twoRepos is a workspace directory holding the checkouts api and web,
@@ -78,10 +81,10 @@ func saved(t *testing.T, dir, name, rid, commit string, s *graph.Store) {
 	}
 }
 
-// joinWeb joins web's store under dir's workspace, at commit w1.
+// joinWeb joins web's store under dir's workspace, at webCommit.
 func joinWeb(t *testing.T, dir string, web *graph.Store) graph.Rev {
 	t.Helper()
-	rev := graph.RevCommit("w1")
+	rev := graph.RevCommit(webCommit)
 	if left, err := joinWorkspace(web, filepath.Join(dir, "web"), webRID, rev); err != nil || len(left) != 0 {
 		t.Fatalf("left %v, err %v", left, err)
 	}
@@ -135,14 +138,14 @@ func TestContract_ScopeJoin(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir := twoRepos(t, c.workspace)
 			api := readTS(t, dir, "api", "a1", "svc/routes.ts", apiTS)
-			web := readTS(t, dir, "web", "w1", "app/client.ts", webTS)
+			web := readTS(t, dir, "web", webCommit, "app/client.ts", webTS)
 			saved(t, dir, "api", apiRID, "a1", api)
-			saved(t, dir, "web", webRID, "w1", web)
+			saved(t, dir, "web", webRID, webCommit, web)
 			for _, side := range []struct {
 				name, rid, commit string
 				s                 *graph.Store
 				want              []string
-			}{{"web", webRID, "w1", web, c.wantWeb}, {"api", apiRID, "a1", api, c.wantAPI}} {
+			}{{"web", webRID, webCommit, web, c.wantWeb}, {"api", apiRID, "a1", api, c.wantAPI}} {
 				rev := graph.RevCommit(side.commit)
 				before := records(side.s, rev)
 				left, err := joinWorkspace(side.s, filepath.Join(dir, side.name), side.rid, rev)
@@ -166,7 +169,7 @@ func TestContract_ScopeJoin(t *testing.T) {
 func TestContract_JoinIsNeverCertain(t *testing.T) {
 	dir := twoRepos(t, declaring(compAPI))
 	saved(t, dir, "api", apiRID, "a1", readTS(t, dir, "api", "a1", "svc/routes.ts", apiTS))
-	web := readTS(t, dir, "web", "w1", "app/client.ts", webTS)
+	web := readTS(t, dir, "web", webCommit, "app/client.ts", webTS)
 	rev := joinWeb(t, dir, web)
 	src := graph.GlobalID(apiRID, "file:svc/routes.ts")
 	e, ok := web.Edge(src, graph.Exposes, theRoute, rev)
@@ -191,7 +194,7 @@ func TestContract_JoinIsNeverCertain(t *testing.T) {
 func TestContract_ABaseBindsOnlyItsOwn(t *testing.T) {
 	dir := twoRepos(t, declaring(compAPI))
 	saved(t, dir, "api", apiRID, "a1", readTS(t, dir, "api", "a1", "svc/routes.ts", apiTS))
-	web := readTS(t, dir, "web", "w1", "app/client.ts",
+	web := readTS(t, dir, "web", webCommit, "app/client.ts",
 		webTS+"export function other() {\n  return fetch(OTHER_URL + '/v1/login', { method: 'POST' })\n}\n")
 	rev := joinWeb(t, dir, web)
 	sameLines(t, "callers of the declared component", ends(web, rev, theRoute, graph.Consumes),
@@ -206,7 +209,7 @@ func TestContract_ABaseBindsOnlyItsOwn(t *testing.T) {
 func TestContract_NoExposerIsUnresolved(t *testing.T) {
 	dir := twoRepos(t, declaring(compAPI))
 	saved(t, dir, "api", apiRID, "a1", readTS(t, dir, "api", "a1", "svc/routes.ts", "router.get('/v1/me', me)\n"))
-	web := readTS(t, dir, "web", "w1", "app/client.ts", webTS)
+	web := readTS(t, dir, "web", webCommit, "app/client.ts", webTS)
 	rev := joinWeb(t, dir, web)
 	if n, ok := web.Node(theRoute, rev); !ok || n.Status != graph.Unresolved {
 		t.Errorf("the contract = %+v, %v; want unresolved", n, ok)
@@ -230,7 +233,7 @@ func TestContract_Events(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir := twoRepos(t, declaring(broker))
 			saved(t, dir, "api", apiRID, "a1", readTS(t, dir, "api", "a1", "svc/ev.ts", c.api))
-			web := readTS(t, dir, "web", "w1", "app/ev.ts", sub)
+			web := readTS(t, dir, "web", webCommit, "app/ev.ts", sub)
 			rev := joinWeb(t, dir, web)
 			sameLines(t, "ends of the event", ends(web, rev, "contract:event:broker:bus:user.created"), c.want)
 		})
@@ -257,7 +260,7 @@ func buildBoth(t *testing.T, workspace string) Result {
 	if err := graph.SaveFile(filepath.Join(dir, "api"), api.Store, api.Header); err != nil {
 		t.Fatal(err)
 	}
-	web, err := Build(filepath.Join(dir, "web"), "w1",
+	web, err := Build(filepath.Join(dir, "web"), webCommit,
 		pyRepo(t, dir, "web", "def get(db):\n    return db.execute(\"SELECT id FROM users\")\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +273,7 @@ func buildBoth(t *testing.T, workspace string) Result {
 // database they are both in is declared; then the writer in api is an end
 // of web's table, and is not certain though api's own index holds it so.
 func TestBuild_JoinsATableUnderADeclaredDatabase(t *testing.T) {
-	rev := graph.RevCommit("w1")
+	rev := graph.RevCommit(webCommit)
 	own := "sym:py:app:func:app.store.get reads"
 	joined := buildBoth(t, declaring(dbMain)).Store
 	writer := graph.GlobalID(apiRID, "sym:py:app:func:app.store.add")
@@ -291,15 +294,15 @@ func TestBuild_JoinsATableUnderADeclaredDatabase(t *testing.T) {
 func TestJoin_Twice(t *testing.T) {
 	dir := twoRepos(t, declaring(compAPI+","+dbMain))
 	api := readTS(t, dir, "api", "a1", "svc/routes.ts", apiTS+"export function add() {\n  db.query('INSERT INTO users (id) VALUES (1)')\n}\n")
-	web := readTS(t, dir, "web", "w1", "app/client.ts", webTS+"export function get() {\n  db.query('SELECT id FROM users')\n}\n")
+	web := readTS(t, dir, "web", webCommit, "app/client.ts", webTS+"export function get() {\n  db.query('SELECT id FROM users')\n}\n")
 	saved(t, dir, "api", apiRID, "a1", api)
-	saved(t, dir, "web", webRID, "w1", web)
+	saved(t, dir, "web", webRID, webCommit, web)
 	rev := joinWeb(t, dir, web)
 	once := records(web, rev)
 	if len(ends(web, rev, theRoute)) != 2 {
 		t.Fatalf("the premise: the route has both its ends: %v", once)
 	}
-	saved(t, dir, "web", webRID, "w1", web)
+	saved(t, dir, "web", webRID, webCommit, web)
 	if _, err := joinWorkspace(api, filepath.Join(dir, "api"), apiRID, graph.RevCommit("a1")); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +340,7 @@ func TestJoin_ASiblingNotReadIsNamed(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir := twoRepos(t, declaring(dbMain))
 			c.sibling(t, dir)
-			r, err := Build(filepath.Join(dir, "web"), "w1", pyRepo(t, dir, "web", "def get(db):\n    pass\n"))
+			r, err := Build(filepath.Join(dir, "web"), webCommit, pyRepo(t, dir, "web", "def get(db):\n    pass\n"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -355,7 +358,7 @@ func TestJoin_ASiblingNotReadIsNamed(t *testing.T) {
 func TestJoin_AnAliasNamesARepository(t *testing.T) {
 	dir := twoRepos(t, strings.TrimSuffix(declaring(compAPI), "}")+`, "aliases": {"path:0a": "`+apiRID+`"}}`)
 	saved(t, dir, "api", "path:0a", "a1", readTS(t, dir, "api", "a1", "svc/routes.ts", apiTS))
-	web := readTS(t, dir, "web", "w1", "app/client.ts", webTS)
+	web := readTS(t, dir, "web", webCommit, "app/client.ts", webTS)
 	rev := joinWeb(t, dir, web)
 	sameLines(t, "exposers", ends(web, rev, theRoute, graph.Exposes), []string{"g:" + apiRID + "#file:svc/routes.ts exposes"})
 }
@@ -366,7 +369,7 @@ func TestJoin_AnAliasNamesARepository(t *testing.T) {
 func TestJoin_ARootUnderAnotherIDIsRefused(t *testing.T) {
 	const old = "host.example/org/old"
 	dir := twoRepos(t, strings.ReplaceAll(declaring(compAPI), webRID, old))
-	_, err := joinWorkspace(graph.NewStore(), filepath.Join(dir, "web"), webRID, graph.RevCommit("w1"))
+	_, err := joinWorkspace(graph.NewStore(), filepath.Join(dir, "web"), webRID, graph.RevCommit(webCommit))
 	if err == nil || !strings.Contains(err.Error(), old) || !strings.Contains(err.Error(), webRID) {
 		t.Errorf("err = %v; want both ids", err)
 	}

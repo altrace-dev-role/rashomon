@@ -373,58 +373,6 @@ func graphBriefCmd(args []string, stdout io.Writer) error {
 	return err
 }
 
-// noCommit is the commit an index is keyed at where there is none to read.
-const noCommit = "C1"
-
-// headCommit is the repository's HEAD, short, read from .git without
-// running git: HEAD from the git directory, a branch ref from the common
-// directory's refs or packed-refs, so a worktree names its own branch's
-// commit (W-M1.8); C1 when root is not a repository. A refused read of the
-// .git pointer or commondir (baseline.GitDirsErr: not a regular file, over
-// baseline.MaxGitFileBytes) is the error, so graph index fails loud rather
-// than index a repository at the commit of none. The HEAD and ref reads
-// below are not capped and are plain reads, so a named pipe at HEAD or at
-// its ref holds graph index.
-func headCommit(root string) (string, error) {
-	gitDir, commonDir, err := baseline.GitDirsErr(root)
-	switch {
-	case errors.Is(err, baseline.ErrNotRepository):
-		return noCommit, nil
-	case err != nil:
-		return "", err
-	}
-	head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
-	if err != nil {
-		return noCommit, nil
-	}
-	h := strings.TrimSpace(string(head))
-	if ref, ok := strings.CutPrefix(h, "ref: "); ok {
-		if b, err := os.ReadFile(filepath.Join(commonDir, filepath.FromSlash(ref))); err == nil {
-			h = strings.TrimSpace(string(b))
-		} else {
-			h = packedRef(filepath.Join(commonDir, "packed-refs"), ref)
-		}
-	}
-	if len(h) < 12 {
-		return noCommit, nil
-	}
-	return h[:12], nil
-}
-
-// packedRef is ref's hash in packed-refs, or "".
-func packedRef(path, ref string) string {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if hash, name, ok := strings.Cut(line, " "); ok && name == ref {
-			return hash
-		}
-	}
-	return ""
-}
-
 // cmdBriefOrGraph is the dispatch for the two person-typed read-side
 // entries that share a main.go case.
 func cmdBriefOrGraph(name string, args []string, stdout io.Writer) error {

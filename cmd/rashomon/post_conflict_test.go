@@ -77,7 +77,7 @@ func cfProject(t testing.TB) string {
 			t.Fatal(err)
 		}
 	}
-	cfIndex(t, project, "c1")
+	cfIndex(t, project, planCommit)
 	return project
 }
 
@@ -210,7 +210,7 @@ func TestConflictBase_HoldsNoWordOfThePrompt(t *testing.T) {
 		}
 	}
 	head, ok := readConflictBaseHead(s.basePath())
-	if !ok || head.Commit != "c1" || head.Repo != planRID {
+	if !ok || head.Commit != planCommit || head.Repo != planRID {
 		t.Errorf("head %+v ok %v, want commit c1 in %s", head, ok, planRID)
 	}
 	cb, ok := readConflictBase(s.basePath())
@@ -242,7 +242,7 @@ func TestPostConflicts_BoundaryFromSpecOnePerDirection(t *testing.T) {
 		t.Fatalf("records %+v, want one check with one row", cs)
 	}
 	c, r := cs[0], cs[0].Rows[0]
-	if c.Commit != "c1" || c.LandedSeq != s.execSeq("toolu_cf1") || !cfIsDigest(c.File) {
+	if c.Commit != planCommit || c.LandedSeq != s.execSeq("toolu_cf1") || !cfIsDigest(c.File) {
 		t.Errorf("check %+v, want commit c1, the edit's seq and a file digest", c)
 	}
 	if r.Kind != "boundary_cross" || strings.TrimPrefix(r.RuleID, "spec:") != "b1" || r.UnitPath != "internal/graph" ||
@@ -340,7 +340,7 @@ func TestPostConflicts_NoBaseIsAMissNeverALoad(t *testing.T) {
 func TestPostConflicts_BaseAtAnotherCommitChecksNothing(t *testing.T) {
 	s := cfSession(t, store.RecordScopeV5, true)
 	s.prompt("fix " + cfGraph)
-	cfIndex(t, s.project, "c2")
+	cfIndex(t, s.project, planStale)
 	if out := s.land("toolu_cf1", cfGraph, cfCross); cfSaysAConflict(out) {
 		t.Errorf("a base at c1 under an index at c2: post output %q, want nothing", out)
 	}
@@ -348,7 +348,7 @@ func TestPostConflicts_BaseAtAnotherCommitChecksNothing(t *testing.T) {
 		t.Errorf("a base at c1 under an index at c2: %d checks, want 0", n)
 	}
 	w := cfSession(t, store.RecordScopeV5, true)
-	cfIndex(t, w.project, "c2")
+	cfIndex(t, w.project, planStale)
 	w.prompt("fix " + cfGraph)
 	if out := w.land("toolu_cf1", cfGraph, cfCross); !strings.Contains(out, cfNote) {
 		t.Errorf("witness: with the base at c2, post output %q lacks %q", out, cfNote)
@@ -462,11 +462,11 @@ func TestConflictsSeen_FoldFromRecord(t *testing.T) {
 		t.Errorf("no check: %+v, want nil", got)
 	}
 	run := &store.Run{ConflictChecks: []store.ConflictCheck{
-		cfCheck(10, 9, "c1", "fA", "k1"),
-		cfCheck(12, 11, "c1", "fB", "k1"),
-		cfCheck(14, 13, "c1", "fA"),
-		cfCheck(16, 15, "c1", "fB"),
-		cfCheck(18, 17, "c1", "fA", "k1", "k2"),
+		cfCheck(10, 9, planCommit, "fA", "k1"),
+		cfCheck(12, 11, planCommit, "fB", "k1"),
+		cfCheck(14, 13, planCommit, "fA"),
+		cfCheck(16, 15, planCommit, "fB"),
+		cfCheck(18, 17, planCommit, "fA", "k1", "k2"),
 	}}
 	at := foldConflictChecks(run, 9)
 	if len(at) != 1 || at[0].ResolvedSeq != 0 || !slices.Equal(at[0].Seqs, []int64{9}) {
@@ -494,9 +494,9 @@ func TestConflictsSeen_FoldFromRecord(t *testing.T) {
 // is a conflict of its own.
 func TestConflictsSeen_NeverResolvedAcrossCommits(t *testing.T) {
 	run := &store.Run{ConflictChecks: []store.ConflictCheck{
-		cfCheck(10, 9, "c1", "fA", "k1"),
-		cfCheck(12, 11, "c2", "fA"),
-		cfCheck(14, 13, "c2", "fA", "k1"),
+		cfCheck(10, 9, planCommit, "fA", "k1"),
+		cfCheck(12, 11, planStale, "fA"),
+		cfCheck(14, 13, planStale, "fA", "k1"),
 	}}
 	got := foldConflictChecks(run, 0)
 	if len(got) != 2 || got[0].ResolvedSeq != 0 || !slices.Equal(got[0].Seqs, []int64{9}) || !slices.Equal(got[1].Seqs, []int64{13}) {
@@ -570,8 +570,8 @@ func TestStop_FoldsTheConflictOfTheTurnsLastEdit(t *testing.T) {
 // one (the first only).
 func TestConflictsSeen_InterleavedCallsFoldAtTheirLandedSeqs(t *testing.T) {
 	run := &store.Run{ConflictChecks: []store.ConflictCheck{
-		cfCheck(21, 19, "c1", "fA", "k1"),
-		cfCheck(22, 20, "c1", "fB", "k2"),
+		cfCheck(21, 19, planCommit, "fA", "k1"),
+		cfCheck(22, 20, planCommit, "fB", "k2"),
 	}}
 	got := foldConflictChecks(run, 20)
 	if len(got) != 2 || got[0].Row.Subject != "s-k1" || !slices.Equal(got[0].Seqs, []int64{19}) ||
@@ -586,7 +586,7 @@ func TestConflictsSeen_InterleavedCallsFoldAtTheirLandedSeqs(t *testing.T) {
 // fold's own rule. Break: bound on the record seq (the check folds at 0 and
 // at 5), or drop the skip (it folds at every bound, with 0 in its Seqs).
 func TestConflictsSeen_ACheckLandedAtZeroIsSkipped(t *testing.T) {
-	run := &store.Run{ConflictChecks: []store.ConflictCheck{cfCheck(5, 0, "c1", "fA", "k1")}}
+	run := &store.Run{ConflictChecks: []store.ConflictCheck{cfCheck(5, 0, planCommit, "fA", "k1")}}
 	for _, bound := range []int64{0, 4, 5} {
 		if got := foldConflictChecks(run, bound); got != nil {
 			t.Errorf("at %d: %+v, want nil", bound, got)

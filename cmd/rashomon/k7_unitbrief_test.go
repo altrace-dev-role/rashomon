@@ -168,7 +168,7 @@ func (s *planSession) k7Outcome(lines, misses int) string {
 func k7PadLine(t *testing.T) []byte {
 	t.Helper()
 	s := ubPostSession(t, store.RecordScopeV5)
-	s.writeBrief("c1")
+	s.writeBrief(planCommit)
 	s.editFile("toolu_k7_pad", planHookHeld)
 	st, err := store.OpenExisting(s.root)
 	if err != nil {
@@ -209,7 +209,7 @@ func TestK7_PostPathUnitBrief(t *testing.T) {
 			t.Fatalf("%s: deliver keeps no five-line brief", name)
 		}
 		lines := shape(w)
-		data, err := encodeUnitBrief(engine.Rebind(graph.RevCommit("c1"), lines), own, graph.GlobalID(planRID, b.FirstKey()), graph.Algorithmic, "prompt-1")
+		data, err := encodeUnitBrief(engine.Rebind(graph.RevCommit(planCommit), lines), own, graph.GlobalID(planRID, b.FirstKey()), graph.Algorithmic, "prompt-1")
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -221,7 +221,7 @@ func TestK7_PostPathUnitBrief(t *testing.T) {
 	padLine := k7PadLine(t)
 	t.Logf("pad line %d B, %d lines", len(padLine), k7PadLines)
 	give := func(s *planSession) {
-		s.writeBrief("c1")
+		s.writeBrief(planCommit)
 		s.editFile("toolu_k7_give", planHookHeld)
 		if n := len(s.briefLines()); n != 1 {
 			t.Fatalf("the giving edit left %d brief lines, want 1", n)
@@ -233,8 +233,8 @@ func TestK7_PostPathUnitBrief(t *testing.T) {
 		setup func(s *planSession)
 		want  string // the measured edit's outcome; "" reports it only
 	}{
-		{"widest brief, first edit", func(s *planSession) { s.storeLines(ubPostUnit, own, "c1", widest) }, ""},
-		{"fixture brief, first edit", func(s *planSession) { s.writeBrief("c1") }, "delivered"},
+		{"widest brief, first edit", func(s *planSession) { s.storeLines(ubPostUnit, own, planCommit, widest) }, ""},
+		{"fixture brief, first edit", func(s *planSession) { s.writeBrief(planCommit) }, "delivered"},
 		{"no brief", func(*planSession) {}, absent},
 		{"given, steer log padded", func(s *planSession) { s.padSteer(padLine, k7PadLines); give(s) }, "none"},
 		{"no brief, steer log padded", func(s *planSession) { s.padSteer(padLine, k7PadLines) }, absent},

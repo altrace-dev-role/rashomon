@@ -81,7 +81,7 @@ func TestPost_MarkerOnScopeMarkerAbsentKeepsNothing(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := appendedSession(t, tc.scope)
-			s.writeBrief("c1")
+			s.writeBrief(planCommit)
 			in := map[string]any{"file_path": filepath.Join(s.project, filepath.FromSlash(planHookHeld)),
 				"old_string": "package x", "new_string": "package x // toolu_sk_1"}
 			s.call(false, "Edit", "toolu_sk_1", in)

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -135,7 +136,9 @@ func isSHA256(s string) bool {
 // of it the session wrote is among them (S3). A _test.go file the session
 // wrote is passed over: no sync reads one, so no fact rests on it. No
 // digests, an unreadable file, or a file past the maxHashed'th hashed by this
-// Read (hashed counts them) is not fresh: an unknown hash, never a guess.
+// Read (hashed counts them) is not fresh: an unknown hash, never a guess. Nor
+// is a listed path that is not one inside root: the digests are a file in the
+// repository's tree, and no file outside it is read on their word.
 func fresh(root string, dg *digests, pkg string, written []string, hashed *int) bool {
 	if dg == nil {
 		return false
@@ -150,6 +153,9 @@ func fresh(root string, dg *digests, pkg string, written []string, hashed *int) 
 		}
 	}
 	for _, rel := range dg.byPkg[pkg] {
+		if !fs.ValidPath(rel) || !filepath.IsLocal(filepath.FromSlash(rel)) {
+			return false
+		}
 		if *hashed == maxHashed {
 			return false
 		}

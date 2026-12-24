@@ -24,7 +24,7 @@ import (
 func joinStandIn(t *testing.T, p *Post, key string) steer.Finding {
 	t.Helper()
 	line := slot.NewUnitLine(slot.UnitFact{Path: slot.RelPath("a"), Basis: slot.BasisNamed})
-	m, err := render.New(pattern.TaskPreflight, render.NewUnitBriefBinding("a", "c1", []slot.GraphLine{line}))
+	m, err := render.New(pattern.TaskPreflight, render.NewUnitBriefBinding("a", "c1c1c1c", []slot.GraphLine{line}))
 	if err != nil {
 		t.Fatal(err)
 	}

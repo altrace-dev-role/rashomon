@@ -70,7 +70,7 @@ func knowLines(words int) []Line {
 // Witness: under a short unit path, whose head is shorter than the graph
 // head, all five are said.
 func TestUnitSaid_StepsALineDownUnderALongUnitHead(t *testing.T) {
-	rev := graph.RevCommit("c1")
+	rev := graph.RevCommit("c1c1c1c")
 	words := 0
 	for w := 31; w > 0; w-- {
 		if Rebind(rev, knowLines(w)).Kept == 5 {
@@ -100,7 +100,7 @@ func TestUnitSaid_StepsALineDownUnderALongUnitHead(t *testing.T) {
 // and a unit path the slot refuses says nothing, never the brief under
 // another head. Witness: the same line keyed on a node is said.
 func TestUnitSaid_SaysNothingItCannotSayAsTheUnit(t *testing.T) {
-	rev := graph.RevCommit("c1")
+	rev := graph.RevCommit("c1c1c1c")
 	nk := slot.NewNotKnownLine(slot.NotKnownFact{Unknown: []string{slot.UnknownUnit}})
 	if _, _, ok := (Brief{Rev: rev, Lines: []Line{{Key: "dec:D1", Slot: nk}}, Kept: 1}).UnitSaid("store", nil); !ok {
 		t.Fatal("witness: a keyed line was not said")

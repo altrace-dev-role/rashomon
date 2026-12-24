@@ -104,11 +104,14 @@ func (k KnowledgeID) Text() string {
 
 func (k KnowledgeID) bind() (Value, error) { return checked(k, k.Validate()) }
 
-// Revision is the graph revision a brief was read at: a commit's short
-// hash, or an overlay revision such as C1+ov16.
+// Revision is the graph revision a brief was read at: a commit's hash, or
+// the word for none (C1, which an index of no repository is keyed at, or
+// no-commit), either with an overlay's sequence after it (C1+ov16). It is
+// model-visible and unquoted, and the index it comes from is a file a
+// repository can commit, so no other word is one.
 type Revision string
 
-var revisionRE = &lazyRegexp{pattern: `^[A-Za-z0-9][A-Za-z0-9+._-]{0,40}$`}
+var revisionRE = &lazyRegexp{pattern: `^([0-9a-f]{7,40}|C1|no-commit)(\+ov[0-9]{1,19})?$`}
 
 func (r Revision) Validate() error {
 	if err := charset("revision", string(r), revisionRE); err != nil {

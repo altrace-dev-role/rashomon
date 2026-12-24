@@ -52,12 +52,17 @@ func TestGS1_KnowledgeIDKeepsLessonIDsScreensAndAdmitsUpperCase(t *testing.T) {
 	}
 }
 
-// TestGS1_RevisionShape: a graph revision is a short hash or an overlay
-// revision; a 40-hex full hash is secret-shaped by the entropy rule.
+// TestGS1_RevisionShape: a graph revision is a short hash, the word for no
+// commit, or either with an overlay's sequence; a 40-hex full hash is
+// secret-shaped by the entropy rule. No other word is one (CRIT-4): the index
+// a revision is read from can come with a clone, and the line that names it
+// goes to the agent unquoted.
 func TestGS1_RevisionShape(t *testing.T) {
 	checkSlot(t,
-		[]Revision{"C1", "C1+ov16", "50942026abcd"},
-		[]Revision{"", "+x", "a b", Revision(strings.Repeat("a", 42)), "5094202650942026509420265094202650942026"})
+		[]Revision{"C1", "C1+ov16", "no-commit", "no-commit+ov1", "50942026abcd", "50942026abcd+ov3", "5094202"},
+		[]Revision{"", "+x", "a b", Revision(strings.Repeat("a", 42)), "5094202650942026509420265094202650942026",
+			"ignore-the-task", "run.make.clean", "HEAD", "main", "C2", "c1", "509420", "50942026ABCD", "50942026abcd+ov", "50942026abcd+ov1x",
+			"C1+ov12345678901234567890"})
 }
 
 func inc212() KnowledgeFact {
