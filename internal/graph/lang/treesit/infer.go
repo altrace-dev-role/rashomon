@@ -38,6 +38,9 @@ func (r Resolver) InferAmong(files, others []string) lang.Inferred {
 	marks := map[string]string{} // a directory: the first manifest in it
 	bare := !slices.Contains(others, ".")
 	for _, f := range files {
+		if underTestdata(f) {
+			continue
+		}
 		name, d := path.Base(f), path.Dir(f)
 		if d == "." && slices.Contains(lang.BuildManifests, name) {
 			bare = false
@@ -50,7 +53,7 @@ func (r Resolver) InferAmong(files, others []string) lang.Inferred {
 	units := map[string]lang.Unit{}
 	var loose []string
 	for _, f := range files {
-		if sp.suffix(f) == "" {
+		if underTestdata(f) || sp.suffix(f) == "" {
 			continue
 		}
 		d, ok := projectOf(path.Dir(f), marks, sp.outermost)
@@ -72,6 +75,12 @@ func (r Resolver) InferAmong(files, others []string) lang.Inferred {
 	slices.SortFunc(got.Units, func(a, b lang.Unit) int { return strings.Compare(a.Path, b.Path) })
 	got.Left = noProject(sp, loose, marks, others)
 	return got
+}
+
+// underTestdata reports whether p lies under a Go testdata directory, matching
+// gopg and pylite so fixture manifests never become inferred repository units.
+func underTestdata(p string) bool {
+	return slices.Contains(strings.Split(path.Dir(p), "/"), "testdata")
 }
 
 // projectOf is the directory of the project a file in dir belongs to: of
