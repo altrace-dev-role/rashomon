@@ -105,6 +105,7 @@ func (w *watch) report(rec record, rd reading) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	touched(s.Acts, rd.calls)
 	o, saw := rec.o, w.judge(rd)
 	// After the stream and the judging, which read what was run.
 	evs, err := masked(rec.evs, rd.calls)

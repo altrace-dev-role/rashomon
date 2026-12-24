@@ -21,7 +21,12 @@ type Call struct {
 	// killed, or runs still.
 	Exit *int  `json:"exit,omitempty"`
 	At   int64 `json:"at"` // Unix milliseconds
-	seq  int64
+	// Masked is true of a call read back from a saved run: its words have what
+	// looks like a secret masked, and Broke is the binding command rules the
+	// words that were run broke, which the masked ones may no longer show.
+	Masked bool     `json:"masked,omitempty"`
+	Broke  []string `json:"broke,omitempty"`
+	seq    int64
 }
 
 // Journal is the commands run through the shims.

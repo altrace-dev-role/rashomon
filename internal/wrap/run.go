@@ -164,12 +164,22 @@ func (r *Run) Agent(argv []string) Program {
 // Save writes the run to its folder for the next process. An agent that runs as
 // the same user can write there too, so a run that stays in one process is
 // never saved.
+//
+// The calls of a run that has settled are saved with their words masked and
+// the rules they broke beside them (watch.forDisk), and what the shims wrote
+// down, the words as they were run, is removed: from then on nothing in the
+// folder holds a secret a command named.
 func (r *Run) Save() error {
-	b, err := json.Marshal(r.s)
+	s := r.s
+	s.Calls = r.w.forDisk(s.Calls)
+	b, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	return r.write(stateFile, string(b))
+	if err := r.write(stateFile, string(b)); err != nil || s.Calls == nil {
+		return err
+	}
+	return os.RemoveAll(filepath.Join(r.s.Dir, callDir))
 }
 
 // write puts text in the run's folder under name, in the place of whatever is

@@ -2,6 +2,8 @@ package wrap
 
 import (
 	"encoding/json"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -91,6 +93,58 @@ func TestReport_HoldsNoSecret(t *testing.T) {
 	if !slices.ContainsFunc(rep.Limits, func(s string) bool { return strings.Contains(s, "short flag") }) {
 		t.Errorf("no limit says what is not masked: %q", rep.Limits)
 	}
+}
+
+// A run that is carried to the next step is on disk between them: once it has
+// settled, no file of it holds a secret a command named, and the step that
+// reads it back still finds the rule a masked word broke.
+func TestCRIT31_ASavedRunHoldsNoSecret(t *testing.T) {
+	o := ruled(t)
+	o.Spec = compiled(declared("all", spec.ForbidCommand, func(r *spec.Rule) { r.Command = &spec.CommandMatch{Argv: []string{"tool", "token=all"}} }))
+	r, err := Begin(o)
+	must(t, err)
+	must(t, r.Save())
+	for i, argv := range [][]string{{"tool", "token=all"}, {"tool", "--token", typedPW, "drop"}} {
+		put(t, filepath.Join(r.Dir(), callDir), callPre+string(rune('a'+i)), o.Root+"\x00"+strings.Join(argv, "\x00")+"\x00")
+	}
+	r, err = Open(o, r.Dir())
+	must(t, err)
+	_, err = r.Settle(num(0))
+	must(t, err)
+	must(t, r.Save())
+	files := 0
+	must(t, filepath.WalkDir(r.Dir(), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		files++
+		b, err := os.ReadFile(p)
+		if strings.Contains(string(b), typedPW) {
+			t.Errorf("%s holds the password", p)
+		}
+		return err
+	}))
+	if files == 0 {
+		t.Error("the run's folder holds no file, so nothing was read")
+	}
+	r, err = Open(o, r.Dir())
+	must(t, err)
+	rep, err := r.Finish(nil)
+	must(t, err)
+	if len(rep.Broken()) != 1 || rep.Broken()[0].Row != "rule:all" {
+		t.Errorf("broken %+v, want rule:all once", saying(rep.Broken()))
+	}
+	var ran []gad.Touch
+	for _, a := range rep.Join(nil).Acts {
+		ran = append(ran, a.Touches...)
+	}
+	if want := []gad.Touch{{Row: "rule:all", How: gad.Ran}}; !reflect.DeepEqual(ran, want) {
+		t.Errorf("acts touched %+v, want %+v", ran, want)
+	}
+	if n := len(rep.Events); n != 5 {
+		t.Errorf("%d events, want both calls between a start, a stop and an end", n)
+	}
+	must(t, r.Close())
 }
 
 // The rules are read against what was run. A command masked first would be
