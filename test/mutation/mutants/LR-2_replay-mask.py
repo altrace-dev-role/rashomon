@@ -40,9 +40,11 @@ m("LR-2 a part keeps the dashes at its ends", K,
 m("LR-2 the word after a secret flag prints by its own shape", K,
   "\t\tif i > 0 && secretFlag(words[i-1]) {\n",
   "\t\tif false && i > 0 && secretFlag(words[i-1]) {\n", P)
-m("LR-2 a secret's name is read without '-' as '_'", K,
-  "\treturn secretshape.SecretNamed(strings.ReplaceAll(w, \"-\", \"_\"))\n",
-  "\treturn secretshape.SecretNamed(w)\n", P)
+# The screen reads '-' as '_' itself since W7C-Diff-1 #5, so the break is
+# there, and this package's rows still judge it.
+m("LR-2 a secret's name is read without '-' as '_'", "internal/secretshape/redact.go",
+  "\treturn len(keySpans(strings.ReplaceAll(asciiLower(key), \"-\", \"_\")+\"=\")) > 0\n",
+  "\treturn len(keySpans(asciiLower(key)+\"=\")) > 0\n", P)
 m("LR-2 a bare word names a secret as a flag does", K,
   "\treturn strings.HasPrefix(name, \"-\") && value == \"\" && namesSecret(name)\n",
   "\treturn value == \"\" && namesSecret(name)\n", P)

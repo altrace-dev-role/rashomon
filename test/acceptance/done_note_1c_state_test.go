@@ -87,8 +87,9 @@ func TestDONE1t_CatchUpControlATurnWithCallsAndNoStop(t *testing.T) {
 }
 
 // recapTopKeys are recap.json's top-level keys as the stored type writes
-// them: no top-level field is omitempty, so every write holds all nine.
-var recapTopKeys = []string{"checked", "done_evidence", "healthy", "last_evaluated_at_unix_ms", "noted", "owed", "shown", "spoken", "unverified"}
+// them: no top-level field except seen_at_unix_ms is omitempty, so every
+// write that stamps a session holds all ten.
+var recapTopKeys = []string{"checked", "done_evidence", "healthy", "last_evaluated_at_unix_ms", "noted", "owed", "seen_at_unix_ms", "shown", "spoken", "unverified"}
 
 // doneMarkKeys and owedKeys are the keys one session's done marks and owed
 // row can hold, omitempty fields included.

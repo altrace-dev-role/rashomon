@@ -35,9 +35,17 @@ func WorkTreeTop(dir string) (string, error) {
 
 // resolveExisting is dir with its nearest existing ancestor's symlinks
 // resolved and the part below it, which does not exist yet, kept as given.
+// dir is made absolute first: a relative one (RASHOMON_HOME=state) walked up
+// only to ".", so no directory above the working directory was ever asked
+// for a ".git", and a root inside a work tree read as outside any. A working
+// directory that cannot be read is an error, not "in none".
 func resolveExisting(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
 	var rest []string
-	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+	for d := abs; ; d = filepath.Dir(d) {
 		r, err := filepath.EvalSymlinks(d)
 		if err == nil {
 			return filepath.Join(append([]string{r}, rest...)...), nil
@@ -46,7 +54,7 @@ func resolveExisting(dir string) (string, error) {
 			return "", err
 		}
 		if filepath.Dir(d) == d {
-			return filepath.Clean(dir), nil
+			return abs, nil
 		}
 		rest = append([]string{filepath.Base(d)}, rest...)
 	}

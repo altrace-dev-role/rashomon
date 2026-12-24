@@ -180,8 +180,9 @@ func (r *reader) typePHP(x extent, end int, class bool) int {
 	}
 	x.last = r.t[open].pair
 	r.add(kind, "", name, x, params{}, true)
+	in := r.under("", name, x.name)
 	for i := open + 1; i < x.last; {
-		i = max(i+1, r.memberPHP(i, x.last, name+"."))
+		i = max(i+1, r.memberPHP(i, x.last, in))
 	}
 	return x.last + 1
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // Fixtures. Each is built from a base object with the one key a row changes,
@@ -281,7 +282,11 @@ func TestVER37_SpecStrictSchema(t *testing.T) {
 		bad("hard_control missing", withRule(kv{"hard_control", "-"}), ReasonRequired, "/rules/0/hard_control"),
 		bad("why empty", withRule(kv{"why", `""`}), ReasonEmpty, "/rules/0/why"),
 		bad("hard_control empty", withRule(kv{"hard_control", `""`}), ReasonEmpty, "/rules/0/hard_control"),
-		ok("U+2028 is text, not a control", withRule(kv{"why", `"a b"`})),
+		// W7-Audit-3 M2: a line separator takes no place on the line a person
+		// reads, so it is refused where a control character is. This row
+		// accepted it as text before; TestW7M2_InvisibleTextIsRefused has the
+		// rest of the class.
+		bad("a literal U+2028 is invisible, not text", withRule(kv{"why", `"a b"`}), ReasonControl, "/rules/0/why"),
 		bad("why with a NUL escape", withRule(kv{"why", `"a\u0000b"`}), ReasonControl, "/rules/0/why"),
 		bad("why with a newline escape", withRule(kv{"why", `"a\nb"`}), ReasonControl, "/rules/0/why"),
 		bad("why with a tab escape", withRule(kv{"why", `"a\tb"`}), ReasonControl, "/rules/0/why"),
@@ -449,4 +454,121 @@ func TestVER37_SpecStrictSchema(t *testing.T) {
 	)
 
 	runRows(t, rows)
+}
+
+// TestW7M2_InvisibleTextIsRefused (W7-Audit-3 M2): a spec's text reaches a
+// flag and, trusted, the agent's note, so a character that shows nothing, or
+// reorders what is shown, is refused with the closed reason wherever text is
+// read: one of each class (format, line separator, paragraph separator),
+// written raw and as an escape, in a rule's, a gate's and a fact's text, a
+// map's key and a task file's goal. Text that takes its place on the line
+// stays text, a no-break and an ideographic space among it.
+//
+// The format characters that text is written with are kept (W7C-Diff-1 #13):
+// TestW7C13_TheFormatCharactersOfWritingAreText.
+func TestW7M2_InvisibleTextIsRefused(t *testing.T) {
+	const wp = "/rules/0/why"
+	why := func(s string) string { return withRule(kv{"why", s}) }
+	var rows []row
+	for _, c := range []struct {
+		name string
+		char string
+	}{
+		{"zero width space U+200B", "\u200b"},
+		{"left-to-right embedding U+202A", "\u202a"},
+		{"right-to-left override U+202E", "\u202e"},
+		{"pop directional formatting U+202C", "\u202c"},
+		{"left-to-right isolate U+2066", "\u2066"},
+		{"pop directional isolate U+2069", "\u2069"},
+		{"word joiner U+2060", "\u2060"},
+		{"byte order mark U+FEFF inside text", "\ufeff"},
+		{"tag letter U+E0041", "\U000E0041"},
+		{"cancel tag U+E007F", "\U000E007F"},
+		{"line separator U+2028", "\u2028"},
+		{"paragraph separator U+2029", "\u2029"},
+	} {
+		rows = append(rows,
+			bad(c.name+" in the middle", why(`"safe`+c.char+`text"`), ReasonControl, wp),
+			bad(c.name+" first", why(`"`+c.char+`text"`), ReasonControl, wp),
+			bad(c.name+" last", why(`"safe`+c.char+`"`), ReasonControl, wp),
+		)
+	}
+	rows = append(rows,
+		bad("an escaped U+202E", why(`"safe\u202etext"`), ReasonControl, wp),
+		bad("an escaped U+2028", why(`"safe\u2028text"`), ReasonControl, wp),
+		bad("an escaped tag letter, as its pair", why(`"safe\udb40\udc41text"`), ReasonControl, wp),
+		bad("hard_control", withRule(kv{"hard_control", "\"CI\u200b\""}), ReasonControl, "/rules/0/hard_control"),
+		bad("alternative", withRule(kv{"alternative", "\"use\u202ethis\""}), ReasonControl, "/rules/0/alternative"),
+		bad("a path pattern", withRule(kv{"paths", "[\"src/\u200b**\"]"}), ReasonControl, "/rules/0/paths/0"),
+		bad("a gate's argv word", withGate(kv{"argv", "[\"go\", \"te\u2060st\"]"}), ReasonControl, "/gates/0/argv/1"),
+		bad("a gate's dir", withGate(kv{"dir", "\"sub\u2029dir\""}), ReasonControl, "/gates/0/dir"),
+		bad("an exit code's key is not echoed", withGate(kv{"exit_codes", "{\"0\u200b\": \"pass\"}"}), ReasonControl, "/gates/0/exit_codes/?"),
+		bad("a fact's value", withFact(kv{"value", "\"dev\u200b\""}), ReasonControl, "/facts/0/value"),
+		bad("a fact's why", withFact(kv{"why", "\"use\u2066dev\""}), ReasonControl, "/facts/0/why"),
+		bad("a control still comes first", why("\"a\\tb\u200b\""), ReasonControl, wp),
+		ok("accented and wide text", why(`"café 東京 Ünïcödé"`)),
+		ok("an emoji with no joiner", why("\"ship it \U0001F680\"")),
+		ok("a no-break space is a space", why("\"a\u00a0b\"")),
+		ok("an ideographic space is a space", why("\"a\u3000b\"")),
+		ok("a combining accent is part of its letter", why("\"cafe\u0301\"")),
+	)
+	runRows(t, rows)
+
+	runTaskRows(t, []taskRow{
+		{"a task's goal", taskDoc(kv{"goal", "\"Ship\u202e the export\""}), ReasonControl, "/goal", 0},
+		{"a task's decision", taskDoc(kv{"decision", "\"cut\u2028release\""}), ReasonControl, "/decision", 0},
+		{"a task's mechanism", taskDoc(kv{"mechanism", "\"reads\u200bthe warehouse\""}), ReasonControl, "/mechanism", 0},
+		{"a task in plain text", taskDoc(kv{"goal", `"Livrer l'export à 東京"`}), "", "", 0},
+	})
+	for c, want := range map[rune]bool{
+		0x200b: true, 0x202e: true, 0x2028: true, 0x2029: true, 0xfeff: true, 0xe0041: true,
+		'a': false, ' ': false, 0xa0: false, 0x3000: false, 0x301: false, 0x1f680: false, '\t': false,
+	} {
+		if got := invisible(c); got != want {
+			t.Errorf("invisible(%U) = %v, want %v", c, got, want)
+		}
+	}
+}
+
+// TestW7C13_TheFormatCharactersOfWritingAreText (W7C-Diff-1 #13): every
+// format character was refused, and with it the whole file, which then
+// applied no rule: the joiner inside an emoji, the non-joiner Persian is
+// written with, a soft hyphen, a mark that says which way a word runs. They
+// are part of the text and hide nothing of it. What is refused is the closed
+// list of what can hide or reorder a line, by its ends as well as its middle.
+func TestW7C13_TheFormatCharactersOfWritingAreText(t *testing.T) {
+	why := func(s string) string { return withRule(kv{"why", s}) }
+	runRows(t, []row{
+		ok("an emoji joined of two", why("\"\U0001F469\u200d\U0001F4BB owns this\"")),
+		ok("a family, joined of four", why("\"\U0001F468\u200d\U0001F469\u200d\U0001F467\u200d\U0001F466\"")),
+		ok("a Persian word with its non-joiner", why("\"\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645\"")),
+		ok("a soft hyphen", why("\"deploy\u00adment\"")),
+		ok("a right-to-left mark after a Hebrew word", why("\"\u05e9\u05dc\u05d5\u05dd\u200f!\"")),
+		ok("an Arabic letter mark", why("\"\u061c\u0661\u0662\"")),
+		ok("a path pattern in Persian", withRule(kv{"paths", "[\"docs/\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645/**\"]"})),
+		bad("an override beside a joiner is still refused", why("\"\U0001F469\u200d\U0001F4BB\u202e\""), ReasonControl, "/rules/0/why"),
+	})
+	runTaskRows(t, []taskRow{
+		{"a task's goal with an emoji joined of two", taskDoc(kv{"goal", "\"Ship it \U0001F469\u200d\U0001F680\""}), "", "", 0},
+	})
+	refused := map[rune]bool{0x200b: true, 0x2060: true, 0xfeff: true, 0x2028: true, 0x2029: true}
+	for c := rune(0x202a); c <= 0x202e; c++ {
+		refused[c] = true
+	}
+	for c := rune(0x2066); c <= 0x2069; c++ {
+		refused[c] = true
+	}
+	for c := rune(0xe0000); c <= 0xe007f; c++ {
+		refused[c] = true
+	}
+	for c := rune(0); c <= unicode.MaxRune; c++ {
+		if got := invisible(c); got != refused[c] {
+			t.Errorf("invisible(%U) = %v, want %v", c, got, refused[c])
+		}
+	}
+	for _, c := range []rune{0x200c, 0x200d, 0x200e, 0x200f, 0xad, 0x61c, 0x202f, 0x2065, 0x206a, 0xe0080, 0xfffe} {
+		if invisible(c) {
+			t.Errorf("invisible(%U) = true, want it kept", c)
+		}
+	}
 }

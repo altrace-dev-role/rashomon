@@ -385,12 +385,17 @@ func targetFile(g Reader, c corpus, pick UnitPick) (graph.ID, []graph.ID) {
 }
 
 // declaring is a file itself, a symbol's declaring file, "" for the rest.
+// The file is the first Declares source that is one: a unit declares a
+// symbol no file holds (an interface's methods, unitTargets), and a unit is
+// no file to key a line on, give a path role or call a consumer.
 func declaring(g Reader, rev graph.Rev, id graph.ID) graph.ID {
 	if strings.HasPrefix(string(id), "file:") {
 		return id
 	}
 	for _, e := range g.In(id, rev, graph.Declares) {
-		return e.Src
+		if strings.HasPrefix(string(e.Src), "file:") {
+			return e.Src
+		}
 	}
 	return ""
 }
@@ -461,22 +466,33 @@ func consumers(g Reader, c corpus, r Roles, rows []ScopeRow, outside func(graph.
 			}
 		}
 	}
+	// rank reads each file's terms off the graph once, before the sort: the
+	// comparison runs n log n times, and hasKnowledge and outside each walk
+	// edges.
 	rank := func(ids []graph.ID) {
+		type terms struct {
+			role       pathClass
+			know, away bool
+			score      float64
+		}
+		of := make(map[graph.ID]terms, len(ids))
+		for _, id := range ids {
+			rf := found[id]
+			of[id] = terms{fileRole(rf.File), hasKnowledge(g, c.rev, rf), outside(rf.File), score(rf)}
+		}
 		sort.SliceStable(ids, func(i, j int) bool {
 			a, b := found[ids[i]], found[ids[j]]
-			if ra, rb := fileRole(a.File), fileRole(b.File); ra != rb {
-				return ra < rb
-			}
-			if ka, kb := hasKnowledge(g, c.rev, a), hasKnowledge(g, c.rev, b); ka != kb {
-				return ka
-			}
-			if oa, ob := outside(a.File), outside(b.File); oa != ob {
-				return oa
-			}
-			if sa, sb := score(a), score(b); sa != sb {
-				return sa > sb
-			}
-			if len(a.Members) != len(b.Members) {
+			ta, tb := of[ids[i]], of[ids[j]]
+			switch {
+			case ta.role != tb.role:
+				return ta.role < tb.role
+			case ta.know != tb.know:
+				return ta.know
+			case ta.away != tb.away:
+				return ta.away
+			case ta.score != tb.score:
+				return ta.score > tb.score
+			case len(a.Members) != len(b.Members):
 				return len(a.Members) > len(b.Members)
 			}
 			return a.File < b.File

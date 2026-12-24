@@ -12,6 +12,14 @@ import (
 // maxDiff bounds the staged diff read.
 const maxDiff = 64 << 20
 
+// EnforceVar is the variable a hook that stops commits (AddPreCommit with
+// enforce) sets to "1" for the check it starts. The check then ends with
+// status 1 for a staged change it could not read (ErrDiff) too: a change that
+// can be made too large or too odd to read would else pass the hook unjudged
+// (W7-Audit M7). A check started any other way stops nothing it could not
+// read.
+const EnforceVar = "RASHOMON_WRAP_ENFORCE"
+
 // PreCommitCheck judges a staged change before it is a commit. staged is the
 // output of git with StagedDiff's arguments, run in the root: git's account of
 // the change, and no agent's.

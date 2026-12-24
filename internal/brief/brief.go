@@ -498,8 +498,7 @@ func testsFact(root, storeRoot string, idx *verify.ProjectIndex, sp *spec.Compil
 			if len(tests) > 1 {
 				tail += fmt.Sprintf(" +%d more", len(tests)-1)
 			}
-			argv := cut(strings.Join(d.Gate.Argv, " "), room(KindTests)-len(tail)-2)
-			return newFact(KindTests, strconv.Quote(argv)+tail, source)
+			return newFact(KindTests, quoteCut(strings.Join(d.Gate.Argv, " "), room(KindTests)-len(tail))+tail, source)
 		}
 	}
 	if in, ok := gateinfer.Infer(root, reg.TestNames()...); ok {
@@ -558,7 +557,7 @@ func inferredText(in gateinfer.Inferred, notYet bool, more int) string {
 		end += fmt.Sprintf(" +%d more", more)
 	}
 	argv := strings.Join(in.Argv, " ")
-	n := utf8.RuneCountInString(argv)
+	n := utf8.RuneCountInString(strconv.Quote(argv)) - 2 // as it is shown: quoteCut
 	left := func(tail string) int { return room(KindTests) - len(tail) - 2 }
 	full := " (inferred from " + in.From + end
 	base := " (inferred from " + path.Base(in.From) + end
@@ -576,7 +575,7 @@ func inferredText(in gateinfer.Inferred, notYet bool, more int) string {
 	default:
 		tail = none
 	}
-	return strconv.Quote(cut(argv, left(tail))) + tail
+	return quoteCut(argv, left(tail)+2) + tail
 }
 
 // count is n and noun, plural unless n is one.
@@ -660,8 +659,8 @@ func taskFact(root string, sp *spec.Compiled) Fact {
 	// The goal is the repository's words, not rashomon's: the line says so,
 	// and names the file it is in.
 	const lead, tail = "from the repo: ", " (task/current.json)"
-	goal := cut(strings.Join(strings.Fields(sp.Task.Goal), " "), room(KindTask)-len(lead)-len(tail)-2)
-	return newFact(KindTask, lead+strconv.Quote(goal)+tail, path)
+	goal := quoteCut(strings.Join(strings.Fields(sp.Task.Goal), " "), room(KindTask)-len(lead)-len(tail))
+	return newFact(KindTask, lead+goal+tail, path)
 }
 
 // packagesFact counts, in one walk, the directories holding the files of

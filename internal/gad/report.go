@@ -49,6 +49,10 @@ const (
 	CauseOtherAgent  Cause = "told_another_agent"
 	CauseLate        Cause = "told_after"
 	CauseUnordered   Cause = "told_order_not_known"
+	// CauseLossUnknown: told before, and where the context was cut could not
+	// be read (Session.LossesUnknown), so the line is not known to have still
+	// been there. A break is then no defiance and a hold no compliance.
+	CauseLossUnknown Cause = "told_loss_not_known"
 	CauseNever       Cause = "never_sent"
 	// The blindspot's.
 	CauseNoRow        Cause = "no_row"

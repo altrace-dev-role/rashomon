@@ -232,6 +232,16 @@ func Ingest(req Request, ans Answer, g *graph.Store, rev graph.Rev) ([]lexicon.E
 // hold none of p's.
 func (p Proposal) row(was map[graph.ID]lexicon.Item, g *graph.Store, rev graph.Rev) (lexicon.Entry, error) {
 	e := lexicon.Entry{Term: strings.ToLower(p.Term), Conf: p.Conf}
+	// The counts first, by Entry.Check's bounds and in its words, and each
+	// word's length before it is looked for: Holds reads an item whole for
+	// every word, so an answer of many words over many items, or of one
+	// very long word, would cost their product before Check refused the row.
+	switch {
+	case len(p.From) == 0 || len(p.From) > lexicon.MaxEvidence:
+		return e, fmt.Errorf("it is from %d items, not 1 to %d", len(p.From), lexicon.MaxEvidence)
+	case len(p.ExpandsTo) == 0 || len(p.ExpandsTo) > engine.MaxExpansions:
+		return e, fmt.Errorf("it expands to %d words, not 1 to %d", len(p.ExpandsTo), engine.MaxExpansions)
+	}
 	var from []lexicon.Item
 	for i, id := range p.From {
 		it, ok := was[id]
@@ -247,6 +257,9 @@ func (p Proposal) row(was map[graph.ID]lexicon.Item, g *graph.Store, rev graph.R
 		e.Prov.Evidence = append(e.Prov.Evidence, cited.Evidence())
 	}
 	for i, w := range p.ExpandsTo {
+		if len(w) > lexicon.MaxTermBytes {
+			return e, fmt.Errorf("word %d it expands to is not one lower-case word in at most %d bytes", i+1, lexicon.MaxTermBytes)
+		}
 		w = strings.ToLower(w)
 		if !slices.ContainsFunc(from, func(it lexicon.Item) bool { return it.Holds(w) }) {
 			return e, fmt.Errorf("word %d it expands to is in no item it is from", i+1)

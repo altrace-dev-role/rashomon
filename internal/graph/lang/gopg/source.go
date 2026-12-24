@@ -391,12 +391,14 @@ func recvParams(e ast.Expr) []string {
 }
 
 // srcRecords is the records of a source as they are written: each node
-// once, by the first file that has it, and each edge once.
+// once, by the first file that has it, and each edge once. mays is how many
+// calls through an interface it has been asked to write (reach).
 type srcRecords struct {
 	rev   graph.Rev
 	nodes []graph.Record
 	edges []graph.Record
 	seen  map[string]bool
+	mays  int
 }
 
 func (w *srcRecords) node(id graph.ID, kind string, attrs map[string]string) {
@@ -490,9 +492,7 @@ func (s *source) symbols(w *srcRecords, f *srcFile, behind map[graph.ID][]*srcFu
 					w.edge(graph.UnitID(Lang, to.pkg.dir), graph.Declares, to.id(), 1.0)
 				}
 				w.edge(id, graph.Calls, to.id(), srcCallConf)
-				for _, fn := range behind[to.id()] {
-					w.may(id, graph.MayCall, fn.id())
-				}
+				w.reach(id, behind[to.id()])
 			}
 		case *ast.GenDecl:
 			for _, spec := range d.Specs {

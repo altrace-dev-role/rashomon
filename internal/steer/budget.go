@@ -253,6 +253,16 @@ func (s *budgetScan) line(b []byte) {
 		return
 	}
 	if !s.ours(b) {
+		// A briefing given at a SessionStart carries no prompt (ownChannel),
+		// and a compaction can start the session again between two calls of
+		// one prompt, so its line can lie among this prompt's. Like the
+		// evidence line it is no prompt's start: read as one, it would end the
+		// scan at it and leave this prompt's earlier notes uncounted. Under a
+		// context with no prompt the line is ours and never reaches here, so
+		// its key still answers a second briefing.
+		if s.promptless(b) && s.is(b, s.out[bkPattern], string(pattern.ContinuityBriefing)) {
+			return
+		}
 		at, prompt := s.out[bkAt].Raw(b), s.out[bkPrompt].Raw(b)
 		switch {
 		case s.own:
@@ -301,6 +311,13 @@ func (s *budgetScan) ours(b []byte) bool {
 		return p.Kind == jsonscan.Null || p.Kind == jsonscan.Absent
 	}
 	return s.is(b, p, *s.ctx.PromptID)
+}
+
+// promptless reports a line of the context's session with a null or absent
+// prompt_id: one written on an event that has no prompt.
+func (s *budgetScan) promptless(b []byte) bool {
+	p := s.out[bkPrompt]
+	return (p.Kind == jsonscan.Null || p.Kind == jsonscan.Absent) && s.is(b, s.out[bkSession], s.ctx.SessionID)
 }
 
 // is reports a string span whose unescaped value is want: the writer

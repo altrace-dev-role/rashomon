@@ -82,4 +82,4 @@ m("DONE-1s the digest reads the required gates alone", V,
 m("DONE1q an outranked note counts as delivered", T,
   "\tif pp.unverified && note.AdditionalContext != \"\" && note.AdditionalContext == pp.doneText {\n", "\tif pp.unverified {\n", "TestDONE1q_")
 m("DONE1 the done evidence not capped", R,
-  "\tcapSessions(s.DoneEvidence, current)\n", "", "TestDONE1i_")
+  "\tcapSessions(s.DoneEvidence, current, s.Seen)\n", "", "TestDONE1i_")

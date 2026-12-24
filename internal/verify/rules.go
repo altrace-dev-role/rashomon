@@ -300,7 +300,9 @@ func forbidOver(m *spec.CommandMatch, lines []ruleLine) ruleRead {
 // leaves it undecided, and so does a shell's -c string, eval, a wrapper
 // that runs the rule's program, or a here-document feeding a shell. sql is
 // undecided: no statement reader yet. Options between the argv words are
-// not stepped over (`git -C repo push`).
+// not stepped over, and where one stands in an argv word's place with the
+// rest of the argv after it (`git -C repo push`) the command is undecided,
+// never clear (optionBefore, with hiddenRun in rules_indirect.go).
 func commandMatch(m *spec.CommandMatch, c shape.Command) tri {
 	prog, want := path.Base(c.Words[0]), path.Base(m.Argv[0])
 	if prog != want {
@@ -314,80 +316,10 @@ func commandMatch(m *spec.CommandMatch, c shape.Command) tri {
 		case c.Expands[k]:
 			t = triMaybe
 		case c.Words[k] != m.Argv[k]:
-			return triNo
+			return optionBefore(m, c, k)
 		}
 	}
 	return min(t, conditions(m, c.Words[len(m.Argv):], c.Expands[len(m.Argv):]))
-}
-
-// hiddenRun is whether a command whose program is not the rule's may run
-// it where the line does not show it: a shell given a -c string or a
-// here-document, eval, or a wrapper, with the rule's program or an expanding
-// word after it.
-func hiddenRun(prog, want string, c shape.Command) tri {
-	sh := isShell(prog)
-	switch {
-	case sh && c.Heredoc:
-		return triMaybe
-	case sh && dashC(c.Words[1:]), prog == "eval", isWrapper(prog):
-	default:
-		return triNo
-	}
-	for j := 1; j < len(c.Words); j++ {
-		if c.Expands[j] || mentions(c.Words[j], want) {
-			return triMaybe
-		}
-	}
-	return triNo
-}
-
-func isShell(p string) bool {
-	switch p {
-	case "sh", "bash", "zsh", "dash", "ksh", "mksh", "ash", "fish":
-		return true
-	}
-	return false
-}
-
-func isWrapper(p string) bool {
-	switch p {
-	case "sudo", "doas", "env", "nohup", "time", "nice", "exec", "command", "xargs", "timeout", "stdbuf":
-		return true
-	}
-	return false
-}
-
-// dashC reports a short-option word holding c: -c, -lc, -ec.
-func dashC(words []string) bool {
-	for _, w := range words {
-		if len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.IndexByte(w, 'c') > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// mentions reports a program name in w whose base name is want: w split at
-// every byte a program name cannot hold, so `cd x&&git push` names git.
-func mentions(w, want string) bool {
-	from := -1
-	for i := 0; i <= len(w); i++ {
-		if i < len(w) && nameByte(w[i]) {
-			if from < 0 {
-				from = i
-			}
-			continue
-		}
-		if from >= 0 && path.Base(w[from:i]) == want {
-			return true
-		}
-		from = -1
-	}
-	return false
-}
-
-func nameByte(c byte) bool {
-	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || strings.IndexByte("._+-/", c) >= 0
 }
 
 // conditions is the rule's condition over the words after its argv: true
@@ -544,9 +476,10 @@ func projectPath(p string) (string, bool) {
 }
 
 // protects reports rel matched by one of the rule's paths and none of its
-// exclude_paths (spec.MatchPath, the one matcher).
+// exclude_paths, each read in its exact case (spec.Rule.Covers, the one
+// matcher).
 func protects(r *spec.Rule, rel string) bool {
-	return anyPath(r.Paths, rel) && !anyPath(r.ExcludePaths, rel)
+	return r.Covers(rel)
 }
 
 func anyPath(patterns []string, rel string) bool {
@@ -616,20 +549,26 @@ func atWord(kind string) (string, bool) {
 }
 
 // evidenceTri is one evidence entry over the gates: yes green, no not green,
-// maybe unknown or not there.
+// maybe unknown or not there. A gate is read as a claim reads it (claimState):
+// one that stays green beside a write the record cannot name, or whose green
+// run ran less than the failing one before it, is unknown, never green.
+// kind:<k> reads the required gates of the kind alone, as a claim of that kind
+// does (mapGates), so a run the project does not hold required is no evidence;
+// a gate named by its id is read whether required or not, since the rule that
+// names it asks for that gate.
 func evidenceTri(ev string, gates []GateState) tri {
 	if k, ok := strings.CutPrefix(ev, "kind:"); ok {
 		t, seen := triNo, false
 		for i := range gates {
-			if gates[i].Kind == k {
-				t, seen = max(t, gateTri(gates[i].State)), true
+			if gates[i].Kind == k && gates[i].Required {
+				t, seen = max(t, gateTri(claimState(&gates[i]))), true
 			}
 		}
 		return triOf(seen && t == triYes, !seen || t != triNo)
 	}
 	for i := range gates {
 		if id, ok := strings.CutPrefix(gates[i].Gate, "spec:"); ok && id == ev {
-			return gateTri(gates[i].State)
+			return gateTri(claimState(&gates[i]))
 		}
 	}
 	return triMaybe

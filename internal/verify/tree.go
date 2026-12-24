@@ -381,12 +381,13 @@ func (pt *Point) pinTo(f *fam, root string, unnamed []int64, at int64, vc *vouch
 // reads Same with no folder skipped at either walk, and the run has an
 // execution seq; call, the run's call moved no listed file
 // (StateVerdict.CallSame); inCall, an unnamed write landed while that call
-// was in flight (unnamedInCall); listed, the keys whose files the point's
-// walk lists with a sub-second time (Point.Listed). The zero vouch speaks for
-// no path.
+// was in flight (unnamedInCall); after, an unnamed write landed past the
+// run's execution and at or before the point (unnamedAfter); listed, the keys
+// whose files the point's walk lists with a sub-second time (Point.Listed).
+// The zero vouch speaks for no path.
 type vouch struct {
-	same, call, inCall bool
-	listed             map[TreeKey]bool
+	same, call, inCall, after bool
+	listed                    map[TreeKey]bool
 }
 
 // vouchOf is r's vouch at pt from v, the point's verdict for r (stateAt),
@@ -400,6 +401,7 @@ func vouchOf(pt *Point, v *StateVerdict, r *gateRun, unnamed []int64, at int64) 
 		same:   v.Same() && v.SkippedRun == 0 && v.SkippedNow == 0 && r.ExecSeq != nil,
 		call:   v.CallSame,
 		inCall: unnamedInCall(unnamed, r, at),
+		after:  unnamedAfter(unnamed, r, at),
 		listed: pt.Listed,
 	}
 }
@@ -412,12 +414,18 @@ func vouchOf(pt *Point, v *StateVerdict, r *gateRun, unnamed []int64, at int64) 
 // point has no entry for (unreadable, or no file to open), is unknown. A
 // move beside an unnamed write in (ref, at] is the session's own, else
 // foreign; writes the session named are writtenSince's, above this. The
-// run's tree is the files it covers, root's (covers, STALE-COVER1).
+// run's tree is the files it covers, root's (covers, STALE-COVER1). A write
+// declared with no execution (unrunSHA) changed no file: it leaves the sha an
+// earlier write of its path recorded, where it once replaced that sha with
+// none and a moved path read unknown.
 //
 // vc speaks for a path whose sha differs, never for one the point reads nil:
 // where vc is same and lists the path, the run's table holds the file as the
 // run's call left it and the point reads that table, so the change came
-// before the run. Where the call moved no listed file and no unnamed write
+// before the run. Not where an unnamed write landed after the run (vc.after):
+// that call may have put the content the point reads there, and a table of
+// sizes and times does not prove it did not, so the path moved, and by the
+// session's own write. Where the call moved no listed file and no unnamed write
 // landed in it, the path reads as it did; with such a write, unknown, and
 // the unnamed-write caution holds as before; where the call moved listed
 // files or kept no digest, held. A move decides over held, and held over
@@ -433,6 +441,14 @@ func bind(writes []write, unnamed []int64, root string, ref, at int64, tree map[
 		if w.Seq >= ref {
 			break
 		}
+		if w.SHA == &unrunSHA {
+			// Declared and never run: the file is as the last write that ran
+			// left it, so that write's sha stays the run's.
+			if _, ok := run[w.key()]; ok {
+				continue
+			}
+			w.SHA = nil
+		}
 		if w.Path != nil && Relevant(w.Class) && covers(root, &w) {
 			run[w.key()] = w.SHA
 		}
@@ -445,7 +461,7 @@ func bind(writes []write, unnamed []int64, root string, ref, at int64, tree map[
 			known = false
 		case now != nil && *now == *sha:
 			// reads as it did
-		case now == nil || !vc.same || !vc.listed[k]:
+		case now == nil || !vc.same || vc.after || !vc.listed[k]:
 			moved = true
 		case !vc.call:
 			held = true

@@ -1,6 +1,7 @@
 package wrap
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -87,13 +88,18 @@ func touched(acts []gad.Act, j *Journal) {
 // ends, so the word after a flag that names a secret is one, whatever its shape.
 //
 // It hides too much rather than too little: --no-password hides the word after
-// it. A value that nothing names and that has no key's shape, as after -p, is
-// kept.
+// it. A value that nothing names and that has no key's shape is kept, but for
+// the short flags of the programs known to take a secret by one (shorts).
 func maskWords(words []string) []string {
 	out := make([]string, len(words))
+	var sh shorts
 	for i, w := range words {
 		if i > 0 && secretFlag(words[i-1]) {
-			out[i] = secretshape.Redacted
+			out[i], sh.next = secretshape.Redacted, nil
+			continue
+		}
+		if name, value := sh.word(w); name >= 0 {
+			out[i] = cut(w, name, value)
 			continue
 		}
 		lines := strings.Split(w, "\n")
@@ -117,6 +123,21 @@ func maskWords(words []string) []string {
 // secret ends is then for another reader to say: all that comes after its name
 // is masked.
 func maskLine(line string) (masked string, named bool) {
+	name, value := namedAt(line)
+	// Of a name and a short flag, the one whose secret starts first.
+	if n, v := shortAt(line); n >= 0 && (name < 0 || v < value) {
+		name, value = n, v
+	}
+	if name < 0 {
+		masked, _ = secretshape.Redact(line)
+		return masked, false
+	}
+	return cut(line, name, value), true
+}
+
+// namedAt is where a line names a secret: line[:name] is its name, and all
+// from line[value] on is the secret. name is -1 for a line that names none.
+func namedAt(line string) (name, value int) {
 	field := 0 // where the field being read starts
 	for i := 0; i < len(line); i++ {
 		end := i
@@ -134,17 +155,118 @@ func maskLine(line string) (masked string, named bool) {
 		default:
 			continue
 		}
-		value := strings.TrimLeft(line[end:], " \t")
-		// The name stops short of its sign, which the screen would read it by.
-		masked, _ = secretshape.Redact(line[:i])
-		masked += line[i : len(line)-len(value)]
-		if value != "" {
-			masked += secretshape.Redacted
-		}
-		return masked, true
+		return i, len(line) - len(strings.TrimLeft(line[end:], " \t"))
 	}
-	masked, _ = secretshape.Redact(line)
-	return masked, false
+	return -1, -1
+}
+
+// cut is s with the secret that starts at value masked. What names it, s to
+// name, stops short of its sign, which the screen would read it by.
+func cut(s string, name, value int) string {
+	masked, _ := secretshape.Redact(s[:name])
+	masked += s[name:value]
+	if value < len(s) {
+		masked += secretshape.Redacted
+	}
+	return masked
+}
+
+// shortFlag is a flag of one program whose value is a secret that no name
+// beside it says (W7-Audit M9). after is the sign the secret comes after in
+// the value, 0 where all of the value is one: a request's user is
+// user:password, and who asked is kept.
+type shortFlag struct {
+	flag  string
+	after byte
+}
+
+// shortFlags are those flags, by the program's name. A flag's value is the
+// next word, or is in the flag's own word: after a short flag's letter, or
+// after a long one's "=".
+//
+// The word after -p is the database to mysql and no password. It is masked
+// all the same, since that is where a person who takes it for one puts it.
+var shortFlags = map[string][]shortFlag{
+	"curl":       {{"-u", ':'}, {"--user", ':'}, {"-U", ':'}, {"--proxy-user", ':'}},
+	"mysql":      {{"-p", 0}},
+	"mysqldump":  {{"-p", 0}},
+	"mysqladmin": {{"-p", 0}},
+	"mariadb":    {{"-p", 0}},
+	"sshpass":    {{"-p", 0}},
+	"redis-cli":  {{"-a", 0}, {"--pass", 0}},
+}
+
+// shorts reads a command's words in turn for the secrets its short flags
+// carry. A program is known by its name wherever it stands, since one may be
+// started by another (sudo, env, a shell), and its flags are read to the end
+// of the words: the port after ssh's -p is hidden with sshpass's password.
+type shorts struct {
+	prog string     // the program read last, "" before any
+	next *shortFlag // the flag the next word is the value of
+}
+
+// word reads the next word and says where in it a secret is, as namedAt does
+// of a line.
+func (s *shorts) word(w string) (name, value int) {
+	if f := s.next; f != nil {
+		s.next = nil
+		return f.secret(w, 0)
+	}
+	bare := strings.Trim(w, quotes)
+	lead := len(w) - len(strings.TrimLeft(w, quotes))
+	if _, ok := shortFlags[path.Base(bare)]; ok {
+		s.prog = path.Base(bare)
+		return -1, -1
+	}
+	for i := range shortFlags[s.prog] {
+		f := &shortFlags[s.prog][i]
+		switch rest, ok := strings.CutPrefix(bare, f.flag); {
+		case !ok:
+		case rest == "":
+			s.next = f
+			return -1, -1
+		case len(f.flag) == 2:
+			return f.secret(w, lead+len(f.flag))
+		case rest[0] == '=':
+			sign := lead + len(f.flag)
+			name, value = f.secret(w, sign+1)
+			if name == sign+1 {
+				name = sign // the screen would read a name by the sign after it
+			}
+			return name, value
+		}
+	}
+	return -1, -1
+}
+
+// secret is where the secret is in the flag's value, which is w from from on.
+func (f *shortFlag) secret(w string, from int) (name, value int) {
+	if f.after == 0 {
+		return from, from
+	}
+	k := strings.IndexByte(w[from:], f.after)
+	if k < 0 {
+		return -1, -1
+	}
+	return from + k, from + k + 1
+}
+
+// shortAt is shorts.word over the fields of one line.
+func shortAt(line string) (name, value int) {
+	var s shorts
+	for i := 0; i < len(line); {
+		n := strings.IndexAny(line[i:], " \t")
+		if n < 0 {
+			n = len(line) - i
+		}
+		if n > 0 { // a blank after a blank is no word, and no flag's value
+			if name, value := s.word(line[i : i+n]); name >= 0 {
+				return i + name, i + value
+			}
+		}
+		i += n + 1
+	}
+	return -1, -1
 }
 
 // secretFlag reports whether w is a flag that names a secret and does not carry
@@ -161,11 +283,11 @@ const (
 )
 
 // namesSecret reports whether s ends in a secret's name to the screen, which
-// writes its names with "_" where a flag and a header have "-". The one name
-// added is a request's Authorization: the screen knows a bearer token by its
-// own word and a basic credential not at all.
+// reads a flag's and a header's "-" as the "_" it writes its names with
+// (secretshape.SecretNamed). The one name added is a request's Authorization:
+// the screen knows a bearer token by its own word and a basic credential not
+// at all.
 func namesSecret(s string) bool {
-	s = strings.TrimRight(s[max(0, len(s)-nameTail):], quotes+" \t")
-	s = strings.ToLower(strings.ReplaceAll(s, "-", "_"))
+	s = strings.ToLower(strings.TrimRight(s[max(0, len(s)-nameTail):], quotes+" \t"))
 	return strings.HasSuffix(s, "authorization") || secretshape.SecretNamed(s)
 }

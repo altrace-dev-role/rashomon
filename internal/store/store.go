@@ -954,14 +954,11 @@ func createExclusive(path string, content []byte) error {
 		return err
 	}
 	// A filesystem without link(2). Fall back to create-then-write, which
-	// reopens the window described above; readers settle over it.
+	// reopens the window described above; readers settle over it. A write
+	// that fails takes the part it left back out of the name (fillExclusive).
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
 	if err != nil {
 		return err
 	}
-	defer f.Close() //nolint:errcheck // Sync below reports the write failure
-	if _, err := f.Write(content); err != nil {
-		return err
-	}
-	return syncFull(f)
+	return fillExclusive(f, path, content)
 }

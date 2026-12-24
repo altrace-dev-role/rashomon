@@ -123,10 +123,18 @@ func (r *reader) namespaceCpp(i, end int, scope string) int {
 	if open < 0 || !r.is(open, "{") {
 		return r.through(i, end)
 	}
+	var name qualified
 	for k := i + 1; k < open; k++ {
 		if r.isWord(k) && !r.is(k, "inline") {
-			scope += r.text(k) + "."
+			name.seg(".", r.text(k))
 		}
+	}
+	switch {
+	case name.over: // refused, and what it holds is not read under half a name
+		r.tooLong(i)
+		return r.t[open].pair + 1
+	case name.parts > 0:
+		scope = r.under(scope, name.String(), i)
 	}
 	r.blockCpp(open+1, r.t[open].pair, scope, "")
 	return r.t[open].pair + 1
@@ -173,7 +181,7 @@ func (r *reader) typeCpp(x extent, i, end int, scope string) int {
 		r.add(kind, scope, r.text(name), extent{x.from, name, last}, params{}, true)
 		if !r.is(i, "enum") {
 			class = r.text(name)
-			r.blockCpp(open+1, last, scope+class+".", class)
+			r.blockCpp(open+1, last, r.under(scope, class, name), class)
 		}
 	}
 	if r.is(last+1, ";") {
@@ -252,18 +260,25 @@ func (r *reader) declaredCpp(x extent, i, end int, scope, class string) int {
 // operatorCpp reads the operator whose keyword is at i: its name is the
 // keyword and the marks after it, or the type it converts to.
 func (r *reader) operatorCpp(x extent, i, end int, scope string) int {
-	name, k := "operator", i+1
+	var name qualified
+	name.add("operator")
+	k := i + 1
 	if r.is(k, "(") && r.is(r.past(k), "(") {
-		name, k = "operator()", r.past(k)
+		name.add("()")
+		k = r.past(k)
 	}
 	for ; k < end && !r.is(k, "("); k++ {
-		name += r.text(k)
+		name.add(r.text(k))
 	}
 	if k >= end {
 		return end
 	}
+	if name.over {
+		r.tooLong(i)
+		return r.macroCpp(k, end)
+	}
 	x.name = i
-	return r.bodyCpp(x, k, end, scope, name, "method")
+	return r.bodyCpp(x, k, end, scope, name.String(), "method")
 }
 
 // functionCpp reads the function named at name whose parameters open at
@@ -276,7 +291,7 @@ func (r *reader) functionCpp(x extent, start, name, open, end int, scope, class 
 	if r.is(name-1, "~") {
 		text, first = "~"+text, name-1
 	}
-	qual := ""
+	var before []string // the names its own is qualified by, the nearest first
 	for r.is(first-1, "::") {
 		k := first - 2
 		for d := 0; r.is(k, ">") || d > 0; k-- { // the arguments of a template's name
@@ -296,7 +311,22 @@ func (r *reader) functionCpp(x extent, start, name, open, end int, scope, class 
 		if !r.isWord(k) {
 			break
 		}
-		qual, first, kind = r.text(k)+"."+qual, k, "method"
+		first, kind = k, "method"
+		if len(before) <= maxSegments { // one more than may be: the name is then over
+			before = append(before, r.text(k))
+		}
+	}
+	var q qualified
+	for _, part := range slices.Backward(before) {
+		q.seg(".", part)
+	}
+	if q.over {
+		r.tooLong(name)
+		return r.macroCpp(open, end)
+	}
+	qual := ""
+	if q.parts > 0 {
+		qual = q.String() + "."
 	}
 	own := text == class || "~"+class == text || qual != "" && sameLast(qual, text)
 	if first <= start && !own {

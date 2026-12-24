@@ -65,6 +65,26 @@ func replace(r *os.Root, name string, perm fs.FileMode, max int64, write func(io
 	if err != nil {
 		return err
 	}
+	// A write that panics returns through here and not through fill, so the
+	// temporary and its descriptor would stay: the deferred func gives both
+	// up, and the panic goes on to the caller. done is set once fill has
+	// returned; each of its failures closes and removes for itself.
+	done := false
+	defer func() {
+		if !done {
+			f.Close()     //nolint:errcheck // the write panicked; the temp is removed
+			r.Remove(tmp) //nolint:errcheck // best effort: the panic is the one to report
+		}
+	}()
+	err = fill(r, f, tmp, name, max, write)
+	done = true
+	return err
+}
+
+// fill is replace from the temporary on: write's bytes under the cap, the
+// sync, the close and the rename over name. A failure at any step closes f
+// and removes tmp.
+func fill(r *os.Root, f *os.File, tmp, name string, max int64, write func(io.Writer) error) error {
 	cw := &capWriter{f: f, max: max}
 	if err := cw.end(write(cw)); err != nil {
 		f.Close()     //nolint:errcheck // the write failed; the temp is removed

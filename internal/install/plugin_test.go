@@ -199,6 +199,72 @@ func TestRubricHLD1_HandEditedPluginEntryStillDeclares(t *testing.T) {
 	})
 }
 
+// TestRunsOurCommand_TheCommandIsInThePluginsOwnBin (W7-Audit M10): a group
+// runs our command only where its command, cleaned, is a regular file in
+// <root>/bin itself. A path that opens with the root and climbs out of it
+// named any program on the machine and read as the plugin's own recorder; a
+// file elsewhere under the root, or under a folder of bin, is not the
+// recorder either. Every refused path here names a regular file that is
+// there, so it is the path that refuses it and not a missing file.
+func TestRunsOurCommand_TheCommandIsInThePluginsOwnBin(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "plugin")
+	for _, file := range []string{
+		filepath.Join(root, pluginBinDir, "rashomon"),
+		filepath.Join(root, pluginBinDir, "nested", "rashomon"),
+		filepath.Join(root, "rashomon"),
+		filepath.Join(root, "hooks", "hooks.json"),
+		filepath.Join(root, "binary", "rashomon"),
+		filepath.Join(parent, "elsewhere", "rashomon"),
+		filepath.Join(parent, "plugin-other", pluginBinDir, "rashomon"),
+	} {
+		writeTestFile(t, file, []byte("stub"))
+	}
+	want := strings.Fields(subcommand(EventPreToolUse))
+	runs := func(root, command string) bool {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"hooks": []map[string]any{{"type": "command", "command": command, "args": want}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return runsOurCommand(raw, root, want)
+	}
+	for _, c := range []struct {
+		name, command string
+		want          bool
+	}{
+		{"the recorder", pluginRootVar + "/bin/rashomon", true},
+		{"spelled the long way round", pluginRootVar + "/hooks/..//bin/./rashomon", true},
+		{"by its own path, with no variable", filepath.Join(root, pluginBinDir, "rashomon"), true},
+		{"out of the root", pluginRootVar + "/../elsewhere/rashomon", false},
+		{"out of the root through bin", pluginRootVar + "/bin/../../elsewhere/rashomon", false},
+		{"a root that opens with this one's name", pluginRootVar + "-other/bin/rashomon", false},
+		{"at the root", pluginRootVar + "/rashomon", false},
+		{"at the root through bin", pluginRootVar + "/bin/../rashomon", false},
+		{"another file of the plugin's", pluginRootVar + "/hooks/hooks.json", false},
+		{"a folder that opens with bin's name", pluginRootVar + "/binary/rashomon", false},
+		{"under a folder of bin", pluginRootVar + "/bin/nested/rashomon", false},
+		{"bin itself", pluginRootVar + "/bin", false},
+		{"a file that is not there", pluginRootVar + "/bin/gone", false},
+		{"another program", filepath.Join(parent, "elsewhere", "rashomon"), false},
+		{"no command", "", false},
+	} {
+		if got := runs(root, c.command); got != c.want {
+			t.Errorf("%s (%s): runs our command %v, want %v", c.name, c.command, got, c.want)
+		}
+	}
+	// A root as installed_plugins.json may spell it is the same root.
+	if !runs(root+string(filepath.Separator), pluginRootVar+"/bin/rashomon") {
+		t.Error("a root with a separator at its end no longer holds its own recorder")
+	}
+	// And the whole read agrees: a hooks.json that climbs out declares nothing.
+	body := strings.ReplaceAll(string(readShippedHooks(t)), pluginRootVar+"/bin/", pluginRootVar+"/bin/../../elsewhere/")
+	writeTestFile(t, filepath.Join(root, "hooks", "hooks.json"), []byte(body))
+	if declared, whole, err := pluginDeclaration(root, EventPreToolUse); err != nil || declared || whole {
+		t.Errorf("a hooks.json that climbs out of the root: declared=%v intact=%v err=%v, want false false nil", declared, whole, err)
+	}
+}
+
 // editShipped returns the shipped hooks.json with one field of one event's
 // group changed. A nil value removes the field. timeout lives on the hook,
 // matcher on the group, as in the file itself.

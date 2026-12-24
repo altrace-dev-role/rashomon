@@ -596,6 +596,24 @@ func unnamedInCall(unnamed []int64, r *gateRun, at int64) bool {
 	return false
 }
 
+// unnamedAfter: an unnamed write whose call landed after the green run r's
+// execution and at or before at. The check by file state compares sizes and
+// times, never content, so beside such a write it does not vouch for a path
+// whose sha differs from the run's (bind): the write may be what moved it. A
+// run with no execution seq has none to be after, and vouches for nothing
+// (vouchOf).
+func unnamedAfter(unnamed []int64, r *gateRun, at int64) bool {
+	if r == nil || r.ExecSeq == nil {
+		return false
+	}
+	for _, s := range unnamed {
+		if s > *r.ExecSeq && s <= at {
+			return true
+		}
+	}
+	return false
+}
+
 func prefix12(s string) string { return s[:min(len(s), 12)] }
 
 // learnedGateID is a learned gate's id: its source, its kind, and the first

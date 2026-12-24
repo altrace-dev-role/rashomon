@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // The overlay's per-run files, in the run directory beside FileSeq. Both
@@ -24,6 +26,10 @@ const (
 // graph.MaxOverlayBytes, which a test in internal/graph pins: store never
 // imports graph.
 const MaxOverlayBytes = 4 << 20
+
+// maxOverlayCounterBytes bounds the read of FileOverlayBytes: a decimal
+// int64 and a newline are 21 bytes at most.
+const maxOverlayCounterBytes = 64
 
 // overlayError is a constant error: a package-level errors.New would allocate
 // at init, which the init budget (RES-2) counts, and these cost none.
@@ -84,7 +90,11 @@ func (s *Store) ReserveOverlay(sessionID string, n int64) error {
 func (s *Store) reserveLocked(dir string, n int64) error {
 	path := filepath.Join(dir, FileOverlayBytes)
 	var used int64
-	switch b, err := os.ReadFile(path); {
+	// regfile.ReadCapped: the read runs under the records lock, so a named
+	// pipe put at the counter's name must be refused, not waited on with the
+	// run's appends queued behind it. Refused, or over the bound a decimal
+	// count fits in, it is an unreadable counter.
+	switch b, err := regfile.ReadCapped(path, maxOverlayCounterBytes); {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
 		return fmt.Errorf("%w: %v", ErrOverlayCounter, err)

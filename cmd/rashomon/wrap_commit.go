@@ -16,8 +16,9 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/wrap"
 )
 
-// errBroken is a staged change that breaks a rule: the one error that ends
-// `wrap pre-commit` with status 1.
+// errBroken is a staged change that breaks a rule: the error that ends
+// `wrap pre-commit` with status 1, and the only one outside a hook that stops
+// commits (wrapCommit).
 type errBroken int
 
 func (n errBroken) Error() string {
@@ -28,11 +29,19 @@ func (n errBroken) Error() string {
 // commit on status 1, so nothing but a broken rule is an error here: a check
 // that could not be made says so on stderr and stops nobody's commit, a panic
 // among them.
+//
+// The one other error is under a hook that stops commits, which says that it
+// does (wrap.EnforceVar): there a staged change that does not read is an
+// error too. Whoever stages a change can make it one that does not read, a
+// file past the bound is enough, and it would else pass the hook unjudged.
 func wrapCommit(stdin io.Reader, stdout, stderr io.Writer) error {
 	err := safe.Guard(func() error { return checkStaged(stdin, stdout, stderr) })
 	var broken errBroken
 	if err == nil || errors.As(err, &broken) {
 		return err
+	}
+	if errors.Is(err, wrap.ErrDiff) && os.Getenv(wrap.EnforceVar) == "1" {
+		return fmt.Errorf("the staged change was not read, and this hook stops a commit it cannot check: %w", err)
 	}
 	fmt.Fprintln(stderr, "rashomon: the staged change was not checked:", err)
 	return nil
@@ -119,7 +128,7 @@ func commitHook(args []string, program func() (string, error), stdout io.Writer)
 	}
 	does := "prints which rules a commit breaks and stops none; --enforce stops one that breaks a rule"
 	if enforce {
-		does = "stops a commit that breaks a rule"
+		does = "stops a commit that breaks a rule, and one whose staged change it cannot read"
 	}
 	fmt.Fprintf(stdout, "%s now checks each commit first: it %s\n", shown(file), does)
 	if mode&0o111 == 0 {

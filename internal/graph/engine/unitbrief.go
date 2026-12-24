@@ -17,9 +17,12 @@ import (
 // it returns holds none (Brief.Prompt and Tokens stay empty).
 
 // ruleKind is whether a knowledge kind binds the code it applies to, a
-// rule or decision of the unit brief; every other knowledge kind is a
-// lesson.
-func ruleKind(kind string) bool { return kind == "decision" || kind == "requirement" }
+// rule or decision of the unit brief: a decision or a requirement. Of the
+// kinds a line names (lineKind) the one left is the lesson; a record of any
+// other knowledge kind has no line and is in neither group.
+func ruleKind(kind string) bool {
+	return kind == slot.KnowledgeDecision || kind == slot.KnowledgeRequirement
+}
 
 // UnitBrief is the brief for the first write in unit at rev. Lines, in
 // order: the consumers (files of other units with a Calls, MayCall,
@@ -124,13 +127,15 @@ func (b Brief) UnitSaid(unit slot.RelPath, digest func(string) string) (msg, rec
 	return render.Message{}, render.Message{}, false
 }
 
-// Deltas is the lines of cur whose key is not a key of prev: the set
-// difference on line keys, in cur's order, so a unit brief never repeats a
-// line the prompt brief delivered. A keyless line dedups nothing: it seeds
-// no key and is always kept.
+// Deltas is the lines of cur whose key is not a key of a line prev
+// delivered: the set difference on line keys, in cur's order, so a unit
+// brief never repeats a line the prompt brief delivered. What prev delivered
+// is its first Kept lines: a line the ladder stepped past (deliver) never
+// reached the model, so it dedups nothing and the unit brief may say it. A
+// keyless line dedups nothing either: it seeds no key and is always kept.
 func Deltas(prev, cur Brief) []Line {
 	seen := map[graph.ID]bool{}
-	for _, l := range prev.Lines {
+	for _, l := range prev.Lines[:min(max(prev.Kept, 0), len(prev.Lines))] {
 		if l.Key != "" {
 			seen[l.Key] = true
 		}
@@ -219,8 +224,17 @@ func consumerLines(g Reader, rev graph.Rev, unit graph.ID, targets []graph.ID) [
 	return lines
 }
 
-// knowledgeLines is the knowledge applying to any target, split into
-// rules and decisions and lessons, each in id order, one line per record.
+// lineKind is whether a knowledge kind is one a knowledge line names, as
+// the slot that binds the line says (slot.IsKnowledgeKind: lesson, decision,
+// requirement), so the two never differ. A record of any other knowledge
+// kind applies to code and is counted on its line, but the slot refuses a
+// line of its own for it (bind), so it is given none: a line refused after
+// the MaxLines cut would have spent a place a line that renders could hold.
+func lineKind(kind string) bool { return slot.IsKnowledgeKind(kind) }
+
+// knowledgeLines is the knowledge applying to any target that a line can
+// name (lineKind), split into rules and decisions and lessons, each in id
+// order, one line per record.
 func knowledgeLines(g Reader, rev graph.Rev, unit graph.ID, targets []graph.ID) (rules, lessons []Line) {
 	seen := map[graph.ID]bool{}
 	var ids []graph.ID
@@ -235,7 +249,7 @@ func knowledgeLines(g Reader, rev graph.Rev, unit graph.ID, targets []graph.ID) 
 	slices.Sort(ids)
 	for _, id := range ids {
 		n, ok := g.Node(id, rev)
-		if !ok || !IsKnowledge(n.Kind) {
+		if !ok || !lineKind(n.Kind) {
 			continue
 		}
 		l := Line{Key: id, Role: RoleKnowledge, Members: []graph.ID{id}, Anchor: unit}

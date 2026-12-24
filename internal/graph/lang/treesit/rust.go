@@ -156,7 +156,7 @@ func (r *reader) useRust(i, end int, prefix string) {
 func (r *reader) modRust(x extent, end int, scope string) int {
 	i := x.name
 	if r.is(i+1, "{") {
-		r.itemsRust(i+2, r.t[i+1].pair, scope+r.text(i)+".", false)
+		r.itemsRust(i+2, r.t[i+1].pair, r.under(scope, r.text(i), i), false)
 		return r.t[i+1].pair + 1
 	}
 	if r.isWord(i) {
@@ -215,7 +215,7 @@ func (r *reader) typeRust(x extent, end int, scope string, trait bool) int {
 	}
 	r.add("type", scope, name, x, params{}, true)
 	if trait && open >= 0 {
-		r.itemsRust(open+1, x.last, scope+name+".", true)
+		r.itemsRust(open+1, x.last, r.under(scope, name, x.name), true)
 	}
 	return x.last + 1
 }
@@ -242,7 +242,7 @@ func (r *reader) implRust(i, end int, scope string) int {
 		k = r.past(k)
 	}
 	if name != "" {
-		r.itemsRust(open+1, r.t[open].pair, scope+name+".", true)
+		r.itemsRust(open+1, r.t[open].pair, r.under(scope, name, i), true)
 	}
 	return r.t[open].pair + 1
 }

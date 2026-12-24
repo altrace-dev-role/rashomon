@@ -90,8 +90,9 @@ func (r *reader) typeJava(x extent, end int, scope, kw string) int {
 	if kw == "enum" { // its constants come first, and what one holds is its own
 		i = r.through(i, x.last)
 	}
+	in := r.under(scope, name, x.name)
 	for i < x.last {
-		i = max(i+1, r.memberJava(i, x.last, scope+name+".", kw))
+		i = max(i+1, r.memberJava(i, x.last, in, kw))
 	}
 	return x.last + 1
 }

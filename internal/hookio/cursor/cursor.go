@@ -11,6 +11,7 @@
 package cursor
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 
@@ -167,14 +168,34 @@ func body(event string, in *native) payload.Body {
 	default:
 		b.Call, b.Result = act(event, in)
 	}
+	// A subagent's hook names its parent's conversation, and that is the
+	// session its event is filed under. Its own id, or its own conversation
+	// where the hook gives no id, is what keeps the event from reading as the
+	// parent's own.
+	if in.Parent != "" {
+		own := in.Conversation
+		if own == in.Parent {
+			own = ""
+		}
+		b.Subagent = cmp.Or(in.Subagent, own)
+	}
 	return b
+}
+
+// named is the one file a hook names, and none when it names none: a path of
+// no words is no path.
+func named(path string) []string {
+	if path == "" {
+		return nil
+	}
+	return []string{path}
 }
 
 // act is the call an act's hook is about and, once it ended, what it came to.
 func act(event string, in *native) (*payload.Call, *payload.Result) {
 	switch event {
 	case "beforeReadFile":
-		return call(&trace.CallStep{Tool: "Read", Paths: []string{in.FilePath}}), nil
+		return call(&trace.CallStep{Tool: "Read", Paths: named(in.FilePath)}), nil
 	case "beforeShellExecution":
 		c := call(&trace.CallStep{Tool: "Shell", Command: in.Command})
 		c.Dir = in.Cwd
@@ -182,8 +203,11 @@ func act(event string, in *native) (*payload.Call, *payload.Result) {
 	case "beforeMCPExecution":
 		return call(&trace.CallStep{Tool: tracecursor.ExternalPrefix + in.ToolName}), nil
 	case "afterFileEdit":
-		c := &trace.CallStep{Tool: "Write", Paths: []string{in.FilePath}}
+		c := &trace.CallStep{Tool: "Write", Paths: named(in.FilePath)}
 		for _, e := range in.Edits {
+			if in.FilePath == "" {
+				break // a change to no file is no change the reader can place
+			}
 			c.Changes = append(c.Changes, trace.Change{Path: in.FilePath, Old: e.Old, New: e.New})
 		}
 		out := call(c)

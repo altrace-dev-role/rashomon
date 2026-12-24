@@ -39,12 +39,15 @@ const wrapUsage = `  rashomon wrap --print-shell    print a shell script that ru
                                in; read it again and write the gates to run;
                                print what was seen and remove D
   rashomon wrap pre-commit       judge a staged change, git's own account of it
-                               on stdin; exit 1 only where it breaks a rule
+                               on stdin; exit 1 where it breaks a rule, and
+                               under a hook added with --enforce where it
+                               cannot be read
   rashomon wrap pre-commit --hook FILE [--enforce | --remove]
                                add that check to the git hook in FILE, before
                                what is there, or take it out again; it only
                                prints unless --enforce, which stops a commit
-                               that breaks a rule
+                               that breaks a rule, and one whose staged change
+                               git or the check could not read
 
 `
 

@@ -41,6 +41,20 @@ const (
 	maxContinuityLines = 9
 )
 
+// ErrOverCap is what an error of New and of the three Validate functions
+// matches under errors.Is when the note is refused for its size alone: over
+// its byte cap, or over its count of lines. It is the one refusal that
+// saying less cures, so a caller that steps a note down line by line
+// (engine's deliver) tells it from a check's refusal, which names something
+// a line says. The error's own words are as they were.
+var ErrOverCap = errors.New("render: note is over its cap")
+
+// overCap is a size refusal: its own words, matching ErrOverCap.
+type overCap string
+
+func (e overCap) Error() string        { return string(e) }
+func (e overCap) Is(target error) bool { return target == ErrOverCap }
+
 // Mirror validates modelText and wraps it for user-facing display, byte
 // for byte, or returns the error that kept it from wrapping unchecked
 // text: Validate already refuses a double quote in modelText (checkLine),
@@ -88,7 +102,7 @@ func Validate(s string) error {
 		return fmt.Errorf("render: message does not start with %q", MessagePrefix)
 	}
 	if len(s) > MaxMessageBytes {
-		return fmt.Errorf("render: message is %d bytes, want at most %d", len(s), MaxMessageBytes)
+		return overCap(fmt.Sprintf("render: message is %d bytes, want at most %d", len(s), MaxMessageBytes))
 	}
 	return checkLine(s)
 }
@@ -110,11 +124,11 @@ func validateLines(s string, most int) error {
 		return fmt.Errorf("render: briefing does not start with %q", MessagePrefix)
 	}
 	if len(s) > MaxBriefingMessageBytes {
-		return fmt.Errorf("render: briefing is %d bytes, want at most %d", len(s), MaxBriefingMessageBytes)
+		return overCap(fmt.Sprintf("render: briefing is %d bytes, want at most %d", len(s), MaxBriefingMessageBytes))
 	}
 	lines := strings.Split(s, "\n")
 	if len(lines) > most {
-		return fmt.Errorf("render: briefing has %d lines, want at most %d", len(lines), most)
+		return overCap(fmt.Sprintf("render: briefing has %d lines, want at most %d", len(lines), most))
 	}
 	for _, line := range lines {
 		if line == "" {

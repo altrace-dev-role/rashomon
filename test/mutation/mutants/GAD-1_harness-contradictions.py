@@ -179,7 +179,7 @@ m("GAD-1 wrap: half a record is passed over in silence", WRAP + "shim.go",
   "j.Cut = true", "j.Cut = false",
   "TestJournal_ReadsWhatItCan")
 m("GAD-1 wrap: a crash of the check stops a commit", WRAP + "script.go",
-  "after = \"|| [ $? -ne 1 ] || exit 1\"", "after = \"|| exit 1\"",
+  "told, after = EnforceVar+\"=1 \", \"|| [ $? -ne 1 ] || exit 1\"", "told, after = EnforceVar+\"=1 \", \"|| exit 1\"",
   "TestPreCommit_InARealRepository")
 m("GAD-1 wrap: a check asked to stop a commit only watches", WRAP + "script.go",
   "if enforce {", "if false {",
@@ -194,8 +194,8 @@ m("GAD-1 wrap: the wrapper ends well whatever the command did", WRAP + "script.g
   "\nexit \"$_rashomon_exit\"\n", "\nexit 0\n",
   "TestWrapperScript_RunsTheCommandAndReports")
 m("GAD-1 wrap: our check goes after the person's own hook", WRAP + "script.go",
-  "return first + \"\\n\" + hookOpen + \"\\ngit \" + strings.Join(StagedDiff(), \" \") + \" | \" + quote(exe) + \" wrap pre-commit >&2 \" + after + \"\\n\" + hookClose + \"\\n\" + body, nil",
-  "return first + \"\\n\" + body + hookOpen + \"\\ngit \" + strings.Join(StagedDiff(), \" \") + \" | \" + quote(exe) + \" wrap pre-commit >&2 \" + after + \"\\n\" + hookClose + \"\\n\", nil",
+  "return first + \"\\n\" + hookOpen + \"\\n\" + diff + \" | \" + told + quote(exe) + \" wrap pre-commit >&2 \" + after + \"\\n\" + hookClose + \"\\n\" + body, nil",
+  "return first + \"\\n\" + body + hookOpen + \"\\n\" + diff + \" | \" + told + quote(exe) + \" wrap pre-commit >&2 \" + after + \"\\n\" + hookClose + \"\\n\", nil",
   "TestPreCommit_AddAndRemove")
 m("GAD-1 wrap: a gate script somebody else left is run", WRAP + "script.go",
   "if err := os.Remove(filepath.Join(r.s.Dir, gatesFile)); !errors.Is(err, fs.ErrNotExist) {",
@@ -226,12 +226,14 @@ m("GAD-1 wrap: a flag with its value hides the next word too", WRAP + "mask.go",
 m("GAD-1 wrap: a flag in a script hides nothing", WRAP + "mask.go",
   "if !secretFlag(line[field:i]) {", "if !secretFlag(line[field:field]) {",
   "TestMaskWords")
-m("GAD-1 wrap: a secret's name with dashes is no name", WRAP + "mask.go",
-  "strings.ReplaceAll(s, \"-\", \"_\")", "s",
+# The screen reads a "-" as "_" itself since W7C-Diff-1 #5, so the break is
+# there, and the words of a command still judge it.
+m("GAD-1 wrap: a secret's name with dashes is no name", "internal/secretshape/redact.go",
+  "strings.ReplaceAll(asciiLower(key), \"-\", \"_\")", "asciiLower(key)",
   "TestMaskWords")
 m("GAD-1 wrap: a script's line that runs on is kept", WRAP + "mask.go",
   "on = named && strings.HasSuffix(line, \"\\\\\")", "on = named && false",
   "TestMaskWords")
 m("GAD-1 wrap: a key before a secret's name is kept", WRAP + "mask.go",
-  "masked, _ = secretshape.Redact(line[:i])", "masked = line[:i]",
+  "masked, _ := secretshape.Redact(s[:name])", "masked := s[:name]",
   "TestMaskWords")

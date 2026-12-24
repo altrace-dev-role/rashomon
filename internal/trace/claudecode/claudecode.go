@@ -76,9 +76,10 @@ type block struct {
 }
 
 // Read sends one transcript's steps to fn in the order the file records them
-// and returns how many records it stepped over for being longer than
-// report.TranscriptMaxLine; a caller that must not lose a prompt checks it. A
-// record that does not parse is passed over, and so are Claude Code's own
+// and returns how many records it did not read whole: those stepped over for
+// being longer than report.TranscriptMaxLine, and those read short for holding
+// more than trace.MaxList blocks. A caller that must not lose a prompt checks
+// it. A record that does not parse is passed over, and so are Claude Code's own
 // context records (isMeta) and every record that is neither the person's
 // nor the agent's, but for a prompt queued while the agent worked, which is
 // one Said step with Queued set and no Entry of its own.
@@ -94,7 +95,18 @@ func ReadContent(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
 	return read(r, fn, true)
 }
 
+// reader is the state one transcript is read with.
+type reader struct {
+	// calls is the class of each call read so far, by its id: a result names
+	// its call and not the tool, and whether its text says how the call ended
+	// depends on the tool.
+	calls map[string]trace.ActClass
+	// cut counts the records read short of their last block.
+	cut int
+}
+
 func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err error) {
+	rd := reader{calls: map[string]trace.ActClass{}}
 	sc := linescan.New(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
 	for sc.Scan() {
 		b := sc.Bytes()
@@ -113,17 +125,33 @@ func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err erro
 		switch l.Type {
 		case "assistant":
 			fn(entry(base))
-			assistant(&l, base, fn, content)
+			rd.assistant(&l, base, fn, content)
 		case "user":
 			fn(entry(base))
-			user(&l, base, fn, content)
+			rd.user(&l, base, fn, content)
 		case "attachment":
 			if a := &l.Attachment; a.Type == "queued_command" && !a.IsMeta {
-				queued(&l, base, fn)
+				rd.queued(&l, base, fn)
 			}
 		}
 	}
-	return sc.Skipped(), sc.Err()
+	return sc.Skipped() + rd.cut, sc.Err()
+}
+
+// blocks are the blocks of a content list, kept for a record whose blocks are
+// not sent in the order written: a record's results go before its words. ok is
+// false for content that is no list. No more than trace.MaxList are kept, and
+// a list with more counts once in cut.
+func (rd *reader) blocks(raw []byte) (blocks []block, ok bool) {
+	list, ok := trace.List[block](raw)
+	var b block
+	for list.Next(&b) {
+		blocks = append(blocks, b)
+	}
+	if list.Cut() {
+		rd.cut++
+	}
+	return blocks, ok
 }
 
 func entry(base trace.Step) trace.Step {
@@ -139,21 +167,26 @@ func stamp(ts string) time.Time {
 	return at
 }
 
-func assistant(l *line, base trace.Step, fn func(trace.Step), content bool) {
-	var blocks []block
-	if json.Unmarshal(l.Message.Content, &blocks) != nil {
+// assistant sends a message of the agent's, a block at a time: its blocks are
+// sent in the order written, so none is kept.
+func (rd *reader) assistant(l *line, base trace.Step, fn func(trace.Step), content bool) {
+	list, ok := trace.List[block](l.Message.Content)
+	if !ok {
 		return
 	}
 	s := base
 	s.Kind = trace.Message
 	fn(s)
-	for i := range blocks {
-		b := &blocks[i]
+	var b block
+	for list.Next(&b) {
 		switch b.Type {
 		case "tool_use":
 			s := base
 			s.Kind = trace.Call
 			s.Call = &trace.CallStep{ID: b.ID, Tool: b.Name, Class: ActClass(b.Name), Input: b.Input}
+			if b.ID != "" { // one with no id is no answer's own call (W7C-Diff-1 #7)
+				rd.calls[b.ID] = s.Call.Class
+			}
 			if content {
 				fill(s.Call)
 			}
@@ -164,9 +197,12 @@ func assistant(l *line, base trace.Step, fn func(trace.Step), content bool) {
 			fn(s)
 		}
 	}
+	if list.Cut() {
+		rd.cut++
+	}
 }
 
-func user(l *line, base trace.Step, fn func(trace.Step), content bool) {
+func (rd *reader) user(l *line, base trace.Step, fn func(trace.Step), content bool) {
 	if l.IsMeta {
 		return
 	}
@@ -178,13 +214,13 @@ func user(l *line, base trace.Step, fn func(trace.Step), content bool) {
 		}
 		return
 	}
-	var blocks []block
-	if json.Unmarshal(c, &blocks) != nil {
+	blocks, ok := rd.blocks(c)
+	if !ok {
 		return
 	}
 	for i := range blocks {
 		if blocks[i].Type == "tool_result" {
-			fn(result(l, base, &blocks[i], content))
+			fn(rd.result(l, base, &blocks[i], content))
 		}
 	}
 	for i := range blocks {
@@ -228,7 +264,7 @@ func said(l *line, base trace.Step, text string) trace.Step {
 
 // queued is a prompt the person typed while the agent was working, read from
 // its attachment record: the person's when the record marks it as typed.
-func queued(l *line, base trace.Step, fn func(trace.Step)) {
+func (rd *reader) queued(l *line, base trace.Step, fn func(trace.Step)) {
 	a := &l.Attachment
 	base.Kind, base.Queued = trace.Said, true
 	switch {
@@ -253,8 +289,8 @@ func queued(l *line, base trace.Step, fn func(trace.Step)) {
 		}
 		return
 	}
-	var blocks []block
-	if json.Unmarshal(p, &blocks) != nil {
+	blocks, ok := rd.blocks(p)
+	if !ok {
 		return
 	}
 	for i := range blocks {
@@ -280,7 +316,15 @@ func originKind(kind string) trace.Origin {
 	return trace.OriginUnknown
 }
 
-func result(l *line, base trace.Step, b *block, content bool) trace.Step {
+// result is a tool's answer. Whether the call failed is the record's own word
+// (is_error), and so is who refused it where the version writes that. Where it
+// does not, the answer's text says, of a call this reader saw and classed as a
+// command or a change to a file: Claude Code words those refusals itself. The
+// failure of any other tool can be words from outside that open like a refusal
+// nobody made, an external server's above all, and names no refusal. A tool
+// error is read by its opening for every tool but an external one, whose
+// errors are its server's own words.
+func (rd *reader) result(l *line, base trace.Step, b *block, content bool) trace.Step {
 	s := base
 	s.Kind = trace.Result
 	r := &trace.ResultStep{CallID: b.ToolUseID, Failed: b.IsError}
@@ -309,12 +353,16 @@ func result(l *line, base trace.Step, b *block, content bool) trace.Step {
 	}
 	text, denied, _ := report.ResultClass(true, b.Content)
 	r.Text = text
+	class, seen := rd.calls[b.ToolUseID]
+	if !seen || !class.ExecOrEdit() {
+		denied = false
+	}
 	switch {
 	case denied && report.UserRejected(text):
 		r.Denied = trace.DeniedByPerson
 	case denied:
 		r.Denied = trace.DeniedOther
-	default:
+	case class != trace.ActExternal:
 		r.Error = ToolError(text)
 	}
 	return s

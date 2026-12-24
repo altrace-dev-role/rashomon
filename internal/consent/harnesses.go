@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -78,6 +78,15 @@ type harnesses struct {
 	doc, surfaces, sdk map[string]json.RawMessage
 }
 
+// maxHarnessesBytes bounds the read of harnesses.json, a few keys a command
+// writes: consent.json's cap, since the file has none of its own.
+const maxHarnessesBytes = CapBytes
+
+// readHarnesses reads root's harnesses.json, a missing one as a new document.
+// The read is regfile.ReadCapped's, since SDKRecording reads it on a hook's
+// path: a named pipe or a device at its name is refused at the open and never
+// waited on, and a file over maxHarnessesBytes is refused unread. Both are
+// errors, so the file is left as it is and SDKRecording reads false.
 func readHarnesses(root string) (*harnesses, error) {
 	h := &harnesses{
 		path:     HarnessesPath(root),
@@ -85,7 +94,7 @@ func readHarnesses(root string) (*harnesses, error) {
 		surfaces: map[string]json.RawMessage{},
 		sdk:      map[string]json.RawMessage{},
 	}
-	b, err := os.ReadFile(h.path)
+	b, err := regfile.ReadCapped(h.path, maxHarnessesBytes)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		h.doc["version"] = json.RawMessage("1")

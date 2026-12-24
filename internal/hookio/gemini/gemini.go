@@ -52,7 +52,9 @@ type native struct {
 		Name string          `json:"name"`
 		Args json.RawMessage `json:"args"`
 	} `json:"toolCall"`
-	Step int `json:"stepIdx"`
+	// Step is the step the call is made at; nil when the payload does not say,
+	// which is not step 0.
+	Step *int `json:"stepIdx"`
 
 	Error        string `json:"error"`
 	Termination  string `json:"terminationReason"`
@@ -126,8 +128,12 @@ func body(event string, in *native) payload.Body {
 		b.Pending = in.FullyIdle != nil && !*in.FullyIdle
 	case "PreToolUse", "PostToolUse":
 		c := &trace.CallStep{ID: in.ToolCall.ID, Tool: in.ToolCall.Name, Class: tracegemini.ActClass(in.ToolCall.Name), Input: in.ToolCall.Args}
-		if c.ID == "" {
-			c.ID = "step-" + strconv.Itoa(in.Step)
+		// A call with no id is named by its step, which the hook before it
+		// and the hook after it both give. One with no step either has no
+		// name: every such call would share step 0's, and an answer would be
+		// joined to a call it is not of.
+		if c.ID == "" && in.Step != nil {
+			c.ID = "step-" + strconv.Itoa(*in.Step)
 		}
 		tracegemini.Fill(c)
 		b.Call = payload.FromStep(c)

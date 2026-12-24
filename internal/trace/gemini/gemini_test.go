@@ -104,6 +104,161 @@ func TestGeminiTrace_PairsAnswersInOrder(t *testing.T) {
 	}
 }
 
+// at is a record written at a step the caller names, or at none for step -1.
+func at(step int, record string) string {
+	if step < 0 {
+		return "{" + record + "}\n"
+	}
+	return fmt.Sprintf("{\"step_index\":%d,%s}\n", step, record)
+}
+
+// pairs reads a transcript and gives each answer as "command=output", the
+// command being that of the call the answer names. It fails the test when two
+// calls share an id.
+func pairs(t *testing.T, file string) []string {
+	t.Helper()
+	byID, got := map[string]string{}, []string{}
+	for _, s := range steps(t, true, file) {
+		switch s.Kind {
+		case trace.Call:
+			if _, twice := byID[s.Call.ID]; twice || s.Call.ID == "" {
+				t.Errorf("call id %q is empty or taken", s.Call.ID)
+			}
+			byID[s.Call.ID] = s.Call.Command
+		case trace.Result:
+			got = append(got, byID[s.Result.CallID]+"="+s.Result.Output)
+		}
+	}
+	return got
+}
+
+// TestGeminiTrace_PairsAnswersByTheirStep: a response's answers are written at
+// the steps after its own, one a call, so an answer is of the call its step
+// says whatever order the answers come in, and a step written again, as the
+// client does when a command that was running ends, is the same call's answer
+// once more and takes no other call's. An answer past the response's calls
+// names none. Break: give each answer to the oldest call still waiting.
+func TestGeminiTrace_PairsAnswersByTheirStep(t *testing.T) {
+	calls := func(names ...string) string {
+		var c []string
+		for _, n := range names {
+			c = append(c, `{"name":"run_command","args":{"CommandLine":"`+n+`"}}`)
+		}
+		return planner + `,"tool_calls":[` + strings.Join(c, ",") + `]`
+	}
+	got := pairs(t, at(10, calls("a", "b", "c"))+
+		at(12, answer("DONE", "B", ""))+at(11, answer("RUNNING", "A running", ""))+at(11, answer("DONE", "A", ""))+
+		at(13, answer("DONE", "C", ""))+at(13, answer("DONE", "C again", ""))+at(14, answer("DONE", "extra", ""))+
+		at(20, calls("d", "e"))+at(22, answer("DONE", "E", ""))+at(22, answer("DONE", "E again", ""))+at(21, answer("DONE", "D", "")))
+	want := []string{"b=B", "a=A running", "a=A", "c=C", "c=C again", "=extra", "e=E", "e=E again", "d=D"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("pairs = %q\nwant    %q", got, want)
+	}
+}
+
+// TestGeminiTrace_AnAnswerWithNoStepIsOfTheOldestCallWaiting (W7C-Diff-1 #8):
+// answers come in any order, and one that names no step, or a step past the
+// response's calls, is of the first call no answer was given to. The reader
+// kept the place after the furthest answer instead, so an answer by its step
+// to a later call left the earlier ones behind: the next answer with no step
+// went to a call after them, or to none. A call answered by its step is not
+// given a second answer that names none. Break: count the answers, and give
+// the next one to the call at that place.
+func TestGeminiTrace_AnAnswerWithNoStepIsOfTheOldestCallWaiting(t *testing.T) {
+	calls := func(names ...string) string {
+		var c []string
+		for _, n := range names {
+			c = append(c, `{"name":"run_command","args":{"CommandLine":"`+n+`"}}`)
+		}
+		return planner + `,"tool_calls":[` + strings.Join(c, ",") + `]`
+	}
+	ans := func(step int, out string) string { return at(step, answer("DONE", out, "")) }
+	for name, c := range map[string]struct {
+		file string
+		want []string
+	}{
+		"the middle call answered first": {at(10, calls("a", "b", "c")) + ans(12, "B") + ans(-1, "first") + ans(-1, "second") + ans(-1, "extra"),
+			[]string{"b=B", "a=first", "c=second", "=extra"}},
+		"the last call answered first": {at(10, calls("a", "b", "c")) + ans(13, "C") + ans(-1, "first") + ans(-1, "second") + ans(-1, "extra"),
+			[]string{"c=C", "a=first", "b=second", "=extra"}},
+		"a step past the calls, after the last was answered": {at(10, calls("a", "b", "c")) + ans(13, "C") + ans(40, "first") + ans(11, "A") + ans(41, "second") + ans(42, "extra"),
+			[]string{"c=C", "a=first", "a=A", "b=second", "=extra"}},
+		"in order, as before": {at(10, calls("a", "b", "c")) + ans(-1, "A") + ans(-1, "B") + ans(-1, "C") + ans(-1, "extra"),
+			[]string{"a=A", "b=B", "c=C", "=extra"}},
+		"the next response starts again": {at(10, calls("a", "b")) + ans(12, "B") + at(20, calls("c", "d")) + ans(-1, "first") + ans(22, "D") + ans(-1, "extra"),
+			[]string{"b=B", "c=first", "d=D", "=extra"}},
+	} {
+		if got := pairs(t, c.file); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: pairs = %q\nwant    %q", name, got, c.want)
+		}
+	}
+}
+
+// TestGeminiTrace_CallsHaveTheirOwnIDsWhateverTheStep: a call's id is the
+// reader's own count, so the calls of two responses that name no step, or the
+// same step, are different calls, and each one's answer is its own. Answers
+// that name no step are given in order, and one that names the step of the
+// answer before it is that answer again. Break: make a call's id of its
+// record's step, which is 0 for every record that names none.
+func TestGeminiTrace_CallsHaveTheirOwnIDsWhateverTheStep(t *testing.T) {
+	call := func(name string) string {
+		return planner + `,"tool_calls":[{"name":"run_command","args":{"CommandLine":"` + name + `"}}]`
+	}
+	for name, c := range map[string]struct {
+		file string
+		want []string
+	}{
+		"no step": {at(-1, call("a")) + at(-1, answer("DONE", "A", "")) + at(-1, call("b")) + at(-1, answer("DONE", "B", "")) + at(-1, answer("DONE", "extra", "")),
+			[]string{"a=A", "b=B", "=extra"}},
+		"one step twice": {at(4, call("a")) + at(5, answer("DONE", "A", "")) + at(4, call("b")) + at(5, answer("DONE", "B", "")),
+			[]string{"a=A", "b=B"}},
+		"answers with a step to a response with none": {at(-1, planner+`,"tool_calls":[{"name":"run_command","args":{"CommandLine":"a"}},{"name":"run_command","args":{"CommandLine":"b"}}]`) +
+			at(7, answer("RUNNING", "A running", "")) + at(7, answer("DONE", "A", "")) + at(8, answer("DONE", "B", "")),
+			[]string{"a=A running", "a=A", "b=B"}},
+	} {
+		if got := pairs(t, c.file); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: pairs = %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// TestGeminiTrace_ALineWithNoSourceIsNotTheClients: every record the client
+// writes says whose it is. A line that reads as JSON with content and no
+// source is another program's, and is no message of the client's to the
+// model. Break: take any line with content for the client's own.
+func TestGeminiTrace_ALineWithNoSourceIsNotTheClients(t *testing.T) {
+	got := steps(t, false, `{"content":"a line of some other log"}`+"\n"+`{"source":"","type":"SYSTEM_MESSAGE","content":"nor this"}`+"\n"+
+		`{"role":"user","content":"nor a line of another agent's"}`+"\n"+`{"source":"SYSTEM","type":"SYSTEM_MESSAGE","content":"note"}`+"\n")
+	if len(got) != 2 || got[1].Kind != trace.Said || got[1].Text != "note" || got[1].Origin != trace.OriginMachine {
+		t.Errorf("steps = %+v; want the one line that names its source", got)
+	}
+}
+
+// TestGeminiTrace_ALongListOfCallsIsReadToABound: a response's calls are read
+// one at a time and no more than trace.MaxList of them; the record counts as
+// one not read whole and the records after it are read. A response whose
+// calls are no list is a line that does not parse. Break: decode the list
+// whole, or leave the count at the lines too long to read.
+func TestGeminiTrace_ALongListOfCallsIsReadToABound(t *testing.T) {
+	for extra, wantSkipped := range map[int]int{0: 0, 1: 1} {
+		many := "[" + strings.TrimSuffix(strings.Repeat(`{"name":"run_command","args":{}},`, trace.MaxList+extra), ",") + "]"
+		var calls, last []trace.Step
+		skipped, err := Read(strings.NewReader(log(planner+`,"tool_calls":`+many, planner+`,"content":"after"`)), func(s trace.Step) {
+			if s.Kind == trace.Call {
+				calls = append(calls, s)
+			}
+			last = []trace.Step{s}
+		})
+		if err != nil || skipped != wantSkipped || len(calls) != trace.MaxList || last[0].Text != "after" {
+			t.Errorf("a response of %d calls: %d read, skipped %d, %v; want %d read, skipped %d and the record after it",
+				trace.MaxList+extra, len(calls), skipped, err, trace.MaxList, wantSkipped)
+		}
+	}
+	if got := steps(t, false, log(planner+`,"content":"words","tool_calls":{"name":"run_command"}`)); len(got) != 0 {
+		t.Errorf("a response whose calls are no list: steps %+v, want none", got)
+	}
+}
+
 // TestGeminiTrace_JudgesAnAnswer: a failure is an error status, a nonzero exit
 // status or a command that never started; a refusal says so; a command left
 // running and an answer that says nothing of the kind are not failures.

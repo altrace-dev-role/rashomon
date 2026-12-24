@@ -53,7 +53,7 @@ m("H-113 a hex segment under any directory is a digest", REDACT,
   "\tif n == 0 || len(seg) != n {", "\tif len(seg) != 40 && len(seg) != 64 || n < 0 {",
   "TestDigestKeptOnlyUnderItsAlgorithm|TestSecretShapedValuesRedacted")
 m("H-113 no member name is secret", REDACT,
-  "\treturn len(keySpans(asciiLower(key)+\"=\")) > 0", "\treturn false",
+  "\treturn len(keySpans(strings.ReplaceAll(asciiLower(key), \"-\", \"_\")+\"=\")) > 0", "\treturn false",
   "TestSecretNamedIsTheKeyRule|" + H113)
 m("H-113 a deny match is replaced without the rest of its token", REDACT,
   "\t\tlo := tokenStart(s, sp[0])\n\t\thi := tokenEnd(s, sp[1])",
@@ -77,7 +77,7 @@ m("H-113 an environment file is read as text", SCAN,
 # not only inside a path: a config file holds the account and organisation
 # ids that way.
 m("H-113 a secret-named key's match stops at its colon", "internal/secretshape/redact.go",
-  "\t\t\t\tsp[1] = valueEnd(line, sp[1])\n", "", "TestRedact_ASecretNamedKeyTakesItsValue")
+  "\t\t\t\tsp[1] = valueEnd(line, sp[1], &eol)\n", "", "TestRedact_ASecretNamedKeyTakesItsValue")
 m("H-113 a quoted member name is not the key rule's", "internal/secretshape/redact.go",
   "\t\t\tspans = append(spans, memberSpans(lower, line)...)\n", "", "TestRedact_ASecretNamedKeyTakesItsValue")
 m("H-113 a quoted value ends at its first blank", "internal/secretshape/redact.go",

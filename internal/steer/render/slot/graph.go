@@ -412,7 +412,7 @@ func (f TableFact) validate() error {
 }
 
 func (f KnowledgeFact) validate() error {
-	if !knowledgeKind(f.Kind) {
+	if !IsKnowledgeKind(f.Kind) {
 		return errors.New("slot: knowledge line has a kind outside lesson, decision and requirement")
 	}
 	if err := f.ID.Validate(); err != nil {
@@ -499,7 +499,7 @@ func (l GraphLine) bind() (Value, error) {
 		return GraphLine{table: &t, more: m}, nil
 	}
 	k := *l.know
-	if !knowledgeKind(k.Kind) {
+	if !IsKnowledgeKind(k.Kind) {
 		return nil, errors.New("slot: knowledge line has a kind outside lesson, decision and requirement")
 	}
 	if err := k.ID.Validate(); err != nil {

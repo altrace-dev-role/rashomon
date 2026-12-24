@@ -3,16 +3,19 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/wrap"
 )
 
 const wrapRules = `{"rashomon_spec": 1, "rules": [
@@ -255,6 +258,48 @@ func TestWrapPreCommit_OnlyABrokenRuleIsAnError(t *testing.T) {
 type panics struct{}
 
 func (panics) Read([]byte) (int, error) { panic("read") }
+
+// W7-Audit M7: under a hook that stops commits, which says so in the check's
+// environment, a staged change that does not read is an error too, so the
+// commit nobody judged is stopped. A panic still stops nothing, a broken rule
+// is still the broken rule, and a change that reads and breaks none passes.
+func TestWrapPreCommit_AnEnforcingHookStopsWhatItCannotRead(t *testing.T) {
+	wrapProject(t, true)
+	check := func(in io.Reader) (string, string, error) {
+		var out, errs bytes.Buffer
+		err := wrapCommit(in, &out, &errs)
+		return out.String(), errs.String(), err
+	}
+	for _, set := range []string{"", "0"} {
+		t.Setenv(wrap.EnforceVar, set)
+		if _, errs, err := check(strings.NewReader("hello")); err != nil || !strings.Contains(errs, "the staged change was not checked: ") {
+			t.Errorf("%s=%q, not a diff: %v, %q", wrap.EnforceVar, set, err, errs)
+		}
+	}
+	t.Setenv(wrap.EnforceVar, "1")
+	out, errs, err := check(strings.NewReader("hello"))
+	if err == nil || !errors.Is(err, wrap.ErrDiff) || !strings.Contains(err.Error(), "this hook stops a commit it cannot check") || out != "" || errs != "" {
+		t.Errorf("enforcing, not a diff: %v, %q, %q", err, out, errs)
+	}
+	if _, _, err := check(strings.NewReader(stagedRow + "app.py\x00\x00diff --git a/app.py b/app.py\n")); err != nil {
+		t.Errorf("enforcing, a change with no hunk: %v", err)
+	}
+	if _, _, err := check(strings.NewReader(stagedRow + "app.py\x00")); !errors.Is(err, wrap.ErrDiff) {
+		t.Errorf("enforcing, a diff cut short: %v", err)
+	}
+	if _, errs, err := check(panics{}); err != nil || !strings.Contains(errs, "the staged change was not checked: ") {
+		t.Errorf("enforcing, a panic: %v, %q", err, errs)
+	}
+	if _, _, err := check(strings.NewReader(stagedOf("app.py", "print(x)"))); err == nil || err.Error() != "the staged change breaks 1 rule" {
+		t.Errorf("enforcing, a broken rule: %v", err)
+	}
+	if out, _, err := check(strings.NewReader(stagedOf("app.py", "y = 2"))); err != nil || !strings.Contains(out, "1 file staged, no rule broken") {
+		t.Errorf("enforcing, a change that breaks none: %v, %q", err, out)
+	}
+	if _, _, err := check(iotest.ErrReader(errors.New("the pipe broke"))); !errors.Is(err, wrap.ErrDiff) {
+		t.Errorf("enforcing, a read that fails: %v", err)
+	}
+}
 
 // The check goes into the one hook the person names, before what is there, and
 // comes out of it to the byte.

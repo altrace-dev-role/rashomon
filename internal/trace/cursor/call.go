@@ -1,6 +1,7 @@
 package cursor
 
 import (
+	"cmp"
 	"encoding/json"
 	"strings"
 
@@ -77,7 +78,9 @@ func Fill(c *trace.CallStep) {
 	c.Paths = []string{path}
 	switch {
 	case c.Class == trace.ActWrite && in.Old == "" && in.New == "":
-		c.Changes = []trace.Change{{Path: path, New: in.Contents + in.Content}}
+		// One name or the other holds the text, by who sent the call; an
+		// input with both holds it twice, not in two halves.
+		c.Changes = []trace.Change{{Path: path, New: cmp.Or(in.Contents, in.Content)}}
 	case in.Old != "" || in.New != "":
 		c.Changes = []trace.Change{{Path: path, Old: in.Old, New: in.New}}
 	}

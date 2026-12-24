@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // HarnessTotal is one harness_counts.json key's sums over the daily slots the
@@ -20,9 +22,10 @@ type HarnessTotal struct {
 
 // HarnessTotals is every key's HarnessTotal, sorted by key. A file that was
 // never written is none; one that exists and cannot be read or parsed is an
-// error, never none, as HarnessSeenCount has it.
+// error, never none, as HarnessSeenCount has it, and read as it reads it:
+// under the file's cap, a named pipe refused at the open.
 func HarnessTotals(root string) ([]HarnessTotal, error) {
-	b, err := os.ReadFile(filepath.Join(root, FileHarnessCounts))
+	b, err := regfile.ReadCapped(filepath.Join(root, FileHarnessCounts), maxHarnessCountsBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

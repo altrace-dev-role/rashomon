@@ -210,7 +210,7 @@ func (r *Run) limits(rd reading, rep Report) []string {
 		"Generated files are left out unless a rule protects them, and so are git's own but for its hooks and config.",
 	}
 	if len(rd.calls.Calls) > 0 {
-		out = append(out, "What looks like a secret in a command is masked. One that nothing beside it names, such as a password after a short flag, may still be there.")
+		out = append(out, "What looks like a secret in a command is masked. One that nothing beside it names, such as a password after a short flag of a program whose flags are not known here, may still be there.")
 	}
 	if len(rd.calls.Missing) > 0 {
 		out = append(out, "These programs were not watched, since none was found on the PATH: "+strings.Join(rd.calls.Missing, ", ")+".")

@@ -1,12 +1,14 @@
 package intent_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/intent"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 )
 
 // inferredProject is the small repository with no spec and name as the test
@@ -99,6 +101,52 @@ func TestInferred_ASpecGateOfTheSameWordsIsListedOnce(t *testing.T) {
 	in := intent.Resolve([]byte(inferredAsk), false, p)
 	if len(in.Gates) != 1 || in.Gates[0].Trust != spec.Trusted || in.Gates[0].ID != "spec:unit" {
 		t.Errorf("gates = %+v, want the spec's one trusted gate", in.Gates)
+	}
+}
+
+// TestGates_ARunnerRowNamesAGateWhole: a declared gate is named by its
+// runner's row where its argv opens with one, the three-word row before the
+// two-word one, and by its first two argv words where it opens with none.
+// Two gates run through the interpreter's -m are then two commands, each
+// named whole, and the inferred command of the same row is not listed beside
+// the spec's; a gate id declared twice is listed once, by its first
+// declaration. Break: name a gate by its first two argv words alone, and
+// both -m gates are "python3 -m", which the slot refuses as an argument: the
+// note names neither, lists one, and lists the inferred command again.
+func TestGates_ARunnerRowNamesAGateWhole(t *testing.T) {
+	root := projectTree(t)
+	required := true
+	gate := func(id string, argv ...string) spec.Declared {
+		return spec.Declared{ID: "spec:" + id, Gate: spec.Gate{ID: id, Kind: "test", Argv: argv, Required: &required}}
+	}
+	sp := specOf(root, spec.Trusted)
+	sp.Gates = []spec.Declared{
+		gate("unit", "python3", "-m", "pytest", "tests/unit"),
+		gate("legacy", "python3", "-m", "unittest", "discover"),
+		gate("go", "go", "test", "-count=1", "./..."),
+		gate("unit", "make", "check"),
+		gate("smoke", "tools/smoke", "run", "--all"),
+	}
+	p := projectOf(root, sp, nil)
+	p.Inferred = "python3 -m pytest"
+	in := intent.Resolve([]byte(inferredAsk), false, p)
+	want := []intent.Gate{
+		{ID: "spec:unit", Words: "python3 -m pytest", Trust: spec.Trusted},
+		{ID: "spec:legacy", Words: "python3 -m unittest", Trust: spec.Trusted},
+		{ID: "spec:go", Words: "go test", Trust: spec.Trusted},
+		{ID: "spec:smoke", Words: "tools/smoke run", Trust: spec.Trusted},
+	}
+	if !slices.Equal(in.Gates, want) {
+		t.Errorf("gates = %+v\nwant   %+v", in.Gates, want)
+	}
+	for _, g := range in.Gates[:3] {
+		if err := slot.Gate(g.Words).Validate(); err != nil {
+			t.Errorf("the slot refuses the gate %q: %v", g.Words, err)
+		}
+	}
+	got := intent.DoneGates(p).Text()
+	if !strings.HasPrefix(got, "'python3 -m pytest' (trusted); 'python3 -m unittest' (trusted); 'go test' (trusted)") || strings.Contains(got, "inferred") {
+		t.Errorf("DoneGates = %q, want the three runners named whole and no inferred gate", got)
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // FileSteerDisclosure is the marker under the store root that names the
@@ -41,9 +43,11 @@ var ErrSteerDisclosureWord = errors.New("store: the steer_disclosure marker hold
 //
 // It reads one small file directly, never through Open, for
 // RecordScopeMarker's reason: a root must not acquire an install identity by
-// being asked what it may say.
+// being asked what it may say. The read is RecordScopeMarker's: a named pipe
+// or a device at the marker's name, and a file over maxMarkerBytes, are the
+// read's own error and never hold the hook.
 func SteerDisclosureMarker(root string) (int, error) {
-	b, err := os.ReadFile(filepath.Join(root, FileSteerDisclosure))
+	b, err := regfile.ReadCapped(filepath.Join(root, FileSteerDisclosure), maxMarkerBytes)
 	if err != nil {
 		return 0, err
 	}

@@ -17,6 +17,8 @@
 package secretshape
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -48,13 +50,28 @@ const Redacted = "[redacted]"
 // two rules whose whitespace class could cross a newline (a bearer token on
 // the line after its scheme word, a key with its `=` on the next line) are
 // cut there, and the entropy pass still sees the token.
+//
+// One thing is read across lines: a private key's block. After the line that
+// opens one, each line the block may hold is replaced whole, through the line
+// that closes it (keyBlock), so its short last line and its header lines go
+// with the rest (W7-Audit-3 L5).
 func Redact(s string) (out string, n int) {
 	if !strings.Contains(s, "\n") {
 		return redactLine(s)
 	}
 	lines := strings.Split(s, "\n")
 	changed := false
+	var key keyBlock // the private key's block the line before opened, or was in
 	for i, line := range lines {
+		if key.holds(line) {
+			if strings.TrimSpace(line) != "" {
+				lines[i] = Redacted
+				n++
+				changed = true
+			}
+			continue
+		}
+		key = keyBlock{open: opensKey(line)}
 		l, k := redactLine(line)
 		if k > 0 {
 			lines[i] = l
@@ -81,22 +98,28 @@ func Secretish(s string) bool {
 // its value go together, and Redact takes a quoted member's value too
 // (memberSpans). A reader that walks a decoded payload's members sees the
 // name and the value apart, as two strings, and asks this of the name.
+//
+// A "-" in the name is read as "_", as Redact reads the line (denySpans), so
+// the two say the same of x-api-key and of client-secret.
 func SecretNamed(key string) bool {
-	return len(keySpans(asciiLower(key)+"=")) > 0
+	return len(keySpans(strings.ReplaceAll(asciiLower(key), "-", "_")+"=")) > 0
 }
 
-// redactLine is Redact over one line.
-func redactLine(s string) (string, int) {
-	spans := denySpans(s)
-	if len(spans) == 0 && !anySecretToken(s) {
-		return s, 0
-	}
-	n := 0
-	// Each deny span widens to the token holding its first byte and the
-	// token holding its last byte; the widened spans, in order, are merged
-	// where they overlap or touch.
+// widen is the first pass's spans: each deny span, ascending by start,
+// widened to the token holding its first byte and the token holding its last
+// byte, and the widened spans merged where they overlap or touch.
+//
+// A span that ends inside the last widened one adds nothing to it, and is not
+// walked to its token's ends again: a line that is one long token of many
+// matches cost the square of its length (W7-Audit-3 M6). Skipping it changes
+// no span, since the token it ends in ends no later than the widened span
+// does.
+func widen(s string, spans [][]int) [][2]int {
 	var widened [][2]int
 	for _, sp := range spans {
+		if k := len(widened) - 1; k >= 0 && sp[1] <= widened[k][1] {
+			continue
+		}
 		lo := tokenStart(s, sp[0])
 		hi := tokenEnd(s, sp[1])
 		if k := len(widened) - 1; k >= 0 && lo <= widened[k][1] {
@@ -107,10 +130,20 @@ func redactLine(s string) (string, int) {
 		}
 		widened = append(widened, [2]int{lo, hi})
 	}
+	return widened
+}
+
+// redactLine is Redact over one line.
+func redactLine(s string) (string, int) {
+	spans := denySpans(s)
+	if len(spans) == 0 && !anySecretToken(s) {
+		return s, 0
+	}
+	n := 0
 	var b strings.Builder
 	b.Grow(len(s))
 	last := 0
-	for _, sp := range widened {
+	for _, sp := range widen(s, spans) {
 		b.WriteString(s[last:sp[0]])
 		b.WriteString(Redacted)
 		n++
@@ -155,7 +188,37 @@ func redactLine(s string) (string, int) {
 // anywhere else is redacted. A standard base64 value holds slashes of its own
 // and can have no segment that long, so the token is asked about whole too,
 // by a question a path does not answer (slashedKey).
+//
+// A token is asked about whole and then piece by piece, cut at the
+// punctuation that stands around a value and is no part of one
+// (W7-Audit-3 H2): the entropy test picks its alphabet from every character
+// of a run, so a quote, a comma or a bracket beside a hex or base36 token put
+// it in the 64 column, whose threshold it cannot reach, and `"<40 hex>",` or
+// `(<64 hex>)` was kept. A piece is read as a token of its own, a digest
+// under its algorithm's directory still excepted; the whole token is still
+// asked first, so nothing that was redacted is kept.
 func secretToken(tok string) bool {
+	if secretRun(tok) {
+		return true
+	}
+	if !strings.ContainsAny(tok, punctuation) {
+		return false
+	}
+	for piece := range strings.FieldsFuncSeq(tok, func(r rune) bool { return strings.ContainsRune(punctuation, r) }) {
+		if secretRun(piece) {
+			return true
+		}
+	}
+	return false
+}
+
+// punctuation is what secretToken cuts a token at: quotes of the three
+// kinds, a comma, a semicolon, the brackets of the four kinds and the
+// backslash of an escape. None is in a key's alphabet.
+const punctuation = "\"'`,;()[]{}<>\\"
+
+// secretRun is secretToken's question for a token or one piece of it.
+func secretRun(tok string) bool {
 	if tok == "" {
 		return false
 	}
@@ -312,8 +375,8 @@ var denyTriggers = [][2][]string{
 	{{"AKIA", "ASIA", "ABIA", "ACCA"}, nil},
 	{{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"}, nil},
 	{{"github_pat_"}, nil},
-	{{"glpat-"}, nil},
-	{{"xoxa-", "xoxb-", "xoxp-", "xoxo-", "xoxs-", "xoxr-"}, nil},
+	{{"glpat-", "gldt-", "glrt-", "glptt-"}, nil},
+	{{"xoxa-", "xoxb-", "xoxc-", "xoxd-", "xoxe-", "xoxp-", "xoxo-", "xoxs-", "xoxr-"}, nil},
 	{{"sk-ant-"}, nil},
 	{{"sk-"}, nil},
 	{{"sk_live_", "sk_test_", "rk_live_", "rk_test_"}, nil},
@@ -321,13 +384,15 @@ var denyTriggers = [][2][]string{
 	{{"eyJ"}, nil},
 	{{"npm_"}, nil},
 	{{"pypi-AgEIcHlwaS5vcmc"}, nil},
-	{{"hvs."}, nil},
+	{{"hvs.", "hvb.", "hvr."}, nil},
 	{{"dop_v1_", "shpat_", "shpca_", "shppa_", "shpss_", "ATATT", "xapp-", "dp.st."}, nil},
 	{{"hf_", "SG.", "dapi"}, nil},
 	{{"key-", "SK", "PMAK-"}, nil},
+	{{"whsec_", "GOCSPX-", "ya29.", "tskey-", "AGE-SECRET-KEY-1"}, nil},
 	{{"-----BEGIN"}, nil},
 	{{"@"}, nil},
 	{nil, {"bearer"}},
+	{nil, {"authorization"}},
 	{nil, {"pass", "_pwd", "secret", "token", "_key", "apikey", "accountkey", "credential", "_auth", "cookie", "_pat", "_dsn", "database_url", "connection_string"}},
 }
 
@@ -387,28 +452,43 @@ func splitAlternation(pattern string) []string {
 // secret-named key, is matched by keySpans rather than by its regexp: it is
 // the one rule with an unbounded prefix under (?i), and it cost 30
 // microseconds a line (470 under the race detector) where the other
-// nineteen together cost under three.
+// nineteen together cost under three. It reads the line with each "-" as
+// "_", the way a header and a flag write the names the rule lists with "_"
+// (X-Api-Key, --api-key, client-secret; W7-Audit-3 M5): the copy is as long
+// as the line, so a span found in it is the line's. A rule with a capture
+// group gives the group's span and not the match's (the Authorization rule).
 func denySpans(line string) [][]int {
 	var spans [][]int
 	lower := ""
 	rules := denyRules()
 	last := len(rules) - 1
+	eol := -1 // valueEnd's: where the line ends, once it has been asked
 	for i, r := range rules {
 		if len(r.folded) > 0 && lower == "" {
 			lower = asciiLower(line)
+		}
+		if i == last {
+			lower = strings.ReplaceAll(lower, "-", "_")
 		}
 		if !r.triggered(line, lower) {
 			continue
 		}
 		if i == last {
 			for _, sp := range keySpans(lower) {
-				sp[1] = valueEnd(line, sp[1])
+				sp[1] = valueEnd(line, sp[1], &eol)
 				spans = append(spans, sp)
 			}
 			spans = append(spans, memberSpans(lower, line)...)
 			continue
 		}
-		spans = append(spans, r.re.get().FindAllStringIndex(line, -1)...)
+		re := r.re.get()
+		if re.NumSubexp() == 0 {
+			spans = append(spans, re.FindAllStringIndex(line, -1)...)
+			continue
+		}
+		for _, m := range re.FindAllStringSubmatchIndex(line, -1) {
+			spans = append(spans, []int{m[2], m[3]})
+		}
 	}
 	if len(spans) > 1 {
 		sortSpans(spans)
@@ -465,16 +545,44 @@ func keySpans(lower string) [][]int {
 // takes to the end of its token. Without it the match widened to the token
 // holding the `:` alone, and `password: hunter2` kept hunter2. The second
 // byte of a `:=` or a `=>` is the operator's and not the value's first.
-func valueEnd(line string, end int) int {
+//
+// A bare value that a blank parts from its sign runs to the end of the line
+// (W7-Audit-3 M5): `password = correct horse battery staple` and `Cookie:
+// a=1; b=2` are a configuration file's and a header's way to write a value
+// with blanks in it, and one token of it kept the rest. A bare value straight
+// after its sign ends at its token, as a shell's `NAME=value command` does.
+//
+// eol is that end of the line, less the blanks after it, and -1 until a value
+// asks for it: it is the same for every key of the line, and finding it once
+// for each of them cost a line of many keys and many blanks at its end the
+// product of the two (W7C-Diff-1 #1).
+func valueEnd(line string, end int, eol *int) int {
+	stop, phrase := valueStop(line, end)
+	if !phrase {
+		return stop
+	}
+	if *eol < 0 {
+		*eol = len(strings.TrimRight(line, " \t\r\f"))
+	}
+	return *eol
+}
+
+// valueStop is valueEnd for a value that ends where its quote or its token
+// does, and whether it is a bare value with a blank before it, which
+// valueEnd reads to the end of the line. A quoted name's value (memberSpans)
+// stops here: a structured payload's bare value is a number or a word, and
+// the members after it are not its own.
+func valueStop(line string, end int) (stop int, phrase bool) {
 	i := end
 	if op := line[end-1:]; strings.HasPrefix(op, ":=") || strings.HasPrefix(op, "=>") {
 		i++
 	}
+	first := i
 	for i < len(line) && isRE2Space(line[i]) {
 		i++
 	}
 	if i == len(line) {
-		return end
+		return end, false
 	}
 	if q := line[i]; q == '"' || q == '\'' {
 		for j := i + 1; j < len(line); j++ {
@@ -483,19 +591,19 @@ func valueEnd(line string, end int) int {
 				continue
 			}
 			if line[j] == q {
-				return j + 1
+				return j + 1, false
 			}
 		}
-		return len(line)
+		return len(line), false
 	}
-	return i + 1
+	return i + 1, i > first
 }
 
 // memberSpans is the key rule for a quoted name, as a JSON member or a quoted
 // assignment writes it: `"password": "hunter2"`. The rule's regexp cannot
 // match one, since the closing quote stands between the name and its `:`,
 // so a structured payload's secret passed Redact whole. Each span runs from
-// the name's word to the end of its value (valueEnd).
+// the name's word to the end of its value (valueStop).
 func memberSpans(lower, line string) [][]int {
 	var spans [][]int
 	for q := 0; q < len(lower); q++ {
@@ -518,7 +626,8 @@ func memberSpans(lower, line string) [][]int {
 			for start > 0 && isWordByte(lower[start-1]) {
 				start--
 			}
-			spans = append(spans, []int{start, valueEnd(line, q+1)})
+			stop, _ := valueStop(line, q+1)
+			spans = append(spans, []int{start, stop})
 			break
 		}
 	}
@@ -571,12 +680,11 @@ func (r denyRule) triggered(line, lower string) bool {
 	return false
 }
 
-// sortSpans orders spans by start; the lists are short (one per match on
-// one line), so an insertion sort is the whole of it.
+// sortSpans orders spans by start. The list is one line's matches, as many
+// as whoever wrote the line chose, so it is the library's sort and not the
+// insertion sort it was, whose cost was the square of their number
+// (W7-Audit-3 M6). Two spans of one start are merged by redactLine in either
+// order.
 func sortSpans(spans [][]int) {
-	for i := 1; i < len(spans); i++ {
-		for j := i; j > 0 && spans[j][0] < spans[j-1][0]; j-- {
-			spans[j], spans[j-1] = spans[j-1], spans[j]
-		}
-	}
+	slices.SortFunc(spans, func(a, b []int) int { return cmp.Compare(a[0], b[0]) })
 }

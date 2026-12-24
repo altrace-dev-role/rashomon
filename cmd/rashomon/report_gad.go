@@ -43,7 +43,8 @@ func gadOf(st *store.Store, sessionID, final string, r stopReplay) *gad.Report {
 	if n, _, ok := planIndex(root, trust); ok {
 		g.AddRows(n.Rows)
 	}
-	s := g.Record(run, root, r.View.Snap.SpecVerdicts, cutsOf(run))
+	cuts, read := cutsOf(run)
+	s := g.Record(run, root, r.View.Snap.SpecVerdicts, cuts)
 	if l, err := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), root)); err == nil {
 		g.AddLessons(l.Lessons(), s.SeqAt)
 	}
@@ -65,8 +66,11 @@ func gadOf(st *store.Store, sessionID, final string, r stopReplay) *gad.Report {
 			known[i].Claim = said[known[i].ID]
 		}
 	}
+	// A file that did not read shows no cut, which is not that there was none
+	// (cutsOf): the losses are then not known, and Judge holds no break against
+	// a line a cut may have taken.
 	rep := gad.Judge([]gad.Session{{ID: sessionID, Repo: repo, Rev: gadRev, Known: known, Told: told.Told,
-		Losses: s.Losses, Acts: s.Acts, ActsCut: s.Short, Saw: saw}}, gad.Options{})
+		Losses: s.Losses, LossesUnknown: !read, Acts: s.Acts, ActsCut: s.Short, Saw: saw}}, gad.Options{})
 	return &rep
 }
 
@@ -87,29 +91,34 @@ func saidOf(claims []verify.ClaimVerdict, final string, key []byte) map[string]s
 	return said
 }
 
-// cutsOf is the compactions the session's own file shows, nil when it cannot
-// be read or its agent marks none. The file is the main agent's: the first a
-// call outside a subagent named.
-func cutsOf(run *store.Run) []trace.Compaction {
+// cutsOf is the compactions the session's own file shows, and whether that
+// file read. The file is the main agent's: the first a call outside a
+// subagent named. read is false where it names one that does not open (it
+// was deleted or moved, or is no regular file) or does not read to its end:
+// no cut is then known, which is not that the context was never cut, and the
+// caller says so (gad.Session.LossesUnknown). It is true with no cut where
+// the file read and its agent marks none, and where no call named a file,
+// which leaves nothing that failed to read.
+func cutsOf(run *store.Run) (cuts []trace.Compaction, read bool) {
 	for _, d := range run.Declarations {
 		if d.AgentID != nil || d.TranscriptPath == "" {
 			continue
 		}
-		for _, r := range readers.All() {
-			if r.Compactions == nil {
-				continue
-			}
-			f, err := regfile.Open(d.TranscriptPath)
-			if err != nil {
-				return nil
-			}
-			cuts, err := r.Compactions(f)
-			_ = f.Close()
-			if err == nil && len(cuts) > 0 {
-				return cuts
+		f, err := regfile.Open(d.TranscriptPath)
+		if err != nil {
+			return nil, false
+		}
+		cuts, err = readers.Compactions(f)
+		_ = f.Close()
+		if err != nil {
+			return nil, false
+		}
+		for _, c := range cuts {
+			if c.At.IsZero() {
+				return cuts, false
 			}
 		}
-		return nil
+		return cuts, true
 	}
-	return nil
+	return nil, true
 }

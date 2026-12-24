@@ -98,7 +98,7 @@ func validateSplit(text, aside string, check func(string) error) error {
 	case text == "" && aside == "":
 		return ErrNothing
 	case len(text)+len(aside) > MaxBriefingMessageBytes:
-		return fmt.Errorf("render: note and aside are %d bytes, want at most %d", len(text)+len(aside), MaxBriefingMessageBytes)
+		return overCap(fmt.Sprintf("render: note and aside are %d bytes, want at most %d", len(text)+len(aside), MaxBriefingMessageBytes))
 	case text != "":
 		return check(text)
 	}

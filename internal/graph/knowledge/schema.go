@@ -142,10 +142,15 @@ type Row struct {
 	Predicates  []Predicate `json:"predicates"`
 }
 
-// File is one source's rows as written under Dir.
+// File is one source's rows as written under Dir. From is the source an
+// import read them from, by its path from the root (sourcePath): two sources
+// of one base name in two directories are told apart by it, which no row
+// says, since a row names its file by the base name. It is "" in a file
+// written before it was kept, or by a writer that is no import.
 type File struct {
-	Schema int   `json:"schema"`
-	Rows   []Row `json:"rows"`
+	Schema int    `json:"schema"`
+	From   string `json:"from,omitempty"`
+	Rows   []Row  `json:"rows"`
 }
 
 // prefixes key a node id by kind.
@@ -204,14 +209,17 @@ func ReadDir(root string) ([]Row, error) {
 // it was. Before the write, .rashomon/.gitignore is created where nothing
 // is at that name (graph.EnsureIgnoreBeside); where it cannot be, nothing
 // is written.
-func WriteFile(root, name string, rows []Row) (string, error) {
+func WriteFile(root, name string, rows []Row) (string, error) { return writeFile(root, name, "", rows) }
+
+// writeFile is WriteFile for the rows of the source from (File.From).
+func writeFile(root, name, from string, rows []Row) (string, error) {
 	if rows == nil {
 		rows = []Row{}
 	}
 	for i := range rows {
 		fill(&rows[i])
 	}
-	b, err := json.MarshalIndent(File{Schema: Schema, Rows: rows}, "", " ")
+	b, err := json.MarshalIndent(File{Schema: Schema, From: from, Rows: rows}, "", " ")
 	if err != nil {
 		return "", err
 	}

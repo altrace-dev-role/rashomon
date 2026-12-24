@@ -109,6 +109,13 @@ func TestStaged_Refused(t *testing.T) {
 		"more patches than records":    recorded + "diff --git a/x b/x\n",
 		"words before the first patch": ":000000 100644 0000000 e69de29 A\x00x\x00\x00warning: x\ndiff --git a/x b/x\n",
 		"a path that leaves the root":  ":000000 100644 0000000 e69de29 A\x00../x\x00\x00diff --git a/x b/x\n",
+		// W7C-Diff-1 #11: what a hook prints after a git that failed, wherever
+		// git stopped.
+		"a git that failed at once":       diffFailed,
+		"one that failed in its records":  ":000000 100644 0000000 e69de29 A\x00x\x00" + diffFailed,
+		"one that failed at the patches":  ":000000 100644 0000000 e69de29 A\x00x\x00\x00" + diffFailed,
+		"one that failed after a patch":   recorded + diffFailed,
+		"one that failed inside a header": ":000000 100644 0000000 e69de29 A\x00x\x00\x00diff --git a/x b/x\nnew file mode 100644\n" + diffFailed,
 	} {
 		if got, err := w.staged([]byte(in)); !errors.Is(err, ErrDiff) || got != nil {
 			t.Errorf("%s: %+v, %v", name, got, err)

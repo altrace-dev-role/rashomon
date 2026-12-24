@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 )
 
 // logLine is a steer line of session s1 as the writer stores it.
@@ -91,6 +93,51 @@ func TestST7e_ALateForeignBatchAtTheTailIsSkipped(t *testing.T) {
 	twice := append(append(append([]byte(nil), log...), late...), logLine(t, p1, 31, LineStateDelivered, LevelFlag, "integrity", "c")...)
 	if c := countOf(t, twice, p2); c.notes != 0 {
 		t.Errorf("behind two foreign batches, notes = %d; the residual R6 states is an undercount, so 0", c.notes)
+	}
+}
+
+// TestST7f_ABriefingWithNoPromptEndsNoPrompt: a SessionStart's briefing is
+// written with no prompt, and a compaction can start the session again
+// between two calls of one prompt, so its line can lie among that prompt's.
+// It is no prompt's start, as the evidence line is not: P2 delivered two
+// notes, the session started again and was briefed, and P2 delivered a
+// third; P2's next call counts all three, and the briefing's key is not
+// P2's. At the tail it opens no foreign batch either, so the one late batch
+// R6 allows is still skipped behind it. Two controls: a line with no prompt
+// of any other pattern still ends the prompt, and under a context with no
+// prompt the briefing is that context's own line, charged to no note, its
+// key kept to answer a second one. Break: read the briefing as a foreign
+// line, and P2 counts the one note after it and spends two notes twice.
+func TestST7f_ABriefingWithNoPromptEndsNoPrompt(t *testing.T) {
+	p1, p2 := ptr("p1"), ptr("p2")
+	brief := string(pattern.ContinuityBriefing)
+	briefKey := findingKey{brief, "", "b-1"}
+	head := logLine(t, p1, 5, LineStateDelivered, LevelNudge, "regression-location", "old")
+	for i := range 2 {
+		head = append(head, logLine(t, p2, int64(10+i), LineStateDelivered, LevelNudge, "regression-location", fmt.Sprint("k", i))...)
+	}
+	last := logLine(t, p2, 30, LineStateDelivered, LevelNudge, "regression-location", "k2")
+	with := func(mid []byte, tail ...[]byte) []byte {
+		log := append(append(append([]byte(nil), head...), mid...), last...)
+		for _, l := range tail {
+			log = append(log, l...)
+		}
+		return log
+	}
+	briefing := logLine(t, nil, 20, LineStateDelivered, LevelNudge, brief, "b-1")
+	if c := countOf(t, with(briefing), p2); c.notes != 3 || c.keys[briefKey] || len(c.keys) != 3 {
+		t.Errorf("a briefing with no prompt among the prompt's lines: counts %+v, want the prompt's three notes and their keys", c)
+	}
+	late := logLine(t, p1, 40, LineStateDelivered, LevelFlag, "integrity", "a")
+	if c := countOf(t, with(briefing, briefing, late, briefing), p2); c.notes != 3 {
+		t.Errorf("briefings around one late batch at the tail: notes = %d, want 3", c.notes)
+	}
+	other := logLine(t, nil, 20, LineStateDelivered, LevelFlag, "integrity", "start")
+	if c := countOf(t, with(other), p2); c.notes != 1 {
+		t.Errorf("another pattern's line with no prompt: notes = %d, want 1 (it ends the prompt, as before)", c.notes)
+	}
+	if c := countOf(t, with(nil, briefing), nil); c.notes != 0 || !c.keys[briefKey] {
+		t.Errorf("under a context with no prompt: counts %+v, want no note charged and the briefing's key", c)
 	}
 }
 

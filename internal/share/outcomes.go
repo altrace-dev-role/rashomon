@@ -40,15 +40,43 @@ func (c Count) MarshalJSON() ([]byte, error) {
 // with a final line feed, and "<5" as written. encoding/json escapes < for
 // HTML unless told not to, and a printed \u003c5 is not what the schema
 // says the user will see.
+//
+// The total is printed as the rows allow (asPrinted): with a row of
+// by_pattern under the floor, counts.fired is "<5" too.
 func Encode(o Outcomes) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(o); err != nil {
+	if err := enc.Encode(asPrinted(o)); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// MarshalJSON is Encode, so that no other way of printing a bundle prints the
+// total Encode withholds.
+func (o Outcomes) MarshalJSON() ([]byte, error) { return Encode(o) }
+
+// printed is a bundle with no MarshalJSON of its own: what Encode encodes.
+type printed Outcomes
+
+// asPrinted is o with its total withheld where a row of by_pattern is
+// (W7-Audit M12). A total printed beside the rows gives a row under the floor
+// back by subtraction: 7 fired, less the one row printed as 5, is the 2 that
+// "<5" was printed to hide. So counts.fired prints as "<5" whenever a row
+// does, and is then to be read as withheld and not as a count: the rows at
+// the floor or above still print, and their sum is the least it can be.
+//
+// o is a copy, and the bundle the caller holds keeps its count.
+func asPrinted(o Outcomes) printed {
+	for _, p := range o.ByPattern {
+		if p.Fired < countFloor {
+			o.Counts.Fired = 0
+			break
+		}
+	}
+	return printed(o)
 }
 
 // Outcomes is the outcomes bundle, an allowlist document: its strings are the
@@ -70,7 +98,8 @@ type Period struct {
 }
 
 // Counts are the bundle's totals. Fixed, Ignored and Overridden are the user's
-// labels: 0 in schema 1.
+// labels: 0 in schema 1. Fired prints as "<5" under the floor, and also where
+// a row of by_pattern does (asPrinted).
 type Counts struct {
 	Fired      Count `json:"fired"`
 	Fixed      Count `json:"fixed"`

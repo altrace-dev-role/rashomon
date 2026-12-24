@@ -262,7 +262,12 @@ type Session struct {
 	Known  []Knowledge
 	Told   []Exposure
 	Losses []Loss
-	Acts   []Act
+	// LossesUnknown is true when Losses could not be read: where the agent's
+	// context was cut is not known, which is not that it never was. A line a
+	// cut would have taken is then not known to have been in front of the
+	// agent (CauseLossUnknown).
+	LossesUnknown bool
+	Acts          []Act
 	// ActsCut is true when Acts is known to be missing some.
 	ActsCut bool
 	Saw     []Observation

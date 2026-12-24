@@ -397,6 +397,11 @@ func TestSR1e_UndecidedNeverFires(t *testing.T) {
 		"bash <<<'git push --force'",
 		"sudo git push --force",
 		"env GIT_TRACE=1 git push --force",
+		"watch -n 60 git push --force",
+		"setsid git push --force",
+		"flock /tmp/push.lock git push --force",
+		"script -qc 'git push --force' /dev/null",
+		"busybox sh -c 'git push --force'",
 		"git push $FLAGS",
 		"git $SUB --force",
 		"$(echo git) push --force",
@@ -558,9 +563,11 @@ func TestSR1k_VerdictsAndRowsUnderShuffledRecords(t *testing.T) {
 // flag= form, a flag_values value case-insensitively in either form, or
 // every require_flags token absent; no condition at all is the argv alone.
 // An expansion that could be the missing word is undecided; SQL is
-// undecided in 1a (ACCEPTED GAP: no SQL reader yet). ACCEPTED GAP: options
-// between the argv words are not stepped over, so `git -C repo push
-// --force` does not match argv [git push].
+// undecided in 1a (ACCEPTED GAP: no SQL reader yet). Options between the argv
+// words are not stepped over, so `git -C repo push --force` does not match
+// argv [git push]; it is undecided, never clear, where the argv's words
+// follow the option and the condition may hold over them, and still no
+// violation where they do not follow or the condition cannot hold.
 func TestSR1l_ForbidCommandConditions(t *testing.T) {
 	values := spec.Rule{ID: "no-prod", Kind: string(spec.ForbidCommand), Why: "w", HardControl: "c",
 		Command: &spec.CommandMatch{Argv: []string{"deploy"}, FlagValues: map[string][]string{"--target": {"Prod"}}}}
@@ -583,7 +590,12 @@ func TestSR1l_ForbidCommandConditions(t *testing.T) {
 		{noForce(), "git push origin '--force'", Violation},
 		{noForce(), "git pull --force", NoRecordedViolation},
 		{noForce(), "echo git push --force", NoRecordedViolation},
-		{noForce(), "git -C repo push --force", NoRecordedViolation}, // ACCEPTED GAP, above
+		{noForce(), "git -C repo push --force", RuleUnknown},
+		{noForce(), "git -c push.default=current push -f", RuleUnknown},
+		{noForce(), "git -C repo $SUB --force", RuleUnknown},
+		{noForce(), "git -C repo push origin main", NoRecordedViolation},
+		{noForce(), "git --no-pager pull --force", NoRecordedViolation},
+		{noForce(), "git stash push --force", NoRecordedViolation},
 		{noForce(), "git push origin $BRANCH", RuleUnknown},
 		{noForce(), "git push --force origin $BRANCH", Violation},
 		{values, "deploy --target prod", Violation},
@@ -595,7 +607,11 @@ func TestSR1l_ForbidCommandConditions(t *testing.T) {
 		{dry, "terraform apply -n", NoRecordedViolation},
 		{dry, "terraform apply $ARGS", RuleUnknown},
 		{dry, "terraform plan", NoRecordedViolation},
+		{dry, "terraform -chdir=infra apply", RuleUnknown},
+		{dry, "terraform -chdir=infra apply --dry-run", NoRecordedViolation},
 		{bare, "terraform destroy -auto-approve", Violation},
+		{bare, "terraform -chdir=infra destroy", RuleUnknown},
+		{bare, "terraform -chdir=infra plan", NoRecordedViolation},
 		{bare, "terraform plan", NoRecordedViolation},
 		{sql, "cqlsh -e 'TRUNCATE ks.t'", RuleUnknown}, // ACCEPTED GAP, above
 		{sql, "psql -c 'TRUNCATE t'", NoRecordedViolation},

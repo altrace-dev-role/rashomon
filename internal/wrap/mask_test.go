@@ -59,6 +59,50 @@ func TestMaskWords(t *testing.T) {
 	}
 }
 
+// W7-Audit M9: a password after a short flag has no name beside it and no
+// key's shape. The programs that take one so are known by name, wherever they
+// stand in the words, and a request's user is kept while its password is not.
+func TestMaskWords_ShortFlagsOfKnownPrograms(t *testing.T) {
+	for _, c := range []struct{ name, words, want string }{
+		{"a request's user", "curl|-u|me:" + typedPW + "|https://x", "curl|-u|me:[redacted]|https://x"},
+		{"its long flag", "curl|--user|me:" + typedPW, "curl|--user|me:[redacted]"},
+		{"in the flag's own word", "curl|-ume:" + typedPW + "|x", "curl|-ume:[redacted]|x"},
+		{"after the long flag's sign", "curl|--user=me:" + typedPW, "curl|--user=me:[redacted]"},
+		{"a proxy's user", "curl|-U|me:" + typedPW + "|--proxy-user|it:" + typedPW, "curl|-U|me:[redacted]|--proxy-user|it:[redacted]"},
+		{"a password with the sign in it", "curl|-u|me:a:" + typedPW, "curl|-u|me:[redacted]"},
+		{"a user alone", "curl|-u|me|-s", "curl|-u|me|-s"},
+		{"a user with no password yet", "curl|-u|me:", "curl|-u|me:"},
+		{"another flag that opens the same", "curl|--user-agent|a:b|-s", "curl|--user-agent|a:b|-s"},
+		{"by its path", "/usr/bin/curl|-u|me:" + typedPW, "/usr/bin/curl|-u|me:[redacted]"},
+		{"started by another", "sudo|env|A=1|curl|-u|me:" + typedPW, "sudo|env|A=1|curl|-u|me:[redacted]"},
+		{"a database's password", "mysql|-uroot|-p" + typedPW + "|db", "mysql|-uroot|-p[redacted]|db"},
+		{"a word late", "mysql|-p|" + typedPW, "mysql|-p|[redacted]"},
+		{"its long flag is a name", "mysqldump|--password=" + typedPW + "|db", "mysqldump|--password=[redacted]|db"},
+		{"a port is none", "mysql|-P|3306|--port=3306|-h|x", "mysql|-P|3306|--port=3306|-h|x"},
+		{"a login's password", "sshpass|-p|" + typedPW + "|ssh|me@x", "sshpass|-p|[redacted]|ssh|me@x"},
+		{"in its own word", "sshpass|-p" + typedPW + "|ssh|me@x", "sshpass|-p[redacted]|ssh|me@x"},
+		{"a store's password", "redis-cli|-h|x|-a|" + typedPW + "|ping", "redis-cli|-h|x|-a|[redacted]|ping"},
+		{"its long flag", "redis-cli|--pass|" + typedPW + "|--pass=" + typedPW, "redis-cli|--pass|[redacted]|--pass=[redacted]"},
+		{"the flag of a program not known", "tool|-p|" + typedPW + "|-a|" + typedPW + "|-u|me:x", "tool|-p|" + typedPW + "|-a|" + typedPW + "|-u|me:x"},
+		{"a flag with nothing after it", "sshpass|-p", "sshpass|-p"},
+		{"a script", "sh|-c|cd x && curl -s -u me:" + typedPW + " https://x\nls", "sh|-c|cd x && curl -s -u me:[redacted]\nls"},
+		{"quoted words in a script", "sh|-c|'sshpass' '-p' '" + typedPW + "' ssh x", "sh|-c|'sshpass' '-p' [redacted]"},
+		{"a script's flag with its value", "sh|-c|mysql -uroot  -p" + typedPW + " db <dump", "sh|-c|mysql -uroot  -p[redacted]"},
+		{"a script's line that runs on", "sh|-c|redis-cli -a \\\n  " + typedPW + "\nls", "sh|-c|redis-cli -a [redacted]\n[redacted]\nls"},
+		{"a name before the flag", "sh|-c|curl --token " + typedPW + " -u me:x", "sh|-c|curl --token [redacted]"},
+		{"a name after the flag", "sh|-c|curl -u me:" + typedPW + " -H X-Api-Key:k", "sh|-c|curl -u me:[redacted]"},
+	} {
+		words := strings.Split(c.words, "|")
+		got := maskWords(words)
+		if s := strings.Join(got, "|"); s != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, s, c.want)
+		}
+		if again := maskWords(got); !reflect.DeepEqual(again, got) {
+			t.Errorf("%s: masked twice is %q", c.name, again)
+		}
+	}
+}
+
 // journalled is a finished run in which the tool ran once with each argv.
 func journalled(t *testing.T, o Options, calls ...[]string) Report {
 	t.Helper()

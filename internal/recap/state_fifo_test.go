@@ -48,3 +48,19 @@ func TestSRR1_AFIFOStateFileReadsAtOnce(t *testing.T) {
 		t.Error("readState on a named pipe read as a state; want an error")
 	}
 }
+
+// TestW7A2b_L1_AFIFOStateFileDoesNotHoldStatus: `rashomon status` reads
+// recap.json too, and read it with a plain ReadFile, which waits in a named
+// pipe's open for a writer that never comes. It returns at once with an
+// error, which status prints as a state it could not read.
+// Break: read with os.ReadFile in Status.
+func TestW7A2b_L1_AFIFOStateFileDoesNotHoldStatus(t *testing.T) {
+	root := t.TempDir()
+	fifoAt(t, statePath(root))
+	var evaluated bool
+	var err error
+	returnsWithin(t, 2*time.Second, func() { evaluated, _, _, err = Status(root) })
+	if err == nil || evaluated {
+		t.Errorf("Status on a named pipe: evaluated %v, err %v; want an error", evaluated, err)
+	}
+}

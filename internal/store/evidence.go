@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // The channel-evidence marker (card CHANNEL-EVIDENCE1). When a Stop finds a
@@ -73,7 +75,7 @@ func (s *Store) ChannelEvidence(event string) (version string, shadowed bool) {
 	if !evidenceEvent(event) || s.opened() != nil {
 		return "", false
 	}
-	f, err := os.Open(s.evidencePath(event))
+	f, err := regfile.Open(s.evidencePath(event)) // a named pipe at the marker's name is no marker, and is not waited on
 	if err != nil {
 		return "", false
 	}

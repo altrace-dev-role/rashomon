@@ -17,9 +17,13 @@ type bodyWalk struct {
 	scopes []map[string]texpr
 	steps  int
 	found  []*srcFunc
+	seen   map[called]bool
 }
 
-// calls is what the body of d calls, by the declarations its callees name.
+// calls is what the body of d calls, by the declarations its callees name,
+// each once however often the body calls it: what is written of a call is
+// written of the first, and a body of one call ten thousand times over
+// would else pay for each what the methods behind an interface cost.
 func (s *source) calls(f *srcFile, d *ast.FuncDecl) []*srcFunc {
 	if d.Body == nil {
 		return nil
@@ -46,6 +50,26 @@ func (s *source) calls(f *srcFile, d *ast.FuncDecl) []*srcFunc {
 		return true
 	})
 	return w.found
+}
+
+// called is one declaration a body calls. An interface's method is made
+// anew for each call of it (member), so it is told by what names it.
+type called struct {
+	pkg        *srcPkg
+	kind, qual string
+}
+
+// call keeps fn as one more declaration the body calls, where it is.
+func (w *bodyWalk) call(fn *srcFunc) {
+	k := called{pkg: fn.pkg, kind: fn.kind, qual: fn.qual}
+	if w.seen[k] {
+		return
+	}
+	if w.seen == nil {
+		w.seen = map[called]bool{}
+	}
+	w.seen[k] = true
+	w.found = append(w.found, fn)
 }
 
 func (w *bodyWalk) open() { w.scopes = append(w.scopes, nil) }
@@ -132,7 +156,7 @@ func (w *bodyWalk) enter(n ast.Node) {
 		return
 	case *ast.CallExpr:
 		if fn, _ := w.fun(x.Fun); fn != nil {
-			w.found = append(w.found, fn)
+			w.call(fn)
 		}
 	case *ast.TypeSpec:
 		w.set(x.Name.Name, texpr{})

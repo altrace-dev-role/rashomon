@@ -15,6 +15,7 @@ D = "internal/verify/declared.go"
 STOP = "internal/verify/stop.go"
 R = "internal/recap/value.go"
 RG = "internal/recap/gateset.go"
+RGG = "internal/recap/gateset_greens.go"  # the greens' words (LAW10: gateset.go stays under 500)
 RW = "internal/recap/wrapped.go"  # the unknown row's wrapper wording (LAW10: value.go stays under 500)
 REP = "internal/report/testbending.go"
 
@@ -95,7 +96,7 @@ m("WR-1 a wrapped run names its gate by the wrapper", STOP,
   "TestWR1_AWrappedRunIsFoundByItsOutput")
 
 # recap and report: what the person reads.
-m("WR-1 a wrapped green reads passed after the last edit", RG,
+m("WR-1 a wrapped green reads passed after the last edit", RGG,
   "case wrap(g) == verify.WrapRead:", "case false:",
   "TestWR1_AWrappedRunIsFoundByItsOutput")
 m("WR-1 an unread wrapper reads as a run whose result is lost", RW,

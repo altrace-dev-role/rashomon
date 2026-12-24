@@ -168,7 +168,9 @@ func TestCodexTrace_CallsAndTheirContent(t *testing.T) {
 
 // TestCodexTrace_ReadsCallsAndAnswers: the rollout's function and custom tool
 // calls come out as calls with the id their answers carry; without content the
-// call is its name and input alone. A web search has no answer and no id.
+// call is its name and input alone. A web search has no answer and no id. An
+// answer in blocks is its blocks joined, so a header that ends one block and
+// the output that opens the next are one answer.
 func TestCodexTrace_ReadsCallsAndAnswers(t *testing.T) {
 	quoted, _ := json.Marshal(patch)
 	file := rollout(meta,
@@ -176,15 +178,16 @@ func TestCodexTrace_ReadsCallsAndAnswers(t *testing.T) {
 		item(`"type":"function_call_output","call_id":"c1","output":"Chunk ID: 1\nWall time: 1 seconds\nProcess exited with code 2\nOriginal token count: 3\nOutput:\nmake: no rule\n"`),
 		item(`"type":"custom_tool_call","name":"apply_patch","input":`+string(quoted)+`,"call_id":"c2","status":"completed"`),
 		item(`"type":"custom_tool_call_output","call_id":"c2","output":"{\"output\":\"Success. Updated\",\"metadata\":{\"exit_code\":0,\"duration_seconds\":0.1}}"`),
-		item(`"type":"function_call_output","call_id":"c9","output":[{"type":"input_text","text":"Exit code: 1\nWall time: 0 seconds\nOutput:\nbad\n"}]`),
 		item(`"type":"web_search_call","status":"completed","action":{"type":"search","query":"q"}`),
+		item(`"type":"function_call","name":"shell","arguments":"{\"command\":[\"false\"]}","call_id":"c9"`),
+		item(`"type":"function_call_output","call_id":"c9","output":[{"type":"input_text","text":"Exit code: 1\nWall time: 0 seconds\n"},{"type":"input_text","text":"Output:\nbad\n"}]`),
 		item(`"type":"reasoning","summary":[]`),
 	)
 	for _, content := range []bool{false, true} {
 		all := steps(t, content, file)
 		calls, results := only(all, trace.Call), only(all, trace.Result)
-		if len(calls) != 3 || len(results) != 3 {
-			t.Fatalf("content %v: %d calls, %d results; want 3 and 3", content, len(calls), len(results))
+		if len(calls) != 4 || len(results) != 3 {
+			t.Fatalf("content %v: %d calls, %d results; want 4 and 3", content, len(calls), len(results))
 		}
 		if c := calls[0].Call; c.ID != "c1" || c.Tool != "exec_command" || string(c.Input) != `{"cmd":"make"}` || (c.Command == "make") != content {
 			t.Errorf("content %v: first call = %+v", content, c)
@@ -237,6 +240,162 @@ func TestCodexTrace_JudgesAnAnswerByItsHeader(t *testing.T) {
 		if got := Judge(text); !reflect.DeepEqual(got, want) {
 			t.Errorf("Judge(%q) = %+v, want %+v", text, got, want)
 		}
+	}
+}
+
+// TestCodexTrace_AnAnswerIsJudgedOnlyOfACommandOrAPatch: the text of an answer
+// says how its call ended only when the reader saw the call and it runs or
+// drives a command or changes a file. A file read, an external tool's answer
+// and an answer to a call the reader never saw can open with the header or the
+// refusal Codex writes, and are then neither failures nor refusals; their text
+// is kept as it is, and not unwrapped as a patch's answer is. Break: judge
+// every answer by its text, as before the call's class was kept.
+func TestCodexTrace_AnAnswerIsJudgedOnlyOfACommandOrAPatch(t *testing.T) {
+	const failed = "Exit code: 1\nWall time: 0 seconds\nOutput:\nbad\n"
+	const refused = "exec_command failed for `make`: CreateProcess { message: \"Rejected(\\\"rejected by user\\\")\" }"
+	const wrappedFail = `{"output":"bad","metadata":{"exit_code":1}}`
+	call := func(name string) string {
+		return item(`"type":"function_call","name":"` + name + `","arguments":"{}","call_id":"c1"`)
+	}
+	out := func(text string) string {
+		b, _ := json.Marshal(text)
+		return item(`"type":"function_call_output","call_id":"c1","output":` + string(b))
+	}
+	for _, c := range []struct {
+		name string
+		file string
+		want trace.ResultStep
+	}{
+		{"a command", rollout(meta, call("exec_command"), out(failed)), trace.ResultStep{Failed: true, Text: failed, Output: failed}},
+		{"a command refused", rollout(meta, call("shell"), out(refused)), trace.ResultStep{Failed: true, Denied: trace.DeniedByPerson, Text: refused, Output: refused}},
+		{"a command's input", rollout(meta, call("write_stdin"), out(failed)), trace.ResultStep{Failed: true, Text: failed, Output: failed}},
+		{"a patch", rollout(meta, call("apply_patch"), out(wrappedFail)), trace.ResultStep{Failed: true, Text: "bad", Output: "bad"}},
+		{"a file read", rollout(meta, call("read_file"), out(failed)), trace.ResultStep{Output: failed}},
+		{"a file read that opens like a refusal", rollout(meta, call("read_file"), out(refused)), trace.ResultStep{Output: refused}},
+		{"a file read that opens like a patch's answer", rollout(meta, call("read_file"), out(wrappedFail)), trace.ResultStep{Output: wrappedFail}},
+		{"an external tool", rollout(meta, call("mcp__fs__read"), out(failed)), trace.ResultStep{Output: failed}},
+		{"an external tool that opens like a refusal", rollout(meta, call("mcp__fs__read"), out(refused)), trace.ResultStep{Output: refused}},
+		{"a tool the reader does not class", rollout(meta, call("update_plan"), out(failed)), trace.ResultStep{Output: failed}},
+		{"no call seen", rollout(meta, out(failed)), trace.ResultStep{Output: failed}},
+	} {
+		results := only(steps(t, true, c.file), trace.Result)
+		c.want.CallID = "c1"
+		if len(results) != 1 || !reflect.DeepEqual(*results[0].Result, c.want) {
+			t.Errorf("%s: results = %+v\nwant %+v", c.name, results, c.want)
+		}
+	}
+}
+
+// TestCodexTrace_ACallWithNoIDIsNoAnswersOwn (W7C-Diff-1 #7): a call is known
+// to its answer by its id, and one with none, as every web search is, was kept
+// under the empty id. One command with no id then made every answer with none
+// a command's, read for a failure by words that may be a file's. A call with
+// no id is kept under none; a call with one is still its answer's. Break: keep
+// a call's class whatever its id.
+func TestCodexTrace_ACallWithNoIDIsNoAnswersOwn(t *testing.T) {
+	const failed = "Exit code: 1\nWall time: 0 seconds\nOutput:\nbad\n"
+	call := func(id string) string {
+		return item(`"type":"function_call","name":"exec_command","arguments":"{}"` + id)
+	}
+	out := func(id string) string {
+		b, _ := json.Marshal(failed)
+		return item(`"type":"function_call_output"` + id + `,"output":` + string(b))
+	}
+	search := item(`"type":"web_search_call","action":{"type":"search","query":"q"}`)
+	const none, empty, c1 = ``, `,"call_id":""`, `,"call_id":"c1"`
+	for _, c := range []struct {
+		name string
+		file string
+		want trace.ResultStep
+	}{
+		{"neither names an id", rollout(meta, call(none), out(none)), trace.ResultStep{Output: failed}},
+		{"each names an empty one", rollout(meta, call(empty), out(empty)), trace.ResultStep{Output: failed}},
+		{"a command with none, then another tool's answer with none", rollout(meta, call(none), search, out(none)), trace.ResultStep{Output: failed}},
+		{"a command with its id after one with none", rollout(meta, call(none), call(c1), out(c1)), trace.ResultStep{CallID: "c1", Failed: true, Text: failed, Output: failed}},
+		{"a command with its id, and an answer with none", rollout(meta, call(c1), out(none)), trace.ResultStep{Output: failed}},
+	} {
+		results := only(steps(t, true, c.file), trace.Result)
+		if len(results) != 1 || !reflect.DeepEqual(*results[0].Result, c.want) {
+			t.Errorf("%s: results = %+v\nwant %+v", c.name, results, c.want)
+		}
+	}
+}
+
+// TestCodexTrace_TheFirstSessionRecordIsTheFilesOwn: the file's own session
+// record is its first, also when that one names no session; the parent's,
+// which a forked session's file repeats after it, does not take its place.
+// Break: take the first record that names a session.
+func TestCodexTrace_TheFirstSessionRecordIsTheFilesOwn(t *testing.T) {
+	own := `"type":"session_meta","payload":{"cwd":"/own"}`
+	said := only(steps(t, false, rollout(own, strings.Replace(meta, `"s1"`, `"parent"`, 1), userSaid("go"), typed("go"))), trace.Said)
+	if len(said) != 1 || said[0].Session != "" || said[0].Cwd != "/own" {
+		t.Errorf("said = %+v; want the one prompt, of no named session, in /own", said)
+	}
+}
+
+// TestCodexTrace_ALongListOfBlocksIsReadToABound: the blocks of a message and
+// of an answer are read one at a time and no more than trace.MaxList of them;
+// the record counts as one not read whole and the records after it are read. A
+// prompt in several blocks is still the person's when the event that follows
+// repeats their words together. Break: decode the list whole, or join the
+// blocks of a prompt with anything between them.
+func TestCodexTrace_ALongListOfBlocksIsReadToABound(t *testing.T) {
+	many := func(n int) string {
+		return "[" + strings.TrimSuffix(strings.Repeat(`{"type":"output_text","text":"w"},`, n), ",") + "]"
+	}
+	for extra, wantSkipped := range map[int]int{0: 0, 2: 1} {
+		for name, record := range map[string]string{
+			"the agent's message": item(`"type":"message","role":"assistant","content":` + many(trace.MaxList+extra)),
+			"the person's slot":   item(`"type":"message","role":"user","content":` + many(trace.MaxList+extra)),
+		} {
+			var got []trace.Step
+			skipped, err := Read(strings.NewReader(rollout(meta, record, userSaid("after"))), func(s trace.Step) { got = append(got, s) })
+			n := 0
+			for _, s := range got {
+				if s.Text == "w" {
+					n++
+				}
+			}
+			if err != nil || skipped != wantSkipped || n != trace.MaxList || got[len(got)-1].Text != "after" {
+				t.Errorf("%s of %d blocks: %d read, skipped %d, %v; want %d read, skipped %d and the record after it",
+					name, trace.MaxList+extra, n, skipped, err, trace.MaxList, wantSkipped)
+			}
+		}
+		var out string
+		record := item(`"type":"function_call_output","call_id":"c1","output":` + many(trace.MaxList+extra))
+		skipped, err := ReadContent(strings.NewReader(rollout(meta, record)), func(s trace.Step) {
+			if s.Kind == trace.Result {
+				out = s.Result.Output
+			}
+		})
+		if err != nil || skipped != wantSkipped || out != strings.Repeat("w", trace.MaxList) {
+			t.Errorf("an answer of %d blocks: %d bytes, skipped %d, %v; want %d bytes and skipped %d", trace.MaxList+extra, len(out), skipped, err, trace.MaxList, wantSkipped)
+		}
+	}
+	two := item(`"type":"message","role":"user","content":[{"type":"input_text","text":"fix "},{"type":"input_text","text":"the bug"}]`)
+	said := only(steps(t, false, rollout(meta, two, typed("fix the bug"))), trace.Said)
+	if len(said) != 2 || said[0].Origin != trace.OriginPerson || said[1].Origin != trace.OriginPerson {
+		t.Errorf("a typed prompt in two blocks: said = %+v; want both the person's", said)
+	}
+}
+
+// TestCodexTrace_APatchNamesEachFileOnce: a patch that names a file again, in
+// a second section or as the name a file moves to, lists it once, in the order
+// first named, and a patch of many files lists them all. Break: list a name
+// each time it is read.
+func TestCodexTrace_APatchNamesEachFileOnce(t *testing.T) {
+	paths, _ := patched("*** Begin Patch\n*** Update File: a.txt\n@@\n-x\n+y\n*** Update File: b.txt\n*** Move to: a.txt\n@@\n-p\n+q\n" +
+		"*** Update File: a.txt\n@@\n-y\n+z\n*** Delete File: b.txt\n*** Add File:  c.txt \n+one\n*** End Patch\n")
+	if want := []string{"a.txt", "b.txt", "c.txt"}; !reflect.DeepEqual(paths, want) {
+		t.Errorf("paths = %q, want %q", paths, want)
+	}
+	var b strings.Builder
+	const files = 20000
+	for i := range files {
+		fmt.Fprintf(&b, "*** Add File: f%d.txt\n+x\n*** Update File: f%d.txt\n@@\n-x\n+y\n", i, i)
+	}
+	if paths, changes := patched(b.String()); len(paths) != files || len(changes) != 2*files || paths[files-1] != fmt.Sprintf("f%d.txt", files-1) {
+		t.Errorf("a patch of %d files named twice: %d paths, %d changes; want %d and %d", files, len(paths), len(changes), files, 2*files)
 	}
 }
 

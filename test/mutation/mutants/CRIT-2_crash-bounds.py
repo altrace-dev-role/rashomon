@@ -33,7 +33,7 @@ m("CRIT-2 code in strings nests without a cap", T + "lex.go",
 m("CRIT-2 code in markup nests without a cap", T + "quotes.go",
   "\tif !l.enter(l.line) {\n\t\treturn\n\t}\n\tdefer l.unnest()\n", "", DEEP)
 m("CRIT-2 a file cut at the cap is read by halves", T + "read.go",
-  "cmp.Or(sp.read(r), r.refused())", "cmp.Or(sp.read(r), nil)", DEEP)
+  "cmp.Or(sp.read(r), r.refused(), r.overlong())", "cmp.Or(sp.read(r), nil, r.overlong())", DEEP)
 m("CRIT-2 a level left is not given back", T + "read.go",
   "func (n *nesting) unnest() { n.depth-- }\n", "func (n *nesting) unnest() {}\n", "TestCRIT2_DepthIsNotLength")
 m("CRIT-2 a use tree with no colons is sliced past its start", T + "rust.go",

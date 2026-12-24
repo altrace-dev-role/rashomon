@@ -11,8 +11,9 @@ import (
 // buildLessons is the ablation arm (card GRAPH-ABL1): a token match over
 // the knowledge nodes alone against the prompt, every token at weight 1,
 // no traversal of the platform graph and no rank beyond the match score;
-// the matched records, best first, become knowledge lines through the same
-// slot, template and budget as Build. A record's path is the file its own
+// the matched records of the kinds a line names (lineKind), best first,
+// become knowledge lines through the same slot, template and budget as
+// Build. A record's path is the file its own
 // applies_to names, which is part of the record, not a traversal. What
 // this arm cannot do is name code: a file, a table or a symbol reaches the
 // brief only through Build.
@@ -39,7 +40,14 @@ func buildLessons(g *graph.Store, rev graph.Rev, prompt string, opt Options) Bri
 	})
 	rel := opt.rel()
 	for i := range b.Rows {
-		if i >= MaxLines {
+		// A row of a kind no line names (lineKind) is skipped before the cut,
+		// so it holds none of the MaxLines places: the slot would refuse its
+		// line, and a row that renders would have been cut for it.
+		if !lineKind(b.Rows[i].Kind) {
+			b.Decisions = append(b.Decisions, Decision{ID: b.Rows[i].ID, Why: "skipped: " + b.Rows[i].Kind})
+			continue
+		}
+		if len(b.Lines) >= MaxLines {
 			b.Decisions = append(b.Decisions, Decision{ID: b.Rows[i].ID, Why: "cut: budget"})
 			continue
 		}

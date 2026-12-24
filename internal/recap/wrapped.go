@@ -13,7 +13,7 @@ import (
 // The wrapper wording (WRAPPER-RUN1): what a line says of a gate whose last
 // run a wrapper's call carried (a script, a shell, a delegate such as make
 // or npm), or may have carried. A wrapped red's sentence stays with its row
-// in value.go, a wrapped green's with the greens in gateset.go; the unknown
+// in value.go, a wrapped green's with the greens in gateset_greens.go; the unknown
 // row's are here.
 
 // unknownWrapped is the unknown row's sentence for a gate whose last run a

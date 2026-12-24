@@ -6,14 +6,15 @@
 # identity on purpose (TestS1E_ has no number before its underscore), as
 # T88_interrupt-trace.py does, so no shared-test declaration is owed.
 G = "internal/recap/gateset.go"
+GG = "internal/recap/gateset_greens.go"  # the greens' words (LAW10: gateset.go stays under 500)
 T = "TestS1E_T33_AFoldedPassCountKeepsTheStartRepositorysOutcome"
 
 m("S1E-T33 the red row's passes ignore k", G,
   '\treturn "; " + u.passedWhere(v, k, " after the last edit", true) + u.fromOutput()',
   '\treturn "; " + u.passedWhere(v, maxGateNames, " after the last edit", true) + u.fromOutput()', T)
-m("S1E-T33 the fold drops its outcome word", G,
+m("S1E-T33 the fold drops its outcome word", GG,
   '+" more passed"+o.phrase)', '+" more"+o.phrase)', T)
-m("S1E-T33 the start repository's passes are not folded", G,
+m("S1E-T33 the start repository's passes are not folded", GG,
   "\t\t\tif i == 0 && len(o.names) > capAt {", "\t\t\tif i != 0 && len(o.names) > capAt {", T)
 # Dropping the !g.NotRunSinceEdit() term outright is not the break: a green
 # gate holds no LastWrite (stateOf counts only the writes after its last

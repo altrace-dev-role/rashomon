@@ -307,17 +307,23 @@ func (r *reader) typeTS(x extent, i, end int, scope string) int {
 // namespaceTS reads a namespace and what it holds.
 func (r *reader) namespaceTS(x extent, end int, scope string) int {
 	i := x.name + 1
-	name := r.text(i)
+	var q qualified
+	q.seg(".", r.text(i))
 	k := i + 1
 	for r.is(k, ".") && r.isWord(k+1) {
-		name += "." + r.text(k+1)
+		q.seg(".", r.text(k+1))
 		k += 2
 	}
 	if !r.is(k, "{") {
 		return r.endTS(x.name, end)
 	}
+	if q.over { // refused, and what it holds is not read under half a name
+		r.tooLong(i)
+		return r.t[k].pair + 1
+	}
+	name := q.String()
 	r.add("type", scope, name, extent{x.from, i, r.t[k].pair}, params{}, true)
-	r.blockTS(k+1, r.t[k].pair, scope+name+".")
+	r.blockTS(k+1, r.t[k].pair, r.under(scope, name, i))
 	return r.t[k].pair + 1
 }
 
@@ -337,8 +343,9 @@ func (r *reader) classTS(x extent, end int, scope, name string) int {
 	}
 	x.last = r.t[open].pair
 	r.add("class", scope, name, x, params{}, true)
+	in := r.under(scope, name, x.name)
 	for m := open + 1; m < x.last; {
-		m = max(m+1, r.memberTS(m, x.last, scope+name+"."))
+		m = max(m+1, r.memberTS(m, x.last, in))
 	}
 	return x.last + 1
 }

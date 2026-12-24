@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // FileHarnessCounts is H1's hook-written mismatch counter (Technical spec
@@ -100,8 +102,15 @@ func newHarnessCounts() harnessCounts {
 // hook from standing down, and re-establishing a clean one costs nothing a
 // reader needs.
 //
-// A plain os.ReadFile is safe here, including under RecordHarnessMismatch's
-// own lock, because that lock is taken on FileHarnessCountsLock, a sidecar,
+// The read is regfile.ReadCapped's, under maxHarnessCountsBytes, the bound
+// the writer keeps: a named pipe or a device at the name is refused at the
+// open and never waited on (a hook that is standing down would wait with
+// it), and a file over the cap is not read. Both read as a fresh document,
+// which the locked write then puts in the name's place by rename.
+//
+// A read that takes no lock is safe here, including under
+// RecordHarnessMismatch's own lock, because that lock is taken on
+// FileHarnessCountsLock, a sidecar,
 // never on this file itself (see its own doc): on Windows, LockFileEx locks
 // are mandatory and per-handle (lock_windows.go's own doc), so a read of
 // THIS file while THIS file's own lock was held by any handle -- including
@@ -110,7 +119,7 @@ func newHarnessCounts() harnessCounts {
 // and silently discarded every count and the session dedup list on every
 // locked write, on Windows only.
 func readHarnessCounts(path string) harnessCounts {
-	b, err := os.ReadFile(path)
+	b, err := regfile.ReadCapped(path, maxHarnessCountsBytes)
 	if err != nil {
 		return newHarnessCounts()
 	}
@@ -130,9 +139,11 @@ func readHarnessCounts(path string) harnessCounts {
 // report's "harness unknown" line. A file that was never written is zero, a
 // real zero, because nothing has been counted here; a file that exists and
 // cannot be read or parsed is an error and never zero, so a reader cannot
-// print "none" over a counter it could not open.
+// print "none" over a counter it could not open. A named pipe at the name
+// and a file over maxHarnessCountsBytes are such errors (regfile.ReadCapped),
+// refused at the open.
 func HarnessSeenCount(root, key string) (int, error) {
-	b, err := os.ReadFile(filepath.Join(root, FileHarnessCounts))
+	b, err := regfile.ReadCapped(filepath.Join(root, FileHarnessCounts), maxHarnessCountsBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
@@ -346,10 +357,17 @@ func recordHarness(root, key, sessionID string, evidence []string, now time.Time
 	}
 
 	day := now.UTC().Format("2006-01-02")
-	entry, ok := hc.Counts[key]
-	if !ok {
-		entry = &harnessCountEntry{Days: map[string]harnessDayCount{}}
+	// A key the file holds as null decodes to a nil entry, and an entry with
+	// no "days" to a nil map: a damaged or hand-edited file, which a write
+	// through either would panic on, in a hook that is standing down. Both
+	// are counted from nothing, as a key the file does not hold is.
+	entry := hc.Counts[key]
+	if entry == nil {
+		entry = &harnessCountEntry{}
 		hc.Counts[key] = entry
+	}
+	if entry.Days == nil {
+		entry.Days = map[string]harnessDayCount{}
 	}
 	c := entry.Days[day]
 	c.Seen++

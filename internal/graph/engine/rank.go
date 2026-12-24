@@ -190,19 +190,22 @@ func knowledgeOf(g Reader, id graph.ID, rev graph.Rev) []graph.ID {
 }
 
 // via names the first edge from a node one step nearer: "<pred> <id>" for
-// an in-edge, "<pred> -> <id>" for an out-edge; "seed" at distance 0.
+// an in-edge, "<pred> -> <id>" for an out-edge; "seed" at distance 0. A
+// node the traversal did not reach (one past MaxNeighborhood, or past the
+// depth) is at no distance: read without its ok it would be at 0, and a
+// node one step from the seeds would name it as the seed it came from.
 func via(g Reader, id graph.ID, d int, nb Neighborhood) string {
 	if d == 0 {
 		return "seed"
 	}
 	preds := traversed()
 	for _, e := range g.Out(id, nb.Rev, preds...) {
-		if nb.Distance[e.Dst] == d-1 {
+		if at, ok := nb.Distance[e.Dst]; ok && at == d-1 {
 			return string(e.Pred) + " -> " + string(e.Dst)
 		}
 	}
 	for _, e := range g.In(id, nb.Rev, preds...) {
-		if nb.Distance[e.Src] == d-1 {
+		if at, ok := nb.Distance[e.Src]; ok && at == d-1 {
 			return string(e.Src) + " " + string(e.Pred)
 		}
 	}

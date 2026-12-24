@@ -147,9 +147,10 @@ func TestS1E_T33_ARedLineNamesTheChecksTheTurnsEditLeftNotRun(t *testing.T) {
 // added case: one turn edits three repositories and leaves two checks not run
 // in each, history none, and the run file holds the red row and its length in
 // characters, so the 24-line short-screen count reads a number. The clause
-// has no fold and no cap, so its length grows with the repositories times
-// their checks. The clause names every check once, in the words the verified
-// row has for it, with no count standing for several.
+// has no fold, and no cap at this size (its bound is recap's maxBeside, past
+// the six named here; W7-A2b L4), so its length grows with the repositories
+// times their checks. The clause names every check once, in the words the
+// verified row has for it, with no count standing for several.
 //
 // Two builds, since a failed check's repository is named by the failure and
 // not by this clause. "beside": the failure is in the start repository and the

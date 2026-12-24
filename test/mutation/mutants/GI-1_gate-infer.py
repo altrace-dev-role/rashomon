@@ -151,7 +151,7 @@ m("GI-1 recap.json drops the owed note", Q,
 m("GI-1 a turn end that owes nothing keeps the last", Q,
   "\tdefault:\n\t\tdelete(s.Owed, sessionID)\n", "\tdefault:\n", "TestGI1s_")
 m("GI-1 the owed map is left out of the cap", Q,
-  "\tcapSessions(s.Owed, current)\n", "", "TestGI1s_")
+  "\tcapSessions(s.Owed, current, s.Seen)\n", "", "TestGI1s_")
 m("GI-1 Turn reads every prompt as pending", Q,
   "return promptID != \"\" && s.Checked[sessionID] != promptID, s.Owed[sessionID]", "return promptID != \"\", s.Owed[sessionID]", "TestGI1s_")
 m("GI-1 the Stop's command is not declared", C,

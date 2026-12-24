@@ -2,7 +2,6 @@ package codex
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/trace"
@@ -120,9 +119,13 @@ func patchText(raw json.RawMessage) string {
 // file is named by both its names, and its changes are the new one's. A deleted
 // file has no change: the patch does not say what was in it.
 func patched(patch string) (paths []string, changes []trace.Change) {
+	// The names already listed, as a set: a patch can name many thousands of
+	// files, and a search of the list for each would grow as their square.
+	listed := map[string]struct{}{}
 	name := func(p string) string {
 		p = strings.TrimSpace(p)
-		if p != "" && !slices.Contains(paths, p) {
+		if _, dup := listed[p]; p != "" && !dup {
+			listed[p] = struct{}{}
 			paths = append(paths, p)
 		}
 		return p

@@ -62,10 +62,17 @@ func Select(g Reader, rev graph.Rev, cands []Candidate) ([]Line, []Decision) {
 	var order []graph.ID
 	var decisions []Decision
 	member := map[graph.ID]graph.ID{}
+	// applies is, by a record's id, the line of each candidate it is on, read
+	// below once per record: a search of the candidates for each record is
+	// the product of the two, 65,536 candidates (MaxNeighborhood) by as many.
+	applies := map[graph.ID][]graph.ID{}
 	for _, c := range cands {
 		key, ok := lineKey(g, rev, c)
 		if !ok {
 			continue
+		}
+		for _, k := range c.Knowledge {
+			applies[k] = append(applies[k], key)
 		}
 		l := groups[key]
 		if l == nil {
@@ -81,16 +88,15 @@ func Select(g Reader, rev graph.Rev, cands []Candidate) ([]Line, []Decision) {
 		member[c.ID] = key
 	}
 	for _, c := range cands {
-		if !IsKnowledge(c.Kind) {
+		// A record of a kind no line names (lineKind) takes no group, so it
+		// is skipped below and holds none of the MaxLines places; the lines
+		// it applies to still count it.
+		if !lineKind(c.Kind) {
 			continue
 		}
 		l := &Line{Key: c.ID, Members: []graph.ID{c.ID}, Score: c.Score}
 		anchorScore := 0.0
-		for _, m := range cands {
-			key, ok := member[m.ID]
-			if !ok || !slices.Contains(m.Knowledge, c.ID) {
-				continue
-			}
+		for _, key := range applies[c.ID] {
 			l.Score = max(l.Score, groups[key].Score)
 			l.BestLex = max(l.BestLex, groups[key].BestLex)
 			if anchors(key, groups[key].Score, l.Anchor, anchorScore) {
@@ -100,29 +106,37 @@ func Select(g Reader, rev graph.Rev, cands []Candidate) ([]Line, []Decision) {
 		groups[c.ID] = l
 		order = append(order, c.ID)
 		member[c.ID] = c.ID
+		// A record on this one reads this line as it read a code line's,
+		// where it comes after it.
+		for _, k := range c.Knowledge {
+			applies[k] = append(applies[k], c.ID)
+		}
 	}
 	sort.SliceStable(order, func(i, j int) bool {
 		return lineBefore(groups[order[i]], groups[order[j]])
 	})
 	order = dropRepeatedHubs(g, rev, groups, order)
-	index := map[graph.ID]int{}
+	// rank is each group's place in order, from 1, read once per candidate
+	// below: a search of order per cut candidate is the product of the two.
+	rank := make(map[graph.ID]int, len(order))
 	var lines []Line
 	for i, key := range order {
+		rank[key] = i + 1
 		if i < MaxLines {
-			index[key] = i + 1
 			lines = append(lines, *groups[key])
 		}
 	}
+	of := " of " + strconv.Itoa(len(order)) + ")"
 	for _, c := range cands {
 		key, ok := member[c.ID]
 		if !ok {
 			decisions = append(decisions, Decision{ID: c.ID, Why: "skipped: " + c.Kind})
 			continue
 		}
-		if n, kept := index[key]; kept {
+		if n := rank[key]; n <= MaxLines {
 			decisions = append(decisions, Decision{ID: c.ID, Line: n, Why: "selected"})
 		} else {
-			decisions = append(decisions, Decision{ID: c.ID, Why: "cut: budget (" + strings.TrimSpace(fmtRank(groups[key], order)) + ")"})
+			decisions = append(decisions, Decision{ID: c.ID, Why: "cut: budget (group rank " + strconv.Itoa(n) + of})
 		}
 	}
 	return lines, decisions
@@ -169,14 +183,25 @@ func anchors(key graph.ID, score float64, cur graph.ID, curScore float64) bool {
 // line is the only one that says who else provides or uses it.
 func dropRepeatedHubs(g Reader, rev graph.Rev, groups map[graph.ID]*Line, order []graph.ID) []graph.ID {
 	out := slices.Clone(order)
+	// at is each line's place in out, made when a table line first asks and
+	// again after a line is promoted, MaxLines times at most: a search of out
+	// for each writer or reader of a table every job reads is the product of
+	// the two.
+	var at map[graph.ID]int
 	for i := 0; i < len(out) && i < MaxLines; i++ {
 		key := out[i]
 		if !strings.HasPrefix(string(key), "tbl:") {
 			continue
 		}
+		if at == nil {
+			at = make(map[graph.ID]int, len(out))
+			for p, k := range slices.Backward(out) {
+				at[k] = p // the first place of a key, as a search finds it
+			}
+		}
 		pos := -1
 		for _, e := range g.In(key, rev, graph.Writes, graph.Reads) {
-			if p := position(g, rev, e.Src, out); p >= MaxLines && (pos < 0 || p < pos) {
+			if p := slices.Index(out, lineOf(g, rev, e.Src)); p >= MaxLines && (pos < 0 || p < pos) {
 				pos = p
 			}
 		}
@@ -186,23 +211,24 @@ func dropRepeatedHubs(g Reader, rev graph.Rev, groups map[graph.ID]*Line, order 
 		promoted := out[pos]
 		out = slices.Delete(out, pos, pos+1)
 		out[i] = promoted
-		out = append(out, key)
+		out, at = append(out, key), nil
 	}
 	return out
 }
 
-// position is the index of id's line in order, or -1.
-func position(g Reader, rev graph.Rev, id graph.ID, order []graph.ID) int {
-	key, ok := lineKey(g, rev, Candidate{ID: id, Kind: "sym"})
-	if !ok {
-		key = id
+// lineOf is the key of the line id, a writer or a reader of a table, is on:
+// its declaring file's, or its own where no file declares it.
+func lineOf(g Reader, rev graph.Rev, id graph.ID) graph.ID {
+	if key, ok := lineKey(g, rev, Candidate{ID: id, Kind: "sym"}); ok {
+		return key
 	}
-	return slices.Index(order, key)
+	return id
 }
 
-// lineKey is the line a candidate belongs to: a symbol's declaring file,
-// a file or table itself, a contract itself where the brief has a line for
-// its kind (contractLine).
+// lineKey is the line a candidate belongs to: a symbol's declaring file
+// (declaring: a symbol only its unit declares has no file line to join, so
+// it takes none), a file or table itself, a contract itself where the brief
+// has a line for its kind (contractLine).
 func lineKey(g Reader, rev graph.Rev, c Candidate) (graph.ID, bool) {
 	switch c.Kind {
 	case "file", "table":
@@ -210,18 +236,8 @@ func lineKey(g Reader, rev graph.Rev, c Candidate) (graph.ID, bool) {
 	case "contract":
 		return c.ID, contractLine(c.ID)
 	case "sym":
-		for _, e := range g.In(c.ID, rev, graph.Declares) {
-			return e.Src, true
-		}
+		file := declaring(g, rev, c.ID)
+		return file, file != ""
 	}
 	return "", false
-}
-
-func fmtRank(l *Line, order []graph.ID) string {
-	for i, k := range order {
-		if k == l.Key {
-			return "group rank " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(order))
-		}
-	}
-	return ""
 }

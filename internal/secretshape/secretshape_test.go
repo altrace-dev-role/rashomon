@@ -576,7 +576,9 @@ func TestRedactSpansAndCounts(t *testing.T) {
 // automaton, and they must never skip a match.
 func TestDenyRulesSplitAsWritten(t *testing.T) {
 	rules := denyRules()
-	if len(rules) != 20 || len(rules) != len(denyTriggers) {
+	// 22 since W7-Audit-3: the prefixes with no family of their own (L5) and
+	// the Authorization rule (M5) joined the twenty.
+	if len(rules) != 22 || len(rules) != len(denyTriggers) {
 		t.Fatalf("denyRE split into %d rules; denyTriggers has %d", len(rules), len(denyTriggers))
 	}
 	examples := []string{
@@ -596,11 +598,19 @@ func TestDenyRulesSplitAsWritten(t *testing.T) {
 		"dop_v1_" + strings.Repeat("ab12", 4),
 		"hf_" + "abcdefghijklmnopqrstuvwxyzABCDEFGH",
 		"key-" + "0123456789abcdef0123456789abcdef",
+		"whsec_" + "abcdefghijklmnopqrstuvwx",
 		"-----BEGIN PRIVATE" + " KEY-----",
 		"user:token@host",
 		"Bearer:abcdefghijklmnopqrstuvwxyz012345",
+		"Authorization: Basic dXNlcjpwYXNz",
 		"PGPASSWORD=hunter2",
 	}
+	if len(examples) != len(rules) {
+		t.Fatalf("%d examples for %d rules", len(examples), len(rules))
+	}
+	// The Authorization rule's span is its group, the scheme and the
+	// credentials: the header's name before it is kept, as a bearer token's is.
+	keeps := map[string]string{"Authorization: Basic dXNlcjpwYXNz": "Authorization: "}
 	for i, ex := range examples {
 		r := rules[i]
 		if !r.re.get().MatchString(ex) {
@@ -609,7 +619,7 @@ func TestDenyRulesSplitAsWritten(t *testing.T) {
 		if !r.triggered(ex, strings.ToLower(ex)) {
 			t.Errorf("rule %d: example %q holds none of its triggers %v %v", i, ex, r.any, r.folded)
 		}
-		if out, n := Redact("x " + ex + " y"); out != "x "+Redacted+" y" || n != 1 {
+		if out, n := Redact("x " + ex + " y"); out != "x "+keeps[ex]+Redacted+" y" || n != 1 {
 			t.Errorf("rule %d: Redact(%q) = (%q, %d), want the example redacted", i, ex, out, n)
 		}
 	}

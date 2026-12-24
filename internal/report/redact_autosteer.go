@@ -8,7 +8,8 @@ import "strings"
 // gate slot, and a check's gate key and reason. A gate id's charset admits a
 // hostname (deploy.corp.example), so under --redact none survives; the
 // sentence and that line are digested whole, since each is prose built from
-// those names. Row, kind, state,
+// those names. A delivered note's declared lesson ids are an owner's words too
+// (redactNotes). Row, kind, state,
 // pattern ids, titles and every seq stay. The unredacted report keeps the owner's own word. The
 // gates and the stop are rebuilt, for the reason redactLinks gives.
 func redactAutosteer(a *Autosteer, key []byte) *Autosteer {
@@ -25,6 +26,7 @@ func redactAutosteer(a *Autosteer, key []byte) *Autosteer {
 		g.GitIgnoredChanges = redactWord(g.GitIgnoredChanges, key)
 		out.Gates = append(out.Gates, g)
 	}
+	out.Delivered = redactNotes(a.Delivered, key)
 	// A finding's gate is the steer line's gate slot: the program word, or a
 	// spec gate's bare id. Digested whole, since the slot cannot say which.
 	out.Findings = make([]AutosteerFinding, 0, len(a.Findings))
@@ -66,6 +68,31 @@ func redactAutosteer(a *Autosteer, key []byte) *Autosteer {
 		out.Repos = &rs
 	}
 	return &out
+}
+
+// redactNotes is notes with each declared lesson's id digested. The id is the
+// one a person gave a row of the repository's .rashomon folder, whose charset
+// admits a hostname as a gate id's does, and the Lessons row prints it
+// (ovDeclared). One id digests to one word, so the row counts the distinct
+// lessons as it did. A learned lesson's id is counted and never printed, and
+// stays. The notes and each one's ids are rebuilt, for the reason redactLinks
+// gives; a nil list stays nil, which the JSON form tells from an empty one.
+func redactNotes(notes []AutosteerNote, key []byte) []AutosteerNote {
+	if notes == nil {
+		return nil
+	}
+	out := make([]AutosteerNote, 0, len(notes))
+	for _, n := range notes {
+		if len(n.Declared) > 0 {
+			ids := make([]string, 0, len(n.Declared))
+			for _, id := range n.Declared {
+				ids = append(ids, redactWord(id, key))
+			}
+			n.Declared = ids
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // redactGateKey digests the owner's word in a gate key. "spec:<id>" keeps its

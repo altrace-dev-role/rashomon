@@ -236,19 +236,29 @@ func pluginDeclaration(root, event string) (declared, whole bool, err error) {
 
 // runsOurCommand reports whether one plugin matcher group carries an
 // exec-form command hook with our argument vector whose command resolves to a
-// regular file under root.
+// regular file in root's own bin directory.
+//
+// The command is cleaned before it is believed, and its directory is then
+// <root>/bin itself (W7-Audit M10). Asking only that the text open with the
+// root let "${CLAUDE_PLUGIN_ROOT}/../elsewhere/x" through: it opens with the
+// root and names a file outside it, so a hooks.json could point an event of
+// ours at any program on the machine and still read as this plugin's own
+// recorder. pluginBinDir is where a plugin's exec-form commands live, so a
+// file elsewhere under the root -- hooks/hooks.json is a regular file too --
+// is no evidence either.
 func runsOurCommand(raw json.RawMessage, root string, want []string) bool {
 	var group pluginGroup
 	if err := json.Unmarshal(raw, &group); err != nil {
 		return false
 	}
+	bin := filepath.Join(root, pluginBinDir)
 	for _, h := range group.Hooks {
 		if h.Type != "command" || !equalStrings(h.Args, want) {
 			continue
 		}
-		resolved := strings.ReplaceAll(h.Command, pluginRootVar, root)
-		if !strings.HasPrefix(resolved, root+string(filepath.Separator)) {
-			// Declares an event of ours but points outside its own tree --
+		resolved := filepath.Clean(strings.ReplaceAll(h.Command, pluginRootVar, root))
+		if filepath.Dir(resolved) != bin {
+			// Declares an event of ours but points outside its own bin --
 			// not evidence of anything this plugin shipped.
 			continue
 		}

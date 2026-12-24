@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // FileSessionContent is the marker under the store root that says session
@@ -23,9 +25,11 @@ import (
 const FileSessionContent = "session_content"
 
 // SessionContentMarker reports whether the marker holds "1". Absent,
-// unreadable or any other content is false: nothing is written.
+// unreadable or any other content is false: nothing is written. A named pipe
+// or a device at its name, and a file over maxMarkerBytes, are unreadable
+// (regfile.ReadCapped), refused at the open and never waited on.
 func SessionContentMarker(root string) bool {
-	b, err := os.ReadFile(filepath.Join(root, FileSessionContent))
+	b, err := regfile.ReadCapped(filepath.Join(root, FileSessionContent), maxMarkerBytes)
 	return err == nil && strings.TrimSpace(string(b)) == "1"
 }
 

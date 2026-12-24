@@ -122,8 +122,10 @@ func (l GraphLine) Unit() (UnitFact, bool) {
 	return *l.unit, true
 }
 
-// knowledgeKind is whether k is a kind a knowledge line names.
-func knowledgeKind(k string) bool {
+// IsKnowledgeKind is whether k is a kind a knowledge line names: a lesson, a
+// decision or a requirement. A line of any other kind is refused at bind,
+// so who builds lines asks here first and keeps no list of its own.
+func IsKnowledgeKind(k string) bool {
 	return k == KnowledgeLesson || k == KnowledgeDecision || k == KnowledgeRequirement
 }
 

@@ -2,6 +2,7 @@ package recap
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -113,6 +114,22 @@ type state struct {
 	// from one that passed before (ContinuedAt). Set and dropped with the
 	// mark. A seq and no content.
 	ContinuedAt map[string]int64 `json:"continued_at,omitempty"`
+	// Seen maps a session id to when a Stop last claimed for it (ClaimStop's
+	// now, unix ms): the cap drops the session seen longest ago first
+	// (capSessions), so a session still at work is not dropped for how its id
+	// sorts. A time and no content. Absent in a file written before it, where
+	// every session reads as never seen and the cap drops in the order of
+	// their ids, as it did then. Only a read that writes back takes it
+	// (readState); a prompt's read passes over it (peekState).
+	Seen map[string]int64 `json:"seen_at_unix_ms,omitempty"`
+}
+
+// unstamped is state for a read that writes nothing back: its Seen takes the
+// file's in the place of state's and keeps none of it, so the read of every
+// prompt (Turn) allocates no map for a field only the cap reads.
+type unstamped struct {
+	state
+	Seen struct{} `json:"seen_at_unix_ms"`
 }
 
 // DoneMarks are a session's done-flag digests (verify.DoneEvidence): the
@@ -154,13 +171,53 @@ func storeExists(root string) bool {
 // caller takes as a fresh state (STORE-READ-REGULAR1).
 const maxStateBytes = 1 << 20
 
+// readState is recap.json for a caller that writes it back: every field,
+// Seen with them, so a write keeps what the cap reads.
 func readState(path string) (state, error) {
+	var s state
+	if err := decodeState(path, &s); err != nil {
+		return state{}, err
+	}
+	return s.mapped(), nil
+}
+
+// peekState is readState for a read that writes nothing back (Turn,
+// StopShown): the file's Seen is passed over (unstamped). Its state's Seen is
+// nil whatever the file holds, so it is never the state to write.
+func peekState(path string) (state, error) {
+	var u unstamped
+	if err := decodeState(path, &u); err != nil {
+		return state{}, err
+	}
+	return u.state.mapped(), nil
+}
+
+// mapped is s with the three maps every claim writes into made where the
+// file held none.
+func (s state) mapped() state {
+	if s.Spoken == nil {
+		s.Spoken = map[string]string{}
+	}
+	// A file written before Checked existed has none; nil would panic on the
+	// first write into it.
+	if s.Checked == nil {
+		s.Checked = map[string]string{}
+	}
+	if s.Shown == nil {
+		s.Shown = map[string]string{}
+	}
+	return s
+}
+
+// decodeState decodes recap.json into into, a pointer to a state or to an
+// unstamped, and leaves it as it is where there is no file.
+func decodeState(path string, into any) error {
 	f, err := regfile.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return newState(), nil
+		return nil
 	}
 	if err != nil {
-		return state{}, err
+		return err
 	}
 	defer f.Close() //nolint:errcheck // read-only
 	// One buffer sized from the file, as os.ReadFile sizes one, with
@@ -177,24 +234,9 @@ func readState(path string) (state, error) {
 		err = fmt.Errorf("%s: over %d bytes", StateFileName, maxStateBytes)
 	}
 	if err != nil {
-		return state{}, err
+		return err
 	}
-	var s state
-	if err := json.Unmarshal(b, &s); err != nil {
-		return state{}, err
-	}
-	if s.Spoken == nil {
-		s.Spoken = map[string]string{}
-	}
-	// A file written before Checked existed has none; nil would panic on the
-	// first write into it.
-	if s.Checked == nil {
-		s.Checked = map[string]string{}
-	}
-	if s.Shown == nil {
-		s.Shown = map[string]string{}
-	}
-	return s, nil
+	return json.Unmarshal(b, into)
 }
 
 // writeState replaces the file atomically, the shape internal/settings/
@@ -217,11 +259,13 @@ func readState(path string) (state, error) {
 // drops it (capSessions).
 func writeState(path string, s state, current string) error {
 	for _, m := range []map[string]string{s.Spoken, s.Checked, s.Shown, s.Unverified, s.Noted, s.Continued} {
-		capSessions(m, current)
+		capSessions(m, current, s.Seen)
 	}
-	capSessions(s.ContinuedAt, current)
-	capSessions(s.Owed, current)
-	capSessions(s.DoneEvidence, current)
+	capSessions(s.ContinuedAt, current, s.Seen)
+	capSessions(s.Owed, current, s.Seen)
+	capSessions(s.DoneEvidence, current, s.Seen)
+	// Last: every cap above reads it, so each drops the same sessions.
+	capSessions(s.Seen, current, s.Seen)
 	removeStaleTemps(filepath.Dir(path))
 	b, err := json.Marshal(s)
 	if err != nil {
@@ -276,16 +320,19 @@ func removeStaleTemps(dir string) {
 	}
 }
 
-// capSessions drops sessions from m until it holds maxTrackedSessions, in
-// the order of their ids: which ones go carries no meaning worth a real LRU,
-// and a fixed order makes the cap the same on every run. It never drops
-// current. That is the claim just made, and dropping it let a replayed Stop
-// for the same turn find no claim and print its line twice (lld-7).
-func capSessions[V any](m map[string]V, current string) {
+// capSessions drops sessions from m until it holds maxTrackedSessions, the
+// one seen longest ago first (oldestFirst): in the order of their ids the cap
+// dropped a session still at work whenever its id sorted before 64 others,
+// and its next Stop then found no claim and printed its line again. The
+// order is fixed by seen and the ids, so the cap is the same on every run
+// and in every map of one write. It never drops current. That is the claim
+// just made, and dropping it let a replayed Stop for the same turn find no
+// claim and print its line twice (lld-7).
+func capSessions[V any](m map[string]V, current string, seen map[string]int64) {
 	if len(m) <= maxTrackedSessions {
 		return
 	}
-	for _, id := range slices.Sorted(maps.Keys(m)) {
+	for _, id := range oldestFirst(m, seen) {
 		if len(m) <= maxTrackedSessions {
 			return
 		}
@@ -293,6 +340,16 @@ func capSessions[V any](m map[string]V, current string) {
 			delete(m, id)
 		}
 	}
+}
+
+// oldestFirst is m's sessions in the order the cap drops them: by when each
+// was last seen (state.Seen), then by id. A session that seen holds no time
+// for reads as never seen and goes before every one it does, so a file
+// written before Seen is capped in the order of its ids, as it was.
+func oldestFirst[V any](m map[string]V, seen map[string]int64) []string {
+	return slices.SortedFunc(maps.Keys(m), func(a, b string) int {
+		return cmp.Or(cmp.Compare(max(seen[a], 0), max(seen[b], 0)), cmp.Compare(a, b))
+	})
 }
 
 // Claim is recap's one piece of persistent bookkeeping.
@@ -373,6 +430,7 @@ func ClaimStop(root, sessionID, promptID string, now time.Time, wantSpeak bool, 
 	s.markContinued(sessionID, promptID, done)
 	s.LastEvaluatedAtUnixMS = now.UnixMilli()
 	s.Healthy = true
+	s.see(sessionID, now)
 	if speak && sessionID != "" && promptID != "" {
 		s.Spoken[sessionID] = promptID
 	}
@@ -427,6 +485,18 @@ func ClaimStop(root, sessionID, promptID string, now time.Time, wantSpeak bool, 
 func ClaimContinue(root, sessionID, promptID string, now time.Time, at int64, owed Owed, declared bool) error {
 	_, err := ClaimStop(root, sessionID, promptID, now, true, "", owed, DoneMarks{Continued: true, At: at}, declared)
 	return err
+}
+
+// see stamps sessionID as seen at now, the time the cap orders it by (Seen);
+// a claim that names no session stamps none.
+func (s *state) see(sessionID string, now time.Time) {
+	if sessionID == "" {
+		return
+	}
+	if s.Seen == nil {
+		s.Seen = map[string]int64{}
+	}
+	s.Seen[sessionID] = now.UnixMilli()
 }
 
 // markContinued sets the session's continued turn to promptID where this Stop
@@ -517,10 +587,13 @@ func RecordFailure(root string, now time.Time) error {
 // was, and whether it completed cleanly. Silence on Stop is a notification
 // policy and never a claim that the turn was clean -- see the package doc --
 // so this is the fact silence itself cannot carry, read the same read-only
-// way RecordingState reads pause's marker: a plain stat and ReadFile,
-// nothing that opens or creates anything.
+// way RecordingState reads pause's marker: one read of the file, nothing
+// that creates anything.
 func Status(root string) (evaluated bool, lastAt time.Time, healthy bool, err error) {
-	b, err := os.ReadFile(statePath(root))
+	// Capped and regular-only, as readState's read is: a named pipe at the
+	// path returns at once with an error and cannot hold `rashomon status`,
+	// and a file over the cap is an error, never read whole.
+	b, err := regfile.ReadCapped(statePath(root), maxStateBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, time.Time{}, false, nil
 	}
@@ -551,7 +624,7 @@ func Turn(root, sessionID, promptID string) (pending bool, owed Owed, flagged bo
 	if sessionID == "" || !storeExists(root) {
 		return false, Owed{}, false
 	}
-	s, err := readState(statePath(root))
+	s, err := peekState(statePath(root))
 	if err != nil {
 		return false, Owed{}, false
 	}
@@ -574,7 +647,7 @@ func StopShown(root, sessionID string) (impact, done string) {
 	if sessionID == "" || !storeExists(root) {
 		return "", ""
 	}
-	s, err := readState(statePath(root))
+	s, err := peekState(statePath(root))
 	if err != nil {
 		return "", ""
 	}

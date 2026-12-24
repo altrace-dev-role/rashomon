@@ -61,11 +61,12 @@ m("VER-40 the steer step reads trust past a store write", S, "TrustRoot(run, roo
 m("VER-40 the Stop reads trust past a store write", R, "hook.TrustRoot(run, st.Root(), seq)", "hook.NoRun(st.Root())", "TestST1m_TheStop")
 m("VER-40 StoreWritten reads past its point", I,
   "\t\tif d.Seq > at {\n\t\t\tcontinue\n\t\t}\n\t\tif storeWrites(d, storeRoot, nil) {\n", "\t\tif storeWrites(d, storeRoot, nil) {\n", "TestST1s_|TestST1v_")
-m("VER-40 StoreWritten reads no file tool", I, "\t\tif file != nil && underStore(slashed(*file), storeRoot) {\n",
-  "\t\tif file != nil && underStore(slashed(*file), storeRoot) && false {\n", "TestST1s_")
-m("VER-40 StoreWritten reads no shell write", I, "\t\tfor _, p := range shell {\n\t\t\tif underStore(slashed(p), storeRoot) {\n",
-  "\t\tfor _, p := range shell[:0] {\n\t\t\tif underStore(slashed(p), storeRoot) {\n", "TestST1s_|TestST1m_AWrite")
-m("VER-40 the store root's own path is not under it", PC, "\treturn in || p == r\n", "\treturn in\n", "TestST1s_|TestST1r_")
+m("VER-40 StoreWritten reads no file tool", I, "\t\tif file != nil && underStore(slashed(*file), d.CWD, storeRoot) {\n",
+  "\t\tif file != nil && underStore(slashed(*file), d.CWD, storeRoot) && false {\n", "TestST1s_")
+m("VER-40 StoreWritten reads no shell write", I, "\t\tfor _, p := range shell {\n\t\t\tif underStore(slashed(p), d.CWD, storeRoot) {\n",
+  "\t\tfor _, p := range shell[:0] {\n\t\t\tif underStore(slashed(p), d.CWD, storeRoot) {\n", "TestST1s_|TestST1m_AWrite")
+m("VER-40 the store root's own path is not under it", PC, "\treturn foldUnder(p, r) || strings.EqualFold(p, r)\n",
+  "\treturn foldUnder(p, r)\n", "TestST1s_|TestST1r_")
 m("VER-40 a store path is matched uncleaned", PC, "\tp, r := path.Clean(p), path.Clean(slashed(root))\n",
   "\tp, r := p, path.Clean(slashed(root))\n", "TestST1s_")
 
@@ -90,8 +91,8 @@ m("VER-40 an escaped store root is not scanned", S,
 m("VER-40 the escaped form is built for every input", S,
   "\treturn bytes.Contains(input, []byte(`\\/`)) && bytes.Contains(input, []byte(strings.ReplaceAll(",
   "\treturn bytes.Contains(input, []byte(strings.ReplaceAll(", "TestST1t_")
-m("VER-40 an empty root names every input", S, "\tif root == \"\" || !bytes.Contains(input, []byte(filepath.Base(root))) {\n",
-  "\tif !bytes.Contains(input, []byte(filepath.Base(root))) {\n", "TestST1t_")
+m("VER-40 an empty root names every input", S, "\tif root == \"\" {\n\t\treturn false\n\t}\n",
+  "\tif false && root == \"\" {\n\t\treturn false\n\t}\n", "TestST1t_")
 
 # The raise: the store root's row, with the path relative to the root.
 m("VER-40 the raise does not mark the store root", V, "\t\t\tfact.StoreRoot, fact.StoreNamed = true, e.Path == \"\"\n",

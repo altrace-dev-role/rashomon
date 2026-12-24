@@ -176,22 +176,35 @@ func TestRead_EveryTextBlockAndNoBareEntry(t *testing.T) {
 	}
 }
 
+// rejected is the text Claude Code answers with when the person says no at
+// the prompt.
+const rejected = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+
+// called is the record of the agent calling tool with the id c.
+func called(tool string) string {
+	return `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c","name":"` + tool + `","input":{}}]}}` + "\n"
+}
+
+// answered is the record of a failed result to the call c, with Claude Code's
+// denial kind when kind is not "".
+func answered(content, kind string) string {
+	k := ""
+	if kind != "" {
+		k = `,"toolDenialKind":"` + kind + `"`
+	}
+	return `{"type":"user"` + k + `,"message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":true,"content":` + quote(content) + `}]}}` + "\n"
+}
+
 // TestResult_Denials: the denial kind decides when Claude Code writes it;
-// without it the text does; a kind this adapter does not know is
-// unrecognised; a tool error's opening names its kind; a command's own exit
-// is no tool error.
+// without it the text of a command's answer does; a kind this adapter does
+// not know is unrecognised; a tool error's opening names its kind; a command's
+// own exit is no tool error.
 func TestResult_Denials(t *testing.T) {
-	const rejected = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
 	rec := func(isError bool, content, kind string) string {
-		k := ""
-		if kind != "" {
-			k = `,"toolDenialKind":"` + kind + `"`
-		}
-		e := "false"
 		if isError {
-			e = "true"
+			return called("Bash") + answered(content, kind)
 		}
-		return `{"type":"user"` + k + `,"message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":` + e + `,"content":` + quote(content) + `}]}}` + "\n"
+		return called("Bash") + `{"type":"user","toolDenialKind":"` + kind + `","message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":false,"content":` + quote(content) + `}]}}` + "\n"
 	}
 	for _, c := range []struct {
 		name   string
@@ -214,6 +227,127 @@ func TestResult_Denials(t *testing.T) {
 		if r == nil || r.Failed != c.failed || r.Denied != c.denied || r.Error != c.err {
 			t.Errorf("%s: result %+v, want failed %v denied %v error %v", c.name, r, c.failed, c.denied, c.err)
 		}
+	}
+}
+
+// TestResult_TextNamesARefusalOnlyOfACommandOrAnEdit: where Claude Code
+// writes no denial kind, the words of a refusal are believed of a call the
+// reader saw and classed as a command or a change to a file. The same words
+// in the failure of an external tool, a read, a plan, or a call the reader
+// never saw are that failure's own and name no refusal: an external server
+// writes its errors itself. The record's own denial kind still decides for
+// every tool. A tool error is read by its opening for a read as for an edit,
+// and never for an external tool. Break: read every failed result's text for
+// a refusal, as before the call's class was kept.
+func TestResult_TextNamesARefusalOnlyOfACommandOrAnEdit(t *testing.T) {
+	const ruled = "Permission to use Bash with command rm has been denied."
+	const missing = "<tool_use_error>File does not exist.</tool_use_error>"
+	for _, c := range []struct {
+		name, records string
+		denied        trace.Denial
+		err           trace.ToolError
+	}{
+		{"a command, by text", called("Bash") + answered(rejected, ""), trace.DeniedByPerson, trace.ErrorNone},
+		{"a command's control, by text", called("KillShell") + answered(rejected, ""), trace.DeniedByPerson, trace.ErrorNone},
+		{"an edit, by text", called("Edit") + answered(rejected, ""), trace.DeniedByPerson, trace.ErrorNone},
+		{"a write, by a rule's text", called("Write") + answered(ruled, ""), trace.DeniedOther, trace.ErrorNone},
+		{"an external tool, by text", called("mcp__srv__deploy") + answered(rejected, ""), trace.DeniedNone, trace.ErrorNone},
+		{"an external tool, by a rule's text", called("mcp__srv__deploy") + answered(ruled, ""), trace.DeniedNone, trace.ErrorNone},
+		{"a read, by text", called("Read") + answered(rejected, ""), trace.DeniedNone, trace.ErrorNone},
+		{"a plan, by text", called("ExitPlanMode") + answered(rejected, ""), trace.DeniedNone, trace.ErrorNone},
+		{"an unknown tool, by text", called("Frobnicate") + answered(rejected, ""), trace.DeniedNone, trace.ErrorNone},
+		{"no call seen, by text", answered(rejected, ""), trace.DeniedNone, trace.ErrorNone},
+		{"another call seen, by text", strings.Replace(called("Bash"), `"id":"c"`, `"id":"other"`, 1) + answered(rejected, ""), trace.DeniedNone, trace.ErrorNone},
+		{"an external tool, by kind", called("mcp__srv__deploy") + answered("anything", "user-rejected"), trace.DeniedByPerson, trace.ErrorNone},
+		{"a read, by kind", called("Read") + answered("anything", "permission-rule"), trace.DeniedByRule, trace.ErrorNone},
+		{"no call seen, by kind", answered("anything", "user-rejected"), trace.DeniedByPerson, trace.ErrorNone},
+		{"a read's tool error", called("Read") + answered(missing, ""), trace.DeniedNone, trace.ErrorNoSuchFile},
+		{"an edit's tool error", called("Edit") + answered(missing, ""), trace.DeniedNone, trace.ErrorNoSuchFile},
+		{"an unseen call's tool error", answered(missing, ""), trace.DeniedNone, trace.ErrorNoSuchFile},
+		{"an external tool's own error", called("mcp__srv__deploy") + answered(missing, ""), trace.DeniedNone, trace.ErrorNone},
+	} {
+		got := steps(t, c.records)
+		r := got[len(got)-1].Result
+		if r == nil || !r.Failed || r.Denied != c.denied || r.Error != c.err {
+			t.Errorf("%s: result %+v, want a failure, denied %v, error %v", c.name, r, c.denied, c.err)
+		}
+		// The text is kept for a failure whoever it is read for: only what
+		// it is taken to say depends on the tool.
+		if byText := strings.HasSuffix(c.name, "by text"); r != nil && byText && r.Text != rejected {
+			t.Errorf("%s: the failure's text is %q, want it kept", c.name, r.Text)
+		}
+	}
+}
+
+// TestResult_ACallWithNoIDIsNoAnswersOwn (W7C-Diff-1 #7): a call is known to
+// its answer by its id. One with none was kept under the empty id, and then
+// every answer with none was that call's: the words of a refusal in any of
+// them were believed as a command's. A call with no id is kept under none; a
+// call with one is still its answer's. Break: keep a call's class whatever
+// its id.
+func TestResult_ACallWithNoIDIsNoAnswersOwn(t *testing.T) {
+	none := strings.NewReplacer(`"id":"c",`, "", `"tool_use_id":"c",`, "").Replace
+	empty := strings.NewReplacer(`"id":"c"`, `"id":""`, `"tool_use_id":"c"`, `"tool_use_id":""`).Replace
+	if s := none(called("Bash") + answered(rejected, "")); strings.Contains(s, `"c"`) || strings.Contains(empty(s), `"c"`) {
+		t.Fatalf("premise: the records still name an id:\n%s", s)
+	}
+	for _, c := range []struct {
+		name, records string
+		denied        trace.Denial
+	}{
+		{"neither names an id", none(called("Bash") + answered(rejected, "")), trace.DeniedNone},
+		{"each names an empty one", empty(called("Bash") + answered(rejected, "")), trace.DeniedNone},
+		{"a command with none, then an answer with none", none(called("Bash")) + called("Read") + none(answered(rejected, "")), trace.DeniedNone},
+		{"a command with its id after one with none", none(called("Bash")) + called("Bash") + answered(rejected, ""), trace.DeniedByPerson},
+		{"a command with its id, and an answer with none", called("Bash") + none(answered(rejected, "")), trace.DeniedNone},
+		{"the record's own kind still decides", none(called("Bash") + answered("anything", "user-rejected")), trace.DeniedByPerson},
+	} {
+		got := steps(t, c.records)
+		r := got[len(got)-1].Result
+		if r == nil || !r.Failed || r.Denied != c.denied {
+			t.Errorf("%s: result %+v, want a failure, denied %v", c.name, r, c.denied)
+		}
+	}
+}
+
+// TestRead_ALongListOfBlocksIsReadToABound: a record's blocks are read one at
+// a time and no more than trace.MaxList of them, in each place a record holds
+// a list: the agent's message, the person's slot and a queued prompt. The
+// record counts as one not read whole, and the records after it are read. A
+// block that does not read as one is passed over and costs no other. Break:
+// decode the list whole, or leave the count at the lines too long to read.
+func TestRead_ALongListOfBlocksIsReadToABound(t *testing.T) {
+	many := func(n int) string {
+		return "[" + strings.TrimSuffix(strings.Repeat(`{"type":"text","text":"w"},`, n), ",") + "]"
+	}
+	after := `{"type":"user","message":{"content":"after"}}` + "\n"
+	for _, c := range []struct {
+		name, record string
+		kind         trace.Kind
+	}{
+		{"the agent's message", `{"type":"assistant","message":{"content":%s}}`, trace.Text},
+		{"the person's slot", `{"type":"user","message":{"content":%s}}`, trace.Said},
+		{"a queued prompt", `{"type":"attachment","attachment":{"type":"queued_command","prompt":%s}}`, trace.Said},
+	} {
+		for extra, wantSkipped := range map[int]int{0: 0, 3: 1} {
+			var got []trace.Step
+			file := strings.Replace(c.record, "%s", many(trace.MaxList+extra), 1) + "\n" + after
+			skipped, err := Read(strings.NewReader(file), func(s trace.Step) { got = append(got, s) })
+			n := 0
+			for _, s := range got {
+				if s.Kind == c.kind && s.Text == "w" {
+					n++
+				}
+			}
+			if err != nil || skipped != wantSkipped || n != trace.MaxList || got[len(got)-1].Text != "after" {
+				t.Errorf("%s of %d blocks: %d read, skipped %d, %v, last %q; want %d read, skipped %d and the record after it",
+					c.name, trace.MaxList+extra, n, skipped, err, got[len(got)-1].Text, trace.MaxList, wantSkipped)
+			}
+		}
+	}
+	got := steps(t, `{"type":"assistant","message":{"content":[{"type":"text","text":"one"},{"type":"text","text":7},"odd",{"type":"text","text":"two"}]}}`+"\n")
+	if g := kinds(got); !equalKinds(g, []trace.Kind{trace.Entry, trace.Message, trace.Text, trace.Text}) || got[2].Text != "one" || got[3].Text != "two" {
+		t.Errorf("a list with blocks that do not read: steps %+v; want the two that do", got)
 	}
 }
 

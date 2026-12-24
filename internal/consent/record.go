@@ -39,6 +39,7 @@ import (
 	"slices"
 
 	"github.com/altrace-dev-role/rashomon/internal/disclose"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -157,9 +158,11 @@ func NewInvocationID() (string, error) {
 // Read returns every record in root's consent.json that parses, in file
 // order. A missing file is no records and no error. A line that does not
 // parse -- a torn last append, a hand edit -- is skipped and the lines around
-// it are read.
+// it are read. The open is regfile.Open's: a named pipe or a device at
+// consent.json's name is refused (regfile.ErrNotRegular), which is an
+// unreadable file and no consent, and no reader waits on it.
 func Read(root string) ([]Record, error) {
-	f, err := os.Open(Path(root))
+	f, err := regfile.Open(Path(root))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

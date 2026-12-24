@@ -271,7 +271,7 @@ func TestRead_DroppedRecordsAreCounted(t *testing.T) {
 	body := string(raw) +
 		"{\"sequence\": 90, \"eve\n" + // torn
 		`{"sequence": 91}` + "\n" + // no event
-		`{"sequence": 92, "event": {"type": "network", "event": {"target": "", "decision": "allow"}}}` + "\n"
+		`{"sequence": 92, "event": {"type": "network", "event": {"timestamp_unix_ms": 1, "target": "", "decision": "allow"}}}` + "\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

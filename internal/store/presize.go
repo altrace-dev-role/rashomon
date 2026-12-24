@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // maxPresizeLines bounds how many lines presizeRun will ever read as a
@@ -161,7 +163,7 @@ func cappedLineCount(path string) int {
 // memory, which is what lets presizeRun treat this as cheap enough to pay
 // on every read rather than something a caller must opt into.
 func countLinesCapped(path string, limit int) (int, error) {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path) // eachLine's open: a named pipe is refused, not counted to its end
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

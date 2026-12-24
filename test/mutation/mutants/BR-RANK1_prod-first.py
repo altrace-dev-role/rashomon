@@ -60,7 +60,7 @@ m("BR-RANK1 a unit's nodes are ordered by id alone", U,
 USERS = "TestBRRANK1_ConsumersNameProductionFirst"
 R = "internal/graph/engine/roles.go"
 m("BR-RANK1 the target's consumers are ordered with no role", R,
-  "fileRole(b.File); ra != rb {", "fileRole(b.File); false && ra != rb {", USERS)
+  "\t\t\tcase ta.role != tb.role:\n", "\t\t\tcase false && ta.role != tb.role:\n", USERS)
 m("BR-RANK1 a test that calls the target leads the unit's list", R,
   "return fileRole(unit[i]) < fileRole(unit[j])", "return false && fileRole(unit[i]) < fileRole(unit[j])", USERS)
 m("BR-RANK1 the unit brief's consumers are ordered with no role", "internal/graph/engine/unitbrief.go",

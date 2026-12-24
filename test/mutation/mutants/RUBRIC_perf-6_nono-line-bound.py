@@ -11,6 +11,8 @@ m("perf-6  the trail scanner reads one byte past nonoMaxLine", "internal/nono/no
 m("perf-6  a trail line over the bound is not counted", "internal/nono/nono.go",
   "\t\t\t// one; the trail after it is still the trail.\n\t\t\tobs.Skipped++\n",
   "\t\t\t// one; the trail after it is still the trail.\n", "TestRubricPERF6_")
+# Re-anchored (W7-Audit L2): the line is trimmed as the scanner's bytes, where
+# it was a string of them. The break is the same one, at the same place.
 m("perf-6  a trail line over the bound ends the read", "internal/nono/nono.go",
-  "\t\t\tobs.Skipped++\n\t\t\tcontinue\n\t\t}\n\t\tline := strings.TrimSpace(string(sc.Bytes()))",
-  "\t\t\tobs.Skipped++\n\t\t\tbreak\n\t\t}\n\t\tline := strings.TrimSpace(string(sc.Bytes()))", "TestRubricPERF6_")
+  "\t\t\tobs.Skipped++\n\t\t\tcontinue\n\t\t}\n\t\tline := bytes.TrimSpace(sc.Bytes())",
+  "\t\t\tobs.Skipped++\n\t\t\tbreak\n\t\t}\n\t\tline := bytes.TrimSpace(sc.Bytes())", "TestRubricPERF6_")

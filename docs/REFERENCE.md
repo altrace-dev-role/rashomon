@@ -358,7 +358,8 @@ itself starts nothing. Rules and gates count only from a spec you have trusted;
 one you have not is named and not used. `rashomon wrap pre-commit` judges a
 staged change the same way from git's own account of it, and
 `--hook FILE` adds that check to a git hook: it only prints unless you add
-`--enforce`, which stops a commit that breaks a rule.
+`--enforce`, which stops a commit that breaks a rule, and one whose staged
+change git or the check could not read.
 
 ## What a disagreement looks like
 
@@ -621,7 +622,7 @@ under the call if the command named it.
 | `rashomon diagnose [--days N] [--project DIR] [--json] [--redact] [--out-pack DIR]` | Summarize repeated failures, missed gates, and draft rules or gates from this project's sessions (`--json` for structured output, `--redact` to scrub text, `--out-pack` to write candidate files; refused from an agent session when writing a pack); 0 tokens, no network |
 | `rashomon wrap --print-shell` | Print a shell script that runs a command, such as an agent with no hooks, between two readings of the project, and says which of your rules and gates its change broke. The script starts the command and your gates; rashomon starts nothing |
 | `rashomon wrap begin` / `rashomon wrap settle --dir D --exit N` / `rashomon wrap end --dir D` | The three steps that script takes: read the project and print the folder D the run is kept in; read it again and write the gates to run; print what was seen and remove D |
-| `rashomon wrap pre-commit [--hook FILE [--enforce \| --remove]]` | Judge a staged change, git's own account of it on stdin, and exit 1 only where it breaks a rule; `--hook FILE` adds that check to the git hook in FILE, before what is there, or with `--remove` takes it out again. It only prints unless `--enforce`, which stops a commit that breaks a rule |
+| `rashomon wrap pre-commit [--hook FILE [--enforce \| --remove]]` | Judge a staged change, git's own account of it on stdin, and exit 1 where it breaks a rule, and under a hook added with `--enforce` where it cannot be read; `--hook FILE` adds that check to the git hook in FILE, before what is there, or with `--remove` takes it out again. It only prints unless `--enforce`, which stops a commit that breaks a rule, and one whose staged change git or the check could not read |
 | `rashomon graph index [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, which it also writes, from the repository's manifest files, when it is not there; a Go repository needs `pgraph sync DIR` first |
 | `rashomon graph brief --prompt TEXT [--tf\|--idf\|--lessons] [DIR]` | Print the brief the prompt hook would deliver for TEXT from DIR, with its explanation; the flag picks the scorer (the hook reads `RASHOMON_GRAPH_SCORER`) |
 | `rashomon graph view [--out FILE] [DIR]` | Write the page that draws the repository's projects and what uses what (`rashomon-graph.html` by default), from the index, or from the source where there is none; prints the file to open |

@@ -162,21 +162,35 @@ func autosteerAt(st *store.Store, sessionID string) (*report.Autosteer, stopRepl
 	// its recording was complete, are that Stop's (commit 2b).
 	cp := r.Checkpoint
 	from, readNow := report.StopFromOlder, ""
+	movedPastStop := false
 	if r.Kept {
 		now, err := replay(st, sessionID, nil, true, false)
 		if err != nil {
 			return nil, r, false
 		}
 		readNow = recap.StateSentence(now.View)
+		movedPastStop = now.View.Snap.Point.Seq > r.View.Snap.Point.Seq
 		if from = stopFrom(r); from == report.StopFromUnrebuilt {
 			r = now
+			movedPastStop = false
 		}
 	} else {
 		readNow = recap.StateSentence(r.View)
 	}
-	lines, _, _ := st.ReadSteer(sessionID)
 	v := r.View
-	ls, _ := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), r.Checkpoint.ProjectRoot))
+	// The Stop's lines alone when the session moved past it: one a later
+	// prompt or call left in the log is no finding of this Stop, whose gates
+	// were read before it.
+	lines, _, _ := st.ReadSteer(sessionID)
+	if movedPastStop {
+		lines = recap.LinesThrough(lines, v.Snap.Point.Seq)
+	}
+	// A ledger that did not open is not read, which is unknown and never
+	// 0 lessons (gadOf reads it the same way).
+	ls, err := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), r.Checkpoint.ProjectRoot))
+	if err != nil {
+		ls = nil
+	}
 	im := recap.ImpactOf(v, lines, ls)
 	if im.Lessons.Read {
 		a.Lessons = &report.AutosteerLessons{Approved: im.Lessons.Approved, Proposed: im.Lessons.Proposed, Demoted: im.Lessons.Demoted, Unchecked: ls.Quarantined}

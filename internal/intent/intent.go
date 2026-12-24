@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/figure"
+	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
@@ -102,8 +103,11 @@ func projectGates(v Verb, p Project) []Gate {
 		return nil
 	}
 	var gates []Gate
-	listed := func(words string) bool {
-		return slices.ContainsFunc(gates, func(x Gate) bool { return x.Words == words })
+	// listed is whether the note already lists the gate id, or names a gate
+	// by words: a gate is listed once by its id, and a command is printed
+	// once, since two gates of one command read as one line to the agent.
+	listed := func(id, words string) bool {
+		return slices.ContainsFunc(gates, func(x Gate) bool { return x.ID == id || x.Words == words })
 	}
 	if sp := p.Spec; sp != nil {
 		for _, d := range sp.Gates {
@@ -111,13 +115,13 @@ func projectGates(v Verb, p Project) []Gate {
 			test := g.Kind == "test" && (g.Required == nil || *g.Required)
 			supplies := v == VerbDeploy && slices.Contains(g.Supplies, "real_data_run")
 			w := gateWords(g.Argv)
-			if !trusted(t) || !test && !supplies || w == "" || listed(w) {
+			if !trusted(t) || !test && !supplies || w == "" || listed(d.ID, w) {
 				continue
 			}
 			gates = append(gates, Gate{ID: d.ID, Words: w, Trust: t})
 		}
 	}
-	if p.Inferred != "" && !listed(p.Inferred) {
+	if p.Inferred != "" && !listed(verify.InferredGateID, p.Inferred) {
 		gates = append(gates, Gate{ID: verify.InferredGateID, Words: p.Inferred, Trust: verify.SourceInferred})
 	}
 	return gates
@@ -438,9 +442,22 @@ func trusted(t spec.Trust) bool {
 	return t == spec.Trusted || t == spec.Managed || t == spec.Builtin
 }
 
-// gateWords is a gate's first two argv words, the command a note names it
-// by ("go test"), or "" with no argv.
+// gateWords is the command a note names a gate by, or "" with no argv: the
+// runner's row where the argv opens with one of the binary's own
+// (shape.RunnerNameID), its three-word form before its two-word one, so
+// `python3 -m pytest tests` is "python3 -m pytest", the name the Stop gives
+// that gate and the one row of more than two words the slot takes
+// (slot.Gate); else the first two argv words ("golangci-lint run"). Two
+// words alone made that gate "python3 -m", which the slot refuses as an
+// argument, which is no row's name, and which every other -m gate shares.
 func gateWords(argv []string) string {
+	for n := 3; n >= 2; n-- {
+		if len(argv) >= n {
+			if w := strings.Join(argv[:n], " "); shape.RunnerNameID(w) != 0 {
+				return w
+			}
+		}
+	}
 	if len(argv) > 2 {
 		argv = argv[:2]
 	}

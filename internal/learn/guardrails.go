@@ -11,9 +11,17 @@ import "math"
 // bound is the one-sided 97.5% bound a non-inferiority claim rests on.
 const GuardAlpha = 0.05
 
+// guardTolerance is how far past its margin a harm or its upper bound may
+// read and still be at it. A harm is a quotient or a difference of means, so
+// one that is the margin itself rarely computes to the margin's own float:
+// 44 calls a turn over 40 is +10% and computes to 0.10000000000000009, which
+// read as past a margin of 0.10. No harm the table measures is this small.
+const guardTolerance = 1e-9
+
 // Guardrail statuses.
 const (
-	// GuardMet: the harm's upper bound is inside the margin.
+	// GuardMet: the harm's upper bound is inside the margin, and each arm
+	// has MinDevelopers developers.
 	GuardMet = "met"
 	// GuardBreached: the harm's point estimate is beyond the margin.
 	GuardBreached = "breached"
@@ -174,9 +182,33 @@ func (sp GuardSpec) harmOf(cs []gcluster) (harm, h, t float64, ok bool) {
 	return t - h, h, t, true
 }
 
+// armDevelopers is the developers with a session in each arm, the fewer of
+// the two counts: what the floor of a met guardrail is held against.
+func armDevelopers(cs []gcluster) int {
+	h, t := map[string]bool{}, map[string]bool{}
+	for _, c := range cs {
+		if c.h.n > 0 {
+			h[c.dev] = true
+		}
+		if c.t.n > 0 {
+			t[c.dev] = true
+		}
+	}
+	return min(len(h), len(t))
+}
+
 // GuardOf reads one guardrail of one group's sessions. The interval is the
 // cluster bootstrap of the harm (resample, the same as the effects'), so it
 // is absent under MinDevelopers developers.
+//
+// resample counts the developers of both arms together, so its interval is
+// there when one arm is a single developer and the other seven: every draw
+// then holds that one developer's sessions or none of the arm, and the bound
+// says nothing of the spread between developers. A row is met only where
+// each arm has MinDevelopers developers of its own (armDevelopers); under
+// that it is unclear, whatever the bound. Breached is read from the point
+// estimate and needs no floor. Harm and bound are compared to the margin
+// with guardTolerance, so a harm that is the margin is not past it.
 func GuardOf(rows []Session, sp GuardSpec) Guard {
 	cs := guardClusters(rows, sp)
 	g := Guard{Name: sp.Name, Margin: sp.Margin, Status: GuardNone}
@@ -191,9 +223,9 @@ func GuardOf(rows []Session, sp GuardSpec) Guard {
 	g.Interval = resample(cs, func(c gcluster) (string, string) { return c.repo, c.dev },
 		func(d []gcluster) (float64, bool) { x, _, _, k := sp.harmOf(d); return x, k }, GuardAlpha)
 	switch {
-	case g.Harm > sp.Margin:
+	case g.Harm > sp.Margin+guardTolerance:
 		g.Status = GuardBreached
-	case g.Interval.OK && g.Interval.Hi <= sp.Margin:
+	case g.Interval.OK && g.Interval.Hi <= sp.Margin+guardTolerance && armDevelopers(cs) >= MinDevelopers:
 		g.Status = GuardMet
 	default:
 		g.Status = GuardUnclear

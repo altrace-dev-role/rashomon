@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -78,6 +79,54 @@ func TestHLD7_ResolvedCapRoundTripsWhatAHookRecorded(t *testing.T) {
 	rc, ok, err = st.ResolvedCap()
 	if err != nil || !ok || rc.Bytes != DefaultCapBytes || rc.Problem == "" {
 		t.Fatalf("ResolvedCap() after a malformed value = %+v, ok=%v, err=%v, want the default and a problem", rc, ok, err)
+	}
+}
+
+// TestW7C3_L4_ALongCapValueIsQuotedInPart: Problem quoted the variable's
+// value whole, and the environment bounds it by nothing. A 70 KB value made
+// a note over maxResolvedCapBytes, which ResolvedCap then refused as over its
+// cap: status had the read's error where the hook had written the sentence.
+// Problem quotes the first maxCapShown bytes, cut at a rune's edge, and says
+// how long the value is; a value at the bound is quoted whole, as before.
+// Break: quote c.Raw whole in Problem.
+func TestW7C3_L4_ALongCapValueIsQuotedInPart(t *testing.T) {
+	const rest = " is not a byte count (a plain decimal number; 0 turns eviction off), so the default cap of 512 MiB applies"
+	atBound := strings.Repeat("7", maxCapShown)
+	for _, c := range []struct{ raw, want string }{
+		{"2GB", EnvCapBytes + `="2GB"` + rest},
+		{atBound, EnvCapBytes + `="` + atBound + `"` + rest},
+		{atBound + "7", EnvCapBytes + `="` + atBound + `" (the first 64 of its 65 bytes)` + rest},
+		{strings.Repeat("9", 70<<10), EnvCapBytes + `="` + strings.Repeat("9", maxCapShown) + `" (the first 64 of its 71680 bytes)` + rest},
+		// 64 is one byte into the 22nd three-byte rune: the cut is before it.
+		{strings.Repeat("€", 40), EnvCapBytes + `="` + strings.Repeat("€", 21) + `" (the first 63 of its 120 bytes)` + rest},
+	} {
+		got := parseCap(c.raw)
+		if !got.Invalid || got.Raw != c.raw {
+			t.Fatalf("premise: parseCap of %d bytes = invalid %v, raw kept %v", len(c.raw), got.Invalid, got.Raw == c.raw)
+		}
+		if p := got.Problem(); p != c.want {
+			t.Errorf("Problem of a %d-byte value = %q, want %q", len(c.raw), p, c.want)
+		}
+	}
+
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Bytes %q writes as four each: the longest a quoted value comes to.
+	for _, raw := range []string{strings.Repeat("9", 70<<10), strings.Repeat("\x00", 70<<10)} {
+		c := parseCap(raw)
+		if err := st.RecordResolvedCap(c); err != nil {
+			t.Fatal(err)
+		}
+		rc, ok, err := st.ResolvedCap()
+		if err != nil || !ok || rc.Bytes != DefaultCapBytes || rc.Problem != c.Problem() {
+			t.Errorf("ResolvedCap after a %d-byte value = %d bytes, problem of %d bytes, ok %v, err %v; want the default and Problem's sentence",
+				len(raw), rc.Bytes, len(rc.Problem), ok, err)
+		}
+		if len(rc.Problem) > 512 {
+			t.Errorf("the recorded sentence is %d bytes", len(rc.Problem))
+		}
 	}
 }
 

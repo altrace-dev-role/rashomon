@@ -124,11 +124,11 @@ func secretFlag(w string) bool {
 }
 
 // namesSecret is whether w is a secret's name to the secret screen
-// (secretshape.SecretNamed), each '-' read as '_': the screen writes its
-// names with '_' (api_key, _auth, _pass), and a flag or an error line
+// (secretshape.SecretNamed), which reads each '-' as '_': the screen writes
+// its names with '_' (api_key, _auth, _pass), and a flag or an error line
 // writes them with '-' (--api-key, --auth, invalid api-key WORD).
 func namesSecret(w string) bool {
-	return secretshape.SecretNamed(strings.ReplaceAll(w, "-", "_"))
+	return secretshape.SecretNamed(w)
 }
 
 // maskWord is how one command word prints, and what of it is hidden: the

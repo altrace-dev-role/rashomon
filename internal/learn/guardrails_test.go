@@ -124,7 +124,32 @@ func TestNonInferiority_RatioMarginsOnTimeTokensAndCalls(t *testing.T) {
 	if got := status(gs, "tokens per session"); got != GuardMet {
 		t.Errorf("+8%% tokens with no spread: %s, want met", got)
 	}
-	if got := status(gs, "tool calls per turn"); got != GuardBreached {
+	if got := status(gs, "tool calls per turn"); got != GuardMet {
 		t.Errorf("+10%% calls is the margin itself: %s, want met, not breached", got)
+	}
+}
+
+// 44 calls a turn over 40 computes to a harm a float's last place past 0.10,
+// which guardTolerance reads as the margin; the tolerance is no second
+// margin, so the least rise the rows can hold past +10% is breached still.
+// Break: compare the harm to the margin with no tolerance, and the row at
+// the margin is breached; widen the tolerance to a part in a thousand, and
+// the row past it is met.
+func TestNonInferiority_AHarmAtTheMarginIsNotPastItAndOnePastItIs(t *testing.T) {
+	calls := func(n int) Guard {
+		hold := armRows("g", ArmHoldout, 12, func(i, j int, s *Session) { s.Calls = 40000 })
+		rose := armRows("g", ArmTreated, 12, func(i, j int, s *Session) { s.Calls = n })
+		gs := Guards(append(hold, rose...))
+		return gs[slices.IndexFunc(gs, func(g Guard) bool { return g.Name == "tool calls per turn" })]
+	}
+	at := calls(44000)
+	if at.Status != GuardMet || math.Abs(at.Harm-0.10) > guardTolerance {
+		t.Errorf("a harm that is the margin: %+v, want met", at)
+	}
+	if at.Harm <= at.Margin {
+		t.Logf("the harm computed to %v, not past the margin's own float: the tolerance was not what held it", at.Harm)
+	}
+	if past := calls(44001); past.Status != GuardBreached {
+		t.Errorf("a harm of %v, past the margin by more than the tolerance: %s, want breached", past.Harm, past.Status)
 	}
 }

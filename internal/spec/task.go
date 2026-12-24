@@ -104,10 +104,25 @@ func (r *reader) mechanism(n *node) string {
 }
 
 // IsTaskFile reports whether the slash-separated path p names the active
-// task file: TaskFile itself, or TaskFile under a directory.
+// task file: TaskFile itself, or TaskFile under a directory. Where foldCase
+// holds, a path whose last segments are TaskFile's in another case names it
+// too, as it does on that system's disk.
 func IsTaskFile(p string) bool {
 	p = path.Clean(p)
+	if tail := lastSegments(p, strings.Count(TaskFile, "/")+1); foldCase && strings.EqualFold(tail, TaskFile) {
+		p = p[:len(p)-len(tail)] + TaskFile
+	}
 	return p == TaskFile || strings.HasSuffix(p, "/"+TaskFile)
+}
+
+// lastSegments is the last n slash-separated segments of p, or p when it has
+// no more than n.
+func lastSegments(p string, n int) string {
+	i := len(p)
+	for ; n > 0 && i >= 0; n-- {
+		i = strings.LastIndexByte(p[:i], '/')
+	}
+	return p[i+1:]
 }
 
 // The implied rule's text, under MaxWhyRunes as a declared rule's must be.
@@ -136,10 +151,9 @@ func taskPath(spec string) string {
 
 // task reads the task file at p into the Compiled (README 3.2). A missing
 // file is no task. One that cannot be read, or that ParseTask refuses, is an
-// Errors line and no task, and the spec applies as it would alone: unlike a
-// repository spec's read error, which Discover returns, a task file's costs
-// nothing else, since the task is the lesser source and a FIFO or a mode
-// planted at its path must not take the gates with it.
+// Errors line and no task, and the spec applies as it would alone: a task
+// file's read error costs nothing else, since the task is the lesser source
+// and a FIFO or a mode planted at its path must not take the gates with it.
 func (d *discovery) task(fsys FS, p string) {
 	data, err := fsys.ReadFile(p)
 	if errors.Is(err, fs.ErrNotExist) {

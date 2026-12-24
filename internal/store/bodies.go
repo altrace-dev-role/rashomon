@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // Transcript copies (card 4.1, PRD PF-RC14): a byte copy of a session's
@@ -46,7 +48,7 @@ type BodiesSetting struct {
 // ReadBodies reads root's switch; ok is false, with no error, when there is
 // none, which is copies off.
 func ReadBodies(root string) (set BodiesSetting, ok bool, err error) {
-	f, err := os.Open(filepath.Join(root, FileBodies))
+	f, err := regfile.Open(filepath.Join(root, FileBodies)) // a named pipe at the switch is an error, not a wait
 	if errors.Is(err, fs.ErrNotExist) {
 		return BodiesSetting{}, false, nil
 	}
@@ -84,7 +86,10 @@ func WriteBodies(root string, set BodiesSetting) error {
 // project so the total stays within the cap; the copy's mtime is now, the
 // order eviction reads. Off, or a project not listed, is (false, nil) before
 // the transcript is looked at. The caller names projectDir, one plain path
-// element: it comes from internal/baseline, which imports this package.
+// element: it comes from internal/baseline, which imports this package. A
+// link at DirBodies or at the project's directory is refused before anything
+// is evicted or written (unlinkedDir): a copy is the session's content, and
+// goes nowhere but under the store.
 func (s *Store) CopyBody(sessionID, transcriptPath, projectKey, projectDir string, now time.Time) (bool, error) {
 	set, on, err := ReadBodies(s.root)
 	if err != nil || !on || !slices.Contains(set.Projects, projectKey) {
@@ -105,6 +110,9 @@ func (s *Store) CopyBody(sessionID, transcriptPath, projectKey, projectDir strin
 	}
 	dir := filepath.Join(s.root, DirBodies, projectDir)
 	dst := filepath.Join(dir, s.DirName(sessionID)+".jsonl")
+	if err := unlinkedDir(dir); err != nil {
+		return false, err
+	}
 	if err := s.evictBodies(set.MaxBytes-info.Size(), dst); err != nil {
 		return false, err
 	}
@@ -117,11 +125,30 @@ func (s *Store) CopyBody(sessionID, transcriptPath, projectKey, projectDir strin
 	return true, os.Chtimes(dst, now, now)
 }
 
+// unlinkedDir refuses a path that is there and is not a directory by its own
+// name: a link, even one to a directory, or a file. Lstat reads the name and
+// follows nothing, so a link put at bodies/ or at a project's directory
+// cannot carry a copy, an eviction or a forget out of the store. A path not
+// there yet is no refusal. The refusal is a *fs.PathError wrapping
+// regfile.ErrNotDir.
+func unlinkedDir(path string) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && fi.IsDir() {
+		return nil
+	}
+	if err == nil {
+		err = &fs.PathError{Op: "bodies", Path: path, Err: regfile.ErrNotDir}
+	}
+	return err
+}
+
 // copyBody writes size bytes of src to a temporary file in dir, 0600 and
 // synced, and renames it over dst. A transcript still growing copies as it
-// stood at the size CopyBody checked against the cap.
+// stood at the size CopyBody checked against the cap. The open is
+// regfile.Open's, so a named pipe swapped in for the transcript after
+// CopyBody's Stat is refused and never waited on.
 func copyBody(src string, size int64, dir, dst string) error {
-	in, err := os.Open(src)
+	in, err := regfile.Open(src)
 	if err != nil {
 		return err
 	}
@@ -211,10 +238,16 @@ func oldestFirst(a, b bodyFile) int {
 // listBodies lists every project's copies but except, and their total. A
 // copy is a regular file named *.jsonl: a temporary file is a copy in
 // flight, or one a crash left, which is purge's to remove, and any other
-// file is the user's, as purge's treeFile has it.
+// file is the user's, as purge's treeFile has it. A link at DirBodies is
+// refused (unlinkedDir), and a project's directory that is a link is not a
+// directory to the listing, so no file outside the store is counted, listed
+// or, by eviction, removed.
 func (s *Store) listBodies(except string) ([]bodyFile, int64, error) {
 	var all []bodyFile
 	var total int64
+	if err := unlinkedDir(filepath.Join(s.root, DirBodies)); err != nil {
+		return nil, 0, err
+	}
 	projects, err := os.ReadDir(filepath.Join(s.root, DirBodies))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, 0, nil
@@ -245,12 +278,19 @@ func (s *Store) listBodies(except string) ([]bodyFile, int64, error) {
 }
 
 // ForgetBodies removes projectDir's copies, and the directory when nothing
-// else is in it, and says how many copies went.
+// else is in it, and says how many copies went. A link at DirBodies or at
+// the project's directory is refused and nothing is removed (unlinkedDir):
+// the files a link leads to are not copies this store made.
 func (s *Store) ForgetBodies(projectDir string) (int, error) {
 	if !isPlainSegment(projectDir) {
 		return 0, fmt.Errorf("bodies: project directory %q is not one path element", projectDir)
 	}
 	dir := filepath.Join(s.root, DirBodies, projectDir)
+	for _, d := range []string{filepath.Dir(dir), dir} {
+		if err := unlinkedDir(d); err != nil {
+			return 0, err
+		}
+	}
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil

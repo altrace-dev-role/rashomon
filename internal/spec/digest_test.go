@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -80,13 +81,28 @@ func digestOf(t *testing.T, in string) string {
 	return d
 }
 
+// katDigestOf is the digest of a layout of katDoc. Since W7-Audit-3 M2 Parse
+// refuses the document's why, which holds U+2028, as invisible text; it
+// returns the digest with the refusal, as for any document that read, so the
+// known answer still judges every byte of the canonical form, U+2028
+// unescaped among them.
+func katDigestOf(t *testing.T, in string) string {
+	t.Helper()
+	f, d, err := Parse([]byte(in))
+	var e *Error
+	if !errors.As(err, &e) || e.Reason != ReasonControl || e.Pointer != "/rules/0/why" || f != nil {
+		t.Fatalf("Parse(%.60q) = %v, %v; want its why refused as %s", in, f, err, ReasonControl)
+	}
+	return d
+}
+
 // TestVER39_DigestCanonical: the digest is "sha256:" and the hex SHA-256 of
 // the RFC 8785 form of the parsed document, so key order, whitespace and the
 // spelling of an escape do not change it, and any change of content does
 // (archive 20.2.8, Digest).
 func TestVER39_DigestCanonical(t *testing.T) {
 	t.Run("known answers from a second route", func(t *testing.T) {
-		if got := digestOf(t, katDoc); got != katDigest {
+		if got := katDigestOf(t, katDoc); got != katDigest {
 			t.Errorf("digest %s, want %s", got, katDigest)
 		}
 		if got := digestOf(t, `{"rashomon_spec":1}`); got != minDigest {
@@ -101,7 +117,7 @@ func TestVER39_DigestCanonical(t *testing.T) {
 			"keys reversed": `{"gates": [{"required": false, "kind": "test", "id": "unit", "argv": ["go", "test"]}], "rashomon_spec": 1, "rules": [{"hard_control": "CI", "why": "quote \" backslash \\ é 😀 < & > ` + "\u2028" + ` /", "pattern": "a\\.b<c>&d", "kind": "forbid_code", "id": "no-x"}]}`,
 		}
 		for name, in := range same {
-			if got := digestOf(t, in); got != katDigest {
+			if got := katDigestOf(t, in); got != katDigest {
 				t.Errorf("%s: digest %s, want %s", name, got, katDigest)
 			}
 		}

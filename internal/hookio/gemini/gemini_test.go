@@ -77,6 +77,29 @@ func TestGeminiHook_DecodesEachPayload(t *testing.T) {
 	}
 }
 
+// TestGeminiHook_ACallWithNoIDAndNoStepHasNoName: a call the hook gives no id
+// is named by its step, which the hooks before and after it share; step 0 is
+// a step. A payload with neither names no call, so the calls of such payloads
+// are not all one call, and an answer says so too. Break: read a missing step
+// as step 0.
+func TestGeminiHook_ACallWithNoIDAndNoStepHasNoName(t *testing.T) {
+	const writes = `"toolCall":{"name":"write_file","args":{"Path":"/w/a","Content":"n"}}`
+	for raw, want := range map[string]string{
+		writes:                  "",
+		writes + `,"stepIdx":0`: "step-0",
+		writes + `,"stepIdx":7`: "step-7",
+		`"toolCall":{"id":"c1","name":"write_file","args":{}}`:             "c1",
+		`"toolCall":{"id":"c1","name":"write_file","args":{}},"stepIdx":7`: "c1",
+	} {
+		for _, event := range []string{"PreToolUse", "PostToolUse"} {
+			_, b := decode(t, event, "{"+common+","+raw+"}")
+			if b.Call == nil || b.Call.ID != want || (b.Result != nil && b.Result.CallID != want) || (b.Result != nil) != (event == "PostToolUse") {
+				t.Errorf("%s %s: call %+v, result %+v; want the id %q on both", event, raw, b.Call, b.Result, want)
+			}
+		}
+	}
+}
+
 // TestGeminiHook_Refusals: a model call inside a turn is no event; a payload of
 // another event, with no conversation or no object is refused; an older payload
 // gives no directory, and one workspace says which it is.

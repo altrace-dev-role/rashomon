@@ -136,6 +136,13 @@ const (
 //
 // The check only watches unless enforce is set. Then exit status 1, a broken
 // rule, stops the commit; every other status, a crash among them, does not.
+// The check is told that it stops commits (EnforceVar), and then ends with 1
+// for a staged change it could not read as well.
+//
+// A pipe keeps the status of its last command alone, so a git that failed
+// says so with one more byte (diffFailed), which makes what it printed a
+// change that does not read. A diff that failed would else be no change, or
+// half of one, with no rule broken.
 //
 // A hook in another language, or one whose first line does not say, is refused
 // with ErrHook and given back as it was.
@@ -151,11 +158,12 @@ func AddPreCommit(hook, exe string, enforce bool) (string, error) {
 	if !shellLine(first) {
 		return hook, fmt.Errorf("%w: its first line names no shell: %q", ErrHook, first)
 	}
-	after := "|| :"
+	told, after := "", "|| :"
 	if enforce {
-		after = "|| [ $? -ne 1 ] || exit 1"
+		told, after = EnforceVar+"=1 ", "|| [ $? -ne 1 ] || exit 1"
 	}
-	return first + "\n" + hookOpen + "\ngit " + strings.Join(StagedDiff(), " ") + " | " + quote(exe) + " wrap pre-commit >&2 " + after + "\n" + hookClose + "\n" + body, nil
+	diff := "{ git " + strings.Join(StagedDiff(), " ") + " || printf " + diffFailed + "; }"
+	return first + "\n" + hookOpen + "\n" + diff + " | " + told + quote(exe) + " wrap pre-commit >&2 " + after + "\n" + hookClose + "\n" + body, nil
 }
 
 // RemovePreCommit is a hook without what AddPreCommit put in, "" when nothing

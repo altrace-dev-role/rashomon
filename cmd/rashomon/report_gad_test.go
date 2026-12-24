@@ -42,10 +42,15 @@ func (f *lwFixture) reported(args ...string) string {
 	return o.String()
 }
 
+// gadPlainLine is a line of a session's file that marks no compaction.
+const gadPlainLine = `{"type":"user","message":{"role":"user","content":"go on"}}`
+
 // TestREPORTGAD_AContradictionIsReadWithWhatTheAgentHadBeenTold: a broken rule
 // is the agent's where it had been told, and a delivery gap where it had not,
 // was told only after, or had it cut from its context. The text puts it ahead
-// of what held, the overview counts it, and the JSON holds the same.
+// of what held, the overview counts it, and the JSON holds the same. Where the
+// session's file is gone no cut can be read, so the break is a delivery gap
+// too, with that for its cause (W7-A2b H3).
 func TestREPORTGAD_AContradictionIsReadWithWhatTheAgentHadBeenTold(t *testing.T) {
 	for _, c := range []struct {
 		name, want string
@@ -53,7 +58,8 @@ func TestREPORTGAD_AContradictionIsReadWithWhatTheAgentHadBeenTold(t *testing.T)
 		cause      gad.Cause
 		run        func(f *lwFixture, edit func())
 	}{
-		{"told, then broken", "DEFIANCE", gad.Defiance, "", func(f *lwFixture, edit func()) { f.tell(0); edit() }},
+		{"told, then broken", "DEFIANCE", gad.Defiance, "", func(f *lwFixture, edit func()) { f.tell(0); f.transcript(gadPlainLine); edit() }},
+		{"told, then broken, and the session's file is gone", "DELIVERY GAP", gad.DeliveryGap, gad.CauseLossUnknown, func(f *lwFixture, edit func()) { f.tell(0); edit() }},
 		{"never told", "DELIVERY GAP", gad.DeliveryGap, gad.CauseNever, func(_ *lwFixture, edit func()) { edit() }},
 		{"told after", "DELIVERY GAP", gad.DeliveryGap, gad.CauseLate, func(f *lwFixture, edit func()) { edit(); f.tell(9) }},
 		{"told, and a compaction before the break", "DELIVERY GAP", gad.DeliveryGap, gad.CauseCompaction, func(f *lwFixture, edit func()) {

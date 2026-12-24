@@ -19,6 +19,11 @@ func StagedDiff() []string {
 		"--no-color", "--full-index", "--submodule=short"}
 }
 
+// diffFailed is what a hook prints after the output of a git that failed
+// (AddPreCommit). git ends every line of a patch, so a diff with this at its
+// end is not one of git's, wherever git stopped.
+const diffFailed = "x"
+
 // gitLink and gitModule are the modes git gives an entry that is not a file:
 // its patch holds a link's target or a commit's name, which no code rule reads.
 const (
@@ -67,6 +72,9 @@ func (w *watch) staged(data []byte) ([]Change, error) {
 	}
 	if len(cs) == 0 || len(data) == 0 || data[0] != 0 {
 		return bad("no list of paths before the patches")
+	}
+	if data[len(data)-1] != '\n' {
+		return bad("the last patch stops short of its line's end")
 	}
 	ps, ok := patches(string(data[1:]))
 	if !ok || len(ps) != len(owner) {

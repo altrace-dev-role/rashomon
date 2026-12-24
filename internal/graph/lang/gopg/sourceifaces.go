@@ -21,9 +21,16 @@ type standsFor struct{ typ, iface *srcType }
 // since what it is made of is not said until it is used. An interface more
 // than maxBehind types may stand behind is said nothing of, and the
 // interfaces read after maxBehindAll pairs are found, or maxAnswered methods
-// asked of the types tried, are not matched.
+// asked of the types tried, are not matched; nor is any where the types have
+// more than maxMethodNames method names among them, since the types read
+// past that are given none and a part of the types behind an interface would
+// read as all of them. A method an interface has by
+// one it embeds is the embedded one's to answer for: the types behind the
+// larger interface are a part of those behind the smaller, and written under
+// its method they would read as all of them where it is itself said nothing
+// of.
 func (s *source) matchInterfaces() (found []standsFor, behind map[graph.ID][]*srcFunc) {
-	having := map[string][]*srcType{}
+	having, had := map[string][]*srcType{}, &methodSets{kept: map[*srcType]methodSet{}}
 	var ifaces []*srcType
 	for _, p := range s.sorted() {
 		for _, name := range slices.Sorted(maps.Keys(p.types)) {
@@ -35,12 +42,15 @@ func (s *source) matchInterfaces() (found []standsFor, behind map[graph.ID][]*sr
 				ifaces = append(ifaces, d)
 				continue
 			}
-			for m := range d.methodNames() {
+			for m := range had.of(d) {
 				having[m] = append(having[m], d)
 			}
 		}
 	}
 	behind = map[graph.ID][]*srcFunc{}
+	if had.spent() {
+		return nil, behind
+	}
 	said := &asking{of: map[askKey]listed{}}
 	answered := 0
 	for _, i := range ifaces {
@@ -70,7 +80,7 @@ func (s *source) matchInterfaces() (found []standsFor, behind map[graph.ID][]*sr
 		for k, d := range types {
 			found = append(found, standsFor{typ: d, iface: i})
 			for n, fn := range has[k] {
-				if !fn.abstract {
+				if !fn.abstract && asks[n].of == i {
 					behind[asks[n].id] = append(behind[asks[n].id], fn)
 				}
 			}
@@ -100,37 +110,120 @@ const (
 func (d *srcType) made() texpr   { return texpr{e: d.spec.Type, in: d.in, params: d.params} }
 func (d *srcType) byName() texpr { return texpr{e: d.spec.Name, in: d.in} }
 
-// methodNames is the name of every method d may have: its own and those of
-// every type it embeds, at any depth.
-func (d *srcType) methodNames() map[string]bool {
-	out, seen := map[string]bool{}, map[*srcType]bool{}
-	for next := []*srcType{d}; len(next) > 0; {
-		d := next[0]
-		if next = next[1:]; seen[d] {
-			continue
-		}
-		seen[d] = true
-		for m := range d.pkg.methods[d.name] {
-			out[m] = true
-		}
-		if x, ok := d.made().under().e.(*ast.InterfaceType); ok {
-			for _, m := range fieldNames(x.Methods) {
+// methodSet is the names of the methods a type may have, and how many
+// levels of embedded types below it they were read from.
+type methodSet struct {
+	names map[string]bool
+	deep  int
+}
+
+// maxMethodNames is how many method names the types of one source may be
+// given in all, a name counted once for each type that has it. A type has
+// the methods of each type it embeds, so one type of n methods that n others
+// embed is n squared names, in a file no longer than the two written out:
+// ten thousand of each were a hundred million names, and gigabytes of them.
+const maxMethodNames = 1 << 20
+
+// methodSets is the methodSet of each type of one source that was read
+// whole from the types themselves, and names how many names its types were
+// given in all. A type others embed is otherwise read again for each of
+// them.
+type methodSets struct {
+	kept  map[*srcType]methodSet
+	names int
+}
+
+// spent is whether the types were given more than maxMethodNames names: the
+// ones read after that were given none, so what the source has of who has
+// which method is a part of it.
+func (ms *methodSets) spent() bool { return ms.names > maxMethodNames }
+
+// of is the name of every method d may have: its own and those of the types
+// it embeds, maxTypeSteps levels of them and no farther. A line of types
+// that each embed the next would otherwise be walked to its end from each of
+// them, and each given the methods of all below it: the square of the line
+// in steps and in names. Past the bound the source says less of what a type
+// has; a type cut there is not kept, since from nearer by it reads whole,
+// and one kept is used only where all it holds lies within the bound. Nor is
+// one kept that holds a copy of a kept set: what is kept would then be the
+// larger set again for each type that embeds it. Once the types have been
+// given maxMethodNames names (spent), a type is given none.
+func (ms *methodSets) of(d *srcType) map[string]bool {
+	if ms.spent() {
+		return nil
+	}
+	if was, ok := ms.kept[d]; ok {
+		ms.names += len(was.names)
+		return was.names
+	}
+	out, seen, deep := map[string]bool{}, map[*srcType]bool{d: true}, 0
+	level, copied := []*srcType{d}, false
+	for depth := 0; len(level) > 0 && depth < maxTypeSteps; depth++ {
+		var next []*srcType
+		for _, d := range level {
+			if was, ok := ms.kept[d]; ok && depth+was.deep < maxTypeSteps {
+				maps.Copy(out, was.names)
+				deep, copied = max(deep, depth+was.deep), true
+				continue
+			}
+			deep = max(deep, depth)
+			for m := range d.pkg.methods[d.name] {
 				out[m] = true
 			}
+			if x, ok := d.made().under().e.(*ast.InterfaceType); ok {
+				for _, m := range fieldNames(x.Methods) {
+					out[m] = true
+				}
+			}
+			for _, e := range d.made().embeds() {
+				if !seen[e] {
+					seen[e] = true
+					next = append(next, e)
+				}
+			}
 		}
-		next = append(next, d.made().embeds()...)
+		level = next
+	}
+	if ms.names += len(out); ms.spent() {
+		return nil
+	}
+	if len(level) == 0 && !copied {
+		ms.kept[d] = methodSet{names: out, deep: deep}
 	}
 	return out
 }
 
+// maxMayCalls is how many calls through an interface the functions of one
+// source may be said to reach in all. Each function that calls an
+// interface's method may reach every method behind it, maxBehind of them: a
+// source of n such functions holds n times maxBehind records, as many as
+// its length many times over. A call whose methods the budget has no room
+// for is said nothing of, as is every one after it: a part of the methods
+// would read as all of them. It says less, never wrong.
+const maxMayCalls = 1 << 18
+
+// reach writes that id, which calls an interface's method, may call each of
+// fns, the methods behind it: all of them or, past maxMayCalls, none.
+func (w *srcRecords) reach(id graph.ID, fns []*srcFunc) {
+	if w.mays+len(fns) > maxMayCalls {
+		w.mays = maxMayCalls
+		return
+	}
+	w.mays += len(fns)
+	for _, fn := range fns {
+		w.may(id, graph.MayCall, fn.id())
+	}
+}
+
 // askedFor is one method an interface asks for: its name and type, the
-// package that spells it, and the id it has as the method of the interface
-// that declares it, "" for one with no name.
+// package that spells it, the interface that declares it, nil for one with
+// no name, and the id it has as that one's method, "" for none.
 type askedFor struct {
 	name string
 	id   graph.ID
 	typ  *ast.FuncType
 	pkg  *srcPkg
+	of   *srcType
 }
 
 // maxAsked is how many methods one interface may ask for, those of the
@@ -223,7 +316,7 @@ func (a *asking) list(d *srcType, u texpr, x *ast.InterfaceType, depth int) ([]a
 		}
 		for _, n := range f.Names {
 			typ, _ := f.Type.(*ast.FuncType)
-			m := askedFor{name: n.Name, typ: typ, pkg: u.in.pkg}
+			m := askedFor{name: n.Name, typ: typ, pkg: u.in.pkg, of: d}
 			if d != nil {
 				m.id = graph.SymID(Lang, d.pkg.dir, "method", d.name+"."+n.Name)
 			}

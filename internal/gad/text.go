@@ -238,6 +238,8 @@ func causeWords(c Cause) string {
 		return "told only after"
 	case CauseUnordered:
 		return "told, and not known to be before"
+	case CauseLossUnknown:
+		return "told, and not known to have outlasted a compaction"
 	case CauseNever:
 		return "never sent"
 	case CauseNoRow:

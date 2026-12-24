@@ -251,6 +251,27 @@ func ImpactOf(v verify.StopView, lines [][]byte, ls *learn.Ledger) Impact {
 	return im
 }
 
+// LinesThrough is lines less each one decided after seq, its after_seq past
+// it: the steer lines a Stop at seq could have counted. A reader that replays
+// a Stop some time later (the session report) holds the session's whole log,
+// and a line a later prompt or call left there is none of that Stop's: its
+// gates were read before the line, so no run of theirs can settle it, and it
+// would count as a finding left open at a Stop that never saw it (ImpactOf,
+// MistakesOf). A line at seq itself is the Stop's own, decided at its point
+// (verify's AfterSeq). One that does not read, or holds no after_seq, stays:
+// the two readers pass it over or place it as they did.
+func LinesThrough(lines [][]byte, seq int64) [][]byte {
+	kept := make([][]byte, 0, len(lines))
+	var out [lkCount]jsonscan.Span
+	for _, b := range lines {
+		if jsonscan.Top(b, lineKeys(), out[:]) == nil && number(b, out[lkAfter]) > seq {
+			continue
+		}
+		kept = append(kept, b)
+	}
+	return kept
+}
+
 // findingOf is the finding line b, read with lineKeys into out, as ImpactOf
 // and MistakesOf read one: its seq the line's last evidence seq (its
 // after_seq with none), its gate the gate slot, its state settled against

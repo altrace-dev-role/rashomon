@@ -1,7 +1,9 @@
 package brief
 
 import (
+	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/gateinfer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -31,4 +33,28 @@ func beside(root, storeRoot string, idx *verify.ProjectIndex, in gateinfer.Infer
 		return 0, false
 	}
 	return b.Others, b.Own
+}
+
+// quoteCut is s quoted, at most n runes with its two quotes: whole where
+// that fits, else its longest head that fits with "..." after it. The quoted
+// form is what is measured. A quote, a backslash and a rune that does not
+// print are each longer quoted than raw, so text cut raw to its room and
+// then quoted ran past it, and Render cut the line's end at Width: the
+// closing quote and the words after it, which on a spec gate's line are its
+// trust. The head ends between two runes, so no escape is cut in half.
+func quoteCut(s string, n int) string {
+	const dots = "..."
+	w, keep := 2, 0 // the runes so far, quotes included; the bytes of s that fit with dots after them
+	for i := 0; i < len(s); {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		w += utf8.RuneCountInString(strconv.Quote(s[i:i+size])) - 2
+		if w > n {
+			return strconv.Quote(s[:keep] + dots)
+		}
+		i += size
+		if w+len(dots) <= n {
+			keep = i
+		}
+	}
+	return strconv.Quote(s)
 }

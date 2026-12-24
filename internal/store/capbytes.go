@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // DefaultCapBytes bounds the store before eviction starts removing the oldest
@@ -64,14 +67,32 @@ func parseCap(raw string) CapSetting {
 // Off reports whether eviction is off.
 func (c CapSetting) Off() bool { return c.Bytes == 0 }
 
+// maxCapShown is how many bytes of the variable's value Problem quotes. A
+// byte count is nineteen digits at most and a mistaken one ("2GB", "1e9") a
+// few more, so a longer value is no count anyone meant to read back, and the
+// environment bounds it by nothing: quoted whole, it took the note
+// RecordResolvedCap writes past maxResolvedCapBytes, and ResolvedCap then
+// read the note as over its cap, never the sentence.
+const maxCapShown = 64
+
 // Problem says why the variable's value was not taken, or is "" when it was
-// taken or unset.
+// taken or unset. It quotes the value's first maxCapShown bytes, cut at a
+// rune's edge, and says of a longer one how long it is, so the sentence is
+// bounded whatever the value.
 func (c CapSetting) Problem() string {
 	if !c.Invalid {
 		return ""
 	}
-	return fmt.Sprintf("%s=%q is not a byte count (a plain decimal number; 0 turns eviction off), so the default cap of %s applies",
-		EnvCapBytes, c.Raw, FormatBytes(DefaultCapBytes))
+	shown, of := c.Raw, ""
+	if len(shown) > maxCapShown {
+		n := maxCapShown
+		for n > 0 && !utf8.RuneStart(shown[n]) {
+			n--
+		}
+		shown, of = shown[:n], fmt.Sprintf(" (the first %d of its %d bytes)", n, len(c.Raw))
+	}
+	return fmt.Sprintf("%s=%q%s is not a byte count (a plain decimal number; 0 turns eviction off), so the default cap of %s applies",
+		EnvCapBytes, shown, of, FormatBytes(DefaultCapBytes))
 }
 
 // RecordedCap is the cap a hook resolved and wrote with RecordResolvedCap:
@@ -81,6 +102,12 @@ type RecordedCap struct {
 	Bytes   int64
 	Problem string
 }
+
+// maxResolvedCapBytes bounds the read of the note RecordResolvedCap writes:
+// a byte count and, for an invalid setting, Problem's sentence, which quotes
+// the variable's value, maxCapShown bytes of it at most. It is wider than a
+// marker's bound for that sentence.
+const maxResolvedCapBytes = 64 << 10
 
 // RecordResolvedCap writes c, as resolved inside a hook invocation, to the
 // store root. It is a note, like the lock-wait one: best-effort, not synced,
@@ -99,9 +126,11 @@ func (s *Store) RecordResolvedCap(c CapSetting) error {
 // ResolvedCap reads the cap the last hook invocation recorded. ok is false
 // when no hook has recorded one yet (a store from before this field existed,
 // or one no hook invocation has touched), or the note does not parse, which
-// reads as none rather than as a wrong value.
+// reads as none rather than as a wrong value. A named pipe or a device at
+// the note's name, and a file over maxResolvedCapBytes, are the read's own
+// error (regfile.ReadCapped), refused at the open and never waited on.
 func (s *Store) ResolvedCap() (c RecordedCap, ok bool, err error) {
-	b, rerr := os.ReadFile(filepath.Join(s.root, FileResolvedCap))
+	b, rerr := regfile.ReadCapped(filepath.Join(s.root, FileResolvedCap), maxResolvedCapBytes)
 	if errors.Is(rerr, fs.ErrNotExist) {
 		return RecordedCap{}, false, nil
 	}

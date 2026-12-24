@@ -23,13 +23,13 @@ package nono
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/host"
@@ -98,7 +98,8 @@ type Observation struct {
 	Sessions int `json:"sessions"`
 	// Skipped counts records this reader COULD NOT READ: a torn line, a line
 	// over nonoMaxLine, an absent or unparseable event, an event type nono
-	// emits that this reader has not learned. It does NOT count
+	// emits that this reader has not learned, a network event whose fields
+	// are not of the measured shapes (networkEvent.wellFormed). It does NOT count
 	// session_ended, which is known and
 	// deliberately unused -- a counter that rose on every healthy trail would
 	// be ignored by the time it mattered. UnparseableTargets
@@ -123,7 +124,8 @@ type Observation struct {
 	// so rather than present the count as bounded.
 	WindowOpen bool `json:"window_open"`
 	// NetworkEventsInTrail counts every "network" record this reader parsed,
-	// in the window or out of it, whether or not its target parsed. It is a
+	// in the window or out of it, whether or not its target parsed; one whose
+	// own fields did not read is in Skipped and not here. It is a
 	// WHOLE-FILE count, unlike Events (window-filtered) and unlike Inherited
 	// and UnparseableTargets (each a reason a network record did not become
 	// an Event).
@@ -191,6 +193,52 @@ type networkEvent struct {
 	DenialCategory  string `json:"denial_category"`
 	Target          string `json:"target"`
 	Port            int    `json:"port"`
+}
+
+// Bounds of a network record's fields. The file is another program's, and a
+// field of it is carried into a report: each is held to the shape measured
+// before it is.
+const (
+	// maxUnixMS is the last millisecond of the year 9999. An instant past it
+	// is one encoding/json refuses to print, so a single record with such a
+	// timestamp, inside a window with no end, failed the whole JSON report.
+	maxUnixMS = 253402300799999
+	maxPort   = 65535
+	// maxWord is more than any value of nono's closed vocabularies is long:
+	// the longest measured is "host_denied".
+	maxWord = 64
+)
+
+// wellFormed reports whether a network record's fields have the shapes this
+// reader measured: an instant after the epoch that a report can print, a port
+// a socket can have (0 for one the record leaves out), and a decision, a mode
+// and a denial category that are each a word of a closed vocabulary.
+//
+// The vocabularies are nono's and are not closed HERE: a decision that is
+// neither allow nor deny, or a mode this reader has not seen, is carried and
+// counted by the report as one it does not know, which is how drift in them is
+// measured. What is refused is a value that is no word of any vocabulary: free
+// text, which the fields a report prints from must never be.
+func (n networkEvent) wellFormed() bool {
+	return n.TimestampUnixMS > 0 && n.TimestampUnixMS <= maxUnixMS &&
+		n.Port >= 0 && n.Port <= maxPort &&
+		word(n.Decision) && word(n.Mode) && word(n.DenialCategory)
+}
+
+// word reports whether s has the shape of a value of a closed vocabulary:
+// ASCII letters, digits, "_" and "-", and no more than maxWord of them. "" is
+// a field the record leaves out.
+func word(s string) bool {
+	if len(s) > maxWord {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // Trail scanner sizes.
@@ -288,12 +336,15 @@ func Observe(r io.Reader, path string, w Window) Observation {
 			obs.Skipped++
 			continue
 		}
-		line := strings.TrimSpace(string(sc.Bytes()))
-		if line == "" {
+		line := bytes.TrimSpace(sc.Bytes())
+		// Trimmed as the scanner's own bytes (W7-Audit L2): a line may be
+		// nonoMaxLine long, and a string of it, then the bytes of that string
+		// for the parse, were two copies of every line read.
+		if len(line) == 0 {
 			continue
 		}
 		var env envelope
-		if err := json.Unmarshal([]byte(line), &env); err != nil {
+		if err := json.Unmarshal(line, &env); err != nil {
 			// One malformed line is not a reason to discard the rest. A trail
 			// is append-only and a torn final write is the ordinary case.
 			// COUNTED, though: four separate paths used to drop a record with
@@ -304,6 +355,15 @@ func Observe(r io.Reader, path string, w Window) Observation {
 		}
 		var head eventHead
 		if err := json.Unmarshal(env.Event, &head); err != nil {
+			obs.Skipped++
+			continue
+		}
+		if head.Type == "network" && !head.Event.wellFormed() {
+			// A network record this reader could not read as one (W7-Audit
+			// L2), counted with the other records it could not read and
+			// before anything of it is carried: it is no record of the
+			// trail's, so it does not make the trail an observed one, and it
+			// is not one of NetworkEventsInTrail.
 			obs.Skipped++
 			continue
 		}

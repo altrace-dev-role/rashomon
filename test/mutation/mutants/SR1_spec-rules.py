@@ -18,12 +18,12 @@ m("sr1 protect_path reads a Write as a modify", "internal/verify/rules.go",
   "\tcase \"Write\":\n\t\treturn triOf(modify, modify)\n",
   "TestSR1b_")
 m("sr1 protect_path ignores exclude_paths", "internal/verify/rules.go",
-  "\treturn anyPath(r.Paths, rel) && !anyPath(r.ExcludePaths, rel)\n",
+  "\treturn r.Covers(rel)\n",
   "\treturn anyPath(r.Paths, rel)\n",
   "TestSR1b_")
 m("sr1 require_evidence reads a gate the snapshot lacks as not green", "internal/verify/rules.go",
-  "\t\t\treturn gateTri(gates[i].State)\n\t\t}\n\t}\n\treturn triMaybe\n",
-  "\t\t\treturn gateTri(gates[i].State)\n\t\t}\n\t}\n\treturn triNo\n",
+  "\t\t\treturn gateTri(claimState(&gates[i]))\n\t\t}\n\t}\n\treturn triMaybe\n",
+  "\t\t\treturn gateTri(claimState(&gates[i]))\n\t\t}\n\t}\n\treturn triNo\n",
   "TestSR1i_|TestSR1c_")
 m("sr1 require_evidence reads done with no write in the window", "internal/verify/rules.go",
   "\tcase !ok || !slices.Contains(r.At, word) || word == \"done\" && !wrote:\n",

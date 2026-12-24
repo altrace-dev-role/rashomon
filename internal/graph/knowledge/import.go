@@ -79,17 +79,18 @@ func Import(root string, sources []string, g *graph.Store, rid string, rev graph
 		names[i], written[name] = name, src
 	}
 	idx := newResolver(g, rev)
-	read, reports := make([][]Row, len(sources)), make([]SourceReport, len(sources))
+	read, reports, paths := make([][]Row, len(sources)), make([]SourceReport, len(sources)), make([]string, len(sources))
 	for i, src := range sources {
 		var err error
-		if read[i], reports[i], err = importOne(root, names[i], src, idx, rid); err != nil {
+		paths[i] = sourcePath(root, src)
+		if read[i], reports[i], err = importOne(root, names[i], src, paths[i], idx, rid); err != nil {
 			return Report{}, err
 		}
 	}
 	var rep Report
 	for i, sr := range reports {
 		var err error
-		if sr.Written, err = WriteFile(root, names[i], read[i]); err != nil {
+		if sr.Written, err = writeFile(root, names[i], paths[i], read[i]); err != nil {
 			return Report{}, err
 		}
 		rep.Sources = append(rep.Sources, sr)
@@ -99,11 +100,11 @@ func Import(root string, sources []string, g *graph.Store, rid string, rev graph
 
 // importOne reads src, whose rows are to be written as name.json under
 // root/Dir, and is its rows as they are written with the report of them. It
-// writes nothing.
-func importOne(root, name, src string, idx *resolver, rid string) ([]Row, SourceReport, error) {
+// writes nothing. at is src's path from the root (sourcePath).
+func importOne(root, name, src, at string, idx *resolver, rid string) ([]Row, SourceReport, error) {
 	p, err := parse(src)
 	if err == nil {
-		err = kept(root, name, src, p.from)
+		err = kept(root, name, src, p.from, at)
 	}
 	if err != nil {
 		return nil, SourceReport{}, err
@@ -151,7 +152,15 @@ func importOne(root, name, src string, idx *resolver, rid string) ([]Row, Source
 // it. A file that is not there, or does not read as rows of this schema,
 // says nothing of where it came from and is replaced as before; so is any
 // file where src is a team pack, whose rows each name a source of their own.
-func kept(root, name, src, from string) error {
+//
+// A row names its file by the base name, which notes/LEDGER.md and
+// old/LEDGER.md share: held by the rows alone, the second took the place of
+// the first with no word of it. So the file says the path from the root of
+// the source an import read it from (File.From), and one that says it is
+// held to at, src's own, or to another spelling of it the volume opens as
+// the same file (sameSource): the rows are looked at only in a file written
+// before it was kept, which is replaced as it was then.
+func kept(root, name, src, from, at string) error {
 	if from == "" {
 		return nil
 	}
@@ -165,12 +174,73 @@ func kept(root, name, src, from string) error {
 	if err != nil || json.Unmarshal(b, &f) != nil || f.Schema != Schema {
 		return nil
 	}
+	if f.From != "" {
+		if f.From != at && !sameSource(root, f.From, at) {
+			return fmt.Errorf("knowledge: %s.json holds the rows of %q, and %s would replace them; nothing was written, rename the source or remove the file", name, f.From, src)
+		}
+		return nil
+	}
 	for _, row := range f.Rows {
 		if was := row.Source.File; was != from && !(strings.HasSuffix(from, "/") && strings.HasPrefix(was, from)) {
 			return fmt.Errorf("knowledge: %s.json holds the rows of %q, and %s would replace them; nothing was written, rename the source or remove the file", name, was, src)
 		}
 	}
 	return nil
+}
+
+// sourcePath is src as the file of its rows names it (File.From): its path
+// from root, in slashes, a directory's with a slash after it. Both are made
+// whole and their links followed first, so one source is one path however
+// it is spelled or reached; where either does not resolve, it is taken as
+// written. A source outside root is the way to it from root, and one no
+// way leads to from there (another volume) its whole path.
+func sourcePath(root, src string) string {
+	at := wholePath(src)
+	if rel, err := filepath.Rel(wholePath(root), at); err == nil {
+		at = rel
+	}
+	if at = filepath.ToSlash(at); isDir(src) {
+		at = strings.TrimSuffix(at, "/") + "/"
+	}
+	return at
+}
+
+// wholePath is p made whole and its links followed; where either fails, p as
+// far as it got.
+func wholePath(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		p = real
+	}
+	return p
+}
+
+// sameSource is whether was and at, two source paths as sourcePath spells
+// them from root, that differ as strings, are one file or directory still.
+// A volume that folds case, or one that holds a name in more than one
+// normal form, opens notes/LEDGER.md as Notes/ledger.md too, and following
+// links does not make the two spellings one: held by the string alone, the
+// source that wrote a file was refused as another's when it was named again
+// in other letters. The volume is asked (os.SameFile). A path that is not
+// there is the same as none, so a source that has moved is held apart as
+// before; two names of one file (a hard link) are one source, since the
+// rows read from either are the same.
+func sameSource(root, was, at string) bool {
+	root = wholePath(root)
+	stat := func(p string) os.FileInfo {
+		if p = filepath.FromSlash(p); !filepath.IsAbs(p) {
+			p = filepath.Join(root, p)
+		}
+		info, err := os.Stat(p)
+		if err != nil {
+			return nil
+		}
+		return info
+	}
+	a, b := stat(was), stat(at)
+	return a != nil && b != nil && os.SameFile(a, b)
 }
 
 // parsed is one source as read: its rows, the count of its lines that

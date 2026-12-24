@@ -258,7 +258,8 @@ func StoreWritten(run *store.Run, storeRoot string, at int64) bool {
 // storeWrites reports whether d is a store write: a call whose paths are
 // withheld and whose store-root bit is set (namedWithheld, D173b), or a
 // write d names (writeTargets' paths, as appendWrites reads them) under
-// storeRoot once cleaned (underStore). It calls f, when it is not nil, with
+// storeRoot once cleaned, a relative one read from the directory the call ran
+// in (underStore). It calls f, when it is not nil, with
 // "" for the bit and with each such path in the order the call named them;
 // with f nil it stops at the first. It is the one store-write reading
 // StoreWritten and integrity's store_touched share, so the trust drop and
@@ -276,7 +277,7 @@ func storeWrites(d *store.Declaration, storeRoot string, f func(p string)) bool 
 	hit := false
 	if storeRoot != "" {
 		file, shell := writeTargets(d)
-		if file != nil && underStore(slashed(*file), storeRoot) {
+		if file != nil && underStore(slashed(*file), d.CWD, storeRoot) {
 			if f == nil {
 				return true
 			}
@@ -284,7 +285,7 @@ func storeWrites(d *store.Declaration, storeRoot string, f func(p string)) bool 
 			f(*file)
 		}
 		for _, p := range shell {
-			if underStore(slashed(p), storeRoot) {
+			if underStore(slashed(p), d.CWD, storeRoot) {
 				if f == nil {
 					return true
 				}

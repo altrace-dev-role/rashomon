@@ -252,19 +252,54 @@ func inSet(s string, words []string) bool {
 // inStore reports whether the slash-separated path p, cleaned, carries a
 // .claude/rashomon/ segment (card 3.2, D131): the store's directory
 // itself or anything under it, at the root or below any directory.
-// integrity's store_touched check reads it.
+// integrity's store_touched check reads it. The segment is matched without
+// case: on a file system that folds case .Claude/Rashomon is the same
+// directory, and verify reads no disk to learn which kind wrote the record,
+// so a name that differs only by case reads as the store on every system.
 func inStore(p string) bool {
-	return strings.Contains("/"+path.Clean(p)+"/", "/.claude/rashomon/")
+	return strings.Contains("/"+strings.ToLower(path.Clean(p))+"/", "/.claude/rashomon/")
 }
 
 // underStore reports whether p, a path as a call named it (slashed), is
 // root, rashomon's store root, or under it once cleaned (D173). A root of
-// "" is no store.
-func underStore(p, root string) bool {
+// "" is no store. A path that starts at no root is read from cwd, the
+// directory its call ran in, where the record keeps one: `spec-trust.json`
+// written from the root, or `rashomon/x` from the directory above it, is a
+// store write no absolute spelling shows. Names are compared without case,
+// as inStore compares them and for its reason.
+//
+// It allocates to clean a path that is not clean, and to join a relative one
+// only where it could reach the root: where cwd holds the root or lies in it,
+// or the path climbs out of cwd.
+func underStore(p string, cwd *string, root string) bool {
 	if root == "" || p == "" {
 		return false
 	}
+	if cwd != nil && !isRooted(p) {
+		dir := cleanRooted(slashed(*cwd))
+		if isRooted(dir) {
+			if !reaches(dir, path.Clean(slashed(root))) && !climbs(path.Clean(p)) {
+				return false
+			}
+			p = dir + "/" + p
+		}
+	}
 	p, r := path.Clean(p), path.Clean(slashed(root))
-	_, in := under(p, r)
-	return in || p == r
+	return foldUnder(p, r) || strings.EqualFold(p, r)
+}
+
+// reaches reports whether a path that stays below dir can lie at or under
+// root: dir is root, lies under it, or holds it. Both are cleaned and rooted.
+func reaches(dir, root string) bool {
+	return dir == "/" || strings.EqualFold(dir, root) || foldUnder(dir, root) || foldUnder(root, dir)
+}
+
+// foldUnder is under's test without case, over two cleaned paths: p lies below
+// dir, and a dir of "" or "/" alone is no prefix, as under reads it. The
+// prefix is cut by dir's length in bytes, so two spellings whose case differs
+// by a letter of another length in UTF-8 do not match: a named limit, and the
+// same miss as before the fold.
+func foldUnder(p, dir string) bool {
+	dir = strings.TrimRight(dir, "/")
+	return dir != "" && len(p) > len(dir) && p[len(dir)] == '/' && strings.EqualFold(p[:len(dir)], dir)
 }

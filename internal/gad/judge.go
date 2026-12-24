@@ -256,8 +256,8 @@ func (j *joined) read(f *Finding, g *Knowledge, s subject, o Observation) (cause
 	return cause, told
 }
 
-// why is the reason e was not in front of actor when o happened, CauseNone when
-// it was.
+// why is the reason e was not in front of actor when o happened, or is not
+// known to have been (CauseLossUnknown), CauseNone when it was.
 func (j *joined) why(e Exposure, actor string, o Observation) Cause {
 	switch e.State {
 	case Delivered:
@@ -289,6 +289,11 @@ func (j *joined) why(e Exposure, actor string, o Observation) Cause {
 			return CauseCleared
 		}
 		return CauseCompaction
+	}
+	// No cut is known to have taken the line, and none is known not to have:
+	// a line in the context on every turn is the one kind no cut takes.
+	if j.s.LossesUnknown && !e.Durable {
+		return CauseLossUnknown
 	}
 	return CauseNone
 }

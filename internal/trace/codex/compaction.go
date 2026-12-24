@@ -9,6 +9,12 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
+// CompactionMark is bytes every record Compactions reads holds, its type as
+// Codex writes it: a file with none of them holds no compaction it would find.
+// Compactions itself decodes every line and asks for no bytes, so a record
+// written another way is still read by a caller that hands it the file.
+func CompactionMark() []byte { return []byte(`"compacted"`) }
+
 // Compactions reads the compactions of a rollout, in file order. Codex writes
 // one "compacted" record for each, and may announce the same one again as an
 // event_msg; the record is the one read. Its message is "" where the summary

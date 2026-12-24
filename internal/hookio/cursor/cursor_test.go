@@ -112,6 +112,64 @@ func TestCursorHook_DecodesEachPayload(t *testing.T) {
 	}
 }
 
+// TestCursorHook_ASubagentsEventSaysWhoseItIs: a subagent's hook names its
+// parent's conversation, which is the session the event is filed under, so the
+// event carries the subagent's id, or its own conversation where the hook
+// gives no id: without one a subagent's act reads as the parent's own. A hook
+// of the parent's about a subagent it names keeps that name, and a hook with
+// no parent names no subagent. Break: name a subagent on the two subagent
+// hooks alone.
+func TestCursorHook_ASubagentsEventSaysWhoseItIs(t *testing.T) {
+	for _, c := range []struct {
+		name, event, raw string
+		session, want    string
+	}{
+		{"a subagent's act", "preToolUse", `"conversation_id":"child","parent_conversation_id":"s1","tool_name":"Shell","tool_input":{"command":"make"}`, "s1", "child"},
+		{"a subagent's act that failed", "postToolUseFailure", `"conversation_id":"child","parent_conversation_id":"s1","tool_name":"Shell","error_message":"no"`, "s1", "child"},
+		{"a subagent's file edit", "afterFileEdit", `"conversation_id":"child","parent_conversation_id":"s1","file_path":"/w/a","edits":[]`, "s1", "child"},
+		{"a subagent's stop", "stop", `"conversation_id":"child","parent_conversation_id":"s1","status":"completed"`, "s1", "child"},
+		{"a subagent's act that names it", "preToolUse", `"conversation_id":"child","parent_conversation_id":"s1","subagent_id":"a1","tool_name":"Read"`, "s1", "a1"},
+		{"a subagent's own end", "subagentStop", `"conversation_id":"child","parent_conversation_id":"s1","subagent_id":"a1","status":"completed"`, "s1", "a1"},
+		{"a subagent's own end with no id", "subagentStop", `"conversation_id":"child","parent_conversation_id":"s1","status":"completed"`, "s1", "child"},
+		{"the parent's hook of a subagent's start", "subagentStart", `"conversation_id":"s1","parent_conversation_id":"s1","subagent_id":"a1"`, "s1", "a1"},
+		{"a hook that names itself as its parent", "preToolUse", `"conversation_id":"s1","parent_conversation_id":"s1","tool_name":"Read"`, "s1", ""},
+		{"the parent's own act", "preToolUse", `"conversation_id":"s1","tool_name":"Read"`, "s1", ""},
+	} {
+		e, b := decode(t, c.event, "{"+c.raw+"}")
+		if e.Session != c.session || b.Subagent != c.want {
+			t.Errorf("%s: session %q, subagent %q; want %q and %q", c.name, e.Session, b.Subagent, c.session, c.want)
+		}
+	}
+}
+
+// TestCursorHook_AHookThatNamesNoFileNamesNoPath: the hook before a file is
+// read and the one after a file is edited name the file. One that names none
+// gives a call with no path, not one whose path is the empty word, and an edit
+// to no file is no change that can be placed. Break: list the file's name
+// whatever it is.
+func TestCursorHook_AHookThatNamesNoFileNamesNoPath(t *testing.T) {
+	for _, c := range []struct {
+		event, raw string
+		paths      []string
+		changes    int
+	}{
+		{"beforeReadFile", `"content":"x"`, nil, 0},
+		{"beforeReadFile", `"file_path":"","content":"x"`, nil, 0},
+		{"beforeReadFile", `"file_path":"/w/a"`, []string{"/w/a"}, 0},
+		{"afterFileEdit", `"edits":[{"old_string":"o","new_string":"n"}]`, nil, 0},
+		{"afterFileEdit", `"file_path":"","edits":[{"old_string":"o","new_string":"n"}]`, nil, 0},
+		{"afterFileEdit", `"file_path":"/w/a","edits":[{"old_string":"o","new_string":"n"}]`, []string{"/w/a"}, 1},
+	} {
+		e, b := decode(t, c.event, "{"+common+","+c.raw+"}")
+		if b.Call == nil || !reflect.DeepEqual(b.Call.Paths, c.paths) || len(b.Call.Changes) != c.changes {
+			t.Errorf("%s %s: call %+v; want paths %q and %d changes", c.event, c.raw, b.Call, c.paths, c.changes)
+		}
+		if strings.Contains(string(e.Payload), `""`) {
+			t.Errorf("%s %s: the canonical payload holds an empty word: %s", c.event, c.raw, e.Payload)
+		}
+	}
+}
+
 // TestCursorHook_AnActEndsByItsExitStatus: a command's exit status is in its
 // output and decides it, with no status it is unknown; another tool's postToolUse
 // is sent for a success only; a failure hook is a failed act, and says when the

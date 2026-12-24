@@ -79,7 +79,7 @@ func (r *reader) definePython(from, at, end int, open []block, col int) block {
 		return b
 	}
 	name := r.text(at + 1)
-	b.scope = scope + name + "."
+	b.scope = r.under(scope, name, at+1)
 	kind, p := "class", params{}
 	if !b.class {
 		kind = "func"
@@ -90,8 +90,7 @@ func (r *reader) definePython(from, at, end int, open []block, col int) block {
 			p = r.paramsPython(at+2, inClass && r.find(from, at, "staticmethod") < 0)
 		}
 	}
-	r.add(kind, scope, name, extent{r.t[from].at, at + 1, end - 1}, p, true)
-	b.decl = r.at[kind+" "+scope+name]
+	b.decl = r.add(kind, scope, name, extent{r.t[from].at, at + 1, end - 1}, p, true)
 	return b
 }
 

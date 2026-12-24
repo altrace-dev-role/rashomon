@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // FileRecordScope is the marker under the store root that names the record
@@ -32,6 +34,12 @@ const (
 	RecordScopeV5 = "v5"
 )
 
+// maxMarkerBytes bounds the read of a marker that is a view of consent.json:
+// FileRecordScope, FileSteerDisclosure and FileSessionContent each hold one
+// short word and a newline, so a file past this is not one this build wrote,
+// and a hook reads none of it.
+const maxMarkerBytes = 64
+
 // withheldNoConsent is the reason a *_withheld key carries for a content
 // field the record scope on file does not cover (record_v5.go's
 // command_withheld list).
@@ -51,9 +59,13 @@ var ErrRecordScopeWord = errors.New("store: the record_scope marker holds neithe
 //
 // It reads one small file directly, never through Open, for Paused's reason:
 // Open mints an install identity and a key on first use, and a root must not
-// acquire one by being asked what it may record.
+// acquire one by being asked what it may record. The read is
+// regfile.ReadCapped's, as the pause marker's is: a named pipe or a device
+// put at the marker's name is refused at the open and never holds the hook
+// (regfile.ErrNotRegular), and a file over maxMarkerBytes is refused unread
+// (regfile.ErrOverCap). Both are the read's own error, and read v4.
 func RecordScopeMarker(root string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(root, FileRecordScope))
+	b, err := regfile.ReadCapped(filepath.Join(root, FileRecordScope), maxMarkerBytes)
 	if err != nil {
 		return RecordScopeV4, err
 	}

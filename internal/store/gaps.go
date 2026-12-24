@@ -16,6 +16,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/fault"
 	"github.com/altrace-dev-role/rashomon/internal/host"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // window is the half-open range of record instants a forget removes, in Unix
@@ -303,8 +304,10 @@ func readLines(f *os.File) ([][]byte, error) {
 	return lines, err
 }
 
+// readLinesAt is readLines of the file at path, none for a missing one. The
+// open is regfile.Open's: a named pipe or a device at the path is refused.
 func readLinesAt(path string) ([][]byte, error) {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

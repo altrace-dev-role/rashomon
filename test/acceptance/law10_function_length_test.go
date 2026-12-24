@@ -72,9 +72,11 @@ var overLimit = map[string]int{
 // CRIT-6.2: main.go 865 to 817, cmdResume and earlierPauseStart to resume.go.
 // CRIT-2.3: store.go 547 to 530, the install key's read and making to
 // keyfile.go.
+// Wave VII-B W7-3: store.go 530 to 526, createExclusive's write tail to
+// fillExclusive.
 var filesOverLimit = map[string]int{
 	"cmd/rashomon/main.go":    817,
-	"internal/store/store.go": 530,
+	"internal/store/store.go": 526,
 	"cmd/rashomon/watch.go":   526,
 }
 

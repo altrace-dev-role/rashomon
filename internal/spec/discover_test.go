@@ -211,18 +211,38 @@ func TestVER38b_ClaudeProjectDirStopsTheWalk(t *testing.T) {
 }
 
 // TestSP6_WalkDepthCapped: 63 levels below root names 64 directories, root
-// the last; 64 and 70 levels below name the nearest 64, root not among them.
+// the last; 64 and 70 levels below name 64 too, the nearest 63 and then root
+// (W7-Audit-3 H4: the cap passes over the directories between, never the
+// project's own spec).
 func TestSP6_WalkDepthCapped(t *testing.T) {
 	deep := func(n int) string { return "/r" + strings.Repeat("/d", n) }
-	for _, tc := range []struct{ n, last int }{{63, 0}, {64, 1}, {70, 7}} {
+	for _, tc := range []struct{ n, near int }{{63, 1}, {64, 2}, {70, 8}} {
 		got := Locations(deep(tc.n), "/r")
 		if len(got) != MaxWalkDepth {
 			t.Errorf("%d below: %d paths, want %d", tc.n, len(got), MaxWalkDepth)
 			continue
 		}
-		if got[0] != repoAt(deep(tc.n)) || got[MaxWalkDepth-1] != repoAt(deep(tc.last)) {
-			t.Errorf("%d below: %q to %q, want cwd's to %q", tc.n, got[0], got[MaxWalkDepth-1], repoAt(deep(tc.last)))
+		if got[0] != repoAt(deep(tc.n)) || got[MaxWalkDepth-2] != repoAt(deep(tc.near)) || got[MaxWalkDepth-1] != repoAt("/r") {
+			t.Errorf("%d below: %q, then %q and %q last; want cwd's, then %q and root's last",
+				tc.n, got[0], got[MaxWalkDepth-2], got[MaxWalkDepth-1], repoAt(deep(tc.near)))
 		}
+	}
+}
+
+// TestW7H4_RootSpecAppliesBelowTheCap (W7-Audit-3 H4): from 70 levels below
+// the root, the root's spec is read and its task file found beside it; before
+// the fix the walk named the nearest 64 directories, read no spec, and the
+// project's gates and rules were off for every call made that deep. A spec
+// nearer than the cap still wins.
+func TestW7H4_RootSpecAppliesBelowTheCap(t *testing.T) {
+	cwd := "/r" + strings.Repeat("/d", 70)
+	c := found(t, newFS().repo("/r", docA).task("/r", taskDoc()), cwd, "/r")
+	if !slices.Equal(paths(c), []string{repoAt("/r")}) || c.Task == nil {
+		t.Errorf("70 below: sources %v, task %+v; want the root's spec and its task", paths(c), c.Task)
+	}
+	near := filepath.Dir(cwd)
+	if c := found(t, newFS().repo("/r", docA).repo(near, docB), cwd, "/r"); !slices.Equal(paths(c), []string{repoAt(near)}) {
+		t.Errorf("a nearer spec: sources %v, want %s alone", paths(c), repoAt(near))
 	}
 }
 
@@ -435,8 +455,11 @@ func TestSP11_BrokenRepoSpecRecordedNotFatal(t *testing.T) {
 	}
 }
 
-// TestSP12_NoSpecIsNil: no file is nil and no error; an I/O error other than
-// a missing file is no Compiled and the error, wherever it is met.
+// TestSP12_NoSpecIsNil: no file is nil and no error; an I/O error on the
+// managed spec other than a missing file is no Compiled and the error. A
+// repository spec that is there and cannot be read is not that error
+// (W7-Audit-3 H1): it is one Errors line, the managed spec still applies, and
+// the farther repository spec is not read in its place.
 func TestSP12_NoSpecIsNil(t *testing.T) {
 	m := newFS()
 	m.owners[filepath.Dir(managedAt)] = ownerOf{0, fs.ModeDir | 0o755}
@@ -448,12 +471,55 @@ func TestSP12_NoSpecIsNil(t *testing.T) {
 	if c, err := Discover(m, nil, ""); c != nil || err != nil {
 		t.Errorf("no candidates: %+v, %v", c, err)
 	}
-	for _, at := range []string{repoAt("/r/a"), managedAt, filepath.Dir(managedAt)} {
+	for _, at := range []string{managedAt, filepath.Dir(managedAt)} {
 		m := newFS().managed(docA).repo("/r", docB)
 		m.errs[at] = fs.ErrPermission
 		c, err := Discover(m, Locations("/r/a", "/r"), managedAt)
 		if c != nil || !errors.Is(err, fs.ErrPermission) {
 			t.Errorf("permission denied at %s: %+v, %v", at, c, err)
+		}
+	}
+	m = newFS().managed(docA).repo("/r", docB)
+	m.errs[repoAt("/r/a")] = fs.ErrPermission
+	c, err := Discover(m, Locations("/r/a", "/r"), managedAt)
+	line := repoAt("/r/a") + ": repository spec not read: " + fs.ErrPermission.Error()
+	if err != nil || c == nil || !slices.Equal(paths(c), []string{managedAt}) || !slices.Equal(c.Errors, []string{line}) {
+		t.Fatalf("permission denied at %s: %+v, %v; want the managed spec and the line %q", repoAt("/r/a"), c, err, line)
+	}
+	if want := found(t, newFS().managed(docA), "/r/a", "/r"); !slices.Equal(gateIDs(c), gateIDs(want)) || c.Trust != Managed {
+		t.Errorf("permission denied at %s: gates %v trust %q; want the managed spec's %v, managed", repoAt("/r/a"), gateIDs(c), c.Trust, gateIDs(want))
+	}
+}
+
+// TestW7H1_UnreadableRepoSpecCostsNothingElse (W7-Audit-3 H1): whatever the
+// read's failure (a mode, a directory or FIFO OSFS refuses), a repository
+// cannot use its own spec's path to take the managed spec's gates away, nor
+// to fall back to a farther spec. Alone, the unreadable spec is a Compiled
+// with its line and no source, never nil and never an error; the task file is
+// the one beside it, as beside a refused spec; and no binding is asked for a
+// file that gave no digest.
+func TestW7H1_UnreadableRepoSpecCostsNothingElse(t *testing.T) {
+	notRegular := errors.New("spec: " + repoAt("/r/a") + " is not a regular file")
+	for _, readErr := range []error{fs.ErrPermission, notRegular, errors.New("input/output error")} {
+		line := repoAt("/r/a") + ": repository spec not read: " + readErr.Error()
+		m := newFS().managed(docA).repo("/r", docB).task("/r", taskDoc(kv{"id", `"far"`})).task("/r/a", taskDoc(kv{"id", `"near"`}))
+		m.errs[repoAt("/r/a")] = readErr
+		asked := false
+		c, err := DiscoverBound(m, Locations("/r/a/b", "/r"), managedAt, func(string, string) bool { asked = true; return true })
+		if err != nil || c == nil {
+			t.Fatalf("%v: DiscoverBound = %+v, %v; want a Compiled", readErr, c, err)
+		}
+		if !slices.Equal(paths(c), []string{managedAt}) || !slices.Equal(gateIDs(c), []string{"spec:unit"}) || !slices.Equal(c.Errors, []string{line}) {
+			t.Errorf("%v: sources %v gates %v errors %q; want the managed spec, its gate and %q", readErr, paths(c), gateIDs(c), c.Errors, line)
+		}
+		if c.Task == nil || c.Task.ID != "near" || asked {
+			t.Errorf("%v: task %+v, binding asked %t; want the task beside the unreadable spec and no binding asked", readErr, c.Task, asked)
+		}
+		alone := newFS().repo("/r", docB)
+		alone.errs[repoAt("/r/a")] = readErr
+		c, err = Discover(alone, Locations("/r/a/b", "/r"), "")
+		if err != nil || c == nil || c.Sources != nil || c.Gates != nil || !slices.Equal(c.Errors, []string{line}) || c.Trust != Untrusted {
+			t.Errorf("%v, alone: %+v, %v; want the line and no source", readErr, c, err)
 		}
 	}
 }
@@ -498,8 +564,9 @@ func under(p, root string) bool {
 // FuzzLocations: whatever the paths, WalkRoot is the nearer of the roots at
 // or above cwd, or none; Locations names spec paths exactly when cwd is at or
 // below its root, from cwd upward, never above root, none twice, at most
-// MaxWalkDepth, reaching root unless capped, and the same list on a second
-// call.
+// MaxWalkDepth, always ending at root (each one the parent of the one before,
+// but for root's own place after a capped walk), and the same list on a
+// second call.
 func FuzzLocations(f *testing.F) {
 	for _, s := range [][3]string{
 		{"/r/a/b", "/r", ""}, {"/r/a/b", "/r", "/r/a"}, {"/", "/", ""}, {"/r/../x", "/r", ""},
@@ -536,12 +603,13 @@ func FuzzLocations(f *testing.F) {
 				if !under(dir, r) {
 					t.Fatalf("Locations(%q, %q) names %q, above its root", cwd, r, dir)
 				}
-				if (i == 0 && dir != filepath.Clean(cwd)) || (i > 0 && dir != filepath.Dir(prev)) {
+				capped := i == MaxWalkDepth-1 && dir == filepath.Clean(r) && under(prev, dir)
+				if (i == 0 && dir != filepath.Clean(cwd)) || (i > 0 && dir != filepath.Dir(prev) && !capped) {
 					t.Fatalf("Locations(%q, %q)[%d] = %q does not follow %q", cwd, r, i, dir, prev)
 				}
 				prev = dir
 			}
-			if len(got) > 0 && len(got) < MaxWalkDepth && prev != filepath.Clean(r) {
+			if len(got) > 0 && prev != filepath.Clean(r) {
 				t.Fatalf("Locations(%q, %q) stops at %q, short of root", cwd, r, prev)
 			}
 		}

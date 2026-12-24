@@ -116,8 +116,9 @@ type Compiled struct {
 	// Dropped is each repository declaration a managed one shadowed.
 	Dropped []Dropped
 	// Errors has one line per file that applied nothing: "<path>: <Parse's
-	// error>", or "<path>: managed spec ignored: not admin-owned"; and
-	// "<task path>: <ParseTask's or the read's error>" (3.2).
+	// error>", "<path>: repository spec not read: <the read's error>" or
+	// "<path>: managed spec ignored: not admin-owned"; and "<task path>:
+	// <ParseTask's or the read's error>" (3.2).
 	Errors []string
 	// Holdout is the managed spec's holdout object when it has one, else the
 	// repository spec's when that spec is trusted, else the zero Holdout: no

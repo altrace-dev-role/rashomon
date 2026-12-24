@@ -96,7 +96,7 @@ func (c code) covers(rel string) bool {
 	if len(c.rule.Paths) > 0 {
 		return c.rule.Covers(rel)
 	}
-	return !slices.ContainsFunc(c.rule.ExcludePaths, func(p string) bool { return spec.MatchPath(p, rel) })
+	return !slices.ContainsFunc(c.rule.ExcludePaths, func(p string) bool { return spec.MatchExclude(p, rel) })
 }
 
 // hits counts each code rule's matches in a file's content. The content is not

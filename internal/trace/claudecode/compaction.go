@@ -13,6 +13,10 @@ import (
 
 var summaryMark = []byte(`"isCompactSummary":true`)
 
+// CompactionMark is bytes every summary Compactions reads holds, as Claude
+// Code writes it: a file with none of them holds no compaction it would find.
+func CompactionMark() []byte { return summaryMark }
+
 // Compactions reads the compactions of a transcript, in file order. Claude Code
 // writes a boundary record and then the summary for one compaction; the
 // summary is the one read.

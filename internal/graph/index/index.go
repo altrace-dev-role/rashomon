@@ -606,12 +606,16 @@ func apply(s *graph.Store, recs []graph.Record) {
 	}
 }
 
-// knowledge is the records of the configuration's lessons and decisions:
-// a declared node each, and an applies_to edge to every target.
+// declared is the records of the configuration's lessons and decisions: a
+// declared node each, and an applies_to edge to every target. An entry is
+// read only under its kind's own id (les:B227 for a lesson): the id of a
+// file, a unit or a symbol would write a declared node over the code's own,
+// and a kind that is none of knowledge's would stand in the store as one.
 func declared(c Config, rev graph.Rev) []graph.Record {
 	var recs []graph.Record
 	for _, k := range c.Knowledge {
-		if k.ID == "" || k.Kind == "" {
+		pre, rest, ok := strings.Cut(k.ID, ":")
+		if !ok || pre == "" || rest == "" || knowledge.NodeID(k.Kind, rest) != graph.ID(k.ID) {
 			continue
 		}
 		id := graph.ID(k.ID)

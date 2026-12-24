@@ -19,12 +19,23 @@ import (
 // dapi) take gitleaks' token body, so an ordinary file name such as
 // rapidapi_client.py or MSG.handler.go is kept; and a bearer token needs a
 // separator, so BearerTokenAuthenticationFilterTests.java is too (P07N-12).
+//
+// W7-Audit-3 added, each in the rule its family already had or in one of its
+// own: Slack's xoxe-, xoxc- and xoxd-, GitLab's gldt-, glrt- and glptt-,
+// Vault's hvb. and hvr. (L5); the prefixes with no family here, Stripe's
+// whsec_, Google's GOCSPX- and ya29., Tailscale's tskey- and age's
+// AGE-SECRET-KEY-1, at a word's start as R20's are (L5); URL user-info with
+// no user before its colon, `redis://:password@host` (M5); and an
+// Authorization header's credentials under a scheme that is not bearer (M5),
+// the one rule with a capture group: its match needs the header's name, since
+// "basic" before a word is prose, and its span is the group alone, the scheme
+// and the credentials, so the header's name is kept as a bearer token's is.
 var denyRE = &lazyRegexp{parts: []string{
 	`(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}`,
 	`gh[pousr]_[A-Za-z0-9]{36,}`,
 	`github_pat_[A-Za-z0-9_]{22,}`,
-	`glpat-[A-Za-z0-9_-]{20,}`,
-	`xox[abposr]-[A-Za-z0-9-]{10,}`,
+	`gl(?:pat|dt|rt|ptt)-[A-Za-z0-9_-]{20,}`,
+	`xox[abcdeoprs]-[A-Za-z0-9-]{10,}`,
 	`sk-ant-[A-Za-z0-9_-]{20,}`,
 	`sk-(?:proj-)?[A-Za-z0-9_-]{20,}`,
 	`(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}`,
@@ -32,13 +43,15 @@ var denyRE = &lazyRegexp{parts: []string{
 	`eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`,
 	`npm_[A-Za-z0-9]{36}`,
 	`pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}`,
-	`hvs\.[A-Za-z0-9_-]{24,}`,
+	`hv[sbr]\.[A-Za-z0-9_-]{24,}`,
 	`(?:^|[^A-Za-z0-9])(?:dop_v1_|shp(?:at|ca|pa|ss)_|ATATT|xapp-|dp\.st\.)[A-Za-z0-9_.=-]{16,}`,
 	`(?:^|[^A-Za-z0-9])(?:hf_[A-Za-z]{34}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|dapi[a-f0-9]{32})`,
 	`(?:^|[^A-Za-z0-9])(?:key-[0-9a-z]{32}|SK[0-9a-fA-F]{32}|PMAK-[a-f0-9]{24}-[a-f0-9]{34})`,
+	`(?:^|[^A-Za-z0-9])(?:whsec_[A-Za-z0-9+/=]{24,}|GOCSPX-[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9._-]{20,}|tskey-[A-Za-z0-9-]{16,}|AGE-SECRET-KEY-1[0-9A-Z]{20,})`,
 	`-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY`,
-	`[A-Za-z0-9._~%+-]+:[^@/\s]+@`,
+	`(?:[A-Za-z0-9._~%+-]+|//):[^@/\s]+@`,
 	`(?:^|[^A-Za-z0-9])(?i:bearer)[\s:=]+[A-Za-z0-9._~+/=-]{20,}`,
+	`(?i:authorization)["']?\s*[:=]\s*["']?((?i:basic|negotiate|ntlm)\s+[A-Za-z0-9._~+/=-]{4,})`,
 	`(?i:(?:pgpassword|mysql_pwd|database_url|connection_string|client_secret|aws_secret_access_key|aws_session_token|_authtoken|[a-z0-9_]*(?:password|passwd|_pass|_pwd|secret|token|api_key|apikey|access_key|secret_key|private_key|credentials?|_auth|session_key|cookie|_pat|_dsn|_key|passphrase|accountkey))\s*[:=])`,
 }}
 

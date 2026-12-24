@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // The no-spec marker (card SPEC-RULES1, D210). The UserPromptSubmit
@@ -43,7 +45,9 @@ func (s *Store) NoSpecNoted(sessionID, promptID, digest string) bool {
 	if promptID == "" || s.opened() != nil {
 		return false
 	}
-	f, err := os.Open(s.RunDir(sessionID) + string(filepath.Separator) + FileSpecNone)
+	// regfile.Open: a named pipe at the marker's name is refused, so it is no
+	// marker, and a post never waits on it.
+	f, err := regfile.Open(s.RunDir(sessionID) + string(filepath.Separator) + FileSpecNone)
 	if err != nil {
 		return false
 	}

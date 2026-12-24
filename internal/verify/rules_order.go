@@ -222,8 +222,10 @@ func afterRan(h *afterHit, then *ruleLine) tri {
 
 // untouched is whether no write the rule's invalidated_by paths match lies
 // strictly between the seqs: no where one does, maybe where a write between
-// may (a glob, a target the record could not name), else yes. A rule with no
-// invalidated_by is never invalidated.
+// may (a glob, a target the record could not name, an MCP call's among them:
+// the record names no path an MCP tool wrote, so it cannot say the tool
+// wrote none of the rule's), else yes. A rule with no invalidated_by is never
+// invalidated.
 func untouched(r *spec.Rule, c *classified, rels []projectRel, from, to, at int64) tri {
 	if len(r.InvalidatedBy) == 0 {
 		return triYes
@@ -236,9 +238,7 @@ func untouched(r *spec.Rule, c *classified, rels []projectRel, from, to, at int6
 		}
 		switch rel := rels[i].rel; {
 		case w.Path == nil:
-			if !strings.HasPrefix(w.Tool, "mcp__") {
-				t = triMaybe
-			}
+			t = triMaybe
 		case !rels[i].inside:
 		case w.Tool == "Bash" && strings.ContainsAny(rel, "*?[{"):
 			t = triMaybe

@@ -22,8 +22,10 @@ import (
 
 // helperVar makes this test binary stand for the program the scripts call:
 // "ok" does what the command line of the scripts asks, "fail" cannot begin,
-// "crash" ends as a Go panic does, and "unsettled" begins and then cannot
-// settle or end, and removes nothing.
+// "crash" ends as a Go panic does, "unsettled" begins and then cannot settle
+// or end, and removes nothing, and "unread" is given a staged change that is
+// no diff, which it stops a commit for only where the hook says it stops them
+// (EnforceVar), as the command does.
 const helperVar = "RASHOMON_WRAP_TEST_HELPER"
 
 func TestMain(m *testing.M) {
@@ -84,7 +86,15 @@ func helper(how string, args []string) int {
 			return fail(err)
 		}
 	case args[1] == "pre-commit":
-		rep, err := PreCommitCheck(o, os.Stdin)
+		staged := io.Reader(os.Stdin)
+		if how == "unread" {
+			staged = strings.NewReader("no diff of git's")
+		}
+		rep, err := PreCommitCheck(o, staged)
+		if errors.Is(err, ErrDiff) && os.Getenv(EnforceVar) == "1" {
+			fmt.Fprintln(os.Stderr, "helper:", err)
+			return 1
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -275,6 +285,10 @@ func TestPreCommit_AddAndRemove(t *testing.T) {
 		}
 		moved, err := AddPreCommit(once, "/new", true)
 		must(t, err)
+		// Only a hook that stops commits tells the check that it does.
+		if told := EnforceVar + "=1 '/new' wrap pre-commit"; strings.Contains(once, EnforceVar) || !strings.Contains(moved, told) {
+			t.Errorf("%s: watching\n%s\nenforcing, want %q in\n%s", c.name, once, told, moved)
+		}
 		if strings.Contains(moved, "it") && strings.Contains(moved, "here/rashomon") || strings.Count(moved, "wrap pre-commit") != 1 {
 			t.Errorf("%s: moved\n%s", c.name, moved)
 		}
@@ -293,7 +307,10 @@ func TestPreCommit_AddAndRemove(t *testing.T) {
 }
 
 // Only a broken rule stops a commit, and only where the person asked for that.
-// A check that crashed or could not read the change stops nothing.
+// A check that crashed stops nothing. One that could not read the change stops
+// nothing where it only watches, and stops the commit where the person asked
+// for commits to be stopped (W7-Audit M7): a change nobody judged is not one
+// that broke no rule.
 func TestPreCommit_InARealRepository(t *testing.T) {
 	git, err := exec.LookPath("git")
 	if err != nil {
@@ -312,6 +329,8 @@ func TestPreCommit_InARealRepository(t *testing.T) {
 		{"enforcing", "ok", true, "DEBUG\n", true, true},
 		{"enforcing, nothing broken", "ok", true, "fine\n", false, false},
 		{"enforcing, and it crashed", "crash", true, "DEBUG\n", false, false},
+		{"watching, and the change does not read", "unread", false, "DEBUG\n", false, false},
+		{"enforcing, and the change does not read", "unread", true, "fine\n", true, false},
 	} {
 		root := t.TempDir()
 		run := func(args ...string) (string, error) {
@@ -336,6 +355,50 @@ func TestPreCommit_InARealRepository(t *testing.T) {
 		out, err := run("commit", "-m", "x")
 		if (err != nil) != c.stopped || strings.Contains(out, "BROKEN rule:debug src/a.x") != c.says || strings.Contains(out, "theirs") == c.stopped {
 			t.Errorf("%s: %v\n%s", c.name, err, out)
+		}
+	}
+}
+
+// W7C-Diff-1 #11: a pipe ends with the status of the check alone, so a git
+// that failed used to be a change of no files that broke no rule. The hook
+// now says that it failed, and the check then cannot read the change:
+// whatever git had printed by then, a hook that stops commits stops this one.
+func TestPreCommit_AGitThatFailed(t *testing.T) {
+	exe, err := os.Executable()
+	must(t, err)
+	const records = `:000000 100644 0000000 1111111 A\000src/n.x\000`
+	const whole = records + `\000diff --git a/src/n.x b/src/n.x\n@@ -0,0 +1 @@\n+fine\n`
+	for _, sh := range shells(t) {
+		for _, c := range []struct {
+			name, printed string
+			status        int
+			enforce       bool
+			stopped       bool
+		}{
+			{"it printed nothing", "", 128, true, true},
+			{"it printed the records alone", records, 128, true, true},
+			{"it printed the whole change", whole, 1, true, true},
+			{"it printed nothing, and the hook only watches", "", 128, false, false},
+			{"it ended well", whole, 0, true, false},
+			{"it ended well with nothing staged", "", 0, true, false},
+		} {
+			o, bin := ruled(t), t.TempDir()
+			put(t, bin, "git", "#!/bin/sh\nprintf '"+c.printed+"'\nexit "+strconv.Itoa(c.status)+"\n")
+			must(t, os.Chmod(filepath.Join(bin, "git"), 0o755))
+			hook, err := AddPreCommit("", exe, c.enforce)
+			must(t, err)
+			file := filepath.Join(t.TempDir(), "pre-commit")
+			must(t, os.WriteFile(file, []byte(hook), 0o600))
+			cmd := exec.Command(sh, file)
+			cmd.Dir = o.Root
+			cmd.Env = append(os.Environ(), helperVar+"=ok", "PATH="+bin+":"+os.Getenv("PATH"))
+			out, err := cmd.CombinedOutput()
+			if x := (*exec.ExitError)(nil); (err != nil) != c.stopped || err != nil && (!errors.As(err, &x) || x.ExitCode() != 1) {
+				t.Errorf("%s, %s: %v\n%s", sh, c.name, err, out)
+			}
+			if failed := c.status != 0; strings.Contains(string(out), ErrDiff.Error()) != failed {
+				t.Errorf("%s, %s: the check said\n%s", sh, c.name, out)
+			}
 		}
 	}
 }

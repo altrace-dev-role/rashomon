@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -183,19 +184,26 @@ func (b *Brief) bind() {
 
 // deliver renders the bound lines through the task-preflight graph
 // template, from all of them down to one, and keeps the first that
-// renders; a line the ladder stepped past is dropped with a decision. A
+// renders; a line the ladder stepped past is dropped with a decision that
+// says why the brief did not render with it: over the cap where the
+// renderer refused the size alone (render.ErrOverCap), else the check that
+// refused, so a line a check took out is not read as one the budget cut. A
 // brief none of whose kept lines is keyed on the graph is empty.
 func (b *Brief) deliver() {
+	why := make([]string, len(b.Lines))
 	for n := len(b.Lines); n > 0; n-- {
 		m, err := render.New(pattern.TaskPreflight, b.binding(n, nil))
-		if err != nil {
-			continue
+		if err == nil {
+			b.Message, b.Kept = m, n
+			break
 		}
-		b.Message, b.Kept = m, n
-		break
+		why[n-1] = "dropped: over the brief's cap"
+		if !errors.Is(err, render.ErrOverCap) {
+			why[n-1] = "refused: " + err.Error()
+		}
 	}
 	for i := b.Kept; i < len(b.Lines); i++ {
-		b.Decisions = append(b.Decisions, Decision{ID: b.Lines[i].Key, Line: i + 1, Why: "dropped: over the brief's cap"})
+		b.Decisions = append(b.Decisions, Decision{ID: b.Lines[i].Key, Line: i + 1, Why: why[i]})
 	}
 	if !slices.ContainsFunc(b.Lines[:b.Kept], keyed) {
 		b.Message, b.Kept = render.Message{}, 0

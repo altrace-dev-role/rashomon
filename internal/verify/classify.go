@@ -268,9 +268,17 @@ type write struct {
 	Tool  string
 	// SHA is the sha256 the post recorded for the file a non-Bash named
 	// write names, as the call left it (ContentSHA256); nil where it has
-	// none, and for every other write (P5A).
+	// none, and for every other write (P5A); &unrunSHA where such a call has
+	// no execution at all. bind is its one reader.
 	SHA *string
 }
+
+// unrunSHA is the sha, by its address, of a hashed write whose call the record
+// holds no execution for: declared and refused, or not landed yet. It is never
+// read, and it stands where a ninth word would grow the write past 64 bytes.
+// Such a call left no file as it is, so bind keeps the sha an earlier write
+// of the path recorded, and reads the path unknown where there is none.
+var unrunSHA string
 
 // agent is the id of the subagent whose call made w; nil for the main agent,
 // or where w has no call.
@@ -346,9 +354,9 @@ func (w *write) fileKey() string {
 // withheld; an MCP call, which the record cannot see into. Every family
 // counts it as an unknown-target write and changes no state for it
 // (gateStates); the turn's row is where it fails closed
-// (TurnCounts.UnnamedWriteSeq). A declaration without an
-// execution is still a write, since nothing says it did not write, and never
-// a gate run, which has no outcome without one.
+// (TurnCounts.UnnamedWriteSeq). A declaration without an execution is still
+// recorded as a write (leaving any earlier executed write's sha intact via
+// unrunSHA in bind) and never as a gate run, which has no outcome without one.
 //
 // Sources: classify reads a declaration's FilePath and WrittenPaths as paths,
 // both capped by store.CapDeclaration before the write, and no other field:
@@ -392,6 +400,8 @@ func classifyWith(run *store.Run, picked map[string]*store.Execution) (runs []ga
 		writes, unnamed = appendWrites(writes, unnamed, d, e)
 		if e != nil && hashed(d) {
 			writes[n].SHA = e.ContentSHA256
+		} else if hashed(d) {
+			writes[n].SHA = &unrunSHA
 		}
 		if e == nil || d.ToolName != "Bash" {
 			continue

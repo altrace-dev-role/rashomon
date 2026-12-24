@@ -4,6 +4,7 @@
 package readers
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"io/fs"
@@ -12,6 +13,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/linescan"
+	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
 	"github.com/altrace-dev-role/rashomon/internal/trace/codex"
@@ -35,6 +38,11 @@ type Reader struct {
 	// nil for an agent whose file marks none, which is not to say it had none.
 	Compactions func(r io.Reader) ([]trace.Compaction, error)
 
+	// cut is bytes every record Compactions reads holds as the agent writes
+	// it, so a file with none of them is not handed to Compactions (the
+	// package's Compactions); nil where no bytes mark one, and it always is.
+	cut []byte
+
 	// files are the patterns, below a root, of the files that are each one
 	// session. A root holds other files too: a second copy of a session, a
 	// subagent's record, a repository the agent worked in.
@@ -49,9 +57,9 @@ type Reader struct {
 func All() []Reader {
 	return []Reader{
 		{Agent: "claude-code", Roots: under(".claude/projects"), Read: claudecode.ReadContent, files: []string{"*/*.jsonl"},
-			Compactions: claudecode.Compactions, folder: dashed},
+			Compactions: claudecode.Compactions, cut: claudecode.CompactionMark(), folder: dashed},
 		{Agent: "codex", Roots: under(".codex/sessions"), Read: codex.ReadContent, files: []string{"*/*/*/rollout-*.jsonl"},
-			Compactions: codex.Compactions},
+			Compactions: codex.Compactions, cut: codex.CompactionMark()},
 		// The flat form is the older one.
 		{Agent: "cursor", Roots: under(".cursor/projects"), Read: cursor.ReadContent,
 			files:  []string{"*/agent-transcripts/*.jsonl", "*/agent-transcripts/*/*.jsonl"},
@@ -61,6 +69,40 @@ func All() []Reader {
 		{Agent: "gemini", Roots: under(".gemini/antigravity/brain", ".gemini/antigravity-cli/brain", ".gemini/antigravity-ide/brain"),
 			Read: gemini.ReadContent, files: []string{"*/.system_generated/logs/transcript_full.jsonl"}},
 	}
+}
+
+// Compactions reads the compactions of a session file whose agent is not
+// known: those of the first agent whose reader finds any, nil where none does.
+// The file is read once for the bytes each agent marks a compaction with
+// (Reader.cut), and then by the reader of an agent whose bytes it holds and by
+// no other. One agent's reader decodes every line of a file, so asked of each
+// agent's reader in turn, a long session of another agent's was decoded whole
+// to find nothing; a file that marks no compaction is now read once and
+// decoded by none.
+func Compactions(f io.ReadSeeker) ([]trace.Compaction, error) {
+	all := All()
+	held := make([]bool, len(all))
+	sc := linescan.New(f, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
+	for sc.Scan() {
+		for i, r := range all {
+			held[i] = held[i] || r.Compactions != nil && bytes.Contains(sc.Bytes(), r.cut)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	for i, r := range all {
+		if !held[i] {
+			continue
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return nil, err
+		}
+		if cuts, err := r.Compactions(f); err != nil || len(cuts) > 0 {
+			return cuts, err
+		}
+	}
+	return nil, nil
 }
 
 // dashed is dir with a dash for every byte that is not a letter or a digit.

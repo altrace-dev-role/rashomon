@@ -176,22 +176,26 @@ func (w *rubyReader) typeRuby(i int, scope string, def bool) int {
 		scope = ""
 		k++
 	}
-	name := w.text(k)
+	var q qualified
+	q.seg(".", w.text(k))
 	for w.is(k+1, "::") && w.isWord(k+2) {
-		name += "." + w.text(k+2)
+		q.seg(".", w.text(k+2))
 		k += 2
 	}
-	o := w.push(i, scope+name+".")
+	name := q.String()
+	o := w.push(i, scope)
+	if q.over {
+		w.tooLong(i)
+	}
 	if !plain(name) || def {
-		o.scope = scope
 		return k + 1
 	}
 	kind := "type"
 	if w.is(i, "class") {
 		kind = "class"
 	}
-	w.add(kind, scope, name, extent{w.t[i].at, k, k}, params{}, true)
-	o.decl, o.from, o.span = w.at[kind+" "+scope+name], w.t[i].at, w.spanned()
+	o.scope = w.under(scope, name, k)
+	o.decl, o.from, o.span = w.add(kind, scope, name, extent{w.t[i].at, k, k}, params{}, true), w.t[i].at, w.spanned()
 	return k + 1
 }
 
@@ -202,12 +206,18 @@ func (w *rubyReader) defRuby(i int, scope string, def bool) int {
 	for w.in(k+1, ".", "::") && w.t[k+1].at == w.t[k].end {
 		k += 2
 	}
-	at, name := k, w.text(k)
+	at := k
+	var marks qualified
+	marks.add(w.text(k))
 	k++
-	for name != "" && !w.isWord(at) && k < len(w.t) && w.t[k].at == w.t[k-1].end && !w.is(k, "(") {
-		name += w.text(k) // an operator of more than one mark: [], ==, <=>
+	for marks.b.Len() > 0 && !w.isWord(at) && k < len(w.t) && w.t[k].at == w.t[k-1].end && !w.is(k, "(") {
+		marks.add(w.text(k)) // an operator of more than one mark: [], ==, <=>
 		k++
 	}
+	if marks.over {
+		w.tooLong(at)
+	}
+	name := marks.String() // "" for one over, which is then not declared
 	if w.isWord(at) && w.is(k, "=") && w.t[k].at == w.t[k-1].end {
 		name += "="
 		k++
@@ -228,8 +238,7 @@ func (w *rubyReader) defRuby(i int, scope string, def bool) int {
 	o := w.push(i, scope)
 	o.def = true
 	if !def && plain(name) {
-		w.add(kind, scope, name, x, p, true)
-		o.decl, o.from, o.span = w.reader.at[kind+" "+scope+name], x.from, w.spanned()
+		o.decl, o.from, o.span = w.add(kind, scope, name, x, p, true), x.from, w.spanned()
 	}
 	return k
 }

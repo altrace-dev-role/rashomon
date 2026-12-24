@@ -4,8 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 )
@@ -15,13 +19,15 @@ import (
 // under and what it measured (LEARNING.md section 11). Tokens is null when
 // the transcript's usage was not read; the other numbers are the session's.
 // Good is the pair going the way the group aims: the note's named target
-// touched in the next five acts, or the lesson not recurring.
+// touched in the next five acts, or the lesson not recurring. Completed is a
+// pointer so that a row which does not say it is told from one that says
+// false: the completion guardrail reads a false as a session that failed.
 type SessionRow struct {
 	Group       string `json:"group"`
 	Arm         string `json:"arm"`
 	Developer   string `json:"developer"`
 	Repo        string `json:"repo"`
-	Completed   bool   `json:"completed"`
+	Completed   *bool  `json:"completed"`
 	Good        bool   `json:"good"`
 	Interrupted bool   `json:"interrupted"`
 	Turns       int    `json:"turns"`
@@ -33,7 +39,10 @@ type SessionRow struct {
 
 // ReadSessions reads the rows, one JSON object per line, blank lines left
 // out. A row with no group, an arm that is not holdout or treated, or a
-// negative count is refused with its line number.
+// negative count is refused with its line number. So is a row with a field
+// SessionRow does not have, and a row that does not say completed, true or
+// false: a row that spells the field "complete" would else read as a session
+// that failed, and count against the completion guardrail.
 func ReadSessions(r io.Reader) ([]learn.Session, error) {
 	var out []learn.Session
 	sc := bufio.NewScanner(r)
@@ -43,23 +52,42 @@ func ReadSessions(r io.Reader) ([]learn.Session, error) {
 		if len(line) == 0 {
 			continue
 		}
-		var row SessionRow
-		if err := json.Unmarshal(line, &row); err != nil {
+		row, err := readRow(line)
+		if err != nil {
 			return nil, fmt.Errorf("line %d: %w", n, err)
 		}
 		if row.Group == "" || (row.Arm != learn.ArmHoldout && row.Arm != learn.ArmTreated) ||
 			row.Turns < 0 || row.Calls < 0 || row.WallMS < 0 || row.Corrections < 0 {
 			return nil, fmt.Errorf("line %d: a row needs a group, an arm of holdout or treated, and no negative count", n)
 		}
+		if row.Completed == nil {
+			return nil, fmt.Errorf("line %d: a row says completed, true or false", n)
+		}
 		tokens := int64(-1)
 		if row.Tokens != nil && *row.Tokens >= 0 {
 			tokens = *row.Tokens
 		}
 		out = append(out, learn.Session{Group: row.Group, Arm: row.Arm, Developer: row.Developer, Repo: row.Repo,
-			Completed: row.Completed, Good: row.Good, Interrupted: row.Interrupted, Turns: row.Turns,
+			Completed: *row.Completed, Good: row.Good, Interrupted: row.Interrupted, Turns: row.Turns,
 			Calls: row.Calls, WallMS: row.WallMS, Tokens: tokens, Corrections: row.Corrections})
 	}
 	return out, sc.Err()
+}
+
+// readRow decodes one line as one SessionRow and nothing after it. A field
+// the row does not have is an error, as json.Unmarshal's are, and so is a
+// second value on the line, which a Decoder alone would leave unread.
+func readRow(line []byte) (SessionRow, error) {
+	var row SessionRow
+	dec := json.NewDecoder(bytes.NewReader(line))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&row); err != nil {
+		return row, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return row, errors.New("more than one JSON value on the line")
+	}
+	return row, nil
 }
 
 // Guardrails writes the report: for each group, in the order its first row
@@ -120,10 +148,28 @@ func writePattern(w io.Writer, p learn.Pattern) {
 	}
 }
 
-// clipTo is s cut to n bytes with "..." where it was.
+// clipTo is s as one line of at most n characters, for a name the rows gave
+// that the report prints: each control character and each Unicode line or
+// paragraph separator is a space, so a name holding a newline cannot start a
+// line of its own that reads as the report's (a second "FLAGGED" row), and
+// each run of bytes that is not UTF-8 is one U+FFFD. A name over n characters is cut to
+// n-3 of them with "..." after, on a character's boundary, never inside one.
 func clipTo(s string, n int) string {
-	if len(s) <= n {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(s, "\uFFFD"))
+	if n <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
-	return s[:n-3] + "..."
+	rs := []rune(s)
+	if n < 3 {
+		return string(rs[:n])
+	}
+	return string(rs[:n-3]) + "..."
 }

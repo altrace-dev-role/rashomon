@@ -155,8 +155,9 @@ var (
 	targetKeys  = []string{"kind", "id"}
 )
 
-// text is a non-empty string without control characters (OWASP: reject, do
-// not sanitise) of at most maxRunes runes, or any length when maxRunes is 0.
+// text is a non-empty string without control or invisible characters (OWASP:
+// reject, do not sanitise) of at most maxRunes runes, or any length when
+// maxRunes is 0.
 func (r *reader) text(n *node, maxRunes int) string {
 	if n.kind != kString {
 		r.fail(ReasonType, 0)
@@ -171,12 +172,37 @@ func (r *reader) checkText(s string, maxRunes int) string {
 		r.fail(ReasonEmpty, 0)
 	case slices.ContainsFunc([]rune(s), unicode.IsControl):
 		r.fail(ReasonControl, 0)
+	case strings.ContainsFunc(s, invisible):
+		r.fail(ReasonControl, 0)
 	case maxRunes > 0 && utf8.RuneCountInString(s) > maxRunes:
 		r.fail(ReasonTooLong, maxRunes)
 	default:
 		return s
 	}
 	return ""
+}
+
+// invisible reports a character that can hide or reorder what a person reads
+// on the line: a bidirectional embedding, override or isolate, the zero width
+// space, the word joiner, the byte order mark, a tag character, or a line or
+// paragraph separator (Zl, Zp). A spec's text reaches a flag and, when it is
+// trusted, the agent's note, so such text is refused as a control character
+// is (W7-Audit-3 M2).
+//
+// The other format characters are part of how text is written and are kept
+// (W7C-Diff-1 #13): the joiner of an emoji sequence, the non-joiner of
+// Persian and Indic words, the soft hyphen, the marks that say a direction
+// and override none. Refusing all of Cf refused the whole file for one of
+// them, and a file that does not parse applies no rule.
+func invisible(c rune) bool {
+	switch {
+	case c >= 0x202a && c <= 0x202e, c >= 0x2066 && c <= 0x2069:
+	case c == 0x200b, c == 0x2060, c == 0xfeff:
+	case c >= 0xe0000 && c <= 0xe007f:
+	default:
+		return unicode.In(c, unicode.Zl, unicode.Zp)
+	}
+	return true
 }
 
 func (r *reader) plain(n *node) string { return r.text(n, 0) }
@@ -377,7 +403,7 @@ func (r *reader) gate(n *node, seen map[string]struct{}) (g Gate) {
 	g.Match = field(r, f, "match", false, r.oneOf(matchModes))
 	g.Aliases = field(r, f, "aliases", false, func(n *node) [][]string { return list(r, n, r.words) })
 	g.Dir = field(r, f, "dir", false, r.plain)
-	g.AppliesTo = field(r, f, "applies_to", false, r.words)
+	g.AppliesTo = field(r, f, "applies_to", false, r.globs)
 	g.Required = field(r, f, "required", false, r.boolean)
 	g.PartialFlags = field(r, f, "partial_flags", false, r.words)
 	g.SuccessLine = field(r, f, "success_line", false, r.regexes)
@@ -480,8 +506,8 @@ func (r *reader) rule(n *node, seen map[string]struct{}) (x Rule) {
 	x.Alternative = field(r, f, "alternative", false, r.alt)
 	x.Pattern = field(r, f, "pattern", false, r.regex)
 	x.Languages = field(r, f, "languages", false, r.words)
-	x.Paths = field(r, f, "paths", false, r.words)
-	x.ExcludePaths = field(r, f, "exclude_paths", false, r.words)
+	x.Paths = field(r, f, "paths", false, r.globs)
+	x.ExcludePaths = field(r, f, "exclude_paths", false, r.globs)
 	x.Command = field(r, f, "command", false, r.command)
 	x.Modes = field(r, f, "modes", false, func(n *node) []string { return list(r, n, r.oneOf(pathModes)) })
 	x.At = field(r, f, "at", false, func(n *node) []string { return list(r, n, r.oneOf(atPoints)) })
@@ -491,7 +517,7 @@ func (r *reader) rule(n *node, seen map[string]struct{}) (x Rule) {
 	x.After = field(r, f, "after", false, r.command)
 	x.AfterGate = field(r, f, "after_gate", false, r.id(nil))
 	x.SameRunKey = field(r, f, "same_run_key", false, r.words)
-	x.InvalidatedBy = field(r, f, "invalidated_by", false, r.words)
+	x.InvalidatedBy = field(r, f, "invalidated_by", false, r.globs)
 	r.ruleRefs(f, &x)
 	x.DocumentedIn = field(r, f, "documented_in", false, r.documents)
 	if x.Kind == "protect_path" && x.Modes == nil {

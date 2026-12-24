@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -78,6 +79,52 @@ func TestRES7_StreamCopiesOnlyWantedPaths(t *testing.T) {
 				t.Errorf("oneByte=%v: missing %+v in %+v", oneByte, w, out)
 			}
 			seen[w]--
+		}
+	}
+}
+
+// TestW73_L18_AKeySpelledAsTheWildcardIsNoArrayElement: "[]" in a path is
+// every element of an array, and no object key. A value under a key that is
+// spelled "[]" is not at the path, whether the path ends there or goes on
+// through it, with Fold or without, and the keys beside it are read as they
+// are; an array at the same place gives its elements as before. Break:
+// compare the key with the path's element alone, and the object's values
+// are copied as if they were an array's.
+func TestW73_L18_AKeySpelledAsTheWildcardIsNoArrayElement(t *testing.T) {
+	for _, fold := range []bool{false, true} {
+		paths := []Path{
+			{Elems: []string{"a", "[]"}, Max: 64, Mode: CaptureHead, Fold: fold},
+			{Elems: []string{"a", "[]", "id"}, Max: 64, Mode: CaptureHead, Fold: fold},
+			{Elems: []string{"[]"}, Max: 64, Mode: CaptureHead, Fold: fold},
+			{Elems: []string{"a", "[]"}, Mode: CapturePresence, Fold: fold},
+			{Elems: []string{"b"}, Max: 64, Mode: CaptureHead, Fold: fold},
+		}
+		for _, c := range []struct {
+			in   string
+			want []got
+		}{
+			// The key: nothing at any path through it, and b beside it is read.
+			{`{"a":{"[]":"key"},"b":"yes"}`, []got{{4, "yes", false}}},
+			{`{"a":{"[]":{"id":"under the key"}},"b":"yes"}`, []got{{4, "yes", false}}},
+			{`{"a":{"[]":[{"id":"under the key"}]},"b":"yes"}`, []got{{4, "yes", false}}},
+			{`{"[]":"top","a":{"x":1},"b":"yes"}`, []got{{4, "yes", false}}},
+			{`{"a":[{"[]":"key","id":"t1"}],"b":"yes"}`, []got{{3, "", false}, {1, "t1", false}, {0, `{"[]":"key","id":"t1"}`, false}, {4, "yes", false}}},
+			// The array: its elements, as before.
+			{`{"a":["el"],"b":"yes"}`, []got{{3, "", false}, {0, "el", false}, {4, "yes", false}}},
+			{`{"a":[{"id":"t1"},{"id":"t2"}]}`, []got{
+				{3, "", false}, {1, "t1", false}, {0, `{"id":"t1"}`, false},
+				{3, "", false}, {1, "t2", false}, {0, `{"id":"t2"}`, false},
+			}},
+		} {
+			for _, oneByte := range []bool{false, true} {
+				out, err := stream(t, c.in, paths, oneByte)
+				if err != nil {
+					t.Fatalf("%s: %v", c.in, err)
+				}
+				if !slices.Equal(out, c.want) {
+					t.Errorf("fold=%v oneByte=%v %s:\n got %+v\nwant %+v", fold, oneByte, c.in, out, c.want)
+				}
+			}
 		}
 	}
 }

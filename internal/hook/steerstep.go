@@ -102,15 +102,101 @@ func storeNamed(input []byte, root string) bool {
 // is one scan. The escaped form is built only for an input that escapes a
 // slash, which neither encoding/json nor Claude Code's payloads do, so the
 // common path allocates nothing (each []byte conversion is read-only and
-// zero-copy). A root of "" is none.
+// zero-copy). A root of "" is none. A root under the home is named by the
+// home's short forms too (homeNamed), and any root by the variables the store
+// reads it from (envNamed). The variable that is the root names it with no
+// last element beside it (`$RASHOMON_HOME/spec-trust.json`), so an input
+// that holds none is asked for that variable alone: two scans.
 func rootNamed(input []byte, root string) bool {
-	if root == "" || !bytes.Contains(input, []byte(filepath.Base(root))) {
+	if root == "" {
 		return false
 	}
-	if bytes.Contains(input, []byte(root)) {
+	if !bytes.Contains(input, []byte(filepath.Base(root))) {
+		return bytes.Contains(input, []byte(envRoot))
+	}
+	if bytes.Contains(input, []byte(root)) || homeNamed(input, root) || envNamed(input, filepath.Base(root)) {
 		return true
 	}
 	return bytes.Contains(input, []byte(`\/`)) && bytes.Contains(input, []byte(strings.ReplaceAll(root, "/", `\/`)))
+}
+
+// envRoot and envState are the variables the store reads its root from
+// (store.DefaultRoot): the first is the root, the second the directory the
+// default root's last element stands in.
+const envRoot, envState = "RASHOMON_HOME", "XDG_STATE_HOME"
+
+// envNamed reports a tool input that names the root by a variable the store
+// reads it from: envRoot anywhere, or envState with base, the root's last
+// element, anywhere after it (`"$XDG_STATE_HOME"/rashomon`). The shell
+// expands either where no scan sees the path, and shape names no target that
+// holds a `$`. It reads no environment: a line that names a variable the
+// hook's own store was not opened by is named too, on the superset's side
+// (storeNamed). It allocates nothing.
+func envNamed(input []byte, base string) bool {
+	if bytes.Contains(input, []byte(envRoot)) {
+		return true
+	}
+	i := bytes.Index(input, []byte(envState))
+	return i >= 0 && bytes.Contains(input[i:], []byte(base))
+}
+
+// homeNamed reports a tool input that names root, a directory under the home,
+// by a spelling of the home (homeAt) and root's path from the home anywhere
+// after it: `~/.local/state/rashomon` is the default root, and a line that
+// writes there by that spelling shows no absolute path for rootNamed to find,
+// nor one the record can name (shape names no target that starts with `~` or
+// holds a `$`). The path need not follow the spelling: a quote closes between
+// them in `"$HOME"/.local/state/rashomon`, and a line may `cd ~` first. The
+// home is the hook's own (os.UserHomeDir), as startDirectory reads it and
+// with its limit: a line that sets HOME itself is not seen. An input holding
+// no spelling costs three scans, reads no home and allocates nothing; one
+// that holds one reads the home once.
+func homeNamed(input []byte, root string) bool {
+	i := homeAt(input)
+	if i < 0 {
+		return false
+	}
+	rel := underHome(root)
+	return rel != "" && bytes.Contains(input[i:], []byte(rel))
+}
+
+// homeAt is where input first spells the home directory as a shell line does,
+// `~`, `$HOME` or `${HOME}`, -1 where it does not. `$HOME` at the head of a
+// longer name (`$HOMEBREW_PREFIX`) is another variable.
+func homeAt(input []byte) int {
+	first := bytes.IndexByte(input, '~')
+	if i := bytes.Index(input, []byte("${HOME}")); i >= 0 && (first < 0 || i < first) {
+		first = i
+	}
+	for from := 0; ; {
+		i := bytes.Index(input[from:], []byte("$HOME"))
+		if i < 0 || first >= 0 && from+i > first {
+			return first
+		}
+		i, from = from+i, from+i+len("$HOME")
+		if from == len(input) || !nameByte(input[from]) {
+			return i
+		}
+	}
+}
+
+// nameByte reports a byte a shell variable's name may hold after its first.
+func nameByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// underHome is root's path from the hook's home directory, "" where the home
+// is not known or root is not under it.
+func underHome(root string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return ""
+	}
+	rel, err := filepath.Rel(home, root)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return ""
+	}
+	return filepath.ToSlash(rel)
 }
 
 // writtenNamed is the paths a call names as written, read as the

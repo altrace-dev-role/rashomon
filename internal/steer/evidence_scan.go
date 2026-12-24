@@ -3,12 +3,12 @@ package steer
 import (
 	"bytes"
 	"io"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 	"github.com/altrace-dev-role/rashomon/internal/linescan"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // The transcript read of CHANNEL-EVIDENCE1. The Stop path read no transcript
@@ -84,13 +84,16 @@ func ScanTranscript(path, sessionID string, needles []Needle, lim ScanLimits) (f
 			newest = n.At
 		}
 	}
-	f, err := os.Open(path)
+	// regfile.Open does not wait and refuses what is not a regular file by
+	// the descriptor it opened: a named pipe at the path held os.Open, and so
+	// the Stop, until a writer came, before any line let the deadline end it.
+	f, err := regfile.Open(path)
 	if err != nil {
 		return found, false
 	}
 	defer f.Close() //nolint:errcheck // read only
 	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil {
 		return found, false
 	}
 	size, off := fi.Size(), int64(0)

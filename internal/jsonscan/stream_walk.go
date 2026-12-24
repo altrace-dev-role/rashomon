@@ -72,7 +72,7 @@ func (s *streamer) member() error {
 	m := s.mask()
 	d := s.depth - 1
 	if !s.isObject() {
-		s.match(m, d, "[]", false)
+		s.match(m, d, anyElem, false, false)
 		return nil
 	}
 	c, ok := s.peek()
@@ -96,17 +96,24 @@ func (s *streamer) member() error {
 	}
 	s.pos++
 	s.skipWS()
-	s.match(m, d, string(s.key), s.keyLong)
+	s.match(m, d, string(s.key), s.keyLong, true)
 	return nil
 }
 
-func (s *streamer) match(m uint64, d int, elem string, long bool) {
+// match sets the masks for the member elem names: an object's key (key), or
+// anyElem for an array's element. A path's anyElem is only ever an array's
+// element, so a key that is spelled "[]" matches no path through it: the
+// value at {"a":{"[]":v}} is not at a,[] as the elements of {"a":[v]} are.
+func (s *streamer) match(m uint64, d int, elem string, long, key bool) {
 	s.t, s.cont = 0, 0
 	if m == 0 || long {
 		return
 	}
 	for i, p := range s.paths {
 		if m&(1<<i) == 0 || d >= len(p.Elems) || !p.elemIs(d, elem) {
+			continue
+		}
+		if key && p.Elems[d] == anyElem {
 			continue
 		}
 		if d == len(p.Elems)-1 {

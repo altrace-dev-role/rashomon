@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // The check by file state's tables (internal/treestate): one per gate run's
@@ -78,7 +80,8 @@ func (s *Store) ReadTreeState(sessionID, name string, limit int64) ([]byte, erro
 	if !IsTreeStateFile(name) {
 		return nil, os.ErrInvalid
 	}
-	f, err := os.Open(filepath.Join(s.RunDir(sessionID), name))
+	// regfile.Open: a named pipe at the table's name is refused, never read.
+	f, err := regfile.Open(filepath.Join(s.RunDir(sessionID), name))
 	if err != nil {
 		return nil, err
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -157,28 +158,43 @@ func TestSP15_HookDiscoversTheNearestSpec(t *testing.T) {
 }
 
 // TestSP16_BrokenSpecIsOneFlagNotAStop: a spec Parse refuses, a spec.json
-// that is a directory (an I/O error to Discover) and a payload with no cwd
-// each give the view a spec with no path and one Errors line, the user's one
-// flag, and the step still answers: the note the run raises prints as it
-// does with no spec (card 3.1 R3; README 3.1 rule 5).
+// that is a directory, a managed spec whose path cannot be read (an I/O error
+// to Discover) and a payload with no cwd each give the view a spec with no
+// path and one Errors line, the user's one flag, and the step still answers:
+// the note the run raises prints as it does with no spec (card 3.1 R3; README
+// 3.1 rule 5). Since W7-Audit-3 H1 the directory is Discover's own line and
+// no error to it, so the managed row is the one that reaches the hook's
+// spec.Unreadable: a managed directory that is a file, which lstat refuses
+// as not a directory.
 func TestSP16_BrokenSpecIsOneFlagNotAStop(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		tree func(s specTree) (cwd, line string)
+		tree func(s specTree) (cwd, managedDir, line string)
 	}{
-		{"a refused spec", func(s specTree) (string, string) {
+		{"a refused spec", func(s specTree) (string, string, string) {
 			s.mkdir(".git")
-			return s.base, s.put(s.base, `{"rashomon_spec": 2}`) + ": spec: "
+			return s.base, "", s.put(s.base, `{"rashomon_spec": 2}`) + ": spec: "
 		}},
-		{"a directory at spec.json", func(s specTree) (string, string) {
+		{"a directory at spec.json", func(s specTree) (string, string, string) {
 			s.mkdir(".git")
-			s.mkdir(".claude", "rashomon", "spec.json")
-			return s.base, "spec: " + filepath.Join(s.base, ".claude", "rashomon", "spec.json") + " is not a regular file"
+			at := s.mkdir(".claude", "rashomon", "spec.json")
+			return s.base, "", at + ": repository spec not read: spec: " + at + " is not a regular file"
 		}},
-		{"no cwd", func(specTree) (string, string) { return "", errNoCWD }},
+		{"a managed directory that is a file", func(s specTree) (string, string, string) {
+			s.mkdir(".git")
+			managedDir := filepath.Join(s.base, "managed")
+			if err := os.WriteFile(managedDir, nil, 0o644); err != nil {
+				s.t.Fatal(err)
+			}
+			return s.base, managedDir, "lstat " + filepath.Join(managedDir, "rashomon", "spec.json") + ": "
+		}},
+		{"no cwd", func(specTree) (string, string, string) { return "", "", errNoCWD }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cwd, line := tc.tree(newSpecTree(t))
+			cwd, managedDir, line := tc.tree(newSpecTree(t))
+			if managedDir != "" && runtime.GOOS == "windows" {
+				t.Skip("a path through a file is a missing path there, not an I/O error")
+			}
 			f := newST(t)
 			if cwd != "" {
 				f.cwd = cwd
@@ -187,11 +203,13 @@ func TestSP16_BrokenSpecIsOneFlagNotAStop(t *testing.T) {
 			// The no-cwd row's red names none; the calls before it keep
 			// the fixture's, so the regression is the one the others see.
 			p.cwd = cwd
-			_, view, ok := p.judge(stEnv(0))
+			env := stEnv(0)
+			env.ManagedDir = managedDir
+			_, view, ok := p.judge(env)
 			if !ok || view.Spec == nil || view.Spec.Path != "" || len(view.Spec.Errors) != 1 || !strings.HasPrefix(view.Spec.Errors[0], line) {
 				t.Fatalf("judge: ok %v, spec %+v; want no path and one line starting %q", ok, view.Spec, line)
 			}
-			if b := p.Steer(stEnv(0)); !printsFlag(t, b) {
+			if b := p.Steer(env); !printsFlag(t, b) {
 				t.Errorf("Steer printed %q; want the regression's flag", b)
 			}
 		})

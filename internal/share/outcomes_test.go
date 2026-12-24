@@ -94,7 +94,9 @@ func marshal(t *testing.T, o Outcomes) string {
 // flag_only lines of the closed set, 7 here; the holdout, the suppressed
 // line, the candidate and the unknown pattern count nowhere and widen no
 // period; by_pattern has the two patterns that fired, in pattern.All's order,
-// a number at five and "<5" under it.
+// a number at five and "<5" under it. The total of 7 is counted and is not
+// printed: beside the row of 5 it would give the row under the floor back
+// (TestSH1d_ATotalBesideAFlooredRowIsWithheld).
 func TestSH1_CountsFiredByDeliveryAndPattern(t *testing.T) {
 	st := sevenFired(t)
 	o, err := BuildOutcomes(st)
@@ -103,7 +105,7 @@ func TestSH1_CountsFiredByDeliveryAndPattern(t *testing.T) {
 	}
 	want := `{"schema":"outcomes/1","install_digest":"` + st.InstallDigest() + `",` +
 		`"period":{"from_unix_ms":1000,"to_unix_ms":9000},` +
-		`"counts":{"fired":7,"fixed":"<5","ignored":"<5","overridden":"<5"},` +
+		`"counts":{"fired":"<5","fixed":"<5","ignored":"<5","overridden":"<5"},` +
 		`"by_pattern":[` +
 		`{"pattern":"regression-location","fired":5,"precision":{"labelled":"<5","true":"<5"}},` +
 		`{"pattern":"identical-retry","fired":"<5","precision":{"labelled":"<5","true":"<5"}}]}`
@@ -140,6 +142,64 @@ func TestSH1b_UnderFivePrintsLess(t *testing.T) {
 	}
 	if got, want := marshal(t, mustBuild(t, sevenFired(t))), `"fixed":"<5","ignored":"<5","overridden":"<5"`; !strings.Contains(got, want) {
 		t.Errorf("seven fired: %s\nwant it to hold %s", got, want)
+	}
+}
+
+// TestSH1d_ATotalBesideAFlooredRowIsWithheld (W7-Audit M12): a printed total
+// less the printed rows is the row that "<5" was printed to hide, so the total
+// prints as "<5" whenever a row does, by Encode and by json.Marshal alike, and
+// prints as itself when every row does. No number in a bundle with a floored
+// row is one the floored row's count can be worked out from. The bundle the
+// caller holds keeps its counts.
+func TestSH1d_ATotalBesideAFlooredRowIsWithheld(t *testing.T) {
+	rows := func(fired ...Count) Outcomes {
+		o := Outcomes{Schema: SchemaOutcomes, ByPattern: []PatternCount{}}
+		for i, n := range fired {
+			o.ByPattern = append(o.ByPattern, PatternCount{Pattern: pattern.All()[i], Fired: n})
+			o.Counts.Fired += n
+		}
+		return o
+	}
+	for _, c := range []struct {
+		name  string
+		o     Outcomes
+		total string
+	}{
+		{"no row", rows(), `"fired":"<5"`},
+		{"one row at the floor", rows(5), `"fired":5`},
+		{"every row at the floor or above", rows(5, 12, 5), `"fired":22`},
+		{"one row under the floor", rows(4), `"fired":"<5"`},
+		{"a row under the floor beside one above it", rows(5, 2), `"fired":"<5"`},
+		{"a row under the floor, last of many", rows(40, 9, 1), `"fired":"<5"`},
+		{"rows under the floor that sum above it", rows(3, 4), `"fired":"<5"`},
+	} {
+		was := c.o.Counts.Fired
+		direct, err := json.Marshal(c.o)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		// json.Marshal writes < as \u003c, which Encode is there not to do.
+		for how, got := range map[string]string{"Encode": marshal(t, c.o), "json.Marshal": strings.ReplaceAll(string(direct), `\u003c`, "<")} {
+			if !strings.Contains(got, `"counts":{`+c.total+`,`) {
+				t.Errorf("%s, by %s: %s\nwant the total %s", c.name, how, got, c.total)
+			}
+		}
+		if c.o.Counts.Fired != was {
+			t.Errorf("%s: printing left the bundle's own total at %d, was %d", c.name, c.o.Counts.Fired, was)
+		}
+	}
+	// The store's own bundle: 7 fired as 5 and 2. Neither the 7 nor the 2 is in
+	// what is printed, and the 5 that is tells nothing of the row beside it.
+	st := sevenFired(t)
+	b, err := Encode(mustBuild(t, st))
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed := strings.ReplaceAll(string(b), st.InstallDigest(), "")
+	for _, n := range []string{"7", "2"} {
+		if regexp.MustCompile(`: ` + n + `\b`).MatchString(printed) {
+			t.Errorf("the bundle prints the count %s, which gives the floored row back:\n%s", n, b)
+		}
 	}
 }
 

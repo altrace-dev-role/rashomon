@@ -32,11 +32,10 @@ type detail struct {
 	ID  string `json:"id"`
 	Cwd string `json:"cwd"`
 
-	// message.
-	Role    string `json:"role"`
-	Content []struct {
-		Text string `json:"text"`
-	} `json:"content"`
+	// message. Content is a list of text blocks, read one at a time and
+	// never decoded whole (trace.List).
+	Role    string          `json:"role"`
+	Content json.RawMessage `json:"content"`
 
 	// The calls and their answers. Arguments is a function call's JSON in a
 	// string, Input a custom tool's own text, Output a string or a list of
@@ -53,9 +52,15 @@ type detail struct {
 	Reason  string `json:"reason"`
 }
 
+// textBlock is one block of a message's content or of an answer's output.
+type textBlock struct {
+	Text string `json:"text"`
+}
+
 // Read sends one rollout's steps to fn in the order the file records them and
-// returns how many lines it stepped over for being longer than
-// report.TranscriptMaxLine. A record that does not parse, and one that is
+// returns how many lines it did not read whole: those stepped over for being
+// longer than report.TranscriptMaxLine, and those read short for holding more
+// than trace.MaxList blocks. A record that does not parse, and one that is
 // neither the person's nor the agent's, is passed over. It fills no content
 // field: a call's Command, Paths and Changes and an answer's Output stay empty.
 func Read(r io.Reader, fn func(trace.Step)) (skipped int, err error) { return read(r, fn, false) }
@@ -66,7 +71,7 @@ func ReadContent(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
 }
 
 func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err error) {
-	rd := reader{fn: fn, content: content}
+	rd := reader{fn: fn, content: content, classes: map[string]trace.ActClass{}}
 	sc := linescan.New(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
 	for sc.Scan() {
 		var rec record
@@ -74,13 +79,13 @@ func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err erro
 			continue
 		}
 		var it detail
-		if json.Unmarshal(rec.Payload, &it) != nil {
+		if json.Unmarshal(rec.Payload, &it) != nil || !trace.ListOrNone(it.Content) {
 			continue
 		}
 		rd.record(rec, &it)
 	}
 	rd.release(false)
-	return sc.Skipped(), sc.Err()
+	return sc.Skipped() + rd.cut, sc.Err()
 }
 
 // reader is the state one rollout is read with.
@@ -88,25 +93,33 @@ type reader struct {
 	fn      func(trace.Step)
 	content bool
 	// session and cwd hold for the records that follow the one that set
-	// them. The file's first session is its own: a forked session's file goes
-	// on to repeat its parent's.
+	// them. The file's first session record is its own, whether or not it
+	// names a session: a forked session's file goes on to repeat its parent's.
 	session, cwd string
+	seenMeta     bool
 	// held are the lines of a user message whose author the next record
 	// decides, and heldText their words together.
 	held     []trace.Step
-	heldText string
+	heldText strings.Builder
+	// classes is the class of each call read so far, by its id: an answer
+	// names its call and not the tool, and only some tools' answers are
+	// Codex's own words.
+	classes map[string]trace.ActClass
+	// cut counts the records read short of their last block.
+	cut int
 }
 
 func (rd *reader) record(rec record, it *detail) {
 	if rec.Type == "event_msg" && it.Type == "user_message" {
-		rd.release(it.Message == rd.heldText)
+		rd.release(it.Message == rd.heldText.String())
 		return
 	}
 	rd.release(false)
 	base := trace.Step{Session: rd.session, At: stamp(rec.Timestamp), Cwd: rd.cwd}
 	switch rec.Type {
 	case "session_meta":
-		if rd.session == "" {
+		if !rd.seenMeta {
+			rd.seenMeta = true
 			rd.session, rd.cwd = it.ID, it.Cwd
 		}
 	case "turn_context":
@@ -137,11 +150,14 @@ func (rd *reader) response(base trace.Step, it *detail) {
 		case "assistant":
 			rd.emit(base, trace.Entry)
 			rd.emit(base, trace.Message)
-			for _, c := range it.Content {
+			list, _ := trace.List[textBlock](it.Content)
+			var c textBlock
+			for list.Next(&c) {
 				s := base
 				s.Text = c.Text
 				rd.emit(s, trace.Text)
 			}
+			rd.ended(&list)
 		}
 	case "function_call":
 		rd.call(base, it.CallID, it.Name, arguments(it.Arguments))
@@ -159,6 +175,13 @@ func (rd *reader) emit(s trace.Step, k trace.Kind) {
 	rd.fn(s)
 }
 
+// ended counts a list that was read short of its last block.
+func (rd *reader) ended(list *trace.Elements[textBlock]) {
+	if list.Cut() {
+		rd.cut++
+	}
+}
+
 // said sends a line the client wrote.
 func (rd *reader) said(base trace.Step, text string, by trace.Origin, sig trace.Signal) {
 	rd.emit(base, trace.Entry)
@@ -170,7 +193,9 @@ func (rd *reader) said(base trace.Step, text string, by trace.Origin, sig trace.
 // it: Codex writes its own context in the same slot, and records a typed prompt
 // a second time, as an event, on the line that follows the message.
 func (rd *reader) hold(base trace.Step, it *detail) {
-	for _, c := range it.Content {
+	list, _ := trace.List[textBlock](it.Content)
+	var c textBlock
+	for list.Next(&c) {
 		if c.Text == "" {
 			continue
 		}
@@ -178,8 +203,9 @@ func (rd *reader) hold(base trace.Step, it *detail) {
 		s.Text = c.Text
 		s.Markup = strings.HasPrefix(strings.TrimSpace(c.Text), "<")
 		rd.held = append(rd.held, s)
-		rd.heldText += c.Text
+		rd.heldText.WriteString(c.Text)
 	}
+	rd.ended(&list)
 }
 
 // release sends the held lines: the person's when typed, the client's when they
@@ -200,24 +226,36 @@ func (rd *reader) release(typed bool) {
 		}
 		rd.emit(s, trace.Said)
 	}
-	rd.held, rd.heldText = nil, ""
+	rd.held = nil
+	rd.heldText.Reset()
 }
 
 func (rd *reader) call(base trace.Step, id, name string, input json.RawMessage) {
 	rd.emit(base, trace.Entry)
 	base.Call = &trace.CallStep{ID: id, Tool: name, Class: ActClass(name), Input: input}
+	if id != "" { // a search has none, and would be every answer's with none (W7C-Diff-1 #7)
+		rd.classes[id] = base.Call.Class
+	}
 	if rd.content {
 		Fill(base.Call)
 	}
 	rd.emit(base, trace.Call)
 }
 
+// result sends an answer. Its text is read for a verdict only when it answers
+// a call this reader saw and classed as a command or a change to a file: Codex
+// words those answers itself. Any other tool's answer is words from outside, a
+// file's or an external server's, that can open like a header or a refusal of
+// Codex's, so it is kept as it is and says nothing of how the call ended.
 func (rd *reader) result(base trace.Step, it *detail) {
 	rd.emit(base, trace.Entry)
-	text := outputText(it.Output)
-	v := Judge(text)
-	if inner, _, ok := wrapped(text); ok {
-		text = inner
+	text := rd.outputText(it.Output)
+	var v Verdict
+	if class, seen := rd.classes[it.CallID]; seen && class.ExecOrEdit() {
+		v = Judge(text)
+		if inner, _, ok := wrapped(text); ok {
+			text = inner
+		}
 	}
 	r := &trace.ResultStep{CallID: it.CallID, Failed: v.Failed, Denied: v.Denied, Error: v.Error}
 	if v.Failed {
@@ -240,22 +278,24 @@ func arguments(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
-// outputText is an answer's text: a string, or a list of text blocks.
-func outputText(raw json.RawMessage) string {
+// outputText is an answer's text: a string, or a list of text blocks, joined
+// in one buffer so that a list of many is not copied once for each.
+func (rd *reader) outputText(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return s
 	}
-	var blocks []struct {
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &blocks) != nil {
+	list, ok := trace.List[textBlock](raw)
+	if !ok {
 		return string(raw)
 	}
-	for _, b := range blocks {
-		s += b.Text
+	var text strings.Builder
+	var b textBlock
+	for list.Next(&b) {
+		text.WriteString(b.Text)
 	}
-	return s
+	rd.ended(&list)
+	return text.String()
 }
 
 func stamp(ts string) time.Time {

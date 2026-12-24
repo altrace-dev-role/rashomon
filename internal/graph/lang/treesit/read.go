@@ -42,6 +42,60 @@ func (n *nesting) enter(line int) bool {
 
 func (n *nesting) unnest() { n.depth-- }
 
+// maxQualBytes is how long a declaration's qualified name may be before the
+// file is refused. Each declaration spells its scope again, and a name of
+// many parts spells one more for each: without a cap, a namespace named by a
+// megabyte of parts costs the square of them to join, and one long name
+// around a hundred thousand declarations is spelled a hundred thousand
+// times, gigabytes of names from one file. No name people write nears it.
+const maxQualBytes = 1024
+
+// maxQualSum is how many bytes the qualified names of one file's declarations
+// may spell together before the file is refused. A name at maxQualBytes is
+// read, and each declaration under it spells it again: a kilobyte of scope
+// around the hundred thousand short declarations a file may hold is a hundred
+// megabytes of names kept from one megabyte read. Four times what a file may
+// hold is past any code people write, whose names are shorter than the
+// declarations they name.
+const maxQualSum = 4 * maxSourceBytes
+
+// qualified is a name spelled part by part, as a namespace's or an
+// operator's is. It is held to maxQualBytes, and to maxSegments parts where
+// they are counted (seg), past which it is over and spells "": joined as
+// strings, each part would copy what the ones before it spelled.
+type qualified struct {
+	b     strings.Builder
+	parts int
+	over  bool
+}
+
+// add spells text after what is spelled.
+func (q *qualified) add(text string) {
+	if q.over = q.over || q.b.Len()+len(text) > maxQualBytes; !q.over {
+		q.b.WriteString(text)
+	}
+}
+
+// seg spells part as one more part of the name, sep before it where it is
+// not the first.
+func (q *qualified) seg(sep, part string) {
+	if q.over = q.over || q.parts >= maxSegments; q.over {
+		return
+	}
+	if q.parts++; q.parts > 1 {
+		q.add(sep)
+	}
+	q.add(part)
+}
+
+// String is the name spelled, "" for one that is over.
+func (q *qualified) String() string {
+	if q.over {
+		return ""
+	}
+	return q.b.String()
+}
+
 // reader is a file as its language's reader walks it: the tokens, paired
 // brackets checked, and what has been read so far.
 type reader struct {
@@ -56,6 +110,43 @@ type reader struct {
 	named   map[int]bool // the tokens that name declarations, nil where no call is read
 	within  string       // the module written in this file whose items are being read
 	spelled int          // the bytes of the paths of the imports kept (imports)
+	long    int          // the line of the first qualified name past a cap, 0 for none
+	qual    int          // the bytes of the qualified names of the declarations read (add)
+}
+
+// tooLong refuses the file for the qualified name at token i: one past
+// maxQualBytes, of more than maxSegments parts, or the one that takes the
+// file's names together past maxQualSum.
+func (r *reader) tooLong(i int) {
+	if r.long != 0 {
+		return
+	}
+	r.long = 1
+	if n := len(r.t); n > 0 {
+		r.long = max(r.t[max(min(i, n-1), 0)].line, 1)
+	}
+}
+
+// overlong is the refusal of a file that holds a qualified name past the
+// caps, nil for one that does not: a name cut at the cap would be another's.
+func (r *reader) overlong() error {
+	if r.long == 0 {
+		return nil
+	}
+	return ParseError{Line: r.long, Why: fmt.Sprintf("a qualified name at this line is past %d bytes or %d parts, or takes the file's past %d bytes together",
+		maxQualBytes, maxSegments, maxQualSum)}
+}
+
+// under is the scope of what name, declared under scope at token i, holds:
+// the two and a dot. Where the two are past maxQualBytes the file is refused
+// and the scope stays the one around it, so no walk spells a long name again
+// for each thing it finds under it.
+func (r *reader) under(scope, name string, i int) string {
+	if len(scope)+len(name) > maxQualBytes {
+		r.tooLong(i)
+		return scope
+	}
+	return scope + name + "."
 }
 
 // nest is enter at token i, or at the last one where i is past it.
@@ -97,7 +188,7 @@ func scanFile(rel string, content []byte, calls bool) (File, error) {
 	if calls && sp.calls != nil {
 		r.named = map[int]bool{}
 	}
-	if err := cmp.Or(sp.read(r), r.refused()); err != nil {
+	if err := cmp.Or(sp.read(r), r.refused(), r.overlong()); err != nil {
 		return File{Lang: sp.lang}, err
 	}
 	r.contracts()
@@ -300,8 +391,19 @@ type extent struct{ from, name, last int }
 
 // add writes a declaration, or widens the one of its kind and name already
 // read: an overload adds the arguments it takes, and the one with a body
-// states the lines and the names. body is whether this one has it.
-func (r *reader) add(kind, scope, name string, x extent, p params, body bool) {
+// states the lines and the names. body is whether this one has it. It is
+// the declaration's place among the file's, or -1 for one whose qualified
+// name is past maxQualBytes, or takes the file's together past maxQualSum:
+// that one refuses the file and is not written, and none after it is spelled.
+func (r *reader) add(kind, scope, name string, x extent, p params, body bool) int {
+	if len(scope)+len(name) > maxQualBytes {
+		r.tooLong(x.name)
+		return -1
+	}
+	if r.qual += len(scope) + len(name); r.qual > maxQualSum {
+		r.tooLong(x.name)
+		return -1
+	}
 	x.last = min(x.last, len(r.t)-1)
 	d := Decl{Kind: kind, Name: name, Qual: scope + name, Line: r.t[x.name].line, End: r.endLine(x.last),
 		From: x.from, To: r.t[x.last].end, Sig: p.sig, body: body}
@@ -317,7 +419,7 @@ func (r *reader) add(kind, scope, name string, x extent, p params, body bool) {
 	if !seen {
 		r.at[key] = len(r.f.Decls)
 		r.f.Decls = append(r.f.Decls, d)
-		return
+		return len(r.f.Decls) - 1
 	}
 	was := &r.f.Decls[k]
 	if was.Counted && d.Counted {
@@ -330,6 +432,7 @@ func (r *reader) add(kind, scope, name string, x extent, p params, body bool) {
 	if body && !was.body {
 		*was = d
 	}
+	return k
 }
 
 // endLine is the line token i ends on.

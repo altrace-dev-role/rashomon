@@ -43,6 +43,10 @@ type Path struct {
 	Fold bool
 }
 
+// anyElem is the element of a path that stands for every element of an
+// array. It names no object key: a key spelled "[]" is at no path.
+const anyElem = "[]"
+
 // elemIs reports whether an unescaped key or "[]" is the path's d-th element.
 func (p *Path) elemIs(d int, elem string) bool {
 	return p.Elems[d] == elem || (p.Fold && strings.EqualFold(p.Elems[d], elem))

@@ -9,7 +9,8 @@ import (
 // intervals, 8.3 decisions, 8.4 the early rules of the offline fit). They
 // are consts so a change to one shows in a diff.
 const (
-	// MinDevelopers is the fewest developers an interval is reported for.
+	// MinDevelopers is the fewest developers an interval is reported for,
+	// and the fewest each arm must have for a guardrail to read met (GuardOf).
 	MinDevelopers = 8
 	// LookAlpha is the two-sided level of one of three looks (0.05/3).
 	LookAlpha = 0.05 / 3

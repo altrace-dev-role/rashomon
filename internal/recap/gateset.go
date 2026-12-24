@@ -20,34 +20,57 @@ import (
 // short names a gate whose last run had other arguments without its id
 // (fitted's last step). own is the snapshot's ProjectRoot, the repository a
 // clause naming none speaks of (ruling 131 (a)); step is the rung of the path
-// ladder (pathForms) another repository is named at (place, fitted).
+// ladder (pathForms) another repository is named at (place, fitted). places
+// is each other repository's ladder as place first read it, by root: every
+// copy of the set shares it (passedBeside's, bySet's, byCall's), and a rung
+// is an index into it, so step is no part of its key. nil on a set no gate of
+// which stands in another repository (turnGates), which asks place for none.
 type gateSet struct {
 	gates    []verify.GateState
 	programs map[string]string
 	short    bool
 	own      string
 	step     int
+	places   map[string][]string
 }
 
 // turnGates is the rows the end line reads (verify.LineGates, ruling 185 item
 // 2): the turn gates, each row that counts and is not green on the turn, and
 // each counted red wherever it stands; the stored flag's reader names the
-// same rows, so every lead picker reads them.
+// same rows, so every lead picker reads them. The memo of the other
+// repositories' paths (places) is made only where a row stands in one, so a
+// line about one repository allocates no map.
 func turnGates(v verify.StopView) gateSet {
-	return gateSet{gates: verify.LineGates(v.Snap.Gates), programs: v.Programs, own: v.Snap.ProjectRoot}
+	t := gateSet{gates: verify.LineGates(v.Snap.Gates), programs: v.Programs, own: v.Snap.ProjectRoot}
+	for i := range t.gates {
+		if r := t.gates[i].Root(); r != "" && t.own != "" && r != t.own {
+			t.places = map[string][]string{}
+			break
+		}
+	}
+	return t
 }
 
 // place is root as the line names it where it is a repository other than the
 // snapshot's (own): the path at the ladder's rung t.step (pathForms), its
 // shortest past the last rung, unshown where the path slot admits no tail;
 // "" where root is own, or either is not known, so the clause names none
-// (ruling 183 (c)).
+// (ruling 183 (c)). The ladder is read once for a root (places): a line names
+// a repository once for each of its gates and each clause that speaks of
+// one, and each asked for the home directory and built the ladder again. A
+// set with no memo builds it at each call, as every set did.
 func (t gateSet) place(root string) string {
 	if root == "" || t.own == "" || root == t.own {
 		return ""
 	}
-	home, _ := os.UserHomeDir() // "" where it is not known: no "~/"
-	forms := pathForms(root, home)
+	forms, ok := t.places[root]
+	if !ok {
+		home, _ := os.UserHomeDir() // "" where it is not known: no "~/"
+		forms = pathForms(root, home)
+		if t.places != nil {
+			t.places[root] = forms
+		}
+	}
 	if len(forms) == 0 {
 		return unshown
 	}
@@ -212,7 +235,10 @@ const inferredLabel = " (inferred)"
 // its outcome read from its output, else "". The sentence before it lists the
 // green programs, so with every one of them read from output the clause stands
 // alone (readFromOutput); with only some, it names them, and the others read
-// as the exit status they had.
+// as the exit status they had. It names at most maxBeside, then "and N more":
+// the sentence before it counts the greens of the repositories past that bound
+// (greenLines), and a clause that named every one of them put back the length
+// the count took out.
 func (t gateSet) fromOutput() string {
 	var read, all []string
 	for i := range t.gates {
@@ -234,6 +260,9 @@ func (t gateSet) fromOutput() string {
 		return ""
 	case len(read) == len(all):
 		return readFromOutput
+	}
+	if more := len(read) - maxBeside; more > 0 {
+		read = append(read[:maxBeside], strconv.Itoa(more)+" more")
 	}
 	return " (" + joinNames(read) + " " + strings.TrimPrefix(readFromOutput, " (")
 }
@@ -368,10 +397,12 @@ func (t gateSet) besideFailed(v verify.StopView) (failed map[string]bool, ok boo
 // turn's first call). A repository last edited in an earlier turn keeps S5's
 // row (sinceEarlier), which speaks of the edit and not of this turn; one a
 // failed check stands in has the failure for its outcome, as passedBeside has
-// it. Each gate is named whole and k does not cap them: the product prints no
-// counted words for checks not run, so a fold would be the first, and the row
-// grows with the repositories times their gates (ruling 229 item 3, which asks
-// the longest row be measured). The same words twice name one gate once.
+// it. Each gate is named whole and k does not cap them: the row grows with
+// the repositories times their gates (ruling 229 item 3, which asks the
+// longest row be measured, six). Past maxBeside of them a count stands for the
+// rest, "and N more not run since this turn's edits", which is what the
+// clause's test says of each: unbounded, the row passed stopMessageChars and
+// lost the message's tail. The same words twice name one gate once.
 func (t gateSet) notRunBeside(v verify.StopView) string {
 	failed, ok := t.besideFailed(v)
 	if !ok {
@@ -391,8 +422,22 @@ func (t gateSet) notRunBeside(v verify.StopView) string {
 	if len(clause) == 0 {
 		return ""
 	}
+	if more := len(clause) - maxBeside; more > 0 {
+		clause = append(clause[:maxBeside], "and "+strconv.Itoa(more)+" more not run since this turn's edits")
+	}
 	return "; " + strings.Join(clause, "; ")
 }
+
+// maxBeside is how many checks the line names beside the start repository's
+// before a count stands for the rest: the checks an edit of the turn left not
+// run (notRunBeside), and the greens of the repositories named after the
+// snapshot's (greenLines). Each such name carries its repository's path, as
+// long as the path slot admits, and neither list had a bound, so a turn
+// across many repositories pushed the message past stopMessageChars, where
+// its tail is cut: the clause and the pointer. Eight is past the longest row
+// measured (six, ruling 229 item 3) and keeps both lists, at their longest,
+// inside that cap.
+const maxBeside = 8
 
 // framedWhere is passedFramed with every green of another repository named
 // "in '<repo>'": the frame's call places the run, so no edit phrase follows.
@@ -426,118 +471,6 @@ func (t gateSet) notRunAfter(g *verify.GateState) string {
 // own phrase. It names no repository.
 func (t gateSet) greens(k int, indexed bool) (s string, other bool) {
 	return t.greensBy(k, greenWords{indexed: indexed})
-}
-
-// greenWords is how greensBy words the green turn gates.
-type greenWords struct {
-	indexed bool // each wrapped run's call in its own phrase
-	// named groups the greens by repository, the snapshot's first, and names
-	// each other one; v, where set, gives own-word greens there elsewhere's
-	// phrase, else they read "in '<repo>'".
-	named bool
-	v     *verify.StopView
-	// tail follows the snapshot's own greens where they are all in their own
-	// words, or always.
-	tail   string
-	always bool
-}
-
-// greensBy is greens grouped by repository where w.named (each a place's
-// own-word greens, by phrase; its other-argument greens; its wrapped ones),
-// the start repository's group first and capped at k as passed caps it, each
-// other repository's printed whole (the owner's item (dd)); groups "; "-
-// joined. Without w.named there is one group and the line is passed's.
-func (t gateSet) greensBy(k int, w greenWords) (s string, other bool) {
-	type ownAt struct {
-		phrase string
-		names  []string
-	}
-	type group struct {
-		in              string // " in <place>", "" at the snapshot's root
-		own             []ownAt
-		others, wrapped []string
-	}
-	groups := []*group{{}}
-	at := func(in string) *group {
-		for _, gr := range groups {
-			if gr.in == in {
-				return gr
-			}
-		}
-		gr := &group{in: in}
-		groups = append(groups, gr)
-		return gr
-	}
-	for i := range t.gates {
-		g := &t.gates[i]
-		if g.State != verify.Green {
-			continue
-		}
-		in, phrase := "", ""
-		if w.named {
-			if p := t.place(g.Root()); p != "" {
-				in, phrase = " in "+p, " in "+p
-				if w.v != nil {
-					var seq int64
-					if g.LastRun != nil {
-						seq = g.LastRun.Seq
-					}
-					phrase, _ = elsewhere(*w.v, g, seq, p)
-				}
-			}
-		}
-		gr := at(in)
-		switch n := t.name(g); {
-		case wrap(g) == verify.WrapRead:
-			call := ""
-			if w.indexed {
-				call = " (call " + seqOf(g) + ")"
-			}
-			if ran := n + " ran in " + ranIn(g) + call + " and passed" + in; !contains(gr.wrapped, ran) {
-				gr.wrapped = append(gr.wrapped, ran)
-			}
-		case t.inGreenCall(g, n):
-			// Its pass is the wrapped green's call's, named in that phrase.
-		case otherArgs(g):
-			if !contains(gr.others, n) {
-				gr.others = append(gr.others, n)
-			}
-		default:
-			j := slices.IndexFunc(gr.own, func(o ownAt) bool { return o.phrase == phrase })
-			if j < 0 {
-				gr.own, j = append(gr.own, ownAt{phrase: phrase}), len(gr.own)
-			}
-			if !contains(gr.own[j].names, n) {
-				gr.own[j].names = append(gr.own[j].names, n)
-			}
-		}
-	}
-	var lines []string
-	for i, gr := range groups {
-		var parts []string
-		capAt := max(k-len(gr.others)-len(gr.wrapped), 1)
-		for _, o := range gr.own {
-			if i == 0 && len(o.names) > capAt {
-				parts = append(parts, strings.Join(o.names[:capAt], ", ")+" and "+strconv.Itoa(len(o.names)-capAt)+" more passed"+o.phrase)
-			} else {
-				parts = append(parts, joinNames(o.names)+" passed"+o.phrase)
-			}
-		}
-		if len(gr.others) > 0 {
-			parts = append(parts, joinNames(gr.others)+" ran with other arguments and passed"+gr.in)
-		}
-		parts = append(parts, gr.wrapped...)
-		other = other || len(gr.others) > 0 || len(gr.wrapped) > 0
-		if len(parts) == 0 {
-			continue
-		}
-		line := strings.Join(parts, ", ")
-		if i == 0 && w.tail != "" && (w.always || len(gr.others)+len(gr.wrapped) == 0) {
-			line += w.tail
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "; "), other
 }
 
 // inGreenCall reports a green gate named n whose last run is the call a

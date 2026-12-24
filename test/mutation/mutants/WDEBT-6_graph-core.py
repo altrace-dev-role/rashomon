@@ -70,13 +70,14 @@ m("WDEBT-6 an empty repository or local id is a global id", "internal/graph/glob
   "TestGlobalID_RejectsMalformed")
 T = "internal/graph/engine/traverse.go"
 m("WDEBT-6 a node reached again is re-queued at the longer distance", T,
-  "\t\t\t\tif _, ok := seen[e.Dst]; !ok {\n\t\t\t\t\tseen[e.Dst] = d\n", "\t\t\t\tif true {\n\t\t\t\t\tseen[e.Dst] = d\n",
+  "\t\t\tif _, ok := seen[id]; !ok && room > 0 {\n", "\t\t\tif room > 0 {\n",
   "TestTraverse_ShortestDistanceBothWaysToDepth")
 m("WDEBT-6 the in-edges are not walked", T,
-  "\t\t\tfor _, e := range g.In(id, rev, preds...) {\n\t\t\t\tif _, ok := seen[e.Src]; !ok {\n\t\t\t\t\tseen[e.Src] = d\n\t\t\t\t\tnext = append(next, e.Src)\n\t\t\t\t}\n\t\t\t}\n", "",
+  "\t\t\tfor _, e := range g.In(id, rev, preds...) {\n\t\t\t\treach(e.Src)\n\t\t\t}\n", "",
   "TestTraverse_ShortestDistanceBothWaysToDepth")
 m("WDEBT-6 the traversal runs one level past its depth", T,
-  "\tfor d := 1; d <= depth && len(frontier) > 0; d++ {\n", "\tfor d := 1; d <= depth+1 && len(frontier) > 0; d++ {\n",
+  "\tfor d := 1; d <= depth && len(frontier) > 0 && room > 0; d++ {\n",
+  "\tfor d := 1; d <= depth+1 && len(frontier) > 0 && room > 0; d++ {\n",
   "TestTraverse_ShortestDistanceBothWaysToDepth")
 R = "internal/graph/engine/reach.go"
 m("WDEBT-6 a file outside the reader's root is in reach", R,

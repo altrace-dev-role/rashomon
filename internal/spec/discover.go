@@ -115,7 +115,11 @@ func WalkRoot(cwd, projectRoot, projectDir string) string {
 
 // Locations is the candidate repository spec paths,
 // <dir>/.claude/rashomon/spec.json for each directory from cwd up to root
-// inclusive, nearest first and at most MaxWalkDepth of them. Both paths are
+// inclusive, nearest first and at most MaxWalkDepth of them. A cwd deeper
+// than the cap keeps root's path as the last one, after the MaxWalkDepth-1
+// nearest: the project's own spec applies at any depth, and only the
+// directories between are passed over (W7-Audit-3 H4; before it the nearest
+// MaxWalkDepth were named and a deep cwd read no spec at all). Both paths are
 // cleaned first, so ".." cannot climb past root; a cwd that is not root or
 // below it, or a path that is not absolute, gives nothing. It reads no file.
 func Locations(cwd, root string) []string {
@@ -135,6 +139,10 @@ func Locations(cwd, root string) []string {
 			break
 		}
 	}
+	if len(out) == MaxWalkDepth {
+		// The last place is root's: it is already when the walk ended there.
+		out[MaxWalkDepth-1] = filepath.Join(root, ".claude", "rashomon", "spec.json")
+	}
 	return out
 }
 
@@ -150,14 +158,19 @@ func within(p, root string) bool {
 // 3.1, rules 1 to 5): the managed spec at managedPath ("" for none) when it is
 // admin-owned, then the first of repoCandidates that exists (Locations' order,
 // so the nearest wins). A file Parse refuses is an Errors line and applies
-// nothing, and the walk does not go on to a farther one. Discover returns nil,
-// nil when no file applies and none was refused, else a Compiled. The error
-// is an I/O failure other than a missing file; the caller then has no spec
-// and raises one flag. The task file (README 3.2) is TaskFile beside the
-// repository spec that was read or, with none, under the farthest
-// candidate's directory, the project root; a task counts as a file that
-// applies, and its failures are discovery.task's. The repository spec is
-// untrusted: Discover is DiscoverBound with no binding.
+// nothing, and the walk does not go on to a farther one. A repository spec
+// that is there and cannot be read (a directory, a FIFO or a mode planted at
+// its path) is the same: an Errors line, nothing applied from it, no farther
+// one read, and the managed spec kept, so a repository cannot switch the
+// managed spec off by making its own unreadable (W7-Audit-3 H1). Discover
+// returns nil, nil when no file applies and none was refused, else a
+// Compiled. The error is an I/O failure of the managed spec other than a
+// missing file; the caller then has no spec and raises one flag. The task
+// file (README 3.2) is TaskFile beside the repository spec that was read or
+// refused or, with none, under the farthest candidate's directory, the
+// project root; a task counts as a file that applies, and its failures are
+// discovery.task's. The repository spec is untrusted: Discover is
+// DiscoverBound with no binding.
 func Discover(fsys FS, repoCandidates []string, managedPath string) (*Compiled, error) {
 	return DiscoverBound(fsys, repoCandidates, managedPath, nil)
 }
@@ -179,10 +192,11 @@ func DiscoverBound(fsys FS, repoCandidates []string, managedPath string, bound f
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err != nil {
-			return nil, err
-		}
 		near = path
+		if err != nil {
+			d.c.Errors = append(d.c.Errors, path+": repository spec not read: "+err.Error())
+			break
+		}
 		d.add(path, data, Untrusted)
 		break
 	}

@@ -33,3 +33,50 @@ func TestTraverse_ShortestDistanceBothWaysToDepth(t *testing.T) {
 		t.Errorf("from d at depth 1: %v; want %v (the in-edge walked)", got, want)
 	}
 }
+
+// TestTraverse_TheCapLeavesOutTheFarthest: a traversal reaches at most its
+// cap of nodes past the seeds, and what it leaves out is the farthest. A hub
+// calls three functions and each of those calls two more: nine nodes past
+// the seed, three at one hop and six at two. Capped at four, every node at
+// one hop is reached and one at two; capped at two, two at one hop and none
+// at two; capped at none, the seeds alone. Traverse's own cap
+// (MaxNeighborhood) is above the nine, so it reaches them all. Break: stop
+// the walk by its depth alone, and each capped walk reaches all nine.
+func TestTraverse_TheCapLeavesOutTheFarthest(t *testing.T) {
+	rev := graph.RevCommit("c1")
+	s := graph.NewStore()
+	sym := func(name string) graph.ID {
+		id := graph.ID("sym:py:.:func:m." + name)
+		s.AssertNode(graph.Node{ID: id, Kind: "sym", Tier: graph.Algorithmic, Conf: 1, Rev: rev})
+		return id
+	}
+	calls := func(src, dst graph.ID) {
+		s.AssertEdge(graph.Edge{Src: src, Pred: graph.Calls, Dst: dst, Tier: graph.Algorithmic, Conf: 1, Rev: rev})
+	}
+	hub := sym("hub")
+	for _, mid := range []string{"a", "b", "c"} {
+		m := sym(mid)
+		calls(hub, m)
+		for _, leaf := range []string{"1", "2"} {
+			calls(m, sym(mid+leaf))
+		}
+	}
+	at := func(nb Neighborhood) [3]int {
+		var n [3]int
+		for _, d := range nb.Distance {
+			n[d]++
+		}
+		return n
+	}
+	for _, c := range []struct {
+		most int
+		want [3]int
+	}{{4, [3]int{1, 3, 1}}, {2, [3]int{1, 2, 0}}, {0, [3]int{1, 0, 0}}, {9, [3]int{1, 3, 6}}} {
+		if got := at(traverse(s, []graph.ID{hub}, 2, rev, c.most)); got != c.want {
+			t.Errorf("capped at %d: %v nodes at distance 0, 1, 2; want %v", c.most, got, c.want)
+		}
+	}
+	if got, want := at(Traverse(s, []graph.ID{hub}, 2, rev)), [3]int{1, 3, 6}; got != want || MaxNeighborhood < 9 {
+		t.Errorf("Traverse: %v nodes at distance 0, 1, 2; want %v under a cap of %d", got, want, MaxNeighborhood)
+	}
+}

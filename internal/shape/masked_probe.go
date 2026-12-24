@@ -142,11 +142,18 @@ func LaunchPrintedStatus(toolName string, toolInput json.RawMessage, out []byte)
 // the top-level list only, refuses the line rather than miss one. With
 // limited the group is only the launches behind a time limit (launchLimitOf),
 // no Python file among them, the runs whose status ownsStatus asks for
-// (LaunchLimit).
+// (LaunchLimit). The work is one pass over the tokens and one over the
+// simple commands, whatever the count of stages that launch.
 func (p *lineParser) launchGroup(limited bool) (int, bool) {
 	g := len(p.runners)
 	group := runnerGroup{last: -1}
 	found := true
+	// next is the first simple command not yet behind a stage that launched.
+	// The parser appends p.simples as it goes forward over the tokens, so
+	// their starts rise, and eachCommand's stages rise too: the simple
+	// command of a stage is at or after the one of the stage before, and the
+	// search goes on from there, not from the line's first command again.
+	next := 0
 	eachCommand(p.toks, true, func(c Command, s int) bool {
 		runs := launch(p.reading, c, 0)
 		if limited {
@@ -159,12 +166,12 @@ func (p *lineParser) launchGroup(limited bool) (int, bool) {
 			return false
 		}
 		e, _ := stageEnd(p.toks, s)
+		for next < len(p.simples) && p.simples[next].start < s {
+			next++
+		}
 		var hit *simple
-		for _, sc := range p.simples {
-			if sc.start >= s && sc.start < e {
-				hit = sc
-				break
-			}
+		if next < len(p.simples) && p.simples[next].start < e {
+			hit = p.simples[next]
 		}
 		if hit == nil || hit.op != opOther {
 			found = false

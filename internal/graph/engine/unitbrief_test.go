@@ -72,17 +72,17 @@ func TestUnitBrief_ConsumersLeadThenRulesThenLessons(t *testing.T) {
 
 // TestUnitBrief_DeltasAgainstThePromptBrief: a line the prompt brief
 // already delivered is not in the unit brief's lines, and Deltas is the
-// set difference on line keys.
+// set difference on the keys of the lines delivered (the first Kept).
 func TestUnitBrief_DeltasAgainstThePromptBrief(t *testing.T) {
 	g := unitRepo(t)
-	prev := Brief{Lines: []Line{{Key: "file:brief/brief.py"}, {Key: "dec:D1"}}}
+	prev := Brief{Lines: []Line{{Key: "file:brief/brief.py"}, {Key: "dec:D1"}}, Kept: 2}
 	b := UnitBrief(g, unitRev, storeUnit, prev, Options{})
 	want := []graph.ID{"file:audit/audit.py", "req:R1", "les:L1"}
 	if got := keysOf(b.Lines[:b.Kept]); !slices.Equal(got, want) {
 		t.Fatalf("lines %v, want %v", got, want)
 	}
-	cur := Brief{Lines: []Line{{Key: "a"}, {Key: "b"}, {Key: "c"}}}
-	if got := keysOf(Deltas(Brief{Lines: []Line{{Key: "b"}, {Key: "z"}}}, cur)); !slices.Equal(got, []graph.ID{"a", "c"}) {
+	cur := Brief{Lines: []Line{{Key: "a"}, {Key: "b"}, {Key: "c"}}, Kept: 3}
+	if got := keysOf(Deltas(Brief{Lines: []Line{{Key: "b"}, {Key: "z"}}, Kept: 2}, cur)); !slices.Equal(got, []graph.ID{"a", "c"}) {
 		t.Errorf("Deltas = %v, want [a c]", got)
 	}
 	if got := Deltas(cur, cur); len(got) != 0 {
@@ -90,11 +90,39 @@ func TestUnitBrief_DeltasAgainstThePromptBrief(t *testing.T) {
 	}
 }
 
+// TestDeltas_ALineThePromptBriefDidNotDeliverIsNotDeduped: the prompt brief
+// holds every line it selected, and delivered the first Kept of them; a line
+// the ladder stepped past (deliver) never reached the model, so the unit
+// brief still says it. Here the prompt brief selected the brief consumer and
+// the decision and delivered the first alone: the unit brief leaves out the
+// consumer and keeps the decision. A Kept past the lines, or below none, is
+// read as all of them and as none. Break: dedup on every line of prev, and
+// the decision, which nobody was sent, is in neither brief.
+func TestDeltas_ALineThePromptBriefDidNotDeliverIsNotDeduped(t *testing.T) {
+	g := unitRepo(t)
+	prev := Brief{Lines: []Line{{Key: "file:brief/brief.py"}, {Key: "dec:D1"}}, Kept: 1}
+	b := UnitBrief(g, unitRev, storeUnit, prev, Options{})
+	want := []graph.ID{"file:audit/audit.py", "dec:D1", "req:R1", "les:L1"}
+	if got := keysOf(b.Lines[:b.Kept]); !slices.Equal(got, want) {
+		t.Errorf("lines %v, want %v: the decision was selected and not delivered", got, want)
+	}
+	cur := Brief{Lines: []Line{{Key: "a"}, {Key: "b"}}}
+	for _, c := range []struct {
+		kept int
+		want []graph.ID
+	}{{0, []graph.ID{"a", "b"}}, {1, []graph.ID{"b"}}, {2, nil}, {9, nil}, {-1, []graph.ID{"a", "b"}}} {
+		prev := Brief{Lines: []Line{{Key: "a"}, {Key: "b"}}, Kept: c.kept}
+		if got := keysOf(Deltas(prev, cur)); !slices.Equal(got, c.want) {
+			t.Errorf("Kept %d: Deltas = %v, want %v", c.kept, got, c.want)
+		}
+	}
+}
+
 // TestUnitBrief_ReuseLineOfThePromptBriefClosesTheBrief: the prompt
 // brief's reuse line for this unit rides last; one for another unit does not.
 func TestUnitBrief_ReuseLineOfThePromptBriefClosesTheBrief(t *testing.T) {
 	g := unitRepo(t)
-	prompt := Brief{Lines: []Line{{Key: "file:brief/brief.py", Role: RoleReuse}, {Key: "file:store/loader.py", Role: RoleReuse, Members: []graph.ID{"file:store/loader.py"}}}}
+	prompt := Brief{Lines: []Line{{Key: "file:brief/brief.py", Role: RoleReuse}, {Key: "file:store/loader.py", Role: RoleReuse, Members: []graph.ID{"file:store/loader.py"}}}, Kept: 2}
 	b := UnitBrief(g, unitRev, storeUnit, prompt, Options{})
 	keys := keysOf(b.Lines)
 	if n := len(keys); n == 0 || keys[n-1] != "file:store/loader.py" || b.Lines[n-1].Role != RoleReuse {
@@ -182,6 +210,33 @@ func TestUnitBrief_ManyConsumersLeaveThreeForKnowledge(t *testing.T) {
 	}
 }
 
+// TestUnitBrief_ARecordNoLineNamesTakesNoPlace: the slot refuses a line for
+// a knowledge kind outside lesson, decision and requirement, so a record of
+// such a kind is no line of the unit brief and is left out before the
+// budget is split and cut. Six consumers, a decision, a lesson and two
+// incidents on the store: the two records a line names leave room for three
+// consumers, and all five lines render. Break: count every knowledge kind,
+// and the incidents, sorted before the lesson, take the two places after the
+// decision, the lesson is cut at MaxLines, the slot refuses both incidents,
+// and three lines are delivered where five would fit.
+func TestUnitBrief_ARecordNoLineNamesTakesNoPlace(t *testing.T) {
+	g := manyConsumers(t)
+	record(t, g, "dec:D1", "decision", "store/loader.py")
+	record(t, g, "les:L1", "lesson", "store/loader.py")
+	record(t, g, "inc:I1", "incident", "store/loader.py")
+	record(t, g, "inc:I2", "incident", "store/loader.py")
+	b := UnitBrief(g, unitRev, storeUnit, Brief{}, Options{})
+	want := []graph.ID{"file:c1/c1.py", "file:c2/c2.py", "file:c3/c3.py", "dec:D1", "les:L1"}
+	if got := keysOf(b.Lines); !slices.Equal(got, want) || b.Kept != len(want) {
+		t.Errorf("lines %v, %d delivered; want %v, all delivered", got, b.Kept, want)
+	}
+	for _, d := range b.Decisions {
+		if strings.HasPrefix(d.Why, "refused: ") {
+			t.Errorf("a line was built for the slot to refuse: %+v", d)
+		}
+	}
+}
+
 // consumerGraph is a store unit holding one symbol declared by the unit
 // node itself (as gopg declares an interface's methods), called from the
 // file of another unit; withDeclares says whether the unit declares it.
@@ -242,7 +297,7 @@ func TestUnitBrief_ConsumerByReference(t *testing.T) {
 // another, so a keyless prev line seeds nothing and a keyless cur line is
 // always kept; a keyed line still dedups.
 func TestDeltas_KeylessLinesNeverDedup(t *testing.T) {
-	prev := Brief{Lines: []Line{{Role: RoleConsumer, Basis: "p"}, {Key: "K"}}}
+	prev := Brief{Lines: []Line{{Role: RoleConsumer, Basis: "p"}, {Key: "K"}}, Kept: 2}
 	cur := Brief{Lines: []Line{{Role: RoleConsumer, Basis: "a"}, {Key: "K"}, {Role: RoleConsumer, Basis: "b"}}}
 	got := Deltas(prev, cur)
 	if len(got) != 2 || got[0].Basis != "a" || got[1].Basis != "b" || got[0].Key != "" || got[1].Key != "" {

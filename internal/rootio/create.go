@@ -48,8 +48,22 @@ func create(r *os.Root, name string, perm fs.FileMode, max int64, write func(io.
 		unmake(r, made)
 		return err
 	}
+	// A write that panics returns through here and not through the lines
+	// below, so the temporary's descriptor, the temporary and the parents
+	// made would stay: the deferred func gives them up, and the panic goes
+	// on to the caller. done is set once write has returned, however it
+	// returned; from there the lines below close and remove.
+	done := false
+	defer func() {
+		if !done {
+			f.Close()     //nolint:errcheck // the write panicked; the temp is removed
+			r.Remove(tmp) //nolint:errcheck // best effort: the panic is the one to report
+			unmake(r, made)
+		}
+	}()
 	cw := &capWriter{f: f, max: max}
 	err = cw.end(write(cw))
+	done = true
 	if err == nil {
 		err = f.Sync()
 	}
@@ -79,6 +93,13 @@ var errLinkParent = errors.New("is a link; a create goes through no link")
 // root or not: a create is the one write where the tool picks the place, so
 // a place that is not what its name says is refused. Lstat reads each
 // component without following it.
+//
+// Another writer may make a component between its Lstat and its Mkdir, two
+// creates under one new directory at once: the Mkdir then fails with an
+// error matching fs.ErrExist. The component is read again, and a directory
+// that is no link is gone through as one found there at first, not among
+// the ones made, so a refusal leaves it to its maker; a link is refused as
+// any link is, and anything else fails the create with the Mkdir's error.
 func parents(r *os.Root, dir string) ([]string, error) {
 	var made []string
 	if dir == "." {
@@ -88,12 +109,20 @@ func parents(r *os.Root, dir string) ([]string, error) {
 	for _, c := range strings.Split(filepath.Clean(dir), string(filepath.Separator)) {
 		p = filepath.Join(p, c)
 		fi, err := r.Lstat(p)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			if err := r.Mkdir(p, 0o755); err != nil {
-				return made, err
+		if errors.Is(err, fs.ErrNotExist) {
+			mkErr := mkdir(r, p, 0o755)
+			if mkErr == nil {
+				made = append(made, p)
+				continue
 			}
-			made = append(made, p)
+			if !errors.Is(mkErr, fs.ErrExist) {
+				return made, mkErr
+			}
+			if fi, err = r.Lstat(p); err == nil && fi.Mode()&fs.ModeSymlink == 0 && !fi.IsDir() {
+				return made, mkErr
+			}
+		}
+		switch {
 		case err != nil:
 			return made, err
 		case fi.Mode()&fs.ModeSymlink != 0:
@@ -113,9 +142,12 @@ func unmake(r *os.Root, made []string) {
 
 // publish is the step that links the temporary at name, and discard the
 // one that removes the temporary; variables so a test can make either fail.
+// mkdir is the step that makes one missing parent; a variable so a test can
+// put something at the parent first, as a second writer would.
 var (
 	publish = (*os.Root).Link
 	discard = (*os.Root).Remove
+	mkdir   = (*os.Root).Mkdir
 )
 
 // LeftError is CreateFile's error when name holds the whole file but its
