@@ -1,0 +1,122 @@
+package pgraph
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// LinksFile is where `pgraph link` keeps the links it found, in StateDir
+// beside the log. A sync neither writes nor reads it.
+const LinksFile = "pgraph.links"
+
+// LinksHeader is the first line of a links file: one line per link, "from
+// commit, to commit, from id, to id", tab-separated, in that order and
+// without duplicates. A change of line meaning takes a new header.
+const LinksHeader = "pgraph-links v0"
+
+// MaxLinksBytes bounds a whole links file.
+const MaxLinksBytes = MaxLogBytes
+
+const linkFields = 4
+
+// SymbolLink says the symbol with id FromID at FromCommit is the symbol with
+// id ToID at ToCommit. The commits are what the caller names the two trees.
+type SymbolLink struct{ FromCommit, ToCommit, FromID, ToID string }
+
+func (l SymbolLink) fields() [linkFields]string {
+	return [...]string{l.FromCommit, l.ToCommit, l.FromID, l.ToID}
+}
+
+func (l SymbolLink) check() error {
+	for i, name := range [...]string{"from commit", "to commit", "from id", "to id"} {
+		if err := checkField(name, l.fields()[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func linkLess(a, b SymbolLink) bool {
+	x, y := a.fields(), b.fields()
+	for i := range x {
+		if x[i] != y[i] {
+			return x[i] < y[i]
+		}
+	}
+	return false
+}
+
+// LinkPrograms is Link over every module of two trees, each tree's programs
+// taken as one snapshot, so a function moved from one module to another
+// links. An id two modules of a tree share is Link's error.
+func LinkPrograms(oldProgs, curProgs []*Program) ([]LinkPair, error) {
+	all := func(progs []*Program) []Fingerprint {
+		var out []Fingerprint
+		for _, p := range progs {
+			out = append(out, Fingerprints(p)...)
+		}
+		return out
+	}
+	return Link(all(oldProgs), all(curProgs))
+}
+
+// EncodeLinks is the links file of links, sorted and without duplicates. It
+// refuses a field the format cannot carry and a file over MaxLinksBytes; links
+// itself is left as it was.
+func EncodeLinks(links []SymbolLink) ([]byte, error) {
+	sorted := append([]SymbolLink(nil), links...)
+	sort.Slice(sorted, func(i, j int) bool { return linkLess(sorted[i], sorted[j]) })
+	var b strings.Builder
+	b.WriteString(LinksHeader + "\n")
+	for i, l := range sorted {
+		if i > 0 && l == sorted[i-1] {
+			continue
+		}
+		if err := l.check(); err != nil {
+			return nil, err
+		}
+		f := l.fields()
+		b.WriteString(strings.Join(f[:], "\t") + "\n")
+		if b.Len() > MaxLinksBytes {
+			return nil, fmt.Errorf("pgraph: links are over the %d byte cap", MaxLinksBytes)
+		}
+	}
+	return []byte(b.String()), nil
+}
+
+// DecodeLinks reads a links file. It is strict: what EncodeLinks would not
+// write is refused, so decode-then-encode is the identity.
+func DecodeLinks(b []byte) ([]SymbolLink, error) {
+	if len(b) > MaxLinksBytes {
+		return nil, fmt.Errorf("pgraph: links are %d bytes, cap %d", len(b), MaxLinksBytes)
+	}
+	text, ok := strings.CutSuffix(string(b), "\n")
+	if !ok {
+		return nil, errors.New("pgraph: links are empty or lack a final newline")
+	}
+	lines := strings.Split(text, "\n")
+	if lines[0] != LinksHeader {
+		return nil, errors.New("pgraph: bad links header")
+	}
+	var out []SymbolLink
+	for i, line := range lines[1:] {
+		c := strings.Split(line, "\t")
+		if len(c) != linkFields {
+			return nil, fmt.Errorf("pgraph: links line %d: %d fields, want %d", i+2, len(c), linkFields)
+		}
+		l := SymbolLink{c[0], c[1], c[2], c[3]}
+		if err := l.check(); err != nil {
+			return nil, fmt.Errorf("pgraph: links line %d: %w", i+2, err)
+		}
+		if i > 0 && l == out[i-1] {
+			return nil, fmt.Errorf("pgraph: links line %d: a link named twice", i+2)
+		}
+		if i > 0 && linkLess(l, out[i-1]) {
+			return nil, fmt.Errorf("pgraph: links line %d: out of order", i+2)
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}

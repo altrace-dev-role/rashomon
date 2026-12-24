@@ -171,3 +171,4 @@ test/perf/budgets.json 2e5a744436532726 the linux/amd64 provenance prose: the re
 test/perf/budgets.json 7881772731d75971 benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json 36953dd4d058498c benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
 test/perf/budgets.json d659c7494c2de70c benchmark provenance prose the re-anchor tool wrote (run, runner, toolchain, old and new figures): it holds no credential and no account value
+internal/graph/lang/scip/testdata/real-ts/index.scip c0ab059c91a41deb a protobuf index scip-typescript 0.5.2 wrote of the workspace beside it: symbols, positions and doc comments; no credential and no account value

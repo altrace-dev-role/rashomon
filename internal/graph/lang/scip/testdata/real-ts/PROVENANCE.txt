@@ -1,0 +1,6 @@
+index.scip was written by the npm package @sourcegraph/scip-typescript 0.5.2
+(its own TypeScript is 6.0.3), not by hand, from the files beside it, with
+$D the directory /tmp/r2027-scip-gen that held a copy of them:
+npx --yes @sourcegraph/scip-typescript index --cwd $D --output $D/index.scip
+After an edit to a .ts file here, run it again: a stale index is refused.
+SECRETWORD stands in the doc comments, so the index holds it and no record may.
