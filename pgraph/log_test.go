@@ -79,6 +79,24 @@ func TestPL4_TierIsIdentityAndNothingUpgrades(t *testing.T) {
 	}
 }
 
+func TestPL5_CompactPreservesLiveView(t *testing.T) {
+	var l Log
+	p := mustProposed(t, "x")
+	if _, err := l.Reconcile(p, cfgA, "c1", []Triple{tri("a", Calls, "b"), tri("a", Calls, "c")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Reconcile(p, cfgA, "c2", []Triple{tri("a", Calls, "c"), tri("a", Calls, "d")}); err != nil {
+		t.Fatal(err)
+	}
+	c := l.Compact()
+	if l.Len() != 4 || c.Len() != 2 {
+		t.Fatalf("before=%d after=%d, want 4->2", l.Len(), c.Len())
+	}
+	if !bytes.Equal(c.View(), l.View()) {
+		t.Fatalf("View mismatch:\ngot:\n%s\nwant:\n%s", c.View(), l.View())
+	}
+}
+
 func TestPL5_ReconcileScopeIsConfigAndProducer(t *testing.T) {
 	var l Log
 	p, q := mustProposed(t, "p"), mustProposed(t, "q")

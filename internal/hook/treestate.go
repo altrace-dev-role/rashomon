@@ -293,6 +293,8 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 		return nil, nil
 	}
 	rk := treestate.RootKey(key, root)
+	var declByID map[string]*store.Declaration
+	var asideSet map[string]bool
 	out := make(map[string]verify.StateVerdict, len(ws))
 	for _, e := range ws {
 		b, err := st.ReadTreeState(sessionID, e.name, treestate.MaxEncoded)
@@ -306,6 +308,34 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 		other := !slices.Equal(then.Skipped, w.Skipped)
 		changed, gone := treestate.Changed(then, w, other)
 		ignored, ignoredGone := treestate.AsideChanged(then, w, other)
+		if len(w.AsideRels) > 0 {
+			if declByID == nil {
+				declByID = make(map[string]*store.Declaration, len(run.Declarations))
+				for i := range run.Declarations {
+					d := &run.Declarations[i]
+					if d.ToolUseID != "" && d.Shape.AfterRun != nil && d.Shape.AfterRun.Paths > 0 {
+						declByID[d.ToolUseID] = d
+					}
+				}
+			}
+			if d := declByID[e.id]; d != nil {
+				if asideSet == nil {
+					asideSet = make(map[string]bool, len(w.AsideRels))
+					for _, rel := range w.AsideRels {
+						asideSet[rel] = true
+					}
+				}
+				tail := d.WrittenPaths
+				if n := d.Shape.AfterRun.Paths; n < len(tail) {
+					tail = tail[len(tail)-n:]
+				}
+				cwd := ""
+				if d.CWD != nil {
+					cwd = *d.CWD
+				}
+				ignored = mergeAsideWritten(ignored, tail, root, cwd, asideSet)
+			}
+		}
 		out[e.id] = verify.StateVerdict{
 			Changed:        changed,
 			Gone:           gone,
@@ -318,6 +348,38 @@ func TreeStates(st *store.Store, sessionID string, run *store.Run, cwd string, n
 		}
 	}
 	return out, listedOf(verify.TreeTargets(run), root, w)
+}
+
+// mergeAsideWritten adds git-ignored files written after the runner inside
+// the same call (T10 case 3) to IgnoredChanged so the Stop line names them
+// without turning the pass stale.
+func mergeAsideWritten(ignored, written []string, root, cwd string, asideSet map[string]bool) []string {
+	added := false
+	for _, wp := range written {
+		rel := wp
+		if !filepath.IsAbs(rel) && cwd != "" {
+			rel = filepath.Join(cwd, rel)
+		}
+		if filepath.IsAbs(rel) {
+			if resolved, err := filepath.EvalSymlinks(filepath.Dir(rel)); err == nil {
+				rel = filepath.Join(resolved, filepath.Base(rel))
+			}
+			r, err := filepath.Rel(root, rel)
+			if err != nil || !filepath.IsLocal(r) {
+				continue
+			}
+			rel = r
+		}
+		rel = filepath.ToSlash(filepath.Clean(rel))
+		if asideSet[rel] && !slices.Contains(ignored, rel) {
+			ignored = append(ignored, rel)
+			added = true
+		}
+	}
+	if added {
+		slices.Sort(ignored)
+	}
+	return ignored
 }
 
 // listedOf is the Key of each of targets, the session's tree

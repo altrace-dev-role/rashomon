@@ -394,7 +394,7 @@ func resultOf(r *gateRun) RunResult {
 		return ResultNoRun
 	case r.Output == nil, r.MaskedByBits.runnersExit():
 		return ResultFailed
-	case r.Output.Kind == outSummaryPass || r.Output.Kind == outPrintedPass:
+	case (r.Output.Kind == outSummaryPass && ((r.Kind != shape.RunnerLint && r.Kind != shape.RunnerBuild) || gateout.Delegated(r.Program) || !gateout.Runner(r.Output.Parser))) || r.Output.Kind == outPrintedPass:
 		return ResultPassWord
 	case r.Output.Kind == outNoSummary && r.Kind == kindTest && !gateout.Delegated(r.Program):
 		return ResultNoRun

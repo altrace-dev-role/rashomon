@@ -154,7 +154,7 @@ func TestSG2_EveryGuardHasItsSecondCheck(t *testing.T) {
 			total += checks
 		}
 	}
-	if total != 21 {
-		t.Errorf("found %d second checks, want the 21 guards TestAGRF1 counts", total)
+	if total != 26 {
+		t.Errorf("found %d second checks, want the 26 guards TestAGRF1 counts", total)
 	}
 }

@@ -32,6 +32,12 @@ func ProjectDir(storeRoot, cwd string) string {
 	return scopeDir(filepath.Join(storeRoot, DirLearn), cwd)
 }
 
+// ProjectDirForKey is ProjectDir when the caller already ran baseline.Key(cwd),
+// skipping the redundant parent walk.
+func ProjectDirForKey(storeRoot, worktree string) string {
+	return scopeDirForKey(filepath.Join(storeRoot, DirLearn), worktree)
+}
+
 // SourcesDir is ProjectDir for DirSources, what ReadSources takes. It looks
 // for the older name under sources/ itself: a person places those files, with
 // or without a ledger beside them.
@@ -42,7 +48,10 @@ func SourcesDir(storeRoot, cwd string) string {
 // scopeDir is the project's directory name under top: the origin's, or the
 // checkout's where there is no origin or only the checkout's is there.
 func scopeDir(top, cwd string) string {
-	worktree := baseline.Key(cwd)
+	return scopeDirForKey(top, baseline.Key(cwd))
+}
+
+func scopeDirForKey(top, worktree string) string {
 	legacy := dirName(worktree)
 	rid, ephemeral := baseline.RepoID(worktree)
 	if ephemeral || rid == "" {

@@ -24,7 +24,7 @@ m("HD-LEARN1 a project's mistyped switch is on", "internal/store/config.go",
 m("HD-LEARN1 an unreadable config is on", "cmd/rashomon/learn_switch.go",
   "\treturn err != nil || c.LearnOffFor(project)\n", "\treturn err == nil && c.LearnOffFor(project)\n", CLOSED)
 m("HD-LEARN1 off still gives a lesson with a prompt", "cmd/rashomon/recap_learn.go",
-  "a.Any() && !learnOff(root, proj.key) {", "a.Any() && (true || !learnOff(root, proj.key)) {", GIVEN)
+  "if proj.cfgErr == nil && !proj.cfg.LearnOffFor(proj.key) {", "if true || (proj.cfgErr == nil && !proj.cfg.LearnOffFor(proj.key)) {", GIVEN)
 m("HD-LEARN1 off still gives a lesson at its trigger", "cmd/rashomon/learn_deliver.go",
   "len(fired) == 0 || learnOff(root, proj) {", "len(fired) == 0 || false && learnOff(root, proj) {", GIVEN)
 

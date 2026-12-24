@@ -669,6 +669,14 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
+      - name: Networkless namespace loader test
+        run: |
+          if unshare -rn true 2>/dev/null; then
+            unshare -rn go test -v -count=1 -run TestPL9_LoaderRunsInNetworklessNamespace .
+          else
+            echo "unshare -rn unavailable on runner kernel; skipping explicit namespace wrapper"
+          fi
+
   perf-linux:
     name: Perf gates (linux)
     runs-on: ubuntu-latest

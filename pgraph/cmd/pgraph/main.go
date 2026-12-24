@@ -75,7 +75,8 @@ const usage = "usage: pgraph sync [-timeout d] [-cha-debounce d] [-timings] <roo
 	"       pgraph sync -hook [the same flags]: the same, as a Claude Code hook\n" +
 	"       pgraph eval [-timeout d] [-labels path] <corpus>: score CHA on a corpus\n" +
 	"       pgraph link [-timeout d] [-from REV] [-to REV] [-out-root DIR] <old-dir>\n" +
-	"              <new-dir>: keep which symbols of old go by another id in new\n"
+	"              <new-dir>: keep which symbols of old go by another id in new\n" +
+	"       pgraph compact [-timeout d] <root>: drop retracted history from the log\n"
 
 // columns is the width every line pgraph prints is fitted to.
 const columns = 80
@@ -108,6 +109,8 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 		return runEval(args[1:], stdout, stderr)
 	case "link":
 		return runLink(args[1:], stdout, stderr)
+	case "compact":
+		return runCompact(args[1:], stdout, stderr)
 	default:
 		fmt.Fprint(stderr, usage)
 		return 2

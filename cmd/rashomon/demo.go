@@ -16,10 +16,12 @@ import (
 
 // demoUsage is `rashomon demo`'s entry of the usage screen, which is also what
 // `rashomon demo --help` prints.
-const demoUsage = `  rashomon demo [--full]       play a short example session in a scratch
+const demoUsage = `  rashomon demo [--full | --page DIR]
+                               play a short example session in a scratch
                                directory and show the catch it makes;
                                touches nothing of yours. --full prints
-                               every step of the session
+                               every step of the session; --page writes
+                               offline X-Ray and graph HTML pages to DIR
 
 `
 
@@ -94,12 +96,9 @@ func (e demoInterrupt) Error() string { return "demo: " + e.sig.String() }
 // replay at its next step, and the demo then removes the tree, says so and
 // exits 1 (main's exitFail; it has no status for a signal).
 func cmdDemo(args []string, stdout io.Writer) (err error) {
-	full := false
-	for _, a := range args {
-		if a != "--full" {
-			return fmt.Errorf("unknown argument %q", a)
-		}
-		full = true
+	full, pageDir, err := demoArgs(args)
+	if err != nil {
+		return err
 	}
 	// The name ends in a dot before its random digits for a reason the report
 	// shows: a line of the replay names the project directory, and the path
@@ -137,6 +136,17 @@ func cmdDemo(args []string, stdout io.Writer) (err error) {
 	}()
 	res, err := replayIn(root, sigs)
 	if err != nil {
+		return err
+	}
+	if pageDir != "" {
+		if err := seedDemoProject(filepath.Join(root, "proj"), demoExample()); err != nil {
+			return err
+		}
+		msg, err := writeDemoPages(root, pageDir)
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(stdout, msg)
 		return err
 	}
 	if full {

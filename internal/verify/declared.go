@@ -438,6 +438,16 @@ func (g *declaredGate) printedFailBy(r *lineRun) bool {
 //
 // A call in other words (lineRun.other) is none: its output was read, as the
 // failing run of the runner that signed it, and names no other gate.
+// outputSeen reports a foreground call whose runner was another kind (e.g.
+// `go test ./... && go build ./...` or `go test ./... && go vet ./...`),
+// whose output positively carried a pass summary from g's own runner at g's
+// location (T60 case 4, T65). It turns absent/stale into unknown, never green.
+func (g *declaredGate) outputSeen(c *lineRun) bool {
+	return !c.background && g.kind == kindTest && g.program != "" && g.location != "" &&
+		c.Location == g.location && gateout.RunnerRead(c.Output) && c.Output.Parser == g.program &&
+		(c.Output.Kind == outSummaryPass || c.Output.Kind == outPrintedPass)
+}
+
 func unreadCandidate(c *lineRun) bool {
 	if !c.wrapper || c.other {
 		return false
@@ -635,7 +645,7 @@ func withDeclared(gates []GateState, dgs []declaredGate, cands []lineRun, runs [
 					continue
 				}
 			default:
-				if unreadCandidate(c) {
+				if unreadCandidate(c) || dgs[i].outputSeen(c) {
 					unread = later(unread, c)
 				}
 				if dgs[i].doubtedBy(c) {

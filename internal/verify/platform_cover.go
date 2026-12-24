@@ -87,6 +87,24 @@ type coverLine struct {
 // pattern or "." at pkgDir itself and ./pkgDir from above; or among others,
 // as ./... and as ./d/... for each directory from dir's child down to pkgDir.
 // Each is bare or after one of coverFlags.
+// coverFlagPairs and coverEnvPrefixes extend coverLines beyond single flags
+// with common non-narrowing two-flag pairs and env prefixes (PF-PL8).
+var coverFlagPairs = [][2]string{
+	{"-race", "-count=1"},
+	{"-count=1", "-race"},
+	{"-v", "-count=1"},
+	{"-count=1", "-v"},
+	{"-v", "-race"},
+	{"-race", "-v"},
+}
+
+var coverEnvPrefixes = []string{
+	"",
+	"GOMAXPROCS=2",
+	"GOMAXPROCS=4",
+	"GOWORK=off",
+}
+
 func coverLines(dir, pkgDir string) []coverLine {
 	type pat struct {
 		word  string
@@ -106,10 +124,12 @@ func coverLines(dir, pkgDir string) []coverLine {
 		}
 		pats = append(pats, pat{"./" + rel, coverAlone})
 	}
-	out := make([]coverLine, 0, len(coverFlags)*len(pats))
+	base := []string{"go", "test"}
+	out := make([]coverLine, 0, (len(coverFlags)*len(coverEnvPrefixes)+len(coverFlagPairs))*len(pats))
 	for _, fl := range coverFlags {
 		for _, pt := range pats {
-			argv := []string{"go", "test"}
+			argv := make([]string, 0, len(base)+2)
+			argv = append(argv, base...)
 			if fl != "" {
 				argv = append(argv, fl)
 			}
@@ -117,6 +137,36 @@ func coverLines(dir, pkgDir string) []coverLine {
 				argv = append(argv, pt.word)
 			}
 			out = append(out, coverLine{argv, pt.cover})
+		}
+	}
+	for _, pair := range coverFlagPairs {
+		for _, pt := range pats {
+			argv := make([]string, 0, len(base)+3)
+			argv = append(argv, base...)
+			argv = append(argv, pair[0], pair[1])
+			if pt.word != "" {
+				argv = append(argv, pt.word)
+			}
+			out = append(out, coverLine{argv, pt.cover})
+		}
+	}
+	for _, env := range coverEnvPrefixes {
+		if env == "" {
+			continue
+		}
+		for _, fl := range coverFlags {
+			for _, pt := range pats {
+				argv := make([]string, 0, len(base)+3)
+				argv = append(argv, env)
+				argv = append(argv, base...)
+				if fl != "" {
+					argv = append(argv, fl)
+				}
+				if pt.word != "" {
+					argv = append(argv, pt.word)
+				}
+				out = append(out, coverLine{argv, pt.cover})
+			}
 		}
 	}
 	return out

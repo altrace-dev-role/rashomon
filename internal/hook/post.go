@@ -456,6 +456,16 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 				}
 				out = w
 			}
+		} else if !hiddenOK && s.VerbClass == shape.VerbPackage && (kind == shape.RunnerBuild || kind == shape.RunnerLint) && out.Kind == "no_summary" {
+			if w, wf := gateOutputStated(payload, failure, shape.RunnerTest, gateout.Wrapper, deadline, p.now, true); gateout.Runner(w.Parser) && w.Kind != "empty_run" {
+				switch {
+				case longerThanCall(wf, pl.DurationMS):
+					w = gateout.LongerThanCall(w.Parser)
+				case tracedInterrupt(w, wf, interrupted):
+					w = gateout.InterruptTrace(w.Parser)
+				}
+				out = w
+			}
 		}
 		rec.GateOutput, rec.GateCounts = &out.GateOutput, out.Counts
 		// A line that hid its runner's status and whose shell found none of

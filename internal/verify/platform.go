@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/gateout"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -371,7 +372,7 @@ func (p *platformJudge) judge(f PlatformFamily) (state ObligationState, ev []int
 					maybe = true
 				}
 			}
-		case !ok || !strings.HasPrefix(k, "\x00") || r.Kind == kindTest:
+		case !ok || !strings.HasPrefix(k, "\x00") || r.Kind == kindTest || runnerOutputSeen(r, goTest):
 			maybe = true
 			if !emptyRun(r) {
 				passed = true
@@ -436,6 +437,17 @@ func certainFailure(r *gateRun, proven bool) bool {
 		return false
 	}
 	return proven || resultOf(r) != ResultPassWord
+}
+
+// runnerOutputSeen reports a call whose recorded output positively carried a
+// pass summary from the family's test runner (e.g. `go test ./... && go vet ./...`
+// or `go test ./... && go build ./...`, T60 case 4 / T65).
+func runnerOutputSeen(r *gateRun, runnerKey string) bool {
+	if !gateout.RunnerRead(r.Output) || (r.Output.Kind != outSummaryPass && r.Output.Kind != outPrintedPass) {
+		return false
+	}
+	name := strings.TrimPrefix(runnerKey, "\x00")
+	return r.Output.Parser != "" && (strings.HasPrefix(name, r.Output.Parser) || r.Output.Parser == "unittest" && strings.HasPrefix(name, PlatformPython[:2]))
 }
 
 // declaration is the declaration at seq, indexed once per judge.

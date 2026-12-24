@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render"
@@ -254,9 +255,11 @@ func (l *Ledger) takeResponse(path, id string, res *IngestResult) (string, error
 	}
 	row := &l.file.Lessons[i]
 	row.Text, row.TextSource = text, textSourceModel
-	// Tainted stays: the writer read the tool's output. What a person cleared,
-	// promoted, and measured was the old text (H2).
+	// Model-written text came from an agent that read tool output, so it is
+	// tainted; what a person cleared, promoted, and measured was the old text (H2/M2/M3).
+	row.Tainted = true
 	row.TaintScrubbed, row.Scope, row.Holdout = false, "", nil
+	l.resetEvidence(i, time.Now())
 	res.Applied = append(res.Applied, id)
 	return "", nil
 }

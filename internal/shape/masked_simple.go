@@ -48,11 +48,26 @@ func (p *lineParser) parseSimple() (command, bool) {
 	if runsShellLine(toks, ws, i) {
 		return nil, false
 	}
+	switch prog {
+	case "eval", "trap", "return", "exec", "function", "coproc", "select", "case", "alias":
+		// What they run, or what they make the line do, is not on it.
+		return nil, false
+	case "builtin", "command":
+		if len(args) > 0 {
+			switch toks[args[0]].text {
+			case "eval", "trap", "return", "exec", "exit", "alias":
+				return nil, false
+			}
+		}
+	case "exit":
+		c.op = opExit
+		for _, j := range args {
+			c.args = append(c.args, p.valueOf(toks[j]))
+		}
+		return c, true
+	}
 	if toks[i].quotedAt < 0 {
 		switch prog {
-		case "eval", "trap", "return", "exec", "function", "coproc", "select", "case", "alias":
-			// What they run, or what they make the line do, is not on it.
-			return nil, false
 		case "set":
 			opts, ok := setOptions(toks, args)
 			if !ok {
@@ -63,12 +78,6 @@ func (p *lineParser) parseSimple() (command, bool) {
 				if o.errexit && o.on {
 					p.errexit = true
 				}
-			}
-			return c, true
-		case "exit":
-			c.op = opExit
-			for _, j := range args {
-				c.args = append(c.args, p.valueOf(toks[j]))
 			}
 			return c, true
 		case "true", ":":

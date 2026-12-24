@@ -227,7 +227,7 @@ func (r *reader) declaredCpp(x extent, i, end int, scope, class string) int {
 		case r.isWord(i):
 			name = i
 			constant = constant || r.in(i, "const", "constexpr", "constinit")
-		case r.is(i, "(") && name == i-1 && !r.in(i+1, "*", "&"):
+		case r.is(i, "(") && name >= 0 && name == i-1 && !r.in(i+1, "*", "&"):
 			return r.functionCpp(x, start, name, i, end, scope, class)
 		case r.in(i, "=", ";", "{", ",", "(", ":"):
 			next := r.through(i, end)

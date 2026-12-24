@@ -37,9 +37,13 @@ import (
 //   - ProjectDir and ManagedDir are specDirs'.
 //   - Blast is the blast-radius read's port (blastPort, card ARCH-INLINE1).
 func steerEnv(id harness.Identity, now time.Time, root string) hook.SteerEnv {
+	return steerEnvFrom(id, now, root, promptProject{})
+}
+
+func steerEnvFrom(id harness.Identity, now time.Time, root string, proj promptProject) hook.SteerEnv {
 	projectDir, managedDir := specDirs()
 	arm := operatorArm(root)
-	headless := headlessOptIn(id, root)
+	headless := headlessOptInFrom(id, root, proj)
 	return hook.SteerEnv{
 		HarnessID:    string(id.ID),
 		Surface:      string(id.Surface),
@@ -66,8 +70,15 @@ func steerEnv(id harness.Identity, now time.Time, root string) hook.SteerEnv {
 // it pays nothing. A config.json that does not read is no opt-in, and it
 // clamps every note besides (hook.Post's steerOff).
 func headlessOptIn(id harness.Identity, root string) bool {
+	return headlessOptInFrom(id, root, promptProject{})
+}
+
+func headlessOptInFrom(id harness.Identity, root string, proj promptProject) bool {
 	if id.Surface != harness.SurfaceSDK && os.Getenv("CI") == "" {
 		return false
+	}
+	if proj.cfgRead {
+		return proj.cfgErr == nil && proj.cfg.SteerHeadlessOn()
 	}
 	c, err := store.ReadConfig(root)
 	return err == nil && c.SteerHeadlessOn()

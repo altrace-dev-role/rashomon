@@ -58,7 +58,7 @@ const nameEnd = "[^-/\\s\"'`\\\\:;,()<>|=*{}$]"
 // a line break is a backslash and a letter.
 var homes = sync.OnceValues(func() (*regexp.Regexp, *regexp.Regexp) {
 	// "/home/" after a host name is part of a web address, not a directory.
-	path := `/Users/(?:-|` + nameEnd + `)+|(^|[^A-Za-z0-9.]|\\[nrt]|-[A-Za-z])/home/(?:-|` + nameEnd + `)+`
+	path := `(^|[^A-Za-z0-9._]|\\[nrt]|-[A-Za-z])/(?:Users|home)/(?:-|` + nameEnd + `)+`
 	slug := `(^|[^A-Za-z0-9-]|\\[nrt])-(?:Users|home)-` + nameEnd + `+`
 	return regexp.MustCompile(path), regexp.MustCompile(slug)
 })

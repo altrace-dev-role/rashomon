@@ -30,11 +30,13 @@ const (
 type replayOptions struct {
 	days         int
 	label, score string
+	agent        string
 }
 
-// cmdLearnReplay is `rashomon learn replay [--days N] [--label FILE | --score FILE]`
+// cmdLearnReplay is `rashomon learn replay [--days N] [--agent NAME] [--label FILE | --score FILE]`
 // (docs/autosteer/LEARNING.md, section 9): the episodes the detectors find in
-// Claude Code's transcripts under settings.ConfigDir, the files spend.Discover
+// Claude Code's transcripts under settings.ConfigDir (or another agent's with
+// --agent, via xray.Discover), the files spend.Discover
 // finds, and what the candidate gate makes of them, read as audit reads them:
 // here, in memory, with no store opened, nothing kept, no model and no
 // connection. A transcript that cannot be opened is counted as unread, not an
@@ -60,7 +62,15 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 			return fmt.Errorf("%s exists already; name a file that does not, and nothing was written", o.label)
 		}
 	}
-	sessions, notes, err := replayRead(time.Now(), o.days)
+	var (
+		sessions []learn.ReplaySession
+		notes    string
+	)
+	if o.agent == mineClaude {
+		sessions, notes, err = replayRead(time.Now(), o.days)
+	} else {
+		sessions, notes, err = replayReadAgents(time.Now(), o.days, o.agent)
+	}
 	if err != nil {
 		return err
 	}
@@ -89,12 +99,12 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 }
 
 // replayArgs reads --days N (audit's rule: a whole number of days from 1 to
-// spend.MaxDays), --label FILE and --score FILE, the last alone.
+// spend.MaxDays), --agent NAME, --label FILE and --score FILE, the last alone.
 func replayArgs(args []string) (replayOptions, error) {
-	o := replayOptions{days: auditDays}
+	o := replayOptions{days: auditDays, agent: mineClaude}
 	for i := 0; i < len(args); i++ {
 		if i+1 >= len(args) {
-			if args[i] == "--days" || args[i] == "--label" || args[i] == "--score" {
+			if args[i] == "--days" || args[i] == "--label" || args[i] == "--score" || args[i] == "--agent" {
 				return o, fmt.Errorf("%s needs a value", args[i])
 			}
 			return o, fmt.Errorf("unknown argument %q", args[i])
@@ -107,6 +117,12 @@ func replayArgs(args []string) (replayOptions, error) {
 				return o, fmt.Errorf("--days needs a whole number of days from 1 to %d, got %q", spend.MaxDays, v)
 			}
 			o.days = n
+		case "--agent":
+			a, err := mineAgent(v)
+			if err != nil {
+				return o, err
+			}
+			o.agent = a
 		case "--label":
 			o.label = v
 		case "--score":
@@ -116,7 +132,7 @@ func replayArgs(args []string) (replayOptions, error) {
 		}
 		i++
 	}
-	if o.score != "" && (o.label != "" || o.days != auditDays || len(args) != 2) {
+	if o.score != "" && (o.label != "" || o.days != auditDays || o.agent != mineClaude || len(args) != 2) {
 		return o, errors.New("--score reads a marked label file and takes nothing else")
 	}
 	return o, nil

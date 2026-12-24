@@ -165,6 +165,8 @@ var plwCases = []struct {
 	{"./pkg/...", false, []plwRun{{line: "go test ./pkg/...", dir: ".", outcome: store.ExecOK}}, ObligationMet},
 	{"./pkg exactly", false, []plwRun{{line: "go test ./pkg", dir: ".", outcome: store.ExecOK}}, ObligationMet},
 	{"one common flag", false, []plwRun{{line: "go test -count=1 ./pkg/...", dir: ".", outcome: store.ExecOK}}, ObligationMet},
+	{"two common flags", false, []plwRun{{line: "go test -race -count=1 ./...", dir: ".", outcome: store.ExecOK}}, ObligationMet},
+	{"known env prefix", false, []plwRun{{line: "GOMAXPROCS=2 go test ./...", dir: ".", outcome: store.ExecOK}}, ObligationMet},
 	{"in pkg, local directory mode", false, []plwRun{{line: "go test", dir: "pkg", outcome: store.ExecOK}}, ObligationMet},
 	{"in pkg, -v .", false, []plwRun{{line: "go test -v .", dir: "pkg", outcome: store.ExecOK}}, ObligationMet},
 	{"the last covering run decides", false, []plwRun{
@@ -185,7 +187,7 @@ var plwCases = []struct {
 	{"a package whose name pkg prefixes", false, []plwRun{{line: "go test ./pkgx/...", dir: ".", outcome: store.ExecOK}}, ObligationUnknown},
 	{"./... in a directory pkg is not under", false, []plwRun{{line: "go test ./...", dir: "other", outcome: store.ExecOK}}, ObligationUnknown},
 	{"-run narrows the tests", false, []plwRun{{line: "go test -run TestA ./pkg", dir: ".", outcome: store.ExecOK}}, ObligationUnknown},
-	{"two flags", false, []plwRun{{line: "go test -race -count=1 ./...", dir: ".", outcome: store.ExecOK}}, ObligationUnknown},
+	{"three flags", false, []plwRun{{line: "go test -race -count=1 -v ./...", dir: ".", outcome: store.ExecOK}}, ObligationUnknown},
 	{"an expanding pattern", false, []plwRun{{line: "go test $PKGS", dir: ".", outcome: store.ExecOK}}, ObligationUnknown},
 	{"an import path", false, []plwRun{{line: "go test example.com/m/pkg", dir: ".", outcome: store.ExecOK}}, ObligationUnknown},
 	{"backgrounded", false, []plwRun{{line: "go test ./pkg", dir: ".", outcome: store.ExecOK, bg: true}}, ObligationUnknown},
@@ -518,7 +520,8 @@ func TestPLW1q_ANestedModuleIsNotCoveredFromAbove(t *testing.T) {
 // TestPLW1r_CoverLinesNameThePackageFromWhereTheyRan: run at the package's
 // own directory a line names it alone with no pattern or "."; from an
 // ancestor, alone with its path; and with others as ./... and each ./d/...
-// down to it; each bare or after one common flag, never two, never -short.
+// down to it; each bare, after one common flag, a two-flag pair, or an env
+// prefix from coverEnvPrefixes, never three flags, never -short.
 // Break: call ./pkg/... a line that names pkg alone, and a red run of pkg and
 // its subpackages reads unmet for pkg.
 func TestPLW1r_CoverLinesNameThePackageFromWhereTheyRan(t *testing.T) {
@@ -535,8 +538,9 @@ func TestPLW1r_CoverLinesNameThePackageFromWhereTheyRan(t *testing.T) {
 		not      []string
 	}{
 		{".", "a/b", map[string]cover{"go test ./...": coverMany, "go test ./a/...": coverMany, "go test ./a/b/...": coverMany,
-			"go test ./a/b": coverAlone, "go test -v ./a/b": coverAlone, "go test -count=1 ./a/...": coverMany},
-			[]string{"go test", "go test .", "go test ./a", "go test -v -race ./a/b", "go test -short ./a/b"}},
+			"go test ./a/b": coverAlone, "go test -v ./a/b": coverAlone, "go test -count=1 ./a/...": coverMany,
+			"go test -v -race ./a/b": coverAlone, "GOMAXPROCS=2 go test ./a/...": coverMany},
+			[]string{"go test", "go test .", "go test ./a", "go test -v -race -cover ./a/b", "GOFLAGS=-run=X go test ./a/b", "go test -short ./a/b"}},
 		{"a", "a/b", map[string]cover{"go test ./...": coverMany, "go test ./b/...": coverMany, "go test ./b": coverAlone, "go test -race ./b": coverAlone},
 			[]string{"go test ./a/b", "go test ."}},
 		{"a/b", "a/b", map[string]cover{"go test": coverAlone, "go test .": coverAlone, "go test ./...": coverMany, "go test -json .": coverAlone},

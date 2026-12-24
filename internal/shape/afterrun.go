@@ -38,9 +38,14 @@ type AfterRun struct {
 	Unread  bool `json:"unread"`
 }
 
-// afterRun reads p's line past runner group g's last start; nil where no
-// stage runs after that runner's pipeline.
+// afterRun reads p's line past runner group g's first start when the group
+// appears more than once (so a skipped retry cannot hide an earlier post-run
+// write), otherwise past its last start; nil where no stage runs after that
+// runner's pipeline.
 func (p *lineParser) afterRun(g int) *AfterRun {
+	if len(p.runners[g].starts) > 1 {
+		return p.afterRunFrom(p.runners[g].starts[0])
+	}
 	return p.afterRunFrom(p.runners[g].last)
 }
 

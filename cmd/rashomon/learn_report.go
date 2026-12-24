@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -28,6 +30,12 @@ func cmdLearnReport(args []string, stdout io.Writer) error {
 // what the agent is given. With none to make nothing is asked: what is
 // written then moves no lesson.
 func applyReport(stdout io.Writer) error {
+	if s := selfguard.AgentSignal(os.Getenv); s != "" {
+		return selfguard.Refusal(s, "applying report moves changes which lessons reach the agent", "learn report --apply", "applied")
+	}
+	if err := refuseRecent("applying report moves changes which lessons reach the agent", "learn report --apply", "applied"); err != nil {
+		return err
+	}
 	if err := refuseLearnOff(); err != nil {
 		return err
 	}

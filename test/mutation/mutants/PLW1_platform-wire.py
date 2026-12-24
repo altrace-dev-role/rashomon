@@ -73,10 +73,10 @@ m("PLW1 a run before the write counts", V,
 m("PLW1 any named runner covers", V,
   '\t\tcase ok && k == goTest:\n', '\t\tcase ok && goTest != "":\n', "TestPLW1m_")
 m("PLW1 a run with no runner key is passed over", V,
-  '\t\tcase !ok || !strings.HasPrefix(k, "\\x00") || r.Kind == kindTest:\n',
-  '\t\tcase strings.HasPrefix(k, "\\x01") || r.Kind == kindTest:\n', "TestPLW1m_|TestPLW1o_")
+  '\t\tcase !ok || !strings.HasPrefix(k, "\\x00") || r.Kind == kindTest || runnerOutputSeen(r, goTest):\n',
+  '\t\tcase strings.HasPrefix(k, "\\x01") || r.Kind == kindTest || runnerOutputSeen(r, goTest):\n', "TestPLW1m_|TestPLW1o_")
 m("PLW1 a launcher's or another test runner's run is passed over", V,
-  '\t\tcase !ok || !strings.HasPrefix(k, "\\x00") || r.Kind == kindTest:\n', '\t\tcase !ok:\n', "TestPLW1m_")
+  '\t\tcase !ok || !strings.HasPrefix(k, "\\x00") || r.Kind == kindTest || runnerOutputSeen(r, goTest):\n', '\t\tcase !ok:\n', "TestPLW1m_")
 m("PLW1 a cover after an unreadable run does not decide", V,
   '\t\t\t\tcov, alone, maybe = r, c == coverAlone, false\n', '\t\t\t\tcov, alone = r, c == coverAlone\n', "TestPLW1m_")
 m("PLW1 an unreadable run after a cover is passed over", V,

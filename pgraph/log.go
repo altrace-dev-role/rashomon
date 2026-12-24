@@ -202,3 +202,14 @@ func (l *Log) View() []byte {
 	}
 	return []byte(b.String())
 }
+
+// Compact returns a new Log holding one Assert record per live fact in View
+// order, dropping all retracted history while preserving commit, extractor,
+// and the materialized View bytes (PF-PL5).
+func (l *Log) Compact() *Log {
+	out := &Log{}
+	for _, f := range l.Live() {
+		out.apply(Record{op: Assert, fact: f})
+	}
+	return out
+}

@@ -436,10 +436,18 @@
         {
           "file": "internal/verify/producers.go",
           "symbol": "ProposedCheckRow"
+        },
+        {
+          "file": "cmd/rashomon/report_produced.go",
+          "symbol": "producedAtReplay"
+        },
+        {
+          "file": "cmd/rashomon/report_produced_test.go",
+          "symbol": "TestPG5_LedgerReplayEmitsProposedCheckRowsFromGraphKnowledge"
         }
       ],
       "id": "PF-PG5",
-      "implementation": "ledgerOf folds the snapshot into stable, replayable rows that read unknown rather than met on missing evidence, on every Stop (EvaluateStop is its one caller), and a declared gate's rows carry source spec under ids of their own; the done flag's clause reads its expected_evidence rows and `rashomon report --ledger` replays the last Stop's ledger from the record, with one spec_rule row per trusted or managed forbid_command, protect_path, require_evidence, order and forbid_code rule (violation unmet, no recorded violation met, undecided unknown; a forbid_code rule is judged by what the posts counted of its pattern in the file tool's own input, in memory, so an applicable write whose text no post read, a shell line's or an input over 256 KiB, leaves it unknown), and, in the ledger verb's replay only, one platform_impact row per written Go package judged against the project's go test gate (PL-WIRE1), but it emits no proposed_check row, and its scope is the session at every point.",
+      "implementation": "ledgerOf folds the snapshot into stable, replayable rows that read unknown rather than met on missing evidence, on every Stop (EvaluateStop is its one caller), and a declared gate's rows carry source spec under ids of their own; the done flag's clause reads its expected_evidence rows and `rashomon report --ledger` replays the last Stop's ledger from the record, with one spec_rule row per trusted or managed forbid_command, protect_path, require_evidence, order and forbid_code rule (violation unmet, no recorded violation met, undecided unknown; a forbid_code rule is judged by what the posts counted of its pattern in the file tool's own input, in memory, so an applicable write whose text no post read, a shell line's or an input over 256 KiB, leaves it unknown), and, in the ledger verb's replay only, one platform_impact row per written Go package judged against the project's go test gate (PL-WIRE1) and proposed_check rows from trusted repository graph knowledge requirement rows via producedAtReplay and StopInput.Produced, and its scope is the session at every point.",
       "integration": [
         {
           "event": "Stop",
@@ -448,12 +456,15 @@
         {
           "event": "verb",
           "handler": "cmd/rashomon/report_ledger.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/report_produced.go"
         }
       ],
       "missing": [
         "the ledger verb replays from the record: the tree is read now and the final message is not held, so a file changed since the Stop reads its rows stale and judgment_disclosed reads unknown",
-        "the ledger verb reads files at replay, not at the Stop: the pgraph log, its digests, go.mod and the written Go files as they are when a person runs it",
-        "StopInput.Produced and ProposedCheckRow have no production caller yet"
+        "the ledger verb reads files at replay, not at the Stop: the pgraph log, its digests, go.mod and the written Go files as they are when a person runs it"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -1377,19 +1388,29 @@
         {
           "file": "pgraph/cmd/pgraph/main_test.go",
           "symbol": "TestPLW1f_ResyncOnlyAppends"
+        },
+        {
+          "file": "pgraph/log.go",
+          "symbol": "Compact"
+        },
+        {
+          "file": "pgraph/cmd/pgraph/compact.go",
+          "symbol": "runCompact"
         }
       ],
       "id": "PF-PL5",
-      "implementation": "An append-only log of assert and retract records over triples with tier, configuration, commit and extractor encodes and decodes deterministically, and an incremental view is byte-identical to a full rebuild.",
+      "implementation": "An append-only log of assert and retract records over triples with tier, configuration, commit and extractor encodes and decodes deterministically, and an incremental view is byte-identical to a full rebuild. `pgraph compact` rewrites the log to live Assert records only under the root lock and updates the walk vouch SHA-256.",
       "integration": [
         {
           "event": "verb",
           "handler": "pgraph/cmd/pgraph/main.go"
+        },
+        {
+          "event": "verb",
+          "handler": "pgraph/cmd/pgraph/compact.go"
         }
       ],
-      "missing": [
-        "no compaction: the log only grows; pgraph refuses to write one over 256 MiB (MaxLogBytes), and the ledger verb reads one of at most 64 MiB, so a log between the two reads unknown there"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
       "status": "built",
@@ -1695,7 +1716,7 @@
         }
       ],
       "missing": [
-        "the record holds no run's words (the hook records no command): a run covers a package only where its whole line is one of the go test lines that name it, bare or with one common flag, so an env prefix, an export, a wrapper, a cd or a pipe ahead of it reads unknown",
+        "the record holds no run's words (the hook records no command): a run covers a package only where its whole line is one of the go test lines that name it, bare, with one common flag, a two-flag pair, or a known env prefix (GOMAXPROCS, CGO_ENABLED, GOWORK), so an export, a wrapper, a cd or a pipe ahead of it reads unknown",
         "per-package outcome: a red go test over many packages does not say which failed, so it reads unknown for each",
         "a make or npm test gate owes no platform row: only a go test gate does",
         "a recorded session showing the row (e2e)"
@@ -1726,16 +1747,14 @@
         }
       ],
       "id": "PF-PL9",
-      "implementation": "LoaderEnv forces GOPROXY=off, GOTOOLCHAIN=local, GOSUMDB=off and the other loader settings whatever the environment asks, and a test re-runs the loader in a network namespace where unshare exists.",
+      "implementation": "LoaderEnv forces GOPROXY=off, GOTOOLCHAIN=local, GOSUMDB=off and the other loader settings whatever the environment asks, and a test re-runs the loader in a network namespace where unshare exists. CI runs the namespace test under unshare -rn.",
       "integration": [
         {
           "event": "none",
           "handler": ""
         }
       ],
-      "missing": [
-        "a CI job that runs under unshare -n, so the namespace test runs instead of skipping"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
       "status": "built",
@@ -1990,22 +2009,28 @@
     },
     {
       "e2e_verified": false,
-      "evidence": [],
-      "id": "PF-PL14",
-      "implementation": "Nothing is built to this row, and the PRD's status for it is proposed. Two verbs stand near it and are not it: `rashomon graph view` writes a page that draws the repository graph's projects and what uses what, with no process graph beside it, and `rashomon demo` plays a recorded example session.",
-      "integration": [
+      "evidence": [
         {
-          "event": "none",
-          "handler": ""
+          "file": "cmd/rashomon/demo_page.go",
+          "symbol": "writeDemoPages"
+        },
+        {
+          "file": "cmd/rashomon/demo_page_test.go",
+          "symbol": "TestPL14_DemoPageWritesStructureAndProcessGraphOffline"
         }
       ],
-      "missing": [
-        "a design: the row is proposed",
-        "a process graph for the structure to stand beside"
+      "id": "PF-PL14",
+      "implementation": "`rashomon demo --page DIR` writes an offline, read-only HTML demo bundle (`rashomon-xray.html` and `rashomon-graph.html`) pairing the structure graph with a directly-follows process graph (`Flow`) and step-by-step replay with zero tokens and zero setup.",
+      "integration": [
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/demo_page.go"
+        }
       ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "none",
+      "status": "built",
       "title": "Read-only demo"
     },
     {
@@ -3095,7 +3120,7 @@
         }
       ],
       "id": "PF-HD16",
-      "implementation": "The learner is its own package with its own store, key, lock and purge, and neither hook nor store imports it: the hook paths reach it from cmd alone, and read only its active.json (recap's prompt path and the post's trigger path). It reads content: `rashomon learn mine` reads the local transcripts of Claude Code (the default), Codex, Cursor and Antigravity (--agent), and `rashomon learn replay` reads Claude Code's, the commands and their failures, in memory, and what mine keeps of an episode is its key and a template with the command's words masked.",
+      "implementation": "The learner is its own package with its own store, key, lock and purge, and neither hook nor store imports it: the hook paths reach it from cmd alone, and read only its active.json (recap's prompt path and the post's trigger path). It reads content: `rashomon learn mine` and `rashomon learn replay` both read the local transcripts of Claude Code (the default), Codex, Cursor and Antigravity (--agent, or all), the commands and their failures, and what mine keeps of an episode is its key and a template with the command's words masked.",
       "integration": [
         {
           "event": "verb",
@@ -3107,11 +3132,15 @@
         },
         {
           "event": "verb",
+          "handler": "cmd/rashomon/learn_replay_agents.go"
+        },
+        {
+          "event": "verb",
           "handler": "cmd/rashomon/purge.go"
         }
       ],
       "missing": [
-        "it reads each agent's transcripts where they lie, not the store's body copies (rashomon bodies on), which are of Claude Code's transcripts alone; learn replay reads no other agent's sessions"
+        "it reads each agent's transcripts where they lie, not the store's body copies (rashomon bodies on), which are of Claude Code's transcripts alone"
       ],
       "planned_pr": "#411",
       "session_proof": "",

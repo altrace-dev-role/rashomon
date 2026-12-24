@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 )
 
@@ -119,7 +120,7 @@ func parse(src string) ([]Row, int, error) {
 	if info.IsDir() {
 		return ParseADR(src)
 	}
-	b, err := os.ReadFile(src)
+	b, err := regfile.ReadCapped(src, MaxKnowledgeFileBytes)
 	if err != nil {
 		return nil, 0, err
 	}

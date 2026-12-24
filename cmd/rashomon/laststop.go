@@ -177,6 +177,9 @@ func replayPoint(st *store.Store, sessionID string, platform func(string, []stri
 		pt.State, pt.Listed = hook.TreeStates(st, sessionID, run, root, time.Now)
 	}
 	in.UnitOf = stopUnitOf(root)
+	if platform != nil && root != "" && !(r.Kept && atStop) {
+		in.Produced = producedAtReplay(st.Root(), root, run, pt.Seq)
+	}
 	if root != "" {
 		if key := baseline.Key(root); cp == nil && key != "" {
 			idx, _ = verify.ReadIndex(verify.IndexPath(st.Root(), key))

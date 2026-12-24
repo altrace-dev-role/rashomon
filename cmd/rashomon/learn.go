@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -45,13 +46,14 @@ const learnUsage = `  rashomon learn                 list this project's lessons
   rashomon learn label --closed  label SESSION for each closed session of
                                this project that a lesson's line is in; a
                                session still open is left for a later run
-  rashomon learn replay [--days N] [--label FILE]
+  rashomon learn replay [--days N] [--agent NAME] [--label FILE]
                                count the mistakes in the last N days of
-                               Claude Code sessions and the lessons they would
-                               give: read here, written nowhere, 0 tokens;
-                               --label writes a blind sample to a new FILE to
-                               mark, and learn replay --score FILE reads the
-                               marks back
+                               sessions and the lessons they would give: read
+                               here, written nowhere, 0 tokens; --agent reads
+                               claude-code (the default), codex, cursor,
+                               gemini or all; --label writes a blind sample to
+                               a new FILE to mark, and learn replay --score
+                               FILE reads the marks back
   rashomon learn report [--apply]
                                read-only: each lesson's effect, its interval
                                and what the tier rules make of it; --apply
@@ -265,7 +267,7 @@ func printLessons(w io.Writer, lessons []learn.Lesson, tally func(id string) lea
 			bound = fmt.Sprintf("bound [%.3f, %.3f]", lo, hi)
 		}
 		fmt.Fprintf(w, "%s %s: %d fires, %d confirmed, %d refuted, %d unresolved; %s\n    %s\n",
-			ls.ID, ls.Tier, t.Fires, t.Confirmed, t.Refuted, t.Unresolved, bound, ls.Text)
+			ls.ID, ls.Tier, t.Fires, t.Confirmed, t.Refuted, t.Unresolved, bound, safeText(ls.Text))
 		if lb, ok := last(ls.ID); ok && lb.Basis != "" {
 			fmt.Fprintf(w, "    last label %s in session %s: %s\n", lb.Label, lb.SessionID, lb.Basis)
 		}
@@ -334,6 +336,12 @@ func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
 // slot checks and the host screen) is refused before the code is shown, so
 // a person approves only text that arrives (L8).
 func approveLesson(l *learn.Ledger, id string, stdout io.Writer) error {
+	if s := selfguard.AgentSignal(os.Getenv); s != "" {
+		return selfguard.Refusal(s, "approving a lesson lets its text reach the agent", "learn approve", "approved")
+	}
+	if err := refuseRecent("approving a lesson lets its text reach the agent", "learn approve", "approved"); err != nil {
+		return err
+	}
 	ls, ok := lessonByID(l, id)
 	if !ok || !ls.AwaitsApproval() {
 		return l.Approve(id, time.Now()) // its refusal names the reason
@@ -359,6 +367,12 @@ func approveLesson(l *learn.Ledger, id string, stdout io.Writer) error {
 // there. The lesson goes back to proposed and leaves active.json; approval
 // takes it again.
 func withdrawLesson(l *learn.Ledger, id string, stdout io.Writer) error {
+	if s := selfguard.AgentSignal(os.Getenv); s != "" {
+		return selfguard.Refusal(s, "withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn")
+	}
+	if err := refuseRecent("withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn"); err != nil {
+		return err
+	}
 	ls, ok := lessonByID(l, id)
 	if !ok || ls.Tier == learn.TierProposed {
 		return l.Withdraw(id) // its refusal names the reason

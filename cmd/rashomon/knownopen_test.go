@@ -33,16 +33,6 @@ type knownOpenEntry struct {
 }
 
 var knownOpenRegistry = []knownOpenEntry{
-	{"TestVR_T10_SameCallRunThenWrite/the-write-lands-in-a-git-ignored-file",
-		`ruling 46: "stays red and known-open through the 1.1 tag, with a stated limit"`},
-	{"TestVR_T60_Case4_GoTestPassesThenVetFails/no-line-says-not-run-since-the-edit",
-		`ruling 114: "red and known-open through the tag, named with T65"; ruling 115: "Neither history reads verified"`},
-	{"TestVR_T60_Case4_GoTestPassesThenVetFails/next-prompt-note-names-no-package",
-		`ruling 114: "red and known-open through the tag, named with T65"; ruling 115: "Neither history reads verified"`},
-	{"TestVR_T65_GoTestHiddenBehindASecondRunnerOnItsLine/no-line-says-go-test-not-run-since-the-edit",
-		`ruling 86: "a stated limit through the tag, red and known-open"`},
-	{"TestVR_T65_GoTestHiddenBehindASecondRunnerOnItsLine/next-prompt-note-names-no-package",
-		`ruling 86: "a stated limit through the tag, red and known-open"`},
 	{"TestVR_T46_RelativeWriteIntoASiblingIsNeverSilent/case-2-no-call-is-keyed-to-the-sibling/line-is-not-silent",
 		`ruling 44: "if the owner says yes; a cost ask until then, and nothing is built"`},
 }

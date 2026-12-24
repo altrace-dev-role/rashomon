@@ -82,6 +82,9 @@ func clearPrompt(p *pendingPayload) {
 type promptProject struct {
 	key     string
 	lessons learn.Active
+	cfg     store.Config
+	cfgErr  error
+	cfgRead bool
 }
 
 // preflightNote is the new prompt's notes, routed and logged under the
@@ -146,7 +149,7 @@ func preflightNote(st *store.Store, run *store.Run, p *pendingPayload, proj prom
 		}
 		standing = true
 	}
-	env := steerEnv(id, now, st.Root())
+	env := steerEnvFrom(id, now, st.Root(), proj)
 	sp := specOf()
 	hook.NoteSpecFound(st, p.SessionID, p.PromptID, p.CWD, env.ProjectDir, env.ManagedDir, sp)
 	p.specNoted = true

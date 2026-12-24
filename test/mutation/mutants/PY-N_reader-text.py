@@ -53,7 +53,7 @@ m("PY-N graph index carries the older index", persist,
   "\t})\n",
   "TestPYN_GraphIndexWritesTheIndexWhole")
 m("PY-N lines are read with strings and comments as written", pylite,
-  "\tsrc := blank(string(content))\n", "\tsrc := string(content)\n",
+  '\tsrc := blank(strings.TrimPrefix(string(content), "\\xef\\xbb\\xbf"))\n', '\tsrc := string(content)\n',
   "TestPYN_StringsAndCommentsChangeNothing")
 m("PY-N a string in one quote that never closes runs on", blank,
   '\t\t\tif len(cl) == 1 {\n\t\t\t\treturn j\n\t\t\t}\n\t\t\tj++\n\t\tcase strings.HasPrefix(s[j:], cl):\n\t\t\treturn j\n\t\tcase f && strings.HasPrefix(s[j:], "{{"):\n',

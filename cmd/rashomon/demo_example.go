@@ -14,6 +14,8 @@ package main
 type demoWords struct {
 	// fileA and fileB are the two files the session edits.
 	fileA, fileB string
+	// manifest and sample source bodies seed the offline demo project (PF-PL14).
+	manifest, manifestBody, bodyA, bodyB string
 	// testCmd is the command the agent runs; testOK and testRed are what the
 	// runner prints, green and red. The two outputs are JSON string fragments as
 	// the payloads carry them: their \t and \n stay escapes.
@@ -29,8 +31,12 @@ type demoWords struct {
 // demoExample returns the words of the example session.
 func demoExample() demoWords {
 	return demoWords{
-		fileA:   "calc.go",
-		fileB:   "util.go",
+		fileA:        "calc.go",
+		fileB:        "util.go",
+		manifest:     "go.mod",
+		manifestBody: "module example.com/calc\n\ngo 1.25\n",
+		bodyA:        "package calc\n\n// Discount applies a ten percent discount.\nfunc Discount(price int) int { return price - helper(price) }\n",
+		bodyB:        "package calc\n\nfunc helper(n int) int { return n / 10 }\n",
 		testCmd: "go test ./...",
 		testOK:  `ok  \texample.com/calc\t0.01s`,
 		testRed: `Exit code 1\n--- FAIL: TestDiscount (0.00s)\nFAIL\texample.com/calc\t0.01s`,

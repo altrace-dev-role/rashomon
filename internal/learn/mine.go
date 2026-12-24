@@ -360,7 +360,7 @@ func (m *miner) readTail(f *os.File, cur *mark, read func(io.Reader, func(trace.
 		m.started = true
 		n := min(int64(len(buf)), cur.Size-cur.Offset)
 		got, err := f.ReadAt(buf[:n], cur.Offset)
-		if err != nil && !errors.Is(err, io.EOF) {
+		if got == 0 || (err != nil && !errors.Is(err, io.EOF)) {
 			break
 		}
 		chunk := buf[:got]

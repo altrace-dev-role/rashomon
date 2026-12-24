@@ -12,6 +12,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // Unchecked says why the prompt path gave no lesson from a ledger it found,
@@ -80,8 +82,8 @@ func ReadActive(root, project string) (Active, error) {
 		}
 		return Active{}, err
 	}
-	key, err := os.ReadFile(filepath.Join(root, DirLearn, FileKey))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	key, err := regfile.ReadCapped(filepath.Join(root, DirLearn, FileKey), 1<<10)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, regfile.ErrNotRegular) {
 		return Active{}, err
 	}
 	if len(key) == 0 {
@@ -108,13 +110,16 @@ func ReadActive(root, project string) (Active, error) {
 	if f.Quarantined {
 		return Active{}, nil
 	}
-	var a Active
+	out := f.Lessons[:0]
 	for _, ls := range f.Lessons {
 		if ls.Tier == TierProbation || ls.Tier == TierProven {
-			a.Lessons = append(a.Lessons, ls)
+			out = append(out, ls)
 		}
 	}
-	return a, nil
+	if len(out) == 0 {
+		return Active{}, nil
+	}
+	return Active{Lessons: out}, nil
 }
 
 // readSigned is one pass of ReadActive's read: state.sum, then the state
@@ -129,7 +134,13 @@ func readSigned(dir string, key, buf []byte) ([]byte, Unchecked, error) {
 	if betweenReads != nil {
 		betweenReads()
 	}
-	digests := make([]string, len(stateFiles))
+	var digestsBuf [3]string
+	var digests []string
+	if len(stateFiles) <= len(digestsBuf) {
+		digests = digestsBuf[:len(stateFiles)]
+	} else {
+		digests = make([]string, len(stateFiles))
+	}
 	var active []byte
 	for i, name := range stateFiles {
 		var over bool
@@ -153,24 +164,28 @@ func readSigned(dir string, key, buf []byte) ([]byte, Unchecked, error) {
 
 // readSum is state.sum's digest, nil when absent.
 func readSum(dir string) ([]byte, error) {
-	f, err := os.Open(filepath.Join(dir, FileSum))
-	if errors.Is(err, fs.ErrNotExist) {
+	f, err := regfile.Open(filepath.Join(dir, FileSum))
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, regfile.ErrNotRegular) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
-	b, err := io.ReadAll(io.LimitReader(f, sumMaxBytes+1))
-	return bytes.TrimSpace(b), err
+	var raw [sumMaxBytes + 1]byte
+	n, err := io.ReadFull(f, raw[:])
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, err
+	}
+	return bytes.TrimSpace(raw[:n]), nil
 }
 
 // readCapped reads path whole when it is at most limit bytes and returns it
 // with its digest; an absent file is nil and "-", the manifest's absent
 // form; over the cap, over is true.
 func readCapped(path string, limit int64) (b []byte, digest string, over bool, err error) {
-	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	f, err := regfile.Open(path)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, regfile.ErrNotRegular) {
 		return nil, "-", false, nil
 	}
 	if err != nil {
@@ -189,8 +204,8 @@ func readCapped(path string, limit int64) (b []byte, digest string, over bool, e
 // hashCapped is readCapped's digest for a file it does not keep, streamed
 // through buf so a 4 MiB file costs no 4 MiB allocation.
 func hashCapped(path string, limit int64, buf []byte) (digest string, over bool, err error) {
-	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	f, err := regfile.Open(path)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, regfile.ErrNotRegular) {
 		return "-", false, nil
 	}
 	if err != nil {

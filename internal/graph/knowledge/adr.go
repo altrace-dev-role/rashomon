@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // An architecture decision record directory holds one Markdown file per
@@ -29,7 +31,7 @@ func ParseADR(dir string) ([]Row, int, error) {
 		if !ok || e.IsDir() {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, err := regfile.ReadCapped(filepath.Join(dir, e.Name()), MaxKnowledgeFileBytes)
 		if err != nil {
 			return nil, 0, err
 		}

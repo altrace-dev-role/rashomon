@@ -78,9 +78,13 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 .tools input::placeholder{color:var(--mute)}
 .tools output{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
 .tools :focus-visible,.replay :focus-visible{outline:2px solid var(--platform);outline-offset:2px}
+#keys{position:fixed;right:18px;bottom:168px;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--mute);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#keys kbd{font:11px var(--mono);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-right:6px}
+#keys div{margin:3px 0}
+.step.on rect{fill:rgba(0,168,136,.12);stroke:#00a888;stroke-width:1;rx:6}
 #field.near{cursor:grab;touch-action:none}
 #field.near.held{cursor:grabbing}
-@media (max-width:860px){body{display:block;overflow:auto}#field{height:80vh}aside{border-left:0}}
+@media (max-width:860px){body{display:block;overflow:auto}#field{height:80vh}aside{border-left:0}#flow-wrap{overflow-x:auto}#flow{min-width:720px}}
 </style>
 </head>
 <body>
@@ -89,8 +93,16 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 <div class="tools" id="find"><input id="seek" type="search" list="names" placeholder="Find a unit or decision (/)" aria-keyshortcuts="/" aria-label="Find a unit or decision" autocomplete="off"><datalist id="names"></datalist><output id="missed"></output></div>
 <div class="tools" id="zoom"><button id="nearer" type="button" aria-label="Zoom in">+</button><button id="farther" type="button" aria-label="Zoom out">-</button><button id="whole" type="button">Reset</button><button id="export" type="button" title="Save the part in view as rashomon-graph.svg">Export SVG</button><output id="scale"></output></div>
 <aside id="side"></aside>
+<div id="keys" hidden role="dialog" aria-label="Keyboard shortcuts">
+  <div><kbd>/</kbd>find unit or decision</div>
+  <div><kbd>Space</kbd>play or pause replay</div>
+  <div><kbd>← →</kbd>step frame</div>
+  <div><kbd>1 2 4</kbd>replay speed</div>
+  <div><kbd>?</kbd>toggle this sheet</div>
+  <div><kbd>Esc</kbd>clear selection / close</div>
+</div>
 <div id="bar">
-  <svg id="flow" data-gad="A" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Order of work: which act follows which"></svg>
+  <div id="flow-wrap"><svg id="flow" data-gad="A" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Order of work: which act follows which"></svg></div>
   <div class="replay"><button id="play" type="button" title="Space plays and pauses, the left and right arrows step" aria-keyshortcuts="Space">Replay</button><select id="speed" aria-label="Replay speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select><div class="track"><div id="marks"></div><input id="scrub" type="range" min="0" aria-label="Position in the session"></div></div>
   <div id="now"></div>
 </div>
@@ -217,7 +229,7 @@ const picked = h("div", "", "Point at a unit or a decision.", side);
 const APPLIES = `Applies here (${notes.length} of ${V.allNotes} recorded)`, HINT = "Point at a unit or a decision. Click one, or a step below, to keep it.";
 const appliesHead = h("h2", "", undefined, side);
 const appliesText = h("span", "", APPLIES, appliesHead);
-const showAll = h("button", "all", "Show all", appliesHead);
+const showAll = h("button", "all", "Clear", appliesHead);
 showAll.type = "button"; showAll.hidden = true;
 const noneHere = h("div", "caveat", "None of the decisions or lessons shown applies to this unit.", side);
 noneHere.hidden = true;
@@ -230,6 +242,8 @@ for (const n of notes) {
   h("div", "", n.title, d);
   d.onmouseenter = () => focusNote(n);
   d.onmouseleave = clearFocus;
+  d.style.cursor = "pointer";
+  d.onclick = () => select({ note: n });
   noteRows.set(n.id, d);
 }
 
@@ -327,6 +341,7 @@ for (const n of notes) {
   const e = noteEls.get(n.id);
   e.onmouseenter = e.onfocus = () => focusNote(n);
   e.onmouseleave = e.onblur = clearFocus;
+  pressable(e, () => select({ note: n }));
 }
 
 /* replay: the state after the first i frames */
@@ -389,7 +404,8 @@ scrub.oninput = () => { stop(); show(+scrub.value, true); };
 // field takes every key, and a button or a node takes the space.
 document.addEventListener("keydown", e => {
   const on = e.target instanceof Element ? e.target : document.body;
-  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || on.closest("input, select, textarea")) return;
+  if (e.key === "Escape" && on === $("seek")) { $("seek").blur(); select(null); return; }
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || on.closest("input:not([type=range]):not([type=checkbox]), select, textarea, [contenteditable]")) return;
   if (e.key === " " && !on.closest("button, [role=button]")) {
     e.preventDefault();
     $("play").click();
@@ -405,7 +421,14 @@ document.addEventListener("keydown", e => {
     $("seek").focus();
     $("seek").select();
   }
-  if (e.key === "Escape") select(null);
+  if (e.key === "?") {
+    $("keys").hidden = !$("keys").hidden;
+  }
+  if (e.key === "1" || e.key === "2" || e.key === "4") {
+    $("speed").value = e.key;
+    if (timer) { clearInterval(timer); play(); }
+  }
+  if (e.key === "Escape") { $("keys").hidden = true; select(null); }
 });
 
 /* zoom, pan and find: the drawing stays as it was laid out, and only the part
@@ -551,7 +574,7 @@ for (const n of fnodes) {
   s("circle", { cx: x, cy: 66, r: 6, fill: "#00a888" }, e);
   s("text", { x, y: 88, "text-anchor": "middle", "font-size": 12 }, e, n.name);
   s("text", { x, y: 102, "text-anchor": "middle", "font-size": 10, fill: "#8d939c" }, e, n.count + "×");
-  pressable(e, () => select({ step: n }));
+  pressable(e, () => select(chosen && chosen.step && chosen.step.name === n.name ? null : { step: n }));
   stepEls.set(n.name, e);
 }
 s("text", { x: 0, y: 12, "font-size": 11 }, flow, "Order of work across sessions: arcs above run left to right, arcs below run back");

@@ -55,6 +55,6 @@ m("PF-1 the screen still says a prompt's text is not examined", "internal/disclo
 m("PF-1 task-preflight ranks below learned-fact", "internal/steer/pattern/pattern.go",
   "\t\t\tTaskPreflight:      72,\n", "\t\t\tTaskPreflight:      20,\n", "TestPF1p_|TestPriority_StepEightValues")
 m("PF-1 the steer environment is built before the Names guard", "cmd/rashomon/preflight.go",
-  "\tstanding := false\n\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n\t\tif !standsFirst(st, run, p, proj, specOf) {\n\t\t\treturn steer.Output{}, steer.Client{}\n\t\t}\n\t\tstanding = true\n\t}\n\tenv := steerEnv(id, now, st.Root())\n",
-  "\tenv := steerEnv(id, now, st.Root())\n\tstanding := false\n\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n\t\tif !standsFirst(st, run, p, proj, specOf) {\n\t\t\treturn steer.Output{}, steer.Client{}\n\t\t}\n\t\tstanding = true\n\t}\n",
+  "\tstanding := false\n\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n\t\tif !standsFirst(st, run, p, proj, specOf) {\n\t\t\treturn steer.Output{}, steer.Client{}\n\t\t}\n\t\tstanding = true\n\t}\n\tenv := steerEnvFrom(id, now, st.Root(), proj)\n",
+  "\tenv := steerEnvFrom(id, now, st.Root(), proj)\n\tstanding := false\n\tif !named && !proj.lessons.Any() && !done && p.owed.Seq <= 0 && !briefed && !graphed {\n\t\tif !standsFirst(st, run, p, proj, specOf) {\n\t\t\treturn steer.Output{}, steer.Client{}\n\t\t}\n\t\tstanding = true\n\t}\n",
   "TestPF1v_")

@@ -85,6 +85,9 @@ nav.jump{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center
 .command code{font:12px/1.5 var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 12px;overflow-x:auto;white-space:nowrap;min-width:0}
 .command .btn{flex:none;min-width:84px;padding:6px 14px}
 .btn.done,.btn.done:hover{border-color:var(--done)}
+.shortcuts{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:10;padding:8px 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--lift);font-size:12px;color:var(--mute);display:flex;gap:14px;flex-wrap:wrap;max-width:calc(100vw - 24px)}
+.shortcuts kbd{font:11px var(--mono);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-right:4px}
+.table-wrap{overflow-x:auto;max-width:100%}
 .offpage{position:fixed;top:0;left:-9999px}
 .btn,.pill{transition:border-color .12s,color .12s}
 .layer,.share img{transition:border-color .16s,box-shadow .16s}
@@ -94,7 +97,8 @@ tbody tr:hover{background:var(--surface)}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce){.btn,.pill,.layer,.share img{transition:none}}
 @media(max-width:720px){.rule{grid-template-columns:1fr}.share{grid-template-columns:1fr}.mistake{grid-template-columns:52px 1fr}
-  main{padding:24px 16px 64px}h1{margin-top:40px}h2{margin-top:56px}.find{margin-left:0;flex:1 1 100%}.find input{flex:1;width:auto}[id]{scroll-margin-top:112px}}
+  main{padding:24px 16px 64px}h1{margin-top:40px}h2{margin-top:56px}.find{margin-left:0;flex:1 1 100%}.find input{flex:1;width:auto}[id]{scroll-margin-top:112px}
+  td.unit{min-width:9ch}.bar i{max-width:60px}}
 </style>
 </head>
 <body>
@@ -181,7 +185,7 @@ function who() {
 function masthead() {
   app.append(el("header", {}, el("span", {}, el("b", {}, "Agent X-Ray"), "  " + M.name),
     el("span", { class: "read" }, plural(M.sessions, "session") + who() + ", read in " + M.seconds.toFixed(1) + "s, " + M.at + "  ",
-      M.explorer ? el("a", { href: M.explorer }, "Open the graph view") : null), themeSwitch()));
+      M.explorer ? el("a", { href: "./" + encodeURIComponent(M.explorer) }, "Open the graph view") : null), themeSwitch()));
 }
 
 function sampleNote() {
@@ -255,11 +259,11 @@ function finder() {
     count.textContent = want.length ? shown + " of " + plural(rows.length, "row") : "";
   };
   const q = el("input", { type: "search", placeholder: "Filter mistakes and units (/)", "aria-label": "Filter mistakes and units", "aria-keyshortcuts": "/", oninput: run,
-    onkeydown: e => { if (e.key === "Escape") { q.value = ""; run(); } } });
+    onkeydown: e => { if (e.key === "Escape") { q.value = ""; run(); q.blur(); } } });
   app.querySelector(".find").append(count, q);
   document.addEventListener("keydown", e => {
     if (e.key !== "/" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target instanceof Element && e.target.closest("input, select, textarea")) return;
+    if (e.target instanceof Element && e.target.closest("input:not([type=range]):not([type=checkbox]), select, textarea, [contenteditable]")) return;
     e.preventDefault();
     q.focus();
   });
@@ -333,11 +337,11 @@ function hotspots() {
   if (!h.length) { app.append(el("p", {}, "No unit to rank yet.")); return; }
   const maxDep = Math.max(1, ...h.map(x => x.G.dependents)), maxEd = Math.max(1, ...h.map(x => x.A.edits));
   const bar = (v, max, cls) => el("div", { class: "bar " + cls }, el("i", { style: "width:" + Math.round(140 * v / max) + "px" }), String(v));
-  app.append(el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Unit"), el("th", {}, "Units that depend on it"), el("th", {}, "Edits by the agent"))),
+  app.append(el("div", { class: "table-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Unit"), el("th", {}, "Units that depend on it"), el("th", {}, "Edits by the agent"))),
     el("tbody", {}, h.map(x => el("tr", {}, el("td", { class: "unit" }, x.unit === "." ? "repository root" : x.unit),
       el("td", { class: "dependents", "data-gad": "G", title: x.G.dependents < 0 ? "the index holds no calls" : x.G.direct + " call it directly" },
         x.G.dependents < 0 ? el("span", { class: "unknown", "aria-label": "unknown" }, "\u2013") : bar(x.G.dependents, maxDep, "")),
-      el("td", { class: "edits", "data-gad": "A", title: "across " + plural(x.A.sessions, "session") }, bar(x.A.edits, maxEd, "edit")))))),
+      el("td", { class: "edits", "data-gad": "A", title: "across " + plural(x.A.sessions, "session") }, bar(x.A.edits, maxEd, "edit"))))))),
     el("p", { class: "meta", style: "margin-top:18px" }, "See who depends on one thing before you change it. NAME is a symbol, a contract or a table in the unit, not the unit's folder."),
     command("rashomon graph impact NAME"));
 }
@@ -348,6 +352,29 @@ function save(name, blob) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+function shareScorecardMD() {
+  const m = M.mistakes, rep = m.retries + m.failures + m.regressions + m.reverts;
+  const k = M.known, a = M.amnesia;
+  const lines = [
+    "### Rashomon X-Ray Scorecard",
+    "",
+    "| Signal | Count |",
+    "| --- | --- |",
+    "| Sessions analyzed | " + M.sessions + " |",
+    "| Graph units indexed | " + (k.units || 0) + " |",
+    "| Decisions & lessons | " + (k.notes || 0) + " |",
+    "| Repeated failures | " + rep + " |",
+    "| Human / rule stops | " + m.stops + " |",
+  ];
+  if (a.checks) lines.push("| Rule checks lost in compaction | " + a.dropped + " / " + a.checks + " |");
+  const origin = M.sample
+    ? "_SAMPLE DATA, not a measurement — generated offline with `rashomon demo --page`._"
+    : "_Generated offline with `rashomon xray` — counts only, zero code, paths or prompts._";
+  lines.push("", origin);
+  return lines.join("\n");
+}
+
+let scorecardBtn = null;
 function share() {
   const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(M.cardSVG);
   const img = el("img", { src, alt: M.cardMD });
@@ -360,9 +387,40 @@ function share() {
   // the text is put on the page only where it has to be copied by hand
   const words = el("pre", {}, M.cardMD);
   const md = copier("Copy Markdown", "Copied Markdown", M.cardMD, () => { md.after(words); return words; });
+  const scText = shareScorecardMD();
+  const scPre = el("pre", {}, scText);
+  const sc = copier("Copy Scorecard", "Copied Scorecard", scText, () => { sc.after(scPre); return scPre; });
+  scorecardBtn = sc;
   app.append(el("h2", { id: "share" }, "Share the numbers"),
     el("p", { class: "meta" }, "The card holds counts only: no code, no paths, no prompts."),
-    el("div", { class: "share" }, img, el("div", { class: "acts" }, png, svg, md)));
+    el("div", { class: "share" }, img, el("div", { class: "acts" }, png, svg, md, sc)));
+}
+
+function shortcutBar() {
+  const hasFilter = app.querySelectorAll(".mistake, tbody tr").length >= 2;
+  const items = [];
+  if (hasFilter) items.push(el("span", {}, el("kbd", {}, "/"), "filter"));
+  items.push(
+    el("span", {}, el("kbd", {}, "t"), "toggle theme"),
+    el("span", {}, el("kbd", {}, "c"), "copy scorecard"),
+    el("span", {}, el("kbd", {}, "?"), "toggle shortcuts"),
+    el("span", {}, el("kbd", {}, "Esc"), hasFilter ? "clear filter / close" : "close")
+  );
+  const bar = el("div", { class: "shortcuts", hidden: "", role: "status", "aria-live": "polite" }, items);
+  app.append(bar);
+  const hdr = app.querySelector("header");
+  if (hdr) {
+    const qBtn = el("button", { class: "btn", type: "button", title: "Keyboard shortcuts (?)", "aria-label": "Keyboard shortcuts", onclick: () => { bar.hidden = !bar.hidden; } }, "?");
+    hdr.append(qBtn);
+  }
+  document.addEventListener("keydown", e => {
+    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof Element && e.target.closest("input:not([type=range]):not([type=checkbox]), select, textarea, [contenteditable]")) return;
+    if (e.key === "?") { bar.hidden = !bar.hidden; }
+    else if (e.key === "Escape" && !bar.hidden) { bar.hidden = true; }
+    else if (e.key === "t") { const b = app.querySelector("header .btn"); if (b) b.click(); }
+    else if (e.key === "c") { if (scorecardBtn) scorecardBtn.click(); }
+  });
 }
 
 function method() {
@@ -371,7 +429,7 @@ function method() {
     el("p", {}, "Read from transcripts on this machine. The page makes no network request." + (M.unread ? " " + M.unread + " lines or files could not be read and are not counted." : ""))));
 }
 
-masthead(); sampleNote(); hero(); layers(); jump(); tapes(); mistakes(); hotspots(); share(); method(); finder();
+masthead(); sampleNote(); hero(); layers(); jump(); tapes(); mistakes(); hotspots(); share(); shortcutBar(); method(); finder();
 </script>
 </body>
 </html>

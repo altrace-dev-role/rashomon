@@ -68,7 +68,7 @@ func (s *streamer) endErr() error {
 	if s.rerr != nil {
 		return s.rerr
 	}
-	return s.syntax("unexpected end of input")
+	return &SyntaxError{Msg: "unexpected end of input", Offset: s.base + int64(s.end)}
 }
 
 // skipWS consumes whitespace and reports whether there was any.

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/safe"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/trace/readers"
@@ -146,7 +147,7 @@ func named(c *trace.CallStep) []string {
 
 // head hands the steps of the file at path to enough until it says so.
 func head(path string, r readers.Reader, enough func(trace.Step) bool) error {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path)
 	if err != nil {
 		return err
 	}

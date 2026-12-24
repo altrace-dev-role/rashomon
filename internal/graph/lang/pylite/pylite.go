@@ -606,7 +606,7 @@ func (r Resolver) read(rel string, content []byte) (scanned, bool, error) {
 	// Strings and comments are blanked before any line is read (blank.go);
 	// the digest is of the bytes as written. sqlTables reads the strings for
 	// table names alone (sqltable.go); only a committed write writes them.
-	src := blank(string(content))
+	src := blank(strings.TrimPrefix(string(content), "\xef\xbb\xbf"))
 	if err := balanced(src); err != nil {
 		return scanned{}, false, err
 	}

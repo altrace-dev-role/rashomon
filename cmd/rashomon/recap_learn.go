@@ -30,8 +30,12 @@ func readPromptProject(root string, run *store.Run, cwd string) promptProject {
 	if _, err := os.Lstat(filepath.Join(root, learn.DirLearn)); err != nil {
 		return proj
 	}
-	if a, err := learn.ReadActive(root, learn.ProjectDir(root, proj.key)); err == nil && a.Any() && !learnOff(root, proj.key) {
-		proj.lessons = a
+	if a, err := learn.ReadActive(root, learn.ProjectDirForKey(root, proj.key)); err == nil && a.Any() {
+		proj.cfg, proj.cfgErr = store.ReadConfig(root)
+		proj.cfgRead = true
+		if proj.cfgErr == nil && !proj.cfg.LearnOffFor(proj.key) {
+			proj.lessons = a
+		}
 	}
 	return proj
 }

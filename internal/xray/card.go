@@ -91,7 +91,11 @@ func (c Card) SVG() string {
 	}
 	fmt.Fprintf(&b, `<text x="64" y="%d" font-size="190" font-weight="700" letter-spacing="-6" fill="#f2f1ec">%s</text>`, 300-up, big)
 	fmt.Fprintf(&b, `<text x="72" y="%d" font-size="40" fill="#f2f1ec">%s</text>`, 368-up, rest)
-	fmt.Fprintf(&b, `<text x="72" y="%d" font-size="24" fill="#8d939c">%d sessions, %s</text>`, 416-up, c.Sessions, c.origin())
+	sessionWord := "sessions"
+	if c.Sessions == 1 {
+		sessionWord = "session"
+	}
+	fmt.Fprintf(&b, `<text x="72" y="%d" font-size="24" fill="#8d939c">%d %s, %s</text>`, 416-up, c.Sessions, sessionWord, c.origin())
 	for i, t := range c.tiles() {
 		x := 72 + i*272
 		fmt.Fprintf(&b, `<text x="%d" y="%d" font-size="52" font-weight="700" fill="#f2f1ec">%s</text>`, x, 525-upTiles, t[0])
@@ -122,7 +126,11 @@ func (c Card) strip(b *strings.Builder) {
 func (c Card) Markdown() string {
 	big, rest := c.headline()
 	var b strings.Builder
-	fmt.Fprintf(&b, "**%s %s.**\n\nAcross %d sessions:\n\n", big, rest, c.Sessions)
+	sessionWord := "sessions"
+	if c.Sessions == 1 {
+		sessionWord = "session"
+	}
+	fmt.Fprintf(&b, "**%s %s.**\n\nAcross %d %s:\n\n", big, rest, c.Sessions, sessionWord)
 	for _, t := range c.tiles() {
 		fmt.Fprintf(&b, "- %s %s\n", t[0], t[1])
 	}

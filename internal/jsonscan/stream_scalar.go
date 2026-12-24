@@ -7,7 +7,13 @@ import "strconv"
 // literal consumes a literal and the delimiter check after it.
 func (s *streamer) literal(lit string, t uint64) error {
 	s.ensure(len(lit))
-	if s.end-s.pos < len(lit) || string(s.win[s.pos:s.pos+len(lit)]) != lit {
+	if rem := s.win[s.pos:s.end]; len(rem) < len(lit) {
+		if len(lit) >= len(rem) && string(rem) == lit[:len(rem)] && s.eof {
+			return s.endErr()
+		}
+		return s.syntax("invalid literal, expected " + lit)
+	}
+	if string(s.win[s.pos:s.pos+len(lit)]) != lit {
 		return s.syntax("invalid literal, expected " + lit)
 	}
 	if t != 0 {

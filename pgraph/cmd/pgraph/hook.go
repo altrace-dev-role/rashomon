@@ -239,7 +239,7 @@ func chaBehind(walk string) string { return sum([]byte("cha-behind\x00" + walk))
 // anything else (no walk file, another header, a log moved aside or rewritten
 // since), and the sync that follows rewrites them all.
 type lastWalk struct {
-	walk            string
+	walk, log       string
 	synced, refused bool
 }
 
@@ -263,14 +263,19 @@ func readWalk(dir string) lastWalk {
 	if len(lines) != 5 {
 		return lastWalk{}
 	}
+	var logSum string
 	for i, f := range [...]string{"log\t" + pgraph.LogFile, "digests\t" + pgraph.DigestsFile, "symbols\t" + pgraph.SymbolsFile} {
 		key, name, _ := strings.Cut(f, "\t")
 		b, err := readCapped(filepath.Join(dir, name), pgraph.MaxLogBytes)
-		if err != nil || lines[2+i] != key+"\t"+sum(b) {
+		h := sum(b)
+		if err != nil || lines[2+i] != key+"\t"+h {
 			return lastWalk{}
 		}
+		if i == 0 {
+			logSum = h
+		}
 	}
-	return lastWalk{walk: walk, synced: true}
+	return lastWalk{walk: walk, log: logSum, synced: true}
 }
 
 // sum is the hex SHA-256 of b.

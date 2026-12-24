@@ -72,7 +72,8 @@ m("T88 a gate run's first read keeps the trace", P,
   '\t\tcase tracedInterrupt(out, facts, interrupted):\n', '\t\tcase false:\n',
   "TestT88_TheTraceOfAnInterruptIsKeptUnreadAtEverySite|TestT88_EveryPackageFailLineOfAGoRunIsATraceWithNoVerdict")
 m("T88 a delegate's build re-read keeps the trace", P,
-  '\t\t\t\tcase tracedInterrupt(w, wf, interrupted):\n', '\t\t\t\tcase false:\n',
+  '\t\t\t\tcase tracedInterrupt(w, wf, interrupted):\n\t\t\t\t\tw = gateout.InterruptTrace(w.Parser)\n\t\t\t\tcase hiddenOK',
+  '\t\t\t\tcase false:\n\t\t\t\t\tw = gateout.InterruptTrace(w.Parser)\n\t\t\t\tcase hiddenOK',
   "TestT88_TheTraceOfAnInterruptIsKeptUnreadAtEverySite")
 m("T88 a wrapper's read keeps the trace", P,
   '\t\t\tcase tracedInterrupt(out, facts, rec.Outcome == store.ExecInterrupted):\n', '\t\t\tcase false:\n',

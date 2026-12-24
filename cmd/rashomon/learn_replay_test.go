@@ -253,3 +253,52 @@ func TestLearnReplay_CountsExternalFailuresApart(t *testing.T) {
 		t.Errorf("the report makes a candidate of an external tool's failure:\n%s", out.String())
 	}
 }
+
+func TestHD16_LearnReplayReadsRequestedAgents(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
+	t.Setenv(selfguard.EnvClaudeCode, "")
+
+	if _, err := replayArgs([]string{"--agent", "bogus"}); err == nil {
+		t.Error("expected error for unknown --agent")
+	}
+	if _, err := replayArgs([]string{"--score", "f.ndjson", "--agent", "codex"}); err == nil {
+		t.Error("expected error for --score combined with --agent")
+	}
+	if _, err := replayArgs([]string{"--agent"}); err == nil {
+		t.Error("expected error for --agent missing value")
+	}
+
+	// Write a synthetic Codex rollout JSONL session under $HOME/.codex/sessions/2026/12/24/
+	codexDir := filepath.Join(home, ".codex", "sessions", "2026", "12", "24")
+	if err := os.MkdirAll(codexDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	codexLine := strings.Join([]string{
+		fmt.Sprintf(`{"timestamp":%q,"type":"session_meta","payload":{"id":"codex-s1","cwd":"/w"}}`, now),
+		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"function_call","name":"shell","call_id":"c1","arguments":"{\"command\":[\"bash\",\"-lc\",\"tool run widgets\"]}"}}`, now),
+		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"Exit code: 1\nError: no such widget"}}`, now),
+		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"function_call","name":"shell","call_id":"c2","arguments":"{\"command\":[\"bash\",\"-lc\",\"tool run widgets\"]}"}}`, now),
+		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"function_call_output","call_id":"c2","output":"Exit code: 0\nok"}}`, now),
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(codexDir, "rollout-codex-s1.jsonl"), []byte(codexLine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := cmdLearnReplay([]string{"--agent", "codex"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "1 sessions read") {
+		t.Errorf("expected codex session to be read, got:\n%s", out.String())
+	}
+	out.Reset()
+	if err := cmdLearnReplay([]string{"--agent", "all"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "1 sessions read") {
+		t.Errorf("expected --agent all to read codex session, got:\n%s", out.String())
+	}
+}

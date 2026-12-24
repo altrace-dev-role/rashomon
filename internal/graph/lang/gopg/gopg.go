@@ -10,8 +10,9 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-dev-role/rashomon/internal/rootio"
 )
 
 // Lang is the language namespace gopg writes under.
@@ -107,12 +109,22 @@ func (m *mapper) imports(root string) []graph.Record {
 	}
 	sort.Strings(pkgs)
 	var out []graph.Record
+	rt, err := os.OpenRoot(root)
+	if err != nil {
+		return nil
+	}
+	defer rt.Close()
+	const maxGoSourceBytes = 16 << 20
 	for _, pkg := range pkgs {
 		for _, rel := range m.s.Files[pkg] {
-			if !m.keepFile(rel) {
+			if !m.keepFile(rel) || !fs.ValidPath(rel) {
 				continue
 			}
-			f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, filepath.FromSlash(rel)), nil, parser.ImportsOnly|parser.SkipObjectResolution)
+			src, err := rootio.ReadRegular(rt, rel, maxGoSourceBytes)
+			if err != nil {
+				continue
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), rel, src, parser.ImportsOnly|parser.SkipObjectResolution)
 			if err != nil {
 				continue
 			}

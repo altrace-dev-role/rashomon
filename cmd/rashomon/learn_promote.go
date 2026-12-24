@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 )
 
 // learnPromoteUsage is the usage screen's entries for the two verbs that widen
@@ -53,6 +55,12 @@ func learnIDArgs(verb string, args []string, valued, toggle string) (id, value s
 // agent's shell has none. What --scrub claims is asked there too, since the
 // flag alone is a word an agent could have put on the command line.
 func cmdLearnPromote(args []string, stdout io.Writer) error {
+	if s := selfguard.AgentSignal(os.Getenv); s != "" {
+		return selfguard.Refusal(s, "promoting a lesson widens who receives it and can clear its taint", "learn promote", "promoted")
+	}
+	if err := refuseRecent("promoting a lesson widens who receives it and can clear its taint", "learn promote", "promoted"); err != nil {
+		return err
+	}
 	id, to, scrub, err := learnIDArgs("promote", args, "--to", "--scrub")
 	if err != nil {
 		return err
@@ -105,6 +113,12 @@ func cmdLearnPromote(args []string, stdout io.Writer) error {
 // opened to read, so the verb changes nothing it reads from, and rashomon's
 // part ends at the file.
 func cmdLearnShare(args []string, stdout io.Writer) error {
+	if s := selfguard.AgentSignal(os.Getenv); s != "" {
+		return selfguard.Refusal(s, "sharing a lesson exports its text outside this store", "learn share", "written")
+	}
+	if err := refuseRecent("sharing a lesson exports its text outside this store", "learn share", "written"); err != nil {
+		return err
+	}
 	id, out, _, err := learnIDArgs("share", args, "--out", "")
 	if err != nil {
 		return err
