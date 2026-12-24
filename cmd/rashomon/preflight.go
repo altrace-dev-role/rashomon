@@ -60,6 +60,10 @@ type pendingPayload struct {
 	knowHeld, knowChanged []string
 	knowRepo              string
 	knowWrote             bool
+	// projectKey is the prompt's project key as promptNotes read it
+	// (readPromptProject's, baseline.Key of CWD), "" where it read none:
+	// noteTurnSpec discovers under it, with no second walk from the cwd.
+	projectKey string
 }
 
 // readPendingPayload is readRecapPayload for `recap pending`.
@@ -415,13 +419,20 @@ func (t turnNotes) giveBack(taken []string) {
 // discovers for. A project with no spec costs the lean discovery, and the
 // turn's rules-only posts then skip theirs (hook.NoteSpecFound). A prompt
 // with no run, no session or no cwd writes nothing, so its posts discover.
+// The discovery is made under the project key the prompt already read
+// (pendingPayload.projectKey), so the walk from the cwd is made once a
+// prompt; a payload that carries none walks here, as before.
 func noteTurnSpec(st *store.Store, run *store.Run, p *pendingPayload) {
 	if st == nil || run == nil || p.SessionID == "" || p.CWD == "" || p.specNoted {
 		return
 	}
 	projectDir, managedDir := specDirs()
+	key := p.projectKey
+	if key == "" {
+		key = baseline.Key(p.CWD)
+	}
 	hook.NoteSpecFound(st, p.SessionID, p.PromptID, p.CWD, projectDir, managedDir,
-		preflightSpec(st, run, p.CWD, projectDir, managedDir))
+		preflightSpecAt(st, run, p.CWD, key, projectDir, managedDir))
 	p.specNoted = true
 }
 
@@ -431,7 +442,14 @@ func noteTurnSpec(st *store.Store, run *store.Run, p *pendingPayload) {
 // (hook.TrustRoot, D203), so a session that could have forged its own
 // binding gets no trusted repository spec on the prompt path either.
 func preflightSpec(st *store.Store, run *store.Run, cwd, projectDir, managedDir string) *spec.Compiled {
-	return hook.DiscoverSpec(cwd, projectDir, managedDir, hook.TrustRoot(run, st.Root(), run.LastSeq()))
+	return preflightSpecAt(st, run, cwd, baseline.Key(cwd), projectDir, managedDir)
+}
+
+// preflightSpecAt is preflightSpec given key, cwd's project key
+// (baseline.Key(cwd)) as the caller read it: one reading of the trust, so
+// both discover alike.
+func preflightSpecAt(st *store.Store, run *store.Run, cwd, key, projectDir, managedDir string) *spec.Compiled {
+	return hook.DiscoverSpecAt(cwd, key, projectDir, managedDir, hook.TrustRoot(run, st.Root(), run.LastSeq()))
 }
 
 // onceSpec is preflightSpec under specDirs (steerEnv's ProjectDir and

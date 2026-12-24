@@ -34,13 +34,16 @@ func checkReportPoint(ledger bool, point string) (string, error) {
 	}
 }
 
-// windowForPoint returns the window over which pt's scoped rows were read.
-func windowForPoint(run *store.Run, promptID string, pt verify.Point) verify.Window {
+// windowForPoint returns the window over which pt's scoped rows were read;
+// root is the project the rows were judged under (the snapshot's), so the
+// boundary before a commit, a push or a pull request is the one the rows read
+// (verify.LastBoundarySeqIn).
+func windowForPoint(run *store.Run, promptID string, pt verify.Point, root string) verify.Window {
 	switch pt.Kind {
 	case verify.PointSubtask:
 		return verify.SubtaskWindow(run, "", pt.Seq)
 	case verify.PointCommit, verify.PointPush, verify.PointPR:
-		return verify.CommitWindow(run, verify.LastBoundarySeq(run, pt.Kind, pt.Seq), pt.Seq)
+		return verify.CommitWindow(run, verify.LastBoundarySeqIn(run, pt.Kind, pt.Seq, root), pt.Seq)
 	default:
 		return verify.TurnWindow(run, promptID, pt.Seq)
 	}

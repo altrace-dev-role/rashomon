@@ -66,7 +66,7 @@ func (p *platformJudge) coverOf(r *gateRun, f PlatformFamily) cover {
 	if !ok {
 		ds = map[string]cover{}
 		for _, l := range coverLines(dir, f.Dir) {
-			ds[lineShape(l.argv, p.key).Digest] = l.cover
+			ds[p.lineDigest(l.argv)] = l.cover
 		}
 		p.lines[key] = ds
 	}
@@ -197,6 +197,27 @@ func (p *platformJudge) place(loc string, f PlatformFamily) (string, bool) {
 			return "", false
 		}
 	}
+}
+
+// lineDigest is the whole-line digest of the covering line argv, derived as
+// the hook derived a run's (lineShape) and kept by the line's words. A line is
+// its words alone, whatever directory coverLines listed it for: ./... is one
+// line from every directory, as is each pattern of an ancestor the packages
+// below it share, and the lines of a package run at its own directory are
+// every such package's. Deriving a line, a parse of its words and their keyed
+// digests, was the judge's whole cost per package; one derivation a line makes
+// it one per distinct line. The words are joined by a byte no word holds.
+func (p *platformJudge) lineDigest(argv []string) string {
+	words := strings.Join(argv, "\x00")
+	if dg, ok := p.digests[words]; ok {
+		return dg
+	}
+	if p.digests == nil {
+		p.digests = map[string]string{}
+	}
+	dg := lineShape(argv, p.key).Digest
+	p.digests[words] = dg
+	return dg
 }
 
 // within reports whether d is base or below it, both project-relative and

@@ -421,7 +421,9 @@ func promptNotes(st *store.Store, run *store.Run, pp *pendingPayload, root strin
 	pp.owed = owed
 	pp.framed, _ = harness.Framed(string(pp.Prompt), pp.PromptCut)
 	pp.unverified = flagged && recap.TakeUnverified(root, d.SessionID) && !pp.framed
-	note, client := preflightNote(st, run, pp, readPromptProject(st.Root(), run, pp.CWD), id, now)
+	proj := readPromptProject(st.Root(), run, pp.CWD)
+	pp.projectKey = proj.key
+	note, client := preflightNote(st, run, pp, proj, id, now)
 	if pp.unverified && note.AdditionalContext != "" && note.AdditionalContext == pp.doneText {
 		recap.NoteDelivered(root, d.SessionID)
 	}

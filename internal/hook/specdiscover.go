@@ -30,6 +30,15 @@ func DiscoverSpec(cwd, projectDir, managedDir string, root TrustedRoot) *spec.Co
 	return discoverSpecAt(cwd, baseline.Key(cwd), projectDir, managedDir, root)
 }
 
+// DiscoverSpecAt is DiscoverSpec for a caller that holds cwd's project key
+// already, baseline.Key(cwd) as it read it: the prompt path reads the key
+// once a prompt (D204), and a second walk from the cwd was most of what the
+// turn's no-spec discovery cost. key must be that key and no other: the spec
+// candidates are walked up to it.
+func DiscoverSpecAt(cwd, key, projectDir, managedDir string, root TrustedRoot) *spec.Compiled {
+	return discoverSpecAt(cwd, key, projectDir, managedDir, root)
+}
+
 // discoverSpecAt is DiscoverSpec given cwd's project key, baseline.Key(cwd),
 // which the post's judge also reads the project index under: it walks the
 // key once for both (card STALE-NUDGE1), where a second walk was most of the

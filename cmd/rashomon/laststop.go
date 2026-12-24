@@ -217,7 +217,7 @@ func replayPoint(st *store.Store, sessionID string, platform func(string, []stri
 		r.View.Indexed = cp.Stop.Indexed
 		r.Moved = r.Moved || !sameSpec(cp, r.View.Snap.Spec) || r.View.Unpinned()
 	}
-	r.Turn = windowForPoint(run, in.PromptID, pt)
+	r.Turn = windowForPoint(run, in.PromptID, pt, r.View.Snap.ProjectRoot)
 	return r, nil
 }
 

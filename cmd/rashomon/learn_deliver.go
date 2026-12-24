@@ -57,7 +57,7 @@ func learnJoin(st *store.Store, p *hook.Post, env hook.SteerEnv, transcript stri
 	if proj == "" {
 		return nil
 	}
-	a, err := learn.ReadActive(root, learn.ProjectDir(root, proj))
+	a, err := learn.ReadActive(root, learn.ProjectDirForKey(root, proj))
 	if err != nil || a.Unchecked != "" {
 		return nil
 	}

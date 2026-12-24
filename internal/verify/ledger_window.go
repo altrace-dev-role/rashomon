@@ -20,7 +20,7 @@ import "github.com/altrace-dev-role/rashomon/internal/store"
 // rows are the turn's, at a query and at a point with no kind, and where the
 // window is empty. c is the classification snap came from.
 func scopeObligations(snap Snapshot, c *classified, run *store.Run, in StopInput) []Obligation {
-	w, agent, owed := scopeWindow(&snap.Point, run, in.SinceSeq)
+	w, agent, owed := scopeWindow(&snap.Point, run, in.SinceSeq, snap.ProjectRoot)
 	if !owed || w.Empty() {
 		return nil
 	}
@@ -55,8 +55,9 @@ func scopeObligations(snap Snapshot, c *classified, run *store.Run, in StopInput
 
 // scopeWindow is the window pt owes rows over, the subagent whose calls alone
 // it reads ("" for every call), and whether pt owes any. since is the
-// boundary before pt as the caller read it, 0 to read it from the record.
-func scopeWindow(pt *Point, run *store.Run, since int64) (w Window, agent string, owed bool) {
+// boundary before pt as the caller read it, 0 to read it from the record,
+// where only a boundary of the project at root counts (LastBoundarySeqIn).
+func scopeWindow(pt *Point, run *store.Run, since int64, root string) (w Window, agent string, owed bool) {
 	switch pt.Kind {
 	case PointSubagentStop:
 		if pt.AgentID != nil {
@@ -70,7 +71,7 @@ func scopeWindow(pt *Point, run *store.Run, since int64) (w Window, agent string
 		return SubtaskWindow(run, "", pt.Seq), "", true
 	case PointCommit, PointPush, PointPR:
 		if since == 0 {
-			since = LastBoundarySeq(run, pt.Kind, pt.Seq)
+			since = LastBoundarySeqIn(run, pt.Kind, pt.Seq, root)
 		}
 		return CommitWindow(run, since, pt.Seq), "", true
 	}
