@@ -17,8 +17,8 @@
 # Deterministic: fixed ids, one cwd, no backdating and no edit of the record.
 # The note's minutes are the gap between two recorded calls, so they read 0;
 # --pace waits 60 s before the red, so they read 1. The run's paths, the
-# install id, the binary's path and the report's stamp are masked, as the
-# header says. Everything is written under one mktemp directory, removed on
+# install id, the binary's path, the report's stamp and its notes' random ids
+# are masked, as the header says. Everything is written under one mktemp directory, removed on
 # exit. test/acceptance's TestDEMO1_TranscriptMatchesGolden diffs the output
 # against test/acceptance/testdata/demo1.golden.
 set -u
@@ -194,7 +194,7 @@ finish() {
 }
 
 say "rashomon demo 1: one example session, three turns, each hook line run as installed."
-say "Masked: <tmp> is the run's scratch directory, <install> its install id, <generated> the report's clock; the binary prints as rashomon."
+say "Masked: <tmp> is the run's scratch directory, <install> its install id, <generated> the report's clock, <steer> a note's id; the binary prints as rashomon."
 say ""
 
 "$bin" watch --yes >"$T/screen.log" 2>&1 || { echo "demo1: watch --yes failed:" >&2; cat "$T/screen.log" >&2; exit 1; }
@@ -260,4 +260,4 @@ say ""
 
 say "\$ rashomon report --session $SID"
 report=$("$bin" report --session "$SID" </dev/null 2>&1)
-say "$(printf '%s\n' "$report" | sed -E 's/^(rashomon report -- generated ).*/\1<generated>/')"
+say "$(printf '%s\n' "$report" | sed -E -e 's/^(rashomon report -- generated ).*/\1<generated>/' -e 's/^( +A  )[0-9a-f]{32}( on )/\1<steer>\2/')"

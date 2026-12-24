@@ -158,6 +158,9 @@ type Group struct {
 	ByDesign bool      `json:"by_design,omitempty"`
 	Next     Next      `json:"next,omitempty"`
 	Findings []Finding `json:"findings"`
+	// Command is the command line the text prints under Next, "" for none. The
+	// caller that prints the text sets it, since this package names no verb.
+	Command string `json:"-"`
 }
 
 // ArmCount is one side of a row's comparison: sessions, by what was observed

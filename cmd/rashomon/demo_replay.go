@@ -36,7 +36,7 @@ const (
 	// writes a log, and this replay does neither.
 	demoHeader = "rashomon demo: one example session, three turns, each installed hook line replayed here."
 	demoSetup  = "setup: rashomon watch --yes (exit 0; its screen is left out here)"
-	demoMasked = "Masked: <tmp> is the run's scratch directory, <install> its install id, <generated> the report's clock; the binary prints as rashomon."
+	demoMasked = "Masked: <tmp> is the run's scratch directory, <install> its install id, <generated> the report's clock, <steer> a note's id; the binary prints as rashomon."
 )
 
 // demoResult is what a replay leaves: the whole transcript, which --full
@@ -314,8 +314,8 @@ func (d *demoRun) hook(event, payload string) string {
 	return ""
 }
 
-// report is the session's report, its clock masked, a failure of it a failure
-// of the replay.
+// report is the session's report, its clock and its notes' ids masked, a
+// failure of it a failure of the replay.
 func (d *demoRun) report() {
 	d.say("$ rashomon report --session " + demoSessionID)
 	var out bytes.Buffer
@@ -327,7 +327,21 @@ func (d *demoRun) report() {
 	for i, l := range lines {
 		if strings.HasPrefix(l, "rashomon report -- generated ") {
 			lines[i] = "rashomon report -- generated <generated>"
+			continue
 		}
+		lines[i] = maskSteerID(l)
 	}
 	d.say(strings.Join(lines, "\n"))
+}
+
+// maskSteerID is l with the id of a note the agent was given masked, where l
+// is the report's line on one ("     A  <32 hex> on ..."): the id is random,
+// so two replays would print two. The script's sed masks the same lines.
+func maskSteerID(l string) string {
+	rest, ok := strings.CutPrefix(strings.TrimLeft(l, " "), "A  ")
+	id, after, on := strings.Cut(rest, " on ")
+	if !ok || !on || l[0] != ' ' || len(id) != 32 || strings.Trim(id, "0123456789abcdef") != "" {
+		return l
+	}
+	return l[:len(l)-len(rest)] + "<steer> on " + after
 }

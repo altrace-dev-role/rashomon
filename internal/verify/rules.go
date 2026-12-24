@@ -60,8 +60,8 @@ func (r ruleRead) verdict() RuleVerdictValue {
 // gates, at a point its at list names, done read at Stop and only when the
 // window holds a relevant write (wrote). A rule missing the field its kind
 // reads is undecided (spec/file.go, Rule). order reads the Bash lines (its Then), the
-// then_checks (thenChecks) and after_hits (afterHits) the posts wrote and the writes (orderOver); forbid_code reads the writes and is undecided at every
-// applicable one until an edit's content is read (codeOver). insufficient is the 30-day window's and
+// then_checks (thenChecks) and after_hits (afterHits) the posts wrote and the writes (orderOver); forbid_code reads the writes and what the posts found in them (codeSeenAt), and is undecided at an
+// applicable one no post read (codeOver). insufficient is the 30-day window's and
 // never read at a point.
 func ruleVerdicts(sp *spec.Compiled, run *store.Run, picked map[string]*store.Execution, c *classified, snap *Snapshot, wrote bool) []RuleVerdict {
 	out := []RuleVerdict{}
@@ -92,7 +92,7 @@ func ruleVerdicts(sp *spec.Compiled, run *store.Run, picked map[string]*store.Ex
 			if rels == nil {
 				rels = projectRels(c.writes)
 			}
-			r = codeOver(&dr.Rule, c, rels, at)
+			r = codeOver(&dr.Rule, c, rels, at, codeSeenAt(run, dr.ID, sourceDigest(sp, dr.Source), at))
 		case spec.Order:
 			if !read {
 				lines = ruleLines(run, picked, at)
@@ -119,7 +119,7 @@ func ruleVerdicts(sp *spec.Compiled, run *store.Run, picked map[string]*store.Ex
 	return out
 }
 
-// ruleHitSeqs is the seqs a forbid_command rule's hits cite (card
+// ruleHitSeqs is the seqs a forbid_command or forbid_code rule's hits cite (card
 // SPEC-RULES-STOP1): each spec_event rule_hit of the rule's id whose call
 // landed at or before at, recorded while the rule's declaring file had
 // digest, the content digest it has at this point and the value its trust

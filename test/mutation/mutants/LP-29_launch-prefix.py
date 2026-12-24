@@ -39,7 +39,7 @@ LL = "TestLL1_LaunchLimit"
 ONLY = "TestLL1_OnlyAShellToolsLineIsRead"
 HK = "TestLL1_ALaunchBehindALimitThatMayHaveFiredIsNotAPass"
 PF = "TestLL1_APrintedFailingStatusSaysMoreThanTheLimit"
-BG = "TestLL1_ABackgroundedLaunchKeepsItsRead"
+BG = "TestLL1_ABackgroundedLaunchKeepsNoRead"
 
 # The prefix: which words are stepped past, and which lines refuse.
 m("LP29 the timeout prefix is not stepped past", L,
@@ -152,19 +152,19 @@ m("LP29 a call's length is not asked", G,
 
 # Where the refusal stands in the wrapper branch.
 LIMIT_CASE = (
-    '\t\t\tcase !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&\n'
+    '\t\t\tcase !failure && out.Kind == "summary_pass" &&\n'
     '\t\t\t\tlaunchLimitFired(pl.ToolName, pl.ToolInput, pl.DurationMS):\n'
     '\t\t\t\tout = gateout.NoSummary(out.Parser)\n')
 PRINTED_CASE = (
-    '\t\t\tcase !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&\n'
+    '\t\t\tcase !failure && out.Kind == "summary_pass" &&\n'
     '\t\t\t\tlaunchPrintedFail(payload, pl.ToolName, pl.ToolInput, deadline, p.now):\n'
     '\t\t\t\tout = gateout.PassAndPrintedFail(out.Parser)\n')
 m("LP29 the limit's case is never taken", H,
-  '\t\t\tcase !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&\n\t\t\t\tlaunchLimitFired(',
-  '\t\t\tcase false && !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&\n\t\t\t\tlaunchLimitFired(', HK)
-m("LP29 a backgrounded call is refused", H,
-  '\t\t\tcase !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&\n\t\t\t\tlaunchLimitFired(',
-  '\t\t\tcase !failure && out.Kind == "summary_pass" &&\n\t\t\t\tlaunchLimitFired(', BG)
+  '\t\t\tcase !failure && out.Kind == "summary_pass" &&\n\t\t\t\tlaunchLimitFired(',
+  '\t\t\tcase false && !failure && out.Kind == "summary_pass" &&\n\t\t\t\tlaunchLimitFired(', HK)
+m("LP29 a backgrounded launch's output is read", H,
+  's.StatusMasked, s.VerbClass) && !rec.Backgrounded {\n',
+  's.StatusMasked, s.VerbClass) {\n', BG)
 m("LP29 a read of any kind is refused", H,
   'out.Kind == "summary_pass" &&\n\t\t\t\tlaunchLimitFired(pl.ToolName, pl.ToolInput, pl.DurationMS):\n',
   'true &&\n\t\t\t\tlaunchLimitFired(pl.ToolName, pl.ToolInput, pl.DurationMS):\n', HK)

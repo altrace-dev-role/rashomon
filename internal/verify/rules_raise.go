@@ -26,6 +26,10 @@ type RuleCall struct {
 	FilePath string
 	Project  string
 	CWD      string
+	// Input is a file tool's input, which a forbid_code rule reads in memory
+	// (codeRules); nil where no such rule may read it. It never leaves the
+	// call: no view, finding or record holds any of it.
+	Input []byte
 	// ToolUseID and Run are an order rule's reads: the call's own id, and
 	// the run as read at this post, nil where none was (the rule then raises
 	// nothing: a rule over earlier calls needs the record).
@@ -57,7 +61,8 @@ type RuleCall struct {
 // the record, so what is undecided there raises nothing here; a Bash
 // call's write targets are judged in the record only. The implied task-file
 // rule raises nothing: integrity/store-touched raises its writes. A
-// declared_fact rule states its fact (factRules). Rewritten
+// declared_fact rule states its fact (factRules); a forbid_code rule reads
+// the text the call wrote (codeRules). Rewritten
 // is false: the line as it ran is known only once the record is read. The
 // view names no project root: a steer line's project follows the record,
 // which this view never reads.
@@ -163,7 +168,7 @@ func RulesAtCall(sp *spec.Compiled, call RuleCall, pt Point, event string) Steer
 		view.Findings = append(view.Findings, sf)
 	}
 	view.Findings = append(view.Findings, factRules(sp, call, rel, inside, pt, event)...)
-	return view
+	return codeRules(view, sp, call, rel, inside, pt, event)
 }
 
 // OrderTouches reports a Bash line, read as cmds (ok: read whole), that may
@@ -270,15 +275,16 @@ func fileTool(name string) bool {
 
 // renderRule is a rule fact's line: platform-rule/command names the program
 // and the rule, and adds the rule's alternative where the rule binds and
-// the call was not rewritten; integrity/frozen-path names the path and the
-// rule. Where a slot refuses a value, the kind's row without its named
+// the call was not rewritten; platform-rule/edit is the same line, its
+// program the tool (codeFinding); integrity/frozen-path names the path and
+// the rule. Where a slot refuses a value, the kind's row without its named
 // slots.
 func renderRule(f *RuleFact, r *spec.Rule) render.Message {
 	id := slot.RuleID(strings.TrimPrefix(string(f.RuleID), "spec:"))
 	var p pattern.ID
 	var approved, full, unnamed any
 	switch f.Kind {
-	case spec.ForbidCommand:
+	case spec.ForbidCommand, spec.ForbidCode:
 		p, unnamed = pattern.PlatformRule, render.PlatformRuleCommandUnnamedBinding{}
 		if f.Program != nil {
 			prog := slot.Program(*f.Program)

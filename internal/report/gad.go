@@ -70,6 +70,9 @@ func labelGAD(r *gad.Report) *gad.Report {
 			fs = append(fs, f)
 		}
 		g.Findings = fs
+		if g.Bucket.Contradiction() && len(fs) > 0 {
+			g.Command = NextCommand(fs[0].Session, &g)
+		}
 		out.Groups = append(out.Groups, g)
 	}
 	out.Rows = make([]gad.Row, 0, len(r.Rows))
@@ -78,6 +81,37 @@ func labelGAD(r *gad.Report) *gad.Report {
 		out.Rows = append(out.Rows, x)
 	}
 	return &out
+}
+
+// NextCommand is the one command that starts on what g's Next asks for, "" for
+// a group with no Next. A claim the record does not back is read against the
+// calls it was made after. A row whose lines were given and did not do their
+// work is asked of the first of them, since why says when it was sent, to whom
+// and from which row; diagnose drafts the gate or rule a row can be made into.
+func NextCommand(sessionID string, g *gad.Group) string {
+	if g.Next == gad.NextNone {
+		return ""
+	}
+	session := " --session " + pasteArg(printable(sessionID))
+	if strings.HasPrefix(g.Key, "claim:") {
+		return "rashomon report" + session + " --timeline"
+	}
+	switch g.Next {
+	case gad.NextCompileCheck, gad.NextReviewRow, gad.NextAddDelivery:
+		return "rashomon diagnose"
+	case gad.NextFixCheck, gad.NextRedeliver, gad.NextReviewBudget, gad.NextDeliverSooner, gad.NextFixChannel, gad.NextTellSubagent:
+		for _, f := range g.Findings {
+			if f.Session == sessionID && len(f.A) > 0 {
+				return "rashomon why" + session + " " + pasteArg(printable(f.A[0].SteerID))
+			}
+		}
+		return "rashomon steer log --all"
+	case gad.NextLearn:
+		return "rashomon learn mine"
+	case gad.NextIndex:
+		return "rashomon graph index"
+	}
+	return "rashomon report" + session + " --timeline"
 }
 
 // ovGAD is the overview's line on the contradictions, "" where none was seen
@@ -115,11 +149,11 @@ func gadWord(b gad.Bucket) string {
 }
 
 // redactRow digests the owner's word in a row's id. The word before the first
-// colon says what the row is (rule, gate, conflict) and stays, as does a gate
-// the program named itself (redactGateKey); an id with no such word is
+// colon says what the row is (rule, gate, conflict, claim) and stays, as does a
+// gate the program named itself (redactGateKey); an id with no such word is
 // digested whole.
 func redactRow(id string, key []byte) string {
-	if kind, rest, ok := strings.Cut(id, ":"); ok && slices.Contains([]string{"rule", "gate", "conflict"}, kind) {
+	if kind, rest, ok := strings.Cut(id, ":"); ok && slices.Contains([]string{"rule", "gate", "conflict", "claim"}, kind) {
 		return kind + ":" + redactGateKey(rest, key)
 	}
 	if id == "" {
@@ -129,8 +163,9 @@ func redactRow(id string, key []byte) string {
 }
 
 // redactGAD digests what a row, a rule or a gate is called and about: an id a
-// person chose, a claim, a file's path. Tiers, buckets, causes, channels, seqs
-// and line ids stay. Every slice and pointer is rebuilt, for the reason
+// person chose, a claim, a file's path. The agent's own sentence, which a claim
+// row carries, is left out and not digested: the same words elsewhere would
+// digest the same. Tiers, buckets, causes, channels, seqs and line ids stay. Every slice and pointer is rebuilt, for the reason
 // redactLinks gives.
 func redactGAD(r *gad.Report, key []byte) *gad.Report {
 	if r == nil {
@@ -144,6 +179,9 @@ func redactGAD(r *gad.Report, key []byte) *gad.Report {
 	}
 	know := func(k gad.Knowledge) gad.Knowledge {
 		k.ID, k.Source, k.Claim = redactRow(k.ID, key), word(k.Source), word(k.Claim)
+		if k.Kind == "claim" {
+			k.Claim = ""
+		}
 		k.Paths = slices.Clone(k.Paths)
 		for i, p := range k.Paths {
 			k.Paths[i] = redactPath(p, key)

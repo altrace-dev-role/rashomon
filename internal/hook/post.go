@@ -14,6 +14,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
 // PostPayload is the PostToolUse hook input, reduced to the fields an
@@ -40,8 +41,10 @@ import (
 //
 // tool_input IS held, as a subslice of the payload, for the executed digest:
 // the post-rewrite input is the only evidence a rewriting hook leaves
-// anywhere, and only its digest survives this function. internal/shape is
-// still the only package that looks inside it. A canary test sweeps the
+// anywhere, and only its digest survives this function. Of the text an edit
+// writes, internal/editmarks counts markers and, under a forbid_code rule at
+// record scope v5, verify counts the rule's matches (codeRules), both in
+// memory; internal/shape reads the rest. A canary test sweeps the
 // store, both report renders and both hook streams for its contents.
 type PostPayload struct {
 	SessionID string
@@ -188,6 +191,10 @@ type Post struct {
 	// what it names.
 	toolName  string
 	toolInput json.RawMessage
+	// codeChecks are the forbid_code rules judge read the call against and
+	// found clean, which Steer keeps whatever else the call raised
+	// (keepCodeChecks): rule ids and digests, never the text.
+	codeChecks []verify.RuleHit
 	// scopeV5 is the call's record scope at v5, the one the blast-radius
 	// note may name directories at (card ARCH-INLINE1).
 	scopeV5 bool
@@ -515,7 +522,11 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 				}
 			}
 		}
-	} else if shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass) {
+	} else if shape.WrapperRun(pl.ToolName, s.HookLaunch(), s.RunnerDigest, s.StatusMasked, s.VerbClass) && !rec.Backgrounded {
+		// A call in the background is not read: its output is the launch's, and
+		// whatever a runner's row reads there is not the end of the run the
+		// launch started, so no words are kept and no gate binds them.
+		//
 		// A wrapper's output whose runner's lines state a run longer than
 		// the call took is a log an earlier run left (`cat`, `tail`), and no
 		// run of this call: it is kept unread, longer_than_call, under the
@@ -528,9 +539,8 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 		// (`bash run-tests.sh; echo "EXIT: $?"` whose script ran a passing
 		// pytest and exited 1): the summary says passed and the launch failed,
 		// so it is kept unread, pass_and_printed_fail, under the runner's word,
-		// and no gate binds it. Only on a success event in the foreground, as
-		// a hidden runner's printed status is read: a failure's exit is the
-		// line's own, and a backgrounded call's output is the launch's. A
+		// and no gate binds it. Only on a success event, as a hidden runner's
+		// printed status is read: a failure's exit is the line's own. A
 		// printed 0, a failing read and a line that names a runner are left
 		// as they are.
 		//
@@ -549,10 +559,10 @@ func (p *Post) readGateOutput(rec *store.Execution, payload *hookio.Payload, pl 
 				out = gateout.LongerThanCall(out.Parser)
 			case tracedInterrupt(out, facts, rec.Outcome == store.ExecInterrupted):
 				out = gateout.InterruptTrace(out.Parser)
-			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
+			case !failure && out.Kind == "summary_pass" &&
 				launchPrintedFail(payload, pl.ToolName, pl.ToolInput, deadline, p.now):
 				out = gateout.PassAndPrintedFail(out.Parser)
-			case !failure && !rec.Backgrounded && out.Kind == "summary_pass" &&
+			case !failure && out.Kind == "summary_pass" &&
 				launchLimitFired(pl.ToolName, pl.ToolInput, pl.DurationMS):
 				out = gateout.NoSummary(out.Parser)
 			}

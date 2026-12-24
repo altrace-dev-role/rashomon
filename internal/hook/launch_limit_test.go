@@ -61,26 +61,37 @@ func TestLL1_ALaunchBehindALimitThatMayHaveFiredIsNotAPass(t *testing.T) {
 	}
 }
 
-// TestLL1_ABackgroundedLaunchKeepsItsRead: a call asked to run in the
-// background answers with the launch and not the script's end, as the printed
-// status case reads it, so the limit's refusal is asked only of a call in the
-// foreground. The control is the same line and the same output in the
-// foreground, which is refused; the backgrounded call keeps the pass its output
-// reads. The check that the record is backgrounded keeps the row from asking
-// nothing. Break: drop the foreground test of the limit's case, and the second
-// read turns.
-func TestLL1_ABackgroundedLaunchKeepsItsRead(t *testing.T) {
-	const cmd = `timeout 1 ./run-tests.sh | tail -20`
-	wantGateOutput(t, limitPost(t, cmd, launchLimitPass, 1500), "no_summary", "go", "")
+// TestLL1_ABackgroundedLaunchKeepsNoRead: a wrapper's call in the background
+// answers with the launch and not the script's end, so no runner's words are
+// kept from it, a pass or a failure, whether the agent asked for the
+// background or the harness moved the call there: a kept pass would bind a
+// gate to a run that had not ended. The control is the same line and output in
+// the foreground, which keeps its read. Break: drop the background test of the
+// wrapper's branch, and every row keeps one.
+func TestLL1_ABackgroundedLaunchKeepsNoRead(t *testing.T) {
+	const cmd = `./run-tests.sh`
+	for _, tc := range []struct{ name, out, kind string }{
+		{"a pass", launchLimitPass, "summary_pass"},
+		{"a failure", launchLimitFail, "summary_fail"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantGateOutput(t, limitPost(t, cmd, tc.out, 1500), tc.kind, "go", "")
 
-	extra := streams(launchLimitPass, "")
-	extra["duration_ms"] = 1500
-	extra["tool_input"] = map[string]any{"command": cmd, "run_in_background": true}
-	x := go1Post(t, "PostToolUse", cmd, extra)
-	if !x.Backgrounded {
-		t.Fatal("the call was not recorded as backgrounded: the row asks nothing of the limit's case")
+			asked, moved := streams(tc.out, ""), streams(tc.out, "")
+			asked["tool_input"] = map[string]any{"command": cmd, "run_in_background": true}
+			moved["tool_response"].(map[string]any)["backgroundTaskId"] = "b1"
+			for form, extra := range map[string]map[string]any{"asked": asked, "moved": moved} {
+				extra["duration_ms"] = 1500
+				x := go1Post(t, "PostToolUse", cmd, extra)
+				if !x.Backgrounded {
+					t.Fatalf("%s: the call was not recorded as backgrounded", form)
+				}
+				if x.GateOutput != nil || x.GateCounts != nil {
+					t.Errorf("%s: gate_output %+v, want none", form, x.GateOutput)
+				}
+			}
+		})
 	}
-	wantGateOutput(t, x, "summary_pass", "go", "")
 }
 
 // TestLL1_APrintedFailingStatusSaysMoreThanTheLimit: a line that ran its launch

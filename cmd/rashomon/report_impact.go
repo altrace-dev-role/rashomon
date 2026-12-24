@@ -114,7 +114,7 @@ func attachImpact(st *store.Store, rep *report.Report, sessionID string) {
 			a, r, ok := autosteerAt(st, sessionID)
 			rep.Sessions[i].Autosteer = a
 			if ok {
-				rep.Sessions[i].GAD = gadOf(st, sessionID, r)
+				rep.Sessions[i].GAD = gadOf(st, sessionID, rep.Sessions[i].Account.Text, r)
 			}
 		}
 	}

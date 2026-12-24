@@ -2207,7 +2207,7 @@
     },
     "spec_event": {
       "title": "spec_event",
-      "description": "A fact about the session's spec rules that only the hook saw, in runs/<dir>/records.ndjson, ordered by seq among the call records. One kind with a closed reason set. A reader that does not know the reason passes the record over by its critical key, as it passes over a kind it does not read: true, or no key, counts it unreadable and the session unverified; false ignores it. reason rule_hit: the post matched a forbid_command rule of the spec the call was judged against, at PostToolUse or PostToolUseFailure. The record keeps no command line at record scope v4, so the Stop counts this record as that rule's violation, citing the call, where the declaring spec file's digest at the Stop is the one stored. It holds no command text. Written critical true, the first critical event record.",
+      "description": "A fact about the session's spec rules that only the hook saw, in runs/<dir>/records.ndjson, ordered by seq among the call records. One kind with a closed reason set. A reader that does not know the reason passes the record over by its critical key, as it passes over a kind it does not read: true, or no key, counts it unreadable and the session unverified; false ignores it. reason rule_hit: the post matched a forbid_command rule of the spec the call was judged against, at PostToolUse or PostToolUseFailure, or, at record scope v5, found that an Edit, MultiEdit or Write added a match of a forbid_code rule, at PostToolUse. The record keeps no command line at record scope v4 and no edit content at any, so the Stop counts this record as that rule's violation, citing the call, where the declaring spec file's digest at the Stop is the one stored. Written critical true, the first critical event record. reason code_checked: at record scope v5 the post read the text an Edit, MultiEdit or Write wrote against a forbid_code rule and the call added no match, so the Stop reads that write as clean under that rule. Written critical false: a reader that passes it over reads the write as not read, never as clean. Neither holds command text, edit content or the text of a match.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -2237,7 +2237,7 @@
           ]
         },
         "critical": {
-          "description": "true on every reason this build writes, so a reader that cannot read the record reads the session with a gap rather than green past it.",
+          "description": "true on a rule_hit, so a reader that cannot read the record reads the session with a gap rather than green past it; false on a code_checked, whose loss reads the write as not read.",
           "type": "boolean"
         },
         "seq": {
@@ -2251,9 +2251,10 @@
           "type": "string"
         },
         "reason": {
-          "description": "rule_hit, the one reason this build writes.",
+          "description": "rule_hit, a call that matched the rule, or code_checked, a write read against a forbid_code rule that added no match.",
           "enum": [
-            "rule_hit"
+            "rule_hit",
+            "code_checked"
           ]
         },
         "event": {

@@ -7,13 +7,23 @@ import "slices"
 // SPEC-RULES-STOP1): the post's verdict at the call, kept, since the record
 // keeps no command line at record scope v4 and the Stop could not judge the
 // line again.
+//
+// It is also the reason when a file tool's call added a match of a
+// forbid_code rule (card EDITMARKS-WIRE1), which the post reads in the call's
+// input at record scope v5 and no record holds.
 const SpecEventRuleHit = "rule_hit"
+
+// SpecEventCodeChecked is a spec_event's reason when the post read the text a
+// file tool's call wrote against a forbid_code rule and the call added no
+// match (card EDITMARKS-WIRE1). It holds the rule_hit's fields and no more:
+// that a write was read and was clean, never a byte of it.
+const SpecEventCodeChecked = "code_checked"
 
 // specEventReasons is the closed reason set this reader accepts. A spec_event
 // with any other reason is passed over by its own critical key (passOver),
 // as a kind this reader refuses is: a later binary's reason that carries a
 // verdict stamps critical true, so this one reads a gap, never green past it.
-var specEventReasons = []string{SpecEventRuleHit}
+var specEventReasons = []string{SpecEventRuleHit, SpecEventCodeChecked}
 
 // SpecEventReasons is the closed reason set, a copy.
 func SpecEventReasons() []string { return slices.Clone(specEventReasons) }
@@ -29,6 +39,7 @@ func SpecEventReasons() []string { return slices.Clone(specEventReasons) }
 // trust binding holds), by the call whose execution landed at LandedSeq, at
 // hook event Event (PostToolUse | PostToolUseFailure). It holds no command
 // text: the rule id is the spec owner's word, and the call is named by seq.
+// A code_checked has the same fields (NewCodeChecked).
 type SpecEvent struct {
 	EventHeader
 	Reason       string `json:"reason"`
@@ -46,6 +57,15 @@ func NewRuleHit(sessionID, event, ruleID, sourceDigest string, landedSeq, record
 			RecordedAtMS: recordedAtMS, SessionID: sessionID},
 		Reason: SpecEventRuleHit, Event: event, RuleID: ruleID, SourceDigest: sourceDigest, LandedSeq: landedSeq,
 	}
+}
+
+// NewCodeChecked is a code_checked for session's call whose execution landed
+// at landedSeq. It is not critical: it only ever clears a write, so a reader
+// that passes it over reads the write as not read, never greener.
+func NewCodeChecked(sessionID, event, ruleID, sourceDigest string, landedSeq, recordedAtMS int64) *SpecEvent {
+	e := NewRuleHit(sessionID, event, ruleID, sourceDigest, landedSeq, recordedAtMS)
+	e.Reason, e.Critical = SpecEventCodeChecked, false
+	return e
 }
 
 // Kind is the pair the record carries, which AppendRecord checks.
