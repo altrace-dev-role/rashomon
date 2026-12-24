@@ -146,35 +146,8 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		}
 	}
 	// Agent-session guards run before opening the ledger writable (RT6-4 H2/H3/L1).
-	switch verb {
-	case "import":
-		if s := selfguard.AgentSignal(os.Getenv); s != "" {
-			return selfguard.Refusal(s, "importing a lessons file adds unreviewed rows to your ledger", "learn import", "imported")
-		}
-		if err := refuseRecent("importing a lessons file adds unreviewed rows to your ledger", "learn import", "imported"); err != nil {
-			return err
-		}
-	case "label":
-		if s := selfguard.AgentSignal(os.Getenv); s != "" {
-			return selfguard.Refusal(s, "labeling a session changes lesson tallies and tiers", "learn label", "labeled")
-		}
-		if err := refuseRecent("labeling a session changes lesson tallies and tiers", "learn label", "labeled"); err != nil {
-			return err
-		}
-	case "approve":
-		if s := selfguard.AgentSignal(os.Getenv); s != "" {
-			return selfguard.Refusal(s, "approving a lesson lets its text reach the agent", "learn approve", "approved")
-		}
-		if err := refuseRecent("approving a lesson lets its text reach the agent", "learn approve", "approved"); err != nil {
-			return err
-		}
-	case "withdraw":
-		if s := selfguard.AgentSignal(os.Getenv); s != "" {
-			return selfguard.Refusal(s, "withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn")
-		}
-		if err := refuseRecent("withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn"); err != nil {
-			return err
-		}
+	if err := guardLearnVerb(verb); err != nil {
+		return err
 	}
 	l, err := openLedgerSaying(stdout)
 	if err != nil {
@@ -207,6 +180,35 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		return withdrawLesson(l, rest[0], stdout)
 	}
 	return approveLesson(l, rest[0], stdout)
+}
+
+// guardLearnVerb refuses agent sessions before cmdLearn opens the ledger
+// writable (RT6-4 H2/H3/L1). Each case keeps its own AgentSignal +
+// refuseRecent pair for TestAGRF1 and TestSG2.
+func guardLearnVerb(verb string) error {
+	switch verb {
+	case "import":
+		if s := selfguard.AgentSignal(os.Getenv); s != "" {
+			return selfguard.Refusal(s, "importing a lessons file adds unreviewed rows to your ledger", "learn import", "imported")
+		}
+		return refuseRecent("importing a lessons file adds unreviewed rows to your ledger", "learn import", "imported")
+	case "label":
+		if s := selfguard.AgentSignal(os.Getenv); s != "" {
+			return selfguard.Refusal(s, "labeling a session changes lesson tallies and tiers", "learn label", "labeled")
+		}
+		return refuseRecent("labeling a session changes lesson tallies and tiers", "learn label", "labeled")
+	case "approve":
+		if s := selfguard.AgentSignal(os.Getenv); s != "" {
+			return selfguard.Refusal(s, "approving a lesson lets its text reach the agent", "learn approve", "approved")
+		}
+		return refuseRecent("approving a lesson lets its text reach the agent", "learn approve", "approved")
+	case "withdraw":
+		if s := selfguard.AgentSignal(os.Getenv); s != "" {
+			return selfguard.Refusal(s, "withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn")
+		}
+		return refuseRecent("withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn")
+	}
+	return nil
 }
 
 // openLedger opens the working directory's project's ledger
