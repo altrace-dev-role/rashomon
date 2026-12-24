@@ -1,0 +1,19 @@
+bun test v1.3.5 (1e86cebd)
+
+a.test.ts:
+(pass) adds [0.12ms]
+1 | import { expect, test } from "bun:test";
+2 | test("breaks", () => { expect(1).toBe(2); });
+                                     ^
+error: expect(received).toBe(expected)
+
+Expected: 2
+Received: 1
+
+      at <anonymous> (~/a.test.ts:2:38)
+(fail) breaks [0.40ms]
+
+ 1 pass
+ 1 fail
+ 2 expect() calls
+Ran 2 tests across 1 file. [18.00ms]

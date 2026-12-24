@@ -41,10 +41,45 @@ var c8KindLines = []struct{ cmd, kind, name string }{
 	{"npm audit", "scan", "npm audit"},
 	{"cargo audit", "scan", "cargo audit"},
 
-	// A bare tsc emits, so it stays a build; only --noEmit right after it is a check.
+	// A package's lint and typecheck scripts, by name.
+	{"npm run lint", "lint", "npm run lint"},
+	{"npm run lint -- --fix", "lint", "npm run lint"},
+	{"pnpm run lint", "lint", "pnpm run lint"},
+	{"pnpm lint", "lint", "pnpm lint"},
+	{"yarn run lint", "lint", "yarn run lint"},
+	{"yarn lint src", "lint", "yarn lint"},
+	{"bun run lint", "lint", "bun run lint"},
+	{"npm run typecheck", "typecheck", "npm run typecheck"},
+	{"pnpm run typecheck", "typecheck", "pnpm run typecheck"},
+	{"pnpm typecheck", "typecheck", "pnpm typecheck"},
+	{"yarn run typecheck", "typecheck", "yarn run typecheck"},
+	{"yarn typecheck", "typecheck", "yarn typecheck"},
+	{"bun run typecheck", "typecheck", "bun run typecheck"},
+	// A script of another name is the launcher's, a build.
+	{"npm run lint:fix", "build", "npm run"},
+	{"yarn run build", "build", "yarn run"},
+	{"bun run build", "build", "bun run"},
+	{"bun build ./a.ts --outdir out", "build", "bun build"},
+
+	// tsc with other words before its --noEmit.
+	{"tsc -p . --noEmit", "typecheck", "tsc --noEmit"},
+	{"tsc --project tsconfig.json --pretty --noEmit", "typecheck", "tsc --noEmit"},
+	{"tsc --strict true --noEmit true", "typecheck", "tsc --noEmit"},
+	{"tsc -p . --noEmit --skipLibCheck", "typecheck", "tsc --noEmit"},
+	{"npx tsc -p tsconfig.json --noEmit", "typecheck", "npx tsc --noEmit"},
+	{"npx --yes tsc -p . --noEmit", "typecheck", "npx tsc --noEmit"},
+
+	// A bare tsc emits, so it stays a build, and so does every line on which
+	// --noEmit is off, is another option's value, is past a -- or may be.
 	{"tsc", "build", "tsc"},
-	{"tsc -p . --noEmit", "build", "tsc"},
-	{"npm run lint", "build", "npm run"},
+	{"tsc -p .", "build", "tsc"},
+	{"tsc -p . --noEmit=false", "build", "tsc"},
+	{"tsc -p . --noEmit false", "build", "tsc"},
+	{"tsc -p . --noEmit --noEmit false", "build", "tsc"},
+	{"tsc -p . -- --noEmit", "build", "tsc"},
+	{"tsc -p --noEmit", "build", "tsc"},
+	{"tsc -p . \"--noEmit\"", "build", "tsc"},
+	{"npx tsc -p . --noEmit false", "build", "npx tsc"},
 }
 
 // TestC8_RunnerKindIsTheListsWord: a lint, typecheck or scan runner carries
@@ -76,12 +111,25 @@ func TestC8_RunnerKindIsTheListsWord(t *testing.T) {
 	}
 }
 
+// TestC8_AnExpansionBeforeNoEmitIsNoCheck: an expansion before tsc's --noEmit
+// may be no word, or -p's missing value, and then --noEmit is another option's
+// value, so the line is not read as the check. Break: skip a word that is not
+// literal.
+func TestC8_AnExpansionBeforeNoEmitIsNoCheck(t *testing.T) {
+	for _, cmd := range []string{"tsc -p $DIR --noEmit", "tsc $FLAGS --noEmit", "npx tsc -p $DIR --noEmit"} {
+		if sh := verbOf(t, cmd); sh.RunnerKind != nil && *sh.RunnerKind == RunnerTypecheck {
+			t.Errorf("%q: runner_kind typecheck, want the build it may be", cmd)
+		}
+	}
+}
+
 // TestC8_NotARunIsNoRunner: help and version output is no lint, check or
 // scan, so it is no gate run.
 func TestC8_NotARunIsNoRunner(t *testing.T) {
 	for _, cmd := range []string{
 		"ruff --version", "eslint --help", "mypy --version", "golangci-lint --help", "semgrep -h",
 		"go vet -n ./...", "cargo clippy --version", "npm audit --help",
+		"npm run lint --version", "yarn lint --help", "bun run typecheck -v", "tsc -p . --noEmit --watch", "tsc --watch -p . --noEmit",
 	} {
 		if sh := verbOf(t, cmd); sh.RunnerDigest != nil || sh.RunnerKind != nil {
 			t.Errorf("%q: runner digest set %t kind %s, want none", cmd, sh.RunnerDigest != nil, orNil(sh.RunnerKind))

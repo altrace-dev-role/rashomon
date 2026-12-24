@@ -69,6 +69,9 @@ func TestTestRunnerIsRecognised(t *testing.T) {
 		{"yarn test", VerbTest, ""},
 		{"pnpm test", VerbTest, ""},
 		{"bun test", VerbTest, ""},
+		{"pnpm run test", VerbTest, ""},
+		{"yarn run test --run", VerbTest, ""},
+		{"bun run test", VerbTest, ""},
 		{"dotnet test", VerbTest, ""},
 		{"mvn test", VerbTest, ""},
 		{"mvn test -DskipTests=false", VerbTest, "=false forces the tests to run"},
@@ -335,6 +338,8 @@ func TestTestClassRefusesWhatDoesNotRunTests(t *testing.T) {
 		{"npm test --listTests", VerbPackage}, // an accepted under-claim: npm keeps the word, and the tests run
 		{"pnpm test -v", VerbPackage},
 		{"bun test -v", VerbExecute},
+		{"bun run test --listTests", VerbExecute},
+		{"yarn run test --watch", VerbPackage},
 
 		// A wrapped runner is refused on its own runner's list.
 		{"./gradlew test --dry-run", VerbExecute},

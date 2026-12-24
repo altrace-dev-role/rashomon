@@ -50,6 +50,11 @@ func cmdConsentUnit(unit string, args []string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); off && s != "" {
 		return selfguard.Refusal(s, "withdrawing consent stops what you agreed to", "consent "+unit+" off", "written")
 	}
+	if off {
+		if err := refuseRecent("withdrawing consent stops what you agreed to", "consent "+unit+" off", "written"); err != nil {
+			return err
+		}
+	}
 	gate := startSignalGate(os.Stderr)
 	defer gate.stop()
 	plan, err := readPlan(nil)

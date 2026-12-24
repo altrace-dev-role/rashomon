@@ -70,7 +70,7 @@ func auditKeep(days int, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "the before count is what your later sessions are measured against", "audit --keep", "kept")
 	}
-	root, err := store.DefaultRoot()
+	root, err := personsRoot("the before count is what your later sessions are measured against", "audit --keep", "kept")
 	if err != nil {
 		return err
 	}

@@ -32,6 +32,14 @@ func TestFR31_ALineThatOnlyShowsText(t *testing.T) {
 		"awk '{print $1}' test.log", "awk -F: '/FAIL/ {n++} END {print n}' test.log", "jq -r .out run.json",
 		"git show HEAD:test.log", "git -C sub --no-pager log -p", "git grep -n FAIL", "git config --get user.name", "git stash list", "git worktree list",
 		"gh run view 12 --log-failed", "curl -s https://ci.test/log", "docker logs app", "kubectl -n prod logs pod", "date; ps aux | head",
+		// A quoted delimiter's body is text, whatever it holds.
+		"cat <<'EOF'\n$VAR\nEOF", "cat <<\"EOF\"\n`go test ./...` $(go test ./...)\nEOF", "cat <<\\EOF > notes.txt\n$HOME\nEOF", "LOG=x; cat $LOG <<'E'\n$1\nE",
+		"sed -En 's/a/b/p' x", "sed -rn '/a|b/p' x", "sed -nEr p x", "sed --quiet p x", "sed --silent -e p x", "sed --regexp-extended 's/(a)/b/' x",
+		"sed -n -- p x", "sed -n -- p -i", "sed -ep x", "sed -n -e's/a/b/p' -e'$d' x", "sed -ne '/FAIL/p' x", "sed -nep x", "sed -n p -",
+		"sed 'y/a/b/' x", "sed 'y/abc/xyz/; p' x", "sed 'N;P;D' x", "sed -n 'H;x;g;G;h;n;p;Q' x", "sed -n '/a/{p;n;p}' x", "sed -n '/a/{s/b/c/p}' x",
+		"sed -n '/a/,/b/{/c/{p;=};}' x", "sed -n '\\%/var/log%p' x", "sed '\\,a\\,b,,\\,c,d' x",
+		"egrep 'a|b' x", "zcat x.gz | tac | rev", "paste a b | fold -w 80", "comm -12 a b", "cmp a b", "basename $PWD", "readlink -f x", "seq 3", "base64 -d x",
+		"id; whoami; hostname; uname -a; printenv CI", "join a b | expand | pr", "hexdump -C x | col", "bat -p x.log", "fd -H -e log", "fd --type f system",
 	} {
 		if !ShowsText("Bash", showsTextInput(t, line)) {
 			t.Errorf("%q reads as a line that may run something, want one that only shows text", line)
@@ -54,6 +62,13 @@ func TestFR31_ALineThatMayRunSomething(t *testing.T) {
 		"awk 'BEGIN {system(\"go test\")}'", "awk 'BEGIN {\"go test\" | getline}'", "awk '{\"go test\" |& getline x}'", "awk '{print | \"sh\"}' x", "awk -f run.awk x", "awk '@load \"x\"'", "gawk --file run.awk x",
 		"git commit -m x", "git push", "git -c core.pager=./run log", "git config alias.x '!go test'", "git stash pop", "git worktree add x", "git stash", "git bisect run go test ./...", "git grep -O./run x", "git x", "git",
 		"gh codespace ssh", "gh my-extension", "docker exec app go test", "kubectl exec pod -- go test", "kubectl",
+		// One of two bodies expands, and a here-string's substitution runs.
+		"cat <<'A' <<B\n$x\nA\n$(go test ./...)\nB", "cat <<< \"$(go test ./...)\"", "cat <<'E'\nx\nE\ngo test ./...", "bash <<'E'\ngo test ./...\nE",
+		"sh -c 'cat x'", "bash x.sh", "env cat x", "sudo cat x", "xargs cat", "ssh host cat x",
+		"sed -i p x", "sed -ni p x", "sed -i.bak p x", "sed -n p -i x", "sed -nf run.sed x", "sed --expression=p x", "sed --in-place p x", "sed -s p x", "sed -n -e", "sed -n --",
+		"sed 'W out' x", "sed 'r in' x", "sed 'R in' x", "sed 's/a/b/w out' x", "sed 's/a/b/gpe' x", "sed -ne '1e go test' x", "sed -e'1e go test' x", "sed -- '1e go test' x",
+		"sed '/a/{e go test\n}' x", "sed '/a/{p;e go test\n}' x", "sed '{p}e go test' x", "sed 'y/a/b/e' x", "sed 'y/a/b' x", "sed '\\%a%e go test' x", "sed '\\%a' x", "sed 'x;e' x",
+		"bat --pager=./run x", "bat --pager ./run x", "fd -x go test", "fd -X go test", "fd -Hx go test", "fd --exec go test", "fd --exec-batch go test",
 	} {
 		if ShowsText("Bash", showsTextInput(t, line)) {
 			t.Errorf("%q reads as a line that only shows text, want one that may run something", line)
@@ -79,6 +94,18 @@ func TestFR31_AwksAlternationIsNoPipe(t *testing.T) {
 		`awk '{gsub(/x\/y|z{1,3}/, "-"); print}' log.txt`,
 		`awk '/[^]0-9]|ok/' /var/log/x.log`,
 		`awk '{print $1 / $2}' /tmp/x`,
+		// A logical or is no pipe, before a regex or after a division.
+		`awk '$1 == 1 || $2 == 2' log.txt`,
+		`awk '/a/ || /b|c/ {print}' log.txt`,
+		`awk '$1 / 2 > 1 || $2 > 3' log.txt`,
+		// A | inside a string.
+		`awk '{print $1 "|" $2}' log.txt`,
+		`awk '{print "say \"a|b\" and /"; n++}' log.txt`,
+		`awk 'BEGIN {OFS="|"} /x|y/ {print $1, $2}' log.txt`,
+		// Only the program is read for what starts one.
+		`awk '{print $1}' /tmp/system.log getline.txt a@b 'x|y'`,
+		`awk -F'|' '{print $2}' x`, `awk -F '|' '{print $2}' x`, `awk -v 'who=a@b' '{print who}' x`, `awk -vn=2 'NR == n' x`,
+		`gawk '{print $1}' x`, `mawk '/a|b/' x`, `nawk 'NR > 2' x`, `/usr/bin/gawk '$1 || $2' x`,
 	} {
 		if !ShowsText("Bash", showsTextInput(t, line)) {
 			t.Errorf("%q reads as a line that may run something, want one that only shows text", line)
@@ -104,6 +131,23 @@ func TestFR31_AwksAlternationIsNoPipe(t *testing.T) {
 		"awk -v c=sh '{x = 1 # (/ \\\nprint | c # /\n}' x",
 		`awk '/a|b/ {system("go test")}' x`,
 		`awk '/a|b/ {@f()}' x`,
+		`awk '{print | c}' c=sh x`,
+		`awk '{print |& c}' c=sh x`,
+		`awk '{print "a" ||| c}' c=sh x`,
+		// A quote inside a regex opens no string.
+		`awk '/"a|b"/' x`,
+		`awk '$1 || /"/ {print | c} /"/' c=sh x`,
+		`awk '{print /"/; print | c; print /"/}' c=sh x`,
+		// A / that may open a regex or divide, with a real one past it.
+		`awk '{print /,/; print | c; print /,/}' c=sh x`,
+		`awk '{x = a / b || /c/; print | c; y = /d/}' c=sh x`,
+		// A string that ends in an escaped \, one with no end, and one in a comment.
+		`awk '{print "a\\"; print | c; print "b"}' c=sh x`,
+		`awk '{print "a|b}' x`,
+		"awk '{x = 1 # \"\nprint | c # \"\n}' c=sh x",
+		"awk '{x = 1 # \" \\\nprint | c # \"\n}' c=sh x",
+		`awk`, `awk -F:`, `awk -v`, `awk -v x=1`, `awk -W exec x`, `awk -F: -f run.awk x`, `awk '{print}' x -f run.awk`, `awk '{print}' --file=run.awk`,
+		`awk -F '|' '{system($1)}' x`, `gawk 'BEGIN {system("go test")}'`, `mawk '{print | "sh"}' x`, `nawk 'BEGIN {"go test" | getline}'`, `gawk -e '{print}' x`,
 	} {
 		if ShowsText("Bash", showsTextInput(t, line)) {
 			t.Errorf("%q reads as a line that only shows text, want one that may run something", line)
@@ -117,6 +161,7 @@ var showsTextPins = map[int]string{
 	31: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
 	32: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
 	33: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
+	34: "4fb51ee22a73f45b3514d51fd66684022b09bb66cc9f3496b7986194a4e47b8d", // RulesVersion 34 adds programs that only show text, and fd and bat where they start no other program
 }
 
 func showsTextDigest() string {

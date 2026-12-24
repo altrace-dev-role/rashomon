@@ -1,0 +1,11 @@
+bun test v1.3.5 (1e86cebd)
+
+a.test.ts:
+(pass) adds [0.12ms]
+(skip) later
+
+ 1 pass
+ 1 skip
+ 0 fail
+ 1 expect() calls
+Ran 2 tests across 1 file. [14.00ms]

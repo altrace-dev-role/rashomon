@@ -88,6 +88,12 @@ func consentFlags(args []string) (yes, show, full bool, err error) {
 	return yes, show, full, nil
 }
 
+// workTreeQuestion is watch's third question: whether the store root may
+// sit inside a git work tree. The zero value asks nothing.
+type workTreeQuestion struct {
+	root, top string
+}
+
 // refusalLeaves is what askConsent's refusal of verb inside an agent session
 // leaves of that session, for the agent that reads the refusal as its tool
 // result: the sentence that follows selfguard.Refusal's participle, so every

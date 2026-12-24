@@ -78,12 +78,12 @@ type Inferred struct {
 var commands = [][]string{
 	{"go", "test"},
 	{"pytest"}, {"python", "-m", "pytest"}, {"python3", "-m", "pytest"},
-	{"npm", "test"}, {"npm", "run", "test"}, {"yarn", "test"}, {"pnpm", "test"},
+	{"npm", "test"}, {"npm", "run", "test"}, {"yarn", "test"}, {"pnpm", "test"}, {"bun", "test"}, {"bun", "run", "test"},
 	{"jest"}, {"npx", "jest"}, {"vitest"}, {"npx", "vitest"},
 	{"mvn", "test"}, {"./mvnw", "test"}, {"gradle", "test"}, {"./gradlew", "test"},
 	{"ctest"}, {"make", "test"},
 	{"dotnet", "test"},
-	{"vendor/bin/phpunit"}, {"phpunit"}, {"composer", "test"},
+	{"vendor/bin/phpunit"}, {"phpunit"}, {"composer", "test"}, {"pest"}, {"vendor/bin/pest"}, {"php", "artisan", "test"},
 	{"bundle", "exec", "rspec"}, {"rspec"},
 	{"cargo", "test"},
 	{"swift", "test"},
@@ -130,7 +130,7 @@ func manifests() []manifest {
 			{file: "build.gradle.kts", argv: []string{"gradle", "test"}, decide: wrapper("gradlew", []string{"./gradlew", "test"})},
 			{file: "build.gradle", argv: []string{"gradle", "test"}, decide: wrapper("gradlew", []string{"./gradlew", "test"})},
 			{file: "CMakeLists.txt", argv: []string{"ctest"}, declared: true, decide: contains("enable_testing(", "add_test(")},
-			{file: "composer.json", argv: []string{"composer", "test"}, declared: true, decide: composer},
+			{file: "composer.json", argv: []string{"composer", "test"}, declared: true, decide: composer("tests/Pest.php")},
 			{file: "Gemfile", argv: []string{"bundle", "exec", "rspec"}, decide: rspec},
 			{file: "Package.swift", argv: []string{"swift", "test"}},
 			{file: "pubspec.yaml", argv: []string{"dart", "test"}, decide: flutter},
@@ -162,12 +162,14 @@ func Infer(root string, by ...lang.TestNames) (Inferred, bool) {
 		return Inferred{Argv: []string{"make", "test"}, From: "Makefile", Declared: true}, true
 	}
 	if body, ok := readJSON(root, "package.json"); ok && scriptsTest(body) {
-		argv := []string{"npm", "test"}
+		argv, bun := []string{"npm", "test"}, []string{"bun", "test"}
 		switch {
 		case exists(root, "pnpm-lock.yaml"):
 			argv = []string{"pnpm", "test"}
 		case exists(root, "yarn.lock"):
 			argv = []string{"yarn", "test"}
+		case exists(root, "bun.lock"), exists(root, "bun.lockb"):
+			argv = bunTest(body, bun)
 		}
 		return Inferred{Argv: argv, From: "package.json", Declared: true}, true
 	}
@@ -467,6 +469,19 @@ func script(body []byte) (string, bool) {
 	return string(out), true
 }
 
+// bunTest is the command that runs body's scripts.test under bun, whose own
+// runner's command is own (bun test). Unlike npm test, that command does not
+// run the script: it runs bun's own runner over every test file, so it is the
+// project's command only where the script starts with it, and any other script,
+// jest or vitest say, is run by bun run test.
+func bunTest(body []byte, own []string) []string {
+	s, _ := script(body)
+	if hasPrefix(strings.Fields(s), own) {
+		return own
+	}
+	return []string{own[0], "run", own[1]}
+}
+
 // contains is a decide that accepts the manifest when a line of it holds
 // any of marks.
 func contains(marks ...string) func(string, string) ([]string, string, bool) {
@@ -495,20 +510,31 @@ func wrapper(script string, argv []string) func(string, string) ([]string, strin
 	}
 }
 
-// composer names `composer test` for a test script, else phpunit when its
-// config is there; composer.json alone names nothing.
-func composer(root, file string) ([]string, string, bool) {
-	if body, ok := readJSON(root, file); ok {
-		if s, ok := script(body); ok && strings.TrimSpace(s) != "" {
-			return nil, "", true
+// composer is a decide that names Pest where the project has its config, the
+// file pest, or its program; else `composer test` for a test script, else
+// phpunit when its config is there. composer.json alone names nothing. Pest
+// comes before the script, which often runs a linter too, and before phpunit's
+// config, which a Pest project has as well.
+func composer(pest string) func(string, string) ([]string, string, bool) {
+	return func(root, file string) ([]string, string, bool) {
+		const program = "vendor/bin/pest"
+		for _, f := range []string{pest, program} {
+			if exists(root, f) {
+				return []string{program}, f, true
+			}
 		}
-	}
-	for _, f := range []string{"phpunit.xml", "phpunit.xml.dist"} {
-		if exists(root, f) {
-			return []string{"vendor/bin/phpunit"}, f, true
+		if body, ok := readJSON(root, file); ok {
+			if s, ok := script(body); ok && strings.TrimSpace(s) != "" {
+				return nil, "", true
+			}
 		}
+		for _, f := range []string{"phpunit.xml", "phpunit.xml.dist"} {
+			if exists(root, f) {
+				return []string{"vendor/bin/phpunit"}, f, true
+			}
+		}
+		return nil, "", false
 	}
-	return nil, "", false
 }
 
 // rspec names `bundle exec rspec` only beside a spec directory.

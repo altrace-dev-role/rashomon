@@ -65,6 +65,9 @@ func cmdBodies(args []string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "the bodies switch sets what is copied of your transcripts", "bodies "+strings.Join(args, " "), "written")
 	}
+	if err := refuseRecent("the bodies switch sets what is copied of your transcripts", "bodies "+strings.Join(args, " "), "written"); err != nil {
+		return err
+	}
 	st, err := openStore()
 	if err != nil {
 		return err

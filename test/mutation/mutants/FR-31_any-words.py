@@ -49,6 +49,26 @@ m("FR-31 awk's comment ends in an escaped newline", S, "i < len(s) && s[i] == '\
 m("FR-31 awk's bracket ends at its first ]", S, 'end < 0 || strings.ContainsAny(s[from:from+1+end], "/\\"\\\\[\\n")', "end < 0", AWK)
 m("FR-31 git -c shows text", S, '\t\tcase strings.HasPrefix(args[0], "-"):\n\t\t\treturn ""\n', '\t\tcase strings.HasPrefix(args[0], "-"):\n\t\t\targs = args[1:]\n', RUNS)
 
+# shape, rules version 34: what a here-document, awk, sed, fd and bat may hold.
+SHOWS = "TestFR31_ALineThatOnlyShowsText"
+m("FR-31 a quoted here-document's body is run", S, "if _, expands := hereDocs(toks); expands &&", "if expands, _ := hereDocs(toks); expands &&", SHOWS)
+m("FR-31 an unquoted here-document's body is text", S, "hereDocs(toks); expands && strings", "hereDocs(toks); false && expands && strings", RUNS)
+m("FR-31 awk's || is a pipe", S, "case c == '|' && i+1 < len(s) && s[i+1] == '|':", "case false && c == '|' && i+1 < len(s) && s[i+1] == '|':", AWK)
+m("FR-31 awk's string holds a pipe", S, "case c == '\"' && !divided:", "case false && c == '\"' && !divided:", AWK)
+m("FR-31 awk's quote past a slash opens a string", S, "case c == '\"' && !divided:", "case c == '\"':", AWK)
+m("FR-31 awk's slash in doubt is a division", S, "opens, divided = false, true", "opens, divided = false, false", AWK)
+m("FR-31 awk's string runs past its line", S, "\t\tcase '\\n':\n\t\t\treturn -1\n", "", AWK)
+m("FR-31 awk's string runs on at an escaped newline", S, 'if strings.HasPrefix(s[i+1:], "\\n") {', 'if false && strings.HasPrefix(s[i+1:], "\\n") {', AWK)
+m("FR-31 awk's file names are read as its program", S, "awkStartsNothing(args[0])", 'awkStartsNothing(strings.Join(args, " "))', AWK)
+m("FR-31 awk's -f past its program shows text", S, 'return strings.HasPrefix(arg, "-f") || strings.HasPrefix(arg, "--")\n', 'return strings.HasPrefix(arg, "--")\n', AWK)
+m("FR-31 gawk is not awk", S, 'case "awk", "gawk", "mawk", "nawk":', 'case "awk":', AWK)
+m("FR-31 sed -i shows text", S, "if rest[0] != 'e' {", "if false && rest[0] != 'e' {", RUNS)
+m("FR-31 sed's e command shows text", S, "'g', 'G', 'x', '}':", "'g', 'G', 'x', 'e', '}':", RUNS)
+m("FR-31 sed's e flag shows text", S, '"gpiI0123456789")', '"egpiI0123456789")', RUNS)
+m("FR-31 a file past sed's -- is a flag", S, "\t\t\t\tflags = false\n", "\t\t\t\tflags = true\n", SHOWS)
+m("FR-31 fd's -x in a cluster shows text", S, "strings.IndexByte(arg, refused[1]) > 0", "strings.IndexByte(arg, refused[1]) > len(arg)", RUNS)
+m("FR-31 bat's pager shows text", S, '{"--pager"}', "{}", RUNS)
+
 # verify: the red, the doubt, and what neither touches.
 m("FR-31 another run binds no gate", D, "wrapper := other || shape.WrapperRun(", "wrapper := shape.WrapperRun(", ACC)
 m("FR-31 another run leaves other gates unread", D, "if !c.wrapper || c.other {", "if !c.wrapper {", "TestFR31_AnotherRunnersFailureTouchesNoGate")

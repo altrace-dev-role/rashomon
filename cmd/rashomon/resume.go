@@ -22,7 +22,7 @@ func cmdResume(stdout io.Writer) error {
 	if signal := selfguard.AgentSignal(os.Getenv); signal != "" {
 		return selfguard.Refusal(signal, "resume starts the recording you paused", "resume", "written")
 	}
-	root, err := store.DefaultRoot()
+	root, err := personsRoot("resume starts the recording you paused", "resume", "written")
 	if err != nil {
 		return err
 	}

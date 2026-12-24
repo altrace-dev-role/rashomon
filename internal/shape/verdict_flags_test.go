@@ -70,6 +70,11 @@ func TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords(t *testing.T) {
 		{"php artisan test --compact --no-ansi -vv", "php artisan test"},
 		{"php artisan test -n --stop-on-failure --filter=adds", "php artisan test --filter=adds"},
 		{"swift test -v", "swift test"},
+		{"bun test --dots", "bun test"},
+		{"bun test --only-failures --bail=1 a.test.ts", "bun test a.test.ts"},
+		{"bun test a.test.ts --bail", "bun test a.test.ts"},
+		{"yarn run test --run", "yarn run test"},
+		{"pnpm run test --reporter=dot", "pnpm run test"},
 		{"swift test --quiet --filter AlphaTests", "swift test --filter AlphaTests"},
 		{"pytest -q | tail -5", "pytest | tail -5"},
 		{"pytest -q -- -v", "pytest -- -v"},
@@ -86,8 +91,8 @@ func TestVF1a_AFlagThatChangesNoVerdictLeavesTheRunnersWords(t *testing.T) {
 // anything past go's -args, even after a plain word, or past pytest's --; an
 // optional value that is no flag (jest --bail tests/); a yargs boolean's
 // value (mocha --bail false); a quoted word; a word the next token is glued
-// to; an empty or unlisted value; a lone -r; a runner with no list (bun
-// test, mvn test); a word npm, yarn or pnpm hands the script that is not on
+// to; an empty or unlisted value; a lone -r; a runner with no list (mvn
+// test, bun run test); a word of bun test's not on its list; a word npm, yarn or pnpm hands the script that is not on
 // the list, -dd, which npm's page does not name, and anything past yarn's
 // --; and a first -- with a word past it kept, with a second -- past it, or
 // with the next token glued to it. Break: drop any of verdictDrop's or
@@ -109,6 +114,10 @@ func TestVF1b_AWordThatMayChangeTheVerdictIsKept(t *testing.T) {
 		{"pytest -r tests", "pytest tests"},
 		{"pytest --tb=bogus", "pytest"},
 		{"bun test --silent", "bun test"},
+		{"bun test --todo", "bun test"},
+		{"bun test --coverage", "bun test"},
+		{"bun test --bail 3", "bun test 3"},
+		{"bun run test --dots", "bun run test"},
 		{"mvn test -q", "mvn test"},
 		{"pest --filter adds", "pest"},
 		{"pest --parallel", "pest"},
@@ -369,6 +378,7 @@ func TestVF1g_EachRowConstantNamesItsRow(t *testing.T) {
 		{testRowYarnTest, "yarn test"}, {testRowPnpmTest, "pnpm test"}, {testRowDotnetTest, "dotnet test"},
 		{testRowPython3Unittest, "python3 -m unittest"},
 		{testRowPest, "pest"}, {testRowArtisanTest, "php artisan test"}, {testRowSwiftTest, "swift test"},
+		{testRowBunTest, "bun test"},
 	} {
 		if c.row < 0 || c.row >= len(names) || names[c.row] != c.words {
 			t.Errorf("the constant for %q is %d, which is no row holding those words", c.words, c.row)

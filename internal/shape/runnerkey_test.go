@@ -54,6 +54,13 @@ func TestGB1e_RunnerKeyIsTheRowForWorkAndTheWordsForALauncher(t *testing.T) {
 		{"pytest", "python3 -m unittest", false},
 		{"make lint", "make build", false},
 		{"npm run lint", "npm run build", false},
+		{"npm run lint", "npm run lint -- src", true},
+		{"yarn test", "yarn run test --run", true},
+		{"pnpm test", "pnpm run test", true},
+		{"bun test", "bun test --dots a.test.ts", true},
+		{"bun test", "bun run test", false},
+		{"bun run build", "bun run docs", false},
+		{"tsc --noEmit", "tsc -p . --noEmit", true},
 		{"mvn compile", "mvn site", false},
 		// A Maven phase from test on, and a Gradle test, check or build
 		// task, is the test row read word by word (buildToolRuns,

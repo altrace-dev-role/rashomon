@@ -649,7 +649,7 @@ func cmdPause(stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "pause stops the recording of your sessions until you resume it", "pause", "written")
 	}
-	root, err := store.DefaultRoot()
+	root, err := personsRoot("pause stops the recording of your sessions until you resume it", "pause", "written")
 	if err != nil {
 		return err
 	}

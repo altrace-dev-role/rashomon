@@ -144,12 +144,6 @@ type answers struct {
 	workTree string
 }
 
-// workTreeQuestion is watch's third question: whether the store root may
-// sit inside a git work tree. The zero value asks nothing.
-type workTreeQuestion struct {
-	root, top string
-}
-
 func (p *watchPlan) workTreeQuestion() workTreeQuestion {
 	return workTreeQuestion{root: p.root, top: p.workTree}
 }
@@ -171,6 +165,9 @@ func askConsent(verb string, screen []byte, yes, show bool, wt workTreeQuestion,
 			return nil, err
 		}
 		return nil, selfguard.Refusal(signal, "the screen above is yours to agree to", verb, "written"+refusalLeaves(verb))
+	}
+	if err := refuseRecentScreen(verb, screen, stdout); err != nil {
+		return nil, err
 	}
 	viaYes, viaTTY := consent.ViaWatchYes, consent.ViaWatchTTY
 	if verb == "consent" {

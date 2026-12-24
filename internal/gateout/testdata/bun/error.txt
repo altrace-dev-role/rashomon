@@ -1,0 +1,18 @@
+bun test v1.3.5 (1e86cebd)
+
+b.test.ts:
+
+# Unhandled error between tests
+-------------------------------
+error: Cannot find module './nosuch' from '~/b.test.ts'
+-------------------------------
+
+
+a.test.ts:
+(pass) adds [0.10ms]
+
+ 1 pass
+ 0 fail
+ 1 error
+ 1 expect() calls
+Ran 1 test across 2 files. [16.00ms]

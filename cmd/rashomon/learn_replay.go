@@ -53,6 +53,9 @@ func cmdLearnReplay(args []string, stdout io.Writer) error {
 		if s := selfguard.AgentSignal(os.Getenv); s != "" {
 			return selfguard.Refusal(s, "the label file holds text drawn from your sessions", "learn replay --label", "written")
 		}
+		if err := refuseRecent("the label file holds text drawn from your sessions", "learn replay --label", "written"); err != nil {
+			return err
+		}
 		if _, err := os.Lstat(o.label); err == nil {
 			return fmt.Errorf("%s exists already; name a file that does not, and nothing was written", o.label)
 		}

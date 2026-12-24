@@ -81,11 +81,16 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // failing summary unless its line only shows text (ShowsText), and moves
 // gateout's table pin (jest's failSig) and the flag-table pin (ctest's
 // --print-labels). Thirty-two names pest, php artisan test and swift test, and
-// moves the runner-list pin, the flag-table pin and gateout's. The name keeps
-// fourteen: the C8 mutant row selects the test by it.
+// moves the runner-list pin, the flag-table pin and gateout's. Thirty-three
+// names node --test, and moves the runner-list pin and gateout's. Thirty-four
+// names the run forms of pnpm's, yarn's and bun's test scripts, the lint and
+// typecheck scripts, bun's builds and tsc with words before its --noEmit, and
+// reads bun test by its own row: it moves the runner-list pin, the flag-table
+// pin, the show-text pin and gateout's. The name keeps fourteen: the C8 mutant
+// row selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 33 {
-		t.Errorf("RulesVersion = %d, want 33 (node --test is a test run; jest, vitest and cargo are read by their failed files and counts)", RulesVersion)
+	if RulesVersion != 34 {
+		t.Errorf("RulesVersion = %d, want 34 (the run forms of the test, lint and typecheck scripts; bun test by its own row; more lines that only show text)", RulesVersion)
 	}
 	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
 		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",

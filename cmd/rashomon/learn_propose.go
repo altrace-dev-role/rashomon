@@ -23,6 +23,9 @@ func cmdLearnPropose(args []string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "a request holds text drawn from your sessions", "learn propose", "written")
 	}
+	if err := refuseRecent("a request holds text drawn from your sessions", "learn propose", "written"); err != nil {
+		return err
+	}
 	if len(args) > 1 {
 		return errors.New("learn propose takes at most one lesson id")
 	}
@@ -67,6 +70,9 @@ func cmdLearnPropose(args []string, stdout io.Writer) error {
 func cmdLearnIngest(args []string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "an answer becomes the text of a lesson", "learn ingest", "changed")
+	}
+	if err := refuseRecent("an answer becomes the text of a lesson", "learn ingest", "changed"); err != nil {
+		return err
 	}
 	if len(args) != 0 {
 		return errors.New("learn ingest takes no argument")

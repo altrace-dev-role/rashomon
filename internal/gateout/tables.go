@@ -345,8 +345,15 @@ func tables() []table {
 				ran:  compile(swiftRunTested), sig: compile(swiftSuite, swiftExecuted, swiftRun)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
-			{program: "yarn", delegate: true, fail: compile(`^error Command failed`)},
-			{program: "pnpm", delegate: true, fail: compile(`^ERR_PNPM`)},
+			// bun is two rows. bun test runs bun's own runner, whose summary counts
+			// what passed and failed on lines of their own and ends with the line
+			// that signs it, "Ran 2 tests across 1 file. [15.00ms]"; its "1 error" is
+			// a file that did not load. A test skipped or still to be written is
+			// outside pass. bun run is a delegate, as npm run is: it runs a script of
+			// the package, which may be another runner's, and says how it failed. The
+			// lines are from memory, not recorded (testdata/bun, bun_test.go).
+			{program: "bun", pass: compile(`^\s*[1-9]\d* pass$`), fail: compile(`^\s*[1-9]\d* fail$`, `^\s*[1-9]\d* errors?$`), empty: compile(`^\s*0 pass$`), sig: compile(`^Ran \d+ tests? across \d+ files?\. \[\d+(\.\d+)?m?s\]$`)}, {program: "yarn", delegate: true, fail: compile(`^error Command failed`)},
+			{program: "pnpm", delegate: true, fail: compile(`^ERR_PNPM`)}, {program: "bun run", delegate: true, fail: compile(`^error: script "[^"]*" exited with code \d+`)},
 			// tox and nox run each env or session's commands, a test
 			// runner's among them: delegates with no marker of their own,
 			// so only a runner's lines decide (item 11b).
@@ -402,9 +409,19 @@ func matches(patterns []*regexp.Regexp, line []byte) bool {
 // the command), so the word returned is a table's and not the line's: the
 // row's own word where the runner's word is its alias ("mvn" for "mvnw
 // test"), so the record, a declared gate and the table name the runner by one
-// word. A runner no table names, `bun test`, returns program as it was, and
-// Classify answers unattributable for it as before.
+// word. A runner's first two words come before any one of them, since `bun run`
+// is a row and so is bun. A runner no table names, `dotnet test`, returns
+// program as it was, and Classify answers unattributable for it as before.
 func ProgramFor(program, runner string) string {
+	if i := strings.IndexByte(runner, ' '); i >= 0 {
+		pair := runner
+		if j := strings.IndexByte(runner[i+1:], ' '); j >= 0 {
+			pair = runner[:i+1+j]
+		}
+		if row := findProgram(pair); row != nil {
+			return row.program
+		}
+	}
 	// The words are walked in place: strings.Fields would allocate a slice for
 	// every run that names a runner.
 	for rest := runner; rest != ""; {
@@ -425,8 +442,8 @@ func ProgramFor(program, runner string) string {
 }
 
 // Delegated reports whether program is a delegate row: a runner that runs
-// other runners (make, npm, yarn, pnpm, tox, nox), whose output holds any
-// step's lines.
+// other runners (make, npm, yarn, pnpm, bun run, tox, nox), whose output holds
+// any step's lines.
 // A pass line in it is one step's, not the run's, so a reader that takes an
 // outcome from the output takes only a failure from a delegated run.
 func Delegated(program string) bool {

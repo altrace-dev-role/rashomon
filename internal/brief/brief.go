@@ -79,7 +79,7 @@ const modHead = 4 << 10
 // manifests is the closed list of build manifests looked for at the root, in
 // the order the build line names them.
 var manifests = []string{"go.mod", "package.json", "pyproject.toml", "setup.py", "Cargo.toml", "pom.xml",
-	"build.gradle", "build.gradle.kts", "Makefile", "CMakeLists.txt", "Gemfile", "mix.exs", "composer.json"}
+	"build.gradle", "build.gradle.kts", "Makefile", "CMakeLists.txt", "Gemfile", "mix.exs", "composer.json", "Package.swift"}
 
 // Fact is one line of the brief: its kind, its text and the file or record
 // the text was read from; Next, when not "", is a line under it, the

@@ -116,10 +116,15 @@ type verdictList struct {
 //
 // make, tox, nox, composer, rake, mix and bazel have none: what they run is a
 // script or a target the project writes, and its own flags are not theirs.
-// bun's test, mvn, mvnw, gradle and gradlew have none in 28: none of their
-// flags was read from their references for it, so in doubt every word of
-// theirs stays. A word npm, yarn or pnpm hands the script that is not on the
-// list (--coverage, --watch=false, --ci, --bail, a filter, a path) stays.
+// mvn, mvnw, gradle and gradlew have none in 28: none of their flags was read
+// from their references for it, so in doubt every word of theirs stays. bun
+// test has none in 28 and four words from 34, which are from memory and not
+// read from its reference: two that change what is printed, --dots and
+// --only-failures, and --bail[=<n>]. Every other word of it stays (--todo,
+// --only, --rerun-each, --coverage, whose threshold fails the run, -t, a path).
+// bun run test has none: its words are the script's. A word npm, yarn or pnpm
+// hands the script that is not on the list (--coverage, --watch=false, --ci,
+// --bail, a filter, a path) stays.
 var verdictFlags = [...]verdictList{
 	{row: testRowPytest, letters: "qvlx",
 		words: []string{"--quiet", "--verbose", "--showlocals", "--exitfirst", "--maxfail=#",
@@ -166,6 +171,8 @@ var verdictFlags = [...]verdictList{
 		words: []string{"--run?", "--silent?", "--verbose?", "--reporter=default|verbose|dot|tap"}},
 	{row: testRowPnpmTest,
 		words: []string{"--run?", "--silent?", "--verbose?", "--reporter=default|verbose|dot|tap"}},
+	{row: testRowBunTest,
+		words: []string{"--dots", "--only-failures", "--bail?", "--bail=#"}},
 }
 
 // verdictListOf is the entry of verdictFlags for the rows that work as work:
