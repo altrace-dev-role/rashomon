@@ -3,6 +3,8 @@ package diagnose
 import (
 	"slices"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
 // Finding is a cluster in the shape an external review tool reads, so that a
@@ -20,6 +22,39 @@ type Finding struct {
 	Message string   `json:"message"`
 	Paths   []string `json:"paths"`
 	Check   Check    `json:"check"`
+
+	// Bucket, Gate, Rule and Preview are the cluster's own, so that a compiler
+	// takes the draft as it was replayed and joins nothing to find it. A reader
+	// of the fields above alone reads the report as before. A gate or rule that
+	// redaction took a word out of is left off, as it is of a pack (gone): it
+	// would match nothing. The cluster still shows it.
+	Bucket  string     `json:"bucket,omitempty"`
+	Gate    *spec.Gate `json:"gate,omitempty"`
+	Rule    *spec.Rule `json:"rule,omitempty"`
+	Preview *Preview   `json:"preview,omitempty"`
+}
+
+// attachDrafts gives each finding its cluster's bucket, draft and preview. It
+// runs on a report already scrubbed, so what it copies is what may leave.
+func attachDrafts(rep *Report) {
+	of := make(map[string]*Cluster, len(rep.Clusters))
+	for i := range rep.Clusters {
+		of[rep.Clusters[i].ID] = &rep.Clusters[i]
+	}
+	for i := range rep.Findings {
+		f := &rep.Findings[i]
+		c := of[f.ID]
+		if c == nil {
+			continue
+		}
+		f.Bucket, f.Preview = c.Bucket, c.Preview
+		if c.Gate != nil && !gone(c.Gate.Argv) {
+			f.Gate = c.Gate
+		}
+		if c.Rule != nil && !gone(matched(c.Rule)) {
+			f.Rule = c.Rule
+		}
+	}
 }
 
 // Check is the check that failed.

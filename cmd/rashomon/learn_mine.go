@@ -1,13 +1,16 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
@@ -15,19 +18,26 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/spend"
 	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
+	"github.com/altrace-dev-role/rashomon/internal/trace/readers"
+	"github.com/altrace-dev-role/rashomon/internal/xray"
 )
 
 // mineOptions is what `learn mine` was asked for.
 type mineOptions struct {
 	days   int
 	budget time.Duration
+	// agent is whose sessions are read: a reader's name (readers.All), or
+	// mineAll.
+	agent string
 }
 
-// cmdLearnMine is `rashomon learn mine [--days N] [--budget DURATION]`
-// (docs/autosteer/LEARNING.md, section 5.1): the mistakes in this project's
-// Claude Code transcripts of the last N days, kept in the project's learning
-// state, and the lessons they make candidates of, added at proposed. Each
+// cmdLearnMine is `rashomon learn mine [--days N] [--budget DURATION]
+// [--agent NAME]` (docs/autosteer/LEARNING.md, section 5.1): the mistakes in
+// this project's transcripts of the last N days, Claude Code's unless --agent
+// names another agent or all of them, kept in the project's learning state,
+// and the lessons they make candidates of, added at proposed. Each
 // transcript is read from where the last run stopped, and only read: no model
 // and no connection. It keeps text drawn from the person's sessions, so an
 // agent session is refused; the lessons it adds reach an agent only once a
@@ -53,49 +63,199 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	files, stale, unread, err := mainTranscripts(time.Now(), o.days)
+	// The learning state is the repository's (baseline.Key, as the ledger's
+	// is), so a run from a subdirectory reads the repository's sessions.
+	found, err := findMined(time.Now(), o, baseline.Key(cwd))
 	if err != nil {
 		return err
 	}
-	// The learning state is the repository's (baseline.Key, as the ledger's
-	// is), so a run from a subdirectory reads the repository's sessions.
-	root := baseline.Key(cwd)
-	var sources []learn.MineSource
-	for _, f := range files {
-		if filepath.Base(filepath.Dir(f.Path)) == claudeProjectDir(root) {
-			sources = append(sources, learn.MineSource{Path: f.Path, Session: f.Session})
-		}
-	}
-	res, err := learn.Mine(l, sources, learn.MineOptions{Budget: o.budget, Read: claudecode.ReadContent})
+	res, err := learn.Mine(l, found.sources(), learn.MineOptions{Budget: o.budget, Read: claudecode.ReadContent})
 	if err != nil {
 		return err
 	}
 	if err := res.Write(stdout); err != nil {
 		return err
 	}
-	if n := len(files) - len(sources); n > 0 {
-		fmt.Fprintf(stdout, "%d transcripts of other projects were not read\n", n)
-	}
-	if stale > 0 {
-		fmt.Fprintf(stdout, "%d transcripts older than that were not read\n", stale)
-	}
-	if unread > 0 {
-		fmt.Fprintf(stdout, "%d files or folders could not be read and are not counted\n", unread)
-	}
+	found.writeLeftOut(stdout)
 	return nil
 }
 
-// mineArgs reads --days N (replay's rule) and --budget DURATION.
+// minedFile is one transcript to mine and when it was last written.
+type minedFile struct {
+	learn.MineSource
+	mtime time.Time
+}
+
+// minedFiles is the transcripts of a run, and what it passed over: those of
+// other projects, those older than the window, the files and folders that
+// could not be read, and why an agent's folder could not be looked in.
+type minedFiles struct {
+	files                 []minedFile
+	others, stale, unread int
+	unlisted              error
+}
+
+// sources is the transcripts oldest first, whichever agent wrote them, so that
+// each is read against the passing outputs of the sessions before it.
+func (m minedFiles) sources() []learn.MineSource {
+	files := slices.Clone(m.files)
+	slices.SortStableFunc(files, func(a, b minedFile) int { return a.mtime.Compare(b.mtime) })
+	out := make([]learn.MineSource, len(files))
+	for i, f := range files {
+		out[i] = f.MineSource
+	}
+	return out
+}
+
+func (m minedFiles) writeLeftOut(w io.Writer) {
+	if m.others > 0 {
+		fmt.Fprintf(w, "%d transcripts of other projects were not read\n", m.others)
+	}
+	if m.stale > 0 {
+		fmt.Fprintf(w, "%d transcripts older than that were not read\n", m.stale)
+	}
+	if m.unread > 0 {
+		fmt.Fprintf(w, "%d files or folders could not be read and are not counted\n", m.unread)
+	}
+	if m.unlisted != nil {
+		fmt.Fprintf(w, "some sessions could not be looked for: %v\n", m.unlisted)
+	}
+}
+
+// findMined lists the transcripts of root's sessions the run is asked for.
+// Claude Code's alone, the default, are looked for in its own config directory
+// (settings.ConfigDir). Every other agent's, and Claude Code's beside them, are
+// the X-Ray's: under the home folder, tied to root by the directory or the
+// files each session records. CLAUDE_CONFIG_DIR says Claude Code's are
+// elsewhere, which the X-Ray does not follow, so where it is set they are
+// looked for there as the default run does.
+func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
+	var m minedFiles
+	own := o.agent == mineClaude || o.agent == mineAll && os.Getenv("CLAUDE_CONFIG_DIR") != ""
+	if own {
+		files, stale, unread, err := mainTranscripts(now, o.days)
+		if err != nil {
+			return m, err
+		}
+		m.stale, m.unread = stale, unread
+		for _, f := range files {
+			if filepath.Base(filepath.Dir(f.Path)) != claudeProjectDir(root) {
+				m.others++
+				continue
+			}
+			m.files = append(m.files, minedFile{learn.MineSource{Path: f.Path, Session: f.Session}, f.mtime})
+		}
+	}
+	if o.agent == mineClaude {
+		return m, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return m, err
+	}
+	files, err := xray.Discover(home, root)
+	m.unlisted = err
+	from := spend.WindowStart(now, o.days)
+	for _, f := range files {
+		if o.agent != mineAll && f.Reader.Agent != o.agent || own && f.Reader.Agent == mineClaude {
+			continue
+		}
+		info, err := os.Stat(f.Path)
+		switch {
+		case err != nil:
+			m.unread++
+		case info.ModTime().Before(from):
+			m.stale++
+		default:
+			m.files = append(m.files, minedFile{sourceOf(f), info.ModTime()})
+		}
+	}
+	return m, nil
+}
+
+// mineHead is how much of a file is read for the session and the directory it
+// names: a Codex file names both on its first line, which holds the agent's
+// instructions too.
+const mineHead = 256 << 10
+
+// sourceOf is f to mine, by its agent's reader. The miner reads a file in
+// parts, from its mark on, and a part need not hold the line that names the
+// session and the directory; Cursor's and Antigravity's files name neither. A
+// step that lacks one is given the file's own, so that an episode has the same
+// id and the same key whichever part it is read from.
+func sourceOf(f xray.File) learn.MineSource {
+	named := sync.OnceValues(func() (session, cwd string) {
+		session, cwd = pathSession(f.Path), f.Root
+		file, err := os.Open(f.Path)
+		if err != nil {
+			return session, cwd
+		}
+		defer file.Close() //nolint:errcheck // read only
+		first := true
+		f.Reader.Read(io.LimitReader(file, mineHead), func(s trace.Step) { //nolint:errcheck // a head that does not read names nothing
+			if first {
+				first, session, cwd = false, cmp.Or(s.Session, session), cmp.Or(s.Cwd, cwd)
+			}
+		})
+		return session, cwd
+	})
+	return learn.MineSource{Path: f.Path, Session: pathSession(f.Path), Read: func(r io.Reader, fn func(trace.Step)) (int, error) {
+		session, cwd := named()
+		return f.Reader.Read(r, func(s trace.Step) {
+			s.Session, s.Cwd = cmp.Or(s.Session, session), cmp.Or(s.Cwd, cwd)
+			fn(s)
+		})
+	}}
+}
+
+// pathSession is the session a transcript's path names: the file's own name,
+// or, for a client that keeps each conversation in a folder of its own and
+// calls every transcript the same, that folder's.
+func pathSession(path string) string {
+	if dir, _, ok := strings.Cut(filepath.ToSlash(path), "/.system_generated/"); ok {
+		return filepath.Base(dir)
+	}
+	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+}
+
+// The agents --agent takes beside those there is a reader for: every one, and
+// the default.
+const (
+	mineAll    = "all"
+	mineClaude = "claude-code"
+)
+
+// mineAgent is v if --agent takes it. The names are the reader table's, so an
+// agent added there is one a run can be asked for.
+func mineAgent(v string) (string, error) {
+	var names []string
+	for _, r := range readers.All() {
+		names = append(names, r.Agent)
+	}
+	if v == mineAll || slices.Contains(names, v) {
+		return v, nil
+	}
+	return "", fmt.Errorf("--agent takes %s or %s, got %q", strings.Join(names, ", "), mineAll, v)
+}
+
+// mineArgs reads --days N (replay's rule), --budget DURATION and --agent NAME.
 func mineArgs(args []string) (mineOptions, error) {
-	o := mineOptions{days: auditDays}
+	o := mineOptions{days: auditDays, agent: mineClaude}
 	for i := 0; i < len(args); i += 2 {
-		if args[i] != "--days" && args[i] != "--budget" {
+		if args[i] != "--days" && args[i] != "--budget" && args[i] != "--agent" {
 			return o, fmt.Errorf("unknown argument %q", args[i])
 		}
 		if i+1 >= len(args) {
 			return o, fmt.Errorf("%s needs a value", args[i])
 		}
 		v := args[i+1]
+		if args[i] == "--agent" {
+			var err error
+			if o.agent, err = mineAgent(v); err != nil {
+				return o, err
+			}
+			continue
+		}
 		if args[i] == "--budget" {
 			d, err := time.ParseDuration(v)
 			if err != nil || d < 0 {

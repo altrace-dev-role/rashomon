@@ -49,6 +49,11 @@ type MineSource struct {
 	// Session is the id the episodes carry when the transcript's own lines
 	// name none.
 	Session string
+	// Read is the reader of the agent whose transcript this is, for a run over
+	// more than one agent's; nil is MineOptions.Read. It is given the file in
+	// parts, from the mark on, so it says of a step what the part itself does
+	// not: a session a file names on its first line alone is Read's to supply.
+	Read func(r io.Reader, fn func(trace.Step)) (skipped int, err error)
 }
 
 // MineOptions is what a run was asked for.
@@ -62,11 +67,13 @@ type MineOptions struct {
 	// Read turns the bytes of whole transcript lines into steps with their
 	// content, calling fn for each and returning how many records were too
 	// long to read: the agent adapter's reader, which the command supplies so
-	// this package imports no adapter. It is required.
+	// this package imports no adapter. It is required unless every source
+	// brings its own.
 	Read func(r io.Reader, fn func(trace.Step)) (skipped int, err error)
 }
 
-// ErrNoReader is Mine's refusal of options with no Read.
+// ErrNoReader is Mine's refusal of a run that has a source with no reader, or
+// no reader at all.
 var ErrNoReader = errors.New("learn: the miner needs a transcript reader")
 
 // MineResult is what a run did.
@@ -162,7 +169,8 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 	if l.readOnly {
 		return m.res, ErrReadOnly
 	}
-	if o.Read == nil {
+	bare := func(s MineSource) bool { return s.Read == nil }
+	if o.Read == nil && (len(sources) == 0 || slices.ContainsFunc(sources, bare)) {
 		return m.res, ErrNoReader
 	}
 	m.l, m.o, m.now = l, o, o.Now
@@ -281,7 +289,10 @@ func (m *miner) source(src MineSource, old mark, had bool) error {
 		m.next = append(m.next, cur)
 		return nil
 	}
-	steps, pre := m.readTail(f, &cur)
+	if src.Read == nil {
+		src.Read = m.o.Read
+	}
+	steps, pre := m.readTail(f, &cur, src.Read)
 	fit, err := m.keep(fileRows(src, steps, pre, m.base))
 	if err != nil {
 		return err
@@ -300,9 +311,9 @@ func (m *miner) source(src MineSource, old mark, had bool) error {
 // reached. The first pre steps are the look-back before the mark: a mistake
 // may begin before it and be fixed after it, and only episodes that reach
 // past the look-back are kept (fileRows).
-func (m *miner) readTail(f *os.File, cur *mark) (steps []trace.Step, pre int) {
+func (m *miner) readTail(f *os.File, cur *mark, read func(io.Reader, func(trace.Step)) (int, error)) (steps []trace.Step, pre int) {
 	if cur.Offset > 0 {
-		steps = lookbackSteps(f, cur.Offset, m.o.Read)
+		steps = lookbackSteps(f, cur.Offset, read)
 	}
 	pre = len(steps)
 	buf := make([]byte, mineChunk)
@@ -323,7 +334,7 @@ func (m *miner) readTail(f *os.File, cur *mark) (steps []trace.Step, pre int) {
 		} else if cur.Offset+int64(got) >= cur.Size {
 			break // a last line still being written
 		}
-		skipped, _ := m.o.Read(bytes.NewReader(chunk), func(s trace.Step) { steps = append(steps, s) })
+		skipped, _ := read(bytes.NewReader(chunk), func(s trace.Step) { steps = append(steps, s) })
 		m.res.Skipped += skipped
 		cur.Offset += int64(len(chunk))
 	}
