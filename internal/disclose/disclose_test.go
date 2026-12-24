@@ -643,7 +643,15 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// adds a check to and --remove takes it out of. Each is the path the
 		// person names, as learn_replay.go's is (nothing under the store, so no
 		// inventory row and nothing for purge).
-		{"../cmd/rashomon", 17},
+		// Moved 2026-12-24 (wave 6, PF-PL14) to 20: demo_page.go's three
+		// os.WriteFile calls (seedDemoProject, nameDemoProject,
+		// writeDemoSessions), all inside demo's os.MkdirTemp scratch root
+		// (proj/ and transcripts/), which sealDemo removes before returning
+		// (nothing under the store, so no inventory row and nothing for purge;
+		// TestDEMO2_TouchesNothingOfTheirs holds it; xray.Run writes --page's
+		// two HTML files at the user-named --page dir through internal/xray's
+		// already-pinned 2 sites).
+		{"../cmd/rashomon", 20},
 		// Pinned 2026-12-22 (wave 2), each with nothing under the store.
 		// xray: command.go's two os.WriteFile, the page at the path the person
 		// names or the default where they run it, and its explorer beside it. wrap: run.go's ReplaceFile of
