@@ -19,10 +19,13 @@ import (
 func mineHome(t *testing.T) {
 	t.Helper()
 	bodiesHere(t)
-	// Keep test paths deterministic and free of random high-entropy segments
-	// (macOS t.TempDir() uses a 29-char random dir; MkdirTemp adds 10 digits)
+	// Keep test paths deterministic and free of random/high-entropy segments
+	// (macOS t.TempDir() uses a 29-char random dir; MkdirTemp/PID adds digits)
 	// that secretshape flags inside marks.json.
-	base := filepath.Join("/tmp", fmt.Sprintf("rashomon-mine-test-%d", os.Getpid()))
+	base := filepath.Join("/tmp", "rmine")
+	if err := os.RemoveAll(base); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +143,7 @@ func brainFailure(cwd string, at time.Time) string {
 func agentsMineHome(t *testing.T) (codexFile string) {
 	t.Helper()
 	mineHome(t)
-	home := filepath.Join("/tmp", fmt.Sprintf("rashomon-mine-test-%d", os.Getpid()), "home")
+	home := filepath.Join("/tmp", "rmine", "home")
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		t.Fatal(err)
 	}
