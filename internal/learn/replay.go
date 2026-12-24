@@ -230,11 +230,15 @@ func Replay(sessions []ReplaySession) ReplayReport {
 			rep.Candidates = append(rep.Candidates, p)
 		}
 	}
-	// Two keys can come to one text once their command words are masked;
-	// the key's own text, held in memory and never printed, then orders
-	// them, so one input gives one order.
-	sort.Slice(rep.Candidates, func(i, j int) bool {
-		a, b := rep.Candidates[i], rep.Candidates[j]
+	sortProposals(rep.Candidates)
+	return rep
+}
+
+// sortProposals orders candidate proposals by episode count descending, then
+// masked text, then raw key text (held in memory and never printed).
+func sortProposals(ps []Proposal) {
+	sort.Slice(ps, func(i, j int) bool {
+		a, b := ps[i], ps[j]
 		if a.Evidence.Episodes != b.Evidence.Episodes {
 			return a.Evidence.Episodes > b.Evidence.Episodes
 		}
@@ -243,7 +247,6 @@ func Replay(sessions []ReplaySession) ReplayReport {
 		}
 		return fmt.Sprint(a.Key) < fmt.Sprint(b.Key)
 	})
-	return rep
 }
 
 // resolutionSig is what an episode's resolution comes to: the command words

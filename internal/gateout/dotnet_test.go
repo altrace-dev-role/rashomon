@@ -37,6 +37,7 @@ func TestPG2_DotnetSummaryPass(t *testing.T) {
 // as a pass, or drop an empty pattern.
 func TestPG2_DotnetAllSkippedIsEmptyRun(t *testing.T) {
 	wantDotnet(t, "every test skipped", dotnetSkipped, "empty_run")
+	wantDotnet(t, "Skipped! heading", "Skipped!  - Failed:     0, Passed:     0, Skipped:     2, Total:     2, Duration: 1 ms - Old.Tests.dll (net8.0)\n", "empty_run")
 	wantDotnet(t, "no test", dotnetNone, "empty_run")
 	wantDotnet(t, "no test available", dotnetNoTest, "empty_run")
 	wantDotnet(t, "a total of none", "Total tests: 0\n", "empty_run")

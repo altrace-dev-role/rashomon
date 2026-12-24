@@ -17,8 +17,8 @@ const (
 	dotnetPass = `^Passed!\s+-\s+Failed:\s+0,\s+Passed:\s+[1-9]\d*,\s+Skipped:\s+\d+,\s+Total:\s+[1-9]\d*,\s+Duration:`
 	dotnetFail = `^Failed!\s+-\s+Failed:\s+[1-9]\d*,\s+Passed:\s+\d+,\s+Skipped:\s+\d+,\s+Total:\s+\d+,\s+Duration:`
 	dotnetRunF = `^Test Run (?:Failed|Aborted)\.$`
-	dotnetZero = `^Passed!\s+-\s+Failed:\s+0,\s+Passed:\s+0,\s+Skipped:\s+\d+,\s+Total:\s+\d+,\s+Duration:`
+	dotnetZero = `^(?:Passed|Skipped)!\s+-\s+Failed:\s+0,\s+Passed:\s+0,\s+Skipped:\s+\d+,\s+Total:\s+\d+,\s+Duration:`
 	dotnetNoAv = `^No test is available in `
 	dotnetTot0 = `^Total tests:\s+0$`
-	dotnetSig  = `^(?:Passed|Failed)!\s+-\s+Failed:\s+\d+,\s+Passed:\s+\d+,\s+Skipped:\s+\d+,\s+Total:\s+\d+,\s+Duration: .+$`
+	dotnetSig  = `^(?:Passed|Failed|Skipped)!\s+-\s+Failed:\s+\d+,\s+Passed:\s+\d+,\s+Skipped:\s+\d+,\s+Total:\s+\d+,\s+Duration: .+$`
 )
