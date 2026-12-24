@@ -396,15 +396,17 @@ func TestNoEcosystemWords(t *testing.T) {
 	}
 }
 
-// replayImporters are the only packages whose non-test code imports this one,
-// none of which a hook reaches: the replay benchmark's pure core and its
-// command (learning PR 3), and what reads a finished session for a page a
-// person asked for, `rashomon xray` and the join under `rashomon report` and
-// `rashomon wrap`.
-var replayImporters = []string{"internal/learn", "cmd/rashomon", "internal/gad/join", "internal/xray"}
+// replayImporters are the only packages whose non-test code imports this one:
+// the replay benchmark's pure core and its command (learning PR 3), and what
+// reads a finished session for a page a person asked for, `rashomon xray` and
+// the join under `rashomon report` and `rashomon wrap`. internal/seed takes
+// the pushback lexicon alone (DefaultPushback, StartsNo). The brief links seed
+// into a hook, but calls neither there, and this package builds nothing at
+// start-up, so the link costs a hook process nothing.
+var replayImporters = []string{"internal/learn", "cmd/rashomon", "internal/gad/join", "internal/xray", "internal/seed"}
 
 // TestNothingImportsEpisode: no package's non-test code imports this one but
-// replayImporters, so it reaches no hook.
+// replayImporters, so no hook comes to run a detector unseen.
 func TestNothingImportsEpisode(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {

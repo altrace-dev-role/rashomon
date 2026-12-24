@@ -67,7 +67,7 @@ func LoadSession(file File) (Session, error) {
 			return s, err
 		}
 	}
-	s.Episodes, s.External = episode.Split(s.Steps, episode.Options{Root: s.Root})
+	s.Episodes, s.External = episode.Split(s.Steps, episode.Options{Root: s.Root, Pushback: episode.DefaultPushback})
 	if len(s.Cuts) == 0 {
 		return s, nil // rules matter here only where a compaction could lose one
 	}

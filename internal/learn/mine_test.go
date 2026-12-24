@@ -166,6 +166,31 @@ func TestMine_ProposesACandidateOnceAndOnlyProposes(t *testing.T) {
 	}
 }
 
+// TestMine_APushbackIsKept: with no lexicon given the miner reads the default
+// one, so a line that turns the agent back is an episode; one given is used in
+// its place.
+func TestMine_APushbackIsKept(t *testing.T) {
+	const pushed = `{"type":"assistant","sessionId":"s0","cwd":"/w","message":{"content":[{"type":"tool_use","id":"c1","name":"Bash","input":{"command":"tool run widgets"}}]}}` + "\n" +
+		`{"type":"user","sessionId":"s0","cwd":"/w","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"all widgets ran"}]}}` + "\n" +
+		`{"type":"user","sessionId":"s0","cwd":"/w","origin":{"kind":"human"},"message":{"content":"no, only the first widget"}}` + "\n"
+	src := mineDir(t, 1)
+	if err := os.WriteFile(src[0].Path, []byte(pushed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if res := mineRun(t, root, src, MineOptions{}); res.Episodes != 1 {
+		t.Fatalf("with the default lexicon: %+v", res)
+	}
+	rows, err := readEpisodeRows(filepath.Join(root, DirLearn, project, FileEpisodes))
+	if err != nil || len(rows) != 1 || rows[0].Key.Detail != "pushback" {
+		t.Errorf("rows %+v, %v", rows, err)
+	}
+	never := func(string) bool { return false }
+	if res := mineRun(t, t.TempDir(), src, MineOptions{Pushback: never}); res.Episodes != 0 {
+		t.Errorf("with a lexicon that holds nothing: %+v", res)
+	}
+}
+
 func TestMine_AppendedRecordsAreReadFromTheMark(t *testing.T) {
 	root, src := t.TempDir(), mineDir(t, 2)
 	mineRun(t, root, src, MineOptions{})

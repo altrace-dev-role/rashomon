@@ -28,7 +28,7 @@ m("SEED-1 a line counts with no action since the last", S,
   "\tif !f.sub && !s.Sidechain && f.turn.acted &&", "\tif !f.sub && !s.Sidechain &&", "TestSEED1a_")
 m("SEED-1 a no answering its question counts", S,
   "\t\tcase pushback(text) && !(f.turn.question && startsNo(text)):\n", "\t\tcase pushback(text):\n", "TestSEED1a_")
-m("SEED-1 no problem counts as a pushback", C,
+m("SEED-1 no problem counts as a pushback", "internal/episode/pushback.go",
   "\t\tcase \"problem\", \"worries\", \"rush\", \"thanks\", \"need\":\n", "\t\tcase \"\":\n", "TestSEED1a_")
 
 m("SEED-1 a line too long to read goes uncounted", S,
