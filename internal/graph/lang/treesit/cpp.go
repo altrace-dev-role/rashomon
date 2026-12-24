@@ -226,7 +226,7 @@ func (r *reader) declaredCpp(x extent, i, end int, scope, class string) int {
 	for i < end {
 		switch {
 		case r.is(i, "operator"):
-			return r.operatorCpp(x, i, end, scope)
+			return r.operatorCpp(x, start, i, end, scope)
 		case r.in(i, "decltype", "alignas", "__attribute__", "__declspec", "noexcept", "explicit") && r.is(i+1, "("):
 			i = r.past(i + 1)
 			continue
@@ -235,7 +235,9 @@ func (r *reader) declaredCpp(x extent, i, end int, scope, class string) int {
 		case r.isWord(i):
 			name = i
 			constant = constant || r.in(i, "const", "constexpr", "constinit")
-		case r.is(i, "(") && name >= 0 && name == i-1 && !r.in(i+1, "*", "&"):
+		// The name stands before the parenthesis, or before the arguments a
+		// specialization names its template by: parse<int>(.
+		case r.is(i, "(") && name >= 0 && (name == i-1 || r.angle(name+1) == i) && !r.in(i+1, "*", "&"):
 			return r.functionCpp(x, start, name, i, end, scope, class)
 		case r.in(i, "=", ";", "{", ",", "(", ":"):
 			next := r.through(i, end)
@@ -258,8 +260,12 @@ func (r *reader) declaredCpp(x extent, i, end int, scope, class string) int {
 }
 
 // operatorCpp reads the operator whose keyword is at i: its name is the
-// keyword and the marks after it, or the type it converts to.
-func (r *reader) operatorCpp(x extent, i, end int, scope string) int {
+// keyword and the marks after it, or the type it converts to, by that type's
+// last name: what qualifies the type is no part of the operator's name, and a
+// colon may stand in no id. The class the keyword is qualified by (A of
+// A::operator==) is its scope, as a function's is, so that two classes'
+// operators are two; start is where the declaration's own tokens start.
+func (r *reader) operatorCpp(x extent, start, i, end int, scope string) int {
 	var name qualified
 	name.add("operator")
 	k := i + 1
@@ -268,30 +274,32 @@ func (r *reader) operatorCpp(x extent, i, end int, scope string) int {
 		k = r.past(k)
 	}
 	for ; k < end && !r.is(k, "("); k++ {
+		if r.is(k, "::") || r.isWord(k) && r.is(k+1, "::") {
+			continue
+		}
 		name.add(r.text(k))
 	}
 	if k >= end {
 		return end
 	}
-	if name.over {
+	q, _ := r.qualifiersCpp(i, start)
+	if name.over || q.over {
 		r.tooLong(i)
 		return r.macroCpp(k, end)
+	}
+	if q.parts > 0 {
+		scope += q.String() + "."
 	}
 	x.name = i
 	return r.bodyCpp(x, k, end, scope, name.String(), "method")
 }
 
-// functionCpp reads the function named at name whose parameters open at
-// open: a method where its class is around it or before its name.
-func (r *reader) functionCpp(x extent, start, name, open, end int, scope, class string) int {
-	text, first, kind := r.text(name), name, "func"
-	if class != "" {
-		kind = "method"
-	}
-	if r.is(name-1, "~") {
-		text, first = "~"+text, name-1
-	}
-	var before []string // the names its own is qualified by, the nearest first
+// qualifiersCpp is the names the token at first is qualified by, the
+// outermost first, the arguments of a template's name passed, and the token
+// of the outermost, first where there is none; start is where the
+// declaration's own tokens start.
+func (r *reader) qualifiersCpp(first, start int) (qualified, int) {
+	var before []string // the nearest first
 	for r.is(first-1, "::") {
 		k := first - 2
 		for d := 0; r.is(k, ">") || d > 0; k-- { // the arguments of a template's name
@@ -311,7 +319,7 @@ func (r *reader) functionCpp(x extent, start, name, open, end int, scope, class 
 		if !r.isWord(k) {
 			break
 		}
-		first, kind = k, "method"
+		first = k
 		if len(before) <= maxSegments { // one more than may be: the name is then over
 			before = append(before, r.text(k))
 		}
@@ -319,6 +327,23 @@ func (r *reader) functionCpp(x extent, start, name, open, end int, scope, class 
 	var q qualified
 	for _, part := range slices.Backward(before) {
 		q.seg(".", part)
+	}
+	return q, first
+}
+
+// functionCpp reads the function named at name whose parameters open at
+// open: a method where its class is around it or before its name.
+func (r *reader) functionCpp(x extent, start, name, open, end int, scope, class string) int {
+	text, first, kind := r.text(name), name, "func"
+	if class != "" {
+		kind = "method"
+	}
+	if r.is(name-1, "~") {
+		text, first = "~"+text, name-1
+	}
+	q, outer := r.qualifiersCpp(first, start) // the names its own is qualified by
+	if outer < first {
+		first, kind = outer, "method"
 	}
 	if q.over {
 		r.tooLong(name)

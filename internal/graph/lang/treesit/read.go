@@ -107,6 +107,7 @@ type reader struct {
 	counted bool
 	nesting
 
+	angles  map[int]int  // the token after each angle bracket a walk paired, the bracket's own for one left open (angle)
 	named   map[int]bool // the tokens that name declarations, nil where no call is read
 	within  string       // the module written in this file whose items are being read
 	spelled int          // the bytes of the paths of the imports kept (imports)
@@ -233,29 +234,41 @@ func (r *reader) past(i int) int {
 // angle is the token after the bracket that closes the angle bracket at i,
 // and i where none opens there or none closes it before the statement or
 // the bracket around it ends: the token then compares.
+//
+// The walk from i pairs every angle bracket it passes, and each one's answer
+// is kept (angles): a bracket the walk left open ends where the walk did, so
+// its own walk would find the same. Without that, a list of names each with
+// an angle bracket that never closes was walked to its end once for each.
 func (r *reader) angle(i int) int {
 	if !r.is(i, "<") {
 		return i
 	}
-	depth := 0
-	for j := i; j < len(r.t); j = r.past(j) {
+	if j, ok := r.angles[i]; ok {
+		return j
+	}
+	if r.angles == nil {
+		r.angles = map[int]int{}
+	}
+	var open []int
+	for j, done := i, false; j < len(r.t) && !done; j = r.past(j) {
 		switch r.text(j) {
 		case "<":
-			depth++
+			open = append(open, j)
 		case ">":
-			depth--
-			if depth == 0 {
-				return j + 1
-			}
+			n := len(open) - 1
+			r.angles[open[n]] = j + 1
+			open = open[:n]
+			done = n == 0 // the one at i is closed
 		case ";", ")", "]", "}":
-			return i
+			done = true
 		case "&&", "||":
-			if !r.sp.directives {
-				return i
-			}
+			done = !r.sp.directives
 		}
 	}
-	return i
+	for _, k := range open {
+		r.angles[k] = k
+	}
+	return r.angles[i]
 }
 
 // after is the token after the longest run from i of names in texts.

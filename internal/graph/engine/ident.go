@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"path"
 	"strconv"
 	"strings"
 
@@ -147,6 +148,30 @@ func (c corpus) resolveIdent(w string, at wordAt, toks []string, weights map[str
 	}
 	nw.Why = strconv.Itoa(len(units)) + " units declare it"
 	return nw, true
+}
+
+// declarers is how many distinct units declare a symbol named name.
+func (c corpus) declarers(name string) int {
+	units := map[string]bool{}
+	for _, id := range c.syms[name] {
+		units[c.units[c.index[id]]] = true
+	}
+	return len(units)
+}
+
+// basesWithExt is the files of base name base whose extension is ext; a
+// word with no extension keeps every file of that base name.
+func (c corpus) basesWithExt(base, ext string) []graph.ID {
+	if ext == "" {
+		return c.bases[base]
+	}
+	var out []graph.ID
+	for _, id := range c.bases[base] {
+		if path.Ext(string(id)) == ext {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // ofKind is the tied symbols of the kind a kind word names: the callable

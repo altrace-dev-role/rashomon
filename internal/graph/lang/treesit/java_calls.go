@@ -314,8 +314,13 @@ func (x *symIndex) typesJava(m *module, scope, name string) []typeAt {
 
 // typeNamed is the type whose whole name is spec, as m sees it. Where the
 // package ends and the types start the name does not say: the longest
-// package that holds the next name is taken.
+// package that holds the next name is taken. A name past maxSpecBytes or of
+// more than maxSegments parts is no type's: each part is one more package as
+// long as the name, looked up for every use of it.
 func (x *symIndex) typeNamed(m *module, spec string) (typeAt, bool) {
+	if len(spec) > maxSpecBytes || strings.Count(spec, ".") >= maxSegments {
+		return typeAt{}, false
+	}
 	for n := strings.LastIndexByte(spec, '.'); n > 0; n = strings.LastIndexByte(spec[:n], '.') {
 		top, _, _ := strings.Cut(spec[n+1:], ".")
 		if t := x.topOf(m, spec[:n], top); t != nil {

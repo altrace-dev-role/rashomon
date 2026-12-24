@@ -59,15 +59,23 @@ type lexer struct {
 // heredoc is one here-document: the word that closes it.
 type heredoc struct{ word string }
 
+// bom is the byte order mark an editor may write before a file's first byte.
+// Its bytes are past ASCII, as a name's may be, and so are passed before any
+// token is read: a first word they led would be no keyword.
+const bom = "\xef\xbb\xbf"
+
 // lex is the tokens of src and what its preprocessor includes. jsx is
 // whether the file may hold elements of markup. Its error is a ParseError
 // where strings and markup hold code in one another past maxNestDepth.
 func lex(sp *spec, src string, jsx bool) ([]token, []Import, error) {
 	l := &lexer{sp: sp, src: src, line: 1, first: true, jsx: jsx}
-	if sp.markup {
+	if strings.HasPrefix(src, bom) {
+		l.i, l.bol = len(bom), len(bom) // no part of the first token, which starts its line after it
+	}
+	if rest := src[l.i:]; sp.markup {
 		l.markup()
-	} else if strings.HasPrefix(src, "#!") && !strings.HasPrefix(src, "#![") {
-		l.to(lineEnd(src, 0))
+	} else if strings.HasPrefix(rest, "#!") && !strings.HasPrefix(rest, "#![") {
+		l.to(lineEnd(src, l.i))
 	}
 	for l.i < len(l.src) && l.deep == 0 {
 		l.step()

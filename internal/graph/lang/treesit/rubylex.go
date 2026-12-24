@@ -139,13 +139,20 @@ func (l *lexer) symbol(rest string) bool {
 
 // regexRuby reads the regular expression at this place, over lines only
 // where over: a slash after a name may still divide. A slash in a field of
-// it does not end it, and one in brackets does.
+// it does not end it, and one in brackets does. A field that runs to the
+// file's end is text, and so is every one after it, as a string's is
+// (stringAt): read as code again at each slash, the rest of a file of lines
+// that open one and close none would be read once more for every line of it.
 func (l *lexer) regexRuby(over bool) bool {
 	field := l.sp.field
 	if l.plain {
 		field = ""
 	}
 	e := l.closing(l.i+1, "/", over, field)
+	if field != "" && e == len(l.src) && l.deep == 0 && strings.Contains(l.src[l.i+1:], field) {
+		l.plain = true
+		e = l.closing(l.i+1, "/", over, "")
+	}
 	if e >= len(l.src) || l.src[e] != '/' {
 		return false
 	}

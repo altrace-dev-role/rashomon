@@ -80,6 +80,14 @@ func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, 
 			return ids, true
 		}
 	}
+	if !strings.Contains(c.name, ".") {
+		// A bare name a scope around the call binds, a parameter or a local,
+		// is that scope's: it hides the module's def and import of the name,
+		// and what it holds no scan reads, so the call follows nowhere.
+		if _, bound := x.holder(c.caller, c.lexScope, c.name); bound {
+			return nil, false
+		}
+	}
 	if id, ok := r.callee(from, c.name, local, imports); ok {
 		return []graph.ID{id}, false
 	}

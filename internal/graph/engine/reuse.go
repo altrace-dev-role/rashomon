@@ -276,14 +276,16 @@ func reuseHits(f Fields, spent, uses, adds, named map[string]bool, weights map[s
 	}
 	count(f.Name, WeightName)
 	count(f.Summary, WeightSummary)
+	// uniq compacts in place: a copy, so the corpus's own slice is not rewritten.
+	names := uniq(slices.Clone(f.Name))
 	held := 0
-	for _, t := range uniq(f.Name) {
+	for _, t := range names {
 		if _, asked := weights[t]; asked {
 			held++
 		}
 	}
 	if held > 0 {
-		h.precision = float64(held) / float64(len(uniq(f.Name)))
+		h.precision = float64(held) / float64(len(names))
 	}
 	return h
 }

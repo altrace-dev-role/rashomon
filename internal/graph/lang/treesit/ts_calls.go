@@ -496,9 +496,19 @@ func (x *symIndex) exportTS(m *module, b binding) (sym, bool) {
 
 // moduleTS is the path of the module spec names from a file at at: by the
 // rules of an import (targets), or, for a package of the repository, its
-// index or the file under it, in its directory or its src.
+// index or the file under it, in its directory or its src. A path past
+// maxSpecBytes names none, as an import of it ends nowhere (imported), and a
+// package's name is looked for in its first maxSegments parts (named): each
+// part is one more prefix as long as the path, tried for every call.
 func (x *symIndex) moduleTS(at place, spec string) (string, bool) {
-	for name := spec; name != "." && name != "/" && name != ""; name = path.Dir(name) {
+	if len(spec) > maxSpecBytes {
+		return "", false
+	}
+	head := spec
+	if strings.Count(spec, "/") >= maxSegments {
+		head = strings.Join(segments(spec, "/"), "/")
+	}
+	for name := head; name != "." && name != "/" && name != ""; name = path.Dir(name) {
 		if u, ok := x.r.Names[name]; ok {
 			sub := strings.TrimPrefix(spec[len(name):], "/")
 			return x.r.first(x.sp, []string{path.Join(u, sub), path.Join(u, "src", sub)})

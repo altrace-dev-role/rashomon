@@ -52,7 +52,9 @@ type meeting struct {
 // an event under a declared scope moves to the node of that scope; a table
 // keeps its local id. The other ends are read from each repository's own
 // index, as it was last written, and are never certain. A listed repository
-// whose index does not read is returned by its path from root, with why.
+// whose index does not read, or whose path leads through a link to a
+// directory the workspace does not hold (held), is returned by its path from
+// root, with why.
 // The scope of every end is read from the end, not from the node it was
 // at, so joining a joined store changes nothing.
 func joinWorkspace(s *graph.Store, root, rid string, rev graph.Rev) ([]graph.LeftDir, error) {
@@ -76,7 +78,11 @@ func joinWorkspace(s *graph.Store, root, rid string, rev graph.Rev) ([]graph.Lef
 			continue
 		}
 		at := filepath.Join(dir, filepath.FromSlash(r.Path))
-		if why := j.sibling(r.RID, at); why != "" {
+		why := "its path leads out of the workspace's directory through a link"
+		if held(dir, r.Path) {
+			why = j.sibling(r.RID, at)
+		}
+		if why != "" {
 			rel, err := filepath.Rel(root, at)
 			if err != nil {
 				return nil, err

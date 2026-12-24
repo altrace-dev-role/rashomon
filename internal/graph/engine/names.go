@@ -205,8 +205,14 @@ func (c corpus) nameOf(g Reader, w string, at wordAt, toks []string, weights map
 			}
 		}
 	}
-	if tagWords.get()[at.next] || tagWords.get()[at.prev] {
-		return c.resolveTag(w), true
+	// "unit" tags the word before it ("the hook unit"), never the one after:
+	// "unit tests" names no unit called tests. A word of the engine's own
+	// lists is a tag only when a unit bears it ("the install package"): "the"
+	// before "package" is no name, and discloses nothing.
+	if tagWords.get()[at.next] || at.prev != "unit" && tagWords.get()[at.prev] {
+		if nw := c.resolveTag(w); nw.Unit != "" || !englishWord(low(w)) {
+			return nw, true
+		}
 	}
 	if identForm(w, at) {
 		if nw, ok := c.resolveIdent(w, at, toks, weights); ok {
@@ -292,6 +298,12 @@ func (c corpus) resolveOwner(w string) (NamedWord, bool) {
 	nw := NamedWord{Word: w, Kind: NamedIdent}
 	switch {
 	case len(c.syms[base]) > 0:
+		// Several units that declare the name are no one owner: the first in
+		// id order is not the one meant, so none is claimed (as resolveIdent).
+		if n := c.declarers(base); n > 1 {
+			nw.Why = strconv.Itoa(n) + " units declare it"
+			break
+		}
 		nw.Node = c.syms[base][0]
 		nw.Unit = c.units[c.index[nw.Node]]
 	case len(c.bases[base]) == 1:
@@ -375,15 +387,19 @@ func (c corpus) resolvePath(word string) NamedWord {
 		nw.Why = word + " is not in the index"
 		return nw
 	}
-	base := strings.TrimSuffix(strings.TrimSuffix(w, path.Ext(w)), "_test")
-	if ids := c.bases[base]; len(ids) == 1 {
+	// A bare file name is its stem and its extension both: config.yaml is
+	// not config.go, and an extension the index holds no file of names no
+	// unit by its stem either (the place is one the index lacks).
+	ext := path.Ext(w)
+	base := strings.TrimSuffix(strings.TrimSuffix(w, ext), "_test")
+	if ids := c.basesWithExt(base, ext); len(ids) == 1 {
 		nw.Node, nw.Unit = ids[0], c.units[c.index[ids[0]]]
 		if nw.Unit == "" {
 			nw.Why = word + " is in no unit"
 		}
 		return nw
 	}
-	if unit, ok := c.unitBySegment(base); ok {
+	if unit, ok := c.unitBySegment(base); ok && (ext == "" || c.exts[ext]) {
 		if nw.Why = c.ambiguousAt(unit); nw.Why == "" {
 			nw.Unit, nw.Why = unit, word+" is not in the index; its name is the unit's"
 		}

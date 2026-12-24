@@ -208,6 +208,21 @@ func (w *lexWalk) nested(f *fileScan, lines []string, i, indent int, m []int, ca
 	return w.statement(f, lines, colon, caller)
 }
 
+// inline reads the body a def of the module or of a class writes on the line
+// its header ends on, lines[colon] from column body on, as def a(x): return
+// b(x): the statement there is the def caller's, its calls and its bindings
+// with it, and inline is the last line it takes, colon where the line holds
+// no body. The header is cut from the line first, as nested cuts a nested
+// def's, so that no default of it is read as the body's.
+func (w *lexWalk) inline(f *fileScan, lines []string, colon, body int, caller string) (int, error) {
+	rest := lines[colon][body:]
+	if code(rest) == "" {
+		return colon, nil
+	}
+	lines[colon] = strings.Repeat(" ", body) + rest
+	return w.statement(f, lines, colon, caller)
+}
+
 // seal fills each frame's bound, once the file is read, and lets go of what
 // was kept only to read it.
 func (f *fileScan) seal() {

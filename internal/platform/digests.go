@@ -119,6 +119,26 @@ func parseDigests(r io.Reader) (*digests, error) {
 	}
 }
 
+// inTree reports whether rel, a slash path a file of the sync names, is one
+// inside the root: no rooted path, and none with a ".." or an empty part.
+// The sync's files lie in the repository's tree, where a commit can write
+// them, so a path they name is followed nowhere else on their word.
+func inTree(rel string) bool {
+	return fs.ValidPath(rel) && filepath.IsLocal(filepath.FromSlash(rel))
+}
+
+// outside is the first path in path order the digests list that is not one
+// inside the root (inTree), "" where every path is.
+func (d *digests) outside() string {
+	bad := ""
+	for rel := range d.files {
+		if !inTree(rel) && (bad == "" || rel < bad) {
+			bad = rel
+		}
+	}
+	return bad
+}
+
 func isSHA256(s string) bool {
 	if len(s) != 64 {
 		return false
