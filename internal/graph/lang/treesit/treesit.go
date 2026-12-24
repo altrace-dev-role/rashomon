@@ -193,7 +193,7 @@ func (r Resolver) Uses() []lang.Uses {
 	if sp := specOf(r.Of); sp != nil && sp.calls != nil {
 		carried = append(carried, graph.Calls)
 	}
-	return []lang.Uses{{Extractor: provExtractor, Carried: carried}}
+	return []lang.Uses{{Extractor: provExtractor, Lang: r.Of, Carried: carried}}
 }
 
 // contractPreds is the predicates a contract or a table is written under.

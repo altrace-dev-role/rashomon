@@ -358,16 +358,31 @@ func TestMCP_ImpactNamesWhoCallsAndImports(t *testing.T) {
 	}
 }
 
-// TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead: the index reads what a
-// TypeScript file declares and not what it calls, so who calls its function
-// is not known, and the files are named. Break: answer "none in the index",
-// and the agent deletes a function that has a caller.
+// TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead: TypeScript now lists its
+// algorithmic callers with no unread warning; a language whose reader reads
+// declarations and not calls (PHP) still reports called by: not known, never
+// none, and names the unread files.
 func TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead(t *testing.T) {
 	_, dir := agentHome(t)
 	for _, target := range []string{"loadIndex", "src/graph/load.ts"} {
 		got, isErr := mcpText(t, dir, "autosteer_impact", map[string]any{"target": target})
-		if isErr || !strings.Contains(got, "called by: not known\n") || strings.Contains(got, "called by: none") || !strings.Contains(got, "(calls): src/") {
+		if isErr || !strings.Contains(got, "called by 2:") || strings.Contains(got, "not read") {
 			t.Errorf("%s: %v\n%s", target, isErr, got)
+		}
+	}
+	php := resolvedOr(t.TempDir())
+	putFiles(t, php, map[string]string{
+		"composer.json": `{"name": "acme/web"}`,
+		"src/Load.php":  "<?php\nfunction loadIndex() { return 1; }\n",
+		"src/Main.php":  "<?php\nrequire 'Load.php';\nloadIndex();\n",
+	})
+	if err := graphIndex([]string{php}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"loadIndex", "src/Load.php"} {
+		got, isErr := mcpText(t, php, "autosteer_impact", map[string]any{"target": target})
+		if isErr || !strings.Contains(got, "called by: not known\n") || strings.Contains(got, "called by: none") || !strings.Contains(got, "(calls): src/") {
+			t.Errorf("php %s: %v\n%s", target, isErr, got)
 		}
 	}
 }

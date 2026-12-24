@@ -117,6 +117,9 @@ type BareRoot interface {
 // under it is unknown, never a zero (PF-PL11).
 type Uses struct {
 	Extractor string
+	// Lang optionally scopes this entry when one extractor serves several
+	// languages with different carried predicates (empty matches any lang).
+	Lang      string
 	Carried   graph.Carried
 	Edited    graph.Carried
 	Whole     graph.Carried

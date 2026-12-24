@@ -78,9 +78,10 @@ func (f coveredFile) missing(pred graph.Pred) Cause {
 // coverOf is the coverage of g at rev under header h, by what uses states
 // of each file's extractor.
 func coverOf(g *graph.Store, h graph.Header, rev graph.Rev, uses []lang.Uses) coverage {
-	stated := map[string]lang.Uses{}
+	type useKey struct{ extractor, lang string }
+	stated := map[useKey]lang.Uses{}
 	for _, u := range uses {
-		stated[u.Extractor] = u
+		stated[useKey{u.Extractor, u.Lang}] = u
 	}
 	refused := map[string]bool{}
 	for _, r := range h.RefusedFiles {
@@ -92,7 +93,10 @@ func coverOf(g *graph.Store, h graph.Header, rev graph.Rev, uses []lang.Uses) co
 		if !ok {
 			continue
 		}
-		u := stated[n.Prov.Extractor]
+		u, ok := stated[useKey{n.Prov.Extractor, n.Attrs["lang"]}]
+		if !ok {
+			u = stated[useKey{n.Prov.Extractor, ""}]
+		}
 		f := coveredFile{path: p, carried: u.Carried, whole: u.Whole, proves: u.Proves, refused: refused[p]}
 		if n.Rev.Kind == graph.RevKindOverlay {
 			f.carried, f.edited, f.refused = u.Edited, true, false
