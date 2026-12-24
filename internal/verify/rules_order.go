@@ -17,15 +17,18 @@ import (
 // went unread; a write the rule's paths match that a post read and found
 // clean holds; any other such write, or one that may be (a Bash target, a
 // store at record scope v4, an input over the cap), is undecided with reason
-// ReasonContentNotRead. With no such write the rule holds. A rule with no
-// pattern or no paths is undecided, as a missing field is.
-func codeOver(r *spec.Rule, c *classified, rels []projectRel, at int64, seen codeSeen) ruleRead {
+// ReasonContentNotRead. With no such write the rule holds. A write whose call
+// did not land, and one to a file the rule's languages leave out for certain,
+// is none of them (codeWrites). A rule with no pattern or no paths is
+// undecided, as a missing field is.
+func codeOver(r *spec.Rule, c *classified, rels []projectRel, picked map[string]*store.Execution, at int64, seen codeSeen) ruleRead {
 	if r.Pattern == "" || len(r.Paths) == 0 {
 		return ruleRead{undecided: true}
 	}
 	if len(seen.hits) > 0 {
 		return ruleRead{seqs: seen.hits}
 	}
+	c, rels = codeWrites(r, c, rels, picked)
 	w := protectOver(&spec.Rule{Paths: r.Paths, ExcludePaths: r.ExcludePaths}, c, rels, at)
 	w.seqs = seen.unread(w.seqs)
 	if len(w.seqs) == 0 && !w.undecided {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
+	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
@@ -85,6 +86,41 @@ func TestTold_AGateIsNotJoinedByAWordTwoShare(t *testing.T) {
 	one.Gates([]verify.GateState{ran(learnedTest, verify.Green, "go test", 4)}, 9)
 	if got := one.Told([][]byte{gateLine(t, pattern.RegressionLocation, learnedLint, "go", 2)}, nil, nil); len(got.Told) != 0 || !reflect.DeepEqual(got.Unplaced, []string{learnedLint}) {
 		t.Errorf("another gate's key: told %v, unplaced %v", toldRows(got), got.Unplaced)
+	}
+}
+
+// Two gates a spec declares share their program's word whichever of them ran:
+// the one that did is not the one the word names. A gate alone on its program
+// has the word, run or not. Break: claim a program only from a run.
+func TestTold_AWordTwoDeclaredGatesShareIsNeithers(t *testing.T) {
+	declared := func(gates ...spec.Declared) *Graph {
+		g := NewGraph("github.com/x/y", "c1")
+		sp := compiled()
+		sp.Gates = gates
+		g.AddSpec(sp)
+		return g
+	}
+	unit := spec.Declared{ID: "spec:unit", Gate: spec.Gate{ID: "unit", Argv: []string{"go", "test", "./..."}}}
+	vet := spec.Declared{ID: "spec:vet", Gate: spec.Gate{ID: "vet", Argv: []string{"go", "vet", "./..."}}}
+	runs := []verify.GateState{ran("spec:unit", verify.Green, "go test", 4)}
+	word := [][]byte{gateLine(t, pattern.TaskPreflight, "", "go", 2)}
+
+	both := declared(unit, vet)
+	both.Gates(runs, 9)
+	if got := both.Told(word, nil, nil); len(got.Told) != 0 || !reflect.DeepEqual(got.Unplaced, []string{"go"}) {
+		t.Errorf("two declared, one ran: told %v, unplaced %v", toldRows(got), got.Unplaced)
+	}
+	if got := both.Told([][]byte{gateLine(t, pattern.TaskPreflight, "", "go test", 2)}, nil, nil); !reflect.DeepEqual(toldRows(got), []string{"gate:unit"}) {
+		t.Errorf("the command's two words: told %v, unplaced %v", toldRows(got), got.Unplaced)
+	}
+
+	one := declared(unit)
+	if got := one.Told(word, nil, nil); !reflect.DeepEqual(toldRows(got), []string{"gate:unit"}) {
+		t.Errorf("one declared, none ran: told %v, unplaced %v", toldRows(got), got.Unplaced)
+	}
+	one.Gates(runs, 9)
+	if got := one.Told(word, nil, nil); !reflect.DeepEqual(toldRows(got), []string{"gate:unit"}) {
+		t.Errorf("one declared, and it ran: told %v, unplaced %v", toldRows(got), got.Unplaced)
 	}
 }
 

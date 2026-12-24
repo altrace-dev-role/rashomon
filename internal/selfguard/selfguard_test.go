@@ -244,6 +244,43 @@ func TestSG2_ReadsNoMoreThanItMust(t *testing.T) {
 	}
 }
 
+// TestSG2_ACallAppendedDuringTheReadIsSeen: a hook may append a call after the
+// file's size was taken, and that call is the newest. It is read whether the
+// file is within the bound or past it. Break: read no more than recentTailBytes.
+func TestSG2_ACallAppendedDuringTheReadIsSeen(t *testing.T) {
+	now := time.Now()
+	line := declaredLine(t, now)
+	oldest, newest := now.Add(-RecentWindow).UnixMilli(), now.Add(clockSkew).UnixMilli()
+	for name, before := range map[string]string{
+		"a short file":                "{}\n",
+		"a file longer than the tail": strings.Repeat("x", recentTailBytes+1) + "\n",
+	} {
+		path := rawRecords(t, t.TempDir(), before)
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close() //nolint:errcheck // read only
+		tail, err := recentTail(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(line); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !declaredIn(tail, "pause", oldest, newest) {
+			t.Errorf("%s: a call appended after its size was taken was not seen", name)
+		}
+	}
+}
+
 // TestSG2_TheRefusalSaysWhatWasRecorded: a recent declaration's refusal keeps
 // the one form, names no agent and no variable, and says what was recorded.
 // It is not one of the variables AgentSignal looks for.

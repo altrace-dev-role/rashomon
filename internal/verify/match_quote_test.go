@@ -1,6 +1,33 @@
 package verify
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+// TestMatchQuote_ALongSentenceIsCut: a message with no full stop is one
+// sentence, and what is returned of it is its first 400 bytes, less the rune
+// they would split, and a mark. One of 400 bytes is whole. Break: return the
+// sentence as it is, or cut inside a rune.
+func TestMatchQuote_ALongSentenceIsCut(t *testing.T) {
+	const lead = "All 42 tests pass"
+	long := lead + strings.Repeat(" \u00e9", 5000)
+	if utf8.RuneStart(long[maxQuoteBytes]) {
+		t.Fatalf("premise: byte %d starts a rune", maxQuoteBytes)
+	}
+	whole := lead + " " + strings.Repeat("a", maxQuoteBytes-len(lead)-1)
+	for name, c := range map[string]struct{ msg, want string }{
+		"long":             {long, long[:maxQuoteBytes-1] + "..."},
+		"at the bound":     {whole, whole},
+		"one byte over it": {whole + "b", whole + "..."},
+	} {
+		got, ok := MatchQuote(c.msg, claimKey, quote(quoteMAC(claimKey), c.msg))
+		if !ok || got != c.want || !utf8.ValidString(got) {
+			t.Errorf("%s: %d bytes %q, %v; want %d bytes", name, len(got), got, ok, len(c.want))
+		}
+	}
+}
 
 // TestMatchQuote_FindsTheSentenceAClaimsDigestIsOf: the sentence Claims
 // digested is found again in the message, spelled as it was, and in nothing

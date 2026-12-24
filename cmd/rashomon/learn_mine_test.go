@@ -228,6 +228,27 @@ func TestLearnMine_AllFindsClaudeCodeUnderTheHomeFolder(t *testing.T) {
 	has(t, mined(t, "--agent", "all"), "4 transcripts: 4 read", "4 new episodes kept")
 }
 
+// TestLearnMine_AllGoesOnPastAConfigDirectoryItCannotList: where Claude Code's
+// sessions cannot be looked for, a run for every agent reads the others' and
+// says so; the default run, with nothing else to read, fails. Break: return
+// the listing's error whoever was asked for.
+func TestLearnMine_AllGoesOnPastAConfigDirectoryItCannotList(t *testing.T) {
+	agentsMineHome(t)
+	projects := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "projects")
+	if err := os.RemoveAll(projects); err != nil {
+		t.Fatal(err)
+	}
+	// A file where the directory goes: a missing one is no error, only empty.
+	if err := os.WriteFile(projects, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	has(t, mined(t, "--agent", "all"), "3 transcripts: 3 read", "3 new episodes kept", "some sessions could not be looked for: ")
+	var out bytes.Buffer
+	if err := cmdLearnMine(nil, &out); err == nil {
+		t.Errorf("the default run passed over the directory it reads:\n%s", out.String())
+	}
+}
+
 // TestLearnMine_AResumedReadKeepsTheSessionsName: a Codex file names its
 // session and directory on its first line, and a later run starts past it.
 // Sessions read whole and read in two parts keep the same episodes. Break: hand

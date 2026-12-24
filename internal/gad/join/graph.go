@@ -159,6 +159,11 @@ func (g *Graph) AddSpec(sp *spec.Compiled) {
 		// The words a line shows a gate by: its id, or its command's first two.
 		name(g.gates, d.Gate.ID, id)
 		name(g.gates, strings.Join(d.Gate.Argv[:min(2, len(d.Gate.Argv))], " "), id)
+		// Its program is claimed here, before any run: two gates of one program
+		// share the word whichever of them ran (nameGate).
+		if len(d.Gate.Argv) > 0 {
+			name(g.gates, d.Gate.Argv[0], id)
+		}
 	}
 }
 

@@ -640,7 +640,7 @@ func looseRank(strict bool) int {
 // sentence, another message, or no key. A line the session was told and the
 // agent quoted back is read as the agent's own here, which can miss a sentence
 // and never names a wrong one. For a reader that holds the message already;
-// the sentence goes to a screen and into no record.
+// the sentence goes to a screen and into no record, cut to maxQuoteBytes.
 func MatchQuote(final string, key []byte, want QuoteHMAC) (string, bool) {
 	if len(key) == 0 || want == "" {
 		return "", false
@@ -649,10 +649,27 @@ func MatchQuote(final string, key []byte, want QuoteHMAC) (string, bool) {
 	mac := quoteMAC(key)
 	for _, s := range appendSentences(nil, string(stripWindow(sanitize(w), nil))) {
 		if quote(mac, s) == want {
-			return s, true
+			return cutQuote(s), true
 		}
 	}
 	return "", false
+}
+
+// maxQuoteBytes bounds the sentence MatchQuote returns, its cut mark aside: a
+// message with no full stop is one sentence of up to MaxClaimMessageBytes.
+const maxQuoteBytes = 400
+
+// cutQuote is s, or where it is over maxQuoteBytes its start up to the last
+// whole rune within them and "...".
+func cutQuote(s string) string {
+	if len(s) <= maxQuoteBytes {
+		return s
+	}
+	end := maxQuoteBytes
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end] + "..."
 }
 
 // quoteMAC is what quote digests a sentence with under the install key, for

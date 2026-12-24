@@ -213,3 +213,76 @@ func TestEM2_TheStopReadsWhatThePostsFound(t *testing.T) {
 		t.Errorf("a check after the point counted: %+v", seen)
 	}
 }
+
+// TestEM2_AWriteThatDidNotLandIsNotUnread: a file tool's call that failed, was
+// interrupted or never ran changed no file, so it leaves the rule as it was; a
+// Bash line that failed may have written first, and a record with no outcome
+// says nothing of how its call ended, so either leaves the rule undecided.
+// Break: count every declared write, or take no outcome for a failure.
+func TestEM2_AWriteThatDidNotLandIsNotUnread(t *testing.T) {
+	ended := func(outcome string) *store.Run {
+		r := runOf(t, edit(1, "src/a.go"))
+		r.Executions[0].Outcome = outcome
+		return r
+	}
+	never := runOf(t, edit(1, "src/a.go"))
+	neverSeq := never.Executions[0].Seq
+	never.Terminals = []store.Terminal{{Seq: neverSeq, ToolUseID: never.Declarations[0].ToolUseID, Outcome: "denied"}}
+	never.Executions = nil
+	beside := runOf(t, edit(1, "src/a.go"), failedEdit(2, "src/b.go"))
+	beside.SpecEvents = []store.SpecEvent{checkedOf(t, beside, 1)}
+	failedLine := bashWrite(1, "src/a.go")
+	failedLine.outcome = store.ExecFailed
+	for _, c := range []struct {
+		name string
+		run  *store.Run
+		want RuleVerdictValue
+	}{
+		{"landed and unread", runOf(t, edit(1, "src/a.go")), RuleUnknown},
+		{"failed", runOf(t, failedEdit(1, "src/a.go")), NoRecordedViolation},
+		{"failed, beside a clean one", beside, NoRecordedViolation},
+		{"failed, beside an unread one", runOf(t, failedEdit(1, "src/a.go"), edit(2, "src/b.go")), RuleUnknown},
+		{"interrupted", ended(store.ExecInterrupted), NoRecordedViolation},
+		{"never ran", never, NoRecordedViolation},
+		{"no outcome recorded", ended(""), RuleUnknown},
+		{"a Bash line that failed", runOf(t, failedLine), RuleUnknown},
+	} {
+		snap, _ := specLedgerAt(c.run, ruleSpec(spec.Trusted, noTodo()), stopPoint(c.run))
+		if v := oneVerdict(t, snap); v.Verdict != c.want {
+			t.Errorf("%s: verdict %+v, want %s", c.name, v, c.want)
+		}
+	}
+}
+
+// TestEM2_AFileOfAnotherLanguageIsNotUnread: a write to a file the rule's
+// extensions leave out is none of the rule's, so it does not leave the rule
+// undecided. A language given by its name covers no file, so the rule may
+// match nothing, and that is never read as clear. Break: leave languages out
+// of the Stop's reading, or filter on a word that is no extension.
+func TestEM2_AFileOfAnotherLanguageIsNotUnread(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		languages []string
+		call      call
+		want      RuleVerdictValue
+	}{
+		{"another extension", []string{"go"}, edit(1, "src/README.md"), NoRecordedViolation},
+		{"another extension, with dots", []string{".go", ".proto"}, edit(1, "src/README.md"), NoRecordedViolation},
+		{"no extension", []string{"go"}, edit(1, "src/Makefile"), NoRecordedViolation},
+		{"its extension", []string{"go"}, edit(1, "src/a.go"), RuleUnknown},
+		{"its extension, in capitals", []string{"GO"}, edit(1, "src/a.go"), RuleUnknown},
+		{"a Bash write to another", []string{"go"}, bashWrite(1, "src/README.md"), NoRecordedViolation},
+		{"a glob", []string{"go"}, bashWrite(1, "src/*.md"), RuleUnknown},
+		{"a language's name", []string{"python"}, edit(1, "src/app.py"), RuleUnknown},
+		{"a name beside an extension", []string{"go", "python"}, edit(1, "src/app.py"), RuleUnknown},
+		{"no languages", nil, edit(1, "src/README.md"), RuleUnknown},
+	} {
+		rule := noTodo()
+		rule.Languages = c.languages
+		r := runOf(t, c.call)
+		snap, _ := specLedgerAt(r, ruleSpec(spec.Trusted, rule), stopPoint(r))
+		if v := oneVerdict(t, snap); v.Verdict != c.want {
+			t.Errorf("%s: verdict %+v, want %s", c.name, v, c.want)
+		}
+	}
+}

@@ -92,7 +92,7 @@ func ruleVerdicts(sp *spec.Compiled, run *store.Run, picked map[string]*store.Ex
 			if rels == nil {
 				rels = projectRels(c.writes)
 			}
-			r = codeOver(&dr.Rule, c, rels, at, codeSeenAt(run, dr.ID, sourceDigest(sp, dr.Source), at))
+			r = codeOver(&dr.Rule, c, rels, picked, at, codeSeenAt(run, dr.ID, sourceDigest(sp, dr.Source), at))
 		case spec.Order:
 			if !read {
 				lines = ruleLines(run, picked, at)

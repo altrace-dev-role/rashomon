@@ -23,7 +23,8 @@ const AnyWordsRulesVersion = 31
 // missing on it costs a wrong doubt, which one plain run clears, and can hide
 // no failure. It is false at every doubt: another tool, a line the tokenizer
 // cannot vouch for, a program it cannot name, a command or process
-// substitution, a program or a condition not listed (showsText).
+// substitution, a program or a condition not listed (showsText), a variable
+// set that names a program one of those listed starts (startsFrom).
 //
 // readsOrPrints is another question, whether a later stage may write a file,
 // and stays as it is.
@@ -37,6 +38,9 @@ func ShowsText(toolName string, toolInput json.RawMessage) bool {
 	}
 	toks, err := (&listReading{cmd: cmd}).tokens()
 	if err != nil || writesIn(toks, 0, len(toks)).substitution {
+		return false
+	}
+	if slices.ContainsFunc(toks, assignsProgram) {
 		return false
 	}
 	// The shell runs a substitution in a here-document's body, which the tokens
@@ -59,6 +63,9 @@ func commandShowsText(c Command) bool {
 		return false
 	}
 	name, args := path.Base(c.Words[0]), c.Words[1:]
+	if name == "export" && slices.ContainsFunc(args, exportsProgram) {
+		return false
+	}
 	if slices.Contains(showsText.any, name) {
 		return true
 	}
@@ -77,6 +84,50 @@ func commandShowsText(c Command) bool {
 		return awkShowsText(args)
 	}
 	return false
+}
+
+// startsFrom are the variables whose value is a program that one of showsText's
+// starts: git's pager and external diff, and the settings git reads from its
+// environment, which may name either; less's input filters; bat's pager; and
+// the pagers and editors a program falls back to. startsFromPrefix opens the
+// numbered names of git's settings (GIT_CONFIG_KEY_0).
+var startsFrom = []string{
+	"GIT_PAGER", "GIT_EXTERNAL_DIFF", "GIT_CONFIG_PARAMETERS", "PAGER", "BAT_PAGER", "LESSOPEN", "LESSCLOSE",
+	"MANPAGER", "DIFFPROG", "EDITOR", "VISUAL",
+}
+
+const startsFromPrefix = "GIT_CONFIG_KEY_"
+
+// assignsProgram reports a word that sets one of startsFrom, wherever it
+// stands: before a program it is that program's, and alone it changes a
+// variable the shell may export already. An argument of the same form (echo
+// PAGER=x) is a wrong doubt.
+func assignsProgram(t token) bool {
+	return !t.meta && isShellAssignment(t) && namesProgram(variableOf(t.text))
+}
+
+// exportsProgram reports an argument of export that gives one of startsFrom to
+// the programs after it, quoted or not, or whose name the shell expands, which
+// may be any of them.
+func exportsProgram(arg string) bool {
+	if strings.HasPrefix(arg, "-") {
+		return false
+	}
+	name := variableOf(arg)
+	return !isName(name) || namesProgram(name)
+}
+
+func namesProgram(name string) bool {
+	return slices.Contains(startsFrom, name) || strings.HasPrefix(name, startsFromPrefix)
+}
+
+// variableOf is the name word sets: what stands before its =, += or
+// subscript, or all of it where it has none.
+func variableOf(word string) string {
+	if i := strings.IndexAny(word, "+=["); i >= 0 {
+		return word[:i]
+	}
+	return word
 }
 
 // startsOrHoldsFlag reports arg as refused: it starts with refused, or refused
@@ -376,7 +427,13 @@ func sedCommandsShowText(s string) bool {
 			if len(s) < 2 {
 				return false
 			}
-			rest, ok := pastDelimiter(s[2:], s[1])
+			// A [ opens a bracket only in an s's regex: in its replacement and
+			// in a y's strings it is a character.
+			past := pastDelimiter
+			if command == 's' {
+				past = pastRegex
+			}
+			rest, ok := past(s[2:], s[1])
 			if !ok {
 				return false
 			}
@@ -401,13 +458,67 @@ func sedCommandsShowText(s string) bool {
 func sedAddress(s string) (string, bool) {
 	switch {
 	case strings.HasPrefix(s, "/"):
-		return pastDelimiter(s[1:], '/')
+		return pastRegex(s[1:], '/')
 	case len(s) > 1 && s[0] == '\\':
-		return pastDelimiter(s[2:], s[1])
+		return pastRegex(s[2:], s[1])
 	case strings.HasPrefix(s, "$"):
 		return s[1:], true
 	}
 	return strings.TrimLeft(s, "0123456789"), true
+}
+
+// pastRegex is s, the text past a regex's opening delimiter, past the one that
+// closes it, false at every doubt: no close, or a bracket expression
+// sedBracketEnd cannot vouch for.
+func pastRegex(s string, delimiter byte) (string, bool) {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case delimiter:
+			return s[i+1:], true
+		case '[':
+			n := sedBracketEnd(s[i+1:], delimiter)
+			if n < 0 {
+				return "", false
+			}
+			i += n + 1
+		}
+	}
+	return "", false
+}
+
+// sedBracketEnd is the index in s, the text past a bracket expression's [, of
+// the ] that closes it, and -1 at every doubt: no close, a class with none
+// ([:alpha:], [.x.], [=x=]), and the delimiter inside it with no backslash
+// before it, which one sed takes for the regex's end and another for one of
+// the characters. A ] that comes first, or after a leading ^, is a character;
+// so is a backslash, which hides no ].
+func sedBracketEnd(s string, delimiter byte) int {
+	i := 0
+	if delimiter != '^' && strings.HasPrefix(s, "^") {
+		i++
+	}
+	if delimiter != ']' && strings.HasPrefix(s[i:], "]") {
+		i++
+	}
+	for ; i < len(s); i++ {
+		switch {
+		case s[i] == delimiter:
+			return -1
+		case s[i] == ']':
+			return i
+		case s[i] == '\\' && i+1 < len(s) && s[i+1] != ']':
+			i++
+		case s[i] == '[' && i+1 < len(s) && strings.IndexByte(":.=", s[i+1]) >= 0:
+			n := strings.Index(s[i+2:], s[i+1:i+2]+"]")
+			if n < 0 || strings.IndexByte(s[i:i+2+n+2], delimiter) >= 0 {
+				return -1
+			}
+			i += 2 + n + 1
+		}
+	}
+	return -1
 }
 
 // pastDelimiter is s past its first delimiter that no backslash escapes.

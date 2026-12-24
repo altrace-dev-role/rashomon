@@ -9,8 +9,8 @@ import (
 
 // TestStatedMS_EachRunnersOwnLine: the line each runner ends its run with
 // states the run's time, in whole milliseconds, whichever unit it prints. The
-// lines are as recorded under testdata, with other numbers, but jest's and
-// bun's, which are from memory. Break: read ms as seconds, or drop a row's line.
+// lines are as recorded under testdata, with other numbers, but jest's, bun's
+// and the minutes and hours of gradle's and Maven's, which are from memory. Break: read ms as seconds, or drop a row's line.
 func TestStatedMS_EachRunnersOwnLine(t *testing.T) {
 	for _, c := range []struct {
 		parser, line string
@@ -39,6 +39,17 @@ func TestStatedMS_EachRunnersOwnLine(t *testing.T) {
 		{"swift", "\t Executed 3 tests, with 1 test skipped and 2 failures (1 unexpected) in 7.5 (7.6) seconds", 7500},
 		{"bun", "Ran 2 tests across 1 file. [15.70ms]", 15},
 		{"bun", "Ran 40 tests across 12 files. [3.25s]", 3250},
+		{"pest", `{"tool":"pest","result":"passed","tests":2,"passed":2,"assertions":2,"duration_ms":356}`, 356},
+		{"pest", `{"tool":"phpunit","result":"failed","tests":2,"passed":1,"assertions":2,"duration_ms": 3,"failed":1}`, 3},
+		{"gradle", "BUILD SUCCESSFUL in 1s", 1000},
+		{"gradle", "BUILD SUCCESSFUL in 626ms", 626},
+		{"gradle", "BUILD FAILED in 1m 5s", 65000},
+		{"gradle", "BUILD SUCCESSFUL in 1h 2m 3s", 3723000},
+		{"mvn", "[INFO] Total time:  1.740 s", 1740},
+		{"mvn", "[INFO] Total time:  01:05 min", 65000},
+		{"mvn", "[INFO] Total time:  01:02 h", 3720000},
+		{"mvn", "[INFO] Total time:  2.500 s (Wall Clock)", 2500},
+		{"gradle", "BUILD SUCCESSFUL in 9999999999999999h 0m 1s", math.MaxInt64},
 		{"cargo", "test result: ok. 1 passed; 0 failed; finished in 99999999999999999999s", math.MaxInt64},
 		{"node", "# duration_ms 99999999999999999999.5", math.MaxInt64},
 	} {
@@ -67,7 +78,12 @@ func TestStatedMS_AnotherLineStatesNone(t *testing.T) {
 		{"swift", "Test Case 'A.test_a' passed (9.0 seconds)"},
 		{"bun", "(pass) adds [9.12ms]"},
 		{"go", "test result: ok. 2 passed; 0 failed; finished in 9.00s"},
-		{"mvn", "[INFO] Total time:  9.000 s"},
+		{"mvn", "Total time:  9.000 s"},
+		{"mvn", "[INFO] Total time:  9.000 s and more"},
+		{"gradle", "BUILD SUCCESSFUL in 9s and more"},
+		{"gradle", "[INFO] Total time:  9.000 s"},
+		{"pest", `{"tool":"pest","result":"passed","duration_ms":9}`},
+		{"pest", `{"tool":"other","result":"passed","tests":2,"passed":2,"assertions":2,"duration_ms":9}`},
 		{"make", "ok  \texample.com/a\t9.000s"},
 		{"", "2 passed in 9.05s"},
 	} {
@@ -96,6 +112,11 @@ func TestStatedMS_TheRecordedRuns(t *testing.T) {
 		{"node", "node/spec-fail.txt", 69},
 		{"swift", "swift/pass.txt", 2},
 		{"swift", "swift/fail.txt", 1},
+		{"pest", "pest/pest-agent-par.txt", 356},
+		{"pest", "pest/pest-agent-fail.txt", 6},
+		{"gradle", "gradle/pass.txt", 1000},
+		{"gradle", "gradle/no-tests.txt", 626},
+		{"mvn", "maven/pass.txt", 1795},
 	} {
 		text, err := os.ReadFile(filepath.Join("testdata", filepath.FromSlash(c.file)))
 		if err != nil {
@@ -125,6 +146,7 @@ func TestClassifyStated_AFailingLineWithNoTimeIsSaid(t *testing.T) {
 		{"vitest's count", "vitest", "      Tests  1 failed | 1 passed (2)\n   Duration  1.50s\n", true, 0, 1500},
 		{"unittest's verdict", "unittest", "Ran 2 tests in 4.000s\n\nFAILED (failures=1)\n", true, 0, 4000},
 		{"node's count", "node", "# fail 1\n# duration_ms 900.5\n", true, 0, 900},
+		{"pest's JSON line", "pest", `{"tool":"pest","result":"failed","tests":2,"passed":1,"assertions":2,"duration_ms":6,"failed":1,"failures":[]}` + "\n", false, 6, 6},
 	} {
 		out, facts := ClassifyStated("test", c.program, []byte(c.text))
 		if out.Kind != "summary_fail" || out.Parser != c.program {

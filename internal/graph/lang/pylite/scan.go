@@ -465,14 +465,23 @@ func annotation(p string) string {
 
 // readCalls records every call on lines[i] from column from on (and the
 // lines a call's arguments span) inside caller, and returns the last line
-// index read. A call's pattern takes one byte before the name, and the open
-// paren of the call before may be that byte, as in print(add(2, 3)); one
-// pass over the line has consumed it, so each search runs on its own from
-// that paren. A super() with nothing in its parens and .name( right after
-// its close is also a call of super().name, with that call's arguments.
-func readCalls(f *fileScan, lines []string, i, from int, caller string) int {
+// index read and, where that is past i, the column on it after the close that
+// ends the span: what follows there is not read. A call's pattern takes one
+// byte before the name, and the open paren of the call before may be that
+// byte, as in print(add(2, 3)); one pass over the line has consumed it, so
+// each search runs on its own from that paren. A super() with nothing in its
+// parens and .name( right after its close is also a call of super().name,
+// with that call's arguments.
+func readCalls(f *fileScan, lines []string, i, from int, caller string) (end, after int) {
 	line := lines[i]
-	end := i
+	end = i
+	span := func(e, closeAt int) {
+		if e > end {
+			end, after = e, closeAt+1
+		} else if e == end && e > i {
+			after = max(after, closeAt+1)
+		}
+	}
 	for pos := from; ; {
 		m := pats().call.FindStringSubmatchIndex(line[pos:])
 		if m == nil {
@@ -488,9 +497,7 @@ func readCalls(f *fileScan, lines []string, i, from int, caller string) int {
 		if !ok {
 			continue
 		}
-		if e > end {
-			end = e
-		}
+		span(e, closeAt)
 		f.calls = append(f.calls, call{caller: caller, name: name, argc: argc(text), line: i + 1, args: readArgs(text)})
 		if name != "super" || strings.TrimSpace(text) != "" {
 			continue
@@ -499,13 +506,13 @@ func readCalls(f *fileScan, lines []string, i, from int, caller string) int {
 		// the call pattern takes no name right after a dot.
 		rest := lines[e][closeAt+1:]
 		if m := pats().superDot.FindStringSubmatchIndex(rest); m != nil {
-			if args, e2, _, ok := group(lines, e, closeAt+m[1]); ok {
+			if args, e2, close2, ok := group(lines, e, closeAt+m[1]); ok {
 				f.calls = append(f.calls, call{caller: caller, name: "super()." + rest[m[2]:m[3]], argc: argc(args), line: e + 1})
-				end = max(end, e2)
+				span(e2, close2)
 			}
 		}
 	}
-	return end
+	return end, after
 }
 
 // argc is the count of arguments in text, a call's text inside its parens.

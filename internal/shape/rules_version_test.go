@@ -44,7 +44,7 @@ var runnerListPins = map[int]string{
 	31: "515df41c5e471108d67e5000c1997a8a371311eeb4918fd943a7d703416ea234", // RulesVersion 31 reads any other Bash call's output for a runner's failing summary (gateout.OtherRun), unless its line only shows text (ShowsText); it repeats the digest of version 30
 	32: "d5109e1b7e32b63d29f1c6e84e282a9261633d1d80b71425d0e9647194dea7ff", // RulesVersion 32 names pest, php artisan test and swift test as test runs (testCommands)
 	33: "69181da86c4fb12ed3c2b09e6d01f8b3820ec064da6de2994fe04052e97d7134", // RulesVersion 33 names node --test as a test run (testCommands)
-	34: "00c4190bcae0d4971bc5581ec5ce6dffba43862c99d2b5478ac06f3d17abea34",                                                        // RulesVersion 34 names pnpm run test, yarn run test and bun run test as test runs, the lint and typecheck scripts by name, and bun run and bun build as builds
+	34: "00c4190bcae0d4971bc5581ec5ce6dffba43862c99d2b5478ac06f3d17abea34", // RulesVersion 34 names pnpm run test, yarn run test and bun run test as test runs, the lint and typecheck scripts by name, and bun run and bun build as builds
 }
 
 // runnerListsDigest digests testCommands, then buildCommands: each row's
@@ -303,7 +303,7 @@ var flagTablePins = map[int]string{
 	31: "1a55a2a2737e827cb0e9ebba75936d4e112cd83c0af71df9fa268762e420733f", // RulesVersion 31 adds --print-labels to the words with which ctest runs no test (notARun)
 	32: "804ceb4f788293cd40901602b656061a0063823701b34968f5a415c0e5fc9167", // RulesVersion 32 adds the words with which pest, php artisan test and swift test run no test (notARun) and those that change no verdict (verdictFlags)
 	33: "804ceb4f788293cd40901602b656061a0063823701b34968f5a415c0e5fc9167", // RulesVersion 33 names node --test as a test run; it repeats the digest of version 32
-	34: "71aa76ac7aac833e1f1dbf3213ff7b68c10a7c847eb0e1a99caf01d4ffe67e4b",                                                        // RulesVersion 34 adds the words of bun test that change no verdict (verdictFlags)
+	34: "71aa76ac7aac833e1f1dbf3213ff7b68c10a7c847eb0e1a99caf01d4ffe67e4b", // RulesVersion 34 adds the words of bun test that change no verdict (verdictFlags)
 }
 
 // flagTablesDigest digests notARun (each runner in sorted order, then its

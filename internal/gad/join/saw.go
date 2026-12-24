@@ -94,7 +94,8 @@ func (g *Graph) Gates(gs []verify.GateState, stop int64) []gad.Observation {
 
 // nameGate gives row the names a steer line may call the gate s by: its whole
 // id, the runner its last run named, and that runner's program alone. Two
-// gates of one program make the program nobody's (name).
+// gates of one program make the program nobody's (name), one the spec
+// declares and that never ran among them (AddSpec).
 func (g *Graph) nameGate(s verify.GateState, row string) {
 	name(g.gates, s.Gate, row)
 	if s.LastRun == nil {

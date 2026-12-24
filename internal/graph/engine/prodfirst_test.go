@@ -262,6 +262,40 @@ func TestBRRANK1_ConsumersNameProductionFirst(t *testing.T) {
 	}
 }
 
+// TestBRRANK1_AnImporterReadTwiceKeepsTheProven: a file that imports the
+// target's file by one reader and its module, proven, by another is listed
+// once, as proven, whichever is read first; an importer in another repository
+// is listed and never proven, as dependents has it. Break: keep the first
+// import read, or take another repository's tier as this one's.
+func TestBRRANK1_AnImporterReadTwiceKeepsTheProven(t *testing.T) {
+	b := newImpactGraph(t)
+	b.file("app/core/f.x", "calls", "f")
+	b.file("web/w.x", "calls")
+	b.file("web/y.x", "calls")
+	foreign := b.node(graph.GlobalID("host.example/org/web", graph.FileID("web/z.x")), "foreign")
+	file, mod := graph.FileID("app/core/f.x"), graph.SymID("x", "app/core", "mod", "core/f")
+	b.edge(file, graph.Declares, mod, graph.Algorithmic)
+	b.edge(graph.FileID("web/w.x"), graph.Imports, file, graph.Algorithmic)
+	b.edge(graph.FileID("web/w.x"), graph.Imports, mod, graph.Proven)
+	b.edge(graph.FileID("web/y.x"), graph.Imports, file, graph.Proven)
+	b.edge(graph.FileID("web/y.x"), graph.Imports, mod, graph.Algorithmic)
+	b.edge(foreign, graph.Imports, mod, graph.Proven)
+	type row struct {
+		via    graph.ID
+		proven bool
+	}
+	want := map[graph.ID]row{graph.FileID("web/w.x"): {mod, true}, graph.FileID("web/y.x"): {file, true}, foreign: {mod, false}}
+	got := b.impact("f").Importers
+	if len(got) != len(want) {
+		t.Errorf("%d importers %+v, want %d", len(got), got, len(want))
+	}
+	for _, d := range got {
+		if w, ok := want[d.ID]; !ok || w != (row{d.Via, d.Proven}) {
+			t.Errorf("importer %+v, want %+v", d, w)
+		}
+	}
+}
+
 // TestBRRANK1_ImportersAreInNoCount: who imports the target's module, its
 // file or its unit is listed apart, each once, production before tests; the
 // target's own file and an inferred import are not. No figure, dependent or

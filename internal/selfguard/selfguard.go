@@ -92,6 +92,11 @@ const clockSkew = 5 * time.Second
 // call further back than that is not seen.
 const recentTailBytes = 4 << 20
 
+// recentReadBytes bounds one read of that tail: a hook may append while it is
+// read, and the call it appends is the newest, so the read goes on to the
+// file's end, and past twice the tail it stops rather than follow a writer.
+const recentReadBytes = 2 * recentTailBytes
+
 // binaryName is the program the shape of a rashomon command line names.
 const binaryName = "rashomon"
 
@@ -150,18 +155,30 @@ func declaredBetween(path, verb string, oldest, newest int64) bool {
 		return false
 	}
 	defer f.Close() //nolint:errcheck // read only, nothing buffered to lose
+	tail, err := recentTail(f)
+	return err == nil && declaredIn(tail, verb, oldest, newest)
+}
+
+// recentTail is the records f holds from recentTailBytes before the end it has
+// now, and what is appended to it while they are read.
+func recentTail(f *os.File) (io.Reader, error) {
 	info, err := f.Stat()
 	if err != nil {
-		return false
+		return nil, err
 	}
 	if over := info.Size() - recentTailBytes; over > 0 {
 		if _, err := f.Seek(over, io.SeekStart); err != nil {
-			return false
+			return nil, err
 		}
 	}
-	lines := bufio.NewScanner(io.LimitReader(f, recentTailBytes))
-	// No line of the tail is longer than the tail, so none stops the scan.
-	lines.Buffer(nil, recentTailBytes+1)
+	return io.LimitReader(f, recentReadBytes), nil
+}
+
+// declaredIn is declaredBetween over the lines of tail.
+func declaredIn(tail io.Reader, verb string, oldest, newest int64) bool {
+	lines := bufio.NewScanner(tail)
+	// No line of the read is longer than the read, so none stops the scan.
+	lines.Buffer(nil, recentReadBytes+1)
 	var pending []declaration
 	closed := map[string]bool{}
 	for lines.Scan() {

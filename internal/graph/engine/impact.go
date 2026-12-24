@@ -198,8 +198,11 @@ func isModule(id graph.ID) bool {
 // documentation before tests and then by id: the importers of its declaring
 // file, of each module that file declares and of the unit it is in, for a
 // reader joins an import to whichever of the three its language names. The
-// file itself is none, nor is an inferred import. Via is what is imported. A
-// node no file declares, such as a contract or a table, has none.
+// file itself is none, nor is an inferred import. Via is what is imported. An
+// importer read twice keeps the current import before the stale and then the
+// proven before the rest, and one in another repository is never proven, as
+// dependents has it. A node no file declares, such as a contract or a table,
+// has none.
 func (w *blastWalk) importers(id graph.ID) []Dependent {
 	file := declaring(w.g, w.rev, id)
 	if !strings.HasPrefix(string(file), "file:") {
@@ -221,8 +224,9 @@ func (w *blastWalk) importers(id graph.ID) []Dependent {
 			if from == file || e.Tier == graph.Inferred {
 				continue
 			}
-			d := Dependent{ID: e.Src, Pred: e.Pred, Via: t, File: from, Proven: e.Tier == graph.Proven, Stale: w.stale(e)}
-			if was, ok := found[e.Src]; !ok || was.Stale && !d.Stale {
+			_, _, foreign := graph.SplitGlobal(e.Src)
+			d := Dependent{ID: e.Src, Pred: e.Pred, Via: t, File: from, Proven: e.Tier == graph.Proven && !foreign, Stale: w.stale(e)}
+			if was, ok := found[e.Src]; !ok || was.Stale && !d.Stale || was.Stale == d.Stale && !was.Proven && d.Proven {
 				found[e.Src] = d
 			}
 		}

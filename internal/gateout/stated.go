@@ -193,8 +193,9 @@ type Stated struct {
 	// "Killed" and "Fatal Python error", go's bare FAIL and "[build
 	// failed]", a failing line of a row other than the parser's, and every
 	// failing line of a row whose time stands on a line of its own (all of
-	// statedWords' but go, pytest, cargo and swift): such an output is never
-	// refused, whatever its time line says.
+	// statedWords' but go, pytest, cargo and swift, pest's JSON line and
+	// gradle's own "BUILD FAILED in"): such an output is never refused,
+	// whatever its time line says.
 	FailUntimed bool
 	// FailLeast is the smallest time a failing line of the parser's row
 	// states, among those that state one; 0 where none does.
@@ -300,14 +301,16 @@ func countedMS(slot int, line []byte) (int64, bool) {
 
 // statedWords are the rows whose stated lines are read, each at its slot in
 // statedRows, statedSources and Stated.rows.
-var statedWords = [...]string{"go", "pytest", "cargo", "unittest", "ctest", "pest", "jest", "vitest", "node", "swift", "bun"}
+var statedWords = [...]string{"go", "pytest", "cargo", "unittest", "ctest", "pest", "jest", "vitest", "node", "swift", "bun", "gradle", "mvn"}
 
 // statedSources are the lines that state a run's time, for the slots past the
 // first two (statedTables): what each runner prints once, when the run ends.
 // cargo prints one for each target, swift test one for each suite. All are
 // recorded (testdata) but two, which are from memory: jest's, "Time:
 // 1.2 s, estimated 3 s", in ms under a second, and bun's, which signs its row
-// ("[15.00ms]", "[1.20s]"). Two runners print other times on the
+// ("[15.00ms]", "[1.20s]"). Of gradle's, the hours and minutes ("1h 2m 3s")
+// are from memory too. A row that prints its time in more than one form has
+// the others in statedMore. Two runners print other times on the
 // same line, and only the run's own is read: vitest's phases, in parentheses,
 // may add up to more than the run, and swift's second number is its first with
 // the printer's own time.
@@ -321,7 +324,29 @@ var statedSources = [len(statedWords)]string{
 	8:  `^[#\x{2139}] duration_ms ` + statedNumber + `(?P<milli>)$`,
 	9:  `^\t Executed \d+ tests?, with (?:\d+ tests? skipped and )?\d+ failures? \(\d+ unexpected\) in ` + statedNumber + ` \([\d.]+\) seconds$`,
 	10: `^Ran \d+ tests? across \d+ files?\. \[` + statedTimeOrMS + `\]$`,
+	11: `^BUILD (?:SUCCESSFUL|FAILED) in (?:(?P<hour>\d+)h )?(?:(?P<min>\d+)m )?` + statedTimeOrMS + `$`,
+	12: mavenTotal + `(?:(?P<min>\d+):)?` + statedNumber + ` ?(?:(?P<milli>ms)|s)` + mavenClock,
 }
+
+// statedMore are the other forms a row's time line has, by slot. pest's is
+// laravel/pao's JSON line (pest.go), whose keys come in one order. Maven's are
+// the minutes and seconds of a run over a minute ("01:05 min") and the hours
+// and minutes of one over an hour ("01:02 h"), from memory: its seconds alone
+// are recorded.
+var statedMore = [len(statedWords)][]string{
+	5: {paoTool + `"(?:passed|failed)","tests":\d+,"passed":\d+,"assertions":\d+,"duration_ms":\s*` + statedNumber + `(?P<milli>)[,}]`},
+	12: {
+		mavenTotal + `(?P<min>\d+):` + statedNumber + ` min` + mavenClock,
+		mavenTotal + `(?P<hour>\d+):(?P<min>\d+) h(?P<sec>)(?P<frac>)` + mavenClock,
+	},
+}
+
+// mavenTotal opens Maven's time line and mavenClock ends it: a parallel build
+// says its time is the wall clock's.
+const (
+	mavenTotal = `^\[INFO\] Total time:\s+`
+	mavenClock = `(?: \(Wall Clock\))?$`
+)
 
 // statedSlot is parser's slot in statedWords, -1 for a row none are read for.
 func statedSlot(parser string) int {
@@ -362,11 +387,11 @@ const (
 )
 
 // statedLine is one signature line with its time captured, and the submatch
-// indexes of the whole number, the fraction and the millisecond mark, the last
-// -1 where the line has none.
+// indexes of the whole number, the fraction, the millisecond mark, the minutes
+// and the hours, the last three -1 where the line has none.
 type statedLine struct {
-	re               *regexp.Regexp
-	sec, frac, milli int
+	re                          *regexp.Regexp
+	sec, frac, milli, min, hour int
 }
 
 // statedRow is one row's stated lines, and for pytest's the time at the start
@@ -393,7 +418,7 @@ func statedTables(slot int) *statedRow {
 			row.lines = compileStated(`^=+ `+pytestTimed+` =+$`, `^=+ no tests ran in `+statedTime+` =+$`, `^`+pytestTimed+`$`, `^no tests ran in `+statedTime+`$`)
 			row.after = compileStated(`^` + statedTime)
 		default:
-			row.lines = compileStated(statedSources[slot])
+			row.lines = compileStated(append([]string{statedSources[slot]}, statedMore[slot]...)...)
 		}
 	})
 	return row
@@ -403,28 +428,53 @@ func compileStated(sources ...string) []statedLine {
 	lines := make([]statedLine, 0, len(sources))
 	for _, source := range sources {
 		re := regexp.MustCompile(source)
-		lines = append(lines, statedLine{re: re, sec: re.SubexpIndex("sec"), frac: re.SubexpIndex("frac"), milli: re.SubexpIndex("milli")})
+		lines = append(lines, statedLine{re: re, sec: re.SubexpIndex("sec"), frac: re.SubexpIndex("frac"), milli: re.SubexpIndex("milli"),
+			min: re.SubexpIndex("min"), hour: re.SubexpIndex("hour")})
 	}
 	return lines
 }
 
-// millis is the time line states at m, l's match of it, in whole
-// milliseconds: the seconds' digits times 1000, plus the first three digits
-// of the fraction, each at its place; or the whole number as it stands where
-// the line states milliseconds, its fraction cut. Past int64 it is
-// math.MaxInt64.
-func (l *statedLine) millis(line []byte, m []int) int64 {
-	const limit = (math.MaxInt64 - 999) / 1000
-	var whole int64
-	for _, c := range line[m[2*l.sec]:m[2*l.sec+1]] {
+// statedLimit is the most whole seconds millis turns into milliseconds.
+const statedLimit = (math.MaxInt64 - 999) / 1000
+
+// digitsAt is the number line's submatch group holds, 0 for a group the line's
+// form has not or that took no part in the match, and false past statedLimit.
+func digitsAt(line []byte, m []int, group int) (n int64, ok bool) {
+	if group < 0 || m[2*group] < 0 {
+		return 0, true
+	}
+	for _, c := range line[m[2*group]:m[2*group+1]] {
 		digit := int64(c - '0')
-		if whole > (limit-digit)/10 {
-			return math.MaxInt64
+		if n > (statedLimit-digit)/10 {
+			return 0, false
 		}
-		whole = whole*10 + digit
+		n = n*10 + digit
+	}
+	return n, true
+}
+
+// millis is the time line states at m, l's match of it, in whole
+// milliseconds: the seconds' digits, with the minutes and hours beside them,
+// times 1000, plus the first three digits of the fraction, each at its place;
+// or the whole number as it stands where the line states milliseconds, its
+// fraction cut. Past int64 it is math.MaxInt64.
+func (l *statedLine) millis(line []byte, m []int) int64 {
+	whole, ok := digitsAt(line, m, l.sec)
+	if !ok {
+		return math.MaxInt64
 	}
 	if l.milli >= 0 && m[2*l.milli] >= 0 {
 		return whole
+	}
+	for _, part := range [...]struct {
+		group int
+		secs  int64
+	}{{l.min, 60}, {l.hour, 3600}} {
+		n, ok := digitsAt(line, m, part.group)
+		if !ok || n > (statedLimit-whole)/part.secs {
+			return math.MaxInt64
+		}
+		whole += n * part.secs
 	}
 	ms := whole * 1000
 	if m[2*l.frac] >= 0 {

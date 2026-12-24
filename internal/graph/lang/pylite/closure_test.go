@@ -255,6 +255,25 @@ func TestClosure_OverloadsThatDisagreeGiveNoClass(t *testing.T) {
 	}
 }
 
+// TestClosure_AHeaderIsReadPastADefaultThatSpansLines: a nested def's default
+// may be a call over lines, and the defaults after its close are read too,
+// each once, one that spans lines itself among them. Break: go on at the line
+// after the one the call closes on.
+func TestClosure_AHeaderIsReadPastADefaultThatSpansLines(t *testing.T) {
+	src := "def first(x):\n    return x\n\n\ndef second(x):\n    return x\n\n\ndef third():\n    return 1\n\n\n" +
+		"def outer():\n    def inner(a=first(\n            1), b=second(\n            2), c=third()):\n        return a\n    return inner\n"
+	for _, b := range pyrBoth(t, "r/lib/m.py", src) {
+		for _, name := range []string{"first", "second", "third"} {
+			if !hasEdge(b.recs, pyrSym("func", "outer"), graph.Calls, pyrSym("func", name)) {
+				t.Errorf("%s: outer calls %v; want %s among them", b.how, callsFrom(b.recs, pyrSym("func", "outer")), name)
+			}
+		}
+		if got := callsFrom(b.recs, pyrSym("func", "outer")); len(got) != 3 {
+			t.Errorf("%s: outer calls %v; want three", b.how, got)
+		}
+	}
+}
+
 // nestedDefs is a file of one def with n more nested in it, each in the one
 // before, each line indented by one space more.
 func nestedDefs(n int) string {

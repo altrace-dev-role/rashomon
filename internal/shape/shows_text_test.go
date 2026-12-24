@@ -82,6 +82,60 @@ func TestFR31_ALineThatMayRunSomething(t *testing.T) {
 	}
 }
 
+// TestFR31_AVariableMayNameAProgram: a variable that git, less, bat or a pager
+// reads a program from makes a line that shows text one that may run
+// something, set before the program, alone or by export; any other variable
+// changes nothing. Break: drop a name from startsFrom, or read only the words
+// after the assignments.
+func TestFR31_AVariableMayNameAProgram(t *testing.T) {
+	for _, line := range []string{
+		"GIT_PAGER=pytest git log", "BAT_PAGER=pytest bat f", "LESSOPEN='|pytest' less f", "LESSCLOSE=./run less f",
+		"PAGER=./run git log", "MANPAGER=./run git log", "GIT_EXTERNAL_DIFF=./run git diff", "DIFFPROG=./run git diff",
+		"EDITOR=./run git log", "VISUAL=./run git log", "GIT_CONFIG_PARAMETERS=\"'core.pager=./run'\" git log",
+		"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=./run git log",
+		"FOO=1 GIT_PAGER=./run git log", "cat x; GIT_PAGER=./run git log", "GIT_PAGER=./run; git log",
+		"export GIT_PAGER=pytest; git log", "export \"GIT_PAGER=pytest\"; git log", "export FOO=1 PAGER=./run; git log",
+		"export GIT_PAGER; git log", "export \"$NAME=./run\"; git log",
+	} {
+		if ShowsText("Bash", showsTextInput(t, line)) {
+			t.Errorf("%q reads as a line that only shows text, want one that may run something", line)
+		}
+	}
+	for _, line := range []string{
+		"FOO=1 echo hi", "export FOO=1; echo hi", "GIT_DIR=/r/.git git log", "MY_PAGER=x cat f", "echo GIT_PAGER",
+	} {
+		if !ShowsText("Bash", showsTextInput(t, line)) {
+			t.Errorf("%q reads as a line that may run something, want one that only shows text", line)
+		}
+	}
+}
+
+// TestFR31_ASedBracketHoldsItsDelimiter: a delimiter inside a bracket
+// expression ends the regex for one sed and is a character for another, so a
+// line with one may run something; a bracket with none, or an escaped one,
+// changes nothing, and a [ outside a regex opens none. Break: end the regex at
+// the first delimiter whatever is open, or open a bracket in a replacement.
+func TestFR31_ASedBracketHoldsItsDelimiter(t *testing.T) {
+	for _, line := range []string{
+		`sed '/[a/s#]/e;#p#' x`, `sed '/[]/s#]/e;#p#' x`, `sed '/[^]/s#]/e;#p#' x`, `sed '/[[:alpha:]/s#]/e;#p#' x`,
+		`sed '\,[a,s#],e;#p#' x`, `sed 's/[a/b/;#]/x/e' x`, `sed '/[a' x`, `sed '/[[:alpha/p' x`,
+		// In a replacement the [ is a character, so the e after it is a flag.
+		`sed 's/a/[/e;s/b/]/' x`,
+	} {
+		if ShowsText("Bash", showsTextInput(t, line)) {
+			t.Errorf("%q reads as a line that only shows text, want one that may run something", line)
+		}
+	}
+	for _, line := range []string{
+		`sed 's/[^\/]*$//' x`, `sed -n '/[[:space:]]/p' x`, `sed '/[]a]/d' x`, `sed '/[^]a]/d' x`, `sed 's,[a-z/]*,,' x`,
+		`sed 'y/[/]/' x`, `sed 's/a/[/' x`, `sed 's/\[/x/' x`,
+	} {
+		if !ShowsText("Bash", showsTextInput(t, line)) {
+			t.Errorf("%q reads as a line that may run something, want one that only shows text", line)
+		}
+	}
+}
+
 // TestFR31_AwksAlternationIsNoPipe: a | inside a regex of an awk program
 // starts nothing, so the line only shows text; a | anywhere else, or after a
 // / that may divide, or in a regex whose end is in doubt, may run something.

@@ -53,6 +53,10 @@ func TestTRU23_RecordsRowNamesTheRuleHit(t *testing.T) {
 	if h := rows[0].Holds; !strings.Contains(h, "spec_event with the rule's id, the content digest of the spec file that declared it") {
 		t.Errorf("the records row's Holds does not name the rule hit it holds: %q", h)
 	}
+	// A forbid_code check that found nothing leaves a spec_event too.
+	if h := rows[0].Holds; !strings.Contains(h, "(and clean forbid_code checks)") {
+		t.Errorf("the records row's Holds does not name the clean checks it holds: %q", h)
+	}
 }
 
 // TestTRU24_RecordsRowNamesTheAfterHit (card SPEC-RULES1 1b, #216 ruling 1):

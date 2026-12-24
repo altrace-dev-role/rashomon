@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
+	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
@@ -132,7 +133,7 @@ func codeAdded(re *regexp.Regexp, edits []codeEdit) int {
 // one with a pattern, whose paths match rel (protects) and whose languages,
 // where it lists any, name rel's file extension, in any case. A language
 // named by anything but its extension covers no file here, and the Stop
-// reads such a write as not read, never clear (codeOver).
+// reads such a write as not read, never clear (codeOver, namesExtensions).
 func codeCovers(r *spec.Rule, rel string) bool {
 	if r.Pattern == "" || !protects(r, rel) {
 		return false
@@ -261,4 +262,80 @@ func codeSeenAt(run *store.Run, id, digest string, at int64) codeSeen {
 // read and found clean.
 func (s codeSeen) unread(seqs []int64) []int64 {
 	return slices.DeleteFunc(seqs, func(seq int64) bool { return s.clean[seq] })
+}
+
+// codeWrites is what c and rels hold of the writes a forbid_code rule's
+// verdict rests on: c and rels themselves less each write that did not land
+// (codeLanded) and each one to a file the rule's languages leave out for
+// certain (outsideLanguages). A call that did not land leaves unnamed with its
+// write, so protectOver counts the two alike. Only writes and unnamed are set
+// in what it returns. Cost: one walk of the writes, and a copy only where one
+// is dropped.
+func codeWrites(r *spec.Rule, c *classified, rels []projectRel, picked map[string]*store.Execution) (*classified, []projectRel) {
+	drop := func(i int) bool {
+		w := &c.writes[i]
+		return !codeLanded(w, picked) || w.Path != nil && outsideLanguages(r, w, rels[i])
+	}
+	first := 0
+	for first < len(c.writes) && !drop(first) {
+		first++
+	}
+	if first == len(c.writes) {
+		return c, rels
+	}
+	kept, at := &classified{writes: slices.Clone(c.writes[:first])}, slices.Clone(rels[:first])
+	missed := map[int64]bool{}
+	for i := first; i < len(c.writes); i++ {
+		if !drop(i) {
+			kept.writes, at = append(kept.writes, c.writes[i]), append(at, rels[i])
+		} else if w := &c.writes[i]; !codeLanded(w, picked) {
+			missed[w.Seq] = true
+		}
+	}
+	for _, seq := range c.unnamed {
+		if !missed[seq] {
+			kept.unnamed = append(kept.unnamed, seq)
+		}
+	}
+	return kept, at
+}
+
+// codeLanded reports a write whose call the record says ended, and for a file
+// tool did not say failed or interrupted, which changed no file; one with no
+// execution was refused or never ran. A shell line that failed may have
+// written before it did, so it counts, and so does a call whose record has no
+// outcome (v1). A write built without its call is one nothing says did not
+// land.
+func codeLanded(w *write, picked map[string]*store.Execution) bool {
+	if w.decl == nil {
+		return true
+	}
+	e := picked[w.decl.ToolUseID]
+	fileTool := w.Tool != "Bash" && w.decl.Shape.VerbClass == shape.VerbWrite
+	return e != nil && (!fileTool || e.Outcome != store.ExecFailed && e.Outcome != store.ExecInterrupted)
+}
+
+// outsideLanguages reports a named write inside the project to a file the
+// rule's languages leave out for certain. A shell's glob may name a file of
+// any extension.
+func outsideLanguages(r *spec.Rule, w *write, rel projectRel) bool {
+	if !rel.inside || w.Tool == "Bash" && strings.ContainsAny(rel.rel, "*?[{") {
+		return false
+	}
+	return namesExtensions(r.Languages) && !codeCovers(r, rel.rel)
+}
+
+// namesExtensions reports languages whose every word is a file extension: it
+// starts with a dot, or is no longer than extensionWord, which a language's own
+// name rarely is. A longer word may be a name that covers no file by its
+// extension (codeCovers), and a rule that can match nothing must never read
+// clear.
+func namesExtensions(languages []string) bool {
+	const extensionWord = 3
+	for _, l := range languages {
+		if l == "" || !strings.HasPrefix(l, ".") && len(l) > extensionWord {
+			return false
+		}
+	}
+	return len(languages) > 0
 }

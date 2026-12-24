@@ -63,7 +63,7 @@ func (w *lexWalk) line(f *fileScan, lines []string, i, indent int, caller string
 func (w *lexWalk) statement(f *fileScan, lines []string, i int, caller string) int {
 	binds, calls := len(f.binds), len(f.calls)
 	readBinds(f, lines, i, caller, false)
-	end := readCalls(f, lines, i, 0, caller)
+	end, _ := readCalls(f, lines, i, 0, caller)
 	for k := i + 1; k <= end; k++ {
 		c, _, _ := strings.Cut(lines[k], "#")
 		readInner(f, c, k, caller, false)
@@ -106,8 +106,9 @@ func (w *lexWalk) rebound(f *fileScan, binds []bind) {
 // nested reads the def nested at lines[i], m the match of its def pattern:
 // its name is a binding of the scope around it, and the calls of its header
 // are that scope's, since a default is evaluated there. Its parameters are
-// its own scope's alone, and so is a body on its def line. The header is cut
-// from its last line once read, so that line is then the body's.
+// its own scope's alone, and so is a body on its def line. A default's call may
+// span lines, and the header goes on after its close. The header is cut from
+// its last line once read, so that line is then the body's.
 func (w *lexWalk) nested(f *fileScan, lines []string, i, indent int, m []int, caller string) (int, error) {
 	name := lines[i][m[4]:m[5]]
 	d, colon, err := readDef(lines, i, name, m[1]-1)
@@ -121,8 +122,12 @@ func (w *lexWalk) nested(f *fileScan, lines []string, i, indent int, m []int, ca
 	f.binds = append(f.binds, bind{scope: caller, name: name, line: i + 1})
 	last := lines[colon]
 	lines[colon] = last[:d.body]
-	for k, from := i, m[1]-1; k <= colon; k, from = k+1, 0 {
-		k = readCalls(f, lines, k, from, caller)
+	for k, from := i, m[1]-1; k <= colon; {
+		if end, after := readCalls(f, lines, k, from, caller); end > k {
+			k, from = end, after
+		} else {
+			k, from = k+1, 0
+		}
 	}
 	w.tag(f, binds, calls)
 	f.frames = append(f.frames, lexFrame{params: d.params, anns: d.anns, parent: w.top()})

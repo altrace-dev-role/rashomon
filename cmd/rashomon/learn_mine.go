@@ -15,6 +15,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/spend"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -131,15 +132,18 @@ func (m minedFiles) writeLeftOut(w io.Writer) {
 // the X-Ray's: under the home folder, tied to root by the directory or the
 // files each session records. CLAUDE_CONFIG_DIR says Claude Code's are
 // elsewhere, which the X-Ray does not follow, so where it is set they are
-// looked for there as the default run does.
+// looked for there as the default run does. A run for every agent goes on past
+// a directory there it cannot list, and says so (unlisted); a run for Claude
+// Code alone has nothing else to read and fails.
 func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
 	var m minedFiles
 	own := o.agent == mineClaude || o.agent == mineAll && os.Getenv("CLAUDE_CONFIG_DIR") != ""
 	if own {
 		files, stale, unread, err := mainTranscripts(now, o.days)
-		if err != nil {
+		if err != nil && o.agent != mineAll {
 			return m, err
 		}
+		m.unlisted = err
 		m.stale, m.unread = stale, unread
 		for _, f := range files {
 			if filepath.Base(filepath.Dir(f.Path)) != claudeProjectDir(root) {
@@ -157,7 +161,7 @@ func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
 		return m, err
 	}
 	files, err := xray.Discover(home, root)
-	m.unlisted = err
+	m.unlisted = errors.Join(m.unlisted, err)
 	from := spend.WindowStart(now, o.days)
 	for _, f := range files {
 		if o.agent != mineAll && f.Reader.Agent != o.agent || own && f.Reader.Agent == mineClaude {
@@ -189,7 +193,7 @@ const mineHead = 256 << 10
 func sourceOf(f xray.File) learn.MineSource {
 	named := sync.OnceValues(func() (session, cwd string) {
 		session, cwd = pathSession(f.Path), f.Root
-		file, err := os.Open(f.Path)
+		file, err := regfile.Open(f.Path)
 		if err != nil {
 			return session, cwd
 		}
