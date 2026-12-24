@@ -90,6 +90,11 @@ type Lesson struct {
 	TextSource string `json:"text_source,omitempty"`
 	// Delta is what resolved the lesson's episodes, one that may be learned.
 	Delta *episode.Delta `json:"delta,omitempty"`
+	// ResetAtUnixMS is when the lesson was last approved after a quarantine, 0
+	// for never: no label or pair from before it counts (resetEvidence).
+	ResetAtUnixMS int64 `json:"reset_at_unix_ms,omitempty"`
+	// Holdout is the comparison that last moved the lesson, nil for none.
+	Holdout *HoldoutVerdict `json:"holdout,omitempty"`
 }
 
 // AwaitsApproval reports whether a person has yet to approve the lesson for
@@ -217,7 +222,7 @@ func (l *Ledger) take(files map[string][]byte, sum []byte) error {
 		return fmt.Errorf("learn: %s does not parse", FileLessons)
 	}
 	l.file.Schema = SchemaLessons
-	l.tallies = tallies(files[FileLabels])
+	l.tallies = l.tallySince(files[FileLabels])
 	l.labels = indexLabels(files[FileLabels])
 	l.rows = v3Rows(files[FileLabels])
 	if !l.Quarantined {
@@ -226,6 +231,9 @@ func (l *Ledger) take(files map[string][]byte, sum []byte) error {
 	}
 	for i := range l.file.Lessons {
 		l.file.Lessons[i].Tier = TierProposed
+	}
+	for i := range l.file.Lessons {
+		l.file.Lessons[i].Holdout = nil // a state that does not check vouches for no verdict
 	}
 	return nil
 }
@@ -333,10 +341,10 @@ func tallies(b []byte) map[string]Tally {
 	return out
 }
 
-// retier moves every lesson by its tally.
+// retier moves every lesson by its tally and the verdict it holds (tierOf).
 func (l *Ledger) retier() {
 	for i, ls := range l.file.Lessons {
-		l.file.Lessons[i].Tier = ls.Tier.Next(l.tallies[ls.ID])
+		l.file.Lessons[i].Tier = tierOf(ls, l.tallies[ls.ID])
 	}
 }
 
@@ -430,8 +438,10 @@ func (l *Ledger) index(id string) int {
 
 // Approve moves a lesson that awaits approval to the tier its tally gives an
 // approved one and stamps now as its approval time: a proposed lesson, or
-// one a build before the stamp approved. The caller has had a person type
-// the one-time code; this does not ask. The caller saves.
+// one a build before the stamp approved. In a ledger that was ever
+// quarantined its evidence starts again, so it comes back on probation and
+// never at proven by its old labels (PF-HD14). The caller has had a person
+// type the one-time code; this does not ask. The caller saves.
 func (l *Ledger) Approve(id string, now time.Time) error {
 	i := l.index(id)
 	if i < 0 {
@@ -440,7 +450,15 @@ func (l *Ledger) Approve(id string, now time.Time) error {
 	if !l.file.Lessons[i].AwaitsApproval() {
 		return fmt.Errorf("lesson %q is %s, not proposed; nothing to approve", id, l.file.Lessons[i].Tier)
 	}
-	l.file.Lessons[i].Tier = TierProbation.Next(l.tallies[id])
+	// The row's own stamp is not asked: a lesson that awaits approval was last
+	// approved before the quarantine or holds no stamp, and a later stamp is one
+	// the write that was caught could have put there.
+	if l.file.QuarantinedAtUnixMS > 0 {
+		l.resetEvidence(i, now)
+	}
+	ls := l.file.Lessons[i]
+	ls.Tier = TierProbation
+	l.file.Lessons[i].Tier = tierOf(ls, l.tallies[id])
 	l.file.Lessons[i].ApprovedUnixMS = now.UnixMilli()
 	l.Quarantined = false
 	return nil
@@ -567,11 +585,13 @@ func (l *Ledger) write() error {
 }
 
 // activeBytes is active.json: every approved lesson, in order, under the cap.
+// A row leaves its verdict in lessons.json, since delivery reads the tier.
 func (l *Ledger) activeBytes() ([]byte, error) {
 	rows := []Lesson{}
 	for _, ls := range l.Lessons() {
 		if ls.Tier != TierProposed {
 			rows = append(rows, ls)
+			rows[len(rows)-1].Holdout = nil
 		}
 	}
 	for {

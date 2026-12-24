@@ -4,15 +4,82 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
+// cmdLearnReport is `rashomon learn report [--apply]`.
+func cmdLearnReport(args []string, stdout io.Writer) error {
+	switch {
+	case len(args) == 0:
+		return learnReport(stdout)
+	case len(args) == 1 && args[0] == "--apply":
+		return applyReport(stdout)
+	}
+	return errors.New("learn report takes no argument but --apply")
+}
+
+// applyReport makes the tier moves the report's decisions name and keeps the
+// verdicts in effects.json. The moves are shown on the terminal and made only
+// once the code is typed back there, as an approval is, since a move changes
+// what the agent is given. With none to make nothing is asked: what is
+// written then moves no lesson.
+func applyReport(stdout io.Writer) error {
+	if err := refuseLearnOff(); err != nil {
+		return err
+	}
+	st, err := openStoreForRead()
+	if errors.Is(err, store.ErrNoStore) {
+		_, err = fmt.Fprintln(stdout, "no lessons: nothing has been recorded here")
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	rec, err := store.ReadInstallRecord(st.Root())
+	if err != nil {
+		return err
+	}
+	l, err := openLedgerSaying(stdout)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(stdout, quarantineLine(l.QuarantinedAt()))
+	obs, now := learn.Observations(l.EffectRows(), rec.InstallID, l.Project()), time.Now()
+	if _, moves := learn.EvaluateEffects(l, obs, now); len(moves) > 0 {
+		asked := learn.Lesson{ID: fmt.Sprintf("tier moves (%d)", len(moves)), Text: moveText(moves)}
+		if err := typedAtTerminal(asked, "to make them", "applied", "moves"); err != nil {
+			return err
+		}
+	}
+	moves, err := learn.ApplyEffects(l, obs, now)
+	if err != nil {
+		return err
+	}
+	if len(moves) == 0 {
+		_, err = fmt.Fprintln(stdout, "no lesson moves by its effect")
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "applied:\n    %s\n", moveText(moves))
+	return err
+}
+
+// moveText is each move on a line: the lesson, its tiers, and why.
+func moveText(moves []learn.EffectMove) string {
+	out := make([]string, len(moves))
+	for i, mv := range moves {
+		out[i] = fmt.Sprintf("%s: %s to %s (%s: %s)", mv.ID, mv.From, mv.To, mv.Decision, mv.Reason)
+	}
+	return strings.Join(out, "\n    ")
+}
+
 // learnReport is `rashomon learn report` (LEARNING.md section 8): a reader
 // of the label rows that writes nothing, so it is not refused in an agent
-// session, as the lesson listing is not. It computes on read; no effects
-// file is kept.
+// session, as the lesson listing is not. It computes on read; only --apply
+// keeps what it computed.
 func learnReport(stdout io.Writer) error {
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) {
@@ -35,7 +102,7 @@ func learnReport(stdout io.Writer) error {
 	for _, ls := range l.Lessons() {
 		tiers[ls.ID] = ls.Tier
 	}
-	return printEffects(stdout, learn.Observations(l.LabelRows(), rec.InstallID, l.Project()), tiers)
+	return printEffects(stdout, learn.Observations(l.EffectRows(), rec.InstallID, l.Project()), tiers)
 }
 
 // clip is s cut to n bytes with "..." where it was, so a lesson's name never

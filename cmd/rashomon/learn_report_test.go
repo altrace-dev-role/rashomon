@@ -2,11 +2,16 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
 // effectObs plants one lesson over d developers of one repository, ten pairs
@@ -65,5 +70,88 @@ func TestLearnEffectsVerbTakesNoArgumentAndIsNotRefusedInAnAgentSession(t *testi
 	t.Setenv("RASHOMON_HOME", t.TempDir())
 	if err := cmdLearn([]string{"report"}, &out); err != nil && strings.Contains(err.Error(), "agent") {
 		t.Errorf("a read-only report was refused in an agent session: %v", err)
+	}
+}
+
+// TestHD2_LearnReportAppliesOnlyWhatIsTypedAtTheTerminal (PF-HD2): `learn
+// report` moves no tier and keeps nothing. With --apply it shows the moves and
+// a one-time code on the terminal, makes them once the code is typed back
+// there, and asks nothing when there is no move to make. It is refused while
+// learning is off. The pairs are one developer's, as a real ledger's are, so
+// the move here is the park after 160 pairs an arm.
+func TestHD2_LearnReportAppliesOnlyWhatIsTypedAtTheTerminal(t *testing.T) {
+	st, _, _ := bodiesHere(t)
+	file := filepath.Join(t.TempDir(), "shared.json")
+	if err := os.WriteFile(file, []byte(sharedLessons), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := learnRun(t, "import", file); code != 0 {
+		t.Fatalf("import: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	atTerminal(t, &person{}, nil)
+	if code, out, errOut := learnRun(t, "approve", "npm-ci"); code != 0 {
+		t.Fatalf("approve: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	l, err := openLedger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []learn.LabelV3
+	for i := range 320 {
+		arm := learn.ArmHoldout
+		if i%2 == 1 {
+			arm = learn.ArmTreated
+		}
+		rows = append(rows, learn.LabelV3{V: 3, LessonID: "npm-ci", SessionID: fmt.Sprint("s", i), AtUnixMS: time.Now().UnixMilli(),
+			Label: "confirmed", Rule: learn.RuleV2, Arm: arm, Mode: learn.ModePreventive, Opportunities: 1, Closed: true})
+	}
+	if err := l.AppendLabelV3(rows...); err != nil {
+		t.Fatal(err)
+	}
+	unmoved := func(where string) {
+		t.Helper()
+		if _, out, _ := learnRun(t); !strings.Contains(out, "npm-ci probation:") {
+			t.Errorf("%s moved the lesson: %q", where, out)
+		}
+		if _, ok, err := learn.ReadEffects(st.Root(), l.Project()); ok || err != nil {
+			t.Errorf("%s left an effects.json (%v, %v)", where, ok, err)
+		}
+	}
+
+	atTerminal(t, nil, errors.New("no tty"))
+	if code, out, errOut := learnRun(t, "report"); code != 0 || !strings.Contains(out, "probation: park") {
+		t.Fatalf("report: exit %d, stdout %q, stderr %q; want the park it would make", code, out, errOut)
+	}
+	unmoved("a report")
+	if code, _, errOut := learnRun(t, "report", "--apply"); code != 1 || !strings.Contains(errOut, "so nothing was applied") {
+		t.Errorf("--apply with no terminal: exit %d, stderr %q", code, errOut)
+	}
+	unmoved("--apply with no terminal")
+
+	const move = "npm-ci: probation to demoted (park: no lower bound above 0 after 160 pairs)"
+	p := &person{}
+	atTerminal(t, p, nil)
+	if code, out, errOut := learnRun(t, "report", "--apply"); code != 0 || out != "applied:\n    "+move+"\n" {
+		t.Fatalf("--apply with the code: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if !strings.Contains(p.shown.String(), move) {
+		t.Errorf("the terminal showed %q, want the move that was asked about", p.shown.String())
+	}
+	if _, out, _ := learnRun(t); !strings.Contains(out, "npm-ci demoted:") {
+		t.Errorf("after --apply the list says %q; want npm-ci demoted", out)
+	}
+	if ef, ok, err := learn.ReadEffects(st.Root(), l.Project()); !ok || err != nil || ef.Verdicts["npm-ci"].Decision != learn.DecisionPark {
+		t.Errorf("effects.json %+v, %v, %v; want npm-ci parked", ef, ok, err)
+	}
+
+	atTerminal(t, nil, errors.New("no tty"))
+	if code, out, errOut := learnRun(t, "report", "--apply"); code != 0 || out != "no lesson moves by its effect\n" {
+		t.Errorf("--apply with nothing to move: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if _, err := store.UpdateConfig(st.Root(), func(c *store.Config) { c.LearnUser = store.SwitchOff }); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := learnRun(t, "report", "--apply"); code != 1 || !strings.Contains(errOut, "learning is off") {
+		t.Errorf("--apply while learning is off: exit %d, stderr %q", code, errOut)
 	}
 }

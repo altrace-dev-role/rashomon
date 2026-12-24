@@ -432,7 +432,7 @@ func (l *Ledger) boundLabels() (dropped int, err error) {
 	if err != nil {
 		return dropped, err
 	}
-	l.tallies, l.labels, l.rows = tallies(b), indexLabels(b), v3Rows(b)
+	l.tallies, l.labels, l.rows = l.tallySince(b), indexLabels(b), v3Rows(b)
 	l.retier()
 	return dropped, l.write()
 }
