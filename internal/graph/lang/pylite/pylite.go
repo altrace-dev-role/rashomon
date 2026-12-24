@@ -515,8 +515,8 @@ func (Resolver) OverlayCarried() graph.Carried {
 // unread, a count of a route's callers is no count. An edited file's
 // calls are read again and its tables are not.
 func (Resolver) Uses() []lang.Uses {
-	return []lang.Uses{{Extractor: provExtractor, Carried: graph.Carried{graph.Calls, graph.Reads, graph.Writes},
-		Edited: graph.Carried{graph.Calls}}}
+	return []lang.Uses{{Extractor: provExtractor, Lang: Lang, Suffixes: []string{".py"},
+		Carried: graph.Carried{graph.Calls, graph.Reads, graph.Writes}, Edited: graph.Carried{graph.Calls}}}
 }
 
 // module is rel's dotted module name within its unit.
@@ -629,7 +629,7 @@ func (r Resolver) write(s scanned, t *table, rev graph.Rev, defConf, callConf, r
 	file := graph.FileID(s.rel)
 	algo := graph.Prov{Extractor: provExtractor, Version: provVersion}
 	recs := []graph.Record{{Node: &graph.Node{ID: file, Kind: "file", Tier: graph.Algorithmic, Conf: 1.0, Rev: rev, Prov: algo,
-		Attrs: map[string]string{"digest": s.digest, "module": mod}}}}
+		Attrs: map[string]string{"digest": s.digest, "module": mod, "lang": Lang}}}}
 	if committed {
 		recs = append(recs, graph.Record{Edge: &graph.Edge{Src: graph.UnitID(Lang, u.Path), Pred: graph.Contains, Dst: file,
 			Tier: graph.Algorithmic, Conf: 1.0, Rev: rev, Prov: algo}})
