@@ -17,7 +17,9 @@
 
 **Your coding agent says done. rashomon checks.**
 
-Coding agents finish edits and claim tests pass when a check never ran, failed behind a pipe, or missed a caller across the repository. rashomon records what the agent actually executed, verifies claims against its own ground truth (including content-free `forbid_code` checks on file edits), and briefs the agent with production-first dependency context before it starts.
+Coding agents finish edits and claim tests pass when a check never ran, failed behind a pipe, or missed a caller across the repository. rashomon records what the agent actually executed and checks its claims against that record. It recognizes lint, typecheck, and scan gates behind wrappers such as `npm run lint`, `make lint`, and `pre-commit run`, and reads a runner's own summary line when a pipe hides its exit status. Before the agent starts, it briefs it from native call graphs in all 9 languages the index reads, production code first.
+
+Integrity checks mark the ways a green result can be bent, keeping ids and counts and never a byte of the edit. `forbid_code` judges edits against a rule in your spec, `gate_weakened` marks a command that skips or hides a gate's checks, and `gate_config_edited` marks an edit to a gate's own configuration. Set `edit_marks` to `on` in rashomon's `config.json` to add `test_removed`, `skip_added`, `assertions_removed`, `suppression_added`, and `generated_edited`.
 
 It never blocks the agent. The record stays on your machine, and rashomon makes zero network connections.
 
@@ -95,8 +97,8 @@ Three commands inspect any repository immediately — no `watch`, no consent fil
     rashomon graph view
     rashomon graph impact NAME
 
-- **`rashomon xray`** reads the local sessions your coding agents (Claude Code, Codex, Cursor, and Antigravity) left for the current repository alongside its code, and writes an interactive, self-contained **`rashomon-xray.html`** (filter controls, sticky pills, copy-ready CLI commands) showing what was known, what the agent was told and missed, and what it was never told — plus `rashomon-graph.html` beside it.
-- **`rashomon graph view`** writes **`rashomon-graph.html`** with zoom/pan/reset, node search, and 1x/2x/4x timeline replay (`Space` and arrow keys).
+- **`rashomon xray`** reads the local sessions your coding agents (Claude Code, Codex, Cursor, and Antigravity) left for the current repository alongside its code, and writes an interactive, self-contained **`rashomon-xray.html`** (dark and light themes, a `/` hotkey for the filter, copy-ready CLI commands, and a Copy Markdown button that works offline) showing what was known, what the agent was told and missed, and what it was never told — plus `rashomon-graph.html` beside it.
+- **`rashomon graph view`** writes **`rashomon-graph.html`** with wheel zoom centered on the pointer, pan and reset, node search (`/` to focus, `Escape` to clear the selection), Export SVG with its styles embedded, and 1x/2x/4x timeline replay (`Space` and arrow keys).
 - **`rashomon graph impact NAME`** traces direct and 3-hop dependents of a symbol, contract, or table, separating proven uses from possible ones and naming unread files instead of ever guessing `0`.
 
 To brief agents from your repository's dependency graph on every request (with production-first ranking that prioritizes runtime code over test fixtures and docs) and check edits against it, run `rashomon graph index` once (`pgraph sync .` first in a Go repository).
@@ -110,7 +112,9 @@ To brief agents from your repository's dependency graph on every request (with p
 | `pallets/click` (`656c391`) | Python | `155ms` | `1,915` algorithmic calls (incl. closures & `-> Class` annotations) |
 | `honojs/hono` (`602ee77`) | TypeScript | `213ms` | `1,367` algorithmic calls, `54` consumes, `526` exposes (`4` prod / `522` test/bench) |
 
-Java, PHP, Ruby, and C/C++ get structural declarations, imports, routes, events, and tables out of the box (reporting `unknown` for calls unless an `index.scip` file supplies them; any file covered by `index.scip` is deduplicated automatically). Add `.rashomon/workspace.json` to join shared tables, events, and HTTP routes across repositories. See [Index your repository](docs/REFERENCE.md#index-your-repository).
+All 9 languages — Go (`pgraph`), Python, TypeScript, JavaScript, Rust, Java, PHP, Ruby, and C/C++ — get native call edges alongside declarations, imports, routes, events, and tables out of the box. A count with possible uses reads `unknown` only where a file that could hold a use was not read, and is never guessed as `0`. When an `index.scip` file is present, its compiler-grade call edges supersede the native ones for each file it covers, automatically.
+
+Add `.rashomon/workspace.json` to join shared tables, events, and HTTP routes across repositories. Keep a `.rashomon/team-pack.json` in git beside it to share approved decisions and lessons: a pack is pinned by SHA-256, lasts at most 90 days, and is brought in with `rashomon graph knowledge import` or `rashomon learn import`, where each row waits for your own approval. See [Index your repository](docs/REFERENCE.md#index-your-repository).
 
 ## Other agents
 
@@ -132,6 +136,7 @@ Java, PHP, Ruby, and C/C++ get structural declarations, imports, routes, events,
 | `rashomon watch` | Show what installing does, and install it once you answer `y` (`--agent all` answers Codex, Cursor, and Antigravity hooks) |
 | `rashomon graph index` / `rashomon graph view` / `rashomon graph impact` | Index the polyglot dependency graph, write interactive `rashomon-graph.html`, or trace 3-hop impact |
 | `rashomon learn mine` | Mine repeated mistakes from local sessions (`--agent all\|claude-code\|codex\|cursor\|gemini`); 0 tokens, proposed until approved |
+| `rashomon learn off` / `rashomon learn on` | Turn learning off or on, for you (`--user`, the default) or for this project (`--project`); read-only inspection still works while it is off |
 | `rashomon mcp` | Serve the project brief, impact, plan checks, and audit card over stdin/stdout as a local MCP server |
 | `rashomon wrap` | Print a shell wrapper (`--print-shell`) or judge a staged change (`pre-commit`) for an agent with no hooks |
 | `rashomon report` | Show what the latest session did, `knew, told, seen` contradictions, and whether a test passed after the last edit |

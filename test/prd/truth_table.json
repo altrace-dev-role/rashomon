@@ -50,10 +50,36 @@
         {
           "file": "internal/hook/steerstep_stale_test.go",
           "symbol": "TestIP1_PostJudgesUnderTheProjectIndex"
+        },
+        {
+          "file": "internal/shape/masked.go"
+        },
+        {
+          "file": "internal/shape/masked.go",
+          "symbol": "RunnerKinds"
+        },
+        {
+          "file": "internal/shape/buildtool.go"
+        },
+        {
+          "file": "internal/shape/runner_kinds_test.go",
+          "symbol": "TestC8_RunnerKindIsTheListsWord"
+        },
+        {
+          "file": "internal/shape/runner_kinds_test.go",
+          "symbol": "TestC8_TheRunnerListsAreDisjoint"
+        },
+        {
+          "file": "internal/gateout/tables.go",
+          "symbol": "ReadsCheck"
+        },
+        {
+          "file": "internal/gateout/checks_test.go",
+          "symbol": "TestPG2_ACheckRunIsReadByItsRow"
         }
       ],
       "id": "PF-PG1",
-      "implementation": "Gates are runner families from closed test, build, lint, typecheck and scan runner tables (rules version 12: a runner's kind is the list its row is on, and a live gate's kind is test, build, lint, typecheck, scan or custom), required after two sessions within 30 days or all required while no index has learned one, and a trusted or managed spec's declared gates join the snapshot at the steer step and at Stop, each bound to the project root and its dir and matched by runner or whole-line digest, absorbing the learned family whose runs it took, but no check runner's output has a summary table, so a lint, typecheck or scan run's output is classified no_summary and never read.",
+      "implementation": "Gates are runner families from closed test, build, lint, typecheck and scan runner tables (rules version 35: a runner's kind is the list its row is on, and a live gate's kind is test, build, lint, typecheck, scan or custom), required after two sessions within 30 days or all required while no index has learned one, and a trusted or managed spec's declared gates join the snapshot at the steer step and at Stop, each bound to the project root and its dir and matched by runner or whole-line digest, absorbing the learned family whose runs it took. The check lists name the wrapped runs too: the lint, typecheck and scan scripts of npm, pnpm, yarn and bun, make's and gmake's lint, vet, typecheck and scan targets, pre-commit run, and tox -e lint, ruff and mypy; tsc is a typecheck with other words before its --noEmit. A script or target of any other name stays a build. Seven check runners' output is read by summary tables of their own (PF-PG2).",
       "integration": [
         {
           "event": "PreToolUse",
@@ -72,13 +98,10 @@
           "handler": "cmd/rashomon/recap_stop.go"
         }
       ],
-      "missing": [
-        "lint, typecheck and scan runs behind a wrapper (npm run lint, make lint, tox -e lint, pre-commit run) or with a flag before the word the row names (tsc -p . --noEmit) are still read as build or custom, since the tables name only the tool's own words",
-        "no gateout summary table for a lint, typecheck or scan runner: its output is classified no_summary, so a piped one stays masked_inconclusive"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Gate families"
     },
     {
@@ -139,10 +162,29 @@
         {
           "file": "internal/report/masked_outcome_test.go",
           "symbol": "TestMO1_ASummaryReadMaskedRunIsNotCounted"
+        },
+        {
+          "file": "internal/gateout/tables.go",
+          "symbol": "ReadsCheck"
+        },
+        {
+          "file": "internal/gateout/tally.go"
+        },
+        {
+          "file": "internal/gateout/norun_test.go",
+          "symbol": "TestPG2_UnittestsCountAndVerdictAreReadTogether"
+        },
+        {
+          "file": "internal/gateout/checks_test.go",
+          "symbol": "TestPG2_ACheckRunIsReadByItsRow"
+        },
+        {
+          "file": "internal/gateout/checks_test.go",
+          "symbol": "TestPG2_ARunnerSilentOnAPassNeverPasses"
         }
       ],
       "id": "PF-PG2",
-      "implementation": "The hook records the runner (runner_name, a row of the binary's own list) and the stage of the pipe that hid its exit status (masked_by); the post reads a gate run's output, at most 1 MiB, in memory, classifies it with gateout's tables keyed by the runner's table word and writes gate_output. From call schema 8 (schema 9 adds location_unread) and rules version 11, a masked run whose every later stage is tail without -c, tee or a bare cat, that ended ok and was not backgrounded, takes its outcome from the runner's own summary line: summary_pass is green (not for make, npm, yarn or pnpm, whose output holds every step's lines: their pass stays masked), summary_fail is red, empty_run is absent, each carrying outcome_from output_summary into the steer line and the Stop line, which names the runner and says it was read from its output. A bare fail line decides only for a runner whose table has no summary form (none now). Every other masked run is never green: a run behind head, grep, wc, sort, cut or an unlisted stage, an output with no summary line, a runner no table names, an older record, and a status hidden by something that is not a pipe (|| true, ; echo $?) stay in the masked_inconclusive state. pytest's pass and fail are anchored to its summary line, a fail with a count of at least 1, so a line of another tool's in a delegated run's output that counts 0 failed or 0 errors, and a test's own log line, are not a failure (GATEOUT-ZERO1), a crash (Fatal Python error, Killed) is red, the delegate runners' own failure markers (make ***, npm ERR!, yarn error Command failed, ERR_PNPM) are red, and a gate word for a runner no table names stays the line's first word.",
+      "implementation": "The hook records the runner (runner_name, a row of the binary's own list) and the stage of the pipe that hid its exit status (masked_by); the post reads a gate run's output, at most 1 MiB, in memory, classifies it with gateout's tables keyed by the runner's table word and writes gate_output. From call schema 8 (schema 9 adds location_unread) and rules version 11, a masked run whose every later stage is tail without -c, tee or a bare cat, that ended ok and was not backgrounded, takes its outcome from the runner's own summary line: summary_pass is green (not for make, npm, yarn or pnpm, whose output holds every step's lines: their pass stays masked), summary_fail is red, empty_run is absent, each carrying outcome_from output_summary into the steer line and the Stop line, which names the runner and says it was read from its output. A bare fail line decides only for a runner whose table has no summary form (none now). Every other masked run is never green: a run behind head, grep, wc, sort, cut or an unlisted stage, an output with no summary line, a runner no table names, an older record, and a status hidden by something that is not a pipe (|| true, ; echo $?) stay in the masked_inconclusive state. pytest's pass and fail are anchored to its summary line, a fail with a count of at least 1, so a line of another tool's in a delegated run's output that counts 0 failed or 0 errors, and a test's own log line, are not a failure (GATEOUT-ZERO1), a crash (Fatal Python error, Killed) is red, the delegate runners' own failure markers (make ***, npm ERR!, yarn error Command failed, ERR_PNPM) are red, and a gate word for a runner no table names stays the line's first word. unittest's pass is its count line with the OK under it, read together, and neither line alone is a verdict. Seven check runners have tables of their own, read for a run of their kind alone: ruff, golangci-lint, mypy and govulncheck for a pass and a failure, and tsc, eslint and cargo clippy for a failure only, since a clean run of theirs prints no line that says so, and a masked one stays masked_no_success_line. The check tables' lines are from memory, not from recorded runs.",
       "integration": [
         {
           "event": "PreToolUse",
@@ -163,7 +205,7 @@
       ],
       "missing": [
         "the pass read from the last summary line under the pipeline commands that drop it (head, grep, wc, sort, cut) and under any stage no list names: only tail, tee and cat read the summary, and the rest stay masked_inconclusive (VER-6 to VER-10)",
-        "a masked run on a runner no gateout table names (bun test) read from its output: it stays masked_unattributable; a masked unittest run that passed stays masked_no_success_line, because its OK line is no pass line"
+        "a masked run on a runner no gateout table names (dotnet test) read from its output: it stays masked_unattributable"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -283,7 +325,6 @@
         }
       ],
       "missing": [
-        "a lint, typecheck or scan claim reads no_gate_known unless a run of a tool on the check lists is recorded: wrapped and flag-first spellings are not (PF-PG1)",
         "no recorded Claude Code session shows the continue (e2e): the channel's floor came from the P-TRU-1 probe on 2.1.354, and the tests drive the hooks with payloads"
       ],
       "planned_pr": "",
@@ -365,10 +406,22 @@
         {
           "file": "internal/verify/platform.go",
           "symbol": "platformObligations"
+        },
+        {
+          "file": "internal/verify/rules_code.go",
+          "symbol": "codeRules"
+        },
+        {
+          "file": "internal/verify/rules_code.go",
+          "symbol": "codeSeenAt"
+        },
+        {
+          "file": "internal/verify/rules_code_test.go",
+          "symbol": "TestEM2_TheStopReadsWhatThePostsFound"
         }
       ],
       "id": "PF-PG5",
-      "implementation": "ledgerOf folds the snapshot into stable, replayable rows that read unknown rather than met on missing evidence, on every Stop (EvaluateStop is its one caller), and a declared gate's rows carry source spec under ids of their own; the done flag's clause reads its expected_evidence rows and `rashomon report --ledger` replays the last Stop's ledger from the record, with one spec_rule row per trusted or managed forbid_command, protect_path, require_evidence, order and forbid_code rule (violation unmet, no recorded violation met, undecided unknown; a forbid_code rule with an applicable write is always unknown, reason content not read), and, in the ledger verb's replay only, one platform_impact row per written Go package judged against the project's go test gate (PL-WIRE1), but it emits no proposed_check row, and its scope is the session at every point.",
+      "implementation": "ledgerOf folds the snapshot into stable, replayable rows that read unknown rather than met on missing evidence, on every Stop (EvaluateStop is its one caller), and a declared gate's rows carry source spec under ids of their own; the done flag's clause reads its expected_evidence rows and `rashomon report --ledger` replays the last Stop's ledger from the record, with one spec_rule row per trusted or managed forbid_command, protect_path, require_evidence, order and forbid_code rule (violation unmet, no recorded violation met, undecided unknown; a forbid_code rule is judged by what the posts counted of its pattern in the file tool's own input, in memory, so an applicable write whose text no post read, a shell line's or an input over 256 KiB, leaves it unknown), and, in the ledger verb's replay only, one platform_impact row per written Go package judged against the project's go test gate (PL-WIRE1), but it emits no proposed_check row, and its scope is the session at every point.",
       "integration": [
         {
           "event": "Stop",
@@ -381,7 +434,7 @@
       ],
       "missing": [
         "the ledger verb replays from the record: the tree is read now and the final message is not held, so a file changed since the Stop reads its rows stale and judgment_disclosed reads unknown",
-        "forbid_code reads unknown at every applicable write until an edit's content is read (EditMarks' pre-read, EDITMARKS-WIRE1, issue #207); the reason content not read is not persisted on the row",
+        "the reason a forbid_code row reads unknown, content not read, is not persisted on the row",
         "proposed_check rows",
         "watched_red_then_green for a declared gate: watches keys reds by learned family, so a declared row has none (DECLARED-GATES1 G13)",
         "the ledger verb reads files at replay, not at the Stop: the pgraph log, its digests, go.mod and the written Go files as they are when a person runs it"
@@ -878,11 +931,86 @@
         {
           "file": "internal/recap/recap_test.go",
           "symbol": "TestLineTestBending"
+        },
+        {
+          "file": "internal/editmarks/table.go"
+        },
+        {
+          "file": "internal/editmarks/editmarks.go",
+          "symbol": "Of"
+        },
+        {
+          "file": "internal/editmarks/editmarks.go",
+          "symbol": "OfWrite"
+        },
+        {
+          "file": "internal/editmarks/editmarks.go",
+          "symbol": "Generated"
+        },
+        {
+          "file": "internal/hook/editmarks.go",
+          "symbol": "marksBefore"
+        },
+        {
+          "file": "internal/hook/editmarks.go",
+          "symbol": "landedMarks"
+        },
+        {
+          "file": "internal/hook/editmarks.go",
+          "symbol": "gateMarks"
+        },
+        {
+          "file": "internal/shape/weakened.go",
+          "symbol": "WeakenedGate"
+        },
+        {
+          "file": "internal/verify/integrity_producers.go",
+          "symbol": "gateConfigEdited"
+        },
+        {
+          "file": "internal/verify/integrity_producers.go",
+          "symbol": "gateWeakened"
+        },
+        {
+          "file": "internal/editmarks/v2_test.go",
+          "symbol": "TestEM12_ASuppressionIsReadInSourceAndTestFiles"
+        },
+        {
+          "file": "internal/editmarks/v2_test.go",
+          "symbol": "TestEM15_EachLanguagesHeads"
+        },
+        {
+          "file": "internal/hook/editmarks_write_test.go",
+          "symbol": "TestEM_AWriteIsReadAgainstTheFileItReplaced"
+        },
+        {
+          "file": "internal/hook/editmarks_e2e_test.go",
+          "symbol": "TestEM_ARealEditSpeaksInTheFoldAtV5"
+        },
+        {
+          "file": "internal/hook/weakened_test.go",
+          "symbol": "TestWGH3_ARealLineSpeaksInTheFoldAtV4"
+        },
+        {
+          "file": "internal/verify/integrity_producers_test.go",
+          "symbol": "TestGP2_AWriteOfAGateConfigIsAnEntry"
+        },
+        {
+          "file": "internal/verify/integrity_producers_test.go",
+          "symbol": "TestGP3_AWeakenedLineIsAnEntry"
+        },
+        {
+          "file": "internal/verify/integrity_producers_test.go",
+          "symbol": "TestGP5_AGeneratedHeaderIsAnEntryOnEveryPathClass"
         }
       ],
       "id": "PF-PG12",
-      "implementation": "Nine closed integrity kinds are folded and kept user-only, with the one-way doors flagged at PostToolUse, and a frozen path edited is flagged there from a file tool's call against a protect_path rule, but no hook writes edit marks, so among the nine only tests_only_then_green and store_touched have producers in a session.",
+      "implementation": "Integrity kinds are closed, folded and kept user-only, with the one-way doors flagged at PostToolUse. Edit marks version 2 reads test definitions, skips and assertions at a line's head in eight languages and 12 inline suppressions anywhere in a line, from an Edit's or a MultiEdit's old text against its new and from a Write against the counts its declaration took of the file before the call (edit_marks_before); a mark holds ids and counts and no byte of the edit. They produce test_removed, skip_added, assertions_removed and suppression_added, and generated_edited where the file a write left has a generator's header. These five wait on config.json's edit_marks, which ships off and is set by hand, and are folded at record scope v5. gate_config_edited (a write of a CI definition or a check runner's own configuration, at v5) and gate_weakened (a Bash line that skips or hides a gate's checks, at every scope) wait on no switch. PF-PG12's folded kinds stay at nine: a frozen path edited is a post flag and a spec_rule verdict at Stop, never a folded kind. The list also holds ran_less_then_green, added after them, which is recorded and never steered.",
       "integration": [
+        {
+          "event": "PreToolUse",
+          "handler": "internal/hook/handle.go"
+        },
         {
           "event": "PostToolUse",
           "handler": "internal/hook/steerstep.go"
@@ -892,14 +1020,10 @@
           "handler": "cmd/rashomon/recap_stop.go"
         }
       ],
-      "missing": [
-        "the edit-marks writer (1.8p) for test_removed, skip_added, assertions_removed and suppression_added",
-        "producers for generated_edited, gate_weakened and gate_config_edited (IV-PRODUCERS1, D139)",
-        "folded kinds stay at nine: frozen-path is delivered as a post flag and as a spec_rule verdict at Stop, never as a folded integrity kind (SPEC-RULES1)"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Integrity markers (user-only)"
     },
     {
@@ -1233,10 +1357,38 @@
         {
           "file": "internal/graph/engine/impact_test.go",
           "symbol": "TestImpact_AnEditedFile"
+        },
+        {
+          "file": "pgraph/cache.go",
+          "symbol": "ExtractCached"
+        },
+        {
+          "file": "pgraph/syncroot.go",
+          "symbol": "DecodeDigests"
+        },
+        {
+          "file": "pgraph/ingest.go",
+          "symbol": "LoadScanRoot"
+        },
+        {
+          "file": "pgraph/cache_test.go",
+          "symbol": "TestPL6_CachedExtractionEqualsAFullOne"
+        },
+        {
+          "file": "pgraph/cache_test.go",
+          "symbol": "TestPL6_NothingIsReusedOnDoubt"
+        },
+        {
+          "file": "pgraph/cmd/pgraph/cache_test.go",
+          "symbol": "TestPL6_ASyncCachesWhatTheLastOneProves"
+        },
+        {
+          "file": "pgraph/cmd/pgraph/cache_test.go",
+          "symbol": "TestPL6_ASyncKeepsDispatchWithinTheDebounce"
         }
       ],
       "id": "PF-PL6",
-      "implementation": "Two speeds are read and neither is written. pgraph sync writes the sha256 of every Go file it read beside the log, and the ledger verb withholds a package's hash where a file the digests list for it reads otherwise now. engine.Impact holds a proven call out of date with the one file it is in, and a possible call with every file of its language (lang.Uses.Whole), so after an edit the count that takes in possible calls reads unknown where the proven count still stands. Every sync and every index still re-extracts both tiers whole, and no timing is published.",
+      "implementation": "Two speeds are read and written. pgraph sync writes the sha256 of every Go file it read beside the log, and the next sync takes a package's PROVEN facts from the log where its files and everything it imports are unchanged by those digests, and walks the others (ExtractCached). The ALGORITHMIC facts rest on the whole program and are extracted whole, unless -cha-debounce d keeps those of a log written less than d ago (0, the default, never does), and the modules then load without dependency bodies (LoadScanRoot). -timings prints the load, the PROVEN tier and the dispatch tier apart, with the packages reused. The ledger verb withholds a package's hash where a file the digests list for it reads otherwise now. engine.Impact holds a proven call out of date with the one file it is in, and a possible call with every file of its language (lang.Uses.Whole), so after an edit the count that takes in possible calls reads unknown where the proven count still stands.",
       "integration": [
         {
           "event": "verb",
@@ -1251,14 +1403,10 @@
           "handler": "cmd/rashomon/graph_views.go"
         }
       ],
-      "missing": [
-        "a per-package content-hash gate before PROVEN re-extraction: every sync re-extracts every package",
-        "a debounce before CHA re-sync",
-        "the two timings published separately"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Two-speed invalidation"
     },
     {
@@ -1310,10 +1458,52 @@
         {
           "file": "cmd/rashomon/mcp_test.go",
           "symbol": "TestMCP_ImpactNamesWhoCallsAndImports"
+        },
+        {
+          "file": "internal/graph/lang/treesit/treesit.go",
+          "symbol": "Uses"
+        },
+        {
+          "file": "internal/graph/lang/treesit/calls.go"
+        },
+        {
+          "file": "internal/graph/lang/pylite/pylite.go"
+        },
+        {
+          "file": "internal/graph/engine/impactcover.go",
+          "symbol": "CallGaps"
+        },
+        {
+          "file": "internal/graph/lang/treesit/calls_test.go",
+          "symbol": "TestUses_CallsWhereTheyAreRead"
+        },
+        {
+          "file": "internal/graph/lang/treesit/calls_test.go",
+          "symbol": "TestCalls_TS"
+        },
+        {
+          "file": "internal/graph/lang/treesit/calls_test.go",
+          "symbol": "TestCalls_Rust"
+        },
+        {
+          "file": "internal/graph/lang/treesit/java_calls_test.go",
+          "symbol": "TestCalls_Java"
+        },
+        {
+          "file": "internal/graph/lang/treesit/php_calls_test.go",
+          "symbol": "TestCalls_PHP"
+        },
+        {
+          "file": "internal/graph/lang/treesit/ruby_calls_test.go",
+          "symbol": "TestCalls_Ruby"
+        },
+        {
+          "file": "internal/graph/lang/treesit/cpp_calls_test.go",
+          "symbol": "TestCalls_Cpp"
         }
       ],
       "id": "PF-PL7",
-      "implementation": "engine.Impact gives one symbol, contract or table its fan-in, its fan-out and a reach bounded at 3 steps and 200 nodes, each as two counts that are never added: the proven one, and the one that takes in possible and algorithmic uses (figure.Figure). `rashomon graph impact` prints them in words, from the saved index or, with none, from the source as it reads now, and the MCP tool autosteer_impact names who calls and imports a file or symbol. internal/platform's Figures computes the same three figures over the pgraph log, and its package-level callers read (Locate, Callers) is behind the prompt note's direct-caller count.",
+      "implementation": "engine.Impact gives one symbol, contract or table its fan-in, its fan-out and a reach bounded at 3 steps and 200 nodes, each as two counts that are never added: the proven one, and the one that takes in possible and algorithmic uses (figure.Figure). `rashomon graph impact` prints them in words, from the saved index or, with none, from the source as it reads now, and the MCP tool autosteer_impact names who calls and imports a file or symbol. internal/platform's Figures computes the same three figures over the pgraph log, and its package-level callers read (Locate, Callers) is behind the prompt note's direct-caller count. Calls are read natively in all nine languages: Go's from the pgraph log, Python's by pylite, and those of TypeScript and JavaScript, Rust, Java, PHP, Ruby, and C and C++ by treesit. treesit's are algorithmic and none is proven, so for those languages the inclusive count is unknown only where a file that could hold a use was not read, and the proven count is unknown unless an index.scip beside the source supplies the calls.",
       "integration": [
         {
           "event": "verb",
@@ -1325,7 +1515,6 @@
         }
       ],
       "missing": [
-        "calls are read for Go and Python: for the six other languages the index reads, a proven count is unknown unless an index.scip beside the source supplies the calls",
         "the bound's depth of 3 and 200 nodes are placeholders no measurement has set, and platform.Figures is called by no command"
       ],
       "planned_pr": "",
@@ -1572,22 +1761,64 @@
       "evidence": [
         {
           "file": "pgraph/doc.go"
+        },
+        {
+          "file": "internal/platform/buildcfg.go",
+          "symbol": "untracked"
+        },
+        {
+          "file": "internal/platform/buildcfg.go",
+          "symbol": "parseConfig"
+        },
+        {
+          "file": "internal/platform/buildnames.go",
+          "symbol": "isOS"
+        },
+        {
+          "file": "internal/platform/read.go",
+          "symbol": "Read"
+        },
+        {
+          "file": "internal/recap/platform.go",
+          "symbol": "UntrackedLines"
+        },
+        {
+          "file": "cmd/rashomon/report_platform.go",
+          "symbol": "platformWarning"
+        },
+        {
+          "file": "internal/platform/buildcfg_test.go",
+          "symbol": "TestPL12a_AFileOutsideEveryTrackedConfigIsUntracked"
+        },
+        {
+          "file": "internal/verify/platform_untracked_test.go",
+          "symbol": "TestPL12d_AnUntrackedFileOwesAnUnknownRow"
+        },
+        {
+          "file": "internal/recap/platform_untracked_test.go",
+          "symbol": "TestPL12e_TheStopWarnsOfAnUntrackedFile"
+        },
+        {
+          "file": "cmd/rashomon/report_platform_test.go",
+          "symbol": "TestPL12g_TheLedgerWarnsOfAnUntrackedFile"
         }
       ],
       "id": "PF-PL12",
-      "implementation": "pgraph's package doc names the untracked-configuration warning as a later slice, and no detector exists.",
+      "implementation": "Read holds each Go file the session wrote against every build configuration with a live fact in the pgraph log, by the go tool's own rules: the name's GOOS and GOARCH suffixes, its //go:build and +build lines, and the configuration's tags. A package with a written file none of them compiles is FactsUntracked: its obligation reads unknown, never zero obligations, and the Stop line and the ledger verb both print a warning that names the file and the tracked configurations. A _test.go file is passed over, as no sync reads one, and a file that is out of a build only for importing C is not reported.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "Stop",
+          "handler": "cmd/rashomon/recap_stop.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/report_ledger.go"
         }
       ],
-      "missing": [
-        "a detector that compares a changed file against every tracked Config and warns loudly, never zero obligations"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "none",
+      "status": "built",
       "title": "Untracked build-configuration warning"
     },
     {
@@ -1612,22 +1843,36 @@
         {
           "file": "pgraph/cha_test.go",
           "symbol": "TestPL3_CorpusPrecisionRecall"
+        },
+        {
+          "file": "pgraph/cmd/pgraph/eval.go",
+          "symbol": "runEval"
+        },
+        {
+          "file": "pgraph/cmd/pgraph/eval.go",
+          "symbol": "evalCorpus"
+        },
+        {
+          "file": "pgraph/cmd/pgraph/eval_test.go",
+          "symbol": "TestPL13_EvalPrintsThePublishedFigure"
+        },
+        {
+          "file": "pgraph/cmd/pgraph/eval_test.go",
+          "symbol": "TestPL13_EvalReadsTheLabelsItIsGiven"
         }
       ],
       "id": "PF-PL13",
-      "implementation": "Score and Describe compute precision and recall, NaN when undefined, and a test reproduces the published figure on the real corpus, but no pgraph eval command exists, and the PRD's done-when names one.",
+      "implementation": "Score and Describe compute precision and recall, NaN when undefined. `pgraph eval <corpus>` loads the Go module at the corpus, runs Dispatch, scores it against the module's hand-written labels.tsv (or -labels) and prints the one line the figure is published by; it writes nothing. A test holds the command to the published figure on the dispatch corpus.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "verb",
+          "handler": "pgraph/cmd/pgraph/eval.go"
         }
       ],
-      "missing": [
-        "a pgraph eval command in a main package that runs Dispatch, Score and Describe against a named corpus"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Accuracy publication"
     },
     {
@@ -1862,22 +2107,36 @@
         {
           "file": "cmd/rashomon/recent_agent.go",
           "symbol": "refuseRecent"
+        },
+        {
+          "file": "internal/learn/mine_marks.go",
+          "symbol": "writeMarks"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_IncrementalEqualsFromScratch"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_WriteMarksPreservesOtherSourcesMarks"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_AnotherAgentsOldMarkMovesNoTranscript"
         }
       ],
       "id": "PF-HD3",
-      "implementation": "internal/episode finds a session's mistakes as pure functions of its steps, in five kinds (a failed act run again, a check that passed and then failed after edits, a correction by the person, an edit put back, an identical call retried after an identical failure), each with what resolved it where something did, and names no agent, language or runner. `rashomon learn mine` reads this project's local transcripts across Claude Code, Codex, Cursor and Antigravity (`--agent claude-code|codex|cursor|gemini|all`) from where its last run stopped (a mark per transcript and a bounded look-back before it), with no model and no connection, keeps each episode once under a digest of its row with the command's words masked, and adds the lessons the candidate floors pass at proposed; it is refused in an agent session (including SG-2 RecentDeclarationSignal). A subagent's steps and an external tool's failure are not counted as the agent's mistakes.",
+      "implementation": "internal/episode finds a session's mistakes as pure functions of its steps, in five kinds (a failed act run again, a check that passed and then failed after edits, a correction by the person, an edit put back, an identical call retried after an identical failure), each with what resolved it where something did, and names no agent, language or runner. `rashomon learn mine` reads this project's local transcripts across Claude Code, Codex, Cursor and Antigravity (`--agent claude-code|codex|cursor|gemini|all`) from where its last run stopped (a mark per transcript and a bounded look-back before it), with no model and no connection, leaves the mark of a transcript it was not given, another agent's among them, as it was, keeps each episode once under a digest of its row with the command's words masked, and adds the lessons the candidate floors pass at proposed; it is refused in an agent session (including SG-2 RecentDeclarationSignal). A subagent's steps and an external tool's failure are not counted as the agent's mistakes. A test holds mining in steps to the same result as mining from scratch.",
       "integration": [
         {
           "event": "verb",
           "handler": "cmd/rashomon/learn_mine.go"
         }
       ],
-      "missing": [
-        "no test holds the row's done-when, that a rebuild from scratch equals incremental mining: a transcript is read from its mark with a look-back of at most 200 lines, and an episode's id keeps it from being kept twice"
-      ],
+      "missing": [],
       "planned_pr": "#411",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Episode mining"
     },
     {
@@ -1986,10 +2245,22 @@
         {
           "file": "internal/learn/lock_test.go",
           "symbol": "TestLOCK1_AWriteToASignedPartStillQuarantines"
+        },
+        {
+          "file": "internal/learn/replay.go",
+          "symbol": "contradictions"
+        },
+        {
+          "file": "internal/learn/replay.go",
+          "symbol": "Replay"
+        },
+        {
+          "file": "internal/learn/replay_test.go",
+          "symbol": "TestReplay_ResolutionsThatInvertEachOtherMakeNoCandidate"
         }
       ],
       "id": "PF-HD5",
-      "implementation": "The candidate floors are one function (learn.Candidate: 3 episodes, 3 sessions, 2 days, consistency 0.75, no contradiction), `rashomon learn mine` nominates through it and adds each candidate at proposed, a lesson is approved only by a one-time code typed back at the terminal, and an outside write to the learning state quarantines every lesson to proposed; label rows a stopped learn command left after the last signed save are cut and named instead, and quarantine nothing. An approved lesson reaches the agent with a prompt or at its trigger (PF-HD6).",
+      "implementation": "The candidate floors are one function (learn.Candidate: 3 episodes, 3 sessions, 2 days, consistency 0.75, no contradiction), `rashomon learn mine` nominates through it and adds each candidate at proposed, a lesson is approved only by a one-time code typed back at the terminal, and an outside write to the learning state quarantines every lesson to proposed; label rows a stopped learn command left after the last signed save are cut and named instead, and quarantine nothing. An approved lesson reaches the agent with a prompt or at its trigger (PF-HD6). A contradiction is a pair of one key's resolutions that invert each other, a word one added and the other removed; Replay counts them, and one keeps the key from being a candidate.",
       "integration": [
         {
           "event": "verb",
@@ -2001,8 +2272,7 @@
         }
       ],
       "missing": [
-        "a mismatch is seen at the next prompt (no delivery, one flag) and the quarantine is written only when a learn verb opens the ledger; the key is readable by an agent with the user's rights",
-        "no contradiction is counted: the miner leaves Evidence.Contradictions at zero, so that floor always holds"
+        "a mismatch is seen at the next prompt (no delivery, one flag) and the quarantine is written only when a learn verb opens the ledger; the key is readable by an agent with the user's rights"
       ],
       "planned_pr": "#411",
       "session_proof": "",
@@ -2114,18 +2384,45 @@
         {
           "file": "internal/learn/ledger_test.go",
           "symbol": "TestP6_ImportLandsAtProposed"
+        },
+        {
+          "file": "internal/graph/knowledge/teampack.go",
+          "symbol": "ParseTeamPack"
+        },
+        {
+          "file": "internal/learn/teampack.go",
+          "symbol": "teamPackLessons"
+        },
+        {
+          "file": "internal/graph/knowledge/teampack_test.go",
+          "symbol": "TestTeamPack_Expiry"
+        },
+        {
+          "file": "internal/graph/knowledge/teampack_test.go",
+          "symbol": "TestTeamPack_Refuses"
+        },
+        {
+          "file": "internal/graph/knowledge/teampack_test.go",
+          "symbol": "TestImport_TeamPack"
+        },
+        {
+          "file": "internal/learn/teampack_test.go",
+          "symbol": "TestTeamPack_ImportsAtProposed"
         }
       ],
       "id": "PF-HD7",
-      "implementation": "learn import adds a shared lessons file at proposed and each lesson needs approval at the user's own terminal, but packs are not counts-only, pinned or expiring, and no repository or organisation tier exists.",
+      "implementation": "`rashomon learn import` and `rashomon graph knowledge import` read a team-pack.json by one verifier (ParseTeamPack): it is refused whole unless its sha256 digest covers its content, it expires within 90 days, at the earliest end of its rows' approvals, and every row is approved and holds nothing secret-shaped. The digest shows an accidental change and is no signature, so the approval a pack carries is not taken over: its rows land at proposed as lessons, or held as knowledge, until a person approves them at their own terminal. A pack may name a repository or organisation tier, which is checked and used for nothing. Packs carry the rules' text and are not counts-only, and what writes a pack is not in this tree.",
       "integration": [
         {
           "event": "verb",
           "handler": "cmd/rashomon/learn.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/graph.go"
         }
       ],
       "missing": [
-        "sha256-pinned packs that expire within 90 days",
         "repository and organisation tiers through PRs (#84 review)",
         "the counts-only clause predates the 10-21 content ruling (Q0 reversed); the owner rules which holds"
       ],
@@ -2164,10 +2461,33 @@
         {
           "file": "internal/learn/sources_test.go",
           "symbol": "TestSources_RecurrenceKnownAnswers"
+        },
+        {
+          "file": "internal/episode/pushback.go",
+          "symbol": "DefaultPushback"
+        },
+        {
+          "file": "internal/learn/mine.go",
+          "symbol": "Mine"
+        },
+        {
+          "file": "internal/learn/mine_marks.go"
+        },
+        {
+          "file": "internal/episode/pushback_test.go",
+          "symbol": "TestDefaultPushback"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_APushbackIsKept"
+        },
+        {
+          "file": "cmd/rashomon/learn_replay_test.go",
+          "symbol": "TestLearnReplay_CountsAPushback"
         }
       ],
       "id": "PF-HD8",
-      "implementation": "Corrections are counted when a person asks for them, and are never shown to the agent. `rashomon audit` folds the Claude Code transcripts on disk into one count per kind of correction (interrupted, rejected, blocked, pushed back, failed again) and prints a card, and --keep keeps the before count. `rashomon learn replay` and `rashomon learn mine` count correction episodes by key: the person stopped the agent or refused a call, or a rule of theirs refused one. `rashomon learn sources` counts on how many other pull requests a review finding is raised again. No count is surfaced as a draft spec-rule suggestion, and prompt_class stays off.",
+      "implementation": "Corrections are counted when a person asks for them, and are never shown to the agent. `rashomon audit` folds the Claude Code transcripts on disk into one count per kind of correction (interrupted, rejected, blocked, pushed back, failed again) and prints a card, and --keep keeps the before count. `rashomon learn replay` and `rashomon learn mine` count correction episodes by key: the person stopped the agent or refused a call, a rule of theirs refused one, or a line they typed opens by turning the agent back (episode.DefaultPushback, the one word list audit reads too). `rashomon learn sources` counts on how many other pull requests a review finding is raised again. No count is surfaced as a draft spec-rule suggestion, and prompt_class stays off.",
       "integration": [
         {
           "event": "verb",
@@ -2180,11 +2500,14 @@
         {
           "event": "verb",
           "handler": "cmd/rashomon/learn_sources.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_mine.go"
         }
       ],
       "missing": [
-        "the count surfaced as a draft spec-rule suggestion (LRN-23 to LRN-25; D-REC-3 open)",
-        "learn replay and learn mine read no correction made in words: episode.Options.Pushback is set by no command, and audit reads its own word list"
+        "the count surfaced as a draft spec-rule suggestion (LRN-23 to LRN-25; D-REC-3 open)"
       ],
       "planned_pr": "#414",
       "session_proof": "",
@@ -2249,10 +2572,42 @@
         {
           "file": "internal/learn/ledger_test.go",
           "symbol": "TestP6_AgentWriteQuarantinesEveryFact"
+        },
+        {
+          "file": "internal/learn/kept.go",
+          "symbol": "learnRoom"
+        },
+        {
+          "file": "internal/learn/kept.go",
+          "symbol": "trimLabelFile"
+        },
+        {
+          "file": "cmd/rashomon/learn_switch.go",
+          "symbol": "cmdLearnSwitch"
+        },
+        {
+          "file": "cmd/rashomon/learn_switch.go",
+          "symbol": "learnOff"
+        },
+        {
+          "file": "internal/learn/kept_caps_test.go",
+          "symbol": "TestHD10_TheLearnerCapsHoldForRowsAndWholeFiles"
+        },
+        {
+          "file": "internal/learn/kept_caps_test.go",
+          "symbol": "TestHD10_ALabelTrimsToTheTighterCap"
+        },
+        {
+          "file": "cmd/rashomon/learn_switch_test.go",
+          "symbol": "TestHD10_LearnOffRefusesWhatWritesAndLeavesWhatReads"
+        },
+        {
+          "file": "cmd/rashomon/learn_switch_test.go",
+          "symbol": "TestHD10_LearnOffGivesNoLesson"
         }
       ],
       "id": "PF-HD10",
-      "implementation": "Quarantine and a zero-residue purge of the learner's files are built, but no 16 MiB or 64 MiB cap exists, only active.json being capped, and learn off does not exist.",
+      "implementation": "Quarantine and a zero-residue purge of the learner's files are built. One project's folder under learn/ holds at most 16 MiB and every project's together at most 64 MiB, beside each file's own cap: a write takes the least room of the three, a label row that would pass it trims the oldest rows, and a write with no room is refused and leaves the old bytes. The sources/ a person places are in neither count. `rashomon learn off` and `rashomon learn on`, for the user or with --project for one project, set the switch in config.json: off gives the agent no lesson and refuses the verbs that write, the ones that read still work, and an agent session cannot set it.",
       "integration": [
         {
           "event": "verb",
@@ -2263,13 +2618,10 @@
           "handler": "cmd/rashomon/learn.go"
         }
       ],
-      "missing": [
-        "16 MiB per-project and 64 MiB total caps: labels.ndjson is appended without one",
-        "learn off (LRN-11, LRN-28 to LRN-36)"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Storage bounds and quarantine"
     },
     {
@@ -2290,22 +2642,48 @@
         {
           "file": "internal/baseline/baseline_test.go",
           "symbol": "TestKey_FindsTheGitRootByWalkingUp"
+        },
+        {
+          "file": "internal/learn/scope.go",
+          "symbol": "ProjectDir"
+        },
+        {
+          "file": "internal/learn/scope.go",
+          "symbol": "BypassedLegacyDir"
+        },
+        {
+          "file": "cmd/rashomon/learn.go",
+          "symbol": "bypassedNote"
+        },
+        {
+          "file": "internal/learn/scope_test.go",
+          "symbol": "TestHD11_ClonesOfOneOriginShareALedger"
+        },
+        {
+          "file": "internal/learn/scope_test.go",
+          "symbol": "TestHD11_AnOlderLedgerIsKept"
+        },
+        {
+          "file": "cmd/rashomon/learn_scope_test.go",
+          "symbol": "TestHD11_ALessonOfOneCloneIsGivenInAnother"
+        },
+        {
+          "file": "cmd/rashomon/learn_scope_test.go",
+          "symbol": "TestHD11_ABypassedLedgerIsSaidOnce"
         }
       ],
       "id": "PF-HD11",
-      "implementation": "The learner's project is the work tree root found by walking up to .git, else the directory, so the normalised git origin is not used and two clones of one repository are two ledgers.",
+      "implementation": "The learner's ledger is named by the repository's normalised git origin (baseline.RepoID, read from .git/config with no git run), so clones and worktrees of one repository share one. A project with no origin, or whose git files are refused, is named by its work tree root. A ledger an older build wrote under the checkout's name stays the one in use while the origin has none of its own; once it has, the checkout's is no longer read, and the learn verbs say so with its path. The learn switch's --project scope is still the checkout's.",
       "integration": [
         {
           "event": "verb",
           "handler": "cmd/rashomon/learn.go"
         }
       ],
-      "missing": [
-        "the normalised git origin as the key (Q2 lean)"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Scope key"
     },
     {
@@ -2479,10 +2857,18 @@
         {
           "file": "cmd/rashomon/learn_mine_test.go",
           "symbol": "TestLearnMine_ProposesFromThisProjectsSessionsOnly"
+        },
+        {
+          "file": "cmd/rashomon/learn_mine.go",
+          "symbol": "findMined"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestMine_EachSourceIsReadByItsOwnReader"
         }
       ],
       "id": "PF-HD16",
-      "implementation": "The learner is its own package with its own store, key, lock and purge, and neither hook nor store imports it: the hook paths reach it from cmd alone, and read only its active.json (recap's prompt path and the post's trigger path). It reads content: `rashomon learn mine` and `rashomon learn replay` read Claude Code's transcripts, the commands and their failures, in memory, and what mine keeps of an episode is its key and a template with the command's words masked.",
+      "implementation": "The learner is its own package with its own store, key, lock and purge, and neither hook nor store imports it: the hook paths reach it from cmd alone, and read only its active.json (recap's prompt path and the post's trigger path). It reads content: `rashomon learn mine` reads the local transcripts of Claude Code (the default), Codex, Cursor and Antigravity (--agent), and `rashomon learn replay` reads Claude Code's, the commands and their failures, in memory, and what mine keeps of an episode is its key and a template with the command's words masked.",
       "integration": [
         {
           "event": "verb",
@@ -2498,7 +2884,7 @@
         }
       ],
       "missing": [
-        "it reads Claude Code's transcripts where they lie, not the store's body copies (rashomon bodies on), and no other agent's sessions"
+        "it reads each agent's transcripts where they lie, not the store's body copies (rashomon bodies on), which are of Claude Code's transcripts alone; learn replay reads no other agent's sessions"
       ],
       "planned_pr": "#411",
       "session_proof": "",
@@ -2554,5 +2940,5 @@
       "title": "Seed from existing sessions"
     }
   ],
-  "tree": "f9536bb81e7bbcf073247dabfde94e1592de3035"
+  "tree": "96e328efbe71fe2755b8b4bbabb8b9f17ba042b5"
 }

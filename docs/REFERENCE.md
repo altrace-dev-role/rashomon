@@ -142,12 +142,24 @@ it does, verify the result, update what is known.
   spec you have trusted sets for them, and the checks to run before done.
 - The end-of-turn check: whether a test or build passed after the last edit,
   and whether done was claimed without one.
+- Lint, typecheck and scan gates, behind a wrapper too (`npm run lint`,
+  `make lint`, `pre-commit run`, `tox -e mypy`), and the summary line of a check
+  runner's output where a pipe hides its exit status.
+- Integrity markers that hold ids and counts and never a byte of the edit: a
+  command that skips or hides a gate's checks, and an edit to a gate's own
+  configuration. With `edit_marks` set to `on` in the store's `config.json`,
+  which you do by hand, also a test, an assertion or a skip that moved, an added
+  suppression, and an edited generated file.
 - In a repository you have indexed
   ([Index your repository](#index-your-repository)): a brief drawn from the
-  repository's own graph with each request, and for Go and Python a check of
-  each edit against that graph.
+  repository's own graph with each request, with native call graphs in all 9
+  languages the index reads, and for Go and Python a check of each edit against
+  that graph.
 - A lesson you approve at a terminal can be sent to the agent: one you import,
   or one `rashomon learn mine` proposed from this project's past sessions.
+- A team's approved decisions and lessons, imported from a
+  `.rashomon/team-pack.json` kept in git: pinned by SHA-256, good for at most 90
+  days, and held here until you approve each one.
 - With no setup: `rashomon xray` reads the sessions your coding agents left on
   this machine and writes one page, and `rashomon graph view` and
   `rashomon graph impact` read the repository's code
@@ -163,9 +175,7 @@ it does, verify the result, update what is known.
   `rashomon learn mine` proposes lessons when you run it, and you approve each
   one.
 - Keeping a long session's thread across a compaction or a restart.
-- Calls in Java, PHP, Ruby, and C/C++, and Windows. The index reads Go,
-  Python, TypeScript/JavaScript, and Rust calls natively (plus `index.scip`
-  when present); macOS and Linux today.
+- Windows. rashomon runs on macOS and Linux today.
 
 ## Index your repository
 
@@ -201,6 +211,12 @@ the first line after the install script:
 forgets it. Without the sync, `rashomon graph index` builds nothing, writes
 nothing, and prints the lines to type.
 
+A later sync extracts proven facts again only for the packages whose files, by
+content hash, or whose imports changed; `pgraph sync -cha-debounce 10m .` also keeps the possible
+calls of a log written less than ten minutes ago, `-timings` prints what each
+step took, and `pgraph eval <corpus>` scores the possible calls found in a Go
+module against the hand-written `labels.tsv` in it.
+
 A Python repository is indexed by `rashomon graph index` alone, by a reduced
 reader: definitions, imports and calls by name. In a Python repository, the
 brief of a unit at the first edit in it, the check after an edit and the keeping
@@ -214,16 +230,16 @@ The Python reader is a first version; the release notes list what it does not
 read yet.
 
 TypeScript and JavaScript, Rust, Java, PHP, Ruby, and C and C++ are indexed by
-`rashomon graph index` alone as well. TypeScript/JavaScript and Rust extract
-bounded lexical and import-resolved algorithmic call edges natively, and an
-`index.scip` file written by a compiler's own indexer (in a unit's directory or
-at the repository root) supplies compiler-grade calls and supersedes native
-call edges for any file it covers. Java, PHP, Ruby, and C and C++ use a
-structural reader: what each file declares, what it imports, and the routes,
-requests, events and tables its strings name, without following calls; for a
-symbol in one of those languages without `index.scip`, an answer about who calls
-it says the callers are not known and names the files that were not read for
-calls; it never says "none". rashomon runs no indexer. An edit
+`rashomon graph index` alone as well. For all 6 it reads what each file
+declares, what it imports, and the routes, requests, events and tables its
+strings name, and extracts bounded lexical and import-resolved algorithmic call
+edges natively. An `index.scip` file written by a compiler's own indexer (in a
+unit's directory or at the repository root) supplies compiler-grade calls and
+supersedes the native call edges for any file it covers. Who calls a
+symbol, possible calls included, reads `unknown`, never "none" or 0, only where
+files that could hold a use were not read for calls, and those files are named.
+The native edges are possible calls and not proven ones, so the count of proven
+callers stays `unknown` with no `index.scip`. rashomon runs no indexer. An edit
 in one of these languages reaches the graph at the next
 `rashomon graph index`, not during the session. The first edit in a session of
 a file no reader here reads tells you so, once for each kind of file.
@@ -509,7 +525,10 @@ its last command, so `pytest -q | tail` exits 0 whether the tests passed or not,
 and rashomon cannot take the pass from the exit status. When every stage after
 the runner is `tail` (without `-c`), `tee` or a bare `cat`, rashomon reads the
 runner's own summary line in the output, in memory, and counts that. It does this
-for pytest, `go test`, `cargo test`, jest and vitest. A pass from a piped `make`,
+for pytest, `python3 -m unittest`, `go test`, `cargo test`, jest and vitest, and
+for the check runners ruff, golangci-lint, mypy and govulncheck. From `tsc`,
+eslint and `cargo clippy` it reads a failure only, because a clean run of theirs
+prints no line that says so. A pass from a piped `make`,
 `npm run`, yarn or pnpm still reads as hidden, because a pass line in their output
 belongs to one step, not the whole command; their own failure markers (make's
 `***`, `npm ERR!`, yarn's `error Command failed`, pnpm's `ERR_PNPM`) do read as a
@@ -521,7 +540,7 @@ after the last edit (read from its output; the pipe hid the exit status)". A run
 still reads as hidden when a later stage is any other command (`head`, `grep`,
 `wc`, `sort`, `cut`), when the output has no summary line (for example `tail -3`
 cut it off), when the runner is one rashomon has no summary reader for, such as
-`python3 -m unittest`, and when `|| true` or `; echo $?` hides the status instead
+`dotnet test`, and when `|| true` or `; echo $?` hides the status instead
 of a pipe. Running the tests unpiped, or asking the agent to in your CLAUDE.md,
 is no longer needed for the pipes above and still gives the exit status for the
 rest. With `set -o pipefail;` in front, a line piped to `tail` or `grep` fails
@@ -550,7 +569,11 @@ refused from an agent session. With the plugin, use `/plugin`.
 **How much disk does it use?** At most 512 MiB of runs by default; the oldest
 runs go first, each leaving a gap record. `RASHOMON_STORE_CAP_BYTES` sets the
 cap in bytes, and `0` keeps everything. The store's `graph/` directory is not
-counted and stays until `rashomon purge`.
+counted and stays until `rashomon purge`. What learning keeps has caps of its
+own: 16 MiB for each project and 64 MiB for all of them. A project there is its
+git `origin`, normalized, so clones of one repository share a ledger; with no
+`origin`, or where only an older ledger of the checkout exists, it is the
+checkout.
 
 ## Inside a sandbox
 
@@ -596,7 +619,7 @@ under the call if the command named it.
 | `rashomon graph impact NAME [DIR]` | Say who depends on one symbol, contract or table, directly and in up to 3 steps: the proven count and the one with possible uses apart, `unknown` where the files that could hold a use were not read, and which files those are |
 | `rashomon graph enrich --request FILE [--knowledge] [--items N] [DIR]` | Write FILE, a question for a model of your choice: which words people use for this code. FILE holds symbol names, signatures, comments and file paths, and with `--knowledge` the text of the decisions and lessons; rashomon sends it nowhere |
 | `rashomon graph enrich --request FILE --answer FILE [DIR]` | Check the model's answer to that question against the code and write the rows that hold to `.rashomon/lexicon.json`, which the prompt brief reads; every other row is named with why |
-| `rashomon graph knowledge import FILE...` | Write the decisions, lessons and requirements that FILE... hold (a failure ledger, decision lines, a directory of decision records, a truth table) under `.rashomon/knowledge/` of the index at or above the working directory, then index again; a new row is held until you trust it |
+| `rashomon graph knowledge import FILE...` | Write the decisions, lessons and requirements that FILE... hold (a failure ledger, decision lines, a directory of decision records, a truth table) under `.rashomon/knowledge/` of the index at or above the working directory, then index again; a new row is held until you trust it. A `team-pack.json` is one such FILE: it is refused whole unless its SHA-256 digest matches and it expires within 90 days |
 | `rashomon graph knowledge trust [--all] [ID...]` | With no ID, list the rows held, which the agent is not sent until you trust them; with IDs, or `--all`, show each row whole on the terminal; they count as trusted once the digest's first 8 characters are typed back there, until their words or files change |
 | `rashomon graph knowledge untrust ID...` | Take that trust back |
 | `rashomon why [--session S\|last] [--json] [--redact] ID-PREFIX` | Say why one note fired: its pattern and key, the state it ended in, the calls it cites and the gate or rule it came from; reads, writes nothing |
@@ -613,7 +636,7 @@ under the call if the command named it.
 | `rashomon learn off \| on [--user \| --project]` | Turn learning off or on, for you (the default) or for this project; off gives the agent no lesson and refuses `learn mine`, `import`, `label`, `propose` and `ingest`, while `learn`, `learn report` and `learn replay` still read; refused from an agent session |
 | `rashomon learn approve ID` | Show lesson ID and a one-time code on the terminal; the lesson may reach the agent only once that code is typed back there |
 | `rashomon learn withdraw ID` | The same, to stop an approved lesson: once the code is typed back, it no longer reaches the agent until it is approved again |
-| `rashomon learn import FILE` | Add a shared lessons file's rows at `proposed` |
+| `rashomon learn import FILE` | Add a shared lessons file's rows at `proposed`; FILE may be a `team-pack.json`, refused whole unless its SHA-256 digest matches and it expires within 90 days |
 | `rashomon learn label SESSION` | Label each lesson or decision the session's graph brief delivered by whether the session then wrote a path its line named, and each lesson given at its trigger by whether the mistake came back after it: that part reads the session's transcript and keeps no word of it |
 | `rashomon learn label --closed` | Label SESSION for each closed session of this project that a lesson's line is in; a session still open is left for a later run |
 | `rashomon learn replay [--days N] [--label FILE]` | Count the mistakes in the last N days (default 14) of Claude Code sessions on this machine and print the lessons they would give, with `<*>` for each word of a command that rashomon does not know: read here, written nowhere, 0 tokens; `--label` writes a sample to a new FILE for you to mark, and `rashomon learn replay --score FILE` reads the marks back |
