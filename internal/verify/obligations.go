@@ -42,9 +42,12 @@ import (
 // (specObligations), expected_evidence rows from the task file (evidence.go,
 // card 3.3) and platform_impact rows from the pgraph log internal/platform
 // reads, judged against the record's runs (platform.go, card PL-WIRE1),
-// which EvaluateStop appends after ledgerOf's; no proposed_check row is
-// emitted yet. Every row so far is the session's; a Stop then adds its own
-// turn's rows after all of them (ledger_turn.go, W-M3.1).
+// which EvaluateStop appends after ledgerOf's; proposed_check rows, and any
+// platform_impact row the graph's producers derived, come from
+// StopInput.Produced (producers.go). Every row so far is the session's; a
+// Stop then adds its own turn's rows after all of them (ledger_turn.go,
+// W-M3.1), and a subtask, commit, push or pull request point the rows of its
+// own window (ledger_window.go, PF-PG13).
 
 // ObligationKind is what an obligation owes (PRD section 5).
 type ObligationKind string
@@ -126,6 +129,10 @@ const obligationSourceSpec = "spec"
 //
 // Req is the requirement's id (steer.ReqID) on a row of SourceRequirement,
 // and empty, omitted from the JSON, on every other row (W-M3.4).
+//
+// Reason says why an unknown spec_rule row is, where its rule's kind has one
+// fixed reason (ReasonContentNotRead); empty, omitted from the JSON, on every
+// other row.
 type Obligation struct {
 	ID          string          `json:"id"`
 	Scope       string          `json:"scope"`
@@ -136,6 +143,22 @@ type Obligation struct {
 	Unit        string          `json:"unit,omitempty"`
 	NoPassSince bool            `json:"no_pass_since,omitempty"`
 	Req         string          `json:"req,omitempty"`
+	Reason      string          `json:"reason,omitempty"`
+}
+
+// LedgerAllMet reports a ledger with nothing left to do: the record is green
+// and every row of obs is met. An empty ledger is not all met, as it proves
+// nothing, and neither is one with an unknown row (INV-2).
+func LedgerAllMet(snap Snapshot, obs []Obligation) bool {
+	if !snap.RecordGreen || len(obs) == 0 {
+		return false
+	}
+	for i := range obs {
+		if obs[i].State != ObligationMet {
+			return false
+		}
+	}
+	return true
 }
 
 // ledgerOf is the ledger at snap's point: the gates' rows over c, the
@@ -156,8 +179,9 @@ func ledgerOf(snap Snapshot, c *classified, ex []Expected, conflicts ...conflict
 // specObligations is one spec_rule row per verdict of a trusted or managed
 // rule, in verdict order, sourced "spec": a violation unmet citing the calls
 // that violated it, no recorded violation met citing none, unknown unknown
-// citing none. An untrusted rule's verdict owes no row, nor does the implied
-// task-file rule's, whose writes are integrity/store-touched's.
+// citing none, with the verdict's reason where it has one. An untrusted
+// rule's verdict owes no row, nor does the implied task-file rule's, whose
+// writes are integrity/store-touched's.
 func specObligations(scope string, snap Snapshot) []Obligation {
 	var out []Obligation
 	for _, v := range snap.SpecVerdicts {
@@ -171,8 +195,12 @@ func specObligations(scope string, snap Snapshot) []Obligation {
 		case NoRecordedViolation:
 			state = ObligationMet
 		}
-		out = append(out, Obligation{ID: ObligationID(scope, SpecRule, string(v.Rule)), Scope: scope, Kind: SpecRule,
-			Source: obligationSourceSpec, State: state, Evidence: append([]int64{}, v.Seqs...)})
+		row := Obligation{ID: ObligationID(scope, SpecRule, string(v.Rule)), Scope: scope, Kind: SpecRule,
+			Source: obligationSourceSpec, State: state, Evidence: append([]int64{}, v.Seqs...)}
+		if state == ObligationUnknown && v.reason != "" {
+			row.Reason = v.reason
+		}
+		out = append(out, row)
 	}
 	return out
 }
