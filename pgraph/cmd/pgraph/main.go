@@ -73,7 +73,9 @@ func main() {
 const usage = "usage: pgraph sync [-timeout d] [-cha-debounce d] [-timings] <root>\n" +
 	"writes <root>/.pgraph, its graph and file digests; deleting it forgets them\n" +
 	"       pgraph sync -hook [the same flags]: the same, as a Claude Code hook\n" +
-	"       pgraph eval [-timeout d] [-labels path] <corpus>: score CHA on a corpus\n"
+	"       pgraph eval [-timeout d] [-labels path] <corpus>: score CHA on a corpus\n" +
+	"       pgraph link [-timeout d] [-from REV] [-to REV] [-out-root DIR] <old-dir>\n" +
+	"              <new-dir>: keep which symbols of old go by another id in new\n"
 
 // columns is the width every line pgraph prints is fitted to.
 const columns = 80
@@ -104,6 +106,8 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 	case "sync": // the rest of this function
 	case "eval":
 		return runEval(args[1:], stdout, stderr)
+	case "link":
+		return runLink(args[1:], stdout, stderr)
 	default:
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -482,7 +486,7 @@ func removeCut(sd *os.Root) {
 		return
 	}
 	for _, e := range ents {
-		for _, name := range []string{pgraph.LogFile, pgraph.DigestsFile, pgraph.SymbolsFile, walkFile} {
+		for _, name := range []string{pgraph.LogFile, pgraph.DigestsFile, pgraph.SymbolsFile, pgraph.LinksFile, walkFile} {
 			if e.Type().IsRegular() && strings.HasPrefix(e.Name(), "."+name+".tmp-") {
 				_ = sd.Remove(e.Name())
 			}
