@@ -117,6 +117,18 @@ type Resolution struct {
 	Before []ActSig
 	// Edited are the repository-relative paths changed in between.
 	Edited []string
+	// Delta is the resolution typed (ClassifyDelta), nil where nobody asked.
+	Delta *Delta `json:"delta,omitempty"`
+	// What ClassifyDelta reads, held in memory only, as Words is: the two
+	// command lines and where each ran, the root Detect used, and the command
+	// of each act in Before ("" for one that is no command).
+	FailedCmd, PassedCmd string   `json:"-"`
+	FailedCwd, PassedCwd string   `json:"-"`
+	Root                 string   `json:"-"`
+	BeforeCmds           []string `json:"-"`
+	// HumanBetween is set when the person typed a line in between, and
+	// UntypedBetween when a line stood there that no mark says they typed.
+	HumanBetween, UntypedBetween bool `json:"-"`
 }
 
 // Options configures Detect.

@@ -46,6 +46,9 @@ type Proposal struct {
 	Key      episode.Key
 	Evidence Evidence
 	Text     string
+	// Delta is what resolved the key's episodes, typed; nil where nothing did
+	// or it was not typed.
+	Delta *episode.Delta
 }
 
 // ReplayReport is what a replay found.
@@ -58,6 +61,9 @@ type ReplayReport struct {
 	Seen [3]int
 	// Candidates pass the gate (Candidate), most episodes first.
 	Candidates []Proposal
+	// Refused counts the keys that pass the gate and are no candidate: what
+	// resolved most of their episodes is a delta no lesson may carry (LRN-4).
+	Refused []RefusalCount
 	// Occurred counts the (key, session) pairs with a later session in the
 	// window, and Recurred those whose key occurs in a later session too. A
 	// pair in the last session has no later session to recur in and is not
@@ -94,6 +100,8 @@ type group struct {
 	sigs  map[string]int
 	first map[string]*episode.Resolution
 	tmpl  string
+	// barred holds, per signature, the first delta that is not learnable.
+	barred map[string]*episode.Delta
 }
 
 // contradictions is how many pairs of a key's resolutions, one for each
@@ -163,10 +171,10 @@ func Replay(sessions []ReplaySession) ReplayReport {
 			if !at.IsZero() {
 				g.days[at.UTC().Format("2006-01-02")] = struct{}{}
 			}
-			sig := resolutionSig(e.Resolution)
+			sig, res := g.resolved(e)
 			g.sigs[sig]++
 			if _, ok := g.first[sig]; !ok {
-				g.first[sig] = e.Resolution
+				g.first[sig] = res
 			}
 			if g.tmpl == "" {
 				g.tmpl = e.Template
@@ -208,9 +216,18 @@ func Replay(sessions []ReplaySession) ReplayReport {
 			}
 		}
 		ev := Evidence{Episodes: g.n, Sessions: n, Days: len(g.days), Consistency: float64(best) / float64(g.n), Contradictions: contradictions(g.first)}
-		if Candidate(ev) {
+		if !Candidate(ev) {
+			continue
+		}
+		if d := g.barred[bestSig]; d != nil {
+			rep.refuse(d)
+		} else {
 			// g.tmpl holds every episode's words masked already.
-			rep.Candidates = append(rep.Candidates, Proposal{Key: k, Evidence: ev, Text: EpisodeText(k, g.tmpl, nil, g.first[bestSig])})
+			p := Proposal{Key: k, Evidence: ev, Text: EpisodeText(k, g.tmpl, nil, g.first[bestSig])}
+			if r := g.first[bestSig]; r != nil {
+				p.Delta = r.Delta
+			}
+			rep.Candidates = append(rep.Candidates, p)
 		}
 	}
 	// Two keys can come to one text once their command words are masked;
@@ -230,9 +247,13 @@ func Replay(sessions []ReplaySession) ReplayReport {
 }
 
 // resolutionSig is what an episode's resolution comes to: the command words
-// it added and removed. "" is an episode nothing resolved.
+// it added and removed, or, where the command did not change, its delta. ""
+// is an episode nothing resolved.
 func resolutionSig(r *episode.Resolution) string {
 	if r == nil || (len(r.Added) == 0 && len(r.Removed) == 0) {
+		if r != nil && r.Delta != nil {
+			return fmt.Sprintf("=%+v", *r.Delta)
+		}
 		return ""
 	}
 	return strings.Join(r.Added, " ") + "|" + strings.Join(r.Removed, " ")
@@ -333,6 +354,9 @@ func (r ReplayReport) Write(w io.Writer) error {
 	for i, c := range r.Candidates {
 		fmt.Fprintf(bw, "  %d. %s\n     %d episodes, %d sessions, %d days, consistency %.2f\n",
 			i+1, screened(c.Text), c.Evidence.Episodes, c.Evidence.Sessions, c.Evidence.Days, c.Evidence.Consistency)
+	}
+	for _, c := range r.Refused {
+		fmt.Fprintf(bw, "  %s\n", c)
 	}
 	if rate, ok := r.RecurrenceRate(); ok {
 		fmt.Fprintf(bw, "base rate: %d of %d keys that occurred in a session with a later one\nrecurred in a later session (%.3f)\n",
