@@ -152,17 +152,22 @@ func (x *linkIndex) resolve(id string) string {
 }
 
 // renamed is, for each of names, the ids that links say symbols it spells
-// became, sorted and each once.
+// became, sorted and each once. The index of the links is built when the
+// first link spells one of names, so a read that asks after names no link
+// spells, as most do, builds none.
 func renamed(links []SymbolLink, names []string) map[string][]string {
 	out := map[string][]string{}
 	if len(links) == 0 || len(names) == 0 {
 		return out
 	}
-	x := indexLinks(links)
+	var x *linkIndex
 	for _, l := range links {
 		for _, name := range names {
 			if !named([]byte(l.FromID), name) {
 				continue
+			}
+			if x == nil {
+				x = indexLinks(links)
 			}
 			if to := x.resolve(l.FromID); to != l.FromID {
 				out[name] = append(out[name], to)

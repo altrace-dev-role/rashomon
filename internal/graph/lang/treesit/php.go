@@ -89,19 +89,22 @@ func (r *reader) statementPHP(from, end int) int {
 	return r.through(i, end)
 }
 
-// namePHP is the qualified name at i and the token after it.
+// namePHP is the qualified name at i and the token after it. A name past
+// maxSpecBytes is none, "", and the token after it the same.
 func (r *reader) namePHP(i int) (string, int) {
-	name := ""
-	for r.is(i, `\`) || r.isWord(i) && !r.isWord(i-1) || r.isWord(i) && name == "" {
-		name += r.text(i)
-		i++
+	var name spelling
+	for from := i; r.is(i, `\`) || r.isWord(i) && (i == from || !r.isWord(i-1)); i++ {
+		name.add(r.text(i))
 	}
-	return strings.TrimPrefix(name, `\`), i
+	return strings.TrimPrefix(name.String(), `\`), i
 }
 
 // usePHP reads the names a use statement imports, one of a group with the
 // group's prefix. The word that says they are functions or constants stands
-// before them all or, in a group, before one.
+// before them all or, in a group, before one. A group with no prefix (PHP
+// has none, and a prefix past maxSpecBytes reads as none) imports nothing,
+// nor does a part of a group that names nothing: either would be kept as the
+// other half alone, a name the statement does not import.
 func (r *reader) usePHP(i, end int) int {
 	stop := r.through(i, end)
 	from, of := r.after(i, "function", "const"), ""
@@ -114,13 +117,17 @@ func (r *reader) usePHP(i, end int) int {
 			r.importPHP(name, of, p[0], k)
 			continue
 		}
+		if name == "" {
+			continue
+		}
 		for _, g := range r.parts(k, false) {
 			at, each := r.after(g[0], "function", "const"), of
 			if at > g[0] {
 				each = r.text(g[0])
 			}
-			sub, as := r.namePHP(at)
-			r.importPHP(name+sub, each, g[0], as)
+			if sub, as := r.namePHP(at); sub != "" {
+				r.importPHP(name+sub, each, g[0], as)
+			}
 		}
 	}
 	return stop
@@ -129,13 +136,10 @@ func (r *reader) usePHP(i, end int) int {
 // importPHP keeps the import of name, read at token at, and what the file
 // calls it: the name after the word as, where that word is token as, or the
 // last part of its own. Where of says it is a function, the binding is of
-// that name in the namespace before it; a constant is never called.
+// that name in the namespace before it; a constant is never called. A name
+// the file's imports do not keep (imports) is bound to nothing.
 func (r *reader) importPHP(name, of string, at, as int) {
-	if name == "" {
-		return
-	}
-	r.f.Imports = append(r.f.Imports, Import{Spec: name, Line: r.t[at].line})
-	if r.named == nil || of == "const" {
+	if !r.imports(name, r.t[at].line) || r.named == nil || of == "const" {
 		return
 	}
 	k := strings.LastIndexByte(name, '\\')

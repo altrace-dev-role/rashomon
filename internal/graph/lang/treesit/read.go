@@ -53,8 +53,9 @@ type reader struct {
 	counted bool
 	nesting
 
-	named  map[int]bool // the tokens that name declarations, nil where no call is read
-	within string       // the module written in this file whose items are being read
+	named   map[int]bool // the tokens that name declarations, nil where no call is read
+	within  string       // the module written in this file whose items are being read
+	spelled int          // the bytes of the paths of the imports kept (imports)
 }
 
 // nest is enter at token i, or at the last one where i is past it.

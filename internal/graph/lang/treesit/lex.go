@@ -25,7 +25,12 @@ type token struct {
 	col     int  // the bytes before it on its line
 	first   bool // the first token of its line, and the line continues no other
 	fields  bool // a string whose language reads fields in it
-	pair    int  // a bracket's partner, by index
+	// paren is a parenthesis's as the lexer passes it (put): of one that
+	// closes, the one it closes, and of one that opens, the one open around
+	// it; each by its index and one, 0 for none. It stands here, in the room
+	// the two bytes before it leave, so that a token is no larger for it.
+	paren int32
+	pair  int // a bracket's partner, by index
 }
 
 // lexer splits a file into tokens by its language's lexical rules (spec).
@@ -45,6 +50,10 @@ type lexer struct {
 	jsx     bool      // the file may hold elements of markup as values
 	plain   bool      // a field of the file did not close, so none is read
 	nesting           // of code in strings and markup; past the cap the lexer stops
+	paren   int32     // the innermost parenthesis open at this place, by its token's index and one, 0 for none
+	// A regular expression that did not close (regex): no closing slash was
+	// found from an earlier slash to byte dry, and none opens before byte bare.
+	dry, bare int
 }
 
 // heredoc is one here-document: the word that closes it.
@@ -123,10 +132,22 @@ func (l *lexer) newline() {
 }
 
 // put appends a token spanning the lexer's place to byte end, and moves
-// there. A token read before the first of its line has none before it.
+// there. A token read before the first of its line has none before it. A
+// parenthesis is paired as it is put: one that opens keeps the one open
+// around it and is then the innermost open, and one that closes keeps the
+// innermost open, which it closes. The parentheses open are so a list held in
+// the tokens themselves, and a lexer set back to an earlier place (element)
+// or to fewer tokens (endBranch) finds it as it was there.
 func (l *lexer) put(k kind, text string, end int, fields bool) {
 	end = min(end, len(l.src))
-	l.t = append(l.t, token{kind: k, text: text, at: l.i, end: end, line: l.line, col: l.i - l.bol, first: l.first, fields: fields, pair: -1})
+	var paren int32
+	switch {
+	case k == punct && text == "(":
+		paren, l.paren = l.paren, int32(len(l.t)+1)
+	case k == punct && text == ")" && l.paren > 0:
+		paren, l.paren = l.paren, l.t[l.paren-1].paren
+	}
+	l.t = append(l.t, token{kind: k, text: text, at: l.i, end: end, line: l.line, col: l.i - l.bol, first: l.first, fields: fields, pair: -1, paren: paren})
 	l.to(end)
 	l.first = false
 }
@@ -140,23 +161,13 @@ func (l *lexer) last() token {
 }
 
 // before is the token before the parenthesis the last token closes, by
-// index, or -1 where the last token closes none.
+// index, or -1 where the last token closes none. The parenthesis is the one
+// put paired the last token with, so this is one look: a walk back over what
+// the parentheses hold would read a file of them, each closed around the
+// last and each followed by a slash, once for every slash.
 func (l *lexer) before() int {
-	depth := 0
-	for i := len(l.t) - 1; i >= 0; i-- {
-		if l.t[i].kind == punct {
-			switch l.t[i].text {
-			case ")":
-				depth++
-			case "(":
-				if depth--; depth == 0 {
-					return i - 1
-				}
-			}
-		}
-		if depth == 0 {
-			return -1
-		}
+	if n := len(l.t) - 1; n >= 0 && l.t[n].kind == punct && l.t[n].text == ")" && l.t[n].paren > 0 {
+		return int(l.t[n].paren) - 2
 	}
 	return -1
 }
@@ -279,7 +290,7 @@ func (l *lexer) field(j int, open string) int {
 		return l.fieldText(j)
 	}
 	in := *l
-	in.t, in.docs, in.first = nil, nil, false
+	in.t, in.docs, in.first, in.paren = nil, nil, false, 0
 	in.to(j)
 	for depth, k := 1, 0; in.i < len(in.src) && in.deep == 0; {
 		in.step()
@@ -389,25 +400,47 @@ func (l *lexer) operator() {
 
 // regex reads the regular expression that opens at this place, false where
 // the slash divides: after a value, or with no closing slash on its line.
+//
+// A line of slashes that close nothing would be read to its end from each of
+// them, so what one reading finds is kept for the next. A reading that ends
+// with its line leaves two marks: dry, the byte it ended at, and bare, the
+// first bracket of a class it met, or dry where it met none. Before bare no
+// slash closes one and a later reading meets that same bracket, so no slash
+// before bare opens a regular expression. From a bracket on, a class is open
+// or shut by that bracket alone, whatever slash the reading started at: a
+// later reading before dry that comes to a bracket would go on as the one
+// that set dry did, to the line's end, and stops there with its answer. The
+// lexer moves back only as a whole (element), its marks with it, so a mark is
+// always of a reading that started before this place.
 func (l *lexer) regex(value bool) bool {
-	if value {
+	if value || l.i < l.bare {
 		return false
 	}
-	class := false
-	for j := l.i + 1; j < len(l.src) && l.src[j] != '\n'; j++ {
+	class, known, bare := false, l.i < l.dry, 0
+	j := l.i + 1
+	for ; j < len(l.src) && l.src[j] != '\n'; j++ {
 		switch c := l.src[j]; {
 		case c == '\\':
 			j++
-		case c == '[':
-			class = true
-		case c == ']':
-			class = false
+		case c == '[' || c == ']':
+			if bare == 0 {
+				bare = j
+			}
+			if known {
+				l.bare = bare
+				return false
+			}
+			class = c == '['
 		case c == '/' && !class:
 			for j++; j < len(l.src) && letter(l.src[j]); j++ {
 			}
 			l.put(other, "", j, false)
 			return true
 		}
+	}
+	l.dry = min(j, len(l.src))
+	if l.bare = bare; bare == 0 {
+		l.bare = l.dry
 	}
 	return false
 }

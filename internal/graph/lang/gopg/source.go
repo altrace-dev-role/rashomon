@@ -1,6 +1,7 @@
 package gopg
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"go/ast"
@@ -105,9 +106,10 @@ type srcVar struct {
 // goModule is a module of the repository: its path and its directory.
 type goModule struct{ path, dir string }
 
-// source is every package read, and the modules they lie in.
+// source is every package read, and the modules they lie in. rt is the root
+// its files and their go.mod files are read through.
 type source struct {
-	root  string
+	rt    *os.Root
 	rev   graph.Rev
 	fset  *token.FileSet
 	pkgs  map[string][]*srcPkg // by directory
@@ -122,7 +124,7 @@ func readSource(root string, files []string, rev graph.Rev) ([]graph.Record, err
 		return nil, err
 	}
 	defer rt.Close() //nolint:errcheck // the root holds only a directory handle
-	s := &source{root: root, rev: rev, fset: token.NewFileSet(), pkgs: map[string][]*srcPkg{}, mods: map[string]goModule{}, isDir: DirUnder(root)}
+	s := &source{rt: rt, rev: rev, fset: token.NewFileSet(), pkgs: map[string][]*srcPkg{}, mods: map[string]goModule{}, isDir: DirUnder(root)}
 	var refused graph.Refusals
 	for _, rel := range files {
 		if strings.HasSuffix(rel, "_test.go") || skippedByGo(path.Dir(rel)) || vendored(path.Dir(rel)) {
@@ -201,13 +203,31 @@ func (s *source) module(dir string) goModule {
 		return m
 	}
 	m := goModule{dir: "."}
-	if p, err := ReadModulePath(filepath.Join(s.root, filepath.FromSlash(dir))); err == nil && p != "" {
+	if p := s.modulePath(dir); p != "" {
 		m = goModule{path: p, dir: dir}
 	} else if dir != "." {
 		m = s.module(path.Dir(dir))
 	}
 	s.mods[dir] = m
 	return m
+}
+
+// modulePath is the module path of dir's go.mod as ReadModulePath reads the
+// root's, by its complete lines within MaxGoModBytes, "" for none. The file
+// is read through the root the source's files are read through, so no link
+// on the way to it leads out of the repository: opened by its path, the
+// go.mod of a directory that is a link, or a go.mod that is one, would be
+// another tree's, and its module the name of this tree's packages. One that
+// does not read so, or is larger than a source file may be, names no module.
+func (s *source) modulePath(dir string) string {
+	b, err := rootio.ReadRegular(s.rt, filepath.Join(filepath.FromSlash(dir), ManifestFile), maxSourceBytes)
+	if err != nil {
+		return ""
+	}
+	if len(b) >= MaxGoModBytes {
+		b = b[:bytes.LastIndexByte(b[:MaxGoModBytes], '\n')+1]
+	}
+	return ModulePath(b)
 }
 
 // nameModules is the modules an import of any file can end in: one whose
