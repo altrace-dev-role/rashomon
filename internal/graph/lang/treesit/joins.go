@@ -1,7 +1,9 @@
 package treesit
 
 import (
+	"path"
 	"strconv"
+	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 )
@@ -44,13 +46,45 @@ func consumerBases(files []scanned) map[graph.ID]string {
 	return out
 }
 
+// confScoped is the confidence of a route served or requested by a test or a
+// benchmark: it is written, and is no sign that the program itself does.
+const confScoped = 0.3
+
+// routeScope is what the file rel is run for, by the marks tools find such
+// files by: "test", "benchmark", or "" for the program's own. The file's
+// name says it before a directory does, and the nearest directory before
+// one further out.
+func routeScope(rel string) string {
+	dir, name := path.Split(rel)
+	for _, m := range [...]struct{ mark, scope string }{
+		{"_test.", "test"}, {".test.", "test"}, {"_spec.", "test"}, {".spec.", "test"},
+		{"_bench.", "benchmark"}, {".bench.", "benchmark"},
+	} {
+		if strings.Contains(name, m.mark) {
+			return m.scope
+		}
+	}
+	dirs := strings.Split(dir, "/")
+	for k := len(dirs) - 1; k >= 0; k-- {
+		switch dirs[k] {
+		case "test", "tests", "__tests__":
+			return "test"
+		case "bench", "benchmarks":
+			return "benchmark"
+		}
+	}
+	return ""
+}
+
 // contracts writes the contracts and tables of a file, each from the
 // function or the method around it, or from the file, at the line of the
 // first. A request's edge holds what it is built from, which its node holds
-// only where every request of that route is built from the same.
+// only where every request of that route is built from the same. A route's
+// edge from a test or a benchmark says so, at confScoped.
 func (w *writer) contracts(s scanned, bases map[graph.ID]string) {
 	around := File{Decls: s.all}
 	seen := map[string]bool{}
+	scope := routeScope(s.rel)
 	for _, c := range s.f.Contracts {
 		id, src := contractID(s.at, c), graph.FileID(s.rel)
 		if d := around.innermost(c.At, "func", "method"); d >= 0 {
@@ -77,7 +111,11 @@ func (w *writer) contracts(s scanned, bases map[graph.ID]string) {
 		if c.Pred == graph.Consumes && c.Base != "" {
 			line[graph.ConsumerBaseAttr] = c.Base
 		}
+		conf := confContract
+		if scope != "" && (c.Pred == graph.Exposes || c.Pred == graph.Consumes) {
+			line["scope"], conf = scope, confScoped
+		}
 		w.node(id, "contract", confContract, status, node)
-		w.edge(src, c.Pred, id, confContract, line)
+		w.edge(src, c.Pred, id, conf, line)
 	}
 }

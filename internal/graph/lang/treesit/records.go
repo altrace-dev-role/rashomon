@@ -71,7 +71,7 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 			refused = append(refused, graph.Refusal{Path: rel, Reason: readReason(err)})
 			continue
 		}
-		s, err := r.scan(sp, rel, b)
+		s, err := r.scan(sp, rel, b, true)
 		var pe ParseError
 		if errors.As(err, &pe) {
 			refused = append(refused, graph.Refusal{Path: rel, Line: pe.Line, Reason: pe.Why})
@@ -82,9 +82,16 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 	r.oneEach(sp, kept)
 	w := writer{r: r, sp: sp, rev: rev, conf: confRead}
 	bases := consumerBases(kept)
+	var x *symIndex
+	if sp.calls != nil {
+		x = r.index(sp, kept)
+	}
 	for _, s := range kept {
 		w.file(s)
 		w.contracts(s, bases)
+		if x != nil {
+			w.calls(s, x)
+		}
 	}
 	if len(refused) > 0 {
 		return w.recs, refused
@@ -102,9 +109,9 @@ func readReason(err error) string {
 	return err.Error()
 }
 
-// scan reads one file that lies in a unit.
-func (r Resolver) scan(sp *spec, rel string, content []byte) (scanned, error) {
-	f, err := Scan(rel, content)
+// scan reads one file that lies in a unit, with its calls or without.
+func (r Resolver) scan(sp *spec, rel string, content []byte, calls bool) (scanned, error) {
+	f, err := scanFile(rel, content, calls)
 	if err != nil {
 		return scanned{}, err
 	}
@@ -116,8 +123,8 @@ func (r Resolver) scan(sp *spec, rel string, content []byte) (scanned, error) {
 // Overlay reads one file's content after an edit and writes what it
 // declares, and what it imports where the resolver can tell (Modules), at
 // the overlay revision. Content whose brackets do not pair writes nothing:
-// its error is the ParseError. Unit membership, contracts and tables are
-// the index's, and stand (OverlayCarried).
+// its error is the ParseError. Unit membership, contracts, tables and calls
+// are the index's, and stand (OverlayCarried).
 func (r Resolver) Overlay(rel string, content []byte, base graph.Rev, seq int64) ([]graph.Record, error) {
 	sp := specOf(r.Of)
 	if sp == nil || sp.suffix(rel) == "" {
@@ -126,7 +133,7 @@ func (r Resolver) Overlay(rel string, content []byte, base graph.Rev, seq int64)
 	if _, ok := unitOf(r.Units, rel); !ok {
 		return nil, nil
 	}
-	s, err := r.scan(sp, rel, content)
+	s, err := r.scan(sp, rel, content, false)
 	if err != nil {
 		return nil, err
 	}

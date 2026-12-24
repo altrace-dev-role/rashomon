@@ -16,8 +16,9 @@
 // up through its bases in Python's method order, as far as each base is a
 // class it read, at the lower value. A call is followed at the lower value
 // too through a parameter annotated with one class name, a class body's
-// field annotated with one, and a parameter of __init__ for which the
-// constructor calls of the files read pass constructed classes. Anything
+// field annotated with one, a parameter of __init__ for which the
+// constructor calls of the files read pass constructed classes, and a local
+// set to a call of a def whose return annotation is one class name. Anything
 // else is left out rather than guessed. It is the Overlay half of
 // lang.Resolver and, in this slice, also the Extract half.
 package pylite
@@ -101,10 +102,18 @@ const Name = "Python"
 // decorator serves or a client's call requests, and the topic of an event
 // published or taken, each a literal that is a call's whole first argument;
 // it also refuses a file whose brackets nest deeper than maxBrackets. An
-// index the eleventh version wrote lacks those edges.
+// index the eleventh version wrote lacks those edges. The thirteenth
+// version reads a def nested in a def's body as a scope of its own
+// (closure.go): its parameters are no longer names of the outer def, a
+// parameter of it annotated with one class name reaches that class's
+// methods, and a name it does not bind is the one the def around it binds. A
+// name set to a call of a def whose return annotation is one class name, or
+// bound to such a call by a with statement, reaches that class's methods at
+// the lower value. Every edge is still the outer def's. An index the
+// twelfth version wrote lacks those edges.
 const (
 	provExtractor = "pylite"
-	provVersion   = "12"
+	provVersion   = "13"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:

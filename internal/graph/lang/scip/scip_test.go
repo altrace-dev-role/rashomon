@@ -220,8 +220,17 @@ func TestExtract_WithNoIndexIsBreadth(t *testing.T) {
 	delete(docs, "packages/api/src/use.ts")
 	root, files = fixture(t, docs, nil)
 	got, refused = extract(t, root, files)
-	if e := edges(got, uses...); strings.Contains(e, "use.run") || len(refused) > 0 {
-		t.Errorf("a file the index leaves out: refused %v, uses:\n%s", refused, e)
+	var of []string
+	for _, e := range strings.Split(edges(got, uses...), "\n") {
+		if strings.HasPrefix(e, "api:func:src/use.run ") || strings.HasPrefix(e, "f:api/src/use.ts ") {
+			of = append(of, e)
+		}
+	}
+	byName := []string{"api:func:src/use.run calls api:func:src/store.open algorithmic argc=2 line=3",
+		"f:api/src/use.ts calls api:func:src/store.open algorithmic argc=1 line=7"}
+	if !slices.Equal(of, byName) || len(refused) > 0 {
+		t.Errorf("a file the index leaves out: refused %v, its uses:\n%s\nwant its calls by name:\n%s",
+			refused, strings.Join(of, "\n"), strings.Join(byName, "\n"))
 	}
 }
 
@@ -258,8 +267,8 @@ func TestExtract_AnIndexThatDoesNotRead(t *testing.T) {
 	if len(refused) != 1 || refused[0].Path != Sidecar || refused[0].Reason == "" {
 		t.Errorf("refused %v, want the index", refused)
 	}
-	if edges(recs, uses...) != "" || edges(recs, graph.Declares) == "" {
-		t.Error("an index that does not read gave uses, or took the declarations with it")
+	if e := edges(recs, uses...); strings.Contains(e, " proven") || edges(recs, graph.Declares) == "" {
+		t.Errorf("an index that does not read proved a use, or took the declarations with it; uses:\n%s", e)
 	}
 }
 

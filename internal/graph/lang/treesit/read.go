@@ -52,6 +52,9 @@ type reader struct {
 	at      map[string]int // a declaration, by its kind and qualified name
 	counted bool
 	nesting
+
+	named  map[int]bool // the tokens that name declarations, nil where no call is read
+	within string       // the module written in this file whose items are being read
 }
 
 // nest is enter at token i, or at the last one where i is past it.
@@ -67,7 +70,12 @@ func (r *reader) nest(i int) bool {
 // error is a ParseError where the brackets or blocks of the file do not
 // pair or nest past maxNestDepth, and the file then has no declaration: read
 // by halves it would show ones its own compiler does not.
-func Scan(rel string, content []byte) (File, error) {
+func Scan(rel string, content []byte) (File, error) { return scanFile(rel, content, false) }
+
+// scanFile is Scan, and with calls it reads too the calls of the file and
+// the names it shares with other modules, where its language has a reader
+// of them (spec.calls).
+func scanFile(rel string, content []byte, calls bool) (File, error) {
 	sp := specFor(rel)
 	if sp == nil {
 		return File{}, ParseError{Why: "a file of no language read here"}
@@ -85,10 +93,16 @@ func Scan(rel string, content []byte) (File, error) {
 	}
 	r := &reader{sp: sp, src: src, t: t, f: &f, at: map[string]int{},
 		counted: sp.counted || strings.HasSuffix(strings.TrimSuffix(rel, "x"), "ts")}
+	if calls && sp.calls != nil {
+		r.named = map[int]bool{}
+	}
 	if err := cmp.Or(sp.read(r), r.refused()); err != nil {
 		return File{Lang: sp.lang}, err
 	}
 	r.contracts()
+	if r.named != nil {
+		sp.calls(r)
+	}
 	return f, nil
 }
 
@@ -292,6 +306,10 @@ func (r *reader) add(kind, scope, name string, x extent, p params, body bool) {
 		From: x.from, To: r.t[x.last].end, Sig: p.sig, body: body}
 	if p.has && r.counted {
 		d.Counted, d.Min, d.Max = true, p.min, p.max
+	}
+	if r.named != nil {
+		r.named[x.name] = true
+		r.f.spans = append(r.f.spans, d)
 	}
 	key := kind + " " + d.Qual
 	k, seen := r.at[key]

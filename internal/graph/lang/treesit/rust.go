@@ -30,6 +30,7 @@ func (r *reader) itemRust(from, end int, scope string, member bool) int {
 	switch r.text(i) {
 	case "use":
 		next := r.through(i, end)
+		r.within = strings.TrimSuffix(scope, ".")
 		r.useRust(i+1, next-1, "")
 		return next
 	case "mod":
@@ -108,14 +109,15 @@ func (r *reader) macroRust(i, end int) int {
 }
 
 // useRust reads one tree of a use from i to end, prefix the path before it:
-// a path to each name it brings in, a glob's with its star.
+// a path to each name it brings in, a glob's with its star, and the name it
+// has here (bindRust).
 func (r *reader) useRust(i, end int, prefix string) {
 	if !r.nest(i) {
 		return
 	}
 	defer r.unnest()
 	line := 0
-	spec := prefix
+	spec, alias := prefix, ""
 	for ; i < end; i++ {
 		switch {
 		case r.is(i, "{"):
@@ -124,6 +126,7 @@ func (r *reader) useRust(i, end int, prefix string) {
 			}
 			return
 		case r.is(i, "as"):
+			alias = r.text(i + 1)
 			i = end
 			continue
 		case r.is(i, "self") && prefix != "" && spec == prefix:
@@ -137,6 +140,7 @@ func (r *reader) useRust(i, end int, prefix string) {
 	}
 	if spec != "" && line > 0 {
 		r.f.Imports = append(r.f.Imports, Import{Spec: spec, Line: line})
+		r.bindRust(spec, alias)
 	}
 }
 

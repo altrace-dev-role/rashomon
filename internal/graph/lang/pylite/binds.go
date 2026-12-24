@@ -23,6 +23,9 @@ const (
 	// the dataclass field store: Store: ref is the annotation's dotted
 	// name. Any other annotation alone is valOther.
 	valAnnot
+	// valWith is what a with statement binds of a call of one dotted name,
+	// as with Store() as s: ref is the name called (withCall).
+	valWith
 )
 
 // bind is one binding of name read in a body. scope is the key of the def
@@ -31,15 +34,17 @@ const (
 // outside its defs. self is a binding of self.name. val and ref are what it
 // is set to (valKind); line is its 1-based line. A rule that reads binds
 // must see every one of a name, so a form scan cannot read is kept as
-// valOther and never left out.
+// valOther and never left out. lexScope is the def nested in scope that binds
+// the name, 0 for scope itself (lexFrame).
 type bind struct {
-	scope   string
-	inClass bool
-	self    bool
-	name    string
-	val     valKind
-	ref     string
-	line    int
+	scope    string
+	inClass  bool
+	self     bool
+	name     string
+	val      valKind
+	ref      string
+	line     int
+	lexScope int
 }
 
 // classDef is one class scan reads at module level or in a class body: its
@@ -150,7 +155,8 @@ func readBinds(f *fileScan, lines []string, i int, scope string, inClass bool) {
 // readInner records, as valOther in scope, each binding on line i's code c
 // that may stand anywhere in a statement: a for target (a comprehension's
 // included), an as name, a lambda's parameters, and a walrus or augmented
-// assignment. readCalls skips the lines a call's arguments span, and scan
+// assignment. The one name a with statement binds of a call is a valWith.
+// readCalls skips the lines a call's arguments span, and lexWalk.statement
 // reads them here.
 func readInner(f *fileScan, c string, i int, scope string, inClass bool) {
 	add := func(self bool, name string) {
@@ -159,31 +165,19 @@ func readInner(f *fileScan, c string, i int, scope string, inClass bool) {
 	for _, m := range pats().forIn.FindAllStringSubmatch(c, -1) {
 		eachTarget(m[1], add)
 	}
-	for _, m := range pats().asName.FindAllStringSubmatch(c, -1) {
-		eachTarget(m[1], add)
+	for _, m := range pats().asName.FindAllStringSubmatchIndex(c, -1) {
+		target := c[m[2]:m[3]]
+		if ref, ok := withCall(c[:m[0]]); ok && pats().bare.MatchString(target) {
+			f.binds = append(f.binds, bind{scope: scope, inClass: inClass, name: target, val: valWith, ref: ref, line: i + 1})
+			continue
+		}
+		eachTarget(target, add)
 	}
 	for _, m := range pats().lambda.FindAllStringSubmatch(c, -1) {
 		eachTarget(m[1], add)
 	}
 	for _, m := range pats().rebind.FindAllStringSubmatch(c, -1) {
 		add(m[1] != "", m[2])
-	}
-}
-
-// readNested records a def nested in a body, whose parameter list opens at
-// lines[i][open]: its name and each parameter as valOther in scope, the
-// outer def's key. Its body is the outer def's to scan, so a call in it on
-// a parameter's name must not resolve as the outer def's local.
-func readNested(f *fileScan, lines []string, i, open int, scope, name string) {
-	f.binds = append(f.binds, bind{scope: scope, name: name, line: i + 1})
-	text, _, _, ok := group(lines, i, open)
-	if !ok {
-		return
-	}
-	for _, p := range splitTop(text) {
-		if n := paramName(strings.TrimLeft(strings.TrimSpace(p), "*")); n != "" && n != "/" {
-			f.binds = append(f.binds, bind{scope: scope, name: n, line: i + 1})
-		}
 	}
 }
 

@@ -49,7 +49,10 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 // read from an annotation, of a parameter or of a class body's field, or
 // from what the constructor calls pass for a parameter of __init__
 // (inject), is uncertain too: an annotation is not checked when the
-// program runs, and a call no file holds may pass any value.
+// program runs, and a call no file holds may pass any value. So is one read
+// from what a def says it returns, or bound by a with statement (boundTo).
+// In a def nested in the caller, x is the innermost def's that binds it
+// (holder).
 func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, imports map[string]importRef, x *reach) ([]graph.ID, bool) {
 	if dot := strings.LastIndex(c.caller, "."); dot >= 0 {
 		cls := c.caller[:dot]
@@ -69,10 +72,11 @@ func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, 
 		}
 	}
 	if head, m, ok := strings.Cut(c.name, "."); ok && head != "self" && head != "cls" && !strings.Contains(m, ".") {
-		if ids, unsure := x.each(x.localClasses(c.caller, head), m); len(ids) > 0 {
-			return ids, unsure
+		keys, guess := x.localClasses(c.caller, c.lexScope, head)
+		if ids, unsure := x.each(keys, m); len(ids) > 0 {
+			return ids, unsure || guess
 		}
-		if ids, _ := x.each(x.paramClass(c.caller, head), m); len(ids) > 0 {
+		if ids, _ := x.each(x.paramClass(c.caller, c.lexScope, head), m); len(ids) > 0 {
 			return ids, true
 		}
 	}

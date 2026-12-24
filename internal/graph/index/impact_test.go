@@ -115,8 +115,8 @@ func TestImpact_EveryReaderStatesItsUses(t *testing.T) {
 // TestImpact_AcrossTheWorkspace (AC-M6.3, PF-PL7): the callers a route has
 // in another repository are among what a change to it reaches, under that
 // repository's name; where that repository's index is not read, their
-// number is not known. A reader of names alone leaves a function's own
-// callers unknown.
+// number is not known. A reader of names alone counts a function's own
+// callers and proves none of them.
 func TestImpact_AcrossTheWorkspace(t *testing.T) {
 	uses := treesit.Resolver{Of: "ts"}.Uses()
 	const route = "POST:/v1/login"
@@ -151,8 +151,8 @@ func TestImpact_AcrossTheWorkspace(t *testing.T) {
 		}) {
 			t.Errorf("%s: Gaps %+v, want %+v", c.name, b.Gaps, c.gaps)
 		}
-		if b := impactOf(t, api, h, rev, "routes.login", uses); b.FanIn != (figure.Figure{}) {
-			t.Errorf("%s: FanIn of the handler %+v, want unknown: no call is read", c.name, b.FanIn)
+		if b := impactOf(t, api, h, rev, "routes.login", uses); b.FanIn != (figure.Figure{InclusiveKnown: true}) {
+			t.Errorf("%s: FanIn of the handler %+v, want no call read and none proven", c.name, b.FanIn)
 		}
 	}
 }

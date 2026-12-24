@@ -29,6 +29,11 @@ type spec struct {
 
 	read    func(*reader) error
 	targets func(Import, place) [][]string
+
+	// calls reads a file's calls, and callee is the declaration one of them
+	// is of; both nil for a language whose calls are not read.
+	calls  func(*reader)
+	callee func(*symIndex, *module, *around, *Call) (sym, bool)
 }
 
 // fieldIn is what opens a field in a string opened by c, "" for nothing.
@@ -60,7 +65,7 @@ var specs = [...]spec{
 	{lang: "ts", name: "TypeScript/JavaScript", index: "index", manifests: []string{"package.json"},
 		suffixes: []string{".d.ts", ".d.mts", ".d.cts", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"},
 		line:     []string{"//"}, block: true, quotes: "\"'`", field: "${", fielded: "`", sigils: "$#",
-		open: openTS, read: readTS, targets: targetsTS},
+		open: openTS, read: readTS, targets: targetsTS, calls: callsTS, callee: calleeTS},
 	{lang: "py", name: "Python", index: "__init__", manifests: []string{"pyproject.toml", "setup.py", "setup.cfg"},
 		suffixes: []string{".py"}, counted: true,
 		line: []string{"#"}, quotes: `"'`, triple: true,
@@ -68,7 +73,7 @@ var specs = [...]spec{
 	{lang: "rust", name: "Rust", index: "mod", manifests: []string{"Cargo.toml"},
 		suffixes: []string{".rs"}, counted: true,
 		line: []string{"//"}, block: true, nested: true, quotes: `"`, multi: true,
-		open: openRust, prefixed: prefixedRust, read: readRust, targets: targetsRust},
+		open: openRust, prefixed: prefixedRust, read: readRust, targets: targetsRust, calls: callsRust, callee: calleeRust},
 	{lang: "java", name: "Java", manifests: []string{"pom.xml", "build.gradle", "build.gradle.kts"},
 		suffixes: []string{".java"}, counted: true,
 		line: []string{"//"}, block: true, quotes: `"'`, triple: true,
