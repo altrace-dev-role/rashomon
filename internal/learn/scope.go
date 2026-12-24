@@ -24,7 +24,7 @@ import (
 // still the one read and written while the origin has no directory of its
 // own: nothing is moved, and no second ledger is started beside it. Once the
 // origin's directory is there, made from another clone, it is the ledger of
-// every clone, and the checkout's stays on disk unread.
+// every clone, and the checkout's stays on disk unread (BypassedLegacyDir).
 //
 // It writes nothing. It reads the git config, so a hook calls it only where
 // DirLearn is there.
@@ -53,6 +53,23 @@ func scopeDir(top, cwd string) string {
 		return legacy
 	}
 	return origin
+}
+
+// BypassedLegacyDir is the path of the ledger directory under the checkout's
+// name that ProjectDir passes over for the origin's, where it holds a lessons
+// file that is not empty, and "" where there is none: the lessons a person
+// kept there are given to no session. It reads what ProjectDir reads and that
+// file's size, and writes nothing.
+func BypassedLegacyDir(storeRoot, cwd string) string {
+	legacy := dirName(baseline.Key(cwd))
+	if ProjectDir(storeRoot, cwd) == legacy {
+		return ""
+	}
+	dir := filepath.Join(storeRoot, DirLearn, legacy)
+	if fi, err := os.Lstat(filepath.Join(dir, FileLessons)); err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
+		return ""
+	}
+	return dir
 }
 
 // dirName is a key as one path element: baseline.FileName less its extension.

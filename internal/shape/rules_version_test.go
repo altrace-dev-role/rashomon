@@ -45,7 +45,7 @@ var runnerListPins = map[int]string{
 	32: "d5109e1b7e32b63d29f1c6e84e282a9261633d1d80b71425d0e9647194dea7ff", // RulesVersion 32 names pest, php artisan test and swift test as test runs (testCommands)
 	33: "69181da86c4fb12ed3c2b09e6d01f8b3820ec064da6de2994fe04052e97d7134", // RulesVersion 33 names node --test as a test run (testCommands)
 	34: "00c4190bcae0d4971bc5581ec5ce6dffba43862c99d2b5478ac06f3d17abea34", // RulesVersion 34 names pnpm run test, yarn run test and bun run test as test runs, the lint and typecheck scripts by name, and bun run and bun build as builds
-	35: "1ce578c948b4edcc54ee8456d54ea9177811132b88e3249a42286dba8ca76625", // RulesVersion 35 names the lint, typecheck and scan runs behind make, tox, pre-commit and a package's scripts
+	35: "e14eea22acc3131eb4c9714dc89792b9bb219755fc048ad1be979398803c011a", // RulesVersion 35 names the lint, typecheck and scan runs behind make, tox, pre-commit and a package's scripts
 }
 
 // runnerListsDigest digests testCommands, then buildCommands: each row's

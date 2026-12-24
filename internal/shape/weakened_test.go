@@ -77,6 +77,26 @@ func TestWG4_AFlagThatWeakensNothingIsNone(t *testing.T) {
 	)
 }
 
+// TestWG7_ACommitsShortFlagAndSkipListAreNamed: -n is a commit's --no-verify,
+// alone or in a run of short options before one that takes a value, and is not
+// where it is that value or a push's dry run; a SKIP list before a commit names
+// the hooks it leaves out. Break: look for n anywhere in the run, read a push
+// as a commit, or drop the hint a plain `git commit -n` is found by.
+func TestWG7_ACommitsShortFlagAndSkipListAreNamed(t *testing.T) {
+	wantWeakened(t, GateSkipFlag,
+		"git commit -n -m wip", "git commit -m wip -n", "git commit -n", "git commit -an -m wip", "git commit -nam wip",
+		"git commit -nm wip", "git -C sub commit -n -m wip", "git -c user.name=x commit -n", "git commit -mfoom -n",
+		"git commit -uno -n", "git add . && git commit -n -m wip",
+		"SKIP=flake8 git commit -m x", "SKIP=flake8,mypy git -C sub commit -m x", "cd sub && SKIP=flake8 git commit -am x",
+	)
+	wantWeakened(t, "",
+		`git commit -m "-n"`, `git commit -am "-n"`, "git commit -mn", "git commit -amn", "git commit -F -n",
+		"git commit -uno -m wip", "git commit -Snick -m wip", "git commit -- -n", `git commit -m "use -n here"`,
+		"git commit --amend --no-edit", "git push -n", "git push -n origin main", "git log -n 5", "git log -n commit",
+		"SKIP= git commit -m x", "SKIP=flake8 git push", "SKIP=flake8 git log commit", "echo SKIP=flake8 git commit",
+	)
+}
+
 // TestWG5_OnlyABashCallsCommandIsRead: another tool, and an input with no
 // command, give none; the ids fit a marker's charset and width.
 func TestWG5_OnlyABashCallsCommandIsRead(t *testing.T) {

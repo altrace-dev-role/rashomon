@@ -19,12 +19,14 @@ func packRow(id, title, clause, status string) string {
 		`"steps":[],"invariants":[],"predicates":[]}`
 }
 
-// packFile is a sealed pack; expires "" leaves expires_at out.
+// packFile is a sealed pack whose rows all end at expires; "" leaves
+// expires_at out.
 func packFile(expires string, rows ...string) string {
+	all := strings.ReplaceAll(strings.Join(rows, ","), `"invalid_at":""`, `"invalid_at":"`+expires+`"`)
 	if expires != "" {
 		expires = `"expires_at":"` + expires + `",`
 	}
-	head, tail := `{"schema":1,"repo":"github.com/x/y",`+expires+`"digest":"`, `","rows":[`+strings.Join(rows, ",")+`],"artifacts":[]}`
+	head, tail := `{"schema":1,"repo":"github.com/x/y",`+expires+`"digest":"`, `","rows":[`+all+`],"artifacts":[]}`
 	return fmt.Sprintf("%ssha256:%x%s", head, sha256.Sum256([]byte(head+tail)), tail)
 }
 

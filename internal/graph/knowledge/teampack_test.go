@@ -20,15 +20,20 @@ const packTarget = "g:" + rid + "#file:cmd/rashomon/graph.go"
 
 // packBody is a pack as the producer digests it, written out by hand and not
 // through teamPack, so a member out of order there, or an encoder that leaves
-// < and & as they are, does not agree with itself here.
+// < and & as they are, does not agree with itself here. Its row is approved
+// for the 90 days that end at expires, where that is a time.
 func packBody(expires string) string {
+	from := "2026-12-01T12:00:00Z"
+	if end, err := time.Parse(time.RFC3339, expires); err == nil {
+		from = end.Add(-MaxPackTTL).Format(time.RFC3339)
+	}
 	return `{"schema":1,"repo":"github.com/x/y","tier":"repository","expires_at":"` + expires + `","digest":"","rows":[` +
 		`{"schema":1,"id":"altrace-no-print-0a1b2c3d","kind":"lesson","title":"Keep the list",` +
 		`"clause":"Use a \u003c b \u0026\u0026 c, not a \u003e b.","text":"Read it first.",` +
 		`"source":{"file":"pr-7","row":"` + strings.Repeat("0a1b", 10) + `","digest":"` + strings.Repeat("ab", 32) + `"},` +
 		`"applies_to":["` + packTarget + `"],"scope":{"paths":[],"languages":[]},"status":"approved",` +
 		`"supersedes":[],"contradicts":[],"evidence":["approved by octocat at 2026-12-01T12:00:00Z"],"tier":"DECLARED",` +
-		`"tally":{"k":0,"n":0},"valid_from":"2026-12-01T12:00:00Z","invalid_at":"` + expires + `",` +
+		`"tally":{"k":0,"n":0},"valid_from":"` + from + `","invalid_at":"` + expires + `",` +
 		`"steps":[],"invariants":[],"predicates":[]}],"artifacts":[]}`
 }
 
@@ -97,6 +102,45 @@ func TestTeamPack_Expiry(t *testing.T) {
 	none := strings.Replace(packBody("X"), `"expires_at":"X",`, "", 1)
 	_, err := ParseTeamPack(sealPack(t, none), packNow)
 	refused(t, "no expires_at", err, "names no expires_at")
+}
+
+// TestTeamPack_ExpiryIsItsRows (PF-HD7): a pack sealed again with an
+// expires_at its rows do not have is refused, whichever way the two differ, and
+// so is a row whose approval is unbounded, runs backwards or lasts more than
+// 90 days. The earliest row is the pack's end, in any zone. Break: judge the
+// pack by its expires_at alone, and an ended approval is imported.
+func TestTeamPack_ExpiryIsItsRows(t *testing.T) {
+	const day = 24 * time.Hour
+	row := func(id, from, end string) string {
+		return strings.NewReplacer("0a1b2c3d", id, "FROM", from, "END", end).Replace(
+			`{"schema":1,"id":"altrace-no-print-0a1b2c3d","kind":"lesson","title":"Keep the list","clause":"Read it.","text":"",` +
+				`"source":{"file":"pr-7","row":"","digest":""},"applies_to":[],"scope":{"paths":[],"languages":[]},"status":"approved",` +
+				`"supersedes":[],"contradicts":[],"evidence":[],"tier":"DECLARED","tally":{"k":0,"n":0},"valid_from":"FROM","invalid_at":"END",` +
+				`"steps":[],"invariants":[],"predicates":[]}`)
+	}
+	zoned := packNow.Add(5 * day).In(time.FixedZone("", 2*60*60)).Format(time.RFC3339)
+	for name, c := range map[string]struct {
+		expires string
+		rows    []string
+		refusal string
+	}{
+		"the earliest of two":     {at(5 * day), []string{row("00000001", at(-day), at(9*day)), row("00000002", at(-day), at(5*day))}, ""},
+		"the same time elsewhere": {at(5 * day), []string{row("00000001", at(-day), zoned)}, ""},
+		"no beginning":            {at(5 * day), []string{row("00000001", "", at(5*day))}, ""},
+		"exactly 90 days":         {at(5 * day), []string{row("00000001", at(-85*day), at(5*day))}, ""},
+		"the later of two":        {at(9 * day), []string{row("00000001", at(-day), at(9*day)), row("00000002", at(-day), at(5*day))}, "not the earliest"},
+		"an ended row":            {at(9 * day), []string{row("00000001", at(-9*day), at(-day))}, "not the earliest"},
+		"before its row":          {at(5 * day), []string{row("00000001", at(-day), at(9*day))}, "not the earliest"},
+		"no end":                  {at(5 * day), []string{row("00000001", at(-day), "")}, "row 1: invalid_at"},
+		"an end that is no time":  {at(5 * day), []string{row("00000001", at(-day), at(5*day)), row("00000002", at(-day), "later")}, "row 2: invalid_at"},
+		"a beginning of no time":  {at(5 * day), []string{row("00000001", "then", at(5*day))}, "row 1: valid_from"},
+		"backwards":               {at(5 * day), []string{row("00000001", at(5*day), at(5*day))}, "row 1 ends before"},
+		"over 90 days":            {at(5 * day), []string{row("00000001", at(-85*day-time.Second), at(5*day))}, "row 1 is approved for more"},
+	} {
+		body := `{"schema":1,"repo":"github.com/x/y","expires_at":"` + c.expires + `","digest":"","rows":[` + strings.Join(c.rows, ",") + `],"artifacts":[]}`
+		_, err := ParseTeamPack(sealPack(t, body), packNow)
+		refused(t, name, err, c.refusal)
+	}
 }
 
 // TestTeamPack_Refuses (PF-HD7): a pack changed after it was sealed, or

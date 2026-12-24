@@ -85,9 +85,45 @@ func TestEM13_ALongLineIsReadToItsEnd(t *testing.T) {
 		if got := Count("src/a.go", []byte(line+strings.Repeat(" y", wideBytes)+" //nolint\n")); !maps.Equal(got, ids{"go.nolint": 1}) {
 			t.Fatalf("two on one line after %d bytes count %v, want one line", n, got)
 		}
+		if got := Count("src/a.go", []byte(line+strings.Repeat(" y", wideBytes)+"\n")); !maps.Equal(got, ids{"go.nolint": 1}) {
+			t.Fatalf("a nolint after %d bytes followed by a long tail counts %v, want one line", n, got)
+		}
 	}
 	want(t, Of("Edit", input(t, "src/a.go", "", "x() //\nnolint\n")), nil, nil)
 	want(t, Of("Edit", input(t, "src/a.go", "", strings.Repeat("é", 100000)+" //nolint\n")), ids{"go.nolint": 1}, nil)
+}
+
+// TestEM18_AnOpenerIsReadPastAnyRunOfBlanks: the blanks between a comment's
+// opener and its word may be more than a window keeps, or more than a window
+// holds, at every offset about the window's ends, the ones that cut the opener
+// in two among them; a line's opener is not the next line's, and anything but
+// blanks after an opener ends it. Break: look for the opener in the bytes the
+// window holds alone.
+func TestEM18_AnOpenerIsReadPastAnyRunOfBlanks(t *testing.T) {
+	for _, blanks := range []int{15, 16, 17, 40, wideBytes, 2*wideBytes + 3} {
+		gap := strings.Repeat(" ", blanks-1) + "\t"
+		for n := 0; n <= wideBytes; n++ {
+			code := strings.Repeat("x", n) + " "
+			for _, c := range []struct {
+				path, line string
+				want       ids
+			}{
+				{"src/a.go", code + "//" + gap + "nolint", ids{"go.nolint": 1}},
+				{"src/a.ts", code + "/*" + gap + "@ts-ignore */", ids{"ts.ts_ignore": 1}},
+				{"src/a.ts", code + "/**" + gap + "@ts-ignore */", ids{"ts.ts_ignore": 1}},
+				{"src/a.py", code + "#" + gap + "noqa", ids{"py.noqa": 1}},
+				{"src/a.go", code + "/ /" + gap + "nolint", nil},
+				{"src/a.go", code + "// x" + gap + "nolint", nil},
+				{"src/a.go", code + "#" + gap + "nolint", nil},
+				{"src/a.py", code + "//" + gap + "noqa", nil},
+				{"src/a.go", code + "//" + gap + "\n" + gap + "nolint", nil},
+			} {
+				if got := Count(c.path, []byte(c.line+"\n")); !maps.Equal(got, c.want) {
+					t.Fatalf("%d bytes, then %q at %s: %v, want %v", n, strings.TrimLeft(c.line, "x"), c.path, got, c.want)
+				}
+			}
+		}
+	}
 }
 
 // TestEM14_AWriteIsReadAgainstWhatTheFileHeld: the content's counts less the

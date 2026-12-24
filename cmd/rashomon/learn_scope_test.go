@@ -69,6 +69,55 @@ func TestHD11_ALessonOfOneCloneIsGivenInAnother(t *testing.T) {
 	})
 }
 
+// TestHD11_ABypassedLedgerIsSaidOnce: a checkout whose lessons were kept under
+// its own name is told, in one line, once another clone's ledger is read in
+// their place; the import that line names brings them over, and the line ends
+// with the file. Neither the clone nor the checkout before then is told.
+func TestHD11_ABypassedLedgerIsSaidOnce(t *testing.T) {
+	st, first := stcStore(t)
+	second := t.TempDir()
+	const said = "older lessons are not read"
+	learned := func(args ...string) string {
+		t.Helper()
+		code, out, errOut := learnRun(t, args...)
+		if code != exitOK {
+			t.Fatalf("learn %q: exit %d, stdout %q, stderr %q", args, code, out, errOut)
+		}
+		return out
+	}
+	put := func(body string) string {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "shared.json")
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	learned("import", put(sharedLessons))
+	older := filepath.Join(st.Root(), learn.DirLearn, learn.ProjectDir(st.Root(), first), learn.FileLessons)
+	scopeOrigin(t, first, "https://github.com/org/repo.git")
+	scopeOrigin(t, second, "git@github.com:org/repo.git")
+	if out := learned(); strings.Contains(out, said) || !strings.Contains(out, "npm-ci proposed") {
+		t.Errorf("the older ledger is still the one read: %q", out)
+	}
+	t.Chdir(second)
+	if out := learned("import", put(`{"schema":"lessons/1","lessons":[{"id":"other","text":"read the file first"}]}`)); strings.Contains(out, said) {
+		t.Errorf("a clone with no older ledger: %q", out)
+	}
+	t.Chdir(first)
+	out := learned()
+	if strings.Count(out, said) != 1 || !strings.Contains(out, "`rashomon learn import \""+older+"\"`") || strings.Contains(out, "npm-ci") {
+		t.Errorf("stdout %q, want one line that names %s and none of its lessons", out, older)
+	}
+	learned("import", older)
+	if err := os.Remove(older); err != nil {
+		t.Fatal(err)
+	}
+	if out := learned(); strings.Contains(out, said) || !strings.Contains(out, "npm-ci proposed") {
+		t.Errorf("after the import: %q, want the lessons and no notice", out)
+	}
+}
+
 // TestHD11_TheVerbsReadTheSharedLedger: a file imported from one clone is
 // listed from another, by `learn` and by `lessons --json`, which names the
 // ledger both use.

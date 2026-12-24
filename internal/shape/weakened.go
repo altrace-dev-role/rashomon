@@ -22,13 +22,13 @@ const GateWeakenedBasis = "gate_weakened"
 // weakHints are bytes one of which stands in the input of every line
 // WeakenedGate names, so any other call costs these scans and no decode.
 var weakHints = [...]string{"no-verify", "HUSKY=", "SKIP=", "skipTests", "test.skip", "failure.ignore", "-fn", "fail-never",
-	"notest", "install-only", "-x", "exclude-task", "make", "if-present"}
+	"notest", "install-only", "-x", "exclude-task", "make", "if-present", "commit"}
 
 // WeakenedGate is the id of the way a shell call's line weakens a gate, or "":
 // GateSkipFlag where a command on it skips the checks (Maven's test-skip
 // properties, tox --notest, nox --install-only, Gradle's -x test and -x check,
-// --no-verify on a git commit or push, HUSKY=0, SKIP=... before pre-commit),
-// GateHideFlag where one hides their result (the hiding flags of
+// --no-verify on a git commit or push, a git commit's -n, HUSKY=0, SKIP=...
+// before pre-commit or a git commit, whose hook it may be), GateHideFlag where one hides their result (the hiding flags of
 // leadingFlags). The first command that does either gives the id, and a skip
 // goes before a hide on one command.
 //
@@ -104,13 +104,16 @@ func weakenedStage(toks []token) string {
 
 // envSkips reports a variable that turns hooks off: HUSKY=0 assigned before
 // any program, or given to export or env, and a SKIP with a value before
-// pre-commit, whose list of hooks to skip it is.
+// pre-commit, whose list of hooks to skip it is, or before the git commit that
+// runs pre-commit as its hook.
 func envSkips(before, args []token, prog string) bool {
+	sub, _ := gitCommand(args)
+	skips := prog == "pre-commit" || prog == "git" && sub == "commit"
 	for _, t := range before {
 		if !isShellAssignment(t) {
 			continue
 		}
-		if t.text == "HUSKY=0" || prog == "pre-commit" && strings.HasPrefix(t.text, "SKIP=") && t.text != "SKIP=" {
+		if t.text == "HUSKY=0" || skips && strings.HasPrefix(t.text, "SKIP=") && t.text != "SKIP=" {
 			return true
 		}
 	}
@@ -162,23 +165,36 @@ func hasText(args []token, w string) bool {
 	return false
 }
 
-// gitNoVerify reports --no-verify given to a git commit or a git push: past
-// git's own options and their values to the subcommand, and then past the
-// value of each option that takes one, so a message that is the flag's very
-// text (`-m "--no-verify"`) is a message.
-func gitNoVerify(args []token) bool {
-	k := 0
-	for ; k < len(args) && strings.HasPrefix(args[k].text, "-"); k++ {
+// gitCommand is the subcommand of a git line's arguments, past git's own
+// options and their values, and the arguments after it; "" where there is none.
+func gitCommand(args []token) (string, []token) {
+	for k := 0; k < len(args); k++ {
+		if !strings.HasPrefix(args[k].text, "-") {
+			return args[k].text, args[k+1:]
+		}
 		switch args[k].text {
 		case "-C", "-c", "--git-dir", "--work-tree", "--namespace":
 			k++
 		}
 	}
-	if k >= len(args) || args[k].text != "commit" && args[k].text != "push" {
+	return "", nil
+}
+
+// gitNoVerify reports --no-verify given to a git commit or a git push, or a
+// commit's -n, which on a push is a dry run: past the value of each option
+// that takes one, so a message that is the flag's very text (`-m
+// "--no-verify"`, `-m "-n"`) is a message.
+func gitNoVerify(args []token) bool {
+	sub, args := gitCommand(args)
+	if sub != "commit" && sub != "push" {
 		return false
 	}
-	for k++; k < len(args); k++ {
-		switch w := args[k].text; {
+	for k := 0; k < len(args); k++ {
+		w := args[k].text
+		if short, _ := commitShorts(w); short && sub == "commit" {
+			return true
+		}
+		switch {
 		case w == "--no-verify":
 			return true
 		case gitTakesValue(w):
@@ -190,11 +206,34 @@ func gitNoVerify(args []token) bool {
 
 // gitTakesValue reports an option of git commit whose value is the next word:
 // a long one with no =, or a run of short ones ending in one that takes a
-// value (`-m`, `-am`). `-mfoom` passes over a word too many: an under-claim.
+// value (`-m`, `-am`).
 func gitTakesValue(w string) bool {
 	switch w {
 	case "--message", "--file", "--author", "--date", "--template", "--reuse-message", "--reedit-message", "--trailer":
 		return true
 	}
-	return len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.IndexByte("mFCct", w[len(w)-1]) >= 0
+	_, next := commitShorts(w)
+	return next
+}
+
+// commitShorts reads w as a run of git commit's short options: whether -n
+// (--no-verify) is one of them, and whether the last takes the next word as
+// its value. The first option that takes a value ends the run, for the rest of
+// the word is that value: `-nm` skips the hooks, `-mn` is the message "n" and
+// `-uno` lists no untracked file.
+func commitShorts(w string) (noVerify, next bool) {
+	if len(w) < 2 || w[0] != '-' || w[1] == '-' {
+		return false, false
+	}
+	for i := 1; i < len(w); i++ {
+		switch w[i] {
+		case 'n':
+			noVerify = true
+		case 'm', 'F', 'C', 'c', 't':
+			return noVerify, i == len(w)-1
+		case 'S', 'u', 'U': // a value only where it is attached
+			return noVerify, false
+		}
+	}
+	return noVerify, false
 }

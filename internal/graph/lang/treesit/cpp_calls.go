@@ -336,7 +336,7 @@ func calleeCpp(x *symIndex, m *module, at *around, c *Call) (sym, bool) {
 			scope = outer(scope)
 		}
 	}
-	files := x.requiredPHP(m) // by the language's own targets, which are headers here
+	files := x.requiredPHP(m, includedCpp) // by the language's own targets, which are headers here
 	if c.Recv == thisCpp {
 		return x.firstRuby(files, within(scope, c.Name), "method")
 	}

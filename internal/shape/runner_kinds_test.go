@@ -68,11 +68,6 @@ var c8KindLines = []struct{ cmd, kind, name string }{
 	{"tox -elint", "lint", "tox -elint"},
 	{"tox -e ruff", "lint", "tox -e ruff"},
 	{"tox -eruff", "lint", "tox -eruff"},
-	{"npm run check", "lint", "npm run check"},
-	{"pnpm run check", "lint", "pnpm run check"},
-	{"pnpm check", "lint", "pnpm check"},
-	{"yarn run check", "lint", "yarn run check"},
-	{"bun run check", "lint", "bun run check"},
 	{"make typecheck", "typecheck", "make typecheck"},
 	{"gmake typecheck", "typecheck", "gmake typecheck"},
 	{"tox -e mypy", "typecheck", "tox -e mypy"},
@@ -89,6 +84,11 @@ var c8KindLines = []struct{ cmd, kind, name string }{
 	{"make lint-fix", "build", "make"},
 	{"make check", "build", "make"},
 	// A script of another name is the launcher's, a build.
+	// A check script may run the tests, so it is one of them.
+	{"npm run check", "build", "npm run"},
+	{"pnpm run check", "build", "pnpm run"},
+	{"yarn run check", "build", "yarn run"},
+	{"bun run check", "build", "bun run"},
 	{"npm run lint:fix", "build", "npm run"},
 	{"yarn run build", "build", "yarn run"},
 	{"bun run build", "build", "bun run"},
@@ -165,7 +165,8 @@ func TestC8_NotARunIsNoRunner(t *testing.T) {
 		"npm run lint --version", "yarn lint --help", "bun run typecheck -v", "tsc -p . --noEmit --watch", "tsc --watch -p . --noEmit",
 		"make lint -n", "pre-commit run --help", "tox -e lint --notest", "tox -e lint -e py311",
 		// No row names these: yarn check is yarn's own command, not a script.
-		"yarn check", "pre-commit install", "tox -e py311",
+		// pnpm check has no row either, since only the run form is a build's.
+		"yarn check", "pnpm check", "pre-commit install", "tox -e py311",
 	} {
 		if sh := verbOf(t, cmd); sh.RunnerDigest != nil || sh.RunnerKind != nil {
 			t.Errorf("%q: runner digest set %t kind %s, want none", cmd, sh.RunnerDigest != nil, orNil(sh.RunnerKind))

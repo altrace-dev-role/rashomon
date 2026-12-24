@@ -240,6 +240,48 @@ func TestPL6_AReplacedModuleIsNeverTakenAsFixed(t *testing.T) {
 	sameAsExtract(t, loadT(t, root), prev, digests, 0)
 }
 
+// TestPL6_AReplacedModuleWithNoDotIsNotTheStandardLibrary: a module named with
+// no dot, checked out beside the program under a directory called src, has the
+// path a standard library package has in the Go root, and is walked all the
+// same; the package that imports the real one alone is still reused. Break:
+// tell the standard library by a path that ends in /src/ and the import path,
+// and p's call keeps the method mylib.T no longer declares.
+func TestPL6_AReplacedModuleWithNoDotIsNotTheStandardLibrary(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"src/app/go.mod":     "module example.com/r\n\ngo 1.25.0\n\nrequire mylib v0.0.0\n\nreplace mylib => ../mylib\n",
+		"src/app/p/p.go":     "package p\n\nimport \"mylib\"\n\nfunc F() { mylib.T{}.M() }\n",
+		"src/app/up/up.go":   "package up\n\nimport \"example.com/r/p\"\n\nfunc G() { p.F() }\n",
+		"src/app/std/std.go": "package std\n\nimport \"fmt\"\n\nfunc H() { fmt.Sprint() }\n",
+		"src/mylib/go.mod":   "module mylib\n\ngo 1.25.0\n",
+		"src/mylib/mylib.go": "package mylib\n\ntype T struct{}\n\nfunc (T) M() {}\n",
+	})
+	app := filepath.Join(root, "src", "app")
+	prev, digests := priorSync(t, app, loadT(t, app))
+	put(t, root, "src/mylib/mylib.go", "package mylib\n\ntype B struct{}\n\nfunc (B) M() {}\n\ntype T struct{ B }\n")
+	got := sameAsExtract(t, loadT(t, app), prev, digests, 1)
+	if want := (Triple{"func:example.com/r/p.F", Calls, "method:mylib.B.M"}); !slices.Contains(got, want) {
+		t.Errorf("no %v in %v", want, got)
+	}
+}
+
+// TestPL6_TheStandardLibraryIsFoundWithNoGoRoot: the directory the load read
+// package runtime from is the Go root's src, which is what a binary built with
+// -trimpath goes by; and nothing lies under a root that is not known. Break:
+// find none, and a release reuses no package that imports the standard library.
+func TestPL6_TheStandardLibraryIsFoundWithNoGoRoot(t *testing.T) {
+	p := loadT(t, writeTree(t, cacheModule))
+	real, err := filepath.EvalSymlinks(loadedStd(p.pkgs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := stdRoot(p.pkgs); real != want || !under(want, filepath.Join(real, "fmt")) {
+		t.Errorf("the load's standard library is at %q, the Go root's at %q", real, want)
+	}
+	if under("", real) || under(filepath.Join(real, "fmt"), filepath.Join(real, "os")) {
+		t.Error("a directory lies under no root, or under another's")
+	}
+}
+
 // TestPL6_OwnerPackage: an id's package is read from the right, so one whose
 // path another's symbol spells is not taken for it.
 func TestPL6_OwnerPackage(t *testing.T) {

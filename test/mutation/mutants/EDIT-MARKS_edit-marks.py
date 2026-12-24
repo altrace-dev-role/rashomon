@@ -74,7 +74,7 @@ m("EDIT-MARKS a word cut by the window's end is lost", W,
 m("EDIT-MARKS a line counts a suppression twice", W,
   "				s.wide.hit |= 1 << k\n", "", "TestEM12_")
 m("EDIT-MARKS a suppression needs no comment before it", W,
-  "&& opened(r.open, before) &&", "&& (true || opened(r.open, before)) &&", "TestEM12_")
+  "&& s.wide.opened(r.open, before) &&", "&& (true || s.wide.opened(r.open, before)) &&", "TestEM12_")
 m("EDIT-MARKS a name that a call would skip is a skip", E,
   '		return len(rest) == 0 || !strings.ContainsRune("=.,+-*/|&?:", rune(rest[0]))\n',
   '		return len(rest) == 0 || !strings.ContainsRune("", rune(rest[0]))\n', "TestEM15_")

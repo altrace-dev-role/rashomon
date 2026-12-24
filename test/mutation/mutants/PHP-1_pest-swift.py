@@ -54,7 +54,8 @@ m("PHP-1 a filtered run has no total", SW, "'(?:All|Selected) tests'", "'All tes
 m("PHP-1 the total is not read", Y, "if len(row.total) > 0 && row.total[0].Match(line) {", "if false && len(row.total) > 0 && row.total[0].Match(line) {", S1)
 m("PHP-1 a total of skipped tests is a pass", Y, "\tcase skipped == tests:\n\t\treturn \"empty\"\n\t}\n\treturn \"pass\"\n}\n\n// unchecked",
   "\tcase tests == 0:\n\t\treturn \"empty\"\n\t}\n\treturn \"pass\"\n}\n\n// unchecked", S1 + "|" + S2)
-m("PHP-1 more skipped than counted is read in a total", Y, "case !ok || !known || skipped > tests:", "case !ok || !known:", S2)
+m("PHP-1 more skipped than counted is read in a total", Y, "uncheckedCount(line, at)\n\tswitch {\n\tcase !ok || !known || skipped > tests:",
+  "uncheckedCount(line, at)\n\tswitch {\n\tcase !ok || !known:", S2)
 # No row lets swiftCount count failures: such a line is swiftFailed's too, and a
 # failure outranks every other result (the next row holds that pattern).
 m("PHP-1 a suite's failure is none", T, "fail: compile(swiftFailed, swiftRunFailed,", "fail: compile(swiftRunFailed,", S1 + "|" + S2)

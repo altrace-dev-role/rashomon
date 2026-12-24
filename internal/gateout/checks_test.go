@@ -17,7 +17,7 @@ var checkLines = []struct{ program, kind, output, want string }{
 	{"mypy", "typecheck", "Success: no issues found in 40 source files\n", "summary_pass"},
 	{"mypy", "typecheck", "Found 1 error in 1 file (checked 4 source files)\n", "summary_fail"},
 	{"govulncheck", "scan", "No vulnerabilities found.\n", "summary_pass"},
-	{"govulncheck", "scan", "Vulnerability #1: GO-2026-0001\n", "summary_fail"},
+	{"govulncheck", "scan", "Vulnerability #1: GO-2026-0001\n\nYour code is affected by 1 vulnerability from 1 module.\n", "summary_fail"},
 	{"govulncheck", "scan", "Your code is affected by 2 vulnerabilities from 1 module.\n", "summary_fail"},
 	{"tsc", "typecheck", "src/a.ts(1,2): error TS2307: Cannot find module 'x'.\n", "summary_fail"},
 	{"eslint", "lint", "\u2716 1 problem (1 error, 0 warnings)\n", "summary_fail"},
@@ -53,6 +53,18 @@ func TestPG2_ARunnerSilentOnAPassNeverPasses(t *testing.T) {
 	} {
 		want(t, Classify(tc.kind, tc.program, []byte(tc.output)), "no_summary", tc.program, nil)
 	}
+}
+
+// TestPG2_AVulnerabilityTheCodeNeverCallsIsNoFailure: govulncheck -show verbose
+// lists the vulnerabilities of packages the code imports and never calls, and
+// exits 0. Such a listing alone says nothing, and beside the clean line of the
+// code's own symbols the run passed. Break: read a listed vulnerability as a
+// failure.
+func TestPG2_AVulnerabilityTheCodeNeverCallsIsNoFailure(t *testing.T) {
+	const listed = "=== Package Results ===\n\nVulnerability #1: GO-2026-0001\n    Found in: example.com/m@v1.0.0\n\n" +
+		"Your code is affected by 0 vulnerabilities.\nThis scan also found 1 vulnerability in packages you import.\n"
+	want(t, Classify("scan", "govulncheck", []byte(listed)), "no_summary", "govulncheck", nil)
+	want(t, Classify("scan", "govulncheck", []byte("=== Symbol Results ===\n\nNo vulnerabilities found.\n\n"+listed)), "summary_pass", "govulncheck", nil)
 }
 
 // TestPG2_ACheckRowReadsNoOtherKind: a check row's lines count in a run of its

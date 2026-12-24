@@ -1,8 +1,8 @@
 package pgraph
 
 import (
-	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -98,7 +98,7 @@ func cleanPackages(p *Program, prev *Log, prevDigests map[string]map[string]stri
 	for _, pk := range p.pkgs {
 		scanned[pk] = true
 	}
-	memo := map[*packages.Package]bool{}
+	memo, std := map[*packages.Package]bool{}, stdRoot(p.pkgs)
 	var isClean func(pk *packages.Package) bool
 	isClean = func(pk *packages.Package) bool {
 		if c, ok := memo[pk]; ok {
@@ -110,7 +110,7 @@ func cleanPackages(p *Program, prev *Log, prevDigests map[string]map[string]stri
 		} else {
 			// A package of another module under the sync root is one p does
 			// not hold but prevDigests names: its files may have moved on.
-			c = len(prevDigests[pk.PkgPath]) == 0 && fixedContent(pk)
+			c = len(prevDigests[pk.PkgPath]) == 0 && fixedContent(pk, std)
 		}
 		for _, imp := range pk.Imports {
 			c = c && isClean(imp)
@@ -165,22 +165,71 @@ func sameFiles(root string, pk *packages.Package, sums, prev map[string]string) 
 
 // fixedContent is whether pk, a package outside the program, is read from
 // where a path fixes the content: a module cache directory, which names its
-// version (x@v1.2.3), or the standard library. A directory a go.mod replace
-// names is neither, so its importers are always walked: nothing records what
-// it held at the last sync.
-func fixedContent(pk *packages.Package) bool {
+// version (x@v1.2.3), or the standard library, the packages under std
+// (stdRoot). A directory a go.mod replace names is neither, whatever its
+// module is called and wherever it lies, so its importers are always walked:
+// nothing records what it held at the last sync.
+func fixedContent(pk *packages.Package, std string) bool {
 	if pk.PkgPath == "unsafe" {
 		return true
 	}
-	first, _, _ := strings.Cut(pk.PkgPath, "/")
-	std := !strings.Contains(first, ".")
+	last := ""
 	for _, f := range pk.CompiledGoFiles {
-		dir := path.Dir(filepath.ToSlash(f))
-		if !strings.Contains(dir, "@v") && !(std && strings.HasSuffix(dir, "/src/"+pk.PkgPath)) {
+		dir := filepath.Dir(f)
+		if dir == last {
+			continue
+		}
+		if !strings.Contains(filepath.ToSlash(dir), "@v") && !under(std, dir) {
 			return false
 		}
+		last = dir
 	}
 	return len(pk.CompiledGoFiles) > 0
+}
+
+// stdRoot is the directory the standard library's packages lie under, its
+// links resolved, or "" where it is not known, and then no package is taken
+// as the standard library's. It is the Go root's src. A binary built with
+// -trimpath, as a release is, knows no Go root, and there it is the directory
+// the load read the standard library from (loadedStd).
+func stdRoot(pkgs []*packages.Package) string {
+	src := ""
+	if g := runtime.GOROOT(); g != "" {
+		src = filepath.Join(g, "src")
+	} else if src = loadedStd(pkgs); src == "" {
+		return ""
+	}
+	real, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return ""
+	}
+	return real
+}
+
+// loadedStd is the directory package runtime was loaded from, less its name,
+// or "" where nothing pkgs import, transitively, imports it. The go command
+// looks for an import in the standard library before any module, so no replace
+// can put another directory at that path.
+func loadedStd(pkgs []*packages.Package) string {
+	src := ""
+	packages.Visit(pkgs, func(pk *packages.Package) bool {
+		if pk.PkgPath == "runtime" && len(pk.CompiledGoFiles) > 0 {
+			src = filepath.Dir(filepath.Dir(pk.CompiledGoFiles[0]))
+		}
+		return src == ""
+	}, nil)
+	return src
+}
+
+// under is whether dir, its links resolved, is root or lies below it. A root
+// of "" holds nothing.
+func under(root, dir string) bool {
+	real, err := filepath.EvalSymlinks(dir)
+	if root == "" || err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, real)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // ownerPackage is the import path of the package an id Extract writes as a

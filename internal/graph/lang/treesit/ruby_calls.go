@@ -249,7 +249,7 @@ func keywordRuby(s string) bool {
 // a module mixes in, is not looked for.
 func calleeRuby(x *symIndex, m *module, at *around, c *Call) (sym, bool) {
 	d, _ := at.inner("class", "type")
-	files := x.requiredPHP(m) // by the language's own targets, which are Ruby's here
+	files := x.requiredPHP(m, "") // by the language's own targets, which are Ruby's here
 	switch c.Recv {
 	case "":
 		if s, ok := x.sym(m.at.stem, within(d.Qual, c.Name), "method"); ok {

@@ -136,8 +136,10 @@ func (p teamPack) sealed(b []byte) error {
 	return nil
 }
 
-// current refuses a pack that names no expiry, has expired at now, or expires
-// later than an approval made by now could.
+// current refuses a pack that names no expiry, has expired at now, expires
+// later than an approval made by now could, or names another expiry than its
+// rows do (rowsEnd): the digest is no signature, so expires_at alone would let
+// an edited pack carry approvals that have ended.
 func (p teamPack) current(now time.Time) error {
 	if p.ExpiresAt == "" {
 		return errors.New("team pack: it names no expires_at")
@@ -151,7 +153,42 @@ func (p teamPack) current(now time.Time) error {
 	case exp.Sub(now) > MaxPackTTL+packSkew:
 		return fmt.Errorf("team pack: it expires at %s, more than 90 days from now", exp.UTC().Format(time.RFC3339))
 	}
+	end, err := p.rowsEnd()
+	if err != nil {
+		return err
+	}
+	if len(p.Rows) > 0 && !exp.Equal(end) {
+		return errors.New("team pack: expires_at is not the earliest invalid_at of its rows")
+	}
 	return nil
+}
+
+// rowsEnd is the earliest time a row's approval ends, zero for a pack of no
+// rows. Each row says when, and one that also says when it began ends after
+// that and within MaxPackTTL of it.
+func (p teamPack) rowsEnd() (time.Time, error) {
+	var first time.Time
+	for i, r := range p.Rows {
+		end, err := time.Parse(time.RFC3339, r.InvalidAt)
+		if err != nil {
+			return first, fmt.Errorf("team pack: row %d: invalid_at is not an RFC 3339 time", i+1)
+		}
+		if r.ValidFrom != "" {
+			from, err := time.Parse(time.RFC3339, r.ValidFrom)
+			switch {
+			case err != nil:
+				return first, fmt.Errorf("team pack: row %d: valid_from is not an RFC 3339 time", i+1)
+			case !end.After(from):
+				return first, fmt.Errorf("team pack: row %d ends before it begins", i+1)
+			case end.Sub(from) > MaxPackTTL:
+				return first, fmt.Errorf("team pack: row %d is approved for more than 90 days", i+1)
+			}
+		}
+		if i == 0 || end.Before(first) {
+			first = end
+		}
+	}
+	return first, nil
 }
 
 // secretRow reports a secret-shaped string in any text of r. A commit id, a

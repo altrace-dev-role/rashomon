@@ -110,6 +110,38 @@ func TestHD11_AnOlderLedgerIsKept(t *testing.T) {
 	}
 }
 
+// TestHD11_ABypassedLedgerIsNamed: the checkout's older ledger is named once
+// the origin's is read in its place and only while it holds lessons; a clone
+// that never had one, and a project with no origin, name none.
+func TestHD11_ABypassedLedgerIsNamed(t *testing.T) {
+	const url = "git@github.com:org/repo.git"
+	root := t.TempDir()
+	old, fresh, none := scopeClone(t, url), scopeClone(t, url), scopeClone(t, "")
+	write := func(cwd, body string) string {
+		dir := filepath.Join(root, DirLearn, checkoutDir(cwd))
+		scopeMkdir(t, dir)
+		if err := os.WriteFile(filepath.Join(dir, FileLessons), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	want := write(old, "{}")
+	write(none, "{}")
+	named := func(when, cwd, want string) {
+		t.Helper()
+		if got := BypassedLegacyDir(root, cwd); got != want {
+			t.Errorf("%s: %q, want %q", when, got, want)
+		}
+	}
+	named("while it is the one read", old, "")
+	scopeMkdir(t, root, DirLearn, dirName("github.com/org/repo"))
+	named("with the origin's there", old, want)
+	named("a clone with none", fresh, "")
+	named("no origin", none, "")
+	write(old, "")
+	named("an empty file", old, "")
+}
+
 // TestHD11_NoOriginIsTheCheckout: a repository with no origin, one whose
 // origin is a relative path, one whose config is refused and a directory in no
 // repository keep the checkout's name, each its own.

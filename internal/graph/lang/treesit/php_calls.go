@@ -211,7 +211,7 @@ func (x *symIndex) classesPHP(m *module, name string) []typeAt {
 		}
 		return out
 	}
-	for _, o := range x.requiredPHP(m) {
+	for _, o := range x.requiredPHP(m, "") {
 		if o.at.pkg == "" {
 			out = append(out, typeAt{o.at.stem, last})
 		}
@@ -256,7 +256,7 @@ func (x *symIndex) functionPHP(m *module, name string) (sym, bool) {
 			return sym{}, false
 		}
 	}
-	for _, o := range x.requiredPHP(m) {
+	for _, o := range x.requiredPHP(m, "") {
 		if o.at.pkg != "" {
 			continue
 		}
@@ -295,9 +295,11 @@ func (x *symIndex) functionsPHP() {
 }
 
 // requiredPHP is m and the modules it requires, and those they do, the
-// nearest first and at most maxHops. It is worked out once for a module and
-// kept in tops, by the mark functionsPHP tells of and the module's path.
-func (x *symIndex) requiredPHP(m *module) []*module {
+// nearest first and at most maxHops. A star that names no file, a namespace
+// whose every name is taken, is told by its name, which is not by. It is
+// worked out once for a module and kept in tops, by the mark functionsPHP
+// tells of and the module's path.
+func (x *symIndex) requiredPHP(m *module, by string) []*module {
 	key := `\` + m.at.stem
 	if in, ok := x.tops[key]; ok {
 		return in[""]
@@ -307,6 +309,9 @@ func (x *symIndex) requiredPHP(m *module) []*module {
 		for _, b := range out[n].stars {
 			if len(out) >= maxHops {
 				break
+			}
+			if b.name != by {
+				continue
 			}
 			stem, ok := x.moduleTS(out[n].at, b.spec)
 			if o := x.modules[stem]; ok && o != nil && !slices.Contains(out, o) {

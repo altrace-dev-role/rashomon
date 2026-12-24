@@ -9,6 +9,7 @@ import (
 	"io"
 	"math/big"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -180,14 +181,37 @@ func openLedger() (*learn.Ledger, error) {
 // was opened with rows at the end of its labels that no save had signed,
 // which Open cut (learn.Ledger.Unsigned), it says so, once: a label command
 // was stopped before its save, or something else wrote there. The rows
-// count for nothing and no lesson was quarantined for them.
+// count for nothing and no lesson was quarantined for them. It also names an
+// older ledger of this checkout that is no longer read (bypassedNote).
 func openLedgerSaying(stdout io.Writer) (*learn.Ledger, error) {
 	l, err := openLedger()
 	if err == nil && l.Unsigned > 0 {
 		_, err = fmt.Fprintf(stdout, "%d label row(s) at the end of the ledger were signed by no save and were dropped; "+
 			"no lesson was quarantined. A label command was stopped before it saved, or something else wrote there.\n", l.Unsigned)
 	}
+	if err == nil {
+		_, err = fmt.Fprint(stdout, bypassedNote())
+	}
 	return l, err
+}
+
+// bypassedNote is the line that names this checkout's older ledger where the
+// one its clones share is read in its place (learn.BypassedLegacyDir), or "".
+func bypassedNote() string {
+	st, err := openStoreForRead()
+	if err != nil {
+		return ""
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	dir := learn.BypassedLegacyDir(st.Root(), cwd)
+	if dir == "" {
+		return ""
+	}
+	return fmt.Sprintf("this checkout's older lessons are not read, since every clone now shares one ledger: "+
+		"`rashomon learn import %q` adds them at proposed, and deleting that file ends this notice\n", filepath.Join(dir, learn.FileLessons))
 }
 
 // openLedgerReadOnly is openLedger through learn.OpenReadOnly: a listing

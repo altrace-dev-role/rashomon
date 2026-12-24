@@ -110,10 +110,13 @@ const Name = "Python"
 // name set to a call of a def whose return annotation is one class name, or
 // bound to such a call by a with statement, reaches that class's methods at
 // the lower value. Every edge is still the outer def's. An index the
-// twelfth version wrote lacks those edges.
+// twelfth version wrote lacks those edges. The fourteenth version reads a
+// nested def's header on past a default whose call spans lines, so the calls
+// of the defaults after its close are read too. An index the thirteenth
+// version wrote lacks those edges.
 const (
 	provExtractor = "pylite"
-	provVersion   = "13"
+	provVersion   = "14"
 )
 
 // ErrParse is the refusal for content the reduced extractor cannot read:

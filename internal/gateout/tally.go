@@ -124,7 +124,8 @@ func tallyCount(line []byte, at []int, n int) (int, bool) {
 // is the output after it, and the first line of it that is not blank is the
 // run's verdict or the count says nothing. Another program's OK further down is
 // not the run's, and a count a pipe kept without its verdict is no pass. A run
-// whose every test was skipped checked nothing.
+// whose every test was skipped checked nothing, and one with more skipped than
+// ran says nothing, as in the other counts here.
 func worded(verdict []*regexp.Regexp, line, rest []byte) string {
 	word := firstLine(rest)
 	at := verdict[1].FindSubmatchIndex(word)
@@ -134,9 +135,9 @@ func worded(verdict []*regexp.Regexp, line, rest []byte) string {
 	tests, ok := tallyCount(line, verdict[0].FindSubmatchIndex(line), 1)
 	skipped, known := tallyCount(word, at, 1)
 	switch {
-	case !ok || !known:
+	case !ok || !known || skipped > tests:
 		return ""
-	case skipped >= tests:
+	case skipped == tests:
 		return "empty"
 	}
 	return "pass"

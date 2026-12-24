@@ -261,15 +261,16 @@ func TestLANGREG1_ACapWordsNameGuessesAClass(t *testing.T) {
 // TestLANGREG1_TheReaderIsPyliteThree: the reader that keys a method by
 // its class, guesses a CapWords name a class and writes no text of a value,
 // a default, an annotation, a keyword argument or a string literal is
-// pylite version 13 (4 since card PY-R, 11 since TABLE LINKS, 09467281, 13
-// since a nested def is a scope of its own, closure.go; the name is kept, a mutant row names it), the version an index names as
+// pylite version 14 (4 since card PY-R, 11 since TABLE LINKS, 09467281, 13
+// since a nested def is a scope of its own, closure.go, 14 since its header is
+// read past a default that spans lines; the name is kept, a mutant row names it), the version an index names as
 // the producer of its py records. An index an older reader made keeps its
-// old ids and its old text until it is built again. Break: write version 12
+// old ids and its old text until it is built again. Break: write version 13
 // or below.
 func TestLANGREG1_TheReaderIsPyliteThree(t *testing.T) {
 	rel := "services/auth/auth/use.py"
 	n, ok := nodeOf(scopeOverlay(t, rel, capWordsSrc), graph.FileID(rel))
-	if !ok || n.Prov.Extractor != "pylite" || n.Prov.Version != "13" {
-		t.Errorf("file node %v, reader %s/%s; want pylite/13", ok, n.Prov.Extractor, n.Prov.Version)
+	if !ok || n.Prov.Extractor != "pylite" || n.Prov.Version != "14" {
+		t.Errorf("file node %v, reader %s/%s; want pylite/14", ok, n.Prov.Extractor, n.Prov.Version)
 	}
 }

@@ -127,7 +127,7 @@ var tablePins = map[int]string{
 	32: "24c0f4f2efa72f8796d0bb9066d5d9d62fc76741d0ca6133c78e28ecdc02ddd9", // shape.RulesVersion 32 reads Pest's and php artisan test's runs by one row and swift test's by another (total)
 	33: "a3b46042439c083a223a21481ea9965360b6612bcf7de78322b9814694a20b6d", // shape.RulesVersion 33 reads a failed suite or test file of jest and vitest as a failure, and cargo's result line by its count
 	34: "88b07bf17ee4071f391e3f88156495f42852793c65c10dcfa65c11031150fd0f", // shape.RulesVersion 34 reads bun test's runs by bun's own row and bun run's, a script's, as a delegate's (bun run)
-	35: "b6ae9fda63ac2c2f0c046fdebc74c48c7af7abf0352859e0d2bd53f4b35cae53", // shape.RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper, reads seven check runners by rows of their own (kind), and unittest's count with the verdict under it (verdict)
+	35: "0389f342cf7d4c43d0532d9c176aaeeea3500a02370bc138a4b82aae0dd5e403", // shape.RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper, reads seven check runners by rows of their own (kind), and unittest's count with the verdict under it (verdict)
 }
 
 func TestGO10_TablesPinned(t *testing.T) {

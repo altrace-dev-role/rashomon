@@ -13,7 +13,8 @@ SILENT = "TestPG2_ARunnerSilentOnAPassNeverPasses"
 m("PG2-CHECK1 a bare OK is unittest's pass, whatever its count", T,
   '{program: "unittest", fail:', '{program: "unittest", pass: compile(`^OK$`), fail:', UT)
 m("PG2-CHECK1 a run whose every test was skipped passed", Y,
-  "\tcase skipped >= tests:\n", "\tcase false && skipped >= tests:\n", UT)
+  "\tcase skipped == tests:\n\t\treturn \"empty\"\n\t}\n\treturn \"pass\"\n}\n\n// firstLine",
+  "\tcase false && skipped == tests:\n\t\treturn \"empty\"\n\t}\n\treturn \"pass\"\n}\n\n// firstLine", UT)
 m("PG2-CHECK1 an OK further down is the count's verdict", Y,
   "\t\tif len(line) > 0 {\n", "\t\tif bytes.HasPrefix(line, []byte(\"OK\")) {\n", UT)
 

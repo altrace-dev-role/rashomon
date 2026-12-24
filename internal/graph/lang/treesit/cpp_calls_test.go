@@ -89,6 +89,27 @@ func TestCalls_CppIncludes(t *testing.T) {
 		"func:a.f > func:sub/deep.deep 1 @2", "func:sys.f > func:include/api.api 0 @3"})
 }
 
+// TestCalls_CppAUsingDirectiveIncludesNothing: a using directive names a
+// namespace, so a header of the same name that no file includes is not read
+// for it, in the file or in a header it does include; one included is. Break:
+// follow every star of a file as an include.
+func TestCalls_CppAUsingDirectiveIncludesNothing(t *testing.T) {
+	const util = "namespace util { int helper(int a); }\nint top(int a);\n"
+	const body = "using namespace util;\nint f() { return top(1) + helper(1); }\n"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"in the file", map[string]string{"a.cpp": body, "util.h": util}, nil},
+		{"in a header", map[string]string{"a.cpp": "#include \"mid.h\"\n" + body, "mid.h": "using namespace util;\n", "util.h": util}, nil},
+		{"included too", map[string]string{"a.cpp": "#include \"util.h\"\n" + body, "util.h": util},
+			[]string{"func:a.f > func:util.top 1 @3", "func:a.f > func:util.util.helper 1 @3"}},
+	} {
+		eq(t, c.name, calledIn("cpp", extract(t, "cpp", []string{"."}, c.files)), c.want)
+	}
+}
+
 // cppUncalled declares, casts and measures, and calls run alone.
 const cppUncalled = `#include "b.h"
 int run(int a);

@@ -253,8 +253,8 @@ const (
 // pin and gateout's table pin move, and every other digest repeats version
 // 33's; version 35 names the lint, typecheck and scan runs behind a wrapper:
 // make's and gmake's lint, vet, typecheck and scan targets, pre-commit run,
-// tox's lint, ruff and mypy environments, and a package's check and scan
-// scripts; and reads a line that sets GH_PAGER, GIT_CONFIG_GLOBAL,
+// tox's lint, ruff and mypy environments, and a package's scan
+// script; and reads a line that sets GH_PAGER, GIT_CONFIG_GLOBAL,
 // GIT_SSH_COMMAND or RIPGREP_CONFIG_PATH as one that may run something
 // (startsFrom, which no pin holds): the runner-list pin and the matcher pin
 // (its make lint line is a lint run) move, and every other digest repeats
@@ -318,18 +318,20 @@ func RunnerKinds() []string {
 // rules version 34, tscTypecheck), and a bare `tsc`, which emits, is a build
 // (buildCommands). A package's lint and typecheck scripts are of the kind their
 // name says, whichever tool they start (`npm run lint`, from 34; a build
-// before), and from 35 so are its check script, a lint run, and its scan
-// script, make's lint, vet, typecheck and scan targets, and tox's lint, ruff
+// before), and from 35 so are its scan script,
+// make's lint, vet, typecheck and scan targets, and tox's lint, ruff
 // and mypy environments. `yarn check` is no row: it is yarn's own command,
 // which checks the installed packages. A script or target of any other name,
-// lint:fix and `make check` among them, is the build row's.
+// lint:fix and `make check` among them, is the build row's. So is a package's
+// check script, which may run its tests: a build's output is read again for a
+// test runner's lines and a lint run's is not.
 // A runner not listed here, or on none of the lists, is not recognised, and its
 // kind is custom.
 var (
 	lintCommands = [][]string{
 		{"golangci-lint", "run"}, {"go", "vet"}, {"staticcheck"},
 		{"ruff", "check"}, {"flake8"}, {"pylint"},
-		{"eslint"}, {"npx", "eslint"}, {"npm", "run", "lint"}, {"pnpm", "run", "lint"}, {"pnpm", "lint"}, {"yarn", "run", "lint"}, {"yarn", "lint"}, {"bun", "run", "lint"}, {"npm", "run", "check"}, {"pnpm", "run", "check"}, {"pnpm", "check"}, {"yarn", "run", "check"}, {"bun", "run", "check"},
+		{"eslint"}, {"npx", "eslint"}, {"npm", "run", "lint"}, {"pnpm", "run", "lint"}, {"pnpm", "lint"}, {"yarn", "run", "lint"}, {"yarn", "lint"}, {"bun", "run", "lint"},
 		{"cargo", "clippy"}, {"rubocop"},
 		{"make", "lint"}, {"make", "vet"}, {"gmake", "lint"}, {"gmake", "vet"}, {"pre-commit", "run"},
 		{"tox", "-e", "lint"}, {"tox", "-elint"}, {"tox", "-e", "ruff"}, {"tox", "-eruff"},

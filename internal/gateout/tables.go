@@ -136,7 +136,8 @@ type table struct {
 	// and its verdict on the next that is not blank (worded): the count line,
 	// whose capture is the tests that ran, then the verdict of a good run, whose
 	// capture, where it took part, is how many of them were skipped. unittest
-	// prints "Ran 5 tests in 0.1s", a blank line and "OK", or "OK (skipped=2)".
+	// prints "Ran 5 tests in 0.1s", a blank line and "OK", "OK (skipped=2)" or "OK
+	// (expected failures=1)", where every test ran.
 	// Neither line is a pass alone: a pipe may keep the count without the FAILED
 	// under it, and any program may print OK. The group is in the table's digest
 	// only on a row that has it.
@@ -224,7 +225,7 @@ func tables() []table {
 			// 5 for the zero run.
 			{program: "unittest", fail: compile(`^FAILED \(`), empty: compile(`^Ran 0 tests in \d+(\.\d+)?s$`, `^NO TESTS RAN$`),
 				ran:        compile(`^Ran [1-9]\d* tests? in \d+(\.\d+)?s$`),
-				verdict:    compile(`^Ran ([1-9]\d*) tests? in \d+(?:\.\d+)?s$`, `^OK(?: \(.*skipped=(\d+).*\))?$`),
+				verdict:    compile(`^Ran ([1-9]\d*) tests? in \d+(?:\.\d+)?s$`, `^OK(?: \((?:.*skipped=(\d+).*|expected failures=\d+)\))?$`),
 				sig:        compile(`^Ran \d+ tests? in \d+(\.\d+)?s$`),
 				noTestExit: 5},
 			// node's test runner (node --test) prints one set of count lines for
@@ -386,7 +387,10 @@ func tables() []table {
 			// rows have no pass line: a clean run reads no_summary, and its exit
 			// status decides it where the line shows one. eslint's summary counts
 			// warnings beside errors ("3 problems (0 errors, 3 warnings)", exit
-			// 0), so only a count of errors is a failure. The lines are from
+			// 0), so only a count of errors is a failure. govulncheck lists a
+			// vulnerability the code never calls as it lists one it does ("-show
+			// verbose", exit 0), so its count of those that affect the code is the
+			// failure and a listed one signs the row alone. The lines are from
 			// memory, not recorded.
 			{program: "ruff", kind: "lint", pass: compile(`^All checks passed!$`), fail: compile(`^Found [1-9]\d* errors?\.$`),
 				sig: compile(`^All checks passed!$`, `^Found [1-9]\d* errors?\.$`)},
@@ -396,7 +400,7 @@ func tables() []table {
 				sig: compile(`^\x{2716} [1-9]\d* problems? \([1-9]\d* errors?,`)},
 			{program: "mypy", kind: "typecheck", pass: compile(`^Success: no issues found in [1-9]\d* source files?$`), fail: compile(`^Found [1-9]\d* errors? in [1-9]\d* files?`),
 				sig: compile(`^Success: no issues found in [1-9]\d* source files?$`, `^Found [1-9]\d* errors? in [1-9]\d* files?`)},
-			{program: "govulncheck", kind: "scan", pass: compile(`^No vulnerabilities found\.$`), fail: compile(`^Vulnerability #\d+:`, `^Your code is affected by [1-9]\d* vulnerabilit`),
+			{program: "govulncheck", kind: "scan", pass: compile(`^No vulnerabilities found\.$`), fail: compile(`^Your code is affected by [1-9]\d* vulnerabilit`),
 				sig: compile(`^No vulnerabilities found\.$`, `^Vulnerability #\d+:`, `^Your code is affected by [1-9]\d* vulnerabilit`)},
 		}
 	})
