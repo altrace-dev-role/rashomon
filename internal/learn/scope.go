@@ -51,9 +51,12 @@ func scopeDir(top, cwd string) string {
 	return scopeDirForKey(top, baseline.Key(cwd))
 }
 
+// scopeDirForKey is scopeDir given worktree, cwd's project key
+// (baseline.Key): the id is read at the key as it stands
+// (baseline.RepoIDOfKey), with no second walk from it.
 func scopeDirForKey(top, worktree string) string {
 	legacy := dirName(worktree)
-	rid, ephemeral := baseline.RepoID(worktree)
+	rid, ephemeral := baseline.RepoIDOfKey(worktree)
 	if ephemeral || rid == "" {
 		return legacy
 	}

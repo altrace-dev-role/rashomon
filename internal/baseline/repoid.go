@@ -68,7 +68,29 @@ func RepoIDErr(root string) (rid string, ephemeral bool, err error) {
 	if root == "" {
 		return "", true, nil
 	}
-	key := Key(root)
+	return repoIDOfKey(Key(root))
+}
+
+// RepoIDOfKey is RepoID for a caller that holds root's project key already,
+// Key(root) as it read it: the same id, with no second resolve of the root's
+// links and no second walk up for its .git. The prompt path reads the key
+// once (D204) and names the lesson ledger by this id, where the walk made
+// twice was most of the read. key must be a Key's result: a directory that
+// is not one is read as the repository at that directory, not the one above
+// it. "" is "", ephemeral, as RepoID's.
+func RepoIDOfKey(key string) (rid string, ephemeral bool) {
+	if key == "" {
+		return "", true
+	}
+	rid, ephemeral, err := repoIDOfKey(key)
+	if err != nil {
+		return "", true
+	}
+	return rid, ephemeral
+}
+
+// repoIDOfKey is RepoIDErr over key, the project key of its root.
+func repoIDOfKey(key string) (rid string, ephemeral bool, err error) {
 	url, ok, err := originURL(key)
 	if err != nil {
 		return "", true, err
@@ -153,6 +175,40 @@ func GitDirsErr(root string) (gitDir, commonDir string, err error) {
 		return "", "", err
 	}
 	return dir, common, nil
+}
+
+// gitEntry reports whether p, a directory's .git, marks the root of a work
+// tree as KeyOf reads one: a directory (a link to one too, as git follows
+// it), or a regular file that is a gitdir: pointer naming something, a
+// worktree's or a submodule's, the form GitDirsErr reads. An empty file, one
+// with other words, and one that cannot be read (readGitFile's refusals) mark
+// nothing: `touch sub/.git` would otherwise make sub a project of its own,
+// with its own baseline, index and walk, and every file outside it no part
+// of the session's project. Where the pointer leads is not read here; a
+// pointer git would not follow still roots the key, as it did, and the
+// readers of the repository refuse it (GitDirsErr).
+//
+// Cost: the one Lstat the walk made per directory; the read is made only for
+// a .git that is a file, once, at the root it marks.
+func gitEntry(p string) bool {
+	st, err := os.Lstat(p)
+	if err == nil && st.Mode()&fs.ModeSymlink != 0 {
+		st, err = os.Stat(p)
+	}
+	switch {
+	case err != nil:
+		return false
+	case st.IsDir():
+		return true
+	case !st.Mode().IsRegular():
+		return false
+	}
+	b, err := readGitFile(p)
+	if err != nil {
+		return false
+	}
+	rest, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+	return ok && strings.TrimSpace(rest) != ""
 }
 
 // networkPath reports a path that names a host on Windows, a UNC or a device

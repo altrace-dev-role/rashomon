@@ -284,13 +284,15 @@ func Encloses(dir, path string) bool {
 
 // KeyOf is Key of a directory Resolve has already resolved: the nearest
 // enclosing .git, else the directory itself. No symlink is resolved here.
+// A .git that is neither a directory nor a gitdir: pointer file is no root
+// (gitEntry), so the walk goes on above it.
 func KeyOf(dir string) string {
 	if dir == "" {
 		return ""
 	}
 	start := dir
 	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		if gitEntry(filepath.Join(dir, ".git")) {
 			return dir
 		}
 		parent := filepath.Dir(dir)

@@ -121,6 +121,17 @@ func windowAfter(run *store.Run, scope string, since, at int64) Window {
 // shorter, and an unverified write is not hidden before it. Cost: one pass
 // over the declarations and one over the executions.
 func LastBoundarySeq(run *store.Run, kind string, at int64) int64 {
+	return LastBoundarySeqIn(run, kind, at, "")
+}
+
+// LastBoundarySeqIn is LastBoundarySeq for the work of the project at root:
+// a commit, a push or a pull request made from a call whose project the
+// record places outside root (coversCall) took none of root's work out, so it
+// ends no window of root's. Fail toward the reading before the root was read,
+// as coversCall does: with no root, or a call whose project the record does
+// not say, every boundary counts. A task-list update is the session's,
+// whatever directory its call ran in.
+func LastBoundarySeqIn(run *store.Run, kind string, at int64, root string) int64 {
 	var last int64
 	picked := pickExecutions(run)
 	for i := range run.Declarations {
@@ -129,7 +140,7 @@ func LastBoundarySeq(run *store.Run, kind string, at int64) int64 {
 		if e == nil || e.Seq == nil || *e.Seq >= at || *e.Seq <= last || e.Outcome != store.ExecOK || e.Backgrounded {
 			continue
 		}
-		if boundaryAt(d, kind) {
+		if boundaryAt(d, kind) && (kind == PointSubtask || coversCall(root, d)) {
 			last = *e.Seq
 		}
 	}
@@ -137,6 +148,18 @@ func LastBoundarySeq(run *store.Run, kind string, at int64) int64 {
 }
 
 // boundaryAt reports whether d's call is a boundary of kind.
+//
+// A shell line is one only where its last command is the boundary and the
+// line was read whole: the line's exit is then that command's own, so a call
+// that ended ok is a boundary that landed. Followed by another command, the
+// boundary's own exit is not on the record: `git commit -m x || true`, `git
+// commit -m x; echo done` and `git commit -m x | tail` each end ok whether or
+// not a hook refused the commit, and a window ended there would hide the
+// writes before it. So does `git commit -m x && git push` at a commit point:
+// the record does not tell && from ;, and the window is then longer than the
+// work, never shorter. A line the shell negates (!) or leaves running (a
+// trailing &) says nothing of its command's exit either. Limit: a ! before a
+// later command of the line (`true && ! git commit`) is not seen.
 func boundaryAt(d *store.Declaration, kind string) bool {
 	if kind == PointSubtask {
 		return d.ToolName == "TaskUpdate" || d.ToolName == "TodoWrite"
@@ -144,18 +167,35 @@ func boundaryAt(d *store.Declaration, kind string) bool {
 	if d.ToolName != "Bash" || d.Command == nil || d.CommandCut != nil {
 		return false
 	}
-	cmds, _ := shape.Commands(*d.Command)
-	return slices.ContainsFunc(cmds, func(c shape.Command) bool {
-		dry := slices.Contains(c.Words, "--dry-run")
-		switch kind {
-		case PointCommit:
-			return GitVerb(c.Words) == "commit" && !dry
-		case PointPush:
-			return GitVerb(c.Words) == "push" && !dry && !slices.Contains(c.Words, "-n")
-		case PointPR:
-			return len(c.Words) > 2 && path.Base(c.Words[0]) == "gh" && c.Words[1] == "pr" && c.Words[2] == "create"
-		}
+	line := strings.TrimSpace(*d.Command)
+	if strings.HasPrefix(line, "!") || strings.HasSuffix(line, "&") {
 		return false
+	}
+	cmds, whole := shape.Commands(line)
+	if !whole || len(cmds) == 0 {
+		return false
+	}
+	c := cmds[len(cmds)-1]
+	dry := slices.Contains(c.Words, "--dry-run")
+	switch kind {
+	case PointCommit:
+		return GitVerb(c.Words) == "commit" && !dry && !commitReports(c.Words)
+	case PointPush:
+		return GitVerb(c.Words) == "push" && !dry && !slices.Contains(c.Words, "-n")
+	case PointPR:
+		return !dry && len(c.Words) > 2 && path.Base(c.Words[0]) == "gh" && c.Words[1] == "pr" && c.Words[2] == "create"
+	}
+	return false
+}
+
+// commitReports reports a `git commit` whose words make it a dry run without
+// the word: --short, --porcelain and --long each imply --dry-run (git-commit's
+// own reading), so the line prints what a commit would hold and commits
+// nothing. A word after -m that spells one of them reads as one too: the
+// window is then longer, never shorter.
+func commitReports(words []string) bool {
+	return slices.ContainsFunc(words, func(w string) bool {
+		return w == "--short" || w == "--porcelain" || w == "--long"
 	})
 }
 

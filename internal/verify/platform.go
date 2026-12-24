@@ -285,15 +285,19 @@ func goTestGate(c *classified) bool {
 
 // platformJudge judges families' rows against the record. locs caches each
 // directory's location digest and lines each directory's covering lines'
-// digests, so neither is derived twice.
+// digests, so neither is derived twice. digests caches each covering line's
+// whole-line digest by its words (lineDigest): the line names its pattern,
+// not the directory it ran in, so `go test ./...` and the patterns of a
+// shared ancestor are derived once a judge, not once a package.
 type platformJudge struct {
-	snap  *Snapshot
-	c     *classified
-	run   *store.Run
-	key   []byte
-	decls map[int64]*store.Declaration
-	locs  map[string]string
-	lines map[string]map[string]cover
+	snap    *Snapshot
+	c       *classified
+	run     *store.Run
+	key     []byte
+	decls   map[int64]*store.Declaration
+	locs    map[string]string
+	lines   map[string]map[string]cover
+	digests map[string]string
 }
 
 // judge is f's state and evidence. Of the gate runs declared after f's last
