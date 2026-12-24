@@ -320,6 +320,63 @@ func programWrites(name string) bool {
 	return verbForProgram(name) != VerbRead
 }
 
+// scriptMayWrite reports a stage past the run, toks[s:e], whose program name
+// is a perl or a sed that no word arms as an in-place editor (inPlaceEdit) and
+// whose program text may write all the same. programWrites reads an unarmed
+// editor as writing nothing, which holds for the print it is most often run
+// for and for no more: perl runs any program its words or its file give it
+// (`perl -e unlink`, `perl fix.pl`), and sed's w and W commands and the w flag
+// of its s write a file, as its e runs a command (`sed 's/x/y/w out'`). So
+// perl reads as writing unless a word before its program only prints and exits
+// (perlPrintsOnly), and sed unless every script is read whole as commands that
+// only show text (sedShowsText, the reading ShowsText takes): a script in a
+// file, one the shell expands, and a flag that reading does not know are all a
+// doubt, and a doubt writes. The stage's words are its own, redirections left
+// out (nextArg). An armed editor is not read here: its stage names its files.
+//
+// AfterRun alone asks, of the stages past a run (AfterRun.read), where a write
+// no word names lets a pass stand over a file the same call changed after it.
+// What WrittenPaths and may_write say of the stage is as it was.
+func scriptMayWrite(toks []token, s, e int, name string) bool {
+	if name != "perl" && name != "sed" || inPlaceEdit(toks[s:e]) {
+		return false
+	}
+	at := s
+	for at < e && (toks[at].meta || path.Base(toks[at].text) != name) {
+		at++
+	}
+	var args []string
+	for j := nextArg(toks, at+1, e); j < e; j = nextArg(toks, j+1, e) {
+		args = append(args, toks[j].text)
+	}
+	if name == "sed" {
+		return !sedShowsText(args)
+	}
+	return !perlPrintsOnly(args)
+}
+
+// perlPrintsOnly reports perl's arguments holding, before its program, a word
+// under which it prints and exits without running one: -v, -V and -V:name,
+// -h, and the long --version and --help. The options are read as perl reads
+// them, up to its first operand or `--`, past the script a -e or -E takes as
+// its next word (perlOption), since perl reads the options after it too. -c is
+// not one: it runs the program's BEGIN blocks and every module it loads.
+func perlPrintsOnly(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "-v", arg == "-h", arg == "--version", arg == "--help", strings.HasPrefix(arg, "-V"):
+			return true
+		case len(arg) < 2 || arg[0] != '-' || arg == "--":
+			return false
+		}
+		if _, value := perlOption(arg); value {
+			i++
+		}
+	}
+	return false
+}
+
 // name records text, the word t or the end of it, standing where a written
 // path does, and reports whether it named one. A word that names no one file
 // -- one holding `$`, a backtick, `*`, `?`, `[` or `{`, one starting with

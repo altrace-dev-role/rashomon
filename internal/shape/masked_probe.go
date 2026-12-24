@@ -384,15 +384,28 @@ func (p *lineParser) statusAssignment(c *simple) bool {
 
 // namedOnce reports that name is assigned by one command of the line and is
 // no word of it on its own (`for NAME in`, `read NAME`), so that $NAME where
-// it is read holds the status the one assignment gave it.
+// it is read holds the status the one assignment gave it. A token names it
+// where it is the name, or the name and then `=` or `+=`: counted for every
+// name at once, the first time one is asked (named), each token under its own
+// text, under what stands before its first `=`, and under that less a closing
+// `+`, three keys no two of which are one. Counted again for each name asked,
+// a line of n assignments cost n times its tokens.
 func (p *lineParser) namedOnce(name string) bool {
-	n := 0
-	for _, t := range p.toks {
-		if t.text == name || strings.HasPrefix(t.text, name+"=") || strings.HasPrefix(t.text, name+"+=") {
-			n++
+	if p.named == nil {
+		p.named = make(map[string]int, len(p.toks))
+		for _, t := range p.toks {
+			p.named[t.text]++
+			eq := strings.IndexByte(t.text, '=')
+			if eq < 0 {
+				continue
+			}
+			p.named[t.text[:eq]]++
+			if before, plus := strings.CutSuffix(t.text[:eq], "+"); plus {
+				p.named[before]++
+			}
 		}
 	}
-	return n == 1
+	return p.named[name] == 1
 }
 
 // echoTemplate is the output line of c where c is an echo whose words are a
@@ -488,10 +501,10 @@ func statusRef(w string, run, stage, stages int, vars map[string]int) (int, int)
 		}
 		name, size = w[2:end], end+1
 	} else {
-		size = 1
-		for size < len(w) && isName(w[1:size+1]) {
-			size++
-		}
+		// The name's bytes are each read once (nameRun): asked again from its
+		// start for every byte it grew by (isName), one long name cost its
+		// length squared.
+		size = 1 + nameRun(w[1:])
 		name = w[1:size]
 	}
 	if r, ok := vars[name]; ok && isName(name) {

@@ -676,17 +676,36 @@ func arithmeticAt(s string) bool {
 // parenText rebuilds the line from toks as far as arithmeticAt reads it: an
 // operator as written, any other word as one placeholder byte, since an
 // unquoted ( or ) is always an operator token, and a blank where two tokens
-// were apart.
+// were apart. toks are those after a `$((`, and arithmeticAt reads no further
+// than the `)` that matches its second `(` and the one byte after it, so the
+// text stops with the token that holds that byte: rebuilt to the end of the
+// line for each `$((` on it, a line of them cost its length squared.
 func parenText(toks []token) string {
 	var b strings.Builder
+	depth, closed := 1, false
 	for k, t := range toks {
 		if k > 0 && !t.glued {
 			b.WriteByte(' ')
 		}
-		if t.meta {
-			b.WriteString(t.text)
-		} else {
+		if !t.meta {
 			b.WriteByte('w')
+		} else {
+			b.WriteString(t.text)
+		}
+		if closed {
+			break // this token gave the byte after the matching `)`
+		}
+		if !t.meta {
+			continue
+		}
+		for n := 0; n < len(t.text) && !closed; n++ {
+			switch t.text[n] {
+			case '(':
+				depth++
+			case ')':
+				depth--
+				closed = depth == 0
+			}
 		}
 	}
 	return b.String()

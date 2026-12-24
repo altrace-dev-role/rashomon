@@ -33,11 +33,22 @@ func (p *lineParser) workKey(list, name string, from, end int, drop []int) strin
 
 // markedWords is the words of toks[from:end], redirections and the tokens of
 // drop left out, joined by NUL, each marked: a separator, an opaque word, and
-// a word glued to the one before it where it stands after toks[first].
+// a word glued to the one before it where it stands after toks[first]. The
+// words stand in line order, so drop is walked beside them with one index,
+// where a search of it for each word cost the two lengths multiplied; it is
+// put in that order first where verdictDrop left it otherwise, the `--` it
+// leaves out being its last entry and not its greatest.
 func (p *lineParser) markedWords(from, end, first int, drop []int) string {
 	var words []string
+	if !slices.IsSorted(drop) {
+		drop = slices.Sorted(slices.Values(drop))
+	}
+	d := 0
 	for _, j := range p.words(from, end) {
-		if slices.Contains(drop, j) {
+		for d < len(drop) && drop[d] < j {
+			d++
+		}
+		if d < len(drop) && drop[d] == j {
 			continue
 		}
 		t := p.toks[j]
@@ -117,16 +128,74 @@ type evalState struct {
 	// (settle). Only that walk sets it, and a command that the next one
 	// overwrites is never read, so it never costs a choice.
 	either bool
+	// trail and top: the assignments made to vars since a copy of it was first
+	// taken, which every state copied from one another shares, and how many of
+	// them this state sees (copy). Nil and 0 until a copy is taken.
+	trail *varTrail
+	top   int
 }
 
+// varTrail is what the assignments of a state and its copies overwrote in the
+// one map they share, newest last: enough to take each back (evalState.sync).
+type varTrail struct {
+	undo []varUndo
+}
+
+// varUndo is one assignment's name and what vars held for it before: its
+// value, or no entry.
+type varUndo struct {
+	name string
+	old  int
+	had  bool
+}
+
+// copy is the state a subshell starts in: st's, not yet exited. It shares
+// st's map of variables and does not copy it: copied for each pipe's stage,
+// subshell and background command, the map cost a line of n assignments and n
+// stages n squared. What the copy assigns is written to the trail (keep), and
+// st takes it back when it next reads or assigns a variable or is copied
+// again (sync), so the copy's assignments end with it, as a subshell's do.
+// The copy is run to its end before st runs on, as every caller does.
 func (st *evalState) copy() *evalState {
-	c := *st
-	c.vars = make(map[string]int, len(st.vars))
-	for k, v := range st.vars {
-		c.vars[k] = v
+	if st.trail == nil {
+		st.trail = &varTrail{}
 	}
+	st.sync()
+	c := *st
 	c.exited = false
 	return &c
+}
+
+// sync takes back, newest first, the assignments on the trail that st does
+// not see: those of the copies of st that have run to their end.
+func (st *evalState) sync() {
+	if st.trail == nil {
+		return
+	}
+	undo := st.trail.undo
+	for len(undo) > st.top {
+		u := undo[len(undo)-1]
+		undo = undo[:len(undo)-1]
+		if u.had {
+			st.vars[u.name] = u.old
+		} else {
+			delete(st.vars, u.name)
+		}
+	}
+	st.trail.undo = undo
+}
+
+// keep writes to the trail what vars holds for name, before st assigns it, so
+// that the state st was copied from can take the assignment back (sync). A
+// state no copy was taken of or from has no trail and keeps nothing.
+func (st *evalState) keep(name string) {
+	st.sync()
+	if st.trail == nil {
+		return
+	}
+	old, had := st.vars[name]
+	st.trail.undo = append(st.trail.undo, varUndo{name, old, had})
+	st.top++
 }
 
 type evaluator struct {
@@ -344,6 +413,7 @@ func (ev *evaluator) simple(st *evalState, c *simple) {
 		st.status = -1
 	case opAssign:
 		for _, a := range c.assigns {
+			st.keep(a.name)
 			st.vars[a.name] = ev.value(st, a.val)
 		}
 		st.status = 0
@@ -389,6 +459,7 @@ func (ev *evaluator) value(st *evalState, v value) int {
 		ev.settle(st)
 		return st.status
 	case valVar:
+		st.sync()
 		if n, ok := st.vars[v.name]; ok {
 			return n
 		}

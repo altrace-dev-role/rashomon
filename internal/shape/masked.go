@@ -685,8 +685,14 @@ type lineParser struct {
 	runners  []runnerGroup
 	groups   map[string]int
 	assigned map[string]bool // names an assignment on the line set
-	errexit  bool            // a set on the line turns errexit on
-	depth    int             // the -c depth the line is read at (shellLine), 0 for a call's own
-	py       bool            // a call's own line whose record names python: a Python file on it launches (keptPython)
-	reading  *listReading    // the reading toks are, in whose set a walk of them reads a shell's -c line (listReading.of)
+	// nameLens and subscripted are assigned as readsStatus looks it up
+	// (assign): the lengths its plain names have, ascending, and its other
+	// names, those with a subscript or a +, by the plain name each starts with.
+	nameLens    []int
+	subscripted map[string][]string
+	named       map[string]int // how many tokens name each name (namedOnce), nil until one is asked
+	errexit     bool           // a set on the line turns errexit on
+	depth       int            // the -c depth the line is read at (shellLine), 0 for a call's own
+	py          bool           // a call's own line whose record names python: a Python file on it launches (keptPython)
+	reading     *listReading   // the reading toks are, in whose set a walk of them reads a shell's -c line (listReading.of)
 }
