@@ -82,8 +82,10 @@ func (sp GuardSpec) value(s Session) (float64, bool) {
 		return float64(s.Tokens), s.Tokens >= 0
 	case "tool calls per turn":
 		return perTurn(float64(s.Calls), s.Turns)
+	case "human corrections":
+		return float64(s.Corrections), true
 	}
-	return float64(s.Corrections), true
+	return 0, false
 }
 
 func perTurn(x float64, turns int) (float64, bool) {

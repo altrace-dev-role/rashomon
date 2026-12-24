@@ -2,8 +2,10 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -143,6 +145,37 @@ func cmdLearn(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
+	// Agent-session guards run before opening the ledger writable (RT6-4 H2/H3/L1).
+	switch verb {
+	case "import":
+		if s := selfguard.AgentSignal(os.Getenv); s != "" {
+			return selfguard.Refusal(s, "importing a lessons file adds unreviewed rows to your ledger", "learn import", "imported")
+		}
+		if err := refuseRecent("importing a lessons file adds unreviewed rows to your ledger", "learn import", "imported"); err != nil {
+			return err
+		}
+	case "label":
+		if s := selfguard.AgentSignal(os.Getenv); s != "" {
+			return selfguard.Refusal(s, "labeling a session changes lesson tallies and tiers", "learn label", "labeled")
+		}
+		if err := refuseRecent("labeling a session changes lesson tallies and tiers", "learn label", "labeled"); err != nil {
+			return err
+		}
+	case "approve":
+		if s := selfguard.AgentSignal(os.Getenv); s != "" {
+			return selfguard.Refusal(s, "approving a lesson lets its text reach the agent", "learn approve", "approved")
+		}
+		if err := refuseRecent("approving a lesson lets its text reach the agent", "learn approve", "approved"); err != nil {
+			return err
+		}
+	case "withdraw":
+		if s := selfguard.AgentSignal(os.Getenv); s != "" {
+			return selfguard.Refusal(s, "withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn")
+		}
+		if err := refuseRecent("withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn"); err != nil {
+			return err
+		}
+	}
 	l, err := openLedgerSaying(stdout)
 	if err != nil {
 		return err
@@ -266,8 +299,12 @@ func printLessons(w io.Writer, lessons []learn.Lesson, tally func(id string) lea
 		if lo, hi, ok := t.Bound(); ok {
 			bound = fmt.Sprintf("bound [%.3f, %.3f]", lo, hi)
 		}
-		fmt.Fprintf(w, "%s %s: %d fires, %d confirmed, %d refuted, %d unresolved; %s\n    %s\n",
-			ls.ID, ls.Tier, t.Fires, t.Confirmed, t.Refuted, t.Unresolved, bound, safeText(ls.Text))
+		tag := ""
+		if ls.Tainted && !ls.TaintScrubbed {
+			tag = " [unreviewed]"
+		}
+		fmt.Fprintf(w, "%s %s: %d fires, %d confirmed, %d refuted, %d unresolved; %s%s\n    %s\n",
+			ls.ID, ls.Tier, t.Fires, t.Confirmed, t.Refuted, t.Unresolved, bound, tag, safeText(ls.Text))
 		if lb, ok := last(ls.ID); ok && lb.Basis != "" {
 			fmt.Fprintf(w, "    last label %s in session %s: %s\n", lb.Label, lb.SessionID, lb.Basis)
 		}
@@ -295,16 +332,27 @@ func notSentLine(ls learn.Lesson) string {
 }
 
 func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
-	f, err := os.Open(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close() //nolint:errcheck // read-only
+	var peek struct {
+		Lessons []struct {
+			ID string `json:"id"`
+		} `json:"lessons"`
+	}
+	if json.Unmarshal(raw, &peek) == nil {
+		for _, ls := range peek.Lessons {
+			if strings.HasPrefix(ls.ID, "mined-") {
+				return fmt.Errorf("learn import: refusing row id %q (mined- prefix is reserved for local mining); nothing was imported", ls.ID)
+			}
+		}
+	}
 	had := map[string]bool{}
 	for _, ls := range l.Lessons() {
 		had[ls.ID] = true
 	}
-	added, skipped, err := l.Import(f, time.Now())
+	added, skipped, err := l.Import(bytes.NewReader(raw), time.Now())
 	if err != nil {
 		return err
 	}
@@ -340,12 +388,6 @@ func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
 // slot checks and the host screen) is refused before the code is shown, so
 // a person approves only text that arrives (L8).
 func approveLesson(l *learn.Ledger, id string, stdout io.Writer) error {
-	if s := selfguard.AgentSignal(os.Getenv); s != "" {
-		return selfguard.Refusal(s, "approving a lesson lets its text reach the agent", "learn approve", "approved")
-	}
-	if err := refuseRecent("approving a lesson lets its text reach the agent", "learn approve", "approved"); err != nil {
-		return err
-	}
 	ls, ok := lessonByID(l, id)
 	if !ok || !ls.AwaitsApproval() {
 		return l.Approve(id, time.Now()) // its refusal names the reason
@@ -371,12 +413,6 @@ func approveLesson(l *learn.Ledger, id string, stdout io.Writer) error {
 // there. The lesson goes back to proposed and leaves active.json; approval
 // takes it again.
 func withdrawLesson(l *learn.Ledger, id string, stdout io.Writer) error {
-	if s := selfguard.AgentSignal(os.Getenv); s != "" {
-		return selfguard.Refusal(s, "withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn")
-	}
-	if err := refuseRecent("withdrawing a lesson stops it reaching the agent", "learn withdraw", "withdrawn"); err != nil {
-		return err
-	}
 	ls, ok := lessonByID(l, id)
 	if !ok || ls.Tier == learn.TierProposed {
 		return l.Withdraw(id) // its refusal names the reason

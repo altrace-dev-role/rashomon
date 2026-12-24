@@ -708,9 +708,42 @@ func afterRunOf(d *store.Declaration, x *store.Execution) (ar *shape.AfterRun, a
 		return nil, 0, false
 	}
 	if x.CallState != nil && *x.CallState == store.CallStateSame {
+		if afterRunSkipsWalk(d) {
+			// treestate skips dot-folders and targets outside the project root;
+			// keep rule-9 ordering for those named paths without inventing an
+			// unnamed write for ar.Unread (moved = false).
+			return d.Shape.AfterRun, *x.Seq, false
+		}
 		return nil, 0, false
 	}
 	return d.Shape.AfterRun, *x.Seq, true
+}
+
+// afterRunSkipsWalk reports whether any of d's after-run named paths lies
+// outside the project root or inside a dot-directory segment that treestate
+// does not walk (RT6-2 H1).
+func afterRunSkipsWalk(d *store.Declaration) bool {
+	if d.Shape.AfterRun == nil || d.Shape.AfterRun.Paths <= 0 || len(d.WrittenPaths) == 0 {
+		return false
+	}
+	tail := d.WrittenPaths
+	if n := d.Shape.AfterRun.Paths; n < len(tail) {
+		tail = tail[len(tail)-n:]
+	}
+	for _, p := range tail {
+		rel := relativise(p, d.Project, d.CWD)
+		if rel == "" || strings.HasPrefix(rel, "/") || rel == ".." || strings.HasPrefix(rel, "../") {
+			return true
+		}
+		// Any directory segment starting with "." (excluding ".") is skipped by treestate.
+		parts := strings.Split(rel, "/")
+		for _, seg := range parts[:len(parts)-1] {
+			if len(seg) > 1 && strings.HasPrefix(seg, ".") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // wrapperRead reports a wrapper's line (shape.WrapperRun, over the fields

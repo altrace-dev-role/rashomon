@@ -66,8 +66,8 @@ func producedAtReplay(storeRoot, root string, run *store.Run, at int64) []verify
 			if !ok {
 				continue
 			}
-			redSeq, greenSeq := testSeqsAroundWrite(run, writeSeq, at)
-			out = append(out, verify.ProposedCheckRow(target, "graph", row.ID, redSeq, writeSeq, greenSeq, true))
+			redSeq, greenSeq, known := testSeqsAroundWrite(run, idxRoot, writeSeq, at)
+			out = append(out, verify.ProposedCheckRow(target, "graph", row.ID, redSeq, writeSeq, greenSeq, known))
 		}
 	}
 	slices.SortFunc(out, func(a, b verify.ProducedRow) int {
@@ -93,6 +93,7 @@ func writtenUnitSeqs(root string, run *store.Run, at int64) map[string]int64 {
 	if unitOf == nil {
 		return nil
 	}
+	resolvedRoot := resolvePath(root)
 	var out map[string]int64
 	add := func(seq int64, p, cwd string) {
 		if p == "" {
@@ -103,9 +104,14 @@ func writtenUnitSeqs(root string, run *store.Run, at int64) map[string]int64 {
 		}
 		rel := p
 		if filepath.IsAbs(p) {
-			r, err := filepath.Rel(root, p)
+			rp := resolvePath(p)
+			r, err := filepath.Rel(resolvedRoot, rp)
 			if err != nil || !filepath.IsLocal(r) {
-				return
+				if r2, err2 := filepath.Rel(root, p); err2 != nil || !filepath.IsLocal(r2) {
+					return
+				} else {
+					r = r2
+				}
 			}
 			rel = filepath.ToSlash(r)
 		}
@@ -136,20 +142,55 @@ func writtenUnitSeqs(root string, run *store.Run, at int64) map[string]int64 {
 	return out
 }
 
+// resolvePath resolves symlinks on p (or its nearest existing parent) so
+// macOS /tmp vs /private/tmp aliases compare cleanly under filepath.Rel.
+func resolvePath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	dir, base := filepath.Dir(p), filepath.Base(p)
+	if dir != p {
+		if rd, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(rd, base)
+		}
+	}
+	return p
+}
+
 // testSeqsAroundWrite finds the last failing test run seq before writeSeq and
 // the last passing test run seq after writeSeq (up to at), excluding
-// backgrounded runs, empty runs, and hidden-status runs without matching
-// runner output.
-func testSeqsAroundWrite(run *store.Run, writeSeq, at int64) (redSeq, greenSeq int64) {
+// backgrounded runs, empty runs, unvouched post-run writes, and hidden-status
+// runs without matching runner output. known is false when an unnamed write
+// lands after greenSeq up to at.
+func testSeqsAroundWrite(run *store.Run, idxRoot string, writeSeq, at int64) (redSeq, greenSeq int64, known bool) {
+	resolvedRoot := resolvePath(idxRoot)
 	execByID := make(map[string]store.Execution, len(run.Executions))
 	for _, e := range run.Executions {
-		if e.Seq != nil && *e.Seq > 0 && *e.Seq <= at {
-			execByID[e.ToolUseID] = e
+		if e.Seq == nil || *e.Seq <= 0 || *e.Seq > at {
+			continue
 		}
+		if prev, ok := execByID[e.ToolUseID]; ok {
+			pf, ef := prev.Outcome == store.ExecFailed, e.Outcome == store.ExecFailed
+			if pf != ef {
+				if pf {
+					continue
+				}
+			} else if *prev.Seq > *e.Seq {
+				continue
+			}
+		}
+		execByID[e.ToolUseID] = e
 	}
 	for _, d := range run.Declarations {
 		if d.Seq <= 0 || d.Seq > at || d.Shape.VerbClass != shape.VerbTest {
 			continue
+		}
+		if d.CWD != nil && *d.CWD != "" {
+			if r, err := filepath.Rel(resolvedRoot, resolvePath(*d.CWD)); err != nil || !filepath.IsLocal(r) {
+				if r2, err2 := filepath.Rel(idxRoot, *d.CWD); err2 != nil || !filepath.IsLocal(r2) {
+					continue
+				}
+			}
 		}
 		e, ok := execByID[d.ToolUseID]
 		if !ok || e.Backgrounded {
@@ -161,13 +202,21 @@ func testSeqsAroundWrite(run *store.Run, writeSeq, at int64) (redSeq, greenSeq i
 		hidden := shape.StatusHidden(d.Shape.StatusMasked)
 		isRed := e.Outcome == store.ExecFailed
 		isGreen := e.Outcome == store.ExecOK
+		k := ""
+		if e.GateOutput != nil {
+			k = e.GateOutput.Kind
+		}
 		if hidden {
-			k := ""
-			if e.GateOutput != nil {
-				k = e.GateOutput.Kind
-			}
 			isGreen = k == "summary_pass" || k == "printed_pass"
 			isRed = k == "summary_fail" || k == "fail_line" || k == "printed_fail"
+		} else if isGreen {
+			switch k {
+			case "summary_fail", "fail_line", "printed_fail", "unread", "longer_than_call", "interrupt_trace":
+				isGreen = false
+			}
+		}
+		if isGreen && d.Shape.AfterRun != nil && (e.CallState == nil || *e.CallState != store.CallStateSame) {
+			isGreen = false
 		}
 		if d.Seq < writeSeq && isRed && d.Seq > redSeq {
 			redSeq = d.Seq
@@ -176,5 +225,21 @@ func testSeqsAroundWrite(run *store.Run, writeSeq, at int64) (redSeq, greenSeq i
 			greenSeq = d.Seq
 		}
 	}
-	return redSeq, greenSeq
+	known = true
+	if greenSeq > 0 {
+		for _, d := range run.Declarations {
+			if d.Seq <= greenSeq || d.Seq > at {
+				continue
+			}
+			if d.Shape.MayWrite && len(d.WrittenPaths) == 0 && (d.FilePath == nil || *d.FilePath == "") {
+				known = false
+				break
+			}
+			if d.WrittenPathsComplete != nil && !*d.WrittenPathsComplete && d.Shape.MayWrite {
+				known = false
+				break
+			}
+		}
+	}
+	return redSeq, greenSeq, known
 }
