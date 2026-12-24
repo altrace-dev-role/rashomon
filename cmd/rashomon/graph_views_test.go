@@ -54,11 +54,13 @@ func has(t *testing.T, text string, wants ...string) {
 	}
 }
 
-// shopFiles is webFiles in a language whose calls no reader reads: one unit,
-// the symbol purgeSessions, and a file that requires its file and calls it.
+// shopFiles is webFiles in a language whose calls are read and whose
+// references are not: one unit, the symbol purgeSessions, a file that
+// requires its file and calls it, and the class SessionStore, whose uses are
+// references.
 var shopFiles = map[string]string{
 	"shop/composer.json": "{}\n",
-	"shop/src/store.php": "<?php\nfunction purgeSessions($n) {\n  return $n;\n}\n",
+	"shop/src/store.php": "<?php\nfunction purgeSessions($n) {\n  return $n;\n}\nclass SessionStore {}\n",
 	"shop/src/app.php":   "<?php\nrequire_once __DIR__ . '/store.php';\nfunction render($n) {\n  return purgeSessions($n);\n}\n",
 }
 
@@ -68,11 +70,11 @@ var shopFiles = map[string]string{
 func TestGraphImpact_SaysUnknownAndNeverZero(t *testing.T) {
 	dir := t.TempDir()
 	putFiles(t, dir, shopFiles)
-	out, errs, code := said(t, "graph", "impact", "purgeSessions", dir)
+	out, errs, code := said(t, "graph", "impact", "SessionStore", dir)
 	if code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	has(t, out, "src/store.purgeSessions (func), ", "from the source as it reads now, with no saved index")
+	has(t, out, "src/store.SessionStore (class), ", "from the source as it reads now, with no saved index")
 	if left, _ := filepath.Glob(filepath.Join(dir, ".rashomon", "*")); len(left) > 0 {
 		t.Errorf("an answer wrote %v", left)
 	}
@@ -80,15 +82,35 @@ func TestGraphImpact_SaysUnknownAndNeverZero(t *testing.T) {
 	if err := graphIndex([]string{dir}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	out, errs, code = said(t, "graph", "impact", "purgeSessions", dir)
+	out, errs, code = said(t, "graph", "impact", "SessionStore", dir)
 	if code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	has(t, out, "used directly by: unknown proven, unknown with possible uses\n",
-		"not read, so a use there is in no count:\n  2 files of a kind whose reader reads no such use (calls): shop/src/app.php, shop/src/store.php\nfrom the index")
-	if strings.Contains(out, " 0 ") {
-		t.Errorf("a count that was not read is a zero:\n%s", out)
+		"not read, so a use there is in no count:\n  2 files of a kind whose reader reads no such use (references): shop/src/app.php, shop/src/store.php\nfrom the index")
+	for line := range strings.Lines(out) {
+		// What the class calls was read, and is a zero.
+		if !strings.HasPrefix(line, "  calls: ") && strings.Contains(line, " 0 ") {
+			t.Errorf("a count that was not read is a zero:\n%s", out)
+		}
 	}
+
+	// Two files refused since the index read them: what purgeSessions calls
+	// rests on its own file, and who calls it on both, so the one is part of
+	// the other and is not said again. The caller that was read still counts.
+	s, h, err := graph.LoadFile(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Refused, h.RefusedFiles = 2, []graph.Refusal{{Path: "shop/src/app.php", Reason: "no"}, {Path: "shop/src/store.php", Reason: "no"}}
+	if err := graph.SaveFile(dir, s, h); err != nil {
+		t.Fatal(err)
+	}
+	if out, errs, code = said(t, "graph", "impact", "purgeSessions", dir); code != exitOK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	has(t, out, "used directly by: unknown proven, at least 1 with possible uses\n",
+		"not read, so a use there is in no count:\n  2 files the reader refused (calls): shop/src/app.php, shop/src/store.php\nfrom the index")
 }
 
 // TestBRRANK1_ImpactListsImportersApartFromCalls: the files that import the
@@ -107,7 +129,7 @@ func TestBRRANK1_ImpactListsImportersApartFromCalls(t *testing.T) {
 	if err := graphIndex([]string{dir}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	out, errs, code := said(t, "graph", "impact", "purgeSessions", dir)
+	out, errs, code := said(t, "graph", "impact", "SessionStore", dir)
 	if code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}

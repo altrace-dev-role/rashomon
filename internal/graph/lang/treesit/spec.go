@@ -81,7 +81,7 @@ var specs = [...]spec{
 	{lang: "php", name: "PHP", manifests: []string{"composer.json"},
 		suffixes: []string{".php"}, counted: true,
 		line: []string{"//", "#"}, block: true, quotes: "\"'`", multi: true, field: "{$", fielded: `"`, sigils: "$", markup: true,
-		noComment: attributePHP, open: openPHP, read: readPHP, targets: targetsPHP},
+		noComment: attributePHP, open: openPHP, read: readPHP, targets: targetsPHP, calls: callsPHP, callee: calleePHP},
 	{lang: "ruby", name: "Ruby", manifests: []string{"Gemfile"},
 		suffixes: []string{".rb"}, counted: true,
 		line: []string{"#"}, quotes: "\"'`", multi: true, field: "#{", fielded: "\"`", sigils: "@$", marks: true,

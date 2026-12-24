@@ -22,6 +22,9 @@ func (r *reader) includesPHP() {
 		}
 		if r.isStr(k) && r.in(k+1, ";", ")") && !strings.Contains(r.t[k].text, "$") {
 			r.f.Imports = append(r.f.Imports, Import{Spec: r.t[k].text, Line: r.t[k].line})
+			if r.named != nil {
+				r.f.binds = append(r.f.binds, binding{local: "*", spec: r.t[k].text})
+			}
 		}
 	}
 }
@@ -97,27 +100,55 @@ func (r *reader) namePHP(i int) (string, int) {
 }
 
 // usePHP reads the names a use statement imports, one of a group with the
-// group's prefix.
+// group's prefix. The word that says they are functions or constants stands
+// before them all or, in a group, before one.
 func (r *reader) usePHP(i, end int) int {
 	stop := r.through(i, end)
-	i = r.after(i, "function", "const")
-	add := func(name string, at int) {
-		if name != "" {
-			r.f.Imports = append(r.f.Imports, Import{Spec: name, Line: r.t[at].line})
-		}
+	from, of := r.after(i, "function", "const"), ""
+	if from > i {
+		of = r.text(i)
 	}
-	for _, p := range r.commas(i, stop-1) {
+	for _, p := range r.commas(from, stop-1) {
 		name, k := r.namePHP(p[0])
 		if !r.is(k, "{") {
-			add(name, p[0])
+			r.importPHP(name, of, p[0], k)
 			continue
 		}
 		for _, g := range r.parts(k, false) {
-			sub, _ := r.namePHP(r.after(g[0], "function", "const"))
-			add(name+sub, g[0])
+			at, each := r.after(g[0], "function", "const"), of
+			if at > g[0] {
+				each = r.text(g[0])
+			}
+			sub, as := r.namePHP(at)
+			r.importPHP(name+sub, each, g[0], as)
 		}
 	}
 	return stop
+}
+
+// importPHP keeps the import of name, read at token at, and what the file
+// calls it: the name after the word as, where that word is token as, or the
+// last part of its own. Where of says it is a function, the binding is of
+// that name in the namespace before it; a constant is never called.
+func (r *reader) importPHP(name, of string, at, as int) {
+	if name == "" {
+		return
+	}
+	r.f.Imports = append(r.f.Imports, Import{Spec: name, Line: r.t[at].line})
+	if r.named == nil || of == "const" {
+		return
+	}
+	k := strings.LastIndexByte(name, '\\')
+	b := binding{local: name[k+1:], spec: name}
+	if of == "function" {
+		b.name, b.spec = b.local, name[:max(k, 0)]
+	}
+	if r.is(as, "as") && r.isWord(as+1) {
+		b.local = r.text(as + 1)
+	}
+	if b.local != "" {
+		r.f.binds = append(r.f.binds, b)
+	}
 }
 
 // constPHP reads the constants of the statement whose keyword is before
