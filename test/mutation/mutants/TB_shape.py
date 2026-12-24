@@ -583,23 +583,23 @@ m("TB a single-quoted $( is a write", "internal/shape/verb.go",
   "\t\tif t.ticks > 0 || t.opaque && holdsSubstitution(t.text) {\n",
   "\t\tif t.ticks > 0 || holdsSubstitution(t.text) {\n",
   "TestMayWrite")
-m("TB arithmetic is a command substitution", "internal/shape/verb.go",
+m("TB arithmetic is a command substitution", "internal/shape/substitution.go",
   "\treturn strings.HasSuffix(t.text, \"$\") && !(gluedParen(toks, j+2) && arithmeticAt(parenText(toks[j+3:])))\n",
   "\treturn strings.HasSuffix(t.text, \"$\")\n",
   "TestMayWrite")
-m("TB a $(( that does not close as )) is arithmetic", "internal/shape/verb.go",
+m("TB a $(( that does not close as )) is arithmetic", "internal/shape/substitution.go",
   "\t\t\t\treturn strings.HasPrefix(s[k+1:], \")\")\n",
   "\t\t\t\treturn true\n",
   "TestMayWrite")
-m("TB quoted arithmetic is a command substitution", "internal/shape/verb.go",
+m("TB quoted arithmetic is a command substitution", "internal/shape/substitution.go",
   "\t\tif !strings.HasPrefix(s[k+2:], \"(\") || !arithmeticAt(s[k+3:]) {\n",
   "\t\tif true {\n",
   "TestMayWrite")
-m("TB a ( inside arithmetic opens no group", "internal/shape/verb.go",
+m("TB a ( inside arithmetic opens no group", "internal/shape/substitution.go",
   "\t\tcase '(':\n\t\t\tdepth++\n",
   "",
   "TestMayWrite")
-m("TB a quoted ) inside $(( closes it", "internal/shape/verb.go",
+m("TB a quoted ) inside $(( closes it", "internal/shape/substitution.go",
   "\t\t\tb.WriteByte('w')\n",
   "\t\t\tb.WriteString(t.text)\n",
   "TestMayWrite")

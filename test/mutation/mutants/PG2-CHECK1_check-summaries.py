@@ -40,5 +40,5 @@ m("PG2-CHECK1 a printed 0 replaces a check runner's failing summary", "internal/
   "\tcase kind == shape.RunnerTest, checkKind(kind):\n", "\tcase kind == shape.RunnerTest:\n",
   "TestPG2_APrintedZeroKeepsACheckRunsRead")
 m("PG2-CHECK1 the hook classifies a check run as a test", "internal/hook/gateoutput.go",
-  "\t\t\tnext = gateout.Classify(kind, program, text)\n", "\t\t\tnext = gateout.Classify(shape.RunnerTest, program, text)\n",
+  "\t\t\tnext = gateout.ClassifyWithin(kind, program, text, deadline, now)\n", "\t\t\tnext = gateout.ClassifyWithin(shape.RunnerTest, program, text, deadline, now)\n",
   "TestPG2_ACheckRunsOutputIsClassified")
