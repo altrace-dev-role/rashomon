@@ -170,7 +170,7 @@ IMPORTS["PLW1 a package's directory is listed through os.Open"] = (P,
 
 # The ledger verb's wiring (N1, S1).
 m("PLW1 the verb's replay reads no platform graph", LR,
-  'r, err = replayLastStop(st, sessionID, platformRead)', 'r, err = replayLastStop(st, sessionID, nil)', "TestPLW1s_|TestH156_")
+  'r, err = replayPoint(st, sessionID, platformRead, false, false, pointKind)', 'r, err = replayPoint(st, sessionID, nil, false, false, pointKind)', "TestPLW1s_|TestH156_")
 m("PLW1 the replay drops the reader it is given", LS,
   '\tin.Platform = platform\n', '\tin.Platform = nil\n', "TestPLW1s_|TestH156_")
 m("PLW1 the ledger prints no platform header", LR,

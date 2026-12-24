@@ -1,5 +1,6 @@
 # XRAY-DOM1: the X-Ray and graph page tests read the document a browser wrote,
-# and not how the browser left (for external review pages as well). Chrome 159 on macOS wrote every page whole
+# and not how the browser left (for external review pages as well).
+# Chrome 159 on macOS wrote every page whole
 # and then exited 2 when its teardown watchdog expired, which turned twelve
 # tests of internal/xray red on pages that had rendered. domOf reads a whole
 # document whatever the exit and refuses one cut short whatever the exit;

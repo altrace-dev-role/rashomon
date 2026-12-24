@@ -3,6 +3,7 @@ package learn
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -70,6 +71,9 @@ type MineOptions struct {
 	// Pushback says whether a line the person typed turns the agent back
 	// (episode.Options); nil is episode.DefaultPushback.
 	Pushback func(text string) bool
+	// Mode is the delivery mode proposed lessons get: ModePreventive
+	// (default) or ModeCorrective.
+	Mode string
 }
 
 // ErrNoReader is Mine's refusal of a run that has a source with no reader, or
@@ -231,7 +235,7 @@ func Mine(l *Ledger, sources []MineSource, o MineOptions) (MineResult, error) {
 	// No room for the marks under the learner caps: the old ones stand, what
 	// was read is read again and known by its ids, and the run still proposes.
 	m.res.OverCap = m.res.OverCap || err != nil
-	return m.res, propose(l, m.rows, &m.res, m.now())
+	return m.res, propose(l, m.rows, &m.res, m.now(), m.o.Mode)
 }
 
 // forgottenLast is sources in two passes, each in the order given: those with
@@ -495,7 +499,8 @@ func readEpisodeRows(path string) ([]episodeRow, error) {
 // propose adds to the ledger, at proposed, a lesson for each key the episodes
 // kept make a candidate of. A lesson's id is a digest of its key, so a key
 // proposed before is Present, whatever tier it has reached since.
-func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time) error {
+func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time, modeOpt string) error {
+	mode := cmp.Or(modeOpt, ModePreventive)
 	byID := map[string]*ReplaySession{}
 	var order []string
 	shared := sharedTemplates(rows)
@@ -526,7 +531,7 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time) error
 		}
 		sum := sha256.Sum256(key)
 		// The template is a line a tool printed, so a text made of one is tainted.
-		in, err := json.Marshal(lessonsFile{Schema: l.file.Schema, Lessons: []Lesson{{ID: lessonID(c.Key, sum[:]), Text: c.Text, Key: &c.Key, Mode: ModePreventive, Delta: c.Delta,
+		in, err := json.Marshal(lessonsFile{Schema: l.file.Schema, Lessons: []Lesson{{ID: lessonID(c.Key, sum[:]), Text: c.Text, Key: &c.Key, Mode: mode, Delta: c.Delta,
 			Tainted: shared[c.Key] != ""}}})
 		if err != nil {
 			return err

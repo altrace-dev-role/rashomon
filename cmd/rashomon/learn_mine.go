@@ -32,6 +32,8 @@ type mineOptions struct {
 	// agent is whose sessions are read: a reader's name (readers.All), or
 	// mineAll.
 	agent string
+	// mode is the delivery mode proposed lessons get: preventive or corrective.
+	mode string
 }
 
 // cmdLearnMine is `rashomon learn mine [--days N] [--budget DURATION]
@@ -77,7 +79,7 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	res, err := learn.Mine(l, found.sources(), learn.MineOptions{Budget: o.budget, Read: claudecode.ReadContent})
+	res, err := learn.Mine(l, found.sources(), learn.MineOptions{Budget: o.budget, Read: claudecode.ReadContent, Mode: o.mode})
 	if err != nil {
 		return err
 	}
@@ -249,17 +251,24 @@ func mineAgent(v string) (string, error) {
 	return "", fmt.Errorf("--agent takes %s or %s, got %q", strings.Join(names, ", "), mineAll, v)
 }
 
-// mineArgs reads --days N (replay's rule), --budget DURATION and --agent NAME.
+// mineArgs reads --days N (replay's rule), --budget DURATION, --agent NAME and --mode MODE.
 func mineArgs(args []string) (mineOptions, error) {
-	o := mineOptions{days: auditDays, agent: mineClaude}
+	o := mineOptions{days: auditDays, agent: mineClaude, mode: learn.ModePreventive}
 	for i := 0; i < len(args); i += 2 {
-		if args[i] != "--days" && args[i] != "--budget" && args[i] != "--agent" {
+		if args[i] != "--days" && args[i] != "--budget" && args[i] != "--agent" && args[i] != "--mode" {
 			return o, fmt.Errorf("unknown argument %q", args[i])
 		}
 		if i+1 >= len(args) {
 			return o, fmt.Errorf("%s needs a value", args[i])
 		}
 		v := args[i+1]
+		if args[i] == "--mode" {
+			if v != learn.ModePreventive && v != learn.ModeCorrective {
+				return o, fmt.Errorf("--mode takes %s or %s, got %q", learn.ModePreventive, learn.ModeCorrective, v)
+			}
+			o.mode = v
+			continue
+		}
 		if args[i] == "--agent" {
 			var err error
 			if o.agent, err = mineAgent(v); err != nil {

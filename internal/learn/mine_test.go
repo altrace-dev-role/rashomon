@@ -610,3 +610,15 @@ func TestMine_NeedsATranscriptReader(t *testing.T) {
 		}
 	}
 }
+
+func TestHD6_MineCorrectiveModeProposesCorrectiveLesson(t *testing.T) {
+	root, src := t.TempDir(), mineDir(t, 3)
+	res := mineRun(t, root, src, MineOptions{Mode: ModeCorrective})
+	if res.Proposed != 1 {
+		t.Fatalf("Proposed = %d, want 1 (%+v)", res.Proposed, res)
+	}
+	ls := open(t, root, t0).Lessons()
+	if len(ls) != 1 || ls[0].Mode != ModeCorrective {
+		t.Fatalf("lessons = %+v, want one lesson with Mode=%q", ls, ModeCorrective)
+	}
+}

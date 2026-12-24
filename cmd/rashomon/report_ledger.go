@@ -33,15 +33,15 @@ import (
 // the window the replay read and its unit ("-" for a gate's row of the whole turn), one space apart; or, with
 // no row, a line naming the point.
 
-// reportLedger prints sessionID's ledger to stdout.
-func reportLedger(sessionID string, stdout io.Writer) error {
+// reportLedger prints sessionID's ledger at pointKind to stdout.
+func reportLedger(sessionID, pointKind string, stdout io.Writer) error {
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) {
 		err = errNoRecords
 	}
 	var r stopReplay
 	if err == nil {
-		r, err = replayLastStop(st, sessionID, platformRead)
+		r, err = replayPoint(st, sessionID, platformRead, false, false, pointKind)
 	}
 	if errors.Is(err, errNoRecords) {
 		return fmt.Errorf("session %q has no records here", sessionID)

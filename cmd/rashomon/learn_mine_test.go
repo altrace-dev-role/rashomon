@@ -341,4 +341,13 @@ func TestLearnMine_Arguments(t *testing.T) {
 	if got := claudeProjectDir("/Users/a.b/c_d"); got != fmt.Sprint("-Users-a-b-c-d") {
 		t.Errorf("project dir %q", got)
 	}
+	if o, err := mineArgs([]string{"--mode", "corrective"}); err != nil || o.mode != "corrective" {
+		t.Errorf("--mode corrective: %+v %v", o, err)
+	}
+	if o, err := mineArgs(nil); err != nil || o.mode != "preventive" {
+		t.Errorf("default mode: %+v %v", o, err)
+	}
+	if _, err := mineArgs([]string{"--mode", "invalid"}); err == nil {
+		t.Errorf("--mode invalid accepted")
+	}
 }

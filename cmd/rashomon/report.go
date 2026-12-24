@@ -13,16 +13,8 @@ import (
 )
 
 func cmdReport(args []string, stdout io.Writer) error {
-	sessionID := ""
-	asJSON := false
-	redact := false
-	chain := false
-	timeline := false
-	ledger := false
-	ids := false
-	overview := false
-	full := false
-	nonoTrail := ""
+	var sessionID, point, nonoTrail string
+	var asJSON, redact, chain, timeline, ledger, ids, overview, full bool
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--session":
@@ -41,6 +33,12 @@ func cmdReport(args []string, stdout io.Writer) error {
 			timeline = true
 		case "--ledger":
 			ledger = true
+		case "--point":
+			if i+1 >= len(args) || args[i+1] == "" {
+				return errors.New("--point needs a value")
+			}
+			point = args[i+1]
+			i++
 		case "--ids":
 			ids = true
 		case "--overview":
@@ -64,6 +62,10 @@ func cmdReport(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	ptKind, err := checkReportPoint(ledger, point)
+	if err != nil {
+		return err
+	}
 	if ledger {
 		for _, f := range []struct {
 			on   bool
@@ -76,7 +78,7 @@ func cmdReport(args []string, stdout io.Writer) error {
 		if sessionID == "" {
 			return errors.New("--ledger needs --session")
 		}
-		return reportLedger(sessionID, stdout)
+		return reportLedger(sessionID, ptKind, stdout)
 	}
 	view, err := overviewTarget(sessionID, overview, []reportFlag{{full, "--full"}, {asJSON, "--json"},
 		{chain, "--chain"}, {timeline, "--timeline"}, {ids, "--ids"}, {nonoTrail != "", "--nono-audit"}})

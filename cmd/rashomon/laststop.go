@@ -119,6 +119,10 @@ func replayLastStop(st *store.Store, sessionID string, platform func(string, []s
 // could not take the Stop's input. Without keep, or for a checkpoint written
 // before the pins, it reads as replayLastStop.
 func replay(st *store.Store, sessionID string, platform func(string, []string) verify.PlatformRead, keep, atStop bool) (stopReplay, error) {
+	return replayPoint(st, sessionID, platform, keep, atStop, verify.PointStop)
+}
+
+func replayPoint(st *store.Store, sessionID string, platform func(string, []string) verify.PlatformRead, keep, atStop bool, pointKind string) (stopReplay, error) {
 	run, err := digest.ReadRun(st, sessionID)
 	if err != nil {
 		return stopReplay{}, err
@@ -130,7 +134,7 @@ func replay(st *store.Store, sessionID string, platform func(string, []string) v
 	if err != nil {
 		return stopReplay{}, err
 	}
-	pt := verify.Point{Kind: verify.PointStop, Seq: run.LastSeq(), SessionID: sessionID}
+	pt := verify.Point{Kind: pointKind, Seq: run.LastSeq(), SessionID: sessionID}
 	now := time.Now()
 	in := verify.StopInput{Key: st.Key(), MessageUnread: true}
 	in.Platform = platform
@@ -210,7 +214,7 @@ func replay(st *store.Store, sessionID string, platform func(string, []string) v
 		r.View.Indexed = cp.Stop.Indexed
 		r.Moved = r.Moved || !sameSpec(cp, r.View.Snap.Spec) || r.View.Unpinned()
 	}
-	r.Turn = verify.TurnWindow(run, in.PromptID, pt.Seq)
+	r.Turn = windowForPoint(run, in.PromptID, pt)
 	return r, nil
 }
 
