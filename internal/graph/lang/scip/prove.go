@@ -196,8 +196,19 @@ func prov() graph.Prov { return graph.Prov{Extractor: provExtractor, Version: pr
 // confirm makes proven each of treesit's records the documents confirm: a
 // file whose document describes it, with its place in its unit, and each
 // declaration the document defines. An import both found is written once,
-// proven.
+// proven. A call treesit read by name out of a file that has a document is
+// dropped: the index has said every call of a file as it stands, and what
+// one changed since calls is told as not known (staleReason).
 func (p *prover) confirm(recs []graph.Record) []graph.Record {
+	told := map[graph.ID]bool{} // a file with a document, or a symbol of one
+	for _, s := range p.sources {
+		told[graph.FileID(s.doc.path)] = true
+		for _, d := range s.decls {
+			if id, ok := p.r.Symbol(s.doc.path, d); ok {
+				told[id] = true
+			}
+		}
+	}
 	held := map[graph.ID]bool{} // a file, its module, or a symbol of one
 	for _, s := range p.sources {
 		if s.current {
@@ -219,6 +230,8 @@ func (p *prover) confirm(recs []graph.Record) []graph.Record {
 			r.Node.Tier, r.Node.Conf, r.Node.Prov = graph.Proven, 1.0, prov()
 		case r.Edge == nil:
 		case r.Edge.Pred == graph.Imports && p.seen[string(r.Edge.Src)+" "+string(graph.Imports)+" "+string(r.Edge.Dst)]:
+			continue
+		case r.Edge.Pred == graph.Calls && told[r.Edge.Src]:
 			continue
 		case r.Edge.Pred == graph.Contains && held[r.Edge.Dst], r.Edge.Pred == graph.Declares && held[r.Edge.Src] && held[r.Edge.Dst]:
 			r.Edge.Tier, r.Edge.Conf, r.Edge.Prov = graph.Proven, 1.0, prov()

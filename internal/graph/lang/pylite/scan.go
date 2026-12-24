@@ -18,8 +18,9 @@ import (
 // and cls included, the names a call in the body cannot take for a local's.
 // anns is each parameter's annotation in the order of params (annotation),
 // and pos is how many of params, from the first, a positional argument can
-// take: those before a bare * or a starred parameter. Neither reaches a
-// record.
+// take: those before a bare * or a starred parameter. ret is the class its
+// return annotation names (returnClass), and body the column after the colon
+// that ends its header. None of the four reaches a record.
 type def struct {
 	name   string
 	class  string
@@ -31,6 +32,8 @@ type def struct {
 	params []string
 	anns   []string
 	pos    int
+	ret    string
+	body   int
 }
 
 // key is the def's name inside its class path, as Store.get or get: the
@@ -72,13 +75,16 @@ type importRef struct {
 
 // call is one call by name inside a def; caller is that def's key. args
 // are its arguments as a class's constructor call passes them (readArgs),
-// which no record carries.
+// which no record carries. lexScope is the def nested in caller whose body
+// makes the call, 0 for caller's own (lexFrame): its names are read there
+// first, and the edge stays caller's.
 type call struct {
-	caller string
-	name   string
-	argc   int
-	line   int
-	args   []arg
+	caller   string
+	name     string
+	argc     int
+	line     int
+	args     []arg
+	lexScope int
 }
 
 // arg is one argument of a call: its keyword when it is passed as kw=, and
@@ -92,7 +98,8 @@ type arg struct {
 
 // fileScan is what scan reads from one file. classes and binds are read
 // for the reach of a call on a local or an attribute (reach.go) and write
-// no record of their own.
+// no record of their own, and neither do frames, the defs nested in a def's
+// body (closure.go).
 type fileScan struct {
 	defs    []def
 	consts  []constDef
@@ -100,6 +107,7 @@ type fileScan struct {
 	calls   []call
 	classes []classDef
 	binds   []bind
+	frames  []lexFrame
 }
 
 // importedModules is the distinct modules imported, sorted.
@@ -157,10 +165,9 @@ func pats() *patternSet {
 // def, or inside an open bracket; calls are read from bodies only. The body
 // rule comes before the test for a def: a def nested in a body is part of
 // that body, so it is no symbol, the calls in it and after it are the outer
-// def's, and an import indented in it is not the module's. Of a nested def's
-// own line only the parameters are read for calls (a default is evaluated
-// when the outer body runs). A class's body is every following line more
-// indented than its class line, its bases read past when they span lines; a
+// def's, and an import indented in it is not the module's. A nested def is a
+// scope of its own for the names read in it (lexWalk). A class's body is
+// every following line more indented than its class line, its bases read past when they span lines; a
 // def in it is a method of the innermost class open at its line, and a class
 // in a def's body is part of that body. A def's end is the last line its
 // body takes, the lines of a call in it and of a def nested in it included;
@@ -168,7 +175,7 @@ func pats() *patternSet {
 // header is read to the colon that ends it, on whatever line that is
 // (readDef): no line of it is a body line or a statement of its own. A body
 // line is read for the bindings it makes before its calls (readBinds; a
-// nested def's line for its name and parameters, readNested), and so is a
+// nested def's header for its name, lexWalk.nested), and so is a
 // statement of a class body outside its defs, whose lines past its first
 // are then passed over (stmtEnd). Each class at module level or in a class
 // body is kept by its path, with its bases (classDef, readBases).
@@ -177,6 +184,7 @@ func scan(src string) (fileScan, error) {
 	lines := strings.Split(src, "\n")
 	cur := ""
 	curIndent := -1
+	var walk lexWalk
 	var classes []scope
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
@@ -186,19 +194,11 @@ func scan(src string) (fileScan, error) {
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " \t"))
 		if cur != "" && indent > curIndent {
-			from := 0
-			if m := pats().def.FindStringSubmatchIndex(line); m != nil {
-				from = m[1] - 1
-				readNested(&f, lines, i, from, cur, line[m[4]:m[5]])
-			} else {
-				readBinds(&f, lines, i, cur, false)
+			end, err := walk.line(&f, lines, i, indent, cur)
+			if err != nil {
+				return fileScan{}, err
 			}
-			start := i
-			i = readCalls(&f, lines, i, from, cur)
-			for k := start + 1; k <= i; k++ {
-				c, _, _ := strings.Cut(lines[k], "#")
-				readInner(&f, c, k, cur, false)
-			}
+			i = end
 			f.defs[len(f.defs)-1].end = i + 1
 			continue
 		}
@@ -217,7 +217,7 @@ func scan(src string) (fileScan, error) {
 			}
 			d.class = outer
 			f.defs = append(f.defs, d)
-			cur, curIndent = d.key(), len(m[1])
+			cur, curIndent, walk = d.key(), len(m[1]), lexWalk{}
 			i = end
 			continue
 		}
@@ -260,6 +260,7 @@ func scan(src string) (fileScan, error) {
 			f.consts = append(f.consts, constDef{name: m[1], line: i + 1})
 		}
 	}
+	f.seal()
 	return f, nil
 }
 
@@ -352,12 +353,15 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 	if !ok {
 		return def{}, 0, parseError{line: i + 1, why: "a def's parameters do not close"}
 	}
-	colon, ok := header(lines, end, closeAt)
+	colon, col, ok := header(lines, end, closeAt)
 	if !ok {
 		return def{}, 0, parseError{line: i + 1, why: "a def with no colon after its parameters"}
 	}
 	params := splitTop(text)
-	d := def{name: name, line: i + 1, end: colon + 1, max: "0"}
+	d := def{name: name, line: i + 1, end: colon + 1, max: "0", body: col + 1}
+	if firstWord(strings.TrimSpace(lines[i])) != "async" {
+		d.ret = returnClass(between(lines, end, closeAt+1, colon, col))
+	}
 	var shown []string
 	total, stop := 0, -1
 	for _, p := range params {
@@ -397,16 +401,16 @@ func readDef(lines []string, i int, name string, open int) (def, int, error) {
 	return d, colon, nil
 }
 
-// header is the index of the line a def's header ends on: the line of the
-// first colon outside every bracket after its parameters close at
-// lines[end][closeAt], on the logical line they close on. That line goes on
+// header is the index of the line a def's header ends on, with the column
+// there of the colon that ends it: the first colon outside every bracket
+// after its parameters close at lines[end][closeAt], on the logical line they close on. That line goes on
 // past its physical line while a bracket is open, or when its code ends in
 // a backslash (code), as importLine joins an import, so a return annotation
 // may span lines; every bracket kind counts alike, as in group. The lines
 // are read after blank (blank.go), so no colon or bracket of a string or a
 // comment is seen here. It is false when the logical line ends with no such
 // colon, the file's last line included.
-func header(lines []string, end, closeAt int) (int, bool) {
+func header(lines []string, end, closeAt int) (line, col int, ok bool) {
 	depth := 0
 	for j, from := end, closeAt+1; j < len(lines); j, from = j+1, 0 {
 		line := lines[j]
@@ -418,15 +422,15 @@ func header(lines []string, end, closeAt int) (int, bool) {
 				depth--
 			case ':':
 				if depth == 0 {
-					return j, true
+					return j, k, true
 				}
 			}
 		}
 		if depth <= 0 && !strings.HasSuffix(code(line), `\`) {
-			return 0, false
+			return 0, 0, false
 		}
 	}
-	return 0, false
+	return 0, 0, false
 }
 
 // paramName is one parameter's name as a def writes it: the text before the

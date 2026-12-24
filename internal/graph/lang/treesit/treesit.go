@@ -4,8 +4,9 @@
 // cgo. It is breadth, not proof: from a file's tokens it reads the
 // declarations with the lines they span and the names of their parameters,
 // what the file imports, and the routes, requests, events and tables its
-// literals name. It follows no call and infers no type, so every record is
-// algorithmic and none is proven; a language with a reader of its own
+// literals name. Of TypeScript, JavaScript and Rust it reads the calls too,
+// where the names a file binds lead to the callee (calls.go). It infers no
+// type, so every record is algorithmic and none is proven; a language with a reader of its own
 // (package gopg, package pylite, package scip) is read by that one.
 //
 // Everything a language differs by is one entry of specs, and nothing
@@ -30,10 +31,13 @@ import (
 )
 
 // provExtractor and provVersion are the provenance of every record this
-// package writes, and the string Producer states.
+// package writes, and the string Producer states. The second version reads
+// the calls of two languages (spec.calls), and marks a route a test or a
+// benchmark serves or requests (routeScope); an index the first version
+// wrote has neither.
 const (
 	provExtractor = "treesit"
-	provVersion   = "1"
+	provVersion   = "2"
 )
 
 // Decl is one declaration: its kind (func, method, class, type, const or
@@ -79,6 +83,13 @@ type File struct {
 	Decls     []Decl
 	Imports   []Import
 	Contracts []Contract
+
+	// What Extract joins the calls of a language by, and Scan leaves out:
+	// the calls, the names the file takes from other modules and those it
+	// gives, and every declaration at every place it is written.
+	calls          []Call
+	binds, exports []binding
+	spans          []Decl
 }
 
 // ParseError is a file refused: the line it was refused at, and why.
@@ -173,10 +184,16 @@ func (r Resolver) OverlayCarried() graph.Carried {
 }
 
 // Uses is what the text of a file says of uses: the contracts and tables
-// its literals name. It holds no call and no reference, so who uses a
-// symbol is unknown under this reader alone.
-func (Resolver) Uses() []lang.Uses {
-	return []lang.Uses{{Extractor: provExtractor, Carried: contractPreds()}}
+// its literals name, and, of a language whose calls are read, the calls
+// whose callee its names lead to, none of them proven. It holds no
+// reference, and of any other language no call, so who uses a symbol there
+// is unknown under this reader alone.
+func (r Resolver) Uses() []lang.Uses {
+	carried := contractPreds()
+	if sp := specOf(r.Of); sp != nil && sp.calls != nil {
+		carried = append(carried, graph.Calls)
+	}
+	return []lang.Uses{{Extractor: provExtractor, Carried: carried}}
 }
 
 // contractPreds is the predicates a contract or a table is written under.
