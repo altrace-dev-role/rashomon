@@ -610,6 +610,7 @@ under the call if the command named it.
 | `rashomon spec trust [PATH]` / `rashomon spec untrust [PATH]` | Trust a repository spec at its current digest, or take that trust back; both refused from an agent session |
 | `rashomon lessons [--json]` | List this project's lessons by tier, proven first, each with the day it entered and its fires; a ledger written by anything but rashomon is said quarantined first |
 | `rashomon learn` | List this project's lessons: each one's tier, its labels and the 95% bound that moves it |
+| `rashomon learn off \| on [--user \| --project]` | Turn learning off or on, for you (the default) or for this project; off gives the agent no lesson and refuses `learn mine`, `import`, `label`, `propose` and `ingest`, while `learn`, `learn report` and `learn replay` still read; refused from an agent session |
 | `rashomon learn approve ID` | Show lesson ID and a one-time code on the terminal; the lesson may reach the agent only once that code is typed back there |
 | `rashomon learn withdraw ID` | The same, to stop an approved lesson: once the code is typed back, it no longer reaches the agent until it is approved again |
 | `rashomon learn import FILE` | Add a shared lessons file's rows at `proposed` |

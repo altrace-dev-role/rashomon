@@ -6,6 +6,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -49,8 +50,11 @@ func labelPairs(l *learn.Ledger, st *store.Store, sessionID string, now time.Tim
 		_, err = fmt.Fprintf(stdout, "session %s: %d line(s) gave a lesson at its trigger and none was labeled: %v\n", sessionID, len(shown), err)
 		return 0, err
 	}
+	// The pushback lexicon is the miner's (learn.Mine), so a lesson mined from
+	// a pushback is looked for in the session by the rule that found it.
 	s := learn.PairSession{ID: sessionID, Shown: shown, Steps: steps, Seqs: pairSeqs(run, steps),
-		Closed: pairClosed(run, steps, now), AtUnixMS: now.UnixMilli()}
+		Options: episode.Options{Pushback: episode.DefaultPushback},
+		Closed:  pairClosed(run, steps, now), AtUnixMS: now.UnixMilli()}
 	rows, left := learn.PairRows(l.Lessons(), l.LabelRows(), s)
 	if err := l.AppendLabelV3(rows...); err != nil {
 		return 0, fmt.Errorf("learn label: the rows of session %s's pairs: %w", sessionID, err)

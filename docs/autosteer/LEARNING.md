@@ -496,13 +496,17 @@ it; nothing here needs it to move.
 | Session log: commands, output tails, diffs, prompts, notes | `graph/<rid>.jsonl` (exists) | Content | Existing caps |
 | Episodes | `learn/<project>/episodes.ndjson` | Keys, seqs, the masked template, resolution words and paths, the resolution diff (capped at 8 KiB) | 16 MiB |
 | Lessons | `learn/<project>/lessons.json`, `active.json` | Lesson text (command words, template words) | As today |
-| Labels | `learn/<project>/labels.ndjson` | Ids, seqs, arms | 16 MiB |
+| Labels | `learn/<project>/labels.ndjson` | Ids, seqs, arms | 4 MiB, the oldest rows dropped |
 | Effects | `learn/<project>/effects.json` | Numbers | 1 MiB |
 | Mining marks | `learn/<project>/marks.json` | Paths, sizes, offsets | 256 KiB |
 | Source files | `sources/<project>/…` (if local) | Review, ticket and wiki text | 64 MiB |
 | Propose requests and responses | `learn/<project>/requests/`, `responses/` | Episode text for the model step | 4 MiB |
 | Other hooks (covariate) | In the session's record | The count of non-rashomon hook entries per event, and a keyed digest of each command, never its text | — |
 | Leakage flag | In the label row | Yes/no per lesson | — |
+
+One project's folder under `learn/` holds 16 MiB in all, and every project's together 64 MiB. An
+episode, mark, effect or model-step write that would pass either is refused; a label row drops the
+oldest label rows to fit.
 
 Drain state is gone: the fingerprint is stateless (PR 2).
 

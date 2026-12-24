@@ -4,11 +4,11 @@
 //
 // The commands that refuse an agent session: watch and consent (an
 // expansion, and consent <unit> off), spec trust and untrust, graph
-// knowledge trust (with ids or --all) and untrust, steer on and off, summary
-// on and off, bodies on and off, purge, detach, pause, resume, audit --keep,
-// learn replay --label, learn mine, learn propose, learn ingest and diagnose
-// --out-pack. Each reads AgentSignal before it opens or writes anything, and
-// returns Refusal.
+// knowledge trust (with ids or --all) and untrust, steer on and off, learn
+// on and off, summary on and off, bodies on and off, purge, detach, pause,
+// resume, audit --keep, learn replay --label, learn mine, learn propose, learn
+// ingest and diagnose --out-pack. Each reads AgentSignal before it opens or
+// writes anything, and returns Refusal.
 //
 // It detects and announces; it does not prevent. A process running as the
 // user can still edit rashomon's files directly.

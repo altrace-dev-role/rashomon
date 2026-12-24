@@ -20,6 +20,13 @@ import (
 // is, so usage keeps its size under Law 10.
 const learnUsage = `  rashomon learn                 list this project's lessons: each one's tier,
                                its labels and the 95% bound that moves it
+  rashomon learn off|on [--user|--project]
+                               turn learning off or on for you (--user, the
+                               default) or for this project (--project), from
+                               your own terminal (never from an agent
+                               session); off gives the agent no lesson and
+                               adds, labels and rewords none, and what is
+                               kept can still be listed, reported and replayed
   rashomon learn approve ID      show lesson ID and a one-time code on the
                                terminal; the lesson may reach the agent only
                                once that code is typed back there
@@ -69,7 +76,7 @@ const learnUsage = `  rashomon learn                 list this project's lessons
 // a test replaces it.
 var learnTerminal = openTerminal
 
-// cmdLearn is `rashomon learn [approve ID | withdraw ID | import FILE | report]`
+// cmdLearn is `rashomon learn [off | on | approve ID | withdraw ID | import FILE | report]`
 // (cards P6 and LEARN-DX1), the verb the consent screen names
 // (disclose/paragraphs.go).
 func cmdLearn(args []string, stdout io.Writer) error {
@@ -77,6 +84,9 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		return listLessons(stdout)
 	}
 	verb, rest := args[0], args[1:]
+	if verb == "off" || verb == "on" {
+		return cmdLearnSwitch(verb == "off", rest, stdout)
+	}
 	if verb == "replay" {
 		return cmdLearnReplay(rest, stdout)
 	}
@@ -112,6 +122,11 @@ func cmdLearn(args []string, stdout io.Writer) error {
 	}
 	if len(rest) != 1 {
 		return fmt.Errorf("learn %s needs one argument", verb)
+	}
+	if verb == "import" || verb == "label" {
+		if err := refuseLearnOff(); err != nil {
+			return err
+		}
 	}
 	l, err := openLedgerSaying(stdout)
 	if err != nil {
@@ -195,7 +210,7 @@ func listLessons(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(stdout, quarantineLine(l.QuarantinedAt()))
+	fmt.Fprint(stdout, learnOffNote()+quarantineLine(l.QuarantinedAt()))
 	printLessons(stdout, l.Lessons(), l.Tally, l.Last)
 	return nil
 }
