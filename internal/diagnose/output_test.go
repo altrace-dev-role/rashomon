@@ -146,6 +146,46 @@ func TestText_GroupsByBucketAndSaysThePreview(t *testing.T) {
 	}
 }
 
+// Every correction is counted by its kind, one made once too, and the text
+// says so in one line. A "no" that answers the agent's question is none.
+func TestCorrections_AreCountedByKindAndSaidInOneLine(t *testing.T) {
+	w := newWorld(t)
+	for range 2 {
+		w.session(refused("deploy push shop"))
+	}
+	for range 3 {
+		w.session(edited("cart.go"), step{say: "Changed the cart."}, step{person: "no, keep the old total"})
+	}
+	w.session(edited("cart.go"), step{person: "[Request interrupted by user]"})
+	w.session(step{run: "curl example.com", out: "denied", blocked: true})
+	w.session(edited("cart.go"), step{say: "Shall I change the total too?"}, step{person: "no"})
+	rep := w.report()
+	if want := (Corrections{Interrupted: 1, Rejected: 2, Blocked: 1, PushedBack: 3}); rep.Corrections != want {
+		t.Fatalf("corrections %+v, want %+v", rep.Corrections, want)
+	}
+	enc, err := json.Marshal(rep)
+	if want := `"corrections":{"interrupted":1,"rejected":2,"blocked":1,"pushed_back":3}`; err != nil || !strings.Contains(string(enc), want) {
+		t.Errorf("no %s in %s, %v", want, enc, err)
+	}
+	text := func(rep Report) string {
+		var b bytes.Buffer
+		if err := Text(&b, rep); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	const line = "Corrections: 1 interrupt, 2 refusals, 1 rule block, 3 pushbacks; a call refused more than once can draft a boundary_policy rule, which --out-pack DIR writes\n"
+	if out := text(rep); strings.Count(out, line) != 1 {
+		t.Errorf("no %q in\n%s", line, out)
+	}
+	none := newWorld(t)
+	clean(none)
+	rep = none.report()
+	if out := text(rep); rep.Corrections != (Corrections{}) || strings.Contains(out, "Corrections:") {
+		t.Errorf("no correction was made, and the report says %+v:\n%s", rep.Corrections, out)
+	}
+}
+
 func TestWritePack_WritesDraftsThatParseAndNeverOverAFile(t *testing.T) {
 	w := newWorld(t)
 	for range 2 {

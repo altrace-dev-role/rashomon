@@ -89,6 +89,33 @@ type Report struct {
 	External int `json:"external"`
 	Routine  int `json:"routine"`
 	OneOff   int `json:"one_off"`
+
+	Corrections Corrections `json:"corrections"`
+}
+
+// Corrections counts each time a person, or a rule of theirs, corrected the
+// agent, those made once included. It holds counts and no words.
+type Corrections struct {
+	Interrupted int `json:"interrupted"`
+	Rejected    int `json:"rejected"`
+	Blocked     int `json:"blocked"`
+	PushedBack  int `json:"pushed_back"`
+}
+
+func (c *Corrections) add(in *incident) {
+	if in.kind != kindCorrection {
+		return
+	}
+	switch in.detail {
+	case detailInterrupt:
+		c.Interrupted++
+	case detailReject:
+		c.Rejected++
+	case detailBlock:
+		c.Blocked++
+	case detailPushback:
+		c.PushedBack++
+	}
 }
 
 // Cluster is one mistake the sessions repeat and what to do about it.
@@ -183,6 +210,9 @@ func Run(o Options) (Report, error) {
 		rep.Outages += s.outages
 		rep.External += s.external
 		rep.Routine += s.routine
+		for _, in := range s.incidents {
+			rep.Corrections.add(in)
+		}
 		if s.clean() {
 			rep.CleanSessions++
 		}

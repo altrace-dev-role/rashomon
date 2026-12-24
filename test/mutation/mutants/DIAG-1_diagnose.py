@@ -12,6 +12,7 @@ R = "internal/diagnose/redact.go"
 W = "internal/diagnose/pack.go"
 K = "internal/learn/kept.go"
 M = "internal/learn/mine.go"
+MF = "internal/learn/mine_marks.go"
 ENV = "TestRoute_ABrokenEnvironmentIsNoLesson"
 GRAPH = "TestRoute_ARegressionAsksForTheGraphFirst"
 NOWRITE = "TestRun_WritesNothingAndReadsWhatTheAgentWasTold"
@@ -113,9 +114,9 @@ m("H-V4 a superseded pair row is kept", K,
   "\t\tif seen {\n\t\t\tdrop(old)\n", "\t\tif false && seen {\n\t\t\tdrop(old)\n", TRIM)
 m("H-V4 the miner leaves a ledger past its cap", K,
   "err != nil || info.Size() <= CapLabels {", "true || err != nil || info.Size() <= CapLabels {", "TestHV4_MineBringsBackALedgerPastTheCap")
-m("H-V4 marks past the cap keep the oldest", M,
+m("H-V4 marks past the cap keep the oldest", MF,
   "cmp.Compare(b.MTimeUnix, a.MTimeUnix)", "cmp.Compare(a.MTimeUnix, b.MTimeUnix)", MARKS)
-m("H-V4 marks past the cap end the run", M,
+m("H-V4 marks past the cap end the run", MF,
   "err != nil || len(b) <= CapMarks {", "true || err != nil || len(b) <= CapMarks {", MARKS)
 m("H-V4 the forgotten transcripts are read first", M,
   "\t\t\t\tat = 1\n", "\t\t\t\tat = 0\n", MARKS)

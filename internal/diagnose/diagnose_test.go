@@ -63,6 +63,7 @@ func (w *world) indexed(commit string) {
 type step struct {
 	run, out     string
 	fail, reject bool
+	blocked      bool // a permission rule of the person's refused it
 	edit         string
 	old, new     string
 	say          string
@@ -108,7 +109,7 @@ func (w *world) session(steps ...step) string {
 			rec("assistant", nil, []any{map[string]any{"type": "text", "text": s.say}})
 			continue
 		case s.person != "":
-			rec("user", nil, s.person)
+			rec("user", map[string]any{"origin": map[string]any{"kind": "human"}}, s.person)
 			continue
 		}
 		name, in := "Bash", map[string]any{"command": s.run}
@@ -125,7 +126,11 @@ func (w *world) session(steps ...step) string {
 		if s.reject {
 			out = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
 		}
-		rec("user", nil, []any{map[string]any{"type": "tool_result", "tool_use_id": call, "is_error": s.fail || s.reject, "content": out}})
+		var extra map[string]any
+		if s.blocked {
+			extra = map[string]any{"toolDenialKind": "permission-rule"}
+		}
+		rec("user", extra, []any{map[string]any{"type": "tool_result", "tool_use_id": call, "is_error": s.fail || s.reject || s.blocked, "content": out}})
 	}
 	dir := filepath.Join(w.home, ".claude", "projects", dashed(w.project))
 	if err := os.MkdirAll(dir, 0o700); err != nil {

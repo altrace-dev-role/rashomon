@@ -46,6 +46,10 @@ func Text(w io.Writer, r Report) error {
 	fmt.Fprintf(b, "Held: graph %s, workspace %s, spec %s\n", graphWord(r), held(r.WorkspacePresent), held(r.SpecPresent))
 	fmt.Fprintf(b, "Left out: %s, %s of outside tools, %s, %s\n", plural(r.Outages, "outage"), plural(r.External, "failure"),
 		plural(r.Routine, "routine nonzero exit"), plural(r.OneOff, "mistake")+" made once")
+	if c := r.Corrections; c != (Corrections{}) {
+		fmt.Fprintf(b, "Corrections: %s, %s, %s, %s; a call refused more than once can draft a boundary_policy rule, which --out-pack DIR writes\n",
+			plural(c.Interrupted, "interrupt"), plural(c.Rejected, "refusal"), plural(c.Blocked, "rule block"), plural(c.PushedBack, "pushback"))
+	}
 	if len(r.Clusters) == 0 {
 		fmt.Fprintln(b, "\nNo mistake was made twice.")
 		return b.Flush()

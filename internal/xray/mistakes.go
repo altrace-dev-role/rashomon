@@ -183,6 +183,8 @@ func titleOf(k episode.Key) string {
 			return "You had to interrupt a " + act
 		case "block":
 			return "A rule blocked " + act
+		case "pushback":
+			return "You turned the agent back after a " + act
 		}
 		return "You refused " + act
 	}

@@ -186,11 +186,12 @@ func wordDelta(a, b []string) (added, removed []string) {
 // corrections finds Correction episodes: the person refusing a call, a rule
 // of theirs refusing one, the person stopping the agent after an act, and,
 // with a lexicon, a line the person typed that turns the agent back. A line
-// counts only when the agent acted since the person's previous line. A peer's
-// line and the client's own neither count nor spend that credit. In a session
-// that marks no line as the person's or a peer's (a version before the
-// mark; a queued prompt read as the person's from its turn flag alone is no
-// mark), an unmarked line may be the person's, so it spends the credit,
+// counts only when the agent acted since the person's previous line, and a "no"
+// to a question the agent asked is an answer, not pushback. A peer's line and
+// the client's own neither count nor spend that credit. In a session that
+// marks no line as the person's or a peer's (a version before the mark; a
+// queued prompt read as the person's from its turn flag alone is no mark), an
+// unmarked line may be the person's, so it spends the credit,
 // though it never counts as pushback; in a session with marks it spends
 // nothing. A subagent's lines are never the person's. A queued prompt pairs
 // with the next line of the same words the person types, its delivery, and
@@ -238,6 +239,8 @@ func corrections(s *session, pushback func(string) bool) []Episode {
 		switch {
 		case l.sig == trace.SignalInterrupt:
 			out = append(out, s.correction(a, "interrupt", l.step))
+		case l.afterQuestion && l.sig == trace.SignalNone && StartsNo(strings.TrimSpace(l.text)):
+			// "no" to a question the agent asked is its answer.
 		case l.sig == trace.SignalNone && l.orig == trace.OriginPerson && pushback != nil && pushback(strings.TrimSpace(l.text)):
 			out = append(out, s.correction(a, "pushback", l.step))
 		}

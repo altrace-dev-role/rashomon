@@ -182,6 +182,24 @@ func TestLearnReplay_Arguments(t *testing.T) {
 	}
 }
 
+// The replay counts a line the person typed that turned the agent back.
+func TestLearnReplay_CountsAPushback(t *testing.T) {
+	replayHome(t)
+	at := time.Now().UTC().Add(-time.Hour)
+	body := replayTranscript("p0", at) + fmt.Sprintf(`{"type":"user","sessionId":"p0","timestamp":%q,"cwd":"/w","origin":{"kind":"human"},"message":{"content":"no, only the first widget"}}`+"\n",
+		at.Add(5*time.Second).Format(time.RFC3339))
+	if err := os.WriteFile(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "projects", "-w", "p0.jsonl"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := cmdLearnReplay(nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("  %-18s %d\n", "correction", 1); !strings.Contains(out.String(), want) {
+		t.Errorf("missing %q in\n%s", want, out.String())
+	}
+}
+
 // replayExternalTranscript is a session in which an external server's tool
 // failed and another server's tool was then called, on the given day.
 func replayExternalTranscript(session string, at time.Time) string {

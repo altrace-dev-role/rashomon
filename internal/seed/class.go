@@ -2,8 +2,8 @@ package seed
 
 import (
 	"encoding/json"
-	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
@@ -240,43 +240,11 @@ func errorClass(e trace.ToolError) (class, bool) {
 	return 0, false
 }
 
-// pushback is whether a line the person typed opens by turning the agent
-// back: no, nope, stop, undo or revert as its first word (not "no problem"
-// and its kin), or "why did you" or "I asked you/for" in its first 200
-// bytes. English only; the other kinds are language-free.
-func pushback(text string) bool {
-	l := strings.ToLower(strings.TrimSpace(text))
-	if len(l) > 200 {
-		l = l[:200]
-	}
-	first, rest := word(l)
-	switch first {
-	case "no", "nope":
-		next, _ := word(strings.TrimLeft(rest, " ,.!;:-"))
-		switch next {
-		case "problem", "worries", "rush", "thanks", "need":
-			return false
-		}
-		return true
-	case "stop", "undo", "revert":
-		return true
-	}
-	return strings.Contains(l, "why did you") || strings.Contains(l, "i asked you") ||
-		strings.Contains(l, "i asked for") || strings.Contains(l, "i already asked")
-}
+// pushback is whether a line the person typed turns the agent back, by the
+// lexicon the episode detectors read too, so the card and the miner agree on
+// what a pushback is.
+func pushback(text string) bool { return episode.DefaultPushback(text) }
 
 // startsNo is whether the line opens with no or nope: an answer, not a
 // correction, when the agent's last block asked a question.
-func startsNo(text string) bool {
-	first, _ := word(strings.ToLower(strings.TrimSpace(text)))
-	return first == "no" || first == "nope"
-}
-
-// word is s's leading run of ASCII letters and what follows it.
-func word(s string) (string, string) {
-	i := strings.IndexFunc(s, func(r rune) bool { return r < 'a' || r > 'z' })
-	if i < 0 {
-		return s, ""
-	}
-	return s[:i], s[i:]
-}
+func startsNo(text string) bool { return episode.StartsNo(text) }

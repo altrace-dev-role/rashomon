@@ -186,6 +186,23 @@ func TestAnExternalFailureOfASessionIsKeptApart(t *testing.T) {
 	}
 }
 
+// A line the person typed to turn the agent back is a correction of the
+// session, named as what it was: they refused no call.
+func TestAPushbackIsACorrectionAndNoRefusal(t *testing.T) {
+	const pushed = `{"type":"assistant","sessionId":"s1","cwd":"/w","message":{"role":"assistant","content":[{"type":"tool_use","id":"c1","name":"Edit","input":{"file_path":"/w/a.txt","old_string":"a","new_string":"b"}}]}}` + "\n" +
+		`{"type":"user","sessionId":"s1","cwd":"/w","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"c1","content":"ok"}]}}` + "\n" +
+		`{"type":"user","sessionId":"s1","cwd":"/w","origin":{"kind":"human"},"message":{"role":"user","content":"no, keep it as it was"}}` + "\n"
+	files, err := Transcripts(agentsHome(t, map[string]string{"a.jsonl": pushed, "b.jsonl": pushed}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss, _ := LoadSessions(files)
+	m := FindMistakes(ss)
+	if m.Stops != 2 || len(m.List) != 1 || m.List[0].Title != "You turned the agent back after a file edit" {
+		t.Errorf("%d stops, listed %+v; want the two pushbacks as one mistake", m.Stops, m.List)
+	}
+}
+
 // A zero is said only where the graph records what depends on what: a unit of
 // a language it holds no call in stays unknown beside one it does.
 func TestDependentsAreUnknownInALanguageWithNoCalls(t *testing.T) {

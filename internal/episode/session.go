@@ -80,8 +80,11 @@ type said struct {
 	sig    trace.Signal
 	side   bool
 	queued bool
-	at     time.Time
-	sess   string
+	// afterQuestion is set when the main agent's last words before the line
+	// asked a question and it called nothing since.
+	afterQuestion bool
+	at            time.Time
+	sess          string
 }
 
 // session is the steps of one session joined into acts.
@@ -95,13 +98,19 @@ type session struct {
 func view(steps []trace.Step, root string) *session {
 	s := &session{steps: steps, root: root}
 	byID := map[string]int{}
+	asked := false // the main agent's last words were a question
 	for i := range steps {
 		st := &steps[i]
 		if s.root == "" && st.Cwd != "" {
 			s.root = st.Cwd
 		}
 		switch st.Kind {
+		case trace.Text:
+			if t := strings.TrimSpace(st.Text); t != "" && !st.Sidechain {
+				asked = strings.HasSuffix(t, "?")
+			}
 		case trace.Call:
+			asked = asked && st.Sidechain
 			byID[st.Call.ID] = len(s.acts)
 			s.acts = append(s.acts, act{step: i, end: i, call: st.Call, sig: sigOf(st.Call),
 				cwd: st.Cwd, at: st.At, session: st.Session, side: st.Sidechain})
@@ -111,7 +120,7 @@ func view(steps []trace.Step, root string) *session {
 			}
 		case trace.Said:
 			s.said = append(s.said, said{step: i, after: len(s.acts) - 1, text: st.Text, orig: st.Origin,
-				sig: st.Signal, side: st.Sidechain, queued: st.Queued, at: st.At, sess: st.Session})
+				sig: st.Signal, side: st.Sidechain, queued: st.Queued, afterQuestion: asked, at: st.At, sess: st.Session})
 		}
 	}
 	ev := s.evidence()
