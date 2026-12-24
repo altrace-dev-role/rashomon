@@ -70,8 +70,9 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// The learning state is the repository's (baseline.Key, as the ledger's
-	// is), so a run from a subdirectory reads the repository's sessions.
+	// The sessions are this checkout's (baseline.Key), so a run from a
+	// subdirectory reads all of them. The ledger they are kept in is the
+	// repository's (learn.ProjectDir): a run in each clone adds to one.
 	found, err := findMined(time.Now(), o, baseline.Key(cwd))
 	if err != nil {
 		return err

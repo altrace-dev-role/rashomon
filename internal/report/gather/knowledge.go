@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/receipt"
 	"github.com/altrace-dev-role/rashomon/internal/report"
@@ -237,8 +236,7 @@ func knowBindings(st *store.Store, k *report.Knowledge, project string) {
 // approved now, those approved inside the span, and a quarantine inside it.
 // A ledger whose state does not check reads every lesson as proposed.
 func knowLessons(st *store.Store, k *report.Knowledge, project string, start, end int64) {
-	dir := strings.TrimSuffix(baseline.FileName(project), baseline.FileExt)
-	l, err := learn.OpenReadOnly(st.Root(), dir)
+	l, err := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), project))
 	if err != nil {
 		return
 	}

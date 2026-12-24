@@ -44,7 +44,7 @@ func gadOf(st *store.Store, sessionID, final string, r stopReplay) *gad.Report {
 		g.AddRows(n.Rows)
 	}
 	s := g.Record(run, root, r.View.Snap.SpecVerdicts, cutsOf(run))
-	if l, err := learn.OpenReadOnly(st.Root(), strings.TrimSuffix(baseline.FileName(root), baseline.FileExt)); err == nil {
+	if l, err := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), root)); err == nil {
 		g.AddLessons(l.Lessons(), s.SeqAt)
 	}
 	saw := g.Rules(r.View.Snap.SpecVerdicts, stop)

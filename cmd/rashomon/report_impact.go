@@ -176,7 +176,7 @@ func autosteerAt(st *store.Store, sessionID string) (*report.Autosteer, stopRepl
 	}
 	lines, _, _ := st.ReadSteer(sessionID)
 	v := r.View
-	ls, _ := learn.OpenReadOnly(st.Root(), strings.TrimSuffix(baseline.FileName(r.Checkpoint.ProjectRoot), baseline.FileExt))
+	ls, _ := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), r.Checkpoint.ProjectRoot))
 	im := recap.ImpactOf(v, lines, ls)
 	if im.Lessons.Read {
 		a.Lessons = &report.AutosteerLessons{Approved: im.Lessons.Approved, Proposed: im.Lessons.Proposed, Demoted: im.Lessons.Demoted, Unchecked: ls.Quarantined}
