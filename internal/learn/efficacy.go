@@ -183,11 +183,12 @@ func EvaluateEfficacy(runs []*store.Run, ruleFiles map[string][]string, since ti
 }
 
 // MarkUnobservable converts no_recorded_violation verdicts to unknown for
-// rule kinds that emit no rule_hit record (such as protect_path) (M7).
+// rule kinds that emit no rule_hit record (everything except forbid_command
+// and forbid_code) (M7).
 func MarkUnobservable(rep *EfficacyReport, rules []spec.Rule) {
 	unobs := map[string]bool{}
 	for _, r := range rules {
-		if r.Kind == string(spec.ProtectPath) {
+		if r.Kind != string(spec.ForbidCommand) && r.Kind != string(spec.ForbidCode) {
 			unobs[r.ID] = true
 		}
 	}

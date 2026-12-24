@@ -79,7 +79,7 @@ func cmdLearnPromote(args []string, stdout io.Writer) error {
 	case was.IsTainted():
 		taint = "from tool output; typing the code clears it"
 		ask = "this text came from tool output; to say you have read it and promote it from " + move
-	case was.Tainted:
+	case was.TaintScrubbed || was.Tainted:
 		taint = "from tool output, cleared before"
 	}
 	if _, err := fmt.Fprintf(stdout, "lesson %s: %s\n    %s\n    text: %s\n", id, move, next.Text, taint); err != nil {

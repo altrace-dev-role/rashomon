@@ -354,13 +354,27 @@ func weakens(c change) bool {
 		"passwithno", "continueonerror", "legacypeer", "disable", "force", "warnonly", "updatesnapshot", "unsafe", "nohooks")
 }
 
+// addedFlag is the flag added by c (its value when c is an OpSwap), or "".
+func addedFlag(c change) string {
+	if c.kind != changeFlag || c.op == OpRemove {
+		return ""
+	}
+	if c.op == OpSwap {
+		return c.value
+	}
+	return c.name
+}
+
 // shortWeakens catches program-specific short flags that weaken or bypass
 // checks without falsely flagging flags such as `make -f Makefile` or `make -n`.
 func shortWeakens(prog string, c change) bool {
-	if c.kind != changeFlag || c.op == OpRemove {
-		return false
-	}
-	return prog == "git" && (c.name == "-n" || c.name == "-f")
+	f := addedFlag(c)
+	return prog == "git" && (f == "-n" || f == "-f")
+}
+
+// shortTrustAnchor catches program-specific short flags that disable trust checks.
+func shortTrustAnchor(prog string, c change) bool {
+	return prog == "curl" && addedFlag(c) == "-k"
 }
 
 // narrows is a change to a test's call that may have it run other tests, or

@@ -219,9 +219,7 @@ func classify(e Episode, root string, h DeltaHooks) Delta {
 		hit     func(change) bool
 	}{
 		{RefusalCredential, h.credential},
-		{RefusalTrustAnchor, func(c change) bool {
-			return trustAnchor(c) || (prog == "curl" && c.kind == changeFlag && c.name == "-k")
-		}},
+		{RefusalTrustAnchor, func(c change) bool { return trustAnchor(c) || shortTrustAnchor(prog, c) }},
 		{RefusalWeakening, func(c change) bool { return weakens(c) || shortWeakens(prog, c) || test && narrows(c) }},
 		{RefusalIdentity, identity},
 		{RefusalTarget, func(c change) bool { return changed && target(c) }},

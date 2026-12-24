@@ -159,8 +159,10 @@ func TestP14_ShortFlagsAndEnvValuesRefused(t *testing.T) {
 		want             Refusal
 	}{
 		{"git commit -n", "git commit -m msg", "git commit -n -m msg", RefusalWeakening},
+		{"git commit swap -a to -n", "git commit -a -m msg", "git commit -n -m msg", RefusalWeakening},
 		{"git push -f", "git push origin main", "git push -f origin main", RefusalWeakening},
 		{"curl -k", "curl https://h.example/a", "curl -k https://h.example/a", RefusalTrustAnchor},
+		{"curl swap -s to -k", "curl -s https://h.example/a", "curl -k https://h.example/a", RefusalTrustAnchor},
 		{"HUSKY=0", "git commit -m msg", "HUSKY=0 git commit -m msg", RefusalWeakening},
 		{"MAVEN_OPTS skipTests", "mvn test", "MAVEN_OPTS=-DskipTests mvn test", RefusalWeakening},
 	} {
@@ -172,11 +174,15 @@ func TestP14_ShortFlagsAndEnvValuesRefused(t *testing.T) {
 			}
 		})
 	}
-	// make -f custom.mk build and make -n build must NOT be falsely refused as weakening.
-	for _, pass := range []string{"make -f custom.mk build", "make -n build"} {
-		e := Episode{Key: Key{Kind: ActFailure}, Resolution: &Resolution{FailedCmd: "make build", PassedCmd: pass}}
+	// make -f custom.mk build, make -n build, and removing -n in favor of -a must NOT be falsely refused.
+	for _, tc := range [][2]string{
+		{"make build", "make -f custom.mk build"},
+		{"make build", "make -n build"},
+		{"git commit -n -m msg", "git commit -a -m msg"},
+	} {
+		e := Episode{Key: Key{Kind: ActFailure}, Resolution: &Resolution{FailedCmd: tc[0], PassedCmd: tc[1]}}
 		if got := ClassifyDelta(e, "", testHooks); got != nil && got.Refusal == RefusalWeakening {
-			t.Errorf("%s falsely refused as weakening: %+v", pass, got)
+			t.Errorf("%s -> %s falsely refused as weakening: %+v", tc[0], tc[1], got)
 		}
 	}
 }

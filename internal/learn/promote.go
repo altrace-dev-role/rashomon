@@ -113,7 +113,7 @@ func (l *Ledger) PreviewPromote(id string, to ScopeTier, scrubConfirmed bool) (L
 		return Lesson{}, err
 	}
 	next.Scope = to
-	next.TaintScrubbed = ls.TaintScrubbed || ls.Tainted && scrubConfirmed
+	next.TaintScrubbed = ls.TaintScrubbed || ls.IsTainted() && scrubConfirmed
 	return next, nil
 }
 

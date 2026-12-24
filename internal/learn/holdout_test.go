@@ -277,7 +277,8 @@ func TestP14_HoldoutTaintAndEfficacyRegressions(t *testing.T) {
 		t.Errorf("after withdraw+approve: tier=%s holdout=%+v; want probation and nil", ls.Tier, ls.Holdout)
 	}
 
-	// H3/M1: Pack rows and legacy mined- lessons fail closed as tainted until scrubbed.
+	// H3/M1: Pack rows and legacy mined- lessons fail closed as tainted until scrubbed,
+	// and --scrub clears taint on them so promotion and sharing succeed.
 	for _, ls := range []Lesson{
 		{ID: "pack-abc", Source: SourcePack},
 		{ID: "mined-123"},
@@ -289,6 +290,21 @@ func TestP14_HoldoutTaintAndEfficacyRegressions(t *testing.T) {
 		if ls.IsTainted() {
 			t.Errorf("%+v scrubbed: IsTainted()=true, want false", ls)
 		}
+	}
+	legacyRoot := t.TempDir()
+	leg := open(t, legacyRoot, t0)
+	leg.file.Lessons = append(leg.file.Lessons, Lesson{
+		ID: "mined-legacy", Tier: TierProbation, Text: "Widgets fail until cache cleared.", ApprovedUnixMS: t0.UnixMilli(),
+	})
+	if _, err := leg.Promote("mined-legacy", ScopeRepository, false, t1); !errors.Is(err, ErrTaintedLesson) {
+		t.Fatalf("unscrubbed mined-legacy promote: got %v, want ErrTaintedLesson", err)
+	}
+	promoted, err := leg.Promote("mined-legacy", ScopeRepository, true, t1)
+	if err != nil || !promoted.TaintScrubbed || promoted.IsTainted() {
+		t.Fatalf("scrubbed mined-legacy promote: %+v, %v", promoted, err)
+	}
+	if _, _, _, err := BuildShareBundle(leg, "mined-legacy", t1); err != nil {
+		t.Fatalf("share after scrub on mined-legacy: %v", err)
 	}
 
 	// M7: protect_path rules convert no_recorded_violation to unknown.
