@@ -12,11 +12,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render"
 )
@@ -123,7 +125,7 @@ func (r *m1Rig) write(path, body string, mode os.FileMode) {
 }
 
 // env is the driver's own environment: the runner's, less anything Claude
-// Code, rashomon or a proxy set (the arms start from env -i in any case),
+// Code, another agent, rashomon or a proxy set (the arms start from env -i in any case),
 // with the stubs first on PATH and a home of the rig's own.
 func (r *m1Rig) env(extra ...string) []string {
 	var out []string
@@ -133,6 +135,7 @@ func (r *m1Rig) env(extra ...string) []string {
 		switch {
 		case strings.HasPrefix(up, "CLAUDE"), strings.HasPrefix(up, "RASHOMON_"), strings.HasPrefix(up, "ANTHROPIC_"),
 			strings.HasPrefix(up, "MEASURE1_"), strings.HasSuffix(up, "_PROXY"),
+			slices.Contains(selfguard.Signals(), name),
 			up == "AI_AGENT", up == "PATH", up == "HOME", up == "TMPDIR":
 			continue
 		}

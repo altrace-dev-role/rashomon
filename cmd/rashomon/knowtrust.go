@@ -108,6 +108,22 @@ func readKnowSaying(storeRoot string, stdout io.Writer) (*hook.KnowBindings, err
 	return b, err
 }
 
+// changeKnowTrust is changeSpecTrust for the knowledge bindings: one change
+// to them as they are now, read again under the verbs' lock, written when
+// change says it changed any.
+func changeKnowTrust(storeRoot string, change func(*hook.KnowBindings) bool) error {
+	release, err := store.LockSettings(storeRoot)
+	if err != nil {
+		return err
+	}
+	defer release()
+	b, err := readKnowSaying(storeRoot, io.Discard)
+	if err != nil || !change(b) {
+		return err
+	}
+	return hook.WriteKnowBindings(storeRoot, b)
+}
+
 // graphKnowledgeTrust is `rashomon graph knowledge trust [--all] [ID...]`
 // (rulings 49, 60, 62, 95 and 117). Bare, it lists the rows held and binds
 // nothing. With ids, or --all for every row held, it shows each row whole on
@@ -164,11 +180,13 @@ func graphKnowledgeTrust(args []string, stdout io.Writer) error {
 	}
 	now := time.Now().UnixMilli()
 	names := make([]string, len(sel))
-	for i, it := range sel {
-		v.b.Bind(it.Binding(v.repo, now))
-		names[i] = string(it.ID)
-	}
-	if err := hook.WriteKnowBindings(v.st.Root(), v.b); err != nil {
+	if err := changeKnowTrust(v.st.Root(), func(b *hook.KnowBindings) bool {
+		for i, it := range sel {
+			b.Bind(it.Binding(v.repo, now))
+			names[i] = string(it.ID)
+		}
+		return true
+	}); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "trusted %d row(s) at digest %s, recorded in %s: from the next prompt on, each is sent to the agent while its words and files stay as shown\n  undo: rashomon graph knowledge untrust %s\n",
@@ -400,27 +418,28 @@ func graphKnowledgeUntrust(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	b, err := readKnowSaying(st.Root(), stdout)
-	if err != nil {
+	if _, err := readKnowSaying(st.Root(), stdout); err != nil {
 		return err
 	}
 	repo := baseline.Key(root)
 	var gone, not []string
-	for _, id := range args {
-		if b.Unbind(repo, id) {
-			gone = append(gone, id)
-		} else {
-			not = append(not, id)
+	if err := changeKnowTrust(st.Root(), func(b *hook.KnowBindings) bool {
+		for _, id := range args {
+			if b.Unbind(repo, id) {
+				gone = append(gone, id)
+			} else {
+				not = append(not, id)
+			}
 		}
+		return len(gone) > 0
+	}); err != nil {
+		return err
 	}
 	if len(not) > 0 {
 		fmt.Fprintf(stdout, "%s: not trusted\n", shellWords(not))
 	}
 	if len(gone) == 0 {
 		return nil
-	}
-	if err := hook.WriteKnowBindings(st.Root(), b); err != nil {
-		return err
 	}
 	_, err = fmt.Fprintf(stdout, "untrusted %s: from the next prompt on %s not sent to the agent; a brief already written for the last prompt may still be read until then\n",
 		shellWords(gone), plural(len(gone), "it is", "they are"))
@@ -462,29 +481,34 @@ func knowImportTail(root string, before []hook.KnowItem, stdout io.Writer) error
 		was[it.ID] = it
 	}
 	var held []string
-	rebound, now := false, time.Now().UnixMilli()
-	for _, it := range hook.KnowState(s, graph.RevCommit(h.Rev.Commit), rows) {
-		if !it.InIndex {
-			continue
+	items, now := hook.KnowState(s, graph.RevCommit(h.Rev.Commit), rows), time.Now().UnixMilli()
+	// tail reads each row against b, binds again what this import moved and
+	// says so, and is whether it bound any.
+	tail := func(b *hook.KnowBindings) (rebound bool) {
+		for _, it := range items {
+			if !it.InIndex {
+				continue
+			}
+			c := b.Check(repo, it)
+			if c.Trusted {
+				continue
+			}
+			if c.SameWords && st != nil && !agent && placesMoved(was[it.ID], it) {
+				x, _ := b.Of(repo, string(it.ID))
+				added, dropped := placeDiff(h.Repo, x.Places, x.Lists, it.Places, it.L)
+				b.Bind(it.Binding(repo, now))
+				rebound = true
+				fmt.Fprintf(stdout, "still trusted %q: its words are the ones you trusted; files added %s; files dropped %s\n", string(it.ID), quotedList(added), quotedList(dropped))
+				continue
+			}
+			held = append(held, string(it.ID))
 		}
-		c := b.Check(repo, it)
-		if c.Trusted {
-			continue
-		}
-		if c.SameWords && st != nil && !agent && placesMoved(was[it.ID], it) {
-			x, _ := b.Of(repo, string(it.ID))
-			added, dropped := placeDiff(h.Repo, x.Places, x.Lists, it.Places, it.L)
-			b.Bind(it.Binding(repo, now))
-			rebound = true
-			fmt.Fprintf(stdout, "still trusted %q: its words are the ones you trusted; files added %s; files dropped %s\n", string(it.ID), quotedList(added), quotedList(dropped))
-			continue
-		}
-		held = append(held, string(it.ID))
+		return rebound
 	}
-	if rebound {
-		if err := hook.WriteKnowBindings(st.Root(), b); err != nil {
-			return err
-		}
+	if st == nil || agent {
+		tail(b)
+	} else if err := changeKnowTrust(st.Root(), tail); err != nil {
+		return err
 	}
 	if len(held) == 0 {
 		_, err = fmt.Fprintln(stdout, "no row of this repository is held")

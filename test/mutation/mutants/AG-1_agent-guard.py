@@ -51,7 +51,7 @@ m("AG-1 pause works in an agent session", MN,
   "\tif s := \"\"; s != \"\" {\n", "TestAGDP1_")
 m("AG-1 pause writes its own refusal text", MN,
   "\t\treturn selfguard.Refusal(s, \"pause stops the recording of your sessions until you resume it\", \"pause\", \"written\")\n",
-  "\t\treturn fmt.Errorf(\"pause stops the recording of your sessions until you resume it, so only you can run it, in %s: `rashomon pause`. Nothing was written. (%s is set here: Claude Code sets it for every command it runs, a `!` line included.)\", selfguard.Place, s)\n",
+  "\t\treturn fmt.Errorf(\"pause stops the recording of your sessions until you resume it, so only you can run it, in %s: `rashomon pause`. Nothing was written. (%s is set here: Claude Code sets it for every command it runs, a `!` line included.)\", \"a terminal outside Claude Code\", s)\n",
   "TestAGRF1_")
 
 AU = "cmd/rashomon/audit.go"
@@ -69,11 +69,11 @@ m("AG-1 purge changes settings.json before it refuses", PU,
 
 SG = "internal/selfguard/selfguard.go"
 m("AG-1 a refusal sends the person to their own terminal", SG,
-  "const Place = \"a terminal outside Claude Code\"\n",
-  "const Place = \"your own terminal\"\n", "TestAGDP1_")
+  "const place = \"a terminal outside \"\n",
+  "const place = \"your own terminal, and not \"\n", "TestAGDP1_")
 m("AG-1 a refusal leads with the signal", SG,
-  "\treturn fmt.Errorf(\"%s, so only you can run it, in %s: `rashomon %s`. Nothing was %s. (%s is set here: Claude Code sets it for every command it runs, a `!` line included.)\",\n\t\twhy, Place, command, nothing, signal)\n",
-  "\treturn fmt.Errorf(\"%s is set, so this is an agent session; %s, so only you can run it, in %s: `rashomon %s`. Nothing was %s.\",\n\t\tsignal, why, Place, command, nothing)\n",
+  "\treturn fmt.Errorf(\"%s, so only you can run it, in %s: `rashomon %s`. Nothing was %s. (%s is set here: %s sets it for every command it runs%s.)\",\n\t\twhy, place+who, command, nothing, signal, who, bang)\n",
+  "\treturn fmt.Errorf(\"%s is set, so this is an agent session%s; %s, so only you can run it, in %s: `rashomon %s`. Nothing was %s.\",\n\t\tsignal, bang, why, place+who, command, nothing)\n",
   "TestAGDP1_")
 
 m("AG-1 the plugin's stop skill runs detach itself", "plugin/skills/stop/SKILL.md",

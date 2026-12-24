@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"testing"
+
+	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 )
 
 // TestMain gives the package a home directory of its own. watch, detach and purge
@@ -20,6 +22,14 @@ func TestMain(m *testing.M) {
 		if err := os.Setenv(name, value); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
+		}
+	}
+	// A suite run from an agent's session, or from Cursor's terminal, carries
+	// that agent's variables, and every guarded command would refuse. Claude
+	// Code's is each test's own to clear, as before.
+	for _, name := range selfguard.Signals() {
+		if name != selfguard.EnvClaudeCode {
+			_ = os.Unsetenv(name)
 		}
 	}
 	code := m.Run()

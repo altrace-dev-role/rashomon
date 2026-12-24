@@ -69,9 +69,12 @@ var overLimit = map[string]int{
 // screen and the answer to `COMMAND --help` now one call into firststep.go.
 // W-M4.3: main.go 874 to 865, usage's watch entry to watchUsage beside
 // hookUsage.
+// CRIT-6.2: main.go 865 to 817, cmdResume and earlierPauseStart to resume.go.
+// CRIT-2.3: store.go 547 to 530, the install key's read and making to
+// keyfile.go.
 var filesOverLimit = map[string]int{
-	"cmd/rashomon/main.go":    865,
-	"internal/store/store.go": 547,
+	"cmd/rashomon/main.go":    817,
+	"internal/store/store.go": 530,
 	"cmd/rashomon/watch.go":   526,
 }
 
