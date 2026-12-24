@@ -51,37 +51,86 @@ func (c Card) headline() (string, string) {
 	return strconv.Itoa(n), "of my coding agent's failures happened more than once"
 }
 
+// The labels of the four counts the headline's own count is the sum of, when
+// no score was measured.
+const (
+	tileFailures    = "repeated failures"
+	tileRegressions = "broke again after edits"
+	tileRetries     = "blind retries"
+	tileReverts     = "undid its own edit"
+)
+
+// headlineTile is the label of the tile the headline already is, "" when it
+// is none: with no score, the headline is the sum of four counts, and when
+// only one of them happened the sum is that count said twice. Which tile
+// that is goes by what the tile counts and not by its figure: a card with 5
+// compactions and 5 failures of two kinds says both, though the figures are
+// the same.
+func (c Card) headlineTile() string {
+	if c.Score >= 0 {
+		return ""
+	}
+	only := ""
+	for _, t := range []struct {
+		n     int
+		label string
+	}{{c.Failures, tileFailures}, {c.Regressions, tileRegressions}, {c.Retries, tileRetries}, {c.Reverts, tileReverts}} {
+		switch {
+		case t.n <= 0:
+		case only != "":
+			return "" // two kinds happened: the sum is neither
+		default:
+			only = t.label
+		}
+	}
+	return only
+}
+
 // tiles is up to four counts beside the headline: those that happened, in
 // order of weight. A zero says nothing on a card, so it is left off, and so is
-// the count the headline already is.
+// the count the headline already is (headlineTile).
 func (c Card) tiles() [][2]string {
-	big, _ := c.headline()
+	said := c.headlineTile()
 	var out [][2]string
 	for _, t := range []struct {
 		n     int
 		label string
 	}{
 		{c.Compactions, "compactions"},
-		{c.Failures, "repeated failures"},
+		{c.Failures, tileFailures},
 		{c.Stops, "stopped by a rule or me"},
-		{c.Regressions, "broke again after edits"},
-		{c.Retries, "blind retries"},
-		{c.Reverts, "undid its own edit"},
+		{c.Regressions, tileRegressions},
+		{c.Retries, tileRetries},
+		{c.Reverts, tileReverts},
 	} {
-		if v := strconv.Itoa(t.n); t.n > 0 && v != big && len(out) < 4 {
-			out = append(out, [2]string{v, t.label})
+		if t.n > 0 && t.label != said && len(out) < 4 {
+			out = append(out, [2]string{strconv.Itoa(t.n), t.label})
 		}
 	}
 	return out
 }
 
+// What a card of no session says. No session was read, so no count on it is
+// a count of anything: a zero there would read as an agent that made no
+// mistake.
+const (
+	notMeasured    = "Not measured"
+	notMeasuredWhy = "no coding agent's session was read"
+)
+
 // SVG is the card as a 1200 by 630 image, the size link previews use.
 func (c Card) SVG() string {
-	big, rest := c.headline()
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" ` +
 		`font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">` +
 		`<rect width="1200" height="630" fill="#121417"/>`)
+	if c.Sessions <= 0 {
+		b.WriteString(`<text x="68" y="290" font-size="120" font-weight="700" letter-spacing="-3" fill="#f2f1ec">` + notMeasured + `</text>` +
+			`<text x="72" y="358" font-size="40" fill="#f2f1ec">` + notMeasuredWhy + `</text>` +
+			`<text x="1128" y="600" text-anchor="end" font-size="20" fill="#8d939c">rashomon xray</text></svg>`)
+		return b.String()
+	}
+	big, rest := c.headline()
 	c.strip(&b)
 	// With no strip to sit under, the text moves up into its room, and the
 	// counts part of the way, so no one gap holds all the space.
@@ -124,6 +173,9 @@ func (c Card) strip(b *strings.Builder) {
 
 // Markdown is the card as text to paste into a post.
 func (c Card) Markdown() string {
+	if c.Sessions <= 0 {
+		return "**" + notMeasured + ".** No coding agent's session was read.\n\nMade with `rashomon xray`. Counts only: no code, paths or prompts.\n"
+	}
 	big, rest := c.headline()
 	var b strings.Builder
 	sessionWord := "sessions"

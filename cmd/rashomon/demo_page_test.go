@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +26,118 @@ func demoPageData(t *testing.T, page []byte, v any) {
 	}
 	if err := json.Unmarshal([]byte(block), v); err != nil {
 		t.Fatalf("the page's data block does not decode: %v", err)
+	}
+}
+
+// demoPageScratch is the scratch tree as the replay leaves it for the pages:
+// the project directory, and the replayed session's transcript. The working
+// directory is the test's own from here on, and is put back when it ends,
+// since writing the pages moves it.
+func demoPageScratch(t *testing.T) (root string) {
+	t.Helper()
+	root = t.TempDir()
+	for _, d := range []string{"proj", "transcripts"} {
+		if err := os.Mkdir(filepath.Join(root, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "transcripts", demoSessionID+".jsonl"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedDemoProject(filepath.Join(root, "proj"), demoExample()); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	return root
+}
+
+// TestPL14_ASignalStopsThePagesAndNoneIsWritten: the pages are made while the
+// demo holds its signals, so one that came is asked for before each step, as
+// the replay asks at each beat. It stops the pages with the failure the
+// replay's signals make, and nothing is written into the directory the person
+// named: not a page, and not the directory.
+func TestPL14_ASignalStopsThePagesAndNoneIsWritten(t *testing.T) {
+	came := func() *demoSignals {
+		s := &demoSignals{ch: make(chan os.Signal, 1)}
+		s.ch <- os.Interrupt
+		return s
+	}
+	for name, pages := range map[string]func(root, pageDir string) (string, error){
+		"before the project is seeded": func(root, pageDir string) (string, error) { return demoPages(root, pageDir, came()) },
+		"before the pages are written": func(root, pageDir string) (string, error) { return writeDemoPages(root, pageDir, came()) },
+	} {
+		root, pageDir := demoPageScratch(t), filepath.Join(t.TempDir(), "pages")
+		msg, err := pages(root, pageDir)
+		var stopped demoInterrupt
+		if !errors.As(err, &stopped) || stopped.sig != os.Interrupt || msg != "" {
+			t.Errorf("%s: %q, %v; want nothing to print and the signal's own failure", name, msg, err)
+		}
+		if _, err := os.Lstat(pageDir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: the directory named for the pages is there (%v), want nothing written", name, err)
+		}
+	}
+}
+
+// TestPL14_APageThatFailsLeavesNoHalfBundle: when one of the two pages cannot
+// be written the verb fails, and takes away what it put in the directory, so
+// one page is never left as if it were the bundle. What stood there before is
+// not the run's to remove, and stays.
+func TestPL14_APageThatFailsLeavesNoHalfBundle(t *testing.T) {
+	quiet := &demoSignals{ch: make(chan os.Signal, 1)}
+
+	// A directory that cannot be made fails the verb, and the file in its
+	// way stays as it was.
+	root, parent := demoPageScratch(t), t.TempDir()
+	inTheWay := filepath.Join(parent, "blocked")
+	if err := os.WriteFile(inTheWay, []byte("theirs\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := writeDemoPages(root, filepath.Join(inTheWay, "pages"), quiet); err == nil {
+		t.Fatalf("pages written under a file: %q", msg)
+	}
+	if b, err := os.ReadFile(inTheWay); err != nil || string(b) != "theirs\n" {
+		t.Errorf("the file in the way holds %q (%v), want it as it was", b, err)
+	}
+
+	// The directory stood there, with something where the graph page goes
+	// that cannot be written over.
+	root, pageDir := demoPageScratch(t), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(pageDir, "rashomon-graph.html", "kept"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := writeDemoPages(root, pageDir, quiet)
+	if err == nil || msg != "" {
+		t.Fatalf("a graph page written over a directory: %q, %v", msg, err)
+	}
+	left, err := os.ReadDir(pageDir)
+	if err != nil {
+		t.Fatalf("the directory that stood there before the run is gone: %v", err)
+	}
+	if len(left) != 1 || left[0].Name() != "rashomon-graph.html" {
+		var names []string
+		for _, e := range left {
+			names = append(names, e.Name())
+		}
+		t.Errorf("the failed run left %v, want only what stood there before it", names)
+	}
+	if _, err := os.Stat(filepath.Join(pageDir, "rashomon-graph.html", "kept")); err != nil {
+		t.Errorf("the failed run removed what stood where the graph page goes: %v", err)
+	}
+
+	// The same scratch tree, with nothing in the way: both pages, written
+	// from inside the tree and found where the person named.
+	root, pageDir = demoPageScratch(t), filepath.Join(t.TempDir(), "pages")
+	msg, err = writeDemoPages(root, pageDir, quiet)
+	if err != nil {
+		t.Fatalf("the pages of a scratch tree with nothing in the way: %v", err)
+	}
+	for _, name := range []string{"rashomon-xray.html", "rashomon-graph.html"} {
+		if fi, err := os.Lstat(filepath.Join(pageDir, name)); err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v, want a regular file of mode 0600", name, err)
+		}
+		if !strings.Contains(msg, filepath.Join(pageDir, name)) {
+			t.Errorf("what the verb prints does not name %s:\n%s", name, msg)
+		}
 	}
 }
 

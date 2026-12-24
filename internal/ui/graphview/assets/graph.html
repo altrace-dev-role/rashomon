@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Session graph view</title>
 <style>
 :root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;
@@ -60,12 +60,15 @@ aside h2 .all{float:right;font:inherit;font-size:12px;background:none;color:var(
 svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .node{cursor:pointer;outline:none}
 .node:focus-visible circle,.node:focus-visible rect{stroke:var(--ink);stroke-width:3}
-.node text{font-size:15px;fill:var(--mute)}
+/* sizes are in the drawing's own units, 1200 across: on a field 850px wide
+   17 of them are drawn at 12px. Larger, and the labels of a full inner ring
+   run into one another */
+.node text{font-size:17px;fill:var(--mute)}
 .node.lit text,.node.hot text{fill:var(--ink)}
 .dim{opacity:.14}
 @media (prefers-reduced-motion:no-preference){.node{transition:opacity .15s ease-out}}
 .ring{fill:none;stroke:var(--line)}
-.ringname{font-size:14px;fill:#5d636c}
+.ringname{font-size:16px;fill:#737a84}
 .risk{fill:none;stroke:var(--session);stroke-width:1.5;stroke-dasharray:3 3}
 .pulse{fill:none;stroke:var(--session);stroke-width:2;opacity:0;pointer-events:none}
 .pulse.go{animation:pulse .7s ease-out}
@@ -100,11 +103,11 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 <aside id="side"></aside>
 <div id="keys" hidden role="dialog" aria-label="Keyboard shortcuts">
   <div><kbd>/</kbd>find unit or decision</div>
-  <div><kbd>Space</kbd>play or pause replay</div>
-  <div><kbd>← →</kbd>step frame</div>
-  <div><kbd>1 2 4</kbd>replay speed</div>
+  <div data-replay><kbd>Space</kbd>play or pause replay</div>
+  <div data-replay><kbd>← →</kbd>step frame</div>
+  <div data-replay><kbd>1 2 4</kbd>replay speed</div>
   <div><kbd>?</kbd>toggle this sheet</div>
-  <div><kbd>Esc</kbd>clear selection / close</div>
+  <div><kbd>Esc</kbd>close this sheet, or clear selection</div>
 </div>
 <div id="bar">
   <div id="flow-wrap"><svg id="flow" data-gad="A" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Order of work: which act follows which"></svg></div>
@@ -132,10 +135,18 @@ function h(tag, cls, text, parent) {
   return n;
 }
 const units = V.units || [], notes = V.notes || [], frames = V.frames || [];
+// With no session to replay, the units drawn are the most depended-on ones
+// and no step, edit or test run is known: the page says so and draws none.
+const REPLAY = frames.length > 0;
+// Sessions that edited nothing are still counted in the order of work.
+const WORKED = ((V.flow || {}).nodes || []).length > 0;
 // The steps of the order of work that are never a step of the replay, each
 // with what the agent does at one.
 const ASIDES = new Map(Object.entries(V.unreplayed || {}));
+// A unit is known by its path, whole. What is drawn of one is its label, the
+// path made fit to show, which may be cut short.
 const byPath = new Map(units.map(u => [u.path, u]));
+const nameOf = u => u.label || u.path;
 const RADIUS = { edited: 150, dependency: 245, read: 245, dependent: 340 };
 const NOTE_R = 450;
 const short = p => p === "." ? "(root)" : p.split("/").slice(-2).join("/").replace(/^internal\//, "");
@@ -156,7 +167,9 @@ const field = $("field");
 const layer = (name, gad) => s("g", { "data-layer": name, "data-gad": gad }, field);
 const g = { rings: s("g", {}, field), calls: layer("platform", "G"), ties: layer("knowledge", "G"),
   spokes: layer("session", "A"), units: layer("platform", "G"), notes: layer("knowledge", "G"), core: layer("session", "A") };
-for (const [r, name] of [[150, "edited"], [245, "read or called"], [340, "depends on an edit"], [NOTE_R, "decisions and lessons"]]) {
+const RINGS = REPLAY ? [[150, "edited"], [245, "read or called"], [340, "depends on an edit"], [NOTE_R, "decisions and lessons"]]
+  : [[340, "most depended-on units"], [NOTE_R, "decisions and lessons"]];
+for (const [r, name] of RINGS) {
   s("circle", { class: "ring", r }, g.rings);
   s("text", { class: "ringname", x: 0, y: -r - 5, "text-anchor": "middle" }, g.rings, name);
 }
@@ -174,15 +187,15 @@ for (const u of units) for (const c of u.calls || []) {
 }
 for (const u of units) {
   spokeEls.set(u.path, s("line", { x1: 0, y1: 0, x2: u.x, y2: u.y, stroke: "#e76624", "stroke-opacity": 0 }, g.spokes));
-  const n = s("g", { class: "node", tabindex: 0, transform: `translate(${u.x},${u.y})`, "aria-label": u.path }, g.units);
+  const n = s("g", { class: "node", tabindex: 0, transform: `translate(${u.x},${u.y})`, "aria-label": nameOf(u) }, g.units);
   const risk = s("circle", { class: "risk", r: 13, visibility: "hidden" }, n);
   const pulse = s("circle", { class: "pulse", r: 8 }, n);
   const size = 4 + Math.min(8, Math.sqrt(u.callers) * 2);
   const dot = s("circle", { r: size, fill: "#121417", stroke: "#338ced", "stroke-width": 2 }, n);
   let deg = angle.get(u.path) * 180 / Math.PI;
   const left = Math.cos(angle.get(u.path)) < 0;
-  s("text", { transform: `rotate(${left ? deg + 180 : deg})`, x: left ? -(size + 7) : size + 7, y: 4, "text-anchor": left ? "end" : "start" }, n, short(u.path));
-  s("title", {}, n, u.path);
+  s("text", { transform: `rotate(${left ? deg + 180 : deg})`, x: left ? -(size + 7) : size + 7, y: 4, "text-anchor": left ? "end" : "start" }, n, short(nameOf(u)));
+  s("title", {}, n, nameOf(u));
   unitEls.set(u.path, { n, dot, risk, pulse });
 }
 
@@ -212,29 +225,38 @@ for (const p of placed) {
   noteEls.set(p.n.id, e);
 }
 
-s("circle", { r: 86, fill: "#1a1d22", stroke: "#e76624", "stroke-width": 2 }, g.core);
-const coreBig = s("text", { "text-anchor": "middle", y: -4, "font-size": 44, "font-weight": 700 }, g.core, "0");
-s("text", { "text-anchor": "middle", y: 26, "font-size": 18 }, g.core, "edits since a");
-s("text", { "text-anchor": "middle", y: 48, "font-size": 18 }, g.core, "test passed");
+s("circle", { r: 86, fill: "#1a1d22", stroke: REPLAY ? "#e76624" : "#2a2f36", "stroke-width": 2 }, g.core);
+// The count at the centre is the replay's. With no session it is not a zero:
+// nothing was counted, and the centre says that instead.
+const coreBig = REPLAY ? s("text", { "text-anchor": "middle", y: -4, "font-size": 44, "font-weight": 700 }, g.core, "0") : null;
+s("text", { "text-anchor": "middle", y: REPLAY ? 26 : -4, "font-size": 18 }, g.core, REPLAY ? "edits since a" : "no session");
+s("text", { "text-anchor": "middle", y: REPLAY ? 48 : 18, "font-size": 18 }, g.core, REPLAY ? "test passed" : WORKED ? "to replay" : "found");
 
 /* side panel */
 const side = $("side");
-h("h2", "", "You asked for", side);
-h("div", "intent", V.intent || "No typed request in this session.", side).setAttribute("data-gad", "A");
-h("h2", "", "Now", side);
-const stats = h("div", "", undefined, side);
 const statEls = {};
-for (const [k, label, gad] of [["edited", "Units edited", "A"], ["risk", "Units that depend on those edits", "G"],
-  ["open", "Edits since the last passing test run", "A"]]) {
-  const row = h("div", "stat", undefined, stats);
-  row.setAttribute("data-gad", gad);
-  h("span", "", label, row);
-  statEls[k] = h("b", "", "0", row);
+if (REPLAY) {
+  h("h2", "", "You asked for", side);
+  h("div", "intent", V.intent || "No typed request in this session.", side).setAttribute("data-gad", "A");
+  h("h2", "", "Now", side);
+  const stats = h("div", "", undefined, side);
+  for (const [k, label, gad] of [["edited", "Units edited", "A"], ["risk", "Units that depend on those edits", "G"],
+    ["open", "Edits since the last passing test run", "A"]]) {
+    const row = h("div", "stat", undefined, stats);
+    row.setAttribute("data-gad", gad);
+    h("span", "", label, row);
+    statEls[k] = h("b", "", "0", row);
+  }
+  h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered. A test run through a wrapper script or a pipe is not seen, so the count can be high.", side);
+} else {
+  h("h2", "", WORKED ? "No session to replay" : "No session found", side);
+  h("div", "intent", WORKED ? "The sessions read edited nothing in this project, so there is none to replay. The order of work below is theirs."
+    : "No session of a coding agent was found for this project.", side);
+  h("div", "caveat", "The drawing shows the code alone: the units most others depend on, by direct calls and imports. Calls through an interface are not counted.", side);
 }
-h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered. A test run through a wrapper script or a pipe is not seen, so the count can be high.", side);
 h("h2", "", "Selected", side);
 const picked = h("div", "", "Point at a unit or a decision.", side);
-const APPLIES = `Applies here (${notes.length} of ${V.allNotes} recorded)`, HINT = "Point at a unit or a decision. Click one, or a step below, to keep it.";
+const APPLIES = `Applies here (${notes.length} of ${V.allNotes} recorded)`, HINT = "Point at a unit or a decision. Click one" + (WORKED ? ", or a step below," : "") + " to keep it.";
 const appliesHead = h("h2", "", undefined, side);
 const appliesText = h("span", "", APPLIES, appliesHead);
 const showAll = h("button", "all", "Clear", appliesHead);
@@ -281,7 +303,7 @@ function select(what) {
     noteRows.get(n.id).hidden = !on;
     if (on) k++;
   }
-  appliesText.textContent = unit ? `Applies to ${short(unit.path)} (${k} of ${notes.length} shown)` : APPLIES;
+  appliesText.textContent = unit ? `Applies to ${short(nameOf(unit))} (${k} of ${notes.length} shown)` : APPLIES;
   noneHere.hidden = !unit || k > 0;
   showAll.hidden = !what;
   marks(step);
@@ -325,7 +347,7 @@ function focusUnit(u) {
   for (const t of tieEls) t.el.setAttribute("stroke-opacity", t.unit === u.path ? .7 : .02);
   for (const id of kn) noteRows.get(id).classList.add("on");
   picked.textContent = "";
-  h("div", "path", u.path, picked);
+  h("div", "path", nameOf(u), picked);
   h("div", "", (u.reach < 0 ? "Dependents unknown: the index holds no calls." : `${u.callers} units call it directly, ${u.reach} depend on it in all.`), picked);
   h("div", "", `${kn.size} decisions or lessons apply.`, picked);
 }
@@ -384,6 +406,7 @@ function show(i, live) {
     e.n.classList.toggle("hot", isEdit || risk.has(p));
     spokeEls.get(p).setAttribute("stroke-opacity", openUnits.has(p) ? .75 : isEdit ? .22 : 0);
   }
+  if (!REPLAY) return; // no count to say, and no step to name
   coreBig.textContent = open;
   statEls.edited.textContent = edited.size;
   statEls.risk.textContent = risk.size;
@@ -419,11 +442,12 @@ document.addEventListener("keydown", e => {
   const on = e.target instanceof Element ? e.target : document.body;
   if (e.key === "Escape" && on === $("seek")) { $("seek").blur(); select(null); return; }
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || on.closest("input:not([type=range]):not([type=checkbox]), select, textarea, [contenteditable]")) return;
-  if (e.key === " " && !on.closest("button, [role=button]")) {
+  // A checkbox takes the space as a button does: it is how one is ticked.
+  if (e.key === " " && REPLAY && !on.closest("button, [role=button], input[type=checkbox]")) {
     e.preventDefault();
     $("play").click();
   }
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+  if (REPLAY && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
     e.preventDefault();
     stop();
     scrub.value = +scrub.value + (e.key === "ArrowLeft" ? -1 : 1); // the range keeps it in bounds
@@ -437,12 +461,23 @@ document.addEventListener("keydown", e => {
   if (e.key === "?") {
     $("keys").hidden = !$("keys").hidden;
   }
-  if (e.key === "1" || e.key === "2" || e.key === "4") {
+  if (REPLAY && (e.key === "1" || e.key === "2" || e.key === "4")) {
     $("speed").value = e.key;
     if (timer) { clearInterval(timer); play(); }
   }
-  if (e.key === "Escape") { $("keys").hidden = true; select(null); }
+  // Escape closes the sheet when it is open, and that is all it does then:
+  // what was picked stays picked until the next Escape.
+  if (e.key === "Escape") {
+    if (!$("keys").hidden) $("keys").hidden = true;
+    else select(null);
+  }
 });
+// With no replay there is nothing to play or step, and with no order of work
+// either the bar holds nothing at all.
+if (!REPLAY) {
+  for (const n of [document.querySelector(".replay"), $("now"), WORKED ? null : $("bar")]) if (n) n.style.display = "none";
+  for (const n of document.querySelectorAll("#keys [data-replay]")) n.hidden = true;
+}
 
 /* zoom, pan and find: the drawing stays as it was laid out, and only the part
    of it in view changes, so at the start it is all in view */
@@ -519,16 +554,35 @@ document.addEventListener("keydown", e => {
   // The part in view, as a file of its own. The page's style sheet does not go
   // with it, so each shape takes along the look it has here.
   const LOOK = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity", "visibility", "font-family", "font-size", "font-weight"];
+  // The file holds what the picture shows and no more: a node outside the
+  // part in view, or on a layer switched off, is not in it, and neither is
+  // the whole path or title a node here carries for a pointer and a screen
+  // reader, which the picture shows only the end of.
   $("export").onclick = () => {
-    const copy = field.cloneNode(true), from = field.querySelectorAll("*");
+    const [x, y, width, height] = aim;
+    const copy = field.cloneNode(true), from = field.querySelectorAll("*"), drop = [];
     copy.querySelectorAll("*").forEach((n, i) => {
       const css = getComputedStyle(from[i]);
       for (const p of LOOK) n.setAttribute(p, css.getPropertyValue(p));
+      if (!n.classList.contains("node")) return;
+      // where the node is drawn, in the drawing's own units
+      const box = from[i].getBBox(), m = from[i].transform.baseVal.consolidate(), dx = m ? m.matrix.e : 0, dy = m ? m.matrix.f : 0;
+      if (box.x + dx > x + width || box.x + dx + box.width < x || box.y + dy > y + height || box.y + dy + box.height < y) drop.push(n);
     });
-    for (const n of copy.querySelectorAll(".pulse")) n.remove();
-    const [x, y, width, height] = aim;
+    for (const n of drop) n.remove();
+    for (const n of copy.querySelectorAll(".pulse, title")) n.remove();
+    // hidden, and nothing inside it shown
+    for (const n of copy.querySelectorAll('[visibility="hidden"]')) if (!n.querySelector(':not([visibility="hidden"])')) n.remove();
+    for (const n of copy.querySelectorAll("*")) for (const a of ["aria-label", "tabindex", "role"]) n.removeAttribute(a);
     for (const [k, v] of Object.entries({ viewBox: aim.join(" "), width: HOME[2], height: HOME[3] })) copy.setAttribute(k, v);
     copy.prepend(s("rect", { x, y, width, height, fill: getComputedStyle(document.body).backgroundColor }));
+    // A picture of made-up sessions says so, as the page does, at a size that
+    // reads the same however near the view is.
+    if (V.sample) {
+      const k = width / HOME[2];
+      s("text", { x: x + 20 * k, y: y + 34 * k, "font-size": 20 * k, "font-weight": 700, fill: "#f2f1ec",
+        "font-family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" }, copy, "Sample data");
+    }
     const a = h("a");
     a.href = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
     a.download = "rashomon-graph.svg";
@@ -539,7 +593,7 @@ document.addEventListener("keydown", e => {
   // Find goes to a name typed whole or picked from the list, and with Enter to
   // the first that begins with, or else holds, what is typed.
   const places = [
-    ...units.map(u => ({ name: u.path, also: "", x: u.x, y: u.y, node: unitEls.get(u.path).n, what: { unit: u } })),
+    ...units.map(u => ({ name: nameOf(u), also: "", x: u.x, y: u.y, node: unitEls.get(u.path).n, what: { unit: u } })),
     ...placed.map(p => { const [x, y] = at(p.a, NOTE_R); return { name: p.n.id, also: p.n.title, x, y, node: noteEls.get(p.n.id), what: { note: p.n } }; })];
   for (const p of places) {
     const o = h("option", "", undefined, $("names"));

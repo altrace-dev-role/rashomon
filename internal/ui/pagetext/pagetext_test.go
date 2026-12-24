@@ -55,6 +55,100 @@ func TestFillWritesNoHomeDirectoryName(t *testing.T) {
 	}
 }
 
+// A home directory is not only /Users/name and /home/name. Windows writes one
+// with backslashes and a drive, its subsystem for Linux and the shells ported
+// to it put the drive in the path, an image-based Linux keeps homes under
+// /var, and a name may hold a space. What follows a path is left as it was.
+func TestFillWritesNoHomeDirectoryNameInTheOtherFormsOfOne(t *testing.T) {
+	for said, want := range map[string]string{
+		`cd C:\Users\ada\src\app`:                   `cd ~\src\app`,
+		`type C:\Users\ada`:                         `type ~`,
+		"cd C:/Users/ada/src":                       "cd ~/src",
+		"first\nC:\\Users\\ada\\notes":              "first\n~\\notes",
+		`C:\Users\John Smith\src\app`:               `~\src\app`,
+		"ls /mnt/c/Users/ada/src":                   "ls ~/src",
+		"ls /c/Users/ada/src":                       "ls ~/src",
+		"cat /var/home/ada/notes":                   "cat ~/notes",
+		"open /Users/John Smith/x":                  "open ~/x",
+		"open /home/Mary Jane Watson/a/b":           "open ~/a/b",
+		"cd /Users/ada && make -C sub/dir":          "cd ~ && make -C sub/dir",
+		"cp /Users/ada/a.txt b/c":                   "cp ~/a.txt b/c",
+		"file:///Users/ada/x:/home/ada/y":           "file://~/x:~/y",
+		"see https://example.com/c/home/page":       "see https://example.com/c/home/page",
+		"fetch https://example.com/var/home/page":   "fetch https://example.com/var/home/page",
+		"src/a/home/page and ./x/Users/list":        "src/a/home/page and ./x/Users/list",
+		"the drive D: and the ratio 3:/Users":       "the drive D: and the ratio 3:/Users",
+		`a JSON line {"cwd":"C:\\Users\\ada\\src"}`: `a JSON line {"cwd":"~\\src"}`,
+	} {
+		b, err := Fill(DataMark, said)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatalf("%q: the page's data no longer parses: %v", said, err)
+		}
+		if got != want {
+			t.Errorf("Fill(%q) = %q, want %q", said, got, want)
+		}
+	}
+}
+
+// The home directory of the person the page is made for is known exactly, so
+// it is written as "~" wherever it is and whatever its name holds: no pattern
+// knows a home under /data, and one that ends at a space cannot be told from
+// a path followed by a word.
+func TestFillWritesNoHomeDirectoryOfThePersonItIsMadeFor(t *testing.T) {
+	for home, cases := range map[string]map[string]string{
+		"/data/people/ada": {
+			"cd /data/people/ada/src && make":   "cd ~/src && make",
+			"--dir=/data/people/ada":            "--dir=~",
+			"cc -I/data/people/ada/inc":         "cc -I~/inc",
+			"in /data/people/ada.":              "in ~.",
+			"another's: /data/people/adam/src":  "another's: /data/people/adam/src",
+			"and /data/people/ada-lovelace/src": "and /data/people/ada-lovelace/src",
+		},
+		"/Users/John Smith": {
+			"ls /Users/John Smith":              "ls ~",
+			"ls '/Users/John Smith' /tmp/x":     "ls '~' /tmp/x",
+			"open /Users/John Smith/x y/z":      "open ~/x y/z",
+			"the other John: /Users/John/notes": "the other John: ~/notes",
+		},
+		`/srv/a"b<c`: {
+			`cd /srv/a"b<c/src`: "cd ~/src",
+		},
+	} {
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		for said, want := range cases {
+			b, err := Fill(DataMark, said)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatalf("home %q, %q: the page's data no longer parses: %v", home, said, err)
+			}
+			if got != want {
+				t.Errorf("home %q: Fill(%q) = %q, want %q", home, said, got, want)
+			}
+		}
+	}
+	// A home that is the root, or is not known, redacts nothing: "/" written
+	// as "~" would take every path on the page with it.
+	for _, home := range []string{"/", ""} {
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		b, err := Fill(DataMark, "ls /etc/hosts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != `"ls /etc/hosts"` {
+			t.Errorf("home %q: Fill wrote %s, want the path as it was", home, b)
+		}
+	}
+}
+
 // A summary cut mid-word reads as a different word. A single long token has no
 // space to go back to, and is cut where the bound falls.
 func TestCleanCutsBetweenWords(t *testing.T) {

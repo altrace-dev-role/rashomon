@@ -19,10 +19,10 @@ func TestTheCardWithoutAStripLeavesNoEmptyTop(t *testing.T) {
 		return y
 	}
 	const capHeight = 137 // of the 190px figure
-	if top := at(Card{Score: -1, Failures: 29, Retries: 2}) - capHeight; top > 100 {
+	if top := at(Card{Sessions: 2, Score: -1, Failures: 29, Retries: 2}) - capHeight; top > 100 {
 		t.Errorf("headline starts %dpx down a card with no strip", top)
 	}
-	if y := at(Card{Score: 40, Checks: 10, Dropped: 4}); y != 300 {
+	if y := at(Card{Sessions: 2, Score: 40, Checks: 10, Dropped: 4}); y != 300 {
 		t.Errorf("headline under a strip at %d, want 300", y)
 	}
 }

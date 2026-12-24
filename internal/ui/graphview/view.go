@@ -5,6 +5,7 @@
 package graphview
 
 import (
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -44,8 +45,11 @@ type Input struct {
 
 // Unit is one unit of code on the page.
 type Unit struct {
-	GAD  gad.Kind `json:"gad"`
-	Path string   `json:"path"`
+	GAD gad.Kind `json:"gad"`
+	// Path is the unit's key (unitKey): the whole path, which the frames,
+	// the notes and Calls name it by. Label is what the page shows of it.
+	Path  string `json:"path"`
+	Label string `json:"label"`
 	// Role is "edited", "read", "dependent" or "dependency".
 	Role    string   `json:"role"`
 	Callers int      `json:"callers"`
@@ -228,12 +232,29 @@ func frameOf(c *trace.CallStep, root string, d Deps) Frame {
 		}
 		// A word of a command that names no unit the index knows is no
 		// place on the map.
-		if (f.Act == "edit" || d.Units[u]) && !slices.Contains(f.Units, pagetext.Clean(u, 80)) {
-			f.Units = append(f.Units, pagetext.Clean(u, 80))
+		if k := unitKey(u, d); (f.Act == "edit" || d.Units[u]) && !slices.Contains(f.Units, k) {
+			f.Units = append(f.Units, k)
 		}
 	}
 	return f
 }
+
+// unitKey is the name a unit goes by in the page's data: what a frame, a
+// note and another unit's calls name it by, and what the index is asked by.
+// It is the unit's path, whole. A path cut to fit a label is no key: two long
+// paths cut alike would be one unit on the page, and neither would be found
+// in the index, so an edited unit would show nothing depending on it. A path
+// the index does not hold came from a transcript, and is cleaned as every
+// word from one is, without being cut.
+func unitKey(u string, d Deps) string {
+	if d.Units[u] {
+		return u
+	}
+	return pagetext.Clean(u, math.MaxInt)
+}
+
+// unitLabel is the path as the page shows it: cleaned, and cut to fit.
+func unitLabel(u string) string { return pagetext.Clean(u, 80) }
 
 // selectUnits gives each unit worth showing its role: what the session edited
 // and read, then what depends on the edits, then what the edits call.
@@ -297,7 +318,7 @@ func sorted(m map[string]bool) []string {
 func units(roles map[string]string, d Deps) []Unit {
 	var out []Unit
 	for u, role := range roles {
-		n := Unit{GAD: gad.KindG, Path: u, Role: role, Callers: len(d.Callers[u]), Reach: -1}
+		n := Unit{GAD: gad.KindG, Path: u, Label: unitLabel(u), Role: role, Callers: len(d.Callers[u]), Reach: -1}
 		if len(d.Callers) > 0 {
 			n.Reach = len(d.Reach(u))
 		}

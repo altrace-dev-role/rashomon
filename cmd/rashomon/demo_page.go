@@ -74,12 +74,41 @@ func seedDemoProject(proj string, ex demoWords) error {
 	return nil
 }
 
+// demoPages is --page's work after the replay: the example project is seeded
+// in the scratch tree and the two pages are written into pageDir. It runs
+// while the environment is still sealed to the scratch tree (replayIn), and
+// asks for a signal before each step, as the replay does at each beat: one
+// that came stops it there, and writeDemoPages leaves no page behind.
+func demoPages(root, pageDir string, sigs *demoSignals) (string, error) {
+	if s := sigs.arrived(); s != nil {
+		return "", demoInterrupt{s}
+	}
+	if err := seedDemoProject(filepath.Join(root, "proj"), demoExample()); err != nil {
+		return "", err
+	}
+	return writeDemoPages(root, pageDir, sigs)
+}
+
 // writeDemoPages writes rashomon-xray.html and rashomon-graph.html into
 // pageDir (PF-PL14), from the replayed example session and the two written
-// ones beside it. Nothing of the caller's is read; the output files are
-// created exclusively inside pageDir.
-func writeDemoPages(root, pageDir string) (string, error) {
+// ones beside it. Nothing of the caller's is read, and the two pages are all
+// that is written outside the scratch tree: demoArgs has seen that neither
+// stood in pageDir. A failure, a signal among them, takes away what this run
+// put there, a page and the directory if it made it, so half a bundle is
+// never left as if it were one.
+func writeDemoPages(root, pageDir string, sigs *demoSignals) (msg string, err error) {
+	stopped := func() error {
+		if s := sigs.arrived(); s != nil {
+			return demoInterrupt{s}
+		}
+		return nil
+	}
 	ex := demoExample()
+	// The replay ran in the project directory, which is about to be renamed,
+	// and a directory a process stands in cannot be renamed on Windows.
+	if err := os.Chdir(root); err != nil {
+		return "", fmt.Errorf("demo: %w", err)
+	}
 	proj, err := nameDemoProject(root, ex)
 	if err != nil {
 		return "", err
@@ -88,24 +117,45 @@ func writeDemoPages(root, pageDir string) (string, error) {
 	if err := writeDemoSessions(transcripts, proj, ex); err != nil {
 		return "", err
 	}
+	if err := stopped(); err != nil {
+		return "", err
+	}
+	xrayOut, graphOut := filepath.Join(pageDir, "rashomon-xray.html"), filepath.Join(pageDir, "rashomon-graph.html")
+	// What is not there now is this run's to take away again; the directory
+	// last, and only when it is empty by then.
+	var mine []string
+	for _, p := range []string{xrayOut, graphOut, pageDir} {
+		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+			mine = append(mine, p)
+		}
+	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, p := range mine {
+			_ = os.Remove(p) // best effort: the failure is the error to report
+		}
+	}()
 	if err := os.MkdirAll(pageDir, 0o755); err != nil {
 		return "", fmt.Errorf("demo: %w", err)
 	}
-	xrayOut := filepath.Join(pageDir, "rashomon-xray.html")
 	var buf bytes.Buffer
 	err = xray.Run([]string{
 		"--root", proj,
 		"--transcripts", transcripts,
 		"--sample",
 		"--out", xrayOut,
-		"--explorer", "rashomon-graph.html",
+		"--explorer", filepath.Base(graphOut),
 	}, &buf, io.Discard)
 	if err != nil {
 		return "", fmt.Errorf("demo: %w", err)
 	}
-	graphOut := filepath.Join(pageDir, "rashomon-graph.html")
 	if _, err := os.Stat(graphOut); err != nil {
 		return "", fmt.Errorf("demo: the graph page was not written: %w", err)
+	}
+	if err := stopped(); err != nil {
+		return "", err
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "Wrote example X-Ray and graph pages (sample data, offline):\n  %s\n  %s\nOpen the first in a browser; each links to the other.\n", xrayOut, graphOut)

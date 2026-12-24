@@ -2,6 +2,8 @@ package graphview
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/trace"
@@ -39,6 +41,57 @@ func TestOnlyAPassingTestRunCountsAsAPassedTest(t *testing.T) {
 		if len(got) != 1 || got[0].Tested != c.want {
 			t.Errorf("%s: frames %+v, want one with tested %v", name, got, c.want)
 		}
+	}
+}
+
+// A unit is known on the page by its whole path. Two long paths that a label
+// cuts alike are two units, each found in the index by its own name: the one
+// that was edited shows what depends on it. Only the label is cut.
+func TestAUnitIsKnownByItsWholePathAndShownByItsLabel(t *testing.T) {
+	deep := strings.Repeat("pkg/", 25)
+	a, b, caller := deep+"alpha", deep+"beta", "cmd/tool"
+	if unitLabel(a) != unitLabel(b) {
+		t.Fatalf("premise: the labels of the two units differ: %q and %q", unitLabel(a), unitLabel(b))
+	}
+	d := Deps{
+		Units:   map[string]bool{a: true, b: true, caller: true},
+		Files:   map[string]bool{},
+		Callers: map[string]map[string]bool{a: {caller: true}},
+		Callees: map[string]map[string]bool{caller: {a: true}},
+	}
+	edit := func(unit string) trace.Step {
+		return trace.Step{Kind: trace.Call, Call: &trace.CallStep{ID: unit, Class: trace.ActEdit,
+			Changes: []trace.Change{{Path: "/w/" + unit + "/f.go", Old: "a", New: "b"}}}}
+	}
+	fs := frames([]trace.Step{edit(a), edit(b)}, "/w", d)
+	if len(fs) != 2 || !slices.Equal(fs[0].Units, []string{a}) || !slices.Equal(fs[1].Units, []string{b}) {
+		t.Fatalf("frames name %+v, want each edit on its own unit by its whole path", fs)
+	}
+	roles := selectUnits(fs, d)
+	if roles[a] != "edited" || roles[b] != "edited" || roles[caller] != "dependent" {
+		t.Errorf("roles %v, want both long units edited and the caller of one a dependent", roles)
+	}
+	shown := map[string]Unit{}
+	for _, u := range units(roles, d) {
+		shown[u.Path] = u
+	}
+	if len(shown) != 3 {
+		t.Fatalf("%d units shown, want 3: %v", len(shown), shown)
+	}
+	if u := shown[a]; u.Callers != 1 || u.Label != unitLabel(a) || len(u.Label) >= len(a) {
+		t.Errorf("the edited unit: %d callers, label %q; want its one caller, and a label cut to fit", u.Callers, u.Label)
+	}
+	if !slices.Equal(shown[caller].Calls, []string{a}) {
+		t.Errorf("the caller calls %v, want the unit by its whole path", shown[caller].Calls)
+	}
+
+	// A path the index does not hold came from a transcript: it is whole too,
+	// and cleaned as every word from one is.
+	if got := unitKey(deep+"gamma", d); got != deep+"gamma" {
+		t.Errorf("the key of a unit outside the index is %q, want the whole path", got)
+	}
+	if got := unitKey("a\tb/c", d); got != "a b/c" {
+		t.Errorf("the key of a unit outside the index is %q, want it cleaned", got)
 	}
 }
 

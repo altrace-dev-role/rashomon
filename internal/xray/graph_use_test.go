@@ -38,7 +38,13 @@ func busy() graphview.View {
 // on the body, where the test reads it.
 func used(t *testing.T, js string) string {
 	t.Helper()
-	b, err := graphview.Render(busy())
+	return usedView(t, busy(), js)
+}
+
+// usedView is used for the page of v.
+func usedView(t *testing.T, v graphview.View, js string) string {
+	t.Helper()
+	b, err := graphview.Render(v)
 	if err != nil {
 		t.Fatal(err)
 	}

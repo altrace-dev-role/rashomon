@@ -607,7 +607,7 @@ under the call if the command named it.
 
 | Command | What it does |
 | --- | --- |
-| `rashomon demo [--full] [--page DIR]` | Play a short example session in a scratch directory and show the catch rashomon makes, with no tokens spent; it touches nothing of yours, `--full` prints every step of the session, and `--page DIR` writes an offline read-only HTML demo bundle (`rashomon-xray.html` and `rashomon-graph.html`) |
+| `rashomon demo [--full \| --page DIR]` | Play a short example session in a scratch directory and show the catch rashomon makes, with no tokens spent; it touches nothing of yours, `--full` prints every step of the session, and `--page DIR` writes an offline read-only HTML demo bundle (`rashomon-xray.html` and `rashomon-graph.html`) |
 | `rashomon watch [--yes] [--show] [--full]` | Show what installing does; after `y` on the terminal, install the hook entries. `--show` prints that screen and writes nothing, `--full` shows every detail; `--yes` installs without asking (never from an agent session) |
 | `rashomon watch --agent <all\|claude\|codex\|cursor\|gemini> [--yes] [--show]` | The same for another agent on this machine: its hooks are answered with the project brief, what the index holds for a prompt and the rules an edit met, and its sessions are not recorded. `all` is every agent found here, `claude` (Claude Code) is what `watch` alone does, `gemini` is Antigravity |
 | `rashomon status [--json]` | Say what is installed and what the store holds, writing nothing and creating no store; `--json` gives the same as one object |

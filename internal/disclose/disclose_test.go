@@ -653,8 +653,11 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// already-pinned 2 sites).
 		{"../cmd/rashomon", 20},
 		// Pinned 2026-12-22 (wave 2), each with nothing under the store.
-		// xray: command.go's two os.WriteFile, the page at the path the person
-		// names or the default where they run it, and its explorer beside it. wrap: run.go's ReplaceFile of
+		// xray: command.go's two writes, the page at the path the person
+		// names or the default where they run it, and its explorer beside it;
+		// since 2026-12-24 (RT6-5) each is a rootio.ReplaceFile under a root
+		// opened on the page's directory, so a link at the name is replaced
+		// and not written through, and the count is still 2. wrap: run.go's ReplaceFile of
 		// a run's state and shim.go's os.WriteFile of its command shims, in the
 		// temporary folder `wrap begin` makes and `wrap end` removes.
 		// graph/lexicon: lexicon.go's ReplaceFile of <repo>/.rashomon/
