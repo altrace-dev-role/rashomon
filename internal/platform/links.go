@@ -79,43 +79,99 @@ func ReadLinks(root string) ([]SymbolLink, error) {
 // it, where the way comes back on itself, and where a step links to two ids:
 // which of them the symbol became is a guess.
 func ResolveLink(links []SymbolLink, id string) string {
-	seen := map[string]bool{}
-	for at := id; !seen[at]; {
-		seen[at] = true
-		next := ""
-		for _, l := range links {
-			if l.FromID != at || l.ToID == at || l.ToID == next {
-				continue
-			}
-			if next != "" {
-				return id
-			}
-			next = l.ToID
+	return indexLinks(links).resolve(id)
+}
+
+// linkStep is where the links lead from one id: to, the one other id they
+// give, or split where they give two.
+type linkStep struct {
+	to    string
+	split bool
+}
+
+// linkIndex is the links by the id they rename, built in one pass, so a step
+// of ResolveLink's way is one lookup and not a scan of every link (a links
+// file may hold as many lines as fit under MaxLinksBytes, and a prompt's read
+// resolves each of them). next holds a step for every id a link renames to
+// another; done holds what each id met so far resolved to, itself where it
+// has no answer, so the ways of two ids that meet are walked once.
+type linkIndex struct {
+	next map[string]linkStep
+	done map[string]string
+}
+
+func indexLinks(links []SymbolLink) *linkIndex {
+	x := &linkIndex{next: make(map[string]linkStep, len(links)), done: map[string]string{}}
+	for _, l := range links {
+		if l.ToID == l.FromID {
+			continue
 		}
-		if next == "" {
+		step, ok := x.next[l.FromID]
+		switch {
+		case !ok:
+			x.next[l.FromID] = linkStep{to: l.ToID}
+		case step.to != l.ToID && !step.split:
+			step.split = true
+			x.next[l.FromID] = step
+		}
+	}
+	return x
+}
+
+// resolve is ResolveLink over the index. An id on a way that has no answer
+// (it comes back on itself, or a step of it has two answers) has none
+// either, so each id is marked as its own answer when the way reaches it,
+// and a way that meets such a mark, its own or an earlier call's, ends there
+// with no answer.
+func (x *linkIndex) resolve(id string) string {
+	var way []string
+	for at := id; ; {
+		step, linked := x.next[at]
+		if !linked {
+			for _, w := range way {
+				x.done[w] = at
+			}
 			return at
 		}
-		at = next
+		if to, met := x.done[at]; met {
+			if to == at {
+				return id
+			}
+			for _, w := range way {
+				x.done[w] = to
+			}
+			return to
+		}
+		x.done[at] = at
+		if step.split {
+			return id
+		}
+		way = append(way, at)
+		at = step.to
 	}
-	return id
 }
 
 // renamed is, for each of names, the ids that links say symbols it spells
 // became, sorted and each once.
 func renamed(links []SymbolLink, names []string) map[string][]string {
 	out := map[string][]string{}
+	if len(links) == 0 || len(names) == 0 {
+		return out
+	}
+	x := indexLinks(links)
 	for _, l := range links {
 		for _, name := range names {
 			if !named([]byte(l.FromID), name) {
 				continue
 			}
-			if to := ResolveLink(links, l.FromID); to != l.FromID && !slices.Contains(out[name], to) {
+			if to := x.resolve(l.FromID); to != l.FromID {
 				out[name] = append(out[name], to)
 			}
 		}
 	}
-	for _, ids := range out {
+	for name, ids := range out {
 		slices.Sort(ids)
+		out[name] = slices.Compact(ids)
 	}
 	return out
 }

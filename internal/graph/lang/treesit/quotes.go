@@ -47,11 +47,21 @@ func openTS(l *lexer) bool {
 }
 
 // valueTS is value for TypeScript, where a statement follows the
-// parenthesis that closes a condition.
+// parenthesis that closes a condition. A mark written after a value on the
+// value's line is the value's own and ends it as the value does: the ! that
+// says it is not null, and ++ and --, so the slash of total! / count(x)
+// divides. The same mark after anything else, or first on its line, comes
+// before a value, as the ! of x = !/a/.test(s) does.
 func (l *lexer) valueTS() bool {
+	all := l.t
+	for n := len(all); l.names(n-1, "!", "++", "--") && !all[n-1].first; n-- {
+		l.t = all[:n-1]
+	}
 	k := l.before()
 	head := l.names(k, "if", "for", "while", "with", "await") && !l.names(k-1, ".", "?.")
-	return !head && l.value(operandTS)
+	value := !head && l.value(operandTS)
+	l.t = all
+	return value
 }
 
 // element reads one element of markup standing as a value: its text is

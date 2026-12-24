@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/pgraph"
 )
@@ -17,7 +18,11 @@ import (
 // rewrites <root>/.pgraph/pgraph.log to live Assert records only under the
 // root lock and updates <root>/.pgraph/pgraph.walk's log SHA-256 vouch when
 // the walk file vouched for the prior log, so internal/platform keeps reading
-// the compacted log without a re-sync.
+// the compacted log without a re-sync. That holds for a walk file of four
+// lines too, from a pgraph before the symbols sidecar; a walk file that
+// holds a refusal is removed, so the next hook syncs the tree again
+// (compactedWalk). The compacted log keeps the time the prior log was
+// written, which is -cha-debounce's clock.
 func runCompact(args []string, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet("pgraph compact", flag.ContinueOnError)
 	fl.SetOutput(stderr)
@@ -67,23 +72,34 @@ func compactRoot(ctx context.Context, abs string) (before, after int, err error)
 	if before == after {
 		return before, after, nil
 	}
-	last := readWalk(dir)
-	digests, errD := readCapped(filepath.Join(dir, pgraph.DigestsFile), pgraph.MaxLogBytes)
-	symbols, errS := readCapped(filepath.Join(dir, pgraph.SymbolsFile), pgraph.MaxLogBytes)
+	// The log's time is -cha-debounce's clock, and the compacted log holds
+	// no dispatch fact the old one did not: it keeps the old one's time, or
+	// a compaction would put off the next run of the dispatch by a debounce.
+	var written time.Time
+	if fi, err := os.Lstat(logPath); err == nil {
+		written = fi.ModTime()
+	}
+	walk, walkErr := readCapped(filepath.Join(dir, walkFile), maxWalkBytes)
 	sd, err := stateDir(abs, false)
 	if err != nil {
 		return 0, 0, err
 	}
 	defer sd.Close()
-	if err := writeAtomic(sd, pgraph.LogFile, enc); err != nil {
+	if err := writeAtomicAt(sd, pgraph.LogFile, enc, written); err != nil {
 		return 0, 0, err
 	}
-	if last.synced && last.log == sum(raw) && errD == nil && errS == nil {
-		if err := writeAtomic(sd, walkFile, encodeWalk(last.walk, enc, digests, symbols)); err != nil {
+	// A walk file that cannot be read is left as it is: it vouched for
+	// nothing a reader would take, and the next sync rewrites it.
+	if walkErr != nil {
+		return before, after, nil
+	}
+	switch next, remove := compactedWalk(walk, sum(raw), sum(enc)); {
+	case remove:
+		if err := sd.Remove(walkFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return 0, 0, err
 		}
-	} else if last.synced && last.log == sum(raw) && errD == nil && os.IsNotExist(errS) {
-		if err := writeAtomic(sd, walkFile, encodeWalk(last.walk, enc, digests, nil)); err != nil {
+	case next != nil:
+		if err := writeAtomic(sd, walkFile, next); err != nil {
 			return 0, 0, err
 		}
 	}

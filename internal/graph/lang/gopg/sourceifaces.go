@@ -38,8 +38,9 @@ func (s *source) matchInterfaces() (found []standsFor, behind map[graph.ID][]*sr
 		}
 	}
 	behind = map[graph.ID][]*srcFunc{}
+	said := &asking{of: map[askKey]listed{}}
 	for _, i := range ifaces {
-		asks, ok := asked(i.byName(), 0)
+		asks, ok := said.asked(i.byName(), 0)
 		if !ok || len(asks) == 0 {
 			continue
 		}
@@ -96,24 +97,93 @@ type askedFor struct {
 	pkg  *srcPkg
 }
 
+// maxAsked is how many methods one interface may ask for, those of the
+// interfaces it embeds counted once for each way it embeds them, and
+// maxAskedAll how many the interfaces of one source may ask for in all. An
+// interface that embeds two which embed the same two, and so on down, asks
+// for twice as many at each level, and a long line of interfaces that each
+// embed the next for as many each as there are below it: past either bound
+// the source does not say what an interface asks for, and says less, never
+// wrong.
+const (
+	maxAsked    = 1 << 12
+	maxAskedAll = 1 << 20
+)
+
+// askKey is one interface that asks for methods: the type that declares it,
+// nil where none does, and the interface it is made of.
+type askKey struct {
+	d *srcType
+	x *ast.InterfaceType
+}
+
+// listed is what one interface asks for, ok false where the source does
+// not list it.
+type listed struct {
+	asks []askedFor
+	ok   bool
+}
+
+// asking is what the interfaces of one source ask for, each read once: an
+// interface others embed is otherwise read again for each of them, and one
+// embedded so at every level once for each way down to it. total is how
+// many methods they ask for in all, and deep whether the one being read
+// was cut at maxTypeSteps.
+type asking struct {
+	of    map[askKey]listed
+	total int
+	deep  bool
+}
+
 // asked is every method the interface t asks for, those of the interfaces
 // it embeds among them; false where the source does not list them: it
-// embeds another project's type, or is a constraint.
-func asked(t texpr, depth int) ([]askedFor, bool) {
-	d := t.named()
-	u := t.under()
+// embeds another project's type or itself, is a constraint, or asks for
+// more than maxAsked. What it says of an interface is kept, but for one cut
+// at maxTypeSteps, which read from nearer by may be listed whole.
+func (a *asking) asked(t texpr, depth int) ([]askedFor, bool) {
+	d, u := t.named(), t.under()
 	x, ok := u.e.(*ast.InterfaceType)
-	if !ok || depth >= maxTypeSteps {
+	if !ok {
 		return nil, false
 	}
+	k := askKey{d: d, x: x}
+	if was, ok := a.of[k]; ok {
+		return was.asks, was.ok
+	}
+	if depth == 0 {
+		a.deep = false
+	}
+	if depth >= maxTypeSteps {
+		a.deep = true
+		return nil, false
+	}
+	a.of[k] = listed{} // what embeds itself is not listed
+	out, ok := a.list(d, u, x, depth)
+	if a.deep {
+		delete(a.of, k)
+		return nil, false
+	}
+	if !ok || len(out) > maxAsked || a.total+len(out) > maxAskedAll {
+		out, ok = nil, false
+	}
+	a.total += len(out)
+	a.of[k] = listed{asks: out, ok: ok}
+	return out, ok
+}
+
+// list is asked for the interface x that u spells and d declares, read
+// where it is written.
+func (a *asking) list(d *srcType, u texpr, x *ast.InterfaceType, depth int) ([]askedFor, bool) {
 	var out []askedFor
 	for _, f := range x.Methods.List {
 		if len(f.Names) == 0 {
-			more, ok := asked(u.part(f.Type), depth+1)
+			more, ok := a.asked(u.part(f.Type), depth+1)
 			if !ok {
 				return nil, false
 			}
-			out = append(out, more...)
+			if out = append(out, more...); len(out) > maxAsked {
+				return nil, false
+			}
 		}
 		for _, n := range f.Names {
 			typ, _ := f.Type.(*ast.FuncType)
