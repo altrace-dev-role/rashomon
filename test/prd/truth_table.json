@@ -1081,18 +1081,30 @@
         {
           "file": "cmd/rashomon/pretool_pr.go",
           "symbol": "gitCommit"
+        },
+        {
+          "file": "cmd/rashomon/report_ledger_point.go",
+          "symbol": "checkReportPoint"
+        },
+        {
+          "file": "cmd/rashomon/report_ledger_point_test.go",
+          "symbol": "TestPG13_ReportLedgerPointEvaluatesCommitAndSubtaskWindows"
         }
       ],
       "id": "PF-PG13",
-      "implementation": "TurnWindow, SubtaskWindow, CommitWindow, LastBoundarySeq, and GitVerb (skipping git global value options including --git-dir and --work-tree) define scoped windows and boundary detection. PreToolUse handles git commit boundaries (treating -n as --no-verify) without blocking.",
+      "implementation": "TurnWindow, SubtaskWindow, CommitWindow, LastBoundarySeq, and GitVerb (skipping git global value options including --git-dir and --work-tree) define scoped windows and boundary detection. PreToolUse handles git commit boundaries (treating -n as --no-verify) without blocking, and `rashomon report --ledger --point stop|commit|push|pr|subtask` evaluates scoped subtask, commit, push, and PR obligation windows.",
       "integration": [
         {
           "event": "PreToolUse",
           "handler": "cmd/rashomon/pretool_pr.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/report_ledger_point.go"
         }
       ],
       "missing": [
-        "live EvaluateStop callers pass PointStop; subtask, commit, push, and PR window evaluation points are not yet wired into live hooks",
+        "live hook callers still pass PointStop; subtask, commit, push, and PR window evaluation is exposed through rashomon report --ledger --point rather than live hooks",
         "PreCompact is not installed and SubagentStop leaves a fired marker without opening a window"
       ],
       "planned_pr": "",
@@ -1652,10 +1664,18 @@
         {
           "file": "internal/platform/resolve_id.go",
           "symbol": "Resolve"
+        },
+        {
+          "file": "cmd/rashomon/graph_views_platform.go",
+          "symbol": "moreFromPlatform"
+        },
+        {
+          "file": "cmd/rashomon/graph_views_platform_test.go",
+          "symbol": "TestPL8_GraphImpactUsesPlatformResolveWhenSynced"
         }
       ],
       "id": "PF-PL8",
-      "implementation": "`rashomon report --ledger` replays the last Stop with internal/platform's Read of the log pgraph sync writes at the project root (the Stop hook itself reads none); the session's written .go files resolve to packages, and the ledger owes one platform_impact row per package against a go test gate the project declares or its CI names: met where the last go test after the package's last write names it by a line the record's whole-line digest matches and is green, unmet where that run is red and names the package alone, open where none ran, unknown with no log, no test file, a run that might have tested it with other words, or an unnamed write after it; one unknown row on a log it cannot read whole. Over the repository graph, engine.Impact resolves a name strictly: its id, its qualified name in its file's unit, or that after the unit's path; any other name is refused with the nodes it may have meant, the first ten by id and a count of the rest (NameRefused), through `rashomon graph impact` and the MCP tool autosteer_impact.",
+      "implementation": "`rashomon report --ledger` replays the last Stop with internal/platform's Read of the log pgraph sync writes at the project root (the Stop hook itself reads none); the session's written .go files resolve to packages, and the ledger owes one platform_impact row per package against a go test gate the project declares or its CI names: met where the last go test after the package's last write names it by a line the record's whole-line digest matches and is green, unmet where that run is red and names the package alone, open where none ran, unknown with no log, no test file, a run that might have tested it with other words, or an unnamed write after it; one unknown row on a log it cannot read whole. Over the repository graph, engine.Impact resolves a name strictly: its id, its qualified name in its file's unit, or that after the unit's path; any other name is refused with the nodes it may have meant, the first ten by id and a count of the rest (NameRefused), through `rashomon graph impact` and the MCP tool autosteer_impact. On a synced Go repository, `rashomon graph impact` also falls back to platform.Resolve to list untruncated candidates when engine.Impact caps at ten and to name synced declarations not yet in the graph index.",
       "integration": [
         {
           "event": "verb",
@@ -1675,7 +1695,6 @@
         }
       ],
       "missing": [
-        "platform.Resolve implements strict identifier resolution returning all candidates, with no CLI/production caller yet",
         "the record holds no run's words (the hook records no command): a run covers a package only where its whole line is one of the go test lines that name it, bare or with one common flag, so an env prefix, an export, a wrapper, a cd or a pipe ahead of it reads unknown",
         "per-package outcome: a red go test over many packages does not say which failed, so it reads unknown for each",
         "a make or npm test gate owes no platform row: only a go test gate does",
@@ -2468,10 +2487,18 @@
         {
           "file": "internal/learn/teampack.go",
           "symbol": "teamPackLessons"
+        },
+        {
+          "file": "cmd/rashomon/learn_mine.go",
+          "symbol": "mineArgs"
+        },
+        {
+          "file": "internal/learn/mine_test.go",
+          "symbol": "TestHD6_MineCorrectiveModeProposesCorrectiveLesson"
         }
       ],
       "id": "PF-HD6",
-      "implementation": "Two paths. recap pending reads active.json at each prompt, checked against its manifest and never written, and gives the first approved lesson without a key not yet given in the session, proven-tier lessons first and, when the project holds more than three lessons, only one whose text names a path from the prompt, as a learned-fact note through the router, below the request's preflight note. The post gives a lesson with a key at its trigger (learnJoin): a corrective one at the first failure that matches its key and a preventive one at a call of its key's kind, one lesson a call, each once a session and again after a compaction, under the pair's arm. A state that does not check gives the user one flag a session and no lesson.",
+      "implementation": "Two paths. recap pending reads active.json at each prompt, checked against its manifest and never written, and gives the first approved lesson without a key not yet given in the session, proven-tier lessons first and, when the project holds more than three lessons, only one whose text names a path from the prompt, as a learned-fact note through the router, below the request's preflight note. The post gives a lesson with a key at its trigger (learnJoin): a corrective one at the first failure that matches its key and a preventive one at a call of its key's kind, one lesson a call, each once a session and again after a compaction, under the pair's arm. `rashomon learn mine --mode corrective` proposes corrective lessons (preventive remains the default). A state that does not check gives the user one flag a session and no lesson.",
       "integration": [
         {
           "event": "UserPromptSubmit",
@@ -2487,7 +2514,6 @@
         }
       ],
       "missing": [
-        "a mined lesson is preventive: no miner or verb makes a corrective one, which only an imported row can be",
         "the one demotion rule acts on labels a person's learn label run wrote: no hook writes one (PF-HD1)",
         "no recorded session shows a trigger delivery (e2e)"
       ],
@@ -3143,5 +3169,5 @@
       "title": "Seed from existing sessions"
     }
   ],
-  "tree": "1bb7bf1e302f6d0d1e2bc5b39252d4dfa8d7ae55"
+  "tree": "31c0762df7576627597df36ce3bcee13f70695db"
 }
