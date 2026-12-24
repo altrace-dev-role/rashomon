@@ -48,7 +48,7 @@ func runCompact(args []string, stdout, stderr io.Writer) int {
 }
 
 func compactRoot(ctx context.Context, abs string) (before, after int, err error) {
-	unlock, err := lockRoot(ctx, abs)
+	unlock, _, err := lockRoot(ctx, abs)
 	if err != nil {
 		return 0, 0, err
 	}

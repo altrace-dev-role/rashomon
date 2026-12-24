@@ -61,7 +61,10 @@ func Symbols(p *Program) []Symbol {
 				return
 			}
 			seen[obj] = true
-			pos := p.fset.Position(obj.Pos())
+			// The file and line the name is written at, not where a //line
+			// comment above it says it came from: a symbol is placed in the
+			// tree, and such a comment can name any path.
+			pos := p.fset.PositionFor(obj.Pos(), false)
 			rel, err := normaliseUnder(p.root, pos.Filename)
 			if err != nil {
 				rel = ""

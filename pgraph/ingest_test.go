@@ -1,6 +1,8 @@
 package pgraph
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -110,11 +112,25 @@ func TestPL1_NormalisePath(t *testing.T) {
 
 func TestPL1_CapsAndFailClosed(t *testing.T) {
 	dir := copyTree(t, testModule)
-	// A valid Go file one byte over the cap, so only the cap can refuse it.
+	// A valid Go file one byte over the source cap loads (W8-A3 P4): the go
+	// tool and the type checker have read all of it before it is hashed, so
+	// the cap bounded nothing there and failed every sync of a module with
+	// one large generated file. The cap still holds for go.mod and go.sum
+	// (TestRS1a_R19_), and the file's hash is of all its bytes.
 	big := "package a\n//" + strings.Repeat("x", MaxSourceFileBytes)
 	os.WriteFile(filepath.Join(dir, "a", "big.go"), []byte(big), 0o644)
-	if _, err := Load(t.Context(), dir, Config{}); err == nil || !strings.Contains(err.Error(), "source cap") {
-		t.Errorf("over-cap source file: %v", err)
+	over, err := Load(t.Context(), dir, Config{})
+	if err != nil {
+		t.Fatalf("a compiled Go file over the source cap: %v, want it loaded", err)
+	}
+	hashed := ""
+	for _, f := range over.Files() {
+		if f.Path == "a/big.go" {
+			hashed = f.SHA256
+		}
+	}
+	if whole := sha256.Sum256([]byte(big)); hashed != hex.EncodeToString(whole[:]) {
+		t.Errorf("a/big.go hashed to %q, want the sha256 of all %d bytes", hashed, len(big))
 	}
 	// Exactly at the cap is accepted.
 	os.WriteFile(filepath.Join(dir, "a", "big.go"), []byte(big[:MaxSourceFileBytes]), 0o644)

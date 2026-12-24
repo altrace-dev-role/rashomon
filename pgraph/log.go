@@ -145,6 +145,12 @@ func (l *Log) Live() []Fact {
 // other producers, other tiers and other configs are untouched. Input is
 // validated whole before anything is appended, so an error leaves the log as
 // it was. Time is O(live + want) plus sorting the delta.
+//
+// A fact's identity holds no producer, so one live fact has one holder. A
+// triple of want that is live at p's tier and config under another producer's
+// name is an error: taken as already there, it would read as held by both,
+// and the first's next Reconcile without it would retract a fact the second
+// still asserts. Two versions of one name are one holder.
 func (l *Log) Reconcile(p Producer, config, commit string, want []Triple) (Delta, error) {
 	if p.tier < Proven || p.tier > Proposed {
 		return Delta{}, fmt.Errorf("pgraph: producer has no tier")
@@ -165,11 +171,20 @@ func (l *Log) Reconcile(p Producer, config, commit string, want []Triple) (Delta
 		}
 		wanted[factKey{t, p.tier, config}] = struct{}{}
 	}
-	var add, drop []factKey
+	var add, drop, others []factKey
 	for k := range wanted {
-		if _, ok := l.live[k]; !ok {
+		if f, ok := l.live[k]; !ok {
 			add = append(add, k)
+		} else if f.producerName() != p.name {
+			others = append(others, k)
 		}
+	}
+	if len(others) > 0 {
+		// The least of them, so the error does not depend on map order.
+		sort.Slice(others, func(i, j int) bool { return keyLess(others[i], others[j]) })
+		k := others[0]
+		return Delta{}, fmt.Errorf("pgraph: %s %v %s is live under %s, so %s cannot hold it as well (%d in all)",
+			k.t.Subject, k.t.Predicate, k.t.Object, l.live[k].extractor, p.String(), len(others))
 	}
 	for k, f := range l.live {
 		if _, ok := wanted[k]; !ok && f.tier == p.tier && f.config == config && f.producerName() == p.name {

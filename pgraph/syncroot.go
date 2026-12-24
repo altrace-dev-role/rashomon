@@ -49,7 +49,9 @@ const MaxModules = 256
 // loads. Directories the go tool ignores (testdata, and names starting with
 // . or _) and vendor are not walked, so a fixture module is never a scan
 // root; symbolic links are not followed. None is an error, and so is more
-// than MaxModules.
+// than MaxModules, and so is a go.mod that is not a regular file (a link,
+// say): the go tool would take its directory as a module, and leaving it out
+// without a word would write a graph that reads as the whole tree's.
 func ScanRoots(root string) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -62,7 +64,10 @@ func ScanRoots(root string) ([]string, error) {
 		if n := d.Name(); p != root && (n == "testdata" || n == "vendor" || strings.HasPrefix(n, ".") || strings.HasPrefix(n, "_")) {
 			return filepath.SkipDir
 		}
-		if fi, err := os.Lstat(filepath.Join(p, "go.mod")); err == nil && fi.Mode().IsRegular() {
+		if fi, err := os.Lstat(filepath.Join(p, "go.mod")); err == nil && !fi.IsDir() {
+			if !fi.Mode().IsRegular() {
+				return fmt.Errorf("pgraph: %s is not a regular file, so its module cannot be synced", filepath.Join(p, "go.mod"))
+			}
 			if len(out) == MaxModules {
 				return fmt.Errorf("pgraph: more than %d modules under %s", MaxModules, root)
 			}
@@ -113,6 +118,14 @@ type SyncReport struct {
 
 // SyncIncremental is SyncPrograms with what opt lets it reuse. An error in
 // either tier's extraction leaves the log as it was.
+//
+// A package path two of progs hold is refused, as a *LoadError that names
+// both module directories, before anything is extracted: ids are spelled
+// from the package path (identity.go), so the facts and the symbols of two
+// modules of one module path would be written as one package's, and a
+// symbols file that names an id twice is one no reader takes. It is a
+// LoadError because, like a package that does not type-check, it is the tree
+// that cannot be read as one program, and stays so until the tree changes.
 func SyncIncremental(l *Log, progs []*Program, commit string, opt SyncOptions) (SyncReport, error) {
 	if len(progs) == 0 {
 		return SyncReport{}, errors.New("pgraph: no program to sync")
@@ -122,6 +135,9 @@ func SyncIncremental(l *Log, progs []*Program, commit string, opt SyncOptions) (
 		if p.cfg.String() != cfg {
 			return SyncReport{}, fmt.Errorf("pgraph: programs loaded under %s and %s", cfg, p.cfg.String())
 		}
+	}
+	if err := onePackagePerPath(progs); err != nil {
+		return SyncReport{}, err
 	}
 	var r SyncReport
 	var pt, at []Triple
@@ -158,6 +174,33 @@ func SyncIncremental(l *Log, progs []*Program, commit string, opt SyncOptions) (
 	}
 	r.DispatchTime += time.Since(start)
 	return r, nil
+}
+
+// onePackagePerPath is nil where no two of progs hold a package of one
+// import path, and else a LoadError with one message per such path, in path
+// order, naming the two module directories that hold it (the first two, where
+// there are more).
+func onePackagePerPath(progs []*Program) error {
+	holder := map[string]*Program{}
+	said := map[string]bool{}
+	var msgs []string
+	for _, p := range progs {
+		for _, pk := range p.pkgs {
+			first, held := holder[pk.PkgPath]
+			switch {
+			case !held:
+				holder[pk.PkgPath] = p
+			case first != p && !said[pk.PkgPath]:
+				said[pk.PkgPath] = true
+				msgs = append(msgs, fmt.Sprintf("%s: declared by the modules at %s and at %s; one sync root holds a package path once", pk.PkgPath, first.root, p.root))
+			}
+		}
+	}
+	if len(msgs) == 0 {
+		return nil
+	}
+	sort.Strings(msgs)
+	return &LoadError{msgs}
 }
 
 // digestLine is one line of a digests file.

@@ -21,7 +21,11 @@ import (
 
 // Caps on what Load will read.
 const (
-	// MaxSourceFileBytes bounds one source file read for hashing and parsing.
+	// MaxSourceFileBytes bounds a go.mod or a go.sum read for hashing, and a
+	// source file read for parsing (boundary.go). A Go file a load compiled is
+	// hashed whole, whatever its size (hashStream): the go tool and the type
+	// checker have read all of it by then, so a cap there bounds nothing and
+	// fails every sync of a module with one large generated file.
 	MaxSourceFileBytes = 8 << 20
 	// MaxPackages bounds the packages one scan root may resolve to.
 	MaxPackages = 50_000
@@ -168,7 +172,9 @@ func (p *Program) Digest() string {
 
 // LoadError reports every package the type checker or go list refused. The
 // load fails closed: a partial program would read as a program with fewer
-// edges.
+// edges. SyncIncremental returns one as well, for a package path that two
+// modules under one sync root hold. Either way it is the tree that was
+// refused, not the machine: the same tree fails the same way again.
 type LoadError struct{ Messages []string }
 
 func (e *LoadError) Error() string {
@@ -276,7 +282,9 @@ func load(ctx context.Context, root string, cfg Config, deps bool) (*Program, er
 		prog.fset = pkgs[0].Fset
 	}
 	seen := map[string]bool{}
-	add := func(abspath string, optional bool) error {
+	// compiled is a Go file the load above read whole, hashed whole; go.mod
+	// and go.sum keep the source cap (hashFile).
+	add := func(abspath string, optional, compiled bool) error {
 		rel, err := normaliseUnder(abs, abspath)
 		if err != nil {
 			if optional && errors.Is(err, os.ErrNotExist) {
@@ -288,7 +296,12 @@ func load(ctx context.Context, root string, cfg Config, deps bool) (*Program, er
 			return nil
 		}
 		seen[rel] = true
-		sum, err := hashFile(abspath)
+		var sum string
+		if compiled {
+			sum, err = hashStream(ctx, abspath)
+		} else {
+			sum, err = hashFile(abspath)
+		}
 		if err != nil {
 			return err
 		}
@@ -296,13 +309,13 @@ func load(ctx context.Context, root string, cfg Config, deps bool) (*Program, er
 		return nil
 	}
 	for _, name := range []string{"go.mod", "go.sum"} {
-		if err := add(filepath.Join(abs, name), name == "go.sum"); err != nil {
+		if err := add(filepath.Join(abs, name), name == "go.sum", false); err != nil {
 			return nil, err
 		}
 	}
 	for _, pk := range pkgs {
 		for _, f := range pk.CompiledGoFiles {
-			if err := add(f, false); err != nil {
+			if err := add(f, false, true); err != nil {
 				return nil, err
 			}
 		}
@@ -376,4 +389,34 @@ func hashFile(path string) (string, error) {
 		return "", fmt.Errorf("pgraph: %s is over the %d byte source cap", path, MaxSourceFileBytes)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// hashStream is hashFile with no cap, for a Go file: the hex SHA-256 of the
+// regular file at path, read through a fixed buffer, so its size costs time
+// and no memory. ctx ends it between two reads. The open is openRegular's, as
+// hashFile's is.
+func hashStream(ctx context.Context, path string) (string, error) {
+	f, err := openRegular(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, untilDone{ctx, f}); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// untilDone reads r until ctx is done.
+type untilDone struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (u untilDone) Read(p []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return u.r.Read(p)
 }

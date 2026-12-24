@@ -480,15 +480,18 @@ func TestPL3_MayCallRefusedAtProven(t *testing.T) {
 	if _, err := l.Reconcile(mustProposed(t, "m"), cfgA, "c1", []Triple{bad}); err != nil {
 		t.Errorf("model-proposed producer refused: %v", err)
 	}
+	// Each tier under the producer that writes it (W8-A3 P1: a decode binds the
+	// two), so that only the predicate can be what refuses the PROVEN record.
 	rec := "+\tfunc:a.F\tmay-call\tmethod:a.T.M\t%s\t" + cfgA + "\tc1\t%s\n"
+	writer := map[string]string{"PROVEN": "gotypes@1", "ALGORITHMIC": "cha@1", "model-proposed": "x@1"}
 	for tier, ok := range map[string]bool{"PROVEN": false, "ALGORITHMIC": true, "model-proposed": true} {
-		in := LogHeader + "\n" + strings.Replace(strings.Replace(rec, "%s", tier, 1), "%s", "x@1", 1)
+		in := LogHeader + "\n" + strings.Replace(strings.Replace(rec, "%s", tier, 1), "%s", writer[tier], 1)
 		if _, err := DecodeLog([]byte(in)); (err == nil) != ok {
 			t.Errorf("decode of a %s may-call record: err=%v, want accepted=%v", tier, err, ok)
 		}
 	}
 	// Negative control: the same record at PROVEN with another predicate is fine.
-	in := LogHeader + "\n+\tfunc:a.F\tcalls\tfunc:a.G\tPROVEN\t" + cfgA + "\tc1\tx@1\n"
+	in := LogHeader + "\n+\tfunc:a.F\tcalls\tfunc:a.G\tPROVEN\t" + cfgA + "\tc1\tgotypes@1\n"
 	if _, err := DecodeLog([]byte(in)); err != nil {
 		t.Errorf("PROVEN calls record refused: %v", err)
 	}

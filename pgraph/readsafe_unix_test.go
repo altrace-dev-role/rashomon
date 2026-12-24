@@ -78,8 +78,8 @@ func TestRS1a_R18_LoadGoSumNamedPipeReturnsAtOnce(t *testing.T) {
 }
 
 // TestRS1a_R19_LoadGoSumOverTheCapIsRefused: a go.sum one byte over
-// MaxSourceFileBytes is refused by the source cap, not hashed.
-// TestPL1_CapsAndFailClosed holds the same cap through a .go file.
+// MaxSourceFileBytes is refused by the source cap, not hashed. A compiled
+// .go file has no such cap (TestPL1_CapsAndFailClosed holds that it loads).
 func TestRS1a_R19_LoadGoSumOverTheCapIsRefused(t *testing.T) {
 	root := readSafeModule(t)
 	f, err := os.Create(filepath.Join(root, "go.sum"))

@@ -127,7 +127,7 @@ func loadTree(ctx context.Context, root string) ([]*pgraph.Program, string, erro
 // mergeLinks adds links to those root's links file holds, under root's lock,
 // and is how many it holds then.
 func mergeLinks(ctx context.Context, root string, links []pgraph.SymbolLink) (int, error) {
-	unlock, err := lockRoot(ctx, root)
+	unlock, locked, err := lockRoot(ctx, root)
 	if err != nil {
 		return 0, err
 	}
@@ -152,7 +152,9 @@ func mergeLinks(ctx context.Context, root string, links []pgraph.SymbolLink) (in
 	if err := ignoreAll(sd); err != nil {
 		return 0, err
 	}
-	removeCut(sd)
+	if locked {
+		removeCut(sd)
+	}
 	return len(all), writeAtomic(sd, pgraph.LinksFile, enc)
 }
 
