@@ -13,7 +13,7 @@ import "testing"
 // go or cargo, and a row turns.
 func TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit(t *testing.T) {
 	want := map[string]bool{
-		"go": true, "cargo": true, "mvn": true, "gradle": true, "swift": true,
+		"go": true, "cargo": true, "mvn": true, "gradle": true, "swift": true, "dotnet": true,
 		"jest": false, "vitest": false, "pytest": false, "ctest": false, "pest": false,
 		"make": false, "npm": false, "yarn": false, "pnpm": false, "tox": false, "nox": false,
 		"unittest": false, "node": false, "bun": false, "bun run": false,

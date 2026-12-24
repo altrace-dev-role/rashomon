@@ -362,6 +362,9 @@ func tables() []table {
 			{program: "swift", perUnit: true, total: compile(swiftTotal, swiftCount),
 				fail: compile(swiftFailed, swiftRunFailed, swiftRunCrashed),
 				ran:  compile(swiftRunTested), sig: compile(swiftSuite, swiftExecuted, swiftRun)},
+			// dotnet test: VSTest's summary line for each test assembly (dotnet.go).
+			{program: "dotnet", perUnit: true, pass: compile(dotnetPass), fail: compile(dotnetFail, dotnetRunF),
+				empty: compile(dotnetZero, dotnetNoAv, dotnetTot0), sig: compile(dotnetSig)},
 			{program: "make", delegate: true, fail: compile(`^make(\[\d+\])?: \*\*\*`)},
 			{program: "npm", delegate: true, fail: compile(`^npm (ERR!|error)`, `ELIFECYCLE`)},
 			// bun is two rows. bun test runs bun's own runner, whose summary counts
@@ -484,7 +487,7 @@ func matches(patterns []*regexp.Regexp, line []byte) bool {
 // row's own word where the runner's word is its alias ("mvn" for "mvnw
 // test"), so the record, a declared gate and the table name the runner by one
 // word. A runner's first two words come before any one of them, since `bun run`
-// is a row and so is bun. A runner no table names, `dotnet test`, returns
+// is a row and so is bun. A runner no table names, `mix test`, returns
 // program as it was, and Classify answers unattributable for it as before.
 func ProgramFor(program, runner string) string {
 	if i := strings.IndexByte(runner, ' '); i >= 0 {

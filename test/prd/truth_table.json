@@ -205,7 +205,7 @@
       ],
       "missing": [
         "the pass read from the last summary line under the pipeline commands that drop it (head, grep, wc, sort, cut) and under any stage no list names: only tail, tee and cat read the summary, and the rest stay masked_inconclusive (VER-6 to VER-10)",
-        "a masked run on a runner no gateout table names (dotnet test) read from its output: it stays masked_unattributable"
+        "a masked run on a runner no gateout table names (mix test) read from its output: it stays masked_unattributable"
       ],
       "planned_pr": "",
       "session_proof": "",

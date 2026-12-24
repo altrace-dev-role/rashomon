@@ -258,7 +258,11 @@ const (
 // GIT_SSH_COMMAND or RIPGREP_CONFIG_PATH as one that may run something
 // (startsFrom, which no pin holds): the runner-list pin and the matcher pin
 // (its make lint line is a lint run) move, and every other digest repeats
-// version 34's --
+// version 34's; version 36 reads dotnet test's runs by a row of their own in
+// gateout's table (dotnet), by the summary line it prints for each test
+// assembly, so a run in which no test passed is an empty run, and a pass or an
+// empty run through a tail stays masked, as go test's does: that table's pin is
+// the one that moves, and every other digest repeats version 35's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -271,7 +275,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 35
+const RulesVersion = 36
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

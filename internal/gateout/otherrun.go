@@ -10,9 +10,11 @@ import (
 // failNeedles are the byte strings one of which every failing summary line of
 // every signed row holds: a call's raw output with none of them holds no
 // failing summary, so the post hook decodes nothing of it. rror stands for
-// error, Error and ctest's "Errors while running CTest".
+// error, Error and ctest's "Errors while running CTest", and Failed and Aborted
+// are dotnet test's ("Failed!  - Failed: 1", "Test Run Aborted.").
 // TestFR31_EveryFailingLineHoldsANeedle holds the rows to it.
-var failNeedles = [...][]byte{[]byte("FAIL"), []byte("fail"), []byte("rror"), []byte("ERROR"), []byte("Killed"), []byte("cancelled")}
+var failNeedles = [...][]byte{[]byte("FAIL"), []byte("fail"), []byte("rror"), []byte("ERROR"), []byte("Killed"), []byte("cancelled"),
+	[]byte("Failed"), []byte("Aborted")}
 
 // MayHoldFailure reports raw, a call's output still encoded as JSON, as one
 // that may hold a failing summary. It allocates nothing and is asked of every
