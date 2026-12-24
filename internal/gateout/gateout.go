@@ -6,6 +6,7 @@ package gateout
 import (
 	"bytes"
 	"regexp"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -73,6 +74,55 @@ func Classify(kind, program string, text []byte) Output {
 	return out
 }
 
+// ClassifyWithin is Classify held to the caller's time: now is the caller's
+// clock, asked as the scan goes and not before it (budget), and an output
+// still being read after deadline is unread, budget, whatever its lines so
+// far said. A caller that checks its deadline only before the read (the
+// hook's gateOutputBudget) is not held to it by a megabyte of lines no row
+// matches, which a delegate's or a wrapper's read takes every row to twice.
+// With the deadline never reached it is Classify.
+func ClassifyWithin(kind, program string, text []byte, deadline time.Time, now func() time.Time) Output {
+	var out Output
+	out.GateOutput = classifyWithin(kind, program, text, nil, &out.Counts, &budget{deadline: deadline, now: now})
+	return out
+}
+
+// budget is the time a scan may take: a deadline and the clock that tells it,
+// nil where the scan has none. The clock is asked once for each budgetStride
+// bytes a scan has matched lines of (over), so that a megabyte of short lines
+// asks it a few hundred times and a megabyte in one line once for each row
+// that reads it; spent stays set from the first answer past the deadline.
+type budget struct {
+	deadline time.Time
+	now      func() time.Time
+	read     int // bytes matched since the clock was last asked
+	spent    bool
+}
+
+// budgetStride is how many bytes a scan matches between two readings of the
+// clock: about a tenth of a millisecond of the slowest row's patterns.
+const budgetStride = 4 << 10
+
+// over counts n more bytes matched and reports the deadline passed.
+func (b *budget) over(n int) bool {
+	if b == nil || b.spent {
+		return b != nil
+	}
+	if b.read += n; b.read < budgetStride {
+		return false
+	}
+	b.read = 0
+	b.spent = b.now().After(b.deadline)
+	return b.spent
+}
+
+// unreadBudget is the result of a scan its budget ended: nothing it read is
+// kept, since a pass may not rest on lines that were not read.
+func unreadBudget() store.GateOutput {
+	reason := ReasonBudget
+	return store.GateOutput{Kind: "unread", Reason: &reason}
+}
+
 // Output is a read of a gate run's output: the record's gate_output words,
 // and the numbers of the summary line whose words decided the kind (item 7
 // R1), nil where none did or it printed no counts. The record keeps the two
@@ -89,6 +139,12 @@ type Output struct {
 // Classify's own. It sets *counts only on a summary's kind. It decides which
 // runs are read, and scan reads them.
 func classify(kind, program string, text []byte, facts *Stated, counts **store.GateCounts) store.GateOutput {
+	return classifyWithin(kind, program, text, facts, counts, nil)
+}
+
+// classifyWithin is classify with the time its scan may take, b, nil for none
+// (ClassifyWithin).
+func classifyWithin(kind, program string, text []byte, facts *Stated, counts **store.GateCounts, b *budget) store.GateOutput {
 	switch kind {
 	case "test", "build", "lint", "typecheck", "scan":
 	default:
@@ -96,18 +152,20 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 	}
 	row := findProgram(program)
 	if row.checks(kind) {
-		return scan(kind, program, row, text, facts, counts)
+		return scan(kind, program, row, text, facts, counts, b)
 	}
 	if kind != "test" {
 		return store.GateOutput{Kind: "no_summary", Parser: program}
 	}
-	return scan(kind, program, row, text, facts, counts)
+	return scan(kind, program, row, text, facts, counts, b)
 }
 
 // scan is classify's read of text, the output of a run of kind whose program
 // is row's, nil for Wrapper and for a program no row names. A row of another
-// kind than the run's does not read it.
-func scan(kind, program string, row *table, text []byte, facts *Stated, counts **store.GateCounts) store.GateOutput {
+// kind than the run's does not read it. b is the time both of its passes may
+// take together, the signature pass and the read (budget): past it the output
+// is unread, budget.
+func scan(kind, program string, row *table, text []byte, facts *Stated, counts **store.GateCounts, b *budget) store.GateOutput {
 	if len(text) > MaxScanBytes {
 		reason := ReasonTooLarge
 		return store.GateOutput{Kind: "unread", Reason: &reason}
@@ -117,11 +175,16 @@ func scan(kind, program string, row *table, text []byte, facts *Stated, counts *
 	if !wrapper && (row == nil || !row.countsIn(kind)) {
 		return store.GateOutput{Kind: "unattributable"}
 	}
-	// The rows a delegated line may match, by index (signedRows).
+	// The rows a delegated line may match, by index (signedRows), found
+	// within the scan's budget.
+	signedRows := b.signedRows
 	var counted uint64
 	if wrapper || row.delegate {
 		row = nil
 		counted = signedRows(text, kind, wrapper)
+		if b.over(0) {
+			return unreadBudget()
+		}
 		if wrapper && counted == 0 {
 			return store.GateOutput{Kind: "no_summary", Parser: program}
 		}
@@ -137,6 +200,9 @@ func scan(kind, program string, row *table, text []byte, facts *Stated, counts *
 			line, text = text[:i], text[i+1:]
 		} else {
 			text = nil
+		}
+		if b.over(len(line) + 1) {
+			return unreadBudget()
 		}
 		if facts != nil && !facts.Verdict {
 			facts.Verdict = verdictLine(line)
@@ -227,8 +293,10 @@ func verdictLine(line []byte) bool {
 // markers among them, as before signatures (WRAPPER-RUN1, D3). Only the rows
 // that read a run of kind count (countsIn): a test script that runs ruff first
 // is not signed by it, and matchDelegatedLine reads the rows counted here and
-// no other. One pass, which ends once every signed row is found.
-func signedRows(text []byte, kind string, wrapper bool) (counted uint64) {
+// no other. One pass, which ends once every signed row is found, or where the
+// scan's budget ends (b, nil for none: over), each row's read of a line
+// counted against it; scan then reads b and keeps none of what was counted.
+func (b *budget) signedRows(text []byte, kind string, wrapper bool) (counted uint64) {
 	rows := tables()
 	var open uint64
 	for i := range rows {
@@ -251,6 +319,9 @@ func signedRows(text []byte, kind string, wrapper bool) (counted uint64) {
 		for i := range rows {
 			if open&(1<<i) == 0 {
 				continue
+			}
+			if b.over(len(line) + 1) {
+				return counted
 			}
 			if matches(rows[i].sig, line) || wrapper && matches(rows[i].failSig, line) {
 				counted, open = counted|1<<i, open&^(1<<i)

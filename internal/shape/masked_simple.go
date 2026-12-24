@@ -2,6 +2,7 @@ package shape
 
 import (
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -30,7 +31,7 @@ func (p *lineParser) parseSimple() (command, bool) {
 
 	if assigns, ok := p.assignments(ws); ok {
 		c.op, c.assigns = opAssign, assigns
-		return c, true
+		return c, len(p.assigned) <= maxAssigned
 	}
 
 	k, ok := programToken(toks[s:e], false)
@@ -104,11 +105,11 @@ func (p *lineParser) parseSimple() (command, bool) {
 			for _, j := range args {
 				if t := toks[j]; !t.meta && isShellAssignment(t) {
 					name, v := splitAssignment(t.text)
-					p.assigned[name] = true
+					p.assign(name)
 					c.assigns = append(c.assigns, assignment{name, p.valueOf(token{text: v, quotedAt: -1})})
 				}
 			}
-			return c, true
+			return c, len(p.assigned) <= maxAssigned
 		}
 	}
 
@@ -200,9 +201,41 @@ func (p *lineParser) assignments(ws []int) ([]assignment, bool) {
 		out = append(out, assignment{name, val})
 	}
 	for _, a := range out {
-		p.assigned[a.name] = true
+		p.assign(a.name)
 	}
 	return out, true
+}
+
+// maxAssigned is how many names a line's assignments may set and the parser
+// still read it (parseSimple refuses the line past it). The run keeps every
+// name's value and each test on the line is read against the names, so with
+// no bound a line of n assignments and n tests cost n squared: 20,000 of each,
+// under the token bound, took seconds. No line a person or an agent writes
+// sets this many, and a refused line is not read, the under-claim.
+const maxAssigned = 256
+
+// assign records name as one an assignment on the line set, in the forms
+// readsAssigned looks a name up by: assigned, and for a plain name (isName)
+// its length in nameLens, kept ascending and once each, or for any other, one
+// with a subscript or a + (splitAssignment), the name itself in subscripted
+// under the plain name it starts with (nameRun; isShellAssignment vouches for
+// one). Nothing is kept past maxAssigned names, where the line is refused.
+func (p *lineParser) assign(name string) {
+	if p.assigned[name] || len(p.assigned) > maxAssigned {
+		return
+	}
+	p.assigned[name] = true
+	if run := nameRun(name); run < len(name) {
+		if p.subscripted == nil {
+			p.subscripted = map[string][]string{}
+		}
+		p.subscripted[name[:run]] = append(p.subscripted[name[:run]], name)
+		return
+	}
+	at, found := slices.BinarySearch(p.nameLens, len(name))
+	if !found {
+		p.nameLens = slices.Insert(p.nameLens, at, len(name))
+	}
 }
 
 // splitAssignment splits NAME=value; a subscript or += leaves a name no
@@ -218,12 +251,27 @@ func isName(s string) bool {
 		return false
 	}
 	for j := 0; j < len(s); j++ {
-		c := s[j]
-		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '_' || c >= '0' && c <= '9' && j > 0) {
+		if !nameByte(s[j], j == 0) {
 			return false
 		}
 	}
 	return true
+}
+
+// nameByte reports a byte a shell variable name may hold: a letter, `_`, or,
+// past the name's first byte, a digit.
+func nameByte(c byte, first bool) bool {
+	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '_' || c >= '0' && c <= '9' && !first
+}
+
+// nameRun is the length of the longest shell variable name s starts with, 0
+// where it starts with none.
+func nameRun(s string) int {
+	n := 0
+	for n < len(s) && nameByte(s[n], n == 0) {
+		n++
+	}
+	return n
 }
 
 // valueOf reads a word as a value: digits (or a sign and digits), $?, or a
@@ -258,14 +306,48 @@ func (p *lineParser) valueOf(t token) value {
 func (p *lineParser) readsStatus(s, e int) bool {
 	for j := s; j < e; j++ {
 		w := p.toks[j].text
-		if strings.Contains(w, "$?") || strings.Contains(w, "PIPESTATUS") {
+		if strings.Contains(w, "$?") || strings.Contains(w, "PIPESTATUS") || p.readsAssigned(w) {
 			return true
 		}
-		for name := range p.assigned {
-			if strings.Contains(w, "$"+name) || strings.Contains(w, "${"+name) {
+	}
+	return false
+}
+
+// readsAssigned reports a word that holds a `$` or a `${` with a name an
+// assignment on the line set right after it, the name being all of the
+// variable's or only its start (`$rcx` reads as rc's: the over-claim). It is
+// what a search of w for "$"+name and "${"+name over every name answers, asked
+// the other way round, so that a word costs its own length and not the number
+// of names: at each `$` the name that follows it (nameRun) is looked up in
+// assigned at each length a plain name has (nameLens), which finds a plain
+// name that starts it, and the names with a subscript or a + that start with
+// the whole of it (subscripted) are compared with what follows the `$`, since
+// such a name's own plain start ends where the byte that is no name's does.
+func (p *lineParser) readsAssigned(w string) bool {
+	if len(p.assigned) == 0 {
+		return false
+	}
+	for k := strings.IndexByte(w, '$'); k >= 0 && k+1 < len(w); {
+		rest := strings.TrimPrefix(w[k+1:], "{")
+		run := nameRun(rest)
+		for _, n := range p.nameLens {
+			if n > run {
+				break
+			}
+			if p.assigned[rest[:n]] {
 				return true
 			}
 		}
+		for _, name := range p.subscripted[rest[:run]] {
+			if strings.HasPrefix(rest, name) {
+				return true
+			}
+		}
+		next := strings.IndexByte(w[k+1:], '$')
+		if next < 0 {
+			break
+		}
+		k += 1 + next
 	}
 	return false
 }

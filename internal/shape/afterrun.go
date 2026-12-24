@@ -17,7 +17,9 @@ import (
 // or by its program's operand rule (ruleOf) and does not name all it may
 // write. Unread: one of them runs a program whose writes no word on the line
 // names -- a script, make, an interpreter on a file -- so what it does is not
-// on the line.
+// on the line. So is a perl or a sed no word arms as an editor whose program
+// text is not read as one that only prints (scriptMayWrite): `perl -e unlink`,
+// `perl fix.pl`, `sed 's/x/y/w out'`.
 //
 // A stage that writes nothing of itself does nothing here (keepsTree), nor
 // does one WrittenPaths reads as writing nothing. A line whose program the
@@ -419,6 +421,9 @@ func (a *AfterRun) read(w *targetWalk, s, e int) bool {
 		} else {
 			a.Unread = true
 		}
+	}
+	if ok && scriptMayWrite(toks, s, e, name) {
+		a.Unread = true
 	}
 	return true
 }
