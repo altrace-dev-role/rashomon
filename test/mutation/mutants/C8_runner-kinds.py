@@ -21,7 +21,7 @@ m("C8 mypy is not a typecheck runner", M,
 m("C8 semgrep and bandit are not scan runners", M,
   "\t\t{\"semgrep\"}, {\"bandit\"}, {\"gosec\"},", "\t\t{\"gosec\"},", K)
 m("C8 npm audit is not a scan runner", M,
-  "\t\t{\"pip-audit\"}, {\"npm\", \"audit\"}, {\"cargo\", \"audit\"},\n", "\t\t{\"pip-audit\"}, {\"cargo\", \"audit\"},\n", K)
+  "{\"pip-audit\"}, {\"npm\", \"audit\"}, {\"cargo\", \"audit\"},", "{\"pip-audit\"}, {\"cargo\", \"audit\"},", K)
 
 # The lists and how they are read.
 m("C8 the lint list is not read", M,

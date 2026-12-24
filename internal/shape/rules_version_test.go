@@ -45,7 +45,7 @@ var runnerListPins = map[int]string{
 	32: "d5109e1b7e32b63d29f1c6e84e282a9261633d1d80b71425d0e9647194dea7ff", // RulesVersion 32 names pest, php artisan test and swift test as test runs (testCommands)
 	33: "69181da86c4fb12ed3c2b09e6d01f8b3820ec064da6de2994fe04052e97d7134", // RulesVersion 33 names node --test as a test run (testCommands)
 	34: "00c4190bcae0d4971bc5581ec5ce6dffba43862c99d2b5478ac06f3d17abea34", // RulesVersion 34 names pnpm run test, yarn run test and bun run test as test runs, the lint and typecheck scripts by name, and bun run and bun build as builds
-	35: "810e2e560fea379e598216d9ad772f799f2fa69508a969b59e57a6dae408c7f4", // RulesVersion 35 names the lint, typecheck and scan runs behind make, tox, pre-commit and a package's scripts
+	35: "1ce578c948b4edcc54ee8456d54ea9177811132b88e3249a42286dba8ca76625", // RulesVersion 35 names the lint, typecheck and scan runs behind make, tox, pre-commit and a package's scripts
 }
 
 // runnerListsDigest digests testCommands, then buildCommands: each row's
@@ -187,7 +187,7 @@ var matcherPins = map[int]string{
 	32: "b0c4fb12f0f8e0701116722b25cb84276d120070197e53a041f8e86cb58c1fee", // RulesVersion 32 reads Pest's and php artisan test's runs by one row and swift test's by another (gateout's pest and swift); it repeats the digest of version 31
 	33: "b0c4fb12f0f8e0701116722b25cb84276d120070197e53a041f8e86cb58c1fee", // RulesVersion 33 names node --test as a test run; it repeats the digest of version 32
 	34: "b0c4fb12f0f8e0701116722b25cb84276d120070197e53a041f8e86cb58c1fee", // RulesVersion 34 names the run forms of the test, lint and typecheck scripts and reads bun test by its own row; it repeats the digest of version 33
-	35: "b0c4fb12f0f8e0701116722b25cb84276d120070197e53a041f8e86cb58c1fee", // RulesVersion 35 reads the make lint of `make lint; go test ./...` as a lint run
+	35: "9ef648606b81bbbd79bb1cbfafbcd502d52be9a89aa64ababb65e4b425d26fa0", // RulesVersion 35 reads the make lint of `make lint; go test ./...` as a lint run
 }
 
 // matcherCorpus is the lines matcherPins digests, a frozen copy: the lines
