@@ -168,6 +168,51 @@ func TestST7b_ASecondNoteWithTheSameKeyIsBudgetPattern(t *testing.T) {
 	wantLine(t, lastLines(t, ctx, 1)[0], LineStateSuppressed, SuppressedByBudgetPattern, DeliverySuppressedBudget)
 }
 
+// TestST_HandoffBoundaryDeliversAfterThreeNotes: a push or pull request
+// warning delivers even after the prompt's three-note window is full, while
+// repeating the exact same boundary key in the same prompt is still suppressed.
+func TestST_HandoffBoundaryDeliversAfterThreeNotes(t *testing.T) {
+	ctx := routerContext(t)
+	ctx.Event = EventPreToolUse
+	ctx.Client.Version = "2.1.354"
+	for i, f := range []Finding{regressionNote(t, "go test", 5, "k0", LevelNudge), staleNote(t, "go test", 6), maskedNote(t, "k2", 7)} {
+		if out := Route(ctx, []Finding{f}); out.AdditionalContext == "" {
+			t.Fatalf("note %d did not print", i+1)
+		}
+	}
+	prio, _ := pattern.Priority(pattern.SubtaskGate)
+	for _, tc := range []struct {
+		kind  Kind
+		words string
+		key   string
+		seq   int64
+	}{
+		{"pr", "this pull request", "boundary:pr:test:9", 9},
+		{"push", "this push", "boundary:push:test:10", 10},
+	} {
+		msg, err := render.New(pattern.SubtaskGate, render.BoundaryOwedBinding{
+			Boundary: slot.NewEnum(slot.EnumBoundary, tc.words),
+			Gate:     slot.Gate("test"),
+			Open:     slot.Count(1),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := Finding{
+			Pattern: pattern.SubtaskGate, Kind: tc.kind, Key: tc.key, Priority: prio,
+			MaxLevel: LevelNudge, StopForm: StopFormNone, Message: msg, AfterSeq: tc.seq,
+		}
+		if out := Route(ctx, []Finding{f}); out.AdditionalContext == "" {
+			t.Fatalf("%s boundary note did not print after three notes", tc.kind)
+		}
+		wantLine(t, lastLines(t, ctx, 1)[0], LineStateDelivered, "", DeliveryDelivered)
+		if out := Route(ctx, []Finding{f}); out != (Output{}) {
+			t.Fatalf("repeated %s boundary key printed %+v", tc.kind, out)
+		}
+		wantLine(t, lastLines(t, ctx, 1)[0], LineStateSuppressed, SuppressedByBudgetPattern, DeliverySuppressedBudget)
+	}
+}
+
 // TestST7c_TheSixthFlagIsACandidate: five flags print per prompt; the sixth
 // waits for the turn-end line as a candidate, delivery null (tech 4.2.5;
 // card 2.2 A6: deferred is 4.2.6 step 5's word for the next prompt).

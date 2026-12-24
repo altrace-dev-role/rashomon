@@ -46,6 +46,9 @@ m("ST-2.2 a key the prompt delivered is not read", D,
 m("ST-2.2 the call's second note is not superseded", D,
   '\t\tcase note >= 0:\n\t\t\tp.state, p.by, p.decide = LineStateSuperseded, reason(SuppressedByBudgetBatch), false\n',
   '', "TestST1b_")
+m("ST-2.2 a handoff boundary note is starved by the window", D,
+  '\t\tcase handoffBoundary(p.f):\n\t\t\tp.state, p.decide, note = LineStateDelivered, false, i\n',
+  '', "TestST_HandoffBoundaryDeliversAfterThreeNotes")
 m("ST-2.2 the notes cap is 4", D, '\tmaxNotes = 3\n', '\tmaxNotes = 4\n', "TestST7_")
 m("ST-2.2 the flags cap is 6", D, '\tmaxFlags = 5\n', '\tmaxFlags = 6\n', "TestST7c_")
 m("ST-2.2 the flag printed beside a note", D,

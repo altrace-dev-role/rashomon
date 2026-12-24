@@ -526,6 +526,13 @@ func pairOff(plans []plan, note, flag int) (int, int) {
 // note did, one per call under the prompt's cap, and every other flag is
 // a candidate for the turn-end line. It returns the indexes that print, -1
 // for none.
+// handoffBoundary reports a pre-push or pre-PR warning, an irreversible
+// external handoff boundary that must not be starved by earlier prompt notes
+// while still deduplicating once per key and one note per hook batch.
+func handoffBoundary(f Finding) bool {
+	return f.Pattern == pattern.SubtaskGate && (f.Kind == "pr" || f.Kind == "push")
+}
+
 func charge(plans []plan, have counts) (note, flag int) {
 	note, flag = -1, -1
 	for i := range plans {
@@ -542,6 +549,8 @@ func charge(plans []plan, have counts) (note, flag int) {
 			p.state, p.decide, note = LineStateDelivered, false, i
 		case note >= 0:
 			p.state, p.by, p.decide = LineStateSuperseded, reason(SuppressedByBudgetBatch), false
+		case handoffBoundary(p.f):
+			p.state, p.decide, note = LineStateDelivered, false, i
 		case n+reserve >= maxNotes:
 			p.suppress(SuppressedByBudgetWindow)
 		case repeat && n+reserve+1 >= maxNotes:
