@@ -409,7 +409,7 @@ a delivery check passes or Claude Code is newer; the line above then tells you.
 
 Two notes need no spec. When the same check fails again after an edit, the note
 says how many edits were made between the two failures, or which files they
-wrote where the record keeps paths. At a `git push`,
+wrote where the record keeps paths. At a `git commit`, a `git push`,
 `gh pr create` or `gh pr edit`, or an MCP server's pull request tool, the note
 says which check failed or has no passing run since the last edit. On Claude Code
 2.1.280 and later that note goes out with the hook before the call, and Claude

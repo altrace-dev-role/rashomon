@@ -346,6 +346,64 @@ func TestDG1g_CIGateRowCarriesItsSource(t *testing.T) {
 	}
 }
 
+// TestDG1i_DeclaredGateWatchedRedThenGreen: a declared gate owes a
+// watched_red_then_green row of its own, under its gate id and source spec,
+// from its first red run: met where an edit lies between the red and the
+// green, unmet where the green is a re-run with no edit, and no row where no
+// run was red. A script that ran the gate's runner (WRAPPER-RUN1) is watched as
+// a direct run is, by the summary its output holds.
+func TestDG1i_DeclaredGateWatchedRedThenGreen(t *testing.T) {
+	script := func(seq int64, outcome, kind string) call {
+		c := call{seq: seq, tool: "Bash", prog: "./test.sh", class: shape.VerbExecute, outcome: outcome, loc: "d:repo",
+			gateOutput: &store.GateOutput{Kind: kind, Parser: "go"}}
+		if outcome == store.ExecFailed {
+			c.exit = 1
+		}
+		return c
+	}
+	const direct, wrapper = "go test ./...", "./test.sh"
+	for _, c := range []struct {
+		name  string
+		line  string
+		calls []call
+		want  ObligationState // "" is no row
+		cites []int           // the calls the row cites, by index
+	}{
+		{"red, edit, green", direct, []call{redRun(1), edit(2, "pkg/a.go"), greenRun(3)}, ObligationMet, []int{0, 1, 2}},
+		{"red, green, no edit", direct, []call{redRun(1), greenRun(2)}, ObligationUnmet, []int{0, 1}},
+		{"green only", direct, []call{edit(1, "pkg/a.go"), greenRun(2)}, "", nil},
+		{"wrapped red, edit, wrapped green", wrapper, []call{script(1, store.ExecFailed, outSummaryFail), edit(2, "pkg/a.go"),
+			script(3, store.ExecOK, outSummaryPass)}, ObligationMet, []int{0, 1, 2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := runOf(t, c.calls...)
+			for _, x := range c.calls {
+				if x.tool == "Bash" {
+					recorded(t, r, x.seq, c.line)
+				}
+			}
+			ranIn(r, "/repo", "")
+			snap, obs := dgLedger(r, dgSpec(spec.Trusted, dgGate("unit", "go", "test", "./...")), dgKey, dgPoint(10))
+			if g, ok := gateNamed(snap.Gates, "spec:unit"); !ok || g.LastRun == nil {
+				t.Fatalf("premise: spec:unit %+v (present %v), want it bound to its runs", g, ok)
+			}
+			if c.want == "" {
+				noRow(t, obs, WatchedRedThenGreen)
+				return
+			}
+			o := rowOf(t, obs, WatchedRedThenGreen)
+			var cites []int64
+			for _, i := range c.cites {
+				cites = append(cites, declSeq(r, i))
+			}
+			wantRow(t, o, c.want, cites...)
+			if o.ID != ObligationID(ScopeSession, WatchedRedThenGreen, "spec:unit") || o.Source != "spec" {
+				t.Errorf("row %+v, want spec:unit's own id and source spec", o)
+			}
+		})
+	}
+}
+
 // TestDG1h_EvaluateWithoutKeyDeclaresNothing: with no install key no
 // declared line can be digested as the hook digested the run, so Evaluate,
 // whose signature is frozen, and a nil key elsewhere declare no gate; the

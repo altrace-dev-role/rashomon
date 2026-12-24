@@ -14,15 +14,28 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
-// Boundary is a call about to take work out of the session: a push, or a pull
-// request with its own words. It is read from the call's input in memory.
+// Boundary is a call about to take work out of the session: a commit, a push,
+// or a pull request with its own words. It is read from the call's input in
+// memory. With neither bit set it is a push.
 type Boundary struct {
 	PullRequest bool
+	Commit      bool
 	// Text is the pull request's title and body, nil for none.
 	Text []byte
 	// Script names the project's script a recorded program and command digest
 	// are a plain run of, "" where none is proven.
 	Script func(program, digest string) string
+}
+
+// PointKind is the kind of point b is judged at (PF-PG13).
+func (b Boundary) PointKind() string {
+	switch {
+	case b.PullRequest:
+		return PointPR
+	case b.Commit:
+		return PointCommit
+	}
+	return PointPush
 }
 
 // openCheck is one check the record holds no pass of: a gate whose last run
@@ -44,12 +57,16 @@ func AtBoundary(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte
 	if run == nil {
 		return nil
 	}
+	pt.Kind = b.PointKind()
 	snap := evaluate(run, idx, sp, key, nil, root, pt, now, &classified{})
 	claims := claimsPassed(b.Text, key, snap.Gates, WroteRelevant(run, pt.Seq))
 	failed, owed := openGates(snap.Gates, claims)
 	open := slices.Concat(failed, openScripts(bashRuns(run, pt.Seq), b.Script), owed)
 	kind, words := steer.Kind("push"), "this push"
-	if b.PullRequest {
+	switch pt.Kind {
+	case PointCommit:
+		kind, words = "commit", "this commit"
+	case PointPR:
 		kind, words = "pr", "this pull request"
 		if claims {
 			words = "this pull request, whose text claims a pass"

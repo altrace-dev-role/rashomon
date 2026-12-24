@@ -24,8 +24,8 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
-// The note before a push or a pull request: the checks the record holds open,
-// said once at the call that takes the work out of the session. It never stops
+// The note before a commit, a push or a pull request: the checks the record
+// holds open, said once at the call that takes the work out of the session. It never stops
 // the call. The command line and the pull request's words are read in memory
 // for this one answer, and nothing keeps them.
 
@@ -33,14 +33,15 @@ import (
 const boundaryTextMax = 64 << 10
 
 // atBoundary is the first look at every call, over the payload's bytes with no
-// decode and no allocation: whether it may be a push or a pull request.
+// decode and no allocation: whether it may be a commit, a push or a pull
+// request.
 func atBoundary(p *hookio.Payload) bool {
 	return p != nil && (bytes.Contains(p.Raw, []byte("gh pr ")) || bytes.Contains(p.Raw, []byte("pull_request")) ||
-		bytes.Contains(p.Raw, []byte("git")) && bytes.Contains(p.Raw, []byte(" push")))
+		bytes.Contains(p.Raw, []byte("git")) && (bytes.Contains(p.Raw, []byte(" push")) || bytes.Contains(p.Raw, []byte(" commit"))))
 }
 
-// printBoundary writes the note before a push or a pull request, where there is
-// one. Its error is always nil: a note that cannot be made is not printed, and
+// printBoundary writes the note before a commit, a push or a pull request,
+// where there is one. Its error is always nil: a note that cannot be made is not printed, and
 // the call goes ahead.
 func printBoundary(st *store.Store, p *hookio.Payload, id harness.Identity, stdout io.Writer) error {
 	if atBoundary(p) {
@@ -51,8 +52,8 @@ func printBoundary(st *store.Store, p *hookio.Payload, id harness.Identity, stdo
 	return nil
 }
 
-// boundaryNote is what the hook prints for a call that is a push or a pull
-// request, nil for any other call and where the record holds no check open.
+// boundaryNote is what the hook prints for a call that is a commit, a push or
+// a pull request, nil for any other call and where the record holds no check open.
 func boundaryNote(st *store.Store, p *hookio.Payload, id harness.Identity, now time.Time) []byte {
 	var c hook.StopCall
 	var tool, agentID string
@@ -84,7 +85,7 @@ func boundaryNote(st *store.Store, p *hookio.Payload, id harness.Identity, now t
 	if root != "" {
 		idx, _ = verify.ReadIndex(verify.IndexPath(st.Root(), root))
 	}
-	pt := verify.Point{Seq: at, SessionID: c.SessionID, PromptID: &c.PromptID, StoreRoot: st.Root()}
+	pt := verify.Point{Kind: b.PointKind(), Seq: at, SessionID: c.SessionID, PromptID: &c.PromptID, StoreRoot: st.Root()}
 	if agentID != "" {
 		pt.AgentID = &agentID
 	}
@@ -107,7 +108,9 @@ func boundaryNote(st *store.Store, p *hookio.Payload, id harness.Identity, now t
 	return note
 }
 
-// boundaryCall reads a call as a push or a pull request.
+// boundaryCall reads a call as a commit, a push or a pull request. A line that
+// commits and then pushes or opens a pull request is the latter: the note goes
+// out once, for the step that takes the work furthest.
 func boundaryCall(tool string, input json.RawMessage, cwd string) (verify.Boundary, bool) {
 	if strings.HasPrefix(tool, "mcp__") {
 		return mcpBoundary(tool, input)
@@ -117,7 +120,9 @@ func boundaryCall(tool string, input json.RawMessage, cwd string) (verify.Bounda
 		return verify.Boundary{}, false
 	}
 	cmds, whole := shape.Commands(line)
+	commit := false
 	for _, c := range cmds {
+		commit = commit || gitCommit(c.Words)
 		if gitPush(c.Words) {
 			return verify.Boundary{}, true
 		}
@@ -126,7 +131,7 @@ func boundaryCall(tool string, input json.RawMessage, cwd string) (verify.Bounda
 		}
 	}
 	if whole {
-		return verify.Boundary{}, false
+		return verify.Boundary{Commit: commit}, commit
 	}
 	// A line the reader stops in, as at the `$(cat <<'EOF'` a pull request's
 	// body is often written with: the words at the start of a command.
@@ -135,7 +140,11 @@ func boundaryCall(tool string, input json.RawMessage, cwd string) (verify.Bounda
 			return verify.Boundary{PullRequest: true, Text: unquoted(line)}, true
 		}
 	}
-	return verify.Boundary{}, startsCommand(line, "git push")
+	if startsCommand(line, "git push") {
+		return verify.Boundary{}, true
+	}
+	commit = commit || startsCommand(line, "git commit ")
+	return verify.Boundary{Commit: commit}, commit
 }
 
 var mcpPROnce struct {
@@ -187,6 +196,20 @@ func gitPush(words []string) bool {
 		at++
 	}
 	return at < len(words) && words[at] == "push" && !slices.Contains(words, "--dry-run") && !slices.Contains(words, "-n")
+}
+
+// gitCommit reports `git commit`, past git's own options, that is no dry run.
+// A commit with -n (--no-verify) skips hooks and still counts as a commit.
+func gitCommit(words []string) bool {
+	if verify.GitVerb(words) != "commit" {
+		return false
+	}
+	for _, w := range words {
+		if w == "--dry-run" {
+			return false
+		}
+	}
+	return true
 }
 
 // ghPullRequest reports `gh pr create` and `gh pr edit`.

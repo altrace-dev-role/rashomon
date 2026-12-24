@@ -74,9 +74,14 @@ type StopInput struct {
 	// (reqObligations); nil for none, and then the ledger and the view are
 	// what they were without it. No caller fills it yet.
 	Reqs []ReqRow
-	// Produced is each row the graph's producers derived (W-M3.3); nil for
-	// none. Until those cards, EvaluateStop does not read it.
+	// Produced is each row the graph's producers derived (W-M3.3), placed after
+	// the platform rows (producedObligations); nil for none, and then the
+	// ledger is what it was without it. No caller fills it yet.
 	Produced []ProducedRow
+	// SinceSeq is the boundary before a subtask, commit, push or pull request
+	// point, whose window starts after it (scopeWindow); 0 reads it from the
+	// record. A Stop and a subagent's stop do not read it.
+	SinceSeq int64
 }
 
 // InferredGate is a test command read from the project's own files: its
@@ -138,8 +143,12 @@ type StopView struct {
 	Expected []Expected
 	// Obligations is the ledger at the Stop point (PF-PG5): the gates' rows
 	// over the classification Snap came from, then Expected's rows, then the
-	// turn's rows (turnObligations, W-M3.1), never nil.
+	// turn's rows (turnObligations, W-M3.1) or the point's window rows
+	// (scopeObligations, PF-PG13), never nil.
 	Obligations []Obligation
+	// Produced is StopInput.Produced, so a reader of Obligations can name a
+	// produced row by its family (ProducedFamily).
+	Produced []ProducedRow
 	// Unbound is each repository spec, project-relative, the session edited
 	// after the user trusted it (SPEC-TRUST-DROP1): its binding names
 	// another digest, so what it declares flags to the user only until
@@ -225,6 +234,9 @@ type StopView struct {
 	Launched int64
 }
 
+// AllMet is LedgerAllMet over the view's own snapshot and ledger.
+func (v *StopView) AllMet() bool { return LedgerAllMet(v.Snap, v.Obligations) }
+
 // UntrustedGate is a gate a spec declares while the spec reads untrusted:
 // its id, and the spec's path, project-relative as Unbound names it.
 type UntrustedGate struct{ ID, Spec string }
@@ -260,7 +272,7 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	roots := gateRoots(&snap)
 	turn := countTurn(run, counted, in.PromptID, pt.Seq, roots)
 	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
-	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx,
+	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Produced: in.Produced, Index: idx,
 		Violations: turnViolations(snap.SpecVerdicts, turn.FirstSeq)}
 	turnWindow, _ := promptWindow(run, in.PromptID, pt.Seq)
 	v.Owed = owedGates(run, counted, &snap, turnWindow, pt.Seq)
@@ -317,7 +329,7 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	// rows read the session's relevant write alone.
 	wrote := WroteRelevant(run, pt.Seq)
 	read := (owed || wrote) && turnActed(run, in.PromptID, pt.Seq)
-	v.Scan = Claims(in.Head, in.Tail, in.Key, snap.Gates, read, SourceFinalMessage, in.Delivered)
+	v.Scan = Claims(in.Head, in.Tail, in.Key, snap.Gates, read, claimSourceFor(pt.Kind), in.Delivered)
 	// The record keeps every claim the scan read. unowed filters Scan in
 	// place, so where it may withhold one the record takes a copy first.
 	recorded := v.Scan.Claims
@@ -336,8 +348,10 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	if written := pyPlatformPaths(in.PyPlatform, snap.ProjectRoot, c.writes, pt.Seq); len(written) > 0 {
 		pyPlatform(&v, snap, &c, run, in.Key, in.PyPlatform(snap.ProjectRoot, written))
 	}
+	v.Obligations = append(v.Obligations, producedObligations(pointScope(snap), &snap, in.Produced)...)
 	turnRows, cut := turnObligations(snap, &c, run, in.PromptID, in.Root, in.UnitOf)
 	v.Obligations, v.UnitRowsCut = append(v.Obligations, turnRows...), cut
+	v.Obligations = append(v.Obligations, scopeObligations(snap, &c, run, in)...)
 	if len(in.Reqs) > 0 {
 		v.Obligations = append(v.Obligations, reqObligations(pointScope(snap), &snap, in.Reqs)...)
 	}

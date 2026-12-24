@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -22,12 +23,14 @@ import (
 // spec (and the Stop's, where it differs), the inferred gate the checkpoint
 // lists required with no pass of its exact command recorded now
 // (stopReplay.Unpassed, F-614-3 (b)), the task file outside spec_digest,
-// the tree read now and the final message the record does not keep. Then one
+// the tree read now, the final message the record does not keep, whether the
+// ledger is all met (verify.LedgerAllMet) and each row left undecided for a
+// stated reason. Then one
 // row to a line: id, scope, kind, source, state, the evidence seqs joined by
 // commas ("-" for none) and the family the id digests (a declared gate's id
 // for its rows; "-" where none of the view's gates or kinds gives it), and
-// for a turn row (W-M3.1) the From of the window the replay read and its
-// unit ("-" for a gate's row of the whole turn), one space apart; or, with
+// for a turn row (W-M3.1), or a subtask's or commit's (PF-PG13), the From of
+// the window the replay read and its unit ("-" for a gate's row of the whole turn), one space apart; or, with
 // no row, a line naming the point.
 
 // reportLedger prints sessionID's ledger to stdout.
@@ -91,10 +94,20 @@ func ledgerText(r stopReplay) string {
 	b.WriteString(platformHeader(v.Platform.Log))
 	b.WriteString(platformWarning(v.Platform))
 	b.WriteString("final message: not in the record, so judgment_disclosed reads unknown\n")
+	if v.AllMet() {
+		b.WriteString("ledger: all-met\n")
+	} else {
+		b.WriteString("ledger: open\n")
+	}
+	families := ledgerFamilies(v, r.Turn)
+	for _, o := range v.Obligations {
+		if o.Reason != "" {
+			fmt.Fprintf(&b, "undecided: %s (%s)\n", ledgerName(cmp.Or(families[o.ID], "-")), o.Reason)
+		}
+	}
 	if len(v.Obligations) == 0 {
 		fmt.Fprintf(&b, "no obligation rows at seq %d\n", seq)
 	}
-	families := ledgerFamilies(v, r.Turn)
 	for _, o := range v.Obligations {
 		b.WriteString(ledgerRow(o, families[o.ID], r.Turn))
 	}
@@ -123,15 +136,26 @@ func specNow(sp *spec.Compiled) string {
 // ledgerFamilies maps each row's id to the family ObligationID digested it
 // over: a gate's Family, a declared gate's Gate id (every declared gate's
 // Family is "declared", so its rows digest the id instead, DECLARED-GATES1),
-// an expected row's evidence kind, a spec_rule row's rule id, or a
-// platform_impact row's package and hash. A turn row's family is its gate's,
+// an expected row's evidence kind, a spec_rule row's rule id, a
+// platform_impact row's package and hash, or a produced row's source, unit
+// and subject (verify.ProducedFamily). A turn row's family is its gate's,
 // digested by TurnObligationID over turn, the window the replay read, and the
-// row's Unit (W-M3.1). A row carries no such text (D-A1), so it is recomputed
+// row's Unit (W-M3.1); so is a subtask's or commit's row's, by
+// WindowObligationID (PF-PG13). A row carries no such text (D-A1), so it is recomputed
 // over the view's gates and kinds, and the string printed is whichever
 // digests to the id. Cost: O(R x (2G + K)) digests, a verb's, never a hook's.
 func ledgerFamilies(v verify.StopView, turn verify.Window) map[string]string {
 	out := make(map[string]string, len(v.Obligations))
+	produced := make(map[string]string, len(v.Produced))
+	for _, p := range v.Produced {
+		fam := verify.ProducedFamily(p)
+		produced[verify.ObligationID(verify.ScopeSession, p.Kind, fam)] = fam
+	}
 	for _, o := range v.Obligations {
+		if fam, ok := produced[o.ID]; ok {
+			out[o.ID] = fam
+			continue
+		}
 		if o.Kind == verify.ExpectedEvidence {
 			for _, e := range v.Expected {
 				if verify.ObligationID(o.Scope, o.Kind, e.Kind) == o.ID {
@@ -165,6 +189,9 @@ func ledgerFamilies(v verify.StopView, turn verify.Window) map[string]string {
 			// its unit (verify.TurnObligationID, W-M3.1).
 			idOf = func(fam string) string { return verify.TurnObligationID(o.Kind, fam, turn, o.Unit) }
 		}
+		if o.Scope == verify.ScopeSubtask || o.Scope == verify.ScopeCommit {
+			idOf = func(fam string) string { return verify.WindowObligationID(o.Scope, o.Kind, fam, turn, o.Unit) }
+		}
 	gates:
 		for _, g := range v.Snap.Gates {
 			for _, fam := range []string{g.Family, g.Gate} {
@@ -181,8 +208,9 @@ func ledgerFamilies(v verify.StopView, turn verify.Window) map[string]string {
 // ledgerRow is o as one line, family "" printed as "-". A turn row's id
 // digests its window's From and its Unit, which the family names neither of,
 // so a turn row adds both: turn's From, turn being the window the replay
-// read its turn rows over, and the Unit, "" printed as "-" (W-M3.1). Family
-// and Unit print in ledgerName's form (TREENAME1).
+// read its turn rows over, and the Unit, "" printed as "-" (W-M3.1); a
+// subtask's or commit's row adds the same two, and a session row keeps its
+// seven columns. Family and Unit print in ledgerName's form (TREENAME1).
 func ledgerRow(o verify.Obligation, family string, turn verify.Window) string {
 	ev := "-"
 	if len(o.Evidence) > 0 {
@@ -196,7 +224,7 @@ func ledgerRow(o verify.Obligation, family string, turn verify.Window) string {
 		family = "-"
 	}
 	cols := []string{o.ID, o.Scope, string(o.Kind), o.Source, string(o.State), ev, ledgerName(family)}
-	if o.Scope == verify.ScopeTurn {
+	if o.Scope != verify.ScopeSession {
 		unit := o.Unit
 		if unit == "" {
 			unit = "-"

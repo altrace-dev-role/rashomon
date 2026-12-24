@@ -40,8 +40,8 @@ const (
 	// post's note and the Stop's line say a conflict in the same words. A
 	// withheld kind has none, and the engine's own kind word is refused.
 	EnumConflictPhrase
-	// EnumBoundary is the call a boundary note stands before: a push, or a
-	// pull request, whose own text may claim the checks pass.
+	// EnumBoundary is the call a boundary note stands before: a commit, a
+	// push, or a pull request, whose own text may claim the checks pass.
 	EnumBoundary
 )
 
@@ -68,7 +68,7 @@ var enumTables = map[EnumTable][]string{
 		"changes a signature that a caller no longer fits",
 		"edits a file a rule protects",
 	},
-	EnumBoundary: {"this push", "this pull request", "this pull request, whose text claims a pass"},
+	EnumBoundary: {"this commit", "this push", "this pull request", "this pull request, whose text claims a pass"},
 }
 
 // Enum is one value of a closed table. It renders unquoted, so only a
