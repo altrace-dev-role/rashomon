@@ -86,6 +86,9 @@ type MineResult struct {
 	// Episodes counts the new episodes kept and Known those already kept;
 	// Refused counts episodes not kept for being secret-shaped.
 	Episodes, Known, Refused int
+	// RefusedDeltas counts the new episodes kept whose resolution was typed
+	// as a refusal: they are kept and make no lesson.
+	RefusedDeltas int
 	// Skipped counts records too long to read; Unmarked the transcripts
 	// whose mark was not kept (writeMarks).
 	Skipped, Unmarked int
@@ -129,6 +132,9 @@ type episodeRow struct {
 	Template string      `json:"template,omitempty"`
 	Added    []string    `json:"added,omitempty"`
 	Removed  []string    `json:"removed,omitempty"`
+	// Delta is what resolved the episode, typed (ClassifyEpisode): absent on a
+	// row kept before it was, and no part of ID.
+	Delta *episode.Delta `json:"delta,omitempty"`
 }
 
 // newEpisodeRow is the row kept for e. The template is kept with what e's
@@ -143,6 +149,7 @@ func newEpisodeRow(session string, e episode.Episode) episodeRow {
 	}
 	if e.Resolution != nil {
 		r.Added, r.Removed = e.Resolution.Added, e.Resolution.Removed
+		r.Delta = ClassifyEpisode(e, "")
 	}
 	key, _ := json.Marshal(e.Key)
 	sum := sha256.Sum256([]byte(session + "\x00" + fmt.Sprint(r.AtUnix) + "\x00" + string(key) + "\x00" + e.Template))
@@ -155,8 +162,10 @@ func (r episodeRow) episode() episode.Episode {
 	if r.AtUnix != 0 {
 		e.At = time.Unix(r.AtUnix, 0).UTC()
 	}
-	if len(r.Added) > 0 || len(r.Removed) > 0 {
-		e.Resolution = &episode.Resolution{Added: r.Added, Removed: r.Removed}
+	// A rerun that passed with nothing changed resolved nothing to state.
+	typed := r.Delta != nil && r.Delta.Kind != episode.DeltaTransient
+	if len(r.Added) > 0 || len(r.Removed) > 0 || typed {
+		e.Resolution = &episode.Resolution{Added: r.Added, Removed: r.Removed, Delta: r.Delta}
 	}
 	return e
 }
@@ -390,6 +399,9 @@ func (m *miner) keep(fresh []episodeRow) (fit bool, err error) {
 		m.kept[r.ID] = struct{}{}
 		m.rows = append(m.rows, r)
 		m.res.Episodes++
+		if r.Delta != nil && r.Delta.Refusal != "" {
+			m.res.RefusedDeltas++
+		}
 	}
 	return true, nil
 }
@@ -513,7 +525,7 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time) error
 			return err
 		}
 		sum := sha256.Sum256(key)
-		in, err := json.Marshal(lessonsFile{Schema: l.file.Schema, Lessons: []Lesson{{ID: lessonID(c.Key, sum[:]), Text: c.Text, Key: &c.Key, Mode: ModePreventive}}})
+		in, err := json.Marshal(lessonsFile{Schema: l.file.Schema, Lessons: []Lesson{{ID: lessonID(c.Key, sum[:]), Text: c.Text, Key: &c.Key, Mode: ModePreventive, Delta: c.Delta}}})
 		if err != nil {
 			return err
 		}
@@ -547,6 +559,9 @@ func (r MineResult) Write(w io.Writer) error {
 		fmt.Fprintf(bw, "%d not read to the end: the budget was spent; the next run goes on\n", r.Deferred)
 	}
 	fmt.Fprintf(bw, "%d new episodes kept, %d already kept\n", r.Episodes, r.Known)
+	if r.RefusedDeltas > 0 {
+		fmt.Fprintf(bw, "%d of the new ones were resolved by a change no lesson may carry\n", r.RefusedDeltas)
+	}
 	if r.Refused > 0 {
 		fmt.Fprintf(bw, "%d episodes not kept: their text is secret-shaped\n", r.Refused)
 	}

@@ -88,6 +88,8 @@ type Lesson struct {
 	// TextSource is "model" for text a response reworded (Ingest), absent for
 	// the template's own.
 	TextSource string `json:"text_source,omitempty"`
+	// Delta is what resolved the lesson's episodes, one that may be learned.
+	Delta *episode.Delta `json:"delta,omitempty"`
 }
 
 // AwaitsApproval reports whether a person has yet to approve the lesson for
@@ -403,7 +405,7 @@ func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err err
 			continue
 		}
 		l.file.Lessons = append(l.file.Lessons, Lesson{ID: ls.ID, Tier: TierProposed, Text: ls.Text, SinceUnixMS: now.UnixMilli(),
-			Key: keyOf(ls), Mode: modeOf(ls)})
+			Key: keyOf(ls), Mode: modeOf(ls), Delta: deltaOf(ls)})
 		added++
 	}
 	return added, skipped, nil

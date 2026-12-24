@@ -134,8 +134,9 @@ func commandWords(cmd string) []string {
 // resolution is what came between the failure at act i and the pass at
 // act k.
 func (s *session) resolution(i, k int) *Resolution {
-	r := &Resolution{}
 	failed, passed := s.acts[i].call.Command, s.acts[k].call.Command
+	r := &Resolution{FailedCmd: failed, PassedCmd: passed, FailedCwd: s.acts[i].cwd, PassedCwd: s.acts[k].cwd, Root: s.root}
+	r.HumanBetween, r.UntypedBetween = s.spokenBetween(i, k)
 	if failed != "" || passed != "" {
 		r.Added, r.Removed = wordDelta(fields(failed), fields(passed))
 	}
@@ -153,6 +154,7 @@ func (s *session) resolution(i, k int) *Resolution {
 		if !before[a.sig] && !seen[a.sig] && a.sig != s.acts[i].sig {
 			seen[a.sig] = true
 			r.Before = append(r.Before, a.sig)
+			r.BeforeCmds = append(r.BeforeCmds, a.call.Command)
 		}
 		if a.edits() && a.passed() {
 			for _, p := range a.paths {
@@ -165,6 +167,24 @@ func (s *session) resolution(i, k int) *Resolution {
 	}
 	slices.Sort(r.Edited)
 	return r
+}
+
+// spokenBetween is whether the person typed a line between act i's result and
+// act k's call, and whether a line stood there that is not known to be typed:
+// one with no mark, or the client's note of an interrupt.
+func (s *session) spokenBetween(i, k int) (human, untyped bool) {
+	for _, l := range s.said {
+		if l.side || l.step <= s.acts[i].end || l.step >= s.acts[k].step {
+			continue
+		}
+		switch {
+		case l.sig != trace.SignalNone || l.orig == trace.OriginUnknown:
+			untyped = true
+		case l.orig == trace.OriginPerson:
+			human = true
+		}
+	}
+	return human, untyped
 }
 
 // wordDelta is the words b has that a has not, and the reverse, in order.
