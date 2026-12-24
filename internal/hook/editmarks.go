@@ -2,13 +2,15 @@ package hook
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
 	"path/filepath"
+	"strconv"
+	"sync"
 
 	"github.com/altrace-dev-role/rashomon/internal/editmarks"
+	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -144,6 +146,117 @@ func marksBefore(st *store.Store, tool, cwd string, path *string) (map[string]in
 // the counts; the call's own declaration is asked for by its id, since a call
 // made beside it may have declared later. One pass over the session's records,
 // for a Write with the switch on alone.
+var declaredBeforeOnce struct {
+	sync.Once
+	keys *jsonscan.KeySet
+}
+
+func declaredBeforeKeys() *jsonscan.KeySet {
+	declaredBeforeOnce.Do(func() {
+		declaredBeforeOnce.keys = jsonscan.NewKeySet("tool_use_id", "edit_marks_before")
+	})
+	return declaredBeforeOnce.keys
+}
+
+type declaredMarks struct {
+	ToolUseID       string
+	EditMarksBefore map[string]int
+}
+
+func decodeDeclaredBefore(line []byte) (d declaredMarks, ok bool) {
+	var spans [2]jsonscan.Span
+	if jsonscan.Top(line, declaredBeforeKeys(), spans[:]) != nil || spans[0].Kind != jsonscan.String {
+		return declaredMarks{}, false
+	}
+	id, err := jsonscan.DecodeString(line, spans[0])
+	if err != nil {
+		return declaredMarks{}, false
+	}
+	d.ToolUseID = id
+	switch spans[1].Kind {
+	case jsonscan.Absent, jsonscan.Null:
+		return d, true
+	case jsonscan.Object:
+		m, ok := decodeIntMap(spans[1].Raw(line))
+		if !ok {
+			return declaredMarks{}, false
+		}
+		d.EditMarksBefore = m
+		return d, true
+	default:
+		return declaredMarks{}, false
+	}
+}
+
+// decodeIntMap reads a JSON object of string keys and int values from buf,
+// which jsonscan.Top has already validated with json.Valid.
+func decodeIntMap(buf []byte) (map[string]int, bool) {
+	skip := func(i int) int {
+		for i < len(buf) && (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\n' || buf[i] == '\r') {
+			i++
+		}
+		return i
+	}
+	i := skip(0)
+	if i >= len(buf) || buf[i] != '{' {
+		return nil, false
+	}
+	m := map[string]int{}
+	i = skip(i + 1)
+	if i < len(buf) && buf[i] == '}' {
+		return m, true
+	}
+	for i < len(buf) {
+		if buf[i] != '"' {
+			return nil, false
+		}
+		j := i + 1
+		for j < len(buf) {
+			if buf[j] == '\\' {
+				j += 2
+				continue
+			}
+			if buf[j] == '"' {
+				break
+			}
+			j++
+		}
+		if j >= len(buf) {
+			return nil, false
+		}
+		k, err := jsonscan.DecodeString(buf, jsonscan.Span{Off: int32(i), Len: int32(j + 1 - i), Kind: jsonscan.String})
+		if err != nil {
+			return nil, false
+		}
+		i = skip(j + 1)
+		if i >= len(buf) || buf[i] != ':' {
+			return nil, false
+		}
+		i = skip(i + 1)
+		vs := i
+		for i < len(buf) && buf[i] != ',' && buf[i] != '}' && buf[i] != ' ' && buf[i] != '\t' && buf[i] != '\n' && buf[i] != '\r' {
+			i++
+		}
+		n, err := strconv.Atoi(string(buf[vs:i]))
+		if err != nil {
+			return nil, false
+		}
+		m[k] = n
+		i = skip(i)
+		if i >= len(buf) {
+			return nil, false
+		}
+		if buf[i] == '}' {
+			return m, true
+		}
+		if buf[i] != ',' {
+			return nil, false
+		}
+		i = skip(i + 1)
+	}
+	return nil, false
+}
+
 func declaredBefore(st *store.Store, session, toolUseID string) map[string]int {
 	if toolUseID == "" {
 		return nil
@@ -153,11 +266,7 @@ func declaredBefore(st *store.Store, session, toolUseID string) map[string]int {
 		if !bytes.Contains(line, []byte(toolUseID)) {
 			return true
 		}
-		var d struct {
-			ToolUseID       string         `json:"tool_use_id"`
-			EditMarksBefore map[string]int `json:"edit_marks_before"`
-		}
-		if json.Unmarshal(line, &d) == nil && d.ToolUseID == toolUseID {
+		if d, ok := decodeDeclaredBefore(line); ok && d.ToolUseID == toolUseID {
 			before = d.EditMarksBefore
 		}
 		return true

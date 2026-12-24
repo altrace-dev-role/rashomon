@@ -10,12 +10,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/harness"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/hookio"
+	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -136,6 +138,27 @@ func boundaryCall(tool string, input json.RawMessage, cwd string) (verify.Bounda
 	return verify.Boundary{}, startsCommand(line, "git push")
 }
 
+var mcpPROnce struct {
+	sync.Once
+	keys *jsonscan.KeySet
+}
+
+func mcpPRKeys() *jsonscan.KeySet {
+	mcpPROnce.Do(func() { mcpPROnce.keys = jsonscan.NewFoldKeySet("title", "body") })
+	return mcpPROnce.keys
+}
+
+func mcpPRText(buf []byte, s jsonscan.Span) string {
+	if s.Kind != jsonscan.String {
+		return ""
+	}
+	b, _, err := jsonscan.Head(buf, s, boundaryTextMax, nil)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
 // mcpBoundary is an MCP server's pull request tool that writes one.
 func mcpBoundary(tool string, input json.RawMessage) (verify.Boundary, bool) {
 	name := tool[strings.LastIndex(tool, "__")+2:]
@@ -143,12 +166,12 @@ func mcpBoundary(tool string, input json.RawMessage) (verify.Boundary, bool) {
 	if !strings.Contains(rest, "pull_request") || !slices.Contains([]string{"create", "update", "edit", "merge"}, verb) {
 		return verify.Boundary{}, false
 	}
-	var in struct {
-		Title string `json:"title"`
-		Body  string `json:"body"`
+	var spans [2]jsonscan.Span
+	var title, body string
+	if jsonscan.Top(input, mcpPRKeys(), spans[:]) == nil {
+		title, body = mcpPRText(input, spans[0]), mcpPRText(input, spans[1])
 	}
-	_ = json.Unmarshal(input, &in) // an input of another form has no words to read
-	return verify.Boundary{PullRequest: true, Text: capped(in.Title + "\n\n" + in.Body)}, true
+	return verify.Boundary{PullRequest: true, Text: capped(title + "\n\n" + body)}, true
 }
 
 // gitPush reports `git push`, past git's own options, that is no dry run.
