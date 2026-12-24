@@ -173,8 +173,9 @@ func (c *caller) arguments(open int) int {
 			from = i
 			continue
 		}
-		// a < b, c > d is two arguments, for no value follows a type's.
-		if k := c.skip[i]; k > i && k <= end && (c.t[k].kind == punct || c.is(k, "as") || c.is(i, "|")) {
+		// a < b, c > d is two arguments, for no value follows a type's, but
+		// for the method a.<b, c>d calls.
+		if k := c.skip[i]; k > i && k <= end && (c.t[k].kind == punct || c.is(k, "as") || c.is(i, "|") || c.is(i-1, ".")) {
 			i = k
 			continue
 		}
@@ -192,35 +193,47 @@ type sym struct {
 // module is what the files at one path say of names: those they take from
 // other modules, by the scope and the name here, those they give under
 // another name or from another module, and the modules they give, or take,
-// every name of.
+// every name of. types is the types at the top of one that states a package.
 type module struct {
 	at             place
 	binds, exports map[string]binding
 	stars          []binding
+	types          []string
 }
 
 // symIndex is every declaration of the files read that a call may be of,
-// and every module's names.
+// and every module's names. byPkg is the modules of each package a file
+// states, and tops the modules that declare a type at the top of one, by the
+// package and the type, filled for a package when it is first asked of.
 type symIndex struct {
 	r       Resolver
 	sp      *spec
 	syms    map[string]sym // by the module's path and the qualified name
 	modules map[string]*module
+	byPkg   map[string][]*module
+	tops    map[string]map[string][]*module
 }
 
 // index is the symIndex of files.
 func (r Resolver) index(sp *spec, files []scanned) *symIndex {
-	x := &symIndex{r: r, sp: sp, syms: map[string]sym{}, modules: map[string]*module{}}
+	x := &symIndex{r: r, sp: sp, syms: map[string]sym{}, modules: map[string]*module{},
+		byPkg: map[string][]*module{}, tops: map[string]map[string][]*module{}}
 	for _, s := range files {
 		m := x.modules[s.at.stem]
 		if m == nil {
 			m = &module{at: s.at, binds: map[string]binding{}, exports: map[string]binding{}}
 			x.modules[s.at.stem] = m
+			if s.at.pkg != "" {
+				x.byPkg[s.at.pkg] = append(x.byPkg[s.at.pkg], m)
+			}
 		}
 		for _, d := range s.all {
 			key := s.at.stem + "\x00" + d.Qual
 			if _, ok := x.syms[key]; !ok && slices.Contains([]string{"func", "class", "method"}, d.Kind) {
 				x.syms[key] = sym{r.symbol(sp, s.at, d), d.Kind, s.at.stem, d.Qual}
+			}
+			if s.at.pkg != "" && d.Qual == d.Name && (d.Kind == "class" || d.Kind == "type") {
+				m.types = append(m.types, d.Name)
 			}
 		}
 		for _, b := range s.f.binds {

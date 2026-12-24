@@ -77,7 +77,7 @@ var specs = [...]spec{
 	{lang: "java", name: "Java", manifests: []string{"pom.xml", "build.gradle", "build.gradle.kts"},
 		suffixes: []string{".java"}, counted: true,
 		line: []string{"//"}, block: true, quotes: `"'`, triple: true,
-		read: readJava, targets: targetsJava},
+		read: readJava, targets: targetsJava, calls: callsJava, callee: calleeJava},
 	{lang: "php", name: "PHP", manifests: []string{"composer.json"},
 		suffixes: []string{".php"}, counted: true,
 		line: []string{"//", "#"}, block: true, quotes: "\"'`", multi: true, field: "{$", fielded: `"`, sigils: "$", markup: true,
