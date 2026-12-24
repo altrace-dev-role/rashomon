@@ -9,6 +9,7 @@ type opened struct {
 	scope string
 	decl  int  // the declaration it ends, or -1
 	from  int  // where that one starts, to tell it from one it reopened
+	span  int  // its place in the file's spans, or -1
 	def   bool // a def, in which nothing is declared
 	loop  bool // a loop whose do, if it writes one, is its own
 }
@@ -50,7 +51,7 @@ func (w *rubyReader) scope() (scope string, def bool) {
 
 // push opens a block at token at whose declarations are under scope.
 func (w *rubyReader) push(at int, scope string) *opened {
-	w.open = append(w.open, opened{at: at, scope: scope, decl: -1})
+	w.open = append(w.open, opened{at: at, scope: scope, decl: -1, span: -1})
 	return &w.open[len(w.open)-1]
 }
 
@@ -131,17 +132,34 @@ func (w *rubyReader) lineEnd(i int) int {
 	return j - 1
 }
 
-// end closes the innermost block with the end at i.
+// spanned is the place in the file's spans of the declaration just added, -1
+// where none are kept. A span is a copy of its declaration, so the end that
+// closes the block has both to widen.
+func (w *rubyReader) spanned() int {
+	if w.named == nil {
+		return -1
+	}
+	return len(w.f.spans) - 1
+}
+
+// end closes the innermost block with the end at i, whose partner is then the
+// word that opened it. Only the end is told: a word paired with a token after
+// it would be passed as a bracket is (past), here and by the contracts' reader.
 func (w *rubyReader) end(i int) error {
 	n := len(w.open) - 1
 	if n < 0 {
 		return ParseError{Line: w.t[i].line, Why: "an end at this line closes no block"}
 	}
-	if o := w.open[n]; o.decl >= 0 {
+	o := w.open[n]
+	if o.decl >= 0 {
 		if d := &w.f.Decls[o.decl]; d.From == o.from {
 			d.End, d.To = w.t[i].line, w.t[i].end
 		}
 	}
+	if o.span >= 0 && o.span < len(w.f.spans) {
+		w.f.spans[o.span].End, w.f.spans[o.span].To = w.t[i].line, w.t[i].end
+	}
+	w.t[i].pair = o.at
 	w.open = w.open[:n]
 	return nil
 }
@@ -173,7 +191,7 @@ func (w *rubyReader) typeRuby(i int, scope string, def bool) int {
 		kind = "class"
 	}
 	w.add(kind, scope, name, extent{w.t[i].at, k, k}, params{}, true)
-	o.decl, o.from = w.at[kind+" "+scope+name], w.t[i].at
+	o.decl, o.from, o.span = w.at[kind+" "+scope+name], w.t[i].at, w.spanned()
 	return k + 1
 }
 
@@ -211,7 +229,7 @@ func (w *rubyReader) defRuby(i int, scope string, def bool) int {
 	o.def = true
 	if !def && plain(name) {
 		w.add(kind, scope, name, x, p, true)
-		o.decl, o.from = w.reader.at[kind+" "+scope+name], x.from
+		o.decl, o.from, o.span = w.reader.at[kind+" "+scope+name], x.from, w.spanned()
 	}
 	return k
 }
@@ -275,4 +293,7 @@ func (w *rubyReader) requires(i int) {
 		spec = "./" + spec
 	}
 	w.f.Imports = append(w.f.Imports, Import{Spec: spec, Line: w.t[k].line})
+	if w.named != nil { // what it declares at its top is this file's to name
+		w.f.binds = append(w.f.binds, binding{local: "*", spec: spec})
+	}
 }

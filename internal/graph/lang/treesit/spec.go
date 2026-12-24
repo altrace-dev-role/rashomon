@@ -85,7 +85,7 @@ var specs = [...]spec{
 	{lang: "ruby", name: "Ruby", manifests: []string{"Gemfile"},
 		suffixes: []string{".rb"}, counted: true,
 		line: []string{"#"}, quotes: "\"'`", multi: true, field: "#{", fielded: "\"`", sigils: "@$", marks: true,
-		open: openRuby, read: readRuby, targets: targetsRuby},
+		open: openRuby, read: readRuby, targets: targetsRuby, calls: callsRuby, callee: calleeRuby},
 	{lang: "cpp", name: "C/C++", manifests: []string{"CMakeLists.txt", "meson.build"}, outermost: true,
 		suffixes: []string{".cpp", ".cc", ".cxx", ".c", ".hpp", ".hh", ".hxx", ".h"}, counted: true,
 		line: []string{"//"}, block: true, quotes: `"'`, directives: true,
