@@ -213,7 +213,7 @@ func TestGO1d_OverCapIsUnreadTooLarge(t *testing.T) {
 	if err := jsonscan.Field(bad.Raw, bad.Spans[hookio.ToolResponse], streamKeys, src[:]); err != nil {
 		t.Fatal(err)
 	}
-	if got := readOutput(bad.Raw, src, false, "go", make([]byte, 0, src[0].Len)); got.Reason == nil || *got.Reason != "decode" {
+	if got := readOutput(bad.Raw, src, false, "test", "go", make([]byte, 0, src[0].Len)); got.Reason == nil || *got.Reason != "decode" {
 		t.Errorf("an invalid UTF-8 stdout under the cap reads %+v, want unread, decode", got)
 	}
 }
@@ -336,16 +336,18 @@ func TestMO1_GoAndCargoReadThroughTail(t *testing.T) {
 // stderr, so a run through `2>&1 | tail` and a bare run are read from the same
 // lines (the files under gateout's testdata/unittest are Python 3.9, 3.12 and
 // 3.14's). A failure is red through the tail. A run of no test, with Python
-// 3.9's OK or 3.12's NO TESTS RAN beside it, verified nothing and is absent.
-// A run that ran stays masked, since unittest has no pass line a pipe could
-// read as its verdict. Break: drop the unittest row, give it a pass line, or
-// let a count line stand for an empty run.
+// 3.9's OK or 3.12's NO TESTS RAN beside it, verified nothing and is absent,
+// and so is a run whose every test was skipped. A run that ran is green where
+// the tail kept its count line and the OK under it, and stays masked where it
+// kept the OK alone. Break: drop the unittest row, give it a pass line, or let
+// a count line stand for an empty run.
 func TestMO1_UnittestIsReadThroughATailAndOnStderr(t *testing.T) {
 	const (
 		failed  = "F.\n\nRan 2 tests in 0.001s\n\nFAILED (failures=1)\n"
 		none39  = "\nRan 0 tests in 0.000s\n\nOK\n"
 		none312 = "\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n"
 		passed  = "..\nRan 2 tests in 0.002s\n\nOK\n"
+		skipped = "ss\nRan 2 tests in 0.000s\n\nOK (skipped=2)\n"
 		// unchecked is a word go1gFrom never returns: the case says nothing of
 		// where the outcome came from.
 		unchecked = "?"
@@ -359,7 +361,9 @@ func TestMO1_UnittestIsReadThroughATailAndOnStderr(t *testing.T) {
 		{"failed", failed, "summary_fail", verify.Red, verify.FailedOutput, verify.OutcomeFromOutput},
 		{"no test, Python 3.9", none39, "empty_run", verify.Absent, verify.EmptyRun, unchecked},
 		{"no test, Python 3.12", none312, "empty_run", verify.Absent, verify.EmptyRun, unchecked},
-		{"ran", passed, "no_summary", verify.MaskedInconclusive, verify.MaskedNoSuccessLine, ""},
+		{"every test skipped", skipped, "empty_run", verify.Absent, verify.EmptyRun, unchecked},
+		{"passed", passed, "summary_pass", verify.Green, verify.OK, verify.OutcomeFromOutput},
+		{"OK cut from its count", "\nOK\n", "no_summary", verify.MaskedInconclusive, verify.MaskedNoSuccessLine, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g, x := go1gGate(t, "python3 -m unittest 2>&1 | tail -5", tc.out)
@@ -512,7 +516,7 @@ func TestGO1h_TheBufferIsClearedBeforeReturn(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := make([]byte, 0, 256)
-	if got := readOutput(in.Raw, src, false, "go", buf); got.Kind != "summary_pass" {
+	if got := readOutput(in.Raw, src, false, "test", "go", buf); got.Kind != "summary_pass" {
 		t.Fatalf("read %q, want summary_pass", got.Kind)
 	}
 	if bytes.Contains(buf[:cap(buf)], []byte("SENTINEL")) {

@@ -73,7 +73,7 @@ m("VER-2.2p fail line loses to pass", "internal/gateout/gateout.go",
 m("VER-2.2p empty is not recognized before pass", "internal/gateout/gateout.go",
   "if matches(row.empty, line) {", "if false && matches(row.empty, line) {", "TestGO14_")
 m("VER-2.2p delegate does not scan other rows", "internal/gateout/gateout.go",
-  "\t\trow = nil\n\t\tcounted = signedRows(text, wrapper)\n", "\t\tcounted = signedRows(text, wrapper)\n", "TestGO7_")
+  "\t\trow = nil\n\t\tcounted = signedRows(text, kind, wrapper)\n", "\t\tcounted = signedRows(text, kind, wrapper)\n", "TestGO7_")
 m("VER-2.2p build output is scanned", "internal/gateout/gateout.go",
   "if kind != \"test\" {\n\t\treturn store.GateOutput{Kind: \"no_summary\", Parser: program}\n\t}",
   "if false {\n\t\treturn store.GateOutput{Kind: \"no_summary\", Parser: program}\n\t}", "TestGO16_")

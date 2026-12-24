@@ -24,10 +24,14 @@ import (
 // the output after line, holds the block that lists the skipped tests, and the
 // count is the entries read there (skippedListed). A row with a total (swift)
 // has no tally line: line is the run's heading and the count is on the line
-// after it (totalled).
+// after it (totalled). A row with a verdict (unittest) has the count on line and
+// the word that says how the run ended below it (worded).
 func tallied(row *table, line, rest []byte) string {
 	if len(row.total) > 0 && row.total[0].Match(line) {
 		return totalled(row.total[1], rest)
+	}
+	if len(row.verdict) > 0 && row.verdict[0].Match(line) {
+		return worded(row.verdict, line, rest)
 	}
 	for _, pattern := range row.tally {
 		if !pattern.Match(line) {
@@ -114,4 +118,42 @@ func tallyCount(line []byte, at []int, n int) (int, bool) {
 		count = count*10 + int(d-'0')
 	}
 	return count, true
+}
+
+// worded is the result of a run whose count line (table.verdict) is line: rest
+// is the output after it, and the first line of it that is not blank is the
+// run's verdict or the count says nothing. Another program's OK further down is
+// not the run's, and a count a pipe kept without its verdict is no pass. A run
+// whose every test was skipped checked nothing.
+func worded(verdict []*regexp.Regexp, line, rest []byte) string {
+	word := firstLine(rest)
+	at := verdict[1].FindSubmatchIndex(word)
+	if at == nil {
+		return ""
+	}
+	tests, ok := tallyCount(line, verdict[0].FindSubmatchIndex(line), 1)
+	skipped, known := tallyCount(word, at, 1)
+	switch {
+	case !ok || !known:
+		return ""
+	case skipped >= tests:
+		return "empty"
+	}
+	return "pass"
+}
+
+// firstLine is the first line of text that is not blank, nil where every one is.
+func firstLine(text []byte) []byte {
+	for len(text) > 0 {
+		line := text
+		if i := bytes.IndexByte(text, '\n'); i >= 0 {
+			line, text = text[:i], text[i+1:]
+		} else {
+			text = nil
+		}
+		if len(line) > 0 {
+			return line
+		}
+	}
+	return nil
 }

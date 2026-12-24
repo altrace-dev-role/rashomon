@@ -7,7 +7,14 @@ import (
 )
 
 type table struct {
-	program                     string
+	program string
+	// kind is the runner kind whose output the row reads: "" is "test", and a
+	// check runner's row says "lint", "typecheck" or "scan" (rowKind). A row
+	// reads a run of its own kind alone (countsIn), so ruff's "All checks
+	// passed!" in a test script's output is no test's pass. A delegate's row has
+	// none: its failure marker is its own whatever it ran. The word is in the
+	// table's digest only on a row that has it.
+	kind                        string
 	pass, fail, failLine, empty []*regexp.Regexp
 	// sig is lines only this runner prints, each anchored at both ends. In a
 	// delegate's or a wrapper's output, which may hold any program's lines,
@@ -125,6 +132,15 @@ type table struct {
 	// not say whose it is. The group is in the table's digest only on a row that
 	// has it.
 	total []*regexp.Regexp
+	// verdict is the two patterns of a runner that prints its count on one line
+	// and its verdict on the next that is not blank (worded): the count line,
+	// whose capture is the tests that ran, then the verdict of a good run, whose
+	// capture, where it took part, is how many of them were skipped. unittest
+	// prints "Ran 5 tests in 0.1s", a blank line and "OK", or "OK (skipped=2)".
+	// Neither line is a pass alone: a pipe may keep the count without the FAILED
+	// under it, and any program may print OK. The group is in the table's digest
+	// only on a row that has it.
+	verdict []*regexp.Regexp
 }
 
 // pytestOutcomes are the words pytest's summary counts, in its terminal
@@ -200,13 +216,15 @@ func tables() []table {
 			// zero tests too on Python 3.9 to 3.11 ("Ran 0 tests in 0.000s", a
 			// blank line, "OK", exit 0), and a pass line anywhere in the output
 			// outranks an empty one, so an OK pass line would read that run as
-			// verified. Its count line is no pass either (see ran), so a pass
-			// reads no_summary, as it did when no row named unittest. Python
-			// 3.12 and later print "NO TESTS RAN" and exit 5 for the zero run.
-			// The skipped form ("OK (skipped=2)", with "Ran 2 tests") is a run
-			// that ran: the count of skipped tests is not on its count line.
+			// verified. Its count line is no pass either (see ran). The two are
+			// read together (verdict): a count of one or more with OK under it
+			// is a pass, one whose every test was skipped ("Ran 2 tests", "OK
+			// (skipped=2)") is an empty run, and either line without the other
+			// is no verdict. Python 3.12 and later print "NO TESTS RAN" and exit
+			// 5 for the zero run.
 			{program: "unittest", fail: compile(`^FAILED \(`), empty: compile(`^Ran 0 tests in \d+(\.\d+)?s$`, `^NO TESTS RAN$`),
 				ran:        compile(`^Ran [1-9]\d* tests? in \d+(\.\d+)?s$`),
+				verdict:    compile(`^Ran ([1-9]\d*) tests? in \d+(?:\.\d+)?s$`, `^OK(?: \(.*skipped=(\d+).*\))?$`),
 				sig:        compile(`^Ran \d+ tests? in \d+(\.\d+)?s$`),
 				noTestExit: 5},
 			// node's test runner (node --test) prints one set of count lines for
@@ -353,12 +371,33 @@ func tables() []table {
 			// the package, which may be another runner's, and says how it failed. The
 			// lines are from memory, not recorded (testdata/bun, bun_test.go).
 			{program: "bun", pass: compile(`^\s*[1-9]\d* pass$`), fail: compile(`^\s*[1-9]\d* fail$`, `^\s*[1-9]\d* errors?$`), empty: compile(`^\s*0 pass$`), sig: compile(`^Ran \d+ tests? across \d+ files?\. \[\d+(\.\d+)?m?s\]$`)}, {program: "yarn", delegate: true, fail: compile(`^error Command failed`)},
-			{program: "pnpm", delegate: true, fail: compile(`^ERR_PNPM`)}, {program: "bun run", delegate: true, fail: compile(`^error: script "[^"]*" exited with code \d+`)},
+			//
+			// tsc and cargo clippy are check rows (the last rows below) whose words
+			// name a language: LANG-0 counts the lines that do, and these add none.
+			{program: "pnpm", delegate: true, fail: compile(`^ERR_PNPM`)}, {program: "bun run", delegate: true, fail: compile(`^error: script "[^"]*" exited with code \d+`)}, {program: "tsc", kind: "typecheck", fail: compile(`error TS\d+:`, `^Found [1-9]\d* errors?\.`), sig: compile(`error TS\d+:`)}, {program: "cargo clippy", kind: "lint", fail: compile(`^error(\[E\d+\])?:`, `^error: could not compile`), sig: compile(`^error: could not compile`)},
 			// tox and nox run each env or session's commands, a test
 			// runner's among them: delegates with no marker of their own,
 			// so only a runner's lines decide (item 11b).
 			{program: "tox", delegate: true},
 			{program: "nox", delegate: true},
+			// The check runners (table.kind). ruff, golangci-lint, mypy and
+			// govulncheck end a clean run with a line of their own. tsc, eslint
+			// and cargo clippy print nothing a clean run can be told by, so their
+			// rows have no pass line: a clean run reads no_summary, and its exit
+			// status decides it where the line shows one. eslint's summary counts
+			// warnings beside errors ("3 problems (0 errors, 3 warnings)", exit
+			// 0), so only a count of errors is a failure. The lines are from
+			// memory, not recorded.
+			{program: "ruff", kind: "lint", pass: compile(`^All checks passed!$`), fail: compile(`^Found [1-9]\d* errors?\.$`),
+				sig: compile(`^All checks passed!$`, `^Found [1-9]\d* errors?\.$`)},
+			{program: "golangci-lint", kind: "lint", pass: compile(`^0 issues\.$`), fail: compile(`^[1-9]\d* issues:$`),
+				sig: compile(`^0 issues\.$`, `^[1-9]\d* issues:$`)},
+			{program: "eslint", kind: "lint", fail: compile(`^\x{2716} [1-9]\d* problems? \([1-9]\d* errors?,`),
+				sig: compile(`^\x{2716} [1-9]\d* problems? \([1-9]\d* errors?,`)},
+			{program: "mypy", kind: "typecheck", pass: compile(`^Success: no issues found in [1-9]\d* source files?$`), fail: compile(`^Found [1-9]\d* errors? in [1-9]\d* files?`),
+				sig: compile(`^Success: no issues found in [1-9]\d* source files?$`, `^Found [1-9]\d* errors? in [1-9]\d* files?`)},
+			{program: "govulncheck", kind: "scan", pass: compile(`^No vulnerabilities found\.$`), fail: compile(`^Vulnerability #\d+:`, `^Your code is affected by [1-9]\d* vulnerabilit`),
+				sig: compile(`^No vulnerabilities found\.$`, `^Vulnerability #\d+:`, `^Your code is affected by [1-9]\d* vulnerabilit`)},
 		}
 	})
 	return rowsOnce.v
@@ -389,6 +428,37 @@ func findProgram(program string) *table {
 		}
 	}
 	return nil
+}
+
+// rowKind is the runner kind whose output row reads: its kind, or "test" for a
+// row that names none.
+func rowKind(row *table) string {
+	if row.kind == "" {
+		return "test"
+	}
+	return row.kind
+}
+
+// countsIn reports whether row's lines count in the output of a run of kind: a
+// row of that kind, or a delegate's, whose failure marker is its own in any
+// run it started (make's "***" after a lint step as after a test).
+func (row *table) countsIn(kind string) bool {
+	return row.delegate || rowKind(row) == kind
+}
+
+// checks reports whether row reads the output of a check run of kind (lint,
+// typecheck or scan). A test run and a build are no check, and a program no
+// row names, a nil row, reads none.
+func (row *table) checks(kind string) bool {
+	return row != nil && kind != "test" && kind != "build" && row.countsIn(kind)
+}
+
+// ReadsCheck reports whether Classify scans the output of a check run of kind
+// by program: false for flake8 or semgrep, which no row names, for a runner of
+// another kind, and for a test run or a build, so a caller need not decode an
+// output nothing reads.
+func ReadsCheck(kind, program string) bool {
+	return findProgram(program).checks(kind)
 }
 
 func matches(patterns []*regexp.Regexp, line []byte) bool {
@@ -490,11 +560,12 @@ func NoTestExit(program string) int {
 	return row.noTestExit
 }
 
-// Runner reports whether program is a runner row's word, a parser a wrapper's
-// output can be read by: not a delegate's, not Wrapper, not "".
+// Runner reports whether program is a test runner row's word, a parser a
+// wrapper's output can be read by: not a delegate's, not a check runner's
+// (table.kind), not Wrapper, not "".
 func Runner(program string) bool {
 	row := findProgram(program)
-	return row != nil && !row.delegate
+	return row != nil && !row.delegate && row.kind == ""
 }
 
 // FailLineDecides reports whether a bare fail line is all the table has to

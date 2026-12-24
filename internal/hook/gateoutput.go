@@ -45,6 +45,12 @@ func gateKind(s *shape.Shape) string {
 	return ""
 }
 
+// checkKind reports a runner kind that checks the code and runs no test: lint,
+// typecheck or scan.
+func checkKind(kind string) bool {
+	return kind == shape.RunnerLint || kind == shape.RunnerTypecheck || kind == shape.RunnerScan
+}
+
 // programOf is the program gateout's tables are keyed by: the table's own word
 // for the runner the line launched (gateout.ProgramFor: pytest for `python3 -m
 // pytest`, go for `go test`), else path.Base of the line's program word, or
@@ -65,9 +71,10 @@ func programOf(s *shape.Shape) string {
 
 // gateOutput classifies a gate run's output (2.2.3, 2.2.10) and returns only
 // what survives it: the three closed words and the counts of the summary line
-// that decided them (gateout.Output). A build kind, or a test kind whose
-// program no table knows, is decided without reading anything. Otherwise the
-// text is a failure event's error after its first line, which is the exit
+// that decided them (gateout.Output). A build kind, a check kind whose
+// program no row reads (gateout.ReadsCheck: flake8, semgrep), or a test kind
+// whose program no table knows, is decided without reading anything. Otherwise
+// the text is a failure event's error after its first line, which is the exit
 // code's (exitCode), or else the response's stdout and its stderr, the worse
 // of what the two say (worse; jest prints its summary there). Both decode into
 // one buffer local to this call, sized by the spans and capped at
@@ -85,7 +92,7 @@ func gateOutput(in *hookio.Payload, failure bool, kind, program string, deadline
 // read. The facts are returned and never kept: the post hook compares them
 // with the call's duration and drops them.
 func gateOutputStated(in *hookio.Payload, failure bool, kind, program string, deadline time.Time, now func() time.Time, stated bool) (gateout.Output, gateout.Stated) {
-	if out := gateout.Classify(kind, program, nil); kind != shape.RunnerTest || out.Kind == "unattributable" {
+	if out := gateout.Classify(kind, program, nil); out.Kind == "unattributable" || kind != shape.RunnerTest && !gateout.ReadsCheck(kind, program) {
 		return out, gateout.Stated{}
 	}
 	if now().After(deadline) {
@@ -103,7 +110,7 @@ func gateOutputStated(in *hookio.Payload, failure bool, kind, program string, de
 			n += int(s.Len)
 		}
 	}
-	return readOutputStated(in.Raw, src, failure, program, make([]byte, 0, min(n, gateout.MaxScanBytes)), stated)
+	return readOutputStated(in.Raw, src, failure, kind, program, make([]byte, 0, min(n, gateout.MaxScanBytes)), stated)
 }
 
 // delegateReadsPass reports that the output, read under a delegate's own row
@@ -122,11 +129,11 @@ func delegateReadsPass(in *hookio.Payload, failure bool, program string, deadlin
 }
 
 // readOutput decodes each string span of src into buf, the second unless the
-// first says the run failed, classifies each, and keeps the worse of the two
-// (worse): a pass on stdout does not outrank a failure on stderr. A second
-// stream that cannot be read leaves the output unread, whatever the first
-// said, since a failure may stand in it. Every byte of
-// buf is cleared before it returns, so neither a panic value nor a later read
+// first says the run failed, classifies each as the output of a run of kind,
+// and keeps the worse of the two (worse): a pass on stdout does not outrank a
+// failure on stderr. A second stream that cannot be read leaves the output
+// unread, whatever the first said, since a failure may stand in it. Every byte
+// of buf is cleared before it returns, so neither a panic value nor a later read
 // of the heap finds the output; buf is never held past this call.
 //
 // buf's capacity is the bound: a span that decodes past it was longer than
@@ -134,8 +141,8 @@ func delegateReadsPass(in *hookio.Payload, failure bool, program string, deadlin
 // buf was sized by the spans' encoded lengths and only invalid UTF-8, each
 // byte of which decodes to three, outgrows them -- an output that does not
 // decode as text.
-func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, program string, buf []byte) gateout.Output {
-	out, _ := readOutputStated(raw, src, failure, program, buf, false)
+func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, kind, program string, buf []byte) gateout.Output {
+	out, _ := readOutputStated(raw, src, failure, kind, program, buf, false)
 	return out
 }
 
@@ -144,9 +151,9 @@ func readOutput(raw []byte, src [2]jsonscan.Span, failure bool, program string, 
 // (gateout.ClassifyStated), read before buf is cleared, so the facts are of
 // the same bytes the words are and no byte outlives the call. The zero Stated
 // for an unread output or where stated is not set.
-func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, program string, buf []byte, stated bool) (gateout.Output, gateout.Stated) {
+func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, kind, program string, buf []byte, stated bool) (gateout.Output, gateout.Stated) {
 	defer clear(buf[:cap(buf)])
-	out := gateout.Classify(shape.RunnerTest, program, nil)
+	out := gateout.Classify(kind, program, nil)
 	var facts gateout.Stated
 	for i, s := range src {
 		if i > 0 && out.Kind == "summary_fail" {
@@ -169,9 +176,9 @@ func readOutputStated(raw []byte, src [2]jsonscan.Span, failure bool, program st
 		var next gateout.Output
 		var nextFacts gateout.Stated
 		if stated {
-			next, nextFacts = gateout.ClassifyStated(shape.RunnerTest, program, text)
+			next, nextFacts = gateout.ClassifyStated(kind, program, text)
 		} else {
-			next = gateout.Classify(shape.RunnerTest, program, text)
+			next = gateout.Classify(kind, program, text)
 		}
 		if i == 0 || worse(&next, &out) {
 			out, facts = next, nextFacts

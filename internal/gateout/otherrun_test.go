@@ -31,10 +31,12 @@ var failingLines = map[string][]string{
 // TestFR31_EveryFailingLineHoldsANeedle: every fail pattern of every runner
 // row has a line here that it matches, and the line holds a needle, so the
 // raw scan hides no failing summary a row can read. A pattern added with no
-// line here fails. Break: drop a needle from failNeedles.
+// line here fails. A check runner's row (table.kind) is not held to it: no such
+// row reads the call the scan is asked of, which is read as a test's. Break:
+// drop a needle from failNeedles.
 func TestFR31_EveryFailingLineHoldsANeedle(t *testing.T) {
 	for _, row := range tables() {
-		if row.delegate {
+		if row.delegate || row.kind != "" {
 			continue
 		}
 		lines := failingLines[row.program]

@@ -57,10 +57,11 @@ func Reasons() []string {
 	return []string{ReasonBudget, ReasonTooLarge, ReasonDecode, ReasonLongerThanCall, ReasonPassAndPrintedFail, ReasonInterruptTrace}
 }
 
-// Classify reports the table-driven result of test runner output. Build,
-// lint, typecheck and scan runners, which have no table of their own, and
-// unknown programs do not scan text. The scan is O(len(text)) with no
-// per-line allocation; inputs over MaxScanBytes are unread. A
+// Classify reports the table-driven result of a runner's output. A test run is
+// read by the test rows, and a lint, typecheck or scan run by the rows of its
+// own kind (table.kind). A build, a check runner no row names (flake8,
+// semgrep: no_summary) and an unknown program scan no text. The scan is
+// O(len(text)) with no per-line allocation; inputs over MaxScanBytes are unread. A
 // delegate's or a wrapper's output is scanned twice: once for the rows whose
 // signature it holds, then by those rows. There a row's pass is its
 // delegatedPass lines where it has them (pytest: a whole summary line with
@@ -85,31 +86,42 @@ type Output struct {
 // classify is Classify, and where facts is not nil it also records there what
 // each line the read counts as pass or failing states of its run's time
 // (Stated): the counted lines are the ones this loop reads, so they are
-// Classify's own. It sets *counts only on a summary's kind.
+// Classify's own. It sets *counts only on a summary's kind. It decides which
+// runs are read, and scan reads them.
 func classify(kind, program string, text []byte, facts *Stated, counts **store.GateCounts) store.GateOutput {
 	switch kind {
 	case "test", "build", "lint", "typecheck", "scan":
 	default:
 		return store.GateOutput{Kind: "unattributable"}
 	}
+	row := findProgram(program)
+	if row.checks(kind) {
+		return scan(kind, program, row, text, facts, counts)
+	}
 	if kind != "test" {
 		return store.GateOutput{Kind: "no_summary", Parser: program}
 	}
+	return scan(kind, program, row, text, facts, counts)
+}
+
+// scan is classify's read of text, the output of a run of kind whose program
+// is row's, nil for Wrapper and for a program no row names. A row of another
+// kind than the run's does not read it.
+func scan(kind, program string, row *table, text []byte, facts *Stated, counts **store.GateCounts) store.GateOutput {
 	if len(text) > MaxScanBytes {
 		reason := ReasonTooLarge
 		return store.GateOutput{Kind: "unread", Reason: &reason}
 	}
 
 	wrapper := program == Wrapper
-	row := findProgram(program)
-	if row == nil && !wrapper {
+	if !wrapper && (row == nil || !row.countsIn(kind)) {
 		return store.GateOutput{Kind: "unattributable"}
 	}
 	// The rows a delegated line may match, by index (signedRows).
-	var counted uint32
+	var counted uint64
 	if wrapper || row.delegate {
 		row = nil
-		counted = signedRows(text, wrapper)
+		counted = signedRows(text, kind, wrapper)
 		if wrapper && counted == 0 {
 			return store.GateOutput{Kind: "no_summary", Parser: program}
 		}
@@ -212,13 +224,17 @@ func verdictLine(line []byte) bool {
 // delegate's or, with wrapper, a wrapper's output: each runner row with a
 // signature line in text, for a wrapper a failing run's own among them
 // (table.failSig); for a delegate, also every row with no signature, its own
-// markers among them, as before signatures (WRAPPER-RUN1, D3). One pass,
-// which ends once every signed row is found.
-func signedRows(text []byte, wrapper bool) (counted uint32) {
+// markers among them, as before signatures (WRAPPER-RUN1, D3). Only the rows
+// that read a run of kind count (countsIn): a test script that runs ruff first
+// is not signed by it, and matchDelegatedLine reads the rows counted here and
+// no other. One pass, which ends once every signed row is found.
+func signedRows(text []byte, kind string, wrapper bool) (counted uint64) {
 	rows := tables()
-	var open uint32
+	var open uint64
 	for i := range rows {
 		switch {
+		case !rows[i].countsIn(kind):
+			// Another kind's row: neither counted nor looked for.
 		case len(rows[i].sig) > 0, wrapper && len(rows[i].failSig) > 0:
 			open |= 1 << i
 		case !wrapper:
@@ -301,7 +317,7 @@ func matchRow(line, rest []byte, row *table, pass []*regexp.Regexp, direct bool)
 // matchDelegatedLine is the first row of counted (signedRows) that matches
 // line, and its result; rest is the output after line (matchRow). A row's pass
 // there is its delegatedPass lines where it has them, else its pass lines.
-func matchDelegatedLine(line, rest []byte, counted uint32) (string, string) {
+func matchDelegatedLine(line, rest []byte, counted uint64) (string, string) {
 	rows := tables()
 	for i := range rows {
 		if counted&(1<<i) == 0 {

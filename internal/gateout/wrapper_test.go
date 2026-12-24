@@ -142,9 +142,9 @@ func TestWR1_ADelegateCountsARunnerOnlyWhereItSigned(t *testing.T) {
 	want(t, Classify("test", "npm", []byte("Tests:       4 passed, 4 total\n")), "summary_pass", "jest", nil)
 }
 
-// TestWR1_TheRowsFitTheSignedSet: signedRows holds a row per bit of a uint32.
+// TestWR1_TheRowsFitTheSignedSet: signedRows holds a row per bit of a uint64.
 func TestWR1_TheRowsFitTheSignedSet(t *testing.T) {
-	if n := len(tables()); n > 32 {
-		t.Fatalf("%d rows, signedRows holds 32", n)
+	if n := len(tables()); n > 64 {
+		t.Fatalf("%d rows, signedRows holds 64", n)
 	}
 }

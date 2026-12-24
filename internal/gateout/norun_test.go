@@ -9,8 +9,8 @@ import (
 // The rows for node's test runner and unittest. A run that ran no test (no
 // test file, every test skipped, a filter that matched none) reads empty_run
 // where the runner's own words say so, a run that failed reads summary_fail,
-// and a run that ran reads as it did before the rows (no_summary for
-// unittest, which prints no verdict a pipe cannot cut from its count line).
+// and a run that ran reads summary_pass (for unittest only where its count line
+// and its OK stand together, since a pipe can cut one from the other).
 // Every file under testdata/node and testdata/unittest is a real run's
 // stream, with the CI runner's home directory written as ~, the form the
 // scrub tool writes and the fixture scan asks of a recording; each test
@@ -119,35 +119,62 @@ func TestMO1_ANodeRowReadsAnotherOutputOnlyWhereItSigned(t *testing.T) {
 // Python), 3.12.12 and 3.14.3: no test (3.9 prints "Ran 0 tests", a blank
 // line and "OK" and exits 0; 3.12 prints "NO TESTS RAN" and exits 5), two that
 // pass (exit 0), two that are skipped ("OK (skipped=2)", exit 0), and one that
-// passes beside one that fails (exit 1). No test file's stream holds a verdict
-// a pipe could read as a pass: unittest has no pass line, so a run that ran
-// reads no_summary and stays masked behind a pipe, as it did before the row.
-// Break: give the row a pass line ("^OK"), drop a pattern, or drop its
+// passes beside one that fails (exit 1). The row has no pass line, since the OK
+// of the run of no test is the OK of a run that passed: a pass is a count of one
+// or more with OK under it, and a run whose every test was skipped is an empty
+// run. Break: give the row a pass line ("^OK"), drop a pattern, or drop its
 // signature.
 func TestMO1_UnittestIsReadByItsVerdictLines(t *testing.T) {
 	for _, tc := range []struct{ file, kind string }{
 		{"py39-empty.txt", "empty_run"}, {"py312-empty.txt", "empty_run"},
-		{"py39-pass.txt", "no_summary"}, {"py314-skipped.txt", "no_summary"},
+		{"py39-pass.txt", "summary_pass"}, {"py314-skipped.txt", "empty_run"},
 		{"py39-fail.txt", "summary_fail"}, {"py314-fail.txt", "summary_fail"},
 	} {
 		data := recorded(t, "unittest", tc.file)
 		for _, program := range []string{"unittest", "make", Wrapper} {
-			parser := "unittest"
-			if program == "make" && tc.kind == "no_summary" {
-				parser = "make"
-			}
 			t.Run(program+"/"+tc.file, func(t *testing.T) {
-				want(t, Classify("test", program, data), tc.kind, parser, nil)
+				want(t, Classify("test", program, data), tc.kind, "unittest", nil)
 			})
 		}
+	}
+}
+
+// TestPG2_UnittestsCountAndVerdictAreReadTogether: neither of unittest's two
+// lines is a pass alone, and the verdict is the first line under the count that
+// is not blank. The count says how many ran and the verdict how many of those
+// were skipped. Break: read a bare OK, look for it further down, or count a run
+// whose every test was skipped as a pass.
+func TestPG2_UnittestsCountAndVerdictAreReadTogether(t *testing.T) {
+	for _, tc := range []struct{ name, output, kind string }{
+		{"five ran", "Ran 5 tests in 0.100s\n\nOK\n", "summary_pass"},
+		{"one ran, no blank line, no last newline", "Ran 1 test in 1s\nOK", "summary_pass"},
+		{"none ran", "Ran 0 tests in 0.000s\n\nOK\n", "empty_run"},
+		{"OK alone", "OK\n", "no_summary"},
+		{"OK alone, with a skipped count", "OK (skipped=2)\n", "no_summary"},
+		{"OK above the count", "OK\nRan 5 tests in 0.100s\n", "no_summary"},
+		{"another line between the two", "Ran 5 tests in 0.100s\n\nmigrating\nOK\n", "no_summary"},
+		{"a word that starts as OK", "Ran 5 tests in 0.100s\n\nOKAY\n", "no_summary"},
+		{"some skipped", "Ran 12 tests in 0.100s\n\nOK (skipped=2)\n", "summary_pass"},
+		{"every one skipped", "Ran 12 tests in 0.100s\n\nOK (skipped=12)\n", "empty_run"},
+		{"more skipped than ran", "Ran 2 tests in 0.100s\n\nOK (skipped=3)\n", "empty_run"},
+		{"skipped before another count", "Ran 3 tests in 0.100s\n\nOK (skipped=1, expected failures=1)\n", "summary_pass"},
+		{"every one skipped, after another count", "Ran 3 tests in 0.100s\n\nOK (expected failures=0, skipped=3)\n", "empty_run"},
+		{"a count that is not skipped's", "Ran 3 tests in 0.100s\n\nOK (expected failures=1)\n", "no_summary"},
+		{"a count too long to read", "Ran 12345678901 tests in 0.100s\n\nOK\n", "no_summary"},
+		{"a failure, then another program's OK", "Ran 5 tests in 0.100s\n\nFAILED (failures=1)\nOK\n", "summary_fail"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want(t, Classify("test", "unittest", []byte(tc.output)), tc.kind, "unittest", nil)
+		})
 	}
 }
 
 // TestMO1_ARanLineStandsAgainstAnEmptyOne: a line that says tests ran is no
 // verdict (a count line a pipe kept without its FAILED), so it is no pass
 // line; it still stands against an empty line anywhere in the output, as a
-// pass line does, so a run that ran nothing beside one that ran says nothing
-// of the whole. Break: drop the row's ran lines, count a zero as ran, or let
+// pass line does, so a run that ran nothing beside a count cut from its verdict
+// says nothing of the whole. A count with its OK is a pass, and outranks the
+// empty line as any pass does. Break: drop the row's ran lines, count a zero as ran, or let
 // an empty line outrank them.
 func TestMO1_ARanLineStandsAgainstAnEmptyOne(t *testing.T) {
 	empty39 := recorded(t, "unittest", "py39-empty.txt")
@@ -159,8 +186,8 @@ func TestMO1_ARanLineStandsAgainstAnEmptyOne(t *testing.T) {
 		output []byte
 		kind   string
 	}{
-		{"a run that ran, then one that ran nothing", joined(pass39, empty39), "no_summary"},
-		{"one that ran nothing, then a run that ran", joined(empty312, pass39), "no_summary"},
+		{"a run that passed, then one that ran nothing", joined(pass39, empty39), "summary_pass"},
+		{"one that ran nothing, then a run that passed", joined(empty312, pass39), "summary_pass"},
 		{"two runs that ran nothing", joined(empty39, empty312), "empty_run"},
 		{"a failure outranks a run that ran nothing", joined(empty39, fail39), "summary_fail"},
 		{"no test", []byte("Ran 0 tests in 0.000s\n"), "empty_run"},
@@ -179,7 +206,8 @@ func TestMO1_ARanLineStandsAgainstAnEmptyOne(t *testing.T) {
 		})
 	}
 	// The same through a wrapper, and beside another runner's pass line.
-	want(t, Classify("test", Wrapper, joined(pass39, empty39)), "no_summary", "unittest", nil)
+	want(t, Classify("test", Wrapper, joined(pass39, empty39)), "summary_pass", "unittest", nil)
+	want(t, Classify("test", Wrapper, joined([]byte("Ran 2 tests in 0.002s\n"), empty39)), "no_summary", "unittest", nil)
 	want(t, Classify("test", Wrapper, joined(empty39, empty312)), "empty_run", "unittest", nil)
 	want(t, Classify("test", "make", joined([]byte("ok  \tpkg\t0.010s\n"), empty39)), "summary_pass", "go", nil)
 }

@@ -756,8 +756,8 @@ func tracedInterrupt(out gateout.Output, facts gateout.Stated, interrupted bool)
 }
 
 // readKept is keepsRead's answer: the printed status replaces the read, or
-// the read stands as a test-kind line's, or as a build-kind delegate's
-// re-read by a runner's row.
+// the read stands as a test-kind or check-kind line's, or as a build-kind
+// delegate's re-read by a runner's row.
 type readKept int
 
 const (
@@ -776,10 +776,11 @@ const (
 // no echo whose call ended 0 keeps it. It keeps a read refused as longer than
 // the call took (gateout.Longer), a delegate's target that printed an
 // earlier run's log: its output is no run's, so its 0 is the delegate's and
-// vouches for no test. That holds on a test-kind line (keptTest), and on a
-// build-kind line that names a delegate where a runner's row read the output
-// (keptBuild): such a read is capture's re-read with the runner table, since
-// gateout.Runner is false for a delegate's own word. A build-kind line that
+// vouches for no test. That holds on a test-kind line (keptTest), on a lint,
+// typecheck or scan line (checkKind, keptTest too: a ruff that said "Found 3
+// errors." failed, whatever 0 the line printed), and on a build-kind line that
+// names a delegate where a runner's row read the output (keptBuild): such a
+// read is capture's re-read with the runner table, since gateout.Runner is false for a delegate's own word. A build-kind line that
 // names no delegate is never re-read, and a printed status replaces its build
 // kind's read. A printed failure is the run's own and replaces any read.
 func keepsRead(kind string, delegate bool, read *store.GateOutput, printed store.GateOutput) readKept {
@@ -788,7 +789,7 @@ func keepsRead(kind string, delegate bool, read *store.GateOutput, printed store
 	}
 	var kept readKept
 	switch {
-	case kind == shape.RunnerTest:
+	case kind == shape.RunnerTest, checkKind(kind):
 		kept = keptTest
 	case kind == shape.RunnerBuild && delegate && gateout.Runner(read.Parser):
 		kept = keptBuild

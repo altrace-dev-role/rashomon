@@ -127,7 +127,7 @@ var tablePins = map[int]string{
 	32: "24c0f4f2efa72f8796d0bb9066d5d9d62fc76741d0ca6133c78e28ecdc02ddd9", // shape.RulesVersion 32 reads Pest's and php artisan test's runs by one row and swift test's by another (total)
 	33: "a3b46042439c083a223a21481ea9965360b6612bcf7de78322b9814694a20b6d", // shape.RulesVersion 33 reads a failed suite or test file of jest and vitest as a failure, and cargo's result line by its count
 	34: "88b07bf17ee4071f391e3f88156495f42852793c65c10dcfa65c11031150fd0f", // shape.RulesVersion 34 reads bun test's runs by bun's own row and bun run's, a script's, as a delegate's (bun run)
-	35: "88b07bf17ee4071f391e3f88156495f42852793c65c10dcfa65c11031150fd0f", // shape.RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper; the tables are unchanged
+	35: "b6ae9fda63ac2c2f0c046fdebc74c48c7af7abf0352859e0d2bd53f4b35cae53", // shape.RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper, reads seven check runners by rows of their own (kind), and unittest's count with the verdict under it (verdict)
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -145,7 +145,7 @@ func TestGO10_TablesPinned(t *testing.T) {
 	// once). The count of the table struct's pattern fields is the check on the
 	// list: a group added to table and not listed fails here.
 	patternGroups := func(row table) [][]*regexp.Regexp {
-		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven, row.skipList, row.failSig, row.total}
+		return [][]*regexp.Regexp{row.pass, row.fail, row.failLine, row.empty, row.sig, row.delegatedPass, row.ran, row.tally, row.directFail, row.ends, row.unproven, row.skipList, row.failSig, row.total, row.verdict}
 	}
 	rowType, groupType := reflect.TypeOf(table{}), reflect.TypeOf([]*regexp.Regexp(nil))
 	fields := 0
@@ -360,6 +360,18 @@ func tableDigest() string {
 			}
 			fmt.Fprint(h, "\x01")
 		}
+		// And the count and the verdict that are read together.
+		if len(row.verdict) > 0 {
+			fmt.Fprint(h, "verdict\x00")
+			for _, pattern := range row.verdict {
+				fmt.Fprintf(h, "%s\x00", pattern.String())
+			}
+			fmt.Fprint(h, "\x01")
+		}
+		// And the kind of run a check runner's row reads.
+		if row.kind != "" {
+			fmt.Fprintf(h, "kind\x00%s\x00\x01", row.kind)
+		}
 	}
 	fmt.Fprintf(h, "max_scan_bytes\x00%d\x00", MaxScanBytes)
 	return hex.EncodeToString(h.Sum(nil))
@@ -482,7 +494,9 @@ func TestMO1_EveryRunnerHasASummaryForm(t *testing.T) {
 	// noPassLine is the rows with no pass pattern, and why: an exact list, so a
 	// row named here has none and a row not named has one.
 	noPassLine := map[string]string{
-		"unittest": "its OK also ends a zero-test run on Python 3.9 to 3.11, and its count line carries no verdict",
+		"tsc":          "a clean run prints nothing",
+		"eslint":       "a clean run prints nothing",
+		"cargo clippy": "a clean run ends as any cargo build does, and prints no word of the lints",
 	}
 	for _, row := range tables() {
 		if row.delegate {
@@ -495,11 +509,12 @@ func TestMO1_EveryRunnerHasASummaryForm(t *testing.T) {
 		if listed && len(row.pass) != 0 {
 			t.Errorf("%s is listed as having no pass line (%s) but has %d", row.program, reason, len(row.pass))
 		}
-		// A row with a tally or a total reads its pass by the count, and a pass
-		// pattern beside it would read the zero count they leave out as a pass.
-		counted := len(row.tally) != 0 || len(row.total) != 0
+		// A row with a tally, a total or a verdict reads its pass by the count, and
+		// a pass pattern beside it would read the zero count they leave out as a
+		// pass.
+		counted := len(row.tally) != 0 || len(row.total) != 0 || len(row.verdict) != 0
 		if !listed && len(row.pass) == 0 && !counted {
-			t.Errorf("%s has no pass pattern, tally or total and no entry in noPassLine saying why", row.program)
+			t.Errorf("%s has no pass pattern, tally, total or verdict and no entry in noPassLine saying why", row.program)
 		}
 		if counted && len(row.pass) != 0 {
 			t.Errorf("%s has %d pass patterns beside its count: a pass pattern reads a zero count as a pass", row.program, len(row.pass))
@@ -572,14 +587,18 @@ func TestMO1_PytestPassIsItsSummaryLine(t *testing.T) {
 	}
 }
 
-// TestC8_CheckKindsAreNoSummary: a lint, typecheck or scan run is attributable
-// like a build: its output is not scanned, the word is no_summary and the
-// parser is the program. Any other kind is still unattributable (custom, "").
+// TestC8_CheckKindsAreNoSummary: a lint, typecheck or scan run of a program no
+// row names is attributable like a build: its output is not scanned, the word
+// is no_summary and the parser is the program. A program with a row of the kind
+// is read by it (TestPG2_ACheckRunIsReadByItsRow). Any other kind is still
+// unattributable (custom, "").
 func TestC8_CheckKindsAreNoSummary(t *testing.T) {
 	for _, kind := range []string{"lint", "typecheck", "scan"} {
-		want(t, Classify(kind, "ruff", []byte("All checks passed!")), "no_summary", "ruff", nil)
+		want(t, Classify(kind, "flake8", []byte("All checks passed!")), "no_summary", "flake8", nil)
+		want(t, Classify(kind, "flake8", nil), "no_summary", "flake8", nil)
 		want(t, Classify(kind, "ruff", nil), "no_summary", "ruff", nil)
 	}
+	want(t, Classify("lint", "ruff", []byte("All checks passed!")), "summary_pass", "ruff", nil)
 	for _, kind := range []string{"custom", "", "Lint"} {
 		want(t, Classify(kind, "ruff", nil), "unattributable", "", nil)
 	}
