@@ -59,6 +59,8 @@ func (r *reader) declarationCpp(from, end int, scope, class string) int {
 		if r.isWord(i+1) && r.is(i+2, "=") {
 			x.last = r.through(i, end) - 1
 			r.add("type", scope, r.text(i+1), x, params{}, true)
+		} else if class == "" { // a class's own using is of its members alone
+			r.usingCpp(i, r.through(i, end)-1)
 		}
 		return r.through(i, end)
 	case "friend":
@@ -76,6 +78,27 @@ func (r *reader) declarationCpp(from, end int, scope, class string) int {
 		}
 	}
 	return r.declaredCpp(x, i, end, scope, class)
+}
+
+// usingCpp keeps what the using at i, which ends at the semicolon last,
+// brings in where calls are read: one name, under its last part, or every
+// name of a namespace. One of any other form brings in none.
+func (r *reader) usingCpp(i, last int) {
+	if r.named == nil || !r.is(last, ";") || !r.isWord(last-1) {
+		return
+	}
+	k, local := i+1, r.text(last-1)
+	if r.is(k, "namespace") {
+		k, local = k+1, "*"
+	}
+	var spec strings.Builder
+	for ; k < last; k++ {
+		if !r.is(k, "::") && (!r.isWord(k) || r.isWord(k+1)) {
+			return
+		}
+		spec.WriteString(r.text(k))
+	}
+	r.f.binds = append(r.f.binds, binding{local: local, spec: strings.TrimPrefix(spec.String(), "::")})
 }
 
 // aloneCpp is the token after the macros at i that stand alone on their
