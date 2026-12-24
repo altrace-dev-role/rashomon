@@ -96,6 +96,10 @@ func TestFR31_AVariableMayNameAProgram(t *testing.T) {
 		"FOO=1 GIT_PAGER=./run git log", "cat x; GIT_PAGER=./run git log", "GIT_PAGER=./run; git log",
 		"export GIT_PAGER=pytest; git log", "export \"GIT_PAGER=pytest\"; git log", "export FOO=1 PAGER=./run; git log",
 		"export GIT_PAGER; git log", "export \"$NAME=./run\"; git log",
+		"GH_PAGER=./run gh pr view 1", "export GH_PAGER=./run; gh pr view 1",
+		"GIT_CONFIG_GLOBAL=./cfg git log", "export GIT_CONFIG_GLOBAL=./cfg; git log",
+		"GIT_SSH_COMMAND=./run git remote show origin", "export GIT_SSH_COMMAND=./run; git remote show origin",
+		"RIPGREP_CONFIG_PATH=./cfg rg x", "export RIPGREP_CONFIG_PATH=./cfg; rg x",
 	} {
 		if ShowsText("Bash", showsTextInput(t, line)) {
 			t.Errorf("%q reads as a line that only shows text, want one that may run something", line)
@@ -103,6 +107,7 @@ func TestFR31_AVariableMayNameAProgram(t *testing.T) {
 	}
 	for _, line := range []string{
 		"FOO=1 echo hi", "export FOO=1; echo hi", "GIT_DIR=/r/.git git log", "MY_PAGER=x cat f", "echo GIT_PAGER",
+		"gh pr view 1", "git remote show origin", "rg x",
 	} {
 		if !ShowsText("Bash", showsTextInput(t, line)) {
 			t.Errorf("%q reads as a line that may run something, want one that only shows text", line)
@@ -216,6 +221,7 @@ var showsTextPins = map[int]string{
 	32: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
 	33: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
 	34: "4fb51ee22a73f45b3514d51fd66684022b09bb66cc9f3496b7986194a4e47b8d", // RulesVersion 34 adds programs that only show text, and fd and bat where they start no other program
+	35: "4fb51ee22a73f45b3514d51fd66684022b09bb66cc9f3496b7986194a4e47b8d", // RulesVersion 35 adds four variables to startsFrom, which this digest does not hold; it repeats the digest of version 34
 }
 
 func showsTextDigest() string {

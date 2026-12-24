@@ -251,7 +251,14 @@ const (
 // here-document whose delimiter is quoted, awk's || and its strings, more of
 // sed, more programs): the runner-list pin, the flag-table pin, the show-text
 // pin and gateout's table pin move, and every other digest repeats version
-// 33's --
+// 33's; version 35 names the lint, typecheck and scan runs behind a wrapper:
+// make's and gmake's lint, vet, typecheck and scan targets, pre-commit run,
+// tox's lint, ruff and mypy environments, and a package's check and scan
+// scripts; and reads a line that sets GH_PAGER, GIT_CONFIG_GLOBAL,
+// GIT_SSH_COMMAND or RIPGREP_CONFIG_PATH as one that may run something
+// (startsFrom, which no pin holds): the runner-list pin and the matcher pin
+// (its make lint line is a lint run) move, and every other digest repeats
+// version 34's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -264,7 +271,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 34
+const RulesVersion = 35
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {
@@ -311,24 +318,32 @@ func RunnerKinds() []string {
 // rules version 34, tscTypecheck), and a bare `tsc`, which emits, is a build
 // (buildCommands). A package's lint and typecheck scripts are of the kind their
 // name says, whichever tool they start (`npm run lint`, from 34; a build
-// before); a script of any other name, lint:fix among them, is the build row's.
+// before), and from 35 so are its check script, a lint run, and its scan
+// script, make's lint, vet, typecheck and scan targets, and tox's lint, ruff
+// and mypy environments. `yarn check` is no row: it is yarn's own command,
+// which checks the installed packages. A script or target of any other name,
+// lint:fix and `make check` among them, is the build row's.
 // A runner not listed here, or on none of the lists, is not recognised, and its
 // kind is custom.
 var (
 	lintCommands = [][]string{
 		{"golangci-lint", "run"}, {"go", "vet"}, {"staticcheck"},
 		{"ruff", "check"}, {"flake8"}, {"pylint"},
-		{"eslint"}, {"npx", "eslint"}, {"npm", "run", "lint"}, {"pnpm", "run", "lint"}, {"pnpm", "lint"}, {"yarn", "run", "lint"}, {"yarn", "lint"}, {"bun", "run", "lint"},
+		{"eslint"}, {"npx", "eslint"}, {"npm", "run", "lint"}, {"pnpm", "run", "lint"}, {"pnpm", "lint"}, {"yarn", "run", "lint"}, {"yarn", "lint"}, {"bun", "run", "lint"}, {"npm", "run", "check"}, {"pnpm", "run", "check"}, {"pnpm", "check"}, {"yarn", "run", "check"}, {"bun", "run", "check"},
 		{"cargo", "clippy"}, {"rubocop"},
+		{"make", "lint"}, {"make", "vet"}, {"gmake", "lint"}, {"gmake", "vet"}, {"pre-commit", "run"},
+		{"tox", "-e", "lint"}, {"tox", "-elint"}, {"tox", "-e", "ruff"}, {"tox", "-eruff"},
 	}
 	typecheckCommands = [][]string{
 		{"mypy"}, {"python", "-m", "mypy"}, {"python3", "-m", "mypy"}, {"pyright"},
 		{"tsc", "--noEmit"}, {"npx", "tsc", "--noEmit"},
 		{"cargo", "check"}, {"npm", "run", "typecheck"}, {"pnpm", "run", "typecheck"}, {"pnpm", "typecheck"}, {"yarn", "run", "typecheck"}, {"yarn", "typecheck"}, {"bun", "run", "typecheck"},
+		{"make", "typecheck"}, {"gmake", "typecheck"}, {"tox", "-e", "mypy"}, {"tox", "-emypy"},
 	}
 	scanCommands = [][]string{
 		{"semgrep"}, {"bandit"}, {"gosec"}, {"govulncheck"}, {"gitleaks", "detect"},
-		{"pip-audit"}, {"npm", "audit"}, {"cargo", "audit"},
+		{"pip-audit"}, {"npm", "audit"}, {"cargo", "audit"}, {"npm", "run", "scan"}, {"pnpm", "run", "scan"}, {"pnpm", "scan"}, {"yarn", "run", "scan"}, {"yarn", "scan"}, {"bun", "run", "scan"},
+		{"make", "scan"}, {"gmake", "scan"},
 	}
 )
 

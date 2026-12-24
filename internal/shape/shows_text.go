@@ -88,12 +88,15 @@ func commandShowsText(c Command) bool {
 
 // startsFrom are the variables whose value is a program that one of showsText's
 // starts: git's pager and external diff, and the settings git reads from its
-// environment, which may name either; less's input filters; bat's pager; and
-// the pagers and editors a program falls back to. startsFromPrefix opens the
-// numbered names of git's settings (GIT_CONFIG_KEY_0).
+// environment or from a file it names, which may name either; the ssh git
+// connects with; gh's pager; the settings file ripgrep reads, which may name a
+// preprocessor (--pre); less's input filters; bat's pager; and the pagers and
+// editors a program falls back to. startsFromPrefix opens the numbered names
+// of git's settings (GIT_CONFIG_KEY_0).
 var startsFrom = []string{
 	"GIT_PAGER", "GIT_EXTERNAL_DIFF", "GIT_CONFIG_PARAMETERS", "PAGER", "BAT_PAGER", "LESSOPEN", "LESSCLOSE",
 	"MANPAGER", "DIFFPROG", "EDITOR", "VISUAL",
+	"GH_PAGER", "GIT_CONFIG_GLOBAL", "GIT_SSH_COMMAND", "RIPGREP_CONFIG_PATH",
 }
 
 const startsFromPrefix = "GIT_CONFIG_KEY_"

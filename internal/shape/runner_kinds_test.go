@@ -55,6 +55,39 @@ var c8KindLines = []struct{ cmd, kind, name string }{
 	{"yarn run typecheck", "typecheck", "yarn run typecheck"},
 	{"yarn typecheck", "typecheck", "yarn typecheck"},
 	{"bun run typecheck", "typecheck", "bun run typecheck"},
+
+	// The wrapped forms of rules version 35.
+	{"make lint", "lint", "make lint"},
+	{"make -j4 lint", "lint", "make lint"},
+	{"make vet", "lint", "make vet"},
+	{"gmake lint", "lint", "gmake lint"},
+	{"gmake vet", "lint", "gmake vet"},
+	{"pre-commit run", "lint", "pre-commit run"},
+	{"pre-commit run --all-files", "lint", "pre-commit run"},
+	{"tox -e lint", "lint", "tox -e lint"},
+	{"tox -elint", "lint", "tox -elint"},
+	{"tox -e ruff", "lint", "tox -e ruff"},
+	{"tox -eruff", "lint", "tox -eruff"},
+	{"npm run check", "lint", "npm run check"},
+	{"pnpm run check", "lint", "pnpm run check"},
+	{"pnpm check", "lint", "pnpm check"},
+	{"yarn run check", "lint", "yarn run check"},
+	{"bun run check", "lint", "bun run check"},
+	{"make typecheck", "typecheck", "make typecheck"},
+	{"gmake typecheck", "typecheck", "gmake typecheck"},
+	{"tox -e mypy", "typecheck", "tox -e mypy"},
+	{"tox -emypy", "typecheck", "tox -emypy"},
+	{"make scan", "scan", "make scan"},
+	{"gmake scan", "scan", "gmake scan"},
+	{"npm run scan", "scan", "npm run scan"},
+	{"pnpm run scan", "scan", "pnpm run scan"},
+	{"pnpm scan", "scan", "pnpm scan"},
+	{"yarn run scan", "scan", "yarn run scan"},
+	{"yarn scan", "scan", "yarn scan"},
+	{"bun run scan", "scan", "bun run scan"},
+	// A target of another name is the launcher's, a build.
+	{"make lint-fix", "build", "make"},
+	{"make check", "build", "make"},
 	// A script of another name is the launcher's, a build.
 	{"npm run lint:fix", "build", "npm run"},
 	{"yarn run build", "build", "yarn run"},
@@ -130,6 +163,9 @@ func TestC8_NotARunIsNoRunner(t *testing.T) {
 		"ruff --version", "eslint --help", "mypy --version", "golangci-lint --help", "semgrep -h",
 		"go vet -n ./...", "cargo clippy --version", "npm audit --help",
 		"npm run lint --version", "yarn lint --help", "bun run typecheck -v", "tsc -p . --noEmit --watch", "tsc --watch -p . --noEmit",
+		"make lint -n", "pre-commit run --help", "tox -e lint --notest", "tox -e lint -e py311",
+		// No row names these: yarn check is yarn's own command, not a script.
+		"yarn check", "pre-commit install", "tox -e py311",
 	} {
 		if sh := verbOf(t, cmd); sh.RunnerDigest != nil || sh.RunnerKind != nil {
 			t.Errorf("%q: runner digest set %t kind %s, want none", cmd, sh.RunnerDigest != nil, orNil(sh.RunnerKind))

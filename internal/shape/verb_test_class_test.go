@@ -582,7 +582,7 @@ func TestLeadingOptionsOneMatcher(t *testing.T) {
 		{"echo hi && go test ./...", VerbExecute, MaskedNone, RunnerTest, true},
 		{"true && go test ./...", VerbExecute, MaskedNone, RunnerTest, true},
 		{"go build ./... && go test ./...", VerbPackage, MaskedNone, RunnerTest, true},
-		{"make lint; go test ./...", VerbExecute, MaskedBuild, RunnerBuild, true},
+		{"make lint; go test ./...", VerbExecute, MaskedBuild, RunnerLint, true},
 		{"if [[ -d x ]]; then go test ./...; fi", VerbExecute, MaskedTest, RunnerTest, true},
 	} {
 		s := verbOf(t, tc.cmd)

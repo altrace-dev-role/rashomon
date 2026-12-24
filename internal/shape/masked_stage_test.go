@@ -86,11 +86,14 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // names the run forms of pnpm's, yarn's and bun's test scripts, the lint and
 // typecheck scripts, bun's builds and tsc with words before its --noEmit, and
 // reads bun test by its own row: it moves the runner-list pin, the flag-table
-// pin, the show-text pin and gateout's. The name keeps fourteen: the C8 mutant
-// row selects the test by it.
+// pin, the show-text pin and gateout's. Thirty-five names the lint, typecheck
+// and scan runs behind make, tox, pre-commit and a package's scripts, and four
+// more variables that name a program (startsFrom): it moves the runner-list
+// pin and the matcher pin. The name keeps fourteen: the C8 mutant row selects
+// the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 34 {
-		t.Errorf("RulesVersion = %d, want 34 (the run forms of the test, lint and typecheck scripts; bun test by its own row; more lines that only show text)", RulesVersion)
+	if RulesVersion != 35 {
+		t.Errorf("RulesVersion = %d, want 35 (lint, typecheck and scan runs behind make, tox, pre-commit and a package's scripts; four more variables that name a program)", RulesVersion)
 	}
 	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
 		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",
