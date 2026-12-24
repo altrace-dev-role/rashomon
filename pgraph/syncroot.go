@@ -1,6 +1,8 @@
 package pgraph
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Where a sync writes, relative to its sync root (card PL-WIRE1). The
@@ -84,29 +87,77 @@ func ScanRoots(root string) ([]string, error) {
 // Config, with dependency bodies (Load). Dispatch runs per program, so a call
 // from one module into another is no may-call fact.
 func SyncPrograms(l *Log, progs []*Program, commit string) (proven, algorithmic Delta, err error) {
+	r, err := SyncIncremental(l, progs, commit, SyncOptions{})
+	return r.Proven, r.Algorithmic, err
+}
+
+// SyncOptions is what one sync may reuse of the sync before it. The zero
+// value reuses nothing.
+type SyncOptions struct {
+	// Prev is the digests the log's last sync wrote (DecodeDigests), which
+	// ExtractCached reuses PROVEN facts by; see it for what the caller vouches
+	// for. nil extracts every package.
+	Prev map[string]map[string]string
+	// KeepDispatch leaves the ALGORITHMIC facts as the log holds them:
+	// Dispatch does not run, and the programs may come from LoadScanRoot.
+	KeepDispatch bool
+}
+
+// SyncReport is what one sync did, and the time each tier took: its
+// extraction and its reconcile, without the load both read.
+type SyncReport struct {
+	Proven, Algorithmic      Delta
+	Stats                    ExtractStats
+	ProvenTime, DispatchTime time.Duration
+}
+
+// SyncIncremental is SyncPrograms with what opt lets it reuse. An error in
+// either tier's extraction leaves the log as it was.
+func SyncIncremental(l *Log, progs []*Program, commit string, opt SyncOptions) (SyncReport, error) {
 	if len(progs) == 0 {
-		return Delta{}, Delta{}, errors.New("pgraph: no program to sync")
+		return SyncReport{}, errors.New("pgraph: no program to sync")
 	}
 	cfg := progs[0].cfg.String()
 	for _, p := range progs {
 		if p.cfg.String() != cfg {
-			return Delta{}, Delta{}, fmt.Errorf("pgraph: programs loaded under %s and %s", cfg, p.cfg.String())
+			return SyncReport{}, fmt.Errorf("pgraph: programs loaded under %s and %s", cfg, p.cfg.String())
 		}
 	}
+	var r SyncReport
 	var pt, at []Triple
-	for _, p := range progs {
-		ts, err := Dispatch(p)
-		if err != nil {
-			return Delta{}, Delta{}, err
+	start := time.Now()
+	if !opt.KeepDispatch {
+		for _, p := range progs {
+			ts, err := Dispatch(p)
+			if err != nil {
+				return SyncReport{}, err
+			}
+			at = append(at, ts...)
 		}
-		pt = append(pt, Extract(p)...)
-		at = append(at, ts...)
+		r.DispatchTime = time.Since(start)
 	}
-	if proven, err = l.Reconcile(gotypesProducer(), cfg, commit, pt); err != nil {
-		return Delta{}, Delta{}, err
+	start = time.Now()
+	for _, p := range progs {
+		ts, st := ExtractCached(p, l, opt.Prev)
+		pt = append(pt, ts...)
+		r.Stats.PkgsTotal += st.PkgsTotal
+		r.Stats.PkgsCached += st.PkgsCached
+		r.Stats.PkgsExtracted += st.PkgsExtracted
 	}
-	algorithmic, err = l.Reconcile(chaProducer(), cfg, commit, at)
-	return proven, algorithmic, err
+	var err error
+	if r.Proven, err = l.Reconcile(gotypesProducer(), cfg, commit, pt); err != nil {
+		return SyncReport{}, err
+	}
+	r.ProvenTime = time.Since(start)
+	if opt.KeepDispatch {
+		return r, nil
+	}
+	start = time.Now()
+	if r.Algorithmic, err = l.Reconcile(chaProducer(), cfg, commit, at); err != nil {
+		return SyncReport{}, err
+	}
+	r.DispatchTime += time.Since(start)
+	return r, nil
 }
 
 // digestLine is one line of a digests file.
@@ -160,4 +211,48 @@ func encodeDigests(lines []digestLine) ([]byte, error) {
 		b.WriteString(l.pkg + "\t" + l.path + "\t" + l.sum + "\n")
 	}
 	return []byte(b.String()), nil
+}
+
+// DecodeDigests reads a digests file into package path, then file path, to
+// sha256. It refuses what EncodeDigests does not write: another header, no
+// final newline, a line that is not three fields, a sum that is not a sha256
+// in lower-case hex, a file named twice for one package, and more than
+// MaxLogBytes.
+func DecodeDigests(b []byte) (map[string]map[string]string, error) {
+	if len(b) > MaxLogBytes {
+		return nil, fmt.Errorf("pgraph: digests are %d bytes, cap %d", len(b), MaxLogBytes)
+	}
+	text, ok := strings.CutSuffix(string(b), "\n")
+	if !ok {
+		return nil, errors.New("pgraph: digests are empty or lack a final newline")
+	}
+	lines := strings.Split(text, "\n")
+	if lines[0] != DigestsHeader {
+		return nil, errors.New("pgraph: bad digests header")
+	}
+	out := map[string]map[string]string{}
+	for i, line := range lines[1:] {
+		c := strings.Split(line, "\t")
+		if len(c) != 3 {
+			return nil, fmt.Errorf("pgraph: digests line %d: %d fields, want 3", i+2, len(c))
+		}
+		for _, f := range c {
+			if err := checkField("digest field", f); err != nil {
+				return nil, fmt.Errorf("pgraph: digests line %d: %w", i+2, err)
+			}
+		}
+		if sum, err := hex.DecodeString(c[2]); err != nil || len(sum) != sha256.Size || strings.ToLower(c[2]) != c[2] {
+			return nil, fmt.Errorf("pgraph: digests line %d: not a sha256", i+2)
+		}
+		files := out[c[0]]
+		if files == nil {
+			files = map[string]string{}
+			out[c[0]] = files
+		}
+		if _, dup := files[c[1]]; dup {
+			return nil, fmt.Errorf("pgraph: digests line %d: a file named twice", i+2)
+		}
+		files[c[1]] = c[2]
+	}
+	return out, nil
 }

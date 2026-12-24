@@ -1,8 +1,8 @@
 // Command pgraph writes a Go repository's platform graph where the rashomon
 // ledger verb reads it (card PL-WIRE1):
 //
-//	pgraph sync [-timeout d] <root>
-//	pgraph sync -hook [-timeout d]
+//	pgraph sync [-timeout d] [-cha-debounce d] [-timings] <root>
+//	pgraph sync -hook [-timeout d] [-cha-debounce d] [-timings]
 //
 // loads every Go module at or under root (pgraph.ScanRoots) offline
 // (pgraph.LoaderEnv), extracts the PROVEN facts and the ALGORITHMIC dispatch
@@ -19,6 +19,13 @@
 // sync holds a lock on the root while it reads and writes, and writes a walk
 // file last, the digest of the tree it read, which lets a hook skip a tree
 // that has not changed since.
+//
+// The two tiers run at two speeds (PF-PL6). PROVEN facts are extracted again
+// only for a package whose files, or whose imports' files, changed since the
+// last sync (pgraph.ExtractCached). The ALGORITHMIC ones rest on the whole
+// program, dependency bodies included, so -cha-debounce d leaves them as they
+// are where the log was written less than d ago, and loads without those
+// bodies; -timings prints what each tier took.
 //
 // What it prints a person fits 80 columns and names no absolute path: the
 // root reads as ".", the home directory as "~" and the Go root as $GOROOT. The
@@ -56,9 +63,9 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-const usage = "usage: pgraph sync [-timeout d] <root>\n" +
+const usage = "usage: pgraph sync [-timeout d] [-cha-debounce d] [-timings] <root>\n" +
 	"writes <root>/.pgraph, its graph and file digests; deleting it forgets them\n" +
-	"       pgraph sync -hook [-timeout d]: the same, as a Claude Code hook\n"
+	"       pgraph sync -hook [the same flags]: the same, as a Claude Code hook\n"
 
 // columns is the width every line pgraph prints is fitted to.
 const columns = 80
@@ -88,12 +95,14 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 	fl.SetOutput(stderr)
 	timeout := fl.Duration("timeout", defaultTimeout, "the most the loads of one sync may take")
 	hook := fl.Bool("hook", false, "run as a Claude Code hook: the project the call ran in, nothing on stdout, exit 0")
+	debounce := fl.Duration("cha-debounce", 0, "keep the ALGORITHMIC facts of a log written less than this ago; 0 never does")
+	timings := fl.Bool("timings", false, "print the time each tier took and the packages reused, on stderr with -hook")
 	roots := 1
 	err := fl.Parse(args[1:])
 	if *hook {
 		roots = 0
 	}
-	if err != nil || fl.NArg() != roots || *timeout <= 0 {
+	if err != nil || fl.NArg() != roots || *timeout <= 0 || *debounce < 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
@@ -104,8 +113,11 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 		if !hookAllowed() {
 			return 0
 		}
-		if _, err := hookSync(ctx, start); err != nil {
+		s, err := hookSync(ctx, start, *debounce)
+		if err != nil {
 			fmt.Fprintln(stderr, hookLine(ctx, err))
+		} else if *timings && s.modules > 0 {
+			reportTimings(stderr, s)
 		}
 		return 0
 	}
@@ -115,8 +127,11 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 	}
 	if err == nil {
 		var s synced
-		if s, err = syncRoot(ctx, root); err == nil {
+		if s, err = syncRoot(ctx, root, *debounce); err == nil {
 			report(stdout, s)
+			if *timings {
+				reportTimings(stdout, s)
+			}
 			return 0
 		}
 	}
@@ -163,12 +178,28 @@ func coldCacheHint() string {
 		indent + "pgraph sync .\n"
 }
 
-// report is a sync's two lines.
+// report is a sync's two lines. One that kept the ALGORITHMIC facts says so:
+// "+0 -0" would read as a run that found them unchanged.
 func report(stdout io.Writer, s synced) {
-	fmt.Fprintf(stdout, "pgraph: synced %s in %s into %s\n", count(s.packages, "package"), count(s.modules, "module"),
+	fmt.Fprintf(stdout, "pgraph: synced %s in %s into %s\n", count(s.Stats.PkgsTotal, "package"), count(s.modules, "module"),
 		filepath.Join(pgraph.StateDir, pgraph.LogFile))
+	if s.kept {
+		fmt.Fprintf(stdout, "pgraph: facts PROVEN +%d -%d, ALGORITHMIC kept (-cha-debounce)\n", s.Proven.Asserted, s.Proven.Retracted)
+		return
+	}
 	fmt.Fprintf(stdout, "pgraph: facts PROVEN +%d -%d, ALGORITHMIC +%d -%d\n",
-		s.proven.Asserted, s.proven.Retracted, s.algorithmic.Asserted, s.algorithmic.Retracted)
+		s.Proven.Asserted, s.Proven.Retracted, s.Algorithmic.Asserted, s.Algorithmic.Retracted)
+}
+
+// reportTimings is the line -timings adds: the load both tiers read, then
+// each tier's own time, and how many packages' PROVEN facts were reused.
+func reportTimings(w io.Writer, s synced) {
+	cha := "kept"
+	if !s.kept {
+		cha = s.DispatchTime.Round(time.Millisecond).String()
+	}
+	fmt.Fprintf(w, "pgraph: timings load %s, proven %s, cha %s, cached %d/%d pkgs\n",
+		s.load.Round(time.Millisecond), s.ProvenTime.Round(time.Millisecond), cha, s.Stats.PkgsCached, s.Stats.PkgsTotal)
 }
 
 // sanitize is msg with the root, as given and resolved, read as ".", the home
@@ -241,50 +272,49 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %s", n, noun)
 }
 
-// synced is what one sync did, for its two lines of output.
+// synced is what one sync did, for its lines of output: modules is 0 where
+// there was nothing to sync, and kept is whether -cha-debounce left the
+// ALGORITHMIC facts as they were.
 type synced struct {
-	modules, packages   int
-	proven, algorithmic pgraph.Delta
+	pgraph.SyncReport
+	modules int
+	kept    bool
+	load    time.Duration
 }
 
 // syncRoot is a person's sync of abs, a root made absolute and
 // symlink-resolved: under the root's lock, the walk, then the sync.
-func syncRoot(ctx context.Context, abs string) (synced, error) {
+func syncRoot(ctx context.Context, abs string, debounce time.Duration) (synced, error) {
 	unlock, err := lockRoot(ctx, abs)
 	if err != nil {
 		return synced{}, err
 	}
 	defer unlock()
-	walk, err := pgraph.WalkDigest(ctx, abs)
+	tree, err := pgraph.WalkTree(ctx, abs)
 	if err != nil {
 		return synced{}, err
 	}
-	return syncLocked(ctx, abs, walk)
+	return syncLocked(ctx, abs, tree, debounce)
 }
 
-// syncLocked loads the modules of abs, whose lock the caller holds and whose
-// tree walked to walk before the load, reconciles the log and writes the
-// log, then the digests, then the walk file. In that order: between the
-// first two writes the digests are the last sync's, so a file changed since
-// reads stale and its package's facts unknown; the other order would let
-// new digests vouch for old facts. The walk file is last, since it vouches
-// for both.
-func syncLocked(ctx context.Context, abs, walk string) (synced, error) {
+// syncLocked loads the modules of abs, whose lock the caller holds and which
+// walked to tree before the load, reconciles the log and writes the log, then
+// the digests, then the walk file. In that order: between the first two
+// writes the digests are the last sync's, so a file changed since reads stale
+// and its package's facts unknown; the other order would let new digests
+// vouch for old facts. The walk file is last, since it vouches for both.
+//
+// Where the log was written less than debounce ago and holds dispatch facts,
+// the modules are loaded without dependency bodies and those facts are kept.
+// They may then be behind the tree, so the walk file is written as chaBehind
+// says, and the next hook past the debounce syncs a tree that has not
+// changed since. A kept sync that changes no fact leaves the log file alone,
+// since its time is the debounce's clock.
+func syncLocked(ctx context.Context, abs string, tree pgraph.Tree, debounce time.Duration) (synced, error) {
 	loads++
 	mods, err := pgraph.ScanRoots(abs)
 	if err != nil {
 		return synced{}, err
-	}
-	s := synced{modules: len(mods)}
-	progs := make([]*pgraph.Program, 0, len(mods))
-	for _, m := range mods {
-		p, err := pgraph.Load(ctx, m, pgraph.Config{})
-		if err != nil {
-			rel, _ := filepath.Rel(abs, m)
-			return synced{}, fmt.Errorf("module %s: %w", filepath.ToSlash(rel), err)
-		}
-		progs = append(progs, p)
-		s.packages += len(p.PackagePaths())
 	}
 	dir := filepath.Join(abs, pgraph.StateDir)
 	logPath := filepath.Join(dir, pgraph.LogFile)
@@ -292,16 +322,38 @@ func syncLocked(ctx context.Context, abs, walk string) (synced, error) {
 	if err != nil {
 		return synced{}, err
 	}
-	if s.proven, s.algorithmic, err = pgraph.SyncPrograms(l, progs, snapshot(abs, mods, progs)); err != nil {
+	s := synced{modules: len(mods), kept: writtenWithin(logPath, debounce) && l.HoldsDispatch(pgraph.Config{})}
+	load := pgraph.Load
+	if s.kept {
+		load = pgraph.LoadScanRoot
+	}
+	start := time.Now()
+	progs := make([]*pgraph.Program, 0, len(mods))
+	for _, m := range mods {
+		p, err := load(ctx, m, pgraph.Config{})
+		if err != nil {
+			rel, _ := filepath.Rel(abs, m)
+			return synced{}, fmt.Errorf("module %s: %w", filepath.ToSlash(rel), err)
+		}
+		progs = append(progs, p)
+	}
+	s.load = time.Since(start)
+	digests, err := pgraph.EncodeDigests(abs, progs)
+	if err != nil {
+		return synced{}, err
+	}
+	last := readWalk(dir)
+	opt := pgraph.SyncOptions{Prev: reusable(dir, last, tree, digests), KeepDispatch: s.kept}
+	if s.SyncReport, err = pgraph.SyncIncremental(l, progs, snapshot(abs, mods, progs), opt); err != nil {
 		return synced{}, err
 	}
 	enc := l.Encode()
 	if len(enc) > pgraph.MaxLogBytes {
 		return synced{}, fmt.Errorf("the log would be %w; nothing was written", &overCapError{Size: int64(len(enc)), Max: pgraph.MaxLogBytes})
 	}
-	digests, err := pgraph.EncodeDigests(abs, progs)
-	if err != nil {
-		return synced{}, err
+	walk := tree.Digest()
+	if s.kept && !(last.synced && last.walk == walk) {
+		walk = chaBehind(walk)
 	}
 	symbols, err := pgraph.EncodeSymbols(abs, progs, digests)
 	if err != nil {
@@ -316,8 +368,10 @@ func syncLocked(ctx context.Context, abs, walk string) (synced, error) {
 		return synced{}, err
 	}
 	removeCut(sd)
-	if err := writeAtomic(sd, pgraph.LogFile, enc); err != nil {
-		return synced{}, err
+	if !s.kept || s.Proven != (pgraph.Delta{}) {
+		if err := writeAtomic(sd, pgraph.LogFile, enc); err != nil {
+			return synced{}, err
+		}
 	}
 	if err := writeAtomic(sd, pgraph.DigestsFile, digests); err != nil {
 		return synced{}, err
@@ -326,6 +380,50 @@ func syncLocked(ctx context.Context, abs, walk string) (synced, error) {
 		return synced{}, err
 	}
 	return s, writeAtomic(sd, walkFile, encodeWalk(walk, enc, digests, symbols))
+}
+
+// writtenWithin is whether the file at path was last written less than d ago.
+// A time in the future, a clock set back since, is not.
+func writtenWithin(path string, d time.Duration) bool {
+	if d <= 0 {
+		return false
+	}
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	age := time.Since(fi.ModTime())
+	return age >= 0 && age < d
+}
+
+// reusable is the last sync's digests, where they can say which PROVEN facts
+// of the log still hold (pgraph.ExtractCached), or nil, and then every
+// package is extracted. last must vouch for the log and the digests as one
+// sync's: a sync cut off between the two leaves a newer log beside older
+// digests. And the tree it walked must be this one but for the Go files the
+// two digests name (Tree.Before): a go.mod or go.sum changed since can change
+// the facts of a package whose files did not. A digests file that does not
+// decode is nil too, since this sync replaces it.
+func reusable(dir string, last lastWalk, tree pgraph.Tree, digests []byte) map[string]map[string]string {
+	if !last.synced {
+		return nil
+	}
+	b, err := readCapped(filepath.Join(dir, pgraph.DigestsFile), pgraph.MaxLogBytes)
+	if err != nil {
+		return nil
+	}
+	prev, err := pgraph.DecodeDigests(b)
+	if err != nil {
+		return nil
+	}
+	now, err := pgraph.DecodeDigests(digests)
+	if err != nil {
+		return nil
+	}
+	if was := tree.Before(now, prev); last.walk != was && last.walk != chaBehind(was) {
+		return nil
+	}
+	return prev
 }
 
 // stateDir is abs's .pgraph held as a root, made first when create is set

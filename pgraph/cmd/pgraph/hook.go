@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/pgraph"
 )
@@ -129,30 +130,37 @@ func hookStart(in io.Reader) string {
 // loaded again, whether its sync was written or refused: a README edit costs
 // a walk, and code that does not compile costs one load, not one per call
 // until it does. A refusal is remembered only where .pgraph already is, so a
-// project whose first sync fails is left with nothing written. root is the
-// project found, for the error line.
-func hookSync(ctx context.Context, start string) (root string, err error) {
+// project whose first sync fails is left with nothing written. A tree whose
+// last sync kept the dispatch facts (chaBehind) is synced again once the log
+// is debounce old, and not before. synced is zero where nothing was loaded.
+func hookSync(ctx context.Context, start string, debounce time.Duration) (synced, error) {
 	root, ok, err := projectRoot(start)
 	if err != nil || !ok {
-		return root, err
+		return synced{}, err
 	}
 	if fi, err := os.Lstat(filepath.Join(root, "go.mod")); err != nil || !fi.Mode().IsRegular() {
-		return root, nil
+		return synced{}, nil
 	}
 	unlock, err := lockRoot(ctx, root)
 	if err != nil {
-		return root, err
+		return synced{}, err
 	}
 	defer unlock()
-	walk, err := pgraph.WalkDigest(ctx, root)
+	tree, err := pgraph.WalkTree(ctx, root)
 	if err != nil {
-		return root, err
+		return synced{}, err
 	}
+	walk := tree.Digest()
 	dir := filepath.Join(root, pgraph.StateDir)
-	if current(dir, walk) {
-		return root, nil
+	last := readWalk(dir)
+	if (last.synced || last.refused) && last.walk == walk {
+		return synced{}, nil
 	}
-	if _, err = syncLocked(ctx, root, walk); err != nil {
+	if last.synced && last.walk == chaBehind(walk) && writtenWithin(filepath.Join(dir, pgraph.LogFile), debounce) {
+		return synced{}, nil
+	}
+	s, err := syncLocked(ctx, root, tree, debounce)
+	if err != nil {
 		if fi, serr := os.Lstat(dir); serr == nil && fi.IsDir() {
 			if sd, serr := stateDir(root, false); serr == nil {
 				_ = writeAtomic(sd, walkFile, encodeWalk(walk, nil, nil, nil))
@@ -160,7 +168,7 @@ func hookSync(ctx context.Context, start string) (root string, err error) {
 			}
 		}
 	}
-	return root, err
+	return s, err
 }
 
 // hookLine is the one stderr line of a hook sync that failed: fixed words
@@ -219,34 +227,50 @@ func encodeWalk(walk string, log, digests, symbols []byte) []byte {
 	return []byte(head + "log\t" + sum(log) + "\ndigests\t" + sum(digests) + "\nsymbols\t" + sum(symbols) + "\n")
 }
 
-// current is whether dir's walk file was written from a tree that walked to
-// walk, by a sync that was refused there or by one whose log and digests
-// still hold the bytes it wrote. Anything else (no walk file, another
-// header, a log moved aside or rewritten since) is not current, and the
-// sync that follows rewrites the pair.
-func current(dir, walk string) bool {
+// chaBehind is what stands on the walk line for a tree that walked to walk
+// where the sync kept the dispatch facts of an earlier tree: a digest of its
+// own, so that the file keeps its v0 form, its log, digests and symbols are
+// still vouched for as one sync's, and no walk of a tree ever equals it.
+func chaBehind(walk string) string { return sum([]byte("cha-behind\x00" + walk)) }
+
+// lastWalk is what a walk file says of the last sync: the digest on its walk
+// line, and whether that sync was refused or was written and its log,
+// digests and symbols still hold the bytes it wrote. Neither is set for
+// anything else (no walk file, another header, a log moved aside or rewritten
+// since), and the sync that follows rewrites them all.
+type lastWalk struct {
+	walk            string
+	synced, refused bool
+}
+
+// readWalk is dir's walk file.
+func readWalk(dir string) lastWalk {
 	b, err := readCapped(filepath.Join(dir, walkFile), 4096)
 	if err != nil {
-		return false
+		return lastWalk{}
 	}
 	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
-	if len(lines) < 3 || lines[0] != walkHeader || lines[1] != "walk\t"+walk {
-		return false
+	if len(lines) < 3 || lines[0] != walkHeader {
+		return lastWalk{}
+	}
+	walk, ok := strings.CutPrefix(lines[1], "walk\t")
+	if !ok {
+		return lastWalk{}
 	}
 	if len(lines) == 3 {
-		return lines[2] == "refused"
+		return lastWalk{walk: walk, refused: lines[2] == "refused"}
 	}
 	if len(lines) != 5 {
-		return false
+		return lastWalk{}
 	}
 	for i, f := range [...]string{"log\t" + pgraph.LogFile, "digests\t" + pgraph.DigestsFile, "symbols\t" + pgraph.SymbolsFile} {
 		key, name, _ := strings.Cut(f, "\t")
 		b, err := readCapped(filepath.Join(dir, name), pgraph.MaxLogBytes)
 		if err != nil || lines[2+i] != key+"\t"+sum(b) {
-			return false
+			return lastWalk{}
 		}
 	}
-	return true
+	return lastWalk{walk: walk, synced: true}
 }
 
 // sum is the hex SHA-256 of b.
