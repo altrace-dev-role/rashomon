@@ -504,6 +504,11 @@ it; nothing here needs it to move.
 | Other hooks (covariate) | In the session's record | The count of non-rashomon hook entries per event, and a keyed digest of each command, never its text | — |
 | Leakage flag | In the label row | Yes/no per lesson | — |
 
+`<project>` names the repository by its normalized `origin` URL, so the clones and worktrees of one
+repository share a ledger; with no `origin` it names the checkout. A folder an older build made
+under the checkout's name stays in use until the origin has a folder of its own.
+`learn off --project` is still per checkout.
+
 One project's folder under `learn/` holds 16 MiB in all, and every project's together 64 MiB. An
 episode, mark, effect or model-step write that would pass either is refused; a label row drops the
 oldest label rows to fit.

@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/directive"
@@ -58,7 +57,7 @@ func learnJoin(st *store.Store, p *hook.Post, env hook.SteerEnv, transcript stri
 	if proj == "" {
 		return nil
 	}
-	a, err := learn.ReadActive(root, strings.TrimSuffix(baseline.FileName(proj), baseline.FileExt))
+	a, err := learn.ReadActive(root, learn.ProjectDir(root, proj))
 	if err != nil || a.Unchecked != "" {
 		return nil
 	}

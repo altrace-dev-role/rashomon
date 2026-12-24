@@ -35,11 +35,7 @@ func learnReport(stdout io.Writer) error {
 	for _, ls := range l.Lessons() {
 		tiers[ls.ID] = ls.Tier
 	}
-	_, project, err := bodiesProject()
-	if err != nil {
-		return err
-	}
-	return printEffects(stdout, learn.Observations(l.LabelRows(), rec.InstallID, project), tiers)
+	return printEffects(stdout, learn.Observations(l.LabelRows(), rec.InstallID, l.Project()), tiers)
 }
 
 // clip is s cut to n bytes with "..." where it was, so a lesson's name never

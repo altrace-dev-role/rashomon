@@ -142,6 +142,8 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		}
 		now := time.Now()
 		if rest[0] == "--closed" {
+			// The steer lines name the checkout (baseline.Key), not the
+			// ledger: a sweep takes the sessions of the clone it runs in.
 			project, _, err := bodiesProject()
 			if err != nil {
 				return err
@@ -159,18 +161,19 @@ func cmdLearn(args []string, stdout io.Writer) error {
 	return approveLesson(l, rest[0], stdout)
 }
 
-// openLedger opens the working directory's project's ledger in an existing
-// store; it does not make a store to hold one.
+// openLedger opens the working directory's project's ledger
+// (learn.ProjectDir) in an existing store; it does not make a store to hold
+// one.
 func openLedger() (*learn.Ledger, error) {
 	st, err := openStoreForRead()
 	if err != nil {
 		return nil, err
 	}
-	_, dir, err := bodiesProject()
+	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	return learn.Open(st.Root(), dir, time.Now())
+	return learn.Open(st.Root(), learn.ProjectDir(st.Root(), cwd), time.Now())
 }
 
 // openLedgerSaying is openLedger for a verb that prints. Where the ledger
@@ -194,11 +197,11 @@ func openLedgerReadOnly() (*learn.Ledger, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, dir, err := bodiesProject()
+	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	return learn.OpenReadOnly(st.Root(), dir)
+	return learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), cwd))
 }
 
 func listLessons(stdout io.Writer) error {

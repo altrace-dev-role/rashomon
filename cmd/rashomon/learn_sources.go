@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
@@ -25,11 +26,11 @@ func cmdLearnSources(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, dir, err := bodiesProject()
+	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	set, err := learn.ReadSources(st.Root(), dir)
+	set, err := learn.ReadSources(st.Root(), learn.SourcesDir(st.Root(), cwd))
 	if err != nil {
 		return err
 	}

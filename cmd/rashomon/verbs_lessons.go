@@ -58,10 +58,7 @@ func cmdLessons(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, dir, err := bodiesProject()
-	if err != nil {
-		return err
-	}
+	dir := l.Project()
 	view.Project, view.Quarantined = &dir, l.Quarantined
 	if at := l.QuarantinedAt(); !at.IsZero() {
 		ms := at.UnixMilli()

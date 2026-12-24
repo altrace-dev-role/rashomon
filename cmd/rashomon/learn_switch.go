@@ -15,6 +15,12 @@ import (
 // reaches the agent and no verb adds, labels or rewords one; what is kept
 // stays, and the verbs that only read it still do. An approval stands through
 // off and on: neither writes the ledger.
+//
+// learn_projects is keyed by the checkout (baseline.Key), as steer_projects
+// is, and not by the origin that names the ledger (learn.ProjectDir): `learn
+// off --project` in one clone stops learning there and leaves the others on,
+// and a key an older build wrote still holds. By the origin it would match
+// nothing, and read as on.
 
 // learnOff is whether the learner is off for project in the store at root. A
 // config.json that does not read is off, as it is for the notes.
