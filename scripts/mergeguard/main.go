@@ -18,6 +18,13 @@
 // program on anything but a usage error. Every datum the note or the spec
 // carries reaches the script single-quoted.
 //
+// A pull request can change the spec beside the code, and its commands are then
+// the pull request's own. So mergeguard.sh -base REF takes the spec from REF,
+// the branch it would merge into, and hands it here as -spec. That settles
+// which commands run and not what they do: they run the checked-out tree's
+// code, a Makefile and tests of the pull request's included, so a guard on
+// pull requests from outside belongs in a job that holds no secret.
+//
 // This program runs nothing (H-17: no package of this module imports
 // os/exec); mergeguard.sh runs git and the script.
 package main
@@ -33,8 +40,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/altrace-dev-role/rashomon/internal/receipt"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
@@ -83,8 +92,24 @@ type planner struct {
 // q is s single-quoted for sh: every byte stands for itself.
 func q(s string) string { return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'" }
 
-// say prints line from the script.
-func (p *planner) say(line string) { fmt.Fprintf(&p.body, "printf '%%s\\n' %s\n", q(line)) }
+// say prints line from the script, as one line whatever it quotes: a control
+// character in it prints as a question mark.
+func (p *planner) say(line string) {
+	line = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return '?'
+		}
+		return r
+	}, line)
+	fmt.Fprintf(&p.body, "printf '%%s\\n' %s\n", q(line))
+}
+
+// printable is whether a word of the note's may be printed: a CI log reads a
+// line that starts with :: (or an escape sequence) as a command to itself, and
+// a newline is what would let the note start one.
+func printable(s string) bool {
+	return !strings.Contains(s, "::") && !strings.ContainsFunc(s, unicode.IsControl)
+}
 
 // script is the body between the counters and the summary.
 func (p *planner) script() string {
@@ -122,7 +147,7 @@ type command struct {
 // readSpec is the spec's declared commands by gate id; a spec that is absent
 // or does not parse declares none, and the script says which.
 func (p *planner) readSpec(path string) map[string]command {
-	data, err := os.ReadFile(path)
+	data, err := regfile.ReadCapped(path, spec.MaxBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		p.say("mergeguard: no spec at " + path + "; no gate is declared")
 		return nil
@@ -147,8 +172,14 @@ func (p *planner) readSpec(path string) map[string]command {
 }
 
 // gate plans one gate: its rerun in a subshell, from the repository's root,
-// when declared and runnable, its line, and its count.
+// when declared and runnable, its line, and its count. A gate the note names
+// in words that may not be printed is counted and not named.
 func (p *planner) gate(id, state, root string, declared map[string]command) {
+	if !printable(id) || !printable(state) {
+		p.body.WriteString("n=$((n + 1))\n")
+		p.say("mergeguard: a gate of the note has a name or a state that is not printed here; not rerun")
+		return
+	}
 	c, ok := declared[id]
 	if !ok || !runnable(c) {
 		rerun := "not declared"
@@ -171,10 +202,14 @@ func (p *planner) gate(id, state, root string, declared map[string]command) {
 	fmt.Fprintf(&p.body, "printf '%%s: checkpoint %%s, rerun %%s\\n' %s %s \"$r\"\n", q(id), q(state))
 }
 
-// runnable is whether sh can carry the command: an argv to run, and no NUL,
-// which no shell word can hold.
+// runnable is whether sh can carry the command, an argv to run and no NUL,
+// which no shell word can hold, and whether its dir is one inside the
+// repository: no .. out of it and no path from the root.
 func runnable(c command) bool {
 	if len(c.argv) == 0 || strings.ContainsRune(c.dir, 0) {
+		return false
+	}
+	if c.dir != "" && !filepath.IsLocal(c.dir) {
 		return false
 	}
 	for _, w := range c.argv {
