@@ -52,8 +52,10 @@ const learnUsage = `  rashomon learn                 list this project's lessons
                                --label writes a blind sample to a new FILE to
                                mark, and learn replay --score FILE reads the
                                marks back
-  rashomon learn report          read-only: each lesson's effect, its interval
-                               and what the tier rules make of it
+  rashomon learn report [--apply]
+                               read-only: each lesson's effect, its interval
+                               and what the tier rules make of it; --apply
+                               makes the moves, once you type a one-time code
   rashomon learn propose [ID]    write a request to reword each proposed
                                lesson's text (or lesson ID's) for your own
                                agent to answer with /autosteer:propose;
@@ -92,10 +94,7 @@ func cmdLearn(args []string, stdout io.Writer) error {
 		return cmdLearnReplay(rest, stdout)
 	}
 	if verb == "report" {
-		if len(rest) != 0 {
-			return errors.New("learn report takes no argument")
-		}
-		return learnReport(stdout)
+		return cmdLearnReport(rest, stdout)
 	}
 	if verb == "mine" {
 		return cmdLearnMine(rest, stdout)
