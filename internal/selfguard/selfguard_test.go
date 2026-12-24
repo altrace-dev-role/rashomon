@@ -259,3 +259,55 @@ func TestSG2_TheRefusalSaysWhatWasRecorded(t *testing.T) {
 		}
 	}
 }
+
+// TestSG2_FinishedForegroundCallDoesNotRefuse: a completed foreground
+// `rashomon status` does not lock the person out of `rashomon detach` in an
+// outside terminal, while an in-flight call, a backgrounded call, a launcher,
+// or an explicit command naming the verb still triggers.
+func TestSG2_FinishedForegroundCallDoesNotRefuse(t *testing.T) {
+	now := time.Now()
+	stamp := now.Add(-10 * time.Second).UnixMilli()
+	it := func(s string) string { return `"` + s + `"` }
+	mk := func(id, extra string) string {
+		return `{"type":"declaration","tool_use_id":` + it(id) + `,"recorded_at_unix_ms":` +
+			int64Str(stamp) + `,"shape":{"program":"rashomon"}` + extra + "}\n"
+	}
+	execRec := func(id string, bg bool) string {
+		b := "false"
+		if bg {
+			b = "true"
+		}
+		return `{"type":"execution","tool_use_id":` + it(id) + `,"backgrounded":` + b + "}\n"
+	}
+	for _, c := range []struct {
+		name, lines, want string
+	}{
+		{"finished foreground status", mk("t1", "") + execRec("t1", false), ""},
+		{"in-flight call", mk("t2", ""), SignalRecentDeclaration},
+		{"backgrounded call", mk("t3", "") + execRec("t3", true), SignalRecentDeclaration},
+		{"launcher call finished", mk("t4", `,"launch":true`) + execRec("t4", false), SignalRecentDeclaration},
+		{"explicit detach finished", mk("t5", `,"command":"rashomon detach"`) + execRec("t5", false), SignalRecentDeclaration},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			rawRecords(t, root, c.lines)
+			if got := RecentDeclarationSignal(root, "detach", now); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func int64Str(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [24]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}

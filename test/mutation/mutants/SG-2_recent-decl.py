@@ -16,7 +16,7 @@ m("SG-2 any program is rashomon", G, "*d.Shape.Program == binaryName {\n", "*d.S
 m("SG-2 the program is not read", G, "*d.Shape.Program == binaryName {\n", "*d.Shape.Program == binaryName && false {\n", WINDOW)
 m("SG-2 a command naming the verb alone counts", G, "strings.Contains(*d.Command, binaryName) && ", "", WINDOW)
 m("SG-2 a command naming another verb counts", G, " && strings.Contains(*d.Command, verb)\n", "\n", WINDOW)
-m("SG-2 a record of any kind is a declaration", G, " || d.Type != store.TypeDeclaration {\n", " {\n",
+m("SG-2 a record of any kind is a declaration", G, "\t\tif d.Type != store.TypeDeclaration {\n", "\t\tif d.Type == \"\" && false {\n",
   "TestSG2_OnlyADeclarationCounts")
 m("SG-2 a file last written before the window is read", G, " || info.ModTime().Before(oldest) {\n",
   " || info.ModTime().Before(oldest) && false {\n", READS)

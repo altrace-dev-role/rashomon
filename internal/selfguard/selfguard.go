@@ -124,11 +124,14 @@ func RecentDeclarationSignal(storeRoot, verb string, now time.Time) string {
 	return ""
 }
 
-// declaration is what the check reads of a record.
+// declaration is what the check reads of a declaration or execution record.
 type declaration struct {
 	Type         string  `json:"type"`
+	ToolUseID    string  `json:"tool_use_id"`
 	RecordedAtMS int64   `json:"recorded_at_unix_ms"`
 	Command      *string `json:"command"`
+	Launch       bool    `json:"launch"`
+	Backgrounded bool    `json:"backgrounded"`
 	Shape        struct {
 		Program *string `json:"program"`
 	} `json:"shape"`
@@ -136,7 +139,11 @@ type declaration struct {
 
 // declaredBetween reads the tail of the records at path for a declaration
 // stamped from oldest to newest that names rashomon. A line that does not
-// decode is passed over, the one the tail starts inside among them.
+// decode is passed over, the one the tail starts inside among them. A call
+// whose foreground execution has already finished no longer triggers unless
+// its command explicitly names verb or it launched a script/shell, so a
+// completed foreground `rashomon status` does not lock the user out of
+// `rashomon detach` for two minutes.
 func declaredBetween(path, verb string, oldest, newest int64) bool {
 	f, err := regfile.Open(path)
 	if err != nil {
@@ -155,16 +162,38 @@ func declaredBetween(path, verb string, oldest, newest int64) bool {
 	lines := bufio.NewScanner(io.LimitReader(f, recentTailBytes))
 	// No line of the tail is longer than the tail, so none stops the scan.
 	lines.Buffer(nil, recentTailBytes+1)
+	var pending []declaration
+	closed := map[string]bool{}
 	for lines.Scan() {
 		var d declaration
-		if json.Unmarshal(lines.Bytes(), &d) != nil || d.Type != store.TypeDeclaration {
+		if json.Unmarshal(lines.Bytes(), &d) != nil {
+			continue
+		}
+		if d.Type == store.TypeExecution {
+			if d.ToolUseID != "" && !d.Backgrounded {
+				closed[d.ToolUseID] = true
+			}
+			continue
+		}
+		if d.Type != store.TypeDeclaration {
 			continue
 		}
 		if d.RecordedAtMS >= oldest && d.RecordedAtMS <= newest && d.names(verb) {
+			pending = append(pending, d)
+		}
+	}
+	for _, d := range pending {
+		if d.commandNames(verb) || d.Launch || d.ToolUseID == "" || !closed[d.ToolUseID] {
 			return true
 		}
 	}
 	return false
+}
+
+// commandNames reports whether the recorded command text names both rashomon
+// and verb.
+func (d declaration) commandNames(verb string) bool {
+	return d.Command != nil && strings.Contains(*d.Command, binaryName) && strings.Contains(*d.Command, verb)
 }
 
 // names reports whether the call ran rashomon, or its command names both
@@ -173,7 +202,7 @@ func (d declaration) names(verb string) bool {
 	if d.Shape.Program != nil && *d.Shape.Program == binaryName {
 		return true
 	}
-	return d.Command != nil && strings.Contains(*d.Command, binaryName) && strings.Contains(*d.Command, verb)
+	return d.commandNames(verb)
 }
 
 // agent is the agent whose variable signal is.
