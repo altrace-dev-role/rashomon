@@ -183,10 +183,11 @@ func TestPLW1g_AFailedSyncWritesNothing(t *testing.T) {
 }
 
 // TestPLW1h_UsageIsExitTwo: no verb, another verb, no root, two roots and a
-// timeout that is not positive are usage errors and write nothing.
+// timeout that is not positive are usage errors and write nothing, and so is
+// a debounce below zero.
 func TestPLW1h_UsageIsExitTwo(t *testing.T) {
 	root := module(t, smallModule)
-	for _, args := range [][]string{nil, {"load", root}, {"sync"}, {"sync", root, root}, {"sync", "-timeout", "0s", root}} {
+	for _, args := range [][]string{nil, {"load", root}, {"sync"}, {"sync", root, root}, {"sync", "-timeout", "0s", root}, {"sync", "-cha-debounce", "-5m", root}} {
 		var out, errb bytes.Buffer
 		if code := run(args, &out, &errb); code != 2 || !strings.Contains(errb.String(), "usage: pgraph sync") {
 			t.Errorf("run(%q) = %d, stderr %q; want 2 and the usage", args, code, errb.String())

@@ -48,17 +48,28 @@ func Sync(l *Log, p *Program, commit string) (Delta, error) {
 // Time is O(source size) for calls, declarations and embeds, and
 // O(T x I x m) for satisfaction with T concrete types, I interfaces and m
 // methods; sorting adds O(n log n) in facts.
-func Extract(p *Program) []Triple {
-	var out []Triple
+func Extract(p *Program) []Triple { return extractExcept(p, nil, nil) }
+
+// extractExcept is Extract with the packages of clean (import paths) not
+// walked: kept holds their Declares, Calls and Embeds facts and the
+// satisfaction facts between two of them, and everything else is read from p
+// (ExtractCached). With both nil it reads the whole of p. A clean package's
+// scope is still listed, since its types are half of each pair it makes with
+// a package that is not clean.
+func extractExcept(p *Program, clean map[string]bool, kept []Triple) []Triple {
+	out := append([]Triple(nil), kept...)
 	nm := newNamer(p)
 	add := func(s string, pr Predicate, o string) { out = append(out, Triple{s, pr, o}) }
 	var concretes, ifaces []*types.Named
 	for _, pkg := range p.pkgs {
 		pk := "pkg:" + pkg.PkgPath
+		walk := !clean[pkg.PkgPath]
 		info, sc := pkg.TypesInfo, pkg.Types.Scope()
 		for _, name := range sc.Names() {
 			obj := sc.Lookup(name)
-			add(pk, Declares, nm.id(obj))
+			if walk {
+				add(pk, Declares, nm.id(obj))
+			}
 			tn, ok := obj.(*types.TypeName)
 			if !ok || tn.IsAlias() {
 				continue
@@ -67,7 +78,7 @@ func Extract(p *Program) []Triple {
 			if !ok {
 				continue
 			}
-			for i := 0; i < n.NumMethods(); i++ {
+			for i := 0; walk && i < n.NumMethods(); i++ {
 				add(nm.id(tn), Declares, nm.id(n.Method(i)))
 			}
 			if n.TypeParams().Len() > 0 {
@@ -80,6 +91,9 @@ func Extract(p *Program) []Triple {
 			} else {
 				concretes = append(concretes, n)
 			}
+		}
+		if !walk {
+			continue
 		}
 		for _, obj := range info.Defs {
 			if fn, ok := obj.(*types.Func); ok && fn.Name() == "init" && fn.Type().(*types.Signature).Recv() == nil {
@@ -116,6 +130,9 @@ func Extract(p *Program) []Triple {
 	}
 	for _, c := range concretes {
 		for _, i := range ifaces {
+			if clean[c.Obj().Pkg().Path()] && clean[i.Obj().Pkg().Path()] {
+				continue // in kept, if it holds
+			}
 			it := i.Underlying().(*types.Interface)
 			switch {
 			case types.Implements(c, it):
