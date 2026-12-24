@@ -109,6 +109,57 @@ func buildToolRuns(toks []token, i int, prog string, end int, c []string) bool {
 	return runs
 }
 
+// tscTypecheck reports whether the command whose words after its program, and
+// any leading flag of it, start at toks[from] and end before toks[end] is row
+// c, a typecheck row that ends in --noEmit, with other words before that flag:
+// `tsc -p . --noEmit`, `npx tsc -p tsconfig.json --noEmit` (rules version 34;
+// rowOf asks only where the row's words are not at the front). The words of c
+// between its program and the flag stand first, as written.
+//
+// It reads --noEmit as the compiler does. The word true or false after it is
+// its value, and one false anywhere is no check, whatever another --noEmit
+// says; as the word after -p or --project it is that option's value; and
+// `--noEmit=false` is no option of the compiler's and no match. A -- ends the
+// options read. A word before it that is not one literal word may be the flag's
+// or the option's, or more words than one, and leaves the line the build it
+// read as: the under-claim.
+func tscTypecheck(toks []token, from, end int, c []string) bool {
+	flag := c[len(c)-1]
+	if flag != "--noEmit" {
+		return false
+	}
+	ws := argWords(toks, from, end)
+	for _, want := range c[1 : len(c)-1] {
+		if len(ws) == 0 || !plainArg(toks, ws[0]) || toks[ws[0]].text != want {
+			return false
+		}
+		ws = ws[1:]
+	}
+	found := false
+	for n := 0; n < len(ws); n++ {
+		if !plainArg(toks, ws[n]) {
+			if !found {
+				return false
+			}
+			continue
+		}
+		switch toks[ws[n]].text {
+		case "--":
+			return found
+		case "-p", "--project":
+			if n++; !found && n < len(ws) && !plainArg(toks, ws[n]) {
+				return false
+			}
+		case flag:
+			if n+1 < len(ws) && toks[ws[n+1]].text == "false" {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
 // buildTool is how one tool reads the words after its program: the options
 // that take no value (switches), the ones that take the next word as theirs
 // (valued), and a long one its value after an = (`--threads=4`), the short

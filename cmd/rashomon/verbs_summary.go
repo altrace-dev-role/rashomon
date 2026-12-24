@@ -59,6 +59,11 @@ func cmdSummary(args []string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" && len(words) == 1 {
 		return selfguard.Refusal(s, "the summary switch sets whether the end-of-turn line prints its value line", "summary "+steerVerb(words[0] == "off", project), "written")
 	}
+	if len(words) == 1 {
+		if err := refuseRecent("the summary switch sets whether the end-of-turn line prints its value line", "summary "+steerVerb(words[0] == "off", project), "written"); err != nil {
+			return err
+		}
+	}
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) {
 		if len(words) == 0 {

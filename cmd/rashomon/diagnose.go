@@ -25,6 +25,9 @@ func cmdDiagnose(args []string, stdout io.Writer) error {
 		if s := selfguard.AgentSignal(os.Getenv); s != "" {
 			return selfguard.Refusal(s, "the pack drafts the gates and rules an agent is held to", "diagnose --out-pack", "written")
 		}
+		if err := refuseRecent("the pack drafts the gates and rules an agent is held to", "diagnose --out-pack", "written"); err != nil {
+			return err
+		}
 	}
 	if o.StoreRoot, err = store.DefaultRoot(); err != nil {
 		return err

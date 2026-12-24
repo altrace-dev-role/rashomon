@@ -135,8 +135,8 @@ func classify(kind, program string, text []byte, facts *Stated, counts **store.G
 		}
 		// A row with end lines holds its pass and its empty lines until its end
 		// line stands after the last of them (endTrack). Held, they record no
-		// stated time (Stated.passing): statedWords names go and pytest, and
-		// neither has end lines.
+		// stated time (Stated.passing): no row statedWords names has end
+		// lines.
 		if result == "pass" || result == "empty" || result == "ended" || result == "unproven" {
 			if slot := endSlot(parser); slot >= 0 {
 				ends.note(slot, parser, result, n)

@@ -53,9 +53,7 @@ var testCommands = [][]string{
 	{"bundle", "exec", "rspec"},
 	{"rake", "test"}, {"composer", "test"}, {"mix", "test"}, {"bazel", "test"},
 
-	{"pest"}, {"php", "artisan", "test"}, {"swift", "test"},
-
-	{"node", "--test"},
+	{"pest"}, {"php", "artisan", "test"}, {"swift", "test"}, {"node", "--test"}, {"pnpm", "run", "test"}, {"yarn", "run", "test"}, {"bun", "run", "test"},
 }
 
 // The rows of testCommands that a table names by place (verdictFlags), each
@@ -75,6 +73,7 @@ const (
 	testRowNpmTest         = 11
 	testRowYarnTest        = 14
 	testRowPnpmTest        = 15
+	testRowBunTest         = 16
 	testRowDotnetTest      = 17
 	testRowPython3Unittest = 26
 	testRowPest            = 36
@@ -210,7 +209,8 @@ func runnerMatch(toks []token, i int, prog string, end int, list [][]string) (ro
 // rowOf matches the command's own words, from the program at i, against
 // list: the row, where its arguments start, whether a hiding flag stands on
 // it, refused, a row matched and refused by notARun, and whole, the row
-// matched by buildToolRuns' reading of every word rather than at the front.
+// matched by a reading of every word rather than at the front (buildToolRuns,
+// tscTypecheck).
 func rowOf(toks []token, i int, prog string, end int, list [][]string) (row, args int, hides, refused, whole bool) {
 next:
 	for n, c := range list {
@@ -228,7 +228,9 @@ next:
 				// then an argument, read below for refusals and hiding
 				// flags as any row's are.
 				if whole = buildToolRuns(toks, i, prog, end, c); !whole {
-					continue next
+					if whole = tscTypecheck(toks, from, end, c); !whole {
+						continue next
+					}
 				}
 				break
 			}

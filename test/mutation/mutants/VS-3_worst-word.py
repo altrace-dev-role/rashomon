@@ -30,6 +30,6 @@ m("VS-3 a pass on stderr outranks a failure", W,
 m("VS-3 an empty run stands over a pass", W,
   "\t\treturn 2\n", "\t\treturn 1\n", "TestVS3b_")
 m("VS-3 node --test is no runner", "internal/shape/runner.go",
-  "\n\t{\"node\", \"--test\"},\n", "", "TestTestRunnerIsRecognised|TestRulesVersion_RunnerLists")
+  ", {\"node\", \"--test\"}", "", "TestTestRunnerIsRecognised|TestRulesVersion_RunnerLists")
 m("VS-3 a CI step's node --test names no gate", "internal/gateinfer/gateinfer.go",
   "\t{\"node\", \"--test\"},\n", "", "TestVS3c_")

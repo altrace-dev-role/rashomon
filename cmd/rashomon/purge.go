@@ -68,6 +68,13 @@ func cmdPurge(args []string, stdout io.Writer) error {
 		}
 		return selfguard.Refusal(s, "purge deletes your record", command, "removed")
 	}
+	command := "purge"
+	if withBinary {
+		command += " --binary"
+	}
+	if err := refuseRecent("purge deletes your record", command, "removed"); err != nil {
+		return err
+	}
 	t, err := resolvePurgeTarget()
 	if err != nil {
 		return err

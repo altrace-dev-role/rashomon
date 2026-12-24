@@ -241,7 +241,17 @@ const (
 // file of jest and vitest as a failure where every counted test passed, and
 // cargo's result line by its count, so a run whose every block passed 0 tests
 // is an empty run: the runner-list pin and gateout's table pin move, and every
-// other digest repeats version 32's --
+// other digest repeats version 32's; version 34 names pnpm run test, yarn run
+// test and bun run test as test runs, a package's lint and typecheck scripts as
+// lint and typecheck runs, bun run and bun build as builds, and tsc with other
+// words before its --noEmit as the typecheck it is (tscTypecheck); leaves out
+// of bun test's words those that change no verdict (verdictFlags); reads bun
+// test's output by a row of its own in gateout's table and bun run's as a
+// delegate's; and reads more lines as ones that only show text (ShowsText: a
+// here-document whose delimiter is quoted, awk's || and its strings, more of
+// sed, more programs): the runner-list pin, the flag-table pin, the show-text
+// pin and gateout's table pin move, and every other digest repeats version
+// 33's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -254,7 +264,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 33
+const RulesVersion = 34
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {
@@ -296,23 +306,25 @@ func RunnerKinds() []string {
 // --version, `go vet -n`) refuse a row as they refuse a test run
 // (notARun, notARunAny).
 //
-// Only the spellings written here are read: `tsc --noEmit` is a typecheck and
-// a bare `tsc`, which emits, is a build (buildCommands); `tsc -p . --noEmit`,
-// with a flag between, is read as the build row and not as a check, the
-// under-claim a later row moves. `npm run lint` is npm run's, a build: the
-// script's tool is the package's to say. A runner not listed here, or on none
-// of the lists, is not recognised, and its kind is custom.
+// Only the spellings written here are read, but for tsc's: `tsc --noEmit` is a
+// typecheck, with other words before the flag too (`tsc -p . --noEmit`, from
+// rules version 34, tscTypecheck), and a bare `tsc`, which emits, is a build
+// (buildCommands). A package's lint and typecheck scripts are of the kind their
+// name says, whichever tool they start (`npm run lint`, from 34; a build
+// before); a script of any other name, lint:fix among them, is the build row's.
+// A runner not listed here, or on none of the lists, is not recognised, and its
+// kind is custom.
 var (
 	lintCommands = [][]string{
 		{"golangci-lint", "run"}, {"go", "vet"}, {"staticcheck"},
 		{"ruff", "check"}, {"flake8"}, {"pylint"},
-		{"eslint"}, {"npx", "eslint"},
+		{"eslint"}, {"npx", "eslint"}, {"npm", "run", "lint"}, {"pnpm", "run", "lint"}, {"pnpm", "lint"}, {"yarn", "run", "lint"}, {"yarn", "lint"}, {"bun", "run", "lint"},
 		{"cargo", "clippy"}, {"rubocop"},
 	}
 	typecheckCommands = [][]string{
 		{"mypy"}, {"python", "-m", "mypy"}, {"python3", "-m", "mypy"}, {"pyright"},
 		{"tsc", "--noEmit"}, {"npx", "tsc", "--noEmit"},
-		{"cargo", "check"},
+		{"cargo", "check"}, {"npm", "run", "typecheck"}, {"pnpm", "run", "typecheck"}, {"pnpm", "typecheck"}, {"yarn", "run", "typecheck"}, {"yarn", "typecheck"}, {"bun", "run", "typecheck"},
 	}
 	scanCommands = [][]string{
 		{"semgrep"}, {"bandit"}, {"gosec"}, {"govulncheck"}, {"gitleaks", "detect"},
@@ -325,7 +337,7 @@ var (
 // then the plain words that must follow it. make is any target -- `make
 // release`, `make dist`, `make check` and `make validate` are a project's own
 // gates, and which of them builds and which checks is the Makefile's to say --
-// and so are npm, yarn and pnpm's `run`, mvn and gradle. A runner not listed
+// and so are npm, yarn, pnpm and bun's `run`, mvn and gradle. A runner not listed
 // is not recognised, and its hidden status is not reported: the under-claim.
 // The arguments that make a runner do something other than run (notARun:
 // `make -n`, `go build -n`, --help, --version) refuse it as they refuse a
@@ -333,7 +345,7 @@ var (
 var buildCommands = [][]string{
 	{"make"}, {"gmake"},
 	{"go", "build"}, {"cargo", "build"},
-	{"npm", "run"}, {"yarn", "run"}, {"yarn", "build"}, {"pnpm", "run"}, {"pnpm", "build"},
+	{"npm", "run"}, {"yarn", "run"}, {"yarn", "build"}, {"pnpm", "run"}, {"pnpm", "build"}, {"bun", "run"}, {"bun", "build"},
 	{"tsc"}, {"npx", "tsc"}, {"mvn"}, {"mvnw"}, {"gradle"}, {"gradlew"},
 	{"dotnet", "build"}, {"cmake", "--build"}, {"ninja"}, {"bazel", "build"},
 }
@@ -364,7 +376,7 @@ var runnerLists = []runnerList{
 // that word. A gate keyed by such a row's name would be bound by the launcher
 // running other work, so RunnerKey keys these by their exact words (card
 // GATE-BIND1, D-b). Each entry is a row (TestGB1e_).
-var launcherRows = []string{"make", "gmake", "npm run", "yarn run", "pnpm run", "mvn", "mvnw", "gradle", "gradlew", "ninja"}
+var launcherRows = []string{"make", "gmake", "npm run", "yarn run", "pnpm run", "bun run", "mvn", "mvnw", "gradle", "gradlew", "ninja"}
 
 // maxRunnerGroups bounds how many distinctly-worded runners statusMasked
 // will re-run the line for. See the check inside statusMasked for why: past

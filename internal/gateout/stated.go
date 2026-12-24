@@ -138,16 +138,16 @@ func WrapperLaunch(decl *store.Declaration, out *store.GateOutput) bool {
 }
 
 // StatedMS is the largest run time a strict signed line of text states for
-// parser's row, in whole milliseconds, 0 where none does. Only pytest's and
-// go's rows are read (cargo's and vitest's are owed): pytest's summary line
-// and its "no tests ran in" line, each bare or between rules; go's package lines
-// (ok or FAIL, a package, a time) and its --- PASS, FAIL or SKIP test lines.
-// Each pattern is the row's signature line in tables.go, with its time
-// captured, so a line that counts is a line that signs the row; go's
-// "(cached)" states no time. Lines are split as Classify splits them. The
-// number is read from its digits, the fraction cut or padded to three places,
-// never through a float, and a number past int64 saturates. O(len(text)); no
-// byte of text is kept.
+// parser's row, in whole milliseconds, 0 where none does. The rows read are
+// statedWords': pytest's summary line and its "no tests ran in" line, each bare
+// or between rules; go's package lines (ok or FAIL, a package, a time) and its
+// --- PASS, FAIL or SKIP test lines; and of each other row the one line that
+// ends its run (statedSources). go's and pytest's patterns are their rows'
+// signature lines in tables.go, with the time captured, so a line that counts
+// is a line that signs the row; go's "(cached)" states no time. Lines are split
+// as Classify splits them. The number is read from its digits, the fraction cut
+// or padded to three places, never through a float, and a number past int64
+// saturates. O(len(text)); no byte of text is kept.
 func StatedMS(parser string, text []byte) int64 {
 	lines := statedFor(parser)
 	if lines == nil {
@@ -191,8 +191,10 @@ type Stated struct {
 	Verdict bool
 	// FailUntimed is set where a failing line states no time: pytest's
 	// "Killed" and "Fatal Python error", go's bare FAIL and "[build
-	// failed]", a failing line of a row other than the parser's, every
-	// failing line of a row whose stated lines are owed (cargo, vitest).
+	// failed]", a failing line of a row other than the parser's, and every
+	// failing line of a row whose time stands on a line of its own (all of
+	// statedWords' but go, pytest, cargo and swift): such an output is never
+	// refused, whatever its time line says.
 	FailUntimed bool
 	// FailLeast is the smallest time a failing line of the parser's row
 	// states, among those that state one; 0 where none does.
@@ -285,20 +287,41 @@ func (s *Stated) failing(parser string, line []byte) {
 // or not. Where a strict form matches, that is the time it captures. go's
 // counted line states the time its strict line does (lineMS).
 func countedMS(slot int, line []byte) (int64, bool) {
-	set := statedTables()
+	row := statedTables(slot)
 	if statedWords[slot] != "pytest" {
-		return lineMS(set.rows[slot], line)
+		return lineMS(row.lines, line)
 	}
 	at := bytes.LastIndex(line, []byte(" in "))
 	if at < 0 {
 		return 0, false
 	}
-	return lineMS(set.after, line[at+len(" in "):])
+	return lineMS(row.after, line[at+len(" in "):])
 }
 
 // statedWords are the rows whose stated lines are read, each at its slot in
-// statedSet.rows and Stated.rows.
-var statedWords = [...]string{"go", "pytest"}
+// statedRows, statedSources and Stated.rows.
+var statedWords = [...]string{"go", "pytest", "cargo", "unittest", "ctest", "pest", "jest", "vitest", "node", "swift", "bun"}
+
+// statedSources are the lines that state a run's time, for the slots past the
+// first two (statedTables): what each runner prints once, when the run ends.
+// cargo prints one for each target, swift test one for each suite. All are
+// recorded (testdata) but two, which are from memory: jest's, "Time:
+// 1.2 s, estimated 3 s", in ms under a second, and bun's, which signs its row
+// ("[15.00ms]", "[1.20s]"). Two runners print other times on the
+// same line, and only the run's own is read: vitest's phases, in parentheses,
+// may add up to more than the run, and swift's second number is its first with
+// the printer's own time.
+var statedSources = [len(statedWords)]string{
+	2:  `^test result: (?:ok|FAILED)\. \d+ passed; .*; finished in ` + statedTime + `$`,
+	3:  `^Ran \d+ tests? in ` + statedTime + `$`,
+	4:  `^Total Test time \(real\) = +` + statedNumber + ` sec$`,
+	5:  `^  ` + pestInk + `Duration:` + pestInk + ` +` + pestInk + statedTimeOrMS + pestInk + `$`,
+	6:  `^Time:\s+` + statedNumber + ` ?(?:(?P<milli>ms)|s)(?:, estimated .*)?$`,
+	7:  `^\s*Duration\s+` + statedTimeOrMS + `(?:\s+\(.*\))?$`,
+	8:  `^[#\x{2139}] duration_ms ` + statedNumber + `(?P<milli>)$`,
+	9:  `^\t Executed \d+ tests?, with (?:\d+ tests? skipped and )?\d+ failures? \(\d+ unexpected\) in ` + statedNumber + ` \([\d.]+\) seconds$`,
+	10: `^Ran \d+ tests? across \d+ files?\. \[` + statedTimeOrMS + `\]$`,
+}
 
 // statedSlot is parser's slot in statedWords, -1 for a row none are read for.
 func statedSlot(parser string) int {
@@ -313,7 +336,7 @@ func statedSlot(parser string) int {
 // statedFor is parser's row's stated lines, nil for a row none are read for.
 func statedFor(parser string) []statedLine {
 	if slot := statedSlot(parser); slot >= 0 {
-		return statedTables().rows[slot]
+		return statedTables(slot).lines
 	}
 	return nil
 }
@@ -329,52 +352,67 @@ func lineMS(lines []statedLine, line []byte) (int64, bool) {
 	return 0, false
 }
 
-// statedTime is a signature line's time, `\d+(\.\d+)?s` in tables.go, with
-// its whole seconds and its fraction captured.
-const statedTime = `(?P<sec>\d+)(?:\.(?P<frac>\d+))?s`
+// A stated time's whole number and fraction are captured (statedNumber). It is
+// in seconds, `\d+(\.\d+)?s` in tables.go (statedTime), or in milliseconds
+// where the group milli took part in the match, empty or not (statedTimeOrMS).
+const (
+	statedNumber   = `(?P<sec>\d+)(?:\.(?P<frac>\d+))?`
+	statedTime     = statedNumber + `s`
+	statedTimeOrMS = statedNumber + `(?:(?P<milli>ms)|s)`
+)
 
 // statedLine is one signature line with its time captured, and the submatch
-// indexes of the whole seconds and the fraction.
+// indexes of the whole number, the fraction and the millisecond mark, the last
+// -1 where the line has none.
 type statedLine struct {
-	re        *regexp.Regexp
-	sec, frac int
+	re               *regexp.Regexp
+	sec, frac, milli int
 }
 
-// statedSet is each read row's stated lines, by slot (statedWords), and the
-// time at the start of what follows a counted pytest line's last " in "
-// (countedMS).
-type statedSet struct {
+// statedRow is one row's stated lines, and for pytest's the time at the start
+// of what follows a counted line's last " in " (countedMS).
+type statedRow struct {
 	sync.Once
-	rows  [len(statedWords)][]statedLine
-	after []statedLine
+	lines, after []statedLine
 }
 
-// statedRows holds what statedTables returns, compiled on the first call and
-// never at init, as tables' rows are (RES-2).
-var statedRows statedSet
+// statedRows holds what statedTables returns, by slot (statedWords). A row is
+// compiled when it is first asked for, never at init, as tables' rows are
+// (RES-2), and never for another runner's output: each hook is a process of its
+// own, so what it compiles it compiles on every call.
+var statedRows [len(statedWords)]statedRow
 
-func statedTables() *statedSet {
-	statedRows.Do(func() {
-		pytestTimed := `(\d+ ` + pytestOutcomes + `, )*\d+ ` + pytestOutcomes + ` in ` + statedTime + `( \(\d+:\d\d:\d\d\))?`
-		statedRows.rows[statedSlot("go")] = compileStated(`^(ok|FAIL)\s+\S+\s+`+statedTime+`(\s.*)?$`, `^--- (FAIL|PASS|SKIP): \S+ \(`+statedTime+`\)$`)
-		statedRows.rows[statedSlot("pytest")] = compileStated(`^=+ `+pytestTimed+` =+$`, `^=+ no tests ran in `+statedTime+` =+$`, `^`+pytestTimed+`$`, `^no tests ran in `+statedTime+`$`)
-		statedRows.after = compileStated(`^` + statedTime)
+func statedTables(slot int) *statedRow {
+	row := &statedRows[slot]
+	row.Do(func() {
+		switch slot {
+		case statedSlot("go"):
+			row.lines = compileStated(`^(ok|FAIL)\s+\S+\s+`+statedTime+`(\s.*)?$`, `^--- (FAIL|PASS|SKIP): \S+ \(`+statedTime+`\)$`)
+		case statedSlot("pytest"):
+			pytestTimed := `(\d+ ` + pytestOutcomes + `, )*\d+ ` + pytestOutcomes + ` in ` + statedTime + `( \(\d+:\d\d:\d\d\))?`
+			row.lines = compileStated(`^=+ `+pytestTimed+` =+$`, `^=+ no tests ran in `+statedTime+` =+$`, `^`+pytestTimed+`$`, `^no tests ran in `+statedTime+`$`)
+			row.after = compileStated(`^` + statedTime)
+		default:
+			row.lines = compileStated(statedSources[slot])
+		}
 	})
-	return &statedRows
+	return row
 }
 
 func compileStated(sources ...string) []statedLine {
 	lines := make([]statedLine, 0, len(sources))
 	for _, source := range sources {
 		re := regexp.MustCompile(source)
-		lines = append(lines, statedLine{re: re, sec: re.SubexpIndex("sec"), frac: re.SubexpIndex("frac")})
+		lines = append(lines, statedLine{re: re, sec: re.SubexpIndex("sec"), frac: re.SubexpIndex("frac"), milli: re.SubexpIndex("milli")})
 	}
 	return lines
 }
 
 // millis is the time line states at m, l's match of it, in whole
 // milliseconds: the seconds' digits times 1000, plus the first three digits
-// of the fraction, each at its place. Past int64 it is math.MaxInt64.
+// of the fraction, each at its place; or the whole number as it stands where
+// the line states milliseconds, its fraction cut. Past int64 it is
+// math.MaxInt64.
 func (l *statedLine) millis(line []byte, m []int) int64 {
 	const limit = (math.MaxInt64 - 999) / 1000
 	var whole int64
@@ -384,6 +422,9 @@ func (l *statedLine) millis(line []byte, m []int) int64 {
 			return math.MaxInt64
 		}
 		whole = whole*10 + digit
+	}
+	if l.milli >= 0 && m[2*l.milli] >= 0 {
+		return whole
 	}
 	ms := whole * 1000
 	if m[2*l.frac] >= 0 {

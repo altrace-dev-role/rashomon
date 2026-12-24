@@ -168,6 +168,9 @@ func steerRepair(stdout io.Writer, project bool, ask func(prompt string) (bool, 
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "repair replaces your steer config file", "steer on --repair", "written")
 	}
+	if err := refuseRecent("repair replaces your steer config file", "steer on --repair", "written"); err != nil {
+		return err
+	}
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) {
 		return errors.New("nothing has been recorded here yet, so there is no store to hold the switch")
@@ -239,6 +242,9 @@ func steerVerb(off, project bool) string {
 func steerSet(stdout io.Writer, off, project bool) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "the steer switch sets what your agent is told", "steer "+steerVerb(off, project), "written")
+	}
+	if err := refuseRecent("the steer switch sets what your agent is told", "steer "+steerVerb(off, project), "written"); err != nil {
+		return err
 	}
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) {

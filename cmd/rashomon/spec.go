@@ -63,6 +63,11 @@ func cmdSpec(args []string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" && args[0] == "untrust" {
 		return selfguard.Refusal(s, "untrusting a spec stops its rules reaching your agent", "spec untrust "+shellWord(path), "written")
 	}
+	if args[0] == "untrust" {
+		if err := refuseRecent("untrusting a spec stops its rules reaching your agent", "spec untrust "+shellWord(path), "written"); err != nil {
+			return err
+		}
+	}
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) && args[0] == "untrust" {
 		_, err = fmt.Fprintf(stdout, "%s was not trusted\n", path)
@@ -176,6 +181,9 @@ func specPath(args []string) (string, error) {
 func trustSpec(b *spec.Bindings, root, path string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "a trusted spec's rules become notes to your agent", "spec trust "+shellWord(path), "written")
+	}
+	if err := refuseRecent("a trusted spec's rules become notes to your agent", "spec trust "+shellWord(path), "written"); err != nil {
+		return err
 	}
 	data, err := spec.OSFS{}.ReadFile(path)
 	if err != nil {

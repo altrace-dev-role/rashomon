@@ -41,6 +41,7 @@ var passListPins = map[int]string{
 	31: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 31 reads any other Bash call's output for a runner's failing summary (gateout.OtherRun), unless its line only shows text (ShowsText); it repeats the digest of version 30
 	32: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 32 reads Pest's and php artisan test's runs by one row and swift test's by another (gateout's pest and swift); it repeats the digest of version 31
 	33: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 33 names node --test as a test run; it repeats the digest of version 32
+	34: "59f8b278949ee9da2257c5ca139381bc0ea341c29f05278f39a7f0e1a354cab1", // shape.RulesVersion 34 names the run forms of the test, lint and typecheck scripts and reads bun test by its own row; it repeats the digest of version 33
 }
 
 // TestRulesVersion_PassList: the pass words cannot change without a

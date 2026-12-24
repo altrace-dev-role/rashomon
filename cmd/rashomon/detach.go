@@ -247,6 +247,9 @@ func detachTarget(args []string) (installID string, all, force bool, err error) 
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return "", false, false, selfguard.Refusal(s, "detach removes the hooks that record your sessions", detachCommand(installID, all, force), "written")
 	}
+	if err := refuseRecent("detach removes the hooks that record your sessions", detachCommand(installID, all, force), "written"); err != nil {
+		return "", false, false, err
+	}
 	if all || installID != "" {
 		return installID, all, force, nil
 	}

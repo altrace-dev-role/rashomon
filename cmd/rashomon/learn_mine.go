@@ -37,6 +37,9 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "the miner keeps text drawn from your sessions", "learn mine", "written")
 	}
+	if err := refuseRecent("the miner keeps text drawn from your sessions", "learn mine", "written"); err != nil {
+		return err
+	}
 	o, err := mineArgs(args)
 	if err != nil {
 		return err

@@ -150,6 +150,11 @@ func graphKnowledgeTrust(args []string, stdout io.Writer) error {
 	if s := selfguard.AgentSignal(os.Getenv); s != "" && (all || len(ids) > 0) {
 		return selfguard.Refusal(s, "a trusted row is sent to your agent", "graph knowledge trust "+shellWords(args), "written")
 	}
+	if all || len(ids) > 0 {
+		if err := refuseRecent("a trusted row is sent to your agent", "graph knowledge trust "+shellWords(args), "written"); err != nil {
+			return err
+		}
+	}
 	v, err := loadKnowView(stdout)
 	if err != nil {
 		return err
@@ -401,6 +406,9 @@ func graphKnowledgeUntrust(args []string, stdout io.Writer) error {
 	}
 	if s := selfguard.AgentSignal(os.Getenv); s != "" {
 		return selfguard.Refusal(s, "untrusting a row stops it reaching your agent", "graph knowledge untrust "+shellWords(args), "written")
+	}
+	if err := refuseRecent("untrusting a row stops it reaching your agent", "graph knowledge untrust "+shellWords(args), "written"); err != nil {
+		return err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {

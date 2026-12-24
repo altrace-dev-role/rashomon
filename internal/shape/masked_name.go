@@ -172,14 +172,16 @@ func RunnerKey(name string, digest *string) (key string, ok bool) {
 
 // sameWork pairs a test row with the row that runs the same tool on the same
 // tests and passes its exit status through: the interpreter's -m form, a
-// launcher's run or exec form, a project's own wrapper, npm's alias. The left
-// is never a right, so one pass maps every row (TestIF1_SameWorkIsRows).
+// launcher's run or exec form, a project's own wrapper, npm's alias, and the
+// run form of a package's test script. The left is never a right, so one pass
+// maps every row (TestIF1_SameWorkIsRows). `bun run test` is no pair of `bun
+// test`: one runs the script, the other bun's own runner.
 var sameWork = [][2]string{
 	{"python -m pytest", "pytest"}, {"python3 -m pytest", "pytest"},
 	{"uv run pytest", "pytest"}, {"poetry run pytest", "pytest"},
 	{"python -m unittest", "python3 -m unittest"},
 	{"npx jest", "jest"}, {"npx vitest", "vitest"}, {"bundle exec rspec", "rspec"},
-	{"npm t", "npm test"}, {"npm run test", "npm test"},
+	{"npm t", "npm test"}, {"npm run test", "npm test"}, {"yarn run test", "yarn test"}, {"pnpm run test", "pnpm test"},
 	{"mvnw test", "mvn test"}, {"gradlew test", "gradle test"},
 }
 

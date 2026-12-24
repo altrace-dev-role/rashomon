@@ -126,6 +126,7 @@ var tablePins = map[int]string{
 	31: "30477b24b25576828e5feca7c9f331f32d3d3168c4f435be4b8eca487c1e89c3", // shape.RulesVersion 31 adds jest's failing count line as a signature read in a wrapper's output alone (failSig)
 	32: "24c0f4f2efa72f8796d0bb9066d5d9d62fc76741d0ca6133c78e28ecdc02ddd9", // shape.RulesVersion 32 reads Pest's and php artisan test's runs by one row and swift test's by another (total)
 	33: "a3b46042439c083a223a21481ea9965360b6612bcf7de78322b9814694a20b6d", // shape.RulesVersion 33 reads a failed suite or test file of jest and vitest as a failure, and cargo's result line by its count
+	34: "88b07bf17ee4071f391e3f88156495f42852793c65c10dcfa65c11031150fd0f",                                                       // shape.RulesVersion 34 reads bun test's runs by bun's own row and bun run's, a script's, as a delegate's (bun run)
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -438,9 +439,17 @@ func TestMO1_ProgramForNamesTheLaunchedRunner(t *testing.T) {
 		{"gradlew", "gradlew test", "gradle"},
 		{"", "gradlew test", "gradle"},
 		{"gradle", "gradle test", "gradle"},
+		// bun test is bun's own runner; bun run is a script's, which may be
+		// another's, so it is a delegate's word of its own (rules version 34).
+		{"bun", "bun test", "bun"},
+		{"", "bun test", "bun"},
+		{"bun", "bun build", "bun"},
+		{"bun", "bun run", "bun run"},
+		{"bun", "bun run test", "bun run"},
+		{"", "bun run lint", "bun run"},
 		// No table names this: the program stays, and Classify says
 		// unattributable for it as it did.
-		{"bun", "bun test", "bun"},
+		{"dotnet", "dotnet test", "dotnet"},
 		{"python3", "", "python3"},
 		{"python3", "something else", "python3"},
 		// A launch the line's runner list did not name keeps its word, which the
@@ -498,15 +507,15 @@ func TestMO1_EveryRunnerHasASummaryForm(t *testing.T) {
 			t.Errorf("FailLineDecides(%q) is true, but its table has a summary form", row.program)
 		}
 	}
-	for _, p := range []string{"make", "npm", "yarn", "pnpm", "unknown", ""} {
+	for _, p := range []string{"make", "npm", "yarn", "pnpm", "bun run", "unknown", ""} {
 		if FailLineDecides(p) {
 			t.Errorf("FailLineDecides(%q) = true: a delegate or unknown program is no row without a summary form", p)
 		}
 	}
 }
 
-// TestMO1_ADelegatedFailureMarkerIsSummaryFail: make, npm, yarn and pnpm run
-// other runners, so a step's pass line is no verdict on the run. Each one's
+// TestMO1_ADelegatedFailureMarkerIsSummaryFail: make, npm, yarn, pnpm and bun
+// run run other runners, so a step's pass line is no verdict on the run. Each one's
 // own failure marker decides, and fail outranks the pass line before it.
 // go's package lines are as go prints them, the time "%.3fs" (33b53a3b),
 // so each is go's pass in make's output (8dd864c4). Break: drop a row's
@@ -521,6 +530,7 @@ func TestMO1_ADelegatedFailureMarkerIsSummaryFail(t *testing.T) {
 		{"npm lifecycle alone", "npm", "Tests: 5 passed, 5 total\nELIFECYCLE  Command failed.", "summary_fail"},
 		{"yarn", "yarn", "Tests 5 passed (5)\nerror Command failed with exit code 1.", "summary_fail"},
 		{"pnpm", "pnpm", "Tests 5 passed (5)\nERR_PNPM_RECURSIVE_RUN_FIRST_FAIL x", "summary_fail"},
+		{"bun run after vitest", "bun run", "Tests 5 passed (5)\nerror: script \"test\" exited with code 1", "summary_fail"},
 		{"make running npm", "make", "Tests: 5 passed, 5 total\nnpm ERR! code ELIFECYCLE", "summary_fail"},
 		{"a clean make test | tail", "make", "ok  \tx/a\t0.100s\nok  \tx/b\t0.200s", "summary_pass"},
 		{"a make line that is not a failure", "make", "ok  \tx/a\t0.100s\nmake: Nothing to be done for 'x'.", "summary_pass"},
@@ -530,7 +540,7 @@ func TestMO1_ADelegatedFailureMarkerIsSummaryFail(t *testing.T) {
 			t.Errorf("%s: %s, want %s", tc.name, got.Kind, tc.kind)
 		}
 	}
-	for p, want := range map[string]bool{"make": true, "npm": true, "yarn": true, "pnpm": true, "go": false, "pytest": false, "unknown": false, "": false} {
+	for p, want := range map[string]bool{"make": true, "npm": true, "yarn": true, "pnpm": true, "bun run": true, "bun": false, "go": false, "pytest": false, "unknown": false, "": false} {
 		if Delegated(p) != want {
 			t.Errorf("Delegated(%q) = %v, want %v", p, !want, want)
 		}

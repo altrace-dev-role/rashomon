@@ -39,11 +39,14 @@ func ShowsText(toolName string, toolInput json.RawMessage) bool {
 	if err != nil || writesIn(toks, 0, len(toks)).substitution {
 		return false
 	}
+	// The shell runs a substitution in a here-document's body, which the tokens
+	// leave out. A body whose delimiter is quoted is text as it stands.
+	if _, expands := hereDocs(toks); expands && strings.ContainsAny(cmd, "$`") {
+		return false
+	}
 	shows := true
 	walked := eachCommand(toks, true, func(c Command, _ int) bool {
-		// The shell runs a substitution in a here-document's body, which the
-		// tokens leave out.
-		shows = commandShowsText(c) && !(c.Heredoc && strings.ContainsAny(cmd, "$`"))
+		shows = commandShowsText(c)
 		return !shows
 	})
 	return walked && shows
@@ -61,7 +64,7 @@ func commandShowsText(c Command) bool {
 	}
 	if refused, ok := showsText.unless[name]; ok {
 		return !slices.ContainsFunc(args, func(arg string) bool {
-			return slices.ContainsFunc(refused, func(r string) bool { return strings.HasPrefix(arg, r) })
+			return slices.ContainsFunc(refused, func(r string) bool { return startsOrHoldsFlag(arg, r) })
 		})
 	}
 	if words, ok := showsText.only[name]; ok {
@@ -70,10 +73,21 @@ func commandShowsText(c Command) bool {
 	switch name {
 	case "sed":
 		return sedShowsText(args)
-	case "awk":
+	case "awk", "gawk", "mawk", "nawk":
 		return awkShowsText(args)
 	}
 	return false
+}
+
+// startsOrHoldsFlag reports arg as refused: it starts with refused, or refused
+// is a one-letter flag and arg a cluster of such flags that holds its letter
+// (fd -Hx). A value attached to another flag may hold the letter too, and then
+// the line is read for nothing, which costs no failure.
+func startsOrHoldsFlag(arg, refused string) bool {
+	if strings.HasPrefix(arg, refused) {
+		return true
+	}
+	return len(refused) == 2 && len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.IndexByte(arg, refused[1]) > 0
 }
 
 // showsText are the programs that only show text (ShowsText), pinned by
@@ -95,8 +109,13 @@ var showsText = struct {
 		"cut", "uniq", "tr", "jq", "yq", "column", "nl", "od", "xxd", "strings", "tee", "sha256sum", "shasum", "md5sum",
 		"cd", "pushd", "popd", "test", "true", "false", ":", "sleep", "which", "type", "export", "set", "unset",
 		"du", "df", "ps", "pgrep", "curl", "wget",
+		"egrep", "fgrep", "zgrep", "zcat", "gzcat", "bzcat", "xzcat", "tac", "rev", "paste", "comm", "cmp", "fold", "fmt",
+		"expand", "unexpand", "basename", "dirname", "readlink", "hexdump", "base64", "printenv", "seq", "uname",
+		"hostname", "whoami", "id", "col", "pr", "join",
 	},
 	unless: map[string][]string{
+		"bat":  {"--pager"},
+		"fd":   {"-x", "-X", "--exec"},
 		"find": {"-exec", "-ok"},
 		"rg":   {"--pre"},
 		"sort": {"--compress-program"},
@@ -155,33 +174,52 @@ func gitSubcommand(args []string) string {
 	return args[0]
 }
 
-// awkShowsText reports an awk whose words hold nothing that starts a program:
-// no system, getline or pipe (a | that is a regex's alternation is none), no
-// program file (-f), whose text is not on the line, and no gawk @ (an indirect
-// call or an extension).
+// awkShowsText reports an awk whose program is on the line and holds nothing
+// that starts another one (awkStartsNothing). The program is the first word
+// past the options -F and -v; the words after it are files and assignments, so
+// a log named system.log is no doubt. Any other option is one, and so is an -f
+// or a -- word anywhere: a program file's text is not on the line.
 func awkShowsText(args []string) bool {
-	for _, arg := range args {
-		if strings.HasPrefix(arg, "-f") || strings.HasPrefix(arg, "--") || strings.ContainsRune(arg, '@') || awkPipeOutsideRegex(arg) ||
-			strings.Contains(arg, "system") || strings.Contains(arg, "getline") {
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		switch flag := args[0]; {
+		case (flag == "-F" || flag == "-v") && len(args) > 1:
+			args = args[2:]
+		case len(flag) > 2 && (flag[1] == 'F' || flag[1] == 'v'):
+			args = args[1:]
+		default:
 			return false
 		}
 	}
-	return true
+	return len(args) > 0 && awkStartsNothing(args[0]) && !slices.ContainsFunc(args[1:], func(arg string) bool {
+		return strings.HasPrefix(arg, "-f") || strings.HasPrefix(arg, "--")
+	})
 }
 
-// awkPipeOutsideRegex reports a | in s that may be a pipe: any but one inside
-// a /regex/. A / opens a regex only where no operand can stand before it, at
-// the start or after one of awkRegexAfter, blanks aside; after anything else
-// it may be a division, and the | past it a pipe. A regex awkRegexEnd cannot
-// vouch for is a doubt too.
+// awkStartsNothing reports an awk program with no system, getline or pipe (a |
+// of a regex, a string or a || is none) and no gawk @ (an indirect call or an
+// extension).
+func awkStartsNothing(arg string) bool {
+	return !(strings.Contains(arg, "system") || strings.Contains(arg, "getline") || strings.ContainsRune(arg, '@') || awkPipeOutsideRegex(arg))
+}
+
+// awkPipeOutsideRegex reports a | in s that may be a pipe: any but the two of
+// a || and one inside a /regex/ or a "string". A / opens a regex only where no
+// operand can stand before it, at the start or after one of awkRegexAfter,
+// blanks aside; after anything else it may be a division or a regex, so from
+// there on nothing is passed over: a " or a / past it may be inside or outside
+// of either. A regex awkRegexEnd or a string awkStringEnd cannot vouch for is
+// a doubt too.
 func awkPipeOutsideRegex(s string) bool {
 	if !strings.ContainsRune(s, '|') {
 		return false
 	}
 	const awkRegexAfter = "(,;!~{}=&"
-	opens := true
+	opens, divided := true, false
 	for i := 0; i < len(s); i++ {
 		switch c := s[i]; {
+		case c == '|' && i+1 < len(s) && s[i+1] == '|':
+			i++
+			opens = !divided
 		case c == '|':
 			return true
 		case c == '/' && opens:
@@ -191,11 +229,41 @@ func awkPipeOutsideRegex(s string) bool {
 			}
 			i += n + 1
 			opens = false
+		case c == '/':
+			opens, divided = false, true
+		case c == '"' && !divided:
+			n := awkStringEnd(s[i+1:])
+			if n < 0 {
+				return true
+			}
+			i += n + 1
+			opens = false
 		case c != ' ' && c != '\t' && c != '\n':
-			opens = strings.IndexByte(awkRegexAfter, c) >= 0
+			opens = !divided && strings.IndexByte(awkRegexAfter, c) >= 0
 		}
 	}
 	return false
+}
+
+// awkStringEnd is the index in s, the text past a string's opening ", of the "
+// that closes it, and -1 where none does before the line ends: an escaped
+// newline is a doubt too, since the " may stand in a comment, which no \
+// carries on.
+func awkStringEnd(s string) int {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			return i
+		case '\n':
+			return -1
+		case '\\':
+			if strings.HasPrefix(s[i+1:], "\n") {
+				return -1
+			}
+			i++
+		}
+	}
+	return -1
 }
 
 // awkRegexEnd is the index in s, the text past a regex's opening /, of the /
@@ -235,33 +303,50 @@ func awkRegexEnd(s string) int {
 
 // sedShowsText reports a sed whose every script is read whole by sedCommandsShowText:
 // GNU sed's e command, and the e flag of its s, run a command. A flag other
-// than -n, -E, -r and -e, a script file among them, is a doubt.
+// than -n, -E and -r, alone, in one word or by their long names, and -e, whose
+// script may be attached or follow them (-ne), is a doubt: -i, -f and -s among
+// them. Past a -- every word is a script or a file.
 func sedShowsText(args []string) bool {
-	scripts := 0
+	scripts, flags := 0, true
 	for i := 0; i < len(args); i++ {
-		switch arg := args[i]; {
-		case arg == "-n" || arg == "-E" || arg == "-r" || arg == "-nE" || arg == "-nr":
-		case arg == "-e" && i+1 < len(args):
-			i++
-			if !sedCommandsShowText(args[i]) {
+		arg := args[i]
+		if flags && len(arg) > 1 && arg[0] == '-' {
+			switch arg {
+			case "--":
+				flags = false
+				continue
+			case "--quiet", "--silent", "--regexp-extended":
+				continue
+			}
+			rest := strings.TrimLeft(arg[1:], "nEr")
+			if rest == "" {
+				continue
+			}
+			if rest[0] != 'e' {
 				return false
 			}
-			scripts++
-		case strings.HasPrefix(arg, "-"):
-			return false
-		case scripts == 0:
-			if !sedCommandsShowText(arg) {
-				return false
+			if arg = rest[1:]; arg == "" {
+				if i++; i == len(args) {
+					return false
+				}
+				arg = args[i]
 			}
-			scripts++
+		} else if scripts > 0 {
+			continue
 		}
+		if !sedCommandsShowText(arg) {
+			return false
+		}
+		scripts++
 	}
 	return scripts > 0
 }
 
-// sedCommandsShowText reports s as commands, split by `;` or a newline, each an
-// optional address or two and one of p, d, q, =, or an s with the flags g, p,
-// i, I and digits. Anything else is a doubt.
+// sedCommandsShowText reports s as commands, split by `;`, a newline or a
+// block's braces, each an optional address or two and one of the commands that
+// only move, print or drop lines (p, P, d, D, q, Q, =, n, N, h, H, g, G, x), a
+// y, or an s with the flags g, p, i, I and digits. Anything else is a doubt:
+// e runs a command, w and W write a file, r and R read one.
 func sedCommandsShowText(s string) bool {
 	for {
 		s = strings.TrimLeft(s, " \t;\n")
@@ -282,9 +367,12 @@ func sedCommandsShowText(s string) bool {
 			return false
 		}
 		switch command := s[0]; command {
-		case 'p', 'd', 'q', '=':
+		case '{':
 			s = s[1:]
-		case 's':
+			continue
+		case 'p', 'P', 'd', 'D', 'q', 'Q', '=', 'n', 'N', 'h', 'H', 'g', 'G', 'x', '}':
+			s = s[1:]
+		case 's', 'y':
 			if len(s) < 2 {
 				return false
 			}
@@ -295,22 +383,27 @@ func sedCommandsShowText(s string) bool {
 			if rest, ok = pastDelimiter(rest, s[1]); !ok {
 				return false
 			}
-			s = strings.TrimLeft(rest, "gpiI0123456789")
+			if s = rest; command == 's' {
+				s = strings.TrimLeft(s, "gpiI0123456789")
+			}
 		default:
 			return false
 		}
-		if s = strings.TrimLeft(s, " \t"); s != "" && s[0] != ';' && s[0] != '\n' {
+		if s = strings.TrimLeft(s, " \t"); s != "" && strings.IndexByte(";\n}", s[0]) < 0 {
 			return false
 		}
 	}
 }
 
-// sedAddress is s past one address: a line number, `$`, or a /pattern/; s
-// itself where it starts with none, and false for a pattern with no end.
+// sedAddress is s past one address: a line number, `$`, a /pattern/ or a
+// \%pattern%, whose delimiter is any character; s itself where it starts with
+// none, and false for a pattern with no end.
 func sedAddress(s string) (string, bool) {
 	switch {
 	case strings.HasPrefix(s, "/"):
 		return pastDelimiter(s[1:], '/')
+	case len(s) > 1 && s[0] == '\\':
+		return pastDelimiter(s[2:], s[1])
 	case strings.HasPrefix(s, "$"):
 		return s[1:], true
 	}

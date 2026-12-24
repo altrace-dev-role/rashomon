@@ -13,14 +13,27 @@
 // It detects and announces; it does not prevent. A process running as the
 // user can still edit rashomon's files directly.
 //
-// This build checks one of the specification's three agent signals, the
-// variables an agent sets in the processes it starts (signals). The other two
-// -- a recorded declaration in the last 120 s naming the verb or binary, and
-// a claude (or listed harness) ancestor process -- need the record reader and
-// a process-table walk, and are added with the rest of the guard.
+// This build checks two of the specification's three agent signals: the
+// variables an agent sets in the processes it starts (signals), and after it
+// a declaration recorded in the last 120 s that names the verb or binary
+// (RecentDeclarationSignal), for an agent that cleared its variables. The
+// third, a claude (or listed harness) ancestor process, needs a process-table
+// walk, and is added with the rest of the guard.
 package selfguard
 
-import "fmt"
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/store"
+)
 
 // EnvClaudeCode is the variable Claude Code sets in the environment of every
 // process it runs.
@@ -64,6 +77,105 @@ func Signals() []string {
 	return names
 }
 
+// SignalRecentDeclaration is what RecentDeclarationSignal returns. It is no
+// variable's name, so AgentSignal never returns it.
+const SignalRecentDeclaration = "recent_declaration"
+
+// RecentWindow is how long a recorded call that names rashomon is a signal.
+const RecentWindow = 120 * time.Second
+
+// clockSkew is how far past now a record's stamp may sit and still count.
+const clockSkew = 5 * time.Second
+
+// recentTailBytes bounds what is read of one run's records: the last 4 MiB.
+// The file is in the order it was appended, so the newest calls are there; a
+// call further back than that is not seen.
+const recentTailBytes = 4 << 20
+
+// binaryName is the program the shape of a rashomon command line names.
+const binaryName = "rashomon"
+
+// RecentDeclarationSignal returns SignalRecentDeclaration when a run under
+// storeRoot declared, within RecentWindow of now, a call whose program is
+// rashomon or whose recorded command names both rashomon and verb, and ""
+// when none did. No build to date records the command (store.DeclarationV5),
+// so the program decides, whatever the verb.
+//
+// It only reads, and it fails open: a missing store, or a run that cannot be
+// read, is no signal, so a damaged file never takes a command from the
+// person. A run last written before the window costs one stat.
+func RecentDeclarationSignal(storeRoot, verb string, now time.Time) string {
+	runs := filepath.Join(storeRoot, store.DirRuns)
+	entries, err := os.ReadDir(runs)
+	if err != nil {
+		return ""
+	}
+	oldest, newest := now.Add(-RecentWindow), now.Add(clockSkew)
+	for _, e := range entries {
+		path := filepath.Join(runs, e.Name(), store.FileRecords)
+		info, err := os.Stat(path)
+		if err != nil || info.ModTime().Before(oldest) {
+			continue
+		}
+		if declaredBetween(path, verb, oldest.UnixMilli(), newest.UnixMilli()) {
+			return SignalRecentDeclaration
+		}
+	}
+	return ""
+}
+
+// declaration is what the check reads of a record.
+type declaration struct {
+	Type         string  `json:"type"`
+	RecordedAtMS int64   `json:"recorded_at_unix_ms"`
+	Command      *string `json:"command"`
+	Shape        struct {
+		Program *string `json:"program"`
+	} `json:"shape"`
+}
+
+// declaredBetween reads the tail of the records at path for a declaration
+// stamped from oldest to newest that names rashomon. A line that does not
+// decode is passed over, the one the tail starts inside among them.
+func declaredBetween(path, verb string, oldest, newest int64) bool {
+	f, err := regfile.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close() //nolint:errcheck // read only, nothing buffered to lose
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	if over := info.Size() - recentTailBytes; over > 0 {
+		if _, err := f.Seek(over, io.SeekStart); err != nil {
+			return false
+		}
+	}
+	lines := bufio.NewScanner(io.LimitReader(f, recentTailBytes))
+	// No line of the tail is longer than the tail, so none stops the scan.
+	lines.Buffer(nil, recentTailBytes+1)
+	for lines.Scan() {
+		var d declaration
+		if json.Unmarshal(lines.Bytes(), &d) != nil || d.Type != store.TypeDeclaration {
+			continue
+		}
+		if d.RecordedAtMS >= oldest && d.RecordedAtMS <= newest && d.names(verb) {
+			return true
+		}
+	}
+	return false
+}
+
+// names reports whether the call ran rashomon, or its command names both
+// rashomon and verb.
+func (d declaration) names(verb string) bool {
+	if d.Shape.Program != nil && *d.Shape.Program == binaryName {
+		return true
+	}
+	return d.Command != nil && strings.Contains(*d.Command, binaryName) && strings.Contains(*d.Command, verb)
+}
+
 // agent is the agent whose variable signal is.
 func agent(signal string) string {
 	for _, s := range signals {
@@ -87,8 +199,14 @@ const place = "a terminal outside "
 // deletes your record"; command is what follows "rashomon "; nothing is the
 // participle for what was not done, "written" or "removed", which a caller
 // may follow with a sentence of its own, as watch's refusal does. The last
-// sentence speaks of `!` lines for Claude Code alone, whose they are.
+// sentence speaks of `!` lines for Claude Code alone, whose they are. A recent
+// declaration is no variable and names no agent, so its last sentence says
+// what was recorded.
 func Refusal(signal, why, command, nothing string) error {
+	if signal == SignalRecentDeclaration {
+		return fmt.Errorf("%s, so only you can run it, in %s: `rashomon %s`. Nothing was %s. (A tool call naming rashomon was recorded in the last %d s.)",
+			why, place+"your agent", command, nothing, int(RecentWindow.Seconds()))
+	}
 	who, bang := agent(signal), ""
 	if signal == EnvClaudeCode {
 		bang = ", a `!` line included"

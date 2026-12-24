@@ -16,7 +16,7 @@ func TestMO1_PerUnitNamesTheRowsThatPrintOneResultPerUnit(t *testing.T) {
 		"go": true, "cargo": true, "mvn": true, "gradle": true, "swift": true,
 		"jest": false, "vitest": false, "pytest": false, "ctest": false, "pest": false,
 		"make": false, "npm": false, "yarn": false, "pnpm": false, "tox": false, "nox": false,
-		"unittest": false, "node": false,
+		"unittest": false, "node": false, "bun": false, "bun run": false,
 	}
 	for _, row := range tables() {
 		w, named := want[row.program]
