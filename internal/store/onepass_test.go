@@ -94,6 +94,11 @@ func readTwoPass(run *Run, line []byte) {
 		if err = json.Unmarshal(line, &rec); err == nil {
 			run.OutcomeJoins = append(run.OutcomeJoins, rec)
 		}
+	case TypeInstructions:
+		var rec Instructions
+		if err = json.Unmarshal(line, &rec); err == nil {
+			run.Instructions = append(run.Instructions, rec)
+		}
 	default:
 		var rec EventHeader
 		err = json.Unmarshal(line, &rec)
@@ -151,6 +156,11 @@ func writerRecord(kind string, version int) any {
 	case TypeOutcomeJoin:
 		e := NewOutcomeJoin(onePassSession, "toolu_1p", ExecFailed, 1, SourceTaskNotification, ParserTaskNotification, at)
 		e.SchemaVersion, e.Seq = version, &seq
+		return *e
+	case TypeInstructions:
+		path := "/work/repo/CLAUDE.md"
+		e := NewInstructions(onePassSession, at)
+		e.SchemaVersion, e.Seq, e.FilePath, e.LoadReason = version, &seq, &path, LoadSessionStart
 		return *e
 	}
 	return EventHeader{Type: kind, SchemaVersion: version, Seq: &seq, RecordedAtMS: at, SessionID: onePassSession}

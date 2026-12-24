@@ -109,6 +109,10 @@ type Rule struct {
 
 	Gate   string `json:"gate,omitempty"`
 	Clause string `json:"clause,omitempty"`
+
+	// DocumentedIn are the files of instructions that state the rule to the
+	// agent, relative to the project root (PF-HD9); it changes no verdict.
+	DocumentedIn []string `json:"documented_in,omitempty"`
 }
 
 // CommandMatch is a command at command position: its argv plus the flag and

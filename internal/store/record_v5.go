@@ -616,6 +616,12 @@ type Instructions struct {
 	TriggerFilePathWithheld *string `json:"trigger_file_path_withheld"` // oversize | switched_off (paths)
 }
 
+// Kind is the pair the record carries, which AppendRecord checks.
+func (e *Instructions) Kind() (string, int) { return TypeInstructions, EventSchemaVersion }
+
+// SetSeq is the seq the store allocated the record under the run's lock.
+func (e *Instructions) SetSeq(seq *int64) { e.Seq = seq }
+
 // Model is written at PostModelSwitch (1.2.10).
 type Model struct {
 	EventHeader

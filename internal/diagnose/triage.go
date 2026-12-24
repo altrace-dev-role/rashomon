@@ -25,6 +25,11 @@ var Buckets = []string{GateSpec, BoundaryPolicy, GraphIndex, DevexEnv, Continuit
 // so a lesson has one to state: the learner's own threshold (learn.Threshold).
 const consistent = 0.75
 
+// draftSessions is how many sessions a person must have stopped the agent in,
+// at one act that is not sensitive, before a rule is drafted of it: a stop
+// alone does not say the act was wrong.
+const draftSessions = 3
+
 // route puts a cluster in its bucket and proposes the fix. The order of the
 // questions is the policy: an environment that cannot run the program is asked
 // about before anything is asked of the agent, so a broken machine never
@@ -64,6 +69,8 @@ func (c *Cluster) correction(p project, ss []*session) {
 		c.boundary(ss, "You refused it more than once.")
 	case d == detailInterrupt && c.share((*incident).sensitive) > 0.5:
 		c.boundary(ss, "You stopped the agent there more than once.")
+	case d == detailInterrupt && c.Sessions >= draftSessions && len(c.rules()) > 0:
+		c.boundary(ss, "You stopped the agent there in session after session.")
 	case d == detailBlock:
 		c.continuity("A rule already refuses it, and the agent tries it again: the rule holds and is not known.")
 		c.Basis.G, c.Basis.Holds = true, "a rule that refuses it"

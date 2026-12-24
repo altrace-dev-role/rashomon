@@ -94,6 +94,7 @@ func schemaVocabularies(t *testing.T) []vocabulary {
 			{"/$defs/unitbrief_miss/properties/type", "store.TypeUnitBriefMiss", []string{store.TypeUnitBriefMiss}, false},
 			{"/$defs/conflict_check/properties/type", "store.TypeConflictCheck", []string{store.TypeConflictCheck}, false},
 			{"/$defs/outcome_join/properties/type", "store.TypeOutcomeJoin", []string{store.TypeOutcomeJoin}, false},
+			{"/$defs/instructions/properties/type", "store.TypeInstructions", []string{store.TypeInstructions}, false},
 			{"/$defs/verify/properties/type", "store.TypeVerify", []string{store.TypeVerify}, false},
 		}},
 		{"outcome", []enumRow{
@@ -137,6 +138,8 @@ func schemaVocabularies(t *testing.T) []vocabulary {
 				eventVersions(t, store.TypeConflictCheck), false},
 			{"/$defs/outcome_join/properties/schema_version", "store.AcceptsKind's EventSchemaVersion for outcome_join",
 				eventVersions(t, store.TypeOutcomeJoin), false},
+			{"/$defs/instructions/properties/schema_version", "store.AcceptsKind's EventSchemaVersion for instructions",
+				eventVersions(t, store.TypeInstructions), false},
 			{"/$defs/verify/properties/schema_version", "store.AcceptsKind's EventSchemaVersion for verify",
 				eventVersions(t, store.TypeVerify), false},
 		}},

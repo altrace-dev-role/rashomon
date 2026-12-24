@@ -91,6 +91,8 @@ type Report struct {
 	OneOff   int `json:"one_off"`
 
 	Corrections Corrections `json:"corrections"`
+	// CorrectionDrafts is how many clusters of corrections drafted a rule.
+	CorrectionDrafts int `json:"correction_drafts,omitempty"`
 }
 
 // Corrections counts each time a person, or a rule of theirs, corrected the
@@ -226,6 +228,9 @@ func Run(o Options) (Report, error) {
 		c.WastedNanos, c.WastedTurns = money.of(refs), turns(refs)
 		waste = append(waste, refs...)
 		rep.BucketCounts[c.Bucket]++
+		if c.Kind == kindCorrection && c.Rule != nil {
+			rep.CorrectionDrafts++
+		}
 		if f, ok := findingOf(c, p); ok {
 			rep.Findings = append(rep.Findings, f)
 		}

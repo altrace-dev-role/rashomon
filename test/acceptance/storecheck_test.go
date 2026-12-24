@@ -116,7 +116,8 @@ func storeFiles() map[string]storeFile {
 	records := map[string][]string{"verify": checkpointKeys, "spec_event": specEventKeys, "after_hit": afterHitKeys,
 		"then_check": thenCheckKeys, "plan_check": planCheckKeys, "unitbrief_miss": unitBriefMissKeys,
 		"conflict_check": conflictCheckKeys,
-		"outcome_join":   outcomeJoinKeys}
+		"outcome_join":   outcomeJoinKeys,
+		"instructions":   instructionsKeys}
 	for k, v := range call {
 		records[k] = v
 	}

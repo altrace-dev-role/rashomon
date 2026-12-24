@@ -261,6 +261,13 @@ var (
 		"type", "schema_version", "critical", "seq", "recorded_at_unix_ms", "session_id",
 		"tool_use_id", "outcome", "exit_code", "outcome_source", "parser_version",
 	}
+	// instructionsKeys are an instructions record's keys (PF-HD9): which file
+	// of instructions loaded, why and its digest, never a word of it.
+	instructionsKeys = []string{
+		"type", "schema_version", "critical", "seq", "recorded_at_unix_ms", "session_id",
+		"prompt_id", "agent_id", "file_path", "memory_type", "load_reason", "trigger_file_path", "globs_count", "file_sha256",
+		"prompt_id_withheld", "agent_id_withheld", "file_path_withheld", "trigger_file_path_withheld",
+	}
 )
 
 func TestH13_RecordKeySetsAreClosed(t *testing.T) {

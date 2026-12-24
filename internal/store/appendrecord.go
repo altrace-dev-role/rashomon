@@ -35,7 +35,9 @@ type SeqRecord interface {
 // qualify it, a violation the rule's nudge or flag names; no block rests on it.
 // An outcome_join is a background command's end, which no other record
 // holds: losing one leaves the run as launched, moved to the background, as
-// before its writer (card BG-OUTCOME phase 1).
+// before its writer (card BG-OUTCOME phase 1). An instructions record is a
+// load no other record holds: losing one can leave a load unseen, which
+// `learn efficacy` cannot tell from a file that was not loaded (PF-HD9).
 func (s *Store) AppendRecord(sessionID string, rec SeqRecord) error {
 	if kind, version := rec.Kind(); !AcceptsKind(kind, version) {
 		return ErrUnknownKind

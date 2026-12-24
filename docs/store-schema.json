@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/altrace-dev-role/rashomon/docs/store-schema.json",
   "title": "rashomon store records",
-  "description": "One record of a rashomon store, as one JSON object on one line. Layout: runs/<dir>/records.ndjson holds declaration, execution and terminal records ordered by seq, and spec_event, after_hit, then_check, plan_check, unitbrief_miss, conflict_check, outcome_join and verify records among them; runs/<dir>/spill.ndjson holds terminal and execution records whose seq is null, written when the ordered stream's lock could not be taken; runs/<dir>/coverage.ndjson holds coverage records; gaps.ndjson at the store root holds gap records. forgotten-hosts.ndjson at the store root holds forgotten_host records, one per host a forget --host was given. <dir> is the session id when that id is a plain path element and a digest of it otherwise. Every record carries schema_version, and a reader that does not recognise a version -- or cannot parse a line at all -- skips that record rather than guessing at it. Every key of every record is required: a field that has no value is null, never absent, because an absent key and a null one would otherwise be two spellings of one fact. The exceptions are a declaration's location_unread (schema 9), launch and probe_only (schema 10), and start_shown (schema 12), bits that are present only when true: an absence is false, one spelling, as for a record before the key's schema. So is the path of an unresolved integrity entry in a verify record, present only on a store_touched entry whose call's path the record names. So is the project_root of a gate in a verify record, present only on a gate whose project root is not the record's own: an absence says it is the record's. So is the tree of a gate in a verify record, present only on a gate whose last run is green; its state is present only where the Stop read one, and each key of state only when it is not 0 or false: an absence is 0 or false. Through schema 4 no field carries content: no prompt, no response, no argument value, no command string. Schema 5 adds the command as typed and the paths a call names, masked and capped, and null with a *_withheld reason when consent, a switch, the masker or a cap kept them out; no prompt or response is stored at any version. Identifiers are not content and are stored verbatim.",
+  "description": "One record of a rashomon store, as one JSON object on one line. Layout: runs/<dir>/records.ndjson holds declaration, execution and terminal records ordered by seq, and spec_event, after_hit, then_check, plan_check, unitbrief_miss, conflict_check, outcome_join, instructions and verify records among them; runs/<dir>/spill.ndjson holds terminal and execution records whose seq is null, written when the ordered stream's lock could not be taken; runs/<dir>/coverage.ndjson holds coverage records; gaps.ndjson at the store root holds gap records. forgotten-hosts.ndjson at the store root holds forgotten_host records, one per host a forget --host was given. <dir> is the session id when that id is a plain path element and a digest of it otherwise. Every record carries schema_version, and a reader that does not recognise a version -- or cannot parse a line at all -- skips that record rather than guessing at it. Every key of every record is required: a field that has no value is null, never absent, because an absent key and a null one would otherwise be two spellings of one fact. The exceptions are a declaration's location_unread (schema 9), launch and probe_only (schema 10), and start_shown (schema 12), bits that are present only when true: an absence is false, one spelling, as for a record before the key's schema. So is the path of an unresolved integrity entry in a verify record, present only on a store_touched entry whose call's path the record names. So is the project_root of a gate in a verify record, present only on a gate whose project root is not the record's own: an absence says it is the record's. So is the tree of a gate in a verify record, present only on a gate whose last run is green; its state is present only where the Stop read one, and each key of state only when it is not 0 or false: an absence is 0 or false. Through schema 4 no field carries content: no prompt, no response, no argument value, no command string. Schema 5 adds the command as typed and the paths a call names, masked and capped, and null with a *_withheld reason when consent, a switch, the masker or a cap kept them out; no prompt or response is stored at any version. Identifiers are not content and are stored verbatim.",
   "oneOf": [
     {
       "$ref": "#/$defs/declaration"
@@ -30,6 +30,9 @@
     },
     {
       "$ref": "#/$defs/outcome_join"
+    },
+    {
+      "$ref": "#/$defs/instructions"
     },
     {
       "$ref": "#/$defs/then_check"
@@ -2434,6 +2437,138 @@
         "parser_version": {
           "description": "The version of the read that produced the record; 1 for task_notification.",
           "type": "integer"
+        }
+      }
+    },
+    "instructions": {
+      "title": "instructions",
+      "description": "A file of instructions (CLAUDE.md, a .claude/rules file) the session loaded, in runs/<dir>/records.ndjson, ordered by seq among the call records. Written at InstructionsLoaded by `rashomon probe instructions`, which watch does not install: it runs only where a person's own settings name it. `rashomon learn efficacy` reads it beside the rule_hit spec events. It holds no word of the file. Written critical false.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "schema_version",
+        "critical",
+        "seq",
+        "recorded_at_unix_ms",
+        "session_id",
+        "prompt_id",
+        "agent_id",
+        "file_path",
+        "memory_type",
+        "load_reason",
+        "trigger_file_path",
+        "globs_count",
+        "file_sha256",
+        "prompt_id_withheld",
+        "agent_id_withheld",
+        "file_path_withheld",
+        "trigger_file_path_withheld"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "instructions"
+          ]
+        },
+        "schema_version": {
+          "description": "The event kinds' version; the kind first exists at 5.",
+          "type": "integer",
+          "enum": [
+            5
+          ]
+        },
+        "critical": {
+          "description": "false on every record this build writes: a reader that passes it over loses no call.",
+          "type": "boolean"
+        },
+        "seq": {
+          "description": "The record's place in the run's order, allocated under the run's lock.",
+          "type": "integer"
+        },
+        "recorded_at_unix_ms": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "prompt_id": {
+          "description": "The payload's prompt_id, null when it gives none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent_id": {
+          "description": "The subagent whose context the file was loaded into, null when the payload names none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file_path": {
+          "description": "The loaded file's path. Content: null below record scope v5.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "memory_type": {
+          "description": "Whose file it is: User, Project, Local or Managed, or unknown for any other word.",
+          "type": "string"
+        },
+        "load_reason": {
+          "description": "Why it was loaded, in Claude Code's words: session_start, nested_traversal, path_glob_match, include or compact, or unknown for any other word.",
+          "type": "string"
+        },
+        "trigger_file_path": {
+          "description": "The file whose access caused a load on demand. Content: null below record scope v5.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "globs_count": {
+          "description": "How many path globs the loaded file declares, null when the payload gives none. The globs are not kept.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "file_sha256": {
+          "description": "The hex SHA-256 of the file's first 1 MiB when the hook read it; null below record scope v5 and for a file that did not read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt_id_withheld": {
+          "description": "Why prompt_id is null: oversize, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent_id_withheld": {
+          "description": "Why agent_id is null: oversize, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file_path_withheld": {
+          "description": "Why file_path is null: no_consent below record scope v5, oversize over its cap, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trigger_file_path_withheld": {
+          "description": "Why trigger_file_path is null: no_consent below record scope v5, oversize over its cap, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },

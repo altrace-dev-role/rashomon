@@ -32,7 +32,7 @@ import (
 // TestStoreSchemaHasADefForEveryWrittenKind fails.
 var unwrittenKinds = []string{
 	store.TypeSession, store.TypePrompt, store.TypeTurnEnd, store.TypeTurnCost, store.TypeHuman,
-	store.TypeSubagent, store.TypeBatch, store.TypeTask, store.TypeCompact, store.TypeInstructions,
+	store.TypeSubagent, store.TypeBatch, store.TypeTask, store.TypeCompact,
 	store.TypeModel, store.TypeWriteObserved,
 }
 
