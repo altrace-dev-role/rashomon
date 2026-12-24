@@ -476,7 +476,11 @@ func mayWrite(toks []token, i int) bool {
 }
 
 // mayWriteAt is mayWrite over a line read at depth: 0 for a call's line,
-// one more for each shell's -c it stands in.
+// one more for each shell's -c it stands in. A stage's program is searched
+// for once: the search reads on past assignments and separators to the first
+// program it can name (programToken), so the stages it passed over on the way
+// name that same program, and the walk goes on from it. Searched again from
+// each of them, a line of n assignments before one echo cost n squared.
 func mayWriteAt(toks []token, i, depth int) bool {
 	if stageMayWrite(toks, 0, len(toks)) {
 		return true
@@ -497,6 +501,7 @@ func mayWriteAt(toks []token, i, depth int) bool {
 		if !ok || !readsOrPrints(path.Base(toks[start+k].text)) {
 			return true
 		}
+		j = start + k
 	}
 	if line, ok := shellLineAt(toks, i, depth); ok {
 		return lineMayWrite(line, depth+1)
@@ -621,101 +626,6 @@ func devFile(target string) bool {
 	return false
 }
 
-// opensSubstitution reports a token at j that opens a command or process
-// substitution: an unquoted `$`, `<` or `>` with a `(` glued after it. A `$`
-// with two glued `(` opens arithmetic, `$((n+1))`, which runs nothing, when
-// arithmeticAt holds; otherwise it opens a substitution of a subshell. The
-// command inside is not classed.
-func opensSubstitution(toks []token, j int) bool {
-	t := toks[j]
-	if !gluedParen(toks, j+1) {
-		return false
-	}
-	if t.meta {
-		return t.text == "<" || t.text == ">"
-	}
-	return strings.HasSuffix(t.text, "$") && !(gluedParen(toks, j+2) && arithmeticAt(parenText(toks[j+3:])))
-}
-
-// holdsSubstitution reports text that holds a `$(` opening a command
-// substitution: any `$(` but the `$((` of arithmetic. A `$(` nested inside
-// arithmetic is followed by a byte other than `(`, so it still counts.
-func holdsSubstitution(s string) bool {
-	for k := 0; k < len(s); k++ {
-		if !strings.HasPrefix(s[k:], "$(") {
-			continue
-		}
-		if !strings.HasPrefix(s[k+2:], "(") || !arithmeticAt(s[k+3:]) {
-			return true
-		}
-	}
-	return false
-}
-
-// arithmeticAt reports whether s, the text after a `$((`, is arithmetic: the
-// `)` that matches the second `(` is followed by a glued `)`. Bash and zsh
-// read a `$((` that does not close as `))`, such as `$((rm x) )`, as a
-// command substitution of a subshell. comsub.go's arithEnd is the stricter,
-// tokenizer-side form of the same rule.
-func arithmeticAt(s string) bool {
-	depth := 1
-	for k := 0; k < len(s); k++ {
-		switch s[k] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 {
-				return strings.HasPrefix(s[k+1:], ")")
-			}
-		}
-	}
-	return false
-}
-
-// parenText rebuilds the line from toks as far as arithmeticAt reads it: an
-// operator as written, any other word as one placeholder byte, since an
-// unquoted ( or ) is always an operator token, and a blank where two tokens
-// were apart. toks are those after a `$((`, and arithmeticAt reads no further
-// than the `)` that matches its second `(` and the one byte after it, so the
-// text stops with the token that holds that byte: rebuilt to the end of the
-// line for each `$((` on it, a line of them cost its length squared.
-func parenText(toks []token) string {
-	var b strings.Builder
-	depth, closed := 1, false
-	for k, t := range toks {
-		if k > 0 && !t.glued {
-			b.WriteByte(' ')
-		}
-		if !t.meta {
-			b.WriteByte('w')
-		} else {
-			b.WriteString(t.text)
-		}
-		if closed {
-			break // this token gave the byte after the matching `)`
-		}
-		if !t.meta {
-			continue
-		}
-		for n := 0; n < len(t.text) && !closed; n++ {
-			switch t.text[n] {
-			case '(':
-				depth++
-			case ')':
-				depth--
-				closed = depth == 0
-			}
-		}
-	}
-	return b.String()
-}
-
-// gluedParen reports a meta `(` at j glued to the token before it.
-func gluedParen(toks []token, j int) bool {
-	return j < len(toks) && toks[j].meta && toks[j].glued && toks[j].text == "("
-}
-
 // stageSeparator reports a token at j that ends one pipeline or list stage:
 // `;`, `&&`, `||`, `|`, or a lone `&` -- not the `&` of `>&`, `&>` or `|&`,
 // which belongs to a redirection or a pipe.
@@ -837,7 +747,8 @@ type shortCluster struct {
 
 // checkOnly are the words under which a formatter reads and reports instead
 // of writing, or prints its help or version; one of them anywhere in the
-// stage clears the editor. -l is not one: gofmt's -l only lists the files
+// stage clears the editor, unless it is one that writes whatever stands
+// beside its arming word (inPlaceEdit's firm: sed, perl, prettier). -l is not one: gofmt's -l only lists the files
 // that differ and writes with -w beside it (`gofmt -l -w .`), black's and
 // isort's is a line length, sed's a line length or line-buffered output, and
 // perl's a line-ending switch, so none of them reads instead of writing.
@@ -852,25 +763,37 @@ var checkOnly = []string{"--check", "--check-only", "--diff", "--list-different"
 // clustered editor's word is also scanned as a cluster (shortClusters). A
 // stage separator starts the search over, so `sed -n p a | grep -i x` is a
 // read.
+//
+// The stage's first editor word is its editor, and a later one is a word of
+// that editor's: `sed -i s/a/b/ src/a.py go` edits a.py, and read as go's
+// stage from its last word on it armed nothing (RT6-1b M2). A check word
+// clears a formatter only: sed and perl take one past their script as a file
+// (`perl -pi -e s/a/b/ a.py --help` edits a.py), and prettier's --write and
+// -w write beside --check and --list-different, so those three, once armed,
+// stay armed (firm). GNU sed's own --help and --version, and prettier's,
+// which do stop them, read as a write here: the over-claim.
 func inPlaceEdit(toks []token) bool {
 	var flags []string
 	var cluster shortCluster
-	armed, checking, clustered := false, false, false
+	armed, checking, clustered, firm := false, false, false, false
 	for j, t := range toks {
 		if stageSeparator(toks, j) {
-			if armed && !checking {
+			if armed && (firm || !checking) {
 				return true
 			}
-			flags, armed, checking, clustered = nil, false, false, false
+			flags, armed, checking, clustered, firm = nil, false, false, false, false
 			continue
 		}
 		if t.meta {
 			continue
 		}
-		if f, ok := inPlaceEditors[path.Base(t.text)]; ok {
+		if f, ok := inPlaceEditors[path.Base(t.text)]; ok && flags == nil {
 			flags = f
 			armed = len(f) == 0
 			cluster, clustered = shortClusters[path.Base(t.text)]
+			// sed and perl are the clustered editors, and of the rest
+			// prettier alone writes with a check word beside its own.
+			firm = clustered || path.Base(t.text) == "prettier"
 			continue
 		}
 		if flags == nil {
@@ -885,7 +808,7 @@ func inPlaceEdit(toks []token) bool {
 			armed = true
 		}
 	}
-	return armed && !checking
+	return armed && (firm || !checking)
 }
 
 // clusterHas reports a word that is a cluster of short options (one dash,

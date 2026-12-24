@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"syscall"
 
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
@@ -22,13 +23,19 @@ const MaxHashBytes = 1 << 20
 // fileSHA256 is the sha256 of the file at path, 64 lowercase hex. It is nil,
 // with no error, for a file that is gone, not a regular file or over
 // MaxHashBytes: content no run is bound to. An error is a file that could not
-// be read, whose content is not known. The mode is read before the open, as
-// spec.OSFS does, so a FIFO planted at the path never blocks the hook, and
-// the read stops one byte past the cap. hs is the state reused across the
-// files of a tree; nil makes one once the file is open.
+// be read, whose content is not known. The file is opened without blocking
+// and the mode and the size are then read on the descriptor that open gave
+// (regfile.OpenCapped), so a FIFO planted at the path never holds the hook,
+// nothing swapped in between a check and the open is read, and a file that
+// grows as it is read is refused at one byte past the cap. A path whose
+// parent is no longer a directory (ENOTDIR: `a/b` once `a` is a file) is a
+// file that is gone, as one whose parent was removed is; the open says so in
+// another word. hs is the state reused across the files of a tree; nil makes
+// one once the file is open.
 func fileSHA256(path string, hs *hasher) (*string, error) {
 	f, err := regfile.OpenCapped(path, MaxHashBytes)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, regfile.ErrNotRegular) || errors.Is(err, regfile.ErrOverCap) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) ||
+		errors.Is(err, regfile.ErrNotRegular) || errors.Is(err, regfile.ErrOverCap) {
 		return nil, nil
 	}
 	if err != nil {

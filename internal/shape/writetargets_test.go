@@ -94,7 +94,7 @@ func TestWT2b_CheckOnlyClears(t *testing.T) {
 		{"black --check a.py", nil, true},
 		{"isort --check-only a.py", nil, true},
 		{"gofmt -w --diff a.go", nil, true},
-		{"prettier --write --list-different a.ts", nil, true},
+		{"gofmt -w --list-different a.go", nil, true},
 		{"clang-format -i --dry-run a.cc", nil, true},
 		{"rustfmt --help", nil, true},
 		{"black --version", nil, true},

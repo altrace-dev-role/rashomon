@@ -413,6 +413,13 @@ func (p *lineParser) namedOnce(name string) bool {
 // pipe's stages, and vars say which run each status it prints is, and zeros
 // where each run so far stands. ok is false for any other command, and for an
 // echo none of whose statuses is a run's.
+//
+// The literal a status ends, or the echo's last word does, is built in one
+// buffer (lit) and kept whole: grown a word at a time as a string, an echo of
+// n words copied its text n times over. And an echo whose text is past
+// maxProbeText gives no template: a status line is a few words, and every
+// line of the output is matched against every byte of a template that
+// starts as it does (RT6-1b M4).
 func (p *lineParser) echoTemplate(c *simple, run, stage, stages int, vars map[string]int, zeros []zeroReads) (probeLine, bool) {
 	ws := p.words(c.start, c.end)
 	if len(ws) < 2 || len(ws) != c.end-c.start {
@@ -422,7 +429,9 @@ func (p *lineParser) echoTemplate(c *simple, run, stage, stages int, vars map[st
 		return probeLine{}, false
 	}
 	var (
-		l     = probeLine{lits: []string{""}}
+		l     probeLine
+		lit   strings.Builder
+		text  int // the bytes of the echo's words read so far
 		bound bool
 	)
 	for n, j := range ws[1:] {
@@ -430,8 +439,11 @@ func (p *lineParser) echoTemplate(c *simple, run, stage, stages int, vars map[st
 		if t.meta || t.ticks > 0 || t.litDollar {
 			return probeLine{}, false
 		}
+		if text += len(t.text) + 1; text > maxProbeText {
+			return probeLine{}, false
+		}
 		if n > 0 {
-			l.lits[len(l.lits)-1] += " "
+			lit.WriteByte(' ')
 		}
 		w := t.text
 		for w != "" {
@@ -442,12 +454,12 @@ func (p *lineParser) echoTemplate(c *simple, run, stage, stages int, vars map[st
 			if strings.ContainsAny(w[:i], "\\*?[]{}~") {
 				return probeLine{}, false
 			}
-			l.lits[len(l.lits)-1] += w[:i]
+			lit.WriteString(w[:i])
 			if i == len(w) {
 				break
 			}
 			r, size := statusRef(w[i:], run, stage, stages, vars)
-			if size == 0 || l.lits[len(l.lits)-1] == "" && len(l.runs) > 0 {
+			if size == 0 || lit.Len() == 0 && len(l.runs) > 0 {
 				// Not a status, or two statuses with nothing between them,
 				// whose digits no reading can split.
 				return probeLine{}, false
@@ -455,13 +467,31 @@ func (p *lineParser) echoTemplate(c *simple, run, stage, stages int, vars map[st
 			// run and vars name only runs seen so far, so r is -1 or in zeros.
 			l.runs = append(l.runs, r)
 			l.zero = append(l.zero, r >= 0 && zeros[r].reads(isArrayRef(w[i:])))
-			l.lits = append(l.lits, "")
+			l.lits = append(l.lits, lit.String())
+			lit.Reset()
 			bound = bound || r >= 0
 			w = w[i+size:]
 		}
 	}
+	l.lits = append(l.lits, lit.String())
 	return l, bound
 }
+
+// The bounds of a printed status's reading (RT6-1b M4). maxProbeText is the
+// most bytes of words an echo may hold and still give a template
+// (echoTemplate): the lines PrintedStatus is for are `echo "EXIT: $?"` and its
+// kin, tens of bytes. maxProbeLines is the most templates one line's output is
+// read with (readPrinted): each line of the output is matched against each of
+// them, so a megabyte of output under a line of n echoes cost n megabytes of
+// compares. An echo past the first gives no template, as one with a glob in
+// its words gives none, and a line with more templates than the second has
+// its status read from nowhere, as a line with no echo has: read with the
+// first sixteen alone, a status a later one printed otherwise would not count
+// against it.
+const (
+	maxProbeText  = 1 << 10
+	maxProbeLines = 16
+)
 
 // statusRef reads the status reference that opens w: its run (-1 for another
 // command's status) and its length, 0 where w opens with no reference
@@ -525,8 +555,12 @@ func isArrayRef(w string) bool {
 // never read. Where proveZero is set, a 0 is read only when some hole that
 // printed it proves the 0 is the run's own (probeLine.zero): the last run
 // decides, and an earlier run's 0 that proves nothing does not stop it. A
-// non-zero is read without proof.
+// non-zero is read without proof. More templates than maxProbeLines read
+// nothing.
 func readPrinted(lines []probeLine, last int, out []byte, proveZero bool) (int, bool) {
+	if len(lines) > maxProbeLines {
+		return 0, false
+	}
 	vals := map[int]int{}
 	conflict, proved := false, false
 	for len(out) > 0 {
@@ -562,11 +596,17 @@ func readPrinted(lines []probeLine, last int, out []byte, proveZero bool) (int, 
 
 // match reads line as the template: each literal in place and each status a
 // run of one to three digits no greater than 255, the whole line and nothing
-// past it.
+// past it. The first literal is compared before anything is made for the
+// statuses: nearly every line of an output is no template's, and each one
+// cost an allocation for each template it was tried against. A literal is
+// compared as the line's own bytes (startsWith), not through a copy of it.
 func (l probeLine) match(line []byte) ([]int, bool) {
+	if !startsWith(line, l.lits[0]) {
+		return nil, false
+	}
 	got := make([]int, 0, len(l.runs))
 	for k, lit := range l.lits {
-		if !bytes.HasPrefix(line, []byte(lit)) {
+		if !startsWith(line, lit) {
 			return nil, false
 		}
 		line = line[len(lit):]
@@ -588,4 +628,10 @@ func (l probeLine) match(line []byte) ([]int, bool) {
 		line = line[n:]
 	}
 	return got, len(line) == 0
+}
+
+// startsWith reports lit as the first bytes of line; the conversion of a
+// slice compared and not kept copies nothing.
+func startsWith(line []byte, lit string) bool {
+	return len(line) >= len(lit) && string(line[:len(lit)]) == lit
 }

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -218,10 +219,28 @@ type rowFails struct {
 // takes one: the read's own, which also reads each counted line's time
 // (countedMS), then StatedMS's for the read's parser.
 func ClassifyStated(kind, program string, text []byte) (Output, Stated) {
+	return ClassifyStatedWithin(kind, program, text, time.Time{}, nil)
+}
+
+// ClassifyStatedWithin is ClassifyStated held to the caller's time, as
+// ClassifyWithin holds Classify: the post hook's read, which asks for the
+// facts of every wrapper's and delegate's output, the reads whose every line
+// goes to every row. An output still being read after deadline is unread,
+// budget, with no facts: none is of a read that was not kept. StatedMS's pass,
+// one row's patterns over the text, is asked for only once the read is kept,
+// and the clock is asked again after it. A nil now holds the read to no time.
+func ClassifyStatedWithin(kind, program string, text []byte, deadline time.Time, now func() time.Time) (Output, Stated) {
 	var facts Stated
 	var out Output
-	out.GateOutput = classify(kind, program, text, &facts, &out.Counts)
+	b := within(deadline, now)
+	out.GateOutput = classifyWithin(kind, program, text, &facts, &out.Counts, b)
+	if b != nil && b.spent {
+		return Output{GateOutput: unreadBudget()}, Stated{}
+	}
 	facts.Most = StatedMS(out.Parser, text)
+	if b.late() {
+		return Output{GateOutput: unreadBudget()}, Stated{}
+	}
 	for slot := range facts.rows {
 		row := &facts.rows[slot]
 		if statedWords[slot] == out.Parser {
