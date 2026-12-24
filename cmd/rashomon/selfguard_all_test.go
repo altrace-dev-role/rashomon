@@ -159,8 +159,8 @@ func TestAGRF1_EveryGuardReturnsTheOneRefusal(t *testing.T) {
 	}
 	// steer on|off and --repair, summary, bodies, consent off, spec trust and
 	// untrust, graph knowledge trust and untrust, purge, detach, pause, audit
-	// --keep, learn replay --label, learn mine, learn propose, learn ingest, and watch's and consent's askConsent.
-	if guards != 18 {
-		t.Errorf("found %d agent-signal checks, want 18; a guard added or removed changes this count and selfguard's package comment together", guards)
+	// --keep, learn replay --label, learn mine, learn propose, learn ingest, diagnose --out-pack, and watch's and consent's askConsent.
+	if guards != 19 {
+		t.Errorf("found %d agent-signal checks, want 19; a guard added or removed changes this count and selfguard's package comment together", guards)
 	}
 }

@@ -12,6 +12,8 @@ import (
 // rather than a map, which every hook entry would build at start-up.
 func verbNamed(name string) func(args []string, stdout io.Writer) error {
 	switch name {
+	case "diagnose":
+		return cmdDiagnose
 	case "status":
 		return cmdStatusVerb
 	case "lessons":
@@ -44,7 +46,8 @@ func verbNamed(name string) func(args []string, stdout io.Writer) error {
 // already list: one const per verb, one per line of the concatenation, so a
 // card adding a verb adds a const and a line and two such cards do not
 // conflict on one raw string.
-const verbUsage = lessonsUsage +
+const verbUsage = diagnoseUsage +
+	lessonsUsage +
 	summaryUsage +
 	steerUsage +
 	scorecardUsage +
