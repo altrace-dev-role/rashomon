@@ -89,7 +89,7 @@ var specs = [...]spec{
 	{lang: "cpp", name: "C/C++", manifests: []string{"CMakeLists.txt", "meson.build"}, outermost: true,
 		suffixes: []string{".cpp", ".cc", ".cxx", ".c", ".hpp", ".hh", ".hxx", ".h"}, counted: true,
 		line: []string{"//"}, block: true, quotes: `"'`, directives: true,
-		prefixed: prefixedCpp, read: readCpp, targets: targetsCpp},
+		prefixed: prefixedCpp, read: readCpp, targets: targetsCpp, calls: callsCpp, callee: calleeCpp},
 }
 
 // specOf is the language l's spec, nil for one this package does not read.

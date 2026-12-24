@@ -212,7 +212,7 @@ func TestCalls_AreUncertain(t *testing.T) {
 func TestUses_CallsWhereTheyAreRead(t *testing.T) {
 	for _, l := range Langs() {
 		r := Resolver{Of: l}
-		if got, want := r.Uses()[0].Carried.Has(graph.Calls), l == "ts" || l == "rust" || l == "java" || l == "php" || l == "ruby"; got != want {
+		if got, want := r.Uses()[0].Carried.Has(graph.Calls), l != "py"; got != want {
 			t.Errorf("%s: calls read %v, want %v", l, got, want)
 		}
 		if r.OverlayCarried().Has(graph.Calls) {

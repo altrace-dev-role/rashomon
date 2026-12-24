@@ -4,10 +4,13 @@
 // cgo. It is breadth, not proof: from a file's tokens it reads the
 // declarations with the lines they span and the names of their parameters,
 // what the file imports, and the routes, requests, events and tables its
-// literals name. Of TypeScript, JavaScript and Rust it reads the calls too,
-// where the names a file binds lead to the callee (calls.go). It infers no
-// type, so every record is algorithmic and none is proven; a language with a reader of its own
-// (package gopg, package pylite, package scip) is read by that one.
+// literals name. It reads the calls too, where the names a file binds lead
+// to the callee (calls.go), of every one of these languages but Python:
+// TypeScript and JavaScript, Rust, Java, PHP, Ruby, and C and C++. Python's
+// calls are package pylite's to read, as Go's are package gopg's. It infers
+// no type, so every record is algorithmic and none is proven; a language
+// with a reader of its own (package gopg, package pylite, package scip) is
+// read by that one.
 //
 // Everything a language differs by is one entry of specs, and nothing
 // outside this package names one (LANG-0). A record copies no text of a
@@ -32,12 +35,13 @@ import (
 
 // provExtractor and provVersion are the provenance of every record this
 // package writes, and the string Producer states. The second version reads
-// the calls of two languages (spec.calls), and marks a route a test or a
-// benchmark serves or requests (routeScope); an index the first version
-// wrote has neither.
+// the calls of TypeScript, JavaScript and Rust (spec.calls), and marks a
+// route a test or a benchmark serves or requests (routeScope); the third
+// reads those of Java, PHP, Ruby, and C and C++ as well. An index an older
+// version wrote is without them.
 const (
 	provExtractor = "treesit"
-	provVersion   = "2"
+	provVersion   = "3"
 )
 
 // Decl is one declaration: its kind (func, method, class, type, const or
