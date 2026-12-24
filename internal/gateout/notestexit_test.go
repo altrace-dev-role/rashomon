@@ -14,7 +14,7 @@ import "testing"
 func TestMO1_NoTestExitNamesTheRowsThatExitOnTheirOwn(t *testing.T) {
 	want := map[string]int{
 		"pytest": 5, "unittest": 5, "pest": 1,
-		"go": 0, "cargo": 0, "jest": 0, "vitest": 0, "node": 0, "mvn": 0, "gradle": 0, "ctest": 0, "swift": 0,
+		"go": 0, "cargo": 0, "jest": 0, "vitest": 0, "node": 0, "mvn": 0, "gradle": 0, "ctest": 0, "swift": 0, "dotnet": 0,
 		"make": 0, "npm": 0, "yarn": 0, "pnpm": 0, "tox": 0, "nox": 0, "bun": 0, "bun run": 0,
 		"ruff": 0, "golangci-lint": 0, "eslint": 0, "cargo clippy": 0, "mypy": 0, "tsc": 0, "govulncheck": 0,
 	}

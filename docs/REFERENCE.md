@@ -525,8 +525,8 @@ its last command, so `pytest -q | tail` exits 0 whether the tests passed or not,
 and rashomon cannot take the pass from the exit status. When every stage after
 the runner is `tail` (without `-c`), `tee` or a bare `cat`, rashomon reads the
 runner's own summary line in the output, in memory, and counts that. It does this
-for pytest, `python3 -m unittest`, `go test`, `cargo test`, jest and vitest, and
-for the check runners ruff, golangci-lint, mypy and govulncheck. From `tsc`,
+for pytest, `python3 -m unittest`, `go test`, `cargo test`, `dotnet test`, jest
+and vitest, and for the check runners ruff, golangci-lint, mypy and govulncheck. From `tsc`,
 eslint and `cargo clippy` it reads a failure only, because a clean run of theirs
 prints no line that says so. A pass from a piped `make`,
 `npm run`, yarn or pnpm still reads as hidden, because a pass line in their output
@@ -540,7 +540,7 @@ after the last edit (read from its output; the pipe hid the exit status)". A run
 still reads as hidden when a later stage is any other command (`head`, `grep`,
 `wc`, `sort`, `cut`), when the output has no summary line (for example `tail -3`
 cut it off), when the runner is one rashomon has no summary reader for, such as
-`dotnet test`, and when `|| true` or `; echo $?` hides the status instead
+`mix test`, and when `|| true` or `; echo $?` hides the status instead
 of a pipe. Running the tests unpiped, or asking the agent to in your CLAUDE.md,
 is no longer needed for the pipes above and still gives the exit status for the
 rest. With `set -o pipefail;` in front, a line piped to `tail` or `grep` fails

@@ -28,6 +28,8 @@ func TestFR31_ACallInAnyWordsKeepsOnlyAFailingSummary(t *testing.T) {
 	// cargo and jest print to stderr, which is read where stdout gives nothing.
 	wantGateOutput(t, go1Post(t, "PostToolUse", "env CI=1 npx jest", streams("", "Tests:       1 failed, 3 total\n")), "summary_fail", "jest", "")
 	wantGateOutput(t, go1Post(t, "PostToolUse", cmd, with(streams(goFail, ""), "duration_ms", 900)), "summary_fail", "go", "")
+	// dotnet test's failing line holds Failed and neither FAIL nor fail.
+	wantGateOutput(t, go1Post(t, "PostToolUse", "env CI=1 dotnet test", streams("Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 31 ms - Api.Tests.dll (net8.0)\n", "")), "summary_fail", "dotnet", "")
 	// An interrupted call that printed a failing test's own line did fail.
 	wantGateOutput(t, go1Post(t, FailureEvent, cmd, fail(goFail, true)), "summary_fail", "go", "")
 

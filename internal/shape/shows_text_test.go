@@ -222,6 +222,7 @@ var showsTextPins = map[int]string{
 	33: "97e0964bcb8ae9e9a9edb8abb3ab45621d24e1655176ab735e34beeebef6fa02",
 	34: "4fb51ee22a73f45b3514d51fd66684022b09bb66cc9f3496b7986194a4e47b8d", // RulesVersion 34 adds programs that only show text, and fd and bat where they start no other program
 	35: "4fb51ee22a73f45b3514d51fd66684022b09bb66cc9f3496b7986194a4e47b8d", // RulesVersion 35 adds four variables to startsFrom, which this digest does not hold; it repeats the digest of version 34
+	36: "4fb51ee22a73f45b3514d51fd66684022b09bb66cc9f3496b7986194a4e47b8d", // RulesVersion 36 adds dotnet test's row to gateout's table (dotnet); it repeats the digest of version 35
 }
 
 func showsTextDigest() string {

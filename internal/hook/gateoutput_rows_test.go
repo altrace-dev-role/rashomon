@@ -66,6 +66,40 @@ func TestMO1_CtestIsReadThroughATail(t *testing.T) {
 	}
 }
 
+// TestPG2_DotnetIsReadThroughAPipe: dotnet test prints a summary line for each
+// test assembly and none for the run. A tee keeps every line, so its run is read
+// whole: green, red, or absent where no test ran. A tail keeps the last
+// assemblies' lines, so a failure in them is the run's and a pass or an empty
+// line is one assembly's, and the run stays masked. The lines are from memory,
+// not recorded. Break: drop the dotnet row, or its per-unit mark.
+func TestPG2_DotnetIsReadThroughAPipe(t *testing.T) {
+	const (
+		passed  = "Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 4 ms - App.Tests.dll (net8.0)\n"
+		failed  = "Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 31 ms - Api.Tests.dll (net8.0)\n"
+		skipped = "Passed!  - Failed:     0, Passed:     0, Skipped:     2, Total:     2, Duration: 1 ms - Old.Tests.dll (net8.0)\n"
+	)
+	for _, tc := range []struct {
+		name, cmd, out, kind string
+		state                verify.State
+		reason               verify.Reason
+	}{
+		{"tee, passed", "dotnet test | tee out.log", passed, "summary_pass", verify.Green, verify.OK},
+		{"tee, failed", "dotnet test | tee out.log", failed + passed, "summary_fail", verify.Red, verify.FailedOutput},
+		{"tee, every test skipped", "dotnet test | tee out.log", skipped, "empty_run", verify.Absent, verify.EmptyRun},
+		{"tail, failed", "dotnet test | tail -5", failed + passed, "summary_fail", verify.Red, verify.FailedOutput},
+		{"tail, passed", "dotnet test | tail -5", passed, "summary_pass", verify.MaskedInconclusive, verify.MaskedWithSuccessLine},
+		{"tail, every test skipped", "dotnet test | tail -5", skipped, "empty_run", verify.MaskedInconclusive, verify.MaskedNoSuccessLine},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, x := go1gGate(t, tc.cmd, tc.out)
+			wantGateOutput(t, x, tc.kind, "dotnet", "")
+			if g.State != tc.state || g.Reason != tc.reason {
+				t.Errorf("gate %s %s, want %s %s", g.State, g.Reason, tc.state, tc.reason)
+			}
+		})
+	}
+}
+
 // TestPHP1_PestAndSwiftAreReadThroughATail: the runs Pest, php artisan test and
 // swift test print, piped into a tail that hides the exit, are read from the
 // summary the tail keeps. The output of each is its recorded file under gateout's

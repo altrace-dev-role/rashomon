@@ -26,6 +26,7 @@ var failingLines = map[string][]string{
 	"pest":   {"  Tests:    1 failed, 1 passed (2 assertions)", `{"tool":"pest","result":"failed","tests":2,`},
 	"swift": {"\t Executed 2 tests, with 1 failure (0 unexpected) in 0.0 (0.0) seconds",
 		"\u2718 Test run with 3 tests in 1 suite failed after 0.001 seconds with 1 issue.", "error: Exited with unexpected signal code 4"},
+	"dotnet": {"Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 31 ms - Api.Tests.dll (net8.0)", "Test Run Aborted."},
 }
 
 // TestFR31_EveryFailingLineHoldsANeedle: every fail pattern of every runner

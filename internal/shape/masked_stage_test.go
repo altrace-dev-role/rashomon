@@ -89,11 +89,12 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // pin, the show-text pin and gateout's. Thirty-five names the lint, typecheck
 // and scan runs behind make, tox, pre-commit and a package's scripts, and four
 // more variables that name a program (startsFrom): it moves the runner-list
-// pin and the matcher pin. The name keeps fourteen: the C8 mutant row selects
-// the test by it.
+// pin and the matcher pin. Thirty-six adds dotnet test's row to gateout's table,
+// whose pin moves and no other does. The name keeps fourteen: the C8 mutant row
+// selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 35 {
-		t.Errorf("RulesVersion = %d, want 35 (lint, typecheck and scan runs behind make, tox, pre-commit and a package's scripts; four more variables that name a program)", RulesVersion)
+	if RulesVersion != 36 {
+		t.Errorf("RulesVersion = %d, want 36 (dotnet test's row in gateout's table)", RulesVersion)
 	}
 	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
 		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",

@@ -47,6 +47,7 @@ var locationPins = map[int]string{
 	33: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 33 names node --test as a test run; it repeats the digest of version 32
 	34: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 34 names the run forms of the test, lint and typecheck scripts and reads bun test by its own row; it repeats the digest of version 33
 	35: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper; it repeats the digest of version 34
+	36: "b67bdc7531ebeb98a863c1cdada63a92a2b4eac03964a5bc0754100190807057", // shape.RulesVersion 36 adds dotnet test's row to gateout's table (dotnet); it repeats the digest of version 35
 }
 
 // locationCorpus is the (line, payload cwd) pairs locationPins digests, a
