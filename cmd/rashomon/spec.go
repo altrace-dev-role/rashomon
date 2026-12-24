@@ -74,31 +74,58 @@ func cmdSpec(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	b, err := spec.ReadBindings(spec.OSFS{}, st.Root())
-	if errors.Is(err, spec.ErrBindingsUnsigned) {
-		// A file that does not carry this store's MAC (D173) binds
-		// nothing, which discovery already reads it as, and a trust
-		// replaces it.
-		if _, err := fmt.Fprintf(stdout, "%s does not carry this store's MAC, so it trusts nothing\n", spec.TrustFile); err != nil {
-			return err
-		}
-		b, err = &spec.Bindings{}, nil
-	}
+	b, err := readSpecSaying(st.Root(), stdout)
 	if err != nil {
 		return err
 	}
 	if args[0] == "trust" {
 		return trustSpec(b, st.Root(), path, stdout)
 	}
-	if !b.Unbind(hook.SpecProject(path), path) {
-		_, err = fmt.Fprintf(stdout, "%s was not trusted\n", path)
+	was := false
+	if err := changeSpecTrust(st.Root(), func(b *spec.Bindings) bool {
+		was = b.Unbind(hook.SpecProject(path), path)
+		return was
+	}); err != nil {
 		return err
 	}
-	if err := hook.WriteSpecBindings(st.Root(), b); err != nil {
+	if !was {
+		_, err = fmt.Fprintf(stdout, "%s was not trusted\n", path)
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "untrusted %s: what it declares flags to you only\n", path)
 	return err
+}
+
+// readSpecSaying is the bindings under storeRoot as the person's verbs read
+// them: a file that does not carry this store's MAC (D173) binds nothing,
+// which discovery already reads it as, and a trust replaces it.
+func readSpecSaying(storeRoot string, stdout io.Writer) (*spec.Bindings, error) {
+	b, err := spec.ReadBindings(spec.OSFS{}, storeRoot)
+	if errors.Is(err, spec.ErrBindingsUnsigned) {
+		if _, err := fmt.Fprintf(stdout, "%s does not carry this store's MAC, so it trusts nothing\n", spec.TrustFile); err != nil {
+			return nil, err
+		}
+		return &spec.Bindings{}, nil
+	}
+	return b, err
+}
+
+// changeSpecTrust applies one change to the bindings under storeRoot as they
+// are now, read again under the verbs' lock (store.LockSettings), and writes
+// them when change says it changed any. What a verb read before it asked is
+// for its screen only: a binding another terminal took back while this one
+// waited stays taken back.
+func changeSpecTrust(storeRoot string, change func(*spec.Bindings) bool) error {
+	release, err := store.LockSettings(storeRoot)
+	if err != nil {
+		return err
+	}
+	defer release()
+	b, err := readSpecSaying(storeRoot, io.Discard)
+	if err != nil || !change(b) {
+		return err
+	}
+	return hook.WriteSpecBindings(storeRoot, b)
 }
 
 // specPath is the repository spec the verb names: PATH, which must be
@@ -182,8 +209,10 @@ func trustSpec(b *spec.Bindings, root, path string, stdout io.Writer) error {
 	if strings.TrimSpace(line) != typed {
 		return errors.New("the characters typed did not match the digest, so nothing was trusted")
 	}
-	b.Bind(spec.Binding{ProjectRoot: project, SpecPath: path, SpecDigest: digest, BoundAtMS: time.Now().UnixMilli()})
-	if err := hook.WriteSpecBindings(root, b); err != nil {
+	if err := changeSpecTrust(root, func(b *spec.Bindings) bool {
+		b.Bind(spec.Binding{ProjectRoot: project, SpecPath: path, SpecDigest: digest, BoundAtMS: time.Now().UnixMilli()})
+		return true
+	}); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "trusted %s at digest %s; an edit to the file untrusts it\n  undo: rashomon spec untrust %s\n", path, typed, shellWord(path))

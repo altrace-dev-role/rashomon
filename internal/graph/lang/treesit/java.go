@@ -82,6 +82,10 @@ func (r *reader) typeJava(x extent, end int, scope, kw string) int {
 	}
 	x.last = r.t[open].pair
 	r.add(kind, scope, name, x, params{}, true)
+	if !r.nest(open) {
+		return x.last + 1
+	}
+	defer r.unnest()
 	i := open + 1
 	if kw == "enum" { // its constants come first, and what one holds is its own
 		i = r.through(i, x.last)

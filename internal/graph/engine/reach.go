@@ -22,9 +22,21 @@ const ReachBonus = 0.5
 // reader, a contract by any provider or user. A path outside begins with "../" once made relative; with the
 // index root as the working directory nothing of this repository is
 // outside, and a node of another repository's (a global id) always is.
+//
+// The index is a file a clone brings with it, so its edges may form a loop (a
+// symbol that declares itself). visited holds the nodes one question has asked
+// about, and a node come to again adds nothing: without it the walk ends in a
+// stack overflow, which no recover catches and which exits 2, the status a
+// hook blocks the agent with. One map serves every question, so the function
+// returned is not for two goroutines at once.
 func Outside(g Reader, rev graph.Rev, rel func(string) string) func(graph.ID) bool {
+	visited := map[graph.ID]bool{}
 	var outside func(id graph.ID) bool
 	outside = func(id graph.ID) bool {
+		if visited[id] {
+			return false
+		}
+		visited[id] = true
 		s := string(id)
 		if _, _, foreign := graph.SplitGlobal(id); foreign {
 			return true
@@ -51,5 +63,8 @@ func Outside(g Reader, rev graph.Rev, rel func(string) string) func(graph.ID) bo
 		}
 		return false
 	}
-	return outside
+	return func(id graph.ID) bool {
+		clear(visited)
+		return outside(id)
+	}
 }

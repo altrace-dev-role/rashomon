@@ -29,7 +29,14 @@ var ErrHook = errors.New("wrap: git hook")
 //	wrap end --dir D              ReadGates, Finish, Close
 //
 // begin that fails must remove the folder it made, and end must remove it
-// whether or not the report was made.
+// whether or not the report was made. The script removes it too, however it
+// ends, since what the shims wrote down there is the commands as they were run.
+//
+// The gates run only when settle ended well: after one that failed, a
+// gates.sh in the folder may be the watched command's.
+//
+// A hangup or a termination sent to the script alone ends it once the command
+// it is waiting for has ended, with the signal's own status and no report.
 func WrapperScript(exe string) string {
 	exe = quote(exe)
 	return `#!/bin/sh
@@ -43,12 +50,16 @@ if [ -z "$_rashomon_dir" ]; then
 	echo "rashomon: this run is not observed" >&2
 	exec "$@"
 fi
+trap 'rm -rf "$_rashomon_dir"' EXIT
+trap 'exit 129' HUP
+trap 'exit 143' TERM
 # An interrupt ends the command and not this script, which has yet to report.
 trap : INT
 ( PATH="$_rashomon_dir/` + binDir + `${PATH:+:$PATH}"; export PATH; exec "$@" )
 _rashomon_exit=$?
-` + exe + ` wrap settle --dir "$_rashomon_dir" --exit "$_rashomon_exit" </dev/null >&2
-[ ! -f "$_rashomon_dir/` + gatesFile + `" ] || /bin/sh "$_rashomon_dir/` + gatesFile + `"
+if ` + exe + ` wrap settle --dir "$_rashomon_dir" --exit "$_rashomon_exit" </dev/null >&2; then
+	[ ! -f "$_rashomon_dir/` + gatesFile + `" ] || /bin/sh "$_rashomon_dir/` + gatesFile + `"
+fi
 ` + exe + ` wrap end --dir "$_rashomon_dir" </dev/null >&2
 exit "$_rashomon_exit"
 `

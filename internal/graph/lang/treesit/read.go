@@ -1,9 +1,46 @@
 package treesit
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 )
+
+// maxNestDepth is how deep one construct may hold others of its kind before
+// the file is refused. The readers and the lexer call themselves once a level
+// and spell out a scope at each: without a cap, a file of nothing but opening
+// braces (maxSourceBytes allows a megabyte of them) holds a hundred thousand
+// frames and gigabytes of names. Code people write stays far under it.
+const maxNestDepth = 128
+
+// nesting is how deep a walk is, and the line it first went past
+// maxNestDepth at, 0 for none.
+type nesting struct{ depth, deep int }
+
+// refused is the refusal of a file that nests past the cap, nil for one that
+// does not: a walk cut at the cap has read the file by halves.
+func (n nesting) refused() error {
+	if n.deep == 0 {
+		return nil
+	}
+	return ParseError{Line: n.deep, Why: fmt.Sprintf("the code nests past %d levels at this line", maxNestDepth)}
+}
+
+// enter goes one level down, false where that is past the cap; line is where
+// the walk is. After a true, unnest goes back up.
+func (n *nesting) enter(line int) bool {
+	if n.depth >= maxNestDepth {
+		if n.deep == 0 {
+			n.deep = max(line, 1)
+		}
+		return false
+	}
+	n.depth++
+	return true
+}
+
+func (n *nesting) unnest() { n.depth-- }
 
 // reader is a file as its language's reader walks it: the tokens, paired
 // brackets checked, and what has been read so far.
@@ -14,12 +51,22 @@ type reader struct {
 	f       *File
 	at      map[string]int // a declaration, by its kind and qualified name
 	counted bool
+	nesting
+}
+
+// nest is enter at token i, or at the last one where i is past it.
+func (r *reader) nest(i int) bool {
+	line := 0
+	if n := len(r.t); n > 0 {
+		line = r.t[min(i, n-1)].line
+	}
+	return r.enter(line)
 }
 
 // Scan reads the file rel holds, by the language its suffix names. Its
 // error is a ParseError where the brackets or blocks of the file do not
-// pair, and the file then has no declaration: read by halves it would show
-// ones its own compiler does not.
+// pair or nest past maxNestDepth, and the file then has no declaration: read
+// by halves it would show ones its own compiler does not.
 func Scan(rel string, content []byte) (File, error) {
 	sp := specFor(rel)
 	if sp == nil {
@@ -28,14 +75,17 @@ func Scan(rel string, content []byte) (File, error) {
 	src := string(content)
 	// Of the one language whose files may hold markup, a suffix ending in
 	// "ts" says a file holds none, and "ts" or "tsx" that it is typed.
-	t, imports := lex(sp, src, !strings.HasSuffix(rel, "ts"))
+	t, imports, err := lex(sp, src, !strings.HasSuffix(rel, "ts"))
 	f := File{Lang: sp.lang, Imports: imports}
-	if err := pairs(t); err != nil {
+	if err == nil {
+		err = pairs(t)
+	}
+	if err != nil {
 		return File{Lang: sp.lang}, err
 	}
 	r := &reader{sp: sp, src: src, t: t, f: &f, at: map[string]int{},
 		counted: sp.counted || strings.HasSuffix(strings.TrimSuffix(rel, "x"), "ts")}
-	if err := sp.read(r); err != nil {
+	if err := cmp.Or(sp.read(r), r.refused()); err != nil {
 		return File{Lang: sp.lang}, err
 	}
 	r.contracts()

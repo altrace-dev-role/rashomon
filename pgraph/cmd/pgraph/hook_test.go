@@ -10,9 +10,11 @@ import (
 )
 
 // repo is module(files) as a repository: a .git directory at its root, which
-// is how the hook finds the project from anywhere inside it.
+// is how the hook finds the project from anywhere inside it. It gives the
+// test a store that holds a consent, without which the hook does nothing.
 func repo(t *testing.T, files map[string]string) string {
 	t.Helper()
+	consented(t)
 	root := module(t, files)
 	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
 		t.Fatal(err)
@@ -94,9 +96,107 @@ func TestPW1b_TheHookWritesSilentlyAndAlwaysExitsZero(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(bare, ".pgraph")); err == nil {
 		t.Error("no .git: .pgraph was written")
 	}
-	var o, e bytes.Buffer
-	if code := run([]string{"sync", "-hook", root}, &o, &e); code != 2 {
-		t.Errorf("-hook with a root: exit %d, want 2 (the payload names the project)", code)
+	for _, args := range [][]string{{"sync", "-hook", root}, {"sync", "-nosuch", "-hook"}, {"-hook"}} {
+		var o, e bytes.Buffer
+		if code := run(args, &o, &e); code != 0 || o.Len() > 0 || !strings.Contains(e.String(), "usage: ") {
+			t.Errorf("%q: exit %d, %q %q; want 0 and the usage on stderr", args, code, o.String(), e.String())
+		}
+	}
+}
+
+// consented points the hook at a store of the test's own that holds a
+// consent and no pause, and returns its root.
+func consented(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, consentFile), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RASHOMON_HOME", home)
+	return home
+}
+
+// TestPW1b_TheHookAsksTheStoreFirst (CRIT-5.3): the hook writes in a
+// repository only where the store holds a consent and no pause, found as
+// rashomon finds it (RASHOMON_HOME, then XDG_STATE_HOME, then the home
+// directory); a person's own sync asks neither. Break: drop either check, or
+// one of the roots, and a graph is written where none may be or none where
+// one may.
+func TestPW1b_TheHookAsksTheStoreFirst(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	root := repo(t, smallModule)
+	base := t.TempDir()
+	home := os.Getenv("RASHOMON_HOME")
+	step := func(what string, want bool) {
+		t.Helper()
+		state := filepath.Join(root, ".pgraph")
+		if err := os.RemoveAll(state); err != nil {
+			t.Fatal(err)
+		}
+		if code, out, errs := hookRun(t, payload(root)); code != 0 || out != "" || errs != "" {
+			t.Errorf("%s: exit %d, %q %q; want 0 and silence", what, code, out, errs)
+		}
+		if _, err := os.Stat(state); (err == nil) != want {
+			t.Errorf("%s: graph written %v, want %v", what, err == nil, want)
+		}
+	}
+	step("consent and no pause", true)
+	write(t, filepath.Join(home, pauseFile), "1\n")
+	step("paused", false)
+	if err := os.Remove(filepath.Join(home, consentFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(home, pauseFile)); err != nil {
+		t.Fatal(err)
+	}
+	step("no consent", false)
+	if code, _, errs := sync(root); code != 0 {
+		t.Errorf("a person's sync with no consent on file: exit %d: %s", code, errs)
+	}
+	t.Setenv("RASHOMON_HOME", "")
+	t.Setenv("XDG_STATE_HOME", filepath.Join(base, "xdg"))
+	step("no store under XDG_STATE_HOME", false)
+	write(t, filepath.Join(base, "xdg", "rashomon", consentFile), "{}\n")
+	step("consent under XDG_STATE_HOME", true)
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("HOME", filepath.Join(base, "home"))
+	if hookAllowed() {
+		t.Error("the hook may write with no store under the home directory")
+	}
+	write(t, filepath.Join(base, "home", ".local", "state", "rashomon", consentFile), "{}\n")
+	if !hookAllowed() {
+		t.Error("the hook may not write with a consent under the home directory")
+	}
+}
+
+// panics is a payload whose read panics.
+type panics struct{}
+
+func (panics) Read([]byte) (int, error) { panic("zq7leak") }
+
+// TestPW1b_APanicEndsTheHookWithZero (CRIT-2): a Go program that panics
+// exits 2, which a Stop hook's caller reads as an order to go on. Break: do
+// not recover, and the test binary itself ends here.
+func TestPW1b_APanicEndsTheHookWithZero(t *testing.T) {
+	old := hookInput
+	hookInput = panics{}
+	defer func() { hookInput = old }()
+	var out, errb bytes.Buffer
+	if code := run([]string{"sync", "-hook"}, &out, &errb); code != 0 || out.Len() > 0 {
+		t.Errorf("exit %d, stdout %q; want 0 and silence", code, out.String())
+	}
+	if errs := errb.String(); strings.Count(errs, "\n") != 1 || !strings.HasPrefix(errs, "pgraph: ") || strings.Contains(errs, "zq7leak") {
+		t.Errorf("stderr %q; want one line that says nothing of the panic", errs)
+	}
+}
+
+// TestPW1b_AStopsLongReplyIsReadWhole: a Stop's payload carries the reply,
+// and its cwd is found behind two megabytes of it. Break: read one megabyte.
+func TestPW1b_AStopsLongReplyIsReadWhole(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "/elsewhere")
+	in := `{"last_assistant_message":"` + strings.Repeat("x", 2<<20) + `","cwd":"/here"}`
+	if got := hookStart(strings.NewReader(in)); got != "/here" {
+		t.Errorf("the project is looked for from %q, want /here", got)
 	}
 }
 

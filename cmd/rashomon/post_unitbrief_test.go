@@ -207,7 +207,7 @@ func TestPost_UnitBriefDeliversOnceAtTheFirstEditInTheUnit(t *testing.T) {
 	for _, scope := range []string{store.RecordScopeV4, store.RecordScopeV5} {
 		t.Run(scope, func(t *testing.T) {
 			s := ubPostSession(t, scope)
-			digest, err := unitBriefDigest(s.writeBrief("c1"))
+			digest, err := unitBriefDigest(s.writeBrief(planCommit))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -235,7 +235,7 @@ func TestPost_UnitBriefDeliversOnceAtTheFirstEditInTheUnit(t *testing.T) {
 			if seq := s.execSeq("toolu_ub_1"); l.AfterSeq != seq {
 				t.Errorf("after_seq %d, want the edit's execution seq %d", l.AfterSeq, seq)
 			}
-			if rev := string(l.Slots["rev"]); !strings.Contains(rev, "c1") {
+			if rev := string(l.Slots["rev"]); !strings.Contains(rev, planCommit) {
 				t.Errorf("rev slot %s, want the file's commit c1", rev)
 			}
 			if out := s.edit("toolu_ub_2"); strings.Contains(out, ubPostTitle) || len(s.briefLines()) != 1 {
@@ -249,7 +249,7 @@ func TestPost_UnitBriefDeliversOnceAtTheFirstEditInTheUnit(t *testing.T) {
 // at a commit other than the index's is not said.
 func TestPost_UnitBriefStaleRevIsNotDelivered(t *testing.T) {
 	s := ubPostSession(t, store.RecordScopeV5)
-	s.writeBrief("c0")
+	s.writeBrief(planStale)
 	if out := s.edit("toolu_ub_1"); strings.Contains(out, ubPostTitle) || len(s.briefLines()) != 0 {
 		t.Errorf("a brief at c0 under an index at c1 printed %q and left %d lines, want none", out, len(s.briefLines()))
 	}
@@ -260,7 +260,7 @@ func TestPost_UnitBriefStaleRevIsNotDelivered(t *testing.T) {
 // marker written, the next edit delivers it.
 func TestPost_UnitBriefNeedsTheKeptContentMarker(t *testing.T) {
 	s := newPlanSession(t, store.RecordScopeV5)
-	s.writeBrief("c1")
+	s.writeBrief(planCommit)
 	if out := s.edit("toolu_ub_1"); strings.Contains(out, ubPostTitle) || len(s.briefLines()) != 0 {
 		t.Fatalf("without the marker the edit printed %q and left %d lines, want none", out, len(s.briefLines()))
 	}
@@ -307,15 +307,15 @@ func TestUnitBrief_MissIsCountedNeverLoaded(t *testing.T) {
 	}{
 		{"absent", store.UnitBriefAbsent, func(*planSession) {}},
 		{"torn", store.UnitBriefRefused, func(s *planSession) {
-			data := s.writeBrief("c1")
+			data := s.writeBrief(planCommit)
 			if err := os.WriteFile(s.briefPath(), data[:len(data)-1], 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"another unit", store.UnitBriefRefused, func(s *planSession) { s.writeBriefFor(other, "c1") }},
-		{"lines that do not decode", store.UnitBriefRefused, func(s *planSession) { badLines(s, "c1") }},
-		{"stale", store.UnitBriefStale, func(s *planSession) { s.writeBrief("c0") }},
-		{"stale, lines unread", store.UnitBriefStale, func(s *planSession) { badLines(s, "c0") }},
+		{"another unit", store.UnitBriefRefused, func(s *planSession) { s.writeBriefFor(other, planCommit) }},
+		{"lines that do not decode", store.UnitBriefRefused, func(s *planSession) { badLines(s, planCommit) }},
+		{"stale", store.UnitBriefStale, func(s *planSession) { s.writeBrief(planStale) }},
+		{"stale, lines unread", store.UnitBriefStale, func(s *planSession) { badLines(s, planStale) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -353,7 +353,7 @@ func TestUnitBrief_MissIsCountedNeverLoaded(t *testing.T) {
 	t.Run("given", func(t *testing.T) {
 		s := ubPostSession(t, store.RecordScopeV5)
 		s.breakIndexBody()
-		s.writeBrief("c1")
+		s.writeBrief(planCommit)
 		if out := s.edit("toolu_ub_1"); !strings.Contains(out, ubPostTitle) {
 			t.Fatalf("witness: the first edit printed %q, want the brief through a header-only read", out)
 		}
@@ -382,7 +382,7 @@ func TestPost_UnitBriefReadIsBounded(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := ubPostSession(t, store.RecordScopeV5)
-			data := s.writeBrief("c1")
+			data := s.writeBrief(planCommit)
 			if len(data) >= c.size {
 				t.Fatalf("premise: the brief is %d B, not under %d", len(data), c.size)
 			}
@@ -407,7 +407,7 @@ func TestPost_UnitBriefReadIsBounded(t *testing.T) {
 // edit gives the note.
 func TestUnitBrief_WithheldBriefStaysForTheNextEdit(t *testing.T) {
 	s := ubPostSession(t, store.RecordScopeV5)
-	s.writeBrief("c1")
+	s.writeBrief(planCommit)
 	cfg := filepath.Join(s.root, store.FileConfig)
 	if err := os.WriteFile(cfg, []byte(`{"steer_user":"off"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -474,8 +474,8 @@ const ubSecondFile = "asdfghjk/other.go"
 func TestUnitBrief_OncePerUnitPerSession(t *testing.T) {
 	s := ubPostSession(t, store.RecordScopeV5)
 	second := s.addUnit(ubSecondFile)
-	s.writeBrief("c1")
-	s.storeBrief(second, graph.GlobalID(planRID, second), "c1")
+	s.writeBrief(planCommit)
+	s.storeBrief(second, graph.GlobalID(planRID, second), planCommit)
 	for _, c := range []struct {
 		id, file string
 		said     bool
@@ -570,7 +570,7 @@ func TestUnitBrief_NothingUnderTheRepoIndex(t *testing.T) {
 	})
 	t.Run("post read", func(t *testing.T) {
 		s := ubPostSession(t, store.RecordScopeV5)
-		s.writeBrief("c1")
+		s.writeBrief(planCommit)
 		before := ubIndexTree(t, s.project)
 		if out := s.edit("toolu_ub_1"); !strings.Contains(out, ubPostTitle) {
 			t.Fatalf("witness: the edit printed %q, want the brief", out)
@@ -583,7 +583,7 @@ func TestUnitBrief_NothingUnderTheRepoIndex(t *testing.T) {
 
 // ubPostHead opens the fixture unit's note (ruling 04:58 B), up to the
 // head's line feed.
-const ubPostHead = "rashomon record: an edit in unit 'qwertyui', noted once a session; the repository graph at rev c1 records for it:"
+const ubPostHead = "rashomon record: an edit in unit 'qwertyui', noted once a session; the repository graph at rev " + planCommit + " records for it:"
 
 // TestPost_UnitBriefLineFollowsTheRecordScope (D4): under v5, the one record
 // scope that keeps content, the note prints the brief's paths and its steer
@@ -603,7 +603,7 @@ func TestPost_UnitBriefLineFollowsTheRecordScope(t *testing.T) {
 	} {
 		t.Run(c.scope, func(t *testing.T) {
 			s := ubPostSession(t, c.scope)
-			s.writeBrief("c1")
+			s.writeBrief(planCommit)
 			out := s.edit("toolu_ub_1")
 			st, err := store.OpenExisting(s.root)
 			if err != nil {
@@ -662,7 +662,7 @@ func TestPost_UnitBriefLineFollowsTheRecordScope(t *testing.T) {
 // the project root, where it is 'qwertyui'.
 func TestPost_UnitBriefNamesTheUnitFromTheHooksDirectory(t *testing.T) {
 	s := ubPostSession(t, store.RecordScopeV5)
-	s.writeBrief("c1")
+	s.writeBrief(planCommit)
 	s.cwd = filepath.Join(s.project, "qwertyui")
 	out := s.edit("toolu_ub_1")
 	if !strings.Contains(out, ubPostTitle) {

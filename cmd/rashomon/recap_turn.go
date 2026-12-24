@@ -158,16 +158,21 @@ func cmdRecap(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
+// recapPaused is whether recording is paused, as checkPaused answers it for
+// the hooks: a marker that is there and does not read is a pause, and a fault
+// that is not the marker's is not one.
+func recapPaused(root string) bool {
+	paused, _, err := store.Paused(root)
+	return paused || err != nil && store.MarkerUnreadable(root)
+}
+
 // markLive marks the event fired for the session and keeps the background
-// task ends the new prompt states, unless the store is paused. prompt is nil
+// task ends the new prompt states. prompt is nil
 // but for `recap pending`. A prompt that is a background task's end
 // notification keeps the end's closed fields before the prompt is cleared,
 // whichever turn it arrives in and whether or not the catch-up speaks (card
 // BG-OUTCOME phase 1); recapTurn's run read, after this, sees it.
-func markLive(st *store.Store, root, event, sessionID string, prompt []byte, now time.Time) {
-	if paused, _, perr := store.Paused(root); perr != nil || paused {
-		return
-	}
+func markLive(st *store.Store, event, sessionID string, prompt []byte, now time.Time) {
 	markFired(st, sessionID, event)
 	keepTaskEnds(st, sessionID, prompt, now)
 }
@@ -207,6 +212,12 @@ func recapTurnWith(router stopRouter, args []string, stdin io.Reader, stdout, st
 	if err != nil {
 		return nil
 	}
+	// A paused store gets no checkpoint, no index, no recap.json write and no
+	// line, and the turn is not continued: what was recorded before the pause
+	// says nothing of the turn that ran under it.
+	if recapPaused(root) {
+		return nil
+	}
 
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) {
@@ -230,7 +241,7 @@ func recapTurnWith(router stopRouter, args []string, stdin io.Reader, stdout, st
 	if standsDown(args, st, stderr) {
 		return nil
 	}
-	markLive(st, root, recapEvent(args, payload.Harness.HookEventName), payload.SessionID, pp.Prompt, now)
+	markLive(st, recapEvent(args, payload.Harness.HookEventName), payload.SessionID, pp.Prompt, now)
 
 	// `recap pending` runs on UserPromptSubmit, before the new prompt has
 	// made a single call, so the newest turn in the store is the one that

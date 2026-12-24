@@ -620,7 +620,7 @@ under the call if the command named it.
 | `rashomon learn brief-eval FILE [--weights IN]` | Print recall at 3 and 6 of the rows in FILE ranked by the repository's weights, or IN's; the default weights where there is no file; writes nothing |
 | `rashomon learn fold FILE` | Print the session transcript FILE's root; read only |
 | `rashomon consent [UNIT [off]] [--yes] [--show] [--full]` | Show the install screen again, opening with what changed since you last agreed, and record consent after `y`; UNIT is `bodies` or `share.outcomes` and asks for that alone, and `off` withdraws it; refused from an agent session, `off` included |
-| `rashomon pause` / `rashomon resume` | Stop and restart recording on this machine, leaving a record of the change; `pause` is refused from an agent session, `resume` is not |
+| `rashomon pause` / `rashomon resume` | Stop and restart recording on this machine, leaving a record of the change; both refused from an agent session |
 | `rashomon forget --host H \| --since T \| --before T \| --bodies` | Erase the calls that named a host, records by time, or this project's transcript copies |
 | `rashomon bodies on [--max-bytes N] \| off \| status` | Copy this project's transcripts into the store at session end, evicting the oldest to keep every copy within N bytes (default 2 GiB); `off` stops, keeping the copies (`forget --bodies` removes them); `status` counts them; on and off are refused from an agent session |
 | `rashomon spend [--days N] [--json]` | Estimate what the last N days of Claude Code usage would cost at API list prices; writes nothing |

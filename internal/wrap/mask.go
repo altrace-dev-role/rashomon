@@ -6,7 +6,9 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/events"
 	"github.com/altrace-dev-role/rashomon/internal/events/payload"
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
+	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
 // masked is evs with the command line of each call in j masked. evs is left as
@@ -27,6 +29,56 @@ func masked(evs []events.Event, j *Journal) ([]events.Event, error) {
 		out[c.seq-1] = e
 	}
 	return out, nil
+}
+
+// broke is the ids of the binding command rules a call broke, by the matcher
+// the hook uses: read from its words, or, for one read back from a saved run,
+// what was read before they were masked.
+func (w *watch) broke(c Call) []string {
+	if c.Masked || w.calls == nil {
+		return c.Broke
+	}
+	var out []string
+	for _, h := range verify.RulesAtCall(w.calls, verify.RuleCall{ToolName: matcherTool, Command: c.line()}, verify.Point{}, "").Hits {
+		out = append(out, h.RuleID)
+	}
+	return out
+}
+
+// forDisk is j as a run's folder may hold it: each call's words masked, with
+// the rules it broke beside them, since a rule may name a word that is masked.
+// j is left as it is.
+func (w *watch) forDisk(j *Journal) *Journal {
+	if j == nil {
+		return nil
+	}
+	out := *j
+	out.Calls = slices.Clone(j.Calls)
+	for i, c := range out.Calls {
+		if !c.Masked {
+			out.Calls[i].Broke, out.Calls[i].Argv, out.Calls[i].Masked = w.broke(c), maskWords(c.Argv), true
+		}
+	}
+	return &out
+}
+
+// touched adds to acts what the masked words of j's calls no longer show: an
+// act broke the rules its call did.
+func touched(acts []gad.Act, j *Journal) {
+	if j == nil {
+		return
+	}
+	for _, c := range j.Calls {
+		i := slices.IndexFunc(acts, func(a gad.Act) bool { return a.Seq == c.seq })
+		if !c.Masked || i < 0 {
+			continue
+		}
+		for _, id := range c.Broke {
+			if t := (gad.Touch{Row: gad.RuleRow(id), How: gad.Ran}); !slices.Contains(acts[i].Touches, t) {
+				acts[i].Touches = append(acts[i].Touches, t)
+			}
+		}
+	}
 }
 
 // maskWords is a command's words with what looks like a secret masked. The

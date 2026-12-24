@@ -85,5 +85,5 @@ m("TREESIT-1 what a function left out reads is lost", J,
 m("TREESIT-1 a spread is one argument", "internal/graph/lang/treesit/shared.go",
   "\t\t\treturn -1\n", "\t\t\treturn len(args)\n", "TestCalls_CountsWhatIsPassed")
 m("TREESIT-1 a file that does not balance is read", "internal/graph/lang/treesit/read.go",
-  "\tif err := pairs(t); err != nil {\n\t\treturn File{Lang: sp.lang}, err\n\t}\n", "",
+  "\tif err == nil {\n\t\terr = pairs(t)\n\t}\n", "",
   "TestScan_RefusesWhatDoesNotBalance")

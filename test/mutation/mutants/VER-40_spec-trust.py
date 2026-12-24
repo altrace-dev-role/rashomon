@@ -48,10 +48,11 @@ m("VER-40 a key of any length checks the MAC", T, CHECK,
 m("VER-40 a key of another length signs", T, "\tif len(key) != TrustKeyBytes {\n",
   "\tif len(key) != TrustKeyBytes && false {\n", "TestST1k_")
 m("VER-40 the MAC covers no binding", T, "\tm.Write(bindings)\n", "", "TestST1k_")
-KEY = "\tif b, err := os.ReadFile(path); err == nil && len(b) == spec.TrustKeyBytes {\n"
-m("VER-40 each trust makes a new key", H, KEY,
-  "\tif b, err := os.ReadFile(path); err == nil && len(b) == spec.TrustKeyBytes && false {\n", "TestST1n_|TestST1o_")
-m("VER-40 a key of another length is kept", H, KEY, "\tif b, err := os.ReadFile(path); err == nil {\n", "TestST1n_")
+# The key is made and read by store.SecretKey, whose breaks are CRIT-2.3's.
+m("VER-40 each trust makes a new key", H,
+  "\treturn store.SecretKey(filepath.Join(storeRoot, spec.TrustKeyFile), spec.TrustKeyBytes)\n",
+  "\tos.Remove(filepath.Join(storeRoot, spec.TrustKeyFile))\n\treturn store.SecretKey(filepath.Join(storeRoot, spec.TrustKeyFile), spec.TrustKeyBytes)\n",
+  "TestST1n_|TestST1o_")
 
 # The trust drop, at the steer step and at the Stop.
 m("VER-40 a store write keeps trust", H, "\tif run == nil || verify.StoreWritten(run, storeRoot, at) {\n",
@@ -108,7 +109,7 @@ m("VER-40 no store-root unnamed row", RD,
 # The verb: its report of an unsigned file, and its refusal under the agent
 # signal, which the key's write now sits behind.
 m("VER-40 the verb does not report an unsigned file", C,
-  "\t\tif _, err := fmt.Fprintf(stdout, \"%s does not carry this store's MAC, so it trusts nothing\\n\", spec.TrustFile); err != nil {\n\t\t\treturn err\n\t\t}\n",
+  "\t\tif _, err := fmt.Fprintf(stdout, \"%s does not carry this store's MAC, so it trusts nothing\\n\", spec.TrustFile); err != nil {\n\t\t\treturn nil, err\n\t\t}\n",
   "", "TestST1p_")
 m("VER-40 trust runs in an agent session", C, "\tif s := selfguard.AgentSignal(os.Getenv); s != \"\" {\n",
   "\tif s := selfguard.AgentSignal(os.Getenv); s != \"\" && false {\n", "TestST1o_")

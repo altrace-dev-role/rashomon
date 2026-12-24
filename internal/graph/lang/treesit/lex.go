@@ -44,24 +44,26 @@ type lexer struct {
 	conds   []cond    // the conditionals of a preprocessor this place is in
 	jsx     bool      // the file may hold elements of markup as values
 	plain   bool      // a field of the file did not close, so none is read
+	nesting           // of code in strings and markup; past the cap the lexer stops
 }
 
 // heredoc is one here-document: the word that closes it.
 type heredoc struct{ word string }
 
 // lex is the tokens of src and what its preprocessor includes. jsx is
-// whether the file may hold elements of markup.
-func lex(sp *spec, src string, jsx bool) ([]token, []Import) {
+// whether the file may hold elements of markup. Its error is a ParseError
+// where strings and markup hold code in one another past maxNestDepth.
+func lex(sp *spec, src string, jsx bool) ([]token, []Import, error) {
 	l := &lexer{sp: sp, src: src, line: 1, first: true, jsx: jsx}
 	if sp.markup {
 		l.markup()
 	} else if strings.HasPrefix(src, "#!") && !strings.HasPrefix(src, "#![") {
 		l.to(lineEnd(src, 0))
 	}
-	for l.i < len(l.src) {
+	for l.i < len(l.src) && l.deep == 0 {
 		l.step()
 	}
-	return l.t, l.imports
+	return l.t, l.imports, l.refused()
 }
 
 // step reads one token, one comment or one byte of white space.
@@ -222,7 +224,7 @@ func (l *lexer) stringAt(q int, c byte, field string) bool {
 	}
 	from := q + len(cl)
 	e := l.closing(from, cl, multi, field)
-	if field != "" && e == len(l.src) {
+	if field != "" && e == len(l.src) && l.deep == 0 {
 		l.plain, field = true, ""
 		e = l.closing(from, cl, multi, field)
 	}
@@ -269,13 +271,17 @@ func (l *lexer) closing(j int, cl string, multi bool, field string) int {
 // such, by a lexer of its own whose tokens go nowhere: a brace in a string,
 // a comment or a regular expression closes nothing.
 func (l *lexer) field(j int, open string) int {
+	if !l.enter(l.line) {
+		return len(l.src)
+	}
+	defer l.unnest()
 	if open == "{" {
 		return l.fieldText(j)
 	}
 	in := *l
 	in.t, in.docs, in.first = nil, nil, false
 	in.to(j)
-	for depth, k := 1, 0; in.i < len(in.src); {
+	for depth, k := 1, 0; in.i < len(in.src) && in.deep == 0; {
 		in.step()
 		for ; k < len(in.t); k++ {
 			if in.t[k].kind != punct {
@@ -293,6 +299,7 @@ func (l *lexer) field(j int, open string) int {
 			}
 		}
 	}
+	l.deep = in.deep
 	return len(l.src)
 }
 

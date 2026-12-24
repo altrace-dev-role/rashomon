@@ -24,12 +24,12 @@ m("WM-1.9 the unit walk stops after two nodes", G,
 m("WM-1.9 a lesson's applies_to edge is not followed", G,
   "\t\t} else if out := s.Out(id, rev, graph.AppliesTo); len(out) > 0 {\n\t\t\tnext = out[0].Dst\n\t\t}\n", "\t\t}\n",
   "TestUnitOf_WalksContainingDeclaringAndAppliesToEdges")
-m("WM-1.9 a packed ref is not read", G,
+m("WM-1.9 a packed ref is not read", "cmd/rashomon/headcommit.go",
   "\t\t} else {\n\t\t\th = packedRef(filepath.Join(commonDir, \"packed-refs\"), ref)\n\t\t}\n", "\t\t}\n",
   "TestHeadCommit_ReadsThroughAWorktree")
-m("WM-1.9 refs are read under the worktree's own directory", G,
-  "\t\treturn \"\", err\n\t}\n\thead, err := os.ReadFile(filepath.Join(gitDir, \"HEAD\"))\n",
-  "\t\treturn \"\", err\n\t}\n\tcommonDir = gitDir\n\thead, err := os.ReadFile(filepath.Join(gitDir, \"HEAD\"))\n",
+m("WM-1.9 refs are read under the worktree's own directory", "cmd/rashomon/headcommit.go",
+  "\t\treturn \"\", err\n\t}\n\thead, err := regfile.ReadCapped(filepath.Join(gitDir, \"HEAD\"), maxRefBytes)\n",
+  "\t\treturn \"\", err\n\t}\n\tcommonDir = gitDir\n\thead, err := regfile.ReadCapped(filepath.Join(gitDir, \"HEAD\"), maxRefBytes)\n",
   "TestHeadCommit_ReadsThroughAWorktree")
 m("WM-1.9 the hook's evidence file holds the prompt", G,
   "\ttext := b.Evidence() + \"\\nbrief:\\n\" + b.Text() + \"\\n\"\n", "\ttext := b.Explain() + \"\\nbrief:\\n\" + b.Text() + \"\\n\"\n",

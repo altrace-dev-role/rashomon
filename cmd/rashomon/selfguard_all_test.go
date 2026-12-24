@@ -101,6 +101,7 @@ func TestAGDP1_AnAgentSessionCannotDetachOrPause(t *testing.T) {
 		{[]string{"detach", "--install", id}, "detach --install " + id},
 		{[]string{"detach", "--force", "--all"}, "detach --all --force"},
 		{[]string{"pause"}, "pause"},
+		{[]string{"resume"}, "resume"},
 	} {
 		var stdout, stderr bytes.Buffer
 		code := run(c.args, nil, &stdout, &stderr)
@@ -111,6 +112,34 @@ func TestAGDP1_AnAgentSessionCannotDetachOrPause(t *testing.T) {
 	}
 	if after := treeState(t, root, cfg); after != before {
 		t.Errorf("an agent session changed the store or settings.json:\n%s\nwas:\n%s", after, before)
+	}
+}
+
+// TestCRIT62_AnAgentCannotResumeWhatThePersonPaused: in a session of any
+// agent that names itself in the environment, resume leaves the pause marker
+// where the person put it, and says which agent's terminal to leave.
+func TestCRIT62_AnAgentCannotResumeWhatThePersonPaused(t *testing.T) {
+	root, cfg, _ := agentHere(t)
+	var out bytes.Buffer
+	if code := run([]string{"pause"}, nil, &out, &out); code != exitOK {
+		t.Fatalf("pause: exit %d, %s", code, out.String())
+	}
+	before := treeState(t, root, cfg)
+	for signal, agent := range map[string]string{"CLAUDECODE": "Claude Code", "CODEX_SANDBOX": "Codex", "CURSOR_AGENT": "Cursor", "GEMINI_CLI": "Gemini CLI"} {
+		t.Setenv(signal, "1")
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"resume"}, nil, &stdout, &stderr)
+		if want := "in a terminal outside " + agent + ": `rashomon resume`. Nothing was written."; code != exitFail || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want %q", signal, code, stdout.String(), stderr.String(), want)
+		}
+		t.Setenv(signal, "")
+	}
+	if after := treeState(t, root, cfg); after != before {
+		t.Errorf("an agent session changed the store:\n%s\nwas:\n%s", after, before)
+	}
+	out.Reset()
+	if code := run([]string{"resume"}, nil, &out, &out); code != exitOK || !strings.Contains(out.String(), "resumed") {
+		t.Errorf("resume by the person: exit %d, %s", code, out.String())
 	}
 }
 
@@ -158,9 +187,9 @@ func TestAGRF1_EveryGuardReturnsTheOneRefusal(t *testing.T) {
 		})
 	}
 	// steer on|off and --repair, summary, bodies, consent off, spec trust and
-	// untrust, graph knowledge trust and untrust, purge, detach, pause, audit
-	// --keep, learn replay --label, learn mine, learn propose, learn ingest, and watch's and consent's askConsent.
-	if guards != 18 {
-		t.Errorf("found %d agent-signal checks, want 18; a guard added or removed changes this count and selfguard's package comment together", guards)
+	// untrust, graph knowledge trust and untrust, purge, detach, pause, resume,
+	// audit --keep, learn replay --label, learn mine, learn propose, learn ingest, and watch's and consent's askConsent.
+	if guards != 19 {
+		t.Errorf("found %d agent-signal checks, want 19; a guard added or removed changes this count and selfguard's package comment together", guards)
 	}
 }

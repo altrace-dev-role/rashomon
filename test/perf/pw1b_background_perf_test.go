@@ -199,9 +199,13 @@ func pgraphHookCase(t *testing.T) backgroundCase {
 	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	var env []string
+	// The hook writes only under a consent on file; without one it exits
+	// before the work this row budgets.
+	home := filepath.Join(dir, "store")
+	writeFixture(t, home, map[string]string{"consent.json": "{}\n"})
+	env := []string{"RASHOMON_HOME=" + home}
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "CLAUDE") {
+		if !strings.HasPrefix(kv, "CLAUDE") && !strings.HasPrefix(kv, "RASHOMON_HOME=") {
 			env = append(env, kv)
 		}
 	}

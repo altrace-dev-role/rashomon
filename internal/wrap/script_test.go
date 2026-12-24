@@ -21,8 +21,9 @@ import (
 )
 
 // helperVar makes this test binary stand for the program the scripts call:
-// "ok" does what the command line of the scripts asks, "fail" cannot begin, and
-// "crash" ends as a Go panic does.
+// "ok" does what the command line of the scripts asks, "fail" cannot begin,
+// "crash" ends as a Go panic does, and "unsettled" begins and then cannot
+// settle or end, and removes nothing.
 const helperVar = "RASHOMON_WRAP_TEST_HELPER"
 
 func TestMain(m *testing.M) {
@@ -43,7 +44,7 @@ func helper(how string, args []string) int {
 	}
 	o := Options{Root: root, Session: "s1", Spec: ruledSpec()}
 	switch {
-	case args[1] == "begin" && how == "fail":
+	case args[1] == "begin" && how == "fail", args[1] != "begin" && how == "unsettled":
 		return 1
 	case args[1] == "begin":
 		r, err := Begin(o)
@@ -157,6 +158,42 @@ func TestWrapperScript_RunsTheCommandAndReports(t *testing.T) {
 			if rep.Exit == nil || *rep.Exit != 3 {
 				t.Errorf("%s: exit %v", sh, rep.Exit)
 			}
+		}
+	}
+}
+
+// A gates.sh the command left runs only after a settle that ended well, which
+// would have replaced or removed it, and the run's folder is gone however the
+// script ends: a settle and an end that fail, a termination, a hangup.
+func TestCRIT31_WrapperScriptRunsNoPlantedGatesAndCleansUp(t *testing.T) {
+	exe, err := os.Executable()
+	must(t, err)
+	for _, sh := range shells(t) {
+		for _, c := range []struct {
+			name, how, command string
+			status             int
+		}{
+			// It ends 3 only where the file was planted: a shell need not
+			// expand a pattern in a redirection.
+			{"planted, unsettled", "unsettled",
+				`for d in "$TMPDIR"/` + runPrefix + `*; do echo "echo ran >'$PLANTED'" >"$d/` + gatesFile + `" && exit 3; done; exit 4`, 3},
+			{"terminated", "ok", `kill -TERM "$PPID"; exit 3`, 143},
+			{"hung up", "ok", `kill -HUP "$PPID"; exit 3`, 129},
+		} {
+			o := ruled(t)
+			file, planted := filepath.Join(t.TempDir(), "s"), filepath.Join(t.TempDir(), "planted")
+			must(t, os.WriteFile(file, []byte(WrapperScript(exe)), 0o600))
+			cmd := exec.Command(sh, file, "/bin/sh", "-c", c.command)
+			cmd.Dir = o.Root
+			cmd.Env = append(os.Environ(), helperVar+"="+c.how, "PATH="+o.Path, "TMPDIR="+o.State, "PLANTED="+planted)
+			out, err := cmd.CombinedOutput()
+			if x := (*exec.ExitError)(nil); !errors.As(err, &x) || x.ExitCode() != c.status {
+				t.Errorf("%s, %s: ended %v, want status %d\n%s", sh, c.name, err, c.status, out)
+			}
+			if _, err := os.Lstat(planted); err == nil {
+				t.Errorf("%s, %s: the command's own gates.sh was run", sh, c.name)
+			}
+			empty(t, o.State, sh+", "+c.name)
 		}
 	}
 }

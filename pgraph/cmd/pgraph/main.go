@@ -75,8 +75,11 @@ var loads int
 var errLocked = errors.New("another sync of this root is still running; nothing was written")
 
 // run is the command: 0 on a sync written, 1 on a sync that failed and wrote
-// nothing, 2 on a usage error. With -hook it is 0 whatever the sync does.
-func run(args []string, stdout, stderr io.Writer) int {
+// nothing, 2 on a usage error. With -hook it is 0 whatever happens (hookEnd).
+func run(args []string, stdout, stderr io.Writer) (code int) {
+	if hookCall(args) {
+		defer hookEnd(&code, stderr)
+	}
 	if len(args) == 0 || args[0] != "sync" {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -97,7 +100,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 	if *hook {
-		if _, err := hookSync(ctx, hookStart(hookInput)); err != nil {
+		start := hookStart(hookInput) // read first, so the writer's pipe never breaks
+		if !hookAllowed() {
+			return 0
+		}
+		if _, err := hookSync(ctx, start); err != nil {
 			fmt.Fprintln(stderr, hookLine(ctx, err))
 		}
 		return 0

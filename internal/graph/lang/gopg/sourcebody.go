@@ -209,10 +209,12 @@ func (w *bodyWalk) leave() {
 
 // valueOf is the type of the i-th of n names the values are given to: its
 // own value's, or the i-th result of the one call, or, of a value that
-// also says whether it is there, the value's.
+// also says whether it is there, the value's. A constant with no value of its
+// own has the spec before it (declareGen), which may name fewer: in
+// const ( a = 1; b, c ) the place of c is past that spec's one value.
 func (w *bodyWalk) valueOf(values []ast.Expr, i, n int) texpr {
 	switch {
-	case len(values) == n:
+	case len(values) == n && i < len(values):
 		return w.typeOf(values[i])
 	case len(values) != 1:
 		return texpr{}

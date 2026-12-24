@@ -16,11 +16,11 @@ import (
 const maxKeyFileBytes = 1 << 10
 
 // ReadKey is the install key under root, read and never made (card
-// REQLINE2, K1): the file loadOrCreateKey writes, keyLen bytes in hex. It
+// REQLINE2, K1): the file Open writes, keyLen bytes in hex. It
 // opens no store, creates no file or directory and changes no mode, so a
 // caller that must make nothing, the brief, can derive the digests the Stop
 // keyed its records with. A missing file, one over maxKeyFileBytes, and one
-// that is not keyLen bytes in hex are errors. Unlike loadOrCreateKey it does
+// that is not keyLen bytes in hex are errors. Unlike keyFile.load it does
 // not wait out a key another process is still writing: its caller reads
 // that once as no key.
 func ReadKey(root string) ([]byte, error) {

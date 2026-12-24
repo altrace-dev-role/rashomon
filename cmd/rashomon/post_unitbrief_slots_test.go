@@ -27,7 +27,7 @@ import (
 // reads n. At v4 nothing is kept: no line. Break: bind all five lines to
 // the slots, and they name five where the note said n.
 func TestPost_UnitBriefLineSlotsAreTheDeliveredLines(t *testing.T) {
-	rev := graph.RevCommit("c1")
+	rev := graph.RevCommit(planCommit)
 	shape := maxBriefShapes()["knowledge"]
 	w := 0
 	for x := 1; x <= 160 && engine.Rebind(rev, shape(x)).Kept == 5; x++ {
@@ -49,7 +49,7 @@ func TestPost_UnitBriefLineSlotsAreTheDeliveredLines(t *testing.T) {
 			s := ubPostSession(t, scope)
 			rel := dir + "/x.go"
 			unit := s.addUnit(rel)
-			digest, err := unitBriefDigest(s.storeLines(unit, graph.GlobalID(planRID, unit), "c1", lines))
+			digest, err := unitBriefDigest(s.storeLines(unit, graph.GlobalID(planRID, unit), planCommit, lines))
 			if err != nil {
 				t.Fatal(err)
 			}

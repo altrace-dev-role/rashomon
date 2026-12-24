@@ -460,8 +460,8 @@ func BenchmarkRunPost(b *testing.B) {
 	// same payload in each, the store apart (benchUnitBriefPost). none is
 	// the plain consented row unitbrief_off is read beside.
 	b.Run("unitbrief_none", func(b *testing.B) { benchUnitBriefPost(b, "", false) })
-	b.Run("unitbrief_off", func(b *testing.B) { benchUnitBriefPost(b, "c1", true) })
-	b.Run("unitbrief_stale", func(b *testing.B) { benchUnitBriefPost(b, "c0", false) })
+	b.Run("unitbrief_off", func(b *testing.B) { benchUnitBriefPost(b, planCommit, true) })
+	b.Run("unitbrief_stale", func(b *testing.B) { benchUnitBriefPost(b, planStale, false) })
 	// The post's conflict check (W-M2.4 seam, card m2-seam1): a consented
 	// Go edit under a bound spec, content kept, the same payload in each;
 	// none holds no base, check the base its prompt wrote, and its edit

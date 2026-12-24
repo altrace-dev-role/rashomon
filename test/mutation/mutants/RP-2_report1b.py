@@ -58,8 +58,8 @@ m("RP-2 why prints a suppressed line as if its text were kept", "internal/report
 # Reads that never write, and redaction (RP2p, RP2q).
 m("RP-2 the read-only ledger open writes", L, "\treturn openAt(root, project, time.Time{}, false)\n", "\treturn openAt(root, project, time.Unix(1, 0), true)\n", "TestRP2q_OpenReadOnly")
 m("RP-2 Redact skips the knowledge pass", D, "\t\ts.Knowledge = redactKnowledge(sess.Knowledge, key)\n", "\t\ts.Knowledge = sess.Knowledge\n", "TestRP2p_")
-m("RP-2 Redact keeps the project root in the knowledge block", D, "\tout.Project = redactHost(k.Project, key)\n", "\tout.Project = k.Project\n", "TestRP2p_")
-m("RP-2 Redact keeps the project root in a why view", "internal/report/why.go", "\tout.Project = redactHost(v.Project, key)\n", "\tout.Project = v.Project\n", "TestRP2q_Why")
+m("RP-2 Redact keeps the project root in the knowledge block", D, "\tout.Project = redactPath(k.Project, key)\n", "\tout.Project = k.Project\n", "TestRP2p_")
+m("RP-2 Redact keeps the project root in a why view", "internal/report/why.go", "\tout.Project = redactPath(v.Project, key)\n", "\tout.Project = v.Project\n", "TestRP2q_Why")
 m("RP-2 Redact keeps a why view's texts", "internal/report/why.go", '\tout.ModelText, out.UserText = "", ""\n', "", "TestRP2q_Why")
 
 # The startup line's pointer (RP2zb, RP2zc, RP2x): the project's checkpoint

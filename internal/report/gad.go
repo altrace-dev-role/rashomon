@@ -144,7 +144,10 @@ func redactGAD(r *gad.Report, key []byte) *gad.Report {
 	}
 	know := func(k gad.Knowledge) gad.Knowledge {
 		k.ID, k.Source, k.Claim = redactRow(k.ID, key), word(k.Source), word(k.Claim)
-		k.Paths = redactList(k.Paths, key)
+		k.Paths = slices.Clone(k.Paths)
+		for i, p := range k.Paths {
+			k.Paths[i] = redactPath(p, key)
+		}
 		return k
 	}
 	out := *r

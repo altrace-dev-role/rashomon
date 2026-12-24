@@ -84,10 +84,4 @@ func redactGateKey(k string, key []byte) string {
 
 // redactWord is redactHost without the kept suffix: a gate id or a sentence is
 // not a host, so the tail after its last dot is part of the name, not a TLD.
-func redactWord(w string, key []byte) string {
-	d := redactHost(w, key)
-	if i := strings.Index(d, "."); i >= 0 && !strings.HasPrefix(d, "[") {
-		return d[:i]
-	}
-	return d
-}
+func redactWord(w string, key []byte) string { return redactPath(w, key) }

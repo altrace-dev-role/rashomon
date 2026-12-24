@@ -34,6 +34,16 @@ const (
 	stopEvery = 4096
 )
 
+// maxPathV4 and maxPathsV4 bound the names version 4 spells out, one and all
+// together. Its entries say how much of the name before they keep, so a file
+// under MaxSize can name terabytes: a name of a megabyte, then an entry of 63
+// bytes for each copy of it. Versions 2 and 3 hold every byte of a name in
+// the file, which MaxSize bounds.
+const (
+	maxPathV4  = 4096
+	maxPathsV4 = 64 << 20
+)
+
 const modeGitlink = 0o160000
 
 // Refusal says why Parse read none of the index.
@@ -134,11 +144,15 @@ func ParseBy(data []byte, stop func() bool) (*Index, error) {
 	off := 12
 	var prevName []byte
 	prevStage := 0
+	spelled := 0 // the bytes of every name so far
 	for num := uint32(0); num < count; num++ {
 		if stop != nil && num%stopEvery == 0 && stop() {
 			return nil, &Refusal{Offset: off, Reason: "stopped"}
 		}
 		ent, why := readEntry(data, off, end, rawsz, ix.Version, prevName)
+		if spelled += len(ent.name); why == "" && ix.Version == 4 && spelled > maxPathsV4 {
+			why = fmt.Sprintf("names over %d bytes together", maxPathsV4)
+		}
 		if why != "" {
 			return nil, &Refusal{Offset: off, Reason: why}
 		}
@@ -299,6 +313,9 @@ func readEntry(data []byte, off, end, rawsz, version int, prev []byte) (entry, s
 			return entry{}, "name not terminated"
 		}
 		keep := len(prev) - int(strip)
+		if keep+nul > maxPathV4 {
+			return entry{}, fmt.Sprintf("name over %d bytes", maxPathV4)
+		}
 		name = make([]byte, 0, keep+nul)
 		name = append(name, prev[:keep]...)
 		name = append(name, data[after:after+nul]...)

@@ -135,7 +135,7 @@ func TestImpact_AcrossTheWorkspace(t *testing.T) {
 		dir := twoRepos(t, declaring(compAPI))
 		api := readTS(t, dir, "api", "a1", "svc/routes.ts", apiTS)
 		if c.save {
-			saved(t, dir, "web", webRID, "w1", readTS(t, dir, "web", "w1", "app/client.ts", webTS))
+			saved(t, dir, "web", webRID, webCommit, readTS(t, dir, "web", webCommit, "app/client.ts", webTS))
 		}
 		left, err := joinWorkspace(api, filepath.Join(dir, "api"), apiRID, rev)
 		if err != nil {

@@ -291,8 +291,7 @@ func (w *watch) notRun(r reading, o gad.Observation, d spec.DeclaredRule) []gad.
 	}
 	var out []gad.Observation
 	for _, c := range r.calls.Calls {
-		hits := verify.RulesAtCall(w.calls, verify.RuleCall{ToolName: matcherTool, Command: c.line()}, verify.Point{}, "").Hits
-		if slices.ContainsFunc(hits, func(h verify.RuleHit) bool { return h.RuleID == d.ID }) {
+		if slices.Contains(w.broke(c), d.ID) {
 			b := o
 			// The program alone: its arguments may hold a secret.
 			b.Seq, b.Subject, b.Verdict, b.Reason = c.seq, path.Base(c.Argv[0]), gad.Broken, "ran"

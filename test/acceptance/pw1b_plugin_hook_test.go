@@ -129,11 +129,15 @@ func TestPW1b_ThePluginLauncherRunsTheHookSilently(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	home := t.TempDir() // the hook writes only under a consent on file (CRIT-5.3)
+	if err := os.WriteFile(filepath.Join(home, "consent.json"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	payload := `{"hook_event_name":"PostToolUse","tool_name":"Edit","cwd":` + quoteJSON(filepath.Join(repo, "a")) + `}`
 	runLauncher := func() (int, string, string) {
 		cmd := exec.Command(launcher, "sync", "-hook")
 		cmd.Stdin = strings.NewReader(payload)
-		cmd.Env = append(os.Environ(), "CLAUDE_PROJECT_DIR=")
+		cmd.Env = append(os.Environ(), "CLAUDE_PROJECT_DIR=", "RASHOMON_HOME="+home)
 		var out, errb strings.Builder
 		cmd.Stdout, cmd.Stderr = &out, &errb
 		err := cmd.Run()

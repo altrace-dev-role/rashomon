@@ -37,8 +37,8 @@ func TestCONTRACT1_TheJoinedBriefNamesTheOtherRepositorysEnd(t *testing.T) {
 				t.Helper()
 				dir := twoRepos(t, declared)
 				saved(t, dir, "api", apiRID, "a1", readTS(t, dir, "api", "a1", c.apiRel, c.api))
-				web := readTS(t, dir, "web", "w1", "app/ev.ts", c.web)
-				rev := graph.RevCommit("w1")
+				web := readTS(t, dir, "web", webCommit, "app/ev.ts", c.web)
+				rev := graph.RevCommit(webCommit)
 				if declared != "" {
 					rev = joinWeb(t, dir, web)
 				}

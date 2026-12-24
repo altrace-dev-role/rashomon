@@ -571,7 +571,10 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// writes. A repository file, as graph/lexicon's is: nothing under the
 		// store, so no inventory row and nothing for purge
 		// (TestRank12_TheStoreKeepsNoWeights).
-		{"learn", 5},
+		// Moved 2026-12-23 (CRIT-2.3) to 4: ensureKey makes learn/key through
+		// store.SecretKey, whose create is createExclusive's, already counted
+		// under store. The same file, never replaced.
+		{"learn", 4},
 		// Pinned 2026-10-29 (SPEC-TRUST1): spec writes no file (VER-37f,
 		// the standard library alone), and internal/hook/specdiscover.go's
 		// WriteSpecBindings is hook's one, a store.ReplaceFile of
@@ -586,7 +589,9 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// knowledge-trust.json, the knowledge rows `rashomon graph knowledge
 		// trust` binds, signed under spec-trust.key (knowTrustFiles in the
 		// inventory, topFiles and its temp prefix in purge's plan).
-		{"hook", 3},
+		// Moved 2026-12-23 (CRIT-2.3) to 2: specTrustKey makes spec-trust.key
+		// through store.SecretKey, as learn's ensureKey does.
+		{"hook", 2},
 		// Pinned 2026-10-31 (STORE-READ-REGULAR1, #179 F2): regfile.go's
 		// Open, one os.OpenFile, the O_RDONLY|O_NONBLOCK read moved out of
 		// internal/store so store's count stays a count of writes. regfile

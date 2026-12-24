@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -154,7 +155,9 @@ func (e *env) environ(extra ...string) []string {
 		// sets CLAUDECODE in every process it starts. watch reads that as an
 		// agent signal and refuses, so it must not leak into the binary
 		// under test; the tests that check the refusal set it themselves.
-		if name == "CLAUDECODE" {
+		// The other agents' variables are the same signal, and Cursor sets
+		// one of its own in the terminal it opens for a person.
+		if slices.Contains(selfguard.Signals(), name) {
 			continue
 		}
 		// CLAUDE_PROJECT_DIR is a Claude Code signal H1 admits (BRD-4 ruling,

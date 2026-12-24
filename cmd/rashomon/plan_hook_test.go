@@ -25,6 +25,14 @@ const (
 	planHookSpec  = `{"rashomon_spec": 1, "rules": [{"id": "r1", "kind": "protect_path", "paths": ["qwertyui/*.go"], "why": "w", "hard_control": "h"}]}`
 )
 
+// planCommit is the commit planHookProject's index is keyed at (the c1 of the
+// tests' comments), and planStale another one (their c0). Both have a hash's
+// shape: a brief names its commit in a slot that takes nothing else.
+const (
+	planCommit = "c1c1c1c"
+	planStale  = "c0c0c0c"
+)
+
 // planHookProject is a .git project with an index holding one file under one
 // unit, and the file the spec's rule covers.
 func planHookProject(t testing.TB) string {
@@ -43,12 +51,12 @@ func planHookProject(t testing.TB) string {
 			t.Fatal(err)
 		}
 	}
-	rev := graph.RevCommit("c1")
+	rev := graph.RevCommit(planCommit)
 	s := graph.NewStore()
 	fid := graph.FileID(planHookHeld)
 	s.AssertNode(graph.Node{ID: fid, Kind: "file", Rev: rev})
 	s.AssertEdge(graph.Edge{Src: graph.UnitID("go", "qwertyui"), Pred: graph.Contains, Dst: fid, Rev: rev})
-	if err := graph.SaveFile(project, s, graph.Header{Repo: planRID, Rev: graph.HeaderRev{Commit: "c1"}}); err != nil {
+	if err := graph.SaveFile(project, s, graph.Header{Repo: planRID, Rev: graph.HeaderRev{Commit: planCommit}}); err != nil {
 		t.Fatal(err)
 	}
 	return project

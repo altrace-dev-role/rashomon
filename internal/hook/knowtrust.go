@@ -11,13 +11,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -98,21 +98,20 @@ type signedKnow struct {
 // through KnowBindingsAt, under a TrustedRoot.
 func ReadKnowBindings(storeRoot string) (*KnowBindings, error) {
 	path := filepath.Join(storeRoot, KnowTrustFile)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	data, err := regfile.ReadCapped(path, MaxKnowTrustBytes)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return &KnowBindings{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > MaxKnowTrustBytes {
+	case errors.Is(err, regfile.ErrOverCap):
 		return nil, fmt.Errorf("%w: %s is over its %d-byte cap", ErrKnowUnsigned, path, MaxKnowTrustBytes)
+	case err != nil:
+		return nil, err
 	}
 	var f signedKnow
 	if err := knowDecodeOne(data, &f); err != nil {
 		return nil, fmt.Errorf("%w: %s: %v", ErrKnowUnsigned, path, err)
 	}
-	key, err := os.ReadFile(filepath.Join(storeRoot, spec.TrustKeyFile))
+	key, err := regfile.ReadCapped(filepath.Join(storeRoot, spec.TrustKeyFile), spec.TrustKeyBytes)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%w: %s: the trust key: %v", ErrKnowUnsigned, path, err)
 	}

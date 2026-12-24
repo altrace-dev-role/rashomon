@@ -246,3 +246,95 @@ func TestRG2c_ACommandShCannotCarryIsNotRun(t *testing.T) {
 		}
 	}
 }
+
+// TestCRIT32_AGateRunsInsideTheRepository: a declared gate whose dir climbs
+// out of the repository, or starts at the root, is not runnable. Break: drop
+// the check, and each row runs there.
+func TestCRIT32_AGateRunsInsideTheRepository(t *testing.T) {
+	for dir, want := range map[string]bool{"": true, "sub": true, "sub/../other": true, "..": false, "../x": false, "sub/../../x": false, "/tmp": false} {
+		if got := runnable(command{dir, []string{"true"}}); got != want {
+			t.Errorf("runnable in %q = %t, want %t", dir, got, want)
+		}
+	}
+}
+
+// TestCRIT32_TheNoteStartsNoLineOfItsOwn: a CI log obeys a line that starts
+// with ::, so a gate of the note whose id or state holds a newline, another
+// control character or :: is counted and not printed, and a line that quotes
+// the trailer stays one line. The gate after it is printed as ever.
+func TestCRIT32_TheNoteStartsNoLineOfItsOwn(t *testing.T) {
+	const held = "mergeguard: a gate of the note has a name or a state that is not printed here; not rerun\n"
+	g := newGuardEnv(t)
+	for i, bad := range []verify.CheckpointGate{
+		gate("spec:x\n::add-mask::y", verify.Green), gate("::error::x", verify.Green),
+		gate("spec:x\x1b[2J", verify.Green), gate("spec:unit", "green\n::stop-commands::t"),
+	} {
+		rec := record(t, bad, gate("ci:0", verify.Green))
+		dir := g.repo(t, "line"+string(rune('a'+i)), "subject\n\n"+receipt.Trailer(rec)+"\n", append(rec, '\n'))
+		out, code := g.run(t, dir, "sh", g.script, "HEAD")
+		want := held + "ci:0: checkpoint green, rerun green\nmergeguard: 1 agree, 0 differ, 1 not rerun\n"
+		if code != 0 || out != want {
+			t.Errorf("%q: exit %d, stdout %q; want exit 0 and %q", bad.Gate, code, out, want)
+		}
+	}
+	var p planner
+	p.plan("sha256:x\n::error::y", []byte("{}"), t.TempDir(), "")
+	if out := p.script(); strings.Contains(out, "\n::") || !strings.Contains(out, "?::error::y") {
+		t.Errorf("a trailer of two lines prints two: %q", out)
+	}
+}
+
+// TestCRIT32_BaseNamesTheCommands: a pull request that rewrites the spec does
+// not choose what reruns where -base names the branch it would merge into.
+// The commit's own spec would run its planted command; with -base the base's
+// gate reruns, and a gate the pull request added is not declared. A base with
+// no spec, and one that is no commit, rerun nothing.
+func TestCRIT32_BaseNamesTheCommands(t *testing.T) {
+	g := newGuardEnv(t)
+	marker := filepath.Join(g.tmp, "planted")
+	rec := record(t, gate("spec:unit", verify.Green), gate("spec:added", verify.Green))
+	dir := g.repo(t, "pr", "base\n", nil)
+	g.git(t, dir, "tag", "base")
+	write(t, dir, ".claude/rashomon/spec.json", `{"rashomon_spec": 1, "gates": [
+  {"id": "unit", "kind": "test", "argv": ["touch", "`+marker+`"]},
+  {"id": "added", "kind": "test", "argv": ["touch", "`+marker+`"]}]}`)
+	write(t, g.tmp, "pr.msg", "head\n\n"+receipt.Trailer(rec)+"\n")
+	g.git(t, dir, "commit", "-q", "-a", "-F", filepath.Join(g.tmp, "pr.msg"))
+	write(t, g.tmp, "pr.note", string(rec)+"\n")
+	g.git(t, dir, "notes", "--ref", "rashomon", "add", "-F", filepath.Join(g.tmp, "pr.note"), "HEAD")
+
+	out, code := g.run(t, dir, "sh", g.script, "-base", "base", "HEAD")
+	want := "spec:unit: checkpoint green, rerun green\nspec:added: checkpoint green, rerun not declared\n" +
+		"mergeguard: 1 agree, 0 differ, 1 not rerun\n"
+	if code != 0 || out != want {
+		t.Errorf("-base: exit %d, stdout %q; want exit 0 and %q", code, out, want)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("-base: the pull request's own command ran")
+	}
+
+	g.git(t, dir, "rm", "-q", "--cached", ".claude/rashomon/spec.json")
+	g.git(t, dir, "commit", "-q", "-m", "no spec")
+	g.git(t, dir, "tag", "bare")
+	none := "mergeguard: 0 agree, 0 differ, 0 not rerun\n"
+	for base, says := range map[string]string{"bare": "bare declares no spec", "absent": "no commit absent", "--help": "no commit --help"} {
+		out, code := g.run(t, dir, "sh", g.script, "-base", base, "HEAD~1")
+		if want := "mergeguard: " + says + "\n" + none; code != 0 || out != want {
+			t.Errorf("-base %s: exit %d, stdout %q; want exit 0 and %q", base, code, out, want)
+		}
+	}
+	if out, code := g.run(t, dir, "sh", g.script, "-base"); code != 0 || out != "mergeguard: -base names no ref\n"+none {
+		t.Errorf("-base alone: exit %d, stdout %q", code, out)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("a base with no spec ran the pull request's command")
+	}
+
+	// The control: without -base the checked-out spec's command is the one run.
+	if out, _ := g.run(t, dir, "sh", g.script, "HEAD~1"); !strings.Contains(out, "2 agree") {
+		t.Errorf("control, no -base: stdout %q, want the checked-out spec's two gates rerun", out)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("control, no -base: the checked-out spec's command did not run: %v", err)
+	}
+}

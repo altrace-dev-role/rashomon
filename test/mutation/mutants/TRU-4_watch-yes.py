@@ -13,7 +13,7 @@ m("TRU-4 the agent signal is ignored", "cmd/rashomon/watch.go",
   "\tif signal := selfguard.AgentSignal(os.Getenv); signal == \"never\" {\n",
   "TestTRU4_")
 m("TRU-4 CLAUDECODE is not an agent signal", "internal/selfguard/selfguard.go",
-  "\tif getenv(EnvClaudeCode) != \"\" {\n", "\tif false {\n",
+  "\t\tif getenv(s.env) != \"\" {\n", "\t\tif s.env != EnvClaudeCode && getenv(s.env) != \"\" {\n",
   "TestTRU4_")
 m("TRU-4 the agent refusal names --yes", "cmd/rashomon/watch.go",
   "\"the screen above is yours to agree to\", verb, \"written\"+refusalLeaves(verb))",

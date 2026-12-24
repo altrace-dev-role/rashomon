@@ -1,6 +1,21 @@
 package store
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+)
+
+// LockSettings takes the lock a person's verbs share over the files under
+// root that hold what they decided: config.json's switches (UpdateConfig) and
+// the trust bindings (`spec trust`, `graph knowledge trust` and their undo).
+// A verb takes it after its question is answered, reads the file again under
+// it and applies the one change that was approved, so a trust that waited at
+// the terminal never writes back a binding untrusted meanwhile. The sidecar
+// is config.lock, already there and already named in the inventory; no hook
+// takes it.
+func LockSettings(root string) (release func(), err error) {
+	return LockPath(filepath.Join(root, FileConfigLock))
+}
 
 // LockPath takes the store's exclusive lock on the file at path, creating it
 // 0600 if it is absent, waiting at most the store's lock budget, and returns

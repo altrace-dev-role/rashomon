@@ -92,12 +92,12 @@ var res5Dirs = []string{
 //
 // hook.knowDecodeOne decodes rashomon's own knowledge-trust.json under the
 // store root (the trust step, rulings 48 and 62), a file only the person's
-// own verbs write. ReadKnowBindings reads it whole (os.ReadFile), refuses it
-// over MaxKnowTrustBytes (4 MiB) before the decoder sees it, and decodes a
+// own verbs write. ReadKnowBindings reads it through regfile.ReadCapped,
+// which refuses it over MaxKnowTrustBytes (4 MiB) before it is read, and a
+// named pipe at its path at the open, and decodes a
 // closed shape: a field it does not name is refused, one value and nothing
 // after it; the bindings inside are decoded only after their HMAC under
-// spec-trust.key checks. The cap bounds the decode, not the read, and a named
-// pipe at its path would wait, as for the three above. A hook reaches it at a
+// spec-trust.key checks. A hook reaches it at a
 // prompt whose index holds a knowledge node (KnowBindingsAt), and at each
 // plan check: once in Post.knowRoot, before any run read, and, where that
 // finds a binding and the index holds a knowledge node, once more through the

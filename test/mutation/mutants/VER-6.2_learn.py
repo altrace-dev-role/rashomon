@@ -59,8 +59,8 @@ m("VER-6.2 quarantine leaves lessons approved", D,
 m("VER-6.2 the manifest leaves labels unsigned", D,
   "var stateFiles = []string{FileLessons, FileLabels, FileActive}\n",
   "var stateFiles = []string{FileLessons, FileActive}\n", "TestP6_AgentWriteQuarantinesEveryFact")
-m("VER-6.2 the key is not private", D, "\tif err := store.ReplaceFile(path, key); err != nil {\n",
-  "\tif err := os.WriteFile(path, key, 0o644); err != nil {\n", "TestP6_KeyIsPrivate|TestTRU23_LearnPaths")
+m("VER-6.2 the key is not private", D, "\treturn store.SecretKey(path, 32)\n",
+  "\tkey, err := store.SecretKey(path, 32)\n\tos.Chmod(path, 0o644)\n\treturn key, err\n", "TestP6_KeyIsPrivate|TestTRU23_LearnPaths")
 
 # purge.
 m("VER-6.2 purge leaves a project's manifest", D,

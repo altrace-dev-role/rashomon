@@ -135,3 +135,30 @@ func TestGR1_OutsideJudgesEachKindByItsOwnRule(t *testing.T) {
 		}
 	}
 }
+
+// TestCRIT2_OutsideEndsOnALoop: an index from a clone may hold a symbol that
+// declares itself, or two that declare each other, and a hook that asks
+// about one ends instead of overflowing its stack. What a loop hides from a
+// table's other end is still found, and a question asked twice has one
+// answer. Break: drop visited, and the test binary dies; keep it from one
+// question to the next, and the second answer differs.
+func TestCRIT2_OutsideEndsOnALoop(t *testing.T) {
+	f := newFx()
+	loop, left, right := fxSym("a", "func", "a.loop"), fxSym("a", "func", "a.left"), fxSym("a", "func", "a.right")
+	f.edge(loop, graph.Declares, loop, fxC1, nil)
+	f.edge(left, graph.Declares, right, fxC1, nil)
+	f.edge(right, graph.Declares, left, fxC1, nil)
+	jobs := f.file("jobs", "../jobs/purge.py", fxC1)
+	purge := f.sym(jobs, "jobs", "func", "purge.run", fxC1, nil)
+	table := graph.TableID("sessions")
+	f.edge(loop, graph.Reads, table, fxC1, nil)
+	f.edge(purge, graph.Writes, table, fxC1, nil)
+	outside := Outside(f.s, fxC1, func(p string) string { return p })
+	for range 2 {
+		for id, want := range map[graph.ID]bool{loop: false, left: false, right: false, purge: true, table: true} {
+			if got := outside(id); got != want {
+				t.Errorf("Outside(%s) = %v, want %v", id, got, want)
+			}
+		}
+	}
+}

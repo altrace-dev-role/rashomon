@@ -240,7 +240,10 @@ func (v impactView) place(id graph.ID) string {
 
 // basis says what the answer rests on: the index's commit, HEAD where that
 // is another commit, each of files whose bytes are not the ones the index
-// read, and that a call the index could not resolve is in no list.
+// read, and that a call the index could not resolve is in no list. The index
+// is a file a repository can commit, so a path in it that is not one inside
+// the root is not read: whether such a file is there, and holds what the index
+// says, is nothing of the repository's.
 func (v impactView) basis(b *strings.Builder, commit string, files []string) {
 	fmt.Fprintf(b, "index at commit %s", shown(commit))
 	if head, err := headCommit(v.root); err == nil && head != noCommit && head != commit {
@@ -250,7 +253,7 @@ func (v impactView) basis(b *strings.Builder, commit string, files []string) {
 	slices.Sort(files)
 	for _, f := range slices.Compact(files) {
 		n, ok := v.s.Node(graph.FileID(f), v.rev)
-		if !ok || n.Attrs["digest"] == "" {
+		if !ok || n.Attrs["digest"] == "" || !fs.ValidPath(f) || !filepath.IsLocal(filepath.FromSlash(f)) {
 			continue
 		}
 		now, err := regfile.ReadCapped(filepath.Join(v.root, filepath.FromSlash(f)), impactFileMax)

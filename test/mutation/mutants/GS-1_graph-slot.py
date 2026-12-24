@@ -15,6 +15,8 @@ m("GS-1 the record form keeps the path", "internal/steer/render/slot/graph_recor
 m("GS-1 a refused name reaches the line", S,
   "\t\tc.Names, m.Names = keptIdents(c.Names, m.Names, maxLineIdents)\n", "\t\tc.Names, m.Names = c.Names, m.Names\n",
   "TestGS1_BindLeavesOutAndCountsWhatAChecksRefuses")
+m("GS-1 any word is a revision", S,
+  "`^([0-9a-f]{7,40}|C1|no-commit)(", "`^([A-Za-z0-9][A-Za-z0-9._-]{0,39})(", "TestGS1_RevisionShape")
 m("GS-3 the slot's lessons are recorded under another key", "internal/steer/slots_graph.go",
   "\tLessons      []string        `json:\"lessons\"`\n", "\tLessons      []string        `json:\"lessons_\"`\n",
   "TestGS3_")
