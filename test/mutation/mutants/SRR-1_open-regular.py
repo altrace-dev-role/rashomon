@@ -8,7 +8,7 @@
 # behaviour both sites read through.
 RR = "TestSRR1_OpenRefusesWhatIsNotARegularFile|TestSRR1_OpenRefusesANamedPipeAtOnce|TestSRR1_AFIFOConfigReadsUnreadableAtOnce|TestSRR1_AFIFORecordsFileEndsTheTailReadAtOnce|TestSRR1_AFIFORecordsFileEndsTheKindWalkAtOnce"
 m("SRR-1 a named pipe opens as a regular file", "internal/regfile/regfile.go",
-  "\tif err == nil && !fi.Mode().IsRegular() {\n", "\tif err == nil && fi == nil {\n", RR)
+  "\tif err == nil && !st.regular {\n", "\tif err == nil && st.size < 0 {\n", RR)
 m("SRR-1 the open waits on a named pipe for a writer", "internal/regfile/regfile.go",
   "os.O_RDONLY|syscall.O_NONBLOCK|extra, 0)", "os.O_RDONLY|syscall.O_NONBLOCK&0|extra, 0)", RR)
 m("SRR-1 ReadConfig opens a named pipe and waits", "internal/store/config.go",

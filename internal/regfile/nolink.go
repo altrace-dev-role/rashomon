@@ -44,7 +44,7 @@ func ReadNoLink(path string, max int64) ([]byte, error) {
 // ErrReplaced; ReadCappedFrom then refuses anything not regular and any
 // size over max, and reads.
 func readNoLinkAt(path string, max int64, lfi fs.FileInfo) ([]byte, error) {
-	f, fi, err := openNonblocking(path, oNoFollow)
+	f, fi, err := openInfo(path, oNoFollow)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		err = &fs.PathError{Op: "open", Path: path, Err: ErrReplaced}
@@ -56,4 +56,17 @@ func readNoLinkAt(path string, max int64, lfi fs.FileInfo) ([]byte, error) {
 	}
 	defer f.Close() //nolint:errcheck // read-only
 	return ReadCappedFrom(f, path, fi, max)
+}
+
+// openInfo is openNonblocking and f.Stat of the descriptor it opened: the
+// fs.FileInfo os.SameFile compares, which the fstat Open reads on the stack
+// does not make. A Stat that fails leaves f open beside its error, for
+// unlessRefused to close.
+func openInfo(path string, extra int) (*os.File, fs.FileInfo, error) {
+	f, err := openNonblocking(path, extra)
+	if err != nil {
+		return nil, nil, err
+	}
+	fi, err := f.Stat()
+	return f, fi, err
 }

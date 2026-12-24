@@ -40,16 +40,16 @@ func Open(path string) (*os.File, error) {
 	return f, err
 }
 
-// openRegular is Open's open and check, returning the mode it read too, so
+// openRegular is Open's open and check, returning the fstat it read too, so
 // ReadCapped sizes its buffer from the same fstat; Open and ReadCapped share
 // the one check.
-func openRegular(path string) (*os.File, fs.FileInfo, error) {
-	f, fi, err := openNonblocking(path, 0)
-	if err == nil && !fi.Mode().IsRegular() {
+func openRegular(path string) (*os.File, fdStat, error) {
+	f, st, err := openStat(path)
+	if err == nil && !st.regular {
 		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
 	}
 	f, err = unlessRefused(f, err)
-	return f, fi, err
+	return f, st, err
 }
 
 // OpenDir is Open for a directory a caller lists (card PL-WIRE1: the ledger
@@ -58,8 +58,8 @@ func openRegular(path string) (*os.File, fs.FileInfo, error) {
 // directory cannot hold it; anything but a directory is closed and refused
 // with a *fs.PathError wrapping ErrNotDir.
 func OpenDir(path string) (*os.File, error) {
-	f, fi, err := openNonblocking(path, 0)
-	if err == nil && !fi.IsDir() {
+	f, st, err := openStat(path)
+	if err == nil && !st.dir {
 		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotDir}
 	}
 	return unlessRefused(f, err)
@@ -111,13 +111,13 @@ func (e *OverCapError) Is(target error) bool { return target == ErrOverCap }
 //
 // Cost: Open's open and fstat; each Read is one read of the file.
 func OpenCapped(path string, max int64) (io.ReadCloser, error) {
-	f, fi, err := openNonblocking(path, 0)
+	f, st, err := openStat(path)
 	switch {
 	case err != nil:
-	case !fi.Mode().IsRegular():
+	case !st.regular:
 		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
-	case fi.Size() > max:
-		err = &fs.PathError{Op: "open", Path: path, Err: &OverCapError{Size: fi.Size(), Max: max}}
+	case st.size > max:
+		err = &fs.PathError{Op: "open", Path: path, Err: &OverCapError{Size: st.size, Max: max}}
 	}
 	if f, err = unlessRefused(f, err); err != nil {
 		return nil, err
@@ -127,17 +127,17 @@ func OpenCapped(path string, max int64) (io.ReadCloser, error) {
 
 // ReadCapped is the whole of the regular file at path, refused over max
 // bytes as OpenCapped refuses it; no bytes come with a refusal. It is Open's
-// open and check, then ReadCappedFrom on what that open's own fstat
-// reported, so it costs what os.ReadFile cost (an open, one fstat, one
+// open and check, then ReadCappedFrom's read on the size that open's own
+// fstat reported, so it costs what os.ReadFile cost (an open, one fstat, one
 // buffer) and a hook that reads through it allocates no more than it did
 // (BenchmarkRunHook).
 func ReadCapped(path string, max int64) ([]byte, error) {
-	f, fi, err := openRegular(path)
+	f, st, err := openRegular(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
-	return ReadCappedFrom(f, path, fi, max)
+	return readSized(f, path, st.size, max)
 }
 
 // ReadCappedFrom is ReadCapped over f, a file its caller opened, for a
@@ -160,7 +160,13 @@ func ReadCappedFrom(f *os.File, path string, fi fs.FileInfo, max int64) ([]byte,
 	if !fi.Mode().IsRegular() {
 		return nil, &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
 	}
-	size := fi.Size()
+	return readSized(f, path, fi.Size(), max)
+}
+
+// readSized is ReadCappedFrom's size check and read, for f a regular file
+// whose fstat reported size: ReadCappedFrom's own after its mode check, and
+// ReadCapped's after openRegular's, which has no fs.FileInfo to hand over.
+func readSized(f *os.File, path string, size, max int64) ([]byte, error) {
 	if size > max {
 		return nil, &fs.PathError{Op: "open", Path: path, Err: &OverCapError{Size: size, Max: max}}
 	}
@@ -220,16 +226,30 @@ func (c *capped) over() error {
 func (c *capped) Close() error { return c.f.Close() }
 
 // openNonblocking is the one open Open, OpenDir, OpenCapped and ReadNoLink
-// share, O_RDONLY and O_NONBLOCK with extra, and the mode of the descriptor
-// it opened; extra is 0 but for ReadNoLink's oNoFollow. The package's read
-// call sites stay one (TRU-23 counts them).
-func openNonblocking(path string, extra int) (*os.File, fs.FileInfo, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|extra, 0)
+// share, O_RDONLY and O_NONBLOCK with extra; extra is 0 but for ReadNoLink's
+// oNoFollow. The package's read call sites stay one (TRU-23 counts them).
+func openNonblocking(path string, extra int) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|extra, 0)
+}
+
+// fdStat is what Open, OpenDir, OpenCapped and ReadCapped check of the
+// descriptor they opened: whether it is a regular file or a directory, and
+// its size. fstat fills it per platform, on the stack where it can.
+type fdStat struct {
+	regular, dir bool
+	size         int64
+}
+
+// openStat is openNonblocking and the fstat of the descriptor it opened. An
+// fstat that fails leaves f open beside its error, for unlessRefused to
+// close.
+func openStat(path string) (*os.File, fdStat, error) {
+	f, err := openNonblocking(path, 0)
 	if err != nil {
-		return nil, nil, err
+		return nil, fdStat{}, err
 	}
-	fi, err := f.Stat()
-	return f, fi, err
+	st, err := fstat(f)
+	return f, st, err
 }
 
 // unlessRefused is f, or, where err refused it, nothing, f closed.
