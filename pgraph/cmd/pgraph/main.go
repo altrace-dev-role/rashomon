@@ -559,6 +559,16 @@ func ignoreAll(sd *os.Root) error {
 // and a rename, so a reader sees the old file or the new one, never a torn
 // one. The rename replaces a link at name, never what it names.
 func writeAtomic(sd *os.Root, name string, b []byte) error {
+	return writeAtomicAt(sd, name, b, time.Time{})
+}
+
+// writeAtomicAt is writeAtomic, and where written is not the zero time the
+// new file is given it as the time it was last written: a compaction's log
+// holds the facts of the log it replaces, so it keeps that log's time, which
+// is -cha-debounce's clock (writtenWithin). The time is set on the open
+// file, as the mode is (setWritten), and a time that cannot be set leaves
+// the file as new as its write and is no error: the log is whole either way.
+func writeAtomicAt(sd *os.Root, name string, b []byte, written time.Time) error {
 	f, tmp, err := createTemp(sd, name)
 	if err != nil {
 		return err
@@ -572,6 +582,10 @@ func writeAtomic(sd *os.Root, name string, b []byte) error {
 	}
 	if err == nil {
 		err = f.Sync()
+	}
+	// After the last write and the Sync, so neither moves the time again.
+	if err == nil && !written.IsZero() {
+		_ = setWritten(f, written)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr

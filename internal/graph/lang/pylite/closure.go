@@ -55,15 +55,25 @@ func (w *lexWalk) line(f *fileScan, lines []string, i, indent int, caller string
 	if m := pats().def.FindStringSubmatchIndex(lines[i]); m != nil {
 		return w.nested(f, lines, i, indent, m, caller)
 	}
-	return w.statement(f, lines, i, caller), nil
+	return w.statement(f, lines, i, caller)
 }
+
+// maxDeclared is how many names the global and nonlocal statements of one
+// file's defs may bind, each counted once in a scope and once in each scope
+// around it a nonlocal reaches (rebound). A file of defs nested as deep as
+// maxNestDepth lets would otherwise keep that many binds for each name it
+// states, so a file past this is refused as one whose defs nest too deep is:
+// a bind left out could let a rule resolve what it must not.
+const maxDeclared = 1 << 16
 
 // statement reads the bindings and the calls of the statement at lines[i]
 // into the innermost scope open, and is the last line read. A call that spans
 // lines ends the reading of its first line, so the reading goes on after its
 // close, on the line it closes on, until no call there spans lines. The lines
-// between are the call's arguments, whose own calls are not read.
-func (w *lexWalk) statement(f *fileScan, lines []string, i int, caller string) int {
+// between are the call's arguments, whose own calls are not read. A name a
+// global or a nonlocal statement states again in its scope binds nothing
+// more (fresh), and a file that states more than maxDeclared is refused.
+func (w *lexWalk) statement(f *fileScan, lines []string, i int, caller string) (int, error) {
 	binds, calls := len(f.binds), len(f.calls)
 	readBinds(f, lines, i, caller, false)
 	end, from := i, 0
@@ -79,10 +89,48 @@ func (w *lexWalk) statement(f *fileScan, lines []string, i int, caller string) i
 		readInner(f, c, k, caller, false)
 	}
 	w.tag(f, binds, calls)
+	switch firstWord(strings.TrimSpace(lines[i])) {
+	case "global", "nonlocal":
+		f.binds = f.binds[:binds+f.fresh(f.binds[binds:])]
+	}
 	if w.top() != 0 && firstWord(strings.TrimSpace(lines[i])) == "nonlocal" {
 		w.rebound(f, f.binds[binds:])
 	}
-	return end
+	if len(f.declared) > maxDeclared {
+		return end, parseError{line: i + 1, why: "global and nonlocal statements bind more names than a file is read for"}
+	}
+	return end, nil
+}
+
+// fresh moves to the front of binds, those of a global or a nonlocal
+// statement, each one the file's statements of the two kinds have not made
+// before (declare), and is how many they are.
+func (f *fileScan) fresh(binds []bind) int {
+	n := 0
+	for _, b := range binds {
+		if f.declare(b) {
+			binds[n] = b
+			n++
+		}
+	}
+	return n
+}
+
+// declare reports whether b is the first bind of its name and value in its
+// scope that a global or a nonlocal statement of the file makes, whatever its
+// line, and keeps that it is made. A rule reads that a scope binds a name
+// another way, not how often, so the first says all the later ones would.
+// Past maxDeclared none is the first, and statement refuses the file.
+func (f *fileScan) declare(b bind) bool {
+	b.line = 0
+	if f.declared[b] || len(f.declared) > maxDeclared {
+		return false
+	}
+	if f.declared == nil {
+		f.declared = map[bind]bool{}
+	}
+	f.declared[b] = true
+	return true
 }
 
 // tag puts the binds and the calls read since the two counts in the
@@ -99,13 +147,15 @@ func (w *lexWalk) tag(f *fileScan, binds, calls int) {
 
 // rebound records the names of a nonlocal statement, binds, in every scope
 // around the one that states it: any of them may hold the name, and a value
-// set to it here is one no rule reads there.
+// set to it here is one no rule reads there. A scope keeps each name once
+// (declare), however many statements of the defs in it state the name.
 func (w *lexWalk) rebound(f *fileScan, binds []bind) {
 	names := append([]bind(nil), binds...)
-	for at := f.frames[w.top()-1].parent; ; at = f.frames[at-1].parent {
+	for at := f.frames[w.top()-1].parent; len(f.declared) <= maxDeclared; at = f.frames[at-1].parent {
 		for _, b := range names {
-			b.lexScope = at
-			f.binds = append(f.binds, b)
+			if b.lexScope = at; f.declare(b) {
+				f.binds = append(f.binds, b)
+			}
 		}
 		if at == 0 {
 			return
@@ -146,11 +196,13 @@ func (w *lexWalk) nested(f *fileScan, lines []string, i, indent int, m []int, ca
 	if code(lines[colon]) == "" {
 		return colon, nil
 	}
-	return w.statement(f, lines, colon, caller), nil
+	return w.statement(f, lines, colon, caller)
 }
 
-// seal fills each frame's bound, once the file is read.
+// seal fills each frame's bound, once the file is read, and lets go of what
+// was kept only to read it.
 func (f *fileScan) seal() {
+	f.declared = nil
 	for i := range f.frames {
 		f.frames[i].bound = map[string]bool{}
 		for _, p := range f.frames[i].params {

@@ -99,15 +99,18 @@ type arg struct {
 // fileScan is what scan reads from one file. classes and binds are read
 // for the reach of a call on a local or an attribute (reach.go) and write
 // no record of their own, and neither do frames, the defs nested in a def's
-// body (closure.go).
+// body (closure.go). declared is the names the global and nonlocal statements
+// of a def's body have bound, each once in a scope (declare), kept while the
+// file is read.
 type fileScan struct {
-	defs    []def
-	consts  []constDef
-	imports map[string]importRef
-	calls   []call
-	classes []classDef
-	binds   []bind
-	frames  []lexFrame
+	defs     []def
+	consts   []constDef
+	imports  map[string]importRef
+	calls    []call
+	classes  []classDef
+	binds    []bind
+	frames   []lexFrame
+	declared map[bind]bool
 }
 
 // importedModules is the distinct modules imported, sorted.
@@ -165,7 +168,10 @@ func pats() *patternSet {
 // def, or inside an open bracket; calls are read from bodies only. The body
 // rule comes before the test for a def: a def nested in a body is part of
 // that body, so it is no symbol, the calls in it and after it are the outer
-// def's, and an import indented in it is not the module's. A nested def is a
+// def's, and an import indented in it is not the module's. A line the
+// statement before it goes on to (stmtEnd) is the body's too, however little
+// it is indented: the close of a string or of a bracket at the margin ends no
+// def and no class. A nested def is a
 // scope of its own for the names read in it (lexWalk). A class's body is
 // every following line more indented than its class line, its bases read past when they span lines; a
 // def in it is a method of the innermost class open at its line, and a class
@@ -193,6 +199,10 @@ func scan(src string) (fileScan, error) {
 			continue
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		if cur != "" && i <= walk.until {
+			// A line of the statement before it is the body's wherever it stands.
+			indent = max(indent, curIndent+1)
+		}
 		if cur != "" && indent > curIndent {
 			end, err := walk.line(&f, lines, i, indent, cur)
 			if err != nil {
@@ -217,7 +227,7 @@ func scan(src string) (fileScan, error) {
 			}
 			d.class = outer
 			f.defs = append(f.defs, d)
-			cur, curIndent, walk = d.key(), len(m[1]), lexWalk{}
+			cur, curIndent, walk = d.key(), len(m[1]), lexWalk{until: stmtEnd(lines, i)}
 			i = end
 			continue
 		}

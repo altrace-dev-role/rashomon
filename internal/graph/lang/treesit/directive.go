@@ -10,14 +10,12 @@ type cond struct {
 }
 
 // directive reads a line of the preprocessor with the lines it continues
-// on: an include is an import. Of a conditional each branch is read that
-// stands alone (whole), but none of an "#if 0". Where one does not, only the
-// first is, so that a bracket two branches share is counted once.
+// on (directiveEnd): an include is an import. Of a conditional each branch
+// is read that stands alone (whole), but none of an "#if 0". Where one does
+// not, only the first is, so that a bracket two branches share is counted
+// once.
 func (l *lexer) directive() {
-	e := lineEnd(l.src, l.i)
-	for e < len(l.src) && strings.HasSuffix(strings.TrimRight(l.src[l.i:e], "\r"), "\\") {
-		e = lineEnd(l.src, e+1)
-	}
+	e := directiveEnd(l.src, l.i)
 	name, rest := cutWord(strings.TrimLeft(l.src[l.i+1:e], " \t"))
 	line := l.line
 	l.to(e)
@@ -42,6 +40,46 @@ func (l *lexer) directive() {
 		l.endBranch()
 		l.conds = l.conds[:max(0, len(l.conds)-1)]
 	}
+}
+
+// directiveEnd is where the directive that starts at byte i ends: at its
+// line's end, past each line end a backslash takes, and past a comment in it
+// that closes on a later line, which the preprocessor reads as one space:
+// the directive then goes on to the end of the line the comment closes on.
+// The lines of such a comment are none of the code's, so a bracket or a
+// quote in them opens nothing. A comment that does not close ends with the
+// file. A quote on the line holds no comment, and what follows two slashes
+// is one to the line's end.
+func directiveEnd(src string, i int) int {
+	quote, rest := byte(0), false
+	for j := i; j < len(src); j++ {
+		switch c := src[j]; {
+		case c == '\n':
+			return j
+		case c == '\\' && strings.HasPrefix(src[j+1:], "\n"):
+			j++
+		case c == '\\' && strings.HasPrefix(src[j+1:], "\r\n"):
+			j += 2
+		case rest:
+		case quote != 0:
+			if c == '\\' {
+				j++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '/' && strings.HasPrefix(src[j+1:], "/"):
+			rest = true
+		case c == '/' && strings.HasPrefix(src[j+1:], "*"):
+			k := strings.Index(src[j+2:], "*/")
+			if k < 0 {
+				return len(src)
+			}
+			j += 2 + k + 1
+		}
+	}
+	return len(src)
 }
 
 // endBranch ends the branch being read, and takes back what a later one

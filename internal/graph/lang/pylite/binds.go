@@ -299,18 +299,46 @@ func classify(lines []string, i, at, to int) (valKind, string) {
 }
 
 // stmtEnd is the index of the last line of the logical line that starts at
-// lines[i]: it goes on past a line while a bracket is open or the line's
-// code ends in a backslash. The lines are read after blank (blank.go), so
-// no bracket of a string or a comment counts.
+// lines[i]: it goes on past a line while a bracket or a string is open
+// (strung) or the line's code ends in a backslash. The lines are read after
+// blank (blank.go), so no bracket of a string or a comment counts. A string
+// in one quote goes on only to a line that closes it first of all, the lines
+// between blank: where another line follows, the string did not close and
+// ended at its own line, as blank reads it.
 func stmtEnd(lines []string, i int) int {
-	depth := 0
+	depth, open := 0, ""
 	for j := i; j < len(lines); j++ {
 		c := code(lines[j])
+		if len(open) == 1 && c != "" && c[0] != open[0] {
+			return j - 1
+		}
 		depth += strings.Count(c, "(") + strings.Count(c, "[") + strings.Count(c, "{")
 		depth -= strings.Count(c, ")") + strings.Count(c, "]") + strings.Count(c, "}")
-		if depth <= 0 && !strings.HasSuffix(c, `\`) {
+		if open = strung(c, open); depth <= 0 && open == "" && !strings.HasSuffix(c, `\`) {
 			return j
 		}
 	}
 	return len(lines) - 1
+}
+
+// strung is the quotes of the string still open at the end of c, a line's
+// code read after blank, open being those open at its start, "" for none.
+// Blank leaves of a string its quotes alone, so a quote here opens a string
+// or closes one: three of a kind open one that three of that kind close, on
+// whatever line, and one opens one that the next of its kind closes.
+func strung(c, open string) string {
+	for k := 0; k < len(c); k++ {
+		switch {
+		case open != "":
+			if strings.HasPrefix(c[k:], open) {
+				k, open = k+len(open)-1, ""
+			}
+		case c[k] == '\'' || c[k] == '"':
+			open = c[k : k+1]
+			if k+2 < len(c) && c[k+1] == c[k] && c[k+2] == c[k] {
+				open, k = c[k:k+3], k+2
+			}
+		}
+	}
+	return open
 }

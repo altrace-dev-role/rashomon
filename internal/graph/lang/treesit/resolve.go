@@ -51,8 +51,26 @@ func (r Resolver) imported(sp *spec, at place, f File) []graph.ID {
 	return out
 }
 
+// maxSegments is how many parts of an import's path are read, from its
+// first. Each part is one more prefix of the path to try (named, targetsRust,
+// targetsJava) or one more directory to climb, each as long as the path, so
+// a path of a file's length would cost its square; and no file of a
+// repository lies as many directories deep. A longer import ends where its
+// first maxSegments parts do, or nowhere.
+const maxSegments = 64
+
+// segments is the parts of spec that sep divides, the first maxSegments of
+// them.
+func segments(spec, sep string) []string {
+	parts := strings.SplitN(spec, sep, maxSegments+1)
+	return parts[:min(len(parts), maxSegments)]
+}
+
 // named is the unit whose manifest gives it the name spec starts with.
 func (r Resolver) named(spec string) (string, bool) {
+	if strings.Count(spec, "/") >= maxSegments {
+		spec = strings.Join(segments(spec, "/"), "/")
+	}
 	for name := spec; name != "." && name != "/" && name != ""; name = path.Dir(name) {
 		if u, ok := r.Names[name]; ok {
 			return u, true
@@ -127,6 +145,9 @@ func targetsPython(im Import, at place) [][]string {
 	rest := strings.TrimLeft(im.Spec, ".")
 	bases := []string{at.unit, path.Join(at.unit, "src")}
 	if dots := len(im.Spec) - len(rest); dots > 0 {
+		if dots > maxSegments {
+			return nil
+		}
 		d := at.dir()
 		for ; dots > 1; dots-- {
 			d = path.Join(d, "..")
@@ -162,7 +183,7 @@ func targetsRust(im Import, at place) [][]string {
 	case "mod", "lib", "main":
 		dir = path.Dir(dir)
 	}
-	parts := strings.Split(im.Spec, "::")
+	parts := segments(im.Spec, "::")
 	switch parts[0] {
 	case "crate":
 		dir = src
@@ -203,7 +224,7 @@ func targetsJava(im Import, at place) [][]string {
 			roots = append(roots, path.Join(u, "src/main/java"))
 		}
 	}
-	parts := strings.Split(strings.TrimSuffix(im.Spec, ".*"), ".")
+	parts := segments(strings.TrimSuffix(im.Spec, ".*"), ".")
 	var alts []string
 	for n := len(parts); n > 0; n-- {
 		for _, root := range roots {

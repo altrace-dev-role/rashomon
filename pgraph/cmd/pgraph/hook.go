@@ -27,6 +27,9 @@ import (
 const (
 	walkFile   = "pgraph.walk"
 	walkHeader = "pgraph-walk v0"
+	// maxWalkBytes is the most of a walk file that is read: its five lines
+	// are under four hundred bytes.
+	maxWalkBytes = 4096
 )
 
 // maxPayload is the most of a hook's payload that is read: a Stop's carries
@@ -130,7 +133,9 @@ func hookStart(in io.Reader) string {
 // loaded again, whether its sync was written or refused: a README edit costs
 // a walk, and code that does not compile costs one load, not one per call
 // until it does. A refusal is remembered only where .pgraph already is, so a
-// project whose first sync fails is left with nothing written. A tree whose
+// project whose first sync fails is left with nothing written, and never for
+// a sync that ran out of time (timedOut): that says how long the machine
+// took and nothing of the tree, so the next call loads it again. A tree whose
 // last sync kept the dispatch facts (chaBehind) is synced again once the log
 // is debounce old, and not before. synced is zero where nothing was loaded.
 func hookSync(ctx context.Context, start string, debounce time.Duration) (synced, error) {
@@ -160,7 +165,7 @@ func hookSync(ctx context.Context, start string, debounce time.Duration) (synced
 		return synced{}, nil
 	}
 	s, err := syncLocked(ctx, root, tree, debounce)
-	if err != nil {
+	if err != nil && !timedOut(ctx, err) {
 		if fi, serr := os.Lstat(dir); serr == nil && fi.IsDir() {
 			if sd, serr := stateDir(root, false); serr == nil {
 				_ = writeAtomic(sd, walkFile, encodeWalk(walk, nil, nil, nil))
@@ -169,6 +174,14 @@ func hookSync(ctx context.Context, start string, debounce time.Duration) (synced
 		}
 	}
 	return s, err
+}
+
+// timedOut is whether err is a sync that ended because its time did, the
+// class hookLine calls "timed out": the deadline's own error, or any error
+// once ctx is done, since a load cut off by the deadline may fail in words
+// of its own (a killed go command's).
+func timedOut(ctx context.Context, err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil
 }
 
 // hookLine is the one stderr line of a hook sync that failed: fixed words
@@ -181,7 +194,7 @@ func hookLine(ctx context.Context, err error) string {
 	switch {
 	case errors.Is(err, errLocked):
 		class = "another sync runs"
-	case errors.Is(err, context.DeadlineExceeded), ctx.Err() != nil:
+	case timedOut(ctx, err):
 		class = "timed out"
 	case errors.Is(err, errNotRegular):
 		class = "not a regular file"
@@ -245,7 +258,7 @@ type lastWalk struct {
 
 // readWalk is dir's walk file.
 func readWalk(dir string) lastWalk {
-	b, err := readCapped(filepath.Join(dir, walkFile), 4096)
+	b, err := readCapped(filepath.Join(dir, walkFile), maxWalkBytes)
 	if err != nil {
 		return lastWalk{}
 	}
@@ -276,6 +289,33 @@ func readWalk(dir string) lastWalk {
 		}
 	}
 	return lastWalk{walk: walk, log: logSum, synced: true}
+}
+
+// compactedWalk is what a compaction makes of the walk file text, written
+// beside a log whose SHA-256 was from, now that the log's is to. A file that
+// vouched for that log has its log line rewritten and every other line kept
+// as it is: the five lines a sync writes today, and the four of a pgraph
+// from before the symbols sidecar, which the platform reader still takes
+// (internal/platform walk.go) and readWalk does not. The digests and the
+// symbols are the files they were, so the lines that name them say no more
+// than before. A refusal is removed (remove): it was of a sync over the log
+// as it was, a log one sync short of its cap among them, and kept it would
+// hold every hook off this tree until an edit. Anything else is left alone
+// (nil, false): a walk file that vouched for another log vouches for neither
+// now, as before.
+func compactedWalk(text []byte, from, to string) (next []byte, remove bool) {
+	lines := strings.Split(strings.TrimSuffix(string(text), "\n"), "\n")
+	if len(lines) < 3 || lines[0] != walkHeader || !strings.HasPrefix(lines[1], "walk\t") {
+		return nil, false
+	}
+	if len(lines) == 3 {
+		return nil, lines[2] == "refused"
+	}
+	if len(lines) > 5 || lines[2] != "log\t"+from {
+		return nil, false
+	}
+	lines[2] = "log\t" + to
+	return []byte(strings.Join(lines, "\n") + "\n"), false
 }
 
 // sum is the hex SHA-256 of b.

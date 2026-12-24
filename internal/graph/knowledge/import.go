@@ -54,7 +54,20 @@ func (r Report) String() string {
 // names that the index g holds, as global ids under rid, or does not. The
 // bytes written depend on the sources and the index alone, so a second
 // import changes nothing.
+//
+// Two sources that would be written under one name (notes/LEDGER.txt and
+// old/ledger.md are both ledger.json) are refused before either is read:
+// the second's rows would replace the first's, and the report would count
+// both as kept.
 func Import(root string, sources []string, g *graph.Store, rid string, rev graph.Rev) (Report, error) {
+	written := map[string]string{}
+	for _, src := range sources {
+		name := fileName(src)
+		if first, ok := written[name]; ok {
+			return Report{}, fmt.Errorf("knowledge: %s and %s would both be written as %s.json; nothing was written, rename one", first, src, name)
+		}
+		written[name] = src
+	}
 	idx := newResolver(g, rev)
 	var rep Report
 	for _, src := range sources {
