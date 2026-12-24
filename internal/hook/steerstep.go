@@ -329,7 +329,7 @@ func ruled(event string, landedSeq int64, toolName string) bool {
 func (p *Post) judge(env SteerEnv) (steer.Context, verify.SteerView, bool) {
 	var key string
 	var indexless bool
-	stepped := steps(p.event, p.landedSeq, p.landedRunner, p.landedRed, p.landedHidden, p.landedStore)
+	stepped := steps(p.event, p.landedSeq, p.landedRunner || p.landedLaunch, p.landedRed, p.landedHidden, p.landedStore)
 	if !stepped {
 		var took bool
 		if key, took, indexless = p.staleWrite(); took {
@@ -369,6 +369,7 @@ func (p *Post) judge(env SteerEnv) (steer.Context, verify.SteerView, bool) {
 	pt := verify.Point{Seq: p.landedSeq, SessionID: p.sessionID, PromptID: nilIfEmpty(p.promptID), AgentID: nilIfEmpty(p.agentID),
 		StoreRoot: root}
 	rules := verify.RulesAtCall(p.sp, p.ruleCall(run), pt, p.event)
+	rules.Findings = p.firstFacts(rules.Findings)
 	if run == nil {
 		if len(rules.Findings) == 0 && len(rules.Hits) == 0 && len(rules.AfterHits) == 0 {
 			return steer.Context{}, verify.SteerView{ThenChecks: rules.ThenChecks}, false
@@ -382,6 +383,9 @@ func (p *Post) judge(env SteerEnv) (steer.Context, verify.SteerView, bool) {
 	// The root is key, the cwd's, where p.sp was discovered: never this
 	// call's own Project, which may be another repository's (PROJECT-RESOLVE1).
 	view := verify.SteerAt(run, idx, p.sp, p.st.Key(), key, pt, env.Now, p.event, p.toolUseID)
+	if p.event == FailureEvent {
+		view.Findings = append(view.Findings, verify.FailedLoop(run, pt, p.toolUseID, scriptNamed(p.toolName, p.toolInput, p.cwd, key))...)
+	}
 	view.Findings = append(view.Findings, rules.Findings...)
 	view.Dropped += rules.Dropped
 	view.Hits, view.AfterHits, view.ThenChecks = rules.Hits, rules.AfterHits, rules.ThenChecks
@@ -497,8 +501,9 @@ func declaresOrder(sp *spec.Compiled) bool {
 	return false
 }
 
-// ruleReads reports whether sp declares a forbid_command rule and whether
-// it declares a protect_path rule, the two kinds that read a call; the
+// ruleReads reports whether sp declares a rule that reads a call's line
+// (forbid_command, a declared_fact with a gate) and one that reads its path
+// (protect_path, a declared_fact with paths); the
 // implied task-file rule reads none (RulesAtCall passes it over).
 func ruleReads(sp *spec.Compiled) (command, path bool) {
 	if sp == nil {
@@ -513,6 +518,9 @@ func ruleReads(sp *spec.Compiled) (command, path bool) {
 			command = true
 		case spec.ProtectPath:
 			path = true
+		case spec.FactRule:
+			command = command || sp.Rules[i].Rule.Gate != ""
+			path = path || len(sp.Rules[i].Rule.Paths) > 0
 		}
 	}
 	return command, path

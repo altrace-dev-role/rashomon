@@ -3183,7 +3183,8 @@
                   "order",
                   "boundary",
                   "decision",
-                  "reuse"
+                  "reuse",
+                  "declared_fact"
                 ]
               },
               "verdict": {

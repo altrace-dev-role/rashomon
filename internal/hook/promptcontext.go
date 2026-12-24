@@ -64,6 +64,15 @@ func StopContextAt(st *store.Store, sp *spec.Compiled, c StopCall, env SteerEnv)
 	return ctx
 }
 
+// PreToolContextAt is Route's context for the note before a push or a pull
+// request: a post's for the prompt and the agent whose call it is, attended as
+// a post is.
+func PreToolContextAt(st *store.Store, sp *spec.Compiled, c StopCall, agentID string, env SteerEnv) steer.Context {
+	p := &Post{st: st, sp: sp, sessionID: c.SessionID, promptID: c.PromptID, agentID: agentID, permissionMode: c.PermissionMode,
+		cwd: c.CWD, event: string(steer.EventPreToolUse)}
+	return p.contextOf(env, verify.SteerView{ProjectRoot: c.Project})
+}
+
 // PromptRecordScope is the record scope the prompt path files its line
 // under: the marker the post path reads (recordScope), v4 when it is absent
 // or unreadable, so an unknown scope withholds.

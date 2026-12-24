@@ -110,7 +110,8 @@ func (b channelBasis) refusal() string {
 // with no entry, or with no floor, is gated on every version, so a row added
 // to outputKeys later fails closed. Exempt rows (eventKeys.exempt) are not
 // read here. Only a release changes this table; test/live/p-tru-1.sh, the
-// per-release canary, is what sets a floor or adds an exclusion.
+// per-release canary, is what sets a floor or adds an exclusion, PreToolUse's
+// row aside, whose floor its comment explains.
 func mirrorVerifiedOn() map[channelKey]channelBasis {
 	mirrorVerifiedOnOnce.Do(func() {
 		mirrorVerifiedOnOnce.v = map[channelKey]channelBasis{
@@ -141,9 +142,13 @@ func mirrorVerifiedOn() map[channelKey]channelBasis {
 			// Not probed; closed until test/live/p-tru-1.sh runs on them (:2019).
 			{event: string(EventPostToolBatch)}: {},
 			{event: string(EventSubagentStart)}: {},
-			// permissionDecisionReason (G3); nonce A only, since the row has no
-			// additionalContext slot for nonce B; not probed.
-			{event: string(EventPreToolUse)}: {},
+			// Not probed by P-TRU-1: opened at PostToolUse's floor by the
+			// owner's decision, for the note before a push or a pull request.
+			// What is measured is one probe on 2.1.322 (W-M2.6, probe 2): the
+			// note reaches the model with the tool's result, after the call has
+			// run. The floor also lets a Decision print; nothing issues one. A
+			// canary run that fails here closes the row or excludes the version.
+			{event: string(EventPreToolUse)}: {floor: "2.1.280"},
 		}
 		closeRefused(mirrorVerifiedOnOnce.v)
 	})

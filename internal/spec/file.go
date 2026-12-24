@@ -64,8 +64,10 @@ type Gate struct {
 	Supplies     []string          `json:"supplies,omitempty"`
 }
 
-// Rule is one rule of the eight kinds in RuleKinds: the five of archive
-// 20.2.8's table and the knowledge graph's boundary, decision and reuse. Why
+// Rule is one rule of the nine kinds in RuleKinds: the five of archive
+// 20.2.8's table, the knowledge graph's boundary, decision and reuse, and
+// declared_fact, whose Clause the agent is told at a session's first write to
+// a file in Paths that is no code, or at a failure of the gate Gate names. Why
 // and HardControl are required, at most MaxWhyRunes runes each; Alternative is
 // at most MaxAlternativeRunes. Pattern is an RE2 expression. From and To are
 // unit-id prefixes, AppliesTo global ids, Predicate a decision's check
@@ -104,6 +106,9 @@ type Rule struct {
 	Predicate string   `json:"predicate,omitempty"`
 	AppliesTo []string `json:"applies_to,omitempty"`
 	Source    string   `json:"source,omitempty"`
+
+	Gate   string `json:"gate,omitempty"`
+	Clause string `json:"clause,omitempty"`
 }
 
 // CommandMatch is a command at command position: its argv plus the flag and

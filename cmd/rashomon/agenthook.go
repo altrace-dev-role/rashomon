@@ -25,7 +25,7 @@ import (
 func hookEntry(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	name, event := flagValue(args, "--agent"), flagValue(args, "--event")
 	if name == "" {
-		return cmdHook(args, stdin, stderr)
+		return cmdHook(args, stdin, stdout, stderr)
 	}
 	return guardedHook(stderr, func() error {
 		// Before anything can write (H-111).

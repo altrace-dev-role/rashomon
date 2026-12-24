@@ -79,7 +79,7 @@ m("VER-37 gate kind deploy is accepted", P, '"typecheck", "scan", "custom"}', '"
 m("VER-37 match glob is accepted", P, 'matchModes  = []string{"prefix", "exact"}', 'matchModes  = []string{"prefix", "exact", "glob"}', T)
 m("VER-37 match exact is refused", P, 'matchModes  = []string{"prefix", "exact"}', 'matchModes  = []string{"prefix"}', T)
 m("VER-37 rule kind order is refused", S, 'RequireEvidence, Order, Boundary', 'RequireEvidence, Boundary', T)
-m("VER-37 rule kind forbid_file is accepted", S, 'Decision, Reuse}', 'Decision, Reuse, "forbid_file"}', T)
+m("VER-37 rule kind forbid_file is accepted", S, "Reuse, FactRule}", "Reuse, FactRule, \"forbid_file\"}", T)
 m("VER-37 mode chmod is accepted", P, '[]string{"modify", "delete", "create"}', '[]string{"modify", "delete", "create", "chmod"}', T)
 m("VER-37 mode create is refused", P, '[]string{"modify", "delete", "create"}', '[]string{"modify", "delete"}', T)
 m("VER-37 at merge is accepted", P, '"done", "subtask"}', '"done", "subtask", "merge"}', T)

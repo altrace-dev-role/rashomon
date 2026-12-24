@@ -38,6 +38,7 @@ const (
 	ReasonClassNotAuthn  Reason = "class_not_authentication"  // an identity fact's class is not an authentication class
 	ReasonNotIdentifier  Reason = "value_not_identifier"      // a fact value that has a space
 	ReasonSpecComplex    Reason = "spec_patterns_too_complex" // over MaxSpecInstructions in all
+	ReasonClause         Reason = "clause_charset"            // a declared_fact clause with a character outside its charset
 	ReasonHoldoutRate    Reason = "holdout_rate_out_of_range" // a holdout rate_bp outside 500 to 2000
 	ReasonHoldoutWindow  Reason = "holdout_window_invalid"    // started without window_days or the converse, a window outside 1 to 365 days, or a started that is not a YYYY-MM-DD date
 )

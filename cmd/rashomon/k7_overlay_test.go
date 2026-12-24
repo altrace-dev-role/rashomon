@@ -131,7 +131,7 @@ func k7Series(t *testing.T, root, installID, repo string, in json.RawMessage, ru
 		if post {
 			code = cmdPost(args, bytes.NewReader(body), io.Discard, &stderr)
 		} else {
-			code = cmdHook(args, bytes.NewReader(body), &stderr)
+			code = hookOnly(args, bytes.NewReader(body), &stderr)
 		}
 		out = append(out, time.Since(t0))
 		if code != exitOK || stderr.Len() != 0 {

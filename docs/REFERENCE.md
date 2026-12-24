@@ -387,6 +387,16 @@ two turn ends, it stores one small file, `channel-evidence-<event>`, holding
 only the Claude Code version, and stops sending notes for that hook event until
 a delivery check passes or Claude Code is newer; the line above then tells you.
 
+Two notes need no spec. When the same check fails again after an edit, the note
+says how many edits were made between the two failures, or which files they
+wrote where the record keeps paths. At a `git push`,
+`gh pr create` or `gh pr edit`, or an MCP server's pull request tool, the note
+says which check failed or has no passing run since the last edit. On Claude Code
+2.1.280 and later that note goes out with the hook before the call, and Claude
+Code hands it to the agent with the call's result, so the agent can correct a
+pull request it has just opened; it does not hold the call back. The command
+and the pull request's text are read in memory and not stored.
+
 With `CI` set in the environment, a note after a tool call is not sent to the
 agent by default, because no one is there to read the copy shown to you; the
 note before the agent starts on a request still is. In Claude Code's `dontAsk`
@@ -453,6 +463,20 @@ under `internal/parse` gets `spec rules that apply: 'parse-owner' (trusted) 'the
 parser belongs to the platform team'` in its note. An edit to the file untrusts
 it, and `rashomon spec untrust .claude/rashomon/spec.json` takes the trust back.
 rashomon does not enforce a rule; `hard_control` names what does.
+
+A `declared_fact` rule tells the agent something the code does not show. Its
+`clause`, at most 160 characters, is given once in a session: at the first write
+to a file in `paths` that is neither source nor a test, or when the gate `gate`
+names fails.
+
+```json
+{"id": "approval-form", "kind": "declared_fact", "gate": "api-compat",
+ "paths": ["api/approved_breaking_changes.txt"],
+ "clause": "an approval entry repeats the whole line the check prints",
+ "why": "a shortened entry matches nothing", "hard_control": "the api-compat job in CI"}
+```
+
+The agent is given the clause only once you trust the file.
 
 A gate is a check that should pass after the last edit. Add one beside the rules,
 `"gates": [{"id": "unit", "kind": "test", "argv": ["go", "test", "./..."]}]`, and

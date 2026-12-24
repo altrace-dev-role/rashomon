@@ -50,7 +50,7 @@ func specNoteTurn(t *testing.T, prompt string, sessionID string, later bool) (po
 			ToolInput: json.RawMessage(`{"command":"ls"}`), ToolUseID: specNoteEarlierCall,
 		})
 		var hookErr bytes.Buffer
-		if code := cmdHook([]string{install.Marker, installID}, bytes.NewReader(call), &hookErr); code != exitOK {
+		if code := hookOnly([]string{install.Marker, installID}, bytes.NewReader(call), &hookErr); code != exitOK {
 			t.Fatalf("hook for the earlier call: exit %d, stderr %q", code, hookErr.String())
 		}
 	}

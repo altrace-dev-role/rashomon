@@ -76,6 +76,14 @@ const (
 	KindFlow       Kind = "flow"
 )
 
+// The declared-fact classes that no graph line carries, so GraphKinds does not
+// list them: a check that failed again after an edit, and a spec's
+// declared_fact rule.
+const (
+	KindFailedLoop Kind = "failed-loop"
+	KindFactRule   Kind = "fact-rule"
+)
+
 // GraphKinds is the closed list, a fresh slice each call.
 func GraphKinds() []Kind {
 	return []Kind{KindUnit, KindReuse, KindConsumer, KindDecision, KindLesson, KindConflict, KindObligation, KindBoundary, KindDrift, KindFlow}

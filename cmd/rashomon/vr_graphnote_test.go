@@ -51,7 +51,7 @@ func (e *lessonEnv) vrFinishTurn(session, promptID, toolUseID, file string) {
 	}
 	args := []string{install.Marker, e.installID}
 	var stderr bytes.Buffer
-	if code := cmdHook(args, bytes.NewReader(tool("PreToolUse", nil)), &stderr); code != exitOK {
+	if code := hookOnly(args, bytes.NewReader(tool("PreToolUse", nil)), &stderr); code != exitOK {
 		e.t.Fatalf("pre %s: exit %d, stderr %q", toolUseID, code, stderr.String())
 	}
 	post := json.RawMessage(`{"stdout":"","stderr":"","interrupted":false,"isImage":false}`)

@@ -46,8 +46,9 @@ const patternVersion = 1
 type channelRule uint8
 
 const (
-	// ruleNoChannel: nothing prints. PreToolUse's systemMessage needs a
-	// Decision, and v0 issues none; an event outside the table fails closed.
+	// ruleNoChannel: nothing prints. A row that takes a Decision and no
+	// context has nothing to print, since v0 issues none; an event outside the
+	// table fails closed.
 	ruleNoChannel channelRule = iota
 	// ruleContext: a note goes in additionalContext where the Client's
 	// channel is verified (ContextAllowed), else it ships in shadow.
@@ -60,12 +61,25 @@ const (
 func ruleOf(e Event) channelRule {
 	keys, ok := outputKeys()[string(e)]
 	switch {
-	case !ok || keys.decision:
+	case !ok || keys.decision && !keys.context:
 		return ruleNoChannel
 	case keys.context:
 		return ruleContext
 	}
 	return ruleFlagOnly
+}
+
+// noteOnly reports an event whose systemMessage prints only beside a note or a
+// decision (PreToolUse), so a flag has no way to the person there.
+func noteOnly(e Event) bool { return outputKeys()[string(e)].decision }
+
+// flagWithheld is why a flag on such an event, or any line on one with no
+// channel, printed nothing: the clamp that made a note a flag, else no channel.
+func flagWithheld(rule channelRule, clamp *SuppressedBy) SuppressedBy {
+	if rule != ruleNoChannel && clamp != nil {
+		return *clamp
+	}
+	return SuppressedByNoChannel
 }
 
 // channelOf is the line's channel for an event: PostToolUseFailure has none
@@ -393,8 +407,8 @@ func decide(ctx *Context, c Client, admitted []Finding, have counts, mint func()
 		slots, slotErr := slotsOf(f.recorded())
 		p.slots = slots
 		switch {
-		case rule == ruleNoChannel:
-			p.suppress(SuppressedByNoChannel)
+		case rule == ruleNoChannel || p.level == LevelFlag && noteOnly(ctx.Event):
+			p.suppress(flagWithheld(rule, p.by))
 		case claimed[p.key]:
 			p.suppress(SuppressedByBudgetPattern)
 		case f.Message.Text() == "" && f.Message.Aside() == "" || slotErr != nil:

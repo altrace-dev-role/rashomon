@@ -24,8 +24,8 @@ m("ST-2.2 the consent clamp dropped", D,
   '\tcase !ctx.Consent:\n\t\treturn reason(SuppressedByConsentMissing)\n', '', "TestST_ClampsRecordTheirReason")
 m("ST-2.2 a note on Stop is not a flag", D,
   '\t\tif p.level == LevelNudge && rule == ruleFlagOnly {\n', '\t\tif false {\n', "TestR2_")
-m("ST-2.2 PreToolUse prints", D,
-  '\tcase !ok || keys.decision:\n', '\tcase !ok:\n', "TestST_PreToolUsePrintsNothing")
+m("ST-2.2 PreToolUse prints no note", D,
+  '\tcase !ok || keys.decision && !keys.context:\n', '\tcase !ok || keys.decision:\n', "TestST_PreToolUsePrintsANoteAndNoFlag")
 m("ST-2.2 arm off prints the Output", D,
   '\tif arm == ArmOff {\n\t\tnote, flag = armOff(plans)\n\t}\n', '', "TestST_ArmOffLogsAndPrintsNothing")
 m("ST-2.2 an unverified channel delivers", D,

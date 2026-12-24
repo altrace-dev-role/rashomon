@@ -10,8 +10,8 @@ m("MS-1 a forced arm still draws the holdout", "internal/hook/steerstep.go",
   "\tif env.HoldoutOff || env.Arm != \"\" {\n",
   "\tif env.HoldoutOff {\n", "TestMS1d_")
 m("MS-1 arm_off back at the top of decide's switch", "internal/steer/decide.go",
-  "\t\tswitch {\n\t\tcase rule == ruleNoChannel:\n",
-  "\t\tswitch {\n\t\tcase arm == ArmOff:\n\t\t\tp.suppress(SuppressedByArmOff)\n\t\tcase rule == ruleNoChannel:\n", "TestMS1o_")
+  "\t\tswitch {\n\t\tcase rule == ruleNoChannel || p.level == LevelFlag && noteOnly(ctx.Event):\n",
+  "\t\tswitch {\n\t\tcase arm == ArmOff:\n\t\t\tp.suppress(SuppressedByArmOff)\n\t\tcase rule == ruleNoChannel || p.level == LevelFlag && noteOnly(ctx.Event):\n", "TestMS1o_")
 m("MS-1 arm off withholds every line, not only what charge delivered", "internal/steer/decide.go",
   "\t\tif plans[i].state == LineStateDelivered {\n\t\t\tplans[i].suppress(SuppressedByArmOff)\n",
   "\t\tif plans[i].state != LineStateCandidate {\n\t\t\tplans[i].suppress(SuppressedByArmOff)\n", "TestMS1o_")

@@ -29,8 +29,9 @@ const (
 // Trusts is the closed list in the spec's declaration order.
 var Trusts = []Trust{Untrusted, Trusted, Managed}
 
-// RuleKind names the five rule kinds of 2.2.7's table and the three M2's
-// knowledge graph compiles to (Boundary, Decision, Reuse).
+// RuleKind names the five rule kinds of 2.2.7's table, the three M2's
+// knowledge graph compiles to (Boundary, Decision, Reuse), and FactRule, a
+// fact the project states about some of its files or one of its gates.
 type RuleKind string
 
 const (
@@ -42,11 +43,13 @@ const (
 	Boundary        RuleKind = "boundary"
 	Decision        RuleKind = "decision"
 	Reuse           RuleKind = "reuse"
+	FactRule        RuleKind = "declared_fact"
 )
 
-// RuleKinds is the closed list: the table's five in its order, then the
-// knowledge graph's three. Parse accepts exactly these (ruleKindNames).
-var RuleKinds = []RuleKind{ForbidCode, ForbidCommand, ProtectPath, RequireEvidence, Order, Boundary, Decision, Reuse}
+// RuleKinds is the closed list: the table's five in its order, the knowledge
+// graph's three, then the declared fact. Parse accepts exactly these
+// (ruleKindNames).
+var RuleKinds = []RuleKind{ForbidCode, ForbidCommand, ProtectPath, RequireEvidence, Order, Boundary, Decision, Reuse, FactRule}
 
 // Limits of one spec file (2.2.7; archive 20.2.8, Schema): strict JSON, integers
 // only. MaxBytes is the file; MaxGates counts ci_commands entries too; the
@@ -67,6 +70,9 @@ const (
 	// MaxAlternativeRunes caps a rule's alternative, in runes (archive 20.2.8,
 	// Schema).
 	MaxAlternativeRunes = 160
+	// MaxClauseBytes caps a declared_fact rule's clause: the most the note's
+	// slot takes.
+	MaxClauseBytes = 160
 	// MaxIDBytes is the longest id the id pattern allows: one leading character
 	// and 47 more (archive 20.2.8, Schema).
 	MaxIDBytes = 48

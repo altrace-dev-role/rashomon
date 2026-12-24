@@ -126,18 +126,18 @@ func TestOutput_Marshal_StopContinueIsAdditionalContextOnStop(t *testing.T) {
 
 // stdoutRow is what one event may print (archive 40.3.2's "Output STEER may
 // emit" column; tech 4.2.3's per-event keys; G6: no PreToolUse output
-// without a project stop), and whether its model-visible field waits for a
+// without a decision or a note), and whether its model-visible field waits for a
 // probed client (tech spec :2019; card 2.1). Written out here, not read from
 // the code's own table, so the two are checked against each other.
 type stdoutRow struct {
 	context      bool // the AdditionalContext field
-	decision     bool // permissionDecision with its reason, required for any output
+	decision     bool // permissionDecision with its reason; it or context is required for any output
 	stopContinue bool // additionalContext built from StopContinue
 	gated        bool // context, decision or continue prints only for a verified client
 }
 
 var wantStdout = map[Event]stdoutRow{
-	"PreToolUse":         {decision: true, gated: true},
+	"PreToolUse":         {context: true, decision: true, gated: true},
 	"PostToolUse":        {context: true, gated: true},
 	"PostToolUseFailure": {context: true, gated: true},
 	"PostToolBatch":      {context: true, gated: true},
@@ -187,7 +187,7 @@ func TestSTR3_OutputKeysAreAnAllowlist(t *testing.T) {
 		check(Output{SystemMessage: "mirror", Decision: &PreDecision{Ask: true, Reason: "r"}}, row.decision, ErrDecisionWrongEvent)
 		check(Output{StopContinue: "c"}, row.stopContinue, ErrStopContinueWrongEvent)
 		if row.decision {
-			check(Output{AdditionalContext: "ctx", Decision: &PreDecision{Reason: "r"}}, false, ErrAdditionalContextWrongEvent)
+			check(Output{AdditionalContext: "ctx", Decision: &PreDecision{Reason: "r"}}, row.context, ErrAdditionalContextWrongEvent)
 		}
 
 		zero := func(o Output) {

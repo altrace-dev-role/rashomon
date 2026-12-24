@@ -68,15 +68,26 @@ func (e *env) trust(path string) {
 	}
 }
 
+// dghPre runs the hook before one call. It is silent, but before a push, where
+// it may print the note on the checks still open, and that note alone: no
+// decision on the call.
+func (e *env) dghPre(dir, id, tool string, input map[string]any, envs []string) {
+	e.t.Helper()
+	res := e.hook(stPayload(e.t, "PreToolUse", id, tool, input, map[string]any{"cwd": dir}), envs...)
+	line, _ := input["command"].(string)
+	note := strings.HasPrefix(line, "git push") && strings.Contains(res.stdout, "rashomon record: before this push: ") &&
+		!strings.Contains(res.stdout, "permissionDecision")
+	if res.exitCode != 0 || res.stdout != "" && !note {
+		e.t.Fatalf("hook %s: exit %d, stdout %q, stderr %q", id, res.exitCode, res.stdout, res.stderr)
+	}
+}
+
 // dghCall runs one call of the session in dir, hook then post, and returns
 // the post's stdout. extraEnv follows the steer defaults and wins.
 func (e *env) dghCall(dir, id, tool string, input map[string]any, extraEnv ...string) string {
 	e.t.Helper()
 	envs := append([]string{stAgent, "CI="}, extraEnv...)
-	extra := map[string]any{"cwd": dir}
-	if res := e.hook(stPayload(e.t, "PreToolUse", id, tool, input, extra), envs...); res.exitCode != 0 || res.stdout != "" {
-		e.t.Fatalf("hook %s: exit %d, stdout %q, stderr %q", id, res.exitCode, res.stdout, res.stderr)
-	}
+	e.dghPre(dir, id, tool, input, envs)
 	more := map[string]any{"cwd": dir, "tool_response": map[string]any{"stdout": "ok\n", "stderr": "", "interrupted": false}}
 	res := e.post(stPayload(e.t, "PostToolUse", id, tool, input, more), envs...)
 	if res.exitCode != 0 {
@@ -229,9 +240,7 @@ const dgh5Spec = `{"rashomon_spec": 1,
 func (e *env) dghFailedCall(dir, id, tool string, input map[string]any, exit int, extraEnv ...string) string {
 	e.t.Helper()
 	envs := append([]string{stAgent, "CI="}, extraEnv...)
-	if res := e.hook(stPayload(e.t, "PreToolUse", id, tool, input, map[string]any{"cwd": dir}), envs...); res.exitCode != 0 || res.stdout != "" {
-		e.t.Fatalf("hook %s: exit %d, stdout %q, stderr %q", id, res.exitCode, res.stdout, res.stderr)
-	}
+	e.dghPre(dir, id, tool, input, envs)
 	more := map[string]any{"cwd": dir, "error": "Exit code " + strconv.Itoa(exit), "is_interrupt": false, "duration_ms": 30}
 	res := e.post(stPayload(e.t, "PostToolUseFailure", id, tool, input, more), envs...)
 	if res.exitCode != 0 {

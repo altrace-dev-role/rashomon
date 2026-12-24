@@ -36,8 +36,8 @@ func TestRuleKind_ClosedListGrowsByThree(t *testing.T) {
 			t.Errorf("%q not listed", k)
 		}
 	}
-	if len(RuleKinds) != 8 {
-		t.Errorf("%d rule kinds, want 8: the table's five and the three of the knowledge graph", len(RuleKinds))
+	if len(RuleKinds) != 9 {
+		t.Errorf("%d rule kinds, want 9: the table's five, the three of the knowledge graph and the declared fact", len(RuleKinds))
 	}
 	if want := []string{"paths_untouched", "symbol_present"}; !slices.Equal(RulePredicates, want) {
 		t.Errorf("RulePredicates %q, want %q", RulePredicates, want)

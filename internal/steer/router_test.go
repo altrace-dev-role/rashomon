@@ -355,17 +355,28 @@ func TestST_ArmOffLogsAndPrintsNothing(t *testing.T) {
 	}
 }
 
-// TestST_PreToolUsePrintsNothing: PreToolUse's systemMessage needs a
-// Decision, and v0 issues none, so every finding is no_channel.
-func TestST_PreToolUsePrintsNothing(t *testing.T) {
+// TestST_PreToolUsePrintsANoteAndNoFlag: before a call a note reaches the
+// agent with its mirror to the person and no decision, so the call goes
+// ahead. A flag prints nothing there, beside a note or alone, since the
+// event's systemMessage goes only beside a note or a decision: its line says
+// the event has no channel for it, or names the clamp that made it a flag.
+func TestST_PreToolUsePrintsANoteAndNoFlag(t *testing.T) {
 	ctx := routerContext(t)
 	ctx.Event = EventPreToolUse
-	if out := Route(ctx, []Finding{regressionNote(t, "go test", 5, "a", LevelNudge), regressionNote(t, "go vet", 6, "f", LevelFlag)}); out != (Output{}) {
-		t.Errorf("PreToolUse printed %+v", out)
+	note := regressionNote(t, "go test", 5, "a", LevelNudge)
+	out := Route(ctx, []Finding{note, regressionNote(t, "go vet", 6, "f", LevelFlag)})
+	if out.AdditionalContext != note.Message.Text() || out.SystemMessage == "" || out.Decision != nil {
+		t.Errorf("PreToolUse printed %+v, want the note, its mirror and no decision", out)
 	}
-	for _, l := range lastLines(t, ctx, 2) {
-		wantLine(t, l, LineStateSuppressed, SuppressedByNoChannel, DeliveryShadow)
+	lines := lastLines(t, ctx, 2)
+	wantLine(t, lines[0], LineStateDelivered, "", DeliveryDelivered)
+	wantLine(t, lines[1], LineStateSuppressed, SuppressedByNoChannel, DeliveryShadow)
+
+	ctx.SteerOff = true
+	if out := Route(ctx, []Finding{regressionNote(t, "go vet", 7, "g", LevelNudge)}); out != (Output{}) {
+		t.Errorf("steer off, a note on PreToolUse printed %+v", out)
 	}
+	wantLine(t, lastLines(t, ctx, 1)[0], LineStateSuppressed, SuppressedBySteerOff, DeliveryShadow)
 }
 
 // TestST_LevelOffWritesNoLine: an off finding is dropped with no line and no

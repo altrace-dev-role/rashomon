@@ -56,7 +56,8 @@ type RuleCall struct {
 // user flag. One matcher reads the line and the path as ruleVerdicts reads
 // the record, so what is undecided there raises nothing here; a Bash
 // call's write targets are judged in the record only. The implied task-file
-// rule raises nothing: integrity/store-touched raises its writes. Rewritten
+// rule raises nothing: integrity/store-touched raises its writes. A
+// declared_fact rule states its fact (factRules). Rewritten
 // is false: the line as it ran is known only once the record is read. The
 // view names no project root: a steer line's project follows the record,
 // which this view never reads.
@@ -161,6 +162,7 @@ func RulesAtCall(sp *spec.Compiled, call RuleCall, pt Point, event string) Steer
 		sf.Message = renderRule(&fact, &dr.Rule)
 		view.Findings = append(view.Findings, sf)
 	}
+	view.Findings = append(view.Findings, factRules(sp, call, rel, inside, pt, event)...)
 	return view
 }
 

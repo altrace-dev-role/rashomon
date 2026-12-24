@@ -65,7 +65,7 @@ func (e *continueEnv) tool(prompt, id, name string, input map[string]any, exit i
 	p := benchToolPayload{benchHead: benchHead{e.session, benchTranscript, e.cwd, "default", "PreToolUse"},
 		PromptID: prompt, ToolName: name, ToolInput: in, ToolUseID: id}
 	var stderr bytes.Buffer
-	if code := cmdHook([]string{install.Marker, e.installID}, bytes.NewReader(benchJSON(e.t, p)), &stderr); code != exitOK {
+	if code := hookOnly([]string{install.Marker, e.installID}, bytes.NewReader(benchJSON(e.t, p)), &stderr); code != exitOK {
 		e.t.Fatalf("hook %s: exit %d, stderr %q", id, code, stderr.String())
 	}
 	p.HookEventName, p.ToolResponse = "PostToolUse", json.RawMessage(`{"stdout":"ok  \tm\t0.1s\n","stderr":"","interrupted":false}`)

@@ -310,7 +310,7 @@ func TestSV1i_EachEntryMarksItsEvent(t *testing.T) {
 	drive := func(session string) {
 		var out, errOut bytes.Buffer
 		response := json.RawMessage(`{"stdout":"ok","stderr":"","interrupted":false,"isImage":false}`)
-		cmdHook(marker, bytes.NewReader(benchJSON(t, call("PreToolUse", session, nil))), &errOut)
+		hookOnly(marker, bytes.NewReader(benchJSON(t, call("PreToolUse", session, nil))), &errOut)
 		cmdPost(marker, bytes.NewReader(benchJSON(t, call("PostToolUse", session, response))), &out, &errOut)
 		cmdPost(marker, bytes.NewReader(failure(session)), &out, &errOut)
 		cmdRecap(marker, bytes.NewReader(turn("Stop", session)), &out, &errOut)

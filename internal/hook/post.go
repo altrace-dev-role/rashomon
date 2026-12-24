@@ -158,7 +158,8 @@ type Post struct {
 	// What the steer step reads (card 2.3 R5): the payload's prompt, agent,
 	// permission mode and event, the seq the execution landed at in the
 	// ordered stream (0 when it spilled or did not land), whether it
-	// carried a runner digest, whether its tool input names
+	// carried a runner digest, whether its line launches a script or a build
+	// (Shape.HookLaunch), whether its tool input names
 	// .claude/rashomon (storeNamed; card P5B, 5.7), and a success event's
 	// call as the stale trigger reads its writes (writtenCall; card
 	// STALE-NUDGE1).
@@ -168,6 +169,7 @@ type Post struct {
 	event          string
 	landedSeq      int64
 	landedRunner   bool
+	landedLaunch   bool
 	landedRed      bool
 	landedHidden   bool
 	landedStore    bool
@@ -382,6 +384,7 @@ func (p *Post) capture(payload *hookio.Payload) error {
 	p.landedHidden = hiddenRun(&rec)
 	seq, err := p.st.LandExecution(rec)
 	p.landedSeq, p.landedRunner, p.landedStore = seq, rec.RunnerDigest != nil, storeNamed(pl.ToolInput, p.st.Root())
+	p.landedLaunch = s.HookLaunch()
 	p.writeOverlay()
 	p.landedRed = redRead(&rec)
 	return landed(err, &p.withheld)

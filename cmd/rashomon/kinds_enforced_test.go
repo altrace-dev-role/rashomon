@@ -321,6 +321,10 @@ var kindRows = []kindRow{
 		}},
 	{name: "spec boundary", kind: spec.Boundary, scope: store.RecordScopeV5,
 		rule: kindBoundaryRule, finding: `"kind":"boundary_cross"`, prompt: kindFixGraph, act: kindCrossGraph},
+	{name: "spec declared_fact", kind: spec.FactRule, scope: store.RecordScopeV5,
+		rule:    `{"id": "k1", "kind": "declared_fact", "paths": ["keep/*.txt"], "clause": "an entry repeats the whole line", "why": "w", "hard_control": "h"}`,
+		finding: `states 'an entry repeats the whole line'`,
+		act:     func(s *planSession) string { return s.land("toolu_k1", "keep/approved.txt", "x\n") }},
 }
 
 // kindKnowledgeRows are the decisions knowledge.Rules compiles from a

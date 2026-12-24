@@ -1,5 +1,7 @@
 package spec
 
+import "strings"
+
 // The predicates a decision rule may name in Predicate. Data only: Parse
 // checks Predicate's shape, not membership; the check against this list
 // lands with the compiler that writes the field.
@@ -36,7 +38,8 @@ func ruleKindNames() []string {
 }
 
 // ruleRefs reads the fields the knowledge graph's kinds carry: from, to and
-// applies_to as lists of graph ids, predicate and source as plain text. Parse
+// applies_to as lists of graph ids, predicate and source as plain text; and a
+// declared_fact's gate, a gate's id, and clause. Parse
 // checks their shape only; which kind needs which field is the evaluator's
 // call, as for the table's five (Rule).
 func (r *reader) ruleRefs(f fields, x *Rule) {
@@ -45,4 +48,30 @@ func (r *reader) ruleRefs(f fields, x *Rule) {
 	x.Predicate = field(r, f, "predicate", false, r.plain)
 	x.AppliesTo = field(r, f, "applies_to", false, r.words)
 	x.Source = field(r, f, "source", false, r.plain)
+	x.Gate = field(r, f, "gate", false, r.id(nil))
+	x.Clause = field(r, f, "clause", false, r.clause)
+}
+
+// clause reads a declared_fact rule's clause: one line of at most
+// MaxClauseBytes, in the characters the note's quote takes, so a clause that
+// could never be told is refused where it is written.
+func (r *reader) clause(n *node) string {
+	s := r.text(n, 0)
+	switch {
+	case r.err != nil:
+	case len(s) > MaxClauseBytes:
+		r.fail(ReasonTooLong, MaxClauseBytes)
+	case strings.ContainsFunc(s, outsideClause):
+		r.fail(ReasonClause, 0)
+	default:
+		return s
+	}
+	return ""
+}
+
+// outsideClause reports a character the note's slot for a clause refuses
+// (slot.Approved).
+func outsideClause(c rune) bool {
+	alnum := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+	return !alnum && !strings.ContainsRune(" ,.;:()_/+='-", c)
 }
