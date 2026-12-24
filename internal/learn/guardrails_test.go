@@ -2,9 +2,69 @@ package learn
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 )
+
+// TestNonInferiority_AZeroHoldoutMeanIsMeasured: a ratio row whose holdout
+// mean is zero has no quotient, and both arms were measured all the same.
+// Treated sessions that spend anything rose from nothing, past every margin:
+// the row is breached with a harm of +Inf and no bound inside the margin.
+// Where the treated mean is zero too nothing rose, and the row is met. Only an
+// arm with no session is "not measured". Break: answer not-ok for a holdout
+// mean of zero (harmOf), and the rise reads "not measured" and flags nothing.
+func TestNonInferiority_AZeroHoldoutMeanIsMeasured(t *testing.T) {
+	idle := func(i, j int, s *Session) { s.Calls, s.WallMS, s.Tokens = 0, 0, 0 }
+	ratios := []string{"wall time per turn", "tokens per session", "tool calls per turn"}
+	of := func(gs []Guard, name string) Guard {
+		return gs[slices.IndexFunc(gs, func(g Guard) bool { return g.Name == name })]
+	}
+	hold := armRows("g", ArmHoldout, 12, idle)
+	rose := append(slices.Clone(hold), armRows("g", ArmTreated, 12, same)...)
+	gs := Guards(rose)
+	for _, name := range ratios {
+		g := of(gs, name)
+		if g.Status != GuardBreached || !math.IsInf(g.Harm, 1) || g.Holdout != 0 || g.Treated <= 0 || g.HoldoutN != 120 || g.TreatedN != 120 {
+			t.Errorf("a rise from nothing: %s is %+v, want breached with harm +Inf", name, g)
+		}
+		if g.Interval.OK && g.Interval.Hi <= g.Margin {
+			t.Errorf("a rise from nothing: %s has a bound inside its margin: %+v", name, g.Interval)
+		}
+	}
+	if got := status(gs, "task completion"); got != GuardMet {
+		t.Errorf("completion beside it: %s, want met", got)
+	}
+	// One treated session in ten spends anything: still a rise from nothing.
+	few := append(slices.Clone(hold), armRows("g", ArmTreated, 12, func(i, j int, s *Session) {
+		if j > 0 {
+			idle(i, j, s)
+		}
+	})...)
+	if g := of(Guards(few), "tool calls per turn"); g.Status != GuardBreached || !math.IsInf(g.Harm, 1) {
+		t.Errorf("one session in ten rose from nothing: %+v, want breached", g)
+	}
+	// The pattern is flagged where its effect is positive, as for any breach.
+	good := armRows("g", ArmTreated, 12, func(i, j int, s *Session) { s.Good = true })
+	if p := PatternOf("g", append(slices.Clone(hold), good...)); !p.Flag || !slices.Equal(p.Broken, ratios) {
+		t.Errorf("a pattern that works and rose from nothing: flag %t, broken %q, want %q", p.Flag, p.Broken, ratios)
+	}
+	for _, name := range ratios {
+		g := of(Guards(append(slices.Clone(hold), armRows("g", ArmTreated, 12, idle)...)), name)
+		if g.Status != GuardMet || g.Harm != 0 {
+			t.Errorf("nothing in either arm: %s is %s with harm %v, want met and 0", name, g.Status, g.Harm)
+		}
+	}
+	// Controls: an arm with no session is not measured, and nor is a row no
+	// session recorded (a transcript whose usage was not read).
+	if g := of(Guards(hold), "tool calls per turn"); g.Status != GuardNone || g.TreatedN != 0 {
+		t.Errorf("no treated session: %+v, want not measured", g)
+	}
+	unread := armRows("g", ArmTreated, 12, func(i, j int, s *Session) { s.Tokens = -1 })
+	if g := of(Guards(append(slices.Clone(hold), unread...)), "tokens per session"); g.Status != GuardNone {
+		t.Errorf("no treated session's tokens were read: %+v, want not measured", g)
+	}
+}
 
 // arm is one arm's sessions over d developers of one repository, ten per
 // developer. The mutate func sets session j of developer i, so a planted

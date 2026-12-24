@@ -308,6 +308,10 @@ func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// The file's text was written somewhere else, and nothing here says by
+	// whom: each row it added is tainted, whatever it says of itself, so it
+	// is promoted or shared only once a person has read it whole (--scrub).
+	l.TaintImported(had)
 	if err := l.Save(); err != nil {
 		return err
 	}

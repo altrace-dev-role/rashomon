@@ -529,8 +529,8 @@ func minedState(t *testing.T, root string) ([]episodeRow, []Lesson) {
 // one chunk; the last transcript is one that run never came to.
 //
 // Each failure here is one failed run. An act that failed twice before the
-// mark is kept then with no resolution, and its id, which holds none, keeps
-// the row a later run finds the fix for from replacing it.
+// mark is kept then with no resolution, and takes the one a later run finds
+// (TestMine_AnEpisodeKeptOpenTakesItsLaterResolution).
 func TestMine_IncrementalEqualsFromScratch(t *testing.T) {
 	const errLine, failCmd, passCmd = "Error: no such widget in the registry", "tool run widgets", "tool run widgets --all"
 	src := mineDir(t, 4)

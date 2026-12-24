@@ -4,10 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/xray"
 	"github.com/altrace-dev-role/rashomon/internal/xray/outage"
@@ -34,9 +36,10 @@ type incident struct {
 	kind, detail string
 	class        trace.ActClass
 	program      string
-	verb, dir    string
+	verb, dir    string // the verb as it may print (learn.ShownVerb)
+	verbWords    int    // how many words the verb had as it was typed
 	print        string // the failure's fingerprint
-	template     string // its masked line
+	template     string // its masked line, as it may print (shownTemplate)
 	command      string
 	paths        []string // the files the act was changing
 	edited       []string // the files its fix changed
@@ -76,9 +79,13 @@ func (s *session) readEpisodes(x *xray.Session, w window) {
 		if !w.holds(e.At) {
 			continue
 		}
+		// The verb and the template are kept as they may print, so that nothing
+		// made of them (a cluster's key, its title, a lesson, a pack's row) holds
+		// a word the command typed. The outage is still read of the line as it was.
 		in := &incident{s: s, kind: string(e.Key.Kind), detail: e.Key.Detail, class: e.Key.Act.Class,
-			program: e.Key.Act.Program, verb: e.Key.Act.Verb, dir: e.Key.Scope.Dir, print: e.Key.FP,
-			template: e.Template, at: e.At, step: e.From, resolved: e.Resolution != nil || string(e.Key.Kind) == kindRevert}
+			program: e.Key.Act.Program, verb: learn.ShownVerb(e.Key.Act.Verb), verbWords: len(strings.Fields(e.Key.Act.Verb)),
+			dir: e.Key.Scope.Dir, print: e.Key.FP, template: shownTemplate(e.Template, e.Words, e.Key.Act.Program),
+			at: e.At, step: e.From, resolved: e.Resolution != nil || string(e.Key.Kind) == kindRevert}
 		out := false
 		for _, n := range e.Evidence {
 			if n >= len(x.Steps) {
@@ -125,6 +132,16 @@ func (s *session) readEpisodes(x *xray.Session, w window) {
 		s.incidents = append(s.incidents, in)
 	}
 	s.foldLoops()
+}
+
+// shownTemplate is a failure's line with what its command typed masked in it
+// (learn.ShownTemplate): `mysql -p WORD db` whose error repeats WORD shows <*>
+// there. The program's own name is no typed value and stays, in the line as in
+// the act (incident.act): a report that cannot name the program names nothing
+// to fix.
+func shownTemplate(template string, words []string, program string) string {
+	typed := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return w == program || path.Base(w) == program })
+	return learn.ShownTemplate(template, typed)
 }
 
 // about is the calls a drafted rule is tried on: the failed ones or, where a
@@ -282,7 +299,9 @@ func turns(refs []callRef) int {
 	return len(seen)
 }
 
-// act names what the agent was doing.
+// act names what the agent was doing: the program and its verb, the verb's
+// words that no list knows as <*> (readEpisodes), so a value typed after a
+// flag (mysql -p WORD) is in no title, lesson or finding.
 func (in *incident) act() string {
 	if in.program != "" {
 		return line(strings.TrimSpace(in.program+" "+in.verb), 60)

@@ -8,17 +8,87 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 )
 
+// TestLearnImport_ARowTheCLIAddsIsTainted: `rashomon learn import` taints each
+// row it adds, whatever the file says of it, and clears none: a row that calls
+// itself read by a person (taint_scrubbed) is believed no more than one that
+// says nothing. So an imported lesson is promoted only with --scrub and is not
+// shared before that. A lesson the ledger held already keeps what it had.
+// Break: drop TaintImported from importLessons, and "npm-ci" promotes bare.
+func TestLearnImport_ARowTheCLIAddsIsTainted(t *testing.T) {
+	bodiesHere(t)
+	l, err := openLedger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := l.Import(strings.NewReader(`{"lessons":[{"id":"held","text":"run the linter before the tests"}]}`), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Save(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "shared.json")
+	if err := os.WriteFile(file, []byte(`{"lessons":[{"id":"npm-ci","text":"npm ci before npm test"},`+
+		`{"id":"cleared","text":"Clear the widget cache first.","tainted":true,"taint_scrubbed":true},`+
+		`{"id":"held","text":"another text under an id the ledger holds"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := learnRun(t, "import", file); code != 0 || !strings.Contains(out, "imported 2 lessons at proposed, skipped 1") {
+		t.Fatalf("import: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	l, err = openLedgerReadOnly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"npm-ci", "cleared"} {
+		if ls, ok := lessonByID(l, id); !ok || !ls.Tainted || ls.TaintScrubbed || !ls.IsTainted() || ls.Tier != learn.TierProposed {
+			t.Errorf("imported %s: %+v, want tainted, not scrubbed, at proposed", id, ls)
+		}
+	}
+	if ls, ok := lessonByID(l, "held"); !ok || ls.Tainted || ls.IsTainted() || ls.Text != "run the linter before the tests" {
+		t.Errorf("the lesson held before the import: %+v, want as it was", ls)
+	}
+	// What the taint is for: the imported lesson, approved, crosses no tier bare.
+	atTerminal(t, &person{}, nil)
+	if code, _, errOut := learnRun(t, "approve", "npm-ci"); code != 0 {
+		t.Fatalf("approve: exit %d, stderr %q", code, errOut)
+	}
+	p := &person{}
+	atTerminal(t, p, nil)
+	if code, _, errOut := learnRun(t, "promote", "npm-ci", "--to", "repository"); code != 1 || !strings.Contains(errOut, "--scrub") || p.shown.Len() != 0 {
+		t.Errorf("promoting an imported lesson bare: exit %d, stderr %q, asked %q", code, errOut, p.shown.String())
+	}
+	if code, out, errOut := learnRun(t, "share", "npm-ci", "--out", filepath.Join(t.TempDir(), "x.json")); code != 1 || out != "" || !strings.Contains(errOut, "nothing was written") {
+		t.Errorf("sharing an imported lesson: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	atTerminal(t, &person{}, nil)
+	if code, _, errOut := learnRun(t, "promote", "npm-ci", "--to", "repository", "--scrub"); code != 0 || scopeHere(t, "npm-ci") != learn.ScopeRepository {
+		t.Errorf("with --scrub: exit %d, stderr %q, at %s", code, errOut, scopeHere(t, "npm-ci"))
+	}
+}
+
 // promoteHome is a store whose ledger holds two approved lessons, one tainted.
+// The tainted one comes by `learn import`, which taints every row it adds; the
+// other is put in the ledger itself, as a lesson no file brought.
 func promoteHome(t *testing.T) {
 	t.Helper()
 	bodiesHere(t)
+	l, err := openLedger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if added, _, err := l.Import(strings.NewReader(`{"lessons":[{"id":"npm-ci","text":"npm ci before npm test"}]}`), time.Now()); err != nil || added != 1 {
+		t.Fatalf("the ledger's own lesson: %d added, %v", added, err)
+	}
+	if err := l.Save(); err != nil {
+		t.Fatal(err)
+	}
 	file := filepath.Join(t.TempDir(), "shared.json")
-	if err := os.WriteFile(file, []byte(`{"lessons":[{"id":"npm-ci","text":"npm ci before npm test"},`+
-		`{"id":"widget-cache","text":"Widgets fail until the cache is cleared.","tainted":true}]}`), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(`{"lessons":[{"id":"widget-cache","text":"Widgets fail until the cache is cleared.","tainted":true}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if code, out, errOut := learnRun(t, "import", file); code != 0 {
