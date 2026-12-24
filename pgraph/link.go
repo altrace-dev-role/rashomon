@@ -345,7 +345,9 @@ func link(old, cur []Fingerprint, floor int) ([]LinkPair, error) {
 			bestOld[j] = -1
 		}
 		type score struct{ num, den int }
-		better := func(a, b score) bool { return a.num*b.den > b.num*a.den }
+		// In int64: each term is a token count, and the product of two bodies
+		// of some tens of thousands of nodes is past a 32-bit int.
+		better := func(a, b score) bool { return int64(a.num)*int64(b.den) > int64(b.num)*int64(a.den) }
 		sim := make([][]score, len(os))
 		for i, o := range os {
 			sim[i] = make([]score, len(ns))

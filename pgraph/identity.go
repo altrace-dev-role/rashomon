@@ -81,7 +81,9 @@ const maxAnonReceiverBytes = 200
 const fingerprintDigits = 12
 
 // repeated is one object whose id carries a fingerprint, with what orders the
-// objects that share one.
+// objects that share one. pos is where the object is written, not where a
+// //line comment above it says (PositionFor unadjusted): the rank of two
+// duplicates is their source order, which such a comment could swap.
 type repeated struct {
 	obj  types.Object
 	base string // the declared identity
@@ -106,7 +108,7 @@ func newNamer(p *Program) *namer {
 					continue
 				}
 				if base, ok := n.repeatableBase(fn); ok {
-					funcs = append(funcs, repeated{fn, base, bodyDigest(pkg, fd, fn), p.fset.Position(fn.Pos())})
+					funcs = append(funcs, repeated{fn, base, bodyDigest(pkg, fd, fn), p.fset.PositionFor(fn.Pos(), false)})
 				}
 			}
 		}
@@ -117,7 +119,7 @@ func newNamer(p *Program) *namer {
 		for _, o := range n.findLocalTypes(pkg) {
 			base := o.tn.Pkg().Path() + "." + o.owner + "$" + o.tn.Name()
 			n.owner[o.tn] = o.owner
-			types_ = append(types_, repeated{o.tn, "type:" + base, typeDigest(pkg, o.spec, o.tn), p.fset.Position(o.tn.Pos())})
+			types_ = append(types_, repeated{o.tn, "type:" + base, typeDigest(pkg, o.spec, o.tn), p.fset.PositionFor(o.tn.Pos(), false)})
 		}
 	}
 	n.number(types_)

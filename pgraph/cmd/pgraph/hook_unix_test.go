@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -23,9 +24,12 @@ import (
 func TestPW1b_ASyncWaitsForTheLockAndWritesNothingUnderIt(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	root := repo(t, smallModule)
-	unlock, err := lockRoot(context.Background(), root)
-	if err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "solaris" || runtime.GOOS == "aix" {
+		t.Skip("no flock on " + runtime.GOOS + ": lock_other.go takes no lock there")
+	}
+	unlock, held, err := lockRoot(context.Background(), root)
+	if err != nil || !held {
+		t.Fatalf("lockRoot: held %v, %v; want the root's lock", held, err)
 	}
 	code, _, errs := sync(root, "-timeout", "300ms")
 	if code != 1 || !strings.Contains(errs, "another sync") {

@@ -22,9 +22,11 @@ const recordFields = 8
 
 // Encode renders the log: the header, then one line per record,
 // "op subject predicate object tier config commit extractor", tab-separated,
-// op being + or -. Appending a record only appends bytes.
+// op being + or -. Appending a record only appends bytes. The bytes returned
+// are the buffer they were written into, not a copy of it: at MaxLogBytes a
+// second copy is a quarter of a gigabyte a hook would hold for nothing.
 func (l *Log) Encode() []byte {
-	var b strings.Builder
+	var b bytes.Buffer
 	b.WriteString(LogHeader + "\n")
 	for _, r := range l.recs {
 		op := "+"
@@ -34,13 +36,37 @@ func (l *Log) Encode() []byte {
 		f := r.fact
 		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", op, f.t.Subject, f.t.Predicate, f.t.Object, f.tier, f.config, f.commit, f.extractor)
 	}
-	return []byte(b.String())
+	return b.Bytes()
+}
+
+// The names of the two producers only this package constructs, each the one
+// writer of its tier.
+var provenName, algorithmicName = gotypesProducer().name, chaProducer().name
+
+// tierWriter is the name of the one producer whose facts are of tier t, and
+// whether t has one: PROVEN is gotypes' and ALGORITHMIC is cha's, and a
+// model-proposed fact may come from any name.
+func tierWriter(t Tier) (string, bool) {
+	switch t {
+	case Proven:
+		return provenName, true
+	case Algorithmic:
+		return algorithmicName, true
+	}
+	return "", false
 }
 
 // DecodeLog parses an encoded log into closed types, replaying it under the
 // Log's invariants. It is strict: input that is not exactly what Encode would
 // produce for the log it describes is refused, so decode-then-encode is the
 // identity. Caps are checked before any parsing.
+//
+// A record's tier binds its producer, as newProducer binds them for a log
+// built in memory: a PROVEN record is gotypes' and an ALGORITHMIC one cha's,
+// under any version, and any other name at those tiers is refused. A log is
+// read from a file a repository can carry, and Reconcile retracts only what
+// its own producer holds, so a PROVEN line under another name would be
+// believed and would outlive every sync.
 func DecodeLog(b []byte) (*Log, error) {
 	if len(b) > MaxLogBytes {
 		return nil, fmt.Errorf("pgraph: log is %d bytes, cap %d", len(b), MaxLogBytes)
@@ -107,8 +133,12 @@ func decodeRecord(line string) (Record, error) {
 	if err := admitted(t, p); err != nil {
 		return Record{}, err
 	}
-	if name, ver, ok := strings.Cut(c[7], "@"); !ok || name == "" || ver == "" {
+	name, ver, ok := strings.Cut(c[7], "@")
+	if !ok || name == "" || ver == "" {
 		return Record{}, fmt.Errorf("extractor %q is not name@version", c[7])
+	}
+	if writer, bound := tierWriter(t); bound && name != writer {
+		return Record{}, fmt.Errorf("%v facts are written by %s, not by %q", t, writer, name)
 	}
 	r.fact = Fact{Triple{c[1], p, c[3]}, t, c[5], c[6], c[7]}
 	return r, nil

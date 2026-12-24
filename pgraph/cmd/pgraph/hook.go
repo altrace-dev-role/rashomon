@@ -11,7 +11,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,9 +22,10 @@ import (
 // The walk file: pgraph's own, beside the log, the digests and the symbols,
 // which this command reads to skip an unchanged tree and the rashomon
 // platform reader reads to take the three files as one sync's. Its lines are
-// walkHeader, "walk\t" and the tree's WalkDigest, then either "log\t",
-// "digests\t" and "symbols\t" with the SHA-256 of each file as the sync
-// wrote it, or "refused" for a tree a hook's sync could not write.
+// walkHeader, "walk\t" and what vouches for the tree (vouched: its WalkDigest
+// with the build configuration, the extractors' versions and the toolchain),
+// then either "log\t", "digests\t" and "symbols\t" with the SHA-256 of each
+// file as the sync wrote it, or "refused" for a tree a hook's sync refused.
 const (
 	walkFile   = "pgraph.walk"
 	walkHeader = "pgraph-walk v0"
@@ -81,9 +83,24 @@ func storeRoot() string {
 }
 
 // hookCall is whether args ask for the hook, read before they are parsed:
-// arguments that do not parse must not end a hook with a usage error's 2.
+// arguments that do not parse must not end a hook with a usage error's 2. The
+// flag is read in each form the flag package takes it in: -hook and --hook,
+// bare or with a value. -hook=false is no hook, as the parse will find; a
+// value that is no boolean is a hook whose arguments do not parse.
 func hookCall(args []string) bool {
-	return slices.Contains(args, "-hook") || slices.Contains(args, "--hook")
+	for _, a := range args {
+		name, value, valued := strings.Cut(a, "=")
+		if name != "-hook" && name != "--hook" {
+			continue
+		}
+		if !valued {
+			return true
+		}
+		if on, err := strconv.ParseBool(value); err != nil || on {
+			return true
+		}
+	}
+	return false
 }
 
 // hookEnd ends a hook, deferred: whatever happened, a panic included, its
@@ -133,11 +150,15 @@ func hookStart(in io.Reader) string {
 // loaded again, whether its sync was written or refused: a README edit costs
 // a walk, and code that does not compile costs one load, not one per call
 // until it does. A refusal is remembered only where .pgraph already is, so a
-// project whose first sync fails is left with nothing written, and never for
-// a sync that ran out of time (timedOut): that says how long the machine
-// took and nothing of the tree, so the next call loads it again. A tree whose
-// last sync kept the dispatch facts (chaBehind) is synced again once the log
-// is debounce old, and not before. synced is zero where nothing was loaded.
+// project whose first sync fails is left with nothing written, and only for
+// a sync the tree itself refused (treeRefused). Any other failure says
+// something of the machine and nothing of the tree: a sync that ran out of
+// time, no go command on PATH, a module cache that holds too little, a file
+// that could not be written. Remembered, it would keep every hook off the
+// tree until a Go file changed, long after the machine was put right; so the
+// next call loads the tree again. A tree whose last sync kept the dispatch
+// facts (chaBehind) is synced again once the log is debounce old, and not
+// before. synced is zero where nothing was loaded.
 func hookSync(ctx context.Context, start string, debounce time.Duration) (synced, error) {
 	root, ok, err := projectRoot(start)
 	if err != nil || !ok {
@@ -146,7 +167,7 @@ func hookSync(ctx context.Context, start string, debounce time.Duration) (synced
 	if fi, err := os.Lstat(filepath.Join(root, "go.mod")); err != nil || !fi.Mode().IsRegular() {
 		return synced{}, nil
 	}
-	unlock, err := lockRoot(ctx, root)
+	unlock, locked, err := lockRoot(ctx, root)
 	if err != nil {
 		return synced{}, err
 	}
@@ -155,7 +176,7 @@ func hookSync(ctx context.Context, start string, debounce time.Duration) (synced
 	if err != nil {
 		return synced{}, err
 	}
-	walk := tree.Digest()
+	walk := vouched(tree.Digest())
 	dir := filepath.Join(root, pgraph.StateDir)
 	last := readWalk(dir)
 	if (last.synced || last.refused) && last.walk == walk {
@@ -164,8 +185,8 @@ func hookSync(ctx context.Context, start string, debounce time.Duration) (synced
 	if last.synced && last.walk == chaBehind(walk) && writtenWithin(filepath.Join(dir, pgraph.LogFile), debounce) {
 		return synced{}, nil
 	}
-	s, err := syncLocked(ctx, root, tree, debounce)
-	if err != nil && !timedOut(ctx, err) {
+	s, err := syncLocked(ctx, root, tree, debounce, locked)
+	if treeRefused(ctx, err) {
 		if fi, serr := os.Lstat(dir); serr == nil && fi.IsDir() {
 			if sd, serr := stateDir(root, false); serr == nil {
 				_ = writeAtomic(sd, walkFile, encodeWalk(walk, nil, nil, nil))
@@ -174,6 +195,17 @@ func hookSync(ctx context.Context, start string, debounce time.Duration) (synced
 		}
 	}
 	return s, err
+}
+
+// treeRefused is whether err is a sync that the tree refused, and so one the
+// same tree will refuse again: a *pgraph.LoadError, which is code that does
+// not type-check or does not resolve, or a package path two modules hold. A
+// cold module cache is a LoadError too and is not the tree's: go mod download
+// ends it with no file of the tree changed. Nor is a load cut off by its
+// deadline, whatever it failed with.
+func treeRefused(ctx context.Context, err error) bool {
+	var le *pgraph.LoadError
+	return errors.As(err, &le) && !timedOut(ctx, err) && !isColdModCache(err)
 }
 
 // timedOut is whether err is a sync that ended because its time did, the
@@ -228,6 +260,22 @@ func projectRoot(start string) (root string, ok bool, err error) {
 		}
 		dir = parent
 	}
+}
+
+// vouched is what stands on the walk line for a tree that walked to walk: a
+// digest of the walk with everything else that decides what a sync of that
+// tree writes and that no file of the tree holds. That is the build
+// configuration the facts are read under, the versions of the two extractors,
+// and the Go release this binary was built with, whose type checker it
+// links. A walk file another of them wrote then vouches for nothing here: an
+// upgraded pgraph, or the same checkout seen from a container of another
+// GOOS, loads the tree again and reuses no fact (reusable), where the tree's
+// digest alone would have let it skip. The file keeps its v0 form: a reader
+// takes the line as a name for the sync and never as a digest to compute
+// (internal/platform walk.go).
+func vouched(walk string) string {
+	parts := []string{"vouched v1", walk, pgraph.Config{}.String(), pgraph.ExtractorVersion, pgraph.CHAVersion, runtime.Version()}
+	return sum([]byte(strings.Join(parts, "\x00")))
 }
 
 // encodeWalk is the walk file for a tree that walked to walk: the sync that

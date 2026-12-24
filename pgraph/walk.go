@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -17,7 +18,9 @@ import (
 // each .go file that is not a test, in each directory ScanRoots walks
 // (testdata, vendor, and names starting with . or _ are skipped; symbolic
 // links to directories are not followed). Each file counts as its slash path
-// under root and the SHA-256 of its bytes, in path order. It is a superset of
+// under root and the SHA-256 of its bytes, in path order; a link to a regular
+// file counts as the bytes of the file it names, which is what a load reads
+// through it, so an edit of that file moves the digest. It is a superset of
 // what a sync reads (a file a build tag leaves out still counts), so an equal
 // digest means nothing a sync could read has changed, and a different one
 // may sync to the same facts. A sync takes it before it loads, so an edit
@@ -103,30 +106,49 @@ func WalkTree(ctx context.Context, root string) (Tree, error) {
 			}
 			return nil
 		}
+		source := false
 		switch {
 		case name == "go.mod" || name == "go.sum":
 		case strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") &&
 			!strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "_"):
+			source = true
 		default:
 			return nil
 		}
-		if !d.Type().IsRegular() {
-			// A link or a pipe named like source: its name counts, not
-			// its bytes, so opening it can never block the walk.
+		var info fs.FileInfo
+		switch {
+		case d.Type().IsRegular():
+			if info, err = d.Info(); err != nil {
+				return err
+			}
+		case d.Type()&fs.ModeSymlink != 0:
+			// A load follows a link named like source and reads the file it
+			// names. Stat follows it without an open, so a link to a pipe is
+			// told from one to a file before anything could block; a link
+			// that names nothing, or a directory, counts by its name below.
+			if fi, serr := os.Stat(p); serr == nil && fi.Mode().IsRegular() {
+				info = fi
+			}
+		}
+		if info == nil {
+			// A pipe named like source, or a link to none: its name counts,
+			// not its bytes, so opening it can never block the walk.
 			files = append(files, File{relSlash(root, p), "not-regular"})
 			return nil
 		}
-		info, err := d.Info()
-		if err != nil {
-			return err
+		var sum string
+		switch {
+		case source:
+			// A load hashes a Go file it compiled whole, whatever its size
+			// (hashStream), so the walk counts every byte of one too.
+			sum, err = hashStream(ctx, p)
+		case info.Size() > MaxSourceFileBytes:
+			// A go.mod or go.sum over the cap a sync reads one to, which no
+			// sync loads: its size and time stand for its bytes.
+			sum = fmt.Sprintf("over-cap %d %d", info.Size(), info.ModTime().UnixNano())
+		default:
+			sum, err = hashFile(p)
 		}
-		if info.Size() > MaxSourceFileBytes {
-			// Over the cap a sync reads a file to (a generated file a build
-			// tag leaves out, say): its size and time stand for its bytes.
-			files = append(files, File{relSlash(root, p), fmt.Sprintf("over-cap %d %d", info.Size(), info.ModTime().UnixNano())})
-			return nil
-		}
-		sum, err := hashFile(p)
 		if err != nil {
 			return err
 		}

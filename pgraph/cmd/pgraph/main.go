@@ -56,6 +56,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/pgraph"
 )
@@ -243,12 +245,41 @@ func sanitize(msg, given, root string) string {
 	if h, err := os.UserHomeDir(); err == nil && h != "" && h != "/" {
 		msg = strings.ReplaceAll(msg, h, "~")
 	}
-	return strings.ReplaceAll(msg, "pgraph: ", "")
+	return printable(strings.ReplaceAll(msg, "pgraph: ", ""))
 }
 
-// fitted is msg as "pgraph: " lines of at most columns, broken at spaces and,
-// where one word is longer than a line, inside it; continuation lines are
-// indented under the first's text.
+// printable is s with each control rune that is not white space, and each
+// byte that is not UTF-8, read as "?". An error names files, and a file or a
+// directory may be named with an escape sequence, which a terminal would
+// obey: clear the screen, or rewrite the line above. White space is left for
+// the line breaking to take.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == utf8.RuneError || unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return '?'
+		}
+		return r
+	}, s)
+}
+
+// runeCut is where to cut s, which is longer than most bytes, so that the
+// first part is at most most bytes and ends between two runes: a cut inside
+// one would print two halves that are each no character.
+func runeCut(s string, most int) int {
+	cut := most
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	if cut == 0 {
+		return most // no rune starts in reach: s is not UTF-8
+	}
+	return cut
+}
+
+// fitted is msg as "pgraph: " lines of at most columns bytes, broken at
+// spaces and, where one word is longer than a line, inside it and between
+// two runes (runeCut); continuation lines are indented under the first's
+// text. What it returns is printable.
 func fitted(msg string) string {
 	const lead = "pgraph: "
 	width := columns - len(lead)
@@ -263,14 +294,15 @@ func fitted(msg string) string {
 		b.WriteString(line + "\n")
 		line = ""
 	}
-	for _, w := range strings.Fields(msg) {
+	for _, w := range strings.Fields(printable(msg)) {
 		for len(w) > width {
 			if line != "" {
 				flush()
 			}
-			line = w[:width]
+			cut := runeCut(w, width)
+			line = w[:cut]
 			flush()
-			w = w[width:]
+			w = w[cut:]
 		}
 		switch {
 		case line == "":
@@ -309,7 +341,7 @@ type synced struct {
 // syncRoot is a person's sync of abs, a root made absolute and
 // symlink-resolved: under the root's lock, the walk, then the sync.
 func syncRoot(ctx context.Context, abs string, debounce time.Duration) (synced, error) {
-	unlock, err := lockRoot(ctx, abs)
+	unlock, locked, err := lockRoot(ctx, abs)
 	if err != nil {
 		return synced{}, err
 	}
@@ -318,7 +350,7 @@ func syncRoot(ctx context.Context, abs string, debounce time.Duration) (synced, 
 	if err != nil {
 		return synced{}, err
 	}
-	return syncLocked(ctx, abs, tree, debounce)
+	return syncLocked(ctx, abs, tree, debounce, locked)
 }
 
 // syncLocked loads the modules of abs, whose lock the caller holds and which
@@ -328,13 +360,17 @@ func syncRoot(ctx context.Context, abs string, debounce time.Duration) (synced, 
 // and its package's facts unknown; the other order would let new digests
 // vouch for old facts. The walk file is last, since it vouches for both.
 //
+// locked is whether the caller does hold the lock (lockRoot's held): where
+// there is none to take, the sync runs all the same and leaves the temp files
+// it finds, since one may be a sync's that is running now (removeCut).
+//
 // Where the log was written less than debounce ago and holds dispatch facts,
 // the modules are loaded without dependency bodies and those facts are kept.
 // They may then be behind the tree, so the walk file is written as chaBehind
 // says, and the next hook past the debounce syncs a tree that has not
 // changed since. A kept sync that changes no fact leaves the log file alone,
 // since its time is the debounce's clock.
-func syncLocked(ctx context.Context, abs string, tree pgraph.Tree, debounce time.Duration) (synced, error) {
+func syncLocked(ctx context.Context, abs string, tree pgraph.Tree, debounce time.Duration, locked bool) (synced, error) {
 	loads++
 	mods, err := pgraph.ScanRoots(abs)
 	if err != nil {
@@ -375,7 +411,7 @@ func syncLocked(ctx context.Context, abs string, tree pgraph.Tree, debounce time
 	if len(enc) > pgraph.MaxLogBytes {
 		return synced{}, fmt.Errorf("the log would be %w; nothing was written", &overCapError{Size: int64(len(enc)), Max: pgraph.MaxLogBytes})
 	}
-	walk := tree.Digest()
+	walk := vouched(tree.Digest())
 	if s.kept && !(last.synced && last.walk == walk) {
 		walk = chaBehind(walk)
 	}
@@ -391,7 +427,9 @@ func syncLocked(ctx context.Context, abs string, tree pgraph.Tree, debounce time
 	if err := ignoreAll(sd); err != nil {
 		return synced{}, err
 	}
-	removeCut(sd)
+	if locked {
+		removeCut(sd)
+	}
 	if !s.kept || s.Proven != (pgraph.Delta{}) {
 		if err := writeAtomic(sd, pgraph.LogFile, enc); err != nil {
 			return synced{}, err
@@ -426,8 +464,11 @@ func writtenWithin(path string, d time.Duration) bool {
 // sync's: a sync cut off between the two leaves a newer log beside older
 // digests. And the tree it walked must be this one but for the Go files the
 // two digests name (Tree.Before): a go.mod or go.sum changed since can change
-// the facts of a package whose files did not. A digests file that does not
-// decode is nil too, since this sync replaces it.
+// the facts of a package whose files did not. And it must have been this
+// pgraph's, under this build configuration and toolchain (vouched): the facts
+// another extractor version or another GOOS wrote are not the ones this sync
+// would. A digests file that does not decode is nil too, since this sync
+// replaces it.
 func reusable(dir string, last lastWalk, tree pgraph.Tree, digests []byte) map[string]map[string]string {
 	if !last.synced {
 		return nil
@@ -444,7 +485,7 @@ func reusable(dir string, last lastWalk, tree pgraph.Tree, digests []byte) map[s
 	if err != nil {
 		return nil
 	}
-	if was := tree.Before(now, prev); last.walk != was && last.walk != chaBehind(was) {
+	if was := vouched(tree.Before(now, prev)); last.walk != was && last.walk != chaBehind(was) {
 		return nil
 	}
 	return prev
@@ -477,7 +518,9 @@ func stateDir(abs string, create bool) (*os.Root, error) {
 // writeAtomic, which Claude Code does to a background hook still running
 // when the session exits: regular files named ".<name>.tmp-*" for each file
 // writeAtomic writes. The caller holds the root lock, so no live sync has
-// one open. A file it cannot remove stays for the next sync.
+// one open; a caller that could take none (lockRoot's held) must not call
+// this, or it removes the file another sync is between closing and renaming.
+// A file it cannot remove stays for the next sync.
 func removeCut(sd *os.Root) {
 	d, err := sd.Open(".")
 	if err != nil {
