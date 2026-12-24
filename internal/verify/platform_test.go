@@ -97,9 +97,12 @@ func plwRecordAt(t *testing.T, path string, before bool, runs ...plwRun) *store.
 		} else {
 			recorded(t, rec, s, r.line)
 		}
+		inBytes, _ := json.Marshal(map[string]string{"command": r.line})
+		written, complete := shape.WrittenPaths("Bash", inBytes)
 		for j := range rec.Declarations {
 			if d := &rec.Declarations[j]; d.ToolUseID == callID(s) {
 				d.CWDDigest = shape.CWDDigest(dgKey, filepath.Join("/repo", r.dir))
+				d.WrittenPaths, d.WrittenPathsComplete = written, &complete
 			}
 		}
 	}
@@ -129,6 +132,18 @@ func platformRows(v StopView) []Obligation {
 	var out []Obligation
 	for _, o := range v.Obligations {
 		if o.Kind == PlatformImpact {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// familyRows is v's per-package platform_impact rows (excluding PlatformUnnamed).
+func familyRows(v StopView) []Obligation {
+	unnamed := ObligationID(ScopeSession, PlatformImpact, PlatformUnnamed)
+	var out []Obligation
+	for _, o := range platformRows(v) {
+		if o.ID != unnamed {
 			out = append(out, o)
 		}
 	}
@@ -212,7 +227,7 @@ func TestPLW1m_PlatformRowsKnownAnswers(t *testing.T) {
 	for _, c := range plwCases {
 		t.Run(c.name, func(t *testing.T) {
 			r := plwRecord(t, c.before, c.runs...)
-			rows := platformRows(plwStop(r, nil, ciGoTest, pkgFamily, nil))
+			rows := familyRows(plwStop(r, nil, ciGoTest, pkgFamily, nil))
 			if len(rows) != 1 {
 				t.Fatalf("rows %+v, want one platform_impact row", rows)
 			}
@@ -321,7 +336,7 @@ func rc1Row(t *testing.T, path string, before bool, runs []plwRun) Obligation {
 	} else {
 		v = plwStop(r, nil, ciGoTest, pkgFamily, nil)
 	}
-	rows := platformRows(v)
+	rows := familyRows(v)
 	if len(rows) != 1 {
 		t.Fatalf("rows %+v, want one platform_impact row", rows)
 	}

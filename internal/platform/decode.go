@@ -80,8 +80,9 @@ type fact struct {
 // and checked in place, and one keep refuses is dropped before anything is
 // allocated for it, so the set, and the memory a read takes, follow what
 // keep asks for, not the size of the log. seen, when not nil, counts every
-// record's build configuration, the dropped ones' too, so a read of a package
-// the log does not hold still knows what the log tracks (buildcfg.go).
+// record's build configuration and every call into package reflect, the
+// dropped ones' too, so a read of a package the log does not hold still knows
+// what the log tracks (buildcfg.go) and cannot follow (boundary.go).
 func decode(ctx context.Context, r io.Reader, hook func(), keep func(subject, object []byte) bool, seen *configCounts) (map[fact]struct{}, error) {
 	br := bufio.NewReaderSize(r, maxRecordBytes+1)
 	header, err := readLine(br)
@@ -112,6 +113,7 @@ func decode(ctx context.Context, r io.Reader, hook func(), keep func(subject, ob
 		if err != nil {
 			return nil, fmt.Errorf("platform: line %d: %w", n+1, err)
 		}
+		seen.noteBoundary(c[1], c[2], c[3], c[4], assert)
 		seen.note(c[5], assert)
 		if keep != nil && !keep(c[1], c[3]) {
 			continue

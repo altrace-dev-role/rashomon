@@ -16,7 +16,8 @@ import (
 
 // Bound limits a reach walk: Depth is how many calls away from the symbol it
 // follows, and Nodes how many distinct callers it finds before it stops. A
-// zero Bound follows no caller.
+// Bound with either at zero follows no caller, and a read under one holds the
+// named symbols' own records alone.
 type Bound struct {
 	Depth int
 	Nodes int
@@ -31,13 +32,18 @@ var DefaultBound = Bound{Depth: 3, Nodes: 200}
 // symbol's spelling after its package, the directory of the package that
 // declares it, and three figures. FanIn counts the symbol's callers, FanOut
 // the symbols it calls, and Reach the callers found by following the callers
-// of callers within the Bound, each reached once.
+// of callers within the Bound, each reached once. CallerPackages is how many
+// packages the PROVEN callers are in, 0 where FanIn's proven count is not
+// known. Boundary is the call boundaries the figures were read beside
+// (boundary.go), "" for none.
 type NameFigures struct {
-	Name   string
-	Dir    string
-	FanIn  figure.Figure
-	FanOut figure.Figure
-	Reach  figure.Figure
+	Name           string
+	Dir            string
+	FanIn          figure.Figure
+	FanOut         figure.Figure
+	Reach          figure.Figure
+	CallerPackages int
+	Boundary       string
 }
 
 // Figures is what the log at root states of the first maxNames of names, in
@@ -63,6 +69,15 @@ type NameFigures struct {
 // package edited since the sync is the zero figure, unknown and never a 0.
 // Reach follows callers breadth first and sets Truncated where it stopped on
 // bound with a caller left to visit.
+//
+// No count of none is given past a call boundary (PF-PL11, boundaryFigure).
+// For who calls a symbol, one is a call through package reflect anywhere in
+// the log, which can run any function, or a file of the symbol's own package
+// that imports "C"; for what the symbol calls, one in its own package.
+//
+// A name no live record declares is looked up in the links pgraph kept
+// (links.go): it is given as the symbol it was renamed to, under its new
+// name, where the log declares that one.
 func Figures(ctx context.Context, root string, names []string, bound Bound) []NameFigures {
 	if root == "" || len(names) == 0 {
 		return nil
@@ -73,10 +88,20 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 		return nil
 	}
 	hook := recordHook
-	// No keep: it sees a record's subject and object and never its predicate,
-	// and a reach needs the callers of callers, so the whole live set is held.
+	// A links file that cannot be read whole renames nothing.
+	links, _ := ReadLinks(root)
+	movedTo := renamed(links, names)
+	// A reach needs the callers of callers, and keep sees a record's subject
+	// and object and never its predicate, so a walk holds the whole live set.
+	// With no walk the answer is the named symbols' own records, and a hook's
+	// memory follows their degree and not the log.
+	var keep func(subject, object []byte) bool
+	if bound.Depth <= 0 || bound.Nodes <= 0 {
+		keep = keepNamedEither(names, slices.Concat(slices.Collect(maps.Values(movedTo))...)...)
+	}
+	seen := &configCounts{}
 	live, err := inWorker(ctx, func() (map[fact]struct{}, error) {
-		return readLog(ctx, LogPath(root), MaxLogBytes, vouched.log, hook, nil)
+		return readLogSeen(ctx, LogPath(root), MaxLogBytes, vouched.log, hook, keep, seen)
 	})
 	if err != nil {
 		return nil
@@ -85,29 +110,14 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 	if err != nil || dg.sum != vouched.digests {
 		return nil
 	}
-	decls := map[string][]string{}
-	proven, possible := newCallEdges(), newCallEdges()
-	for stated := range live {
-		switch {
-		case stated.tier == tierProposed:
-			// A model-proposed fact is in no figure.
-		case stated.predicate == predMayCall || (stated.predicate == predCalls && stated.tier == tierAlgorithmic):
-			possible.add(stated.subject, stated.object)
-		case stated.tier != tierProven:
-		case stated.predicate == predDeclares:
-			for _, name := range names {
-				if named([]byte(stated.object), name) && !slices.Contains(decls[name], stated.object) {
-					decls[name] = append(decls[name], stated.object)
-				}
-			}
-		case stated.predicate == predCalls:
-			proven.add(stated.subject, stated.object)
-		}
-	}
+	decls, declared, proven, possible := stated(live, names)
 	fr := freshness{root: root, dg: dg, known: map[string]bool{}}
 	var out []NameFigures
 	for _, name := range names {
 		ids := decls[name]
+		if len(ids) == 0 {
+			ids = slices.DeleteFunc(movedTo[name], func(id string) bool { return !declared[id] })
+		}
 		if len(ids) == 0 || len(ids) > maxDecls {
 			continue
 		}
@@ -119,19 +129,27 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 			}
 			own := fr.fresh(pkg)
 			result := NameFigures{Name: symbolName(id, pkg), Dir: path.Dir(dg.byPkg[pkg][0])}
+			itself, _ := packageBoundary(root, result.Dir, seen.within(pkg))
+			result.Boundary = itself
+			if seen.hasReflect() && !strings.HasPrefix(itself, BoundaryReflect) {
+				result.Boundary = strings.TrimSuffix(BoundaryReflect+","+itself, ",")
+			}
 
 			provenIn := neighbours(id, proven.callers)
 			inclusiveIn := neighbours(id, proven.callers, possible.callers)
-			result.FanIn = figureOf(provenIn, inclusiveIn, own && fr.idsFresh(inclusiveIn), false)
+			result.FanIn = boundaryFigure(figureOf(provenIn, inclusiveIn, own && fr.idsFresh(inclusiveIn), false), result.Boundary)
+			if result.FanIn.ProvenKnown {
+				result.CallerPackages = packagesOf(dg, provenIn)
+			}
 
 			provenOut := neighbours(id, proven.callees)
 			inclusiveOut := neighbours(id, proven.callees, possible.callees)
-			result.FanOut = figureOf(provenOut, inclusiveOut, own, false)
+			result.FanOut = boundaryFigure(figureOf(provenOut, inclusiveOut, own, false), itself)
 
 			provenReach, provenCut := reach(id, bound, proven.callers)
 			inclusiveReach, inclusiveCut := reach(id, bound, proven.callers, possible.callers)
-			result.Reach = figureOf(provenReach, inclusiveReach,
-				own && fr.idsFresh(slices.Concat(provenReach, inclusiveReach)), provenCut || inclusiveCut)
+			result.Reach = boundaryFigure(figureOf(provenReach, inclusiveReach,
+				own && fr.idsFresh(slices.Concat(provenReach, inclusiveReach)), provenCut || inclusiveCut), result.Boundary)
 
 			given = append(given, result)
 		}
@@ -139,6 +157,32 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 		out = append(out, given...)
 	}
 	return out
+}
+
+// stated sorts the live facts of a read: the ids each of names spells, every
+// id a PROVEN fact declares, and the PROVEN and the possible calls.
+func stated(live map[fact]struct{}, names []string) (decls map[string][]string, declared map[string]bool, proven, possible callEdges) {
+	decls, declared = map[string][]string{}, map[string]bool{}
+	proven, possible = newCallEdges(), newCallEdges()
+	for f := range live {
+		switch {
+		case f.tier == tierProposed:
+			// A model-proposed fact is in no figure.
+		case f.predicate == predMayCall || (f.predicate == predCalls && f.tier == tierAlgorithmic):
+			possible.add(f.subject, f.object)
+		case f.tier != tierProven:
+		case f.predicate == predDeclares:
+			declared[f.object] = true
+			for _, name := range names {
+				if named([]byte(f.object), name) && !slices.Contains(decls[name], f.object) {
+					decls[name] = append(decls[name], f.object)
+				}
+			}
+		case f.predicate == predCalls:
+			proven.add(f.subject, f.object)
+		}
+	}
+	return decls, declared, proven, possible
 }
 
 // adjacency maps a symbol's id to the ids joined to it by one kind of edge.
@@ -217,6 +261,49 @@ func figureOf(proven, inclusive []string, known, cut bool) figure.Figure {
 		return figure.Figure{}
 	}
 	return figure.Figure{Proven: len(proven), Inclusive: len(inclusive), ProvenKnown: true, InclusiveKnown: true, Truncated: cut}
+}
+
+// boundaryFigure is f where a call it could not see may be past boundary, ""
+// for none (PF-PL11). Such a call only adds to a count, so one above zero is
+// the least it can be, and Truncated says so; a count of zero is no reading of
+// none, and is unknown.
+func boundaryFigure(f figure.Figure, boundary string) figure.Figure {
+	if boundary == "" {
+		return f
+	}
+	f.ProvenKnown = f.ProvenKnown && f.Proven > 0
+	f.InclusiveKnown = f.InclusiveKnown && f.Inclusive > 0
+	f.Truncated = f.Truncated || f.ProvenKnown || f.InclusiveKnown
+	return f
+}
+
+// packagesOf is how many packages the callers ids are in.
+func packagesOf(dg *digests, ids []string) int {
+	in := map[string]bool{}
+	for _, id := range ids {
+		in[callerPackage(dg, id)] = true
+	}
+	return len(in)
+}
+
+// keepNamedEither is decode's keep for a read that walks no reach: a record
+// that declares, calls or is made by a symbol one of names spells, or one of
+// ids. It allocates nothing, as keep must not.
+func keepNamedEither(names []string, ids ...string) func(subject, object []byte) bool {
+	is := func(end []byte) bool {
+		for _, name := range names {
+			if named(end, name) {
+				return true
+			}
+		}
+		for _, id := range ids {
+			if string(end) == id {
+				return true
+			}
+		}
+		return false
+	}
+	return func(subject, object []byte) bool { return is(object) || is(subject) }
 }
 
 // idsFresh reports whether the digests vouch, now, for the package of every

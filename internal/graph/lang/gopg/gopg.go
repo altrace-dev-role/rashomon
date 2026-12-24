@@ -73,7 +73,8 @@ func (Resolver) Unit(_, rel string) (graph.ID, bool) {
 // The kept files' Imports edges come after those (imports): pgraph records no
 // import, so they are read from the files' import clauses with the
 // overlay's mapping; the contracts the files' literals name (contracts.go)
-// are read from the files too, and come after them. Without a sync the error
+// are read from the files too, and come after them. A file past which calls are
+// not in the sync says so (annotateBoundaries). Without a sync the error
 // wraps platform.ErrNotSynced and names the remedy, pgraph sync.
 func (Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.Record, error) {
 	s, err := platform.ReadSnapshot(context.Background(), root)
@@ -81,7 +82,7 @@ func (Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.Rec
 		return nil, fmt.Errorf("gopg: %w", err)
 	}
 	m := newMapper(s, files, rev)
-	return slices.Concat(m.records(), m.imports(root), m.contracts(root)), nil
+	return slices.Concat(m.annotateBoundaries(root, m.records()), m.imports(root), m.contracts(root)), nil
 }
 
 // imports is the Imports edges of every kept file the sync holds, its import

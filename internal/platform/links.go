@@ -1,0 +1,121 @@
+package platform
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
+)
+
+// The links file `pgraph link` writes beside the log (pgraph/linkcodec.go
+// LinksFile, LinksHeader): its header, then one line per link, "from commit,
+// to commit, from id, to id", tab-separated, sorted and without duplicates.
+// The name and the header are the boundary, as LogHeader is. No sync writes
+// it and the walk file does not vouch for it, so a link is a hint of where a
+// symbol went and never proof that it is there: a reader takes the id a link
+// gives only where the vouched log declares it (Figures).
+const (
+	linksFile = "pgraph.links"
+	// LinksHeader is the one links format this package reads.
+	LinksHeader = "pgraph-links v0"
+	// MaxLinksBytes caps the links file, which a prompt's read takes whole
+	// (INV-10). pgraph's own cap is higher: a file between the two is refused
+	// here.
+	MaxLinksBytes = 16 << 20
+)
+
+// SymbolLink says the symbol with id FromID at FromCommit is the symbol with
+// id ToID at ToCommit.
+type SymbolLink struct{ FromCommit, ToCommit, FromID, ToID string }
+
+func (l SymbolLink) fields() []string {
+	return []string{l.FromCommit, l.ToCommit, l.FromID, l.ToID}
+}
+
+// LinksPath is where pgraph link keeps the links of the repository at root.
+func LinksPath(root string) string { return filepath.Join(root, stateDir, linksFile) }
+
+// ReadLinks is the links file under root, nil with no error where there is
+// none. It refuses the file whole over MaxLinksBytes, where it is no regular
+// file, and wherever pgraph's own decoder would: another header, a torn last
+// line, a line that is not four fields that are neither empty nor over the
+// field cap, and a line out of order or named twice.
+func ReadLinks(root string) ([]SymbolLink, error) {
+	b, err := regfile.ReadCapped(LinksPath(root), MaxLinksBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	text, whole := strings.CutSuffix(string(b), "\n")
+	header, rest, some := strings.Cut(text, "\n")
+	if !whole || header != LinksHeader {
+		return nil, errors.New("platform: the links lack a final newline or their header is not " + LinksHeader)
+	}
+	if !some {
+		return nil, nil
+	}
+	var out []SymbolLink
+	for i, line := range strings.Split(rest, "\n") {
+		f := strings.Split(line, "\t")
+		if len(f) != 4 || slices.ContainsFunc(f, func(s string) bool { return s == "" || len(s) > maxFieldBytes }) {
+			return nil, fmt.Errorf("platform: links line %d is not two commits and two ids", i+2)
+		}
+		if i > 0 && slices.Compare(out[i-1].fields(), f) >= 0 {
+			return nil, fmt.Errorf("platform: links line %d is out of order or named twice", i+2)
+		}
+		out = append(out, SymbolLink{FromCommit: f[0], ToCommit: f[1], FromID: f[2], ToID: f[3]})
+	}
+	return out, nil
+}
+
+// ResolveLink is the id the symbol id became, by following links from it to
+// one that no link renames. It is id itself, no answer, where no link names
+// it, where the way comes back on itself, and where a step links to two ids:
+// which of them the symbol became is a guess.
+func ResolveLink(links []SymbolLink, id string) string {
+	seen := map[string]bool{}
+	for at := id; !seen[at]; {
+		seen[at] = true
+		next := ""
+		for _, l := range links {
+			if l.FromID != at || l.ToID == at || l.ToID == next {
+				continue
+			}
+			if next != "" {
+				return id
+			}
+			next = l.ToID
+		}
+		if next == "" {
+			return at
+		}
+		at = next
+	}
+	return id
+}
+
+// renamed is, for each of names, the ids that links say symbols it spells
+// became, sorted and each once.
+func renamed(links []SymbolLink, names []string) map[string][]string {
+	out := map[string][]string{}
+	for _, l := range links {
+		for _, name := range names {
+			if !named([]byte(l.FromID), name) {
+				continue
+			}
+			if to := ResolveLink(links, l.FromID); to != l.FromID && !slices.Contains(out[name], to) {
+				out[name] = append(out[name], to)
+			}
+		}
+	}
+	for _, ids := range out {
+		slices.Sort(ids)
+	}
+	return out
+}

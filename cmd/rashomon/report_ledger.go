@@ -172,6 +172,13 @@ func ledgerFamilies(v verify.StopView, turn verify.Window) map[string]string {
 					out[o.ID] = f.Family()
 				}
 			}
+			// The rows past the read's cap and of the writes that name no path
+			// have no family in it, and digest a word.
+			for _, fam := range []string{verify.PlatformMore, verify.PlatformUnnamed} {
+				if verify.ObligationID(o.Scope, o.Kind, fam) == o.ID {
+					out[o.ID] = fam
+				}
+			}
 			continue
 		}
 		if o.Kind == verify.SpecRule {
