@@ -72,13 +72,22 @@ const maxDeclared = 1 << 16
 // close, on the line it closes on, until no call there spans lines. The lines
 // between are the call's arguments, whose own calls are not read. A name a
 // global or a nonlocal statement states again in its scope binds nothing
-// more (fresh), and a file that states more than maxDeclared is refused.
+// more (fresh), and a file that states more than maxDeclared is refused. An
+// import that goes on past its first line is one statement to its last line
+// (readBinds), no further than the logical line goes (until): its names are
+// bound once, where it starts, and each line after is read for its calls and
+// for what binds anywhere, never as an import of its own. Read as one, a body
+// of lines that each start an import and end in a backslash would be joined
+// again from every line: the square of its length, in bytes and in binds.
 func (w *lexWalk) statement(f *fileScan, lines []string, i int, caller string) (int, error) {
 	binds, calls := len(f.binds), len(f.calls)
-	readBinds(f, lines, i, caller, false)
+	last := min(readBinds(f, lines, i, caller, false), w.until)
 	end, from := i, 0
 	for {
 		next, after := readCalls(f, lines, end, from, caller)
+		if next == end && end < last {
+			next, after = end+1, 0
+		}
 		if next == end {
 			break
 		}

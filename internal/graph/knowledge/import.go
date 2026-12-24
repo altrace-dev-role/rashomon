@@ -3,6 +3,7 @@ package knowledge
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/rootio"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
 )
 
@@ -58,21 +60,36 @@ func (r Report) String() string {
 // Two sources that would be written under one name (notes/LEDGER.txt and
 // old/ledger.md are both ledger.json) are refused before either is read:
 // the second's rows would replace the first's, and the report would count
-// both as kept.
+// both as kept. The name is made once for each source and is the one its
+// rows are written under; a source whose name holds no letter or digit has
+// none and is refused, since its file would be the bare extension. Every
+// source is read, and held against the file its rows would replace (kept),
+// before any is written, so an import that is refused for one source has
+// written nothing for another.
 func Import(root string, sources []string, g *graph.Store, rid string, rev graph.Rev) (Report, error) {
-	written := map[string]string{}
-	for _, src := range sources {
+	names, written := make([]string, len(sources)), map[string]string{}
+	for i, src := range sources {
 		name := fileName(src)
+		if name == "" {
+			return Report{}, fmt.Errorf("knowledge: %s has no letter or digit to name the file of its rows by; nothing was written, rename it", src)
+		}
 		if first, ok := written[name]; ok {
 			return Report{}, fmt.Errorf("knowledge: %s and %s would both be written as %s.json; nothing was written, rename one", first, src, name)
 		}
-		written[name] = src
+		names[i], written[name] = name, src
 	}
 	idx := newResolver(g, rev)
+	read, reports := make([][]Row, len(sources)), make([]SourceReport, len(sources))
+	for i, src := range sources {
+		var err error
+		if read[i], reports[i], err = importOne(root, names[i], src, idx, rid); err != nil {
+			return Report{}, err
+		}
+	}
 	var rep Report
-	for _, src := range sources {
-		sr, err := importOne(root, src, idx, rid)
-		if err != nil {
+	for i, sr := range reports {
+		var err error
+		if sr.Written, err = WriteFile(root, names[i], read[i]); err != nil {
 			return Report{}, err
 		}
 		rep.Sources = append(rep.Sources, sr)
@@ -80,12 +97,19 @@ func Import(root string, sources []string, g *graph.Store, rid string, rev graph
 	return rep, nil
 }
 
-func importOne(root, src string, idx *resolver, rid string) (SourceReport, error) {
-	rows, unparsed, err := parse(src)
-	if err != nil {
-		return SourceReport{}, err
+// importOne reads src, whose rows are to be written as name.json under
+// root/Dir, and is its rows as they are written with the report of them. It
+// writes nothing.
+func importOne(root, name, src string, idx *resolver, rid string) ([]Row, SourceReport, error) {
+	p, err := parse(src)
+	if err == nil {
+		err = kept(root, name, src, p.from)
 	}
-	sr := SourceReport{File: src, Rows: len(rows), Unparsed: unparsed}
+	if err != nil {
+		return nil, SourceReport{}, err
+	}
+	rows := p.rows
+	sr := SourceReport{File: src, Rows: len(rows), Unparsed: p.unparsed}
 	for i := range rows {
 		r := &rows[i]
 		c, err := clause(r.Clause)
@@ -115,8 +139,49 @@ func importOne(root, src string, idx *resolver, rid string) (SourceReport, error
 			sr.Titles++
 		}
 	}
-	sr.Written, err = WriteFile(root, fileName(src), rows)
-	return sr, err
+	return rows, sr, nil
+}
+
+// kept refuses a source whose rows would replace, in name.json under
+// root/Dir, the rows of another: a row there whose source is not from, what
+// the rows of src name as theirs (parsed.from). The names of two sources are
+// held apart within one import (Import); this holds them apart from one
+// import to the next, where notes/LEDGER.txt imported today would otherwise
+// take the place of the rows old/ledger.md gave yesterday with no word of
+// it. A file that is not there, or does not read as rows of this schema,
+// says nothing of where it came from and is replaced as before; so is any
+// file where src is a team pack, whose rows each name a source of their own.
+func kept(root, name, src, from string) error {
+	if from == "" {
+		return nil
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil // nothing is there to replace, and the write says why
+	}
+	defer r.Close() //nolint:errcheck // the root holds only a directory handle
+	b, err := rootio.ReadRegular(r, filepath.Join(filepath.FromSlash(Dir), name+".json"), MaxKnowledgeFileBytes)
+	var f File
+	if err != nil || json.Unmarshal(b, &f) != nil || f.Schema != Schema {
+		return nil
+	}
+	for _, row := range f.Rows {
+		if was := row.Source.File; was != from && !(strings.HasSuffix(from, "/") && strings.HasPrefix(was, from)) {
+			return fmt.Errorf("knowledge: %s.json holds the rows of %q, and %s would replace them; nothing was written, rename the source or remove the file", name, was, src)
+		}
+	}
+	return nil
+}
+
+// parsed is one source as read: its rows, the count of its lines that
+// started as a row and did not parse, and from, what the source of each of
+// its rows names as its file: the source's base name, a directory's with a
+// slash after it, which the name of each record follows, and "" for a team
+// pack, whose rows each name their own.
+type parsed struct {
+	rows     []Row
+	unparsed int
+	from     string
 }
 
 // parse reads src by its shape: a directory is decision records; a file
@@ -125,22 +190,23 @@ func importOne(root, src string, idx *resolver, rid string) (SourceReport, error
 // file with at least one ledger row is a ledger; any other file holds
 // decision lines (a prose line that starts with a row id does not make a
 // ledger).
-func parse(src string) ([]Row, int, error) {
+func parse(src string) (parsed, error) {
 	info, err := os.Stat(src)
 	if err != nil {
-		return nil, 0, err
+		return parsed{}, err
 	}
 	if info.IsDir() {
-		return ParseADR(src)
+		rows, unparsed, err := ParseADR(src)
+		return parsed{rows: rows, unparsed: unparsed, from: filepath.Base(src) + "/"}, err
 	}
 	b, err := regfile.ReadCapped(src, MaxKnowledgeFileBytes)
 	if err != nil {
-		return nil, 0, err
+		return parsed{}, err
 	}
 	file := filepath.Base(src)
 	if file == TeamPackFile || IsTeamPack(b) {
 		rows, err := ParseTeamPack(b, time.Now())
-		return rows, 0, err
+		return parsed{rows: rows}, err
 	}
 	sum := sha256.Sum256(b)
 	rows, unparsed := ParseLedger(file, b)
@@ -154,7 +220,7 @@ func parse(src string) ([]Row, int, error) {
 	for i := range rows {
 		rows[i].Source.Digest = hex.EncodeToString(sum[:])
 	}
-	return rows, unparsed, nil
+	return parsed{rows: rows, unparsed: unparsed, from: file}, nil
 }
 
 // fileName is the source's base name without its extension, lower case,

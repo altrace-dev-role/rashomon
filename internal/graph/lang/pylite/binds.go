@@ -101,10 +101,13 @@ func readBases(lines []string, i, open int) ([]string, int, bool) {
 var compoundWords = []string{"if", "elif", "else", "try", "except", "finally", "with", "for", "while", "async"}
 
 // readBinds records the bindings of the statement on lines[i] in scope (a
-// class path when inClass). A statement with a call spanning lines is read
-// here on its first line only, and readInner reads the forms that bind
-// anywhere on the lines after it.
-func readBinds(f *fileScan, lines []string, i int, scope string, inClass bool) {
+// class path when inClass), and is the index of the last line it read. A
+// statement with a call spanning lines is read here on its first line only,
+// and readInner reads the forms that bind anywhere on the lines after it. An
+// import is read as one logical line (importLine) and the line returned is
+// its last: the caller goes on after it, so the lines a backslash joins are
+// joined once, and not once more from each of them.
+func readBinds(f *fileScan, lines []string, i int, scope string, inClass bool) int {
 	c, _, _ := strings.Cut(lines[i], "#")
 	add := func(self bool, name string, val valKind, ref string) {
 		f.binds = append(f.binds, bind{scope: scope, inClass: inClass, self: self, name: name, val: val, ref: ref, line: i + 1})
@@ -117,16 +120,16 @@ func readBinds(f *fileScan, lines []string, i int, scope string, inClass bool) {
 	switch w := firstWord(trim); w {
 	case "global", "nonlocal", "case":
 		other(trim[len(w):])
-		return
+		return i
 	case "import", "from":
-		stmt, _ := importLine(lines, i)
+		stmt, end := importLine(lines, i)
 		other(stmt)
-		return
+		return end
 	case "class":
 		if m := pats().class.FindStringSubmatch(c); m != nil {
 			add(false, m[2], valOther, "")
 		}
-		return
+		return i
 	}
 	for _, s := range statements(c) {
 		text := c[s[0]:s[1]]
@@ -150,6 +153,7 @@ func readBinds(f *fileScan, lines []string, i int, scope string, inClass bool) {
 		}
 		other(text[:eqs[len(eqs)-1]])
 	}
+	return i
 }
 
 // readInner records, as valOther in scope, each binding on line i's code c

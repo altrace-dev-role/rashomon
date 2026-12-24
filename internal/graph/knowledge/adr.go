@@ -3,11 +3,13 @@ package knowledge
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/rootio"
 )
 
 // An architecture decision record directory holds one Markdown file per
@@ -20,8 +22,20 @@ import (
 // the text and its first sentence as the clause; an accepted record is
 // approved and DECLARED, a deprecated one retired, a superseded one
 // superseded, any other a candidate. The count of unparsed files is zero.
+//
+// The directory is one a clone fills, so its records are listed and read
+// through a root opened at it, each a regular file of at most
+// MaxKnowledgeFileBytes that is opened without blocking. A record that is a
+// link is refused with the whole directory, wherever it leads: followed, it
+// would bring the words of a file outside the directory, any file its reader
+// may open, into rows a brief carries.
 func ParseADR(dir string) ([]Row, int, error) {
-	es, err := os.ReadDir(dir)
+	rt, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rt.Close() //nolint:errcheck // the root holds only a directory handle
+	es, err := fs.ReadDir(rt.FS(), ".")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -31,7 +45,10 @@ func ParseADR(dir string) ([]Row, int, error) {
 		if !ok || e.IsDir() {
 			continue
 		}
-		b, err := regfile.ReadCapped(filepath.Join(dir, e.Name()), MaxKnowledgeFileBytes)
+		if e.Type()&fs.ModeSymlink != 0 {
+			return nil, 0, fmt.Errorf("knowledge: %s is a link, and a record is read from its own file alone", filepath.Join(dir, e.Name()))
+		}
+		b, err := rootio.ReadRegular(rt, e.Name(), MaxKnowledgeFileBytes)
 		if err != nil {
 			return nil, 0, err
 		}

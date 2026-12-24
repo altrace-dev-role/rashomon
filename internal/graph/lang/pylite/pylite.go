@@ -751,32 +751,25 @@ func (r Resolver) symIn(from Unit, mod, attr string) (graph.ID, bool) {
 // a file past it is no program.
 const maxBrackets = 200
 
-// balanced is nil when brackets balance over src outside string literals,
-// and otherwise the parse refusal: a closer with no opener at the line it
-// is on, or, at the end of the file, the outermost opener still open at
-// the line it opened (the last line depth rose from zero). Brackets that
-// nest deeper than maxBrackets are refused at the line that does: each call
-// is read to its close, so the depth is how often one byte is read.
+// balanced is nil when the brackets of src balance, and otherwise the parse
+// refusal: a closer with no opener at the line it is on, or, at the end of
+// the file, the outermost opener still open at the line it opened (the last
+// line depth rose from zero). Brackets that nest deeper than maxBrackets are
+// refused at the line that does: each call is read to its close, so the depth
+// is how often one byte is read. src is read after blank (blank.go), which
+// leaves no bracket inside a string or a comment, so every bracket here is
+// the code's, as it is the scan's, and no quote is followed. A quote that
+// opens a string its line does not close, which blank ends there, would
+// otherwise hide every bracket up to the next quote of its kind from this
+// count and from maxBrackets, and none of them from the scan.
 func balanced(src string) error {
 	depth, line, opened := 0, 1, 0
-	var quote byte
 	for i := 0; i < len(src); i++ {
 		c := src[i]
 		if c == '\n' {
 			line++
 		}
 		switch {
-		case quote != 0:
-			if c == '\\' {
-				i++
-				if i < len(src) && src[i] == '\n' {
-					line++
-				}
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '\'' || c == '"':
-			quote = c
 		case c == '#':
 			for i+1 < len(src) && src[i+1] != '\n' {
 				i++

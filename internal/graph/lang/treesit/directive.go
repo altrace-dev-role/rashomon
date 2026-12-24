@@ -3,17 +3,24 @@ package treesit
 import "strings"
 
 // cond is a conditional this place is in: the first token of the branch
-// being read, and whether a branch before it was read.
+// being read, whether a branch before it was read, and the parenthesis open
+// where the branch starts (lexer.paren), which is the one open again where
+// the branch's tokens are taken back.
 type cond struct {
 	from  int
 	later bool
+	paren int32
 }
 
 // directive reads a line of the preprocessor with the lines it continues
 // on (directiveEnd): an include is an import. Of a conditional each branch
 // is read that stands alone (whole), but none of an "#if 0". Where one does
 // not, only the first is, so that a bracket two branches share is counted
-// once.
+// once. A conditional inside maxNestDepth others is refused as code that
+// nests as deep is (nesting): the end of each branch reads again the tokens
+// read since the branch began (whole), so a token would be read once for
+// every conditional around it, and a file of them, each inside the last, by
+// its square.
 func (l *lexer) directive() {
 	e := directiveEnd(l.src, l.i)
 	name, rest := cutWord(strings.TrimLeft(l.src[l.i+1:e], " \t"))
@@ -25,13 +32,17 @@ func (l *lexer) directive() {
 			l.imports = append(l.imports, Import{Spec: spec, Line: line})
 		}
 	case "if", "ifdef", "ifndef":
+		if len(l.conds) >= maxNestDepth {
+			l.deep = line
+			return
+		}
 		value, _, _ := strings.Cut(rest, "/") // before a comment
 		if name != "if" || strings.TrimSpace(value) != "0" || l.skipBranch(true) {
-			l.conds = append(l.conds, cond{from: len(l.t)})
+			l.conds = append(l.conds, cond{from: len(l.t), paren: l.paren})
 		}
 	case "else", "elif":
 		if l.endBranch() {
-			l.conds[len(l.conds)-1] = cond{from: len(l.t), later: true}
+			l.conds[len(l.conds)-1] = cond{from: len(l.t), later: true, paren: l.paren}
 		} else {
 			l.conds = l.conds[:max(0, len(l.conds)-1)]
 			l.skipBranch(false)
@@ -95,7 +106,7 @@ func (l *lexer) endBranch() bool {
 		return true
 	}
 	if c.later {
-		l.t = l.t[:c.from]
+		l.t, l.paren = l.t[:c.from], c.paren
 	}
 	return c.later
 }

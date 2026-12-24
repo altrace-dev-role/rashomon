@@ -13,15 +13,14 @@ func readJava(r *reader) error {
 			continue
 		}
 		end := r.through(at, len(r.t))
-		name, line := "", r.t[at].line
+		var name spelling
 		for k := r.after(at+1, "static"); k < end && !r.is(k, ";"); k++ {
-			name += r.text(k)
+			name.add(r.text(k))
 		}
-		if r.is(at, "package") {
-			r.f.Package = name
-		} else if name != "" {
-			r.f.Imports = append(r.f.Imports, Import{Spec: name, Line: line})
-			r.bindJava(name, r.is(at+1, "static"))
+		if spec := name.String(); r.is(at, "package") {
+			r.f.Package = spec
+		} else if r.imports(spec, r.t[at].line) {
+			r.bindJava(spec, r.is(at+1, "static"))
 		}
 		i = end
 	}

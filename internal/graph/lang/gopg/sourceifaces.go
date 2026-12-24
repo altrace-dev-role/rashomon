@@ -18,7 +18,10 @@ type standsFor struct{ typ, iface *srcType }
 // value is compared, so each is a possibility and no fact. behind is, by
 // the id of an interface's method, the methods a call of it may reach: a
 // type's own, never another interface's. A generic type is not matched,
-// since what it is made of is not said until it is used.
+// since what it is made of is not said until it is used. An interface more
+// than maxBehind types may stand behind is said nothing of, and the
+// interfaces read after maxBehindAll pairs are found, or maxAnswered methods
+// asked of the types tried, are not matched.
 func (s *source) matchInterfaces() (found []standsFor, behind map[graph.ID][]*srcFunc) {
 	having := map[string][]*srcType{}
 	var ifaces []*srcType
@@ -39,18 +42,34 @@ func (s *source) matchInterfaces() (found []standsFor, behind map[graph.ID][]*sr
 	}
 	behind = map[graph.ID][]*srcFunc{}
 	said := &asking{of: map[askKey]listed{}}
+	answered := 0
 	for _, i := range ifaces {
 		asks, ok := said.asked(i.byName(), 0)
 		if !ok || len(asks) == 0 {
 			continue
 		}
+		var types []*srcType
+		var has [][]*srcFunc
 		for _, d := range having[asks[0].name] {
-			has := d.answers(asks)
-			if has == nil {
-				continue
+			if answered += len(asks); answered > maxAnswered {
+				return found, behind
 			}
+			if fns := d.answers(asks); fns != nil {
+				types, has = append(types, d), append(has, fns)
+			}
+			if len(types) > maxBehind {
+				break
+			}
+		}
+		if len(types) > maxBehind {
+			continue
+		}
+		if len(found)+len(types) > maxBehindAll {
+			return found, behind
+		}
+		for k, d := range types {
 			found = append(found, standsFor{typ: d, iface: i})
-			for n, fn := range has {
+			for n, fn := range has[k] {
 				if !fn.abstract {
 					behind[asks[n].id] = append(behind[asks[n].id], fn)
 				}
@@ -59,6 +78,23 @@ func (s *source) matchInterfaces() (found []standsFor, behind map[graph.ID][]*sr
 	}
 	return found, behind
 }
+
+// maxBehind is how many types may stand behind one interface, maxBehindAll
+// how many behind the interfaces of one source in all, and maxAnswered how
+// many methods those interfaces may ask of the types tried for them, each
+// type tried counted for every method its interface asks for. An interface
+// that asks for what every type has, as one method named Close is, has every
+// type behind it, and a call of its method may reach them all: a source of n
+// such interfaces and n such types holds n squared pairs, each one a record
+// and each tried at the cost of the methods asked. Past maxBehind the source
+// says nothing of who stands behind that interface, since a part of the
+// types would read as all of them; past either of the others it says nothing
+// of the interfaces not yet matched. It says less, never wrong.
+const (
+	maxBehind    = 1 << 8
+	maxBehindAll = 1 << 16
+	maxAnswered  = 1 << 22
+)
 
 // made is the type d's declaration spells, byName d as its name spells it.
 func (d *srcType) made() texpr   { return texpr{e: d.spec.Type, in: d.in, params: d.params} }

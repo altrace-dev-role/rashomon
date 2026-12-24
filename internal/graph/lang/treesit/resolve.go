@@ -36,6 +36,9 @@ func (r Resolver) imported(sp *spec, at place, f File) []graph.ID {
 		}
 	}
 	for _, im := range f.Imports {
+		if len(im.Spec) > maxSpecBytes {
+			continue // no path of a repository: one a reader took whole from a string
+		}
 		if u, ok := r.named(im.Spec); ok {
 			add(graph.UnitID(r.Of, u))
 			continue
@@ -49,6 +52,57 @@ func (r Resolver) imported(sp *spec, at place, f File) []graph.ID {
 		}
 	}
 	return out
+}
+
+// maxSpecBytes is how long the path of an import may be. Each place a path
+// may lie at is spelled as long as the path (targets), for every import of
+// it, and a use that shares one path among the names in its braces spells it
+// once for each of them; no file of a repository lies at a path so long. A
+// longer one is no import: the readers that spell a path token by token keep
+// none (spelling, reader.imports), and one a reader took whole, as a string
+// is, ends nowhere (imported).
+const maxSpecBytes = 4096
+
+// spelling is a name spelled token by token, as the path of an import is. It
+// is held to maxSpecBytes, past which it is no name and spells "": joined as
+// strings, each token would copy what the ones before it spelled.
+type spelling struct {
+	b    strings.Builder
+	over bool
+}
+
+// add spells text after what is spelled.
+func (s *spelling) add(text string) {
+	if s.over = s.over || s.b.Len()+len(text) > maxSpecBytes; !s.over {
+		s.b.WriteString(text)
+	}
+}
+
+// String is the name spelled, "" for none and for one past maxSpecBytes.
+func (s *spelling) String() string {
+	if s.over {
+		return ""
+	}
+	return s.b.String()
+}
+
+// imports keeps an import of the path spec read at line, and reports whether
+// it did. It keeps none of no path or of one past maxSpecBytes, and none once
+// the paths kept would spell more than a file may hold (maxSourceBytes): the
+// names in a use's braces each spell the path before the braces again, so a
+// file of them spells its own length many times over. The first import there
+// is no room for ends them, and the file's imports say less, never wrong.
+func (r *reader) imports(spec string, line int) bool {
+	if spec == "" || len(spec) > maxSpecBytes {
+		return false
+	}
+	if r.spelled+len(spec) > maxSourceBytes {
+		r.spelled = maxSourceBytes
+		return false
+	}
+	r.spelled += len(spec)
+	r.f.Imports = append(r.f.Imports, Import{Spec: spec, Line: line})
+	return true
 }
 
 // maxSegments is how many parts of an import's path are read, from its

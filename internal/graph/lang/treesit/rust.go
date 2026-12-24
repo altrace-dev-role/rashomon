@@ -110,36 +110,43 @@ func (r *reader) macroRust(i, end int) int {
 
 // useRust reads one tree of a use from i to end, prefix the path before it:
 // a path to each name it brings in, a glob's with its star, and the name it
-// has here (bindRust).
+// has here (bindRust). A path past maxSpecBytes brings nothing in, nor does
+// what its braces hold, and a tree is not read once the file's imports have
+// no room for another (imports).
 func (r *reader) useRust(i, end int, prefix string) {
 	if !r.nest(i) {
 		return
 	}
 	defer r.unnest()
+	if r.spelled >= maxSourceBytes {
+		return
+	}
 	line := 0
 	spec, alias := prefix, ""
+	var own spelling // what the tree's tokens spell after spec
 	for ; i < end; i++ {
 		switch {
 		case r.is(i, "{"):
-			for _, p := range r.parts(i, false) {
-				r.useRust(p[0], p[1], spec)
+			if spec += own.String(); !own.over && len(spec) <= maxSpecBytes {
+				for _, p := range r.parts(i, false) {
+					r.useRust(p[0], p[1], spec)
+				}
 			}
 			return
 		case r.is(i, "as"):
 			alias = r.text(i + 1)
 			i = end
 			continue
-		case r.is(i, "self") && prefix != "" && spec == prefix:
+		case r.is(i, "self") && prefix != "" && spec == prefix && own.b.Len() == 0:
 			spec = strings.TrimSuffix(prefix, "::") // use a{self}, which rustc refuses, has none
 		default:
-			spec += r.text(i)
+			own.add(r.text(i))
 		}
 		if line == 0 {
 			line = r.t[i].line
 		}
 	}
-	if spec != "" && line > 0 {
-		r.f.Imports = append(r.f.Imports, Import{Spec: spec, Line: line})
+	if spec += own.String(); line > 0 && !own.over && r.imports(spec, line) {
 		r.bindRust(spec, alias)
 	}
 }
@@ -153,7 +160,7 @@ func (r *reader) modRust(x extent, end int, scope string) int {
 		return r.t[i+1].pair + 1
 	}
 	if r.isWord(i) {
-		r.f.Imports = append(r.f.Imports, Import{Spec: "self::" + r.text(i), Line: r.t[i].line})
+		r.imports("self::"+r.text(i), r.t[i].line)
 	}
 	return r.through(i, end)
 }
