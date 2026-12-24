@@ -83,7 +83,7 @@ func TestList_HoldsNoMoreThanOneElement(t *testing.T) {
 			read++
 		}
 	})
-	if read == 0 || allocs > 64 {
+	if read == 0 || (!raceEnabled && allocs > 64) {
 		t.Errorf("reading %d empty elements took %.0f allocations; want a handful, whatever the count", MaxList, allocs)
 	}
 }
