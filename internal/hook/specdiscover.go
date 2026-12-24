@@ -1,7 +1,6 @@
 package hook
 
 import (
-	"crypto/rand"
 	"errors"
 	"io/fs"
 	"os"
@@ -107,21 +106,12 @@ func WriteSpecBindings(storeRoot string, b *spec.Bindings) error {
 
 // specTrustKey is the store's trust key, spec.TrustKeyBytes random bytes at
 // spec.TrustKeyFile (0600), learn's ensureKey at the store root: read, or
-// made when absent or of another length, which leaves any bindings signed
-// under the old one unsigned.
+// made only when absent. A key that is there and does not read, or is of
+// another length, is an error and is never replaced (store.SecretKey): the
+// spec and the knowledge bindings are both signed under it, so a new one
+// would untrust them all.
 func specTrustKey(storeRoot string) ([]byte, error) {
-	path := filepath.Join(storeRoot, spec.TrustKeyFile)
-	if b, err := os.ReadFile(path); err == nil && len(b) == spec.TrustKeyBytes {
-		return b, nil
-	}
-	key := make([]byte, spec.TrustKeyBytes)
-	if _, err := rand.Read(key); err != nil {
-		return nil, err
-	}
-	if err := store.ReplaceFile(path, key); err != nil {
-		return nil, err
-	}
-	return key, nil
+	return store.SecretKey(filepath.Join(storeRoot, spec.TrustKeyFile), spec.TrustKeyBytes)
 }
 
 // SpecLocations is the repository spec candidates for cwd: spec.Locations

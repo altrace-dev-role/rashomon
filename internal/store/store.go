@@ -146,7 +146,7 @@ func Open(root string) (*Store, error) {
 		return nil, err
 	}
 
-	key, err := loadOrCreateKey(filepath.Join(root, FileInstallKey))
+	key, err := installKey(root).loadOrCreate()
 	if err != nil {
 		return nil, err
 	}
@@ -172,17 +172,33 @@ var ErrNoStore = errors.New("store: no store at this location")
 // once now has an install identity they never installed, and the next `status`
 // truthfully reports a store as present because a different command fabricated
 // it. Presence is decided by the same file a plain detach looks for.
+//
+// A store whose key is gone is ErrNoKey, never a store with a new key: its
+// records are digested under the old one, and a read that made another would
+// find nothing of what they hold and say so as if nothing were there.
 func OpenExisting(root string) (*Store, error) {
 	if root == "" {
 		return nil, ErrNoStore
 	}
-	if _, err := os.Stat(filepath.Join(root, FileInstallMeta)); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, ErrNoStore
-		}
+	meta, err := loadMeta(filepath.Join(root, FileInstallMeta))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoStore
+	}
+	if err != nil {
 		return nil, err
 	}
-	return Open(root)
+	key, err := installKey(root).load()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoKey
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Open's own step: the root's mode is the store's whoever opens it.
+	if err := os.Chmod(root, dirMode); err != nil {
+		return nil, err
+	}
+	return &Store{root: root, installID: meta.InstallID, key: key, barrier: barrierSync}, nil
 }
 
 // ReadInstallID reads the install id from root's install.json without
@@ -852,48 +868,41 @@ const (
 	settleDelay    = 5 * time.Millisecond
 )
 
-func loadOrCreateKey(path string) ([]byte, error) {
-	for attempt := 0; ; attempt++ {
-		b, err := os.ReadFile(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			break
+// loadOrCreateMeta is the install record at path, made where nothing is
+// there, as keyFile.loadOrCreate makes a key: another process's record,
+// made first, is the record.
+func loadOrCreateMeta(path string) (InstallRecord, error) {
+	for range createAttempts {
+		meta, err := loadMeta(path)
+		if !errors.Is(err, fs.ErrNotExist) {
+			return meta, err
 		}
+		raw := make([]byte, installIDLen)
+		if _, err := rand.Read(raw); err != nil {
+			return meta, err
+		}
+		meta = InstallRecord{
+			InstallID:       hex.EncodeToString(raw),
+			CreatedAtUnixMS: time.Now().UnixMilli(),
+			SchemaVersion:   SchemaVersion,
+		}
+		encoded, err := json.Marshal(meta)
 		if err != nil {
-			return nil, err
+			return meta, err
 		}
-		key, derr := hex.DecodeString(strings.TrimSpace(string(b)))
-		if derr == nil && len(key) == keyLen {
-			return key, nil
+		if err := createExclusive(path, append(encoded, '\n')); !errors.Is(err, fs.ErrExist) {
+			return meta, err
 		}
-		if attempt >= settleAttempts {
-			return nil, errors.New("store: install key is malformed")
-		}
-		time.Sleep(settleDelay)
 	}
-
-	key := make([]byte, keyLen)
-	if _, err := rand.Read(key); err != nil {
-		return nil, err
-	}
-
-	if err := createExclusive(path, []byte(hex.EncodeToString(key)+"\n")); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			// Another handler created it first. Its key is the install's key;
-			// ours was never linked and is discarded.
-			return loadOrCreateKey(path)
-		}
-		return nil, err
-	}
-	return key, nil
+	return InstallRecord{}, errors.New("store: " + FileInstallMeta + " is removed as often as it is made")
 }
 
-func loadOrCreateMeta(path string) (InstallRecord, error) {
+// loadMeta is the install record at path, waited on as settleAttempts says,
+// and never made: a missing file is an error matching fs.ErrNotExist.
+func loadMeta(path string) (InstallRecord, error) {
 	var meta InstallRecord
 	for attempt := 0; ; attempt++ {
 		b, err := os.ReadFile(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			break
-		}
 		if err != nil {
 			return meta, err
 		}
@@ -905,28 +914,6 @@ func loadOrCreateMeta(path string) (InstallRecord, error) {
 		}
 		time.Sleep(settleDelay)
 	}
-
-	raw := make([]byte, installIDLen)
-	if _, err := rand.Read(raw); err != nil {
-		return meta, err
-	}
-	meta = InstallRecord{
-		InstallID:       hex.EncodeToString(raw),
-		CreatedAtUnixMS: time.Now().UnixMilli(),
-		SchemaVersion:   SchemaVersion,
-	}
-	encoded, err := json.Marshal(meta)
-	if err != nil {
-		return meta, err
-	}
-
-	if err := createExclusive(path, append(encoded, '\n')); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return loadOrCreateMeta(path)
-		}
-		return meta, err
-	}
-	return meta, nil
 }
 
 // createExclusive publishes a fully written file under a name that must not

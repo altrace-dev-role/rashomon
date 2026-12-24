@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -582,20 +581,11 @@ func (l *Ledger) activeBytes() ([]byte, error) {
 }
 
 // ensureKey reads the learner's key, creating it (32 random bytes, 0600) on
-// first use.
+// first use. A key that is there and does not read is an error and is never
+// replaced (store.SecretKey): every project's manifest is signed under it.
 func ensureKey(path string) ([]byte, error) {
-	if b, err := os.ReadFile(path); err == nil && len(b) == 32 {
-		return b, nil
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	key := make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		return nil, err
-	}
-	if err := store.ReplaceFile(path, key); err != nil {
-		return nil, err
-	}
-	return key, nil
+	return store.SecretKey(path, 32)
 }

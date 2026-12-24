@@ -9,7 +9,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
+
+// maxPauseBytes caps the read of the pause marker, one decimal instant and a
+// newline. A marker over it does not read, and MarkerUnreadable then says it
+// is there, so recording stays off (every hook reads it first, so the read
+// must be bounded whatever the file has become).
+const maxPauseBytes = 4 << 10
 
 // FileRecordingPaused is the marker under the store root that Pause writes
 // and Resume removes. Its content is the Unix millisecond instant recording
@@ -60,7 +68,7 @@ const PausedSessionID = "recording-paused"
 // whether it is paused. A root that does not exist yet is not paused -- there
 // is nothing under it to say so, and that is a real "no", not an error.
 func Paused(root string) (paused bool, since time.Time, err error) {
-	b, err := os.ReadFile(filepath.Join(root, FileRecordingPaused))
+	b, err := regfile.ReadCapped(filepath.Join(root, FileRecordingPaused), maxPauseBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, time.Time{}, nil
 	}

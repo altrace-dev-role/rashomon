@@ -47,7 +47,9 @@ func (p specProject) readKey() []byte {
 // trust (32 bytes, 0600) and reuses after: discovery reads the spec as
 // trusted, and a second trust, of the edited file, keeps the key. A key file
 // of another length is no key: the bindings read unsigned, and the next
-// trust makes a new key and signs under it.
+// trust refuses, names the file and leaves it as it is, since a new key
+// would untrust the knowledge rows too (CRIT-2.3). Once a person removes it,
+// a trust makes a new key and signs under it.
 func TestST1n_TheVerbsOwnBindingReadsTrusted(t *testing.T) {
 	p := newSpecProject(t, specUnit)
 	atSpecTerminal(t, &person{answer: typedPrefix(t, specUnit)}, nil)
@@ -76,21 +78,32 @@ func TestST1n_TheVerbsOwnBindingReadsTrusted(t *testing.T) {
 	if tr := p.trust(); tr != spec.Trusted {
 		t.Errorf("discovery after the second trust: %q, want trusted", tr)
 	}
-	if err := os.WriteFile(filepath.Join(p.root, spec.TrustKeyFile), key[:spec.TrustKeyBytes-1], 0o600); err != nil {
+	keyPath, short := filepath.Join(p.root, spec.TrustKeyFile), key[:spec.TrustKeyBytes-1]
+	if err := os.WriteFile(keyPath, short, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if tr := p.trust(); tr != spec.Untrusted {
 		t.Errorf("discovery under a %d-byte key: %q, want untrusted", spec.TrustKeyBytes-1, tr)
 	}
 	atSpecTerminal(t, &person{answer: typedPrefix(t, specVet)}, nil)
+	if code, out, errOut := specRun(t, "", "trust"); code != 1 || out != unsignedLine || !strings.Contains(errOut, keyPath) {
+		t.Fatalf("trust under a %d-byte key: exit %d, stdout %q, stderr %q; want a refusal that names %s", len(short), code, out, errOut, keyPath)
+	}
+	if kept, err := os.ReadFile(keyPath); err != nil || !bytes.Equal(kept, short) {
+		t.Errorf("the refused trust left the key as %d bytes, %v; want it as it was", len(kept), err)
+	}
+	if err := os.Remove(keyPath); err != nil {
+		t.Fatal(err)
+	}
+	atSpecTerminal(t, &person{answer: typedPrefix(t, specVet)}, nil)
 	if code, out, errOut := specRun(t, "", "trust"); code != 0 || !strings.HasPrefix(out, unsignedLine+"trusted "+p.path) {
-		t.Fatalf("trust under a %d-byte key: exit %d, stdout %q, stderr %q", spec.TrustKeyBytes-1, code, out, errOut)
+		t.Fatalf("trust with the key removed: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	if again := p.readKey(); bytes.Equal(again, key) {
-		t.Error("the trust over a short key kept the old key")
+		t.Error("the trust with no key made the old key")
 	}
 	if tr := p.trust(); tr != spec.Trusted {
-		t.Errorf("discovery after the trust over a short key: %q, want trusted", tr)
+		t.Errorf("discovery after the trust under a new key: %q, want trusted", tr)
 	}
 }
 

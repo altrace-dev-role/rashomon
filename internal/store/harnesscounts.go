@@ -160,7 +160,7 @@ func HarnessSeenCount(root, key string) (int, error) {
 // store exists here" by statting install.json alone, never install.key, so
 // creating only the key here is safe under that rule. A later, genuine
 // Open on the same root loads this same key rather than minting a second
-// one (loadOrCreateKey's own idempotence), so a session counted before
+// one (keyFile.loadOrCreate's own idempotence), so a session counted before
 // install and one counted after digest identically.
 func HarnessKey(root string) ([]byte, error) {
 	if err := os.MkdirAll(root, dirMode); err != nil {
@@ -169,7 +169,7 @@ func HarnessKey(root string) ([]byte, error) {
 	if err := os.Chmod(root, dirMode); err != nil {
 		return nil, err
 	}
-	return loadOrCreateKey(filepath.Join(root, FileInstallKey))
+	return installKey(root).loadOrCreate()
 }
 
 // harnessSessionDigest is the keyed digest harness_counts.json's sessions
