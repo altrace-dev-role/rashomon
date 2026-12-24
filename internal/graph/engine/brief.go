@@ -77,6 +77,11 @@ type Options struct {
 	// Refused): above 0, a reason that says the index holds no such
 	// thing is not proven, since a refused file may declare it.
 	Refused int
+	// RankWeights is the repository's own weights of the five features a
+	// candidate is ranked by (rankFeatures), .rashomon/rank.json as the
+	// caller read it; nil ranks by the shipped sum. They order the related
+	// lines and settle no role.
+	RankWeights *[5]float64
 }
 
 func (o Options) band() bandFunc {
@@ -140,7 +145,7 @@ func Build(g *graph.Store, rev graph.Rev, prompt string, opt Options) Brief {
 	}
 	nb := Traverse(g, ids, Depth, rev)
 	b.Neighborhood = len(nb.Distance)
-	b.Candidates = Rank(g, nb, b.Seeds, outside)
+	b.Candidates = Rank(g, nb, b.Rows, outside, opt.RankWeights)
 	related, decisions := Select(g, rev, b.Candidates)
 	byID := map[graph.ID]Candidate{}
 	for _, c := range b.Candidates {
@@ -449,7 +454,7 @@ func (b Brief) tables(hits bool) string {
 		if c.Reach {
 			reach = 1
 		}
-		fmt.Fprintf(&sb, "%6.2f  d=%d base=%.2f lex=%.2f know=%d reach=%d  %-8s %s  via %s\n", c.Score, c.Distance, c.Base, c.Lex, len(c.Knowledge), reach, c.Kind, c.ID, c.Via)
+		fmt.Fprintf(&sb, "%6.2f  d=%d base=%.2f lex=%.2f know=%d reach=%d role=%s  %-8s %s  via %s\n", c.Score, c.Distance, c.Base, c.Lex, len(c.Knowledge), reach, c.PathRole, c.Kind, c.ID, c.Via)
 	}
 	fmt.Fprintf(&sb, "\nselect (budget %d lines):\n", MaxLines)
 	for _, d := range b.Decisions {

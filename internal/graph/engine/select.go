@@ -18,8 +18,9 @@ const MaxLines = 5
 // Line is one delivered line: the unit, file, table, lesson or decision it
 // stands for, the candidates it carries, its score (the best member's), and
 // for a lesson or decision the file line it anchors to, the best-scored
-// line it applies to. Role is the role the line holds (roles.go) or "" for
-// a related line Select kept; Consumers is the unit line's consumer files.
+// line it applies to. PathRole is what the line's file is for and BestLex the
+// best lexical score of its members, which settle a tied score (lineBefore).
+// Role is the role the line holds (roles.go) or "" for a related line Select kept; Consumers is the unit line's consumer files.
 // Band is a role line's band (bands.go), "" on a related line; Unknown is
 // the kinds of role line the unit line names as withheld, and Record the
 // unit line's claim by the records the request names (record.go). Slot is its
@@ -30,6 +31,8 @@ type Line struct {
 	Score     float64
 	Members   []graph.ID
 	Anchor    graph.ID
+	PathRole  pathClass
+	BestLex   float64
 	Role      string
 	Basis     string
 	Band      string
@@ -49,7 +52,7 @@ type Decision struct {
 }
 
 // Select groups candidates by the file or table that would carry them,
-// orders the groups by their best score, and keeps MaxLines. A lesson or
+// orders the groups by their best score (lineBefore), and keeps MaxLines. A lesson or
 // decision that applies in the neighborhood is a line of its own, scored
 // as the best line it applies to, so its words arrive whole beside that
 // line; a table line that only repeats what other lines carry is dropped;
@@ -66,7 +69,7 @@ func Select(g Reader, rev graph.Rev, cands []Candidate) ([]Line, []Decision) {
 		}
 		l := groups[key]
 		if l == nil {
-			l = &Line{Key: key}
+			l = &Line{Key: key, Score: c.Score, PathRole: c.PathRole}
 			groups[key] = l
 			order = append(order, key)
 		}
@@ -74,6 +77,7 @@ func Select(g Reader, rev graph.Rev, cands []Candidate) ([]Line, []Decision) {
 		if c.Score > l.Score {
 			l.Score = c.Score
 		}
+		l.BestLex = max(l.BestLex, c.Lex)
 		member[c.ID] = key
 	}
 	for _, c := range cands {
@@ -88,6 +92,7 @@ func Select(g Reader, rev graph.Rev, cands []Candidate) ([]Line, []Decision) {
 				continue
 			}
 			l.Score = max(l.Score, groups[key].Score)
+			l.BestLex = max(l.BestLex, groups[key].BestLex)
 			if anchors(key, groups[key].Score, l.Anchor, anchorScore) {
 				l.Anchor, anchorScore = key, groups[key].Score
 			}
@@ -97,10 +102,7 @@ func Select(g Reader, rev graph.Rev, cands []Candidate) ([]Line, []Decision) {
 		member[c.ID] = c.ID
 	}
 	sort.SliceStable(order, func(i, j int) bool {
-		if groups[order[i]].Score != groups[order[j]].Score {
-			return groups[order[i]].Score > groups[order[j]].Score
-		}
-		return order[i] < order[j]
+		return lineBefore(groups[order[i]], groups[order[j]])
 	})
 	order = dropRepeatedHubs(g, rev, groups, order)
 	index := map[graph.ID]int{}
@@ -124,6 +126,24 @@ func Select(g Reader, rev graph.Rev, cands []Candidate) ([]Line, []Decision) {
 		}
 	}
 	return lines, decisions
+}
+
+// lineBefore is whether line a comes before b: the higher score, then
+// production before documentation before a test, then the better lexical
+// match, then the more members, and the lower key only where nothing the
+// request or the graph says tells them apart.
+func lineBefore(a, b *Line) bool {
+	switch {
+	case a.Score != b.Score:
+		return a.Score > b.Score
+	case a.PathRole != b.PathRole:
+		return a.PathRole < b.PathRole
+	case a.BestLex != b.BestLex:
+		return a.BestLex > b.BestLex
+	case len(a.Members) != len(b.Members):
+		return len(a.Members) > len(b.Members)
+	}
+	return a.Key < b.Key
 }
 
 // anchors is whether key, at score, is a better anchor than cur at

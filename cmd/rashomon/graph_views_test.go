@@ -54,12 +54,20 @@ func has(t *testing.T, text string, wants ...string) {
 	}
 }
 
+// shopFiles is webFiles in a language whose calls no reader reads: one unit,
+// the symbol purgeSessions, and a file that requires its file and calls it.
+var shopFiles = map[string]string{
+	"shop/composer.json": "{}\n",
+	"shop/src/store.php": "<?php\nfunction purgeSessions($n) {\n  return $n;\n}\n",
+	"shop/src/app.php":   "<?php\nrequire_once __DIR__ . '/store.php';\nfunction render($n) {\n  return purgeSessions($n);\n}\n",
+}
+
 // A count that was not read is unknown, in the two figures apart, and the
 // files that could have held a use are named once, though two counts rest on
 // them. With no index the source is read, and nothing is written.
 func TestGraphImpact_SaysUnknownAndNeverZero(t *testing.T) {
 	dir := t.TempDir()
-	webProject(t, dir, false)
+	putFiles(t, dir, shopFiles)
 	out, errs, code := said(t, "graph", "impact", "purgeSessions", dir)
 	if code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
@@ -69,15 +77,52 @@ func TestGraphImpact_SaysUnknownAndNeverZero(t *testing.T) {
 		t.Errorf("an answer wrote %v", left)
 	}
 
-	webProject(t, dir, true)
+	if err := graphIndex([]string{dir}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 	out, errs, code = said(t, "graph", "impact", "purgeSessions", dir)
 	if code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	has(t, out, "used directly by: unknown proven, unknown with possible uses\n",
-		"not read, so a use there is in no count:\n  2 files of a kind whose reader reads no such use (calls): web/src/app.ts, web/src/store.ts\nfrom the index")
+		"not read, so a use there is in no count:\n  2 files of a kind whose reader reads no such use (calls): shop/src/app.php, shop/src/store.php\nfrom the index")
 	if strings.Contains(out, " 0 ") {
 		t.Errorf("a count that was not read is a zero:\n%s", out)
+	}
+}
+
+// TestBRRANK1_ImpactListsImportersApartFromCalls: the files that import the
+// target's module are a section of their own, production first, whose head
+// says no call site is proven; the counts of uses beside it stay unknown.
+// Break: print no section, and a person reads "unknown" where the index
+// holds the files to open; count the imports, and unknown reads as two.
+func TestBRRANK1_ImpactListsImportersApartFromCalls(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	noStore(t)
+	dir := t.TempDir()
+	putFiles(t, dir, shopFiles)
+	putFiles(t, dir, map[string]string{
+		"shop/a/tests/purge.php": "<?php\nrequire_once __DIR__ . '/../../src/store.php';\n",
+	})
+	if err := graphIndex([]string{dir}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	out, errs, code := said(t, "graph", "impact", "purgeSessions", dir)
+	if code != exitOK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	has(t, out, "used directly by: unknown proven, unknown with possible uses\n",
+		"module imported by 2 files (imports of shop/src/store.php; call sites not proven):\n  shop/src/app.php\n  shop/a/tests/purge.php\nnot read,")
+	if strings.Contains(out, "direct dependents:") {
+		t.Errorf("an import is listed as a use:\n%s", out)
+	}
+	// The agent's tool lists the same two for the file.
+	got, isErr := mcpText(t, dir, "autosteer_impact", map[string]any{"target": "shop/src/store.php"})
+	if isErr || !strings.Contains(got, "package or module imported by 2:\n") {
+		t.Errorf("autosteer_impact: %v\n%s", isErr, got)
+	}
+	if out, errs, code = said(t, "graph", "impact", "render", dir); code != exitOK || strings.Contains(out, "imported by") {
+		t.Errorf("a file nothing imports: exit %d, %q, printed\n%s", code, errs, out)
 	}
 }
 

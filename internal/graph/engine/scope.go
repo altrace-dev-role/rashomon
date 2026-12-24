@@ -231,6 +231,9 @@ type ScopeRow struct {
 // (df, any field) and over their names and paths alone (nameDF): one pass
 // over the store serves Scope and Units.
 type corpus struct {
+	// g is the store the corpus was read from, for a scored symbol's file
+	// (nodeRole); nil in a corpus made by hand.
+	g      Reader
 	rev    graph.Rev
 	idf    bool
 	nodes  []graph.Node
@@ -260,7 +263,7 @@ type corpus struct {
 // so its own words cannot vote for it (the B' confound, GRAPH-SLOT1); a
 // unit is not scored but is recorded, since Units resolves to one.
 func scan(g *graph.Store, rev graph.Rev) corpus {
-	c := corpus{rev: rev, index: map[graph.ID]int{}, unitsAt: map[string][]graph.ID{}, df: map[string]int{}, nameDF: map[string]int{},
+	c := corpus{g: g, rev: rev, index: map[graph.ID]int{}, unitsAt: map[string][]graph.ID{}, df: map[string]int{}, nameDF: map[string]int{},
 		files: map[string]graph.ID{}, bases: map[string][]graph.ID{}, syms: map[string][]graph.ID{}, exts: map[string]bool{}}
 	for _, n := range g.Nodes(rev) {
 		if n.Kind == "unit" {
@@ -378,13 +381,16 @@ func (c corpus) scope(prompt string, opt Options) ([]Seed, []ScopeRow, map[strin
 }
 
 // score is every node that scores against toks at weights, best first, and
-// the seeds among them.
+// the seeds among them. A node of documentation or of a test keeps its
+// class's share of its score (roleWeight), so the code it repeats the words
+// of seeds before it.
 func (c corpus) score(toks []string, weights map[string]float64) ([]Seed, []ScopeRow) {
 	weight := func(t string) float64 { return weights[t] }
 	var rows []ScopeRow
 	for i, n := range c.nodes {
 		s, hits := Score(toks, c.fields[i], weight)
 		if s > 0 {
+			s *= roleWeight(nodeRole(c.g, c.rev, n.ID))
 			rows = append(rows, ScopeRow{ID: n.ID, Kind: n.Kind, Score: s, Hits: hits})
 		}
 	}

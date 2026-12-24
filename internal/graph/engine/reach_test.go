@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,11 +14,10 @@ import (
 // from services/auth, the purge job in jobs/ lies outside the working
 // directory, so it gains ReachBonus among the candidates; from the index
 // root nothing is outside and nothing gains.
-// On the role lines (W-M1.12) the clause is the consumer order: the unit
-// has two consumers outside it, the purge job and the test file, so the
-// first consumer line from jobs/ names the test file the agent cannot
-// open by name, from tests/ the purge job, and from the root, where both
-// are in reach, the one the prompt's words reach.
+// On the role lines (W-M1.12) the clause orders the consumers of one path
+// role: production code leads a test wherever the agent stands (BR-RANK1),
+// so from jobs/ too the first consumer line names the purge job, and not the
+// test file the agent cannot open by name.
 // No lesson or decision is in the store: the first clause of the product
 // statement tested alone.
 // No unit rule applies here: the shipped one (W-M1.40) withholds a unit
@@ -49,20 +49,28 @@ func TestGR1_OutOfReachCodeRanksAboveWhatTheAgentCanRead(t *testing.T) {
 		t.Fatalf("%s is not a candidate", id)
 		return Candidate{}
 	}
-	for _, id := range []graph.ID{purge} {
-		if c := find(cwd, id); !c.Reach || c.Score != c.Base+ReachBonus || c.Score <= c.Base {
-			t.Errorf("from services/auth %s = %+v, want Reach and base+%.2f", id, c, ReachBonus)
+	// scored is whether c's score is its base, its share of the best lexical
+	// score and its bonuses, reach among them or not, at its role's weight.
+	scored := func(b Brief, c Candidate, reach float64) bool {
+		best := 0.0
+		for _, r := range b.Rows {
+			best = max(best, r.Score)
 		}
+		want := c.Base + LexWeight*c.Lex/best + KnowledgeBonus*float64(min(len(c.Knowledge), 1)) + reach
+		return math.Abs(c.Score-want*roleWeight(c.PathRole)) < 1e-9
 	}
-	if c := find(cwd, sessions); c.Reach || c.Score != c.Base {
-		t.Errorf("from services/auth the cwd's own file %s = %+v, want in reach at its base", sessions, c)
+	if c := find(cwd, purge); !c.Reach || !scored(cwd, c, ReachBonus) {
+		t.Errorf("from services/auth %s = %+v, want Reach and %.2f for it", purge, c, ReachBonus)
+	}
+	if c := find(cwd, sessions); c.Reach || !scored(cwd, c, 0) {
+		t.Errorf("from services/auth the cwd's own file %s = %+v, want in reach with no bonus", sessions, c)
 	}
 	for _, c := range root.Candidates {
-		if c.Reach || c.Score != c.Base+KnowledgeBonus*float64(min(len(c.Knowledge), 1)) {
+		if c.Reach || !scored(root, c, 0) {
 			t.Errorf("from the root %s = %+v, want nothing out of reach", c.ID, c)
 		}
 	}
-	// The first consumer line names what the agent cannot open by name.
+	// The first consumer line names production code from every directory.
 	consumerLine := func(b Brief) string {
 		for _, l := range b.Lines[:b.Kept] {
 			if l.Role == RoleConsumer {
@@ -73,7 +81,7 @@ func TestGR1_OutOfReachCodeRanksAboveWhatTheAgentCanRead(t *testing.T) {
 	}
 	cases := []struct{ dir, want string }{
 		{"services/auth", "consumer '../../jobs/purge_sessions.py'"},
-		{"jobs", "consumer '../tests/unit/test_sessions.py'"},
+		{"jobs", "consumer 'purge_sessions.py'"},
 		{"tests", "consumer '../jobs/purge_sessions.py'"},
 		{"", "consumer 'jobs/purge_sessions.py'"},
 	}

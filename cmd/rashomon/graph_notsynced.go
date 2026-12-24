@@ -28,7 +28,7 @@ type notSyncedError struct {
 func (e *notSyncedError) Unwrap() error { return e.err }
 
 func (e *notSyncedError) Error() string {
-	return notSyncedWords(e.root, os.Args[0], pgraphBeside())
+	return notSyncedWords(e.root, os.Args[0], pgraphFound())
 }
 
 // indexError is err as graph index reports a failed build: a missing pgraph
@@ -62,12 +62,47 @@ func pgraphBeside() string {
 	return p
 }
 
+// pgraphOnPath is the full path of the pgraph a shell would start by its bare
+// name: the first regular file of that name, one that may be run, in the
+// directories PATH lists, or "" when there is none. It reads the directories
+// itself, since this binary links no package that starts a process (H-17). A
+// directory PATH gives as empty or relative is passed over, as os/exec does:
+// what is there depends on where the person stands when they type the line.
+func pgraphOnPath() string {
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		p := filepath.Join(dir, pgraphName())
+		fi, err := os.Stat(p)
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		if runtime.GOOS == "windows" || fi.Mode().Perm()&0o111 != 0 {
+			return p
+		}
+	}
+	return ""
+}
+
+// pgraphFound is the word to run pgraph by: the path of the one beside this
+// binary, else the bare name where PATH has one, else "".
+func pgraphFound() string {
+	if p := pgraphBeside(); p != "" {
+		return p
+	}
+	if pgraphOnPath() != "" {
+		return "pgraph"
+	}
+	return ""
+}
+
 // notSyncedWords is what a person is told when the index cannot be built
 // because pgraph has not synced the repository: why, in plain words, and
 // the lines to type, each as typed. started is the name this program was
 // started by, which is the word to run it again by (typedName); beside is the
-// full path of pgraph where it sits beside this program, or "". With it, the
-// lines are that path's sync of root and the same graph index again. With
+// word to run pgraph by where it is on this machine (pgraphFound), or "". With
+// it, the lines are its sync of root and the same graph index again. With
 // none, pgraph is not on this machine as far as rashomon can tell, so the
 // first line installs it, as the docs do, and the sync is by its bare name.
 // A path is one shell word, as the sibling line has it (pathWord).

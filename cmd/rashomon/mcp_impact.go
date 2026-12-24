@@ -112,18 +112,24 @@ func (v impactView) path(b *strings.Builder, dir, target string) ([]string, bool
 }
 
 // uses lists the callers of every symbol the files declare and the importers
-// of the units, each from a file that is not one of them.
+// of the units and of the modules the files declare, each from a file that is
+// not one of them. An import ends at the package in one language and at the
+// file's own module in another.
 func (v impactView) uses(b *strings.Builder, files []string, units []graph.ID) {
 	var syms []graph.ID
+	imported := slices.Clone(units)
 	for _, f := range files {
 		for _, e := range v.s.Out(graph.FileID(f), v.rev, graph.Declares) {
 			syms = append(syms, e.Dst)
+			if kind, _ := symName(e.Dst); kind == "mod" {
+				imported = append(imported, e.Dst)
+			}
 		}
 	}
 	outside := func(id graph.ID) bool { return !slices.Contains(files, v.fileOf(id)) }
 	v.callers(b, syms, outside)
-	importers := v.sources(units, graph.Imports, outside)
-	v.list(b, "package imported by", "", importers)
+	importers := v.sources(imported, graph.Imports, outside)
+	v.list(b, "package or module imported by", "", importers)
 }
 
 // symbols answers a symbol's name: the ones whose whole qualified name it

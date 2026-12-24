@@ -23,7 +23,8 @@ import (
 // covering name (the file or function named as the phrase over the one
 // named after it), then by how much of the rest of the prompt the unit's
 // names cover; what still ties, or ties on different tokens, is settled
-// by the call direction between the tied units (the callee owns) or
+// by the units' roles (production over documentation over tests), then by
+// the call direction between the tied units (the callee owns), or
 // refused. A claim under half the phrase's weight is refused. Nothing is
 // faked.
 
@@ -166,7 +167,7 @@ func Units(g Reader, c corpus, target, rest []string, weights map[string]float64
 			}
 			continue
 		}
-		picks = append(picks, cl.pick(id, of, weights))
+		picks = append(picks, cl.pick(id, of, weights, func(n graph.ID) pathClass { return nodeRole(g, c.rev, n) }))
 	}
 	if known(head) && !anyCovers(picks, head) {
 		if alone != "" {
@@ -263,7 +264,9 @@ func (cl *unitClaim) add(id graph.ID, f Fields, T []string, weights map[string]f
 	}
 }
 
-func (cl *unitClaim) pick(id graph.ID, of float64, weights map[string]float64) UnitPick {
+// pick is the claim as a UnitPick, its nodes best first. Nodes that cover the
+// phrase alike are ordered by role, production first, then by id.
+func (cl *unitClaim) pick(id graph.ID, of float64, weights map[string]float64, role func(graph.ID) pathClass) UnitPick {
 	p := UnitPick{ID: id, Path: cl.path, Of: of, Callable: cl.callable, Precision: cl.precision, Mass: cl.mass, Tokens: keys(cl.covered)}
 	for _, t := range p.Tokens {
 		p.Covered += weights[t]
@@ -293,6 +296,9 @@ func (cl *unitClaim) pick(id graph.ID, of float64, weights map[string]float64) U
 		}
 		if a.all != b.all {
 			return a.all > b.all
+		}
+		if ra, rb := role(a.id), role(b.id); ra != rb {
+			return ra < rb
 		}
 		return a.id < b.id
 	})
@@ -339,7 +345,8 @@ func covers(have, need map[string]bool) bool {
 // settle refuses the first pick when it is under the floor, and when
 // others tie with it on class and coverage settles the tie: on the same
 // tokens, by the claim's kind, the precision of its best name and the
-// rest of the prompt it names; then by the call direction, the one unit
+// rest of the prompt it names; then by what the units are for, production
+// before documentation before tests; then by the call direction, the one unit
 // the others call and that calls none of them; else refused as ambiguous.
 func settle(g Reader, c corpus, picks []UnitPick, single bool) []UnitPick {
 	if len(picks) == 0 {
@@ -365,6 +372,9 @@ func settle(g Reader, c corpus, picks []UnitPick, single bool) []UnitPick {
 		for n = 1; n < len(picks) && !before(picks[0], picks[n]) && picks[n].Class == picks[0].Class && picks[n].Covered == picks[0].Covered; n++ {
 		}
 	}
+	if n = leadRole(picks[:n]); n == 1 {
+		return picks
+	}
 	if sink := calledUnit(g, c, picks[:n]); sink >= 0 {
 		picks[0], picks[sink] = picks[sink], picks[0]
 		return picks
@@ -374,6 +384,17 @@ func settle(g Reader, c corpus, picks []UnitPick, single bool) []UnitPick {
 		picks[0].Refused = "ambiguous: '" + strings.Join(picks[0].Tokens, " ") + "' names code in " + strconv.Itoa(n) + " units"
 	}
 	return picks
+}
+
+// leadRole orders tied picks by what each unit is for (unitRole) and is how
+// many share the first's class: the ones still tied.
+func leadRole(tied []UnitPick) int {
+	sort.SliceStable(tied, func(i, j int) bool { return unitRole(tied[i].Path) < unitRole(tied[j].Path) })
+	n := 1
+	for n < len(tied) && unitRole(tied[n].Path) == unitRole(tied[0].Path) {
+		n++
+	}
+	return n
 }
 
 // nameBefore is whether a's claim beats b's on the same tokens: a

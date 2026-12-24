@@ -23,8 +23,8 @@ func ruleKind(kind string) bool { return kind == "decision" || kind == "requirem
 
 // UnitBrief is the brief for the first write in unit at rev. Lines, in
 // order: the consumers (files of other units with a Calls, MayCall,
-// Imports or References edge into the unit's files or symbols, most edges
-// first, then path; cut to leave room for up to three of the lines below), the rules and decisions whose applies_to reach the unit, its
+// Imports or References edge into the unit's files or symbols, production
+// before documentation before tests, then most edges first, then path; cut to leave room for up to three of the lines below), the rules and decisions whose applies_to reach the unit, its
 // files or its symbols, the lessons by applies_to (each by id), then the
 // prompt brief's reuse line for this unit when it had one. A line whose
 // key the prompt brief already delivered is left out of the first three
@@ -181,7 +181,8 @@ func unitTargets(g Reader, rev graph.Rev, unit graph.ID) []graph.ID {
 }
 
 // consumerLines is one consumer line per file outside the unit with an
-// edge into it, most edges first; Members are the calling symbols.
+// edge into it, production before documentation before tests, then most edges
+// first; Members are the calling symbols.
 func consumerLines(g Reader, rev graph.Rev, unit graph.ID, targets []graph.ID) []Line {
 	count := map[graph.ID]int{}
 	members := map[graph.ID][]graph.ID{}
@@ -202,6 +203,9 @@ func consumerLines(g Reader, rev graph.Rev, unit graph.ID, targets []graph.ID) [
 		files = append(files, f)
 	}
 	sort.Slice(files, func(i, j int) bool {
+		if ri, rj := fileRole(files[i]), fileRole(files[j]); ri != rj {
+			return ri < rj
+		}
 		if count[files[i]] != count[files[j]] {
 			return count[files[i]] > count[files[j]]
 		}

@@ -53,7 +53,7 @@ func TestKnowledge_TheUnitsOwnRecordIsTheLine(t *testing.T) {
 	if !strings.Contains(b.Text(), "reuse 'services/orgs/orgs/settings.py' (named to use) declares 'get_org_settings'; imports 'orgs.models'; ADR-0007 applies") {
 		t.Errorf("the reuse line does not carry its record:\n%s", b.Text())
 	}
-	if !strings.Contains(b.Text(), "\nunit 'services/auth' (by word coverage; runner-up 'jobs') declares 'is_expired', 'create_session', 'SESSION_TTL_SECONDS'; is consumed by 'jobs/purge_sessions.py', 'tests/unit/test_sessions.py' and 1 more; INC-212 applies\n") {
+	if !strings.Contains(b.Text(), "\nunit 'services/auth' (by word coverage; runner-up 'jobs') declares 'is_expired', 'create_session', 'SESSION_TTL_SECONDS'; is consumed by 'jobs/purge_sessions.py', 'reports/daily.py' and 1 more; INC-212 applies\n") {
 		t.Errorf("the unit line does not carry the unit's own lesson:\n%s", b.Text())
 	}
 	if strings.Contains(b.Text(), "decision ADR-0007") {

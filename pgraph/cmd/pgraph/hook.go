@@ -164,7 +164,7 @@ func hookSync(ctx context.Context, start string) (root string, err error) {
 }
 
 // hookLine is the one stderr line of a hook sync that failed: fixed words
-// and one class of five, never a path and never the error's own text, since
+// and one class of six, never a path and never the error's own text, since
 // the line lands in a session a person may share. The CLI form, pgraph sync
 // <root>, prints the detail. The longest line is 78 bytes. The locked class
 // keeps the words "another sync", which TestPW1b pins on the hook's line.
@@ -179,6 +179,8 @@ func hookLine(ctx context.Context, err error) string {
 		class = "not a regular file"
 	case errors.Is(err, errOverCap):
 		class = "over the size cap"
+	case isColdModCache(err):
+		class = "module cache empty"
 	}
 	return "pgraph: not synced (" + class + "); run pgraph sync <root> for the detail"
 }
