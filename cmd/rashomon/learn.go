@@ -2,10 +2,8 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -334,29 +332,23 @@ func notSentLine(ls learn.Lesson) string {
 }
 
 func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
-	raw, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	var peek struct {
-		Lessons []struct {
-			ID string `json:"id"`
-		} `json:"lessons"`
-	}
-	if json.Unmarshal(raw, &peek) == nil {
-		for _, ls := range peek.Lessons {
-			if strings.HasPrefix(ls.ID, "mined-") {
-				return fmt.Errorf("learn import: refusing row id %q (mined- prefix is reserved for local mining); nothing was imported", ls.ID)
-			}
-		}
-	}
+	defer f.Close() //nolint:errcheck // read-only
 	had := map[string]bool{}
 	for _, ls := range l.Lessons() {
 		had[ls.ID] = true
 	}
-	added, skipped, err := l.Import(bytes.NewReader(raw), time.Now())
+	added, skipped, err := l.Import(f, time.Now())
 	if err != nil {
 		return err
+	}
+	for _, ls := range l.Lessons() {
+		if !had[ls.ID] && strings.HasPrefix(ls.ID, "mined-") {
+			return fmt.Errorf("learn import: refusing row id %q (mined- prefix is reserved for local mining); nothing was imported", ls.ID)
+		}
 	}
 	// The file's text was written somewhere else, and nothing here says by
 	// whom: each row it added is tainted, whatever it says of itself, so it
