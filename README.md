@@ -19,7 +19,11 @@
 
 Coding agents finish edits and claim tests pass when a check never ran, failed behind a pipe, or missed a caller across the repository. rashomon records what the agent actually executed and checks its claims against that record. It recognizes lint, typecheck, and scan gates behind wrappers such as `npm run lint`, `make lint`, and `pre-commit run`, and reads a runner's own summary line when a pipe hides its exit status. Before the agent starts, it briefs it from native call graphs in all 9 languages the index reads, production code first.
 
-Integrity checks mark the ways a green result can be bent, keeping ids and counts and never a byte of the edit. `forbid_code` judges edits against a rule in your spec, `gate_weakened` marks a command that skips or hides a gate's checks, and `gate_config_edited` marks an edit to a gate's own configuration. Set `edit_marks` to `on` in rashomon's `config.json` to add `test_removed`, `skip_added`, `assertions_removed`, `suppression_added`, and `generated_edited`.
+Integrity checks mark the ways a green result can be bent, keeping ids and counts and never a byte of the edit. `forbid_code` judges edits against a rule in your spec, `gate_weakened` marks a command that skips or hides a gate's checks, and `gate_config_edited` marks an edit to a gate's own configuration. Set `edit_marks` to `on` in rashomon's `config.json` to add `test_removed`, `skip_added`, `assertions_removed`, `suppression_added`, and `generated_edited`. Gate summary reading covers Go, Python, Node/JS, Rust, Java/Maven, Gradle, CTest, PHP/Pest, Swift, Bun, `dotnet test`, and seven lint/typecheck/scan runners.
+
+In Go repositories, `pgraph` detects `reflect` and `cgo` call boundaries (reporting `unknown` instead of guessing `0`, while preserving real failing `unmet` rows) and links renamed symbols across checkouts via `pgraph link`. Pre-commit checks run at `git commit` boundaries to warn on unmet obligations without blocking.
+
+Local learning now types what resolved each episode across five learnable delta kinds and seven safety refusals (including short-flag and environment-value bypasses such as `git commit -n`, `curl -k`, `HUSKY=0`, and `MAVEN_OPTS=-DskipTests`), gates tier promotion on P10 holdout comparisons (`learn report --apply`), resets holdout evidence when a lesson is withdrawn or reworded, enforces a tool-output taint barrier on `learn promote` and previewed `learn share`, drafts spec rules from repeated human corrections (`learn corrections --draft`), and reports whether documented instruction files were loaded when rules were violated (`probe instructions` + `learn efficacy`).
 
 It never blocks the agent. The record stays on your machine, and rashomon makes zero network connections.
 
@@ -136,6 +140,8 @@ Add `.rashomon/workspace.json` to join shared tables, events, and HTTP routes ac
 | `rashomon watch` | Show what installing does, and install it once you answer `y` (`--agent all` answers Codex, Cursor, and Antigravity hooks) |
 | `rashomon graph index` / `rashomon graph view` / `rashomon graph impact` | Index the polyglot dependency graph, write interactive `rashomon-graph.html`, or trace 3-hop impact |
 | `rashomon learn mine` | Mine repeated mistakes from local sessions (`--agent all\|claude-code\|codex\|cursor\|gemini`); 0 tokens, proposed until approved |
+| `rashomon learn report [--apply]` / `corrections` / `efficacy` | Inspect P10 holdout verdicts (`--apply` moves tiers at a terminal), draft spec rules from repeated corrections (`--draft`), or check documented rule loads |
+| `rashomon learn promote` / `share` | Move an approved lesson across `personal` → `repository` → `organisation` (with `--scrub` for tainted text) or write a previewed SHA-256 share bundle |
 | `rashomon learn off` / `rashomon learn on` | Turn learning off or on, for you (`--user`, the default) or for this project (`--project`); read-only inspection still works while it is off |
 | `rashomon mcp` | Serve the project brief, impact, plan checks, and audit card over stdin/stdout as a local MCP server |
 | `rashomon wrap` | Print a shell wrapper (`--print-shell`) or judge a staged change (`pre-commit`) for an agent with no hooks |

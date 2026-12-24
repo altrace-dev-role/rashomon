@@ -181,10 +181,16 @@
         {
           "file": "internal/gateout/checks_test.go",
           "symbol": "TestPG2_ARunnerSilentOnAPassNeverPasses"
+        },
+        {
+          "file": "internal/gateout/dotnet.go"
+        },
+        {
+          "file": "internal/gateout/otherrun.go"
         }
       ],
       "id": "PF-PG2",
-      "implementation": "The hook records the runner (runner_name, a row of the binary's own list) and the stage of the pipe that hid its exit status (masked_by); the post reads a gate run's output, at most 1 MiB, in memory, classifies it with gateout's tables keyed by the runner's table word and writes gate_output. From call schema 8 (schema 9 adds location_unread) and rules version 11, a masked run whose every later stage is tail without -c, tee or a bare cat, that ended ok and was not backgrounded, takes its outcome from the runner's own summary line: summary_pass is green (not for make, npm, yarn or pnpm, whose output holds every step's lines: their pass stays masked), summary_fail is red, empty_run is absent, each carrying outcome_from output_summary into the steer line and the Stop line, which names the runner and says it was read from its output. A bare fail line decides only for a runner whose table has no summary form (none now). Every other masked run is never green: a run behind head, grep, wc, sort, cut or an unlisted stage, an output with no summary line, a runner no table names, an older record, and a status hidden by something that is not a pipe (|| true, ; echo $?) stay in the masked_inconclusive state. pytest's pass and fail are anchored to its summary line, a fail with a count of at least 1, so a line of another tool's in a delegated run's output that counts 0 failed or 0 errors, and a test's own log line, are not a failure (GATEOUT-ZERO1), a crash (Fatal Python error, Killed) is red, the delegate runners' own failure markers (make ***, npm ERR!, yarn error Command failed, ERR_PNPM) are red, and a gate word for a runner no table names stays the line's first word. unittest's pass is its count line with the OK under it, read together, and neither line alone is a verdict. Seven check runners have tables of their own, read for a run of their kind alone: ruff, golangci-lint, mypy and govulncheck for a pass and a failure, and tsc, eslint and cargo clippy for a failure only, since a clean run of theirs prints no line that says so, and a masked one stays masked_no_success_line. The check tables' lines are from memory, not from recorded runs.",
+      "implementation": "The hook records the runner (runner_name, a row of the binary's own list) and the stage of the pipe that hid its exit status (masked_by); the post reads a gate run's output, at most 1 MiB, in memory, classifies it with gateout's tables keyed by the runner's table word and writes gate_output. From call schema 8 (schema 9 adds location_unread) and rules version 11, a masked run whose every later stage is tail without -c, tee or a bare cat, that ended ok and was not backgrounded, takes its outcome from the runner's own summary line: summary_pass is green (not for make, npm, yarn or pnpm, whose output holds every step's lines: their pass stays masked), summary_fail is red, empty_run is absent, each carrying outcome_from output_summary into the steer line and the Stop line, which names the runner and says it was read from its output. A bare fail line decides only for a runner whose table has no summary form (none now). Every other masked run is never green: a run behind head, grep, wc, sort, cut or an unlisted stage, an output with no summary line, a runner no table names, an older record, and a status hidden by something that is not a pipe (|| true, ; echo $?) stay in the masked_inconclusive state. pytest's pass and fail are anchored to its summary line, a fail with a count of at least 1, so a line of another tool's in a delegated run's output that counts 0 failed or 0 errors, and a test's own log line, are not a failure (GATEOUT-ZERO1), a crash (Fatal Python error, Killed) is red, the delegate runners' own failure markers (make ***, npm ERR!, yarn error Command failed, ERR_PNPM) are red, and a gate word for a runner no table names stays the line's first word. unittest's pass is its count line with the OK under it, read together, and neither line alone is a verdict. Seven check runners have tables of their own, read for a run of their kind alone: ruff, golangci-lint, mypy and govulncheck for a pass and a failure, and tsc, eslint and cargo clippy for a failure only, since a clean run of theirs prints no line that says so, and a masked one stays masked_no_success_line. The check tables' lines are from memory, not from recorded runs. RulesVersion 36 adds dotnet test VSTest summary reading (per-assembly Passed!/Skipped!/Failed!, Test Run Failed/Aborted, Total tests: 0, and no-test/filter-match empty runs).",
       "integration": [
         {
           "event": "PreToolUse",
@@ -418,6 +424,18 @@
         {
           "file": "internal/verify/rules_code_test.go",
           "symbol": "TestEM2_TheStopReadsWhatThePostsFound"
+        },
+        {
+          "file": "internal/verify/producers.go",
+          "symbol": "producedObligations"
+        },
+        {
+          "file": "internal/verify/obligations.go",
+          "symbol": "LedgerAllMet"
+        },
+        {
+          "file": "internal/verify/producers.go",
+          "symbol": "ProposedCheckRow"
         }
       ],
       "id": "PF-PG5",
@@ -434,10 +452,8 @@
       ],
       "missing": [
         "the ledger verb replays from the record: the tree is read now and the final message is not held, so a file changed since the Stop reads its rows stale and judgment_disclosed reads unknown",
-        "the reason a forbid_code row reads unknown, content not read, is not persisted on the row",
-        "proposed_check rows",
-        "watched_red_then_green for a declared gate: watches keys reds by learned family, so a declared row has none (DECLARED-GATES1 G13)",
-        "the ledger verb reads files at replay, not at the Stop: the pgraph log, its digests, go.mod and the written Go files as they are when a person runs it"
+        "the ledger verb reads files at replay, not at the Stop: the pgraph log, its digests, go.mod and the written Go files as they are when a person runs it",
+        "StopInput.Produced and ProposedCheckRow have no production caller yet"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -511,6 +527,10 @@
         {
           "file": "internal/verify/obligations_test.go",
           "symbol": "TestPG7b_GreenOnlyDoesNotMeetWatched"
+        },
+        {
+          "file": "internal/verify/obligations.go",
+          "symbol": "LedgerAllMet"
         }
       ],
       "id": "PF-PG7",
@@ -525,12 +545,10 @@
           "handler": "cmd/rashomon/report_ledger.go"
         }
       ],
-      "missing": [
-        "the change's scope: the window is the session (PF-PG13)"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Watched red, then green"
     },
     {
@@ -619,6 +637,10 @@
         {
           "file": "internal/verify/rules_order.go",
           "symbol": "codeOver"
+        },
+        {
+          "file": "internal/verify/obligations.go",
+          "symbol": "LedgerAllMet"
         }
       ],
       "id": "PF-PG8",
@@ -630,8 +652,7 @@
         }
       ],
       "missing": [
-        "a Bash call with no then_check (its post never landed, the record was lost) leaves its order rule unknown at the Stop, never met (ORDER-LIVE1); an After whose after_hit was lost reads undecided only where its line is recorded, and a Then with no hit under withheld lines is a violation at the post and at the Stop",
-        "the ledger's all-met state (PF-PG5)"
+        "a Bash call with no then_check (its post never landed, the record was lost) leaves its order rule unknown at the Stop, never met (ORDER-LIVE1); an After whose after_hit was lost reads undecided only where its line is recorded, and a Then with no hit under withheld lines is a violation at the post and at the Stop"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -1040,23 +1061,43 @@
         {
           "file": "cmd/rashomon/probe_subagent_test.go",
           "symbol": "TestWM43_ASubagentEventLeavesItsMarkerAndNothingElse"
+        },
+        {
+          "file": "internal/verify/windows.go",
+          "symbol": "SubtaskWindow"
+        },
+        {
+          "file": "internal/verify/windows.go",
+          "symbol": "CommitWindow"
+        },
+        {
+          "file": "internal/verify/windows.go",
+          "symbol": "LastBoundarySeq"
+        },
+        {
+          "file": "internal/verify/windows.go",
+          "symbol": "GitVerb"
+        },
+        {
+          "file": "cmd/rashomon/pretool_pr.go",
+          "symbol": "gitCommit"
         }
       ],
       "id": "PF-PG13",
-      "implementation": "Every point kind maps to the session scope (v0 fact Q1), and only the Stop point and the post's steer point are evaluated in a session. SubagentStart and SubagentStop are installed and each leaves a fired marker and nothing else (W-M4.3).",
+      "implementation": "TurnWindow, SubtaskWindow, CommitWindow, LastBoundarySeq, and GitVerb (skipping git global value options including --git-dir and --work-tree) define scoped windows and boundary detection. PreToolUse handles git commit boundaries (treating -n as --no-verify) without blocking.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "PreToolUse",
+          "handler": "cmd/rashomon/pretool_pr.go"
         }
       ],
       "missing": [
-        "turn, subtask, commit, push and PR windows and their evaluation points",
-        "SubagentStop leaves a fired marker and opens no window; PreCompact is not installed"
+        "live EvaluateStop callers pass PointStop; subtask, commit, push, and PR window evaluation points are not yet wired into live hooks",
+        "PreCompact is not installed and SubagentStop leaves a fired marker without opening a window"
       ],
       "planned_pr": "",
       "session_proof": "",
-      "status": "none",
+      "status": "partial",
       "title": "Scopes"
     },
     {
@@ -1160,6 +1201,10 @@
         {
           "file": "internal/graph/lang/scip/scip_test.go",
           "symbol": "TestExtract_AFileNewerThanTheIndex"
+        },
+        {
+          "file": "internal/graph/lang/scip/real_scip_test.go",
+          "symbol": "TestExtract_RealSCIPTypescriptIndex"
         }
       ],
       "id": "PF-PL2",
@@ -1175,8 +1220,7 @@
         }
       ],
       "missing": [
-        "the facts reach the brief through an index written out of band (pgraph sync, rashomon graph index); an edit after the index lands at the next index, not as an overlay (W-M2.5)",
-        "no index.scip written by a real indexer has been read: the scip reader's fixtures are encoded by hand"
+        "the facts reach the brief through an index written out of band (pgraph sync, rashomon graph index); an edit after the index lands at the next index, not as an overlay (W-M2.5)"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -1205,6 +1249,14 @@
         {
           "file": "pgraph/cha_test.go",
           "symbol": "TestPL3_SoundOnPartialPrograms"
+        },
+        {
+          "file": "internal/platform/figures.go",
+          "symbol": "Figures"
+        },
+        {
+          "file": "cmd/rashomon/report_platform.go",
+          "symbol": "promptSymbols"
         }
       ],
       "id": "PF-PL3",
@@ -1215,9 +1267,7 @@
           "handler": "pgraph/cmd/pgraph/main.go"
         }
       ],
-      "missing": [
-        "no reader uses these facts beyond a package's family hash on the Stop's platform_impact row: the symbol line and the blast radius are later cards (PL-WIRE2, PF-PL7)"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
       "status": "built",
@@ -1249,6 +1299,14 @@
         {
           "file": "pgraph/cha_test.go",
           "symbol": "TestPL3_MayCallRefusedAtProven"
+        },
+        {
+          "file": "internal/platform/figures.go",
+          "symbol": "Figures"
+        },
+        {
+          "file": "cmd/rashomon/report_platform.go",
+          "symbol": "promptSymbols"
         }
       ],
       "id": "PF-PL4",
@@ -1259,9 +1317,7 @@
           "handler": "pgraph/cmd/pgraph/main.go"
         }
       ],
-      "missing": [
-        "no reader uses these facts beyond a package's family hash on the Stop's platform_impact row: the symbol line and the blast radius are later cards (PL-WIRE2, PF-PL7)"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
       "status": "built",
@@ -1500,6 +1556,10 @@
         {
           "file": "internal/graph/lang/treesit/cpp_calls_test.go",
           "symbol": "TestCalls_Cpp"
+        },
+        {
+          "file": "cmd/rashomon/report_platform.go",
+          "symbol": "promptSymbols"
         }
       ],
       "id": "PF-PL7",
@@ -1515,7 +1575,7 @@
         }
       ],
       "missing": [
-        "the bound's depth of 3 and 200 nodes are placeholders no measurement has set, and platform.Figures is called by no command"
+        "the bound's depth of 3 and 200 nodes are placeholders no measurement has set"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -1588,6 +1648,10 @@
         {
           "file": "cmd/rashomon/graph_views_test.go",
           "symbol": "TestGraphImpact_ANameIsNeverGuessed"
+        },
+        {
+          "file": "internal/platform/resolve_id.go",
+          "symbol": "Resolve"
         }
       ],
       "id": "PF-PL8",
@@ -1611,8 +1675,7 @@
         }
       ],
       "missing": [
-        "the platform read behind the ledger's rows (internal/platform) resolves no identifier strictly; the strict resolution is the repository graph's, and its refusal names the first ten candidates and counts the rest, not every one",
-        "no line at Stop: the Stop reads no platform graph, and only `rashomon report --ledger` shows a row",
+        "platform.Resolve implements strict identifier resolution returning all candidates, with no CLI/production caller yet",
         "the record holds no run's words (the hook records no command): a run covers a package only where its whole line is one of the go test lines that name it, bare or with one common flag, so an env prefix, an export, a wrapper, a cd or a pipe ahead of it reads unknown",
         "per-package outcome: a red go test over many packages does not say which failed, so it reads unknown for each",
         "a make or npm test gate owes no platform row: only a go test gate does",
@@ -1681,6 +1744,20 @@
         {
           "file": "pgraph/link_test.go",
           "symbol": "TestPL10_SimilarityOnRealBodies"
+        },
+        {
+          "file": "pgraph/linkcodec.go"
+        },
+        {
+          "file": "pgraph/cmd/pgraph/link.go"
+        },
+        {
+          "file": "internal/platform/links.go",
+          "symbol": "ReadLinks"
+        },
+        {
+          "file": "internal/platform/links.go",
+          "symbol": "ResolveLink"
         }
       ],
       "id": "PF-PL10",
@@ -1691,9 +1768,7 @@
           "handler": ""
         }
       ],
-      "missing": [
-        "a caller that fingerprints two commits and keeps the link where a session could read it"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
       "status": "built",
@@ -1729,10 +1804,32 @@
         {
           "file": "cmd/rashomon/mcp_test.go",
           "symbol": "TestMCP_ImpactNeverSaysNoneOfCallsItDidNotRead"
+        },
+        {
+          "file": "pgraph/boundary.go",
+          "symbol": "IsReflectCallTarget"
+        },
+        {
+          "file": "pgraph/boundary.go",
+          "symbol": "CallBoundaries"
+        },
+        {
+          "file": "internal/platform/boundary.go"
+        },
+        {
+          "file": "internal/graph/lang/gopg/boundary.go"
+        },
+        {
+          "file": "internal/verify/platform_unnamed.go",
+          "symbol": "hasUnnamedPlatformWrite"
+        },
+        {
+          "file": "internal/recap/platform.go",
+          "symbol": "BoundaryLines"
         }
       ],
       "id": "PF-PL11",
-      "implementation": "A figure is never a zero that was not read. engine.Impact gives each count with whether it is known (figure.Figure): where a file that can hold a use was not read for it, or its reader proves nothing, a count of zero is unknown and a count above zero is at least that, and the files are named (Gaps). `rashomon graph impact` prints unknown and never 0, the MCP tool says a file's callers are not known and names the files, and the ledger verb reads a written Go package unknown when there is no pgraph log. No reflection or cgo boundary is detected: a call made through either is in no count and marks none unknown.",
+      "implementation": "pgraph detects reflect call targets, internal/platform and gopg detect reflect and cgo (import \"C\") call boundaries, graph impact and prompt figures report unknown or a proven floor instead of 0, boundary packages preserve real unmet failures while blocking met/open, Stop and ledger warn with package and reason, and unnamed/partly-named writes emit a PlatformUnnamed unknown row in Go projects.",
       "integration": [
         {
           "event": "verb",
@@ -1747,13 +1844,10 @@
           "handler": "cmd/rashomon/mcp_impact.go"
         }
       ],
-      "missing": [
-        "a reflection and cgo call-boundary detector",
-        "an unnamed write owes no platform row"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Unknown, never zero"
     },
     {
@@ -2022,6 +2116,22 @@
         {
           "file": "internal/learn/effects_test.go",
           "symbol": "TestEffectsDecideFollowsSection83"
+        },
+        {
+          "file": "internal/learn/holdout.go",
+          "symbol": "EvaluateEffects"
+        },
+        {
+          "file": "internal/learn/holdout.go",
+          "symbol": "ApplyEffects"
+        },
+        {
+          "file": "internal/learn/holdout.go",
+          "symbol": "ReadEffects"
+        },
+        {
+          "file": "cmd/rashomon/learn_report.go",
+          "symbol": "cmdLearnReport"
         }
       ],
       "id": "PF-HD2",
@@ -2037,12 +2147,11 @@
         }
       ],
       "missing": [
-        "the effect moves no tier: learn report prints section 8.3's decision and nothing applies it, so no lesson is kept or demoted on a holdout comparison",
         "no effect has been measured: an interval needs pairs from at least eight developers (learn.MinDevelopers)"
       ],
       "planned_pr": "#413",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Lessons are hypotheses"
     },
     {
@@ -2177,10 +2286,26 @@
         {
           "file": "cmd/rashomon/learn_propose_test.go",
           "symbol": "TestLearnWording_IngestRefusesBadTextByRowNeverByText"
+        },
+        {
+          "file": "internal/episode/delta.go",
+          "symbol": "ClassifyDelta"
+        },
+        {
+          "file": "internal/episode/deltadiff.go",
+          "symbol": "shortWeakens"
+        },
+        {
+          "file": "internal/learn/delta.go",
+          "symbol": "ClassifyEpisode"
+        },
+        {
+          "file": "internal/learn/envpath_unix.go",
+          "symbol": "CheckEnvPathRender"
         }
       ],
       "id": "PF-HD4",
-      "implementation": "The masker half is built and the typed half is not. A mined lesson's text is its key's shared template with every word any of its episodes' commands typed masked (hideCommand, sharedTemplates), its id holds no word the text masks, Import refuses a text or an id that is secret-shaped, and a text reworded through `rashomon learn propose` and `rashomon learn ingest` passes the same checks before it replaces the template, still at proposed. A lesson is keyed by one of five episode kinds (act_failure, check_regression, correction, self_revert, retry_loop), not by the PRD's five delta kinds, and no closed refusal list exists.",
+      "implementation": "Episodes are typed across five learnable delta kinds, three non-packable kinds, seven closed refusals (including program-specific short flags git -n/-f, curl -k, and env-value bypasses such as HUSKY=0 and MAVEN_OPTS=-DskipTests), and CheckEnvPathRender (with UID ownership check; no live caller yet).",
       "integration": [
         {
           "event": "verb",
@@ -2191,12 +2316,10 @@
           "handler": "cmd/rashomon/learn_propose.go"
         }
       ],
-      "missing": [
-        "the five learnable delta kinds and the seven refusals (LRN-4, LRN-5, LRN-18, LRN-35): what resolved an episode is kept as the words the passing run added and removed, with no type"
-      ],
+      "missing": [],
       "planned_pr": "#411",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Typed deltas and refusals"
     },
     {
@@ -2341,6 +2464,10 @@
         {
           "file": "cmd/rashomon/learn_deliver_test.go",
           "symbol": "TestLRNT_ACompactionGivesTheLessonAgainInTheSameArm"
+        },
+        {
+          "file": "internal/learn/teampack.go",
+          "symbol": "teamPackLessons"
         }
       ],
       "id": "PF-HD6",
@@ -2362,7 +2489,6 @@
       "missing": [
         "a mined lesson is preventive: no miner or verb makes a corrective one, which only an imported row can be",
         "the one demotion rule acts on labels a person's learn label run wrote: no hook writes one (PF-HD1)",
-        "the pack kind (PF-HD7)",
         "no recorded session shows a trigger delivery (e2e)"
       ],
       "planned_pr": "#413",
@@ -2423,7 +2549,7 @@
         }
       ],
       "missing": [
-        "repository and organisation tiers through PRs (#84 review)",
+        "PR verification of .rashomon/team-pack.json (including repo/tier downgrade blocking and organisation escalation) is an external CI responsibility; this module verifies and imports packs locally",
         "the counts-only clause predates the 10-21 content ruling (Q0 reversed); the owner rules which holds"
       ],
       "planned_pr": "",
@@ -2484,10 +2610,22 @@
         {
           "file": "cmd/rashomon/learn_replay_test.go",
           "symbol": "TestLearnReplay_CountsAPushback"
+        },
+        {
+          "file": "internal/learn/corrections.go",
+          "symbol": "SummarizeCorrections"
+        },
+        {
+          "file": "internal/learn/corrections.go",
+          "symbol": "Corrections"
+        },
+        {
+          "file": "cmd/rashomon/learn_corrections.go",
+          "symbol": "cmdLearnCorrections"
         }
       ],
       "id": "PF-HD8",
-      "implementation": "Corrections are counted when a person asks for them, and are never shown to the agent. `rashomon audit` folds the Claude Code transcripts on disk into one count per kind of correction (interrupted, rejected, blocked, pushed back, failed again) and prints a card, and --keep keeps the before count. `rashomon learn replay` and `rashomon learn mine` count correction episodes by key: the person stopped the agent or refused a call, a rule of theirs refused one, or a line they typed opens by turning the agent back (episode.DefaultPushback, the one word list audit reads too). `rashomon learn sources` counts on how many other pull requests a review finding is raised again. No count is surfaced as a draft spec-rule suggestion, and prompt_class stays off.",
+      "implementation": "Corrections are counted when a person asks for them, and are never shown to the agent. `rashomon audit` folds the Claude Code transcripts on disk into one count per kind of correction (interrupted, rejected, blocked, pushed back, failed again) and prints a card, and --keep keeps the before count. `rashomon learn replay` and `rashomon learn mine` count correction episodes by key: the person stopped the agent or refused a call, a rule of theirs refused one, or a line they typed opens by turning the agent back (episode.DefaultPushback, the one word list audit reads too). `rashomon learn sources` counts on how many other pull requests a review finding is raised again. No count is surfaced as a draft spec-rule suggestion, and prompt_class stays off. `rashomon learn corrections [--draft] [--json]` summarizes repeated human corrections (>=3 sessions on >=2 UTC days) into draft forbid_command/protect_path rules without storing prompt text; diagnose counts correction_drafts.",
       "integration": [
         {
           "event": "verb",
@@ -2504,14 +2642,16 @@
         {
           "event": "verb",
           "handler": "cmd/rashomon/learn_mine.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_corrections.go"
         }
       ],
-      "missing": [
-        "the count surfaced as a draft spec-rule suggestion (LRN-23 to LRN-25; D-REC-3 open)"
-      ],
+      "missing": [],
       "planned_pr": "#414",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Human-correction counts"
     },
     {
@@ -2532,10 +2672,33 @@
         {
           "file": "cmd/rashomon/brief.go",
           "symbol": "printBrief"
+        },
+        {
+          "file": "internal/store/instructions.go"
+        },
+        {
+          "file": "internal/hookio/instructions.go",
+          "symbol": "ParseInstructions"
+        },
+        {
+          "file": "cmd/rashomon/probe_instructions.go",
+          "symbol": "cmdProbeInstructions"
+        },
+        {
+          "file": "internal/learn/efficacy.go",
+          "symbol": "EvaluateEfficacy"
+        },
+        {
+          "file": "internal/learn/efficacy.go",
+          "symbol": "MarkUnobservable"
+        },
+        {
+          "file": "cmd/rashomon/learn_efficacy.go",
+          "symbol": "cmdLearnEfficacy"
         }
       ],
       "id": "PF-HD9",
-      "implementation": "The project brief names each instruction file present at session start, the root's CLAUDE.md, .claude/CLAUDE.md and AGENTS.md and the user's CLAUDE.md, with its byte size, printed to the user by probe start and by rashomon brief, but no instruction-load record is written and the installer subscribes to no instruction-load event, so what Claude Code loaded is not known.",
+      "implementation": "Project brief lists present instruction files, `rashomon probe instructions` silently captures InstructionsLoaded records (hashed first 1 MiB, withheld below scope v5), `spec.Rule.DocumentedIn` and `<!-- rashomon:RULE_ID -->` markers map rules to files, and `rashomon learn efficacy [--since DUR] [--json]` reports closed verdicts (loaded_violated, not_loaded_violated, no_recorded_violation, unknown; protect_path without hits reports unknown).",
       "integration": [
         {
           "event": "SessionStart",
@@ -2544,10 +2707,14 @@
         {
           "event": "verb",
           "handler": "cmd/rashomon/brief.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_efficacy.go"
         }
       ],
       "missing": [
-        "instruction-load capture: the files Claude Code loaded, not the files present (LRN-26), and its report (LRN-27)"
+        "InstructionsLoaded is opt-in (rashomon probe instructions) and not auto-installed by watch while ScopeVersion == 21 keeps install.Events() frozen at 10 events, so efficacy reads unknown unless configured manually"
       ],
       "planned_pr": "",
       "session_proof": "",
@@ -2704,24 +2871,40 @@
         {
           "file": "internal/learn/ledger_test.go",
           "symbol": "TestP6_ImportLandsAtProposed"
+        },
+        {
+          "file": "internal/learn/promote.go",
+          "symbol": "PreviewPromote"
+        },
+        {
+          "file": "internal/learn/promote.go",
+          "symbol": "MaskForShare"
+        },
+        {
+          "file": "internal/learn/share.go",
+          "symbol": "BuildShareBundle"
+        },
+        {
+          "file": "cmd/rashomon/learn_promote.go",
+          "symbol": "cmdLearnPromote"
         }
       ],
       "id": "PF-HD12",
-      "implementation": "No lesson reaches active.json without a person's approval and an import always lands at proposed, but there are no personal, repository or organisation tiers, no taint tracking and no masked preview before send.",
+      "implementation": "Lessons carry personal/repository/organisation tiers (one tier at a time via `rashomon learn promote` with terminal one-time code), fail-closed taint barrier on tool output, team-pack rows, quarantined rows, and pre-upgrade mined- lessons (requiring `--scrub` to cross tiers), and previewed SHA-256 bundle export via `rashomon learn share --out FILE`.",
       "integration": [
         {
           "event": "verb",
           "handler": "cmd/rashomon/learn.go"
+        },
+        {
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_promote.go"
         }
       ],
-      "missing": [
-        "personal, repository and organisation tiers",
-        "taint for text from tool output",
-        "masked, previewed sharing (#84 review)"
-      ],
+      "missing": [],
       "planned_pr": "",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Promotion needs a person"
     },
     {
@@ -2761,22 +2944,40 @@
         {
           "file": "internal/learn/effects_test.go",
           "symbol": "TestEffectsDecideFollowsSection83"
+        },
+        {
+          "file": "internal/learn/holdout.go",
+          "symbol": "EvaluateEffects"
+        },
+        {
+          "file": "internal/learn/holdout.go",
+          "symbol": "ApplyEffects"
+        },
+        {
+          "file": "internal/learn/holdout.go",
+          "symbol": "ReadEffects"
+        },
+        {
+          "file": "internal/learn/ledger.go",
+          "symbol": "Withdraw"
+        },
+        {
+          "file": "cmd/rashomon/learn_report.go",
+          "symbol": "cmdLearnReport"
         }
       ],
       "id": "PF-HD14",
-      "implementation": "No raise carries a holdout-comparison record. `rashomon learn report` computes each lesson's holdout-minus-treated effect, its interval and the decision section 8.3 gives it (learn.Decide), and writes nothing; a tier still rises by the Wilson bound over its labels alone, and approval can return a quarantined lesson at proven from its old tally.",
+      "implementation": "Keyed lessons reach proven only through a HoldoutVerdict whose numbers back promotion (`AllowsPromote`), persisted in effects.json via `rashomon learn report --apply` with terminal code. Withdrawing, rewording, or re-approving after quarantine or demotion clears Holdout / resets evidence so no lesson inherits a prior text's proven or demoted verdict.",
       "integration": [
         {
-          "event": "none",
-          "handler": ""
+          "event": "verb",
+          "handler": "cmd/rashomon/learn_report.go"
         }
       ],
-      "missing": [
-        "the holdout-comparison record and its check on every raise (P10): learn.Decide's verdict is printed and applied by nothing"
-      ],
+      "missing": [],
       "planned_pr": "#413",
       "session_proof": "",
-      "status": "none",
+      "status": "built",
       "title": "Relax only through a holdout"
     },
     {
@@ -2917,10 +3118,14 @@
         {
           "file": "internal/seed/kept_test.go",
           "symbol": "TestSEED2a_TheKeptCountIsBoundedPerProjectAndRoundTrips"
+        },
+        {
+          "file": "internal/learn/delta.go",
+          "symbol": "ClassifyEpisode"
         }
       ],
       "id": "PF-HD17",
-      "implementation": "`rashomon learn mine` is the seed command: typed by a person and run by no hook, it reads the Claude Code transcripts already on disk for this project (the last N days, from where its last run stopped), keeps each mistake as an episode row (a key, counts and a template with the command's words masked) in the project's learning state, and adds the candidates the floors pass at proposed, where approval at a terminal applies unchanged. A mined episode is no label row, so it counts for no lesson's effect: only a session in which an approved lesson's trigger fired has an arm. `rashomon audit --keep` keeps the before count of corrections from the same transcripts.",
+      "implementation": "`rashomon learn mine` is the seed command: typed by a person and run by no hook, it reads the Claude Code transcripts already on disk for this project (the last N days, from where its last run stopped), keeps each mistake as an episode row (a key, counts and a template with the command's words masked) in the project's learning state, and adds the candidates the floors pass at proposed, where approval at a terminal applies unchanged. A mined episode is no label row, so it counts for no lesson's effect: only a session in which an approved lesson's trigger fired has an arm. `rashomon audit --keep` keeps the before count of corrections from the same transcripts. Mined episodes now record PF-HD4's typed deltas and closed refusals.",
       "integration": [
         {
           "event": "verb",
@@ -2931,14 +3136,12 @@
           "handler": "cmd/rashomon/audit.go"
         }
       ],
-      "missing": [
-        "what is kept is the miner's episode row, not PF-HD4's typed deltas and refusals"
-      ],
+      "missing": [],
       "planned_pr": "#411",
       "session_proof": "",
-      "status": "partial",
+      "status": "built",
       "title": "Seed from existing sessions"
     }
   ],
-  "tree": "f56a5b14d997cadd61e0b769470d7039c072f7ab"
+  "tree": "e690c73baaece8b0c1256d1ea418cf206f2f5bd1"
 }

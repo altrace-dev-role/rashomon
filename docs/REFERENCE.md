@@ -215,7 +215,12 @@ A later sync extracts proven facts again only for the packages whose files, by
 content hash, or whose imports changed; `pgraph sync -cha-debounce 10m .` also keeps the possible
 calls of a log written less than ten minutes ago, `-timings` prints what each
 step took, and `pgraph eval <corpus>` scores the possible calls found in a Go
-module against the hand-written `labels.tsv` in it.
+module against the hand-written `labels.tsv` in it. To carry renamed symbols
+across two checkouts, run `pgraph link <old-dir> <new-dir>` (writing
+`.pgraph/pgraph.links`). When a Go package calls through `reflect` or imports
+`"C"` (`cgo`), the graph marks a call boundary and reports counts as `unknown`
+(or `at least` a proven floor) instead of guessing `0`; the Stop and ledger
+warn with the package and reason, while preserving real failing `unmet` rows.
 
 A Python repository is indexed by `rashomon graph index` alone, by a reduced
 reader: definitions, imports and calls by name. In a Python repository, the
@@ -646,7 +651,7 @@ under the call if the command named it.
 | `rashomon learn replay [--days N] [--label FILE]` | Count the mistakes in the last N days (default 14) of Claude Code sessions on this machine and print the lessons they would give, with `<*>` for each word of a command that rashomon does not know: read here, written nowhere, 0 tokens; `--label` writes a sample to a new FILE for you to mark, and `rashomon learn replay --score FILE` reads the marks back |
 | `rashomon learn report [--apply]` | Print each lesson's effect, its interval and what the tier rules make of it; writes nothing. `--apply` makes the tier moves those rules name, once you type back a one-time code shown on the terminal, and keeps the verdicts in `effects.json`; refused while learning is off |
 | `rashomon learn corrections [--draft] [--json]` | Count the acts you stopped, refused or turned back in the sessions `learn mine` has read, and draft a `forbid_command` or `protect_path` rule for each one corrected in 3 sessions on 2 days; `--draft` prints the drafts as a spec file for you to read and add; writes nothing, and gives the agent nothing |
-| `rashomon learn efficacy [--since DUR] [--json]` | For each rule a file of instructions states, by a `<!-- rashomon:RULE_ID -->` marker in it or by `documented_in` in the spec, say whether that file was loaded when a call broke the rule; `unknown` unless this project's sessions recorded their loads, which needs an `InstructionsLoaded` hook that `watch` does not install and agreement to record paths; writes nothing |
+| `rashomon learn efficacy [--since DUR] [--json]` | For each rule a file of instructions states, by a `<!-- rashomon:RULE_ID -->` marker in it or by `documented_in` in the spec, say whether that file was loaded when a call broke the rule; `unknown` unless this project's sessions recorded their loads, which needs an `InstructionsLoaded` hook calling `rashomon probe instructions` (not installed by `watch`; silent `exit 0`, empty stdout, records path and first-1-MiB SHA-256 hash at record scope v5) and agreement to record paths; `protect_path` rules without violations report `unknown`; writes nothing |
 | `rashomon learn mine [--days N] [--budget 2s] [--agent NAME]` | Keep the mistakes in this project's last N days of sessions, read from where the last run stopped, and add the lessons they make candidates of at `proposed`; `--agent` says whose sessions: `claude-code` (the default), `codex`, `cursor`, `gemini` or `all`; read only, 0 tokens; refused from an agent session |
 | `rashomon learn propose [ID]` | Write a request to reword each proposed lesson's text (or lesson ID's) for your own agent to answer with `/autosteer:propose`; no model is called here; refused from an agent session |
 | `rashomon learn ingest` | Read the answers, check each text as a lesson is checked, and keep the ones that pass, still at `proposed`; refused from an agent session |
