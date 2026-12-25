@@ -113,15 +113,16 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 		return runLink(args[1:], stdout, stderr)
 	case "compact":
 		return runCompact(args[1:], stdout, stderr)
+	case "help", "-h", "-help", "--help":
+		return usageEnd(nil, flag.ErrHelp, hookCall(args), stdout, stderr)
 	default:
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
-	fl := flag.NewFlagSet("pgraph sync", flag.ContinueOnError)
-	fl.SetOutput(stderr)
+	fl := newFlags("pgraph sync", stderr)
 	timeout := fl.Duration("timeout", defaultTimeout, "the most the loads of one sync may take")
-	hook := fl.Bool("hook", false, "run as a Claude Code hook: the project the call ran in, nothing on stdout, exit 0")
-	debounce := fl.Duration("cha-debounce", 0, "keep the ALGORITHMIC facts of a log written less than this ago; 0 never does")
+	hook := fl.Bool("hook", false, "run as a Claude Code hook: sync the call's project, silent, exit 0")
+	debounce := fl.Duration("cha-debounce", 0, "keep the ALGORITHMIC facts of a log written less than this ago")
 	timings := fl.Bool("timings", false, "print the time each tier took and the packages reused, on stderr with -hook")
 	roots := 1
 	err := fl.Parse(args[1:])
@@ -129,8 +130,7 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 		roots = 0
 	}
 	if err != nil || fl.NArg() != roots || *timeout <= 0 || *debounce < 0 {
-		fmt.Fprint(stderr, usage)
-		return 2
+		return usageEnd(fl, err, hookCall(args), stdout, stderr)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
@@ -158,6 +158,7 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 			if *timings {
 				reportTimings(stdout, s)
 			}
+			fmt.Fprint(stderr, sizeWarning(s.sizes))
 			return 0
 		}
 	}
@@ -248,14 +249,21 @@ func sanitize(msg, given, root string) string {
 	return printable(strings.ReplaceAll(msg, "pgraph: ", ""))
 }
 
-// printable is s with each control rune that is not white space, and each
-// byte that is not UTF-8, read as "?". An error names files, and a file or a
-// directory may be named with an escape sequence, which a terminal would
-// obey: clear the screen, or rewrite the line above. White space is left for
-// the line breaking to take.
+// printable is s with nothing in it that a terminal obeys. An error names
+// files, and a file or a directory may be named with an escape sequence, which
+// would clear the screen or rewrite the line above. Each control or format
+// rune (a bidirectional override, say) and each byte that is not UTF-8 reads
+// as "?". A tab and a newline are left for the line breaking to take, and the
+// white space that moves the cursor (a carriage return, a vertical tab, a form
+// feed, U+0085) or ends a line (U+2028, U+2029) reads as a space.
 func printable(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r == utf8.RuneError || unicode.IsControl(r) && !unicode.IsSpace(r) {
+		switch {
+		case r == '\t' || r == '\n':
+			return r
+		case unicode.IsControl(r) && unicode.IsSpace(r) || unicode.In(r, unicode.Zl, unicode.Zp):
+			return ' '
+		case r == utf8.RuneError || unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
 			return '?'
 		}
 		return r
@@ -329,13 +337,15 @@ func count(n int, noun string) string {
 }
 
 // synced is what one sync did, for its lines of output: modules is 0 where
-// there was nothing to sync, and kept is whether -cha-debounce left the
-// ALGORITHMIC facts as they were.
+// there was nothing to sync, kept is whether -cha-debounce left the
+// ALGORITHMIC facts as they were, and sizes is the bytes of the files it wrote
+// that a reader caps.
 type synced struct {
 	pgraph.SyncReport
 	modules int
 	kept    bool
 	load    time.Duration
+	sizes   fileSizes
 }
 
 // syncRoot is a person's sync of abs, a root made absolute and
@@ -411,6 +421,7 @@ func syncLocked(ctx context.Context, abs string, tree pgraph.Tree, debounce time
 	if len(enc) > pgraph.MaxLogBytes {
 		return synced{}, fmt.Errorf("the log would be %w; nothing was written", &overCapError{Size: int64(len(enc)), Max: pgraph.MaxLogBytes})
 	}
+	s.sizes = fileSizes{log: len(enc), digests: len(digests)}
 	walk := vouched(tree.Digest())
 	if s.kept && !(last.synced && last.walk == walk) {
 		walk = chaBehind(walk)
@@ -543,28 +554,37 @@ func removeCut(sd *os.Root) {
 // readLog is the log at path, named name in an error, or an empty one where
 // there is none. A log that does not decode is an error and is left as it
 // is: its history is the record of what was retracted, and a sync does not
-// start one over silently. The log is read by readCapped, so a named pipe
-// or a link at the name is refused and never opened (a pipe would hold the
-// sync in its open, a link to a device could read without end), and a log
-// over the cap is refused on its size before any read.
+// start one over silently.
 func readLog(path, name string) (*pgraph.Log, error) {
+	l, _, err := readLogBytes(path, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &pgraph.Log{}, nil
+	}
+	return l, err
+}
+
+// readLogBytes is the log at path and the bytes it was decoded from; no log
+// there is an error that matches fs.ErrNotExist. The log is read by
+// readCapped, so a named pipe or a link at the name is refused and never
+// opened (a pipe would hold the sync in its open, a link to a device could
+// read without end), and a log over the cap is refused on its size before any
+// read.
+func readLogBytes(path, name string) (*pgraph.Log, []byte, error) {
 	b, err := readCapped(path, pgraph.MaxLogBytes)
 	var oc *overCapError
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return &pgraph.Log{}, nil
 	case errors.As(err, &oc):
-		return nil, fmt.Errorf("%s is %w", name, oc)
+		return nil, nil, fmt.Errorf("%s is %w", name, oc)
 	case errors.Is(err, errNotRegular), errors.Is(err, errReplaced):
-		return nil, fmt.Errorf("%s is %w; move it aside to start a new log", name, errNotRegular)
+		return nil, nil, fmt.Errorf("%s is %w; move it aside to start a new log", name, errNotRegular)
 	case err != nil:
-		return nil, err
+		return nil, nil, err
 	}
 	l, err := pgraph.DecodeLog(b)
 	if err != nil {
-		return nil, fmt.Errorf("%s does not decode (%w); move it aside to start a new log", name, err)
+		return nil, nil, fmt.Errorf("%s does not decode (%w); move it aside to start a new log", name, err)
 	}
-	return l, nil
+	return l, b, nil
 }
 
 // snapshot is the commit field the facts of this sync carry: the working
@@ -634,7 +654,7 @@ func writeAtomicAt(sd *os.Root, name string, b []byte, written time.Time) error 
 		err = cerr
 	}
 	if err == nil {
-		err = sd.Rename(tmp, name)
+		err = renamed(runtime.GOOS, func() error { return sd.Rename(tmp, name) })
 	}
 	if err != nil {
 		sd.Remove(tmp)

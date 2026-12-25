@@ -39,7 +39,8 @@ const maxDirEntries = 4096
 // own code calls through package reflect, or that holds a file importing "C",
 // is FactsBoundary, held or not (boundary.go, PF-PL11). A log that cannot be
 // read whole, or is no regular file, is LogUnreadable, and one held past the crash guard (or RunView.Deadline)
-// LogTimedOut, each with no family: never a partial answer. A path that is
+// LogTimedOut, as is one whose packages' files are not hashed by then, each
+// with no family: never a partial answer. A path that is
 // no .go file, or in no package, names none, and so does every path when
 // Root is "": a relative path would be read against the process's
 // directory.
@@ -106,6 +107,7 @@ func Read(run RunView) verify.PlatformRead {
 		if out.Log == verify.LogRead {
 			var err error
 			dg, err = readDigests(digestsPath(run.Root))
+			dg.within(ctx)
 			if vouched.on && (err != nil || dg.sum != vouched.digests) {
 				return verify.PlatformRead{Log: verify.LogUnreadable, Families: []verify.PlatformFamily{}}
 			}
@@ -138,6 +140,9 @@ func Read(run RunView) verify.PlatformRead {
 			}
 		}
 		out.Families = append(out.Families, f)
+	}
+	if dg.timedOut() {
+		return verify.PlatformRead{Log: verify.LogTimedOut, Families: []verify.PlatformFamily{}}
 	}
 	return out
 }

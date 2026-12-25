@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -28,13 +27,11 @@ const labelsName = "labels.tsv"
 // printed, 1 on a corpus or labels that cannot be read, 2 on a usage error.
 // An eval only reads: no log, no lock and no .pgraph is written.
 func runEval(args []string, stdout, stderr io.Writer) int {
-	fl := flag.NewFlagSet("pgraph eval", flag.ContinueOnError)
-	fl.SetOutput(stderr)
+	fl := newFlags("pgraph eval", stderr)
 	timeout := fl.Duration("timeout", evalTimeout, "the most the load of the corpus may take")
 	labels := fl.String("labels", "", "read the labels from `path` (default <corpus>/"+labelsName+")")
 	if err := fl.Parse(args); err != nil || fl.NArg() != 1 || *timeout <= 0 {
-		fmt.Fprint(stderr, usage)
-		return 2
+		return usageEnd(fl, err, false, stdout, stderr)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()

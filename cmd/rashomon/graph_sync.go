@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/consent"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
@@ -175,28 +176,51 @@ func indexHeader(root string) (graph.Header, error) {
 	return graph.ReadIndexHeader(idx)
 }
 
-// gitRootOf is the nearest directory at or above dir that holds .git, of
-// any kind (a worktree's and a submodule's is a file); false when none
-// does, and when that directory is the home directory or the file system's
-// root, which a hook never indexes.
+// gitRootOf is the nearest directory at or above dir whose .git marks a
+// repository, by the one rule the session's project is keyed by
+// (baseline.KeyOf: a directory, or a worktree's or a submodule's gitdir:
+// file); false when none does, and when that directory is the home directory,
+// under any name it has, or the file system's root, which a hook never
+// indexes.
 func gitRootOf(dir string) (string, bool) {
+	// KeyOf gives back the directory it was asked from where it finds no
+	// repository, so it is asked from a name that is never a repository's root.
+	from := filepath.Join(dir, ".git")
+	root := baseline.KeyOf(from)
+	if root == from {
+		return "", false
+	}
 	home, _ := os.UserHomeDir()
-	for dir = filepath.Clean(dir); ; {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return dir, dir != home && filepath.Dir(dir) != dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", false
-		}
-		dir = parent
+	return root, root != home && filepath.Dir(root) != root && !sameDir(root, home)
+}
+
+// sameDir is whether a and b are one directory on disk, whatever each is
+// called: through a link, or in another case on a file system that folds it.
+func sameDir(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
+// removeSame removes the file at path while it is still the one was
+// describes. A file made since may have the inode of the one it replaced, so
+// the time is compared too.
+func removeSame(path string, was fs.FileInfo) {
+	if now, err := os.Lstat(path); err == nil && os.SameFile(now, was) && now.ModTime().Equal(was.ModTime()) {
+		_ = os.Remove(path)
 	}
 }
 
 // firstRunLock takes root's lock, rec with graph.FirstRunLockExt added,
 // made with O_EXCL; a lock older than firstRunStale is an ended run's and
-// is taken over once. False when another run holds it or the folder cannot
-// be made.
+// is taken over once. Each removal is of the lock that was looked at
+// (removeSame): two runs that find one stale lock would else both take it,
+// the second by removing the first's new one, and a run that outlived its own
+// lock would remove its successor's. False when another run holds it or the
+// folder cannot be made.
 func firstRunLock(rec string) (unlock func(), ok bool) {
 	if err := os.MkdirAll(filepath.Dir(rec), 0o700); err != nil {
 		return nil, false
@@ -205,14 +229,18 @@ func firstRunLock(rec string) (unlock func(), ok bool) {
 	for range 2 {
 		f, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err == nil {
+			mine, serr := f.Stat()
 			_ = f.Close()
-			return func() { _ = os.Remove(lock) }, true
+			if serr != nil {
+				return func() {}, true // left to go stale: not known to be the one at the name
+			}
+			return func() { removeSame(lock, mine) }, true
 		}
 		fi, serr := os.Lstat(lock)
 		if !errors.Is(err, fs.ErrExist) || serr != nil || time.Since(fi.ModTime()) < firstRunStale {
 			return nil, false
 		}
-		_ = os.Remove(lock)
+		removeSame(lock, fi)
 	}
 	return nil, false
 }

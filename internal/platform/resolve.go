@@ -3,6 +3,7 @@ package platform
 import (
 	"bufio"
 	"errors"
+	"io"
 	"io/fs"
 	"path"
 	"path/filepath"
@@ -73,6 +74,8 @@ func locate(root, file string, mods map[string]goMod) pkgLoc {
 
 // relUnder is file relative to root, clean and slash-separated, and whether
 // it lies under root: a relative file is taken as relative to root already.
+// One that is not local to it (filepath.IsLocal) does not, which on Windows
+// takes in a path relative to a drive's own directory (C:foo).
 func relUnder(root, file string) (string, bool) {
 	rel := file
 	if filepath.IsAbs(file) {
@@ -82,11 +85,11 @@ func relUnder(root, file string) (string, bool) {
 		}
 		rel = r
 	}
-	rel = filepath.ToSlash(filepath.Clean(rel))
-	if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") || path.IsAbs(rel) {
+	rel = filepath.Clean(rel)
+	if rel == "." || !filepath.IsLocal(rel) {
 		return "", false
 	}
-	return rel, true
+	return filepath.ToSlash(rel), true
 }
 
 // moduleAt is what the go.mod in dir (relative to root) says, cached in mods.
@@ -103,7 +106,8 @@ func moduleAt(root, dir string, mods map[string]goMod) goMod {
 // PATH` or `module "PATH"`, comments and blank lines skipped. replace, vendor
 // and the block form are not read (D132). A go.mod that exists but cannot be
 // read, or is no regular file (a named pipe would hold the read), names no
-// module.
+// module, and neither does one with no such line in its first maxSourceBytes:
+// an edit's hook waits on this read.
 func readModule(p string) goMod {
 	f, err := regfile.Open(p)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -113,8 +117,11 @@ func readModule(p string) goMod {
 		return goMod{found: true}
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
+	// Once the limit is used up the last line may be cut short, so no more are
+	// taken: half a module path would name another package.
+	limited := &io.LimitedReader{R: f, N: maxSourceBytes}
+	sc := bufio.NewScanner(limited)
+	for sc.Scan() && limited.N > 0 {
 		line := sc.Text()
 		if i := strings.Index(line, "//"); i >= 0 {
 			line = line[:i]

@@ -51,7 +51,9 @@ const MaxModules = 256
 // root; symbolic links are not followed. None is an error, and so is more
 // than MaxModules, and so is a go.mod that is not a regular file (a link,
 // say): the go tool would take its directory as a module, and leaving it out
-// without a word would write a graph that reads as the whole tree's.
+// without a word would write a graph that reads as the whole tree's. That one
+// is a *LoadError, the tree's own refusal. For the same reason a go.mod that
+// cannot be looked at is an error; only one that is not there is no module.
 func ScanRoots(root string) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -64,15 +66,21 @@ func ScanRoots(root string) ([]string, error) {
 		if n := d.Name(); p != root && (n == "testdata" || n == "vendor" || strings.HasPrefix(n, ".") || strings.HasPrefix(n, "_")) {
 			return filepath.SkipDir
 		}
-		if fi, err := os.Lstat(filepath.Join(p, "go.mod")); err == nil && !fi.IsDir() {
-			if !fi.Mode().IsRegular() {
-				return fmt.Errorf("pgraph: %s is not a regular file, so its module cannot be synced", filepath.Join(p, "go.mod"))
-			}
-			if len(out) == MaxModules {
-				return fmt.Errorf("pgraph: more than %d modules under %s", MaxModules, root)
-			}
-			out = append(out, p)
+		gomod := filepath.Join(p, "go.mod")
+		fi, err := os.Lstat(gomod)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return fmt.Errorf("pgraph: looking for a module: %w", err)
+		case fi.IsDir():
+			return nil
+		case !fi.Mode().IsRegular():
+			return &LoadError{[]string{gomod + " is not a regular file, so its module cannot be synced"}}
+		case len(out) == MaxModules:
+			return fmt.Errorf("pgraph: more than %d modules under %s", MaxModules, root)
 		}
+		out = append(out, p)
 		return nil
 	})
 	if err != nil {
@@ -239,10 +247,17 @@ func EncodeDigests(root string, progs []*Program) ([]byte, error) {
 	return encodeDigests(lines)
 }
 
-// encodeDigests renders lines under DigestsHeader in path order, refusing a
-// field the format cannot carry (empty, a tab or a newline in it).
+// encodeDigests renders lines under DigestsHeader in path order, then in
+// package order (a file two packages compile, one through a link, has a line
+// for each), refusing a field the format cannot carry (empty, a tab or a
+// newline in it).
 func encodeDigests(lines []digestLine) ([]byte, error) {
-	sort.Slice(lines, func(i, j int) bool { return lines[i].path < lines[j].path })
+	sort.Slice(lines, func(i, j int) bool {
+		if lines[i].path != lines[j].path {
+			return lines[i].path < lines[j].path
+		}
+		return lines[i].pkg < lines[j].pkg
+	})
 	var b strings.Builder
 	b.WriteString(DigestsHeader + "\n")
 	for _, l := range lines {

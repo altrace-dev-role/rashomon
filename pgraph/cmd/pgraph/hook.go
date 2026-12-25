@@ -238,10 +238,37 @@ func hookLine(ctx context.Context, err error) string {
 	return "pgraph: not synced (" + class + "); run pgraph sync <root> for the detail"
 }
 
-// projectRoot is the nearest directory at or above start that holds a .git
-// entry, start made absolute with its symlinks resolved: rashomon's
-// baseline.KeyOf rule, spelled again here since pgraph imports nothing of
-// rashomon's. ok is false when no ancestor holds one.
+// maxGitFileBytes is the most of a .git file that is read
+// (baseline.MaxGitFileBytes).
+const maxGitFileBytes = 1 << 20
+
+// gitEntry is whether p, a directory's .git, marks a repository's root as
+// rashomon's baseline.KeyOf reads one (baseline's gitEntry; a change to one is
+// a change to both): a directory, or a regular file that says "gitdir: " and
+// where, a link to either included. An empty file, one with other words and
+// one that cannot be read mark nothing. Were `touch sub/.git` taken for a
+// root, the hook would write its graph in sub, and the Stop, which reads the
+// outer repository's, would never find it.
+func gitEntry(p string) bool {
+	entry, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return false
+	}
+	if fi, err := os.Lstat(entry); err != nil || fi.IsDir() {
+		return err == nil
+	}
+	b, err := readCapped(entry, maxGitFileBytes)
+	if err != nil {
+		return false
+	}
+	rest, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+	return ok && strings.TrimSpace(rest) != ""
+}
+
+// projectRoot is the nearest directory at or above start whose .git marks a
+// repository (gitEntry), start made absolute with its symlinks resolved:
+// rashomon's baseline.KeyOf rule, spelled again here since pgraph imports
+// nothing of rashomon's. ok is false when no ancestor holds one.
 func projectRoot(start string) (root string, ok bool, err error) {
 	dir, err := filepath.Abs(start)
 	if err == nil {
@@ -251,7 +278,7 @@ func projectRoot(start string) (root string, ok bool, err error) {
 		return "", false, err
 	}
 	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		if gitEntry(filepath.Join(dir, ".git")) {
 			return dir, true, nil
 		}
 		parent := filepath.Dir(dir)

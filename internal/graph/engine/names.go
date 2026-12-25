@@ -206,10 +206,12 @@ func (c corpus) nameOf(g Reader, w string, at wordAt, toks []string, weights map
 		}
 	}
 	// "unit" tags the word before it ("the hook unit"), never the one after:
-	// "unit tests" names no unit called tests. A word of the engine's own
-	// lists is a tag only when a unit bears it ("the install package"): "the"
-	// before "package" is no name, and discloses nothing.
-	if tagWords.get()[at.next] || at.prev != "unit" && tagWords.get()[at.prev] {
+	// "unit tests" names no unit called tests, and neither do "package tests"
+	// and "module tests", where "package auth" names auth; tests in code font is
+	// a name after any of them but "unit". A word of the engine's own lists is a
+	// tag only when a unit bears it ("the install package"): "the" before
+	// "package" is no name, and discloses nothing.
+	if tagWords.get()[at.next] || tagWords.get()[at.prev] && at.prev != "unit" && (at.quoted || low(w) != "tests" && low(w) != "test") {
 		if nw := c.resolveTag(w); nw.Unit != "" || !englishWord(low(w)) {
 			return nw, true
 		}

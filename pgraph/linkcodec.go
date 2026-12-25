@@ -1,6 +1,7 @@
 package pgraph
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"sort"
@@ -20,6 +21,10 @@ const LinksHeader = "pgraph-links v0"
 const MaxLinksBytes = MaxLogBytes
 
 const linkFields = 4
+
+// maxLinkBytes bounds one line: four fields at their cap and the tabs between
+// them.
+const maxLinkBytes = linkFields*MaxFieldBytes + linkFields - 1
 
 // SymbolLink says the symbol with id FromID at FromCommit is the symbol with
 // id ToID at ToCommit. The commits are what the caller names the two trees.
@@ -87,25 +92,31 @@ func EncodeLinks(links []SymbolLink) ([]byte, error) {
 }
 
 // DecodeLinks reads a links file. It is strict: what EncodeLinks would not
-// write is refused, so decode-then-encode is the identity.
+// write is refused, so decode-then-encode is the identity. It takes one line
+// at a time, bounded before it is split, so a file of nothing but newlines or
+// tabs is refused at its first line and never split into a slice of millions.
 func DecodeLinks(b []byte) ([]SymbolLink, error) {
 	if len(b) > MaxLinksBytes {
 		return nil, fmt.Errorf("pgraph: links are %d bytes, cap %d", len(b), MaxLinksBytes)
 	}
-	text, ok := strings.CutSuffix(string(b), "\n")
-	if !ok {
+	if len(b) == 0 || b[len(b)-1] != '\n' {
 		return nil, errors.New("pgraph: links are empty or lack a final newline")
 	}
-	lines := strings.Split(text, "\n")
-	if lines[0] != LinksHeader {
+	head, b, _ := bytes.Cut(b, []byte("\n"))
+	if string(head) != LinksHeader {
 		return nil, errors.New("pgraph: bad links header")
 	}
 	var out []SymbolLink
-	for i, line := range lines[1:] {
-		c := strings.Split(line, "\t")
-		if len(c) != linkFields {
-			return nil, fmt.Errorf("pgraph: links line %d: %d fields, want %d", i+2, len(c), linkFields)
+	for i := 0; len(b) > 0; i++ {
+		var line []byte
+		line, b, _ = bytes.Cut(b, []byte("\n"))
+		if len(line) > maxLinkBytes {
+			return nil, fmt.Errorf("pgraph: links line %d is over %d bytes", i+2, maxLinkBytes)
 		}
+		if n := bytes.Count(line, []byte("\t")) + 1; n != linkFields {
+			return nil, fmt.Errorf("pgraph: links line %d: %d fields, want %d", i+2, n, linkFields)
+		}
+		c := strings.Split(string(line), "\t")
 		l := SymbolLink{c[0], c[1], c[2], c[3]}
 		if err := l.check(); err != nil {
 			return nil, fmt.Errorf("pgraph: links line %d: %w", i+2, err)

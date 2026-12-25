@@ -1,14 +1,13 @@
 package platform
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // The links file `pgraph link` writes beside the log (pgraph/linkcodec.go
@@ -26,6 +25,9 @@ const (
 	// (INV-10). pgraph's own cap is higher: a file between the two is refused
 	// here.
 	MaxLinksBytes = 16 << 20
+	// maxLinkLine bounds one line: four fields at the field cap and the tabs
+	// between them.
+	maxLinkLine = 4*maxFieldBytes + 3
 )
 
 // SymbolLink says the symbol with id FromID at FromCommit is the symbol with
@@ -43,27 +45,31 @@ func LinksPath(root string) string { return filepath.Join(root, stateDir, linksF
 // none. It refuses the file whole over MaxLinksBytes, where it is no regular
 // file, and wherever pgraph's own decoder would: another header, a torn last
 // line, a line that is not four fields that are neither empty nor over the
-// field cap, and a line out of order or named twice.
+// field cap, and a line out of order or named twice. Nor does it follow a link
+// that leaves the root (readState). It takes one line at a time, bounded
+// before it is split, so a file of nothing but newlines or tabs is refused at
+// its first line and never split into a slice of millions.
 func ReadLinks(root string) ([]SymbolLink, error) {
-	b, err := regfile.ReadCapped(LinksPath(root), MaxLinksBytes)
+	b, err := readState(root, linksFile, MaxLinksBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	text, whole := strings.CutSuffix(string(b), "\n")
-	header, rest, some := strings.Cut(text, "\n")
-	if !whole || header != LinksHeader {
+	header, rest, _ := bytes.Cut(b, []byte("\n"))
+	if !bytes.HasSuffix(b, []byte("\n")) || string(header) != LinksHeader {
 		return nil, errors.New("platform: the links lack a final newline or their header is not " + LinksHeader)
 	}
-	if !some {
-		return nil, nil
-	}
 	var out []SymbolLink
-	for i, line := range strings.Split(rest, "\n") {
-		f := strings.Split(line, "\t")
-		if len(f) != 4 || slices.ContainsFunc(f, func(s string) bool { return s == "" || len(s) > maxFieldBytes }) {
+	for i := 0; len(rest) > 0; i++ {
+		var line []byte
+		line, rest, _ = bytes.Cut(rest, []byte("\n"))
+		if len(line) > maxLinkLine || bytes.Count(line, []byte("\t")) != 3 {
+			return nil, fmt.Errorf("platform: links line %d is not two commits and two ids", i+2)
+		}
+		f := strings.Split(string(line), "\t")
+		if slices.ContainsFunc(f, func(s string) bool { return s == "" || len(s) > maxFieldBytes }) {
 			return nil, fmt.Errorf("platform: links line %d is not two commits and two ids", i+2)
 		}
 		if i > 0 && slices.Compare(out[i-1].fields(), f) >= 0 {

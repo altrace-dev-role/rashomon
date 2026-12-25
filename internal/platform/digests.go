@@ -2,6 +2,7 @@ package platform
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,13 +58,29 @@ const (
 )
 
 // digests is a digests file read whole: each path's sha256, and each
-// package's paths in path order.
+// package's paths in path order, those in its own directory first (ownFirst).
 type digests struct {
 	files map[string]string
 	byPkg map[string][]string
 	// sum is the file's sha256, which the walk file vouches for.
 	sum string
+	// ctx is the deadline of the one read these digests are for, nil for none
+	// (within), and cut is whether hashing a file ran into it: every answer of
+	// fresh from then on is "not in time" and never "stale", and the read that
+	// asked is timed out.
+	ctx context.Context
+	cut bool
 }
+
+// within gives d, nil or not, the deadline of the read it was opened for.
+func (d *digests) within(ctx context.Context) {
+	if d != nil {
+		d.ctx = ctx
+	}
+}
+
+// timedOut is whether d's deadline ended a hash of fresh's.
+func (d *digests) timedOut() bool { return d != nil && d.cut }
 
 // readDigests is the digests file at p, refused whole over MaxDigestsBytes,
 // when it is no regular file, or wherever parseDigests refuses it.
@@ -90,9 +108,12 @@ func readDigests(p string) (*digests, error) {
 
 // parseDigests reads a v0 digests file. It refuses another header, a line
 // over maxDigestLine, a torn last line, a line that is not three non-empty
-// tab-separated fields, a sha256 that is not 64 lower-case hex digits, and a
-// path named twice, so a staleness answer is never read from a file this
-// package cannot read whole.
+// tab-separated fields, a sha256 that is not 64 lower-case hex digits, a path
+// named twice for one package, and one named with two sums, so a staleness
+// answer is never read from a file this package cannot read whole. A path
+// named for two packages at one sum is no fault: a Go file linked into a
+// second package is compiled into both, and pgraph lists it, resolved, under
+// each.
 func parseDigests(r io.Reader) (*digests, error) {
 	br := bufio.NewReaderSize(r, maxDigestLine+1)
 	header, err := readLine(br)
@@ -100,11 +121,13 @@ func parseDigests(r io.Reader) (*digests, error) {
 		return nil, errors.New("platform: the digests' header is not " + DigestsHeader)
 	}
 	out := &digests{files: map[string]string{}, byPkg: map[string][]string{}}
+	rows := map[[2]string]struct{}{}
 	for n := 2; ; n++ {
 		line, err := readLine(br)
 		if err == io.EOF {
-			for _, ps := range out.byPkg {
+			for pkg, ps := range out.byPkg {
 				slices.Sort(ps)
+				ownFirst(pkg, ps)
 			}
 			return out, nil
 		}
@@ -115,12 +138,47 @@ func parseDigests(r io.Reader) (*digests, error) {
 		if len(f) != 3 || f[0] == "" || f[1] == "" || !isSHA256(f[2]) {
 			return nil, fmt.Errorf("platform: digests line %d is not package, path and sha256", n)
 		}
-		if _, dup := out.files[f[1]]; dup {
+		row := [2]string{f[0], f[1]}
+		_, again := rows[row]
+		if sum, had := out.files[f[1]]; again || had && sum != f[2] {
 			return nil, fmt.Errorf("platform: digests line %d names %s again", n, f[1])
 		}
+		rows[row] = struct{}{}
 		out.files[f[1]] = f[2]
 		out.byPkg[f[0]] = append(out.byPkg[f[0]], f[1])
 	}
+}
+
+// ownFirst moves the paths of files, pkg's in path order, that are in pkg's
+// own directory ahead of the rest, so the first path's directory is the
+// package's: a Go package is one directory, and a path in another is a linked
+// file, listed where it resolves. The package's own is the longest directory
+// its import path ends in, or else the root's where it has a file there, or
+// else the first path's.
+func ownFirst(pkg string, files []string) {
+	own, longest := path.Dir(files[0]), -1
+	for _, f := range files {
+		d := path.Dir(f)
+		n := len(d)
+		if d == "." {
+			n = 0
+		} else if pkg != d && !strings.HasSuffix(pkg, "/"+d) {
+			continue
+		}
+		if n > longest {
+			own, longest = d, n
+		}
+	}
+	slices.SortStableFunc(files, func(a, b string) int {
+		inA, inB := path.Dir(a) == own, path.Dir(b) == own
+		switch {
+		case inA == inB:
+			return 0
+		case inA:
+			return -1
+		}
+		return 1
+	})
 }
 
 // inTree reports whether rel, a slash path a file of the sync names, is one
@@ -163,7 +221,8 @@ func isSHA256(s string) bool {
 // Read (hashed counts them) is not fresh: an unknown hash, never a guess. Nor
 // is a listed path that is not one inside root: the digests are a file in the
 // repository's tree, and no file outside it is read on their word. Nor is one
-// a link carries out of root: each file is opened under the root (openIn).
+// a link carries out of root: each file is opened under the root (openIn). Nor
+// is one not hashed by dg's deadline, and timedOut then says so.
 func fresh(root string, dg *digests, pkg string, written []string, hashed *int) bool {
 	if dg == nil {
 		return false
@@ -193,7 +252,7 @@ func fresh(root string, dg *digests, pkg string, written []string, hashed *int) 
 			return false
 		}
 		*hashed++
-		if got, err := hashFile(rt, rel); err != nil || got != dg.files[rel] {
+		if got, err := dg.hashFile(rt, rel); err != nil || got != dg.files[rel] {
 			return false
 		}
 	}
@@ -225,9 +284,14 @@ func openIn(rt *os.Root, rel string) (*os.File, fs.FileInfo, error) {
 // read through a fixed buffer whatever its size, so its size costs time and no
 // memory: the digests list Go files alone, and pgraph's sync hashes a Go file
 // with no cap (pgraph/ingest.go hashStream), so a cap here read a package with
-// one generated file over it stale after every sync. Anything but a regular
-// file is refused before a byte is read.
-func hashFile(rt *os.Root, rel string) (string, error) {
+// one generated file over it stale after every sync. Its time is bounded by
+// d's deadline, looked at before the open and between two reads. Anything but
+// a regular file is refused before a byte is read.
+func (d *digests) hashFile(rt *os.Root, rel string) (string, error) {
+	r := untilDone{d: d}
+	if err := r.done(); err != nil {
+		return "", err
+	}
 	f, fi, err := openIn(rt, rel)
 	if err != nil {
 		return "", err
@@ -237,8 +301,49 @@ func hashFile(rt *os.Root, rel string) (string, error) {
 		return "", &fs.PathError{Op: "open", Path: rel, Err: regfile.ErrNotRegular}
 	}
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	r.r = f
+	if _, err := io.Copy(h, r); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// untilDone reads r until d's deadline, and marks d cut when it stops there.
+type untilDone struct {
+	d *digests
+	r io.Reader
+}
+
+func (u untilDone) done() error {
+	if u.d.ctx == nil || u.d.ctx.Err() == nil {
+		return nil
+	}
+	u.d.cut = true
+	return u.d.ctx.Err()
+}
+
+func (u untilDone) Read(p []byte) (int, error) {
+	if err := u.done(); err != nil {
+		return 0, err
+	}
+	return u.r.Read(p)
+}
+
+// readState is the file name in root's .pgraph, whole and refused over max
+// bytes. It is opened under the root (openIn), as the sources are, so a
+// .pgraph a commit made a link to another tree is refused (its error is no
+// fs.ErrNotExist) and that tree's sync is never read as this one's: pgraph
+// writes through no such link either (its stateDir).
+func readState(root, name string, max int64) ([]byte, error) {
+	rt, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer rt.Close() //nolint:errcheck // read-only
+	f, fi, err := openIn(rt, stateDir+"/"+name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() //nolint:errcheck // read-only
+	return regfile.ReadCappedFrom(f, filepath.Join(root, stateDir, name), fi, max)
 }

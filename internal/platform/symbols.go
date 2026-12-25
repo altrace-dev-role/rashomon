@@ -62,6 +62,7 @@ func Symbols(ctx context.Context, root string, names []string) []Symbol {
 	if err != nil || dg.sum != vouched.digests {
 		return nil
 	}
+	dg.within(ctx)
 	decls := map[string][]string{}
 	callers := map[string][]string{}
 	for f := range live {
@@ -94,6 +95,9 @@ func Symbols(ctx context.Context, root string, names []string) []Symbol {
 		}
 		slices.SortFunc(given, func(a, b Symbol) int { return strings.Compare(a.Dir, b.Dir) })
 		out = append(out, given...)
+	}
+	if dg.timedOut() {
+		return nil
 	}
 	return out
 }
