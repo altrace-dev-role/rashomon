@@ -32,7 +32,7 @@ func TestACheckLeftRunningHasShownNothing(t *testing.T) {
 			steps = append(steps, trace.Step{Kind: trace.Result, Result: &c.answers[i]})
 		}
 		s := &session{root: "/w"}
-		s.readCalls(steps, window{})
+		s.readCalls(steps, "", window{})
 		if len(s.calls) != 2 || !s.calls[0].changes() || len(s.calls[1].runs) != 1 {
 			t.Fatalf("premise: calls %+v, want an edit and a check", s.calls)
 		}

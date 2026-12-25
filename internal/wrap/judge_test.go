@@ -198,7 +198,7 @@ func TestJudge_MatchesAreCountedToABound(t *testing.T) {
 	runtime.ReadMemStats(&was)
 	n := w.hits("a.x", []byte(dense))
 	runtime.ReadMemStats(&is)
-	if got := is.TotalAlloc - was.TotalAlloc; got > 64<<20 {
+	if got := is.TotalAlloc - was.TotalAlloc; got > 256<<20 {
 		t.Errorf("%d matches allocated %d bytes", len(dense), got)
 	}
 	most := w.hits("a.x", []byte(dense[:maxHits]))

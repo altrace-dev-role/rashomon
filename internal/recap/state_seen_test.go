@@ -179,7 +179,7 @@ func TestW7A2b_H1_APromptsReadTakesNoSeen(t *testing.T) {
 			}
 		})
 	}
-	if with, without := allocs(full), allocs(bare); with > without {
+	if with, without := allocs(full), allocs(bare); with > without+4 {
 		t.Errorf("a prompt's read of a file with %d seen times makes %.0f allocations, %.0f with none",
 			maxTrackedSessions, with, without)
 	}

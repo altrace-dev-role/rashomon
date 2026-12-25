@@ -42,9 +42,10 @@ const (
 func readProject(root string) project {
 	p := project{root: root}
 	p.repo, _ = baseline.RepoID(root)
-	if strings.HasPrefix(p.repo, "/") {
-		// The origin is a path, as a clone of a folder and a file:// url give,
-		// and the report's name for the repository passes no redaction.
+	if isLocalOrigin(p.repo) {
+		// The origin is a path, as a clone of a folder, a file:// url, or a
+		// drive-letter path give, and the report's name for the repository
+		// passes no redaction.
 		sum := sha256.Sum256([]byte(p.repo))
 		p.repo = "path:" + hex.EncodeToString(sum[:])
 	}
@@ -166,4 +167,13 @@ func exposed(root string, ss []*session, w window) {
 			}
 		}
 	}
+}
+
+// isLocalOrigin reports whether a normalized origin points to a local path
+// (absolute POSIX path, file:// URL, or Windows drive-letter path).
+func isLocalOrigin(repo string) bool {
+	if strings.HasPrefix(repo, "/") || strings.HasPrefix(strings.ToLower(repo), "file://") {
+		return true
+	}
+	return len(repo) >= 3 && (repo[0] >= 'A' && repo[0] <= 'Z' || repo[0] >= 'a' && repo[0] <= 'z') && repo[1] == ':' && (repo[2] == '/' || repo[2] == '\\')
 }

@@ -27,7 +27,8 @@ m("W11 a repository's name reaches the terminal as it is", T, "line(r.Repo, 300)
 m("W11 a warning reaches the terminal as it is", T, '"Warning: %s\\n", line(s, 300)', '"Warning: %s\\n", s', BYTE)
 m("W11 a gate's words reach the terminal as they are", T, "line(join(c.Gate.Argv), 300)", "join(c.Gate.Argv)", BYTE)
 m("W11 a rule's words reach the terminal as they are", T, "line(join(c.Rule.Command.Argv), 300)", "join(c.Rule.Command.Argv)", BYTE)
-m("W11 an origin that is a folder is named by its path", J, 'if strings.HasPrefix(p.repo, "/") {', 'if false && strings.HasPrefix(p.repo, "/") {', "TestRepo_ALocalOriginIsADigest")
+m("W11 an origin that is a folder is named by its path", J, 'if isLocalOrigin(p.repo) {', 'if false && isLocalOrigin(p.repo) {', "TestRepo_ALocalOriginIsADigest")
+m("W11 an interrupt is pinned on a subagent call", "internal/episode/session.go", "\t\t\tif !st.Sidechain {\n\t\t\t\tlastMain = len(s.acts)\n\t\t\t}\n", "\t\t\tlastMain = len(s.acts)\n", "TestW11_AnInterruptFollowsTheMainCallNotASubagents")
 
 # M3, L2: the two hook reads.
 m("W11 a bare root is listed whole", B, "\tentries, ok := listed(root)\n\tif !ok {\n", "\tentries, err := os.ReadDir(root)\n\tif err != nil {\n", BARE)
