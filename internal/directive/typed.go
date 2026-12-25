@@ -104,6 +104,12 @@ type Reading struct {
 	// compaction removed, whose briefing a compact start keyed by one of them
 	// (CMP1). Nil with no compact_boundary.
 	Window []string
+	// Partial says that the chain ended at a record whose parent is not in
+	// the file while the file holds lines that were not read (BadLines,
+	// OverLine): the parent may be one of them, and then every directive
+	// typed before it is missing from Directives. It is false for a chain
+	// that dangles in a file read whole, where nothing earlier is there.
+	Partial bool
 	// Counts is what the pass found besides, never shown (4.7).
 	Counts Counts
 }
@@ -128,6 +134,7 @@ func readingOf(ts []Typed, e passEnd, c Counts, err error) (Reading, error) {
 	if err != nil {
 		return r, err
 	}
+	r.Partial = c.End == EndDangling && c.BadLines+c.OverLine > 0
 	r.Directives = standingOf(ts)
 	if c.End == EndRoot {
 		r.Intent, _ = intentOf(ts)

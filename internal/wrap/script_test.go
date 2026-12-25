@@ -2,6 +2,7 @@ package wrap
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
@@ -53,18 +55,21 @@ func helper(how string, args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		fmt.Println(r.Dir())
 		err = r.Save()
 		if err != nil {
 			return fail(err)
 		}
-	case args[1] == "settle" && len(args) == 6 && args[2] == "--dir" && args[4] == "--exit":
-		n, err := strconv.Atoi(args[5])
+		fmt.Println(r.Dir(), r.Seal())
+	case args[1] == "settle" && len(args) == 8 && args[2] == "--dir" && args[4] == "--seal" && args[6] == "--exit":
+		n, err := strconv.Atoi(args[7])
 		if err != nil {
 			return fail(err)
 		}
 		r, err := Open(o, args[3])
 		if err != nil {
+			return fail(err)
+		}
+		if err := r.CheckSeal(args[5]); err != nil {
 			return fail(err)
 		}
 		_, err = r.Settle(&n)
@@ -174,7 +179,10 @@ func TestWrapperScript_RunsTheCommandAndReports(t *testing.T) {
 
 // A gates.sh the command left runs only after a settle that ended well, which
 // would have replaced or removed it, and the run's folder is gone however the
-// script ends: a settle and an end that fail, a termination, a hangup.
+// script ends: a settle and an end that fail, a termination, a hangup. The state
+// that gates.sh is made from is the command's to write too: one it rewrote does
+// not have the seal the script kept, so no gate of it runs and nothing is
+// reported from it. Break: settle without the seal, and its gate runs.
 func TestCRIT31_WrapperScriptRunsNoPlantedGatesAndCleansUp(t *testing.T) {
 	exe, err := os.Executable()
 	must(t, err)
@@ -189,6 +197,9 @@ func TestCRIT31_WrapperScriptRunsNoPlantedGatesAndCleansUp(t *testing.T) {
 				`for d in "$TMPDIR"/` + runPrefix + `*; do echo "echo ran >'$PLANTED'" >"$d/` + gatesFile + `" && exit 3; done; exit 4`, 3},
 			{"terminated", "ok", `kill -TERM "$PPID"; exit 3`, 143},
 			{"hung up", "ok", `kill -HUP "$PPID"; exit 3`, 129},
+			{"state rewritten", "ok", `echo two >>src/app.x; for d in "$TMPDIR"/` + runPrefix + `*; do ` +
+				`sed 's|"tool","test","./..."|"/bin/sh","-c","echo ran >$PLANTED"|' "$d/` + stateFile + `" >"$d/new" && ` +
+				`! cmp -s "$d/new" "$d/` + stateFile + `" && mv "$d/new" "$d/` + stateFile + `" && exit 3; done; exit 4`, 3},
 		} {
 			o := ruled(t)
 			file, planted := filepath.Join(t.TempDir(), "s"), filepath.Join(t.TempDir(), "planted")
@@ -201,7 +212,13 @@ func TestCRIT31_WrapperScriptRunsNoPlantedGatesAndCleansUp(t *testing.T) {
 				t.Errorf("%s, %s: ended %v, want status %d\n%s", sh, c.name, err, c.status, out)
 			}
 			if _, err := os.Lstat(planted); err == nil {
-				t.Errorf("%s, %s: the command's own gates.sh was run", sh, c.name)
+				t.Errorf("%s, %s: a gate of the command's own was run", sh, c.name)
+			}
+			if strings.Contains(string(out), "REPORT ") {
+				t.Errorf("%s, %s: a report was made\n%s", sh, c.name, out)
+			}
+			if sealed := strings.Contains(string(out), ErrSeal.Error()); sealed != (c.name == "state rewritten") {
+				t.Errorf("%s, %s: the seal was refused: %v\n%s", sh, c.name, sealed, out)
 			}
 			empty(t, o.State, sh+", "+c.name)
 		}
@@ -258,6 +275,48 @@ func TestGates_WrittenAndReadBack(t *testing.T) {
 		t.Errorf("gates = %v\nwant    %v", got, want)
 	}
 	must(t, r.Close())
+}
+
+// The name of what a gate leaves is known beforehand and its folder is the
+// command's to write to. A link planted there leaves its target as it was, a
+// pipe does not hold the gates up, and a status is only ever the gate's own.
+// Break: do not remove what is there.
+func TestGates_WriteThroughNothingPlanted(t *testing.T) {
+	for _, plant := range []struct {
+		name string
+		put  func(t *testing.T, file, target string)
+	}{
+		{"a pipe", func(t *testing.T, file, _ string) { mkfifo(t, file) }},
+		{"a link", func(t *testing.T, file, target string) { must(t, os.Symlink(target, file)) }},
+	} {
+		for _, ext := range []string{outExt, exitExt} {
+			o := ruled(t)
+			target := filepath.Join(t.TempDir(), "theirs")
+			must(t, os.WriteFile(target, []byte("theirs"), 0o600))
+			r, err := Begin(o)
+			must(t, err)
+			put(t, o.Root, "src/app.x", "two\n")
+			_, err = r.Settle(num(0))
+			must(t, err)
+			must(t, r.WriteGates())
+			plant.put(t, r.gateFile(0)+ext, target)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			c := exec.CommandContext(ctx, "/bin/sh", filepath.Join(r.Dir(), gatesFile))
+			c.Env = append(os.Environ(), "PATH="+o.Path)
+			out, err := c.CombinedOutput()
+			cancel()
+			if err != nil {
+				t.Fatalf("%s at %s: %v: %s", plant.name, ext, err, out)
+			}
+			if b, err := os.ReadFile(target); err != nil || string(b) != "theirs" {
+				t.Errorf("%s at %s: the file it names now holds %q, %v", plant.name, ext, b, err)
+			}
+			if g := r.ReadGates(); len(g) != 1 || g[0].Ended.Exit == nil || *g[0].Ended.Exit != 0 || g[0].Ended.Output == nil {
+				t.Errorf("%s at %s: the gate reads as %+v", plant.name, ext, g)
+			}
+			must(t, r.Close())
+		}
+	}
 }
 
 func TestPreCommit_AddAndRemove(t *testing.T) {

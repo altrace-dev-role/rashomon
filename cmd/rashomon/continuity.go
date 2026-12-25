@@ -82,7 +82,9 @@ func printStart(args []string, payload *hookio.Payload, st *store.Store, lead st
 //     (readAt), and the words are never stored: the steer line holds each
 //     quote's keyed digest (intent.SaidDigest) and byte length (D160, D-a).
 //     A pass that fails briefs nothing, and the person is told why
-//     (unreadLine, P8).
+//     (unreadLine, P8). A pass that lost the start of the chain to a line it
+//     could not read (Partial) briefs what it has, and the person is told that
+//     some may be missing (partNotice); the agent is not.
 //   - Route decides as for any note: the compact row's gate (P-TRU-1),
 //     consent, the steer switch, the holdout, attendance and arm off, whose
 //     line it logs and whose print it withholds.
@@ -109,6 +111,9 @@ func printContinuity(args []string, payload *hookio.Payload, st *store.Store, le
 	}
 	ds := rd.Quotable()
 	if rd.Cut.UUID == "" || len(ds) == 0 {
+		if rd.Partial {
+			return false, unreadLine(st, id, errPartRead, sessionID, cwd, mode, source)
+		}
 		return false, ""
 	}
 	b, ok := owedFor(st, sessionID, rd.Cut, nil)
@@ -129,6 +134,9 @@ func printContinuity(args []string, payload *hookio.Payload, st *store.Store, le
 	// flush prints nothing.
 	if err := st.Flush(); err != nil || out == (steer.Output{}) {
 		return false, ""
+	}
+	if rd.Partial && out.AdditionalContext != "" { // not in the holdout, which prints no briefing
+		out.SystemMessage = strings.TrimPrefix(out.SystemMessage+"\n"+partNotice, "\n")
 	}
 	switch {
 	case lead == "":
@@ -166,6 +174,15 @@ func startContext(st *store.Store, run *store.Run, id harness.Identity, sessionI
 // words): shown to the person, not sent to the agent.
 const unreadLead = render.AsidePrefix + "rashomon restored none of your lasting instructions after this compaction, because "
 
+// partNotice is the line a compact start shows the person after the briefing's
+// mirror when the pass read only the later part of the chain
+// (directive.Reading.Partial).
+const partNotice = render.AsidePrefix + "rashomon could not read part of this session's transcript, so instructions you gave before that part may be missing here."
+
+// errPartRead is unreadLine's reason for a pass that read only the later part
+// of the chain and found nothing lasting in it.
+var errPartRead = errors.New("part of the transcript was not read")
+
 // unreadLine is the line a compact start shows the person beside the lead
 // when its one pass over the transcript failed (P8): why nothing was
 // restored, and nothing to the agent or the steer log. It is "" unless a
@@ -191,6 +208,8 @@ func unreadLine(st *store.Store, id harness.Identity, readErr error, sessionID, 
 		return unreadLead + "this session's transcript is over 256 MiB and it reads none that large."
 	case errors.Is(readErr, directive.ErrNoMark):
 		return unreadLead + "this session's transcript has no records in the form it reads."
+	case errors.Is(readErr, errPartRead):
+		return unreadLead + "it could not read part of this session's transcript and found none in the rest."
 	}
 	return unreadLead + "it could not read this session's transcript."
 }

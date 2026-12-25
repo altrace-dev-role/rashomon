@@ -3,6 +3,7 @@ package wrap
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -161,6 +162,8 @@ func TestStaged_LiveGit(t *testing.T) {
 		git("config", kv[0], kv[1])
 	}
 	git("update-index", "--add", "--cacheinfo", "160000,"+sha('a')+",module")
+	// And one of the repository's own, which leaves the module out of a diff.
+	put(t, root, ".gitmodules", "[submodule \"module\"]\n\tpath = module\n\turl = ./module\n\tignore = all\n")
 	got, err := newWatch(Options{Spec: compiled(debugRule())}, "").staged(git(StagedDiff()...))
 	if err != nil {
 		t.Fatal(err)
@@ -171,4 +174,115 @@ func TestStaged_LiveGit(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("staged:\n got %+v\nwant %+v", got, want)
 	}
+}
+
+// naiveStaged is the added lines of a rule's word a diff shows of each path,
+// read a line at a time: what is put in less what is taken out, over the sides
+// that are files. It stands in for staged on a diff staged took.
+func naiveStaged(data, word string) (net map[string]int, binary map[string]bool) {
+	net, binary = map[string]int{}, map[string]bool{}
+	var paths []string
+	var file [][2]bool
+	fields := strings.Split(data, "\x00")
+	at := 0
+	for ; at+1 < len(fields) && strings.HasPrefix(fields[at], ":"); at += 2 {
+		f := strings.Fields(fields[at][1:])
+		n := 1
+		if f[4] == "T" {
+			n = 2
+		}
+		for range n {
+			paths = append(paths, fields[at+1])
+			file = append(file, [2]bool{f[0] != gitLink && f[0] != gitModule, f[1] != gitLink && f[1] != gitModule})
+		}
+	}
+	p, in := -1, false
+	for _, l := range strings.SplitAfter(strings.Join(fields[at:], "\x00"), "\n") {
+		l = strings.TrimPrefix(l, "\x00")
+		switch {
+		case strings.HasPrefix(l, "diff --git "):
+			p, in = p+1, false
+		case strings.HasPrefix(l, "@@ "):
+			in = true
+		case !in && strings.HasPrefix(l, "Binary files "):
+			binary[paths[p]] = true
+		case in && strings.HasPrefix(l, "+") && file[p][1]:
+			net[paths[p]] += strings.Count(l[1:], word)
+		case in && strings.HasPrefix(l, "-") && file[p][0]:
+			net[paths[p]] -= strings.Count(l[1:], word)
+		}
+	}
+	return net, binary
+}
+
+// FuzzStaged: staged reads any bytes without a panic. Of a diff it takes, every
+// path of the list is a change, each counts the word a line-by-line reading
+// counts, and a file git shows no content of is never one that was read. data is
+// a diff whole; script builds one of git's own form, a file for every two bytes.
+func FuzzStaged(f *testing.F) {
+	header := ":100644 100644 " + sha('a') + " " + sha('b') + " M\x00a.go\x00\x00"
+	f.Add([]byte(header+"diff --git a/a.go b/a.go\n@@ -1 +1 @@\n-x\n+DEBUG\n"), []byte{0, 1, 1, 10, 2, 3, 3, 12, 5, 10, 9, 10})
+	f.Add([]byte(header+"diff --git a/a.go b/a.go\nBinary files a/a.go and b/a.go differ\n"), []byte{2, 9, 0, 11, 3, 13})
+	f.Add([]byte(":120000 100644 "+sha('a')+" "+sha('b')+" T\x00l\x00\x00diff --git a/l b/l\n@@ -1 +0,0 @@\n-DEBUG\n\\ No newline\ndiff --git a/l b/l\n@@ -0,0 +1 @@\n+DEBUG\n"), []byte{})
+	f.Add([]byte("x"), []byte{1})
+	f.Fuzz(func(t *testing.T, data, script []byte) {
+		if len(data) > 16<<10 || len(script) > 64 {
+			return
+		}
+		var list, body strings.Builder
+		for i := 0; i+1 < len(script); i += 2 {
+			status, what := string("AMDT"[script[i]%4]), script[i+1]
+			modes := [2]string{"100644", "100644"}
+			if script[i]&4 != 0 {
+				modes[0] = gitLink
+			}
+			if script[i]&8 != 0 {
+				modes[1] = gitModule
+			}
+			path := fmt.Sprintf("d/f%d.go", i)
+			fmt.Fprintf(&list, ":%s %s %s %s %s\x00%s\x00", modes[0], modes[1], sha('a'), sha('b'), status, path)
+			n := 1
+			if status == "T" {
+				n = 2
+			}
+			for range n {
+				fmt.Fprintf(&body, "diff --git a/%s b/%s\nindex a..b\n", path, path)
+				if what&1 != 0 {
+					fmt.Fprintf(&body, "Binary files a/%s and b/%s differ\n", path, path)
+					continue
+				}
+				body.WriteString("@@ -1 +1 @@\n" + strings.Repeat("-DEBUG x\n", int(what>>1&3)) + strings.Repeat("+diff --git DEBUG DEBUG\n", int(what>>3&3)) + "\\ No newline at end of file\n")
+			}
+		}
+		built := ""
+		if list.Len() > 0 {
+			built = list.String() + "\x00" + body.String()
+		}
+		w := newWatch(Options{Spec: compiled(debugRule())}, "")
+		for i, diff := range []string{built, string(data)} {
+			cs, err := w.staged([]byte(diff))
+			if err != nil {
+				if i == 0 || !errors.Is(err, ErrDiff) || cs != nil {
+					t.Fatalf("staged(%q) = %+v, %v", diff, cs, err)
+				}
+				continue
+			}
+			net, binary := naiveStaged(diff, "DEBUG")
+			seen := map[string]int{}
+			for _, c := range cs {
+				seen[c.Path]++
+			}
+			for _, c := range cs {
+				if seen[c.Path] > 1 {
+					continue // git names a path once; which record a patch is of then has no one answer
+				}
+				if got := c.added["rule:debug"]; got != max(net[c.Path], 0) {
+					t.Fatalf("%q adds %d, want %d, in %q", c.Path, got, net[c.Path], diff)
+				}
+				if binary[c.Path] && c.Op != Deleted && !c.unread {
+					t.Fatalf("%q was not shown and counts as read in %q", c.Path, diff)
+				}
+			}
+		}
+	})
 }

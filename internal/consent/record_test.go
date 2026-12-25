@@ -196,7 +196,7 @@ func TestTRU48_OneConsentFileThreeReaders(t *testing.T) {
 // TestTRU48_CompactionKeepsEveryReadersAnswer: at the 64 KiB cap the file is
 // compacted to the latest record per via and per scope version, by temporary
 // file, sync and rename; every reader answers as it did before, and nothing
-// is left beside the file.
+// is left beside the file but the lock an append takes.
 func TestTRU48_CompactionKeepsEveryReadersAnswer(t *testing.T) {
 	root := t.TempDir()
 	// The highest disclosure comes first, so only the rule that keeps it
@@ -259,8 +259,8 @@ func TestTRU48_CompactionKeepsEveryReadersAnswer(t *testing.T) {
 	for _, e := range entries {
 		left = append(left, e.Name())
 	}
-	if !slices.Equal(left, []string{store.FileConsent, store.FileRecordScope, store.FileSessionContent, store.FileSteerDisclosure}) {
-		t.Errorf("store root after compaction holds %q, want consent.json and its three markers alone", left)
+	if !slices.Equal(left, []string{store.FileConfigLock, store.FileConsent, store.FileRecordScope, store.FileSessionContent, store.FileSteerDisclosure}) {
+		t.Errorf("store root after compaction holds %q, want consent.json, its three markers and the lock alone", left)
 	}
 }
 

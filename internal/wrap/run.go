@@ -27,6 +27,8 @@ var (
 	ErrState = errors.New("wrap: run folder")
 	// ErrOrder reports a step taken before the one it needs, or taken twice.
 	ErrOrder = errors.New("wrap: step out of order")
+	// ErrSeal reports a run whose saved state is not the one its seal is of.
+	ErrSeal = errors.New("wrap: the saved run was changed since it was begun")
 	// ErrNoCommand reports a run with nothing to run.
 	ErrNoCommand = errors.New("wrap: no command")
 )
@@ -60,6 +62,9 @@ type Launch func(Program) (Ended, error)
 type Run struct {
 	s state
 	w *watch
+	// seal is the digest of the state file as this process last wrote or read
+	// it.
+	seal string
 }
 
 // state is all of a run that the next process needs.
@@ -176,10 +181,29 @@ func (r *Run) Save() error {
 	if err != nil {
 		return err
 	}
-	if err := r.write(stateFile, string(b)); err != nil || s.Calls == nil {
+	if err := r.write(stateFile, string(b)); err != nil {
 		return err
 	}
+	if r.seal = sum(b); s.Calls == nil {
+		return nil
+	}
 	return os.RemoveAll(filepath.Join(r.s.Dir, callDir))
+}
+
+// Seal is the SHA-256, in hex, of the state file as Save wrote it or Open read
+// it, "" before either. The state holds the words of the gates that will be
+// run and the PATH they are run with, and the watched command can write to the
+// folder it is in: whoever starts that command keeps the seal where it cannot,
+// and gives it back to CheckSeal.
+func (r *Run) Seal() string { return r.seal }
+
+// CheckSeal is ErrSeal unless the state this run was opened from is the one
+// seal is of. It judges the bytes Open read and reads none again.
+func (r *Run) CheckSeal(seal string) error {
+	if seal == "" || seal != r.seal {
+		return ErrSeal
+	}
+	return nil
 }
 
 // write puts text in the run's folder under name, in the place of whatever is
@@ -222,7 +246,7 @@ func Open(o Options, dir string) (*Run, error) {
 		return nil, fmt.Errorf("%w: %s holds version %d of the run in %q", ErrState, dir, s.V, s.Dir)
 	}
 	s.Options.Lang, s.Options.Conflicts, s.Options.Now = o.Lang, o.Conflicts, o.Now
-	return &Run{s: s, w: newWatch(s.Options, s.Before.Head)}, nil
+	return &Run{s: s, w: newWatch(s.Options, s.Before.Head), seal: sum(b)}, nil
 }
 
 // Close removes the run's folder.

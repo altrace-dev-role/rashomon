@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/linescan"
 	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
@@ -77,9 +76,11 @@ type block struct {
 
 // Read sends one transcript's steps to fn in the order the file records them
 // and returns how many records it did not read whole: those stepped over for
-// being longer than report.TranscriptMaxLine, and those read short for holding
-// more than trace.MaxList blocks. A caller that must not lose a prompt checks
-// it. A record that does not parse is passed over, and so are Claude Code's own
+// being longer than report.TranscriptMaxLine, those that are no JSON
+// (trace.Records), and those read short for holding more than trace.MaxList
+// blocks. A caller that must not lose a prompt checks it. A record with a field
+// of another type than this reader knows is read without that field. Passed
+// over are Claude Code's own
 // context records (isMeta) and every record that is neither the person's
 // nor the agent's, but for a prompt queued while the agent worked, which is
 // one Said step with Queued set and no Entry of its own.
@@ -107,18 +108,19 @@ type reader struct {
 
 func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err error) {
 	rd := reader{calls: map[string]trace.ActClass{}}
-	sc := linescan.New(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
-	for sc.Scan() {
+	sc := trace.NewRecords(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
+	for sc.Next() {
 		b := sc.Bytes()
 		// Only user and assistant records, and the attachments that hold a
 		// queued prompt, carry steps; progress, snapshot and summary records,
 		// most of a transcript's bytes, are passed over before any decode.
 		if !bytes.Contains(b, []byte(`"type":"user"`)) && !bytes.Contains(b, []byte(`"type":"assistant"`)) &&
 			!bytes.Contains(b, []byte(`"queued_command"`)) {
+			sc.Pass()
 			continue
 		}
 		var l line
-		if json.Unmarshal(b, &l) != nil {
+		if !sc.Decode(&l) {
 			continue
 		}
 		base := trace.Step{Session: l.SessionID, At: stamp(l.Timestamp), Cwd: l.Cwd, Sidechain: l.IsSidechain}

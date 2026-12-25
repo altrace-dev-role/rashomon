@@ -26,13 +26,19 @@ func use(name, input string) string {
 
 func steps(t *testing.T, content bool, file string) []trace.Step {
 	t.Helper()
+	return stepsShort(t, content, file, 0)
+}
+
+// stepsShort is steps of a file of which so many records are not read whole.
+func stepsShort(t *testing.T, content bool, file string, short int) []trace.Step {
+	t.Helper()
 	read := Read
 	if content {
 		read = ReadContent
 	}
 	var out []trace.Step
-	if skipped, err := read(strings.NewReader(file), func(s trace.Step) { out = append(out, s) }); err != nil || skipped != 0 {
-		t.Fatalf("read: skipped %d, %v", skipped, err)
+	if skipped, err := read(strings.NewReader(file), func(s trace.Step) { out = append(out, s) }); err != nil || skipped != short {
+		t.Fatalf("read: skipped %d, %v; want %d", skipped, err, short)
 	}
 	return out
 }
@@ -46,7 +52,7 @@ func TestCursorTrace_ReadsASession(t *testing.T) {
 		"not json\n" + `{"type":"turn_ended","status":"success"}` + "\n"
 	at := time.Date(2026, 8, 24, 20, 1, 0, 0, time.UTC)
 	for _, content := range []bool{false, true} {
-		all := steps(t, content, file)
+		all := stepsShort(t, content, file, 1)
 		for i := range all {
 			all[i].At = all[i].At.UTC()
 		}
@@ -147,13 +153,13 @@ func TestCursorTrace_ALongListOfBlocksIsReadToABound(t *testing.T) {
 			}
 		}
 	}
-	got := steps(t, false, line("assistant", text("one"), `{"type":"text","text":7}`, `"odd"`, text("two"))+
-		`{"role":"assistant","message":{"content":"no list"}}`+"\n"+`{"role":"assistant","message":{}}`+"\n")
+	got := stepsShort(t, false, line("assistant", text("one"), `{"type":"text","text":7}`, `"odd"`, text("two"))+
+		`{"role":"assistant","message":{"content":"no list"}}`+"\n"+`{"role":"assistant","message":{}}`+"\n", 1)
 	var kinds []trace.Kind
 	for _, s := range got {
 		kinds = append(kinds, s.Kind)
 	}
-	want := []trace.Kind{trace.Entry, trace.Message, trace.Text, trace.Text, trace.Entry, trace.Message}
+	want := []trace.Kind{trace.Entry, trace.Message, trace.Text, trace.Text, trace.Entry, trace.Message, trace.Entry, trace.Message}
 	if !reflect.DeepEqual(kinds, want) || got[2].Text != "one" || got[3].Text != "two" {
 		t.Errorf("blocks that do not read and content that is no list: steps %+v\nwant kinds %v", got, want)
 	}

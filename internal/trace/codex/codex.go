@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/linescan"
 	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
@@ -59,9 +58,10 @@ type textBlock struct {
 
 // Read sends one rollout's steps to fn in the order the file records them and
 // returns how many lines it did not read whole: those stepped over for being
-// longer than report.TranscriptMaxLine, and those read short for holding more
-// than trace.MaxList blocks. A record that does not parse, and one that is
-// neither the person's nor the agent's, is passed over. It fills no content
+// longer than report.TranscriptMaxLine, those that are no JSON (trace.Records),
+// those whose payload or list of blocks is of another type, and those read short
+// for holding more than trace.MaxList blocks. A record that is neither the
+// person's nor the agent's is passed over. It fills no content
 // field: a call's Command, Paths and Changes and an answer's Output stay empty.
 func Read(r io.Reader, fn func(trace.Step)) (skipped int, err error) { return read(r, fn, false) }
 
@@ -72,15 +72,19 @@ func ReadContent(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
 
 func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err error) {
 	rd := reader{fn: fn, content: content, classes: map[string]trace.ActClass{}}
-	sc := linescan.New(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
-	for sc.Scan() {
+	sc := trace.NewRecords(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
+	for sc.Next() {
 		var rec record
-		if json.Unmarshal(sc.Bytes(), &rec) != nil {
+		if !sc.Decode(&rec) || len(rec.Payload) == 0 {
 			continue
 		}
 		var it detail
-		if json.Unmarshal(rec.Payload, &it) != nil || !trace.ListOrNone(it.Content) {
+		if p := rec.Payload[0]; p != '{' && p != 'n' { // no object and no null: nothing of it can be read
+			rd.cut++
 			continue
+		}
+		if trace.Lenient(rec.Payload, &it); !trace.ListOrNone(it.Content) {
+			rd.cut++
 		}
 		rd.record(rec, &it)
 	}
@@ -105,7 +109,7 @@ type reader struct {
 	// names its call and not the tool, and only some tools' answers are
 	// Codex's own words.
 	classes map[string]trace.ActClass
-	// cut counts the records read short of their last block.
+	// cut counts the records read short of their last block, or of all of them.
 	cut int
 }
 

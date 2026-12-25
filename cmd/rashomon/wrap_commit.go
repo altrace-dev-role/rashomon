@@ -33,7 +33,9 @@ func (n errBroken) Error() string {
 // The one other error is under a hook that stops commits, which says that it
 // does (wrap.EnforceVar): there a staged change that does not read is an
 // error too. Whoever stages a change can make it one that does not read, a
-// file past the bound is enough, and it would else pass the hook unjudged.
+// file past the bound is enough, and it would else pass the hook unjudged. A
+// file a code rule covers and git gives no text of is such a change too
+// (W10 H2): one line of a .gitattributes calls any file binary.
 func wrapCommit(stdin io.Reader, stdout, stderr io.Writer) error {
 	err := safe.Guard(func() error { return checkStaged(stdin, stdout, stderr) })
 	var broken errBroken
@@ -62,6 +64,10 @@ func checkStaged(stdin io.Reader, stdout, stderr io.Writer) error {
 	rows := map[string]bool{}
 	for _, b := range rep.Broken() {
 		rows[b.Row] = true
+	}
+	if unread := rep.Unread(); len(rows) == 0 && len(unread) > 0 {
+		return fmt.Errorf("%w: the rule %s covers %s, whose content could not be judged: git calls the file binary, or it holds too many matches to count", wrap.ErrDiff,
+			shown(strings.TrimPrefix(unread[0].Row, "rule:")), shown(unread[0].Subject))
 	}
 	if len(rows) == 0 {
 		fmt.Fprintf(stdout, "rashomon: %s staged, no rule broken\n", counted(len(rep.Changes), "file"))

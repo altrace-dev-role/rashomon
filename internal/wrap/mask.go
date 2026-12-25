@@ -1,6 +1,7 @@
 package wrap
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -64,14 +65,18 @@ func (w *watch) forDisk(j *Journal) *Journal {
 }
 
 // touched adds to acts what the masked words of j's calls no longer show: an
-// act broke the rules its call did.
+// act broke the rules its call did. acts are in the order of their seqs, as a
+// stream gives them (join.Graph.Stream).
 func touched(acts []gad.Act, j *Journal) {
 	if j == nil {
 		return
 	}
 	for _, c := range j.Calls {
-		i := slices.IndexFunc(acts, func(a gad.Act) bool { return a.Seq == c.seq })
-		if !c.Masked || i < 0 {
+		if !c.Masked {
+			continue
+		}
+		i, found := slices.BinarySearchFunc(acts, c.seq, func(a gad.Act, seq int64) int { return cmp.Compare(a.Seq, seq) })
+		if !found {
 			continue
 		}
 		for _, id := range c.Broke {
@@ -99,23 +104,30 @@ func maskWords(words []string) []string {
 			continue
 		}
 		if name, value := sh.word(w); name >= 0 {
-			out[i] = cut(w, name, value)
+			// What stands before the secret may name one of its own.
+			out[i] = maskText(w[:name]) + cut(w[name:], 0, value-name)
 			continue
 		}
-		lines := strings.Split(w, "\n")
-		on := false // the line before was masked and runs on into this one
-		for j, line := range lines {
-			named := on
-			if on {
-				lines[j] = secretshape.Redacted
-			} else {
-				lines[j], named = maskLine(line)
-			}
-			on = named && strings.HasSuffix(line, "\\")
-		}
-		out[i] = strings.Join(lines, "\n")
+		out[i] = maskText(w)
 	}
 	return out
+}
+
+// maskText masks a word that no word before it says is a secret, a line at a
+// time.
+func maskText(w string) string {
+	lines := strings.Split(w, "\n")
+	on := false // the line before was masked and runs on into this one
+	for j, line := range lines {
+		named := on
+		if on {
+			lines[j] = secretshape.Redacted
+		} else {
+			lines[j], named = maskLine(line)
+		}
+		on = named && strings.HasSuffix(line, "\\")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // maskLine masks one line of a word, and reports whether it names a secret. A

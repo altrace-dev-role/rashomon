@@ -38,13 +38,19 @@ func typed(text string) string {
 
 func steps(t *testing.T, content bool, file string) []trace.Step {
 	t.Helper()
+	return stepsShort(t, content, file, 0)
+}
+
+// stepsShort is steps of a file of which so many records are not read whole.
+func stepsShort(t *testing.T, content bool, file string, short int) []trace.Step {
+	t.Helper()
 	read := Read
 	if content {
 		read = ReadContent
 	}
 	var out []trace.Step
-	if skipped, err := read(strings.NewReader(file), func(s trace.Step) { out = append(out, s) }); err != nil || skipped != 0 {
-		t.Fatalf("read: skipped %d, %v", skipped, err)
+	if skipped, err := read(strings.NewReader(file), func(s trace.Step) { out = append(out, s) }); err != nil || skipped != short {
+		t.Fatalf("read: skipped %d, %v; want %d", skipped, err, short)
 	}
 	return out
 }
@@ -235,7 +241,14 @@ func TestCodexTrace_JudgesAnAnswerByItsHeader(t *testing.T) {
 		"exec_command failed: SandboxDenied { message: \"x\" }":                                             {Failed: true, Denied: trace.DeniedOther},
 		"exec_command failed for `make`: CreateProcess { message: \"Rejected(\\\"rejected by user\\\")\" }": {Failed: true, Denied: trace.DeniedByPerson},
 		"patch rejected: writing outside of the project; rejected by user approval settings":                {Failed: true, Denied: trace.DeniedByRule},
-		"write_stdin failed: Unknown process id 3":                                                          {Failed: true},
+		// W10 M12: the command stands before the reason, and may hold any words
+		// and any number of them.
+		"exec_command failed for `grep \"rejected by user\" src`: CreateProcess { message: \"SandboxDenied\" }":        {Failed: true, Denied: trace.DeniedOther},
+		"exec_command failed for `echo \"`x`: rejected by user\"`: CreateProcess { message: \"x\" }":                   {Failed: true},
+		"exec_command failed for `" + strings.Repeat("x ", 600) + "`: CreateProcess { message: \"rejected by user\" }": {Failed: true, Denied: trace.DeniedByPerson},
+		"exec_command failed for `make rejected by user":                                                               {Failed: true},
+		"exec_command failed for `make`: " + strings.Repeat("x", refusalLen) + "rejected by user":                      {Failed: true},
+		"write_stdin failed: Unknown process id 3":                                                                     {Failed: true},
 	} {
 		if got := Judge(text); !reflect.DeepEqual(got, want) {
 			t.Errorf("Judge(%q) = %+v, want %+v", text, got, want)
@@ -407,7 +420,7 @@ func TestCodexTrace_PassesOverWhatItCannotRead(t *testing.T) {
 		`"type":"new_kind","payload":{"type":"message"}`, `"type":"response_item","payload":7`,
 		item(`"type":"message","role":"developer","content":[{"type":"input_text","text":"rules"}]`),
 		userSaid("go"), typed("go"))
-	said := only(steps(t, false, file), trace.Said)
+	said := only(stepsShort(t, false, file, 2), trace.Said) // the line that is no JSON and the payload that is no object
 	if len(said) != 1 || said[0].Session != "s1" || said[0].Text != "go" || said[0].Origin != trace.OriginPerson {
 		t.Errorf("said = %+v; want the one prompt, of session s1", said)
 	}

@@ -33,11 +33,13 @@ const wrapUsage = `  rashomon wrap --print-shell    print a shell script that ru
                                  rashomon wrap --print-shell > watched
                                  sh watched your-agent "fix the login"
   rashomon wrap begin
-  rashomon wrap settle --dir D --exit N
+  rashomon wrap settle --dir D --seal S --exit N
   rashomon wrap end --dir D      the three steps that script takes: read the
                                project and print the folder D the run is kept
-                               in; read it again and write the gates to run;
-                               print what was seen and remove D
+                               in and the seal S of what is there; read it
+                               again and write the gates to run, unless what
+                               is in D is not what S is of; print what was
+                               seen and remove D
   rashomon wrap pre-commit       judge a staged change, git's own account of it
                                on stdin; exit 1 where it breaks a rule, and
                                under a hook added with --enforce where it
@@ -176,8 +178,9 @@ func wrapLang(root string) func(string) (string, bool) {
 	}
 }
 
-// wrapBegin prints the run's folder alone on stdout, which the script reads,
-// and leaves none behind when the run cannot be carried to the next step.
+// wrapBegin prints the run's folder, a blank and the seal of what is in it on
+// stdout, which the script reads, and leaves no folder behind when the run
+// cannot be carried to the next step.
 func wrapBegin(stdout, stderr io.Writer) error {
 	o, withheld, err := wrapOptions("wrap-" + strings.ToLower(rand.Text()))
 	if err != nil {
@@ -193,12 +196,13 @@ func wrapBegin(stdout, stderr io.Writer) error {
 	if withheld != "" {
 		fmt.Fprintln(stderr, "rashomon:", withheld)
 	}
-	_, err = fmt.Fprintln(stdout, r.Dir())
+	_, err = fmt.Fprintln(stdout, r.Dir(), r.Seal())
 	return err
 }
 
-// wrapFlags is a step's --dir, and --exit where it takes one.
-func wrapFlags(args []string, exits bool) (dir string, exit *int, err error) {
+// wrapFlags is a step's --dir, and --exit and --seal where it takes them, as
+// settle does.
+func wrapFlags(args []string, exits bool) (dir, seal string, exit *int, err error) {
 	for i := 0; i < len(args); i += 2 {
 		value := ""
 		if i+1 < len(args) {
@@ -207,20 +211,25 @@ func wrapFlags(args []string, exits bool) (dir string, exit *int, err error) {
 		switch {
 		case args[i] == "--dir" && value != "":
 			dir = value
+		case args[i] == "--seal" && value != "" && exits:
+			seal = value
 		case args[i] == "--exit" && exits:
 			n, err := strconv.Atoi(value)
 			if err != nil {
-				return "", nil, errors.New("--exit needs the command's exit status")
+				return "", "", nil, errors.New("--exit needs the command's exit status")
 			}
 			exit = &n
 		default:
-			return "", nil, fmt.Errorf("unknown argument %q", args[i])
+			return "", "", nil, fmt.Errorf("unknown argument %q", args[i])
 		}
 	}
-	if dir == "" {
-		return "", nil, errors.New("--dir needs the folder wrap begin printed")
+	switch {
+	case dir == "":
+		return "", "", nil, errors.New("--dir needs the folder wrap begin printed")
+	case exits && seal == "":
+		return "", "", nil, errors.New("--seal needs the seal wrap begin printed after the folder; a script printed by an older rashomon gives none, so print it again")
 	}
-	return dir, exit, nil
+	return dir, seal, exit, nil
 }
 
 // wrapOpen is the run in dir. Its rules are the ones it began with; only the
@@ -234,13 +243,17 @@ func wrapOpen(dir string) (*wrap.Run, error) {
 }
 
 func wrapSettle(args []string, stdout io.Writer) error {
-	dir, exit, err := wrapFlags(args, true)
+	dir, seal, exit, err := wrapFlags(args, true)
 	if err != nil {
 		return err
 	}
 	r, err := wrapOpen(dir)
 	if err != nil {
 		return err
+	}
+	// Before anything of it is used: it holds the words the gates are run by.
+	if err := r.CheckSeal(seal); err != nil {
+		return fmt.Errorf("no gate is run and nothing is reported: %w", err)
 	}
 	due, err := r.Settle(exit)
 	if err != nil {
@@ -258,7 +271,7 @@ func wrapSettle(args []string, stdout io.Writer) error {
 // wrapEnd prints the report, and removes the run's folder whether or not
 // there is one to print.
 func wrapEnd(args []string, stdout io.Writer) (err error) {
-	dir, _, err := wrapFlags(args, false)
+	dir, _, _, err := wrapFlags(args, false)
 	if err != nil {
 		return err
 	}

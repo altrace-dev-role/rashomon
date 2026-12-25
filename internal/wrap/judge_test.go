@@ -3,8 +3,12 @@ package wrap
 import (
 	"errors"
 	"reflect"
+	"runtime"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
@@ -179,6 +183,79 @@ func TestJudge_ForbiddenCode(t *testing.T) {
 		if got := saying(newWatch(Options{Spec: compiled(c.rule), Lang: c.lang}, "").judge(c.r)); !reflect.DeepEqual(got, []says{c.want}) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
+	}
+}
+
+// A pattern as common as a tab has a match for every byte. They are counted to
+// a bound, so a file of megabytes costs no gigabytes, and a file past the bound
+// is one whose content was not judged: neither held nor broken by a count that
+// stopped. A staged change is read the same way. Break: find them all, or set
+// one stopped count against another.
+func TestJudge_MatchesAreCountedToABound(t *testing.T) {
+	w := newWatch(Options{Spec: compiled(declared("tabs", spec.ForbidCode, func(r *spec.Rule) { r.Pattern, r.Paths = `\t`, []string{"*"} }))}, "")
+	dense := strings.Repeat("\t", 8<<20)
+	var was, is runtime.MemStats
+	runtime.ReadMemStats(&was)
+	n := w.hits("a.x", []byte(dense))
+	runtime.ReadMemStats(&is)
+	if got := is.TotalAlloc - was.TotalAlloc; got > 64<<20 {
+		t.Errorf("%d matches allocated %d bytes", len(dense), got)
+	}
+	most := w.hits("a.x", []byte(dense[:maxHits]))
+	if !uncounted(n) || uncounted(most) || most["rule:tabs"] != maxHits {
+		t.Errorf("counted %v, and %v at the bound", n, most)
+	}
+	file := func(d string, hits map[string]int) Tree {
+		return Tree{Files: map[string]File{"a.x": {Digest: d, Hits: hits}}}
+	}
+	over := map[string]int{"rule:tabs": maxHits + 1}
+	for name, c := range map[string]struct{ a, b map[string]int }{"from over": {over, most}, "to over": {most, over}, "both": {over, over}} {
+		got := saying(w.judge(reading{by: disk, stop: 9, changes: diff(file("1", c.a), file("2", c.b))}))
+		if want := []says{{"rule:tabs", gad.Unknown, 0, "a.x", false, disk, whyNotRead}}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, want %+v", name, got, want)
+		}
+	}
+	cs, err := w.staged([]byte(":000000 100644 0 1 A\x00a.x\x00\x00diff --git a/a.x b/a.x\n@@ -0,0 +1 @@\n+" + dense[:maxHits+1] + "\n"))
+	if err != nil || len(cs) != 1 || !cs[0].unread {
+		t.Errorf("staged: %v, %v; want one change that is not read", len(cs), err)
+	}
+}
+
+// What the graph says of a path is asked once, whatever the number of rows
+// that say to leave files alone. Break: ask it again for each row.
+func TestJudge_LeavesAskTheGraphOnceAPath(t *testing.T) {
+	const rows, files = 60, 20_000
+	o := Options{Repo: "github.com/x/y"}
+	for i := range rows {
+		o.Rows = append(o.Rows, knowledge.Row{ID: "D" + strconv.Itoa(i), Kind: knowledge.KindDecision, Clause: "leave it", Status: knowledge.StatusApproved,
+			Tier: knowledge.TierDeclared, Predicates: []knowledge.Predicate{{Kind: spec.PredicatePathsUntouched, Arg: "ledger" + strconv.Itoa(i) + "/"}}})
+	}
+	w := newWatch(o, "")
+	r := reading{by: disk, stop: 9, changes: []Change{{Path: "ledger7/a", Op: Modified, seq: 3}}}
+	for i := range files {
+		r.changes = append(r.changes, Change{Path: "src/" + strconv.Itoa(i), Op: Modified, seq: 4})
+	}
+	start := time.Now()
+	got := w.judge(r)
+	took := time.Since(start)
+	broken := 0
+	for _, o := range got {
+		if o.Verdict == gad.Broken {
+			broken++
+			if o.Row != "dec:D7" || o.Subject != "ledger7/a" {
+				t.Errorf("broken %+v", o)
+			}
+		}
+	}
+	if len(got) != rows || broken != 1 {
+		t.Errorf("%d readings, %d broken; want %d and 1", len(got), broken, rows)
+	}
+	start = time.Now()
+	for _, c := range r.changes {
+		w.graph.Covering(c.Path, gad.FollowLeave)
+	}
+	if once := time.Since(start); took > 12*once+time.Second {
+		t.Errorf("judging took %v, where asking the graph once a path takes %v", took, once)
 	}
 }
 

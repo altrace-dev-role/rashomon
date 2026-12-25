@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
@@ -70,6 +71,7 @@ func TestMaskWords_ShortFlagsOfKnownPrograms(t *testing.T) {
 		{"after the long flag's sign", "curl|--user=me:" + typedPW, "curl|--user=me:[redacted]"},
 		{"a proxy's user", "curl|-U|me:" + typedPW + "|--proxy-user|it:" + typedPW, "curl|-U|me:[redacted]|--proxy-user|it:[redacted]"},
 		{"a password with the sign in it", "curl|-u|me:a:" + typedPW, "curl|-u|me:[redacted]"},
+		{"a name before the sign", "curl|-u|--token " + typedPW + ": x", "curl|-u|--token [redacted]:[redacted]"},
 		{"a user alone", "curl|-u|me|-s", "curl|-u|me|-s"},
 		{"a user with no password yet", "curl|-u|me:", "curl|-u|me:"},
 		{"another flag that opens the same", "curl|--user-agent|a:b|-s", "curl|--user-agent|a:b|-s"},
@@ -99,6 +101,33 @@ func TestMaskWords_ShortFlagsOfKnownPrograms(t *testing.T) {
 		}
 		if again := maskWords(got); !reflect.DeepEqual(again, got) {
 			t.Errorf("%s: masked twice is %q", c.name, again)
+		}
+	}
+}
+
+// Only a call read back masked is looked for among the acts, and by its seq: a
+// run of many calls and many changes is joined in their size and not in its
+// square. Break: search every act for every call.
+func TestTouched_FindsACallsActByItsSeq(t *testing.T) {
+	const calls, every = 20_000, 10
+	acts := make([]gad.Act, calls*every)
+	for i := range acts {
+		acts[i].Seq = int64(i + 2)
+	}
+	j := &Journal{}
+	for i := range calls {
+		j.Calls = append(j.Calls, Call{Argv: []string{"tool"}, Masked: i%2 == 0, Broke: []string{"spec:all"}, seq: int64((i+1)*every + 1)})
+	}
+	j.Calls = append(j.Calls, Call{Masked: true, Broke: []string{"spec:all"}, seq: int64(len(acts) + 9)}) // of no act
+	start := time.Now()
+	touched(acts, j)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("%d calls among %d acts took %v", calls, len(acts), d)
+	}
+	for i, a := range acts {
+		call := (a.Seq - 1) / every
+		if want := (a.Seq-1)%every == 0 && call%2 == 1; want != (len(a.Touches) == 1) {
+			t.Fatalf("act %d touched %+v, want one: %v", i, a.Touches, want)
 		}
 	}
 }
@@ -207,4 +236,37 @@ func TestReport_JudgesWhatWasRun(t *testing.T) {
 	if want := []gad.Touch{{Row: "rule:all", How: gad.Ran}}; !reflect.DeepEqual(ran, want) {
 		t.Errorf("acts touched %+v, want %+v", ran, want)
 	}
+}
+
+// FuzzMaskWords: whatever words stand around it, a value after a flag that
+// names a secret is not in what maskWords gives back: as the word after the
+// flag, in the flag's own word, and in a script either way. before and after
+// are words with a NUL between them, and the last one before is what a script
+// holds ahead of the flag.
+func FuzzMaskWords(f *testing.F) {
+	f.Add("tool", "drop", uint8(0))
+	f.Add("sudo\x00curl\x00-u\x00me", ": x\x00-s", uint8(1))
+	f.Add("curl\x00-u", ": x", uint8(0))
+	f.Add("sh\x00-c\x00cd x && mysql -uroot \\\n", "\\\n  y\x00z", uint8(2))
+	f.Add("curl\x00--token=\x00'a' \"b", "' two\x00--token", uint8(3))
+	f.Fuzz(func(t *testing.T, before, after string, which uint8) {
+		if len(before)+len(after) > 4<<10 || strings.Contains(before+after, typedPW) {
+			return
+		}
+		flags := []string{"--token", "--password", "--api-key", "--client-secret", "--db-password", "'--token'"}
+		flag := flags[int(which)%len(flags)]
+		head, tail := strings.Split(before, "\x00"), strings.Split(after, "\x00")
+		last := head[len(head)-1]
+		for form, words := range map[string][]string{
+			"the word after":         {flag, typedPW + tail[0]},
+			"its own word":           {flag + "=" + typedPW + tail[0]},
+			"a script's next word":   {last + " " + flag + " " + typedPW + tail[0]},
+			"a script's flag's word": {last + " " + flag + "=" + typedPW + tail[0]},
+		} {
+			argv := slices.Concat(head, words, tail[1:])
+			if got := maskWords(argv); len(got) != len(argv) || strings.Contains(strings.Join(got, "\x00"), typedPW) {
+				t.Fatalf("%s: %q is masked as %q", form, argv, got)
+			}
+		}
+	})
 }

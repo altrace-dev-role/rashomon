@@ -99,15 +99,31 @@ func (c code) covers(rel string) bool {
 	return !slices.ContainsFunc(c.rule.ExcludePaths, func(p string) bool { return spec.MatchExclude(p, rel) })
 }
 
-// hits counts each code rule's matches in a file's content. The content is not
-// kept.
+// maxHits is how many matches of one rule are counted in one file. The matches
+// are found as a list, which for a pattern as common as a tab holds dozens of
+// times the file's own bytes.
+const maxHits = 100_000
+
+// uncounted reports whether a rule has more matches than were counted, so that
+// one count cannot be set against another.
+func uncounted(hits map[string]int) bool {
+	for _, n := range hits {
+		if n > maxHits {
+			return true
+		}
+	}
+	return false
+}
+
+// hits counts each code rule's matches in a file's content, to maxHits and one
+// more. The content is not kept.
 func (w *watch) hits(rel string, content []byte) map[string]int {
 	var out map[string]int
 	for row, c := range w.codes {
 		if !c.covers(rel) {
 			continue
 		}
-		if n := len(c.re.FindAllIndex(content, -1)); n > 0 {
+		if n := len(c.re.FindAllIndex(content, maxHits+1)); n > 0 {
 			out = tally(out, map[string]int{row: n}, 1)
 		}
 	}
@@ -136,14 +152,19 @@ type reading struct {
 	start, stop int64
 }
 
-// whyNoPath is the reason of a rule that names nothing on disk.
-const whyNoPath = "names_no_path"
+// whyNoPath is the reason of a rule that names nothing on disk, and whyNotRead
+// of a rule about code in a file whose content was not read.
+const (
+	whyNoPath  = "names_no_path"
+	whyNotRead = "content_not_read"
+)
 
 // judge is what the reading says of every rule, row and gate that binds. A rule
 // nothing here can read is said to be undecided, with why, and not left out.
 func (w *watch) judge(r reading) []gad.Observation {
 	var out []gad.Observation
 	crossed, why := w.crossings(r)
+	leaves := w.leaves()
 	for _, d := range w.rules {
 		row := gad.RuleRow(d.ID)
 		o := gad.Observation{Row: row, Kind: gad.ObsDiff, Verdict: gad.Unknown, Seq: r.stop, Rev: w.graph.Rev(), Predicate: d.Rule.Kind, By: r.by}
@@ -151,7 +172,7 @@ func (w *watch) judge(r reading) []gad.Observation {
 		case kind == spec.ProtectPath:
 			out = append(out, r.untouched(o, len(d.Rule.Paths) > 0, d.Rule.Covers, d.Rule.Modes)...)
 		case kind == spec.Decision && d.Rule.Predicate == spec.PredicatePathsUntouched:
-			out = append(out, w.leave(r, o)...)
+			out = append(out, leaves(r, o)...)
 		case kind == spec.ForbidCode:
 			out = append(out, r.noMore(o, w.codes[row])...)
 		case kind == spec.ForbidCommand:
@@ -177,18 +198,31 @@ func (w *watch) judge(r reading) []gad.Observation {
 	out = append(out, crossed...)
 	for _, k := range w.graph.Known() {
 		if k.Follow == gad.FollowLeave && k.Kind != "rule" {
-			out = append(out, w.leave(r, gad.Observation{Row: k.ID, Kind: gad.ObsDiff, Verdict: gad.Unknown, Seq: r.stop, Rev: k.Rev,
+			out = append(out, leaves(r, gad.Observation{Row: k.ID, Kind: gad.ObsDiff, Verdict: gad.Unknown, Seq: r.stop, Rev: k.Rev,
 				Predicate: spec.PredicatePathsUntouched, By: r.by})...)
 		}
 	}
 	return append(out, w.gateRuns(r)...)
 }
 
-// leave judges a row that says to leave files alone, by the files the graph
-// says it is about.
-func (w *watch) leave(r reading, o gad.Observation) []gad.Observation {
-	named := slices.ContainsFunc(w.graph.Known(), func(k gad.Knowledge) bool { return k.ID == o.Row && len(k.Paths) > 0 })
-	return r.untouched(o, named, func(rel string) bool { return slices.Contains(w.graph.Covering(rel, gad.FollowLeave), o.Row) }, nil)
+// leaves gives what judges a row that says to leave files alone, by the files
+// the graph says it is about. The graph is asked once for each path, whatever
+// the number of rows: an answer reads every subject of the graph.
+func (w *watch) leaves() func(reading, gad.Observation) []gad.Observation {
+	named, about := map[string]bool{}, map[string][]string{}
+	for _, k := range w.graph.Known() {
+		named[k.ID] = named[k.ID] || len(k.Paths) > 0
+	}
+	return func(r reading, o gad.Observation) []gad.Observation {
+		return r.untouched(o, named[o.Row], func(rel string) bool {
+			rows, asked := about[rel]
+			if !asked {
+				rows = w.graph.Covering(rel, gad.FollowLeave)
+				about[rel] = rows
+			}
+			return slices.Contains(rows, o.Row)
+		}, nil)
+	}
 }
 
 // untouched is a break at each change to a file covers holds of, in a way modes
@@ -256,7 +290,7 @@ func (r reading) noMore(o gad.Observation, c code) []gad.Observation {
 		b.Seq, b.Since, b.Subject = ch.seq, ch.since, ch.Path
 		switch {
 		case ch.unread:
-			b.Reason = "content_not_read"
+			b.Reason = whyNotRead
 		case ch.Unsure:
 			b.Reason = "change_not_settled"
 		default:
