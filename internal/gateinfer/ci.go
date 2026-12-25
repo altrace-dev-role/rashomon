@@ -235,15 +235,27 @@ func (r *runLines) run(cmd string) {
 			if !r.dirKnown {
 				return
 			}
-			f.dir = path.Join(r.dir, f.dir)
+			if len(*into) == 0 {
+				f.dir = path.Join(r.dir, f.dir)
+			}
 		}
 	}
 	*into = append(*into, f)
 }
 
+// maxDir is the most bytes a directory a CI file names may hold: no system
+// this runs on opens a longer path, so a longer one is not known. Commands
+// after a file's first keep no copy of their step's directory (found), so a
+// file costs one join however many commands its steps hold. Before, each held
+// its own, and a step of thousands of short commands under one long directory
+// held over a gigabyte read from a file of MaxRead.
+const maxDir = 4 << 10
+
 // workdir reads v, the value of a working-directory key. In a step it is
 // where the step's commands run, those already read and those to come. In no
-// step it makes the file unknown (runLines).
+// step it makes the file unknown (runLines). A step's second one is not
+// known: YAML gives a key one value, so it is no directory under the first,
+// which it was read as, one more join for each.
 func (r *runLines) workdir(v string) {
 	if r.step == 0 {
 		r.void, r.out, r.late = true, nil, nil
@@ -251,28 +263,31 @@ func (r *runLines) workdir(v string) {
 	}
 	v, _, _ = strings.Cut(strings.TrimSpace(v), " #")
 	dir := path.Clean(unquote(strings.TrimSpace(v)))
+	again := r.dirItem == r.item
 	r.dir, r.dirItem = dir, r.item
-	r.dirKnown = v != "" && !path.IsAbs(dir) && dir != ".." && !strings.HasPrefix(dir, "../") && !strings.ContainsAny(dir, "$~`\\")
+	r.dirKnown = !again && v != "" && len(dir) <= maxDir && !path.IsAbs(dir) && dir != ".." && !strings.HasPrefix(dir, "../") && !strings.ContainsAny(dir, "$~`\\")
 	if dir == "." {
 		r.dir = ""
 	}
 	r.out, r.late = r.under(r.out), r.under(r.late)
 }
 
-// under is fs with the commands of the item being read moved under its
-// working-directory, or dropped where that is not known.
+// under is fs with the commands of the item being read dropped where its
+// working-directory is not known, or else, where the file's first command is
+// one of them, that one moved under it. The item's commands are the last of
+// fs, so no earlier one is looked at.
 func (r *runLines) under(fs []found) []found {
-	kept := fs[:0]
-	for _, f := range fs {
-		if f.step == r.item {
-			if !r.dirKnown {
-				continue
-			}
-			f.dir = path.Join(r.dir, f.dir)
-		}
-		kept = append(kept, f)
+	at := len(fs)
+	for at > 0 && fs[at-1].step == r.item {
+		at--
 	}
-	return kept
+	switch {
+	case !r.dirKnown:
+		return fs[:at]
+	case at == 0 && len(fs) > 0:
+		fs[0].dir = path.Join(r.dir, fs[0].dir)
+	}
+	return fs
 }
 
 // hereDocs is the delimiters of the here-documents cmd opens, in order: the

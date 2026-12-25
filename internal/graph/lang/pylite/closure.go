@@ -1,9 +1,6 @@
 package pylite
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // maxNestDepth is how many defs may be open inside one def's body. CPython
 // refuses a file indented past 100 levels (MAXINDENT), so a file past this
@@ -402,7 +399,7 @@ func (x *reach) shadows(caller string, at int, name string) bool {
 		if at == 0 {
 			k.caller = caller
 		}
-		if x.params[k][name] || slices.ContainsFunc(x.locals[k][name], func(b bind) bool { return !b.loose }) {
+		if x.params[k][name] || x.sets[k][name] {
 			return true
 		}
 		if at == 0 {
@@ -417,25 +414,37 @@ func (x *reach) shadows(caller string, at int, name string) bool {
 // whether one is a guess (boundTo): when name is no parameter of the scope
 // that binds it (holder) and every binding of it there is a constructor of a
 // class the table holds, or a call a def's annotation says gives one. Any
-// other binding gives none.
+// other binding gives none, and neither do more than maxClasses of them. A
+// name's bindings are read at its first call and kept (local): read again at
+// each, a def of K of them and C calls would cost K times C.
 func (x *reach) localClasses(caller string, at int, name string) ([]string, bool) {
 	in, ok := x.holder(caller, at, name)
 	if !ok || x.params[in][name] {
 		return nil, false
 	}
-	var keys []string
-	unsure := false
-	for _, b := range x.locals[in][name] {
-		k, guess, ok := x.boundTo(caller, b)
-		if !ok {
-			return nil, false
+	was, ok := x.local[in][name]
+	if !ok {
+		was = x.classesBound(caller, x.locals[in][name])
+		if x.local[in] == nil {
+			x.local[in] = map[string]classes{}
 		}
-		unsure = unsure || guess
-		if !slices.Contains(keys, k) {
-			keys = append(keys, k)
-		}
+		x.local[in][name] = was
 	}
-	return keys, unsure
+	return was.keys, was.unsure
+}
+
+// classesBound is localClasses for the bindings of one name in one scope of
+// def caller.
+func (x *reach) classesBound(caller string, binds []bind) classes {
+	var c classes
+	for _, b := range binds {
+		k, guess, ok := x.boundTo(caller, b)
+		if !ok || !c.add(k) {
+			return classes{}
+		}
+		c.unsure = c.unsure || guess
+	}
+	return c
 }
 
 // paramClass is the key of the class parameter name, read in scope at of def

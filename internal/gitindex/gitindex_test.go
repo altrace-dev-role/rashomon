@@ -361,6 +361,15 @@ func TestParseRefusals(t *testing.T) {
 		wantRefused(t, row.label, seal(indexBody(2, sha1.Size, row.entries)), "entries not in ascending order")
 	}
 
+	// A merged file is at stage 0 and no other: git refuses an index that
+	// holds the same name at both.
+	for _, high := range []uint16{0x1000, 0x2000, 0x3000} {
+		both := append(regular("c"), ixEntry{name: "c", mode: 0o100644, high: high})
+		if rf := wantRefused(t, "stage 0 and another", seal(indexBody(2, sha1.Size, both)), "a merged name with stages"); rf != nil && rf.Offset != 76 {
+			t.Errorf("stage 0 and another: offset %d, want 76", rf.Offset)
+		}
+	}
+
 	// Extensions: "If the first byte is 'A'..'Z' the extension is optional
 	// and can be ignored"; any other is required, among them the split
 	// index (link) and the sparse index (sdir).

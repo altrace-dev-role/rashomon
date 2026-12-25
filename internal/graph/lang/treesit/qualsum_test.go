@@ -82,9 +82,9 @@ func TestM5_TheNamesOfOneFileAreHeldToABudget(t *testing.T) {
 // add is one function for every language, and the rows are the three whose
 // readers spend nothing of their own on such a file. Limit: the C++ reader
 // spells a destructor's name beside each member to compare it, bytes it
-// drops at once, and the Java and Rust readers take tens of seconds over a
-// megabyte of members with no semicolon between them, under a name of any
-// length; neither is add's, and neither is measured here.
+// drops at once, which are not add's and are not measured here. What the
+// Java, Rust and C++ readers take over members with no semicolon between them
+// is TestW9_WhatIsLookedForFromManyPlacesIsReadOnce's.
 // Break: drop the sum from add, and each row allocates past the bound.
 func TestM5_ALongScopeIsNotSpelledForEveryMember(t *testing.T) {
 	read := func(rel, src string) (uint64, error) {

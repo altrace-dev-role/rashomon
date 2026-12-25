@@ -36,20 +36,21 @@ func Compactions(r io.Reader) ([]trace.Compaction, error) {
 	return out, sc.Err()
 }
 
-// words is a message's text, whether it is a string or blocks.
+// words is a message's text, whether it is a string or blocks. The blocks are
+// read one at a time and no more than trace.MaxList of them, as every list of
+// a record is: decoded whole, a line of empty blocks held about fifty times
+// its own length, gigabytes from the longest line read.
 func words(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return s
 	}
-	var blocks []block
-	if json.Unmarshal(raw, &blocks) != nil {
-		return ""
+	list, _ := trace.List[block](raw)
+	var text strings.Builder
+	var b block
+	for list.Next(&b) {
+		text.WriteString(b.Text)
+		text.WriteByte('\n')
 	}
-	var b strings.Builder
-	for i := range blocks {
-		b.WriteString(blocks[i].Text)
-		b.WriteByte('\n')
-	}
-	return b.String()
+	return text.String()
 }

@@ -2,7 +2,6 @@ package pylite
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -64,13 +63,36 @@ func newParamSet(d def) *paramSet {
 // to nil: no call resolves to either, and no base is either. injected is
 // the classes the constructor calls of the files pass for a parameter of a
 // class's __init__ (inject), by the class's key and the parameter's name
-// joined by \x00. returns is what each def says it returns (returning).
+// joined by \x00, with no more than one past maxClasses of them. returns is
+// what each def says it returns (returning), and own what classAttr read.
 type table struct {
 	r        Resolver
 	classes  map[string]*classInfo
 	orders   map[string]order
 	injected map[string][]string
 	returns  map[string]retRef
+	own      map[attrKey]ownAttr
+}
+
+// maxClasses is how many classes one value may be an instance of. Each call
+// on it writes an edge for each, so K classes and C calls would write K times
+// C of them: four million from a file of 64 KiB. A value of more is one no
+// call on resolves, as a value scan cannot read is.
+const maxClasses = 8
+
+// classes is the classes a value may be an instance of, by their keys, each
+// once in the order read, and whether they are uncertain.
+type classes struct {
+	keys   []string
+	unsure bool
+}
+
+// add puts the class at key k in c, and is false when c is past maxClasses.
+func (c *classes) add(k string) bool {
+	if !slices.Contains(c.keys, k) {
+		c.keys = append(c.keys, k)
+	}
+	return len(c.keys) <= maxClasses
 }
 
 // newTable is the table of the classes files declare, with the methods and
@@ -82,7 +104,7 @@ type table struct {
 // def nested in it binds is that def's own, and self.a set to one there is a
 // bind no rule follows.
 func newTable(r Resolver, files []scanned) *table {
-	t := &table{r: r, classes: map[string]*classInfo{}, orders: map[string]order{}, injected: map[string][]string{}, returns: map[string]retRef{}}
+	t := &table{r: r, classes: map[string]*classInfo{}, orders: map[string]order{}, injected: map[string][]string{}, returns: map[string]retRef{}, own: map[attrKey]ownAttr{}}
 	declared := map[string]string{}
 	for _, s := range files {
 		from := fileRef{unit: s.u, mod: s.mod, imports: s.f.imports}
@@ -174,7 +196,8 @@ func newTable(r Resolver, files []scanned) *table {
 // annotation: an argument by place past the first parameter and before
 // def.pos, or by keyword, that is a constructor of a class the table holds,
 // or a local every binding of which is one (localClasses), adds each such
-// class once. Any other argument adds nothing. Only Extract calls it: the
+// class once, up to one past maxClasses, which says there are too many
+// (passed). Any other argument adds nothing. Only Extract calls it: the
 // calls that construct a class may be in any file.
 func (t *table) inject(files []scanned) {
 	for _, s := range files {
@@ -212,7 +235,7 @@ func (t *table) inject(files []scanned) {
 				}
 				ik := k + "\x00" + p
 				for _, ck := range keys {
-					if !slices.Contains(t.injected[ik], ck) {
+					if len(t.injected[ik]) <= maxClasses && !slices.Contains(t.injected[ik], ck) {
 						t.injected[ik] = append(t.injected[ik], ck)
 					}
 				}
@@ -237,12 +260,6 @@ func (t *table) class(from fileRef, name string) (string, bool) {
 // of a file's length would cost its square; no name people write nears it,
 // and a longer one is in no table.
 const maxNameDots = 64
-
-// maxOrder is how many classes past a class its method order is made for.
-// Each class of a chain of bases merges the order of the one before it, so a
-// chain of a file's length would cost its cube. A longer order is cut there
-// and open: what is past the cut is not known, and no lookup passes it.
-const maxOrder = 64
 
 // find is class for whatever is kept by such keys, has saying which are
 // there: a class, or a def by what it returns. A name of more than
@@ -303,165 +320,6 @@ func (t *table) method(key, m string) (graph.ID, bool) {
 	return graph.SymID(Lang, c.unit, "method", c.mod+"."+c.path+"."+m), true
 }
 
-// order is the method order of a class as far as it is known: keys holds
-// the class, then each class Python's C3 puts after it (merge), every one a
-// class of the table. open is true when what follows is not known: a base
-// the table does not hold, or a class that may come after it, ends the
-// order. bad is true when no order can be made: for a class that is its own
-// base through the table, a class with such a base, or one whose bases C3
-// cannot merge, which Python refuses at its definition. A bad order holds
-// the class alone and is open.
-type order struct {
-	keys      []string
-	open, bad bool
-}
-
-// order is the method order of the class at key, made once. Each base is
-// resolved in the file that declares the class: a dotless name in a nested
-// class first as a class of the body it is written in, where Python reads
-// it, and else as any name is (class). object is left out. A base the table
-// does not hold is an opaque entry, one no lookup passes.
-func (t *table) order(key string) order {
-	if o, ok := t.orders[key]; ok {
-		return o
-	}
-	c := t.classes[key]
-	if c == nil {
-		return order{bad: true}
-	}
-	bad := order{keys: []string{key}, open: true, bad: true}
-	// A base that leads back to key while its order is made finds it bad.
-	t.orders[key] = bad
-	var seqs []seq
-	var written []string
-	for i, b := range c.bases {
-		if b == "object" {
-			continue
-		}
-		k, ok := t.base(c, b)
-		if !ok {
-			op := "\x01" + key + "\x00" + strconv.Itoa(i)
-			seqs = append(seqs, seq{keys: []string{op}, open: true})
-			written = append(written, op)
-			continue
-		}
-		o := t.order(k)
-		if o.bad {
-			return bad
-		}
-		keys := slices.Clone(o.keys)
-		if o.open {
-			keys = append(keys, "\x01\x01"+k)
-		}
-		seqs = append(seqs, seq{keys: keys, open: o.open})
-		written = append(written, k)
-	}
-	after, open, ok := merge(append(seqs, seq{keys: written}))
-	o := bad
-	if ok {
-		o = order{keys: append([]string{key}, after...), open: open}
-	}
-	t.orders[key] = o
-	return o
-}
-
-// base is the key of base b of class c, when the table holds it (order).
-func (t *table) base(c *classInfo, b string) (string, bool) {
-	if b == "" {
-		return "", false
-	}
-	if dot := strings.LastIndex(c.path, "."); dot >= 0 && !strings.Contains(b, ".") {
-		if k := classKey(c.unit, c.mod+"."+c.path[:dot]+"."+b); t.classes[k] != nil {
-			return k, true
-		}
-	}
-	return t.class(c.from, b)
-}
-
-// seq is one list C3 merges: the order of one base, or the bases as the
-// class writes them. An open seq ends in an opaque entry, a key that starts
-// with \x01: a base the table does not hold, or the end of what is known of
-// a base's order. No class key starts with \x01.
-type seq struct {
-	keys []string
-	open bool
-}
-
-// merge is C3's merge of seqs as far as it is certain, with whether it
-// stopped short (open) and false when C3 can take no head. Each step takes
-// the first head, in the order of seqs, that is in no seq's tail, and drops
-// it from the head of each seq. It stops when that head is opaque, or when
-// an open seq may hold it in the part that is not known (certain), as the
-// true merge could then take it later, or at maxOrder classes, whatever is
-// left to merge.
-func merge(seqs []seq) ([]string, bool, bool) {
-	var out []string
-	for {
-		live := seqs[:0]
-		for _, s := range seqs {
-			if len(s.keys) > 0 {
-				live = append(live, s)
-			}
-		}
-		seqs = live
-		if len(seqs) == 0 {
-			return out, false, true
-		}
-		if len(out) >= maxOrder {
-			return out, true, true
-		}
-		h := ""
-		for _, s := range seqs {
-			if !inTail(seqs, s.keys[0]) {
-				h = s.keys[0]
-				break
-			}
-		}
-		switch {
-		case h == "":
-			return nil, false, false
-		case strings.HasPrefix(h, "\x01") || !certain(seqs, h):
-			return out, true, true
-		}
-		out = append(out, h)
-		for i := range seqs {
-			if seqs[i].keys[0] == h {
-				seqs[i].keys = seqs[i].keys[1:]
-			}
-		}
-	}
-}
-
-// inTail reports whether any seq holds h past its head.
-func inTail(seqs []seq, h string) bool {
-	for _, s := range seqs {
-		if slices.Contains(s.keys[1:], h) {
-			return true
-		}
-	}
-	return false
-}
-
-// certain reports whether no open seq can hold h in its part that is not
-// known: for each open seq that does not hold h, some seq holds h before
-// that seq's opaque last entry. Python's order keeps the order of every seq,
-// so h written before an opaque base is no class that base inherits.
-func certain(seqs []seq, h string) bool {
-	for _, s := range seqs {
-		if !s.open || slices.Contains(s.keys, h) {
-			continue
-		}
-		last := s.keys[len(s.keys)-1]
-		if !slices.ContainsFunc(seqs, func(o seq) bool {
-			i, j := slices.Index(o.keys, h), slices.Index(o.keys, last)
-			return i >= 0 && j > i
-		}) {
-			return false
-		}
-	}
-	return true
-}
-
 // lookup is the symbol of method m by the order of the class at key: the
 // first class there, from index from on, whose own body defines m, and
 // whether that class is past the class itself. It is no symbol when the
@@ -491,41 +349,71 @@ func (t *table) lookup(key, m string, from int) (graph.ID, bool, bool) {
 // the dataclass field store: Store, gives the class it names, and self.a
 // set to a parameter gives what the parameter may be (passed), both
 // uncertain. Each name resolves in the file of the class that holds the
-// binding. Any other binding, one that gives no class, or a method a in one
-// of those classes, which may be a property, gives none.
+// binding. Any other binding, one that gives no class, a method a in one of
+// those classes, which may be a property, or more classes than maxClasses,
+// gives none.
 func (t *table) attrClasses(key, a string) ([]string, bool) {
-	var keys []string
-	unsure := false
+	var all classes
 	for i, ck := range t.order(key).keys {
-		c := t.classes[ck]
-		if c.methods[a] {
+		own := t.classAttr(ck, a)
+		if !own.ok {
 			return nil, false
 		}
-		for _, b := range c.attrs[a] {
-			var got []string
-			switch {
-			case b.val == valNone:
-				continue
-			case b.val == valCtor || b.val == valAnnot:
-				if k, ok := t.class(c.from, b.ref); ok {
-					got = []string{k}
-				}
-				unsure = unsure || i > 0 || b.val == valAnnot
-			case b.val == valName && b.self:
-				got = t.passed(ck, c, b)
-				unsure = true
-			}
-			if len(got) == 0 {
+		all.unsure = all.unsure || own.unsure || i > 0 && len(own.keys) > 0
+		for _, k := range own.keys {
+			if !all.add(k) {
 				return nil, false
-			}
-			for _, k := range got {
-				if !slices.Contains(keys, k) {
-					keys = append(keys, k)
-				}
 			}
 		}
 	}
-	return keys, unsure
+	return all.keys, all.unsure
+}
+
+// attrKey is one attribute's name in one class's own body.
+type attrKey struct{ class, attr string }
+
+// ownAttr is what the binds of an attribute in one class's own body say of it
+// (classAttr): the classes, and ok, false when one of the binds gives none.
+type ownAttr struct {
+	classes
+	ok bool
+}
+
+// classAttr is attrClasses for the class at key ck alone, its order left out,
+// read once and kept: a class of K binds of one attribute may stand in the
+// order of every class a call's is, and would be read again for each. It is
+// asked once what the calls pass is known (inject), which passed reads.
+func (t *table) classAttr(ck, a string) ownAttr {
+	at := attrKey{ck, a}
+	if o, ok := t.own[at]; ok {
+		return o
+	}
+	c, o := t.classes[ck], ownAttr{}
+	for _, b := range c.attrs[a] {
+		var got []string
+		switch {
+		case b.val == valNone:
+			continue
+		case b.val == valCtor || b.val == valAnnot:
+			if k, ok := t.class(c.from, b.ref); ok {
+				got = []string{k}
+			}
+			o.unsure = o.unsure || b.val == valAnnot
+		case b.val == valName && b.self:
+			got, o.unsure = t.passed(ck, c, b), true
+		}
+		read := len(got) > 0
+		for _, k := range got {
+			read = o.add(k) && read
+		}
+		if !read {
+			t.own[at] = ownAttr{}
+			return ownAttr{}
+		}
+	}
+	o.ok = !c.methods[a]
+	t.own[at] = o
+	return o
 }
 
 // passed are the keys of the classes the parameter self is set to in bind b
@@ -563,10 +451,14 @@ func (t *table) passed(ck string, c *classInfo, b bind) []string {
 // table, the file, and each def's local binds, parameters, and parameter
 // annotations by name (annotation), none for a def key the file defines
 // twice; and the same of each def nested in one, a scope of its own (holder).
+// sets is the names of locals that some bind not loose sets (shadows), and
+// local the classes localClasses has read for a name.
 type reach struct {
 	t      *table
 	from   fileRef
 	locals map[lexKey]map[string][]bind
+	sets   map[lexKey]map[string]bool
+	local  map[lexKey]map[string]classes
 	params map[lexKey]map[string]bool
 	anns   map[lexKey]map[string]string
 	frames []lexFrame
@@ -575,7 +467,7 @@ type reach struct {
 // newReach is the reach of the calls of file s through table t.
 func newReach(t *table, s scanned) *reach {
 	x := &reach{t: t, from: fileRef{unit: s.u, mod: s.mod, imports: s.f.imports},
-		locals: map[lexKey]map[string][]bind{}, params: map[lexKey]map[string]bool{}, anns: map[lexKey]map[string]string{}, frames: s.f.frames}
+		locals: map[lexKey]map[string][]bind{}, sets: map[lexKey]map[string]bool{}, local: map[lexKey]map[string]classes{}, params: map[lexKey]map[string]bool{}, anns: map[lexKey]map[string]string{}, frames: s.f.frames}
 	for _, d := range s.f.defs {
 		k := lexKey{caller: d.key()}
 		if x.params[k] == nil {
@@ -608,6 +500,12 @@ func newReach(t *table, s scanned) *reach {
 			k.caller = b.scope
 		}
 		addBind(x.locals, k, b)
+		if !b.loose {
+			if x.sets[k] == nil {
+				x.sets[k] = map[string]bool{}
+			}
+			x.sets[k][b.name] = true
+		}
 	}
 	return x
 }

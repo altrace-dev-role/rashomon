@@ -408,7 +408,7 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 		case !ok:
 			continue
 		}
-		s.contracts = contracts(string(b))
+		s.contracts, s.tables = contracts(string(b)), sqlTables(string(b))
 		kept = append(kept, s)
 	}
 	// The second pass: every file read is in the table before any file's
@@ -581,9 +581,9 @@ func (f fileScan) resolveRelative(mod string, init bool) {
 
 // scanned is one file as read reads it: its path, its unit, its module, its
 // scan with relative imports resolved, the digest of its bytes as written,
-// the tables its SQL strings name (sqlTables) and, where Extract reads it,
-// the contracts its strings name (contracts). No other byte of the file is
-// kept.
+// and, where Extract reads it, the tables its SQL strings name (sqlTables)
+// and the contracts its strings name (contracts). No other byte of the file
+// is kept.
 type scanned struct {
 	rel       string
 	u         Unit
@@ -604,8 +604,8 @@ func (r Resolver) read(rel string, content []byte) (scanned, bool, error) {
 		return scanned{}, false, nil
 	}
 	// Strings and comments are blanked before any line is read (blank.go);
-	// the digest is of the bytes as written. sqlTables reads the strings for
-	// table names alone (sqltable.go); only a committed write writes them.
+	// the digest is of the bytes as written. What the strings name, the tables
+	// and the contracts, Extract alone writes, so it reads them, not this.
 	src := blank(strings.TrimPrefix(string(content), "\xef\xbb\xbf"))
 	if err := balanced(src); err != nil {
 		return scanned{}, false, err
@@ -616,7 +616,7 @@ func (r Resolver) read(rel string, content []byte) (scanned, bool, error) {
 		return scanned{}, false, err
 	}
 	f.resolveRelative(mod, strings.HasSuffix("/"+rel, "/__init__.py"))
-	return scanned{rel: rel, u: u, mod: mod, f: f, digest: graph.ContentDigest(content), tables: sqlTables(string(content))}, true, nil
+	return scanned{rel: rel, u: u, mod: mod, f: f, digest: graph.ContentDigest(content)}, true, nil
 }
 
 // write is the second half: the records of file s, a call past its name
@@ -761,7 +761,10 @@ const maxBrackets = 200
 // the code's, as it is the scan's, and no quote is followed. A quote that
 // opens a string its line does not close, which blank ends there, would
 // otherwise hide every bracket up to the next quote of its kind from this
-// count and from maxBrackets, and none of them from the scan.
+// count and from maxBrackets, and none of them from the scan. A # opens
+// nothing here for the same reason: blank ends a comment at a carriage return
+// alone too, so a skip to the newline would pass brackets the scan reads, and
+// maxBrackets with them. Break: skip from a # to the next newline.
 func balanced(src string) error {
 	depth, line, opened := 0, 1, 0
 	for i := 0; i < len(src); i++ {
@@ -770,10 +773,6 @@ func balanced(src string) error {
 			line++
 		}
 		switch {
-		case c == '#':
-			for i+1 < len(src) && src[i+1] != '\n' {
-				i++
-			}
 		case c == '(' || c == '[' || c == '{':
 			if depth == 0 {
 				opened = line

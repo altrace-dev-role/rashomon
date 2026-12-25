@@ -9,7 +9,19 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
-// TestCRIT2_APatchIsReadInItsOwnSize: each hunk is a change of its own with
+// TestW9_AHunkLineWithNoMarkIsWhole: a line of a hunk that opens with none of
+// the three marks is a line kept, whole on both sides; one that has its mark
+// loses that alone. Break: take the first byte off every line, and "é" is half
+// a letter.
+func TestW9_AHunkLineWithNoMarkIsWhole(t *testing.T) {
+	_, changes := patched("*** Update File: a\n@@\né\n\tx\n\n +y\n-é\n+é\n")
+	want := []trace.Change{{Path: "a", Old: "é\n\tx\n\n+y\né\n", New: "é\n\tx\n\n+y\né\n"}}
+	if !reflect.DeepEqual(changes, want) {
+		t.Errorf("changes %q, want %q", changes, want)
+	}
+}
+
+// TestCRIT2_APatchIsReadInItsOwnSize:each hunk is a change of its own with
 // its two sides whole, and one hunk of 20,000 lines costs a few times its
 // size to read. Break: grow a side by +=, and it costs gigabytes; keep a
 // side from one hunk to the next, and the second change holds the first.

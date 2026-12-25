@@ -482,7 +482,7 @@ jobs:
             done
           done
           echo "fuzzed ${ran} of ${found} targets (shard ${SHARD}/${SHARDS})"
-          test "$found" -ge 39
+          test "$found" -ge 50
           test "$ran" -ge $((found / SHARDS))
           if [ "${#failed[@]}" -gt 0 ]; then
             printf '::error::failed: %s\n' "${failed[@]}"

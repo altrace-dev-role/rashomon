@@ -191,9 +191,11 @@ func (rd *reader) pair(step *int) string {
 		return rd.lastID
 	}
 	at := -1
-	if step != nil && rd.from != nil {
-		if i := *step - *rd.from - 1; i >= 0 && i < len(rd.waiting) {
-			at = i
+	if step != nil && rd.from != nil && *step > *rd.from {
+		// How far apart two ints are is not always an int: taken as one, the
+		// step before a response at the largest step wrapped to the step after.
+		if i := uint(*step) - uint(*rd.from) - 1; i < uint(len(rd.waiting)) {
+			at = int(i)
 		}
 	}
 	if at < 0 {

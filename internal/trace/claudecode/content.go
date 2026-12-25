@@ -9,27 +9,33 @@ import (
 // input is the part of a Claude Code tool's input the content fields read:
 // Bash's command; the path Read, Edit, Write, MultiEdit (file_path),
 // NotebookEdit and NotebookRead (notebook_path), Glob and Grep (path) name;
-// an edit's strings; a write's content.
+// an edit's strings; a write's content. Edits is a list of edit, read one at a
+// time and never decoded whole (trace.List).
 type input struct {
-	Command      string `json:"command"`
-	FilePath     string `json:"file_path"`
-	NotebookPath string `json:"notebook_path"`
-	Path         string `json:"path"`
-	OldString    string `json:"old_string"`
-	NewString    string `json:"new_string"`
-	Content      string `json:"content"`
-	NewSource    string `json:"new_source"`
-	Edits        []struct {
-		OldString string `json:"old_string"`
-		NewString string `json:"new_string"`
-	} `json:"edits"`
+	Command      string          `json:"command"`
+	FilePath     string          `json:"file_path"`
+	NotebookPath string          `json:"notebook_path"`
+	Path         string          `json:"path"`
+	OldString    string          `json:"old_string"`
+	NewString    string          `json:"new_string"`
+	Content      string          `json:"content"`
+	NewSource    string          `json:"new_source"`
+	Edits        json.RawMessage `json:"edits"`
+}
+
+// edit is one of a MultiEdit's edits.
+type edit struct {
+	OldString string `json:"old_string"`
+	NewString string `json:"new_string"`
 }
 
 // fill sets a call's Command, Paths and Changes from its input; an input
-// that does not parse leaves them empty.
+// that does not parse leaves them empty. Of a MultiEdit's edits the first
+// trace.MaxList are its changes. One that holds more is not counted among the
+// records read short, which are the same whether content was asked for or not.
 func fill(c *trace.CallStep) {
 	var in input
-	if json.Unmarshal(c.Input, &in) != nil {
+	if json.Unmarshal(c.Input, &in) != nil || !trace.ListOrNone(in.Edits) {
 		return
 	}
 	if c.Class == trace.ActExec {
@@ -49,7 +55,9 @@ func fill(c *trace.CallStep) {
 	case "Edit":
 		c.Changes = []trace.Change{{Path: path, Old: in.OldString, New: in.NewString}}
 	case "MultiEdit":
-		for _, e := range in.Edits {
+		list, _ := trace.List[edit](in.Edits)
+		var e edit
+		for list.Next(&e) {
 			c.Changes = append(c.Changes, trace.Change{Path: path, Old: e.OldString, New: e.NewString})
 		}
 	case "Write":

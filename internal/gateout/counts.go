@@ -16,12 +16,18 @@ var countsRE struct {
 	line, word *regexp.Regexp
 }
 
+// maxCount is the largest count kept from a line: nine digits, as a tally
+// line's (tallyCount), and two of them add up within any int.
+const maxCount = 999_999_999
+
 // pytestCounts is the number beside each outcome word of line, where line is
 // pytest's summary in one of its two strict forms, the signature's (tables'
 // sig): bare, or between runs of '='. The form is numbers and closed words
 // only, so no test name and no other text can reach the counts. A line in no
-// strict form, a count past int, a summary with subtests passed, or a carriage
-// return left inside the line gives nil. A number is kept only under a word
+// strict form, a count or a sum of two past nine digits (tallyCount's bound), a
+// summary with subtests passed, or a carriage return left inside the line gives
+// nil: a count of nineteen digits and one more beside it wrapped to a negative
+// number, which no run printed. A number is kept only under a word
 // of store.CountWords (item 7 R1): pytest's "error", its singular, is read as
 // "errors"; warnings and rerun name no field and are not kept.
 //
@@ -39,7 +45,7 @@ func pytestCounts(line []byte) *store.GateCounts {
 	var c store.GateCounts
 	for _, m := range countsRE.word.FindAllSubmatch(line, -1) {
 		n, err := strconv.Atoi(string(m[1]))
-		if err != nil {
+		if err != nil || n > maxCount {
 			return nil
 		}
 		word := string(m[2])
@@ -53,7 +59,9 @@ func pytestCounts(line []byte) *store.GateCounts {
 			word = "errors"
 		}
 		if field := c.Count(word); field != nil {
-			*field += n
+			if *field += n; *field > maxCount {
+				return nil
+			}
 		}
 	}
 	return &c

@@ -102,6 +102,69 @@ func checkStringReaders(t *testing.T, data []byte, s Span, want string) {
 	}
 }
 
+// FuzzElementsFold holds the readers FuzzRES5_TopMatchesStdlib does not reach
+// to encoding/json: Elements to a list decoded whole, a fold KeySet to a
+// struct's fields, and DecodeString to a string decoded.
+func FuzzElementsFold(f *testing.F) {
+	for _, s := range append(slices.Clone(fuzzSeeds),
+		`[ "x", 2 , {"k":[1,2]}, [3,"]"], null, "\\\"" ]`, `[[[]],{}]`, ` [1 ] `, `[-1e5,true,false]`, `"\ud83d\ude00\u00e9\/"`,
+		`{"SESSION_ID":"a","session_id":"b","Session_Id":null}`, `{"\u017fession_id":[1,"\u0041"],"\u212a\u212A":"k","kK":"x"}`,
+		"{\"\u212a\u212a\":\"kelvin\",\"\xffk\":1,\"tool_input\":{\"a\":[]}}") {
+		f.Add([]byte(s))
+	}
+	keys := NewFoldKeySet("session_id", "kk", "tool_input")
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if !json.Valid(data) {
+			return
+		}
+		// strs holds each string's DecodeString to encoding/json's.
+		strs := func(s Span) {
+			if s.Kind != String {
+				return
+			}
+			got, err := DecodeString(data, s)
+			if want := decodeString(t, s.Raw(data)); err != nil || got != want {
+				t.Fatalf("DecodeString(%q) = %q, %v; want %q", s.Raw(data), got, err, want)
+			}
+		}
+		root := ValueSpan(data)
+		strs(root)
+		var els []json.RawMessage
+		var got []json.RawMessage
+		err := Elements(data, root, func(s Span) bool {
+			strs(s)
+			got = append(got, s.Raw(data))
+			return true
+		})
+		if root.Kind != Array {
+			if !errors.Is(err, ErrNotArray) {
+				t.Fatalf("Elements(%q) = %v, want ErrNotArray", data, err)
+			}
+		} else if uerr := json.Unmarshal(data, &els); uerr != nil || err != nil || !slices.EqualFunc(got, els, func(a, b json.RawMessage) bool { return bytes.Equal(a, b) }) {
+			t.Fatalf("Elements(%q) = %q, %v; want %q", data, got, err, els)
+		}
+		out := make([]Span, keys.Len())
+		terr := Top(data, keys, out)
+		var want struct {
+			Session json.RawMessage `json:"session_id"`
+			KK      json.RawMessage `json:"kk"`
+			Input   json.RawMessage `json:"tool_input"`
+		}
+		if uerr := json.Unmarshal(data, &want); (uerr != nil) != errors.Is(terr, ErrNotObject) || (uerr == nil) != (terr == nil) {
+			t.Fatalf("Top(%q) = %v, oracle %v", data, terr, uerr)
+		}
+		if terr != nil {
+			return
+		}
+		for i, raw := range []json.RawMessage{want.Session, want.KK, want.Input} {
+			if !bytes.Equal(out[i].Raw(data), raw) {
+				t.Fatalf("Top(%q): key %d is %q, a struct's field %q", data, i, out[i].Raw(data), raw)
+			}
+			strs(out[i])
+		}
+	})
+}
+
 var fuzzPaths = []Path{
 	{Elems: []string{"a"}, Max: 1 << 20, Mode: CaptureHead},
 	{Elems: []string{"a"}, Mode: CapturePresence},

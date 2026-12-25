@@ -94,7 +94,7 @@ func (r *reader) statementTS(from, end int, scope string) int {
 		}
 	}
 	if name != "" {
-		if p, last, ok := r.valueTS(i, end); ok {
+		if p, last, ok := r.valueTS(i, end, false); ok {
 			r.add("func", scope, name, extent{x.from, i, last}, p, true)
 		}
 	} else {
@@ -112,7 +112,7 @@ func (r *reader) exportsTS(x extent, end int) {
 	if !r.is(i, "exports") || !r.is(i+1, ".") || !r.isWord(i+2) || !r.is(i+3, "=") {
 		return
 	}
-	if p, last, ok := r.valueTS(i+4, end); ok {
+	if p, last, ok := r.valueTS(i+4, end, false); ok {
 		r.add("func", "", r.text(i+2), extent{x.from, i + 2, last}, p, true)
 	}
 }
@@ -183,8 +183,10 @@ func (r *reader) paramTS(lo, hi int) param {
 }
 
 // valueTS reads the function that is the value at v: a function expression
-// or an arrow, false for any other value.
-func (r *reader) valueTS(v, end int) (p params, last int, ok bool) {
+// or an arrow, false for any other value. whole is whether the statement the
+// value is in ends at end, and need not be read to find where it does: a
+// statement of many names, each set to an arrow, would be read once for each.
+func (r *reader) valueTS(v, end int, whole bool) (p params, last int, ok bool) {
 	i := v
 	if r.is(i, "async") && !r.is(i+1, "=>") {
 		i++
@@ -222,7 +224,10 @@ func (r *reader) valueTS(v, end int) (p params, last int, ok bool) {
 	if r.is(i, "{") {
 		return p, r.t[i].pair, true
 	}
-	last = r.commaTS(i, r.endTS(i, end)) - 1
+	if !whole {
+		end = r.endTS(i, end)
+	}
+	last = r.commaTS(i, end) - 1
 	if r.is(last, ";") {
 		last--
 	}
@@ -256,7 +261,7 @@ func (r *reader) varsTS(x extent, end int, scope string) int {
 		}
 		p, last, isFunc := params{}, 0, false
 		if r.is(k, "=") {
-			p, last, isFunc = r.valueTS(k+1, stop)
+			p, last, isFunc = r.valueTS(k+1, stop, true)
 		}
 		switch {
 		case name != "" && isFunc:
@@ -384,7 +389,7 @@ func (r *reader) memberTS(from, end int, scope string) int {
 		k = r.typeEndTS(k + 1)
 	}
 	if r.is(k, "=") {
-		if p, last, ok := r.valueTS(k+1, end); ok && named {
+		if p, last, ok := r.valueTS(k+1, end, false); ok && named {
 			x.last = last
 			r.add("method", scope, name, x, p, true)
 			return last + 1

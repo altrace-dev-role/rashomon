@@ -1,6 +1,9 @@
 package pylite
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // valKind is what one binding sets its name to, as far as scan reads it.
 // Its zero value is valOther, a value no rule follows.
@@ -225,11 +228,16 @@ func readInner(f *fileScan, c string, i int, scope string, inClass bool) {
 	for _, m := range pats().forIn.FindAllStringSubmatch(c, -1) {
 		eachTarget(m[1], add)
 	}
+	// The line's first word is read once, and not again for each as on it.
+	stmt := strings.TrimLeftFunc(c, unicode.IsSpace)
+	from, with := len(c)-len(stmt), firstWord(stmt) == "with"
 	for _, m := range pats().asName.FindAllStringSubmatchIndex(c, -1) {
 		target := c[m[2]:m[3]]
-		if ref, ok := withCall(c[:m[0]]); ok && pats().bare.MatchString(target) {
-			f.binds = append(f.binds, bind{scope: scope, inClass: inClass, name: target, val: valWith, ref: ref, line: i + 1})
-			continue
+		if with && pats().bare.MatchString(target) {
+			if ref, ok := withCall(c[from:m[0]]); ok {
+				f.binds = append(f.binds, bind{scope: scope, inClass: inClass, name: target, val: valWith, ref: ref, line: i + 1})
+				continue
+			}
 		}
 		eachTarget(target, add)
 	}
@@ -267,10 +275,12 @@ func firstWord(s string) string {
 // statement: c split at each ; outside brackets, and a compound statement's
 // header (if x:, else:, with a as b:, for a in b:) left out up to the colon
 // that ends it, so a statement after that colon on the line is read as one.
-// A colon of := ends no header.
+// A colon of := ends no header. Whether a statement opens a compound one is
+// asked once where it starts: asked again at each colon, a line of one long
+// word and then colons is read as often as it holds colons.
 func statements(c string) [][2]int {
 	var out [][2]int
-	depth, from := 0, 0
+	depth, from, header := 0, 0, compound(c)
 	for k := 0; k < len(c); k++ {
 		switch c[k] {
 		case '(', '[', '{':
@@ -278,22 +288,23 @@ func statements(c string) [][2]int {
 		case ')', ']', '}':
 			depth--
 		case ':':
-			if depth == 0 && (k+1 == len(c) || c[k+1] != '=') && compound(c[from:k]) {
-				from = k + 1
+			if depth == 0 && header && (k+1 == len(c) || c[k+1] != '=') {
+				from, header = k+1, compound(c[k+1:])
 			}
 		case ';':
 			if depth == 0 {
 				out = append(out, [2]int{from, k})
-				from = k + 1
+				from, header = k+1, compound(c[k+1:])
 			}
 		}
 	}
 	return append(out, [2]int{from, len(c)})
 }
 
-// compound reports whether s opens with a word of compoundWords.
+// compound reports whether s opens with a word of compoundWords. It reads no
+// further than that word.
 func compound(s string) bool {
-	w := firstWord(strings.TrimSpace(s))
+	w := firstWord(strings.TrimLeftFunc(s, unicode.IsSpace))
 	for _, k := range compoundWords {
 		if w == k {
 			return true

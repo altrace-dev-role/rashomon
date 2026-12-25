@@ -48,7 +48,9 @@ func contracts(src string) []contractRef {
 			line += strings.Count(src[at:i], "\n")
 			at = i
 			if name := routerOf(code, i); name != "" {
-				under[name] = src[from:to]
+				// Each route copies the prefix it is under. One cut a byte past
+				// the longest path kept is refused as the whole of it is.
+				under[name] = src[from:min(to, from+maxContractName+1)]
 			} else if a, ok := argumentAt(code, i, next); ok {
 				if c, ok := a.contract(src, i, from, to, under); ok {
 					c.line, c.decorates = line, a.decorates
@@ -169,7 +171,9 @@ func routerOf(code string, i int) string {
 
 // address is the path a request's literal spells and what stands before it:
 // the name in the first field of an f-string, or the host of a whole
-// address, never the user and password before it. Every other field is {}.
+// address, never the user and password before it. Every other field is {}. A
+// whole address whose user and password hold a slash of their own (Parted) is
+// neither: cut at that slash, it would keep the half before it as the host.
 func address(src string, i, from, to int) (path, base string) {
 	path = src[from:to]
 	if fstring(src, i) {
@@ -187,6 +191,9 @@ func address(src string, i, from, to int) (path, base string) {
 		path = strings.ReplaceAll(path, "{", "{}")
 	}
 	if _, rest, whole := strings.Cut(path, "://"); whole && base == "" {
+		if Parted(rest) {
+			return "", ""
+		}
 		host, _, _ := strings.Cut(rest, "/")
 		path = "/" + strings.TrimPrefix(rest[len(host):], "/")
 		if host = host[strings.LastIndexByte(host, '@')+1:]; !strings.ContainsAny(host, "{}?#") {
@@ -194,6 +201,31 @@ func address(src string, i, from, to int) (path, base string) {
 		}
 	}
 	return path, strings.Clone(base)
+}
+
+// Parted reports whether rest, an address past its ://, may have a user and a
+// password that a slash, a ? or a # of their own parts, as user:p/w@host. A
+// program that does not escape the byte still sends them, and what stands
+// before it reads as a host. It is so where what follows the host's last colon
+// is no port, digits or a field in braces, and where the path holds an @: any
+// for a host with a port, which a password's first digits read as, and for any
+// other host one that starts no segment, as /@me and /@scope/name do. An @ in
+// a query is a value of it. A reader of another language asks it too: two
+// rules would keep of one address two answers.
+func Parted(rest string) bool {
+	host, path := rest, ""
+	if k := strings.IndexAny(rest, "/?#"); k >= 0 {
+		host, path = rest[:k], rest[k:]
+	}
+	if q := strings.IndexAny(path, "?#"); q >= 0 {
+		path = path[:q]
+	}
+	host = host[strings.LastIndexByte(host, '@')+1:]
+	if k := strings.LastIndexByte(host, ':'); k >= 0 && !strings.HasSuffix(host, "]") {
+		port := host[k+1:]
+		return strings.Trim(port, "0123456789") != "" && port[0] != '{' || strings.Contains(path, "@")
+	}
+	return strings.Contains(strings.ReplaceAll(path, "/@", "/"), "@")
 }
 
 // routeName is the canonical name of a route (graph.HTTPCanonical), its path

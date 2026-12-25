@@ -166,6 +166,12 @@ func ParseBy(data []byte, stop func() bool) (*Index, error) {
 			if order < 0 || (order == 0 && ent.stage <= prevStage) {
 				return nil, &Refusal{Offset: off, Reason: "entries not in ascending order"}
 			}
+			// Stage 0 is a merged file, stages 1 to 3 are the sides of one that
+			// is not, and no name is both: git reads such an index no further
+			// ("multiple stage entries for merged file").
+			if order == 0 && prevStage == 0 {
+				return nil, &Refusal{Offset: off, Reason: "a merged name with stages"}
+			}
 		}
 		name := string(ent.name)
 		ix.names[name] = struct{}{}

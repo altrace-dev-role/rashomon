@@ -15,10 +15,11 @@ const (
 	kindTable = "table"
 )
 
-// prefix is the path the routes of one class start with.
-type prefix struct {
-	from, to int
-	path     string
+// prefixes is the path each class of a file states for its routes, and which
+// class's routes a byte is in: of two classes that hold it, the last written.
+type prefixes struct {
+	paths []string
+	in    *sweep
 }
 
 // contracts reads what the file serves, sends, publishes and takes, and the
@@ -43,8 +44,17 @@ func (r *reader) contracts() {
 	}
 }
 
+// maxContractBytes is how long the name of a contract may be: a path, a topic
+// or a table's name. A class's path is spelled again for each route under it,
+// so one of a file's length would cost its square. No name people write nears
+// it, and one past it makes no contract: cut, it would be another's.
+const maxContractBytes = 1024
+
 // contract writes one contract, read at token i.
 func (r *reader) contract(c Contract, i int) {
+	if len(c.Name) > maxContractBytes {
+		return
+	}
 	c.Line, c.At = r.t[i].line, r.t[i].at
 	r.f.Contracts = append(r.f.Contracts, c)
 }
@@ -118,7 +128,7 @@ func (r *reader) call(i int) {
 	verb := httpVerb(name)
 	switch {
 	case !dotted && name == "fetch":
-		r.consume(r.option(args[1:], "method", "GET"), args[0], i)
+		r.consume(r.methodOf(args[1:]), args[0], i)
 	case !dotted:
 	case verb != "" && sends(recv):
 		r.consume(verb, args[0], i)
@@ -150,7 +160,10 @@ func (r *reader) bareRoute(i int) {
 }
 
 // routes reads a call that sets a path, args its arguments: the methods it
-// lists, or the handler of each one, or each one called on its result.
+// lists, or the handler of each one, or each one called on its result. A
+// method is a string of the list itself: one a call in the list holds is that
+// call's, and read here too, a list inside a list inside a list would serve
+// the innermost's strings once for every level.
 func (r *reader) routes(i int, args [][2]int, server bool) {
 	path := r.t[args[0][0]].text
 	found := false
@@ -164,7 +177,7 @@ func (r *reader) routes(i int, args [][2]int, server bool) {
 	}
 	for _, a := range args[1:] {
 		if r.is(a[0], "methods") && r.is(a[0]+2, "[") {
-			for k := a[0] + 3; k < a[1]; k++ {
+			for k := a[0] + 3; k < a[1]; k = r.past(k) {
 				if r.isStr(k) {
 					r.expose(strings.ToUpper(r.t[k].text), path, i)
 					found = true
@@ -185,17 +198,15 @@ func (r *reader) routes(i int, args [][2]int, server bool) {
 	}
 }
 
-// option is the text of the string set under key in the braces of args, in
-// capitals, or without.
-func (r *reader) option(args [][2]int, key, without string) string {
-	for _, a := range args {
-		for k := a[0]; k < a[1]; k++ {
-			if (r.is(k, key) || r.isStr(k) && r.t[k].text == key) && r.is(k+1, ":") && r.isStr(k+2) {
-				return strings.ToUpper(r.t[k+2].text)
-			}
+// methodOf is the text of the string set under the key method in the braces of
+// args, in capitals, or GET.
+func (r *reader) methodOf(args [][2]int) string {
+	if len(args) > 0 { // from the first to the end of the last, the commas between no key
+		if k := firstOf(r.spotted().methods, args[0][0], args[len(args)-1][1]); k >= 0 {
+			return strings.ToUpper(r.t[k+2].text)
 		}
 	}
-	return without
+	return "GET"
 }
 
 // consume writes a request to the address the argument arg spells.
@@ -260,33 +271,40 @@ func annotated(name string) (verb string, event bool) {
 	return "", false
 }
 
+// owner is the innermost class, type, method or function the token at i is in,
+// by its place among the declarations, or -1.
+func (r *reader) owner(i int) int {
+	if r.own == nil {
+		r.own = innermost(r.f.Decls, "class", "type", "method", "func")
+	}
+	return r.own.at(r.t[i].at)
+}
+
 // annotation reads the annotation at i.
-func (r *reader) annotation(i int, pre []prefix) {
+func (r *reader) annotation(i int, pre prefixes) {
 	verb, event := annotated(r.text(i + 1))
-	at := r.t[i].at
 	switch {
 	case event:
 		if topic := r.annotationText(i + 2); isTopic(topic) {
 			r.contract(Contract{Kind: kindEvent, Name: topic, Pred: graph.Subscribes}, i)
 		}
 	case verb != "":
-		if d := r.f.innermost(at, "class", "type", "method", "func"); d < 0 || r.f.Decls[d].Kind != "method" {
+		if d := r.owner(i); d < 0 || r.f.Decls[d].Kind != "method" {
 			return // a class's own is the prefix of its routes
 		}
-		base := ""
-		for _, p := range pre {
-			if p.from <= at && at < p.to {
-				base = p.path
-			}
+		base, path := "", r.annotationText(i+2)
+		if p := pre.in.at(r.t[i].at); p >= 0 {
+			base = pre.paths[p]
+		}
+		if len(base) > maxContractBytes {
+			return // no route of it is kept (contract), and none copies it
 		}
 		if r.is(i+1, "RequestMapping") && r.is(i+2, "(") {
-			for k := i + 3; k < r.t[i+2].pair; k++ {
-				if r.is(k, "RequestMethod") && r.isWord(k+2) {
-					verb = r.text(k + 2)
-				}
+			if k := lastOf(r.spotted().verbs, i+3, r.t[i+2].pair); k >= 0 {
+				verb = r.text(k + 2)
 			}
 		}
-		r.expose(verb, joined(base, r.annotationText(i+2)), i)
+		r.expose(verb, joined(base, path), i)
 	}
 }
 
@@ -307,53 +325,34 @@ func joined(base, path string) string {
 
 // annotationText is the path or the topic an annotation whose arguments
 // open at open states: its first string with no name before it, or with
-// one of those that say so.
+// one of those that say so (spotted).
 func (r *reader) annotationText(open int) string {
 	if !r.is(open, "(") {
 		return ""
 	}
-	for k := open + 1; k < r.t[open].pair; k++ {
-		if !r.isStr(k) {
-			continue
-		}
-		n := k - 1
-		if r.is(n, "{") && r.in(n-1, "=", ":") {
-			n--
-		}
-		if !r.in(n, "=", ":") || r.in(n-1, "value", "path", "topics") {
-			return r.t[k].text
-		}
+	if k := firstOf(r.spotted().texts, open+1, r.t[open].pair); k >= 0 {
+		return r.t[k].text
 	}
 	return ""
 }
 
 // prefixes is the path each class of the file states for its routes.
-func (r *reader) prefixes() []prefix {
-	var out []prefix
+func (r *reader) prefixes() prefixes {
+	var out prefixes
+	var spans []span
 	for i := range r.t {
 		if !r.is(i, "@") || !r.in(i+1, "Controller", "RestController", "RequestMapping") {
 			continue
 		}
-		if d := r.f.innermost(r.t[i].at, "class", "type", "method", "func"); d >= 0 && r.f.Decls[d].Kind == "class" {
+		if d := r.owner(i); d >= 0 && r.f.Decls[d].Kind == "class" {
 			if text := r.annotationText(i + 2); text != "" {
-				out = append(out, prefix{r.f.Decls[d].From, r.f.Decls[d].To, text})
+				spans = append(spans, span{r.f.Decls[d].From, r.f.Decls[d].To, -len(spans), len(spans)})
+				out.paths = append(out.paths, text)
 			}
 		}
 	}
+	out.in = newSweep(spans)
 	return out
-}
-
-// innermost is the smallest declaration of one of kinds that holds the byte
-// at, or -1.
-func (f *File) innermost(at int, kinds ...string) int {
-	best := -1
-	for k, d := range f.Decls {
-		if d.From <= at && at < d.To && slices.Contains(kinds, d.Kind) &&
-			(best < 0 || d.To-d.From < f.Decls[best].To-f.Decls[best].From) {
-			best = k
-		}
-	}
-	return best
 }
 
 // alone reports whether the string at i is a statement by itself, as a

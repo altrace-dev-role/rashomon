@@ -146,17 +146,17 @@ func (l *lexer) symbol(rest string) bool {
 // That a field ran to the file's end is field's own word (unclosed), never
 // read from where the search for the slash ended: a slash that closes nothing
 // is looked for to the file's end too, past fields that close, as is one on
-// a last line with no newline after it.
+// a last line with no newline after it. What such a reading passed is kept
+// (slash), so that the slashes in it are not each read from to the file's end.
 func (l *lexer) regexRuby(over bool) bool {
 	field := l.sp.field
 	if l.plain {
 		field = ""
 	}
-	l.unclosed = false
-	e := l.closing(l.i+1, "/", over, field)
+	e := l.slash(over, field)
 	if field != "" && l.unclosed && l.deep == 0 {
 		l.plain = true
-		e = l.closing(l.i+1, "/", over, "")
+		e = l.slash(over, "")
 	}
 	if e >= len(l.src) || l.src[e] != '/' {
 		return false
@@ -165,6 +165,18 @@ func (l *lexer) regexRuby(over bool) bool {
 	}
 	l.put(other, "", e, false)
 	return true
+}
+
+// slash is where the regular expression at this place closes, as closing says.
+// A reading that finds no slash is kept as lost, unless it changed how the
+// next one reads: by a field that did not close, or by one past the cap.
+func (l *lexer) slash(over bool, field string) int {
+	t, plain := l.keep().trail(over, field != "", l.src), l.plain
+	l.unclosed = false
+	e := l.closing(l.i+1, "/", over, field, t)
+	found := e < len(l.src) && l.src[e] == '/'
+	t.s.lost[t.n] = !found && !l.unclosed && l.plain == plain && l.deep == 0
+	return e
 }
 
 // percent reads %w[...] and its like: the brackets pair within it.
@@ -216,15 +228,8 @@ func (l *lexer) document(rest string) bool {
 		return false
 	}
 	text := ""
-	if from := lineEnd(rest, j) + 1; len(l.docs) == 0 && from < len(rest) {
-		e := len(rest)
-		for s := from; s < len(rest); s = lineEnd(rest, s) + 1 {
-			if strings.TrimSpace(rest[s:lineEnd(rest, s)]) == name {
-				e = s
-				break
-			}
-		}
-		text = rest[from:e]
+	if from := lineEnd(l.src, l.i+j) + 1; len(l.docs) == 0 && from < len(l.src) {
+		text = l.src[from:l.keep().line(l.src, name, from)]
 	}
 	l.docs = append(l.docs, heredoc{word: name})
 	l.put(str, text, l.i+j+len(name)+len(quote), quote != "'")

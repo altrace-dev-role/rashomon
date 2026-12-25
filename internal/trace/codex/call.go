@@ -171,8 +171,12 @@ func patched(patch string) (paths []string, changes []trace.Change) {
 				continue
 			}
 		}
+		// A line's first byte is its mark: added, taken out or kept. One with
+		// none of the marks, a line kept that lost its blank, is text from its
+		// first byte: without that byte a tab-indented line was another line,
+		// and one that opens with a letter of several bytes was no text at all.
 		text := body
-		if text != "" {
+		if text != "" && strings.IndexByte("+- ", text[0]) >= 0 {
 			text = text[1:]
 		}
 		if !strings.HasPrefix(body, "+") {

@@ -132,9 +132,10 @@ func (r *reader) methodJava(x extent, name, open, end int, scope string) int {
 	p := r.params(open, true, r.paramJava)
 	x.name = name
 	b := r.body(r.past(open), end)
-	x.last = r.through(open, end) - 1
-	if b >= 0 {
+	if b >= 0 { // the next semicolon may be the file's length away (bodyCpp)
 		x.last = r.t[b].pair
+	} else {
+		x.last = r.through(open, end) - 1
 	}
 	if scope != "" {
 		r.add("method", scope, r.text(name), x, p, b >= 0)

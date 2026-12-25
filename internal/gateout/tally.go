@@ -25,8 +25,9 @@ import (
 // count is the entries read there (skippedListed). A row with a total (swift)
 // has no tally line: line is the run's heading and the count is on the line
 // after it (totalled). A row with a verdict (unittest) has the count on line and
-// the word that says how the run ended below it (worded).
-func tallied(row *table, line, rest []byte) string {
+// the word that says how the run ended below it (worded). The two that read past
+// one line of rest count what they read against the scan's budget (b).
+func (b *budget) tallied(row *table, line, rest []byte) string {
 	// total, verdict and skipList are pairs. A group written with one pattern
 	// reads nothing, and never a pass: the second pattern is the one that says
 	// how the run ended.
@@ -34,7 +35,7 @@ func tallied(row *table, line, rest []byte) string {
 		return totalled(row.total[1], rest)
 	}
 	if len(row.verdict) > 1 && row.verdict[0].Match(line) {
-		return worded(row.verdict, line, rest)
+		return b.worded(row.verdict, line, rest)
 	}
 	for _, pattern := range row.tally {
 		if !pattern.Match(line) {
@@ -47,7 +48,7 @@ func tallied(row *table, line, rest []byte) string {
 		}
 		skipped, ok := uncheckedCount(line, at)
 		if len(row.skipList) > 0 {
-			skipped, ok = skippedListed(row, rest)
+			skipped, ok = b.skippedListed(row, rest)
 		}
 		switch {
 		case !ok || skipped > tests:
@@ -130,11 +131,11 @@ func tallyCount(line []byte, at []int, n int) (int, bool) {
 // not the run's, and a count a pipe kept without its verdict is no pass. A run
 // whose every test was skipped checked nothing, and one with more skipped than
 // ran says nothing, as in the other counts here.
-func worded(verdict []*regexp.Regexp, line, rest []byte) string {
+func (b *budget) worded(verdict []*regexp.Regexp, line, rest []byte) string {
 	if len(verdict) < 2 {
 		return ""
 	}
-	word := firstLine(rest)
+	word := b.firstLine(rest)
 	at := verdict[1].FindSubmatchIndex(word)
 	if at == nil {
 		return ""
@@ -151,14 +152,19 @@ func worded(verdict []*regexp.Regexp, line, rest []byte) string {
 }
 
 // firstLine is the first line of text that is not blank, nil where every one
-// is, without the carriage return a CRLF output ends it with (trimCR).
-func firstLine(text []byte) []byte {
+// is, without the carriage return a CRLF output ends it with (trimCR). The
+// blank lines before it are counted against the scan's budget (b, nil for
+// none: over), and past the budget there is none.
+func (b *budget) firstLine(text []byte) []byte {
 	for len(text) > 0 {
 		line := text
 		if i := bytes.IndexByte(text, '\n'); i >= 0 {
 			line, text = text[:i], text[i+1:]
 		} else {
 			text = nil
+		}
+		if b.over(len(line) + 1) {
+			return nil
 		}
 		if line = trimCR(line); len(line) > 0 {
 			return line

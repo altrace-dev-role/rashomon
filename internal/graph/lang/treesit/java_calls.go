@@ -258,7 +258,7 @@ func (x *symIndex) bareJava(m *module, scope, name string) (sym, bool) {
 		t, _ := x.typeNamed(m, b.spec)
 		return x.sym(t.stem, within(t.qual, name), "method")
 	}
-	for _, b := range m.stars {
+	for _, b := range m.wide {
 		if b.name != "static" {
 			continue
 		}
@@ -299,7 +299,7 @@ func (x *symIndex) typesJava(m *module, scope, name string) []typeAt {
 	if t := x.topOf(m, m.at.pkg, head); t != nil {
 		return append(out, typeAt{t.at.stem, name})
 	}
-	for _, b := range m.stars {
+	for _, b := range m.wide {
 		if t, ok := x.typeNamed(m, within(b.spec, name)); ok {
 			out = append(out, t)
 		}

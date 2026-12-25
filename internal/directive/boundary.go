@@ -92,7 +92,8 @@ var boundaryKeysOnce struct {
 
 // boundaryUUID is the uuid of a compact_boundary record, a system line whose
 // subtype is compact_boundary, and false for any other line. Lines without
-// the word are passed over before any parse.
+// the word are passed over before any parse. A uuid past maxTypedShort is none,
+// so this reader and ReadAt's pass name the same record.
 func boundaryUUID(line []byte) (string, bool) {
 	if !bytes.Contains(line, []byte(`"compact_boundary"`)) {
 		return "", false
@@ -103,7 +104,10 @@ func boundaryUUID(line []byte) (string, bool) {
 		return "", false
 	}
 	id := text(line, out[bkUUID])
-	return id, id != ""
+	if id == "" || len(id) > maxTypedShort {
+		return "", false
+	}
+	return id, true
 }
 
 // text is a string value's text, "" for any other kind or a bad escape.

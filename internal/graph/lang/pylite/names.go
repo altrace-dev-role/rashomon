@@ -27,7 +27,7 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 // calleeOf is the symbols call c, in a file of unit from, resolves to, none
 // when it does not resolve, and whether they are uncertain: a call that may
 // reach any of several methods, or whose method is defined past the class
-// the call names, in its method order (reach.go), where a subclass may
+// the call names, in its method order (order.go), where a subclass may
 // define it again. A self.name or cls.name call in a method is the method
 // name of the caller's own class when that class defines it; else it is
 // the method of the first class past it in its order that defines it,
