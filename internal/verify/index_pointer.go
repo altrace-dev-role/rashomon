@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -59,7 +60,7 @@ func CheckpointsPath(root, projectKey string) string {
 // A key it does not name is read and dropped, so a key a later build adds
 // costs this one nothing.
 func ReadCheckpoints(path string) (*Checkpoints, error) {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path) // a named pipe is an error, not a wait
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

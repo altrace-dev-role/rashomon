@@ -122,6 +122,13 @@ type state struct {
 	// their ids, as it did then. Only a read that writes back takes it
 	// (readState); a prompt's read passes over it (peekState).
 	Seen map[string]int64 `json:"seen_at_unix_ms,omitempty"`
+
+	// base is the file this state was read from (readState), nil for a state
+	// made anew, and evaluated whether this run set the two evaluation facts
+	// above. Neither is stored: they say what a write carries over a file
+	// another process has replaced since the read (merged).
+	base      *baseFile
+	evaluated bool
 }
 
 // unstamped is state for a read that writes nothing back: its Seen takes the
@@ -175,9 +182,11 @@ const maxStateBytes = 1 << 20
 // Seen with them, so a write keeps what the cap reads.
 func readState(path string) (state, error) {
 	var s state
-	if err := decodeState(path, &s); err != nil {
+	fi, err := decodeState(path, &s)
+	if err != nil {
 		return state{}, err
 	}
+	s.base = &baseFile{info: fi}
 	return s.mapped(), nil
 }
 
@@ -186,7 +195,7 @@ func readState(path string) (state, error) {
 // nil whatever the file holds, so it is never the state to write.
 func peekState(path string) (state, error) {
 	var u unstamped
-	if err := decodeState(path, &u); err != nil {
+	if _, err := decodeState(path, &u); err != nil {
 		return state{}, err
 	}
 	return u.state.mapped(), nil
@@ -210,14 +219,15 @@ func (s state) mapped() state {
 }
 
 // decodeState decodes recap.json into into, a pointer to a state or to an
-// unstamped, and leaves it as it is where there is no file.
-func decodeState(path string, into any) error {
+// unstamped, and leaves it as it is where there is no file. It returns the
+// stat of the file it read, nil where there is none.
+func decodeState(path string, into any) (fs.FileInfo, error) {
 	f, err := regfile.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
 	// One buffer sized from the file, as os.ReadFile sizes one, with
@@ -225,7 +235,8 @@ func decodeState(path string, into any) error {
 	// second; io.ReadAll grows from 512 bytes, about six buffers for a
 	// 20 KiB recap.json (#179 F5). A file over the cap sizes at the cap.
 	var buf bytes.Buffer
-	if fi, err := f.Stat(); err == nil {
+	fi, err := f.Stat()
+	if err == nil {
 		buf.Grow(int(min(fi.Size(), maxStateBytes+1)) + bytes.MinRead)
 	}
 	_, err = buf.ReadFrom(io.LimitReader(f, maxStateBytes+1))
@@ -234,9 +245,9 @@ func decodeState(path string, into any) error {
 		err = fmt.Errorf("%s: over %d bytes", StateFileName, maxStateBytes)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return json.Unmarshal(b, into)
+	return fi, json.Unmarshal(b, into)
 }
 
 // writeState replaces the file atomically, the shape internal/settings/
@@ -251,13 +262,115 @@ func decodeState(path string, into any) error {
 // catch-up starts -- and with one shared temp path the second writer opened
 // and truncated the inode the first had just renamed into place, so recap.json
 // read as part of one state and status said "unknown (state unreadable)".
-// Last rename wins between overlapping writers: each state is whole, and a
-// lost update costs at most one duplicate line or a stale timestamp, which is
-// this file's documented worst case (Claim).
+//
+// The file is every session's, and no lock is held from a caller's read to
+// this rename. So a write over a file another process replaced since that
+// read does not put its older copy back: it reads the file again and carries
+// over it only what this call claims (merged). It looks before it writes the
+// temporary file and once more when that is synced, which is where the time
+// goes, and starts over at most mergeTries times. That narrows the window to
+// the last look and the rename and does not close it: there the last rename
+// still wins, and each state is whole. Two writers of one session are as
+// they were, the later one's claim standing.
 //
 // current is the session this write claims for, "" for none; the cap never
 // drops it (capSessions).
 func writeState(path string, s state, current string) error {
+	for tries := 0; ; tries++ {
+		s = s.merged(path, current)
+		tmp, err := stageState(path, s, current)
+		if err != nil {
+			return err
+		}
+		if tries < mergeTries && s.base.replaced(path) {
+			os.Remove(tmp) //nolint:errcheck // best effort, as stageState's own is
+			continue
+		}
+		fault.Inject(fault.PointRecapBeforeRename)
+		if err := os.Rename(tmp, path); err != nil {
+			os.Remove(tmp) //nolint:errcheck // the rename error is what matters
+			return err
+		}
+		return nil
+	}
+}
+
+// mergeTries is how many times one write starts over because the file was
+// replaced while its temporary file was synced. Each costs a sync, on a
+// hook's time, and a third writer inside every one of them is not a case
+// worth more.
+const mergeTries = 2
+
+// baseFile is the file a state was read from: its stat, nil where there was
+// none.
+type baseFile struct{ info fs.FileInfo }
+
+// replaced reports whether the file at path is another than b's: every write
+// renames a new one into place, so one stat tells. False for a nil b, a
+// state read from no file, and where nothing is at path to merge with.
+func (b *baseFile) replaced(path string) bool {
+	if b == nil {
+		return false
+	}
+	now, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	return b.info == nil || !os.SameFile(b.info, now) || !b.info.ModTime().Equal(now.ModTime()) || b.info.Size() != now.Size()
+}
+
+// merged is s where the file at path is still the one s was read from, and
+// otherwise that file's state with what this call claims over it: current's
+// entry in every map, or its absence, and the two evaluation facts where the
+// call set them. A file that no longer reads is written over, as ClaimStop
+// writes over one.
+func (s state) merged(path, current string) state {
+	if !s.base.replaced(path) {
+		return s
+	}
+	disk, err := readState(path)
+	if err != nil {
+		s.base = nil
+		return s
+	}
+	if s.evaluated {
+		disk.LastEvaluatedAtUnixMS, disk.Healthy, disk.evaluated = s.LastEvaluatedAtUnixMS, s.Healthy, true
+	}
+	if current == "" {
+		return disk
+	}
+	disk.Spoken = carry(disk.Spoken, s.Spoken, current)
+	disk.Checked = carry(disk.Checked, s.Checked, current)
+	disk.Shown = carry(disk.Shown, s.Shown, current)
+	disk.Unverified = carry(disk.Unverified, s.Unverified, current)
+	disk.Noted = carry(disk.Noted, s.Noted, current)
+	disk.Owed = carry(disk.Owed, s.Owed, current)
+	disk.DoneEvidence = carry(disk.DoneEvidence, s.DoneEvidence, current)
+	disk.Continued = carry(disk.Continued, s.Continued, current)
+	disk.ContinuedAt = carry(disk.ContinuedAt, s.ContinuedAt, current)
+	disk.Seen = carry(disk.Seen, s.Seen, current)
+	return disk
+}
+
+// carry is to with id's entry as from holds it, or with none where from has
+// none; a nil map is made only for an entry to put in it.
+func carry[V any](to, from map[string]V, id string) map[string]V {
+	v, ok := from[id]
+	if !ok {
+		delete(to, id)
+		return to
+	}
+	if to == nil {
+		to = map[string]V{}
+	}
+	to[id] = v
+	return to
+}
+
+// stageState caps s and writes it, synced, to a temporary file of its own
+// beside path (writeState), whose name it returns. Nothing is left behind
+// where it fails.
+func stageState(path string, s state, current string) (name string, err error) {
 	for _, m := range []map[string]string{s.Spoken, s.Checked, s.Shown, s.Unverified, s.Noted, s.Continued} {
 		capSessions(m, current, s.Seen)
 	}
@@ -269,27 +382,26 @@ func writeState(path string, s state, current string) error {
 	removeStaleTemps(filepath.Dir(path))
 	b, err := json.Marshal(s)
 	if err != nil {
-		return err
+		return "", err
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), StateTempPrefix+"*")
 	if err != nil {
-		return err
+		return "", err
 	}
-	// A no-op after a successful rename; cleanup after any failure before it.
-	defer os.Remove(tmp.Name()) //nolint:errcheck // best effort
+	defer func() {
+		if err != nil {
+			os.Remove(tmp.Name()) //nolint:errcheck // best effort
+		}
+	}()
 	if _, err := tmp.Write(b); err != nil {
 		tmp.Close() //nolint:errcheck // the write error is what matters
-		return err
+		return "", err
 	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close() //nolint:errcheck // the sync error is what matters
-		return err
+		return "", err
 	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	fault.Inject(fault.PointRecapBeforeRename)
-	return os.Rename(tmp.Name(), path)
+	return tmp.Name(), tmp.Close()
 }
 
 // staleTempAge is how old a StateTempPrefix file must be before
@@ -430,6 +542,7 @@ func ClaimStop(root, sessionID, promptID string, now time.Time, wantSpeak bool, 
 	s.markContinued(sessionID, promptID, done)
 	s.LastEvaluatedAtUnixMS = now.UnixMilli()
 	s.Healthy = true
+	s.evaluated = true
 	s.see(sessionID, now)
 	if speak && sessionID != "" && promptID != "" {
 		s.Spoken[sessionID] = promptID
@@ -579,6 +692,7 @@ func RecordFailure(root string, now time.Time) error {
 	}
 	s.LastEvaluatedAtUnixMS = now.UnixMilli()
 	s.Healthy = false
+	s.evaluated = true
 	return writeState(path, s, "")
 }
 

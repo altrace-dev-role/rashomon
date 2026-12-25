@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // MaxDirEntries is the most entries a walk reads of one folder, listed or
@@ -114,9 +116,11 @@ func (w *walker) skip(rel string) {
 // a time. Its error is errStop where the folder holds over maxDir entries or
 // the deadline passed between two batches, and the open's or the read's own
 // where the folder cannot be listed; no entry comes with an error, so what a
-// failed listing read before it failed is not walked.
+// failed listing read before it failed is not walked. A named pipe put in the
+// folder's place mid-walk is refused at the open (regfile.OpenDir), which the
+// deadline could not have cut short.
 func (w *walker) list(path string) ([]fs.DirEntry, error) {
-	d, err := os.Open(path)
+	d, err := regfile.OpenDir(path)
 	if err != nil {
 		return nil, err
 	}

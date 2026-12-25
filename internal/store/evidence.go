@@ -65,8 +65,21 @@ func (s *Store) TakeChannelEvidence(event, version string) bool {
 	if err != nil {
 		return false
 	}
-	_, werr := f.WriteString(version + "\n")
-	return f.Close() == nil && werr == nil
+	return fillMarker(f, version+"\n")
+}
+
+// fillMarker writes content to f, a marker just created, and closes it,
+// reporting whether the whole of it is there. A write or a close that fails
+// (a full disk) takes the marker away again, best effort: one with no
+// readable version still shadows its event, and no newer Claude Code would
+// clear it, only a probe pass.
+func fillMarker(f *os.File, content string) bool {
+	_, werr := f.WriteString(content)
+	if cerr := f.Close(); werr == nil && cerr == nil {
+		return true
+	}
+	_ = os.Remove(f.Name())
+	return false
 }
 
 // ChannelEvidence reports whether event's marker exists and the version it

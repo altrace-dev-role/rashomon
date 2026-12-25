@@ -14,7 +14,7 @@ import (
 // noteKeyNames are the keys of a steer line, or of an EvidenceLine, a Stop
 // reads, in the order of noteKey's constants.
 var noteKeyNames = []string{"type", "id", "steer_id", "at_unix_ms", "session_id", "prompt_id", "agent_id", "event", "state",
-	"model_text", "client_version", "verified_floor", "excluded", "evidence", "absent_streak"}
+	"model_text", "client_version", "verified_floor", "excluded", "evidence", "absent_streak", "record_form"}
 
 const (
 	nkType = iota
@@ -32,6 +32,7 @@ const (
 	nkExcluded
 	nkEvidence
 	nkStreak
+	nkRecordForm
 	nkCount
 )
 

@@ -53,7 +53,11 @@ func fileSHA256(path string, hs *hasher) (*string, error) {
 	if err != nil {
 		return nil, err
 	}
-	sum := hex.EncodeToString(hs.h.Sum(hs.sum[:0]))
+	// Encoded on the stack: EncodeToString's own buffer is an allocation a
+	// file beside the string's.
+	var digits [2 * sha256.Size]byte
+	hex.Encode(digits[:], hs.h.Sum(hs.sum[:0]))
+	sum := string(digits[:])
 	return &sum, nil
 }
 

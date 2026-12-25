@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -49,7 +50,7 @@ func PassedPath(root, projectKey string) string {
 // cannot be read, and one that is not one JSON value are (nil, error); a
 // key it does not name is read and dropped.
 func ReadPassed(path string) (*Passed, error) {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path) // a named pipe is an error, not a wait
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

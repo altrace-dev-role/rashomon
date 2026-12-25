@@ -18,6 +18,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/hookio"
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
@@ -248,15 +249,13 @@ func pullRequestText(c shape.Command, line, cwd string) []byte {
 }
 
 // bodyFile is the text of the file a pull request's body is read from, "" for
-// standard input and for what is no regular file.
+// standard input and for what is no regular file (regfile.Open, which checks
+// the file it opened and never waits on a named pipe).
 func bodyFile(name, cwd string) string {
 	if !filepath.IsAbs(name) {
 		name = filepath.Join(cwd, name)
 	}
-	if fi, err := os.Stat(name); err != nil || !fi.Mode().IsRegular() {
-		return ""
-	}
-	f, err := os.Open(name)
+	f, err := regfile.Open(name)
 	if err != nil {
 		return ""
 	}

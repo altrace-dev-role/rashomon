@@ -35,7 +35,15 @@ func (s *Store) NoteNoSpec(sessionID, promptID, digest string) error {
 	if promptID == "" || strings.ContainsAny(promptID+digest, "\n\r") {
 		return os.Remove(path)
 	}
-	return os.WriteFile(path, []byte("none\n"+promptID+"\n"+digest+"\n"), fileMode)
+	f, err := onlyRegular(os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|noWait, fileMode))
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString("none\n" + promptID + "\n" + digest + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // NoSpecNoted reports whether the session holds a marker for exactly this

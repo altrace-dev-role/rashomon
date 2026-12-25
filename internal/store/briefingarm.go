@@ -20,7 +20,7 @@ func (s *Store) ArmBriefing(sessionID string) error {
 	if err := s.opened(); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(s.RunDir(sessionID), FileBriefingArmed), os.O_CREATE|os.O_WRONLY, fileMode)
+	f, err := onlyRegular(os.OpenFile(filepath.Join(s.RunDir(sessionID), FileBriefingArmed), os.O_CREATE|os.O_WRONLY|noWait, fileMode))
 	if err != nil {
 		return err
 	}

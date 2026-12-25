@@ -1,7 +1,6 @@
 package store
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,20 +79,9 @@ func (s *Store) ReadTreeState(sessionID, name string, limit int64) ([]byte, erro
 	if !IsTreeStateFile(name) {
 		return nil, os.ErrInvalid
 	}
-	// regfile.Open: a named pipe at the table's name is refused, never read.
-	f, err := regfile.Open(filepath.Join(s.RunDir(sessionID), name))
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close() //nolint:errcheck // read only
-	b, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > limit {
-		return nil, os.ErrInvalid
-	}
-	return b, nil
+	// regfile.ReadCapped: a named pipe at the table's name is refused, never
+	// read, and the read is one buffer sized from the file.
+	return regfile.ReadCapped(filepath.Join(s.RunDir(sessionID), name), limit)
 }
 
 // RemoveTreeState removes the session's table under name; a name

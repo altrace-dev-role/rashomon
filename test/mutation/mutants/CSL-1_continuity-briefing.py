@@ -173,7 +173,7 @@ PG = "internal/disclose/paragraphs.go"
 DS = "internal/disclose/disclose.go"
 
 m("CSL-1 the resume marker never written", BA,
-  "\tf, err := os.OpenFile(filepath.Join(s.RunDir(sessionID), FileBriefingArmed), os.O_CREATE|os.O_WRONLY, fileMode)\n",
+  "\tf, err := onlyRegular(os.OpenFile(filepath.Join(s.RunDir(sessionID), FileBriefingArmed), os.O_CREATE|os.O_WRONLY|noWait, fileMode))\n",
   "\tf, err := os.Open(filepath.Join(s.RunDir(sessionID), FileBriefingArmed))\n\t_ = fileMode\n",
   "TestCSL1_TheBriefingMarkerIsEmptyAndTakenOnce|TestCSL1_AResumeBriefsAtItsFirstPrompt")
 m("CSL-1 the marker taken by every prompt", BA,

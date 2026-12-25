@@ -19,6 +19,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/intent"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
@@ -317,7 +318,7 @@ func unitBriefDigest(data []byte) (string, error) {
 // missing, unreadable, over-cap or torn file is an error the caller counts
 // as a miss; the scan's brief reads its lines.
 func readUnitBrief(path string) (unitBriefScan, []byte, error) {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path) // a named pipe is a miss, not a wait
 	if err != nil {
 		return unitBriefScan{}, nil, err
 	}

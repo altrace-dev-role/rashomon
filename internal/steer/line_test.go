@@ -17,7 +17,8 @@ import (
 // `key`, the finding's dedupe key, which the per-key budget reads back from
 // the log (tech 4.2.5; card 2.2 R9, D53: 4.2.3's listing omits it), and the
 // channel's basis and the once-per-session notice (card VERSION-GATE1:
-// `client_version`, `verified_floor`, `excluded`, `notice`). A change
+// `client_version`, `verified_floor`, `excluded`, `notice`), and the additive
+// `record_form`, left out where the line's texts are the agent's. A change
 // to Line's JSON shape that does not also change this list is exactly the
 // drift this test exists to catch.
 var wantLineJSONTags = []string{
@@ -30,6 +31,7 @@ var wantLineJSONTags = []string{
 	"surface", "mirror", "mirror_failure", "outcome",
 	"model_text_withheld", "user_text_withheld",
 	"client_version", "verified_floor", "excluded", "notice",
+	"record_form,omitempty",
 }
 
 // TestLine_JSONTagsMatchSpec is a construction-truth test: it reads Line's
@@ -222,7 +224,8 @@ func TestLabelRule_IsMeasuresTable(t *testing.T) {
 // zero value, a pointer to one, an element of a slice, a field of another
 // struct -- marshals evidence_seqs and slots as [] and {}, never null,
 // matching the spec's example line, which never writes either key as null;
-// set values are written as they are, and every key is still present.
+// set values are written as they are, and every key is still present, the
+// additive record_form where it is set and only there.
 func TestLine_ZeroValueMarshalsEmptyNotNull(t *testing.T) {
 	var outer struct {
 		L Line `json:"l"`
@@ -236,8 +239,11 @@ func TestLine_ZeroValueMarshalsEmptyNotNull(t *testing.T) {
 		if !strings.Contains(s, `"evidence_seqs":[]`) || !strings.Contains(s, `"slots":{}`) {
 			t.Errorf("%T marshals %s, want evidence_seqs [] and slots {}", v, s)
 		}
+		if strings.Contains(s, "record_form") {
+			t.Errorf("%T marshals %s, want no record_form", v, s)
+		}
 	}
-	b, err := json.Marshal(Line{EvidenceSeqs: []int64{3, 7}, Slots: map[string]json.RawMessage{"exit": json.RawMessage(`1`)}})
+	b, err := json.Marshal(Line{EvidenceSeqs: []int64{3, 7}, Slots: map[string]json.RawMessage{"exit": json.RawMessage(`1`)}, RecordForm: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +257,8 @@ func TestLine_ZeroValueMarshalsEmptyNotNull(t *testing.T) {
 	if len(keys) != len(wantLineJSONTags) {
 		t.Errorf("the line marshals %d keys, want %d", len(keys), len(wantLineJSONTags))
 	}
-	for _, k := range wantLineJSONTags {
+	for _, tag := range wantLineJSONTags {
+		k, _, _ := strings.Cut(tag, ",")
 		if _, ok := keys[k]; !ok {
 			t.Errorf("the line lost key %q", k)
 		}

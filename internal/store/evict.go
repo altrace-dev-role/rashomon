@@ -176,13 +176,24 @@ func evictCandidates(runsDir string) (evictPlan, error) {
 // run and reads as far older than evictGrace allows, so a session that has
 // only just started could be evicted as the store's oldest run.
 func sizeRun(dir string) (evictCandidate, error) {
-	var c evictCandidate
 	files, err := os.ReadDir(dir)
 	if err != nil {
-		return c, err
+		return evictCandidate{}, err
 	}
+	return sizeFiles(dir, files)
+}
+
+// sizeFiles is sizeRun over files, dir's listing. A file gone since the
+// listing (a table's temporary name, renamed into place) takes up nothing
+// now and is passed over, so a live run is still sized; a run whose files are
+// all gone has no time of theirs and falls back as an empty one does.
+func sizeFiles(dir string, files []fs.DirEntry) (evictCandidate, error) {
+	var c evictCandidate
 	for _, f := range files {
 		info, err := f.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return c, err
 		}
@@ -191,7 +202,7 @@ func sizeRun(dir string) (evictCandidate, error) {
 			c.mtime = info.ModTime()
 		}
 	}
-	if len(files) == 0 {
+	if c.mtime.IsZero() {
 		info, err := os.Stat(dir)
 		if err != nil {
 			return c, err
