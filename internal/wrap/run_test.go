@@ -392,7 +392,7 @@ func TestRun_StepsInOrder(t *testing.T) {
 	if _, err := r.Finish(nil); !errors.Is(err, ErrOrder) {
 		t.Errorf("finished before it settled: %v", err)
 	}
-	if err := r.WriteGates(); !errors.Is(err, ErrOrder) {
+	if _, err := r.GateScript(); !errors.Is(err, ErrOrder) {
 		t.Errorf("gates before it settled: %v", err)
 	}
 	_, err = r.Settle(nil)

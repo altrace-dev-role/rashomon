@@ -348,6 +348,9 @@ func TestMCP_ImpactNamesWhoCallsAndImports(t *testing.T) {
 		}
 	}
 	// From a directory inside the repository, paths are the ones it opens.
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil { // what makes the directory one inside it
+		t.Fatal(err)
+	}
 	if got, _ := mcpText(t, filepath.Join(root, "internal", "hookio"), "autosteer_impact", map[string]any{"target": "../graph/g.go"}); !strings.Contains(got, "HookIt, h.go") {
 		t.Errorf("relative to the directory:\n%s", got)
 	}

@@ -3,8 +3,6 @@ package wrap
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -24,20 +22,25 @@ var ErrHook = errors.New("wrap: git hook")
 //
 // It calls exe three times:
 //
-//	wrap begin                             prints the run's folder, a blank and
+//	wrap begin --seal                      prints the run's folder, a blank and
 //	                                       its seal (Begin, Save, Seal)
-//	wrap settle --dir D --seal S --exit N  CheckSeal, Settle, WriteGates, Save
-//	wrap end --dir D                       ReadGates, Finish, Close
+//	wrap settle --dir D --seal S --exit N  CheckSeal, Settle, Save, and prints
+//	                                       the new seal on a line of its own and
+//	                                       then the gates' script (GateScript)
+//	wrap end --dir D --seal S              CheckSeal, ReadGates, Finish, Close
 //
-// The seal is kept in the script's own memory, which the command cannot write:
-// the folder it can, and a state it rewrote there would have its own words run
-// as a gate. begin that fails must remove the folder it made, and end must remove it
+// The folder is the command's to write to, and what it started may outlive it.
+// So nothing that is run, and nothing a report is made from, is taken from the
+// folder on its own word: the seal of the state and the text of the gates are
+// kept in the script's own memory, which the command cannot write. What is left
+// there for a process that outlives the command is the files a gate leaves
+// (gateFile), which say how that gate ended and are never run.
+//
+// begin that fails must remove the folder it made, and end must remove it
 // whether or not the report was made. The script removes it too, however it
 // ends, since what the shims wrote down there is the commands as they were run.
 //
-// The gates run, and the report is made, only when settle ended well: after one
-// that failed, a gates.sh in the folder may be the watched command's, and so
-// may the state a report would be read from.
+// The gates run, and the report is made, only when settle ended well.
 //
 // A hangup or a termination sent to the script alone ends it once the command
 // it is waiting for has ended, with the signal's own status and no report.
@@ -49,7 +52,7 @@ if [ "$#" -eq 0 ]; then
 	echo "usage: $0 command [argument ...]" >&2
 	exit 2
 fi
-_rashomon_dir=$(` + exe + ` wrap begin </dev/null) || _rashomon_dir=
+_rashomon_dir=$(` + exe + ` wrap begin --seal </dev/null) || _rashomon_dir=
 if [ -z "$_rashomon_dir" ]; then
 	echo "rashomon: this run is not observed" >&2
 	exec "$@"
@@ -57,6 +60,8 @@ fi
 # The folder and then the seal of what is in it, which holds no blank.
 _rashomon_seal=${_rashomon_dir##* }
 _rashomon_dir=${_rashomon_dir% *}
+_rashomon_line='
+'
 trap 'rm -rf "$_rashomon_dir"' EXIT
 trap 'exit 129' HUP
 trap 'exit 143' TERM
@@ -64,54 +69,56 @@ trap 'exit 143' TERM
 trap : INT
 ( PATH="$_rashomon_dir/` + binDir + `${PATH:+:$PATH}"; export PATH; exec "$@" )
 _rashomon_exit=$?
-if ` + exe + ` wrap settle --dir "$_rashomon_dir" --seal "$_rashomon_seal" --exit "$_rashomon_exit" </dev/null >&2; then
-	[ ! -f "$_rashomon_dir/` + gatesFile + `" ] || /bin/sh "$_rashomon_dir/` + gatesFile + `"
-	` + exe + ` wrap end --dir "$_rashomon_dir" </dev/null >&2
+# The new seal is the first line, and what follows it is the gates to run.
+if _rashomon_gates=$(` + exe + ` wrap settle --dir "$_rashomon_dir" --seal "$_rashomon_seal" --exit "$_rashomon_exit" </dev/null); then
+	_rashomon_seal=${_rashomon_gates%%"$_rashomon_line"*}
+	_rashomon_gates=${_rashomon_gates#"$_rashomon_seal"}
+	[ -z "$_rashomon_gates" ] || /bin/sh -c "$_rashomon_gates" >&2
+	` + exe + ` wrap end --dir "$_rashomon_dir" --seal "$_rashomon_seal" </dev/null >&2
 fi
 exit "$_rashomon_exit"
 `
 }
 
-// The script that runs the gates, and the files it leaves for each.
+// The files the gates' script leaves for each gate.
 const (
-	gatesFile = "gates.sh"
 	gatePre   = "gate."
 	outExt    = ".out"
 	maxOutput = 8 << 20
 )
 
-// WriteGates writes the script that runs the gates Settle gave, for a caller
-// that may start none. With none to run there is no script, and one that is
-// there is not ours.
+// GateScript is the script that runs the gates Settle gave, for a caller that
+// may start none, "" with none to run. It is the caller's to keep and to run
+// (sh -c): in the run's folder it would be the watched command's to replace.
 //
 // What a gate leaves goes by a name anyone can tell beforehand, in a folder the
 // watched command could write to. Whatever is there is removed before each
-// gate: a shell would wait on a pipe put there, and write through a link.
-func (r *Run) WriteGates() error {
+// gate, a folder too: a shell would wait on a pipe put there, write through a
+// link, and start no gate whose output it cannot write. A gate whose files
+// cannot be cleared away is not run, and has no exit status.
+func (r *Run) GateScript() (string, error) {
 	if r.s.After == nil {
-		return fmt.Errorf("%w: the run has not settled", ErrOrder)
+		return "", fmt.Errorf("%w: the run has not settled", ErrOrder)
 	}
 	if len(r.s.Due) == 0 {
-		if err := os.Remove(filepath.Join(r.s.Dir, gatesFile)); !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
+		return "", nil
 	}
 	var b strings.Builder
-	b.WriteString("#!/bin/sh\n# Written by rashomon: runs the gates this change asks for.\nPATH=" + quote(r.s.Options.Path) + "\nexport PATH\n")
+	b.WriteString("# Written by rashomon: runs the gates this change asks for.\nPATH=" + quote(r.s.Options.Path) + "\nexport PATH\n")
 	for i, p := range r.s.Due {
 		file := r.gateFile(i)
-		b.WriteString("rm -f " + quote(file+outExt) + " " + quote(file+exitExt) + "\n")
-		b.WriteString("( cd " + quote(p.Dir) + " || exit " + strconv.Itoa(exitNotFound) + "; exec " + Call{Argv: p.Argv}.line() + " ) </dev/null >" + quote(file+outExt) + " 2>&1\n")
-		b.WriteString("echo \"$?\" >" + quote(file+exitExt) + "\n")
+		out, exit := quote(file+outExt), quote(file+exitExt)
+		b.WriteString("rm -rf " + out + " " + exit + " && {\n")
+		b.WriteString("( cd " + quote(p.Dir) + " || exit " + strconv.Itoa(exitNotFound) + "; exec " + Call{Argv: p.Argv}.line() + " ) </dev/null >" + out + " 2>&1\n")
+		b.WriteString("echo \"$?\" >" + exit + "\n}\n")
 	}
-	return r.write(gatesFile, b.String())
+	return b.String(), nil
 }
 
 // gateFile is the path of the i-th gate's files, less their endings.
 func (r *Run) gateFile(i int) string { return filepath.Join(r.s.Dir, gatePre+strconv.Itoa(i)) }
 
-// ReadGates is how the gates of WriteGates's script ended. One with no status
+// ReadGates is how the gates of GateScript's script ended. One with no status
 // was not run to its end, which is not a failure.
 func (r *Run) ReadGates() []GateRun {
 	var out []GateRun

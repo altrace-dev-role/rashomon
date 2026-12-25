@@ -97,3 +97,21 @@ func TestPlan_ABoundaryLineIsOneLine(t *testing.T) {
 		t.Errorf("the line is %q, want no control or format character in it", got)
 	}
 }
+
+// TestPlanFactText_ReordersNothing (Wave X-C L7): a path or a rule's id that
+// holds a character which reorders what is read is quoted in every line, not in
+// the boundary's alone. Break: print planWord's text as it is.
+func TestPlanFactText_ReordersNothing(t *testing.T) {
+	const odd = "a\u202eb"
+	for _, f := range []PlanFact{
+		{Subject: odd, RuleID: odd, Planned: true, Kind: PlanKindProtect},
+		{Subject: odd, RuleID: odd, Kind: PlanKindProtect},
+		{Subject: odd, RuleID: odd, Source: odd, Kind: PlanKindUntouched},
+		{Subject: odd, RuleID: odd, Kind: PlanKindDecision},
+		{Subject: odd, To: odd, RuleID: odd, Kind: PlanKindBoundary},
+	} {
+		if got := planFactText(f); strings.Contains(got, "\u202e") || !strings.Contains(got, `"a\u202eb"`) {
+			t.Errorf("%s: %q", f.Kind, got)
+		}
+	}
+}

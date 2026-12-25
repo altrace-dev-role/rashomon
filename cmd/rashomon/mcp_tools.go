@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +29,10 @@ const mcpInstructions = "Read-only facts about this repository, computed on this
 
 // mcpNoIndex is what the tools that read the index say without one.
 const mcpNoIndex = "there is no index of this repository, so nothing was looked up; `rashomon graph index` builds one"
+
+// mcpIndexAbove is what they say of one that is not the served project's alone.
+const mcpIndexAbove = "the index found is of a folder above the project served, which may hold other repositories, so nothing was looked up; " +
+	"`rashomon graph index` builds one for this project, and `rashomon mcp --dir` can serve that folder"
 
 // mcpBadIndex is what they say of one that is there and does not load.
 const mcpBadIndex = "the index of this repository does not read, so nothing was checked; `rashomon graph index` writes it again"
@@ -101,7 +106,7 @@ func (m *mcpServer) call(params json.RawMessage) (map[string]any, *mcpError) {
 		a.text, a.isErr = err.Error(), true
 	}
 	if a.dir == "" {
-		a.dir, _ = filepath.Abs(m.dir)
+		a.dir = m.dir
 	}
 	a = m.expose(p.Name, a)
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": a.text}}, "isError": a.isErr}, nil
@@ -121,25 +126,22 @@ func mcpArgs(raw json.RawMessage, v any) error {
 	return nil
 }
 
-// at is the call's directory, absolute, and its project's root. A directory the
-// call names is one of the project served, links resolved: the server may run
-// where the agent asking cannot read, and what another repository holds is not
-// its to hand over. Every refusal is the one sentence, so an answer does not
+// at is the call's directory, absolute, and its project's root. With none named
+// it is the one served, as the person spelled it. One the call names is a
+// directory of the project served: the server may run where the agent asking
+// cannot read, and what another repository holds is not its to hand over. It is
+// asked about and given back with its links resolved, so a link changed after
+// that is not followed. Every refusal is the one sentence, so an answer does not
 // say whether a directory outside is there.
 func (m *mcpServer) at(dir string) (abs, root string, err error) {
-	name := dir
-	if name == "" {
-		name = m.dir
-	} else if !filepath.IsAbs(dir) {
-		dir = filepath.Join(m.dir, dir)
+	name, abs, ok := cmp.Or(dir, m.dir), m.dir, true
+	if dir != "" {
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(m.dir, dir)
+		}
+		abs, err = filepath.EvalSymlinks(dir)
+		ok = err == nil && m.serves(abs)
 	}
-	if dir == "" {
-		dir = m.dir
-	}
-	if abs, err = filepath.Abs(dir); err != nil {
-		return "", "", err
-	}
-	root, ok := "", name == m.dir || m.serves(abs)
 	if ok {
 		root, ok = briefRoot(abs)
 	}
@@ -149,15 +151,33 @@ func (m *mcpServer) at(dir string) (abs, root string, err error) {
 	return abs, root, nil
 }
 
-// serves reports whether dir, with its links resolved, is in the project m
+// serves reports whether dir, its links already resolved, is in the project m
 // serves.
 func (m *mcpServer) serves(dir string) bool {
-	home, err := filepath.Abs(m.dir)
-	if err != nil {
-		return false
+	root := baseline.Key(m.dir)
+	return dir == root || baseline.Encloses(root, dir)
+}
+
+// realDir is p with the links of the directory it is in resolved: a path spelled
+// through a link to the project is the one the index and at have.
+func realDir(p string) string {
+	return filepath.Join(baseline.Resolve(filepath.Dir(p)), filepath.Base(p))
+}
+
+// index is the directory of the index that answers for dir, a directory at
+// gave. One found above the project served is refused: it is of a folder of
+// several repositories, and an answer from it would hand over the others'
+// files, which at refuses to. Who wants that serves the folder. An agent's own
+// hook (pushed) reads it as every hook does, where the agent works.
+func (m *mcpServer) index(dir string) (string, error) {
+	root := graph.FindIndex(dir)
+	switch {
+	case root == "":
+		return "", errors.New(mcpNoIndex)
+	case !m.pushed && !m.serves(baseline.Resolve(root)):
+		return "", errors.New(mcpIndexAbove)
 	}
-	root, at := baseline.Key(home), baseline.Resolve(dir)
-	return at == root || baseline.Encloses(root, at)
+	return root, nil
 }
 
 // mcpBindings is the knowledge the person trusts, read raw under the store
@@ -199,12 +219,13 @@ func (m *mcpServer) brief(raw json.RawMessage) (mcpAnswer, error) {
 	if strings.TrimSpace(in.Prompt) == "" {
 		return mcpAnswer{text: text, dir: abs}, nil
 	}
+	if _, err := m.index(abs); err != nil {
+		return mcpAnswer{text: text + "\n\n" + err.Error(), dir: abs}, nil
+	}
 	ib, ok := taskBrief(abs, in.Prompt)
 	switch {
 	case ok:
 		text += "\n\n" + ib.Text()
-	case graph.FindIndex(abs) == "":
-		text += "\n\n" + mcpNoIndex
 	case ib.Unreadable:
 		text += "\n\n" + mcpBadIndex
 	default:
@@ -271,8 +292,16 @@ func (m *mcpServer) conflicts(raw json.RawMessage) (mcpAnswer, error) {
 		return a, errors.New("give plan, the plan's text, or paths, the files it changes")
 	case len(in.Paths) > mcpMaxPaths:
 		return a, fmt.Errorf("paths holds %d files; one call takes %d", len(in.Paths), mcpMaxPaths)
-	case graph.FindIndex(abs) == "":
-		return a, errors.New(mcpNoIndex)
+	}
+	if _, err := m.index(abs); err != nil {
+		return a, err
+	}
+	if in.Dir != "" { // which at gives back resolved
+		for i, p := range in.Paths {
+			if filepath.IsAbs(p) {
+				in.Paths[i] = realDir(p)
+			}
+		}
 	}
 	n, ok := planNamesOf([]byte(in.Plan), abs, mcpBindings, in.Paths...)
 	if !ok {

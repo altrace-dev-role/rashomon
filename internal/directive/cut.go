@@ -2,16 +2,17 @@ package directive
 
 // passEnd is what the pass knows of the file's end besides the typed lines
 // and the counts: the last compact_boundary it kept, and the cut and the
-// window ReadAt returns beside it (CMP1).
+// window ReadAt returns beside it (CMP1); lost is pass.lost.
 type passEnd struct {
 	last, cut Boundary
 	window    []string
+	lost      int
 }
 
 // endOf is the pass's passEnd for a file whose last line is line end-1. It
 // runs after walk, which marks the uuids the file holds twice.
 func (p *pass) endOf(end int) passEnd {
-	return passEnd{last: p.last, cut: p.cutAt(end), window: p.windowOf()}
+	return passEnd{last: p.last, cut: p.cutAt(end), window: p.windowOf(), lost: p.lost}
 }
 
 // cutAt is Reading.Cut (CMP1). Claude Code writes a compaction's

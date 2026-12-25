@@ -434,31 +434,32 @@ func planLines(plan []byte, cwd string, sp *spec.Compiled, trust func() *hook.Kn
 	return lines[:min(len(lines), 2)], true
 }
 
-// planFactText is one fact in words.
+// planFactText is one fact in words. Every word is a repository's, a path's or a
+// rule's, and planWord leaves in it a character that reorders what is read, so
+// each is quoted where it holds one (shown).
 func planFactText(f PlanFact) string {
 	r := engine.Rule{ID: f.RuleID, Source: f.Source}
 	switch {
 	case f.Planned:
-		return fmt.Sprintf("the plan adds %s; rule %s protects that path", f.Subject, planWord(f.RuleID))
+		return fmt.Sprintf("the plan adds %s; rule %s protects that path", shown(f.Subject), shown(planWord(f.RuleID)))
 	case f.Kind == PlanKindProtect:
-		return fmt.Sprintf("the plan names %s; rule %s protects that path", f.Subject, planWord(f.RuleID))
+		return fmt.Sprintf("the plan names %s; rule %s protects that path", shown(f.Subject), shown(planWord(f.RuleID)))
 	case f.Kind == PlanKindUntouched:
-		return fmt.Sprintf("the plan names %s; %s says it stays untouched", f.Subject, planDecision(r))
+		return fmt.Sprintf("the plan names %s; %s says it stays untouched", shown(f.Subject), planDecision(r))
 	case f.Kind == PlanKindDecision:
-		return fmt.Sprintf("the plan touches %s; %s applies", f.Subject, planDecision(r))
+		return fmt.Sprintf("the plan touches %s; %s applies", shown(f.Subject), planDecision(r))
 	}
-	// The two are ids a repository's index holds, whose words may be anything.
 	from, to := shown(f.Subject), shown(f.To)
-	return fmt.Sprintf("the plan names %s and %s; rule %s forbids edges from %s into %s", from, to, f.RuleID, from, to)
+	return fmt.Sprintf("the plan names %s and %s; rule %s forbids edges from %s into %s", from, to, shown(f.RuleID), from, to)
 }
 
 // planDecision names a decision rule, with the knowledge row it was
 // compiled from when it has one.
 func planDecision(r engine.Rule) string {
 	if r.Source == "" {
-		return "decision " + planWord(r.ID)
+		return "decision " + shown(planWord(r.ID))
 	}
-	return fmt.Sprintf("decision %s (%s)", planWord(r.ID), planWord(r.Source))
+	return fmt.Sprintf("decision %s (%s)", shown(planWord(r.ID)), shown(planWord(r.Source)))
 }
 
 // planWord is s as one printable token: control characters dropped, and one

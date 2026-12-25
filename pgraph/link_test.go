@@ -413,6 +413,24 @@ func TestPL10_FingerprintTellsOptionalPartsApart(t *testing.T) {
 	}
 }
 
+// An assignment's two sides are one run of nodes, so how many of them are
+// assigned to is part of the body (Wave X-C L3). Break: hash the token alone.
+func TestPL10_FingerprintTellsWhatIsAssigned(t *testing.T) {
+	body := func(results, values, assign string) string {
+		src := "package p\n\nfunc f() " + results + " { return " + values + " }\n\nvar a, b, c int\n\nfunc F() { " + assign + " }\n"
+		for _, fp := range fingerprintsOfModule(t, map[string]string{"p.go": src}) {
+			if strings.HasSuffix(fp.ID, ".F") {
+				return fp.Body
+			}
+		}
+		t.Fatalf("no fingerprint of F for %q", assign)
+		return ""
+	}
+	if body("int", "1", "a, b = c, f()") == body("(int, int, int)", "1, 2, 3", "a, b, c = f()") {
+		t.Error("two of the names assigned and all three have one fingerprint")
+	}
+}
+
 // Similarity measured on real bodies: the numbers LinkSimilarityPercent's
 // comment quotes, and the margins on either side of the threshold.
 func TestPL10_SimilarityOnRealBodies(t *testing.T) {

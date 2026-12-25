@@ -89,14 +89,17 @@ func (w *watch) staged(data []byte) ([]Change, error) {
 	net := make([]map[string]int, len(cs))
 	for i, p := range ps {
 		c := owner[i]
+		if !code[c][1] {
+			// It is a link or a module now, which no code rule reads, whatever
+			// the file it took the place of held.
+			continue
+		}
 		cs[c].unread = cs[c].unread || p.binary && cs[c].Op != Deleted
 		for _, h := range p.hunks {
 			if code[c][0] {
 				net[c] = tally(net[c], hits(c, h.removed), -1)
 			}
-			if code[c][1] {
-				net[c] = tally(net[c], hits(c, h.added), 1)
-			}
+			net[c] = tally(net[c], hits(c, h.added), 1)
 		}
 	}
 	for i := range cs {

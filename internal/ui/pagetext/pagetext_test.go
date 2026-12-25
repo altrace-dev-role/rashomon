@@ -70,9 +70,9 @@ func TestFillWritesNoHomeDirectoryNameInTheOtherFormsOfOne(t *testing.T) {
 		"ls /mnt/c/Users/ada/src":                   "ls ~/src",
 		"ls /c/Users/ada/src":                       "ls ~/src",
 		"cat /var/home/ada/notes":                   "cat ~/notes",
-		"open /Users/John Smith/x":                  "open ~/x",
-		"open /home/Mary Jane Watson/a/b":           "open ~/a/b",
-		"open /home/Ludwig van Beethoven/a":         "open ~/a",
+		"open '/Users/John Smith/x'":                "open '~/x'",
+		`open "/home/Mary Jane Watson/a/b" c`:       `open "~/a/b" c`,
+		"open `/home/Ludwig van Beethoven/a`":       "open `~/a`",
 		"rm -rf /Users/ada src/app":                 "rm -rf ~ src/app",
 		"cp -r /home/ada docs old/docs":             "cp -r ~ docs old/docs",
 		`dir C:\Users\ada src\app`:                  `dir ~ src\app`,
@@ -81,13 +81,61 @@ func TestFillWritesNoHomeDirectoryNameInTheOtherFormsOfOne(t *testing.T) {
 		"file:///Users/ada/x:/home/ada/y":           "file://~/x:~/y",
 		"ls /host_mnt/Users/ada/x":                  "ls ~/x",
 		"ls /host_mnt/c/Users/ada/x":                "ls ~/x",
-		"ls /host_mnt/Users/John Smith/x":           "ls ~/x",
+		"ls '/host_mnt/Users/John Smith/x'":         "ls '~/x'",
 		"src/host_mnt/Users/list":                   "src/host_mnt/Users/list",
 		"see https://example.com/c/home/page":       "see https://example.com/c/home/page",
 		"fetch https://example.com/var/home/page":   "fetch https://example.com/var/home/page",
 		"src/a/home/page and ./x/Users/list":        "src/a/home/page and ./x/Users/list",
 		"the drive D: and the ratio 3:/Users":       "the drive D: and the ratio 3:/Users",
 		`a JSON line {"cwd":"C:\\Users\\ada\\src"}`: `a JSON line {"cwd":"~\\src"}`,
+	} {
+		b, err := Fill(DataMark, said)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatalf("%q: the page's data no longer parses: %v", said, err)
+		}
+		if got != want {
+			t.Errorf("Fill(%q) = %q, want %q", said, got, want)
+		}
+	}
+}
+
+// A page says which paths a command named, and what is said of rm has to be
+// what was run (Wave X-C M1): a space ends a path unless it is escaped, or the
+// path is quoted, starts its text or is a file's address. Break: join words
+// across any space, and the second path is gone.
+func TestFillTakesNoSecondPathForAName(t *testing.T) {
+	t.Setenv("HOME", "/root")
+	t.Setenv("USERPROFILE", "/root")
+	for said, want := range map[string]string{
+		"rm -rf /Users/ci Documents/old":         "rm -rf ~ Documents/old",
+		"rm -rf /home/ci 文書/old":                 "rm -rf ~ 文書/old",
+		"rm -rf /home/ci van Documents/old":      "rm -rf ~ van Documents/old",
+		"rm -rf /Volumes/Disk/Users/ci Docs/old": "rm -rf ~ Docs/old",
+		"rm -rf /host_mnt/Users/ci Docs/old":     "rm -rf ~ Docs/old",
+		`rd /s C:\Users\ci Documents\old`:        `rd /s ~ Documents\old`,
+		`rd /s C:\Users\ci\ Documents\old`:       `rd /s ~\ Documents\old`,
+		"rm -rf '/Users/ci' Documents/old":       "rm -rf '~' Documents/old",
+		`rm -rf "/Users/ci" Documents/old`:       `rm -rf "~" Documents/old`,
+		`sh -c "rm -rf /Users/ci Documents/old"`: `sh -c "rm -rf ~ Documents/old"`,
+		`{"cmd":"rm -rf /Users/ci Docs/old"}`:    `{"cmd":"rm -rf ~ Docs/old"}`,
+		// One path, whose name has a space.
+		"/Users/John Smith/x":                    "~/x",
+		"cd '/Users/John Smith' Docs/old":        "cd '~' Docs/old",
+		`cd "/Users/John Smith"`:                 `cd "~"`,
+		`type "C:\Users\John Smith\a" B\c`:       `type "~\a" B\c`,
+		`cd "C:\Users\John Smith"`:               `cd "~"`,
+		`rm -rf /Users/John\ Smith/a Docs/old`:   `rm -rf ~/a Docs/old`,
+		`rm -rf /Users/john\ smith Docs/old`:     `rm -rf ~ Docs/old`,
+		`{"cmd":"ls /Users/John\\ Smith/a B/c"}`: `{"cmd":"ls ~/a B/c"}`,
+		`{"cwd":"/Users/John Smith/a"}`:          `{"cwd":"~/a"}`,
+		`{"cwd":"C:\\Users\\John Smith\\a"}`:     `{"cwd":"~\\a"}`,
+		"see file:///Users/John Smith/x":         "see file://~/x",
+		"see file://host/Users/John Smith/x":     "see file://host~/x",
+		"see file:///C:/Users/John Smith/x":      "see file:///C:~/x",
 	} {
 		b, err := Fill(DataMark, said)
 		if err != nil {
@@ -314,7 +362,7 @@ func TestFillWritesNoHomeDirectoryNameAfterARedirect(t *testing.T) {
 		"cat </root/in":                     "cat <~/in",
 		"a&/root/b":                         "a&~/b",
 		"sort </home/ada/in >/home/ada/out": "sort <~/in >~/out",
-		"make&/Users/John Smith/x":          "make&~/x",
+		"make&/Users/John Smith/x":          "make&~ Smith/x",
 		"wc -l </var/home/ada/notes":        "wc -l <~/notes",
 		`type >C:\Users\ada\out.txt`:        `type >~\out.txt`,
 		"echo x >/root":                     "echo x >~",

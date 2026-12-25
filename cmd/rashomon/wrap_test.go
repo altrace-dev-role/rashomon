@@ -43,7 +43,7 @@ func wrapProject(t *testing.T, trusted bool) (home, dir string) {
 // begun is a run's folder and the seal printed after it.
 func begun(t *testing.T) (dir, seal string) {
 	t.Helper()
-	out, errs, code := said(t, "wrap", "begin")
+	out, errs, code := said(t, "wrap", "begin", "--seal")
 	if code != exitOK {
 		t.Fatalf("wrap begin: exit %d: %s", code, errs)
 	}
@@ -67,14 +67,26 @@ func gone(t *testing.T, dir string) {
 	}
 }
 
+// settle is wrap settle: the seal and the gates' script it prints for the
+// script that called it, and what it says to a person.
+func settle(t *testing.T, dir, seal string) (now, gates, says string) {
+	t.Helper()
+	var out, errs bytes.Buffer
+	if err := wrapSettle([]string{"--dir", dir, "--exit", "3", "--seal", seal}, &out, &errs); err != nil {
+		t.Fatalf("wrap settle: %v", err)
+	}
+	now, gates, ok := strings.Cut(out.String(), "\n")
+	if !ok || len(now) != 64 || now == seal {
+		t.Fatalf("wrap settle printed %q, not a new seal on a line of its own", out.String())
+	}
+	return now, gates, errs.String()
+}
+
 // ended is wrap settle and wrap end, with the gates' script given as run.
 func ended(t *testing.T, dir, seal string) (settled, report string) {
 	t.Helper()
-	settled, errs, code := said(t, "wrap", "settle", "--dir", dir, "--exit", "3", "--seal", seal)
-	if code != exitOK {
-		t.Fatalf("wrap settle: exit %d: %s", code, errs)
-	}
-	report, errs, code = said(t, "wrap", "end", "--dir", dir)
+	now, _, settled := settle(t, dir, seal)
+	report, errs, code := said(t, "wrap", "end", "--dir", dir, "--seal", now)
 	if code != exitOK {
 		t.Fatalf("wrap end: exit %d: %s", code, errs)
 	}
@@ -106,18 +118,14 @@ func TestWrap_TheStepsSayWhatARunBroke(t *testing.T) {
 // is said before the command starts.
 func TestWrap_AnUntrustedSpecRunsNothing(t *testing.T) {
 	_, dir := wrapProject(t, false)
-	out, errs, code := said(t, "wrap", "begin")
-	if code != exitOK {
-		t.Fatal(errs)
-	}
-	run, seal := sealed(t, out)
+	run, seal := begun(t)
 	putFiles(t, dir, map[string]string{"app.py": "print(1)\n", "db/a.sql": "y\n"})
 	settled, report := ended(t, run, seal)
 	if settled != "" || strings.Contains(report, "no-print") || strings.Contains(report, "keep-schema") {
 		t.Errorf("an untrusted spec was read:\n%s%s", settled, report)
 	}
 	var said bytes.Buffer
-	if err := wrapBegin(io.Discard, &said); err != nil {
+	if err := wrapBegin(true, io.Discard, &said); err != nil {
 		t.Fatal(err)
 	}
 	has(t, said.String(), "not judged: 2 rules and 1 gate of a spec you have not trusted (rashomon spec trust)")
@@ -203,12 +211,13 @@ func TestToldIn_ALogThatBeganBeforeTheRunIsNotTheRuns(t *testing.T) {
 func TestWrap_AStepOutOfOrder(t *testing.T) {
 	_, dir := wrapProject(t, true)
 	for want, args := range map[string][]string{
-		"is not one":                        {"end", "--dir", dir},
+		"is not one":                        {"end", "--dir", dir, "--seal", "x"},
 		"--dir needs the folder":            {"end"},
 		`unknown argument "--exit"`:         {"end", "--dir", dir, "--exit", "1"},
 		"--exit needs the command's exit":   {"settle", "--dir", dir, "--exit", "x"},
 		"--seal needs the seal":             {"settle", "--dir", dir, "--exit", "0"},
-		`unknown argument "--seal"`:         {"end", "--dir", dir, "--seal", "x"},
+		"--seal needs the seal the step":    {"end", "--dir", dir},
+		`unknown argument "--exit x"`:       {"begin", "--seal", "--exit x"},
 		`unknown argument "--quiet"`:        {"begin", "--quiet"},
 		`unknown wrap command "run"`:        {"run", "make"},
 		"wrap takes begin, settle, end":     {},
@@ -223,8 +232,8 @@ func TestWrap_AStepOutOfOrder(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "app.py")); err != nil {
 		t.Error("wrap end removed the project")
 	}
-	run, _ := begun(t)
-	if _, errs, code := said(t, "wrap", "end", "--dir", run); code != exitFail || !strings.Contains(errs, "has not settled") {
+	run, seal := begun(t)
+	if _, errs, code := said(t, "wrap", "end", "--dir", run, "--seal", seal); code != exitFail || !strings.Contains(errs, "has not settled") {
 		t.Errorf("end before settle: exit %d, %q", code, errs)
 	}
 	gone(t, run)
@@ -253,13 +262,75 @@ func TestWrap_ARewrittenStateSettlesNothing(t *testing.T) {
 	if code != exitFail || out != "" || !strings.Contains(errs, "no gate is run") {
 		t.Errorf("settle of a rewritten state: exit %d, %q, %q", code, out, errs)
 	}
-	if _, err := os.Lstat(filepath.Join(run, "gates.sh")); err == nil {
-		t.Error("settle of a rewritten state wrote its gates")
-	}
 	if err := os.WriteFile(state, was, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ended(t, run, seal)
+}
+
+// Wave X-C H1: what the command left running can write to the folder after the
+// run has settled too. The gates are given to the script and are in no file it
+// could replace, and end reads no state but the one settle sealed, by the new
+// seal and not the first. Break: end without asking for the seal.
+func TestWrap_ARewrittenStateIsNotReported(t *testing.T) {
+	_, dir := wrapProject(t, true)
+	for name, c := range map[string]struct{ from, to string }{
+		"rewritten":      {`"Exit":3`, `"Exit":0`},
+		"the first seal": {},
+	} {
+		run, seal := begun(t)
+		putFiles(t, dir, map[string]string{"app.py": "print(" + name + ")\n"})
+		now, gates, _ := settle(t, run, seal)
+		has(t, gates, "'sh' 'check.sh'")
+		files, err := os.ReadDir(run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if strings.HasPrefix(f.Name(), "gate") {
+				t.Errorf("%s: settle left %s for the command to replace", name, f.Name())
+			}
+		}
+		if c.from == "" {
+			now = seal
+		} else {
+			state := filepath.Join(run, "state.json")
+			was, err := os.ReadFile(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := strings.Replace(string(was), c.from, c.to, 1)
+			if text == string(was) {
+				t.Fatalf("premise: the state holds no %s", c.from)
+			}
+			if err := os.WriteFile(state, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, errs, code := said(t, "wrap", "end", "--dir", run, "--seal", now)
+		if code != exitFail || out != "" || !strings.Contains(errs, "nothing is reported") {
+			t.Errorf("%s: end: exit %d, %q, %q", name, code, out, errs)
+		}
+		gone(t, run)
+	}
+}
+
+// Wave X-C L5: a script an older rashomon printed takes the line begin prints
+// for the folder and gives no step a seal. It is given the folder alone, so it
+// removes it, and is told to be printed again. Break: print the seal unasked.
+func TestWrap_AnOlderScriptIsGivenTheFolderAlone(t *testing.T) {
+	wrapProject(t, true)
+	out, errs, code := said(t, "wrap", "begin")
+	run := strings.TrimSuffix(out, "\n")
+	if fi, err := os.Stat(run); code != exitOK || err != nil || !fi.IsDir() {
+		t.Fatalf("wrap begin: exit %d, %q is no folder: %s", code, out, errs)
+	}
+	if out, errs, code := said(t, "wrap", "settle", "--dir", run, "--exit", "0"); code != exitFail || out != "" || !strings.Contains(errs, "print it again") {
+		t.Errorf("settle with no seal: exit %d, %q, %q", code, out, errs)
+	}
+	if err := os.RemoveAll(run); err != nil {
+		t.Fatal(err)
+	}
 }
 
 const stagedRow = ":100644 100644 " + "0000000000000000000000000000000000000001 0000000000000000000000000000000000000002 M\x00"
@@ -353,6 +424,74 @@ func TestWrapPreCommit_AnEnforcingHookStopsWhatItCannotRead(t *testing.T) {
 	t.Setenv(wrap.EnforceVar, "1")
 	if _, _, err := check(iotest.ErrReader(errors.New("the pipe broke"))); !errors.Is(err, wrap.ErrDiff) {
 		t.Errorf("enforcing, a read that fails: %v", err)
+	}
+}
+
+// Wave X-C M2: the rules the person trusted judge nothing once their file is
+// not what was trusted, whatever became of it, and a hook that stops commits
+// stops one then, where "no rule broken" would be what nobody read. A hook that
+// watches says so and stops nothing, a commit of no file is stopped by nothing,
+// and rules nobody trusted stop no commit and are not called kept. Break: take
+// an edited spec for one never trusted, or say "no rule broken".
+func TestWrapPreCommit_AnEditedSpecIsNotNoRuleBroken(t *testing.T) {
+	_, dir := wrapProject(t, true)
+	path := filepath.Join(dir, ".claude", "rashomon", "spec.json")
+	check := func(in string) (string, string, error) {
+		var out, errs bytes.Buffer
+		err := wrapCommit(strings.NewReader(in), &out, &errs)
+		return out.String(), errs.String(), err
+	}
+	breaks := stagedOf("app.py", "print(x)")
+	for name, edit := range map[string]func() error{
+		"one byte": func() error {
+			return os.WriteFile(path, []byte(strings.Replace(wrapRules, `"why": "w"`, `"why": "x"`, 1)), 0o644)
+		},
+		"no rule":   func() error { return os.WriteFile(path, []byte(`{"rashomon_spec": 1}`), 0o644) },
+		"malformed": func() error { return os.WriteFile(path, []byte("{"), 0o644) },
+		"removed":   func() error { return os.Remove(path) },
+		"a folder":  func() error { return errors.Join(os.Remove(path), os.Mkdir(path, 0o755)) },
+	} {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		writeRepoSpec(t, dir, wrapRules)
+		if err := edit(); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(wrap.EnforceVar, "1")
+		out, _, err := check(breaks)
+		if !errors.Is(err, wrap.ErrDiff) || !strings.Contains(err.Error(), "changed since you trusted it") || out != "" {
+			t.Errorf("enforcing, %s: %v, %q", name, err, out)
+		}
+		if _, _, err := check(""); err != nil {
+			t.Errorf("enforcing, %s, nothing staged: %v", name, err)
+		}
+		t.Setenv(wrap.EnforceVar, "")
+		if out, errs, err := check(breaks); err != nil || out != "" || !strings.Contains(errs, "was not checked: ") {
+			t.Errorf("watching, %s: %v, %q, %q", name, err, out, errs)
+		}
+	}
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	writeRepoSpec(t, dir, wrapRules)
+	t.Setenv(wrap.EnforceVar, "1")
+	if _, _, err := check(breaks); err == nil || err.Error() != "the staged change breaks 1 rule" {
+		t.Errorf("the trusted spec put back: %v", err)
+	}
+}
+
+func TestWrapPreCommit_ASpecNobodyTrustedIsNotNoRuleBroken(t *testing.T) {
+	wrapProject(t, false)
+	t.Setenv("RASHOMON_HOME", filepath.Join(t.TempDir(), "none")) // a store with no trust in it
+	for _, set := range []string{"", "1"} {
+		t.Setenv(wrap.EnforceVar, set)
+		var out, errs bytes.Buffer
+		err := wrapCommit(strings.NewReader(stagedOf("app.py", "print(x)")), &out, &errs)
+		if err != nil || strings.Contains(out.String(), "no rule broken") {
+			t.Errorf("%s=%q: %v, %q", wrap.EnforceVar, set, err, out.String())
+		}
+		has(t, out.String(), "1 file staged, and whether a rule is broken is not known: 2 rules and 1 gate of a spec you have not trusted")
 	}
 }
 

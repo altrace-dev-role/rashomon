@@ -30,7 +30,7 @@ func Compactions(r io.Reader) ([]trace.Compaction, error) {
 		var l line
 		// One field of another type is no reason to say that the context was
 		// never cut.
-		if !trace.Lenient(sc.Bytes(), &l) || !l.IsCompactSummary {
+		if !trace.Lenient(sc.Bytes(), &l) || !l.IsCompactSummary.set {
 			continue
 		}
 		out = append(out, trace.Compaction{Line: n, At: stamp(l.Timestamp), Text: words(l.Message.Content)})

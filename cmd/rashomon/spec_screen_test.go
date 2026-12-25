@@ -30,6 +30,30 @@ func TestSpec_TheTrustScreenShowsWhatIsTrusted(t *testing.T) {
 	}
 }
 
+// TestSpec_TheTrustScreenShowsWhatARuleLeavesOut (Wave X-C L2): a rule that
+// excludes every path it names, or matches no code anyone writes, protects
+// nothing, and the person who trusts it has to be able to see that. Break: show
+// the paths alone.
+func TestSpec_TheTrustScreenShowsWhatARuleLeavesOut(t *testing.T) {
+	doc := `{"rashomon_spec": 1, "rules": [
+		{"id": "db", "kind": "protect_path", "paths": ["db/**"], "exclude_paths": ["**"], "modes": ["delete"], "why": "w", "hard_control": "h"},
+		{"id": "code", "kind": "forbid_code", "pattern": "print\\(", "languages": ["go"], "why": "w", "hard_control": "h"},
+		{"id": "run", "kind": "forbid_command", "command": {"argv": ["tool", "drop"], "require_flags": ["--force"]}, "why": "w", "hard_control": "h"}]}`
+	p := newSpecProject(t, doc)
+	who := &person{answer: typedPrefix(t, doc)}
+	atSpecTerminal(t, who, nil)
+	if code, out, errOut := specRun(t, "", "trust"); code != 0 {
+		t.Fatalf("trust of %s: exit %d, %q, %q", p.path, code, out, errOut)
+	}
+	screen := who.shown.String()
+	for _, want := range []string{`exclude_paths  ["**"]`, `modes   ["delete"]`, `pattern  "print\\("`, `languages  ["go"]`,
+		`command  ["tool" "drop"]`, `require_flags  ["--force"]`} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("the screen does not show %s:\n%s", want, screen)
+		}
+	}
+}
+
 // TestSpec_AControlCharacterInAPathIsPastedNotObeyed: the undo line is one
 // line whatever the directory is called, and a shell reads it as that name.
 func TestSpec_AControlCharacterInAPathIsPastedNotObeyed(t *testing.T) {

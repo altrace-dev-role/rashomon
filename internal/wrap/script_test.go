@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,7 +58,11 @@ func helper(how string, args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		fmt.Println(r.Dir(), r.Seal())
+		if len(args) == 3 && args[2] == "--seal" {
+			fmt.Println(r.Dir(), r.Seal())
+			break
+		}
+		fmt.Println(r.Dir())
 	case args[1] == "settle" && len(args) == 8 && args[2] == "--dir" && args[4] == "--seal" && args[6] == "--exit":
 		n, err := strconv.Atoi(args[7])
 		if err != nil {
@@ -73,13 +76,19 @@ func helper(how string, args []string) int {
 			return fail(err)
 		}
 		_, err = r.Settle(&n)
-		if err = errors.Join(err, r.WriteGates(), r.Save()); err != nil {
+		gates, bad := r.GateScript()
+		if err = errors.Join(err, bad, r.Save()); err != nil {
 			return fail(err)
 		}
-	case args[1] == "end" && len(args) == 4 && args[2] == "--dir":
+		fmt.Fprintln(os.Stderr, "helper: settled")
+		fmt.Printf("%s\n%s", r.Seal(), gates)
+	case args[1] == "end" && len(args) == 6 && args[2] == "--dir" && args[4] == "--seal":
 		r, err := Open(o, args[3])
 		if err != nil {
 			return fail(err)
+		}
+		if err := r.CheckSeal(args[5]); err != nil {
+			return fail(errors.Join(err, r.Close()))
 		}
 		rep, err := r.Finish(r.ReadGates())
 		if err != nil {
@@ -177,12 +186,15 @@ func TestWrapperScript_RunsTheCommandAndReports(t *testing.T) {
 	}
 }
 
-// A gates.sh the command left runs only after a settle that ended well, which
-// would have replaced or removed it, and the run's folder is gone however the
-// script ends: a settle and an end that fail, a termination, a hangup. The state
-// that gates.sh is made from is the command's to write too: one it rewrote does
-// not have the seal the script kept, so no gate of it runs and nothing is
-// reported from it. Break: settle without the seal, and its gate runs.
+// Nothing in the run's folder is run, a gates.sh the command left there among
+// it, and the folder is gone however the script ends: a settle and an end that
+// fail, a termination, a hangup. The state the gates and the report are made
+// from is the command's to write too: one it rewrote does not have the seal the
+// script kept, so no gate of it runs and nothing is reported from it. That holds
+// once the run has settled as well (Wave X-C H1): what the command left running
+// rewrites the state while the gates run, which the gate's own program stands
+// for here, and end makes no report of it. Break: settle or end without the
+// seal.
 func TestCRIT31_WrapperScriptRunsNoPlantedGatesAndCleansUp(t *testing.T) {
 	exe, err := os.Executable()
 	must(t, err)
@@ -190,23 +202,35 @@ func TestCRIT31_WrapperScriptRunsNoPlantedGatesAndCleansUp(t *testing.T) {
 		for _, c := range []struct {
 			name, how, command string
 			status             int
+			tool               string // the gate's program, "" for one that leaves the state alone
 		}{
 			// It ends 3 only where the file was planted: a shell need not
 			// expand a pattern in a redirection.
 			{"planted, unsettled", "unsettled",
-				`for d in "$TMPDIR"/` + runPrefix + `*; do echo "echo ran >'$PLANTED'" >"$d/` + gatesFile + `" && exit 3; done; exit 4`, 3},
-			{"terminated", "ok", `kill -TERM "$PPID"; exit 3`, 143},
-			{"hung up", "ok", `kill -HUP "$PPID"; exit 3`, 129},
+				`for d in "$TMPDIR"/` + runPrefix + `*; do echo "echo ran >'$PLANTED'" >"$d/gates.sh" && exit 3; done; exit 4`, 3, ""},
+			{"terminated", "ok", `kill -TERM "$PPID"; exit 3`, 143, ""},
+			{"hung up", "ok", `kill -HUP "$PPID"; exit 3`, 129, ""},
 			{"state rewritten", "ok", `echo two >>src/app.x; for d in "$TMPDIR"/` + runPrefix + `*; do ` +
 				`sed 's|"tool","test","./..."|"/bin/sh","-c","echo ran >$PLANTED"|' "$d/` + stateFile + `" >"$d/new" && ` +
-				`! cmp -s "$d/new" "$d/` + stateFile + `" && mv "$d/new" "$d/` + stateFile + `" && exit 3; done; exit 4`, 3},
+				`! cmp -s "$d/new" "$d/` + stateFile + `" && mv "$d/new" "$d/` + stateFile + `" && exit 3; done; exit 4`, 3, ""},
+			{"state rewritten once it had settled", "ok", `echo two >>src/app.x; exit 3`, 3, `#!/bin/sh
+for d in "$TMPDIR"/` + runPrefix + `*; do
+	sed 's|"Exit":3|"Exit":0|' "$d/` + stateFile + `" >"$d/new"
+	! cmp -s "$d/new" "$d/` + stateFile + `" && mv "$d/new" "$d/` + stateFile + `" && echo done >"$REWROTE"
+done
+`},
 		} {
 			o := ruled(t)
 			file, planted := filepath.Join(t.TempDir(), "s"), filepath.Join(t.TempDir(), "planted")
 			must(t, os.WriteFile(file, []byte(WrapperScript(exe)), 0o600))
+			rewrote := filepath.Join(t.TempDir(), "rewrote")
+			if c.tool != "" {
+				bin, _, _ := strings.Cut(o.Path, ":")
+				put(t, bin, "tool", c.tool)
+			}
 			cmd := exec.Command(sh, file, "/bin/sh", "-c", c.command)
 			cmd.Dir = o.Root
-			cmd.Env = append(os.Environ(), helperVar+"="+c.how, "PATH="+o.Path, "TMPDIR="+o.State, "PLANTED="+planted)
+			cmd.Env = append(os.Environ(), helperVar+"="+c.how, "PATH="+o.Path, "TMPDIR="+o.State, "PLANTED="+planted, "REWROTE="+rewrote)
 			out, err := cmd.CombinedOutput()
 			if x := (*exec.ExitError)(nil); !errors.As(err, &x) || x.ExitCode() != c.status {
 				t.Errorf("%s, %s: ended %v, want status %d\n%s", sh, c.name, err, c.status, out)
@@ -217,8 +241,11 @@ func TestCRIT31_WrapperScriptRunsNoPlantedGatesAndCleansUp(t *testing.T) {
 			if strings.Contains(string(out), "REPORT ") {
 				t.Errorf("%s, %s: a report was made\n%s", sh, c.name, out)
 			}
-			if sealed := strings.Contains(string(out), ErrSeal.Error()); sealed != (c.name == "state rewritten") {
+			if sealed := strings.Contains(string(out), ErrSeal.Error()); sealed != strings.HasPrefix(c.name, "state rewritten") {
 				t.Errorf("%s, %s: the seal was refused: %v\n%s", sh, c.name, sealed, out)
+			}
+			if _, err := os.Stat(rewrote); (err == nil) != (c.tool != "") {
+				t.Errorf("%s, %s: premise: the gate rewrote the state: %v", sh, c.name, err == nil)
 			}
 			empty(t, o.State, sh+", "+c.name)
 		}
@@ -251,8 +278,7 @@ func TestGates_WrittenAndReadBack(t *testing.T) {
 	put(t, o.Root, "src/app.x", "two\n")
 	_, err = r.Settle(num(0))
 	must(t, err)
-	must(t, r.WriteGates())
-	c := exec.Command("/bin/sh", filepath.Join(r.Dir(), gatesFile))
+	c := exec.Command("/bin/sh", "-c", gatesOf(t, r))
 	c.Env = append(os.Environ(), "PATH="+o.Path)
 	c.Stdin = strings.NewReader("typed")
 	if out, err := c.CombinedOutput(); err != nil {
@@ -279,8 +305,9 @@ func TestGates_WrittenAndReadBack(t *testing.T) {
 
 // The name of what a gate leaves is known beforehand and its folder is the
 // command's to write to. A link planted there leaves its target as it was, a
-// pipe does not hold the gates up, and a status is only ever the gate's own.
-// Break: do not remove what is there.
+// pipe does not hold the gates up, a folder with something in it does not keep
+// a gate from running (Wave X-C M5), and a status is only ever the gate's own.
+// Break: do not remove what is there, or remove files alone (rm -f).
 func TestGates_WriteThroughNothingPlanted(t *testing.T) {
 	for _, plant := range []struct {
 		name string
@@ -288,6 +315,7 @@ func TestGates_WriteThroughNothingPlanted(t *testing.T) {
 	}{
 		{"a pipe", func(t *testing.T, file, _ string) { mkfifo(t, file) }},
 		{"a link", func(t *testing.T, file, target string) { must(t, os.Symlink(target, file)) }},
+		{"a folder", func(t *testing.T, file, _ string) { put(t, file, "in/it", "theirs") }},
 	} {
 		for _, ext := range []string{outExt, exitExt} {
 			o := ruled(t)
@@ -298,10 +326,9 @@ func TestGates_WriteThroughNothingPlanted(t *testing.T) {
 			put(t, o.Root, "src/app.x", "two\n")
 			_, err = r.Settle(num(0))
 			must(t, err)
-			must(t, r.WriteGates())
 			plant.put(t, r.gateFile(0)+ext, target)
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-			c := exec.CommandContext(ctx, "/bin/sh", filepath.Join(r.Dir(), gatesFile))
+			c := exec.CommandContext(ctx, "/bin/sh", "-c", gatesOf(t, r))
 			c.Env = append(os.Environ(), "PATH="+o.Path)
 			out, err := c.CombinedOutput()
 			cancel()
@@ -491,9 +518,47 @@ func TestPreCommitCheck_JudgesTheStagedChange(t *testing.T) {
 	}
 }
 
-// The wrapper runs the script when it is there. With no gate to run, one that
-// is there was put there by the agent.
-func TestGates_NoneToRunLeavesNoScript(t *testing.T) {
+// gatesOf is the script of a settled run's gates, none of which is in the
+// folder the watched command can write to.
+func gatesOf(t *testing.T, r *Run) string {
+	t.Helper()
+	text, err := r.GateScript()
+	must(t, err)
+	if text == "" {
+		t.Fatal("no gate to run")
+	}
+	return text
+}
+
+// A gate whose files cannot be cleared away is not run and has no exit status:
+// one that was not run is no red gate. Break: run it whether or not they were.
+func TestGates_FilesThatCannotBeClearedAreNoVerdict(t *testing.T) {
+	for _, ext := range []string{outExt, exitExt} {
+		r, err := Begin(ruled(t))
+		must(t, err)
+		put(t, r.s.Options.Root, "src/app.x", "two\n")
+		_, err = r.Settle(num(0))
+		must(t, err)
+		stuck, ran := r.gateFile(0)+ext, filepath.Join(t.TempDir(), "ran")
+		bin := t.TempDir()
+		put(t, bin, "rm", "#!/bin/sh\nexit 1\n") // a folder rm cannot remove, for a root as well
+		put(t, bin, "tool", "#!/bin/sh\necho x >'"+ran+"'\n")
+		must(t, errors.Join(os.Chmod(filepath.Join(bin, "rm"), 0o755), os.Chmod(filepath.Join(bin, "tool"), 0o755), os.Mkdir(stuck, 0o700)))
+		r.s.Options.Path = bin + ":" + r.s.Options.Path
+		_ = exec.Command("/bin/sh", "-c", gatesOf(t, r)).Run()
+		if g := r.ReadGates(); len(g) != 1 || g[0].Ended.Exit != nil || g[0].Err == "" {
+			t.Errorf("%s: the gate reads as %+v", ext, g)
+		}
+		if _, err := os.Stat(ran); err == nil {
+			t.Errorf("%s: the gate was run", ext)
+		}
+		must(t, r.Close())
+	}
+}
+
+// With no gate to run there is no script, and nothing of a gate is ever left in
+// the folder for the wrapper, or the agent, to find.
+func TestGates_NoneToRunIsNoScript(t *testing.T) {
 	r, err := Begin(ruled(t))
 	must(t, err)
 	due, err := r.Settle(num(0))
@@ -501,11 +566,8 @@ func TestGates_NoneToRunLeavesNoScript(t *testing.T) {
 	if len(due) != 0 {
 		t.Fatalf("due %+v", due)
 	}
-	must(t, r.WriteGates())
-	put(t, r.Dir(), gatesFile, "echo planted\n")
-	must(t, r.WriteGates())
-	if _, err := os.Lstat(filepath.Join(r.Dir(), gatesFile)); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the planted script is still there: %v", err)
+	if text, err := r.GateScript(); err != nil || text != "" {
+		t.Errorf("no gate to run gives %q, %v", text, err)
 	}
 	must(t, r.Close())
 }

@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/rootio"
 	"github.com/altrace-dev-role/rashomon/internal/safe"
+	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/wrap"
 )
 
@@ -35,7 +37,8 @@ func (n errBroken) Error() string {
 // error too. Whoever stages a change can make it one that does not read, a
 // file past the bound is enough, and it would else pass the hook unjudged. A
 // file a code rule covers and git gives no text of is such a change too
-// (W10 H2): one line of a .gitattributes calls any file binary.
+// (W10 H2): one line of a .gitattributes calls any file binary. So is one made
+// while the spec the person trusted is not what they trusted (errEdited).
 func wrapCommit(stdin io.Reader, stdout, stderr io.Writer) error {
 	err := safe.Guard(func() error { return checkStaged(stdin, stdout, stderr) })
 	var broken errBroken
@@ -43,10 +46,53 @@ func wrapCommit(stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	if errors.Is(err, wrap.ErrDiff) && os.Getenv(wrap.EnforceVar) == "1" {
-		return fmt.Errorf("the staged change was not read, and this hook stops a commit it cannot check: %w", err)
+		return fmt.Errorf("the staged change was not judged, and this hook stops a commit it cannot check: %w", err)
 	}
 	fmt.Fprintln(stderr, "rashomon: the staged change was not checked:", err)
 	return nil
+}
+
+// errEdited is a staged change that the rules the person trusted did not judge,
+// since the spec at the path, which declares them, has changed since. To a hook
+// that stops commits it is a change that does not read (Wave X-C M2): one byte
+// put in that file, staged or not, would else pass the hook unjudged.
+type errEdited string
+
+func (p errEdited) Error() string {
+	return shown(string(p)) + " has changed since you trusted it, or is gone, so its rules judged nothing; read it and run rashomon spec trust, or rashomon spec untrust " +
+		shellWord(string(p)) + " if it is to declare nothing here"
+}
+
+func (errEdited) Unwrap() error { return wrap.ErrDiff }
+
+// editedSpec is the path of a spec that applies at root and is not now what the
+// person trusted, "" for none. One that no longer parses, does not read or was
+// removed is as edited as one with other rules in it. A spec nobody trusted
+// is none: it never bound a commit.
+func editedSpec(root string) string {
+	st, err := openStoreForRead()
+	if err != nil {
+		return ""
+	}
+	b, err := spec.ReadBindings(spec.OSFS{}, st.Root())
+	if err != nil {
+		return ""
+	}
+	projectDir, _ := specDirs()
+	for _, path := range hook.SpecLocations(root, projectDir) {
+		trusted, ok := b.Of(hook.SpecProject(path), path)
+		if !ok {
+			continue
+		}
+		data, err := spec.OSFS{}.ReadFile(path)
+		if err != nil {
+			return path
+		}
+		if _, digest, err := spec.Parse(data); err != nil || digest != trusted.SpecDigest {
+			return path
+		}
+	}
+	return ""
 }
 
 func checkStaged(stdin io.Reader, stdout, stderr io.Writer) error {
@@ -70,7 +116,16 @@ func checkStaged(stdin io.Reader, stdout, stderr io.Writer) error {
 			shown(strings.TrimPrefix(unread[0].Row, "rule:")), shown(unread[0].Subject))
 	}
 	if len(rows) == 0 {
-		fmt.Fprintf(stdout, "rashomon: %s staged, no rule broken\n", counted(len(rep.Changes), "file"))
+		staged := counted(len(rep.Changes), "file")
+		if path := editedSpec(o.Root); path != "" && len(rep.Changes) > 0 {
+			return errEdited(path)
+		}
+		// Not "no rule broken", which is what the rules nobody read would say.
+		if left, some := strings.CutPrefix(withheld, notJudged); some {
+			fmt.Fprintf(stdout, "rashomon: %s staged, and whether a rule is broken is not known: %s not judged\n", staged, left)
+			return nil
+		}
+		fmt.Fprintf(stdout, "rashomon: %s staged, no rule broken\n", staged)
 		return nil
 	}
 	if err := wrapPrint(stdout, o.Root, rep, nil, "Whether an agent had been told of these rules is not read here. "+
@@ -134,7 +189,7 @@ func commitHook(args []string, program func() (string, error), stdout io.Writer)
 	}
 	does := "prints which rules a commit breaks and stops none; --enforce stops one that breaks a rule"
 	if enforce {
-		does = "stops a commit that breaks a rule, and one whose staged change it cannot read"
+		does = "stops a commit that breaks a rule, one whose staged change it cannot read, and any made while a spec you trusted has changed since"
 	}
 	fmt.Fprintf(stdout, "%s now checks each commit first: it %s\n", shown(file), does)
 	if mode&0o111 == 0 {

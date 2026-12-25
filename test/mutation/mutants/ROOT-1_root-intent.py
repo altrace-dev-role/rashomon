@@ -30,7 +30,7 @@ m("ROOT-1 the opening runs past a sentence the line law refuses", I,
 m("ROOT-1 a first sentence the line law refuses is no intent", I,
   "\t\tif at < 0 || !keepsLineLaw(said) {\n\t\t\treturn said\n", "\t\tif at < 0 || !keepsLineLaw(said) {\n\t\t\treturn \"\"\n", FIRST)
 m("ROOT-1 a chain that ends before a root names an intent", T,
-  "\tif c.End == EndRoot {\n\t\tr.Intent, _ = intentOf(ts)\n", "\tif c.End == EndRoot || true {\n\t\tr.Intent, _ = intentOf(ts)\n", FIRST)
+  "\tif c.End == EndRoot {\n\t\t// With a line", "\tif c.End == EndRoot || true {\n\t\t// With a line", FIRST)
 
 # Quotable.
 m("ROOT-1 Quotable leaves the intent out", I,

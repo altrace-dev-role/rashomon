@@ -11,8 +11,14 @@ import (
 // A verb takes it after its question is answered, reads the file again under
 // it and applies the one change that was approved, so a trust that waited at
 // the terminal never writes back a binding untrusted meanwhile. The sidecar
-// is config.lock, already there and already named in the inventory; no hook
-// takes it.
+// is config.lock, already there and already named in the inventory.
+//
+// One hook takes it: the plugin's own SessionStart, for a session whose person
+// has yet to be recorded as agreeing to this build (pluginConsent,
+// consent.Append). It waits the whole budget (lockBudget), as a verb does, and on
+// ErrLockTimeout records nothing and says nothing; the next session start asks
+// again. The wait is not cut short for it: a verb holds the lock only while it
+// writes, so a hook that waits at all is one that is about to get it.
 func LockSettings(root string) (release func(), err error) {
 	return LockPath(filepath.Join(root, FileConfigLock))
 }

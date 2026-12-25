@@ -107,6 +107,7 @@ func TestW10_AChainCutAtALostLineIsPartial(t *testing.T) {
 	first, second := cutUser("u1", "", "always run vet before merges"), cutUser("u2", "a1", "never push to main")
 	torn := cutAsst("a1", "u1")
 	torn = torn[:len(torn)-9]
+	after := cutUser("u3", "b1", "never push to main")
 	for name, c := range map[string]struct {
 		lines   []string
 		partial bool
@@ -116,11 +117,36 @@ func TestW10_AChainCutAtALostLineIsPartial(t *testing.T) {
 		"a line over the cap":  {[]string{first, strings.Replace(cutAsst("a1", "u1"), "{", `{"pad":"`+strings.Repeat("x", report.TranscriptMaxLine)+`",`, 1), second}, true, 1},
 		"whole":                {[]string{first, cutAsst("a1", "u1"), second}, false, 2},
 		"dangling, read whole": {[]string{second}, false, 1},
-		"torn off the chain":   {[]string{first, cutAsst("a1", "u1"), torn, second}, false, 2},
+		// Wave X-C L1: the walk steps over a boundary to the record before it, so
+		// it reaches the root past a line lost right there.
+		"torn before a boundary":  {[]string{first, cutAsst("a1", "u1"), torn, cutRow("b1"), after}, true, 2},
+		"torn with nothing kept":  {[]string{torn, cutRow("b1"), after}, true, 1},
+		"whole before a boundary": {[]string{first, cutAsst("a1", "u1"), cutRow("b1"), after}, false, 2},
+		"torn, read, a boundary":  {[]string{first, torn, cutAsst("a1", "u1"), cutRow("b1"), after}, false, 2},
+		"torn off the chain":      {[]string{first, cutAsst("a1", "u1"), torn, second}, false, 2},
 	} {
 		r, err := ReadAt(writeTranscript(t, c.lines...), ctx1Cap)
 		if err != nil || r.Partial != c.partial || len(r.Directives) != c.stand {
 			t.Errorf("%s: partial %v with %d standing, %v; want %v with %d", name, r.Partial, len(r.Directives), err, c.partial, c.stand)
+		}
+	}
+}
+
+// A line lost before the first one typed may be the one that was typed first,
+// so the intent is not known; one lost later leaves it as it was.
+func TestReadAt_TheIntentAfterALineLostAtABoundary(t *testing.T) {
+	const torn = `{"type":"user","uuid":"u0","origin":{"kind":"hum`
+	first, after := cutUser("u1", "", "fix the login page"), cutUser("u3", "b1", "never push to main")
+	for name, c := range map[string]struct {
+		lines []string
+		want  string
+	}{
+		"lost first": {[]string{torn, cutRow("b1"), after}, ""},
+		"lost later": {[]string{first, torn, cutRow("b1"), after}, "fix the login page"},
+	} {
+		r, err := ReadAt(writeTranscript(t, c.lines...), ctx1Cap)
+		if err != nil || r.Intent.Said != c.want || !r.Partial {
+			t.Errorf("%s: intent %q, partial %v, %v; want %q", name, r.Intent.Said, r.Partial, err, c.want)
 		}
 	}
 }

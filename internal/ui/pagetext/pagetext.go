@@ -207,25 +207,41 @@ var homes = sync.OnceValue(func() homePatterns {
 		root = `(?:(?:/mnt|/host_mnt)?/[a-z]|/var|` + volume + `)?/(?:Users|home)/`
 		// A separator of a Windows path: a slash, or a backslash, which is
 		// two in JSON and four in JSON a transcript quotes.
-		sep  = `(?:/|(?:\\\\)+)`
-		name = `(?:-|` + nameEnd + `)+`
+		sep   = `(?:/|(?:\\\\)+)`
+		plain = `(?:-|` + nameEnd + `)+`
+		// A name with each space in it escaped (John\ Smith), which a shell
+		// reads as one word whatever the case of its letters. A Windows path
+		// has none: its backslash ends a directory's name.
+		name = plain + `(?:(?:\\\\)+ ` + plain + `)*`
 		// One more word of a name that holds spaces ("John Smith"), with the
 		// particles before it ("Ludwig van Beethoven"). It starts with a
-		// letter that is no lower case one, so a flag, a shell operator or
-		// the next path of a command (rm -rf /Users/ada src/app) is not read
-		// as one, and taken off the page with the name.
+		// letter that is no lower case one, so a flag or a shell operator
+		// is not read as one.
 		word = ` (?:(?:van|von|der|den|de|da|di|du|del|la|le|al|bin|ibn) )*[\p{Lu}\p{Lt}\p{Lo}][\p{L}\p{N}_.-]*`
+		// What says that such words are the name's and not the next word of a
+		// command: a quote right before the path, the one that opens a JSON
+		// string among them, or a file's address. A bare space parts two
+		// words, and read as a name's it took the second path of
+		// rm -rf /Users/ada Documents/old off the page, which then said that
+		// another folder was removed.
+		quote = "([\"'`])"
+		// The end of a quoted path that is the home itself.
+		closing = "\\\\*[\"'`]"
+		// A file's address up to its path, with a host or a drive in it.
+		file = `(file://[^/\s"'\\]*(?:/[A-Za-z]:)?)`
 	)
 	// Windows folds the case of a path, and a person types c:\users.
-	drive := driveLead + `[A-Za-z]:` + sep + `(?i:Users)` + sep + name
-	// A name with spaces is told from a path followed by other words by the
-	// separator that follows it and the case of its words (word).
+	drive := `[A-Za-z]:` + sep + `(?i:Users)` + sep + plain
+	// A name with spaces is told from a path followed by other words by what
+	// is before it (quote, file), the separator or the quote that follows it
+	// and the case of its words (word).
 	return homePatterns{
 		{regexp.MustCompile(opener + root + name + `(?:` + word + `)+/`), []byte("${1}~/")},
+		{regexp.MustCompile(file + root + name + `(?:` + word + `)+/`), []byte("${1}~/")},
 		{regexp.MustCompile(opener + root + name), []byte("${1}~")},
-		{regexp.MustCompile(drive + `(?:` + word + `)+(` + sep + `)`), []byte("${1}~${2}")},
-		{regexp.MustCompile(drive), []byte("${1}~")},
-		{regexp.MustCompile(lead + root + name + `(?:` + word + `)+/`), []byte("${1}~/")},
+		{regexp.MustCompile(quote + drive + `(?:` + word + `)+(` + sep + `|` + closing + `)`), []byte("${1}~${2}")},
+		{regexp.MustCompile(driveLead + drive), []byte("${1}~")},
+		{regexp.MustCompile(quote + root + name + `(?:` + word + `)+(/|` + closing + `)`), []byte("${1}~${2}")},
 		{regexp.MustCompile(lead + root + name), []byte("${1}~")},
 		{regexp.MustCompile(`(^|[^A-Za-z0-9-]|\\[nrt]|` + mark + `)-(?:Users|home)-` + nameEnd + `+`), []byte("${1}-~")},
 	}
