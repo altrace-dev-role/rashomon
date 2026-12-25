@@ -62,7 +62,7 @@ func (p *lineParser) afterRun(g int) *AfterRun {
 // runs is text no word of the line names: Unread, joined with the stages past
 // its pipeline (rules version 29).
 func (p *lineParser) wrapperAfterRun() *AfterRun {
-	s, c, ok := launchStage(p.reading, p.toks, p.py)
+	s, c, ok := launchStage(p.reading, p.toks, p.py, p.depth)
 	if !ok {
 		return nil
 	}
@@ -129,7 +129,7 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	// A Python file launches on a call's own line only (keptPython), as
 	// launches reads it, so its first launch here is the line's.
 	py := depth == 0 && reading.python()
-	s, c, ok := runStage(reading, toks, py)
+	s, c, ok := runStage(reading, toks, py, depth)
 	if !ok {
 		return nil
 	}
@@ -141,7 +141,7 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 	from = pastClosers(toks, from)
 	p := &lineParser{toks: toks, depth: depth, reading: reading}
 	after := p.afterRunPast(from, nil)
-	if from < len(toks) && !quietTail(reading, toks[from:], py) {
+	if from < len(toks) && !quietTail(reading, toks[from:], py, depth) {
 		after = joinAfter(after, &AfterRun{Unread: true})
 	}
 	return joinAfter(inner, after)
@@ -155,11 +155,11 @@ func shellLineAfterRun(reading *listReading, depth int) *AfterRun {
 // A run that stands before the first launch (`trap "echo bye" EXIT; go test
 // ./...; cp a b; ./deploy.sh`) is the run a row may have read, and what stands
 // past it ran after it. toks are line's, whose set a shell's -c line is read
-// in (launch).
-func runStage(line *listReading, toks []token, py bool) (stage int, c Command, ok bool) {
+// in (launch), and depth the line's own.
+func runStage(line *listReading, toks []token, py bool, depth int) (stage int, c Command, ok bool) {
 	stage = -1
 	eachCommand(toks, true, func(d Command, s int) bool {
-		if launch(line, d, 0) || py && pythonFile(d) || onRunnerList(toks, s) {
+		if launch(line, d, depth) || py && pythonFile(d) || onRunnerList(toks, s) {
 			stage, c = s, d
 			return true
 		}
@@ -302,15 +302,15 @@ func lineAfterRun(reading *listReading, depth int) *AfterRun {
 // reads (parseLine) with no runner on them, namesRunner's reading, and that
 // launch nothing, read to their end (eachCommand); with py, a Python file
 // launches, as on the line launchStage read with py. toks are line's, whose
-// set a shell's -c line is read in (launch).
-func quietTail(line *listReading, toks []token, py bool) bool {
+// set a shell's -c line is read in (launch), and depth the line's own.
+func quietTail(line *listReading, toks []token, py bool, depth int) bool {
 	p := &lineParser{toks: toks, groups: map[string]int{}, assigned: map[string]bool{}}
 	if _, ok := p.parseLine(); !ok || len(p.runners) > 0 {
 		return false
 	}
 	quiet := true
 	read := eachCommand(toks, true, func(c Command, _ int) bool {
-		if launch(line, c, 0) || py && pythonFile(c) {
+		if launch(line, c, depth) || py && pythonFile(c) {
 			quiet = false
 			return true
 		}

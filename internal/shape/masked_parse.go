@@ -108,10 +108,22 @@ func (p *lineParser) parsePipeline() (pipeline, bool) {
 	}
 }
 
+// maxCompound bounds how many compound commands -- ( ), { }, if, a loop -- may
+// be around a command that is read; a line nested deeper is not. The parser
+// calls itself for each of them, and the walks of what it parsed do in turn, so
+// a line of `( ` up to the token bound grew the stack by 66,000 levels, some
+// 60 MiB of the hook's memory. No line an agent writes comes near it.
+const maxCompound = 200
+
+// parseCommand parses the command at p.pos, simple or compound. False where it
+// is not read, one with more than maxCompound compound commands around it among
+// those.
 func (p *lineParser) parseCommand() (command, bool) {
-	if p.pos >= len(p.toks) {
+	if p.pos >= len(p.toks) || p.nested > maxCompound {
 		return nil, false
 	}
+	p.nested++
+	defer func() { p.nested-- }()
 	t := p.toks[p.pos]
 	switch {
 	case t.meta && t.text == "(":

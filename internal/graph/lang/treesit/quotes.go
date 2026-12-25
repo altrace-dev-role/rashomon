@@ -51,7 +51,8 @@ func openTS(l *lexer) bool {
 // value's line is the value's own and ends it as the value does: the ! that
 // says it is not null, and ++ and --, so the slash of total! / count(x)
 // divides. The same mark after anything else, or first on its line, comes
-// before a value, as the ! of x = !/a/.test(s) does.
+// before a value, as the ! of x = !/a/.test(s) does. After a dot any name is
+// an attribute's, a word of the language among them, so x.default / 2 divides.
 func (l *lexer) valueTS() bool {
 	all := l.t
 	for n := len(all); l.names(n-1, "!", "++", "--") && !all[n-1].first; n-- {
@@ -59,7 +60,8 @@ func (l *lexer) valueTS() bool {
 	}
 	k := l.before()
 	head := l.names(k, "if", "for", "while", "with", "await") && !l.names(k-1, ".", "?.")
-	value := !head && l.value(operandTS)
+	attribute := l.last().kind == word && l.names(len(l.t)-2, ".", "?.")
+	value := !head && (attribute || l.value(operandTS))
 	l.t = all
 	return value
 }
@@ -110,13 +112,19 @@ func (l *lexer) typeParams() bool {
 
 // tag reads the tag whose angle bracket was just passed, and is what it
 // adds to the depth: 1 for one that opens an element, 0 for one that is a
-// whole element, -1 for one that closes one.
+// whole element, -1 for one that closes one. The type arguments after the name
+// of one, as of <Select<string> v={x} />, are passed whole: the bracket that
+// closes them does not close the tag.
 func (l *lexer) tag() int {
 	adds := 1
 	if l.i < len(l.src) && l.src[l.i] == '/' {
 		adds = -1
 		l.to(l.i + 1)
 	}
+	for l.i < len(l.src) && (letter(l.src[l.i]) || digit(l.src[l.i]) || l.src[l.i] == '.') {
+		l.to(l.i + 1)
+	}
+	l.to(l.typeArgs(l.i))
 	for l.i < len(l.src) && l.deep == 0 {
 		switch c := l.src[l.i]; {
 		case c == '>':
@@ -138,6 +146,38 @@ func (l *lexer) tag() int {
 		}
 	}
 	return 1
+}
+
+// maxTypeArgs is how many bytes the type arguments of a tag may take. They are
+// looked for after each tag's name, so a file of tags that each open a list and
+// close none is not read to its end from every one.
+const maxTypeArgs = 1024
+
+// typeArgs is the byte after the angle bracket that closes the one at byte i,
+// and i where none opens there or none closes it within maxTypeArgs. The
+// bracket of an arrow closes nothing, and neither does one in quotes.
+func (l *lexer) typeArgs(i int) int {
+	if i >= len(l.src) || l.src[i] != '<' {
+		return i
+	}
+	s := l.src[i:min(i+maxTypeArgs, len(l.src))]
+	for j, depth := 0, 0; j < len(s); j++ {
+		switch c := s[j]; {
+		case c == '<':
+			depth++
+		case c == '>' && s[j-1] != '=':
+			if depth--; depth == 0 {
+				return i + j + 1
+			}
+		case c == '"' || c == '\'':
+			k := strings.IndexByte(s[j+1:], c)
+			if k < 0 {
+				return i
+			}
+			j += k + 1
+		}
+	}
+	return i
 }
 
 // braced reads the braces at this place and the code in them.

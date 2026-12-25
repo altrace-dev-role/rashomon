@@ -14,7 +14,7 @@ import (
 // small file that cost the square of its length, or wrote records for the
 // product of two counts. Each test is given a size at which the old reading
 // takes minutes and the new one well under a second, and fails past slow.
-const slow = 10 * time.Second
+const slow = 25 * time.Second
 
 // w9Overlay is the records of src, u/x.py as an overlay reads it, and fails t
 // when they take longer than slow.

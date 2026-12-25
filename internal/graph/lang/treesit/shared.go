@@ -1,6 +1,7 @@
 package treesit
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -39,6 +40,34 @@ func (r Resolver) placed(rel string) (*spec, place, bool) {
 	return sp, place{stem: strings.TrimSuffix(rel, sp.suffix(rel)), unit: u, units: r.Units}, ok
 }
 
+// Around is the smallest of decls that holds a byte of their file, the first
+// of two as small, for bytes asked in any order: one sweep of the bytes where
+// a declaration starts or ends finds the one around each, and a byte asked is
+// looked for among those.
+func Around(decls []Decl) func(at int) (Decl, bool) {
+	spans, edges := make([]span, len(decls)), make([]int, 0, 2*len(decls))
+	for k, d := range decls {
+		spans[k] = span{d.From, d.To, d.To - d.From, k}
+		edges = append(edges, d.From, d.To)
+	}
+	slices.Sort(edges)
+	edges = slices.Compact(edges)
+	s, inside := newSweep(spans), make([]int, len(edges))
+	for k, e := range edges {
+		inside[k] = s.at(e)
+	}
+	return func(at int) (Decl, bool) {
+		k, found := slices.BinarySearch(edges, at)
+		if !found {
+			k--
+		}
+		if k < 0 || inside[k] < 0 {
+			return Decl{}, false
+		}
+		return decls[inside[k]], true
+	}
+}
+
 // Calls is each name the file calls, by the byte it starts at, with the
 // number of arguments passed: -1 where one of them is spread over many. A
 // name with parentheses after it that calls nothing, a declaration's or a
@@ -60,7 +89,7 @@ func Calls(rel string, content []byte) map[int]int {
 			continue
 		}
 		k := i + 1
-		if r.is(k, "?.") {
+		if r.is(k, "?.") || r.is(k, "::") && r.is(k+1, "<") { // Rust's type arguments, helper::<u8>(x)
 			k++
 		}
 		if k = r.angle(k); r.is(k, "(") {

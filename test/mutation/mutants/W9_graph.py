@@ -6,7 +6,7 @@ A, RD, L = (f"internal/graph/lang/treesit/{f}.go" for f in ("address", "read", "
 
 m("W9 a claim reorders the corpus's name", U, "uniq(slices.Clone(f.Name))", "uniq(f.Name)", "TestUnits_AClaimLeavesTheCorpusNameAsItWas")
 IMPORTS["W9 a claim reorders the corpus's name"] = (U, '\t"slices"\n', "")
-m("W9 a bare name its scope binds is a module def", N, "if x.shadows(c.caller, c.lexScope, c.name) {", "if false && x.shadows(c.caller, c.lexScope, c.name) {", "TestW8_ABareNameItsScopeBindsIsNoModuleDef")
+m("W9 a bare name its scope binds is a module def", N, "if x.shadows(c.caller, c.lexScope, head) {", "if false && x.shadows(c.caller, c.lexScope, head) {", "TestW8_ABareNameItsScopeBindsIsNoModuleDef")
 m("W9 a name a target only reads hides its def", RE, "\t\tif !b.loose {\n", "\t\tif !b.loose || true {\n", "TestW8C_ANameATargetOnlyReadsHidesNoModuleDef")
 m("W9 a cut method order says it is whole", OR, "\t\tif len(out) >= maxOrder {\n\t\t\treturn out, true, true\n", "\t\tif len(out) >= maxOrder {\n\t\t\treturn out, false, true\n", "TestW8_AMethodOrderIsCutAtMaxOrder")
 m("W9 a query is part of the host", A, 'strings.IndexAny(rest, "/?#")', 'strings.IndexAny(rest, "/")', "TestContracts_AQueryIsNoPartOfTheHost")

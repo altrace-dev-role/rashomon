@@ -8,7 +8,10 @@
 // anything that imported shape would be a cycle.
 package pathological
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Line is a command line built as Prefix, then Unit repeated as many times as
 // the caller's size allows, then Suffix. A unit holding a backslash, a newline
@@ -58,5 +61,22 @@ func Lines() []Line {
 		{"a pipe of runs", strings.Repeat("make|", 33_000) + "tail", " ", ""},
 		{"runs on lines of their own", strings.Repeat("make\n", 66_000), " ", ""},
 		{"limits before runs", strings.Repeat("timeout 1 make\n", 22_000), " ", ""},
+		// The same -c lines, no two alike: a line read once however often it
+		// stands (card RES29b) costs what one does, and these had the token
+		// bound each (W11-A3-M1). As many as the payload holds, none cut short.
+		{"distinct -c lines of shell names", distinctLines(42), " ", ""},
+		// A compound command opened inside the last, up to the token bound:
+		// the parser calls itself for each (W11-A3-M2).
+		{"nested subshells", strings.Repeat("( ", 66_000), " ", ""},
 	}
+}
+
+// distinctLines is n -c lines of 60,000 shell names, each with its own number
+// for its first word.
+func distinctLines(n int) string {
+	var b strings.Builder
+	for i := range n {
+		b.WriteString("bash -c 'echo " + strconv.Itoa(i) + strings.Repeat(" sh", 60_000) + "';")
+	}
+	return b.String()
 }

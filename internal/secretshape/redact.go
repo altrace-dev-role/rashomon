@@ -596,14 +596,62 @@ func valueStop(line string, end int) (stop int, phrase bool) {
 		}
 		return len(line), false
 	}
+	if at, depth := escapedQuote(line, i); depth > 0 {
+		return escapedEnd(line, at, depth), false
+	}
 	return i + 1, i > first
+}
+
+// escapedQuote is the index of the quote that a run of backslashes from
+// line[i] escapes, and how many they are: 1 where JSON or a shell's double
+// quotes hold the quoted text, 3 where that text is held so again, then 7 and
+// 15. It is 0 for any other run, which quotes nothing: text escaped once more
+// has twice the backslashes and one before its quote.
+func escapedQuote(line string, i int) (at, depth int) {
+	at = i
+	for at < len(line) && line[at] == '\\' {
+		at++
+	}
+	if at == len(line) || line[at] != '"' && line[at] != '\'' {
+		return 0, 0
+	}
+	switch at - i {
+	case 1, 3, 7, 15:
+		return at, at - i
+	}
+	return 0, 0
+}
+
+// escapedEnd is where the value that the quote at line[at] opens ends, the
+// quote escaped by depth backslashes: past the next quote of its kind escaped
+// as deep, an even number of the value's own backslashes before it, or past
+// one escaped less deep, which closes the text around the value too. A quote
+// escaped deeper is the value's own, as in `\"a\\\"b\"`. It is the line's end
+// where none closes it.
+func escapedEnd(line string, at, depth int) int {
+	run := 0
+	for j := at + 1; j < len(line); j++ {
+		switch line[j] {
+		case '\\':
+			run++
+			continue
+		case line[at]:
+			if run < depth || (run-depth)%(2*(depth+1)) == 0 {
+				return j + 1
+			}
+		}
+		run = 0
+	}
+	return len(line)
 }
 
 // memberSpans is the key rule for a quoted name, as a JSON member or a quoted
 // assignment writes it: `"password": "hunter2"`. The rule's regexp cannot
 // match one, since the closing quote stands between the name and its `:`,
-// so a structured payload's secret passed Redact whole. Each span runs from
-// the name's word to the end of its value (valueStop).
+// so a structured payload's secret passed Redact whole. The quote may be
+// escaped, as it is where the member stands inside another string:
+// `"{\"password\":\"hunter2\"}"`. Each span runs from the name's word to the
+// end of its value (valueStop).
 func memberSpans(lower, line string) [][]int {
 	var spans [][]int
 	for q := 0; q < len(lower); q++ {
@@ -618,6 +666,9 @@ func memberSpans(lower, line string) [][]int {
 			continue
 		}
 		k := j - 1
+		for k > 0 && lower[k-1] == '\\' {
+			k-- // the backslashes that escape the quote
+		}
 		for _, w := range keyWords {
 			if !strings.HasSuffix(lower[:k], w) {
 				continue

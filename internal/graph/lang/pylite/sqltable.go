@@ -2,6 +2,7 @@ package pylite
 
 import (
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -15,12 +16,14 @@ const maxTableName = 64
 // tableRef is one table a SQL string of a file names (sqlTables): the name
 // as the string spells it, whether the statement writes the table, the
 // 1-based line of the name, and the line of the string's opening quote,
-// which decides the def around it (enclosing).
+// which decides the def around it (enclosing). last says the name ends the
+// string's text.
 type tableRef struct {
 	name  string
 	write bool
 	line  int
 	start int
+	last  bool
 }
 
 // sqlKeywords are capitalised SQL words that are never a table's name: one
@@ -46,17 +49,27 @@ var sqlKeywords = []string{
 // to the same extents, and reads one only where it stands as a value
 // (sqlPlace). The fields of an f-string or a t-string are not read: each is
 // one brace in the text read (fieldless), and a name it touches is not
-// kept. Of a string, only the names sqlRefs keeps leave this function.
+// kept. Neither is a name that ends a string more text is joined to (joined),
+// as orders_ in "SELECT * FROM orders_" + year: it is the start of one. Of a
+// string, only the names sqlRefs keeps leave this function.
 func sqlTables(src string) []tableRef {
 	var out []tableRef
-	at, line := 0, 1
+	var notes [][2]int // the comments passed, from the # to the line's end
+	at, line, depth := 0, 1, 0
 	for i := 0; i < len(src); {
 		switch src[i] {
 		case '#':
+			notes = append(notes, [2]int{i, lineEnd(src, i)})
 			i = lineEnd(src, i)
+		case '(', '[', '{':
+			depth++
+			i++
+		case ')', ']', '}':
+			depth--
+			i++
 		case '\'', '"':
 			from, to, next := quoted(src, i, 0)
-			if sqlPlace(src, i) {
+			if sqlPlace(src, i, notes) {
 				text := src[from:to]
 				if fstring(src, i) {
 					text = fieldless(src, from, to, src[i:from])
@@ -64,6 +77,9 @@ func sqlTables(src string) []tableRef {
 				line += strings.Count(src[at:i], "\n")
 				at = i
 				for _, r := range sqlRefs(text) {
+					if r.last && joined(src, next, depth > 0) {
+						continue
+					}
 					r.line += line
 					r.start = line
 					out = append(out, r)
@@ -79,23 +95,66 @@ func sqlTables(src string) []tableRef {
 
 // sqlPlace reports whether the string literal whose opening quote is s[i]
 // stands as a value the code passes or binds: past its prefix and the
-// spaces and line ends before it, the byte before it is an opening
-// parenthesis or bracket, a comma or an equals sign. A docstring, a string
-// alone as a statement and a string right after another is not read.
-func sqlPlace(s string, i int) bool {
+// spaces, line ends and comments (notes, those before i in order) before it,
+// the byte before it is an opening parenthesis or bracket, a comma or an equals
+// sign. A docstring, a string alone as a statement and a string right after
+// another is not read.
+func sqlPlace(s string, i int, notes [][2]int) bool {
 	k := i
 	for k > 0 && wordByte(s[k-1]) {
 		k--
 	}
-	switch strings.ToLower(s[k:i]) {
-	case "", "r", "u", "b", "f", "t", "br", "rb", "fr", "rf", "tr", "rt":
-	default:
+	if !stringPrefix(s[k:i]) {
 		return false
 	}
-	for k > 0 && strings.IndexByte(" \t\f\r\n", s[k-1]) >= 0 {
-		k--
+	for n := len(notes) - 1; k > 0; {
+		switch {
+		case strings.IndexByte(" \t\f\r\n", s[k-1]) >= 0:
+			k--
+		case n >= 0 && notes[n][0] < k && k <= notes[n][1]:
+			k = notes[n][0]
+			n--
+		default:
+			return strings.IndexByte("([,=", s[k-1]) >= 0
+		}
 	}
-	return k > 0 && strings.IndexByte("([,=", s[k-1]) >= 0
+	return false
+}
+
+// stringPrefix reports whether p is what may stand right before a string's
+// opening quote, nothing included.
+func stringPrefix(p string) bool {
+	switch strings.ToLower(p) {
+	case "", "r", "u", "b", "f", "t", "br", "rb", "fr", "rf", "tr", "rt":
+		return true
+	}
+	return false
+}
+
+// joined reports whether more text is put after the string that ends before
+// s[i]: past spaces, comments and joined lines, and past line ends where a
+// bracket is open, a + or another string follows it.
+func joined(s string, i int, open bool) bool {
+	for i < len(s) {
+		switch c := s[i]; {
+		case c == '#':
+			i = lineEnd(s, i)
+		case c == ' ' || c == '\t' || c == '\f' || open && (c == '\r' || c == '\n'):
+			i++
+		case c == '\\' && i+1 < len(s) && (s[i+1] == '\r' || s[i+1] == '\n'):
+			i += 2
+			if s[i-1] == '\r' && i < len(s) && s[i] == '\n' {
+				i++
+			}
+		default:
+			k := i
+			for k < len(s) && k < i+2 && wordByte(s[k]) {
+				k++
+			}
+			return c == '+' || k < len(s) && (s[k] == '\'' || s[k] == '"') && stringPrefix(s[i:k])
+		}
+	}
+	return false
 }
 
 // fieldless is the inside s[from:to] of an f-string or a t-string whose
@@ -281,7 +340,7 @@ func sqlRefs(text string) []tableRef {
 		}
 		line += strings.Count(text[at:n.at], "\n")
 		at = n.at
-		out = append(out, tableRef{name: n.text, write: k == target, line: line})
+		out = append(out, tableRef{name: n.text, write: k == target, line: line, last: n.at+len(n.text) == len(text)})
 	}
 	return out
 }
@@ -369,16 +428,16 @@ func plainName(p string) bool {
 	return true
 }
 
-// enclosing is the key of the innermost def whose lines, line to end, hold
-// line, or "" when none does.
+// enclosing is the key of the def whose lines, line to end, hold line, or ""
+// when none does. The defs scan reads are in the order of their lines and no
+// two share one, a def in another's body being part of that body, so the last
+// that starts at line or before it is the only one that may hold it.
 func enclosing(defs []def, line int) string {
-	key, at := "", 0
-	for _, d := range defs {
-		if d.line <= line && line <= d.end && d.line >= at {
-			key, at = d.key(), d.line
-		}
+	n := sort.Search(len(defs), func(k int) bool { return defs[k].line > line })
+	if n == 0 || line > defs[n-1].end {
+		return ""
 	}
-	return key
+	return defs[n-1].key()
 }
 
 // tableRecords is the records of the tables refs names in file: a table

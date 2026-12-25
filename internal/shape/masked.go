@@ -703,6 +703,7 @@ type lineParser struct {
 	named       map[string]int // how many tokens name each name (namedOnce), nil until one is asked
 	errexit     bool           // a set on the line turns errexit on
 	depth       int            // the -c depth the line is read at (shellLine), 0 for a call's own
+	nested      int            // how many compound commands are around the one being parsed (maxCompound)
 	py          bool           // a call's own line whose record names python: a Python file on it launches (keptPython)
 	reading     *listReading   // the reading toks are, in whose set a walk of them reads a shell's -c line (listReading.of)
 }

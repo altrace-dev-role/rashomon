@@ -687,7 +687,9 @@ func (r Resolver) write(s scanned, t *table, rev graph.Rev, defConf, callConf, r
 
 // callee is the symbol a call name in a file of unit from resolves to: a
 // def of this module, an imported name, or an attribute of an imported
-// module of the unit the import resolves to (owner).
+// module of the unit the import resolves to (owner): the last of the name's
+// parts, of the module those before it name as an import writes it, as
+// import app.handlers; app.handlers.charge().
 func (r Resolver) callee(from Unit, name string, local map[string]graph.ID, imports map[string]importRef) (graph.ID, bool) {
 	if id, ok := local[name]; ok {
 		return id, true
@@ -695,11 +697,12 @@ func (r Resolver) callee(from Unit, name string, local map[string]graph.ID, impo
 	if im, ok := imports[name]; ok && im.attr != "" {
 		return r.symIn(from, im.module, im.attr)
 	}
-	head, attr, dotted := strings.Cut(name, ".")
-	if !dotted || strings.Contains(attr, ".") {
+	dot := strings.LastIndexByte(name, '.')
+	if dot < 0 {
 		return "", false
 	}
-	im, ok := imports[head]
+	attr := name[dot+1:]
+	im, ok := imports[name[:dot]]
 	switch {
 	case !ok:
 		return "", false

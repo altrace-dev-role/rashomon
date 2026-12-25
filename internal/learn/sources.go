@@ -137,16 +137,26 @@ func ParseSourceRecord(b []byte) (SourceRecord, error) {
 
 // screenedWords is the record's words as the secret screen reads them. A full
 // commit id has the shape of a key, and git writes one in every revert's
-// message, so each is cut short where it can only be a commit: a git record's
-// whole id, and one directly after a word that names a commit
-// (knowledge.CutCommitSHAs). Any other run of that length is read as it is,
-// for some keys are 40 bare hex digits.
+// message, so each is cut short or left out where it can only be a commit: a
+// git record's whole id; a ticket's id past the "@" its exporter joins the
+// record's own commit on with; a link that is one and nothing else; and one
+// directly after a word that names a commit (knowledge.CutCommitSHAs). Any
+// other run of that length is read as it is, for some keys are 40 bare hex
+// digits: one after a ticket's "@" that is not the record's commit among them.
 func screenedWords(r SourceRecord) string {
 	id := r.ID
-	if r.Source == "git" && knowledge.IsFullSHA(id) {
+	switch {
+	case r.Source == "git" && knowledge.IsFullSHA(id):
 		id = id[:7]
+	case r.Source == "ticket" && knowledge.IsFullSHA(r.Commit):
+		id = strings.TrimSuffix(id, "@"+r.Commit)
 	}
-	words := slices.Concat(r.Paths, []string{id, r.Text}, r.Links)
+	words := slices.Concat(r.Paths, []string{id, r.Text})
+	for _, l := range r.Links {
+		if !knowledge.IsFullSHA(l) {
+			words = append(words, l)
+		}
+	}
 	return knowledge.CutCommitSHAs(strings.Join(words, "\n"))
 }
 
