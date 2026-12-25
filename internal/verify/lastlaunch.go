@@ -8,8 +8,8 @@ import "github.com/altrace-dev-role/rashomon/internal/store"
 // looked for, never an edit); 0 for none (StopView.Launched). What its output
 // said is not asked: with no gate to count it, a run read in it and one not
 // read leave the turn with the same row. Cost: one pass over the record's
-// calls, on the no-gate row alone.
-func lastLaunch(run *store.Run, writes []write, at int64) int64 {
+// calls, on the no-gate row alone. picked is pickExecutions(run).
+func lastLaunch(run *store.Run, picked map[string]*store.Execution, writes []write, at int64) int64 {
 	var edited int64
 	for i := range writes {
 		if w := &writes[i]; w.Seq <= at && Relevant(w.Class) && (w.Path != nil || w.decl == nil || !opaque(w.decl)) {
@@ -17,7 +17,7 @@ func lastLaunch(run *store.Run, writes []write, at int64) int64 {
 		}
 	}
 	var last int64
-	cands := lineRuns(run, pickExecutions(run))
+	cands := lineRuns(run, picked)
 	for i := range cands {
 		c := &cands[i]
 		if s, _ := landed(c.gateRun); s <= at && c.Seq > edited && unreadCandidate(c) {

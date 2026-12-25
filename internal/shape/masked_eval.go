@@ -98,19 +98,23 @@ func (p *lineParser) writtenDigest(g int, key []byte, d *string) *string {
 // displace marks each runner that a cd, pushd or popd ran before on the
 // line, other than the leading cd steps the program search steps over, which
 // all start before after, the index past them where both readings step over
-// the same ones (agreedFold).
+// the same ones (agreedFold). The first such cd decides for every runner: a
+// group is displaced where its last run stands past it.
 func (p *lineParser) displace(after int) {
+	first := -1
 	for _, s := range p.simples {
 		if s.op != opCd || s.start < after {
 			continue
 		}
-		for g := range p.runners {
-			for _, at := range p.runners[g].starts {
-				if s.start < at {
-					p.runners[g].displaced = true
-				}
-			}
+		if first < 0 || s.start < first {
+			first = s.start
 		}
+	}
+	if first < 0 {
+		return
+	}
+	for g := range p.runners {
+		p.runners[g].displaced = first < p.runners[g].last
 	}
 }
 

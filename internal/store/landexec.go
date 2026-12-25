@@ -6,9 +6,13 @@ import (
 )
 
 // AppendExecution records that a declared call ran, allocating its seq. If the
-// ordered stream's lock cannot be taken it falls back to the spill file: an
-// execution is the only record its tool_use_id gets, so dropping it would read
-// afterwards as a call that never ran.
+// ordered stream's lock is still held when the wait for it runs out
+// (ErrLockTimeout) it falls back to the spill file: an execution is the only
+// record its tool_use_id gets, so dropping it would read afterwards as a call
+// that never ran. A lock refused for any other reason, as on a filesystem with
+// no flock, is returned as the append's error and nothing is spilled: the
+// spill file, in the same directory, takes its own lock the same way and would
+// be refused it too, and the error is what the caller has to record.
 func (s *Store) AppendExecution(rec Execution) error {
 	_, err := s.LandExecution(rec)
 	return err

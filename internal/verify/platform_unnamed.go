@@ -46,12 +46,12 @@ func hasUnnamedPlatformWrite(run *store.Run, c *classified, root string, at int6
 			return true
 		}
 	}
-	calls, window := map[int64]*store.Declaration{}, map[int64]bool{}
+	calls := make(map[int64]*store.Declaration, len(run.Declarations))
 	for i := range run.Declarations {
 		d := &run.Declarations[i]
-		calls[d.Seq], window[d.Seq] = d, true
+		calls[d.Seq] = d
 	}
-	owner := withCalls(run, window, at)
+	owner := c.callOwners(run, at)
 	for _, seq := range c.unnamed {
 		if d := calls[callOf(seq, owner)]; seq <= at && d != nil && coversCall(root, d) {
 			ar := d.Shape.AfterRun

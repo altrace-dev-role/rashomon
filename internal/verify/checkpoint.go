@@ -18,8 +18,11 @@ import (
 // record shares no memory with the snapshot, and the same snapshot and time
 // give the same bytes.
 //
-// The cut takes one entry at a time in a fixed order of categories (cutOrder)
-// and re-marshals, until the record fits or nothing cuttable remains. What
+// The cut takes entries in a fixed order of categories (cutOrder), as few as
+// let the record fit, or all of them where none do. Each entry taken makes the
+// record shorter, its own bytes being more than its *_omitted count can grow
+// by, so how many to take is searched for by halves, a marshal at each: taken
+// one at a time, 5,000 integrity entries cost 5,000 marshals of them. What
 // survives is decided by severity: practice, then green gates, then loose and
 // supported claims, then background, integrity and spec entries oldest
 // first, then non-green gates, the Red last, then strict non-green claims
@@ -62,11 +65,22 @@ func Cut(snap Snapshot, now time.Time) Checkpoint {
 	if rec.Truncated {
 		n = size(&rec)
 	}
-	for _, it := range plan {
+	// The fewest entries whose taking lets the record fit is low to high, high
+	// where none do; taken is how many are gone, and n the size without them.
+	low, high, taken := 0, len(plan), 0
+	for {
 		if fits(n) {
+			high = taken
+		} else {
+			low = min(taken+1, high)
+		}
+		if low == high && taken == high {
 			break
 		}
-		c.gone[it.list][it.at] = true
+		taken = low + (high-low)/2
+		for i, it := range plan {
+			c.gone[it.list][it.at] = i < taken
+		}
 		c.fill()
 		n = size(&rec)
 	}

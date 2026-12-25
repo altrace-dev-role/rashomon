@@ -264,26 +264,25 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 		settle(&snap, run, &c, projects, wroteTurn)
 	}
 	if snap.Recording != Complete {
-		counted.runs, counted.writes, counted.unnamed, counted.rewritten, _ = classifyWith(run, pickExecutions(run))
+		counted.runs, counted.writes, counted.unnamed, counted.rewritten, _ = classifyWith(run, c.picks(run))
 	}
 	if snap.Recording == Complete {
 		markTurn(snap.Gates, projects, wroteTurn)
 	}
 	roots := gateRoots(&snap)
-	turn := countTurn(run, counted, in.PromptID, pt.Seq, roots)
-	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
+	turn, turnSpan := countTurnSpan(run, counted, in.PromptID, pt.Seq, roots)
+	turn.earlierCall = earlierCall(run, &counted, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Produced: in.Produced, Index: idx,
 		Violations: turnViolations(snap.SpecVerdicts, turn.FirstSeq)}
-	turnWindow, _ := promptWindow(run, in.PromptID, pt.Seq)
-	v.Owed = owedGates(run, counted, &snap, turnWindow, pt.Seq)
-	w, ok, owed := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots, projects))
+	v.Owed = owedGates(run, counted, &snap, turnSpan)
+	w, doneSpan, ok, owed := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots, projects))
 	if ok {
 		w.earlierCall = turn.earlierCall
 		v.Done = &DoneWindow{Turn: w, Summary: TurnSummary(snap, w), TurnFirstSeq: turn.FirstSeq,
-			Owed: owedGates(run, counted, &snap, spanWindow(run, w.FirstSeq, pt.Seq), pt.Seq)}
+			Owed: owedGates(run, counted, &snap, doneSpan)}
 	}
 	if snap.Recording == Complete && (v.Summary.Row == RowNoGate || v.Done != nil && v.Done.Summary.Row == RowNoGate) {
-		v.Launched = lastLaunch(run, counted.writes, pt.Seq)
+		v.Launched = lastLaunch(run, c.picks(run), counted.writes, pt.Seq)
 	}
 	inferredProgram(v.Programs, c.inferred)
 	v.FirstPass = c.pendingPassed
@@ -414,7 +413,7 @@ func pendingView(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point,
 	}
 	markTurn(snap.Gates, projects, wrote)
 	turn := countTurn(run, c, in.PromptID, pt.Seq, gateRoots(&snap))
-	turn.earlierCall = earlierCall(run, snap.Gates, pt.Seq)
+	turn.earlierCall = earlierCall(run, &c, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Index: idx}
 	inferredProgram(v.Programs, c.inferred)
 	return v
@@ -452,7 +451,12 @@ func settle(snap *Snapshot, run *store.Run, c *classified, projects []string, wr
 		snap.RecordGreen, snap.RecordGreenAtSeq = false, nil
 		return
 	}
-	snap.written = writtenOf(run, snap.Gates, c.writes, edits(run, c.unnamed), snap.Point.Seq)
+	unnamed := edits(run, c.unnamed)
+	var owners map[int64]int64
+	if len(unnamed) > 0 {
+		owners = c.callOwners(run, snap.Point.Seq)
+	}
+	snap.written = writtenOf(run, snap.Gates, c.writes, unnamed, owners, snap.Point.Seq)
 	snap.RecordGreen, snap.RecordGreenAtSeq = recordGreenOf(snap, projects, wrote)
 }
 
@@ -510,21 +514,27 @@ func inferredProgram(programs map[string]string, name string) {
 // STALE-COVER1). Cost: one pass over the declarations, then one over each
 // classified slice, O(D + R + W x G + U).
 func countTurn(run *store.Run, c classified, promptID string, at int64, roots []string) TurnCounts {
+	n, _ := countTurnSpan(run, c, promptID, at, roots)
+	return n
+}
+
+// countTurnSpan is countTurn with the span it counted over, which the turn's
+// owed gates read (owedGates), so a block names the files the counts count.
+func countTurnSpan(run *store.Run, c classified, promptID string, at int64, roots []string) (TurnCounts, callSpan) {
 	window, first := promptWindow(run, promptID, at)
 	if len(window) == 0 {
-		return TurnCounts{}
+		return TurnCounts{}, callSpan{}
 	}
-	owner := withCalls(run, window, at)
-	n := countIn(run, c, window, roots, owner, at)
+	sp := spanOf(run, window, at)
+	n := countIn(run, c, sp.window, roots, sp.owner, at)
 	n.FirstSeq = first
-	return n
+	return n, sp
 }
 
 // promptWindow is countTurn's window: the seq set of promptID's
 // declarations at or before at, and the least of them, 0 for none.
-// promptID "" selects the turn current at at (latestPrompt). The owed gates
-// read the same window (owedGates), so a block names the files the turn's
-// counts count. One pass over the declarations.
+// promptID "" selects the turn current at at (latestPrompt). One pass over the
+// declarations.
 func promptWindow(run *store.Run, promptID string, at int64) (map[int64]bool, int64) {
 	if promptID == "" {
 		promptID = latestPrompt(run.Declarations, at)
@@ -543,8 +553,7 @@ func promptWindow(run *store.Run, promptID string, at int64) (map[int64]bool, in
 }
 
 // spanWindow is the seq set of every declaration from from through at:
-// doneWindow's window, which the owed gates over it read too (owedGates).
-// One pass over the declarations.
+// doneWindow's window. One pass over the declarations.
 func spanWindow(run *store.Run, from, at int64) map[int64]bool {
 	window := map[int64]bool{}
 	for i := range run.Declarations {
@@ -596,23 +605,15 @@ func withCalls(run *store.Run, window map[int64]bool, point int64) map[int64]int
 // earlierCall is the call, by its declaration's seq, of the latest unnamed
 // write a gate that holds the point counted (earlierSeq), 0 for none: the
 // write the turn's row names where no call of the turn made it (G11). The
-// seq is its order's, so an execution's maps to its call by withCalls over
-// every declaration, the map UnnamedWriteCall reads, and a seq it does not
-// add is a declaration's own, or a call whose declaration has no id, as
-// countIn names it.
-func earlierCall(run *store.Run, gates []GateState, point int64) int64 {
+// seq is its order's, so an execution's maps to its call (callOwners), as
+// UnnamedWriteCall's does, and a seq that is no execution's is a declaration's
+// own, or a call whose declaration has no id, as countIn names it.
+func earlierCall(run *store.Run, c *classified, gates []GateState, point int64) int64 {
 	seq := earlierSeq(gates)
 	if seq == 0 {
 		return 0
 	}
-	all := map[int64]bool{}
-	for i := range run.Declarations {
-		all[run.Declarations[i].Seq] = true
-	}
-	if call, ok := withCalls(run, all, point)[seq]; ok {
-		return call
-	}
-	return seq
+	return callOf(seq, c.callOwners(run, point))
 }
 
 // countIn counts c's records whose seq is in window, as countTurn counts a
@@ -723,11 +724,12 @@ type DoneWindow struct {
 // holds a covered write, the claim scan's read (EvaluateStop): true where
 // the turn holds one and where ok; and, fail closed, where the session's
 // last covered write is in a call with no prompt id, which places it in no
-// turn. Cost: four passes over the declarations, one over the writes and
+// turn. sp is the span the counts were read over, which the window's owed gates
+// read; empty where ok is false. Cost: four passes over the declarations, one over the writes and
 // one over the executions, only for a turn that wrote nothing.
-func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots []string) (t TurnCounts, ok, owed bool) {
+func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots []string) (t TurnCounts, sp callSpan, ok, owed bool) {
 	if turn.Writes > 0 || turn.PossibleWrites > 0 {
-		return TurnCounts{}, false, true
+		return TurnCounts{}, callSpan{}, false, true
 	}
 	var last, home int64
 	for i := range c.writes {
@@ -748,7 +750,7 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 		}
 	}
 	if last == 0 || prompt == "" {
-		return TurnCounts{}, false, last != 0
+		return TurnCounts{}, callSpan{}, false, last != 0
 	}
 	from := home
 	for i := range run.Declarations {
@@ -756,25 +758,23 @@ func doneWindow(run *store.Run, c classified, turn TurnCounts, at int64, roots [
 			from = d.Seq
 		}
 	}
-	window := spanWindow(run, from, at)
-	owner := withCalls(run, window, at)
+	sp = spanOf(run, spanWindow(run, from, at), at)
 	// Parts past a runner count here too (rule 9).
-	t = countIn(run, c, window, roots, owner, at)
+	t = countIn(run, c, sp.window, roots, sp.owner, at)
 	t.FirstSeq = from
-	return t, true, true
+	return t, sp, true, true
 }
 
 // lastPossible is the session's latest write at or before at that names no
 // path (c.unnamed) in a call a gate of roots covers (coversCallAny): its
 // order's seq, and its call by its declaration's seq, as doneWindow anchors
 // a named write; 0 and 0 for none. A part past a runner is ordered by its
-// execution and belongs to its call (withCalls over every declaration).
+// execution and belongs to its call (callOwners).
 func lastPossible(run *store.Run, c classified, at int64, roots []string) (seq, call int64) {
-	all := map[int64]bool{}
-	for i := range run.Declarations {
-		all[run.Declarations[i].Seq] = true
+	if len(c.unnamed) == 0 {
+		return 0, 0
 	}
-	owner := withCalls(run, all, at)
+	owner := c.callOwners(run, at)
 	latest := map[int64]int64{}
 	for _, s := range edits(run, c.unnamed) {
 		if s <= at {

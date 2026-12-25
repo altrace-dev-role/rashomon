@@ -52,31 +52,26 @@ func failedAfterEdit(gate *GateState) bool {
 	return (gate.LastWrite == nil || gate.LastWrite.Seq <= run) && gate.unknownLast <= run
 }
 
-// owedGates is the owed gates of snap over window, in snapshot order: each
+// owedGates is the owed gates of snap over span, in snapshot order: each
 // required gate on the turn (offTurn, card F2) that a claim reads other than
 // green (claimState), the gates RequiredNotGreen reads on the turn, so the
 // blocks recap prints name the gates that keep the done mark off; a gate
 // that failed after the last edit excepted (failedAfterEdit): nothing is owed
 // of it, and the red row names it in its failed clause (otherReds), so a
 // check that ran and failed is never called owed (send-43 item 7, taken into
-// commit 2 by ruling 189 item 5; row T33). at is the
-// point, as withCalls reads it. Nil on an incomplete recording, whose counts
+// commit 2 by ruling 189 item 5; row T33). Nil on an incomplete recording, whose counts
 // are not per gate (gateRoots; the PM's yes of 4:54 PM 11-28, item 5).
 // O(G x (W + U + D)) for G owed gates over the writes, the unnamed writes and
-// the declarations, and one withCalls pass where a gate is owed.
-func owedGates(run *store.Run, counted classified, snap *Snapshot, window map[int64]bool, at int64) []OwedGate {
+// the declarations.
+func owedGates(run *store.Run, counted classified, snap *Snapshot, span callSpan) []OwedGate {
 	if snap.Recording != Complete {
 		return nil
 	}
 	var owed []OwedGate
-	var owner map[int64]int64
 	for pos := range snap.Gates {
 		if gate := &snap.Gates[pos]; gate.Required && !gate.offTurn && claimState(gate) != Green && !failedAfterEdit(gate) {
-			if owner == nil {
-				owner = withCalls(run, window, at)
-			}
-			calls, tools := rootCalls(run, counted, window, gate.root, owner)
-			owed = append(owed, OwedGate{Gate: gate.Gate, Root: gate.root, Files: rootFiles(counted, window, gate.root), Calls: calls, Tools: tools})
+			calls, tools := rootCalls(run, counted, span.window, gate.root, span.owner)
+			owed = append(owed, OwedGate{Gate: gate.Gate, Root: gate.root, Files: rootFiles(counted, span.window, gate.root), Calls: calls, Tools: tools})
 		}
 	}
 	return owed

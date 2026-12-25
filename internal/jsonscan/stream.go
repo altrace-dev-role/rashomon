@@ -140,12 +140,15 @@ type streamer struct {
 	taps    []tap
 	tapFrom int
 
-	one     bool
-	strict  uint64
-	key     []byte
-	keyLong bool
-	longest int
-	t, cont uint64
+	one    bool
+	strict uint64
+	// captured is the paths whose values are copied out: every one but a
+	// CapturePresence path.
+	captured uint64
+	key      []byte
+	keyLong  bool
+	longest  int
+	t, cont  uint64
 }
 
 func newStreamer(r io.Reader, paths []Path, fn func(int, []byte, bool) bool) (*streamer, error) {
@@ -172,6 +175,9 @@ func newStreamer(r io.Reader, paths []Path, fn func(int, []byte, bool) bool) (*s
 		}
 		if p.String {
 			s.strict |= 1 << i
+		}
+		if p.Mode != CapturePresence {
+			s.captured |= 1 << i
 		}
 	}
 	s.key = make([]byte, 0, s.longest)
@@ -285,7 +291,7 @@ func (s *streamer) begin() (bool, error) {
 // startValue fires presence and opens a raw tap for the wanted paths.
 func (s *streamer) startValue(t uint64, container bool) {
 	s.present(t)
-	raw := t & s.captured()
+	raw := t & s.captured
 	if raw == 0 {
 		return
 	}
@@ -298,19 +304,15 @@ func (s *streamer) startValue(t uint64, container bool) {
 	s.taps = append(s.taps, tap{mask: raw, depth: d})
 }
 
-func (s *streamer) captured() uint64 {
-	m := uint64(0)
-	for i, p := range s.paths {
-		if p.Mode != CapturePresence {
-			m |= 1 << i
-		}
-	}
-	return m
-}
-
+// present tells fn of each CapturePresence path in t. A value at no such path,
+// which nearly every value of a stream is, costs no walk of the paths.
 func (s *streamer) present(t uint64) {
+	t &^= s.captured
+	if t == 0 {
+		return
+	}
 	for i := range s.paths {
-		if t&(1<<i) != 0 && s.paths[i].Mode == CapturePresence && !s.stopped {
+		if t&(1<<i) != 0 && !s.stopped {
 			s.stopped = !s.fn(i, nil, false)
 		}
 	}

@@ -29,7 +29,7 @@ func (s *streamer) literal(lit string, t uint64) error {
 
 // endScalar finishes a raw tap opened for a scalar.
 func (s *streamer) endScalar(t uint64) {
-	if t&s.captured() == 0 {
+	if t&s.captured == 0 {
 		return
 	}
 	s.flushTaps(s.pos)

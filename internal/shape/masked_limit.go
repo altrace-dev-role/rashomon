@@ -1,9 +1,11 @@
 package shape
 
 import (
+	"cmp"
 	"encoding/json"
 	"math"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -140,23 +142,23 @@ func launchLimitOf(c Command) (int64, bool) {
 // limitOf is the duration, in milliseconds, of the `timeout DURATION` that the
 // run starting at token s stands behind; false where it stands behind none or
 // the duration is zero. The program word is found as parseSimple found it, so
-// it is the word runner read the prefix from.
+// it is the word runner read the prefix from. The parser keeps the commands in
+// line order, so the one at s is searched for by its start.
 func (p *lineParser) limitOf(s int) (int64, bool) {
-	for _, c := range p.simples {
-		if c.start != s {
-			continue
-		}
-		k, ok := programToken(p.toks[c.start:c.end], false)
-		if !ok {
-			return 0, false
-		}
-		i := c.start + k
-		if path.Base(p.toks[i].text) != "timeout" || i+1 >= c.end {
-			return 0, false
-		}
-		return durationMS(p.toks[i+1].text)
+	at, found := slices.BinarySearchFunc(p.simples, s, func(c *simple, s int) int { return cmp.Compare(c.start, s) })
+	if !found {
+		return 0, false
 	}
-	return 0, false
+	c := p.simples[at]
+	k, ok := programToken(p.toks[c.start:c.end], false)
+	if !ok {
+		return 0, false
+	}
+	i := c.start + k
+	if path.Base(p.toks[i].text) != "timeout" || i+1 >= c.end {
+		return 0, false
+	}
+	return durationMS(p.toks[i+1].text)
 }
 
 // durationMS is a timeout(1) DURATION in milliseconds, rounded up: seconds, or

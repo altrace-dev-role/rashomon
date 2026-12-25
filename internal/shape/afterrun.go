@@ -361,7 +361,8 @@ func pipelineEnd(toks []token, start int) int {
 // runs anything. ownStarts holds later stage indices that belong to the same
 // runner group as the first run (afterRun): a later quiet repeat of that
 // runner itself is not a post-run write, while any intervening stage or any
-// stage with write words is still read.
+// stage with write words is still read. They are in line order, as the stages
+// are, so the two are walked together.
 func (p *lineParser) afterRunPast(end int, ownStarts []int) *AfterRun {
 	toks := p.toks
 	if end >= len(toks) {
@@ -384,7 +385,10 @@ func (p *lineParser) afterRunPast(end int, ownStarts []int) *AfterRun {
 			s = next
 			continue
 		}
-		if slices.Contains(ownStarts, s) && !stageMayWrite(toks, s, e) {
+		for len(ownStarts) > 0 && ownStarts[0] < s {
+			ownStarts = ownStarts[1:]
+		}
+		if len(ownStarts) > 0 && ownStarts[0] == s && !stageMayWrite(toks, s, e) {
 			s = next
 			continue
 		}

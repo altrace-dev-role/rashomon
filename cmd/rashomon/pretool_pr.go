@@ -193,6 +193,8 @@ func gitPush(words []string) bool {
 	for at < len(words) && strings.HasPrefix(words[at], "-") {
 		if words[at] == "-C" || words[at] == "-c" {
 			at++ // its value
+		} else if verify.GitLongValueOption(words[at]) {
+			at++
 		}
 		at++
 	}
