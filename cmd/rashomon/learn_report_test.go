@@ -84,6 +84,9 @@ func TestLearnReport_OneDeveloperReadsTheirOwnSessions(t *testing.T) {
 	if want := fmt.Sprintf("\n    1 dev (8 for org); session [%+.3f, %+.3f]\n", iv.Lo, iv.Hi); !iv.OK || !strings.Contains(report(one), want) {
 		t.Errorf("one developer: the report lacks %q:\n%s", want, report(one))
 	}
+	if out := report(effectObs("L1", learn.ModePreventive, 1, 10, 0)); !strings.Contains(out, "\n    1 dev (8 for org); session +1.000 (no spread)\n") {
+		t.Errorf("constant arms:\n%s", out)
+	}
 	if out := report(effectObs("L1", learn.ModePreventive, 3, 6, 2)); !strings.Contains(out, "\n    3 devs (8 for org); session [") {
 		t.Errorf("three developers:\n%s", out)
 	}
