@@ -83,7 +83,6 @@ func TestFR31_AFailingSummaryInAnyWordsClearsThePass(t *testing.T) {
 		{"npm", "a pass in unread words", "env CI=1 npm test", true, ""},
 	} {
 		t.Run(c.project+", "+c.name, func(t *testing.T) {
-			t.Parallel()
 			p := fr31Projects[c.project]
 			e := newSteerEnv(t)
 			out := p.fail
