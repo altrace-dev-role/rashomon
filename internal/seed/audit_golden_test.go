@@ -97,8 +97,10 @@ func goldenFold(t *testing.T) string {
 // corpus that reaches every branch of the transcript read: each tool class,
 // each tool-error opening, each denial kind, markers, markup, meta lines,
 // questions, sidechains, odd and torn lines, and timestamps around a cut.
-// The golden was written by the reader before the trace adapter replaced it,
-// so this test is the proof that the move changed nothing.
+// The golden was first written by the reader the trace adapter replaced, and
+// has been written again since for changes meant to show in it: queued prompts,
+// who wrote a line, and the lines that do not parse, which count in Unread. A
+// difference no such change explains is a regression.
 func TestSEED_AuditGolden(t *testing.T) {
 	got := goldenFold(t)
 	path := filepath.Join("testdata", "audit", "audit.golden")

@@ -82,6 +82,9 @@ func TestFR31_AFailingSummaryInAnyWordsClearsThePass(t *testing.T) {
 		{"go", "a pass in unread words", "env CI=1 go test ./...", true, ""},
 		{"npm", "a pass in unread words", "env CI=1 npm test", true, ""},
 	} {
+		// No t.Parallel(): 28 concurrent subtests, each running the binary for
+		// every hook, starved the 3-core macOS runner of the REC-34 job past
+		// gateOutputBudget (50ms), and the hook then left the output unread.
 		t.Run(c.project+", "+c.name, func(t *testing.T) {
 			p := fr31Projects[c.project]
 			e := newSteerEnv(t)

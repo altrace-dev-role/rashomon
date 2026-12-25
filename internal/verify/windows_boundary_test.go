@@ -13,6 +13,7 @@ func TestPG13_ABoundaryIsTheLinesOwnLastCommand(t *testing.T) {
 		want             bool
 	}{
 		{"a commit as the line's last command", "git add -A && git commit -m one", PointCommit, true},
+		{"a commit with -- before paths", "git commit -m one -- a.go", PointCommit, true},
 		{"a commit whose message is a here-document", "git commit -m \"$(cat <<'EOF'\nfix: a; b | c\nEOF\n)\"", PointCommit, true},
 		{"a commit reported in short form", "git commit --short", PointCommit, false},
 		{"a commit reported for a script", "git commit --porcelain", PointCommit, false},
@@ -51,7 +52,30 @@ func TestPG13_ABoundaryIsTheLinesOwnLastCommand(t *testing.T) {
 		{"a push's dry run in a cluster", "git push -nu origin main", PointPush, false},
 		{"a push's dry run at a cluster's end", "git push -un origin main", PointPush, false},
 
+		{"a pull request's dry run with a value", "gh pr create --fill --dry-run=true", PointPR, false},
+		{"a push's dry run cut short", "git push --dry origin main", PointPush, false},
+		{"a commit's dry run cut short", "git commit --dry", PointCommit, false},
+		{"a commit reported for a script, cut short", "git commit --porc", PointCommit, false},
+		{"a commit reported in short form, cut short", "git commit --sho", PointCommit, false},
+		{"a commit reported in long form, cut short", "git commit --lon", PointCommit, false},
+		{"a commit reported with NULs", "git commit --null", PointCommit, false},
+		{"a commit reported with NULs, in short", "git commit -z", PointCommit, false},
+		{"a commit reported with NULs, in a cluster", "git commit -az -m x", PointCommit, false},
+
+		// A command that ends the line, under another word or in a line of its own.
+		{"a commit past a builtin exit", "test -f skip && builtin exit; git commit -m x", PointCommit, false},
+		{"a commit past a command exec", "test -f skip && command -p exec true; git commit -m x", PointCommit, false},
+		{"a commit past an eval", "eval 'exit 0'; git commit -m x", PointCommit, false},
+		{"a commit past a trap", "trap 'exit 0' EXIT; git commit -m x", PointCommit, false},
+		{"a commit in a group past a time", "test -f skip || ( time { git add -A; }; git commit -m x )", PointCommit, false},
+		{"a commit git's --exec-path does not run", "git --exec-path commit -m x", PointCommit, false},
+
 		// None of that takes a boundary that landed.
+		{"a commit past a group on a line of its own", "test -d out || { mkdir out; }\ngit commit -m x", PointCommit, true},
+		{"a commit past a lookup", "command -v git && git commit -m x", PointCommit, true},
+		{"a commit whose glued message holds a z", "git commit -amzap", PointCommit, true},
+		{"a commit signed off", "git commit -s --signoff -m x", PointCommit, true},
+		{"a draft pull request", "gh pr create --draft --fill", PointPR, true},
 		{"a commit past a || of another list", "test -d out || mkdir out; git add -A && git commit -m one", PointCommit, true},
 		{"a commit past a group with a || in it", "{ test -d out || mkdir out; } && git commit -m one", PointCommit, true},
 		{"a commit past a || inside [[ ]]", "[[ -f a || -f b ]] && git commit -m one", PointCommit, true},
@@ -103,24 +127,71 @@ func TestPG13_ABoundaryOfAnotherProjectEndsNoWindow(t *testing.T) {
 	}
 }
 
+// TestPG13_ALineThatMovesOnEndsNoWindow: the record's project is where the
+// line's leading cds and the git -C right past them lead, or the cwd's. A
+// commit the line may have made anywhere else is not known to be that
+// project's and ends no window read for it; one it made there does. With no
+// root every one of them ends the window. Break: read the call's project
+// alone.
+func TestPG13_ALineThatMovesOnEndsNoWindow(t *testing.T) {
+	const root = "/work/app"
+	for _, c := range []struct {
+		line string
+		want bool
+	}{
+		{"go test ./... && cd ../lib && git commit -am x", false},
+		{"go test ./... && pushd ../lib && git commit -am x", false},
+		{"pushd ../lib && git add -A && popd && git commit -m x", false},
+		{"cd /work/app && cd \"$OTHER\" && git commit -m x", false},
+		{"cd ../lib; git commit -m x", false},
+		{"builtin cd ../lib && git commit -m x", false},
+		{"git add -A && git -C ../lib commit -m x", false},
+		{"git add -A && git --git-dir=../lib/.git commit -m x", false},
+		{"git add -A && git --work-tree ../lib commit -m x", false},
+		{"git -C ../lib add -A && git commit -m x", false},
+		{"git --git-dir ../lib/.git commit -m x", false},
+		{"git -C \"$OTHER\" commit -m x", false},
+
+		{"git add -A && git commit -m x", true},
+		{"cd /work/app && git add -A && git commit -m x", true},
+		{"cd /work && cd app && git commit -m x", true},
+		{"git -C /work/app commit -m x", true},
+		{"cd /work && git -C app commit -m x", true},
+		{"git add -A && git commit -C HEAD", true},
+	} {
+		r := ordered(t, edit(1, "pkg/a.go"), shc(2, c.line), edit(3, "pkg/b.go"))
+		r.Declarations[1].Project, r.Declarations[1].CWD = ptr(root), ptr(root)
+		if got := LastBoundarySeqIn(r, PointCommit, 100, root); (got > 0) != c.want {
+			t.Errorf("%s: LastBoundarySeqIn %d, want a boundary %t", c.line, got, c.want)
+		}
+		if got := LastBoundarySeq(r, PointCommit, 100); got == 0 {
+			t.Errorf("%s: with no root the commit ends no window", c.line)
+		}
+	}
+}
+
 // TestPG13_GitVerbPassesEveryValueOption: the value of each of git's own
 // options is passed over, so the verb after it is read; written with an =, the
-// option is one word.
+// option is one word. --exec-path takes its value only so: bare, git prints a
+// directory and runs no verb.
 func TestPG13_GitVerbPassesEveryValueOption(t *testing.T) {
-	long := []string{"--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env", "--attr-source"}
+	long := []string{"--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"}
 	for _, verb := range []string{"commit", "push"} {
 		for _, opt := range append([]string{"-C", "-c"}, long...) {
 			if got := GitVerb([]string{"git", opt, "a=B", verb, "-m", "x"}); got != verb {
 				t.Errorf("git %s a=B %s: verb %q", opt, verb, got)
 			}
 		}
-		for _, opt := range long {
+		for _, opt := range append([]string{"--exec-path"}, long...) {
 			if got := GitVerb([]string{"git", opt + "=v", verb}); got != verb {
 				t.Errorf("git %s=v %s: verb %q", opt, verb, got)
 			}
 		}
 	}
-	if GitLongValueOption("--no-pager") || GitVerb([]string{"git", "--no-pager", "commit"}) != "commit" {
+	if got := GitVerb([]string{"git", "--exec-path", "commit"}); got != "" {
+		t.Errorf("git --exec-path commit: verb %q, want none", got)
+	}
+	if gitLongValueOption("--no-pager") || GitVerb([]string{"git", "--no-pager", "commit"}) != "commit" {
 		t.Error("--no-pager is read as an option that takes a value")
 	}
 	words := []string{"git", "--config-env", "a=B", "commit"}

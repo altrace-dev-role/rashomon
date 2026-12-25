@@ -57,12 +57,14 @@ func lineMatch(m *spec.CommandMatch, l *ruleLine) tri {
 // line exited 0, so it is maybe at most, whatever program it runs. A runner's
 // status_masked says the same of the lines shape names a runner on (afterCall);
 // this reads the line itself, so `./scripts/check.sh || true` and `terraform
-// plan | tee log` are no green After either. It is no where lineMatch is.
+// plan | tee log` are no green After either. So is one a `||` before it may
+// have skipped (Command.Guarded): `test -f .skip || ./scripts/check.sh` exits 0
+// with no check run. It is no where lineMatch is.
 func afterMatch(m *spec.CommandMatch, l *ruleLine) tri {
 	t := triOf(false, !l.whole)
 	for _, c := range l.cmds {
 		q := commandMatch(m, c)
-		if c.Hidden {
+		if c.Hidden || c.Guarded {
 			q = min(q, triMaybe)
 		}
 		if t = max(t, q); t == triYes {
@@ -73,11 +75,11 @@ func afterMatch(m *spec.CommandMatch, l *ruleLine) tri {
 }
 
 // lineHides reports a recorded line of the call declared at seq that runs
-// the After m for certain, and only where the line hides its status
-// (afterMatch): a hit of that call is a maybe one, whatever its record says,
-// since a post before this read left such a hit certain. A line the record
-// withheld shows no command and hides nothing: the hit's own maybe, which
-// the post now sets from the line in memory, answers for it.
+// the After m for certain, and only where the line hides its status or may
+// have skipped it (afterMatch): a hit of that call is a maybe one, whatever
+// its record says, since a post before this read left such a hit certain. A
+// line the record withheld shows no command and hides nothing: the hit's own
+// maybe, which the post now sets from the line in memory, answers for it.
 func lineHides(m *spec.CommandMatch, lines []ruleLine, seq int64) bool {
 	if m == nil || len(m.Argv) == 0 {
 		return false

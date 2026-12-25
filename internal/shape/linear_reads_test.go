@@ -305,10 +305,11 @@ func searchMissing(out []byte, word string) bool {
 
 // TestRES29_MissingWordsAreFoundInOnePass: every word is reported by one
 // output or the other, as a search for each finds it, words with a colon or a
-// message inside them among them.
+// message inside them among them. None holds a blank after a colon: a program
+// word has no blank in it (plainWord).
 func TestRES29_MissingWordsAreFoundInOnePass(t *testing.T) {
-	words := []string{"make", "uv", "python3", "/opt/b/make", "a: b", "x: command not found: make", ": z", "not found", "b", "make "}
-	parts := []string{"make", "uv", "python3", "/opt/b/make", "a: b", ": z", "b", "sh", "1", "(eval):1", "bash", "command not found", "not found", "", " "}
+	words := []string{"make", "uv", "python3", "/opt/b/make", "a:b", "x:make", ":z", "not found", "b", "make "}
+	parts := []string{"make", "uv", "python3", "/opt/b/make", "a:b", "x:make", ":z", "b", "sh", "1", "(eval):1", "bash", "command not found", "not found", "", " "}
 	r := rand.New(rand.NewSource(3))
 	found := 0
 	for range 30_000 {

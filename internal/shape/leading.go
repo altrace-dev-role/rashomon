@@ -122,6 +122,24 @@ func leadingCd(toks []token) (string, bool) {
 	return dir.text, true
 }
 
+// LeadingSteps is what the hook reads of where line runs, with none of its
+// text: how many leading `cd DIR &&` steps it folds (LeadingDirectory), 0 past
+// MaxLeadingCd, where it folds none, and whether the first command past them
+// is a `git -C DIR` whose DIR it reads (Dirs.GitC). A directory the line names
+// in any other place or spelling is not one the call's project is read from.
+func LeadingSteps(line string) (cds int, gitC bool) {
+	if controlByte(line) {
+		return 0, false
+	}
+	toks, err := tokenizeProgram(line)
+	dirs, _ := leadingRun(toks, err)
+	if len(dirs) > MaxLeadingCd {
+		return 0, false
+	}
+	dir, _ := pastLeadingRun(toks, len(dirs), err)
+	return len(dirs), dir != ""
+}
+
 // dirWord reports a directory word LeadingDirectory reads: one the shell
 // takes as it stands, or the home as `~` or `~/...`, and not an option.
 func dirWord(dir token) bool {

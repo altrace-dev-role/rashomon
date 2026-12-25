@@ -3,7 +3,6 @@ package shape
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 )
 
 // NotRun reports a line whose runners never started: the line names at least
@@ -55,12 +54,6 @@ type missingWords map[string]bool
 // a line names the word it reports (strike), so it is looked up in m, where a
 // search of the output for each word cost the two multiplied.
 func (m missingWords) reportedBy(outs ...[]byte) bool {
-	// colons is the most ": " any word holds, 0 but for a program quoted with
-	// one in its path: how many of a line's may stand inside the word.
-	colons := 0
-	for word := range m {
-		colons = max(colons, strings.Count(word, ": "))
-	}
 	for _, out := range outs {
 		for len(out) > 0 && len(m) > 0 {
 			line := out
@@ -71,28 +64,23 @@ func (m missingWords) reportedBy(outs ...[]byte) bool {
 			}
 			line = bytes.TrimRight(line, " \t\r")
 			if rest, ok := bytes.CutSuffix(line, []byte(": command not found")); ok {
-				m.strike(rest, "", colons)
+				m.strike(rest, "")
 			}
 			if rest, ok := bytes.CutSuffix(line, []byte(": not found")); ok {
-				m.strike(rest, "", colons)
+				m.strike(rest, "")
 			}
-			m.strike(line, "command not found", colons)
+			m.strike(line, "command not found")
 		}
 	}
 	return len(m) == 0
 }
 
-// strike takes from m each word that ends text right after a ": " with before
-// in front of it. colons of the ": " may stand in the word itself.
-func (m missingWords) strike(text []byte, before string, colons int) {
-	for end := len(text); colons >= 0; colons-- {
-		at := bytes.LastIndex(text[:end], []byte(": "))
-		if at < 0 {
-			return
-		}
-		if bytes.HasSuffix(text[:at], []byte(before)) {
-			delete(m, string(text[at+2:]))
-		}
-		end = at
+// strike takes from m the word that ends text right after its last ": ", with
+// before in front of that. No word holds a ": " of its own: a program word has
+// no blank in it (plainWord).
+func (m missingWords) strike(text []byte, before string) {
+	at := bytes.LastIndex(text, []byte(": "))
+	if at >= 0 && bytes.HasSuffix(text[:at], []byte(before)) {
+		delete(m, string(text[at+2:]))
 	}
 }

@@ -105,9 +105,9 @@ type turn struct {
 }
 
 // Read folds one transcript: project names the projects/ folder it sits in,
-// sub whether it is a subagent's. A line that does not parse is passed over;
-// one longer than report.TranscriptMaxLine is stepped over and counted in
-// Unread, as the report's reader counts one.
+// sub whether it is a subagent's. Each line claudecode.Read did not read whole
+// is counted in Unread: one that does not parse, one longer than
+// report.TranscriptMaxLine and one with more than trace.MaxList blocks.
 func (t *Tally) Read(r io.Reader, project string, sub bool) error {
 	f := &file{t: t, project: project, sub: sub, calls: map[string]call{}}
 	skipped, err := claudecode.Read(r, f.step)
