@@ -89,6 +89,24 @@ func RepoIDOfKey(key string) (rid string, ephemeral bool) {
 	return rid, ephemeral
 }
 
+// OriginIsLocal reports whether root's raw remote.origin.url names a local
+// path (a file: URL, an absolute POSIX path, or a Windows drive-letter path).
+// Checked before NormalizeOrigin rewrites drive letters and file://localhost.
+func OriginIsLocal(root string) bool {
+	if root == "" {
+		return false
+	}
+	raw, ok, err := originURL(Key(root))
+	if err != nil || !ok {
+		return false
+	}
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(strings.ToLower(s), "file:") || strings.HasPrefix(s, "/") {
+		return true
+	}
+	return len(s) >= 3 && (s[0] >= 'A' && s[0] <= 'Z' || s[0] >= 'a' && s[0] <= 'z') && s[1] == ':' && (s[2] == '/' || s[2] == '\\')
+}
+
 // repoIDOfKey is RepoIDErr over key, the project key of its root.
 func repoIDOfKey(key string) (rid string, ephemeral bool, err error) {
 	url, ok, err := originURL(key)

@@ -161,7 +161,12 @@ func TestText_APathPutsNoControlByteOnTheTerminal(t *testing.T) {
 // Break: keep the path as the repository's name, which passes no redaction.
 func TestRepo_ALocalOriginIsADigest(t *testing.T) {
 	seen := map[string]bool{}
-	for _, url := range []string{"/Users/alice/clients/acme/billing.git", "file:///Users/alice/clients/acme/billing.git"} {
+	for _, url := range []string{
+		"/Users/alice/clients/acme/billing.git",
+		"file:///Users/alice/clients/acme/billing.git",
+		"file://localhost/Users/alice/clients/acme/billing.git",
+		"C:/Users/alice/clients/acme/billing.git",
+	} {
 		w := newWorld(t)
 		w.file(".git/config", "[remote \"origin\"]\n\turl = "+url+"\n")
 		clean(w)
@@ -169,7 +174,9 @@ func TestRepo_ALocalOriginIsADigest(t *testing.T) {
 		if id, ok := strings.CutPrefix(rep.Repo, "path:"); !ok || len(id) != 64 {
 			t.Errorf("%s: repo %q, want path: and a digest", url, rep.Repo)
 		}
-		seen[rep.Repo] = true
+		if strings.HasPrefix(url, "/Users/") || strings.HasPrefix(url, "file:///") {
+			seen[rep.Repo] = true
+		}
 		for form, text := range everyForm(t, rep) {
 			if strings.Contains(text, "alice") || strings.Contains(text, "billing") {
 				t.Errorf("%s: %s names the folder:\n%s", url, form, text)

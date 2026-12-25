@@ -109,8 +109,12 @@ func (t Tree) covers(root string, pkgs []*packages.Package) bool {
 	all := true
 	packages.Visit(pkgs, func(pk *packages.Package) bool {
 		// Every load is in module mode (forced), where the standard library's
-		// packages are the ones with no module.
-		if pk.Module != nil && !fixedContent(pk, "") {
+		// packages are the ones with no module. A missing or tag-excluded
+		// package outside the main module has no compiled files and cannot be
+		// vouched by the walk.
+		if len(pk.Errors) > 0 && len(pk.CompiledGoFiles) == 0 && (pk.Module == nil || !pk.Module.Main) {
+			all = false
+		} else if pk.Module != nil && !fixedContent(pk, "") {
 			for _, f := range pk.CompiledGoFiles {
 				all = all && walked[relSlash(root, f)]
 			}

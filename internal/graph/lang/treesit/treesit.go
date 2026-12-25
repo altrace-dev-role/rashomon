@@ -41,7 +41,7 @@ import (
 // version wrote is without them.
 const (
 	provExtractor = "treesit"
-	provVersion   = "3"
+	provVersion   = "4"
 )
 
 // Decl is one declaration: its kind (func, method, class, type, const or

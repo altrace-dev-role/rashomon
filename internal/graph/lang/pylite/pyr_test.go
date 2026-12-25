@@ -225,8 +225,8 @@ func TestPYR_ALambdasCommasAreItsOwn(t *testing.T) {
 // them, whose sigs and counts split a lambda, is read as holding no py
 // records until it is built again. Break: stay on version 13.
 func TestPYR_TheReaderIsPyliteFour(t *testing.T) {
-	if got := pyrResolver.Producer(); got != "pylite/14" {
-		t.Errorf("Producer %q; want pylite/14", got)
+	if got := pyrResolver.Producer(); got != "pylite/15" {
+		t.Errorf("Producer %q; want pylite/15", got)
 	}
 	for _, b := range pyrBoth(t, "r/lib/m.py", pyrEndSrc) {
 		n := 0
@@ -241,8 +241,8 @@ func TestPYR_TheReaderIsPyliteFour(t *testing.T) {
 				continue
 			}
 			n++
-			if p.Extractor != "pylite" || p.Version != "14" {
-				t.Errorf("%s: a record from %s/%s; want pylite/14", b.how, p.Extractor, p.Version)
+			if p.Extractor != "pylite" || p.Version != "15" {
+				t.Errorf("%s: a record from %s/%s; want pylite/15", b.how, p.Extractor, p.Version)
 				break
 			}
 		}

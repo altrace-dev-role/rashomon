@@ -42,7 +42,7 @@ const (
 func readProject(root string) project {
 	p := project{root: root}
 	p.repo, _ = baseline.RepoID(root)
-	if isLocalOrigin(p.repo) {
+	if isLocalOrigin(p.repo) || baseline.OriginIsLocal(root) {
 		// The origin is a path, as a clone of a folder, a file:// url, or a
 		// drive-letter path give, and the report's name for the repository
 		// passes no redaction.
