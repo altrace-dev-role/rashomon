@@ -66,6 +66,39 @@ func (g readGraph) moreFromPlatform(name string, shownNear []graph.ID) []string 
 	return extra
 }
 
+// cutNamed is how many of extra, the sync's ids moreFromPlatform added to a
+// refusal, are a node the refusal cut: a symbol of the index that is not in
+// shownNear and that hasCandidate says the id names. Only those are nodes of
+// the refusal's count that now have a line. A candidate the index holds no
+// node for (declared since the index was made), and one hasCandidate cannot
+// tell from a listed node (a package at the repository's root), is a line
+// more and no node fewer. Each node accounts for one candidate at most.
+//
+// Cost: one pass over the index's nodes, on a refusal only. Every candidate
+// ends in name's last element, so a node whose id does not is passed over
+// before its id is split.
+func (g readGraph) cutNamed(name string, extra []string, shownNear []graph.ID) int {
+	if len(extra) == 0 {
+		return 0
+	}
+	last := name[strings.LastIndexByte(name, '.')+1:]
+	taken := make([]bool, len(extra))
+	n := 0
+	for _, node := range g.s.Nodes(g.rev) {
+		if node.Kind != "sym" || !strings.HasSuffix(string(node.ID), last) || slices.Contains(shownNear, node.ID) {
+			continue
+		}
+		for i, cand := range extra {
+			if !taken[i] && hasCandidate(node.ID, cand) {
+				taken[i] = true
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
 // symDir is a symbol id's unit path (graph.SymID's third part), "" for a
 // node that is no symbol.
 func symDir(id graph.ID) string {

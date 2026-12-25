@@ -81,7 +81,7 @@ func Replay(session, scope string, calls []Call) ([]Fire, error) {
 		// A failed flush ends the replay: the call's records may not be in
 		// the scratch store, and fires counted without them would read as
 		// this build's answer when they are a write error's (W8-A4).
-		if err := h.Flush(); err != nil {
+		if err := flush(h); err != nil {
 			return nil, fmt.Errorf("backtest: flush before %s: %w", c.ToolUseID, err)
 		}
 		if !c.Done {
@@ -99,13 +99,19 @@ func Replay(session, scope string, calls []Call) ([]Fire, error) {
 		p := hook.NewPost(st, func() time.Time { return c.DoneAt })
 		st.DeferDurability()
 		p.Close(sig, p.CapturePayload(post))
-		if err := p.Flush(); err != nil {
+		if err := flush(p); err != nil {
 			return nil, fmt.Errorf("backtest: flush after %s: %w", c.ToolUseID, err)
 		}
 		p.Steer(hook.SteerEnv{HoldoutOff: true, Now: c.DoneAt})
 	}
 	return Fires(st, session)
 }
+
+// flush is the Flush of one hook invocation, as Replay makes it after each.
+// A variable only so a test can fail it: a hook's own Flush fails where the
+// sync and the marker that says so both fail, which nothing but a failing
+// disk reaches.
+var flush = func(h interface{ Flush() error }) error { return h.Flush() }
 
 // Fires reads a session's steer log, the live store's or a scratch one's,
 // and names each line's call from the run's records.

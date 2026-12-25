@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // ClearSide is which hook of a /clear is calling: the old session's
@@ -42,6 +44,10 @@ const (
 	clearStartArm = "start-"
 	clearLinkName = "link-"
 )
+
+// maxClearLinkBytes bounds the read of a link: it holds one session id, a
+// plain segment (isPlainSegment), and nothing else.
+const maxClearLinkBytes = maxPlainSegment
 
 // meetClear is one side of the /clear rendezvous in dir, a folder that
 // already exists (MeetClear makes it with MkdirExact). The two hooks of a
@@ -95,7 +101,11 @@ func meetClear(dir string, side ClearSide, self string, now time.Time) (ClearLin
 	link := filepath.Join(dir, clearLinkName+l.New)
 	err = createExclusive(link, []byte(l.Old))
 	if errors.Is(err, fs.ErrExist) {
-		b, err := os.ReadFile(link)
+		// regfile's read: a named pipe at the link's name is refused at the
+		// open, never waited on with the hook's turn behind it, and a file
+		// over maxClearLinkBytes, which is no link of this making, is not
+		// read. Either is the read's own error.
+		b, err := regfile.ReadCapped(link, maxClearLinkBytes)
 		if err != nil {
 			return ClearLink{}, false, err
 		}

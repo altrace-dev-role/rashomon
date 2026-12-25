@@ -3,11 +3,11 @@ package spend
 import (
 	"encoding/json"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -719,9 +719,10 @@ func (s *Summary) mayHaveCalled() map[string]bool {
 // finalTextsOfFile opens a main transcript and reads its turns' final words
 // with report.FinalAssistantTexts, which reads and opens nothing itself. A
 // file that cannot be opened has no turn's words, as one that cannot be read
-// to the end has none.
+// to the end has none; a named pipe at the path is one, refused at the open
+// (regfile.Open) and never waited on for a writer.
 func finalTextsOfFile(path string, want map[string]bool) map[string]report.TurnFinal {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path)
 	if err != nil {
 		return map[string]report.TurnFinal{}
 	}

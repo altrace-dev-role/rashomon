@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // Session ids in the shape Claude Code gives them: plain path segments.
@@ -261,6 +263,32 @@ func TestMeetClear_ExistingLinkIsNeverOverwritten(t *testing.T) {
 		}
 		if got, _ := linkContent(t, dir, clrN1); got != c.content {
 			t.Errorf("link rewritten to %q, want %q", got, c.content)
+		}
+	}
+}
+
+// TestSRR1_AClearLinkOverItsCapIsRefusedUnread: a link holds one session id,
+// so a file at its name over maxClearLinkBytes is none of meetClear's making.
+// It is the read's own error (regfile.ErrOverCap), not read whole to be
+// compared, and it is left as it was. Premise: a file of the cap's own size
+// is read, and names another session. Break: read the link with no cap.
+func TestSRR1_AClearLinkOverItsCapIsRefusedUnread(t *testing.T) {
+	for _, c := range []struct {
+		size int
+		over bool
+	}{{maxClearLinkBytes, false}, {maxClearLinkBytes + 1, true}} {
+		dir, now := t.TempDir(), time.Now()
+		link := filepath.Join(dir, clearLinkName+clrN1)
+		if err := os.WriteFile(link, []byte(strings.Repeat("a", c.size)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		touch(t, filepath.Join(dir, clearStartArm+clrN1))
+		_, ok, err := meetClear(dir, ClearEnd, clrO1, now)
+		if ok || errors.Is(err, regfile.ErrOverCap) != c.over || !c.over && err != nil {
+			t.Errorf("a link of %d bytes: ok %v, err %v; want no pair, and ErrOverCap only over the cap of %d", c.size, ok, err, maxClearLinkBytes)
+		}
+		if got, _ := linkContent(t, dir, clrN1); len(got) != c.size {
+			t.Errorf("a link of %d bytes was left holding %d", c.size, len(got))
 		}
 	}
 }

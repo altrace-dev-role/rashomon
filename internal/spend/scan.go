@@ -3,12 +3,12 @@ package spend
 import (
 	"bytes"
 	"math"
-	"os"
 	"slices"
 	"sort"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/linescan"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/report"
 )
 
@@ -249,7 +249,9 @@ func (sc *Scan) ownerSessions(r *Response) []string {
 }
 
 func readFile(sc *Scan, byID map[string]*Response, idx int, f TranscriptFile) error {
-	fh, err := os.Open(f.Path)
+	// regfile's open: a transcript path that has become a named pipe since it
+	// was listed is refused at the open, not waited on for a writer.
+	fh, err := regfile.Open(f.Path)
 	if err != nil {
 		return err
 	}
