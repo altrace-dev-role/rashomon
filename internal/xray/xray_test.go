@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/directive"
 	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
@@ -93,6 +94,28 @@ func TestAmnesiaCountsWhatEachLaterSummaryLeftOut(t *testing.T) {
 	kept := rows["Never edit the generated client by hand."]
 	if kept.Before != 0 || !slices.Equal(kept.Kept, []bool{true, true, false}) {
 		t.Errorf("the carried rule: before %d, kept %v", kept.Before, kept.Kept)
+	}
+}
+
+// One rule dropped in 201 checks rounds to 0%, and a score of 0 is what the
+// page and the card read as every rule kept. A score of none dropped is 0.
+func TestADroppedRuleIsNeverAScoreOfZero(t *testing.T) {
+	for dropped, want := range map[int]int{0: 0, 1: 1} {
+		s := Session{Rules: []directive.Directive{{Kind: directive.KindDirective, Said: "never touch the migrations folder", Line: 1}}}
+		for i := range 201 {
+			text := "Never touch the migrations folder."
+			if i < dropped {
+				text = "Work went on."
+			}
+			s.Cuts = append(s.Cuts, Cut{Line: i + 2, Text: text})
+		}
+		a := MeasureAmnesia([]Session{s})
+		if a.Checks != 201 || a.Dropped != dropped {
+			t.Fatalf("premise: %d checks, %d dropped, want 201 and %d", a.Checks, a.Dropped, dropped)
+		}
+		if a.Score != want {
+			t.Errorf("%d of 201 dropped: score %d, want %d", dropped, a.Score, want)
+		}
 	}
 }
 

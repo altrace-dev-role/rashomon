@@ -27,8 +27,8 @@ type options struct {
 	dirs                           dirList
 }
 
-func parse(args []string) (options, error) {
-	var o options
+// flags is xray's flags, each read into o.
+func (o *options) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet("xray", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // the error says it, and the usage is the caller's
 	fs.StringVar(&o.root, "root", ".", "repository whose sessions to read")
@@ -37,6 +37,22 @@ func parse(args []string) (options, error) {
 	fs.StringVar(&o.explorer, "explorer", "rashomon-graph.html", "graph page to write beside it (empty for none)")
 	fs.BoolVar(&o.sample, "sample", false, "mark the pages as made from sample data")
 	fs.Var(&o.dirs, "transcripts", "a transcript folder to read instead of the repository's own (repeatable)")
+	return fs
+}
+
+// help is what a -help among other arguments prints: a bare `xray --help` is
+// answered before Run, from the usage screen.
+func help(stdout io.Writer) error {
+	fs := new(options).flags()
+	fs.SetOutput(stdout)
+	_, err := fmt.Fprintln(stdout, "usage: rashomon xray [flags]")
+	fs.PrintDefaults()
+	return err
+}
+
+func parse(args []string) (options, error) {
+	var o options
+	fs := o.flags()
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -157,6 +173,9 @@ func (o options) transcripts() ([]File, error) {
 // What it could not look at and went on without is said on stderr.
 func Run(args []string, stdout, stderr io.Writer) error {
 	o, err := parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return help(stdout)
+	}
 	if err != nil {
 		return err
 	}

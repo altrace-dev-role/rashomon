@@ -25,15 +25,19 @@ const (
 // directory before sealDemoEnv changes the working directory.
 func demoArgs(args []string) (full bool, pageDir string, err error) {
 	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--full":
+		// --page takes its directory as the next argument or after "=", as
+		// graph view's --out does its file.
+		value, joined := strings.CutPrefix(args[i], "--page=")
+		switch {
+		case args[i] == "--full":
 			full = true
-		case "--page":
-			if i+1 >= len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "-") {
-				return false, "", errors.New("--page needs a directory")
-			}
-			pageDir = args[i+1]
+		case joined && value != "":
+			pageDir = value
+		case args[i] == "--page" && i+1 < len(args) && args[i+1] != "" && !strings.HasPrefix(args[i+1], "-"):
 			i++
+			pageDir = args[i]
+		case args[i] == "--page" || joined:
+			return false, "", errors.New("--page needs a directory")
 		default:
 			return false, "", fmt.Errorf("unknown argument %q", args[i])
 		}

@@ -40,7 +40,10 @@ const graphViewsUsage = `  rashomon graph view [--out FILE] [DIR]
                                projects and what uses what (default
                                rashomon-graph.html), from the index, or from
                                the source where there is none; prints the file
-                               to open
+                               to open. The page also replays the session
+                               with the most edits, so it holds your requests
+                               and the agent's commands: read it before you
+                               share it
   rashomon graph impact NAME [DIR]
                                who depends on one symbol, contract or table,
                                directly and in up to 3 steps: the proven count

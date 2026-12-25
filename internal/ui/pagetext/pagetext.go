@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -39,8 +40,11 @@ func Clean(s string, max int) string {
 			return r
 		}, s)
 	}
-	s, _ = secretshape.Redact(s)
-	s = strings.Join(strings.FieldsFunc(s, blank), " ")
+	// The blanks are folded before too, for the same reason: "Basic\x01" and a
+	// credential, or "password:" and its value on the next line, are apart to
+	// the redactor and side by side on the page.
+	s, _ = secretshape.Redact(folded(s))
+	s = strings.ReplaceAll(s, "\n", " ")
 	if len(s) <= max {
 		return s
 	}
@@ -53,6 +57,55 @@ func Clean(s string, max int) string {
 		max = i
 	}
 	return s[:max] + "…"
+}
+
+// folded is s with each run of blanks in a line one space, and no blank line.
+// The lines are kept, since the redactor reads by them: a value with blanks in
+// it ends where its line does, and a private key's block is known by its lines.
+// Two are joined only where a name or a scheme ends one and what it names
+// opens the next (awaitsValue), or the next opens with the name's own sign.
+func folded(s string) string {
+	var b strings.Builder
+	for line := range strings.SplitSeq(s, "\n") {
+		line = strings.Join(strings.FieldsFunc(line, blank), " ")
+		if line == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			if line[0] == ':' || line[0] == '=' || awaitsValue(b.String()) {
+				b.WriteByte(' ')
+			} else {
+				b.WriteByte('\n')
+			}
+		}
+		b.WriteString(line)
+	}
+	return b.String()
+}
+
+// awaitsValue reports text whose last word is a secret's name with its sign
+// ("password:", "token =", "Authorization:") or the scheme before a
+// credential, so that what comes next is the secret. text is folded: one blank
+// between two words, and none at its end.
+func awaitsValue(text string) bool {
+	before, last := "", text
+	if i := strings.LastIndexAny(text, " \n"); i >= 0 {
+		before, last = text[:i], text[i+1:]
+	}
+	const quotes = `"'`
+	switch strings.ToLower(strings.Trim(last, quotes)) {
+	case "basic", "bearer", "negotiate", "ntlm":
+		return true
+	}
+	name := strings.TrimRight(last, ":=>")
+	if name == last {
+		return false // no sign, so nothing is awaited
+	}
+	if name == "" { // the sign stands alone, after its name
+		name = before[strings.LastIndexAny(before, " \n")+1:]
+	}
+	name = strings.Trim(name, quotes)
+	return secretshape.SecretNamed(name) || strings.HasSuffix(strings.ToLower(name), "authorization")
 }
 
 // blank reports what Clean folds to one space: a space, a control character
@@ -121,11 +174,18 @@ var homes = sync.OnceValue(func() homePatterns {
 		// What may stand before a drive letter: the same, less the
 		// separators, so the "x:" that ends one path of a list is no drive.
 		driveLead = `(^|[^A-Za-z0-9._/\\]|\\[nrt]|` + mark + `|-[A-Za-z])`
+		// Two more, of a file's address, that end in a letter: the host an
+		// editor's link opens files by (vscode://file/Users/ada), and a
+		// drive's colon as an address may write it (file:///c%3A/Users/ada).
+		opener = `(://file|%3[Aa])`
+		// A volume macOS mounts, by its name, which may hold a space (escaped
+		// or not), and the one its own /Users is really on.
+		volume = `/System/Volumes/Data|/Volumes/(?:[^/"\\]|\\\\ )+`
 		// Where the home directories are: /Users and /home, also as Windows'
 		// subsystem for Linux mounts a drive (/mnt/c/Users) and a shell
-		// ported to Windows names one (/c/Users), and /var/home, where an
-		// image-based Linux keeps them.
-		root = `(?:(?:/mnt)?/[a-z]|/var)?/(?:Users|home)/`
+		// ported to Windows names one (/c/Users), /var/home, where an
+		// image-based Linux keeps them, and on a volume.
+		root = `(?:(?:/mnt)?/[a-z]|/var|` + volume + `)?/(?:Users|home)/`
 		// A separator of a Windows path: a slash, or a backslash, which is
 		// two in JSON and four in JSON a transcript quotes.
 		sep  = `(?:/|(?:\\\\)+)`
@@ -135,15 +195,18 @@ var homes = sync.OnceValue(func() homePatterns {
 		// after a path is not read as one.
 		word = ` [\p{L}\p{N}][\p{L}\p{N}_.-]*`
 	)
-	drive := driveLead + `[A-Za-z]:` + sep + `Users` + sep + name
+	// Windows folds the case of a path, and a person types c:\users.
+	drive := driveLead + `[A-Za-z]:` + sep + `(?i:Users)` + sep + name
 	// A name with spaces is told from a path followed by other words by the
 	// separator that follows it: the words before a separator are a folder's.
 	return homePatterns{
+		{regexp.MustCompile(opener + root + name + `(?:` + word + `)+/`), []byte("${1}~/")},
+		{regexp.MustCompile(opener + root + name), []byte("${1}~")},
 		{regexp.MustCompile(drive + `(?:` + word + `)+(` + sep + `)`), []byte("${1}~${2}")},
 		{regexp.MustCompile(drive), []byte("${1}~")},
 		{regexp.MustCompile(lead + root + name + `(?:` + word + `)+/`), []byte("${1}~/")},
 		{regexp.MustCompile(lead + root + name), []byte("${1}~")},
-		{regexp.MustCompile(`(^|[^A-Za-z0-9-]|\\[nrt])-(?:Users|home)-` + nameEnd + `+`), []byte("${1}-~")},
+		{regexp.MustCompile(`(^|[^A-Za-z0-9-]|\\[nrt]|` + mark + `)-(?:Users|home)-` + nameEnd + `+`), []byte("${1}-~")},
 	}
 })
 
@@ -174,18 +237,43 @@ func ownHome(b []byte) []byte {
 	if home == filepath.VolumeName(home)+string(filepath.Separator) {
 		return b
 	}
-	forms := []string{home}
-	if s := filepath.ToSlash(home); s != home {
-		forms = append(forms, s)
+	return hideHome(b, home, runtime.GOOS == "darwin" || runtime.GOOS == "windows")
+}
+
+// hideHome is ownHome for the directory home. fold says the system reads a
+// path in any case of its letters, as macOS does, where /users/ada is the home
+// too. The folder name an agent derives from home is written as the patterns
+// write one, "-~", and whole: they end a name at its first dash, so of
+// -Users-john-smith-src they would leave the surname. A home of one part
+// (/root) has none that is told from a flag (-root).
+func hideHome(b []byte, home string, fold bool) []byte {
+	slashed := filepath.ToSlash(home)
+	forms := []string{"/System/Volumes/Data" + slashed, home}
+	if slashed != home {
+		forms = append(forms, slashed)
 	}
 	for _, f := range forms {
 		enc, err := json.Marshal(f)
 		if err != nil {
 			continue
 		}
-		b = replaceName(b, enc[1:len(enc)-1], []byte("~"))
+		b = replaceIn(b, enc[1:len(enc)-1], []byte("~"), fold, nameRuns)
+	}
+	if name := folderName(home); strings.Count(name, "-") > 1 {
+		b = replaceIn(b, []byte(name), []byte("-~"), fold, func(c byte) bool { return c != '-' && nameRuns(c) })
 	}
 	return b
+}
+
+// folderName is the name an agent keeps a directory's sessions under: dir with
+// a dash for each character that is no ASCII letter or digit.
+func folderName(dir string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, dir)
 }
 
 // replaceName is b with to in place of each name that starts and ends where
@@ -193,31 +281,53 @@ func ownHome(b []byte) []byte {
 // is another name, and is left for the patterns. One that only ends a longer
 // path is no home at all: with a home of /root, the "/root" of app/root.tsx
 // is a file's name, and written as "~" it would name a file that is not there.
-func replaceName(b, name, to []byte) []byte {
-	if len(name) == 0 || !bytes.Contains(b, name) {
+func replaceName(b, name, to []byte) []byte { return replaceIn(b, name, to, false, nameRuns) }
+
+// replaceIn is replaceName with name found in any case of its ASCII letters
+// where fold is set, and with runs to say which byte carries a name on.
+func replaceIn(b, name, to []byte, fold bool, runs func(byte) bool) []byte {
+	in := b // what name is looked for in, byte for byte as long as b
+	if fold {
+		in, name = lowered(b), lowered(name)
+	}
+	if len(name) == 0 || !bytes.Contains(in, name) {
 		return b
 	}
 	var out []byte
 	done := 0 // b up to here is in out
 	for from := 0; ; {
-		i := bytes.Index(b[from:], name)
+		i := bytes.Index(in[from:], name)
 		if i < 0 {
 			return append(out, b[done:]...)
 		}
 		i += from
 		from = i + len(name)
-		if pathStarts(b, i) && !(from < len(b) && nameRuns(b[from])) {
+		if pathStarts(b, i) && !(from < len(b) && runs(b[from])) {
 			out = append(append(out, b[done:i]...), to...)
 			done = from
 		}
 	}
 }
 
-// pathStarts says whether a path may start at b[i], as lead says it for the
-// patterns of homes: at the start of the text, after a byte that is no part
-// of a file's name, after the letter of a flag (-I/home/ada/inc), after a
-// line break or a tab as JSON writes one, and after "<", ">" or "&" as the
-// encoder writes one (afterMark).
+// lowered is b with its ASCII letters in lower case, a copy as long as b:
+// bytes.ToLower may change the length of another letter, and a place found in
+// one is a place in the other.
+func lowered(b []byte) []byte {
+	b = bytes.Clone(b)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return b
+}
+
+// pathStarts says whether a path may start at b[i], as lead and opener say it
+// for the patterns of homes: at the start of the text, after a byte that is no
+// part of a file's name, after the letter of a flag (-I/home/ada/inc), after a
+// line break or a tab as JSON writes one, after what opens a path in a file's
+// address (afterOpener), and after "<", ">" or "&" as the encoder writes one
+// (afterMark).
 func pathStarts(b []byte, i int) bool {
 	if i == 0 {
 		return true
@@ -230,7 +340,13 @@ func pathStarts(b []byte, i int) bool {
 	if i < 2 {
 		return false
 	}
-	return letter && b[i-2] == '-' || b[i-2] == '\\' && (c == 'n' || c == 'r' || c == 't') || afterMark(b[:i])
+	return letter && b[i-2] == '-' || b[i-2] == '\\' && (c == 'n' || c == 'r' || c == 't') || afterOpener(b[:i]) || afterMark(b[:i])
+}
+
+// afterOpener says whether b ends as opener reads: in "://file", or in the
+// colon of a drive as an address writes it.
+func afterOpener(b []byte) bool {
+	return bytes.HasSuffix(b, []byte("://file")) || bytes.HasSuffix(b, []byte("%3A")) || bytes.HasSuffix(b, []byte("%3a"))
 }
 
 // afterMark says whether b ends in "<", ">" or "&" as the encoder writes

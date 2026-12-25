@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
@@ -90,7 +91,9 @@ type View struct {
 	Units  []Unit  `json:"units"`
 	Notes  []Note  `json:"notes"`
 	Frames []Frame `json:"frames"`
-	Flow   Flow    `json:"flow"`
+	// Cut is how many earlier frames of a long session the page leaves out.
+	Cut  int  `json:"cut"`
+	Flow Flow `json:"flow"`
 	// Observed is D, which this view does not read.
 	Observed Observed `json:"observed"`
 	// Totals in the index, of which the page shows a part.
@@ -109,9 +112,12 @@ type View struct {
 // Build selects what the session's work makes relevant.
 func Build(in Input) View {
 	d := DepsOf(in.Store, in.Rev)
-	v := View{Name: pagetext.Clean(in.Name, 60), From: in.From, Intent: intent(in.Steps), AllUnits: len(d.Units), AllNotes: len(in.Rows), Observed: Observed{GAD: gad.KindD},
+	v := View{Name: pagetext.Clean(in.Name, 60), From: pagetext.Clean(in.From, 240), Intent: intent(in.Steps), AllUnits: len(d.Units), AllNotes: len(in.Rows), Observed: Observed{GAD: gad.KindD},
 		Sample: in.Sample, Back: in.Back}
 	v.Frames = frames(in.Steps, in.Root, d)
+	if v.Cut = max(0, len(v.Frames)-maxFrames); v.Cut > 0 {
+		v.Frames = v.Frames[v.Cut:] // the newest are kept, and the page says how many are not
+	}
 	roles := selectUnits(v.Frames, d)
 	v.Units = units(roles, d)
 	v.Notes = notes(in.Rows, roles, d)
@@ -174,8 +180,8 @@ func actOf(c trace.ActClass) string {
 	return ""
 }
 
-// frames turns the session's calls into the replay, the newest kept when the
-// session is longer than the page holds.
+// frames turns the session's calls into the replay, all of them: Build keeps
+// the newest when the session is longer than the page holds.
 func frames(steps []trace.Step, root string, d Deps) []Frame {
 	var out []Frame
 	at := map[string]int{}     // call id to frame
@@ -197,9 +203,6 @@ func frames(steps []trace.Step, root string, d Deps) []Frame {
 			}
 			out = append(out, f)
 		}
-	}
-	if len(out) > maxFrames {
-		out = out[len(out)-maxFrames:]
 	}
 	return out
 }
@@ -347,10 +350,14 @@ func whole(clause, text string) string {
 }
 
 // notes are the rows that apply to a shown unit, those on an edited unit
-// first. A row's applies_to holds global ids, "g:<repository>#<local id>".
+// first. A row's applies_to holds global ids, "g:<repository>#<local id>". A
+// decision retired or superseded applies nowhere, as in the index.
 func notes(rows []knowledge.Row, roles map[string]string, d Deps) []Note {
 	var first, rest []Note
 	for _, r := range rows {
+		if r.Status == knowledge.StatusRetired || r.Status == knowledge.StatusSuperseded {
+			continue
+		}
 		var on []string
 		edited := false
 		for _, a := range r.AppliesTo {
@@ -376,7 +383,8 @@ func notes(rows []knowledge.Row, roles map[string]string, d Deps) []Note {
 		if title == "" {
 			title = r.Title
 		}
-		n := Note{GAD: gad.KindG, ID: pagetext.Clean(r.ID, 40), Kind: r.Kind, Title: pagetext.Clean(whole(title, r.Text), 220), Status: r.Status, Units: on}
+		n := Note{GAD: gad.KindG, ID: pagetext.Clean(r.ID, 40), Kind: pagetext.Clean(r.Kind, 40), Title: pagetext.Clean(whole(title, r.Text), 220),
+			Status: pagetext.Clean(r.Status, 40), Units: on}
 		if edited {
 			first = append(first, n)
 		} else {
@@ -387,5 +395,20 @@ func notes(rows []knowledge.Row, roles map[string]string, d Deps) []Note {
 	if len(out) > maxKnowledge {
 		out = out[:maxKnowledge]
 	}
+	tellApart(out)
 	return out
+}
+
+// tellApart numbers each id another note before it has: "ADR-0001 (2)". Two
+// directories of records may each hold an ADR-0001, and two long ids may be cut
+// alike, and the page knows a note by its id alone.
+func tellApart(ns []Note) {
+	used := map[string]bool{}
+	for i := range ns {
+		id := ns[i].ID
+		for n := 2; used[ns[i].ID]; n++ {
+			ns[i].ID = id + " (" + strconv.Itoa(n) + ")"
+		}
+		used[ns[i].ID] = true
+	}
 }

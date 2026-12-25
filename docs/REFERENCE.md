@@ -163,7 +163,9 @@ it does, verify the result, update what is known.
 - With no setup: `rashomon xray` reads the sessions your coding agents left on
   this machine and writes one page, and `rashomon graph view` and
   `rashomon graph impact` read the repository's code
-  ([Read a repository with no setup](#read-a-repository-with-no-setup)).
+  ([Read a repository with no setup](#read-a-repository-with-no-setup)). The
+  page `graph view` writes also replays a session: your requests and the agent's
+  commands are in it, so read it before you share it.
 - Agents other than Claude Code: `rashomon watch --agent` answers the hooks of
   Codex, Cursor and Antigravity, `rashomon mcp` serves the same facts to an
   agent that starts it, and `rashomon wrap` judges a command that has no hooks
@@ -311,7 +313,11 @@ the files that could not be read, and the page is made from the rest.
     rashomon graph impact NAME
 
 `graph view` writes `rashomon-graph.html`, the page that draws the
-repository's projects and what uses what. `graph impact` says who depends on
+repository's projects and what uses what. It is not a page of code alone: it
+also replays the session with the most edits, so your requests and the agent's
+commands are in it. Secrets and home directories are redacted, and the rest is
+as it was typed. Read it before you share it; the same goes for the
+`rashomon-graph.html` that `xray` writes. `graph impact` says who depends on
 one symbol, contract or table, directly and in up to 3 steps. Both read the
 saved index where there is one, and the source as it reads now where there is
 none. `graph impact` prints two counts and never adds them up: the proven one,
@@ -535,17 +541,22 @@ its last command, so `pytest -q | tail` exits 0 whether the tests passed or not,
 and rashomon cannot take the pass from the exit status. When every stage after
 the runner is `tail` (without `-c`), `tee` or a bare `cat`, rashomon reads the
 runner's own summary line in the output, in memory, and counts that. It does this
-for pytest, `python3 -m unittest`, jest and vitest, which print one summary for
-the whole run, and for the check runners ruff, golangci-lint, mypy and
-govulncheck. `go test`, `cargo test`, `dotnet test` and `mix test` print a result
+for pytest, `python3 -m unittest`, jest, vitest, `node --test`, `bun test`,
+CTest and Pest (`php artisan test` too), which print one summary for the whole
+run, and for the check runners ruff, golangci-lint, mypy and govulncheck. `go test`, `cargo test`, `dotnet test` and `mix test` print a result
 for each package, target, test assembly or app and none for the whole run. `tee`
 and a bare `cat` pass the whole output on, so a pass of theirs behind either
 counts. `tail` keeps only the last lines, so a pass behind it may be the last
 units' alone and still reads as hidden. A failure of theirs is read behind all
-three. From `tsc`, eslint and `cargo clippy` it reads a failure only, because a
-clean run of theirs prints no line that says so. A pass from a piped `make`,
-`npm run`, yarn or pnpm still reads as hidden, because a pass line in their output
-belongs to one step, not the whole command; their own failure markers (make's
+three. Maven, Gradle and `swift test` print a result for each part of the run
+too, and then a line for all of it (`BUILD SUCCESS`, `BUILD SUCCESSFUL`, the
+`All tests` total): a pass of theirs counts, behind `tail` as well, only with
+that line in the output. A `swift test` run whose tests all use Swift Testing
+prints no such total, so its pass is not read, and its failure is. From `tsc`,
+eslint and `cargo clippy` it reads a failure only, because a clean run of theirs
+prints no line that says so. A pass from a piped `make`, `npm run`, yarn or pnpm
+still reads as hidden, because a pass line in their output belongs to one step,
+not the whole command; their own failure markers (make's
 `***`, `npm ERR!`, yarn's `error Command failed`, pnpm's `ERR_PNPM`) do read as a
 failure. A piped run read as failed this way, after an earlier green and edits
 between the two, raises the same regression note an unpiped failure does, at that
@@ -630,7 +641,7 @@ under the call if the command named it.
 | `rashomon wrap pre-commit [--hook FILE [--enforce \| --remove]]` | Judge a staged change, git's own account of it on stdin, and exit 1 where it breaks a rule, and under a hook added with `--enforce` where it cannot be read; `--hook FILE` adds that check to the git hook in FILE, before what is there, or with `--remove` takes it out again. It only prints unless `--enforce`, which stops a commit that breaks a rule, and one whose staged change git or the check could not read |
 | `rashomon graph index [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, which it also writes, from the repository's manifest files, when it is not there; a Go repository needs `pgraph sync DIR` first |
 | `rashomon graph brief --prompt TEXT [--tf\|--idf\|--lessons] [DIR]` | Print the brief the prompt hook would deliver for TEXT from DIR, with its explanation; the flag picks the scorer (the hook reads `RASHOMON_GRAPH_SCORER`) |
-| `rashomon graph view [--out FILE] [DIR]` | Write the page that draws the repository's projects and what uses what (`rashomon-graph.html` by default), from the index, or from the source where there is none; prints the file to open |
+| `rashomon graph view [--out FILE] [DIR]` | Write the page that draws the repository's projects and what uses what (`rashomon-graph.html` by default), from the index, or from the source where there is none; prints the file to open. The page also replays the session with the most edits: your requests and the agent's commands are in it, so read it before you share it |
 | `rashomon graph impact NAME [DIR]` | Say who depends on one symbol, contract or table, directly and in up to 3 steps: the proven count and the one with possible uses apart, `unknown` where the files that could hold a use were not read, and which files those are |
 | `rashomon graph enrich --request FILE [--knowledge] [--items N] [DIR]` | Write FILE, a question for a model of your choice: which words people use for this code. FILE holds symbol names, signatures, comments and file paths, and with `--knowledge` the text of the decisions and lessons; rashomon sends it nowhere |
 | `rashomon graph enrich --request FILE --answer FILE [DIR]` | Check the model's answer to that question against the code and write the rows that hold to `.rashomon/lexicon.json`, which the prompt brief reads; every other row is named with why |

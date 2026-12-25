@@ -88,14 +88,6 @@ func entryVerb(line string) (string, bool) {
 	return verb, verb != ""
 }
 
-// helpNotAnswered are commands whose --help is not answered here. The hook
-// entry points are run by Claude Code and must never print for a flag; learn
-// belongs to the learning feature, whose own tests hold its arguments, so it
-// keeps refusing what it does not know.
-func helpNotAnswered(verb string) bool {
-	return hookRuntimeSubcommands[verb] || verb == "learn"
-}
-
 // helpRequest is `rashomon VERB --help` or `-h` and nothing more: the one shape
 // a person types to learn what a command does.
 func helpRequest(rest []string) bool {
@@ -109,9 +101,10 @@ func helpRequest(rest []string) bool {
 // `watch --help` installed eight hook entries; a command that never receives
 // the argument cannot act on it, however it parses its own. A command with no
 // entry on the usage screen gets no help from here and keeps refusing the flag
-// as an argument it does not know.
+// as an argument it does not know, and so do the hook entry points, which are
+// run by Claude Code and must never print for a flag.
 func verbHelp(verb string) (string, bool) {
-	if helpNotAnswered(verb) {
+	if hookRuntimeSubcommands[verb] {
 		return "", false
 	}
 	var text string
