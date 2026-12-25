@@ -355,6 +355,8 @@ func TestGraphEnrich_RefusesWhatItCannotDo(t *testing.T) {
 		"are for writing a request":         {"--request", req, "--answer", "a", "--knowledge"},
 		`unknown argument "--send"`:         {"--request", req, "--send"},
 		"takes at most one DIR":             {"--request", req, "a", "b"},
+		"--request needs a value":           {"--request"},
+		"--answer needs a value":            {"--request", req, "--answer", ""},
 	} {
 		_, errs, code := said(t, append([]string{"graph", "enrich"}, args...)...)
 		if code != exitFail || !strings.Contains(errs, want) {
@@ -364,6 +366,46 @@ func TestGraphEnrich_RefusesWhatItCannotDo(t *testing.T) {
 	if _, err := os.Stat(req); err == nil {
 		t.Error("a refused request left a file")
 	}
+}
+
+// A flag graph index does not know is no folder's name, a --prompt with no text
+// is said to need one, and a second DIR is refused where the last one was read.
+func TestGraphIndexAndBrief_RefuseWhatTheyCannotRead(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	for want, args := range map[string][]string{
+		`unknown argument "--help"`:         {"index", "--help"},
+		`unknown argument "-x"`:             {"index", "-x", "a"},
+		"--prompt needs a value":            {"brief", "--prompt"},
+		"graph brief needs --prompt":        {"brief", "--prompt", ""},
+		"graph brief takes at most one DIR": {"brief", "--prompt", "fix it", "a", "b"},
+		"graph index takes at most one DIR": {"index", "a", "b"},
+	} {
+		if _, errs, code := said(t, append([]string{"graph"}, args...)...); code != exitFail || !strings.Contains(errs, want) {
+			t.Errorf("graph %v: exit %d, %q; want %q", args, code, errs, want)
+		}
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Errorf("a refused verb left %v (%v)", left, err)
+	}
+}
+
+// xray's -help among its flags is an answer and no failure, and reads nothing.
+func TestXray_HelpAmongFlagsIsAnswered(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"xray", "-help"}, {"xray", "--sample", "--help"}} {
+		out, errs, code := said(t, args...)
+		if code != exitOK || errs != "" {
+			t.Errorf("%v: exit %d, said %q", args, code, errs)
+		}
+		has(t, out, "usage: rashomon xray", "-transcripts")
+	}
+}
+
+// The page graph view writes holds a session's words, and its help says so.
+func TestGraphView_HelpSaysWhatThePageHolds(t *testing.T) {
+	out, _, _ := said(t, "graph", "--help")
+	has(t, strings.Join(strings.Fields(out), " "), "holds your requests and the agent's commands: read it before you share it")
 }
 
 // Every verb a person can type is one the usage screen names.

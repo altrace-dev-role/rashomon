@@ -3,9 +3,11 @@ package graphview
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
@@ -92,6 +94,50 @@ func TestAUnitIsKnownByItsWholePathAndShownByItsLabel(t *testing.T) {
 	}
 	if got := unitKey("a\tb/c", d); got != "a b/c" {
 		t.Errorf("the key of a unit outside the index is %q, want it cleaned", got)
+	}
+}
+
+// A session longer than the page holds keeps its newest acts, and the view
+// says how many earlier ones are left out. One that fits leaves out none.
+func TestTheViewSaysHowManyEarlierStepsAreCut(t *testing.T) {
+	for n, cut := range map[int]int{maxFrames: 0, maxFrames + 7: 7} {
+		var steps []trace.Step
+		for i := range n {
+			steps = append(steps, trace.Step{Kind: trace.Call, Call: &trace.CallStep{ID: strconv.Itoa(i), Class: trace.ActExec, Command: "make " + strconv.Itoa(i)}})
+		}
+		v := Build(Input{Name: "x", Steps: steps})
+		if v.Cut != cut || len(v.Frames) != maxFrames || v.Frames[0].Text != "make "+strconv.Itoa(cut) {
+			t.Errorf("%d steps: %d cut, %d frames from %q; want %d cut and the newest %d", n, v.Cut, len(v.Frames), v.Frames[0].Text, cut, maxFrames)
+		}
+	}
+}
+
+// The page knows a note by its id, so no two have one: a second ADR-0001, and
+// a long id cut as another is, are numbered. A decision retired or superseded
+// applies nowhere, and a row's kind, status and the words on where the graph
+// is from are cleaned as every word is.
+func TestNotesHaveIdsOfTheirOwnAndRetiredRowsNone(t *testing.T) {
+	d := Deps{Units: map[string]bool{"api": true}}
+	row := func(id, status string) knowledge.Row {
+		return knowledge.Row{ID: id, Kind: knowledge.KindDecision, Title: id, Status: status, AppliesTo: []string{"file:api/x"}}
+	}
+	long := strings.Repeat("a-long-id-", 5)
+	rows := []knowledge.Row{row("ADR-0001", ""), row("ADR-0001 (2)", ""), row("ADR-0001", "accepted\u202e\x1b"), row("ADR-0001", ""),
+		row(long+"x", ""), row(long+"y", ""), row("OLD", knowledge.StatusSuperseded), row("GONE", knowledge.StatusRetired)}
+	got := notes(rows, map[string]string{"api": "edited"}, d)
+	var ids []string
+	for _, n := range got {
+		ids = append(ids, n.ID)
+	}
+	cut := long[:40] + "…"
+	if want := []string{"ADR-0001", "ADR-0001 (2)", "ADR-0001 (3)", "ADR-0001 (4)", cut, cut + " (2)"}; !slices.Equal(ids, want) {
+		t.Fatalf("ids %q, want %q", ids, want)
+	}
+	if got[2].Status != "accepted" {
+		t.Errorf("status %q, want it cleaned", got[2].Status)
+	}
+	if v := Build(Input{From: "saved\u202e index\x1b"}); v.From != "saved index" {
+		t.Errorf("from %q, want it cleaned", v.From)
 	}
 }
 

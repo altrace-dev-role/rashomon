@@ -68,7 +68,7 @@ const clip = write => Object.defineProperty(navigator, "clipboard", { value: { w
   say("left", all("textarea").length);
 })();`),
 		`copied="rashomon diagnose --out-pack ./pack|rashomon graph impact NAME"`, `said="Copied|Copied"`,
-		`refused="Selected: rashomon diagnose --out-pack ./pack"`, `left="0"`)
+		`refused="Selected: press Ctrl/⌘C: rashomon diagnose --out-pack ./pack"`, `left="0"`)
 }
 
 // Every pill goes to a section that is there, and the page asks nothing of the

@@ -36,6 +36,8 @@ func enrichFlags(args []string) (enrichAsk, error) {
 		case arg == "--answer" && value != "":
 			a.answer = value
 			i++
+		case arg == "--request" || arg == "--answer":
+			return a, fmt.Errorf("%s needs a value: a file", arg)
 		case arg == "--items":
 			n, err := strconv.Atoi(value)
 			if err != nil || n < 1 {

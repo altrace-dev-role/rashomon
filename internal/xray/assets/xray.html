@@ -39,8 +39,7 @@ p{margin:0 0 12px;max-width:68ch}
 /* a tape takes the focus only when "Show more" hands it over */
 .tape:focus{outline:none}
 .rule{display:grid;grid-template-columns:minmax(180px,42%) 1fr;gap:18px;align-items:center;padding:3px 0}
-.rule q{font-family:var(--mono);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;quotes:none}
-.rule:hover q{white-space:normal;overflow:visible}
+.rule q{font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;min-width:0;quotes:none}
 .cells{display:flex;gap:2px;min-width:0}
 .cell{flex:1 1 0;max-width:28px;height:22px;border-radius:2px;display:grid;place-items:center;font-size:13px;font-weight:700;color:#1a0b0b}
 .cell.kept{background:var(--kept)}
@@ -81,7 +80,8 @@ nav.jump{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center
 .find input::placeholder{color:var(--mute)}
 .find input:focus-visible{outline:2px solid var(--link);outline-offset:1px}
 .find output{color:var(--mute);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
-[id]{scroll-margin-top:72px}
+/* what is scrolled to, by a pill or by the Tab key, stops clear of the nav */
+html{scroll-padding-top:72px}
 [hidden]{display:none!important}
 .command{display:flex;gap:10px;align-items:center;margin:14px 0 18px;max-width:100%}
 .command code{font:12px/1.5 var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 12px;overflow-x:auto;white-space:nowrap;min-width:0}
@@ -99,10 +99,10 @@ tbody tr:hover{background:var(--surface)}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce){.btn,.pill,.layer,.share img{transition:none}}
 @media(max-width:720px){.rule{grid-template-columns:1fr}.share{grid-template-columns:1fr}.mistake{grid-template-columns:52px 1fr}
-  main{padding:24px 16px 64px}h1{margin-top:40px}h2{margin-top:56px}.find{margin-left:0;flex:1 1 100%}.find input{flex:1;width:auto}[id]{scroll-margin-top:112px}
+  main{padding:24px 16px 64px}h1{margin-top:40px}h2{margin-top:56px}.find{margin-left:0;flex:1 1 100%}.find input{flex:1;width:auto}html{scroll-padding-top:112px}
   td.unit{min-width:9ch}.bar i{max-width:60px}
-  /* no pointer to hover with on a narrow screen: a rule and its evidence are shown whole */
-  .rule q,.evidence{white-space:normal;overflow:visible;overflow-wrap:anywhere}}
+  /* no pointer to hover with on a narrow screen: the evidence is shown whole */
+  .evidence{white-space:normal;overflow:visible;overflow-wrap:anywhere}}
 </style>
 </head>
 <body>
@@ -149,7 +149,7 @@ function copier(label, copied, text, shown) {
   const b = el("button", { class: "btn", type: "button", "aria-live": "polite", onclick: async () => {
     const ok = await copyText(text);
     if (!ok) getSelection().selectAllChildren(shown());
-    b.textContent = ok ? copied : "Selected";
+    b.textContent = ok ? copied : "Selected: press Ctrl/⌘C";
     b.classList.toggle("done", ok);
     clearTimeout(back);
     back = setTimeout(() => { b.textContent = label; b.classList.remove("done"); }, 1600);
@@ -410,7 +410,8 @@ function share() {
     return;
   }
   const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(M.cardSVG);
-  const img = el("img", { src, alt: M.cardMD });
+  // read out, the card's Markdown is its words without the marks
+  const img = el("img", { src, alt: M.cardMD.replace(/\*\*|`/g, "") });
   const png = el("button", { class: "btn primary", onclick: () => {
     const c = el("canvas", { width: 1200, height: 630 });
     c.getContext("2d").drawImage(img, 0, 0, 1200, 630);

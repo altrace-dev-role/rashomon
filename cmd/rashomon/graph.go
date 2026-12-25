@@ -110,6 +110,9 @@ func cmdGraph(args []string, stdout io.Writer) error {
 // A build that fails for want of a pgraph sync is a notSyncedError.
 func graphIndex(args []string, stdout io.Writer) error {
 	dir := "."
+	if len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		return fmt.Errorf("unknown argument %q", args[0])
+	}
 	if len(args) == 1 {
 		dir = args[0]
 	} else if len(args) > 1 {
@@ -305,13 +308,15 @@ func knowRowsWritten(rep knowledge.Report) int {
 }
 
 func graphBriefCmd(args []string, stdout io.Writer) error {
-	dir, prompt := ".", ""
+	prompt, dirs := "", []string(nil)
 	opt := engine.Options{IDF: true}
 	for i := 0; i < len(args); i++ {
 		switch {
 		case args[i] == "--prompt" && i+1 < len(args):
 			prompt = args[i+1]
 			i++
+		case args[i] == "--prompt":
+			return errors.New("--prompt needs a value: the text of a request")
 		case args[i] == "--idf":
 			opt.IDF = true
 		case args[i] == "--tf":
@@ -321,13 +326,13 @@ func graphBriefCmd(args []string, stdout io.Writer) error {
 		case strings.HasPrefix(args[i], "-"):
 			return fmt.Errorf("unknown argument %q", args[i])
 		default:
-			dir = args[i]
+			dirs = append(dirs, args[i])
 		}
 	}
 	if prompt == "" {
 		return errors.New("graph brief needs --prompt")
 	}
-	root, err := filepath.Abs(dir)
+	root, err := oneDir("graph brief", dirs)
 	if err != nil {
 		return err
 	}

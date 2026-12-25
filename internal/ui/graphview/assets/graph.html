@@ -40,6 +40,8 @@ aside h2:first-child{margin-top:0}
 .note .id{font-family:var(--mono);font-size:11px;color:var(--mute)}
 .note.on{background:var(--surface);margin:0 -8px;padding:9px 8px}
 .path{font-family:var(--mono);word-break:break-all}
+/* read out, and not drawn */
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #bar{grid-area:bar;border-top:1px solid var(--line);padding:10px 20px 14px}
 #flow{width:100%;height:118px;display:block}
 .replay{display:flex;gap:12px;align-items:center}
@@ -137,6 +139,7 @@ function h(tag, cls, text, parent) {
   if (parent) parent.append(n);
   return n;
 }
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 const units = V.units || [], notes = V.notes || [], frames = V.frames || [];
 // With no session to replay, the units drawn are the most depended-on ones
 // and no step, edit or test run is known: the page says so and draws none.
@@ -251,6 +254,8 @@ if (REPLAY) {
     statEls[k] = h("b", "", "0", row);
   }
   h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered. A test run through a wrapper script or a pipe is not seen, so the count can be high.", side);
+  if (V.cut) h("div", "caveat", `This session is long: ${plural(V.cut, "earlier step is", "earlier steps are")} not shown, and ${V.cut === 1 ? "is" : "are"} in none of these counts.`, side);
+  h("div", "caveat", "In the drawing, an orange dot is a unit edited by this step, a blue dot one that was read, and a hollow dot neither. A dashed ring marks a unit that depends on an edit.", side);
 } else {
   h("h2", "", WORKED ? "No session to replay" : "No session found", side);
   h("div", "intent", WORKED ? "The sessions read edited nothing in this project, so there is none to replay. The order of work below is theirs."
@@ -259,8 +264,11 @@ if (REPLAY) {
 }
 h("h2", "", "Selected", side);
 const picked = h("div", "", "Point at a unit or a decision.", side);
-// What is picked is said to a screen reader too, when it changes.
-picked.setAttribute("aria-live", "polite");
+picked.tabIndex = -1; // it takes the focus from a button that goes away (select)
+// What is picked is said to a screen reader too, when it is picked: the panel
+// follows the pointer as well, so what is said has a place of its own.
+const spoken = h("div", "unseen", "", side);
+spoken.setAttribute("aria-live", "polite");
 const APPLIES = `Applies here (${notes.length} of ${V.allNotes} recorded)`, HINT = "Point at a unit or a decision. Click one" + (WORKED ? ", or a step below," : "") + " to keep it.";
 const appliesHead = h("h2", "", undefined, side);
 const appliesText = h("span", "", APPLIES, appliesHead);
@@ -299,7 +307,21 @@ function clearFocus() {
   if (chosen && chosen.note) focusNote(chosen.note);
 }
 let chosen = null; // {unit}, {step} or {note}, as last clicked or found
+let choosing = false; // while select() writes the panel
+// The panel, emptied for new words. While one of its buttons has the focus the
+// pointer passing over the drawing does not take the button away: the words go
+// to an element that is on no page.
+function fresh() {
+  const on = document.activeElement;
+  if (!choosing && on !== picked && picked.contains(on)) return document.createElement("div");
+  picked.textContent = "";
+  return picked;
+}
 function select(what) {
+  const on = document.activeElement, had = chosen;
+  // The button that has the focus goes when the selection does, and the focus
+  // goes to the panel, where it would otherwise fall off the page.
+  const leaves = !what && (on === showAll || on !== picked && picked.contains(on));
   chosen = what;
   const unit = what && what.unit, step = what && what.step;
   let k = 0;
@@ -312,8 +334,16 @@ function select(what) {
   noneHere.hidden = !unit || k > 0;
   showAll.hidden = !what;
   marks(step);
+  const press = (n, is) => n.setAttribute("aria-pressed", !!is);
+  for (const [p, e] of unitEls) press(e.n, unit && unit.path === p);
+  for (const [id, e] of noteEls) press(e, what && what.note && what.note.id === id);
+  for (const [name, e] of stepEls) press(e, step && step.name === name);
+  choosing = true;
   clearFocus();
+  choosing = false;
   if (!what) picked.textContent = HINT;
+  spoken.textContent = what ? [...picked.children].filter(n => n.tagName === "DIV").map(n => n.textContent).join(" ") : had ? "Selection cleared." : "";
+  if (leaves) picked.focus({ preventScroll: true });
 }
 showAll.onclick = () => select(null);
 // the places in the replayed session where this step of the work happened
@@ -326,14 +356,14 @@ function marks(step) {
 function focusStep(step) {
   const found = placesOf(step), touched = new Set(found.flatMap(i => frames[i].units || []));
   if (touched.size) dimAll(touched, new Set());
-  picked.textContent = "";
+  const picked = fresh();
   h("div", "path", step.name, picked);
-  h("div", "", `${step.count} runs across the sessions read; back-to-back repeats count once.`, picked);
+  h("div", "", `${plural(step.count, "run")} across the sessions read; back-to-back repeats count once.`, picked);
   // A step the replay never holds says so, and why: it is not a step the
   // replayed session happened to lack.
   const aside = ASIDES.get(step.name);
   h("div", "", aside ? `Not part of the replay: here ${aside}. The replay shows reads, searches, edits and commands, the acts that touch the code. This step is counted in the order of work only.`
-    : found.length ? `${found.length} steps in the session replayed here${found.length > 5 ? ", the last five" : ""}:`
+    : found.length ? `${plural(found.length, "step")} in the session replayed here${found.length > 5 ? ", the last five" : ""}:`
     : "The session replayed here has no step of this kind. The count is from the other sessions read.", picked);
   for (const i of found.slice(-5)) {
     // every agent command starts with a cd, which would push the command itself off the row
@@ -351,23 +381,26 @@ function focusUnit(u) {
   for (const c of callEls) c.el.setAttribute("stroke-opacity", c.a === u.path || c.b === u.path ? .85 : .03);
   for (const t of tieEls) t.el.setAttribute("stroke-opacity", t.unit === u.path ? .7 : .02);
   for (const id of kn) noteRows.get(id).classList.add("on");
-  picked.textContent = "";
+  const picked = fresh();
   h("div", "path", nameOf(u), picked);
-  h("div", "", (u.reach < 0 ? "Dependents unknown: the index holds no calls." : `${u.callers} units call it directly, ${u.reach} depend on it in all.`), picked);
-  h("div", "", `${kn.size} decisions or lessons apply.`, picked);
+  h("div", "", (u.reach < 0 ? "Dependents unknown: the index holds no calls."
+    : `${plural(u.callers, "unit calls", "units call")} it directly, ${plural(u.reach, "depends", "depend")} on it in all.`), picked);
+  h("div", "", plural(kn.size, "decision or lesson applies.", "decisions or lessons apply."), picked);
 }
 function focusNote(n) {
   dimAll(new Set(n.units), new Set([n.id]));
   noteEls.get(n.id).classList.add("lit");
   for (const t of tieEls) t.el.setAttribute("stroke-opacity", t.note === n.id ? .8 : .02);
   noteRows.get(n.id).classList.add("on");
-  picked.textContent = "";
+  const picked = fresh();
   h("div", "path", n.id, picked);
   h("div", "", n.title, picked);
 }
-// a node answers a click and, when it has the focus, Enter or space
+// a node answers a click and, when it has the focus, Enter or space, and says
+// whether it is the one picked (select)
 function pressable(node, act) {
   node.setAttribute("role", "button");
+  node.setAttribute("aria-pressed", false);
   node.onclick = act;
   node.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } };
 }
@@ -407,7 +440,8 @@ function show(i, live) {
     const isEdit = edited.has(p), isRead = read.has(p);
     e.dot.setAttribute("fill", isEdit ? "#e76624" : isRead ? "#338ced" : "#121417");
     e.dot.setAttribute("stroke", isEdit ? "#e76624" : "#338ced");
-    e.risk.setAttribute("visibility", risk.has(p) ? "visible" : "hidden");
+    // "visible" would show the ring of a layer that is switched off
+    e.risk.setAttribute("visibility", risk.has(p) ? "inherit" : "hidden");
     e.n.classList.toggle("hot", isEdit || risk.has(p));
     spokeEls.get(p).setAttribute("stroke-opacity", openUnits.has(p) ? .75 : isEdit ? .22 : 0);
   }
@@ -417,10 +451,11 @@ function show(i, live) {
   statEls.risk.textContent = risk.size;
   statEls.open.textContent = open;
   const f = frames[i - 1], now = $("now");
-  now.textContent = f ? `${i} of ${frames.length}   ${f.act === "say" ? "you" : f.act}   ${f.text}${f.failed ? "   (failed)" : ""}` : "Start of the session";
+  now.textContent = f ? `${i} of ${frames.length}   ${f.act === "say" ? "you" : f.act}   ${f.text}${f.failed ? "   (failed)" : ""}`
+    : V.cut ? `${plural(V.cut, "earlier step is", "earlier steps are")} not shown` : "Start of the session";
+  now.title = now.textContent; // the line is cut where it is too long to fit
   now.classList.toggle("failed", !!(f && f.failed));
-  // The slider says the step it is at, where its bare value is only a number.
-  scrub.setAttribute("aria-valuetext", now.textContent.replace(/\s+/g, " "));
+  if (!timer) sayStep();
   if (live && f) for (const u of f.units || []) {
     const e = unitEls.get(u);
     if (!e) continue;
@@ -430,7 +465,16 @@ function show(i, live) {
   }
 }
 let timer = 0;
-function stop() { clearInterval(timer); timer = 0; $("play").textContent = "Replay"; }
+// The slider says the step it is at, where its bare value is only a number. A
+// replay under way changes it many times a second, so it is said where one stops.
+function sayStep() { scrub.setAttribute("aria-valuetext", $("now").textContent.replace(/\s+/g, " ")); }
+function stop() {
+  const ran = timer;
+  clearInterval(timer);
+  timer = 0;
+  $("play").textContent = "Replay";
+  if (ran) sayStep();
+}
 function play() {
   if (+scrub.value >= frames.length) scrub.value = 0;
   $("play").textContent = "Pause";
@@ -473,7 +517,9 @@ document.addEventListener("keydown", e => {
     $("seek").select();
   }
   if (e.key === "?") sheet($("keys").hidden);
-  if (REPLAY && (e.key === "1" || e.key === "2" || e.key === "4")) {
+  // A bare digit acts only while the sheet that names it is open, as a bare
+  // letter does on the X-Ray page.
+  if (REPLAY && !$("keys").hidden && (e.key === "1" || e.key === "2" || e.key === "4")) {
     $("speed").value = e.key;
     if (timer) { clearInterval(timer); play(); }
   }
@@ -588,7 +634,7 @@ if (!REPLAY) {
     for (const n of copy.querySelectorAll(".pulse, title")) n.remove();
     // hidden, and nothing inside it shown
     for (const n of copy.querySelectorAll('[visibility="hidden"]')) if (!n.querySelector(':not([visibility="hidden"])')) n.remove();
-    for (const n of copy.querySelectorAll("*")) for (const a of ["aria-label", "tabindex", "role"]) n.removeAttribute(a);
+    for (const n of copy.querySelectorAll("*")) for (const a of ["aria-label", "aria-pressed", "tabindex", "role"]) n.removeAttribute(a);
     // On the page the drawing is a group of buttons; saved, it is a picture.
     for (const [k, v] of Object.entries({ viewBox: aim.join(" "), width: HOME[2], height: HOME[3], role: "img" })) copy.setAttribute(k, v);
     copy.prepend(s("rect", { x, y, width, height, fill: getComputedStyle(document.body).backgroundColor }));
@@ -655,14 +701,14 @@ for (const e of F.edges || []) {
   const bend = Math.min(48, 14 + Math.abs(b - a) * .09);
   const p = s("path", { d: `M${a},66 Q${(a + b) / 2},${up ? 66 - bend * 1.6 : 66 + bend} ${b},66`, fill: "none", stroke: "#00a888",
     "stroke-width": 1 + 4 * e.count / top_, "stroke-opacity": .2 + .55 * e.count / top_ }, flow);
-  s("title", {}, p, `${e.from} then ${e.to}: ${e.count} times`);
+  s("title", {}, p, `${e.from} then ${e.to}: ${plural(e.count, "time")}`);
 }
 const stepEls = new Map();
 for (const n of fnodes) {
   const x = fx.get(n.name);
   // A step the replay never holds is drawn hollow, and says so.
   const aside = ASIDES.get(n.name);
-  const e = s("g", { class: aside ? "step aside" : "step", tabindex: 0, "aria-label": `${n.name}, ${n.count} runs${aside ? ", counted here and not replayed" : ""}` }, flow);
+  const e = s("g", { class: aside ? "step aside" : "step", tabindex: 0, "aria-label": `${n.name}, ${plural(n.count, "run")}${aside ? ", counted here and not replayed" : ""}` }, flow);
   s("rect", { x: x - 30, y: 54, width: 60, height: 54, fill: "transparent" }, e);
   s("circle", aside ? { cx: x, cy: 66, r: 5, fill: "#121417", stroke: "#00a888", "stroke-width": 2 } : { cx: x, cy: 66, r: 6, fill: "#00a888" }, e);
   if (aside) s("title", {}, e, `${n.name}: ${aside}. Counted in the order of work, not a step of the replay.`);
@@ -682,7 +728,7 @@ if (V.name) document.title = V.name + ": " + document.title;
 // a page whose sessions are made up.
 if (V.back) { $("back").href = "./" + encodeURIComponent(V.back); $("back").hidden = false; }
 if (V.sample) $("sample").hidden = false;
-$("from").textContent = `${units.length} of ${V.allUnits} units, ${V.graphFrom}`;
+$("from").textContent = `${units.length} of ${plural(V.allUnits, "unit")}, ${V.graphFrom}`;
 // Each layer says which of G, A and D it shows. A session's own record is A,
 // what it saw and did; D needs independent observation, and none is read here.
 const holds = { G: "G: what the project's graph holds, seen by an agent or not", A: "A: what a session saw or acted on" };

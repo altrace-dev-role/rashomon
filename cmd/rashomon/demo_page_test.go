@@ -176,6 +176,14 @@ func TestDemoArgs_APageThatCanBeNoDirectoryIsRefusedBeforeTheReplay(t *testing.T
 		if err != nil || got != filepath.Clean(page) {
 			t.Errorf("--page of %s: %q, %v; want %q taken", name, got, err, filepath.Clean(page))
 		}
+		if _, got, err = demoArgs([]string{"--page=" + page}); err != nil || got != filepath.Clean(page) {
+			t.Errorf("--page= of %s: %q, %v; want %q taken", name, got, err, filepath.Clean(page))
+		}
+	}
+	for _, args := range [][]string{{"--page"}, {"--page", ""}, {"--page="}, {"--page", "--full"}} {
+		if _, _, err := demoArgs(args); err == nil || err.Error() != "--page needs a directory" {
+			t.Errorf("%q: %v; want it said to need a directory", args, err)
+		}
 	}
 	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
 		t.Errorf("reading the arguments left %d entries in the directory (%v), want the one file", len(left), err)

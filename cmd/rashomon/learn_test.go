@@ -103,7 +103,8 @@ func TestP6_LearnImportThenApproveAtTheTerminal(t *testing.T) {
 }
 
 // TestP6_LearnArguments: no store answers with no lessons and makes none;
-// an argument the verb does not know is refused.
+// an argument the verb does not know is refused, and --help is answered as
+// every command's is, with no store made.
 func TestP6_LearnArguments(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "absent")
 	t.Setenv("RASHOMON_HOME", root)
@@ -113,10 +114,18 @@ func TestP6_LearnArguments(t *testing.T) {
 	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("lessons with no store made %s (%v)", root, err)
 	}
-	for _, args := range [][]string{{"--help"}, {"approve"}, {"import", "a", "b"}, {"list"}} {
+	for _, args := range [][]string{{"--bogus"}, {"--help", "me"}, {"approve"}, {"import", "a", "b"}, {"list"}} {
 		if code, out, _ := learnRun(t, args...); code != 1 || out != "" {
 			t.Errorf("lessons %v: exit %d, stdout %q; want refused", args, code, out)
 		}
+	}
+	for _, help := range []string{"--help", "-h"} {
+		if code, out, errOut := learnRun(t, help); code != 0 || errOut != "" || !strings.HasPrefix(out, "  rashomon learn ") || !strings.Contains(out, "\n  rashomon learn approve ID") {
+			t.Errorf("learn %s: exit %d, stdout %q, stderr %q; want its entries of the usage screen", help, code, out, errOut)
+		}
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("learn --help made %s (%v)", root, err)
 	}
 }
 

@@ -15,7 +15,7 @@ package acceptance
 // `-h` are answered before the command is reached, with that command's own
 // entry of the usage screen, so the command never receives the flag and cannot
 // act on it however it parses its arguments. A command with no entry on the
-// usage screen, and learn, which keeps its own arguments, still refuse it.
+// usage screen still refuses it.
 // TestArguments_EveryListedCommandAnswersHelp holds that to the README's short
 // table, the full table in docs/REFERENCE.md and the usage screen themselves,
 // so a command added to any of them inherits the rule, and shows the answer
@@ -284,15 +284,15 @@ func answersHelp(t *testing.T, e *env, cmd, help string) {
 // `watch --help` would have written a settings file and a store, and on a
 // watched one, where `pause --help` would have paused recording. A command the
 // README's short table or the full table in docs/REFERENCE.md lists that the
-// usage screen does not, and learn, keep refusing the flag like any argument
-// they do not know.
+// usage screen does not keeps refusing the flag like any argument it does not
+// know.
 func TestArguments_EveryListedCommandAnswersHelp(t *testing.T) {
 	cmds := listedCommands(t)
 	onScreen := usageScreenCommands(t)
 	// The read first, both ways: a parse that found nothing would make every
 	// assertion below pass, and one that reached the hook-invoked section
 	// would demand an answer those entries must never give.
-	for _, want := range []string{"watch", "detach", "pause", "resume", "status", "report", "digest", "spend", "forget", "version"} {
+	for _, want := range []string{"watch", "detach", "pause", "resume", "status", "report", "digest", "spend", "forget", "version", "learn"} {
 		if !slices.Contains(cmds, want) || !onScreen[want] {
 			t.Errorf("the README and reference tables and the usage screen no longer list %q (read %v), so this test no longer covers it", want, cmds)
 		}
@@ -302,12 +302,9 @@ func TestArguments_EveryListedCommandAnswersHelp(t *testing.T) {
 			t.Errorf("listed commands include %q, which is not offered to a person (read %v)", never, cmds)
 		}
 	}
-	if !slices.Contains(cmds, "learn") {
-		t.Errorf("learn is no longer listed (read %v), so the row that keeps it refusing no longer runs", cmds)
-	}
 
 	for _, cmd := range cmds {
-		answered := onScreen[cmd] && cmd != "learn"
+		answered := onScreen[cmd]
 		for _, help := range []string{"--help", "-h"} {
 			t.Run(cmd+" "+help, func(t *testing.T) {
 				e := newEnv(t)

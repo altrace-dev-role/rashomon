@@ -163,6 +163,96 @@ func TestFillWritesNoHomeDirectoryOfThePersonItIsMadeFor(t *testing.T) {
 	}
 }
 
+// The forms of a home a tool writes and a person does not: a drive in lower
+// case, a drive's colon escaped in a file's address, an editor's own link, and
+// a volume macOS mounts. A route that only reads like one is left.
+func TestFillWritesNoHomeDirectoryNameInAnAddressOrOnAVolume(t *testing.T) {
+	t.Setenv("HOME", "/root")
+	t.Setenv("USERPROFILE", "/root")
+	for said, want := range map[string]string{
+		`cd c:\users\ada\src`:                         `cd ~\src`,
+		"file:///c%3A/Users/ada/x":                    "file:///c%3A~/x",
+		"file:///c%3a/Users/John Smith/x":             "file:///c%3a~/x",
+		"vscode://file/Users/ada/a.go:3":              "vscode://file~/a.go:3",
+		"vscode://file/root/a.go":                     "vscode://file~/a.go",
+		"ls /System/Volumes/Data/Users/ada/src":       "ls ~/src",
+		"ls /System/Volumes/Data/root/src":            "ls ~/src",
+		"cp /Volumes/Backup/Users/ada/a b":            "cp ~/a b",
+		"cp '/Volumes/Macintosh HD/Users/ada/a' b":    "cp '~/a' b",
+		`cp /Volumes/Macintosh\ HD/Users/ada/a b`:     "cp ~/a b",
+		"ls >-Users-ada-src":                          "ls >-~-src",
+		"ls /Volumes/Backup/src":                      "ls /Volumes/Backup/src",
+		"GET /users/42 and x/System/Volumes/Data/abc": "GET /users/42 and x/System/Volumes/Data/abc",
+	} {
+		b, err := Fill(DataMark, said)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatalf("%q: the page's data no longer parses: %v", said, err)
+		}
+		if got != want {
+			t.Errorf("Fill(%q) = %q, want %q", said, got, want)
+		}
+	}
+}
+
+// The home known exactly is found in any case of its letters where the system
+// folds them, and nowhere else, and as the folder name an agent derives from
+// it, whose surname the patterns would leave.
+func TestHideHomeFoldsCaseAndTakesTheFolderNameWhole(t *testing.T) {
+	for name, c := range map[string]struct {
+		home, in string
+		fold     bool
+		want     string
+	}{
+		"another case, folded":         {"/Users/ada", "cd /users/ADA/src", true, "cd ~/src"},
+		"another case, not folded":     {"/Users/ada", "cd /users/ADA/src", false, "cd /users/ADA/src"},
+		"the rest keeps its case":      {"/Users/ada", "Cat /users/ada/README É", true, "Cat ~/README É"},
+		"a folder name with a surname": {"/Users/john-smith", "projects/-Users-john-smith-src/s", false, "projects/-~-src/s"},
+		"a dot is a dash in one":       {"/Users/john.smith", "projects/-Users-john-smith", false, "projects/-~"},
+		"a folder name, folded":        {"/data/People/ada", "projects/-data-people-ada-x", true, "projects/-~-x"},
+		"a longer folder name":         {"/data/people/ada", "projects/-data-people-adam", false, "projects/-data-people-adam"},
+		"a home of one part":           {"/root", "find -root /root", false, "find -root ~"},
+	} {
+		if got := string(hideHome([]byte(c.in), c.home, c.fold)); got != c.want {
+			t.Errorf("%s: hideHome(%q, %q) = %q, want %q", name, c.in, c.home, got, c.want)
+		}
+	}
+}
+
+// A secret and its name are side by side on the page whatever blank stood
+// between them, so they are to the redactor too. A line's end still ends a
+// value, and the lines of a private key are still read as one block.
+func TestCleanRedactsASecretABlankPartsFromItsName(t *testing.T) {
+	const value = "zqvalue7"
+	credential := "dXNlcjp" + "6cXZhbHVlNw=="
+	for name, in := range map[string]string{
+		"a control after the scheme":     "Authorization: Basic\x01" + credential,
+		"a line after the scheme":        "Authorization: Basic\n" + credential,
+		"a line after the header's name": "Authorization:\r\nBasic " + credential,
+		"a line after a name":            "password:\n" + value,
+		"blank lines after a name":       "password:\n\n \t\n" + value,
+		"a line before the sign":         "password\n= " + value,
+		"a sign alone":                   "DB_PASSWORD =\n" + value,
+		"a quoted name":                  "\"password\":\n\"" + value + "\"",
+		"a C1 control after a name":      "password:\u0085" + value,
+		"a line separator after a name":  "password:\u2028" + value,
+	} {
+		if got := Clean("run "+in+"\nand go on", 200); strings.Contains(got, value) || strings.Contains(got, credential) || !strings.HasSuffix(got, " and go on") {
+			t.Errorf("%s: Clean = %q, want the secret gone and the next line kept", name, got)
+		}
+	}
+	key := "-----BEGIN RSA " + "PRIVATE KEY-----\r\nQUJD\r\nREVG\r\n-----END RSA " + "PRIVATE KEY-----\r\nand go on"
+	if got := Clean(key, 200); strings.Contains(got, "QUJD") || strings.Contains(got, "REVG") || !strings.HasSuffix(got, " and go on") {
+		t.Errorf("a key's lines are written: %q", got)
+	}
+	if got := Clean("the plan:\nfirst this\nthen: that", 200); got != "the plan: first this then: that" {
+		t.Errorf("Clean of lines with no secret is %q", got)
+	}
+}
+
 // A name that is all of the text, or its first or last bytes, has no byte
 // before or after it to ask about, and a name the text does not hold changes
 // nothing.
