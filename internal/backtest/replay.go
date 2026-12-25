@@ -108,10 +108,17 @@ func Replay(session, scope string, calls []Call) ([]Fire, error) {
 }
 
 // flush is the Flush of one hook invocation, as Replay makes it after each.
-// A variable only so a test can fail it: a hook's own Flush fails where the
-// sync and the marker that says so both fail, which nothing but a failing
-// disk reaches.
-var flush = func(h interface{ Flush() error }) error { return h.Flush() }
+// flushFn is nil in production (no package-level initializer, RES-2) and set
+// only by a test to fail Flush: a hook's own Flush fails where the sync and
+// the marker that says so both fail, which nothing but a failing disk reaches.
+var flushFn func(interface{ Flush() error }) error
+
+func flush(h interface{ Flush() error }) error {
+	if flushFn != nil {
+		return flushFn(h)
+	}
+	return h.Flush()
+}
 
 // Fires reads a session's steer log, the live store's or a scratch one's,
 // and names each line's call from the run's records.

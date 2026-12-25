@@ -21,10 +21,9 @@ func TestReplay_AFailedFlushEndsTheReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	made := flush
-	t.Cleanup(func() { flush = made })
+	t.Cleanup(func() { flushFn = nil })
 	flushes := 0
-	flush = func(h interface{ Flush() error }) error { flushes++; return made(h) }
+	flushFn = func(h interface{ Flush() error }) error { flushes++; return h.Flush() }
 	if _, err := Replay(session, store.RecordScopeV5, calls); err != nil || flushes != 4 {
 		t.Fatalf("premise: the replay with every flush made = %v after %d flushes, want no error after 4", err, flushes)
 	}
@@ -36,11 +35,11 @@ func TestReplay_AFailedFlushEndsTheReplay(t *testing.T) {
 		4: "backtest: flush before x: ",
 	} {
 		flushes = 0
-		flush = func(h interface{ Flush() error }) error {
+		flushFn = func(h interface{ Flush() error }) error {
 			if flushes++; flushes == at {
 				return refused
 			}
-			return made(h)
+			return h.Flush()
 		}
 		fires, err := Replay(session, store.RecordScopeV5, calls)
 		if fires != nil || !errors.Is(err, refused) || !strings.HasPrefix(err.Error(), want) {
