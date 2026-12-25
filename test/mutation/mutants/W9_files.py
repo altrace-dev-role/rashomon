@@ -28,7 +28,7 @@ m("W9 a snapshot's fact may name a path outside", S, 'if f[2] != "" && !inTree(f
 m("W9 a digest follows a link out of the root", DG, "rt.OpenFile(filepath.FromSlash(rel), ", "os.OpenFile(filepath.Join(rt.Name(), filepath.FromSlash(rel)), ", LINK)
 m("W9 the cgo scan follows a link out of the root", B, "rootio.ReadRegular(rt, filepath.FromSlash(rel), maxSourceBytes)", "os.ReadFile(filepath.Join(rt.Name(), filepath.FromSlash(rel)))", LINK)
 IMPORTS["W9 the cgo scan follows a link out of the root"] = (B, '\t"strings"\n\n\t"github.com/altrace-dev-role/rashomon/internal/rootio"\n)', '\t"strings"\n)')
-m("W9 a large file is hashed in part", DG, "io.Copy(h, f)", "io.Copy(h, io.LimitReader(f, maxSourceBytes))", "TestW8C_AFileOverTheSourceCapIsHashedWhole")
+m("W9 a large file is hashed in part", DG, "io.Copy(h, r)", "io.Copy(h, io.LimitReader(r, maxSourceBytes))", "TestW8C_AFileOverTheSourceCapIsHashedWhole")
 m("W9 a gap that overflows is kept", SP, "if gap := cur - prev; gap >= 0 || cur < prev {", "if gap := cur - prev; true || gap >= 0 || cur < prev {", "TestW8A4_GapMS")
 m("W9 a gap past a Duration wraps to warm", SP, "if gap > ttl5m.Milliseconds() {", "if time.Duration(gap)*time.Millisecond > ttl5m {", "TestW8A4_AGapPastADurationIsStillCold")
 m("W9 a pipe is a subagent transcript", DI, "case kindFile:", "case kindFile, kindOther:", "TestW8A4_OnlyARegularFileIsASubagentTranscript")
