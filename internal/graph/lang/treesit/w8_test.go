@@ -138,6 +138,7 @@ func TestContracts_AMarkInAPasswordMakesNoBase(t *testing.T) {
 		{"a.ts", `fetch("https://` + name + word + `#ss` + `@host.example.com/x")`},
 		{"a.ts", `fetch("https://` + name + word + `?ss` + `@host.example.com/x")`},
 		{"a.ts", `fetch("https://` + name + word + `#ss` + `@host.example.com")`},
+		{"a.ts", `fetch("https://user` + `#pa` + `@host.example.com/x")`},
 		{"a.py", "requests.get('https://" + name + word + "#ss" + "@host.example.com/x')\n"},
 	} {
 		if got := contracts(t, c.rel, c.src); got != "" {
