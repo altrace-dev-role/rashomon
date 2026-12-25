@@ -132,8 +132,13 @@ func LastBoundarySeq(run *store.Run, kind string, at int64) int64 {
 // not say, every boundary counts. A task-list update is the session's,
 // whatever directory its call ran in.
 func LastBoundarySeqIn(run *store.Run, kind string, at int64, root string) int64 {
+	return lastBoundary(run, pickExecutions(run), kind, at, root)
+}
+
+// lastBoundary is LastBoundarySeqIn over picked, pickExecutions(run), which a
+// point's evaluation has already made (classified.picked).
+func lastBoundary(run *store.Run, picked map[string]*store.Execution, kind string, at int64, root string) int64 {
 	var last int64
-	picked := pickExecutions(run)
 	for i := range run.Declarations {
 		d := &run.Declarations[i]
 		e := picked[d.ToolUseID]
@@ -158,8 +163,16 @@ func LastBoundarySeqIn(run *store.Run, kind string, at int64, root string) int64
 // writes before it. So does `git commit -m x && git push` at a commit point:
 // the record does not tell && from ;, and the window is then longer than the
 // work, never shorter. A line the shell negates (!) or leaves running (a
-// trailing &) says nothing of its command's exit either. Limit: a ! before a
-// later command of the line (`true && ! git commit`) is not seen.
+// trailing &) says nothing of its command's exit either.
+//
+// Nor is it one where the line may exit 0 and the command not have run: its
+// status is not the line's (Command.Hidden: `if ! git diff --cached --quiet;
+// then git commit -m x; fi`, `git commit -m x & # note`), a || before it may
+// have skipped it (Command.Guarded: `git diff --cached --quiet || git commit
+// -m x`), or a command before it may have ended the line (endsLine). Nor where
+// its words ask for help, or, for a pull request, for the browser, which opens
+// none itself (opensBrowser). Limit: a ! before a later command of the line
+// (`true && ! git commit`) is not seen.
 func boundaryAt(d *store.Declaration, kind string) bool {
 	if kind == PointSubtask {
 		return d.ToolName == "TaskUpdate" || d.ToolName == "TodoWrite"
@@ -175,17 +188,50 @@ func boundaryAt(d *store.Declaration, kind string) bool {
 	if !whole || len(cmds) == 0 {
 		return false
 	}
-	c := cmds[len(cmds)-1]
+	before, c := cmds[:len(cmds)-1], cmds[len(cmds)-1]
+	if c.Hidden || c.Guarded || slices.ContainsFunc(before, endsLine) || slices.ContainsFunc(c.Words, asksHelp) {
+		return false
+	}
 	dry := slices.Contains(c.Words, "--dry-run")
 	switch kind {
 	case PointCommit:
 		return GitVerb(c.Words) == "commit" && !dry && !commitReports(c.Words)
 	case PointPush:
-		return GitVerb(c.Words) == "push" && !dry && !slices.Contains(c.Words, "-n")
+		return GitVerb(c.Words) == "push" && !dry && !slices.ContainsFunc(c.Words, dryCluster)
 	case PointPR:
-		return !dry && len(c.Words) > 2 && path.Base(c.Words[0]) == "gh" && c.Words[1] == "pr" && c.Words[2] == "create"
+		return !dry && len(c.Words) > 2 && path.Base(c.Words[0]) == "gh" && c.Words[1] == "pr" && c.Words[2] == "create" &&
+			!slices.ContainsFunc(c.Words, opensBrowser)
 	}
 	return false
+}
+
+// endsLine reports a command that may end the line with the commands after it
+// not run, and its exit 0: exit, exec, which puts another program in the
+// shell's place, and return, which ends the line the harness evals.
+func endsLine(c shape.Command) bool {
+	return len(c.Words) > 0 && (c.Words[0] == "exit" || c.Words[0] == "exec" || c.Words[0] == "return")
+}
+
+// asksHelp reports a word that makes git or gh print its help and do nothing
+// else. As in commitReports, a message that spells it reads as one too.
+func asksHelp(w string) bool { return w == "--help" || w == "-h" }
+
+// dryCluster reports a cluster of `git push`'s short options that holds n, its
+// --dry-run: -n, -nu, -fn. A value glued to -o may hold one too, and the
+// window is then longer, never shorter.
+func dryCluster(w string) bool {
+	return len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.Contains(w, "n")
+}
+
+// opensBrowser reports a word of `gh pr create` that hands the pull request to
+// the browser, where nothing says it was opened: --web, or -w, alone or after
+// the short options that take no value (-d, -e, -f).
+func opensBrowser(w string) bool {
+	if w == "--web" || strings.HasPrefix(w, "--web=") {
+		return true
+	}
+	cluster, short := strings.CutPrefix(w, "-")
+	return short && strings.HasPrefix(strings.TrimLeft(cluster, "def"), "w")
 }
 
 // commitReports reports a `git commit` whose words make it a dry run without
@@ -200,21 +246,31 @@ func commitReports(words []string) bool {
 }
 
 // GitVerb is the git subcommand words run, past git's own options and the
-// values -C and -c take; "" where words run no git or name none. It allocates
-// nothing.
+// values -C, -c and the long ones (GitLongValueOption) take; "" where words
+// run no git or name none. It allocates nothing.
 func GitVerb(words []string) string {
 	if len(words) == 0 || path.Base(words[0]) != "git" {
 		return ""
 	}
 	for i := 1; i < len(words); i++ {
 		switch w := words[i]; {
-		case w == "-C" || w == "-c" || w == "--git-dir" || w == "--work-tree" || w == "--namespace" || w == "--exec-path" || w == "--super-prefix":
+		case w == "-C" || w == "-c" || GitLongValueOption(w):
 			i++ // its value
 		case !strings.HasPrefix(w, "-"):
 			return w
 		}
 	}
 	return ""
+}
+
+// GitLongValueOption reports one of git's own long options whose value is the
+// next word. Written with an =, the value is in the option's own word.
+func GitLongValueOption(w string) bool {
+	switch w {
+	case "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env", "--attr-source":
+		return true
+	}
+	return false
 }
 
 // WindowObligationID is the id of a row owed in w, in scope: a turn row's is

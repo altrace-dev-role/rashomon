@@ -126,8 +126,9 @@ func gateRole(g *GateState, owed []string) Role {
 // the marker by its withheld word. A counted write withheld for want of
 // consent sets no_consent whether or not a row covers it (withheldConsent).
 // Of several markers the field keeps the one that holds the flag: oversize,
-// then no_project, then no_consent.
-func writtenOf(run *store.Run, gates []GateState, writes []write, unnamed []int64, at int64) writtenSet {
+// then no_project, then no_consent. owner is the call of each execution's seq
+// (callOwners), read only where unnamed holds a write.
+func writtenOf(run *store.Run, gates []GateState, writes []write, unnamed []int64, owner map[int64]int64, at int64) writtenSet {
 	var roots []string
 	owed := owedRoots(gates)
 	for i := range gates {
@@ -178,11 +179,6 @@ func writtenOf(run *store.Run, gates []GateState, writes []write, unnamed []int6
 		}
 	}
 	if len(unnamed) > 0 {
-		all := map[int64]bool{}
-		for i := range run.Declarations {
-			all[run.Declarations[i].Seq] = true
-		}
-		owner := withCalls(run, all, at)
 		latest := map[int64]int64{}
 		for _, s := range unnamed {
 			if s <= at {

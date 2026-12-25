@@ -68,7 +68,7 @@ func TestT46_AClimbingWriteIsPlacedWhereItsKeptDirectoryLandsIt(t *testing.T) {
 				want = []string{c.want}
 			}
 			var got []string
-			for _, e := range writtenOf(run, nil, []write{w}, nil, 10).roots {
+			for _, e := range writtenOf(run, nil, []write{w}, nil, nil, 10).roots {
 				got = append(got, e.Root)
 			}
 			if !slices.Equal(got, want) {
@@ -84,7 +84,7 @@ func TestT46_AClimbingWriteIsPlacedWhereItsKeptDirectoryLandsIt(t *testing.T) {
 		run := &store.Run{Declarations: keyed}
 		path := "../sibling-repo/app/new.py"
 		w := write{Seq: 2, Path: &path, Class: ClassSource, Tool: "Bash"}
-		if got := writtenOf(run, nil, []write{w}, nil, 10).roots; len(got) != 0 {
+		if got := writtenOf(run, nil, []write{w}, nil, nil, 10).roots; len(got) != 0 {
 			t.Errorf("writtenOf names roots %v for a write with no call; want none", got)
 		}
 		if (&placer{run: run, at: 10}).placed(&w) {

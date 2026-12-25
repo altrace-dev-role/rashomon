@@ -3,6 +3,7 @@ package shape
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 )
 
 // NotRun reports a line whose runners never started: the line names at least
@@ -32,36 +33,66 @@ func NotRun(toolName string, toolInput json.RawMessage, stdout, stderr []byte) b
 	if !ok || len(p.runners) == 0 {
 		return false
 	}
+	missing := missingWords{}
 	for _, g := range p.runners {
 		for _, word := range g.launches {
-			if !reportedMissing(stdout, word) && !reportedMissing(stderr, word) {
+			if word == "" {
 				return false
 			}
+			missing[word] = true
 		}
 	}
-	return true
+	return missing.reportedBy(stdout, stderr)
 }
 
-// reportedMissing reports a line of out, trailing spaces and a carriage
-// return left off, that ends with a shell's not-found message for word.
-func reportedMissing(out []byte, word string) bool {
-	if word == "" {
-		return false
+// missingWords are the distinct program words no output has yet reported as
+// not found.
+type missingWords map[string]bool
+
+// reportedBy reports whether every word of m ends a line of one of outs in a
+// shell's not-found message for it, the line's trailing spaces and carriage
+// return left off. Each output is read once, whatever the number of words:
+// a line names the word it reports (strike), so it is looked up in m, where a
+// search of the output for each word cost the two multiplied.
+func (m missingWords) reportedBy(outs ...[]byte) bool {
+	// colons is the most ": " any word holds, 0 but for a program quoted with
+	// one in its path: how many of a line's may stand inside the word.
+	colons := 0
+	for word := range m {
+		colons = max(colons, strings.Count(word, ": "))
 	}
-	zsh := []byte("command not found: " + word)
-	bash := []byte(": " + word + ": command not found")
-	dash := []byte(": " + word + ": not found")
-	for len(out) > 0 {
-		line := out
-		if i := bytes.IndexByte(out, '\n'); i >= 0 {
-			line, out = out[:i], out[i+1:]
-		} else {
-			out = nil
-		}
-		line = bytes.TrimRight(line, " \t\r")
-		if bytes.HasSuffix(line, zsh) || bytes.HasSuffix(line, bash) || bytes.HasSuffix(line, dash) {
-			return true
+	for _, out := range outs {
+		for len(out) > 0 && len(m) > 0 {
+			line := out
+			if i := bytes.IndexByte(out, '\n'); i >= 0 {
+				line, out = out[:i], out[i+1:]
+			} else {
+				out = nil
+			}
+			line = bytes.TrimRight(line, " \t\r")
+			if rest, ok := bytes.CutSuffix(line, []byte(": command not found")); ok {
+				m.strike(rest, "", colons)
+			}
+			if rest, ok := bytes.CutSuffix(line, []byte(": not found")); ok {
+				m.strike(rest, "", colons)
+			}
+			m.strike(line, "command not found", colons)
 		}
 	}
-	return false
+	return len(m) == 0
+}
+
+// strike takes from m each word that ends text right after a ": " with before
+// in front of it. colons of the ": " may stand in the word itself.
+func (m missingWords) strike(text []byte, before string, colons int) {
+	for end := len(text); colons >= 0; colons-- {
+		at := bytes.LastIndex(text[:end], []byte(": "))
+		if at < 0 {
+			return
+		}
+		if bytes.HasSuffix(text[:at], []byte(before)) {
+			delete(m, string(text[at+2:]))
+		}
+		end = at
+	}
 }

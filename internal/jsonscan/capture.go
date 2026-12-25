@@ -10,7 +10,7 @@ import (
 // and, for a key, to s.key up to the longest path element.
 func (s *streamer) str(t uint64, asKey bool) error {
 	s.pos++
-	t &= s.captured()
+	t &= s.captured
 	var tmp [utf8.UTFMax]byte
 	for {
 		if s.pos >= s.end && !s.fill() {

@@ -71,6 +71,8 @@ type classified struct {
 	writes    []write
 	unnamed   []int64
 	rewritten []int64
+	// lookups are the maps over the run its readers share.
+	lookups
 	// learned is indexLearned's answer at the point, which stale-evidence
 	// reads: nothing raises it before a family is established.
 	learned bool
@@ -152,7 +154,7 @@ func evaluate(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, key []byte, 
 	}
 	picked := pickExecutions(run)
 	runs, writes, unnamed, rewritten, keys := classifyWith(run, picked)
-	c.runs, c.writes, c.unnamed, c.rewritten = runs, writes, unnamed, rewritten
+	c.runs, c.writes, c.unnamed, c.rewritten, c.picked = runs, writes, unnamed, rewritten, picked
 	pt.picked = picked
 	snap.Gates = gateStates(runs, writes, unnamed, keys, at, &pt)
 	nowMS := now.UnixMilli()

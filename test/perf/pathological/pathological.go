@@ -4,9 +4,11 @@
 // and cmd/rashomon's, which run the hook entry on each one and bound its peak
 // RSS (RES-29). One table, so a shape added at one level is measured at both.
 //
-// It imports nothing: internal/shape's own tests import it, and anything that
-// imported shape would be a cycle.
+// It imports nothing of this module: internal/shape's own tests import it, and
+// anything that imported shape would be a cycle.
 package pathological
+
+import "strings"
 
 // Line is a command line built as Prefix, then Unit repeated as many times as
 // the caller's size allows, then Suffix. A unit holding a backslash, a newline
@@ -45,5 +47,16 @@ func Lines() []Line {
 		// A shell's -c line is a line of its own, which more than one walk
 		// of the call reads (card RES29b).
 		{"a -c line of escaped blanks after eval", "bash -c 'eval ", "\\ ", "'"},
+		// Lines just under the token bound (RES-9) that cost a reading its
+		// tokens squared: every word a shell's name with no -c after it, the
+		// same behind each of forty -c lines, and one command repeated, whose
+		// runs, cds, stages or limits were each searched for the others. The
+		// blanks and the long words only fill the payload.
+		{"shell names", "echo", " " + strings.Repeat("a/", 63) + "sh", ""},
+		{"-c lines of shell names", "", "bash -c 'echo" + strings.Repeat(" sh", 65_000) + "';", ""},
+		{"cds between runs", strings.Repeat("cd\nmake\n", 16_500), " ", ""},
+		{"a pipe of runs", strings.Repeat("make|", 33_000) + "tail", " ", ""},
+		{"runs on lines of their own", strings.Repeat("make\n", 66_000), " ", ""},
+		{"limits before runs", strings.Repeat("timeout 1 make\n", 22_000), " ", ""},
 	}
 }

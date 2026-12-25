@@ -223,6 +223,17 @@ func TestPRGate_BoundaryCall(t *testing.T) {
 		text       string
 	}{
 		{"push", "Bash", map[string]any{"command": "git add . && git -C sub push"}, true, false, ""},
+		{"push past -c", "Bash", map[string]any{"command": "git -c a=b push"}, true, false, ""},
+		{"push past --git-dir", "Bash", map[string]any{"command": "git --git-dir X push"}, true, false, ""},
+		{"push past --work-tree", "Bash", map[string]any{"command": "git --work-tree X push"}, true, false, ""},
+		{"push past --namespace", "Bash", map[string]any{"command": "git --namespace X push"}, true, false, ""},
+		{"push past --exec-path", "Bash", map[string]any{"command": "git --exec-path X push"}, true, false, ""},
+		{"push past --super-prefix", "Bash", map[string]any{"command": "git --super-prefix X push"}, true, false, ""},
+		{"push past --config-env", "Bash", map[string]any{"command": "git --config-env a=B push"}, true, false, ""},
+		{"push past --attr-source", "Bash", map[string]any{"command": "git --attr-source X push"}, true, false, ""},
+		{"a commit past --config-env", "Bash", map[string]any{"command": "git --config-env a=B commit -m x"}, true, false, ""},
+		{"a commit past --attr-source", "Bash", map[string]any{"command": "git --attr-source X commit -m x"}, true, false, ""},
+		{"a dry run past --git-dir", "Bash", map[string]any{"command": "git --git-dir X push --dry-run"}, false, false, ""},
 		{"a dry run", "Bash", map[string]any{"command": "git push --dry-run"}, false, false, ""},
 		{"a search for the words", "Bash", map[string]any{"command": `grep "git push" notes`}, false, false, ""},
 		{"stash", "Bash", map[string]any{"command": "git stash push"}, false, false, ""},

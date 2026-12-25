@@ -358,25 +358,37 @@ func (p *lineParser) maskedBy(l list, g int) *string {
 	return keep
 }
 
+// stagesAfter reads the stages after g's in each pipeline of l, and inside
+// each stage. The first stage of a pipeline that holds g is the one whose
+// followers are read: a later one's are among them, so they name nothing new.
 func (p *lineParser) stagesAfter(l list, g int, drop, keep **string) {
 	for _, it := range l.items {
 		for _, pl := range it.ao.pipes {
+			read := false
 			for n, c := range pl.stages {
-				if n < len(pl.stages)-1 && p.holds(c, g) {
-					for _, after := range pl.stages[n+1:] {
-						w := &stageNames[p.stageWord(after)]
-						switch {
-						case !keepsSummary(p.stageWord(after)):
-							if *drop == nil {
-								*drop = w
-							}
-						case *keep == nil:
-							*keep = w
-						}
-					}
+				if !read && n < len(pl.stages)-1 && p.holds(c, g) {
+					read = true
+					p.followers(pl.stages[n+1:], drop, keep)
 				}
 				p.stagesIn(c, g, drop, keep)
 			}
+		}
+	}
+}
+
+// followers sets drop to the word of the first of stages that drops the
+// summary and keep to that of the first that keeps it, each where it is not
+// set yet.
+func (p *lineParser) followers(stages []command, drop, keep **string) {
+	for _, after := range stages {
+		stage := p.stageWord(after)
+		switch {
+		case !keepsSummary(stage):
+			if *drop == nil {
+				*drop = &stageNames[stage]
+			}
+		case *keep == nil:
+			*keep = &stageNames[stage]
 		}
 	}
 }

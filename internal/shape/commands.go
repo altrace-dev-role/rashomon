@@ -16,12 +16,15 @@ import (
 // here-string feeding the command, whose text is the command's input, not
 // its words. Hidden marks a command whose status is not the line's own
 // (lastHiding): the line may exit 0 where the command did not, whatever
-// program it runs.
+// program it runs. Guarded marks a command a `||` before it may have skipped
+// (guardWalk): the line may exit 0 and the command not have run at all. No
+// record holds either.
 type Command struct {
 	Words   []string
 	Expands []bool
 	Heredoc bool
 	Hidden  bool
+	Guarded bool
 }
 
 // Commands is every simple command of line in line order, split where the
@@ -51,9 +54,9 @@ func commands(line *listReading, pastAssignments bool) ([]Command, bool) {
 		return nil, false
 	}
 	var out []Command
-	hiding := lastHiding(toks)
+	hiding, guards := lastHiding(toks), guardWalk{toks: toks}
 	ok := eachCommand(toks, pastAssignments, func(c Command, stage int) bool {
-		c.Hidden = stage <= hiding
+		c.Hidden, c.Guarded = stage <= hiding, guards.at(stage)
 		out = append(out, c)
 		return false
 	})

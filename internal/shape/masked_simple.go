@@ -119,17 +119,18 @@ func (p *lineParser) parseSimple() (command, bool) {
 
 // runsShellLine reports a shell's -c anywhere on the command whose words are
 // ws and whose program is toks[i] -- `bash -c`, `sudo sh -lc` -- which runs a
-// line of its own that is not looked into.
+// line of its own that is not looked into. One pass, with whether a shell
+// stands before the word: a search past each shell for its -c cost a line of
+// n shell names n squared, and the parser asks this of every command of every
+// Bash line (RES-29).
 func runsShellLine(toks []token, ws []int, i int) bool {
-	for n, j := range ws {
-		if t := toks[j]; j < i || t.meta || t.opaque || !shells[path.Base(t.text)] {
-			continue
+	shell := false
+	for _, j := range ws {
+		t := toks[j]
+		if w := t.text; shell && len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.ContainsRune(w, 'c') {
+			return true
 		}
-		for _, a := range ws[n+1:] {
-			if w := toks[a].text; len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.ContainsRune(w, 'c') {
-				return true
-			}
-		}
+		shell = shell || j >= i && !t.meta && !t.opaque && shells[path.Base(t.text)]
 	}
 	return false
 }
