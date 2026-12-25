@@ -45,10 +45,14 @@ func (e *ThenCheck) Kind() (string, int) { return e.Type, e.SchemaVersion }
 // SetSeq is the seq the store allocated the record under the run's lock.
 func (e *ThenCheck) SetSeq(seq *int64) { e.Seq = seq }
 
-// readThenCheck files a then_check line in run.
+// readThenCheck files a then_check line in run, one that is the run's own
+// (ownEvent).
 func readThenCheck(run *Run, line []byte, kind string, version int) error {
 	var rec ThenCheck
 	if err := decodeAs(line, &rec, kind, version); err != nil {
+		return err
+	}
+	if err := ownEvent(run, &rec.EventHeader); err != nil {
 		return err
 	}
 	run.ThenChecks = append(run.ThenChecks, rec)

@@ -178,9 +178,25 @@ func BaseID(key string) string {
 // the epoch it is read in: given is Delivered's set, and no line under the
 // epoch's key says it was given (or withheld by its arm) since the last
 // compaction. A compaction re-arms every lesson given before it, and
-// nothing else does.
+// nothing else does. With no epoch the caller read no compaction: there was
+// none, or its mark was not read (a transcript that is gone, a boundary
+// further back than the tail that is read). A lesson given after an earlier
+// compaction then has its line under that epoch's key and none under its
+// bare id, so with no epoch a line under any key of the id (BaseID) says it
+// was given, and a mark that is not read re-arms nothing (HD6-1).
 func Armed(given map[string]bool, id, epoch string) bool {
-	return !given[DeliveryKey(id, epoch)]
+	if given[DeliveryKey(id, epoch)] {
+		return false
+	}
+	if epoch != "" {
+		return true
+	}
+	for key, was := range given {
+		if was && BaseID(key) == id {
+			return false
+		}
+	}
+	return true
 }
 
 // Delivery is a lesson's finding at a trigger: the note, which renders as at

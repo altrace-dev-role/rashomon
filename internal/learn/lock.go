@@ -13,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -129,9 +130,12 @@ func (t tail) cut(path string) error {
 	return os.Truncate(path, int64(t.keep))
 }
 
-// readKey reads the learner's key; none is no key and no error.
+// readKey reads the learner's key; none is no key and no error. A key that
+// is no regular file, or is over keyMaxBytes, is the read's error: a named
+// pipe there is never waited on (HD6-8), and a key that is there and does
+// not read is never taken for no key (ensureKey).
 func (l *Ledger) readKey() ([]byte, error) {
-	key, err := os.ReadFile(filepath.Join(l.root, DirLearn, FileKey))
+	key, err := regfile.ReadCapped(filepath.Join(l.root, DirLearn, FileKey), keyMaxBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -206,8 +210,9 @@ func (l *Ledger) settle(now time.Time) (*Ledger, error) {
 // unchanged is whether the file at path already holds b. write leaves such
 // a file as it is, so a save that changes no lesson replaces the manifest
 // alone, and a label command stopped in it has written nothing but its
-// row: the tail settle cuts.
+// row: the tail settle cuts. The read is capped at b's own length: a longer
+// file does not hold b, and what is not a regular file is not read (HD6-8).
 func unchanged(path string, b []byte) bool {
-	old, err := os.ReadFile(path)
+	old, err := regfile.ReadCapped(path, int64(len(b)))
 	return err == nil && bytes.Equal(old, b)
 }

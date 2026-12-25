@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,7 +31,10 @@ func (g readGraph) placeFromPlatform(name string) (platform.Place, bool) {
 
 // moreFromPlatform asks platform.Resolve for every matching synced Go symbol
 // when engine.Impact capped its candidate list at 10 (PF-PL8), returning the
-// candidates not already present in shownNear.
+// candidates not already present in shownNear. Each shown node accounts for
+// one candidate at most (hasCandidate), the node with the longest directory
+// first, so of two packages whose paths end alike the deeper one takes its
+// own. The candidates are the sync's ids, not names the index knows.
 func (g readGraph) moreFromPlatform(name string, shownNear []graph.ID) []string {
 	if g.root == "" {
 		return nil
@@ -39,24 +43,59 @@ func (g readGraph) moreFromPlatform(name string, shownNear []graph.ID) []string 
 	defer cancel()
 	_, err := platform.Resolve(ctx, g.root, name)
 	var pr *platform.NameRefused
-	if !errors.As(err, &pr) || len(pr.Candidates) <= len(shownNear) {
+	if !errors.As(err, &pr) {
 		return nil
 	}
+	deepest := slices.Clone(shownNear)
+	slices.SortStableFunc(deepest, func(a, b graph.ID) int { return len(symDir(b)) - len(symDir(a)) })
+	taken := make([]bool, len(pr.Candidates))
+	for _, id := range deepest {
+		for i, cand := range pr.Candidates {
+			if !taken[i] && hasCandidate(id, cand) {
+				taken[i] = true
+				break
+			}
+		}
+	}
 	var extra []string
-	for _, cand := range pr.Candidates {
-		if !hasCandidate(shownNear, cand) {
+	for i, cand := range pr.Candidates {
+		if !taken[i] {
 			extra = append(extra, cand)
 		}
 	}
 	return extra
 }
 
-func hasCandidate(shownNear []graph.ID, cand string) bool {
-	for _, id := range shownNear {
-		s := string(id)
-		if s == cand || strings.HasSuffix(s, ":"+cand) {
-			return true
-		}
+// symDir is a symbol id's unit path (graph.SymID's third part), "" for a
+// node that is no symbol.
+func symDir(id graph.ID) string {
+	p := strings.SplitN(string(id), ":", 5)
+	if len(p) < 5 || p[0] != "sym" {
+		return ""
 	}
-	return false
+	return p[2]
+}
+
+// hasCandidate reports that id, a node of the index, is the symbol the sync
+// calls cand. The two name one symbol differently: the index by the
+// package's directory, its kind and its name in the package
+// (sym:<lang>:<dir>:<kind>:<Name>, graph.SymID), the sync by the kind and
+// the package's import path (<kind>:<import path>.<Name>). They are the
+// same where the kind and the name are equal and the import path is the
+// directory or ends in it, which a package's path does in a module whose
+// own path ends in its directory. A package at the repository's root, and
+// one in a module whose path ends otherwise, match nothing here, so their
+// symbols are listed under both ids and none is left out.
+func hasCandidate(id graph.ID, cand string) bool {
+	kind, qualified := symName(id)
+	dir := symDir(id)
+	if qualified == "" || dir == "" || dir == "." {
+		return false
+	}
+	ckind, rest, ok := strings.Cut(cand, ":")
+	if !ok || ckind != kind {
+		return false
+	}
+	pkg, ok := strings.CutSuffix(rest, "."+qualified)
+	return ok && (pkg == dir || strings.HasSuffix(pkg, "/"+dir))
 }

@@ -743,18 +743,11 @@ func marshalLine(rec any) ([]byte, error) {
 func nextSeq(f *os.File, dir string, sync func(*os.File) error) (int64, error) {
 	path := filepath.Join(dir, FileSeq)
 
-	last, err := readSeq(path)
+	// The counter, or the records where it is missing or damaged; a counter
+	// that is not a regular file is refused before the write below (lastSeq).
+	last, err := lastSeq(f, path)
 	if err != nil {
-		// Missing or unreadable: the records themselves are the authority.
-		// That read is through f, the handle whose lock this call already
-		// holds, not a second os.Open of the same path: on Windows a
-		// LockFileEx lock refuses a read through any other handle, including
-		// one opened by the lock's own holder (doc.go's "under the lock that
-		// writer holds" names f, not the path).
-		last, err = maxSeq(f)
-		if err != nil {
-			return 0, err
-		}
+		return 0, err
 	}
 
 	next := last + 1
@@ -763,14 +756,6 @@ func nextSeq(f *os.File, dir string, sync func(*os.File) error) (int64, error) {
 	}
 	fault.Inject(fault.PointStoreSeqAdvanced)
 	return next, nil
-}
-
-func readSeq(path string) (int64, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return 0, err
-	}
-	return strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 }
 
 // maxSeq reads the highest seq already in f, seeking to its start first. f is
@@ -895,25 +880,6 @@ func loadOrCreateMeta(path string) (InstallRecord, error) {
 		}
 	}
 	return InstallRecord{}, errors.New("store: " + FileInstallMeta + " is removed as often as it is made")
-}
-
-// loadMeta is the install record at path, waited on as settleAttempts says,
-// and never made: a missing file is an error matching fs.ErrNotExist.
-func loadMeta(path string) (InstallRecord, error) {
-	var meta InstallRecord
-	for attempt := 0; ; attempt++ {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return meta, err
-		}
-		if json.Unmarshal(b, &meta) == nil && meta.InstallID != "" {
-			return meta, nil
-		}
-		if attempt >= settleAttempts {
-			return meta, errors.New("store: install metadata is malformed")
-		}
-		time.Sleep(settleDelay)
-	}
 }
 
 // createExclusive publishes a fully written file under a name that must not

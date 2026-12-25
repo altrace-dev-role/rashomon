@@ -557,16 +557,20 @@ func stopsRun(d *store.Declaration, g *gateRun, ended bool) bool {
 	return ended && (*g.ExitCode == 137 || *g.ExitCode == 143)
 }
 
-// taskEnds is run's outcome_join records by the call's id, the first for an
-// id (card BG-OUTCOME phase 1); nil when it has none, which allocates
-// nothing.
+// taskEnds is run's outcome_join records by the call's id (card BG-OUTCOME
+// phase 1); nil when it has none, which allocates nothing. Where an id has
+// more than one, a join that is not a pass wins over one that is, as a
+// failed execution wins in outranks, and between two alike the first read
+// stays: a join read ahead of the call's real end, whoever wrote it, cannot
+// turn a failed run green (STORE-1).
 func taskEnds(run *store.Run) map[string]*store.OutcomeJoin {
 	if len(run.OutcomeJoins) == 0 {
 		return nil
 	}
 	ended := make(map[string]*store.OutcomeJoin, len(run.OutcomeJoins))
 	for i := range run.OutcomeJoins {
-		if j := &run.OutcomeJoins[i]; ended[j.ToolUseID] == nil {
+		j := &run.OutcomeJoins[i]
+		if cur := ended[j.ToolUseID]; cur == nil || cur.Outcome == store.ExecOK && j.Outcome != store.ExecOK {
 			ended[j.ToolUseID] = j
 		}
 	}

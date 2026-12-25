@@ -14,6 +14,8 @@ import (
 // of three.
 func TestUnitBriefMiss_IsTheSecondNonCriticalKind(t *testing.T) {
 	rec := NewUnitBriefMiss("s", 7, "sha256:u", UnitBriefAbsent, 5)
+	seq := int64(8) // as AppendRecord sets it: a line with no seq is not the run's own (ownEvent)
+	rec.SetSeq(&seq)
 	b, err := json.Marshal(rec)
 	if err != nil {
 		t.Fatal(err)

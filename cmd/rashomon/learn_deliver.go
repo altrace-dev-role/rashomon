@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/directive"
@@ -75,7 +76,12 @@ func learnJoin(st *store.Store, p *hook.Post, env hook.SteerEnv, transcript stri
 	if len(fired) == 0 || learnOff(root, proj) {
 		return nil
 	}
-	lines, _, _ := st.ReadSteer(c.Session)
+	lines, _, err := st.ReadSteer(c.Session)
+	if err != nil {
+		// The log says what was given. Unread, it would say nothing was, and
+		// each call that fires a lesson would be given it again (HD6-4).
+		return nil
+	}
 	given := learn.Delivered(lines)
 	epoch := compactEpoch(transcript)
 	for _, ls := range fired {
@@ -124,7 +130,7 @@ func learnSteps(c hook.CallFacts, root string) []trace.Step {
 }
 
 // compactEpoch is the mark of the session's last compaction, "" for none:
-// the first twelve characters of its compact_boundary's uuid, read from the
+// the first twelve bytes of its compact_boundary's uuid (epochOf), read from the
 // transcript the payload names, from its tail only (a bounded read, whatever the
 // transcript's size). A compaction (events.Boundary, form compact)
 // re-arms every lesson given before it (learn.Armed), and a lesson given
@@ -138,5 +144,23 @@ func compactEpoch(transcript string) string {
 	if err != nil || !ok {
 		return ""
 	}
-	return b.UUID[:min(len(b.UUID), 12)]
+	return epochOf(b.UUID)
+}
+
+// epochOf is the mark a boundary's uuid gives: its first twelve bytes, cut
+// back to the end of a whole character. The uuid is the transcript's text and
+// not always a UUID: cut inside a character, the mark would be written to the
+// steer log as another string than the one asked of it (the encoder replaces
+// a broken character), no line would ever say the lesson was given in the
+// epoch, and each trigger would give it again (HD6-9). A uuid that is not
+// text at all gives no mark, for the same reason.
+func epochOf(uuid string) string {
+	n := min(len(uuid), 12)
+	for n > 0 && n < len(uuid) && !utf8.RuneStart(uuid[n]) {
+		n--
+	}
+	if !utf8.ValidString(uuid[:n]) {
+		return ""
+	}
+	return uuid[:n]
 }

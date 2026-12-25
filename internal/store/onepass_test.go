@@ -65,14 +65,21 @@ func readTwoPass(run *Run, line []byte) {
 			}
 		}
 	case TypeAfterHit:
+		// The four kinds a judge reads facts of a call from are read only
+		// where they are the run's own (ownEvent, STORE-5): the rule is not
+		// part of what R4 compares, so both readers apply the one copy.
 		var rec AfterHit
 		if err = json.Unmarshal(line, &rec); err == nil {
-			run.AfterHits = append(run.AfterHits, rec)
+			if err = ownEvent(run, &rec.EventHeader); err == nil {
+				run.AfterHits = append(run.AfterHits, rec)
+			}
 		}
 	case TypeThenCheck:
 		var rec ThenCheck
 		if err = json.Unmarshal(line, &rec); err == nil {
-			run.ThenChecks = append(run.ThenChecks, rec)
+			if err = ownEvent(run, &rec.EventHeader); err == nil {
+				run.ThenChecks = append(run.ThenChecks, rec)
+			}
 		}
 	case TypePlanCheck:
 		var rec PlanCheck
@@ -82,7 +89,9 @@ func readTwoPass(run *Run, line []byte) {
 	case TypeUnitBriefMiss:
 		var rec UnitBriefMiss
 		if err = json.Unmarshal(line, &rec); err == nil {
-			run.UnitBriefMisses = append(run.UnitBriefMisses, rec)
+			if err = ownEvent(run, &rec.EventHeader); err == nil {
+				run.UnitBriefMisses = append(run.UnitBriefMisses, rec)
+			}
 		}
 	case TypeConflictCheck:
 		var rec ConflictCheck
@@ -92,7 +101,9 @@ func readTwoPass(run *Run, line []byte) {
 	case TypeOutcomeJoin:
 		var rec OutcomeJoin
 		if err = json.Unmarshal(line, &rec); err == nil {
-			run.OutcomeJoins = append(run.OutcomeJoins, rec)
+			if err = ownEvent(run, &rec.EventHeader); err == nil {
+				run.OutcomeJoins = append(run.OutcomeJoins, rec)
+			}
 		}
 	case TypeInstructions:
 		var rec Instructions

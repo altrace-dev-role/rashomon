@@ -9,7 +9,7 @@ K = "internal/learn/kept.go"
 VALUES = "TestKept_AppendRowChecksARowsValuesOneByOne"
 
 m("KEPT-1 AppendRow checks a row as one line", K,
-  "\treturn appendRow(root, project, name, row, screenValues)\n", "\treturn appendRow(root, project, name, row, screen)\n", VALUES)
+  "\t_, err := appendRow(root, project, name, row, screenValues)\n", "\t_, err := appendRow(root, project, name, row, screen)\n", VALUES)
 m("KEPT-1 no word of a row is checked", K,
   "\t\tif secretshape.Secretish(w) {\n", "\t\tif false && secretshape.Secretish(w) {\n", VALUES)
 m("KEPT-1 a row's strings are not read", K,

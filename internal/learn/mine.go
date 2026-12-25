@@ -108,6 +108,10 @@ type MineResult struct {
 	// to the ledger, Present were there already, and Barred were refused for
 	// being secret-shaped.
 	Candidates, Proposed, Present, Barred int
+	// ModeKept counts the Present ones that hold another mode than the run
+	// was asked for (MineOptions.Mode): each keeps its own, and the run says
+	// so. A run asked for no mode counts none.
+	ModeKept int
 }
 
 // mark is how far one transcript was read. The time is in whole seconds: a
@@ -401,7 +405,12 @@ func lookbackSteps(f *os.File, offset int64, read func(io.Reader, func(trace.Ste
 // propose adds to the ledger, at proposed, a lesson for each key the episodes
 // kept make a candidate of. A lesson's id is a digest of its key, so a key
 // proposed before is Present, whatever tier it has reached since: the lesson
-// under the id has to hold the key (minedID).
+// under the id has to hold the key (minedID). A lesson that is Present keeps
+// the mode it was proposed with: the mode a run asks for (modeOpt) is that of
+// the lessons it adds, and where it is not the mode of one there already the
+// run counts it (ModeKept) and Write says so. Counted as present and no more,
+// a run with --mode read as if it had set the mode of every lesson it named
+// (HD6-7).
 func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time, modeOpt string) error {
 	mode := cmp.Or(modeOpt, ModePreventive)
 	shared := sharedTemplates(rows)
@@ -416,6 +425,9 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time, modeO
 		id, present := l.minedID(c.Key, sum[:])
 		if present {
 			res.Present++
+			if modeOpt != "" && l.otherMode(id, c.Key, mode) {
+				res.ModeKept++
+			}
 			continue
 		}
 		// The template is a line a tool printed, so a text made of one is tainted.
@@ -440,6 +452,18 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time, modeO
 		return nil
 	}
 	return l.Save()
+}
+
+// otherMode reports that the lesson under id holds key k and is delivered in
+// another mode than mode. An id held by a lesson of another key (minedID's
+// last case) says nothing of this key's mode.
+func (l *Ledger) otherMode(id string, k episode.Key, mode string) bool {
+	i := l.index(id)
+	if i < 0 {
+		return false
+	}
+	held := l.file.Lessons[i].Key
+	return held != nil && *held == k && l.file.Lessons[i].Mode != mode
 }
 
 // Write prints what a run did, each line within 80 columns.
@@ -480,6 +504,9 @@ func (r MineResult) Write(w io.Writer) error {
 	}
 	fmt.Fprintf(bw, "%d candidates pass the gate: %d new lessons at proposed, %d there already\n",
 		r.Candidates, r.Proposed, r.Present)
+	if r.ModeKept > 0 {
+		fmt.Fprintf(bw, "%d of those there already keep another mode than --mode asked: the\nmode is set when a lesson is proposed and is not changed after\n", r.ModeKept)
+	}
 	if r.Barred > 0 {
 		fmt.Fprintf(bw, "%d candidates not proposed: their text is secret-shaped\n", r.Barred)
 	}

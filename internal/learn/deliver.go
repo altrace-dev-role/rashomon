@@ -17,8 +17,8 @@ import (
 // (D171 LD11).
 const UncheckedKey = "#unchecked"
 
-// pickAll is the most approved lessons a project can hold for each to be
-// given whatever the prompt names (L4).
+// pickAll is the most approved lessons with no key a project can hold for
+// each to be given whatever the prompt names (L4).
 const pickAll = 3
 
 // SourceLocal and SourcePack are learned-fact's two kinds (pattern.Kinds): a
@@ -70,11 +70,20 @@ func UncheckedMessage(u Unchecked) (render.Message, error) {
 // that a person approved (ApprovedUnixMS is set: defence in depth, as the
 // signature is tamper evidence and not a boundary), that is relevant, and
 // whose Message builds. Every lesson is relevant when
-// a holds pickAll or fewer; past that, one whose text names one of the
-// prompt's paths whole (namesAny). An unchecked state gives none. Which tiers may
+// a holds pickAll or fewer with no key; past that, one whose text names one of the
+// prompt's paths whole (namesAny). A lesson with a key is the trigger path's
+// and never the prompt's (pick passes it over), so it is not counted: a
+// project's mined lessons would else turn its few plain ones off for every
+// prompt that names no path of theirs (HD6-3). An unchecked state gives none. Which tiers may
 // arrive is ReadActive's to decide, once.
 func Pick(a Active, delivered func(id string) bool, paths []string) (Lesson, render.Message, bool) {
-	all := len(a.Lessons) <= pickAll
+	keyless := 0
+	for i := range a.Lessons {
+		if a.Lessons[i].Key == nil {
+			keyless++
+		}
+	}
+	all := keyless <= pickAll
 	return pick(a, delivered, paths, all)
 }
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -331,17 +333,21 @@ func notSentLine(ls learn.Lesson) string {
 	return ""
 }
 
+// importLessons is `rashomon learn import FILE`. The file is one a person
+// names and someone else wrote: it is read through regfile, so a named pipe
+// at the path is refused and not waited on, and a file over
+// learn.ImportMaxBytes is refused by its size, where a read cut at the cap
+// said it was no lessons file (HD6-8).
 func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
-	f, err := os.Open(path)
+	b, err := regfile.ReadCapped(path, learn.ImportMaxBytes)
 	if err != nil {
 		return err
 	}
-	defer f.Close() //nolint:errcheck // read-only
 	had := map[string]bool{}
 	for _, ls := range l.Lessons() {
 		had[ls.ID] = true
 	}
-	added, skipped, err := l.Import(f, time.Now())
+	added, skipped, err := l.Import(bytes.NewReader(b), time.Now())
 	if err != nil {
 		return err
 	}

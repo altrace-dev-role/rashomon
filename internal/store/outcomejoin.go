@@ -33,10 +33,14 @@ func (e *OutcomeJoin) Kind() (string, int) { return e.Type, e.SchemaVersion }
 // SetSeq is the seq the store allocated the record under the run's lock.
 func (e *OutcomeJoin) SetSeq(seq *int64) { e.Seq = seq }
 
-// readOutcomeJoin files an outcome_join line in run.
+// readOutcomeJoin files an outcome_join line in run, one that is the run's
+// own (ownEvent).
 func readOutcomeJoin(run *Run, line []byte, kind string, version int) error {
 	var rec OutcomeJoin
 	if err := decodeAs(line, &rec, kind, version); err != nil {
+		return err
+	}
+	if err := ownEvent(run, &rec.EventHeader); err != nil {
 		return err
 	}
 	run.OutcomeJoins = append(run.OutcomeJoins, rec)

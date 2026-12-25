@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // InstallRecord is install.json: the install's identity, and what watch
@@ -52,10 +54,12 @@ var installRecordKeys = []string{
 }
 
 // ReadInstallRecord reads install.json under root. It returns ErrNoStore
-// when there is none, and creates nothing either way.
+// when there is none, and creates nothing either way. The read is
+// regfile.ReadCapped's, as loadMeta's is: a named pipe at the name is an
+// error at once, and a file over maxInstallRecordBytes is not read.
 func ReadInstallRecord(root string) (InstallRecord, error) {
 	var rec InstallRecord
-	b, err := os.ReadFile(filepath.Join(root, FileInstallMeta))
+	b, err := regfile.ReadCapped(filepath.Join(root, FileInstallMeta), maxInstallRecordBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return rec, ErrNoStore
 	}
@@ -72,10 +76,12 @@ func ReadInstallRecord(root string) (InstallRecord, error) {
 // the file atomically: a temporary file in the root, a full sync, then a
 // rename, so a hook reading it concurrently sees the old record or the new
 // one. The install id is not edit's to change, and a store with no
-// install.json is ErrNoStore: this never creates one.
+// install.json is ErrNoStore: this never creates one. A record that would
+// be over maxInstallRecordBytes is refused and the file left as it was: no
+// reader reads one that large, and every store open reads this file.
 func UpdateInstallRecord(root string, edit func(*InstallRecord)) error {
 	path := filepath.Join(root, FileInstallMeta)
-	b, err := os.ReadFile(path)
+	b, err := regfile.ReadCapped(path, maxInstallRecordBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return ErrNoStore
 	}
@@ -108,6 +114,9 @@ func UpdateInstallRecord(root string, edit func(*InstallRecord)) error {
 	encoded, err := json.Marshal(raw)
 	if err != nil {
 		return err
+	}
+	if len(encoded)+1 > maxInstallRecordBytes {
+		return fmt.Errorf("store: %s would be %d bytes, over its %d byte cap", FileInstallMeta, len(encoded)+1, maxInstallRecordBytes)
 	}
 	return ReplaceFile(path, append(encoded, '\n'))
 }

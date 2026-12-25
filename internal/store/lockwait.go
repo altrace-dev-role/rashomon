@@ -80,7 +80,7 @@ func (s *Store) LongestLockWait() (time.Duration, string, error) {
 	var longest int64
 	var in string
 	for _, name := range runs {
-		f, err := os.Open(filepath.Join(s.root, DirRuns, name, FileLockWait))
+		f, err := openLines(filepath.Join(s.root, DirRuns, name, FileLockWait)) // a named pipe at the note is an error, not a wait
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
