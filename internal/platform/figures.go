@@ -115,6 +115,7 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 	if err != nil || dg.sum != vouched.digests {
 		return nil
 	}
+	dg.within(ctx)
 	decls, declared, proven, possible := stated(live, names)
 	fr := freshness{root: root, dg: dg, known: map[string]bool{}}
 	var out []NameFigures
@@ -160,6 +161,9 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 		}
 		slices.SortFunc(given, func(first, second NameFigures) int { return strings.Compare(first.Dir, second.Dir) })
 		out = append(out, given...)
+	}
+	if dg.timedOut() {
+		return nil
 	}
 	return out
 }

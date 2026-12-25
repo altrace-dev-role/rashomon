@@ -600,7 +600,7 @@ func restorable(path, point string, write func() error) (func() error, error) {
 			}
 			return nil
 		}
-		return os.WriteFile(path, old, 0o600)
+		return writeShareFile(path, old) // whole or not at all: a cut undo must not tear the old file
 	}
 	if err := fault.Fail(point); err != nil {
 		return nil, err

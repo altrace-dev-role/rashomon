@@ -651,7 +651,12 @@ func TestTRU23_WriteCallSitesArePinned(t *testing.T) {
 		// TestDEMO2_TouchesNothingOfTheirs holds it; xray.Run writes --page's
 		// two HTML files at the user-named --page dir through internal/xray's
 		// already-pinned 2 sites).
-		{"../cmd/rashomon", 20},
+		// Moved 2026-12-24 (wave 9, W9-3 L7) to 19: watch.go's restorable puts
+		// the old bytes back through share.go's writeShareFile, already counted,
+		// so a watch undone part way tears no file. Its temporary name beside
+		// install.json, harnesses.json or consent.json is one the inventory's
+		// rows and purge's temp prefixes already name.
+		{"../cmd/rashomon", 19},
 		// Pinned 2026-12-22 (wave 2), each with nothing under the store.
 		// xray: command.go's two writes, the page at the path the person
 		// names or the default where they run it, and its explorer beside it;

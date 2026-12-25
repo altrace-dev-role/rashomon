@@ -179,8 +179,8 @@ func TestPLW1k_PathsArePgraphs(t *testing.T) {
 
 // TestPLW1l_DigestsParserRefusesWhatItCannotReadWhole: a torn last line, a
 // line of two fields or four, an empty field, a sha256 that is short, upper
-// case or not hex, a path named twice and a line over the cap are each
-// refused; the header alone is an empty set.
+// case or not hex, a path named twice for one package or with two sums and a
+// line over the cap are each refused; the header alone is an empty set.
 func TestPLW1l_DigestsParserRefusesWhatItCannotReadWhole(t *testing.T) {
 	sum := strings.Repeat("ab", 32)
 	for name, body := range map[string]string{
@@ -191,7 +191,8 @@ func TestPLW1l_DigestsParserRefusesWhatItCannotReadWhole(t *testing.T) {
 		"short":     "p\ta.go\t" + sum[:62] + "\n",
 		"upper":     "p\ta.go\t" + strings.ToUpper(sum) + "\n",
 		"not hex":   "p\ta.go\t" + strings.Repeat("zz", 32) + "\n",
-		"twice":     "p\ta.go\t" + sum + "\nq\ta.go\t" + sum + "\n",
+		"twice":     "p\ta.go\t" + sum + "\np\ta.go\t" + sum + "\n",
+		"two sums":  "p\ta.go\t" + sum + "\nq\ta.go\t" + strings.Repeat("cd", 32) + "\n",
 		"over line": "p\t" + strings.Repeat("x", maxDigestLine) + "\t" + sum + "\n",
 	} {
 		if got, err := parseDigests(strings.NewReader(DigestsHeader + "\n" + body)); err == nil {

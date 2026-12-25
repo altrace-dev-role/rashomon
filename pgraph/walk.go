@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -19,8 +20,10 @@ import (
 // (testdata, vendor, and names starting with . or _ are skipped; symbolic
 // links to directories are not followed). Each file counts as its slash path
 // under root and the SHA-256 of its bytes, in path order; a link to a regular
-// file counts as the bytes of the file it names, which is what a load reads
-// through it, so an edit of that file moves the digest. It is a superset of
+// file counts as where it points and the bytes of the file it names, which is
+// what a load reads through it. An edit of that file moves the digest, and so
+// does a file of the same bytes put in the link's place, so a tree a sync
+// refused for the link is another tree once it is gone. It is a superset of
 // what a sync reads (a file a build tag leaves out still counts), so an equal
 // digest means nothing a sync could read has changed, and a different one
 // may sync to the same facts. A sync takes it before it loads, so an edit
@@ -151,6 +154,13 @@ func WalkTree(ctx context.Context, root string) (Tree, error) {
 		}
 		if err != nil {
 			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			sum = "link " + strconv.Quote(target) + " " + sum
 		}
 		files = append(files, File{relSlash(root, p), sum})
 		return nil

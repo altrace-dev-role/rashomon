@@ -334,7 +334,10 @@ func normalisePath(root, abs string) (string, error) {
 	return normaliseUnder(r, abs)
 }
 
-// normaliseUnder is normalisePath for a root already symlink-resolved.
+// normaliseUnder is normalisePath for a root already symlink-resolved. What
+// it refuses is a *LoadError, since it is the tree that holds the link leading
+// out: a hook that took it for a failure of the machine would load the whole
+// tree on every call, to refuse it again.
 func normaliseUnder(realRoot, abs string) (string, error) {
 	a, err := filepath.EvalSymlinks(abs)
 	if err != nil {
@@ -342,7 +345,7 @@ func normaliseUnder(realRoot, abs string) (string, error) {
 	}
 	rel, err := filepath.Rel(realRoot, a)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("pgraph: %s is outside the scan root", abs)
+		return "", &LoadError{[]string{abs + " is outside the scan root"}}
 	}
 	return filepath.ToSlash(rel), nil
 }

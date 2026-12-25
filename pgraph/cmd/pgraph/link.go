@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -25,15 +24,13 @@ const linkTimeout = 2 * defaultTimeout
 // The status is 0 on links written, 1 on a link that failed and wrote
 // nothing, 2 on a usage error.
 func runLink(args []string, stdout, stderr io.Writer) int {
-	fl := flag.NewFlagSet("pgraph link", flag.ContinueOnError)
-	fl.SetOutput(stderr)
+	fl := newFlags("pgraph link", stderr)
 	timeout := fl.Duration("timeout", linkTimeout, "the most the loads of the two trees may take")
 	from := fl.String("from", "", "the `revision` <old-dir> is at (default a digest of the tree)")
 	to := fl.String("to", "", "the `revision` <new-dir> is at (default a digest of the tree)")
 	out := fl.String("out-root", "", "keep the links under `dir`/"+pgraph.StateDir+" (default <new-dir>)")
 	if err := fl.Parse(args); err != nil || fl.NArg() != 2 || *timeout <= 0 {
-		fmt.Fprint(stderr, usage)
-		return 2
+		return usageEnd(fl, err, false, stdout, stderr)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
@@ -125,14 +122,16 @@ func loadTree(ctx context.Context, root string) ([]*pgraph.Program, string, erro
 }
 
 // mergeLinks adds links to those root's links file holds, under root's lock,
-// and is how many it holds then.
+// and is how many it holds then. Where root has no lock to give, the file is
+// read again just before it is replaced, and one another link wrote since is
+// refused and left as it is (unchanged), as a compaction leaves a log.
 func mergeLinks(ctx context.Context, root string, links []pgraph.SymbolLink) (int, error) {
 	unlock, locked, err := lockRoot(ctx, root)
 	if err != nil {
 		return 0, err
 	}
 	defer unlock()
-	prior, err := readLinks(root)
+	prior, was, err := readLinks(root)
 	if err != nil {
 		return 0, err
 	}
@@ -154,25 +153,28 @@ func mergeLinks(ctx context.Context, root string, links []pgraph.SymbolLink) (in
 	}
 	if locked {
 		removeCut(sd)
+	} else if err := unchanged(filepath.Join(root, pgraph.StateDir, pgraph.LinksFile), pgraph.MaxLinksBytes, was); err != nil {
+		return 0, err
 	}
 	return len(all), writeAtomic(sd, pgraph.LinksFile, enc)
 }
 
-// readLinks is the links root holds, none where there is no file. One that
-// does not decode is an error and is left as it is, as readLog leaves a log:
-// the trees its links were read from may be gone.
-func readLinks(root string) ([]pgraph.SymbolLink, error) {
+// readLinks is the links root holds and the bytes they were read from, nil
+// for both where there is no file. One that does not decode is an error and
+// is left as it is, as readLog leaves a log: the trees its links were read
+// from may be gone.
+func readLinks(root string) ([]pgraph.SymbolLink, []byte, error) {
 	name := filepath.Join(pgraph.StateDir, pgraph.LinksFile)
 	b, err := readCapped(filepath.Join(root, name), pgraph.MaxLinksBytes)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, pathless(err))
+		return nil, nil, fmt.Errorf("%s: %w", name, pathless(err))
 	}
 	links, err := pgraph.DecodeLinks(b)
 	if err != nil {
-		return nil, fmt.Errorf("%s does not decode (%w); move it aside to start a new one", name, err)
+		return nil, nil, fmt.Errorf("%s does not decode (%w); move it aside to start a new one", name, err)
 	}
-	return links, nil
+	return links, b, nil
 }

@@ -180,26 +180,43 @@ func beside(p string) bool {
 // The file is one a commit can write, and so is a link beside it, so a path
 // that is a link to another directory, or whose index is one, names a
 // repository the workspace does not hold, and no index is read on its word.
-// A path that leads nowhere is held: there is nothing there to read.
-func held(dir, p string) bool {
+// A path that leads nowhere is held: there is nothing there to read. One that
+// cannot be followed to its end, for a directory that may not be searched, a
+// link that comes back on itself or a file where a directory should be, is not
+// held, and the error says which: it is not known to lead out.
+func held(dir, p string) (bool, error) {
 	at := filepath.Join(dir, filepath.FromSlash(p))
 	real, err := filepath.EvalSymlinks(filepath.Join(at, filepath.FromSlash(graph.GraphFile)))
 	if errors.Is(err, fs.ErrNotExist) {
 		real, err = filepath.EvalSymlinks(at)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return true
+		return true, nil
+	}
+	if err != nil {
+		return false, err
 	}
 	in := dir
 	if c := path.Clean(p); c == ".." || strings.HasPrefix(c, "../") {
 		in = filepath.Dir(dir)
 	}
-	in, inErr := filepath.EvalSymlinks(in)
-	if err != nil || inErr != nil {
-		return false
+	in, err = filepath.EvalSymlinks(in)
+	if err != nil {
+		return false, err
 	}
 	rel, err := filepath.Rel(in, real)
-	return err == nil && filepath.IsLocal(rel)
+	return err == nil && filepath.IsLocal(rel), nil
+}
+
+// unresolved is why a listed path that held could not follow is left out: the
+// system's own words without the absolute path it gives them for, since the
+// path is shown beside them as the workspace spells it.
+func unresolved(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		err = pe.Err
+	}
+	return "its path does not resolve: " + err.Error()
 }
 
 // known is the id a repository has now, for one it may have had.

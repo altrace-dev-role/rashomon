@@ -280,7 +280,9 @@ func detachRemovesSettings(path string, rec *store.InstallRecord) (bool, error) 
 }
 
 // printPurgePlan is step 2: every path purge removes, and every path it
-// leaves with what it would take to remove it.
+// leaves with what it would take to remove it. A name found in the store or
+// in install.json is printed as shown prints it, since the person answers
+// what this screen says, and byHand gives its command.
 func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
 	fmt.Fprintf(w, "rashomon purge detaches install %s from %s\n", t.rec.InstallID, t.settingsPath)
 	fmt.Fprintln(w, purgeRemovesHeader)
@@ -288,14 +290,14 @@ func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
 		fmt.Fprintf(w, "  %s\n", t.settingsPath)
 	}
 	for _, f := range p.Files {
-		fmt.Fprintf(w, "  %s\n", f)
+		fmt.Fprintf(w, "  %s\n", shown(f))
 	}
 	if p.RemoveRoot {
-		fmt.Fprintf(w, "  %s\n", p.Root)
+		fmt.Fprintf(w, "  %s\n", shown(p.Root))
 	}
 	for _, d := range p.CreatedDirs {
 		if d != p.Root {
-			fmt.Fprintf(w, "  %s%s\n", d, purgeIfEmpty)
+			fmt.Fprintf(w, "  %s%s\n", shown(d), purgeIfEmpty)
 		}
 	}
 	if p.Binary != "" {
@@ -315,16 +317,16 @@ func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
 		if err == nil && info.IsDir() {
 			kind = tree
 		}
-		fmt.Fprintf(w, "  %s -- not written by rashomon; remove it yourself if it is not wanted: %s\n", f, removeCommand(f, kind))
+		fmt.Fprintf(w, "  %s -- not written by rashomon; remove it yourself if it is not wanted: %s\n", shown(f), byHand(f, kind))
 	}
 	if !p.RemoveRoot {
-		fmt.Fprintf(w, "  %s -- %s; once that is gone: %s\n", p.Root, purgeRootStays, removeCommand(p.Root, emptyDir))
+		fmt.Fprintf(w, "  %s -- %s; once that is gone: %s\n", shown(p.Root), purgeRootStays, byHand(p.Root, emptyDir))
 	}
 	for _, d := range p.NotDirs {
-		fmt.Fprintf(w, "  %s -- watch created it, but it is no longer a directory (a symlink or a file now); kept\n", d)
+		fmt.Fprintf(w, "  %s -- watch created it, but it is no longer a directory (a symlink or a file now); kept\n", shown(d))
 	}
 	for _, d := range t.refusedDirs {
-		fmt.Fprintf(w, "  %s -- install.json names it, but it is not a directory watch creates; if it is yours to remove: %s\n", d, removeCommand(d, emptyDir))
+		fmt.Fprintf(w, "  %s -- install.json names it, but it is not a directory watch creates; if it is yours to remove: %s\n", shown(d), byHand(d, emptyDir))
 	}
 	fmt.Fprintln(w, purgeRepoStays)
 	if !withBinary {
@@ -346,6 +348,17 @@ const (
 	tree
 )
 
+// byHand is removeCommand for a name purge did not choose, or, for one shown
+// does not print as it is, words in its place: a command that spelled it out
+// would hand the terminal the very runes shown keeps from it, and one that
+// spelled it as shown would name another file.
+func byHand(path string, kind removeKind) string {
+	if shown(path) != path {
+		return "by hand; its name holds characters a terminal would act on, so no command is given"
+	}
+	return removeCommand(path, kind)
+}
+
 // removeCommand is the shell command that removes path, quoted for this
 // platform's shell.
 func removeCommand(path string, kind removeKind) string {
@@ -353,14 +366,21 @@ func removeCommand(path string, kind removeKind) string {
 }
 
 // removeCommandOn is removeCommand for goos: PowerShell's Remove-Item on
-// Windows, rm or rmdir elsewhere.
+// Windows, rm or rmdir elsewhere. The path is in single quotes for both, in
+// which neither shell expands anything ("$x" in double quotes is PowerShell's
+// variable, and an empty one leaves the directory above). -LiteralPath keeps
+// PowerShell from reading [, ] and * in it as a pattern, and it takes any of
+// five characters for a single quote, each doubled to stand for itself.
 func removeCommandOn(goos, path string, kind removeKind) string {
 	if goos == "windows" {
 		cmd := "Remove-Item "
 		if kind == tree {
 			cmd += "-Recurse "
 		}
-		return cmd + `"` + strings.ReplaceAll(path, `"`, "`\"") + `"`
+		for _, quote := range []string{"'", "\u2018", "\u2019", "\u201a", "\u201b"} {
+			path = strings.ReplaceAll(path, quote, quote+quote)
+		}
+		return cmd + "-LiteralPath '" + path + "'"
 	}
 	cmd := map[removeKind]string{file: "rm ", emptyDir: "rmdir ", tree: "rm -r "}[kind]
 	return cmd + "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"

@@ -44,6 +44,31 @@ func TestNames_UnitTestsIsNoScopeTag(t *testing.T) {
 	}
 }
 
+// "package tests" and "module tests" are the tests of a package, not a unit
+// called tests, though the repository has one (Wave IX C4). A word after
+// "package" that is not "tests" is still its name, and so is tests itself in
+// code font or before the tag word.
+func TestNames_PackageTestsIsNoScopeTag(t *testing.T) {
+	g := synth(t, []synFile{
+		{"tests", "tests/helpers.py", []synSym{fn("make_fixture")}},
+		{"src/auth", "src/auth/token.py", []synSym{fn("issue")}},
+	}, nil, nil)
+	for _, prompt := range []string{"Run the package tests.", "The module tests are slow.", "Fix the package test that hangs."} {
+		if r := roles(t, g, prompt); r.Named.Unit != "" {
+			t.Errorf("%q: named unit %q words %+v, want none", prompt, r.Named.Unit, r.Named.Words)
+		}
+	}
+	for prompt, want := range map[string][2]string{
+		"Refactor package auth to cache keys.":    {"auth", "src/auth"},
+		"Move the fixtures of package `tests`.":   {"tests", "tests"},
+		"The fixtures of the tests package leak.": {"tests", "tests"},
+	} {
+		if _, nw, ok := wordNamed(t, g, prompt, want[0]); !ok || nw.Kind != NamedTag || nw.Unit != want[1] {
+			t.Errorf("%q: word %+v found %v, want %s named by its tag", prompt, nw, ok, want[1])
+		}
+	}
+}
+
 // A word of the engine's own lists beside a tag word is no name and
 // discloses nothing ("the package"), unless a unit bears it ("the install
 // package": install is a verb of the lists and a unit of the fixture) (E1).

@@ -64,7 +64,8 @@ func Locate(root, file string) (Site, bool) {
 // object is the site's package's by packageIn and its subject another
 // package's (callerPackage); a caller is kept only where the digests vouch
 // its files as they are now (fresh): a caller edited since the sync may no
-// longer call in, so it is not named, and the set stays a lower bound.
+// longer call in, so it is not named, and the set stays a lower bound. Files
+// not hashed within guard are its error, as a log not read by then is.
 func Callers(site Site, guard time.Duration) ([]Caller, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), guard)
 	defer cancel()
@@ -86,6 +87,7 @@ func Callers(site Site, guard time.Duration) ([]Caller, error) {
 	if err != nil {
 		return nil, err
 	}
+	dg.within(ctx)
 	in := map[string]bool{}
 	for f := range live {
 		if f.predicate != predCalls || f.tier != tierProven {
@@ -111,6 +113,9 @@ func Callers(site Site, guard time.Duration) ([]Caller, error) {
 		}
 		dir := path.Dir(dg.byPkg[p][0])
 		out = append(out, Caller{Package: p, Dir: dir, Tests: hasTests(site.Root, dir)})
+	}
+	if dg.timedOut() {
+		return nil, ctx.Err()
 	}
 	return out, nil
 }

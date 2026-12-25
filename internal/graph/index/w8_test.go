@@ -3,6 +3,7 @@ package index
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -110,9 +111,59 @@ func TestW8_AListedPathInsideTheWorkspaceIsRead(t *testing.T) {
 		link(t, filepath.Join(above, "sib"), filepath.Join(dir, "near"))
 		for p, want := range map[string]bool{"api": true, "in": true, "missing": true, ".": true, "../sib": true, "..": true,
 			"out/missing": true, "out": false, "near": false, "../ws/out": false} {
-			if got := held(dir, p); got != want {
-				t.Errorf("held(%q) = %v; want %v", p, got, want)
+			if got, err := held(dir, p); got != want || err != nil {
+				t.Errorf("held(%q) = %v, %v; want %v", p, got, err, want)
 			}
 		}
 	})
+}
+
+// TestW9C_C3_APathThatDoesNotResolveIsNotCalledALinkOut (Wave IX C3): a
+// listed checkout that cannot be searched, that is a link to itself or that is
+// a file was left out as one that "leads out of the workspace's directory
+// through a link", which sends the person after a link that is not there. It
+// is left out still, with the system's own reason and no absolute path. Break:
+// answer false for every error, and the reason is the link's; let the error
+// through as held, and the index is read past it.
+func TestW9C_C3_APathThatDoesNotResolveIsNotCalledALinkOut(t *testing.T) {
+	for _, c := range []struct {
+		name, reason string
+		make         func(t *testing.T, api string)
+	}{
+		{"a directory that may not be searched", "permission denied", func(t *testing.T, api string) {
+			if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+				t.Skip("no directory here refuses a search")
+			}
+			put(t, filepath.Join(api, "a.txt"), "")
+			if err := os.Chmod(api, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(api, 0o700) })
+		}},
+		{"a link to itself", "too many links", func(t *testing.T, api string) { link(t, "api", api) }},
+		{"a file", "not a directory", func(t *testing.T, api string) {
+			if runtime.GOOS == "windows" {
+				t.Skip("windows says a path through a file is not there")
+			}
+			put(t, api, "")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			put(t, filepath.Join(dir, "web", ".git", "config"), "[remote \"origin\"]\n\turl = https://host.example/org/web.git\n")
+			put(t, filepath.Join(dir, filepath.FromSlash(WorkspaceFile)), declaring(compAPI))
+			c.make(t, filepath.Join(dir, "api"))
+			if in, err := held(dir, "api"); in || err == nil {
+				t.Fatalf("held = %v, %v; want not held, and why", in, err)
+			}
+			web := readTS(t, dir, "web", webCommit, "app/client.ts", webTS)
+			left, err := joinWorkspace(web, filepath.Join(dir, "web"), webRID, graph.RevCommit(webCommit))
+			if err != nil || len(left) != 1 || left[0].Path != "../api" {
+				t.Fatalf("left %+v, %v; want ../api alone", left, err)
+			}
+			if why := left[0].Why; !strings.HasPrefix(why, "its path does not resolve: ") || !strings.Contains(why, c.reason) || strings.Contains(why, dir) {
+				t.Errorf("why = %q; want that it does not resolve, %q and no absolute path", why, c.reason)
+			}
+		})
+	}
 }

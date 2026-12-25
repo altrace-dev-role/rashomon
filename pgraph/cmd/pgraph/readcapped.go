@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -90,6 +91,23 @@ func readCappedAt(path string, max int64, lfi fs.FileInfo) ([]byte, error) {
 		return nil, &fs.PathError{Op: "open", Path: path, Err: &overCapError{Size: fi.Size(), Max: max}}
 	}
 	return readAllCapped(f, path, max)
+}
+
+// unchanged is nil where the file at path still holds was, nil for no file,
+// and errLocked where it does not: a file read with no lock on its root may
+// have been written by another process since, and what is about to replace it
+// was made from the old bytes. It narrows the time in which such a write is
+// lost to the moment between this read and the rename after it; only the lock
+// closes it.
+func unchanged(path string, max int64, was []byte) error {
+	b, err := readCapped(path, max)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if (err != nil) != (was == nil) || !bytes.Equal(b, was) {
+		return errLocked
+	}
+	return nil
 }
 
 // readAllCapped is all of r, refused once it passes max bytes. It reads at

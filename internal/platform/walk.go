@@ -2,12 +2,8 @@ package platform
 
 import (
 	"errors"
-	"io"
 	"io/fs"
-	"path/filepath"
 	"strings"
-
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // The walk file pgraph writes last after each sync (pgraph/cmd/pgraph
@@ -41,18 +37,16 @@ type vouch struct {
 
 // readVouch reads root's walk file. A walk file that is there and names no
 // pair (refused, another header, malformed, over its cap, no regular file)
-// is errNotVouched: its rows read unknown, never a pair taken on trust.
+// is errNotVouched: its rows read unknown, never a pair taken on trust. So is
+// one behind a link that leaves the root (readState), whether or not a file is
+// there. Every reader of the pair asks here first, so none then follows that
+// link to a log or a digests file.
 func readVouch(root string) (vouch, error) {
-	f, err := regfile.Open(filepath.Join(root, stateDir, walkFile))
+	b, err := readState(root, walkFile, maxWalkBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return vouch{}, nil
 	}
 	if err != nil {
-		return vouch{}, errNotVouched
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxWalkBytes+1))
-	if err != nil || len(b) > maxWalkBytes {
 		return vouch{}, errNotVouched
 	}
 	lines := strings.Split(string(b), "\n")

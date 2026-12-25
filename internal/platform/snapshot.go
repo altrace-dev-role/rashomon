@@ -90,7 +90,8 @@ type Place struct {
 // Snapshot is the whole of what one pgraph sync wrote under a root, read as
 // one: every live Fact in subject, predicate, object, tier, config order;
 // every Place in id order; Files, each package path's files under the root
-// in path order; and Digests, each such file's sha256 as the digests file
+// in path order, those in its own directory first (a file linked in from
+// another is listed where it resolves, and under both); and Digests, each such file's sha256 as the digests file
 // records it (the content pgraph read, which may differ from the file now).
 // It is the Go producer's whole read (W-M1.2): the resolver that builds
 // graph records from it reads nothing else of pgraph's.

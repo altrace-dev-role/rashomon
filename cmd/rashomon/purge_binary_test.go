@@ -15,7 +15,7 @@ func TestTRU28_PurgeBinaryIsRefusedWhereItCannotBeRemoved(t *testing.T) {
 		t.Errorf("refuseBinary on linux with a known path = %v, want nil", err)
 	}
 	if err := refuseBinary("windows", `C:\bin\rashomon.exe`, nil); err == nil || !strings.Contains(err.Error(), "Windows") ||
-		!strings.Contains(err.Error(), `Remove-Item "C:\bin\rashomon.exe"`) {
+		!strings.Contains(err.Error(), `Remove-Item -LiteralPath 'C:\bin\rashomon.exe'`) {
 		t.Errorf("refuseBinary on windows = %v, want a refusal naming the platform and the Remove-Item command", err)
 	}
 	if err := refuseBinary("darwin", "", errors.New("no path")); err == nil || !strings.Contains(err.Error(), "no path") {

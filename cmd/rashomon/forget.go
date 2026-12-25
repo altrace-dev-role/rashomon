@@ -110,9 +110,13 @@ func cmdForget(args []string, stdout io.Writer) error {
 }
 
 // parseInstant accepts a duration ("24h", meaning that long ago) or an RFC3339
-// timestamp.
+// timestamp. A negative duration is refused: "-24h" is typed to mean 24 hours
+// ago, and taken as it reads it is tomorrow, before which is every record.
 func parseInstant(flag, v string, now time.Time) (time.Time, error) {
 	if d, err := time.ParseDuration(v); err == nil {
+		if d < 0 {
+			return time.Time{}, fmt.Errorf("%s %q is negative; 24h already means 24 hours ago", flag, v)
+		}
 		return now.Add(-d), nil
 	}
 	if t, err := time.Parse(time.RFC3339, v); err == nil {
