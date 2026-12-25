@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/disclose"
@@ -217,7 +218,8 @@ func fill(tmpl string, slots map[string]string) string {
 }
 
 // screenWriter builds the screen and records the first line that would pass
-// Width, so a paragraph that cannot fit is an error rather than a wide line.
+// Width, so a paragraph that cannot fit is an error rather than a wide line,
+// or that holds what a terminal does not print but obeys.
 type screenWriter struct {
 	buf bytes.Buffer
 	err error
@@ -242,7 +244,14 @@ func (w *screenWriter) block(rows []string) {
 	w.blank()
 }
 
+// line prints s as one line. A path or a version from a file may hold any
+// character, and one that clears the screen or turns the text around would show
+// the person something other than what they are asked to agree to: a screen
+// with such a character is an error, and is never shown.
 func (w *screenWriter) line(s string) {
+	if w.err == nil && (!utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })) {
+		w.err = fmt.Errorf("consent: a screen line holds a character that does not print: %q", s)
+	}
 	if n := utf8.RuneCountInString(s); n > Width && w.err == nil {
 		w.err = fmt.Errorf("consent: screen line of %d characters passes %d: %q", n, Width, s)
 	}

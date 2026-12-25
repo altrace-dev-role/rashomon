@@ -28,13 +28,19 @@ func answer(status, content, more string) string {
 
 func steps(t *testing.T, content bool, file string) []trace.Step {
 	t.Helper()
+	return stepsShort(t, content, file, 0)
+}
+
+// stepsShort is steps of a file of which so many records are not read whole.
+func stepsShort(t *testing.T, content bool, file string, short int) []trace.Step {
+	t.Helper()
 	read := Read
 	if content {
 		read = ReadContent
 	}
 	var out []trace.Step
-	if skipped, err := read(strings.NewReader(file), func(s trace.Step) { out = append(out, s) }); err != nil || skipped != 0 {
-		t.Fatalf("read: skipped %d, %v", skipped, err)
+	if skipped, err := read(strings.NewReader(file), func(s trace.Step) { out = append(out, s) }); err != nil || skipped != short {
+		t.Fatalf("read: skipped %d, %v; want %d", skipped, err, short)
 	}
 	return out
 }
@@ -52,7 +58,7 @@ func TestGeminiTrace_ReadsASession(t *testing.T) {
 		`"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"bare"`,
 	) + "not json\n"
 	var got []string
-	for _, s := range steps(t, false, file) {
+	for _, s := range stepsShort(t, false, file, 1) {
 		got = append(got, fmt.Sprintf("%d %02d %d %s", s.Kind, s.At.Second(), s.Origin, s.Text))
 	}
 	step := func(k trace.Kind, sec int, o trace.Origin, text string) string {
@@ -236,8 +242,8 @@ func TestGeminiTrace_ALineWithNoSourceIsNotTheClients(t *testing.T) {
 
 // TestGeminiTrace_ALongListOfCallsIsReadToABound: a response's calls are read
 // one at a time and no more than trace.MaxList of them; the record counts as
-// one not read whole and the records after it are read. A response whose
-// calls are no list is a line that does not parse. Break: decode the list
+// one not read whole and the records after it are read. So does a response
+// whose calls are no list, and its words are read. Break: decode the list
 // whole, or leave the count at the lines too long to read.
 func TestGeminiTrace_ALongListOfCallsIsReadToABound(t *testing.T) {
 	for extra, wantSkipped := range map[int]int{0: 0, 1: 1} {
@@ -254,8 +260,9 @@ func TestGeminiTrace_ALongListOfCallsIsReadToABound(t *testing.T) {
 				trace.MaxList+extra, len(calls), skipped, err, trace.MaxList, wantSkipped)
 		}
 	}
-	if got := steps(t, false, log(planner+`,"content":"words","tool_calls":{"name":"run_command"}`)); len(got) != 0 {
-		t.Errorf("a response whose calls are no list: steps %+v, want none", got)
+	got := stepsShort(t, false, log(planner+`,"content":"words","tool_calls":{"name":"run_command"}`), 1)
+	if len(got) != 3 || got[2].Text != "words" {
+		t.Errorf("a response whose calls are no list: steps %+v, want its words", got)
 	}
 }
 

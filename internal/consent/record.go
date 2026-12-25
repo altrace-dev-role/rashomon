@@ -32,7 +32,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -51,10 +50,10 @@ const RecordVersion = 1
 // compacts the file first.
 const CapBytes = 64 << 10
 
-// maxReadBytes bounds what a reader takes from a file that has outgrown its
-// cap (a writer that does not compact, or a hand edit). The lines past it are
-// not read; a line cut by the bound does not parse and is skipped like a torn
-// append.
+// maxReadBytes is the largest consent.json a reader takes: a file this far past
+// its cap is a hand edit's or another writer's. One over it is refused whole
+// and is no consent. The latest line is the person's last word, so a read of
+// the first lines alone would answer with a grant they have since withdrawn.
 const maxReadBytes = 4 << 20
 
 // Record scopes RECORD can write (Technical spec 1.2; 7.2.3), the store's
@@ -160,17 +159,13 @@ func NewInvocationID() (string, error) {
 // parse -- a torn last append, a hand edit -- is skipped and the lines around
 // it are read. The open is regfile.Open's: a named pipe or a device at
 // consent.json's name is refused (regfile.ErrNotRegular), which is an
-// unreadable file and no consent, and no reader waits on it.
+// unreadable file and no consent, and no reader waits on it. A file over
+// maxReadBytes is one too (regfile.ErrOverCap).
 func Read(root string) ([]Record, error) {
-	f, err := regfile.Open(Path(root))
+	data, err := regfile.ReadCapped(Path(root), maxReadBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close() //nolint:errcheck // read-only
-	data, err := io.ReadAll(io.LimitReader(f, maxReadBytes))
 	if err != nil {
 		return nil, err
 	}
@@ -360,6 +355,12 @@ var writeSteerMarker = store.WriteSteerDisclosureMarker
 // whatever the others' writes did. An error wrapping ErrScopeMarker,
 // ErrSteerMarker or ErrSessionContentMarker means the line is on file and
 // that marker is not; more than one can be joined in one error.
+//
+// All of it is under the lock a person's verbs share (store.LockSettings): of
+// two appends at the cap, the one that compacts would otherwise rename its file
+// over a line the other had already written, and the answer it held would be
+// gone; and the markers of the earlier could be the ones left. A caller must
+// not hold that lock.
 func Append(root string, rec Record) error {
 	if !rec.parses() {
 		return fmt.Errorf("consent: refusing to append a record no reader would count (v %d, via %q)", rec.V, rec.Via)
@@ -370,6 +371,11 @@ func Append(root string, rec Record) error {
 	}
 	line = append(line, '\n')
 
+	release, err := store.LockSettings(root)
+	if err != nil {
+		return fmt.Errorf("consent: locking %s: %w", store.FileConsent, err)
+	}
+	defer release()
 	if err := store.RemoveRecordScopeMarker(root); err != nil {
 		return err
 	}

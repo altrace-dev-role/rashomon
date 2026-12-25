@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 
@@ -71,22 +72,29 @@ func Fill(c *trace.CallStep) {
 // Dir is the directory a command names to run in, "" when it names none.
 func Dir(input json.RawMessage) string { return arguments(input)("Cwd") }
 
-// arguments reads a call's string arguments by name; one that is missing or not
-// a string is "". Older versions write every value as a string that holds its
-// JSON. Only a call whose every argument is one is read that way, so a value
-// that is itself in quotes keeps them.
-func arguments(raw json.RawMessage) func(name string) string {
-	var in map[string]json.RawMessage
-	if json.Unmarshal(raw, &in) != nil {
-		return func(string) string { return "" }
+// argument reports whether name is one of the arguments this package reads. No
+// other is kept: a call can name any number of them, and a map of all of them
+// holds many times the bytes of a line of short ones. A switch and no list, as
+// ActClass is.
+func argument(name string) bool {
+	switch name {
+	case "CommandLine", "Cwd", "Path", "TargetFile", "AbsolutePath", "DirectoryPath", "SearchPath", "SearchDirectory",
+		"Target", "Replacement", "Content":
+		return true
 	}
-	encoded := true
-	for _, v := range in {
-		var s string
-		if json.Unmarshal(v, &s) != nil || !json.Valid([]byte(s)) {
-			encoded = false
-			break
-		}
+	return false
+}
+
+// arguments reads a call's string arguments by name; one that is missing or not
+// a string is "", and so is one argument does not name. Older versions write
+// every value as a string that holds its JSON. Only a call whose every argument
+// is one is read that way, so a value that is itself in quotes keeps them. The
+// arguments are read one at a time, and all of them, so none is hidden behind a
+// number of others.
+func arguments(raw json.RawMessage) func(name string) string {
+	in, encoded, ok := named(raw)
+	if !ok {
+		return func(string) string { return "" }
 	}
 	return func(name string) string {
 		var s string
@@ -99,4 +107,32 @@ func arguments(raw json.RawMessage) func(name string) string {
 		}
 		return s
 	}
+}
+
+// named is the arguments of raw that argument names, and whether every one of
+// raw's is a string that holds JSON. ok is false when raw is no object.
+func named(raw json.RawMessage) (in map[string]json.RawMessage, encoded, ok bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
+		return nil, false, false
+	}
+	in, encoded = map[string]json.RawMessage{}, true
+	var v json.RawMessage
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil || dec.Decode(&v) != nil {
+			return nil, false, false
+		}
+		if encoded {
+			var s string
+			encoded = json.Unmarshal(v, &s) == nil && json.Valid([]byte(s))
+		}
+		if name, _ := key.(string); argument(name) {
+			in[name] = bytes.Clone(v)
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, false, false // cut short
+	}
+	return in, encoded, true
 }

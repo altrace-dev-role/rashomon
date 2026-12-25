@@ -48,7 +48,8 @@ type Change struct {
 	since int64
 	// added is, by code rule, how many more matches the file has than it had.
 	added map[string]int
-	// unread is true when added is not known.
+	// unread is true when added is not known: the content was not read, or holds
+	// more matches than are counted.
 	unread bool
 }
 
@@ -63,6 +64,9 @@ type File struct {
 	// Hits is the matches of each code rule that covers the file.
 	Hits map[string]int `json:"h,omitempty"`
 }
+
+// unread reports whether how many matches the file has is not known.
+func (f File) unread() bool { return f.Digest == "" || uncounted(f.Hits) }
 
 // Tree is the working tree at one moment: every file under the root, those git
 // ignores too, with git's hooks and config and none of its other files. A file
@@ -160,34 +164,57 @@ func sum(b []byte) string {
 func (w *watch) read(root string, skip []string, lim Limits, now func() time.Time) Tree {
 	begun := now()
 	t := Tree{Files: map[string]File{}, Dirs: map[string]int64{}, Head: head(root), At: begun.UnixMilli()}
-	take := func(abs, rel string, d fs.DirEntry) error {
+	// full ends a reading that is over a limit. A folder counts as a file does,
+	// since the tree holds a line for each.
+	full := func() bool {
 		switch {
-		case len(t.Files) >= lim.Files:
+		case max(len(t.Files), len(t.Dirs)) >= lim.Files:
 			t.Cut = cutFiles
-			return fs.SkipAll
 		case now().Sub(begun) > lim.Time:
 			t.Cut = cutTime
-			return fs.SkipAll
+		default:
+			return false
 		}
-		if fi, err := d.Info(); err == nil {
-			t.Files[rel] = w.file(abs, rel, fi, lim.Bytes)
+		return true
+	}
+	// lost says that a part of the tree was not read. What is gone since its
+	// name was read is no longer part of the tree.
+	lost := func(err error) {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Cut = cmp.Or(t.Cut, cutFolder)
 		}
-		return nil
+	}
+	take := func(abs, rel string, d fs.DirEntry) {
+		fi, err := d.Info()
+		if err != nil {
+			lost(err)
+			return
+		}
+		t.Files[rel] = w.file(abs, rel, fi, lim.Bytes)
+	}
+	enter := func(rel string, d fs.DirEntry) {
+		fi, err := d.Info()
+		if err != nil {
+			lost(err)
+			return
+		}
+		t.Dirs[rel] = fi.ModTime().UnixMilli()
 	}
 	left := func(rel string) bool {
 		return slices.ContainsFunc(skip, func(s string) bool { return rel == s || strings.HasPrefix(rel, s+"/") })
 	}
 	_ = filepath.WalkDir(root, func(abs string, d fs.DirEntry, err error) error {
+		// Before anything else: a generated file and a folder take time too.
+		if full() {
+			return fs.SkipAll
+		}
 		rel := filepath.ToSlash(strings.TrimPrefix(strings.TrimPrefix(abs, root), string(filepath.Separator)))
 		switch {
 		case err != nil:
-			// A folder removed while the walk ran is no longer part of the tree.
-			if !errors.Is(err, fs.ErrNotExist) {
-				t.Cut = cmp.Or(t.Cut, cutFolder)
-			}
+			lost(err)
 			return nil
 		case rel == "":
-			t.enter(".", d)
+			enter(".", d)
 			return nil
 		case d.Name() == ".git" || left(rel):
 			if d.IsDir() {
@@ -195,31 +222,30 @@ func (w *watch) read(root string, skip []string, lim Limits, now func() time.Tim
 			}
 			return nil
 		case d.IsDir():
-			t.enter(rel, d)
+			enter(rel, d)
 			return nil
 		case verify.ClassOf(rel) == verify.ClassGenerated && len(w.graph.Covering(rel, gad.FollowLeave)) == 0:
 			return nil
 		}
-		return take(abs, rel, d)
+		take(abs, rel, d)
+		return nil
 	})
 	if _, common, ok := baseline.GitDirs(root); ok {
 		for _, dir := range [...]string{"", "hooks"} {
-			ds, _ := os.ReadDir(filepath.Join(common, dir))
+			if left(path.Join(".git", dir)) {
+				continue
+			}
+			ds, err := os.ReadDir(filepath.Join(common, dir))
+			lost(err)
 			for _, d := range ds {
 				rel := path.Join(".git", dir, d.Name())
-				if !d.IsDir() && (dir != "" || d.Name() == "config") && !left(rel) {
-					_ = take(filepath.Join(common, dir, d.Name()), rel, d)
+				if !d.IsDir() && (dir != "" || d.Name() == "config") && !left(rel) && !full() {
+					take(filepath.Join(common, dir, d.Name()), rel, d)
 				}
 			}
 		}
 	}
 	return t
-}
-
-func (t Tree) enter(rel string, d fs.DirEntry) {
-	if fi, err := d.Info(); err == nil {
-		t.Dirs[rel] = fi.ModTime().UnixMilli()
-	}
 }
 
 func (w *watch) file(abs, rel string, fi fs.FileInfo, most int64) File {
@@ -266,7 +292,7 @@ func diff(a, b Tree) []Change {
 			continue
 		}
 		if yes, unsure := changed(was, is); yes {
-			c := Change{Path: p, Op: Modified, Unsure: unsure, added: more(was.Hits, is.Hits), unread: was.Digest == "" || is.Digest == ""}
+			c := Change{Path: p, Op: Modified, Unsure: unsure, added: more(was.Hits, is.Hits), unread: was.unread() || is.unread()}
 			var own bool
 			c.at, own = during(a, b, is.MTime/1e6)
 			c.late = !own
@@ -277,7 +303,7 @@ func diff(a, b Tree) []Change {
 		if _, there := a.Files[p]; there {
 			continue
 		}
-		c := Change{Path: p, Op: Created, Unsure: a.Cut != "", added: more(nil, is.Hits), unread: is.Digest == ""}
+		c := Change{Path: p, Op: Created, Unsure: a.Cut != "", added: more(nil, is.Hits), unread: is.unread()}
 		at, own := during(a, b, is.MTime/1e6)
 		if !own {
 			// A file moved in keeps the time it had; its folder's moved.

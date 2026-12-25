@@ -24,16 +24,20 @@ var ErrHook = errors.New("wrap: git hook")
 //
 // It calls exe three times:
 //
-//	wrap begin                    prints the run's folder (Begin, Save)
-//	wrap settle --dir D --exit N  Settle, WriteGates, Save
-//	wrap end --dir D              ReadGates, Finish, Close
+//	wrap begin                             prints the run's folder, a blank and
+//	                                       its seal (Begin, Save, Seal)
+//	wrap settle --dir D --seal S --exit N  CheckSeal, Settle, WriteGates, Save
+//	wrap end --dir D                       ReadGates, Finish, Close
 //
-// begin that fails must remove the folder it made, and end must remove it
+// The seal is kept in the script's own memory, which the command cannot write:
+// the folder it can, and a state it rewrote there would have its own words run
+// as a gate. begin that fails must remove the folder it made, and end must remove it
 // whether or not the report was made. The script removes it too, however it
 // ends, since what the shims wrote down there is the commands as they were run.
 //
-// The gates run only when settle ended well: after one that failed, a
-// gates.sh in the folder may be the watched command's.
+// The gates run, and the report is made, only when settle ended well: after one
+// that failed, a gates.sh in the folder may be the watched command's, and so
+// may the state a report would be read from.
 //
 // A hangup or a termination sent to the script alone ends it once the command
 // it is waiting for has ended, with the signal's own status and no report.
@@ -50,6 +54,9 @@ if [ -z "$_rashomon_dir" ]; then
 	echo "rashomon: this run is not observed" >&2
 	exec "$@"
 fi
+# The folder and then the seal of what is in it, which holds no blank.
+_rashomon_seal=${_rashomon_dir##* }
+_rashomon_dir=${_rashomon_dir% *}
 trap 'rm -rf "$_rashomon_dir"' EXIT
 trap 'exit 129' HUP
 trap 'exit 143' TERM
@@ -57,10 +64,10 @@ trap 'exit 143' TERM
 trap : INT
 ( PATH="$_rashomon_dir/` + binDir + `${PATH:+:$PATH}"; export PATH; exec "$@" )
 _rashomon_exit=$?
-if ` + exe + ` wrap settle --dir "$_rashomon_dir" --exit "$_rashomon_exit" </dev/null >&2; then
+if ` + exe + ` wrap settle --dir "$_rashomon_dir" --seal "$_rashomon_seal" --exit "$_rashomon_exit" </dev/null >&2; then
 	[ ! -f "$_rashomon_dir/` + gatesFile + `" ] || /bin/sh "$_rashomon_dir/` + gatesFile + `"
+	` + exe + ` wrap end --dir "$_rashomon_dir" </dev/null >&2
 fi
-` + exe + ` wrap end --dir "$_rashomon_dir" </dev/null >&2
 exit "$_rashomon_exit"
 `
 }
@@ -76,6 +83,10 @@ const (
 // WriteGates writes the script that runs the gates Settle gave, for a caller
 // that may start none. With none to run there is no script, and one that is
 // there is not ours.
+//
+// What a gate leaves goes by a name anyone can tell beforehand, in a folder the
+// watched command could write to. Whatever is there is removed before each
+// gate: a shell would wait on a pipe put there, and write through a link.
 func (r *Run) WriteGates() error {
 	if r.s.After == nil {
 		return fmt.Errorf("%w: the run has not settled", ErrOrder)
@@ -90,6 +101,7 @@ func (r *Run) WriteGates() error {
 	b.WriteString("#!/bin/sh\n# Written by rashomon: runs the gates this change asks for.\nPATH=" + quote(r.s.Options.Path) + "\nexport PATH\n")
 	for i, p := range r.s.Due {
 		file := r.gateFile(i)
+		b.WriteString("rm -f " + quote(file+outExt) + " " + quote(file+exitExt) + "\n")
 		b.WriteString("( cd " + quote(p.Dir) + " || exit " + strconv.Itoa(exitNotFound) + "; exec " + Call{Argv: p.Argv}.line() + " ) </dev/null >" + quote(file+outExt) + " 2>&1\n")
 		b.WriteString("echo \"$?\" >" + quote(file+exitExt) + "\n")
 	}

@@ -60,6 +60,18 @@ func (r Report) Broken() []gad.Observation {
 	return out
 }
 
+// Unread are the readings of a rule about code that could not be made: the
+// content of a file the rule covers was not read.
+func (r Report) Unread() []gad.Observation {
+	var out []gad.Observation
+	for _, o := range r.Saw {
+		if o.Reason == whyNotRead {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // Told places a session's steer log in the report's own count, each line by its
 // time (join.Graph.Told). A report read back from JSON has no graph to find a
 // row in, so each line counts as unread: nothing found would say that nothing

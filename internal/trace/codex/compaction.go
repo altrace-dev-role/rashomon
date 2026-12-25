@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"encoding/json"
 	"io"
 
 	"github.com/altrace-dev-role/rashomon/internal/linescan"
@@ -24,11 +23,11 @@ func Compactions(r io.Reader) ([]trace.Compaction, error) {
 	var out []trace.Compaction
 	for n := 1; sc.Scan(); n++ {
 		var rec record
-		if json.Unmarshal(sc.Bytes(), &rec) != nil || rec.Type != "compacted" {
+		if !trace.Lenient(sc.Bytes(), &rec) || rec.Type != "compacted" {
 			continue
 		}
 		var it detail
-		if json.Unmarshal(rec.Payload, &it) != nil {
+		if !trace.Lenient(rec.Payload, &it) {
 			continue
 		}
 		out = append(out, trace.Compaction{Line: n, At: stamp(rec.Timestamp), Text: it.Message})

@@ -120,90 +120,6 @@ type sense struct {
 	replacing bool
 }
 
-// stand is a clause that stands so far, with what the effects of 4.5 read,
-// and the index of the typed line it came from. key is its words folded
-// (fold), kept so that each later clause is compared with it and none folds it
-// again: a transcript of thousands of standing lines was folded whole for
-// every one of them.
-type stand struct {
-	d      Directive
-	key    string
-	terms  map[string]bool
-	neg    bool
-	prompt int
-}
-
-// standingOf is 4.5 and 4.6: the typed lines' clauses in line order, each
-// with its effect, and what still stands at the end, in line order. An
-// ADDRESSED clause leaves itself and every later clause of its typed line
-// out.
-func standingOf(ts []Typed) []Directive {
-	ts = slices.Clone(ts)
-	slices.SortStableFunc(ts, func(a, b Typed) int { return a.Line - b.Line })
-	var ss []stand
-	for pi, t := range ts {
-		for at, c := range promptClauses(t.Text) {
-			sn := senseOf(c)
-			if sn.class == classAddressed {
-				break
-			}
-			ss = apply(ss, sn, Directive{Said: c.said, Line: t.Line, At: at}, pi)
-		}
-	}
-	out := make([]Directive, len(ss))
-	for i, s := range ss {
-		out[i] = s.d
-	}
-	return out
-}
-
-// apply is one clause's effect on what stands (4.5).
-//   - A REVOKE removes every standing clause that shares two content terms
-//     with it, or, with fewer than two terms of its own, every one stated
-//     earlier in its typed line or in the typed line before it.
-//   - A DIRECTIVE or a RULE line replaces an earlier directive that shares
-//     one term with it when it holds a replacing word, three terms, or two
-//     terms at the opposite polarity (M3).
-//   - A CORRECTION restates the newest standing directive that shares two
-//     terms with it, else none.
-//   - The same clause stated twice, case and spaces folded, is one, the
-//     newer.
-func apply(ss []stand, sn sense, d Directive, prompt int) []stand {
-	switch sn.class {
-	case classRevoke:
-		return slices.DeleteFunc(ss, func(s stand) bool {
-			if len(sn.terms) < 2 {
-				return s.prompt == prompt || s.prompt == prompt-1
-			}
-			return shared(s.terms, sn.terms) >= 2
-		})
-	case classRule, classDirective, classCorrection:
-	default:
-		return ss
-	}
-	key := fold(d.Said)
-	ss = slices.DeleteFunc(ss, func(s stand) bool { return s.key == key })
-	if sn.class == classCorrection {
-		d.Kind = KindCorrection
-		for i := len(ss) - 1; i >= 0; i-- {
-			if ss[i].d.Kind == KindDirective && shared(ss[i].terms, sn.terms) >= 2 {
-				d.Restates, d.RestatesAt = ss[i].d.Line, ss[i].d.At
-				break
-			}
-		}
-	} else {
-		d.Kind = KindDirective
-		ss = slices.DeleteFunc(ss, func(s stand) bool {
-			if s.d.Kind != KindDirective {
-				return false
-			}
-			n := shared(s.terms, sn.terms)
-			return (sn.replacing && n >= 1) || n >= 3 || (s.neg != sn.neg && n >= 2)
-		})
-	}
-	return append(ss, stand{d: d, key: key, terms: sn.terms, neg: sn.neg, prompt: prompt})
-}
-
 // senseOf is 4.4's class of one clause, tested in the design's order on
 // the clause with its list marker and double-quoted spans left out.
 func senseOf(c clause) sense {
@@ -328,6 +244,9 @@ func inCut(i int, cut [][2]int) bool {
 
 // shared is how many terms a and b have in common.
 func shared(a, b map[string]bool) int {
+	if len(b) < len(a) {
+		a, b = b, a
+	}
 	n := 0
 	for t := range a {
 		if b[t] {

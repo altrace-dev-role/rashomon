@@ -14,6 +14,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
@@ -47,6 +48,41 @@ func pairTranscript(t *testing.T, session string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// TestLearnPairs_ATranscriptNotReadWholeLabelsNothing (W10 M5): a line that is
+// no JSON, one over the longest a reader takes, and a message of more blocks
+// than are read each leave out what may be the second mistake, so the session
+// has no steps to label. A last line its writer has not finished is no loss.
+// Break: drop the reader's count.
+func TestLearnPairs_ATranscriptNotReadWholeLabelsNothing(t *testing.T) {
+	whole, err := os.ReadFile(pairTranscript(t, "sess-w10"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := strings.Repeat(`{"type":"text","text":"a"},`, trace.MaxList) + `{"type":"text","text":"the last"}`
+	for name, c := range map[string]struct {
+		more string
+		ok   bool
+	}{
+		"whole":                  {"", true},
+		"a last line unfinished": {`{"type":"assistant","mess`, true},
+		"a torn line":            {`{"type":"assistant","mess` + "\n", false},
+		"a line too long":        {`{"type":"assistant","pad":"` + strings.Repeat("x", report.TranscriptMaxLine) + `"}` + "\n", false},
+		"a message of too many":  {`{"type":"assistant","sessionId":"sess-w10","message":{"content":[` + blocks + `]}}` + "\n", false},
+	} {
+		path := filepath.Join(t.TempDir(), "s.jsonl")
+		if err := os.WriteFile(path, append(slices.Clone(whole), c.more...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		steps, err := pairSteps(&store.Run{Declarations: []store.Declaration{{TranscriptPath: path}}})
+		if (err == nil) != c.ok || (len(steps) > 0) != c.ok {
+			t.Errorf("%s: %d steps, %v", name, len(steps), err)
+		}
+		if !c.ok && err != nil && !strings.Contains(err.Error(), "could not be read whole") {
+			t.Errorf("%s: %v does not say why", name, err)
+		}
+	}
 }
 
 // declare runs the real hook entry for one call of trigCmd, so the record

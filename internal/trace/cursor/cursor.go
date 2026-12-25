@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/linescan"
 	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
@@ -39,9 +38,9 @@ type block struct {
 
 // Read sends one transcript's steps to fn in the order the file records them and
 // returns how many lines it did not read whole: those stepped over for being
-// longer than report.TranscriptMaxLine, and those read short for holding more
-// than trace.MaxList blocks. A line that does not parse and one that is neither
-// side's are passed over. It fills no content field: a call's Command, Paths and
+// longer than report.TranscriptMaxLine, those that are no JSON (trace.Records),
+// those whose content is no list, and those read short for holding more than
+// trace.MaxList blocks. A line that is neither side's is passed over. It fills no content field: a call's Command, Paths and
 // Changes stay empty.
 func Read(r io.Reader, fn func(trace.Step)) (skipped int, err error) { return read(r, fn, false) }
 
@@ -51,11 +50,11 @@ func ReadContent(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
 }
 
 func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err error) {
-	sc := linescan.New(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
+	sc := trace.NewRecords(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
 	cut := 0
-	for sc.Scan() {
+	for sc.Next() {
 		var rec record
-		if json.Unmarshal(sc.Bytes(), &rec) != nil || !trace.ListOrNone(rec.Message.Content) {
+		if !sc.Decode(&rec) {
 			continue
 		}
 		if rec.Role != "user" && rec.Role != "assistant" {
@@ -67,7 +66,7 @@ func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err erro
 		} else {
 			agent(&list, fn, content)
 		}
-		if list.Cut() {
+		if list.Cut() || !trace.ListOrNone(rec.Message.Content) {
 			cut++
 		}
 	}

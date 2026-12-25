@@ -88,7 +88,8 @@ const maxPairTranscript = 4 * report.TranscriptMaxLine
 // one over maxPairTranscript is refused by its size before any of it is read,
 // or at the byte past the cap where it grew under the read. Either labels
 // nothing and says so, as a transcript that is gone does; a pair is never
-// labeled on the part of a session that fit (HD6-8).
+// labeled on the part of a session that fit (HD6-8). Nor is it on one with a
+// record that was not read whole: what is missing may be the second mistake.
 func pairSteps(run *store.Run) ([]trace.Step, error) {
 	path := ""
 	for i := range run.Declarations {
@@ -105,8 +106,12 @@ func pairSteps(run *store.Run) ([]trace.Step, error) {
 	}
 	defer f.Close() //nolint:errcheck // read-only
 	var steps []trace.Step
-	if _, err := claudecode.ReadContent(f, func(s trace.Step) { steps = append(steps, s) }); err != nil {
+	skipped, err := claudecode.ReadContent(f, func(s trace.Step) { steps = append(steps, s) })
+	if err != nil {
 		return nil, err
+	}
+	if skipped > 0 {
+		return nil, fmt.Errorf("%d record(s) of the session's transcript could not be read whole", skipped)
 	}
 	return steps, nil
 }

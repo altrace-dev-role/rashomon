@@ -87,6 +87,22 @@ func wrapped(text string) (output string, exit *int, ok bool) {
 // follows can quote the file or the command.
 const refusalLen = 400
 
+// reason is where the reason of a refusal starts in an answer. Codex writes the
+// command before it, "exec_command failed for `CMD`: REASON", and a command may
+// hold any words, those of a refusal too: what stands before the last sign that
+// can end one is not read for a reason, and an answer with no such sign has
+// none.
+func reason(text string) string {
+	if strings.HasPrefix(text, "exec_command failed for `") || strings.HasPrefix(text, "write_stdin failed for `") {
+		i := strings.LastIndex(text, "`: ")
+		if i < 0 {
+			return ""
+		}
+		text = text[i+len("`: "):]
+	}
+	return text[:min(len(text), refusalLen)]
+}
+
 // refused reads the opening of an answer to a call Codex could not carry out.
 // The words of a refusal by the person or by the approval settings are Codex's
 // source's; the rest were read in real rollouts.
@@ -106,12 +122,12 @@ func refused(text string) Verdict {
 	case strings.HasPrefix(t, "failed to parse function arguments"):
 		v.Error = trace.ErrorBadInput
 	case strings.HasPrefix(t, "exec_command failed"), strings.HasPrefix(t, "write_stdin failed"), strings.HasPrefix(t, "patch rejected"):
-		switch {
-		case strings.Contains(t, "approval settings"):
+		switch why := reason(text); {
+		case strings.Contains(why, "approval settings"):
 			v.Denied = trace.DeniedByRule
-		case strings.Contains(t, "rejected by user"):
+		case strings.Contains(why, "rejected by user"):
 			v.Denied = trace.DeniedByPerson
-		case strings.Contains(t, "SandboxDenied"):
+		case strings.Contains(why, "SandboxDenied"):
 			v.Denied = trace.DeniedOther
 		}
 	default:

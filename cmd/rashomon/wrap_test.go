@@ -40,17 +40,23 @@ func wrapProject(t *testing.T, trusted bool) (home, dir string) {
 	return home, dir
 }
 
-func begun(t *testing.T) (dir string) {
+// begun is a run's folder and the seal printed after it.
+func begun(t *testing.T) (dir, seal string) {
 	t.Helper()
 	out, errs, code := said(t, "wrap", "begin")
 	if code != exitOK {
 		t.Fatalf("wrap begin: exit %d: %s", code, errs)
 	}
-	dir = strings.TrimSuffix(out, "\n")
-	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || strings.Contains(dir, "\n") {
-		t.Fatalf("wrap begin printed %q, not one folder", out)
+	return sealed(t, out)
+}
+
+func sealed(t *testing.T, out string) (dir, seal string) {
+	t.Helper()
+	dir, seal, _ = strings.Cut(strings.TrimSuffix(out, "\n"), " ")
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || len(seal) != 64 || strings.ContainsAny(seal, " \n") {
+		t.Fatalf("wrap begin printed %q, not one folder and its seal", out)
 	}
-	return dir
+	return dir, seal
 }
 
 // gone reports a run's folder that is still there.
@@ -62,9 +68,9 @@ func gone(t *testing.T, dir string) {
 }
 
 // ended is wrap settle and wrap end, with the gates' script given as run.
-func ended(t *testing.T, dir string) (settled, report string) {
+func ended(t *testing.T, dir, seal string) (settled, report string) {
 	t.Helper()
-	settled, errs, code := said(t, "wrap", "settle", "--dir", dir, "--exit", "3")
+	settled, errs, code := said(t, "wrap", "settle", "--dir", dir, "--exit", "3", "--seal", seal)
 	if code != exitOK {
 		t.Fatalf("wrap settle: exit %d: %s", code, errs)
 	}
@@ -81,12 +87,12 @@ func ended(t *testing.T, dir string) (settled, report string) {
 // folder behind.
 func TestWrap_TheStepsSayWhatARunBroke(t *testing.T) {
 	_, dir := wrapProject(t, true)
-	run := begun(t)
+	run, seal := begun(t)
 	putFiles(t, dir, map[string]string{"app.py": "x = 1\nprint(x)\n", "note.txt": "print(\n", ".claude/rashomon/spec.json": `{"rashomon_spec": 1}`})
 	if err := os.Remove(filepath.Join(dir, "db", "a.sql")); err != nil {
 		t.Fatal(err)
 	}
-	settled, report := ended(t, run)
+	settled, report := ended(t, run, seal)
 	has(t, settled, "the change asks for the gate unit: sh check.sh")
 	has(t, report, "the command ended with exit 3; ", "app.py modified", "db/a.sql deleted", "DELIVERY GAP (G -> !A -> !D)  rule:keep-schema",
 		"DELIVERY GAP (G -> !A -> !D)  rule:no-print", "never sent", "spec .claude/rashomon/spec.json at no commit\n", "What this cannot tell:", "gate_green on sh check.sh, from a gate the observer ran (not_started)",
@@ -101,13 +107,12 @@ func TestWrap_TheStepsSayWhatARunBroke(t *testing.T) {
 func TestWrap_AnUntrustedSpecRunsNothing(t *testing.T) {
 	_, dir := wrapProject(t, false)
 	out, errs, code := said(t, "wrap", "begin")
-	_ = out
 	if code != exitOK {
 		t.Fatal(errs)
 	}
-	run := strings.TrimSpace(out)
+	run, seal := sealed(t, out)
 	putFiles(t, dir, map[string]string{"app.py": "print(1)\n", "db/a.sql": "y\n"})
-	settled, report := ended(t, run)
+	settled, report := ended(t, run, seal)
 	if settled != "" || strings.Contains(report, "no-print") || strings.Contains(report, "keep-schema") {
 		t.Errorf("an untrusted spec was read:\n%s%s", settled, report)
 	}
@@ -141,14 +146,14 @@ func TestWrap_WhatTheAgentWasToldIsReadWithWhatItBroke(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		run := begun(t)
+		run, seal := begun(t)
 		for _, f := range told {
 			f(st, dir)
 		}
 		time.Sleep(30 * time.Millisecond)
 		putFiles(t, dir, map[string]string{"db/a.sql": "y\n"})
 		time.Sleep(5 * time.Millisecond)
-		_, report := ended(t, run)
+		_, report := ended(t, run, seal)
 		return report
 	}
 	now := func(st *store.Store, dir string) { tell(t, st, dir, time.Now()) }
@@ -202,6 +207,8 @@ func TestWrap_AStepOutOfOrder(t *testing.T) {
 		"--dir needs the folder":            {"end"},
 		`unknown argument "--exit"`:         {"end", "--dir", dir, "--exit", "1"},
 		"--exit needs the command's exit":   {"settle", "--dir", dir, "--exit", "x"},
+		"--seal needs the seal":             {"settle", "--dir", dir, "--exit", "0"},
+		`unknown argument "--seal"`:         {"end", "--dir", dir, "--seal", "x"},
 		`unknown argument "--quiet"`:        {"begin", "--quiet"},
 		`unknown wrap command "run"`:        {"run", "make"},
 		"wrap takes begin, settle, end":     {},
@@ -216,11 +223,43 @@ func TestWrap_AStepOutOfOrder(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "app.py")); err != nil {
 		t.Error("wrap end removed the project")
 	}
-	run := begun(t)
+	run, _ := begun(t)
 	if _, errs, code := said(t, "wrap", "end", "--dir", run); code != exitFail || !strings.Contains(errs, "has not settled") {
 		t.Errorf("end before settle: exit %d, %q", code, errs)
 	}
 	gone(t, run)
+}
+
+// The folder is the command's to write to, so the gates that settle writes are
+// of the state begin sealed or none are written. Break: open the state without
+// asking for its seal.
+func TestWrap_ARewrittenStateSettlesNothing(t *testing.T) {
+	_, dir := wrapProject(t, true)
+	run, seal := begun(t)
+	putFiles(t, dir, map[string]string{"app.py": "x = 2\n"})
+	state := filepath.Join(run, "state.json")
+	was, err := os.ReadFile(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := bytes.Replace(was, []byte(`"check.sh"`), []byte(`"theirs.sh"`), 1)
+	if bytes.Equal(now, was) {
+		t.Fatal("premise: the state does not hold the gate's words")
+	}
+	if err := os.WriteFile(state, now, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, errs, code := said(t, "wrap", "settle", "--dir", run, "--exit", "0", "--seal", seal)
+	if code != exitFail || out != "" || !strings.Contains(errs, "no gate is run") {
+		t.Errorf("settle of a rewritten state: exit %d, %q, %q", code, out, errs)
+	}
+	if _, err := os.Lstat(filepath.Join(run, "gates.sh")); err == nil {
+		t.Error("settle of a rewritten state wrote its gates")
+	}
+	if err := os.WriteFile(state, was, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, run, seal)
 }
 
 const stagedRow = ":100644 100644 " + "0000000000000000000000000000000000000001 0000000000000000000000000000000000000002 M\x00"
@@ -296,6 +335,22 @@ func TestWrapPreCommit_AnEnforcingHookStopsWhatItCannotRead(t *testing.T) {
 	if out, _, err := check(strings.NewReader(stagedOf("app.py", "y = 2"))); err != nil || !strings.Contains(out, "1 file staged, no rule broken") {
 		t.Errorf("enforcing, a change that breaks none: %v, %q", err, out)
 	}
+	// W10 H2: git gives no text of a file it calls binary, so a rule about its
+	// code judged nothing. One no rule about code covers passes.
+	binary := func(file string) io.Reader {
+		return strings.NewReader(stagedRow + file + "\x00\x00diff --git a/" + file + " b/" + file + "\nBinary files a/" + file + " and b/" + file + " differ\n")
+	}
+	if out, _, err := check(binary("app.py")); !errors.Is(err, wrap.ErrDiff) || !strings.Contains(err.Error(), "app.py") || out != "" {
+		t.Errorf("enforcing, a file git calls binary: %v, %q", err, out)
+	}
+	if out, _, err := check(binary("logo.png")); err != nil || !strings.Contains(out, "no rule broken") {
+		t.Errorf("enforcing, a binary file no rule covers: %v, %q", err, out)
+	}
+	t.Setenv(wrap.EnforceVar, "")
+	if out, errs, err := check(binary("app.py")); err != nil || out != "" || !strings.Contains(errs, "the staged change was not checked: ") {
+		t.Errorf("watching, a file git calls binary: %v, %q, %q", err, out, errs)
+	}
+	t.Setenv(wrap.EnforceVar, "1")
 	if _, _, err := check(iotest.ErrReader(errors.New("the pipe broke"))); !errors.Is(err, wrap.ErrDiff) {
 		t.Errorf("enforcing, a read that fails: %v", err)
 	}

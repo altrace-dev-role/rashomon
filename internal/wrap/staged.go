@@ -12,11 +12,12 @@ var ErrDiff = errors.New("wrap: staged diff")
 
 // StagedDiff is git's arguments for the staged change in the form
 // PreCommitCheck reads: a raw record of each path, then the patches in the same
-// order. Every setting of the person's that changes how a diff prints is
-// overridden.
+// order. Every setting that changes how a diff prints is overridden, the
+// person's and the repository's: one line of a .gitmodules leaves a submodule's
+// change out of a diff, and nothing then says that it was staged.
 func StagedDiff() []string {
 	return []string{"diff", "--cached", "--raw", "--patch", "-z", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv",
-		"--no-color", "--full-index", "--submodule=short"}
+		"--no-color", "--full-index", "--submodule=short", "--ignore-submodules=none"}
 }
 
 // diffFailed is what a hook prints after the output of a git that failed
@@ -42,6 +43,11 @@ func (w *watch) staged(data []byte) ([]Change, error) {
 	// creation.
 	var owner []int
 	var code [][2]bool // by record, whether each side is a file with content
+	hits := func(c int, text string) map[string]int {
+		n := w.hits(cs[c].Path, []byte(text))
+		cs[c].unread = cs[c].unread || uncounted(n)
+		return n
+	}
 	for len(data) > 0 && data[0] == ':' {
 		h, rest, ok := bytes.Cut(data, []byte{0})
 		p, rest, named := bytes.Cut(rest, []byte{0})
@@ -86,10 +92,10 @@ func (w *watch) staged(data []byte) ([]Change, error) {
 		cs[c].unread = cs[c].unread || p.binary && cs[c].Op != Deleted
 		for _, h := range p.hunks {
 			if code[c][0] {
-				net[c] = tally(net[c], w.hits(cs[c].Path, []byte(h.removed)), -1)
+				net[c] = tally(net[c], hits(c, h.removed), -1)
 			}
 			if code[c][1] {
-				net[c] = tally(net[c], w.hits(cs[c].Path, []byte(h.added)), 1)
+				net[c] = tally(net[c], hits(c, h.added), 1)
 			}
 		}
 	}

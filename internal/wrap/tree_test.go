@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
 
@@ -177,6 +178,78 @@ func TestTree_CutShort(t *testing.T) {
 	}
 	if got := ops(diff(whole, few)); !reflect.DeepEqual(got, want(Change{Path: "c", Op: Deleted, Unsure: true}, Change{Path: "d", Op: Deleted, Unsure: true})) {
 		t.Errorf("to a short reading: %+v", got)
+	}
+}
+
+// A folder whose names can be read and whose files cannot, and git's hooks when
+// their names cannot: what was not read is not said to be as it was, so the
+// reading is cut and a rule held by it is held in part. Break: drop the error of
+// the file's own Info, or of the hooks' ReadDir.
+func TestTree_AnUnsearchableFolderIsACut(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	code := declared("debug", spec.ForbidCode, func(r *spec.Rule) { r.Pattern, r.Paths = "DEBUG", []string{"src/"} })
+	hooks := declared("hooks", spec.ProtectPath, func(r *spec.Rule) { r.Paths = []string{".git/hooks/"} })
+	for _, c := range []struct {
+		dir  string
+		mode os.FileMode
+	}{{"src", 0o444}, {".git/hooks", 0o111}} {
+		root := project(t, map[string]string{"src/a.x": "one\n", ".git/hooks/pre-commit": "#!/bin/sh\n"})
+		w := newWatch(Options{Root: root, Spec: compiled(code, hooks)}, "")
+		a := w.read(root, nil, Limits{}.orDefault(), time.Now)
+		if a.Cut != "" || len(a.Files) < 2 {
+			t.Fatalf("%s: the first reading is cut %q, %d files", c.dir, a.Cut, len(a.Files))
+		}
+		put(t, root, c.dir+"/new.x", "DEBUG\n")
+		dir := filepath.Join(root, c.dir)
+		must(t, os.Chmod(dir, c.mode))
+		b := w.read(root, nil, Limits{}.orDefault(), time.Now)
+		must(t, os.Chmod(dir, 0o755))
+		if b.Cut != cutFolder {
+			t.Errorf("%s: the reading's cut is %q, want %q", c.dir, b.Cut, cutFolder)
+		}
+		for _, o := range w.judge(reading{by: disk, stop: 9, changes: diff(a, b), gaps: gaps(a, b), cut: b.Cut}) {
+			if o.Verdict == gad.Held && !o.Partial {
+				t.Errorf("%s: %s is said to be held whole", c.dir, o.Row)
+			}
+		}
+	}
+	// What is gone is not there to be read, and is no cut.
+	root := project(t, nil)
+	if got := newWatch(Options{Root: root}, "").read(root, nil, Limits{}.orDefault(), time.Now); got.Cut != "" {
+		t.Errorf("a repository with no hooks folder is cut: %q", got.Cut)
+	}
+}
+
+// The limits hold for a tree of folders alone and for one of generated files,
+// of which no file is taken. Break: ask for them only where a file is.
+func TestTree_LimitsHoldWithNoFileTaken(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"folders":   {"a/b/c/d/x": "", "e/f/x": "", "g/x": ""},
+		"generated": {"node_modules/a": "", "node_modules/b": "", "node_modules/c": "", "node_modules/d": "", "node_modules/e": ""},
+	} {
+		root := project(t, files)
+		if name == "folders" {
+			for f := range files {
+				must(t, os.Remove(filepath.Join(root, f)))
+			}
+		}
+		w := newWatch(Options{Root: root}, "")
+		clock, asked := time.Unix(0, 0), 0
+		got := w.read(root, []string{".git"}, Limits{Time: 3 * time.Second}.orDefault(), func() time.Time {
+			asked++
+			clock = clock.Add(time.Second)
+			return clock
+		})
+		if got.Cut != cutTime || asked > 6 || len(got.Files) != 0 {
+			t.Errorf("%s: cut %q after %d looks at the clock, %d files", name, got.Cut, asked, len(got.Files))
+		}
+		if name == "folders" {
+			if got := w.read(root, []string{".git"}, Limits{Files: 3}.orDefault(), time.Now); got.Cut != cutFiles || len(got.Dirs) != 3 {
+				t.Errorf("a limit of 3: cut %q with %d folders", got.Cut, len(got.Dirs))
+			}
+		}
 	}
 }
 

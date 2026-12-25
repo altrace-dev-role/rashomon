@@ -78,15 +78,18 @@ func Fill(c *trace.CallStep) {
 
 // commandLine is a command as one line: the string it is, the script a shell is
 // given, or the argument list joined, each argument with a blank or a quote in
-// it quoted.
+// it quoted. The arguments are read one at a time and no more than trace.MaxList
+// of them, as every list of a record is.
 func commandLine(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return s
 	}
+	list, _ := trace.List[string](raw)
 	var args []string
-	if json.Unmarshal(raw, &args) != nil {
-		return ""
+	var arg string
+	for list.Next(&arg) {
+		args = append(args, arg)
 	}
 	if len(args) == 3 && (args[1] == "-lc" || args[1] == "-c") {
 		return args[2]

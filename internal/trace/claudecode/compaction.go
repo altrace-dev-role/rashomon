@@ -28,7 +28,9 @@ func Compactions(r io.Reader) ([]trace.Compaction, error) {
 			continue
 		}
 		var l line
-		if json.Unmarshal(sc.Bytes(), &l) != nil || !l.IsCompactSummary {
+		// One field of another type is no reason to say that the context was
+		// never cut.
+		if !trace.Lenient(sc.Bytes(), &l) || !l.IsCompactSummary {
 			continue
 		}
 		out = append(out, trace.Compaction{Line: n, At: stamp(l.Timestamp), Text: words(l.Message.Content)})
