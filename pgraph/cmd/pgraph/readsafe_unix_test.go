@@ -203,6 +203,20 @@ func TestRS1a_R12_StateDirLinkedOutsideIsNotWritten(t *testing.T) {
 	}
 }
 
+// TestW9C_L2_AStateDirThatIsANamedPipeHoldsNoSync: the state directory is
+// opened before the load, by an open that waits on a named pipe, so what is no
+// directory is refused before that open, and not as one that is not there.
+// Break: drop the stat in stateDir, and the sync waits for a writer.
+func TestW9C_L2_AStateDirThatIsANamedPipeHoldsNoSync(t *testing.T) {
+	for _, create := range []bool{false, true} {
+		readSafeReturnsInside(t, filepath.Join(t.TempDir(), pgraph.StateDir), func(p string) {
+			if sd, err := stateDir(filepath.Dir(p), create); sd != nil || err == nil || errors.Is(err, os.ErrNotExist) {
+				t.Errorf("stateDir of a named pipe, create %v: %v, want it refused", create, err)
+			}
+		})
+	}
+}
+
 // TestRS1a_R13_FixedNameLinkedOutsideKeepsItsTarget: inside a real .pgraph
 // directory, a fixed name committed as a link to a file outside the tree
 // is replaced by the sync, and the file it named is left byte-equal.

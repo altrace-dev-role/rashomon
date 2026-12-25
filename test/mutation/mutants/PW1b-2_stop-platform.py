@@ -38,7 +38,7 @@ m("PW1b-2 a refused walk reads as none", "internal/platform/walk.go",
   "\tif (len(lines) != 5 && len(lines) != 6) || lines[0] != walkHeader",
   "\tif len(lines) > 2 && !strings.HasPrefix(lines[2], \"log\\t\") {\n\t\treturn vouch{}, nil\n\t}\n\tif (len(lines) != 5 && len(lines) != 6) || lines[0] != walkHeader", "TestPW1b2_ATornPair")
 m("PW1b-2 a bad walk file is ignored", R,
-  "\t\tcase err != nil || verr != nil:", "\t\tcase err != nil || errors.Is(verr, fs.ErrClosed):", "TestPW1b2_ATornPair")
+  "\t\tif verr != nil {\n", "\t\tif errors.Is(verr, fs.ErrClosed) {\n", "TestPW1b2_ATornPair")
 m("PW1b-2 the Stop's guard is ignored", R,
   "\t\tguard = run.Deadline", "\t\t_ = run.Deadline", "TestPW1b2_TheStopsGuard")
 m("PW1b-2 the screen keeps quiet", "internal/disclose/paragraphs.go",

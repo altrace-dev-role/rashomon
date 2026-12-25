@@ -2,6 +2,7 @@ package platform
 
 import (
 	"bytes"
+	"context"
 	"go/parser"
 	"go/token"
 	"maps"
@@ -131,23 +132,25 @@ func hasCgoImport(rt *os.Root, rel string) bool {
 // dir is a path the digests name, and one that leaves the root is listed
 // nowhere (inTree); nor is one a link carries out of it, as a committed
 // a -> ../sibling would: the directory and each file are opened under the
-// root (openIn), which follows no link out.
-func dirHasCgo(root, dir string) []string {
+// root (openIn), which follows no link out. ctx is looked at before each file
+// is read, and once it is done its error is the answer, with no file: a listing
+// cut short would say that a package has no such file when one was not read.
+func dirHasCgo(ctx context.Context, root, dir string) ([]string, error) {
 	if !inTree(dir) {
-		return nil
+		return nil, nil
 	}
 	rt, err := os.OpenRoot(root)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	defer rt.Close() //nolint:errcheck // read-only
 	d, fi, err := openIn(rt, dir)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	defer d.Close() //nolint:errcheck // read-only
 	if !fi.IsDir() {
-		return nil
+		return nil, nil
 	}
 	es, _ := d.ReadDir(maxDirEntries)
 	var out []string
@@ -156,30 +159,41 @@ func dirHasCgo(root, dir string) []string {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name[0] == '_' || name[0] == '.' {
 			continue
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if rel := path.Join(dir, name); hasCgoImport(rt, rel) {
 			out = append(out, rel)
 		}
 	}
 	slices.Sort(out)
-	return out
+	return out, nil
 }
 
 // CgoFiles is dirHasCgo for the producer of the repository graph, which marks
-// the same boundary on its own records (internal/graph/lang/gopg).
-func CgoFiles(root, dir string) []string { return dirHasCgo(root, dir) }
+// the same boundary on its own records (internal/graph/lang/gopg) and has no
+// deadline to keep.
+func CgoFiles(root, dir string) []string {
+	files, _ := dirHasCgo(context.Background(), root, dir) // its one error is the context's
+	return files
+}
 
 // packageBoundary is the kinds of boundary the package in dir has, joined by
 // a comma and "" for none, and the files that make the cgo one; a fact names
 // no file, so the reflect one has none. seen is whose reflect calls count:
 // the whole log's for a figure of a symbol, since a reflect call anywhere can
-// run it, and the package's own (within) for the row the package owes.
-func packageBoundary(root, dir string, seen *configCounts) (kind string, files []string) {
+// run it, and the package's own (within) for the row the package owes. Its error
+// is ctx's, where that ended the look at the files, and no kind is known then.
+func packageBoundary(ctx context.Context, root, dir string, seen *configCounts) (kind string, files []string, err error) {
 	var kinds []string
 	if seen.hasReflect() {
 		kinds = append(kinds, BoundaryReflect)
 	}
-	if files = dirHasCgo(root, dir); len(files) > 0 {
+	if files, err = dirHasCgo(ctx, root, dir); err != nil {
+		return "", nil, err
+	}
+	if len(files) > 0 {
 		kinds = append(kinds, BoundaryCgo)
 	}
-	return strings.Join(kinds, ","), files
+	return strings.Join(kinds, ","), files, nil
 }

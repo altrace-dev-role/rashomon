@@ -114,6 +114,36 @@ func TestW9C_M2_AFileOfTwoPackagesHasOneOrder(t *testing.T) {
 	}
 }
 
+// TestW9C_M2_AFileLinkedInItsOwnPackageHasOneLine: a file that declares init
+// alone, or nothing, may stand beside a link to it in one package, which
+// compiles both, each resolved to the one path. The line was written twice,
+// and every reader refused the digests whole. Two sums for one path are no
+// such pair, and are left for the reader to refuse. Break: write each line as
+// it is given.
+func TestW9C_M2_AFileLinkedInItsOwnPackageHasOneLine(t *testing.T) {
+	root := writeTree(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.25.0\n", "a.go": "package m\n\nfunc init() {}\n"})
+	linkOrSkip(t, root, "b.go", "a.go")
+	p := loadDepsT(t, root)
+	if len(p.pkgs) != 1 || len(p.pkgs[0].CompiledGoFiles) != 2 {
+		t.Fatalf("premise: the package does not compile the file and its link")
+	}
+	b, err := EncodeDigests(root, []*Program{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := DecodeDigests(b)
+	if err != nil || len(got["example.com/m"]) != 1 || got["example.com/m"]["a.go"] == "" {
+		t.Errorf("the digests\n%s\ndecode as %v (%v); want a.go once", b, got, err)
+	}
+	one, two := digestLine{"m", "a.go", strings.Repeat("a", 64)}, digestLine{"m", "a.go", strings.Repeat("b", 64)}
+	if b, err = encodeDigests([]digestLine{one, two}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeDigests(b); err == nil {
+		t.Error("a path of two sums was written as one of them")
+	}
+}
+
 // TestW9C_M15_ALinksLineIsBoundedBeforeItIsSplit: the decoder split the whole
 // file at its newlines and each line at its tabs before it looked at either,
 // so a file of nothing else cost sixteen times its size to refuse. A line is

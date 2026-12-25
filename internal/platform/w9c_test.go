@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,77 @@ func TestW9C_L3_HashingEndsAtTheDeadline(t *testing.T) {
 			}
 		})
 	})
+}
+
+// lasting is a context that is done once its Err has been asked for more than
+// left times.
+type lasting struct {
+	context.Context
+	left int
+}
+
+func (c *lasting) Err() error {
+	if c.left--; c.left < 0 {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// TestW9C_L3_TheLookForCgoEndsAtTheDeadline: a package's files are read for an
+// import of "C", up to maxDirEntries of them and maxSourceBytes of each, and no
+// deadline was looked at between two. One cut short answers with the
+// deadline's error and never with the files it had found, or none; and Read
+// says the log timed out, though a file it did read imports "C". Break: leave
+// the context out of the loop, and Read calls the package a boundary one after
+// reading every file.
+func TestW9C_L3_TheLookForCgoEndsAtTheDeadline(t *testing.T) {
+	root, lp := synced(t)
+	const imports = "package a\n\nimport \"C\"\n"
+	for _, name := range []string{"c1.go", "c2.go"} {
+		put(t, filepath.Join(root, "a", name), []byte(imports))
+	}
+	for left, want := range map[int]int{0: 0, 1: 0, 2: 0, 3: 2} { // a.go and the two
+		kind, files, err := packageBoundary(&lasting{context.Background(), left}, root, "a", nil)
+		if len(files) != want || (err == nil) != (want > 0) || (kind == BoundaryCgo) != (want > 0) {
+			t.Errorf("a context done after %d files: %q, %q, %v; want %d files", left, kind, files, err, want)
+		}
+	}
+	run := RunView{Root: root, WrittenPaths: []string{"a/a.go"}, LogPath: lp, Deadline: 10 * time.Second}
+	if r := Read(run); len(r.Families) != 1 || r.Families[0].Facts != verify.FactsBoundary {
+		t.Fatalf("premise: Read = %+v, want a boundary package", r)
+	}
+	// Files as long as one may be, none of them on the disk: seconds to read.
+	for i := range 400 {
+		p := filepath.Join(root, "a", "pad"+strconv.Itoa(i)+".go")
+		put(t, p, nil)
+		if err := os.Truncate(p, maxSourceBytes); err != nil {
+			t.Skipf("no sparse file can be made here: %v", err)
+		}
+	}
+	run.Deadline = 200 * time.Millisecond
+	if r := Read(run); r.Log != verify.LogTimedOut || len(r.Families) != 0 {
+		t.Errorf("Read = %v with %d families, want timed out with none", r.Log, len(r.Families))
+	}
+}
+
+// TestW9C_L11_NoLogIsOpenedThatNothingVouchesFor: the log behind a walk file
+// that is refused was read to its end, 64 MiB of it, before the read said so,
+// and a log that was not there read as no graph at all. Break: look at the
+// walk file's error after the log.
+func TestW9C_L11_NoLogIsOpenedThatNothingVouchesFor(t *testing.T) {
+	root := symSynced(t, true)
+	at := filepath.Join(root, stateDir)
+	out := filepath.Join(t.TempDir(), "state")
+	if err := os.Rename(at, out); err != nil {
+		t.Fatal(err)
+	}
+	linkAt(t, out, at)
+	if err := os.Remove(filepath.Join(out, logFile)); err != nil {
+		t.Fatal(err)
+	}
+	if r := Read(RunView{Root: root, WrittenPaths: []string{"a/a.go"}, LogPath: LogPath(root)}); r.Log != verify.LogUnreadable || len(r.Families) != 0 {
+		t.Errorf("Read = %v with %d families, want unreadable with none", r.Log, len(r.Families))
+	}
 }
 
 // TestW9C_L9_OnlyALocalPathIsUnderTheRoot (Wave IX L9): a written path is

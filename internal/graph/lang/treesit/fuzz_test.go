@@ -70,7 +70,7 @@ func scanInvariants(t *testing.T, rel, src string) {
 		if c.Kind == kindTable {
 			tables++
 		}
-		if c.At < 0 || c.At >= len(src) || len(c.Name) > maxContractBytes || strings.Contains(c.Base, "@") {
+		if c.At < 0 || c.At >= len(src) || len(c.Name) > maxContractBytes || len(c.Method) > maxMethodBytes || strings.Contains(c.Base, "@") {
 			t.Fatalf("%s: contract %+v of a file of %d bytes", rel, c, len(src))
 		}
 	}

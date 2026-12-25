@@ -109,9 +109,10 @@ func readReason(err error) string {
 	return err.Error()
 }
 
-// scan reads one file that lies in a unit, with its calls or without.
-func (r Resolver) scan(sp *spec, rel string, content []byte, calls bool) (scanned, error) {
-	f, err := scanFile(rel, content, calls)
+// scan reads one file that lies in a unit: whole, for the index, or without
+// its contracts and calls, for an edit, which writes neither.
+func (r Resolver) scan(sp *spec, rel string, content []byte, whole bool) (scanned, error) {
+	f, err := scanParts(rel, content, whole, whole)
 	if err != nil {
 		return scanned{}, err
 	}

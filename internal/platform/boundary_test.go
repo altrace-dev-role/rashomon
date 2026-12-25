@@ -129,8 +129,8 @@ func TestPL11_BoundaryDetection(t *testing.T) {
 		{"a", c, BoundaryReflect + "," + BoundaryCgo, 3},
 		{"gone", nil, "", 0},
 	} {
-		if kind, files := packageBoundary(root, tc.dir, tc.seen); kind != tc.kind || len(files) != tc.files {
-			t.Errorf("packageBoundary(%s, reflect %v) = %q, %q; want %q and %d files", tc.dir, tc.seen != nil, kind, files, tc.kind, tc.files)
+		if kind, files, err := packageBoundary(context.Background(), root, tc.dir, tc.seen); err != nil || kind != tc.kind || len(files) != tc.files {
+			t.Errorf("packageBoundary(%s, reflect %v) = %q, %q, %v; want %q and %d files", tc.dir, tc.seen != nil, kind, files, err, tc.kind, tc.files)
 		}
 	}
 }

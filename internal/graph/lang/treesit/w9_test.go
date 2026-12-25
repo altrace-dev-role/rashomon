@@ -3,6 +3,7 @@ package treesit
 import (
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +72,85 @@ func TestW9_WhatIsLookedForFromManyPlacesIsReadOnce(t *testing.T) {
 func nestedJava(open string) string {
 	n := (maxSourceBytes - 64) / (len(open) + 1)
 	return "class A {" + strings.Repeat(open, n) + strings.Repeat(")", n) + " void f(){} }\n"
+}
+
+// TestW9C_ALongStringIsNotReadOnceForEachCallThatFindsIt: one string of half a
+// file that the other half's calls, methods or annotations each find is one no
+// contract keeps, and is neither copied nor read again for each. The requests
+// are few, since what they kept was the machine's memory: a thousand of them
+// are half a gigabyte. Break: take the capitals of a method of any length
+// (methodOf), cut the path again for each method (routes), or join or test the
+// text before its length is asked (annotation, isTopic).
+func TestW9C_ALongStringIsNotReadOnceForEachCallThatFindsIt(t *testing.T) {
+	const size = 512 << 10
+	fill := func(unit string) int { return (maxSourceBytes - size - 256) / len(unit) }
+	long := strings.Repeat("a", size)
+	nested := func(open string) string {
+		n := fill(open + ")")
+		return "class A { " + strings.Repeat(open, n) + `"/` + long + `"` + strings.Repeat(")", n) + " void f(){} }\n"
+	}
+	const requests = 1000
+	for _, c := range []struct{ name, rel, src string }{
+		{"requests around one method", "a.ts", strings.Repeat(`fetch("/a",`, requests) + `{method:"` + long + `"}` + strings.Repeat(")", requests) + ";\n"},
+		{"methods of one route", "a.py", `app.route("/` + long + `",methods=[` + strings.Repeat(`"G",`, fill(`"G",`)) + "])\n"},
+		{"methods called on one route", "a.ts", `app.route("/` + long + `")` + strings.Repeat(".get(a)", fill(".get(a)")) + ";\n"},
+		{"routes around one path", "A.java", nested("@Get(")},
+		{"events around one topic", "A.java", strings.Replace(nested("@KafkaListener("), `"/`, `"`, 1)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if len(c.src) > maxSourceBytes {
+				t.Fatalf("premise: a file of %d bytes is not read", len(c.src))
+			}
+			inTime(t, c.name, func() {
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				f, err := scanFile(c.rel, []byte(c.src), true)
+				runtime.ReadMemStats(&after)
+				if err != nil || len(f.Contracts) != 0 {
+					t.Errorf("%d contracts, %v; want the file read and none", len(f.Contracts), err)
+				}
+				if got := after.TotalAlloc - before.TotalAlloc; got > requests*size/2 {
+					t.Errorf("%d bytes allocated for a file of %d", got, len(c.src))
+				}
+			})
+		})
+	}
+	word := func(n int) string { return strings.Repeat("m", n) }
+	path := "/" + word(maxContractBytes-1)
+	for _, c := range []struct{ name, rel, src, want string }{
+		{"a method at the cap", "a.ts", `fetch("/a",{method:"` + word(maxMethodBytes) + `"})`, "consumes http " + strings.ToUpper(word(maxMethodBytes)) + " /a"},
+		{"a method past it", "a.ts", `fetch("/a",{method:"` + word(maxMethodBytes+1) + `"}); fetch("/b")`, "consumes http GET /b"},
+		{"a listed method past it", "a.py", "app.route('/a', methods=['" + word(maxMethodBytes+1) + "', 'PUT'])\n", "exposes http PUT /a"},
+		{"a route at the cap", "a.py", "app.route('" + path + "', methods=['PUT'])\n", "exposes http PUT " + path},
+		{"a route its query takes past it", "a.py", "app.route('/a?" + word(maxContractBytes) + "', methods=['PUT'])\n", "exposes http PUT /a"},
+		{"an annotation at the cap", "A.java", `class A { @Get("` + path + `") void f(){} }`, "exposes http GET " + path},
+		{"a topic at the cap", "A.java", `class A { @KafkaListener("` + word(maxContractBytes) + `") void f(){} }`, "subscribes event " + word(maxContractBytes)},
+		{"a topic past it", "A.java", `class A { @KafkaListener("` + word(maxContractBytes+1) + `") void f(){} }`, ""},
+	} {
+		if got := contracts(t, c.rel, c.src); got != c.want {
+			t.Errorf("%s: got %.80q, want %.80q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestW9C_AnEditReadsNoContract: an edit's records hold no contract and no
+// call, so the hook that writes them reads neither; the index reads both.
+// Break: read a file's contracts whatever it is read for.
+func TestW9C_AnEditReadsNoContract(t *testing.T) {
+	r := Resolver{Of: "ts", Units: []string{"."}}
+	src := []byte("function g() {}\nfunction f() { g(); fetch(\"/a\"); }\n")
+	for _, whole := range []bool{true, false} {
+		s, err := r.scan(specOf("ts"), "a.ts", src, whole)
+		if err != nil || len(s.f.Decls) != 2 {
+			t.Fatalf("whole %v: %d declarations, %v; want two", whole, len(s.f.Decls), err)
+		}
+		if got := len(s.f.Contracts) == 1 && len(s.f.calls) > 0; got != whole || !whole && len(s.f.Contracts)+len(s.f.calls) > 0 {
+			t.Errorf("whole %v: %d contracts and %d calls", whole, len(s.f.Contracts), len(s.f.calls))
+		}
+	}
+	if recs, err := r.Overlay("a.ts", src, graph.RevCommit("c1"), 1); err != nil || len(recs) == 0 {
+		t.Errorf("the edit: %d records, %v; want its declarations", len(recs), err)
+	}
 }
 
 // TestW9_ACallIsLookedForInFewStars (M6): a call no other rule finds is looked
