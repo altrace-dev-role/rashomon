@@ -20,8 +20,9 @@ package store
 // background. CWDDigest is the call's declaration's keyed digest of its
 // directory, "" where unknown, which no Then call's compares equal to. Maybe
 // is true where the line may run the After program but the lexical read
-// cannot say it does: a hit that decides nothing, so the Then after it reads
-// undecided, never violated. Nothing here is command text.
+// cannot say it does: a hit that qualifies nothing, so the Then after it
+// reads undecided, or, where the hit's call is known to have ended with an
+// exit that is not 0, as it reads with no hit. Nothing here is command text.
 type AfterHit struct {
 	EventHeader
 	Event        string `json:"event"`
@@ -51,10 +52,14 @@ func (e *AfterHit) Kind() (string, int) { return e.Type, e.SchemaVersion }
 // SetSeq is the seq the store allocated the record under the run's lock.
 func (e *AfterHit) SetSeq(seq *int64) { e.Seq = seq }
 
-// readAfterHit files an after_hit line in run.
+// readAfterHit files an after_hit line in run, one that is the run's own
+// (ownEvent).
 func readAfterHit(run *Run, line []byte, kind string, version int) error {
 	var rec AfterHit
 	if err := decodeAs(line, &rec, kind, version); err != nil {
+		return err
+	}
+	if err := ownEvent(run, &rec.EventHeader); err != nil {
 		return err
 	}
 	run.AfterHits = append(run.AfterHits, rec)

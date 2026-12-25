@@ -45,12 +45,14 @@ func (l *Ledger) AppendLabelV3(rows ...LabelV3) error {
 		lines[i] = b
 	}
 	checked := func([]byte) error { return nil }
-	wrote := 0
+	wrote, trimmed := 0, false
 	var failed error
 	for i, r := range rows {
-		if failed = appendRow(l.root, l.project, FileLabels, lines[i], checked); failed != nil {
+		var cut bool
+		if cut, failed = appendRow(l.root, l.project, FileLabels, lines[i], checked); failed != nil {
 			break
 		}
+		trimmed = trimmed || cut
 		if r.Given == nil {
 			r.Given = []int64{}
 		}
@@ -60,6 +62,13 @@ func (l *Ledger) AppendLabelV3(rows ...LabelV3) error {
 	}
 	if wrote == 0 {
 		return failed
+	}
+	if trimmed {
+		// A row that did not fit dropped old ones, fires among them: what the
+		// ledger holds of the file is read again before it is signed (HD6-6).
+		if err := l.rereadLabels(); err != nil {
+			return err
+		}
 	}
 	if err := l.write(); err != nil {
 		return err

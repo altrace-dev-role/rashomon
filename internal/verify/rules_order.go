@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
@@ -51,21 +52,26 @@ func lineMatch(m *spec.CommandMatch, l *ruleLine) tri {
 }
 
 // afterHit is an order rule's After call as its post recorded it (the
-// after_hit record, #216 ruling 1): seq is the call's declaration seq, the rest the
-// record's own fields. The judge reads these and never an After call's line.
+// after_hit record, #216 ruling 1): seq is the call's declaration seq, landed
+// the seq its execution landed at, the rest the record's own fields. The
+// judge reads these and never an After call's line.
 type afterHit struct {
-	seq   int64
-	exit  *int
-	fg    bool
-	cwd   string
-	maybe bool
+	seq    int64
+	landed int64
+	exit   *int
+	fg     bool
+	cwd    string
+	maybe  bool
 }
 
 // afterHits is the after_hit records of the rule id recorded while its declaring
 // file had digest, whose call landed at or before at, each at its call's
-// declaration seq (hitSeq), as ruleHitSeqs reads a forbid_command rule's
+// declaration seq (afterCall), as ruleHitSeqs reads a forbid_command rule's
 // hits: an edit of the file drops its earlier hits, which then qualify
-// nothing. Cost: O(H) per order rule.
+// nothing. A hit is maybe where its post said so, and where the call's own
+// records say its line hid the runner's status (afterCall): the exit 0 a post
+// reads off a pipe, a `|| true` or a later echo is not the After's (PG8-1).
+// Cost: O(H) per order rule.
 func afterHits(run *store.Run, id, digest string, at int64) []afterHit {
 	if digest == "" {
 		return nil
@@ -74,17 +80,43 @@ func afterHits(run *store.Run, id, digest string, at int64) []afterHit {
 	for i := range run.AfterHits {
 		h := &run.AfterHits[i]
 		if h.RuleID == id && h.SourceDigest == digest && h.LandedSeq > 0 && h.LandedSeq <= at {
-			out = append(out, afterHit{seq: hitSeq(run, h.LandedSeq), exit: h.ExitCode, fg: h.Foreground, cwd: h.CWDDigest, maybe: h.Maybe})
+			seq, hidden := afterCall(run, h.LandedSeq)
+			out = append(out, afterHit{seq: seq, landed: h.LandedSeq, exit: h.ExitCode, fg: h.Foreground, cwd: h.CWDDigest, maybe: h.Maybe || hidden})
 		}
 	}
 	return out
+}
+
+// afterCall is hitSeq for an after_hit, with whether the status the hit
+// carries may not be the After's own: the call's line, as it ran (asRan), hid
+// a runner's status (shape.StatusHidden: a pipe, a `|| true`, a later
+// command, a `&`), or the run holds no execution landed there, so no record
+// says how the line ended.
+func afterCall(run *store.Run, landed int64) (seq int64, hidden bool) {
+	for i := range run.Executions {
+		x := &run.Executions[i]
+		if x.Seq == nil || *x.Seq != landed {
+			continue
+		}
+		for j := range run.Declarations {
+			if d := &run.Declarations[j]; d.ToolUseID == x.ToolUseID {
+				masked, _, _, _, _ := asRan(d, x)
+				return d.Seq, shape.StatusHidden(masked)
+			}
+		}
+		return landed, shape.StatusHidden(x.StatusMasked)
+	}
+	return landed, true
 }
 
 // thenChecks is the then_check verdicts of the rule id recorded while its
 // declaring file had digest, whose call landed at or before at, by their
 // call's declaration seq, as afterHits reads the rule's hits: an edit of the
 // file drops them, and a word other than yes or no reads maybe. Two checks
-// for one call that disagree read maybe. Cost: O(N + C) per order rule, the
+// for one call that disagree read maybe. A check whose landed seq is no
+// execution's with a declaration is dropped: keyed under that raw number it
+// would answer for whichever call was declared at it (PG8-8), and a call
+// with no check reads maybe. Cost: O(N + C) per order rule, the
 // landed-to-declaration index built once (hitSeq per check would be O(N*C),
 // and every Bash call under the rule leaves one); nothing for a run with no
 // checks.
@@ -117,9 +149,9 @@ func thenChecks(run *store.Run, id, digest string, at int64) map[int64]tri {
 		case store.ThenNo:
 			t = triNo
 		}
-		seq := c.LandedSeq
-		if d := landed[seq]; d != 0 {
-			seq = d
+		seq := landed[c.LandedSeq]
+		if seq == 0 {
+			continue
 		}
 		if old, ok := out[seq]; ok && old != t {
 			t = triMaybe
@@ -178,7 +210,14 @@ func orderOver(r *spec.Rule, lines []ruleLine, hits []afterHit, checks map[int64
 			if h.seq >= l.seq {
 				continue
 			}
-			best = max(best, min(afterRan(h, l), untouched(r, c, rels, h.seq, l.seq, at)))
+			q := min(afterRan(h, l), untouched(r, c, rels, h.seq, l.seq, at))
+			if h.landed > l.seq {
+				// Declared before the Then and landed after the Then was
+				// declared: the two ran together, and the record cannot say
+				// the After had ended when the Then began (PG8-2).
+				q = min(q, triMaybe)
+			}
+			best = max(best, q)
 		}
 		for j := range lines {
 			a := &lines[j]
@@ -205,12 +244,16 @@ func hasHit(hits []afterHit, seq int64) bool {
 // afterRan is whether the after hit qualifies for the then line's: the call
 // ended with exit 0 in the foreground, in the same directory. A hit that
 // said it may not be the after, or either call's directory not known, is
-// maybe.
+// maybe. A call known to have ended with another exit is no even where the
+// hit is a maybe one: its line did not pass, so it qualifies no Then
+// whether or not it ran the after (PG8-6).
 func afterRan(h *afterHit, then *ruleLine) tri {
 	switch {
+	case h.exit != nil && *h.exit != 0:
+		return triNo
 	case h.maybe:
 		return triMaybe
-	case h.exit == nil || *h.exit != 0 || !h.fg:
+	case h.exit == nil || !h.fg:
 		return triNo
 	case h.cwd == "" || then.cwd == "":
 		return triMaybe

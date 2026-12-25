@@ -3,11 +3,10 @@ package store
 import (
 	"encoding/hex"
 	"errors"
-	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // maxKeyFileBytes caps ReadKey's read of install.key. The file is keyLen
@@ -22,20 +21,14 @@ const maxKeyFileBytes = 1 << 10
 // keyed its records with. A missing file, one over maxKeyFileBytes, and one
 // that is not keyLen bytes in hex are errors. Unlike keyFile.load it does
 // not wait out a key another process is still writing: its caller reads
-// that once as no key.
+// that once as no key. The read is regfile.ReadCapped's: a named pipe or a
+// device at the key's name is refused at the open and never waited on
+// (regfile.ErrNotRegular), and a file over the cap is refused unread
+// (regfile.ErrOverCap).
 func ReadKey(root string) ([]byte, error) {
-	f, err := os.Open(filepath.Join(root, FileInstallKey))
+	b, err := regfile.ReadCapped(filepath.Join(root, FileInstallKey), maxKeyFileBytes)
 	if err != nil {
 		return nil, err
-	}
-	defer f.Close() //nolint:errcheck // read-only
-	// One byte past the cap, so that a file over it is seen to be.
-	b, err := io.ReadAll(io.LimitReader(f, maxKeyFileBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > maxKeyFileBytes {
-		return nil, fmt.Errorf("store: install key is over its %d-byte cap", maxKeyFileBytes)
 	}
 	key, err := hex.DecodeString(strings.TrimSpace(string(b)))
 	if err != nil || len(key) != keyLen {

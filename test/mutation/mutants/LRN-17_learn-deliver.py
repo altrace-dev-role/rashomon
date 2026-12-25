@@ -54,7 +54,7 @@ m("LRN-17 a lesson with no approval time delivered", V,
   "(ls.Tier == TierProven) != proven || ls.ApprovedUnixMS == 0 || ls.Key != nil || delivered(ls.ID)",
   "(ls.Tier == TierProven) != proven || ls.Key != nil || delivered(ls.ID)", "TestLRN17h_")
 m("LRN-17 every lesson relevant at any count", V,
-  "\tall := len(a.Lessons) <= pickAll\n", "\tall := true\n", "TestLRN17h_")
+  "\tall := keyless <= pickAll\n", "\tall := true\n", "TestLRN17h_")
 m("LRN-17 the flag keyed inside the id form", V,
   "const UncheckedKey = \"#unchecked\"\n", "const UncheckedKey = \"unchecked\"\n", "TestLRN17b_")
 

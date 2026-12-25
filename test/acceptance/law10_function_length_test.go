@@ -74,10 +74,13 @@ var overLimit = map[string]int{
 // keyfile.go.
 // Wave VII-B W7-3: store.go 530 to 526, createExclusive's write tail to
 // fillExclusive.
+// Wave VIII-A2 STORE-2: store.go 526 to 500, the limit, so its entry is
+// gone: the seq counter's read and its recovery from the records (lastSeq)
+// and the install record's read (loadMeta) went to regular_open.go, where
+// each reads through regfile.
 var filesOverLimit = map[string]int{
-	"cmd/rashomon/main.go":    817,
-	"internal/store/store.go": 526,
-	"cmd/rashomon/watch.go":   526,
+	"cmd/rashomon/main.go":  817,
+	"cmd/rashomon/watch.go": 526,
 }
 
 // codeLines counts the lines strictly between lbrace and rbrace (1-indexed,

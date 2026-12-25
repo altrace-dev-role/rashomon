@@ -59,10 +59,14 @@ func (e *UnitBriefMiss) Kind() (string, int) { return e.Type, e.SchemaVersion }
 // SetSeq is the seq the store allocated the record under the run's lock.
 func (e *UnitBriefMiss) SetSeq(seq *int64) { e.Seq = seq }
 
-// readUnitBriefMiss files a unitbrief_miss line in run.
+// readUnitBriefMiss files a unitbrief_miss line in run, one that is the
+// run's own (ownEvent).
 func readUnitBriefMiss(run *Run, line []byte, kind string, version int) error {
 	var rec UnitBriefMiss
 	if err := decodeAs(line, &rec, kind, version); err != nil {
+		return err
+	}
+	if err := ownEvent(run, &rec.EventHeader); err != nil {
 		return err
 	}
 	run.UnitBriefMisses = append(run.UnitBriefMisses, rec)

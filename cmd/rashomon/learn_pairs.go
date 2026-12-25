@@ -9,6 +9,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/report"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
@@ -73,10 +74,21 @@ func labelPairs(l *learn.Ledger, st *store.Store, sessionID string, now time.Tim
 	return len(rows), nil
 }
 
+// maxPairTranscript is the most of a transcript the pair writer reads: its
+// steps are held in memory with their content, so the read is bounded as the
+// miner's is by its chunk and its budget. Four lines of the longest a
+// transcript reader takes (report.TranscriptMaxLine).
+const maxPairTranscript = 4 * report.TranscriptMaxLine
+
 // pairSteps reads the session's steps, with their content, from the
 // transcript its newest declaration of the main agent names. A subagent's
 // call is passed over: a lesson's trigger fires at the main agent's calls
-// only (learnJoin).
+// only (learnJoin). The path is the record's word, so the transcript is read
+// through regfile's capped reader: what is no regular file is refused, and
+// one over maxPairTranscript is refused by its size before any of it is read,
+// or at the byte past the cap where it grew under the read. Either labels
+// nothing and says so, as a transcript that is gone does; a pair is never
+// labeled on the part of a session that fit (HD6-8).
 func pairSteps(run *store.Run) ([]trace.Step, error) {
 	path := ""
 	for i := range run.Declarations {
@@ -87,11 +99,11 @@ func pairSteps(run *store.Run) ([]trace.Step, error) {
 	if path == "" {
 		return nil, errNoTranscript
 	}
-	f, err := regfile.Open(path)
+	f, err := regfile.OpenCapped(path, maxPairTranscript)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // read-only
 	var steps []trace.Step
 	if _, err := claudecode.ReadContent(f, func(s trace.Step) { steps = append(steps, s) }); err != nil {
 		return nil, err

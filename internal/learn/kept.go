@@ -252,43 +252,46 @@ func cutRowID(row []byte) []byte {
 // oldest rows instead (trimLabels), and is refused only where the row alone
 // does not fit. The file and its folder are made 0600 and 0700.
 func AppendRow(root, project, name string, row []byte) error {
-	return appendRow(root, project, name, row, screenValues)
+	_, err := appendRow(root, project, name, row, screenValues)
+	return err
 }
 
 // appendRow is AppendRow with the row's secret check given: screenValues,
 // which reads each value of the line, or the check of a writer that knows
 // the row's words and reads each one (screenWords). Every row is checked by
-// one of the two.
-func appendRow(root, project, name string, row []byte, check func([]byte) error) error {
+// one of the two. trimmed is that the row was written by a trim of
+// labels.ndjson, which dropped rows the caller may have read: a ledger that
+// holds the file's tallies reads the file again (rereadLabels).
+func appendRow(root, project, name string, row []byte, check func([]byte) error) (trimmed bool, err error) {
 	if err := projectElement(project); err != nil {
-		return err
+		return false, err
 	}
 	limit, appended, _, ok := keptCap(name)
 	if !ok || !appended {
-		return fmt.Errorf("%w: %q is not a file that grows by rows", ErrNotKept, name)
+		return false, fmt.Errorf("%w: %q is not a file that grows by rows", ErrNotKept, name)
 	}
 	if len(row) == 0 || strings.ContainsAny(string(row), "\r\n") {
-		return fmt.Errorf("learn: a row is one line of text, not %d bytes with a line break or none", len(row))
+		return false, fmt.Errorf("learn: a row is one line of text, not %d bytes with a line break or none", len(row))
 	}
 	if err := check(row); err != nil {
-		return err
+		return false, err
 	}
 	dir := filepath.Join(root, DirLearn, project)
 	path := filepath.Join(dir, name)
 	room, err := learnRoom(root, project, path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if int64(len(row))+1 > room {
-		return ErrOverCap // before the open, which would leave an empty file no save signed
+		return false, ErrOverCap // before the open, which would leave an empty file no save signed
 	}
 	limit = min(limit, room)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return false, err
 	}
 	f, err := regfile.OpenAppend(path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	info, err := f.Stat()
 	if err == nil && info.Size()+int64(len(row))+1 > limit {
@@ -302,8 +305,9 @@ func appendRow(root, project, name string, row []byte, check func([]byte) error)
 	}
 	if name == FileLabels && errors.Is(err, ErrOverCap) {
 		_, err = trimLabelFile(path, row, int(min(labelsKept, limit)))
+		return err == nil, err
 	}
-	return err
+	return false, err
 }
 
 // labelsKept is the most a trim leaves in labels.ndjson: a quarter under the
@@ -428,13 +432,26 @@ func (l *Ledger) boundLabels() (dropped int, err error) {
 	if dropped, err = trimLabelFile(path, nil, labelsKept); err != nil {
 		return 0, err
 	}
-	b, err := regfile.ReadCapped(path, CapLabels)
-	if err != nil {
+	if err := l.rereadLabels(); err != nil {
 		return dropped, err
+	}
+	return dropped, l.write()
+}
+
+// rereadLabels makes the ledger's tallies, label index and pair rows those of
+// labels.ndjson as it is on disk, and retiers by them: the step after a trim,
+// which drops rows the ledger read. The caller holds the lock. A tally kept in
+// memory past a trim counts fires the file no longer holds, the save after it
+// signs tiers read from that tally, and the next Open reads other ones from
+// the file (HD6-6).
+func (l *Ledger) rereadLabels() error {
+	b, err := regfile.ReadCapped(filepath.Join(l.dir, FileLabels), CapLabels)
+	if err != nil {
+		return err
 	}
 	l.tallies, l.labels, l.rows = l.tallySince(b), indexLabels(b), v3Rows(b)
 	l.retier()
-	return dropped, l.write()
+	return nil
 }
 
 // putWhole replaces the file at path, whole or not at all, making its folder.

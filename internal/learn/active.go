@@ -39,6 +39,10 @@ const StateMaxBytes = 4 << 20
 // feed, so a longer file is no manifest and fails the compare.
 const sumMaxBytes = 128
 
+// keyMaxBytes caps a read of the learner's key: ensureKey makes 32 bytes, so
+// a longer file is no key this package made.
+const keyMaxBytes = 1 << 10
+
 // Active is what the prompt path reads of a project's ledger
 // (LEARN-DELIVER1): the probation and proven rows of active.json, in its
 // order, or why none was read.
@@ -82,7 +86,7 @@ func ReadActive(root, project string) (Active, error) {
 		}
 		return Active{}, err
 	}
-	key, err := regfile.ReadCapped(filepath.Join(root, DirLearn, FileKey), 1<<10)
+	key, err := regfile.ReadCapped(filepath.Join(root, DirLearn, FileKey), keyMaxBytes)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, regfile.ErrNotRegular) {
 		return Active{}, err
 	}

@@ -415,9 +415,11 @@ func gapLines(gaps *[]Gap, skipped *int) func(line []byte) {
 }
 
 // eachLine calls fn for every non-empty line of an NDJSON file. A missing file
-// has no lines, which is a real and distinct outcome from an empty one.
+// has no lines, which is a real and distinct outcome from an empty one. The
+// open is openLines': a named pipe or a device at the path is an error at
+// once, never a wait for a writer with the hook's turn behind it (STORE-2).
 func eachLine(path string, fn func(line []byte)) error {
-	f, err := os.Open(path)
+	f, err := openLines(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -447,7 +449,8 @@ func eachLine(path string, fn func(line []byte)) error {
 // (test-11). A read error after the lock was taken is not a refusal by it,
 // and is returned.
 func eachLineTryLock(path string, budget time.Duration, refused func(error) bool, fn func(line []byte)) error {
-	f, err := os.Open(path)
+	f, err := openLines(path) // eachLine's open: a named pipe is refused, not waited on
+
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

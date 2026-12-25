@@ -19,6 +19,7 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
 	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
@@ -36,6 +37,9 @@ const (
 	FileSum     = "state.sum"
 	// ActiveMaxBytes caps active.json, the file delivery reads.
 	ActiveMaxBytes = 64 << 10
+	// ImportMaxBytes is the most of a shared file Import reads: the verb
+	// refuses a larger file by its size before it reads any of it.
+	ImportMaxBytes = 1 << 20
 	SchemaLessons  = "lessons/1"
 	SchemaActive   = "active/1"
 )
@@ -221,8 +225,8 @@ func (l *Ledger) take(files map[string][]byte, sum []byte) error {
 	if files == nil && sum == nil {
 		return nil
 	}
-	key, err := os.ReadFile(filepath.Join(l.root, DirLearn, FileKey))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	key, err := l.readKey()
+	if err != nil {
 		return err
 	}
 	l.Quarantined = len(key) == 0 || !hmac.Equal(sum, []byte(sign(key, files)))
@@ -258,12 +262,22 @@ func projectElement(project string) error {
 	return nil
 }
 
+// verbStateMax caps each state file, and the manifest, as a learn verb reads
+// it whole (readState): what a trim of the label file reads (labelsReadMax),
+// so a label file a build before CapLabels wrote still opens for the miner
+// to trim (boundLabels), and far past what Save writes of the others. A file
+// over it is refused by its size and none of it is read.
+const verbStateMax = labelsReadMax
+
 // readState reads the three state files (nil where absent) and the manifest.
-// Both nil is no state.
+// Both nil is no state. Each is read through regfile, under verbStateMax: a
+// named pipe at a state file's path is refused and never waited on, and a
+// file over the cap is refused by its size, where a plain read held the verb
+// on the one and took the other into memory whole (HD6-8).
 func (l *Ledger) readState() (map[string][]byte, []byte, error) {
 	var files map[string][]byte
 	for _, name := range stateFiles {
-		b, err := os.ReadFile(filepath.Join(l.dir, name))
+		b, err := regfile.ReadCapped(filepath.Join(l.dir, name), verbStateMax)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -278,7 +292,7 @@ func (l *Ledger) readState() (map[string][]byte, []byte, error) {
 		}
 		files[name] = b
 	}
-	sum, err := os.ReadFile(filepath.Join(l.dir, FileSum))
+	sum, err := regfile.ReadCapped(filepath.Join(l.dir, FileSum), verbStateMax)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = nil
 	}
@@ -398,7 +412,7 @@ func byAge(a, b Lesson) int {
 // and never its claim that a person cleared it, nor its scope: both were
 // decided on another machine. The caller saves.
 func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err error) {
-	b, err := io.ReadAll(io.LimitReader(r, 1<<20))
+	b, err := io.ReadAll(io.LimitReader(r, ImportMaxBytes))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -530,8 +544,17 @@ func (l *Ledger) AppendLabel(lb Label) error {
 		return err
 	}
 	words := func([]byte) error { return screenWords(lb.LessonID, lb.SessionID, string(lb.Label), lb.Basis) }
-	if err := appendRow(l.root, l.project, FileLabels, b, words); err != nil {
+	trimmed, err := appendRow(l.root, l.project, FileLabels, b, words)
+	if err != nil {
 		return err
+	}
+	if trimmed {
+		// The append dropped old rows to fit: the tallies are the file's, not
+		// the ones read before with this row added (HD6-6).
+		if err := l.rereadLabels(); err != nil {
+			return err
+		}
+		return l.write()
 	}
 	t := l.tallies[lb.LessonID]
 	t.add(lb.Label)

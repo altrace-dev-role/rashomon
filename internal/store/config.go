@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
@@ -197,8 +199,14 @@ func ReadConfig(root string) (Config, error) {
 	if err != nil {
 		return Config{}, unreadableConfig{err}
 	}
-	for _, k := range configKeys {
-		delete(c.extra, k)
+	// By strings.EqualFold, as encoding/json matched the key to its field: a
+	// hand's "Steer_User" set SteerUser above, and kept in extra it would be
+	// written back beside every later change, so `steer on` would print on
+	// over a file whose next read is off (STORE-4).
+	for k := range c.extra {
+		if slices.ContainsFunc(configKeys, func(own string) bool { return strings.EqualFold(k, own) }) {
+			delete(c.extra, k)
+		}
 	}
 	return c, nil
 }
@@ -242,7 +250,15 @@ func updateConfig(root string, change func(*Config), repair bool) (Config, error
 	return c, writeConfig(root, c)
 }
 
-// writeConfig replaces root's config with c, the extra keys kept.
+// ErrConfigTooLarge is UpdateConfig's and RepairConfig's refusal of a change
+// that would write a config over maxConfigBytes, the bound ReadConfig reads
+// under: written, every hook would read the file as unreadable and clamp
+// the notes until `steer on --repair` discarded every switch (STORE-3). The
+// file is left as it was.
+var ErrConfigTooLarge = errors.New("config.json would be over its size")
+
+// writeConfig replaces root's config with c, the extra keys kept, and
+// refuses one ReadConfig would not read (ErrConfigTooLarge).
 func writeConfig(root string, c Config) error {
 	b, err := json.Marshal(c)
 	if err != nil {
@@ -259,6 +275,9 @@ func writeConfig(root string, c Config) error {
 	}
 	if b, err = json.Marshal(out); err != nil {
 		return err
+	}
+	if len(b)+1 > maxConfigBytes {
+		return fmt.Errorf("%w: %d bytes, the cap is %d", ErrConfigTooLarge, len(b)+1, maxConfigBytes)
 	}
 	return ReplaceFile(filepath.Join(root, FileConfig), append(b, '\n'))
 }
