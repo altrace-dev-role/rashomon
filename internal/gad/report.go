@@ -214,4 +214,8 @@ type Report struct {
 	Totals       []Total `json:"totals"`
 	Groups       []Group `json:"groups"`
 	Rows         []Row   `json:"rows"`
+	// LedgerUnchecked is true where the lesson ledger did not open or did not
+	// check: which lessons the project had approved is then not known, and a row
+	// that is not here is not one it did not hold. The caller of Judge sets it.
+	LedgerUnchecked bool `json:"ledger_unchecked,omitempty"`
 }

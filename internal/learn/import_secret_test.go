@@ -18,7 +18,7 @@ func TestSTR11b_ImportRefusesASecretShapedLessonID(t *testing.T) {
 		l := open(t, t.TempDir(), t0)
 		file := `{"lessons":[{"id":"go-test-cwd","text":"run go test from the module root"},` +
 			`{"id":"` + id + `","text":"npm ci before npm test"}]}`
-		added, skipped, err := l.Import(strings.NewReader(file), t0)
+		added, skipped, err := l.Import(strings.NewReader(file), t0, "")
 		if !errors.Is(err, slot.ErrSecretShaped) {
 			t.Errorf("Import with id %q: err %v, want slot.ErrSecretShaped", id, err)
 		}
@@ -43,7 +43,7 @@ func TestLRN17i_ImportRefusesAHostShapedLessonID(t *testing.T) {
 		l := open(t, t.TempDir(), t0)
 		file := `{"lessons":[{"id":"go-test-cwd","text":"run go test from the module root"},` +
 			`{"id":"` + id + `","text":"npm ci before npm test"}]}`
-		added, skipped, err := l.Import(strings.NewReader(file), t0)
+		added, skipped, err := l.Import(strings.NewReader(file), t0, "")
 		if err == nil {
 			t.Errorf("Import with id %q: no refusal", id)
 		}

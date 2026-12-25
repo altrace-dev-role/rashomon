@@ -13,7 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -48,10 +48,17 @@ const MaxKnowledgeFileBytes = 16 << 20
 // MaxKnowledgeDirFiles how many there are. A prompt hook reads the directory
 // whole where the index holds a knowledge row, and a clone fills it, so a cap
 // on each file alone bounds nothing: thirty files under it are 480 MiB. WriteFile
-// holds to both, as it does to MaxKnowledgeFileBytes.
+// holds to each, as it does to MaxKnowledgeFileBytes.
 const (
 	MaxKnowledgeDirBytes = 32 << 20
 	MaxKnowledgeDirFiles = 256
+	// MaxKnowledgeDirValues caps what the bytes decode to, which their count
+	// does not bound: a Row takes over 400 bytes and "{}," is three, so 32 MiB
+	// of empty rows are gigabytes. It is held against the '{' of all the files
+	// and, apart from them, against the elements of their lists, since a null
+	// or a number in place of a row takes a Row too. An import writes four '{' a
+	// row, so the cap holds over 60,000 rows.
+	MaxKnowledgeDirValues = 1 << 18
 )
 
 // The row kinds (Part B6).
@@ -178,93 +185,52 @@ func NodeID(kind, id string) graph.ID { return graph.ID(prefixes[kind] + ":" + i
 // holds the read (READ-SAFE1a R15) and a file over the cap is refused
 // before its parse (R21); either refusal names the file by its base name.
 // Every file is read before the first is parsed, so a directory over
-// MaxKnowledgeDirBytes or MaxKnowledgeDirFiles is refused, by an error matching
-// regfile.ErrOverCap, with nothing decoded.
+// MaxKnowledgeDirBytes, MaxKnowledgeDirFiles or MaxKnowledgeDirValues is
+// refused, by an error matching regfile.ErrOverCap, with nothing decoded.
 func ReadDir(root string) ([]Row, error) {
-	es, err := os.ReadDir(filepath.Join(root, Dir))
+	var names []string
+	err := eachRowFile(root, func(name string) error {
+		if names = append(names, name); len(names) > MaxKnowledgeDirFiles {
+			return errDirFiles(len(names))
+		}
+		return nil
+	})
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	type source struct {
-		name string
-		text []byte
-	}
-	var srcs []source
-	var total int64
-	for _, e := range es {
-		if !rowFile(e) {
-			continue
-		}
-		if len(srcs) == MaxKnowledgeDirFiles {
-			return nil, errDirFiles(len(srcs) + 1)
-		}
-		b, err := regfile.ReadCapped(filepath.Join(root, Dir, e.Name()), MaxKnowledgeFileBytes)
+	slices.Sort(names)
+	texts := make([][]byte, len(names))
+	var held dirUse
+	for i, name := range names {
+		b, err := regfile.ReadCapped(filepath.Join(root, Dir, name), MaxKnowledgeFileBytes)
 		switch {
 		case errors.Is(err, regfile.ErrOverCap):
-			return nil, fmt.Errorf("knowledge: %s: over the %d byte cap", e.Name(), MaxKnowledgeFileBytes)
+			return nil, fmt.Errorf("knowledge: %s: over the %d byte cap", name, MaxKnowledgeFileBytes)
 		case errors.Is(err, regfile.ErrNotRegular):
-			return nil, fmt.Errorf("knowledge: %s: %w", e.Name(), regfile.ErrNotRegular)
+			return nil, fmt.Errorf("knowledge: %s: %w", name, regfile.ErrNotRegular)
 		case err != nil:
 			return nil, err
 		}
-		if total += int64(len(b)); total > MaxKnowledgeDirBytes {
-			return nil, errDirBytes(total)
+		if held.add(useOf(b)); held.over() != nil {
+			return nil, held.over()
 		}
-		srcs = append(srcs, source{e.Name(), b})
+		texts[i] = b
 	}
 	var out []Row
-	for _, s := range srcs {
+	for i, name := range names {
 		var f File
-		if err := json.Unmarshal(s.text, &f); err != nil {
-			return nil, fmt.Errorf("knowledge: %s: %w", s.name, err)
+		if err := json.Unmarshal(texts[i], &f); err != nil {
+			return nil, fmt.Errorf("knowledge: %s: %w", name, err)
 		}
 		if f.Schema != Schema {
-			return nil, fmt.Errorf("knowledge: %s: schema %d, want %d; import again", s.name, f.Schema, Schema)
+			return nil, fmt.Errorf("knowledge: %s: schema %d, want %d; import again", name, f.Schema, Schema)
 		}
 		out = append(out, f.Rows...)
 	}
 	return out, nil
-}
-
-// rowFile is whether e, an entry of Dir, is one ReadDir reads.
-func rowFile(e os.DirEntry) bool { return !e.IsDir() && strings.HasSuffix(e.Name(), ".json") }
-
-func errDirFiles(n int) error {
-	return fmt.Errorf("knowledge: %s would hold %d files, over the %d file cap: %w", Dir, n, MaxKnowledgeDirFiles, regfile.ErrOverCap)
-}
-
-func errDirBytes(n int64) error {
-	return fmt.Errorf("knowledge: the files of %s: %w", Dir, &regfile.OverCapError{Size: n, Max: MaxKnowledgeDirBytes})
-}
-
-// dirRoom refuses a file name of size bytes that would take root/Dir past the
-// caps ReadDir reads it under, the file it replaces not counted. A directory
-// that does not list is no refusal: the write says why.
-func dirRoom(root, name string, size int64) error {
-	es, err := os.ReadDir(filepath.Join(root, Dir))
-	if err != nil {
-		return nil
-	}
-	files, total := 1, size
-	for _, e := range es {
-		if !rowFile(e) || e.Name() == name {
-			continue
-		}
-		files++
-		if info, err := os.Stat(filepath.Join(root, Dir, e.Name())); err == nil {
-			total += info.Size()
-		}
-	}
-	if files > MaxKnowledgeDirFiles {
-		return errDirFiles(files)
-	}
-	if total > MaxKnowledgeDirBytes {
-		return errDirBytes(total)
-	}
-	return nil
 }
 
 // WriteFile writes rows as name.json under root/Dir, every list present,
@@ -273,13 +239,22 @@ func dirRoom(root, name string, size int64) error {
 // of the repository, and a link at the row file itself is replaced, not
 // written through. A file over MaxKnowledgeFileBytes is refused with an
 // error matching regfile.ErrOverCap, and the file already there is left as
-// it was; so is one that takes the directory past its caps (dirRoom). Before the write, .rashomon/.gitignore is created where nothing
-// is at that name (graph.EnsureIgnoreBeside); where it cannot be, nothing
-// is written.
-func WriteFile(root, name string, rows []Row) (string, error) { return writeFile(root, name, "", rows) }
+// it was; so is one that takes the directory past its caps (dirRoom). Before
+// the write, .rashomon/.gitignore is created where nothing is at that name
+// (graph.EnsureIgnoreBeside); where it cannot be, nothing is written.
+func WriteFile(root, name string, rows []Row) (string, error) {
+	b, err := encodeRows("", rows)
+	if err != nil {
+		return "", err
+	}
+	if err := dirRoom(root, map[string][]byte{name + ".json": b}); err != nil {
+		return "", err
+	}
+	return putRows(root, name, b)
+}
 
-// writeFile is WriteFile for the rows of the source from (File.From).
-func writeFile(root, name, from string, rows []Row) (string, error) {
+// encodeRows is the row file of the source from (File.From) that holds rows.
+func encodeRows(from string, rows []Row) ([]byte, error) {
 	if rows == nil {
 		rows = []Row{}
 	}
@@ -287,9 +262,12 @@ func writeFile(root, name, from string, rows []Row) (string, error) {
 		fill(&rows[i])
 	}
 	b, err := json.MarshalIndent(File{Schema: Schema, From: from, Rows: rows}, "", " ")
-	if err != nil {
-		return "", err
-	}
+	return append(b, '\n'), err
+}
+
+// putRows writes b as name.json under root/Dir, as WriteFile says. Its caller
+// has asked dirRoom.
+func putRows(root, name string, b []byte) (string, error) {
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return "", err
@@ -299,12 +277,6 @@ func writeFile(root, name, from string, rows []Row) (string, error) {
 		return "", err
 	}
 	rel := filepath.Join(filepath.FromSlash(Dir), name+".json")
-	b = append(b, '\n')
-	if len(b) <= MaxKnowledgeFileBytes {
-		if err := dirRoom(root, name+".json", int64(len(b))); err != nil {
-			return "", err
-		}
-	}
 	return filepath.Join(root, rel), rootio.ReplaceFile(r, rel, 0o644, MaxKnowledgeFileBytes, func(w io.Writer) error {
 		_, err := w.Write(b)
 		return err

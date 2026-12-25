@@ -234,10 +234,13 @@ func knowBindings(st *store.Store, k *report.Knowledge, project string) {
 
 // knowLessons reads the project's ledger without writing it: the lessons
 // approved now, those approved inside the span, and a quarantine inside it.
-// A ledger whose state does not check reads every lesson as proposed.
+// A ledger whose state does not check reads every lesson as proposed, and one
+// that does not open is unchecked too: which lessons are approved is then not
+// known, and is not none.
 func knowLessons(st *store.Store, k *report.Knowledge, project string, start, end int64) {
 	l, err := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), project))
 	if err != nil {
+		k.Retained.LedgerUnchecked = true
 		return
 	}
 	k.Retained.LedgerUnchecked = l.Quarantined

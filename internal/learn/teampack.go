@@ -11,14 +11,15 @@ import (
 
 // teamPackLessons is the rows of a team pack (PF-HD7) as the lessons Import
 // screens and adds at proposed: each row's clause, or its title where it has
-// none. knowledge.ParseTeamPack decides whether the pack is good at now. A
+// none. knowledge.ParsePackFor decides whether the pack is good at now and is
+// one for the repository rid, as it does for `rashomon graph knowledge import`. A
 // text that names a host refuses the whole pack here, since a person could
 // never approve it; the error names the row and not the host.
 //
 // The approval a pack's rows carry is another person's on another machine, so
 // it is not read: a lesson is approved here or not at all (PF-HD5).
-func teamPackLessons(b []byte, now time.Time) ([]Lesson, error) {
-	rows, err := knowledge.ParseTeamPack(b, now)
+func teamPackLessons(b []byte, now time.Time, rid string) ([]Lesson, error) {
+	rows, err := knowledge.ParsePackFor(b, now, rid)
 	if err != nil {
 		return nil, fmt.Errorf("learn: nothing was imported: %w", err)
 	}

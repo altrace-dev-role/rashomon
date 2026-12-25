@@ -64,8 +64,9 @@ func (r Report) String() string {
 // rows are written under; a source whose name holds no letter or digit has
 // none and is refused, since its file would be the bare extension. Every
 // source is read, and held against the file its rows would replace (kept),
-// before any is written, so an import that is refused for one source has
-// written nothing for another.
+// and every file is held to the caps ReadDir reads them under, all of them
+// together (dirRoom), before any is written, so an import that is refused for
+// one source has written nothing for another.
 func Import(root string, sources []string, g *graph.Store, rid string, rev graph.Rev) (Report, error) {
 	names, written := make([]string, len(sources)), map[string]string{}
 	for i, src := range sources {
@@ -87,10 +88,24 @@ func Import(root string, sources []string, g *graph.Store, rid string, rev graph
 			return Report{}, err
 		}
 	}
+	texts, room := make([][]byte, len(sources)), make(map[string][]byte, len(sources))
+	for i := range sources {
+		var err error
+		if texts[i], err = encodeRows(paths[i], read[i]); err != nil {
+			return Report{}, err
+		}
+		if len(texts[i]) > MaxKnowledgeFileBytes {
+			return Report{}, fmt.Errorf("knowledge: the rows of %s; nothing was written: %w", sources[i], &regfile.OverCapError{Size: int64(len(texts[i])), Max: MaxKnowledgeFileBytes})
+		}
+		room[names[i]+".json"] = texts[i]
+	}
+	if err := dirRoom(root, room); err != nil {
+		return Report{}, err
+	}
 	var rep Report
 	for i, sr := range reports {
 		var err error
-		if sr.Written, err = writeFile(root, names[i], paths[i], read[i]); err != nil {
+		if sr.Written, err = putRows(root, names[i], texts[i]); err != nil {
 			return Report{}, err
 		}
 		rep.Sources = append(rep.Sources, sr)
@@ -275,7 +290,7 @@ func parse(src, rid string) (parsed, error) {
 	}
 	file := filepath.Base(src)
 	if file == TeamPackFile || IsTeamPack(b) {
-		rows, err := parsePackFor(b, time.Now(), rid)
+		rows, err := ParsePackFor(b, time.Now(), rid)
 		return parsed{rows: rows}, err
 	}
 	sum := sha256.Sum256(b)

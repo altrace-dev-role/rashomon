@@ -184,7 +184,7 @@ func TestLW1_TheLedgerKeepsWhichSessionLabeledAndTheLastRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := l.Import(strings.NewReader(`{"schema":"lessons/1","lessons":[{"id":"les:inc-212","text":"the purge predicate changes too"}]}`), now); err != nil {
+	if _, _, err := l.Import(strings.NewReader(`{"schema":"lessons/1","lessons":[{"id":"les:inc-212","text":"the purge predicate changes too"}]}`), now, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := l.Approve("les:inc-212", now); err != nil {

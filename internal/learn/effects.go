@@ -299,17 +299,30 @@ func (r *splitmix) intn(n int) int { return int(r.next() % uint64(n)) }
 // BootDraws times from BootSeed, and takes the percentile interval of the
 // estimator, the plain difference or, when pooled, the stratified one. With
 // fewer than MinDevelopers developers in either arm (armDevelopers), or too few
-// resamples with both arms, OK is false.
+// resamples with both arms, OK is false. Pooled, only the repositories that hold
+// both arms are counted and drawn (twoArmed): the stratified estimate reads no
+// other, so a developer of one says nothing of the interval.
 func Bootstrap(obs []Obs, pooled bool, alpha float64) Interval {
-	est := plain
+	est, cs := plain, clusters(obs)
 	if pooled {
-		est = stratified
+		est, cs = stratified, twoArmed(cs)
 	}
-	cs := clusters(obs)
 	if armDevelopers(cs) < MinDevelopers {
 		return Interval{}
 	}
 	return resample(cs, est, alpha)
+}
+
+// twoArmed is the clusters of the repositories with a pair in each arm, whoever's
+// each is: those stratified gives a weight.
+func twoArmed(cs []cluster) []cluster {
+	type has struct{ h, t bool }
+	by := map[string]has{}
+	for _, c := range cs {
+		h, t := c.inArms()
+		by[c.repo] = has{by[c.repo].h || h, by[c.repo].t || t}
+	}
+	return slices.DeleteFunc(slices.Clone(cs), func(c cluster) bool { return by[c.repo] != has{true, true} })
 }
 
 // clustered is one developer's rows in one repository, the unit a resample

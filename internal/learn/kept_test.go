@@ -325,7 +325,7 @@ func TestKept_ImportRefusesASecretShapedLessonText(t *testing.T) {
 	l := open(t, t.TempDir(), t0)
 	file := `{"lessons":[{"id":"go-test-cwd","text":"run go test from the module root"},` +
 		`{"id":"npm-ci","text":"export key=` + secretValue + ` before npm ci"}]}`
-	added, skipped, err := l.Import(strings.NewReader(file), t0)
+	added, skipped, err := l.Import(strings.NewReader(file), t0, "")
 	if !errors.Is(err, slot.ErrSecretShaped) {
 		t.Errorf("err %v, want slot.ErrSecretShaped", err)
 	}

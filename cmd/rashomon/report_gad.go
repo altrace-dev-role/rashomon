@@ -45,7 +45,8 @@ func gadOf(st *store.Store, sessionID, final string, r stopReplay) *gad.Report {
 	}
 	cuts, read := cutsOf(run)
 	s := g.Record(run, root, r.View.Snap.SpecVerdicts, cuts)
-	if l, err := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), root)); err == nil {
+	l, err := learn.OpenReadOnly(st.Root(), learn.ProjectDir(st.Root(), root))
+	if err == nil {
 		g.AddLessons(l.Lessons(), s.SeqAt)
 	}
 	saw := g.Rules(r.View.Snap.SpecVerdicts, stop)
@@ -71,6 +72,7 @@ func gadOf(st *store.Store, sessionID, final string, r stopReplay) *gad.Report {
 	// a line a cut may have taken.
 	rep := gad.Judge([]gad.Session{{ID: sessionID, Repo: repo, Rev: gadRev, Known: known, Told: told.Told,
 		Losses: s.Losses, LossesUnknown: !read, Acts: s.Acts, ActsCut: s.Short, Saw: saw}}, gad.Options{})
+	rep.LedgerUnchecked = err != nil || l.Quarantined
 	return &rep
 }
 

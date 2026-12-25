@@ -152,7 +152,7 @@ func TestLRN24_CorrectionsNeverReachModelOrPack(t *testing.T) {
 	if knowledge.IsTeamPack(b.Bytes()) {
 		t.Error("the drafts read as a team pack")
 	}
-	if added, _, err := open(t, root, t1).Import(&b, t1); added != 0 {
+	if added, _, err := open(t, root, t1).Import(&b, t1, ""); added != 0 {
 		t.Errorf("learn import took %d of the drafts, %v", added, err)
 	}
 }

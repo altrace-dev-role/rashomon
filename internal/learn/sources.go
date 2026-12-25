@@ -402,10 +402,7 @@ const (
 	RecurrencePresent
 )
 
-// PullRequestOf is the pull request a review record belongs to: its id up to
-// "#".
-func PullRequestOf(id string) string { return prOf(id) }
-
+// prOf is the pull request a review record belongs to: its id up to "#".
 func prOf(id string) string {
 	pr, _, _ := strings.Cut(id, "#")
 	return pr

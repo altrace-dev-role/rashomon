@@ -134,12 +134,6 @@ func flush(h interface{ Flush() error }) error {
 	return h.Flush()
 }
 
-// Fires is FiresSkipped for a caller that does not ask what was left out.
-func Fires(st *store.Store, session string) ([]Fire, error) {
-	fires, _, err := FiresSkipped(st, session)
-	return fires, err
-}
-
 // FiresSkipped reads a session's steer log, the live store's or a scratch
 // one's, and names each line's call from the run's records. skipped is the
 // lines that give no fire because they do not read: a torn or damaged one

@@ -43,7 +43,8 @@ func TestW10_SourceRecordsNameFullCommits(t *testing.T) {
 		"a revert":         text("git", "Revert \"x\"\n\nThis reverts commit "+shaA+"."),
 		"a merge's revert": text("git", merge),
 		"a long revert":    text("git", "This reverts commit "+sha64+"."),
-		"a ticket":         text("ticket", "Broken since commit "+shaA+", see below"),
+		"a ticket":         text("ticket", "Broken in commit "+shaA+", see below"),
+		"a cherry-pick":    text("git", "fix x\n\n(cherry picked from commit "+shaA+")"),
 		"a link":           rec("ticket", "T-1", at, func(r *SourceRecord) { r.Links = []string{"commit:" + shaA} }),
 		"a page":           rec("review", "pr-1#a", at, func(r *SourceRecord) { r.Links = []string{"https://git.example/x/y/commit/" + shaA} }),
 	} {
@@ -62,13 +63,15 @@ func TestW10_SourceRecordsNameFullCommits(t *testing.T) {
 		"a bare run in git":       text("git", shaA),
 		"a bare long run":         text("ticket", sha64),
 		"a named secret":          text("git", "to"+"ken="+shaA),
-		"a run that goes on in _": text("git", "commit "+shaA+"_a"),
-		"a run that goes on in -": text("git", "commit "+shaA+"-a"),
-		"upper case":              text("git", "commit "+strings.ToUpper(shaA)),
-		"32 digits":               text("git", "commit "+shaA[:32]),
-		"a word's end":            text("git", "precommit "+shaA),
+		"a run that goes on in _": text("git", "in commit "+shaA+"_a"),
+		"a run that goes on in -": text("git", "in commit "+shaA+"-a"),
+		"upper case":              text("git", "in commit "+strings.ToUpper(shaA)),
+		"32 digits":               text("git", "in commit "+shaA[:32]),
+		"a word's end":            text("git", "within commit "+shaA),
+		"a key not to commit":     text("wiki", "Decision: never commit "+shaA),
+		"a long one":              text("wiki", "Decision: never commit "+sha64),
 		"a key":                   text("git", key),
-		"a key by a commit":       text("git", "commit "+shaA+" "+key),
+		"a key by a commit":       text("git", "in commit "+shaA+" "+key),
 		"a ticket's id":           rec("ticket", shaA, at, nil),
 		"a git id and more":       rec("git", shaA+"-a", at, nil),
 		"a path":                  rec("git", "c1", at, func(r *SourceRecord) { r.Paths = []string{"a/" + shaA} }),
@@ -84,11 +87,11 @@ func TestW10_SourceRecordsNameFullCommits(t *testing.T) {
 	}
 	// The screen itself takes a run with letters past hex after it, so what is
 	// held here is that no part of one is cut away from it.
-	longer := text("git", "commit "+shaA+"XYZ")
+	longer := text("git", "in commit "+shaA+"XYZ")
 	if got := screenedWords(longer); !strings.Contains(got, longer.Text) {
 		t.Errorf("a longer run was cut: the screen reads %q", got)
 	}
-	if !secretshape.Secretish("commit " + shaA) {
+	if !secretshape.Secretish("in commit " + shaA) {
 		t.Error("premise: the screen takes a full commit id as it is")
 	}
 }

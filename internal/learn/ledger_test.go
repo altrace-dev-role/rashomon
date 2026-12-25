@@ -32,7 +32,7 @@ func open(t *testing.T, root string, now time.Time) *Ledger {
 
 func importText(t *testing.T, l *Ledger, file string) (int, int) {
 	t.Helper()
-	added, skipped, err := l.Import(strings.NewReader(file), t0)
+	added, skipped, err := l.Import(strings.NewReader(file), t0, "")
 	if err != nil {
 		t.Fatal(err)
 	}

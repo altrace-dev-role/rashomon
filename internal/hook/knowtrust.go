@@ -251,13 +251,18 @@ type knowNode struct {
 // knowDecl is one disk row's part of a binding: every field the rule path,
 // the import's index or the verb's screen reads, but the applies_to list,
 // which L holds apart so that a rebind of the list does not re-ask for the
-// words (the director's 7:57 PM input).
+// words (the director's 7:57 PM input). InvalidAt is here as well as in the
+// index node's attributes, since the index may be older than the file: an edit
+// that moves the end of an approval would otherwise extend it until the next
+// index. It is left out where the row names no end, so the digest of such a row
+// is what it was before the field was read.
 type knowDecl struct {
 	ID, Kind, Title, Clause, Text string
 	SourceFile, SourceRow         string
 	Status, Tier                  string
 	Evidence                      []string
 	Predicates                    []knowledge.Predicate
+	InvalidAt                     string `json:",omitempty"`
 }
 
 // knowDigest is the hex sha256 of v's JSON.
@@ -289,7 +294,7 @@ func declDigest(rows []knowledge.Row) string {
 	for i, r := range rows {
 		ds[i] = knowDecl{ID: r.ID, Kind: r.Kind, Title: r.Title, Clause: r.Clause, Text: r.Text,
 			SourceFile: r.Source.File, SourceRow: r.Source.Row, Status: r.Status, Tier: r.Tier,
-			Evidence: r.Evidence, Predicates: r.Predicates}
+			Evidence: r.Evidence, Predicates: r.Predicates, InvalidAt: r.InvalidAt}
 	}
 	return knowDigest(ds)
 }

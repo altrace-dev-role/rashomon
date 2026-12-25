@@ -23,30 +23,34 @@ var (
 )
 
 // TestW10_CutCommitSHAs: a full commit id is cut only directly after a word
-// that names a commit, and only where it is the whole run. Break: cut every
-// run of 40, and a bare key passes the screen.
+// that names a commit, and only where it is the whole run. "commit" and a space
+// is the verb too, so it counts only in the words git writes (M1). Break: cut
+// every run of 40, and a bare key passes the screen; take "commit " alone, and
+// "never commit KEY" does.
 func TestW10_CutCommitSHAs(t *testing.T) {
 	for in, want := range map[string]string{
-		"This reverts commit " + fullSHA + ".":           "This reverts commit 9f2c1d4.",
-		"x, reversing\nchanges made to " + fullSHA + ".": "x, reversing\nchanges made to 9f2c1d4.",
-		"commit:" + fullSHA:                              "commit:9f2c1d4",
-		"https://host/x/y/commit/" + fullSHA + "#L1":     "https://host/x/y/commit/9f2c1d4#L1",
-		"commit " + longSHA:                              "commit 9f2c1d4",
-		"commit " + fullSHA + ", then commit " + fullSHA: "commit 9f2c1d4, then commit 9f2c1d4",
-		"commit commit " + fullSHA:                       "commit commit 9f2c1d4",
-		"commit " + fullSHA[:7]:                          "commit " + fullSHA[:7],
-		"":                                               "",
-		"commit ":                                        "commit ",
-		"commit " + fullSHA + "\ncommit:" + longSHA + "\nend": "commit 9f2c1d4\ncommit:9f2c1d4\nend",
+		"This reverts commit " + fullSHA + ".":                   "This reverts commit 9f2c1d4.",
+		"x, reversing\nchanges made to " + fullSHA + ".":         "x, reversing\nchanges made to 9f2c1d4.",
+		"commit:" + fullSHA:                                      "commit:9f2c1d4",
+		"https://host/x/y/commit/" + fullSHA + "#L1":             "https://host/x/y/commit/9f2c1d4#L1",
+		"(cherry picked from commit " + fullSHA + ")":            "(cherry picked from commit 9f2c1d4)",
+		"broken in commit " + longSHA:                            "broken in commit 9f2c1d4",
+		"in commit " + fullSHA + ", in commit " + fullSHA:        "in commit 9f2c1d4, in commit 9f2c1d4",
+		"in commit " + fullSHA[:7]:                               "in commit " + fullSHA[:7],
+		"":                                                       "",
+		"in commit ":                                             "in commit ",
+		"in commit " + fullSHA + "\ncommit:" + longSHA + "\nend": "in commit 9f2c1d4\ncommit:9f2c1d4\nend",
 	} {
 		if got := CutCommitSHAs(in); got != want {
 			t.Errorf("CutCommitSHAs(%q) = %q, want %q", in, got, want)
 		}
 	}
 	for _, kept := range []string{
-		fullSHA, "key " + fullSHA, "token=" + fullSHA, "commit  " + fullSHA, "commit\n" + fullSHA, "commit=" + fullSHA,
-		"commit " + fullSHA + "XYZ", "commit " + fullSHA + "_a", "commit " + fullSHA + "-a", "commit " + fullSHA + "a",
-		"commit " + fullSHA[:32], "commit " + strings.ToUpper(fullSHA), "precommit " + fullSHA, "my_commit:" + fullSHA,
+		fullSHA, "key " + fullSHA, "token=" + fullSHA, "in commit  " + fullSHA, "in commit\n" + fullSHA, "commit=" + fullSHA,
+		"in commit " + fullSHA + "XYZ", "in commit " + fullSHA + "_a", "in commit " + fullSHA + "-a", "in commit " + fullSHA + "a",
+		"in commit " + fullSHA[:32], "in commit " + strings.ToUpper(fullSHA), "within commit " + fullSHA, "my_commit:" + fullSHA,
+		"commit " + fullSHA, "Never commit " + fullSHA, "Never commit " + longSHA, "do not commit " + fullSHA, "from commit " + fullSHA,
+		"changes made to " + fullSHA, "reversing changes made to " + fullSHA, "commit/" + fullSHA,
 	} {
 		if got := CutCommitSHAs(kept); got != kept {
 			t.Errorf("CutCommitSHAs(%q) = %q, want it left as it is", kept, got)
@@ -61,12 +65,15 @@ func TestW10_TeamPackTakesACitedCommit(t *testing.T) {
 	body := packBody(at(24 * time.Hour))
 	for _, old := range []string{"Read it first.", "approved by octocat"} {
 		for text, secret := range map[string]bool{
-			"Fixed by commit " + fullSHA + ".":                      false,
-			"See /commit/" + longSHA:                                false,
-			"Fixed by " + fullSHA:                                   true,
-			"commit " + fullSHA + "_a":                              true,
-			"commit " + fullSHA + " AKIA" + strings.Repeat("Q", 16): true,
-			"to" + "ken=" + fullSHA:                                 true,
+			"Fixed in commit " + fullSHA + ".":                              false,
+			"This reverts commit " + fullSHA + ".":                          false,
+			"Never commit " + fullSHA:                                       true,
+			"Never commit " + longSHA:                                       true,
+			"See /commit/" + longSHA:                                        false,
+			"Fixed by " + fullSHA:                                           true,
+			"in commit " + fullSHA + "_a":                                   true,
+			"in commit " + fullSHA + " AK" + "IA" + strings.Repeat("Q", 16): true,
+			"to" + "ken=" + fullSHA:                                         true,
 		} {
 			_, err := ParseTeamPack(sealPack(t, strings.Replace(body, old, text, 1)), packNow)
 			if secret != errors.Is(err, slot.ErrSecretShaped) || !secret && err != nil {
@@ -74,7 +81,7 @@ func TestW10_TeamPackTakesACitedCommit(t *testing.T) {
 			}
 		}
 	}
-	if !secretshape.Secretish("commit " + fullSHA) {
+	if !secretshape.Secretish("in commit " + fullSHA) {
 		t.Error("premise: the screen takes a cited commit as it is, so the cut proves nothing")
 	}
 }

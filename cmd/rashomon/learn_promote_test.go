@@ -25,7 +25,7 @@ func TestLearnImport_ARowTheCLIAddsIsTainted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := l.Import(strings.NewReader(`{"lessons":[{"id":"held","text":"run the linter before the tests"}]}`), time.Now()); err != nil {
+	if _, _, err := l.Import(strings.NewReader(`{"lessons":[{"id":"held","text":"run the linter before the tests"}]}`), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := l.Save(); err != nil {
@@ -81,7 +81,7 @@ func promoteHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if added, _, err := l.Import(strings.NewReader(`{"lessons":[{"id":"npm-ci","text":"npm ci before npm test"}]}`), time.Now()); err != nil || added != 1 {
+	if added, _, err := l.Import(strings.NewReader(`{"lessons":[{"id":"npm-ci","text":"npm ci before npm test"}]}`), time.Now(), ""); err != nil || added != 1 {
 		t.Fatalf("the ledger's own lesson: %d added, %v", added, err)
 	}
 	if err := l.Save(); err != nil {

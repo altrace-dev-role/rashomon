@@ -81,14 +81,15 @@ func TestKnowTrust_EveryFieldIsClassed(t *testing.T) {
 		{reflect.TypeFor[knowledge.Row](), map[string]string{
 			"ID": decl, "Kind": decl, "Title": decl, "Clause": decl, "Text": decl, "Source": decl,
 			"Status": decl, "Tier": decl, "Evidence": decl, "Predicates": decl,
+			// Indexed reads it to drop a row whose approval has ended.
+			"InvalidAt": decl,
 			"AppliesTo": place,
-			// Read by no brief, rule or index reader (except InvalidAt, which
-			// Indexed checks to drop expired rows): Records makes a node of
+			// Read by no brief, rule or index reader: Records makes a node of
 			// the DECL fields alone, knowledge.Rules compiles from them and
 			// the applies_to list, and nothing outside internal/graph/knowledge
 			// reads the others.
 			"Schema": unread, "Scope": unread, "Supersedes": unread, "Contradicts": unread, "Tally": unread,
-			"ValidFrom": unread, "InvalidAt": unread, "Steps": unread, "Invariants": unread,
+			"ValidFrom": unread, "Steps": unread, "Invariants": unread,
 		}},
 		{reflect.TypeFor[knowledge.Source](), map[string]string{"File": decl, "Row": decl, "Digest": unread}},
 		{reflect.TypeFor[graph.Node](), map[string]string{
@@ -119,7 +120,7 @@ func TestKnowTrust_EveryFieldIsClassed(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	wantDecl := []string{"Clause", "Evidence", "ID", "Kind", "Predicates", "SourceFile", "SourceRow", "Status", "Text", "Tier", "Title"}
+	wantDecl := []string{"Clause", "Evidence", "ID", "InvalidAt", "Kind", "Predicates", "SourceFile", "SourceRow", "Status", "Text", "Tier", "Title"}
 	if got := fieldNames(reflect.TypeFor[knowDecl]()); !slices.Equal(got, wantDecl) {
 		t.Errorf("knowDecl fields = %v, want the DECL fields %v", got, wantDecl)
 	}
@@ -147,6 +148,7 @@ func TestKnowTrust_DeclDigestMovesWithItsFields(t *testing.T) {
 		"Tier":        func(r *knowledge.Row) { r.Tier = "INFERRED" },
 		"Evidence":    func(r *knowledge.Row) { r.Evidence = []string{"run 4"} },
 		"Predicates":  func(r *knowledge.Row) { r.Predicates = []knowledge.Predicate{{Kind: "path", Arg: "x"}} },
+		"InvalidAt":   func(r *knowledge.Row) { r.InvalidAt = "2099-01-01T00:00:00Z" },
 	}
 	for name, edit := range moves {
 		r := base
@@ -170,6 +172,45 @@ func TestKnowTrust_DeclDigestMovesWithItsFields(t *testing.T) {
 	}
 	if declDigest(nil) != "" {
 		t.Error("D of no row is not empty")
+	}
+}
+
+// TestKnowTrust_AMovedEndIsHeldOverAStaleIndex (H1): the index is built when
+// HEAD moves and not when a file is edited, so an edit of a trusted row's
+// invalid_at on disk leaves the index node, and N, as they were. The row is
+// held all the same, whichever way the end went, and its disk row reaches no
+// rule. A row that names no end keeps the digest it had before the field was
+// read, so no trust given to one is lost. Break: leave InvalidAt out of
+// knowDecl, and the row outlives the approval a person gave.
+func TestKnowTrust_AMovedEndIsHeldOverAStaleIndex(t *testing.T) {
+	row := ktRow("B1", "file:a.go")
+	row.InvalidAt = "2098-01-01T00:00:00Z"
+	b := ktBound(ktStore(row), row)
+	if h := ktHold(ktStore(row), []knowledge.Row{row}, b); len(h.Rows) != 1 || len(h.Held) != 0 {
+		t.Fatalf("premise: the row as it was bound is not trusted: %+v", h)
+	}
+	for name, end := range map[string]string{"later": "2099-01-01T00:00:00Z", "none": "", "sooner": "2097-01-01T00:00:00Z"} {
+		edited := row
+		edited.InvalidAt = end
+		stale := ktStore(row)
+		h := ktHold(stale, []knowledge.Row{edited}, b)
+		if len(h.Rows) != 0 || !slices.Equal(h.Held, []graph.ID{"les:B1"}) {
+			t.Errorf("an end moved to %s on disk alone: Held %v, %d rows; want les:B1 held and no row", name, h.Held, len(h.Rows))
+		}
+		if _, ok := stale.Node("les:B1", ktRev); ok {
+			t.Errorf("an end moved to %s on disk alone: the index still gives the row's node to a reader", name)
+		}
+	}
+	before := struct {
+		ID, Kind, Title, Clause, Text string
+		SourceFile, SourceRow         string
+		Status, Tier                  string
+		Evidence                      []string
+		Predicates                    []knowledge.Predicate
+	}{ID: "B1", Kind: row.Kind, Title: row.Title, Clause: row.Clause, Text: row.Text, SourceFile: row.Source.File,
+		SourceRow: row.Source.Row, Status: row.Status, Tier: row.Tier}
+	if got := declDigest([]knowledge.Row{ktRow("B1", "file:a.go")}); got != knowDigest([]any{before}) {
+		t.Error("the digest of a row that names no end moved, so every trust given to one is lost")
 	}
 }
 

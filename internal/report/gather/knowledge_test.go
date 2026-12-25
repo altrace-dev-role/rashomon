@@ -101,7 +101,7 @@ func approvedLedger(t *testing.T, st *store.Store, approvedAt time.Time, ids ...
 	if _, _, err := l.Import(strings.NewReader(`{"schema":"lessons/1","lessons":[
 	{"id":"go-test-cwd","tier":"proven","text":"run go test from the module root","since_unix_ms":1},
 	{"id":"npm-ci","tier":"probation","text":"npm ci before npm test","since_unix_ms":2},
-	{"id":"proposed-one","tier":"proposed","text":"use make","since_unix_ms":3}]}`), approvedAt); err != nil {
+	{"id":"proposed-one","tier":"proposed","text":"use make","since_unix_ms":3}]}`), approvedAt, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range ids {
@@ -432,5 +432,37 @@ func TestRP2n_KnowledgeWritesNothing(t *testing.T) {
 	}
 	if _, err := learn.Open(st.Root(), dir, kNow); err != nil || tree(t, st.Root()) == before {
 		t.Errorf("the control: learn.Open must write the quarantine (err %v)", err)
+	}
+}
+
+// TestReportW10C_ALedgerThatDoesNotOpenIsUnchecked (M5): a ledger whose
+// lessons.json was cut short, or is gone beside an active.json that holds its
+// approved ones, does not open. Which lessons are approved is then not known, and
+// the report says so. Break: return from the error with nothing set, and it says
+// none is approved.
+func TestReportW10C_ALedgerThatDoesNotOpenIsUnchecked(t *testing.T) {
+	for name, harm := range map[string]func(string) error{
+		"cut short": func(p string) error { return os.Truncate(p, 20) },
+		"gone":      os.Remove,
+	} {
+		st := kStore(t)
+		seed(t, st, "s1", kc{at: kBase + 1000, seq: 1})
+		approvedLedger(t, st, time.UnixMilli(kBase), "npm-ci")
+		dir := strings.TrimSuffix(baseline.FileName(kProject), baseline.FileExt)
+		if err := harm(filepath.Join(st.Root(), learn.DirLearn, dir, learn.FileLessons)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := learn.OpenReadOnly(st.Root(), dir); err == nil {
+			t.Fatalf("%s: premise: the ledger opens", name)
+		}
+		k := knowledgeOf(st, nil, "s1", kNow)
+		if !k.Retained.LedgerUnchecked || len(k.Retained.Lessons) != 0 {
+			t.Errorf("%s: %+v, want the ledger unchecked", name, k.Retained)
+		}
+		var text strings.Builder
+		_ = report.Text(&text, &report.Report{Sessions: []report.Session{{SessionID: "s1", Knowledge: k}}})
+		if flat := strings.Join(strings.Fields(text.String()), " "); strings.Contains(flat, "no lessons approved") || !strings.Contains(flat, "the lesson ledger did not check") {
+			t.Errorf("%s: the text does not say the ledger did not check:\n%s", name, text.String())
+		}
 	}
 }

@@ -60,6 +60,13 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if err := refuseLearnOff(); err != nil {
 		return err
 	}
+	// The sessions are this checkout's (baseline.Key), so a run from a
+	// subdirectory reads all of them. The ledger they are kept in is the
+	// repository's (learn.ProjectDir): a run in each clone adds to one.
+	root, err := mineRoot()
+	if err != nil {
+		return err
+	}
 	l, err := openLedgerSaying(stdout)
 	if errors.Is(err, store.ErrNoStore) {
 		_, err = fmt.Fprintln(stdout, "nothing has been recorded here, so there is nothing to mine into")
@@ -68,14 +75,7 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	// The sessions are this checkout's (baseline.Key), so a run from a
-	// subdirectory reads all of them. The ledger they are kept in is the
-	// repository's (learn.ProjectDir): a run in each clone adds to one.
-	found, err := findMined(time.Now(), o, baseline.Key(cwd))
+	found, err := findMined(time.Now(), o, root)
 	if err != nil {
 		return err
 	}
@@ -88,6 +88,26 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	}
 	found.writeLeftOut(stdout)
 	return nil
+}
+
+// mineRoot is the project the working directory is in, refused where it is too
+// wide to be one (baseline.WideRoot, with the home folder's links resolved and
+// as it is spelled): a home folder kept in git for its dotfiles is the checkout
+// of every directory below it that has none, and with no git a run there would
+// still take in, of the other agents' sessions, those of every project.
+func mineRoot() (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	root := baseline.Key(cwd)
+	home, _ := os.UserHomeDir() // "" still refuses a filesystem root
+	for _, spelled := range []string{home, baseline.Resolve(home)} {
+		if why := baseline.WideRoot(root, spelled); why != "" {
+			return "", fmt.Errorf("learn mine: %s %s, so the sessions under it are not one project's; run it in the project's own directory", root, why)
+		}
+	}
+	return root, nil
 }
 
 // minedFile is one transcript to mine and when it was last written.
@@ -191,29 +211,60 @@ func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
 	return m, nil
 }
 
+// errNoHead is a transcript whose first record is longer than mineHead, so the
+// directory it records was not read.
+var errNoHead = errors.New("the first record is too long to say whose session it is")
+
 // claudeSessionOf reports whether the Claude Code transcript at path is of a
 // session of root. Its folder is named for the directory the session began in,
-// a dash for each separator: root's own name is root's, and one that goes on
-// after it with a dash is a folder below root or a sibling whose name begins as
-// root's does (app and app-2), which the directory the session records tells
-// apart. A session that records none is not taken for root's. The error is of a
-// file that could not be read to tell.
+// a dash for each character that is no letter or digit, so the name says only
+// that it may be root's: my_app, my-app and my/app are one name, and one that
+// goes on after root's with a dash is a folder below root or a sibling (app and
+// app-2). The directory the session records says which, and it is root's where
+// root is that directory's own checkout (baseline.KeyOf): a repository inside
+// root, a submodule or a vendored clone, is a project of its own. A session that
+// records none is root's where the folder has root's very name. The error is of
+// a file that could not be read to tell.
 func claudeSessionOf(root, path string) (bool, error) {
 	folder, own := filepath.Base(filepath.Dir(path)), claudeProjectDir(root)
-	if folder == own || !strings.HasPrefix(folder, own+"-") {
-		return folder == own, nil
+	if folder != own && !strings.HasPrefix(folder, own+"-") {
+		return false, nil
 	}
 	f, err := regfile.Open(path)
 	if err != nil {
 		return false, err
 	}
 	defer f.Close() //nolint:errcheck // read only
-	cwd := ""
-	if _, err := claudecode.ReadContent(io.LimitReader(f, mineHead), func(s trace.Step) { cwd = cmp.Or(cwd, s.Cwd) }); err != nil {
+	cwd, steps := "", 0
+	named := func() bool { return cwd != "" }
+	if _, err := claudecode.ReadContent(untilReader{io.LimitReader(f, mineHead), named}, func(s trace.Step) { cwd, steps = cmp.Or(cwd, s.Cwd), steps+1 }); err != nil {
 		return false, err
 	}
-	cwd = baseline.Resolve(cwd)
-	return cwd == root || cwd != "" && baseline.Encloses(root, cwd), nil
+	if cwd != "" {
+		return baseline.KeyOf(baseline.Resolve(cwd)) == root, nil
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	if steps == 0 && info.Size() > mineHead {
+		return false, errNoHead
+	}
+	return folder == own, nil
+}
+
+// untilReader is r up to the read after done is true, so a reader with no way to
+// stop early stops there.
+type untilReader struct {
+	r    io.Reader
+	done func() bool
+}
+
+func (u untilReader) Read(p []byte) (int, error) {
+	if u.done() {
+		return 0, io.EOF
+	}
+	return u.r.Read(p)
 }
 
 // mineHead is how much of a file is read for the session and the directory it

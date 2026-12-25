@@ -174,7 +174,8 @@ type Ledger struct {
 // command stopped before its save leaves. Those are cut and counted
 // (Unsigned), and nothing is quarantined (settle). No state at all is an
 // empty ledger. A lessons.json that does not parse is an error, whatever its
-// manifest says, and every file is left as it is.
+// manifest says, and so is one that is gone or holds no lesson where active.json
+// still holds some; every file is then left as it is (unread).
 func Open(root, project string, now time.Time) (*Ledger, error) {
 	return openAt(root, project, now, true)
 }
@@ -234,7 +235,10 @@ func (l *Ledger) take(files map[string][]byte, sum []byte) error {
 	// Quarantined or not: a file cut short fails its signature too, and read as
 	// no lessons the quarantine would be written over every one it held.
 	if b := files[FileLessons]; b != nil && decode(b, &l.file) != nil {
-		return fmt.Errorf("learn: %s does not parse; nothing was written", FileLessons)
+		return l.unread("does not parse")
+	}
+	if len(l.file.Lessons) == 0 && activeHolds(files[FileActive]) {
+		return l.unread("is missing or holds no lesson, and " + FileActive + " beside it does")
 	}
 	l.file.Schema = SchemaLessons
 	l.tallies = l.tallySince(files[FileLabels])
@@ -255,6 +259,23 @@ func (l *Ledger) take(files map[string][]byte, sum []byte) error {
 		l.file.Lessons[i].Tainted = true
 	}
 	return nil
+}
+
+// unread is take's refusal of a state it could not read the lessons from,
+// where why is so of lessons.json: read as no lessons it would be written back
+// as none. It names the file and how to go on, since no learn verb opens the
+// ledger until a person has done one or the other.
+func (l *Ledger) unread(why string) error {
+	return fmt.Errorf("learn: %s %s; nothing was written. Restore that file from a backup, or move the folder %s aside to begin again with no lessons (%s in it holds the text of the approved ones)",
+		filepath.Join(l.dir, FileLessons), why, l.dir, FileActive)
+}
+
+// activeHolds reports whether active.json, b, holds a lesson, or is there and
+// does not say: it is then the last copy of the approved ones. The file of a
+// ledger that never approved one holds none.
+func activeHolds(b []byte) bool {
+	var f activeFile
+	return b != nil && (decode(b, &f) != nil || len(f.Lessons) > 0)
 }
 
 // projectElement refuses a project name that is not one path element.
@@ -413,15 +434,17 @@ func byAge(a, b Lesson) int {
 // (secretshape, the check every kept value passes) refuses the whole file the
 // same way, the error naming the row and never the text. A row keeps its taint
 // and never its claim that a person cleared it, nor its scope: both were
-// decided on another machine. The caller saves.
-func (l *Ledger) Import(r io.Reader, now time.Time) (added, skipped int, err error) {
+// decided on another machine. rid is the id of the repository the ledger is of
+// (baseline.RepoID), which a team pack is held to: one of another repository is
+// refused unless it is an organisation's. The caller saves.
+func (l *Ledger) Import(r io.Reader, now time.Time, rid string) (added, skipped int, err error) {
 	b, err := io.ReadAll(io.LimitReader(r, ImportMaxBytes))
 	if err != nil {
 		return 0, 0, err
 	}
 	var in lessonsFile
 	if knowledge.IsTeamPack(b) {
-		if in.Lessons, err = teamPackLessons(b, now); err != nil {
+		if in.Lessons, err = teamPackLessons(b, now, rid); err != nil {
 			return 0, 0, err
 		}
 	} else if err := decode(b, &in); err != nil {

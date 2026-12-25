@@ -80,7 +80,7 @@ func TestTeamPack_Expiry(t *testing.T) {
 		"not a time":     {"soon", "not an RFC 3339 time"},
 	} {
 		l := open(t, t.TempDir(), t0)
-		added, _, err := l.Import(strings.NewReader(packFile(c.expires, row)), t0)
+		added, _, err := l.Import(strings.NewReader(packFile(c.expires, row)), t0, "")
 		if c.refusal == "" {
 			if err != nil || added != 1 {
 				t.Errorf("%s: %d added, %v", name, added, err)
@@ -89,6 +89,25 @@ func TestTeamPack_Expiry(t *testing.T) {
 		}
 		if err == nil || !strings.Contains(err.Error(), c.refusal) || len(l.Lessons()) != 0 {
 			t.Errorf("%s: error %v with %d lessons, want %q and none", name, err, len(l.Lessons()), c.refusal)
+		}
+	}
+}
+
+// TestTeamPack_OfAnotherRepository (M2): the ledger's own repository is asked of
+// a pack as `rashomon graph knowledge import` asks it, so what one verb refuses
+// the other does. A repository with no remote has no name to compare. Break: read
+// the pack with ParseTeamPack, and another repository's rows are imported.
+func TestTeamPack_OfAnotherRepository(t *testing.T) {
+	pack := packFile(in(day), packRow("no-print", "No print", "Use the logger.", "approved"))
+	for rid, ok := range map[string]bool{"github.com/x/y": true, "github.com/X/Y": true, "github.com/x/z": false,
+		"path:" + strings.Repeat("ab", 32): true, "": true} {
+		l := open(t, t.TempDir(), t0)
+		added, _, err := l.Import(strings.NewReader(pack), t0, rid)
+		if ok && (err != nil || added != 1) {
+			t.Errorf("%q: %d added, %v; want the pack taken", rid, added, err)
+		}
+		if !ok && (err == nil || !strings.Contains(err.Error(), "another repository's") || len(l.Lessons()) != 0) {
+			t.Errorf("%q: %v with %d lessons; want the refusal and none", rid, err, len(l.Lessons()))
 		}
 	}
 }
@@ -111,7 +130,7 @@ func TestTeamPack_RefusedWhole(t *testing.T) {
 		"host id":       {packFile(in(day), good, packRow("db.corp", "B", "Do it.", "approved")), "row 2", false},
 	} {
 		l := open(t, t.TempDir(), t0)
-		added, skipped, err := l.Import(strings.NewReader(c.pack), t0)
+		added, skipped, err := l.Import(strings.NewReader(c.pack), t0, "")
 		if err == nil || !strings.Contains(err.Error(), c.refusal) || errors.Is(err, slot.ErrSecretShaped) != c.secret {
 			t.Errorf("%s: error %v, want one that says %q (secret-shaped %v)", name, err, c.refusal, c.secret)
 		}

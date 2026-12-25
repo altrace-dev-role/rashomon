@@ -31,9 +31,11 @@ var (
 	ErrNotApproved = errors.New("the lesson awaits a person's approval")
 	// ErrInvalidTierStep is the refusal of any move but one tier wider.
 	ErrInvalidTierStep = errors.New("a lesson moves one tier at a time, personal to repository to organisation")
-	// ErrDemotedLesson is the refusal of a lesson its own comparison found to do
-	// harm. It keeps its approval stamp, so AwaitsApproval does not refuse it.
-	ErrDemotedLesson = errors.New("the lesson was demoted, so it goes no wider")
+	// ErrDemotedLesson is the refusal of a lesson at TierDemoted: one its own
+	// comparison found to do harm (DecisionDemote) or to make no difference worth
+	// its place (DecisionPark), or one its labels refute. It keeps its approval
+	// stamp, so AwaitsApproval does not refuse it.
+	ErrDemotedLesson = errors.New("the lesson is demoted: its record shows harm or no benefit, so it goes no wider")
 	// ErrTaintedLesson is the refusal of text a tool printed and no person has
 	// cleared.
 	ErrTaintedLesson = errors.New("the lesson's text came from tool output and no person has cleared it")

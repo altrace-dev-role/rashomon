@@ -69,18 +69,18 @@ func IsTeamPack(b []byte) bool {
 // place and quotes nothing from the file, which may hold a secret.
 //
 // It does not ask whose repository the pack is for: a caller that knows its own
-// repository's id uses parsePackFor.
+// repository's id uses ParsePackFor.
 func ParseTeamPack(b []byte, now time.Time) ([]Row, error) {
 	p, err := parsePack(b, now)
 	return p.Rows, err
 }
 
-// parsePackFor is ParseTeamPack for the repository rid (baseline.RepoID): a
+// ParsePackFor is ParseTeamPack for the repository rid (baseline.RepoID): a
 // pack of another repository is refused, but one of the organisation tier,
 // which is for every repository of the organisation. A repository with no
 // remote names itself by its path, or by nothing, and cannot be compared: its
 // rows are held for a person like any other's.
-func parsePackFor(b []byte, now time.Time, rid string) ([]Row, error) {
+func ParsePackFor(b []byte, now time.Time, rid string) ([]Row, error) {
 	p, err := parsePack(b, now)
 	if err != nil {
 		return nil, err

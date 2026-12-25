@@ -211,7 +211,7 @@ func TestLRNT_ImportKeepsAKeyOfTheCurrentVersionOnly(t *testing.T) {
 	}
 	b, _ := json.Marshal(lessonsFile{Schema: "x", Lessons: rows})
 	l := open(t, t.TempDir(), t0)
-	if _, _, err := l.Import(bytes.NewReader(b), t0); err != nil {
+	if _, _, err := l.Import(bytes.NewReader(b), t0, ""); err != nil {
 		t.Fatal(err)
 	}
 	got := map[string]Lesson{}

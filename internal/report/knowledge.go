@@ -46,7 +46,7 @@ type KnowledgeBaseline struct {
 // carry the store's MAC, so none is listed. SpecAtLastStop is the trust the
 // session's last checkpoint read the spec under, which is not the same fact
 // as a binding. Lessons is the approved ones; LedgerUnchecked says the
-// ledger's state did not check, so every lesson reads as proposed.
+// ledger's state did not check or did not read, so every lesson reads as proposed.
 type Retained struct {
 	Prior            bool        `json:"prior"`
 	RequiredFamilies int         `json:"required_families"`

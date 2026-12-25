@@ -13,7 +13,7 @@ import (
 // lesson a person promoted here loses its clearance to a later import.
 func TestTaintImported_MarksOnlyTheRowsAnImportAdded(t *testing.T) {
 	l := open(t, t.TempDir(), t0)
-	if _, _, err := l.Import(strings.NewReader(`{"lessons":[{"id":"held","text":"run the linter before the tests"}]}`), t0); err != nil {
+	if _, _, err := l.Import(strings.NewReader(`{"lessons":[{"id":"held","text":"run the linter before the tests"}]}`), t0, ""); err != nil {
 		t.Fatal(err)
 	}
 	had := map[string]bool{}
@@ -22,7 +22,7 @@ func TestTaintImported_MarksOnlyTheRowsAnImportAdded(t *testing.T) {
 	}
 	added, skipped, err := l.Import(strings.NewReader(`{"lessons":[{"id":"plain","text":"npm ci before npm test"},`+
 		`{"id":"cleared","text":"Clear the widget cache first.","tainted":true,"taint_scrubbed":true},`+
-		`{"id":"held","text":"another text under an id the ledger holds"}]}`), t0)
+		`{"id":"held","text":"another text under an id the ledger holds"}]}`), t0, "")
 	if err != nil || added != 2 || skipped != 1 {
 		t.Fatalf("import: %d added, %d skipped, %v", added, skipped, err)
 	}

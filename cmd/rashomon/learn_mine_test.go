@@ -35,6 +35,29 @@ func mineBase(t *testing.T) string {
 	return filepath.Join("/tmp", string(name))
 }
 
+// mineSessionIn is replayTranscript for a session that records the directory dir.
+func mineSessionIn(t *testing.T, session, dir string, at time.Time) string {
+	t.Helper()
+	text := strings.ReplaceAll(replayTranscript(session, at), `"cwd":"/w"`, fmt.Sprintf(`"cwd":%q`, dir))
+	if !strings.Contains(text, fmt.Sprintf(`"cwd":%q`, dir)) {
+		t.Fatal("premise: the transcript records no directory")
+	}
+	return text
+}
+
+// putSession writes text as the session name in the folder Claude Code would
+// keep one begun in dir in.
+func putSession(t *testing.T, name, dir, text string) {
+	t.Helper()
+	folder := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "projects", claudeProjectDir(dir))
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, name+".jsonl"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // mineHome is a store, a working directory and a Claude Code config directory
 // holding three sessions of this directory's project and one of another's.
 func mineHome(t *testing.T) {
@@ -66,16 +89,10 @@ func mineHome(t *testing.T) {
 	cwd = baseline.Key(cwd)
 	now := time.Now().UTC()
 	for _, c := range []struct {
-		proj, name string
-		hours      int
-	}{{claudeProjectDir(cwd), "s0", 1}, {claudeProjectDir(cwd), "s1", 2}, {claudeProjectDir(cwd), "s2", 30}, {"-elsewhere", "s3", 3}} {
-		dir := filepath.Join(cfg, "projects", c.proj)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, c.name+".jsonl"), []byte(replayTranscript(c.name, now.Add(-time.Duration(c.hours)*time.Hour))), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		dir, name string
+		hours     int
+	}{{cwd, "s0", 1}, {cwd, "s1", 2}, {cwd, "s2", 30}, {"/elsewhere", "s3", 3}} {
+		putSession(t, c.name, c.dir, mineSessionIn(t, c.name, c.dir, now.Add(-time.Duration(c.hours)*time.Hour)))
 	}
 }
 
@@ -251,12 +268,11 @@ func TestLearnMine_AllFindsClaudeCodeUnderTheHomeFolder(t *testing.T) {
 	}
 	cwd = baseline.Key(cwd)
 	p := filepath.Join(home, ".claude", "projects", claudeProjectDir(cwd), "s9.jsonl")
-	here := strings.ReplaceAll(replayTranscript("s9", time.Now().UTC()), `"cwd":"/w"`, fmt.Sprintf(`"cwd":%q`, cwd))
-	if err := os.WriteFile(p, []byte(here), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte(mineSessionIn(t, "s9", "/w", time.Now().UTC())), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// s0 to s2 record another directory, and the X-Ray goes by what is recorded.
-	has(t, mined(t, "--agent", "all"), "4 transcripts: 4 read", "4 new episodes kept")
+	// s9 records another directory, and the X-Ray goes by what is recorded.
+	has(t, mined(t, "--agent", "all"), "6 transcripts: 6 read", "6 new episodes kept")
 }
 
 // TestLearnMine_AllGoesOnPastAConfigDirectoryItCannotList: where Claude Code's

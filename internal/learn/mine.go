@@ -436,7 +436,7 @@ func propose(l *Ledger, rows []episodeRow, res *MineResult, now time.Time, modeO
 		if err != nil {
 			return err
 		}
-		added, _, err := l.Import(bytes.NewReader(in), now)
+		added, _, err := l.Import(bytes.NewReader(in), now, "")
 		switch {
 		case errors.Is(err, slot.ErrSecretShaped):
 			res.Barred++

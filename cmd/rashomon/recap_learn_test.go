@@ -105,7 +105,7 @@ func lessonsInto(tb testing.TB, root, project string, rows [][2]string, approve 
 			tb.Fatal(err)
 		}
 		l := ledgerAt(tb, root, project, base)
-		if _, _, err := l.Import(bytes.NewReader(file), base.Add(time.Duration(i)*time.Second)); err != nil {
+		if _, _, err := l.Import(bytes.NewReader(file), base.Add(time.Duration(i)*time.Second), ""); err != nil {
 			tb.Fatal(err)
 		}
 		if err := l.Save(); err != nil {

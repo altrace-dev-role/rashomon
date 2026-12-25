@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
@@ -337,9 +338,18 @@ func notSentLine(ls learn.Lesson) string {
 // names and someone else wrote: it is read through regfile, so a named pipe
 // at the path is refused and not waited on, and a file over
 // learn.ImportMaxBytes is refused by its size, where a read cut at the cap
-// said it was no lessons file (HD6-8).
+// said it was no lessons file (HD6-8). A team pack is held to the repository of
+// the working directory, as `rashomon graph knowledge import` holds one.
 func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
 	b, err := regfile.ReadCapped(path, learn.ImportMaxBytes)
+	if err != nil {
+		return err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	rid, _, err := baseline.RepoIDErr(cwd)
 	if err != nil {
 		return err
 	}
@@ -347,7 +357,7 @@ func importLessons(l *learn.Ledger, path string, stdout io.Writer) error {
 	for _, ls := range l.Lessons() {
 		had[ls.ID] = true
 	}
-	added, skipped, err := l.Import(bytes.NewReader(b), time.Now())
+	added, skipped, err := l.Import(bytes.NewReader(b), time.Now(), rid)
 	if err != nil {
 		return err
 	}

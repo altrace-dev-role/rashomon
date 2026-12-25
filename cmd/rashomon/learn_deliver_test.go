@@ -38,7 +38,7 @@ func (e *lessonEnv) keyedLesson(mode string, k episode.Key) {
 	}
 	now := time.UnixMilli(1_761_700_000_000)
 	l := ledgerAt(e.t, e.root, e.project, now)
-	if added, _, err := l.Import(bytes.NewReader(file), now); err != nil || added != 1 {
+	if added, _, err := l.Import(bytes.NewReader(file), now, ""); err != nil || added != 1 {
 		e.t.Fatalf("import: %d, %v", added, err)
 	}
 	if err := l.Save(); err != nil {
@@ -187,7 +187,7 @@ func TestLRNT_ProposedAndKeylessLessonsAreNeverTriggered(t *testing.T) {
 	e.start(s)
 	file, _ := json.Marshal(map[string]any{"lessons": []map[string]any{{"id": trigID, "text": trigText, "key": trigKey, "mode": learn.ModePreventive}}})
 	l := ledgerAt(t, e.root, e.project, time.Now())
-	if _, _, err := l.Import(bytes.NewReader(file), time.Now()); err != nil {
+	if _, _, err := l.Import(bytes.NewReader(file), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := l.Save(); err != nil {

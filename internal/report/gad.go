@@ -16,6 +16,14 @@ func writeGAD(b *bytes.Buffer, r *gad.Report) {
 	if r == nil {
 		return
 	}
+	writeJudged(b, r)
+	if r.LedgerUnchecked {
+		fmt.Fprintf(b, "    the lesson ledger did not check, so which lessons were approved is not known; `rashomon learn` says why\n")
+	}
+}
+
+// writeJudged is the section but for what it could not read.
+func writeJudged(b *bytes.Buffer, r *gad.Report) {
 	if r.Observations == 0 {
 		fmt.Fprintf(b, "  knew, told, seen: nothing to judge; no rule, required gate or conflict was read for this session\n")
 		return

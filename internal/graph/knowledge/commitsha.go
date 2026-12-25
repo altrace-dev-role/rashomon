@@ -6,19 +6,25 @@ import "strings"
 // short form.
 const shownSHA = 7
 
-// commitWords are the words a commit id is written directly after: git's
-// revert message ("This reverts commit ID", and for a merge "changes made to
-// ID"), a link ("commit:ID") and a commit's page ("/commit/ID").
-func commitWords() [4]string { return [4]string{"commit ", "commit:", "commit/", "changes made to "} }
+// commitWords are the words a commit id is written directly after. With a space
+// before the id, only as git writes one: its revert message ("This reverts
+// commit ID", and for a merge "reversing\nchanges made to ID"), a cherry-pick's
+// ("(cherry picked from commit ID)") and "in commit ID", as its messages name
+// one. "commit" and a space alone is also the verb, and "never commit KEY" is
+// followed by a key. Else a link ("commit:ID") and a commit's page
+// ("/commit/ID").
+func commitWords() [6]string {
+	return [6]string{"This reverts commit ", "reversing\nchanges made to ", "cherry picked from commit ", "in commit ", "commit:", "/commit/"}
+}
 
 // CutCommitSHAs is s as a secret screen may read it: each full commit id, 40 or
 // 64 lower-case hex digits, is cut to its first 7 where the words directly
 // before it name a commit (commitWords). A run of that length counts as a key
 // by the screen's own rule (secretshape), so a text that cites a commit was
 // refused for it. Nothing else is cut: some keys are 40 bare hex digits, so a
-// run with no such word before it stays, as does one of any other length, one
-// that goes on in a letter, a digit, '_' or '-', and one whose word is the end
-// of a longer name ("my_commit:"). The result is for the screen alone and is
+// run with no such words before it stays, as does one of any other length, one
+// that goes on in a letter, a digit, '_' or '-', and one whose words begin
+// inside a longer name ("my_commit:"). The result is for the screen alone and is
 // never kept or shown.
 func CutCommitSHAs(s string) string {
 	var out strings.Builder
@@ -46,9 +52,10 @@ func CutCommitSHAs(s string) string {
 // lower-case hex digits, or the 64 of a SHA-256 repository.
 func IsFullSHA(s string) bool { return (len(s) == 40 || len(s) == 64) && lowerHex(s) }
 
-// wordEnd is where the commit word that starts at s[i] ends, -1 for none.
+// wordEnd is where the commit words that start at s[i] end, -1 for none. A
+// name may stand right before the slash of a page's address and before no other.
 func wordEnd(s string, i int) int {
-	if s[i] != 'c' || i > 0 && nameByte(s[i-1]) {
+	if s[i] != '/' && i > 0 && nameByte(s[i-1]) {
 		return -1
 	}
 	for _, w := range commitWords() {
