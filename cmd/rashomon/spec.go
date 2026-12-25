@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,7 +71,7 @@ func cmdSpec(args []string, stdout io.Writer) error {
 	}
 	st, err := openStoreForRead()
 	if errors.Is(err, store.ErrNoStore) && args[0] == "untrust" {
-		_, err = fmt.Fprintf(stdout, "%s was not trusted\n", path)
+		_, err = fmt.Fprintf(stdout, "%s was not trusted\n", shown(path))
 		return err
 	}
 	if errors.Is(err, store.ErrNoStore) {
@@ -94,10 +95,10 @@ func cmdSpec(args []string, stdout io.Writer) error {
 		return err
 	}
 	if !was {
-		_, err = fmt.Fprintf(stdout, "%s was not trusted\n", path)
+		_, err = fmt.Fprintf(stdout, "%s was not trusted\n", shown(path))
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "untrusted %s: what it declares flags to you only\n", path)
+	_, err = fmt.Fprintf(stdout, "untrusted %s: what it declares flags to you only\n", shown(path))
 	return err
 }
 
@@ -145,7 +146,7 @@ func specPath(args []string) (string, error) {
 		}
 		dir := filepath.Dir(filepath.Dir(filepath.Dir(p)))
 		if filepath.Join(dir, ".claude", "rashomon", "spec.json") != p {
-			return "", fmt.Errorf("%s is not a repository spec: discovery reads only <dir>/.claude/rashomon/spec.json", args[0])
+			return "", fmt.Errorf("%s is not a repository spec: discovery reads only <dir>/.claude/rashomon/spec.json", shown(args[0]))
 		}
 		if r, err := filepath.EvalSymlinks(dir); err == nil {
 			dir = r
@@ -187,11 +188,14 @@ func trustSpec(b *spec.Bindings, root, path string, stdout io.Writer) error {
 	}
 	data, err := spec.OSFS{}.ReadFile(path)
 	if err != nil {
-		return err
+		if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+			err = pe.Err // its text holds the path as it is
+		}
+		return fmt.Errorf("%s: %w; nothing was trusted", shown(path), err)
 	}
 	f, digest, err := spec.Parse(data)
 	if err != nil {
-		return fmt.Errorf("%s: %w; nothing was trusted", path, err)
+		return fmt.Errorf("%s: %w; nothing was trusted", shown(path), err)
 	}
 	in, out, closeTTY, err := specTerminal()
 	if err != nil {
@@ -207,10 +211,10 @@ func trustSpec(b *spec.Bindings, root, path string, stdout io.Writer) error {
 		fmt.Fprintf(out, "    ci    %q\n", argv)
 	}
 	for _, r := range f.Rules {
-		fmt.Fprintf(out, "    rule  %q\n", r.ID)
+		specRuleLines(out, r)
 	}
 	for _, x := range f.Facts {
-		fmt.Fprintf(out, "    fact  %q\n", x.ID)
+		fmt.Fprintf(out, "    fact  %q  %q  value %q\n", x.ID, x.Kind, x.Value)
 	}
 	fmt.Fprint(out, "type the first 8 characters of the digest to trust it: ")
 	line, _ := bufio.NewReader(in).ReadString('\n')
@@ -223,8 +227,23 @@ func trustSpec(b *spec.Bindings, root, path string, stdout io.Writer) error {
 	}); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "trusted %s at digest %s; an edit to the file untrusts it\n  undo: rashomon spec untrust %s\n", path, typed, shellWord(path))
+	_, err = fmt.Fprintf(stdout, "trusted %s at digest %s; an edit to the file untrusts it\n  undo: rashomon spec untrust %s\n", shown(path), typed, shellWord(path))
 	return err
+}
+
+// specRuleLines is one rule on the trust screen: its id and kind, the paths it
+// reads, and the words of it that a note may quote to the agent, which are
+// what the person is asked to trust. Every one is the repository's, so quoted.
+func specRuleLines(out io.Writer, r spec.Rule) {
+	fmt.Fprintf(out, "    rule  %q  %q\n", r.ID, r.Kind)
+	if len(r.Paths) > 0 {
+		fmt.Fprintf(out, "      paths   %q\n", r.Paths)
+	}
+	for _, w := range [][2]string{{"why", r.Why}, {"clause", r.Clause}} {
+		if w[1] != "" {
+			fmt.Fprintf(out, "      %-6s  %q\n", w[0], w[1])
+		}
+	}
 }
 
 // trustState is the trust screen's word on the spec as the bindings file
@@ -243,10 +262,29 @@ func trustState(b *spec.Bindings, project, path, digest string) string {
 }
 
 // shellWord is s as one shell word: bare when it holds only safe characters,
-// else single-quoted, so the undo line pastes back as the path it names.
+// else single-quoted, so the undo line pastes back as the path it names. One
+// that shown would quote is written as $'...' (bash, zsh, ksh) with each byte
+// a terminal could obey, or a person could not see, as its hex: a line break
+// or an escape sequence in a directory's name does nothing where it is printed
+// and is the same name where it is pasted.
 func shellWord(s string) string {
 	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+:@%") == "" {
 		return s
+	}
+	if shown(s) != s {
+		var b strings.Builder
+		b.WriteString("$'")
+		for i := 0; i < len(s); i++ {
+			switch c := s[i]; {
+			case c == '\'' || c == '\\':
+				b.Write([]byte{'\\', c})
+			case c < ' ' || c >= 0x7f:
+				fmt.Fprintf(&b, `\x%02x`, c)
+			default:
+				b.WriteByte(c)
+			}
+		}
+		return b.String() + "'"
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

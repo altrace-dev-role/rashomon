@@ -94,7 +94,7 @@ func TestPL5_SyncRecordsProvenance(t *testing.T) {
 		t.Fatalf("%+v %v", d, err)
 	}
 	for _, f := range l.Live() {
-		if f.Tier() != Proven || f.Commit() != "abc123" || f.Extractor() != "gotypes@v2" || f.Config() != prog.Config().String() {
+		if f.Tier() != Proven || f.Commit() != "abc123" || f.Extractor() != "gotypes@v3" || f.Config() != prog.Config().String() {
 			t.Fatalf("provenance: %+v", f)
 		}
 	}
@@ -251,7 +251,7 @@ func TestPL5_OldExtractorFactsAreTombstonedOnSync(t *testing.T) {
 
 // The same migration for the second tier: the facts of cha@v0, which could not
 // see a call made inside a dependency, are tombstoned by the next SyncCHA and
-// the cha@v2 ones asserted, and no PROVEN fact is touched.
+// the cha@v3 ones asserted, and no PROVEN fact is touched.
 func TestPL5_OldDispatchFactsAreTombstonedOnSyncCHA(t *testing.T) {
 	prog := loadDepsT(t, dispatchRoot)
 	var l Log
@@ -281,7 +281,7 @@ func TestPL5_OldDispatchFactsAreTombstonedOnSyncCHA(t *testing.T) {
 	for _, f := range l.Live() {
 		switch f.Tier() {
 		case Algorithmic:
-			if f.Extractor() != "cha@v2" {
+			if f.Extractor() != "cha@v3" {
 				t.Errorf("live ALGORITHMIC fact from %s", f.Extractor())
 			}
 		case Proven:

@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -14,15 +16,31 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/trace/readers"
 )
 
+// mineBase is where these tests keep their homes. The path is the same on every
+// run and free of random/high-entropy segments (macOS t.TempDir() uses a
+// 29-char random dir; MkdirTemp/PID adds digits) that secretshape flags inside
+// marks.json. Its four letters are the checkout's: two running these tests at
+// once would each remove the other's folder.
+func mineBase(t *testing.T) string {
+	t.Helper()
+	_, here, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("no source path to name the folder for")
+	}
+	sum := sha256.Sum256([]byte(here))
+	name := []byte("rmine-")
+	for _, b := range sum[:4] {
+		name = append(name, 'a'+b%16)
+	}
+	return filepath.Join("/tmp", string(name))
+}
+
 // mineHome is a store, a working directory and a Claude Code config directory
 // holding three sessions of this directory's project and one of another's.
 func mineHome(t *testing.T) {
 	t.Helper()
+	base := mineBase(t)
 	bodiesHere(t)
-	// Keep test paths deterministic and free of random/high-entropy segments
-	// (macOS t.TempDir() uses a 29-char random dir; MkdirTemp/PID adds digits)
-	// that secretshape flags inside marks.json.
-	base := filepath.Join("/tmp", "rmine")
 	if err := os.RemoveAll(base); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +161,7 @@ func brainFailure(cwd string, at time.Time) string {
 func agentsMineHome(t *testing.T) (codexFile string) {
 	t.Helper()
 	mineHome(t)
-	home := filepath.Join("/tmp", "rmine", "home")
+	home := filepath.Join(mineBase(t), "home")
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +227,7 @@ func TestLearnMine_AgentReadsWhoseSessionsAreAskedFor(t *testing.T) {
 // TestLearnMine_SwitchingAgentsPreservesMarks: a run for one agent leaves the
 // marks of another's transcripts, so going back to the first reads nothing.
 // Break: keep the marks of the run's own transcripts alone. The files are
-// under /tmp/rmine (mineHome): a path in t.TempDir's can read as a secret, and
+// under mineBase: a path in t.TempDir's can read as a secret, and
 // its mark is then not kept.
 func TestLearnMine_SwitchingAgentsPreservesMarks(t *testing.T) {
 	agentsMineHome(t)

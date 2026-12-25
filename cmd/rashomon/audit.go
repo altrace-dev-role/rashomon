@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/seed"
 	"github.com/altrace-dev-role/rashomon/internal/selfguard"
 	"github.com/altrace-dev-role/rashomon/internal/settings"
@@ -126,7 +127,7 @@ func auditFold(t *seed.Tally, end time.Time, days int) (seed.Summary, error) {
 // auditFile folds one transcript; its project is the projects/ folder its
 // main transcript sits in, the subagent's parent's for a subagent.
 func auditFile(t *seed.Tally, f spend.TranscriptFile) error {
-	r, err := os.Open(f.Path)
+	r, err := regfile.Open(f.Path) // a named pipe there since discovery is refused, not waited on
 	if err != nil {
 		return err
 	}

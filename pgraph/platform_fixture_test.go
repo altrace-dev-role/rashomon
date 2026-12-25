@@ -25,11 +25,17 @@ func platformFixtureLog(t *testing.T) *Log {
 		{"pkg:" + m + "/b", Declares, "var:" + m + "/b.Old"},
 	}
 	cfg := Config{GOOS: "linux", GOARCH: "amd64"}.String()
-	var l Log
-	if _, err := l.Reconcile(gotypesProducer(), cfg, "c1", first); err != nil {
+	// The version is the one the fixture was written with, not today's: what it
+	// pins is the codec, and a new ExtractorVersion is no change to that.
+	gotypes, err := newProducer("gotypes", "v2", Proven)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.Reconcile(gotypesProducer(), cfg, "c2", first[:len(first)-1]); err != nil {
+	var l Log
+	if _, err := l.Reconcile(gotypes, cfg, "c1", first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Reconcile(gotypes, cfg, "c2", first[:len(first)-1]); err != nil {
 		t.Fatal(err)
 	}
 	return &l

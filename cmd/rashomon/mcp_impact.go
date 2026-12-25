@@ -116,6 +116,7 @@ func (v impactView) path(b *strings.Builder, dir, target string) ([]string, bool
 // not one of them. An import ends at the package in one language and at the
 // file's own module in another.
 func (v impactView) uses(b *strings.Builder, files []string, units []graph.ID) {
+	slices.Sort(files) // searched once for every edge, of which an index may hold a million
 	var syms []graph.ID
 	imported := slices.Clone(units)
 	for _, f := range files {
@@ -126,7 +127,7 @@ func (v impactView) uses(b *strings.Builder, files []string, units []graph.ID) {
 			}
 		}
 	}
-	outside := func(id graph.ID) bool { return !slices.Contains(files, v.fileOf(id)) }
+	outside := func(id graph.ID) bool { _, in := slices.BinarySearch(files, v.fileOf(id)); return !in }
 	v.callers(b, syms, outside)
 	importers := v.sources(imported, graph.Imports, outside)
 	v.list(b, "package or module imported by", "", importers)
@@ -179,7 +180,10 @@ func (v impactView) callers(b *strings.Builder, syms []graph.ID, keep func(graph
 	for _, gap := range gaps {
 		fmt.Fprintf(b, "  not read, so a caller there is not listed: %s\n", gapWords(gap))
 	}
-	may := v.sources(syms, graph.MayCall, func(id graph.ID) bool { return keep(id) && !slices.Contains(sure, id) })
+	may := v.sources(syms, graph.MayCall, func(id graph.ID) bool {
+		_, certain := slices.BinarySearch(sure, id) // sources sorts it
+		return !certain && keep(id)
+	})
 	if len(may) > 0 {
 		v.list(b, "may be called by", " (not certain)", may)
 	}
@@ -246,14 +250,16 @@ func (v impactView) place(id graph.ID) string {
 
 // basis says what the answer rests on: the index's commit, HEAD where that
 // is another commit, each of files whose bytes are not the ones the index
-// read, and that a call the index could not resolve is in no list. The index
-// is a file a repository can commit, so a path in it that is not one inside
+// read, HEAD or a file that could not be read to tell, and that a call the
+// index could not resolve is in no list. The index is a file a repository can commit, so a path in it that is not one inside
 // the root is not read: whether such a file is there, and holds what the index
 // says, is nothing of the repository's.
 func (v impactView) basis(b *strings.Builder, commit string, files []string) {
 	fmt.Fprintf(b, "index at commit %s", shown(commit))
 	if head, err := headCommit(v.root); err == nil && head != noCommit && head != commit {
 		fmt.Fprintf(b, "; HEAD is %s, so what changed between them is not in this answer", shown(head))
+	} else if err != nil || head == noCommit && commit != noCommit {
+		b.WriteString("; HEAD could not be read, so whether it is another commit is unknown")
 	}
 	b.WriteString("\n")
 	slices.Sort(files)
@@ -266,7 +272,9 @@ func (v impactView) basis(b *strings.Builder, commit string, files []string) {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			fmt.Fprintf(b, "%s is gone since the index read it\n", shown(v.rel(f)))
-		case err == nil && graph.ContentDigest(now) != n.Attrs["digest"]:
+		case err != nil:
+			fmt.Fprintf(b, "%s could not be read, so whether it has changed since is unknown\n", shown(v.rel(f)))
+		case graph.ContentDigest(now) != n.Attrs["digest"]:
 			fmt.Fprintf(b, "%s has changed since the index read it\n", shown(v.rel(f)))
 		}
 	}

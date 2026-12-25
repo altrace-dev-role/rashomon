@@ -3,6 +3,7 @@ package xray
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -145,7 +146,9 @@ func each(n int, do func(i int) error) []error {
 // homeOf is which of roots f's session belongs to, "" for none. The directory
 // the session records decides: a folder's name is lossy (a dash may have been
 // a slash). A file that records no directory belongs where a path one of its
-// calls names is, or else where the agent's own folder says.
+// calls names is, or else where the agent's own folder says. So does one that
+// cannot be read: LoadSessions then counts it, where a file dropped here would
+// leave a page that says it read them all.
 func homeOf(f File, roots []string, own bool) string {
 	in := func(p string) string {
 		if i := slices.IndexFunc(roots, func(r string) bool { return under(p, r) }); i >= 0 {
@@ -166,6 +169,8 @@ func homeOf(f File, roots []string, own bool) string {
 		return cwd != "" || touched != ""
 	})
 	switch {
+	case err != nil && own:
+		return roots[0]
 	case err != nil:
 		return ""
 	case cwd != "":
@@ -216,7 +221,9 @@ func (u until) Read(p []byte) (int, error) {
 }
 
 // Transcripts lists the session files directly in dir, in name order, each
-// with the reader of the agent whose steps it holds.
+// with the reader of the agent whose steps it holds. A link by such a name is
+// one too: what it leads to is read when that is a regular file, and counted
+// as unread (LoadSessions) when it is not, or is not there.
 func Transcripts(dir string) ([]File, error) {
 	es, err := os.ReadDir(dir)
 	if err != nil {
@@ -224,7 +231,7 @@ func Transcripts(dir string) ([]File, error) {
 	}
 	var out []File
 	for _, e := range es {
-		if e.Type().IsRegular() && filepath.Ext(e.Name()) == ".jsonl" {
+		if (e.Type().IsRegular() || e.Type()&fs.ModeSymlink != 0) && filepath.Ext(e.Name()) == ".jsonl" {
 			p := filepath.Join(dir, e.Name())
 			out = append(out, File{Path: p, Reader: readerOf(p)})
 		}

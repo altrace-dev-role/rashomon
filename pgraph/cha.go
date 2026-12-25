@@ -20,8 +20,9 @@ import (
 // the next SyncCHA of a v0 log tombstones its facts and asserts the v1 ones.
 // v2 credits the dispatch of an interface method taken as a value (x.M with
 // no call, or I.M) to the function that wrote the value; v1 credited every
-// function that calls a func value of that signature.
-const CHAVersion = "v2"
+// function that calls a func value of that signature. v3 names the ids of
+// ExtractorVersion v3.
+const CHAVersion = "v3"
 
 func chaProducer() Producer {
 	p, err := newProducer("cha", CHAVersion, Algorithmic)

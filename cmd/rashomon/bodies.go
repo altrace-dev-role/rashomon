@@ -68,7 +68,15 @@ func cmdBodies(args []string, stdout io.Writer) error {
 	if err := refuseRecent("the bodies switch sets what is copied of your transcripts", "bodies "+strings.Join(args, " "), "written"); err != nil {
 		return err
 	}
-	st, err := openStore()
+	open := openStore
+	if verb == "off" {
+		open = openStoreForRead // off makes no store: where none is, nothing is copied
+	}
+	st, err := open()
+	if errors.Is(err, store.ErrNoStore) {
+		fmt.Fprintln(stdout, "bodies: off (no store here)")
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -76,7 +84,24 @@ func cmdBodies(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	set, _, err := store.ReadBodies(st.Root())
+	if err := switchBodies(st.Root(), verb, key, maxBytes); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, bodiesLine(st))
+	return nil
+}
+
+// switchBodies turns the copies of the project key names on or off in root's
+// bodies.json, read and written under the verbs' lock (store.LockSettings):
+// the file lists every project, so one read before another project's change
+// and written after it would undo that change.
+func switchBodies(root, verb, key string, maxBytes int64) error {
+	release, err := store.LockSettings(root)
+	if err != nil {
+		return err
+	}
+	defer release()
+	set, _, err := store.ReadBodies(root)
 	if err != nil {
 		return err
 	}
@@ -88,11 +113,7 @@ func cmdBodies(args []string, stdout io.Writer) error {
 	} else {
 		set.Projects = slices.DeleteFunc(set.Projects, func(p string) bool { return p == key })
 	}
-	if err := store.WriteBodies(st.Root(), set); err != nil {
-		return err
-	}
-	fmt.Fprintln(stdout, bodiesLine(st))
-	return nil
+	return store.WriteBodies(root, set)
 }
 
 // bodiesLine is status's line for the copies, printed beside the store's

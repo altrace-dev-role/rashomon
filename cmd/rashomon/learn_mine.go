@@ -152,7 +152,12 @@ func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
 		m.unlisted = err
 		m.stale, m.unread = stale, unread
 		for _, f := range files {
-			if filepath.Base(filepath.Dir(f.Path)) != claudeProjectDir(root) {
+			mine, err := claudeSessionOf(root, f.Path)
+			if err != nil {
+				m.unread++
+				continue
+			}
+			if !mine {
 				m.others++
 				continue
 			}
@@ -184,6 +189,31 @@ func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
 		}
 	}
 	return m, nil
+}
+
+// claudeSessionOf reports whether the Claude Code transcript at path is of a
+// session of root. Its folder is named for the directory the session began in,
+// a dash for each separator: root's own name is root's, and one that goes on
+// after it with a dash is a folder below root or a sibling whose name begins as
+// root's does (app and app-2), which the directory the session records tells
+// apart. A session that records none is not taken for root's. The error is of a
+// file that could not be read to tell.
+func claudeSessionOf(root, path string) (bool, error) {
+	folder, own := filepath.Base(filepath.Dir(path)), claudeProjectDir(root)
+	if folder == own || !strings.HasPrefix(folder, own+"-") {
+		return folder == own, nil
+	}
+	f, err := regfile.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close() //nolint:errcheck // read only
+	cwd := ""
+	if _, err := claudecode.ReadContent(io.LimitReader(f, mineHead), func(s trace.Step) { cwd = cmp.Or(cwd, s.Cwd) }); err != nil {
+		return false, err
+	}
+	cwd = baseline.Resolve(cwd)
+	return cwd == root || cwd != "" && baseline.Encloses(root, cwd), nil
 }
 
 // mineHead is how much of a file is read for the session and the directory it

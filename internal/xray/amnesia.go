@@ -35,16 +35,56 @@ var stopWords = sync.OnceValue(func() map[string]bool {
 })
 
 // terms are the content words of s: lower case, apostrophes dropped, the
-// function words and words under three letters left out.
+// function words and words under three letters left out. Chinese and Japanese
+// put no space between words, so a run of either is each two characters side by
+// side in it (pairs); as one word it would be a rule of one term, under
+// minTerms, and never measured.
 func terms(s string) map[string]bool {
 	s = strings.NewReplacer("'", "", "’", "").Replace(strings.ToLower(s))
 	m := map[string]bool{}
 	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if strings.ContainsFunc(w, unspaced) {
+			w = pairs(w, m)
+		}
 		if len(w) >= 3 && !stopWords()[w] {
 			m[w] = true
 		}
 	}
 	return m
+}
+
+// unspaced reports a character of a script written with no space between its
+// words: Han, the two kana and the mark that lengthens a vowel.
+func unspaced(r rune) bool {
+	return r >= 0x2e80 && (r == 'ー' || unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana))
+}
+
+// pairs puts the two-character terms of w's unspaced runs in m, and each word
+// of another script between them, and returns the word w ends in, "" for none.
+// A pair of hiragana alone is grammar, as the stop words are ("です", "して"),
+// and is left out: every summary holds it.
+func pairs(w string, m map[string]bool) (last string) {
+	prev, from := rune(0), 0 // the unspaced character before, and where a word of another script began
+	for i, r := range w {
+		if !unspaced(r) {
+			if prev != 0 {
+				prev, from = 0, i
+			}
+			continue
+		}
+		if prev == 0 {
+			if word := w[from:i]; len(word) >= 3 && !stopWords()[word] {
+				m[word] = true
+			}
+		} else if !unicode.Is(unicode.Hiragana, prev) || !unicode.Is(unicode.Hiragana, r) {
+			m[string([]rune{prev, r})] = true
+		}
+		prev = r
+	}
+	if prev != 0 {
+		return ""
+	}
+	return w[from:]
 }
 
 // TapeRule is one rule the person typed and what each later compaction did

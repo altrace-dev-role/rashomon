@@ -82,6 +82,12 @@ func TestPL3_ParseLabels(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+	// A checkout may write CRLF line ends: the same labels, and no id holds the
+	// carriage return. One that is not a line end is in no id a file can name.
+	if l, err := ParseLabels([]byte(strings.ReplaceAll(goodLabels, "\n", "\r\n"))); err != nil || l.Corpus != "demo-v1" ||
+		len(l.Truth) != 2 || l.Truth[0] != (Triple{"func:a.F", MayCall, "method:a.T.M"}) {
+		t.Errorf("CRLF labels: %+v %v", l, err)
+	}
 	// A header alone with a corpus and no labels is a valid, empty set.
 	if l, err := ParseLabels([]byte("pgraph-labels v0\ncorpus c\n")); err != nil || len(l.Truth) != 0 {
 		t.Errorf("empty label set: %+v %v", l, err)
