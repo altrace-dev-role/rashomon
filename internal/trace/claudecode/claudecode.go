@@ -19,8 +19,8 @@ import (
 type line struct {
 	Type        string `json:"type"`
 	SessionID   string `json:"sessionId"`
-	IsSidechain bool   `json:"isSidechain"`
-	IsMeta      bool   `json:"isMeta"`
+	IsSidechain mark   `json:"isSidechain"`
+	IsMeta      mark   `json:"isMeta"`
 	Timestamp   string `json:"timestamp"`
 	Cwd         string `json:"cwd"`
 	// DenialKind is Claude Code's own word for a refused call (2.1.280):
@@ -39,7 +39,7 @@ type line struct {
 	Origin origin `json:"origin"`
 	// IsCompactSummary marks the summary Claude Code writes in the
 	// person's slot when it compacts the conversation.
-	IsCompactSummary bool `json:"isCompactSummary"`
+	IsCompactSummary mark `json:"isCompactSummary"`
 	// Attachment is an attachment record's body. A prompt the person types
 	// while the agent is working is one, of type queued_command, and for
 	// most such prompts it is the only record that holds their words. Its
@@ -47,7 +47,7 @@ type line struct {
 	Attachment struct {
 		Type      string          `json:"type"`
 		Prompt    json.RawMessage `json:"prompt"`
-		IsMeta    bool            `json:"isMeta"`
+		IsMeta    mark            `json:"isMeta"`
 		HumanTurn bool            `json:"humanTurn"`
 		// CommandMode is "task-notification" for a task's notice, at every
 		// version, including those that write no origin mark on it.
@@ -57,6 +57,24 @@ type line struct {
 	Message struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+}
+
+// mark is a flag that says a record is not the person's own words. unread is one
+// that is there and is neither true nor false, a shape this reader does not
+// know: what stands in the person's slot beside it is kept and is not taken for
+// the person's (line.unsure), and the record is counted.
+type mark struct{ set, unread bool }
+
+// UnmarshalJSON reads the flag and never fails.
+func (m *mark) UnmarshalJSON(b []byte) error {
+	v := string(b)
+	*m = mark{set: v == "true", unread: v != "true" && v != "false" && v != "null"}
+	return nil
+}
+
+// unsure says that whether the record is the person's cannot be read.
+func (l *line) unsure() bool {
+	return l.IsMeta.unread || l.IsSidechain.unread || l.IsCompactSummary.unread || l.Attachment.IsMeta.unread
 }
 
 type origin struct {
@@ -77,11 +95,12 @@ type block struct {
 // Read sends one transcript's steps to fn in the order the file records them
 // and returns how many records it did not read whole: those stepped over for
 // being longer than report.TranscriptMaxLine, those that are no JSON
-// (trace.Records), and those read short for holding more than trace.MaxList
-// blocks. A caller that must not lose a prompt checks it. A record with a field
-// of another type than this reader knows is read without that field. Passed
-// over are Claude Code's own
-// context records (isMeta) and every record that is neither the person's
+// (trace.Records), those whose message or whose content is of another type, or
+// is not there, those with a flag that is neither true nor false (mark), and
+// those read short for holding more than trace.MaxList blocks. A caller that
+// must not lose a prompt checks it. A record with any other field of another
+// type than this reader knows is read without that field. Passed over are Claude
+// Code's own context records (isMeta) and every record that is neither the person's
 // nor the agent's, but for a prompt queued while the agent worked, which is
 // one Said step with Queued set and no Entry of its own.
 // It fills no content field: a call's Command, Paths and Changes and a
@@ -102,7 +121,8 @@ type reader struct {
 	// its call and not the tool, and whether its text says how the call ended
 	// depends on the tool.
 	calls map[string]trace.ActClass
-	// cut counts the records read short of their last block.
+	// cut counts the records read short of their last block, or of all of
+	// them, each once.
 	cut int
 }
 
@@ -123,7 +143,8 @@ func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err erro
 		if !sc.Decode(&l) {
 			continue
 		}
-		base := trace.Step{Session: l.SessionID, At: stamp(l.Timestamp), Cwd: l.Cwd, Sidechain: l.IsSidechain}
+		base := trace.Step{Session: l.SessionID, At: stamp(l.Timestamp), Cwd: l.Cwd, Sidechain: l.IsSidechain.set || l.IsSidechain.unread}
+		was := rd.cut
 		switch l.Type {
 		case "assistant":
 			fn(entry(base))
@@ -132,10 +153,19 @@ func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err erro
 			fn(entry(base))
 			rd.user(&l, base, fn, content)
 		case "attachment":
-			if a := &l.Attachment; a.Type == "queued_command" && !a.IsMeta {
+			if l.Attachment.Type != "queued_command" {
+				continue
+			}
+			if !l.Attachment.IsMeta.set {
 				rd.queued(&l, base, fn)
 			}
+		default:
+			continue
 		}
+		if l.unsure() {
+			rd.cut++
+		}
+		rd.cut = min(rd.cut, was+1)
 	}
 	return sc.Skipped() + rd.cut, sc.Err()
 }
@@ -174,6 +204,7 @@ func stamp(ts string) time.Time {
 func (rd *reader) assistant(l *line, base trace.Step, fn func(trace.Step), content bool) {
 	list, ok := trace.List[block](l.Message.Content)
 	if !ok {
+		rd.cut++
 		return
 	}
 	s := base
@@ -205,7 +236,7 @@ func (rd *reader) assistant(l *line, base trace.Step, fn func(trace.Step), conte
 }
 
 func (rd *reader) user(l *line, base trace.Step, fn func(trace.Step), content bool) {
-	if l.IsMeta {
+	if l.IsMeta.set {
 		return
 	}
 	c := bytes.TrimSpace(l.Message.Content)
@@ -218,6 +249,7 @@ func (rd *reader) user(l *line, base trace.Step, fn func(trace.Step), content bo
 	}
 	blocks, ok := rd.blocks(c)
 	if !ok {
+		rd.cut++
 		return
 	}
 	for i := range blocks {
@@ -238,7 +270,8 @@ func (rd *reader) user(l *line, base trace.Step, fn func(trace.Step), content bo
 const interruptMark = "[Request interrupted by user]"
 
 // said is a line in the person's slot. Its origin is the record's mark when
-// it has one; Claude Code's compaction summary is the machine's; a record
+// it has one; Claude Code's compaction summary is the machine's, and so is a
+// record whose flags do not read (line.unsure); a record
 // with no mark is the machine's when its text opens with Claude Code's
 // markup, and unknown otherwise. Markup says whether the text opens with that
 // markup, whatever the mark: a prompt the person typed can open with a paste.
@@ -248,7 +281,7 @@ func said(l *line, base trace.Step, text string) trace.Step {
 	t := strings.TrimSpace(text)
 	s.Markup = strings.HasPrefix(t, "<")
 	switch {
-	case l.IsCompactSummary:
+	case l.IsCompactSummary.set, l.unsure():
 		s.Origin = trace.OriginMachine
 	case l.Origin.Kind != "":
 		s.Origin = originKind(l.Origin.Kind)
@@ -270,6 +303,8 @@ func (rd *reader) queued(l *line, base trace.Step, fn func(trace.Step)) {
 	a := &l.Attachment
 	base.Kind, base.Queued = trace.Said, true
 	switch {
+	case l.unsure():
+		base.Origin = trace.OriginMachine
 	case a.Origin.Kind != "":
 		base.Origin = originKind(a.Origin.Kind)
 	case a.CommandMode == "task-notification":
@@ -293,6 +328,7 @@ func (rd *reader) queued(l *line, base trace.Step, fn func(trace.Step)) {
 	}
 	blocks, ok := rd.blocks(p)
 	if !ok {
+		rd.cut++
 		return
 	}
 	for i := range blocks {

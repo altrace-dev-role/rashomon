@@ -176,6 +176,29 @@ func TestStaged_LiveGit(t *testing.T) {
 	}
 }
 
+// What a link took the place of is gone, and a link's target is no code: a
+// binary file that turned into one was read as far as any rule reads it (Wave
+// X-C L9). A link that turned into a binary file was not. Break: judge either
+// side.
+func TestStaged_ALinkInABinaryFilesPlaceIsRead(t *testing.T) {
+	const gone, made = "diff --git a/src/a.x b/src/a.x\n", "diff --git a/src/a.x b/src/a.x\n"
+	for _, c := range []struct {
+		name, from, to, body string
+		unread               bool
+	}{
+		{"a link for a binary file", "100644", gitLink, gone + "Binary files a/src/a.x and /dev/null differ\n" + made + "@@ -0,0 +1 @@\n+DEBUG\n", false},
+		{"a module for a binary file", "100644", gitModule, gone + "Binary files a/src/a.x and /dev/null differ\n" + made + "@@ -0,0 +1 @@\n+DEBUG\n", false},
+		{"a binary file for a link", gitLink, "100644", gone + "@@ -1 +0,0 @@\n-DEBUG\n" + made + "Binary files /dev/null and b/src/a.x differ\n", true},
+	} {
+		w := newWatch(Options{Spec: compiled(debugRule())}, "")
+		cs, err := w.staged([]byte(":" + c.from + " " + c.to + " " + sha('a') + " " + sha('b') + " T\x00src/a.x\x00\x00" + c.body))
+		must(t, err)
+		if len(cs) != 1 || cs[0].Op != Modified || cs[0].unread != c.unread || cs[0].added["rule:debug"] != 0 {
+			t.Errorf("%s: %+v, want one change, unread %v", c.name, cs, c.unread)
+		}
+	}
+}
+
 // naiveStaged is the added lines of a rule's word a diff shows of each path,
 // read a line at a time: what is put in less what is taken out, over the sides
 // that are files. It stands in for staged on a diff staged took.
@@ -204,7 +227,7 @@ func naiveStaged(data, word string) (net map[string]int, binary map[string]bool)
 			p, in = p+1, false
 		case strings.HasPrefix(l, "@@ "):
 			in = true
-		case !in && strings.HasPrefix(l, "Binary files "):
+		case !in && strings.HasPrefix(l, "Binary files ") && file[p][1]:
 			binary[paths[p]] = true
 		case in && strings.HasPrefix(l, "+") && file[p][1]:
 			net[paths[p]] += strings.Count(l[1:], word)
@@ -217,7 +240,8 @@ func naiveStaged(data, word string) (net map[string]int, binary map[string]bool)
 
 // FuzzStaged: staged reads any bytes without a panic. Of a diff it takes, every
 // path of the list is a change, each counts the word a line-by-line reading
-// counts, and a file git shows no content of is never one that was read. data is
+// counts, and a file git shows no content of is never one that was read, unless
+// what is there now is a link or a module. data is
 // a diff whole; script builds one of git's own form, a file for every two bytes.
 func FuzzStaged(f *testing.F) {
 	header := ":100644 100644 " + sha('a') + " " + sha('b') + " M\x00a.go\x00\x00"

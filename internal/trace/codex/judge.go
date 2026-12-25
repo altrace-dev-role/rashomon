@@ -31,14 +31,18 @@ const headerLines = 8
 // or the opening Codex writes when a tool could not do what it was asked. A
 // command's own output is never read, so a command that prints another
 // program's exit status is not judged by it.
-func Judge(text string) Verdict {
+func Judge(text string) Verdict { return judge("", text) }
+
+// judge is Judge of the answer to a call that ran command, "" for one that is
+// not known.
+func judge(command, text string) Verdict {
 	if _, exit, ok := wrapped(text); ok {
 		return Verdict{Exit: exit, Failed: exit != nil && *exit != 0}
 	}
 	if v, ok := header(text); ok {
 		return v
 	}
-	return refused(text)
+	return refused(command, text)
 }
 
 func header(text string) (v Verdict, ok bool) {
@@ -89,12 +93,20 @@ const refusalLen = 400
 
 // reason is where the reason of a refusal starts in an answer. Codex writes the
 // command before it, "exec_command failed for `CMD`: REASON", and a command may
-// hold any words, those of a refusal too: what stands before the last sign that
-// can end one is not read for a reason, and an answer with no such sign has
-// none.
-func reason(text string) string {
+// hold any words, those of a refusal and of a sign that ends one ("`: ") too. A
+// reason may hold that sign as well, so the command ends at the first one after
+// its own words, which Codex may write with the shell it ran them by around
+// them. Where the command is not known, or not written as it was sent, what
+// stands before the last sign is not read for a reason, and an answer with no
+// sign has none.
+func reason(command, text string) string {
 	if strings.HasPrefix(text, "exec_command failed for `") || strings.HasPrefix(text, "write_stdin failed for `") {
 		i := strings.LastIndex(text, "`: ")
+		if at := strings.Index(text, command); command != "" && at >= 0 {
+			if end := strings.Index(text[at+len(command):], "`: "); end >= 0 {
+				i = at + len(command) + end
+			}
+		}
 		if i < 0 {
 			return ""
 		}
@@ -106,7 +118,7 @@ func reason(text string) string {
 // refused reads the opening of an answer to a call Codex could not carry out.
 // The words of a refusal by the person or by the approval settings are Codex's
 // source's; the rest were read in real rollouts.
-func refused(text string) Verdict {
+func refused(command, text string) Verdict {
 	t := text[:min(len(text), refusalLen)]
 	v := Verdict{Failed: true}
 	switch {
@@ -122,7 +134,7 @@ func refused(text string) Verdict {
 	case strings.HasPrefix(t, "failed to parse function arguments"):
 		v.Error = trace.ErrorBadInput
 	case strings.HasPrefix(t, "exec_command failed"), strings.HasPrefix(t, "write_stdin failed"), strings.HasPrefix(t, "patch rejected"):
-		switch why := reason(text); {
+		switch why := reason(command, text); {
 		case strings.Contains(why, "approval settings"):
 			v.Denied = trace.DeniedByRule
 		case strings.Contains(why, "rejected by user"):

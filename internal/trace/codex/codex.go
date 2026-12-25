@@ -71,7 +71,7 @@ func ReadContent(r io.Reader, fn func(trace.Step)) (skipped int, err error) {
 }
 
 func read(r io.Reader, fn func(trace.Step), content bool) (skipped int, err error) {
-	rd := reader{fn: fn, content: content, classes: map[string]trace.ActClass{}}
+	rd := reader{fn: fn, content: content, calls: map[string]made{}}
 	sc := trace.NewRecords(r, report.TranscriptInitialBuffer, report.TranscriptMaxLine)
 	for sc.Next() {
 		var rec record
@@ -105,12 +105,29 @@ type reader struct {
 	// decides, and heldText their words together.
 	held     []trace.Step
 	heldText strings.Builder
-	// classes is the class of each call read so far, by its id: an answer
+	// calls is what is kept of each call read so far, by its id: an answer
 	// names its call and not the tool, and only some tools' answers are
 	// Codex's own words.
-	classes map[string]trace.ActClass
+	calls map[string]made
 	// cut counts the records read short of their last block, or of all of them.
 	cut int
+}
+
+// made is a call whose answer may come: its class, and for a command the input
+// that holds it, which an answer that quotes it is read by (reason).
+type made struct {
+	class trace.ActClass
+	input json.RawMessage
+}
+
+// command is the command the call ran, "" for a call of another class. It is
+// read only for a call that was not carried out.
+func (c made) command() string {
+	s := trace.CallStep{Class: c.class, Input: c.input}
+	if c.class == trace.ActExec {
+		Fill(&s)
+	}
+	return s.Command
 }
 
 func (rd *reader) record(rec record, it *detail) {
@@ -238,7 +255,11 @@ func (rd *reader) call(base trace.Step, id, name string, input json.RawMessage) 
 	rd.emit(base, trace.Entry)
 	base.Call = &trace.CallStep{ID: id, Tool: name, Class: ActClass(name), Input: input}
 	if id != "" { // a search has none, and would be every answer's with none (W7C-Diff-1 #7)
-		rd.classes[id] = base.Call.Class
+		c := made{class: base.Call.Class}
+		if c.class == trace.ActExec {
+			c.input = input
+		}
+		rd.calls[id] = c
 	}
 	if rd.content {
 		Fill(base.Call)
@@ -255,8 +276,12 @@ func (rd *reader) result(base trace.Step, it *detail) {
 	rd.emit(base, trace.Entry)
 	text := rd.outputText(it.Output)
 	var v Verdict
-	if class, seen := rd.classes[it.CallID]; seen && class.ExecOrEdit() {
-		v = Judge(text)
+	if c, seen := rd.calls[it.CallID]; seen && c.class.ExecOrEdit() {
+		command := ""
+		if strings.HasPrefix(text, "exec_command failed for `") {
+			command = c.command()
+		}
+		v = judge(command, text)
 		if inner, _, ok := wrapped(text); ok {
 			text = inner
 		}

@@ -11,8 +11,9 @@ import (
 // TestW10_ARecordThatDriftedKeepsItsWords (W10 M6): a client that gives one
 // field another type does not make a record nobody said: the words beside it are
 // read. A line that is no JSON is counted, so a caller can tell that it does not
-// hold the whole session. Break: drop the record, or drop the line and say
-// nothing.
+// hold the whole session, and so is a record whose own flag does not say whether
+// it is the person's (Wave X-C M6), whose words are then nobody's. Break: drop
+// the record, or drop the line and say nothing.
 func TestW10_ARecordThatDriftedKeepsItsWords(t *testing.T) {
 	for agent, record := range map[string]string{
 		"claude-code": `{"type":"user","permissionDecision":"deny","isMeta":"no","timestamp":7,"message":{"content":"the words"}}`,
@@ -31,11 +32,17 @@ func TestW10_ARecordThatDriftedKeepsItsWords(t *testing.T) {
 			"after a torn line":     {torn + "\n" + record + "\n", 1, 1},
 			"before one unfinished": {record + "\n" + torn, 1, 0},
 		} {
+			if agent == "claude-code" {
+				c.lost++ // isMeta is no boolean
+			}
 			steps, lost := said(t, r.Read, c.file)
 			n := 0
 			for _, s := range steps {
 				if s.Kind == trace.Said && s.Text == "the words" {
 					n++
+					if agent == "claude-code" && s.Origin != trace.OriginMachine {
+						t.Errorf("%s: words nobody can say are the person's have origin %v", name, s.Origin)
+					}
 				}
 			}
 			if n != c.said || lost != c.lost {

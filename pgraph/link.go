@@ -170,8 +170,8 @@ func normalize(info *types.Info, self types.Object, tokens bool, nodes ...ast.No
 				tok += fmt.Sprintf(" %v", x.Op)
 			case *ast.UnaryExpr:
 				tok += fmt.Sprintf(" %v", x.Op)
-			case *ast.AssignStmt:
-				tok += fmt.Sprintf(" %v", x.Tok)
+			case *ast.AssignStmt: // a, b = c, f() and a, b, c = f()
+				tok += fmt.Sprintf(" %v %d", x.Tok, len(x.Lhs))
 			case *ast.IncDecStmt:
 				tok += fmt.Sprintf(" %v", x.Tok)
 			case *ast.BranchStmt:

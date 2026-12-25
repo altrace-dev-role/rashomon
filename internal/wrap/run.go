@@ -192,9 +192,11 @@ func (r *Run) Save() error {
 
 // Seal is the SHA-256, in hex, of the state file as Save wrote it or Open read
 // it, "" before either. The state holds the words of the gates that will be
-// run and the PATH they are run with, and the watched command can write to the
-// folder it is in: whoever starts that command keeps the seal where it cannot,
-// and gives it back to CheckSeal.
+// run, the PATH they are run with and, once the run has settled, what the
+// report is made from. The watched command, and what it left running, can write
+// to the folder it is in: whoever starts that command keeps the seal where it
+// cannot, gives it back to CheckSeal at each step, and takes the new one of each
+// step that saves.
 func (r *Run) Seal() string { return r.seal }
 
 // CheckSeal is ErrSeal unless the state this run was opened from is the one

@@ -425,3 +425,30 @@ func TestCodexTrace_PassesOverWhatItCannotRead(t *testing.T) {
 		t.Errorf("said = %+v; want the one prompt, of session s1", said)
 	}
 }
+
+// TestCodexTrace_AReasonThatHoldsTheSignIsReadWhole (Wave X-C L8): the command
+// an answer quotes ends where the call's own command does, so neither a command
+// nor a reason that holds "`: " moves the place the reason starts. Break: split
+// on the last one.
+func TestCodexTrace_AReasonThatHoldsTheSignIsReadWhole(t *testing.T) {
+	for _, c := range []struct {
+		name, tool, cmd, shows, reason string
+		want                           trace.Denial
+	}{
+		{"a reason that holds the sign", "exec_command", "make", "make", "rejected by user: `make`: not now", trace.DeniedByPerson},
+		{"both hold it", "exec_command", "echo '`x`: rejected by user'", "echo '`x`: rejected by user'", "SandboxDenied: `x`: no", trace.DeniedOther},
+		{"with the shell around it", "exec_command", "make all", "/bin/zsh -lc 'make all'", "rejected by user: `make`: no", trace.DeniedByPerson},
+		{"a command that says it", "exec_command", "echo '`x`: rejected by user'", "echo '`x`: rejected by user'", "CreateProcess { x }", trace.DeniedNone},
+		{"not as it was sent", "exec_command", "a b", "a  b", "rejected by user", trace.DeniedByPerson},
+	} {
+		in, _ := json.Marshal(map[string]string{"cmd": c.cmd})
+		args, _ := json.Marshal(string(in))
+		out, _ := json.Marshal("exec_command failed for `" + c.shows + "`: " + c.reason)
+		file := rollout(meta, item(`"type":"function_call","name":"`+c.tool+`","arguments":`+string(args)+`,"call_id":"c1"`),
+			item(`"type":"function_call_output","call_id":"c1","output":`+string(out)))
+		got := only(steps(t, false, file), trace.Result)
+		if len(got) != 1 || !got[0].Result.Failed || got[0].Result.Denied != c.want {
+			t.Errorf("%s: %+v, want denied %v", c.name, got, c.want)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
@@ -51,9 +52,9 @@ func (m *mcpServer) impact(raw json.RawMessage) (mcpAnswer, error) {
 	if target == "" {
 		return a, errors.New("target names nothing: give a path or a symbol's name")
 	}
-	root := graph.FindIndex(abs)
-	if root == "" {
-		return a, errors.New(mcpNoIndex)
+	root, err := m.index(abs)
+	if err != nil {
+		return a, err
 	}
 	s, h, err := graph.LoadFile(root)
 	if err != nil {
@@ -75,14 +76,18 @@ func (m *mcpServer) impact(raw json.RawMessage) (mcpAnswer, error) {
 }
 
 // path answers a target that is an indexed file or package, tried from dir
-// and then from the index's root, and gives the files it read about.
+// and then from the index's root, an absolute one as it is spelled and then
+// with its links resolved, and gives the files it read about.
 func (v impactView) path(b *strings.Builder, dir, target string) ([]string, bool) {
-	for _, from := range []string{dir, v.root} {
-		p := target
-		if !filepath.IsAbs(p) {
+	for i, from := range []string{dir, v.root} {
+		p, root := target, v.root
+		switch {
+		case !filepath.IsAbs(p):
 			p = filepath.Join(from, filepath.FromSlash(p))
+		case i > 0:
+			p, root = realDir(p), baseline.Resolve(root)
 		}
-		rel, err := filepath.Rel(v.root, p)
+		rel, err := filepath.Rel(root, p)
 		if err != nil || !filepath.IsLocal(rel) {
 			continue
 		}

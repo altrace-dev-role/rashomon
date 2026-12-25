@@ -49,6 +49,110 @@ func TestMCP_ADirectoryOutsideTheProjectServedIsRefused(t *testing.T) {
 	}
 }
 
+// TestMCP_AnIndexAboveTheProjectServedIsNotRead (Wave X-C M3): an index may sit
+// in a folder of several repositories, and an answer from it holds the others'
+// names, which the directory check refuses to hand over. Serving that folder is
+// how a person asks for it. Break: take the nearest index at any height.
+func TestMCP_AnIndexAboveTheProjectServedIsNotRead(t *testing.T) {
+	above := mcpFx(t) // holds internal/graph, whose symbols are not the project's
+	project := filepath.Join(above, "public")
+	for _, dir := range []string{filepath.Join(project, ".git"), filepath.Join(project, "src")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := map[string]map[string]any{
+		"autosteer_impact":          {"target": "../internal/graph/g.go"},
+		"autosteer_brief":           {"prompt": "change how FooBar works"},
+		"autosteer_check_conflicts": {"plan": "edit internal/graph/g.go and call FooBar"},
+	}
+	for tool, args := range ask {
+		for _, dir := range []string{"", "src"} {
+			args["dir"] = dir
+			got, isErr := mcpText(t, project, tool, args)
+			if !strings.Contains(got, mcpIndexAbove) || strings.Contains(got, "HookIt") || isErr == (tool == "autosteer_brief") {
+				t.Errorf("%s from %q: %v\n%s", tool, dir, isErr, got)
+			}
+		}
+		// The folder itself is served, and the project in it asked about.
+		args["dir"] = "public/src"
+		if got, _ := mcpText(t, above, tool, args); strings.Contains(got, mcpIndexAbove) {
+			t.Errorf("%s with the folder served:\n%s", tool, got)
+		}
+	}
+	if got, isErr := mcpText(t, above, "autosteer_impact", map[string]any{"target": "FooBar", "dir": "public"}); isErr || !strings.Contains(got, "HookIt") {
+		t.Errorf("with the folder served: %v\n%s", isErr, got)
+	}
+}
+
+// TestMCP_ADirectorySpelledAsTheOneServedIsChecked (Wave X-C M4): with --dir
+// src, a call's "src" is src/src, which may be a link out of the project.
+// Break: skip the check for a name equal to the one served.
+func TestMCP_ADirectorySpelledAsTheOneServedIsChecked(t *testing.T) {
+	outside, root := mcpFx(t), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "src", "src")); err != nil {
+		t.Skipf("no link can be made: %v", err)
+	}
+	t.Chdir(root)
+	got, isErr := mcpText(t, "src", "autosteer_impact", map[string]any{"dir": "src", "target": "FooBar"})
+	if want := `"src" is not a directory of the project served that this process can read`; !isErr || got != want {
+		t.Errorf("%v %q, want %q", isErr, got, want)
+	}
+}
+
+// TestMCP_ADirectoryIsGivenBackResolved (Wave X-C M4): what was checked is what
+// is read, so a link moved in between is not followed. Break: give back the
+// directory as it was named.
+func TestMCP_ADirectoryIsGivenBackResolved(t *testing.T) {
+	root := resolvedOr(t.TempDir())
+	for _, dir := range []string{".git", "real"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("real", filepath.Join(root, "link")); err != nil {
+		t.Skipf("no link can be made: %v", err)
+	}
+	t.Chdir(root)
+	for _, c := range [][3]string{{".", "link", "real"}, {".", filepath.Join(root, "link"), "real"}, {"link", "", "link"}, {"link", ".", "real"}, {".", "", "."}} {
+		m := newMCPServer(c[0])
+		if !filepath.IsAbs(m.dir) {
+			t.Errorf("%q is served as %q", c[0], m.dir)
+		}
+		abs, project, err := m.at(c[1])
+		if want := filepath.Join(root, c[2]); err != nil || abs != want || project != root {
+			t.Errorf("%q from %q is %q of %q, %v; want %q of %q", c[1], c[0], abs, project, err, want, root)
+		}
+	}
+}
+
+// TestMCP_AFileSpelledThroughALinkToTheProjectIsFound: an agent names files as
+// its own directory is spelled, which on macOS is often through a link (/tmp),
+// and a call that names a directory is answered from the resolved one. Break:
+// compare the two spellings.
+func TestMCP_AFileSpelledThroughALinkToTheProjectIsFound(t *testing.T) {
+	home, real, link := mcpStore(t), mcpFx(t), filepath.Join(t.TempDir(), "link")
+	mcpSpec(t, home, real)
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("no link can be made: %v", err)
+	}
+	file := filepath.Join(link, "internal", "graph", "g.go")
+	for _, dir := range []string{"", ".", "internal", link} {
+		if got, isErr := mcpText(t, link, "autosteer_impact", map[string]any{"dir": dir, "target": file}); isErr || !strings.Contains(got, "called by 1:") {
+			t.Errorf("impact from %q: %v\n%s", dir, isErr, got)
+		}
+		if got, isErr := mcpText(t, link, "autosteer_check_conflicts", map[string]any{"dir": dir, "paths": []string{file}}); isErr || !strings.Contains(got, "no-graph") {
+			t.Errorf("conflicts from %q: %v\n%s", dir, isErr, got)
+		}
+	}
+}
+
 // TestMCP_AnIndexThatDoesNotLoadIsNotAnEmptyOne: Break: say the index holds
 // nothing, and the agent takes a corrupt file for a finding.
 func TestMCP_AnIndexThatDoesNotLoadIsNotAnEmptyOne(t *testing.T) {

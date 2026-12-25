@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -102,7 +103,7 @@ func mcpDir(args []string) (string, error) {
 // exposure lines go to, and the client as it last named itself. With pushed it is
 // another agent's hook, whose answers nobody asked for (answerAgent).
 type mcpServer struct {
-	dir, run string
+	dir, run string // dir is absolute
 	client   mcpClient
 	now      func() time.Time
 	pushed   bool
@@ -114,7 +115,12 @@ type mcpClient struct {
 	Version string `json:"version"`
 }
 
+// newMCPServer serves dir, made absolute once: a directory a call names is read
+// from it, and a relative one that is spelled as it is would be taken for it.
 func newMCPServer(dir string) *mcpServer {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
 	return &mcpServer{dir: dir, run: store.NewServerRun(), now: time.Now}
 }
 

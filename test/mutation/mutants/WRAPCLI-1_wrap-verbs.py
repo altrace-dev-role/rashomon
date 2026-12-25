@@ -18,7 +18,7 @@ m("WRAPCLI-1 what the reading cannot tell is not said", W, "\tfor _, l := range 
 FREE = "TestWrap_AnUntrustedSpecRunsNothing"
 m("WRAPCLI-1 an untrusted gate is not counted", W, "\t\tgates += free(d.Source)\n", "\t\tgates += 0 * free(d.Source)\n", FREE)
 m("WRAPCLI-1 an untrusted rule is not counted", W, "\t\trules += free(d.Source)\n", "\t\trules += 0 * free(d.Source)\n", FREE)
-m("WRAPCLI-1 what is not judged is not said", W, "\t\tfmt.Fprintln(stderr, \"rashomon:\", withheld)\n\t}\n\t_, err = fmt", "\t}\n\t_, err = fmt", FREE)
+m("WRAPCLI-1 what is not judged is not said", W, "\t\tfmt.Fprintln(stderr, \"rashomon:\", withheld)\n\t}\n\tline := r.Dir()\n", "\t}\n\tline := r.Dir()\n", FREE)
 TOLD = "TestWrap_WhatTheAgentWasToldIsReadWithWhatItBroke"
 m("WRAPCLI-1 what the agent was told is not read", W, "\ttold, how := toldDuring(rep, root)\n", "\ttold, how := toldDuring(rep, root)\n\ttold = nil\n", TOLD)
 m("WRAPCLI-1 two logs are one command's", W, "\tif fits == 1 {\n", "\tif fits >= 1 {\n", TOLD)

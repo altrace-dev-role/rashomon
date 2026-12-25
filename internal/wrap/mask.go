@@ -248,7 +248,40 @@ func (s *shorts) word(w string) (name, value int) {
 			return name, value
 		}
 	}
+	if s.prog == "curl" {
+		switch f, at := clustered(bare); {
+		case f == nil:
+		case at == len(bare):
+			s.next = f
+		default:
+			return f.secret(w, lead+at)
+		}
+	}
 	return -1, -1
+}
+
+// curlValued is the letters of curl's short flags that take a value, the ones
+// of shortFlags among them.
+const curlValued = "AbcCdDeEFHKmoPQrtTuUwxXyYz"
+
+// clustered is the flag of curl's that a word of several short flags carries
+// (-sSu), and where in the word its value starts, nil for none. The first letter
+// that takes a value ends the flags: what follows it is that value, so the u of
+// -Hu:1 is a header's.
+func clustered(word string) (f *shortFlag, value int) {
+	if len(word) < 3 || word[0] != '-' || word[1] == '-' {
+		return nil, 0
+	}
+	i := strings.IndexAny(word[1:], curlValued) + 1
+	if i == 0 {
+		return nil, 0
+	}
+	for k := range shortFlags["curl"] {
+		if f := &shortFlags["curl"][k]; f.flag == "-"+word[i:i+1] {
+			return f, i + 1
+		}
+	}
+	return nil, 0
 }
 
 // secret is where the secret is in the flag's value, which is w from from on.

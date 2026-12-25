@@ -32,14 +32,16 @@ const wrapUsage = `  rashomon wrap --print-shell    print a shell script that ru
                                command and your gates; rashomon starts nothing:
                                  rashomon wrap --print-shell > watched
                                  sh watched your-agent "fix the login"
-  rashomon wrap begin
+  rashomon wrap begin [--seal]
   rashomon wrap settle --dir D --seal S --exit N
-  rashomon wrap end --dir D      the three steps that script takes: read the
+  rashomon wrap end --dir D --seal S
+                               the three steps that script takes: read the
                                project and print the folder D the run is kept
-                               in and the seal S of what is there; read it
-                               again and write the gates to run, unless what
-                               is in D is not what S is of; print what was
-                               seen and remove D
+                               in and, with --seal, the seal S of what is
+                               there; read it again and print the new seal and
+                               then the script of the gates to run; print what
+                               was seen and remove D. The last two do nothing
+                               where what is in D is not what S is of
   rashomon wrap pre-commit       judge a staged change, git's own account of it
                                on stdin; exit 1 where it breaks a rule, and
                                under a hook added with --enforce where it
@@ -48,8 +50,9 @@ const wrapUsage = `  rashomon wrap --print-shell    print a shell script that ru
                                add that check to the git hook in FILE, before
                                what is there, or take it out again; it only
                                prints unless --enforce, which stops a commit
-                               that breaks a rule, and one whose staged change
-                               git or the check could not read
+                               that breaks a rule, one whose staged change git
+                               or the check could not read, and any made while
+                               a spec you trusted has changed since
 
 `
 
@@ -73,12 +76,16 @@ func cmdWrap(args []string, stdout io.Writer) error {
 		_, err = io.WriteString(stdout, wrap.WrapperScript(exe))
 		return err
 	case "begin":
+		seal := len(rest) > 0 && rest[0] == "--seal"
+		if seal {
+			rest = rest[1:]
+		}
 		if len(rest) > 0 {
 			return fmt.Errorf("unknown argument %q", rest[0])
 		}
-		return wrapBegin(stdout, os.Stderr)
+		return wrapBegin(seal, stdout, os.Stderr)
 	case "settle":
-		return wrapSettle(rest, stdout)
+		return wrapSettle(rest, stdout, os.Stderr)
 	case "end":
 		return wrapEnd(rest, stdout)
 	case "pre-commit":
@@ -103,6 +110,9 @@ func projectHere() (string, error) {
 	}
 	return resolvedOr(root), nil
 }
+
+// notJudged opens what wrapOptions says of the rules that judge nothing.
+const notJudged = "not judged: "
 
 // wrapOptions is the project at the working directory as a run is judged by
 // it: the rules and gates its specs declare and the rows of its .rashomon
@@ -137,7 +147,7 @@ func wrapOptions(session string) (o wrap.Options, withheld string, err error) {
 	}
 	switch {
 	case len(left) > 0:
-		withheld = "not judged: " + strings.Join(left, "; ")
+		withheld = notJudged + strings.Join(left, "; ")
 	case (sp == nil || len(sp.Rules)+len(sp.Gates) == 0) && len(o.Rows) == 0:
 		withheld = "this project declares no rule and no gate, so nothing can be broken here; they go in .claude/rashomon/spec.json"
 	}
@@ -178,10 +188,12 @@ func wrapLang(root string) func(string) (string, bool) {
 	}
 }
 
-// wrapBegin prints the run's folder, a blank and the seal of what is in it on
-// stdout, which the script reads, and leaves no folder behind when the run
-// cannot be carried to the next step.
-func wrapBegin(stdout, stderr io.Writer) error {
+// wrapBegin prints the run's folder on stdout, which the script reads, and
+// leaves no folder behind when the run cannot be carried to the next step. The
+// seal of what is in the folder follows it, after a blank, only for a script
+// that asks for one: a script an older rashomon printed takes the whole line
+// for the folder, and would remove none.
+func wrapBegin(seal bool, stdout, stderr io.Writer) error {
 	o, withheld, err := wrapOptions("wrap-" + strings.ToLower(rand.Text()))
 	if err != nil {
 		return err
@@ -196,11 +208,15 @@ func wrapBegin(stdout, stderr io.Writer) error {
 	if withheld != "" {
 		fmt.Fprintln(stderr, "rashomon:", withheld)
 	}
-	_, err = fmt.Fprintln(stdout, r.Dir(), r.Seal())
+	line := r.Dir()
+	if seal {
+		line += " " + r.Seal()
+	}
+	_, err = fmt.Fprintln(stdout, line)
 	return err
 }
 
-// wrapFlags is a step's --dir, and --exit and --seal where it takes them, as
+// wrapFlags is a step's --dir and --seal, and --exit where it takes one, as
 // settle does.
 func wrapFlags(args []string, exits bool) (dir, seal string, exit *int, err error) {
 	for i := 0; i < len(args); i += 2 {
@@ -211,7 +227,7 @@ func wrapFlags(args []string, exits bool) (dir, seal string, exit *int, err erro
 		switch {
 		case args[i] == "--dir" && value != "":
 			dir = value
-		case args[i] == "--seal" && value != "" && exits:
+		case args[i] == "--seal" && value != "":
 			seal = value
 		case args[i] == "--exit" && exits:
 			n, err := strconv.Atoi(value)
@@ -226,8 +242,8 @@ func wrapFlags(args []string, exits bool) (dir, seal string, exit *int, err erro
 	switch {
 	case dir == "":
 		return "", "", nil, errors.New("--dir needs the folder wrap begin printed")
-	case exits && seal == "":
-		return "", "", nil, errors.New("--seal needs the seal wrap begin printed after the folder; a script printed by an older rashomon gives none, so print it again")
+	case seal == "":
+		return "", "", nil, errors.New("--seal needs the seal the step before printed; a script printed by an older rashomon gives none, so print it again (rashomon wrap --print-shell)")
 	}
 	return dir, seal, exit, nil
 }
@@ -242,7 +258,10 @@ func wrapOpen(dir string) (*wrap.Run, error) {
 	return wrap.Open(wrap.Options{Lang: wrapLang(root)}, dir)
 }
 
-func wrapSettle(args []string, stdout io.Writer) error {
+// wrapSettle prints what the script keeps on stdout, the seal of the settled
+// run on a line of its own and then the gates to run, and what a person reads
+// on stderr.
+func wrapSettle(args []string, stdout, stderr io.Writer) error {
 	dir, seal, exit, err := wrapFlags(args, true)
 	if err != nil {
 		return err
@@ -259,19 +278,21 @@ func wrapSettle(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(r.WriteGates(), r.Save()); err != nil {
+	gates, err := r.GateScript()
+	if err = errors.Join(err, r.Save()); err != nil {
 		return err
 	}
 	for _, p := range due {
-		fmt.Fprintf(stdout, "rashomon: the change asks for the gate %s: %s\n", shown(strings.TrimPrefix(p.Gate, "spec:")), shown(strings.Join(p.Argv, " ")))
+		fmt.Fprintf(stderr, "rashomon: the change asks for the gate %s: %s\n", shown(strings.TrimPrefix(p.Gate, "spec:")), shown(strings.Join(p.Argv, " ")))
 	}
-	return nil
+	_, err = fmt.Fprintf(stdout, "%s\n%s", r.Seal(), gates)
+	return err
 }
 
 // wrapEnd prints the report, and removes the run's folder whether or not
 // there is one to print.
 func wrapEnd(args []string, stdout io.Writer) (err error) {
-	dir, _, _, err := wrapFlags(args, false)
+	dir, seal, _, err := wrapFlags(args, false)
 	if err != nil {
 		return err
 	}
@@ -280,6 +301,9 @@ func wrapEnd(args []string, stdout io.Writer) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, r.Close()) }()
+	if err := r.CheckSeal(seal); err != nil {
+		return fmt.Errorf("nothing is reported: %w", err)
+	}
 	rep, err := r.Finish(r.ReadGates())
 	if err != nil {
 		return err

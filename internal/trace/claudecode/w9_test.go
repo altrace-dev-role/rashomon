@@ -55,3 +55,50 @@ func TestW9_EditsThatAreNoListLeaveTheCallEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestWaveXC_ADriftedMessageIsCounted (Wave X-C M6): a turn whose message or
+// content is a shape this reader does not know says nothing, and a caller has to
+// be able to tell that it is missing, once for each record. A flag that is no
+// boolean leaves the words and the results, and takes the words from the person.
+// Break: return without counting, or decode the flag to false.
+func TestWaveXC_ADriftedMessageIsCounted(t *testing.T) {
+	const words = `"message":{"content":"the words"}`
+	for name, c := range map[string]struct {
+		line   string
+		lost   int
+		said   int
+		origin trace.Origin
+	}{
+		"the agent's content is an object":  {`{"type":"assistant","message":{"content":{"text":"x"}}}`, 1, 0, 0},
+		"the agent's message is a string":   {`{"type":"assistant","message":"x"}`, 1, 0, 0},
+		"the person's content is an object": {`{"type":"user","message":{"content":{"text":"x"}}}`, 1, 0, 0},
+		"the person's message is a string":  {`{"type":"user","message":"x"}`, 1, 0, 0},
+		"a queued prompt is an object":      {`{"type":"attachment","attachment":{"type":"queued_command","prompt":{"text":"x"}}}`, 1, 0, 0},
+		"both of one record":                {`{"type":"user","isSidechain":1,"message":"x"}`, 1, 0, 0},
+		"isMeta":                            {`{"type":"user","isMeta":"true","origin":{"kind":"human"},` + words + `}`, 1, 1, trace.OriginMachine},
+		"isSidechain":                       {`{"type":"user","isSidechain":"false","origin":{"kind":"human"},` + words + `}`, 1, 1, trace.OriginMachine},
+		"isCompactSummary":                  {`{"type":"user","isCompactSummary":{},"origin":{"kind":"human"},` + words + `}`, 1, 1, trace.OriginMachine},
+		"a queued prompt's isMeta": {`{"type":"attachment","attachment":{"type":"queued_command","isMeta":0,"humanTurn":true,"prompt":"the words"}}`,
+			1, 1, trace.OriginMachine},
+		"another attachment's isMeta": {`{"type":"attachment","attachment":{"type":"other","isMeta":0,"prompt":"\"queued_command\""}}`, 0, 0, 0},
+		"flags that read":             {`{"type":"user","isMeta":false,"isSidechain":null,"origin":{"kind":"human"},` + words + `}`, 0, 1, trace.OriginPerson},
+		"a true isMeta":               {`{"type":"user","isMeta":true,` + words + `}`, 0, 0, 0},
+	} {
+		n := 0
+		lost, err := Read(strings.NewReader(c.line+"\n"), func(s trace.Step) {
+			if s.Kind != trace.Said {
+				return
+			}
+			if n++; s.Text != "the words" || s.Origin != c.origin {
+				t.Errorf("%s: said %q by %v, want origin %v", name, s.Text, s.Origin, c.origin)
+			}
+		})
+		if err != nil || lost != c.lost || n != c.said {
+			t.Errorf("%s: %d lost, said %d times, %v; want %d and %d", name, lost, n, err, c.lost, c.said)
+		}
+	}
+	const result = `{"type":"user","isMeta":"no","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"ok"}]}}`
+	if got := contentSteps(t, result); got[len(got)-1].Kind != trace.Result {
+		t.Errorf("a result beside a flag that does not read: %+v", got)
+	}
+}

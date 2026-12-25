@@ -108,7 +108,10 @@ type Reading struct {
 	// the file while the file holds lines that were not read (BadLines,
 	// OverLine): the parent may be one of them, and then every directive
 	// typed before it is missing from Directives. It is false for a chain
-	// that dangles in a file read whole, where nothing earlier is there.
+	// that dangles in a file read whole, where nothing earlier is there. It is
+	// true as well for a chain that went over a compact_boundary with such a
+	// line right before it (kept.torn): the walk steps from the boundary to the
+	// record kept before it, so it reaches the root past a line it lost.
 	Partial bool
 	// Counts is what the pass found besides, never shown (4.7).
 	Counts Counts
@@ -134,10 +137,13 @@ func readingOf(ts []Typed, e passEnd, c Counts, err error) (Reading, error) {
 	if err != nil {
 		return r, err
 	}
-	r.Partial = c.End == EndDangling && c.BadLines+c.OverLine > 0
+	r.Partial = c.End == EndDangling && c.BadLines+c.OverLine > 0 || e.lost > 0
 	r.Directives = standingOf(ts)
 	if c.End == EndRoot {
-		r.Intent, _ = intentOf(ts)
+		// With a line lost before the first one typed, which was first is not known.
+		if first, ok := intentOf(ts); ok && (e.lost == 0 || first.Line < e.lost) {
+			r.Intent = first
+		}
 	}
 	return r, nil
 }
@@ -186,6 +192,7 @@ type kept struct {
 	uuid, parent string
 	line         int
 	boundary     bool // a compact_boundary record
+	torn         bool // a boundary, with a line not read between it and the kept record before it
 	agent        bool // an assistant record, for the delivered-copy guard
 	typed        byte // 0, or typedUser (4.1 a) or typedQueued (4.1 b)
 	sdk          bool // a caller's prompt a headless pass set aside (headless.go)
@@ -212,6 +219,9 @@ type pass struct {
 	// bounds is the index in kept of every compact_boundary record, in file
 	// order, for the cut and the window (CMP1).
 	bounds []int
+	// unread is the last line that was not read, 0 for none, and lost the first
+	// boundary of the chain that is torn, both by the number of their line.
+	unread, lost int
 	// sdk is nil, or the paths a headless pass reads each line by (sdkPaths).
 	sdk []jsonscan.Path
 }
@@ -235,8 +245,10 @@ func (p *pass) line(br *bufio.Reader, n int, c *Counts) error {
 	switch {
 	case lr.over:
 		c.OverLine++
+		p.unread = n
 	case serr != nil:
 		c.BadLines++
+		p.unread = n
 	default:
 		p.keep(n)
 	}
@@ -266,6 +278,11 @@ func (p *pass) keep(n int) {
 		boundary: typ == "system" && string(f.subtype) == "compact_boundary",
 		agent:    typ == "assistant"}
 	if k.boundary {
+		before := 0
+		if len(p.kept) > 0 {
+			before = p.kept[len(p.kept)-1].line
+		}
+		k.torn = p.unread > before
 		p.last = Boundary{UUID: k.uuid, Line: n}
 		p.bounds = append(p.bounds, len(p.kept))
 	}
@@ -320,6 +337,9 @@ func (p *pass) walk(c *Counts) []Typed {
 		chain = append(chain, i)
 		k := &p.kept[i]
 		if k.boundary {
+			if k.torn {
+				p.lost = k.line // the walk goes back, so the last one set is the first of the chain
+			}
 			if i == 0 {
 				c.End = EndRoot
 				break

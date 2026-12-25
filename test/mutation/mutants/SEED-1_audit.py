@@ -44,8 +44,8 @@ m("SEED-1 the card reads a queued prompt", S,
 m("SEED-1 the card reads every text of a record", S,
   "\t\tif !s.Queued && !f.spoke {\n", "\t\tif !s.Queued {\n", "TestSEED_AuditGolden")
 m("SEED-1 a queued prompt is not read", T,
-  "\t\t\tif a := &l.Attachment; a.Type == \"queued_command\" && !a.IsMeta {\n",
-  "\t\t\tif a := &l.Attachment; false && a.Type == \"queued_command\" && !a.IsMeta {\n", "TestRead_QueuedPrompt")
+  "\t\t\tif l.Attachment.Type != \"queued_command\" {\n",
+  "\t\t\tif true || l.Attachment.Type != \"queued_command\" {\n", "TestRead_QueuedPrompt")
 m("SEED-1 a queued prompt's text blocks are dropped", T,
   "\t\t\temit(blocks[i].Text)\n", "\t\t\t_ = emit\n", "TestRead_QueuedPromptWithAnImage")
 m("SEED-1 a queued prompt's markup is not marked", T,
@@ -55,7 +55,7 @@ m("SEED-1 any record that passes the filter opens an entry", T,
 m("SEED-1 an unmarked task notice is not the client's", T,
   "\tcase a.CommandMode == \"task-notification\":\n", "\tcase false:\n", "TestRead_QueuedTaskNotification")
 m("SEED-1 the client's queued lines are read", T,
-  "a.Type == \"queued_command\" && !a.IsMeta {", "a.Type == \"queued_command\" {", "TestRead_QueuedPrompt")
+  "\t\t\tif !l.Attachment.IsMeta.set {\n", "\t\t\tif true {\n", "TestRead_QueuedPrompt")
 m("SEED-1 markup outranks the person's mark", T,
   "\tcase l.Origin.Kind != \"\":\n\t\ts.Origin = originKind(l.Origin.Kind)\n\tcase s.Markup:\n",
   "\tcase s.Markup:\n\t\ts.Origin = trace.OriginMachine\n\tcase l.Origin.Kind != \"\":\n", "TestSaid_OriginAndSignal")
@@ -63,14 +63,14 @@ m("SEED-1 a client's own origin kind is a peer", T,
   "\tcase \"task-notification\", \"auto-continuation\":\n\t\treturn trace.OriginMachine\n",
   "\tcase \"task-notification\", \"auto-continuation\":\n\t\treturn trace.OriginPeer\n", "TestSaid_OriginAndSignal")
 m("SEED-1 the compaction summary is the person's", T,
-  "\tcase l.IsCompactSummary:\n", "\tcase false:\n", "TestSaid_OriginAndSignal")
+  "\tcase l.IsCompactSummary.set, l.unsure():\n", "\tcase l.unsure():\n", "TestSaid_OriginAndSignal")
 m("SEED-1 a second text block is not read", T,
   "\t\t\tfn(said(l, base, blocks[i].Text))\n\t\t}\n\t}\n}", "\t\t\tfn(said(l, base, blocks[i].Text))\n\t\t\treturn\n\t\t}\n\t}\n}",
   "TestRead_EveryTextBlock")
 m("SEED-1 the interrupt marker is not a signal", T,
   "\tcase t == interruptMark:\n", "\tcase false:\n", "TestSEED1a_|TestSaid_OriginAndSignal")
 m("SEED-1 Claude Code's own context lines count", T,
-  "\tif l.IsMeta {\n\t\treturn\n\t}\n", "", "TestSEED1a_|TestRead_PassesOver")
+  "\tif l.IsMeta.set {\n\t\treturn\n\t}\n", "", "TestSEED1a_|TestRead_PassesOver")
 m("SEED-1 an edit's missing text is no tool error", T,
   "\tcase strings.HasPrefix(t, \"String to replace not found in file\"):\n", "\tcase false:\n",
   "TestSEED1a_|TestToolError_Openings")

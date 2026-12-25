@@ -197,10 +197,9 @@ m("GAD-1 wrap: our check goes after the person's own hook", WRAP + "script.go",
   "return first + \"\\n\" + hookOpen + \"\\n\" + diff + \" | \" + told + quote(exe) + \" wrap pre-commit >&2 \" + after + \"\\n\" + hookClose + \"\\n\" + body, nil",
   "return first + \"\\n\" + body + hookOpen + \"\\n\" + diff + \" | \" + told + quote(exe) + \" wrap pre-commit >&2 \" + after + \"\\n\" + hookClose + \"\\n\", nil",
   "TestPreCommit_AddAndRemove")
-m("GAD-1 wrap: a gate script somebody else left is run", WRAP + "script.go",
-  "if err := os.Remove(filepath.Join(r.s.Dir, gatesFile)); !errors.Is(err, fs.ErrNotExist) {",
-  "if _, err := os.Lstat(filepath.Join(r.s.Dir, gatesFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {",
-  "TestGates_NoneToRunLeavesNoScript")
+m("GAD-1 wrap: no gate to run is a script to run", WRAP + "script.go",
+  "\tif len(r.s.Due) == 0 {\n\t\treturn \"\", nil\n", "\tif false {\n\t\treturn \"\", nil\n",
+  "TestGates_NoneToRunIsNoScript")
 m("GAD-1 wrap: a staged change over the bound is judged in part", WRAP + "commit.go",
   "if len(b) > maxDiff {", "if false {",
   "TestPreCommitCheck_RefusesWhatItCannotRead")

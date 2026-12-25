@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -231,15 +233,38 @@ func trustSpec(b *spec.Bindings, root, path string, stdout io.Writer) error {
 	return err
 }
 
-// specRuleLines is one rule on the trust screen: its id and kind, the paths it
-// reads, and the words of it that a note may quote to the agent, which are
-// what the person is asked to trust. Every one is the repository's, so quoted.
+// specRuleLines is one rule on the trust screen: its id and kind, what it
+// matches and what it leaves out, since a rule that excludes every path it names
+// protects nothing (Wave X-C L2), and the words of it that a note may quote to
+// the agent, which are what the person is asked to trust. Every one is the
+// repository's, so quoted.
 func specRuleLines(out io.Writer, r spec.Rule) {
 	fmt.Fprintf(out, "    rule  %q  %q\n", r.ID, r.Kind)
-	if len(r.Paths) > 0 {
-		fmt.Fprintf(out, "      paths   %q\n", r.Paths)
+	list := func(name string, words []string) {
+		if len(words) > 0 {
+			fmt.Fprintf(out, "      %-6s  %q\n", name, words)
+		}
 	}
-	for _, w := range [][2]string{{"why", r.Why}, {"clause", r.Clause}} {
+	list("paths", r.Paths)
+	list("exclude_paths", r.ExcludePaths)
+	list("modes", r.Modes)
+	list("languages", r.Languages)
+	for _, c := range []struct {
+		name string
+		m    *spec.CommandMatch
+	}{{"command", r.Command}, {"before", r.Before}, {"then", r.Then}, {"after", r.After}} {
+		if c.m == nil {
+			continue
+		}
+		list(c.name, c.m.Argv)
+		list("  flags", c.m.Flags)
+		list("  require_flags", c.m.RequireFlags)
+		for _, flag := range slices.Sorted(maps.Keys(c.m.FlagValues)) {
+			fmt.Fprintf(out, "        flag_values  %q  %q\n", flag, c.m.FlagValues[flag])
+		}
+		list("  sql", c.m.SQL)
+	}
+	for _, w := range [][2]string{{"pattern", r.Pattern}, {"why", r.Why}, {"clause", r.Clause}} {
 		if w[1] != "" {
 			fmt.Fprintf(out, "      %-6s  %q\n", w[0], w[1])
 		}
