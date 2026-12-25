@@ -615,6 +615,7 @@ func lineOf(ctx *Context, arm Arm, attendance Attendance, version string, basis 
 		l.ModelText, l.UserText = p.model, p.user
 		if p.f.Record.Template() != "" {
 			l.ModelText, l.UserText = p.recModel, p.recUser
+			l.RecordForm = true
 		}
 		l.Mirror, l.MirroredToUser = MirrorSystemMessage, true
 	}

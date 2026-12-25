@@ -32,7 +32,9 @@ func (s *Store) noteLockWait(sessionID string) {
 	// Rounded up, so a wait of any length reads as one.
 	ms := int64((waited + time.Millisecond - 1) / time.Millisecond)
 
-	f, err := os.OpenFile(filepath.Join(s.RunDir(sessionID), FileLockWait), os.O_CREATE|os.O_RDWR, fileMode)
+	// A read-write open of a named pipe succeeds, and the read below would
+	// then wait for good under the note's lock: onlyRegular refuses it first.
+	f, err := onlyRegular(os.OpenFile(filepath.Join(s.RunDir(sessionID), FileLockWait), os.O_CREATE|os.O_RDWR|noWait, fileMode))
 	if err != nil {
 		return
 	}

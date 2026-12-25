@@ -102,7 +102,10 @@ var (
 // pendingNotes are the session's main-agent notes that were delivered with a
 // model text, have no evidence line yet, and are older than evidenceSettle at
 // now, in log order. A subagent's note is in the subagent's own transcript,
-// which this check does not read, so it is not judged.
+// which this check does not read, so it is not judged. Nor is a note whose
+// line holds its record form (Line.RecordForm): the text the agent got is not
+// on the line, so the transcript of a channel that works would read absent,
+// and two such Stops would shadow the event.
 func pendingNotes(lines [][]byte, sessionID string, now time.Time) []evidenceNote {
 	judged := map[string]bool{}
 	var notes []evidenceNote
@@ -121,7 +124,7 @@ func pendingNotes(lines [][]byte, sessionID string, now time.Time) []evidenceNot
 		}
 		needle := firstLine(textOf(b, out[nkModel]))
 		if textOf(b, out[nkType]) != LineType || textOf(b, out[nkState]) != string(LineStateDelivered) || needle == "" ||
-			textOf(b, out[nkAgent]) != "" {
+			textOf(b, out[nkAgent]) != "" || out[nkRecordForm].Kind == jsonscan.True {
 			continue
 		}
 		at := time.UnixMilli(int64Of(b, out[nkAt]))

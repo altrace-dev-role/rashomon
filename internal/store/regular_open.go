@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
@@ -26,6 +27,15 @@ const (
 	// directories watch created. UpdateInstallRecord writes none over it.
 	maxInstallRecordBytes = 1 << 20
 )
+
+// noWait is the open flag a write of a small file a hook reaches carries, so
+// a named pipe put at its name never holds the hook until a reader comes; a
+// regular file ignores it. onlyRegular checks what the open gave.
+const noWait = syscall.O_NONBLOCK
+
+// onlyRegular is regfile.Regular over an open made with noWait. The open
+// stays at its caller, where TRU-23's count of write sites finds it.
+func onlyRegular(f *os.File, err error) (*os.File, error) { return regfile.Regular(f, err) }
 
 // openLines opens a file a reader scans line by line. The open is
 // regfile.Open's, so a named pipe, a socket or a device at the path is an

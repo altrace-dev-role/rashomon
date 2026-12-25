@@ -168,6 +168,11 @@ type Line struct {
 	// by unverified_channel, NoticeHoldout on the first held-out note; null
 	// on every other line.
 	Notice *Notice `json:"notice"`
+	// RecordForm is whether ModelText and UserText are the finding's record
+	// form (Finding.Record) and not the text the agent got, so a reader that
+	// looks for the agent's text elsewhere knows this line does not hold it
+	// (pendingNotes). Additive: omitted on every other line.
+	RecordForm bool `json:"record_form,omitempty"`
 }
 
 // Notice is which once-per-session line a call printed (Line.Notice).

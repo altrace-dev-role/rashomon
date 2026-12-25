@@ -252,6 +252,27 @@ func openStat(path string) (*os.File, fdStat, error) {
 	return f, st, err
 }
 
+// Regular takes the result of a caller's own open, os.OpenFile's two values
+// as they come, and is Open's check on it: f where its descriptor is a
+// regular file, and otherwise f closed and a *fs.PathError wrapping
+// ErrNotRegular. It is for a file a caller opens to write. The open must
+// carry syscall.O_NONBLOCK: without it a named pipe holds the open before
+// this is reached. With it, a write-only open of a pipe no one reads fails at
+// once with the open's own error (ENXIO), and one that opens is refused here
+// before a read or a write could wait on it.
+//
+// Cost: one fstat, read on the stack.
+func Regular(f *os.File, err error) (*os.File, error) {
+	if err != nil {
+		return nil, err
+	}
+	st, err := fstat(f)
+	if err != nil || st.regular {
+		return unlessRefused(f, err)
+	}
+	return unlessRefused(f, &fs.PathError{Op: "open", Path: f.Name(), Err: ErrNotRegular})
+}
+
 // unlessRefused is f, or, where err refused it, nothing, f closed.
 func unlessRefused(f *os.File, err error) (*os.File, error) {
 	if err != nil {

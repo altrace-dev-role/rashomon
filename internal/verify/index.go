@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 )
 
@@ -195,7 +196,7 @@ func (idx *ProjectIndex) Observe(runs []gateRun, aliases map[string][]string, se
 // over the learned history it could not read (INDEX-TOLERANT1, #171 D1). The
 // rewrite loses only that key.
 func ReadIndex(path string) (*ProjectIndex, error) {
-	f, err := os.Open(path)
+	f, err := regfile.Open(path) // a named pipe is an error, not a wait
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -232,6 +233,13 @@ func ReadIndex(path string) (*ProjectIndex, error) {
 // least recently seen first (LastSeen ascending, then Family ascending), and
 // returns how many. A project key over the cap with no entries is an error,
 // and nothing is written. idx must not be nil.
+//
+// Two sessions of one project that Stop at once each read the index, observe
+// their own runs and write it back with no lock between, so the last writer
+// wins and the other's observation is lost. A family it would have made
+// required stays advisory until that session's next Stop, which observes the
+// whole session again, or, where there is none, until a later session runs
+// the family: required late, never wrongly.
 //
 // The eviction is this file's own choice. harness_counts.json refuses a write
 // over its cap; a refusal here would stop the index exactly when a family

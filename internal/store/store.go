@@ -783,9 +783,10 @@ func maxSeq(f *os.File) (int64, error) {
 
 // writeSmall replaces a small file's content and syncs it with sync. It is
 // for the seq counter and the probe marker, both written under conditions
-// where a torn write is recoverable from other state.
+// where a torn write is recoverable from other state. A named pipe at path is
+// refused, never waited on (onlyRegular).
 func writeSmall(path string, content []byte, sync func(*os.File) error) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, fileMode)
+	f, err := onlyRegular(os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|noWait, fileMode))
 	if err != nil {
 		return err
 	}

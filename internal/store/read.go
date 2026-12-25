@@ -125,7 +125,14 @@ func (s *Store) runDirs() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return dirsByTime(entries)
+}
 
+// dirsByTime is the names of the directories among entries, oldest first by
+// modification time. One gone since entries were listed is not there now and
+// is left out: an eviction beside a listing must not fail it, and `forget`
+// with it.
+func dirsByTime(entries []fs.DirEntry) ([]string, error) {
 	type stamped struct {
 		name  string
 		mtime int64
@@ -136,6 +143,9 @@ func (s *Store) runDirs() ([]string, error) {
 			continue
 		}
 		info, err := e.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

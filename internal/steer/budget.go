@@ -202,6 +202,9 @@ func countBudget(locked io.ReaderAt, ctx *Context) (counts, error) {
 			s.line(work[j+1 : i])
 			i = j
 		}
+		if start == 0 {
+			break // no earlier read takes a carry
+		}
 		carry = append(carry[:0], work[:max(first, 0)]...)
 		end = start
 	}

@@ -157,7 +157,10 @@ func (p *Post) takeRunTable(rec *store.Execution, pl *PostPayload, named, wrappe
 }
 
 // removeFamilyTables removes the session's tables of family but keep and pre
-// (takeRunTable): only a family's last run can be its green last run.
+// (takeRunTable): only a family's last run can be its green last run. Two
+// posts of one family at once can each remove the other's table. That costs
+// the check by file state and nothing else: a run with no table is judged by
+// its record alone (TreeStates).
 func (p *Post) removeFamilyTables(family treestate.Key, keep, pre string) {
 	for _, n := range p.st.TreeStateNames(p.sessionID) {
 		if n == keep || n == pre {
@@ -222,7 +225,10 @@ func takePreTable(st *store.Store, sessionID, toolUseID, cwd string, now func() 
 
 // RemovePreTables removes the session's before-call digests at the turn's
 // end: each is its call's post's to remove, so one left is a call refused
-// or interrupted before its post came.
+// or interrupted before its post came. The one exception is a background
+// subagent's call still running at the Stop: its digest goes too, and its
+// post then keeps no word for the call (callState nil), so the shape alone
+// reads the call's parts, as with no digest.
 func RemovePreTables(st *store.Store, sessionID string) {
 	for _, n := range st.TreeStateNames(sessionID) {
 		if b, err := st.ReadTreeState(sessionID, n, treestate.MaxEncoded); err == nil {

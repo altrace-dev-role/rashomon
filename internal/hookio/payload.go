@@ -160,9 +160,7 @@ func (p *Payload) Str(k int) (string, error) {
 	default:
 		return "", ErrType
 	}
-	// An invalid byte decodes to three, so 3*Len bounds the decoded size.
-	out, _, err := jsonscan.Head(p.Raw, s, 3*int(s.Len), nil)
-	return string(out), err
+	return jsonscan.DecodeString(p.Raw, s)
 }
 
 // Bool decodes an optional boolean: nil when absent or null.
