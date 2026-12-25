@@ -3,6 +3,7 @@ package cursor
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/events"
 	"github.com/altrace-dev-role/rashomon/internal/events/payload"
 	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
 )
 
 // TestCursorHook_EveryInstalledEventIsCanonical: each hook installed maps to a
@@ -166,6 +168,21 @@ func TestCursorHook_AHookThatNamesNoFileNamesNoPath(t *testing.T) {
 		}
 		if strings.Contains(string(e.Payload), `""`) {
 			t.Errorf("%s %s: the canonical payload holds an empty word: %s", c.event, c.raw, e.Payload)
+		}
+	}
+}
+
+// TestCursorHook_EditsAreReadToABound (W11-A1-L7): a file edit's changes are
+// read one at a time and no more than trace.MaxList of them, and a list of
+// another shape costs the changes and not the event. Break: decode the list
+// with the payload.
+func TestCursorHook_EditsAreReadToABound(t *testing.T) {
+	one := `{"old_string":"o","new_string":"n"}`
+	many := "[" + strings.Repeat(one+",", trace.MaxList) + one + "]"
+	for edits, want := range map[string]int{many: trace.MaxList, `{"old_string":"o"}`: 0, `[7,` + one + `]`: 1, `null`: 0} {
+		_, b := decode(t, "afterFileEdit", "{"+common+`,"file_path":"/w/a","edits":`+edits+"}")
+		if b.Call == nil || len(b.Call.Changes) != want || !reflect.DeepEqual(b.Call.Paths, []string{"/w/a"}) {
+			t.Errorf("edits %.40s: %d changes wanted, call %.200s", edits, want, fmt.Sprintf("%+v", b.Call))
 		}
 	}
 }

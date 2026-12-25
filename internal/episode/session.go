@@ -31,7 +31,9 @@ func (a *act) failed() bool {
 	return a.result != nil && a.result.Failed && a.result.Denied == trace.DeniedNone
 }
 
-func (a *act) passed() bool { return a.result != nil && !a.result.Failed }
+// passed is an act that ended and did not fail: one still running when it was
+// answered has done neither.
+func (a *act) passed() bool { return a.result != nil && !a.result.Failed && !a.result.Running }
 
 // rerun is whether c is the same kind of act as a within a session: the same
 // kind, in the same scope. A command's targets need only nest: every path of
@@ -115,7 +117,9 @@ func view(steps []trace.Step, root string) *session {
 			s.acts = append(s.acts, act{step: i, end: i, call: st.Call, sig: sigOf(st.Call),
 				cwd: st.Cwd, at: st.At, session: st.Session, side: st.Sidechain})
 		case trace.Result:
-			if j, ok := byID[st.Result.CallID]; ok && s.acts[j].result == nil {
+			// The first answer is the call's, but for one written while the
+			// act still ran: the one that follows says how it ended.
+			if j, ok := byID[st.Result.CallID]; ok && (s.acts[j].result == nil || s.acts[j].result.Running) {
 				s.acts[j].result, s.acts[j].end = st.Result, i
 			}
 		case trace.Said:

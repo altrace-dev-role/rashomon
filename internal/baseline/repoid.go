@@ -177,6 +177,11 @@ func GitDirsErr(root string) (gitDir, commonDir string, err error) {
 	return dir, common, nil
 }
 
+// IsCheckout reports whether dir is the root of a work tree as KeyOf reads
+// one: its .git marks it (gitEntry). KeyOf answers with a directory whether
+// or not it is one, so a caller that must know asks here.
+func IsCheckout(dir string) bool { return gitEntry(filepath.Join(dir, ".git")) }
+
 // gitEntry reports whether p, a directory's .git, marks the root of a work
 // tree as KeyOf reads one: a directory (a link to one too, as git follows
 // it), or a regular file that is a gitdir: pointer naming something, a

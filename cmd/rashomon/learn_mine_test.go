@@ -224,14 +224,16 @@ func TestLearnMine_TheDefaultReadsClaudeCodeAlone(t *testing.T) {
 
 // TestLearnMine_AgentReadsWhoseSessionsAreAskedFor: each agent's own sessions
 // of this project, and with all, every one, Claude Code's from the directory
-// CLAUDE_CONFIG_DIR names. A session past the window is counted and not read.
+// CLAUDE_CONFIG_DIR names. A session past the window is counted and not read,
+// and so is another project's, whichever agent kept it (W11-A1-L2).
 func TestLearnMine_AgentReadsWhoseSessionsAreAskedFor(t *testing.T) {
 	for agent, wants := range map[string][]string{
-		"codex":  {"1 transcripts: 1 read", "1 new episodes kept", "1 transcripts older than that were not read"},
+		"codex": {"1 transcripts: 1 read", "1 new episodes kept", "1 transcripts of other projects were not read",
+			"1 transcripts older than that were not read"},
 		"gemini": {"2 transcripts: 2 read", "2 new episodes kept"},
 		"cursor": {"0 transcripts: 0 read", "0 new episodes kept"},
 		"all": {"6 transcripts: 6 read", "6 new episodes kept", "1 new lessons at proposed",
-			"1 transcripts of other projects were not read", "1 transcripts older than that were not read"},
+			"2 transcripts of other projects were not read", "1 transcripts older than that were not read"},
 	} {
 		t.Run(agent, func(t *testing.T) {
 			agentsMineHome(t)

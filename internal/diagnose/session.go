@@ -50,6 +50,7 @@ type call struct {
 	paths   []string // changed files, relative to the checkout
 	failed  bool
 	refused bool
+	running bool  // it had not ended when it was last answered
 	runs    []run // the checks the command line runs
 }
 
@@ -67,11 +68,8 @@ type commit struct {
 // first by path order of the readers, and counts those it could not read. The
 // error is of folders that could not be listed.
 func readSessions(home, root string, w window) (ss []*session, unread int, err error) {
-	files, err := xray.Discover(home, root)
-	files = slices.DeleteFunc(files, func(f xray.File) bool {
-		info, err := os.Stat(f.Path)
-		return err == nil && info.ModTime().Before(w.from)
-	})
+	found, err := xray.Discover(home, root, xray.Query{Since: w.from})
+	files, unread := found.Files, found.Unread
 	read := make([]*session, len(files))
 	failed := make([]bool, len(files))
 	done := make([]<-chan struct{}, len(files))
@@ -164,7 +162,7 @@ func (s *session) readCalls(steps []trace.Step, w window) {
 				continue
 			}
 			c := &s.calls[j]
-			c.failed = st.Result.Failed
+			c.failed, c.running = st.Result.Failed, st.Result.Running
 			c.refused = st.Result.Denied != trace.DeniedNone
 			if !c.failed {
 				s.shipped = ship(s.shipped, i, c.command, st.Result.Output)

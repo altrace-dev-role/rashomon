@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/altrace-dev-role/rashomon/internal/events"
+	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
 )
 
 // The plan-mode exit as Claude Code reports it (W-M2.6): a PostToolUse of
@@ -26,13 +27,17 @@ func PlanEvent(hookEvent, tool string) (events.Kind, bool) {
 // PlanText is the plan's markdown from an ExitPlanMode tool_input: the
 // "plan" key's string. It is false when the key is absent, not a string or
 // empty. The caller checks PlanEvent first: a real plan was 119,885 bytes,
-// and no other call pays for this decode.
+// and no other call pays to have it read. The key is matched as a struct's
+// field is, and its string alone is decoded (RES-5): a key of another type
+// beside it costs the plan nothing.
 func PlanText(toolInput json.RawMessage) ([]byte, bool) {
-	var in struct {
-		Plan string `json:"plan"`
-	}
-	if json.Unmarshal(toolInput, &in) != nil || in.Plan == "" {
+	var at [1]jsonscan.Span
+	if jsonscan.Top(toolInput, jsonscan.NewFoldKeySet("plan"), at[:]) != nil {
 		return nil, false
 	}
-	return []byte(in.Plan), true
+	plan, err := jsonscan.DecodeString(toolInput, at[0])
+	if err != nil || plan == "" {
+		return nil, false
+	}
+	return []byte(plan), true
 }

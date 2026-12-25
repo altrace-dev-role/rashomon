@@ -2,9 +2,11 @@ package xray
 
 import (
 	"sort"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 )
@@ -36,9 +38,17 @@ type Touched struct {
 	Sessions int      `json:"sessions"`
 }
 
+// edit tells one change of a file from another across files.
+type edit struct {
+	at time.Time
+	trace.Change
+}
+
 // edits is how often each unit was edited, in this checkout or another, and in
-// how many sessions.
+// how many sessions. A stamped change an earlier session's file holds too is
+// that one, repeated in the file of the session resumed or forked from it.
 func edits(ss []Session, d graphview.Deps) (map[string]int, map[string]map[string]bool) {
+	seen := map[edit]string{} // the path of the first file that holds it
 	count := map[string]int{}
 	in := map[string]map[string]bool{}
 	for i := range ss {
@@ -51,6 +61,14 @@ func edits(ss []Session, d graphview.Deps) (map[string]int, map[string]map[strin
 				rel, ok := d.Place(s.Root, c.Path)
 				if !ok {
 					continue
+				}
+				e := edit{st.At, c}
+				first, had := seen[e]
+				if had && !st.At.IsZero() && first != s.Path {
+					continue
+				}
+				if !had {
+					seen[e] = s.Path
 				}
 				u := d.UnitFor(rel)
 				count[u]++

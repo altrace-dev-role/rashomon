@@ -49,6 +49,89 @@ func TestLearnMine_ASessionBegunBelowTheProjectIsItsOwn(t *testing.T) {
 	has(t, mined(t), "4 transcripts: 4 read", "4 transcripts of other projects were not read")
 }
 
+// rowsKept is episodes.ndjson as the runs of this test have left it.
+func rowsKept(t *testing.T) string {
+	t.Helper()
+	st, err := openStoreForRead()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := filepath.Glob(filepath.Join(st.Root(), learn.DirLearn, "*", learn.FileEpisodes))
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("premise: episode files %v, %v", kept, err)
+	}
+	b, err := os.ReadFile(kept[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestLearnMine_EveryAgentsNestedSessionsAreAnotherProjects (W11-A1-H1): the
+// rule for a repository inside this one is the same for Codex's sessions, and
+// for Claude Code's where the X-Ray finds them. Break: take every directory
+// below the project for it.
+func TestLearnMine_EveryAgentsNestedSessionsAreAnotherProjects(t *testing.T) {
+	root := mineRepo(t)
+	nested := filepath.Join(root, "vendor", "lib")
+	for _, dir := range []string{filepath.Join(root, "sub"), filepath.Join(nested, ".git")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := time.Now().UTC().Add(-time.Hour)
+	putSession(t, "nested", nested, mineSessionIn(t, "nested", nested, at))
+	home := filepath.Join(filepath.Dir(root), "home")
+	const day = ".codex/sessions/2026/12/23/rollout-"
+	putFiles(t, home, map[string]string{day + "1.jsonl": widgetFailure("x1", filepath.Join(root, "sub"), at), day + "2.jsonl": widgetFailure("x2", nested, at)})
+	if err := os.Symlink(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	has(t, mined(t, "--agent", "codex"), "1 transcripts: 1 read", "1 transcripts of other projects were not read")
+	has(t, mined(t, "--agent", "all"), "4 transcripts: 3 read, 1 with nothing new", "3 transcripts of other projects were not read")
+}
+
+// TestLearnMine_ASessionThroughALinkIsMinedFromItsRoot (W11-A1-M4, H4): a
+// person in a linked folder is in the project the link leads to, and a session
+// that spells the directory so is its own, its files placed from the root it
+// spells. Break: compare the spellings, or place the files from the directory
+// the session began in.
+func TestLearnMine_ASessionThroughALinkIsMinedFromItsRoot(t *testing.T) {
+	root := mineRepo(t)
+	link := filepath.Join(filepath.Dir(root), "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "api", "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	below := filepath.Join(link, "api")
+	run := strings.NewReplacer("tool run widgets", "tool run ./src/widgets.go")
+	at := time.Now().UTC().Add(-time.Hour)
+	// Claude Code names the folder with the links resolved.
+	putSession(t, "linked", filepath.Join(root, "api"), run.Replace(mineSessionIn(t, "linked", below, at)))
+	home := filepath.Join(filepath.Dir(root), "home")
+	putFiles(t, home, map[string]string{
+		".codex/sessions/2026/12/23/rollout-1.jsonl":                                                        run.Replace(widgetFailure("x1", below, at)),
+		".cursor/projects/" + strings.TrimLeft(claudeProjectDir(link), "-") + "/agent-transcripts/c1.jsonl": "{\"role\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+	})
+	t.Setenv("HOME", home)
+	t.Chdir(link)
+	t.Setenv("PWD", link)
+	has(t, mined(t, "--agent", "codex"), "1 transcripts: 1 read", "1 new episodes kept")
+	has(t, mined(t, "--agent", "cursor"), "1 transcripts: 1 read")
+	if rows := rowsKept(t); !strings.Contains(rows, `"dir":"api/src"`) {
+		t.Errorf("the Codex episode is not placed from the root:\n%s", rows)
+	}
+	t.Chdir(root)
+	mined(t)
+	if rows := rowsKept(t); strings.Count(rows, `"dir":"api/src"`) != 2 || strings.Contains(rows, `"dir":"src"`) {
+		t.Errorf("the two sessions begun below the root are placed apart:\n%s", rows)
+	}
+}
+
 // TestLearnMine_AFolderOfTheSameNameIsReadForItsDirectory (M4): my_app, my-app
 // and my/app are kept in one folder, so the folder's own name says nothing where
 // the session records a directory. One that records none is the folder's.

@@ -150,21 +150,21 @@ func whole(b []byte) func(io.Writer) error {
 	}
 }
 
-func (o options) transcripts() ([]File, error) {
+func (o options) transcripts() (Found, error) {
 	if len(o.dirs) == 0 {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return nil, err
+			return Found{}, err
 		}
-		return Discover(home, o.root)
+		return Discover(home, o.root, Query{})
 	}
-	var out []File
+	var out Found
 	for _, d := range o.dirs {
 		files, err := Transcripts(d)
 		if err != nil {
-			return nil, err
+			return Found{}, err
 		}
-		out = append(out, files...)
+		out.Files = append(out.Files, files...)
 	}
 	return out, nil
 }
@@ -230,9 +230,9 @@ func Run(args []string, stdout, stderr io.Writer) error {
 
 // load reads the sessions and the graph a page is made from.
 func (o options) load(stderr io.Writer) (ss []Session, unread int, g Graph, err error) {
-	files, err := o.transcripts()
+	found, err := o.transcripts()
 	if err != nil {
-		if len(files) == 0 {
+		if len(found.Files) == 0 {
 			return nil, 0, g, err
 		}
 		fmt.Fprintf(stderr, "xray: some sessions could not be looked for: %v\n", err)
@@ -240,8 +240,8 @@ func (o options) load(stderr io.Writer) (ss []Session, unread int, g Graph, err 
 	if g, err = LoadGraph(o.graphRoot); err != nil {
 		return nil, 0, g, err
 	}
-	ss, unread = LoadSessions(files)
-	return ss, unread, g, nil
+	ss, unread = LoadSessions(found.Files)
+	return ss, unread + found.Unread, g, nil
 }
 
 // View is `rashomon graph view`: the graph page alone, of the project at

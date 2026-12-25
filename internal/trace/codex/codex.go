@@ -286,7 +286,7 @@ func (rd *reader) result(base trace.Step, it *detail) {
 			text = inner
 		}
 	}
-	r := &trace.ResultStep{CallID: it.CallID, Failed: v.Failed, Denied: v.Denied, Error: v.Error}
+	r := &trace.ResultStep{CallID: it.CallID, Failed: v.Failed, Running: v.Running, Denied: v.Denied, Error: v.Error}
 	if v.Failed {
 		r.Text = text
 	}

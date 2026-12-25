@@ -21,9 +21,12 @@ type Cut = trace.Compaction
 
 // Session is what one transcript holds for the X-Ray.
 type Session struct {
-	Path     string
-	Agent    string // the agent whose session it is, as its events name it
-	Root     string // the first working directory the steps record
+	Path  string
+	Agent string // the agent whose session it is, as its events name it
+	// Root is the checkout the session was tied to (File.Root), which it can
+	// have begun below; for a file named by the person, the first working
+	// directory the steps record.
+	Root     string
 	Start    time.Time
 	Steps    []trace.Step
 	Episodes []episode.Episode
@@ -43,7 +46,7 @@ type Session struct {
 // waiting, and read only when the descriptor opened is a regular file's, so a
 // named pipe put there since cannot hold the page and a device is not read.
 func LoadSession(file File) (Session, error) {
-	s := Session{Path: file.Path, Agent: file.Reader.Agent}
+	s := Session{Path: file.Path, Agent: file.Reader.Agent, Root: file.Root}
 	f, err := regfile.Open(file.Path)
 	if err != nil {
 		return s, err
@@ -64,9 +67,6 @@ func LoadSession(file File) (Session, error) {
 	})
 	if err != nil {
 		return s, err
-	}
-	if s.Root == "" {
-		s.Root = file.Root
 	}
 	if file.Reader.Compactions != nil {
 		if _, err := f.Seek(0, io.SeekStart); err != nil {

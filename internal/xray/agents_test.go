@@ -36,12 +36,12 @@ func agentsHome(t *testing.T, files map[string]string) string {
 // found is the files Discover lists for root, named below home.
 func found(t *testing.T, home, root string) []string {
 	t.Helper()
-	files, err := Discover(home, root)
+	in, err := Discover(home, root, Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []string
-	for _, f := range files {
+	for _, f := range in.Files {
 		rel, err := filepath.Rel(home, f.Path)
 		if err != nil {
 			t.Fatal(err)
@@ -84,11 +84,14 @@ func TestTheSessionsOfEveryAgentAreRead(t *testing.T) {
 	if got := found(t, home, "/w/app"); !slices.Equal(got, want) {
 		t.Fatalf("found\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	files, err := Discover(home, "/w/app")
+	in, err := Discover(home, "/w/app", Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ss, unread := LoadSessions(files)
+	if in.Others != 3 || in.Stale != 0 || in.Unread != 0 {
+		t.Errorf("left out %d of others, %d stale, %d unread; want the 3 of other projects", in.Others, in.Stale, in.Unread)
+	}
+	ss, unread := LoadSessions(in.Files)
 	if unread != 0 {
 		t.Errorf("%d unread", unread)
 	}

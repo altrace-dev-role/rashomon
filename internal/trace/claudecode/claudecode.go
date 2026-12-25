@@ -417,7 +417,7 @@ func ActClass(name string) trace.ActClass {
 	switch name {
 	case "Bash":
 		return trace.ActExec
-	case "BashOutput", "KillShell":
+	case "BashOutput", "KillShell", "TaskOutput", "TaskStop":
 		return trace.ActExecControl
 	case "Edit", "MultiEdit", "NotebookEdit":
 		return trace.ActEdit

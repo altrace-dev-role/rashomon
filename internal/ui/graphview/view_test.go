@@ -23,6 +23,13 @@ func ran(line string, background, failed bool) []trace.Step {
 	}
 }
 
+// unended is ran's steps for a command that had not ended when it was answered.
+func unended(line string) []trace.Step {
+	steps := ran(line, false, false)
+	steps[1].Result.Running = true
+	return steps
+}
+
 // An exit status of 0 says something about an edit only when the command is one
 // that tests, ran to its end, and its status is the test's.
 func TestOnlyAPassingTestRunCountsAsAPassedTest(t *testing.T) {
@@ -38,6 +45,7 @@ func TestOnlyAPassingTestRunCountsAsAPassedTest(t *testing.T) {
 		"a test whose status is piped": {ran("go test ./... | tail -5", false, false), false},
 		"a test started in background": {ran("go test ./...", true, false), false},
 		"a test with no result yet":    {ran("go test ./...", false, false)[:1], false},
+		"a test left running":          {unended("go test ./..."), false},
 	} {
 		got := frames(c.steps, "/work/x", Deps{})
 		if len(got) != 1 || got[0].Tested != c.want {

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
@@ -87,17 +88,54 @@ func tail(s string) string {
 	return s
 }
 
+// sighting tells one episode from another across files.
+type sighting struct {
+	key      episode.Key
+	at       time.Time
+	template string
+}
+
+// once is each session's episodes without those of an earlier session's file. A
+// resumed or forked session's file repeats its parent's records, and a mistake
+// in them was made once however many files hold it (fresh, of compactions). The
+// one kept takes the fix that only the later file goes on to show. An episode
+// with no stamp cannot be told from another by it, and is kept.
+func once(ss []Session, of func(*Session) []episode.Episode) [][]episode.Episode {
+	type place struct{ session, episode int }
+	seen := map[sighting]place{}
+	out := make([][]episode.Episode, len(ss))
+	for i := range ss {
+		for _, e := range of(&ss[i]) {
+			k := sighting{e.Key, e.At, e.Template}
+			at, had := seen[k]
+			if had && !e.At.IsZero() && ss[at.session].Path != ss[i].Path {
+				if first := &out[at.session][at.episode]; first.Resolution == nil {
+					first.Resolution = e.Resolution
+				}
+				continue
+			}
+			if !had {
+				seen[k] = place{i, len(out[i])}
+			}
+			out[i] = append(out[i], e)
+		}
+	}
+	return out
+}
+
 // FindMistakes groups every session's episodes by key and keeps the mistakes
 // made more than once.
 func FindMistakes(ss []Session) Mistakes {
 	m := Mistakes{GAD: gad.KindD}
 	groups := map[episode.Key]*group{}
 	var order []episode.Key
+	external := once(ss, func(s *Session) []episode.Episode { return s.External })
+	episodes := once(ss, func(s *Session) []episode.Episode { return s.Episodes })
 	for i := range ss {
 		s := &ss[i]
-		m.External += len(s.External)
-		for j := range s.Episodes {
-			e := &s.Episodes[j]
+		m.External += len(external[i])
+		for j := range episodes[i] {
+			e := &episodes[i][j]
 			if noise(e, s.Steps, &m) {
 				continue
 			}

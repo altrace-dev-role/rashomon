@@ -29,12 +29,41 @@ func TestATranscriptThatCannotBeOpenedIsCountedNotDropped(t *testing.T) {
 	if err := os.Chmod(filepath.Join(home, ".claude", "projects", dashes(root), "b.jsonl"), 0); err != nil {
 		t.Fatal(err)
 	}
-	files, err := Discover(home, root)
+	in, err := Discover(home, root, Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ss, unread := LoadSessions(files); len(ss) != 1 || unread != 1 {
-		t.Errorf("%d sessions, %d unread of %d files; want one read and one counted", len(ss), unread, len(files))
+	if ss, unread := LoadSessions(in.Files); len(ss) != 1 || unread != 1 {
+		t.Errorf("%d sessions, %d unread of %d files; want one read and one counted", len(ss), unread, len(in.Files))
+	}
+}
+
+// TestDiscover_AFileItCannotReadToTellIsCounted (W11-A1-L1, M3): a Codex file
+// that does not open may be this project's, and is counted; one last written
+// before the window is not opened, so whether it opens is not asked. Break:
+// drop it with those of other projects, or open every file before its time is
+// looked at.
+func TestDiscover_AFileItCannotReadToTellIsCounted(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root opens every file")
+	}
+	home := agentsHome(t, map[string]string{codexDay + "1.jsonl": fmt.Sprintf(codexOf, "/w/app")})
+	p := filepath.Join(home, filepath.FromSlash(codexDay+"1.jsonl"))
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	q := Query{Since: time.Now().Add(-24 * time.Hour)}
+	in, err := Discover(home, "/w/app", q)
+	if err != nil || len(in.Files) != 0 || in.Unread != 1 || in.Others != 0 {
+		t.Errorf("a file that does not open: %+v, %v; want it unread and not another project's", in, err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(p, old, old); err != nil {
+		t.Fatal(err)
+	}
+	in, err = Discover(home, "/w/app", q)
+	if err != nil || in.Stale != 1 || in.Unread != 0 {
+		t.Errorf("one from before the window: %+v, %v; want it stale and not opened", in, err)
 	}
 }
 

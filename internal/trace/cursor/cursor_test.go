@@ -239,6 +239,9 @@ func TestCursorTrace_CallsAndTheirContent(t *testing.T) {
 		{"Delete", `{"path":"/w/a"}`, trace.CallStep{Class: trace.ActEdit, Paths: p}},
 		{"Task", `{"prompt":"x"}`, trace.CallStep{Class: trace.ActDelegate}},
 		{"MCP:read", `{"path":"/w/a"}`, trace.CallStep{Class: trace.ActExternal}},
+		// W11-A1-L5: a field of another type costs that field alone.
+		{"Shell", `{"path":7,"command":"make"}`, trace.CallStep{Class: trace.ActExec, Command: "make"}},
+		{"Read", `{"command":["x"],"path":"/w/a"}`, trace.CallStep{Class: trace.ActRead, Paths: p}},
 		{"Mystery", `{}`, trace.CallStep{Class: trace.ActOther}}, {"Shell", `7`, trace.CallStep{Class: trace.ActExec}},
 	} {
 		got := trace.CallStep{Tool: c.name, Class: ActClass(c.name), Input: json.RawMessage(c.input)}

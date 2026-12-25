@@ -84,7 +84,7 @@ func owes(g *spec.Gate, s *session, end int) bool {
 		c := &s.calls[i]
 		owed = owed || c.changes()
 		for _, r := range c.runs {
-			if prefixOf(g.Argv, r.argv) && !c.failed && !r.masked {
+			if prefixOf(g.Argv, r.argv) && !c.running && !c.failed && !r.masked {
 				owed = false
 			}
 		}

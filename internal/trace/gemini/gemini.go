@@ -174,6 +174,11 @@ func (rd *reader) response(base trace.Step, rec *record) {
 		rd.waiting, rd.answered = append(rd.waiting, c.ID), append(rd.answered, false)
 		s := base
 		s.Call = c
+		if rd.content && c.Class == trace.ActExec {
+			// The file names no directory of the session's; a command names
+			// the one it runs in, which its words are read against.
+			s.Cwd = Dir(tc.Args)
+		}
 		rd.emit(s, trace.Call)
 	}
 	if list.Cut() {
@@ -241,7 +246,9 @@ func unstamped(content string) string {
 // judge sets whether an answer is a failure: the client's error status, a
 // command's nonzero exit status, or the words for a command that never started,
 // whose status is that of an answer that went well. A command's own output is
-// read only where the client gives no exit status.
+// read only where the client gives no exit status. The answer of a command that
+// has not ended is neither (trace.ResultStep.Running): the client writes the
+// step again when it has.
 func judge(r *trace.ResultStep, rec *record, text string) {
 	switch {
 	case rec.Status == "ERROR":
@@ -249,6 +256,8 @@ func judge(r *trace.ResultStep, rec *record, text string) {
 		if strings.HasPrefix(text, "Encountered error in step execution: Permission denied") {
 			r.Denied = trace.DeniedOther
 		}
+	case rec.Status == "RUNNING":
+		r.Running = true
 	case rec.ExitCode != nil:
 		r.Failed = *rec.ExitCode != 0
 	default:
