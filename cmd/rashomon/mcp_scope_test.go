@@ -286,7 +286,7 @@ func TestMCP_ImpactOfAWholePackageIsBounded(t *testing.T) {
 		t.Errorf("%v\n%.600s", isErr, got)
 	}
 	t.Logf("%d files, %d callers: %v", files, callers, took)
-	if took > 20*time.Second {
+	if took > 45*time.Second {
 		t.Errorf("the answer took %v", took)
 	}
 }

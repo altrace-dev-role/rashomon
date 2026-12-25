@@ -14,36 +14,18 @@ package shape
 // line is read once. The set is made by the first such ask and lives as long
 // as the call's readings do; nothing outside the call holds it.
 type listReading struct {
-	cmd  string
-	set  *lineSet
-	done bool
-	toks []token
-	err  error
-	// head and headErr are firstBody's reading, made once (headDone).
-	head     []token
-	headErr  error
-	headDone bool
-	// py is keptPython(cmd), read once (pyDone).
-	py, pyDone bool
-	// written: a runner's words keep every word, its verdict flags among
-	// them (verdictDrop), as every rules version before
-	// VerdictFlagsRulesVersion kept them: the reading DeriveWritten makes a
-	// second time. Set where the reading is made, never by a walk.
-	written bool
-	// dropped: a walk of this reading left a verdict flag out of a runner's
-	// words, so its runner digest may differ from the words as written
-	// (DeriveWritten). Beside the other bits, in their word of padding.
-	dropped bool
-	// within: the line is one a shell's -c runs, read out of its set's budget.
-	within bool
-	// levels is how many levels of lines, this one first, readLines has read
-	// into the set from here down.
-	levels int
-	// launched is launchesIn's answer by the depth it is asked at, and runner
-	// namesRunner's: a line that stands behind every command of a call is
-	// walked for them once, and not once for each command and each walk.
+	cmd      string
+	set      *lineSet
+	toks     []token
+	err      error
 	launched [maxLaunchDepth + 1]known
 	runner   known
+	levels   uint8
+	done     bool
+	py       bool
+	pyDone   bool
+	written  bool
+	dropped  bool
 }
 
 // known is a yes or no that is found once.
@@ -64,17 +46,26 @@ func (k *known) is(find func() bool) bool {
 // tokens lexed, by each of its walks. The call's own line has its own bound.
 // cut says one of them went on past what was left, so what it runs is
 // unknown rather than absent.
+type headReading struct {
+	toks []token
+	err  error
+}
+
 type lineSet struct {
+	root  *listReading
 	lines map[string]*listReading
+	heads map[*listReading]headReading
 	left  int
 	cut   bool
 }
+
+func (r *listReading) within() bool { return r.set != nil && r != r.set.root }
 
 // tokens is tokenizeList(r.cmd), read once; of a line a shell's -c runs, no
 // more of it than its set has left (lineSet.read).
 func (r *listReading) tokens() ([]token, error) {
 	if !r.done {
-		if r.within {
+		if r.within() {
 			r.toks, r.err = r.set.read(r.cmd, true)
 		} else {
 			r.toks, r.err = tokenizeList(r.cmd)
@@ -89,15 +80,18 @@ func (r *listReading) tokens() ([]token, error) {
 // line whose bodies tokens cannot place. Of a line a shell's -c runs it is one
 // more reading, and is held to what the set has left as tokens is.
 func (r *listReading) firstBody() ([]token, error) {
-	if !r.headDone {
-		if r.within {
-			r.head, r.headErr = toFirstBody(r.set.read(r.cmd, false))
-		} else {
-			r.head, r.headErr = toFirstBody(tokenizeProgram(r.cmd))
-		}
-		r.headDone = true
+	if !r.within() {
+		return toFirstBody(tokenizeProgram(r.cmd))
 	}
-	return r.head, r.headErr
+	if h, ok := r.set.heads[r]; ok {
+		return h.toks, h.err
+	}
+	toks, err := toFirstBody(r.set.read(r.cmd, false))
+	if r.set.heads == nil {
+		r.set.heads = map[*listReading]headReading{}
+	}
+	r.set.heads[r] = headReading{toks: toks, err: err}
+	return toks, err
 }
 
 // read is tokenizeList(line), or without docs tokenizeProgram(line), held to
@@ -146,12 +140,12 @@ func (r *listReading) of(line string) *listReading {
 		return r
 	}
 	if r.set == nil {
-		r.set = &lineSet{lines: map[string]*listReading{r.cmd: r}, left: maxTokens}
+		r.set = &lineSet{root: r, lines: map[string]*listReading{r.cmd: r}, left: maxTokens}
 		r.readLines(0)
 	}
 	o, ok := r.set.lines[line]
 	if !ok {
-		o = &listReading{cmd: line, set: r.set, within: true}
+		o = &listReading{cmd: line, set: r.set}
 		r.set.lines[line] = o
 	}
 	return o
@@ -163,7 +157,7 @@ func (r *listReading) of(line string) *listReading {
 // those only the first of them does. A line met again no higher up is not
 // walked again.
 func (r *listReading) readLines(depth int) {
-	levels := 1 + maxLaunchDepth - depth
+	levels := uint8(1 + maxLaunchDepth - depth)
 	if levels <= r.levels {
 		return
 	}
