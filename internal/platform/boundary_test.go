@@ -40,7 +40,7 @@ func dispatchWith(t *testing.T, rows, raw string) string {
 	return root
 }
 
-// TestPL11_BoundaryDetection: the seven functions of reflect that call, make
+// TestPL11_BoundaryDetection: the eleven functions of reflect that call, make
 // or find a function are targets and nothing else is; a live calls record to
 // one counts under its caller, a retracted, a may-call or a model-proposed
 // one does not, and a record that is none costs no allocation; a package's
@@ -55,6 +55,10 @@ func TestPL11_BoundaryDetection(t *testing.T) {
 		"method:reflect.Value.Method":           true,
 		"method:reflect.Type.MethodByName":      true,
 		"method:reflect.Type.Method":            true,
+		"method:reflect.Value.Methods":          true,
+		"method:reflect.Value.Seq":              true,
+		"method:reflect.Value.Seq2":             true,
+		"method:reflect.Type.Methods":           true,
 		"func:reflect.MakeFunc":                 true,
 		"method:reflect.Value.Kind":             false,
 		"func:reflect.TypeOf":                   false,
@@ -160,6 +164,7 @@ func TestPL11_ReflectBoundaryMakesPackageUnknown(t *testing.T) {
 		t.Fatalf("premise: a with no reflect call is %+v, want known", f)
 	}
 	put(t, lp, append(fixtureLog(t), call...))
+	vouchFor(t, root, lp)
 	if f := readOf(t, root, lp, pkgA, "a/a.go", "b/b.go"); f.Facts != verify.FactsBoundary || f.Hash != "" || f.Boundary != BoundaryReflect || f.BoundaryFiles != nil {
 		t.Errorf("a calls reflect: %+v, want call_boundary by reflect, no hash and no file", f)
 	}
@@ -171,6 +176,7 @@ func TestPL11_ReflectBoundaryMakesPackageUnknown(t *testing.T) {
 		t.Errorf("an untracked file beside a reflect call: %+v, want untracked_config", f)
 	}
 	put(t, lp, append(append(fixtureLog(t), call...), "-"+call[1:]...))
+	vouchFor(t, root, lp)
 	if f := readOf(t, root, lp, pkgA, "a/a.go"); f.Facts != verify.FactsKnown || f.Boundary != "" {
 		t.Errorf("the reflect call retracted: %+v, want known", f)
 	}

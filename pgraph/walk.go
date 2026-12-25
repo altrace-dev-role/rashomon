@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -12,6 +13,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"golang.org/x/tools/go/packages"
 )
 
 // WalkDigest is the SHA-256 over every file whose change can change what a
@@ -26,7 +29,10 @@ import (
 // refused for the link is another tree once it is gone. It is a superset of
 // what a sync reads (a file a build tag leaves out still counts), so an equal
 // digest means nothing a sync could read has changed, and a different one
-// may sync to the same facts. A sync takes it before it loads, so an edit
+// may sync to the same facts. The exception is a package the tree reads from
+// outside the walk, through a replace that names a directory (../lib) or in
+// one the walk skips: an edit there leaves the digest as it was, and Covers
+// says which trees have one. A sync takes it before it loads, so an edit
 // racing a sync costs one more sync, never a log the next walk calls
 // current. O(bytes walked); ctx ends a walk of a tree too large for it.
 func WalkDigest(ctx context.Context, root string) (string, error) {
@@ -70,6 +76,48 @@ func (t Tree) Before(now, prev map[string]map[string]string) string {
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return digestFiles(files)
+}
+
+// Covers is whether the walk that gave t, of the sync root root (absolute, its
+// links resolved), counted every file the progs loaded under it read that can
+// change while no go.mod or go.sum does. A package of the standard library or
+// of a module named by its version is fixed (fixedContent). Any other must be
+// among t's files; one that is not, a ../lib a replace names or a testdata
+// directory a package imports, can change under an equal Digest, so a sync of
+// such a tree must not be taken for current by its Digest.
+func (t Tree) Covers(root string, progs []*Program) bool {
+	for _, p := range progs {
+		if !t.covers(root, p.pkgs) {
+			return false
+		}
+	}
+	return true
+}
+
+// CoversRefusal is Covers for a load that failed with err: the packages it
+// read before it was refused. An error that holds none is covered.
+func (t Tree) CoversRefusal(root string, err error) bool {
+	var refused *refusedLoad
+	return !errors.As(err, &refused) || t.covers(root, refused.pkgs)
+}
+
+func (t Tree) covers(root string, pkgs []*packages.Package) bool {
+	walked := make(map[string]bool, len(t.files))
+	for _, f := range t.files {
+		walked[f.Path] = true
+	}
+	all := true
+	packages.Visit(pkgs, func(pk *packages.Package) bool {
+		// Every load is in module mode (forced), where the standard library's
+		// packages are the ones with no module.
+		if pk.Module != nil && !fixedContent(pk, "") {
+			for _, f := range pk.CompiledGoFiles {
+				all = all && walked[relSlash(root, f)]
+			}
+		}
+		return all
+	}, nil)
+	return all
 }
 
 // byPath is digests as one map from path to sha256.

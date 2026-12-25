@@ -58,14 +58,14 @@ func Resolve(ctx context.Context, root, name string) (Place, error) {
 		return Place{}, ErrNotSynced
 	}
 	places, err := inWorker(ctx, func() ([]Place, error) {
-		dg, err := readDigests(digestsPath(root))
+		dg, err := readDigests(root)
 		if err != nil {
 			return nil, err
 		}
 		if dg.sum != v.digests {
 			return nil, errNotVouched
 		}
-		return readSymbols(symbolsPath(root), v.symbols, dg.sum)
+		return readSymbols(root, v.symbols, dg.sum)
 	})
 	if err != nil {
 		return Place{}, err

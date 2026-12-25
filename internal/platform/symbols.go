@@ -31,9 +31,8 @@ type Symbol struct {
 // Symbols is what the log at root proves of the first maxNames of names, in
 // their order, a name declared in two packages once for each, by
 // directory. It reads only the pair the walk file vouches for: with no walk
-// file, or one that names another log or other digests, it is nil, since a
-// line built from it goes to the model (the Stop's Read, whose lines go to
-// the person, takes a pair with no walk file). A name is matched after its
+// file, or one that names another log or other digests, it is nil, as every
+// reader of the pair has nothing to say of one. A name is matched after its
 // package, bare or with the package's last element (F, a.F, T.M), and only
 // PROVEN facts count: a calls record of another tier, a may-call or a
 // retracted call is no caller. A symbol is given only when the digests
@@ -53,32 +52,19 @@ func Symbols(ctx context.Context, root string, names []string) []Symbol {
 	}
 	hook := recordHook
 	live, err := inWorker(ctx, func() (map[fact]struct{}, error) {
-		return readLog(ctx, LogPath(root), MaxLogBytes, vouched.log, hook, keepNamed(names))
+		return readLog(ctx, root, vouched.log, hook, keepNamed(names))
 	})
 	if err != nil {
 		return nil
 	}
-	dg, err := readDigests(digestsPath(root))
+	dg, err := readDigests(root)
 	if err != nil || dg.sum != vouched.digests {
 		return nil
 	}
 	dg.within(ctx)
-	decls := map[string][]string{}
-	callers := map[string][]string{}
-	for f := range live {
-		switch {
-		case f.tier != tierProven:
-		case f.predicate == predDeclares:
-			for _, n := range names {
-				if named([]byte(f.object), n) && !slices.Contains(decls[n], f.object) {
-					decls[n] = append(decls[n], f.object)
-				}
-			}
-		case f.predicate == predCalls:
-			if !slices.Contains(callers[f.object], f.subject) {
-				callers[f.object] = append(callers[f.object], f.subject)
-			}
-		}
+	decls, _, proven, _, err := stated(ctx, live, names)
+	if err != nil {
+		return nil
 	}
 	fr := freshness{root: root, dg: dg, known: map[string]bool{}}
 	var out []Symbol
@@ -89,7 +75,7 @@ func Symbols(ctx context.Context, root string, names []string) []Symbol {
 		}
 		var given []Symbol
 		for _, id := range ids {
-			if s, ok := fr.symbol(id, callers[id]); ok {
+			if s, ok := fr.symbol(id, neighbours(id, proven.callers)); ok {
 				given = append(given, s)
 			}
 		}

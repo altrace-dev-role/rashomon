@@ -28,17 +28,19 @@ m("PW1b-2 the log is not checked", "internal/platform/platform.go",
   '\tif want != "" && hex.EncodeToString(h.Sum(nil)) != want {',
   '\tif false && want != "" && hex.EncodeToString(h.Sum(nil)) != want {', "TestPW1b2_ATornPair")
 m("PW1b-2 the digests are not checked", R,
-  "\t\t\tif vouched.on && (err != nil || dg.sum != vouched.digests) {",
-  "\t\t\tif false && vouched.on && (err != nil || dg.sum != vouched.digests) {", "TestPW1b2_ATornPair")
+  "\t\t\tif err != nil || dg.sum != vouched.digests {",
+  "\t\t\tif false && (err != nil || dg.sum != vouched.digests) {", "TestPW1b2_ATornPair")
 # A refused walk file is the sync's form with its log line replaced (the
 # test's "refused" case), which since W-M1.1's symbols line is five lines, a
 # count the reader admits; so the break keys on the missing log line, not on
 # a count (the former `len(lines) == 4` matched nothing and survived, W-M1.9).
+# Since W11-A3-H2 a log with no walk file is unreadable as well, so this row and
+# the next show only where there is no log either, a case of TestW11_H2_.
 m("PW1b-2 a refused walk reads as none", "internal/platform/walk.go",
   "\tif (len(lines) != 5 && len(lines) != 6) || lines[0] != walkHeader",
-  "\tif len(lines) > 2 && !strings.HasPrefix(lines[2], \"log\\t\") {\n\t\treturn vouch{}, nil\n\t}\n\tif (len(lines) != 5 && len(lines) != 6) || lines[0] != walkHeader", "TestPW1b2_ATornPair")
+  "\tif len(lines) > 2 && !strings.HasPrefix(lines[2], \"log\\t\") {\n\t\treturn vouch{}, nil\n\t}\n\tif (len(lines) != 5 && len(lines) != 6) || lines[0] != walkHeader", "TestW11_H2_")
 m("PW1b-2 a bad walk file is ignored", R,
-  "\t\tif verr != nil {\n", "\t\tif errors.Is(verr, fs.ErrClosed) {\n", "TestPW1b2_ATornPair")
+  "\t\tif verr != nil {\n", "\t\tif errors.Is(verr, fs.ErrClosed) {\n", "TestW11_H2_")
 m("PW1b-2 the Stop's guard is ignored", R,
   "\t\tguard = run.Deadline", "\t\t_ = run.Deadline", "TestPW1b2_TheStopsGuard")
 m("PW1b-2 the screen keeps quiet", "internal/disclose/paragraphs.go",

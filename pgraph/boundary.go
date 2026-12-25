@@ -34,12 +34,16 @@ type CallBoundary struct {
 // IsReflectCallTarget reports whether id names a function of package reflect
 // that calls, makes or finds a function the caller's source does not name.
 // Reading a type or a field (reflect.TypeOf, Value.Field) calls nothing and is
-// no boundary.
+// no boundary. Value.Seq and Value.Seq2 call the iterator function a value
+// holds, and the two Methods yield methods the source does not name.
+// internal/platform spells the same list over, and a test there holds the two
+// to each other.
 func IsReflectCallTarget(id string) bool {
 	switch id {
 	case "method:reflect.Value.Call", "method:reflect.Value.CallSlice",
 		"method:reflect.Value.MethodByName", "method:reflect.Value.Method",
-		"method:reflect.Type.MethodByName", "method:reflect.Type.Method",
+		"method:reflect.Value.Methods", "method:reflect.Value.Seq", "method:reflect.Value.Seq2",
+		"method:reflect.Type.MethodByName", "method:reflect.Type.Method", "method:reflect.Type.Methods",
 		"func:reflect.MakeFunc":
 		return true
 	}

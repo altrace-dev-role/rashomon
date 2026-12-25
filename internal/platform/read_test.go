@@ -39,9 +39,9 @@ func put(t testing.TB, p string, b []byte) {
 }
 
 // synced is the module example.com/m as pgraph sync leaves it: the fixture
-// log and digests where LogPath and the digests path name them, a/a.go and
-// b/b.go holding the bytes the digests were taken over, and a test file in a
-// alone.
+// log and digests where LogPath and the digests path name them, the walk file
+// that vouches for the two, a/a.go and b/b.go holding the bytes the digests
+// were taken over, and a test file in a alone.
 func synced(t testing.TB) (root, logPath string) {
 	t.Helper()
 	root = t.TempDir()
@@ -52,7 +52,24 @@ func synced(t testing.TB) (root, logPath string) {
 	logPath = LogPath(root)
 	put(t, logPath, fixtureLog(t))
 	put(t, digestsPath(root), fixtureDigests(t))
+	vouchFor(t, root, logPath)
 	return root, logPath
+}
+
+// vouchFor writes the walk file that names the log at logPath and root's
+// digests as they are now, as the sync that wrote the two leaves it. Digests
+// that are not there are named by the sum of no bytes.
+func vouchFor(t testing.TB, root, logPath string) {
+	t.Helper()
+	log, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digests, err := os.ReadFile(digestsPath(root))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	putWalk(t, root, sumOf(string(log)), sumOf(string(digests)))
 }
 
 // factsOf is each family's package and facts state from Read.
@@ -68,8 +85,10 @@ func factsOf(r verify.PlatformRead) string {
 // e, S3): the known-answer set. A package is stale, its hash withheld, where
 // any file the digests list for it differs from its recorded digest or is
 // gone, whether or not the session wrote it; where a .go file of it the
-// session wrote is not listed; or where the digests are missing, under
-// another header, malformed, or past the hash cap. A written _test.go file,
+// session wrote is not listed; or where its files are past the hash cap.
+// Digests that are missing, under another header or malformed leave the log
+// unread, a walk file naming them or not (W11-A3-H2: with no walk file they
+// read stale). A written _test.go file,
 // which no sync reads, never makes one stale, and neither does a file whose
 // bytes match; the synced bytes back give the hash back (a re-sync is the
 // acceptance item's). One case per term of fresh's condition. Break: hash
@@ -80,7 +99,7 @@ func TestPLW1i_AFileTheDigestsDoNotVouchForMakesItsPackageStale(t *testing.T) {
 		name    string
 		edit    func(root string)
 		written []string
-		want    string
+		want    string // "" is an unreadable log
 	}{
 		{"matching bytes", nil, []string{"a/a.go", "b/b.go"}, pkgA + "=known " + pkgB + "=known"},
 		{"edited file", func(r string) { put(t, filepath.Join(r, "a", "a.go"), []byte("package a\n\nfunc New() {}\n")) },
@@ -93,24 +112,26 @@ func TestPLW1i_AFileTheDigestsDoNotVouchForMakesItsPackageStale(t *testing.T) {
 		{"an unwritten file of the package changed", func(r string) { put(t, filepath.Join(r, "a", "a.go"), []byte("package a\n\nvar X int\n")) },
 			[]string{"a/a_test.go"}, pkgA + "=stale"},
 		{"an absolute path matching", nil, nil, pkgB + "=known"},
-		{"no digests", func(r string) { os.Remove(digestsPath(r)) }, []string{"a/a.go"}, pkgA + "=stale"},
+		{"no digests", func(r string) { os.Remove(digestsPath(r)) }, []string{"a/a.go"}, ""},
 		{"digests under another header", func(r string) {
 			put(t, digestsPath(r), bytes.Replace(fixtureDigests(t), []byte("v0"), []byte("v1"), 1))
-		}, []string{"a/a.go"}, pkgA + "=stale"},
+		}, []string{"a/a.go"}, ""},
 		{"malformed digests", func(r string) { put(t, digestsPath(r), []byte(DigestsHeader+"\nexample.com/m/a\ta/a.go\n")) },
-			[]string{"a/a.go"}, pkgA + "=stale"},
+			[]string{"a/a.go"}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root, lp := synced(t)
 			if c.edit != nil {
 				c.edit(root)
+				vouchFor(t, root, lp)
 			}
 			written := c.written
 			if written == nil {
 				written = []string{filepath.Join(root, "b", "b.go")}
 			}
-			if got := factsOf(Read(RunView{Root: root, WrittenPaths: written, LogPath: lp})); got != c.want {
-				t.Errorf("Read(%q) = %s, want %s", written, got, c.want)
+			r := Read(RunView{Root: root, WrittenPaths: written, LogPath: lp})
+			if got := factsOf(r); got != c.want || (r.Log == verify.LogUnreadable) != (c.want == "") {
+				t.Errorf("Read(%q) = %q with the log %s, want %q", written, got, r.Log, c.want)
 			}
 		})
 	}
@@ -124,6 +145,7 @@ func TestPLW1i_AFileTheDigestsDoNotVouchForMakesItsPackageStale(t *testing.T) {
 			fmt.Fprintf(&digests, "%s\t%s\t%s\n", pkgA, p, sumOf("package a\n"))
 		}
 		put(t, digestsPath(root), []byte(digests.String()))
+		vouchFor(t, root, lp)
 		got := factsOf(Read(RunView{Root: root, WrittenPaths: []string{"a/a.go", "b/b.go"}, LogPath: lp}))
 		if want := pkgA + "=known " + pkgB + "=stale"; got != want {
 			t.Errorf("%d matching files and one more: %s, want %s (the one past the cap unknown)", maxHashed, got, want)

@@ -101,6 +101,7 @@ func TestPL12a_AFileOutsideEveryTrackedConfigIsUntracked(t *testing.T) {
 func TestPL12b_ReadNamesTheUntrackedFiles(t *testing.T) {
 	root, lp := synced(t)
 	put(t, lp, []byte(strings.ReplaceAll(string(fixtureLog(t)), cfg, darwinCfg)))
+	vouchFor(t, root, lp)
 	put(t, filepath.Join(root, "a", "a_linux.go"), []byte("package a\n"))
 	put(t, filepath.Join(root, "a", "it.go"), []byte("//go:build integration\n\npackage a\n"))
 	put(t, filepath.Join(root, "c", "c_linux.go"), []byte("package c\n"))
@@ -127,6 +128,7 @@ func TestPL12b_ReadNamesTheUntrackedFiles(t *testing.T) {
 		}
 	}
 	put(t, lp, []byte(LogHeader+"\n"))
+	vouchFor(t, root, lp)
 	if r := Read(RunView{Root: root, WrittenPaths: []string{"a/a_linux.go"}, LogPath: lp}); factsOf(r) != pkgA+"=new" || r.TrackedConfigs != nil {
 		t.Errorf("a log with no facts: %s under %q, want new and no configuration", factsOf(r), r.TrackedConfigs)
 	}

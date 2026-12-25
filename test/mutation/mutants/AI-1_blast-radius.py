@@ -12,7 +12,7 @@ m("AI-1 a may-call counts", C,
   PREDICATE, "\t\tif f.predicate != predCalls && f.predicate != predMayCall || f.tier != tierProven {\n",
   "TestAI1_CallersAreProvenCallsFromFreshPackages")
 m("AI-1 the edited package is its own caller", C,
-  'sub != "" && sub != site.Package', 'sub != ""', "TestAI1_CallersAreProvenCallsFromFreshPackages")
+  'sub != "" && sub != pkg','sub != ""', "TestAI1_CallersAreProvenCallsFromFreshPackages")
 m("AI-1 a caller need not be fresh", C,
   "\t\tif !fresh(site.Root, dg, p, nil, &hashed) {\n", "\t\tif !fresh(site.Root, dg, p, nil, &hashed) && false {\n",
   "TestAI1_CallersAreProvenCallsFromFreshPackages|TestAI1_ACallerEditedSinceTheSyncIsNotNamed")

@@ -106,17 +106,20 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 		if bound.Depth <= 0 || bound.Nodes <= 0 {
 			keep = keepNamedEither(names, slices.Concat(slices.Collect(maps.Values(movedTo))...)...)
 		}
-		return readLogSeen(ctx, LogPath(root), MaxLogBytes, vouched.log, hook, keep, seen)
+		return readLogSeen(ctx, root, LogPath(root), MaxLogBytes, vouched.log, hook, keep, seen)
 	})
 	if err != nil {
 		return nil
 	}
-	dg, err := readDigests(digestsPath(root))
+	dg, err := readDigests(root)
 	if err != nil || dg.sum != vouched.digests {
 		return nil
 	}
 	dg.within(ctx)
-	decls, declared, proven, possible := stated(live, names)
+	decls, declared, proven, possible, err := stated(ctx, live, names)
+	if err != nil {
+		return nil
+	}
 	fr := freshness{root: root, dg: dg, known: map[string]bool{}}
 	var out []NameFigures
 	for _, name := range names {
@@ -172,11 +175,18 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 }
 
 // stated sorts the live facts of a read: the ids each of names spells, every
-// id a PROVEN fact declares, and the PROVEN and the possible calls.
-func stated(live map[fact]struct{}, names []string) (decls map[string][]string, declared map[string]bool, proven, possible callEdges) {
+// id a PROVEN fact declares, and the PROVEN and the possible calls. It looks at
+// ctx every checkEvery facts and returns ctx's error once it is done.
+func stated(ctx context.Context, live map[fact]struct{}, names []string) (decls map[string][]string, declared map[string]bool, proven, possible callEdges, err error) {
 	decls, declared = map[string][]string{}, map[string]bool{}
 	proven, possible = newCallEdges(), newCallEdges()
+	n := 0
 	for f := range live {
+		if n++; n%checkEvery == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, nil, callEdges{}, callEdges{}, err
+			}
+		}
 		switch {
 		case f.tier == tierProposed:
 			// A model-proposed fact is in no figure.
@@ -185,16 +195,24 @@ func stated(live map[fact]struct{}, names []string) (decls map[string][]string, 
 		case f.tier != tierProven:
 		case f.predicate == predDeclares:
 			declared[f.object] = true
-			for _, name := range names {
-				if named([]byte(f.object), name) && !slices.Contains(decls[name], f.object) {
-					decls[name] = append(decls[name], f.object)
-				}
-			}
+			noteDeclared(decls, names, f.object)
 		case f.predicate == predCalls:
 			proven.add(f.subject, f.object)
 		}
 	}
-	return decls, declared, proven, possible
+	return decls, declared, proven, possible, nil
+}
+
+// noteDeclared adds id, a symbol a fact declares, to the ids of each of names
+// that spells it. A name in more than maxDecls packages is given for none, so
+// one past them is all that is collected: a log where every package declares
+// main would else have each id looked for among all before it.
+func noteDeclared(decls map[string][]string, names []string, id string) {
+	for _, name := range names {
+		if len(decls[name]) <= maxDecls && named([]byte(id), name) && !slices.Contains(decls[name], id) {
+			decls[name] = append(decls[name], id)
+		}
+	}
 }
 
 // adjacency maps a symbol's id to the ids joined to it by one kind of edge.

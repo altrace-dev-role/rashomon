@@ -25,6 +25,10 @@ const (
 	// (INV-10). pgraph's own cap is higher: a file between the two is refused
 	// here.
 	MaxLinksBytes = 16 << 20
+	// maxLinks caps the links it holds: a line of one-letter fields is eight
+	// bytes and over ten times that decoded. One of a commit's name and two ids
+	// is some eighty, so a file that pgraph wrote meets the byte cap first.
+	maxLinks = 200_000
 	// maxLinkLine bounds one line: four fields at the field cap and the tabs
 	// between them.
 	maxLinkLine = 4*maxFieldBytes + 3
@@ -42,8 +46,8 @@ func (l SymbolLink) fields() []string {
 func LinksPath(root string) string { return filepath.Join(root, stateDir, linksFile) }
 
 // ReadLinks is the links file under root, nil with no error where there is
-// none. It refuses the file whole over MaxLinksBytes, where it is no regular
-// file, and wherever pgraph's own decoder would: another header, a torn last
+// none. It refuses the file whole over MaxLinksBytes or maxLinks, where it is no
+// regular file, and wherever pgraph's own decoder would: another header, a torn last
 // line, a line that is not four fields that are neither empty nor over the
 // field cap, and a line out of order or named twice. Nor does it follow a link
 // that leaves the root (readState). It takes one line at a time, bounded
@@ -65,6 +69,9 @@ func ReadLinks(root string) ([]SymbolLink, error) {
 	for i := 0; len(rest) > 0; i++ {
 		var line []byte
 		line, rest, _ = bytes.Cut(rest, []byte("\n"))
+		if len(out) == maxLinks {
+			return nil, fmt.Errorf("platform: the links are more than %d", maxLinks)
+		}
 		if len(line) > maxLinkLine || bytes.Count(line, []byte("\t")) != 3 {
 			return nil, fmt.Errorf("platform: links line %d is not two commits and two ids", i+2)
 		}

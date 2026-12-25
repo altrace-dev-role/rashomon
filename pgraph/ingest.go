@@ -187,6 +187,15 @@ func (e *LoadError) Error() string {
 	return "pgraph: load failed: " + strings.Join(m, "; ") + more
 }
 
+// refusedLoad is a LoadError with the packages the load read before it was
+// refused, for Tree.CoversRefusal: which files the refusal rests on.
+type refusedLoad struct {
+	*LoadError
+	pkgs []*packages.Package
+}
+
+func (e *refusedLoad) Unwrap() error { return e.LoadError }
+
 // Load resolves ./... under root, a directory holding a go.mod, with the build
 // configuration cfg, type-checks every package from source and hashes the
 // files. The go tool runs in LoaderEnv. Test files are not part of a
@@ -229,7 +238,7 @@ func load(ctx context.Context, root string, cfg Config, deps bool) (*Program, er
 	}
 	pc := &packages.Config{
 		Mode: packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedImports |
-			packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo,
+			packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo | packages.NeedModule,
 		Context: ctx,
 		Dir:     abs,
 		Env:     LoaderEnv(os.Environ(), cfg),
@@ -274,7 +283,7 @@ func load(ctx context.Context, root string, cfg Config, deps bool) (*Program, er
 	}
 	if len(msgs) > 0 {
 		sort.Strings(msgs)
-		return nil, &LoadError{msgs}
+		return nil, &refusedLoad{&LoadError{msgs}, loaded}
 	}
 	sort.Slice(pkgs, func(i, j int) bool { return pkgs[i].PkgPath < pkgs[j].PkgPath })
 	prog := &Program{cfg: cfg, pkgs: pkgs, fset: token.NewFileSet(), deps: deps, root: abs}

@@ -82,10 +82,11 @@ func (d *digests) within(ctx context.Context) {
 // timedOut is whether d's deadline ended a hash of fresh's.
 func (d *digests) timedOut() bool { return d != nil && d.cut }
 
-// readDigests is the digests file at p, refused whole over MaxDigestsBytes,
-// when it is no regular file, or wherever parseDigests refuses it.
-func readDigests(p string) (*digests, error) {
-	f, err := regfile.Open(p)
+// readDigests is root's digests file, refused whole over MaxDigestsBytes, when
+// it is no regular file or a link leads to it out of the root (openUnder), or
+// wherever parseDigests refuses it.
+func readDigests(root string) (*digests, error) {
+	f, err := openUnder(root, digestsPath(root))
 	if err != nil {
 		return nil, err
 	}
@@ -278,6 +279,31 @@ func openIn(rt *os.Root, rel string) (*os.File, fs.FileInfo, error) {
 		return nil, nil, err
 	}
 	return f, fi, nil
+}
+
+// openUnder opens the regular file at p, a path under root, by openIn: how the
+// log, the digests and the symbols are opened. A commit can write each of them,
+// and one written as a link to another project's would otherwise have that
+// project's facts read as this one's.
+func openUnder(root, p string) (*os.File, error) {
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		return nil, err
+	}
+	rt, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer rt.Close() //nolint:errcheck // read-only
+	f, fi, err := openIn(rt, filepath.ToSlash(rel))
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		f.Close() //nolint:errcheck // read-only; what it is not is the error to report
+		return nil, &fs.PathError{Op: "open", Path: p, Err: regfile.ErrNotRegular}
+	}
+	return f, nil
 }
 
 // hashFile is the hex sha256 of the regular file at rel under rt (openIn),

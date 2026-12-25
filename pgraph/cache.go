@@ -22,7 +22,8 @@ type ExtractStats struct{ PkgsTotal, PkgsCached, PkgsExtracted int }
 //   - its compiled files are the ones prevDigests names for it, each at the
 //     same sha256; and
 //   - everything it imports, transitively, is clean, or is outside p where
-//     its content is fixed: the standard library or a module cache directory.
+//     its content is fixed: the standard library, or a module go.mod names by
+//     its version and replaces with no directory (fixedContent).
 //
 // The third is what makes the first two enough. go/types resolves a call or a
 // method set through the packages imported, so a package whose own files are
@@ -81,9 +82,9 @@ func cleanPackages(p *Program, prev *Log, prevDigests map[string]map[string]stri
 			// the files the digests name.
 			return nil
 		}
-		// Reconcile leaves a fact that still holds under the label that
-		// first wrote it, so after a version change one package's facts can
-		// carry two, and neither half alone is its facts.
+		// Reconcile moves a fact that still holds to the label of the version
+		// that found it again, but a log written before it did can hold one
+		// package's facts under two, and neither half alone is its facts.
 		if owner := ownerPackage(f.t.Subject); f.extractor == label {
 			held[owner] = true
 		} else {
@@ -163,15 +164,22 @@ func sameFiles(root string, pk *packages.Package, sums, prev map[string]string) 
 	return false
 }
 
-// fixedContent is whether pk, a package outside the program, is read from
-// where a path fixes the content: a module cache directory, which names its
-// version (x@v1.2.3), or the standard library, the packages under std
-// (stdRoot). A directory a go.mod replace names is neither, whatever its
-// module is called and wherever it lies, so its importers are always walked:
-// nothing records what it held at the last sync.
+// fixedContent is whether pk, a package outside the program, is one whose
+// content cannot change while go.mod and go.sum do not: a package of a module
+// they name by version, which the go tool reads from the module cache, or of
+// the standard library, the packages under std (stdRoot). The module says
+// which, as the go tool resolved it (packages.Module), and never the path: a
+// directory a go.mod replace names is not fixed, whatever it is called (a
+// checkout under repo@v2/, a ./deps/x@v1.0.0), and neither is a package of the
+// main module that ./... leaves out. Its importers are always walked: nothing
+// records what it held at the last sync.
 func fixedContent(pk *packages.Package, std string) bool {
 	if pk.PkgPath == "unsafe" {
 		return true
+	}
+	if mod := pk.Module; mod != nil {
+		// A replacement by a directory is the one with no version.
+		return !mod.Main && (mod.Replace == nil || mod.Replace.Version != "")
 	}
 	last := ""
 	for _, f := range pk.CompiledGoFiles {
@@ -179,7 +187,7 @@ func fixedContent(pk *packages.Package, std string) bool {
 		if dir == last {
 			continue
 		}
-		if !strings.Contains(filepath.ToSlash(dir), "@v") && !under(std, dir) {
+		if !under(std, dir) {
 			return false
 		}
 		last = dir

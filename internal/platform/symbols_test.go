@@ -85,7 +85,7 @@ func symDigests() string {
 }
 
 // putWalk writes root's walk file naming log and digests as the pair.
-func putWalk(t *testing.T, root, log, digests string) {
+func putWalk(t testing.TB, root, log, digests string) {
 	t.Helper()
 	put(t, filepath.Join(root, stateDir, walkFile), []byte(walkHeader+"\nwalk\t"+sumOf("walk")+"\nlog\t"+log+"\ndigests\t"+digests+"\n"))
 }
@@ -176,9 +176,8 @@ func TestPW1b3_APackageInitialiserIsACaller(t *testing.T) {
 }
 
 // TestPW1b3_OnlyAVouchedPairProvesASymbol: with no walk file, or one that
-// names another log or other digests, nothing is given. The Stop's read
-// takes a pair with no walk file (a pgraph from before it); a line to the
-// model does not. Control: the same files with the walk file give F.
+// names another log or other digests, nothing is given, as Read gives
+// nothing (TestW11_H2_). Control: the same files with the walk file give F.
 // Break: skip the vouch, or take a missing walk file as vouching, and the
 // three refused rows give F.
 func TestPW1b3_OnlyAVouchedPairProvesASymbol(t *testing.T) {

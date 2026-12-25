@@ -45,7 +45,8 @@ const (
 
 // vrGoProject makes the home work tree a Go project as a user who ran pgraph
 // sync has one: a module with one package, a CI file that runs go test, and the
-// log and digests of the sync, whose digest of a/a.go is the file's own.
+// log, digests and walk file of the sync, whose digest of a/a.go is the file's
+// own.
 func (x *vrFx) vrGoProject() {
 	x.t.Helper()
 	x.file("go.mod", "module "+vrGoModule+"\n\ngo 1.25\n")
@@ -54,6 +55,7 @@ func (x *vrFx) vrGoProject() {
 	sum := sha256.Sum256([]byte(vrGoSource))
 	x.file(".pgraph/pgraph.log", vrGoLogHeader+"\n+\tpkg:"+vrGoPkg+"\tdeclares\tfunc:"+vrGoPkg+".F\tPROVEN\tlinux/amd64/cgo=0/tags=\tc1\tgotypes@v2\n")
 	x.file(".pgraph/pgraph.digests", vrGoDigestsHeader+"\n"+vrGoPkg+"\ta/a.go\t"+hex.EncodeToString(sum[:])+"\n")
+	vouchPlatform(x.t, x.cwd)
 }
 
 // vrGoEstablish is establish for the Go command: two real earlier sessions each

@@ -148,14 +148,13 @@ m("PLW1 no cap on the files hashed", D,
 
 # No read waits on a named pipe (M5).
 m("PLW1 the log is opened with os.Open", L,
-  '\tf, err := regfile.Open(logPath)\n', '\tf, err := os.Open(logPath)\n', "TestPLW1y_")
-IMPORTS["PLW1 the log is opened with os.Open"] = (L, '\t"github.com/altrace-dev-role/rashomon/internal/regfile"\n', '\t"os"\n')
+  '\tf, err := openUnder(root, logPath)\n', '\tf, err := os.Open(logPath)\n', "TestPLW1y_")
+IMPORTS["PLW1 the log is opened with os.Open"] = (L, '\t"io"\n', '\t"io"\n\t"os"\n')
 m("PLW1 a go.mod is opened with os.Open", R,
   '\tf, err := regfile.Open(p)\n', '\tf, err := os.Open(p)\n', "TestPLW1y_")
 IMPORTS["PLW1 a go.mod is opened with os.Open"] = (R, '\t"github.com/altrace-dev-role/rashomon/internal/regfile"\n', '\t"os"\n')
 m("PLW1 the digests are opened with os.Open", D,
-  'func readDigests(p string) (*digests, error) {\n\tf, err := regfile.Open(p)\n',
-  'func readDigests(p string) (*digests, error) {\n\tf, err := os.Open(p)\n', "TestPLW1y_")
+  '\tf, err := openUnder(root, digestsPath(root))\n', '\tf, err := os.Open(digestsPath(root))\n', "TestPLW1y_")
 m("PLW1 a written file is hashed through os.Open", D,
   '\tf, err := rt.OpenFile(filepath.FromSlash(rel), os.O_RDONLY|syscall.O_NONBLOCK, 0)\n',
   '\tf, err := rt.Open(filepath.FromSlash(rel))\n', "TestPLW1y_")

@@ -93,8 +93,8 @@ func TestW8A3_P9_ReconcileRefusesAFactAnotherProducerHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err := l.Reconcile(a2, cfgA, "c3", []Triple{x}); err != nil || d != (Delta{}) {
-		t.Errorf("a's next version over a's own fact: %+v %v; want no record and no error", d, err)
+	if d, err := l.Reconcile(a2, cfgA, "c3", []Triple{x}); err != nil || d != (Delta{Asserted: 1, Retracted: 1}) {
+		t.Errorf("a's next version over a's own fact: %+v %v; want it moved to that version and no error", d, err)
 	}
 	// a withdraws; then the fact is b's to assert, and it is b's alone.
 	if d, err := l.Reconcile(a, cfgA, "c4", nil); err != nil || d != (Delta{Retracted: 1}) {

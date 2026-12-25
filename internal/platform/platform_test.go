@@ -33,7 +33,8 @@ func fixtureLog(t testing.TB) []byte {
 	return b
 }
 
-// project is a module root, example.com/m, holding log as its pgraph log.
+// project is a module root, example.com/m, holding log as its pgraph log,
+// digests of no package and the walk file that vouches for the two.
 func project(t testing.TB, log []byte) (root, logPath string) {
 	t.Helper()
 	root = t.TempDir()
@@ -44,6 +45,8 @@ func project(t testing.TB, log []byte) (root, logPath string) {
 	if err := os.WriteFile(logPath, log, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	put(t, digestsPath(root), []byte(DigestsHeader+"\n"))
+	vouchFor(t, root, logPath)
 	return root, logPath
 }
 

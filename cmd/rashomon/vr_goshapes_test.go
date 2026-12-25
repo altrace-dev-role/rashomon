@@ -365,7 +365,7 @@ func TestVR_T60_Case4_GoTestPassesThenVetFails(t *testing.T) {
 
 // vrGoSecondPackage adds package b to the Go project, as pgraph sync would have
 // left it beside package a: its source, a log record and a digest of its source
-// (the two files are rewritten whole, a first).
+// (the two files are rewritten whole, a first, and the walk file after them).
 func (x *vrFx) vrGoSecondPackage() {
 	x.t.Helper()
 	x.file("b/b.go", vrGoSourceB)
@@ -377,6 +377,7 @@ func (x *vrFx) vrGoSecondPackage() {
 	x.file(".pgraph/pgraph.digests", vrGoDigestsHeader+"\n"+
 		vrGoPkg+"\ta/a.go\t"+hex.EncodeToString(sumA[:])+"\n"+
 		vrGoPkgB+"\tb/b.go\t"+hex.EncodeToString(sumB[:])+"\n")
+	vouchPlatform(x.t, x.cwd)
 }
 
 // vrGoTwoRows is vrGoRows for two packages: it logs the platform read and each

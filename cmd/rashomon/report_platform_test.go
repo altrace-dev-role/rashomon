@@ -19,7 +19,7 @@ const plwSource = "package pkg\n\nfunc F() {}\n"
 // plwProject is the lwFixture's work tree as a Go module whose CI runs `go
 // test ./...` (the project's own word, so the inferred gate stands for the
 // platform rows), with pkg/a.go and a test file beside it; synced writes the
-// log and digests `pgraph sync` would leave for it, in the formats
+// log, digests and walk file `pgraph sync` would leave for it, in the formats
 // internal/platform reads.
 func plwProject(t *testing.T, synced bool) *lwFixture {
 	t.Helper()
@@ -33,8 +33,28 @@ func plwProject(t *testing.T, synced bool) *lwFixture {
 		f.file(".pgraph/pgraph.log", platform.LogHeader+"\n"+
 			"+\tpkg:example.com/m/pkg\tdeclares\tfunc:example.com/m/pkg.F\tPROVEN\tlinux/amd64/cgo=0/tags=\ttree:0\tgotypes@v2\n")
 		f.file(".pgraph/pgraph.digests", platform.DigestsHeader+"\nexample.com/m/pkg\tpkg/a.go\t"+hex.EncodeToString(sum[:])+"\n")
+		vouchPlatform(t, f.cwd)
 	}
 	return f
+}
+
+// vouchPlatform writes the walk file that names root's log and digests as they
+// are now, as the sync that wrote the two leaves it: nothing reads them without
+// one (W11-A3-H2).
+func vouchPlatform(t *testing.T, root string) {
+	t.Helper()
+	walk := "pgraph-walk v0\nwalk\t" + strings.Repeat("0", 64) + "\n"
+	for _, name := range []string{"log", "digests"} {
+		b, err := os.ReadFile(filepath.Join(root, ".pgraph", "pgraph."+name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(b)
+		walk += name + "\t" + hex.EncodeToString(sum[:]) + "\n"
+	}
+	if err := os.WriteFile(filepath.Join(root, ".pgraph", "pgraph.walk"), []byte(walk), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // plwRow is the verb's platform_impact row's fields, or nil.
@@ -115,6 +135,7 @@ func TestPLW1t_TheLedgerHeaderSaysWhatWasRead(t *testing.T) {
 	}
 
 	f.file(".pgraph/pgraph.log", "pgraph-log v9\n")
+	vouchPlatform(t, f.cwd)
 	o = f.out()
 	if row := plwRow(t, o); row == nil || row[4] != string(verify.ObligationUnknown) || row[6] != "-" ||
 		o.head["platform"] != "the pgraph log could not be read whole, so its row reads unknown" {

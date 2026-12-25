@@ -101,7 +101,7 @@ type Record struct {
 func (r Record) Op() Op     { return r.op }
 func (r Record) Fact() Fact { return r.fact }
 
-// Delta counts what a Reconcile appended.
+// Delta counts the records a Reconcile appended.
 type Delta struct{ Asserted, Retracted int }
 
 // Log is an append-only sequence of records. Invariants at every step: a fact
@@ -150,7 +150,11 @@ func (l *Log) Live() []Fact {
 // triple of want that is live at p's tier and config under another producer's
 // name is an error: taken as already there, it would read as held by both,
 // and the first's next Reconcile without it would retract a fact the second
-// still asserts. Two versions of one name are one holder.
+// still asserts. Two versions of one name are one holder, and a fact of want
+// that another version wrote is retracted and asserted again under p's, and
+// counted in both halves of the Delta: left as it was, its label would keep
+// its package from ever being reused (cleanPackages) and say an extractor
+// that has not looked at this tree vouches for it.
 func (l *Log) Reconcile(p Producer, config, commit string, want []Triple) (Delta, error) {
 	if p.tier < Proven || p.tier > Proposed {
 		return Delta{}, fmt.Errorf("pgraph: producer has no tier")
@@ -177,6 +181,8 @@ func (l *Log) Reconcile(p Producer, config, commit string, want []Triple) (Delta
 			add = append(add, k)
 		} else if f.producerName() != p.name {
 			others = append(others, k)
+		} else if f.extractor != p.String() {
+			drop, add = append(drop, k), append(add, k)
 		}
 	}
 	if len(others) > 0 {

@@ -51,6 +51,60 @@ func FuzzDecodeLinks(f *testing.F) {
 	})
 }
 
+// FuzzDecodeDigests: a digests file is read from the same directory, so any
+// bytes at all are refused or read whole. What is accepted encodes to a file
+// that decodes to the same digests (the lines of one may come in any order, so
+// the bytes may differ), has the newlines and the header EncodeDigests writes,
+// and keeps nothing of its input. Break: take a line of two fields or a file
+// named twice, and an accepted input does not come back.
+func FuzzDecodeDigests(f *testing.F) {
+	line := "m/a\ta/a.go\t" + sumOf("a") + "\n"
+	for _, seed := range []string{
+		"", "\n", DigestsHeader, DigestsHeader + "\n", DigestsHeader + "\n\n", DigestsHeader + "\n" + line,
+		DigestsHeader + "\n" + line + "m/b\tb/b.go\t" + sumOf("b") + "\n",
+		DigestsHeader + "\nm/b\ta/a.go\t" + sumOf("b") + "\n" + line,
+		DigestsHeader + "\n" + line + line,
+		DigestsHeader + "\nm/a\ta\x00.go\t" + sumOf("a") + "\n",
+		DigestsHeader + "\n" + strings.Repeat("\t", 100) + "\n",
+		DigestsHeader + "\r\n" + line,
+	} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, in []byte) {
+		keep := bytes.Clone(in)
+		digests, err := DecodeDigests(in)
+		if !bytes.Equal(in, keep) {
+			t.Fatal("the decoder wrote to its input")
+		}
+		for i := range in { // the digests must not alias the input
+			in[i] ^= 0xff
+		}
+		if err != nil {
+			if digests != nil {
+				t.Fatalf("a refusal (%v) came with %d packages", err, len(digests))
+			}
+			return
+		}
+		var lines []digestLine
+		for pkg, files := range digests {
+			for path, sum := range files {
+				lines = append(lines, digestLine{pkg, path, sum})
+			}
+		}
+		if want := bytes.Count(keep, []byte("\n")) - 1; len(lines) != want || !bytes.HasPrefix(keep, []byte(DigestsHeader+"\n")) {
+			t.Fatalf("%d files read from %d lines of %q", len(lines), want, keep)
+		}
+		out, err := encodeDigests(lines)
+		if err != nil {
+			t.Fatalf("accepted digests do not encode: %v", err)
+		}
+		back, err := DecodeDigests(out)
+		if err != nil || !maps.EqualFunc(back, digests, maps.Equal[map[string]string, map[string]string]) {
+			t.Fatalf("not the same digests (%v):\n in=%q\nout=%q", err, keep, out)
+		}
+	})
+}
+
 // fuzzTriples are the statements FuzzLogStateMachine reconciles: one per bit
 // of a byte, the last two may-call, which no PROVEN producer may write.
 var fuzzTriples = [8]Triple{

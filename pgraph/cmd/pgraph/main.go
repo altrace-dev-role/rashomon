@@ -431,9 +431,15 @@ func syncLocked(ctx context.Context, abs string, tree pgraph.Tree, debounce time
 	if len(enc) > pgraph.MaxLogBytes {
 		return synced{}, fmt.Errorf("the log would be %w; nothing was written", &overCapError{Size: int64(len(enc)), Max: pgraph.MaxLogBytes})
 	}
+	if n := l.Len(); n > pgraph.MaxLogRecords {
+		return synced{}, fmt.Errorf("the log would hold %d records, over the cap of %d; nothing was written", n, pgraph.MaxLogRecords)
+	}
 	s.sizes = fileSizes{log: len(enc), digests: len(digests)}
 	walk := vouched(tree.Digest())
-	if s.kept && !(last.synced && last.walk == walk) {
+	switch {
+	case !tree.Covers(abs, progs):
+		walk = unwalked(walk)
+	case s.kept && !(last.synced && last.walk == walk):
 		walk = chaBehind(walk)
 	}
 	symbols, err := pgraph.EncodeSymbols(abs, progs, digests)

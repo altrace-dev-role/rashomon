@@ -12,6 +12,11 @@ const (
 	MaxLogBytes = 256 << 20
 	// MaxRecordBytes bounds one line: eight fields at their cap plus separators.
 	MaxRecordBytes = 8*MaxFieldBytes + 16
+	// MaxLogRecords bounds the records of a log: one of one-letter fields is
+	// under thirty bytes and costs several hundred decoded, so MaxLogBytes
+	// alone lets a file ask for gigabytes. A sync refuses to write a log over
+	// it, so no log a sync wrote is refused for it.
+	MaxLogRecords = 2_000_000
 )
 
 // LogHeader is the first line of an encoded log. A change of record meaning
@@ -67,7 +72,9 @@ func tierWriter(t Tier) (string, bool) {
 // read from a file a repository can carry, and Reconcile retracts only what
 // its own producer holds, so a PROVEN line under another name would be
 // believed and would outlive every sync.
-func DecodeLog(b []byte) (*Log, error) {
+func DecodeLog(b []byte) (*Log, error) { return decodeLog(b, MaxLogRecords) }
+
+func decodeLog(b []byte, most int) (*Log, error) {
 	if len(b) > MaxLogBytes {
 		return nil, fmt.Errorf("pgraph: log is %d bytes, cap %d", len(b), MaxLogBytes)
 	}
@@ -87,6 +94,9 @@ func DecodeLog(b []byte) (*Log, error) {
 				return nil, fmt.Errorf("pgraph: bad log header")
 			}
 			continue
+		}
+		if len(l.recs) == most {
+			return nil, fmt.Errorf("pgraph: line %d is past the cap of %d records", n, most)
 		}
 		r, err := decodeRecord(line)
 		if err != nil {

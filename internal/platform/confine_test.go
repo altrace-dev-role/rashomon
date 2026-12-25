@@ -15,6 +15,7 @@ func TestCRIT4_ADigestOutsideTheRootVouchesForNothing(t *testing.T) {
 		root, lp := synced(t)
 		put(t, filepath.Join(filepath.Dir(root), "outside.go"), []byte("package a\n"))
 		put(t, digestsPath(root), append(fixtureDigests(t), pkgA+"\t"+rel+"\t"+sumOf("package a\n")+"\n"...))
+		vouchFor(t, root, lp)
 		got := factsOf(Read(RunView{Root: root, WrittenPaths: []string{"a/a.go", "b/b.go"}, LogPath: lp}))
 		if want := pkgA + "=stale " + pkgB + "=known"; got != want {
 			t.Errorf("a digest of %s: %s, want %s", rel, got, want)

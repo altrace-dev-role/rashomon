@@ -17,8 +17,13 @@ const LinksFile = "pgraph.links"
 // without duplicates. A change of line meaning takes a new header.
 const LinksHeader = "pgraph-links v0"
 
-// MaxLinksBytes bounds a whole links file.
-const MaxLinksBytes = MaxLogBytes
+// MaxLinksBytes bounds a whole links file, and MaxLinks the links it holds: a
+// line of one-letter fields is eight bytes and decodes to over ten times
+// that, so the bytes alone do not bound what a reader keeps.
+const (
+	MaxLinksBytes = MaxLogBytes
+	MaxLinks      = 1_000_000
+)
 
 const linkFields = 4
 
@@ -68,16 +73,22 @@ func LinkPrograms(oldProgs, curProgs []*Program) ([]LinkPair, error) {
 }
 
 // EncodeLinks is the links file of links, sorted and without duplicates. It
-// refuses a field the format cannot carry and a file over MaxLinksBytes; links
-// itself is left as it was.
-func EncodeLinks(links []SymbolLink) ([]byte, error) {
+// refuses a field the format cannot carry, a file over MaxLinksBytes and more
+// than MaxLinks links; links itself is left as it was.
+func EncodeLinks(links []SymbolLink) ([]byte, error) { return encodeLinks(links, MaxLinks) }
+
+func encodeLinks(links []SymbolLink, most int) ([]byte, error) {
 	sorted := append([]SymbolLink(nil), links...)
 	sort.Slice(sorted, func(i, j int) bool { return linkLess(sorted[i], sorted[j]) })
 	var b strings.Builder
 	b.WriteString(LinksHeader + "\n")
+	n := 0
 	for i, l := range sorted {
 		if i > 0 && l == sorted[i-1] {
 			continue
+		}
+		if n++; n > most {
+			return nil, fmt.Errorf("pgraph: links are over the cap of %d", most)
 		}
 		if err := l.check(); err != nil {
 			return nil, err
@@ -95,7 +106,9 @@ func EncodeLinks(links []SymbolLink) ([]byte, error) {
 // write is refused, so decode-then-encode is the identity. It takes one line
 // at a time, bounded before it is split, so a file of nothing but newlines or
 // tabs is refused at its first line and never split into a slice of millions.
-func DecodeLinks(b []byte) ([]SymbolLink, error) {
+func DecodeLinks(b []byte) ([]SymbolLink, error) { return decodeLinks(b, MaxLinks) }
+
+func decodeLinks(b []byte, most int) ([]SymbolLink, error) {
 	if len(b) > MaxLinksBytes {
 		return nil, fmt.Errorf("pgraph: links are %d bytes, cap %d", len(b), MaxLinksBytes)
 	}
@@ -110,6 +123,9 @@ func DecodeLinks(b []byte) ([]SymbolLink, error) {
 	for i := 0; len(b) > 0; i++ {
 		var line []byte
 		line, b, _ = bytes.Cut(b, []byte("\n"))
+		if len(out) == most {
+			return nil, fmt.Errorf("pgraph: links line %d is past the cap of %d links", i+2, most)
+		}
 		if len(line) > maxLinkBytes {
 			return nil, fmt.Errorf("pgraph: links line %d is over %d bytes", i+2, maxLinkBytes)
 		}
