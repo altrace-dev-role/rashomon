@@ -32,14 +32,14 @@ m("FOLD cursorValid always checks the file even at offset 0",
 
 m("FOLD cursorValid trusts an offset past its file's size",
   "internal/fold/validate.go",
-  "\tif c.Offset < 0 || c.Offset > info.Size() || info.Size() < c.SizeSeen {\n",
-  "\tif false && (c.Offset < 0 || c.Offset > info.Size() || info.Size() < c.SizeSeen) {\n",
+  "\tif c.Offset < 0 || c.SizeSeen < 0 || c.Offset > c.SizeSeen {\n\t\treturn false, nil\n\t}\n\tif c.Offset > info.Size() || info.Size() < c.SizeSeen {\n",
+  "\tif c.Offset < 0 || c.SizeSeen < 0 {\n\t\treturn false, nil\n\t}\n\tif false && (c.Offset > info.Size() || info.Size() < c.SizeSeen) {\n",
   "TestValidate_OffsetPastFileSizeInvalidates")
 
 m("FOLD cursorValid trusts a file a rewrite left shorter than SizeSeen",
   "internal/fold/validate.go",
-  "\tif c.Offset < 0 || c.Offset > info.Size() || info.Size() < c.SizeSeen {\n",
-  "\tif c.Offset < 0 || c.Offset > info.Size() {\n",
+  "\tif c.Offset > info.Size() || info.Size() < c.SizeSeen {\n",
+  "\tif c.Offset > info.Size() {\n",
   "TestValidate_InPlaceRewriteBelowSizeSeenInvalidates")
 
 m("FOLD cursorValid never checks the line-boundary byte",

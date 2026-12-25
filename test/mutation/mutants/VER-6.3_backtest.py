@@ -18,7 +18,7 @@ m("VER-6.3 the replay's coverage is not verified", R,
   "\t\tRecordedAtMS: calls[0].At.UnixMilli(), SessionID: session, Phase: store.PhasePost, State: store.StateUnverified,\n",
   "TestP6_BacktestReproducesTheLiveFires")
 m("VER-6.3 no post is replayed", R,
-  "\t\tif err := h.Flush(); err != nil || !c.Done {\n", "\t\tif err := h.Flush(); err != nil || true {\n",
+  "\t\tif !c.Done {\n", "\t\tif true {\n",
   "TestP6_BacktestReproducesTheLiveFires")
 m("VER-6.3 a fire counts twice", R,
   "\t\t\tout = append(out, Fire{Pattern: line.Pattern, Call: calls[line.AfterSeq]})\n",

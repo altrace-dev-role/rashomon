@@ -56,7 +56,7 @@ m("CSL-1 lines counted from 0", B,
 m("CSL-1 a nested boundary read", B,
   "text(line, out[bkType]) != \"system\" ||", "false ||", "TestCSL1_LastBoundaryIsTheLastCompactRecord")
 m("CSL-1 the read cap not kept", B,
-  "\tif fi.Size() > capBytes {\n", "\tif false && fi.Size() > capBytes {\n", "TestCSL1_LastBoundaryIsTheLastCompactRecord")
+  "\tf, err := openCapped(path, capBytes)\n", "\tf, err := openCapped(path, 1<<62)\n", "TestCSL1_LastBoundaryIsTheLastCompactRecord")
 m("CSL-1 directives after the boundary quoted", R,
   "\t\tif d.Line > 0 && d.Line < line {\n", "\t\tif d.Line > 0 {\n",
   "TestCSL1_TheBriefingQuotesWhatTheLastCompactionRemoved|TestCSL1_NoBriefingWithoutAQuoteADigestOrABoundary")

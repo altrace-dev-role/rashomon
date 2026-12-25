@@ -40,8 +40,8 @@ m("TRU-1 SetRootInWorkTree drops the other keys", "internal/store/install_record
   "\traw = map[string]json.RawMessage{}\n",
   "TestTRU1_|TestTRU44_InstallRecordUpdateKeepsTheIDAndUnknownKeys")
 m("TRU-1 SetRootInWorkTree creates a missing install.json", "internal/store/install_record.go",
-  "\tb, err := os.ReadFile(path)\n\tif errors.Is(err, os.ErrNotExist) {\n\t\treturn ErrNoStore\n\t}\n",
-  "\tb, err := os.ReadFile(path)\n\tif errors.Is(err, os.ErrNotExist) {\n\t\tb, err = []byte(`{\"install_id\":\"x\"}`), nil\n\t}\n",
+  "\tb, err := regfile.ReadCapped(path, maxInstallRecordBytes)\n\tif errors.Is(err, os.ErrNotExist) {\n\t\treturn ErrNoStore\n\t}\n",
+  "\tb, err := regfile.ReadCapped(path, maxInstallRecordBytes)\n\tif errors.Is(err, os.ErrNotExist) {\n\t\tb, err = []byte(`{\"install_id\":\"x\"}`), nil\n\t}\n",
   "TestTRU1_")
 m("TRU-1 a work tree confirmed before is asked about again", "cmd/rashomon/watch.go",
   "\t\tif recorded == plan.workTree {\n", "\t\tif recorded == plan.workTree && false {\n",

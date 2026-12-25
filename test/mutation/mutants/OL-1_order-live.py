@@ -29,7 +29,8 @@ m("OL-1 two checks that disagree keep the last", VO,
 m("OL-1 an unknown word reads no", VO,
   "\t\tt := triMaybe\n\t\tswitch c.Then {\n", "\t\tt := triNo\n\t\tswitch c.Then {\n", "TestOL1e_")
 m("OL-1 a check keys its landed seq", VO,
-  "\t\t\tseq = d\n", "\t\t\t_ = d\n", "TestOL1e_|TestOL1a_")
+  "\t\tseq := landed[c.LandedSeq]\n\t\tif seq == 0 {\n\t\t\tcontinue\n\t\t}\n",
+  "\t\tseq := c.LandedSeq\n", "TestOL1e_|TestOL1a_")
 m("OL-1 a call that raised nothing keeps no check", HK,
   "\t\tif len(view.ThenChecks) > 0 {\n", "\t\tif false {\n", "TestOL1b_")
 m("OL-1 the early return drops the checks", HK,

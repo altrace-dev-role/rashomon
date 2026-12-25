@@ -27,8 +27,8 @@ m("SP a file under subagents/ is main-agent spend unless its lines say sidechain
 m("SP a main-file line marked isSidechain is main-agent spend", "internal/spend/scan.go",
   "Subagent:   f.Subagent || l.IsSidechain,", "Subagent:   f.Subagent,", "TestAgent_")
 m("SP a workflow's subagent transcripts two levels down are not read", "internal/spend/discover.go",
-  "\t\tif ok, _ := filepath.Match(\"agent-*.jsonl\", d.Name()); ok {",
-  "\t\tif ok, _ := filepath.Match(\"agent-*.jsonl\", d.Name()); ok && filepath.Dir(p) == dir {", "TestAgent_")
+  "\t\tif ok, _ := filepath.Match(\"agent-*.jsonl\", d.Name()); !ok {",
+  "\t\tif ok, _ := filepath.Match(\"agent-*.jsonl\", d.Name()); !ok || filepath.Dir(p) != dir {", "TestAgent_")
 m("SP any trailing hyphenated word is read as a dated suffix", "internal/spend/price.go",
   "\tif i < 0 || !isDate(model[i+1:]) {", "\tif i < 0 {", "TestPriceKey_")
 m("SP a seven-digit suffix passes as a date", "internal/spend/price.go",
@@ -59,9 +59,9 @@ m("SP an amount under a cent renders as $0.00", "internal/spend/text.go",
 m("SP the plan-subscription sentence is not printed", "internal/spend/text.go",
   "\tfmt.Fprintf(&b, \"       %s\\n\", s.Pricing.Note)\n", "", "TestOutput_StatesTheBasis")
 m("SP a 5m write is judged against the 1h TTL", "internal/spend/spend.go",
-  "\t\t\tif gap > ttl5m {", "\t\t\tif gap > ttl1h {", "TestCacheExpiry_")
+  "\t\t\tif gap > ttl5m.Milliseconds() {", "\t\t\tif gap > ttl1h.Milliseconds() {", "TestCacheExpiry_")
 m("SP a 1h write is judged against the 5m TTL", "internal/spend/spend.go",
-  "\t\t\tif gap > ttl1h {", "\t\t\tif gap > ttl5m {", "TestCacheExpiry_")
+  "\t\t\tif gap > ttl1h.Milliseconds() {", "\t\t\tif gap > ttl5m.Milliseconds() {", "TestCacheExpiry_")
 m("SP the previous response is taken across files", "internal/spend/spend.go",
   "\t\t\tk := stream{f.idx, r.Subagent}\n\t\t\tbyFile[k] = append(byFile[k], r)\n\t\t}\n\t}\n\tout := map[*Response]Tokens{}\n\tfor k, rs := range byFile {\n\t\tsort.SliceStable(rs, func(i, j int) bool { return rs[i].StartMS < rs[j].StartMS })\n\t\tfor i := 1; i < len(rs); i++ {\n\t\t\tif rs[i].file != k.file {",
   "\t\t\tk := stream{0 * f.idx, r.Subagent}\n\t\t\tbyFile[k] = append(byFile[k], r)\n\t\t}\n\t}\n\tout := map[*Response]Tokens{}\n\tfor k, rs := range byFile {\n\t\tsort.SliceStable(rs, func(i, j int) bool { return rs[i].StartMS < rs[j].StartMS })\n\t\tfor i := 1; i < len(rs); i++ {\n\t\t\tif false && rs[i].file != k.file {",

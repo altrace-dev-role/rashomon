@@ -122,8 +122,8 @@ O = "internal/verify/rules_order.go"
 # rules_raise.go and the hook's carrying of the run) and forbid_code (codeOver,
 # undecided "content not read" at every applicable write).
 m("sr1b order reads a failed after as qualifying", "internal/verify/rules_order.go",
-  "\tcase h.exit == nil || *h.exit != 0 || !h.fg:\n",
-  "\tcase h.exit == nil || !h.fg:\n",
+  "\tcase h.exit != nil && *h.exit != 0:\n\t\treturn triNo\n",
+  "\tcase false && h.exit != nil && *h.exit != 0:\n\t\treturn triNo\n",
   "TestSR1q_")
 m("sr1b order ignores an invalidating write", "internal/verify/rules_order.go",
   "\t\tcase anyPath(r.InvalidatedBy, rel):\n\t\t\treturn triNo\n",
@@ -164,8 +164,8 @@ m("sr1b the rules step does not carry the run to an order rule", "internal/hook/
 # writes one for the After call (RulesAtCall's AfterHits, the hook's keepHits)
 # as it writes a rule_hit; the kind itself (store/afterhit.go, kinds.go).
 m("sr1b order reads a background after as qualifying", O,
-  "\tcase h.exit == nil || *h.exit != 0 || !h.fg:\n",
-  "\tcase h.exit == nil || *h.exit != 0:\n",
+  "\tcase h.exit == nil || !h.fg:\n",
+  "\tcase h.exit == nil:\n",
   "TestSR1q_")
 m("sr1b order reads an after in another directory as qualifying", O,
   "\tcase h.cwd != then.cwd:\n\t\treturn triNo\n",

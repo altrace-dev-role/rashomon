@@ -31,7 +31,7 @@ m("EDIT-MARKS a source path is read", E,
   '	if !containsFold(p, "test") && !containsFold(p, "spec") && !containsFold(p, "e2e") {', "	if false {", "TestEM6_")
 m("EDIT-MARKS a Write is read as an Edit", E,
   '	if tool != "Edit" && tool != "MultiEdit" {', '	if tool != "Edit" && tool != "MultiEdit" && tool != "Write" {', "TestEM6_")
-m("EDIT-MARKS an escaped ASCII byte is not that byte", E, "			if r < utf8Self {", "			if r < 0 {", "TestEM7_")
+m("EDIT-MARKS an escaped ASCII byte is not that byte", E, "			case r < utf8Self:", "			case r < 0:", "TestEM7_")
 m("EDIT-MARKS the marks allocate for an edit that moves nothing", E,
   "	root := jsonscan.ValueSpan(input)\n", "	input = append([]byte(nil), input...)\n	root := jsonscan.ValueSpan(input)\n", "TestEM10_")
 # The consent pin: a mark carries bytes of the edit. Two leaks, one in the
