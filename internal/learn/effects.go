@@ -37,7 +37,8 @@ const (
 // (section 7.2), with the covariates the intervals cluster on. Kind groups
 // lessons for the pooled fit. CheckKnown says whether Checked was recorded:
 // a check_regression opportunity followed by a run of the key's act (section
-// 4.4). A row of the label ledger does not carry it, so it is false there.
+// 4.4). A label row of another kind, or of a build before the row carried it,
+// leaves it false.
 type Obs struct {
 	Lesson, Kind, Mode, Arm string
 	Developer, Repo         string
@@ -75,7 +76,8 @@ func Observations(rows []LabelV3, developer, repo string) []Obs {
 			continue
 		}
 		out = append(out, Obs{Lesson: r.LessonID, Kind: r.Mode, Mode: r.Mode, Arm: r.Arm,
-			Developer: developer, Repo: repo, Recurred: r.Label == "refuted", Opportunity: r.Opportunities > 0})
+			Developer: developer, Repo: repo, Recurred: r.Label == "refuted", Opportunity: r.Opportunities > 0,
+			CheckKnown: r.CheckKnown, Checked: r.Checked})
 	}
 	return out
 }
@@ -417,11 +419,7 @@ func resample[C clustered](all []C, est func([]C) (float64, bool), alpha float64
 	if len(vals) < BootDraws/2 {
 		return Interval{}
 	}
-	slices.Sort(vals)
-	m := len(vals)
-	lo := int(math.Floor(alpha / 2 * float64(m)))
-	hi := int(math.Ceil((1-alpha/2)*float64(m))) - 1
-	return Interval{Lo: vals[min(max(lo, 0), m-1)], Hi: vals[min(max(hi, 0), m-1)], OK: true}
+	return percentile(vals, alpha)
 }
 
 // Decision is what section 8.3 or 8.4 says to do with a lesson.

@@ -60,6 +60,45 @@ func TestLearnEffectsPrintIsEightyColumnsAndNamesTheRules(t *testing.T) {
 	}
 }
 
+// TestLearnReport_OneDeveloperReadsTheirOwnSessions: with too few developers
+// the lesson's line counts them and gives the interval over their sessions, and
+// a strong lesson past 160 pairs an arm is said not to be parked, as --apply
+// decides it. Below 4 pairs an arm the line is what it was. Every line fits 80
+// columns.
+func TestLearnReport_OneDeveloperReadsTheirOwnSessions(t *testing.T) {
+	report := func(obs []learn.Obs) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := printEffects(&out, obs, map[string]learn.Tier{"L1": learn.TierProbation}); err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.SplitSeq(out.String(), "\n") {
+			if len(line) > 80 {
+				t.Errorf("line of %d columns: %q", len(line), line)
+			}
+		}
+		return out.String()
+	}
+	one := effectObs("L1", learn.ModePreventive, 1, 6, 2)
+	iv := learn.SessionBootstrap(one, learn.LookAlpha)
+	if want := fmt.Sprintf("\n    1 dev (8 for org); session [%+.3f, %+.3f]\n", iv.Lo, iv.Hi); !iv.OK || !strings.Contains(report(one), want) {
+		t.Errorf("one developer: the report lacks %q:\n%s", want, report(one))
+	}
+	if out := report(effectObs("L1", learn.ModePreventive, 3, 6, 2)); !strings.Contains(out, "\n    3 devs (8 for org); session [") {
+		t.Errorf("three developers:\n%s", out)
+	}
+	if out := report(append(one[:3:3], one[10:]...)); !strings.Contains(out, "effect ") || strings.Contains(out, "session [") {
+		t.Errorf("three pairs in one arm gave a session interval:\n%s", out)
+	}
+	var many []learn.Obs
+	for range 16 {
+		many = append(many, one...)
+	}
+	if out := report(many); !strings.Contains(out, "probation: no move (too few developers for org interval; not parked)") {
+		t.Errorf("160 pairs an arm with a strong effect:\n%s", out)
+	}
+}
+
 func TestLearnEffectsVerbTakesNoArgumentAndIsNotRefusedInAnAgentSession(t *testing.T) {
 	var out bytes.Buffer
 	if err := cmdLearn([]string{"report", "x"}, &out); err == nil || !strings.Contains(err.Error(), "no argument") {

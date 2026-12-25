@@ -15,8 +15,9 @@
 #             bytes. A tool whose product is "say what you actually observed"
 #             does not get to guess about its own payload.
 #   IT WILL   run the rashomon it placed once, with --help, to see whether that
-#             release has `rashomon demo`; that prints the usage text and
-#             writes nothing. Without the verb, no demo line is printed.
+#             release has `rashomon demo`, `edit-marks` and `graph index`; that
+#             prints the usage text and writes nothing. A command the release
+#             lacks is not printed.
 #   IT WILL NOT use sudo, write outside the install directory, edit your shell
 #             profile, or touch your Claude Code configuration. Installing
 #             rashomon records nothing; only running `rashomon watch` yourself
@@ -195,6 +196,21 @@ esac
 DEMO=no
 HELP=$("$INSTALL_DIR/rashomon" --help </dev/null 2>&1) || true
 if printf '%s\n' "$HELP" | grep -q -E '^ +rashomon demo( |$)'; then DEMO=yes; fi
+# The same question for the two optional steps after watch.
+MARKS=no
+if printf '%s\n' "$HELP" | grep -q -E '^ +rashomon edit-marks( |$)'; then MARKS=yes; fi
+INDEX=no
+if printf '%s\n' "$HELP" | grep -q -E '^ +rashomon graph index( |$)'; then INDEX=yes; fi
+# Both lists print these after watch, which makes the store that holds the
+# edit-marks switch.
+optional_steps() {
+  if [ "$MARKS" = yes ]; then
+    say "    rashomon edit-marks on  # also mark edits that move tests, skips or asserts"
+  fi
+  if [ "$INDEX" = yes ]; then
+    say "    rashomon graph index    # in a repository: brief the agent from its code"
+  fi
+}
 
 if [ "$ON_PATH" = yes ]; then
   say "Next:"
@@ -202,6 +218,7 @@ if [ "$ON_PATH" = yes ]; then
     say "    rashomon demo           # see it catch a false claim; uses no tokens"
   fi
   say "    rashomon watch          # install the recorders into your Claude Code settings"
+  optional_steps
   say "    claude                  # work normally"
   say "    rashomon report         # read the session back"
   say "    rashomon detach         # remove the recorders"
@@ -266,6 +283,7 @@ else
   esac
   say ""
   say "Then:"
+  optional_steps
   say "    claude                  # work normally"
   say "    rashomon report         # read the session back"
   say "    rashomon detach         # remove the recorders"

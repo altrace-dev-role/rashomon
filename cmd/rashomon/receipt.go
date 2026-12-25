@@ -99,7 +99,8 @@ record the trailer names to ` + receipt.NotesRef + ` for the new commit:
 ` + receipt.PostCommit + `
 The note is the checkpoint record as rashomon stored it: gate states, claim
 verdicts, and this project's path on this machine. It stays in this
-repository until you push it, and nothing pushes it but you:
+repository until you push it, and nothing pushes it but you. The trailer and
+the note are unsigned and advisory: any program run as you can write both.
 
   git push <remote> ` + receipt.NotesRef + `
 

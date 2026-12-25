@@ -39,7 +39,7 @@ func configRow(t *testing.T) FileRule {
 func TestEM_TheConfigRowNamesTheEditMarksSwitch(t *testing.T) {
 	row := configRow(t)
 	for _, want := range []string{
-		"edit_marks", "which you set by hand to on",
+		"`rashomon edit-marks on|off`, the key edit_marks, for you in every project",
 		"an Edit, MultiEdit or Write that ended ok, of a Go, Python, JavaScript or TypeScript, Rust, JVM (Java, Kotlin, Scala, Groovy), Ruby, PHP or .NET (C#, F#) source file",
 		"a mark holding table ids and line counts, and never a byte of the edit",
 		"suppressions", "counted in source files and test files alike", "counted only where the path contains test, spec or e2e",

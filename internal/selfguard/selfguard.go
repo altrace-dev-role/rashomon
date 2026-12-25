@@ -6,8 +6,8 @@
 // expansion, and consent <unit> off), spec trust and untrust, graph
 // knowledge trust (with ids or --all) and untrust, steer on and off, learn
 // on and off, learn approve, learn withdraw, learn import, learn label,
-// learn promote, learn share, learn report --apply, summary on and off, bodies
-// on and off, purge, detach, pause,
+// learn promote, learn share, learn report --apply, summary on and off,
+// edit-marks on and off, bodies on and off, purge, detach, pause,
 // resume, audit --keep, learn replay --label, learn mine, learn propose, learn
 // ingest, diagnose --out-pack, and measure --prepare of a store in use (an
 // empty scratch folder is any script's). Each reads AgentSignal before it opens or

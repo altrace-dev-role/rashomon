@@ -316,6 +316,55 @@ func TestInstall_AnOlderReleaseWithoutDemoOffersNothing(t *testing.T) {
 	}
 }
 
+// TestInstall_OffersTheOptionalStepsTheReleaseHas: `rashomon edit-marks on` and
+// `rashomon graph index` are printed once in each closing list, after watch,
+// when the placed rashomon lists them, each on its own; a release that lists
+// neither is offered neither. Break: print them without reading the usage text,
+// or leave them out of one list.
+func TestInstall_OffersTheOptionalStepsTheReleaseHas(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" || runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		t.Skip("install.sh installs on macOS and Linux, amd64 and arm64")
+	}
+	const marks, index = "    rashomon edit-marks on ", "    rashomon graph index "
+	usage := func(rows ...string) string {
+		return "#!/bin/sh\nprintf '%s\\n' 'usage: rashomon <command>' '  rashomon watch               install the recorders' '" +
+			strings.Join(rows, "' '") + "'\n"
+	}
+	const marksRow, indexRow = "  rashomon edit-marks [on|off] [--user]", "  rashomon graph index [DIR]     build the index"
+	for _, c := range []struct {
+		name, body string
+		want, not  []string
+	}{
+		{"both", usage(marksRow, indexRow), []string{marks, index}, nil},
+		{"edit-marks alone", usage(marksRow, "  rashomon graph view            no index here"), []string{marks}, []string{index}},
+		{"graph index alone", usage(indexRow), []string{index}, []string{marks}},
+		{"neither", helpWithoutDemo, nil, []string{marks, index}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			on, off := installersWithRashomon(t, "0.0.7", c.body)
+			for list, out := range map[string]string{"on PATH": on.out, "off PATH": off.out} {
+				watch := slices.Index(nextVerbs(out), "watch")
+				for _, w := range c.want {
+					verb := strings.Fields(w)[1]
+					if strings.Count(out, w) != 1 || watch < 0 || slices.Index(nextVerbs(out), verb) < watch {
+						t.Errorf("%s: want %q once, after watch:\n%s", list, w, out)
+					}
+				}
+				for _, n := range c.not {
+					if strings.Contains(out, n) {
+						t.Errorf("%s: offers %q, which the binary does not list:\n%s", list, n, out)
+					}
+				}
+				for l := range strings.SplitSeq(out, "\n") {
+					if n := len([]rune(l)); n > 80 && (strings.HasPrefix(l, marks) || strings.HasPrefix(l, index)) {
+						t.Errorf("%s: a line is %d columns, want at most 80: %q", list, n, l)
+					}
+				}
+			}
+		})
+	}
+}
+
 // installersWithRashomon installs, twice, a release whose rashomon is the
 // script body: once with the install directory on PATH, which ends in the short
 // list of commands, and once with it off PATH, which ends in the longer list

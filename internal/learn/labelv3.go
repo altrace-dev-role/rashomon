@@ -45,6 +45,10 @@ type Verdict struct {
 	// Opportunities counts the steps after the trigger at which the kind's
 	// Opportunity holds.
 	Opportunities int
+	// CheckKnown is whether Checked was read: a check_regression pair with an
+	// opportunity, whose key names a program. Checked is whether a run of the
+	// key's act followed the first opportunity (section 4.4's check rate).
+	CheckKnown, Checked bool
 }
 
 // rank orders the labels the rule moves up through.
@@ -72,7 +76,8 @@ func LabelV2(p Pair) (Verdict, error) {
 	}
 	v := Verdict{Label: steer.LabelUnresolved, EvidenceSeq: p.Trigger}
 	first := -1
-	for i, sv := range episode.Views(p.Steps, p.Options.Root) {
+	views := episode.Views(p.Steps, p.Options.Root)
+	for i, sv := range views {
 		if i > p.Trigger && r.Opportunity(p.Key, sv) {
 			v.Opportunities++
 			if first < 0 {
@@ -82,6 +87,9 @@ func LabelV2(p Pair) (Verdict, error) {
 	}
 	if first >= 0 {
 		v.Label, v.EvidenceSeq = steer.LabelConfirmed, first
+		if v.CheckKnown = hasCheck(p.Key); v.CheckKnown {
+			v.Checked = slices.ContainsFunc(views[first+1:], func(sv episode.StepView) bool { return runsCheck(p.Key.Act, sv) })
+		}
 	}
 	if at, ok := episode.Recurred(p.Key, p.Steps, p.Trigger, p.Options); ok {
 		v.Label, v.EvidenceSeq = steer.LabelRefuted, at
@@ -91,6 +99,20 @@ func LabelV2(p Pair) (Verdict, error) {
 		v.Label = p.Prev
 	}
 	return v, nil
+}
+
+// hasCheck is whether k names a check a later step can be read as a run of: a
+// check_regression key that names its act's program, which only a command's
+// signature has.
+func hasCheck(k episode.Key) bool {
+	return k.Kind == episode.CheckRegression && k.Act.Program != ""
+}
+
+// runsCheck is whether the step is a run of check, passed or not: the same
+// class and program, and the same verb where check has one.
+func runsCheck(check episode.ActSig, sv episode.StepView) bool {
+	act, ok := sv.Act()
+	return ok && act.Class == check.Class && act.Program == check.Program && (check.Verb == "" || act.Verb == check.Verb)
 }
 
 // The arms and modes of a label row (sections 7.3 and 8).
@@ -120,13 +142,18 @@ type LabelV3 struct {
 	Given         []int64     `json:"given"`
 	Opportunities int         `json:"opportunities"`
 	Closed        bool        `json:"closed"`
+	// CheckKnown and Checked are the verdict's. A row without them, one of
+	// another kind or of an earlier build, reads as not known.
+	CheckKnown bool `json:"check_known,omitempty"`
+	Checked    bool `json:"checked,omitempty"`
 }
 
 // Row is base with the fields the verdict decides: its version, rule, label,
-// evidence and opportunity count. The rest is the writer's.
+// evidence, opportunity count and check. The rest is the writer's.
 func (v Verdict) Row(base LabelV3) LabelV3 {
 	base.V, base.Rule, base.Label = 3, RuleV2, v.Label
 	base.EvidenceSeq, base.Opportunities = v.EvidenceSeq, v.Opportunities
+	base.CheckKnown, base.Checked = v.CheckKnown, v.Checked
 	return base
 }
 

@@ -169,8 +169,8 @@ func TestArguments_VersionPrintsNoVersionWhenGivenOne(t *testing.T) {
 // row, in README.md or docs/REFERENCE.md; usageCommand one the usage screen
 // offers a person.
 var (
-	readmeTableCommand = regexp.MustCompile("`rashomon ([a-z]+)")
-	usageCommand       = regexp.MustCompile(`^  rashomon ([a-z]+)`)
+	readmeTableCommand = regexp.MustCompile("`rashomon ([a-z]+(?:-[a-z]+)*)")
+	usageCommand       = regexp.MustCompile(`^  rashomon ([a-z]+(?:-[a-z]+)*)`)
 )
 
 // listedCommands is every command the README's short table, the full table in

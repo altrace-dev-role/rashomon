@@ -3,9 +3,9 @@ package disclose
 import "github.com/altrace-dev-role/rashomon/internal/store"
 
 // configFiles is the inventory's rows for the settings file `rashomon summary
-// on|off` and `rashomon steer off|on` write (cards REPORT1a, FUN-16 and
-// STEER-CLI1) and the keys a person sets by hand (edit_marks, W-M3.7, #207;
-// continue_untested and steer_headless), the lock its writers take, and the temporary file its write leaves. Like
+// on|off`, `rashomon steer off|on` and `rashomon edit-marks on|off` write
+// (cards REPORT1a, FUN-16 and STEER-CLI1; edit_marks, W-M3.7, #207) and the
+// keys a person sets by hand (continue_untested and steer_headless), the lock its writers take, and the temporary file its write leaves. Like
 // firedFiles, it sits apart from defaultFiles for Law 10.
 func configFiles() []FileRule {
 	return []FileRule{
@@ -13,8 +13,8 @@ func configFiles() []FileRule {
 			Base:    "",
 			Pattern: store.FileConfig,
 			Mode:    "0600",
-			Purpose: "the person's switches: whether the end-of-turn line prints its value line (`rashomon summary on|off`), whether the notes print (`rashomon steer off|on`) and whether lessons are learned and given (`rashomon learn off|on`), each for you or for one project; and whether edit marks are kept (the key edit_marks, which you set by hand to on and no command writes). " +
-				"Two more keys a person sets by hand: continue_untested, which set to false keeps the end of a turn from sending the agent back once; and steer_headless, which you set by hand to true and no command writes, and which gives the agent of claude -p, an Agent SDK program you record, or a run under CI the notes an attended session's agent gets. " +
+			Purpose: "the person's switches: whether the end-of-turn line prints its value line (`rashomon summary on|off`), whether the notes print (`rashomon steer off|on`) and whether lessons are learned and given (`rashomon learn off|on`), each for you or for one project; and whether edit marks are kept (`rashomon edit-marks on|off`, the key edit_marks, for you in every project). " +
+				"Two keys a person sets by hand: continue_untested, which set to false keeps the end of a turn from sending the agent back once; and steer_headless, which you set by hand to true and no command writes, and which gives the agent of claude -p, an Agent SDK program you record, or a run under CI the notes an attended session's agent gets. " +
 				"With edit_marks set to on, an Edit, MultiEdit or Write that ended ok, of a Go, Python, JavaScript or TypeScript, Rust, JVM (Java, Kotlin, Scala, Groovy), Ruby, PHP or .NET (C#, F#) source file, keeps in that call's record a mark holding table ids and line counts, and never a byte of the edit: " +
 				"for each of 35 kinds of line whose count the call raises or lowers, the kind's id and the net number of lines of it, with a basis word and the table's version; a call that moves no count keeps none. " +
 				"Twelve of the kinds are suppressions (a nolint, a type: ignore, an eslint-disable and the like), counted in source files and test files alike; the other 23 are a test's definition, a skip or an assertion, counted only where the path contains test, spec or e2e. " +

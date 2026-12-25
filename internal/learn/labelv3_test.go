@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -104,6 +105,72 @@ func TestLearnedFact2_DispatchesOnTheKindsRule(t *testing.T) {
 	v, err := LabelV2(Pair{Key: k, Steps: steps, Trigger: trigger})
 	if err != nil || v.Label != steer.LabelConfirmed || v.Opportunities != len(steps)-trigger-1 {
 		t.Errorf("registered rule: %+v, %v", v, err)
+	}
+}
+
+// edited appends an edit that landed to steps.
+func edited(steps *[]trace.Step) {
+	id := "c" + strconv.Itoa(len(*steps))
+	*steps = append(*steps,
+		trace.Step{Kind: trace.Call, Session: "s1", Cwd: "/w", Call: &trace.CallStep{ID: id, Tool: "edit", Class: trace.ActEdit,
+			Paths: []string{"/w/a.go"}, Changes: []trace.Change{{Path: "/w/a.go", Old: "x", New: "y"}}}},
+		trace.Step{Kind: trace.Result, Session: "s1", Cwd: "/w", Result: &trace.ResultStep{CallID: id}})
+}
+
+// checkKey is a check_regression key over the whole repository.
+func checkKey(program, verb string) episode.Key {
+	return episode.Key{V: episode.KeyVersion, Kind: episode.CheckRegression,
+		Act: episode.ActSig{Class: trace.ActExec, Program: program, Verb: verb}}
+}
+
+// TestLearnedFact2_ReadsWhetherTheCheckFollowedTheEdit (section 4.4's check
+// rate): a check_regression pair with an opportunity says whether a run of the
+// key's act came after it, passed or not. Another program, another verb, or a
+// run before the edit is not that check. A pair with no opportunity, of another
+// kind, or of a key with no program, says nothing either way.
+func TestLearnedFact2_ReadsWhetherTheCheckFollowedTheEdit(t *testing.T) {
+	const edit, failing = "EDIT", "FAIL "
+	other := checkKey("go", "test")
+	other.Kind = episode.SelfRevert
+	for _, c := range []struct {
+		name           string
+		key            episode.Key
+		after          []string // what follows the trigger, a run of go test
+		known, checked bool
+	}{
+		{"the edit is the last act", checkKey("go", "test"), []string{edit}, true, false},
+		{"the check follows", checkKey("go", "test"), []string{edit, "go test ./..."}, true, true},
+		{"the check follows and fails", checkKey("go", "test"), []string{edit, failing + "go test ./..."}, true, true},
+		{"the check ran before the edit alone", checkKey("go", "test"), []string{"go test ./...", edit}, true, false},
+		{"another verb follows", checkKey("go", "test"), []string{edit, "go build ./..."}, true, false},
+		{"another program follows", checkKey("go", "test"), []string{edit, "make test"}, true, false},
+		{"a key with no verb takes any", checkKey("go", ""), []string{edit, "go build ./..."}, true, true},
+		{"no edit, so no opportunity", checkKey("go", "test"), []string{"go test ./..."}, false, false},
+		{"a key with no program", checkKey("", ""), []string{edit, "go test ./..."}, false, false},
+		{"another kind with the same opportunity", other, []string{edit, "go test ./..."}, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var steps []trace.Step
+			trigger := run(&steps, "go test ./...", true)
+			for _, a := range c.after {
+				if a == edit {
+					edited(&steps)
+					continue
+				}
+				cmd, fails := strings.CutPrefix(a, failing)
+				run(&steps, cmd, !fails)
+			}
+			v, err := LabelV2(Pair{Key: c.key, Steps: steps, Trigger: trigger})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v.CheckKnown != c.known || v.Checked != c.checked {
+				t.Errorf("check known %v, checked %v (%d opportunities); want %v and %v", v.CheckKnown, v.Checked, v.Opportunities, c.known, c.checked)
+			}
+			if r := v.Row(LabelV3{}); r.CheckKnown != c.known || r.Checked != c.checked {
+				t.Errorf("the row says check known %v, checked %v; want %v and %v", r.CheckKnown, r.Checked, c.known, c.checked)
+			}
+		})
 	}
 }
 

@@ -20,7 +20,7 @@ const EffectsSchema = "rashomon.learn.effects/1"
 var ErrNoHoldoutComparison = errors.New("learn: no holdout comparison backs the raise; nothing was raised")
 
 // HoldoutVerdict is what one comparison of a lesson's two arms came to: what
-// Decide said, and the numbers it said it on. A lesson keeps the one that last
+// DecideFor said, and the numbers it said it on. A lesson keeps the one that last
 // moved it, so its tier can be checked against its reason.
 type HoldoutVerdict struct {
 	Decision    Decision `json:"decision"`
@@ -104,7 +104,7 @@ func EvaluateEffects(l *Ledger, obs []Obs, now time.Time) (EffectsFile, []Effect
 			continue
 		}
 		s, iv := EffectOf(in), Bootstrap(in, false, LookAlpha)
-		d, why := Decide(ls.Tier, s, iv)
+		d, why := DecideFor(ls.Tier, s, iv, ArmDevelopers(in))
 		v := HoldoutVerdict{Decision: d, Reason: why, Effect: s.Effect,
 			IntervalLo: iv.Lo, IntervalHi: iv.Hi, IntervalOK: iv.OK,
 			HoldoutN: s.Holdout.N, TreatedN: s.Treated.N, HoldoutRec: s.Holdout.Recurred, TreatedRec: s.Treated.Recurred,

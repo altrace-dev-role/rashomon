@@ -65,6 +65,16 @@ func (v StepView) Steps() []trace.Step {
 	return v.w.s.steps
 }
 
+// Act is the signature of the main-session act whose call is this step, and
+// whether there is one: a result, words, or a side session's call has none.
+func (v StepView) Act() (ActSig, bool) {
+	a := v.called()
+	if a == nil {
+		return ActSig{}, false
+	}
+	return a.sig, true
+}
+
 // called is the main-session act whose call is this step, nil when none.
 func (v StepView) called() *act { return v.act(func(w *window) map[int]int { return w.call }) }
 

@@ -105,6 +105,125 @@ func TestEffectsAvoidanceHarmIsALowerTreatedCheckRate(t *testing.T) {
 	}
 }
 
+// TestEffectsAvoidanceFiresOnTheLedgersOwnRows: the flag is read from the rows
+// the pair writer makes, through the line the ledger keeps, and not only from
+// an Obs a test fills in. Each session is open at its first Stop, with an edit
+// and no check yet; in some the check runs before the session closes, and the
+// closing row must say so.
+func TestEffectsAvoidanceFiresOnTheLedgersOwnRows(t *testing.T) {
+	k := checkKey("go", "test")
+	lessons := []Lesson{{ID: "L1", Tier: TierProbation, Text: "x", Key: &k, Mode: ModePreventive}}
+	// written is n closed pairs of one arm, the first checked of which ran the check.
+	written := func(held bool, n, checked int) []LabelV3 {
+		var rows []LabelV3
+		for i, made := 0, 0; made < n; i++ {
+			id := fmt.Sprintf("s%v-%d", held, i)
+			if held && !HeldBack(lessons[0], id) {
+				continue // a held-back line of a session with no such draw is the lab arm's
+			}
+			var s PairSession
+			s.ID, s.Shown = id, []Shown{{Key: "L1", AfterSeq: 1, Held: held}}
+			run(&s.Steps, "go test ./...", true)
+			edited(&s.Steps)
+			s.Seqs = []int64{1, 2, 3, 4}
+			open, left := PairRows(lessons, nil, s)
+			if len(open) != 1 || len(left) != 0 || open[0].Closed || !open[0].CheckKnown || open[0].Checked {
+				t.Fatalf("at the first Stop: %+v, %+v; want one open row, its check known and not run", open, left)
+			}
+			if made < checked {
+				run(&s.Steps, "go test ./...", true)
+				s.Seqs = append(s.Seqs, 5, 6)
+			}
+			s.Closed = true
+			closing, _ := PairRows(lessons, open, s)
+			for _, r := range append(open, closing...) {
+				b, err := r.Line()
+				if err != nil {
+					t.Fatal(err)
+				}
+				back, err := ParseLabel(b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows = append(rows, back)
+			}
+			made++
+		}
+		return rows
+	}
+	skips := EffectOf(Observations(append(written(true, 20, 16), written(false, 20, 8)...), "dev", "repo"))
+	if !skips.Avoidance || skips.Holdout.CheckN != 20 || skips.Holdout.Checked != 16 || skips.Treated.CheckN != 20 || skips.Treated.Checked != 8 {
+		t.Errorf("treated ran the check in 8 of 20 pairs against 16: %+v, want the avoidance flag on those counts", skips)
+	}
+	if d, _ := Decide(TierProbation, skips, Interval{}); d != DecisionDemote {
+		t.Errorf("the flag decides %q, want demote", d)
+	}
+	if s := EffectOf(Observations(append(written(true, 20, 8), written(false, 20, 16)...), "dev", "repo")); !s.CheckKnown || s.Avoidance {
+		t.Errorf("treated ran the check more often: %+v, want it known and no flag", s)
+	}
+}
+
+// TestSessionBootstrap_IsAnIntervalOverOneDevelopersPairs: one developer gets
+// an interval from MinSessionPairs pairs an arm and none below it in either
+// arm, the same one on each call; it covers the planted effect and narrows with
+// more pairs. The interval over developers is still refused on the same data.
+func TestSessionBootstrap_IsAnIntervalOverOneDevelopersPairs(t *testing.T) {
+	one := func(h, hrec, tr, trec int) []Obs {
+		return append(plant("L1", ModePreventive, ArmHoldout, "me", "r", h, hrec), plant("L1", ModePreventive, ArmTreated, "me", "r", tr, trec)...)
+	}
+	for _, c := range []struct {
+		h, t int
+		ok   bool
+	}{{4, 4, true}, {3, 4, false}, {4, 3, false}, {0, 40, false}, {40, 0, false}} {
+		if iv := SessionBootstrap(one(c.h, c.h/2, c.t, c.t/4), LookAlpha); iv.OK != c.ok {
+			t.Errorf("%d holdout and %d treated pairs: %+v, want OK %v", c.h, c.t, iv, c.ok)
+		}
+	}
+	obs := one(40, 24, 40, 8) // 60% against 20%
+	iv := SessionBootstrap(obs, LookAlpha)
+	if !iv.OK || iv.Lo <= 0 || iv.Lo >= 0.4 || iv.Hi <= 0.4 || iv.Hi >= 1 {
+		t.Errorf("interval %+v, want one above 0 around the planted 0.4", iv)
+	}
+	if again := SessionBootstrap(obs, LookAlpha); again != iv {
+		t.Errorf("the fixed seed gave %+v then %+v", iv, again)
+	}
+	if few := SessionBootstrap(one(10, 6, 10, 2), LookAlpha); few.Hi-few.Lo <= iv.Hi-iv.Lo {
+		t.Errorf("ten pairs an arm give %+v, no wider than forty's %+v", few, iv)
+	}
+	if org := Bootstrap(obs, false, LookAlpha); org.OK {
+		t.Errorf("one developer has an interval over developers: %+v", org)
+	}
+}
+
+// TestDecideFor_ParksNoStrongLessonForWantOfDevelopers: the park after ParkAt
+// pairs is held back only where no interval could be had for want of
+// developers and the effect is ParkBand or more; Decide's every other word
+// stands.
+func TestDecideFor_ParksNoStrongLessonForWantOfDevelopers(t *testing.T) {
+	st := func(effect float64, avoid bool) Stat {
+		return Stat{Holdout: Arm{N: ParkAt}, Treated: Arm{N: ParkAt}, Effect: effect, Avoidance: avoid}
+	}
+	for _, c := range []struct {
+		name string
+		s    Stat
+		iv   Interval
+		devs int
+		want Decision
+	}{
+		{"strong, one developer", st(0.3, false), Interval{}, 0, DecisionNone},
+		{"at the park band", st(ParkBand, false), Interval{}, MinDevelopers - 1, DecisionNone},
+		{"weak, one developer", st(0.09, false), Interval{}, 0, DecisionPark},
+		{"harmful, one developer", st(-0.3, false), Interval{}, 0, DecisionPark},
+		{"strong but avoided", st(0.3, true), Interval{}, 0, DecisionDemote},
+		{"enough developers and no interval", st(0.3, false), Interval{}, MinDevelopers, DecisionPark},
+		{"an interval that says park", st(0.3, false), Interval{Lo: -0.05, Hi: 0.4, OK: true}, 0, DecisionPark},
+	} {
+		if got, why := DecideFor(TierProbation, c.s, c.iv, c.devs); got != c.want || why == "" {
+			t.Errorf("%s: %q (%q), want %q with a reason", c.name, got, why, c.want)
+		}
+	}
+}
+
 func TestEffectsBootstrapIntervalCoversThePlantedEffect(t *testing.T) {
 	obs := devs("L1", "r", 12, 3, 1) // holdout 40% on average, treated 20%: effect 0.2
 	iv := Bootstrap(obs, false, 0.05)
@@ -217,6 +336,27 @@ func TestEffectsDecideFollowsSection83(t *testing.T) {
 		if got := Look(n); got != want {
 			t.Errorf("Look(%d) = %d, want %d", n, got, want)
 		}
+	}
+}
+
+// TestEvaluateEffects_LeavesOneDevelopersStrongLessonOnProbation: 160 pairs an
+// arm from one install, holdout recurring half the time and treated a tenth,
+// move no tier and keep no demoting verdict; the same pairs with no effect
+// still park. Neither promotes: that needs the interval over developers.
+func TestEvaluateEffects_LeavesOneDevelopersStrongLessonOnProbation(t *testing.T) {
+	l := keyedLedger(t, t.TempDir())
+	pairs := func(hrec, trec int) []Obs {
+		return append(plant("npm-ci", ModePreventive, ArmHoldout, "me", "r", ParkAt, hrec),
+			plant("npm-ci", ModePreventive, ArmTreated, "me", "r", ParkAt, trec)...)
+	}
+	ef, moves := EvaluateEffects(l, pairs(80, 16), t1)
+	if v := ef.Verdicts["npm-ci"]; len(moves) != 0 || v.Decision != DecisionNone || v.IntervalOK || v.demotes() || v.AllowsPromote() ||
+		v.Reason != "too few developers for org interval; not parked" {
+		t.Errorf("a strong lesson of one developer: moves %+v, verdict %+v; want none, not parked", moves, v)
+	}
+	ef, moves = EvaluateEffects(l, pairs(40, 40), t1)
+	if v := ef.Verdicts["npm-ci"]; len(moves) != 1 || moves[0].To != TierDemoted || v.Decision != DecisionPark {
+		t.Errorf("a lesson with no effect: moves %+v, verdict %+v; want it parked", moves, v)
 	}
 }
 

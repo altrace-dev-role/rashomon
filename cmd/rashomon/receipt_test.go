@@ -230,7 +230,7 @@ func TestRG1c_PushIsExplicitOnly(t *testing.T) {
 		t.Fatalf("receipt on: exit %d, stderr %q", code, errb.String())
 	}
 	for _, want := range []string{receipt.PrepareCommitMsg, receipt.PostCommit,
-		"\n  git push <remote> refs/notes/rashomon\n"} {
+		"\n  git push <remote> refs/notes/rashomon\n", "unsigned and advisory"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("receipt on does not print %q", want)
 		}

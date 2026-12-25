@@ -18,7 +18,8 @@ import (
 const (
 	// FileConfig is the settings file a person's switches live in, beside the
 	// anchors under the store root (`rashomon summary on|off`, `rashomon steer
-	// off|on` and `rashomon learn off|on` write it). Absent, every switch is
+	// off|on`, `rashomon learn off|on` and `rashomon edit-marks on|off` write
+	// it). Absent, every switch is
 	// at its default, which for the summary, the notes and the learner is on
 	// (FUN-16, D71) and for the edit marks is off.
 	FileConfig = "config.json"
@@ -65,8 +66,8 @@ type Config struct {
 	// switch that is off by default: absent, or any value but "on", writes
 	// none. Of those, only a non-empty value the person wrote says anything,
 	// and it says switched_off in the execution's edit_marks_withheld
-	// (EditMarksSwitchedOff). It is set by hand in config.json; no verb
-	// writes it.
+	// (EditMarksSwitchedOff). `rashomon edit-marks on|off` writes it, for the
+	// person and every project: there is no key by project.
 	EditMarks string `json:"edit_marks,omitempty"`
 	// ContinueUntested is whether a Stop may continue the turn once on what
 	// the record says of it: a done claim over an untested change or a failed

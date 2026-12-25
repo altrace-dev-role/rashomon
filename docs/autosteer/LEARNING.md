@@ -400,6 +400,10 @@ R7 holds as before: the rule never reads written paths in order to confirm.
 
 `given` lists the seqs where the lesson was shown, or would have been, including after compactions.
 
+A `check_regression` pair with an opportunity also carries `"check_known":true`, and `"checked":true`
+when a run of `K.Act` followed the first opportunity (the check rate of section 4.4). Any other row
+leaves both out, and an older row without them reads as not known.
+
 The pin test changes in the same PR, red first. Karthik will amend the issue-204 answer to Q2 to
 match.
 
@@ -428,6 +432,11 @@ For one lesson:
 repository strata kept. With fewer than 8 developers, the per-lesson interval is reported as "too
 few developers for an interval" rather than as a narrow one.
 
+One install has one developer, so `learn report` gives it a second interval, for reading only: a
+bootstrap over that install's own (lesson, session) pairs, inside each arm, from 4 pairs an arm. It is
+printed as `1 dev (8 for org); session [lo, hi]`. It says nothing of other developers, and no tier
+moves on it.
+
 **Pooled across lessons** (the feature-level answer), the estimate is the stratified difference,
 with the same bootstrap, computed separately for each mode. Preventive and corrective lessons are
 never pooled together.
@@ -440,6 +449,10 @@ never pooled together.
 | any → demoted | At any look, the upper bound is below 0 (harm), or the avoidance flag is on |
 | probation → parked | The interval sits inside (−0.10, +0.10), which needs about 160 pairs per arm, or there is no lower bound above 0 after 160 pairs in the smaller arm |
 | any → retired | The scope is gone, the lesson is superseded, or a person retires it |
+
+With fewer than 8 developers there is no lower bound to have, so the 160-pair rule alone would park
+every lesson of a single install. There, a lesson whose effect is 0.10 or more is not parked: it
+stays on probation. A smaller effect still parks.
 
 **Parked is not retired** (point 4: leakage pushes effects to zero, so a zero does not prove a lesson
 failed). A parked lesson stops costing note budget, stays in the ledger, and can be re-armed by a

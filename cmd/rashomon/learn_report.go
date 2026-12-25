@@ -130,6 +130,32 @@ func interval(iv learn.Interval) string {
 	return fmt.Sprintf("[%+.3f, %+.3f]", iv.Lo, iv.Hi)
 }
 
+// lessonInterval is one lesson's interval in the report: iv, the one over
+// developers that moves a tier, where there is one. Too few developers give
+// none, and the line then says how many there are of how many, and gives the
+// interval over these pairs' own sessions, which moves no tier.
+func lessonInterval(in []learn.Obs, iv learn.Interval) string {
+	if iv.OK {
+		return interval(iv)
+	}
+	siv := learn.SessionBootstrap(in, learn.LookAlpha)
+	if !siv.OK {
+		return interval(iv)
+	}
+	devs := map[string]bool{}
+	for _, o := range in {
+		devs[o.Developer] = true
+	}
+	word := "devs"
+	if len(devs) == 1 {
+		word = "dev"
+	}
+	if siv.Lo == siv.Hi {
+		return fmt.Sprintf("%d %s (%d for org); session %+.3f (no spread)", len(devs), word, learn.MinDevelopers, siv.Lo)
+	}
+	return fmt.Sprintf("%d %s (%d for org); session %s", len(devs), word, learn.MinDevelopers, interval(siv))
+}
+
 // printEffects is the report: per lesson the effect, the arms beside it, the
 // tier rule's reading and the early rule of the fit, then the pooled effect
 // of each mode that has pairs. Lines are at most 80 columns.
@@ -161,7 +187,7 @@ func printEffects(w io.Writer, obs []learn.Obs, tiers map[string]learn.Tier) err
 			fmt.Fprintf(w, "no effect yet: holdout %d pairs, treated %d\n", s.Holdout.N, s.Treated.N)
 			continue
 		}
-		fmt.Fprintf(w, "effect %+.3f\n    %s\n", s.Effect, interval(iv))
+		fmt.Fprintf(w, "effect %+.3f\n    %s\n", s.Effect, lessonInterval(in, iv))
 		fmt.Fprintf(w, "    holdout %d/%d recurred, treated %d/%d; opportunity %.0f%% / %.0f%%\n",
 			s.Holdout.Recurred, s.Holdout.N, s.Treated.Recurred, s.Treated.N,
 			100*s.Holdout.OppRate(), 100*s.Treated.OppRate())
@@ -173,7 +199,7 @@ func printEffects(w io.Writer, obs []learn.Obs, tiers map[string]learn.Tier) err
 			fmt.Fprintf(w, "    check rate %.0f%% / %.0f%%%s\n", 100*s.Holdout.CheckRate(), 100*s.Treated.CheckRate(), flag)
 		}
 		if tier, ok := tiers[id]; ok {
-			d, why := learn.Decide(tier, s, iv)
+			d, why := learn.DecideFor(tier, s, iv, learn.ArmDevelopers(in))
 			if d == learn.DecisionNone {
 				d = "no move"
 			}
