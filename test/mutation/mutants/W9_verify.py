@@ -20,7 +20,7 @@ m("W9 a climbing path from above is not a store write", P, "!reaches(dir, path.C
 m("W9 the store segment is matched by case", P, "strings.ToLower(path.Clean(p))", "path.Clean(p)", "TestW7A2M5_TheStoreSegmentIsMatchedWithoutCase")
 m("W9 an optional gate is required evidence", R, "if gates[i].Kind == k && gates[i].Required {", "if gates[i].Kind == k {", CLAIM)
 m("W9 require-evidence reads the raw gate state", R, "max(t, gateTri(claimState(&gates[i])))", "max(t, gateTri(gates[i].State))", CLAIM)
-m("W9 a hidden after still matches", OR, "if c.Hidden {", "if false && c.Hidden {", NORUN)
+m("W9 a hidden after still matches", OR, "if c.Hidden || c.Guarded {", "if c.Guarded {", NORUN)
 m("W9 a line that hides its after is not asked", OR, "hidden = hidden || lineHides(after, lines, seq)", "hidden = hidden || false && lineHides(after, lines, seq)", NORUN)
 m("W9 the pre-tool raise ignores a hidden after", RR, "afterMatch(dr.Rule.After, &ordLine)", "lineMatch(dr.Rule.After, &ordLine)", NORUN)
 m("W9 a run's masked status is a green after", OR, "return d.Seq, shape.StatusHidden(masked)", "return d.Seq, false && shape.StatusHidden(masked)", HIDE)

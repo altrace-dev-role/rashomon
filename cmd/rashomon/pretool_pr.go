@@ -186,19 +186,7 @@ func mcpBoundary(tool string, input json.RawMessage) (verify.Boundary, bool) {
 
 // gitPush reports `git push`, past git's own options, that is no dry run.
 func gitPush(words []string) bool {
-	if path.Base(words[0]) != "git" {
-		return false
-	}
-	at := 1
-	for at < len(words) && strings.HasPrefix(words[at], "-") {
-		if words[at] == "-C" || words[at] == "-c" {
-			at++ // its value
-		} else if verify.GitLongValueOption(words[at]) {
-			at++
-		}
-		at++
-	}
-	return at < len(words) && words[at] == "push" && !slices.Contains(words, "--dry-run") && !slices.Contains(words, "-n")
+	return verify.GitVerb(words) == "push" && !slices.Contains(words, "--dry-run") && !slices.Contains(words, "-n")
 }
 
 // gitCommit reports `git commit`, past git's own options, that is no dry run.

@@ -34,6 +34,19 @@ func TestPG13_GuardedIsPastAnOrOfItsList(t *testing.T) {
 		{"for i in 1 2; do a || b; done; c", "for a b! c"},
 		{"a; case x in y) b;; esac; c", "a case c!"},
 		{"a 'x || y'; b", "a b"},
+		// A close that ends its line ends the list too.
+		{"a || { b; }\nc", "a b! c"},
+		{"a || if b; then c; fi\nd", "a b! c! d"},
+		{"a || if b\nthen\nc\nfi\nd", "a b! c! d"},
+		{"a || { { b; }\nc; }; d", "a b! c! d"},
+		// A group the shell opens past a stage's first word.
+		{"a || ( time { b; }; c ); d", "a time! c! d"},
+		{"a || { time { b; }; c; }; d", "a time! c! d"},
+		{"a || ( function f { b; }; c ); d", "a function! c! d"},
+		{"a || { time { if b; then c; fi; }; d; }", "a time! c! d!"},
+		// A close of another kind than the group's: the walk is lost.
+		{"a || ( b; }; c", "a b! c!"},
+		{"a || { b; fi; c; }; d", "a b! c! d!"},
 	} {
 		cmds, ok := Commands(c.line)
 		var got []string

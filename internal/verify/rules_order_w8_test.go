@@ -74,7 +74,8 @@ func TestW8_AnAfterThatHidesItsStatusIsNotAGreenAfter(t *testing.T) {
 // so the call's records say nothing of a line that hides its status, and the
 // exit 0 of `./scripts/check.sh || true` qualified the Then as a green After.
 // The line itself says it: the post's hit is a maybe one where a pipe, a
-// `||`, a `;` or a `&` stands after the After, and the judge reads a hit an
+// `||`, a `;` or a `&` stands after the After, or a `||` before it may have
+// skipped it, and the judge reads a hit an
 // earlier post left certain as maybe from the call's recorded line, so the
 // Then reads unknown. A line that ends with the After's own status, `&&`
 // before or after it, stays a green After. Premise: shape reads no hidden
@@ -96,6 +97,9 @@ func TestW8_AnAfterThatIsNoRunnerHidesItsStatusTheSame(t *testing.T) {
 		{"./scripts/check.sh\necho done", script, true},
 		{"./scripts/check.sh &", script, true},
 		{"./scripts/check.sh && echo ok || true", script, true},
+		{"test -f .skip || ./scripts/check.sh", script, true},
+		{"test -f .skip || { cd infra && terraform plan; }", plan, true},
+		{"test -d out || mkdir out; ./scripts/check.sh", script, false},
 		{"terraform plan | tee log", plan, true},
 		{"terraform plan -out tf.plan 2>&1 | tail -20", plan, true},
 		{"terraform plan", plan, false},

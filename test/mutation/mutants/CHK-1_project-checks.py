@@ -41,8 +41,8 @@ m("CHK-1 the steer line keeps the script's path", G,
   "\treturn note, record\n}", "\treturn note, note\n}", "TestPRGate_TheRetryLoop")
 m("CHK-1 a dry run is a push", C,
   "!slices.Contains(words, \"--dry-run\")", "true", "TestPRGate_BoundaryCall")
-m("CHK-1 git's own options hide a push", C,
-  "\t\tif words[at] == \"-C\" || words[at] == \"-c\" {", "\t\tif words[at] == \"-c\" {", "TestPRGate_BoundaryCall")
+m("CHK-1 git's own options hide a push", "internal/verify/windows.go",
+  "case w == \"-C\" || w == \"-c\" || ", "case w == \"-c\" || ", "TestPRGate_BoundaryCall")
 m("CHK-1 a server's read is a pull request", C,
   "|| !slices.Contains([]string{\"create\", \"update\", \"edit\", \"merge\"}, verb)", "|| verb == \"\"", "TestPRGate_BoundaryCall")
 
