@@ -50,9 +50,14 @@ func (r *reader) contracts() {
 // it, and one past it makes no contract: cut, it would be another's.
 const maxContractBytes = 1024
 
+// maxMethodBytes is how long the method of a request or a route may be. The
+// longest one registered has 17 bytes. A request inside another finds the
+// innermost's method, so one of a file's length would be kept once for each.
+const maxMethodBytes = 32
+
 // contract writes one contract, read at token i.
 func (r *reader) contract(c Contract, i int) {
-	if len(c.Name) > maxContractBytes {
+	if len(c.Name) > maxContractBytes || len(c.Method) > maxMethodBytes {
 		return
 	}
 	c.Line, c.At = r.t[i].line, r.t[i].at
@@ -163,9 +168,13 @@ func (r *reader) bareRoute(i int) {
 // lists, or the handler of each one, or each one called on its result. A
 // method is a string of the list itself: one a call in the list holds is that
 // call's, and read here too, a list inside a list inside a list would serve
-// the innermost's strings once for every level.
+// the innermost's strings once for every level. The path is cut to its route
+// once, and not again for each method.
 func (r *reader) routes(i int, args [][2]int, server bool) {
-	path := r.t[args[0][0]].text
+	path := route(r.t[args[0][0]].text)
+	if len(path) > maxContractBytes {
+		return // no route of it is kept (contract)
+	}
 	found := false
 	each := func(k, end int) {
 		for ; k < end; k = r.past(k) {
@@ -199,11 +208,16 @@ func (r *reader) routes(i int, args [][2]int, server bool) {
 }
 
 // methodOf is the text of the string set under the key method in the braces of
-// args, in capitals, or GET.
+// args, in capitals, or GET. One past maxMethodBytes is given as the file
+// spells it, which copies nothing, and contract drops the request.
 func (r *reader) methodOf(args [][2]int) string {
 	if len(args) > 0 { // from the first to the end of the last, the commas between no key
 		if k := firstOf(r.spotted().methods, args[0][0], args[len(args)-1][1]); k >= 0 {
-			return strings.ToUpper(r.t[k+2].text)
+			text := r.t[k+2].text
+			if len(text) > maxMethodBytes {
+				return text
+			}
+			return strings.ToUpper(text)
 		}
 	}
 	return "GET"
@@ -241,8 +255,11 @@ func (r *reader) event(name string, args [][2]int, i int) {
 }
 
 // isTopic reports whether s may be an event's name: one word of letters,
-// digits and marks.
+// digits and marks, no longer than a contract's name may be.
 func isTopic(s string) bool {
+	if len(s) > maxContractBytes {
+		return false
+	}
 	for i := 0; i < len(s); i++ {
 		if c := s[i]; !(letter(c) && c < 0x80 || digit(c) || strings.IndexByte(".:/-", c) >= 0) {
 			return false
@@ -296,8 +313,8 @@ func (r *reader) annotation(i int, pre prefixes) {
 		if p := pre.in.at(r.t[i].at); p >= 0 {
 			base = pre.paths[p]
 		}
-		if len(base) > maxContractBytes {
-			return // no route of it is kept (contract), and none copies it
+		if len(base) > maxContractBytes || len(path) > maxContractBytes {
+			return // no route of either is kept (contract), and none copies it
 		}
 		if r.is(i+1, "RequestMapping") && r.is(i+2, "(") {
 			if k := lastOf(r.spotted().verbs, i+3, r.t[i+2].pair); k >= 0 {

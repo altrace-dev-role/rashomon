@@ -151,6 +151,59 @@ func TestW9C_L2_ARefusedLinkCostsTheHookOneLoad(t *testing.T) {
 	}
 }
 
+// TestW9C_L2_ALinkedStateDirCostsNoLoadTwice: a .pgraph committed as a link out
+// of the tree was refused only when the sync came to write, after its log was
+// read and every module loaded, on every call. It is refused before either: the
+// log behind it does not decode, and nothing says so. One that stays inside the
+// tree is written through, so a refusal of the tree is remembered there as it
+// is in a directory. Break: open the state directory at the write alone, or
+// remember a refusal only where .pgraph is no link.
+func TestW9C_L2_ALinkedStateDirCostsNoLoadTwice(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	hook := func(root, what string, wantLoads int, refused bool) {
+		t.Helper()
+		before := loads
+		code, out, errs := hookRun(t, payload(root))
+		if code != 0 || out != "" || loads-before != wantLoads || strings.HasPrefix(errs, "pgraph: not synced (") != refused {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q, %d loads; want 0, silence, a refusal %v, %d", what, code, out, errs, loads-before, refused, wantLoads)
+		}
+	}
+	link := func(root, target string) {
+		t.Helper()
+		if err := os.Symlink(target, filepath.Join(root, pgraph.StateDir)); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+	}
+
+	root := repo(t, smallModule)
+	outside := module(t, map[string]string{pgraph.LogFile: "not a log\n"})
+	link(root, outside)
+	hook(root, "a link out of the tree", 0, true)
+	hook(root, "the same link again", 0, true)
+	before := loads
+	if code, _, errs := sync(root); code != 1 || loads != before || strings.Contains(errs, "decode") || strings.Contains(errs, outside) {
+		t.Errorf("a person's sync: exit %d, %d loads, stderr %q; want 1 and none, with nothing of the log behind the link", code, loads-before, errs)
+	}
+	if ents, err := os.ReadDir(outside); err != nil || len(ents) != 1 || string(read(t, filepath.Join(outside, pgraph.LogFile))) != "not a log\n" {
+		t.Errorf("the directory outside holds %v (%v), want its log alone, as it was", ents, err)
+	}
+
+	root = repo(t, smallModule)
+	if err := os.Mkdir(filepath.Join(root, "state"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link(root, "state")
+	broken := filepath.Join(root, "a", "x.go")
+	write(t, broken, "package a\n\nvar x int = \"\"\n")
+	hook(root, "a tree that does not compile", 1, true)
+	hook(root, "the same tree again", 0, false)
+	write(t, broken, "package a\n\nvar x int\n")
+	hook(root, "the tree repaired", 1, false)
+	if _, err := os.Stat(filepath.Join(root, "state", pgraph.LogFile)); err != nil {
+		t.Errorf("the repaired tree was not synced through the link: %v", err)
+	}
+}
+
 // TestW9C_L8_ARenameIsTriedAgainOnWindowsAlone: a reader that has the old
 // file open fails the rename there for as long as it reads, and the sync was
 // lost to it. Break: try once, or try again on any system or after any error,
@@ -223,13 +276,14 @@ func TestW9C_L12_HelpIsNoError(t *testing.T) {
 // writes anything. Break: return no error for a missing log.
 func TestW9C_L13_ACompactionOfNoLogSaysSo(t *testing.T) {
 	root := module(t, smallModule)
+	name := filepath.FromSlash(".pgraph/pgraph.log") // as the command spells it here
 	run1 := func() (int, string, string) {
 		var out, errb bytes.Buffer
 		code := run([]string{"compact", root}, &out, &errb)
 		return code, out.String(), errb.String()
 	}
 	code, out, errs := run1()
-	if code != 1 || out != "" || !strings.HasPrefix(errs, "pgraph: compact: there is no .pgraph/pgraph.log here") || !strings.Contains(errs, "pgraph sync <root>") {
+	if code != 1 || out != "" || !strings.HasPrefix(errs, "pgraph: compact: there is no "+name+" here") || !strings.Contains(errs, "pgraph sync <root>") {
 		t.Errorf("no log: exit %d, stdout %q, stderr %q; want 1, naming the log and the command that writes it", code, out, errs)
 	}
 	if _, err := os.Lstat(filepath.Join(root, ".pgraph")); err == nil {
@@ -238,7 +292,7 @@ func TestW9C_L13_ACompactionOfNoLogSaysSo(t *testing.T) {
 	log := filepath.Join(root, ".pgraph", pgraph.LogFile)
 	write(t, log, "not a log\n")
 	code, out, errs = run1()
-	if code != 1 || out != "" || !strings.HasPrefix(errs, "pgraph: compact: .pgraph/pgraph.log does not decode") || string(read(t, log)) != "not a log\n" {
+	if code != 1 || out != "" || !strings.HasPrefix(errs, "pgraph: compact: "+name+" does not decode") || string(read(t, log)) != "not a log\n" {
 		t.Errorf("a corrupt log: exit %d, stdout %q, stderr %q; want 1 naming it, and the log left", code, out, errs)
 	}
 	fitsAndNamesNo(t, "a corrupt log", errs, root)

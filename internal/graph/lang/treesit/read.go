@@ -171,6 +171,12 @@ func Scan(rel string, content []byte) (File, error) { return scanFile(rel, conte
 // the names it shares with other modules, where its language has a reader
 // of them (spec.calls).
 func scanFile(rel string, content []byte, calls bool) (File, error) {
+	return scanParts(rel, content, true, calls)
+}
+
+// scanParts is scanFile, and without contracts it reads none of those: an edit
+// writes none (Overlay), and is read while the person waits.
+func scanParts(rel string, content []byte, contracts, calls bool) (File, error) {
 	sp := specFor(rel)
 	if sp == nil {
 		return File{}, ParseError{Why: "a file of no language read here"}
@@ -194,7 +200,9 @@ func scanFile(rel string, content []byte, calls bool) (File, error) {
 	if err := cmp.Or(sp.read(r), r.refused(), r.overlong()); err != nil {
 		return File{Lang: sp.lang}, err
 	}
-	r.contracts()
+	if contracts {
+		r.contracts()
+	}
 	if r.named != nil {
 		sp.calls(r)
 	}

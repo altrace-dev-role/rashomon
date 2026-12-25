@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -250,7 +251,9 @@ func EncodeDigests(root string, progs []*Program) ([]byte, error) {
 // encodeDigests renders lines under DigestsHeader in path order, then in
 // package order (a file two packages compile, one through a link, has a line
 // for each), refusing a field the format cannot carry (empty, a tab or a
-// newline in it).
+// newline in it). A line given twice is written once: a package that compiles
+// a file and a link to it in its own directory gives the file, resolved, for
+// each of the two, and a reader refuses a file named twice for one package.
 func encodeDigests(lines []digestLine) ([]byte, error) {
 	sort.Slice(lines, func(i, j int) bool {
 		if lines[i].path != lines[j].path {
@@ -260,7 +263,7 @@ func encodeDigests(lines []digestLine) ([]byte, error) {
 	})
 	var b strings.Builder
 	b.WriteString(DigestsHeader + "\n")
-	for _, l := range lines {
+	for _, l := range slices.Compact(lines) {
 		for _, f := range [...]string{l.pkg, l.path, l.sum} {
 			if err := checkField("digest field", f); err != nil {
 				return nil, err

@@ -187,11 +187,11 @@ func hookSync(ctx context.Context, start string, debounce time.Duration) (synced
 	}
 	s, err := syncLocked(ctx, root, tree, debounce, locked)
 	if treeRefused(ctx, err) {
-		if fi, serr := os.Lstat(dir); serr == nil && fi.IsDir() {
-			if sd, serr := stateDir(root, false); serr == nil {
-				_ = writeAtomic(sd, walkFile, encodeWalk(walk, nil, nil, nil))
-				sd.Close()
-			}
+		// The directory itself, or a link to one inside the root, which a
+		// sync writes through too.
+		if sd, serr := stateDir(root, false); serr == nil {
+			_ = writeAtomic(sd, walkFile, encodeWalk(walk, nil, nil, nil))
+			sd.Close()
 		}
 	}
 	return s, err

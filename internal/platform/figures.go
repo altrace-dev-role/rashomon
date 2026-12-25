@@ -135,7 +135,10 @@ func Figures(ctx context.Context, root string, names []string, bound Bound) []Na
 			}
 			own := fr.fresh(pkg)
 			result := NameFigures{Name: symbolName(id, pkg), Dir: path.Dir(dg.byPkg[pkg][0])}
-			itself, _ := packageBoundary(root, result.Dir, seen.within(pkg))
+			itself, _, err := packageBoundary(ctx, root, result.Dir, seen.within(pkg))
+			if err != nil {
+				return nil
+			}
 			result.Boundary = itself
 			if seen.hasReflect() && !strings.HasPrefix(itself, BoundaryReflect) {
 				result.Boundary = strings.TrimSuffix(BoundaryReflect+","+itself, ",")

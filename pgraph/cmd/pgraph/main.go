@@ -380,7 +380,17 @@ func syncRoot(ctx context.Context, abs string, debounce time.Duration) (synced, 
 // says, and the next hook past the debounce syncs a tree that has not
 // changed since. A kept sync that changes no fact leaves the log file alone,
 // since its time is the debounce's clock.
+//
+// A .pgraph the sync could not write in, a link out of the tree say, is
+// refused first (stateDir): found at the write, it would cost every hook call
+// a read of the log behind it and a load of the whole tree. One that is not
+// there is made at the write, so a sync that fails leaves none.
 func syncLocked(ctx context.Context, abs string, tree pgraph.Tree, debounce time.Duration, locked bool) (synced, error) {
+	if sd, err := stateDir(abs, false); err == nil {
+		sd.Close()
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return synced{}, err
+	}
 	loads++
 	mods, err := pgraph.ScanRoots(abs)
 	if err != nil {
@@ -511,6 +521,10 @@ func reusable(dir string, last lastWalk, tree pgraph.Tree, digests []byte) map[s
 // is followed. Mkdir never follows its last name, so a link there is left
 // for OpenRoot to refuse. WRITE-SAFE1 gives the root module's writes under
 // a clone root the same form; a change to one is a change to both.
+//
+// OpenRoot opens whatever holds the name before it asks for a directory, and
+// would wait for good on a named pipe, so what is no directory is refused by
+// a stat first. The stat keeps no write in the tree: OpenRoot still does.
 func stateDir(abs string, create bool) (*os.Root, error) {
 	r, err := os.OpenRoot(abs)
 	if err != nil {
@@ -521,6 +535,13 @@ func stateDir(abs string, create bool) (*os.Root, error) {
 		if err := r.Mkdir(pgraph.StateDir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}
+	}
+	fi, err := r.Stat(pgraph.StateDir)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.IsDir() {
+		return nil, fmt.Errorf("%s is not a directory", pgraph.StateDir)
 	}
 	return r.OpenRoot(pgraph.StateDir)
 }
