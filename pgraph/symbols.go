@@ -54,6 +54,16 @@ func Symbols(p *Program) []Symbol {
 	nm := newNamer(p)
 	var out []Symbol
 	seen := map[types.Object]bool{}
+	// A file's links are resolved once, not once per symbol it declares.
+	rels := map[string]string{}
+	relOf := func(file string) string {
+		rel, ok := rels[file]
+		if !ok {
+			rel, _ = normaliseUnder(p.root, file) // "" for a file outside the root
+			rels[file] = rel
+		}
+		return rel
+	}
 	for _, pkg := range p.pkgs {
 		docs := docIndex(pkg)
 		place := func(obj types.Object) {
@@ -65,11 +75,7 @@ func Symbols(p *Program) []Symbol {
 			// comment above it says it came from: a symbol is placed in the
 			// tree, and such a comment can name any path.
 			pos := p.fset.PositionFor(obj.Pos(), false)
-			rel, err := normaliseUnder(p.root, pos.Filename)
-			if err != nil {
-				rel = ""
-			}
-			out = append(out, Symbol{ID: nm.id(obj), Pkg: obj.Pkg().Path(), File: rel, Line: pos.Line, Doc: synopsis(docs[obj])})
+			out = append(out, Symbol{ID: nm.id(obj), Pkg: obj.Pkg().Path(), File: relOf(pos.Filename), Line: pos.Line, Doc: synopsis(docs[obj])})
 		}
 		sc := pkg.Types.Scope()
 		for _, name := range sc.Names() {

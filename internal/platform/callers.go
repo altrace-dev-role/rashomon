@@ -3,6 +3,7 @@ package platform
 import (
 	"bytes"
 	"context"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -73,7 +74,7 @@ func Callers(site Site, guard time.Duration) ([]Caller, error) {
 	if err != nil || !v.on || v.log != site.Log {
 		return nil, errNotVouched
 	}
-	dg, err := readDigests(digestsPath(site.Root))
+	dg, err := readDigests(site.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -82,29 +83,16 @@ func Callers(site Site, guard time.Duration) ([]Caller, error) {
 	}
 	hook := recordHook
 	live, err := inWorker(ctx, func() (map[fact]struct{}, error) {
-		return readLog(ctx, LogPath(site.Root), MaxLogBytes, site.Log, hook, objectIn(site.Package))
+		return readLog(ctx, site.Root, site.Log, hook, objectIn(site.Package))
 	})
 	if err != nil {
 		return nil, err
 	}
 	dg.within(ctx)
-	in := map[string]bool{}
-	for f := range live {
-		if f.predicate != predCalls || f.tier != tierProven {
-			continue
-		}
-		if packageIn(dg, f.object) != site.Package {
-			continue
-		}
-		if sub := callerPackage(dg, f.subject); sub != "" && sub != site.Package {
-			in[sub] = true
-		}
+	pkgs, err := callingPackages(ctx, dg, live, site.Package)
+	if err != nil {
+		return nil, err
 	}
-	pkgs := make([]string, 0, len(in))
-	for p := range in {
-		pkgs = append(pkgs, p)
-	}
-	slices.Sort(pkgs)
 	out := []Caller{}
 	hashed := 0
 	for _, p := range pkgs {
@@ -118,6 +106,32 @@ func Callers(site Site, guard time.Duration) ([]Caller, error) {
 		return nil, ctx.Err()
 	}
 	return out, nil
+}
+
+// callingPackages is the packages other than pkg with a PROVEN calls record in
+// live whose object is a symbol of pkg's, sorted. It looks at ctx every
+// checkEvery facts, as the decode does, and returns ctx's error once it is
+// done.
+func callingPackages(ctx context.Context, dg *digests, live map[fact]struct{}, pkg string) ([]string, error) {
+	in := map[string]bool{}
+	n := 0
+	for f := range live {
+		if n++; n%checkEvery == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		if f.predicate != predCalls || f.tier != tierProven {
+			continue
+		}
+		if packageIn(dg, f.object) != pkg {
+			continue
+		}
+		if sub := callerPackage(dg, f.subject); sub != "" && sub != pkg {
+			in[sub] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(in)), nil
 }
 
 // objectIn is readLog's keep for the records whose object may name a symbol

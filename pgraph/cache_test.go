@@ -160,7 +160,7 @@ func TestPL6_CachedExtractionEqualsAFullOne(t *testing.T) {
 // holds facts of another config, or a package whose facts carry another
 // extractor version, the packages in doubt are walked and the result is
 // Extract's. Break: harvest by the current label alone, and the facts an
-// earlier version wrote and Reconcile left are missing from the result.
+// earlier version wrote are missing from the result.
 func TestPL6_NothingIsReusedOnDoubt(t *testing.T) {
 	root := writeTree(t, cacheModule)
 	p := loadT(t, root)
@@ -175,18 +175,19 @@ func TestPL6_NothingIsReusedOnDoubt(t *testing.T) {
 	}
 	sameAsExtract(t, p, prev, digests, 0)
 
-	older, err := newProducer("gotypes", "v1", Proven)
-	if err != nil {
-		t.Fatal(err)
+	// A log from before Reconcile moved a fact to the version that found it
+	// again: d's facts under two labels.
+	whole, digests := priorSync(t, root, p)
+	was := "+\tpkg:" + cm + "/d\tdeclares\ttype:" + cm + "/d.P\tPROVEN\t" + p.cfg.String() + "\tc0\tgotypes@"
+	if text := string(whole.Encode()); strings.Count(text, was+ExtractorVersion+"\n") == 1 {
+		mixed, err := DecodeLog([]byte(strings.Replace(text, was+ExtractorVersion+"\n", was+"v1\n", 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sameAsExtract(t, p, mixed, digests, 4)
+	} else {
+		t.Fatalf("premise: no one line %q in\n%s", was, text)
 	}
-	var mixed Log
-	if _, err := mixed.Reconcile(older, p.cfg.String(), "c0", []Triple{{"pkg:" + cm + "/d", Declares, "type:" + cm + "/d.P"}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Sync(&mixed, p, "c1"); err != nil {
-		t.Fatal(err)
-	}
-	sameAsExtract(t, p, &mixed, digests, 4)
 }
 
 // TestPL6_EveryModuleOfASyncIsReused: a nested module's digests are named

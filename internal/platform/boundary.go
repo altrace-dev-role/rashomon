@@ -2,10 +2,10 @@ package platform
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"go/parser"
 	"go/token"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -35,8 +35,9 @@ const (
 
 // IsReflectCallTarget reports whether id, a pgraph id, names a function of
 // package reflect that calls, makes or finds a function the caller's source
-// does not name: pgraph's own seven (pgraph/boundary.go), which this module
-// never imports. Reading a type or a field calls nothing and is none.
+// does not name: pgraph's own list (pgraph/boundary.go), which this module
+// never imports, spelled again and held to pgraph's by a test. Reading a type
+// or a field calls nothing and is none.
 func IsReflectCallTarget(id string) bool { return isReflectTargetBytes([]byte(id)) }
 
 // isReflectTargetBytes is IsReflectCallTarget on a record's object in place.
@@ -45,7 +46,8 @@ func isReflectTargetBytes(object []byte) bool {
 	switch string(object) {
 	case "method:reflect.Value.Call", "method:reflect.Value.CallSlice",
 		"method:reflect.Value.MethodByName", "method:reflect.Value.Method",
-		"method:reflect.Type.MethodByName", "method:reflect.Type.Method",
+		"method:reflect.Value.Methods", "method:reflect.Value.Seq", "method:reflect.Value.Seq2",
+		"method:reflect.Type.MethodByName", "method:reflect.Type.Method", "method:reflect.Type.Methods",
 		"func:reflect.MakeFunc":
 		return true
 	}
@@ -63,6 +65,7 @@ func (c *configCounts) noteBoundary(subject, pred, object, tier []byte, assert b
 	if c.reflectLive == nil {
 		c.reflectLive = map[string]int{}
 	}
+	c.byPath = nil
 	if assert {
 		c.reflectLive[string(subject)]++
 	} else {
@@ -70,38 +73,63 @@ func (c *configCounts) noteBoundary(subject, pred, object, tier []byte, assert b
 	}
 }
 
-// reflectSubjects is the symbols with a live call into reflect, sorted.
-func (c *configCounts) reflectSubjects() []string {
-	if c == nil {
+// reflectCaller is a symbol with a live call into reflect: its id, and path,
+// the id after its kind, which starts with its package's path.
+type reflectCaller struct{ path, id string }
+
+// reflectCallers is the symbols with a live call into reflect in path order, so
+// a package's are together (within). They are sorted once, at the first look
+// after the last record, however many packages are asked for: a log can hold
+// one for each of its lines.
+func (c *configCounts) reflectCallers() []reflectCaller {
+	if c == nil || len(c.reflectLive) == 0 {
 		return nil
 	}
-	var out []string
-	for _, subject := range slices.Sorted(maps.Keys(c.reflectLive)) {
-		if c.reflectLive[subject] > 0 {
-			out = append(out, subject)
+	if c.byPath == nil {
+		c.byPath = []reflectCaller{}
+		for subject := range c.reflectLive {
+			if c.reflectLive[subject] > 0 {
+				_, rest, _ := strings.Cut(subject, ":")
+				c.byPath = append(c.byPath, reflectCaller{rest, subject})
+			}
 		}
+		slices.SortFunc(c.byPath, func(a, b reflectCaller) int {
+			return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.id, b.id))
+		})
 	}
+	return c.byPath
+}
+
+// reflectSubjects is the symbols with a live call into reflect, sorted.
+func (c *configCounts) reflectSubjects() []string {
+	var out []string
+	for _, r := range c.reflectCallers() {
+		out = append(out, r.id)
+	}
+	slices.Sort(out)
 	return out
 }
 
 // hasReflect reports a live call into reflect anywhere in the log.
-func (c *configCounts) hasReflect() bool { return len(c.reflectSubjects()) > 0 }
+func (c *configCounts) hasReflect() bool { return len(c.reflectCallers()) > 0 }
 
 // within is c's reflect calls that pkg's own code makes. A path that is
 // another's prefix up to a dot (gopkg.in/yaml, gopkg.in/yaml.v3) takes the
 // other's too, which reads one more package unknown and never one fewer.
 func (c *configCounts) within(pkg string) *configCounts {
 	out := &configCounts{}
-	for _, subject := range c.reflectSubjects() {
-		_, rest, _ := strings.Cut(subject, ":")
-		if rest != pkg && !strings.HasPrefix(rest, pkg+".") {
-			continue
+	all := c.reflectCallers()
+	take := func(from string, is func(path string) bool) {
+		i, _ := slices.BinarySearchFunc(all, from, func(r reflectCaller, at string) int { return cmp.Compare(r.path, at) })
+		for ; i < len(all) && is(all[i].path); i++ {
+			if out.reflectLive == nil {
+				out.reflectLive = map[string]int{}
+			}
+			out.reflectLive[all[i].id] = c.reflectLive[all[i].id]
 		}
-		if out.reflectLive == nil {
-			out.reflectLive = map[string]int{}
-		}
-		out.reflectLive[subject] = c.reflectLive[subject]
 	}
+	take(pkg, func(path string) bool { return path == pkg })
+	take(pkg+".", func(path string) bool { return strings.HasPrefix(path, pkg+".") })
 	return out
 }
 

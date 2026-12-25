@@ -669,6 +669,21 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
+      # The Fuzz job lists the main module's packages, so it never sees these.
+      # Thirty seconds each. The floor is the number of targets in the package,
+      # which TestW11_M11_CIFuzzesEveryTarget holds it to, so a listing that
+      # comes back short fails the step.
+      - name: Fuzz the pgraph targets
+        shell: bash
+        run: |
+          n=0
+          for t in $(go test -list='^Fuzz' . | grep '^Fuzz'); do
+            go test -run='^$' -fuzz="^${t}\$" -fuzztime=30s -fuzzminimizetime=10x . | tee fuzz.log
+            grep -q 'fuzz: elapsed' fuzz.log
+            n=$((n + 1))
+          done
+          test "$n" -ge 5
+
       - name: Networkless namespace loader test
         run: |
           if unshare -rn true 2>/dev/null; then

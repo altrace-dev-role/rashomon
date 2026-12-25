@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"errors"
 	"go/build/constraint"
 	"io"
 	"path"
@@ -29,14 +30,27 @@ const maxHeaderBytes = 64 << 10
 // configCounts counts the live facts of each build configuration a log
 // names, whatever package they are of. A fact is asserted only while it is
 // not live and retracted only while it is (pgraph/log.go Log), so a count is
-// above zero exactly where the configuration has a live fact. reflectLive
-// counts the live calls into package reflect by the symbol that makes them,
-// nil until there is one (boundary.go).
+// above zero exactly where the configuration has a live fact. over is whether
+// the log named one more than maxConfigs, which decode then refuses.
+// reflectLive counts the live calls into package reflect by the symbol that
+// makes them, nil until there is one, and byPath is those in path order, nil
+// until they are asked for (boundary.go).
 type configCounts struct {
 	byName      map[string]*configCount
 	last        *configCount
+	over        bool
 	reflectLive map[string]int
+	byPath      []reflectCaller
 }
+
+// maxConfigs caps the build configurations one log may name, live or not. A
+// sync reads one, the host's, so a log holds as many as the platforms it was
+// carried between; one with a configuration of its own on every line would have
+// each kept, and each matched against every written file.
+const maxConfigs = 256
+
+// errConfigs is a log that names more than maxConfigs build configurations.
+var errConfigs = errors.New("platform: the log names more build configurations than any sync writes")
 
 type configCount struct {
 	name string
@@ -52,6 +66,10 @@ func (c *configCounts) note(config []byte, assert bool) {
 	if c.last == nil || c.last.name != string(config) {
 		n := c.byName[string(config)]
 		if n == nil {
+			if len(c.byName) == maxConfigs {
+				c.over = true
+				return
+			}
 			if c.byName == nil {
 				c.byName = map[string]*configCount{}
 			}

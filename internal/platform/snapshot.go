@@ -14,8 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
 
 // The symbols sidecar pgraph writes beside the log and the digests
@@ -130,11 +128,11 @@ func ReadSnapshot(ctx context.Context, root string) (Snapshot, error) {
 
 // snapshot is ReadSnapshot's read of the three files against the walk v.
 func snapshot(ctx context.Context, root string, v vouch, hook func()) (Snapshot, error) {
-	live, err := readLog(ctx, LogPath(root), MaxLogBytes, v.log, hook, nil)
+	live, err := readLog(ctx, root, v.log, hook, nil)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	dg, err := readDigests(digestsPath(root))
+	dg, err := readDigests(root)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -146,7 +144,7 @@ func snapshot(ctx context.Context, root string, v vouch, hook func()) (Snapshot,
 	if bad := dg.outside(); bad != "" {
 		return Snapshot{}, fmt.Errorf("platform: the digests name %q, no path inside the root", bad)
 	}
-	places, err := readSymbols(symbolsPath(root), v.symbols, dg.sum)
+	places, err := readSymbols(root, v.symbols, dg.sum)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -165,12 +163,13 @@ func snapshot(ctx context.Context, root string, v vouch, hook func()) (Snapshot,
 	return Snapshot{Facts: facts, Places: places, Files: files, Digests: maps.Clone(dg.files)}, nil
 }
 
-// readSymbols is the symbols file at p, refused whole over MaxSymbolsBytes,
-// when it is no regular file, wherever parseSymbols refuses it, and when
-// its sha256, taken from the same open file as it is parsed, is not want,
-// the one the walk file names (errNotVouched).
-func readSymbols(p, want, digestsSum string) ([]Place, error) {
-	f, err := regfile.Open(p)
+// readSymbols is root's symbols file, refused whole over MaxSymbolsBytes, when
+// it is no regular file or a link leads to it out of the root (openUnder),
+// wherever parseSymbols refuses it, and when its sha256, taken from the same
+// open file as it is parsed, is not want, the one the walk file names
+// (errNotVouched).
+func readSymbols(root, want, digestsSum string) ([]Place, error) {
+	f, err := openUnder(root, symbolsPath(root))
 	if err != nil {
 		return nil, err
 	}

@@ -27,7 +27,12 @@ const (
 var errNotVouched = errors.New("platform: the walk file does not vouch for this log and digests")
 
 // vouch is what the walk file says of the pair: on false, there is no walk
-// file, which a pgraph from before it writes, and nothing is checked.
+// file, and nothing vouches for a log or a digests file that is there, so no
+// reader takes one (Read says it cannot be read, every other says nothing). A
+// pgraph from before the walk file wrote such a pair, and the next sync ends
+// that; so could a commit write one, with whatever facts it liked. A walk file
+// that names a forged pair's own sums still vouches for it: the file is no
+// secret, and says that three files are one sync's, not whose the sync was.
 // symbols is "" for a walk file from before the symbols sidecar: the pair
 // is vouched for and the symbols file, if any, is not.
 type vouch struct {

@@ -14,8 +14,8 @@ m("PL11-BOUND1 a retracted reflect call still counts", B,
   "\t\tif c.reflectLive[subject] > 0 {\n", "\t\tif c.reflectLive[subject] >= 0 {\n",
   "TestPL11_BoundaryDetection|TestPL11_ReflectBoundaryMakesPackageUnknown")
 m("PL11-BOUND1 every package owns the whole log's reflect calls", B,
-  '\t\tif rest != pkg && !strings.HasPrefix(rest, pkg+".") {\n',
-  '\t\tif false && rest != pkg && !strings.HasPrefix(rest, pkg+".") {\n',
+  '\ttake(pkg+".", func(path string) bool { return strings.HasPrefix(path, pkg+".") })\n',
+  '\ttake("", func(path string) bool { return true })\n',
   "TestPL11_BoundaryDetection|TestPL11_ReflectBoundaryMakesPackageUnknown")
 m("PL11-BOUND1 an import of C is not seen", B,
   '\t\tif im.Path.Value == `"C"` || im.Path.Value == "`C`" {\n',

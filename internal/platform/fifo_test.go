@@ -32,9 +32,9 @@ func fifoAt(t *testing.T, p string) {
 // TestPLW1y_ANamedPipeNeverHoldsTheRead (M5, STORE-READ-REGULAR1): a named
 // pipe where a go.mod, the log, the digests, a written Go file or a
 // package's directory should be returns at once, read as no package, an
-// unreadable log, stale facts, or no test file; none waits for a writer that
-// never comes. Break: open any of the five with os.Open, and the read waits
-// until the verb's own timeout.
+// unreadable log (the log or its digests), stale facts, or no test file; none
+// waits for a writer that never comes. Break: open any of the five with
+// os.Open, and the read waits until the verb's own timeout.
 func TestPLW1y_ANamedPipeNeverHoldsTheRead(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -46,9 +46,7 @@ func TestPLW1y_ANamedPipeNeverHoldsTheRead(t *testing.T) {
 		{"the log", func(r string) string { return LogPath(r) },
 			func(p verify.PlatformRead) bool { return p.Log == verify.LogUnreadable }},
 		{"the digests", func(r string) string { return digestsPath(r) },
-			func(p verify.PlatformRead) bool {
-				return len(p.Families) == 1 && p.Families[0].Facts == verify.FactsStale
-			}},
+			func(p verify.PlatformRead) bool { return p.Log == verify.LogUnreadable }},
 		{"a written file", func(r string) string { return filepath.Join(r, "a", "a.go") },
 			func(p verify.PlatformRead) bool {
 				return len(p.Families) == 1 && p.Families[0].Facts == verify.FactsStale

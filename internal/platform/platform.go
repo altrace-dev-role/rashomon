@@ -22,7 +22,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/safe"
 )
 
@@ -124,7 +123,7 @@ func impact(ctx context.Context, root, logPath string, paths []string, limit int
 	slices.Sort(wanted)
 	wanted = slices.Compact(wanted)
 
-	live, err := readLogSeen(ctx, logPath, limit, want, hook, keepFor(wanted), seen)
+	live, err := readLogSeen(ctx, root, logPath, limit, want, hook, keepFor(wanted), seen)
 	if err != nil {
 		return nil, err
 	}
@@ -142,18 +141,19 @@ func impact(ctx context.Context, root, logPath string, paths []string, limit int
 	return fams, nil
 }
 
-// readLog decodes the log at logPath, at most limit bytes, holding the
-// records keep keeps (decode). want, when not "", is the sha256 the walk
-// file names for the log: a log that hashes otherwise, read from the same
-// open file as it is decoded, is errNotVouched.
-func readLog(ctx context.Context, logPath string, limit int64, want string, hook func(), keep func(subject, object []byte) bool) (map[fact]struct{}, error) {
-	return readLogSeen(ctx, logPath, limit, want, hook, keep, nil)
+// readLog is readLogSeen on root's own log, at most MaxLogBytes, counting no
+// build configuration.
+func readLog(ctx context.Context, root, want string, hook func(), keep func(subject, object []byte) bool) (map[fact]struct{}, error) {
+	return readLogSeen(ctx, root, LogPath(root), MaxLogBytes, want, hook, keep, nil)
 }
 
-// readLogSeen is readLog that counts the log's build configurations in seen
-// where it is not nil.
-func readLogSeen(ctx context.Context, logPath string, limit int64, want string, hook func(), keep func(subject, object []byte) bool, seen *configCounts) (map[fact]struct{}, error) {
-	f, err := regfile.Open(logPath)
+// readLogSeen decodes the log at logPath, a path under root (openUnder), at
+// most limit bytes, holding the records keep keeps (decode). want, when not "",
+// is the sha256 the walk file names for the log: a log that hashes otherwise,
+// read from the same open file as it is decoded, is errNotVouched. seen, where
+// it is not nil, counts the log's build configurations.
+func readLogSeen(ctx context.Context, root, logPath string, limit int64, want string, hook func(), keep func(subject, object []byte) bool, seen *configCounts) (map[fact]struct{}, error) {
+	f, err := openUnder(root, logPath)
 	if err != nil {
 		return nil, err
 	}

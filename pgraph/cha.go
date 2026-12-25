@@ -48,18 +48,37 @@ func SyncCHA(l *Log, p *Program, commit string) (Delta, error) {
 // interface method, an edge from the function containing the call to every
 // concrete method that class hierarchy analysis says it can reach. The
 // facts are ALGORITHMIC, never PROVEN: CHA assumes every type that satisfies
-// the interface can be put into it, so the set is sound (it contains every
-// true target among the loaded types, on a partial program too) and may be
-// larger than the true set. Spurious edges are expected; their share is
-// published as precision against a labelled corpus, with the counts and the
-// corpus's size (Accuracy.Describe): on dispatch-v1, 14 labelled edges,
-// precision is 0.368 (14 of 38 CHA edges are true) and recall 1.000 (14 of 14).
+// the interface can be put into it, so outside generic code the set contains
+// every true target among the loaded types, on a partial program too, and may
+// be larger than the true set. In generic code it can be smaller as well, as
+// the next paragraph says, so no edge there is not proof of no call. Spurious
+// edges are expected; their share is published as precision against a labelled
+// corpus, with the counts and the corpus's size (Accuracy.Describe): on
+// dispatch-v1, 14 labelled edges, precision is 0.368 (14 of 38 CHA edges are
+// true) and recall 1.000 (14 of 14).
+//
+// Generic bodies are read once, as written, and not per instantiation
+// (AllPackages is given no ssa.InstantiateGenerics), so three kinds of true
+// target can be missing, and no CallBoundary marks the place:
+//
+//   - A call on a type-parameter receiver (x.M() in func F[T I](x T)) makes no
+//     fact. It is left out on purpose: go/ssa without instantiation indexes an
+//     unexported concrete method for it only where an unrelated static call
+//     reaches that method, which would break partial-program monotonicity.
+//   - A call on a parameterised interface (h.Handle(v), where h is a Handler[T]
+//     in the body of func Run[T any]) has no edge to a type that satisfies only
+//     an instance of it, Handler[int] say.
+//   - A value converted to an interface inside a generic body (return x, in
+//     func wrap[T I](x T) I) is a conversion of T, not of the type argument, so
+//     an unexported method the interface gets by that conversion alone can have
+//     no edge, whoever makes the call.
 //
 // The algorithm is go/callgraph/cha over the SSA of the whole loaded program,
 // dependencies included: Load type-checks them from source, so an interface
 // call inside the standard library or a module the scan root imports (sort.Sort
-// calling Less on a repo type) is a call site like any other. Facts are kept in these terms, so that each is a statement in the same
-// vocabulary as the PROVEN ones:
+// calling Less on a repo type) is a call site like any other. Facts are kept in
+// these terms, so that each is a statement in the same vocabulary as the PROVEN
+// ones:
 //
 //   - Callers are the Calls convention: the declared function, a closure
 //     belonging to the function that contains it, and the package for a
@@ -84,10 +103,8 @@ func SyncCHA(l *Log, p *Program, commit string) (Delta, error) {
 //     makes no fact.
 //   - Only interface-method calls make facts. A call through a func value is
 //     not dispatch in this sense, and CHA's answer for it (every function of
-//     that signature) is not published. Calls on a type-parameter receiver in
-//     an uninstantiated generic body are omitted: go/ssa without instantiation
-//     only indexes unexported concrete methods reached by unrelated static
-//     calls, which would break partial-program monotonicity.
+//     that signature) is not published. Nor are the calls in generic bodies
+//     named above.
 //
 // Time is that of SSA construction plus CHA, O(call sites x implementers),
 // then sorting the facts. The result is sorted and without duplicates.
@@ -126,7 +143,8 @@ func Dispatch(p *Program) ([]Triple, error) {
 		roots[pkg.PkgPath] = true
 	}
 	c := &callAttributor{nm: nm, roots: roots, cg: cg, memo: map[*callgraph.Node][]string{}}
-	var out []Triple
+	// A set from the start: many call sites of one function make one fact.
+	facts := map[Triple]struct{}{}
 	for fn, node := range cg.Nodes {
 		if fn == nil {
 			continue
@@ -143,18 +161,16 @@ func Dispatch(p *Program) ([]Triple, error) {
 				continue
 			}
 			for _, from := range c.callers(node) {
-				out = append(out, Triple{from, MayCall, nm.id(obj)})
+				facts[Triple{from, MayCall, nm.id(obj)}] = struct{}{}
 			}
 		}
 	}
-	sort.Slice(out, func(a, b int) bool { return tripleLess(out[a], out[b]) })
-	uniq := out[:0]
-	for i, t := range out {
-		if i == 0 || t != out[i-1] {
-			uniq = append(uniq, t)
-		}
+	out := make([]Triple, 0, len(facts))
+	for t := range facts {
+		out = append(out, t)
 	}
-	return uniq, nil
+	sort.Slice(out, func(a, b int) bool { return tripleLess(out[a], out[b]) })
+	return out, nil
 }
 
 // callAttributor names the declared function a call graph node's calls belong
@@ -200,13 +216,35 @@ func (c *callAttributor) writers(fn *ssa.Function) []*callgraph.Node {
 	return c.wrote[fn]
 }
 
+// callers is callersOf from n, each name once. A dependency's function whose
+// static calls all come from itself, or from functions only it reaches, has
+// no caller the walk can end at: seen stops it on the cycle. It runs all the
+// same, reached some other way (a table of func values, say), so its dispatch
+// is its package's, as that of a function with no static call is.
 func (c *callAttributor) callers(n *callgraph.Node) []string {
 	if r, ok := c.memo[n]; ok {
 		return r
 	}
 	r := c.callersOf(n, map[*callgraph.Node]bool{}, false)
+	if fn := outermost(n.Func); len(r) == 0 && fn.Synthetic == "" {
+		if obj, ok := fn.Object().(*types.Func); ok && obj.Pkg() != nil {
+			r = []string{"pkg:" + obj.Pkg().Path()}
+		}
+	}
+	slices.Sort(r)
+	r = slices.Compact(r)
 	c.memo[n] = r
 	return r
+}
+
+// outermost is the function a closure is written in, at any depth, and fn
+// itself where it is no closure. The body of a range-over-func loop is a
+// closure go/ssa writes, and climbs the same way.
+func outermost(fn *ssa.Function) *ssa.Function {
+	for fn.Parent() != nil {
+		fn = fn.Parent()
+	}
+	return fn
 }
 
 // callersOf names the declared function a call graph node's calls belong to:
@@ -226,10 +264,12 @@ func (c *callAttributor) callers(n *callgraph.Node) []string {
 // the edge sits where a reader of the graph can find it, on the function the
 // scanned code can call, and the dependency's internal helpers, whose names
 // change with every release of the dependency, are not facts. Exported means
-// an exported name, and for a method an exported receiver type. A dependency
-// function that no static call reaches (it is called through a func value or
-// by linkname) is credited to its package. A scanned function is always its
-// own caller, exported or not.
+// an exported name, and for a method an exported receiver type. A closure in
+// a helper is the helper's code, so the walk goes on from the helper's callers
+// and not from whoever calls the closure's value. A dependency function that
+// no static call reaches (it is called through a func value or by linkname) is
+// credited to its package. A scanned function is always its own caller,
+// exported or not.
 //
 // Only static calls hand a dependency helper's (or a dependency wrapper's)
 // dispatch upward (static says the walk is already inside a dependency): a
@@ -239,9 +279,9 @@ func (c *callAttributor) callers(n *callgraph.Node) []string {
 // inherit the dispatch of every unexported implementer in the dependency
 // graph.
 func (c *callAttributor) callersOf(n *callgraph.Node, seen map[*callgraph.Node]bool, static bool) []string {
-	fn := n.Func
-	for fn.Parent() != nil {
-		fn = fn.Parent()
+	fn := outermost(n.Func)
+	if up := c.cg.Nodes[fn]; up != nil {
+		n = up
 	}
 	switch {
 	case fn.Synthetic == "package initializer" && fn.Pkg != nil:

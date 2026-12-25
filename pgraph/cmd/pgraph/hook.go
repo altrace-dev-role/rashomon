@@ -158,7 +158,10 @@ func hookStart(in io.Reader) string {
 // tree until a Go file changed, long after the machine was put right; so the
 // next call loads the tree again. A tree whose last sync kept the dispatch
 // facts (chaBehind) is synced again once the log is debounce old, and not
-// before. synced is zero where nothing was loaded.
+// before. A tree that reads files the walk does not count, a module in ../lib
+// say, is loaded on every call, since nothing the walk sees moves when they
+// do: its sync is written under a line no walk equals (unwalked), and its
+// refusal is not remembered. synced is zero where nothing was loaded.
 func hookSync(ctx context.Context, start string, debounce time.Duration) (synced, error) {
 	root, ok, err := projectRoot(start)
 	if err != nil || !ok {
@@ -186,7 +189,7 @@ func hookSync(ctx context.Context, start string, debounce time.Duration) (synced
 		return synced{}, nil
 	}
 	s, err := syncLocked(ctx, root, tree, debounce, locked)
-	if treeRefused(ctx, err) {
+	if treeRefused(ctx, err) && tree.CoversRefusal(root, err) {
 		// The directory itself, or a link to one inside the root, which a
 		// sync writes through too.
 		if sd, serr := stateDir(root, false); serr == nil {
@@ -320,6 +323,13 @@ func encodeWalk(walk string, log, digests, symbols []byte) []byte {
 // own, so that the file keeps its v0 form, its log, digests and symbols are
 // still vouched for as one sync's, and no walk of a tree ever equals it.
 func chaBehind(walk string) string { return sum([]byte("cha-behind\x00" + walk)) }
+
+// unwalked is what stands on the walk line for a tree that walked to walk and
+// whose load read files the walk does not count (pgraph.Tree.Covers): a digest
+// of its own, as chaBehind is and for the same reasons. No sync reuses a fact
+// written under it either (reusable): a go.mod outside the walk may have moved
+// a dependency since, and nothing here would show it.
+func unwalked(walk string) string { return sum([]byte("unwalked\x00" + walk)) }
 
 // lastWalk is what a walk file says of the last sync: the digest on its walk
 // line, and whether that sync was refused or was written and its log,

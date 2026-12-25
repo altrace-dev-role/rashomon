@@ -26,6 +26,7 @@ import (
 func TestW9C_M2_AFileLinkedIntoTwoPackagesIsVouchedForBoth(t *testing.T) {
 	root, lp := synced(t)
 	put(t, digestsPath(root), append(fixtureDigests(t), pkgB+"\ta/a.go\t"+sumOf("package a\n")+"\n"...))
+	vouchFor(t, root, lp)
 	read := func() string {
 		return factsOf(Read(RunView{Root: root, WrittenPaths: []string{"a/a.go", "b/b.go"}, LogPath: lp}))
 	}
@@ -336,6 +337,54 @@ func TestW9C_L11_TheStateOfAnotherTreeIsNotRead(t *testing.T) {
 				t.Errorf("ReadLinks = %+v, %v; want an error that is not absence", links, err)
 			}
 		})
+	}
+}
+
+// TestW9C_L11_AStateFileOfAnotherTreeIsNotRead (Wave IX L11, Wave XI M8): the
+// walk file is the root's own and names the bytes of the log, the digests or
+// the symbols truly, but that one is a link to another tree's file. The walk
+// was read through the root and the three it names were not, so the link was
+// followed. Each reader of the linked file now refuses it; a link that stays in
+// the root is followed as it was. Break: open any of the three by its path.
+func TestW9C_L11_AStateFileOfAnotherTreeIsNotRead(t *testing.T) {
+	ctx := context.Background()
+	for _, name := range []string{logFile, digestsFile, symbolsFile} {
+		for _, out := range []bool{false, true} {
+			t.Run(name+map[bool]string{false: " in the root", true: " out of the root"}[out], func(t *testing.T) {
+				root := snapSynced(t)
+				at := filepath.Join(root, stateDir, name)
+				to := filepath.Join(root, "kept")
+				if out {
+					to = filepath.Join(t.TempDir(), "kept")
+				}
+				if err := os.Rename(at, to); err != nil {
+					t.Fatal(err)
+				}
+				target, err := filepath.Rel(filepath.Dir(at), to)
+				if err != nil {
+					t.Fatal(err)
+				}
+				linkAt(t, target, at)
+				if _, err := os.ReadFile(at); err != nil {
+					t.Fatalf("premise: the link leads to no file: %v", err)
+				}
+				pair := !out || name == symbolsFile // Read, Symbols and Callers read no symbols file
+				if r := Read(RunView{Root: root, WrittenPaths: []string{"a/a.go"}, LogPath: LogPath(root)}); (r.Log == verify.LogRead) != pair {
+					t.Errorf("Read = %v, want the log read %v", r.Log, pair)
+				}
+				if got := Symbols(ctx, root, []string{"F"}); (len(got) == 1) != pair {
+					t.Errorf("Symbols = %+v, want F given %v", got, pair)
+				}
+				if site, ok := Locate(root, filepath.Join(root, "a", "a.go")); ok {
+					if _, err := Callers(site, 10*time.Second); (err == nil) != pair {
+						t.Errorf("Callers: %v, want them given %v", err, pair)
+					}
+				}
+				if _, err := ReadSnapshot(ctx, root); (err == nil) != !out {
+					t.Errorf("ReadSnapshot: %v, want it read %v", err, !out)
+				}
+			})
+		}
 	}
 }
 

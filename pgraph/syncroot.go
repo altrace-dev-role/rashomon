@@ -1,6 +1,7 @@
 package pgraph
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -215,6 +216,13 @@ func onePackagePerPath(progs []*Program) error {
 // digestLine is one line of a digests file.
 type digestLine struct{ pkg, path, sum string }
 
+const (
+	digestFields = 3
+	// maxDigestBytes bounds one line: three fields at their cap and the tabs
+	// between them.
+	maxDigestBytes = digestFields*MaxFieldBytes + digestFields - 1
+)
+
 // EncodeDigests is the digests file of progs read under root, the sync root
 // they were found under (ScanRoots): every Go file each program's packages
 // compiled, with its package's import path and the sha256 Load hashed it to.
@@ -278,25 +286,31 @@ func encodeDigests(lines []digestLine) ([]byte, error) {
 // sha256. It refuses what EncodeDigests does not write: another header, no
 // final newline, a line that is not three fields, a sum that is not a sha256
 // in lower-case hex, a file named twice for one package, and more than
-// MaxLogBytes.
+// MaxLogBytes. It takes one line at a time, bounded before it is split, as
+// DecodeLinks does and for the same reason: the file is read from a directory
+// a repository can carry, and a hook decodes it.
 func DecodeDigests(b []byte) (map[string]map[string]string, error) {
 	if len(b) > MaxLogBytes {
 		return nil, fmt.Errorf("pgraph: digests are %d bytes, cap %d", len(b), MaxLogBytes)
 	}
-	text, ok := strings.CutSuffix(string(b), "\n")
-	if !ok {
+	if len(b) == 0 || b[len(b)-1] != '\n' {
 		return nil, errors.New("pgraph: digests are empty or lack a final newline")
 	}
-	lines := strings.Split(text, "\n")
-	if lines[0] != DigestsHeader {
+	head, b, _ := bytes.Cut(b, []byte("\n"))
+	if string(head) != DigestsHeader {
 		return nil, errors.New("pgraph: bad digests header")
 	}
 	out := map[string]map[string]string{}
-	for i, line := range lines[1:] {
-		c := strings.Split(line, "\t")
-		if len(c) != 3 {
-			return nil, fmt.Errorf("pgraph: digests line %d: %d fields, want 3", i+2, len(c))
+	for i := 0; len(b) > 0; i++ {
+		var line []byte
+		line, b, _ = bytes.Cut(b, []byte("\n"))
+		if len(line) > maxDigestBytes {
+			return nil, fmt.Errorf("pgraph: digests line %d is over %d bytes", i+2, maxDigestBytes)
 		}
+		if n := bytes.Count(line, []byte("\t")) + 1; n != digestFields {
+			return nil, fmt.Errorf("pgraph: digests line %d: %d fields, want %d", i+2, n, digestFields)
+		}
+		c := strings.Split(string(line), "\t")
 		for _, f := range c {
 			if err := checkField("digest field", f); err != nil {
 				return nil, fmt.Errorf("pgraph: digests line %d: %w", i+2, err)

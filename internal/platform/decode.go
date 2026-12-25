@@ -83,7 +83,8 @@ type fact struct {
 // keep asks for, not the size of the log. seen, when not nil, counts every
 // record's build configuration and every call into package reflect, the
 // dropped ones' too, so a read of a package the log does not hold still knows
-// what the log tracks (buildcfg.go) and cannot follow (boundary.go).
+// what the log tracks (buildcfg.go) and cannot follow (boundary.go); a log that
+// names more than maxConfigs configurations is then refused.
 func decode(ctx context.Context, r io.Reader, hook func(), keep func(subject, object []byte) bool, seen *configCounts) (map[fact]struct{}, error) {
 	br := bufio.NewReaderSize(r, maxRecordBytes+1)
 	header, err := readLine(br)
@@ -102,6 +103,9 @@ func decode(ctx context.Context, r io.Reader, hook func(), keep func(subject, ob
 		}
 		if hook != nil {
 			hook()
+		}
+		if seen != nil && seen.over { // the record before this one's
+			return nil, errConfigs
 		}
 		line, err := readLine(br)
 		if err == io.EOF {

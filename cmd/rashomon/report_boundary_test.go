@@ -50,6 +50,7 @@ func TestPL11_StopAndLedgerWarnOnCallBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.file(".pgraph/pgraph.log", string(log)+plFact("func:example.com/m/pkg.F", "calls", "method:reflect.Value.Call", platform.TierProven))
+	vouchPlatform(t, f.cwd)
 	f.file("pkg/c.go", "package pkg\n\nimport \"C\"\n")
 	f.land("toolu_e", "Edit", lwEdit(filepath.Join(f.cwd, "pkg", "a.go")), nil)
 	f.land("toolu_g", "Bash", lwBash("go test ./pkg"), nil)

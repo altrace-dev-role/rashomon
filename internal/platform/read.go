@@ -25,9 +25,10 @@ const maxDirEntries = 4096
 
 // Read is the ledger verb's and the Stop's view of the platform graph for
 // the run's writes: one family per Go package a written .go file belongs
-// to (Go's rule, D132), sorted by Package, at most MaxFamilies. Where
-// pgraph's walk file is there, the log and digests are read only as the
-// pair it names by sha256 (walk.go); any other pair reads LogUnreadable.
+// to (Go's rule, D132), sorted by Package, at most MaxFamilies. The log and
+// digests are read only as the pair pgraph's walk file names by sha256
+// (walk.go); any other pair, and a log with no walk file beside it, reads
+// LogUnreadable.
 // With no log (LogPath "", or gone by the time it is opened) every family
 // is FactsUnknown and none is judged. A log read whole gives each package
 // FactsKnown and its Hash where the sync's digests vouch for its files
@@ -81,12 +82,13 @@ func Read(run RunView) verify.PlatformRead {
 		// The walk file first, then the log, then the digests: each is
 		// checked against the one walk file read, so a sync that renames
 		// either between the reads makes the pair read unknown. A walk file
-		// that vouches for no pair ends the read before the log is opened.
+		// that vouches for no pair ends the read before the log is opened, and
+		// with no walk file a log is looked for and never read (vouchedImpact).
 		vouched, verr := readVouch(run.Root)
 		if verr != nil {
 			return verify.PlatformRead{Log: verify.LogUnreadable, Families: []verify.PlatformFamily{}}
 		}
-		fams, err := impactVouched(ctx, run.Root, run.LogPath, paths, MaxLogBytes, vouched.log, seen)
+		fams, err := vouchedImpact(ctx, run, paths, vouched, seen)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 		case errors.Is(err, context.DeadlineExceeded):
@@ -101,9 +103,9 @@ func Read(run RunView) verify.PlatformRead {
 		}
 		if out.Log == verify.LogRead {
 			var err error
-			dg, err = readDigests(digestsPath(run.Root))
+			dg, err = readDigests(run.Root)
 			dg.within(ctx)
-			if vouched.on && (err != nil || dg.sum != vouched.digests) {
+			if err != nil || dg.sum != vouched.digests {
 				return verify.PlatformRead{Log: verify.LogUnreadable, Families: []verify.PlatformFamily{}}
 			}
 			cfgs = seen.tracked()
@@ -143,6 +145,21 @@ func Read(run RunView) verify.PlatformRead {
 		return verify.PlatformRead{Log: verify.LogTimedOut, Families: []verify.PlatformFamily{}}
 	}
 	return out
+}
+
+// vouchedImpact is the families of paths from the log of run that v vouches
+// for. With no walk file nothing vouches for a log: one that is there is
+// errNotVouched and none of it is read, and none there is fs.ErrNotExist.
+func vouchedImpact(ctx context.Context, run RunView, paths []string, v vouch, seen *configCounts) ([]Family, error) {
+	if !v.on {
+		f, err := openUnder(run.Root, run.LogPath)
+		if err != nil {
+			return nil, err
+		}
+		f.Close() //nolint:errcheck // read-only
+		return nil, errNotVouched
+	}
+	return impactVouched(ctx, run.Root, run.LogPath, paths, MaxLogBytes, v.log, seen)
 }
 
 // writtenPackages is where each package that a .go file run wrote belongs to is

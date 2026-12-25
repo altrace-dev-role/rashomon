@@ -12,15 +12,20 @@ m("PW1b-3 keep sees the subject twice", D,
 # the answer rests on fresh; an id's package the one its kind's shape fits.
 # No row drops the !vouched.on test: with no walk file the digests check
 # refuses the pair too (vouched.digests is ""), so that row is equivalent.
+# Nor does one count a call once per config: Symbols takes its callers from
+# stated (figures.go, W11-A3-M10), whose edges are sets of ids with no config.
 S = "internal/platform/symbols.go"
+ST = "internal/platform/figures.go"
 
-m("PW1b-3 every tier counts", S,
-  "\t\tcase f.tier != tierProven:\n", "\t\tcase false:\n", "TestPW1b3_SymbolsNames")
-m("PW1b-3 a may-call counts", S,
-  "\t\tcase f.predicate == predCalls:\n", "\t\tcase f.predicate == predCalls || f.predicate == predMayCall:\n",
+m("PW1b-3 every tier counts", ST,
+  "\t\tcase f.predicate == predMayCall || (f.predicate == predCalls && f.tier == tierAlgorithmic):\n"
+  "\t\t\tpossible.add(f.subject, f.object)\n\t\tcase f.tier != tierProven:\n",
+  "\t\tcase f.predicate == predMayCall:\n"
+  "\t\t\tpossible.add(f.subject, f.object)\n\t\tcase false:\n", "TestPW1b3_SymbolsNames")
+m("PW1b-3 a may-call counts", ST,
+  "\t\t\tpossible.add(f.subject, f.object)\n",
+  "\t\t\tpossible.add(f.subject, f.object)\n\t\t\tif f.tier == tierProven {\n\t\t\t\tproven.add(f.subject, f.object)\n\t\t\t}\n",
   "TestPW1b3_SymbolsNames")
-m("PW1b-3 a call counts once per config", S,
-  "\t\t\tif !slices.Contains(callers[f.object], f.subject) {\n", "\t\t\tif true {\n", "TestPW1b3_SymbolsNames")
 m("PW1b-3 a name matches inside a word", S,
   "(rest[j-1] == '.' || rest[j-1] == '/')", "true", "TestPW1b3_SymbolsNames")
 m("PW1b-3 a name in three packages is given", S,
@@ -30,7 +35,7 @@ m("PW1b-3 no cap on names", S,
 m("PW1b-3 a caller's package need not be fresh", S,
   "\t\tif p == \"\" || !fr.fresh(p) {\n", "\t\tif p == \"\" {\n", "TestPW1b3_AStaleCaller")
 m("PW1b-3 the log is not checked against the walk file", S,
-  "MaxLogBytes, vouched.log, hook", "MaxLogBytes, \"\", hook", "TestPW1b3_OnlyAVouched")
+  "readLog(ctx, root, vouched.log, hook", "readLog(ctx, root, \"\", hook", "TestPW1b3_OnlyAVouched")
 m("PW1b-3 the digests are not checked against the walk file", S,
   "\tif err != nil || dg.sum != vouched.digests {\n", "\tif err != nil {\n", "TestPW1b3_OnlyAVouched")
 m("PW1b-3 packageIn ignores the kind's shape", S,
