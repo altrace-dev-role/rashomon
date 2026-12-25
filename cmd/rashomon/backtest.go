@@ -38,11 +38,12 @@ type backtestHeader struct {
 }
 
 type backtestRow struct {
-	SessionID string `json:"session_id"`
-	Fires     int    `json:"fires"`
-	LiveRun   bool   `json:"live_run"`
-	LiveFires int    `json:"live_fires"`
-	Matched   int    `json:"matched"`
+	SessionID   string `json:"session_id"`
+	Fires       int    `json:"fires"`
+	LiveRun     bool   `json:"live_run"`
+	LiveFires   int    `json:"live_fires"`
+	LiveSkipped int    `json:"live_skipped,omitempty"`
+	Matched     int    `json:"matched"`
 }
 
 // cmdBacktest is `rashomon backtest --sensor ID` (card P6, 6.3): each of this
@@ -132,7 +133,7 @@ func backtestSession(st *store.Store, path, scope, sensor string) (backtestRow, 
 	if err != nil {
 		return backtestRow{}, false, err
 	}
-	live, err := backtest.Fires(st, session)
+	live, liveSkipped, err := backtest.FiresSkipped(st, session)
 	if err != nil {
 		return backtestRow{}, false, err
 	}
@@ -142,7 +143,7 @@ func backtestSession(st *store.Store, path, scope, sensor string) (backtestRow, 
 	}
 	replay, live = ofPattern(replay, sensor), ofPattern(live, sensor)
 	return backtestRow{SessionID: session, Fires: len(replay), LiveRun: statErr == nil, LiveFires: len(live),
-		Matched: backtest.Matched(replay, live)}, true, nil
+		LiveSkipped: liveSkipped, Matched: backtest.Matched(replay, live)}, true, nil
 }
 
 func ofPattern(fires []backtest.Fire, id string) []backtest.Fire {

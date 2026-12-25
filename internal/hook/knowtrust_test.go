@@ -82,10 +82,11 @@ func TestKnowTrust_EveryFieldIsClassed(t *testing.T) {
 			"ID": decl, "Kind": decl, "Title": decl, "Clause": decl, "Text": decl, "Source": decl,
 			"Status": decl, "Tier": decl, "Evidence": decl, "Predicates": decl,
 			"AppliesTo": place,
-			// Read by no brief, rule or index reader: Records makes a node of
+			// Read by no brief, rule or index reader (except InvalidAt, which
+			// Indexed checks to drop expired rows): Records makes a node of
 			// the DECL fields alone, knowledge.Rules compiles from them and
 			// the applies_to list, and nothing outside internal/graph/knowledge
-			// reads these (grep at 0cffdaf3).
+			// reads the others.
 			"Schema": unread, "Scope": unread, "Supersedes": unread, "Contradicts": unread, "Tally": unread,
 			"ValidFrom": unread, "InvalidAt": unread, "Steps": unread, "Invariants": unread,
 		}},

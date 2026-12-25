@@ -25,5 +25,5 @@ m("PL-3v2 a writer is found only where the value is a call's operand", F,
   "\t\t\t\t\tops = in.Operands(ops[:0])\n",
   "\t\t\t\t\tif _, call := in.(ssa.CallInstruction); !call {\n\t\t\t\t\t\tcontinue\n\t\t\t\t\t}\n\t\t\t\t\tops = in.Operands(ops[:0])\n", T)
 m("PL-3v2 the rules changed and their version did not", F,
-  "const CHAVersion = \"v2\"", "const CHAVersion = \"v1\"",
+  "const CHAVersion = \"v3\"", "const CHAVersion = \"v1\"",
   "TestPL3_FactsAreAlgorithmicNeverProven")

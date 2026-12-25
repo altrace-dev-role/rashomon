@@ -2,6 +2,7 @@ package acceptance
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -64,7 +65,7 @@ func TestTRU1_AStoreRootInAWorkTreeIsConfirmedByName(t *testing.T) {
 			e, top := workTreeEnv(t)
 			before := e.machine()
 			s := e.watchToTheThirdQuestion()
-			if !strings.Contains(s.out.String(), "The store root "+e.home+" is inside the git work tree "+top+".") {
+			if !strings.Contains(s.out.String(), fmt.Sprintf("The store root %q is inside the git work tree %q.", e.home, top)) {
 				t.Errorf("the third question does not name the root and the work tree:\n%s", s.out.String())
 			}
 			s.answer(reply)

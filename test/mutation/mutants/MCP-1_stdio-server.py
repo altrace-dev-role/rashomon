@@ -40,7 +40,7 @@ m("MCP-1 the plan's cut tail is not said", T, "named > intent.MaxPaths || ", "na
 m("MCP-1 the brief says nothing of an empty index answer", T,
   "\t\ttext += \"\\n\\nthe repository index holds nothing for that task\"\n", "", "TestMCP_BriefIsTheVerbsAndWritesNothing")
 m("MCP-1 a file's own callers are listed", I,
-  "return !slices.Contains(files, v.fileOf(id)) }", "return len(files) > 0 }", WHO)
+  "_, in := slices.BinarySearch(files, v.fileOf(id)); return !in }", "return len(files) > 0 }", WHO)
 m("MCP-1 a possible caller is a certain one", I, "v.sources(syms, graph.MayCall,", "v.sources(syms, graph.Calls,", WHO)
 m("MCP-1 calls nobody read are none", I, "\tif len(sure) == 0 && len(gaps) > 0 {\n", "\tif false {\n", NOTREAD)
 m("MCP-1 the files not read for calls are not named", I, "\tfor _, gap := range gaps {\n", "\tfor _, gap := range gaps[:0] {\n", NOTREAD)

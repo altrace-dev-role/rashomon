@@ -1,6 +1,6 @@
 === pass plain
 --- summary
-{Sessions:8 Projects:4 Calls:158 Interrupted:2 Rejected:72 Blocked:3 PushedBack:9 FailedAgain:18 Stale:0 Unread:0 Rows:[]}
+{Sessions:8 Projects:4 Calls:158 Interrupted:2 Rejected:72 Blocked:3 PushedBack:9 FailedAgain:18 Stale:0 Unread:2 Rows:[]}
  10   4  you said no to a version-control command
   7   3  you pushed back after a file read
   4   3  an edit whose text was not in the file, then tried again
@@ -40,6 +40,7 @@
 --- card
 rashomon audit: the last 14 days of Claude Code on this machine
   8 sessions in 4 projects, 158 tool calls
+  2 lines or files could not be read and are not counted.
 
   You stopped or overruled your agent 83 times:
        2  stopped it mid-turn
@@ -61,6 +62,7 @@ rashomon audit: the last 14 days of Claude Code on this machine
 --- kept card (kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
   8 sessions in 4 projects, 158 tool calls
+  2 lines or files could not be read and are not counted.
 
   You stopped or overruled your agent 83 times:
        2  stopped it mid-turn
@@ -82,6 +84,7 @@ rashomon audit: the 14 days before AutoSteer, on this machine
 --- kept card (not kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
   8 sessions in 4 projects, 158 tool calls
+  2 lines or files could not be read and are not counted.
 
   You stopped or overruled your agent 83 times:
        2  stopped it mid-turn
@@ -340,7 +343,7 @@ rashomon audit: the 14 days before AutoSteer, on this machine
 }
 === pass until and key
 --- summary
-{Sessions:6 Projects:2 Calls:141 Interrupted:1 Rejected:66 Blocked:1 PushedBack:6 FailedAgain:16 Stale:0 Unread:0 Rows:[]}
+{Sessions:6 Projects:2 Calls:141 Interrupted:1 Rejected:66 Blocked:1 PushedBack:6 FailedAgain:16 Stale:0 Unread:2 Rows:[]}
   6   2  you pushed back after a file read
   4   2  you said no to a version-control command
   4   2  you said no to another tool call
@@ -377,6 +380,7 @@ rashomon audit: the 14 days before AutoSteer, on this machine
 --- card
 rashomon audit: the last 14 days of Claude Code on this machine
   6 sessions in 2 projects, 141 tool calls
+  2 lines or files could not be read and are not counted.
 
   You stopped or overruled your agent 73 times:
        1  stopped it mid-turn
@@ -395,6 +399,7 @@ rashomon audit: the last 14 days of Claude Code on this machine
 --- kept card (kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
   6 sessions in 2 projects, 141 tool calls
+  2 lines or files could not be read and are not counted.
 
   You stopped or overruled your agent 73 times:
        1  stopped it mid-turn
@@ -413,6 +418,7 @@ rashomon audit: the 14 days before AutoSteer, on this machine
 --- kept card (not kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
   6 sessions in 2 projects, 141 tool calls
+  2 lines or files could not be read and are not counted.
 
   You stopped or overruled your agent 73 times:
        1  stopped it mid-turn

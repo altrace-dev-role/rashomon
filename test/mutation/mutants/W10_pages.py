@@ -15,12 +15,12 @@ m("W10 a C1 control is no blank", P, "r >= 0x7f && r <= 0x9f", "r == 0x7f", HIDE
 m("W10 a raw C1 byte joins the words around it", P, 's = strings.ToValidUTF8(s, " ")', 's = strings.ToValidUTF8(s, "")', "TestCleanWritesNoRawC1Byte")
 
 # Fill: a home on a volume, in an address, after an escaped redirect.
-m("W10 the system's own volume is no volume", P, r"`/System/Volumes/Data|/Volumes/", r"`/Volumes/", VOL)
-m("W10 a home on a volume is written", P, r"/[a-z]|/var|` + volume + `)?/(?:Users|home)/`", r"/[a-z]|/var)?/(?:Users|home)/`", VOL)
+m("W10 the system's own volume is no volume", P, r"`/System/Volumes/Data|/host_mnt|/Volumes/", r"`/host_mnt|/Volumes/", VOL)
+m("W10 a home on a volume is written", P, r"(?:/mnt|/host_mnt)?/[a-z]|/var|` + volume + `)?/(?:Users|home)/`", r"(?:/mnt|/host_mnt)?/[a-z]|/var)?/(?:Users|home)/`", VOL)
 m("W10 a volume's name takes the command's end", P, r'[^/"\\;|\s]', r'[^/"\\|\s]', VOL)
 m("W10 a drive's escaped colon opens no path", P, r"(://file|%3[Aa])", r"(://file)", VOL)
 m("W10 the home known exactly is written after an editor's link", P, 'bytes.HasSuffix(b, []byte("://file")) || ', "", VOL)
-m("W10 the home known exactly is written on the system's volume", P, '[]string{"/System/Volumes/Data" + slashed, home}', "[]string{home}", VOL)
+m("W10 the home known exactly is written on the system's volume", P, '[]string{"/System/Volumes/Data" + slashed, "/host_mnt" + slashed, home}', "[]string{home}", VOL)
 m("W10 a folder name after an escaped redirect is written", P, r"(^|[^A-Za-z0-9-]|\\[nrt]|` + mark + `)-(?:Users|home)-", r"(^|[^A-Za-z0-9-]|\\[nrt])-(?:Users|home)-", VOL)
 m("W10 the patterns take no escaped ampersand", P, r"mark = `\\u00(?:3[cCeE]|26)`", r"mark = `\\u00(?:3[cCeE])`", "TestFillWritesNoHomeDirectoryNameAfterARedirect")
 

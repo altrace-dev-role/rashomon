@@ -9,5 +9,5 @@ m("SCL-1 a plain terminal finds no spec", C, "\t\tlocs = hook.SpecLocations(cwd,
   "TestSCL1_BareTrustFindsTheCwdSpecWithNoGit")
 m("SCL-1 the cwd replaces the walk", C, "\tif len(locs) == 0 {\n", "\tif true {\n",
   "TestSCL1c_TheWalkIsUnchangedWhereItWasFound")
-m("SCL-1 the undo line drops the path", C, "untrust %s\\n\", path, typed, shellWord(path))",
-  "untrust\\n\", path, typed)", "TestSCL1b_TheUndoLineNamesThePath")
+m("SCL-1 the undo line drops the path", C, "untrust %s\\n\", shown(path), typed, shellWord(path))",
+  "untrust\\n\", shown(path), typed)", "TestSCL1b_TheUndoLineNamesThePath")
