@@ -21,7 +21,8 @@ import (
 // v2 credits the dispatch of an interface method taken as a value (x.M with
 // no call, or I.M) to the function that wrote the value; v1 credited every
 // function that calls a func value of that signature. v3 names the ids of
-// ExtractorVersion v3.
+// ExtractorVersion v3 and omits calls on type-parameter receivers in
+// uninstantiated generic bodies.
 const CHAVersion = "v3"
 
 func chaProducer() Producer {
@@ -83,8 +84,10 @@ func SyncCHA(l *Log, p *Program, commit string) (Delta, error) {
 //     makes no fact.
 //   - Only interface-method calls make facts. A call through a func value is
 //     not dispatch in this sense, and CHA's answer for it (every function of
-//     that signature) is not published. Generic bodies are whatever CHA
-//     yields for them and are not claimed.
+//     that signature) is not published. Calls on a type-parameter receiver in
+//     an uninstantiated generic body are omitted: go/ssa without instantiation
+//     only indexes unexported concrete methods reached by unrelated static
+//     calls, which would break partial-program monotonicity.
 //
 // Time is that of SSA construction plus CHA, O(call sites x implementers),
 // then sorting the facts. The result is sorted and without duplicates.
@@ -130,6 +133,9 @@ func Dispatch(p *Program) ([]Triple, error) {
 		}
 		for _, e := range node.Out {
 			if e.Site == nil || !e.Site.Common().IsInvoke() {
+				continue
+			}
+			if _, tp := types.Unalias(e.Site.Common().Value.Type()).(*types.TypeParam); tp {
 				continue
 			}
 			obj, ok := e.Callee.Func.Object().(*types.Func)
