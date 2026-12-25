@@ -262,7 +262,17 @@ const (
 // gateout's table (dotnet), by the summary line it prints for each test
 // assembly, so a run in which no test passed is an empty run, and a pass or an
 // empty run through a tail stays masked, as go test's does: that table's pin is
-// the one that moves, and every other digest repeats version 35's --
+// the one that moves, and every other digest repeats version 35's; version 37
+// reads mix test's runs by a row of their own in gateout's table (mix), by the
+// count line ExUnit prints for each app, whose excluded and skipped tests are
+// counted off it, and reads a line of a run's output without the carriage
+// return a CRLF output ends it with; names, for cp, mv and install with -t,
+// alone or ending a cluster (-rt, -vt, -Dt), each source in -t's directory
+// where it named the directory as the one file written, leaves a recursive
+// copy's list incomplete, and reads the value of install's -m, -o and -g as no
+// operand; and names zsh's target of `>! file` beside bash's, incomplete where
+// the stage reads its operands by their place: gateout's table pin and the
+// write-target pin move, and every other digest repeats version 36's --
 // and add the new pins to the tests that hold one (rules_version_test.go here,
 // in report and in hook): a table's pin fails when the table changes without
 // a bump, the matcher pin when a field moves on one of its corpus lines
@@ -275,7 +285,7 @@ const (
 // pins stay as history of what each version decided, and a version that
 // changed no table repeats the digest above it, as versions 3 to 5 do for the
 // runner lists.
-const RulesVersion = 36
+const RulesVersion = 37
 
 // MaskedKinds is the vocabulary of status_masked, for the schema enum test.
 func MaskedKinds() []string {

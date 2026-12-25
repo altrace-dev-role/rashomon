@@ -258,6 +258,11 @@ func (w *targetWalk) stage(s, e int) {
 				if writes {
 					w.name(toks[end+1], toks[end+1].text)
 				}
+				// zsh's `>!`: its target is named too, and where that is the
+				// next word, an operand read by its place may be another's.
+				if writes && w.bang(end+1, e) && positional(o.rule) {
+					w.complete = false
+				}
 				end++
 			} else if writes {
 				w.complete = false // a process substitution, or no word at all
@@ -425,7 +430,7 @@ func nextArg(toks []token, j, e int) int {
 const (
 	ruleNone  = iota // names nothing
 	ruleEvery        // every operand
-	ruleLast         // the destination: -t's word, or the last operand
+	ruleLast         // the destination: each source in -t's directory, or the last operand
 	ruleSed          // the operands after the script
 	rulePerl         // the operands after the program file or -e
 )
@@ -491,6 +496,7 @@ type operands struct {
 	sub   bool // ruff: the next operand is its subcommand
 	dest  int  // ruleLast: the destination's token, -1 for none
 	off   int  // ruleLast: where in that token's text the path starts
+	dir   bool // ruleLast: the destination is -t's directory, written into
 	named bool
 }
 
@@ -499,7 +505,7 @@ func (o *operands) start(at int, edit bool) {
 	o.rule = ruleOf(o.name, edit)
 	switch o.rule {
 	case ruleLast:
-		o.dest, o.off = destination(o.w.toks, at, o.e)
+		o.place(at)
 	case ruleSed:
 		o.first = !sedScript(o.w.toks, at, o.e)
 	case rulePerl:
@@ -514,9 +520,7 @@ func (o *operands) word(j int) {
 	text := t.text
 	switch {
 	case o.rule == ruleLast:
-		if j == o.dest {
-			o.target(t, text[o.off:])
-		}
+		o.placed(j)
 		return
 	case o.value:
 		o.value = false
@@ -578,34 +582,43 @@ func (o *operands) target(t token, text string) {
 	}
 }
 
-// destination is the token that names cp's, mv's or install's destination in
-// the stage toks[at+1:e], and where in its text the path starts: the word
-// after -t or --target-directory, the rest of -tDIR or
-// --target-directory=DIR, else the last operand; -1 where there is none.
-func destination(toks []token, at, e int) (int, int) {
-	dest, off, last := -1, 0, -1
+// destination is the token that names the destination of name, a cp, mv or
+// install, in the stage toks[at+1:e], and where in its text the path starts:
+// the word after -t or --target-directory, alone or ending a cluster (-rt,
+// -vt, -Dt), the rest of -tDIR or --target-directory=DIR, else the last
+// operand; -1 where there is none. dir says it is -t's, a directory each
+// source is written into and no file itself (operands.into). An option's
+// value is no operand (copyOptionOf), and unsure says a word of the stage
+// may write what no word names (copyOption.unsure).
+func destination(name string, toks []token, at, e int) (dest, off int, dir, unsure bool) {
+	dest, last := -1, -1
 	ended := false
 	for j := nextArg(toks, at+1, e); j < e; j = nextArg(toks, j+1, e) {
 		text := toks[j].text
 		switch {
-		case ended || text == "-" || !strings.HasPrefix(text, "-"):
+		case ended || len(text) < 2 || text[0] != '-':
 			last = j
 		case text == "--":
 			ended = true
-		case text == "-t" || text == "--target-directory":
-			if k := nextArg(toks, j+1, e); k < e {
-				dest, off, j = k, 0, k
+		default:
+			opt := copyOptionOf(name, text)
+			unsure = unsure || opt.unsure
+			k := j
+			if opt.value {
+				k = nextArg(toks, j+1, e)
 			}
-		case strings.HasPrefix(text, "--target-directory="):
-			dest, off = j, len("--target-directory=")
-		case strings.HasPrefix(text, "-t"):
-			dest, off = j, 2
+			if opt.dir && k < e {
+				dest, off, dir = k, opt.off, true
+			}
+			if k < e {
+				j = k
+			}
 		}
 	}
-	if dest >= 0 {
-		return dest, off
+	if dir {
+		return dest, off, true, unsure
 	}
-	return last, 0
+	return last, 0, false, unsure
 }
 
 // sedScript reports a sed stage, toks[at+1:e], whose script an option gives

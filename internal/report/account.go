@@ -602,10 +602,14 @@ func sessionMaskedRuns(run *store.Run, acct Account) *MaskedRuns {
 }
 
 // readFromSummary reports a masked run whose outcome its output's summary
-// decided: a record at call schema 8 under rules version 11 or later, whose
-// masking stage keeps the summary (shape.MaskedByKeeps) and whose runner's
-// table read a summary_pass, or a summary_fail for any runner. That is
-// verify's rule for an outcome read from output (verify.readsOutput). Such a
+// decided: a record at call schema 8 under rules version 11 or later, of a
+// call that ended ok, whose masking stage keeps the summary
+// (shape.MaskedByKeeps) and whose runner's table read a summary_pass, or a
+// summary_fail for any runner. A pass through a tail of a runner that prints
+// one result for each unit is one unit's, so it decides nothing from rules
+// version 25 on (passDecides). That is verify's rule for an outcome read from
+// output (verify.readsOutput), which said masked of `go test ./... | tail`
+// while this dropped the run from the masked count. Such a
 // run is no masked run: its outcome is on the record, and verify's line names
 // the runner and says it was read from the output, so a pass claim over a
 // pass is no alarm and one over a failure is raised there, as "done was
@@ -615,6 +619,11 @@ func sessionMaskedRuns(run *store.Run, acct Account) *MaskedRuns {
 func readFromSummary(e *store.Execution) bool {
 	if e == nil || e.SchemaVersion < 8 || e.RulesVersion < shape.OutputOutcomeRulesVersion ||
 		e.MaskedBy == nil || !shape.MaskedByKeeps(*e.MaskedBy) || e.GateOutput == nil {
+		return false
+	}
+	// A call that did not end ok is not read from its output by verify
+	// (r.Outcome), so its run stays counted here.
+	if e.Outcome != store.ExecOK {
 		return false
 	}
 	// A backgrounded command's record holds the launch and not the run's
@@ -628,11 +637,22 @@ func readFromSummary(e *store.Execution) bool {
 		// failure markers are its own (gateout.Delegated).
 		return true
 	case "summary_pass":
-		// A delegate's pass line is one step's, so verify does not read it
-		// (gateout.Delegated); the run stays counted.
-		return e.RunnerName == nil || !gateout.Delegated(gateout.ProgramFor("", *e.RunnerName))
+		return e.RunnerName == nil || passDecides(gateout.ProgramFor("", *e.RunnerName), *e.MaskedBy, e.RulesVersion)
 	}
 	return false
+}
+
+// passDecides reports a summary_pass of program's run, read through the stage
+// by on a record at rulesVersion, as the run's own, by verify's rule
+// (verify.readsOutput, tailedPerUnit). A delegate's pass line is one step's
+// (gateout.Delegated). A pass through a tail of a per-unit runner
+// (gateout.PerUnit) is the last units', from rules version 25 on
+// (shape.PerUnitTailRulesVersion), unless the row reads a pass only beside the
+// runner's word on the whole run (gateout.WholeRun: Maven's BUILD SUCCESS).
+// Either stays counted as a masked run.
+func passDecides(program, by string, rulesVersion int) bool {
+	tailed := rulesVersion >= shape.PerUnitTailRulesVersion && gateout.PerUnit(program) && by == "tail"
+	return !gateout.Delegated(program) && (gateout.WholeRun(program) || !tailed)
 }
 
 // readFromPrinted reports a masked run whose line printed its runner's exit

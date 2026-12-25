@@ -161,8 +161,8 @@ m("MO-1 a pass an end line proves is masked by a tail", V,
 # The break leaves account.go's other uses of gateout (the printed-status
 # kinds, FALSE-FIRE1), so the import stays and no IMPORTS entry drops it.
 m("MO-1 a delegated summary_pass is a summary read", R,
-  "\t\treturn e.RunnerName == nil || !gateout.Delegated(gateout.ProgramFor(\"\", *e.RunnerName))\n",
-  "\t\treturn e.RunnerName == nil || !gateout.Delegated(gateout.ProgramFor(\"\", *e.RunnerName)) || true\n",
+  "\treturn !gateout.Delegated(program) && (gateout.WholeRun(program) || !tailed)\n",
+  "\treturn gateout.WholeRun(program) || !tailed\n",
   "TestMO1_ADelegatedSummaryIsNotASummaryRead")
 
 # pytest's pass is its summary line, not "N passed" inside another line.

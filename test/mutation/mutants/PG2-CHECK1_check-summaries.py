@@ -16,7 +16,7 @@ m("PG2-CHECK1 a run whose every test was skipped passed", Y,
   "\tcase skipped == tests:\n\t\treturn \"empty\"\n\t}\n\treturn \"pass\"\n}\n\n// firstLine",
   "\tcase false && skipped == tests:\n\t\treturn \"empty\"\n\t}\n\treturn \"pass\"\n}\n\n// firstLine", UT)
 m("PG2-CHECK1 an OK further down is the count's verdict", Y,
-  "\t\tif len(line) > 0 {\n", "\t\tif bytes.HasPrefix(line, []byte(\"OK\")) {\n", UT)
+  "\t\tif line = trimCR(line); len(line) > 0 {\n", "\t\tif line = trimCR(line); bytes.HasPrefix(line, []byte(\"OK\")) {\n", UT)
 
 # A row counts in a run of its own kind, and a delegate's in any.
 m("PG2-CHECK1 a check row counts in a test run's output", T,

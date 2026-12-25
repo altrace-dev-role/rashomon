@@ -51,7 +51,7 @@ m("PHP-1 only the last of the counts is taken off", Y, "\t\tsum += count\n", "\t
 # swift test's total.
 m("PHP-1 a suite's heading is the run's", SW, "'(?:All|Selected) tests' passed`", "'.+' passed`", S1 + "|" + S2)
 m("PHP-1 a filtered run has no total", SW, "'(?:All|Selected) tests'", "'All tests'", S1)
-m("PHP-1 the total is not read", Y, "if len(row.total) > 0 && row.total[0].Match(line) {", "if false && len(row.total) > 0 && row.total[0].Match(line) {", S1)
+m("PHP-1 the total is not read", Y, "if len(row.total) > 1 && row.total[0].Match(line) {", "if false && len(row.total) > 1 && row.total[0].Match(line) {", S1)
 m("PHP-1 a total of skipped tests is a pass", Y, "\tcase skipped == tests:\n\t\treturn \"empty\"\n\t}\n\treturn \"pass\"\n}\n\n// unchecked",
   "\tcase tests == 0:\n\t\treturn \"empty\"\n\t}\n\treturn \"pass\"\n}\n\n// unchecked", S1 + "|" + S2)
 m("PHP-1 more skipped than counted is read in a total", Y, "uncheckedCount(line, at)\n\tswitch {\n\tcase !ok || !known || skipped > tests:",

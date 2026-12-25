@@ -129,6 +129,7 @@ var tablePins = map[int]string{
 	34: "88b07bf17ee4071f391e3f88156495f42852793c65c10dcfa65c11031150fd0f", // shape.RulesVersion 34 reads bun test's runs by bun's own row and bun run's, a script's, as a delegate's (bun run)
 	35: "0389f342cf7d4c43d0532d9c176aaeeea3500a02370bc138a4b82aae0dd5e403", // shape.RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper, reads seven check runners by rows of their own (kind), and unittest's count with the verdict under it (verdict)
 	36: "f45bffa828006688f326ec5ba5e8302b46cab8a7da67fba7a67b3b5dacb049e4", // shape.RulesVersion 36 reads dotnet test's runs by a row of their own (dotnet), by the summary line it prints for each test assembly and testcase-filter empty runs
+	37: "eb21bc02d97732c05fd08af03d209a45fdeb468505a25aa3ac3950ec8e4931ab", // shape.RulesVersion 37 reads mix test's runs by a row of their own (mix), by the count line ExUnit prints for each app, whose excluded and skipped tests are counted off it (tally)
 }
 
 func TestGO10_TablesPinned(t *testing.T) {
@@ -463,9 +464,11 @@ func TestMO1_ProgramForNamesTheLaunchedRunner(t *testing.T) {
 		{"", "bun run lint", "bun run"},
 		{"dotnet", "dotnet test", "dotnet"},
 		{"", "dotnet test", "dotnet"},
+		{"mix", "mix test", "mix"},
+		{"", "mix test", "mix"},
 		// No table names this: the program stays, and Classify says
 		// unattributable for it as it did.
-		{"mix", "mix test", "mix"},
+		{"bazel", "bazel test", "bazel"},
 		{"python3", "", "python3"},
 		{"python3", "something else", "python3"},
 		// A launch the line's runner list did not name keeps its word, which the

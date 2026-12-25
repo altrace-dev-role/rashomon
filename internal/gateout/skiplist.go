@@ -23,7 +23,15 @@ import "bytes"
 // A pipe that cuts the output inside the block leaves fewer entries than were
 // printed, and a count with fewer skipped than tests reads as a pass. No line
 // of the block says how many there were, so the cut is not seen (`| head`).
-func skippedListed(row *table, rest []byte) int {
+//
+// The list is a pair, the heading and the entry. One written with fewer patterns
+// cannot count what a run skipped, so it is no count (false) and its tally line
+// reads nothing, never a pass. A line is read without the carriage return a
+// CRLF output ends it with (trimCR).
+func skippedListed(row *table, rest []byte) (int, bool) {
+	if len(row.skipList) < 2 {
+		return 0, false
+	}
 	heading, entry := row.skipList[0], row.skipList[1]
 	listed, count := false, 0
 	for len(rest) > 0 {
@@ -33,18 +41,19 @@ func skippedListed(row *table, rest []byte) int {
 		} else {
 			rest = nil
 		}
+		line = trimCR(line)
 		switch {
 		case !listed && heading.Match(line):
 			listed = true
 		case !listed && (matches(row.tally, line) || matches(row.fail, line)):
-			return 0
+			return 0, true
 		case !listed:
 			// A line between the count line and the heading: the time, a label summary.
 		case len(line) == 0 || line[0] != '\t':
-			return count
+			return count, true
 		case entry.Match(line):
 			count++
 		}
 	}
-	return count
+	return count, true
 }

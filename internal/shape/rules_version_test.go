@@ -47,6 +47,7 @@ var runnerListPins = map[int]string{
 	34: "00c4190bcae0d4971bc5581ec5ce6dffba43862c99d2b5478ac06f3d17abea34", // RulesVersion 34 names pnpm run test, yarn run test and bun run test as test runs, the lint and typecheck scripts by name, and bun run and bun build as builds
 	35: "e14eea22acc3131eb4c9714dc89792b9bb219755fc048ad1be979398803c011a", // RulesVersion 35 names the lint, typecheck and scan runs behind make, tox, pre-commit and a package's scripts
 	36: "e14eea22acc3131eb4c9714dc89792b9bb219755fc048ad1be979398803c011a", // RulesVersion 36 adds dotnet test's row to gateout's table (dotnet); it repeats the digest of version 35
+	37: "e14eea22acc3131eb4c9714dc89792b9bb219755fc048ad1be979398803c011a", // RulesVersion 37 adds mix test's row to gateout's table (mix) and names cp -t's sources and zsh's >! target among the write targets; it repeats the digest of version 36
 }
 
 // runnerListsDigest digests testCommands, then buildCommands: each row's
@@ -114,6 +115,7 @@ var writeTablePins = map[int]string{
 	34: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 34 names the run forms of the test, lint and typecheck scripts and reads bun test by its own row; it repeats the digest of version 33
 	35: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper; it repeats the digest of version 34
 	36: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 36 adds dotnet test's row to gateout's table (dotnet); it repeats the digest of version 35
+	37: "bafb7701719dee2131c292e76ae529de3862156210b7d6d6db7c75bccb25baaa", // RulesVersion 37 adds mix test's row to gateout's table (mix) and names cp -t's sources and zsh's >! target among the write targets, which the write-target pin holds; the in-place tables are unchanged and it repeats the digest of version 36
 }
 
 // writeTablesDigest digests inPlaceEditors (each editor in sorted order, then
@@ -191,6 +193,7 @@ var matcherPins = map[int]string{
 	34: "b0c4fb12f0f8e0701116722b25cb84276d120070197e53a041f8e86cb58c1fee", // RulesVersion 34 names the run forms of the test, lint and typecheck scripts and reads bun test by its own row; it repeats the digest of version 33
 	35: "9ef648606b81bbbd79bb1cbfafbcd502d52be9a89aa64ababb65e4b425d26fa0", // RulesVersion 35 reads the make lint of `make lint; go test ./...` as a lint run
 	36: "9ef648606b81bbbd79bb1cbfafbcd502d52be9a89aa64ababb65e4b425d26fa0", // RulesVersion 36 adds dotnet test's row to gateout's table (dotnet); it repeats the digest of version 35
+	37: "9ef648606b81bbbd79bb1cbfafbcd502d52be9a89aa64ababb65e4b425d26fa0", // RulesVersion 37 adds mix test's row to gateout's table (mix) and names cp -t's sources and zsh's >! target among the write targets; it repeats the digest of version 36
 }
 
 // matcherCorpus is the lines matcherPins digests, a frozen copy: the lines
@@ -312,6 +315,7 @@ var flagTablePins = map[int]string{
 	34: "71aa76ac7aac833e1f1dbf3213ff7b68c10a7c847eb0e1a99caf01d4ffe67e4b", // RulesVersion 34 adds the words of bun test that change no verdict (verdictFlags)
 	35: "71aa76ac7aac833e1f1dbf3213ff7b68c10a7c847eb0e1a99caf01d4ffe67e4b", // RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper; it repeats the digest of version 34
 	36: "71aa76ac7aac833e1f1dbf3213ff7b68c10a7c847eb0e1a99caf01d4ffe67e4b", // RulesVersion 36 adds dotnet test's row to gateout's table (dotnet); it repeats the digest of version 35
+	37: "71aa76ac7aac833e1f1dbf3213ff7b68c10a7c847eb0e1a99caf01d4ffe67e4b", // RulesVersion 37 adds mix test's row to gateout's table (mix), with no word of mix's in notARun or verdictFlags, and names cp -t's sources and zsh's >! target among the write targets; it repeats the digest of version 36
 }
 
 // flagTablesDigest digests notARun (each runner in sorted order, then its
@@ -414,14 +418,16 @@ var writeTargetPins = map[int]string{
 	34: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 34 names the run forms of the test, lint and typecheck scripts and reads bun test by its own row; it repeats the digest of version 33
 	35: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper; it repeats the digest of version 34
 	36: "b1d9cc5f26344d614ac11a09134db7c054a63b002d3343ce51be7970207f8639", // RulesVersion 36 adds dotnet test's row to gateout's table (dotnet); it repeats the digest of version 35
+	37: "c8995becd34c7fa281bfd7bbfd89898aa8a3201d2915b2e30814b5c55289b781", // RulesVersion 37 names each source in the directory cp, mv and install's -t gives, alone or ending a cluster, where it named the directory as the one file written; leaves a recursive copy incomplete; reads the value of install's -m, -o and -g as no operand; and names zsh's target of `>! file` beside bash's, incomplete where the stage reads its operands by their place; the corpus gains four -t rows, cp -r src dst, install a b -m 755 and four `>!` rows
 }
 
 // writeTargetCorpus is the lines writeTargetPins digests, a frozen copy of the
 // rows TestWT1 to TestWT13 held when version 10 was made, one or more per
 // rule, then the rows a bump's tests added (14: TestRH11's ruff check --fix
 // and --fix --diff and its rows for a path that spells the subcommand, and
-// TestWT2_'s prettier --write -- -w). A row a test gains later is not copied
-// here without a bump.
+// TestWT2_'s prettier --write -- -w; 37: TestWT4b_'s to TestWT4d_'s clustered
+// -t, recursive copy and trailing option value, and TestWT1b_'s zsh `>!`). A
+// row a test gains later is not copied here without a bump.
 var writeTargetCorpus = []string{
 	"cat a.txt > b.log", "cat a.txt >| b.log", "cat a.txt &> b.log", "cat a.txt 2> err.log", "cat <> a.log",
 	"cat a.txt >&2", "cat < a.txt", "cat a.txt > $out", "echo x > a.log", "make > build.log",
@@ -439,6 +445,10 @@ var writeTargetCorpus = []string{
 	"ruff check --fix a.py", "ruff check --fix --diff a.py",
 	"ruff check --fix check", "ruff format check", "ruff check --fix format", "ruff format format",
 	"ruff check --fix -- --fix", "prettier --write -- -w",
+
+	"cp -rt dir a b", "mv -vt dir a.go", "install -Dt dir a b", "cp -tdir sub/a.go", "cp -t dir $f a.go",
+	"cp -r src dst", "install a b -m 755",
+	"cat a.txt >! out.log", "cat a.txt >!out.log", "cp a.go b.go >! out.log", "cat a.txt > ! out.log",
 }
 
 // writeTargetDigest digests, for each line of writeTargetCorpus in order, the
@@ -500,6 +510,7 @@ var maskedStagePins = map[int]string{
 	34: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 34 names the run forms of the test, lint and typecheck scripts and reads bun test by its own row; it repeats the digest of version 33
 	35: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 35 names the lint, typecheck and scan runs behind a wrapper; it repeats the digest of version 34
 	36: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 36 adds dotnet test's row to gateout's table (dotnet); it repeats the digest of version 35
+	37: "0a1f0da24fa3a09fcf11622524c130234015e595a0652d269af0480928c50f0c", // RulesVersion 37 adds mix test's row to gateout's table (mix) and names cp -t's sources and zsh's >! target among the write targets; no runner name or masking stage moves, so it repeats the digest of version 36
 }
 
 // maskedStageCorpus is the lines maskedStagePins digests, a frozen copy of the

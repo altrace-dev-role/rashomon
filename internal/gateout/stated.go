@@ -496,7 +496,8 @@ func (l *statedLine) millis(line []byte, m []int) int64 {
 		whole += n * part.secs
 	}
 	ms := whole * 1000
-	if m[2*l.frac] >= 0 {
+	// A form with no fraction group has frac -1, as it may have no minutes.
+	if l.frac >= 0 && m[2*l.frac] >= 0 {
 		frac := line[m[2*l.frac]:m[2*l.frac+1]]
 		scale := int64(100)
 		for i := 0; i < len(frac) && i < 3; i++ {

@@ -25,5 +25,5 @@ m("GZ-1 a table changes with no new RulesVersion", T,
   "empty: compile(`^test result: ok\\. 0 passed`)", "empty: compile(`^test result: ok\\. 0 passed\\b`)",
   "TestGO10_TablesPinned")
 m("GZ-1 RulesVersion moves with no table pin", "internal/shape/masked.go",
-  "const RulesVersion = 36\n", "const RulesVersion = 37\n",
+  "const RulesVersion = 37\n", "const RulesVersion = 38\n",
   "TestGO10_TablesPinned")
