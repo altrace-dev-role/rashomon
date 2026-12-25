@@ -6,9 +6,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <title>Agent X-Ray</title>
 <style>
-:root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;--kept:#56606c;--lost:#eb6263;--link:#5aa3f0;--done:#199e70;
+:root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;--kept:#5c6672;--lost:#eb6263;--link:#5aa3f0;--done:#199e70;
   --lift:0 6px 20px rgba(0,0,0,.35);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
-:root[data-theme="light"]{color-scheme:light;--plane:#f7f6f3;--surface:#fff;--line:#d9d7d0;--ink:#1b1e23;--mute:#5d636c;--kept:#a3adb8;--link:#1c66b8;
+:root[data-theme="light"]{color-scheme:light;--plane:#f7f6f3;--surface:#fff;--line:#d9d7d0;--ink:#1b1e23;--mute:#5d636c;--kept:#828c98;--link:#1c66b8;
   --lift:0 6px 20px rgba(27,30,35,.1)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--plane);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
@@ -36,6 +36,8 @@ p{margin:0 0 12px;max-width:68ch}
 @media(max-width:720px){.layers3{grid-template-columns:1fr}}
 .tape{border-top:1px solid var(--line);padding:18px 0 8px}
 .tape h3{font-size:13px;color:var(--mute);margin:0 0 10px;font-weight:500}
+/* a tape takes the focus only when "Show more" hands it over */
+.tape:focus{outline:none}
 .rule{display:grid;grid-template-columns:minmax(180px,42%) 1fr;gap:18px;align-items:center;padding:3px 0}
 .rule q{font-family:var(--mono);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;quotes:none}
 .rule:hover q{white-space:normal;overflow:visible}
@@ -56,7 +58,7 @@ p{margin:0 0 12px;max-width:68ch}
 .evidence{font-family:var(--mono);font-size:12px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .sample{border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13px;margin:24px 0 0;display:inline-block}
 .masked{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:.85em;line-height:1.35;color:var(--mute);background:var(--surface)}
-.unknown{color:var(--mute);opacity:.55}
+.unknown{color:var(--mute)}
 summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:4px}
 pre{font:12px/1.5 var(--mono);background:var(--surface);border-radius:6px;padding:10px 12px;margin:8px 0 0;white-space:pre-wrap;word-break:break-word}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:14px}
@@ -75,7 +77,7 @@ nav.jump{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center
 .pill{color:var(--mute);text-decoration:none;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:4px 12px}
 .pill:hover{color:var(--ink);border-color:var(--mute)}
 .find{margin-left:auto;display:flex;gap:10px;align-items:center;min-width:0}
-.find input{font:inherit;font-size:13px;width:240px;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
+.find input{font:inherit;font-size:13px;width:240px;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--mute);border-radius:8px;padding:5px 10px}
 .find input::placeholder{color:var(--mute)}
 .find input:focus-visible{outline:2px solid var(--link);outline-offset:1px}
 .find output{color:var(--mute);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -98,7 +100,9 @@ tbody tr:hover{background:var(--surface)}
 @media(prefers-reduced-motion:reduce){.btn,.pill,.layer,.share img{transition:none}}
 @media(max-width:720px){.rule{grid-template-columns:1fr}.share{grid-template-columns:1fr}.mistake{grid-template-columns:52px 1fr}
   main{padding:24px 16px 64px}h1{margin-top:40px}h2{margin-top:56px}.find{margin-left:0;flex:1 1 100%}.find input{flex:1;width:auto}[id]{scroll-margin-top:112px}
-  td.unit{min-width:9ch}.bar i{max-width:60px}}
+  td.unit{min-width:9ch}.bar i{max-width:60px}
+  /* no pointer to hover with on a narrow screen: a rule and its evidence are shown whole */
+  .rule q,.evidence{white-space:normal;overflow:visible;overflow-wrap:anywhere}}
 </style>
 </head>
 <body>
@@ -183,6 +187,8 @@ function who() {
 }
 
 function masthead() {
+  // The tab is named for the project, first, so two projects' tabs are told apart.
+  if (M.name) document.title = M.name + ": " + document.title;
   app.append(el("header", {}, el("span", {}, el("b", {}, "Agent X-Ray"), "  " + M.name),
     el("span", { class: "read" }, plural(M.sessions, "session") + who() + ", read in " + M.seconds.toFixed(1) + "s, " + M.at + "  ",
       M.explorer ? el("a", { href: "./" + encodeURIComponent(M.explorer) }, "Open the graph view") : null), themeSwitch()));
@@ -210,7 +216,7 @@ function hero() {
     h = n ? n + " of your agent's failures happened more than once." : "No failure here happened more than once.";
     const why = [];
     if (a.noRules) why.push(plural(a.noRules, "compacted session") + " held no rule typed by you (relayed orders from other agents are not counted as yours)");
-    if (a.unmeasured) why.push(plural(a.unmeasured, "compacted session") + " predate the marks that say which lines you typed");
+    if (a.unmeasured) why.push(plural(a.unmeasured, "compacted session") + (a.unmeasured === 1 ? " predates" : " predate") + " the marks that say which lines you typed");
     sub = !a.compactions ? "No session here has been compacted, so no rule has been at risk." :
       plural(a.compactions, "compaction") + " happened, and no rule could be measured against them: " + why.join("; ") + ".";
   }
@@ -285,7 +291,15 @@ function tapes() {
   draw(all.slice(0, 3));
   sec.append(box);
   if (all.length > 3) {
-    const b = el("button", { class: "btn", onclick: () => { draw(all.slice(3)); b.remove(); } }, "Show " + plural(all.length - 3, "more session"));
+    // The button goes once it is used, and the focus it held goes to the first
+    // of the sessions it brought, where it would otherwise fall off the page.
+    const b = el("button", { class: "btn", type: "button", onclick: () => {
+      const first = box.children.length;
+      draw(all.slice(3));
+      b.remove();
+      box.children[first].tabIndex = -1;
+      box.children[first].focus();
+    } }, "Show " + plural(all.length - 3, "more session"));
     sec.append(b);
   }
 }
@@ -308,14 +322,17 @@ function tape(t) {
 
 function mistakes() {
   const m = M.mistakes;
+  // With no session read the counts are of nothing, and are not said: "0
+  // repeated failures" would read as an agent that made no mistake.
   const sec = el("section", { id: "mistakes", "data-gad": "D" }, el("h2", {}, "Mistakes your agent repeated"),
-    el("p", { class: "meta" }, plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure") + " and " +
+    M.sessions > 0 ? [el("p", { class: "meta" }, plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure") + " and " +
       plural(m.stops, "stop") + " by a rule or by you. The largest groups are listed, those that came back in the most sessions first."),
     el("p", { class: "meta" }, "Left out as noise: " + plural(m.oneOff, "one-off failure") + ", " +
       plural(m.outages, "outage") + ", " + plural(m.routine, "routine search miss", "routine search misses") + ", " +
-      plural(m.external || 0, "failure") + " of a tool an external server provides."));
+      plural(m.external || 0, "failure") + " of a tool an external server provides.")]
+      : el("p", { class: "meta" }, "Not measured: no session was read."));
   app.append(sec);
-  if (!m.list || !m.list.length) { sec.append(el("p", {}, M.sessions ? "Nothing repeated. Run this again after more sessions." : "No session to read yet.")); return; }
+  if (!m.list || !m.list.length) { if (M.sessions > 0) sec.append(el("p", {}, "Nothing repeated. Run this again after more sessions.")); return; }
   sec.append(el("p", { class: "meta" }, "Draft gates, rules and lessons from your sessions. Nothing in the pack applies until you move it into place."),
     command("rashomon diagnose --out-pack ./pack"));
   for (const x of m.list) {
@@ -336,14 +353,21 @@ function hotspots() {
   app.append(el("h2", { id: "units" }, blind ? "Where your agent edited most" : "Where a change travels furthest"),
     el("p", { class: "meta" }, "Units ranked by " + (blind ? "" : "how much depends on them and ") + "how often your agent edited them. An edit in another checkout of this repository counts, matched by file path. Graph: " + M.graphFrom + "."));
   if (h.some(x => x.G.dependents < 0)) app.append(el("p", { class: "meta" }, "A dash under dependents means unknown, not zero: the index holds no calls " + (blind ? "for this project." : "in that unit's language.")));
+  // With no session read no edit was counted: a 0 beside each unit would
+  // read as an agent that left it alone.
+  const read = M.sessions > 0;
+  if (!read && h.length) app.append(el("p", { class: "meta" }, "A dash under edits means not measured: no session was read."));
   if (!h.length) { app.append(el("p", {}, "No unit to rank yet.")); return; }
   const maxDep = Math.max(1, ...h.map(x => x.G.dependents)), maxEd = Math.max(1, ...h.map(x => x.A.edits));
   const bar = (v, max, cls) => el("div", { class: "bar " + cls }, el("i", { style: "width:" + Math.round(140 * v / max) + "px" }), String(v));
+  // A dash stands for a count that is not known, and is read out as what it means.
+  const dash = means => el("span", { class: "unknown", role: "img", "aria-label": means }, "\u2013");
   app.append(el("div", { class: "table-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Unit"), el("th", {}, "Units that depend on it"), el("th", {}, "Edits by the agent"))),
     el("tbody", {}, h.map(x => el("tr", {}, el("td", { class: "unit" }, x.unit === "." ? "repository root" : x.unit),
       el("td", { class: "dependents", "data-gad": "G", title: x.G.dependents < 0 ? "the index holds no calls" : x.G.direct + " call it directly" },
-        x.G.dependents < 0 ? el("span", { class: "unknown", "aria-label": "unknown" }, "\u2013") : bar(x.G.dependents, maxDep, "")),
-      el("td", { class: "edits", "data-gad": "A", title: "across " + plural(x.A.sessions, "session") }, bar(x.A.edits, maxEd, "edit"))))))),
+        x.G.dependents < 0 ? dash("unknown") : bar(x.G.dependents, maxDep, "")),
+      el("td", { class: "edits", "data-gad": "A", title: read ? "across " + plural(x.A.sessions, "session") : "no session was read" },
+        read ? bar(x.A.edits, maxEd, "edit") : dash("not measured"))))))),
     el("p", { class: "meta", style: "margin-top:18px" }, "See who depends on one thing before you change it. NAME is a symbol, a contract or a table in the unit, not the unit's folder."),
     command("rashomon graph impact NAME"));
 }
@@ -415,20 +439,26 @@ function shortcutBar() {
     el("span", {}, el("kbd", {}, "?"), "toggle shortcuts"),
     el("span", {}, el("kbd", {}, "Esc"), hasFilter ? "clear filter / close" : "close")
   );
-  const bar = el("div", { class: "shortcuts", hidden: "", role: "status", "aria-live": "polite" }, items);
+  const bar = el("div", { class: "shortcuts", id: "shortcuts", hidden: "", role: "group", "aria-label": "Keyboard shortcuts" }, items);
   app.append(bar);
-  const hdr = app.querySelector("header");
-  if (hdr) {
-    const qBtn = el("button", { class: "btn", type: "button", title: "Keyboard shortcuts (?)", "aria-label": "Keyboard shortcuts", onclick: () => { bar.hidden = !bar.hidden; } }, "?");
-    hdr.append(qBtn);
-  }
+  // The button says which way the sheet stands, where a sheet that is hidden
+  // has no way to say it was opened.
+  const qBtn = el("button", { class: "btn", type: "button", title: "Keyboard shortcuts (?)", "aria-label": "Keyboard shortcuts", "aria-keyshortcuts": "?",
+    "aria-expanded": "false", "aria-controls": "shortcuts", onclick: () => sheet(bar.hidden) }, "?");
+  const sheet = open => { bar.hidden = !open; qBtn.setAttribute("aria-expanded", open); };
+  const theme = app.querySelector("header .btn");
+  app.querySelector("header").append(qBtn);
   document.addEventListener("keydown", e => {
     if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof Element && e.target.closest("input:not([type=range]):not([type=checkbox]), select, textarea, [contenteditable]")) return;
-    if (e.key === "?") { bar.hidden = !bar.hidden; }
-    else if (e.key === "Escape" && !bar.hidden) { bar.hidden = true; }
-    else if (e.key === "t") { const b = app.querySelector("header .btn"); if (b) b.click(); }
-    else if (e.key === "c") { if (scorecardBtn) scorecardBtn.click(); }
+    if (e.key === "?") sheet(bar.hidden);
+    else if (bar.hidden) return;
+    else if (e.key === "Escape") sheet(false);
+    // A bare letter acts only while the sheet that names it is open: typed
+    // with it closed, a "c" would take the clipboard and a "t" turn the theme
+    // with nothing on the page to say why.
+    else if (e.key === "t") theme.click();
+    else if (e.key === "c" && scorecardBtn) scorecardBtn.click();
   });
 }
 

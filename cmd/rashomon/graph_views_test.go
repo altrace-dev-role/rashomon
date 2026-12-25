@@ -236,6 +236,51 @@ func TestPages_NeedNoSetup(t *testing.T) {
 	}
 }
 
+// graph view takes --out's file as the next argument or after "=", as xray
+// does. A --out with no file is refused as that, by name, and not as an
+// argument the verb does not know; neither it nor a --out in a directory
+// that is not there writes anything.
+func TestGraphView_OutNamesItsFileOrIsRefusedByName(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	webProject(t, dir, false)
+	t.Chdir(dir)
+	out, errs, code := said(t, "graph", "view", "--out=joined.html")
+	if code != exitOK {
+		t.Fatalf("graph view --out=joined.html: exit %d: %s", code, errs)
+	}
+	has(t, out, "Open joined.html")
+	if page, err := os.ReadFile("joined.html"); err != nil || !bytes.HasPrefix(page, []byte("<!doctype html>")) {
+		t.Errorf("--out=joined.html wrote no page there (%v)", err)
+	}
+	for name, c := range map[string]struct {
+		args []string
+		want string
+	}{
+		"--out and nothing after it":      {[]string{"--out"}, "--out needs a file"},
+		"--out and an empty word":         {[]string{"--out", ""}, "--out needs a file"},
+		"--out= and nothing after it":     {[]string{"--out="}, "--out needs a file"},
+		"a --out in a directory not made": {[]string{"--out", filepath.Join("absent", "g.html")}, "--out"},
+		"a --out under a file":            {[]string{"--out=" + filepath.Join("joined.html", "g.html")}, "--out"},
+	} {
+		_, errs, code := said(t, append([]string{"graph", "view"}, c.args...)...)
+		if code != exitFail || !strings.Contains(errs, c.want) || strings.Contains(errs, "unknown argument") {
+			t.Errorf("%s: exit %d, said %q; want it refused by a line that says %q", name, code, errs, c.want)
+		}
+	}
+	left, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range left {
+		names = append(names, e.Name())
+	}
+	if strings.Join(names, " ") != "joined.html web" {
+		t.Errorf("the directory holds %v, want the one page beside the project", names)
+	}
+}
+
 // The lexicon a model's answer gives is one the prompt brief reads: a request
 // in a word the code does not use names the code. A row the code does not bear
 // out is named and left out, and an answer with none that holds changes
