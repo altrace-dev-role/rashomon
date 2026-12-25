@@ -102,7 +102,7 @@ func Import(root string, sources []string, g *graph.Store, rid string, rev graph
 // root/Dir, and is its rows as they are written with the report of them. It
 // writes nothing. at is src's path from the root (sourcePath).
 func importOne(root, name, src, at string, idx *resolver, rid string) ([]Row, SourceReport, error) {
-	p, err := parse(src)
+	p, err := parse(src, rid)
 	if err == nil {
 		err = kept(root, name, src, p.from, at)
 	}
@@ -259,8 +259,8 @@ type parsed struct {
 // each of its rows names; a JSON object with a rows list is a truth table; a
 // file with at least one ledger row is a ledger; any other file holds
 // decision lines (a prose line that starts with a row id does not make a
-// ledger).
-func parse(src string) (parsed, error) {
+// ledger). rid is the repository's id, which a team pack is held to.
+func parse(src, rid string) (parsed, error) {
 	info, err := os.Stat(src)
 	if err != nil {
 		return parsed{}, err
@@ -275,7 +275,7 @@ func parse(src string) (parsed, error) {
 	}
 	file := filepath.Base(src)
 	if file == TeamPackFile || IsTeamPack(b) {
-		rows, err := ParseTeamPack(b, time.Now())
+		rows, err := parsePackFor(b, time.Now(), rid)
 		return parsed{rows: rows}, err
 	}
 	sum := sha256.Sum256(b)

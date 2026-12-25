@@ -298,7 +298,7 @@ func appendRow(root, project, name string, row []byte, check func([]byte) error)
 		err = ErrOverCap
 	}
 	if err == nil {
-		_, err = f.Write(append(append(make([]byte, 0, len(row)+1), row...), '\n'))
+		err = writeRow(f, info.Size(), row)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
@@ -308,6 +308,28 @@ func appendRow(root, project, name string, row []byte, check func([]byte) error)
 		return err == nil, err
 	}
 	return false, err
+}
+
+// rowTarget is what writeRow writes to, an *os.File but in a test.
+type rowTarget interface {
+	io.Writer
+	Truncate(size int64) error
+}
+
+// writeRow writes row and its line break at the end of f, which holds size
+// bytes. Where only a part is written the file is cut back to size: a part
+// left there has no line break, so the next row would join it and both would
+// be lost.
+func writeRow(f rowTarget, size int64, row []byte) error {
+	line := append(append(make([]byte, 0, len(row)+1), row...), '\n')
+	n, err := f.Write(line)
+	if err == nil && n < len(line) {
+		err = io.ErrShortWrite
+	}
+	if err != nil && n > 0 {
+		err = errors.Join(err, f.Truncate(size))
+	}
+	return err
 }
 
 // labelsKept is the most a trim leaves in labels.ndjson: a quarter under the

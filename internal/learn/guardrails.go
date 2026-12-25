@@ -182,20 +182,8 @@ func (sp GuardSpec) harmOf(cs []gcluster) (harm, h, t float64, ok bool) {
 	return t - h, h, t, true
 }
 
-// armDevelopers is the developers with a session in each arm, the fewer of
-// the two counts: what the floor of a met guardrail is held against.
-func armDevelopers(cs []gcluster) int {
-	h, t := map[string]bool{}, map[string]bool{}
-	for _, c := range cs {
-		if c.h.n > 0 {
-			h[c.dev] = true
-		}
-		if c.t.n > 0 {
-			t[c.dev] = true
-		}
-	}
-	return min(len(h), len(t))
-}
+func (c gcluster) unit() (repo, dev string)        { return c.repo, c.dev }
+func (c gcluster) inArms() (holdout, treated bool) { return c.h.n > 0, c.t.n > 0 }
 
 // GuardOf reads one guardrail of one group's sessions. The interval is the
 // cluster bootstrap of the harm (resample, the same as the effects'), so it
@@ -220,7 +208,7 @@ func GuardOf(rows []Session, sp GuardSpec) Guard {
 		return g
 	}
 	g.Harm, g.Holdout, g.Treated = harm, h, t
-	g.Interval = resample(cs, func(c gcluster) (string, string) { return c.repo, c.dev },
+	g.Interval = resample(cs,
 		func(d []gcluster) (float64, bool) { x, _, _, k := sp.harmOf(d); return x, k }, GuardAlpha)
 	switch {
 	case g.Harm > sp.Margin+guardTolerance:
@@ -317,8 +305,13 @@ func b2f(b bool) float64 {
 
 // effectInterval is the cluster bootstrap of the effect on Good: the treated
 // mean minus the holdout mean, the plain difference of a spec of no margin.
+// Each arm must have MinDevelopers developers of its own, as in Bootstrap.
 func effectInterval(rows []Session) Interval {
 	sp := GuardSpec{Name: "good"}
-	return resample(guardClusters(rows, sp), func(c gcluster) (string, string) { return c.repo, c.dev },
+	cs := guardClusters(rows, sp)
+	if armDevelopers(cs) < MinDevelopers {
+		return Interval{}
+	}
+	return resample(cs,
 		func(d []gcluster) (float64, bool) { x, _, _, k := sp.harmOf(d); return x, k }, GuardAlpha)
 }

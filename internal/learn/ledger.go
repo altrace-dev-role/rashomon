@@ -173,7 +173,8 @@ type Ledger struct {
 // rows at the end of labels.ndjson that no save signed, which a label
 // command stopped before its save leaves. Those are cut and counted
 // (Unsigned), and nothing is quarantined (settle). No state at all is an
-// empty ledger.
+// empty ledger. A lessons.json that does not parse is an error, whatever its
+// manifest says, and every file is left as it is.
 func Open(root, project string, now time.Time) (*Ledger, error) {
 	return openAt(root, project, now, true)
 }
@@ -230,8 +231,10 @@ func (l *Ledger) take(files map[string][]byte, sum []byte) error {
 		return err
 	}
 	l.Quarantined = len(key) == 0 || !hmac.Equal(sum, []byte(sign(key, files)))
-	if b := files[FileLessons]; b != nil && decode(b, &l.file) != nil && !l.Quarantined {
-		return fmt.Errorf("learn: %s does not parse", FileLessons)
+	// Quarantined or not: a file cut short fails its signature too, and read as
+	// no lessons the quarantine would be written over every one it held.
+	if b := files[FileLessons]; b != nil && decode(b, &l.file) != nil {
+		return fmt.Errorf("learn: %s does not parse; nothing was written", FileLessons)
 	}
 	l.file.Schema = SchemaLessons
 	l.tallies = l.tallySince(files[FileLabels])

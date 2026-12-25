@@ -9,8 +9,10 @@ import (
 // intervals, 8.3 decisions, 8.4 the early rules of the offline fit). They
 // are consts so a change to one shows in a diff.
 const (
-	// MinDevelopers is the fewest developers an interval is reported for,
-	// and the fewest each arm must have for a guardrail to read met (GuardOf).
+	// MinDevelopers is the fewest developers an interval is reported for, and
+	// the fewest each arm must have for an effect's interval (Bootstrap) and
+	// for a guardrail to read met (GuardOf). Only those who share a repository
+	// with another count (spread).
 	MinDevelopers = 8
 	// LookAlpha is the two-sided level of one of three looks (0.05/3).
 	LookAlpha = 0.05 / 3
@@ -296,26 +298,84 @@ func (r *splitmix) intn(n int) int { return int(r.next() % uint64(n)) }
 // resamples developers with replacement inside each repository stratum,
 // BootDraws times from BootSeed, and takes the percentile interval of the
 // estimator, the plain difference or, when pooled, the stratified one. With
-// fewer than MinDevelopers developers, or too few resamples with both arms,
-// OK is false.
+// fewer than MinDevelopers developers in either arm (armDevelopers), or too few
+// resamples with both arms, OK is false.
 func Bootstrap(obs []Obs, pooled bool, alpha float64) Interval {
 	est := plain
 	if pooled {
 		est = stratified
 	}
-	return resample(clusters(obs), func(c cluster) (string, string) { return c.repo, c.dev }, est, alpha)
+	cs := clusters(obs)
+	if armDevelopers(cs) < MinDevelopers {
+		return Interval{}
+	}
+	return resample(cs, est, alpha)
 }
 
-// resample is the cluster bootstrap of any unit: items are the clusters, key
-// names each one's repository stratum and developer, and est is the
-// estimator over a resample. It is the one resampler of the effects and of
-// the guardrails, so both read the same fixed draws.
-func resample[C any](all []C, key func(C) (repo, dev string), est func([]C) (float64, bool), alpha float64) Interval {
+// clustered is one developer's rows in one repository, the unit a resample
+// draws: whose they are, and which arms hold any.
+type clustered interface {
+	unit() (repo, dev string)
+	inArms() (holdout, treated bool)
+}
+
+func (c cluster) unit() (repo, dev string)        { return c.repo, c.dev }
+func (c cluster) inArms() (holdout, treated bool) { return c.h[0] > 0, c.t[0] > 0 }
+
+// spread is the clusters whose repository has two developers or more. A
+// repository's only developer is drawn as themselves every time, so they add
+// nothing to the spread an interval is made of, and eight of them in eight
+// repositories gave one of no width.
+func spread[C clustered](all []C) []C {
+	devs := map[string]map[string]bool{}
+	for _, c := range all {
+		repo, dev := c.unit()
+		if devs[repo] == nil {
+			devs[repo] = map[string]bool{}
+		}
+		devs[repo][dev] = true
+	}
+	var out []C
+	for _, c := range all {
+		if repo, _ := c.unit(); len(devs[repo]) >= 2 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// armDevelopers is the developers with a row in each arm, the fewer of the two
+// counts, of those that spread counts: what the floor of an effect's interval
+// and of a met guardrail is held against.
+func armDevelopers[C clustered](all []C) int {
+	h, t := map[string]bool{}, map[string]bool{}
+	for _, c := range spread(all) {
+		_, dev := c.unit()
+		holdout, treated := c.inArms()
+		if holdout {
+			h[dev] = true
+		}
+		if treated {
+			t[dev] = true
+		}
+	}
+	return min(len(h), len(t))
+}
+
+// resample is the cluster bootstrap of any unit: all are the clusters and est
+// is the estimator over a resample. It is the one resampler of the effects and
+// of the guardrails, so both read the same fixed draws. MinDevelopers is held
+// against the developers of both arms that spread counts; every cluster is
+// drawn.
+func resample[C clustered](all []C, est func([]C) (float64, bool), alpha float64) Interval {
 	devs := map[string]bool{}
 	byRepo := map[string][]C{}
-	for _, c := range all {
-		repo, dev := key(c)
+	for _, c := range spread(all) {
+		_, dev := c.unit()
 		devs[dev] = true
+	}
+	for _, c := range all {
+		repo, _ := c.unit()
 		byRepo[repo] = append(byRepo[repo], c)
 	}
 	if len(devs) < MinDevelopers {
