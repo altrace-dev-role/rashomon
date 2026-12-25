@@ -143,13 +143,18 @@ func (l *lexer) symbol(rest string) bool {
 // file's end is text, and so is every one after it, as a string's is
 // (stringAt): read as code again at each slash, the rest of a file of lines
 // that open one and close none would be read once more for every line of it.
+// That a field ran to the file's end is field's own word (unclosed), never
+// read from where the search for the slash ended: a slash that closes nothing
+// is looked for to the file's end too, past fields that close, as is one on
+// a last line with no newline after it.
 func (l *lexer) regexRuby(over bool) bool {
 	field := l.sp.field
 	if l.plain {
 		field = ""
 	}
+	l.unclosed = false
 	e := l.closing(l.i+1, "/", over, field)
-	if field != "" && e == len(l.src) && l.deep == 0 && strings.Contains(l.src[l.i+1:], field) {
+	if field != "" && l.unclosed && l.deep == 0 {
 		l.plain = true
 		e = l.closing(l.i+1, "/", over, "")
 	}

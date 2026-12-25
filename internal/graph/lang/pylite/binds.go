@@ -35,7 +35,11 @@ const (
 // is set to (valKind); line is its 1-based line. A rule that reads binds
 // must see every one of a name, so a form scan cannot read is kept as
 // valOther and never left out. lexScope is the def nested in scope that binds
-// the name, 0 for scope itself (lexFrame).
+// the name, 0 for scope itself (lexFrame). loose is a name the statement
+// spells where a binding stands and does not set in scope: a name an
+// assignment's target reads (targets), or a lambda's parameter, which is the
+// lambda's own. It keeps a rule from resolving, as any bind does, and hides
+// no def of the module (reach.shadows).
 type bind struct {
 	scope    string
 	inClass  bool
@@ -45,6 +49,7 @@ type bind struct {
 	ref      string
 	line     int
 	lexScope int
+	loose    bool
 }
 
 // classDef is one class scan reads at module level or in a class body: its
@@ -151,15 +156,66 @@ func readBinds(f *fileScan, lines []string, i int, scope string, inClass bool) i
 				continue
 			}
 		}
-		other(text[:eqs[len(eqs)-1]])
+		targets(text[:eqs[len(eqs)-1]], func(self bool, name string, loose bool) {
+			f.binds = append(f.binds, bind{scope: scope, inClass: inClass, self: self, name: name, line: i + 1, loose: loose})
+		})
 	}
 	return i
+}
+
+// targets calls fn on each name the targets of an assignment name, text being
+// the statement up to its last =, as eachTarget does, and says of each whether
+// it is loose: read there and not set. A name is set where it stands as a
+// target of its own, alone or in a tuple, a list or a chain. It is loose where
+// a dot or an opening bracket follows it, as d in d[k] = v and o in o.a = v;
+// inside the brackets of a subscript or of a call, or of a display, as f and x
+// in d[f(x)] = v; in an annotation, past a colon outside brackets; and from
+// the word lambda on, where a default of a lambda's parameter is the = the
+// text was cut at (assignEqs) and what follows is the lambda's parameters.
+func targets(text string, fn func(self bool, name string, loose bool)) {
+	read, lambda := readOnly(text), false
+	for _, m := range pats().word.FindAllStringSubmatchIndex(text, -1) {
+		name := text[m[4]:m[5]]
+		rest := strings.TrimLeft(text[m[5]:], " \t")
+		lambda = lambda || name == "lambda"
+		fn(m[2] >= 0, name, lambda || read[m[4]] || rest != "" && strings.IndexByte(".[(", rest[0]) >= 0)
+	}
+}
+
+// readOnly is, for each byte of an assignment's targets, whether a name there
+// is one the targets read (targets): inside a bracket that follows a name or a
+// closing bracket, which is a subscript's or a call's and no tuple's or list's,
+// inside a brace, or past a colon outside brackets, up to the next = there.
+func readOnly(text string) []bool {
+	out := make([]bool, len(text))
+	var open []bool
+	ann, prev := false, byte(0)
+	for k := 0; k < len(text); k++ {
+		in := ann || len(open) > 0 && open[len(open)-1]
+		out[k] = in
+		switch c := text[k]; c {
+		case '(', '[', '{':
+			open = append(open, in || c == '{' || nameByte(prev) || prev == ')' || prev == ']')
+		case ')', ']', '}':
+			open = open[:max(len(open)-1, 0)]
+		case ':':
+			ann = ann || len(open) == 0
+		case '=':
+			ann = ann && len(open) > 0
+		}
+		if text[k] != ' ' && text[k] != '\t' {
+			prev = text[k]
+		}
+	}
+	return out
 }
 
 // readInner records, as valOther in scope, each binding on line i's code c
 // that may stand anywhere in a statement: a for target (a comprehension's
 // included), an as name, a lambda's parameters, and a walrus or augmented
-// assignment. The one name a with statement binds of a call is a valWith.
+// assignment. The one name a with statement binds of a call is a valWith. A
+// lambda's parameters, and the names its defaults read, are loose: they are
+// bound in the lambda alone, and scan keeps no scope for one.
 // readCalls skips the lines a call's arguments span, and lexWalk.statement
 // reads them here.
 func readInner(f *fileScan, c string, i int, scope string, inClass bool) {
@@ -178,7 +234,9 @@ func readInner(f *fileScan, c string, i int, scope string, inClass bool) {
 		eachTarget(target, add)
 	}
 	for _, m := range pats().lambda.FindAllStringSubmatch(c, -1) {
-		eachTarget(m[1], add)
+		eachTarget(m[1], func(self bool, name string) {
+			f.binds = append(f.binds, bind{scope: scope, inClass: inClass, self: self, name: name, line: i + 1, loose: true})
+		})
 	}
 	for _, m := range pats().rebind.FindAllStringSubmatch(c, -1) {
 		add(m[1] != "", m[2])
@@ -188,7 +246,9 @@ func readInner(f *fileScan, c string, i int, scope string, inClass bool) {
 // eachTarget calls fn on each name in text that a binding there may set:
 // self.name as that attribute, and any other name not right after a dot.
 // It may name more than the binding sets (a subscript's index, a keyword),
-// never fewer, which only keeps a rule from resolving.
+// never fewer, which only keeps a rule from resolving. The one rule a bind
+// resolves, that a name a scope binds hides the module's (reach.shadows),
+// reads past the names known to be more: the loose ones.
 func eachTarget(text string, fn func(self bool, name string)) {
 	for _, m := range pats().word.FindAllStringSubmatch(text, -1) {
 		fn(m[1] != "", m[2])

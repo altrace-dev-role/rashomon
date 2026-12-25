@@ -71,7 +71,8 @@ type fact struct {
 // decode replays a v0 log read from r into its live set: an assert adds a
 // fact, a retraction removes it. It refuses a header other than LogHeader, a
 // line over maxRecordBytes, a field over maxFieldBytes, and any record that
-// is not op and seven non-empty fields with a v0 predicate and tier, so an
+// is not op and seven non-empty fields with a v0 predicate and tier, under
+// the tier's writer where it has one, so an
 // answer is never built from a log this package cannot read whole. It looks
 // at ctx every checkEvery records and returns ctx's error, with nothing else,
 // once ctx is done. hook, when not nil, runs before each record. keep, when
@@ -150,7 +151,8 @@ func readLine(br *bufio.Reader) ([]byte, error) {
 type record [8][]byte
 
 // parseRecord reads "op subject predicate object tier config commit
-// extractor", tab-separated, op being + or -, without allocating.
+// extractor", tab-separated, op being + or -, without allocating. A PROVEN or
+// an ALGORITHMIC record is its tier's writer's (writtenBy), or it is refused.
 func parseRecord(line []byte) (record, bool, error) {
 	var c record
 	rest := line
@@ -183,12 +185,38 @@ func parseRecord(line []byte) (record, bool, error) {
 	default:
 		return record{}, false, fmt.Errorf("unknown predicate %q", c[2])
 	}
+	writer := ""
 	switch string(c[4]) {
-	case tierProven, tierAlgorithmic, tierProposed:
+	case tierProven:
+		writer = writerProven
+	case tierAlgorithmic:
+		writer = writerAlgorithmic
+	case tierProposed:
 	default:
 		return record{}, false, fmt.Errorf("unknown tier %q", c[4])
 	}
+	if writer != "" && !writtenBy(c[7], writer) {
+		return record{}, false, fmt.Errorf("%s facts are written by %s, not by %q", c[4], writer, c[7])
+	}
 	return c, assert, nil
+}
+
+// The one producer of each tier that has one, pgraph's names for them
+// (pgraph/codec.go tierWriter: gotypesProducer and chaProducer). A
+// model-proposed fact may come from any name.
+const (
+	writerProven      = "gotypes"
+	writerAlgorithmic = "cha"
+)
+
+// writtenBy reports whether extractor, a record's last field, is name@version
+// under that name, with a version, as pgraph's DecodeLog holds a record to its
+// tier's writer. The log is a file a repository can carry, and pgraph's sync
+// retracts only what its own producer holds: a PROVEN line under another name
+// would be counted as a proven call here and would outlive every sync. It
+// allocates nothing.
+func writtenBy(extractor []byte, name string) bool {
+	return len(extractor) > len(name)+1 && string(extractor[:len(name)]) == name && extractor[len(name)] == '@'
 }
 
 // fact is the record's statement in one allocation of the five fields it

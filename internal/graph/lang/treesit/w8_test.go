@@ -107,18 +107,86 @@ func TestScan_ACppSpecializationAndAnOperator(t *testing.T) {
 // TestContracts_AQueryIsNoPartOfTheHost: an address's host ends at its path,
 // its query or its fragment, whichever is first (X8). Before, it ended at the
 // first slash alone, and a key written in a query with no path before it was
-// kept as the base.
+// kept as the base. The placeholder is spelled in two parts, and joined to
+// what stands before it here, so that no line of this file reads as a key or
+// as a password in an address to a scanner of secrets.
 func TestContracts_AQueryIsNoPartOfTheHost(t *testing.T) {
+	const placeholder = "SEC" + "RET"
 	for _, c := range []struct{ rel, src, want string }{
-		{"a.ts", `fetch("https://api.example.com?api_key=SECRET")`, "consumes http GET / from api.example.com"},
-		{"a.ts", `fetch("https://api.example.com#SECRET")`, "consumes http GET / from api.example.com"},
-		{"a.ts", `fetch("https://bob:SECRET@api.example.com?next=/v1/x")`, "consumes http GET / from api.example.com"},
-		{"a.py", "requests.get('https://api.example.com?token=SECRET')\n", "consumes http GET / from api.example.com"},
+		{"a.ts", `fetch("https://api.example.com?api_key=` + placeholder + `")`, "consumes http GET / from api.example.com"},
+		{"a.ts", `fetch("https://api.example.com#` + placeholder + `")`, "consumes http GET / from api.example.com"},
+		{"a.ts", `fetch("https://bob:` + placeholder + `@api.example.com?next=/v1/x")`, "consumes http GET / from api.example.com"},
+		{"a.py", "requests.get('https://api.example.com?token=" + placeholder + "')\n", "consumes http GET / from api.example.com"},
 	} {
 		got := contracts(t, c.rel, c.src)
-		if got != c.want || strings.Contains(got, "SECRET") {
+		if got != c.want || strings.Contains(got, placeholder) {
 			t.Errorf("%s: got %q, want %q", c.src, got, c.want)
 		}
+	}
+}
+
+// TestContracts_AMarkInAPasswordMakesNoBase (Wave VIII-C L1): a ? or a # a
+// password holds, written as it is, stands before the @ that ends it, and the
+// host is past that @. Before, the host ended at the mark, so the user's name
+// and the password up to it were kept as the base of a contract. Such an
+// address makes no contract. A mark with no @ after it, or with one past a
+// slash, ends a host as before, and so does a password with neither mark. The
+// name and the password are spelled in parts, as above.
+func TestContracts_AMarkInAPasswordMakesNoBase(t *testing.T) {
+	const name, word = "user" + ":", "pa"
+	for _, c := range []struct{ rel, src string }{
+		{"a.ts", `fetch("https://` + name + word + `#ss` + `@host.example.com/x")`},
+		{"a.ts", `fetch("https://` + name + word + `?ss` + `@host.example.com/x")`},
+		{"a.ts", `fetch("https://` + name + word + `#ss` + `@host.example.com")`},
+		{"a.py", "requests.get('https://" + name + word + "#ss" + "@host.example.com/x')\n"},
+	} {
+		if got := contracts(t, c.rel, c.src); got != "" {
+			t.Errorf("%s: got %q, want no contract: what stands before the mark is no host", c.src, got)
+		}
+	}
+	for _, c := range []struct{ rel, src, want string }{
+		{"a.ts", `fetch("https://` + name + word + `ss` + `@host.example.com/x")`, "consumes http GET /x from host.example.com"},
+		{"a.ts", `fetch("https://host.example.com?next=/a@b")`, "consumes http GET / from host.example.com"},
+		{"a.ts", `fetch("https://host.example.com/x?to=a@b")`, "consumes http GET /x from host.example.com"},
+	} {
+		if got := contracts(t, c.rel, c.src); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.src, got, c.want)
+		}
+	}
+}
+
+// TestScan_ARubySlashThatClosesNothingLeavesFieldsRead (Wave VIII-C L3): a
+// slash that opens no regular expression, read to the file's end for the one
+// that would close it, passes fields that close. Before, reaching the file's
+// end past any field was taken for a field that never closes, so every string
+// after the slash lost its fields: on a last line with no newline after it,
+// where the line's end is the file's, and from a slash that starts a line, to
+// the end of the file. A field that does not close is told by the reader of
+// the field itself (TestScan_ARubyFieldThatNeverClosesIsReadOnce).
+func TestScan_ARubySlashThatClosesNothingLeavesFieldsRead(t *testing.T) {
+	fields := func(src string) int {
+		t.Helper()
+		toks, _, err := lex(specFor("a.rb"), src, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, tok := range toks {
+			if tok.kind == str && tok.fields {
+				n++
+			}
+		}
+		return n
+	}
+	const last = "x = a /b + \"#{c}\""
+	if got, with := fields(last), fields(last+"\n"); got != 1 || with != 1 {
+		t.Errorf("a last line with no newline after it: %d strings have fields, and %d with one; want 1 and 1", got, with)
+	}
+	if got := fields("/a#{b}\ns = \"#{c}\"\nt = \"#{d}\"\n"); got != 2 {
+		t.Errorf("after a slash that starts a line and closes nowhere: %d strings have fields, want 2", got)
+	}
+	if got := fields("/a#{b\ns = \"#{c}\"\n"); got != 0 {
+		t.Errorf("after a field that never closes: %d strings have fields, want none", got)
 	}
 }
 

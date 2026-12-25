@@ -236,6 +236,24 @@ func callerResolver(pkg *packages.Package, nm *namer) func(token.Pos) string {
 	}
 }
 
+// selOwner is the type that owns the method sel selects, after walking the
+// embedded path: the receiver itself for a method declared on it, the embedded
+// field's type for a promoted one. For a struct that embeds a composite
+// interface (io.ReadCloser) that is the composite, the one the field can hold,
+// and not the interface that declares the method (io.Closer), which more types
+// satisfy.
+func selOwner(sel *types.Selection) types.Type {
+	typ := sel.Recv()
+	idx := sel.Index()
+	for _, i := range idx[:len(idx)-1] {
+		if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+			typ = ptr.Elem()
+		}
+		typ = typ.Underlying().(*types.Struct).Field(i).Type()
+	}
+	return typ
+}
+
 // rederiveDispatch computes the may-call facts without SSA or go/callgraph:
 // for every selector in the syntax that names an interface's method, whether
 // it is called there (x.M()), taken as a value (x.M) or written as a method
@@ -292,8 +310,8 @@ func rederiveDispatch(t *testing.T, p *Program) []Triple {
 					continue
 				}
 				f := sel.Obj().(*types.Func)
-				if recv := f.Type().(*types.Signature).Recv().Type(); types.IsInterface(recv) {
-					out = append(out, targets(query{recv.Underlying().(*types.Interface), f}, onPath)...)
+				if owner := selOwner(sel); types.IsInterface(owner) {
+					out = append(out, targets(query{owner.Underlying().(*types.Interface), f}, onPath)...)
 				} else {
 					out = append(out, f)
 				}
@@ -311,15 +329,7 @@ func rederiveDispatch(t *testing.T, p *Program) []Triple {
 			if sel == nil || sel.Kind() != types.MethodVal && sel.Kind() != types.MethodExpr {
 				return
 			}
-			// The type that owns the method after walking the embedded path.
-			typ := sel.Recv()
-			idx := sel.Index()
-			for _, i := range idx[:len(idx)-1] {
-				if ptr, ok := typ.Underlying().(*types.Pointer); ok {
-					typ = ptr.Elem()
-				}
-				typ = typ.Underlying().(*types.Struct).Field(i).Type()
-			}
+			typ := selOwner(sel)
 			if _, tp := types.Unalias(typ).(*types.TypeParam); tp || !types.IsInterface(typ) {
 				return
 			}

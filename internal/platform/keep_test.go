@@ -32,7 +32,7 @@ func allocsNoGC(runs int, f func()) float64 {
 func keepLog(tier string) string {
 	const a, ab = "example.com/m/a", "example.com/m/ab"
 	rec := func(op, s, p, o, tier string) string {
-		return op + "\t" + s + "\t" + p + "\t" + o + "\t" + tier + "\tlinux/amd64/cgo=0/tags=\tc1\tgotypes@v2\n"
+		return op + "\t" + s + "\t" + p + "\t" + o + "\t" + tier + "\tlinux/amd64/cgo=0/tags=\tc1\t" + writerOf(tier) + "\n"
 	}
 	return LogHeader + "\n" +
 		rec("+", "pkg:"+a, "declares", "func:"+a+".F", tierProven) +

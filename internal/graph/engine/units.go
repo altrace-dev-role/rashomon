@@ -2,6 +2,7 @@ package engine
 
 import (
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -255,7 +256,9 @@ func (cl *unitClaim) add(id graph.ID, f Fields, T []string, weights map[string]f
 		cl.complete = cl.complete || n.complete
 		cl.single = cl.single || len(name) == len(T)
 		cl.callable = true
-		if p := float64(len(name)) / float64(len(uniq(f.Name))); p > cl.precision {
+		// uniq works in place, and f.Name is the corpus's slice, read again by
+		// every later prompt: the count is taken on a copy.
+		if p := float64(len(name)) / float64(len(uniq(slices.Clone(f.Name)))); p > cl.precision {
 			cl.precision = p
 		}
 	}

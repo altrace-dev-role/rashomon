@@ -1,6 +1,7 @@
 package pylite_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -128,6 +129,88 @@ func TestW8_ABareNameItsScopeBindsIsNoModuleDef(t *testing.T) {
 	}
 	if !hasEdge(recs, keep, graph.Calls, graph.SymID("py", "services/orgs", "func", "orgs.settings.org_timeout")) {
 		t.Errorf("keep has no call of org_timeout; want the import a bare name no scope binds is")
+	}
+}
+
+// looseSrc has two module defs, f and g, and defs that spell one of the names
+// where a binding stands without setting it: in a subscript an assignment
+// writes to, and as a lambda's parameter, with a default and without. tup,
+// chain, lst and outer do bind the name they call, as a target of a tuple, of
+// a chain and of a list, and as the parameter of the def around.
+const looseSrc = `def f(x):
+    return x
+
+
+def g(x):
+    return x
+
+
+def sub(d, y, v):
+    d[f(v)] = v; f(y)
+
+
+def sub2(d, y, v):
+    d[g].n = v
+    g(y)
+
+
+def lam(xs):
+    key = lambda f: 0
+    return f(xs)
+
+
+def lamdef(xs):
+    key = lambda a=1, g=2: a
+    return g(xs)
+
+
+def tup(pair):
+    f, n = pair
+    f(n)
+
+
+def chain(v):
+    n = g = v
+    g(n)
+
+
+def lst(pair):
+    [f, n] = pair
+    f(n)
+
+
+def outer(f):
+    def inner(d):
+        d[f(0)] = 1
+        f(1)
+    return inner
+`
+
+// TestW8C_ANameATargetOnlyReadsHidesNoModuleDef (Wave VIII-C M2): a name an
+// assignment's target reads, as f in d[f(v)] = v, and a lambda's parameter
+// are not bound in the def that holds the statement, so a bare call of the
+// name there is still the module def's. Break: calleeOf asks holder, which
+// counts every name eachTarget spells (sub, sub2, lam and lamdef then call
+// nothing, the call inside the subscript with them). A name the def does
+// bind, in a tuple, a chain or a list, or as a parameter of the def around,
+// hides the module's as before.
+func TestW8C_ANameATargetOnlyReadsHidesNoModuleDef(t *testing.T) {
+	recs := scopeOverlay(t, "services/auth/auth/w8.py", looseSrc)
+	// sub calls f twice, in the subscript and after it; the others once.
+	for name, want := range map[string]struct {
+		callee string
+		calls  int
+	}{"sub": {"f", 2}, "sub2": {"g", 1}, "lam": {"f", 1}, "lamdef": {"g", 1}} {
+		got := callsFrom(recs, symID("func", "auth.w8."+name))
+		id := symID("func", "auth.w8."+want.callee)
+		if len(got) != want.calls || slices.ContainsFunc(got, func(g graph.ID) bool { return g != id }) {
+			t.Errorf("%s calls %v; want the module's %s alone, %d times: the name is read where a binding stands, and not set", name, got, want.callee, want.calls)
+		}
+	}
+	for _, name := range []string{"tup", "chain", "lst", "outer"} {
+		if got := callsFrom(recs, symID("func", "auth.w8."+name)); len(got) != 0 {
+			t.Errorf("%s calls %v; want no edge: its own scope binds the name it calls", name, got)
+		}
 	}
 }
 

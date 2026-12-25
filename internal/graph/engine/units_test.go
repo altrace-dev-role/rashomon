@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -79,6 +80,27 @@ func TestUnits_RefusesUnderTheFloorAndAnUnsettledTie(t *testing.T) {
 	}
 	if picks, _ := units(t, sp.Store, "fix the timeout override"); picks != nil {
 		t.Fatalf("a phrase no name holds claimed: %+v", picks)
+	}
+}
+
+// Wave VIII-C M1: a claim reads a node's name tokens and never writes them.
+// The fields are the corpus's, shared by every prompt read against it, and
+// uniq removes repeats in place: counted on the corpus's own slice, a name
+// that says a word twice ("sync sync root") was left as "sync root root",
+// so the next prompt met a name the source never held and "sync" lost a
+// term of its frequency. The precision is still taken over the distinct
+// tokens: one hit of two.
+func TestUnits_AClaimLeavesTheCorpusNameAsItWas(t *testing.T) {
+	name := []string{"sync", "sync", "root"}
+	f := Fields{Name: name}
+	T := []string{"sync"}
+	cl := newClaim("pkg/x", T)
+	cl.add(graph.ID("file:pkg/x/a.go"), f, T, map[string]float64{"sync": 1})
+	if want := []string{"sync", "sync", "root"}; !slices.Equal(name, want) {
+		t.Errorf("the corpus's name tokens are %v after a claim, want %v as scanned", name, want)
+	}
+	if cl.precision != 0.5 || !cl.callable || len(cl.nodes) != 1 {
+		t.Errorf("claim %+v, want one claimant at precision 0.5 (one of two distinct tokens)", cl)
 	}
 }
 

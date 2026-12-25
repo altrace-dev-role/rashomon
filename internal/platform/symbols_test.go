@@ -25,7 +25,7 @@ import (
 func symLog() string {
 	const a, b, c, y = "example.com/m/a", "example.com/m/b", "example.com/m/c", "example.com/m/yaml.v3"
 	rec := func(op, s, p, o, tier, config string) string {
-		return op + "\t" + s + "\t" + p + "\t" + o + "\t" + tier + "\t" + config + "\tc1\tgotypes@v2\n"
+		return op + "\t" + s + "\t" + p + "\t" + o + "\t" + tier + "\t" + config + "\tc1\t" + writerOf(tier) + "\n"
 	}
 	const darwin = "darwin/arm64/cgo=1/tags="
 	return LogHeader + "\n" +

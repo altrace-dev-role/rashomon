@@ -5,12 +5,13 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/rootio"
 )
 
 // The call boundaries (PF-PL11): the two places past which the log cannot
@@ -103,11 +104,12 @@ func (c *configCounts) within(pkg string) *configCounts {
 	return out
 }
 
-// hasCgoImport reports whether the Go file at rel under root imports "C". A
+// hasCgoImport reports whether the Go file at rel under rt imports "C". A
 // file that does not parse past its imports is judged by those it has, and
-// one that does not hold the quoted name is not parsed.
-func hasCgoImport(root, rel string) bool {
-	b, err := regfile.ReadCapped(filepath.Join(root, filepath.FromSlash(rel)), maxSourceBytes)
+// one that does not hold the quoted name is not parsed. The read is the
+// root's (rootio), so a link that leaves the root is no file of it.
+func hasCgoImport(rt *os.Root, rel string) bool {
+	b, err := rootio.ReadRegular(rt, filepath.FromSlash(rel), maxSourceBytes)
 	if err != nil || !bytes.Contains(b, []byte(`"C"`)) && !bytes.Contains(b, []byte("`C`")) {
 		return false
 	}
@@ -127,16 +129,26 @@ func hasCgoImport(root, rel string) bool {
 // relative to root and sorted, among its first maxDirEntries entries. A
 // _test.go file, and one the go tool puts in no build by its name, is passed.
 // dir is a path the digests name, and one that leaves the root is listed
-// nowhere (inTree).
+// nowhere (inTree); nor is one a link carries out of it, as a committed
+// a -> ../sibling would: the directory and each file are opened under the
+// root (openIn), which follows no link out.
 func dirHasCgo(root, dir string) []string {
 	if !inTree(dir) {
 		return nil
 	}
-	d, err := regfile.OpenDir(filepath.Join(root, filepath.FromSlash(dir)))
+	rt, err := os.OpenRoot(root)
 	if err != nil {
 		return nil
 	}
-	defer d.Close()
+	defer rt.Close() //nolint:errcheck // read-only
+	d, fi, err := openIn(rt, dir)
+	if err != nil {
+		return nil
+	}
+	defer d.Close() //nolint:errcheck // read-only
+	if !fi.IsDir() {
+		return nil
+	}
 	es, _ := d.ReadDir(maxDirEntries)
 	var out []string
 	for _, e := range es {
@@ -144,7 +156,7 @@ func dirHasCgo(root, dir string) []string {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name[0] == '_' || name[0] == '.' {
 			continue
 		}
-		if rel := path.Join(dir, name); hasCgoImport(root, rel) {
+		if rel := path.Join(dir, name); hasCgoImport(rt, rel) {
 			out = append(out, rel)
 		}
 	}

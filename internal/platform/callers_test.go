@@ -21,7 +21,7 @@ import (
 func ai1Log() string {
 	const m = "example.com/m/"
 	rec := func(op, s, p, o, tier string) string {
-		return op + "\t" + s + "\t" + p + "\t" + o + "\t" + tier + "\t" + cfg + "\tc1\tgotypes@v2\n"
+		return op + "\t" + s + "\t" + p + "\t" + o + "\t" + tier + "\t" + cfg + "\tc1\t" + writerOf(tier) + "\n"
 	}
 	return LogHeader + "\n" +
 		rec("+", "pkg:"+m+"a", "declares", "func:"+m+"a.F", tierProven) +
