@@ -92,13 +92,13 @@ m("PG2-GAPS1 a block line that goes on is a command of its own", CI,
 m("PG2-GAPS1 an escaped backslash carries the line on", CI,
   "\treturn n%2 == 1\n", "\treturn n > 0\n", "TestW8_ABlockLineThatGoesOnIsOneCommand")
 m("PG2-GAPS1 a gathered command has no bound", CI,
-  "len(r.pending)+len(sep)+len(text) > MaxLine; r.over {", "false; r.over {", "TestW8_ABlockLineThatGoesOnIsOneCommand")
+  "r.pending.Len()+len(sep)+len(text) > MaxLine; r.over {", "false; r.over {", "TestW8_ABlockLineThatGoesOnIsOneCommand")
 m("PG2-GAPS1 a here-document's body is read as commands", CI,
   "\tif !r.folded {\n\t\tr.docs = hereDocs(cmd)\n\t}\n", "", "TestW8_AHereDocumentsBodyIsNoCommand")
 m("PG2-GAPS1 a here-string opens a body", CI,
   "\t\tcase strings.HasPrefix(cmd[i:], \"<<<\"):\n\t\t\ti += 2\n", "", "TestW8_AHereDocumentsBodyIsNoCommand")
 m("PG2-GAPS1 a folded scalar is read line by line", CI,
-  "\t\tr.block, r.folded, r.first = indent+1, v[0] == '>', -1\n", "\t\tr.block, r.folded, r.first = indent+1, false, -1\n",
+  "\t\tr.block, r.folded, r.first = column+1, v[0] == '>', -1\n", "\t\tr.block, r.folded, r.first = column+1, false, -1\n",
   "TestW8_AFoldedScalarIsOneLine")
 m("PG2-GAPS1 a block line's quotes are taken off", CI,
   "\tsegs, ok := segments(cmd)\n", "\tsegs, ok := segments(unquote(cmd))\n", "TestW8_OnlyAScalarsQuotesAreYAMLs")

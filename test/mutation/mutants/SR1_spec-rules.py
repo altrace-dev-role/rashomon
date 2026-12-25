@@ -204,12 +204,12 @@ m("sr1b the post reads the call's own line from the record, not the payload", "i
   "",
   "TestSR1am_")
 m("sr1b the post leaves no hit for an After call", "internal/verify/rules_raise.go",
-  "\t\t\tif t := lineMatch(dr.Rule.After, &ordLine); t != triNo && read {\n",
-  "\t\t\tif t := lineMatch(dr.Rule.After, &ordLine); t != triNo && false {\n",
+  "\t\t\tif t := afterMatch(dr.Rule.After, &ordLine); t != triNo && read {\n",
+  "\t\t\tif t := afterMatch(dr.Rule.After, &ordLine); t != triNo && false {\n",
   "TestSR1al_")
 m("sr1b the post leaves a hit for any Bash call", "internal/verify/rules_raise.go",
-  "\t\t\tif t := lineMatch(dr.Rule.After, &ordLine); t != triNo && read {\n",
-  "\t\t\tif t := lineMatch(dr.Rule.After, &ordLine); read {\n",
+  "\t\t\tif t := afterMatch(dr.Rule.After, &ordLine); t != triNo && read {\n",
+  "\t\t\tif t := afterMatch(dr.Rule.After, &ordLine); read {\n",
   "TestSR1al_")
 m("sr1b the hit takes no directory from the declaration", "internal/verify/rules_raise.go",
   "CWDDigest: call.cwdDigest(), Exit: call.Exit,",
