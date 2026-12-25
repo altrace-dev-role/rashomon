@@ -16,9 +16,17 @@
 // The format holds no digest of the source it was made from, so a document
 // is held against the file as it stands (source.current). One that differs
 // proves nothing of the file: the file is read by breadth and named among
-// the refusals, since what it calls is then not known. What this cannot see
-// is a use added past every other on a line of its own, in a file that
-// declares nothing new; an indexer that keeps the text closes that.
+// the refusals, since what it calls is then not known.
+//
+// An indexer that keeps a file's text lets the two be compared whole. Where it
+// does not, names are what is compared: that of each definition, and of each
+// declaration the file has. A use is proven where the name of what it is of
+// stands in its place. Another name there may be one the file gives it, as an
+// import under a name of its own does, or an edit made since; the index cannot
+// say which, so the use is written by name and not proven. An edit that moves
+// no place the index has, and declares nothing, is still not seen where it adds
+// a use, where it changes one for another of the same name, a.open() for
+// b.open(), or where it changes the name of a package a file imports.
 package scip
 
 import (
@@ -49,7 +57,7 @@ const maxSourceBytes = 1 << 20
 // Producer states.
 const (
 	provExtractor = "scip"
-	provVersion   = "1"
+	provVersion   = "2"
 )
 
 // staleReason is why a file whose document no longer describes it is among
@@ -97,7 +105,7 @@ func (r Resolver) Extract(root string, files []string, rev graph.Rev) ([]graph.R
 	docs, bad := r.documents(rt, files)
 	refused = append(refused, bad...)
 	p := prover{r: r, rev: rev, modules: map[string]string{}, targets: map[string]target{}, impls: map[string][]string{},
-		seen: map[string]bool{}}
+		seen: map[string]bool{}, weak: map[string]*graph.Edge{}, renamed: map[string]bool{}}
 	for _, d := range docs {
 		if _, ok := r.Module(d.path); !ok {
 			continue // in no unit, so treesit passed it

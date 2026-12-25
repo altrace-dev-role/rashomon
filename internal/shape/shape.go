@@ -404,6 +404,7 @@ func deriveLine(toolName string, toolInput json.RawMessage, key []byte, written 
 	s.PyLaunch = pyLaunches(reading)
 	s.Probe = probes(cmd)
 	cut = err == errTokenBound || perr == errTokenBound || len(dirs) > MaxLeadingCd
+	cut = cut || reading.cutWithin() // the lines a shell's -c runs are past their bound together
 	return s, cut, d, reading.dropped, declared
 }
 

@@ -31,8 +31,8 @@ m("NL29 a tail that is not read has no count", A,
 # runStage: the first run is the first launch only, so a runner that stands
 # before it is passed.
 m("NL29 the first run is the first launch only", A,
-  'if launch(line, d, 0) || py && pythonFile(d) || onRunnerList(toks, s) {',
-  'if launch(line, d, 0) || py && pythonFile(d) {', NL1)
+  'if launch(line, d, depth) || py && pythonFile(d) || onRunnerList(toks, s) {',
+  'if launch(line, d, depth) || py && pythonFile(d) {', NL1)
 
 # onRunnerList: the first run is a test row or a launcher row. The three breaks
 # keep slices in use (`_ =` and `&& false`), or the build stops on an unused

@@ -118,8 +118,8 @@ func parseOccurrence(b []byte) (occurrence, error) {
 	err := each(b, func(f field) error {
 		switch f.num {
 		case occRange:
-			ns, err := numbers(f)
-			at = append(at, ns...)
+			var err error
+			at, err = numbers(at, f)
 			return err
 		case occLine, occLines:
 			ns, err := places(f.b)
@@ -129,7 +129,7 @@ func parseOccurrence(b []byte) (occurrence, error) {
 			}
 			return err
 		case occSymbol:
-			o.symbol = string(f.b)
+			o.symbol = symbolOf(f.b)
 		case occRoles:
 			o.def = f.n&roleDefinition != 0
 		}
@@ -168,13 +168,13 @@ func (d *document) symbol(b []byte) error {
 	err := each(b, func(f field) error {
 		switch f.num {
 		case symSymbol:
-			from = string(f.b)
+			from = symbolOf(f.b)
 		case symRelations:
 			target, implementation := "", false
 			err := each(f.b, func(g field) error {
 				switch g.num {
 				case relSymbol:
-					target = string(g.b)
+					target = symbolOf(g.b)
 				case relImplementation:
 					implementation = g.n != 0
 				}
@@ -204,8 +204,26 @@ type descriptor struct {
 	at   int
 }
 
+// maxSymbolBytes is how long a symbol is read: past a file's path and the
+// longest name treesit gives a declaration (1024 bytes), so one over it is of
+// no declaration here.
+const maxSymbolBytes = 4096
+
+// symbolOf is the symbol b spells, or for one past maxSymbolBytes a symbol of
+// the document alone: its place still counts as one the document names
+// (source.describes), and no record is written of it.
+func symbolOf(b []byte) string {
+	if len(b) > maxSymbolBytes {
+		return localPrefix
+	}
+	return string(b)
+}
+
+// localPrefix is what the symbol of a document alone starts with.
+const localPrefix = "local "
+
 // local reports whether a symbol is of its document alone.
-func local(symbol string) bool { return strings.HasPrefix(symbol, "local ") }
+func local(symbol string) bool { return strings.HasPrefix(symbol, localPrefix) }
 
 // descriptors is the parts of a symbol's name, false for a symbol that is
 // not spelled as the format has it. Before them stand the indexer, and the

@@ -263,9 +263,9 @@ const maxNameDots = 64
 
 // find is class for whatever is kept by such keys, has saying which are
 // there: a class, or a def by what it returns. A name of more than
-// maxNameDots dots is none.
+// maxNameDots dots is none, and neither is one past maxNameBytes.
 func (t *table) find(from fileRef, name string, has func(key string) bool) (string, bool) {
-	if strings.Count(name, ".") > maxNameDots {
+	if len(name) > maxNameBytes || strings.Count(name, ".") > maxNameDots {
 		return "", false
 	}
 	if k := classKey(from.unit.Path, from.mod+"."+name); has(k) {

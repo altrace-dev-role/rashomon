@@ -140,14 +140,26 @@ type patternSet struct {
 
 var patterns patternSet
 
-// pyName is the pattern of a name a def or a class declares: a letter of any
-// script or an underscore, then letters, digits and underscores (nameRune).
-// pyTypeParams is the pattern of the type parameters that may follow it, a
-// bracket in them one deep (T: list[int]), with the white space after.
+// pyName is the pattern of a name: a letter of any script or an underscore,
+// then letters, marks, digits and underscores (nameRune). pyDotted is one with
+// dots in it, and pyApart what stands before a name that is no part of a longer
+// one and no attribute: a boundary of ASCII alone reads préparer() as a call of
+// parer. pyTypeParams is the pattern of the type parameters that may follow a
+// name, a bracket in them one deep (T: list[int]), with the white space after.
 const (
-	pyName       = `[\p{L}_][\p{L}\p{Nd}_]*`
+	pyName       = `[\p{L}_][\p{L}\p{M}\p{Nd}_]*`
+	pyDotted     = `[\p{L}_][\p{L}\p{M}\p{Nd}_.]*`
+	pyApart      = `(?:^|[^\p{L}\p{M}\p{Nd}_.])`
 	pyTypeParams = `(?:\[(?:[^\[\]]|\[[^\[\]]*\])*\]\s*)?`
 )
+
+// maxNameBytes is the longest name a file is read for: of a def or of a class,
+// the classes around it included, of an import, of an annotation, and of
+// whatever is looked up in the table (find). Each is written again for every
+// def in the class, or every call through the name, so a name of a file's
+// length and as many defs as fit beside it would cost their product. It is
+// several times the longest name people write.
+const maxNameBytes = 512
 
 // pats is the built pattern set.
 func pats() *patternSet {
@@ -158,19 +170,19 @@ func pats() *patternSet {
 		patterns.def = regexp.MustCompile(`^(\s*)(?:async\s+)?def\s+(` + pyName + `)\s*` + pyTypeParams + `\(`)
 		patterns.class = regexp.MustCompile(`^(\s*)class\s+(` + pyName + `)\s*` + pyTypeParams + `[(:]`)
 		patterns.cnst = regexp.MustCompile(`^([A-Z_][A-Z0-9_]*)\s*(?::[^=]+)?=\s*(.+?)\s*$`)
-		patterns.call = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_.]*)\s*\(`)
+		patterns.call = regexp.MustCompile(pyApart + `(` + pyDotted + `)\s*\(`)
 		patterns.from = regexp.MustCompile(`^from\s+(\.+(?:[A-Za-z_][A-Za-z0-9_.]*)?|[A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+)$`)
 		patterns.imp = regexp.MustCompile(`^import\s+([A-Za-z_][A-Za-z0-9_.]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?\s*$`)
-		patterns.target = regexp.MustCompile(`^\s*(self\.)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::.*)?$`)
-		patterns.bare = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-		patterns.ctor = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\(`)
-		patterns.word = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])(self\.)?([A-Za-z_][A-Za-z0-9_]*)`)
+		patterns.target = regexp.MustCompile(`^\s*(self\.)?(` + pyName + `)\s*(?::.*)?$`)
+		patterns.bare = regexp.MustCompile(`^` + pyName + `$`)
+		patterns.ctor = regexp.MustCompile(`^\s*(` + pyDotted + `)\s*\(`)
+		patterns.word = regexp.MustCompile(pyApart + `(self\.)?(` + pyName + `)`)
 		patterns.forIn = regexp.MustCompile(`\bfor\s+(.+?)\s+in\b`)
-		patterns.asName = regexp.MustCompile(`\bas\s+(\([^)]*\)|\[[^\]]*\]|[A-Za-z_][A-Za-z0-9_.]*)`)
+		patterns.asName = regexp.MustCompile(`\bas\s+(\([^)]*\)|\[[^\]]*\]|` + pyDotted + `)`)
 		patterns.lambda = regexp.MustCompile(`\blambda\b([^:]*):`)
-		patterns.rebind = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])(self\.)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::=|(?:\*\*|//|>>|<<|[-+*/%@&|^])=)`)
-		patterns.dotted = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$`)
-		patterns.superDot = regexp.MustCompile(`^\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+		patterns.rebind = regexp.MustCompile(pyApart + `(self\.)?(` + pyName + `)\s*(?::=|(?:\*\*|//|>>|<<|[-+*/%@&|^])=)`)
+		patterns.dotted = regexp.MustCompile(`^` + pyName + `(?:\.` + pyName + `)*$`)
+		patterns.superDot = regexp.MustCompile(`^\s*\.\s*(` + pyName + `)\s*\(`)
 	})
 	return &patterns
 }
@@ -196,7 +208,8 @@ func pats() *patternSet {
 // nested def's header for its name, lexWalk.nested), and so is a
 // statement of a class body outside its defs, whose lines past its first
 // are then passed over (stmtEnd). Each class at module level or in a class
-// body is kept by its path, with its bases (classDef, readBases).
+// body is kept by its path, with its bases (classDef, readBases). A def's name
+// or a class's path past maxNameBytes refuses the file.
 func scan(src string) (fileScan, error) {
 	f := fileScan{imports: map[string]importRef{}}
 	lines := strings.Split(src, "\n")
@@ -248,6 +261,9 @@ func scan(src string) (fileScan, error) {
 		}
 		if m := pats().class.FindStringSubmatch(line); m != nil {
 			cd := classDef{path: qualify(outer, m[2]), line: i + 1}
+			if len(cd.path) > maxNameBytes {
+				return fileScan{}, parseError{line: i + 1, why: "a class's name is longer than a file is read for"}
+			}
 			if strings.HasSuffix(m[0], "(") {
 				bases, end, ok := readBases(lines, i, len(m[0])-1)
 				if !ok {
@@ -262,14 +278,8 @@ func scan(src string) (fileScan, error) {
 		}
 		if importStart(trim) {
 			stmt, end := importLine(lines, i)
-			if m := pats().from.FindStringSubmatch(stmt); m != nil {
-				readFrom(f.imports, m[1], m[2])
-			} else if m := pats().imp.FindStringSubmatch(stmt); m != nil {
-				name := m[1]
-				if m[2] != "" {
-					name = m[2]
-				}
-				f.imports[name] = importRef{module: m[1]}
+			for _, one := range strings.Split(stmt, ";") {
+				readImport(f.imports, strings.TrimSpace(one))
 			}
 			i = end
 			continue
@@ -333,9 +343,9 @@ func code(line string) string {
 	return strings.TrimSpace(c)
 }
 
-// nameRune is a rune a Python name holds.
+// nameRune is a rune a Python name holds past its first.
 func nameRune(r rune) bool {
-	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+	return r == '_' || unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r)
 }
 
 // notName is a rune no import holds inside its bracket: anything but a
@@ -344,10 +354,27 @@ func notName(r rune) bool {
 	return !nameRune(r) && r != ',' && r != '\\' && r != ')' && !unicode.IsSpace(r)
 }
 
+// readImport records what one statement stmt of an import's line imports, and
+// nothing for any other statement a semicolon puts on it. A module whose name
+// is past maxNameBytes is one no file is.
+func readImport(imports map[string]importRef, stmt string) {
+	if m := pats().from.FindStringSubmatch(stmt); m != nil && len(m[1]) <= maxNameBytes {
+		readFrom(imports, m[1], m[2])
+	} else if m := pats().imp.FindStringSubmatch(stmt); m != nil && len(m[1]) <= maxNameBytes {
+		name := m[1]
+		if m[2] != "" {
+			name = m[2]
+		}
+		imports[name] = importRef{module: m[1]}
+	}
+}
+
 // readFrom records from module import a, b as c. A star import binds no one
 // name the scan can list, so it is kept under * and its module, a key no
 // name can take, with no attribute: it writes its module's imports edge, no
-// references edge, and no call resolves through it.
+// references edge, and no call resolves through it. A part that is not one
+// name, or one name as another, imports nothing, and neither does a name past
+// maxNameBytes.
 func readFrom(imports map[string]importRef, module, names string) {
 	names = strings.Trim(strings.TrimSpace(names), "()")
 	for _, part := range strings.Split(names, ",") {
@@ -361,19 +388,25 @@ func readFrom(imports map[string]importRef, module, names string) {
 		}
 		attr, alias, has := strings.Cut(part, " as ")
 		attr = strings.TrimSpace(attr)
-		if !has {
+		if alias = strings.TrimSpace(alias); !has {
 			alias = attr
 		}
-		imports[strings.TrimSpace(alias)] = importRef{module: module, attr: attr}
+		if !pats().bare.MatchString(attr) || !pats().bare.MatchString(alias) || len(attr) > maxNameBytes {
+			continue
+		}
+		imports[alias] = importRef{module: module, attr: attr}
 	}
 }
 
 // readDef reads a def starting at lines[i] with its parameter list opening
 // at column open, possibly over several lines, and returns the def and the
 // index of the line its header ends on (header). A list that does not
-// close, or a header with no colon after the close, is a parse refusal at
-// the def's line.
+// close, a header with no colon after the close, or a name past maxNameBytes
+// is a parse refusal at the def's line.
 func readDef(lines []string, i int, name string, open int) (def, int, error) {
+	if len(name) > maxNameBytes {
+		return def{}, 0, parseError{line: i + 1, why: "a def's name is longer than a file is read for"}
+	}
 	text, end, closeAt, ok := group(lines, i, open)
 	if !ok {
 		return def{}, 0, parseError{line: i + 1, why: "a def's parameters do not close"}
@@ -471,8 +504,8 @@ func paramName(p string) string {
 // annotation is what parameter p, as a def writes it, is annotated with:
 // "" when it has none, the dotted name it is when it is one, as Store in
 // store: Store = None, and "?" for any other, as Optional[Store], a union,
-// or a string (blanked), which no class is. A starred parameter's is "?"
-// too (readDef).
+// or a string (blanked), which no class is, and for one past maxNameBytes. A
+// starred parameter's is "?" too (readDef).
 func annotation(p string) string {
 	k := strings.IndexAny(p, ":=")
 	if k < 0 || p[k] == '=' {
@@ -482,7 +515,7 @@ func annotation(p string) string {
 	if eqs := assignEqs(a); len(eqs) > 0 {
 		a = a[:eqs[0]]
 	}
-	if a = strings.TrimSpace(a); pats().dotted.MatchString(a) {
+	if a = strings.TrimSpace(a); len(a) <= maxNameBytes && pats().dotted.MatchString(a) {
 		return a
 	}
 	return "?"

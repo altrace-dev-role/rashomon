@@ -43,7 +43,7 @@ func symbols(defs []def, unit, mod string) (local, byKey map[string]graph.ID) {
 // with x no self or cls is method m by the order of each class local x may
 // be an instance of (localClasses), or, for a parameter x, of the class its
 // annotation names (paramClass); when none defines m it resolves as callee
-// does, so a name the file imports is read as today. Either is uncertain
+// does, where no scope around the call binds x (shadows). Either is uncertain
 // when there are several such classes, when m is defined past one of them
 // (each), or when a is bound past the caller's class in its order. A class
 // read from an annotation, of a parameter or of a class body's field, or
@@ -80,12 +80,13 @@ func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, 
 			return ids, true
 		}
 	}
-	if !strings.Contains(c.name, ".") {
-		// A bare name a scope around the call binds, a parameter or a local,
-		// is that scope's: it hides the module's def and import of the name,
-		// and what it holds no scan reads, so the call follows nowhere. A
-		// name a statement only reads where a binding stands hides nothing.
-		if x.shadows(c.caller, c.lexScope, c.name) {
+	if head, _, _ := strings.Cut(c.name, "."); head != "self" && head != "cls" {
+		// A name a scope around the call binds, a parameter or a local, is
+		// that scope's, called itself or by an attribute: it hides the
+		// module's def and import of the name, and what it holds no scan
+		// reads, so the call follows nowhere. A name a statement only reads
+		// where a binding stands hides nothing.
+		if x.shadows(c.caller, c.lexScope, head) {
 			return nil, false
 		}
 	}

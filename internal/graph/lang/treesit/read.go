@@ -108,6 +108,7 @@ type reader struct {
 	nesting
 
 	angles  map[int]int  // the token after each angle bracket a walk paired, the bracket's own for one left open (angle)
+	bodies  []bodyAt     // by token, what the last search for a body that passed it found (body)
 	named   map[int]bool // the tokens that name declarations, nil where no call is read
 	within  string       // the module written in this file whose items are being read
 	spelled int          // the bytes of the paths of the imports kept (imports)
@@ -300,23 +301,41 @@ func (r *reader) find(i, end int, texts ...string) int {
 	return -1
 }
 
+// bodyAt is what a search for a body up to the token end found: at, its brace or
+// -1. The zero bodyAt is of no search, which goes on to one token at least.
+type bodyAt struct{ end, at int32 }
+
 // body is the brace that opens a declaration's body, from i to end, type
 // arguments passed; -1 where the statement ends first.
+//
+// What a search finds is kept at each token it passed (bodies), since one from
+// there to the same end finds the same: a file of declarations that have no
+// body and end in no semicolon was else read to its end from every one.
 func (r *reader) body(i, end int) int {
-	for i < end {
-		if r.is(i, "{") {
-			return i
-		}
-		if r.is(i, ";") {
-			return -1
-		}
-		if j := r.angle(i); j > i {
-			i = j
-			continue
-		}
-		i = r.past(i)
+	if r.bodies == nil {
+		r.bodies = make([]bodyAt, len(r.t))
 	}
-	return -1
+	next := func(k int) int {
+		if j := r.angle(k); j > k {
+			return j
+		}
+		return r.past(k)
+	}
+	from, at := i, -1
+	for ; i < min(end, len(r.t)) && !r.is(i, ";"); i = next(i) {
+		if r.is(i, "{") {
+			at = i
+			break
+		}
+		if was := r.bodies[i]; int(was.end) == end {
+			at = int(was.at)
+			break
+		}
+	}
+	for k := from; k < i && k < len(r.t); k = next(k) {
+		r.bodies[k] = bodyAt{int32(end), int32(at)}
+	}
+	return at
 }
 
 // through is the token after the next semicolon from i to end, or end.

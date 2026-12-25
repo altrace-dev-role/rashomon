@@ -48,11 +48,11 @@ func pyLaunches(line *listReading) bool {
 	return line.python() && launchesIn(line, 0, true)
 }
 
-// launchesIn is launches without the byte scan, at a -c line's depth. It
+// launchesOf is launches without the byte scan, at a -c line's depth. It
 // reads past a stage of assignments alone, as Commands does not. py is
 // keptPython's answer for a call's own line, where a Python file launches
-// too; a -c line's is false.
-func launchesIn(line *listReading, depth int, py bool) bool {
+// too; a -c line's is false. Its walks ask launchesIn, which keeps the answer.
+func launchesOf(line *listReading, depth int, py bool) bool {
 	cmds, _ := commands(line, true)
 	for _, c := range cmds {
 		if launch(line, c, depth) || py && pythonFile(c) {
@@ -63,14 +63,16 @@ func launchesIn(line *listReading, depth int, py bool) bool {
 }
 
 // launchStage is the index the stage of toks's first command that launches
-// (launch, read as a line of its own, and with py a Python file, as
-// launchesIn reads a call's own line) starts at, and that command; false
-// where no command read before the reading stops launches. toks are line's,
-// whose set a shell's -c line is read in (launch).
-func launchStage(line *listReading, toks []token, py bool) (stage int, c Command, ok bool) {
+// (launch, and with py a Python file, as launchesIn reads a call's own line)
+// starts at, and that command; false where no command read before the reading
+// stops launches. toks are line's, whose set a shell's -c line is read in
+// (launch), and depth the line's own, 0 for a call's: read at 0 on a -c line,
+// a shell two lines below the deepest one read was the launch the launch rule
+// had not found.
+func launchStage(line *listReading, toks []token, py bool, depth int) (stage int, c Command, ok bool) {
 	stage = -1
 	eachCommand(toks, true, func(d Command, s int) bool {
-		if launch(line, d, 0) || py && pythonFile(d) {
+		if launch(line, d, depth) || py && pythonFile(d) {
 			stage, c = s, d
 			return true
 		}
@@ -407,21 +409,31 @@ func shellLine(c Command, depth int) (string, bool) {
 // to the end of its stage; a program that is neither a shell nor a prefix
 // (timeout, time) costs no Command.
 func shellLineAt(toks []token, prog, depth int) (string, bool) {
-	word := toks[prog]
-	if name := path.Base(word.text); word.meta || !shells[name] && name != "timeout" && name != "time" {
+	if !shellOrPrefix(toks[prog]) {
 		return "", false
 	}
 	e, _ := stageEnd(toks, prog)
 	return shellLine(commandOf(toks, prog, e), depth)
 }
 
-// namesRunner reports a line one of whose commands is a runner on the runner
+// shellOrPrefix reports a program's word that is a shell's name or one of the
+// prefixes a shell is read past (shellPast).
+func shellOrPrefix(word token) bool {
+	name := path.Base(word.text)
+	if word.meta || !shells[name] && name != "timeout" && name != "time" {
+		return false
+	}
+	return true
+}
+
+// runnerNamed reports a line one of whose commands is a runner on the runner
 // lists, test, build or check (runnerLists), as statusMasked's parser marks
 // them: `sh -c 'go test ./...'` runs one, which the outer line's parser does
 // not look into (runsShellLine). A check runner is a gate's run as a build
 // runner is: `sh -c 'golangci-lint run'` may run a lint gate. The line's
-// reading is the one the launch rule read it with (shellLaunch).
-func namesRunner(line *listReading) bool {
+// reading is the one the launch rule read it with (shellLaunch), which asks
+// namesRunner, and that keeps the answer.
+func runnerNamed(line *listReading) bool {
 	if controlByte(line.cmd) {
 		return false
 	}

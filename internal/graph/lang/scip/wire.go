@@ -90,21 +90,27 @@ func each(b []byte, do func(field) error) error {
 	}
 }
 
-// numbers is a repeated number: packed in bytes, or one of them alone.
-func numbers(f field) ([]int, error) {
-	if !f.bytes {
-		return []int{small(f.n)}, nil
-	}
+// maxPlace is how many numbers a range has at most. One of more is no range,
+// and is refused at the first past them: each byte of a packed number may be
+// one, and kept is eight.
+const maxPlace = 4
+
+// numbers is at with a repeated number put after it, packed in bytes or one of
+// them alone, held to maxPlace.
+func numbers(at []int, f field) ([]int, error) {
 	m := message{f.b}
-	var out []int
-	for len(m.b) > 0 {
-		n, ok := m.varint()
-		if !ok {
+	for n, ok := f.n, true; !f.bytes || len(m.b) > 0; {
+		if f.bytes {
+			n, ok = m.varint()
+		}
+		if !ok || len(at) == maxPlace {
 			return nil, errWire
 		}
-		out = append(out, small(n))
+		if at = append(at, small(n)); !f.bytes {
+			break
+		}
 	}
-	return out, nil
+	return at, nil
 }
 
 // small is n as a place in a file, -1 for one no file read here has: a

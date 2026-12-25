@@ -79,7 +79,7 @@ func lineTargets(reading *listReading, depth int) (targets []string, complete bo
 	toks, err := reading.tokens()
 	short := false
 	if err == errUncertain {
-		toks, err = toFirstBody(cmd)
+		toks, err = reading.firstBody()
 		short = true
 	}
 	if err != nil {
@@ -135,9 +135,9 @@ func lineMayWrite(line string, depth int) bool {
 // as words, so a word there is body text; the operator's own line and those
 // before it hold every redirection the walk can name. A lex error past the
 // cut is in what the walk does not read. Without a cut it is the whole
-// reading, error and all.
-func toFirstBody(cmd string) ([]token, error) {
-	toks, err := tokenizeProgram(cmd)
+// reading, error and all. toks and err are that search's reading of the line
+// (listReading.firstBody).
+func toFirstBody(toks []token, err error) ([]token, error) {
 	for j := range toks {
 		if !hereDoc(toks, j) {
 			continue
