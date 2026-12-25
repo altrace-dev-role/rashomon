@@ -222,6 +222,22 @@ func TestSRR1_AnInstallFileOverItsCapIsRefused(t *testing.T) {
 	}
 }
 
+// A named pipe at a /clear's link is an error at once to the side that finds
+// it there. The link is read to tell this pair from another, and that read
+// was os.ReadFile's, which waited for a writer with the SessionEnd or the
+// SessionStart hook behind it (W8-C). No pair is reported from it.
+func TestSRR1_AFIFOClearLinkEndsTheMeetAtOnce(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	fifoAt(t, filepath.Join(dir, clearLinkName+clrN1))
+	touch(t, filepath.Join(dir, clearStartArm+clrN1))
+	var ok bool
+	var meetErr error
+	returnsWithin(t, 2*time.Second, func() { _, ok, meetErr = meetClear(dir, ClearEnd, clrO1, now) })
+	if ok || !errors.Is(meetErr, regfile.ErrNotRegular) {
+		t.Errorf("meetClear over a named pipe at the link = ok %v, err %v; want no pair and ErrNotRegular", ok, meetErr)
+	}
+}
+
 // A named pipe at a run's lock-wait note is an error at once to status's read
 // of the longest wait.
 func TestSRR1_AFIFOLockWaitNoteEndsItsReadAtOnce(t *testing.T) {

@@ -18,6 +18,30 @@ m("SRR-1 ReadConfig opens a named pipe and waits", "internal/store/config.go",
   "TestSRR1_AFIFOConfigReadsUnreadableAtOnce")
 m("SRR-1 recap.json's cap lets one byte over through", "internal/recap/state.go",
   "len(b) > maxStateBytes {", "len(b) > maxStateBytes+1 {", "TestSRR1_AnOverCapStateFileIsAnError")
+# W8-C (review 3): three reads that were still os.ReadFile's or os.Open's. A
+# /clear's link is read to tell this pair from another, with the SessionEnd or
+# SessionStart hook behind it, and `rashomon spend` opens each transcript it
+# listed, and a main one again for its turns' final words. Each break back to
+# os keeps regfile used; the two spend files import no os, so their rows add
+# the import.
+CL = "internal/store/clearlink.go"
+m("SRR-1 a /clear link that is a named pipe is opened and waited on", CL,
+  "\t\tb, err := regfile.ReadCapped(link, maxClearLinkBytes)\n",
+  "\t\tb, err := os.ReadFile(link)\n\t\t_ = regfile.ReadCapped\n",
+  "TestSRR1_AFIFOClearLinkEndsTheMeetAtOnce")
+m("SRR-1 a /clear link over its cap is read whole", CL,
+  "regfile.ReadCapped(link, maxClearLinkBytes)", "regfile.ReadCapped(link, maxClearLinkBytes<<20)",
+  "TestSRR1_AClearLinkOverItsCapIsRefusedUnread")
+SCAN = "SRR-1 spend opens a transcript that is a named pipe and waits"
+m(SCAN, "internal/spend/scan.go",
+  "\tfh, err := regfile.Open(f.Path)\n", "\tfh, err := os.Open(f.Path)\n\t_ = regfile.Open\n",
+  "TestSRR1_ATranscriptThatIsANamedPipeIsNotWaitedOn")
+IMPORTS[SCAN] = ("internal/spend/scan.go", '\t"math"\n\t"slices"\n', '\t"math"\n\t"os"\n\t"slices"\n')
+FINAL = "SRR-1 spend opens a main transcript that is a named pipe for its final words and waits"
+m(FINAL, "internal/spend/join.go",
+  "\tf, err := regfile.Open(path)\n", "\tf, err := os.Open(path)\n\t_ = regfile.Open\n",
+  "TestSRR1_AMainTranscriptThatIsANamedPipeHasNoFinalWords")
+IMPORTS[FINAL] = ("internal/spend/join.go", '\t"math"\n\t"path/filepath"\n', '\t"math"\n\t"os"\n\t"path/filepath"\n')
 # #179 F2: TRU-23 pins regfile at its one read, so a write added there is
 # counted (it survives at 811656e0, where regfile was not pinned).
 m("SRR-1 regfile gains a write call site", "internal/regfile/regfile.go",

@@ -24,8 +24,11 @@ const DataMark = "__DATA__"
 // space folded to one space, cut to max bytes between words, or inside one
 // too long to leave out. The controls are the C1 ones too (0x80 to 0x9f): a
 // terminal that reads 0x9b as the start of a sequence obeys it as it does an
-// escape, and a project's name goes from here to the terminal.
+// escape, and a project's name goes from here to the terminal. Bytes that
+// are no UTF-8 are space first: a lone 0x9b decodes as no character at all,
+// so no test of a character would find it, and it would be written as it is.
 func Clean(s string, max int) string {
+	s = strings.ToValidUTF8(s, " ")
 	// Before the secrets are looked for: a secret with one of these inside
 	// it has no secret's shape until it is taken out.
 	if strings.ContainsFunc(s, unseen) {
@@ -107,12 +110,17 @@ type homePatterns []struct {
 // a line break is a backslash and a letter, and a backslash is two.
 var homes = sync.OnceValue(func() homePatterns {
 	const (
+		// "<", ">" and "&" as the encoder writes them, six bytes each
+		// (\u003c, \u003e, \u0026). The last of the six is a letter or a
+		// digit, so a path after a redirect (>/Users/ada/out) would start
+		// after a byte of a name, and its home would be written.
+		mark = `\\u00(?:3[cCeE]|26)`
 		// What may stand before a path. "/home/" after a host name is part
 		// of a web address, not a directory.
-		lead = `(^|[^A-Za-z0-9._]|\\[nrt]|-[A-Za-z])`
+		lead = `(^|[^A-Za-z0-9._]|\\[nrt]|` + mark + `|-[A-Za-z])`
 		// What may stand before a drive letter: the same, less the
 		// separators, so the "x:" that ends one path of a list is no drive.
-		driveLead = `(^|[^A-Za-z0-9._/\\]|\\[nrt]|-[A-Za-z])`
+		driveLead = `(^|[^A-Za-z0-9._/\\]|\\[nrt]|` + mark + `|-[A-Za-z])`
 		// Where the home directories are: /Users and /home, also as Windows'
 		// subsystem for Linux mounts a drive (/mnt/c/Users) and a shell
 		// ported to Windows names one (/c/Users), and /var/home, where an
@@ -207,8 +215,9 @@ func replaceName(b, name, to []byte) []byte {
 
 // pathStarts says whether a path may start at b[i], as lead says it for the
 // patterns of homes: at the start of the text, after a byte that is no part
-// of a file's name, after the letter of a flag (-I/home/ada/inc), and after a
-// line break or a tab as JSON writes one.
+// of a file's name, after the letter of a flag (-I/home/ada/inc), after a
+// line break or a tab as JSON writes one, and after "<", ">" or "&" as the
+// encoder writes one (afterMark).
 func pathStarts(b []byte, i int) bool {
 	if i == 0 {
 		return true
@@ -221,7 +230,23 @@ func pathStarts(b []byte, i int) bool {
 	if i < 2 {
 		return false
 	}
-	return letter && b[i-2] == '-' || b[i-2] == '\\' && (c == 'n' || c == 'r' || c == 't')
+	return letter && b[i-2] == '-' || b[i-2] == '\\' && (c == 'n' || c == 'r' || c == 't') || afterMark(b[:i])
+}
+
+// afterMark says whether b ends in "<", ">" or "&" as the encoder writes
+// one: \u003c, \u003e or \u0026, which json.Marshal writes in lower case and
+// another encoder may write in upper. A redirect or a job's "&" stands right
+// before a path (cat </root/in, a&/root/b), and the last of its six bytes is
+// a letter or a digit, which alone would read as more of a file's name.
+func afterMark(b []byte) bool {
+	if len(b) < 6 || string(b[len(b)-6:len(b)-2]) != `\u00` {
+		return false
+	}
+	switch string(b[len(b)-2:]) {
+	case "3c", "3C", "3e", "3E", "26":
+		return true
+	}
+	return false
 }
 
 // nameRuns says whether c carries a name on: a letter, a digit, a dash, an

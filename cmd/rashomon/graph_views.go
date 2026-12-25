@@ -237,7 +237,8 @@ func (g readGraph) nameRefused(name string, e *engine.NameRefused) error {
 	if e.More > 0 {
 		// The sync's ids of the Go symbols not listed above, then how many
 		// nodes are still unnamed: the sync holds one language's symbols, so
-		// what it adds is not all that was cut (PL8-1).
+		// what it adds is not all that was cut (PL8-1). Nor is all it adds a
+		// node that was cut: only the ids that are (cutNamed) leave the count.
 		extra := g.moreFromPlatform(name, e.Near)
 		if len(extra) > 0 {
 			b.WriteString("\n  pgraph sync has these too, by its own ids, which are no NAME to give:")
@@ -245,7 +246,7 @@ func (g readGraph) nameRefused(name string, e *engine.NameRefused) error {
 		for _, cand := range extra {
 			fmt.Fprintf(&b, "\n  %s", shown(cand))
 		}
-		if rest := e.More - len(extra); rest > 0 {
+		if rest := e.More - g.cutNamed(name, extra, e.Near); rest > 0 {
 			fmt.Fprintf(&b, "\n  and %d more", rest)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // A transcript may hold the tag that ends the page's data element.
@@ -184,6 +185,100 @@ func TestReplaceNameAtTheEdgesOfTheText(t *testing.T) {
 	}
 	if got := string(replaceName([]byte("/root"), nil, []byte("~"))); got != "/root" {
 		t.Errorf("an empty name replaced something: %q", got)
+	}
+}
+
+// A shell's redirect and its "&" stand right before a path, and the encoder
+// writes each as six bytes whose last is a letter or a digit (\u003e, \u003c,
+// \u0026), so the path after one read as the rest of a file's name and its
+// home was written: by the patterns (/Users/ada, a drive) and for the home
+// known exactly (/root) alike. Text that only ends as such an escape does,
+// with no backslash, is a file's name still.
+func TestFillWritesNoHomeDirectoryNameAfterARedirect(t *testing.T) {
+	t.Setenv("HOME", "/root")
+	t.Setenv("USERPROFILE", "/root")
+	for said, want := range map[string]string{
+		"echo x >/Users/ada/out.txt":        "echo x >~/out.txt",
+		"cat </root/in":                     "cat <~/in",
+		"a&/root/b":                         "a&~/b",
+		"sort </home/ada/in >/home/ada/out": "sort <~/in >~/out",
+		"make&/Users/John Smith/x":          "make&~/x",
+		"wc -l </var/home/ada/notes":        "wc -l <~/notes",
+		`type >C:\Users\ada\out.txt`:        `type >~\out.txt`,
+		"echo x >/root":                     "echo x >~",
+		"xu003e/root/b and v0026/Users/ada": "xu003e/root/b and v0026/Users/ada",
+		"see <https://example.com/home/p>":  "see <https://example.com/home/p>",
+	} {
+		b, err := Fill(DataMark, said)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatalf("%q: the page's data no longer parses: %v", said, err)
+		}
+		if got != want {
+			t.Errorf("Fill(%q) = %q, want %q", said, got, want)
+		}
+	}
+	// json.Marshal writes the escape in lower case; another encoder's upper
+	// case is the same character.
+	for in, want := range map[string]string{
+		`"x \u003E/Users/ada/y"`: `"x \u003E~/y"`,
+		`"x \u003C/home/ada"`:    `"x \u003C~"`,
+		`"x \u003EC:/Users/ada"`: `"x \u003E~"`,
+		`"x \u0041/Users/ada/y"`: `"x \u0041/Users/ada/y"`,
+	} {
+		if got := string(noHomes([]byte(in))); got != want {
+			t.Errorf("noHomes(%s) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+// The name known exactly starts a path after "<", ">" or "&" as JSON holds
+// one, in either case of its hex. Another character written the same way is
+// no such mark: \u0041 is a letter and \u1f3e is one too, so the name after
+// either is the end of a longer one, and so it is after the five bytes of an
+// escape with no backslash before them.
+func TestReplaceNameAfterAnEscapedMark(t *testing.T) {
+	for in, want := range map[string]string{
+		`\u003c/root`:       `\u003c~`,
+		`\u003e/root/a`:     `\u003e~/a`,
+		`a\u0026/root b`:    `a\u0026~ b`,
+		`\u003C/root`:       `\u003C~`,
+		`\u003E/root`:       `\u003E~`,
+		`\u003e/rooted`:     `\u003e/rooted`,
+		`\u0041/root`:       `\u0041/root`,
+		`\u0036/root`:       `\u0036/root`,
+		`\u1f3e/root`:       `\u1f3e/root`,
+		`u003e/root`:        `u003e/root`,
+		`xu003e/root`:       `xu003e/root`,
+		`\u003e\u003e/root`: `\u003e\u003e~`,
+	} {
+		if got := string(replaceName([]byte(in), []byte("/root"), []byte("~"))); got != want {
+			t.Errorf("replaceName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Bytes that are no UTF-8 decode as no character, so a C1 control written as
+// one raw byte (0x9b, as a terminal of eight-bit controls reads it) passed
+// every test of a character and was written as it was. Each run of such
+// bytes is one space, and what Clean writes is UTF-8.
+func TestCleanWritesNoRawC1Byte(t *testing.T) {
+	for name, c := range map[string]struct{ in, want string }{
+		"a raw control sequence":       {"clear \x9b2J screen", "clear 2J screen"},
+		"the raw C1s at both ends":     {"\x80a\x85b\x9f", "a b"},
+		"a run of them":                {"a\x9b\x9b\x9bb", "a b"},
+		"a letter cut short":           {"caf\xc3", "caf"},
+		"only bytes of no character":   {"\xff\xfe \x9b", ""},
+		"beside one of no width":       {"pass\u200b\x9bword", "pass word"},
+		"text that is UTF-8 is as was": {"caf\u00e9 ok", "caf\u00e9 ok"},
+	} {
+		got := Clean(c.in, 80)
+		if got != c.want || !utf8.ValidString(got) {
+			t.Errorf("%s: Clean(%q) = %q, want %q", name, c.in, got, c.want)
+		}
 	}
 }
 
