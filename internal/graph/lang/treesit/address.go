@@ -105,8 +105,9 @@ func lastName(s string) string {
 
 // address is the path the argument arg spells and the base it is under, the
 // host of a whole address or the name that stands before the path; ok is
-// false for an argument that spells no text. A field of the path is shown
-// in braces, by its name where a string holds it.
+// false for an argument that spells no text, and for a whole address whose
+// host cannot be told from a password before it. A field of the path is
+// shown in braces, by its name where a string holds it.
 func (r *reader) address(arg [2]int) (path, base string, ok bool) {
 	plus := "+"
 	if r.sp.markup {
@@ -150,6 +151,13 @@ func (r *reader) address(arg [2]int) (path, base string, ok bool) {
 		host := rest
 		if k := strings.IndexAny(rest, "/?#"); k >= 0 {
 			host = rest[:k]
+			// A ? or a # with an @ after it and no slash between is a byte of
+			// a password, written as it is (user:pa#ss@host/x): what stands
+			// before it is the user's name and a part of the password, no
+			// host, and the address is read as none.
+			if after, _, _ := strings.Cut(rest[k:], "/"); rest[k] != '/' && strings.Contains(after, "@") {
+				return "", "", false
+			}
 		}
 		path = "/" + strings.TrimPrefix(rest[len(host):], "/")
 		// What may stand before a host is a user's name and password.

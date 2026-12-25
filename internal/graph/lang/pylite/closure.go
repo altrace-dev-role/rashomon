@@ -390,6 +390,28 @@ func (x *reach) holder(caller string, at int, name string) (lexKey, bool) {
 	}
 }
 
+// shadows reports whether a scope around code in scope at of def caller binds
+// name, by holder's walk, counting a parameter and every bind that is not
+// loose. A loose bind is a name scan read where a binding stands and that the
+// scope does not set, as f in d[f(x)] = v and the parameter of a lambda: it
+// keeps the other rules from resolving, and it must not take from f(y) on
+// the next line its call of the module's f.
+func (x *reach) shadows(caller string, at int, name string) bool {
+	for {
+		k := lexKey{lexScope: at}
+		if at == 0 {
+			k.caller = caller
+		}
+		if x.params[k][name] || slices.ContainsFunc(x.locals[k][name], func(b bind) bool { return !b.loose }) {
+			return true
+		}
+		if at == 0 {
+			return false
+		}
+		at = x.frames[at-1].parent
+	}
+}
+
 // localClasses are the keys of the classes local name, read in scope at of
 // def caller, may be an instance of, each once, in the order read, and
 // whether one is a guess (boundTo): when name is no parameter of the scope

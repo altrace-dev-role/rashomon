@@ -259,6 +259,69 @@ var held = Reader.Read
 	diffTriples(t, onlyRootCallers(p, got), rederiveDispatch(t, p))
 }
 
+// A struct that embeds a composite interface holds only what satisfies the
+// composite. capped embeds ReadCloser (Reader and Closer), so capped.Close
+// reaches File.Close and never Lid.Close: Lid has no Read and cannot be put in
+// the field. Close is declared by Closer, which Lid does satisfy, so an oracle
+// that continued the search on the declaring interface widened Drain and Cap
+// to Lid.Close, an edge CHA does not make. Shut is the control: a call on
+// Closer itself reaches both.
+func TestPL3_AnEmbeddedCompositeInterfaceIsNotWidenedToItsParts(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.test/comp\n\ngo 1.25.0\n")
+	write("p.go", `package p
+
+type Reader interface{ Read() int }
+
+type Closer interface{ Close() int }
+
+type ReadCloser interface {
+	Reader
+	Closer
+}
+
+type capped struct{ ReadCloser }
+
+type File struct{}
+
+func (File) Read() int  { return 1 }
+func (File) Close() int { return 2 }
+
+// Lid implements Closer only.
+type Lid struct{}
+
+func (Lid) Close() int { return 3 }
+
+func Drain(rc ReadCloser) int { return rc.Close() }
+
+func Cap(c capped) int { return c.Close() }
+
+func Shut(c Closer) int { return c.Close() }
+`)
+	p := loadDepsT(t, dir)
+	got := dispatchOf(t, p)
+	const gp = "example.test/comp"
+	file, lid := "method:"+gp+".File.Close", "method:"+gp+".Lid.Close"
+	diffTriples(t, got, []Triple{
+		{"func:" + gp + ".Cap", MayCall, file},
+		{"func:" + gp + ".Drain", MayCall, file},
+		{"func:" + gp + ".Shut", MayCall, file},
+		{"func:" + gp + ".Shut", MayCall, lid},
+	})
+	want := rederiveDispatch(t, p)
+	for _, x := range want {
+		if x.Object == lid && x.Subject != "func:"+gp+".Shut" {
+			t.Errorf("the oracle widened an embedded composite interface to the interface that declares the method: %v", x)
+		}
+	}
+	diffTriples(t, onlyRootCallers(p, got), want)
+}
+
 // A Program without dependency bodies must not answer: every call made inside
 // a dependency would be silently absent, which reads as a graph that says
 // nothing calls through them.

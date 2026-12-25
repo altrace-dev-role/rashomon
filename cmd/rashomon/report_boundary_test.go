@@ -16,9 +16,14 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
 
-// plFact is a line of a pgraph log.
+// plFact is a line of a pgraph log, under the producer that writes its tier:
+// cha for an ALGORITHMIC fact and gotypes for any other.
 func plFact(subject, predicate, object, tier string) string {
-	return "+\t" + subject + "\t" + predicate + "\t" + object + "\t" + tier + "\tlinux/amd64/cgo=0/tags=\ttree:0\tgotypes@v2\n"
+	writer := "gotypes@v2"
+	if tier == platform.TierAlgorithmic {
+		writer = "cha@v2"
+	}
+	return "+\t" + subject + "\t" + predicate + "\t" + object + "\t" + tier + "\tlinux/amd64/cgo=0/tags=\ttree:0\t" + writer + "\n"
 }
 
 // plStates is the verb's platform_impact rows, each "state family".

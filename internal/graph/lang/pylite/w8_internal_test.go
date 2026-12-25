@@ -49,6 +49,43 @@ func TestW8_AMethodOrderIsCutAtMaxOrder(t *testing.T) {
 	}
 }
 
+// TestW8C_TargetsSaysWhichNamesAreSet (Wave VIII-C M2): of the names an
+// assignment's targets spell, the ones a target of its own sets are not loose,
+// and the ones the targets only read are: the head of a subscript, a call or
+// an attribute, a name inside such brackets, an annotation, and whatever
+// follows the word lambda. None is left out.
+func TestW8C_TargetsSaysWhichNamesAreSet(t *testing.T) {
+	for text, want := range map[string]string{
+		"d[f(x)] ":             "d? f? x?",
+		"a, b ":                "a b",
+		"(a, [b, c]) ":         "a b c",
+		"*a, b ":               "a b",
+		"a = b ":               "a b",
+		"a = d[k] ":            "a d? k?",
+		"o.a ":                 "o?",
+		"f(x).y, z ":           "f? x? z",
+		"a [i], b ":            "a? i? b",
+		"d[k]: T ":             "d? k? T?",
+		"o.a: T = b ":          "o? T? b",
+		"self.a, b ":           "a b",
+		"self.a[k] ":           "a? k?",
+		"x = lambda a=g(c), b": "x lambda? a? g? c? b?",
+		"a, b = d[{k: v}] ":    "a b d? k? v?",
+		"a) b ":                "a b",
+	} {
+		var got []string
+		targets(text, func(_ bool, name string, loose bool) {
+			if loose {
+				name += "?"
+			}
+			got = append(got, name)
+		})
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("targets(%q) = %q; want %q (a ? marks a name read and not set)", text, s, want)
+		}
+	}
+}
+
 // TestW8_ANameOfManyDotsIsInNoTable (X16): a name of more than maxNameDots
 // dots is looked up nowhere. Before, each dot was one more prefix to try, as
 // long as the name: half a million dots cost their square.

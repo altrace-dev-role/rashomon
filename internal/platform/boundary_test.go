@@ -20,7 +20,7 @@ import (
 
 // rawRecord is one log line whose ids are spelled whole.
 func rawRecord(op, subject, predicate, object, tier string) string {
-	return op + "\t" + subject + "\t" + predicate + "\t" + object + "\t" + tier + "\t" + cfg + "\tc1\tgotypes@v2\n"
+	return op + "\t" + subject + "\t" + predicate + "\t" + object + "\t" + tier + "\t" + cfg + "\tc1\t" + writerOf(tier) + "\n"
 }
 
 const reflectCall = "method:reflect.Value.Call"

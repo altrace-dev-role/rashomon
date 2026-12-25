@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 )
@@ -40,10 +42,12 @@ func digestsPath(root string) string { return filepath.Join(root, stateDir, dige
 const DigestsHeader = "pgraph-digests v0"
 
 // The bounds of a digests read (INV-10): the file, one line (three fields at
-// pgraph's field cap and two tabs), the files hashed for one Read, and one
-// file hashed, pgraph's MaxSourceFileBytes, past which no sync read the file
-// either. A package with a file past maxHashed reads stale: an unknown hash,
-// never a guess.
+// pgraph's field cap and two tabs), and the files hashed for one Read. A
+// package with a file past maxHashed reads stale: an unknown hash, never a
+// guess. One file hashed has no cap of its own, as the sync that listed it had
+// none (hashFile): it is streamed. maxSourceBytes, pgraph's
+// MaxSourceFileBytes, is the most of one Go file read whole, for its imports
+// (hasCgoImport).
 const (
 	MaxDigestsBytes = 16 << 20
 	maxDigestLine   = 3*maxFieldBytes + 2
@@ -158,7 +162,8 @@ func isSHA256(s string) bool {
 // digests, an unreadable file, or a file past the maxHashed'th hashed by this
 // Read (hashed counts them) is not fresh: an unknown hash, never a guess. Nor
 // is a listed path that is not one inside root: the digests are a file in the
-// repository's tree, and no file outside it is read on their word.
+// repository's tree, and no file outside it is read on their word. Nor is one
+// a link carries out of root: each file is opened under the root (openIn).
 func fresh(root string, dg *digests, pkg string, written []string, hashed *int) bool {
 	if dg == nil {
 		return false
@@ -172,6 +177,14 @@ func fresh(root string, dg *digests, pkg string, written []string, hashed *int) 
 			return false
 		}
 	}
+	if len(dg.byPkg[pkg]) == 0 {
+		return true
+	}
+	rt, err := os.OpenRoot(root)
+	if err != nil {
+		return false
+	}
+	defer rt.Close() //nolint:errcheck // read-only
 	for _, rel := range dg.byPkg[pkg] {
 		if !fs.ValidPath(rel) || !filepath.IsLocal(filepath.FromSlash(rel)) {
 			return false
@@ -180,28 +193,52 @@ func fresh(root string, dg *digests, pkg string, written []string, hashed *int) 
 			return false
 		}
 		*hashed++
-		if got, err := hashFile(filepath.Join(root, filepath.FromSlash(rel))); err != nil || got != dg.files[rel] {
+		if got, err := hashFile(rt, rel); err != nil || got != dg.files[rel] {
 			return false
 		}
 	}
 	return true
 }
 
-// hashFile is the hex sha256 of the regular file at p, refused over
-// maxSourceBytes; a named pipe or a device is refused at once (regfile).
-func hashFile(p string) (string, error) {
-	f, err := regfile.Open(p)
+// openIn opens rel, a slash path the sync names, under rt for reading, with
+// the fstat of the descriptor it opened. The open is the root's: a link on the
+// path, at its last name or at any directory above it, that leaves the root is
+// refused, where an open of the joined path followed it (a committed link
+// a -> ../sibling had the sibling's files hashed, listed and parsed as the
+// repository's own). A link that stays inside the root is followed. The open
+// does not wait (O_NONBLOCK), and its caller checks the mode it is handed, so
+// a named pipe or a device holds no read.
+func openIn(rt *os.Root, rel string) (*os.File, fs.FileInfo, error) {
+	f, err := rt.OpenFile(filepath.FromSlash(rel), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		f.Close() //nolint:errcheck // read-only; the fstat's error is the one to report
+		return nil, nil, err
+	}
+	return f, fi, nil
+}
+
+// hashFile is the hex sha256 of the regular file at rel under rt (openIn),
+// read through a fixed buffer whatever its size, so its size costs time and no
+// memory: the digests list Go files alone, and pgraph's sync hashes a Go file
+// with no cap (pgraph/ingest.go hashStream), so a cap here read a package with
+// one generated file over it stale after every sync. Anything but a regular
+// file is refused before a byte is read.
+func hashFile(rt *os.Root, rel string) (string, error) {
+	f, fi, err := openIn(rt, rel)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // read-only
+	if !fi.Mode().IsRegular() {
+		return "", &fs.PathError{Op: "open", Path: rel, Err: regfile.ErrNotRegular}
+	}
 	h := sha256.New()
-	n, err := io.Copy(h, io.LimitReader(f, maxSourceBytes+1))
-	if err != nil {
+	if _, err := io.Copy(h, f); err != nil {
 		return "", err
-	}
-	if n > maxSourceBytes {
-		return "", fmt.Errorf("platform: %s is over %d bytes", p, maxSourceBytes)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

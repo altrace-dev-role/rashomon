@@ -63,7 +63,7 @@ func TestPL8g_HashChangesWhenAPackageFactChanges(t *testing.T) {
 // unknown op, predicate or tier, an empty field and a line over the record
 // cap are each refused, never a live set built around them.
 func TestPL8e2_MalformedLogIsRefused(t *testing.T) {
-	good := "+\tpkg:p\tdeclares\tfunc:p.F\tPROVEN\t" + cfg + "\tc1\tx@v1"
+	good := "+\tpkg:p\tdeclares\tfunc:p.F\tPROVEN\t" + cfg + "\tc1\tgotypes@v1"
 	for name, body := range map[string]string{
 		"torn":      good,
 		"short":     "+\tpkg:p\tdeclares\tfunc:p.F\tPROVEN\n",
@@ -79,6 +79,60 @@ func TestPL8e2_MalformedLogIsRefused(t *testing.T) {
 	}
 	if live, err := decode(context.Background(), strings.NewReader(LogHeader+"\n"+good+"\n"), nil, nil, nil); err != nil || len(live) != 1 {
 		t.Errorf("one good record: %v, %v; want one live fact", live, err)
+	}
+}
+
+// writerOf is the extractor a record of tier is written under in a test's
+// log: the tier's own producer, as pgraph writes it, and gotypes for a
+// model-proposed record, which may carry any name.
+func writerOf(tier string) string {
+	if tier == tierAlgorithmic {
+		return writerAlgorithmic + "@v2"
+	}
+	return writerProven + "@v2"
+}
+
+// TestW8C_ARecordIsItsTiersWriters (Wave VIII-C M4): a PROVEN record is
+// gotypes' and an ALGORITHMIC one cha's, under any version, as pgraph's own
+// decode holds them (pgraph/codec.go tierWriter). The log is a file a
+// repository can carry, and before, a PROVEN line under any name was a proven
+// call in every count: a forged one was believed, and no sync retracts a
+// record its producer did not write. A model-proposed record, which is no
+// evidence, may carry any name. Break: drop the check in parseRecord, and the
+// forged rows decode.
+func TestW8C_ARecordIsItsTiersWriters(t *testing.T) {
+	rec := func(tier, extractor string) string {
+		return LogHeader + "\n+\tfunc:p.G\tcalls\tfunc:p.F\t" + tier + "\t" + cfg + "\tc1\t" + extractor + "\n"
+	}
+	for _, c := range []struct {
+		tier, extractor string
+		ok              bool
+	}{
+		{tierProven, "gotypes@v2", true},
+		{tierProven, "gotypes@v9", true},
+		{tierAlgorithmic, "cha@v2", true},
+		{tierProposed, "anymodel@1", true},
+		{tierProposed, "gotypes@v2", true},
+		{tierProven, "forged@v2", false},
+		{tierProven, "cha@v2", false},
+		{tierProven, "gotypes", false},
+		{tierProven, "gotypes@", false},
+		{tierProven, "gotypesx@v2", false},
+		{tierProven, "@v2", false},
+		{tierProven, "xgotypes@v2", false},
+		{tierAlgorithmic, "gotypes@v2", false},
+		{tierAlgorithmic, "forged@v2", false},
+	} {
+		live, err := decode(context.Background(), strings.NewReader(rec(c.tier, c.extractor)), nil, nil, nil)
+		if (err == nil) != c.ok || c.ok && len(live) != 1 || !c.ok && live != nil {
+			t.Errorf("a %s record written by %q: %d facts, %v; want accepted=%v", c.tier, c.extractor, len(live), err, c.ok)
+		}
+	}
+	// A forged line refuses the whole log, so no figure is read around it.
+	forged := append(append([]byte(nil), fixtureLog(t)...), "+\tfunc:x.Y\tcalls\tfunc:example.com/m/a.F\tPROVEN\t"+cfg+"\tc9\tforged@v2\n"...)
+	root, lp := project(t, forged)
+	if fams, err := Impact(context.Background(), root, lp, []string{"a/a.go"}); err == nil || fams != nil {
+		t.Errorf("a log with a forged PROVEN line: %+v, %v; want it refused whole", fams, err)
 	}
 }
 
@@ -104,7 +158,8 @@ func FuzzDecode(f *testing.F) {
 	f.Add(bytes.Replace(fix, []byte(LogHeader), []byte("pgraph-log v1"), 1))
 	f.Add(fix[:len(fix)-1])
 	f.Add([]byte{})
-	f.Add([]byte(LogHeader + "\n-\ta\tcalls\tb\tALGORITHMIC\tc\td\te\n"))
+	f.Add([]byte(LogHeader + "\n-\ta\tcalls\tb\tALGORITHMIC\tc\td\tcha@1\n"))
+	f.Add([]byte(LogHeader + "\n+\ta\tcalls\tb\tPROVEN\tc\td\te@1\n"))
 	f.Add(fixtureDigests(f))
 	f.Add([]byte(DigestsHeader + "\np\ta.go\tx\n"))
 	f.Fuzz(func(t *testing.T, b []byte) {

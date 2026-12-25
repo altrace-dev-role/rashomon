@@ -83,8 +83,9 @@ func (r Resolver) calleeOf(from Unit, c call, local, byKey map[string]graph.ID, 
 	if !strings.Contains(c.name, ".") {
 		// A bare name a scope around the call binds, a parameter or a local,
 		// is that scope's: it hides the module's def and import of the name,
-		// and what it holds no scan reads, so the call follows nowhere.
-		if _, bound := x.holder(c.caller, c.lexScope, c.name); bound {
+		// and what it holds no scan reads, so the call follows nowhere. A
+		// name a statement only reads where a binding stands hides nothing.
+		if x.shadows(c.caller, c.lexScope, c.name) {
 			return nil, false
 		}
 	}

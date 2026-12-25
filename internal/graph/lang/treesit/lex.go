@@ -49,8 +49,12 @@ type lexer struct {
 	conds   []cond    // the conditionals of a preprocessor this place is in
 	jsx     bool      // the file may hold elements of markup as values
 	plain   bool      // a field of the file did not close, so none is read
-	nesting           // of code in strings and markup; past the cap the lexer stops
-	paren   int32     // the innermost parenthesis open at this place, by its token's index and one, 0 for none
+	// A field read since this was last cleared ran to the file's end and did
+	// not close (field): its end is the file's, as a field's that closes at
+	// the file's last byte is, and only this tells the two apart.
+	unclosed bool
+	nesting        // of code in strings and markup; past the cap the lexer stops
+	paren    int32 // the innermost parenthesis open at this place, by its token's index and one, 0 for none
 	// A regular expression that did not close (regex): no closing slash was
 	// found from an earlier slash to byte dry, and none opens before byte bare.
 	dry, bare int
@@ -288,7 +292,8 @@ func (l *lexer) closing(j int, cl string, multi bool, field string) int {
 // field is the byte after the brace that closes the field whose inside
 // starts at j and which open opened. What it holds is code and is read as
 // such, by a lexer of its own whose tokens go nowhere: a brace in a string,
-// a comment or a regular expression closes nothing.
+// a comment or a regular expression closes nothing. A field that does not
+// close ends at the file's end, and unclosed says so.
 func (l *lexer) field(j int, open string) int {
 	if !l.enter(l.line) {
 		return len(l.src)
@@ -318,7 +323,7 @@ func (l *lexer) field(j int, open string) int {
 			}
 		}
 	}
-	l.deep = in.deep
+	l.deep, l.unclosed = in.deep, true
 	return len(l.src)
 }
 
@@ -342,6 +347,7 @@ func (l *lexer) fieldText(j int) int {
 			j++
 		}
 	}
+	l.unclosed = true
 	return len(l.src)
 }
 

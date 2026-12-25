@@ -99,7 +99,7 @@ func dispatchLog(t *testing.T, rows string) string {
 		if len(field) != 4 {
 			t.Fatalf("fixture: row %q has %d fields, want 4", row, len(field))
 		}
-		text += "+\t" + spell(field[0]) + "\t" + field[1] + "\t" + spell(field[2]) + "\t" + field[3] + "\t" + cfg + "\tc1\tgotypes@v2\n"
+		text += "+\t" + spell(field[0]) + "\t" + field[1] + "\t" + spell(field[2]) + "\t" + field[3] + "\t" + cfg + "\tc1\t" + writerOf(field[3]) + "\n"
 	}
 	return text
 }
