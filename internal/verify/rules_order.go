@@ -51,10 +51,50 @@ func lineMatch(m *spec.CommandMatch, l *ruleLine) tri {
 	return t
 }
 
+// afterMatch is lineMatch for a rule's After as its hit states it: a command
+// the After matches whose status is not the line's own (shape.Command.Hidden:
+// a pipe, a `||`, a `;` or a `&` after it) only may have passed where the
+// line exited 0, so it is maybe at most, whatever program it runs. A runner's
+// status_masked says the same of the lines shape names a runner on (afterCall);
+// this reads the line itself, so `./scripts/check.sh || true` and `terraform
+// plan | tee log` are no green After either. It is no where lineMatch is.
+func afterMatch(m *spec.CommandMatch, l *ruleLine) tri {
+	t := triOf(false, !l.whole)
+	for _, c := range l.cmds {
+		q := commandMatch(m, c)
+		if c.Hidden {
+			q = min(q, triMaybe)
+		}
+		if t = max(t, q); t == triYes {
+			break
+		}
+	}
+	return t
+}
+
+// lineHides reports a recorded line of the call declared at seq that runs
+// the After m for certain, and only where the line hides its status
+// (afterMatch): a hit of that call is a maybe one, whatever its record says,
+// since a post before this read left such a hit certain. A line the record
+// withheld shows no command and hides nothing: the hit's own maybe, which
+// the post now sets from the line in memory, answers for it.
+func lineHides(m *spec.CommandMatch, lines []ruleLine, seq int64) bool {
+	if m == nil || len(m.Argv) == 0 {
+		return false
+	}
+	for i := range lines {
+		if l := &lines[i]; l.seq == seq && lineMatch(m, l) == triYes && afterMatch(m, l) != triYes {
+			return true
+		}
+	}
+	return false
+}
+
 // afterHit is an order rule's After call as its post recorded it (the
 // after_hit record, #216 ruling 1): seq is the call's declaration seq, landed
 // the seq its execution landed at, the rest the record's own fields. The
-// judge reads these and never an After call's line.
+// judge reads these, and of an After call's line only whether it hid the
+// After's status (lineHides).
 type afterHit struct {
 	seq    int64
 	landed int64
@@ -68,11 +108,13 @@ type afterHit struct {
 // file had digest, whose call landed at or before at, each at its call's
 // declaration seq (afterCall), as ruleHitSeqs reads a forbid_command rule's
 // hits: an edit of the file drops its earlier hits, which then qualify
-// nothing. A hit is maybe where its post said so, and where the call's own
-// records say its line hid the runner's status (afterCall): the exit 0 a post
-// reads off a pipe, a `|| true` or a later echo is not the After's (PG8-1).
-// Cost: O(H) per order rule.
-func afterHits(run *store.Run, id, digest string, at int64) []afterHit {
+// nothing. A hit is maybe where its post said so, where the call's own
+// records say its line hid the runner's status (afterCall), and where the
+// call's line, of lines, shows the rule's after only with its status hidden,
+// whatever it runs (lineHides): the exit 0 a post reads off a pipe, a `||
+// true` or a later echo is not the After's (PG8-1).
+// Cost: O(H) per order rule, and the lines once for each of the rule's hits.
+func afterHits(run *store.Run, after *spec.CommandMatch, lines []ruleLine, id, digest string, at int64) []afterHit {
 	if digest == "" {
 		return nil
 	}
@@ -81,6 +123,7 @@ func afterHits(run *store.Run, id, digest string, at int64) []afterHit {
 		h := &run.AfterHits[i]
 		if h.RuleID == id && h.SourceDigest == digest && h.LandedSeq > 0 && h.LandedSeq <= at {
 			seq, hidden := afterCall(run, h.LandedSeq)
+			hidden = hidden || lineHides(after, lines, seq)
 			out = append(out, afterHit{seq: seq, landed: h.LandedSeq, exit: h.ExitCode, fg: h.Foreground, cwd: h.CWDDigest, maybe: h.Maybe || hidden})
 		}
 	}
@@ -91,7 +134,8 @@ func afterHits(run *store.Run, id, digest string, at int64) []afterHit {
 // carries may not be the After's own: the call's line, as it ran (asRan), hid
 // a runner's status (shape.StatusHidden: a pipe, a `|| true`, a later
 // command, a `&`), or the run holds no execution landed there, so no record
-// says how the line ended.
+// says how the line ended. status_masked speaks only of a line shape names a
+// runner on; an After that is no runner is read from its line (lineHides).
 func afterCall(run *store.Run, landed int64) (seq int64, hidden bool) {
 	for i := range run.Executions {
 		x := &run.Executions[i]

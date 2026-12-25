@@ -73,9 +73,17 @@ func open(root, rel string) (*os.File, bool) {
 // not the line, and `go test ./...` torn from `go test ./... | tee log` would
 // read as a command the file does not run.
 func scan(root, rel string, each func(line string) bool) (stopped, ok bool) {
+	stopped, _, ok = scanCut(root, rel, each)
+	return stopped, ok
+}
+
+// scanCut is scan, with cut: the file is longer than MaxRead, so the lines
+// each saw are not all of it, and what a reader still holds of a command
+// that goes on over lines is not the whole command.
+func scanCut(root, rel string, each func(line string) bool) (stopped, cut, ok bool) {
 	f, ok := open(root, rel)
 	if !ok {
-		return false, false
+		return false, false, false
 	}
 	defer f.Close()
 	// One byte past the bound tells a file that ends at it from a longer one.
@@ -91,10 +99,10 @@ func scan(root, rel string, each func(line string) bool) (stopped, ok bool) {
 	})
 	for sc.Scan() {
 		if !each(sc.Text()) {
-			return true, true
+			return true, false, true
 		}
 	}
-	return false, sc.Err() == nil
+	return false, in.N == 0, sc.Err() == nil
 }
 
 // readJSON is the regular file root/rel whole when it is at most MaxJSON

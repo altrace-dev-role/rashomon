@@ -131,8 +131,9 @@ func RulesAtCall(sp *spec.Compiled, call RuleCall, pt Point, event string) Steer
 				ordLine, ordRead = ruleLine{cmds: cmds, whole: read && ok}, true
 			}
 			// The call as an After: a hit the Stop and a later Then read, from
-			// the call alone, whatever the run holds (#216 ruling 1).
-			if t := lineMatch(dr.Rule.After, &ordLine); t != triNo && read {
+			// the call alone, whatever the run holds (#216 ruling 1); maybe
+			// where the line hides the After's status (afterMatch).
+			if t := afterMatch(dr.Rule.After, &ordLine); t != triNo && read {
 				view.AfterHits = append(view.AfterHits, AfterHit{RuleID: dr.ID, SourceDigest: sourceDigest(sp, dr.Source),
 					CWDDigest: call.cwdDigest(), Exit: call.Exit, Foreground: call.Foreground, Maybe: t == triMaybe})
 			}
@@ -244,7 +245,7 @@ func orderRead(call RuleCall, own ruleLine) orderView {
 func (v *orderView) violates(r *spec.Rule, sp *spec.Compiled, dr *spec.DeclaredRule, id string) bool {
 	for i := range v.run.Declarations {
 		if d := &v.run.Declarations[i]; d.ToolUseID == id {
-			hits := afterHits(v.run, dr.ID, sourceDigest(sp, dr.Source), v.at)
+			hits := afterHits(v.run, r.After, v.lines, dr.ID, sourceDigest(sp, dr.Source), v.at)
 			// No then_checks: the call's own line is the payload's, and no
 			// other line's then bears on the verdict at its seq.
 			return slices.Contains(orderOver(r, v.lines, hits, nil, &v.c, v.rels, v.at).seqs, d.Seq)

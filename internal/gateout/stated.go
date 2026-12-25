@@ -146,9 +146,11 @@ func WrapperLaunch(decl *store.Declaration, out *store.GateOutput) bool {
 // ends its run (statedSources). go's and pytest's patterns are their rows'
 // signature lines in tables.go, with the time captured, so a line that counts
 // is a line that signs the row; go's "(cached)" states no time. Lines are split
-// as Classify splits them. The number is read from its digits, the fraction cut
-// or padded to three places, never through a float, and a number past int64
-// saturates. O(len(text)); no byte of text is kept.
+// as Classify splits them, a CRLF output's carriage return cut off each
+// (trimCR), so a run states the same time however its lines end. The number
+// is read from its digits, the fraction cut or padded to three places, never
+// through a float, and a number past int64 saturates. O(len(text)); no byte
+// of text is kept.
 func StatedMS(parser string, text []byte) int64 {
 	lines := statedFor(parser)
 	if lines == nil {
@@ -162,7 +164,7 @@ func StatedMS(parser string, text []byte) int64 {
 		} else {
 			text = nil
 		}
-		if ms, ok := lineMS(lines, line); ok {
+		if ms, ok := lineMS(lines, trimCR(line)); ok {
 			most = max(most, ms)
 		}
 	}

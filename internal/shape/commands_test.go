@@ -185,6 +185,52 @@ func TestBR29_ABracketGuardIsOneCommandInItsPlace(t *testing.T) {
 	})
 }
 
+// TestW8_ACommandIsHiddenByWhatStandsAfterIt: Hidden marks each command whose
+// status is not the line's own, whatever program it runs: a `|`, a `||` or a
+// `&` stands after its stage, or a `;` or a newline with more of the line
+// after it. `&&` carries a status on, a redirection's `|` and `&` end no
+// stage, a quoted operator is a word, and a `;` or a newline that ends the
+// line hides nothing. A compound's closing word after a `;` is more of the
+// line, so its commands are hidden: a body that did not run exits 0 too.
+// Break: mark by the separator that ends the command's own stage alone, and
+// `make a && make b || true` leaves make a unhidden.
+func TestW8_ACommandIsHiddenByWhatStandsAfterIt(t *testing.T) {
+	for _, r := range []struct {
+		line   string
+		hidden []bool
+	}{
+		{"make check", []bool{false}},
+		{"make check | tee log", []bool{true, false}},
+		{"make check |& tee log", []bool{true, false}},
+		{"make check || true", []bool{true, false}},
+		{"make check; echo done", []bool{true, false}},
+		{"make check\necho done", []bool{true, false}},
+		{"make check &", []bool{true}},
+		{"make a & make b", []bool{true, false}},
+		{"make check;", []bool{false}},
+		{"make check\n", []bool{false}},
+		{"cd x && make check", []bool{false, false}},
+		{"make check && echo ok", []bool{false, false}},
+		{"make a && make b || true", []bool{true, true, false}},
+		{"make a | tee log && make b", []bool{true, false, false}},
+		{"make a; make b && make c", []bool{true, false, false}},
+		{"make check >| log", []bool{false}},
+		{"make check > log 2>&1", []bool{false}},
+		{"make check &> log", []bool{false}},
+		{"echo 'a | b; c' && make check", []bool{false, false}},
+		{"if make check; then echo ok; fi", []bool{true, true}},
+	} {
+		cmds, ok := Commands(r.line)
+		got := make([]bool, len(cmds))
+		for i, c := range cmds {
+			got[i] = c.Hidden
+		}
+		if !ok || !slices.Equal(got, r.hidden) {
+			t.Errorf("Commands(%q): hidden %v, ok %t; want %v, true", r.line, got, ok, r.hidden)
+		}
+	}
+}
+
 // TestBR29_ABracketStopsWhereItCannotBeRead: the walk still stops, with the
 // commands before it listed, at a bracket it cannot read as a test: a `[`
 // whose stage does not end in a bare `]` of its own, a word that only starts

@@ -210,19 +210,7 @@ func TestW8_ADirectoryChangeTheLineDoesNotGiveIsUnknown(t *testing.T) {
 // the bound left of its line.
 func TestW8_ALineTheBoundCutIsNotRead(t *testing.T) {
 	const head, tail = "      - run: cargo test --all", " | tee log\n"
-	pad := func(n int) string {
-		// n bytes of comment lines, each well under MaxLine.
-		var b strings.Builder
-		for n > 0 {
-			k := min(n, 1000)
-			if n-k == 1 {
-				k-- // leave room for a last line of two bytes
-			}
-			b.WriteString("#" + strings.Repeat("x", k-2) + "\n")
-			n -= k
-		}
-		return b.String()
-	}
+	pad := padLines
 	torn := ciSteps + pad(MaxRead+1-len(ciSteps)-len(head)) + head + tail
 	if cut := torn[:MaxRead+1]; !strings.HasSuffix(cut, head) {
 		t.Fatalf("the bound cuts the file at %q, want it at the end of %q", cut[len(cut)-40:], head)
@@ -239,6 +227,71 @@ func TestW8_ALineTheBoundCutIsNotRead(t *testing.T) {
 	if got, ok := Infer(project(t, map[string]string{ciFile: exact, "go.mod": goMod})); len(exact) != MaxRead || !ok || got.From != ciFile {
 		t.Errorf("a file of %d bytes that ends at the bound: Infer = %+v, %v; want the workflow's command", len(exact), got, ok)
 	}
+}
+
+// padLines is n bytes of comment lines, each well under MaxLine.
+func padLines(n int) string {
+	var b strings.Builder
+	for n > 0 {
+		k := min(n, 1000)
+		if n-k == 1 {
+			k-- // leave room for a last line of two bytes
+		}
+		b.WriteString("#" + strings.Repeat("x", k-2) + "\n")
+		n -= k
+	}
+	return b.String()
+}
+
+// TestW8_ACommandTheBoundCutIsNotRead: a command that goes on over lines, by
+// a backslash or in a folded scalar, whose next line lies past MaxRead is the
+// start of a command and not the command: `cargo test` gathered before a
+// `--no-run` the bound cut off is a test run the file does not make. The
+// bound may fall inside the next line or right after the newline before it.
+// Control: the same step whole inside the bound reads its command. Break:
+// flush what was gathered when the file's read ends at the bound.
+func TestW8_ACommandTheBoundCutIsNotRead(t *testing.T) {
+	const rest = "            --no-run\n"
+	for _, tc := range []struct{ name, head string }{
+		{"a backslash, the bound inside the next line", "      - run: |\n          cargo test \\\n            --no"},
+		{"a backslash, the bound after its newline", "      - run: |\n          cargo test \\\n"},
+		{"a folded scalar, the bound inside the next line", "      - run: >\n          cargo test\n          --no"},
+		{"a folded scalar, the bound after its newline", "      - run: >\n          cargo test\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			torn := ciSteps + padLines(MaxRead+1-len(ciSteps)-len(tc.head)) + tc.head + rest
+			if cut := torn[:MaxRead+1]; !strings.HasSuffix(cut, tc.head) {
+				t.Fatalf("the bound cuts the file at %q, want it at the end of %q", cut[len(cut)-40:], tc.head)
+			}
+			if got, ok := Infer(project(t, map[string]string{ciFile: torn, "go.mod": goMod})); !ok || got.From != "go.mod" {
+				t.Errorf("a command the bound cut: Infer = %+v, %v; want go.mod's command", got, ok)
+			}
+		})
+	}
+	whole := ciSteps + "      - run: |\n          cargo test \\\n            --all\n" + padLines(MaxRead)
+	if got, ok := Infer(project(t, map[string]string{ciFile: whole, "go.mod": goMod})); !ok || got.From != ciFile || strings.Join(got.Argv, " ") != "cargo test --all" {
+		t.Errorf("control, the command whole inside the bound of a longer file: Infer = %+v, %v; want the workflow's cargo test --all", got, ok)
+	}
+}
+
+// TestW8_ASiblingKeyEndsADashLedRunBlock: the block a `- run: |` or `- run: >`
+// opens ends at the first line indented no further than the run key, which
+// stands past its dash, so the step's next key is a key and no line of the
+// script. Read from the dash's column, `env:` and its values were folded
+// into the command as its words, and a `working-directory:` after the block
+// was a line of the script that set no directory. Control: the same steps
+// with the key before the run. Break: end a run key's block by the indent of
+// its line.
+func TestW8_ASiblingKeyEndsADashLedRunBlock(t *testing.T) {
+	checkCI(t, []ciRow{
+		{"folded, then env", ciSteps + "      - run: >\n          go test\n          ./...\n        env:\n          CI: true\n", "go test ./...", "", true},
+		{"folded and stripped, then env", ciSteps + "      - run: >-\n          go test\n          ./...\n        env:\n          CI: true\n", "go test ./...", "", true},
+		{"literal, then working-directory", ciSteps + "      - run: |\n          go test ./...\n        working-directory: backend\n", "go test ./...", "backend", true},
+		{"literal, then a directory out of the checkout", ciSteps + "      - run: |\n          go test ./...\n        working-directory: ../other\n", "cargo test", "", false},
+		{"a wide dash", ciSteps + "      -   run: |\n            go test ./...\n          working-directory: backend\n", "go test ./...", "backend", true},
+		{"control: the key before the run", ciSteps + "      - working-directory: backend\n        run: |\n          go test ./...\n", "go test ./...", "backend", true},
+		{"control: a script item's block", "test:\n  script:\n    - |\n      go test ./...\n", "go test ./...", "", true},
+	})
 }
 
 // TestW8_DirectoriesAreListedWithinTheirBound: the workflows and the root are

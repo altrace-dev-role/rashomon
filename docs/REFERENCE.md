@@ -535,10 +535,15 @@ its last command, so `pytest -q | tail` exits 0 whether the tests passed or not,
 and rashomon cannot take the pass from the exit status. When every stage after
 the runner is `tail` (without `-c`), `tee` or a bare `cat`, rashomon reads the
 runner's own summary line in the output, in memory, and counts that. It does this
-for pytest, `python3 -m unittest`, `go test`, `cargo test`, `dotnet test`, `mix test`, jest
-and vitest, and for the check runners ruff, golangci-lint, mypy and govulncheck. From `tsc`,
-eslint and `cargo clippy` it reads a failure only, because a clean run of theirs
-prints no line that says so. A pass from a piped `make`,
+for pytest, `python3 -m unittest`, jest and vitest, which print one summary for
+the whole run, and for the check runners ruff, golangci-lint, mypy and
+govulncheck. `go test`, `cargo test`, `dotnet test` and `mix test` print a result
+for each package, target, test assembly or app and none for the whole run. `tee`
+and a bare `cat` pass the whole output on, so a pass of theirs behind either
+counts. `tail` keeps only the last lines, so a pass behind it may be the last
+units' alone and still reads as hidden. A failure of theirs is read behind all
+three. From `tsc`, eslint and `cargo clippy` it reads a failure only, because a
+clean run of theirs prints no line that says so. A pass from a piped `make`,
 `npm run`, yarn or pnpm still reads as hidden, because a pass line in their output
 belongs to one step, not the whole command; their own failure markers (make's
 `***`, `npm ERR!`, yarn's `error Command failed`, pnpm's `ERR_PNPM`) do read as a
@@ -549,8 +554,9 @@ runner and where the result came from, for example "python3 -m pytest passed
 after the last edit (read from its output; the pipe hid the exit status)". A run
 still reads as hidden when a later stage is any other command (`head`, `grep`,
 `wc`, `sort`, `cut`), when the output has no summary line (for example `tail -3`
-cut it off), when the runner is one rashomon has no summary reader for, and when `|| true` or `; echo $?` hides the status instead
-of a pipe. Running the tests unpiped, or asking the agent to in your CLAUDE.md,
+cut it off), when the runner is one rashomon has no summary reader for, and when
+`|| true` or `; echo $?` hides the status instead of a pipe.
+Running the tests unpiped, or asking the agent to in your CLAUDE.md,
 is no longer needed for the pipes above and still gives the exit status for the
 rest. With `set -o pipefail;` in front, a line piped to `tail` or `grep` fails
 when the tests fail, and rashomon reads its exit status.

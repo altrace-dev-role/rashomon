@@ -14,11 +14,14 @@ import (
 // command substitution, a backtick, an unquoted glob or brace -- whose text
 // is not the word the program receives. Heredoc is a here-document or
 // here-string feeding the command, whose text is the command's input, not
-// its words.
+// its words. Hidden marks a command whose status is not the line's own
+// (lastHiding): the line may exit 0 where the command did not, whatever
+// program it runs.
 type Command struct {
 	Words   []string
 	Expands []bool
 	Heredoc bool
+	Hidden  bool
 }
 
 // Commands is every simple command of line in line order, split where the
@@ -48,11 +51,39 @@ func commands(line *listReading, pastAssignments bool) ([]Command, bool) {
 		return nil, false
 	}
 	var out []Command
-	ok := eachCommand(toks, pastAssignments, func(c Command, _ int) bool {
+	hiding := lastHiding(toks)
+	ok := eachCommand(toks, pastAssignments, func(c Command, stage int) bool {
+		c.Hidden = stage <= hiding
 		out = append(out, c)
 		return false
 	})
 	return out, ok
+}
+
+// lastHiding is the index of the last token of toks past which the line's
+// status is no earlier stage's, -1 where there is none: a `|` or `||` (the
+// status is a later stage's, or the fallback's), a `&` (the stage ran in the
+// background), and a `;` or an unquoted newline with more of the line after
+// it (the status is the later command's). A stage that starts at or before
+// it has its status hidden (Command.Hidden). `&&` hides nothing: the line
+// exits 0 past it only where the stage before it did. A newline is counted
+// at the token before it, so the stage after it is not hidden by it. One
+// pass over the stages, by stageEnd, and nothing kept.
+func lastHiding(toks []token) int {
+	last := -1
+	for s := 0; s < len(toks); {
+		e, next := stageEnd(toks, s)
+		switch {
+		case e == len(toks):
+		case e == next:
+			last = e - 1
+		case toks[e].text == "&&", toks[e].text == ";" && next == len(toks):
+		default:
+			last = e
+		}
+		s = next
+	}
+	return last
 }
 
 // eachCommand is commands' reading of toks: f is called with each simple

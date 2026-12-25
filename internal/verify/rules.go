@@ -102,7 +102,7 @@ func ruleVerdicts(sp *spec.Compiled, run *store.Run, picked map[string]*store.Ex
 				rels = projectRels(c.writes)
 			}
 			d := sourceDigest(sp, dr.Source)
-			r = orderOver(&dr.Rule, lines, afterHits(run, dr.ID, d, at), thenChecks(run, dr.ID, d, at), c, rels, at)
+			r = orderOver(&dr.Rule, lines, afterHits(run, dr.Rule.After, lines, dr.ID, d, at), thenChecks(run, dr.ID, d, at), c, rels, at)
 		case spec.RequireEvidence:
 			var ok bool
 			if r, ok = evidenceAt(&dr.Rule, snap, wrote); !ok {

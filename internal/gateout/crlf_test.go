@@ -37,15 +37,17 @@ func TestW8_ACRLFLineIsReadAsItsLine(t *testing.T) {
 }
 
 // TestW8_RecordedRunsReadTheSameWithCRLF: every recorded run under testdata
-// reads as the same kind by the same row when each of its lines ends with a
-// carriage return too. Break: trim the line in scan and not in a function that
-// reads the lines after it (totalled, firstLine, skippedListed).
+// reads as the same kind by the same row, and states the same time
+// (Stated.Most), when each of its lines ends with a carriage return too.
+// Break: trim the line in scan and not in a function that reads the lines
+// after it (totalled, firstLine, skippedListed), or not in StatedMS.
 func TestW8_RecordedRunsReadTheSameWithCRLF(t *testing.T) {
 	programs := map[string]string{"maven": "mvn", "wr1": Wrapper}
 	files, err := filepath.Glob(filepath.Join("testdata", "*", "*"))
 	if err != nil || len(files) < 50 {
 		t.Fatalf("%d files under testdata (%v), want the recorded runs", len(files), err)
 	}
+	var stated int64
 	for _, file := range files {
 		program := filepath.Base(filepath.Dir(file))
 		if word, ok := programs[program]; ok {
@@ -58,10 +60,41 @@ func TestW8_RecordedRunsReadTheSameWithCRLF(t *testing.T) {
 		if bytes.Contains(data, []byte("\r")) {
 			continue
 		}
-		lf := Classify("test", program, data)
-		crlf := Classify("test", program, bytes.ReplaceAll(data, []byte("\n"), []byte("\r\n")))
+		lf, lfFacts := ClassifyStated("test", program, data)
+		crlf, crlfFacts := ClassifyStated("test", program, bytes.ReplaceAll(data, []byte("\n"), []byte("\r\n")))
 		if lf.Kind != crlf.Kind || lf.Parser != crlf.Parser {
 			t.Errorf("%s: %s by %s, and with CRLF %s by %s", file, lf.Kind, lf.Parser, crlf.Kind, crlf.Parser)
+		}
+		if lfFacts.Most != crlfFacts.Most {
+			t.Errorf("%s: states %d ms, and with CRLF %d ms", file, lfFacts.Most, crlfFacts.Most)
+		}
+		stated += min(lfFacts.Most, 1)
+	}
+	if stated < 10 {
+		t.Errorf("%d recorded runs state a time, want the rows' own to", stated)
+	}
+}
+
+// TestW8_ACRLFRunStatesTheSameTime: the line that states a run's time is read
+// from a CRLF output as from the same output with a newline alone. A stated
+// line's pattern is anchored at its end, so the carriage return left the run
+// stating no time, and the post hook had nothing to set beside the call's
+// duration. Each row here states its time on a line no result line counts
+// (StatedMS). Break: drop trimCR from StatedMS's loop.
+func TestW8_ACRLFRunStatesTheSameTime(t *testing.T) {
+	for _, tc := range []struct {
+		program, output string
+		want            int64
+	}{
+		{"go", "ok  \texample.com/a\t1.234s\n", 1234},
+		{"unittest", "Ran 5 tests in 0.100s\n\nOK\n", 100},
+		{"mvn", "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n[INFO] Total time:  1.740 s\n", 1740},
+		{"ctest", "100% tests passed, 0 tests failed out of 1\n\nTotal Test time (real) =   0.01 sec\n", 10},
+	} {
+		_, lf := ClassifyStated("test", tc.program, []byte(tc.output))
+		_, crlf := ClassifyStated("test", tc.program, bytes.ReplaceAll([]byte(tc.output), []byte("\n"), []byte("\r\n")))
+		if lf.Most != tc.want || crlf.Most != tc.want {
+			t.Errorf("%s: states %d ms, and with CRLF %d ms, want %d for both", tc.program, lf.Most, crlf.Most, tc.want)
 		}
 	}
 }

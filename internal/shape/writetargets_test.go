@@ -218,6 +218,23 @@ func TestWT4d_AnOptionsValueIsNoDestination(t *testing.T) {
 		{"cp -S.bak a b", []string{"b"}, true},
 		// cp's -m is no option that takes a value: the word after it stays an operand.
 		{"cp a b -m 755", []string{"755"}, true},
+		// Each long option that takes the next word (copyValues), after the
+		// operands, before them, with its value in the word, and under -t.
+		{"install a b --owner root", []string{"b"}, true},
+		{"install --owner root a b", []string{"b"}, true},
+		{"install a b --owner=root", []string{"b"}, true},
+		{"install a b --group wheel", []string{"b"}, true},
+		{"install --group=wheel a b", []string{"b"}, true},
+		{"cp a b --suffix .bak", []string{"b"}, true},
+		{"mv --suffix .bak a b", []string{"b"}, true},
+		{"cp --suffix=.bak a b", []string{"b"}, true},
+		{"install a b --strip-program strip", []string{"b"}, true},
+		{"install --strip-program=strip a b", []string{"b"}, true},
+		{"install a b --owner root --group wheel --mode 755", []string{"b"}, true},
+		{"install -t dir --owner root --group wheel a", []string{"dir/a"}, true},
+		{"install -t dir --suffix .bak --strip-program strip a b", []string{"dir/a", "dir/b"}, true},
+		// A long option that takes no value: the word after it stays an operand.
+		{"install a b --verbose c", []string{"c"}, true},
 	})
 }
 

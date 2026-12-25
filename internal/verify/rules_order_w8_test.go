@@ -19,8 +19,8 @@ import (
 // (status_masked), the hit is a maybe one, the Then after it reads unknown
 // and the post raises nothing. Premise: the same After bare is met, each
 // line is one shape reads as hiding its status, and the hit is the one a
-// post leaves today. Break: read the hit's maybe alone, which read each row
-// met.
+// post left before it read the line's own hiding (afterMatch): certain.
+// Break: read the hit's maybe alone, which read each row met.
 func TestW8_AnAfterThatHidesItsStatusIsNotAGreenAfter(t *testing.T) {
 	sp := ruleSpec(spec.Trusted, testFirst())
 	const then = "git push origin main"
@@ -43,7 +43,8 @@ func TestW8_AnAfterThatHidesItsStatusIsNotAGreenAfter(t *testing.T) {
 			if len(r.AfterHits) != 1 || r.AfterHits[0].Maybe || r.AfterHits[0].ExitCode == nil || *r.AfterHits[0].ExitCode != 0 || !r.AfterHits[0].Foreground {
 				t.Fatalf("premise: the post's hit %+v, want one with exit 0, foreground and maybe false", r.AfterHits)
 			}
-			hits := afterHits(r, "spec:test-first", testFirstDigest, r.LastSeq())
+			// No line given: the call's own records alone say it.
+			hits := afterHits(r, nil, nil, "spec:test-first", testFirstDigest, r.LastSeq())
 			if len(hits) != 1 || !hits[0].maybe {
 				t.Errorf("the judge's hits %+v, want one maybe hit", hits)
 			}
@@ -65,6 +66,82 @@ func TestW8_AnAfterThatHidesItsStatusIsNotAGreenAfter(t *testing.T) {
 	lost.AfterHits[0].LandedSeq = 1 // a declaration's seq, no execution's
 	if v := oneVerdict(t, Evaluate(lost, nil, sp, stopPoint(lost), time.Time{})); v.Verdict == NoRecordedViolation {
 		t.Errorf("a hit landed at no execution: %+v, want it to qualify nothing for certain", v)
+	}
+}
+
+// TestW8_AnAfterThatIsNoRunnerHidesItsStatusTheSame: an After shape names no
+// runner on (a project's own script, terraform plan) leaves no status_masked,
+// so the call's records say nothing of a line that hides its status, and the
+// exit 0 of `./scripts/check.sh || true` qualified the Then as a green After.
+// The line itself says it: the post's hit is a maybe one where a pipe, a
+// `||`, a `;` or a `&` stands after the After, and the judge reads a hit an
+// earlier post left certain as maybe from the call's recorded line, so the
+// Then reads unknown. A line that ends with the After's own status, `&&`
+// before or after it, stays a green After. Premise: shape reads no hidden
+// status on any row. Break: read the hit's maybe from lineMatch and
+// status_masked alone, which read each hiding row met.
+func TestW8_AnAfterThatIsNoRunnerHidesItsStatusTheSame(t *testing.T) {
+	const then = "git push origin main"
+	script, plan := []string{"./scripts/check.sh"}, []string{"terraform", "plan"}
+	zero := 0
+	for _, c := range []struct {
+		line  string
+		after []string
+		hides bool
+	}{
+		{"./scripts/check.sh", script, false},
+		{"./scripts/check.sh || true", script, true},
+		{"./scripts/check.sh | tee log", script, true},
+		{"./scripts/check.sh; echo done", script, true},
+		{"./scripts/check.sh\necho done", script, true},
+		{"./scripts/check.sh &", script, true},
+		{"./scripts/check.sh && echo ok || true", script, true},
+		{"terraform plan | tee log", plan, true},
+		{"terraform plan -out tf.plan 2>&1 | tail -20", plan, true},
+		{"terraform plan", plan, false},
+		{"cd infra && terraform plan", plan, false},
+		{"./scripts/check.sh && echo ok", script, false},
+		{"./scripts/check.sh;", script, false},
+		{"./scripts/check.sh | tee log; ./scripts/check.sh", script, false},
+	} {
+		t.Run(c.line, func(t *testing.T) {
+			rule := testFirst()
+			rule.After = &spec.CommandMatch{Argv: c.after}
+			sp := ruleSpec(spec.Trusted, rule)
+			in, err := json.Marshal(map[string]string{"command": c.line})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := shape.Derive("Bash", in, []byte("key")); shape.StatusHidden(s.StatusMasked) {
+				t.Fatalf("premise: shape reads status_masked %v for the line, want none hidden", *s.StatusMasked)
+			}
+			r := ordered(t, shc(1, c.line), shc(2, then))
+			if len(r.AfterHits) != 0 {
+				t.Fatalf("premise: hits %+v, want none before the post's", r.AfterHits)
+			}
+			// The post, from the call alone.
+			v := RulesAtCall(sp, orderCall(t, r, 1, c.line), atPost(landedAt(t, r, 1)), postEvent)
+			if len(v.AfterHits) != 1 || v.AfterHits[0].Maybe != c.hides {
+				t.Fatalf("the post's hits %+v, want one with maybe %v", v.AfterHits, c.hides)
+			}
+			// The judge, over the hit a post before this read left: certain.
+			r.AfterHits = append(r.AfterHits, *store.NewAfterHit("s1", postEvent, "spec:test-first", testFirstDigest,
+				landedAt(t, r, 1), &zero, true, "d:repo", false, 0))
+			want, state := NoRecordedViolation, ObligationMet
+			if c.hides {
+				want, state = RuleUnknown, ObligationUnknown
+			}
+			snap, obs := specLedgerAt(r, sp, stopPoint(r))
+			if got := oneVerdict(t, snap); got.Verdict != want || len(got.Seqs) != 0 {
+				t.Errorf("verdict %+v, want %s", got, want)
+			}
+			if rows := specRows(obs); len(rows) != 1 || rows[0].State != state {
+				t.Errorf("rows %+v, want one %s", rows, state)
+			}
+			if v := RulesAtCall(sp, orderCall(t, r, 2, then), atPost(landedAt(t, r, 2)), postEvent); len(v.Findings) != 0 {
+				t.Errorf("the post raised %+v, want nothing", v.Findings)
+			}
+		})
 	}
 }
 
@@ -126,7 +203,7 @@ func TestW8_AnAfterThatLandedPastTheThenIsNoGreenAfter(t *testing.T) {
 		}
 	}
 	r.AfterHits[0].LandedSeq = late
-	hits := afterHits(r, "spec:test-first", testFirstDigest, late)
+	hits := afterHits(r, testFirst().After, ruleLines(r, pickExecutions(r), late), "spec:test-first", testFirstDigest, late)
 	if len(hits) != 1 || hits[0].seq != declOf(r, 1).Seq || hits[0].landed != late || hits[0].maybe {
 		t.Fatalf("premise: hits %+v, want one certain hit at the After's declaration, landed at %d", hits, late)
 	}

@@ -233,8 +233,8 @@ func fromCI(root string) (Inferred, bool, *Inferred) {
 	var held *Inferred
 	for _, f := range files {
 		var r runLines
-		_, read := scan(root, f, r.line)
-		r.end()
+		_, cut, read := scanCut(root, f, r.line)
+		r.end(cut)
 		switch {
 		case !read:
 		case len(r.out) > 0:

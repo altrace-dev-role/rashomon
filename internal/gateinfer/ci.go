@@ -34,8 +34,10 @@ import (
 // unknown, never read as running at the root.
 type runLines struct {
 	out, late []found
-	// block and list are the key's indent while inside its block or list,
-	// and one more than it (0) outside.
+	// block and list are one more than the key's column while inside its
+	// block or list, and 0 outside: a `run:` key's own column, past the dash
+	// that may lead it, so a sibling key of a dash-led `- run: |` ends the
+	// block, and for an item of a script list the column of its dash.
 	block, list int
 	// folded: the block is a folded scalar. first is the indent of the
 	// block's first line, -1 before it.
@@ -43,7 +45,7 @@ type runLines struct {
 	first  int
 	// pending is the command gathered so far from a block's lines, and over
 	// that it outgrew MaxLine, which makes it unknown.
-	pending string
+	pending strings.Builder
 	over    bool
 	// docs are the delimiters of the here-documents whose bodies come next.
 	docs []string
@@ -73,7 +75,7 @@ func (r *runLines) line(line string) bool {
 		return true
 	}
 	if r.block > 0 && indent < r.block {
-		r.end()
+		r.end(false)
 	}
 	if r.block > 0 {
 		r.blockLine(text, indent)
@@ -106,7 +108,8 @@ func (r *runLines) key(text string, indent int) {
 	case r.list > 0 && dash:
 		r.scalar(item, indent)
 	case isRun:
-		r.scalar(strings.TrimSpace(value), indent)
+		// The key's column: text holds the dash and the blanks before it.
+		r.scalar(strings.TrimSpace(value), indent+len(text)-len(item))
 	case item == "script:":
 		r.list = indent + 1
 	case isDir:
@@ -115,11 +118,12 @@ func (r *runLines) key(text string, indent int) {
 }
 
 // scalar reads v, the value of a run key or an item of a script list at
-// indent: the indicator that opens a block, or one command.
-func (r *runLines) scalar(v string, indent int) {
+// column: the indicator that opens a block, which ends at the first line
+// indented no further than column, or one command.
+func (r *runLines) scalar(v string, column int) {
 	switch v {
 	case "|", "|-", "|+", ">", ">-", ">+":
-		r.block, r.folded, r.first = indent+1, v[0] == '>', -1
+		r.block, r.folded, r.first = column+1, v[0] == '>', -1
 	default:
 		r.run(unquote(v))
 	}
@@ -142,7 +146,7 @@ func (r *runLines) blockLine(text string, indent int) {
 		r.run(text)
 	case r.folded:
 		r.gather(text, " ")
-	case r.pending == "" && strings.HasPrefix(text, "#"):
+	case r.pending.Len() == 0 && strings.HasPrefix(text, "#"):
 		// A comment line of the script.
 	default:
 		// A backslash before the newline joins the next line with nothing
@@ -172,19 +176,21 @@ func continues(text string) bool {
 // gather adds text to the command being gathered, after sep where there is
 // one already. A command past MaxLine is unknown.
 func (r *runLines) gather(text, sep string) {
-	if r.pending == "" {
+	if r.pending.Len() == 0 {
 		sep = ""
 	}
-	if r.over = r.over || len(r.pending)+len(sep)+len(text) > MaxLine; r.over {
+	if r.over = r.over || r.pending.Len()+len(sep)+len(text) > MaxLine; r.over {
 		return
 	}
-	r.pending += sep + text
+	r.pending.WriteString(sep)
+	r.pending.WriteString(text)
 }
 
 // flush reads the command gathered from a block's lines, where there is one.
 func (r *runLines) flush() {
-	cmd, over := r.pending, r.over
-	r.pending, r.over = "", false
+	cmd, over := r.pending.String(), r.over
+	r.pending.Reset()
+	r.over = false
 	if cmd == "" || over {
 		return
 	}
@@ -195,8 +201,15 @@ func (r *runLines) flush() {
 }
 
 // end ends the block being read, and with it the file's last command: the
-// reader's caller ends the file by it.
-func (r *runLines) end() {
+// reader's caller ends the file by it. cut is a file the read's bound cut
+// short (scanCut): the command still being gathered is then the start of
+// one, its next line past the bound, and is dropped unread. `cargo test \`
+// before a `--no-run` the bound cut off would read as a test run the file
+// does not make.
+func (r *runLines) end(cut bool) {
+	if cut {
+		r.pending.Reset()
+	}
 	r.flush()
 	r.block, r.folded, r.docs = 0, false, nil
 }
