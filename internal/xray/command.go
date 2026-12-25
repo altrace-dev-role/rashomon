@@ -60,8 +60,10 @@ func parse(args []string) (options, error) {
 }
 
 // checkOut refuses a --out that names no file: an empty one, one that ends in
-// a separator, and one a directory already stands at. It is asked before
-// anything is read or written.
+// a separator, one a directory already stands at, and one in a directory
+// that is not there, which no page is written into: said now and by name,
+// where the write would fail on it after every session was read. It is
+// asked before anything is read or written.
 func (o options) checkOut() error {
 	if o.out == "" {
 		return errors.New("--out is empty: give the file to write the page to")
@@ -71,6 +73,14 @@ func (o options) checkOut() error {
 	}
 	if fi, err := os.Stat(o.out); err == nil && fi.IsDir() {
 		return fmt.Errorf("--out %q is a directory: give the file to write the page to", o.out)
+	}
+	switch fi, err := os.Stat(filepath.Dir(o.out)); {
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("--out %q is in a directory that is not there: make %s first", o.out, filepath.Dir(o.out))
+	case err != nil:
+		return fmt.Errorf("--out %q cannot be written: %w", o.out, err)
+	case !fi.IsDir():
+		return fmt.Errorf("--out %q cannot be written: %s is not a directory", o.out, filepath.Dir(o.out))
 	}
 	return nil
 }

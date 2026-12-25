@@ -117,6 +117,19 @@ func TestFillWritesNoHomeDirectoryOfThePersonItIsMadeFor(t *testing.T) {
 		`/srv/a"b<c`: {
 			`cd /srv/a"b<c/src`: "cd ~/src",
 		},
+		// A home with a short name, as a container's root user has, is also
+		// how many a file and folder is named. It is the home only where a
+		// path starts: at the end of a longer path it is that path's own.
+		"/root": {
+			"edit app/root.tsx; cd /root/proj": "edit app/root.tsx; cd ~/proj",
+			"src/root/x and ./root/y":          "src/root/x and ./root/y",
+			"docs_/root and v2/root.go":        "docs_/root and v2/root.go",
+			"/root/root, then /root":           "~/root, then ~",
+			"first\n/root/notes\t/root/b":      "first\n~/notes\t~/b",
+			"cc -I/root/inc --dir=/root":       "cc -I~/inc --dir=~",
+			"file:///root/x:/root/y '/root'":   "file://~/x:~/y '~'",
+			"another's: /rooted and /root-1/x": "another's: /rooted and /root-1/x",
+		},
 	} {
 		t.Setenv("HOME", home)
 		t.Setenv("USERPROFILE", home)
@@ -146,6 +159,70 @@ func TestFillWritesNoHomeDirectoryOfThePersonItIsMadeFor(t *testing.T) {
 		if string(b) != `"ls /etc/hosts"` {
 			t.Errorf("home %q: Fill wrote %s, want the path as it was", home, b)
 		}
+	}
+}
+
+// A name that is all of the text, or its first or last bytes, has no byte
+// before or after it to ask about, and a name the text does not hold changes
+// nothing.
+func TestReplaceNameAtTheEdgesOfTheText(t *testing.T) {
+	for in, want := range map[string]string{
+		"/root":        "~",
+		"/root/a":      "~/a",
+		"a /root":      "a ~",
+		"a/root":       "a/root",
+		"n/root":       "n/root",
+		"-n/root":      "-n~",
+		`\n/root`:      `\n~`,
+		"x/root /root": "x/root ~",
+		"/roo":         "/roo",
+		"":             "",
+	} {
+		if got := string(replaceName([]byte(in), []byte("/root"), []byte("~"))); got != want {
+			t.Errorf("replaceName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := string(replaceName([]byte("/root"), nil, []byte("~"))); got != "/root" {
+		t.Errorf("an empty name replaced something: %q", got)
+	}
+}
+
+// A page is shared, and its words go to a terminal too (the project's name,
+// in the line xray prints). A character that reorders what is read shows a
+// command or a path as another one, one of no width hides in a word, and a
+// C1 control is an escape to a terminal that reads eight-bit ones: none of
+// them is written. The format characters text is written with are kept.
+func TestCleanWritesNothingThatHidesOrReordersWhatIsRead(t *testing.T) {
+	for name, c := range map[string]struct{ in, want string }{
+		"a right-to-left override":      {"run \u202egnp.exe now", "run gnp.exe now"},
+		"an embedding and its pop":      {"a\u202ab\u202bc\u202cd\u202d", "abcd"},
+		"the isolates":                  {"a\u2066b\u2067c\u2068d\u2069", "abcd"},
+		"a zero width space in a word":  {"pass\u200bword", "password"},
+		"a word joiner and a BOM":       {"\ufeffgo\u2060test", "gotest"},
+		"a tag character":               {"ok\U000e0041\U000e007f", "ok"},
+		"a C1 control sequence":         {"clear \u009b2J screen", "clear 2J screen"},
+		"the C1 controls at both ends":  {"\u0080a\u0085b\u009f", "a b"},
+		"a line and a paragraph break":  {"one\u2028two\u2029three", "one two three"},
+		"the delete and the C0s, still": {"a\x7fb\x1b[2J\tc", "a b [2J c"},
+		"only what is taken out":        {"\u202e\u200b \u009b", ""},
+		"an emoji sequence is kept":     {"\U0001f468\u200d\U0001f469", "\U0001f468\u200d\U0001f469"},
+		"a non-joiner is kept":          {"\u0645\u06cc\u200c\u062e", "\u0645\u06cc\u200c\u062e"},
+		"a direction mark is kept":      {"a\u200eb\u200fc", "a\u200eb\u200fc"},
+		"a letter past the C1s is kept": {"caf\u00e9 \u00a1ol\u00e9!", "caf\u00e9 \u00a1ol\u00e9!"},
+	} {
+		if got := Clean(c.in, 80); got != c.want {
+			t.Errorf("%s: Clean(%q) = %q, want %q", name, c.in, got, c.want)
+		}
+	}
+	// What is taken out does not count against the bound.
+	if got := Clean("ab\u202ecd", 4); got != "abcd" {
+		t.Errorf("Clean of four letters and an override, cut at 4, is %q", got)
+	}
+	// A secret with a character of no width inside it reads as the secret on
+	// the page, so it is taken out before the secrets are looked for, and the
+	// whole of it is then redacted.
+	if got := Clean("key AKIA"+"\u200b"+"IOSFODNN7EXAMPLE here", 80); strings.Contains(got, "IOSFODNN7EXAMPLE") || !strings.Contains(got, "here") {
+		t.Errorf("a secret split by a zero width space is written: %q", got)
 	}
 }
 

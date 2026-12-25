@@ -73,10 +73,16 @@ const graphPage = "rashomon-graph.html"
 func graphView(args []string, stdout io.Writer) error {
 	out, dirs := graphPage, []string(nil)
 	for i := 0; i < len(args); i++ {
+		// --out takes its file as the next argument or after "=", as xray's does.
+		value, joined := strings.CutPrefix(args[i], "--out=")
 		switch {
 		case args[i] == "--out" && i+1 < len(args) && args[i+1] != "":
 			i++
 			out = args[i]
+		case joined && value != "":
+			out = value
+		case args[i] == "--out" || joined:
+			return errors.New("--out needs a file: the page to write")
 		case strings.HasPrefix(args[i], "-"):
 			return fmt.Errorf("unknown argument %q", args[i])
 		default:

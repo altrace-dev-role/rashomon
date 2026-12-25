@@ -86,6 +86,7 @@ func TestOutAndExplorerAreRefusedBeforeAnythingIsWritten(t *testing.T) {
 		"an empty --out":                          {"", "g.html", "--out"},
 		"a --out that is a directory":             {".", "g.html", "--out"},
 		"a --out that ends in a separator":        {"new/", "g.html", "--out"},
+		"a --out in a directory that is not made": {"absent/x.html", "g.html", "is in a directory that is not there"},
 		"an --explorer that is the directory":     {"x.html", ".", "--explorer"},
 		"an --explorer that is the one above":     {"x.html", "..", "--explorer"},
 		"an --explorer with a line break":         {"x.html", "g\n.html", "--explorer"},

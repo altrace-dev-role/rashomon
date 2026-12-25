@@ -141,6 +141,100 @@ func TestPL14_APageThatFailsLeavesNoHalfBundle(t *testing.T) {
 	}
 }
 
+// TestDemoArgs_APageThatCanBeNoDirectoryIsRefusedBeforeTheReplay: --page names
+// a directory to make or to write into. Where a file stands at it, or at a
+// directory above it, no directory can be made there, and the verb says so
+// by name before it replays anything; a directory that is there, and one
+// still to be made, are taken.
+func TestDemoArgs_APageThatCanBeNoDirectoryIsRefusedBeforeTheReplay(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(file, []byte("theirs\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, page := range map[string]string{
+		"a file":                 file,
+		"a directory under one":  filepath.Join(file, "pages"),
+		"one two levels under a": filepath.Join(file, "a", "pages"),
+	} {
+		_, got, err := demoArgs([]string{"--page", page})
+		if err == nil || got != "" || !strings.Contains(err.Error(), "--page needs a directory") || !strings.Contains(err.Error(), file) {
+			t.Errorf("--page of %s: %q, %v; want it refused by a line that names --page and %s", name, got, err, file)
+		}
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != "theirs\n" {
+		t.Errorf("the file in the way holds %q (%v), want it as it was", b, err)
+	}
+	for name, page := range map[string]string{
+		"a directory that is there":  dir,
+		"one still to be made":       filepath.Join(dir, "pages"),
+		"one two levels from there":  filepath.Join(dir, "a", "b", "pages"),
+		"one with a file beside it":  filepath.Join(dir, "notes.txt.d"),
+		"one spelled with a dot dot": filepath.Join(dir, "a", "..", "pages"),
+	} {
+		_, got, err := demoArgs([]string{"--page", page})
+		if err != nil || got != filepath.Clean(page) {
+			t.Errorf("--page of %s: %q, %v; want %q taken", name, got, err, filepath.Clean(page))
+		}
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
+		t.Errorf("reading the arguments left %d entries in the directory (%v), want the one file", len(left), err)
+	}
+}
+
+// TestDemoPages_AFailedRunTakesAwayEachDirectoryItMade: --page a/b/c makes a
+// and a/b on the way to c. A run that then fails takes away all three, and
+// not only the last: nothing is left where nothing stood. A directory that
+// stood there before the run is not the run's, and stays with what it held.
+func TestDemoPages_AFailedRunTakesAwayEachDirectoryItMade(t *testing.T) {
+	quiet := &demoSignals{ch: make(chan os.Signal, 1)}
+	// A project with no file has no graph to draw, so no graph page is
+	// written, and the verb fails after it has made the directory and
+	// written the first page into it.
+	bare := func(t *testing.T) (root string) {
+		t.Helper()
+		root = t.TempDir()
+		for _, d := range []string{"proj", "transcripts"} {
+			if err := os.Mkdir(filepath.Join(root, d), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(root, "transcripts", demoSessionID+".jsonl"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(t.TempDir())
+		return root
+	}
+
+	root, base := bare(t), t.TempDir()
+	msg, err := writeDemoPages(root, filepath.Join(base, "a", "b", "c"), quiet)
+	if err == nil || msg != "" || !strings.Contains(err.Error(), "graph page was not written") {
+		t.Fatalf("premise: the pages of a project with no graph: %q, %v; want the failure of a graph page not written", msg, err)
+	}
+	if left, err := os.ReadDir(base); err != nil || len(left) != 0 {
+		t.Errorf("the failed run left %d entries where nothing stood (%v), want none", len(left), err)
+	}
+
+	root, base = bare(t), t.TempDir()
+	kept := filepath.Join(base, "a", "kept")
+	if err := os.MkdirAll(filepath.Dir(kept), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(kept, []byte("theirs\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := writeDemoPages(root, filepath.Join(base, "a", "b", "c"), quiet); err == nil {
+		t.Fatalf("premise: the pages of a project with no graph were written: %q", msg)
+	}
+	left, err := os.ReadDir(filepath.Join(base, "a"))
+	if err != nil || len(left) != 1 || left[0].Name() != "kept" {
+		t.Errorf("the failed run left %v in the directory that stood there (%v), want only what it held", left, err)
+	}
+	if b, err := os.ReadFile(kept); err != nil || string(b) != "theirs\n" {
+		t.Errorf("what the directory held is now %q (%v), want it as it was", b, err)
+	}
+}
+
 func TestPL14_DemoPageWritesStructureAndProcessGraphOffline(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "rashomon")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {

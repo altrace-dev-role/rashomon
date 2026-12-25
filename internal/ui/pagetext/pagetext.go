@@ -19,12 +19,25 @@ import (
 // DataMark is where a page takes its data.
 const DataMark = "__DATA__"
 
-// Clean is s fit for a page: secrets redacted, control characters and runs of
+// Clean is s fit for a page: secrets redacted, the characters that hide or
+// reorder what is read taken out (unseen), control characters and runs of
 // space folded to one space, cut to max bytes between words, or inside one
-// too long to leave out.
+// too long to leave out. The controls are the C1 ones too (0x80 to 0x9f): a
+// terminal that reads 0x9b as the start of a sequence obeys it as it does an
+// escape, and a project's name goes from here to the terminal.
 func Clean(s string, max int) string {
+	// Before the secrets are looked for: a secret with one of these inside
+	// it has no secret's shape until it is taken out.
+	if strings.ContainsFunc(s, unseen) {
+		s = strings.Map(func(r rune) rune {
+			if unseen(r) {
+				return -1
+			}
+			return r
+		}, s)
+	}
 	s, _ = secretshape.Redact(s)
-	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f }), " ")
+	s = strings.Join(strings.FieldsFunc(s, blank), " ")
 	if len(s) <= max {
 		return s
 	}
@@ -37,6 +50,33 @@ func Clean(s string, max int) string {
 		max = i
 	}
 	return s[:max] + "…"
+}
+
+// blank reports what Clean folds to one space: a space, a control character
+// of either set (C0 and the delete, C1), and a line or paragraph separator.
+func blank(r rune) bool {
+	return r <= ' ' || r >= 0x7f && r <= 0x9f || r == 0x2028 || r == 0x2029
+}
+
+// unseen reports a character that can hide or reorder what a person reads on
+// a page made to be shared: a bidirectional embedding, override or isolate,
+// which shows a command or a path in another order than it is run in, the
+// zero width space, the word joiner, the byte order mark and a tag character.
+// It is the set a spec's text is refused for (invisible, internal/spec), less
+// the line and paragraph separators, which are space here and are folded as
+// space is. The other format characters are part of how text is written and
+// are kept: the joiner of an emoji sequence, the non-joiner of Persian and
+// Indic words, the soft hyphen, the marks that say a direction and override
+// none.
+func unseen(r rune) bool {
+	switch {
+	case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+	case r == 0x200b, r == 0x2060, r == 0xfeff:
+	case r >= 0xe0000 && r <= 0xe007f:
+	default:
+		return false
+	}
+	return true
 }
 
 // Relative is p under root in slash form, and false when p is outside it.
@@ -140,28 +180,48 @@ func ownHome(b []byte) []byte {
 	return b
 }
 
-// replaceName is b with to in place of each name that ends where it is found:
-// one that runs on into more of a name (/home/ada in /home/adam) is another
-// name, and is left for the patterns.
+// replaceName is b with to in place of each name that starts and ends where
+// it is found. One that runs on into more of a name (/home/ada in /home/adam)
+// is another name, and is left for the patterns. One that only ends a longer
+// path is no home at all: with a home of /root, the "/root" of app/root.tsx
+// is a file's name, and written as "~" it would name a file that is not there.
 func replaceName(b, name, to []byte) []byte {
 	if len(name) == 0 || !bytes.Contains(b, name) {
 		return b
 	}
 	var out []byte
-	for {
-		i := bytes.Index(b, name)
+	done := 0 // b up to here is in out
+	for from := 0; ; {
+		i := bytes.Index(b[from:], name)
 		if i < 0 {
-			return append(out, b...)
+			return append(out, b[done:]...)
 		}
-		end := i + len(name)
-		out = append(out, b[:i]...)
-		if end < len(b) && nameRuns(b[end]) {
-			out = append(out, name...)
-		} else {
-			out = append(out, to...)
+		i += from
+		from = i + len(name)
+		if pathStarts(b, i) && !(from < len(b) && nameRuns(b[from])) {
+			out = append(append(out, b[done:i]...), to...)
+			done = from
 		}
-		b = b[end:]
 	}
+}
+
+// pathStarts says whether a path may start at b[i], as lead says it for the
+// patterns of homes: at the start of the text, after a byte that is no part
+// of a file's name, after the letter of a flag (-I/home/ada/inc), and after a
+// line break or a tab as JSON writes one.
+func pathStarts(b []byte, i int) bool {
+	if i == 0 {
+		return true
+	}
+	c := b[i-1]
+	letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	if !letter && c != '.' && c != '_' && (c < '0' || c > '9') {
+		return true
+	}
+	if i < 2 {
+		return false
+	}
+	return letter && b[i-2] == '-' || b[i-2] == '\\' && (c == 'n' || c == 'r' || c == 't')
 }
 
 // nameRuns says whether c carries a name on: a letter, a digit, a dash, an

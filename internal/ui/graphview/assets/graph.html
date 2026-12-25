@@ -68,7 +68,7 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 .dim{opacity:.14}
 @media (prefers-reduced-motion:no-preference){.node{transition:opacity .15s ease-out}}
 .ring{fill:none;stroke:var(--line)}
-.ringname{font-size:16px;fill:#737a84}
+.ringname{font-size:16px;fill:var(--mute)}
 .risk{fill:none;stroke:var(--session);stroke-width:1.5;stroke-dasharray:3 3}
 .pulse{fill:none;stroke:var(--session);stroke-width:2;opacity:0;pointer-events:none}
 .pulse.go{animation:pulse .7s ease-out}
@@ -78,14 +78,15 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 .tools{grid-area:field;z-index:1;margin:12px;display:flex;gap:6px;align-items:center;justify-self:start}
 #find{align-self:start}
 #zoom{align-self:end}
-.tools button,.tools input,#speed{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:4px 10px}
-.tools button,#speed{cursor:pointer}
-.tools button:hover:enabled,#speed:hover{border-color:var(--mute)}
+.tools button,.tools input,#speed,#help{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:4px 10px}
+.tools button,#speed,#help{cursor:pointer}
+.tools button:hover:enabled,#speed:hover,#help:hover{border-color:var(--mute)}
 .tools button:disabled{color:var(--mute);cursor:default}
-.tools input{width:200px}
+/* a field is known by its edge, which has to be seen against the page */
+.tools input{width:200px;border-color:var(--mute)}
 .tools input::placeholder{color:var(--mute)}
 .tools output{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
-.tools :focus-visible,.replay :focus-visible{outline:2px solid var(--platform);outline-offset:2px}
+.tools :focus-visible,.replay :focus-visible,#help:focus-visible{outline:2px solid var(--platform);outline-offset:2px}
 #keys{position:fixed;right:18px;bottom:168px;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--mute);box-shadow:0 8px 24px rgba(0,0,0,.4)}
 #keys kbd{font:11px var(--mono);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-right:6px}
 #keys div{margin:3px 0}
@@ -96,12 +97,14 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 </style>
 </head>
 <body>
-<header><a id="back" hidden>← Agent X-Ray</a><h1 id="name"></h1><span id="sample" hidden title="These sessions are made up to show what the page reports.">Sample data</span><span class="from" id="from"></span><div class="layers" id="layers"></div></header>
-<svg id="field" viewBox="-600 -575 1200 1150" role="img" aria-label="Units around the session, with the decisions that apply to them"></svg>
+<header><a id="back" hidden>← Agent X-Ray</a><h1 id="name"></h1><span id="sample" hidden title="These sessions are made up to show what the page reports.">Sample data</span><span class="from" id="from"></span><div class="layers" id="layers"></div><button id="help" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" aria-expanded="false" aria-controls="keys">?</button></header>
+<!-- The controls come before the drawing, so the keys reach them without
+     going through every node first; the grid sets them over its corners. -->
 <div class="tools" id="find"><input id="seek" type="search" list="names" placeholder="Find a unit or decision (/)" aria-keyshortcuts="/" aria-label="Find a unit or decision" autocomplete="off"><datalist id="names"></datalist><output id="missed"></output></div>
 <div class="tools" id="zoom"><button id="nearer" type="button" aria-label="Zoom in">+</button><button id="farther" type="button" aria-label="Zoom out">-</button><button id="whole" type="button">Reset</button><button id="export" type="button" title="Save the part in view as rashomon-graph.svg">Export SVG</button><output id="scale"></output></div>
+<svg id="field" viewBox="-600 -575 1200 1150" role="group" aria-label="Units around the session, with the decisions that apply to them"></svg>
 <aside id="side"></aside>
-<div id="keys" hidden role="dialog" aria-label="Keyboard shortcuts">
+<div id="keys" hidden role="group" aria-label="Keyboard shortcuts">
   <div><kbd>/</kbd>find unit or decision</div>
   <div data-replay><kbd>Space</kbd>play or pause replay</div>
   <div data-replay><kbd>← →</kbd>step frame</div>
@@ -110,7 +113,7 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
   <div><kbd>Esc</kbd>close this sheet, or clear selection</div>
 </div>
 <div id="bar">
-  <div id="flow-wrap"><svg id="flow" data-gad="A" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Order of work: which act follows which"></svg></div>
+  <div id="flow-wrap"><svg id="flow" data-gad="A" viewBox="0 0 1100 118" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Order of work: which act follows which"></svg></div>
   <div class="replay"><button id="play" type="button" title="Space plays and pauses, the left and right arrows step" aria-keyshortcuts="Space">Replay</button><select id="speed" aria-label="Replay speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select><div class="track"><div id="marks"></div><input id="scrub" type="range" min="0" aria-label="Position in the session"></div></div>
   <div id="now"></div>
 </div>
@@ -256,6 +259,8 @@ if (REPLAY) {
 }
 h("h2", "", "Selected", side);
 const picked = h("div", "", "Point at a unit or a decision.", side);
+// What is picked is said to a screen reader too, when it changes.
+picked.setAttribute("aria-live", "polite");
 const APPLIES = `Applies here (${notes.length} of ${V.allNotes} recorded)`, HINT = "Point at a unit or a decision. Click one" + (WORKED ? ", or a step below," : "") + " to keep it.";
 const appliesHead = h("h2", "", undefined, side);
 const appliesText = h("span", "", APPLIES, appliesHead);
@@ -414,6 +419,8 @@ function show(i, live) {
   const f = frames[i - 1], now = $("now");
   now.textContent = f ? `${i} of ${frames.length}   ${f.act === "say" ? "you" : f.act}   ${f.text}${f.failed ? "   (failed)" : ""}` : "Start of the session";
   now.classList.toggle("failed", !!(f && f.failed));
+  // The slider says the step it is at, where its bare value is only a number.
+  scrub.setAttribute("aria-valuetext", now.textContent.replace(/\s+/g, " "));
   if (live && f) for (const u of f.units || []) {
     const e = unitEls.get(u);
     if (!e) continue;
@@ -436,6 +443,13 @@ function play() {
 $("play").onclick = () => timer ? stop() : play();
 $("speed").onchange = () => { if (timer) { clearInterval(timer); play(); } };
 scrub.oninput = () => { stop(); show(+scrub.value, true); };
+// The sheet of shortcuts is opened by its button in the header or by "?", and
+// the button says which way it stands.
+function sheet(open) {
+  $("keys").hidden = !open;
+  $("help").setAttribute("aria-expanded", open);
+}
+$("help").onclick = () => sheet($("keys").hidden);
 // The keys are the page's only where nothing that has the focus wants them: a
 // field takes every key, and a button or a node takes the space.
 document.addEventListener("keydown", e => {
@@ -458,9 +472,7 @@ document.addEventListener("keydown", e => {
     $("seek").focus();
     $("seek").select();
   }
-  if (e.key === "?") {
-    $("keys").hidden = !$("keys").hidden;
-  }
+  if (e.key === "?") sheet($("keys").hidden);
   if (REPLAY && (e.key === "1" || e.key === "2" || e.key === "4")) {
     $("speed").value = e.key;
     if (timer) { clearInterval(timer); play(); }
@@ -468,7 +480,7 @@ document.addEventListener("keydown", e => {
   // Escape closes the sheet when it is open, and that is all it does then:
   // what was picked stays picked until the next Escape.
   if (e.key === "Escape") {
-    if (!$("keys").hidden) $("keys").hidden = true;
+    if (!$("keys").hidden) sheet(false);
     else select(null);
   }
 });
@@ -537,8 +549,11 @@ if (!REPLAY) {
 
   // The wheel, or a pinch (which comes as a wheel with ctrl), zooms about the
   // pointer: what is under it stays there. At either end of the zoom a plain
-  // wheel is left to the page, which scrolls when the window is narrow.
+  // wheel is left to the page, which scrolls when the window is narrow. There
+  // the drawing fills the width, and a plain wheel over it is always the
+  // page's: taken for the zoom, it would hold the page until the zoom's end.
   field.addEventListener("wheel", e => {
+    if (!e.ctrlKey && matchMedia("(max-width:860px)").matches) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1; // lines, pages or pixels
     const turn = e.deltaY * unit * (e.ctrlKey ? .01 : .002);
     const w = fit(aim[2] * Math.exp(Math.max(-.4, Math.min(.4, turn))));
@@ -574,7 +589,8 @@ if (!REPLAY) {
     // hidden, and nothing inside it shown
     for (const n of copy.querySelectorAll('[visibility="hidden"]')) if (!n.querySelector(':not([visibility="hidden"])')) n.remove();
     for (const n of copy.querySelectorAll("*")) for (const a of ["aria-label", "tabindex", "role"]) n.removeAttribute(a);
-    for (const [k, v] of Object.entries({ viewBox: aim.join(" "), width: HOME[2], height: HOME[3] })) copy.setAttribute(k, v);
+    // On the page the drawing is a group of buttons; saved, it is a picture.
+    for (const [k, v] of Object.entries({ viewBox: aim.join(" "), width: HOME[2], height: HOME[3], role: "img" })) copy.setAttribute(k, v);
     copy.prepend(s("rect", { x, y, width, height, fill: getComputedStyle(document.body).backgroundColor }));
     // A picture of made-up sessions says so, as the page does, at a size that
     // reads the same however near the view is.
@@ -605,6 +621,14 @@ if (!REPLAY) {
     centre(p.x, p.y, Math.min(aim[2], HOME[2] / 2.5));
     if (p.what.note) noteRows.get(p.name).scrollIntoView({ block: "nearest" });
   };
+  // A node that takes the focus outside the part in view is brought to the
+  // middle of it, so the Tab key pans a view that is zoomed in: the arrows
+  // are the replay's. A node pressed with the pointer is in view already, and
+  // moving it from under the pointer would lose the click.
+  field.addEventListener("focusin", e => {
+    const p = aim[2] < HOME[2] && !drag && places.find(q => q.node === e.target);
+    if (p && (p.x < aim[0] || p.x > aim[0] + aim[2] || p.y < aim[1] || p.y > aim[1] + aim[3])) centre(p.x, p.y, aim[2]);
+  });
   const seek = $("seek"), typed = () => seek.value.trim().toLowerCase();
   seek.oninput = () => {
     $("missed").textContent = "";
@@ -652,6 +676,8 @@ s("text", { x: 0, y: 12, "font-size": 11 }, flow, "Order of work across sessions
 
 /* header and layer switches */
 $("name").textContent = V.name;
+// The tab is named for the project, first, so two projects' tabs are told apart.
+if (V.name) document.title = V.name + ": " + document.title;
 // The way back to the X-Ray page this one was written beside, and a badge on
 // a page whose sessions are made up.
 if (V.back) { $("back").href = "./" + encodeURIComponent(V.back); $("back").hidden = false; }

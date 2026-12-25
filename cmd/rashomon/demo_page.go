@@ -46,6 +46,9 @@ func demoArgs(args []string) (full bool, pageDir string, err error) {
 		if err != nil {
 			return false, "", err
 		}
+		if err := demoPageDir(abs); err != nil {
+			return false, "", err
+		}
 		for _, name := range []string{"rashomon-xray.html", "rashomon-graph.html"} {
 			if _, err := os.Lstat(filepath.Join(abs, name)); err == nil {
 				return false, "", fmt.Errorf("demo: %s already exists; choose an empty directory", filepath.Join(abs, name))
@@ -54,6 +57,23 @@ func demoArgs(args []string) (full bool, pageDir string, err error) {
 		pageDir = abs
 	}
 	return full, pageDir, nil
+}
+
+// demoPageDir refuses a --page no directory can be made at: one a file stands
+// at, or under. It asks the nearest thing that is there, at abs or above it,
+// before the replay runs, where the pages would fail on it after.
+func demoPageDir(abs string) error {
+	for at := abs; ; at = filepath.Dir(at) {
+		if fi, err := os.Stat(at); err == nil {
+			if !fi.IsDir() {
+				return fmt.Errorf("demo: --page needs a directory, and %s is not one", at)
+			}
+			return nil
+		}
+		if filepath.Dir(at) == at {
+			return nil
+		}
+	}
 }
 
 // seedDemoProject writes the example project into proj, so that xray.LoadGraph
@@ -94,8 +114,8 @@ func demoPages(root, pageDir string, sigs *demoSignals) (string, error) {
 // ones beside it. Nothing of the caller's is read, and the two pages are all
 // that is written outside the scratch tree: demoArgs has seen that neither
 // stood in pageDir. A failure, a signal among them, takes away what this run
-// put there, a page and the directory if it made it, so half a bundle is
-// never left as if it were one.
+// put there, a page and each directory it made, so half a bundle is never
+// left as if it were one.
 func writeDemoPages(root, pageDir string, sigs *demoSignals) (msg string, err error) {
 	stopped := func() error {
 		if s := sigs.arrived(); s != nil {
@@ -121,13 +141,21 @@ func writeDemoPages(root, pageDir string, sigs *demoSignals) (msg string, err er
 		return "", err
 	}
 	xrayOut, graphOut := filepath.Join(pageDir, "rashomon-xray.html"), filepath.Join(pageDir, "rashomon-graph.html")
-	// What is not there now is this run's to take away again; the directory
-	// last, and only when it is empty by then.
+	// What is not there now is this run's to take away again: the pages, then
+	// the directory and each one above it that this run has to make (--page
+	// a/b/c makes a and a/b too), the lowest first, and each only when it is
+	// empty by then.
 	var mine []string
-	for _, p := range []string{xrayOut, graphOut, pageDir} {
+	for _, p := range []string{xrayOut, graphOut} {
 		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
 			mine = append(mine, p)
 		}
+	}
+	for d := pageDir; ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); !errors.Is(err, os.ErrNotExist) || filepath.Dir(d) == d {
+			break
+		}
+		mine = append(mine, d)
 	}
 	defer func() {
 		if err == nil {
