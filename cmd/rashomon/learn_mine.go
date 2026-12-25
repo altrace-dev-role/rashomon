@@ -63,7 +63,7 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	// The sessions are this checkout's (baseline.Key), so a run from a
 	// subdirectory reads all of them. The ledger they are kept in is the
 	// repository's (learn.ProjectDir): a run in each clone adds to one.
-	root, err := mineRoot()
+	root, spelled, err := mineRoot()
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	found, err := findMined(time.Now(), o, root)
+	found, err := findMined(time.Now(), o, root, spelled)
 	if err != nil {
 		return err
 	}
@@ -94,20 +94,22 @@ func cmdLearnMine(args []string, stdout io.Writer) error {
 // wide to be one (baseline.WideRoot, with the home folder's links resolved and
 // as it is spelled): a home folder kept in git for its dotfiles is the checkout
 // of every directory below it that has none, and with no git a run there would
-// still take in, of the other agents' sessions, those of every project.
-func mineRoot() (string, error) {
+// still take in, of the other agents' sessions, those of every project. It is
+// returned with its links resolved and as the working directory spells it: an
+// agent names its folder for a directory by the spelling it was started with.
+func mineRoot() (root, spelled string, err error) {
 	cwd, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	root := baseline.Key(cwd)
+	root = baseline.Key(cwd)
 	home, _ := os.UserHomeDir() // "" still refuses a filesystem root
-	for _, spelled := range []string{home, baseline.Resolve(home)} {
-		if why := baseline.WideRoot(root, spelled); why != "" {
-			return "", fmt.Errorf("learn mine: %s %s, so the sessions under it are not one project's; run it in the project's own directory", root, why)
+	for _, h := range []string{home, baseline.Resolve(home)} {
+		if why := baseline.WideRoot(root, h); why != "" {
+			return "", "", fmt.Errorf("learn mine: %s %s, so the sessions under it are not one project's; run it in the project's own directory", root, why)
 		}
 	}
-	return root, nil
+	return root, xray.Spelled(cwd, root), nil
 }
 
 // minedFile is one transcript to mine and when it was last written.
@@ -160,8 +162,9 @@ func (m minedFiles) writeLeftOut(w io.Writer) {
 // elsewhere, which the X-Ray does not follow, so where it is set they are
 // looked for there as the default run does. A run for every agent goes on past
 // a directory there it cannot list, and says so (unlisted); a run for Claude
-// Code alone has nothing else to read and fails.
-func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
+// Code alone has nothing else to read and fails. root is the project with its
+// links resolved, and spelled as the person spells it (mineRoot).
+func findMined(now time.Time, o mineOptions, root, spelled string) (minedFiles, error) {
 	var m minedFiles
 	own := o.agent == mineClaude || o.agent == mineAll && os.Getenv("CLAUDE_CONFIG_DIR") != ""
 	if own {
@@ -177,11 +180,11 @@ func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
 				m.unread++
 				continue
 			}
-			if !mine {
+			if mine == "" {
 				m.others++
 				continue
 			}
-			m.files = append(m.files, minedFile{learn.MineSource{Path: f.Path, Session: f.Session}, f.mtime})
+			m.files = append(m.files, minedFile{learn.MineSource{Path: f.Path, Session: f.Session, Root: mine}, f.mtime})
 		}
 	}
 	if o.agent == mineClaude {
@@ -191,22 +194,18 @@ func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
 	if err != nil {
 		return m, err
 	}
-	files, err := xray.Discover(home, root)
+	found, err := xray.Discover(home, spelled, xray.Query{Since: spend.WindowStart(now, o.days), Skip: func(agent string) bool {
+		return o.agent != mineAll && agent != o.agent || own && agent == mineClaude
+	}})
 	m.unlisted = errors.Join(m.unlisted, err)
-	from := spend.WindowStart(now, o.days)
-	for _, f := range files {
-		if o.agent != mineAll && f.Reader.Agent != o.agent || own && f.Reader.Agent == mineClaude {
+	m.others, m.stale, m.unread = m.others+found.Others, m.stale+found.Stale, m.unread+found.Unread
+	for _, f := range found.Files {
+		info, err := os.Stat(f.Path)
+		if err != nil {
+			m.unread++
 			continue
 		}
-		info, err := os.Stat(f.Path)
-		switch {
-		case err != nil:
-			m.unread++
-		case info.ModTime().Before(from):
-			m.stale++
-		default:
-			m.files = append(m.files, minedFile{sourceOf(f), info.ModTime()})
-		}
+		m.files = append(m.files, minedFile{sourceOf(f), info.ModTime()})
 	}
 	return m, nil
 }
@@ -215,42 +214,48 @@ func findMined(now time.Time, o mineOptions, root string) (minedFiles, error) {
 // directory it records was not read.
 var errNoHead = errors.New("the first record is too long to say whose session it is")
 
-// claudeSessionOf reports whether the Claude Code transcript at path is of a
-// session of root. Its folder is named for the directory the session began in,
-// a dash for each character that is no letter or digit, so the name says only
-// that it may be root's: my_app, my-app and my/app are one name, and one that
-// goes on after root's with a dash is a folder below root or a sibling (app and
-// app-2). The directory the session records says which, and it is root's where
+// claudeSessionOf is root as the session of the Claude Code transcript at path
+// spells it, "" where the session is not of root. Its folder is named for the
+// directory the session began in, a dash for each character that is no letter
+// or digit, so the name says only that it may be root's: my_app, my-app and
+// my/app are one name, and one that goes on after root's with a dash is a
+// folder below root or a sibling (app and app-2). The directory the session records says which, and it is root's where
 // root is that directory's own checkout (baseline.KeyOf): a repository inside
 // root, a submodule or a vendored clone, is a project of its own. A session that
 // records none is root's where the folder has root's very name. The error is of
 // a file that could not be read to tell.
-func claudeSessionOf(root, path string) (bool, error) {
+func claudeSessionOf(root, path string) (string, error) {
 	folder, own := filepath.Base(filepath.Dir(path)), claudeProjectDir(root)
 	if folder != own && !strings.HasPrefix(folder, own+"-") {
-		return false, nil
+		return "", nil
 	}
 	f, err := regfile.Open(path)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer f.Close() //nolint:errcheck // read only
 	cwd, steps := "", 0
 	named := func() bool { return cwd != "" }
 	if _, err := claudecode.ReadContent(untilReader{io.LimitReader(f, mineHead), named}, func(s trace.Step) { cwd, steps = cmp.Or(cwd, s.Cwd), steps+1 }); err != nil {
-		return false, err
+		return "", err
 	}
 	if cwd != "" {
-		return baseline.KeyOf(baseline.Resolve(cwd)) == root, nil
+		if baseline.KeyOf(baseline.Resolve(cwd)) != root {
+			return "", nil
+		}
+		return xray.Spelled(cwd, root), nil
 	}
 	info, err := f.Stat()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if steps == 0 && info.Size() > mineHead {
-		return false, errNoHead
+		return "", errNoHead
 	}
-	return folder == own, nil
+	if folder != own {
+		return "", nil
+	}
+	return root, nil
 }
 
 // untilReader is r up to the read after done is true, so a reader with no way to
@@ -293,7 +298,7 @@ func sourceOf(f xray.File) learn.MineSource {
 		})
 		return session, cwd
 	})
-	return learn.MineSource{Path: f.Path, Session: pathSession(f.Path), Read: func(r io.Reader, fn func(trace.Step)) (int, error) {
+	return learn.MineSource{Path: f.Path, Session: pathSession(f.Path), Root: f.Root, Read: func(r io.Reader, fn func(trace.Step)) (int, error) {
 		session, cwd := named()
 		return f.Reader.Read(r, func(s trace.Step) {
 			s.Session, s.Cwd = cmp.Or(s.Session, session), cmp.Or(s.Cwd, cwd)

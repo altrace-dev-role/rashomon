@@ -30,12 +30,15 @@ type edit struct {
 }
 
 // fill sets a call's Command, Paths and Changes from its input; an input
-// that does not parse leaves them empty. Of a MultiEdit's edits the first
+// that does not parse, or whose edits are no list, leaves them empty, and any
+// other field of another type is left out and the rest read (trace.Lenient). An
+// external tool's input is that tool's own and is not read. A change is of a
+// file, so a call that names none has none. Of a MultiEdit's edits the first
 // trace.MaxList are its changes. One that holds more is not counted among the
 // records read short, which are the same whether content was asked for or not.
 func fill(c *trace.CallStep) {
 	var in input
-	if json.Unmarshal(c.Input, &in) != nil || !trace.ListOrNone(in.Edits) {
+	if c.Class == trace.ActExternal || !trace.Lenient(c.Input, &in) || !trace.ListOrNone(in.Edits) {
 		return
 	}
 	if c.Class == trace.ActExec {
@@ -48,9 +51,10 @@ func fill(c *trace.CallStep) {
 	if path == "" {
 		path = in.Path
 	}
-	if path != "" {
-		c.Paths = []string{path}
+	if path == "" {
+		return
 	}
+	c.Paths = []string{path}
 	switch c.Tool {
 	case "Edit":
 		c.Changes = []trace.Change{{Path: path, Old: in.OldString, New: in.NewString}}

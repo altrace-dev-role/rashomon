@@ -162,6 +162,8 @@ func TestCodexTrace_CallsAndTheirContent(t *testing.T) {
 		{"spawn_agent", `{"message":"x"}`, trace.CallStep{Class: trace.ActDelegate}},
 		{"mcp__fs__read", `{"path":"/etc/hosts"}`, trace.CallStep{Class: trace.ActExternal}},
 		{"exec_command", `not json`, trace.CallStep{Class: trace.ActExec}},
+		// W11-A1-L5: a field of another type costs that field alone.
+		{"exec_command", `{"path":7,"cmd":"make"}`, trace.CallStep{Class: trace.ActExec, Command: "make"}},
 	} {
 		got := trace.CallStep{Tool: c.name, Class: ActClass(c.name), Input: json.RawMessage(c.input)}
 		Fill(&got)
@@ -213,6 +215,20 @@ func TestCodexTrace_ReadsCallsAndAnswers(t *testing.T) {
 			if r.CallID != want.id || r.Failed != want.failed || (r.Text != "") != want.failed || strings.Contains(r.Output, want.has) != content {
 				t.Errorf("content %v: result %d = %+v; want %+v", content, i, r, want)
 			}
+		}
+	}
+}
+
+// TestCodexTrace_AnAnswerSaysItsCommandStillRuns (W11-A1-H3): the header's word
+// that the command had not ended is on the result, which otherwise reads as one
+// that went well. Break: leave it in the verdict.
+func TestCodexTrace_AnAnswerSaysItsCommandStillRuns(t *testing.T) {
+	call := item(`"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"make\"}","call_id":"c1"`)
+	for state, want := range map[string]bool{"running with session ID 7": true, "exited with code 0": false} {
+		all := only(steps(t, false, rollout(meta, call,
+			item(`"type":"function_call_output","call_id":"c1","output":"Chunk ID: 1\nWall time: 1 seconds\nProcess `+state+`\nOutput:\n"`))), trace.Result)
+		if len(all) != 1 || all[0].Result.Running != want || all[0].Result.Failed {
+			t.Errorf("%s: %+v, want running %v and no failure", state, all, want)
 		}
 	}
 }

@@ -97,10 +97,10 @@ func loadSessions(files []File, budget int64) (ss []Session, unread int) {
 			unread++
 			continue
 		}
+		unread += res[i].Skipped // before the steps: a file can hold no line that reads
 		if len(res[i].Steps) == 0 {
 			continue
 		}
-		unread += res[i].Skipped
 		ss = append(ss, res[i])
 	}
 	sort.SliceStable(ss, func(i, j int) bool { return ss[i].Start.Before(ss[j].Start) })

@@ -96,7 +96,7 @@ type native struct {
 
 	Command    string          `json:"command"`
 	FilePath   string          `json:"file_path"`
-	Edits      []edit          `json:"edits"`
+	Edits      json.RawMessage `json:"edits"` // a list of edit, read one at a time (trace.List)
 	ToolName   string          `json:"tool_name"`
 	ToolUseID  string          `json:"tool_use_id"`
 	ToolInput  json.RawMessage `json:"tool_input"`
@@ -204,11 +204,12 @@ func act(event string, in *native) (*payload.Call, *payload.Result) {
 		return call(&trace.CallStep{Tool: tracecursor.ExternalPrefix + in.ToolName}), nil
 	case "afterFileEdit":
 		c := &trace.CallStep{Tool: "Write", Paths: named(in.FilePath)}
-		for _, e := range in.Edits {
-			if in.FilePath == "" {
-				break // a change to no file is no change the reader can place
+		if in.FilePath != "" { // a change to no file is no change the reader can place
+			list, _ := trace.List[edit](in.Edits)
+			var e edit
+			for list.Next(&e) {
+				c.Changes = append(c.Changes, trace.Change{Path: in.FilePath, Old: e.Old, New: e.New})
 			}
-			c.Changes = append(c.Changes, trace.Change{Path: in.FilePath, Old: e.Old, New: e.New})
 		}
 		out := call(c)
 		// The hook has one name for a whole file written and a part of one

@@ -5,7 +5,7 @@
 # twice.
 X, RD = "internal/xray/", "internal/trace/readers/readers.go"
 m("XRAY-1 a session's own directory does not decide whose it is", X + "discover.go",
-  "\tcase cwd != \"\":\n\t\treturn in(cwd)\n", "",
+  "\tcase cwd != \"\":\n\t\treturn in(cwd), nil\n", "",
   "TestTheSessionsOfEveryAgentAreRead")
 m("XRAY-1 a path a session touched ties it to nothing", X + "discover.go",
   "if touched = in(p); touched != \"\" {", "if _ = in(p); touched != \"\" {",
@@ -32,7 +32,7 @@ m("XRAY-1 two compactions with no stamp are one", X + "amnesia.go",
   "if !c.At.IsZero() && seen[k] {", "if seen[k] {",
   "TestACompactionIsCountedOnce")
 m("XRAY-1 an external tool's failures are not counted", X + "mistakes.go",
-  "\t\tm.External += len(s.External)\n", "",
+  "\t\tm.External += len(external[i])\n", "\t\t_ = len(external[i])\n",
   "TestAnExternalToolsFailuresAreCountedApart")
 m("XRAY-1 an external tool's failures are the agent's", X + "session.go",
   "s.Episodes, s.External = episode.Split(", "s.External, s.Episodes = episode.Split(",

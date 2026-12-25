@@ -47,6 +47,14 @@ func TestReadContent_Calls(t *testing.T) {
 			trace.CallStep{Paths: []string{"/w/main.tf"}, Changes: []trace.Change{{Path: "/w/main.tf", New: "x"}}}},
 		{"NotebookEdit", `{"notebook_path":"/w/n.ipynb","new_source":"y"}`,
 			trace.CallStep{Paths: []string{"/w/n.ipynb"}, Changes: []trace.Change{{Path: "/w/n.ipynb", New: "y"}}}},
+		// W11-A1-L4: an external tool's input is its own, whatever its keys.
+		{"mcp__fs__write", `{"path":"/etc/hosts","command":"x","content":"y"}`, trace.CallStep{}},
+		// W11-A1-L5: a field of another type costs that field alone, and a
+		// change is of a file.
+		{"Bash", `{"command":"npm test","path":7}`, trace.CallStep{Command: "npm test"}},
+		{"Edit", `{"file_path":"/w/a.py","command":7,"old_string":"a","new_string":"b"}`,
+			trace.CallStep{Paths: []string{"/w/a.py"}, Changes: []trace.Change{{Path: "/w/a.py", Old: "a", New: "b"}}}},
+		{"Edit", `{"file_path":7,"old_string":"a","new_string":"b"}`, trace.CallStep{}},
 	} {
 		got := lastCall(contentSteps(t, use(c.name, c.input)))
 		if got.Command != c.want.Command || !reflect.DeepEqual(got.Paths, c.want.Paths) || !reflect.DeepEqual(got.Changes, c.want.Changes) {

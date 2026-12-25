@@ -17,6 +17,7 @@ var res5Dirs = []string{
 	"internal/hook", "internal/shape", "internal/verify", "internal/steer",
 	"internal/harness", "internal/learn", "cmd/rashomon", "internal/intent", "internal/receipt",
 	"internal/directive", "internal/graph/index", "internal/graph/lexicon", "internal/graph/knowledge",
+	"internal/hookio",
 }
 
 // res5Allowed are the decodes a hook path may still make, named by package
@@ -150,6 +151,13 @@ var res5Dirs = []string{
 // it only for an edit that met a rule. No payload passes through it: the agents'
 // own are decoded by their adapters (internal/hookio/codex, cursor, gemini).
 //
+// Those three adapters' rows are the hooks of other agents, which no Claude Code
+// hook entry reaches: each Decode reads its agent's payload once into a closed
+// set of fields, and codex.result, cursor.act and cursor.landed read what that
+// agent wraps in a value of it (an answer, a command's directory, an output).
+// The commands of each read one entry of the agent's own hooks file while
+// installing, and no payload. internal/hookio itself, Claude Code's, has none.
+//
 // The rows with a file name are the MCP server's (`rashomon mcp`). It is a
 // process of its own that a client starts and no hook entry reaches, and what
 // it decodes is its client's messages, each at most mcpMaxMessage bytes. The file
@@ -169,7 +177,11 @@ var res5Allowed = map[string]bool{"internal/shape.canonical": true, "internal/ve
 	"internal/graph/knowledge.ParseTruthTable": true,
 	"cmd/rashomon/mcp.go.answer":               true, "cmd/rashomon/mcp.go.dispatch": true, "cmd/rashomon/mcp.go.dispatchLegacy": true,
 	"cmd/rashomon/mcp.go.mcpCheckMeta": true, "cmd/rashomon/mcp.go.named": true,
-	"cmd/rashomon/mcp_tools.go.call": true, "cmd/rashomon/mcp_tools.go.mcpArgs": true}
+	"cmd/rashomon/mcp_tools.go.call": true, "cmd/rashomon/mcp_tools.go.mcpArgs": true,
+	"internal/hookio/codex.Decode": true, "internal/hookio/codex.result": true, "internal/hookio/codex.commands": true,
+	"internal/hookio/cursor.Decode": true, "internal/hookio/cursor.act": true, "internal/hookio/cursor.landed": true,
+	"internal/hookio/cursor.commands": true,
+	"internal/hookio/gemini.Decode":   true, "internal/hookio/gemini.commands": true}
 
 // TestRES5_PayloadScannedOnce: each hook process reads its payload once, in
 // hookio.Intake or IntakeStream, and locates fields rather than decoding

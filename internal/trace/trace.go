@@ -133,6 +133,9 @@ type ResultStep struct {
 	CallID string
 	// Failed: the call did not succeed (an error, a refusal or a denial).
 	Failed bool
+	// Running: the act had not ended when this answer was written, so it
+	// neither failed nor passed. A later answer to the same call says which.
+	Running bool
 	// Denied says who refused the call, DeniedNone when nobody did.
 	Denied Denial
 	// Error is the kind of tool error a failed, undenied call hit,

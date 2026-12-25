@@ -34,9 +34,6 @@ import (
 // rewritten, and is read again from its beginning; that is the only case of
 // starting over. Transcripts are only read.
 
-// mineChunk is the most of a transcript read at once.
-const mineChunk = 4 << 20
-
 // MineSource is one transcript to mine. Sources are given oldest first, so
 // each session's fingerprints are taken against the passing outputs of the
 // ones before it.
@@ -45,6 +42,12 @@ type MineSource struct {
 	// Session is the id the episodes carry when the transcript's own lines
 	// name none.
 	Session string
+	// Root is the checkout the session is of, as the session spells it: what
+	// the paths of its episodes, and so their keys, are relative to. A session
+	// can begin below its checkout, and a run that goes on from a mark sees
+	// only the directory it is in by then, so "", which is the first directory
+	// the steps read record, gives one mistake a key for each.
+	Root string
 	// Read is the reader of the agent whose transcript this is, for a run over
 	// more than one agent's; nil is MineOptions.Read. It is given the file in
 	// parts, from the mark on, so it says of a step what the part itself does
@@ -55,8 +58,9 @@ type MineSource struct {
 // MineOptions is what a run was asked for.
 type MineOptions struct {
 	// Budget is the longest a run spends reading transcripts, checked before
-	// each chunk: 0 is no limit. A run always reads one chunk, so every run
-	// makes progress.
+	// each chunk but never inside a line: 0 is no limit. A run always reads
+	// one chunk, and the rest of a line longer than it, so every run makes
+	// progress.
 	Budget time.Duration
 	// Now is the clock; nil is time.Now. A test sets it.
 	Now func() time.Time
@@ -64,7 +68,8 @@ type MineOptions struct {
 	// content, calling fn for each and returning how many records were too
 	// long to read: the agent adapter's reader, which the command supplies so
 	// this package imports no adapter. It is required unless every source
-	// brings its own.
+	// brings its own. A transcript is one call, up to the budget's end; the
+	// lines before its mark are a call of their own first.
 	Read func(r io.Reader, fn func(trace.Step)) (skipped int, err error)
 	// Pushback says whether a line the person typed turns the agent back
 	// (episode.Options); nil is episode.DefaultPushback.
@@ -281,7 +286,7 @@ func (m *miner) source(src MineSource, old mark, had bool) error {
 		src.Read = m.o.Read
 	}
 	steps, pre := m.readTail(f, &cur, src.Read)
-	fit, err := m.keep(fileRows(src, steps, pre, episode.Options{Baseline: m.base, Pushback: m.o.Pushback}))
+	fit, err := m.keep(fileRows(src, steps, pre, episode.Options{Root: src.Root, Baseline: m.base, Pushback: m.o.Pushback}))
 	if err != nil {
 		return err
 	}
@@ -292,42 +297,6 @@ func (m *miner) source(src MineSource, old mark, had bool) error {
 		m.next = append(m.next, old)
 	}
 	return nil
-}
-
-// readTail reads the steps of the complete lines of f past cur.Offset, in
-// chunks and only while the budget lasts, and moves cur.Offset to the byte it
-// reached. The first pre steps are the look-back before the mark: a mistake
-// may begin before it and be fixed after it, and only episodes that reach
-// past the look-back are kept (fileRows).
-func (m *miner) readTail(f *os.File, cur *mark, read func(io.Reader, func(trace.Step)) (int, error)) (steps []trace.Step, pre int) {
-	if cur.Offset > 0 {
-		steps = lookbackSteps(f, cur.Offset, read)
-	}
-	pre = len(steps)
-	buf := make([]byte, mineChunk)
-	for cur.Offset < cur.Size {
-		if m.overBudget() {
-			m.res.Deferred++
-			break
-		}
-		m.started = true
-		n := min(int64(len(buf)), cur.Size-cur.Offset)
-		got, err := f.ReadAt(buf[:n], cur.Offset)
-		if got == 0 || (err != nil && !errors.Is(err, io.EOF)) {
-			break
-		}
-		chunk := buf[:got]
-		if i := bytes.LastIndexByte(chunk, '\n'); i >= 0 {
-			chunk = chunk[:i+1]
-		} else if cur.Offset+int64(got) >= cur.Size {
-			break // a last line still being written
-		}
-		skipped, _ := read(bytes.NewReader(chunk), func(s trace.Step) { steps = append(steps, s) })
-		m.res.Skipped += skipped
-		cur.Offset += int64(len(chunk))
-	}
-	m.res.Read++
-	return steps, pre
 }
 
 // fileRows is the rows of the episodes found in one transcript's new steps.
@@ -359,47 +328,8 @@ func fileRows(src MineSource, steps []trace.Step, pre int, o episode.Options) []
 		}
 		out = append(out, r)
 	}
-	o.Baseline.Learn(steps, "")
+	o.Baseline.Learn(steps, o.Root)
 	return out
-}
-
-// The look-back before a mark: at most this many complete lines, and at most
-// mineLookbackBytes of them.
-const (
-	mineLookbackLines = 200
-	mineLookbackBytes = 256 << 10
-)
-
-// lookbackSteps reads the steps of the complete lines just before offset (a
-// line boundary), cut at a newline: up to mineLookbackLines lines within
-// mineLookbackBytes, whichever is smaller. A file that cannot be read gives
-// none.
-func lookbackSteps(f *os.File, offset int64, read func(io.Reader, func(trace.Step)) (int, error)) []trace.Step {
-	from := max(offset-mineLookbackBytes, 0)
-	buf := make([]byte, offset-from)
-	if n, err := f.ReadAt(buf, from); err != nil && !errors.Is(err, io.EOF) || int64(n) != offset-from {
-		return nil
-	}
-	if from > 0 {
-		i := bytes.IndexByte(buf, '\n')
-		if i < 0 {
-			return nil
-		}
-		buf = buf[i+1:]
-	}
-	// Keep the last mineLookbackLines lines.
-	cut := len(buf)
-	for n := 0; n < mineLookbackLines && cut > 0; n++ {
-		i := bytes.LastIndexByte(buf[:cut-1], '\n')
-		if i < 0 {
-			cut = 0
-			break
-		}
-		cut = i + 1
-	}
-	var steps []trace.Step
-	read(bytes.NewReader(buf[cut:]), func(s trace.Step) { steps = append(steps, s) }) //nolint:errcheck // a bad line is skipped
-	return steps
 }
 
 // propose adds to the ledger, at proposed, a lesson for each key the episodes

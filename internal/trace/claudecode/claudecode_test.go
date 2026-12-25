@@ -382,6 +382,7 @@ func quote(s string) string {
 func TestActClass_EveryBuiltInTool(t *testing.T) {
 	for name, want := range map[string]trace.ActClass{
 		"Bash": trace.ActExec, "BashOutput": trace.ActExecControl, "KillShell": trace.ActExecControl,
+		"TaskOutput": trace.ActExecControl, "TaskStop": trace.ActExecControl,
 		"Edit": trace.ActEdit, "MultiEdit": trace.ActEdit, "NotebookEdit": trace.ActEdit, "Write": trace.ActWrite,
 		"Read": trace.ActRead, "NotebookRead": trace.ActRead, "Glob": trace.ActSearch, "Grep": trace.ActSearch,
 		"WebFetch": trace.ActFetch, "WebSearch": trace.ActFetch, "Task": trace.ActDelegate, "Agent": trace.ActDelegate,

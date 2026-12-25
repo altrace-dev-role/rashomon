@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/safe"
@@ -21,8 +22,8 @@ import (
 type File struct {
 	Path   string
 	Reader readers.Reader
-	// Root is the checkout the session was tied to, "" for a file named by the
-	// person. A session that records its own directory keeps its own.
+	// Root is the checkout the session was tied to, as the session spells it,
+	// "" for a file named by the person.
 	Root string
 }
 
@@ -92,36 +93,84 @@ func pointsBack(gitFile, admin string) bool {
 	return nerr == nil && rerr == nil && named == recorded
 }
 
+// Query is which session files Discover looks at; the zero one is all of them.
+type Query struct {
+	// Since leaves out a file last written before it, which is then not opened.
+	Since time.Time
+	// Skip says that the sessions of an agent, by its reader's name, are not
+	// asked for. Nil skips none.
+	Skip func(agent string) bool
+}
+
+// stale says that the file at path was last written before the query's window.
+// One whose time cannot be read is not: opening it says what is wrong with it.
+func (q Query) stale(path string) bool {
+	if q.Since.IsZero() {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.ModTime().Before(q.Since)
+}
+
+// Found is a project's session files, and how many others were looked at and
+// left out: those of other projects, those from before the window, and those
+// that could not be read to tell whose they are.
+type Found struct {
+	Files                 []File
+	Others, Stale, Unread int
+}
+
 // Discover lists the sessions under home, of every agent there is a reader
-// for, that belong to root, to one of its worktrees, or to a directory below
-// either. The error is of folders that could not be looked in; the sessions of
-// the others are returned with it.
-func Discover(home, root string) ([]File, error) {
-	roots := checkouts(root)
+// for and q asks for, that belong to root, to one of its worktrees, or to a
+// directory below either. The error is of folders that could not be looked in;
+// the sessions of the others are returned with it.
+func Discover(home, root string, q Query) (Found, error) {
+	pr := scopeOf(home, root)
+	var out Found
 	var files []File
 	var own []bool // the agent's own folder for a root holds the file
 	var errs []error
 	for _, r := range readers.All() {
+		if q.Skip != nil && q.Skip(r.Agent) {
+			continue
+		}
 		paths, err := r.Sessions(home)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		for _, p := range paths {
+			if q.stale(p) {
+				out.Stale++
+				continue
+			}
 			mine, could := false, false
-			for _, dir := range roots {
+			for _, dir := range pr.roots {
 				o, b := r.Named(home, p, dir)
 				mine, could = mine || o, could || o || b
 			}
-			if could {
-				files, own = append(files, File{Path: p, Reader: r}), append(own, mine)
+			if !could {
+				out.Others++
+				continue
 			}
+			files, own = append(files, File{Path: p, Reader: r}), append(own, mine)
 		}
 	}
-	errs = append(errs, each(len(files), func(i int) error {
-		files[i].Root = homeOf(files[i], roots, own[i])
+	unread := make([]error, len(files))
+	broke := each(len(files), func(i int) error {
+		files[i].Root, unread[i] = homeOf(files[i], pr, own[i])
 		return nil
-	})...)
-	return slices.DeleteFunc(files, func(f File) bool { return f.Root == "" }), errors.Join(errs...)
+	})
+	for i, f := range files {
+		switch {
+		case f.Root != "":
+			out.Files = append(out.Files, f)
+		case unread[i] != nil || broke[i] != nil:
+			out.Unread++
+		default:
+			out.Others++
+		}
+	}
+	return out, errors.Join(append(errs, broke...)...)
 }
 
 // each runs do for 0 to n-1, a few at a time, and returns the error of each
@@ -143,48 +192,63 @@ func each(n int, do func(i int) error) []error {
 	return errs
 }
 
-// homeOf is which of roots f's session belongs to, "" for none. The directory
-// the session records decides: a folder's name is lossy (a dash may have been
-// a slash). A file that records no directory belongs where a path one of its
-// calls names is, or else where the agent's own folder says. So does one that
-// cannot be read: LoadSessions then counts it, where a file dropped here would
-// leave a page that says it read them all.
-func homeOf(f File, roots []string, own bool) string {
-	in := func(p string) string {
-		if i := slices.IndexFunc(roots, func(r string) bool { return under(p, r) }); i >= 0 {
-			return roots[i]
-		}
-		return ""
-	}
-	cwd, touched := "", ""
+// homeOf is which of the project's roots f's session belongs to, as the session
+// spells it, "" for none. The directory the session records decides: a folder's
+// name is lossy (a dash may have been a slash). A file that records none is of
+// the project the first path its calls name is in, this one or another
+// (elsewhere): a session that reads one file here and works in another
+// repository is that repository's. In the agent's own folder for a root only a
+// directory of the same folder name says otherwise (namesake), and a file
+// whose paths say nothing is the folder's.
+//
+// The error is of a file that could not be read to tell. One in the agent's own
+// folder is a root's all the same, and LoadSessions counts it; Discover counts
+// any other, where a file dropped here would leave a page that says it read
+// them all.
+func homeOf(f File, pr scope, own bool) (string, error) {
+	in := pr.in
+	cwd, touched, theirs := "", "", false
 	err := head(f.Path, f.Reader, func(st trace.Step) bool {
-		cwd = st.Cwd
-		if st.Call != nil && touched == "" {
-			for _, p := range named(st.Call) {
-				if touched = in(p); touched != "" {
-					break
-				}
+		if st.Call == nil || st.Session != "" {
+			cwd = st.Cwd
+		}
+		if cwd != "" || st.Call == nil {
+			return cwd != ""
+		}
+		for _, p := range named(&st) {
+			if touched = in(p); touched != "" {
+				break
+			}
+			if theirs = own && pr.namesake(f, p) || !own && pr.elsewhere(p); theirs {
+				break
 			}
 		}
-		return cwd != "" || touched != ""
+		return touched != "" || theirs
 	})
 	switch {
 	case err != nil && own:
-		return roots[0]
+		return pr.roots[0], nil
 	case err != nil:
-		return ""
+		return "", err
 	case cwd != "":
-		return in(cwd)
+		return in(cwd), nil
+	case theirs:
+		return "", nil
 	case touched == "" && own:
-		return roots[0]
+		return pr.roots[0], nil
 	}
-	return touched
+	return touched, nil
 }
 
-// named is every path a call names or changes.
-func named(c *trace.CallStep) []string {
-	out := slices.Clone(c.Paths)
-	for _, ch := range c.Changes {
+// named is every path a call names or changes, the directory it runs in first:
+// in a file that names no session, the one a call carries is that call's own.
+func named(st *trace.Step) []string {
+	var out []string
+	if st.Cwd != "" {
+		out = append(out, st.Cwd)
+	}
+	out = append(out, st.Call.Paths...)
+	for _, ch := range st.Call.Changes {
 		out = append(out, ch.Path)
 	}
 	return out
@@ -251,8 +315,4 @@ func readerOf(path string) readers.Reader {
 		}
 	}
 	return all[0]
-}
-
-func under(p, root string) bool {
-	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
 }

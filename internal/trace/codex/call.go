@@ -49,7 +49,8 @@ type input struct {
 }
 
 // Fill sets a call's Command, Paths and Changes from its input; an input that
-// does not parse leaves them empty. An external tool's input is that tool's own
+// does not parse leaves them empty, and a field of another type is left out and
+// the rest read (trace.Lenient). An external tool's input is that tool's own
 // and is not read.
 func Fill(c *trace.CallStep) {
 	if c.Class == trace.ActExternal {
@@ -60,7 +61,7 @@ func Fill(c *trace.CallStep) {
 		return
 	}
 	var in input
-	if json.Unmarshal(c.Input, &in) != nil {
+	if !trace.Lenient(c.Input, &in) {
 		return
 	}
 	if c.Class == trace.ActExec {

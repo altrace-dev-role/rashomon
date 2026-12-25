@@ -2,7 +2,6 @@ package cursor
 
 import (
 	"cmp"
-	"encoding/json"
 	"strings"
 
 	"github.com/altrace-dev-role/rashomon/internal/trace"
@@ -55,11 +54,12 @@ type input struct {
 }
 
 // Fill sets a call's Command, Paths and Changes from its input; an input that
-// does not parse leaves them empty. An external tool's input is that tool's own
+// does not parse leaves them empty, and a field of another type is left out and
+// the rest read (trace.Lenient). An external tool's input is that tool's own
 // and is not read.
 func Fill(c *trace.CallStep) {
 	var in input
-	if c.Class == trace.ActExternal || json.Unmarshal(c.Input, &in) != nil {
+	if c.Class == trace.ActExternal || !trace.Lenient(c.Input, &in) {
 		return
 	}
 	if c.Class == trace.ActExec {

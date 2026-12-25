@@ -39,7 +39,7 @@ func (b Baseline) AddPassing(sig ActSig, output string) {
 func (b Baseline) Learn(steps []trace.Step, root string) {
 	s := view(steps, root)
 	for _, a := range s.acts {
-		if a.result != nil && !a.result.Failed && a.result.Output != "" {
+		if a.passed() && a.result.Output != "" {
 			b.AddPassing(a.sig, a.result.Output)
 		}
 	}

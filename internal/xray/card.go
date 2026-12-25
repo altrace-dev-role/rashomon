@@ -162,6 +162,11 @@ func (c Card) strip(b *strings.Builder) {
 	}
 	const cells = 60
 	red := (c.Dropped*cells + c.Checks/2) / c.Checks
+	if c.Dropped > 0 && c.Dropped < c.Checks {
+		// The score is 1 at least and 99 at most (MeasureAmnesia), and so
+		// neither colour is left out beside it.
+		red = min(max(red, 1), cells-1)
+	}
 	for i := range cells {
 		fill := "#3a4048"
 		if i >= cells-red {

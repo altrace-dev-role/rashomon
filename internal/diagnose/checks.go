@@ -210,7 +210,7 @@ func (s *session) stateOf(kind string, upTo int) verify.State {
 		}
 		for _, r := range c.runs {
 			switch {
-			case r.kind != kind || c.refused:
+			case r.kind != kind || c.refused || c.running:
 			case c.failed:
 				st = verify.Red
 			case r.masked:

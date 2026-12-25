@@ -191,7 +191,7 @@ func frames(steps []trace.Step, root string, d Deps) []Frame {
 		case s.Result != nil:
 			if i, ok := at[s.Result.CallID]; ok {
 				out[i].Failed = out[i].Failed || s.Result.Failed
-				out[i].Tested = tests[s.Result.CallID] && !out[i].Failed
+				out[i].Tested = tests[s.Result.CallID] && !out[i].Failed && !s.Result.Running
 			}
 		case s.Kind == trace.Said && s.Origin == trace.OriginPerson && !s.Markup && !s.Sidechain:
 			out = append(out, Frame{GAD: gad.KindA, Act: "say", Text: pagetext.Clean(s.Text, 160)})

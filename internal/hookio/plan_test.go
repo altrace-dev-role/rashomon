@@ -57,6 +57,13 @@ func TestPlanText_TheKeysString(t *testing.T) {
 			t.Errorf("%s: PlanText = %q %v, want none", name, b, ok)
 		}
 	}
+	// A key is matched as decoding into a struct matches it, and its string is
+	// unescaped as that does.
+	for in, want := range map[string]string{`{"Plan":"p"}`: "p", `{"plan":"a\u0041\ud83d\ude00\"\n"}`: "aA\U0001F600\"\n", `{"pl\u0061n":"p"}`: "p"} {
+		if b, ok := hookio.PlanText(json.RawMessage(in)); !ok || string(b) != want {
+			t.Errorf("%s: PlanText = %q %v, want %q", in, b, ok, want)
+		}
+	}
 	big := `{"plan":"` + strings.Repeat("a", 120000) + `"}`
 	if b, ok := hookio.PlanText(json.RawMessage(big)); !ok || len(b) != 120000 {
 		t.Errorf("a 120000-byte plan: %d bytes %v", len(b), ok)

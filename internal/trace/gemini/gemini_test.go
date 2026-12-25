@@ -268,7 +268,8 @@ func TestGeminiTrace_ALongListOfCallsIsReadToABound(t *testing.T) {
 
 // TestGeminiTrace_JudgesAnAnswer: a failure is an error status, a nonzero exit
 // status or a command that never started; a refusal says so; a command left
-// running and an answer that says nothing of the kind are not failures.
+// running is that and no failure, and nor is an answer that says nothing of the
+// kind.
 func TestGeminiTrace_JudgesAnAnswer(t *testing.T) {
 	for _, c := range []struct {
 		record string
@@ -276,7 +277,7 @@ func TestGeminiTrace_JudgesAnAnswer(t *testing.T) {
 	}{
 		{answer("DONE", "ok", `,"exit_code":0`), trace.ResultStep{Output: "ok"}},
 		{answer("DONE", "bad", `,"exit_code":2`), trace.ResultStep{Failed: true, Text: "bad", Output: "bad"}},
-		{answer("RUNNING", "", ""), trace.ResultStep{}},
+		{answer("RUNNING", "", ""), trace.ResultStep{Running: true}},
 		{answer("ERROR", "Encountered error in step execution: boom", ""), trace.ResultStep{Failed: true,
 			Text: "Encountered error in step execution: boom", Output: "Encountered error in step execution: boom"}},
 		{answer("ERROR", "Encountered error in step execution: Permission denied for read_file(/x)", ""), trace.ResultStep{Failed: true,
@@ -295,6 +296,28 @@ func TestGeminiTrace_JudgesAnAnswer(t *testing.T) {
 			if len(all) != 2 || all[1].Kind != trace.Result || !reflect.DeepEqual(*all[1].Result, want) {
 				t.Errorf("content %v: %s\n got %+v\nwant %+v", content, c.record, all, want)
 			}
+		}
+	}
+}
+
+// TestGeminiTrace_ACommandCarriesItsDirectory (W11-A1-M7): the file names no
+// directory of the session's, and a command names the one it runs in, which the
+// words of its line are read against. A call that runs nothing carries none, and
+// neither does one read without content. Break: leave the directory in the
+// arguments, and a path in a command of a subfolder is read from the root.
+func TestGeminiTrace_ACommandCarriesItsDirectory(t *testing.T) {
+	file := log(planner + `,"tool_calls":[{"name":"run_command","args":{"CommandLine":"make","Cwd":"/w/sub"}},{"name":"run_command","args":{"CommandLine":"make"}},{"name":"view_file","args":{"AbsolutePath":"/w/a","Cwd":"/w/sub"}}]`)
+	for content, want := range map[bool][]string{true: {"/w/sub", "", ""}, false: {"", "", ""}} {
+		var got []string
+		for _, s := range steps(t, content, file) {
+			if s.Kind == trace.Call {
+				got = append(got, s.Cwd)
+			} else if s.Cwd != "" {
+				t.Errorf("content %v: a step that is no call is in %q", content, s.Cwd)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("content %v: directories %q, want %q", content, got, want)
 		}
 	}
 }
