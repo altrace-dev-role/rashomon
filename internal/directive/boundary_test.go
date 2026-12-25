@@ -59,3 +59,28 @@ func TestCSL1_LastBoundaryIsTheLastCompactRecord(t *testing.T) {
 		t.Errorf("a boundary on the last line = %+v, %v, %v; want b-9 at line 2", b, ok, err)
 	}
 }
+
+// TestW11_ABoundaryThatBeginsTheTailIsSeen (W11-A2-L2): a record whose first
+// byte is the tail's first is whole within it, and is found; one that begins a
+// byte before is cut, and is not. Break: read from the tail's first byte, where
+// a line that begins there and one cut there look the same.
+func TestW11_ABoundaryThatBeginsTheTailIsSeen(t *testing.T) {
+	const record = `{"type":"system","subtype":"compact_boundary","uuid":"b-1"}`
+	const head, tail = `{"type":"user","uuid":"`, `"}`
+	for _, tc := range []struct {
+		name string
+		from int // the record's first byte, counted from the end of the file
+		want bool
+	}{{"at the tail's first byte", TailBytes, true}, {"a byte into the tail", TailBytes - 1, true}, {"a byte before the tail", TailBytes + 1, false}} {
+		// Two line feeds: the record's and the last line's.
+		pad := tc.from - len(record) - len(head) - len(tail) - 2
+		p := writeTranscript(t, `{"type":"user","uuid":"u1"}`, record, head+strings.Repeat("x", pad)+tail)
+		if fi, err := os.Stat(p); err != nil || fi.Size() != int64(len(`{"type":"user","uuid":"u1"}`)+1+tc.from) {
+			t.Fatalf("%s: premise: the transcript's size, %v", tc.name, err)
+		}
+		b, ok, err := LastBoundaryTail(p)
+		if err != nil || ok != tc.want || ok && b.UUID != "b-1" {
+			t.Errorf("a record that begins %s: %+v, %v, %v; want found %v", tc.name, b, ok, err, tc.want)
+		}
+	}
+}

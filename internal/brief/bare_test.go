@@ -1,6 +1,9 @@
 package brief
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/altrace-dev-role/rashomon/internal/graph/index"
@@ -30,5 +33,41 @@ func TestBRIEFBARE_ABareRootCountsItsPythonDirectories(t *testing.T) {
 		if got := fact(t, b, KindPackages).Text; got != c.want {
 			t.Errorf("%s: packages %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// TestW11_ABareRootPastTheWalksCapIsNotListed (W11-A2-M3): the listing that
+// asks whether a root is bare comes before the walk, in the hook that starts a
+// session, and is held to the walk's own cap: a root of exactly MaxWalkEntries
+// entries is a bare Python project, and one of one entry more is none. Break:
+// list the root whole, however many entries it has.
+func TestW11_ABareRootPastTheWalksCapIsNotListed(t *testing.T) {
+	root := project(t, map[string]string{"app.py": ""})
+	add := func(name string) {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range MaxWalkEntries - 1 {
+		add(fmt.Sprintf("d%04d.csv", i))
+	}
+	if ents, ok := listed(root); !ok || len(ents) != MaxWalkEntries {
+		t.Errorf("a root of %d entries: %d listed, %t; want it whole", MaxWalkEntries, len(ents), ok)
+	}
+	if ts := bareTallies(index.Wire(), root); len(ts) != 1 {
+		t.Errorf("a bare root of %d entries is taken by %d languages, want 1", MaxWalkEntries, len(ts))
+	}
+	add("one-more.csv")
+	if ts := bareTallies(index.Wire(), root); len(ts) != 0 {
+		t.Errorf("a root of %d entries is taken by %d languages, want none", MaxWalkEntries+1, len(ts))
+	}
+	if got := fact(t, Build(root, "", Pointer{}, nil, index.Wire()), KindPackages).Text; got != "not read (no manifest at the root in a language read here)" {
+		t.Errorf("a root of %d entries: packages %q, want it not read", MaxWalkEntries+1, got)
+	}
+	if ents, ok := listed(t.TempDir()); !ok || len(ents) != 0 {
+		t.Errorf("an empty folder: %d entries, %t; want none, listed", len(ents), ok)
+	}
+	if _, ok := listed(filepath.Join(root, "absent")); ok {
+		t.Error("a folder that is not there was listed")
 	}
 }

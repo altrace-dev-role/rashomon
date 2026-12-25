@@ -1,12 +1,15 @@
 package diagnose
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
@@ -20,12 +23,14 @@ import (
 type project struct {
 	root string
 	// repo is host/owner/name, or a digest of the folder where it has no
-	// remote: never the folder's own name.
+	// remote, or of the remote where that is a folder: never a folder's own
+	// name.
 	repo      string
 	graph     bool
 	stale     bool // the index is of another commit than HEAD
 	workspace bool
 	spec      *spec.File // nil for none, or one that does not parse
+	warnings  []string   // what is there and could not be read
 }
 
 // specFile and workspaceFile are where a repository keeps the two.
@@ -34,9 +39,15 @@ const (
 	workspaceFile = ".rashomon/workspace.json"
 )
 
-func readProject(root string) (project, error) {
+func readProject(root string) project {
 	p := project{root: root}
 	p.repo, _ = baseline.RepoID(root)
+	if strings.HasPrefix(p.repo, "/") {
+		// The origin is a path, as a clone of a folder and a file:// url give,
+		// and the report's name for the repository passes no redaction.
+		sum := sha256.Sum256([]byte(p.repo))
+		p.repo = "path:" + hex.EncodeToString(sum[:])
+	}
 	if h, err := graph.ReadIndexHeader(filepath.Join(root, filepath.FromSlash(graph.GraphFile))); err == nil {
 		p.graph = true
 		head := headCommit(root)
@@ -49,13 +60,18 @@ func readProject(root string) (project, error) {
 	}
 	b, err := regfile.ReadCapped(filepath.Join(root, filepath.FromSlash(specFile)), spec.MaxBytes)
 	if errors.Is(err, fs.ErrNotExist) {
-		return p, nil
+		return p
+	}
+	var f *spec.File
+	if err == nil {
+		f, _, err = spec.Parse(b)
 	}
 	if err != nil {
-		return p, err
+		p.warnings = append(p.warnings, "The report is made as if there were no "+specFile+", which could not be read: "+err.Error())
+		return p
 	}
-	p.spec, _, err = spec.Parse(b)
-	return p, err
+	p.spec = f
+	return p
 }
 
 // headCommit is the commit the checkout is at, read from git's own files, ""
@@ -114,10 +130,11 @@ func prefixOf(a, b []string) bool {
 	return true
 }
 
-// exposed marks the sessions a steer note reached, from the store's own log.
+// exposed marks the sessions a steer note reached in the window, from the
+// store's own log; a line with no stamp is in it, as a step with none is.
 // A store with no key is not opened: opening one makes the key, and a question
 // makes nothing. Nothing recorded is no exposure, which is what it says.
-func exposed(root string, ss []*session) {
+func exposed(root string, ss []*session, w window) {
 	if root == "" {
 		return
 	}
@@ -138,9 +155,13 @@ func exposed(root string, ss []*session) {
 		}
 		for _, b := range lines {
 			var l struct {
-				State steer.LineState `json:"state"`
+				State    steer.LineState `json:"state"`
+				AtUnixMS int64           `json:"at_unix_ms"`
 			}
-			if json.Unmarshal(b, &l) == nil && l.State == steer.LineStateDelivered {
+			if json.Unmarshal(b, &l) != nil || l.State != steer.LineStateDelivered {
+				continue
+			}
+			if l.AtUnixMS == 0 || w.holds(time.UnixMilli(l.AtUnixMS)) {
 				s.told++
 			}
 		}

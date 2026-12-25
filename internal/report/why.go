@@ -121,9 +121,9 @@ func TimelineRows(run *store.Run, seqs []int64) []TimelineCall {
 
 // RedactWhy is v for sharing: the project root becomes a keyed digest, both
 // texts are dropped, and a slot that holds a path is digested (a list is
-// already "(list)"), and every slot outside the closed WhySlotShown set is
-// blanked down to its byte count. Ids, seqs, gate names, states and times
-// stay.
+// already "(list)"), as is the line's key where it is no lesson's id, and
+// every slot outside the closed WhySlotShown set is blanked down to its byte
+// count. Ids, seqs, states and times stay.
 func RedactWhy(v *WhyView, key []byte) *WhyView {
 	if v == nil {
 		return nil
@@ -147,6 +147,11 @@ func RedactWhy(v *WhyView, key []byte) *WhyView {
 			s.Value = ""
 		}
 		out.Slots = append(out.Slots, s)
+	}
+	if v.Source.Kind != "lesson" {
+		// The key holds what the slots do: a gate's id, or a rule's with the
+		// file it is about. A lesson's is its id, which the source line prints.
+		out.Key = redactGateKey(v.Key, key)
 	}
 	if v.Source.Kind == "gate" {
 		out.Source.Detail = redactWord(v.Source.Detail, key)

@@ -276,10 +276,11 @@ func tallies(reg *lang.Registry, found []string) (ts []tally, names []string) {
 // their own though it holds no manifest (lang.BareRoot, row 4's rule), at
 // most maxTallies of them, in reg's order: what packagesFact counts when
 // tallies finds none. It lists the root once and opens no file in it; a
-// root it cannot list is taken by none (BRIEF-BARE).
+// root it cannot list, or one of more than MaxWalkEntries entries, is taken
+// by none (BRIEF-BARE; listed).
 func bareTallies(reg *lang.Registry, root string) (ts []tally) {
-	entries, err := os.ReadDir(root)
-	if err != nil {
+	entries, ok := listed(root)
+	if !ok {
 		return nil
 	}
 	var names []string
@@ -298,6 +299,26 @@ func bareTallies(reg *lang.Registry, root string) (ts []tally) {
 		ts = append(ts, tally{r: r, marked: marked, manifests: i.Manifests()})
 	}
 	return ts
+}
+
+// listed is dir's entries, in no order, and false where it cannot be listed or
+// holds more than MaxWalkEntries. It reads one entry past that at the most: the
+// brief is made in a hook, and this read comes before the walk and its bounds.
+func listed(dir string) ([]os.DirEntry, bool) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close() //nolint:errcheck // read-only
+	var out []os.DirEntry
+	for len(out) <= MaxWalkEntries {
+		ents, err := f.ReadDir(MaxWalkEntries + 1 - len(out))
+		out = append(out, ents...)
+		if err != nil {
+			return out, errors.Is(err, io.EOF)
+		}
+	}
+	return nil, false
 }
 
 // otherAt reports whether names hold a manifest of a language of reg other

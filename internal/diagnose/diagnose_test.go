@@ -68,6 +68,7 @@ type step struct {
 	old, new     string
 	say          string
 	person       string
+	summary      string // the client compacted the session to these words
 }
 
 func ran(cmd, out string) step     { return step{run: cmd, out: out} }
@@ -85,6 +86,7 @@ func (w *world) session(steps ...step) string {
 	id := fmt.Sprintf("0000000%d-aaaa-4aaa-8aaa-aaaaaaaaaaaa", w.n)
 	at := now.Add(-24 * time.Hour).Add(time.Duration(w.n) * time.Hour)
 	var b strings.Builder
+	var parent any // each record names the one before it, the first none
 	rec := func(typ string, extra map[string]any, content any) {
 		at = at.Add(time.Minute)
 		msg := map[string]any{"role": typ, "content": content}
@@ -92,7 +94,9 @@ func (w *world) session(steps ...step) string {
 			msg["id"], msg["model"], msg["stop_reason"] = fmt.Sprintf("msg_%d_%d", w.n, at.Unix()), "claude-opus-5-5", "end_turn"
 			msg["usage"] = map[string]any{"input_tokens": 0, "output_tokens": 1000}
 		}
-		l := map[string]any{"type": typ, "sessionId": id, "cwd": w.project, "timestamp": at.Format(time.RFC3339Nano), "message": msg}
+		l := map[string]any{"type": typ, "sessionId": id, "cwd": w.project, "timestamp": at.Format(time.RFC3339Nano), "message": msg,
+			"uuid": fmt.Sprintf("u%d-%d", w.n, at.Unix()), "parentUuid": parent}
+		parent = l["uuid"]
 		for k, v := range extra {
 			l[k] = v
 		}
@@ -110,6 +114,9 @@ func (w *world) session(steps ...step) string {
 			continue
 		case s.person != "":
 			rec("user", map[string]any{"origin": map[string]any{"kind": "human"}}, s.person)
+			continue
+		case s.summary != "":
+			rec("user", map[string]any{"isCompactSummary": true}, s.summary)
 			continue
 		}
 		name, in := "Bash", map[string]any{"command": s.run}

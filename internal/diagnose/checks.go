@@ -2,12 +2,14 @@ package diagnose
 
 import (
 	"encoding/json"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/altrace-dev-role/rashomon/internal/learn"
 	"github.com/altrace-dev-role/rashomon/internal/shape"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
@@ -27,6 +29,15 @@ type run struct {
 	argv []string // its shortest words that still name the check
 	// masked is set when the line's exit status is not the check's.
 	masked bool
+}
+
+// shown is the check as it may print: the program's own name, and each word
+// after it that no list knows as <*> (learn.ShownWords), so a property typed
+// into the command (-Dkey=WORD) is in no title and no cluster's key.
+func (r run) shown() string {
+	words := learn.ShownWords(r.argv)
+	words[0] = r.argv[0]
+	return strings.Join(words, " ")
 }
 
 // shellTool is the name shape reads a command line under, whichever agent ran
@@ -127,7 +138,7 @@ func (s *session) readChecks(steps []trace.Step) {
 		for _, r := range s.calls[i].runs {
 			name := strings.Join(r.argv, " ")
 			if at, ok := last[name]; ok && at == i && r.masked && changed {
-				s.incidents = append(s.incidents, &incident{s: s, kind: kindMasked, program: name, runner: r,
+				s.incidents = append(s.incidents, &incident{s: s, kind: kindMasked, program: r.shown(), runner: r,
 					at: s.calls[i].at, step: s.calls[i].step, calls: []int{i}, command: s.calls[i].command})
 				delete(last, name)
 			}
@@ -227,24 +238,41 @@ var (
 )
 
 // ship adds the commit a command's output shows, or gives the last one the
-// pull request it shows. Nothing is guessed: a session that prints neither
-// has none.
-func ship(have []commit, step int, command, output string) []commit {
+// pull request of repo it shows, where the command is one that opens a pull
+// request or pushes to it: a look at one is no sign that the commit is in it.
+// Nothing is guessed: a session that prints neither has none.
+func ship(have []commit, step int, command, output, repo string) []commit {
 	if strings.Contains(command, "commit") {
 		if m := commitLine().FindStringSubmatch(output); m != nil {
 			have = append(have, commit{step: step, sha: m[1]})
 		}
 	}
-	if m := pullURL().FindStringSubmatch(output); m != nil && len(have) > 0 {
-		if n, err := strconv.Atoi(m[2]); err == nil {
-			for i := range have {
-				if have[i].pr == 0 {
-					have[i].pr, have[i].in = n, m[1]
-				}
-			}
+	if len(have) == 0 || have[len(have)-1].pr != 0 || !publishes(command) {
+		return have
+	}
+	for _, m := range pullURL().FindAllStringSubmatch(output, -1) {
+		if n, err := strconv.Atoi(m[2]); err == nil && m[1] == repo {
+			have[len(have)-1].pr = n
+			break
 		}
 	}
 	return have
+}
+
+// publishes is whether a command line opens a pull request or pushes to one:
+// `gh pr create` or `git push`, wherever the program's own flags stand.
+func publishes(line string) bool {
+	cmds, _ := shape.Commands(line)
+	return slices.ContainsFunc(cmds, func(c shape.Command) bool {
+		switch path.Base(c.Words[0]) {
+		case "gh":
+			i := slices.Index(c.Words, "pr")
+			return i > 0 && i+1 < len(c.Words) && c.Words[i+1] == "create"
+		case "git":
+			return slices.Contains(c.Words, "push")
+		}
+		return false
+	})
 }
 
 // noProgram is whether a failure says the program itself could not be run.

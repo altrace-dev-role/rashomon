@@ -33,8 +33,8 @@ const packMax = 16 << 20
 var ErrPackExists = errors.New("diagnose: the directory already holds a pack's file; nothing was written")
 
 // WritePack writes the report's drafts and the report itself into dir, making
-// it where it is not there. Every file is checked and encoded before the first
-// is written, and each is put in place whole.
+// it where it is not there. Every file is encoded and checked, its size too,
+// before the first is written, and each is put in place whole.
 func WritePack(dir string, rep Report) error {
 	draft, err := draftSpec(rep)
 	if err != nil {
@@ -50,6 +50,9 @@ func WritePack(dir string, rep Report) error {
 			return err
 		}
 		content[i] = append(content[i], '\n')
+		if len(content[i]) > packMax {
+			return fmt.Errorf("diagnose: %s would be over %d bytes, and nothing was written; ask for fewer days", f.name, packMax)
+		}
 	}
 	if _, _, err := spec.Parse(content[0]); err != nil {
 		return fmt.Errorf("diagnose: the drafted spec does not parse, and nothing was written: %w", err)

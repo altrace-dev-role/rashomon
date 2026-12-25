@@ -30,7 +30,10 @@ func heading(bucket string) string {
 // Text prints the report for a person.
 func Text(w io.Writer, r Report) error {
 	b := bufio.NewWriter(w)
-	fmt.Fprintf(b, "%s, the last %s: %s read, %d clean\n", r.Repo, plural(r.WindowDays, "day"), plural(r.SessionsScanned, "session"), r.CleanSessions)
+	fmt.Fprintf(b, "%s, the last %s: %s read, %d clean\n", line(r.Repo, 300), plural(r.WindowDays, "day"), plural(r.SessionsScanned, "session"), r.CleanSessions)
+	for _, s := range r.Warnings {
+		fmt.Fprintf(b, "Warning: %s\n", line(s, 300))
+	}
 	if r.SessionsScanned == 0 {
 		fmt.Fprintln(b, "No agent session of this project was found in the window.")
 		return b.Flush()
@@ -80,7 +83,7 @@ func Text(w io.Writer, r Report) error {
 func writeCluster(b *bufio.Writer, c *Cluster) {
 	fmt.Fprintf(b, "\n  %s", c.Title)
 	if c.Where != "" {
-		fmt.Fprintf(b, " (%s)", c.Where)
+		fmt.Fprintf(b, " (%s)", line(c.Where, 300))
 	}
 	fmt.Fprintf(b, "\n    %s in %s (%s); %s, %s wasted\n", plural(c.Episodes, "time"), plural(c.Sessions, "session"),
 		strings.Join(c.Agents, ", "), dollars(c.WastedNanos), plural(c.WastedTurns, "turn"))
@@ -93,11 +96,11 @@ func writeCluster(b *bufio.Writer, c *Cluster) {
 	fmt.Fprintf(b, "    do: %s\n", c.Action)
 	switch {
 	case c.Gate != nil:
-		fmt.Fprintf(b, "    draft: %s gate `%s`\n", c.Gate.Kind, join(c.Gate.Argv))
+		fmt.Fprintf(b, "    draft: %s gate `%s`\n", c.Gate.Kind, line(join(c.Gate.Argv), 300))
 	case c.Rule != nil && c.Rule.Command != nil:
-		fmt.Fprintf(b, "    draft: %s `%s`\n", c.Rule.Kind, join(c.Rule.Command.Argv))
+		fmt.Fprintf(b, "    draft: %s `%s`\n", c.Rule.Kind, line(join(c.Rule.Command.Argv), 300))
 	case c.Rule != nil:
-		fmt.Fprintf(b, "    draft: %s %s\n", c.Rule.Kind, strings.Join(c.Rule.Paths, ", "))
+		fmt.Fprintf(b, "    draft: %s %s\n", c.Rule.Kind, line(strings.Join(c.Rule.Paths, ", "), 300))
 	case c.Lesson != "":
 		fmt.Fprintf(b, "    draft: %s\n", c.Lesson)
 	}

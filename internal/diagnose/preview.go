@@ -21,7 +21,11 @@ import (
 // failures by construction; the second number is the one that says whether to
 // keep it.
 
-// gate proposes the check the cluster names as a required gate.
+// gate proposes the check the cluster names as a required gate, and drafts it
+// where every word of its command may print (printable). A gate's words go where
+// the report goes and its id is made of them, as a rule's are (argvs), and
+// unlike a rule's they cannot be cut short: cut before its test goal, a command
+// names no check.
 func (c *Cluster) gate(p project, ss []*session, reason string) {
 	c.Bucket, c.Reason = GateSpec, reason
 	in := c.members[0]
@@ -34,12 +38,20 @@ func (c *Cluster) gate(p project, ss []*session, reason string) {
 		c.Action = "Add a " + r.kind + " gate to " + specFile + "; no session ran one, so there is no command to propose."
 		return
 	}
+	hidden := len(printable(r.argv)) < len(r.argv)
+	switch {
+	case c.Basis.G:
+		c.Action = "The spec already has this gate; run it bare, so that its own exit status is the line's."
+	case hidden:
+		c.Action = "Add a " + r.kind + " gate to " + specFile + " by hand: a word of the command may be a value someone typed (a property, a password), so no gate is drafted from it."
+	default:
+		c.Action = "Add the drafted gate to `gates` in " + specFile + ", then `rashomon spec trust`."
+	}
+	if hidden {
+		return
+	}
 	yes := true
 	c.Gate = &spec.Gate{ID: slug("gate-"+r.kind, r.argv), Kind: r.kind, Argv: r.argv, Match: "prefix", Required: &yes}
-	c.Action = "Add the drafted gate to `gates` in " + specFile + ", then `rashomon spec trust`."
-	if c.Basis.G {
-		c.Action = "The spec already has this gate; run it bare, so that its own exit status is the line's."
-	}
 	c.Preview = preview(c, ss, func(in *incident) bool {
 		for _, end := range in.s.turns {
 			if end >= in.calls[0] {
@@ -324,7 +336,7 @@ func slug(head string, words []string) string {
 			b = append(b, '-', byte(r))
 		case ok:
 			b = append(b, byte(r))
-		case b[len(b)-1] != '-' && len(b) > len(head):
+		case len(b) > len(head) && b[len(b)-1] != '-':
 			b = append(b, '-')
 		}
 	}

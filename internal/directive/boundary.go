@@ -132,8 +132,9 @@ const TailBytes = 64 << 10
 // TailBytes of the transcript: one bounded read at the end, never the whole
 // file, so the hook path pays the same for a transcript of any size. A
 // compaction older than the tail is not seen, and false says none was. The
-// first line of a tail that starts mid-file is cut and passed over. Its Line
-// is 0, the tail not being counted from the file's start.
+// read starts a byte before the tail, so a line that begins where the tail
+// does is read, and one the tail cuts is passed over. Its Line is 0, the tail
+// not being counted from the file's start.
 func LastBoundaryTail(path string) (Boundary, bool, error) {
 	// A regular file alone, opened without waiting: a named pipe at the
 	// path held os.Open, and with it the hook (W8-A4).
@@ -146,8 +147,8 @@ func LastBoundaryTail(path string) (Boundary, bool, error) {
 	if err != nil {
 		return Boundary{}, false, err
 	}
-	off := max(fi.Size()-TailBytes, 0)
-	buf := make([]byte, min(fi.Size(), TailBytes))
+	off := max(fi.Size()-TailBytes-1, 0)
+	buf := make([]byte, min(fi.Size(), TailBytes+1))
 	n, err := f.ReadAt(buf, off)
 	if err != nil && err != io.EOF {
 		return Boundary{}, false, err

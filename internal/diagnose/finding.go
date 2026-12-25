@@ -69,15 +69,15 @@ type Check struct {
 // findingOf is the cluster's finding, false for one no rule or lesson can be
 // compiled from: a broken environment and a note that did not arrive are fixed
 // elsewhere.
-func findingOf(c *Cluster, p project) (Finding, bool) {
+func findingOf(c *Cluster) (Finding, bool) {
 	if c.Bucket == DevexEnv || c.Bucket == ContinuityDelivery {
 		return Finding{}, false
 	}
 	// The incident a commit followed is the one with evidence of its fix.
 	in := c.members[0]
-	fix, before := in.shippedBy(p.repo)
+	fix, before := in.shippedBy()
 	for _, i := range c.members[1:] {
-		f, b := i.shippedBy(p.repo)
+		f, b := i.shippedBy()
 		if f.sha != "" && (fix.sha == "" || fix.pr == 0 && f.pr > 0) {
 			in, fix, before = i, f, b
 		}
@@ -97,16 +97,12 @@ func findingOf(c *Cluster, p project) (Finding, bool) {
 }
 
 // shippedBy is the first commit the session made after the incident and the
-// last before it, the fix's pull request kept only where it is this
-// repository's.
-func (in *incident) shippedBy(repo string) (fix, before commit) {
+// last before it.
+func (in *incident) shippedBy() (fix, before commit) {
 	for _, c := range in.s.shipped {
 		if c.step < in.step {
 			before = c
 			continue
-		}
-		if c.in != repo {
-			c.pr = 0
 		}
 		return c, before
 	}

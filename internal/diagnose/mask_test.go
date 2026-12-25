@@ -174,6 +174,9 @@ func TestRuleID_IsOfTheRulesWordsAndPassesTheSecretScreen(t *testing.T) {
 		"deploy push /srv/acme/other":        "no-4982e45a4adb.deploy-push",
 		"/srv/acme":                          "no-4982e45a4adb",
 		"terraform destroy -auto-approve x1": "no-4982e45a4adb.terraform-destroy-auto-approve-x", // cut at an id's 48 bytes
+		// The first sign kept is no letter or digit (W11-A2-H1).
+		".circleci":           "no-4982e45a4adb.circleci",
+		"./deploy.sh --force": "no-4982e45a4adb.force",
 	} {
 		id := ruleID(cluster, strings.Fields(words))
 		if id != want {

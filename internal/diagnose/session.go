@@ -27,7 +27,7 @@ type session struct {
 	shipped         []commit
 	told            int // steer notes that reached it
 	// dropped is set when a compaction's summary left out a rule the person
-	// had typed, and cut is the first compaction.
+	// had typed, and cut is the first compaction whose summary did.
 	dropped bool
 	cut     time.Time
 	// outside is set when it changed a file of another repository.
@@ -55,19 +55,19 @@ type call struct {
 
 func (c *call) edits() bool { return c.class == trace.ActEdit || c.class == trace.ActWrite }
 
-// commit is one the session made, and the pull request it named after it.
+// commit is one the session made, and the pull request of this repository it
+// went to, 0 where the session showed none (ship).
 type commit struct {
 	step int
 	sha  string
 	pr   int
-	in   string // the pull request's repository, host/owner/name
 }
 
 // readSessions reads the project's sessions written in the window, oldest
 // first by path order of the readers, and counts those it could not read. The
 // error is of folders that could not be listed.
-func readSessions(home, root string, w window) (ss []*session, unread int, err error) {
-	files, err := xray.Discover(home, root)
+func readSessions(home string, p project, w window) (ss []*session, unread int, err error) {
+	files, err := xray.Discover(home, p.root)
 	files = slices.DeleteFunc(files, func(f xray.File) bool {
 		info, err := os.Stat(f.Path)
 		return err == nil && info.ModTime().Before(w.from)
@@ -80,7 +80,7 @@ func readSessions(home, root string, w window) (ss []*session, unread int, err e
 		slots <- struct{}{}
 		done[i] = safe.Go(func() {
 			defer func() { <-slots }()
-			s, err := readSession(f, root, w)
+			s, err := readSession(f, p, w)
 			read[i], failed[i] = s, err != nil
 		}, func(error) { failed[i] = true })
 	}
@@ -97,7 +97,7 @@ func readSessions(home, root string, w window) (ss []*session, unread int, err e
 }
 
 // readSession is one file's facts, nil where nothing in it is in the window.
-func readSession(f xray.File, root string, w window) (*session, error) {
+func readSession(f xray.File, p project, w window) (*session, error) {
 	x, err := xray.LoadSession(f)
 	if err != nil {
 		return nil, err
@@ -106,9 +106,14 @@ func readSession(f xray.File, root string, w window) (*session, error) {
 	if !slices.ContainsFunc(x.Steps, inside) {
 		return nil, nil
 	}
-	s := &session{path: f.Path, agent: f.Reader.Agent, root: f.Root, external: len(x.External)}
+	s := &session{path: f.Path, agent: f.Reader.Agent, root: f.Root}
 	if s.root == "" {
-		s.root = root
+		s.root = p.root
+	}
+	for i := range x.External {
+		if w.holds(x.External[i].At) {
+			s.external++
+		}
 	}
 	for i := range x.Steps {
 		if x.Steps[i].Session != "" {
@@ -116,18 +121,24 @@ func readSession(f xray.File, root string, w window) (*session, error) {
 			break
 		}
 	}
-	if len(x.Cuts) > 0 {
-		s.cut = x.Cuts[0].At
-		s.dropped = xray.MeasureAmnesia([]xray.Session{x}).Dropped > 0
+	// Each compaction is measured alone: a failure between one that kept every
+	// rule and one that dropped a rule came after no loss.
+	for i := range x.Cuts {
+		one := x
+		one.Cuts = x.Cuts[i : i+1]
+		if xray.MeasureAmnesia([]xray.Session{one}).Dropped > 0 {
+			s.cut, s.dropped = x.Cuts[i].At, true
+			break
+		}
 	}
-	s.readCalls(x.Steps, w)
+	s.readCalls(x.Steps, p.repo, w)
 	s.readEpisodes(&x, w)
 	s.readChecks(x.Steps)
 	return s, nil
 }
 
-// readCalls keeps the main agent's calls, and the commits they made.
-func (s *session) readCalls(steps []trace.Step, w window) {
+// readCalls keeps the main agent's calls, and the commits they made in repo.
+func (s *session) readCalls(steps []trace.Step, repo string, w window) {
 	at := map[string]int{}
 	message := 0
 	for i := range steps {
@@ -167,7 +178,7 @@ func (s *session) readCalls(steps []trace.Step, w window) {
 			c.failed = st.Result.Failed
 			c.refused = st.Result.Denied != trace.DeniedNone
 			if !c.failed {
-				s.shipped = ship(s.shipped, i, c.command, st.Result.Output)
+				s.shipped = ship(s.shipped, i, c.command, st.Result.Output, repo)
 			}
 		}
 	}

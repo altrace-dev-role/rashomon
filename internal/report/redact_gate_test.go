@@ -61,11 +61,11 @@ func TestRP2zm_RedactDigestsAGateIdEverywhereItReaches(t *testing.T) {
 	}
 }
 
-// TestRP2zm_RedactWhyDigestsAGateId: a why view's gate slot, gate source and
-// resolution carry the same id and are digested too.
+// TestRP2zm_RedactWhyDigestsAGateId: a why view's key, gate slot, gate source
+// and resolution carry the same id and are digested too.
 func TestRP2zm_RedactWhyDigestsAGateId(t *testing.T) {
 	const id = "a.example.com"
-	v := &WhyView{Slots: []WhySlot{{Name: "gate", Value: id}, {Name: "exit", Value: "1"}},
+	v := &WhyView{Key: "spec:" + id, Slots: []WhySlot{{Name: "gate", Value: id}, {Name: "exit", Value: "1"}},
 		Source:     WhySource{Kind: "gate", Detail: id},
 		Resolution: &WhyResolution{Gate: "spec:" + id, State: "green", PointSeq: 3}}
 	red := RedactWhy(v, []byte("install-key"))
@@ -76,7 +76,36 @@ func TestRP2zm_RedactWhyDigestsAGateId(t *testing.T) {
 	if red.Slots[1].Value != "1" || red.Resolution.State != "green" {
 		t.Errorf("the rest changed: %+v", red)
 	}
-	if o, _ := json.Marshal(v); strings.Count(string(o), id) != 3 {
+	if o, _ := json.Marshal(v); strings.Count(string(o), id) != 4 {
 		t.Errorf("the original lost the id: %s", o)
+	}
+}
+
+// TestRP2zm_RedactWhyDigestsAPathInTheKey (W11-A2-H3): the key of a line about
+// a rule names the file as the path slot does, and is digested as the slot is,
+// in the text and in the JSON; a lesson's key is its id, which the source line
+// prints, and stays. Break: leave the key as it is.
+func TestRP2zm_RedactWhyDigestsAPathInTheKey(t *testing.T) {
+	const file = "customers/acme-corp/billing.go"
+	for _, k := range []string{"spec:frozen|" + file, "frozen|" + file} {
+		v := &WhyView{Key: k, Slots: []WhySlot{{Name: "path", Value: file}}, Source: WhySource{Kind: "rules", Detail: "frozen"}}
+		red := RedactWhy(v, []byte("install-key"))
+		var text strings.Builder
+		if err := WhyText(&text, red); err != nil {
+			t.Fatal(err)
+		}
+		body, _ := json.Marshal(red)
+		for form, out := range map[string]string{"text": text.String(), "json": string(body)} {
+			if strings.Contains(out, "acme-corp") || strings.Contains(out, "billing") {
+				t.Errorf("key %q: the %s names the file:\n%s", k, form, out)
+			}
+		}
+		if red.Key == "" || v.Key != k {
+			t.Errorf("key %q: redacted to %q, the original now %q", k, red.Key, v.Key)
+		}
+	}
+	lesson := &WhyView{Key: "npm-ci", Source: WhySource{Kind: "lesson", Detail: "npm-ci"}}
+	if red := RedactWhy(lesson, []byte("install-key")); red.Key != "npm-ci" || red.Source.Detail != "npm-ci" {
+		t.Errorf("a lesson's id was digested: %+v", red)
 	}
 }

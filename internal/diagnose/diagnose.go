@@ -68,6 +68,10 @@ type Report struct {
 	// their agent's files hold no usage, or their model has no price.
 	SessionsUnread   int `json:"sessions_unread"`
 	SessionsUnpriced int `json:"sessions_unpriced"`
+	// Warnings are what was there and could not be read, so that a report made
+	// without it is not taken for a whole one: an agent's folder of sessions,
+	// or the spec.
+	Warnings []string `json:"warnings,omitempty"`
 
 	// The nanodollars are estimates at API list prices. Wasted is what the
 	// responses that made the failed calls of a cluster cost: a floor.
@@ -186,16 +190,17 @@ func Run(o Options) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	p, err := readProject(o.Project)
-	if err != nil {
-		return Report{}, err
-	}
+	p := readProject(o.Project)
 	w := window{from: spend.WindowStart(o.Now, o.Days), to: o.Now}
-	ss, unread, err := readSessions(o.HomeDir, p.root, w)
+	ss, unread, err := readSessions(o.HomeDir, p, w)
 	if err != nil && len(ss) == 0 {
 		return Report{}, err
 	}
-	exposed(o.StoreRoot, ss)
+	warnings := p.warnings
+	if err != nil {
+		warnings = append(warnings, "The report is incomplete, since some sessions could not be listed: "+err.Error())
+	}
+	exposed(o.StoreRoot, ss, w)
 	money := joinSpend(o.HomeDir, ss, o.Now, o.Days)
 
 	rep := Report{
@@ -203,7 +208,7 @@ func Run(o Options) (Report, error) {
 		SessionsScanned: len(ss), SessionsUnread: unread, SessionsUnpriced: money.unpriced,
 		TotalSpendNanos: money.total,
 		GraphPresent:    p.graph, GraphStale: p.stale, WorkspacePresent: p.workspace, SpecPresent: p.spec != nil,
-		Findings: []Finding{}, BucketCounts: map[string]int{},
+		Findings: []Finding{}, BucketCounts: map[string]int{}, Warnings: warnings,
 	}
 	for _, b := range Buckets {
 		rep.BucketCounts[b] = 0
@@ -231,7 +236,7 @@ func Run(o Options) (Report, error) {
 		if c.Kind == kindCorrection && c.Rule != nil {
 			rep.CorrectionDrafts++
 		}
-		if f, ok := findingOf(c, p); ok {
+		if f, ok := findingOf(c); ok {
 			rep.Findings = append(rep.Findings, f)
 		}
 	}
