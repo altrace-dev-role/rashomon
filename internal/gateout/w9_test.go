@@ -20,6 +20,7 @@ func TestW9_ACountPastNineDigitsIsNoCount(t *testing.T) {
 		{"1000000000 passed in 0.1s", -1},
 		{"999999999 passed, 1 passed in 0.1s", -1},
 		{"999999999 passed in 0.1s", 999999999},
+		{"1 passed, 1000000000 warnings in 0.1s", -1}, // no field keeps warnings, so no sum refuses it
 		{"2 passed, 1 passed in 0.1s", 3},
 	} {
 		got := Classify("test", "pytest", []byte(tc.output))

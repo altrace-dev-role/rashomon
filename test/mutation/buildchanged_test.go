@@ -72,6 +72,7 @@ func buildchanged(t *testing.T, dir, base string) (string, string, int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, python, script, base)
+	cmd.WaitDelay = 5 * time.Second // a child left holding stdout must not outlast the limit
 	cmd.Dir = dir
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

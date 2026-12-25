@@ -161,6 +161,7 @@ func (r *m1Rig) script(extraEnv []string, args ...string) m1Result {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "bash", append([]string{filepath.Join(moduleRoot, "scripts", "measure1.sh")}, args...)...)
+	cmd.WaitDelay = 5 * time.Second // a child left holding stdout must not outlast the limit
 	cmd.Dir = r.root
 	cmd.Env = r.env(extraEnv...)
 	var buf bytes.Buffer
