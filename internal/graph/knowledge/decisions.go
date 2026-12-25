@@ -18,11 +18,12 @@ func ParseDecisions(file string, text []byte) ([]Row, int) {
 	seen := map[string]int{}
 	for i := 0; i < len(lines); i++ {
 		if id, rest, ok := decisionAt(lines[i], "- D"); ok && rest != "" {
-			body := rest
+			wrapped := []string{rest}
 			for i+1 < len(lines) && continues(lines[i+1]) {
 				i++
-				body += " " + strings.TrimSpace(lines[i])
+				wrapped = append(wrapped, strings.TrimSpace(lines[i]))
 			}
+			body := strings.Join(wrapped, " ")
 			rows = append(rows, decision(file, unique(seen, id), id, firstSentence(body), body))
 			continue
 		}

@@ -33,7 +33,8 @@ type ShareBundle struct {
 // BuildShareBundle is lesson id's bundle, its bytes, and their SHA-256 in hex.
 // The bytes are encoded once, here: the caller shows them and writes them, and
 // never encodes the bundle again, so what a person agreed to is what is in the
-// file. A lesson no person approved, one that is tainted, and one whose delta
+// file. A lesson no person approved, one that was demoted (the bundle would not
+// say so), one that is tainted, and one whose delta
 // may not be learned or does not pass the text's own mask are refused.
 func BuildShareBundle(l *Ledger, id string, now time.Time) (ShareBundle, []byte, string, error) {
 	i := l.index(id)
@@ -43,6 +44,9 @@ func BuildShareBundle(l *Ledger, id string, now time.Time) (ShareBundle, []byte,
 	ls := l.file.Lessons[i]
 	if ls.AwaitsApproval() {
 		return ShareBundle{}, nil, "", fmt.Errorf("lesson %q: %w", id, ErrNotApproved)
+	}
+	if ls.Tier == TierDemoted {
+		return ShareBundle{}, nil, "", fmt.Errorf("lesson %q: %w", id, ErrDemotedLesson)
 	}
 	if ls.IsTainted() {
 		return ShareBundle{}, nil, "", fmt.Errorf("lesson %q: %w", id, ErrTaintedLesson)

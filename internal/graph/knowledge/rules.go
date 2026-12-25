@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 )
@@ -47,13 +46,14 @@ const compiledControl = "rashomon compiled this rule from approved knowledge row
 // input order: an admitted row's unknown predicate, a row with no
 // statement, and a row of another kind that names a known predicate. No two
 // rules share an id (claimIDs), so two rows of one id each keep their
-// conflict. Pure and deterministic: no I/O, output in input order.
+// conflict. A row whose approval has ended (Expired) is not approved. No I/O,
+// output in input order; the clock is read only for a row that names an end.
 func Rules(rows []Row) ([]spec.Rule, []Refusal) {
 	var out []spec.Rule
 	var refused []Refusal
 	taken := map[string]bool{}
 	for _, row := range rows {
-		if row.Status != StatusApproved || row.Tier != TierDeclared || len(row.Predicates) == 0 {
+		if row.Status != StatusApproved || row.Tier != TierDeclared || len(row.Predicates) == 0 || expiredNow(row) {
 			continue
 		}
 		if !rowKindCompiles(row.Kind) {
@@ -147,10 +147,14 @@ func cleanText(s string) string {
 	}, s))
 }
 
+// clip is the first runes runes of s, trimmed, found in one pass.
 func clip(s string, runes int) string {
-	for utf8.RuneCountInString(s) > runes {
-		_, n := utf8.DecodeLastRuneInString(s)
-		s = s[:len(s)-n]
+	for i := range s {
+		if runes == 0 {
+			s = s[:i]
+			break
+		}
+		runes--
 	}
 	return strings.TrimSpace(s)
 }

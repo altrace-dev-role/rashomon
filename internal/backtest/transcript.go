@@ -58,7 +58,9 @@ type block struct {
 // Calls reads a main-session transcript: its session id and its tool calls
 // in the order the model asked for them. A sidechain line is a subagent's and
 // is not replayed; a line that does not parse, or is longer than
-// report.TranscriptMaxLine, is skipped, as the report's reader skips one.
+// report.TranscriptMaxLine, is skipped, as the report's reader skips one. A
+// tool_use block whose id an earlier one had is that call written again, and
+// the first is kept: a call is replayed once.
 // The prompt id and permission mode are the latest a line carried before the
 // call.
 func Calls(r io.Reader) (session string, calls []Call, err error) {
@@ -81,6 +83,9 @@ func Calls(r io.Reader) (session string, calls []Call, err error) {
 		for _, b := range blocks {
 			switch {
 			case l.Type == "assistant" && b.Type == "tool_use" && b.ID != "":
+				if _, again := index[b.ID]; again {
+					continue
+				}
 				index[b.ID] = len(calls)
 				calls = append(calls, Call{ToolUseID: b.ID, Name: b.Name, Input: b.Input, Cwd: l.Cwd,
 					PromptID: prompt, Permission: cmp.Or(mode, "default"), At: l.Timestamp})

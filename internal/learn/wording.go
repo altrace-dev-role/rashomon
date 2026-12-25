@@ -192,7 +192,8 @@ type IngestResult struct {
 // name, replaces the lesson's text with the response's once the text passes
 // Message's checks, the secret check and the steer text cap. The lesson stays
 // at proposed. A response that fails is refused by its row, never its text.
-// It saves l when it applied any.
+// It saves l when it applied any. Applied names what was saved: with an error it
+// names none, since nothing was.
 func Ingest(l *Ledger) (IngestResult, error) {
 	var res IngestResult
 	if l.readOnly {
@@ -213,6 +214,7 @@ func Ingest(l *Ledger) (IngestResult, error) {
 		}
 		reason, err := l.takeResponse(filepath.Join(dir, e.Name()), base, &res)
 		if err != nil {
+			res.Applied = nil
 			return res, err
 		}
 		if reason != "" {
@@ -223,7 +225,11 @@ func Ingest(l *Ledger) (IngestResult, error) {
 	if len(res.Applied) == 0 {
 		return res, nil
 	}
-	return res, l.Save()
+	if err := l.Save(); err != nil {
+		res.Applied = nil
+		return res, err
+	}
+	return res, nil
 }
 
 // takeResponse applies one response file; a non-empty reason is its refusal.

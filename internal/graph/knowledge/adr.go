@@ -21,7 +21,8 @@ import (
 // as the title, the Decision section (the first section without one) as
 // the text and its first sentence as the clause; an accepted record is
 // approved and DECLARED, a deprecated one retired, a superseded one
-// superseded, any other a candidate. The count of unparsed files is zero.
+// superseded, any other a candidate. Two records of one number are two rows,
+// the second keyed ADR-NNNN-2 (unique). The count of unparsed files is zero.
 //
 // The directory is one a clone fills, so its records are listed and read
 // through a root opened at it, each a regular file of at most
@@ -40,6 +41,7 @@ func ParseADR(dir string) ([]Row, int, error) {
 		return nil, 0, err
 	}
 	var rows []Row
+	seen := map[string]int{}
 	for _, e := range es {
 		num, ok := adrNumber(e.Name())
 		if !ok || e.IsDir() {
@@ -53,6 +55,7 @@ func ParseADR(dir string) ([]Row, int, error) {
 			return nil, 0, err
 		}
 		r := adrRow(filepath.Base(dir)+"/"+e.Name(), "ADR-"+num, string(b))
+		r.ID = unique(seen, r.ID)
 		sum := sha256.Sum256(b)
 		r.Source.Digest = hex.EncodeToString(sum[:])
 		rows = append(rows, r)
@@ -99,7 +102,7 @@ func adrRow(file, id, text string) Row {
 // by the lower-cased heading; lines before any section key "".
 func adrSections(text string) (string, map[string]string) {
 	title, cur := "", ""
-	sections := map[string]string{}
+	lines := map[string][]string{}
 	for _, line := range strings.Split(text, "\n") {
 		t := strings.TrimSpace(line)
 		switch {
@@ -110,11 +113,12 @@ func adrSections(text string) (string, map[string]string) {
 			title = strings.TrimLeft(strings.TrimSpace(t[2:]), "0123456789.")
 			title = strings.TrimSpace(title)
 		default:
-			if sections[cur] != "" {
-				sections[cur] += " "
-			}
-			sections[cur] += t
+			lines[cur] = append(lines[cur], t)
 		}
+	}
+	sections := make(map[string]string, len(lines))
+	for name, ls := range lines {
+		sections[name] = strings.Join(ls, " ")
 	}
 	return title, sections
 }

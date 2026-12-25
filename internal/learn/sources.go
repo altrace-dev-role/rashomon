@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/secretshape"
 	"github.com/altrace-dev-role/rashomon/internal/trace"
@@ -26,10 +28,12 @@ import (
 //
 // The neutral record is one JSON file per record. Its limits keep a reader
 // bounded: SourceFileMax a file, SourceTextMax of text, and CapSources
-// (64 MiB) in all.
+// (64 MiB) and SourceMaxRecords in all.
 const (
 	SourceFileMax = 64 << 10
 	SourceTextMax = 16 << 10
+	// SourceMaxRecords is the most records one read keeps.
+	SourceMaxRecords = 10_000
 
 	sourceMaxPaths = 64
 	sourceMaxLinks = 32
@@ -69,12 +73,13 @@ func sourceKind(s string) bool {
 func refuse(why string) error { return fmt.Errorf("%w: %s", ErrSourceRecord, why) }
 
 // plainField reports whether s is short, not empty when need is set, and
-// holds no control character.
+// holds no control character, those above ASCII included: U+009B opens a
+// terminal's escape as ESC and '[' do.
 func plainField(s string, need bool) bool {
 	if len(s) > sourceMaxField || need && s == "" {
 		return false
 	}
-	return !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })
+	return !strings.ContainsFunc(s, unicode.IsControl)
 }
 
 func hexSHA(s string) bool {
@@ -87,7 +92,7 @@ func hexSHA(s string) bool {
 // ParseSourceRecord reads one source file. It refuses a record of another
 // version or source, with no id or time, a path that is absolute or climbs
 // out of the repository, a commit that is not hex, a field over its limit,
-// and any record whose words have the shape of a secret.
+// and any record whose words have the shape of a secret (screenedWords).
 func ParseSourceRecord(b []byte) (SourceRecord, error) {
 	var r SourceRecord
 	if len(b) > SourceFileMax {
@@ -123,11 +128,26 @@ func ParseSourceRecord(b []byte) (SourceRecord, error) {
 			return SourceRecord{}, refuse("link")
 		}
 	}
-	if secretshape.Secretish(strings.Join(append(slices.Clone(r.Paths), r.ID, r.Text, strings.Join(r.Links, "\n")), "\n")) {
+	if secretshape.Secretish(screenedWords(r)) {
 		return SourceRecord{}, refuse("the record is secret-shaped")
 	}
 	r.Time = t
 	return r, nil
+}
+
+// screenedWords is the record's words as the secret screen reads them. A full
+// commit id has the shape of a key, and git writes one in every revert's
+// message, so each is cut short where it can only be a commit: a git record's
+// whole id, and one directly after a word that names a commit
+// (knowledge.CutCommitSHAs). Any other run of that length is read as it is,
+// for some keys are 40 bare hex digits.
+func screenedWords(r SourceRecord) string {
+	id := r.ID
+	if r.Source == "git" && knowledge.IsFullSHA(id) {
+		id = id[:7]
+	}
+	words := slices.Concat(r.Paths, []string{id, r.Text}, r.Links)
+	return knowledge.CutCommitSHAs(strings.Join(words, "\n"))
 }
 
 // SourceSet is what ReadSources found.
@@ -136,7 +156,8 @@ type SourceSet struct {
 	// Skipped counts files left out: not a record, in the wrong folder, a
 	// link, or over the file limit.
 	Skipped int
-	// OverCap is set when reading stopped because the files passed CapSources.
+	// OverCap is set when reading stopped because the files passed CapSources
+	// or the records SourceMaxRecords.
 	OverCap bool
 }
 
@@ -146,8 +167,13 @@ func sourceBudget(used, size int64) bool { return used+size <= CapSources }
 
 // ReadSources reads project's records under root: DirSources/<project>/
 // <source>/ at any depth, in path order, one regular file at a time under the
-// limits. A missing folder is no records.
+// limits. A missing folder is no records. A link is never followed, the
+// project's own folder included, and counts as a file left out.
 func ReadSources(root, project string) (SourceSet, error) {
+	return readSources(root, project, SourceMaxRecords)
+}
+
+func readSources(root, project string, maxRecords int) (SourceSet, error) {
 	var set SourceSet
 	if err := projectElement(project); err != nil {
 		return set, err
@@ -160,6 +186,10 @@ func ReadSources(root, project string) (SourceSet, error) {
 				return filepath.SkipAll
 			}
 			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			set.Skipped++
+			return nil
 		}
 		if d.IsDir() || !strings.HasSuffix(d.Name(), ".json") {
 			return nil
@@ -178,7 +208,7 @@ func ReadSources(root, project string) (SourceSet, error) {
 			set.Skipped++
 			return nil
 		}
-		if !sourceBudget(used, info.Size()) {
+		if len(set.Records) >= maxRecords || !sourceBudget(used, info.Size()) {
 			set.OverCap = true
 			return filepath.SkipAll
 		}
@@ -225,15 +255,20 @@ type SourceEpisode struct {
 // page gives none. A git commit that a later commit touches the same lines
 // of again is not read: the record carries no lines.
 func SourceEpisodes(recs []SourceRecord) []SourceEpisode {
+	return NewSourceIndex(recs).Episodes()
+}
+
+// Episodes is SourceEpisodes of the records indexed.
+func (x *SourceIndex) Episodes() []SourceEpisode {
 	var out []SourceEpisode
-	for _, r := range recs {
+	for i, r := range x.recs {
 		switch r.Source {
 		case "git":
-			if e, ok := revertEpisode(r, recs); ok {
+			if e, ok := x.revertEpisode(r); ok {
 				out = append(out, e)
 			}
 		case "review":
-			if e, ok := findingEpisode(r); ok {
+			if e, ok := x.findings[i]; ok {
 				out = append(out, e)
 			}
 		case "ticket":
@@ -284,13 +319,14 @@ func sameCommit(a, b string) bool {
 	return hexSHA(a) && hexSHA(b) && (strings.HasPrefix(a, b) || strings.HasPrefix(b, a))
 }
 
-func revertEpisode(rev SourceRecord, recs []SourceRecord) (SourceEpisode, bool) {
+func (x *SourceIndex) revertEpisode(rev SourceRecord) (SourceEpisode, bool) {
 	sha := revertedCommit(rev.Text)
 	if sha == "" {
 		return SourceEpisode{}, false
 	}
-	for _, g := range recs {
-		if g.Source != "git" || g.ID == rev.ID || !sameCommit(g.Commit, sha) || sameCommit(g.Commit, rev.Commit) {
+	for _, i := range x.onCommit(sha) {
+		g := x.recs[i]
+		if g.Source != "git" || g.ID == rev.ID || sameCommit(g.Commit, rev.Commit) {
 			continue
 		}
 		if d := rev.Time.Sub(g.Time); d < 0 || d > revertWindow {
@@ -317,7 +353,8 @@ type SourceKnowledge struct {
 // SourceKnowledgeRows are the knowledge rows of the wiki records: a page
 // whose first line opens with "Decision:" or "Convention:" (any case) gives
 // one, its text that line's rest and its applies_to the paths the page names.
-// No other record gives one.
+// The line is read without its control characters (printable), since a
+// terminal prints the text. No other record gives one.
 func SourceKnowledgeRows(recs []SourceRecord) []SourceKnowledge {
 	var out []SourceKnowledge
 	for _, r := range recs {
@@ -325,6 +362,7 @@ func SourceKnowledgeRows(recs []SourceRecord) []SourceKnowledge {
 			continue
 		}
 		first, _, _ := strings.Cut(r.Text, "\n")
+		first = printable(first)
 		for _, kind := range []string{"decision", "convention"} {
 			if len(first) > len(kind) && strings.EqualFold(first[:len(kind)+1], kind+":") {
 				if txt := strings.TrimSpace(first[len(kind)+1:]); txt != "" && len(txt) <= sourceMaxField {
@@ -334,6 +372,19 @@ func SourceKnowledgeRows(recs []SourceRecord) []SourceKnowledge {
 		}
 	}
 	return out
+}
+
+// printable is s without its control characters, a tab a space.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return ' '
+		case unicode.IsControl(r):
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // Recurrence is a source_recurrence test's answer.
@@ -367,9 +418,10 @@ func prOf(id string) string {
 // the commits links as "pr:<id>". The key recurs when a review comment on
 // that pull request is a finding of the same fingerprint with a path in
 // k's scope. With no such pull request, or no review comment on it yet, the
-// answer is RecurrenceUnknown.
+// answer is RecurrenceUnknown. It reads every record for the one question; a
+// caller with many asks a SourceIndex (Recurrence), which answers the same.
 func SourceRecurrence(k episode.Key, commits []string, recs []SourceRecord) Recurrence {
-	if k.Kind != episode.ReviewFinding || k.FP == "" || k.FPV != episode.FingerprintVersion || len(commits) == 0 {
+	if !comparableKey(k) || len(commits) == 0 {
 		return RecurrenceUnknown
 	}
 	onCommits := func(c string) bool {
@@ -394,7 +446,7 @@ func SourceRecurrence(k episode.Key, commits []string, recs []SourceRecord) Recu
 			continue
 		}
 		seen = true
-		if e, ok := findingEpisode(r); ok && e.Key.FP == k.FP && inScope(e.Paths, k.Scope) {
+		if e, ok := findingEpisode(r); ok && raises(e, k) {
 			return RecurrencePresent
 		}
 	}
@@ -402,6 +454,16 @@ func SourceRecurrence(k episode.Key, commits []string, recs []SourceRecord) Recu
 		return RecurrenceUnknown
 	}
 	return RecurrenceAbsent
+}
+
+// comparableKey reports whether k is a review finding this build can compare.
+func comparableKey(k episode.Key) bool {
+	return k.Kind == episode.ReviewFinding && k.FP != "" && k.FPV == episode.FingerprintVersion
+}
+
+// raises: the finding e is of k's words, on a path in k's scope.
+func raises(e SourceEpisode, k episode.Key) bool {
+	return e.Key.FP == k.FP && inScope(e.Paths, k.Scope)
 }
 
 // inScope: some path lies under s.Dir and has extension s.Ext, an empty part

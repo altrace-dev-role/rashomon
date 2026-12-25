@@ -16,7 +16,7 @@ import (
 var res5Dirs = []string{
 	"internal/hook", "internal/shape", "internal/verify", "internal/steer",
 	"internal/harness", "internal/learn", "cmd/rashomon", "internal/intent", "internal/receipt",
-	"internal/directive", "internal/graph/index", "internal/graph/lexicon",
+	"internal/directive", "internal/graph/index", "internal/graph/lexicon", "internal/graph/knowledge",
 }
 
 // res5Allowed are the decodes a hook path may still make, named by package
@@ -130,6 +130,18 @@ var res5Dirs = []string{
 // once, where the repository has an index. It decodes no payload and no
 // tool_input span.
 //
+// internal/graph/knowledge.ReadDir reads the row files under a repository's
+// .rashomon/knowledge, which an import writes and a clone fills: each through
+// regfile.ReadCapped (MaxKnowledgeFileBytes, 16 MiB), so a named pipe is a miss,
+// never a wait, and the directory refused over MaxKnowledgeDirBytes (32 MiB) or
+// MaxKnowledgeDirFiles (256) before the decoder sees any of it. A prompt whose
+// index holds a knowledge node reads it once (cmd/rashomon.knowRowsAt), and so
+// does the plan check. It decodes no payload and no tool_input span. The
+// package's other four run under `rashomon graph knowledge import` and
+// `rashomon learn import` alone, on a source file the person names or the row
+// file it would replace, each read under a cap: kept, IsTeamPack, parsePack and
+// ParseTruthTable. No hook entry reaches them.
+//
 // cmd/rashomon.toldIn reads the time and the project of a steer log's lines for
 // wrap end, a verb no hook entry reaches.
 //
@@ -152,7 +164,10 @@ var res5Allowed = map[string]bool{"internal/shape.canonical": true, "internal/ve
 	"cmd/rashomon.demoHookText":   true, "cmd/rashomon.demoInstalledLines": true,
 	"internal/learn.screenValues": true, "internal/graph/index.ReadWorkspace": true,
 	"internal/graph/lexicon.Read": true, "cmd/rashomon.toldIn": true, "cmd/rashomon.newRules": true,
-	"cmd/rashomon/mcp.go.answer": true, "cmd/rashomon/mcp.go.dispatch": true, "cmd/rashomon/mcp.go.dispatchLegacy": true,
+	"internal/graph/knowledge.ReadDir": true, "internal/graph/knowledge.kept": true,
+	"internal/graph/knowledge.IsTeamPack": true, "internal/graph/knowledge.parsePack": true,
+	"internal/graph/knowledge.ParseTruthTable": true,
+	"cmd/rashomon/mcp.go.answer":               true, "cmd/rashomon/mcp.go.dispatch": true, "cmd/rashomon/mcp.go.dispatchLegacy": true,
 	"cmd/rashomon/mcp.go.mcpCheckMeta": true, "cmd/rashomon/mcp.go.named": true,
 	"cmd/rashomon/mcp_tools.go.call": true, "cmd/rashomon/mcp_tools.go.mcpArgs": true}
 

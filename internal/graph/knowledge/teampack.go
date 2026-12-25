@@ -67,44 +67,79 @@ func IsTeamPack(b []byte) bool {
 // ParseTeamPack is the rows of a pack that may be used at now, or the reason
 // it may not; it never returns some of the rows. An error names a row by its
 // place and quotes nothing from the file, which may hold a secret.
+//
+// It does not ask whose repository the pack is for: a caller that knows its own
+// repository's id uses parsePackFor.
 func ParseTeamPack(b []byte, now time.Time) ([]Row, error) {
-	var p teamPack
+	p, err := parsePack(b, now)
+	return p.Rows, err
+}
+
+// parsePackFor is ParseTeamPack for the repository rid (baseline.RepoID): a
+// pack of another repository is refused, but one of the organisation tier,
+// which is for every repository of the organisation. A repository with no
+// remote names itself by its path, or by nothing, and cannot be compared: its
+// rows are held for a person like any other's.
+func parsePackFor(b []byte, now time.Time, rid string) ([]Row, error) {
+	p, err := parsePack(b, now)
+	if err != nil {
+		return nil, err
+	}
+	named := rid != "" && !strings.HasPrefix(rid, "path:") && !strings.HasPrefix(rid, "/")
+	if p.Tier != "organisation" && named && !strings.EqualFold(p.Repo, rid) {
+		return nil, errors.New("team pack: it is another repository's, and its tier is not organisation")
+	}
+	return p.Rows, nil
+}
+
+// packRepo reports whether repo is host/owner/name, or the longer id of a
+// repository in a nested group (host/group/subgroup/name), which
+// baseline.NormalizeOrigin gives at any depth.
+func packRepo(repo string) bool {
+	parts := strings.Split(repo, "/")
+	return len(parts) >= 3 && !slices.ContainsFunc(parts, func(s string) bool { return s == "" || s == "." || s == ".." })
+}
+
+func parsePack(b []byte, now time.Time) (teamPack, error) {
+	var none, p teamPack
 	if err := json.Unmarshal(b, &p); err != nil {
-		return nil, errors.New("team pack: the file is not JSON of the pack schema")
+		return none, errors.New("team pack: the file is not JSON of the pack schema")
 	}
 	if p.Schema != Schema {
-		return nil, fmt.Errorf("team pack: schema %d, want %d", p.Schema, Schema)
+		return none, fmt.Errorf("team pack: schema %d, want %d", p.Schema, Schema)
 	}
 	if err := p.sealed(b); err != nil {
-		return nil, err
+		return none, err
 	}
 	if err := p.current(now); err != nil {
-		return nil, err
+		return none, err
 	}
 	switch p.Tier {
 	case "", "repository", "organisation":
 	default:
-		return nil, errors.New("team pack: the tier is neither repository nor organisation")
+		return none, errors.New("team pack: the tier is neither repository nor organisation")
 	}
-	if parts := strings.Split(p.Repo, "/"); len(parts) != 3 || slices.Contains(parts, "") {
-		return nil, errors.New("team pack: the repository is not named host/owner/name")
+	if !packRepo(p.Repo) {
+		return none, errors.New("team pack: the repository is not named host/owner/name")
 	}
 	if secretshape.Secretish(p.Repo) {
-		return nil, fmt.Errorf("team pack: the repository name: %w", slot.ErrSecretShaped)
+		return none, fmt.Errorf("team pack: the repository name: %w", slot.ErrSecretShaped)
 	}
 	for i, r := range p.Rows {
 		switch {
 		case secretRow(r):
-			return nil, fmt.Errorf("team pack: row %d: %w", i+1, slot.ErrSecretShaped)
+			return none, fmt.Errorf("team pack: row %d: %w", i+1, slot.ErrSecretShaped)
 		case r.ID == "" || r.Schema != Schema:
-			return nil, fmt.Errorf("team pack: row %d has no id or another schema", i+1)
+			return none, fmt.Errorf("team pack: row %d has no id or another schema", i+1)
+		case prefixes[r.Kind] == "":
+			return none, fmt.Errorf("team pack: row %d is of no kind this build knows", i+1)
 		case r.Status != StatusApproved:
-			return nil, fmt.Errorf("team pack: row %d is not approved", i+1)
+			return none, fmt.Errorf("team pack: row %d is not approved", i+1)
 		case i > 0 && p.Rows[i-1].ID >= r.ID:
-			return nil, fmt.Errorf("team pack: row %d repeats an id or is out of order", i+1)
+			return none, fmt.Errorf("team pack: row %d repeats an id or is out of order", i+1)
 		}
 	}
-	return p.Rows, nil
+	return p, nil
 }
 
 // sealed refuses a pack whose content is not what its digest covers. b must
@@ -193,7 +228,9 @@ func (p teamPack) rowsEnd() (time.Time, error) {
 
 // secretRow reports a secret-shaped string in any text of r. A commit id, a
 // SHA-256 digest and a generated id have the shape of a key by definition, so
-// each passes in its own field and only when it is nothing else.
+// each passes in its own field and only when it is nothing else. In the text
+// and the evidence, prose that may cite a commit, a full commit id passes where
+// the words before it name one (CutCommitSHAs).
 func secretRow(r Row) bool {
 	id, commit, digest := r.ID, r.Source.Row, r.Source.Digest
 	if _, ok := GeneratedID(id); ok {
@@ -205,8 +242,11 @@ func secretRow(r Row) bool {
 	if len(digest) == 64 && lowerHex(digest) {
 		digest = ""
 	}
-	text := slices.Concat([]string{id, r.Kind, r.Title, r.Clause, r.Text, r.Source.File, commit, digest, r.Status, r.Tier, r.ValidFrom, r.InvalidAt},
-		r.AppliesTo, r.Scope.Paths, r.Scope.Languages, r.Supersedes, r.Contradicts, r.Evidence)
+	text := slices.Concat([]string{id, r.Kind, r.Title, r.Clause, CutCommitSHAs(r.Text), r.Source.File, commit, digest, r.Status, r.Tier, r.ValidFrom, r.InvalidAt},
+		r.AppliesTo, r.Scope.Paths, r.Scope.Languages, r.Supersedes, r.Contradicts)
+	for _, s := range r.Evidence {
+		text = append(text, CutCommitSHAs(s))
+	}
 	for _, s := range r.Steps {
 		text = append(text, s.Kind, s.Ref, s.Direction)
 	}

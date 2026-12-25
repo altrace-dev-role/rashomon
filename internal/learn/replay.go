@@ -215,8 +215,13 @@ func Replay(sessions []ReplaySession) ReplayReport {
 				best, bestSig = c, sig
 			}
 		}
-		ev := Evidence{Episodes: g.n, Sessions: n, Days: len(g.days), Consistency: float64(best) / float64(g.n), Contradictions: contradictions(g.first)}
+		ev := Evidence{Episodes: g.n, Sessions: n, Days: len(g.days), Consistency: float64(best) / float64(g.n)}
+		// The counts are asked first: contradictions compares every pair of the
+		// key's resolutions, and most keys fall to a count.
 		if !Candidate(ev) {
+			continue
+		}
+		if ev.Contradictions = contradictions(g.first); ev.Contradictions > 0 {
 			continue
 		}
 		if d := g.barred[bestSig]; d != nil {

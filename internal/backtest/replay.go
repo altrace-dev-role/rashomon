@@ -104,7 +104,21 @@ func Replay(session, scope string, calls []Call) ([]Fire, error) {
 		}
 		p.Steer(hook.SteerEnv{HoldoutOff: true, Now: c.DoneAt})
 	}
-	return Fires(st, session)
+	return scratchFires(st, session)
+}
+
+// scratchFires is the fires of a replay's own store. This process wrote every
+// line of that log, so one that does not read is a write that failed, and the
+// fires counted without it would read as this build's answer.
+func scratchFires(st *store.Store, session string) ([]Fire, error) {
+	fires, skipped, err := FiresSkipped(st, session)
+	if err != nil {
+		return nil, err
+	}
+	if skipped > 0 {
+		return nil, fmt.Errorf("backtest: %d line(s) of the replay's own steer log do not read", skipped)
+	}
+	return fires, nil
 }
 
 // flush is the Flush of one hook invocation, as Replay makes it after each.
@@ -120,17 +134,26 @@ func flush(h interface{ Flush() error }) error {
 	return h.Flush()
 }
 
-// Fires reads a session's steer log, the live store's or a scratch one's,
-// and names each line's call from the run's records.
+// Fires is FiresSkipped for a caller that does not ask what was left out.
 func Fires(st *store.Store, session string) ([]Fire, error) {
-	lines, _, err := st.ReadSteer(session)
+	fires, _, err := FiresSkipped(st, session)
+	return fires, err
+}
+
+// FiresSkipped reads a session's steer log, the live store's or a scratch
+// one's, and names each line's call from the run's records. skipped is the
+// lines that give no fire because they do not read: a torn or damaged one
+// (store.ReadSteer), and one whose fields are not a steer line's. The fires
+// are short by as many, so a count of a live log is said with it.
+func FiresSkipped(st *store.Store, session string) (fires []Fire, skipped int, err error) {
+	lines, skipped, err := st.ReadSteer(session)
 	if err != nil || len(lines) == 0 {
-		return nil, err
+		return nil, skipped, err
 	}
 	calls := map[int64]string{}
 	run, err := st.ReadRun(session)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		return nil, skipped, err
 	}
 	if run != nil {
 		for _, d := range run.Declarations {
@@ -148,11 +171,13 @@ func Fires(st *store.Store, session string) ([]Fire, error) {
 			Pattern  string `json:"pattern"`
 			AfterSeq int64  `json:"after_seq"`
 		}
-		if json.Unmarshal(l, &line) == nil && line.Pattern != "" {
+		if json.Unmarshal(l, &line) != nil {
+			skipped++
+		} else if line.Pattern != "" {
 			out = append(out, Fire{Pattern: line.Pattern, Call: calls[line.AfterSeq]})
 		}
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 // payload is the hook payload Claude Code would have sent for c.
@@ -181,7 +206,9 @@ func nonEmpty(raw json.RawMessage) json.RawMessage {
 }
 
 // Matched counts the replay's fires that the live log also holds, each live
-// fire answering at most one: a multiset intersection on (pattern, call).
+// fire answering at most one: a multiset intersection on (pattern, call). A
+// fire whose call no record names is in neither side of it: two such fires
+// share the empty id and no call.
 func Matched(replay, live []Fire) int {
 	left := map[Fire]int{}
 	for _, f := range live {
@@ -189,7 +216,7 @@ func Matched(replay, live []Fire) int {
 	}
 	n := 0
 	for _, f := range replay {
-		if left[f] > 0 {
+		if f.Call != "" && left[f] > 0 {
 			left[f]--
 			n++
 		}
