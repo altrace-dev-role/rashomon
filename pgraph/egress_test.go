@@ -1,6 +1,7 @@
 package pgraph
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,18 @@ import (
 	"testing"
 	"time"
 )
+
+// goToolLimit bounds one run of the go tool here: each reads a module of a few
+// files with the network off, so a run past it hangs.
+const goToolLimit = 2 * time.Minute
+
+// bounded is the test's context with goToolLimit on it.
+func bounded(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), goToolLimit)
+	t.Cleanup(cancel)
+	return ctx
+}
 
 func envMap(env []string) (map[string][]string, int) {
 	m := map[string][]string{}
@@ -71,8 +84,9 @@ func TestPL9_NoTelemetrySidecar(t *testing.T) {
 	}
 	env := LoaderEnv(append(base, "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, "config")), Config{})
 	run := func(args ...string) string {
-		cmd := exec.CommandContext(t.Context(), "go", args...)
+		cmd := exec.CommandContext(bounded(t), "go", args...)
 		cmd.Dir, cmd.Env = home, env
+		cmd.WaitDelay = 5 * time.Second // a child of the tool may hold its output open
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, out)
@@ -105,13 +119,14 @@ func TestPL9_MissingModuleFailsWithoutDialing(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "m.go"), []byte("package off\n\nimport _ \"example.invalid/nope\"\n"), 0o644)
 
 	start := time.Now()
-	if _, err := Load(t.Context(), dir, Config{}); err == nil {
+	if _, err := Load(bounded(t), dir, Config{}); err == nil {
 		t.Fatal("load of an unfetchable dependency succeeded")
 	}
 	// go/packages does not surface go list's own message, so read it from the
 	// tool in the same environment, starting from a hostile one.
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-e", "-json", "-deps", "./...")
+	cmd := exec.CommandContext(bounded(t), "go", "list", "-e", "-json", "-deps", "./...")
 	cmd.Dir = dir
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Env = LoaderEnv(append(os.Environ(), "GOPROXY=https://proxy.golang.org,direct", "GOFLAGS=-mod=mod", "GOTOOLCHAIN=auto"), Config{})
 	out, _ := cmd.CombinedOutput()
 	if !strings.Contains(string(out), "module lookup disabled by GOPROXY=off") {
@@ -134,11 +149,12 @@ func TestPL9_LoaderRunsInNetworklessNamespace(t *testing.T) {
 		t.Skip("already inside the namespace")
 	}
 	unshare, err := exec.LookPath("unshare")
-	if err != nil || exec.Command(unshare, "-n", "true").Run() != nil {
+	if err != nil || exec.CommandContext(bounded(t), unshare, "-n", "true").Run() != nil {
 		t.Skip("unshare -n unavailable here; the forced-environment tests above are the fallback")
 	}
-	cmd := exec.Command(unshare, "-n", os.Args[0], "-test.count=1", "-test.run", "^(TestPL1_ResolvedSetEqualsGoList|TestPL2_|TestPL3_|TestPL10_)")
+	cmd := exec.CommandContext(bounded(t), unshare, "-n", os.Args[0], "-test.count=1", "-test.run", "^(TestPL1_ResolvedSetEqualsGoList|TestPL2_|TestPL3_|TestPL10_)")
 	cmd.Env = append(os.Environ(), "PGRAPH_NETNS=1")
+	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("under unshare -n: %v\n%s", err, out)

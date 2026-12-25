@@ -21,6 +21,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/graph/lexicon"
 	"github.com/altrace-dev-role/rashomon/internal/hook"
 	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-dev-role/rashomon/internal/rootio"
 	"github.com/altrace-dev-role/rashomon/internal/spec"
 	"github.com/altrace-dev-role/rashomon/internal/steer"
 	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
@@ -176,9 +177,9 @@ func graphIndex(args []string, stdout io.Writer) error {
 	for _, k := range cfg.Knowledge {
 		switch err := slot.Approved(k.Clause).Validate(); {
 		case k.Clause == "":
-			fmt.Fprintf(stdout, "warning: %s declares no clause; its line carries none\n", k.ID)
+			fmt.Fprintf(stdout, "warning: %s declares no clause; its line carries none\n", shown(k.ID))
 		case err != nil:
-			fmt.Fprintf(stdout, "warning: %s clause refused, its line carries none: %v\n", k.ID, err)
+			fmt.Fprintf(stdout, "warning: %s clause refused, its line carries none: %s\n", shown(k.ID), shown(err.Error()))
 		}
 	}
 	refused := ""
@@ -186,7 +187,7 @@ func graphIndex(args []string, stdout io.Writer) error {
 		refused = fmt.Sprintf(", %d refused", len(r.Refused))
 	}
 	_, err = fmt.Fprintf(stdout, "indexed %d file(s)%s: %d node(s), %d edge(s) at %s in %s -> %s; repo %s\n",
-		r.Files, refused, len(r.Store.Nodes(rev)), len(r.Store.Edges(rev)), rev, time.Since(start).Round(time.Millisecond), graph.GraphFile, r.Header.Repo)
+		r.Files, refused, len(r.Store.Nodes(rev)), len(r.Store.Edges(rev)), rev, time.Since(start).Round(time.Millisecond), graph.GraphFile, shown(r.Header.Repo))
 	return err
 }
 
@@ -441,7 +442,7 @@ func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, c
 	}
 	s, h, err := graph.LoadFile(root)
 	if err != nil {
-		return indexBrief{OverCap: errors.Is(err, regfile.ErrOverCap)}, false
+		return indexBrief{Unreadable: true, OverCap: errors.Is(err, regfile.ErrOverCap)}, false
 	}
 	rev := graph.RevCommit(h.Rev.Commit)
 	repoKey, unbound := "", false
@@ -490,8 +491,9 @@ func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, c
 // node the brief's first keyed line is keyed on (Brief.FirstKey), and the
 // global id of the unit that contains that node, "" when none does or
 // when the brief opens with the not-known line (W-M1.38), which claims no
-// unit. OverCap is set, on the zero brief, when the index was refused for
-// its size (graphBriefWith). Held and Changed are the knowledge ids the
+// unit. Unreadable is set, on the zero brief, when there is an index and it did
+// not load, so nothing is known of what it holds, and OverCap beside it when it
+// was refused for its size (graphBriefWith). Held and Changed are the knowledge ids the
 // brief held from the agent, untrusted and trusted with a changed list of
 // files (the first and third forms of the prompt line, rulings 60 and 117),
 // in the order the line names them, under KnowRepo, the index root as a
@@ -499,15 +501,16 @@ func graphBriefWith(storeRoot, cwd, sessionID, promptID string, prompt []byte, c
 // under the store, so no binding was read and every row was held.
 type indexBrief struct {
 	engine.Brief
-	Repo     string
-	First    graph.ID
-	Tier     graph.Tier
-	Unit     graph.ID
-	OverCap  bool
-	Held     []string
-	Changed  []string
-	KnowRepo string
-	Unbound  bool
+	Repo       string
+	First      graph.ID
+	Tier       graph.Tier
+	Unit       graph.ID
+	Unreadable bool
+	OverCap    bool
+	Held       []string
+	Changed    []string
+	KnowRepo   string
+	Unbound    bool
 }
 
 // unitOf is the unit that contains id, found by walking up the containing
@@ -586,7 +589,9 @@ func briefFinding(b indexBrief, m, rec render.Message, key string, afterSeq int6
 // file names the brief's ids and paths in clear; at v4 the steer line keeps
 // the same brief only as keyed digests and counts (Brief.Record), so at v4
 // nothing is written. v5 is the store's record scope at v5, which
-// graphBriefWith reads once, a brief built, for the three writers.
+// graphBriefWith reads once, a brief built, for the three writers. The file is
+// whole or not there, and nothing standing at its name, a named pipe say, is
+// opened or written through.
 func writeGraphEvidence(storeRoot, sessionID, promptID string, b engine.Brief, v5 bool) {
 	if storeRoot == "" || !v5 {
 		return
@@ -595,9 +600,17 @@ func writeGraphEvidence(storeRoot, sessionID, promptID string, b engine.Brief, v
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		return
+	}
+	defer r.Close() //nolint:errcheck // a directory opened to write under
 	name := graph.EvidenceFileName(sessionID, promptID, time.Now())
 	text := b.Evidence() + "\nbrief:\n" + b.Text() + "\n"
-	_ = os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600)
+	_ = rootio.ReplaceFile(r, name, 0o600, int64(len(text)), func(w io.Writer) error {
+		_, err := io.WriteString(w, text)
+		return err
+	})
 }
 
 // hookScorer is the scorer the hook path uses: the inverse-document-

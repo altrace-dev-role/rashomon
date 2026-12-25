@@ -197,12 +197,14 @@ var homes = sync.OnceValue(func() homePatterns {
 		// or not), and the one its own /Users is really on. A name ends at a
 		// ";" or a "|", and in no space but an escaped one: the path after
 		// either is another word's (ls /Volumes/Backup /Users/ada).
-		volume = `/System/Volumes/Data|/Volumes/(?:[^/"\\;|]|\\\\ )*(?:[^/"\\;|\s]|\\\\ )`
+		// Docker Desktop shows a container the machine's own files under
+		// /host_mnt, a Mac's from the root and Windows' by drive.
+		volume = `/System/Volumes/Data|/host_mnt|/Volumes/(?:[^/"\\;|]|\\\\ )*(?:[^/"\\;|\s]|\\\\ )`
 		// Where the home directories are: /Users and /home, also as Windows'
 		// subsystem for Linux mounts a drive (/mnt/c/Users) and a shell
 		// ported to Windows names one (/c/Users), /var/home, where an
 		// image-based Linux keeps them, and on a volume.
-		root = `(?:(?:/mnt)?/[a-z]|/var|` + volume + `)?/(?:Users|home)/`
+		root = `(?:(?:/mnt|/host_mnt)?/[a-z]|/var|` + volume + `)?/(?:Users|home)/`
 		// A separator of a Windows path: a slash, or a backslash, which is
 		// two in JSON and four in JSON a transcript quotes.
 		sep  = `(?:/|(?:\\\\)+)`
@@ -267,7 +269,7 @@ func ownHome(b []byte) []byte {
 // (/root) has none that is told from a flag (-root).
 func hideHome(b []byte, home string, fold bool) []byte {
 	slashed := filepath.ToSlash(home)
-	forms := []string{"/System/Volumes/Data" + slashed, home}
+	forms := []string{"/System/Volumes/Data" + slashed, "/host_mnt" + slashed, home}
 	if slashed != home {
 		forms = append(forms, slashed)
 	}

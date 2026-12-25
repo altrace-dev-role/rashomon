@@ -196,7 +196,7 @@ func Measure(s Sizer) int { return s.Size() }
 }
 
 // An interface's method taken as a value is dispatch that the function
-// writing the value owns (cha@v2). Proven writes the method expression
+// writing the value owns (cha@v2 on). Proven writes the method expression
 // Reader.Read into a struct, and kit.Run calls the field: the interface call
 // is made by a thunk the compiler writes, and who calls a func value is not a
 // fact this tier publishes, so the edge sits on Proven, where the program
@@ -498,12 +498,12 @@ func TestPL3_FactsAreAlgorithmicNeverProven(t *testing.T) {
 		switch f.Tier() {
 		case Proven:
 			proven++
-			if f.Extractor() != "gotypes@v2" {
+			if f.Extractor() != "gotypes@v3" {
 				t.Errorf("PROVEN fact from %s", f.Extractor())
 			}
 		case Algorithmic:
 			algo++
-			if f.Triple().Predicate != MayCall || f.Extractor() != "cha@v2" || f.Commit() != "c1" || f.Config() != prog.Config().String() {
+			if f.Triple().Predicate != MayCall || f.Extractor() != "cha@v3" || f.Commit() != "c1" || f.Config() != prog.Config().String() {
 				t.Errorf("ALGORITHMIC fact %v from %s", f.Triple(), f.Extractor())
 			}
 		default:

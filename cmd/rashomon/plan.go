@@ -37,8 +37,86 @@ type planNames struct {
 	Rows []knowledge.Row
 	Held int
 	// Unread is the listed files that are neither on disk nor in a directory
-	// that is.
+	// that is. For a plan's text it is empty, and planUnread fills it.
 	Unread []string
+}
+
+// planSymbolMatches is how many symbols of one name a plan's text is read as
+// naming; maxPlanPath is the longest path a note can carry (slot.Path).
+const (
+	planSymbolMatches = 4
+	maxPlanPath       = 256
+)
+
+// planUnread is what planNamesOf passed over in n's plan text: each path it
+// kept in neither list, each symbol the index holds past the first
+// intent.MaxSymbolNames identifiers, and how many more symbols there are of a
+// name with over planSymbolMatches. An identifier the index does not hold is
+// no symbol here, first or fifth, and is not said. It is apart from
+// planNamesOf because the hook, which says nothing of what it did not read,
+// would pay its lookups.
+func planUnread(plan []byte, cwd string, n planNames) []string {
+	var out []string
+	at := intent.Project{Root: n.Root, Cwd: cwd}
+	seen := map[string]bool{}
+	for _, p := range intent.NamedPaths(plan) {
+		if seen[p] || len(seen) == maxPlanLookups {
+			continue
+		}
+		seen[p] = true
+		existing, planned := intent.ResolvePlan([]string{p}, at)
+		if !slices.ContainsFunc(existing, func(rel string) bool { return slices.Contains(n.Diff.Files, graph.FileID(rel)) }) &&
+			!slices.ContainsFunc(planned, func(rel string) bool { return slices.Contains(n.Planned, rel) }) {
+			out = append(out, p)
+		}
+	}
+	idents := planIdents(plan)
+	held := make(map[string]int, len(idents))
+	for _, id := range idents {
+		held[id] = 0
+	}
+	for _, node := range n.Store.Nodes(n.Diff.Rev) {
+		if node.Kind != "sym" {
+			continue
+		}
+		// The whole name and what follows each dot in it, as planSymbols matches.
+		for name, more := node.Attrs["name"], true; more; _, name, more = strings.Cut(name, ".") {
+			if c, named := held[name]; named {
+				held[name] = c + 1
+			}
+		}
+	}
+	for i, id := range idents {
+		switch more := held[id] - planSymbolMatches; {
+		case i >= intent.MaxSymbolNames && held[id] > 0:
+			out = append(out, id)
+		case i < intent.MaxSymbolNames && more > 0:
+			out = append(out, fmt.Sprintf("%d more of the symbols named %s", more, id))
+		}
+	}
+	return out
+}
+
+// maxPlanLookups bounds the paths planUnread looks up one by one. A plan that
+// names more is past intent.MaxPaths, which the answer says of the whole text.
+const maxPlanLookups = 256
+
+// planIdents is every distinct identifier plan's text names, in order: the
+// words intent reads (its token bytes) that it calls a name and no path.
+func planIdents(plan []byte) []string {
+	words := strings.FieldsFunc(string(plan[:min(len(plan), intent.MaxPromptBytes)]), func(r rune) bool {
+		return r < utf8.RuneSelf && !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._@+-/", r)
+	})
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range words {
+		w = strings.TrimRight(w, ".")
+		if tok := []byte(w); !seen[w] && intent.Names(tok, false) && len(intent.NamedPaths(tok)) == 0 {
+			seen[w] = true
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // planNamesOf resolves the plan's named paths and symbols against the index
@@ -145,8 +223,8 @@ func configuredUnit(reg *lang.Registry, root, rel string, producers map[string]s
 
 // planSymbols answers intent's symbol lookup from the index's sym nodes at
 // rev: a node whose name attr is the identifier or ends in "."+identifier.
-// Every unit of a match is appended to units. At most four matches an
-// identifier.
+// Every unit of a match is appended to units. At most planSymbolMatches
+// matches an identifier.
 func planSymbols(s *graph.Store, rev graph.Rev, units *[]graph.ID) func([]string) []intent.Symbol {
 	return func(names []string) []intent.Symbol {
 		var out []intent.Symbol
@@ -157,7 +235,7 @@ func planSymbols(s *graph.Store, rev graph.Rev, units *[]graph.ID) func([]string
 			}
 			for _, name := range names {
 				got := n.Attrs["name"]
-				if got != name && !strings.HasSuffix(got, "."+name) || seen[name] == 4 {
+				if got != name && !strings.HasSuffix(got, "."+name) || seen[name] == planSymbolMatches {
 					continue
 				}
 				seen[name]++
@@ -187,13 +265,16 @@ const (
 // project does not hold yet (intent.ResolvePlan), which reaches path rules
 // alone (a planned file has no unit, symbols or imports). Subject is the
 // conflict's subject as the lines print it (the path, or a unit or symbol
-// for a decision) and Path is Subject when that is a file, else "". A
-// boundary caution is From in Subject and To in To. Source is the knowledge
+// for a decision), which planWord may cut short. Path is the whole path when
+// the subject is a file, never cut, since it is what a note names and keys by,
+// and "" otherwise; Over says the subject is a file whose path is past
+// maxPlanPath, which no note can carry: Path is "" and it is counted, not
+// named. A boundary caution is From in Subject and To in To. Source is the knowledge
 // row a decision was compiled from and Trust the trust of the spec source
 // that declared the rule ("trusted" for a rule of an approved row).
 type PlanFact struct {
 	Path, Subject, To string
-	Planned           bool
+	Planned, Over     bool
 	RuleID, Kind      string
 	Source, Trust     string
 }
@@ -234,10 +315,10 @@ func factsOf(n planNames, sp *spec.Compiled) ([]PlanFact, int) {
 	var facts []PlanFact
 	for _, c := range engine.Conflicts(n.Store, n.Diff, rules) {
 		r := byID[c.RuleID]
-		subject := planWord(strings.TrimPrefix(string(c.Subject), "file:"))
-		f := PlanFact{Subject: subject, RuleID: r.ID, Source: r.Source, Trust: planTrust(sp, r.ID)}
-		if strings.HasPrefix(string(c.Subject), "file:") {
-			f.Path = subject
+		subject, file := strings.CutPrefix(string(c.Subject), "file:")
+		f := PlanFact{Subject: planWord(subject), RuleID: r.ID, Source: r.Source, Trust: planTrust(sp, r.ID)}
+		if file {
+			f.Path, f.Over = planPath(subject)
 		}
 		switch {
 		case c.Kind == engine.ConflictProtectedPath:
@@ -280,11 +361,21 @@ func plannedFacts(n planNames, rules []engine.Rule, sp *spec.Compiled) []PlanFac
 		if c.Kind != engine.ConflictProtectedPath {
 			continue
 		}
-		subject := planWord(strings.TrimPrefix(string(c.Subject), "file:"))
-		out = append(out, PlanFact{Path: subject, Subject: subject, Planned: true, RuleID: c.RuleID,
+		subject := strings.TrimPrefix(string(c.Subject), "file:")
+		path, over := planPath(subject)
+		out = append(out, PlanFact{Path: path, Over: over, Subject: planWord(subject), Planned: true, RuleID: c.RuleID,
 			Kind: PlanKindProtect, Trust: planTrust(sp, c.RuleID)})
 	}
 	return out
+}
+
+// planPath is p as a fact's Path: whole, or "" and over for one no note can
+// carry, where one such path would cost the note every other.
+func planPath(p string) (path string, over bool) {
+	if len(p) > maxPlanPath {
+		return "", true
+	}
+	return p, false
 }
 
 // planTrust is the trust word of the spec source that declared rule id, and
@@ -356,7 +447,9 @@ func planFactText(f PlanFact) string {
 	case f.Kind == PlanKindDecision:
 		return fmt.Sprintf("the plan touches %s; %s applies", f.Subject, planDecision(r))
 	}
-	return fmt.Sprintf("the plan names %s and %s; rule %s forbids edges from %s into %s", f.Subject, f.To, f.RuleID, f.Subject, f.To)
+	// The two are ids a repository's index holds, whose words may be anything.
+	from, to := shown(f.Subject), shown(f.To)
+	return fmt.Sprintf("the plan names %s and %s; rule %s forbids edges from %s into %s", from, to, f.RuleID, from, to)
 }
 
 // planDecision names a decision rule, with the knowledge row it was
@@ -368,8 +461,9 @@ func planDecision(r engine.Rule) string {
 	return fmt.Sprintf("decision %s (%s)", planWord(r.ID), planWord(r.Source))
 }
 
-// planWord is s as one printable token: control characters dropped, cut to
-// 60 runes.
+// planWord is s as one printable token: control characters dropped, and one
+// over 60 runes cut there and ended with "…", so a cut path is never taken for
+// a file's.
 func planWord(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -377,9 +471,12 @@ func planWord(s string) string {
 		}
 		return r
 	}, s)
-	for utf8.RuneCountInString(s) > 60 {
-		_, n := utf8.DecodeLastRuneInString(s)
-		s = s[:len(s)-n]
+	n := 0
+	for i := range s {
+		if n == 60 {
+			return s[:i] + "…"
+		}
+		n++
 	}
 	return s
 }

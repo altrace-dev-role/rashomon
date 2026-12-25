@@ -33,7 +33,7 @@ func FuzzCleanFill(f *testing.F) {
 	seps := []string{" ", "\x01", "\n", "\r\n", "\t", "\n\n \n", "\u0085", "\u2028", "\u200b "}
 	homes := []string{"/Users/zqhomer/src", "/home/zqhomer", `c:\users\zqhomer\src`, "/System/Volumes/Data/Users/zqhomer/a",
 		"/Volumes/Disk 1/Users/zqhomer/a", "-Users-zqhomer-src", "vscode://file/Users/zqhomer/a", "file:///c%3A/Users/zqhomer/a",
-		"/data/zqhomer/src", "~/.claude/projects/-data-zqhomer-src"}
+		"/data/zqhomer/src", "/host_mnt/Users/zqhomer/a", "/host_mnt/c/Users/zqhomer/a", "/host_mnt/data/zqhomer/a", "~/.claude/projects/-data-zqhomer-src"}
 	for i, said := range []string{"", "cd /Users/ada/src && make", "a\x1b[2J\x9bb\u202ec", "Authorization: Basic\x01", "\u2028/Users/ada",
 		"-----BEGIN " + "PRIVATE KEY-----\nabc", `C:\Users\John Smith\src`, "password:\n", "</script>", "\\", `"`} {
 		f.Add(said, uint8(i))

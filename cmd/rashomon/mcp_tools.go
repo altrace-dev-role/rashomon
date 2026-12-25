@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/altrace-dev-role/rashomon/internal/baseline"
 	"github.com/altrace-dev-role/rashomon/internal/brief"
 	"github.com/altrace-dev-role/rashomon/internal/graph"
 	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
@@ -27,6 +28,9 @@ const mcpInstructions = "Read-only facts about this repository, computed on this
 
 // mcpNoIndex is what the tools that read the index say without one.
 const mcpNoIndex = "there is no index of this repository, so nothing was looked up; `rashomon graph index` builds one"
+
+// mcpBadIndex is what they say of one that is there and does not load.
+const mcpBadIndex = "the index of this repository does not read, so nothing was checked; `rashomon graph index` writes it again"
 
 // mcpMaxPaths is how many paths one conflicts call takes.
 const mcpMaxPaths = 50
@@ -117,7 +121,11 @@ func mcpArgs(raw json.RawMessage, v any) error {
 	return nil
 }
 
-// at is the call's directory, absolute, and its project's root.
+// at is the call's directory, absolute, and its project's root. A directory the
+// call names is one of the project served, links resolved: the server may run
+// where the agent asking cannot read, and what another repository holds is not
+// its to hand over. Every refusal is the one sentence, so an answer does not
+// say whether a directory outside is there.
 func (m *mcpServer) at(dir string) (abs, root string, err error) {
 	name := dir
 	if name == "" {
@@ -131,11 +139,25 @@ func (m *mcpServer) at(dir string) (abs, root string, err error) {
 	if abs, err = filepath.Abs(dir); err != nil {
 		return "", "", err
 	}
-	root, ok := briefRoot(abs)
+	root, ok := "", name == m.dir || m.serves(abs)
+	if ok {
+		root, ok = briefRoot(abs)
+	}
 	if !ok {
-		return "", "", fmt.Errorf("%q is not a directory this process can read", name)
+		return "", "", fmt.Errorf("%q is not a directory of the project served that this process can read", name)
 	}
 	return abs, root, nil
+}
+
+// serves reports whether dir, with its links resolved, is in the project m
+// serves.
+func (m *mcpServer) serves(dir string) bool {
+	home, err := filepath.Abs(m.dir)
+	if err != nil {
+		return false
+	}
+	root, at := baseline.Key(home), baseline.Resolve(dir)
+	return at == root || baseline.Encloses(root, at)
 }
 
 // mcpBindings is the knowledge the person trusts, read raw under the store
@@ -183,6 +205,8 @@ func (m *mcpServer) brief(raw json.RawMessage) (mcpAnswer, error) {
 		text += "\n\n" + ib.Text()
 	case graph.FindIndex(abs) == "":
 		text += "\n\n" + mcpNoIndex
+	case ib.Unreadable:
+		text += "\n\n" + mcpBadIndex
 	default:
 		text += "\n\nthe repository index holds nothing for that task"
 	}
@@ -251,18 +275,22 @@ func (m *mcpServer) conflicts(raw json.RawMessage) (mcpAnswer, error) {
 		return a, errors.New(mcpNoIndex)
 	}
 	n, ok := planNamesOf([]byte(in.Plan), abs, mcpBindings, in.Paths...)
-	var unread []string
-	for _, p := range n.Unread {
-		unread = append(unread, shown(p))
+	if !ok {
+		return a, errors.New(mcpBadIndex)
 	}
+	var unread []string
 	if len(in.Paths) == 0 {
+		n.Unread = planUnread([]byte(in.Plan), abs, n)
 		if named := len(intent.NamedPaths([]byte(in.Plan))); named > intent.MaxPaths || len(in.Plan) > intent.MaxPromptBytes {
 			unread = []string{fmt.Sprintf("the rest of the plan (its first %d paths and %d bytes are read; paths takes up to %d files)",
 				intent.MaxPaths, intent.MaxPromptBytes, mcpMaxPaths)}
 		}
 	}
-	if !ok {
-		return a, errors.New("the index of this repository does not read, so nothing was checked; `rashomon graph index` writes it again")
+	for _, p := range n.Unread[:min(len(n.Unread), mcpMaxPaths)] {
+		unread = append(unread, shown(p))
+	}
+	if more := len(n.Unread) - mcpMaxPaths; more > 0 {
+		unread = append(unread, fmt.Sprintf("and %d more", more))
 	}
 	if len(n.Diff.Files)+len(n.Diff.Touched)+len(n.Planned) == 0 {
 		return a, errors.New("nothing named there is a file or symbol of this repository, so nothing was checked")
@@ -334,10 +362,14 @@ func conflictsText(n planNames, sp *spec.Compiled, facts []PlanFact, rules int, 
 	switch {
 	case len(facts) > 0:
 		fmt.Fprintf(&b, "%s met, checking %s:\n", counted(len(facts), "conflict"), checked)
-		for _, f := range facts[:min(len(facts), mcpMaxFacts)] {
-			fmt.Fprintf(&b, "- %s\n", planFactText(f))
+		listed := 0
+		for _, f := range facts {
+			if listed < mcpMaxFacts && !f.Over {
+				listed++
+				fmt.Fprintf(&b, "- %s\n", planFactText(f))
+			}
 		}
-		if more := len(facts) - mcpMaxFacts; more > 0 {
+		if more := len(facts) - listed; more > 0 {
 			fmt.Fprintf(&b, "- and %d more\n", more)
 		}
 	case rules > 0:

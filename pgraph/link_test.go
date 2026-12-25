@@ -373,6 +373,44 @@ func TestPL10_FingerprintIgnoresLayoutAndOwnName(t *testing.T) {
 			t.Errorf("%s: fingerprint unchanged", name)
 		}
 	}
+	// A comment that hangs on a node inside the body (a local declaration, a
+	// spec, a struct field) is a comment too.
+	plain := mk("package p\n\nfunc F() {\n\tvar x int\n\ttype T struct {\n\t\tA int\n\t}\n\t_ = x\n}\n")
+	noted := mk("package p\n\nfunc F() {\n\t// x is counted.\n\tvar x int // from zero\n\t// T holds A.\n\ttype T struct {\n\t\t// A is first.\n\t\tA int // whole\n\t}\n\t_ = x\n}\n")
+	if plain.Body != noted.Body || plain.Nodes != noted.Nodes {
+		t.Errorf("a comment on a declaration in the body changed the fingerprint: %d nodes, then %d", plain.Nodes, noted.Nodes)
+	}
+}
+
+// Two bodies that differ only in which optional part of a node is there, or in
+// a token the syntax tree keeps as a position, are two bodies: a pair read as
+// one would let a change of behaviour pass as a symbol that did not move.
+func TestPL10_FingerprintTellsOptionalPartsApart(t *testing.T) {
+	body := func(src string) string {
+		for _, f := range fingerprintsOfModule(t, map[string]string{"p.go": "package p\n\nfunc G(...int) {}\n\nfunc H(...any) {}\n\ntype X struct{ N int }\n\nfunc F(xs []int, ys []any, c chan int, n int) {\n" + src + "\n}\n"}) {
+			if strings.HasSuffix(f.ID, ".F") {
+				return f.Body
+			}
+		}
+		t.Fatalf("no fingerprint of F for %q", src)
+		return ""
+	}
+	for name, pair := range map[string][2]string{
+		"slice bounds":                {"_ = xs[1:]", "_ = xs[:1]"},
+		"slice bounds, one of three":  {"_ = xs[n:n:n]", "_ = xs[:n:n]"},
+		"slice or its spread":         {"H(ys)", "H(ys...)"},
+		"alias or defined type":       {"type T = X; var _ T", "type T X; var _ T"},
+		"for: init or post":           {"for n = 1; ; { }", "for ; ; n = 1 { }"},
+		"for: condition or none":      {"for n > 1 { }", "for { _ = n > 1 }"},
+		"value type or value":         {"var T, U = 1, 2; _, _ = T, U; var a X; _ = a", "var T, U = 1, 2; _, _ = T, U; var a = X{}; _ = a"},
+		"names against a type":        {"var a, b int; _, _ = a, b", "var a int; var b int; _, _ = a, b"},
+		"default or a receive":        {"select { case <-c: }", "select { default: <-c }"},
+		"inner literal typed or bare": {"_ = []X{X{1}}", "_ = []X{{1}}"},
+	} {
+		if body(pair[0]) == body(pair[1]) {
+			t.Errorf("%s: %q and %q have one fingerprint", name, pair[0], pair[1])
+		}
+	}
 }
 
 // Similarity measured on real bodies: the numbers LinkSimilarityPercent's

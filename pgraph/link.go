@@ -133,8 +133,11 @@ func shapeOf(fn *types.Func) string {
 }
 
 // normalize hashes the syntax trees of nodes, in order: each node's Go type and
-// bracketing, plus what the type alone does not say (identifier names,
-// literals, operators). self is the declaration being hashed: a use of it
+// bracketing, plus what the type alone does not say: identifier names,
+// literals, operators, and, where a child's place is told by which of its
+// siblings are there and not by its type, which are (present). A comment is not
+// syntax: the loader keeps the ones on declarations, and they are passed over,
+// uncounted. self is the declaration being hashed: a use of it
 // inside its own tree (recursion) hashes as a placeholder, so renaming a
 // recursive function is still a pure rename. It returns the hex SHA-256, the
 // number of nodes, and, when tokens is set, the sorted multiset of per-node
@@ -148,6 +151,9 @@ func normalize(info *types.Info, self types.Object, tokens bool, nodes ...ast.No
 			if x == nil {
 				fmt.Fprint(h, ")")
 				return true
+			}
+			if _, comment := x.(*ast.CommentGroup); comment {
+				return false
 			}
 			count++
 			tok := fmt.Sprintf("%T", x)
@@ -176,6 +182,20 @@ func normalize(info *types.Info, self types.Object, tokens bool, nodes ...ast.No
 				tok += fmt.Sprintf(" %v", x.Tok)
 			case *ast.ChanType:
 				tok += fmt.Sprintf(" %v", x.Dir)
+			case *ast.SliceExpr: // xs[1:] and xs[:1]
+				tok += present(x.Low != nil, x.High != nil, x.Max != nil)
+			case *ast.ForStmt: // for i++; ; {} and for ; ; i++ {}
+				tok += present(x.Init != nil, x.Cond != nil, x.Post != nil)
+			case *ast.CallExpr: // f(xs) and f(xs...)
+				tok += present(x.Ellipsis.IsValid())
+			case *ast.TypeSpec: // type T X and type T = X
+				tok += present(x.Assign.IsValid())
+			case *ast.ValueSpec: // var a T and var a = T
+				tok += present(x.Type != nil) + fmt.Sprintf(" %d", len(x.Names))
+			case *ast.CompositeLit: // T{a} and an elided {T, a}
+				tok += present(x.Type != nil)
+			case *ast.CommClause: // case <-c: and default: <-c
+				tok += present(x.Comm != nil)
 			}
 			fmt.Fprint(h, "("+tok)
 			if tokens {
@@ -188,6 +208,19 @@ func normalize(info *types.Info, self types.Object, tokens bool, nodes ...ast.No
 	}
 	sort.Slice(toks, func(i, j int) bool { return toks[i] < toks[j] })
 	return hex.EncodeToString(h.Sum(nil)), count, toks
+}
+
+// present spells which of a node's optional parts are there.
+func present(parts ...bool) string {
+	b := []byte{' '}
+	for _, p := range parts {
+		if p {
+			b = append(b, '1')
+		} else {
+			b = append(b, '0')
+		}
+	}
+	return string(b)
 }
 
 // similarity is the Dice coefficient of two sorted token multisets: twice the

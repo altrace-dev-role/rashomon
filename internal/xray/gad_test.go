@@ -127,7 +127,11 @@ func dom(t *testing.T, page []byte) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, chrome, "--headless", "--disable-gpu", "--virtual-time-budget=4000", "--dump-dom", "file://"+file).Output()
+	cmd := exec.CommandContext(ctx, chrome, "--headless", "--disable-gpu", "--virtual-time-budget=4000", "--dump-dom", "file://"+file)
+	// A helper the browser started can hold its output open after it has gone,
+	// and the read would wait for that one past any deadline.
+	cmd.WaitDelay = 5 * time.Second
+	out, err := cmd.Output()
 	doc, err := domOf(out, err)
 	if err != nil {
 		t.Fatalf("render: %v", err)

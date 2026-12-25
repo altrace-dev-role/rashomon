@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/altrace-dev-role/rashomon/internal/hookio"
 	"github.com/altrace-dev-role/rashomon/internal/install"
 	"github.com/altrace-dev-role/rashomon/internal/receipt"
+	"github.com/altrace-dev-role/rashomon/internal/regfile"
 	"github.com/altrace-dev-role/rashomon/internal/store"
 	"github.com/altrace-dev-role/rashomon/internal/verify"
 )
@@ -155,17 +155,14 @@ func withLastSession(b brief.Brief, st *store.Store, root, sessionID string, plu
 }
 
 // briefRoot is the project root of dir, baseline.Key as recap_stop.go reads
-// it, when dir is a directory this process can open.
+// it, when dir is a directory this process can open. A named pipe at dir is
+// refused and not waited on.
 func briefRoot(dir string) (string, bool) {
-	f, err := os.Open(dir)
+	f, err := regfile.OpenDir(dir)
 	if err != nil {
 		return "", false
 	}
-	fi, err := f.Stat()
 	_ = f.Close()
-	if err != nil || !fi.IsDir() {
-		return "", false
-	}
 	return baseline.Key(dir), true
 }
 

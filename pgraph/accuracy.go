@@ -93,8 +93,8 @@ type Labels struct {
 // ParseLabels reads a label file: LabelHeader, a line "corpus NAME", then one
 // edge per line as "caller<TAB>target" with symbol ids; lines starting with
 // "#" are comments. Strict: a repeated edge, a missing field, or a field
-// outside the stored-field alphabet is an error. Caps are checked before
-// parsing, and the result holds copies, not slices of b.
+// outside the stored-field alphabet is an error. A line may end in CRLF. Caps
+// are checked before parsing, and the result holds copies, not slices of b.
 func ParseLabels(b []byte) (Labels, error) {
 	var l Labels
 	if len(b) > MaxLabelBytes {
@@ -109,7 +109,8 @@ func ParseLabels(b []byte) (Labels, error) {
 			return Labels{}, fmt.Errorf("pgraph: labels are over %d lines", MaxLabelLines)
 		}
 		i := bytes.IndexByte(b, '\n')
-		line := string(b[:i])
+		// A checkout that writes CRLF ends each line with one more byte.
+		line := string(bytes.TrimSuffix(b[:i], []byte("\r")))
 		b = b[i+1:]
 		switch {
 		case n == 1:

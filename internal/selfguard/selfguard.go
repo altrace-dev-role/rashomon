@@ -9,7 +9,8 @@
 // learn promote, learn share, learn report --apply, summary on and off, bodies
 // on and off, purge, detach, pause,
 // resume, audit --keep, learn replay --label, learn mine, learn propose, learn
-// ingest and diagnose --out-pack. Each reads AgentSignal before it opens or
+// ingest, diagnose --out-pack, and measure --prepare of a store in use (an
+// empty scratch folder is any script's). Each reads AgentSignal before it opens or
 // writes anything, and returns Refusal.
 //
 // It detects and announces; it does not prevent. A process running as the

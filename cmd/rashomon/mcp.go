@@ -37,9 +37,11 @@ const (
 )
 
 // mcpLegacyVersions are the handshake revisions whose tools/list and
-// tools/call this server's results fit, newest first.
+// tools/call this server's results fit, newest first. 2025-03-26 is not one: it
+// is the revision that has a server take several messages in one line, which
+// this one refuses, so a client that asks for it is given the newest.
 func mcpLegacyVersions() []string {
-	return []string{mcpLegacy, "2025-06-18", "2025-03-26", "2024-11-05"}
+	return []string{mcpLegacy, "2025-06-18", "2024-11-05"}
 }
 
 // The keys a request of the newest revision carries in params._meta.

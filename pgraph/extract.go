@@ -13,8 +13,10 @@ import (
 // spelling with the ids of identity.go; v2 replaced the ordinals of those ids
 // (init#1, Outer$name#2) with a fingerprint of what the symbol is, so the next
 // Sync of a v0 or v1 log tombstones the facts that name an ordinal id and
-// asserts the v2 ones.
-const ExtractorVersion = "v2"
+// asserts the v2 ones; v3 fingerprints what v2 read alike (xs[1:] and xs[:1],
+// f(xs) and f(xs...), a local type and an alias, a for clause's place) and no
+// comment, so the ids that end in a fingerprint change once.
+const ExtractorVersion = "v3"
 
 func gotypesProducer() Producer {
 	p, err := newProducer("gotypes", ExtractorVersion, Proven)

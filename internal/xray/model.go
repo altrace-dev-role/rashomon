@@ -1,11 +1,13 @@
 package xray
 
 import (
+	"os"
 	"path/filepath"
 	"sort"
 	"time"
 
 	"github.com/altrace-dev-role/rashomon/internal/gad"
+	"github.com/altrace-dev-role/rashomon/internal/trace"
 	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
 	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
 )
@@ -13,6 +15,12 @@ import (
 // parallel bounds the transcripts read at once: a large one costs a few
 // hundred megabytes while its steps are held.
 const parallel = 4
+
+// sessionBytes bounds the transcripts one page is made from, by the size of
+// their files: every session's steps are held until the page is built, and a
+// project's history has no end. What is kept of a file is less than its size,
+// since the tools' output goes once the mistakes are read (dropOutput).
+const sessionBytes = 2 << 30
 
 // Model is everything the page shows.
 type Model struct {
@@ -69,11 +77,19 @@ type Known struct {
 }
 
 // LoadSessions reads the transcripts, a few at a time, oldest first. A file
-// that cannot be read is counted, never dropped in silence.
+// that cannot be read is counted, never dropped in silence, and so is one left
+// out because the later ones fill sessionBytes.
 func LoadSessions(files []File) (ss []Session, unread int) {
+	return loadSessions(files, sessionBytes)
+}
+
+// loadSessions is LoadSessions with the bound as a parameter.
+func loadSessions(files []File, budget int64) (ss []Session, unread int) {
+	files, unread = within(files, budget)
 	res := make([]Session, len(files))
 	errs := each(len(files), func(i int) (err error) {
 		res[i], err = LoadSession(files[i])
+		dropOutput(res[i].Steps)
 		return err
 	})
 	for i := range res {
@@ -89,6 +105,54 @@ func LoadSessions(files []File) (ss []Session, unread int) {
 	}
 	sort.SliceStable(ss, func(i, j int) bool { return ss[i].Start.Before(ss[j].Start) })
 	return ss, unread
+}
+
+// within is the files whose sizes, the last written first, add up to budget at
+// most, in the order given, and how many that leaves out. A file with no size
+// to be read is kept, and LoadSession says what is wrong with it.
+func within(files []File, budget int64) (kept []File, over int) {
+	type sized struct {
+		at    int
+		size  int64
+		mtime time.Time
+	}
+	all := make([]sized, len(files))
+	total := int64(0)
+	for i, f := range files {
+		all[i].at = i
+		if fi, err := os.Stat(f.Path); err == nil && fi.Mode().IsRegular() {
+			all[i].size, all[i].mtime = fi.Size(), fi.ModTime()
+			total += fi.Size()
+		}
+	}
+	if total <= budget {
+		return files, 0
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].mtime.After(all[j].mtime) })
+	keep := make([]bool, len(files))
+	for _, s := range all {
+		if s.size <= budget {
+			budget -= s.size
+			keep[s.at] = true
+		}
+	}
+	for i, f := range files {
+		if keep[i] {
+			kept = append(kept, f)
+		}
+	}
+	return kept, len(files) - len(kept)
+}
+
+// dropOutput lets go of what the tools printed: the episodes are read from it
+// (LoadSession), no page is, and it is most of a transcript. It is not done in
+// LoadSession, whose other caller reads it.
+func dropOutput(steps []trace.Step) {
+	for i := range steps {
+		if r := steps[i].Result; r != nil {
+			r.Output = ""
+		}
+	}
 }
 
 // BuildModel measures the sessions against the graph.
