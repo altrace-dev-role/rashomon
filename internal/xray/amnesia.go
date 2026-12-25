@@ -81,7 +81,8 @@ type Amnesia struct {
 	// work driven by other agents, or prompts that stated none.
 	NoRules int `json:"noRules"`
 	// Score is Dropped over Checks as a percentage, at least 1 when any was
-	// dropped, and -1 when nothing was measured.
+	// dropped and at most 99 when any was kept, and -1 when nothing was
+	// measured.
 	Score int    `json:"score"`
 	Tapes []Tape `json:"tapes"`
 }
@@ -118,9 +119,13 @@ func MeasureAmnesia(ss []Session) Amnesia {
 	a.Score = -1
 	if a.Checks > 0 {
 		a.Score = (a.Dropped*100 + a.Checks/2) / a.Checks
-		// A 0 is read as every rule kept: one dropped of 201 is no such thing.
+		// A 0 is read as every rule kept, and a 100 as none: one dropped of
+		// 201 is no such thing, and nor is one kept of them.
 		if a.Dropped > 0 && a.Score == 0 {
 			a.Score = 1
+		}
+		if a.Dropped < a.Checks && a.Score == 100 {
+			a.Score = 99
 		}
 	}
 	sort.SliceStable(a.Tapes, func(i, j int) bool { return lost(a.Tapes[i]) > lost(a.Tapes[j]) })

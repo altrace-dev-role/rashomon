@@ -52,10 +52,15 @@ func TestW9_AStepsDirectoryIsHeldOnce(t *testing.T) {
 			t.Errorf("%s: %d bytes of directories held for a file of %d", name, n, len(src))
 		}
 	}
-	many := "          pytest\n          cd api && pytest\n"
+	many := ciSteps + "      - working-directory: backend\n        run: |\n          pytest\n          cd api && pytest\n"
+	if got, ok := Infer(project(t, map[string]string{ciFile: many})); !ok || got.More != 1 || got.Dir != "backend" {
+		t.Errorf("Infer = %q in %q and %d more (ok %v), want pytest in backend and 1 more", got.Argv, got.Dir, got.More, ok)
+	}
+	most := strings.Repeat("d", 4096) // maxDir, written out so that a change of it is seen
 	checkCI(t, []ciRow{
-		{"the commands after the first are counted", ciSteps + "      - working-directory: backend\n        run: |\n" + many, "pytest", "backend", true},
-		{"a directory longer than any path", ciSteps + "      - run: pytest\n        working-directory: " + dir + "/dd\n", "cargo test", "", false},
+		{"the commands after the first are counted", many, "pytest", "backend", true},
+		{"a directory as long as is read", ciSteps + "      - run: pytest\n        working-directory: " + most + "\n", "pytest", most, true},
+		{"a directory a byte longer", ciSteps + "      - run: pytest\n        working-directory: " + most + "d\n", "cargo test", "", false},
 		{"two in one step", ciSteps + "      - working-directory: a\n        run: pytest\n        working-directory: b\n", "cargo test", "", false},
 		{"one in each step", ciSteps + "      - run: tox\n        working-directory: a\n      - run: pytest\n        working-directory: b\n", "pytest", "b", true},
 	})
@@ -67,7 +72,7 @@ func TestW9_AStepsDirectoryIsHeldOnce(t *testing.T) {
 // of the line. A cd to an absolute directory is out of the checkout after
 // another cd too: `cd a && cd /srv` read as a/srv. Break: drop either bound.
 func TestW9_AChainOfDirectoryChangesIsBounded(t *testing.T) {
-	deep := strings.Repeat("d", maxDir-1)
+	deep := strings.Repeat("d", 4096) // maxDir, written out so that a change of it is seen
 	for _, tc := range []struct {
 		name, line, dir string
 		ok              bool
@@ -76,7 +81,8 @@ func TestW9_AChainOfDirectoryChangesIsBounded(t *testing.T) {
 		{"one more", strings.Repeat("cd a;", maxMoves+1) + "pytest", "", false},
 		{"one more, to nowhere", strings.Repeat("cd .;", maxMoves+1) + "pytest", "", false},
 		{"as deep as is read", "cd " + deep + " && cd . && pytest", deep, true},
-		{"deeper", "cd " + deep + " && cd a && pytest", "", false},
+		{"a byte deeper", "cd " + deep + "d && pytest", "", false},
+		{"a byte deeper, by two changes", "cd " + deep[:4095] + " && cd a && pytest", "", false},
 		{"absolute after another", "cd a && cd /srv && pytest", "", false},
 		{"back, and into another", "cd a && cd ../b && pytest", "b", true},
 	} {

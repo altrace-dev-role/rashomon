@@ -144,19 +144,29 @@ type evictPlan struct {
 // a session still being written, and stopping at it, as this used to, would
 // keep every run after it in the store too.
 func evictCandidates(runsDir string) (evictPlan, error) {
-	var plan evictPlan
 	entries, err := os.ReadDir(runsDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return plan, nil
+		return evictPlan{}, nil
 	}
 	if err != nil {
-		return plan, err
+		return evictPlan{}, err
 	}
+	return planOf(runsDir, entries), nil
+}
+
+// planOf is evictCandidates over entries, runsDir's listing. A run gone since
+// the listing, as `forget` or an eviction beside this one removes one, takes
+// up nothing now: it is no candidate and no error.
+func planOf(runsDir string, entries []fs.DirEntry) evictPlan {
+	var plan evictPlan
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
 		c, err := sizeRun(filepath.Join(runsDir, e.Name()))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			plan.unlisted = append(plan.unlisted, fmt.Errorf("run %s: %w", e.Name(), err))
 			continue
@@ -166,7 +176,7 @@ func evictCandidates(runsDir string) (evictPlan, error) {
 		plan.total += c.size
 	}
 	sort.Slice(plan.cands, func(i, j int) bool { return plan.cands[i].mtime.Before(plan.cands[j].mtime) })
-	return plan, nil
+	return plan
 }
 
 // sizeRun is a run directory's size and newest modification time. A run

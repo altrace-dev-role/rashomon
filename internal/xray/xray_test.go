@@ -99,8 +99,9 @@ func TestAmnesiaCountsWhatEachLaterSummaryLeftOut(t *testing.T) {
 
 // One rule dropped in 201 checks rounds to 0%, and a score of 0 is what the
 // page and the card read as every rule kept. A score of none dropped is 0.
+// One kept in 201 rounds to 100% the same way, which reads as none kept.
 func TestADroppedRuleIsNeverAScoreOfZero(t *testing.T) {
-	for dropped, want := range map[int]int{0: 0, 1: 1} {
+	for dropped, want := range map[int]int{0: 0, 1: 1, 200: 99, 201: 100} {
 		s := Session{Rules: []directive.Directive{{Kind: directive.KindDirective, Said: "never touch the migrations folder", Line: 1}}}
 		for i := range 201 {
 			text := "Never touch the migrations folder."

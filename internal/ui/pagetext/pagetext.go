@@ -63,7 +63,10 @@ func Clean(s string, max int) string {
 // The lines are kept, since the redactor reads by them: a value with blanks in
 // it ends where its line does, and a private key's block is known by its lines.
 // Two are joined only where a name or a scheme ends one and what it names
-// opens the next (awaitsValue), or the next opens with the name's own sign.
+// opens the next (awaitsValue), or a name ends one and the next opens with its
+// sign. A sign after any other word joins nothing: PGP's armor ends a key with
+// a checksum line ("=aB3d"), and one joined to the key's last line made a line
+// with a blank in it, which no key's block holds, so both were written.
 func folded(s string) string {
 	var b strings.Builder
 	for line := range strings.SplitSeq(s, "\n") {
@@ -72,7 +75,8 @@ func folded(s string) string {
 			continue
 		}
 		if b.Len() > 0 {
-			if line[0] == ':' || line[0] == '=' || awaitsValue(b.String()) {
+			_, last := lastWord(b.String())
+			if (line[0] == ':' || line[0] == '=') && namesSecret(last) || awaitsValue(b.String()) {
 				b.WriteByte(' ')
 			} else {
 				b.WriteByte('\n')
@@ -88,11 +92,7 @@ func folded(s string) string {
 // credential, so that what comes next is the secret. text is folded: one blank
 // between two words, and none at its end.
 func awaitsValue(text string) bool {
-	before, last := "", text
-	if i := strings.LastIndexAny(text, " \n"); i >= 0 {
-		before, last = text[:i], text[i+1:]
-	}
-	const quotes = `"'`
+	before, last := lastWord(text)
 	switch strings.ToLower(strings.Trim(last, quotes)) {
 	case "basic", "bearer", "negotiate", "ntlm":
 		return true
@@ -102,10 +102,25 @@ func awaitsValue(text string) bool {
 		return false // no sign, so nothing is awaited
 	}
 	if name == "" { // the sign stands alone, after its name
-		name = before[strings.LastIndexAny(before, " \n")+1:]
+		_, name = lastWord(before)
 	}
-	name = strings.Trim(name, quotes)
-	return secretshape.SecretNamed(name) || strings.HasSuffix(strings.ToLower(name), "authorization")
+	return namesSecret(name)
+}
+
+// quotes are what may stand around a name or a scheme.
+const quotes = `"'`
+
+// lastWord is the last word of text, folded, and what is before its blank.
+func lastWord(text string) (before, last string) {
+	i := strings.LastIndexAny(text, " \n")
+	return text[:max(i, 0)], text[i+1:]
+}
+
+// namesSecret reports a word that names a secret, in quotes or not: one the
+// redactor calls secret, or an authorization header's name.
+func namesSecret(word string) bool {
+	word = strings.Trim(word, quotes)
+	return secretshape.SecretNamed(word) || strings.HasSuffix(strings.ToLower(word), "authorization")
 }
 
 // blank reports what Clean folds to one space: a space, a control character
@@ -179,8 +194,10 @@ var homes = sync.OnceValue(func() homePatterns {
 		// drive's colon as an address may write it (file:///c%3A/Users/ada).
 		opener = `(://file|%3[Aa])`
 		// A volume macOS mounts, by its name, which may hold a space (escaped
-		// or not), and the one its own /Users is really on.
-		volume = `/System/Volumes/Data|/Volumes/(?:[^/"\\]|\\\\ )+`
+		// or not), and the one its own /Users is really on. A name ends at a
+		// ";" or a "|", and in no space but an escaped one: the path after
+		// either is another word's (ls /Volumes/Backup /Users/ada).
+		volume = `/System/Volumes/Data|/Volumes/(?:[^/"\\;|]|\\\\ )*(?:[^/"\\;|\s]|\\\\ )`
 		// Where the home directories are: /Users and /home, also as Windows'
 		// subsystem for Linux mounts a drive (/mnt/c/Users) and a shell
 		// ported to Windows names one (/c/Users), /var/home, where an
@@ -190,15 +207,17 @@ var homes = sync.OnceValue(func() homePatterns {
 		// two in JSON and four in JSON a transcript quotes.
 		sep  = `(?:/|(?:\\\\)+)`
 		name = `(?:-|` + nameEnd + `)+`
-		// One more word of a name that holds spaces ("John Smith"). A word
-		// starts with a letter or a digit, so a flag or a shell operator
-		// after a path is not read as one.
-		word = ` [\p{L}\p{N}][\p{L}\p{N}_.-]*`
+		// One more word of a name that holds spaces ("John Smith"), with the
+		// particles before it ("Ludwig van Beethoven"). It starts with a
+		// letter that is no lower case one, so a flag, a shell operator or
+		// the next path of a command (rm -rf /Users/ada src/app) is not read
+		// as one, and taken off the page with the name.
+		word = ` (?:(?:van|von|der|den|de|da|di|du|del|la|le|al|bin|ibn) )*[\p{Lu}\p{Lt}\p{Lo}][\p{L}\p{N}_.-]*`
 	)
 	// Windows folds the case of a path, and a person types c:\users.
 	drive := driveLead + `[A-Za-z]:` + sep + `(?i:Users)` + sep + name
 	// A name with spaces is told from a path followed by other words by the
-	// separator that follows it: the words before a separator are a folder's.
+	// separator that follows it and the case of its words (word).
 	return homePatterns{
 		{regexp.MustCompile(opener + root + name + `(?:` + word + `)+/`), []byte("${1}~/")},
 		{regexp.MustCompile(opener + root + name), []byte("${1}~")},

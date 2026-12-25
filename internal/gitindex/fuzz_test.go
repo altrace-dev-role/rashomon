@@ -34,10 +34,11 @@ func FuzzParseSealed(f *testing.F) {
 		if len(body) > 64<<10 {
 			return
 		}
-		sealed, rawsz := seal(body), sha1.Size
+		sealWith, rawsz := seal, sha1.Size
 		if long {
-			sealed, rawsz = seal256(body), sha256.Size
+			sealWith, rawsz = seal256, sha256.Size
 		}
+		sealed := sealWith(body)
 		ix, err := Parse(sealed)
 		never, nerr := ParseBy(sealed, func() bool { return false })
 		if !reflect.DeepEqual(ix, never) || !reflect.DeepEqual(err, nerr) {
@@ -82,8 +83,9 @@ func FuzzParseSealed(f *testing.F) {
 		if ix.Entries == 0 {
 			return
 		}
-		// Cut inside the last entry, the body is no index.
-		if cut, cerr := Parse(seal(body[:off-1])); cut != nil || cerr == nil {
+		// Cut inside the last entry, the body is no index. It is sealed by its
+		// own hash: under the other, the length of an object's name refuses it.
+		if cut, cerr := Parse(sealWith(body[:off-1])); cut != nil || cerr == nil {
 			t.Fatalf("%x: read after its last entry lost a byte", body)
 		}
 	})

@@ -72,6 +72,10 @@ func TestFillWritesNoHomeDirectoryNameInTheOtherFormsOfOne(t *testing.T) {
 		"cat /var/home/ada/notes":                   "cat ~/notes",
 		"open /Users/John Smith/x":                  "open ~/x",
 		"open /home/Mary Jane Watson/a/b":           "open ~/a/b",
+		"open /home/Ludwig van Beethoven/a":         "open ~/a",
+		"rm -rf /Users/ada src/app":                 "rm -rf ~ src/app",
+		"cp -r /home/ada docs old/docs":             "cp -r ~ docs old/docs",
+		`dir C:\Users\ada src\app`:                  `dir ~ src\app`,
 		"cd /Users/ada && make -C sub/dir":          "cd ~ && make -C sub/dir",
 		"cp /Users/ada/a.txt b/c":                   "cp ~/a.txt b/c",
 		"file:///Users/ada/x:/home/ada/y":           "file://~/x:~/y",
@@ -165,24 +169,30 @@ func TestFillWritesNoHomeDirectoryOfThePersonItIsMadeFor(t *testing.T) {
 
 // The forms of a home a tool writes and a person does not: a drive in lower
 // case, a drive's colon escaped in a file's address, an editor's own link, and
-// a volume macOS mounts. A route that only reads like one is left.
+// a volume macOS mounts. A route that only reads like one is left, and so are
+// the words between a volume and a home that is not on it.
 func TestFillWritesNoHomeDirectoryNameInAnAddressOrOnAVolume(t *testing.T) {
 	t.Setenv("HOME", "/root")
 	t.Setenv("USERPROFILE", "/root")
 	for said, want := range map[string]string{
-		`cd c:\users\ada\src`:                         `cd ~\src`,
-		"file:///c%3A/Users/ada/x":                    "file:///c%3A~/x",
-		"file:///c%3a/Users/John Smith/x":             "file:///c%3a~/x",
-		"vscode://file/Users/ada/a.go:3":              "vscode://file~/a.go:3",
-		"vscode://file/root/a.go":                     "vscode://file~/a.go",
-		"ls /System/Volumes/Data/Users/ada/src":       "ls ~/src",
-		"ls /System/Volumes/Data/root/src":            "ls ~/src",
-		"cp /Volumes/Backup/Users/ada/a b":            "cp ~/a b",
-		"cp '/Volumes/Macintosh HD/Users/ada/a' b":    "cp '~/a' b",
-		`cp /Volumes/Macintosh\ HD/Users/ada/a b`:     "cp ~/a b",
-		"ls >-Users-ada-src":                          "ls >-~-src",
-		"ls /Volumes/Backup/src":                      "ls /Volumes/Backup/src",
-		"GET /users/42 and x/System/Volumes/Data/abc": "GET /users/42 and x/System/Volumes/Data/abc",
+		`cd c:\users\ada\src`:                               `cd ~\src`,
+		"file:///c%3A/Users/ada/x":                          "file:///c%3A~/x",
+		"file:///c%3a/Users/John Smith/x":                   "file:///c%3a~/x",
+		"vscode://file/Users/ada/a.go:3":                    "vscode://file~/a.go:3",
+		"vscode://file/root/a.go":                           "vscode://file~/a.go",
+		"ls /System/Volumes/Data/Users/ada/src":             "ls ~/src",
+		"ls /System/Volumes/Data/root/src":                  "ls ~/src",
+		"cp /Volumes/Backup/Users/ada/a b":                  "cp ~/a b",
+		"cp '/Volumes/Macintosh HD/Users/ada/a' b":          "cp '~/a' b",
+		`cp /Volumes/Macintosh\ HD/Users/ada/a b`:           "cp ~/a b",
+		`cp /Volumes/Old\ /Users/ada/a b`:                   "cp ~/a b",
+		"ls /Volumes/Backup /Users/bob":                     "ls /Volumes/Backup ~",
+		"diskutil unmount /Volumes/Disk; cd /Users/bob/src": "diskutil unmount /Volumes/Disk; cd ~/src",
+		"ls /Volumes/Disk;/Users/bob/run":                   "ls /Volumes/Disk;~/run",
+		"cat /Volumes/Disk|/Users/bob/run":                  "cat /Volumes/Disk|~/run",
+		"ls >-Users-ada-src":                                "ls >-~-src",
+		"ls /Volumes/Backup/src":                            "ls /Volumes/Backup/src",
+		"GET /users/42 and x/System/Volumes/Data/abc":       "GET /users/42 and x/System/Volumes/Data/abc",
 	} {
 		b, err := Fill(DataMark, said)
 		if err != nil {
@@ -247,6 +257,12 @@ func TestCleanRedactsASecretABlankPartsFromItsName(t *testing.T) {
 	key := "-----BEGIN RSA " + "PRIVATE KEY-----\r\nQUJD\r\nREVG\r\n-----END RSA " + "PRIVATE KEY-----\r\nand go on"
 	if got := Clean(key, 200); strings.Contains(got, "QUJD") || strings.Contains(got, "REVG") || !strings.HasSuffix(got, " and go on") {
 		t.Errorf("a key's lines are written: %q", got)
+	}
+	// PGP's armor ends the key with a checksum line that opens with the sign a
+	// name's value does. Break: join it to the short line before it.
+	armor := "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----\nVersion: 1\n\nQUJD\nREVG\n=aB3d\n-----END PGP " + "PRIVATE KEY BLOCK-----\nand go on"
+	if got := Clean(armor, 400); strings.Contains(got, "QUJD") || strings.Contains(got, "REVG") || strings.Contains(got, "aB3d") || !strings.HasSuffix(got, " and go on") {
+		t.Errorf("an armored key's lines are written: %q", got)
 	}
 	if got := Clean("the plan:\nfirst this\nthen: that", 200); got != "the plan: first this then: that" {
 		t.Errorf("Clean of lines with no secret is %q", got)

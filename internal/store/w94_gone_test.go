@@ -37,6 +37,33 @@ func TestW94_ARunGoneSinceTheListingIsLeftOut(t *testing.T) {
 	}
 }
 
+// TestW9_ARunGoneSinceTheListingIsNoErrorToEvict: a run removed between the
+// listing of the runs and the sizing of it is in no plan and fails no
+// eviction; the run beside it is planned. Break: count sizeRun's
+// fs.ErrNotExist among the runs that could not be listed.
+func TestW9_ARunGoneSinceTheListingIsNoErrorToEvict(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"gone", "kept"} {
+		if err := os.Mkdir(filepath.Join(dir, name), dirMode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name, "f"), []byte("hello"), fileMode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "gone")); err != nil {
+		t.Fatal(err)
+	}
+	plan := planOf(dir, entries)
+	if len(plan.unlisted) != 0 || len(plan.cands) != 1 || plan.cands[0].name != "kept" || plan.total != 5 {
+		t.Errorf("the plan is %+v; want kept alone, of 5 bytes, and no error", plan)
+	}
+}
+
 // TestW94_AFileGoneSinceTheListingIsNotSized: a table's temporary name,
 // renamed while the run is sized, takes up nothing and leaves the run in the
 // eviction plan. A run whose files are all gone has the directory's own time,

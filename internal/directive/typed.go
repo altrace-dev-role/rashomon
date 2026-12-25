@@ -456,12 +456,13 @@ func (f *facts) take(path int, v []byte, truncated bool) bool {
 	case pUUID:
 		// A uuid past maxTypedShort is none, as it is to boundaryUUID: its
 		// first bytes alone are another uuid, which another record may hold.
+		// One that is no string is kept as its JSON text, and there is none.
 		if f.uuid = append(f.uuid[:0], v...); truncated {
 			f.uuid = f.uuid[:0]
 		}
 	case pParent:
-		// A parent past it names no kept record, and is no missing one: one
-		// byte more than any uuid kept, it dangles.
+		// A parent past it names no kept record, and is no missing one: made
+		// longer than any uuid kept, by maxTypedShort zero bytes, it dangles.
 		if f.parent = append(f.parent[:0], v...); truncated {
 			f.parent = append(f.parent, make([]byte, maxTypedShort)...)
 		}

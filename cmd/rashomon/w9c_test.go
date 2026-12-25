@@ -87,7 +87,8 @@ func TestPurge_RemoveCommandNamesOnePathInPowerShell(t *testing.T) {
 // person answers yes to, and a file left in the store whose name holds an
 // escape sequence or a newline could rewrite it. The name is quoted, and no
 // command is given for it, since the command would hold the runes; a plain
-// name beside it keeps its command. Break: print a name as it is.
+// name beside it keeps its command. The lines printed once the purge has run
+// name the same paths, and quote them too. Break: print a name as it is.
 func TestPurge_ThePlanPrintsNoControlRune(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("windows keeps no control rune in a file name")
@@ -117,6 +118,40 @@ func TestPurge_ThePlanPrintsNoControlRune(t *testing.T) {
 		"characters a terminal would act on", removeCommand(filepath.Join(root, "notes.txt"), file)} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the plan lacks %q:\n%s", want, got)
+		}
+	}
+
+	// The paths that come from the environment and not the store: the
+	// settings file, kept or removed, and the binary, kept or removed.
+	out.Reset()
+	odd := purgeTarget{root: root, settingsPath: "/s\x1b[1m", binary: "/b\x1b[1m"}
+	printPurgePlan(&out, odd, plan, false)
+	odd.settingsGoes, plan.Binary = true, odd.binary
+	printPurgePlan(&out, odd, plan, true)
+	got = out.String()
+	if strings.Contains(got, "\x1b") {
+		t.Errorf("the plan holds an escape rune: %q", got)
+	}
+	for _, want := range []string{`  "/s\x1b[1m" -- kept; `, "  \"/s\\x1b[1m\"\n", "  \"/b\\x1b[1m\"\n",
+		`"/b\x1b[1m" -- the binary, kept without --binary; remove it by hand; `} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the plan lacks %q:\n%s", want, got)
+		}
+	}
+
+	// What is said once the purge has run: each path, on a line of its own.
+	out.Reset()
+	printPurgeOutcome(&out, purge.Outcome{Removed: []string{"/a\x1b[1m"}, Left: []string{"/b\nc"}, NotDir: []string{"/d\x1b[1m"},
+		Remaining: []string{"/e\x1b[1m"}, Stranded: []string{"/f\x1b[1m", "/plain"}})
+	got = out.String()
+	if strings.Contains(got, "\x1b") || strings.Count(got, "\n") != 6 {
+		t.Errorf("the outcome holds an escape rune, or a path wrote a line: %q", got)
+	}
+	for _, want := range []string{`removed "/a\x1b[1m"`, `left "/b\nc" -- not empty`, `left "/d\x1b[1m" -- no longer`, `left "/e\x1b[1m" -- still there`,
+		`left "/f\x1b[1m" -- could not be removed; remove it by hand; its name holds`,
+		"left /plain -- could not be removed; remove it with: " + removeCommand("/plain", file)} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the outcome lacks %q:\n%s", want, got)
 		}
 	}
 }

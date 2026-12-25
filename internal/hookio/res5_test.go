@@ -86,9 +86,9 @@ var res5Dirs = []string{
 // after it. Not a closed shape: a key it does not name is read and dropped.
 // A hook reaches it through HasPassed, from two Stop steps
 // (gateinfer_stop.go, laststop.go) and SessionStart's brief (brief.go). It
-// opens with os.Open, as ReadIndex and ReadCheckpoints do, not regfile.Open,
-// so a named pipe at its path would wait: a limit the three share. It
-// decodes no payload and no tool_input span.
+// opens through regfile.Open, as ReadIndex and ReadCheckpoints do, so a named
+// pipe at the path of any of the three is an error, never a wait. It decodes
+// no payload and no tool_input span.
 //
 // hook.knowDecodeOne decodes rashomon's own knowledge-trust.json under the
 // store root (the trust step, rulings 48 and 62), a file only the person's

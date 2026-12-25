@@ -155,6 +155,54 @@ func TestW94_AFailureOverAReplacedFileKeepsTheClaims(t *testing.T) {
 	}
 }
 
+// TestW9_AMergeKeepsTheLaterEvaluation: a failure whose write lands after that
+// of a Stop evaluated later leaves the Stop's time and health, so status does
+// not go back to an older evaluation; one of the same millisecond is the
+// write's. A claim made by an older write still stands. Break: carry the two
+// facts whatever their time.
+func TestW9_AMergeKeepsTheLaterEvaluation(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	for _, tc := range []struct {
+		name    string
+		at      time.Time
+		last    time.Time
+		healthy bool
+	}{
+		{"an older one", now.Add(-time.Second), now, true},
+		{"one of the same time", now, now, false},
+		{"a later one", now.Add(time.Second), now.Add(time.Second), false},
+	} {
+		root := t.TempDir()
+		markInstalled(t, root)
+		path := statePath(root)
+		if _, err := Claim(root, "a", "a0", now.Add(-time.Minute), true); err != nil {
+			t.Fatal(err)
+		}
+		stale, err := readState(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Claim(root, "b", "b1", now, true); err != nil {
+			t.Fatal(err)
+		}
+		stale.LastEvaluatedAtUnixMS, stale.Healthy, stale.evaluated = tc.at.UnixMilli(), false, true
+		stale.Spoken["a"] = "a1"
+		if err := writeState(path, stale, "a"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := readState(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.LastEvaluatedAtUnixMS != tc.last.UnixMilli() || got.Healthy != tc.healthy {
+			t.Errorf("%s: last %d, healthy %v; want %d, %v", tc.name, got.LastEvaluatedAtUnixMS, got.Healthy, tc.last.UnixMilli(), tc.healthy)
+		}
+		if got.Spoken["a"] != "a1" || got.Spoken["b"] != "b1" {
+			t.Errorf("%s: spoken %v, want a1 and b1", tc.name, got.Spoken)
+		}
+	}
+}
+
 // TestW94_AStaleWriteOverADamagedFileStillLands: the file was replaced since
 // the read by one that does not read: there is nothing to merge, and the
 // write goes on with what it holds, leaving no temporary file. Break: return

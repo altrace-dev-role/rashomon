@@ -383,26 +383,34 @@ func TestParseRefusals(t *testing.T) {
 	wantRefused(t, "sparse index", tail('s', 'd', 'i', 'r', 0, 0, 0, 0), "required extension \"sdir\"")
 }
 
-// TestParseTruncated cuts a valid version 2 and version 4 index at every
-// length and expects a refusal each time, never part of an index: first as
-// cut, where the checksum fails, then with the cut body sealed again, where
-// the entries themselves must refuse it.
+// TestParseTruncated cuts a valid version 2 and version 4 index, of each hash,
+// at every length and expects a refusal each time, never part of an index:
+// first as cut, where the checksum fails, then with the cut body sealed again
+// by the same hash, where the entries themselves must refuse it.
 func TestParseTruncated(t *testing.T) {
-	v2 := indexBody(2, sha1.Size, regular("a.txt", "dir/b.go", "e"))
-	v4 := indexBody(4, sha1.Size, regular("dir/a", "dir/b", "e"))
-	for _, body := range [][]byte{v2, v4} {
-		whole := seal(body)
+	v2, v4 := regular("a.txt", "dir/b.go", "e"), regular("dir/a", "dir/b", "e")
+	for _, row := range []struct {
+		label string
+		body  []byte
+		seal  func([]byte) []byte
+	}{
+		{"version 2, sha1", indexBody(2, sha1.Size, v2), seal},
+		{"version 4, sha1", indexBody(4, sha1.Size, v4), seal},
+		{"version 2, sha256", indexBody(2, sha256.Size, v2), seal256},
+		{"version 4, sha256", indexBody(4, sha256.Size, v4), seal256},
+	} {
+		whole := row.seal(row.body)
 		if _, err := Parse(whole); err != nil {
-			t.Fatalf("whole index: %v", err)
+			t.Fatalf("%s: whole index: %v", row.label, err)
 		}
 		for cut := 0; cut < len(whole); cut++ {
 			if ix, err := Parse(whole[:cut]); ix != nil || err == nil {
-				t.Errorf("cut at %d of %d bytes: index %v, error %v", cut, len(whole), ix, err)
+				t.Errorf("%s: cut at %d of %d bytes: index %v, error %v", row.label, cut, len(whole), ix, err)
 			}
 		}
-		for cut := 12; cut < len(body); cut++ {
-			if ix, err := Parse(seal(body[:cut])); ix != nil || err == nil {
-				t.Errorf("body cut at %d of %d bytes, sealed again: index %v, error %v", cut, len(body), ix, err)
+		for cut := 12; cut < len(row.body); cut++ {
+			if ix, err := Parse(row.seal(row.body[:cut])); ix != nil || err == nil {
+				t.Errorf("%s: body cut at %d of %d bytes, sealed again: index %v, error %v", row.label, cut, len(row.body), ix, err)
 			}
 		}
 	}

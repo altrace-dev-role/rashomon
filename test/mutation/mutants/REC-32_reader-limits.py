@@ -62,7 +62,7 @@ m("REC-32 forget --host records the host only after every run was rewritten", "i
   "TestForgetHost_APartialForgetSaysLaterReportsLeaveItOutOnlyWithItsRecord")
 m("REC-32 eviction stops at a run it cannot list", "internal/store/evict.go",
   "\t\t\tplan.unlisted = append(plan.unlisted, fmt.Errorf(\"run %s: %w\", e.Name(), err))\n\t\t\tcontinue\n",
-  "\t\t\treturn plan, err\n", "TestREC32_EvictContinuesPastUnreadableRun")
+  "\t\t\treturn evictPlan{unlisted: []error{err}}\n", "TestREC32_EvictContinuesPastUnreadableRun")
 m("REC-32 eviction drops the error of a run it cannot list", "internal/store/evict.go",
   "\ttotal, errs := plan.total, plan.unlisted\n", "\ttotal, errs := plan.total, []error(nil)\n",
   "TestREC32_EvictContinuesPastUnreadableRun")

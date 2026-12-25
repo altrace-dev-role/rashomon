@@ -106,21 +106,7 @@ func cmdPurge(args []string, stdout io.Writer) error {
 	fault.Inject(fault.PointPurgeAfterDetach)
 
 	out := plan.Execute()
-	for _, p := range out.Removed {
-		fmt.Fprintf(stdout, "rashomon: removed %s\n", p)
-	}
-	for _, p := range out.Left {
-		fmt.Fprintf(stdout, "rashomon: left %s -- not empty\n", p)
-	}
-	for _, p := range out.NotDir {
-		fmt.Fprintf(stdout, "rashomon: left %s -- no longer a directory watch created (a symlink or a file now)\n", p)
-	}
-	for _, p := range out.Remaining {
-		fmt.Fprintf(stdout, "rashomon: left %s -- still there; a rerun of purge removes it\n", p)
-	}
-	for _, p := range out.Stranded {
-		fmt.Fprintf(stdout, "rashomon: left %s -- could not be removed; remove it with: %s\n", p, removeExisting(p))
-	}
+	printPurgeOutcome(stdout, out)
 	switch {
 	case len(out.Stranded) > 0:
 		// install.json is gone, so a rerun would refuse this root.
@@ -132,6 +118,26 @@ func cmdPurge(args []string, stdout io.Writer) error {
 	}
 	fmt.Fprintln(stdout, "rashomon: purge complete")
 	return nil
+}
+
+// printPurgeOutcome is a line for each path the purge reached, saying what
+// became of it. A path is printed as shown prints it, as in the plan.
+func printPurgeOutcome(w io.Writer, out purge.Outcome) {
+	for _, p := range out.Removed {
+		fmt.Fprintf(w, "rashomon: removed %s\n", shown(p))
+	}
+	for _, p := range out.Left {
+		fmt.Fprintf(w, "rashomon: left %s -- not empty\n", shown(p))
+	}
+	for _, p := range out.NotDir {
+		fmt.Fprintf(w, "rashomon: left %s -- no longer a directory watch created (a symlink or a file now)\n", shown(p))
+	}
+	for _, p := range out.Remaining {
+		fmt.Fprintf(w, "rashomon: left %s -- still there; a rerun of purge removes it\n", shown(p))
+	}
+	for _, p := range out.Stranded {
+		fmt.Fprintf(w, "rashomon: left %s -- could not be removed; remove it %s\n", shown(p), removeExisting(p))
+	}
 }
 
 // purgeTarget is everything purge resolved and checked before planning.
@@ -280,14 +286,14 @@ func detachRemovesSettings(path string, rec *store.InstallRecord) (bool, error) 
 }
 
 // printPurgePlan is step 2: every path purge removes, and every path it
-// leaves with what it would take to remove it. A name found in the store or
-// in install.json is printed as shown prints it, since the person answers
-// what this screen says, and byHand gives its command.
+// leaves with what it would take to remove it. A path is printed as shown
+// prints it, wherever its name came from, since the person answers what this
+// screen says, and byHand gives its command.
 func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
-	fmt.Fprintf(w, "rashomon purge detaches install %s from %s\n", t.rec.InstallID, t.settingsPath)
+	fmt.Fprintf(w, "rashomon purge detaches install %s from %s\n", shown(t.rec.InstallID), shown(t.settingsPath))
 	fmt.Fprintln(w, purgeRemovesHeader)
 	if t.settingsGoes {
-		fmt.Fprintf(w, "  %s\n", t.settingsPath)
+		fmt.Fprintf(w, "  %s\n", shown(t.settingsPath))
 	}
 	for _, f := range p.Files {
 		fmt.Fprintf(w, "  %s\n", shown(f))
@@ -301,15 +307,15 @@ func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
 		}
 	}
 	if p.Binary != "" {
-		fmt.Fprintf(w, "  %s\n", p.Binary)
+		fmt.Fprintf(w, "  %s\n", shown(p.Binary))
 	}
 
 	fmt.Fprintln(w, purgeLeavesHeader)
 	if !t.settingsGoes {
-		fmt.Fprintf(w, "  %s -- kept; only rashomon's entries are taken out of it\n", t.settingsPath)
+		fmt.Fprintf(w, "  %s -- kept; only rashomon's entries are taken out of it\n", shown(t.settingsPath))
 	}
 	for _, a := range agentFilesOf(t.rec.InstallID) {
-		fmt.Fprintf(w, "  %s -- kept if it holds anything else; rashomon's entries are taken out of it\n", a.file)
+		fmt.Fprintf(w, "  %s -- kept if it holds anything else; rashomon's entries are taken out of it\n", shown(a.file))
 	}
 	for _, f := range p.Foreign {
 		info, err := os.Lstat(f)
@@ -331,7 +337,7 @@ func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
 	fmt.Fprintln(w, purgeRepoStays)
 	if !withBinary {
 		if t.binary != "" {
-			fmt.Fprintf(w, "  %s -- the binary, kept without --binary; remove it with: %s\n", t.binary, removeCommand(t.binary, file))
+			fmt.Fprintf(w, "  %s -- the binary, kept without --binary; remove it %s\n", shown(t.binary), withOrByHand(t.binary, file))
 		} else {
 			fmt.Fprintf(w, "  the rashomon binary -- kept without --binary (its path is not known: %v)\n", t.binaryErr)
 		}
@@ -357,6 +363,16 @@ func byHand(path string, kind removeKind) string {
 		return "by hand; its name holds characters a terminal would act on, so no command is given"
 	}
 	return removeCommand(path, kind)
+}
+
+// withOrByHand is what follows "remove it": "with: " and byHand's command, or
+// byHand's words where it gives none.
+func withOrByHand(path string, kind removeKind) string {
+	how := byHand(path, kind)
+	if shown(path) != path {
+		return how
+	}
+	return "with: " + how
 }
 
 // removeCommand is the shell command that removes path, quoted for this
@@ -386,13 +402,13 @@ func removeCommandOn(goos, path string, kind removeKind) string {
 	return cmd + "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
-// removeExisting is removeCommand for a path purge could not remove: rmdir
+// removeExisting is withOrByHand for a path purge could not remove: rmdir
 // for a directory, so nothing in it goes unseen, and rm otherwise.
 func removeExisting(path string) string {
 	if info, err := os.Lstat(path); err == nil && info.IsDir() {
-		return removeCommand(path, emptyDir)
+		return withOrByHand(path, emptyDir)
 	}
-	return removeCommand(path, file)
+	return withOrByHand(path, file)
 }
 
 // onlyKeyLeft is the tail of the refusal for a root that holds install.key

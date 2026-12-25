@@ -160,7 +160,7 @@ func w9CappedReads(st *Store, run string) []w9Capped {
 		{"ReadTreeState", filepath.Join(run, w9Table), "table", 32, func() (bool, error) {
 			b, err := st.ReadTreeState("s1", w9Table, 32)
 			return len(b) == 32, err
-		}, os.ErrInvalid},
+		}, regfile.ErrOverCap},
 		{"ResolvedCap", filepath.Join(root, FileResolvedCap), "1024\n", maxResolvedCapBytes, func() (bool, error) {
 			c, ok, err := st.ResolvedCap()
 			return ok && c.Bytes == 1024, err

@@ -322,7 +322,8 @@ func (b *baseFile) replaced(path string) bool {
 // merged is s where the file at path is still the one s was read from, and
 // otherwise that file's state with what this call claims over it: current's
 // entry in every map, or its absence, and the two evaluation facts where the
-// call set them. A file that no longer reads is written over, as ClaimStop
+// call set them and the file holds no later evaluation's: the last one is what
+// status shows, whichever write lands last. A file that no longer reads is written over, as ClaimStop
 // writes over one.
 func (s state) merged(path, current string) state {
 	if !s.base.replaced(path) {
@@ -333,7 +334,7 @@ func (s state) merged(path, current string) state {
 		s.base = nil
 		return s
 	}
-	if s.evaluated {
+	if s.evaluated && s.LastEvaluatedAtUnixMS >= disk.LastEvaluatedAtUnixMS {
 		disk.LastEvaluatedAtUnixMS, disk.Healthy, disk.evaluated = s.LastEvaluatedAtUnixMS, s.Healthy, true
 	}
 	if current == "" {

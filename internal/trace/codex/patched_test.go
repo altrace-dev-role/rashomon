@@ -21,7 +21,7 @@ func TestW9_AHunkLineWithNoMarkIsWhole(t *testing.T) {
 	}
 }
 
-// TestCRIT2_APatchIsReadInItsOwnSize:each hunk is a change of its own with
+// TestCRIT2_APatchIsReadInItsOwnSize: each hunk is a change of its own with
 // its two sides whole, and one hunk of 20,000 lines costs a few times its
 // size to read. Break: grow a side by +=, and it costs gigabytes; keep a
 // side from one hunk to the next, and the second change holds the first.

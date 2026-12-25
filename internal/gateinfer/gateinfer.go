@@ -249,8 +249,9 @@ func fromCI(root string) (Inferred, bool, *Inferred) {
 // found is one test command a CI line runs, and the directory a leading
 // `cd DIR` moved it to ("" for the checkout's root), under its step's
 // working-directory where it has one and the command is the first of its
-// file's: that one is named, and the rest are counted (fromCI). step is the number of the list item it
-// was read in, 0 for none (runLines.item).
+// file's: that one is named, and the rest are counted (fromCI), so the dir of
+// a later one leaves its step's working-directory out. step is the number of
+// the list item it was read in, 0 for none (runLines.item).
 type found struct {
 	argv []string
 	dir  string

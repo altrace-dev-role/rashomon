@@ -93,7 +93,9 @@ var boundaryKeysOnce struct {
 // boundaryUUID is the uuid of a compact_boundary record, a system line whose
 // subtype is compact_boundary, and false for any other line. Lines without
 // the word are passed over before any parse. A uuid past maxTypedShort is none,
-// so this reader and ReadAt's pass name the same record.
+// so this reader and ReadAt's pass name the same record wherever the uuid is a
+// string, as every client writes it. One that is a number, say, is none here,
+// while that pass, which is not told a value's kind, keeps its JSON text.
 func boundaryUUID(line []byte) (string, bool) {
 	if !bytes.Contains(line, []byte(`"compact_boundary"`)) {
 		return "", false
