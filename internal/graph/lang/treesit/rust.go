@@ -182,9 +182,10 @@ func (r *reader) fnRust(x extent, end int, scope string, member bool) int {
 	}
 	p := r.params(i, true, r.paramRust)
 	open := r.body(r.past(i), end)
-	x.last = r.through(i, end) - 1
-	if open >= 0 {
+	if open >= 0 { // the next semicolon may be the file's length away (bodyCpp)
 		x.last = r.t[open].pair
+	} else {
+		x.last = r.through(i, end) - 1
 	}
 	kind := "func"
 	if member {
@@ -218,9 +219,10 @@ func (r *reader) paramRust(lo, hi int) param {
 func (r *reader) typeRust(x extent, end int, scope string, trait bool) int {
 	name := r.text(x.name)
 	open := r.body(x.name+1, end)
-	x.last = r.through(x.name, end) - 1
 	if open >= 0 {
 		x.last = r.t[open].pair
+	} else {
+		x.last = r.through(x.name, end) - 1
 	}
 	r.add("type", scope, name, x, params{}, true)
 	if trait && open >= 0 {

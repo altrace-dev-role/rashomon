@@ -58,7 +58,14 @@ type lexer struct {
 	// A regular expression that did not close (regex): no closing slash was
 	// found from an earlier slash to byte dry, and none opens before byte bare.
 	dry, bare int
+	// counted is the last place a field was read from (field), and kept what
+	// searches of the file have found, nil before the first.
+	counted lineAt
+	kept    *kept
 }
+
+// lineAt is a byte of a file, the line it is on and where that line starts.
+type lineAt struct{ at, line, bol int }
 
 // heredoc is one here-document: the word that closes it.
 type heredoc struct{ word string }
@@ -246,10 +253,10 @@ func (l *lexer) stringAt(q int, c byte, field string) bool {
 		field = ""
 	}
 	from := q + len(cl)
-	e := l.closing(from, cl, multi, field)
+	e := l.closing(from, cl, multi, field, trail{})
 	if field != "" && e == len(l.src) && l.deep == 0 {
 		l.plain, field = true, ""
-		e = l.closing(from, cl, multi, field)
+		e = l.closing(from, cl, multi, field, trail{})
 	}
 	l.put(str, l.src[from:e], endOf(l.src, e, cl), field != "")
 	return true
@@ -266,10 +273,13 @@ func endOf(src string, e int, cl string) int {
 
 // closing is where the string whose inside starts at j closes: at cl, at
 // the line's end for one that spans no line, or at the file's. A field
-// (field opens it) is skipped whole, the strings in it included.
-func (l *lexer) closing(j int, cl string, multi bool, field string) int {
+// (field opens it) is skipped whole, the strings in it included. A reading
+// that keeps its trail ends at the file's end where one lost before it was.
+func (l *lexer) closing(j int, cl string, multi bool, field string, t trail) int {
 	for j < len(l.src) {
 		switch {
+		case t.passed(j):
+			return len(l.src)
 		case strings.HasPrefix(l.src[j:], "\\\r\n"):
 			j += 3
 		case l.src[j] == '\\':
@@ -302,9 +312,16 @@ func (l *lexer) field(j int, open string) int {
 	if open == "{" {
 		return l.fieldText(j)
 	}
+	l.keep()
 	in := *l
 	in.t, in.docs, in.first, in.paren = nil, nil, false, 0
+	// The lines before the field are counted on from the field before it: a
+	// string of many would be counted from its start again for each.
+	if c := l.counted; c.at > in.i && c.at <= j {
+		in.i, in.line, in.bol = c.at, c.line, c.bol
+	}
 	in.to(j)
+	l.counted = lineAt{in.i, in.line, in.bol}
 	for depth, k := 1, 0; in.i < len(in.src) && in.deep == 0; {
 		in.step()
 		for ; k < len(in.t); k++ {
@@ -342,7 +359,7 @@ func (l *lexer) fieldText(j int) int {
 				return j
 			}
 		case '\'', '"', '`':
-			j = endOf(l.src, l.closing(j+1, string(c), true, l.sp.fieldIn(c)), string(c))
+			j = endOf(l.src, l.closing(j+1, string(c), true, l.sp.fieldIn(c), trail{}), string(c))
 		default:
 			j++
 		}

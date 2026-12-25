@@ -113,6 +113,8 @@ type reader struct {
 	spelled int          // the bytes of the paths of the imports kept (imports)
 	long    int          // the line of the first qualified name past a cap, 0 for none
 	qual    int          // the bytes of the qualified names of the declarations read (add)
+	spots   *spots       // the tokens arguments are searched for (spotted)
+	own     *sweep       // the declarations by the bytes they hold (owner)
 }
 
 // tooLong refuses the file for the qualified name at token i: one past

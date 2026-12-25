@@ -194,11 +194,30 @@ type sym struct {
 // other modules, by the scope and the name here, those they give under
 // another name or from another module, and the modules they give, or take,
 // every name of. types is the types at the top of one that states a package.
+// wide and globs are the stars a call is looked for through, which every call
+// no other rule finds asks: the first maxStars of them, a file taken whole
+// (includedCpp) none of them, and all of them by the scope they are bound in.
 type module struct {
 	at             place
 	binds, exports map[string]binding
-	stars          []binding
+	stars, wide    []binding
+	globs          map[string][]binding
 	types          []string
+}
+
+// maxStars is how many packages or namespaces a file may take every name of
+// and have each looked in for a call. Past it a call finds none: a file of
+// nothing but such imports and calls would look in each for each. No file
+// people write nears it.
+const maxStars = 64
+
+// star adds b, which takes in every name of its module.
+func (m *module) star(b binding) {
+	m.stars = append(m.stars, b)
+	if b.name != includedCpp && len(m.wide) < maxStars {
+		m.wide = append(m.wide, b)
+	}
+	m.globs[b.scope] = append(m.globs[b.scope], b)
 }
 
 // symIndex is every declaration of the files read that a call may be of,
@@ -221,7 +240,7 @@ func (r Resolver) index(sp *spec, files []scanned) *symIndex {
 	for _, s := range files {
 		m := x.modules[s.at.stem]
 		if m == nil {
-			m = &module{at: s.at, binds: map[string]binding{}, exports: map[string]binding{}}
+			m = &module{at: s.at, binds: map[string]binding{}, exports: map[string]binding{}, globs: map[string][]binding{}}
 			x.modules[s.at.stem] = m
 			if s.at.pkg != "" {
 				x.byPkg[s.at.pkg] = append(x.byPkg[s.at.pkg], m)
@@ -238,14 +257,14 @@ func (r Resolver) index(sp *spec, files []scanned) *symIndex {
 		}
 		for _, b := range s.f.binds {
 			if b.local == "*" {
-				m.stars = append(m.stars, b)
+				m.star(b)
 			} else {
 				m.binds[within(b.scope, b.local)] = b
 			}
 		}
 		for _, b := range s.f.exports {
 			if b.local == "*" {
-				m.stars = append(m.stars, b)
+				m.star(b)
 			} else {
 				m.exports[b.local] = b
 			}

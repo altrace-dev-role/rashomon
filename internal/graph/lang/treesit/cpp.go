@@ -414,10 +414,13 @@ func (r *reader) bodyCpp(x extent, open, end int, scope, name, kind string) int 
 			k++
 		}
 	}
+	// The next semicolon is looked for where there is no body alone: after
+	// one it may be the file's length away, from each function of the file.
 	body := r.is(k, "{")
-	x.last = r.through(k, end) - 1
 	if body {
 		x.last = r.t[k].pair
+	} else {
+		x.last = r.through(k, end) - 1
 	}
 	r.add(kind, scope, name, x, p, body)
 	return x.last + 1

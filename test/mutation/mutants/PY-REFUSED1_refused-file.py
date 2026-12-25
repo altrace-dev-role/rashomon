@@ -51,13 +51,20 @@ m("the hook path does not pass the refused count", "cmd/rashomon/graph.go",
   "\topt.PromptCut = cut\n",
   "TestGraphBrief_TheHookPathWithholdsOverARefusedFile")
 
-# A comment stops before its newline, so the newline is counted and a
-# refusal after a comment names its own line. Stopping on the newline lets
-# the scan step past it uncounted, and the refusal names an earlier line.
+# The newline that ends a comment is counted, so a refusal after a comment
+# names its own line. A skip of the comment that takes its newline too leaves
+# that newline uncounted, and the refusal names an earlier line. A skip that
+# stops before the newline passes a carriage return alone, which ends a
+# comment for blank and for the scan: the brackets after it are then in no
+# count, and nest past maxBrackets.
 m("pylite balanced skips a comment through its newline", "internal/graph/lang/pylite/pylite.go",
-  "\t\t\tfor i+1 < len(src) && src[i+1] != '\\n' {\n",
-  "\t\t\tfor i < len(src) && src[i] != '\\n' {\n",
+  "\t\tcase c == '(' || c == '[' || c == '{':\n\t\t\tif depth == 0 {\n",
+  "\t\tcase c == '#':\n\t\t\tfor i < len(src) && src[i] != '\\n' {\n\t\t\t\ti++\n\t\t\t}\n\t\tcase c == '(' || c == '[' || c == '{':\n\t\t\tif depth == 0 {\n",
   "TestBalanced_ACommentLineCountsTowardTheRefusalLine")
+m("pylite balanced skips a comment past a carriage return", "internal/graph/lang/pylite/pylite.go",
+  "\t\tcase c == '(' || c == '[' || c == '{':\n\t\t\tif depth == 0 {\n",
+  "\t\tcase c == '#':\n\t\t\tfor i+1 < len(src) && src[i+1] != '\\n' {\n\t\t\t\ti++\n\t\t\t}\n\t\tcase c == '(' || c == '[' || c == '{':\n\t\t\tif depth == 0 {\n",
+  "TestW9_ACommentEndsAtACarriageReturnForTheBrackets")
 
 # An unclosed bracket is refused at the line the outermost one opened at,
 # where the unfinished statement starts. Recording the line at every

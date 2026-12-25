@@ -269,6 +269,7 @@ func sqlRefs(text string) []tableRef {
 	}
 	call := sqlInCall(ws)
 	var out []tableRef
+	at, line := 0, 0 // the lines are counted on from the name before
 	for k := 0; k+1 < len(ws); k++ {
 		read := !ws[k].quote && (ws[k].text == "JOIN" || (ws[k].text == "FROM" && !call[k] && (k == 0 || ws[k-1].text != "DISTINCT")))
 		if k != target && !read {
@@ -278,7 +279,9 @@ func sqlRefs(text string) []tableRef {
 		if !n.tight || n.quote || !tableName(n.text) {
 			continue
 		}
-		out = append(out, tableRef{name: n.text, write: k == target, line: strings.Count(text[:n.at], "\n")})
+		line += strings.Count(text[at:n.at], "\n")
+		at = n.at
+		out = append(out, tableRef{name: n.text, write: k == target, line: line})
 	}
 	return out
 }

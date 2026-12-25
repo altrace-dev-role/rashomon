@@ -268,8 +268,8 @@ func prefixedCpp(l *lexer, j int) bool {
 	if !isRaw {
 		return l.stringAt(j, l.src[j], "")
 	}
-	k := strings.IndexByte(l.src[j:], '(')
-	if k < 0 || k > 17 {
+	k := strings.IndexByte(l.src[j:min(j+18, len(l.src))], '(')
+	if k < 0 {
 		return false
 	}
 	return l.raw(j+k+1, ")"+l.src[j+1:j+k]+`"`)

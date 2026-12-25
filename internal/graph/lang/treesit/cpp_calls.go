@@ -356,10 +356,7 @@ func calleeCpp(x *symIndex, m *module, at *around, c *Call) (sym, bool) {
 	if b, ok := m.binds[head]; ok {
 		return x.memberCpp(files, strings.ReplaceAll(b.spec, "::", ".")+name[len(head):], c)
 	}
-	for _, b := range m.stars {
-		if b.name == includedCpp {
-			continue
-		}
+	for _, b := range m.wide {
 		if s, ok := x.memberCpp(files, within(strings.ReplaceAll(b.spec, "::", "."), name), c); ok {
 			return s, true
 		}

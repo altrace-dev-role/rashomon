@@ -268,8 +268,9 @@ func (x *symIndex) pathRust(m *module, scope string, names []string, kinds ...st
 				}
 			}
 		}
-		for _, g := range s.m.stars {
-			if !s.globbed && g.scope == s.scope && len(todo) < maxHops {
+		globs := s.m.globs[s.scope]
+		for _, g := range globs[:min(len(globs), maxHops)] {
+			if !s.globbed && len(todo) < maxHops {
 				todo = append(todo, stepRust{m: s.m, scope: s.scope, names: append(strings.Split(g.spec, "::"), s.names...), globbed: true})
 			}
 		}

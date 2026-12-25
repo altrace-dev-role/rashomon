@@ -485,7 +485,7 @@ func (x *symIndex) exportTS(m *module, b binding) (sym, bool) {
 		if b.name == "default" {
 			continue // a star gives every name but this one
 		}
-		for _, s := range m.stars {
+		for _, s := range m.stars[:min(len(m.stars), maxHops)] { // no more are followed
 			if len(todo) < maxHops {
 				todo = append(todo, step{m, binding{name: b.name, spec: s.spec}})
 			}

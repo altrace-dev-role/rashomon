@@ -82,12 +82,12 @@ func routeScope(rel string) string {
 // only where every request of that route is built from the same. A route's
 // edge from a test or a benchmark says so, at confScoped.
 func (w *writer) contracts(s scanned, bases map[graph.ID]string) {
-	around := File{Decls: s.all}
+	around := innermost(s.all, "func", "method")
 	seen := map[string]bool{}
 	scope := routeScope(s.rel)
 	for _, c := range s.f.Contracts {
 		id, src := contractID(s.at, c), graph.FileID(s.rel)
-		if d := around.innermost(c.At, "func", "method"); d >= 0 {
+		if d := around.at(c.At); d >= 0 {
 			src = w.r.symbol(w.sp, s.at, s.all[d])
 		}
 		if key := (graph.Edge{Src: src, Pred: c.Pred, Dst: id}).Key(); seen[key] {

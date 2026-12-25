@@ -105,6 +105,7 @@ func TestW8_ACRLFRunStatesTheSameTime(t *testing.T) {
 // pattern without counting the group (tallied, worded, skippedListed).
 func TestW8_APatternGroupShortOfItsPairReadsNothing(t *testing.T) {
 	one := func(source string) []*regexp.Regexp { return compile(source) }
+	var b *budget // none: a read held to no time
 	for _, tc := range []struct {
 		name string
 		row  table
@@ -116,16 +117,16 @@ func TestW8_APatternGroupShortOfItsPairReadsNothing(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, line := range []string{"All tests", "3 tests"} {
-				if got := tallied(&tc.row, []byte(line), []byte("3 tests\nOK\nSkipped:\n\tone\n")); got != "" {
+				if got := b.tallied(&tc.row, []byte(line), []byte("3 tests\nOK\nSkipped:\n\tone\n")); got != "" {
 					t.Errorf("tallied(%q) = %q, want nothing read", line, got)
 				}
 			}
 		})
 	}
-	if got := worded(one(`^Ran (\d+)$`), []byte("Ran 3"), []byte("OK\n")); got != "" {
+	if got := b.worded(one(`^Ran (\d+)$`), []byte("Ran 3"), []byte("OK\n")); got != "" {
 		t.Errorf("worded with one pattern = %q, want nothing read", got)
 	}
-	if n, ok := skippedListed(&table{skipList: one(`^Skipped:$`)}, []byte("Skipped:\n\tone\n")); ok || n != 0 {
+	if n, ok := b.skippedListed(&table{skipList: one(`^Skipped:$`)}, []byte("Skipped:\n\tone\n")); ok || n != 0 {
 		t.Errorf("skippedListed with one pattern = %d, %v, want no count", n, ok)
 	}
 }

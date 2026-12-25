@@ -121,9 +121,13 @@ type sense struct {
 }
 
 // stand is a clause that stands so far, with what the effects of 4.5 read,
-// and the index of the typed line it came from.
+// and the index of the typed line it came from. key is its words folded
+// (fold), kept so that each later clause is compared with it and none folds it
+// again: a transcript of thousands of standing lines was folded whole for
+// every one of them.
 type stand struct {
 	d      Directive
+	key    string
 	terms  map[string]bool
 	neg    bool
 	prompt int
@@ -178,7 +182,7 @@ func apply(ss []stand, sn sense, d Directive, prompt int) []stand {
 		return ss
 	}
 	key := fold(d.Said)
-	ss = slices.DeleteFunc(ss, func(s stand) bool { return fold(s.d.Said) == key })
+	ss = slices.DeleteFunc(ss, func(s stand) bool { return s.key == key })
 	if sn.class == classCorrection {
 		d.Kind = KindCorrection
 		for i := len(ss) - 1; i >= 0; i-- {
@@ -197,7 +201,7 @@ func apply(ss []stand, sn sense, d Directive, prompt int) []stand {
 			return (sn.replacing && n >= 1) || n >= 3 || (s.neg != sn.neg && n >= 2)
 		})
 	}
-	return append(ss, stand{d: d, terms: sn.terms, neg: sn.neg, prompt: prompt})
+	return append(ss, stand{d: d, key: key, terms: sn.terms, neg: sn.neg, prompt: prompt})
 }
 
 // senseOf is 4.4's class of one clause, tested in the design's order on

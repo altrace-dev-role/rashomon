@@ -81,7 +81,7 @@ m("TREESIT-1 a route from two bases names one", J,
 m("TREESIT-1 a request is a route known to be there", J,
   "\t\tif c.Pred != graph.Exposes {\n\t\t\tstatus = graph.Unresolved\n\t\t}\n", "", "TestConsumer_IsUnresolved")
 m("TREESIT-1 what a function left out reads is lost", J,
-  "File{Decls: s.all}", "File{Decls: s.f.Decls}", "TestExtract_OneDeclarationPerSymbol")
+  "innermost(s.all, ", "innermost(s.f.Decls, ", "TestExtract_OneDeclarationPerSymbol")
 m("TREESIT-1 a spread is one argument", "internal/graph/lang/treesit/shared.go",
   "\t\t\treturn -1\n", "\t\t\treturn len(args)\n", "TestCalls_CountsWhatIsPassed")
 m("TREESIT-1 a file that does not balance is read", "internal/graph/lang/treesit/read.go",

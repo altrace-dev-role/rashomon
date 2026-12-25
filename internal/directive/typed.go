@@ -454,9 +454,17 @@ func (f *facts) take(path int, v []byte, truncated bool) bool {
 	case pSubtype:
 		f.subtype = append(f.subtype[:0], v...)
 	case pUUID:
-		f.uuid = append(f.uuid[:0], v...)
+		// A uuid past maxTypedShort is none, as it is to boundaryUUID: its
+		// first bytes alone are another uuid, which another record may hold.
+		if f.uuid = append(f.uuid[:0], v...); truncated {
+			f.uuid = f.uuid[:0]
+		}
 	case pParent:
-		f.parent = append(f.parent[:0], v...)
+		// A parent past it names no kept record, and is no missing one: one
+		// byte more than any uuid kept, it dangles.
+		if f.parent = append(f.parent[:0], v...); truncated {
+			f.parent = append(f.parent, make([]byte, maxTypedShort)...)
+		}
 	case pIsMeta:
 		f.isMeta = string(v) == "true"
 	case pSidechain:

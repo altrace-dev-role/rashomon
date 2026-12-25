@@ -10,7 +10,7 @@ type opened struct {
 	decl  int  // the declaration it ends, or -1
 	from  int  // where that one starts, to tell it from one it reopened
 	span  int  // its place in the file's spans, or -1
-	def   bool // a def, in which nothing is declared
+	def   bool // a def or in one, where nothing is declared
 	loop  bool // a loop whose do, if it writes one, is its own
 }
 
@@ -41,17 +41,21 @@ func readRuby(r *reader) error {
 	return nil
 }
 
-// scope is the names around the next declaration, and whether a def is.
+// scope is the names around the next declaration, and whether a def is. The
+// innermost block says both, a def around it by what it was opened with
+// (push): asked of every block open, each word of a file whose blocks nest
+// would cost how deep it stands.
 func (w *rubyReader) scope() (scope string, def bool) {
-	for _, o := range w.open {
-		scope, def = o.scope, def || o.def
+	if n := len(w.open); n > 0 {
+		return w.open[n-1].scope, w.open[n-1].def
 	}
-	return scope, def
+	return "", false
 }
 
 // push opens a block at token at whose declarations are under scope.
 func (w *rubyReader) push(at int, scope string) *opened {
-	w.open = append(w.open, opened{at: at, scope: scope, decl: -1, span: -1})
+	_, def := w.scope()
+	w.open = append(w.open, opened{at: at, scope: scope, decl: -1, span: -1, def: def})
 	return &w.open[len(w.open)-1]
 }
 

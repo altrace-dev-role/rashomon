@@ -28,7 +28,12 @@ import "bytes"
 // cannot count what a run skipped, so it is no count (false) and its tally line
 // reads nothing, never a pass. A line is read without the carriage return a
 // CRLF output ends it with (trimCR).
-func skippedListed(row *table, rest []byte) (int, bool) {
+//
+// Each line read ahead is counted against the scan's budget (b, nil for none:
+// over), as the scan's own lines are: one count line before a megabyte that
+// holds no heading was read to its end with no look at the clock. Past the
+// budget there is no count, and scan keeps nothing of the read.
+func (b *budget) skippedListed(row *table, rest []byte) (int, bool) {
 	if len(row.skipList) < 2 {
 		return 0, false
 	}
@@ -40,6 +45,9 @@ func skippedListed(row *table, rest []byte) (int, bool) {
 			line, rest = rest[:i], rest[i+1:]
 		} else {
 			rest = nil
+		}
+		if b.over(len(line) + 1) {
+			return 0, false
 		}
 		line = trimCR(line)
 		switch {

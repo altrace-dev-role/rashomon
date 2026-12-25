@@ -516,9 +516,9 @@ m('MO-1 mvn: tally: more skipped than counted is read', Y, 'case !ok || skipped 
   ML)
 m('MO-1 mvn: tally: a long count is read', Y, 'if len(digits) == 0 || len(digits) > 9 {', 'if len(digits) == 0 {',
   ML)
-m('MO-1 mvn: matchRow reads no tally', G, 'if result := tallied(row, line, rest); result != "" {', 'if result := tallied(row, line, rest); false && result != "" {',
+m('MO-1 mvn: matchRow reads no tally', G, 'if result := b.tallied(row, line, rest); result != "" {', 'if result := b.tallied(row, line, rest); false && result != "" {',
   MV + "|" + ML)
-m("MO-1 end lines: the run's own output is read as a script's", G, 'return matchRow(line, rest, row, row.pass, true)', 'return matchRow(line, rest, row, row.pass, false)',
+m("MO-1 end lines: the run's own output is read as a script's", G, 'return b.matchRow(line, rest, row, row.pass, true)', 'return b.matchRow(line, rest, row, row.pass, false)',
   MV + "|" + ML + "|" + GL)
 m("MO-1 end lines: a script's output is read as the run's own", G, 'matchRow(line, rest, candidate, pass, false)', 'matchRow(line, rest, candidate, pass, true)',
   ML + "|" + GL)
@@ -694,7 +694,7 @@ CS = "TestMO1_ACtestSkippedListSaysWhatDidNotRun"
 CC = "TestMO1_ACtestCountLineSaysWhatRan"
 CG = "internal/gateout/skiplist.go"
 m("MO-1 ctest: the output after a line is not handed to a run's own row", G,
-  'parser, result := matchLine(line, text, row)', 'parser, result := matchLine(line, nil, row)',
+  'parser, result := b.matchLine(line, text, row)', 'parser, result := b.matchLine(line, nil, row)',
   CV)
 m("MO-1 ctest: the output after a line is not handed to a delegated row", G,
   'parser, result = matchDelegatedLine(line, text, counted)', 'parser, result = matchDelegatedLine(line, nil, counted)',

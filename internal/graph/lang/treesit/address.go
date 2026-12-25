@@ -1,6 +1,10 @@
 package treesit
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
+)
 
 // piece is a part of an address: text as the file spells it, or a field,
 // its text then the last name of the value it holds, "" for a value that is
@@ -145,6 +149,10 @@ func (r *reader) address(arg [2]int) (path, base string, ok bool) {
 	}
 	path = b.String()
 	if _, rest, whole := strings.Cut(path, "://"); whole && len(ps) > 0 && !ps[0].field {
+		// A slash in a password, written as it is, ends the host too.
+		if pylite.Parted(rest) {
+			return "", "", false
+		}
 		// A host ends at the path, the query or the fragment, whichever is
 		// first: a query written with no path before it (?api_key=...) is no
 		// part of the host, and is kept in no base.

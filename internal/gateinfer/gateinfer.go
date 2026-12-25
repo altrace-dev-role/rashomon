@@ -248,7 +248,8 @@ func fromCI(root string) (Inferred, bool, *Inferred) {
 
 // found is one test command a CI line runs, and the directory a leading
 // `cd DIR` moved it to ("" for the checkout's root), under its step's
-// working-directory where it has one. step is the number of the list item it
+// working-directory where it has one and the command is the first of its
+// file's: that one is named, and the rest are counted (fromCI). step is the number of the list item it
 // was read in, 0 for none (runLines.item).
 type found struct {
 	argv []string
@@ -272,20 +273,33 @@ func command(line string) (found, bool) {
 	return firstRow(segs, commands)
 }
 
+// maxMoves is the most directory changes a line is read through (firstRow).
+const maxMoves = 64
+
 // firstRow is the first of segs, a line's simple commands, whose leading
 // words are a row of rows, with the directory the `cd DIR` before it set;
 // none past a `cd` out of the checkout or not known (moves), or a command
 // whose first word holds a $. A command whose words a runner's list reads as
 // no test run (`pytest --collect-only`, `go test -list .`: shape.RefusesRun)
 // is no row's, and the commands after it are still read.
+//
+// Each cd joins its directory to the ones before it, so a line of more than
+// maxMoves of them, or whose directory outgrows maxDir, is not known: the
+// joins of `cd a;cd a;`, on and on, copied the square of the line's length. A
+// cd to an absolute directory leaves the checkout wherever it stands in the
+// line, and is no directory under the ones before it.
 func firstRow(segs, rows [][]string) (found, bool) {
 	var dir string
+	n := 0
 	for _, argv := range segs {
 		switch {
 		case len(argv) == 0:
 		case moves(argv[0]):
 			to, known := moveTo(argv)
-			if dir = path.Join(dir, to); !known || path.IsAbs(dir) || strings.HasPrefix(dir, "..") || strings.Contains(dir, "$") {
+			if n++; n > maxMoves || path.IsAbs(to) {
+				return found{}, false
+			}
+			if dir = path.Join(dir, to); !known || len(dir) > maxDir || path.IsAbs(dir) || strings.HasPrefix(dir, "..") || strings.Contains(dir, "$") {
 				return found{}, false // outside the checkout, or not known
 			}
 		case strings.Contains(argv[0], "$"):

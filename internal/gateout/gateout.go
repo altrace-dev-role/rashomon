@@ -236,7 +236,7 @@ func scan(kind, program string, row *table, text []byte, facts *Stated, counts *
 		if facts != nil && !facts.Verdict {
 			facts.Verdict = verdictLine(line)
 		}
-		parser, result := matchLine(line, text, row)
+		parser, result := b.matchLine(line, text, row)
 		if row == nil {
 			parser, result = matchDelegatedLine(line, text, counted)
 		}
@@ -388,11 +388,11 @@ func fallback(parser, program string) string {
 // matchLine is row's result for line, where rest is the output after it: the
 // loop that calls it has cut line off the front of its text already, so what it
 // passes is the lines the one that follows reads ahead (matchRow).
-func matchLine(line, rest []byte, row *table) (string, string) {
+func (b *budget) matchLine(line, rest []byte, row *table) (string, string) {
 	if row == nil {
 		return "", ""
 	}
-	return matchRow(line, rest, row, row.pass, true)
+	return b.matchRow(line, rest, row, row.pass, true)
 }
 
 // matchRow is row's result for line, with pass as the row's pass lines: its
@@ -403,8 +403,9 @@ func matchLine(line, rest []byte, row *table) (string, string) {
 // then tally, then pass, then ran, then ends. An end line's result is "ended",
 // and an unproven line's "unproven". rest is the output after line, which only
 // a tally line reads (tallied): a row's count of skipped tests may stand in
-// lines below its count line.
-func matchRow(line, rest []byte, row *table, pass []*regexp.Regexp, direct bool) (string, string) {
+// lines below its count line. b is the scan's budget, which those lines are
+// counted against.
+func (b *budget) matchRow(line, rest []byte, row *table, pass []*regexp.Regexp, direct bool) (string, string) {
 	if matches(row.empty, line) {
 		return row.program, "empty"
 	}
@@ -417,7 +418,7 @@ func matchRow(line, rest []byte, row *table, pass []*regexp.Regexp, direct bool)
 	if matches(row.unproven, line) || !direct && matches(row.directFail, line) {
 		return row.program, "unproven"
 	}
-	if result := tallied(row, line, rest); result != "" {
+	if result := b.tallied(row, line, rest); result != "" {
 		return row.program, result
 	}
 	if matches(pass, line) {
@@ -460,7 +461,7 @@ func (b *budget) matchDelegatedLine(line, rest []byte, counted uint64) (string, 
 		// runner row's directFail lines fail nothing here, because the output
 		// is not the runner's own; they are read all the same and leave the
 		// row's run unproven (see matchRow).
-		parser, result := matchRow(line, rest, candidate, pass, false)
+		parser, result := b.matchRow(line, rest, candidate, pass, false)
 		if result != "" {
 			return parser, result
 		}
