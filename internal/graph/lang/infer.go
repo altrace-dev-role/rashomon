@@ -56,8 +56,15 @@ type Left struct{ Path, Why string }
 // rule's own, is bare: a rule that takes one (TestNames.Bare, pylite's
 // inference) makes the root a project of its language by its files alone.
 var BuildManifests = []string{"go.mod", "package.json", "pyproject.toml", "setup.py", "Cargo.toml", "pom.xml",
-	"build.gradle", "build.gradle.kts", "CMakeLists.txt", "Gemfile", "mix.exs", "composer.json",
+	"build.gradle", "build.gradle.kts", "CMakeLists.txt", "Gemfile", MixManifest, "composer.json",
 	"Package.swift", "pubspec.yaml"}
+
+// MixManifest is the build manifest of a Mix project, the file Elixir's build
+// tool reads at a project's root. It is named here, where a language's file
+// names live, so that the test gate, which reads its presence at a root as it
+// reads the others' (package gateinfer), asks for it by this name and writes
+// no language's file name of its own.
+const MixManifest = "mix.exs"
 
 // Leaver is the optional half of a language that names a directory its
 // tools made, not the project's source, so the walks of `rashomon graph

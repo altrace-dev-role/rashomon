@@ -2,6 +2,7 @@ package gateinfer
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -67,15 +68,27 @@ func open(root, rel string) (*os.File, bool) {
 // scan feeds each line of the regular file root/rel, of its first MaxRead
 // bytes, to each until each returns false: stopped says it did, and ok that
 // the lines each saw were read, false for no such file, a read error or a
-// line over MaxLine.
+// line over MaxLine. A line the bound cut short is not fed: in a file longer
+// than MaxRead the bytes after the last newline are the start of a line and
+// not the line, and `go test ./...` torn from `go test ./... | tee log` would
+// read as a command the file does not run.
 func scan(root, rel string, each func(line string) bool) (stopped, ok bool) {
 	f, ok := open(root, rel)
 	if !ok {
 		return false, false
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(io.LimitReader(f, MaxRead))
+	// One byte past the bound tells a file that ends at it from a longer one.
+	in := &io.LimitedReader{R: f, N: MaxRead + 1}
+	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 0, 4<<10), MaxLine)
+	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, line, err := bufio.ScanLines(data, atEOF)
+		if atEOF && in.N == 0 && advance == len(data) && !bytes.HasSuffix(data, []byte("\n")) {
+			return advance, nil, bufio.ErrFinalToken
+		}
+		return advance, line, err
+	})
 	for sc.Scan() {
 		if !each(sc.Text()) {
 			return true, true

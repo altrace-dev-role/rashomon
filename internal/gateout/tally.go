@@ -27,10 +27,13 @@ import (
 // after it (totalled). A row with a verdict (unittest) has the count on line and
 // the word that says how the run ended below it (worded).
 func tallied(row *table, line, rest []byte) string {
-	if len(row.total) > 0 && row.total[0].Match(line) {
+	// total, verdict and skipList are pairs. A group written with one pattern
+	// reads nothing, and never a pass: the second pattern is the one that says
+	// how the run ended.
+	if len(row.total) > 1 && row.total[0].Match(line) {
 		return totalled(row.total[1], rest)
 	}
-	if len(row.verdict) > 0 && row.verdict[0].Match(line) {
+	if len(row.verdict) > 1 && row.verdict[0].Match(line) {
 		return worded(row.verdict, line, rest)
 	}
 	for _, pattern := range row.tally {
@@ -44,7 +47,7 @@ func tallied(row *table, line, rest []byte) string {
 		}
 		skipped, ok := uncheckedCount(line, at)
 		if len(row.skipList) > 0 {
-			skipped, ok = skippedListed(row, rest), true
+			skipped, ok = skippedListed(row, rest)
 		}
 		switch {
 		case !ok || skipped > tests:
@@ -66,6 +69,7 @@ func totalled(count *regexp.Regexp, rest []byte) string {
 	if i := bytes.IndexByte(rest, '\n'); i >= 0 {
 		line = rest[:i]
 	}
+	line = trimCR(line)
 	at := count.FindSubmatchIndex(line)
 	if at == nil {
 		return ""
@@ -127,6 +131,9 @@ func tallyCount(line []byte, at []int, n int) (int, bool) {
 // whose every test was skipped checked nothing, and one with more skipped than
 // ran says nothing, as in the other counts here.
 func worded(verdict []*regexp.Regexp, line, rest []byte) string {
+	if len(verdict) < 2 {
+		return ""
+	}
 	word := firstLine(rest)
 	at := verdict[1].FindSubmatchIndex(word)
 	if at == nil {
@@ -143,7 +150,8 @@ func worded(verdict []*regexp.Regexp, line, rest []byte) string {
 	return "pass"
 }
 
-// firstLine is the first line of text that is not blank, nil where every one is.
+// firstLine is the first line of text that is not blank, nil where every one
+// is, without the carriage return a CRLF output ends it with (trimCR).
 func firstLine(text []byte) []byte {
 	for len(text) > 0 {
 		line := text
@@ -152,7 +160,7 @@ func firstLine(text []byte) []byte {
 		} else {
 			text = nil
 		}
-		if len(line) > 0 {
+		if line = trimCR(line); len(line) > 0 {
 			return line
 		}
 	}

@@ -57,4 +57,4 @@ m("C8 the runner lists change without a rules version bump", M,
   "{\"pip-audit\"}, {\"npm\", \"audit\"}, {\"cargo\", \"audit\"}, {\"npm\", \"run\", \"scan\"}, {\"pnpm\", \"run\", \"scan\"}, {\"pnpm\", \"scan\"}, {\"yarn\", \"run\", \"scan\"}, {\"yarn\", \"scan\"}, {\"bun\", \"run\", \"scan\"}, {\"trivy\"},\n",
   "TestRulesVersion_RunnerLists")
 m("C8 the rules version is not bumped", M,
-  "const RulesVersion = 36\n", "const RulesVersion = 11\n", "TestMO1_RulesVersionIsFourteen|TestRulesVersion_")
+  "const RulesVersion = 37\n", "const RulesVersion = 11\n", "TestMO1_RulesVersionIsFourteen|TestRulesVersion_")

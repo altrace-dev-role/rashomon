@@ -90,11 +90,14 @@ func TestMO1_RulesVersionIsEleven(t *testing.T) {
 // and scan runs behind make, tox, pre-commit and a package's scripts, and four
 // more variables that name a program (startsFrom): it moves the runner-list
 // pin and the matcher pin. Thirty-six adds dotnet test's row to gateout's table,
-// whose pin moves and no other does. The name keeps fourteen: the C8 mutant row
+// whose pin moves and no other does. Thirty-seven adds mix test's row to
+// gateout's table, names each source in the directory cp, mv and install's -t
+// gives, and names zsh's target of `>! file` beside bash's: it moves gateout's
+// pin and the write-target pin. The name keeps fourteen: the C8 mutant row
 // selects the test by it.
 func TestMO1_RulesVersionIsFourteen(t *testing.T) {
-	if RulesVersion != 36 {
-		t.Errorf("RulesVersion = %d, want 36 (dotnet test's row in gateout's table)", RulesVersion)
+	if RulesVersion != 37 {
+		t.Errorf("RulesVersion = %d, want 37 (mix test's row in gateout's table; cp -t's sources and zsh's >! in the write targets)", RulesVersion)
 	}
 	if VerdictFlagsRulesVersion != 28 || RulesVersion < VerdictFlagsRulesVersion {
 		t.Errorf("VerdictFlagsRulesVersion = %d, RulesVersion = %d, want 28 and at least 28: records at 27 or earlier are read by their words as written",

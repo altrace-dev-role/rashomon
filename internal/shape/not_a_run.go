@@ -1,5 +1,28 @@
 package shape
 
+import "path"
+
+// RefusesRun reports argv, a command's words with its program first, as one a
+// row of the test runner list matches and refuses: a word of it is on the
+// runner's notARun list or on notARunAny (`pytest --collect-only`, `go test
+// -list .`, `npm test -- --listTests`), so the line runs no test. It is the
+// refusal the runner match makes of a Bash line (rowOf), asked of words a
+// caller already holds: package gateinfer reads a CI step's words by it, so
+// that it names no gate from a line that would be no test run when it ran. A
+// command no row matches refuses nothing, and each word is read as one
+// written with no quote, as the shell hands it to the program.
+func RefusesRun(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	toks := make([]token, len(argv))
+	for i, w := range argv {
+		toks[i] = token{text: w, quotedAt: -1}
+	}
+	_, _, _, refused, _ := rowOf(toks, 0, path.Base(argv[0]), len(toks), testCommands)
+	return refused
+}
+
 var pytestNotARun = []string{
 	"--collect-only", "--co", "-V", "--fixtures*", "--markers", "--setup-plan", "--setup-only", "--cache-show*",
 }

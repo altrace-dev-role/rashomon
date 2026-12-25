@@ -82,6 +82,7 @@ func TestGI1_EachEcosystemItsOwnTestCommand(t *testing.T) {
 		{"Package.swift", map[string]string{"Package.swift": "// swift-tools-version:5.9\n"}, "swift test", "Package.swift"},
 		{"pubspec.yaml flutter", map[string]string{"pubspec.yaml": "name: a\ndependencies:\n  flutter:\n    sdk: flutter\n"}, "flutter test", "pubspec.yaml"},
 		{"pubspec.yaml dart", map[string]string{"pubspec.yaml": "name: a\n"}, "dart test", "pubspec.yaml"},
+		{"mix.exs", map[string]string{"mix.exs": "defmodule A.MixProject do\nend\n"}, "mix test", "mix.exs"},
 		{"Makefile test target", map[string]string{"Makefile": "build:\n\tgo build ./...\n\ntest: build\n\tgo test ./...\n"}, "make test", "Makefile"},
 		{"decoy: Makefile with no test target", map[string]string{"Makefile": "build:\n\tcc -o a a.c\n"}, "", ""},
 		{"decoy: nothing at all", map[string]string{"README": "a\n"}, "", ""},

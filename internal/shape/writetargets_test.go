@@ -128,18 +128,133 @@ func TestWT3_TeeOperands(t *testing.T) {
 }
 
 // TestWT4_CopyMoveInstallDestination: cp, mv and install name their
-// destination: -t's word, in any of its forms, or the last operand. A
-// directory destination names no one file. Break: name every operand, or
-// the last one past a -t.
+// destination: the last operand, or with -t, in any of its forms, each
+// source's own name in -t's directory, which is no file itself (rules version
+// 37: it was named as the one file written, and the files that were written
+// were not). A directory destination names no one file. Break: name every
+// operand, or the last one past a -t, or -t's directory.
 func TestWT4_CopyMoveInstallDestination(t *testing.T) {
 	checkWT(t, []wtRow{
 		{"cp a.go b.go", []string{"b.go"}, true},
 		{"mv a.go b.go", []string{"b.go"}, true},
 		{"install -m 755 a b", []string{"b"}, true},
-		{"cp -t dir a.go b.go", []string{"dir"}, true},
-		{"cp -tdir a.go", []string{"dir"}, true},
-		{"cp --target-directory=dir a.go", []string{"dir"}, true},
+		{"cp -t dir a.go b.go", []string{"dir/a.go", "dir/b.go"}, true},
+		{"cp -tdir a.go", []string{"dir/a.go"}, true},
+		{"cp --target-directory=dir a.go", []string{"dir/a.go"}, true},
+		{"cp --target-directory dir a.go", []string{"dir/a.go"}, true},
 		{"cp a.go dir/", nil, false},
+	})
+}
+
+// TestWT4b_TargetDirectoryNamesEachSource: with -t the file written is the
+// directory joined with the source's last element, wherever the option stands
+// among the operands, alone or ending a cluster of letters, and joined to
+// where a leading cd leads. A word that names no one path, the directory's or
+// a source's, names nothing and leaves the list incomplete, as does a -t with
+// no source. Break: read -t only as a word of its own, so a clustered one
+// names the last source as the file written; or join a source's whole path.
+func TestWT4b_TargetDirectoryNamesEachSource(t *testing.T) {
+	checkWT(t, []wtRow{
+		{"mv -vt dir a.go", []string{"dir/a.go"}, true},
+		{"install -Dt dir a b", []string{"dir/a", "dir/b"}, true},
+		{"mv -vtdir a.go", []string{"dir/a.go"}, true},
+		{"cp a.go -t dir b.go", []string{"dir/a.go", "dir/b.go"}, true},
+		{"cp -t dir sub/a.go /abs/b.go", []string{"dir/a.go", "dir/b.go"}, true},
+		{"cp -t /abs/dir/ a.go", []string{"/abs/dir/a.go"}, true},
+		{"cp -t . sub/a.go", []string{"a.go"}, true},
+		{"cp -t dir -- -a.go", []string{"dir/-a.go"}, true},
+		{"cd out && cp -t dir a.go", []string{"out/dir/a.go"}, true},
+		{"cp -t dir a.go 2> err.log", []string{"dir/a.go", "err.log"}, true},
+		{"cp -t dir $f a.go", []string{"dir/a.go"}, false},
+		{"cp -t $d a.go", nil, false},
+		{"cp -t ~/d a.go", nil, false},
+		{"cp -t dir sub/", nil, false},
+		{"cp -t dir .", nil, false},
+		{"cp -t dir *.go", nil, false},
+		{"cp -t dir", nil, false},
+		// A -t with no word after it is no option cp runs with: the last
+		// operand is named, as before.
+		{"cp a.go b.go -t", []string{"b.go"}, true},
+	})
+}
+
+// TestWT4c_RecursiveCopyIsIncomplete: a recursive copy writes every file
+// under its source, which no word names, so the list is incomplete whether
+// the letter stands alone or in a cluster, with -t or without (rules version
+// 37: `cp -r src dst` named dst and was complete). Break: read only -t in a
+// cluster.
+func TestWT4c_RecursiveCopyIsIncomplete(t *testing.T) {
+	checkWT(t, []wtRow{
+		{"cp -r src dst", []string{"dst"}, false},
+		{"cp -R src dst", []string{"dst"}, false},
+		{"cp -a src dst", []string{"dst"}, false},
+		{"cp -pr src dst", []string{"dst"}, false},
+		{"cp --recursive src dst", []string{"dst"}, false},
+		{"cp --archive src dst", []string{"dst"}, false},
+		{"cp -rt dir a b", []string{"dir/a", "dir/b"}, false},
+		{"cp -at dir a", []string{"dir/a"}, false},
+		{"cp -t dir -r a", []string{"dir/a"}, false},
+		// Controls: a flag that copies one file, and -- before a word spelled -r.
+		{"cp -p a.go b.go", []string{"b.go"}, true},
+		{"cp -- -r b.go", []string{"b.go"}, true},
+	})
+}
+
+// TestWT4d_AnOptionsValueIsNoDestination: install's -m, -o and -g, and the
+// long forms, take the next word, so a value after the operands is not the
+// destination (GNU's tools read options after operands). -S takes a suffix in
+// GNU's tools and none in BSD's install, so the list after it is incomplete.
+// Break: read every word that starts no dash as an operand.
+func TestWT4d_AnOptionsValueIsNoDestination(t *testing.T) {
+	checkWT(t, []wtRow{
+		{"install a b -m 755", []string{"b"}, true},
+		{"install a b -Dm 755", []string{"b"}, true},
+		{"install -m755 a b", []string{"b"}, true},
+		{"install a b --mode 755", []string{"b"}, true},
+		{"install a b --mode=755", []string{"b"}, true},
+		{"install -o root -g wheel a b", []string{"b"}, true},
+		{"install -t dir -m 755 a", []string{"dir/a"}, true},
+		{"cp -S .bak a b", []string{"b"}, false},
+		{"cp -S.bak a b", []string{"b"}, true},
+		// cp's -m is no option that takes a value: the word after it stays an operand.
+		{"cp a b -m 755", []string{"755"}, true},
+	})
+}
+
+// TestWT1b_ZshBangRedirectNamesBothTargets: zsh reads a `!` written against
+// an output operator as part of it, so `cmd >! out.log` writes out.log there
+// and a file named ! in bash. Both are named, so the list holds the write
+// under either shell (rules version 37: only bash's was, and macOS's shell is
+// zsh). Where zsh's target is the next word, bash reads that word as an
+// argument, so a program that reads its operands by their place (cp, sed, perl)
+// leaves the list incomplete. A `!` with a blank before it, a quoted one and
+// an input's are bash's word in both shells. Break: name only bash's target,
+// or keep a positional stage complete.
+func TestWT1b_ZshBangRedirectNamesBothTargets(t *testing.T) {
+	checkWT(t, []wtRow{
+		{"cat a.txt >! out.log", []string{"!", "out.log"}, true},
+		{"cat a.txt >>! out.log", []string{"!", "out.log"}, true},
+		{"cat a.txt >&! out.log", []string{"!", "out.log"}, true},
+		{"cat a.txt >!out.log", []string{"!out.log", "out.log"}, true},
+		{"cat a.txt 2>! err.log", []string{"!", "err.log"}, true},
+		{"cd sub && cat a.txt >! out.log", []string{"sub/!", "sub/out.log"}, true},
+		{"cat a.txt >! $out", []string{"!"}, false},
+		{"cat a.txt >!$out", nil, false},
+		{"make >! build.log", []string{"!", "build.log"}, false},
+		// Every operand: bash's reading names the word as an operand too.
+		{"touch a.go >! out.log", []string{"a.go", "!", "out.log", "out.log"}, true},
+		// By place: the destination, sed's script and perl's file move.
+		{"cp a.go b.go >! out.log", []string{"!", "out.log", "out.log"}, false},
+		{"sed -i >! out.log s/x/y a.go", []string{"!", "out.log", "s/x/y", "a.go"}, false},
+		{"perl -pi >! out.log fix.pl a.go", []string{"!", "out.log", "fix.pl", "a.go"}, false},
+		{"cp a.go b.go >!out.log", []string{"b.go", "!out.log", "out.log"}, true},
+		// Not zsh's operator: bash's word alone, as before.
+		{"cat a.txt > ! out.log", []string{"!"}, true},
+		{`cat a.txt >"!" out.log`, []string{"!"}, true},
+		{`cat a.txt >\! out.log`, []string{"!"}, true},
+		{"cat a.txt >!", []string{"!"}, true},
+		{"cat <! a.txt", nil, true},
+		{"cat a.txt >! 2> err.log", []string{"!", "err.log"}, true},
 	})
 }
 

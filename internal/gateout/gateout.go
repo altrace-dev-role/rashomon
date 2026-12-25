@@ -232,6 +232,7 @@ func scan(kind, program string, row *table, text []byte, facts *Stated, counts *
 		if b.over(len(line) + 1) {
 			return unreadBudget()
 		}
+		line = trimCR(line)
 		if facts != nil && !facts.Verdict {
 			facts.Verdict = verdictLine(line)
 		}
@@ -349,6 +350,7 @@ func (b *budget) signedRows(text []byte, kind string, wrapper bool) (counted uin
 		} else {
 			text = nil
 		}
+		line = trimCR(line)
 		for i := range rows {
 			if open&(1<<i) == 0 {
 				continue
@@ -362,6 +364,18 @@ func (b *budget) signedRows(text []byte, kind string, wrapper bool) (counted uin
 		}
 	}
 	return counted
+}
+
+// trimCR is line without the carriage return a CRLF output leaves at its end.
+// A pattern anchored at the line's end reads no line that keeps one, while an
+// open-ended pattern still does, so dotnet test's "Test Run Aborted." went
+// unread beside its "Passed!" (rules version 37). One alone is cut: a line that
+// ends in two is no line a runner prints.
+func trimCR(line []byte) []byte {
+	if n := len(line); n > 0 && line[n-1] == '\r' {
+		return line[:n-1]
+	}
+	return line
 }
 
 func fallback(parser, program string) string {

@@ -100,6 +100,52 @@ func TestPG2_DotnetIsReadThroughAPipe(t *testing.T) {
 	}
 }
 
+// TestPG2_MixIsReadThroughAPipe: mix test prints ExUnit's count line for each
+// app of an umbrella project and none for the run. A tee keeps every line, so
+// its run is read whole: green, red, or absent where every test was excluded. A
+// tail keeps the last apps' lines, so a failure in them is the run's and a pass
+// or an empty line is one app's, and the run stays masked. Behind a stage that
+// drops lines (head, grep) no summary decides, a failing one included: the run
+// stays masked. The lines are from memory, not recorded. Break: drop the mix
+// row, or its per-unit mark.
+func TestPG2_MixIsReadThroughAPipe(t *testing.T) {
+	const (
+		timed    = "Finished in 0.04 seconds (0.00s async, 0.04s sync)\n"
+		passed   = timed + "1 doctest, 5 tests, 0 failures\n"
+		failed   = timed + "5 tests, 2 failures\n"
+		excluded = timed + "5 tests, 0 failures, 5 excluded\n"
+	)
+	for _, tc := range []struct {
+		name, cmd, out, kind string
+		state                verify.State
+		reason               verify.Reason
+	}{
+		{"tee, passed", "mix test | tee out.log", passed, "summary_pass", verify.Green, verify.OK},
+		{"tee, failed", "mix test | tee out.log", failed + passed, "summary_fail", verify.Red, verify.FailedOutput},
+		{"tee, every test excluded", "mix test | tee out.log", excluded, "empty_run", verify.Absent, verify.EmptyRun},
+		{"tail, failed", "mix test | tail -5", failed + passed, "summary_fail", verify.Red, verify.FailedOutput},
+		{"tail, passed", "mix test | tail -5", passed, "summary_pass", verify.MaskedInconclusive, verify.MaskedWithSuccessLine},
+		{"tail, every test excluded", "mix test | tail -5", excluded, "empty_run", verify.MaskedInconclusive, verify.MaskedNoSuccessLine},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, x := go1gGate(t, tc.cmd, tc.out)
+			wantGateOutput(t, x, tc.kind, "mix", "")
+			if g.State != tc.state || g.Reason != tc.reason {
+				t.Errorf("gate %s %s, want %s %s", g.State, g.Reason, tc.state, tc.reason)
+			}
+		})
+	}
+	// The owner's ruling (Wave VIII): a stage that drops lines keeps the run
+	// masked for a failure as for a pass.
+	for _, cmd := range []string{"mix test | head -5", "mix test | grep failures"} {
+		for _, out := range []string{passed, failed} {
+			if g, _ := go1gGate(t, cmd, out); g.State != verify.MaskedInconclusive {
+				t.Errorf("%s: gate %s %s, want it masked", cmd, g.State, g.Reason)
+			}
+		}
+	}
+}
+
 // TestPHP1_PestAndSwiftAreReadThroughATail: the runs Pest, php artisan test and
 // swift test print, piped into a tail that hides the exit, are read from the
 // summary the tail keeps. The output of each is its recorded file under gateout's

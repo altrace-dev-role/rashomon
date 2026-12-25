@@ -11,11 +11,13 @@
 // the command's first run, whether it passes or not, makes it a test runner
 // the project index has learned (verify.ProjectIndex.Observe).
 //
-// Cost: one Lstat per candidate file, one ReadDir of .github/workflows and
-// one of the root, and a read of at most MaxRead bytes of each file whose
-// content decides, line by line through one MaxLine buffer, never the whole
-// file at once; a JSON manifest, which jsonscan reads whole, is read only up
-// to MaxJSON. Only where none of those names a command, and a caller passes
+// Cost: one Lstat per candidate file, one listing of .github/workflows and
+// one of the root, each of at most MaxWalk entries (a larger directory is
+// not listed), and a read of at most MaxRead bytes of each file whose
+// content decides, of at most MaxWorkflows workflows, line by line through
+// one MaxLine buffer, never the whole file at once, and never a line the
+// bound cut short; a JSON manifest, which jsonscan reads whole, is read only
+// up to MaxJSON. Only where none of those names a command, and a caller passes
 // a language's rule whose manifest is at the root, does it walk below the
 // root: names alone, no file's content, at most MaxWalk entries in all
 // (byNames, card PYGATE1). A subproject's command is unknown, never guessed.
@@ -32,15 +34,19 @@ import (
 
 	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
 	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
+	"github.com/altrace-dev-role/rashomon/internal/shape"
 )
 
 // The bounds of one file's read: MaxRead in all, MaxLine for one line (a
 // longer line makes the file unknown), and MaxJSON for a JSON manifest
-// (a larger one is unknown).
+// (a larger one is unknown). MaxWorkflows is how many workflow files are
+// read, the first in name order: each is read up to MaxRead, so the count
+// bounds what a directory of them costs.
 const (
-	MaxRead = 256 << 10
-	MaxLine = 64 << 10
-	MaxJSON = 64 << 10
+	MaxRead      = 256 << 10
+	MaxLine      = 64 << 10
+	MaxJSON      = 64 << 10
+	MaxWorkflows = 32
 )
 
 // Inferred is a test command read from the project's own files.
@@ -87,6 +93,7 @@ var commands = [][]string{
 	{"bundle", "exec", "rspec"}, {"rspec"},
 	{"cargo", "test"},
 	{"swift", "test"},
+	{"mix", "test"},
 	{"flutter", "test"}, {"dart", "test"},
 	{"node", "--test"},
 }
@@ -134,6 +141,7 @@ func manifests() []manifest {
 			{file: "Gemfile", argv: []string{"bundle", "exec", "rspec"}, decide: rspec},
 			{file: "Package.swift", argv: []string{"swift", "test"}},
 			{file: "pubspec.yaml", argv: []string{"dart", "test"}, decide: flutter},
+			{file: lang.MixManifest, argv: []string{"mix", "test"}},
 		}
 	})
 	return manifestsOnce.v
@@ -208,12 +216,15 @@ func Infer(root string, by ...lang.TestNames) (Inferred, bool) {
 // .gitlab-ci.yml runs, with how many more the same file runs. Where no
 // file runs one, held is the first file that runs a row of late, its first
 // such command and how many more it runs, read in the same pass: no file
-// is read twice. Infer names held only last (late).
+// is read twice. Infer names held only last (late). The workflows are listed
+// through the bounded readDir, none where the directory holds more than
+// MaxWalk entries, and the first MaxWorkflows of them in name order are read:
+// a file past them is not read, so what it runs is unknown.
 func fromCI(root string) (Inferred, bool, *Inferred) {
 	var files []string
-	if es, err := os.ReadDir(filepath.Join(root, ".github", "workflows")); err == nil {
+	if es, over, ok := readDir(root, ".github/workflows", MaxWalk); ok && !over {
 		for _, e := range es {
-			if n := e.Name(); e.Type().IsRegular() && (strings.HasSuffix(n, ".yml") || strings.HasSuffix(n, ".yaml")) {
+			if n := e.Name(); len(files) < MaxWorkflows && e.Type().IsRegular() && (strings.HasSuffix(n, ".yml") || strings.HasSuffix(n, ".yaml")) {
 				files = append(files, path.Join(".github/workflows", n))
 			}
 		}
@@ -223,6 +234,7 @@ func fromCI(root string) (Inferred, bool, *Inferred) {
 	for _, f := range files {
 		var r runLines
 		_, read := scan(root, f, r.line)
+		r.end()
 		switch {
 		case !read:
 		case len(r.out) > 0:
@@ -234,65 +246,14 @@ func fromCI(root string) (Inferred, bool, *Inferred) {
 	return Inferred{}, false, held
 }
 
-// runLines reads the test commands a CI file runs, one line at a time, in
-// file order: the value of a `run:` key, each line of a `run: |` block, and
-// each item of a `script:` list, each read by command's closed grammar:
-// into out where a row of commands leads, else into late where a row of
-// late does. block and list are the key's indent while inside its block or
-// list, and one more than it (0) outside.
-type runLines struct {
-	out, late   []found
-	block, list int
-}
-
-// line reads one line of the file; it always asks for the next.
-func (r *runLines) line(line string) bool {
-	text := strings.TrimSpace(line)
-	indent := len(line) - len(strings.TrimLeft(line, " "))
-	if text == "" || strings.HasPrefix(text, "#") {
-		return true
-	}
-	if r.block > 0 && indent < r.block {
-		r.block = 0
-	}
-	if r.list > 0 && (indent < r.list-1 || indent == r.list-1 && !strings.HasPrefix(text, "-")) {
-		r.list = 0
-	}
-	var cmd string
-	item := strings.TrimSpace(strings.TrimPrefix(text, "-"))
-	switch {
-	case r.block > 0:
-		cmd = text
-	case r.list > 0 && strings.HasPrefix(text, "-"):
-		cmd = item
-	case strings.HasPrefix(item, "run:"):
-		v := strings.TrimSpace(strings.TrimPrefix(item, "run:"))
-		if v == "|" || v == "|-" || v == ">" || v == ">-" {
-			r.block = indent + 1
-			return true
-		}
-		cmd = v
-	case item == "script:":
-		r.list = indent + 1
-		return true
-	}
-	segs, ok := segments(unquote(cmd))
-	if !ok {
-		return true
-	}
-	if f, ok := firstRow(segs, commands); ok {
-		r.out = append(r.out, f)
-	} else if f, ok := firstRow(segs, late); ok && !holdsDollar(segs) {
-		r.late = append(r.late, f)
-	}
-	return true
-}
-
 // found is one test command a CI line runs, and the directory a leading
-// `cd DIR` moved it to ("" for the checkout's root).
+// `cd DIR` moved it to ("" for the checkout's root), under its step's
+// working-directory where it has one. step is the number of the list item it
+// was read in, 0 for none (runLines.item).
 type found struct {
 	argv []string
 	dir  string
+	step int
 }
 
 // command is the test command a CI line runs, read by a closed grammar
@@ -313,20 +274,23 @@ func command(line string) (found, bool) {
 
 // firstRow is the first of segs, a line's simple commands, whose leading
 // words are a row of rows, with the directory the `cd DIR` before it set;
-// none past a `cd` out of the checkout or not known, or a command whose
-// first word holds a $.
+// none past a `cd` out of the checkout or not known (moves), or a command
+// whose first word holds a $. A command whose words a runner's list reads as
+// no test run (`pytest --collect-only`, `go test -list .`: shape.RefusesRun)
+// is no row's, and the commands after it are still read.
 func firstRow(segs, rows [][]string) (found, bool) {
 	var dir string
 	for _, argv := range segs {
 		switch {
 		case len(argv) == 0:
-		case argv[0] == "cd" && len(argv) == 2:
-			if dir = path.Join(dir, argv[1]); path.IsAbs(dir) || strings.HasPrefix(dir, "..") || strings.Contains(dir, "$") {
+		case moves(argv[0]):
+			to, known := moveTo(argv)
+			if dir = path.Join(dir, to); !known || path.IsAbs(dir) || strings.HasPrefix(dir, "..") || strings.Contains(dir, "$") {
 				return found{}, false // outside the checkout, or not known
 			}
 		case strings.Contains(argv[0], "$"):
 			return found{}, false
-		case slices.ContainsFunc(rows, func(c []string) bool { return hasPrefix(argv, c) }):
+		case slices.ContainsFunc(rows, func(c []string) bool { return hasPrefix(argv, c) }) && !shape.RefusesRun(argv):
 			return found{argv: argv, dir: dir}, true
 		}
 	}
@@ -430,11 +394,14 @@ func holdsDollar(segs [][]string) bool {
 }
 
 // makeTest is a line reader that stops at a Makefile line declaring a test
-// target, so scan says stopped only for a file that has one.
+// target, so scan says stopped only for a file that has one. `test := x`,
+// POSIX's `test ::= x` and GNU's `test :::= x` set a variable named test;
+// `test:: x` is a double-colon rule, and a target.
 func makeTest() func(string) bool {
 	return func(line string) bool {
 		name, rest, ok := strings.Cut(line, ":")
-		return !(ok && strings.TrimRight(name, " \t") == "test" && !strings.HasPrefix(line, "\t") && !strings.HasPrefix(rest, "="))
+		assigns := strings.HasPrefix(rest, ":=") || strings.HasPrefix(rest, "::=")
+		return !(ok && strings.TrimRight(name, " \t") == "test" && !strings.HasPrefix(line, "\t") && !assigns && !strings.HasPrefix(rest, "="))
 	}
 }
 
@@ -568,10 +535,11 @@ func pyTools(root string) (Inferred, bool) {
 	return Inferred{}, false
 }
 
-// dotnet is the first .sln or .csproj at the root, in name order.
+// dotnet is the first .sln or .csproj at the root, in name order: none where
+// the root holds more than MaxWalk entries, which are not listed (readDir).
 func dotnet(root string) (string, bool) {
-	es, err := os.ReadDir(root)
-	if err != nil {
+	es, over, ok := readDir(root, "", MaxWalk)
+	if over || !ok {
 		return "", false
 	}
 	for _, e := range es {
