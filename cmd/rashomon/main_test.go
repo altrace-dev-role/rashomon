@@ -102,23 +102,25 @@ var dormantCommand = regexp.MustCompile(`\brashomon (run|env)\b`)
 // The positive half is not decoration: a usage that printed nothing would
 // pass every absence check below.
 func TestUsage_AdvertisesNoDormantProxyPath(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	if got := run([]string{"--help"}, strings.NewReader(""), &stdout, &stderr); got != exitOK {
-		t.Fatalf("--help returned %d, want %d", got, exitOK)
-	}
-	out := stdout.String()
-
-	for _, want := range []string{"rashomon watch", "rashomon report", "--nono-audit", "rashomon forget"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("usage no longer names %q, so the absences below prove nothing:\n%s", want, out)
+	for _, args := range [][]string{{"--help"}, {"help", "--all"}} {
+		var stdout, stderr bytes.Buffer
+		if got := run(args, strings.NewReader(""), &stdout, &stderr); got != exitOK {
+			t.Fatalf("%v returned %d, want %d", args, got, exitOK)
 		}
-	}
-	if m := dormantCommand.FindString(out); m != "" {
-		t.Errorf("usage advertises %q, a command this alpha does not serve:\n%s", m, out)
-	}
-	for _, gone := range []string{"--proxy-store", "--proxy-status"} {
-		if strings.Contains(out, gone) {
-			t.Errorf("usage advertises %q, a path this alpha does not serve:\n%s", gone, out)
+		out := stdout.String()
+
+		for _, want := range []string{"rashomon watch", "rashomon report", "--nono-audit", "rashomon forget"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("usage no longer names %q, so the absences below prove nothing:\n%s", want, out)
+			}
+		}
+		if m := dormantCommand.FindString(out); m != "" {
+			t.Errorf("usage advertises %q, a command this alpha does not serve:\n%s", m, out)
+		}
+		for _, gone := range []string{"--proxy-store", "--proxy-status"} {
+			if strings.Contains(out, gone) {
+				t.Errorf("usage advertises %q, a path this alpha does not serve:\n%s", gone, out)
+			}
 		}
 	}
 }

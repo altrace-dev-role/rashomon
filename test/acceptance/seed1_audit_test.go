@@ -124,7 +124,7 @@ func TestSEED1d_TheWindowIsTheOneAskedFor(t *testing.T) {
 			t.Errorf("%v: exit 0, want a refusal; stdout %q", args, res.stdout)
 		}
 	}
-	if res := e.run("", nil, "help"); !strings.Contains(res.stdout, "rashomon audit [--days N]") {
+	if res := e.run("", nil, "help", "--all"); !strings.Contains(res.stdout, "rashomon audit [--days N]") {
 		t.Errorf("help does not name audit:\n%s", res.stdout)
 	}
 }

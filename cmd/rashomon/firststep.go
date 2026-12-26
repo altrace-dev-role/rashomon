@@ -8,7 +8,7 @@ import (
 
 // shortUsage is what a person sees from a bare `rashomon` and under a command
 // that does not exist: the commands a first session needs, and where the rest
-// is. The full text is usage, one `rashomon --help` away; two hundred and
+// is. The full text is usage, one `rashomon help --all` away; two hundred and
 // seventy lines hid the one command a newcomer was looking for.
 const shortUsage = `rashomon -- record what a Claude Code session asked to run
 
@@ -21,7 +21,7 @@ const shortUsage = `rashomon -- record what a Claude Code session asked to run
   rashomon purge    detach, then remove the store
 
   rashomon COMMAND --help   one command, in full
-  rashomon --help           every command and flag
+  rashomon help --all       every command and flag
 `
 
 // firstScreens answers the two things typed before any command is reached: no
@@ -196,5 +196,5 @@ func unknownCommand(w io.Writer, typed string) {
 
 // printVerbHelp writes verb's entry and where the rest is.
 func printVerbHelp(w io.Writer, text string) {
-	fmt.Fprint(w, text, "\nrashomon --help lists every command.\n")
+	fmt.Fprint(w, text, "\nrashomon help --all lists every command.\n")
 }

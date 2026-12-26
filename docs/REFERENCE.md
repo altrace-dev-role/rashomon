@@ -265,9 +265,19 @@ then on; every other row is named with why. Read the file over before you
 commit it.
 
 The prompt brief can also name what another repository does with a table, an
-event or a route this one shares with it. Declare the repositories in
+event or a route this one shares with it. Index
+each repository, then let rashomon draft the declaration from what their
+indexes have in common:
+
+    rashomon graph workspace
+    rashomon graph workspace --write
+
+The first lists the git repositories beside this one, at most 32, and what they
+share; the second writes it down, once, and never over a file already there. A
+name proves nothing, since two repositories may each have a table called
+`users`, so review the scopes before you index again. The file is
 `.rashomon/workspace.json`, in the directory that holds the checkouts or in one
-of them:
+of them, and it can be written by hand:
 
     {"schema": 1,
      "repos": [
@@ -652,6 +662,7 @@ under the call if the command named it.
 | `rashomon graph brief --prompt TEXT [--tf\|--idf\|--lessons] [DIR]` | Print the brief the prompt hook would deliver for TEXT from DIR, with its explanation; the flag picks the scorer (the hook reads `RASHOMON_GRAPH_SCORER`) |
 | `rashomon graph view [--out FILE] [DIR]` | Write the page that draws the repository's projects and what uses what (`rashomon-graph.html` by default), from the index, or from the source where there is none; prints the file to open. The page also replays the session with the most edits: your requests and the agent's commands are in it, so read it before you share it |
 | `rashomon graph impact NAME [DIR]` | Say who depends on one symbol, contract or table, directly and in up to 3 steps: the proven count and the one with possible uses apart, `unknown` where the files that could hold a use were not read, and which files those are |
+| `rashomon graph workspace [--write] [DIR]` | List the git repositories beside DIR (the working directory by default) and the routes, tables, events and packages they share, from each one's index and root manifests; writes nothing. `--write`, or `rashomon graph workspace init`, writes `DIR/.rashomon/workspace.json`, and never replaces one already there |
 | `rashomon graph enrich --request FILE [--knowledge] [--items N] [DIR]` | Write FILE, a question for a model of your choice: which words people use for this code. FILE holds symbol names, signatures, comments and file paths, and with `--knowledge` the text of the decisions and lessons; rashomon sends it nowhere |
 | `rashomon graph enrich --request FILE --answer FILE [DIR]` | Check the model's answer to that question against the code and write the rows that hold to `.rashomon/lexicon.json`, which the prompt brief reads; every other row is named with why |
 | `rashomon graph knowledge import FILE...` | Write the decisions, lessons and requirements that FILE... hold (a failure ledger, decision lines, a directory of decision records, a truth table) under `.rashomon/knowledge/` of the index at or above the working directory, then index again; a new row is held until you trust it. A `team-pack.json` is one such FILE: it is refused whole unless its SHA-256 digest matches, it expires within 90 days, and it is this repository's or an organisation's |
@@ -700,4 +711,5 @@ under the call if the command named it.
 | `rashomon purge [--yes] [--binary]` | Detach, then remove the store and the directories `watch` created; refused from an agent session |
 | `rashomon version` | Print the version: the module version for a `go install` build (for example `1.2.1-AutoSteer.0.<time>-<commit>`: Go names a later commit after the newest tag it can read as a version), the release version for a release binary; a local `go build` in a clone prints the version Go derives from the last tag and the commit, and `dev` only when the build carries none |
 
-`rashomon --help` lists the commands and their main flags.
+`rashomon --help` shows the commands to start from, and `rashomon help --all`
+every command with its main flags.

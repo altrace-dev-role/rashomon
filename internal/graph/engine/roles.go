@@ -68,7 +68,9 @@ type RoleFile struct {
 // unit line (S3); Record is the claim by the records the request names
 // when they settled the unit (record.go). Unnamed is the unit rule's
 // reading that the request names no unit, so the unit line is withheld
-// (unnamed.go).
+// (unnamed.go). OneUnit is whether the index holds at most one unit, as a
+// repository with one manifest does: every file is then in the unit, so the
+// unit tells no caller from the code called, and it is never in doubt.
 type Roles struct {
 	Frame         Frame
 	Named         Named
@@ -91,6 +93,7 @@ type Roles struct {
 	RunnerUp      graph.ID
 	Record        RecordClaim
 	Unnamed       bool
+	OneUnit       bool
 }
 
 // basisOf is the basis word of a claim of class c.
@@ -119,7 +122,7 @@ func (r Roles) Found() bool { return r.Unit != "" }
 // FindRoles resolves the frame's targets in order to the first unit a
 // claim settles on, then reads the other roles from the graph around it.
 func FindRoles(g Reader, c corpus, rows []ScopeRow, weights map[string]float64, frame Frame, named Named, prompt []string, outside func(graph.ID) bool) Roles {
-	r := Roles{Frame: frame, Named: named}
+	r := Roles{Frame: frame, Named: named, OneUnit: len(c.unitsAt) <= 1}
 	r.resolve(g, c, prompt, weights)
 	r.refuseUnsettled(c)
 	if len(r.Picks) == 0 || r.Picks[0].Refused != "" {
@@ -424,24 +427,20 @@ func (c corpus) named(target []string) map[string]bool {
 // with knowledge on it, then one outside the working directory (card GRAPH-REACH1: what the
 // agent cannot open by name), then the one the prompt's words reach by
 // its scope score, then more consuming symbols, then the path.
+//
+// In an index of one unit no file is outside it, so the boundary is the
+// target file (byFile): the role is the production files that use a target
+// symbol, or, where none does, any symbol of that file or the file itself,
+// imports counted, and the unit line names no consumer, since nothing
+// outside the unit is there to consume it.
 func consumers(g Reader, c corpus, r Roles, rows []ScopeRow, outside func(graph.ID) bool) ([]RoleFile, []graph.ID) {
 	found := map[graph.ID]*RoleFile{}
 	var order []graph.ID
-	lex := map[graph.ID]float64{}
-	for _, row := range rows {
-		lex[row.ID] = row.Score
-	}
-	score := func(rf *RoleFile) float64 {
-		best := lex[rf.File]
-		for _, m := range rf.Members {
-			best = max(best, lex[m])
-		}
-		return best
-	}
+	score := wordScore(rows)
 	add := func(src graph.ID) *RoleFile {
 		file := declaring(g, c.rev, src)
 		i, ok := c.index[src]
-		if file == "" || !ok || c.units[i] == r.Path {
+		if file == "" || !ok || !r.outsideTarget(file, c.units[i]) {
 			return nil
 		}
 		rf := found[file]
@@ -464,6 +463,11 @@ func consumers(g Reader, c corpus, r Roles, rows []ScopeRow, outside func(graph.
 			for _, e2 := range g.In(e.Src, c.rev, graph.Calls, graph.MayCall) {
 				add(e2.Src)
 			}
+		}
+	}
+	if r.byFile() && len(order) == 0 {
+		for _, src := range fileUses(g, c.rev, r.File) {
+			add(src)
 		}
 	}
 	// rank reads each file's terms off the graph once, before the sort: the
@@ -505,6 +509,9 @@ func consumers(g Reader, c corpus, r Roles, rows []ScopeRow, outside func(graph.
 	}
 	if len(role) > MaxConsumers {
 		role = role[:MaxConsumers]
+	}
+	if r.byFile() {
+		return role, nil
 	}
 	var rest []graph.ID
 	for i, n := range c.nodes {

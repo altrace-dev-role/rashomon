@@ -200,9 +200,9 @@ func listedCommands(t *testing.T) []string {
 	}
 
 	e := newEnv(t)
-	res := e.run("", nil, "--help")
+	res := e.run("", nil, "help", "--all")
 	if res.exitCode != 0 {
-		t.Fatalf("rashomon --help: exit %d, stderr %q", res.exitCode, res.stderr)
+		t.Fatalf("rashomon help --all: exit %d, stderr %q", res.exitCode, res.stderr)
 	}
 	for _, line := range strings.Split(res.stdout, "\n") {
 		if strings.HasPrefix(line, "invoked by Claude Code") {
@@ -222,12 +222,12 @@ func listedCommands(t *testing.T) []string {
 }
 
 // usageScreenCommands is the commands the usage screen offers a person, read
-// from `rashomon --help` itself.
+// from `rashomon help --all` itself.
 func usageScreenCommands(t *testing.T) map[string]bool {
 	t.Helper()
-	res := newEnv(t).run("", nil, "--help")
+	res := newEnv(t).run("", nil, "help", "--all")
 	if res.exitCode != 0 {
-		t.Fatalf("rashomon --help: exit %d, stderr %q", res.exitCode, res.stderr)
+		t.Fatalf("rashomon help --all: exit %d, stderr %q", res.exitCode, res.stderr)
 	}
 	seen := map[string]bool{}
 	for _, line := range strings.Split(res.stdout, "\n") {
@@ -266,7 +266,7 @@ func answersHelp(t *testing.T, e *env, cmd, help string) {
 			t.Errorf("rashomon %s %s printed another command's entry: %q", cmd, help, line)
 		}
 	}
-	if !strings.HasSuffix(res.stdout, "\nrashomon --help lists every command.\n") {
+	if !strings.HasSuffix(res.stdout, "\nrashomon help --all lists every command.\n") {
 		t.Errorf("rashomon %s %s: stdout does not end by saying where the rest is:\n%s", cmd, help, res.stdout)
 	}
 	if !reflect.DeepEqual(walkStore(t, e.home), storeBefore) {

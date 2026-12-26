@@ -30,10 +30,10 @@ type Workspace struct {
 	Repos  []WorkspaceRepo `json:"repos"`
 	// ServiceMap is every declared scope by its id: comp:NAME, a component
 	// that serves routes; db:NAME, a database; broker:NAME, a broker.
-	ServiceMap map[string]Scope `json:"service_map"`
+	ServiceMap map[string]Scope `json:"service_map,omitempty"`
 	// Aliases maps an id a repository had, as the one from before it had
 	// an origin, to the one it has.
-	Aliases map[string]string `json:"aliases"`
+	Aliases map[string]string `json:"aliases,omitempty"`
 }
 
 // WorkspaceRepo is one repository: its id (baseline.RepoID's form), or the
@@ -42,7 +42,7 @@ type Workspace struct {
 type WorkspaceRepo struct {
 	RID    string `json:"rid"`
 	Path   string `json:"path"`
-	Origin string `json:"origin"`
+	Origin string `json:"origin,omitempty"`
 }
 
 // Scope is where a declared component, database or broker is in the code: a
@@ -51,13 +51,13 @@ type WorkspaceRepo struct {
 // a component builds its address from (graph.ConsumerBaseAttr).
 type Scope struct {
 	In    []Place  `json:"in"`
-	Bases []string `json:"bases"`
+	Bases []string `json:"bases,omitempty"`
 }
 
 // Place is a repository, or the part of it at or below the path Unit.
 type Place struct {
 	Repo string `json:"repo"`
-	Unit string `json:"unit"`
+	Unit string `json:"unit,omitempty"`
 }
 
 func (p Place) String() string {
