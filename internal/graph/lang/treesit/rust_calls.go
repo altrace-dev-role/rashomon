@@ -261,17 +261,28 @@ func (x *symIndex) pathRust(m *module, scope string, names []string, kinds ...st
 			todo = append(todo, stepRust{m: s.m, scope: s.scope, names: append(strings.Split(b.spec, "::"), s.names[1:]...), globbed: s.globbed})
 			continue
 		}
-		if s.scope == "" && len(s.names) > 1 { // a module this one declares in a file of its own
+		if s.scope == "" && len(s.names) > 1 && s.m.hasSubmod { // a module this one declares in a file of its own
 			for _, f := range x.filesRust(s.m, append([]string{"self"}, s.names...)) {
 				if len(f.names) < len(s.names) {
 					todo = append(todo, f)
 				}
 			}
 		}
-		globs := s.m.globs[s.scope]
-		for _, g := range globs[:min(len(globs), maxHops)] {
-			if !s.globbed && len(todo) < maxHops {
-				todo = append(todo, stepRust{m: s.m, scope: s.scope, names: append(strings.Split(g.spec, "::"), s.names...), globbed: true})
+		if !s.globbed && len(todo) < maxHops {
+			globs := s.m.globs[s.scope]
+			for _, g := range globs[:min(len(globs), maxHops)] {
+				if len(todo) >= maxHops {
+					break
+				}
+				var next []string
+				if !strings.Contains(g.spec, "::") {
+					next = make([]string, 1+len(s.names))
+					next[0] = g.spec
+					copy(next[1:], s.names)
+				} else {
+					next = append(strings.Split(g.spec, "::"), s.names...)
+				}
+				todo = append(todo, stepRust{m: s.m, scope: s.scope, names: next, globbed: true})
 			}
 		}
 	}

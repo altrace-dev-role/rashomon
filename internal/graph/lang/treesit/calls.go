@@ -1,6 +1,7 @@
 package treesit
 
 import (
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -203,6 +204,7 @@ type module struct {
 	stars, wide    []binding
 	globs          map[string][]binding
 	types          []string
+	hasSubmod      bool
 }
 
 // maxStars is how many packages or namespaces a file may take every name of
@@ -267,6 +269,22 @@ func (r Resolver) index(sp *spec, files []scanned) *symIndex {
 				m.star(b)
 			} else {
 				m.exports[b.local] = b
+			}
+		}
+	}
+	if len(x.modules) > 1 {
+		for _, m := range x.modules {
+			dir := m.at.stem
+			switch path.Base(dir) {
+			case "mod", "lib", "main":
+				dir = path.Dir(dir)
+			}
+			prefix := dir + "/"
+			for stem := range x.modules {
+				if stem != m.at.stem && (dir == "." || strings.HasPrefix(stem, prefix)) {
+					m.hasSubmod = true
+					break
+				}
 			}
 		}
 	}
