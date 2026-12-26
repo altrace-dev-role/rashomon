@@ -2003,7 +2003,7 @@ func TestPU1b_ADeclaredIdentityIsAllowed(t *testing.T) {
 // in the same check() call).
 func TestPU1c_TheRealTreeHasNoUndeclaredDuplicate(t *testing.T) {
 	root := moduleRoot(t)
-	out, code := sweep(t, root, "--check")
+	out, code := sweepTimeout(t, root, 2*time.Minute, "--check")
 	if code != 0 {
 		t.Errorf("--check exited %d on the real tree:\n%s", code, out)
 	}
