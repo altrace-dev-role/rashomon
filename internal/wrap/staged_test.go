@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // recorded is what git 2.39.3 printed for StagedDiff's arguments over one
@@ -220,8 +221,8 @@ func naiveStaged(data, word string) (net map[string]int, binary map[string]bool)
 		}
 	}
 	p, in := -1, false
-	for _, l := range strings.SplitAfter(strings.Join(fields[at:], "\x00"), "\n") {
-		l = strings.TrimPrefix(l, "\x00")
+	body := strings.TrimPrefix(strings.Join(fields[at:], "\x00"), "\x00")
+	for _, l := range strings.SplitAfter(body, "\n") {
 		switch {
 		case strings.HasPrefix(l, "diff --git "):
 			p, in = p+1, false
@@ -229,9 +230,9 @@ func naiveStaged(data, word string) (net map[string]int, binary map[string]bool)
 			in = true
 		case !in && strings.HasPrefix(l, "Binary files ") && file[p][1]:
 			binary[paths[p]] = true
-		case in && strings.HasPrefix(l, "+") && file[p][1]:
+		case in && strings.HasPrefix(l, "+") && file[p][1] && verify.ClassOf(paths[p]) != verify.ClassGenerated:
 			net[paths[p]] += strings.Count(l[1:], word)
-		case in && strings.HasPrefix(l, "-") && file[p][0]:
+		case in && strings.HasPrefix(l, "-") && file[p][0] && verify.ClassOf(paths[p]) != verify.ClassGenerated:
 			net[paths[p]] -= strings.Count(l[1:], word)
 		}
 	}
@@ -249,6 +250,8 @@ func FuzzStaged(f *testing.F) {
 	f.Add([]byte(header+"diff --git a/a.go b/a.go\nBinary files a/a.go and b/a.go differ\n"), []byte{2, 9, 0, 11, 3, 13})
 	f.Add([]byte(":120000 100644 "+sha('a')+" "+sha('b')+" T\x00l\x00\x00diff --git a/l b/l\n@@ -1 +0,0 @@\n-DEBUG\n\\ No newline\ndiff --git a/l b/l\n@@ -0,0 +1 @@\n+DEBUG\n"), []byte{})
 	f.Add([]byte("x"), []byte{1})
+	f.Add([]byte(":10064\xc7 100644 aaaaqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbabbb M\x00abbbbDgoB\x7f\xff\n\x00\x00diff --git a/a.go b/b.go\n@@ -1 \xfa\x00\x00\xfa@\n-x\n:10064\xc7 100644 aaaaqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbabbb M\x00abbbbDgoB\x7f\xff\n\x00+DEBUG\n"), []byte(":10064\xc7 1006"))
+	f.Add([]byte(":100644 100644 "+sha('a')+" "+sha('b')+" M\x00go.sum\x00\x00diff --git a/go.sum b/go.sum\n@@ -1 +1 @@\n-x\n+DEBUG\n"), []byte{})
 	f.Fuzz(func(t *testing.T, data, script []byte) {
 		if len(data) > 16<<10 || len(script) > 64 {
 			return
