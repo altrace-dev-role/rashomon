@@ -1,6 +1,7 @@
 package graphview
 
 import (
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -99,19 +100,20 @@ func FactsOf(g *graph.Store, rev graph.Rev, d Deps) Facts {
 	if g == nil {
 		return f
 	}
+	holder := fileHolder(g, rev, d)
 	calls, outside := map[graph.ID]int{}, map[graph.ID]int{}
 	seen := map[string]map[Contract]bool{}
 	for _, e := range g.Edges(rev) {
 		if e.Pred == graph.Calls && e.Src != e.Dst {
 			calls[e.Dst]++
-			from, _ := d.holder(e.Src)
+			from, _ := holder(e.Src)
 			if to, _ := UnitOfID(e.Dst); from != to {
 				outside[e.Dst]++
 			}
 			continue
 		}
 		c, ok := contractOf(e)
-		u, in := d.holder(e.Src)
+		u, in := holder(e.Src)
 		if !ok || !in {
 			continue
 		}
@@ -158,12 +160,33 @@ func byCallers(ss []Symbol) {
 	})
 }
 
-// holder is the unit a record's source is in.
-func (d Deps) holder(id graph.ID) (string, bool) {
-	if rel, ok := strings.CutPrefix(string(id), "file:"); ok {
-		return d.UnitFor(rel), true
+// fileHolder maps a record source to its declared unit (preferring unit:/sym:
+// nodes over bare file directories so single-unit repos keep file-level
+// contracts and calls on ".").
+func fileHolder(g *graph.Store, rev graph.Rev, d Deps) func(graph.ID) (string, bool) {
+	declared := map[string]bool{}
+	for _, n := range g.Nodes(rev) {
+		id := string(n.ID)
+		if strings.HasPrefix(id, "unit:") || strings.HasPrefix(id, "sym:") {
+			if u, ok := UnitOfID(n.ID); ok {
+				declared[u] = true
+			}
+		}
 	}
-	return UnitOfID(id)
+	return func(id graph.ID) (string, bool) {
+		if rel, ok := strings.CutPrefix(string(id), "file:"); ok {
+			for dir := path.Dir(rel); dir != "." && dir != "/"; dir = path.Dir(dir) {
+				if declared[dir] {
+					return dir, true
+				}
+			}
+			if declared["."] {
+				return ".", true
+			}
+			return d.UnitFor(rel), true
+		}
+		return UnitOfID(id)
+	}
 }
 
 // contractOf is the contract an edge says its source offers or shares. A route

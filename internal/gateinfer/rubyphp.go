@@ -53,7 +53,7 @@ func declaresTest(line string) bool {
 	for _, call := range []string{"TestTask.new", "TestTask.create"} {
 		if _, rest, ok := strings.Cut(line, call); ok {
 			rest = strings.TrimLeft(rest, " \t()")
-			return rest == "" || rest[0] == '{' || rest[0] == '#' || strings.HasPrefix(rest, "do") || namesTest(rest)
+			return rest == "" || rest[0] == '{' || rest[0] == '#' || isKeywordDo(rest) || namesTest(rest)
 		}
 	}
 	return strings.HasSuffix(line, ".load_tasks")
@@ -69,6 +69,13 @@ func namesTest(s string) bool {
 	}
 	rest, ok := strings.CutPrefix(s, ":test")
 	return ok && (rest == "" || !strings.ContainsRune("_?!:", rune(rest[0])) && !alnum(rest[0]))
+}
+
+func isKeywordDo(s string) bool {
+	if !strings.HasPrefix(s, "do") {
+		return false
+	}
+	return len(s) == 2 || !alnum(s[2]) && s[2] != '_'
 }
 
 func alnum(b byte) bool {

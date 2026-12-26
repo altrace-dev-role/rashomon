@@ -374,6 +374,13 @@ func (a agent) holds(data []byte) bool {
 // files are edited together or not at all: a list of servers that does not read
 // stops the first edit, and one that cannot be written takes it back.
 func (a agent) detach(id string, all, force bool) (n int, served bool, err error) {
+	raw, err := settings.ReadOriginal(a.file)
+	if err != nil {
+		return 0, false, fmt.Errorf("%s: %w", a.file, err)
+	}
+	if !a.holds(raw) {
+		return 0, false, nil
+	}
 	servers, err := settings.ReadOriginal(a.mcpFile)
 	if err != nil {
 		return 0, false, fmt.Errorf("%s: %w", a.mcpFile, err)

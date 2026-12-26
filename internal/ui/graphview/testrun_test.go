@@ -28,7 +28,9 @@ func TestAHiddenStatusIsReadFromWhatTheRunPrinted(t *testing.T) {
 		steps []trace.Step
 		want  bool
 	}{
-		"piped, and it passed":                    {printed("go test ./... | tail -5", goPass), true},
+		"piped through tee, and it passed":        {printed("go test ./... | tee /tmp/test.log", goPass), true},
+		"piped through tail hides earlier fails":  {printed("go test ./... | tail -5", goPass), false},
+		"piped through grep hides earlier fails":  {printed("go test ./... | grep ok", goPass), false},
 		"piped, and one package failed":           {printed("go test ./... 2>&1 | tail -5", goFail), false},
 		"piped, a pass and a failure":             {printed("go test ./... | tail -5", goPass+goFail), false},
 		"piped, and nothing was printed":          {printed("go test ./... | tail -5", ""), false},
@@ -42,7 +44,7 @@ func TestAHiddenStatusIsReadFromWhatTheRunPrinted(t *testing.T) {
 		"a cut run of packages one by one":        {printed("timeout 60 go test ./... | tail -5", goPass), false},
 		"an old log read back":                    {printed("cat test.log", goPass), false},
 		"a build that prints the words of a pass": {printed("go build ./...", goPass), false},
-		"a make target that ran the tests":        {printed("make check | tail", goPass), true},
+		"a make target through tail hides fails":  {printed("make check | tail", goPass), false},
 		"a make target that failed after them":    {printed("make check | tail", goPass+"make: *** [check] Error 1\n"), false},
 	} {
 		if got := ClassifyPassedTests(c.steps)[1]; got != c.want {
@@ -54,7 +56,7 @@ func TestAHiddenStatusIsReadFromWhatTheRunPrinted(t *testing.T) {
 // A run that failed or had not ended is no pass, whatever its output says so
 // far, and neither is one started in the background.
 func TestAPassIsNotTakenFromARunThatFailedOrGoesOn(t *testing.T) {
-	const line = "go test ./... | tail -5"
+	const line = "go test ./... | tee /tmp/test.log"
 	if !ClassifyPassedTests(printed(line, goPass))[1] {
 		t.Fatal("premise: the run that ended well does not pass")
 	}

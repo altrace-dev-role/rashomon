@@ -77,11 +77,17 @@ func printedPass(line, output string) bool {
 	switch {
 	case testKind(&s):
 		out := gateout.Classify(shape.RunnerTest, program, text)
+		if hidden && truncatedPipe(&s, delegate || gateout.PerUnit(out.Parser)) {
+			return false
+		}
 		return summaryPass(out) && !(hidden && cutShort(input, delegate || gateout.PerUnit(out.Parser)))
 	case delegate:
 		// A target that builds may run the tests too (make check). A runner's
 		// own lines say so, and where the target's status is hidden its own
 		// words must not say it failed after them.
+		if hidden && truncatedPipe(&s, true) {
+			return false
+		}
 		return wrapperRead(text) && !(hidden && (cutShort(input, true) || !summaryPass(gateout.Classify(shape.RunnerTest, program, text))))
 	}
 	return false
@@ -137,6 +143,13 @@ func wrapperPass(input json.RawMessage, text []byte) bool {
 func wrapperRead(text []byte) bool {
 	out := gateout.Classify(shape.RunnerTest, gateout.Wrapper, text)
 	return gateout.Runner(out.Parser) && summaryPass(out)
+}
+
+// truncatedPipe reports a hidden per-unit or delegated run whose pipe stage
+// drops lines before the end (tail, head, grep, etc.), so an earlier failure
+// may have been clipped before the summary we read (matching verify.tailedPerUnit).
+func truncatedPipe(s *shape.Shape, parts bool) bool {
+	return parts && s.MaskedBy != nil && (*s.MaskedBy == "tail" || !shape.MaskedByKeeps(*s.MaskedBy))
 }
 
 func summaryPass(out gateout.Output) bool { return out.Kind == "summary_pass" }

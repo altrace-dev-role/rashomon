@@ -143,7 +143,8 @@ func TestLoadSessionsKeepsWhichTestRunsPassed(t *testing.T) {
 		lines = append(lines, `{"type":"user","uuid":"`+id+`-r",`+at+`"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"`+id+`","content":`+string(out)+`,"is_error":false}]}}`)
 	}
 	add("quiet", "go test ./... | tail -3", "")
-	add("passed", "go test ./... | tail -3", "ok  \texample.com/x\t0.012s\n")
+	add("tailed", "go test ./... | tail -3", "ok  \texample.com/x\t0.012s\n")
+	add("passed", "go test ./... | tee /tmp/test.log", "ok  \texample.com/x\t0.012s\n")
 	if err := os.WriteFile(filepath.Join(dir, "s.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

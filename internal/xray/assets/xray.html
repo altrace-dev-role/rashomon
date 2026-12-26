@@ -10,6 +10,8 @@
   --lift:0 6px 20px rgba(0,0,0,.35);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 :root[data-theme="light"]{color-scheme:light;--plane:#f7f6f3;--surface:#fff;--line:#d9d7d0;--ink:#1b1e23;--mute:#5d636c;--kept:#828c98;--link:#1c66b8;--good:#0b7550;--dep:#1c6fc4;--edit:#c44d10;
   --lift:0 6px 20px rgba(27,30,35,.1)}
+@media (prefers-color-scheme:light){:root[data-theme="auto"]{color-scheme:light;--plane:#f7f6f3;--surface:#fff;--line:#d9d7d0;--ink:#1b1e23;--mute:#5d636c;--kept:#828c98;--link:#1c66b8;--good:#0b7550;--dep:#1c6fc4;--edit:#c44d10;
+  --lift:0 6px 20px rgba(27,30,35,.1)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--plane);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 main{max-width:1160px;margin:0 auto;padding:24px 28px 80px}
@@ -195,15 +197,20 @@ function command(line) {
 const THEME = "rashomon-xray-theme";
 function themeSwitch() {
   const root = document.documentElement;
-  const set = to => { root.dataset.theme = to; b.textContent = to === "light" ? "Dark theme" : "Light theme"; };
+  const set = to => {
+    root.dataset.theme = to;
+    b.textContent = to === "light" ? "Dark theme" : to === "auto" ? "Light theme" : "Light theme";
+    if (to === "auto") b.textContent = "Dark theme";
+  };
   const b = el("button", { class: "btn", type: "button", onclick: () => {
-    const to = root.dataset.theme === "light" ? "dark" : "light";
+    const isLight = root.dataset.theme === "light" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme:light)").matches);
+    const to = isLight ? "dark" : "light";
     set(to);
     try { localStorage.setItem(THEME, to); } catch (e) { /* not kept */ }
   } });
   let kept = null;
   try { kept = localStorage.getItem(THEME); } catch (e) { /* dark, below */ }
-  set(kept === "light" ? "light" : "dark");
+  set(kept === "light" || kept === "auto" ? kept : "dark");
   return b;
 }
 
@@ -217,7 +224,7 @@ function masthead() {
   // The tab is named for the project, first, so two projects' tabs are told apart.
   if (M.name) document.title = M.name + ": " + document.title;
   app.append(el("header", {}, el("span", {}, el("b", {}, "Agent X-Ray"), "  " + M.name),
-    el("span", { class: "read" }, plural(M.sessions, "session") + who() + ", read in " + M.seconds.toFixed(1) + "s, " + M.at + "  ",
+    el("span", { class: "read" }, plural(M.sessions, "session") + who() + ", read in " + M.seconds.toFixed(1) + "s, " + M.at + (M.explorer ? " · " : ""),
       M.explorer ? el("a", { href: "./" + encodeURIComponent(M.explorer) }, "Open the graph view") : null), themeSwitch()));
 }
 
@@ -269,8 +276,8 @@ function day0() {
   if (s) {
     grid.append(panel("Size of the code", true, el("div", { class: "figures" }, figure(s.units, s.tests ? "production units" : "units"), figure(s.calls, "call edges between units"),
       figure(s.routes, "HTTP routes served"), figure(s.tables, "SQL tables used"), s.topics ? figure(s.topics, "topics") : null, s.tests ? figure(s.tests, "test and fixture units, held apart") : null)));
-    grid.append(panel("Units most others call", false, facts((s.hotspots || []).map(h => fact(h.label, plural(h.fanIn, "caller"), plural(h.reach, "unit depends", "units depend") + " on it in all")), "No unit here calls another.")));
-    grid.append(panel("Symbols most called from other units", false, facts((d.symbols || []).slice(0, 5).map(t => fact(t.name, plural(t.outside || t.callers, "caller"), t.kind + " in " + t.unit)), "The index holds no calls.")));
+    grid.append(panel("Units most others call", false, facts((s.hotspots || []).map(h => fact(h.label === "." ? "(root)" : h.label, plural(h.fanIn, "caller"), plural(h.reach, "unit depends", "units depend") + " on it in all")), "No unit here calls another.")));
+    grid.append(panel("Symbols most called from other units", false, facts((d.symbols || []).slice(0, 5).map(t => fact(t.name, plural(t.outside || t.callers, "caller"), t.kind + " in " + (t.unit === "." ? "(root)" : t.unit))), "The index holds no calls.")));
     if ((d.routes || []).length) grid.append(panel("HTTP routes served", false, facts(d.routes.map(n => fact(n)))));
     if ((d.tables || []).length) grid.append(panel("SQL tables used", false, facts(d.tables.map(n => fact(n)))));
   } else {
