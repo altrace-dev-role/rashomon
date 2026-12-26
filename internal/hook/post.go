@@ -81,8 +81,9 @@ type PostPayload struct {
 
 	// PromptID, AgentID and PermissionMode are read for the steer step only
 	// (card 2.3 R5): the prompt a note is budgeted against, the subagent the
-	// call ran in, and whether anyone is there to approve. The execution
-	// record is unchanged; its declaration carries all three.
+	// call ran in, and the permission mode, which decides nothing there
+	// (attendanceOf). The execution record is unchanged; its declaration
+	// carries all three.
 	PromptID       string
 	AgentID        string
 	PermissionMode string

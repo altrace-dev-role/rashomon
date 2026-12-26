@@ -55,7 +55,7 @@ type StopCall struct {
 // caller's ask that a stop_continue finding continue it
 // (steer.Context.ContinueAtStop). It attends as a post does (attendanceOf):
 // the person's line is the mirror of what the agent is told, and under CI or
-// dontAsk nobody reads it.
+// from an SDK program nobody reads it.
 func StopContextAt(st *store.Store, sp *spec.Compiled, c StopCall, env SteerEnv) steer.Context {
 	p := &Post{st: st, sp: sp, sessionID: c.SessionID, promptID: c.PromptID, permissionMode: c.PermissionMode, cwd: c.CWD,
 		event: string(steer.EventStop)}
@@ -80,24 +80,25 @@ func PromptRecordScope(st *store.Store) string {
 	return recordScope(st)
 }
 
-// attendanceOf is who the call reaches (card PREFLIGHT1b, D207). A post's
-// is unattended under CI or the dontAsk permission mode (ED-9). The prompt
-// path's follows whether a person is at the prompt instead, harness.Caps'
-// CapPersonAtPrompt for the call's harness and surface: the note there is
-// context for the model, not a mirror for a watcher, so CI alone does not
-// silence it, and only a surface Caps says no one is at (No: an SDK
-// program, or a harness Caps claims nothing for) does (PREFLIGHT-CLOUD1).
-// Claude Code on the web and the GitHub Action are attended. dontAsk stays
-// unattended on both paths. SessionStart's follows the prompt path's: its
-// one note, the continuity briefing (COMPACT-SLOT1), quotes what a person
-// typed back to the model. harness.Cap reads the one capability without
-// building Caps' table.
-func attendanceOf(event string, env SteerEnv, permissionMode string) steer.Attendance {
-	unattended := env.CI
-	if event == string(steer.EventUserPromptSubmit) || event == string(steer.EventSessionStart) {
-		unattended = harness.Cap(harness.ID(env.HarnessID), harness.Surface(env.Surface), harness.CapPersonAtPrompt) == harness.No
+// attendanceOf is who the call reaches (card PREFLIGHT1b, D207): no one where
+// harness.Caps says no person is at the prompt (CapPersonAtPrompt is No: an SDK
+// program, or a harness Caps claims nothing for), and no one under CI for a note
+// that is mirrored to a watcher (ED-9). The prompt path's and SessionStart's
+// notes are context for the model and not a mirror, so CI alone does not
+// silence those two: Claude Code on the web and the GitHub Action, which exports
+// CI, are attended there (PREFLIGHT-CLOUD1, COMPACT-SLOT1).
+//
+// The permission mode decides nothing. dontAsk says which tools run without a
+// prompt, not that nobody is there: a person in an interactive session who
+// switched it on still reads every note. A run nobody watches is told apart by
+// its surface and by CI. harness.Cap reads the one capability without building
+// Caps' table.
+func attendanceOf(event string, env SteerEnv) steer.Attendance {
+	unattended := harness.Cap(harness.ID(env.HarnessID), harness.Surface(env.Surface), harness.CapPersonAtPrompt) == harness.No
+	if event != string(steer.EventUserPromptSubmit) && event != string(steer.EventSessionStart) {
+		unattended = unattended || env.CI
 	}
-	if unattended || permissionMode == "dontAsk" {
+	if unattended {
 		return steer.AttendanceUnattended
 	}
 	return steer.AttendanceAttended

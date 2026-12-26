@@ -205,6 +205,12 @@ type StopView struct {
 	// EvaluateStop was given none. Recap reads Index on the no-gate row
 	// alone, which this view's row never is.
 	PendingView *StopView
+	// Uncovered is, on a turn that edited a file while the session's coverage
+	// alone keeps the record incomplete, the view of the same record with that
+	// gap closed (uncoveredView), set as PendingView is. recap reads one thing
+	// from it, a gate with no run, or no passing one, recorded since the last
+	// edit, and says it as what the record holds. Nil otherwise.
+	Uncovered *StopView
 	// DoneExpected is whether the final message makes a strict done claim
 	// only the expected evidence route reads (unowed): the window the flag
 	// reads owes no gate a claim, but the session wrote and the main agent
@@ -274,6 +280,7 @@ func EvaluateStop(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point
 	turn.earlierCall = earlierCall(run, &counted, snap.Gates, pt.Seq)
 	v := StopView{Snap: snap, Summary: TurnSummary(snap, turn), Turn: turn, Programs: programs(snap.Gates, c.runs), Produced: in.Produced, Index: idx,
 		Violations: turnViolations(snap.SpecVerdicts, turn.FirstSeq)}
+	v.Uncovered = uncoveredView(run, idx, sp, pt, now, in, &v)
 	v.Owed = owedGates(run, counted, &snap, turnSpan)
 	w, doneSpan, ok, owed := doneWindow(run, counted, turn, pt.Seq, onTurnRoots(&snap, roots, projects))
 	if ok {
@@ -399,13 +406,17 @@ func unowed(scan *ClaimScan, owed bool) bool {
 // Pending cleared, and nothing else moves (StopView.PendingView, card
 // HANDOVER1). It builds the snapshot, the turn and the programs alone: it
 // observes no index, reads no platform log and scans no claim, so the
-// Stop's own view keeps each of those, once. EvaluateStop calls it only
-// with a complete recording and a pending gate; one more evaluate runs.
+// Stop's own view keeps each of those, once. EvaluateStop calls it with a
+// complete recording and a pending gate, and uncoveredView with the coverage
+// closed, pending gate or none; one more evaluate runs.
 func pendingView(run *store.Run, idx *ProjectIndex, sp *spec.Compiled, pt Point, now time.Time, in StopInput) StopView {
-	inf := *in.Inferred
-	inf.Pending = false
+	inferred := in.Inferred
+	if inferred != nil {
+		inf := *inferred
+		inf.Pending, inferred = false, &inf
+	}
 	var c classified
-	snap := evaluate(run, idx, sp, in.Key, &inf, in.Root, pt, now, &c)
+	snap := evaluate(run, idx, sp, in.Key, inferred, in.Root, pt, now, &c)
 	pinRequired(&snap, in.Required)
 	projects, wrote := turnProjects(run, in.PromptID, pt.Seq), turnWrote(run, in.PromptID, pt.Seq)
 	if resettle(&snap, in.Required != nil, projects, wrote) {

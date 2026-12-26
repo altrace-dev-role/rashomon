@@ -32,7 +32,8 @@ import (
 
 // graphUsage is the graph verb's lines on the usage screen (TRU2c: every
 // sub-command and flag a disclosure paragraph names is a word here).
-const graphUsage = `  rashomon graph index [DIR]     build DIR/.rashomon/graph.jsonl (default the
+const graphUsage = `  rashomon graph index [--source] [DIR]
+                               build DIR/.rashomon/graph.jsonl (default the
                                working directory) from DIR/.rashomon/graph.json:
                                the units' files through each language's
                                producer, the declared knowledge, and the rows
@@ -44,7 +45,9 @@ const graphUsage = `  rashomon graph index [DIR]     build DIR/.rashomon/graph.j
                                file, a directory or a link is already at that
                                name, when DIR/.rashomon is a link, when no unit
                                is inferred, when the configuration would be
-                               over 64 KiB, or when the index cannot be built
+                               over 64 KiB, or when the index cannot be built;
+                               --source reads Go from its files where pgraph
+                               has not synced DIR, with no call proven
   rashomon graph brief --prompt TEXT [--tf|--idf|--lessons] [DIR]
                                print the brief the prompt hook would deliver
                                for TEXT from DIR, with its explanation; the
@@ -109,8 +112,16 @@ func cmdGraph(args []string, stdout io.Writer) error {
 // inference and the write is read, never overwritten, and the index is built
 // again under it, so the index and the configuration beside it are the same.
 // A build that fails for want of a pgraph sync is a notSyncedError.
+//
+// With --source a language whose tool has not run is read from its own source
+// (index.BuildFromSource), so a Go module needs no pgraph, and the last line
+// says what that index lacks (sourceNote).
 func graphIndex(args []string, stdout io.Writer) error {
-	dir := "."
+	dir, build := ".", index.Build
+	args, source := takeFlag(args, flagSource)
+	if source {
+		build = index.BuildFromSource
+	}
 	if len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		return fmt.Errorf("unknown argument %q", args[0])
 	}
@@ -133,7 +144,7 @@ func graphIndex(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r, err := index.Build(root, commit, cfg)
+	r, err := build(root, commit, cfg)
 	if err != nil {
 		return indexError(root, err)
 	}
@@ -152,7 +163,7 @@ func graphIndex(args []string, stdout io.Writer) error {
 		}
 		if !reflect.DeepEqual(read, cfg) {
 			cfg = read
-			if r, err = index.Build(root, commit, cfg); err != nil {
+			if r, err = build(root, commit, cfg); err != nil {
 				return unwrite(indexError(root, err))
 			}
 		}
@@ -188,7 +199,7 @@ func graphIndex(args []string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "indexed %d file(s)%s: %d node(s), %d edge(s) at %s in %s -> %s; repo %s\n",
 		r.Files, refused, len(r.Store.Nodes(rev)), len(r.Store.Edges(rev)), rev, time.Since(start).Round(time.Millisecond), graph.GraphFile, shown(r.Header.Repo))
-	return err
+	return errors.Join(err, sourceNote(stdout, r.Header, dir))
 }
 
 // refusalLine is the warning line graph index prints for one refused file:
@@ -287,7 +298,7 @@ func graphKnowledge(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
-	if err := graphIndex([]string{root}, stdout); err != nil {
+	if err := graphIndex(indexArgs(root, h), stdout); err != nil {
 		return err
 	}
 	return knowImportTail(root, before, stdout)

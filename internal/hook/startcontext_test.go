@@ -38,7 +38,7 @@ func TestCSL1_StartContextCarriesItsSourceToTheChannelRow(t *testing.T) {
 // typed back to the model, context for it and not a mirror for a watcher, so
 // SessionStart's attendance is the prompt path's (attendanceOf): CI alone
 // does not make it unattended, a surface Caps says no person is at does, and
-// dontAsk does. Break: leave SessionStart on the post's rule, and the CI case
+// dontAsk does not. Break: leave SessionStart on the post's rule, and the CI case
 // fails.
 func TestCSL1_StartAttendsAsThePromptDoes(t *testing.T) {
 	st := mustOpen(t)
@@ -53,7 +53,8 @@ func TestCSL1_StartAttendsAsThePromptDoes(t *testing.T) {
 		{"control: no CI", harness.SurfaceCLI, false, "default", steer.AttendanceAttended},
 		{"the GitHub Action: the cloud surface under CI", harness.SurfaceCloud, true, "default", steer.AttendanceAttended},
 		{"the sdk surface", harness.SurfaceSDK, false, "default", steer.AttendanceUnattended},
-		{"dontAsk", harness.SurfaceCLI, false, "dontAsk", steer.AttendanceUnattended},
+		{"dontAsk", harness.SurfaceCLI, false, "dontAsk", steer.AttendanceAttended},
+		{"dontAsk on the sdk surface", harness.SurfaceSDK, false, "dontAsk", steer.AttendanceUnattended},
 	} {
 		env := promptEnv(harness.ClaudeCode, c.surface, c.ci)
 		if got := StartContextAt(st, nil, "s", "/repo", "", c.mode, "compact", env).Attendance; got != c.want {

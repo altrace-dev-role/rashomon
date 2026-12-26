@@ -210,7 +210,20 @@ the first line after the install script:
 
 `pgraph sync` writes `.pgraph` under the repository; deleting that directory
 forgets it. Without the sync, `rashomon graph index` builds nothing, writes
-nothing, and prints the lines to type.
+nothing, and prints the lines to type. To index a Go repository at once, with
+no `pgraph`:
+
+    rashomon graph index --source
+
+reads the declarations, imports and calls from the Go files themselves. No type
+is checked, so no call in that index is proven, and the command says so. The
+background hook keeps such an index up from the source as HEAD moves. After
+`pgraph sync .`, `rashomon graph index` gives the calls of full SSA.
+
+`rashomon watch --index` installs and then does this for the Git repository you
+are in, in any language the index reads. Without the flag, `watch` writes nothing
+in your repository: where it finds no index it ends with the command that builds
+one.
 
 A later sync extracts proven facts again only for the packages whose files, by
 content hash, or whose imports changed; `pgraph sync -cha-debounce 10m .` also keeps the possible
@@ -345,6 +358,14 @@ only once you approve it there (`/hooks`). `rashomon status` names each agent
 answered. `rashomon detach` removes every agent's entries, and
 `rashomon detach --agent NAME` one agent's.
 
+The same install adds `rashomon mcp`, below, to that agent's own list of MCP
+servers, under the name `rashomon`: `~/.codex/config.toml`, `~/.cursor/mcp.json`,
+and `~/.gemini/antigravity/mcp_config.json` (`~/.gemini/settings.json` where
+Antigravity has no folder of its own). Every other line of the file stays as it
+was. A file that does not read is refused and nothing is written, and a server
+you named `rashomon` yourself is left alone. `rashomon status` says whether the
+server is listed, and `rashomon detach` takes it out with the hooks.
+
     rashomon mcp
 
 serves four read-only tools over stdin and stdout, as a Model Context Protocol
@@ -431,8 +452,9 @@ and the pull request's text are read in memory and not stored.
 
 With `CI` set in the environment, a note after a tool call is not sent to the
 agent by default, because no one is there to read the copy shown to you; the
-note before the agent starts on a request still is. In Claude Code's `dontAsk`
-permission mode neither is sent. Setting `"steer_headless": true` in the
+note before the agent starts on a request still is. Claude Code's `dontAsk`
+permission mode changes neither: it says which tools run without a prompt, not
+that nobody is there. Setting `"steer_headless": true` in the
 store's `config.json` enables prompt briefs and after-call notes in
 `claude -p`, Agent SDK and `CI` runs, and in a `claude -p` or Agent SDK run
 the briefing after a compaction that quotes your earlier instructions: there
@@ -633,8 +655,8 @@ under the call if the command named it.
 | Command | What it does |
 | --- | --- |
 | `rashomon demo [--full \| --page DIR]` | Play a short example session in a scratch directory and show the catch rashomon makes, with no tokens spent; it touches nothing of yours, `--full` prints every step of the session, and `--page DIR` writes an offline read-only HTML demo bundle (`rashomon-xray.html` and `rashomon-graph.html`) |
-| `rashomon watch [--yes] [--show] [--full]` | Show what installing does; after `y` on the terminal, install the hook entries. `--show` prints that screen and writes nothing, `--full` shows every detail; `--yes` installs without asking (never from an agent session) |
-| `rashomon watch --agent <all\|claude\|codex\|cursor\|gemini> [--yes] [--show]` | The same for another agent on this machine: its hooks are answered with the project brief, what the index holds for a prompt and the rules an edit met, and its sessions are not recorded. `all` is every agent found here, `claude` (Claude Code) is what `watch` alone does, `gemini` is Antigravity |
+| `rashomon watch [--yes] [--show] [--full] [--index]` | Show what installing does; after `y` on the terminal, install the hook entries. `--show` prints that screen and writes nothing, `--full` shows every detail; `--yes` installs without asking (never from an agent session); `--index` then indexes the Git repository you are in, as `graph index --source` does, and without it `watch` names the command where there is no index |
+| `rashomon watch --agent <all\|claude\|codex\|cursor\|gemini> [--yes] [--show] [--index]` | The same for another agent on this machine: its hooks are answered with the project brief, what the index holds for a prompt and the rules an edit met, `rashomon mcp` is added to its MCP servers, and its sessions are not recorded. `all` is every agent found here, `claude` (Claude Code) is what `watch` alone does, `gemini` is Antigravity |
 | `rashomon status [--json]` | Say what is installed and what the store holds, writing nothing and creating no store; `--json` gives the same as one object |
 | `rashomon report [--session S\|last] [--overview \| --full] [--json] [--redact] [--chain] [--timeline] [--ids] [--nono-audit PATH]` | With no flag but `--redact`: the overview of the newest session of this directory's project that holds a checkpoint, or the full text if none does. `--overview` gives that overview, or the one of the session named, and takes no flag but `--session` and `--redact`. `--full`, a named session without `--overview`, `--chain`, `--timeline`, `--ids` and `--nono-audit` give the full text, which opens with a short story, an autosteer block, a block headed `knew, told, seen` (each rule, required check and conflict that was seen broken or kept, the broken first, and whether the agent had been told of it) and a knowledge block (what the project holds, and what the session found or invalidated), the tables below it; `--redact` covers all three blocks. `last` is this project's newest session with a checkpoint; `--json` always has the chain, the timeline and the ids. `--ledger` (with `--session`, and optional `--point stop\|commit\|push\|pr\|subtask`) replays the session's obligation ledger |
 | `rashomon digest [--session S] [--prompt P] [--last-assistant-message TEXT \| --stdin]` | Print one turn's record as JSON, at most 8 KiB: what one prompt recorded; read-only |
@@ -648,7 +670,7 @@ under the call if the command named it.
 | `rashomon wrap --print-shell` | Print a shell script that runs a command, such as an agent with no hooks, between two readings of the project, and says which of your rules and gates its change broke. The script starts the command and your gates; rashomon starts nothing |
 | `rashomon wrap begin [--seal]` / `rashomon wrap settle --dir D --seal S --exit N` / `rashomon wrap end --dir D --seal S` | The three steps that script takes: read the project and print the folder D the run is kept in and, with `--seal`, the seal S of what is there; read it again and print the new seal, on a line of its own, and then the shell script of the gates to run; print what was seen and remove D. `settle` and `end` run and report nothing where what is in D is not what S is of. A script printed by an older rashomon runs the command and reports nothing: print it again |
 | `rashomon wrap pre-commit [--hook FILE [--enforce \| --remove]]` | Judge a staged change, git's own account of it on stdin, and exit 1 where it breaks a rule, and under a hook added with `--enforce` where it cannot be read or a spec you trusted has changed since; `--hook FILE` adds that check to the git hook in FILE, before what is there, or with `--remove` takes it out again. It only prints unless `--enforce`, which stops a commit that breaks a rule, one whose staged change git or the check could not read, and any made while a spec you trusted has changed since |
-| `rashomon graph index [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, which it also writes, from the repository's manifest files, when it is not there; a Go repository needs `pgraph sync DIR` first |
+| `rashomon graph index [--source] [DIR]` | Build `DIR/.rashomon/graph.jsonl` (DIR is the working directory by default) from `DIR/.rashomon/graph.json`, which it also writes, from the repository's manifest files, when it is not there; a Go repository needs `pgraph sync DIR` first, or `--source`, which reads its Go files with no call proven |
 | `rashomon graph brief --prompt TEXT [--tf\|--idf\|--lessons] [DIR]` | Print the brief the prompt hook would deliver for TEXT from DIR, with its explanation; the flag picks the scorer (the hook reads `RASHOMON_GRAPH_SCORER`) |
 | `rashomon graph view [--out FILE] [DIR]` | Write the page that draws the repository's projects and what uses what (`rashomon-graph.html` by default), from the index, or from the source where there is none; prints the file to open. The page also replays the session with the most edits: your requests and the agent's commands are in it, so read it before you share it |
 | `rashomon graph impact NAME [DIR]` | Say who depends on one symbol, contract or table, directly and in up to 3 steps: the proven count and the one with possible uses apart, `unknown` where the files that could hold a use were not read, and which files those are |

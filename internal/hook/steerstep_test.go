@@ -204,8 +204,8 @@ func TestST_StepsIsTheTriggerTable(t *testing.T) {
 }
 
 // TestST_SteerEnvBecomesTheContext: contextOf is the one place the port's
-// values and the call's become Route's context (card 2.3 R4.5): CI or
-// dontAsk is unattended; consent is the marker at or over the disclosure
+// values and the call's become Route's context (card 2.3 R4.5): CI or an SDK
+// program is unattended and dontAsk alone is not; consent is the marker at or over the disclosure
 // version, and an error or no reader is no consent; AI_AGENT gives the
 // client version; an agent id is a subagent; the project is the view's root
 // only, never the payload's cwd. Holdout is s1's draw under the store's
@@ -249,7 +249,9 @@ func TestST_SteerEnvBecomesTheContext(t *testing.T) {
 		{"CI under the headless opt-in", func(_ *Post, env *SteerEnv, _ *verify.SteerView) { env.CI, env.Headless = true, true },
 			func(c *steer.Context) { c.Attendance, c.Headless = steer.AttendanceUnattended, true }},
 		{"dontAsk", func(p *Post, _ *SteerEnv, _ *verify.SteerView) { p.permissionMode = "dontAsk" },
-			func(c *steer.Context) { c.Attendance = steer.AttendanceUnattended }},
+			func(*steer.Context) {}},
+		{"an SDK program", func(_ *Post, env *SteerEnv, _ *verify.SteerView) { env.Surface = "sdk" },
+			func(c *steer.Context) { c.Surface, c.Attendance = "sdk", steer.AttendanceUnattended }},
 		{"bypassPermissions", func(p *Post, _ *SteerEnv, _ *verify.SteerView) { p.permissionMode = "bypassPermissions" },
 			func(*steer.Context) {}},
 		{"marker 1", func(_ *Post, env *SteerEnv, _ *verify.SteerView) { *env = withConsent(*env, 1, nil) },

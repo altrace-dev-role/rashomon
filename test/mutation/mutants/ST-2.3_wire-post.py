@@ -29,10 +29,14 @@ m("ST-2.3 consent needs more than the disclosure version", H,
   "\treturn err == nil && n >= steer.DisclosureVersion\n", "\treturn err == nil && n > steer.DisclosureVersion\n",
   "TestST_SteerEnvBecomesTheContext")
 m("ST-2.3 CI is attended", "internal/hook/promptcontext.go",
-  "\tunattended := env.CI\n", "\tunattended := false\n",
+  "\t\tunattended = unattended || env.CI\n", "",
   "TestST_SteerEnvBecomesTheContext")
-m("ST-2.3 dontAsk is attended", "internal/hook/promptcontext.go",
-  "\tif unattended || permissionMode == \"dontAsk\" {\n", "\tif unattended {\n",
+m("ST-2.3 an SDK program's post is attended", "internal/hook/promptcontext.go",
+  "\t\tunattended = unattended || env.CI\n", "\t\tunattended = env.CI\n",
+  "TestST_SteerEnvBecomesTheContext")
+m("ST-2.3 dontAsk is unattended", "internal/hook/steerstep.go",
+  "\tattendance := attendanceOf(p.event, env)\n",
+  "\tattendance := attendanceOf(p.event, env)\n\tif p.permissionMode == \"dontAsk\" {\n\t\tattendance = steer.AttendanceUnattended\n\t}\n",
   "TestST_SteerEnvBecomesTheContext")
 m("ST-2.3 the step prints before its line is durable", H,
   "\tif err := p.st.Flush(); err != nil {\n\t\treturn nil\n\t}\n", "",
