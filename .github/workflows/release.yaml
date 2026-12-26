@@ -16,7 +16,7 @@ jobs:
     name: Build and publish
     runs-on: ubuntu-latest
     # A release that hangs holds a write-scoped token open for six hours.
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write  # Create the GitHub release and upload its artifacts.
     steps:
@@ -47,8 +47,8 @@ jobs:
       # these steps the first thing a release proves is that it compiles.
       # A published tag cannot be cleanly re-cut, so the gates run here too.
       # -timeout 15m, for the reason at ci.yaml's race step: same command, same
-      # runner, its own 30-minute bound, only checkout and setup-go before it.
-      # The alarm prints at 15m and cmd/go's backup kill at 16m30s, under 30m.
+      # runner, its own 60-minute bound, only checkout and setup-go before it.
+      # The alarm prints at 15m and cmd/go's backup kill at 16m30s, under 60m.
       - name: Test
         run: go test ./... -count=1 -race -timeout 15m
 
@@ -96,10 +96,8 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # No HOMEBREW_TAP_TOKEN. The tap it wrote to is private and carries a
-          # different, closed product's formulae, so this job held a credential
-          # with contents:write on that product's distribution path. See the
-          # note in .goreleaser.yml for what replaces it.
+          # No HOMEBREW_TAP_TOKEN here: only the last step, which publishes the
+          # formula, is given it. See the note in .goreleaser.yml.
 
       # The draft is published below only if every archive GoReleaser wrote
       # carries rashomon, pgraph, the licence and the notices, and the plugin
@@ -137,3 +135,13 @@ jobs:
           done
           echo "built $want bytes; releases/latest serves $got"
           test "$got" = "$want"
+
+      # Last, because the formula names archives that must already be public,
+      # and a tap that cannot be written must not hold a release back. A tag
+      # with a hyphen is skipped. The token writes to the public tap,
+      # altrace-ai/homebrew-rashomon, and to nothing else; with none set the
+      # script says so and exits 0.
+      - name: Publish Homebrew formula
+        run: scripts/publish-homebrew-formula.sh "$GITHUB_REF_NAME" dist/checksums.txt
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

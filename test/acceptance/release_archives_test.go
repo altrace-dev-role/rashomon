@@ -5,10 +5,10 @@ package acceptance
 // and ci.yaml's release-dry-run job runs it on a snapshot. Every archive
 // .goreleaser.yml makes must carry rashomon, pgraph, LICENSE and
 // THIRD_PARTY_NOTICES, and the plugin archive both binaries for each of its
-// four platforms beside the same two files. The tests below run the script on
-// a release written here, whole and then with one member or one archive gone
-// in turn, and read that both workflows run it where a red result keeps the
-// release a draft.
+// four platforms beside the same two files and .mcp.json. The tests below run
+// the script on a release written here, whole and then with one member or one
+// archive gone in turn, and read that both workflows run it where a red
+// result keeps the release a draft.
 
 import (
 	"archive/zip"
@@ -61,7 +61,7 @@ func fullRelease(targets []releaseTarget) fakeRelease {
 	for _, tg := range targets {
 		rel[fakeArchiveName(tg)] = []string{fakeBinaryName(tg, "rashomon"), fakeBinaryName(tg, "pgraph"), "README.md", "LICENSE", "THIRD_PARTY_NOTICES"}
 	}
-	plugin := []string{"bin/rashomon", "bin/pgraph", "hooks/hooks.json", ".claude-plugin/plugin.json", "LICENSE", "THIRD_PARTY_NOTICES"}
+	plugin := []string{"bin/rashomon", "bin/pgraph", "hooks/hooks.json", ".claude-plugin/plugin.json", ".mcp.json", "LICENSE", "THIRD_PARTY_NOTICES"}
 	for _, pair := range []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64"} {
 		plugin = append(plugin, "bin/rashomon-"+pair, "bin/pgraph-"+pair)
 	}
@@ -169,6 +169,7 @@ func TestReleaseArchives_CheckScriptRefusesAMissingMember(t *testing.T) {
 		{"rashomon_0.0.0-test_windows_arm64.zip", "rashomon.exe", "rashomon_0.0.0-test_windows_arm64.zip has no rashomon.exe\n"},
 		{fakePlugin, "bin/pgraph-linux-amd64", "rashomon-plugin.zip has no bin/pgraph-linux-amd64\n"},
 		{fakePlugin, "bin/rashomon-darwin-arm64", "rashomon-plugin.zip has no bin/rashomon-darwin-arm64\n"},
+		{fakePlugin, ".mcp.json", "rashomon-plugin.zip has no .mcp.json\n"},
 		{fakePlugin, "LICENSE", "rashomon-plugin.zip has no LICENSE\n"},
 		{fakePlugin, "THIRD_PARTY_NOTICES", "rashomon-plugin.zip has no THIRD_PARTY_NOTICES\n"},
 		{fakePlugin, "", "there is no plugin archive"},

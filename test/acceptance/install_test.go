@@ -365,6 +365,55 @@ func TestInstall_OffersTheOptionalStepsTheReleaseHas(t *testing.T) {
 	}
 }
 
+// TestInstall_OffersOtherAgentsAndTheGoSync: both closing lists print
+// `rashomon watch --agent all` when the placed rashomon's usage has a
+// `watch --agent` row, and `pgraph sync . && rashomon graph index` when it has
+// `graph index` and the archive carried pgraph, each once, in at most 80
+// columns. A release without one is not offered it. Break: print either without
+// asking, or leave it out of the lists.
+func TestInstall_OffersOtherAgentsAndTheGoSync(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" || runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		t.Skip("install.sh installs on macOS and Linux, amd64 and arm64")
+	}
+	const agents, sync = "    rashomon watch --agent all ", "    pgraph sync . && rashomon graph index "
+	const full = "#!/bin/sh\nprintf '%s\\n' '  rashomon watch [--yes]' '  rashomon watch --agent <all|claude>' '  rashomon graph index [DIR]'\n"
+	alone := map[string]int64{"rashomon": 0o755}
+	for _, c := range []struct {
+		name, body string
+		members    map[string]int64
+		want       map[string]int
+	}{
+		{"both", full, cliWithPgraph, map[string]int{agents: 1, sync: 1}},
+		{"no pgraph in the archive", full, alone, map[string]int{agents: 1, sync: 0}},
+		{"an older rashomon", helpWithoutDemo, cliWithPgraph, map[string]int{agents: 0, sync: 0}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			release, _, _ := installReleaseWith(t, "0.0.8", c.members, map[string]string{"rashomon": c.body})
+			shims := t.TempDir()
+			writeShim(t, shims, "curl", curlShim)
+			rest := shims + string(os.PathListSeparator) + os.Getenv("PATH")
+			dir := filepath.Join(t.TempDir(), "bin")
+			on, err := installerInto(t, release, "0.0.8", dir+string(os.PathListSeparator)+rest, dir)
+			if err != nil {
+				t.Fatalf("install.sh failed with its directory on PATH: %v\n%s", err, on.out)
+			}
+			off := runInstaller(t, release, "0.0.8", rest)
+			for list, out := range map[string]string{"on PATH": on.out, "off PATH": off.out} {
+				for line, n := range c.want {
+					if got := strings.Count(out, line); got != n {
+						t.Errorf("%s: %q is printed %d times, want %d:\n%s", list, line, got, n, out)
+					}
+				}
+				for l := range strings.SplitSeq(out, "\n") {
+					if n := len([]rune(l)); n > 80 && (strings.HasPrefix(l, agents) || strings.HasPrefix(l, sync)) {
+						t.Errorf("%s: a line is %d columns, want at most 80: %q", list, n, l)
+					}
+				}
+			}
+		})
+	}
+}
+
 // installersWithRashomon installs, twice, a release whose rashomon is the
 // script body: once with the install directory on PATH, which ends in the short
 // list of commands, and once with it off PATH, which ends in the longer list

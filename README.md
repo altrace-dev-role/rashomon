@@ -37,7 +37,7 @@ Needs Claude Code 2.1.280 or later, on macOS or Linux. Installing needs no Go. I
 
 The install script puts `rashomon` in `~/.local/bin`. `demo` replays a short example where the agent claims all tests pass after its last run failed, and shows what rashomon prints — zero tokens, nothing installed. `watch` shows what installing does and asks `Install? [y/N]`; answer `y`. Recording works before your `PATH` is set up.
 
-To type `rashomon` on its own, put `~/.local/bin` on your `PATH`; skip this if `rashomon version` already prints `1.2.1-AutoSteer`. In zsh:
+To type `rashomon` on its own, put `~/.local/bin` on your `PATH`; skip this if `rashomon version` already prints `1.3.0`. In zsh:
 
     export PATH="$HOME/.local/bin:$PATH"
     echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
@@ -46,7 +46,16 @@ The first line is for this terminal, the second keeps it for the next ones. In b
 
 Then run `claude` in a repository that has a test, and look for a line that starts `※ rashomon:` when the agent stops. [What you'll see](#what-youll-see) shows each one, and [Try it](docs/REFERENCE.md#try-it) gives a scratch project to start with. `rashomon report` shows the record, and `rashomon detach` turns recording off.
 
-This installs the latest release, v1.2.1-AutoSteer: `rashomon version` prints `1.2.1-AutoSteer`.
+This installs the latest release, v1.3.0: `rashomon version` prints `1.3.0`.
+
+Or install with Homebrew, on macOS or Linux, which puts `rashomon` and `pgraph` on your `PATH`:
+
+    brew install altrace-ai/rashomon/rashomon
+
+Or build it with Go 1.25 or later; `pgraph`, which a Go repository's graph needs, is a module of its own that needs Go 1.26 or later:
+
+    go install github.com/altrace-ai/rashomon/cmd/rashomon@latest
+    go install github.com/altrace-ai/rashomon/pgraph/cmd/pgraph@main
 
 Or install it as a Claude Code plugin, in a terminal:
 
@@ -54,7 +63,7 @@ Or install it as a Claude Code plugin, in a terminal:
     claude plugin install rashomon@rashomon
     claude plugin enable rashomon@rashomon
 
-Then use `claude` as usual. Enabling the plugin is your yes to what it records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores) first; the plugin stores that yes at its first session. `claude plugin list` shows `Version: 1.2.1-AutoSteer`. The plugin puts no `rashomon` on your `PATH`; inside Claude Code it gives you five slash commands, which stand in for the terminal commands above:
+Then use `claude` as usual. Enabling the plugin is your yes to what it records, so read [What it records, and what it never stores](#what-it-records-and-what-it-never-stores) first; the plugin stores that yes at its first session. `claude plugin list` shows `Version: 1.3.0`. The plugin also starts `rashomon mcp`, four read-only tools Claude can ask about the project. It puts no `rashomon` on your `PATH`; inside Claude Code it gives you five slash commands, which stand in for the terminal commands above:
 
 - `/rashomon:watch` starts recording.
 - `/rashomon:report` renders the report, as `rashomon report` does.
@@ -166,7 +175,7 @@ The [reference](docs/REFERENCE.md) holds the rest.
 
 ## Status
 
-Early beta. The latest release is v1.2.1-AutoSteer, and `main` may be ahead of it. Release binaries are not signed, and there is no Homebrew formula. **Windows is not usable yet**: the release publishes Windows binaries, but `watch` quotes the installed command for a POSIX shell.
+Early beta. The latest release is v1.3.0, and `main` may be ahead of it. Release binaries are not signed. **Windows is not usable yet**: the release publishes Windows binaries, but `watch` quotes the installed command for a POSIX shell.
 
 ## Contributing
 

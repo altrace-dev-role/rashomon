@@ -5,7 +5,8 @@
 Report vulnerabilities privately through GitHub, not in a public issue and not in
 a pull request.
 
-Use the repository's Security tab, then Report a vulnerability. That opens a
+Use the repository's Security tab, then Report a vulnerability, or go straight
+to <https://github.com/altrace-ai/rashomon/security/advisories/new>. That opens a
 private advisory visible only to you and the maintainers, where a patch can be
 developed and a CVE requested before anything is public.
 

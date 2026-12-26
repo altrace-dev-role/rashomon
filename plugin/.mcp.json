@@ -1,0 +1,1 @@
+{"mcpServers":{"rashomon":{"command":"${CLAUDE_PLUGIN_ROOT}/bin/rashomon","args":["mcp"]}}}

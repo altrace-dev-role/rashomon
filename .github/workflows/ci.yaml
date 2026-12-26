@@ -1023,7 +1023,7 @@ jobs:
           cat "$listing"
           test "$(grep -c '^bin/rashomon-' "$listing")" -eq 4
           test "$(grep -c '^bin/pgraph-' "$listing")" -eq 4
-          for f in bin/rashomon bin/pgraph hooks/hooks.json .claude-plugin/plugin.json; do grep -qx "$f" "$listing"; done
+          for f in bin/rashomon bin/pgraph hooks/hooks.json .claude-plugin/plugin.json .mcp.json; do grep -qx "$f" "$listing"; done
           unzip -p "$RUNNER_TEMP/rashomon-plugin.zip" .claude-plugin/plugin.json > "$RUNNER_TEMP/manifest.json"
           grep -q "\"version\": \"$version\"" "$RUNNER_TEMP/manifest.json"
 

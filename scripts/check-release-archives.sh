@@ -4,7 +4,7 @@
 # (rashomon.exe and pgraph.exe on windows), LICENSE and THIRD_PARTY_NOTICES,
 # and the plugin archive must carry bin/rashomon-<os>-<arch> and
 # bin/pgraph-<os>-<arch> for each of its four platforms beside the same two
-# files.
+# files, and .mcp.json, which starts the plugin's MCP server.
 #
 #   scripts/check-release-archives.sh DIST PLUGIN_ZIP
 #
@@ -78,6 +78,7 @@ else
 		need "$list" "bin/rashomon-$pair" "$name"
 		need "$list" "bin/pgraph-$pair" "$name"
 	done
+	need "$list" .mcp.json "$name"
 	need "$list" LICENSE "$name"
 	need "$list" THIRD_PARTY_NOTICES "$name"
 	echo "read $name"
