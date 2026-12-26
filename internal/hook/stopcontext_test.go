@@ -27,20 +27,24 @@ func TestStopContinue_StopContextAsksForTheContinue(t *testing.T) {
 
 // TestStopContinue_AStopAttendsAsAPostDoes: the person's line is the mirror of
 // what the agent is told, so a Stop with no reader for it is unattended: under
-// CI and under dontAsk.
+// CI and from an SDK program. A person's session under dontAsk has its reader.
 func TestStopContinue_AStopAttendsAsAPostDoes(t *testing.T) {
 	st := mustOpen(t)
 	for _, c := range []struct {
-		name string
-		ci   bool
-		mode string
-		want steer.Attendance
+		name    string
+		surface harness.Surface
+		ci      bool
+		mode    string
+		want    steer.Attendance
 	}{
-		{"a person's session", false, "default", steer.AttendanceAttended},
-		{"CI", true, "default", steer.AttendanceUnattended},
-		{"dontAsk", false, "dontAsk", steer.AttendanceUnattended},
+		{"a person's session", harness.SurfaceCLI, false, "default", steer.AttendanceAttended},
+		{"CI", harness.SurfaceCLI, true, "default", steer.AttendanceUnattended},
+		{"dontAsk", harness.SurfaceCLI, false, "dontAsk", steer.AttendanceAttended},
+		{"dontAsk under CI", harness.SurfaceCLI, true, "dontAsk", steer.AttendanceUnattended},
+		{"an SDK program", harness.SurfaceSDK, false, "default", steer.AttendanceUnattended},
+		{"dontAsk in an SDK program", harness.SurfaceSDK, false, "dontAsk", steer.AttendanceUnattended},
 	} {
-		env := promptEnv(harness.ClaudeCode, harness.SurfaceCLI, c.ci)
+		env := promptEnv(harness.ClaudeCode, c.surface, c.ci)
 		if got := StopContextAt(st, nil, StopCall{SessionID: "s", PromptID: "p", CWD: "/repo", PermissionMode: c.mode}, env).Attendance; got != c.want {
 			t.Errorf("%s: attendance %q, want %q", c.name, got, c.want)
 		}

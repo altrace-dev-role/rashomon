@@ -44,8 +44,8 @@ m("PF-1 the screen drops the v4 clause", "internal/disclose/paragraphs.go",
   ", or only their counts and the paths' keyed digests at v4 (`rashomon status` shows the scope)", "",
   "TestPF1n_")
 m("PF-1 the prompt path reads CI for attendance again", "internal/hook/promptcontext.go",
-  "\t\tunattended = harness.Cap(",
-  "\t\tunattended = env.CI || harness.Cap(",
+  "\tunattended := harness.Cap(",
+  "\tunattended := env.CI || harness.Cap(",
   "TestPF1z_")
 # PREFLIGHT-CLOUD1 (DE 16:2x, option b): Caps' person column decides.
 m("PF-1 the prompt path counts sdk-cli as attended", "internal/harness/caps.go",

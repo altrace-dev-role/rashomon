@@ -91,7 +91,8 @@ type EndParts struct {
 // (part 5, switch on), then the pointer. The riders and the counts never
 // open a line (R5), so the turns that speak are 1.0's. Nothing is said
 // twice: beside the digest-unknown sentence or a coverage notice, the bare
-// incomplete-record state sentence is left out. The conflict lines are
+// incomplete-record state sentence is left out; one that says what the record
+// holds of the turn (unrecorded) stays. The conflict lines are
 // composed last, against everything else, under Claude Code's cap.
 //
 // flag and counts are whether parts 1 and 5 printed: ClaimStop writes the
@@ -110,7 +111,7 @@ func EndLine(p EndParts, sessionID string, fromPlugin bool) (line string, flag, 
 	case p.Flag != "", !p.Summary:
 		// The flag's sentence holds the state; the switch off stops part 3.
 		state = ""
-	case coverageSpoken(p.Digest, p.Notice) && incompleteRow(p.View):
+	case coverageSpoken(p.Digest, p.Notice) && incompleteRow(p.View) && unrecorded(p.View, false, 0) == "":
 		state = ""
 	}
 	line, counts = p.compose(sentences, state, tail, fromPlugin)

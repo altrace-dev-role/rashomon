@@ -35,6 +35,43 @@ type reading struct {
 // language's producer proves, or its error.
 func provenOnly() reading { return reading{resolver: resolverFor, extract: lang.Resolver.Extract} }
 
+// BuildFromSource is Build where a person asked for the source (`rashomon graph
+// index --source`): a language whose producer has not run is read from its
+// files (lang.InProcess), none of it proven, and the header names that reader.
+// What a producer did write is read as Build reads it, or is its error.
+func BuildFromSource(root, commit string, c Config) (Result, error) {
+	return reading{resolver: resolverFor, extract: inProcess}.index(root, commit, c, found{})
+}
+
+// FromSource reports whether h's index read a language from its source, for want
+// of what that language's tool writes.
+func FromSource(h graph.Header) bool {
+	for name, producer := range h.Producers {
+		if p, ok := inProcessOf(name); ok && p.SourceProducer() == producer {
+			return true
+		}
+	}
+	return false
+}
+
+// WantsTool reports whether one of units, of root, is in a language whose tool
+// has written nothing there, which Build refuses and BuildFromSource reads.
+func WantsTool(root string, units []Unit) bool {
+	return slices.ContainsFunc(units, func(u Unit) bool {
+		p, ok := inProcessOf(u.Lang)
+		return ok && !p.ToolRan(root)
+	})
+}
+
+func inProcessOf(name string) (lang.InProcess, bool) {
+	r, err := resolverFor(name, Config{})
+	if err != nil {
+		return nil, false
+	}
+	p, ok := r.(lang.InProcess)
+	return p, ok
+}
+
 // inMemory is the reading of a repository nothing was set up in: where a
 // language's producer has not run, the files' own source (lang.InProcess).
 func inMemory() reading {

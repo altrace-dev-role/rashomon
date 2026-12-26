@@ -53,54 +53,61 @@ func agentsUnder(name string) ([]agent, error) {
 	return out, nil
 }
 
-// cmdWatchAgents is `rashomon watch [--agent NAME]`. Without the flag it is
-// cmdWatch, Claude Code's: its sessions are recorded, under a consent whose words
-// name it alone. Another agent's hooks are answered and its calls not recorded,
-// so they have a screen of their own and leave no consent record. all is both,
-// for each agent this machine has.
-func cmdWatchAgents(args []string, stdout io.Writer) error {
+// watchAgents is the install of `rashomon watch [--agent NAME]`, and whether one
+// is in place after it: not where every answer was no, nor for a screen shown.
+// Without the flag it is cmdWatch, Claude Code's: its sessions are recorded,
+// under a consent whose words name it alone. Another agent's hooks are answered
+// and its calls not recorded, so they have a screen of their own and leave no
+// consent record. all is both, for each agent this machine has.
+func watchAgents(args []string, stdout io.Writer) (installed bool, err error) {
 	name, rest, err := takeAgent(args)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if name == "" || name == agentClaude {
-		return cmdWatch(rest, stdout)
+		err := cmdWatch(rest, stdout)
+		return err == nil && watching(rest), err
 	}
 	yes, show, full, err := consentFlags(rest)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if name == agentAll {
 		if err := watchClaudeIfHere(rest, stdout); err != nil {
-			return err
+			return false, err
 		}
 	}
 	gate := startSignalGate(os.Stderr)
 	defer gate.stop()
 	p, err := planAgents(name, install.Executable, stdout)
-	if err != nil || len(p.agents) == 0 {
-		return err
+	if err != nil {
+		return false, err
+	}
+	before := !show && !full && (p.answered || name == agentAll && watching(rest))
+	if len(p.agents) == 0 {
+		return before, nil
 	}
 	ans, err := askConsent("watch --agent "+name, agentScreen(name, p.agents), yes, show || full, p.wt, stdout, consent.QuestionInstall)
 	if err != nil || ans == nil {
-		return err
+		return err == nil && before, err
 	}
 	gate.hold()
 	id, err := p.apply(ans)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, a := range p.agents {
 		fmt.Fprintf(stdout, "rashomon: answering %s (install %s) via %s\n", a.shown, id, a.file)
+		fmt.Fprintf(stdout, "rashomon: %s starts rashomon mcp from %s\n", a.shown, a.mcpFile)
 		if a.approve != "" {
 			fmt.Fprintf(stdout, "rashomon: %s\n", a.approve)
 		}
 	}
 	printUndoLine(stdout, id)
 	if s := gate.heldSignal(); s != nil {
-		return fmt.Errorf("%s arrived while watch was writing; it was held until the install above completed", s)
+		return true, fmt.Errorf("%s arrived while watch was writing; it was held until the install above completed", s)
 	}
-	return nil
+	return true, nil
 }
 
 // watchClaudeIfHere is watch's Claude Code part under --agent all: left out,
@@ -128,12 +135,14 @@ func watchClaudeIfHere(args []string, stdout io.Writer) error {
 }
 
 // agentsPlan is what watch --agent would write, read without writing: the
-// agents whose hook file it changes and the store their hooks read.
+// agents whose files it changes and the store their hooks read.
 type agentsPlan struct {
 	agents []agent
-	exe    string
-	root   string
-	wt     workTreeQuestion
+	// answered is that some agent asked for has everything already.
+	answered bool
+	exe      string
+	root     string
+	wt       workTreeQuestion
 }
 
 // noInstallID stands for the id of a store that is not made yet, in a plan.
@@ -170,6 +179,7 @@ func planAgents(name string, program func() (string, error), stdout io.Writer) (
 		case changes:
 			p.agents = append(p.agents, a)
 		default:
+			p.answered = true
 			fmt.Fprintf(stdout, "rashomon: %s\n", said)
 		}
 	}
@@ -192,8 +202,8 @@ func planAgents(name string, program func() (string, error), stdout io.Writer) (
 	return p, nil
 }
 
-// plan is whether an install changes a's hook file, and what to say when it
-// does not. Nothing is written.
+// plan is whether an install changes a's hook file or its list of MCP servers,
+// and what to say when it changes neither. Nothing is written.
 func (a agent) plan(spec install.Spec) (said string, changes bool, err error) {
 	if !a.here() {
 		return "", false, fmt.Errorf("there is no %s", strings.Join(a.signs, " or "))
@@ -205,6 +215,15 @@ func (a agent) plan(spec install.Spec) (said string, changes bool, err error) {
 	if _, changes, err = a.apply(data, spec); err != nil {
 		return "", false, fmt.Errorf("%s: %w", a.file, err)
 	}
+	servers, err := settings.ReadOriginal(a.mcpFile)
+	if err != nil {
+		return "", false, err
+	}
+	_, lists, err := a.mcpApply(servers, spec.Executable)
+	if err != nil {
+		return "", false, fmt.Errorf("%s: %w", a.mcpFile, err)
+	}
+	changes = changes || lists
 	off, err := a.missing(data, spec)
 	if err != nil {
 		return "", false, err
@@ -219,18 +238,22 @@ func (a agent) plan(spec install.Spec) (said string, changes bool, err error) {
 // is read, what is kept, and the way back.
 func agentScreen(name string, agents []agent) []byte {
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "rashomon watch --agent %s\n\nAdds hooks to\n", name)
+	fmt.Fprintf(&b, "rashomon watch --agent %s\n\nAdds hooks and the rashomon MCP server to\n", name)
 	for _, a := range agents {
 		fmt.Fprintf(&b, "  %s\n    for %s: %s\n", a.file, a.shown, strings.Join(a.installed(), ", "))
+		fmt.Fprintf(&b, "  %s\n    for %s: the MCP server rashomon\n", a.mcpFile, a.shown)
 	}
 	b.WriteString(`
 What they do
   The agent runs rashomon at those points and adds the answer to what its model
   reads: the project brief when a session starts, what the repository index
   holds for a prompt, and the project's rules an edit met. rashomon brief,
-  graph brief and graph impact print the same facts for you.
+  graph brief and graph impact print the same facts for you. From the server
+  entry the agent starts rashomon mcp, whose four read-only tools give its
+  model those facts when it asks. It opens no socket.
 What is read
   The hook's own message: the prompt, the folder, the files an edit changed.
+  What the agent's model asks a tool: a prompt, a path or name, a plan.
 What is kept
   For each answer: when, which agent, the project's folder, the answer's size
   and keyed digest, and the ids of the rules it named. The prompt, the edit and
@@ -239,13 +262,14 @@ Where it goes
   rashomon sends nothing. What the agent is told goes where the agent sends its
   context.
 To stop
-  rashomon steer off silences the hooks; rashomon detach removes them.
+  rashomon steer off silences the hooks; rashomon detach removes them and the
+  server entry.
 `)
 	return b.Bytes()
 }
 
-// apply makes the store where there is none, then writes each agent's hook file.
-// A write that fails undoes the ones before it.
+// apply makes the store where there is none, then writes each agent's hook file
+// and its list of MCP servers. A write that fails undoes the ones before it.
 func (p *agentsPlan) apply(ans *answers) (id string, err error) {
 	var w writes
 	created, err := missingDirs(p.root)
@@ -282,6 +306,11 @@ func (p *agentsPlan) apply(ans *answers) (id string, err error) {
 			}
 			return settings.Write(a.file, after, before)
 		}})
+		undo, err := hookset.InstallMCP(a.mcpFile, func(data []byte) ([]byte, bool, error) { return a.mcpApply(data, p.exe) })
+		if err != nil {
+			return "", w.fail("editing "+a.mcpFile, err)
+		}
+		w.done = append(w.done, undoStep{a.mcpFile, undo})
 	}
 	return spec.InstallID, nil
 }
@@ -314,13 +343,18 @@ func cmdDetachAgents(args []string, stdout io.Writer) error {
 	}
 	var errs []error
 	for _, a := range agents {
-		n, err := a.detach(id, all, force)
-		switch {
-		case err != nil:
-			errs = append(errs, fmt.Errorf("%s: %w", a.file, err))
-		case n > 0:
+		n, served, err := a.detach(id, all, force)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if n > 0 {
 			fmt.Fprintf(stdout, "rashomon: detached (%s, %d entries) from %s\n", who, n, a.file)
-		case one:
+		}
+		if served {
+			fmt.Fprintf(stdout, "rashomon: took the MCP server rashomon out of %s\n", a.mcpFile)
+		}
+		if one && n == 0 && !served {
 			fmt.Fprintf(stdout, "rashomon: nothing to detach (%s) in %s\n", who, a.file)
 		}
 	}
@@ -335,10 +369,23 @@ func (a agent) holds(data []byte) bool {
 
 // detach takes the entries of the install id, or of every install, out of a's
 // hook file, and returns how many there were. A file that then holds just what
-// an install starts one with goes too.
-func (a agent) detach(id string, all, force bool) (n int, err error) {
+// an install starts one with goes too. The server entry names no install, so it
+// goes, and served says so, once no install's hook is left beside it. The two
+// files are edited together or not at all: a list of servers that does not read
+// stops the first edit, and one that cannot be written takes it back.
+func (a agent) detach(id string, all, force bool) (n int, served bool, err error) {
+	servers, err := settings.ReadOriginal(a.mcpFile)
+	if err != nil {
+		return 0, false, fmt.Errorf("%s: %w", a.mcpFile, err)
+	}
+	if bytes.Contains(servers, []byte(hookset.MCPName)) {
+		if _, _, err := a.mcpRemove(servers); err != nil {
+			return 0, false, fmt.Errorf("%s: %w", a.mcpFile, err)
+		}
+	}
+	var before []byte
 	wrote, err := hookset.Update(a.file, func(data []byte) ([]byte, bool, error) {
-		n = 0
+		n, before = 0, bytes.Clone(data)
 		if !a.holds(data) {
 			return data, false, nil
 		}
@@ -355,17 +402,29 @@ func (a agent) detach(id string, all, force bool) (n int, err error) {
 		}
 		return data, n > 0, nil
 	})
-	if err != nil || !wrote {
-		return 0, err
+	if err != nil {
+		return 0, false, fmt.Errorf("%s: %w", a.file, err)
 	}
 	left, err := settings.ReadOriginal(a.file)
 	if err != nil {
-		return n, err
+		return n, false, fmt.Errorf("%s: %w", a.file, err)
+	}
+	if !a.holds(left) && bytes.Contains(servers, []byte(hookset.MCPName)) {
+		if served, err = hookset.RemoveMCP(a.mcpFile, a.mcpRemove); err != nil {
+			err = fmt.Errorf("%s: %w", a.mcpFile, err)
+			if wrote {
+				err = errors.Join(err, settings.Write(a.file, left, before))
+			}
+			return 0, false, err
+		}
+	}
+	if !wrote {
+		return 0, served, nil
 	}
 	if bytes.Equal(left, a.bare()) {
-		return n, settings.Remove(a.file, left)
+		return n, served, settings.Remove(a.file, left)
 	}
-	return n, nil
+	return n, served, nil
 }
 
 // bare is what is left of a hook file an install made once its entries go.
@@ -408,8 +467,8 @@ func agentFilesOf(id string) []agent {
 }
 
 // statusAgents is what status says of each other agent this install answers: how
-// many of its hooks are in the file, and whether they would run as this binary
-// writes them.
+// many of its hooks are in the file, whether its MCP server is listed, and
+// whether the hooks would run as this binary writes them.
 func statusAgents(stdout io.Writer, id string) {
 	for _, a := range agentFilesOf(id) {
 		data, err := os.ReadFile(a.file)
@@ -424,6 +483,7 @@ func statusAgents(stdout io.Writer, id string) {
 		}
 		n := len(a.installed())
 		fmt.Fprintf(stdout, "%s: %s\n  hooks: %d of %d present\n", a.shown, a.file, n-len(gone), n)
+		fmt.Fprintf(stdout, "  mcp: %s\n", a.mcpStatus())
 		if len(gone) > 0 {
 			fmt.Fprintf(stdout, "  missing: %s; rashomon watch --agent %s puts them back\n", strings.Join(gone, ", "), a.name)
 			continue
@@ -436,4 +496,25 @@ func statusAgents(stdout io.Writer, id string) {
 			fmt.Fprintf(stdout, "  not as this binary writes them (turned off, edited, or another rashomon's): %s\n", strings.Join(off, ", "))
 		}
 	}
+}
+
+// mcpStatus is what status says of a's list of MCP servers. A program that
+// cannot be named is not compared.
+func (a agent) mcpStatus() string {
+	data, err := settings.ReadOriginal(a.mcpFile)
+	exe, exeErr := install.Executable()
+	if exeErr != nil {
+		exe = ""
+	}
+	gone := false
+	if err == nil {
+		gone, err = a.mcpMissing(data, exe)
+	}
+	switch {
+	case err != nil:
+		return fmt.Sprintf("not read: %s: %v", a.mcpFile, err)
+	case gone:
+		return fmt.Sprintf("missing from %s, or another rashomon's; rashomon watch --agent %s puts it back", a.mcpFile, a.name)
+	}
+	return "present in " + a.mcpFile
 }

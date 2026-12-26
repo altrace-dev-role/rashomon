@@ -390,7 +390,7 @@ func rowSentence(v verify.StopView, k int, short bool, step int) string {
 	switch v.Summary.Row {
 	case verify.RowUnknown:
 		if v.Snap.Recording != verify.Complete {
-			return v.Summary.Sentence
+			return incomplete(v, short, step)
 		}
 		g := t.first(verify.Unknown)
 		if g == nil {

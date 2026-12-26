@@ -59,8 +59,10 @@ m("STOPCONT-1 the Stop does not ask for the continue", "internal/hook/promptcont
 m("STOPCONT-1 the context drops stop_hook_active", "internal/hook/promptcontext.go",
   "ctx.ContinueAtStop, ctx.StopHookActive = true, c.HookActive", "ctx.ContinueAtStop = true",
   "TestStopContinue_StopContextAsksForTheContinue")
-m("STOPCONT-1 the context drops the permission mode", "internal/hook/promptcontext.go",
-  "promptID: c.PromptID, permissionMode: c.PermissionMode, cwd: c.CWD,", "promptID: c.PromptID, cwd: c.CWD,", "TestStopContinue_AStopAttendsAsAPostDoes")
+m("STOPCONT-1 a Stop under dontAsk has no reader", "internal/hook/promptcontext.go",
+  "\tctx.ContinueAtStop, ctx.StopHookActive = true, c.HookActive\n",
+  "\tctx.ContinueAtStop, ctx.StopHookActive = true, c.HookActive\n\tif c.PermissionMode == \"dontAsk\" {\n\t\tctx.Attendance = steer.AttendanceUnattended\n\t}\n",
+  "TestStopContinue_AStopAttendsAsAPostDoes")
 
 # The wiring.
 m("STOPCONT-1 a turn a Stop hook continued is continued again", C, " || p.StopHookActive || promptID", " || promptID", ONCE)
@@ -81,7 +83,7 @@ m("STOPCONT-1 a continue leaves no mark", T,
   "\t\t_, _ = recap.ClaimStop(root, d.SessionID, d.PromptID, now, true, \"\", stop.owed, recap.DoneMarks{}, d.Declarations.Recorded > 0)\n", ONCE)
 m("STOPCONT-1 what the router told the person is dropped", T, "\tline = cont.after(line)\n", "", "TestStopContinue_WhatTheRouterHoldsBackLeavesTheLine")
 m("STOPCONT-1 the payload's permission mode is dropped", "cmd/rashomon/intake.go",
-  "\t\t\t\tfm.PermissionMode = string(v)\n", "\t\t\t\tfm.PermissionMode = \"\"\n", "TestStopContinue_TheStopsPermissionModeIsRead")
+  "\t\t\t\tfm.PermissionMode = string(v)\n", "\t\t\t\tfm.PermissionMode = \"\"\n", "TestPF1j_ReaderCutsThePromptAt16KiB")
 
 # The mark.
 m("STOPCONT-1 the Stop that ends a continued turn is held as a replay", R, " && s.Continued[sessionID] != promptID {", " {",

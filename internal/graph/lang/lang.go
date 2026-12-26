@@ -42,10 +42,18 @@ type Resolver interface {
 // run: ExtractInProcess is Extract where the tool wrote something, and where
 // it wrote nothing the records a parse of files alone gives, none of them
 // proven. What the tool wrote and does not read is the error Extract gives.
-// An index kept in memory asks it (index.BuildInMemory); one that is written
-// asks Extract, so a person is told to run the tool and never handed less.
+// An index kept in memory asks it (index.BuildInMemory), and one that is
+// written where the person asked for the source (index.BuildFromSource); any
+// other asks Extract, so a person is told to run the tool and never handed less
+// unasked.
+//
+// SourceProducer is how an index's header names the reader of the source, and
+// ToolRan whether the tool has written under root, by a look at no more than
+// the name it writes under.
 type InProcess interface {
 	ExtractInProcess(root string, files []string, rev graph.Rev) ([]graph.Record, error)
+	SourceProducer() string
+	ToolRan(root string) bool
 }
 
 // Versioned is a Resolver that states the producer of the records it

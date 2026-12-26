@@ -39,7 +39,7 @@ another install stands down: it records nothing in this environment.
 // watchUsage is the usage screen's first entry. It names every event watch
 // installs, so it grows with them; it stands here because main.go may only
 // shrink (Law 10).
-const watchUsage = `  rashomon watch [--yes] [--show] [--full]
+const watchUsage = `  rashomon watch [--yes] [--show] [--full] [--index]
                                show what installing does, then, after y on
                                the terminal, install the PreToolUse,
                                PostToolUse and PostToolUseFailure recorders,
@@ -49,12 +49,15 @@ const watchUsage = `  rashomon watch [--yes] [--show] [--full]
                                SubagentStart/SubagentStop marker; --show
                                prints that screen, --full every detail,
                                writing nothing; --yes installs unasked (never
-                               from an agent)
+                               from an agent); --index then indexes the git
+                               repository you are in (graph index --source)
   rashomon watch --agent <all|claude|codex|cursor|gemini> [--yes] [--show]
+                 [--index]
                                the same for another agent on this machine:
                                its hooks are answered with the project brief,
                                what the index holds for a prompt and the
-                               rules an edit met, and its sessions are not
+                               rules an edit met, rashomon mcp is added to its
+                               MCP servers, and its sessions are not
                                recorded; all is every agent found here,
                                claude (Claude Code) is what watch alone does,
                                gemini is Antigravity

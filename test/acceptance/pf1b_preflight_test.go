@@ -48,9 +48,15 @@ type preflightOut struct {
 // the result and the parsed object (zero when nothing printed).
 func (e *env) prompt(cwd, text, promptID string, extraEnv ...string) (result, preflightOut) {
 	e.t.Helper()
+	return e.promptMode("default", cwd, text, promptID, extraEnv...)
+}
+
+// promptMode is prompt under the permission mode named.
+func (e *env) promptMode(mode, cwd, text, promptID string, extraEnv ...string) (result, preflightOut) {
+	e.t.Helper()
 	payload, err := json.Marshal(map[string]any{
 		"session_id": testSession, "hook_event_name": "UserPromptSubmit", "transcript_path": "/tmp/transcripts/" + testSession + ".jsonl",
-		"cwd": cwd, "permission_mode": "default", "prompt": text, "prompt_id": promptID,
+		"cwd": cwd, "permission_mode": mode, "prompt": text, "prompt_id": promptID,
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -327,4 +333,33 @@ func TestPF1z_AttendanceFollowsTheSurface(t *testing.T) {
 			t.Errorf("line attendance %q, suppressed_by %q, want unattended, no_mirror", l.str("attendance"), l.str("suppressed_by"))
 		}
 	})
+}
+
+// TestPF1z_DontAskIsNotAnAbsentPerson: dontAsk says a call that needs approval
+// is refused without asking. It says nothing of who reads the session, so on the
+// interactive CLI the note is sent as under default, and on an SDK surface it is
+// withheld as under default. Break: read the mode for attendance, and a person
+// who set dontAsk gets no preflight and no word that it was withheld.
+func TestPF1z_DontAskIsNotAnAbsentPerson(t *testing.T) {
+	for _, c := range []struct {
+		name, entrypoint, attendance string
+		sent                         bool
+	}{
+		{"the interactive CLI", "cli", "attended", true},
+		{"an SDK program", "sdk-cli", "unattended", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newSteerEnv(t)
+			e.ruleProject()
+			_, out := e.promptMode("dontAsk", e.cwd, "fix the nil check in "+pf1bPath, "prompt-2", "CLAUDE_CODE_ENTRYPOINT="+c.entrypoint)
+			lines := e.steerLines()
+			if len(lines) != 1 {
+				t.Fatalf("%d steer lines, want 1", len(lines))
+			}
+			if got := out.HookSpecificOutput.AdditionalContext != ""; got != c.sent || lines[0].str("attendance") != c.attendance {
+				t.Errorf("sent %v, attendance %q, suppressed_by %q; want %v, %q",
+					got, lines[0].str("attendance"), lines[0].str("suppressed_by"), c.sent, c.attendance)
+			}
+		})
+	}
 }

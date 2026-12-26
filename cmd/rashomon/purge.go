@@ -315,7 +315,9 @@ func printPurgePlan(w io.Writer, t purgeTarget, p purge.Plan, withBinary bool) {
 		fmt.Fprintf(w, "  %s -- kept; only rashomon's entries are taken out of it\n", shown(t.settingsPath))
 	}
 	for _, a := range agentFilesOf(t.rec.InstallID) {
-		fmt.Fprintf(w, "  %s -- kept if it holds anything else; rashomon's entries are taken out of it\n", shown(a.file))
+		for _, f := range []string{a.file, a.mcpFile} {
+			fmt.Fprintf(w, "  %s -- kept if it holds anything else; rashomon's entries are taken out of it\n", shown(f))
+		}
 	}
 	for _, f := range p.Foreign {
 		info, err := os.Lstat(f)

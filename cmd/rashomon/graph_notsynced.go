@@ -14,7 +14,8 @@ import (
 var executablePath = os.Executable
 
 // notSyncedError is a graph index that could not be built for want of a pgraph
-// sync, in the words a person can act on. It unwraps to the build's own error,
+// sync, in the words a person can act on: the sync's lines (notSyncedWords),
+// then the one that needs none. It unwraps to the build's own error,
 // so errors.Is(err, platform.ErrNotSynced) holds. Its words are made when it
 // is printed, not when it is made: the plugin's sync hook swallows this
 // error, and then nothing looks up where the binary is.
@@ -28,7 +29,9 @@ type notSyncedError struct {
 func (e *notSyncedError) Unwrap() error { return e.err }
 
 func (e *notSyncedError) Error() string {
-	return notSyncedWords(e.root, os.Args[0], pgraphFound())
+	return notSyncedWords(e.root, os.Args[0], pgraphFound()) +
+		"\nOr index it now from its source, with no pgraph and no call proven:\n  " +
+		typedName(os.Args[0]) + " graph index " + flagSource + " " + pathWord(e.root)
 }
 
 // indexError is err as graph index reports a failed build: a missing pgraph

@@ -643,8 +643,7 @@ func ruleReads(sp *spec.Compiled) (command, path bool) {
 }
 
 // contextOf is Route's context for this call (card 2.3 R4.5). Attendance is
-// attendanceOf's: CI or the dontAsk permission mode, and on the prompt path
-// the surface. Consent is the marker
+// attendanceOf's: the surface, and CI but on the prompt path. Consent is the marker
 // at or over the disclosure this build shows. The project is the view's
 // root only: under record scope v4 the record holds none and the line
 // follows the record, so the payload's cwd is never a fallback. Arm is
@@ -652,7 +651,7 @@ func ruleReads(sp *spec.Compiled) (command, path bool) {
 // (heldOut).
 func (p *Post) contextOf(env SteerEnv, view verify.SteerView) steer.Context {
 	version, source := steer.ClientVersion(env.AIAgent)
-	attendance := attendanceOf(p.event, env, p.permissionMode)
+	attendance := attendanceOf(p.event, env)
 	h := p.heard(env)
 	client := steer.Client{Version: version, Source: source, MirrorInBand: env.MirrorInBand, Subagent: p.agentID != "",
 		StartSource: p.startSource}

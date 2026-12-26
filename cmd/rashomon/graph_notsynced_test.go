@@ -122,7 +122,7 @@ func TestSETUP1_W1_AGoTreeWithNoSyncLeavesNothingAndNamesTheLinesToType(t *testi
 	}
 	notSyncedNone(t, dir)
 	words := err.Error()
-	for _, want := range []string{platform.PgraphInstall + "\n", "pgraph sync " + pathWord(dir) + "\n", typedName(os.Args[0]) + " graph index " + pathWord(dir)} {
+	for _, want := range []string{platform.PgraphInstall + "\n", "pgraph sync " + pathWord(dir) + "\n", typedName(os.Args[0]) + " graph index " + pathWord(dir), typedName(os.Args[0]) + " graph index --source " + pathWord(dir)} {
 		if !strings.Contains(words, want) {
 			t.Errorf("the error reads:\n%s\nwant the line %q", words, want)
 		}
@@ -437,7 +437,8 @@ func TestSETUP1_NS4_PgraphOnPathGivesTwoLines(t *testing.T) {
 	}
 	err := &notSyncedError{root: "/work/repo", err: platform.ErrNotSynced}
 	want := "Go code is read through pgraph, and pgraph has not synced this repository, so no index was built.\n" +
-		"Type these two lines, in this order:\n  pgraph sync /work/repo\n  " + typedName(os.Args[0]) + " graph index /work/repo"
+		"Type these two lines, in this order:\n  pgraph sync /work/repo\n  " + typedName(os.Args[0]) + " graph index /work/repo" +
+		"\nOr index it now from its source, with no pgraph and no call proven:\n  " + typedName(os.Args[0]) + " graph index --source /work/repo"
 	if got := err.Error(); got != want {
 		t.Errorf("the words are:\n%s\nwant:\n%s", got, want)
 	}

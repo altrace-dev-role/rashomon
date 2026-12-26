@@ -261,17 +261,23 @@ func TestStopContinue_WhatTheRouterHoldsBackLeavesTheLine(t *testing.T) {
 	}
 }
 
-// TestStopContinue_TheStopsPermissionModeIsRead: under dontAsk nobody reads
-// the person's line, so the call is routed unattended and the router keeps
-// the continue. Break: drop the payload's permission_mode, and it reads as a
-// person's session.
-func TestStopContinue_TheStopsPermissionModeIsRead(t *testing.T) {
+// TestStopContinue_DontAskIsAPersonsSession: dontAsk says which tools run
+// without a prompt, not that nobody is there, so the call is routed attended;
+// under CI it is not. Break: read dontAsk as nobody there, and the continue of
+// every session that has it on is kept back.
+func TestStopContinue_DontAskIsAPersonsSession(t *testing.T) {
 	e := newContinueEnv(t)
 	e.edit("p1", "t1")
 	e.answer = &steer.Output{}
 	e.stopMode("p1", "Done.", false, "dontAsk")
-	if len(e.routed) != 1 || e.routed[0].Attendance != steer.AttendanceUnattended {
-		t.Errorf("routed %+v, want one unattended call", e.routed)
+	if len(e.routed) != 1 || e.routed[0].Attendance != steer.AttendanceAttended {
+		t.Errorf("routed %+v, want one attended call", e.routed)
+	}
+	t.Setenv("CI", "true")
+	e.edit("p2", "t2")
+	e.stopMode("p2", "Done.", false, "dontAsk")
+	if len(e.routed) != 2 || e.routed[1].Attendance != steer.AttendanceUnattended {
+		t.Errorf("under CI routed %+v, want a second call, unattended", e.routed)
 	}
 }
 

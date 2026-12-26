@@ -21,7 +21,7 @@ func promptEnv(id harness.ID, surface harness.Surface, ci bool) SteerEnv {
 
 // TestPF1z_AttendanceFollowsTheSurface: on the prompt path (D207) CI alone
 // does not make the call unattended; whether a person is at the prompt does
-// (harness.Caps, PREFLIGHT-CLOUD1), and dontAsk still does; each against its
+// (harness.Caps, PREFLIGHT-CLOUD1), and dontAsk does not; each against its
 // control. Claude Code on the web and the GitHub Action are the cloud
 // surface (remote*, claude-code-github-action), attended, so their note is
 // not withheld as no_mirror; an SDK program has no one at a prompt; a
@@ -29,7 +29,7 @@ func promptEnv(id harness.ID, surface harness.Surface, ci bool) SteerEnv {
 // harness Detect could not name gets nothing from Caps, so no person is
 // claimed and its note is withheld. A PostToolUse call keeps ED-9: CI makes
 // it unattended whatever the surface, so the nudge it raises is suppressed
-// no_mirror.
+// no_mirror; and an SDK program has no one to read its mirror, CI or not.
 func TestPF1z_AttendanceFollowsTheSurface(t *testing.T) {
 	st := mustOpen(t)
 	for _, c := range []struct {
@@ -49,8 +49,11 @@ func TestPF1z_AttendanceFollowsTheSurface(t *testing.T) {
 		{"the sdk surface", harness.ClaudeCode, harness.SurfaceSDK, false, "default", steer.AttendanceUnattended},
 		{"no entrypoint: a presumed Claude Code", harness.ClaudeCodePresumed, harness.SurfaceUnknown, false, "default", steer.AttendanceAttended},
 		{"an unknown harness: Caps claims nothing", harness.Unknown, harness.SurfaceUnknown, false, "default", steer.AttendanceUnattended},
-		{"dontAsk on an interactive surface", harness.ClaudeCode, harness.SurfaceCLI, false, "dontAsk", steer.AttendanceUnattended},
-		{"dontAsk on the cloud surface", harness.ClaudeCode, harness.SurfaceCloud, false, "dontAsk", steer.AttendanceUnattended},
+		{"dontAsk on an interactive surface", harness.ClaudeCode, harness.SurfaceCLI, false, "dontAsk", steer.AttendanceAttended},
+		{"dontAsk on the IDE surface", harness.ClaudeCode, harness.SurfaceIDE, false, "dontAsk", steer.AttendanceAttended},
+		{"dontAsk on the cloud surface", harness.ClaudeCode, harness.SurfaceCloud, false, "dontAsk", steer.AttendanceAttended},
+		{"dontAsk on the sdk surface", harness.ClaudeCode, harness.SurfaceSDK, false, "dontAsk", steer.AttendanceUnattended},
+		{"dontAsk under an unknown harness", harness.Unknown, harness.SurfaceUnknown, false, "dontAsk", steer.AttendanceUnattended},
 	} {
 		env := promptEnv(c.id, c.surface, c.ci)
 		if got := PromptContext(st, nil, "s", "p", "/repo", c.mode, env).Attendance; got != c.want {
@@ -65,8 +68,15 @@ func TestPF1z_AttendanceFollowsTheSurface(t *testing.T) {
 			t.Errorf("PostToolUse under CI on %s: attendance %q, want unattended (ED-9)", surface, got)
 		}
 		env.CI = false
-		if got := p.contextOf(env, verify.SteerView{}).Attendance; got != steer.AttendanceAttended {
-			t.Errorf("PostToolUse without CI on %s: attendance %q, want attended (control)", surface, got)
+		want := steer.AttendanceAttended
+		if surface == "sdk" {
+			want = steer.AttendanceUnattended
+		}
+		for _, mode := range []string{"default", "dontAsk"} {
+			p.permissionMode = mode
+			if got := p.contextOf(env, verify.SteerView{}).Attendance; got != want {
+				t.Errorf("PostToolUse without CI on %s under %s: attendance %q, want %q", surface, mode, got, want)
+			}
 		}
 	}
 }

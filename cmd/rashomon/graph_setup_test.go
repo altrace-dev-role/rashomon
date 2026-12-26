@@ -452,7 +452,7 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 		"lexicon.Write(":      {"cmd/rashomon/graph_enrich.go"},
 		"graphConfig(":        {"cmd/rashomon/graph.go", "cmd/rashomon/graph_setup.go"},
 		"graphWriteConfig(":   {"cmd/rashomon/graph.go", "cmd/rashomon/graph_setup.go"},
-		"graphIndex(":         {"cmd/rashomon/graph.go", "cmd/rashomon/graph_sync.go"},
+		"graphIndex(":         {"cmd/rashomon/graph.go", "cmd/rashomon/graph_sync.go", "cmd/rashomon/watch_index.go"},
 		"cmdGraph(":           {"cmd/rashomon/graph.go"},
 		"cmdBriefOrGraph(":    {"cmd/rashomon/graph.go", "cmd/rashomon/main.go"},
 		"cmdGraphSync(":       {"cmd/rashomon/graph_sync.go", "cmd/rashomon/main.go"},

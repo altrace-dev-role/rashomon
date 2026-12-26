@@ -104,7 +104,7 @@ m("CSL-1 the start's source not carried", HC,
 m("CSL-1 the context drops the start's source", HS,
   "\t\tStartSource: p.startSource}\n", "\t\tStartSource: \"\"}\n", "TestCSL1_StartContextCarriesItsSourceToTheChannelRow")
 m("CSL-1 a compact start attends as a post", HC,
-  " || event == string(steer.EventSessionStart) {\n", " {\n", "TestCSL1_StartAttendsAsThePromptDoes")
+  " && event != string(steer.EventSessionStart) {\n", " {\n", "TestCSL1_StartAttendsAsThePromptDoes")
 m("CSL-1 a compaction before any call is refused", F,
   " && event != EventSessionStart || f.AfterSeq != 0 {\n", " || f.AfterSeq != 0 {\n",
   "TestCSL1_TheBriefingIsAdmittedOnItsOwnEventAlone")

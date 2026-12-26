@@ -27,6 +27,15 @@ import (
 // no call.
 var srcProv = graph.Prov{Extractor: "gosource", Version: "v1"}
 
+// SourceProducer is srcProv as an index's header names a producer.
+func (Resolver) SourceProducer() string { return srcProv.Extractor + "/" + srcProv.Version }
+
+// ToolRan is whether pgraph has written its folder under root.
+func (Resolver) ToolRan(root string) bool {
+	_, err := os.Stat(filepath.Join(root, ".pgraph"))
+	return err == nil
+}
+
 // srcCallConf is the confidence of a call the source resolves: what it
 // names was followed through declared types, and no type was checked.
 const srcCallConf = 0.9

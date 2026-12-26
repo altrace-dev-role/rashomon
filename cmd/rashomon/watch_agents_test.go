@@ -71,7 +71,145 @@ const (
 	codexFile  = ".codex/hooks.json"
 	cursorFile = ".cursor/hooks.json"
 	geminiFile = ".gemini/config/hooks.json"
+
+	codexMCP  = ".codex/config.toml"
+	cursorMCP = ".cursor/mcp.json"
+	geminiMCP = ".gemini/antigravity/mcp_config.json"
 )
+
+const theirCodexConfig = "model = \"m\" # mine\n\n[mcp_servers.other]\ncommand = \"x\"\n"
+
+// The same install lists the MCP server in each agent's own file beside the
+// person's servers; an install from before servers were listed gains it; status
+// says whether it is there; and detach gives back the file there was, or none.
+func TestWatchAgents_TheMCPServerComesAndGoesWithTheHooks(t *testing.T) {
+	home := agentsHome(t)
+	const theirGemini = `{"mcpServers":{"a":{"command":"y","env":{"K":"v"}}}}`
+	putFiles(t, home, map[string]string{codexMCP: theirCodexConfig, geminiMCP: theirGemini, ".claude/settings.json": "{}"})
+	watched(t, agentAll)
+	for file, want := range map[string]string{
+		codexMCP:  theirCodexConfig + "\n[mcp_servers.rashomon]\ncommand = \"/opt/rashomon\"\nargs = [\"mcp\"]\n",
+		geminiMCP: `{"mcpServers":{"a":{"command":"y","env":{"K":"v"}}, "rashomon": {"command":"/opt/rashomon","args":["mcp"]}}}`,
+	} {
+		if got := read(t, home, file); got != want {
+			t.Errorf("%s:\n%s\nwant\n%s", file, got, want)
+		}
+	}
+	has(t, read(t, home, cursorMCP), `"mcpServers"`, `"command": "/opt/rashomon"`)
+	if got := read(t, home, ".claude/settings.json"); got != "{}" {
+		t.Errorf("Claude Code's settings were edited: %s", got)
+	}
+	if again, said := watched(t, agentAll); again != "" {
+		t.Errorf("a second install wrote: %q", said)
+	}
+	// go test's own binary names no program, so the entries are not compared
+	// with one; a test binary built to be kept is another rashomon than theirs.
+	listed := "  mcp: present in "
+	if _, err := install.Executable(); err == nil {
+		listed = "  mcp: missing from "
+	}
+	status, _, _ := said(t, "status")
+	has(t, status, listed+filepath.Join(home, codexMCP), listed+filepath.Join(home, cursorMCP), listed+filepath.Join(home, geminiMCP))
+
+	if err := os.Remove(filepath.Join(home, cursorMCP)); err != nil {
+		t.Fatal(err)
+	}
+	status, _, _ = said(t, "status")
+	has(t, status, "  mcp: missing from "+filepath.Join(home, cursorMCP), "rashomon watch --agent cursor puts it back")
+	if id, out := watched(t, agentAll); id == "" || strings.Count(out, "already answering") != 2 || read(t, home, cursorMCP) == "" {
+		t.Errorf("an install with its server missing changed nothing: %s", out)
+	}
+
+	out, errs, code := said(t, "detach")
+	if code != exitOK || strings.Count(out, "took the MCP server rashomon out of ") != 3 {
+		t.Errorf("detach: %d %s%s", code, out, errs)
+	}
+	if read(t, home, codexMCP) != theirCodexConfig || read(t, home, geminiMCP) != theirGemini || read(t, home, cursorMCP) != "" {
+		t.Errorf("detach left\n%s\n%s\n%s", read(t, home, codexMCP), read(t, home, geminiMCP), read(t, home, cursorMCP))
+	}
+}
+
+// Antigravity's servers are in its own folder's file, and in the shared
+// settings only where no folder of its own is here.
+func TestWatchAgents_AntigravitysServersAreInItsOwnFile(t *testing.T) {
+	home := agentsHome(t)
+	for _, c := range []struct{ dir, want string }{
+		{"antigravity", geminiMCP}, {"antigravity-ide", geminiMCP}, {"config", ".gemini/settings.json"},
+	} {
+		if err := os.RemoveAll(filepath.Join(home, ".gemini")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(home, ".gemini", c.dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if a, _ := agentNamed("gemini", home); a.mcpFile != filepath.Join(home, c.want) || !a.here() {
+			t.Errorf("with %s: %s, here %v; want %s", c.dir, a.mcpFile, a.here(), c.want)
+		}
+	}
+	codexHome := filepath.Join(home, "elsewhere")
+	t.Setenv("CODEX_HOME", codexHome)
+	if a, _ := agentNamed("codex", home); a.mcpFile != filepath.Join(codexHome, "config.toml") {
+		t.Errorf("CODEX_HOME is not where the servers are: %s", a.mcpFile)
+	}
+}
+
+// A list of servers that does not read is never written over: the agent is
+// refused with nothing written, and one that breaks after the plan undoes the
+// hooks of every agent before it.
+func TestWatchAgents_AListThatDoesNotReadStopsTheInstall(t *testing.T) {
+	home := agentsHome(t)
+	const broken = "model = \"open\n"
+	p, err := planAgents(agentAll, aProgram, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFiles(t, home, map[string]string{geminiMCP: "{ not JSON"})
+	if _, err := p.apply(&answers{}); err == nil || !strings.Contains(err.Error(), "nothing was left written") || !strings.Contains(err.Error(), geminiMCP) {
+		t.Fatalf("apply: %v", err)
+	}
+	for file, want := range map[string]string{codexFile: theirCodex, codexMCP: "", cursorFile: "", cursorMCP: "", geminiFile: "", geminiMCP: "{ not JSON", "store/install.json": ""} {
+		if got := read(t, home, file); got != want {
+			t.Errorf("%s after a failed install: %q, want %q", file, got, want)
+		}
+	}
+	putFiles(t, home, map[string]string{codexMCP: broken})
+	if _, err := planAgents("codex", aProgram, io.Discard); err == nil || !strings.Contains(err.Error(), codexMCP) || !strings.Contains(err.Error(), "nothing was written") {
+		t.Errorf("a config that does not read: %v", err)
+	}
+	if read(t, home, codexMCP) != broken {
+		t.Error("a config that does not read was written over")
+	}
+}
+
+// The hooks and the server go together: another install's hooks keep the server,
+// one that cannot be taken out keeps the hooks, and one a person wrote stays.
+func TestDetachAgents_TheHooksAndTheServerGoTogether(t *testing.T) {
+	home := agentsHome(t)
+	id, _ := watched(t, "codex")
+	a, _ := agentNamed("codex", home)
+	other := strings.Repeat("b", 32)
+	alone := read(t, home, codexFile)
+	two, _, err := a.apply([]byte(alone), install.Spec{Executable: "/x/rashomon", InstallID: other})
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFiles(t, home, map[string]string{codexFile: string(two)})
+	if _, errs, code := said(t, "detach", "--install", id, "--agent", "codex"); code != exitOK || !strings.Contains(read(t, home, codexMCP), "/opt/rashomon") {
+		t.Errorf("one install's detach took the other's server: %s", errs)
+	}
+
+	server := read(t, home, codexMCP)
+	putFiles(t, home, map[string]string{codexFile: alone, codexMCP: server + "broken\n"})
+	if _, errs, code := said(t, "detach", "--agent", "codex"); code != exitFail || !strings.Contains(errs, codexMCP) || read(t, home, codexFile) != alone {
+		t.Errorf("a server that cannot be taken out: %d %s\n%s", code, errs, read(t, home, codexFile))
+	}
+
+	theirs := strings.Replace(server, "/opt/rashomon", "rashomon", 1)
+	putFiles(t, home, map[string]string{codexMCP: theirs})
+	if out, errs, code := said(t, "detach", "--agent", "codex"); code != exitOK || strings.Contains(out, "took the MCP server") || read(t, home, codexMCP) != theirs || read(t, home, codexFile) != theirCodex {
+		t.Errorf("a server a person wrote: %d %s%s\n%s", code, out, errs, read(t, home, codexMCP))
+	}
+}
 
 // An install adds to each agent's hook file and changes nothing else in it, a
 // second one changes nothing, and detach gives back the file there was, or no
@@ -204,7 +342,7 @@ func TestWatchAgents_ThePersonAgreesFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	screen := string(agentScreen(agentAll, all))
-	has(t, screen, filepath.Join(home, codexFile), "PostToolUse", "PreInvocation", "What is read", "What is kept", "not recorded", "rashomon detach")
+	has(t, screen, filepath.Join(home, codexFile), "PostToolUse", "PreInvocation", filepath.Join(home, codexMCP), "for Cursor: the MCP server rashomon", "What is read", "What is kept", "not recorded", "rashomon detach")
 	for _, l := range strings.Split(screen, "\n") {
 		if len(l) > 80 && !strings.Contains(l, home) {
 			t.Errorf("a line of the screen is %d wide: %s", len(l), l)
@@ -230,8 +368,9 @@ func TestPurge_TakesTheOtherAgentsEntriesToo(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("purge: %s", errs)
 	}
-	has(t, out, filepath.Join(home, codexFile)+" -- kept if it holds anything else")
-	if read(t, home, codexFile) != theirCodex || read(t, home, cursorFile) != "" || read(t, home, geminiFile) != "" {
+	has(t, out, filepath.Join(home, codexFile)+" -- kept if it holds anything else", filepath.Join(home, codexMCP)+" -- kept if it holds anything else")
+	if read(t, home, codexFile) != theirCodex || read(t, home, cursorFile) != "" || read(t, home, geminiFile) != "" ||
+		read(t, home, codexMCP) != "" || read(t, home, cursorMCP) != "" || read(t, home, geminiMCP) != "" {
 		t.Errorf("purge left an entry:\n%s", read(t, home, codexFile))
 	}
 }
