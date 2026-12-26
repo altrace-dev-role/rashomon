@@ -5,13 +5,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
 	"github.com/altrace-ai/rashomon/internal/gad"
 	"github.com/altrace-ai/rashomon/internal/gateinfer"
 	"github.com/altrace-ai/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 	"github.com/altrace-ai/rashomon/internal/ui/graphview"
 	"github.com/altrace-ai/rashomon/internal/ui/pagetext"
 )
@@ -82,10 +82,6 @@ func gatesOf(root string) []graphview.Gate {
 	return []graphview.Gate{{Command: pagetext.Clean(command, 120), From: pagetext.Clean(in.From, 80), Declared: in.Declared, Dir: in.Dir}}
 }
 
-// sourceExts are the endings of the files scan counts.
-var sourceExts = [...]string{".c", ".cc", ".cpp", ".cs", ".ex", ".go", ".java", ".js", ".jsx", ".kt", ".php", ".py", ".rb", ".rs",
-	".scala", ".sh", ".sql", ".swift", ".ts", ".tsx"}
-
 // scan is the folders under root, two levels deep, that hold the most source,
 // by the names of the files alone. It reads day0Walk entries at most, so of a
 // large tree it is a part, and it goes through no link and into no folder of
@@ -106,7 +102,7 @@ func scan(root string) []Folder {
 			return nil
 		}
 		rel, err := filepath.Rel(root, p)
-		if err != nil || !e.Type().IsRegular() || !slices.Contains(sourceExts[:], strings.ToLower(filepath.Ext(p))) {
+		if err != nil || !e.Type().IsRegular() || !lang.IsSourceExt(strings.ToLower(filepath.Ext(p))) {
 			return nil
 		}
 		parts := strings.Split(filepath.ToSlash(path.Dir(filepath.ToSlash(rel))), "/")
