@@ -90,7 +90,7 @@ var commands = [][]string{
 	{"ctest"}, {"make", "test"},
 	{"dotnet", "test"},
 	{"vendor/bin/phpunit"}, {"phpunit"}, {"composer", "test"}, {"pest"}, {"vendor/bin/pest"}, {"php", "artisan", "test"},
-	{"bundle", "exec", "rspec"}, {"rspec"},
+	{"bundle", "exec", "rspec"}, {"rspec"}, {"rake", "test"},
 	{"cargo", "test"},
 	{"swift", "test"},
 	{"mix", "test"},
@@ -142,6 +142,9 @@ func manifests() []manifest {
 			{file: "Package.swift", argv: []string{"swift", "test"}},
 			{file: "pubspec.yaml", argv: []string{"dart", "test"}, decide: flutter},
 			{file: lang.MixManifest, argv: []string{"mix", "test"}},
+			{file: "Rakefile", argv: lang.RakeTest, declared: true, decide: rakeTest},
+			{file: lang.PHPUnitConfigs[0], argv: lang.PHPUnit, declared: true, decide: phpunitAlone},
+			{file: lang.PHPUnitConfigs[1], argv: lang.PHPUnit, declared: true, decide: phpunitAlone},
 		}
 	})
 	return manifestsOnce.v
@@ -430,18 +433,25 @@ func scriptsTest(body []byte) bool {
 	return ok && strings.TrimSpace(s) != "" && s != npmPlaceholder
 }
 
-// script is a JSON manifest's scripts.test, read with jsonscan.
-func script(body []byte) (string, bool) {
+// testSpan is where a JSON manifest holds scripts.test, false where it does
+// not or the document is no JSON.
+func testSpan(body []byte) (jsonscan.Span, bool) {
 	if !json.Valid(body) {
-		return "", false
+		return jsonscan.Span{}, false
 	}
 	top := jsonscan.ValueSpan(body)
 	scripts, err := jsonscan.Lookup(body, top, "scripts")
 	if err != nil || !scripts.Present() {
-		return "", false
+		return jsonscan.Span{}, false
 	}
 	test, err := jsonscan.Lookup(body, scripts, "test")
-	if err != nil || !test.Present() {
+	return test, err == nil && test.Present()
+}
+
+// script is a JSON manifest's scripts.test, read with jsonscan.
+func script(body []byte) (string, bool) {
+	test, ok := testSpan(body)
+	if !ok {
 		return "", false
 	}
 	out, _, err := jsonscan.Head(body, test, MaxRead, make([]byte, 0, 256))
@@ -493,10 +503,12 @@ func wrapper(script string, argv []string) func(string, string) ([]string, strin
 }
 
 // composer is a decide that names Pest where the project has its config, the
-// file pest, or its program; else `composer test` for a test script, else
-// phpunit when its config is there. composer.json alone names nothing. Pest
-// comes before the script, which often runs a linter too, and before phpunit's
-// config, which a Pest project has as well.
+// file pest, or its program; else `composer test` for a test script, one
+// command or a list of them; else `php artisan test` where Laravel's artisan
+// stands beside a tests directory; else phpunit when its config is there.
+// composer.json alone names nothing. Pest comes before the script, which often
+// runs a linter too, and before phpunit's config, which a Pest project has as
+// well.
 func composer(pest string) func(string, string) ([]string, string, bool) {
 	return func(root, file string) ([]string, string, bool) {
 		const program = "vendor/bin/pest"
@@ -506,9 +518,12 @@ func composer(pest string) func(string, string) ([]string, string, bool) {
 			}
 		}
 		if body, ok := readJSON(root, file); ok {
-			if s, ok := script(body); ok && strings.TrimSpace(s) != "" {
+			if composerScript(body) {
 				return nil, "", true
 			}
+		}
+		if regular(root, "artisan") && isDir(root, "tests") {
+			return lang.ArtisanTest, "artisan", true
 		}
 		for _, f := range []string{"phpunit.xml", "phpunit.xml.dist"} {
 			if exists(root, f) {

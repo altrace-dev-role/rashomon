@@ -162,12 +162,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// table (docs/REFERENCE.md) refuses an argument it does not know (see
 	// noArgs); the hook entry
 	// points are not in it, because they must always exit 0. help is the one
-	// that ignores what follows: whatever it is, the usage is the answer to it.
+	// that refuses nothing: --all asks for the full usage, and whatever else
+	// follows, the short one is the answer to it (cmdHelp).
 	case "version", "--version", "-v":
 		return guarded(stderr, noArgs(rest, stdout, printVersion))
 
 	case "help", "--help", "-h":
-		usage(stdout)
+		cmdHelp(rest, stdout)
 		return exitOK
 
 	default:
@@ -1198,7 +1199,7 @@ usage:
                                needs rashomon consent share.outcomes
   rashomon version               print the version
 
-`+receiptUsage+learnUsage+specUsage+backtestUsage+briefUsage+graphUsage+graphViewsUsage+verbUsage+hookUsage)
+`+receiptUsage+learnUsage+specUsage+backtestUsage+briefUsage+graphUsage+graphViewsUsage+graphWorkspaceUsage+verbUsage+hookUsage)
 }
 
 // forgetHost removes every call that named a host, and the host's entry in the

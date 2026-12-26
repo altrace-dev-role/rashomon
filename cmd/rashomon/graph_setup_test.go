@@ -408,7 +408,9 @@ func TestSETUP1_M1b_ARacingWriterIsReadNotOverwritten(t *testing.T) {
 // EnsureIgnoreBeside has a fifth caller, learn's WriteRankWeights in
 // rankfile.go, called from learn_brief.go alone (cmdLearnBriefFit), and that
 // from learn.go alone (cmdLearn's `brief-fit`): a verb a person types, which
-// no hook runs.
+// no hook runs. A third caller of CreateFile, index.WriteWorkspace in
+// discover.go, is called from graph_workspace.go alone (graphWorkspace, with
+// --write), and that from graph.go alone (cmdGraph): a typed verb again.
 func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 	repo := filepath.Join("..", "..")
 	callers := map[string][]string{}
@@ -429,7 +431,7 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 				}
 				for _, name := range []string{"CreateFile(", "graphConfig(", "graphWriteConfig(", "graphIndex(", "cmdGraph(", "cmdBriefOrGraph(", "cmdGraphSync(", "graphSync(", "syncRoot(",
 					"EnsureIgnore(", "EnsureIgnoreBeside(", "SaveFile(", "knowledge.Import(", "lexicon.Write(",
-					"WriteRankWeights(", "cmdLearnBriefFit("} {
+					"WriteRankWeights(", "cmdLearnBriefFit(", "WriteWorkspace(", "graphWorkspace("} {
 					if strings.Contains(line, name) && !strings.HasPrefix(rel, "internal/rootio/") && !slices.Contains(callers[name], rel) {
 						callers[name] = append(callers[name], rel)
 					}
@@ -442,7 +444,9 @@ func TestSETUP1_A5_OneHookPathReachesCreateFile(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		"CreateFile(":         {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go"},
+		"CreateFile(":         {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go", "internal/graph/index/discover.go"},
+		"WriteWorkspace(":     {"cmd/rashomon/graph_workspace.go", "internal/graph/index/discover.go"},
+		"graphWorkspace(":     {"cmd/rashomon/graph.go", "cmd/rashomon/graph_workspace.go"},
 		"EnsureIgnore(":       {"cmd/rashomon/graph_setup.go", "internal/graph/ignore.go"},
 		"EnsureIgnoreBeside(": {"internal/graph/ignore.go", "internal/graph/knowledge/schema.go", "internal/graph/lexicon/lexicon.go", "internal/graph/persist.go", "internal/learn/rankfile.go"},
 		"WriteRankWeights(":   {"cmd/rashomon/learn_brief.go", "internal/learn/rankfile.go"},

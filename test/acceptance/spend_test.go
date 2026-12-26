@@ -467,7 +467,7 @@ func TestSpend_RefusesAWindowThatIsNotADayCount(t *testing.T) {
 			t.Errorf("--days %s: exit %d, stdout %q", d, res.exitCode, res.stdout)
 		}
 	}
-	if res := e.run("", nil, "help"); !strings.Contains(res.stdout, "rashomon spend [--days N] [--json]") {
+	if res := e.run("", nil, "help", "--all"); !strings.Contains(res.stdout, "rashomon spend [--days N] [--json]") {
 		t.Errorf("usage does not list spend:\n%s", res.stdout)
 	}
 }

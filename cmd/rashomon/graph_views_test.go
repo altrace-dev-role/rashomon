@@ -410,8 +410,8 @@ func TestGraphView_HelpSaysWhatThePageHolds(t *testing.T) {
 
 // Every verb a person can type is one the usage screen names.
 func TestUsage_NamesTheGraphVerbsAndXray(t *testing.T) {
-	out, _, _ := said(t, "help")
-	has(t, out, "\n  rashomon xray [", "\n  rashomon graph view [", "\n  rashomon graph impact NAME", "\n  rashomon graph enrich --request FILE")
+	out, _, _ := said(t, "help", "--all")
+	has(t, out, "\n  rashomon xray [", "\n  rashomon graph view [", "\n  rashomon graph impact NAME", "\n  rashomon graph enrich --request FILE", "\n  rashomon graph workspace [--write] [DIR]")
 	out, _, _ = said(t, "xray", "--help")
 	has(t, out, "rashomon xray [--root DIR]")
 }

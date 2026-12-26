@@ -356,7 +356,7 @@ func TestWatchAgents_ThePersonAgreesFirst(t *testing.T) {
 	if _, err := store.ReadInstallID(filepath.Join(home, "store")); err == nil {
 		t.Error("a store was made")
 	}
-	usage, _, _ := said(t, "help")
+	usage, _, _ := said(t, "help", "--all")
 	has(t, usage, "\n  rashomon watch --agent <all|claude|codex|cursor|gemini>", "\n  rashomon hook --agent NAME --event EVENT", "\n  rashomon detach [--agent NAME]")
 }
 

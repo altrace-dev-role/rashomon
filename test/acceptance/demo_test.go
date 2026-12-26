@@ -310,13 +310,14 @@ func TestDEMO2_DoneNoteIsDelivered(t *testing.T) {
 // TestDEMO2_NothingCallsTheExampleRecorded: the session `rashomon demo` plays is
 // an example written by hand (cmd/rashomon/demo_example.go); only the line
 // rashomon prints at its claim is real output. So no text a person reads on the
-// way to it, or in it, says the session was recorded: the bare screen, the full
-// usage, the demo's short screen, what --full prints and the installer's own
+// way to it, or in it, says the session was recorded: the bare screen, the short
+// help and the full usage, the demo's short screen, what --full prints and the installer's own
 // words. "A recorded failure" stays, since that is what the record holds.
 // Break: put "a recorded Claude Code session" back on the short screen.
 func TestDEMO2_NothingCallsTheExampleRecorded(t *testing.T) {
 	bare := newEnv(t).run("", nil)
 	help := newEnv(t).run("", nil, "--help")
+	full := newEnv(t).run("", nil, "help", "--all")
 	short, _ := demoVerb(t, newEnv(t), nil)
 	install, err := os.ReadFile(filepath.Join(moduleRoot, "install.sh"))
 	if err != nil {
@@ -325,6 +326,7 @@ func TestDEMO2_NothingCallsTheExampleRecorded(t *testing.T) {
 	for _, c := range []struct{ name, text string }{
 		{"rashomon", bare.stdout + bare.stderr},
 		{"rashomon --help", help.stdout + help.stderr},
+		{"rashomon help --all", full.stdout + full.stderr},
 		{"rashomon demo", short.stdout + short.stderr},
 		{"rashomon demo --full", demoFull(t)},
 		{"install.sh", string(install)},

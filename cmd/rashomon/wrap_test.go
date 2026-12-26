@@ -545,6 +545,6 @@ func TestWrapPreCommit_TheHookIsGivenBackAsItWas(t *testing.T) {
 }
 
 func TestWrap_TheUsageScreenNamesIt(t *testing.T) {
-	out, _, _ := said(t, "help")
+	out, _, _ := said(t, "help", "--all")
 	has(t, out, "\n  rashomon wrap --print-shell", "\n  rashomon wrap pre-commit")
 }

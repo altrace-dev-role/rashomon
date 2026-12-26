@@ -77,7 +77,7 @@ const graphUsage = `  rashomon graph index [--source] [DIR]
 // cmdGraph is the repository graph's person-typed entry (graphUsage).
 func cmdGraph(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("graph takes index, brief, knowledge, view, impact or enrich")
+		return errors.New("graph takes index, brief, knowledge, view, impact, enrich or workspace")
 	}
 	if strings.HasPrefix(args[0], "-") {
 		return fmt.Errorf("unknown argument %q", args[0])
@@ -95,6 +95,8 @@ func cmdGraph(args []string, stdout io.Writer) error {
 		return graphImpact(args[1:], stdout)
 	case "enrich":
 		return graphEnrich(args[1:], stdout)
+	case "workspace":
+		return graphWorkspace(args[1:], stdout)
 	}
 	return fmt.Errorf("unknown graph command %q", args[0])
 }

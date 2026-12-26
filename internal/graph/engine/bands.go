@@ -127,13 +127,19 @@ func lower(a, b string) string {
 // which takes the first slot and cuts the last line to the budget. A
 // record claim's unit line names no knowledge kind its records cover
 // (Roles.unitUnknown); the not-known line names every kind.
+//
+// An index of one unit gets no not-known line (Roles.OneUnit): the unit to
+// change is the only one there is, so the line would spend the model's
+// tokens to say what is not in doubt, and no related line can be read as
+// another unit's. The lines withheld are still withheld, and the decisions
+// still say why.
 func withhold(lines []Line, decisions []Decision, r Roles, band bandFunc) ([]Line, []Decision) {
 	unit := band(RoleUnit, r.cell())
 	if r.Unnamed {
 		unit = BandWithheld
 	}
 	kept := make([]Line, 0, len(lines)+1)
-	opens := !r.Found() && unit == BandWithheld && len(lines) > 0
+	opens := !r.Found() && unit == BandWithheld && len(lines) > 0 && !r.OneUnit
 	if opens {
 		kept = append(kept, Line{Role: RoleNotKnown})
 	}
@@ -161,7 +167,9 @@ func withhold(lines []Line, decisions []Decision, r Roles, band bandFunc) ([]Lin
 				if r.Unnamed {
 					why[i+1] += ": the request names no unit"
 				}
-				kept = append(kept, Line{Role: RoleNotKnown})
+				if !r.OneUnit {
+					kept = append(kept, Line{Role: RoleNotKnown})
+				}
 			case !slices.Contains(unknown, l.Role):
 				unknown = append(unknown, l.Role)
 			}
