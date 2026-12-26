@@ -39,6 +39,10 @@ type Session struct {
 	// no rule can be read from it.
 	NoMarks bool
 	Skipped int
+	// PassedTests is the indexes in Steps of the results that show a test run
+	// passed (graphview.ClassifyPassedTests), read while the steps still held
+	// what the tools printed. LoadSessions sets it.
+	PassedTests map[int]bool
 }
 
 // LoadSession reads one transcript. The path was found some time ago

@@ -19,7 +19,8 @@ const parallel = 4
 // sessionBytes bounds the transcripts one page is made from, by the size of
 // their files: every session's steps are held until the page is built, and a
 // project's history has no end. What is kept of a file is less than its size,
-// since the tools' output goes once the mistakes are read (dropOutput).
+// since the tools' output goes once the mistakes and the passing test runs are
+// read (dropOutput).
 const sessionBytes = 2 << 30
 
 // Model is everything the page shows.
@@ -42,6 +43,9 @@ type Model struct {
 	Explorer string `json:"explorer"`
 	// Sample is set when the sessions are made up, to show the page.
 	Sample bool `json:"sample"`
+	// Day0 is what the code alone shows, where no session was read, nil with
+	// one or where the root is no directory.
+	Day0 *Day0 `json:"day0,omitempty"`
 }
 
 // Agent is how many of the sessions one coding agent ran.
@@ -89,6 +93,7 @@ func loadSessions(files []File, budget int64) (ss []Session, unread int) {
 	res := make([]Session, len(files))
 	errs := each(len(files), func(i int) (err error) {
 		res[i], err = LoadSession(files[i])
+		res[i].PassedTests = graphview.ClassifyPassedTests(res[i].Steps)
 		dropOutput(res[i].Steps)
 		return err
 	})
@@ -144,9 +149,9 @@ func within(files []File, budget int64) (kept []File, over int) {
 	return kept, len(files) - len(kept)
 }
 
-// dropOutput lets go of what the tools printed: the episodes are read from it
-// (LoadSession), no page is, and it is most of a transcript. It is not done in
-// LoadSession, whose other caller reads it.
+// dropOutput lets go of what the tools printed: the episodes and the test runs
+// that passed are read from it, no page is, and it is most of a transcript. It
+// is not done in LoadSession, whose other caller reads it.
 func dropOutput(steps []trace.Step) {
 	for i := range steps {
 		if r := steps[i].Result; r != nil {
@@ -160,6 +165,9 @@ func BuildModel(name string, ss []Session, unread int, g Graph, now time.Time, s
 	m := Model{
 		Name: pagetext.Clean(filepath.Base(name), 60), At: now.Format("January 2, 2006 15:04"), Sessions: len(ss), Agents: agentsOf(ss), Unread: unread,
 		From: g.From, Sample: sample, Amnesia: MeasureAmnesia(ss), Mistakes: FindMistakes(ss), Hotspots: FindHotspots(g.Store, g.Rev, ss),
+	}
+	if len(ss) == 0 {
+		m.Day0 = BuildDay0(name, g)
 	}
 	m.Known = Known{GAD: gad.KindG, Units: len(graphview.DepsOf(g.Store, g.Rev).Units), Notes: len(g.Rows)}
 	m.Card = CardOf(m.Sessions, m.Amnesia, m.Mistakes)

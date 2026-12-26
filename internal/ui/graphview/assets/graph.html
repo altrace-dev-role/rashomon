@@ -7,23 +7,28 @@
 <title>Session graph view</title>
 <style>
 :root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;
-  --platform:#338ced;--session:#e76624;--process:#00a888;--know:#d9d6cc;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  --platform:#338ced;--session:#e76624;--process:#00a888;--know:#d9d6cc;--lost:#eb6263;--link:#6cb0f7;--good:#3cc492;
+  --lift:0 8px 24px rgba(0,0,0,.4);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+:root[data-theme="light"]{color-scheme:light;--plane:#f7f6f3;--surface:#ffffff;--line:#d9d7d0;--ink:#1b1e23;--mute:#5d636c;
+  --platform:#1c6fc4;--session:#c44d10;--process:#007a63;--know:#6f6a5c;--lost:#b93637;--link:#1c66b8;--good:#0b7550;--lift:0 8px 24px rgba(27,30,35,.12)}
+@media (prefers-color-scheme:light){:root[data-theme="auto"]{color-scheme:light;--plane:#f7f6f3;--surface:#ffffff;--line:#d9d7d0;--ink:#1b1e23;--mute:#5d636c;
+  --platform:#1c6fc4;--session:#c44d10;--process:#007a63;--know:#6f6a5c;--lost:#b93637;--link:#1c66b8;--good:#0b7550;--lift:0 8px 24px rgba(27,30,35,.12)}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{background:var(--plane);color:var(--ink);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
-  display:grid;grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) 340px;grid-template-areas:"top top" "field side" "bar side";overflow:hidden}
-header{grid-area:top;display:flex;gap:20px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-header h1{font-size:15px;margin:0;font-weight:600}
-header .from{color:var(--mute)}
+  display:grid;grid-template:auto auto minmax(0,1fr) auto / minmax(0,1fr) 340px;grid-template-areas:"top top" "views side" "field side" "bar side";overflow:hidden}
+header{grid-area:top;display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+header h1{font-size:15px;margin:0;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
+header .from{color:var(--mute);flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #back{color:var(--mute);text-decoration:none;white-space:nowrap}
 #back:hover,#back:focus-visible{color:var(--ink)}
 #back:focus-visible{outline:2px solid var(--platform);outline-offset:2px}
 #sample{border:1px solid var(--line);border-radius:6px;padding:1px 8px;font-size:12px;white-space:nowrap;cursor:help}
-.layers{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
-.layers label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
-.gad{font-size:10px;line-height:15px;padding:0 5px;border-radius:4px;color:var(--plane);font-weight:700}
+.layers{margin-left:auto;display:flex;gap:14px}
+.layers label{white-space:nowrap;display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.gad{font-size:10px;line-height:15px;padding:0 5px;border-radius:4px;color:#121417;font-weight:700}
 .gad[data-gad="G"]{background:#199e70}.gad[data-gad="A"]{background:#c98500}.gad[data-gad="D"]{background:#3987e5}
-.gad-note{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.gad-note{white-space:nowrap;display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
 .key{width:10px;height:10px;display:inline-block;border-radius:50%}
 .key.know{border-radius:1px;transform:rotate(45deg);background:var(--know)}
 #field{grid-area:field;width:100%;height:100%;min-height:0;display:block}
@@ -58,7 +63,7 @@ aside h2 .all{float:right;font:inherit;font-size:12px;background:none;color:var(
 .jump{display:block;width:100%;text-align:left;font:12px var(--mono);color:var(--mute);background:none;border:0;border-top:1px solid var(--line);padding:5px 0;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jump:hover{color:var(--ink)}
 #now{font-family:var(--mono);font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:20px;margin-top:4px}
-#now.failed{color:#eb6263}
+#now.failed{color:var(--lost)}
 svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .node{cursor:pointer;outline:none}
 .node:focus-visible circle,.node:focus-visible rect{stroke:var(--ink);stroke-width:3}
@@ -67,6 +72,13 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
    run into one another */
 .node text{font-size:17px;fill:var(--mute)}
 .node.lit text,.node.hot text{fill:var(--ink)}
+/* a line of the drawing that runs behind a label stops short of its letters */
+.node text{paint-order:stroke;stroke:var(--plane);stroke-width:5px;stroke-linejoin:round}
+.node.lit text{font-weight:650}
+.dot{fill:var(--plane);stroke:var(--platform);stroke-width:2}
+.dot.read{fill:var(--platform)}.dot.edited{fill:var(--session);stroke:var(--session)}
+.call{fill:none;stroke:var(--platform)}.tie{fill:none;stroke:var(--know)}.spoke{stroke:var(--session)}
+.mark{fill:var(--plane);stroke:var(--know);stroke-width:1.5}.mark.lesson{fill:var(--know)}
 .dim{opacity:.14}
 @media (prefers-reduced-motion:no-preference){.node{transition:opacity .15s ease-out}}
 .ring{fill:none;stroke:var(--line)}
@@ -80,31 +92,100 @@ svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"
 .tools{grid-area:field;z-index:1;margin:12px;display:flex;gap:6px;align-items:center;justify-self:start}
 #find{align-self:start}
 #zoom{align-self:end}
+.arch-on #zoom{display:none}
 .tools button,.tools input,#speed,#help{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:4px 10px}
 .tools button,#speed,#help{cursor:pointer}
 .tools button:hover:enabled,#speed:hover,#help:hover{border-color:var(--mute)}
 .tools button:disabled{color:var(--mute);cursor:default}
 /* a field is known by its edge, which has to be seen against the page */
-.tools input{width:200px;border-color:var(--mute)}
+.tools input{width:268px;min-width:240px;border-color:var(--mute)}
 .tools input::placeholder{color:var(--mute)}
 .tools output{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
 .tools :focus-visible,.replay :focus-visible,#help:focus-visible{outline:2px solid var(--platform);outline-offset:2px}
-#keys{position:fixed;right:18px;bottom:168px;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--mute);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#keys{position:fixed;right:18px;bottom:168px;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--mute);box-shadow:var(--lift)}
 #keys kbd{font:11px var(--mono);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-right:6px}
 #keys div{margin:3px 0}
-.step.on rect{fill:rgba(0,168,136,.12);stroke:#00a888;stroke-width:1;rx:6}
+.step.on rect{fill:var(--process);fill-opacity:.12;stroke:var(--process);stroke-width:1;rx:6}
+.follows{fill:none;stroke:var(--process)}
+.step circle{fill:var(--process)}.step.aside circle{fill:var(--plane);stroke:var(--process);stroke-width:2}
+.step .runs{fill:var(--mute)}
+/* which view of the units is drawn, what is left out of it, and the theme */
+#graph-bar{grid-area:views;display:flex;gap:10px;align-items:center;padding:8px 20px;border-bottom:1px solid var(--line)}
+.switch{display:inline-flex;gap:2px;padding:3px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.switch button{font:inherit;font-weight:550;color:var(--mute);background:none;border:0;border-radius:7px;padding:4px 14px;cursor:pointer}
+.switch button:hover{color:var(--ink)}
+.switch button[aria-current="true"]{background:var(--ink);color:var(--plane)}
+.pill{font:inherit;font-size:12px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:999px;padding:4px 12px;cursor:pointer;white-space:nowrap}
+.pill:hover{border-color:var(--mute)}
+.pill[aria-pressed="true"]{background:var(--surface);border-color:var(--mute)}
+.pill[hidden]{display:none}
+#theme{margin-left:auto}
+#graph-bar :focus-visible,.hotspot-btn:focus-visible,#arch-flow :focus-visible{outline:2px solid var(--platform);outline-offset:2px}
+/* the layered view lies over the ring, which stays where it is */
+#arch-flow{grid-area:field;z-index:0;position:relative;overflow:auto;background:var(--plane);padding:60px 28px 24px;min-height:0}
+#arch-flow[hidden]{display:none}
+.arch-grid{position:relative;z-index:1;display:grid;grid-template-columns:minmax(190px,1fr) minmax(280px,1.35fr) minmax(190px,1fr);gap:0 88px;max-width:1240px;min-height:100%;margin:0 auto;align-items:center}
+.arch-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.arch-col h3{margin:0 0 2px;font-size:12px;font-weight:600;color:var(--mute);display:flex;justify-content:space-between;gap:8px}
+.arch-col h3 b{font-weight:500;font-variant-numeric:tabular-nums}
+.arch-col h3:not(:first-child){margin-top:12px}
+#arch-edges{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.arch-edge{fill:none;stroke:var(--platform);stroke-width:1.5;stroke-opacity:.55}
+.arch-edge.far{stroke:var(--session);stroke-dasharray:4 4}
+.arch-edge.gate{stroke:var(--good)}
+.arch-card{font:inherit;color:var(--ink);text-align:left;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;align-items:center;gap:10px;min-width:0}
+button.arch-card{cursor:pointer}
+button.arch-card:hover{border-color:var(--platform)}
+.arch-card .name{flex:1 1 auto;min-width:0;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arch-card .count{color:var(--mute);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.arch-card i{flex:none;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--platform)}
+.arch-card i.read{background:var(--platform)}.arch-card i.edited{background:var(--session);border-color:var(--session)}
+.arch-card.gate{display:block}
+.arch-card.gate code{display:block;font:12px/1.5 var(--mono);white-space:normal;overflow-wrap:anywhere}
+.arch-card.gate code span{display:inline-block;max-width:100%}
+.arch-card.gate .count{display:block;white-space:normal}
+.arch-none{color:var(--mute);font-size:12px;border:1px dashed var(--line);border-radius:10px;padding:8px 12px}
+.arch-target{background:var(--surface);border:1.5px solid var(--platform);border-radius:14px;box-shadow:var(--lift);padding:16px 18px}
+.arch-target .title{font-size:19px;line-height:1.25;font-weight:680;letter-spacing:-.015em;overflow-wrap:anywhere}
+.arch-target .where{font:12px var(--mono);color:var(--mute);overflow-wrap:anywhere;margin-top:2px}
+.arch-target .reach{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0;border-top:1px solid var(--line);padding-top:10px}
+.arch-target .reach b{display:block;font-size:20px;line-height:1.2;font-weight:680;font-variant-numeric:tabular-nums}
+.arch-target .reach span{font-size:12px;color:var(--mute)}
+.arch-target h4{margin:14px 0 4px;font-size:12px;font-weight:600;color:var(--mute)}
+.sym{font:12px/1.4 var(--mono);color:var(--ink);background:none;border:0;border-radius:6px;display:flex;justify-content:space-between;gap:10px;width:calc(100% + 16px);margin:0 -8px;padding:4px 8px;text-align:left;cursor:pointer}
+.sym:hover,.sym[aria-current="true"]{background:var(--plane)}
+.sym[aria-current="true"]{box-shadow:inset 0 0 0 1px var(--platform)}
+.sym span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sym span:last-child,.contract span:last-child{color:var(--mute);white-space:nowrap}
+.contract{font:12px/1.4 var(--mono);display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+.contract span:first-child{min-width:0;overflow-wrap:anywhere}
+.arch-faint{opacity:.28}
+.arch-edge.lit{stroke-opacity:1;stroke-width:2.5}
+.arch-key{position:absolute;z-index:1;right:28px;top:17px;display:flex;gap:16px;font-size:12px;color:var(--mute)}
+.arch-key span::before{content:"";display:inline-block;width:18px;border-top:2px solid var(--platform);margin-right:6px;vertical-align:3px}
+.arch-key .far::before{border-top:2px dashed var(--session)}
+.hotspot-btn{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:9px 12px;margin:0 0 8px;text-align:left;cursor:pointer}
+.hotspot-btn:hover{border-color:var(--platform)}
+.hotspot-btn .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hotspot-btn .count{color:var(--mute);font-size:12px;grid-column:1/-1}
+.hotspot-btn .go{color:var(--link);font-size:12px}
+@media (prefers-reduced-motion:no-preference){.arch-card,.arch-edge{transition:opacity .12s,stroke-opacity .12s,border-color .12s}}
+@media (max-width:1320px){header{flex-wrap:wrap}header .from{flex-basis:200px}.layers{flex-wrap:wrap}.arch-grid{column-gap:48px}}
+@media (max-width:1180px){#arch-flow{padding-left:20px;padding-right:20px}.arch-grid{grid-template-columns:minmax(120px,1fr) minmax(200px,1.35fr) minmax(140px,1fr);column-gap:36px}.arch-target .reach{gap:6px}}
 #field.near{cursor:grab;touch-action:none}
 #field.near.held{cursor:grabbing}
-@media (max-width:860px){body{display:block;overflow:auto}#field{height:80vh}aside{border-left:0}#flow-wrap{overflow-x:auto}#flow{min-width:720px}}
+@media (max-width:860px){body{display:block;overflow:auto}header,#graph-bar{flex-wrap:wrap}#field{height:80vh}#arch-flow{min-height:60vh}.arch-grid{grid-template-columns:1fr;row-gap:20px}#arch-edges,.arch-key{display:none}.arch-on #field{position:absolute;left:0;right:0;z-index:-1}aside{border-left:0}#flow-wrap{overflow-x:auto}#flow{min-width:720px}}
 </style>
 </head>
 <body>
 <header><a id="back" hidden>← Agent X-Ray</a><h1 id="name"></h1><span id="sample" hidden title="These sessions are made up to show what the page reports.">Sample data</span><span class="from" id="from"></span><div class="layers" id="layers"></div><button id="help" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" aria-expanded="false" aria-controls="keys">?</button></header>
+<div id="graph-bar"><div class="switch" role="group" aria-label="View of the units"><button id="view-arch" type="button">Architecture Flow</button><button id="view-chord" type="button" aria-current="true">Chord Ring</button></div><button id="toggle-tests" class="pill" type="button" aria-pressed="false" hidden></button><button id="theme" class="pill" type="button"></button></div>
 <!-- The controls come before the drawing, so the keys reach them without
      going through every node first; the grid sets them over its corners. -->
-<div class="tools" id="find"><input id="seek" type="search" list="names" placeholder="Find a unit or decision (/)" aria-keyshortcuts="/" aria-label="Find a unit or decision" autocomplete="off"><datalist id="names"></datalist><output id="missed"></output></div>
+<div class="tools" id="find"><input id="seek" type="search" list="names" placeholder="Find a unit or decision (/, Enter)" aria-keyshortcuts="/" aria-label="Find a unit or decision" autocomplete="off"><datalist id="names"></datalist><output id="missed"></output></div>
 <div class="tools" id="zoom"><button id="nearer" type="button" aria-label="Zoom in">+</button><button id="farther" type="button" aria-label="Zoom out">-</button><button id="whole" type="button">Reset</button><button id="export" type="button" title="Save the part in view as rashomon-graph.svg">Export SVG</button><output id="scale"></output></div>
 <svg id="field" viewBox="-600 -575 1200 1150" role="group" aria-label="Units around the session, with the decisions that apply to them"></svg>
+<section id="arch-flow" aria-label="Architecture flow: who calls a unit, what it holds, and what a change to it reaches" data-gad="G" hidden></section>
 <aside id="side"></aside>
 <div id="keys" hidden role="group" aria-label="Keyboard shortcuts">
   <div><kbd>/</kbd>find unit or decision</div>
@@ -140,7 +221,11 @@ function h(tag, cls, text, parent) {
   return n;
 }
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
-const units = V.units || [], notes = V.notes || [], frames = V.frames || [];
+// Units of tests and fixtures come with the rest and are held back, off the
+// drawing and out of every count, until the person asks for them.
+const allUnits = V.units || [], heldBack = allUnits.filter(u => u.hidden);
+let units = allUnits.filter(u => !u.hidden);
+const notes = V.notes || [], frames = V.frames || [];
 // With no session to replay, the units drawn are the most depended-on ones
 // and no step, edit or test run is known: the page says so and draws none.
 const REPLAY = frames.length > 0;
@@ -151,16 +236,26 @@ const WORKED = ((V.flow || {}).nodes || []).length > 0;
 const ASIDES = new Map(Object.entries(V.unreplayed || {}));
 // A unit is known by its path, whole. What is drawn of one is its label, the
 // path made fit to show, which may be cut short.
-const byPath = new Map(units.map(u => [u.path, u]));
+const byPath = new Map(allUnits.map(u => [u.path, u]));
 const nameOf = u => u.label || u.path;
-const RADIUS = { edited: 150, dependency: 245, read: 245, dependent: 340 };
-const NOTE_R = 450;
+const RADIUS = { edited: 172, dependency: 262, read: 262, dependent: 345 };
+const NOTE_R = 470;
 const short = p => p === "." ? "(root)" : p.split("/").slice(-2).join("/").replace(/^internal\//, "");
 const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
 // A wedge at 12 o'clock is left to the ring captions, so no label runs
 // through them: units and decisions are set round the rest of the circle.
 const WEDGE = .25, TURN = Math.PI * 2, FIRST = -Math.PI / 2 + WEDGE, SPAN = TURN - 2 * WEDGE;
-const angle = new Map(units.map((u, i) => [u.path, FIRST + (i + .5) / Math.max(1, units.length) * SPAN]));
+const angle = new Map();
+// A label is cut to the room it has: out to the ring of the decisions, where
+// some are drawn, or to the drawing's edge. The end of a path tells units
+// apart, so its front goes first. The whole of it is shown while the unit is
+// pointed at or picked.
+const LETTER = 8.6;
+function fitted(u) {
+  const name = short(nameOf(u)), room = u.role === "dependent" && notes.length ? NOTE_R - RADIUS.dependent - 34 : 220;
+  const most = Math.floor(room / LETTER), last = name.split("/").pop();
+  return name.length <= most ? name : last.length <= most ? last : last.slice(0, most - 1) + "…";
+}
 // a brought into the arc; one inside the wedge goes to its nearer edge
 function inArc(a) {
   const t = ((a - FIRST) % TURN + TURN) % TURN;
@@ -173,37 +268,56 @@ const field = $("field");
 const layer = (name, gad) => s("g", { "data-layer": name, "data-gad": gad }, field);
 const g = { rings: s("g", {}, field), calls: layer("platform", "G"), ties: layer("knowledge", "G"),
   spokes: layer("session", "A"), units: layer("platform", "G"), notes: layer("knowledge", "G"), core: layer("session", "A") };
-const RINGS = REPLAY ? [[150, "edited"], [245, "read or called"], [340, "depends on an edit"], [NOTE_R, "decisions and lessons"]]
-  : [[340, "most depended-on units"], [NOTE_R, "decisions and lessons"]];
+const RINGS = REPLAY ? [[RADIUS.edited, "edited"], [RADIUS.read, "read or called"], [RADIUS.dependent, "depends on an edit"]]
+  : [[RADIUS.dependent, "most depended-on units"]];
+if (notes.length) RINGS.push([NOTE_R, "decisions and lessons"]); // no empty ring for none
 for (const [r, name] of RINGS) {
   s("circle", { class: "ring", r }, g.rings);
   s("text", { class: "ringname", x: 0, y: -r - 5, "text-anchor": "middle" }, g.rings, name);
 }
 
 const unitEls = new Map(), callEls = [], spokeEls = new Map(), tieEls = [];
-for (const u of units) {
-  const a = angle.get(u.path), [x, y] = at(a, RADIUS[u.role]);
-  u.x = x; u.y = y;
+for (const u of allUnits) for (const c of u.calls || []) {
+  if (byPath.has(c)) callEls.push({ el: s("path", { class: "call", "stroke-opacity": .16 }, g.calls), a: u.path, b: c });
 }
-for (const u of units) for (const c of u.calls || []) {
-  const d = byPath.get(c);
-  if (!d) continue;
-  const p = s("path", { d: `M${u.x},${u.y} Q${(u.x + d.x) * .22},${(u.y + d.y) * .22} ${d.x},${d.y}`, fill: "none", stroke: "#338ced", "stroke-opacity": .16 }, g.calls);
-  callEls.push({ el: p, a: u.path, b: c });
-}
-for (const u of units) {
-  spokeEls.set(u.path, s("line", { x1: 0, y1: 0, x2: u.x, y2: u.y, stroke: "#e76624", "stroke-opacity": 0 }, g.spokes));
-  const n = s("g", { class: "node", tabindex: 0, transform: `translate(${u.x},${u.y})`, "aria-label": nameOf(u) }, g.units);
+for (const u of allUnits) {
+  spokeEls.set(u.path, s("line", { class: "spoke", x1: 0, y1: 0, "stroke-opacity": 0 }, g.spokes));
+  const n = s("g", { class: "node", tabindex: 0, "aria-label": nameOf(u) }, g.units);
   const risk = s("circle", { class: "risk", r: 13, visibility: "hidden" }, n);
   const pulse = s("circle", { class: "pulse", r: 8 }, n);
   const size = 4 + Math.min(8, Math.sqrt(u.callers) * 2);
-  const dot = s("circle", { r: size, fill: "#121417", stroke: "#338ced", "stroke-width": 2 }, n);
-  let deg = angle.get(u.path) * 180 / Math.PI;
-  const left = Math.cos(angle.get(u.path)) < 0;
-  s("text", { transform: `rotate(${left ? deg + 180 : deg})`, x: left ? -(size + 7) : size + 7, y: 4, "text-anchor": left ? "end" : "start" }, n, short(nameOf(u)));
+  const dot = s("circle", { class: "dot", r: size }, n);
+  const label = s("text", { y: 5 }, n, fitted(u));
   s("title", {}, n, nameOf(u));
-  unitEls.set(u.path, { n, dot, risk, pulse });
+  unitEls.set(u.path, { n, dot, risk, pulse, label, size });
 }
+const isShown = p => { const u = byPath.get(p); return !!u && units.includes(u); };
+// Where each unit goes: once for the page, and again when the tests come or go.
+function layout() {
+  angle.clear();
+  units.forEach((u, i) => angle.set(u.path, FIRST + (i + .5) / Math.max(1, units.length) * SPAN));
+  for (const u of allUnits) {
+    const e = unitEls.get(u.path), a = angle.get(u.path), here = a !== undefined;
+    e.n.style.display = spokeEls.get(u.path).style.display = here ? "" : "none";
+    if (!here) continue;
+    const [x, y] = at(a, RADIUS[u.role]), left = Math.cos(a) < 0, deg = a * 180 / Math.PI;
+    u.x = x; u.y = y;
+    e.n.setAttribute("transform", `translate(${x},${y})`);
+    for (const [k, v] of Object.entries({ transform: `rotate(${left ? deg + 180 : deg})`, x: left ? -(e.size + 7) : e.size + 7, "text-anchor": left ? "end" : "start" })) e.label.setAttribute(k, v);
+    spokeEls.get(u.path).setAttribute("x2", x);
+    spokeEls.get(u.path).setAttribute("y2", y);
+  }
+  for (const c of callEls) {
+    const u = byPath.get(c.a), d = byPath.get(c.b), here = isShown(c.a) && isShown(c.b);
+    c.el.style.display = here ? "" : "none";
+    if (here) c.el.setAttribute("d", `M${u.x},${u.y} Q${(u.x + d.x) * .22},${(u.y + d.y) * .22} ${d.x},${d.y}`);
+  }
+  for (const t of tieEls) {
+    const d = byPath.get(t.unit);
+    t.el.setAttribute("d", `M${t.x},${t.y} L${d.x},${d.y}`);
+  }
+}
+layout();
 
 // notes sit at the mean angle of their units, then are pushed apart.
 const placed = notes.map(n => {
@@ -221,22 +335,26 @@ for (const p of placed) {
   const [x, y] = at(p.a, NOTE_R);
   for (const u of p.n.units) {
     const d = byPath.get(u);
-    if (d) tieEls.push({ el: s("path", { d: `M${x},${y} L${d.x},${d.y}`, stroke: "#d9d6cc", "stroke-opacity": .09 }, g.ties), note: p.n.id, unit: u });
+    if (d) tieEls.push({ el: s("path", { class: "tie", d: `M${x},${y} L${d.x},${d.y}`, "stroke-opacity": .09 }, g.ties), note: p.n.id, unit: u, x, y });
   }
   const e = s("g", { class: "node", tabindex: 0, transform: `translate(${x},${y})`, "aria-label": p.n.id + " " + p.n.title }, g.notes);
-  s("rect", { x: -6, y: -6, width: 12, height: 12, transform: "rotate(45)", fill: p.n.kind === "lesson" ? "#d9d6cc" : "#121417", stroke: "#d9d6cc", "stroke-width": 1.5 }, e);
+  s("rect", { x: -6, y: -6, width: 12, height: 12, transform: "rotate(45)", class: p.n.kind === "lesson" ? "mark lesson" : "mark" }, e);
   const left = Math.cos(p.a) < 0, deg = p.a * 180 / Math.PI;
   s("text", { transform: `rotate(${left ? deg + 180 : deg})`, x: left ? -13 : 13, y: 4, "text-anchor": left ? "end" : "start" }, e, p.n.id);
   s("title", {}, e, p.n.title);
   noteEls.set(p.n.id, e);
 }
 
-s("circle", { r: 86, fill: "#1a1d22", stroke: REPLAY ? "#e76624" : "#2a2f36", "stroke-width": 2 }, g.core);
+// What the code alone shows, where no session was found.
+const SUM = !REPLAY && !WORKED && V.summary || null;
+s("circle", { r: 86, style: `fill:var(--surface);stroke:var(${REPLAY ? "--session" : SUM ? "--platform" : "--line"});stroke-width:2` }, g.core);
 // The count at the centre is the replay's. With no session it is not a zero:
-// nothing was counted, and the centre says that instead.
-const coreBig = REPLAY ? s("text", { "text-anchor": "middle", y: -4, "font-size": 44, "font-weight": 700 }, g.core, "0") : null;
-s("text", { "text-anchor": "middle", y: REPLAY ? 26 : -4, "font-size": 18 }, g.core, REPLAY ? "edits since a" : "no session");
-s("text", { "text-anchor": "middle", y: REPLAY ? 48 : 18, "font-size": 18 }, g.core, REPLAY ? "test passed" : WORKED ? "to replay" : "found");
+// nothing was counted, and the centre says what the code holds, or that no
+// session was found.
+const coreText = REPLAY ? "0" : SUM ? String(SUM.units) : null;
+const coreBig = coreText === null ? null : s("text", { "text-anchor": "middle", y: -4, "font-size": 44, "font-weight": 700 }, g.core, coreText);
+const coreSays = REPLAY ? ["edits since a", "test passed"] : SUM ? [SUM.tests || V.hiddenTests ? "production" : "code", SUM.units === 1 ? "unit" : "units"] : ["no session", WORKED ? "to replay" : "found"];
+coreSays.forEach((words, i) => s("text", { "text-anchor": "middle", y: (coreText === null ? -4 : 26) + 22 * i, "font-size": 18 }, g.core, words));
 
 /* side panel */
 const side = $("side");
@@ -253,9 +371,33 @@ if (REPLAY) {
     h("span", "", label, row);
     statEls[k] = h("b", "", "0", row);
   }
-  h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered. A test run through a wrapper script or a pipe is not seen, so the count can be high.", side);
+  h("div", "caveat", "Dependents follow direct calls and imports. Calls through an interface are not counted. A passing test run resets the edit count, whatever it covered. One run through a pipe or a wrapper script counts when its output says it passed. One that says nothing, or was left running in the background, does not, so the count can be high.", side);
   if (V.cut) h("div", "caveat", `This session is long: ${plural(V.cut, "earlier step is", "earlier steps are")} not shown, and ${V.cut === 1 ? "is" : "are"} in none of these counts.`, side);
   h("div", "caveat", "In the drawing, an orange dot is a unit edited by this step, a blue dot one that was read, and a hollow dot neither. A dashed ring marks a unit that depends on an edit.", side);
+} else if (SUM) {
+  h("h2", "", "Codebase blast radius", side);
+  h("div", "intent", "No agent has worked here yet. This is what a change to the code can reach.", side);
+  const stats = h("div", "", undefined, side);
+  stats.style.marginTop = "12px";
+  for (const [label, n, always] of [["Production units", SUM.units, true], ["Call edges between units", SUM.calls, true], ["HTTP routes served", SUM.routes, true],
+    ["SQL tables used", SUM.tables, true], ["Topics", SUM.topics], ["Test and fixture units, held apart", SUM.tests]]) {
+    if (!n && !always) continue;
+    const row = h("div", "stat", undefined, stats);
+    row.setAttribute("data-gad", "G");
+    h("span", "", label, row);
+    h("b", "", n.toLocaleString("en-US"), row);
+  }
+  if ((SUM.hotspots || []).length) h("h2", "", "Change these with care", side);
+  for (const x of SUM.hotspots || []) {
+    const b = h("button", "hotspot-btn", undefined, side);
+    b.type = "button";
+    b.setAttribute("data-gad", "G");
+    h("span", "name", x.label, b).title = x.path;
+    h("span", "go", "Open flow", b);
+    h("span", "count", `${plural(x.fanIn, "unit calls", "units call")} it, ${plural(x.reach, "depends", "depend")} on it in all`, b);
+    b.onclick = () => { pin = "arch"; select({ unit: byPath.get(x.path) }); };
+  }
+  h("div", "caveat", "By direct calls and imports, those of tests among them. Calls through an interface are not counted.", side);
 } else {
   h("h2", "", WORKED ? "No session to replay" : "No session found", side);
   h("div", "intent", WORKED ? "The sessions read edited nothing in this project, so there is none to replay. The order of work below is theirs."
@@ -296,17 +438,20 @@ function dimAll(keepUnits, keepNotes) {
   for (const [id, e] of noteEls) e.classList.toggle("dim", !keepNotes.has(id));
 }
 function clearFocus() {
-  for (const e of unitEls.values()) e.n.classList.remove("dim", "lit");
+  for (const [p, e] of unitEls) {
+    e.n.classList.remove("dim", "lit");
+    e.label.textContent = fitted(byPath.get(p));
+  }
   for (const e of noteEls.values()) e.classList.remove("dim", "lit");
   for (const c of callEls) c.el.setAttribute("stroke-opacity", .16);
   for (const t of tieEls) t.el.setAttribute("stroke-opacity", .09);
   for (const d of noteRows.values()) d.classList.remove("on");
   // What was clicked stays in view once the pointer has moved on.
-  if (chosen && chosen.unit) focusUnit(chosen.unit);
+  if (chosen && chosen.unit) focusUnit(chosen.unit, chosen.symbol);
   if (chosen && chosen.step) focusStep(chosen.step);
   if (chosen && chosen.note) focusNote(chosen.note);
 }
-let chosen = null; // {unit}, {step} or {note}, as last clicked or found
+let chosen = null; // {unit}, {unit, symbol}, {step} or {note}, as last clicked or found
 let choosing = false; // while select() writes the panel
 // The panel, emptied for new words. While one of its buttons has the focus the
 // pointer passing over the drawing does not take the button away: the words go
@@ -341,6 +486,7 @@ function select(what) {
   choosing = true;
   clearFocus();
   choosing = false;
+  drawArch();
   if (!what) picked.textContent = HINT;
   spoken.textContent = what ? [...picked.children].filter(n => n.tagName === "DIV").map(n => n.textContent).join(" ") : had ? "Selection cleared." : "";
   if (leaves) picked.focus({ preventScroll: true });
@@ -372,12 +518,13 @@ function focusStep(step) {
     b.onclick = () => { stop(); scrub.value = i + 1; show(i + 1, true); };
   }
 }
-function focusUnit(u) {
+function focusUnit(u, symbol) {
   const keep = new Set([u.path, ...(u.calls || [])]);
   for (const o of units) if ((o.calls || []).includes(u.path)) keep.add(o.path);
   const kn = new Set(notes.filter(n => n.units.includes(u.path)).map(n => n.id));
   dimAll(keep, kn);
   unitEls.get(u.path).n.classList.add("lit");
+  unitEls.get(u.path).label.textContent = short(nameOf(u));
   for (const c of callEls) c.el.setAttribute("stroke-opacity", c.a === u.path || c.b === u.path ? .85 : .03);
   for (const t of tieEls) t.el.setAttribute("stroke-opacity", t.unit === u.path ? .7 : .02);
   for (const id of kn) noteRows.get(id).classList.add("on");
@@ -386,6 +533,7 @@ function focusUnit(u) {
   h("div", "", (u.reach < 0 ? "Dependents unknown: the index holds no calls."
     : `${plural(u.callers, "unit calls", "units call")} it directly, ${plural(u.reach, "depends", "depend")} on it in all.`), picked);
   h("div", "", plural(kn.size, "decision or lesson applies.", "decisions or lessons apply."), picked);
+  if (symbol) h("div", "", `${symbol.name}: ${calledBy(symbol)}.`, picked);
 }
 function focusNote(n) {
   dimAll(new Set(n.units), new Set([n.id]));
@@ -404,7 +552,7 @@ function pressable(node, act) {
   node.onclick = act;
   node.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } };
 }
-for (const u of units) {
+for (const u of allUnits) {
   const e = unitEls.get(u.path).n;
   e.onmouseenter = e.onfocus = () => focusUnit(u);
   e.onmouseleave = e.onblur = clearFocus;
@@ -420,6 +568,8 @@ for (const n of notes) {
 /* replay: the state after the first i frames */
 const scrub = $("scrub");
 scrub.max = frames.length;
+let touched = { edited: new Set(), read: new Set() }; // by the step shown
+const stateOf = (p, edited, read) => edited.has(p) ? "dot edited" : read.has(p) ? "dot read" : "dot";
 function show(i, live) {
   const edited = new Set(), read = new Set();
   let open = 0;
@@ -438,13 +588,14 @@ function show(i, live) {
   }
   for (const [p, e] of unitEls) {
     const isEdit = edited.has(p), isRead = read.has(p);
-    e.dot.setAttribute("fill", isEdit ? "#e76624" : isRead ? "#338ced" : "#121417");
-    e.dot.setAttribute("stroke", isEdit ? "#e76624" : "#338ced");
+    e.dot.setAttribute("class", stateOf(p, edited, read));
     // "visible" would show the ring of a layer that is switched off
     e.risk.setAttribute("visibility", risk.has(p) ? "inherit" : "hidden");
     e.n.classList.toggle("hot", isEdit || risk.has(p));
     spokeEls.get(p).setAttribute("stroke-opacity", openUnits.has(p) ? .75 : isEdit ? .22 : 0);
   }
+  touched = { edited, read };
+  for (const n of document.querySelectorAll("#arch-flow [data-unit]")) n.className = stateOf(n.dataset.unit, edited, read);
   if (!REPLAY) return; // no count to say, and no step to name
   coreBig.textContent = open;
   statEls.edited.textContent = edited.size;
@@ -614,7 +765,7 @@ if (!REPLAY) {
 
   // The part in view, as a file of its own. The page's style sheet does not go
   // with it, so each shape takes along the look it has here.
-  const LOOK = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity", "visibility", "font-family", "font-size", "font-weight"];
+  const LOOK = ["fill", "fill-opacity", "paint-order", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity", "visibility", "font-family", "font-size", "font-weight"];
   // The file holds what the picture shows and no more: a node outside the
   // part in view, or on a layer switched off, is not in it, and neither is
   // the whole path or title a node here carries for a pointer and a screen
@@ -631,6 +782,7 @@ if (!REPLAY) {
       if (box.x + dx > x + width || box.x + dx + box.width < x || box.y + dy > y + height || box.y + dy + box.height < y) drop.push(n);
     });
     for (const n of drop) n.remove();
+    for (const n of copy.querySelectorAll("*")) if (n.style.display === "none") n.remove(); // held back
     for (const n of copy.querySelectorAll(".pulse, title")) n.remove();
     // hidden, and nothing inside it shown
     for (const n of copy.querySelectorAll('[visibility="hidden"]')) if (!n.querySelector(':not([visibility="hidden"])')) n.remove();
@@ -642,7 +794,7 @@ if (!REPLAY) {
     // reads the same however near the view is.
     if (V.sample) {
       const k = width / HOME[2];
-      s("text", { x: x + 20 * k, y: y + 34 * k, "font-size": 20 * k, "font-weight": 700, fill: "#f2f1ec",
+      s("text", { x: x + 20 * k, y: y + 34 * k, "font-size": 20 * k, "font-weight": 700, fill: getComputedStyle(document.body).color,
         "font-family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" }, copy, "Sample data");
     }
     const a = h("a");
@@ -654,15 +806,18 @@ if (!REPLAY) {
 
   // Find goes to a name typed whole or picked from the list, and with Enter to
   // the first that begins with, or else holds, what is typed.
+  // A symbol is found by its name, and is shown on the card of its unit.
   const places = [
-    ...units.map(u => ({ name: nameOf(u), also: "", x: u.x, y: u.y, node: unitEls.get(u.path).n, what: { unit: u } })),
-    ...placed.map(p => { const [x, y] = at(p.a, NOTE_R); return { name: p.n.id, also: p.n.title, x, y, node: noteEls.get(p.n.id), what: { note: p.n } }; })];
+    ...allUnits.map(u => ({ name: nameOf(u), also: "", get x() { return u.x; }, get y() { return u.y; }, node: unitEls.get(u.path).n, what: { unit: u } })),
+    ...placed.map(p => { const [x, y] = at(p.a, NOTE_R); return { name: p.n.id, also: p.n.title, x, y, node: noteEls.get(p.n.id), what: { note: p.n } }; }),
+    ...allUnits.flatMap(u => (u.topSymbols || []).map(t => ({ name: t.name, also: "in " + nameOf(u), get x() { return u.x; }, get y() { return u.y; }, node: unitEls.get(u.path).n, what: { unit: u, symbol: t } })))];
   for (const p of places) {
     const o = h("option", "", undefined, $("names"));
     o.value = p.name;
     if (p.also) o.label = p.name + "  " + p.also;
   }
   const visit = p => {
+    if (p.what.unit && !isShown(p.what.unit.path)) showTests(true);
     select(p.what);
     centre(p.x, p.y, Math.min(aim[2], HOME[2] / 2.5));
     if (p.what.note) noteRows.get(p.name).scrollIntoView({ block: "nearest" });
@@ -699,7 +854,7 @@ const top_ = Math.max(1, ...(F.edges || []).map(e => e.count));
 for (const e of F.edges || []) {
   const a = fx.get(e.from), b = fx.get(e.to), up = a < b;
   const bend = Math.min(48, 14 + Math.abs(b - a) * .09);
-  const p = s("path", { d: `M${a},66 Q${(a + b) / 2},${up ? 66 - bend * 1.6 : 66 + bend} ${b},66`, fill: "none", stroke: "#00a888",
+  const p = s("path", { d: `M${a},66 Q${(a + b) / 2},${up ? 66 - bend * 1.6 : 66 + bend} ${b},66`, class: "follows",
     "stroke-width": 1 + 4 * e.count / top_, "stroke-opacity": .2 + .55 * e.count / top_ }, flow);
   s("title", {}, p, `${e.from} then ${e.to}: ${plural(e.count, "time")}`);
 }
@@ -710,10 +865,10 @@ for (const n of fnodes) {
   const aside = ASIDES.get(n.name);
   const e = s("g", { class: aside ? "step aside" : "step", tabindex: 0, "aria-label": `${n.name}, ${plural(n.count, "run")}${aside ? ", counted here and not replayed" : ""}` }, flow);
   s("rect", { x: x - 30, y: 54, width: 60, height: 54, fill: "transparent" }, e);
-  s("circle", aside ? { cx: x, cy: 66, r: 5, fill: "#121417", stroke: "#00a888", "stroke-width": 2 } : { cx: x, cy: 66, r: 6, fill: "#00a888" }, e);
+  s("circle", { cx: x, cy: 66, r: aside ? 5 : 6 }, e);
   if (aside) s("title", {}, e, `${n.name}: ${aside}. Counted in the order of work, not a step of the replay.`);
   s("text", { x, y: 88, "text-anchor": "middle", "font-size": 12 }, e, n.name);
-  s("text", { x, y: 102, "text-anchor": "middle", "font-size": 10, fill: "#8d939c" }, e, n.count + "×");
+  s("text", { x, y: 102, "text-anchor": "middle", "font-size": 10, class: "runs" }, e, n.count + "×");
   pressable(e, () => select(chosen && chosen.step && chosen.step.name === n.name ? null : { step: n }));
   stepEls.set(n.name, e);
 }
@@ -728,12 +883,16 @@ if (V.name) document.title = V.name + ": " + document.title;
 // a page whose sessions are made up.
 if (V.back) { $("back").href = "./" + encodeURIComponent(V.back); $("back").hidden = false; }
 if (V.sample) $("sample").hidden = false;
-$("from").textContent = `${units.length} of ${plural(V.allUnits, "unit")}, ${V.graphFrom}`;
+function sayFrom() {
+  $("from").textContent = `${units.length} of ${plural(Math.max(V.allUnits, units.length), "unit")}, ${V.graphFrom}`;
+  $("from").title = $("from").textContent; // the line is cut where it is too long to fit
+}
+sayFrom();
 // Each layer says which of G, A and D it shows. A session's own record is A,
 // what it saw and did; D needs independent observation, and none is read here.
 const holds = { G: "G: what the project's graph holds, seen by an agent or not", A: "A: what a session saw or acted on" };
-for (const [key, label, color, gad] of [["platform", "Platform", "#338ced", "G"], ["process", "Process", "#00a888", "A"],
-  ["knowledge", "Knowledge", "know", "G"], ["session", "Session", "#e76624", "A"]]) {
+for (const [key, label, color, gad] of [["platform", "Platform", "var(--platform)", "G"], ["process", "Process", "var(--process)", "A"],
+  ["knowledge", "Knowledge", "know", "G"], ["session", "Session", "var(--session)", "A"]]) {
   const l = h("label", "", undefined, $("layers"));
   const c = h("input", "", undefined, l);
   c.type = "checkbox"; c.checked = true;
@@ -755,8 +914,174 @@ if (!V.observed.read) {
   h("b", "gad", "D", note).setAttribute("data-gad", "D");
   note.append("no independent check results are read");
 }
+/* the layered view: who calls a unit, what it holds, and what a change to it
+   reaches, left to right */
+const arch = $("arch-flow");
+// Which view the person asked for by name, "arch" or "chord". Until they do,
+// a unit that is picked is shown in its layers, and the ring otherwise.
+let pin = null;
+const calledBy = t => t.outside ? plural(t.outside, "caller") + " in other units" : t.callers ? plural(t.callers, "caller") + " in its unit" : "no caller is recorded";
+const archUnit = () => chosen && chosen.unit || SUM && SUM.hotspots.length && byPath.get(SUM.hotspots[0].path)
+  || [...units].sort((a, b) => (b.role === "edited") - (a.role === "edited") || b.callers - a.callers)[0];
+function drawArch() {
+  const open = !!archUnit() && (pin ? pin === "arch" : !!(chosen && chosen.unit));
+  document.body.classList.toggle("arch-on", open);
+  arch.hidden = !open;
+  $("view-arch").disabled = !archUnit();
+  $("view-arch").setAttribute("aria-current", open);
+  $("view-chord").setAttribute("aria-current", !open);
+  // The ring is covered, and the Tab key goes past what is covered.
+  for (const n of field.querySelectorAll(".node")) n.setAttribute("tabindex", open ? -1 : 0);
+  if (!open) { arch.textContent = ""; return; }
+  const focused = arch.contains(document.activeElement);
+  fillArch(archUnit(), chosen && chosen.symbol);
+  if (focused) arch.querySelector(".arch-target").focus({ preventScroll: true }); // the card that had it is gone
+}
+function fillArch(u, symbol) {
+  arch.textContent = "";
+  s("svg", { id: "arch-edges", "aria-hidden": "true" }, arch);
+  const key = h("div", "arch-key", undefined, arch), grid = h("div", "arch-grid", undefined, arch);
+  h("span", "", "calls", key);
+  const col = () => h("div", "arch-col", undefined, grid), left = col(), mid = col(), right = col();
+  const head = (to, text, n) => { const e = h("h3", "", text, to); if (n) h("b", "", n, e); };
+  const list = (to, kind, paths, total, none) => {
+    for (const p of paths) unitCard(to, kind, p);
+    if (total > paths.length) h("div", "arch-none", `and ${total - paths.length} more`, to);
+    if (!paths.length && none) h("div", "arch-none", none, to);
+  };
+  const blind = u.reach < 0;
+  const up = u.upstream || units.filter(o => (o.calls || []).includes(u.path)).map(o => o.path), down = u.downstream || u.calls || [], far = u.far || [];
+  head(left, "Upstream callers", u.fanIn || up.length || "");
+  list(left, "up", up, Math.max(u.fanIn || 0, up.length), blind ? "Unknown: the index holds no calls." : "No unit calls this one.");
+  target(mid, u, symbol);
+  if (far.length) {
+    h("span", "far", "a change also reaches", key);
+    head(right, "Downstream dependents", u.farCount + " through its callers");
+    list(right, "far", far, u.farCount);
+  }
+  head(right, "Calls into", u.fanOut || down.length || "");
+  list(right, "down", far.length ? down.slice(0, 4) : down, Math.max(u.fanOut || 0, down.length), blind ? "Unknown: the index holds no calls." : "It calls no other unit.");
+  head(right, "Verification gates");
+  for (const x of u.gates || []) {
+    const c = h("div", "arch-card gate", undefined, right);
+    c.dataset.kind = "gate";
+    const code = h("code", "", undefined, c);
+    for (const w of x.command.split(" ")) { h("span", "", w, code); code.append(" "); } // a flag is not broken at its dash
+    h("span", "count", (x.declared ? "declared in " : "inferred from ") + x.from, c);
+  }
+  if (!(u.gates || []).length) h("div", "arch-none", "No test command was found in the project's files.", right);
+  wire();
+}
+function unitCard(to, kind, path) {
+  const o = byPath.get(path), c = h(o ? "button" : "div", "arch-card", undefined, to);
+  c.dataset.kind = kind;
+  const dot = h("i", stateOf(path, touched.edited, touched.read), undefined, c);
+  dot.dataset.unit = path;
+  h("span", "name", short(o ? nameOf(o) : path), c);
+  c.title = path;
+  if (!o) return; // it is not among the units the page holds
+  c.type = "button";
+  if (o.callers) h("span", "count", plural(o.callers, "caller"), c);
+  c.onclick = () => { if (!isShown(path)) showTests(true); if (pin === "chord") pin = null; select({ unit: o }); };
+}
+function target(to, u, symbol) {
+  const t = h("div", "arch-target", undefined, to);
+  t.tabIndex = -1;
+  h("div", "title", short(nameOf(u)), t);
+  if (short(nameOf(u)) !== nameOf(u)) h("div", "where", nameOf(u), t);
+  const reach = h("div", "reach", undefined, t);
+  for (const [n, words] of [[u.reach < 0 ? "–" : u.callers, "direct callers"], [u.reach < 0 ? "–" : u.reach, "depend in all"], [u.fanOut || (u.calls || []).length, "called by it"]]) {
+    const d = h("div", "", undefined, reach);
+    h("b", "", n, d);
+    h("span", "", words, d);
+  }
+  if ((u.topSymbols || []).length) h("h4", "", "Most called symbols", t);
+  for (const x of u.topSymbols || []) {
+    const b = h("button", "sym", undefined, t);
+    b.type = "button";
+    b.setAttribute("aria-current", !!symbol && symbol.name === x.name);
+    h("span", "", x.name, b).title = x.kind + " " + x.name;
+    h("span", "", x.outside ? x.outside + " outside" : x.callers ? x.callers + " inside" : x.kind, b);
+    b.setAttribute("aria-label", `${x.kind} ${x.name}, ${calledBy(x)}`);
+    b.onclick = () => select({ unit: u, symbol: x });
+  }
+  for (const [kind, title] of [["route", "HTTP routes"], ["table", "SQL tables"], ["topic", "Topics"]]) {
+    const all = (u.contracts || []).filter(c => c.kind === kind);
+    if (all.length) h("h4", "", title, t);
+    for (const c of all) {
+      const row = h("div", "contract", undefined, t);
+      h("span", "", c.name, row);
+      h("span", "", c.how, row);
+    }
+  }
+  if (u.moreContracts) h("div", "count", `and ${u.moreContracts} more`, t);
+}
+// The lines between the cards, from where the cards are now.
+function wire() {
+  const svg = $("arch-edges"), to = arch.querySelector(".arch-target");
+  if (!svg || !to) return;
+  const unlit = () => { for (const o of arch.querySelectorAll(".arch-faint, .lit")) o.classList.remove("arch-faint", "lit"); };
+  unlit(); // the lines that were lit are drawn again, and the cards with them
+  svg.textContent = "";
+  svg.setAttribute("width", 0); // so its own size does not hold the box open
+  svg.setAttribute("height", 0);
+  const at = n => { const a = n.getBoundingClientRect(), b = arch.getBoundingClientRect(); return { l: a.left - b.left + arch.scrollLeft, r: a.right - b.left + arch.scrollLeft, t: a.top - b.top + arch.scrollTop, y: a.top - b.top + arch.scrollTop + a.height / 2, h: a.height }; };
+  svg.setAttribute("width", arch.scrollWidth);
+  svg.setAttribute("height", arch.scrollHeight);
+  const mid = at(to), cards = [...arch.querySelectorAll(".arch-card")];
+  const sides = [cards.filter(c => c.dataset.kind === "up"), cards.filter(c => c.dataset.kind !== "up")];
+  sides.forEach((cs, side) => cs.forEach((c, i) => {
+    const p = at(c), from = mid.t + mid.h * (.2 + .6 * (i + .5) / cs.length); // spread along the card's edge
+    const [x1, y1, x2, y2] = side ? [mid.r, from, p.l, p.y] : [p.r, p.y, mid.l, from], bend = (x2 - x1) * .5;
+    const e = s("path", { class: "arch-edge " + c.dataset.kind, d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}` }, svg);
+    // Pointing at a card keeps the way through it: the card, the unit, and
+    // what is on the unit's other side.
+    c.onmouseenter = c.onfocus = () => { for (const o of cs) o.classList.toggle("arch-faint", o !== c); for (const o of svg.children) if (o.side === side) o.classList.toggle("arch-faint", o !== e); e.classList.add("lit"); };
+    c.onmouseleave = c.onblur = unlit;
+    e.side = side;
+  }));
+}
+addEventListener("resize", wire);
+$("view-arch").onclick = () => { pin = "arch"; drawArch(); };
+$("view-chord").onclick = () => { pin = "chord"; drawArch(); };
+const byHash = () => { if (location.hash === "#flow") { pin = "arch"; drawArch(); } };
+addEventListener("hashchange", byHash);
+
+/* the tests and fixtures, held back until they are asked for */
+function showTests(yes) {
+  units = allUnits.filter(u => yes || !u.hidden);
+  layout();
+  $("toggle-tests").setAttribute("aria-pressed", yes);
+  $("toggle-tests").textContent = `${yes ? "Hide" : "Show"} tests & fixtures (${heldBack.length})`;
+  sayFrom();
+  if (!yes && chosen && chosen.unit && chosen.unit.hidden) select(null);
+  else clearFocus();
+  show(+scrub.value, false);
+}
+if (heldBack.length) {
+  $("toggle-tests").hidden = false;
+  $("toggle-tests").onclick = () => showTests(units.length !== allUnits.length);
+}
+
+/* the theme: dark until another is picked, which the X-Ray page then opens in
+   too, where the browser lets a page keep it */
+{
+  const KEPT = "rashomon-xray-theme", root = document.documentElement, NEXT = { dark: "light", light: "auto", auto: "dark" };
+  const SAYS = { dark: "Dark", light: "Light", auto: "Match system" };
+  const set = to => { root.dataset.theme = to; $("theme").textContent = "Theme: " + SAYS[to]; };
+  let kept = null;
+  try { kept = localStorage.getItem(KEPT); } catch (e) { /* dark, below */ }
+  set(NEXT[kept] ? kept : "dark");
+  $("theme").onclick = () => {
+    set(NEXT[root.dataset.theme]);
+    try { localStorage.setItem(KEPT, root.dataset.theme); } catch (e) { /* not kept */ }
+  };
+}
+
 scrub.value = frames.length;
-show(frames.length, false);
+showTests(heldBack.length > 0 && !units.length);
+drawArch();
+byHash();
 </script>
 </body>
 </html>

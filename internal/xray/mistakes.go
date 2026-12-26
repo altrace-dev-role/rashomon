@@ -2,7 +2,6 @@ package xray
 
 import (
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -31,6 +30,8 @@ type Mistake struct {
 	Evidence string   `json:"evidence"` // the failing output's masked line
 	Fixed    int      `json:"fixed"`    // times the session found the fix
 	Edited   []string `json:"edited"`   // files changed in one fix
+	// Signal is what the mistake says, in one word for the page (signalOf).
+	Signal string `json:"signal"`
 }
 
 // Mistakes is the repeated mistakes and what the noise filter left out.
@@ -40,6 +41,11 @@ type Mistakes struct {
 	GAD      gad.Kind  `json:"gad"`
 	Verified bool      `json:"verified"`
 	List     []Mistake `json:"list"`
+	// RoutineTool are the repeated mistakes in a tool's arguments, which the
+	// agent puts right by itself on the next call (routineRetry). They are in
+	// the totals and apart from List. RoutineToolTimes counts every one.
+	RoutineTool      []Mistake `json:"routineTool"`
+	RoutineToolTimes int       `json:"routineToolTimes"`
 	// Totals by kind, over the repeated mistakes, every one of them.
 	Retries     int `json:"retries"`
 	Failures    int `json:"failures"`
@@ -156,17 +162,16 @@ func FindMistakes(ss []Session) Mistakes {
 			continue
 		}
 		count(&m, k.Kind, len(g.eps))
-		m.List = append(m.List, mistakeOf(k, g))
-	}
-	sort.SliceStable(m.List, func(i, j int) bool {
-		if m.List[i].Sessions != m.List[j].Sessions {
-			return m.List[i].Sessions > m.List[j].Sessions
+		mk := mistakeOf(k, g)
+		if routineRetry(k, g) {
+			m.RoutineTool = append(m.RoutineTool, mk)
+			m.RoutineToolTimes += mk.Times
+			continue
 		}
-		return m.List[i].Times > m.List[j].Times
-	})
-	if len(m.List) > shown {
-		m.List = m.List[:shown]
+		mk.Signal = signalOf(k, g)
+		m.List = append(m.List, mk)
 	}
+	m.List, m.RoutineTool = ranked(m.List), ranked(m.RoutineTool)
 	return m
 }
 

@@ -14,7 +14,6 @@ import (
 	"github.com/altrace-ai/rashomon/internal/gad"
 	"github.com/altrace-ai/rashomon/internal/graph"
 	"github.com/altrace-ai/rashomon/internal/graph/knowledge"
-	"github.com/altrace-ai/rashomon/internal/shape"
 	"github.com/altrace-ai/rashomon/internal/trace"
 	"github.com/altrace-ai/rashomon/internal/ui/pagetext"
 )
@@ -42,6 +41,11 @@ type Input struct {
 	// Back is the file name of the X-Ray page written beside this one, ""
 	// when there is none.
 	Back string
+	// Passed is ClassifyPassedTests of Steps, asked while the steps still held
+	// what the tools printed.
+	Passed map[int]bool
+	// Gates are the commands that check the project (Gate).
+	Gates []Gate
 }
 
 // Unit is one unit of code on the page.
@@ -56,6 +60,11 @@ type Unit struct {
 	Callers int      `json:"callers"`
 	Reach   int      `json:"reach"` // -1: the index holds no calls
 	Calls   []string `json:"calls"` // other shown units it calls
+	// Test is set on a unit of tests, fixtures, benchmarks or examples, and
+	// Hidden on one of them the page draws only when it is asked to.
+	Test   bool `json:"test,omitempty"`
+	Hidden bool `json:"hidden,omitempty"`
+	Around
 }
 
 // Note is one decision or lesson that applies to a shown unit.
@@ -107,6 +116,11 @@ type View struct {
 	// Back is the file name of the X-Ray page beside this one, which the page
 	// links back to, "" when it was written alone.
 	Back string `json:"back"`
+	// HiddenTests is how many of Units are held back until asked for.
+	HiddenTests int `json:"hiddenTests"`
+	// Summary is what the code alone shows, where no session was read, nil
+	// with one or with no index.
+	Summary *Summary `json:"summary,omitempty"`
 }
 
 // Build selects what the session's work makes relevant.
@@ -114,13 +128,25 @@ func Build(in Input) View {
 	d := DepsOf(in.Store, in.Rev)
 	v := View{Name: pagetext.Clean(in.Name, 60), From: pagetext.Clean(in.From, 240), Intent: intent(in.Steps), AllUnits: len(d.Units), AllNotes: len(in.Rows), Observed: Observed{GAD: gad.KindD},
 		Sample: in.Sample, Back: in.Back}
-	v.Frames = frames(in.Steps, in.Root, d)
+	v.Frames = frames(in.Steps, in.Root, d, in.Passed)
 	if v.Cut = max(0, len(v.Frames)-maxFrames); v.Cut > 0 {
 		v.Frames = v.Frames[v.Cut:] // the newest are kept, and the page says how many are not
 	}
 	roles := selectUnits(v.Frames, d)
-	v.Units = units(roles, d)
+	hidden := hiddenUnits(v.Frames, d)
+	v.HiddenTests = len(hidden)
+	facts := FactsOf(in.Store, in.Rev, d)
+	v.Units = append(units(roles, d), units(hidden, d)...)
+	link(v.Units, d)
+	for i := range v.Units {
+		u := &v.Units[i]
+		_, u.Hidden = hidden[u.Path]
+		u.Around = facts.around(u.Path, in.Gates)
+	}
 	v.Notes = notes(in.Rows, roles, d)
+	if len(in.Steps) == 0 && len(in.History) == 0 && in.Store != nil {
+		v.Summary = facts.Summary()
+	}
 	v.Flow = FlowOf(in.History)
 	v.Unreplayed = unreplayed(v.Flow)
 	return v
@@ -182,16 +208,19 @@ func actOf(c trace.ActClass) string {
 
 // frames turns the session's calls into the replay, all of them: Build keeps
 // the newest when the session is longer than the page holds.
-func frames(steps []trace.Step, root string, d Deps) []Frame {
+// passed is ClassifyPassedTests of the steps: a run whose status the line hid is
+// known to have passed by it alone.
+func frames(steps []trace.Step, root string, d Deps, passed map[int]bool) []Frame {
 	var out []Frame
 	at := map[string]int{}     // call id to frame
 	tests := map[string]bool{} // ids of the calls that run tests
-	for _, s := range steps {
+	for k, s := range steps {
 		switch {
 		case s.Result != nil:
 			if i, ok := at[s.Result.CallID]; ok {
 				out[i].Failed = out[i].Failed || s.Result.Failed
 				out[i].Tested = tests[s.Result.CallID] && !out[i].Failed && !s.Result.Running
+				out[i].Tested = out[i].Tested || passed[k] && !out[i].Failed
 			}
 		case s.Kind == trace.Said && s.Origin == trace.OriginPerson && !s.Markup && !s.Sidechain:
 			out = append(out, Frame{GAD: gad.KindA, Act: "say", Text: pagetext.Clean(s.Text, 160)})
@@ -205,14 +234,6 @@ func frames(steps []trace.Step, root string, d Deps) []Frame {
 		}
 	}
 	return out
-}
-
-// testRun says whether the call's exit status will be that of a test run: a
-// runner the verifier knows, not hidden behind a pipe and not left running.
-// The agent's payload is handed to internal/shape unread, which speaks its
-// words.
-func testRun(c *trace.CallStep) bool {
-	return c.Class == trace.ActExec && shape.Derive(c.Tool, c.Input, nil).VerbClass == shape.VerbTest && !shape.AskedBackground(c.Input)
 }
 
 func frameOf(c *trace.CallStep, root string, d Deps) Frame {
@@ -259,81 +280,34 @@ func unitKey(u string, d Deps) string {
 // unitLabel is the path as the page shows it: cleaned, and cut to fit.
 func unitLabel(u string) string { return pagetext.Clean(u, 80) }
 
-// selectUnits gives each unit worth showing its role: what the session edited
-// and read, then what depends on the edits, then what the edits call.
-func selectUnits(frames []Frame, d Deps) map[string]string {
-	roles := map[string]string{}
-	set := func(u, role string) {
-		if _, ok := roles[u]; !ok && len(roles) < maxUnits {
-			roles[u] = role
-		}
-	}
-	for _, act := range []string{"edit", "read"} {
-		role := map[string]string{"edit": "edited", "read": "read"}[act]
-		for _, f := range frames {
-			if f.Act == act {
-				for _, u := range f.Units {
-					set(u, role)
-				}
-			}
-		}
-	}
-	for _, u := range byRole(roles, "edited") {
-		for _, c := range sorted(d.Callers[u]) {
-			set(c, "dependent")
-		}
-	}
-	for _, u := range byRole(roles, "edited") {
-		for _, c := range sorted(d.Callees[u]) {
-			set(c, "dependency")
-		}
-	}
-	if len(roles) == 0 { // no session to centre on: the most depended-on units
-		all := sorted(d.Units)
-		sort.SliceStable(all, func(i, j int) bool { return len(d.Callers[all[i]]) > len(d.Callers[all[j]]) })
-		for _, u := range all {
-			set(u, "dependent")
-		}
-	}
-	return roles
-}
-
-func byRole(roles map[string]string, role string) []string {
-	var out []string
-	for u, r := range roles {
-		if r == role {
-			out = append(out, u)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func sorted(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
 func units(roles map[string]string, d Deps) []Unit {
 	var out []Unit
 	for u, role := range roles {
-		n := Unit{GAD: gad.KindG, Path: u, Label: unitLabel(u), Role: role, Callers: len(d.Callers[u]), Reach: -1}
+		n := Unit{GAD: gad.KindG, Path: u, Label: unitLabel(u), Role: role, Callers: len(d.Callers[u]), Reach: -1, Test: IsTest(u)}
 		if len(d.Callers) > 0 {
 			n.Reach = len(d.Reach(u))
-		}
-		for _, c := range sorted(d.Callees[u]) {
-			if _, shown := roles[c]; shown {
-				n.Calls = append(n.Calls, c)
-			}
 		}
 		out = append(out, n)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	link(out, d)
 	return out
+}
+
+// link gives each of us the others of us it calls, in place of those it had.
+func link(us []Unit, d Deps) {
+	shown := map[string]bool{}
+	for i := range us {
+		shown[us[i].Path] = true
+	}
+	for i := range us {
+		us[i].Calls = nil
+		for _, c := range sorted(d.Callees[us[i].Path]) {
+			if shown[c] {
+				us[i].Calls = append(us[i].Calls, c)
+			}
+		}
+	}
 }
 
 // whole is clause, marked as cut when the row's text runs on from it: an

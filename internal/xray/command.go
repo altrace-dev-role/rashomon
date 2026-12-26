@@ -293,11 +293,11 @@ func summary(m Model, out string) string {
 // written beside it, which the graph page links back to, "" when the graph
 // page is written alone. m is told the name the page is written under.
 func explorerPage(o options, ss []Session, g Graph, m *Model, back string) ([]byte, error) {
-	in := graphview.Input{Name: m.Name, Store: g.Store, Rev: g.Rev, Rows: g.Rows, From: g.From, Sample: m.Sample, Back: back}
+	in := graphview.Input{Name: m.Name, Store: g.Store, Rev: g.Rev, Rows: g.Rows, From: g.From, Sample: m.Sample, Back: back, Gates: gatesOf(o.root)}
 	best := 0
 	for _, s := range ss {
 		if n := editCount(s); n > 0 && n >= best {
-			best, in.Steps, in.Root = n, s.Steps, s.Root
+			best, in.Steps, in.Root, in.Passed = n, s.Steps, s.Root, s.PassedTests
 		}
 	}
 	for _, s := range ss {

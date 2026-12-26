@@ -11,7 +11,7 @@ import (
 // to name an act the same way.
 func TestAFrameCarriesTheNameItsActHasInTheOrderOfWork(t *testing.T) {
 	steps := append(ran("cd /x && git status", false, false), ran("make check", false, false)...)
-	got := frames(steps, "/work/x", Deps{})
+	got := frames(steps, "/work/x", Deps{}, nil)
 	flow := FlowOf([][]trace.Step{steps})
 	names := map[string]bool{}
 	for _, n := range flow.Nodes {
@@ -22,7 +22,7 @@ func TestAFrameCarriesTheNameItsActHasInTheOrderOfWork(t *testing.T) {
 	}
 	side := ran("make check", false, false)
 	side[0].Sidechain = true
-	if got := frames(side, "/work/x", Deps{}); len(got) != 1 || got[0].Step != "" {
+	if got := frames(side, "/work/x", Deps{}, nil); len(got) != 1 || got[0].Step != "" {
 		t.Errorf("a subagent's call is not in the order of work: %+v", got)
 	}
 }

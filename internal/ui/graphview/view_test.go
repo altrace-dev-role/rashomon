@@ -47,7 +47,7 @@ func TestOnlyAPassingTestRunCountsAsAPassedTest(t *testing.T) {
 		"a test with no result yet":    {ran("go test ./...", false, false)[:1], false},
 		"a test left running":          {unended("go test ./..."), false},
 	} {
-		got := frames(c.steps, "/work/x", Deps{})
+		got := frames(c.steps, "/work/x", Deps{}, ClassifyPassedTests(c.steps))
 		if len(got) != 1 || got[0].Tested != c.want {
 			t.Errorf("%s: frames %+v, want one with tested %v", name, got, c.want)
 		}
@@ -73,7 +73,7 @@ func TestAUnitIsKnownByItsWholePathAndShownByItsLabel(t *testing.T) {
 		return trace.Step{Kind: trace.Call, Call: &trace.CallStep{ID: unit, Class: trace.ActEdit,
 			Changes: []trace.Change{{Path: "/w/" + unit + "/f.go", Old: "a", New: "b"}}}}
 	}
-	fs := frames([]trace.Step{edit(a), edit(b)}, "/w", d)
+	fs := frames([]trace.Step{edit(a), edit(b)}, "/w", d, nil)
 	if len(fs) != 2 || !slices.Equal(fs[0].Units, []string{a}) || !slices.Equal(fs[1].Units, []string{b}) {
 		t.Fatalf("frames name %+v, want each edit on its own unit by its whole path", fs)
 	}

@@ -6,32 +6,33 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <title>Agent X-Ray</title>
 <style>
-:root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;--kept:#5c6672;--lost:#eb6263;--link:#5aa3f0;--done:#199e70;
+:root{color-scheme:dark;--plane:#121417;--surface:#1a1d22;--line:#2a2f36;--ink:#f2f1ec;--mute:#8d939c;--kept:#5c6672;--lost:#eb6263;--link:#5aa3f0;--done:#199e70;--good:#3cc492;--dep:#338ced;--edit:#e76624;
   --lift:0 6px 20px rgba(0,0,0,.35);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
-:root[data-theme="light"]{color-scheme:light;--plane:#f7f6f3;--surface:#fff;--line:#d9d7d0;--ink:#1b1e23;--mute:#5d636c;--kept:#828c98;--link:#1c66b8;
+:root[data-theme="light"]{color-scheme:light;--plane:#f7f6f3;--surface:#fff;--line:#d9d7d0;--ink:#1b1e23;--mute:#5d636c;--kept:#828c98;--link:#1c66b8;--good:#0b7550;--dep:#1c6fc4;--edit:#c44d10;
   --lift:0 6px 20px rgba(27,30,35,.1)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--plane);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-main{max-width:1080px;margin:0 auto;padding:32px 24px 80px}
+main{max-width:1160px;margin:0 auto;padding:24px 28px 80px}
 header{display:flex;gap:16px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;color:var(--mute);font-size:13px}
 header b{color:var(--ink);font-size:15px}
 header .read{margin-left:auto}
 header .btn{padding:4px 12px}
 a{color:var(--link)}
-h1{font-size:clamp(34px,5.4vw,62px);line-height:1.04;letter-spacing:-.028em;margin:64px 0 18px;max-width:17ch;font-weight:700;text-wrap:balance}
-h2{font-size:22px;letter-spacing:-.01em;margin:72px 0 4px}
+h1{font-size:clamp(32px,3.9vw,52px);line-height:1.08;letter-spacing:-.026em;margin:48px 0 14px;max-width:22ch;font-weight:700;text-wrap:balance}
+h2{font-size:23px;line-height:1.25;letter-spacing:-.014em;margin:60px 0 6px}
+h3{font-size:14px;font-weight:600;margin:0 0 10px}
 p{margin:0 0 12px;max-width:68ch}
 .sub{color:var(--mute);font-size:17px}
 .legend{display:flex;gap:18px;color:var(--mute);font-size:13px;margin:14px 0 22px;flex-wrap:wrap}
 .legend span{display:inline-flex;align-items:center;gap:7px}
 .sw{width:12px;height:18px;border-radius:2px;background:var(--kept);display:inline-grid;place-items:center;font-size:12px;line-height:1;color:#1a0b0b;font-weight:700}
 .sw.lost{background:var(--lost)}
-.layers3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:36px 0 12px}
+.layers3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:30px 0 12px}
 .layer{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .layer .head{display:flex;gap:9px;align-items:center;color:var(--mute);font-size:13px}
 .badge{width:19px;height:19px;border-radius:5px;display:inline-grid;place-items:center;font-size:11px;color:#121417}
 .badge.G{background:#199e70}.badge.A{background:#c98500}.badge.D{background:#3987e5}
-.layer strong{display:block;font-size:26px;letter-spacing:-.015em;margin:8px 0 4px}
+.layer strong{display:block;font-size:28px;line-height:1.2;letter-spacing:-.015em;margin:8px 0 4px}
 .layer p{margin:0}
 @media(max-width:720px){.layers3{grid-template-columns:1fr}}
 .tape{border-top:1px solid var(--line);padding:18px 0 8px}
@@ -58,6 +59,32 @@ p{margin:0 0 12px;max-width:68ch}
 .sample{border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13px;margin:24px 0 0;display:inline-block}
 .masked{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:.85em;line-height:1.35;color:var(--mute);background:var(--surface)}
 .unknown{color:var(--mute)}
+/* what a repeated mistake says, in a word */
+.signal{display:inline-block;font-size:12px;line-height:18px;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:0 7px;margin-left:10px;color:var(--mute);white-space:nowrap;vertical-align:1px}
+.signal.check,.signal.gate{color:var(--ink);border-color:var(--lost)}
+.signal.rule,.signal.you{color:var(--ink);border-color:var(--edit)}
+.routine-retries{border-top:1px solid var(--line);padding:12px 0 0}
+.routine-retries>summary{margin:0}
+.routine-row{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;padding:7px 0;color:var(--mute);font-size:13px}
+.routine-row b{font-weight:600;font-variant-numeric:tabular-nums}
+.routine-row .evidence{margin-top:0}
+/* the page of a project no agent has worked in: what its code says */
+.day0-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;min-width:0}
+.panel.wide{grid-column:1/-1}
+.panel p{margin:0 0 12px}
+.panel .command{margin:0}
+.panel .command code{background:var(--plane);font-size:14px;padding:9px 14px}
+.figures{display:flex;gap:14px 44px;flex-wrap:wrap}
+.figures b{display:block;font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.figures span{color:var(--mute);font-size:13px}
+.facts{list-style:none;margin:0;padding:0}
+.facts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;border-top:1px solid var(--line);padding:8px 0;align-items:baseline}
+.facts li:first-child{border-top:0;padding-top:0}
+.facts li:last-child{padding-bottom:0}
+.facts code{font:13px/1.45 var(--mono);overflow-wrap:anywhere}
+.facts .meta{font-variant-numeric:tabular-nums}
+.facts small{grid-column:1/-1;font-size:12px;color:var(--mute)}
 summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:4px}
 pre{font:12px/1.5 var(--mono);background:var(--surface);border-radius:6px;padding:10px 12px;margin:8px 0 0;white-space:pre-wrap;word-break:break-word}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:14px}
@@ -65,8 +92,8 @@ th{text-align:left;color:var(--mute);font-weight:500;font-size:13px;padding:0 16
 td{border-top:1px solid var(--line);padding:9px 16px 9px 0;vertical-align:middle}
 td.unit{font-family:var(--mono);font-size:13px;word-break:break-all}
 .bar{display:flex;align-items:center;gap:10px}
-.bar i{display:block;height:10px;border-radius:0 4px 4px 0;background:#338ced;min-width:1px}
-.bar.edit i{background:#e76624}
+.bar i{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--dep);min-width:1px}
+.bar.edit i{background:var(--edit)}
 .share{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:24px;align-items:start;margin-top:16px}
 .share img{width:100%;border:1px solid var(--line);border-radius:12px;display:block}
 .share div.acts{display:flex;flex-direction:column;gap:10px}
@@ -98,7 +125,7 @@ html{scroll-padding-top:72px}
 tbody tr:hover{background:var(--surface)}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce){.btn,.pill,.layer,.share img{transition:none}}
-@media(max-width:720px){.rule{grid-template-columns:1fr}.share{grid-template-columns:1fr}.mistake{grid-template-columns:52px 1fr}
+@media(max-width:720px){.day0-grid{grid-template-columns:1fr}.rule{grid-template-columns:1fr}.share{grid-template-columns:1fr}.mistake{grid-template-columns:52px 1fr}
   main{padding:24px 16px 64px}h1{margin-top:40px}h2{margin-top:56px}.find{margin-left:0;flex:1 1 100%}.find input{flex:1;width:auto}html{scroll-padding-top:112px}
   td.unit{min-width:9ch}.bar i{max-width:60px}
   /* no pointer to hover with on a narrow screen: the evidence is shown whole */
@@ -201,7 +228,10 @@ function sampleNote() {
 function hero() {
   const a = M.amnesia;
   let h, sub;
-  if (!M.sessions) {
+  if (M.day0) {
+    h = "What your code says before an agent touches it.";
+    sub = "No coding agent's session was found here. This page shows the code alone. Run it again after an agent has worked in this project.";
+  } else if (!M.sessions) {
     h = "No coding agent's session was found here.";
     sub = "This page shows the code alone. Run it again after an agent has worked in this project.";
   } else if (a.score > 0) {
@@ -221,6 +251,34 @@ function hero() {
       plural(a.compactions, "compaction") + " happened, and no rule could be measured against them: " + why.join("; ") + ".";
   }
   app.append(el("h1", {}, h), el("p", { class: "sub" }, sub));
+}
+
+// With no session read, what the code says comes first: how far a change
+// travels, what the project serves and stores, how it is checked, and the one
+// command that has an agent work with all of it.
+function day0() {
+  const d = M.day0;
+  if (!d) return;
+  const panel = (title, wide, ...kids) => el("div", { class: "panel" + (wide ? " wide" : "") }, el("h3", {}, title), kids);
+  const facts = (rows, none) => rows.length ? el("ul", { class: "facts" }, rows) : el("p", { class: "meta" }, none);
+  const fact = (name, said, under) => el("li", {}, el("code", {}, name), el("span", { class: "meta" }, said || ""), under ? el("small", {}, under) : null);
+  const s = d.summary, figure = (n, words) => el("div", {}, el("b", {}, n.toLocaleString("en-US")), el("span", {}, words));
+  const grid = el("div", { class: "day0-grid" });
+  grid.append(panel("Set up every agent on this machine", true,
+    el("p", { class: "meta" }, "Adds the hooks and indexes the code, so the next session starts from what is on this page."), command(d.setup)));
+  if (s) {
+    grid.append(panel("Size of the code", true, el("div", { class: "figures" }, figure(s.units, s.tests ? "production units" : "units"), figure(s.calls, "call edges between units"),
+      figure(s.routes, "HTTP routes served"), figure(s.tables, "SQL tables used"), s.topics ? figure(s.topics, "topics") : null, s.tests ? figure(s.tests, "test and fixture units, held apart") : null)));
+    grid.append(panel("Units most others call", false, facts((s.hotspots || []).map(h => fact(h.label, plural(h.fanIn, "caller"), plural(h.reach, "unit depends", "units depend") + " on it in all")), "No unit here calls another.")));
+    grid.append(panel("Symbols most called from other units", false, facts((d.symbols || []).slice(0, 5).map(t => fact(t.name, plural(t.outside || t.callers, "caller"), t.kind + " in " + t.unit)), "The index holds no calls.")));
+    if ((d.routes || []).length) grid.append(panel("HTTP routes served", false, facts(d.routes.map(n => fact(n)))));
+    if ((d.tables || []).length) grid.append(panel("SQL tables used", false, facts(d.tables.map(n => fact(n)))));
+  } else {
+    grid.append(panel("Where the source is", true, facts((d.folders || []).map(f => fact(f.path === "." ? "repository root" : f.path, plural(f.files, "source file"))), "No source file of a language read here was found."),
+      el("p", { class: "meta", style: "margin:12px 0 0" }, "Counted from file names: there is " + M.graphFrom + ".")));
+  }
+  grid.append(panel("How the project is checked", true, facts((d.gates || []).map(g => fact(g.command, "", (g.declared ? "Declared in " : "Inferred from ") + g.from)), "No test command was found in the project's files.")));
+  app.append(el("section", { id: "day0", "data-gad": "G" }, el("h2", {}, "Day 0: what the code holds"), grid));
 }
 
 // Three columns, never merged: what the project holds (G), what stayed in
@@ -246,7 +304,7 @@ function layers() {
 function jump() {
   const pill = (to, text) => el("a", { class: "pill", href: "#" + to }, text);
   const cut = M.amnesia.tapes && M.amnesia.tapes.length;
-  app.append(el("nav", { class: "jump", "aria-label": "Sections" }, cut ? pill("compactions", "Compactions") : null,
+  app.append(el("nav", { class: "jump", "aria-label": "Sections" }, M.day0 ? pill("day0", "Day 0") : null, cut ? pill("compactions", "Compactions") : null,
     pill("mistakes", "Mistakes"), pill("units", "Units"), pill("share", "Share"), el("div", { class: "find" })));
 }
 
@@ -326,23 +384,46 @@ function mistakes() {
   // repeated failures" would read as an agent that made no mistake.
   const sec = el("section", { id: "mistakes", "data-gad": "D" }, el("h2", {}, "Mistakes your agent repeated"),
     M.sessions > 0 ? [el("p", { class: "meta" }, plural(m.retries + m.failures + m.regressions + m.reverts, "repeated failure") + " and " +
-      plural(m.stops, "stop") + " by a rule or by you. The largest groups are listed, those that came back in the most sessions first."),
+      plural(m.stops, "stop") + " by a rule or by you. Listed by what they say first: broken checks, stops and undone edits, then other commands. Within each, those that came back in the most sessions lead."),
     el("p", { class: "meta" }, "Left out as noise: " + plural(m.oneOff, "one-off failure") + ", " +
       plural(m.outages, "outage") + ", " + plural(m.routine, "routine search miss", "routine search misses") + ", " +
       plural(m.external || 0, "failure") + " of a tool an external server provides.")]
       : el("p", { class: "meta" }, "Not measured: no session was read."));
   app.append(sec);
-  if (!m.list || !m.list.length) { if (M.sessions > 0) sec.append(el("p", {}, "Nothing repeated. Run this again after more sessions.")); return; }
+  if (!m.list || !m.list.length) {
+    if (M.sessions > 0) sec.append(el("p", {}, (m.routineTool || []).length ? "Nothing repeated but retries of a tool's arguments." : "Nothing repeated. Run this again after more sessions."));
+    routine(sec);
+    return;
+  }
   sec.append(el("p", { class: "meta" }, "Draft gates, rules and lessons from your sessions. Nothing in the pack applies until you move it into place."),
     command("rashomon diagnose --out-pack ./pack"));
   for (const x of m.list) {
     const meta = "in " + plural(x.sessions, "session") + (x.where ? ", under " + x.where : "") + (x.fixed ? ", fixed " + plural(x.fixed, "time") : "");
     sec.append(el("div", { class: "mistake" }, el("div", { class: "times", title: "times it happened" }, x.times + "×"),
-      el("div", {}, el("strong", {}, masked(x.title)), el("div", { class: "meta" }, meta),
+      el("div", {}, el("strong", {}, masked(x.title)), x.signal && SIGNALS[x.signal] ? el("span", { class: "signal " + x.signal }, SIGNALS[x.signal]) : null, el("div", { class: "meta" }, meta),
         x.evidence ? el("div", { class: "evidence", title: x.evidence.replaceAll(MASK, "[value]") }, masked(x.evidence)) : null,
         x.edited && x.edited.length ? el("details", {}, el("summary", {}, "Files changed in one fix"),
           el("pre", {}, x.edited.join("\n"))) : null)));
   }
+  routine(sec);
+}
+
+// What each kind of repeated mistake says. Another command that failed has no
+// word of its own.
+const SIGNALS = { check: "Check broke", gate: "Weakened a gate", rule: "Blocked by a rule", you: "Stopped by you", revert: "Reverted", retry: "Blind retry" };
+
+// A tool called with wrong arguments is put right on the next call. Those are
+// counted, and folded away under what the person can act on.
+function routine(sec) {
+  const m = M.mistakes, rows = m.routineTool || [];
+  if (!rows.length) return;
+  const listed = rows.reduce((n, x) => n + x.times, 0), over = m.routineToolTimes - listed;
+  sec.append(el("details", { class: "routine-retries" }, el("summary", {}, "Routine tool-call retries (" + m.routineToolTimes + ")"),
+    el("p", { class: "meta", style: "margin:8px 0 6px" }, "A file that is not there, a range that ends before it begins, text to replace that the file does not hold. They are in the count above."),
+    rows.map(x => el("div", { class: "routine-row" }, el("b", { title: "times it happened" }, x.times + "×"),
+      el("div", {}, masked(x.title), " in " + plural(x.sessions, "session") + (x.where ? ", under " + x.where : ""),
+        x.evidence ? el("div", { class: "evidence", title: x.evidence.replaceAll(MASK, "[value]") }, masked(x.evidence)) : null))),
+    over > 0 ? el("p", { class: "meta" }, "and " + over + " more, not listed") : null));
 }
 
 function hotspots() {
@@ -469,7 +550,7 @@ function method() {
     el("p", {}, "Read from transcripts on this machine. The page makes no network request." + (M.unread ? " " + M.unread + " lines or files could not be read and are not counted." : ""))));
 }
 
-masthead(); sampleNote(); hero(); layers(); jump(); tapes(); mistakes(); hotspots(); share(); shortcutBar(); method(); finder();
+masthead(); sampleNote(); hero(); day0(); layers(); jump(); tapes(); mistakes(); hotspots(); share(); shortcutBar(); method(); finder();
 </script>
 </body>
 </html>
