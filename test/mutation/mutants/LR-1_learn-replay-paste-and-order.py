@@ -7,7 +7,7 @@
 C = "cmd/rashomon/learn_replay.go"
 E = "internal/learn/effects.go"
 P = "len(rows), o.label, install.ShellQuote(o.label))"
-INSTALL = '\t"github.com/altrace-dev-role/rashomon/internal/install"\n'
+INSTALL = '\t"github.com/altrace-ai/rashomon/internal/install"\n'
 
 # The pasted line (LR1a).
 m("LR-1 the score command names the file unquoted", C, P, "len(rows), o.label, o.label)", "TestLR1a_")

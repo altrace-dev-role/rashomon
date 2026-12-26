@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // Cause is why files that can hold a use were not read for it.

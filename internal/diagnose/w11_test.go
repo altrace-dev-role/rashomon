@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // redacted is the report as --redact makes it.

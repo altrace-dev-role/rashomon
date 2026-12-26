@@ -3,7 +3,7 @@ package verify
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/shape"
 )
 
 // TestGI2v_AMaskedNoteNamesItsGateByTheRunnersRow (card GATE-INFER2, DE R87):

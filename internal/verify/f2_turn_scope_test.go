@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Card F2: a gate answers for a turn only where a call of the turn ran in

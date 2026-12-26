@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/graphtest"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/graphtest"
 )
 
 // TestEvidence_HoldsNoWordOfThePrompt (W-M1.9, D160): the form the hook

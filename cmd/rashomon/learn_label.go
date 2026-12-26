@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/intent"
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // labelSession is `rashomon learn label SESSION` (card LABEL-WRITER1, the

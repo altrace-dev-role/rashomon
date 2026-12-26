@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // module writes files (slash paths to contents) under a fresh directory,

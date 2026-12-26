@@ -1,6 +1,6 @@
 package steer
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // The once-per-session notices (card VERSION-GATE1). A note shadowed because
 // its channel is not verified for the client, and a held-out note, print

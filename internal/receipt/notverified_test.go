@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // S7 (commit 2b, ruling 88): the last-session line counts the repositories

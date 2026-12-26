@@ -6,8 +6,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/altrace-dev-role/rashomon/internal/selfguard"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/selfguard"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // summaryUsage is the usage screen's lines for the summary verb.

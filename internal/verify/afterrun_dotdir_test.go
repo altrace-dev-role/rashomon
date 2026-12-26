@@ -3,8 +3,8 @@ package verify
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 func TestRT62_AfterRunSkipsWalkDotFolderAndOutsideProject(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 func TestPL5_CompactRewritesLogAndUpdatesWalkVouch(t *testing.T) {

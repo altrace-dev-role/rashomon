@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // newFlags is a verb's flag set. The flag package writes what is wrong with

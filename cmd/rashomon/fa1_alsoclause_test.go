@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/recap"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/recap"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // F-A, the renderer half of T46 case 1. A write in a repository where no test

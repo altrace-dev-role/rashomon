@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/consent"
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/consent"
+	"github.com/altrace-ai/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // appendedSession is a plan session whose markers consent.Append wrote, from

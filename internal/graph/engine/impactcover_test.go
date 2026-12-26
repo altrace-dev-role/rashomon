@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // TestCallGaps_EveryFileOfALanguageRefused: with every file of a language

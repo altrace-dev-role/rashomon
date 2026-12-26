@@ -8,8 +8,8 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/treesit"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/treesit"
 )
 
 // The fixture is a repository of two packages and the index an indexer

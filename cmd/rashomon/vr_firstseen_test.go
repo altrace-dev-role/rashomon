@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/digest"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/digest"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // Part 8 rows T34, T35 and T45 of the table: a build or lint command seen for

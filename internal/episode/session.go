@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // act is a call joined to its result.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // m2Kinds are the record kinds M2 writes to a run's records.ndjson

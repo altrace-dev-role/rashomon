@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // Row T82 case 2 (the pm ruling 133 item 3 of 11:41 PM 12-02, on the kinds of

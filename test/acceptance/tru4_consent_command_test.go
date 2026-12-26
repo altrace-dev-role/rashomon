@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // `rashomon consent [--yes] [--show]` (Technical spec 7.2.3, 7.2.11): the

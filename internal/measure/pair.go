@@ -11,10 +11,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Schema is the pair's JSON schema version.

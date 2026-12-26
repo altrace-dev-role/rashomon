@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/directive"
+	"github.com/altrace-ai/rashomon/internal/directive"
 )
 
 // The two lasting instructions the CMP1 tests type. They share no content

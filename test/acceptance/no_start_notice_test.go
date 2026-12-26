@@ -20,9 +20,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/hook"
-	"github.com/altrace-dev-role/rashomon/internal/install"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // nsLine is what the person is told, as it prints: two lines of one

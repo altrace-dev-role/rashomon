@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Narrowed is a gate's last failing run and its green last run, as two

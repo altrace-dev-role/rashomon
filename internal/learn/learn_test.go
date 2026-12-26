@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestP6_Wilson95MatchesTheDetectorTable: the production interval gives the

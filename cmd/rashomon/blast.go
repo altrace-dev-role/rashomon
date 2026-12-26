@@ -3,8 +3,8 @@ package main
 import (
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/hook"
-	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-ai/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/platform"
 )
 
 // blastGuard is the blast-radius read's guard at a PostToolUse (card

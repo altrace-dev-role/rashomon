@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"path/filepath"
 
-	"github.com/altrace-dev-role/rashomon/internal/install"
-	"github.com/altrace-dev-role/rashomon/internal/install/hookset"
+	"github.com/altrace-ai/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/install/hookset"
 )
 
 // owner is the key our hooks sit under. The agent's file has a key per tool, each

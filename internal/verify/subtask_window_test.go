@@ -3,7 +3,7 @@ package verify
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/shape"
 )
 
 // TestPG13_SubtaskWindowFiltersAgent: a subagent's window starts at its own

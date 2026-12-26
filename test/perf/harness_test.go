@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/budget"
+	"github.com/altrace-ai/rashomon/internal/budget"
 )
 
 // The harness itself (rss_test.go) is behind the perf tag, so no untagged

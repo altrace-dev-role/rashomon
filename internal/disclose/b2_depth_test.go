@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // depthWords is the word the screen spells a directory depth in.

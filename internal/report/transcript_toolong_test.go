@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // A transcript line can be longer than TranscriptMaxLine -- a prompt with a

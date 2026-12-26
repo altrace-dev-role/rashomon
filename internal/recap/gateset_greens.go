@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // The words of the green turn gates, moved here from gateset.go unchanged

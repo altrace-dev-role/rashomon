@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 const (

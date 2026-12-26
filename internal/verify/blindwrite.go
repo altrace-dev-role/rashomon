@@ -3,8 +3,8 @@ package verify
 import (
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // blindShell reports a shell call that names no written path and may have

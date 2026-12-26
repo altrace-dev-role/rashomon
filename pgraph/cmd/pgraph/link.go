@@ -8,7 +8,7 @@ import (
 	"io/fs"
 	"path/filepath"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // linkTimeout bounds a link's two loads: a sync's minute for each.

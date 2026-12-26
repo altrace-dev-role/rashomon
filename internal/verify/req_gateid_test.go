@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/intent"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // TestIntent_GateIDIsIdFamily: the id intent states for a declared gate is

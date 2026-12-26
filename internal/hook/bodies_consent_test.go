@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/consent"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/consent"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // wireHas hands the probe consent.Has as main's wireConsentViews does, for

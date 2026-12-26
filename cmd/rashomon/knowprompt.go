@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
-	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
-	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/engine"
+	"github.com/altrace-ai/rashomon/internal/graph/knowledge"
+	"github.com/altrace-ai/rashomon/internal/install"
 )
 
 // knowPromptLine is the prompt's line for ids held in form (knowFormHeld,

@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/test/perf/payload"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/test/perf/payload"
 )
 
 // TestRES30_ParallelHooksStayInBudget: Ways hook-and-post pairs on one

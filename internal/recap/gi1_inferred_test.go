@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // inferredAt is the inferred gate's row (card GATE-INFER1) in state s, whose

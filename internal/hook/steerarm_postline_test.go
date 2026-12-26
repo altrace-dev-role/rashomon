@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/gopg"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // postLineRow is one way a post owes a line of its own: the fixture, the

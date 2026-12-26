@@ -35,9 +35,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
-	"github.com/altrace-dev-role/rashomon/internal/rootio"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/rootio"
 )
 
 // Lang is the language namespace pylite writes under.

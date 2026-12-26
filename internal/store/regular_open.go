@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // The reads here are of small files a hook reaches on every ordered append

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/internal/store/recordtest"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store/recordtest"
 )
 
 // The fields of MaskingAsRan's copy: the masked triple comes from the as-ran

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/secretshape"
+	"github.com/altrace-ai/rashomon/internal/secretshape"
 )
 
 // Scrubber rewrites captured payloads so they can be committed. One Scrubber

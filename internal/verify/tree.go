@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/internal/treestate"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/treestate"
 )
 
 // The tree a gate run is bound to (card P5A; PF-PG6, INV-14; D140). A named

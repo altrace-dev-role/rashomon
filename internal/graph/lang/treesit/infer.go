@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // The words of an inferred unit's rule.

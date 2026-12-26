@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // noticeFiles is the run segment's notice markers (store.TakeNotice) under
 // runSegment, apart from runSegmentFiles for Law 10 (card VERSION-GATE1): the

@@ -13,12 +13,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/hook"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/test/perf/payload"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/test/perf/payload"
 )
 
 // conflictCase is the post's conflict check case (W-M2.4 seam): the post of

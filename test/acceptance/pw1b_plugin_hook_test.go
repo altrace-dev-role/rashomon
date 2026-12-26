@@ -23,7 +23,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/disclose"
 )
 
 // pgraphHook is the one hook object the plugin runs pgraph with.

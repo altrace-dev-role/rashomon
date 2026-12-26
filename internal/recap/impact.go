@@ -7,11 +7,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // The session's impact (card REPORT1a, D162: evidence, never a score). One

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
+	"github.com/altrace-ai/rashomon/internal/graph/engine"
 )
 
 // This file is the reader's pure half (CTX-COMPACT1 4.2 to 4.6): from the

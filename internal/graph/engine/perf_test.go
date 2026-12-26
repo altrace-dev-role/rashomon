@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // k7Index is the index the K7 rows on this repository are measured over:

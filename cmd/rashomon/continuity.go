@@ -6,16 +6,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/digest"
-	"github.com/altrace-dev-role/rashomon/internal/directive"
-	"github.com/altrace-dev-role/rashomon/internal/harness"
-	"github.com/altrace-dev-role/rashomon/internal/hook"
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
-	"github.com/altrace-dev-role/rashomon/internal/intent"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/digest"
+	"github.com/altrace-ai/rashomon/internal/directive"
+	"github.com/altrace-ai/rashomon/internal/harness"
+	"github.com/altrace-ai/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/render"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // continuityCap is the largest transcript a start or a prompt reads,

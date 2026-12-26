@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/shape"
 )
 
 // worstDeclaration is a declaration with every capped field at its cap,

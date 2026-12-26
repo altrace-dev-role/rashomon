@@ -4,10 +4,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/gad"
-	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/gad"
+	"github.com/altrace-ai/rashomon/internal/graph/knowledge"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 func rule(id string, kind spec.RuleKind, src int, f func(*spec.Rule)) spec.DeclaredRule {

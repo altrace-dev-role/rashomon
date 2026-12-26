@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // The two T91 tests sit in a file of their own so that the rest of

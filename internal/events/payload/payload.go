@@ -11,8 +11,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/altrace-dev-role/rashomon/internal/events"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/events"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // Body is an event's payload. A field the source did not carry is left out,

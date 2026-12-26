@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // The pairs below are Python sources that differ only inside string

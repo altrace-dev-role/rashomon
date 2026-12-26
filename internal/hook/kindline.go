@@ -7,11 +7,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/fault"
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/fault"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // The unclaimed kind's line (card LANG-REG1): an edit the overlay writer

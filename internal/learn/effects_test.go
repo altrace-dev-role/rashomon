@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // plant is n pairs of one lesson in one arm for one developer in one repo,

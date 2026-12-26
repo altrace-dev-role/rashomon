@@ -3,7 +3,7 @@ package acceptance
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/shape"
 )
 
 // TestSchema4_AnOlderReaderKeepsTheSession: a released reader accepts schema

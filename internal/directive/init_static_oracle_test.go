@@ -6,7 +6,7 @@ package directive
 // against these asks that the static form answers as the old form did; it
 // costs the init gate nothing, which runs the rashomon binary, not this file.
 
-import "github.com/altrace-dev-role/rashomon/internal/jsonscan"
+import "github.com/altrace-ai/rashomon/internal/jsonscan"
 
 // 47c38977:internal/directive/typed.go lines 362-394: typedPaths, renamed typedPathsOracle.
 var typedPathsOracle = func() []jsonscan.Path {

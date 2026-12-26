@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // given is a note given to the agent on prompt at after_seq seq.

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/digest"
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
-	"github.com/altrace-dev-role/rashomon/test/perf/payload"
+	"github.com/altrace-ai/rashomon/internal/digest"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/test/perf/payload"
 )
 
 // The Stop's coverage notice: what the claim checks do while the session's

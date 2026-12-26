@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/selfguard"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/selfguard"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // cmdLearnReport is `rashomon learn report [--apply]`.

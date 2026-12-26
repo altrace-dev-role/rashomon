@@ -3,8 +3,8 @@ package report
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Part 1 -- the chain view: which prompt produced which calls, and what each

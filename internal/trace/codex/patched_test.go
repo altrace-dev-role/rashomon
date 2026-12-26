@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // TestW9_AHunkLineWithNoMarkIsWhole: a line of a hunk that opens with none of

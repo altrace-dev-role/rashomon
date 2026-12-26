@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/altrace-dev-role/rashomon/internal/consent"
-	"github.com/altrace-dev-role/rashomon/internal/share"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/consent"
+	"github.com/altrace-ai/rashomon/internal/share"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // cmdShare is `rashomon share build outcomes --out FILE` (PF-SH2): with the

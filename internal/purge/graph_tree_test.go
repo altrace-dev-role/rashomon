@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // TestPurge_OwnsGraphTree (W-M2.11 1d): the graph directory's session log

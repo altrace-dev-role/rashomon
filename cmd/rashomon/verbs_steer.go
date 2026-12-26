@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/selfguard"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/selfguard"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // steerUsage is the usage screen's lines for the steer verb.

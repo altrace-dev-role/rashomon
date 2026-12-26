@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/disclose"
 )
 
 // unitRecord is a unit's answer as `rashomon consent <unit>` appends it: no

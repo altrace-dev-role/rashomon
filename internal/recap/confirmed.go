@@ -3,7 +3,7 @@ package recap
 import (
 	"strconv"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // ContinuedAt is the record seq at which a Stop continued promptID's turn in

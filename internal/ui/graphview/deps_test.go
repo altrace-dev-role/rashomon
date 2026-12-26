@@ -3,7 +3,7 @@ package graphview
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 func known() Deps {

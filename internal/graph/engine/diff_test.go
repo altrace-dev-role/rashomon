@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // The conflict fixtures: a hand-built store in a neutral language tag, at

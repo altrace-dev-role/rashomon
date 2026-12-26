@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/engine"
 )
 
 // Via is the channel a fact reached the agent by (contracts-v2 section

@@ -81,7 +81,7 @@ m("sr1 the post raises a forbidden command that failed", "internal/verify/rules_
   "\t\t\tif event != string(steer.EventPostToolUse) {\n\t\t\t\tcontinue\n\t\t\t}\n",
   "",
   "TestSR1_|TestSRS1h_")
-IMPORTS["sr1 the post raises a forbidden command that failed"] = ("internal/verify/rules_raise.go", '\t"github.com/altrace-dev-role/rashomon/internal/steer"\n', "")
+IMPORTS["sr1 the post raises a forbidden command that failed"] = ("internal/verify/rules_raise.go", '\t"github.com/altrace-ai/rashomon/internal/steer"\n', "")
 m("sr1 protectOver cleans each path again inside the rule", "internal/verify/rules.go",
   "\t\trel, inside := rels[i].rel, rels[i].inside\n",
   "\t\trel, inside := projectPath(*w.Path)\n",

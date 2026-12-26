@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/settings"
+	"github.com/altrace-ai/rashomon/internal/settings"
 )
 
 // raSeed is, byte for byte, what test/live/ra-1.sh row A8 seeds into the

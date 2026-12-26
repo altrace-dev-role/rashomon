@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/gopg"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/render"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // joinStandIn is a finding routed as cmd's unit brief is (graphFinding,

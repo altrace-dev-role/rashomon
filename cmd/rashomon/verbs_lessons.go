@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // lessonsView is lessons --json. Project is the working directory's ledger

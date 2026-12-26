@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // firedFiles is the inventory's row for the hook entries' fired markers
 // (STATUS-VERBS1), one file per event in each run directory. Like bodiesFiles,

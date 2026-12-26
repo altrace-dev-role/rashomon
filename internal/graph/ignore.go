@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/rootio"
+	"github.com/altrace-ai/rashomon/internal/rootio"
 )
 
 // IgnoreFile is the git ignore file rashomon creates in a repository's

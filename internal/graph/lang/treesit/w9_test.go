@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // The Wave IX audit's shapes (w9-audit-2, H6 and M1 to M7): each is a file the

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // oneRow is a row that reads, for the files below that hide it among others.

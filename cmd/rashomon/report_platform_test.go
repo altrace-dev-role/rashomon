@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/platform"
-	"github.com/altrace-dev-role/rashomon/internal/recap"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/platform"
+	"github.com/altrace-ai/rashomon/internal/recap"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // plwSource is pkg/a.go as the sync read it.

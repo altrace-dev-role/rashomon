@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/digest"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/digest"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // ignTurn is a turn whose one write comes before every gate run below.

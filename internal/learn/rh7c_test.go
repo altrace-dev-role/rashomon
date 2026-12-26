@@ -14,7 +14,7 @@ import (
 )
 
 // learnPath is this package's import path, as other packages import it.
-const learnPath = "github.com/altrace-dev-role/rashomon/internal/learn"
+const learnPath = "github.com/altrace-ai/rashomon/internal/learn"
 
 // TestRH7c_OnlyImportAndTheMinerAddALesson is a screen for the report's words
 // "proposed by learn import or learn mine", not a proof of them. It parses

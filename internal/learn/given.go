@@ -6,10 +6,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // Given is one knowledge record a session's graph brief delivered, with

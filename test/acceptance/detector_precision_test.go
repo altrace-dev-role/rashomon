@@ -25,8 +25,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/digest"
-	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/digest"
+	"github.com/altrace-ai/rashomon/internal/report"
 )
 
 // realCaptureName is the one committed capture a fixture may replay whole:

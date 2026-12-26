@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // TestPL5_ACompactedLogKeepsTheTimeItWasWritten (W6-2): the log's time is

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // The first screen and the autosteer block (card REPORT1a). The report was

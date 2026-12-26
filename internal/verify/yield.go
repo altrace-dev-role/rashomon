@@ -1,6 +1,6 @@
 package verify
 
-import "github.com/altrace-dev-role/rashomon/internal/gateout"
+import "github.com/altrace-ai/rashomon/internal/gateout"
 
 // exitNotFound is a shell's exit for a program it did not find.
 const exitNotFound = 127

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestROW8_APairsRowsMoveNoTier: a version 3 row is a pair's label so far

@@ -1,6 +1,6 @@
 package pylite
 
-import "github.com/altrace-dev-role/rashomon/internal/graph/lang"
+import "github.com/altrace-ai/rashomon/internal/graph/lang"
 
 // testFiles is the names of the files a default pytest run collects tests
 // from (its python_files, test_*.py and *_test.py) and conftest.py, which it

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestBaselineErrorReason_DistinctCausesDistinctMessages: a locked baseline,

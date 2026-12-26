@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // The regression tests of the Wave IX audit of this command, one per finding,

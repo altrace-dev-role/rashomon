@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/hook"
-	"github.com/altrace-dev-role/rashomon/internal/selfguard"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/selfguard"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // specUsage is the usage screen's spec entries, joined as learnUsage is.

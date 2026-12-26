@@ -12,10 +12,10 @@ import (
 // (LEARN-DELIVER1). The learner links no network package (TRU-40, owner rule
 // 10-23).
 func TestP6_HookAndStoreImportNoLearner(t *testing.T) {
-	const learner = "github.com/altrace-dev-role/rashomon/internal/learn"
+	const learner = "github.com/altrace-ai/rashomon/internal/learn"
 	for _, pkg := range []string{"./internal/hook", "./internal/store"} {
 		pkgs := deps(t, pkg)
-		if !slices.Contains(pkgs, "github.com/altrace-dev-role/rashomon/internal/store") {
+		if !slices.Contains(pkgs, "github.com/altrace-ai/rashomon/internal/store") {
 			t.Fatalf("the dependency listing of %s (%d packages) lacks internal/store; the command did not run as expected", pkg, len(pkgs))
 		}
 		if slices.Contains(pkgs, learner) {

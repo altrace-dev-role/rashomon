@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
-	"github.com/altrace-dev-role/rashomon/internal/install"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/graph/knowledge"
+	"github.com/altrace-ai/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // The converse of spec.UnenforcedRuleKinds. The list is defined on one

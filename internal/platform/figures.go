@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/figure"
+	"github.com/altrace-ai/rashomon/internal/figure"
 )
 
 // PL7: the figures of a name. Symbols gives a name its direct PROVEN callers;

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // stcBroken puts an unparseable config.json in the store and returns its path.

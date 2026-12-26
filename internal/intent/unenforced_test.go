@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/intent"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // TestRuleKinds_UnenforcedIntentNamesOnlyWithPaths pins what the prompt

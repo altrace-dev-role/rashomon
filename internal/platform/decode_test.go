@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // TestPL8e_UnknownHeaderIsUnknown: the fixture's records under the next

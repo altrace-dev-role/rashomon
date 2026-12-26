@@ -4,10 +4,10 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/render"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // The first-write moment (W-M2.3, engine half). The prompt brief reaches

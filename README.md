@@ -4,14 +4,14 @@
 
 **Know what your coding agent actually did, and brief it before it edits.**
 
-[![GitHub stars](https://img.shields.io/github/stars/altrace-dev-role/rashomon?style=flat-square&logo=github)](https://github.com/altrace-dev-role/rashomon/stargazers)
-[![Forks](https://img.shields.io/github/forks/altrace-dev-role/rashomon?style=flat-square)](https://github.com/altrace-dev-role/rashomon/forks)
-[![License](https://img.shields.io/github/license/altrace-dev-role/rashomon?style=flat-square)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/altrace-dev-role/rashomon?style=flat-square&include_prereleases)](https://github.com/altrace-dev-role/rashomon/releases)
-[![Last commit](https://img.shields.io/github/last-commit/altrace-dev-role/rashomon?style=flat-square)](https://github.com/altrace-dev-role/rashomon/commits/main)
+[![GitHub stars](https://img.shields.io/github/stars/altrace-ai/rashomon?style=flat-square&logo=github)](https://github.com/altrace-ai/rashomon/stargazers)
+[![Forks](https://img.shields.io/github/forks/altrace-ai/rashomon?style=flat-square)](https://github.com/altrace-ai/rashomon/forks)
+[![License](https://img.shields.io/github/license/altrace-ai/rashomon?style=flat-square)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/altrace-ai/rashomon?style=flat-square&include_prereleases)](https://github.com/altrace-ai/rashomon/releases)
+[![Last commit](https://img.shields.io/github/last-commit/altrace-ai/rashomon?style=flat-square)](https://github.com/altrace-ai/rashomon/commits/main)
 [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/7FCX5wb2tG)
 
-[Get Started](#get-started) · [Zero-setup X-ray & graph](#read-a-repository-with-no-setup) · [AutoSteer](docs/REFERENCE.md#autosteer) · [Index your repository](docs/REFERENCE.md#index-your-repository) · [Other agents](#other-agents) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-dev-role/rashomon/issues)
+[Get Started](#get-started) · [Zero-setup X-ray & graph](#read-a-repository-with-no-setup) · [AutoSteer](docs/REFERENCE.md#autosteer) · [Index your repository](docs/REFERENCE.md#index-your-repository) · [Other agents](#other-agents) · [Discord](https://discord.gg/7FCX5wb2tG) · [Issues](https://github.com/altrace-ai/rashomon/issues)
 
 </div>
 
@@ -31,7 +31,7 @@ It never blocks the agent. The record stays on your machine, and rashomon makes 
 
 Needs Claude Code 2.1.280 or later, on macOS or Linux. Installing needs no Go. In a terminal, not inside a Claude Code session:
 
-    curl -fsSL https://raw.githubusercontent.com/altrace-dev-role/rashomon/main/install.sh | sh
+    curl -fsSL https://raw.githubusercontent.com/altrace-ai/rashomon/main/install.sh | sh
     ~/.local/bin/rashomon demo
     ~/.local/bin/rashomon watch
 
@@ -50,7 +50,7 @@ This installs the latest release, v1.2.1-AutoSteer: `rashomon version` prints `1
 
 Or install it as a Claude Code plugin, in a terminal:
 
-    claude plugin marketplace add altrace-dev-role/rashomon
+    claude plugin marketplace add altrace-ai/rashomon
     claude plugin install rashomon@rashomon
     claude plugin enable rashomon@rashomon
 
@@ -170,7 +170,7 @@ Early beta. The latest release is v1.2.1-AutoSteer, and `main` may be ahead of i
 
 ## Contributing
 
-Issues and pull requests are welcome; `main` changes only through a pull request with CI green. Report security issues through [private vulnerability reporting](https://github.com/altrace-dev-role/rashomon/security/advisories/new), not a public issue; see [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome; `main` changes only through a pull request with CI green. Report security issues through [private vulnerability reporting](https://github.com/altrace-ai/rashomon/security/advisories/new), not a public issue; see [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
 )
 
 // TestGraphIndex_AKnowledgeIdIsQuoted: the config is the repository's, so an

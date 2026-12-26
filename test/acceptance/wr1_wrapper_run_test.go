@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // wr1Call is one Bash call of a session: its command, what Claude Code

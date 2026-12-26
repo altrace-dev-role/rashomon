@@ -7,9 +7,9 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/consent"
-	"github.com/altrace-dev-role/rashomon/internal/settings"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/consent"
+	"github.com/altrace-ai/rashomon/internal/settings"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // statusRecording says whether hooks will record, which is the one thing pause

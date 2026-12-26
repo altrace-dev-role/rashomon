@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/enrich"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lexicon"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/enrich"
+	"github.com/altrace-ai/rashomon/internal/graph/lexicon"
 )
 
 // enrichAsk is what `graph enrich` was asked for.

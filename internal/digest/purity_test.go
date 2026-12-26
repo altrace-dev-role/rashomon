@@ -42,8 +42,8 @@ func sourceFiles(t *testing.T, dir string) map[string]*ast.File {
 // readStepImports are the packages that open what a report reads beside the
 // store: report's read step, and the project baseline it writes.
 var readStepImports = map[string]bool{
-	"github.com/altrace-dev-role/rashomon/internal/report/gather": true,
-	"github.com/altrace-dev-role/rashomon/internal/baseline":      true,
+	"github.com/altrace-ai/rashomon/internal/report/gather": true,
+	"github.com/altrace-ai/rashomon/internal/baseline":      true,
 }
 
 // TestRubricHLD4_TheDigestOpensNoFileOfItsOwn is the direct-import half of

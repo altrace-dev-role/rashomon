@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/baseline"
 )
 
 // ProjectDir is the name of the directory under DirLearn that holds the

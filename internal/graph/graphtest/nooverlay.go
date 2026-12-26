@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // NoOverlay is a resolver admitted without overlays (LANG-REG1),

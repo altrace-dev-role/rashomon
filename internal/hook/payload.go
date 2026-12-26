@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
-	"github.com/altrace-dev-role/rashomon/internal/safe"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/safe"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Payload is the PreToolUse hook input.

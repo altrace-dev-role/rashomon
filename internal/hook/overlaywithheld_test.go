@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestHook_AWithheldPathReachesTheWriterWhole: the record-scope gate and the

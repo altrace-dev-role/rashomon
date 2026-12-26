@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // TestLeaveUnchanged_IsThePredicateAndWhatItCovers: a row says to leave

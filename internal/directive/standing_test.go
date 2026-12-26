@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/report"
 )
 
 // TestW10_ManyRulesStandInTime (W10 M9): forty thousand rules of two terms, a

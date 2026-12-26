@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/gopg"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // wireConfig declares the root as Go and inv as a Python unit owning the

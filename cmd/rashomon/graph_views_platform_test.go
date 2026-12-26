@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
-	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/engine"
+	"github.com/altrace-ai/rashomon/internal/platform"
 )
 
 func writePgraphSymbols(t *testing.T, root string, rows []string) {

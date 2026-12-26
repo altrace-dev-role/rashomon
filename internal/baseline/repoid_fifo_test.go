@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // fifoAt replaces p with a named pipe no one writes, and wakes any reader

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/install"
 )
 
 // The PRD implementation truth table (card TRUTH-TABLE1, D148): what each of

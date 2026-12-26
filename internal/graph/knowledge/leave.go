@@ -3,8 +3,8 @@ package knowledge
 import (
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // Leave is what a row that says to leave paths unchanged says to leave, as

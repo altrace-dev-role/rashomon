@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // WrittenRoot is one entry of the checkpoint's written field (step 1; the

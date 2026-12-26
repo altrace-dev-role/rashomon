@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/consent"
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
-	"github.com/altrace-dev-role/rashomon/internal/safe"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/consent"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/safe"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // A root's first-run record (graph.FirstRunRecord, FIRSTRUN1) holds

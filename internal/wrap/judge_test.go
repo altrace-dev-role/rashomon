@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/gad"
-	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/gad"
+	"github.com/altrace-ai/rashomon/internal/graph/knowledge"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 func declared(id string, kind spec.RuleKind, f func(*spec.Rule)) spec.DeclaredRule {

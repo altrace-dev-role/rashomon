@@ -1,6 +1,6 @@
 package graphview
 
-import "github.com/altrace-dev-role/rashomon/internal/gad"
+import "github.com/altrace-ai/rashomon/internal/gad"
 
 // Observed is the page's D. A session's own output is not independent
 // observation, so a view that reads no check result says so in its data

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // fakeTool is a program that says what it was given: its words one to a line

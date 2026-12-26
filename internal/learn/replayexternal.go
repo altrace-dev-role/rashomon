@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/episode"
 )
 
 // ExternalCount is the failures of external tools a replay counted apart

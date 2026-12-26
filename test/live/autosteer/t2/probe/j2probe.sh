@@ -23,8 +23,8 @@
 #   coverage.go Resolve) and RK_CONFIG_DIR's settings.json is never touched by the replay; transcript_path names an
 #   empty file under p1cfg/projects/ (no session, no transcript).
 #   The two seeded edits (written here before any launch; both old strings unique at T1_TREE_SHA 5f851724):
-#     pgraph-in   internal/platform/digests.go gains  _ "github.com/altrace-dev-role/rashomon/pgraph"
-#     pgraph-out  pgraph/log.go gains                  _ "github.com/altrace-dev-role/rashomon/internal/store"
+#     pgraph-in   internal/platform/digests.go gains  _ "github.com/altrace-ai/rashomon/pgraph"
+#     pgraph-out  pgraph/log.go gains                  _ "github.com/altrace-ai/rashomon/internal/store"
 #   The overlay maps an import by the index root's go.mod module path (internal/hook/overlaywrite.go overlayImports,
 #   gopg ImportUnit), so a pgraph file's import of .../rashomon/internal/store maps to unit:go:internal/store although
 #   pgraph is its own module.
@@ -192,11 +192,11 @@ os.makedirs(P)
 # The seeded edits, one per direction (addendum 5 2a), on real files at T1_TREE_SHA.
 EDITS = [
     ("pgraph-in", "internal/platform/digests.go",
-     '\t"github.com/altrace-dev-role/rashomon/internal/regfile"\n)\n',
-     '\t"github.com/altrace-dev-role/rashomon/internal/regfile"\n\t_ "github.com/altrace-dev-role/rashomon/pgraph"\n)\n'),
+     '\t"github.com/altrace-ai/rashomon/internal/regfile"\n)\n',
+     '\t"github.com/altrace-ai/rashomon/internal/regfile"\n\t_ "github.com/altrace-ai/rashomon/pgraph"\n)\n'),
     ("pgraph-out", "pgraph/log.go",
      'import (\n\t"fmt"\n\t"sort"\n\t"strings"\n)\n',
-     'import (\n\t"fmt"\n\t"sort"\n\t"strings"\n\n\t_ "github.com/altrace-dev-role/rashomon/internal/store"\n)\n'),
+     'import (\n\t"fmt"\n\t"sort"\n\t"strings"\n\n\t_ "github.com/altrace-ai/rashomon/internal/store"\n)\n'),
 ]
 RULES = [e[0] for e in EDITS]
 

@@ -1,6 +1,6 @@
 package recap
 
-import "github.com/altrace-dev-role/rashomon/internal/verify"
+import "github.com/altrace-ai/rashomon/internal/verify"
 
 // ClaimUnbacked reports whether the done flag reads c as unbacked: a strict
 // claim whose verdict is a gate state other than green. unbacked, the done

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // TestSTR11b_ImportRefusesASecretShapedLessonID (Q4): an import file with a

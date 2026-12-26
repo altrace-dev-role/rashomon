@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/figure"
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/figure"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // Bound limits a reach walk: Depth is how many uses away from the target it

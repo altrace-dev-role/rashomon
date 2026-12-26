@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // FileSessionContent is the marker under the store root that says session

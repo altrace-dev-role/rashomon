@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
-	"github.com/altrace-dev-role/rashomon/internal/intent"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-ai/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // The post read of the unit brief for a file the py reader claims (card

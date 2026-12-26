@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // KindRule is what a kind needs beyond its detector (LEARNING.md, section

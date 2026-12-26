@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // ledgerAt is the ledger at a stop point at seq with no index and no spec,

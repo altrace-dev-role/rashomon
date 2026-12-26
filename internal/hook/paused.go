@@ -4,8 +4,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // RecordPaused writes the coverage record for one invocation that found

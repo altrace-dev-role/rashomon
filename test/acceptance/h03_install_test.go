@@ -3,7 +3,7 @@ package acceptance
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/install"
 	"os"
 	"path/filepath"
 	"strings"

@@ -4,7 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // envFile is the file PEP 405 puts at the top of a virtual environment.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 func TestPG13_ReportLedgerPointEvaluatesCommitAndSubtaskWindows(t *testing.T) {

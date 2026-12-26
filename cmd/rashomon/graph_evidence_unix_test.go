@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/engine"
 )
 
 // TestGraphEvidence_WhatStandsAtItsNameIsReplaced: the evidence is written on

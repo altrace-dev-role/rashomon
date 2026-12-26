@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Row T88 (rulings 157 to 159): go ends a test binary or a build that a signal

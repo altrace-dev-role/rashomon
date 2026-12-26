@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/install"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // cbFifoAt replaces p with a named pipe no one writes, and wakes any reader

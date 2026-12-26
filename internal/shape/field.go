@@ -3,7 +3,7 @@ package shape
 import (
 	"encoding/json"
 
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
 )
 
 // inputField finds one named field of a tool input. The input is a subslice

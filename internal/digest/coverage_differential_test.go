@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/report/gather"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/report/gather"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 const diffSession = "diff-session"

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/scip"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/treesit"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/scip"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/treesit"
 )
 
 // structuralFiles is, for each language only the structural reader covers,

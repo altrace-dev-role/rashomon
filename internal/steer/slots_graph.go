@@ -1,6 +1,6 @@
 package steer
 
-import "github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+import "github.com/altrace-ai/rashomon/internal/steer/render/slot"
 
 // graphLineJSON is a graph line's form on the steer line (card GRAPH-SLOT1):
 // flat arrays of raw values, keys in sorted order, so learn's delivered-set

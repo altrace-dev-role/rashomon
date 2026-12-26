@@ -3,8 +3,8 @@ package acceptance
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/consent"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-ai/rashomon/internal/consent"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/pylite"
 )
 
 // TestConsentGate2_APluginEnableReachesThePythonReadersScope (PY-K): the

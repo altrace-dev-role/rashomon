@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/episode"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // The label rules a row names. A row written before rows had a version was

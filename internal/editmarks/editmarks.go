@@ -16,9 +16,9 @@ import (
 	"strings"
 	"sync"
 
-	glang "github.com/altrace-dev-role/rashomon/internal/graph/lang"
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	glang "github.com/altrace-ai/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // headBytes is how much of a line, after its leading blanks, is decoded for

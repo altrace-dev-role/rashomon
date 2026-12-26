@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // TestReadConfig_ANamedPipeReadsUnreadableAtOnce: a named pipe at

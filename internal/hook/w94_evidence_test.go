@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestW94_ACallersNoteNeverReadsAbsent: a callers note is delivered by name

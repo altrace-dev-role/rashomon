@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/render"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/render"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // errSlot is slotsOf's refusal: a slot it has no row for, a nil value, or

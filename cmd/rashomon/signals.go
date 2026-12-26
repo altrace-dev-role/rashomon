@@ -8,7 +8,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/altrace-dev-role/rashomon/internal/safe"
+	"github.com/altrace-ai/rashomon/internal/safe"
 )
 
 // signalGate is how watch and consent answer SIGINT, SIGHUP and SIGTERM

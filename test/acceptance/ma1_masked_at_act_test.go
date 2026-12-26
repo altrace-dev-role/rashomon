@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // MASKED-AT-ACT1's card acceptance, through the binary: a test or build run

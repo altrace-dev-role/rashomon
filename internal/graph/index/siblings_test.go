@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // repoAt makes dir and, when git is true, a .git directory in it.

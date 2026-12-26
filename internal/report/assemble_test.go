@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestRubricHLD4_AssembleTakesWhatTheReadStepRead is the pure half of the

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/brief"
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/brief"
+	"github.com/altrace-ai/rashomon/internal/disclose"
 )
 
 // TestPC1b_TheFirstSessionLinesNameThePluginsOwnBinary (PLUGIN-CONSENT1, the

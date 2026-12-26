@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/seed"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/seed"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // stampedAt is lines with a timestamp at at, one second apart.

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/altrace-dev-role/rashomon/internal/hook"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // capForStatus is the cap a hook last recorded, which is what eviction

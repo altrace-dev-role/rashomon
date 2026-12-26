@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // TestGraphIndex_AnEnvironmentLineQuotesAControlOrFormatRune (L2): the

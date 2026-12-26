@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/budget"
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/budget"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
 )
 
 // pgraphFixture is a module of two packages, one calling the other, with a

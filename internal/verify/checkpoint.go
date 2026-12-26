@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // The checkpoint (2.2.10, PF-PG8; card 1.10) is the Snapshot projected into

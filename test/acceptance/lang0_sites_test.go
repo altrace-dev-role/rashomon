@@ -80,7 +80,7 @@ var lang0OtherSuffixes = []string{
 	".kt", ".kts", ".cs", ".swift", ".scala", ".ex", ".exs",
 }
 
-const lang0Pkg = "github.com/altrace-dev-role/rashomon/internal/graph/lang/"
+const lang0Pkg = "github.com/altrace-ai/rashomon/internal/graph/lang/"
 
 // lang0Wirings are the wiring functions of the index, keyed as the ledger
 // keys a function: Wire, the registry a hook reads a file through,

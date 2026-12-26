@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/figure"
-	"github.com/altrace-dev-role/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/figure"
+	"github.com/altrace-ai/rashomon/internal/intent"
 )
 
 // fanClause is what a known fan-in of five adds to the symbols line.

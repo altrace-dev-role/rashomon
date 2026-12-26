@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/gad"
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/gad"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 const gadSpec = `{"rashomon_spec": 1, "rules": [{"id": "ledger.corp.example", "kind": "protect_path", "paths": ["ledger/**"], "why": "entries are append-only", "hard_control": "CODEOWNERS"}]}`

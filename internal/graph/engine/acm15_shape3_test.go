@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // AC-M1.5 gate shape 3 (PLAN 7.7, registered 2026-11-08 before any

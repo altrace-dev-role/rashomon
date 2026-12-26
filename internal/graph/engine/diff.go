@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // Rule is a compiled rule as the conflict detectors read it: a spec.Rule of

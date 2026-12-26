@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-ai/rashomon/internal/platform"
 )
 
 // The hook entries' runtime limits (cmd/rashomon: hookGCPercent and

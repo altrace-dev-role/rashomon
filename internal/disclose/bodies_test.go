@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestTRU23_BodiesPathsAreInTheInventory: copies are off by default, so

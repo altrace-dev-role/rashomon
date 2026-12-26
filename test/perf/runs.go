@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/budget"
+	"github.com/altrace-ai/rashomon/internal/budget"
 )
 
 // Seed is the store an entry row is measured on. A recap row reads a

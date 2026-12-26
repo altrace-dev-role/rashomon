@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // treeStateFiles is the check by file state's tables (item 10) under
 // runSegment, kept at record scope v5 only (TREEGATE1): a run's table, then

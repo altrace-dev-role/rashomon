@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/learn"
 )
 
 // The origin scope (PF-HD11) where a lesson is given and where it is listed.

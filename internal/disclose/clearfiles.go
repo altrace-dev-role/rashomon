@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // clearFiles is the /clear rendezvous's inventory (store.MeetClear): in
 // clear/<digest>, one folder per working directory named by the SHA-256

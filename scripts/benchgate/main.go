@@ -43,7 +43,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/budget"
+	"github.com/altrace-ai/rashomon/internal/budget"
 )
 
 // tolerance is the fraction over budget that still passes (archive 85.3.13).

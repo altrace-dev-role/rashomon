@@ -3,7 +3,7 @@ package claudecode
 import (
 	"encoding/json"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // input is the part of a Claude Code tool's input the content fields read:

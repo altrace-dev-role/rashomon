@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // bodiesFiles is the inventory's rows for the transcript copies and their
 // switch (card 4.1, PF-RC14), and the temporary files their writes leave.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/gateout"
+	"github.com/altrace-ai/rashomon/internal/gateout"
 )
 
 // TestVS3b_TheWorseStreamIsTheRunsWord: a call prints on two streams, and a

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/gateout"
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/gateout"
+	"github.com/altrace-ai/rashomon/internal/hookio"
 )
 
 // What a delegate's output holds of the runs it started: pytest's summary, and

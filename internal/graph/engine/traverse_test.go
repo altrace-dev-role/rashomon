@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // TestTraverse_ShortestDistanceBothWaysToDepth (W-DEBT.6): a seed is at

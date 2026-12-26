@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/episode"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // The replay masks a key's template with the words of every one of its

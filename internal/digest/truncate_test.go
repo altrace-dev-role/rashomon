@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/report"
 )
 
 func emptyDeclarations() Declarations {

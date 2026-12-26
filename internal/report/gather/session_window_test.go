@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // stretchHour is an instant on a fixed day, so a session's runs read in hours.

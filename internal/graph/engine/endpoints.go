@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // orderEndpoints is ids in the order a hub's line names them. The line names

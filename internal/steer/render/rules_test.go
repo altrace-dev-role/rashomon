@@ -3,7 +3,7 @@ package render
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // TestSR1r_SpecRuleRowsRender: the platform-rule/command rows and the

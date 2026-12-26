@@ -20,7 +20,7 @@ const testModule = "testdata/mod"
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "go.mod"))
-	if err != nil || !strings.HasPrefix(string(b), "module github.com/altrace-dev-role/rashomon\n") {
+	if err != nil || !strings.HasPrefix(string(b), "module github.com/altrace-ai/rashomon\n") {
 		t.Skip("pgraph is not nested in the rashomon module")
 	}
 	return ".."

@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // kindNoticeFiles is the post's markers for a kind of file no reader here
 // claims (store.TakeKindNotice, card LANG-REG1) under runSegment: one per

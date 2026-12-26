@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // TestExtract_GoesOnPastARefusedFile (note (a) e1): a file the reduced

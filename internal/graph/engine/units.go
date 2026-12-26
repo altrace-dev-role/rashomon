@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // Unit resolution (W-M1.12): the unit that owns the target phrase is the

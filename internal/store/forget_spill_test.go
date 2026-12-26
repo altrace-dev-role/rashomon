@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/safe"
+	"github.com/altrace-ai/rashomon/internal/safe"
 )
 
 // spillAt spills a lock_timeout terminal for id, recorded at ms.

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // vrPassedStore lays out a store root as storeAt does and puts into it what the

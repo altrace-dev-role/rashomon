@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/learn"
 )
 
 // TestLearnKept_PurgeRemovesEveryFileLearningKeeps: the files learning writes

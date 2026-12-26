@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/safe"
+	"github.com/altrace-ai/rashomon/internal/safe"
 )
 
 // TestRubricDOCS9_AZeroStoreWritesNothing: every path a Store writes under is

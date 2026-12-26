@@ -1,8 +1,8 @@
 package hook
 
 import (
-	"github.com/altrace-dev-role/rashomon/internal/figure"
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/figure"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // CallersFigure is the callers figure of fn from the repository graph's index

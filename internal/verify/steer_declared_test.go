@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // dgStale is SteerAt at call n's own post under sp and no index, the run

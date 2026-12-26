@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
-	"github.com/altrace-dev-role/rashomon/internal/gateout"
+	"github.com/altrace-ai/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/gateout"
 )
 
 // TestFF1_EveryGateOutputKindIsDisclosed: each word gate_output.kind may hold

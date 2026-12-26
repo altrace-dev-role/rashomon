@@ -100,7 +100,7 @@ m("RANK-12 the weights are read by path, through a link", K,
 m("RANK-12 the write makes no ignore file", K,
   "\tif err := graph.EnsureIgnoreBeside(r); err != nil {\n\t\treturn \"\", err\n\t}\n", "", INSIDE)
 IMPORTS["RANK-12 the write makes no ignore file"] = (
-    K, "\t\"github.com/altrace-dev-role/rashomon/internal/graph\"\n", "")
+    K, "\t\"github.com/altrace-ai/rashomon/internal/graph\"\n", "")
 
 # The two verbs.
 m("RANK-12 the weights go where the command ran, not where the index is", C,
@@ -129,8 +129,8 @@ m("RANK-12 brief-eval says the default is the repository's file", C,
 A5 = "TestSETUP1_A5_OneHookPathReachesCreateFile"
 S = "cmd/rashomon/graph_sync.go"
 IMPORTS["RANK-12 the hook's sync writes the weights too"] = (S,
-  '\t"github.com/altrace-dev-role/rashomon/internal/hookio"\n',
-  '\t"github.com/altrace-dev-role/rashomon/internal/hookio"\n\t"github.com/altrace-dev-role/rashomon/internal/learn"\n')
+  '\t"github.com/altrace-ai/rashomon/internal/hookio"\n',
+  '\t"github.com/altrace-ai/rashomon/internal/hookio"\n\t"github.com/altrace-ai/rashomon/internal/learn"\n')
 m("RANK-12 the hook's sync writes the weights too", S,
   "func syncRoot(root, rec string) error {\n",
   "func syncRoot(root, rec string) error {\n\t_, _ = learn.WriteRankWeights(root, learn.RankWeights{})\n", A5)

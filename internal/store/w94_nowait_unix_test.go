@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // TestW94_AFIFOAtASmallFileEndsTheWriteAtOnce: a named pipe at the name of a

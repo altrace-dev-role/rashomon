@@ -3,7 +3,7 @@ package hook
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // dgLine is stale-evidence's note for a trusted spec's gate "unit": named by

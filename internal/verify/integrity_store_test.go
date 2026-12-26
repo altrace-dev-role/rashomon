@@ -3,8 +3,8 @@ package verify
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestTF10_AnAgentWriteToTheStoreIsAnIntegrityEntry (card 3.2, D131): an

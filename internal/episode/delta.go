@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // A typed delta (PF-HD4) is what resolved a failure, as one of a closed list

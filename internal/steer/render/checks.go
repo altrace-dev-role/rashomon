@@ -11,8 +11,8 @@ package render
 import (
 	"reflect"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // FailedLoopBinding is a check that failed, the files edited after it, and

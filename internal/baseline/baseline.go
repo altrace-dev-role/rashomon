@@ -29,9 +29,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/fault"
-	"github.com/altrace-dev-role/rashomon/internal/host"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/fault"
+	"github.com/altrace-ai/rashomon/internal/host"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Version is carried by the file so a later reader can refuse a shape it does

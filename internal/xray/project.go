@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/baseline"
 )
 
 // scope is the checkouts of one project, any of which a session can belong to,

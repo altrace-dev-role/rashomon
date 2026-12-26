@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
 )
 
 // Command is one simple command of a line as Commands reads it: its words

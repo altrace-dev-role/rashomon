@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // noneLine is a preflight line, or a part of one, that lists nothing: the

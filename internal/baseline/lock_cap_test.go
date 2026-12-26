@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/safe"
+	"github.com/altrace-ai/rashomon/internal/safe"
 )
 
 // both runs a and b at once and waits for both.

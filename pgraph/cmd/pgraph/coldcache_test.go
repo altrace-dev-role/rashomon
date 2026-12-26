@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // coldModule requires a module no cache holds; the go.sum lines make the go

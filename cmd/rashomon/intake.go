@@ -3,9 +3,9 @@ package main
 import (
 	"io"
 
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
-	"github.com/altrace-dev-role/rashomon/internal/intent"
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
 )
 
 // Final-message capture sizes. The account reads the first 64 Ki runes of

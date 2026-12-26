@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/treesit"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/treesit"
 )
 
 // The two repositories of these tests, by id: api serves a route and

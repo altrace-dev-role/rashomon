@@ -294,7 +294,7 @@ m("LANG-REG1 a kinds-table row says the unclaimed line", overlay,
 # line must name the wired readers (go, py). An empty registry claims no
 # file and names no reader, so the line differs.
 seam = "LANG-REG1 the overlay writer's registry is empty when no test sets one"
-IMPORTS[seam] = (overlay, "\t\"github.com/altrace-dev-role/rashomon/internal/graph/index\"\n", "")
+IMPORTS[seam] = (overlay, "\t\"github.com/altrace-ai/rashomon/internal/graph/index\"\n", "")
 m(seam, overlay,
   "\treturn index.Wire()\n", "\treturn &lang.Registry{}\n",
   "^TestLANGREG1_EachRowOfTheKindsTableIsSilent$")

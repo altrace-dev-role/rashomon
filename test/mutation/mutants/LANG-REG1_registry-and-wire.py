@@ -90,7 +90,7 @@ m("LANG-REG1 a step's at method runs without its lock", registry,
 # TestLANGREG1_AFIFOConfigSaysWhy. Break: open the go.mod by os.Open, and
 # the child is killed at the bound.
 fifo = "LANG-REG1 go.mod is opened by os.Open"
-IMPORTS[fifo] = (gomod, "\t\"github.com/altrace-dev-role/rashomon/internal/regfile\"\n", "")
+IMPORTS[fifo] = (gomod, "\t\"github.com/altrace-ai/rashomon/internal/regfile\"\n", "")
 m(fifo, gomod,
   "\tf, err := regfile.Open(filepath.Join(root, ManifestFile))\n",
   "\tf, err := os.Open(filepath.Join(root, ManifestFile))\n",

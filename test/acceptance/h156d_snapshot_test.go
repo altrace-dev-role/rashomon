@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-ai/rashomon/internal/platform"
 )
 
 // TestH156d_SnapshotReadsWhatSyncWrote (W-M1.2, AC-M1.0): the sidecar set the

@@ -1,4 +1,4 @@
-module github.com/altrace-dev-role/rashomon/pgraph
+module github.com/altrace-ai/rashomon/pgraph
 
 go 1.26.0
 

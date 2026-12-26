@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/engine"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
 )
 
 // refusedTree indexes two Python units in which host/billing.py, which

@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // ToSteer is the mapping from a verify.Finding to a steer.Finding, the gap

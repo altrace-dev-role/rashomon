@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // rootModule is the module path of the repository root at the M2 tip; the
 // nested pgraph module's path is it plus "/pgraph" (pgraph/go.mod).
-const rootModule = "github.com/altrace-dev-role/rashomon"
+const rootModule = "github.com/altrace-ai/rashomon"
 
 // dirSet is an isDir over a fixed set of directories that counts its calls.
 type dirSet struct {
@@ -182,9 +182,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	pg "github.com/altrace-dev-role/rashomon/pgraph"
-	_ "github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	pg "github.com/altrace-ai/rashomon/pgraph"
+	_ "github.com/altrace-ai/rashomon/internal/graph"
 	"golang.org/x/tools/go/packages"
 	"example.test/mod"
 )
@@ -248,7 +248,7 @@ func TestOverlay_TestFileEmitsNoImports(t *testing.T) {
 // TestOverlay_ImportOfOwnDirIsNoEdge (D7): a mapping that gives the file's own
 // unit emits no edge.
 func TestOverlay_ImportOfOwnDirIsNoEdge(t *testing.T) {
-	src := "package graph\n\nimport (\n\t\"github.com/altrace-dev-role/rashomon/internal/graph\"\n\t\"github.com/altrace-dev-role/rashomon/pgraph\"\n)\n"
+	src := "package graph\n\nimport (\n\t\"github.com/altrace-ai/rashomon/internal/graph\"\n\t\"github.com/altrace-ai/rashomon/pgraph\"\n)\n"
 	got := importsOf(overlayWith(t, &ImportMap{Module: rootModule, IsDir: newDirSet("internal/graph", "pgraph").isDir}, "internal/graph/x.go", src))
 	want := []string{key(graph.FileID("internal/graph/x.go"), graph.Imports, "unit:go:pgraph")}
 	if keys := slices.Sorted(maps.Keys(got)); !slices.Equal(keys, want) {

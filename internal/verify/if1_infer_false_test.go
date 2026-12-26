@@ -3,7 +3,7 @@ package verify
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // pyprojectPytest is the gate QA-2's FHV inferred on ea6f100c (10:41 PST):

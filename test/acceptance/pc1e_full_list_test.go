@@ -8,12 +8,12 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/disclose"
 )
 
 // readmeURL is where the plugin's description says the full list of what is
 // kept is: the repository's README, at one section's anchor.
-const readmeURL = "https://github.com/altrace-dev-role/rashomon#"
+const readmeURL = "https://github.com/altrace-ai/rashomon#"
 
 // TestPC1e_TheDescriptionNamesWhereTheFullListIs (the DE's #228 verdict): the
 // plugin description's list says "including:", so it is not all that is

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/hookio"
 )
 
 // repeatReader yields prefix and then the byte c, n bytes in all; n < 0 is

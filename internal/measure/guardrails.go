@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/learn"
 )
 
 // SessionRow is one line of the input of `rashomon measure guardrails`: one

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/host"
+	"github.com/altrace-ai/rashomon/internal/host"
 )
 
 // Fuzz targets over the hand-written shell lexer and the fields read from

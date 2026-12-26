@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
-	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
+	"github.com/altrace-ai/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace/claudecode"
 )
 
 // Summary is a fold's counts: the sessions, projects and tool calls read,

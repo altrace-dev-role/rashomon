@@ -3,8 +3,8 @@ package platform_test
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
-	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/gopg"
+	"github.com/altrace-ai/rashomon/internal/platform"
 )
 
 // TestLang_EqualsGopgLang holds platform.Lang equal to gopg.Lang. cmd's

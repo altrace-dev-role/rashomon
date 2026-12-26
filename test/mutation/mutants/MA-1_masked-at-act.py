@@ -66,6 +66,6 @@ m("MA-1 the report does not key a masked note by its gate", "internal/recap/impa
   "string(pattern.StaleEvidence), string(pattern.MaskedStatus),\n", "string(pattern.StaleEvidence),\n", "TestMA1i_")
 # Two breaks remove a package's last use in steer_masked.go.
 IMPORTS["MA-1 masked status is raised at a failure event"] = (
-    V, '\t"github.com/altrace-dev-role/rashomon/internal/steer"\n', "")
+    V, '\t"github.com/altrace-ai/rashomon/internal/steer"\n', "")
 IMPORTS["MA-1 an unknown stage word is named as a pipe stage"] = (
-    V, '\t"github.com/altrace-dev-role/rashomon/internal/shape"\n', "")
+    V, '\t"github.com/altrace-ai/rashomon/internal/shape"\n', "")

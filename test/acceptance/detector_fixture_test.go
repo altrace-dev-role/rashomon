@@ -41,7 +41,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/learn"
 )
 
 // The labels. The first three are the three a precision figure is built from;

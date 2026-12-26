@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 const project = "work_proj-0123456789ab"

@@ -33,8 +33,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/digest"
-	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/digest"
+	"github.com/altrace-ai/rashomon/internal/report"
 )
 
 // mark opens every line this package renders. Bytes, not a claim: a reader

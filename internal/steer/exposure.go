@@ -3,7 +3,7 @@ package steer
 import (
 	"encoding/json"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/shape"
 )
 
 // The tools `rashomon mcp` serves, by the name an agent calls and an

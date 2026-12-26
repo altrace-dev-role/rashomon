@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // The ledger's turn rows (W-M3.1; PG13's first window, PG3, PG5, PG7). A

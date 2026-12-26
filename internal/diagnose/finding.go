@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // Finding is a cluster in the shape an external review tool reads, so that a

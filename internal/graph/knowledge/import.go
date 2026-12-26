@@ -14,10 +14,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
-	"github.com/altrace-dev-role/rashomon/internal/rootio"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/rootio"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // Report is what an import kept and dropped, one entry per source.

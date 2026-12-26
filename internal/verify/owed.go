@@ -3,7 +3,7 @@ package verify
 import (
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // OwedGate is a gate of the Stop's turn that a claim reads other than green

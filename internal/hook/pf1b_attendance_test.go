@@ -3,9 +3,9 @@ package hook
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/harness"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/harness"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // promptEnv is the steer port as cmd builds it for a call from harness id on

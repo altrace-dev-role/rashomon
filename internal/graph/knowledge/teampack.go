@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/secretshape"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/secretshape"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // A team pack is the file that carries the rules one person approved to the

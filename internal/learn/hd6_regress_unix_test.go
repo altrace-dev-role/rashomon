@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // pipeAt makes a named pipe at path, its folder too, and skips the test where

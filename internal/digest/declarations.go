@@ -1,6 +1,6 @@
 package digest
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // turnUnterminated is store.Run.Unterminated, scoped to one turn's own
 // declarations against the WHOLE run's terminals -- a terminal answers a

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"os"
 
-	"github.com/altrace-dev-role/rashomon/internal/fault"
+	"github.com/altrace-ai/rashomon/internal/fault"
 )
 
 // appendHealed appends one record line to f, whose append lock the caller

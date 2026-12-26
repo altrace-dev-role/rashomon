@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestSessionContent_TheScreensSayWhatASessionKeeps (W-M2.11 step 1d): scope

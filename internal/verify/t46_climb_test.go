@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestT46_AClimbingWriteIsPlacedWhereItsKeptDirectoryLandsIt: row T46 case 1

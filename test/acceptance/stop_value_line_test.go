@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/fault"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/fault"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // The Stop view through the binary (card 2.4 R12, R15): a watched session,

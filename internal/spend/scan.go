@@ -7,9 +7,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/linescan"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
-	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/linescan"
+	"github.com/altrace-ai/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/report"
 )
 
 // Response is one API response, counted once however many lines it was

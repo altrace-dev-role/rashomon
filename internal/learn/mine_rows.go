@@ -15,9 +15,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/episode"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // The rows of episodes.ndjson: what the miner keeps of each episode, how it

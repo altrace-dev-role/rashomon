@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Channel evidence (card CHANNEL-EVIDENCE1, D226). The floor table says a

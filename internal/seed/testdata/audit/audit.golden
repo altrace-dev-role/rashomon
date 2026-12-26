@@ -58,7 +58,7 @@ rashomon audit: the last 14 days of Claude Code on this machine
        2     2  your rules blocked a write to a secrets file
 
   Counted here: nothing was sent or stored, and it cost 0 tokens.
-  github.com/altrace-dev-role/rashomon
+  github.com/altrace-ai/rashomon
 --- kept card (kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
   8 sessions in 4 projects, 158 tool calls
@@ -80,7 +80,7 @@ rashomon audit: the 14 days before AutoSteer, on this machine
        2     2  your rules blocked a write to a secrets file
 
   Kept as your before count; nothing was sent, and it cost 0 tokens.
-  github.com/altrace-dev-role/rashomon
+  github.com/altrace-ai/rashomon
 --- kept card (not kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
   8 sessions in 4 projects, 158 tool calls
@@ -103,7 +103,7 @@ rashomon audit: the 14 days before AutoSteer, on this machine
 
   Your kept count covers more sessions, so it stays as it was.
   Counted here: nothing was sent or stored, and it cost 0 tokens.
-  github.com/altrace-dev-role/rashomon
+  github.com/altrace-ai/rashomon
 --- kept
 {
  "seed_kept": 1,
@@ -395,7 +395,7 @@ rashomon audit: the last 14 days of Claude Code on this machine
        4     2  you said no to another tool call
 
   Counted here: nothing was sent or stored, and it cost 0 tokens.
-  github.com/altrace-dev-role/rashomon
+  github.com/altrace-ai/rashomon
 --- kept card (kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
   6 sessions in 2 projects, 141 tool calls
@@ -414,7 +414,7 @@ rashomon audit: the 14 days before AutoSteer, on this machine
        4     2  you said no to another tool call
 
   Kept as your before count; nothing was sent, and it cost 0 tokens.
-  github.com/altrace-dev-role/rashomon
+  github.com/altrace-ai/rashomon
 --- kept card (not kept)
 rashomon audit: the 14 days before AutoSteer, on this machine
   6 sessions in 2 projects, 141 tool calls
@@ -434,7 +434,7 @@ rashomon audit: the 14 days before AutoSteer, on this machine
 
   Your kept count covers more sessions, so it stays as it was.
   Counted here: nothing was sent or stored, and it cost 0 tokens.
-  github.com/altrace-dev-role/rashomon
+  github.com/altrace-ai/rashomon
 --- kept
 {
  "seed_kept": 1,

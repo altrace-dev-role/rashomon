@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/host"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/host"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Destinations is what the session declared it would reach.

@@ -1,7 +1,7 @@
 package acceptance
 
 import (
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 	"regexp"
 	"testing"
 )

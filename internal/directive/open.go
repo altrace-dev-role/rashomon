@@ -4,7 +4,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // openCapped opens the transcript at path for one forward read of capBytes

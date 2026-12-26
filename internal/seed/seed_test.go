@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // tx builds one transcript, line by line, in the shape Claude Code 2.1.280
@@ -324,7 +324,7 @@ func TestSEED1b_CardShape(t *testing.T) {
        2     2  your rules blocked a write to a secrets file
 
   Counted here: nothing was sent or stored, and it cost 0 tokens.
-  github.com/altrace-dev-role/rashomon
+  github.com/altrace-ai/rashomon
 `
 	if got != want {
 		t.Errorf("card\n got:\n%s\nwant:\n%s", got, want)

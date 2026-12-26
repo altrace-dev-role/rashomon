@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/gateout"
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/gateout"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Timeline groups. Five, and never merged: a call that ran and did not

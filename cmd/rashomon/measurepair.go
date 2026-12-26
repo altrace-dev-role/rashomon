@@ -6,10 +6,10 @@ import (
 	"io"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/hook"
-	"github.com/altrace-dev-role/rashomon/internal/measure"
-	"github.com/altrace-dev-role/rashomon/internal/settings"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/measure"
+	"github.com/altrace-ai/rashomon/internal/settings"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // measurePairUsage is the usage screen's measure pair entry, joined after

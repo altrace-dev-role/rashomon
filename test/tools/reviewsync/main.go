@@ -26,7 +26,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/test/tools/hygiene"
+	"github.com/altrace-ai/rashomon/test/tools/hygiene"
 )
 
 // reason is the reason every fingerprint this command adds carries.

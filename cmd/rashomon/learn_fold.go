@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/session"
-	"github.com/altrace-dev-role/rashomon/internal/intent"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
-	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
+	"github.com/altrace-ai/rashomon/internal/graph/session"
+	"github.com/altrace-ai/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace/claudecode"
 )
 
 // foldRead reads a transcript into steps; a test replaces it.

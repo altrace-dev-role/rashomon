@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/spend"
+	"github.com/altrace-ai/rashomon/internal/spend"
 )
 
 // Transcript is one session's Claude Code transcript rows: its main

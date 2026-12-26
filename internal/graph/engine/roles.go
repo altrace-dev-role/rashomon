@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // The roles stage (PLAN 5.2, W-M1.12): from the prompt's frame the brief

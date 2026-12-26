@@ -1,6 +1,6 @@
 package hookio
 
-import "github.com/altrace-dev-role/rashomon/internal/jsonscan"
+import "github.com/altrace-ai/rashomon/internal/jsonscan"
 
 // Instructions is what an InstructionsLoaded payload says of the file loaded.
 // AgentID is "" for a load that names no agent, and GlobsCount nil for one

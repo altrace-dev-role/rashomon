@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 var makeTest = &InferredGate{Argv: []string{"make", "test"}}

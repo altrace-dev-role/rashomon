@@ -15,8 +15,8 @@
 package hostguard
 
 import (
-	"github.com/altrace-dev-role/rashomon/internal/harness"
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/harness"
+	"github.com/altrace-ai/rashomon/internal/hookio"
 )
 
 // Family is the installer identity: which of rashomon's own install paths

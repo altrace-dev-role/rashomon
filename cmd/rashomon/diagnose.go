@@ -6,10 +6,10 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/altrace-dev-role/rashomon/internal/diagnose"
-	"github.com/altrace-dev-role/rashomon/internal/selfguard"
-	"github.com/altrace-dev-role/rashomon/internal/spend"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/diagnose"
+	"github.com/altrace-ai/rashomon/internal/selfguard"
+	"github.com/altrace-ai/rashomon/internal/spend"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // cmdDiagnose is `rashomon diagnose`: what the project's sessions repeat, what

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
 )
 
 // ErrStopped reports a walk fn ended early. The payload past that point was

@@ -3,7 +3,7 @@ package report
 import (
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // WhyView is why one steer line fired (card REPORT1b, `rashomon why`): the

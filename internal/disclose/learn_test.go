@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestTRU23_LearnPathsAreInTheInventory: no hook writes the lesson ledger, so

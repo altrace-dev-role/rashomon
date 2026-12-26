@@ -3,7 +3,7 @@ package verify
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestT86Case5_AStoppedRunIsRedOnlyByTheRunnersOwnWords pins the reason word of

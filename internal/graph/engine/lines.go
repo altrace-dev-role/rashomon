@@ -1,7 +1,7 @@
 package engine
 
 import (
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // roleLines is the lines the roles become, in the order the brief

@@ -3,8 +3,8 @@ package engine
 import (
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // Abstention by evidence (PLAN W-M1.38): a line is stated only as far as

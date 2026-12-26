@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/gopg"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/pylite"
 )
 
 // What the session log keeps (W-M2.11 step 1d): the graph/*.jsonl row's

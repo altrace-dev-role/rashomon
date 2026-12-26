@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/events"
-	"github.com/altrace-dev-role/rashomon/internal/events/payload"
-	"github.com/altrace-dev-role/rashomon/internal/hookio/codex"
-	"github.com/altrace-dev-role/rashomon/internal/hookio/cursor"
-	"github.com/altrace-dev-role/rashomon/internal/hookio/gemini"
-	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/events"
+	"github.com/altrace-ai/rashomon/internal/events/payload"
+	"github.com/altrace-ai/rashomon/internal/hookio/codex"
+	"github.com/altrace-ai/rashomon/internal/hookio/cursor"
+	"github.com/altrace-ai/rashomon/internal/hookio/gemini"
+	"github.com/altrace-ai/rashomon/internal/install"
 )
 
 // agentClaude and agentAll are the two words --agent takes beside the names of

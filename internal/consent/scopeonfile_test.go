@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestScopeOnFile_TheHighestScopeOnFile: ScopeOnFile is the highest

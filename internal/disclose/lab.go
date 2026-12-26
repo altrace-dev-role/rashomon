@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // labFiles is the inventory's rows for the lab marker `rashomon measure
 // --prepare` writes (card MEASURE1) and the temporary file its write leaves.

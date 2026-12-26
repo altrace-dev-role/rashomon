@@ -3,8 +3,8 @@ package render
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // TestStopContinue_Texts: the text of each continued Stop, word for word, and

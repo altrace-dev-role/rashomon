@@ -3,8 +3,8 @@ package engine
 import (
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // A contract in the brief: an event or a route is a hub as a table is, the

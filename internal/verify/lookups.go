@@ -1,6 +1,6 @@
 package verify
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // lookups are the maps over the run that one evaluation asks more than once,
 // each built at its first ask and kept in the classification it is asked of.

@@ -27,7 +27,7 @@ m("W9 a snapshot's digests may name a path outside", S, 'if bad := dg.outside();
 m("W9 a snapshot's fact may name a path outside", S, 'if f[2] != "" && !inTree(f[2]) {', 'if false && f[2] != "" && !inTree(f[2]) {', SNAP)
 m("W9 a digest follows a link out of the root", DG, "rt.OpenFile(filepath.FromSlash(rel), ", "os.OpenFile(filepath.Join(rt.Name(), filepath.FromSlash(rel)), ", LINK)
 m("W9 the cgo scan follows a link out of the root", B, "rootio.ReadRegular(rt, filepath.FromSlash(rel), maxSourceBytes)", "os.ReadFile(filepath.Join(rt.Name(), filepath.FromSlash(rel)))", LINK)
-IMPORTS["W9 the cgo scan follows a link out of the root"] = (B, '\t"strings"\n\n\t"github.com/altrace-dev-role/rashomon/internal/rootio"\n)', '\t"strings"\n)')
+IMPORTS["W9 the cgo scan follows a link out of the root"] = (B, '\t"strings"\n\n\t"github.com/altrace-ai/rashomon/internal/rootio"\n)', '\t"strings"\n)')
 m("W9 a large file is hashed in part", DG, "io.Copy(h, r)", "io.Copy(h, io.LimitReader(r, maxSourceBytes))", "TestW8C_AFileOverTheSourceCapIsHashedWhole")
 m("W9 a gap that overflows is kept", SP, "if gap := cur - prev; gap >= 0 || cur < prev {", "if gap := cur - prev; true || gap >= 0 || cur < prev {", "TestW8A4_GapMS")
 m("W9 a gap past a Duration wraps to warm", SP, "if gap > ttl5m.Milliseconds() {", "if time.Duration(gap)*time.Millisecond > ttl5m {", "TestW8A4_AGapPastADurationIsStillCold")

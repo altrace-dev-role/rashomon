@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/settings"
+	"github.com/altrace-ai/rashomon/internal/settings"
 )
 
 // Events we install into. PreToolUse records what was asked for and

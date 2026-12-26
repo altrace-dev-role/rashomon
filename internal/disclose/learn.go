@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/learn"
+import "github.com/altrace-ai/rashomon/internal/learn"
 
 // learnFiles is the inventory's rows for the lesson ledger (card P6): the
 // learner's key, each project's state files and manifest, the lock a write

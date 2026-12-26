@@ -3,9 +3,9 @@ package recap
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/digest"
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/digest"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestLineSpeaksExactlyWhenADetectorFired: the end-of-turn line and the

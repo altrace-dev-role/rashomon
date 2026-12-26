@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // place is where the file whose imports are resolved stands: its path less

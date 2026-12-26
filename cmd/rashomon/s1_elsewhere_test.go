@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // TestS1E_ARunAfterAnEditInAnotherRepositorySaysSo is S4-c of ruling 183 (c)

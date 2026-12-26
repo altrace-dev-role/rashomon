@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 var packNow = time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)

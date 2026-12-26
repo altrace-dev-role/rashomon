@@ -3,7 +3,7 @@ package recap
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // TestWRAP_LongerThanCallWords: the unknown row of a gate whose runner's row

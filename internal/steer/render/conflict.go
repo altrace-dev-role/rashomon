@@ -13,8 +13,8 @@ package render
 import (
 	"reflect"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // ConflictBinding is a conflict's note: the unit's directory relative to the

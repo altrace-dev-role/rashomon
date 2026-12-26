@@ -1,6 +1,6 @@
 package episode
 
-import "github.com/altrace-dev-role/rashomon/internal/trace"
+import "github.com/altrace-ai/rashomon/internal/trace"
 
 // External is whether k is the key of a failure a session cannot lay on the
 // agent: an act failure of a tool an external server provides

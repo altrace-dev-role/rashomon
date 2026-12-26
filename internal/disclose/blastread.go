@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // blastReadFiles is the inventory's row for the blast-radius read's markers
 // (store.TakeBlastRead, card ARCH-INLINE1), apart from defaultFiles for Law

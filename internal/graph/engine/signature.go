@@ -1,6 +1,6 @@
 package engine
 
-import "github.com/altrace-dev-role/rashomon/internal/graph"
+import "github.com/altrace-ai/rashomon/internal/graph"
 
 // signatureConflicts is signature_mismatch: for each callable a file of
 // the diff declares at d.Rev whose sig there differs from its sig at

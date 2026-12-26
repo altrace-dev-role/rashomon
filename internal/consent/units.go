@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/disclose"
 )
 
 // UnitRecord is the unit every install grants: recording (PF-TR3).

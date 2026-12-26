@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // ForeignKind is the kind of a node that stands for a file or a symbol of

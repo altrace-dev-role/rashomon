@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 func decl(seq int64, id, tool, promptID, transcript string, ms int64) store.Declaration {

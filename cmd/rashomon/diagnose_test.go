@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/diagnose"
+	"github.com/altrace-ai/rashomon/internal/diagnose"
 )
 
 // diagnosed is a home with three sessions of a project: two in which a person

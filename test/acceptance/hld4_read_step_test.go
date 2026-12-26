@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const module = "github.com/altrace-dev-role/rashomon"
+const module = "github.com/altrace-ai/rashomon"
 
 // readStep are the packages that open what a report reads outside the store's
 // records -- the session transcripts, the sandbox trail's reconciliation and

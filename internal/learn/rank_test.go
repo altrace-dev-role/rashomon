@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 func rankRow(id string, hops int, age, ev float64, auth string, useful float64, label int) RankRow {

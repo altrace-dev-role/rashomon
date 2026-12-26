@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/baseline"
 )
 
 // refuseGitConfig writes dir's .git/config naming an origin, grown with a

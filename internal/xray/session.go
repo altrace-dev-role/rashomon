@@ -7,10 +7,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/directive"
-	"github.com/altrace-dev-role/rashomon/internal/episode"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/directive"
+	"github.com/altrace-ai/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // directiveCap bounds the transcript the directive reader walks.

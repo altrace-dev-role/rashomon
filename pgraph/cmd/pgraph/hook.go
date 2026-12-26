@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // The walk file: pgraph's own, beside the log, the digests and the symbols,

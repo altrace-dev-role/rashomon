@@ -176,9 +176,9 @@ m("CONSENT-GATE2 the session-content marker not read", overlay,
 # Go resolver's set for every language, and the group's set is Go's.
 goset = "LANG-REG1 every group carries the Go reader's set"
 IMPORTS[goset] = (overlay,
-                  "\t\"github.com/altrace-dev-role/rashomon/internal/graph/lang\"\n",
-                  "\t\"github.com/altrace-dev-role/rashomon/internal/graph/lang\"\n"
-                  "\t\"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg\"\n")
+                  "\t\"github.com/altrace-ai/rashomon/internal/graph/lang\"\n",
+                  "\t\"github.com/altrace-ai/rashomon/internal/graph/lang\"\n"
+                  "\t\"github.com/altrace-ai/rashomon/internal/graph/lang/gopg\"\n")
 m(goset, overlay,
   "\t\tCarried: r.OverlayCarried(), Recs: recs}\n",
   "\t\tCarried: gopg.Resolver{}.OverlayCarried(), Recs: recs}\n",

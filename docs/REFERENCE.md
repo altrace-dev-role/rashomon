@@ -12,7 +12,7 @@ repository's graph needs, is a module of its own that needs Go 1.26 or later,
 and `go install` does not bring it
 ([Index your repository](#index-your-repository)):
 
-    go install github.com/altrace-dev-role/rashomon/cmd/rashomon@main
+    go install github.com/altrace-ai/rashomon/cmd/rashomon@main
     rashomon watch
 
 `go install` puts `rashomon` in `$(go env GOPATH)/bin`, which must be on your
@@ -204,7 +204,7 @@ not bring it; there, install it yourself (it is a Go module of its own and
 needs Go 1.26 or later). Outside the plugin, run the sync yourself, skipping
 the first line after the install script:
 
-    go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main
+    go install github.com/altrace-ai/rashomon/pgraph/cmd/pgraph@main
     pgraph sync .
     rashomon graph index
 

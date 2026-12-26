@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestH82_RecordingStateDistinguishesPausedAbsentAndUnknown calls

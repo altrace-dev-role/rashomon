@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/budget"
+	"github.com/altrace-ai/rashomon/internal/budget"
 )
 
 const sample = `goos: darwin
@@ -311,7 +311,7 @@ func TestRES36k_NoBenchmarkRowsComparesNothing(t *testing.T) {
 // platform ("goos/goarch").
 func pkgHeader(platform string) string {
 	goos, goarch, _ := strings.Cut(platform, "/")
-	return "goos: " + goos + "\ngoarch: " + goarch + "\npkg: github.com/altrace-dev-role/rashomon/internal/verify\ncpu: Apple M3\n"
+	return "goos: " + goos + "\ngoarch: " + goarch + "\npkg: github.com/altrace-ai/rashomon/internal/verify\ncpu: Apple M3\n"
 }
 
 // TestRES36r_MeasureLabelsRowsByTheInputHeader: rows measured on linux/amd64

@@ -3,7 +3,7 @@ package verify
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // BG-OUTCOME phase 2a on card F2 (the manager's ruling of 11-03 09:3x): the

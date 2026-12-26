@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/episode"
 )
 
 // raisedByScan is what RaisedAgain counts, a pull request at a time over every

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // countsRE holds the two patterns pytestCounts reads with, compiled on its

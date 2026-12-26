@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // HarnessTotal is one harness_counts.json key's sums over the daily slots the

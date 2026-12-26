@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // The overview of `rashomon report` (card RPT-1). Every expected text below is

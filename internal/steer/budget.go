@@ -8,8 +8,8 @@ import (
 	"math"
 	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // budgetChunk is how much of the steer log one read takes, newest first.

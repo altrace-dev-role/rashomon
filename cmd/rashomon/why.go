@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/altrace-dev-role/rashomon/internal/recap"
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/report/gather"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/recap"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/report/gather"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // whyUsage is the usage screen's why entry (a const of its own, joined in

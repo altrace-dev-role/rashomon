@@ -1,6 +1,6 @@
 package report
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // DroppedReasons is the coverage reason for each kind of lone terminal among
 // ids (store.Run.Dropped, or a turn's share of it): lock_timeout for one

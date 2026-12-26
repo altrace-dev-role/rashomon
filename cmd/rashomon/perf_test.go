@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestK7_PromptPathOnRashomon (W-M1.8, AC-M1.2) measures the hook's own

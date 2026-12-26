@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // The record claim (W-M1.24, W-M1.31, W-M1.41): a record the request

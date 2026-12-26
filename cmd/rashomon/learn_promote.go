@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/selfguard"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/selfguard"
 )
 
 // learnPromoteUsage is the usage screen's entries for the two verbs that widen

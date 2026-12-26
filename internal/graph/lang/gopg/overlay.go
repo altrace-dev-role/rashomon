@@ -6,8 +6,8 @@ import (
 	"go/token"
 	"path"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // overlayConf is the confidence of every overlay record: a parse of one

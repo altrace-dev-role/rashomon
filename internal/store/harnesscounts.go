@@ -11,7 +11,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // FileHarnessCounts is H1's hook-written mismatch counter (Technical spec

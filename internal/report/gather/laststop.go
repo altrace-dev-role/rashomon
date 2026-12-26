@@ -3,8 +3,8 @@ package gather
 import (
 	"encoding/json"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // LastStop is a session's last checkpoint record, nil when it has none or

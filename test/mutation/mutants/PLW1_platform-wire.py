@@ -152,7 +152,7 @@ m("PLW1 the log is opened with os.Open", L,
 IMPORTS["PLW1 the log is opened with os.Open"] = (L, '\t"io"\n', '\t"io"\n\t"os"\n')
 m("PLW1 a go.mod is opened with os.Open", R,
   '\tf, err := regfile.Open(p)\n', '\tf, err := os.Open(p)\n', "TestPLW1y_")
-IMPORTS["PLW1 a go.mod is opened with os.Open"] = (R, '\t"github.com/altrace-dev-role/rashomon/internal/regfile"\n', '\t"os"\n')
+IMPORTS["PLW1 a go.mod is opened with os.Open"] = (R, '\t"github.com/altrace-ai/rashomon/internal/regfile"\n', '\t"os"\n')
 m("PLW1 the digests are opened with os.Open", D,
   '\tf, err := openUnder(root, digestsPath(root))\n', '\tf, err := os.Open(digestsPath(root))\n', "TestPLW1y_")
 m("PLW1 a written file is hashed through os.Open", D,
@@ -163,7 +163,7 @@ m("PLW1 a package's directory is listed through os.Open", P,
   '\td, err := regfile.OpenDir(filepath.Join(root, filepath.FromSlash(dir)))\n',
   '\td, err := os.Open(filepath.Join(root, filepath.FromSlash(dir)))\n', "TestPLW1y_")
 IMPORTS["PLW1 a package's directory is listed through os.Open"] = (P,
-  '\t"io/fs"\n\t"path/filepath"\n\t"slices"\n\t"strings"\n\n\t"github.com/altrace-dev-role/rashomon/internal/regfile"\n',
+  '\t"io/fs"\n\t"path/filepath"\n\t"slices"\n\t"strings"\n\n\t"github.com/altrace-ai/rashomon/internal/regfile"\n',
   '\t"io/fs"\n\t"os"\n\t"path/filepath"\n\t"slices"\n\t"strings"\n\n')
 
 # The ledger verb's wiring (N1, S1).

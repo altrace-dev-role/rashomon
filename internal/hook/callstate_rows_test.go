@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/internal/treestate"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/treestate"
 )
 
 // TestIG18_CallStateReadsTheBeforeCallFileInAStore (callState, rule 9's

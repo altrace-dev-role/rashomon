@@ -14,7 +14,7 @@ package episode
 import (
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // Kind is a kind of episode.

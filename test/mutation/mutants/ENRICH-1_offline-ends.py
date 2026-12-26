@@ -41,6 +41,6 @@ m("ENRICH-1 a request under another schema is read", F, "if r.Schema != Schema {
 REACH = "TestEnrich_NoHookReachesIt"
 m("ENRICH-1 the two ends can start a process", F, "\t\"io\"\n", "\t\"io\"\n\t_ \"os/exec\"\n", REACH)
 m("ENRICH-1 what a hook runs reaches the two ends", "internal/graph/index/memory.go",
-  "\t\"github.com/altrace-dev-role/rashomon/internal/graph\"\n",
-  "\t\"github.com/altrace-dev-role/rashomon/internal/graph\"\n"
-  "\t_ \"github.com/altrace-dev-role/rashomon/internal/graph/enrich\"\n", REACH)
+  "\t\"github.com/altrace-ai/rashomon/internal/graph\"\n",
+  "\t\"github.com/altrace-ai/rashomon/internal/graph\"\n"
+  "\t_ \"github.com/altrace-ai/rashomon/internal/graph/enrich\"\n", REACH)

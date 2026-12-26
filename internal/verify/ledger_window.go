@@ -1,6 +1,6 @@
 package verify
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // The ledger's window rows (PF-PG13): what a subagent's stop, a finished
 // subtask, a commit, a push or a pull request owes over its own window, after

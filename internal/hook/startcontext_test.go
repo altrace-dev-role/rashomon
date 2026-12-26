@@ -3,8 +3,8 @@ package hook
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/harness"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/harness"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestCSL1_StartContextCarriesItsSourceToTheChannelRow: the continuity

@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestBuild_ZeroDeclarationsWithHealthyCoverageIsAKnownZero is H-85's first

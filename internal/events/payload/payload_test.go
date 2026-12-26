@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/events"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/events"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // TestPayload_ClassNamesAreDistinctWords: every act class has a word of its

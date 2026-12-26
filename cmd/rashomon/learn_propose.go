@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/selfguard"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/selfguard"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // cmdLearnPropose is `rashomon learn propose [LESSON-ID]` (docs/autosteer/

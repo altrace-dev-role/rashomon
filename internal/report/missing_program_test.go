@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Issue #52: a failed Bash call that only found a program missing is set

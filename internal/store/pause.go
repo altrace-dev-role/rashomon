@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // maxPauseBytes caps the read of the pause marker, one decimal instant and a

@@ -3,8 +3,8 @@ package intent
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/graph/engine"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // TestTrusted_EqualsEngineRuleTrust: intent's trusted set and engine's

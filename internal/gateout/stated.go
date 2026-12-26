@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // ReasonLongerThanCall is gate_output.reason, kind unread, for a wrapper's

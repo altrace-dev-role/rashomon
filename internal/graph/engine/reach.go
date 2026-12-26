@@ -3,7 +3,7 @@ package engine
 import (
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // ReachBonus is what a candidate gains when the agent cannot read it on

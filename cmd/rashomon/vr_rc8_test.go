@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Rows of card RC-8 (pm ruling 209; rulings 4, 25 and 29 in

@@ -4,7 +4,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // A family learned before shape.VerdictFlagsRulesVersion is keyed by its

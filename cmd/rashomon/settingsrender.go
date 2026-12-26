@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/altrace-dev-role/rashomon/internal/settings"
+	"github.com/altrace-ai/rashomon/internal/settings"
 )
 
 // renderSettings is the bytes editSettings writes for doc; a test swaps it to

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // TestST1d_DiscoveryReadsTheBinding: the steer step's discovery reads the

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/altrace-dev-role/rashomon/internal/events"
-	"github.com/altrace-dev-role/rashomon/internal/events/payload"
-	"github.com/altrace-dev-role/rashomon/internal/gad"
+	"github.com/altrace-ai/rashomon/internal/events"
+	"github.com/altrace-ai/rashomon/internal/events/payload"
+	"github.com/altrace-ai/rashomon/internal/gad"
 )
 
 // maxDiff bounds the staged diff read.

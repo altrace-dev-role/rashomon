@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // The rows of card READ-SAFE1a for the pgraph tool: a path a clone controls

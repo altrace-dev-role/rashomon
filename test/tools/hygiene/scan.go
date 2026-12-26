@@ -16,7 +16,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/secretshape"
+	"github.com/altrace-ai/rashomon/internal/secretshape"
 )
 
 // Finding is one thing a fixture must not carry: where, and what shape. It

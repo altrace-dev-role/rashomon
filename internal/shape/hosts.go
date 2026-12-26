@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/host"
+	"github.com/altrace-ai/rashomon/internal/host"
 )
 
 // Host extraction lives in this package for the reason stated at the top of

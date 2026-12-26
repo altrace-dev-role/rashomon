@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/directive"
-	"github.com/altrace-dev-role/rashomon/internal/trace/readers"
+	"github.com/altrace-ai/rashomon/internal/directive"
+	"github.com/altrace-ai/rashomon/internal/trace/readers"
 )
 
 // A transcript in the project's own folder that cannot be opened is one the

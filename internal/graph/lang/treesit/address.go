@@ -3,7 +3,7 @@ package treesit
 import (
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/pylite"
 )
 
 // piece is a part of an address: text as the file spells it, or a field,

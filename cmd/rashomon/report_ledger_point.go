@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // checkReportPoint validates --point for `rashomon report --ledger` and maps

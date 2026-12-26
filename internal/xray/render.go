@@ -3,7 +3,7 @@ package xray
 import (
 	_ "embed"
 
-	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
+	"github.com/altrace-ai/rashomon/internal/ui/pagetext"
 )
 
 //go:embed assets/xray.html

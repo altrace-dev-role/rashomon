@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // TestRC1note_TheNoteOwesAnUnknownRowNoRunPassed (RC-1, 12-02, rulings 64 to

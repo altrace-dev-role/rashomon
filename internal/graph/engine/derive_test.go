@@ -3,8 +3,8 @@ package engine
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/graphtest"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/graphtest"
 )
 
 // An agent noun in -iser or -izer is an inflected form of its stem the

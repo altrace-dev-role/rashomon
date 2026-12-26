@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // TestTRU28_PurgeTakesTheProjectIndex: the project index and its replacement

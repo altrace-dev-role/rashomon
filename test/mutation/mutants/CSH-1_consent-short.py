@@ -12,7 +12,7 @@ m("CSH-1 the short screen drops what a yes records", S,
 # The break removes short.go's only use of steer, so it drops the import
 # beside it; without it the mutant does not build, which sweep.py read as red (MASKED-BUILD1).
 IMPORTS['CSH-1 Covers reads the scope alone'] = ('internal/consent/short.go',
-  '\t"github.com/altrace-dev-role/rashomon/internal/steer"\n', '')
+  '\t"github.com/altrace-ai/rashomon/internal/steer"\n', '')
 m("CSH-1 Covers reads the scope alone", S,
   "return ScopeCoveredBy(recs) && disclosure >= steer.DisclosureVersion",
   "return ScopeCoveredBy(recs) && disclosure >= 0", "TestCSH1_")

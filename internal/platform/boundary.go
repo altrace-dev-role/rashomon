@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/rootio"
+	"github.com/altrace-ai/rashomon/internal/rootio"
 )
 
 // The call boundaries (PF-PL11): the two places past which the log cannot

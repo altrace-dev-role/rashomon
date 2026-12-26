@@ -4,8 +4,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // The readings of commandMatch (rules.go) that are never a match: a command

@@ -5,8 +5,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/altrace-dev-role/rashomon/internal/episode"
-	"github.com/altrace-dev-role/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/learn"
 )
 
 // learnSourcesUsage is the usage screen's entry for the sources verb, joined

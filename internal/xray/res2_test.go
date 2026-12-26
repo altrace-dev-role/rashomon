@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/test/perf"
+	"github.com/altrace-ai/rashomon/test/perf"
 )
 
 // RES-2's own test reads only what the binary links, so a package not yet
@@ -41,7 +41,7 @@ func TestNoRegexpIsCompiledAtInitInThePackagesNotYetLinked(t *testing.T) {
 	}
 	var pkgs []perf.SrcPackage
 	for dir, files := range byDir {
-		pkgs = append(pkgs, perf.SrcPackage{Path: path.Join("github.com/altrace-dev-role/rashomon", dir), Files: files})
+		pkgs = append(pkgs, perf.SrcPackage{Path: path.Join("github.com/altrace-ai/rashomon", dir), Files: files})
 	}
 	for _, c := range perf.RegexpCompilesAtInit(pkgs) {
 		t.Errorf("regexp compiled at init at %s (%s)", fset.Position(c.Pos), c.Via)

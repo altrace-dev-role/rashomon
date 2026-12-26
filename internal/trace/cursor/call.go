@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // ExternalPrefix opens the name of a tool an external server provides.

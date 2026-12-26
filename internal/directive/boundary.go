@@ -7,8 +7,8 @@ import (
 	"io"
 	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/jsonscan"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/jsonscan"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // Boundary is a compaction's mark in a transcript: the uuid of its

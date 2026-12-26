@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/hookio/codex"
-	"github.com/altrace-dev-role/rashomon/internal/hookio/cursor"
-	"github.com/altrace-dev-role/rashomon/internal/hookio/gemini"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/hookio/codex"
+	"github.com/altrace-ai/rashomon/internal/hookio/cursor"
+	"github.com/altrace-ai/rashomon/internal/hookio/gemini"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 const (

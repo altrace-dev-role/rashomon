@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/report"
 )
 
 // TestRubricTEST8_TokenCountAtNAndNPlusOne: a count of exactly maxTokens is a

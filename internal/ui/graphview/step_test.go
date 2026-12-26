@@ -3,8 +3,8 @@ package graphview
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/knowledge"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/graph/knowledge"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // The page lights the steps of a node in the order-of-work graph, so both have

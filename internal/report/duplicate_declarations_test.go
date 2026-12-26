@@ -3,7 +3,7 @@ package report
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestHasDuplicateToolUseID is the rule report.build and the turn digest

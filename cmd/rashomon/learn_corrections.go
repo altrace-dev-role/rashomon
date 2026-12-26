@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // learnRulesUsage is the usage screen's entries for corrections and efficacy,

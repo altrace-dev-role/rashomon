@@ -13,7 +13,7 @@ class ParseTruth(unittest.TestCase):
         self.assertEqual(tr.parse_truth("-;test/perf"), {"-", "test/perf"})
 
     def test_normalise_drops_module_prefix_and_slash(self):
-        self.assertEqual(tr.norm("github.com/altrace-dev-role/rashomon/internal/verify/"), "internal/verify")
+        self.assertEqual(tr.norm("github.com/altrace-ai/rashomon/internal/verify/"), "internal/verify")
         self.assertEqual(tr.norm("  - "), "-")
         self.assertEqual(tr.norm(""), "-")
 

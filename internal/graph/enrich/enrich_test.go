@@ -15,10 +15,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/graphtest"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lexicon"
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/graphtest"
+	"github.com/altrace-ai/rashomon/internal/graph/lexicon"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 var c1 = graph.RevCommit(graphtest.Commit)
@@ -248,7 +248,7 @@ func TestEnrich_ARequestIsWrittenOnlyAsItCanBeRead(t *testing.T) {
 // one that may. And neither this package nor the lexicon imports a way to a
 // network or a process.
 func TestEnrich_NoHookReachesIt(t *testing.T) {
-	const self = "github.com/altrace-dev-role/rashomon/internal/graph/enrich"
+	const self = "github.com/altrace-ai/rashomon/internal/graph/enrich"
 	read, own := 0, 0
 	err := filepath.WalkDir(filepath.Join("..", ".."), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.Contains(p, "testdata") {

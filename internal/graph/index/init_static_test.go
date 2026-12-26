@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // noRoomWhy is a function that giveWay calls where it leaves a unit out

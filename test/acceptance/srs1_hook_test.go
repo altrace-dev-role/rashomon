@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 var dghPush = map[string]any{"command": "git push --force origin main"}

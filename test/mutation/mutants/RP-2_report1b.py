@@ -44,14 +44,14 @@ m("RP-2 a record of any version is handed over", S, "\treturn AcceptsKind(kind, 
 m("RP-2 the startup line is appended to the verify line", B, "\tfacts[len(facts)-1] = f\n", "\tfacts = append(facts, f)\n", "TestRP2t_")
 m("RP-2 a pointer that names nothing replaces the verify line", C, '\tif err != nil || !scan.Found && scan.Bound == "" {\n', "\tif err != nil {\n", "TestRP2zb_|TestRP2t_")
 m("RP-2 the pointer is not rendered from the plugin's name", B, 'const PluginReport = "/" + install.PluginName + ":report last"', 'const PluginReport = "/auto" + "steer:report last"', "TestRP2x_|TestBR1i_")
-IMPORTS["RP-2 the pointer is not rendered from the plugin's name"] = (B, '\t"github.com/altrace-dev-role/rashomon/internal/install"\n', "")
+IMPORTS["RP-2 the pointer is not rendered from the plugin's name"] = (B, '\t"github.com/altrace-ai/rashomon/internal/install"\n', "")
 
 # why (RP2l, RP2n, RP2o).
 m("RP-2 why's ambiguity check is dropped, so the first match wins", W, "\tswitch len(byID) {\n", "\tswitch min(len(byID), 1) {\n", "TestRP2l_")
 m("RP-2 why opens the ledger with a write", W, "\tv.Source = sourceOf(l)\n",
   "\t_, _ = learn.Open(st.Root(), strings.TrimSuffix(baseline.FileName(l.Project), baseline.FileExt), time.UnixMilli(l.AtUnixMS))\n\tv.Source = sourceOf(l)\n",
   "TestRP2n_")
-IMPORTS["RP-2 why opens the ledger with a write"] = (W, '\t"strings"\n', '\t"strings"\n\t"time"\n\n\t"github.com/altrace-dev-role/rashomon/internal/baseline"\n')
+IMPORTS["RP-2 why opens the ledger with a write"] = (W, '\t"strings"\n', '\t"strings"\n\t"time"\n\n\t"github.com/altrace-ai/rashomon/internal/baseline"\n')
 m("RP-2 why reads the gate from the wrong slot", W, '\tif raw, ok := l.Slots["gate"]; ok {\n', '\tif raw, ok := l.Slots["program"]; ok {\n', "TestRP2o_")
 m("RP-2 why prints a suppressed line as if its text were kept", "internal/report/why_text.go", "\tif v.TextKept {\n\t\tif v.UserText", "\tif true {\n\t\tif v.UserText", "TestRP2m_")
 

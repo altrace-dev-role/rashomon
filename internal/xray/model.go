@@ -6,10 +6,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/gad"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
-	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
-	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
+	"github.com/altrace-ai/rashomon/internal/gad"
+	"github.com/altrace-ai/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/ui/graphview"
+	"github.com/altrace-ai/rashomon/internal/ui/pagetext"
 )
 
 // parallel bounds the transcripts read at once: a large one costs a few

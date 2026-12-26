@@ -20,7 +20,7 @@ func TestTRU40c_ReceiptLinksNoNetworkPackage(t *testing.T) {
 	}
 	// The failure mode of every dependency-scanning check is to scan nothing.
 	for _, want := range []string{"internal/receipt", "internal/store"} {
-		if !slices.Contains(pkgs, "github.com/altrace-dev-role/rashomon/"+want) {
+		if !slices.Contains(pkgs, "github.com/altrace-ai/rashomon/"+want) {
 			t.Fatalf("the dependency listing of internal/receipt (%d packages) lacks %s; the command did not run as expected",
 				len(pkgs), want)
 		}

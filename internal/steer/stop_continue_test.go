@@ -3,7 +3,7 @@ package steer
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/render"
+	"github.com/altrace-ai/rashomon/internal/steer/render"
 )
 
 // TestStopContinue_AStopFindingContinuesTheTurnWhereTheCallerAsks: with the

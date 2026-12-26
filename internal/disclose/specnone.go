@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // specNoneFiles is the inventory's row for the no-spec marker (card
 // SPEC-RULES1, D210), apart from defaultFiles for Law 10.

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // MaxDirEntries is the most entries a walk reads of one folder, listed or

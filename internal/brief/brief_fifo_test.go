@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
 )
 
 // TestBR1n_APipeNamedGoModDoesNotHangTheBrief: a go.mod that is a named pipe

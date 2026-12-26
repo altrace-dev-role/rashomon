@@ -25,7 +25,7 @@ set -eu
 run=$1
 shift
 case $run in *[!0-9]*) echo "reanchor.sh: RUN_ID must be numeric, not $run" >&2; exit 2 ;; esac
-repo=${REPO:-altrace-dev-role/rashomon}
+repo=${REPO:-altrace-ai/rashomon}
 budgets=test/perf/budgets.json
 
 # Split the wrapper's own flags from the Go tool's, keeping the rest in order.

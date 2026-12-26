@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/figure"
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/figure"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // pl7Index is the repository graph's index file under the fixture's root.

@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // continuityFiles is the inventory's row for the continuity briefing's
 // resume marker (card COMPACT-SLOT1, D-c). The briefing's line is

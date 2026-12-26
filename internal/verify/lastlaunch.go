@@ -1,6 +1,6 @@
 package verify
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // lastLaunch is the call number of the last wrapper's call (a shell or a
 // script, unreadCandidate) that landed at or before at and after the last

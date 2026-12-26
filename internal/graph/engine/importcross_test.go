@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/gopg"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/gopg"
 )
 
 // importCrossTree is the M2 tip's module layout in small: the root module,
@@ -15,11 +15,11 @@ import (
 // module whose path does not. The root go.mod requires nothing, so an import
 // of pgraph from internal would fail the build until go.mod is edited.
 var importCrossTree = map[string]string{
-	"go.mod":                       "module github.com/altrace-dev-role/rashomon\n\ngo 1.25.0\n",
+	"go.mod":                       "module github.com/altrace-ai/rashomon\n\ngo 1.25.0\n",
 	"internal/hook/hook.go":        "package hook\n\nimport \"fmt\"\n\nvar _ = fmt.Sprint\n",
 	"internal/graph/graph.go":      "package graph\n\nimport \"strings\"\n\nvar _ = strings.ToUpper\n",
-	"cmd/rashomon/main.go":         "package main\n\nimport _ \"github.com/altrace-dev-role/rashomon/internal/hook\"\n\nfunc main() {}\n",
-	"pgraph/go.mod":                "module github.com/altrace-dev-role/rashomon/pgraph\n\ngo 1.25.0\n",
+	"cmd/rashomon/main.go":         "package main\n\nimport _ \"github.com/altrace-ai/rashomon/internal/hook\"\n\nfunc main() {}\n",
+	"pgraph/go.mod":                "module github.com/altrace-ai/rashomon/pgraph\n\ngo 1.25.0\n",
 	"pgraph/pgraph.go":             "package pgraph\n\nimport \"strings\"\n\nvar _ = strings.ToUpper\n",
 	"pgraph/testdata/mod/go.mod":   "module example.test/mod\n\ngo 1.25.0\n",
 	"pgraph/testdata/mod/mod.go":   "package mod\n",
@@ -58,7 +58,7 @@ func importCrossFixture(t *testing.T, tree map[string]string) (string, *gopg.Imp
 		t.Fatal(err)
 	}
 	m := &gopg.ImportMap{Module: mod, IsDir: gopg.DirUnder(root)}
-	if m.Module != "github.com/altrace-dev-role/rashomon" {
+	if m.Module != "github.com/altrace-ai/rashomon" {
 		t.Fatalf("module path %q", m.Module)
 	}
 	s := graph.NewStore()
@@ -126,7 +126,7 @@ func TestConflicts_ImportCrossOnePerDirection(t *testing.T) {
 	}
 
 	in := strings.Replace(importCrossTree["internal/hook/hook.go"], "import \"fmt\"",
-		"import (\n\t\"fmt\"\n\n\t\"github.com/altrace-dev-role/rashomon/pgraph\"\n)\n\nvar _ = pgraph.X", 1)
+		"import (\n\t\"fmt\"\n\n\t\"github.com/altrace-ai/rashomon/pgraph\"\n)\n\nvar _ = pgraph.X", 1)
 	got := crossOf(t, s, m, "internal/hook/hook.go", in, seq)
 	seq++
 	if len(got) != 1 || got[0].RuleID != "to-pgraph" || got[0].Subject != "file:internal/hook/hook.go" ||
@@ -135,7 +135,7 @@ func TestConflicts_ImportCrossOnePerDirection(t *testing.T) {
 	}
 
 	out := strings.Replace(importCrossTree["pgraph/pgraph.go"], "import \"strings\"",
-		"import (\n\t\"strings\"\n\n\t\"github.com/altrace-dev-role/rashomon/internal/graph\"\n)\n\nvar _ = graph.X", 1)
+		"import (\n\t\"strings\"\n\n\t\"github.com/altrace-ai/rashomon/internal/graph\"\n)\n\nvar _ = graph.X", 1)
 	got = crossOf(t, s, m, "pgraph/pgraph.go", out, seq)
 	seq++
 	if len(got) != 1 || got[0].RuleID != "from-pgraph" || got[0].Subject != "file:pgraph/pgraph.go" ||
@@ -152,7 +152,7 @@ func TestConflicts_ImportCrossStandingNeverFires(t *testing.T) {
 	for k, v := range importCrossTree {
 		tree[k] = v
 	}
-	standing := "package hook\n\nimport _ \"github.com/altrace-dev-role/rashomon/pgraph\"\n\nvar A = 1\n"
+	standing := "package hook\n\nimport _ \"github.com/altrace-ai/rashomon/pgraph\"\n\nvar A = 1\n"
 	tree["internal/hook/hook.go"] = standing
 	_, m, s := importCrossFixture(t, tree)
 	if got := crossOf(t, s, m, "internal/hook/hook.go", strings.Replace(standing, "A = 1", "A = 2", 1), 1); len(got) != 0 {
@@ -171,7 +171,7 @@ func TestConflicts_ImportCrossStandingNeverFires(t *testing.T) {
 // same source into a non-test file of the same directory and gets one.
 func TestConflicts_ImportCrossTestFileNeverFires(t *testing.T) {
 	_, m, s := importCrossFixture(t, importCrossTree)
-	src := "package hook\n\nimport _ \"github.com/altrace-dev-role/rashomon/pgraph\"\n"
+	src := "package hook\n\nimport _ \"github.com/altrace-ai/rashomon/pgraph\"\n"
 	if got := crossOf(t, s, m, "internal/hook/hook_test.go", src, 1); len(got) != 0 {
 		t.Fatalf("a crossing import in a _test.go file: %s, want none (D5)", cstr(got))
 	}
@@ -190,7 +190,7 @@ func TestConflicts_ImportCrossTestFileNeverFires(t *testing.T) {
 // (TestConflicts_ImportCrossStandingNeverFires).
 func TestConflicts_ImportCrossBuildExcludedRefires(t *testing.T) {
 	rel := "internal/hook/never.go"
-	excluded := "//go:build never\n\npackage hook\n\nimport _ \"github.com/altrace-dev-role/rashomon/pgraph\"\n\nvar A = 1\n"
+	excluded := "//go:build never\n\npackage hook\n\nimport _ \"github.com/altrace-ai/rashomon/pgraph\"\n\nvar A = 1\n"
 	edits := []string{excluded, strings.Replace(excluded, "A = 1", "A = 2", 1), strings.Replace(excluded, "A = 1", "A = 3", 1)}
 
 	_, m, s := importCrossFixture(t, importCrossTree)

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/budget"
+	"github.com/altrace-ai/rashomon/internal/budget"
 )
 
 // ColdAllocConsistent reports a problem with an entry's cold_alloc_bytes_max

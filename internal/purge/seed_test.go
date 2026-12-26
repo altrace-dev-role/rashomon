@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/seed"
+	"github.com/altrace-ai/rashomon/internal/seed"
 )
 
 // TestSEED2d_PurgeTakesTheKeptCount: the kept before count `rashomon audit

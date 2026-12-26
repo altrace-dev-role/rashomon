@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/settings"
+	"github.com/altrace-ai/rashomon/internal/settings"
 )
 
 // PluginName is the name our own plugin manifest declares. A plugin's

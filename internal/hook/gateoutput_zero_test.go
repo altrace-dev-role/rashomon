@@ -3,7 +3,7 @@ package hook
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // TestGZ1b_AGreenDelegatedRunIsNotReadRed (GATEOUT-ZERO1, R29): live through

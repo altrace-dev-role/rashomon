@@ -15,10 +15,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/events"
-	"github.com/altrace-dev-role/rashomon/internal/events/payload"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
-	tracegemini "github.com/altrace-dev-role/rashomon/internal/trace/gemini"
+	"github.com/altrace-ai/rashomon/internal/events"
+	"github.com/altrace-ai/rashomon/internal/events/payload"
+	"github.com/altrace-ai/rashomon/internal/trace"
+	tracegemini "github.com/altrace-ai/rashomon/internal/trace/gemini"
 )
 
 // Name is the agent's name, in the installed command and on its events.

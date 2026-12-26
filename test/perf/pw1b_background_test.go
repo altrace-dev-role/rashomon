@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/budget"
+	"github.com/altrace-ai/rashomon/internal/budget"
 )
 
 // asyncHooks reads the plugin's hooks.json: every hook with async true,

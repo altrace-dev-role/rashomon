@@ -1,6 +1,6 @@
 package hook
 
-import "github.com/altrace-dev-role/rashomon/internal/gateout"
+import "github.com/altrace-ai/rashomon/internal/gateout"
 
 // outputRank orders what a call's two streams may each say of its run, the
 // worst first: a failure on either is the run's, since no runner prints one

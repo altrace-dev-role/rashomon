@@ -32,7 +32,7 @@ COMMIT = "TestWrapPreCommit_OnlyABrokenRuleIsAnError"
 m("WRAPCLI-1 a broken rule passes", C, "\treturn errBroken(len(rows))\n", "\treturn nil\n", COMMIT)
 m("WRAPCLI-1 a check not made stops the commit", C, "was not checked:\", err)\n\treturn nil\n", "was not checked:\", err)\n\treturn err\n", COMMIT)
 m("WRAPCLI-1 a panic stops the commit", C, "err := safe.Guard(func() error { return checkStaged(stdin, stdout, stderr) })", "err := checkStaged(stdin, stdout, stderr)", COMMIT)
-IMPORTS["WRAPCLI-1 a panic stops the commit"] = (C, "\t\"github.com/altrace-dev-role/rashomon/internal/safe\"\n", "")
+IMPORTS["WRAPCLI-1 a panic stops the commit"] = (C, "\t\"github.com/altrace-ai/rashomon/internal/safe\"\n", "")
 HOOK = "TestWrapPreCommit_TheHookIsGivenBackAsItWas"
 m("WRAPCLI-1 a hook's mode is changed", C, "mode, text = fi.Mode().Perm(), string(b)", "_, text = fi.Mode().Perm(), string(b)", HOOK)
 m("WRAPCLI-1 a hook of the check alone is left empty", C, "\tcase now == \"\":\n", "\tcase false && now == \"\":\n", HOOK)

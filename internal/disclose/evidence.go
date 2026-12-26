@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // evidenceFiles is the inventory's row for the channel-evidence marker (card
 // CHANNEL-EVIDENCE1), apart from defaultFiles for Law 10, as learnFiles and

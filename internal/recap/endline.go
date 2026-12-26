@@ -3,9 +3,9 @@ package recap
 import (
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/digest"
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/digest"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // EndParts is what the end line can print (card ENDLINE1: the PM's words,

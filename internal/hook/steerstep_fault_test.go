@@ -5,7 +5,7 @@ package hook
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/fault"
+	"github.com/altrace-ai/rashomon/internal/fault"
 )
 
 // TestST_FlushFailureBeforeThePrint: the steer line is durable before its

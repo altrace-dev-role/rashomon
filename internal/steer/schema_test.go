@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // TestFinding_Schema (W-M1.7, AD19, AC-X.5): the graph line kinds are a

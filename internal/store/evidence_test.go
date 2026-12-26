@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestCE1d_MarkerIsCreatedOnceAndKeepsItsVersion: the marker is an O_EXCL

@@ -3,7 +3,7 @@ package hook
 import (
 	"encoding/json"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // CallFacts is the landed call as a lesson's trigger reads it (learning PR

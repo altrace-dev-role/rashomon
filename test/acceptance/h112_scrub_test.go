@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/test/tools/hygiene"
+	"github.com/altrace-ai/rashomon/test/tools/hygiene"
 )
 
 // H-112 -- a captured payload is scrubbed before it is committed.

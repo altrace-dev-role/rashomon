@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // Manifests is the files that mark a Python project, those Fallbacks names

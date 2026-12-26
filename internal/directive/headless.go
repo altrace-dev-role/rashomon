@@ -1,6 +1,6 @@
 package directive
 
-import "github.com/altrace-dev-role/rashomon/internal/jsonscan"
+import "github.com/altrace-ai/rashomon/internal/jsonscan"
 
 // pPromptSource is the one path a headless pass reads beside typedPaths: it
 // is the index after the table's last, so the pass every other session runs

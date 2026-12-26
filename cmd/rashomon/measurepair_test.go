@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/measure"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/measure"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestMS1p_MeasurePairReadsItsArguments: two `--session ID --arm ARM` pairs

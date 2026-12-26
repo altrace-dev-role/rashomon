@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/learn"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
-	"github.com/altrace-dev-role/rashomon/internal/xray"
-	"github.com/altrace-dev-role/rashomon/internal/xray/outage"
+	"github.com/altrace-ai/rashomon/internal/learn"
+	"github.com/altrace-ai/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/xray"
+	"github.com/altrace-ai/rashomon/internal/xray/outage"
 )
 
 // The kinds of episode the detectors give, by the words they are kept under;

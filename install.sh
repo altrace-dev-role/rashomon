@@ -1,7 +1,7 @@
 #!/bin/sh
 # rashomon installer.
 #
-#   curl -fsSL https://raw.githubusercontent.com/altrace-dev-role/rashomon/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/altrace-ai/rashomon/main/install.sh | sh
 #
 # What this script will and will not do, stated up front because a script you
 # pipe into a shell deserves to say so:
@@ -33,7 +33,7 @@
 
 set -eu
 
-REPO="${RASHOMON_REPO:-altrace-dev-role/rashomon}"
+REPO="${RASHOMON_REPO:-altrace-ai/rashomon}"
 BASE_URL="${RASHOMON_BASE_URL:-https://github.com/${REPO}/releases/download}"
 LATEST_SUMS_URL="https://github.com/${REPO}/releases/latest/download/checksums.txt"
 INSTALL_DIR="${RASHOMON_INSTALL_DIR:-${HOME}/.local/bin}"
@@ -168,7 +168,7 @@ if [ "$PGRAPH" = yes ]; then
   say "  installed ${INSTALL_DIR}/pgraph"
 else
   say "  this release carries no pgraph; a Go repository needs it (Go 1.26 or later):"
-  say "    go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main"
+  say "    go install github.com/altrace-ai/rashomon/pgraph/cmd/pgraph@main"
 fi
 
 # The binaries the verified archive holds, and nothing else. Nothing here

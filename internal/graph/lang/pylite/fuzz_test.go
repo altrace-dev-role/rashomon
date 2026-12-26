@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // grown is head, unit repeated until it holds size bytes or so, and tail: the

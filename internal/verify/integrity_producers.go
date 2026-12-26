@@ -3,8 +3,8 @@ package verify
 import (
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // gateConfigEdited adds a gate_config_edited entry to out for each write in

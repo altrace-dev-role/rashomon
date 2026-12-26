@@ -10,7 +10,7 @@ m("test-1  the fuzz job's floor is left behind the tree", ".github/workflows/ci.
   "TestRubricTEST1_FuzzJobFloorIsTheTreeCount")
 m("test-1  the fuzz job finds its targets by grep", ".github/workflows/ci.yaml",
   "for name in $(go test \"$pkg\" -list '^Fuzz' | grep '^Fuzz' || true); do",
-  "for name in $(grep -rho '^func Fuzz[A-Za-z0-9_]*' \"${pkg#github.com/altrace-dev-role/rashomon/}\" | cut -c6-); do", "TestRubricTEST1_")
+  "for name in $(grep -rho '^func Fuzz[A-Za-z0-9_]*' \"${pkg#github.com/altrace-ai/rashomon/}\" | cut -c6-); do", "TestRubricTEST1_")
 m("test-1  a run that did not fuzz counts", ".github/workflows/ci.yaml",
   "                if ! grep -q '^fuzz: elapsed' \"$log\"; then", "                if false; then", "TestRubricTEST1_")
 m("test-1  the first failing target stops the rest", ".github/workflows/ci.yaml",

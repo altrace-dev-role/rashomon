@@ -1,8 +1,8 @@
 package disclose
 
 import (
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // checkpointFiles is the inventory's rows for the project's last two

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/regfile"
 )
 
 // MaxGitFileBytes is the most this package reads of each git file it

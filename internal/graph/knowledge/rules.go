@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // Refusal is one predicate of an otherwise admitted row that Rules did not

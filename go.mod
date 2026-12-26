@@ -1,4 +1,4 @@
-module github.com/altrace-dev-role/rashomon
+module github.com/altrace-ai/rashomon
 
 // No `toolchain` directive on purpose, matching the convention in the sibling
 // repository: builder images set GOTOOLCHAIN=local, which ignores it, so it

@@ -13,8 +13,8 @@ m("RUBRIC hld-4 the digest links the report's read step", "internal/digest/diges
   "\t_ = gather.WithNonoTrail\n\td := build(run, gaps, promptID, lastAssistantMessage, now)\n",
   "TestRubricHLD4_TheDigestOpensNoFileOfItsOwn|TestRubricHLD4_TheVerdictPackagesLinkNoReadStep")
 IMPORTS["RUBRIC hld-4 the digest links the report's read step"] = (
-  "internal/digest/digest.go", "\t\"github.com/altrace-dev-role/rashomon/internal/report\"\n",
-  "\t\"github.com/altrace-dev-role/rashomon/internal/report\"\n\t\"github.com/altrace-dev-role/rashomon/internal/report/gather\"\n")
+  "internal/digest/digest.go", "\t\"github.com/altrace-ai/rashomon/internal/report\"\n",
+  "\t\"github.com/altrace-ai/rashomon/internal/report\"\n\t\"github.com/altrace-ai/rashomon/internal/report/gather\"\n")
 m("RUBRIC hld-4 report reads the sandbox trail itself", "internal/report/assemble.go",
   "\tsess.Nono = buildNono(in.Nono, nonoConfigured, madeMCPCall(run), declaredHosts(run), forgotten)\n",
   "\tf, _ := os.Open(\"\")\n\tsess.Nono = buildNono(nono.Observe(f, \"\", SessionWindow(run)), nonoConfigured, madeMCPCall(run), declaredHosts(run), forgotten)\n",
@@ -26,5 +26,5 @@ m("RUBRIC hld-4 report writes the project baseline itself", "internal/report/des
   "func AnsweredNovelty(established bool, known, evicted int, novel []string, failure string) Novelty {\n\t_ = baseline.Key\n",
   "TestRubricHLD4_NoReportFileReachesTheFilesystem|TestRubricHLD4_TheVerdictPackagesLinkNoReadStep")
 IMPORTS["RUBRIC hld-4 report writes the project baseline itself"] = (
-  "internal/report/destinations.go", "\t\"github.com/altrace-dev-role/rashomon/internal/store\"\n",
-  "\t\"github.com/altrace-dev-role/rashomon/internal/baseline\"\n\t\"github.com/altrace-dev-role/rashomon/internal/store\"\n")
+  "internal/report/destinations.go", "\t\"github.com/altrace-ai/rashomon/internal/store\"\n",
+  "\t\"github.com/altrace-ai/rashomon/internal/baseline\"\n\t\"github.com/altrace-ai/rashomon/internal/store\"\n")

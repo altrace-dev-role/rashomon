@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // Rows T55 to T59 (joined the table by the pm's ruling 63 of 6:08 PM 12-02, on

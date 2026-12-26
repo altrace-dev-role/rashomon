@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang"
+	"github.com/altrace-ai/rashomon/internal/graph/lang"
 )
 
 // TestLeftOut_ANamedPipeOrALinkNamedPyvenvCfgIsNotAnEnvironment: LeftOut

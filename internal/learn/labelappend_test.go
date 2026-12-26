@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // pairRow is a row a pair writer would append for npm-ci.

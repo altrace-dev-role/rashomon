@@ -3,10 +3,10 @@ package main
 import (
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/gateinfer"
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/gateinfer"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // inferredGate is the Stop's inferred test gate (card GATE-INFER1, W3'):

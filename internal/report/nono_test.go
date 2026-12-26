@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/nono"
+	"github.com/altrace-ai/rashomon/internal/nono"
 )
 
 // trailWith is an observed trail holding the given events, at one instant.

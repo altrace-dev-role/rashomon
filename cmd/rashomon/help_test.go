@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/install"
 )
 
 // TestRubricNAMING4_HelpNamesEveryInstalledEvent: --help names every event

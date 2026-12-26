@@ -9,7 +9,7 @@ package learn
 import (
 	"math"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // Tier is where a lesson stands. Proposed is a candidate no person has

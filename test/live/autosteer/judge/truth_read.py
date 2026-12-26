@@ -17,7 +17,7 @@ import collections
 import json
 import sys
 
-MODULE = "github.com/altrace-dev-role/rashomon/"
+MODULE = "github.com/altrace-ai/rashomon/"
 
 
 def norm(s):

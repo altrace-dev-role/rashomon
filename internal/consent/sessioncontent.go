@@ -3,8 +3,8 @@ package consent
 import (
 	"errors"
 
-	"github.com/altrace-dev-role/rashomon/internal/disclose"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/disclose"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // ErrSessionContentMarker wraps Append's error when the consent line is

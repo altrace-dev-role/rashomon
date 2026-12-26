@@ -21,7 +21,7 @@ m("WM-4.3 a stop counts as a start", P,
   "markFired(st, sessionOf(payload), event)", "markFired(st, sessionOf(payload), install.EventSubagentStart)", MARKER)
 m("WM-4.3 another event is marked", P,
   "\tif name == install.EventSubagentStart || name == install.EventSubagentStop {\n", "\tif name != \"\" {\n", ASIDE)
-IMPORTS["WM-4.3 another event is marked"] = (P, "\t\"github.com/altrace-dev-role/rashomon/internal/install\"\n", "")
+IMPORTS["WM-4.3 another event is marked"] = (P, "\t\"github.com/altrace-ai/rashomon/internal/install\"\n", "")
 m("WM-4.3 a paused machine is marked", P, " || pausedNow() {", " {", ASIDE)
 m("WM-4.3 another install's entry marks", P, " || standsDown(args, st, stderr) {", " {", ASIDE)
 m("WM-4.3 no start reads as a hook that did not fire", S,

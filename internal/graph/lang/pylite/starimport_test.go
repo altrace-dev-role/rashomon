@@ -5,8 +5,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lang/pylite"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/lang/pylite"
 )
 
 // TestStarImport_ImportsItsModuleAndBindsNoName: a star import (from m

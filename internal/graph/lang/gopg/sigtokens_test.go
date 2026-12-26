@@ -113,7 +113,7 @@ func TestGopgSig_Spellings(t *testing.T) {
 // claim about linked symbols that an import list cannot make. The control:
 // go/parser is listed, so an empty list does not pass.
 func TestGopgOverlay_LinksNoPrinter(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", "github.com/altrace-dev-role/rashomon/cmd/rashomon").Output()
+	out, err := exec.Command("go", "list", "-deps", "github.com/altrace-ai/rashomon/cmd/rashomon").Output()
 	if err != nil {
 		t.Fatalf("go list -deps: %v", err)
 	}

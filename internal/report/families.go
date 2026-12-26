@@ -4,7 +4,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Family coverage answers "which of this session's network-capable tools ran,

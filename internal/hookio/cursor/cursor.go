@@ -15,10 +15,10 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/altrace-dev-role/rashomon/internal/events"
-	"github.com/altrace-dev-role/rashomon/internal/events/payload"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
-	tracecursor "github.com/altrace-dev-role/rashomon/internal/trace/cursor"
+	"github.com/altrace-ai/rashomon/internal/events"
+	"github.com/altrace-ai/rashomon/internal/events/payload"
+	"github.com/altrace-ai/rashomon/internal/trace"
+	tracecursor "github.com/altrace-ai/rashomon/internal/trace/cursor"
 )
 
 // Name is the agent's name, in the installed command and on its events.

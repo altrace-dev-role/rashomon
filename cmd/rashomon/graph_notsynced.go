@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/platform"
+	"github.com/altrace-ai/rashomon/internal/platform"
 )
 
 // executablePath is os.Executable: a variable so a test can name the binary.

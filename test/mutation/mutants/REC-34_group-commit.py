@@ -59,7 +59,7 @@ m("REC-34 an accepted barrier falls back to a full sync", "internal/store/sync_d
   "\t\tcase errno == 0:\n\t\t\tfault.RecordSync(fault.SyncBarrier, f.Name())\n\t\t\treturn false, nil\n",
   "\t\tcase errno == 0:\n\t\t\treturn false, syncFull(f)\n", "TestREC34_")
 IMPORTS["REC-34 an accepted barrier falls back to a full sync"] = ("internal/store/sync_darwin.go",
-  "import (\n\t\"os\"\n\t\"syscall\"\n\n\t\"github.com/altrace-dev-role/rashomon/internal/fault\"\n)",
+  "import (\n\t\"os\"\n\t\"syscall\"\n\n\t\"github.com/altrace-ai/rashomon/internal/fault\"\n)",
   "import (\n\t\"os\"\n\t\"syscall\"\n)")
 # An accepted barrier followed by a full sync the recorder never hears of: the
 # recorder logs the barrier, so REC-34's acceptance test stays green, and only

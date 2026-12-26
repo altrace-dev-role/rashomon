@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // TestTRU23_TheCheckpointsHaveARowOfTheirOwn (INDEX-POINTER-FILE1): the

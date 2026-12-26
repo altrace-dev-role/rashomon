@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/figure"
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/graph/engine"
-	"github.com/altrace-dev-role/rashomon/internal/graph/enrich"
-	"github.com/altrace-dev-role/rashomon/internal/graph/lexicon"
+	"github.com/altrace-ai/rashomon/internal/figure"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph/engine"
+	"github.com/altrace-ai/rashomon/internal/graph/enrich"
+	"github.com/altrace-ai/rashomon/internal/graph/lexicon"
 )
 
 // webFiles is a project of one unit that needs no producer of its own: two

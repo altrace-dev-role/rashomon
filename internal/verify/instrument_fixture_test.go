@@ -15,10 +15,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/harness"
-	"github.com/altrace-dev-role/rashomon/internal/intent"
-	"github.com/altrace-dev-role/rashomon/internal/shape"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/harness"
+	"github.com/altrace-ai/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/shape"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // fxUser is a user record of prompt id, a prompt or, with a tool id, the
@@ -168,7 +168,7 @@ func TestTurnTruth_SharesNoCode(t *testing.T) {
 	if bad := tForeign(t, src); len(bad) != 0 {
 		t.Errorf("the truth file reaches outside itself and the standard library: %v", bad)
 	}
-	ctl := "package x\nimport \"github.com/altrace-dev-role/rashomon/internal/shape\"\nfunc f() string { rDecidedBy(nil, \"\", 0); return shape.VerbRead }\n"
+	ctl := "package x\nimport \"github.com/altrace-ai/rashomon/internal/shape\"\nfunc f() string { rDecidedBy(nil, \"\", 0); return shape.VerbRead }\n"
 	if bad := tForeign(t, []byte(ctl)); len(bad) != 2 {
 		t.Errorf("control: %v, want the import and the call", bad)
 	}

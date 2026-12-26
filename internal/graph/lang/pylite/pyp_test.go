@@ -5,7 +5,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // The reader of card PY-P: a call whose name directly follows the open paren

@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/safe"
+	"github.com/altrace-ai/rashomon/internal/safe"
 )
 
 // EnvVar selects a fault. Its value is either "<kind>", which fires at the

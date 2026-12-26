@@ -11,9 +11,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/altrace-dev-role/rashomon/internal/rootio"
-	"github.com/altrace-dev-role/rashomon/internal/ui/graphview"
-	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
+	"github.com/altrace-ai/rashomon/internal/rootio"
+	"github.com/altrace-ai/rashomon/internal/ui/graphview"
+	"github.com/altrace-ai/rashomon/internal/ui/pagetext"
 )
 
 type dirList []string

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/xray"
+	"github.com/altrace-ai/rashomon/internal/xray"
 )
 
 // The kinds of beat a written session has (demoStep.kind).

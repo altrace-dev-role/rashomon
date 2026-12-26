@@ -1,8 +1,8 @@
 package disclose
 
 import (
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // passedFiles is the inventory's rows for when a project's test command

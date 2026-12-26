@@ -3,7 +3,7 @@ package report
 import (
 	"sort"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // LinkUnknown is the value of a field nothing in the record can fill: a

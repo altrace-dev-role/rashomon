@@ -3,7 +3,7 @@ package disclose
 import (
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Cite values a Paragraph carries. A layer paragraph cites the screen

@@ -82,8 +82,8 @@ m("GI-1 the brief infers by a registry of its own", B,
   "gateinfer.Infer(root, reg.TestNames()...)", "gateinfer.Infer(root, index.Wire().TestNames()...)",
   "TestGI1b_TheTestsLineReadsTheCallersRegistry")
 IMPORTS["GI-1 the brief infers by a registry of its own"] = (
-  B, "\t\"github.com/altrace-dev-role/rashomon/internal/graph/lang\"\n",
-  "\t\"github.com/altrace-dev-role/rashomon/internal/graph/index\"\n\t\"github.com/altrace-dev-role/rashomon/internal/graph/lang\"\n")
+  B, "\t\"github.com/altrace-ai/rashomon/internal/graph/lang\"\n",
+  "\t\"github.com/altrace-ai/rashomon/internal/graph/index\"\n\t\"github.com/altrace-ai/rashomon/internal/graph/lang\"\n")
 m("GI-1 a spec test gate does not win", C,
   "if root == \"\" || sp != nil && slices.ContainsFunc(sp.Gates", "if root == \"\" || false && sp != nil && slices.ContainsFunc(sp.Gates",
   "TestGI1c_")

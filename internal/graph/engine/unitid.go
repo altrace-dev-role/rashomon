@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // Units by id: a unit is its id, and one path can hold several

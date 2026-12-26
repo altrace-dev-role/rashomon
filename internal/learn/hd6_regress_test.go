@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/regfile"
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/regfile"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestHD6_ArmedWithNoEpochReadsALineUnderAnyKeyOfTheLesson (HD6-1): a lesson

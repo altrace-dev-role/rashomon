@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/test/tools/hygiene"
+	"github.com/altrace-ai/rashomon/test/tools/hygiene"
 )
 
 const budgetsRel = "test/perf/budgets.json"

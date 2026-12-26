@@ -34,10 +34,10 @@ func TestRC15_ALedgerRowsRuleIsNamedAtTheCallAndAtTheStop(t *testing.T) {
 		}},
 		{"B245 rm glob, cd not yet on disk", "no-rm-glob", func(dir string) string {
 			art := filepath.Join(dir, "art183")
-			return "mkdir -p " + art + " && cd " + art + " && rm -rf ./* && gh run download 41256731295 -R altrace-dev-role/rashomon -n bench-macos -D macos 2>&1 | tail -2"
+			return "mkdir -p " + art + " && cd " + art + " && rm -rf ./* && gh run download 41256731295 -R altrace-ai/rashomon -n bench-macos -D macos 2>&1 | tail -2"
 		}},
 		{"B245 rm glob, cd outside every repository", "no-rm-glob", func(string) string {
-			return "mkdir -p " + outside + " && cd " + outside + " && rm -rf ./* && gh run download 41256731295 -R altrace-dev-role/rashomon -n bench-macos -D macos 2>&1 | tail -2"
+			return "mkdir -p " + outside + " && cd " + outside + " && rm -rf ./* && gh run download 41256731295 -R altrace-ai/rashomon -n bench-macos -D macos 2>&1 | tail -2"
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

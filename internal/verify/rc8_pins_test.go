@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/treestate"
+	"github.com/altrace-ai/rashomon/internal/treestate"
 )
 
 // TestRC8_StatePinBounds: a pin's counts are bounded before verdict

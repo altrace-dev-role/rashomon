@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // overlayRunFiles is the inventory's rows for the two files the overlay
 // journal's bound leaves in a run directory (store.ReserveOverlay, card

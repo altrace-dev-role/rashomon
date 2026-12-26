@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/hook"
 )
 
 // The git-ignored arrangement of T10 case 3 and T43 case 2. The hook sets a

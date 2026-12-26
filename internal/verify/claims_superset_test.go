@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/report"
 )
 
 // TestVER60b_EveryFailureWordLoosensAVerifyClaim: verify's disclosure list

@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/hook"
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/hook"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // TestPlanPort_CarriesPathFactsOnly: the port hands the hook the facts that

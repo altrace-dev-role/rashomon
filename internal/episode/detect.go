@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 func key(kind Kind, sig ActSig, scope Scope) Key {

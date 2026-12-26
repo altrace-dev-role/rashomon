@@ -7,10 +7,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/altrace-dev-role/rashomon/internal/ui/pagetext"
+	"github.com/altrace-ai/rashomon/internal/ui/pagetext"
 
-	"github.com/altrace-dev-role/rashomon/internal/directive"
-	"github.com/altrace-dev-role/rashomon/internal/gad"
+	"github.com/altrace-ai/rashomon/internal/directive"
+	"github.com/altrace-ai/rashomon/internal/gad"
 )
 
 // carriedShare is the share of a rule's content words a summary must hold for

@@ -37,11 +37,11 @@ m("W10 a no-spec mark is written to a pipe", SN, "onlyRegular(" + OPEN + ")", OP
 m("W10 a small file's open waits on a pipe", SS, "os.O_CREATE|os.O_TRUNC|os.O_WRONLY|noWait", "os.O_CREATE|os.O_TRUNC|os.O_WRONLY", PIPE)
 m("W10 a table is read past its cap", TS, "name), limit)", "name), 1<<62)", CAP)
 m("W10 a table's read waits on a pipe", TS, "regfile.ReadCapped(filepath.Join(s.RunDir(sessionID), name), limit)", "os.ReadFile(filepath.Join(s.RunDir(sessionID), name))", "TestW9_ANamedPipeAtASmallFileIsRefusedAtOnce")
-IMPORTS["W10 a table's read waits on a pipe"] = (TS, '\t"strings"\n\n\t"github.com/altrace-dev-role/rashomon/internal/regfile"\n)', '\t"strings"\n)')
+IMPORTS["W10 a table's read waits on a pipe"] = (TS, '\t"strings"\n\n\t"github.com/altrace-ai/rashomon/internal/regfile"\n)', '\t"strings"\n)')
 m("W10 a caller's open of anything is a regular file", RF, "if err != nil || st.regular {", "if err != nil || st.regular || true {", OWN)
 m("W10 a refused open is left open", RF, 'return unlessRefused(f, &fs.PathError{Op: "open", Path: f.Name(), Err: ErrNotRegular})', 'return nil, &fs.PathError{Op: "open", Path: f.Name(), Err: ErrNotRegular}', OWN)
 m("W10 a folder's listing waits on a pipe in its place", W, "regfile.OpenDir(path)", "os.Open(path)", "TestW94_AFIFOInAFoldersPlaceEndsItsListingAtOnce")
-IMPORTS["W10 a folder's listing waits on a pipe in its place"] = (W, '\t"time"\n\n\t"github.com/altrace-dev-role/rashomon/internal/regfile"\n)', '\t"time"\n)')
+IMPORTS["W10 a folder's listing waits on a pipe in its place"] = (W, '\t"time"\n\n\t"github.com/altrace-ai/rashomon/internal/regfile"\n)', '\t"time"\n)')
 
 # recap.json, replaced since it was read.
 m("W10 a Stop writes back the state it read", R, "\t\ts = s.merged(path, current)\n", "", STALE)

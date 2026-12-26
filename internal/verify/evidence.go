@@ -3,7 +3,7 @@ package verify
 import (
 	"slices"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/spec"
 )
 
 // Expected evidence (card 3.3, D117): the task file (3.2) states the demand,

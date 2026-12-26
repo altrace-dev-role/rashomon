@@ -118,8 +118,8 @@ m("VER-1.8 the count sentence is on every row", E, "\tcase row == RowFindings:\n
 m("VER-1.8r Evaluate hands integrity no pick", E,
   "integrity(run, picked, writes, 0, at, pt.StoreRoot)", "integrity(run, nil, writes, 0, at, pt.StoreRoot)", "TestINT15_")
 m("VER-1.8r verify imports report again", I,
-  '\t"github.com/altrace-dev-role/rashomon/internal/store"\n',
-  '\t_ "github.com/altrace-dev-role/rashomon/internal/report"\n\t"github.com/altrace-dev-role/rashomon/internal/store"\n', "TestRES2d_")
+  '\t"github.com/altrace-ai/rashomon/internal/store"\n',
+  '\t_ "github.com/altrace-ai/rashomon/internal/report"\n\t"github.com/altrace-ai/rashomon/internal/store"\n', "TestRES2d_")
 m("VER-1.8r an other edit between still pairs", P, " && others == prev.others && ", " && ", "TestINT14_|TestINT15_")
 m("VER-1.8r the test count need not rise", P, " && tests > prev.tests && ", " && ", "TestINT14_")
 m("VER-1.8r the order of the pair is not read", P, " && prev.failed && ok && ", " && prev.failed != failed && ", "TestINT14_")

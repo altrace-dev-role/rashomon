@@ -3,8 +3,8 @@ package verify
 import (
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/spec"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/spec"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
 )
 
 // LabelClass is the class VERIFY puts on a finding's label (2.2.9; Archive

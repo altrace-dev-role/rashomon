@@ -1,6 +1,6 @@
 package editmarks
 
-import glang "github.com/altrace-dev-role/rashomon/internal/graph/lang"
+import glang "github.com/altrace-ai/rashomon/internal/graph/lang"
 
 // Version is the version of the pattern table below, the Version every mark
 // this package produces carries. A change to a row, or an added row, is a new

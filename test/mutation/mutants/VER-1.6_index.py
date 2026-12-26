@@ -6,9 +6,9 @@
 # input is rashomon's own file, read under a cap with a closed shape.
 I = "internal/verify/index.go"
 S = "internal/store/install_record.go"
-INDEX_IMPORTS = ("\t\"github.com/altrace-dev-role/rashomon/internal/baseline\"\n"
-                 "\t\"github.com/altrace-dev-role/rashomon/internal/regfile\"\n"
-                 "\t\"github.com/altrace-dev-role/rashomon/internal/store\"\n")
+INDEX_IMPORTS = ("\t\"github.com/altrace-ai/rashomon/internal/baseline\"\n"
+                 "\t\"github.com/altrace-ai/rashomon/internal/regfile\"\n"
+                 "\t\"github.com/altrace-ai/rashomon/internal/store\"\n")
 
 # Required.
 m("VER-1.6 the session threshold is one too high", I,
@@ -100,7 +100,7 @@ m("VER-1.6 the index is written in place, not renamed over", I,
   "\tif err := store.ReplaceFile(path, encoded); err != nil {\n",
   "\tif err := os.WriteFile(path, encoded, 0o600); err != nil {\n", "TestIDX4_")
 IMPORTS["VER-1.6 the index is written in place, not renamed over"] = (I,
-  INDEX_IMPORTS, "\t\"github.com/altrace-dev-role/rashomon/internal/baseline\"\n\t\"github.com/altrace-dev-role/rashomon/internal/regfile\"\n")
+  INDEX_IMPORTS, "\t\"github.com/altrace-ai/rashomon/internal/baseline\"\n\t\"github.com/altrace-ai/rashomon/internal/regfile\"\n")
 m("VER-1.6 the index file is written 0644", S,
   "\tif err := tmp.Chmod(fileMode); err != nil {\n", "\tif err := tmp.Chmod(0o644); err != nil {\n", "TestIDX4_")
 

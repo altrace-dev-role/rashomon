@@ -3,7 +3,7 @@ package editmarks
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestEM11_TheTableFitsTheStoresCaps: every id the table mints, and the basis

@@ -9,9 +9,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/backtest"
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/backtest"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // backtestUsage is the usage screen's backtest entry, joined as receiptUsage

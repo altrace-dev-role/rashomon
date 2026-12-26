@@ -205,7 +205,7 @@ fi
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TAG=${RA_TAG:-v1.2.0-alpha.1}
 VER=${TAG#v}
-REPO=${RA_REPO:-altrace-dev-role/rashomon}
+REPO=${RA_REPO:-altrace-ai/rashomon}
 EVID=${RA_EVIDENCE:-$ROOT/.handoff/evidence}
 CFG=${CLAUDE_CONFIG_DIR:-$HOME/.claude-probe}
 HEADLESS=${RA_HEADLESS:-0}

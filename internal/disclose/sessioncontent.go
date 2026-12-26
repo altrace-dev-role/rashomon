@@ -1,6 +1,6 @@
 package disclose
 
-import "github.com/altrace-dev-role/rashomon/internal/store"
+import "github.com/altrace-ai/rashomon/internal/store"
 
 // SessionContentScope is the scope_version whose screen names the session's
 // content kept under the store's graph directory (ruling 15, W-M2.11 step

@@ -3,7 +3,7 @@ package hook
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer"
+	"github.com/altrace-ai/rashomon/internal/steer"
 )
 
 // TestPF1m_PromptContextDrawsAsThePostDoes: the preflight's Route context,

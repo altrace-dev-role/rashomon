@@ -62,7 +62,7 @@ func TestH17_NoNetworkInTheRecordersDependencyGraph(t *testing.T) {
 		if why, bad := forbiddenImports[pkg]; bad {
 			t.Errorf("the recorder depends on %s, which %s", pkg, why)
 		}
-		if strings.HasPrefix(pkg, "github.com/altrace-dev-role/rashomon/") {
+		if strings.HasPrefix(pkg, "github.com/altrace-ai/rashomon/") {
 			recorderPkgs++
 		}
 	}
@@ -187,7 +187,7 @@ func TestH17_HandlerOpensNoSockets(t *testing.T) {
 var sanctionedSource = map[string]string{}
 
 // rashomonModule is this module's import path.
-const rashomonModule = "github.com/altrace-dev-role/rashomon"
+const rashomonModule = "github.com/altrace-ai/rashomon"
 
 // moduleImports lists every package of this module with its own import
 // statements: the non-test imports, which are what a binary can link.

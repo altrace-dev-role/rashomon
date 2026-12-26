@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/altrace-dev-role/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace"
 )
 
 // FingerprintVersion is the version of the masking rule and of how a line is

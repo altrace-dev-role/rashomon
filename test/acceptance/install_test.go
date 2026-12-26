@@ -92,7 +92,7 @@ const alphaClosing = "Network traffic is not observed. The report lists the host
 // there.
 const (
 	noPgraphNote    = "  this release carries no pgraph; a Go repository needs it (Go 1.26 or later):"
-	pgraphGoInstall = "    go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main"
+	pgraphGoInstall = "    go install github.com/altrace-ai/rashomon/pgraph/cmd/pgraph@main"
 )
 
 // cliWithPgraph is the CLI archive as a release with pgraph builds it.
@@ -458,7 +458,7 @@ func TestInstall_TheLatestReleaseNeedsNoAPI(t *testing.T) {
 	writeShim(t, shims, "curl", curlShim)
 	run := runInstaller(t, release, "", shims+string(os.PathListSeparator)+os.Getenv("PATH"))
 	assertPlaced(t, run, cli, proxy, "pgraph", "rashomon")
-	want := []string{"https://github.com/altrace-dev-role/rashomon/releases/latest/download/checksums.txt",
+	want := []string{"https://github.com/altrace-ai/rashomon/releases/latest/download/checksums.txt",
 		"https://release.invalid/download/v0.0.2/" + cli}
 	for _, w := range want {
 		if !slices.Contains(run.requested, w) {
@@ -487,7 +487,7 @@ func TestInstall_FailuresSayWhatToDoWithoutGo(t *testing.T) {
 		name, uname string
 		want, not   []string
 	}{
-		{"no latest release readable", "", []string{"RASHOMON_VERSION=<tag>", "github.com/altrace-dev-role/rashomon/releases"},
+		{"no latest release readable", "", []string{"RASHOMON_VERSION=<tag>", "github.com/altrace-ai/rashomon/releases"},
 			[]string{"go install"}},
 		{"Git Bash", "MINGW64_NT-10.0-22631", []string{"Windows is not supported yet", "WSL"},
 			[]string{"this release ships macOS and Linux"}},

@@ -25,7 +25,7 @@ m('PGR-1 install.sh copies pgraph without looking for it', 'install.sh',
 
 # The note keeps its first line and loses the command that gets pgraph.
 m('PGR-1 the note names no way to get pgraph', 'install.sh',
-  '  say "    go install github.com/altrace-dev-role/rashomon/pgraph/cmd/pgraph@main"\n',
+  '  say "    go install github.com/altrace-ai/rashomon/pgraph/cmd/pgraph@main"\n',
   '', 'TestInstall_AnOlderReleaseWithoutPgraph')
 
 # The exit trap removes the download folder alone, as it did before pgraph

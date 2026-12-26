@@ -13,13 +13,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/linescan"
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/trace"
-	"github.com/altrace-dev-role/rashomon/internal/trace/claudecode"
-	"github.com/altrace-dev-role/rashomon/internal/trace/codex"
-	"github.com/altrace-dev-role/rashomon/internal/trace/cursor"
-	"github.com/altrace-dev-role/rashomon/internal/trace/gemini"
+	"github.com/altrace-ai/rashomon/internal/linescan"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/trace"
+	"github.com/altrace-ai/rashomon/internal/trace/claudecode"
+	"github.com/altrace-ai/rashomon/internal/trace/codex"
+	"github.com/altrace-ai/rashomon/internal/trace/cursor"
+	"github.com/altrace-ai/rashomon/internal/trace/gemini"
 )
 
 // Reader is one agent's sessions.

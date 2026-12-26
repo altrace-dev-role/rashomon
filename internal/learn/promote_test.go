@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/episode"
 )
 
 // taintedLessons is an import file whose first row is tainted and claims that

@@ -13,8 +13,8 @@ package render
 import (
 	"reflect"
 
-	"github.com/altrace-dev-role/rashomon/internal/steer/pattern"
-	"github.com/altrace-dev-role/rashomon/internal/steer/render/slot"
+	"github.com/altrace-ai/rashomon/internal/steer/pattern"
+	"github.com/altrace-ai/rashomon/internal/steer/render/slot"
 )
 
 // TaskPreflightUnitBriefBinding is a unit's brief as the post says it: the

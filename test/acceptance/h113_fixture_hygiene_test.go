@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/test/tools/hygiene"
+	"github.com/altrace-ai/rashomon/test/tools/hygiene"
 )
 
 // H-113 -- no committed fixture carries a secret or an account's shape.

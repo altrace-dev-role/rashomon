@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/episode"
+	"github.com/altrace-ai/rashomon/internal/episode"
 )
 
 // deltaDays are three sessions on three days whose one episode was resolved

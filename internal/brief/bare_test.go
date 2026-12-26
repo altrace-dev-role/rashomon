@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph/index"
+	"github.com/altrace-ai/rashomon/internal/graph/index"
 )
 
 // TestBRIEFBARE_ABareRootCountsItsPythonDirectories: a root that holds no

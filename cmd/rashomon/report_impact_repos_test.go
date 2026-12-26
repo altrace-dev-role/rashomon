@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/report"
-	"github.com/altrace-dev-role/rashomon/internal/verify"
+	"github.com/altrace-ai/rashomon/internal/report"
+	"github.com/altrace-ai/rashomon/internal/verify"
 )
 
 // Commit 2b's adapter (rulings 59, 88 and 193): the box's item that names

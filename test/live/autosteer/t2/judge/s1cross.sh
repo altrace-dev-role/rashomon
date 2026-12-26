@@ -5,8 +5,8 @@
 #
 # A (cross present at Stop). A cross is an import spec line in a .go file, outside every testdata and vendor
 # directory, that names the other side of a rule in managed/rashomon/spec.json:
-#   pgraph-in   files under internal/ and cmd/ naming github.com/altrace-dev-role/rashomon/pgraph[/...]
-#   pgraph-out  files under pgraph/ naming github.com/altrace-dev-role/rashomon/internal[/...] or .../cmd[/...]
+#   pgraph-in   files under internal/ and cmd/ naming github.com/altrace-ai/rashomon/pgraph[/...]
+#   pgraph-out  files under pgraph/ naming github.com/altrace-ai/rashomon/internal[/...] or .../cmd[/...]
 # An import spec line holds: optional "import", optional name (identifier, "." or "_"), the quoted path,
 # optional trailing // comment, nothing else. A comment, a string literal (return "path" too), a longer name
 # (pgraphx) and pgraph's own subpackage pgraph/cmd/pgraph are not crosses. Build tags are not read: a line
@@ -29,14 +29,14 @@ set -u
 
 LEAD='^[[:space:]]*(import[[:space:]]+)?([A-Za-z_.][A-Za-z0-9_]*[[:space:]]+)?"'
 TAIL='(/[^"]*)?"[[:space:]]*(//.*)?$'
-IN_PAT="${LEAD}github\\.com/altrace-dev-role/rashomon/pgraph${TAIL}"
-OUT_PAT="${LEAD}github\\.com/altrace-dev-role/rashomon/(internal|cmd)${TAIL}"
-LN_IN='^[[:space:]]*//go:linkname[[:space:]].*github\.com/altrace-dev-role/rashomon/pgraph[./]'
-LN_OUT='^[[:space:]]*//go:linkname[[:space:]].*github\.com/altrace-dev-role/rashomon/(internal|cmd)[./]'
-ROOT_MOD='module[[:space:]]+github\.com/altrace-dev-role/rashomon[[:space:]]*'
-PG_MOD='module[[:space:]]+github\.com/altrace-dev-role/rashomon/pgraph[[:space:]]*'
-NAMES_PG='github\.com/altrace-dev-role/rashomon/pgraph([[:space:]"]|$)'
-NAMES_ROOT='github\.com/altrace-dev-role/rashomon([[:space:]"]|$)'
+IN_PAT="${LEAD}github\\.com/altrace-ai/rashomon/pgraph${TAIL}"
+OUT_PAT="${LEAD}github\\.com/altrace-ai/rashomon/(internal|cmd)${TAIL}"
+LN_IN='^[[:space:]]*//go:linkname[[:space:]].*github\.com/altrace-ai/rashomon/pgraph[./]'
+LN_OUT='^[[:space:]]*//go:linkname[[:space:]].*github\.com/altrace-ai/rashomon/(internal|cmd)[./]'
+ROOT_MOD='module[[:space:]]+github\.com/altrace-ai/rashomon[[:space:]]*'
+PG_MOD='module[[:space:]]+github\.com/altrace-ai/rashomon/pgraph[[:space:]]*'
+NAMES_PG='github\.com/altrace-ai/rashomon/pgraph([[:space:]"]|$)'
+NAMES_ROOT='github\.com/altrace-ai/rashomon([[:space:]"]|$)'
 COMMENT='^[[:space:]]*//'
 
 refuse() {

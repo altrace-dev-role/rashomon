@@ -59,7 +59,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/pgraph"
+	"github.com/altrace-ai/rashomon/pgraph"
 )
 
 // defaultTimeout bounds the loads of one sync. Loading this repository's two

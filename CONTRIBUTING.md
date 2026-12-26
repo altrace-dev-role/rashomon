@@ -20,7 +20,7 @@ never as a negative finding.
 
 ## Getting set up
 
-    git clone https://github.com/altrace-dev-role/rashomon
+    git clone https://github.com/altrace-ai/rashomon
     cd rashomon
     go build ./cmd/rashomon
     go test ./...

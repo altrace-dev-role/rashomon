@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"github.com/altrace-dev-role/rashomon/internal/fault"
+	"github.com/altrace-ai/rashomon/internal/fault"
 )
 
 // demoUsage is `rashomon demo`'s entry of the usage screen, which is also what

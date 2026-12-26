@@ -3,9 +3,9 @@ package hookio_test
 import (
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/events"
-	"github.com/altrace-dev-role/rashomon/internal/hookio"
-	"github.com/altrace-dev-role/rashomon/internal/install"
+	"github.com/altrace-ai/rashomon/internal/events"
+	"github.com/altrace-ai/rashomon/internal/hookio"
+	"github.com/altrace-ai/rashomon/internal/install"
 )
 
 // TestEvents_CoverHooks (W-M1.7, AD9, AC-X.5): every hook event the

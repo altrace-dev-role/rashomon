@@ -163,7 +163,7 @@ func packageScopeRegexpCompiles(files []*ast.File) []token.Pos {
 // import report as an oracle (INT14): a test's imports are not linked into the
 // binary.
 func TestRES2d_VerifyImportsNoReportHookOrNet(t *testing.T) {
-	const module = "github.com/altrace-dev-role/rashomon/"
+	const module = "github.com/altrace-ai/rashomon/"
 	refused := []string{module + "internal/report", module + "internal/hook", "net"}
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, parser.ImportsOnly)

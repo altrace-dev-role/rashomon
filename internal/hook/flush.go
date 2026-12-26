@@ -3,7 +3,7 @@ package hook
 import (
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // Flush is the group commit's one full sync for this invocation (REC-34),

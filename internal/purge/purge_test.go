@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/baseline"
-	"github.com/altrace-dev-role/rashomon/internal/fold"
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/baseline"
+	"github.com/altrace-ai/rashomon/internal/fold"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // fsRoot is the filesystem root of the volume t.TempDir is on: "/" on Unix,

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/store"
+	"github.com/altrace-ai/rashomon/internal/store"
 )
 
 // TestBodies_ManyProjectsSwitchedAtOnceAreAllKept: bodies.json lists every

@@ -17,9 +17,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
-	"github.com/altrace-dev-role/rashomon/internal/platform"
-	"github.com/altrace-dev-role/rashomon/internal/rootio"
+	"github.com/altrace-ai/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/platform"
+	"github.com/altrace-ai/rashomon/internal/rootio"
 )
 
 // srcProv names the reader of the source as what a record of it is from:

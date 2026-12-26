@@ -19,7 +19,7 @@ import (
 type Reaper struct{ path string }
 
 // reaperPkg is the reaper's import path, built by NewReaper.
-const reaperPkg = "github.com/altrace-dev-role/rashomon/test/perf/peakrss/reaper"
+const reaperPkg = "github.com/altrace-ai/rashomon/test/perf/peakrss/reaper"
 
 // NewReaper builds the reaper into dir with the release flags, so its own
 // peak is the smallest a Go binary that starts a child has.

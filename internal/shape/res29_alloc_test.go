@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/test/perf/pathological"
+	"github.com/altrace-ai/rashomon/test/perf/pathological"
 )
 
 // pathologicalLines is the tool input of a Bash call whose line is one of

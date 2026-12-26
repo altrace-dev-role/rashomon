@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/altrace-dev-role/rashomon/internal/graph"
+	"github.com/altrace-ai/rashomon/internal/graph"
 )
 
 // Field weights of a token match (contracts-v2 section 6): a hit on a

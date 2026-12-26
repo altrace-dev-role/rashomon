@@ -14,7 +14,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/altrace-dev-role/rashomon/internal/secretshape"
+	"github.com/altrace-ai/rashomon/internal/secretshape"
 )
 
 // DataMark is where a page takes its data.

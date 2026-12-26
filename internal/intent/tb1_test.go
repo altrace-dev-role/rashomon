@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/altrace-dev-role/rashomon/internal/intent"
+	"github.com/altrace-ai/rashomon/internal/intent"
 )
 
 // TestTB1_ANewEvidenceKindIsThePersonsAlone (card TOKEN-BUDGET1): a request

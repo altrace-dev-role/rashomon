@@ -19,7 +19,7 @@ func TestTRU40b_ShareLinksNoNetworkPackage(t *testing.T) {
 		if why, bad := forbiddenImports[pkg]; bad {
 			t.Errorf("internal/share depends on %s, which %s", pkg, why)
 		}
-		if strings.HasPrefix(pkg, "github.com/altrace-dev-role/rashomon/") {
+		if strings.HasPrefix(pkg, "github.com/altrace-ai/rashomon/") {
 			ours++
 		}
 	}
@@ -27,7 +27,7 @@ func TestTRU40b_ShareLinksNoNetworkPackage(t *testing.T) {
 	// the listing must hold share itself and the store and steer packages it
 	// reads through.
 	for _, want := range []string{"internal/share", "internal/store", "internal/steer"} {
-		if !slices.Contains(pkgs, "github.com/altrace-dev-role/rashomon/"+want) {
+		if !slices.Contains(pkgs, "github.com/altrace-ai/rashomon/"+want) {
 			t.Fatalf("the dependency listing of internal/share (%d packages, %d of this module's) lacks %s; "+
 				"the command did not run as expected", len(pkgs), ours, want)
 		}

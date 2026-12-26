@@ -23,7 +23,7 @@ const (
 	cardRow     = "  %6d%6d  %s\n"
 	cardNoRows  = "  Nothing came back in a second session yet.\n"
 	cardFoot    = "  Counted here: nothing was sent or stored, and it cost 0 tokens.\n"
-	cardLink    = "  github.com/altrace-dev-role/rashomon\n"
+	cardLink    = "  github.com/altrace-ai/rashomon\n"
 	cardNouns   = "session sessions project projects tool call calls time times transcript transcripts line lines or file files was were is are"
 	cardMaxRows = 7
 	cardRecurAt = 2

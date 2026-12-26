@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altrace-dev-role/rashomon/internal/linescan"
+	"github.com/altrace-ai/rashomon/internal/linescan"
 )
 
 // Transcript scanner sizes, for every reader of a Claude Code transcript:

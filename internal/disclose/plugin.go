@@ -36,7 +36,7 @@ const PluginDescription = "Records each Claude Code tool call on this machine, i
 	"edits are kept, the paths, patterns and symbols named by the rules each edit is checked against), and sends nothing " +
 	"itself. Ships disabled: enabling it is your consent to the above, and " +
 	"disabling it in /plugin stops all of it. Full list of what it keeps: " +
-	"https://github.com/altrace-dev-role/rashomon#what-it-records-and-what-it-never-stores"
+	"https://github.com/altrace-ai/rashomon#what-it-records-and-what-it-never-stores"
 
 // PluginOnLine is the line the plugin's first session after an enable, or
 // after an update that asked for more, shows the person: what is on and how

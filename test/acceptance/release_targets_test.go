@@ -30,7 +30,7 @@ import (
 // target with cgo off.
 
 // modulePath is this module's own path.
-const modulePath = "github.com/altrace-dev-role/rashomon"
+const modulePath = "github.com/altrace-ai/rashomon"
 
 // releaseTarget is one GOOS/GOARCH pair a release archive is built for.
 type releaseTarget struct{ goos, goarch string }
